@@ -7,16 +7,18 @@ reads the import tables (the normal ones and the delay-loaded ones) of
 the given executables and DLLs, and compares every function they import
 from Windows with packaging/win7-imports.txt, the imports known to
 exist on Windows 7. It prints each import that isn't on the list and
-exits with 1 if there is one. A program that imports a function its Windows doesn't
-have doesn't start at all ("The procedure entry point ... could not be
-located"), whichever code would call it.
+exits with 1 if there is one. A program that imports a function its
+Windows doesn't have doesn't start at all ("The procedure entry point
+... could not be located"), whichever code would call it.
 
 An import the list lacks comes from a new dependency, a new version of
 one, or a new call into Windows. Look the function up (Microsoft's page
-for it gives "Minimum supported client"): if Windows 7 has it, add it
-with --write, which rewrites the list with every import the files have
-and keeps the entries they no longer use. If it doesn't, the Windows 7
-build needs a way around it.
+for it gives "Minimum supported client"): if Windows 7 has it, add the
+name as printed (dll!function) to the list in its sorted place, or run
+--write over the files, which rewrites the list with every import they
+have and keeps the entries they no longer use. CI stops before it
+uploads the package, so with CI's build alone add the names by hand. If
+Windows 7 doesn't have it, the Windows 7 build needs a way around it.
 
 Standard library only, so CI runs it with the runner's Python.
 """
