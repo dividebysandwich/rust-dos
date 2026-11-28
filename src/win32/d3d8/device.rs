@@ -723,7 +723,7 @@ pub fn get_available_texture_mem(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if this_device(cpu, args[0]).is_err() {
         return Some(0);
     }
-    let (_, free) = ddraw::display::video_memory(cpu);
+    let (_, free) = ddraw::d3d::hal::voodoo::video_memory(cpu);
     Some(free & !0xF_FFFF)
 }
 
