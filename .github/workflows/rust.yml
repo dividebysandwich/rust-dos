@@ -540,10 +540,15 @@ jobs:
       # runpath: lib/ beside it in the tarball, /usr/lib/rust-dos for the
       # .deb's /usr/bin/rust-dos. Only here, so that builds from source and
       # distributions' packages use the system's SDL3 alone.
+      #
+      # On Windows the C runtime is linked in (crt-static), as for Windows
+      # 7 below: mimalloc, the program's allocator there, is C++ and would
+      # otherwise need VCRUNTIME140_1.dll, which only the Visual C++ 2019
+      # and later redistributables have (#2363).
       - name: Build
         if: ${{ !matrix.win7 }}
         env:
-          RUSTFLAGS: ${{ runner.os == 'Linux' && '-C link-arg=-Wl,-rpath,$ORIGIN/lib:$ORIGIN/../lib/rust-dos' || '' }}
+          RUSTFLAGS: ${{ runner.os == 'Linux' && '-C link-arg=-Wl,-rpath,$ORIGIN/lib:$ORIGIN/../lib/rust-dos' || runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
         run: cargo build --release --locked --verbose
 
       # The standard library built for the Windows 7 target, and the C runtime

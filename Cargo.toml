@@ -218,12 +218,23 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Console"] }
+# The rust-dos program's allocator on Windows, with the `mimalloc`
+# feature (below).
+mimalloc = { version = "0.1", optional = true }
 
 [features]
-default = ["sdl", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals"]
-# The rust-dos program: its window and sound device, its debug server and
-# its connection to RetroAchievements.
+default = ["sdl", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals", "mimalloc"]
+# The rust-dos program: its window and sound device, its debug server
+# and its connection to RetroAchievements.
 sdl = ["dep:sdl3", "dep:axum", "dep:ureq", "rust-dos-soundblaster/download", "rust-dos-sc55/download"]
+# mimalloc as the rust-dos program's allocator on Windows (src/main.rs);
+# other systems keep their own. Rust's allocator takes every block from
+# the process heap, whose calls took 7.7 % of the host's time in Soldier
+# of Fortune II's fights, where the emulator allocates a few dozen small
+# blocks for each draw (#2363). A build without it (`--no-default-features`
+# with the features it wants, leaving this one out) uses the process
+# heap, for a system where mimalloc misbehaves.
+mimalloc = ["dep:mimalloc"]
 # The window drawn with OpenGL 3: the CRT shaders, and the 3dfx card at
 # higher resolutions. Without it (as on Redox), SDL's renderer draws the
 # picture, without them.
