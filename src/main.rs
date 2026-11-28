@@ -3,8 +3,9 @@
 // tens of thousands of draws a second, each with a few dozen small
 // blocks, and the heap's calls took 7.7 % of the host's time in Soldier
 // of Fortune II's fights (#2363). The other systems' allocators are
-// left as they are.
-#[cfg(windows)]
+// left as they are, and a build without the `mimalloc` feature keeps
+// Rust's.
+#[cfg(all(windows, feature = "mimalloc"))]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
