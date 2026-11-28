@@ -383,6 +383,24 @@ impl Range<'_> {
         }
     }
 
+    /// The x, y and z of the vertex at `i`, the rest of it not decoded.
+    fn position(&self, i: usize) -> [f32; 3] {
+        match self {
+            Range::Read(v) => {
+                let [x, y, z, _] = v[i].position;
+                [x, y, z]
+            }
+            Range::Bytes(b, layout) => {
+                let at = i * layout.size.max(1) as usize;
+                let f = |k: usize| {
+                    b.get(at + k..at + k + 4)
+                        .map_or(0.0, |b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                };
+                [f(0), f(4), f(8)]
+            }
+        }
+    }
+
     /// All of them.
     fn all(&self) -> Cow<'_, [Vertex]> {
         match self {
@@ -457,9 +475,11 @@ fn clip_codes(
     };
     let placed = unused.and_then(|u| {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dVertices);
-        let vertices = (0..u.used.len())
-            .filter(|&k| !u.used[k])
-            .map(|k| u.vertices.get(k));
+        let unused = (0..u.used.len()).filter(|&k| !u.used[k]);
+        if u.rhw {
+            return transformed_extents(u.vertices, unused, want_extents);
+        }
+        let vertices = unused.map(|k| u.vertices.get(k));
         pipeline::clip_of(setup, u.rhw, vertices, want_extents)
     });
     if let Some((i, un, e)) = placed {
@@ -470,6 +490,37 @@ fn clip_codes(
         extents = pipeline::merge_extents(extents, e);
     }
     (codes.unwrap_or((0, 0)), extents)
+}
+
+/// `pipeline::clip_of` for the transformed vertices `which` of `range`:
+/// they add no clip codes, and with `want_extents` their extents, so
+/// only their x, y and z are read. Project IGI asks for the extents and
+/// draws a few dozen triangles of ranges of thousands of transformed
+/// vertices about 6,500 times a second: decoding each unused vertex
+/// whole cost a fifth of its draws' time.
+fn transformed_extents(
+    range: Range,
+    mut which: impl Iterator<Item = usize>,
+    want_extents: bool,
+) -> Option<(u32, u32, Option<[f32; 4]>)> {
+    let first = which.next()?;
+    if !want_extents {
+        return Some((0, 0, None));
+    }
+    let mut e: Option<[f32; 4]> = None;
+    for k in std::iter::once(first).chain(which) {
+        let [x, y, z] = range.position(k);
+        // Where `pipeline::extents` takes one: its x, y and z finite
+        // (its w is 1).
+        if !(x.is_finite() && y.is_finite() && z.is_finite()) {
+            continue;
+        }
+        e = Some(match e {
+            None => [x, x, y, y],
+            Some(e) => [e[0].min(x), e[1].max(x), e[2].min(y), e[3].max(y)],
+        });
+    }
+    Some((0, 0, e))
 }
 
 /// Draw `kind` primitives of `vertices` (in the order `order`, or as
@@ -1545,5 +1596,40 @@ mod tests {
         assert_eq!(v.specular, Some(0xFF00_0003));
         assert_eq!(v.tex[0][..2], [0.1875, 0.8125]);
         a_sparse_draw_draws_as_the_whole_range(&layout, range);
+    }
+
+    /// The extents of unused transformed vertices, read from their x, y
+    /// and z alone, are what `pipeline::clip_of` makes of the whole
+    /// vertices: one with a coordinate that isn't finite is left out.
+    #[test]
+    fn unused_transformed_vertices_extents_leave_out_those_not_finite() {
+        let layout = Layout::of(pipeline::FVF_TLVERTEX).unwrap();
+        let points = [
+            [10.0, 20.0, 0.5, 1.0],
+            [f32::NAN, 400.0, 0.5, 1.0],
+            [-5.0, 30.0, f32::INFINITY, 1.0],
+            [60.0, -2.0, 0.25, 0.5],
+        ];
+        let mut bytes = Vec::new();
+        for p in points {
+            for f in p {
+                bytes.extend_from_slice(&f.to_le_bytes());
+            }
+            bytes.extend_from_slice(&[0; 16]);
+        }
+        let range = Range::Bytes(&bytes, &layout);
+        let setup = Setup::default();
+        let all = || (0..4).map(|k| range.get(k));
+        assert_eq!(
+            transformed_extents(range, 0..4, true),
+            pipeline::clip_of(&setup, true, all(), true)
+        );
+        assert_eq!(
+            transformed_extents(range, 0..4, true),
+            Some((0, 0, Some([10.0, 60.0, -2.0, 20.0])))
+        );
+        assert_eq!(transformed_extents(range, 1..2, true), Some((0, 0, None)));
+        assert_eq!(transformed_extents(range, 0..4, false), Some((0, 0, None)));
+        assert_eq!(transformed_extents(range, 0..0, true), None);
     }
 }
