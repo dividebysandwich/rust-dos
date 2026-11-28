@@ -2,6 +2,7 @@
 
     python -I tools/win7_imports.py FILE...
     python -I tools/win7_imports.py --write FILE...
+    python -I tools/win7_imports.py --toolchain FILE...
 
 reads the import tables (the normal ones and the delay-loaded ones) of
 the given executables and DLLs, and compares every function they import
@@ -20,16 +21,29 @@ have and keeps the entries they no longer use. CI stops before it
 uploads the package, so with CI's build alone add the names by hand. If
 Windows 7 doesn't have it, the Windows 7 build needs a way around it.
 
+--toolchain is for the regular Windows build, which CI's tests build on
+every pull request, where the Windows 7 build runs only on changes to
+the build's configuration. That build's toolchain imports what Windows
+7 lacks on purpose: Rust's standard library for that target takes
+WaitOnAddress, ProcessPrng and the precise system time from Windows 8,
+and the program uses the Visual C++ runtime's DLLs. Those are listed in
+packaging/windows-imports-toolchain.txt (patterns, as fnmatch reads
+them), and --toolchain accepts them too, so what is left is the
+functions the program's own code and its dependencies call: a new
+Windows 8 call there fails the tests' run, before it reaches the
+Windows 7 build.
+
 Standard library only, so CI runs it with the runner's Python.
 """
 
+import fnmatch
 import os
 import struct
 import sys
 
-LIST = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "packaging", "win7-imports.txt"
-)
+PACKAGING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "packaging")
+LIST = os.path.join(PACKAGING, "win7-imports.txt")
+TOOLCHAIN = os.path.join(PACKAGING, "windows-imports-toolchain.txt")
 
 
 class Pe:
@@ -100,9 +114,9 @@ class Pe:
                 at += 32
 
 
-def read_list():
+def read_list(path=LIST):
     header, known = [], set()
-    with open(LIST, encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.rstrip("\n")
             if line.startswith("#") or not line:
@@ -115,7 +129,8 @@ def read_list():
 
 def main(args):
     write = "--write" in args
-    files = [a for a in args if a != "--write"]
+    toolchain = "--toolchain" in args
+    files = [a for a in args if a not in ("--write", "--toolchain")]
     if not files:
         print(__doc__)
         return 2
@@ -136,6 +151,9 @@ def main(args):
         print(f"{len(found.keys() - known)} added to {os.path.normpath(LIST)}")
         return 0
     new = sorted(found.keys() - known)
+    if toolchain:
+        patterns = read_list(TOOLCHAIN)[1]
+        new = [n for n in new if not any(fnmatch.fnmatchcase(n, p) for p in patterns)]
     for name in new:
         print(f"{found[name]}: {name} is not on the list of Windows 7's imports")
     if new:

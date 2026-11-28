@@ -320,6 +320,16 @@ jobs:
           cargo nextest run --locked --profile ci --test program deterministic_tests::
           cargo test --locked --bin rust-dos determinis
 
+      # The program the tests built, against the functions Windows 7 has
+      # and those the regular build's toolchain adds on purpose
+      # (tools/win7_imports.py --toolchain): a new call into Windows 8 or
+      # later fails here on every pull request, where the Windows 7 build
+      # runs only on changes to the build's configuration. Before the next
+      # step, which builds the program again unoptimized.
+      - name: Check the program's Windows imports (Windows)
+        if: runner.os == 'Windows'
+        run: python -I tools/win7_imports.py --toolchain target/debug/rust-dos.exe SDL3/lib/x64/SDL3.dll
+
       # Starts the debug build of the program, whose large frames must fit
       # in Windows's 1 MB main thread stack. The test profile is optimized,
       # and optimized frames are smaller, so this step builds the program

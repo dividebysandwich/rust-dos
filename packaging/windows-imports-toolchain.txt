@@ -1,0 +1,15 @@
+# What the regular Windows build's toolchain imports that Windows 7
+# lacks, accepted by tools/win7_imports.py --toolchain (patterns, as
+# fnmatch reads them). The Windows 7 build takes none of these: its
+# standard library is built for Windows 7 and the C runtime is linked in.
+# Rust's standard library for x86_64-pc-windows-msvc (Windows 8 and
+# later).
+api-ms-win-core-synch-l1-2-0.dll!WaitOnAddress
+api-ms-win-core-synch-l1-2-0.dll!WakeByAddressAll
+api-ms-win-core-synch-l1-2-0.dll!WakeByAddressSingle
+bcryptprimitives.dll!ProcessPrng
+kernel32.dll!GetSystemTimePreciseAsFileTime
+# The Visual C++ runtime, which the Windows 7 build links in.
+api-ms-win-crt-*.dll!*
+vcruntime140*.dll!*
+msvcp140*.dll!*
