@@ -205,6 +205,11 @@ mod told {
             self.sent.is_some()
         }
 
+        /// The render target the card has, as far as the HAL knows.
+        pub(super) fn target(&self) -> Option<super::Target> {
+            self.sent.as_ref()?.target
+        }
+
         /// The last bind, while the card's state is its.
         pub(super) fn kept(&self) -> Option<&Kept> {
             self.kept.as_ref()
@@ -360,6 +365,10 @@ pub struct Sent {
     /// The stage states of `states::STAGE`, in its order, a stage after
     /// another.
     stages: Vec<u32>,
+    /// What each stage's states in `stages` were made from: a bind
+    /// whose stage has the same has nothing to work out or send for
+    /// it (`StageInput`).
+    stage_inputs: [Option<StageInput>; caps::STAGES as usize],
     target: Option<Target>,
     viewport: Viewport,
     /// The texture each unit's handle is defined as, and whether the
@@ -371,6 +380,34 @@ pub struct Sent {
     /// draw that wraps nothing, as nearly every draw does, pays one
     /// comparison for the eight of them.
     wrap: [u8; 8],
+}
+
+/// What `stage_value` makes a stage's states of: the device's 32
+/// states of the stage, its Direct3D version, and the bind's
+/// `diffuse_alpha` (for the first stage) and `lit`. A stage's
+/// states are the same for the same input.
+///
+/// OpenGL's draws come with a new device stamp each (OPENGL32 joins
+/// the draws of one state before they reach the HAL), so their binds
+/// are never kept, but most of them change a stage or two, or none:
+/// this is what lets them skip the others.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct StageInput {
+    states: [u32; 32],
+    version: u32,
+    diffuse_alpha: bool,
+    lit: bool,
+}
+
+impl StageInput {
+    fn of(d: &Device, stage: u32, diffuse_alpha: bool, lit: bool) -> StageInput {
+        StageInput {
+            states: std::array::from_fn(|kind| d.stage(stage, kind as u32)),
+            version: d.version,
+            diffuse_alpha: diffuse_alpha && stage == 0,
+            lit,
+        }
+    }
 }
 
 /// What the HAL gives the card for the vertices the card transforms
@@ -404,6 +441,7 @@ impl Sent {
                         .map(move |def| states::stage_reset(def, stage))
                 })
                 .collect(),
+            stage_inputs: [None; caps::STAGES as usize],
             target: None,
             viewport: Viewport::default(),
             textures: Default::default(),
@@ -832,7 +870,16 @@ fn target(cpu: &mut Cpu, d: &Device) -> Option<Target> {
         colour,
         depth: None,
     };
-    if let Some(z) = super::super::device::depth_buffer(cpu, d) {
+    // The target the card has took the checks below when it was set,
+    // and takes them again, as they look at nothing but the target and
+    // the card's memory, whose size doesn't change. Debug builds check
+    // it (`CHECK_KEPT`).
+    let had = hal(cpu).told.target();
+    let z = super::super::device::depth_buffer(cpu, d);
+    if z.is_none() && had == Some(target) && !CHECK_KEPT {
+        return Some(target);
+    }
+    if let Some(z) = z {
         let depth = in_card(cpu, z).and_then(|(offset, pitch)| {
             let s = state(cpu).surface(z)?;
             let format = depth_format(&s.format)?;
@@ -843,6 +890,9 @@ fn target(cpu: &mut Cpu, d: &Device) -> Option<Target> {
             })
         });
         let with = Target { depth, ..target };
+        if depth.is_some() && had == Some(with) && !CHECK_KEPT {
+            return Some(with);
+        }
         // The card has the last word on what it takes.
         if depth.is_some() && takes(cpu, |w| encode::render_target(w, Some(&with))) {
             target = with;
@@ -850,7 +900,12 @@ fn target(cpu: &mut Cpu, d: &Device) -> Option<Target> {
             undrawn(cpu, Undrawn::Depth, z);
         }
     }
-    takes(cpu, |w| encode::render_target(w, Some(&target))).then_some(target)
+    let taken = takes(cpu, |w| encode::render_target(w, Some(&target)));
+    assert!(
+        taken || had != Some(target),
+        "the card's target {target:?} isn't taken again"
+    );
+    taken.then_some(target)
 }
 
 /// Whether the card takes the command `build` writes, as far as its
@@ -1334,6 +1389,11 @@ fn bind_as(
     }
     let per_stage = states::STAGE.len();
     for stage in 0..caps::STAGES {
+        let input = StageInput::of(d, stage, diffuse_alpha, lit);
+        let known = sent.stage_inputs[stage as usize] == Some(input);
+        if known && !CHECK_KEPT {
+            continue;
+        }
         pairs.clear();
         let have = &mut sent.stages[stage as usize * per_stage..][..per_stage];
         for (have, def) in have.iter_mut().zip(states::STAGE) {
@@ -1343,9 +1403,15 @@ fn bind_as(
                 *have = want;
             }
         }
+        // `CHECK_KEPT`: a stage with the input it had has its states.
+        assert!(
+            !known || pairs.is_empty(),
+            "stage {stage}'s states changed without its input: {pairs:?}"
+        );
         if !pairs.is_empty() {
             encode::stage_state(&mut words, stage, &pairs);
         }
+        sent.stage_inputs[stage as usize] = Some(input);
     }
     drop(profile);
     submit(cpu, &words);
