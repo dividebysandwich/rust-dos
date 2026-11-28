@@ -265,6 +265,13 @@ fn shaded(
     (out, backs)
 }
 
+/// Whether the vertices `raw` of a draw were lit before it: given
+/// before a glMaterial of their glBegin, which lights every vertex
+/// given so far (`light_gathered`), so the first is one of them.
+pub(super) fn lit_before(raw: &[ImmVertex]) -> bool {
+    raw.first().is_some_and(|v| v.lit.is_some())
+}
+
 /// Light the vertices the context `c` has gathered since glBegin, with
 /// its lights and materials as they are now: before a glMaterial
 /// between glBegin and glEnd changes them for the vertices after it.
@@ -1099,9 +1106,16 @@ fn card_lists(prims: &[Prim], flat: bool) -> Vec<(u32, Vec<u32>)> {
         match out.last_mut() {
             Some((last, list)) if *last == kind => list.extend_from_slice(places),
             _ => {
-                // Room for the rest of the primitives in the list, as
-                // a draw's are mostly of one kind.
-                let mut list = Vec::with_capacity(3 * (prims.len() - i));
+                // Room for the run of primitives of this kind that
+                // starts here, which the list takes whole. Draws of
+                // other kinds can wait with these, so the run, not the
+                // rest of the primitives, sizes it.
+                let kind_of = std::mem::discriminant(p);
+                let run = prims[i..]
+                    .iter()
+                    .take_while(|q| std::mem::discriminant(*q) == kind_of)
+                    .count();
+                let mut list = Vec::with_capacity(run * places.len());
                 list.extend_from_slice(places);
                 out.push((kind, list));
             }
@@ -1167,7 +1181,7 @@ impl Source<'_> {
 
 /// Draw `kind` primitives (OpenGL's) of the vertices of `source`, as
 /// the program gave them, in the order `order` or as they are. With
-/// `order`, only the vertices it names are named by a primitive.
+/// `order`, the vertices it doesn't name aren't lit.
 ///
 /// The card transforms and lights them where `tnl::checks` says it
 /// does as the processor would; otherwise they are lit here and go
@@ -1200,15 +1214,9 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
         return;
     };
     let faces = !(c.caps & CAP_CULL_FACE != 0 && c.cull_face == GL_FRONT_AND_BACK);
-    // The vertices an order names, which are the only ones lit.
-    let used = |order: &[u32]| {
-        let mut used = vec![false; count];
-        for &i in order {
-            used[i as usize] = true;
-        }
-        used
-    };
-    let named = order.is_some();
+    // The order a glDrawElements gives, whose vertices are the only
+    // ones the processor lights.
+    let named = order;
     let all: Vec<u32>;
     let order = match order {
         Some(o) => o,
@@ -1231,8 +1239,7 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
     }
     // The arrays' vertices are made only where something takes them
     // as `ImmVertex`es: the texture coordinates generated below, or
-    // the processor's way. None is lit before its draw, which is all
-    // `tnl::checks` asks of them, so it takes none.
+    // the processor's way. None is lit before its draw.
     let made: Vec<ImmVertex>;
     let (raw, arrays) = match source {
         Source::Vertices(v) => (v, None),
@@ -1250,7 +1257,7 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
     let per = polygon_triangles(kind);
     let path = match transforms {
         Ok(()) => match tnl::state_of(c) {
-            Ok(_) => tnl::checks(c, per, prims.len(), raw),
+            Ok(_) => tnl::checks(c, per, prims.len(), arrays.is_none() && lit_before(raw)),
             Err(why) => Err(*why),
         },
         Err(true) => Err(Why::Asked),
@@ -1258,7 +1265,8 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
     };
     let stamp = c.stamp();
     let lit_stamp = super::Stamped::stamp(&c.lighting);
-    let (vertices, on_card, count) = match path {
+    // `counter` is the place of the ToadForce's count the draw adds to.
+    let (vertices, on_card, counter) = match path {
         // The card's vertices go to those that wait as they are
         // packed, below.
         Ok(()) => (Vec::new(), true, tnl::COUNT_CARD),
@@ -1271,7 +1279,13 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
                 }
                 None => raw,
             };
-            let used = named.then(|| used(order));
+            let used = named.map(|order| {
+                let mut used = vec![false; count];
+                for &i in order {
+                    used[i as usize] = true;
+                }
+                used
+            });
             let (vertices, backs) = shaded(c, raw, used.as_deref());
             // Points and lines take the front colors.
             let vertices = match backs {
@@ -1349,7 +1363,7 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
         flush_waiting(cpu);
         state(cpu).waiting = Some(waiting);
     }
-    hal::toadforce::count_gl(cpu, count, 1);
+    hal::toadforce::count_gl(cpu, counter, 1);
     if on_card {
         hal::toadforce::count_gl(cpu, tnl::COUNT_VERTICES, n);
     }
@@ -2013,10 +2027,11 @@ impl Arrays {
         for i in 0..self.n {
             let [x, y, z, _] = homogeneous(self.position(i)).map(f32::to_bits);
             let color = self.colors.as_ref().map_or(color, |a| a.argb(i));
-            let [s, t]: [[u32; 4]; UNITS] = std::array::from_fn(|u| match (&self.texs[u], tex[u]) {
-                (Some(a), _) => texture_coords(&matrices[u], a.tex(i)).map(f32::to_bits),
-                (None, t) => t.unwrap_or_default(),
-            });
+            let [s, t]: [[u32; 4]; UNITS] =
+                std::array::from_fn(|u| match (&self.texs[u], tex[u]) {
+                    (Some(a), _) => texture_coords(&matrices[u], a.tex(i)).map(f32::to_bits),
+                    (None, t) => t.unwrap_or_default(),
+                });
             if lit {
                 let [nx, ny, nz] = self.normal(i).map(f32::to_bits);
                 out.extend_from_slice(&[x, y, z, nx, ny, nz, color, s[0], s[1], t[0], t[1]]);
@@ -2690,6 +2705,7 @@ mod tests {
             Some(array(n, 3, GL_UNSIGNED_BYTE, 3, 2)),
             Some(array(n, 4, GL_FLOAT, 16, 3)),
             Some(array(n, 4, GL_SHORT, 8, 4)),
+            Some(array(n, 4, GL_BYTE, 4, 9)),
         ];
         for (k, colors) in colors.into_iter().enumerate() {
             for positions in [array(n, 3, GL_FLOAT, 12, 5), array(n, 4, GL_FLOAT, 24, 6)] {
