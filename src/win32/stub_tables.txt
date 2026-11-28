@@ -7099,6 +7099,9 @@ IsLostCache 4096
 VARS DPLAYX.DLL
 providerGuids 32
 
+VARS OPENGL32.DLL
+Queue 24584
+
 VARS GLIDE3X.DLL
 context 64
 strings 320

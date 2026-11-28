@@ -2068,7 +2068,10 @@ order.
   goes on gets one line and a count a second. A game that polls tens of
   thousands of times a second thus leaves room in the log for what
   comes later. The calls of passes `idle_skip` skips aren't logged or
-  counted. `all` writes every call, and `off` none. The debug server's
+  counted, nor are OpenGL's vertex and attribute calls that OPENGL32
+  queues (`glVertex`, `glColor`, `glTexCoord`, `glNormal`,
+  `glMultiTexCoordARB`), which no trap runs. `all` writes every call,
+  those too, and `off` none. The debug server's
   `POST /api/win32 {"trace":"all"}` changes it while a program runs.
 * `win32_shims` gives every program the built-in Windows starts the
   compatibility shims of an older Windows, the behaviours it had that

@@ -1972,6 +1972,7 @@ fn ddraw_without_a_program_has_no_surfaces() {
             "sides": 0,
             "edges": 0,
         },
+        "gl_queued": 0,
         "surfaces": [],
     });
     assert_eq!(v, expected);

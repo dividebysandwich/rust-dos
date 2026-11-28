@@ -569,7 +569,9 @@ pub fn call(cpu: &mut Cpu, id: u16) {
         // OpenGL's calls go by its display lists, which record them
         // while one is being compiled.
         let _profile = crate::profile::zone(crate::profile::Zone::OpenGlCall);
-        super::opengl32::call(cpu, (id & 0x3FF) as usize, api, args)
+        let result = super::opengl32::call(cpu, (id & 0x3FF) as usize, api, args);
+        super::opengl32::queue::after_call(cpu);
+        result
     } else {
         (api.handler)(cpu, args)
     };

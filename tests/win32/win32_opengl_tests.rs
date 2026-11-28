@@ -1187,6 +1187,63 @@ fn flat_shading_takes_the_color_of_the_vertex_opengl_gives() {
 }
 
 #[test]
+fn queued_calls_keep_the_values_a_pointer_had_at_the_call() {
+    // glColor3fv and glVertex2fv run from OPENGL32's queue at the next
+    // trap, after the program has written other values where their
+    // pointers point: they have to draw those of the call. A red
+    // triangle over the bottom left half, then a green one over the top
+    // right half compiled into a list from the same calls and drawn by
+    // glCallList.
+    const COLOR: u32 = VERTICES;
+    const XY: u32 = VERTICES + 0x10;
+    let (exe, data) = program(&data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c)?;
+        let black = [Arg::F(0.0), Arg::F(0.0), Arg::F(0.0), Arg::F(1.0)];
+        c.api(a, l, CLEAR_COLOR, &black)?;
+        c.api(a, l, CLEAR, &[Arg::I(GL_COLOR_BUFFER_BIT)])?;
+        let store = |a: &mut CodeAssembler, at: u32, values: &[f32]| -> Result<(), IcedError> {
+            for (i, v) in values.iter().enumerate() {
+                a.mov(dword_ptr(l.at(at + 4 * i as u32)), v.to_bits())?;
+            }
+            Ok(())
+        };
+        let triangle = |a: &mut CodeAssembler,
+                        rgb: [f32; 3],
+                        corners: [[f32; 2]; 3]|
+         -> Result<(), IcedError> {
+            gl(a, l, BEGIN, &[Arg::I(GL_TRIANGLES)])?;
+            store(a, COLOR, &rgb)?;
+            gl(a, l, COLOR3FV, &[Arg::At(COLOR)])?;
+            store(a, COLOR, &[0.0, 0.0, 1.0])?;
+            for xy in corners {
+                store(a, XY, &xy)?;
+                gl(a, l, VERTEX2FV, &[Arg::At(XY)])?;
+                store(a, XY, &[0.0, 0.0])?;
+            }
+            gl(a, l, END, &[])
+        };
+        triangle(a, [1.0, 0.0, 0.0], [[-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0]])?;
+        c.api(a, l, NEW_LIST, &[Arg::I(1), Arg::I(GL_COMPILE)])?;
+        triangle(a, [0.0, 1.0, 0.0], [[1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]])?;
+        c.api(a, l, END_LIST, &[])?;
+        store(a, COLOR, &[1.0, 1.0, 1.0])?;
+        store(a, XY, &[0.5, 0.5])?;
+        c.api(a, l, CALL_LIST, &[Arg::I(1)])?;
+        read_back(a, l, &mut c)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("queued", true, exe);
+    run_until_done(&mut cpu, data);
+    // The last result is glGetError's.
+    assert_eq!(peek(&cpu, data + RESULTS + 4 * 13), 0, "glGetError");
+    assert_eq!(pixel(&cpu, data, 4, 4), [255, 0, 0]);
+    assert_eq!(pixel(&cpu, data, 60, 60), [0, 255, 0]);
+    // 2 colours and 6 vertices came through the queue.
+    assert_eq!(rust_dos::win32::snapshot::ddraw(&cpu).gl_queued, 8);
+}
+
+#[test]
 fn a_point_on_a_pixels_centre_lights_that_pixel() {
     // OpenGL puts a pixel's centre half a pixel right of and above its
     // window coordinates, where the card has it too: a point at window

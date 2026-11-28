@@ -940,6 +940,8 @@ pub fn service(cpu: &mut Cpu, id: u16) {
         // built-in Windows doesn't have.
         _ => {
             cpu.bus.win32.calls = cpu.bus.win32.calls.wrapping_add(1);
+            // The OpenGL calls the thread queued came before this one.
+            opengl32::queue::drain(cpu, id);
             // OpenGL's draws that wait are drawn before a function
             // that may read what they draw or change what they name.
             if cpu.bus.win32.opengl32.waiting.is_some() {
@@ -1505,6 +1507,7 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     winmm::process_ended(cpu, process.id, &tids);
     glide::process_ended(cpu, process.id, &tids);
     opengl32::process_ended(cpu, process.id);
+    opengl32::queue::process_ended(cpu, process.id);
     dmusic::process_ended(cpu, process.id);
     dshow::process_ended(cpu, process.id);
     shell32::process_ended(cpu, process.id);

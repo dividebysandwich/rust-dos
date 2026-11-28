@@ -1658,7 +1658,9 @@ vertices in `card_vertices`), `refused` (batches the HAL turned down
 at the flush, which weren't drawn) and the processor's by reason
 (`no_card`, `asked` for `RUST_DOS_TOADFORCE_TNL=pipeline`, `numbers`,
 `modelview`, `light`, `shininess`, `material`, `flat`, `sides`,
-`edges`; `opengl32::tnl::Why` says what each is). Each surface has
+`edges`; `opengl32::tnl::Why` says what each is). `gl_queued` counts
+OpenGL's vertex and attribute calls that ran from OPENGL32's queue
+rather than a trap each (`opengl32::queue`). Each surface has
 its `id`, the `pid` of its process, its `interfaces` (the addresses
 the program passes as `this`, which the log's `[W32]` lines show),
 `width`, `height`, `pitch`, `format` (flags, FourCC, bits a pixel,
