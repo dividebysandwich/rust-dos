@@ -260,15 +260,21 @@ while it runs.
   queued behind a long run holds up every build and test that comes
   after it.
 - A frame rate at the program's cap is no result: both builds read 60.
-  Time scenes that run below their cap. For a capped program, turn the
-  cap off where it allows (`--fps-cap off`, Quake's `timedemo demo1`,
-  the game's own frame limit or vsync setting), or measure what the
-  cap can't hide: the emulator process's CPU time a wall second in
-  cores, from the OS (#2347: 2.68 against 2.38 at 60 fps), the main
-  thread's busy share (`frame.cpu_use` in `/api/stats`), `mips` in
-  `/api/stats` at `cycles=max`, or how long the cap held frames
-  (`fps_cap.held` and `dropped_ms`, "Measuring speed" in
-  `docs/llm-debugging.md`).
+  Nor is one at a fixed `--cycles` the host keeps up with
+  (`emulated_speed` near 1 in `/api/stats`): the emulated processor's
+  speed sets it, and both builds read the same. Time scenes where the
+  host is what holds the frame rate below the cap. For a capped
+  program, turn the emulator's cap off (`--fps-cap off`), and the
+  game's own limit with it where it has one (Quake's `timedemo demo1`,
+  a frame limit or vsync setting): the emulator's cap holds 3dfx swaps
+  and the built-in Windows' presents whatever the game does. Otherwise
+  measure what the cap can't hide: the emulator process's CPU time a
+  wall second in cores, from the OS (#2347: 2.68 against 2.38 at 60
+  fps), the main thread's busy share (`frame.cpu_use` in
+  `/api/stats`), `mips` in `/api/stats` at `cycles=max`, or the frames
+  that came after their turn (`fps_cap.late` and `reanchors`, with
+  `dropped_ms` the time the cap's fresh starts cost; "Measuring speed"
+  in `docs/llm-debugging.md`).
 - A save state made by main can carry main's state of the thing the
   change moves into the branch's run: a texture's placement in the
   card's memory, for one. Compare from states each build saved itself,

@@ -5,8 +5,10 @@ check" that AGENTS.md's "Checks in proportion to the change" asks of a
 pull request. Find the rows the change touches, take the programs that
 reach them, and check the counter or log line the row names, so the run
 counts. The tables come from the "Regression check" sections of merged
-and open pull requests, each cited by number: read the pull request for
-the exact settings and builds.
+and open pull requests, cited by number (read the pull request for the
+exact settings and builds), and from the fixture folders' READMEs and
+the traces and `/api/stats` dumps of earlier work, which have no pull
+request to cite: a count with no number is one of those.
 
 Pick the programs by fit, not by what is ready:
 
@@ -104,14 +106,14 @@ the tables below say which areas each reaches.
 | Program | Below the cap on main | Areas it reaches |
 |---|---|---|
 | Project IGI (2000) | Voodoo3 800x600 mission 1 12.3 fps since #2370 (7.5 before), ToadForce 640x480 18.5, `cycles=auto` | Voodoo3 HAL and the built-in Glide under it (about 4,800 draws a second, #2085), indexed draws, the HAL's extents path, ToadForce Direct3D (the largest ToadForce load found), DirectInput |
-| Soldier of Fortune II (2002) | Colombia 1 helicopter fight about 44 fps at `cycles=max` (47.6 since #2365), Prague's cut scenes dip to 45 | OPENGL32 (22,000 draws and 2 million vertices a second, #2374), ToadForce OpenGL, the host's allocator |
+| Soldier of Fortune II (2002) | Colombia 1 helicopter fight 47.6 fps at `cycles=max` (44.3 before #2365), Prague's cut scenes dip to 45 | OPENGL32 (22,000 draws and 2 million vertices a second, #2374), ToadForce OpenGL, the host's allocator |
 | Soldier of Fortune (2000) | the TSR1 cut scene 22 to 32 fps | OPENGL32 (mostly `glBegin`/`glEnd`, #2374), ToadForce OpenGL, OPENGL32 on the Voodoo3 |
 | Giants: Citizen Kabuto (2000) | beach 37 fps on the ToadForce, 48 at `cycles=max`; 19.5 on the Voodoo3 at 150000 (#563) | Voodoo3 HAL (1.36 million draws, table fog), ToadForce Direct3D (stage-1 BLENDFACTORALPHA and MODULATE2X, no other program) |
 | MDK2 (2000) | 50 fps at 0.87 of full speed (its limiter, #1113) | OPENGL32 (80 to 108 million calls a trace), ToadForce OpenGL |
 | Omikron (1999) | dialogue 26 fps at `cycles=max` on the Voodoo3 before #852 | Voodoo3 HAL with a depth fill every frame, `cycles=auto` |
-| Myth III (2001) | Defense of Yursgrad, ToadForce OpenGL | `cycles=auto` (#2320), the host's allocator (#2365), ToadForce OpenGL |
+| Myth III (2001) | Defense of Yursgrad, ToadForce OpenGL, 45.4 fps at `cycles=max` (#2365) | `cycles=auto` (#2320), the host's allocator (#2365), ToadForce OpenGL |
 | Nocturne (1999) | under 20 fps in play at 800x600, the menu 32 | translated writes to the ToadForce's frame buffer (121 million in 20 s), MMX, ToadForce depth fills |
-| Redguard (1998) | ship fight 34 fps (22 to 40 under `cycles=auto`) | the CPU and recompiler, its own DOS Glide into the Voodoo Graphics' registers (68 to 86 million `dev` calls in 20 s), the rasterizer's one-unit variants, `cycles=auto` |
+| Redguard (1998) | ship fight 52 to 58 fps at `cycles=max` (#2347), 22 to 40 under `cycles=auto` on a busy host; at a fixed 300000 the emulated processor holds it at about 32 | the CPU and recompiler, its own DOS Glide into the Voodoo Graphics' registers (68 to 86 million `dev` calls in 20 s), the rasterizer's one-unit variants, `cycles=auto` |
 
 Redguard brings its own Glide (`GLIDE2X.OVL` under DOS/4GW) and never
 reaches the built-in GLIDE2X.DLL. Giants and Omikron have no scene that
@@ -122,11 +124,11 @@ loads on main: record one before using them.
 | Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
 | CPU interpreter | The game suite (`tests/program/game_suite.rs`, [game-suite.md](game-suite.md)), its `-normal` scenarios | blessed hashes of many real-mode programs | `/api/stats` `core` `normal` and `recompiler` false | yes |
-| | Ultima VII Part Two `si.plan.json`, 14000 | `SI.EXE` runs in big real mode, which main keeps on the interpreter; icount 1,862,616,449 over 14 shots | icount; `frame.recompiled` 0 | yes |
+| | Ultima VII Part Two `si.plan.json`, 14000, `core=normal` | `SI.EXE` runs in big real mode (4 GB segment limits), which `core=auto` has given the recompiler since #1724; icount 1,862,616,449 over 14 shots | icount; `frame.recompiled` 0 | yes |
 | | Ultima VII: The Black Gate `trinsic-moved`, 14000 | ends at icount 4,104,021,627 with identical shots on `core=normal`, `dynamic` and `auto` | icount | yes |
-| Recompiler (dynrec), common paths | Redguard `ship-fight.plan.json`, 300000 | the heaviest CPU scene: its emulation thread is the bottleneck, 34 fps | `/api/stats` `dynrec` (`blocks`, `instructions`, `native`, `exits`) equal on both builds, with icount | yes |
+| Recompiler (dynrec), common paths | Redguard `ship-fight.plan.json`, 300000 | the heaviest CPU scene: at `cycles=max` its emulation thread is the bottleneck, 52 to 58 fps (#2347) | `/api/stats` `dynrec` (`blocks`, `instructions`, `native`, `exits`) equal on both builds, with icount | yes |
 | | The Ultimate Doom `e1m1-start`, Quake software `sw-e1m1-start`, 60000, 10 s (#2248) | 46 and 61 shifts by CL translated in 3 s | as above | yes |
-| | Ultima VII Part Two `si.plan.json` | `INTRO.EXE` and `MAINMENU.EXE` switch to protected mode and run on the recompiler | as above | yes |
+| | Ultima VII Part Two `si.plan.json` | `INTRO.EXE` and `MAINMENU.EXE` switch to protected mode; `SI.EXE` runs 92 to 96% of its instructions recompiled in big real mode (#1724, #1726) | as above | yes |
 | | The game suite's `-dynamic` scenarios | share the interpreter's goldens | as above | yes |
 | Recompiler in virtual 8086 mode | Warlords (EMS, `cycles=auto`), Ultima Underworld (EMS) (#1665) | v86 code under an expanded memory manager: `dev` 30,218 and 1,549 | `/api/stats` `dynrec` | yes |
 | Recompiler, poked code (watched bytes) | Witchaven `EGWH1.EXE` `04-egwh-level1` (#2248) | 27 shift translations read their count from RAM, `watched` 143,059 on main; the state no longer loads | `/api/stats` `dynrec.watched` | yes |
@@ -151,7 +153,7 @@ loads on main: record one before using them.
 | | Prehistorik 2 `prehistorik2-game.conf`, `pace.py` (#1604, #1733) | polls the retrace: too few cycles miss it | as above | no |
 | | Wizardry 7 Gold, Prehistorik (#1677, #1688) | mostly halted programs `auto` once stepped up | as above | no |
 | | Dark Omen intro and campaign film, Prehistorik 2, Johnny Castaway, G-Police, Iron Assault, Encarta 97's Cheetah AVI, Doom's attract demos (#1982); real-mode loads of Alley Cat, Prince of Persia, Stunts, Commander Keen 4, Quest for Glory I, Wing Commander, Ultima VI, Lemmings, Loom, Indiana Jones 4, Civilization (#770) | films and loads | as above | no |
-| `cycles=max` pacing | Soldier of Fortune II `col1-helicopter-start`, `sof2-play-max.conf` | 44 fps (p10 38), below the cap | `/api/profile` Win32 calls in busy time, halted share | no |
+| `cycles=max` pacing | Soldier of Fortune II `col1-helicopter-start`, `sof2-play-max.conf` | 47.6 fps since #2365 (44, p10 38, before it), below the cap | `/api/profile` Win32 calls in busy time, halted share | no |
 | | Zanzarah `first-room-play`, Myth II 1.8.5 Willow Creek, Railroad Tycoon II's Smacker intro, Max Payne's intro and 3D menu (#2121) | films, menus and a battle | as above | no |
 | Idle skip | Wizardry 7 Gold `06-forest-later` with `.walk.keys`, `07-combat-bambiphoots` with `.combat.keys`, 112500 | the most proofs found: 67,590 to 71,269 in the walk, 15.5 billion instructions skipped | `/api/stats` `idle_skip` (`proofs`, `skipped`, `modelled`, `failed_by`) equal, with icount | yes |
 | | Tribal Rage `08-campaign-zone`, 112500, 30 s (#2253) | count proofs following `GetTickCount` in an MFC idle loop | as above | yes |
@@ -170,15 +172,16 @@ Doesn't reach:
 
 - Watched bytes: Doom, Quake, Z, Bedlam poke no shift count and have
   no watched exits (#2248).
+- 3DNow!: no program at hand is known to use it (`cpu=k6_2`, #103).
 - Translated writes to a frame buffer: Max Payne, MDK2 and Black &
   White on the ToadForce, `dev` 0 in 20 s and `mapped_memory.device` 0.
   Myth II `willow-creek-play`: no `dev` calls (#2346).
 - Translated writes to a 3D card's registers: every program that draws
   through the built-in GLIDE2X.DLL or a Direct3D HAL, whose Rust code
-  writes the card. Leadfoot's Glide race and Rage Rally make no `dev`
-  calls in 20 s, nor GLQuake through MiniGL (#2279). Outlaw Racers
-  `menu-race` reaches the check through its own few device writes,
-  about 13,000 a second: too light to show a cost.
+  writes the card. GLQuake through MiniGL makes no `dev` calls
+  (#2279), nor do Leadfoot's Glide race and Rage Rally in 20 s. Outlaw
+  Racers `menu-race` reaches the check through its own few device
+  writes, about 13,000 a second (#2279): too light to show a cost.
 - Idle skip: Outlaw Racers `intro-film`, MechCommander's intro and
   menu, Max Payne `intro-menu` and MDK2 `demo` show no count proof
   (#2253).
@@ -238,9 +241,9 @@ the built-in DLLs.
 | | Omikron, Kay'l's dialogue (no state that loads) | a `DDBLT_DEPTHFILL` every frame; 33,539 to 44,468 triangles in the window (#835) | as above | yes |
 | | Stratosphere `build-mode`, `flying` | the most draw calls traced: 8.2 million (Direct3D 2 and execute buffers), table fog on all | as above | yes |
 | | Beetle Crazy Cup `urock-race.plan.json` | 6,226,418 triangles to 90 s; the only program with palettized (P8) textures; ZFUNC GREATER | as above | yes |
-| | Rage Rally `goldstone-race.plan.json` | 5,669,465 triangles to 70 s; the only program that grows the texture heap (#2370); compresses into DXT | as above | yes |
+| | Rage Rally `goldstone-race.plan.json` | 5,669,465 triangles to 70 s; the only program besides Project IGI that grows the texture heap (#2370); compresses into DXT | as above | yes |
 | | Demolition Racer `race-a68d9c59.plan.json` | 1.12 million draws in a race trace, table fog on 1,025,017; mipmap levels through `SetSurfaceDesc` (#2206) | as above | yes |
-| | Outlaw Racers `rain-race.plan.json` | execute buffers (Direct3D 1); the only program that blends with SRCBLEND SRCCOLOR or INVSRCCOLOR, 2,203 draws (#2212) | as above | yes |
+| | Outlaw Racers `rain-race.plan.json` | execute buffers (Direct3D 1); the only program that blends with SRCBLEND SRCCOLOR or INVSRCCOLOR, of 148 `--trace-3d` count files (#2212); 2,203 draws | as above | yes |
 | | Leadfoot `d3d-race.plan.json` | `IDirect3DDevice2`; 20,000 to 80,000 draws a trace | as above | yes |
 | | Sub Culture `SCD3D.EXE` (#283) | `IDirect3DDevice2::DrawPrimitive`, 2.0 to 2.7 million triangles a run; old states | as above | yes |
 | | Adrenix `ADRENIXD.EXE` `03-m1-start`, 150000 (#923, #1345) | keyed blits and GDI's HUD onto the back buffer behind its 3D | as above | yes |
@@ -284,7 +287,7 @@ Doesn't reach:
 | | Soldier of Fortune II `opening-cutscenes.plan.json` | OPENGL32 cut scenes; deterministic, so drawn in software | as above | yes |
 | | Nocturne `volume1-hq` | 1,270,063 primitives, 32-bit (A8R8G8B8) textures, depth fills | as above | yes |
 | | Max Payne `intro-menu` | Direct3D 8; light: 109,560 primitives | as above | yes |
-| The ToadForce's OpenGL renderer, common path | Soldier of Fortune II `col1-helicopter-start`, `pra2-alley`, `pra1-cut-start@a43e18ca` (`cycles=max`) | about 44 fps in the fight, below the cap | `/api/status` `video.toadforce.renderer` `OpenGL`, `host.counts` (`batches`, `runs`, `transformed_runs`, `flushes`), `host.read_backs` | GL env |
+| The ToadForce's OpenGL renderer, common path | Soldier of Fortune II `col1-helicopter-start`, `pra2-alley`, `pra1-cut-start@a43e18ca` (`cycles=max`) | 47.6 fps in the fight (#2365), below the cap | `/api/status` `video.toadforce.renderer` `OpenGL`, `host.counts` (`batches`, `runs`, `transformed_runs`, `flushes`), `host.read_backs` | GL env |
 | | Soldier of Fortune `station-enemy-tf`, `station-body-tf@d863554d` | a Quake II engine game, 40 to 60 fps in play | as above | GL env |
 | | Black & White `prologue`, 150000; MDK2 `demo`, 100000 (to 185 s); Nocturne `volume1-hq`, 150000 (to 215 s) (#2259, #2346) | the loads above | as above | GL env |
 | | Myth III `yursgrad-play`, Myth II `willow-creek-play` and Zanzarah `first-room-play`, 112500 (#2247, #2346) | | as above | GL env |
