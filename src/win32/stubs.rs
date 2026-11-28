@@ -299,6 +299,15 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
     DLLS[dll].base + CODE_RVA + api as u32 * STUB
 }
 
+/// The address of the code of function `api` of the DLL `dll`, where its
+/// stub jumps, or None for a function that isn't given as code.
+pub fn code_address(dll: usize, api: usize) -> Option<u32> {
+    let d = DLLS[dll];
+    functions_as_code(d)
+        .find(|&(i, _, _)| i == api)
+        .map(|(_, offset, _)| d.base + CODE_RVA + offset)
+}
+
 /// Variables start at multiples of this in the data section.
 const VAR_ALIGN: u32 = 8;
 

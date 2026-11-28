@@ -29,15 +29,18 @@
 //! context, and in a process whose OPENGL32 is from a state saved before
 //! the queue was there (its stubs are traps, and it has no data). The
 //! default trace, `collapsed`, neither logs nor counts queued calls.
-//! `OWNER` changes only while the queue is empty, so every record in it
-//! is the owner's: the trap that drains it is the owner's own, with its
-//! context current.
+//! `OWNER` changes only while the queue is empty, and only at a trap of
+//! the owner itself, while it is 0, or once the owner has ended: the end
+//! of a turn can stop the owner in a function's code after it compared
+//! `OWNER` and before it counted its record, and it writes that record
+//! when it runs again. So every record in the queue is the owner's: the
+//! trap that drains it is the owner's own, with its context current.
 //!
 //! A pointer the program passes is read by the code, so a bad one faults
 //! in OPENGL32's code, as it did in an ICD's; the trap's handler ignored
-//! it. Functions whose arguments or values don't fit a record (the
-//! doubles of four values, glVertex4dv) stay traps, as does glRasterPos,
-//! which isn't a vertex.
+//! it. Functions whose arguments or values don't fit a record stay
+//! traps: those of three or four doubles (glVertex3d, glVertex3dv,
+//! glVertex4d, glVertex4dv), and glRasterPos, which isn't a vertex.
 
 use super::exports::APIS;
 use crate::cpu::Cpu;
@@ -286,13 +289,14 @@ pub const fn code(place: u16, spec: Spec) -> ([u8; MOST], usize, [Fixup; MOST_FI
 }
 
 /// What OPENGL32 knows of each process's queue, which isn't saved: a
-/// state loaded starts without it, and the first OPENGL32 trap finds it
-/// again.
+/// state loaded starts without it, and the process's first trap finds
+/// it again.
 #[derive(Clone, Debug, Default)]
 pub struct Queues {
-    /// (process, whether its OPENGL32 has the queue, the owner last
-    /// written, None when not known).
-    known: Vec<(u32, bool, Option<u32>)>,
+    /// (process, whether its OPENGL32 has the queue, None while it
+    /// hadn't loaded OPENGL32; the owner last seen, None when not
+    /// known).
+    known: Vec<(u32, Option<bool>, Option<u32>)>,
     /// Calls run from the queues.
     pub drained: u64,
 }
@@ -309,41 +313,53 @@ fn tables(cpu: &Cpu) -> Option<Memory> {
     crate::win32::running(cpu).map(|p| Memory::tables(p.memory.cr3))
 }
 
-/// Whether the running process's OPENGL32 has the queue: its stubs of
-/// queued functions jump to their code. In a state saved before, they
-/// are traps, and the DLL has no data.
-fn has_queue(cpu: &mut Cpu) -> bool {
-    let base = stubs::DLLS[DLL_INDEX as usize].base;
-    let loaded =
-        crate::win32::running(cpu).is_some_and(|p| p.modules.iter().any(|m| m.base == base));
-    let Some(place) = APIS.iter().position(|a| a.name == "glVertex3f") else {
-        return false;
+/// Whether the running process's OPENGL32 has the queue: its stub of
+/// glVertex3f jumps to the function's code where this build puts it. In
+/// a state saved before, the stubs are traps and the DLL has no data,
+/// and a jump a program wrote over the stub to hook the function goes
+/// elsewhere. None while the process hasn't loaded OPENGL32.
+fn has_queue(cpu: &mut Cpu) -> Option<bool> {
+    let dll = DLL_INDEX as usize;
+    let base = stubs::DLLS[dll].base;
+    let process = crate::win32::running(cpu)?;
+    if !process.modules.iter().any(|m| m.base == base) {
+        return None;
+    }
+    let place = APIS.iter().position(|a| a.name == "glVertex3f");
+    let Some((place, code)) = place.and_then(|p| Some((p, stubs::code_address(dll, p)?))) else {
+        return Some(false);
     };
-    let stub = stubs::stub_address(DLL_INDEX as usize, place);
-    let mut first = [0u8; 1];
-    loaded
-        && tables(cpu).is_some_and(|m| m.read(&cpu.bus, stub, &mut first).is_some())
-        && first[0] == 0xE9
+    let stub = stubs::stub_address(dll, place);
+    let mut jump = [0u8; 5];
+    let read = tables(cpu).is_some_and(|m| m.read(&cpu.bus, stub, &mut jump).is_some());
+    let to = stub
+        .wrapping_add(5)
+        .wrapping_add(u32::from_le_bytes([jump[1], jump[2], jump[3], jump[4]]));
+    Some(read && jump[0] == 0xE9 && to == code)
 }
 
-/// The running process's entry in `Queues::known`, made with `make`
-/// (an OPENGL32 trap) where there is none.
-fn entry(cpu: &mut Cpu, make: bool) -> Option<usize> {
+/// The running process's entry in `Queues::known`, made where there is
+/// none. Whether its OPENGL32 has the queue is looked at again on an
+/// OPENGL32 trap (`opengl`) while the process hadn't loaded it.
+fn entry(cpu: &mut Cpu, opengl: bool) -> Option<usize> {
     let pid = crate::win32::user32::current_pid(cpu);
     if pid == 0 {
         return None;
     }
     let q = &cpu.bus.win32.opengl32.queues;
-    if let Some(i) = q.known.iter().position(|k| k.0 == pid) {
+    let found = q.known.iter().position(|k| k.0 == pid);
+    if let Some(i) = found
+        && (!opengl || q.known[i].1.is_some())
+    {
         return Some(i);
-    }
-    if !make {
-        return None;
     }
     let has = has_queue(cpu);
     let q = &mut cpu.bus.win32.opengl32.queues;
-    q.known.push((pid, has, None));
-    Some(q.known.len() - 1)
+    match found {
+        Some(i) => q.known[i].1 = has,
+        None => q.known.push((pid, has, None)),
+    }
+    Some(found.unwrap_or(q.known.len() - 1))
 }
 
 /// The queue's owner and the bytes queued, read as a service reads: a
@@ -364,15 +380,15 @@ fn current_tib(cpu: &Cpu) -> u32 {
 
 /// Run the calls the running thread queued, before the trap `id` does
 /// anything: every trap of every DLL comes here, as the calls came
-/// before it. A process whose queue isn't known yet is looked at on an
-/// OPENGL32 trap only: the calls a state saved with a full queue holds
-/// run before OpenGL's next call, which is the first that can see them.
+/// before it. A state saved with calls queued runs them at the owner's
+/// first trap after the load, whatever its DLL: GLU32 draws with
+/// OpenGL too.
 pub fn drain(cpu: &mut Cpu, id: u16) {
     let Some(i) = entry(cpu, id >> 10 == DLL_INDEX) else {
         return;
     };
     let (_, has, owner) = cpu.bus.win32.opengl32.queues.known[i];
-    if !has || owner == Some(0) {
+    if has != Some(true) || owner == Some(0) {
         return;
     }
     let base = queue_address();
@@ -394,7 +410,12 @@ pub fn drain(cpu: &mut Cpu, id: u16) {
         return;
     }
     let _profile = crate::profile::zone(crate::profile::Zone::OpenGlCall);
-    for (r, record) in bytes.chunks_exact(RECORD as usize).enumerate() {
+    for (r, record) in bytes
+        .as_chunks::<{ RECORD as usize }>()
+        .0
+        .iter()
+        .enumerate()
+    {
         let word = |k: usize| u32::from_le_bytes(record[4 * k..4 * k + 4].try_into().unwrap());
         let place = (word(0) & 0xFFFF) as usize;
         // Only a queued function's record: the program can write any.
@@ -421,14 +442,14 @@ pub fn drain(cpu: &mut Cpu, id: u16) {
 
 /// After an OPENGL32 trap: the queue is for the thread with a current
 /// context, while it is the only one and no log or trace wants each
-/// call. It changes only while the queue is empty (see the module's
-/// notes).
+/// call. It changes only while the queue is empty, at the owner's own
+/// trap unless the owner is 0 or has ended (see the module's notes).
 pub fn after_call(cpu: &mut Cpu) {
     let Some(i) = entry(cpu, true) else {
         return;
     };
     let (_, has, known) = cpu.bus.win32.opengl32.queues.known[i];
-    if !has {
+    if has != Some(true) {
         return;
     }
     // The one thread of the process with a current context.
@@ -461,8 +482,24 @@ pub fn after_call(cpu: &mut Cpu) {
     let Some(m) = tables(cpu) else {
         return;
     };
-    let mut used = [0u8; 4];
-    if m.read(&cpu.bus, base + USED, &mut used).is_none() || used != [0; 4] {
+    let mut header = [0u8; 8];
+    if m.read(&cpu.bus, base + OWNER, &mut header).is_none() {
+        return;
+    }
+    let owner = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
+    let used = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
+    // The owner may have been stopped at the end of its turn between its
+    // look at OWNER and the count of its record, which it then writes
+    // with the owner it saw: another thread's trap leaves the owner as it
+    // is while that thread lives.
+    let running = current_tib(cpu);
+    let lives = crate::win32::running(cpu).is_some_and(|p| {
+        p.threads
+            .iter()
+            .any(|t| t.tib == owner && t.exit_code.is_none())
+    });
+    if used != 0 || (owner != 0 && owner != running && lives) {
+        cpu.bus.win32.opengl32.queues.known[i].2 = Some(owner);
         return;
     }
     if m.write(&mut cpu.bus, base + OWNER, &want.to_le_bytes())

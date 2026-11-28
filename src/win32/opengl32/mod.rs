@@ -411,7 +411,8 @@ pub fn state(cpu: &mut Cpu) -> &mut State {
 }
 
 /// OpenGL's calls run from the processes' queues (`queue`) since the
-/// emulator started: a state loaded doesn't keep the count.
+/// Windows session started or a state was loaded, which starts the
+/// count again at 0.
 pub fn queued_calls(cpu: &Cpu) -> u64 {
     cpu.bus.win32.opengl32.queues.drained
 }
