@@ -72,7 +72,7 @@ pub fn place(cpu: &mut Cpu, id: u32) -> Result<(u32, u32), Unplaced> {
     let i = match find(cpu, id, len) {
         Some(i) => i,
         None => {
-            let at = display::alloc(cpu, len).map_err(|_| Unplaced::NoRoom)?;
+            let at = super::hal::voodoo::alloc(cpu, len).map_err(|_| Unplaced::NoRoom)?;
             shadows(cpu).push(Shadow {
                 surface: id,
                 at,

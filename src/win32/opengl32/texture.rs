@@ -622,7 +622,7 @@ fn level_count(width: u32, height: u32) -> u32 {
 /// texture heap after them.
 fn video_room(cpu: &mut Cpu, size: u32) -> bool {
     const KEEP: u32 = 5 << 20;
-    let (_, free) = super::super::ddraw::display::video_memory(cpu);
+    let (_, free) = super::super::ddraw::d3d::hal::voodoo::video_memory(cpu);
     free >= size + KEEP
 }
 

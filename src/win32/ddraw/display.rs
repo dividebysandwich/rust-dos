@@ -356,6 +356,42 @@ pub fn free(cpu: &mut Cpu, offset: u32) {
     }
 }
 
+/// The free bytes of video memory right after the block at `offset`, up
+/// to the next block or the end of video memory: None if no block
+/// starts there.
+pub fn room_after(cpu: &mut Cpu, offset: u32) -> Option<u32> {
+    let size = screen::memory_size(cpu);
+    let blocks = &state(cpu).display.blocks;
+    let i = blocks.iter().position(|&(start, _)| start == offset)?;
+    let end = blocks.get(i + 1).map_or(size, |&(start, _)| start);
+    Some(end.saturating_sub(offset + blocks[i].1))
+}
+
+/// Make the block at `offset` `len` bytes long where it is, if the
+/// memory after it has room (`room_after`): whether it did. The end a
+/// shorter block gives back stays out of `alloc_past_queue` until a
+/// ToadForce's queued commands have run, as a block `free` gives back
+/// does.
+pub fn resize(cpu: &mut Cpu, offset: u32, len: u32) -> bool {
+    let len = len.max(1).next_multiple_of(ALIGN);
+    let Some(room) = room_after(cpu, offset) else {
+        return false;
+    };
+    let blocks = &mut state(cpu).display.blocks;
+    let Some(block) = blocks.iter_mut().find(|b| b.0 == offset) else {
+        return false;
+    };
+    let old = block.1;
+    if len > old + room {
+        return false;
+    }
+    block.1 = len;
+    if len < old {
+        cpu.bus.toadforce_retire(offset + len, old - len);
+    }
+    true
+}
+
 /// Video memory for surfaces, and how much of it is free.
 pub fn video_memory(cpu: &mut Cpu) -> (u32, u32) {
     let total = screen::memory_size(cpu) - screen_len(cpu);
