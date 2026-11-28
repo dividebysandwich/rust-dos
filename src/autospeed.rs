@@ -417,13 +417,14 @@ const STALLED: f64 = 2.0;
 /// host kept up with that for the `JUDGED` measurements before the try:
 /// the late frames say the host can't run the step, and those
 /// measurements say it runs the hold's speed. A step back to less than
-/// that stays where it is, and the hold the try's end set up goes on. In Redguard's ship fight a
-/// hold at 419,353, at 46 frames a second, tried 364,655, where the fight
-/// drew 40, and went back up to 421,239. Seven frames on time and then
-/// three 25 to 31 ms behind ended that step before a run on time, and
-/// back at 364,655 the fight drew 39 to 40 frames a second for the next
-/// hold's 30 measurements (#2350). A hold whose measurements fell behind,
-/// and a step up from a hold, still go back to where they came from.
+/// that stays where it is, and the hold the try's end set up goes on. In
+/// Redguard's ship fight a hold at 419,353, at 46 frames a second, tried
+/// 364,655, where the fight drew 40, and went back up to 421,239. Seven
+/// frames on time and then three 25 to 31 ms behind ended that step
+/// before a run on time, and back at 364,655 the fight drew 39 to 40
+/// frames a second for the next hold's 30 measurements (#2350). A hold
+/// whose measurements fell behind, and a step up from a hold, still go
+/// back to where they came from.
 const TRY_BEHIND_NS: u64 = 25_000_000;
 pub(crate) const TRY_BEHIND_FRAMES: u32 = 3;
 const TRY_DROPS: u32 = 2;
@@ -3392,7 +3393,10 @@ impl AutoSpeed {
                     return current;
                 }
                 let fps = sum / seen as f64;
-                if fps >= kept * KEPT {
+                // A busy program's two short measurements end the try
+                // whatever the mean: a reading above the held frame rate
+                // before them is noise, and no reason to go further down.
+                if fps >= kept * KEPT && !lost {
                     self.held = self.held.map(|r| Record {
                         at: current,
                         climbed: 0,
@@ -6108,6 +6112,67 @@ mod tests {
         // A program with time to spare may adapt to the slower speed for a
         // while (`SETTLE_DOWN_NS`): its try is judged on `JUDGED`.
         assert_eq!(try_lower_measurements(false), JUDGED);
+    }
+
+    #[test]
+    fn a_busy_programs_try_lower_short_twice_goes_back_up_whatever_its_mean() {
+        // A reading above the held 47.7 and then two short of it: their mean,
+        // 46.5, is within `KEPT` of 47.7, but the two short ones say the
+        // step loses frames, and the try goes back to 433,766.
+        const HOST: u32 = 520_000;
+        let fight = |fps: f64| Measurement {
+            fps: Some(fps),
+            refresh: 60.0,
+            ..STILL
+        };
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.set_idles(true);
+        auto.step = Step::Hold {
+            fps: 47.7,
+            left: 1,
+            more: false,
+            recent: 47.7,
+            seen: HOLD_WINDOWS,
+            dipped: 0,
+        };
+        let lowered = auto.decide(433_766, &fight(47.7), true, HOST);
+        assert!(matches!(auto.step, Step::Lowered { from: 433_766, .. }));
+        assert_eq!(auto.decide(lowered, &fight(49.5), true, HOST), lowered);
+        assert_eq!(auto.decide(lowered, &fight(45.0), true, HOST), lowered);
+        assert_eq!(auto.decide(lowered, &fight(45.0), true, HOST), 433_766);
+    }
+
+    #[test]
+    fn a_step_back_up_short_of_the_speed_kept_stays_where_it_is() {
+        // A step back up from 364,655 to 400,000, short of the 419,353 the
+        // host kept up with: late frames end the watch there, the speed
+        // stays, capped at it, and so does the hold the try's end set up.
+        const MS: u64 = 1_000_000;
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.step = Step::Hold {
+            fps: f64::NAN,
+            left: 2 * HOLD_WINDOWS,
+            more: true,
+            recent: f64::NAN,
+            seen: 0,
+            dipped: 0,
+        };
+        bus.set_cycles_per_ms(400_000);
+        auto.watch(364_655);
+        auto.try_kept = Some(419_353);
+        for _ in 1..TRY_BEHIND_FRAMES {
+            assert_eq!(auto.falling_behind(bus, unsorted(30 * MS, 0)), None);
+        }
+        assert_eq!(auto.falling_behind(bus, unsorted(30 * MS, 0)), None);
+        assert_eq!(auto.trying, None);
+        assert_eq!(auto.lagged, Some((400_000, LAGGED_WINDOWS)));
+        assert!(
+            matches!(auto.step, Step::Hold { more: true, left, .. } if left == 2 * HOLD_WINDOWS),
+            "{:?}",
+            auto.step
+        );
     }
 
     #[test]
