@@ -124,6 +124,7 @@ kernel32.dll!GetFileSizeEx
 kernel32.dll!GetFileTime
 kernel32.dll!GetFileType
 kernel32.dll!GetFinalPathNameByHandleW
+kernel32.dll!GetFullPathNameA
 kernel32.dll!GetFullPathNameW
 kernel32.dll!GetLastError
 kernel32.dll!GetLocaleInfoA
