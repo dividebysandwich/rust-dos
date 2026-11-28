@@ -113,7 +113,7 @@ the tables below say which areas each reaches.
 | Omikron (1999) | dialogue 26 fps at `cycles=max` on the Voodoo3 before #852 | Voodoo3 HAL with a depth fill every frame, `cycles=auto` |
 | Myth III (2001) | Defense of Yursgrad, ToadForce OpenGL, 45.4 fps at `cycles=max` (#2365) | `cycles=auto` (#2320), the host's allocator (#2365), ToadForce OpenGL |
 | Nocturne (1999) | under 20 fps in play at 800x600, the menu 32 | translated writes to the ToadForce's frame buffer (121 million in 20 s), MMX, ToadForce depth fills |
-| Redguard (1998) | ship fight 52 to 58 fps at `cycles=max` (#2347), 22 to 40 under `cycles=auto` on a busy host; at a fixed 300000 the emulated processor holds it at about 32 | the CPU and recompiler, its own DOS Glide into the Voodoo Graphics' registers (68 to 86 million `dev` calls in 20 s), the rasterizer's one-unit variants, `cycles=auto` |
+| Redguard (1998) | ship fight 52 to 58 fps at `cycles=max` (#2347), 22 to 40 under `cycles=auto` and 34 at `cycles=max` on a busy host; at a fixed 300000 the emulated processor holds it at about 32 | the CPU and recompiler, its own DOS Glide into the Voodoo Graphics' registers (68 to 86 million `dev` calls in 20 s), the rasterizer's one-unit variants, `cycles=auto` |
 
 Redguard brings its own Glide (`GLIDE2X.OVL` under DOS/4GW) and never
 reaches the built-in GLIDE2X.DLL. Giants and Omikron have no scene that
@@ -211,7 +211,7 @@ the built-in DLLs.
 | | The game suite's CGA, EGA and VGA scenarios | blessed hashes | as above | yes |
 | VESA modes | Quake `sw-e4m1-1024` and `sw-e2m1-800`, Terminator: SkyNET `s1-fs-start-640` (#2346) | linear frame buffer at 1024x768, 800x600, 640x480 | `/api/status` `video`; `mapped_memory.device` | yes |
 | | Ascendancy, Perfect Assassin (#2095, #1287); Z in 640x400 | the bank window | `mapped_memory.video` | yes |
-| Voodoo Graphics and Voodoo2, the card's rasterizer | Redguard `ship-fight.plan.json`, 300000 (#2294, #2347) | the heaviest DOS Glide load: 2,946,909 triangles by 110 s on a Voodoo Graphics with two texture units, 34 fps | `/api/status` `video.voodoo.triangles`; a probe build's counts of the variant or setup changed | yes |
+| Voodoo Graphics and Voodoo2, the card's rasterizer | Redguard `ship-fight.plan.json`, 300000 (#2294, #2347) | the heaviest DOS Glide load: 2,946,909 triangles by 110 s on a Voodoo Graphics with two texture units, 52 to 58 fps at `cycles=max` (#2347) | `/api/status` `video.voodoo.triangles`; a probe build's counts of the variant or setup changed | yes |
 | | GLQuake through 3dfx's MiniGL on a Voodoo2, attract demo from power-on, 150000 (#2356) | 4,440,707 triangles to 70 s; the Voodoo2's two units | as above | yes |
 | | Leadfoot `glide-race.plan.json` on the Voodoo3 | 7,369,021 triangles to 168.65 s | as above | yes |
 | | Screamer 2 on a Voodoo Graphics (#2279) | DOS Glide; no fixture folder | as above | yes |
@@ -226,7 +226,8 @@ the built-in DLLs.
 | | Test Drive 4 `td4-v2-race`, `td4-v3-race` (`TD4_3DFX.EXE`) | the only program that reads the back buffer with `grLfbReadRegion` every frame (#1169), and `grSstControl` around races (#437); about 390 blended draws a frame | as above | yes |
 | | Myth: The Fallen Lords (Glide, Voodoo3), Crow's Bridge | the most texture downloads: about 2,800 `grTexDownloadMipMap` a second, palettized textures (`grTexDownloadTable`) (#404, #560); no state that loads | as above | yes |
 | | Unreal Gold's Glide renderer, flyby | `grDrawPolygonVertexList`, 75 Hz refresh (#1157); no fixture folder | as above | yes |
-| | Sub Culture `SC3DFX.EXE` `glide-start` | a linear frame buffer copy loop about 30% of busy time (#263); old state | as above | yes |
+| | Sub Culture `SC3DFX.EXE` `glide-start` | a linear frame buffer copy loop about 30% of busy time (#263); the only points (`grDrawPoint`); old state | as above | yes |
+| | Actua Soccer 2 (`FOOTWIN.EXE`) | the only antialiased triangles (`grAADrawTriangle`, 720,000 in a run's log); no fixture folder | as above | yes |
 | Built-in GLIDE3X.DLL | Oni through 3dfx's Voodoo2 OpenGL driver (`3dfxVGL.dll` as `opengl32.dll`) to 210 s (#554) | the only Glide 3 user found: 1,082,951 triangles by 210 s | `[W32]` GLIDE3X lines | yes |
 | Voodoo2 2D blitter | Prince of Persia 3D, Direct3D through 3dfx's Voodoo2 driver, `svga_s3virge` with a Voodoo2, to the menu at 128.5 s (#2122) | 5 screen-to-screen copies | a log line in `blt_mirror_rect` or at every blitter command (probe build) | the blitter yes; the OpenGL recording no |
 | Voodoo OpenGL renderer | Rage of Mages (unwrapped) `m1-river`, `voodoo_renderer=opengl`, `--hidden`, 450000 (#2274, #2255) | the desktop's 2D through `gpu_2d` | `/api/status` `video.voodoo.opengl`, `gpu_2d` (`direct_grants`, `pages_read_back`), `gpu_read_backs` | no |

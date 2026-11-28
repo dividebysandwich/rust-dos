@@ -271,10 +271,10 @@ while it runs.
   measure what the cap can't hide: the emulator process's CPU time a
   wall second in cores, from the OS (#2347: 2.68 against 2.38 at 60
   fps), the main thread's busy share (`frame.cpu_use` in
-  `/api/stats`), `mips` in `/api/stats` at `cycles=max`, or the frames
-  that came after their turn (`fps_cap.late` and `reanchors`, with
-  `dropped_ms` the time the cap's fresh starts cost; "Measuring speed"
-  in `docs/llm-debugging.md`).
+  `/api/stats`), or `mips` in `/api/stats` at `cycles=max`
+  ("Measuring speed" in `docs/llm-debugging.md`). The cap's own counts
+  (`fps_cap` in `/api/stats`) don't serve: the cap keeps emulated time,
+  so they read the same however fast the host runs.
 - A save state made by main can carry main's state of the thing the
   change moves into the branch's run: a texture's placement in the
   card's memory, for one. Compare from states each build saved itself,
