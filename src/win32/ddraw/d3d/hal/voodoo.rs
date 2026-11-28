@@ -1299,11 +1299,7 @@ fn heap(cpu: &mut Cpu) -> bool {
     };
     let pid = current_pid(cpu);
     if heap_len != 0 {
-        let there = state(cpu)
-            .display
-            .blocks
-            .iter()
-            .any(|&(block, len)| block == at && len >= heap_len);
+        let there = heap_there(cpu);
         if there && owner == pid {
             return true;
         }
@@ -1379,53 +1375,79 @@ fn place(cpu: &mut Cpu, unit: u32, room: (u32, u32), size: u32) -> Option<u32> {
     }
 }
 
-/// A Banshee's or Voodoo3's heap, full, taken again with the free video
-/// memory but `GROW_RESERVE` added to it, when that at least doubles
-/// it: its new start and length (`retake`). Direct3D keeps a program's
-/// managed textures in the video memory the program leaves free. The
-/// heap is taken smaller at the device's creation (`heap`), before a
-/// program fills video memory with its own textures, as Unreal does,
-/// and grows once the program draws more textures than it holds:
-/// Project IGI's first mission draws more than 4 MB of them a frame,
-/// and with the heap at 4 MB downloaded about 4 MB again every frame.
-/// A program's own allocation that finds no room takes the grown part
-/// back (`alloc`).
+/// A Banshee's or Voodoo3's heap, full, made longer where it is by the
+/// free video memory after it, leaving `GROW_RESERVE` of video memory
+/// free, when that at least doubles it: its start and new length.
+/// Direct3D keeps a program's managed textures in the video memory the
+/// program leaves free. The heap is taken smaller at the device's
+/// creation (`heap`), before a program fills video memory with its own
+/// textures, as Unreal does, and grows once the program draws more
+/// textures than it holds: Project IGI's first mission draws more than
+/// 4 MB of them a frame, and with the heap at 4 MB downloaded about
+/// 4 MB again every frame. A program's own allocation that finds no
+/// room takes the grown part back (`alloc`).
+///
+/// Only a heap taken at `HEAP_MAX` grows, so that a heap longer than
+/// that is one that grew and `HEAP_MAX` the size it goes back to. It
+/// grows in place and keeps every texture in it: a heap moved to free
+/// memory elsewhere would lose them all, the ones this draw placed
+/// already among them, and its new block could cover theirs.
 fn grow(cpu: &mut Cpu) -> Option<(u32, u32)> {
-    let len = hal(cpu).heap_len;
-    if len == 0 || hal(cpu).pid != current_pid(cpu) {
+    let (at, len) = {
+        let h = hal(cpu);
+        (h.heap, h.heap_len)
+    };
+    if len < HEAP_MAX || hal(cpu).pid != current_pid(cpu) {
         return None;
     }
     let (_, free) = display::video_memory(cpu);
-    let want = (len + free.saturating_sub(GROW_RESERVE)) & !0xFFFF;
-    if want < 2 * len {
+    let after = display::room_after(cpu, at)?;
+    let want = (len + after.min(free.saturating_sub(GROW_RESERVE))) & !0xFFFF;
+    if want < 2 * len || !resize_heap(cpu, want) {
         return None;
     }
-    // The free memory may not be in one piece: then the heap stays.
-    retake(cpu, want).or_else(|| retake(cpu, len))
+    Some((at, want))
 }
 
-/// The heap freed and taken again `len` bytes long: its start and
-/// length, or None, with no heap, when there is no room. Taken where it
-/// was, as it is when the memory after it is free, it keeps the
-/// textures that are still inside it; moved, it is empty.
-fn retake(cpu: &mut Cpu, len: u32) -> Option<(u32, u32)> {
-    let h = hal(cpu);
-    let old = h.heap;
-    h.heap_len = 0;
-    display::free(cpu, old);
-    let Ok(at) = display::alloc(cpu, len) else {
-        hal(cpu).textures.clear();
-        return None;
-    };
-    let h = hal(cpu);
-    if at == old {
-        h.textures.retain(|c| c.start + c.size <= at + len);
-    } else {
-        h.textures.clear();
+/// The heap made `len` bytes long where it is (`display::resize`):
+/// whether there was room. The textures still inside it stay.
+fn resize_heap(cpu: &mut Cpu, len: u32) -> bool {
+    let at = hal(cpu).heap;
+    if !display::resize(cpu, at, len) {
+        return false;
     }
-    h.heap = at;
+    let h = hal(cpu);
+    h.textures.retain(|c| c.start + c.size <= at + len);
     h.heap_len = len;
-    Some((at, len))
+    true
+}
+
+/// Whether the heap's block of video memory is still there: a program
+/// may have freed it, and a mode change takes every block back
+/// (`video_memory_lost`), after which another surface's block may start
+/// where the heap's did.
+fn heap_there(cpu: &mut Cpu) -> bool {
+    let (at, len) = {
+        let h = hal(cpu);
+        (h.heap, h.heap_len)
+    };
+    len != 0
+        && state(cpu)
+            .display
+            .blocks
+            .iter()
+            .any(|&(block, block_len)| block == at && block_len >= len)
+}
+
+/// How much of the heap is past `HEAP_MAX` (`grow`): 0 on an add-on
+/// card, for a heap that didn't grow, and for one whose block went with
+/// a mode change.
+fn grown(cpu: &mut Cpu) -> u32 {
+    let len = hal(cpu).heap_len;
+    if !hw::banshee(cpu) || len <= HEAP_MAX || !heap_there(cpu) {
+        return 0;
+    }
+    len - HEAP_MAX
 }
 
 /// A block of `len` bytes of video memory (`display::alloc`), for which
@@ -1435,7 +1457,7 @@ fn retake(cpu: &mut Cpu, len: u32) -> Option<(u32, u32)> {
 /// they found before the heap grew.
 pub fn alloc(cpu: &mut Cpu, len: u32) -> Result<u32, u32> {
     display::alloc(cpu, len).or_else(|e| {
-        if give_back(cpu) {
+        if give_back(cpu, len) {
             display::alloc(cpu, len)
         } else {
             Err(e)
@@ -1449,26 +1471,25 @@ pub fn alloc(cpu: &mut Cpu, len: u32) -> Result<u32, u32> {
 /// sees as much free memory as before the heap grew.
 pub fn video_memory(cpu: &mut Cpu) -> (u32, u32) {
     let (total, free) = display::video_memory(cpu);
-    let len = hal(cpu).heap_len;
-    if hw::banshee(cpu) && len > HEAP_MAX {
-        (total, free + (len - HEAP_MAX))
-    } else {
-        (total, free)
-    }
+    (total, free + grown(cpu))
 }
 
-/// Whether the heap was grown past `HEAP_MAX` and goes back to that.
-fn give_back(cpu: &mut Cpu) -> bool {
-    if !hw::banshee(cpu) {
+/// Whether the heap was grown past `HEAP_MAX` and went back to that, for
+/// a block of `need` bytes that the other free memory had no room for.
+/// It goes back only when that leaves room for the block after it: a
+/// request that wouldn't fit either way leaves the heap and its
+/// textures as they are.
+fn give_back(cpu: &mut Cpu, need: u32) -> bool {
+    let grown = grown(cpu);
+    if grown == 0 {
         return false;
     }
-    let len = hal(cpu).heap_len;
-    if len <= HEAP_MAX {
+    let at = hal(cpu).heap;
+    let after = display::room_after(cpu, at).unwrap_or(0);
+    if grown + after < need {
         return false;
     }
-    // With no room even for that, the next draw takes a heap again.
-    retake(cpu, HEAP_MAX);
-    true
+    resize_heap(cpu, HEAP_MAX)
 }
 
 /// A device is made: on a Banshee or Voodoo3 the heap is taken now,
@@ -1489,9 +1510,9 @@ pub fn release(cpu: &mut Cpu, gone: u32) {
         return;
     }
     super::super::shadow::forget_all(cpu);
-    let h = hal(cpu).clone();
-    if h.heap_len != 0 && h.pid == current_pid(cpu) {
-        display::free(cpu, h.heap);
+    let (at, owner) = (hal(cpu).heap, hal(cpu).pid);
+    if heap_there(cpu) && owner == current_pid(cpu) {
+        display::free(cpu, at);
     }
     *hal(cpu) = Hal::default();
     if hw::banshee(cpu) && crate::win32::glide::state(cpu).owner == 0 {
@@ -1517,8 +1538,9 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     }
     hal(cpu).shadows.retain(|sh| !gone.contains(&sh.at));
     if hal(cpu).pid == pid {
+        let there = heap_there(cpu);
         let h = hal(cpu).clone();
-        if h.heap_len != 0 {
+        if there {
             display::free(cpu, h.heap);
         }
         for sh in &h.shadows {
@@ -1526,6 +1548,17 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
         }
         *hal(cpu) = Hal::default();
     }
+}
+
+/// Video memory was lost (a mode was set): the heap's and the shadows'
+/// blocks went with it and may be other surfaces' now, so they are
+/// dropped without giving them back. The next draw takes a heap again
+/// (`heap`), and the shadows again (`shadow::place`).
+pub fn video_memory_lost(cpu: &mut Cpu) {
+    let h = hal(cpu);
+    h.heap_len = 0;
+    h.textures.clear();
+    h.shadows.clear();
 }
 
 /// A texture as the card takes it.
@@ -2110,5 +2143,37 @@ mod tests {
         assert!(h.textures.iter().all(|c| c.start + c.size <= at + len));
         // A heap at its first size has nothing to give back.
         assert_eq!(alloc(&mut cpu, 16 << 20), Err(DDERR_OUTOFVIDEOMEMORY));
+    }
+
+    #[test]
+    fn a_grown_heap_stays_for_a_block_that_would_not_fit_either_way() {
+        let mut cpu = full_heap();
+        let (at, len) = (hal(&mut cpu).heap, hal(&mut cpu).heap_len);
+        place(&mut cpu, 0, (at, len), 0x1_0000).expect("room");
+        let grown = hal(&mut cpu).heap_len;
+        let (_, free) = video_memory(&mut cpu);
+        assert_eq!(alloc(&mut cpu, free + 0x1_0000), Err(DDERR_OUTOFVIDEOMEMORY));
+        let h = hal(&mut cpu);
+        assert_eq!(h.heap_len, grown, "kept its textures");
+        assert_eq!(h.textures.len() as u32, len / 0x1_0000);
+    }
+
+    #[test]
+    fn a_grown_heap_whose_block_went_with_a_mode_change_gives_nothing_back() {
+        // A mode change takes every block back, the heap's too, and the
+        // program's next surface can start where the heap did.
+        let mut cpu = full_heap();
+        let (at, len) = (hal(&mut cpu).heap, hal(&mut cpu).heap_len);
+        place(&mut cpu, 0, (at, len), 0x1_0000).expect("room");
+        video_memory_lost(&mut cpu);
+        state(&mut cpu).display.blocks.clear();
+        let (_, free) = display::video_memory(&mut cpu);
+        assert_eq!(video_memory(&mut cpu).1, free, "nothing more is free");
+        let surface = display::alloc(&mut cpu, free - 0x1_0000).expect("room");
+        assert_eq!(surface, at);
+        assert!(alloc(&mut cpu, 0x2_0000).is_err());
+        let blocks = &state(&mut cpu).display.blocks;
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0], (at, free - 0x1_0000), "the surface's block");
     }
 }

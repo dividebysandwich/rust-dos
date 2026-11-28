@@ -439,5 +439,6 @@ pub fn surface_destroyed(cpu: &mut Cpu, id: u32) {
 /// Video memory was lost (a mode was set): the blocks the HALs took
 /// from it are gone, and other surfaces may have them now.
 pub fn video_memory_lost(cpu: &mut Cpu) {
+    voodoo::video_memory_lost(cpu);
     toadforce::video_memory_lost(cpu);
 }
