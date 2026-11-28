@@ -8,6 +8,26 @@ counts. The tables come from the "Regression check" sections of merged
 and open pull requests, each cited by number: read the pull request for
 the exact settings and builds.
 
+Pick the programs by fit, not by what is ready:
+
+- Load: the program that works the changed path hardest, in calls,
+  triangles or writes a second from a counter or a trace. A program
+  that passes through the path a few times a frame shows little.
+- What only it uses: the format, mode, flag or API version the change
+  touches. A program's distinctive trait counts only if the change
+  touches it.
+- Below the cap: a scene that runs at its frame cap reads 60 on both
+  builds whatever the change costs. Prefer the heavy scenes that run
+  below it (Soldier of Fortune, Soldier of Fortune II, Giants, MDK2,
+  Omikron, Project IGI, Myth III, Nocturne, Redguard's ship fight),
+  and time a capped one by what the cap can't hide (AGENTS.md,
+  "Checks in proportion to the change").
+- Saved states don't count toward fit. When the program that fits has
+  no plan or state, recording one is part of the check.
+
+Check the row's counter on the run before it counts, and say in the
+"Regression check" why each program fits.
+
 A row lists what earlier checks found, not every program that could
 reach the area. When a check finds a new program that reaches a row, or
 one that looked likely and doesn't, add it here in the same pull
