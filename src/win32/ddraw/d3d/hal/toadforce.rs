@@ -402,7 +402,7 @@ struct StageInput {
 impl StageInput {
     fn of(d: &Device, stage: u32, diffuse_alpha: bool, lit: bool) -> StageInput {
         StageInput {
-            states: std::array::from_fn(|kind| d.stage(stage, kind as u32)),
+            states: d.stage_states(stage),
             version: d.version,
             diffuse_alpha: diffuse_alpha && stage == 0,
             lit,
@@ -894,7 +894,13 @@ fn target(cpu: &mut Cpu, d: &Device) -> Option<Target> {
             return Some(with);
         }
         // The card has the last word on what it takes.
-        if depth.is_some() && takes(cpu, |w| encode::render_target(w, Some(&with))) {
+        let taken = depth.is_some() && takes(cpu, |w| encode::render_target(w, Some(&with)));
+        // `CHECK_KEPT`: the card takes the target it has again.
+        assert!(
+            taken || depth.is_none() || had != Some(with),
+            "the card's target {with:?} isn't taken again"
+        );
+        if taken {
             target = with;
         } else {
             undrawn(cpu, Undrawn::Depth, z);
