@@ -314,15 +314,20 @@ fn sphere(eye: [f32; 4], n: [f32; 3]) -> [f32; 2] {
     [r[0] * m + 0.5, r[1] * m + 0.5]
 }
 
+/// Whether the context `c` generates texture coordinates on a unit.
+pub fn generates(c: &Context) -> bool {
+    (0..UNITS).any(|u| c.texgen[u].enabled & 0xF != 0)
+}
+
 /// The vertices `raw` with the coordinates the context `c` generates
 /// in place of their own, None when it generates none.
 pub fn generate(c: &Context, raw: &[ImmVertex]) -> Option<Vec<ImmVertex>> {
+    if !generates(c) {
+        return None;
+    }
     let units: Vec<usize> = (0..UNITS)
         .filter(|&u| c.texgen[u].enabled & 0xF != 0)
         .collect();
-    if units.is_empty() {
-        return None;
-    }
     let gens = |mode: u32| {
         units.iter().any(|&u| {
             let g = &c.texgen[u];

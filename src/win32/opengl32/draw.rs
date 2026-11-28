@@ -1087,7 +1087,7 @@ pub fn waiting_pid(w: &Waiting, s: &super::State) -> Option<u32> {
 /// the vertex that gives its color, wound as it was.
 fn card_lists(prims: &[Prim], flat: bool) -> Vec<(u32, Vec<u32>)> {
     let mut out: Vec<(u32, Vec<u32>)> = Vec::new();
-    for p in prims {
+    for (i, p) in prims.iter().enumerate() {
         let (kind, places): (u32, [u32; 3]) = match *p {
             Prim::Point(a) => (1, [a; 3]),
             Prim::Line(a, b, _) => (2, [a, b, b]),
@@ -1098,7 +1098,13 @@ fn card_lists(prims: &[Prim], flat: bool) -> Vec<(u32, Vec<u32>)> {
         let places = &places[..(kind as usize).min(3)];
         match out.last_mut() {
             Some((last, list)) if *last == kind => list.extend_from_slice(places),
-            _ => out.push((kind, places.to_vec())),
+            _ => {
+                // Room for the rest of the primitives in the list, as
+                // a draw's are mostly of one kind.
+                let mut list = Vec::with_capacity(3 * (prims.len() - i));
+                list.extend_from_slice(places);
+                out.push((kind, list));
+            }
         }
     }
     out
@@ -1142,23 +1148,39 @@ pub fn flush_waiting(cpu: &mut Cpu) {
     }
 }
 
-/// Draw `kind` primitives (OpenGL's) of the vertices `raw`, as the
-/// program gave them, in the order `order` or as they are. With
-/// `used`, only the vertices it marks are named by a primitive.
+/// The vertices of a draw: those glBegin and glEnd, a display list or
+/// a rectangle made, or the elements of the arrays a glDrawArrays or a
+/// glDrawElements reads.
+enum Source<'a> {
+    Vertices(&'a [ImmVertex]),
+    Arrays(&'a Arrays),
+}
+
+impl Source<'_> {
+    fn len(&self) -> usize {
+        match self {
+            Source::Vertices(v) => v.len(),
+            Source::Arrays(a) => a.n,
+        }
+    }
+}
+
+/// Draw `kind` primitives (OpenGL's) of the vertices of `source`, as
+/// the program gave them, in the order `order` or as they are. With
+/// `order`, only the vertices it names are named by a primitive.
 ///
 /// The card transforms and lights them where `tnl::checks` says it
 /// does as the processor would; otherwise they are lit here and go
 /// through Direct3D's pipeline. Either way they join the draws that
 /// wait if those have the context's state and go the same way, and
-/// wait themselves otherwise, after those are drawn.
-fn draw(
-    cpu: &mut Cpu,
-    kind: u32,
-    raw: &[ImmVertex],
-    order: Option<&[u32]>,
-    used: Option<&[bool]>,
-) {
-    if raw.is_empty() {
+/// wait themselves otherwise, after those are drawn. The arrays'
+/// vertices go to the card in its words straight from their bytes
+/// (`Arrays::pack_from`) where nothing else needs them as
+/// `ImmVertex`es: no texture coordinates generated, and the card
+/// transforming them.
+fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
+    let count = source.len();
+    if count == 0 {
         return;
     }
     let _profile = crate::profile::zone(crate::profile::Zone::OpenGl);
@@ -1178,11 +1200,20 @@ fn draw(
         return;
     };
     let faces = !(c.caps & CAP_CULL_FACE != 0 && c.cull_face == GL_FRONT_AND_BACK);
+    // The vertices an order names, which are the only ones lit.
+    let used = |order: &[u32]| {
+        let mut used = vec![false; count];
+        for &i in order {
+            used[i as usize] = true;
+        }
+        used
+    };
+    let named = order.is_some();
     let all: Vec<u32>;
     let order = match order {
         Some(o) => o,
         None => {
-            all = (0..raw.len() as u32).collect();
+            all = (0..count as u32).collect();
             &all
         }
     };
@@ -1198,6 +1229,19 @@ fn draw(
     if prims.is_empty() || applied_of(c, &st.lists).is_none() {
         return;
     }
+    // The arrays' vertices are made only where something takes them
+    // as `ImmVertex`es: the texture coordinates generated below, or
+    // the processor's way. None is lit before its draw, which is all
+    // `tnl::checks` asks of them, so it takes none.
+    let made: Vec<ImmVertex>;
+    let (raw, arrays) = match source {
+        Source::Vertices(v) => (v, None),
+        Source::Arrays(a) if texgen::generates(c) => {
+            made = a.vertices();
+            (&made[..], None)
+        }
+        Source::Arrays(a) => (&[][..], Some(a)),
+    };
     // The texture coordinates the context generates take the place of
     // the vertices' own from here, on the card's way and the
     // processor's, for a draw that draws something.
@@ -1219,7 +1263,16 @@ fn draw(
         // packed, below.
         Ok(()) => (Vec::new(), true, tnl::COUNT_CARD),
         Err(why) => {
-            let (vertices, backs) = shaded(c, raw, used);
+            let made: Vec<ImmVertex>;
+            let raw = match arrays {
+                Some(a) => {
+                    made = a.vertices();
+                    &made[..]
+                }
+                None => raw,
+            };
+            let used = named.then(|| used(order));
+            let (vertices, backs) = shaded(c, raw, used.as_deref());
             // Points and lines take the front colors.
             let vertices = match backs {
                 Some(backs) if triangles => back_faces(c, &vertices, &backs, &mut prims, per),
@@ -1237,16 +1290,20 @@ fn draw(
     let joins = st.waiting.as_ref().is_some_and(|w| {
         w.context == index as u32
             && w.card.is_some() == on_card
-            && w.count() + raw.len() <= WAITING_VERTICES
+            && w.count() + count <= WAITING_VERTICES
             && ((w.stamp == stamp && w.lit_stamp == lit_stamp)
                 || (applied_of(c, &st.lists).is_some_and(|a| a.same(&w.applied))
                     && (!on_card || w.card.as_ref() == card_of(c))))
     });
-    let n = raw.len() as u64;
+    let n = count as u64;
     // The card's vertices as it takes them, added to `packed`.
     let matrices = texture_matrices(c);
     let lit = on_card && card_of(c).is_some_and(|gl| gl.lighting.is_some());
     let pack_all = |packed: &mut Vec<u32>| {
+        if let Some(a) = arrays {
+            a.pack_from(packed, &matrices, lit);
+            return;
+        }
         packed.reserve(raw.len() * packed_words(lit));
         for v in raw {
             // A vertex lit before its draw has that color, with the
@@ -1492,7 +1549,7 @@ pub fn end(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     };
     let gathered = std::mem::take(&mut c.vertices);
     drop(profile);
-    draw(cpu, kind, &gathered, None, None);
+    draw(cpu, kind, Source::Vertices(&gathered), None);
     Some(0)
 }
 
@@ -1783,81 +1840,198 @@ fn normal_values(b: &[u8], kind: u32) -> [f32; 3] {
     [v[0], v[1], v[2]].map(|x| signed_unit(x as f64, bits))
 }
 
+/// One array's bytes for the elements of a draw (`array_bytes`), with
+/// the array's size and type.
+#[derive(Clone, Debug)]
+struct ArrayBytes {
+    bytes: Vec<u8>,
+    stride: usize,
+    size: u32,
+    kind: u32,
+}
+
+impl ArrayBytes {
+    fn read(cpu: &mut Cpu, a: &Array, first: u32, last: u32) -> Option<ArrayBytes> {
+        let (bytes, stride) = array_bytes(cpu, a, first, last)?;
+        Some(ArrayBytes {
+            bytes,
+            stride,
+            size: a.size,
+            kind: a.kind,
+        })
+    }
+
+    /// The bytes of element `i` on.
+    fn at(&self, i: usize) -> &[u8] {
+        &self.bytes[i * self.stride..]
+    }
+
+    /// Element `i` as a color (`values`): 0 to 1, alpha 1 where the
+    /// array has none.
+    fn color(&self, i: usize) -> [f32; 4] {
+        let mut v = values(self.at(i), self.kind, self.size, true);
+        if self.size < 4 {
+            v[3] = 1.0;
+        }
+        v
+    }
+
+    /// Element `i` as a color in the card's ARGB: `argb` of `color`.
+    /// Four unsigned bytes, the colors games give most, are the
+    /// card's bytes as they are: `argb` gives each byte back from its
+    /// value / 255.
+    fn argb(&self, i: usize) -> u32 {
+        if self.kind == GL_UNSIGNED_BYTE && self.size == 4 {
+            let b = self.at(i);
+            u32::from(b[3]) << 24 | u32::from(b[0]) << 16 | u32::from(b[1]) << 8 | u32::from(b[2])
+        } else {
+            argb(self.color(i))
+        }
+    }
+
+    /// Element `i` as texture coordinates: q is 1 where the array has
+    /// none.
+    fn tex(&self, i: usize) -> [f32; 4] {
+        let mut t = values(self.at(i), self.kind, self.size, false);
+        if self.size != 4 {
+            t[3] = 1.0;
+        }
+        t
+    }
+}
+
+/// The elements `first` to `last` of the current context's arrays as
+/// a draw reads them: the bytes of each array that is on, and the
+/// current color, normal and texture coordinates for those that are
+/// off. A draw on the card packs its words from them (`pack_from`);
+/// one on the processor makes `ImmVertex`es of them (`vertex`).
+#[derive(Clone, Debug)]
+struct Arrays {
+    n: usize,
+    positions: ArrayBytes,
+    colors: Option<ArrayBytes>,
+    normals: Option<ArrayBytes>,
+    texs: [Option<ArrayBytes>; UNITS],
+    color: [f32; 4],
+    normal: [f32; 3],
+    tex: [[f32; 4]; UNITS],
+}
+
+impl Arrays {
+    /// Read the elements `first` to `last` of the current context's
+    /// arrays. None without a vertex array, or with one of the arrays
+    /// that is on not all in memory.
+    fn read(cpu: &mut Cpu, first: u32, last: u32) -> Option<Arrays> {
+        let c = ctx(cpu)?;
+        let (va, ca, na, ta) = (c.vertex_array, c.color_array, c.normal_array, c.tex_array);
+        let lighting = c.caps & CAP_LIGHTING != 0;
+        if !va.enabled || last < first {
+            return None;
+        }
+        let positions = ArrayBytes::read(cpu, &va, first, last)?;
+        let colors = if ca.enabled {
+            ArrayBytes::read(cpu, &ca, first, last)
+        } else {
+            None
+        };
+        // Normals matter only to lighting.
+        let normals = if na.enabled && lighting {
+            ArrayBytes::read(cpu, &na, first, last)
+        } else {
+            None
+        };
+        let texs: [Option<ArrayBytes>; UNITS] = std::array::from_fn(|u| {
+            if ta[u].enabled {
+                ArrayBytes::read(cpu, &ta[u], first, last)
+            } else {
+                None
+            }
+        });
+        let c = ctx(cpu)?;
+        Some(Arrays {
+            n: (last - first + 1) as usize,
+            positions,
+            colors,
+            normals,
+            texs,
+            color: c.color,
+            normal: c.normal,
+            tex: c.tex_coord,
+        })
+    }
+
+    /// The position of vertex `i`: z 0 and w 1 where the array has
+    /// none.
+    fn position(&self, i: usize) -> [f32; 4] {
+        let a = &self.positions;
+        let mut p = values(a.at(i), a.kind, a.size, false);
+        if a.size < 4 {
+            p[3] = 1.0;
+        }
+        if a.size < 3 {
+            p[2] = 0.0;
+        }
+        p
+    }
+
+    fn normal(&self, i: usize) -> [f32; 3] {
+        match &self.normals {
+            Some(a) => normal_values(a.at(i), a.kind),
+            None => self.normal,
+        }
+    }
+
+    /// Vertex `i` as the arrays give it.
+    fn vertex(&self, i: usize) -> ImmVertex {
+        ImmVertex {
+            position: self.position(i),
+            normal: self.normal(i),
+            color: self.colors.as_ref().map_or(self.color, |a| a.color(i)),
+            lit: None,
+            tex: std::array::from_fn(|u| self.texs[u].as_ref().map_or(self.tex[u], |a| a.tex(i))),
+        }
+    }
+
+    /// All the vertices.
+    fn vertices(&self) -> Vec<ImmVertex> {
+        (0..self.n).map(|i| self.vertex(i)).collect()
+    }
+
+    /// Add the vertices to `out` as the card takes them, the words
+    /// `pack` makes of `vertices` (none is lit before its draw),
+    /// without making those first. What an array that is off gives
+    /// is the same for every vertex, and is worked out once.
+    fn pack_from(&self, out: &mut Vec<u32>, matrices: &[Option<Matrix>; UNITS], lit: bool) {
+        const { assert!(UNITS == 2) };
+        let color = argb(self.color);
+        let tex: [Option<[u32; 4]>; UNITS] = std::array::from_fn(|u| {
+            self.texs[u]
+                .is_none()
+                .then(|| texture_coords(&matrices[u], self.tex[u]).map(f32::to_bits))
+        });
+        out.reserve(self.n * packed_words(lit));
+        for i in 0..self.n {
+            let [x, y, z, _] = homogeneous(self.position(i)).map(f32::to_bits);
+            let color = self.colors.as_ref().map_or(color, |a| a.argb(i));
+            let [s, t]: [[u32; 4]; UNITS] = std::array::from_fn(|u| match (&self.texs[u], tex[u]) {
+                (Some(a), _) => texture_coords(&matrices[u], a.tex(i)).map(f32::to_bits),
+                (None, t) => t.unwrap_or_default(),
+            });
+            if lit {
+                let [nx, ny, nz] = self.normal(i).map(f32::to_bits);
+                out.extend_from_slice(&[x, y, z, nx, ny, nz, color, s[0], s[1], t[0], t[1]]);
+            } else {
+                out.extend_from_slice(&[x, y, z, color, s[0], s[1], t[0], t[1]]);
+            }
+        }
+    }
+}
+
 /// The vertices `first` to `last` of the current context's arrays, as
 /// they are there, with the current color, normal and texture
 /// coordinates where an array is off. None without a vertex array.
 fn gather(cpu: &mut Cpu, first: u32, last: u32) -> Option<Vec<ImmVertex>> {
-    let c = ctx(cpu)?;
-    let (va, ca, na, ta) = (c.vertex_array, c.color_array, c.normal_array, c.tex_array);
-    let lighting = c.caps & CAP_LIGHTING != 0;
-    if !va.enabled || last < first {
-        return None;
-    }
-    let (vb, vs) = array_bytes(cpu, &va, first, last)?;
-    let colors = if ca.enabled {
-        array_bytes(cpu, &ca, first, last)
-    } else {
-        None
-    };
-    // Normals matter only to lighting.
-    let normals = if na.enabled && lighting {
-        array_bytes(cpu, &na, first, last)
-    } else {
-        None
-    };
-    let texs: [Option<(Vec<u8>, usize)>; UNITS] = std::array::from_fn(|u| {
-        if ta[u].enabled {
-            array_bytes(cpu, &ta[u], first, last)
-        } else {
-            None
-        }
-    });
-    let c = ctx(cpu)?;
-    let (color, normal, tex) = (c.color, c.normal, c.tex_coord);
-    let n = (last - first + 1) as usize;
-    let mut out = Vec::with_capacity(n);
-    for i in 0..n {
-        let mut p = values(&vb[i * vs..], va.kind, va.size, false);
-        if va.size < 4 {
-            p[3] = 1.0;
-        }
-        if va.size < 3 {
-            p[2] = 0.0;
-        }
-        let rgba = match &colors {
-            Some((b, s)) => {
-                let mut v = values(&b[i * s..], ca.kind, ca.size, true);
-                if ca.size < 4 {
-                    v[3] = 1.0;
-                }
-                v
-            }
-            None => color,
-        };
-        let normal = match &normals {
-            Some((b, s)) => normal_values(&b[i * s..], na.kind),
-            None => normal,
-        };
-        let mut v = ImmVertex {
-            position: p,
-            normal,
-            color: rgba,
-            lit: None,
-            tex: [[0.0; 4]; UNITS],
-        };
-        for u in 0..UNITS {
-            v.tex[u] = match &texs[u] {
-                Some((b, s)) => {
-                    let mut t = values(&b[i * s..], ta[u].kind, ta[u].size, false);
-                    t[3] = if ta[u].size == 4 { t[3] } else { 1.0 };
-                    t
-                }
-                None => tex[u],
-            };
-        }
-        out.push(v);
-    }
-    Some(out)
+    Arrays::read(cpu, first, last).map(|a| a.vertices())
 }
 
 /// glArrayElement(i): a vertex of the arrays, between glBegin and
@@ -1897,8 +2071,8 @@ pub fn draw_arrays(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(last) = first.checked_add(count - 1) else {
         return Some(0);
     };
-    if let Some(v) = gather(cpu, first, last) {
-        draw(cpu, kind, &v, None, None);
+    if let Some(a) = Arrays::read(cpu, first, last) {
+        draw(cpu, kind, Source::Arrays(&a), None);
     }
     Some(0)
 }
@@ -1932,7 +2106,9 @@ pub fn draw_elements(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let mut bytes = vec![0u8; len];
     cpu.bus.guest_read_bytes(at, &mut bytes);
-    let indices: Vec<u32> = match size {
+    // The indices, made into places among the elements `first` to
+    // `last` below.
+    let mut order: Vec<u32> = match size {
         1 => bytes.iter().map(|&b| b as u32).collect(),
         2 => bytes
             .as_chunks::<2>()
@@ -1947,21 +2123,19 @@ pub fn draw_elements(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             .map(|&b| u32::from_le_bytes(b))
             .collect(),
     };
-    let first = indices.iter().copied().min().unwrap_or(0);
-    let last = indices.iter().copied().max().unwrap_or(0);
+    let first = order.iter().copied().min().unwrap_or(0);
+    let last = order.iter().copied().max().unwrap_or(0);
     // A range far wider than the indices is a program's error.
     if last - first > 0x10_0000 {
         return Some(0);
     }
-    let mut used = vec![false; (last - first + 1) as usize];
-    for &i in &indices {
-        used[(i - first) as usize] = true;
-    }
-    let Some(v) = gather(cpu, first, last) else {
+    let Some(a) = Arrays::read(cpu, first, last) else {
         return Some(0);
     };
-    let order: Vec<u32> = indices.iter().map(|i| i - first).collect();
-    draw(cpu, kind, &v, Some(&order), Some(&used));
+    for i in &mut order {
+        *i -= first;
+    }
+    draw(cpu, kind, Source::Arrays(&a), Some(&order));
     Some(0)
 }
 
@@ -2020,7 +2194,7 @@ pub(super) fn draw_run(cpu: &mut Cpu, kind: u32, vertices: &[Whole], inherit: &I
         })
         .collect();
     drop(profile);
-    draw(cpu, kind, &out, None, None);
+    draw(cpu, kind, Source::Vertices(&out), None);
     true
 }
 
@@ -2044,7 +2218,7 @@ fn rect(cpu: &mut Cpu, r: [f32; 4]) {
         lit: None,
         tex: c.tex_coord,
     });
-    draw(cpu, GL_POLYGON, &vertices, None, None);
+    draw(cpu, GL_POLYGON, Source::Vertices(&vertices), None);
 }
 
 /// glRectf(x1, y1, x2, y2).
@@ -2472,6 +2646,88 @@ mod tests {
             let mut loaded = Vec::new();
             pack(&mut loaded, &again, saved.color, &[None; UNITS], lit);
             assert_eq!(loaded, packed, "lit {lit}");
+        }
+    }
+
+    /// `size` values of `kind` for each of `n` elements, `stride`
+    /// bytes apart, from a simple generator of bytes.
+    fn array(n: usize, size: u32, kind: u32, stride: usize, seed: u32) -> ArrayBytes {
+        let mut x = seed;
+        let mut bytes = vec![0u8; n * stride + 8];
+        let elem = (size * type_size(kind).unwrap()) as usize;
+        for i in 0..n {
+            for j in 0..elem {
+                x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                bytes[i * stride + j] = (x >> 24) as u8;
+            }
+            if kind == GL_FLOAT {
+                // Floats a program gives: small, and w 1 or not.
+                for k in 0..size as usize {
+                    let at = i * stride + 4 * k;
+                    let v = (bytes[at] as f32 - 128.0) / 16.0;
+                    let v = if k == 3 && i % 2 == 0 { 1.0 } else { v };
+                    bytes[at..at + 4].copy_from_slice(&v.to_le_bytes());
+                }
+            }
+        }
+        ArrayBytes {
+            bytes,
+            stride,
+            size,
+            kind,
+        }
+    }
+
+    #[test]
+    fn arrays_pack_as_their_vertices_do() {
+        let n = 9;
+        let mut scale = IDENTITY;
+        scale[0] = 2.0;
+        scale[13] = 0.5;
+        let colors = [
+            None,
+            Some(array(n, 4, GL_UNSIGNED_BYTE, 16, 1)),
+            Some(array(n, 3, GL_UNSIGNED_BYTE, 3, 2)),
+            Some(array(n, 4, GL_FLOAT, 16, 3)),
+            Some(array(n, 4, GL_SHORT, 8, 4)),
+        ];
+        for (k, colors) in colors.into_iter().enumerate() {
+            for positions in [array(n, 3, GL_FLOAT, 12, 5), array(n, 4, GL_FLOAT, 24, 6)] {
+                for matrices in [[None, None], [Some(scale), None]] {
+                    let arrays = Arrays {
+                        n,
+                        positions: positions.clone(),
+                        colors: colors.clone(),
+                        normals: (k % 2 == 0).then(|| array(n, 3, GL_SHORT, 6, 7)),
+                        texs: [Some(array(n, 2, GL_FLOAT, 8, 8)), None],
+                        color: [0.25, 0.5, 1.5, 0.75],
+                        normal: [0.0, 0.0, 1.0],
+                        tex: [[0.0; 4], [0.5, 0.25, 0.0, 2.0]],
+                    };
+                    for lit in [false, true] {
+                        let mut direct = Vec::new();
+                        arrays.pack_from(&mut direct, &matrices, lit);
+                        let mut made = Vec::new();
+                        for v in arrays.vertices() {
+                            pack(&mut made, &v, argb(v.color), &matrices, lit);
+                        }
+                        assert_eq!(direct, made, "colors {k} lit {lit}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_byte_color_is_its_own_argb() {
+        for b in 0..=255u8 {
+            let a = ArrayBytes {
+                bytes: vec![b, 255 - b, b / 2, b ^ 0x5A],
+                stride: 4,
+                size: 4,
+                kind: GL_UNSIGNED_BYTE,
+            };
+            assert_eq!(a.argb(0), argb(a.color(0)), "{b}");
         }
     }
 
