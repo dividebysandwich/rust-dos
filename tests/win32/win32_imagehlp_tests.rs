@@ -291,7 +291,18 @@ fn run(
     files: &[(&str, Vec<u8>)],
     read_only: Option<&str>,
 ) -> (Vec<Outcome>, PathBuf) {
-    let (code, printed, drive) = run_program(test, calls, files, read_only);
+    let (outcomes, drive, _) = run_machine(test, calls, files, read_only);
+    (outcomes, drive)
+}
+
+/// `run`, and the machine it ran on, as the program left it.
+fn run_machine(
+    test: &str,
+    calls: &[Call],
+    files: &[(&str, Vec<u8>)],
+    read_only: Option<&str>,
+) -> (Vec<Outcome>, PathBuf, Box<Cpu>) {
+    let (code, printed, drive, cpu) = run_program_on(test, calls, files, read_only);
     assert!(printed.is_empty(), "{}", printed);
     assert_eq!(code, 0);
     let result = fs::read(drive.join("RESULT.BIN")).unwrap();
@@ -309,7 +320,7 @@ fn run(
             }
         })
         .collect();
-    (outcomes, drive)
+    (outcomes, drive, cpu)
 }
 
 /// `run`'s program, to its end: its exit code, what it printed (an
@@ -320,6 +331,17 @@ fn run_program(
     files: &[(&str, Vec<u8>)],
     read_only: Option<&str>,
 ) -> (u8, String, PathBuf) {
+    let (code, printed, drive, _) = run_program_on(test, calls, files, read_only);
+    (code, printed, drive)
+}
+
+/// `run_program`, and the machine it ran on.
+fn run_program_on(
+    test: &str,
+    calls: &[Call],
+    files: &[(&str, Vec<u8>)],
+    read_only: Option<&str>,
+) -> (u8, String, PathBuf, Box<Cpu>) {
     let mut all = files.to_vec();
     all.push(("T.EXE", program(calls)));
     let drive = scratch(test, &all);
@@ -346,7 +368,23 @@ fn run_program(
     let printed = [&console.stdout[..], &console.stderr[..]].concat();
     assert!(ended, "the program didn't end");
     let printed = String::from_utf8_lossy(&printed).into_owned();
-    (cpu.errorlevel, printed, drive)
+    (cpu.errorlevel, printed, drive, cpu)
+}
+
+/// The contents of the file `path` as the machine's DOS reads it: a
+/// built-in DLL in the system directory too.
+fn read_dos_file(cpu: &mut Cpu, path: &str) -> Vec<u8> {
+    let handle = cpu.bus.disk.open_file(path, 0, 0).expect(path);
+    let mut bytes = Vec::new();
+    loop {
+        let chunk = cpu.bus.disk.read_file(handle, 0x1_0000).unwrap();
+        if chunk.is_empty() {
+            break;
+        }
+        bytes.extend(chunk);
+    }
+    cpu.bus.disk.close_file(handle);
+    bytes
 }
 
 /// The fields of a DLL file that ReBaseImage changes: the image base,
@@ -621,20 +659,31 @@ fn rebase_image_moves_files_as_windows_98_se_does() {
 /// built-in OPENGL32.DLL's file has no base relocations, so the call
 /// reads its sizes and base and then fails as it does for any such file,
 /// leaving the file as it was, and the game, which ignores the result,
-/// goes on to load it.
+/// goes on to load it. The sizes and base it gives are the file's own.
 #[test]
 fn the_built_in_opengl32_can_not_be_moved() {
-    let (outcomes, _) = run("opengl32", &[call("OPENGL32.DLL")], &[], None);
+    const PATH: &str = r"C:\WINDOWS\SYSTEM\OPENGL32.DLL";
+    let (outcomes, _, mut cpu) = run_machine("opengl32", &[call("OPENGL32.DLL")], &[], None);
+    let after = read_dos_file(&mut cpu, PATH);
+    let headers = Headers::parse(&after).unwrap();
     assert_eq!(
         outcomes,
         [Outcome {
             result: 0,
             error: ERROR_INVALID_ADDRESS,
-            old_size: 0x6000,
-            old_base: 0xBF74_0000,
+            old_size: headers.size_of_image,
+            old_base: headers.image_base,
             new_size: 0x1_0000,
             new_base: 0x6450_0000,
         }]
+    );
+    // The call opens the file to write, which gives the drive a copy of
+    // it; the copy has the built-in file's bytes, as a new machine shows
+    // them.
+    let (_, _, mut fresh) = run_machine("opengl32-fresh", &[], &[], None);
+    assert!(
+        read_dos_file(&mut fresh, PATH) == after,
+        "OPENGL32.DLL changed"
     );
 }
 
