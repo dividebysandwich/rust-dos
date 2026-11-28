@@ -36,6 +36,12 @@
 //! when it runs again. So every record in the queue is the owner's: the
 //! trap that drains it is the owner's own, with its context current.
 //!
+//! The code and its records are this build's: a state saved by a build
+//! whose code differs (`has_queue` compares it) runs the old code, which
+//! fills the queue no trap drains and then traps for every call, so the
+//! up to `RECORDS` calls it queued are lost once. A change to the
+//! records changes the code, so it needs nothing else.
+//!
 //! A pointer the program passes is read by the code, so a bad one faults
 //! in OPENGL32's code, as it did in an ICD's; the trap's handler ignored
 //! it. Functions whose arguments or values don't fit a record stay
@@ -313,11 +319,14 @@ fn tables(cpu: &Cpu) -> Option<Memory> {
     crate::win32::running(cpu).map(|p| Memory::tables(p.memory.cr3))
 }
 
-/// Whether the running process's OPENGL32 has the queue: its stub of
-/// glVertex3f jumps to the function's code where this build puts it. In
-/// a state saved before, the stubs are traps and the DLL has no data,
-/// and a jump a program wrote over the stub to hook the function goes
-/// elsewhere. None while the process hasn't loaded OPENGL32.
+/// Whether the running process's OPENGL32 has this build's queue: its
+/// stub of glVertex3fv jumps to the function's code where this build
+/// puts it, and that code is this build's, which writes the records
+/// `drain` reads. In a state saved before the queue, the stubs are traps
+/// and the DLL has no data; in one saved by a build whose records
+/// differ, the code differs; and a jump a program wrote over the stub to
+/// hook the function goes elsewhere. None while the process hasn't
+/// loaded OPENGL32.
 fn has_queue(cpu: &mut Cpu) -> Option<bool> {
     let dll = DLL_INDEX as usize;
     let base = stubs::DLLS[dll].base;
@@ -325,17 +334,30 @@ fn has_queue(cpu: &mut Cpu) -> Option<bool> {
     if !process.modules.iter().any(|m| m.base == base) {
         return None;
     }
-    let place = APIS.iter().position(|a| a.name == "glVertex3f");
-    let Some((place, code)) = place.and_then(|p| Some((p, stubs::code_address(dll, p)?))) else {
+    let Some(place) = APIS.iter().position(|a| a.name == "glVertex3fv") else {
+        return Some(false);
+    };
+    let (Some(at), Some((want, fixups))) =
+        (stubs::code_address(dll, place), APIS[place].conv.code())
+    else {
         return Some(false);
     };
     let stub = stubs::stub_address(dll, place);
+    let Some(m) = tables(cpu) else {
+        return Some(false);
+    };
     let mut jump = [0u8; 5];
-    let read = tables(cpu).is_some_and(|m| m.read(&cpu.bus, stub, &mut jump).is_some());
+    let mut code = vec![0u8; want.len()];
+    if m.read(&cpu.bus, stub, &mut jump).is_none() || m.read(&cpu.bus, at, &mut code).is_none() {
+        return Some(false);
+    }
     let to = stub
         .wrapping_add(5)
         .wrapping_add(u32::from_le_bytes([jump[1], jump[2], jump[3], jump[4]]));
-    Some(read && jump[0] == 0xE9 && to == code)
+    // The bytes that hold the queue's address are the image's to fill.
+    let fixed = |i: usize| fixups.iter().any(|f| (f.at..f.at + 4).contains(&i));
+    let same = (0..want.len()).all(|i| fixed(i) || code[i] == want[i]);
+    Some(jump[0] == 0xE9 && to == at && same)
 }
 
 /// The running process's entry in `Queues::known`, made where there is

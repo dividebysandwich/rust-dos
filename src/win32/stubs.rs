@@ -57,7 +57,7 @@ pub struct Fixup {
 
 impl Conv {
     /// The code of a function given as code, and its fixups.
-    fn code(self) -> Option<(&'static [u8], &'static [Fixup])> {
+    pub fn code(self) -> Option<(&'static [u8], &'static [Fixup])> {
         match self {
             Conv::Code(code) => Some((code, &[])),
             Conv::CodeVars(code, fixups) => Some((code, fixups)),
