@@ -114,8 +114,8 @@ pub fn write(cpu: &mut Cpu, chips: u32, reg: usize, value: u32) {
 }
 
 /// Write the 3D registers `writes` (the chips, the register and the
-/// value of each) in order, in one call to the card
-/// (`Bus::voodoo_write_run`).
+/// value of each) in order, up to `RUN_MAX` of them in a call to the
+/// card (`Bus::voodoo_write_run`).
 pub fn write_run(cpu: &mut Cpu, writes: &[(u32, usize, u32)]) {
     let mut run = [(0, 0); RUN_MAX];
     for chunk in writes.chunks(RUN_MAX) {
@@ -127,7 +127,7 @@ pub fn write_run(cpu: &mut Cpu, writes: &[(u32, usize, u32)]) {
 }
 
 /// The writes `write_run` gives the card in one call at the most.
-pub const RUN_MAX: usize = 64;
+const RUN_MAX: usize = 64;
 
 /// Write a float register.
 pub fn write_f(cpu: &mut Cpu, chips: u32, reg: usize, value: f32) {

@@ -1865,8 +1865,15 @@ fn params(g: &Context) -> u32 {
 }
 
 /// The parameter registers a triangle writes (`param_list`), kept in
-/// place: 12 at most, when every one of `params` is on.
-type ParamList = FixedVec<(Param, usize, u32), 12>;
+/// place: `PARAMS_MAX` at most, when every one of `params` is on.
+type ParamList = FixedVec<(Param, usize, u32), PARAMS_MAX>;
+
+const PARAMS_MAX: usize = 12;
+
+/// The register writes of a triangle (`draw_triangle`), kept in place:
+/// its vertices, a start and two gradients of each parameter, and the
+/// command.
+type TriangleWrites = FixedVec<(u32, usize, u32), { 6 + 3 * PARAMS_MAX + 1 }>;
 
 /// The parameter registers a triangle writes, each with the chips it
 /// goes to: (parameter, start register, chips).
@@ -1964,12 +1971,8 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
     }
     let ooa = 1.0 / area;
     // The triangle's registers go to the card in one call.
-    let mut writes = [(0, 0, 0); hw::RUN_MAX];
-    let mut n = 0;
-    let mut add = |chips: u32, reg: usize, value: f32| {
-        writes[n] = (chips, reg, value.to_bits());
-        n += 1;
-    };
+    let mut writes = TriangleWrites::new((0, 0, 0));
+    let mut add = |chips: u32, reg: usize, value: f32| writes.push((chips, reg, value.to_bits()));
     for (reg, v) in [
         (FVERTEX_AX, va.x),
         (FVERTEX_AY, va.y),
@@ -1991,7 +1994,7 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
         add(chips, reg + DY, d_bc * dx_ab - d_ab * dx_bc);
     }
     add(ALL, FTRIANGLE_CMD, area);
-    hw::write_run(cpu, &writes[..n]);
+    hw::write_run(cpu, &writes);
     gc(cpu).triangles[0] = gc(cpu).triangles[0].wrapping_add(1);
     true
 }
