@@ -65,12 +65,19 @@ the settings of each scene the tables name.
 
 Columns:
 
+- **Program and scene**: one row a program, the best fit first. A
+  program with no plan or state that loads says so: recording one is
+  the check's cost, and no reason to take a worse fit.
+- **Why it fits**: its load on the path (calls, triangles, draws or
+  writes, with the window they were counted over) or what only it uses
+  of the area. Its frame rate on main where it runs below its cap.
 - **Reached**: the counter or log line that shows the run took the
   code. `/api/stats` and `/api/status` are the debug server's
   (`docs/llm-debugging.md`), `/api/profile`'s sections are in
   `docs/profiling.md`, the recompiler's counts in `docs/dynrec.md`
-  ("Statistics"). A run that doesn't show it only shows that nothing
-  else moved, and doesn't count toward a tier.
+  ("Statistics"), and `--trace-3d` writes a `.counts` file of the
+  Direct3D and OpenGL calls and states. A run that doesn't show it only
+  shows that nothing else moved, and doesn't count toward a tier.
 - **Det.**: whether a `--deterministic` run reaches the code. "GL env"
   means the ToadForce's OpenGL renderer, which draws in a deterministic
   run only with `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` (check
@@ -78,116 +85,455 @@ Columns:
   runs in deterministic mode, and `cycles=auto` and `max` pick their
   speed from the host: those take the form for runs that can't be
   deterministic (AGENTS.md, end of "Comparing what two builds draw").
-- **Doesn't reach**: programs a check ran and found outside the code,
-  where they look like they would reach it.
+
+Under each table, "Doesn't reach" names programs a check ran and found
+outside the code where they look like they would reach it.
+
+Counts come in different units: `video.voodoo.triangles` and the
+ToadForce's `primitives` count triangles, `--trace-3d` counts draw calls
+(one per DrawPrimitive-style call, or per execute buffer), and
+`dynrec.calls.dev` counts the translated code's calls into a device's
+memory. Compare loads within a unit.
+
+## The heavy programs
+
+The programs that load the emulator most and run below their frame cap
+on the maintainer's machine. Lead with them where they reach the area;
+the tables below say which areas each reaches.
+
+| Program | Below the cap on main | Areas it reaches |
+|---|---|---|
+| Project IGI (2000) | Voodoo3 800x600 mission 1 12.3 fps since #2370 (7.5 before), ToadForce 640x480 18.5, `cycles=auto` | Voodoo3 HAL and the built-in Glide under it (about 4,800 draws a second, #2085), indexed draws, the HAL's extents path, ToadForce Direct3D (the largest ToadForce load found), DirectInput |
+| Soldier of Fortune II (2002) | Colombia 1 helicopter fight about 44 fps at `cycles=max` (47.6 since #2365), Prague's cut scenes dip to 45 | OPENGL32 (22,000 draws and 2 million vertices a second, #2374), ToadForce OpenGL, the host's allocator |
+| Soldier of Fortune (2000) | the TSR1 cut scene 22 to 32 fps | OPENGL32 (mostly `glBegin`/`glEnd`, #2374), ToadForce OpenGL, OPENGL32 on the Voodoo3 |
+| Giants: Citizen Kabuto (2000) | beach 37 fps on the ToadForce, 48 at `cycles=max`; 19.5 on the Voodoo3 at 150000 (#563) | Voodoo3 HAL (1.36 million draws, table fog), ToadForce Direct3D (stage-1 BLENDFACTORALPHA and MODULATE2X, no other program) |
+| MDK2 (2000) | 50 fps at 0.87 of full speed (its limiter, #1113) | OPENGL32 (80 to 108 million calls a trace), ToadForce OpenGL |
+| Omikron (1999) | dialogue 26 fps at `cycles=max` on the Voodoo3 before #852 | Voodoo3 HAL with a depth fill every frame, `cycles=auto` |
+| Myth III (2001) | Defense of Yursgrad, ToadForce OpenGL | `cycles=auto` (#2320), the host's allocator (#2365), ToadForce OpenGL |
+| Nocturne (1999) | under 20 fps in play at 800x600, the menu 32 | translated writes to the ToadForce's frame buffer (121 million in 20 s), MMX, ToadForce depth fills |
+| Redguard (1998) | ship fight 34 fps (22 to 40 under `cycles=auto`) | the CPU and recompiler, its own DOS Glide into the Voodoo Graphics' registers (68 to 86 million `dev` calls in 20 s), the rasterizer's one-unit variants, `cycles=auto` |
+
+Redguard brings its own Glide (`GLIDE2X.OVL` under DOS/4GW) and never
+reaches the built-in GLIDE2X.DLL. Giants and Omikron have no scene that
+loads on main: record one before using them.
 
 ## CPU, timing and memory
 
-| Area | Programs and scenes | Reached | Det. | Doesn't reach |
+| Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
-| CPU interpreter | The game suite (`tests/program/game_suite.rs`, [game-suite.md](game-suite.md)): its `-normal` scenarios run on the interpreter with blessed hashes. Any fixture with `core=normal` | `/api/stats` `core` `normal` and `recompiler` false | yes | |
-| Recompiler (dynrec), common paths | The Ultimate Doom `e1m1-start` (46 shifts by CL translated in 3 s), Quake software renderer `sw-e1m1-start` (61), both at `--cycles 60000`, 10 s (#2248). The game suite's `-dynamic` scenarios share the interpreter's goldens | `/api/stats` `dynrec` (`blocks`, `instructions`, `native`, `exits`) equal on both builds, with icount | yes | |
-| Recompiler, poked code (watched bytes) | Witchaven `EGWH1.EXE` (ETTiNGRiNDER's rebuild), `04-egwh-level1`: 27 shift translations read their count from RAM, `watched` exits 143,059 on main (#2248). Delta Force (built-in Windows, Voodoo3): MMX shifts by a poked constant (#847) | `/api/stats` `dynrec.watched` | yes | Doom, Quake, Z, Bedlam poke no shift count and have no watched exits (#2248) |
-| FPU (x87) | Every 3D program. Rage Rally `goldstone-race` (Voodoo3), MDK2 `demo` and Max Payne `intro-menu` (ToadForce) (#2170); Beetle Crazy Cup `urock-race` takes denormal doubles (#2170); Quake for the control word's precision (#2101) | No counter: equal icount and frames. A probe build's log line for the changed case | yes | |
-| MMX, SSE, 3DNow! | Delta Force (`cpu=pentium_ii`, MMX shifts, #847); Nocturne (the MMX lighting loops at 0x464CF0 and 0x465002, #2346). No program at hand is known to use 3DNow! (`cpu=k6_2`, #103) | `/api/profile`'s hottest guest places and `dynrec.calls.fallback_top` name the instructions | yes | |
-| Translated code's writes to a frame buffer | The ToadForce's frame buffer with surfaces ahead on the OpenGL host: Nocturne `volume1-hq`, its lighting pass's `movq` stores into the locked back buffer (121 million device calls in a 20 s window on main, #2346). VESA with a linear frame buffer: Quake `sw-e4m1-1024` (168 million writes in 5 s) and Terminator: SkyNET `s1-fs-start-640`, both `--cycles 150000`, 5 s (#2346). VESA through the A0000h bank window: Perfect Assassin (VESA 101h) and Ascendancy (640x480), from power-on (#2095, #1287). A Voodoo3 desktop the program locks: Delta Force from power-on to its start screen's fade, 150000 (132 million `dev` calls on main, #2274) | `/api/stats` `dynrec.calls.dev`; `/api/profile` `mapped_memory.device` (frame buffers above RAM) and `video` (A0000h to BFFFFh) | yes; Nocturne's surfaces ahead in GL env | Max Payne, MDK2 and Black & White on the ToadForce: `mapped_memory.device` 0, no translated access to the frame buffer. Myth II `willow-creek-play`: no `dev` calls (#2346) |
-| Translated code's writes to a 3D card's registers | Screamer 2 (DOS, 3Dfx version, Voodoo Graphics), its `3dfx-england-mid` state, `--cycles 300000`, Up held: about 2.6 million `dev` calls a second (#2279). Outlaw Racers `menu-race` (Voodoo3 Direct3D) reaches the check and takes the old path (#2279) | `/api/stats` `dynrec.calls.dev` | yes | GLQuake through MiniGL on a Voodoo2 makes no `dev` calls (#2279) |
-| `cycles=auto` pacing | Myth III 1.3.1 `yursgrad-play@3ad3af00.state` (ToadForce OpenGL) and Omikron's dialogue scene of #856 (Voodoo3, software), 4 runs a build, alternated (#2320, #2352). Nocturne, No One Lives Forever, Grom, Black & White's name entry, Quake `timedemo demo1` (#1408). Dark Omen intro and campaign movie, Prehistorik 2 intro and level 1, Johnny Castaway, G-Police briefing and flight, Iron Assault mission 2, Encarta 97's Cheetah AVI, Doom's attract demos (#1982). Real-mode loads: Alley Cat, Prince of Persia, Stunts, Commander Keen 4, Quest for Glory I, Wing Commander, Ultima VI, Lemmings, Loom, Indiana Jones 4, Civilization (#770) | `RUST_DOS_AUTO_TRACE=1` on stderr (the branch's trace shows the changed rule deciding); `/api/status` `activity` | no | |
-| `cycles=max` pacing | Zanzarah `first-room-play` (Bink intro, menus, opening film, first room), Myth II 1.8.5 Willow Creek, Railroad Tycoon II's Smacker intro, Max Payne's intro and 3D menu (#2121) | `/api/profile` Win32 calls in busy time, halted share | no | |
-| Idle skip | War of the Worlds (ToadForce) from power-on, Escape at 50 s, 150000; Metal Marines `02-title`, 60000; Biosys `03-menu`, 100000 (#2327). Tribal Rage `08-campaign-zone`, 112500, 30 s: count proofs following `GetTickCount` (#2253); Black & White `prologue` to 175 s, 100000 (#2253). Wizardry Gold's `PeekMessage` loop (#1711) | `/api/stats` `idle_skip` (`proofs`, `skipped`, `modelled`, `failed_by`) equal, with icount | yes | Outlaw Racers `intro-film`, MechCommander's intro and menu, Max Payne `intro-menu` and MDK2 `demo` show no count proof; only Zanzarah's proofs reach `QueryPerformanceCounter` (#2253) |
-| Win32 heap | Beetle Crazy Cup `urock-race`, 150000; Demolition Racer's car select and race start, 60000; Max Payne `intro-menu` (ToadForce GL env), 150000. All three make growable heaps, 37 to 122 heap calls (#2191) | `[W32]` log: `HeapCreate` with no maximum, heap calls and addresses | yes | |
-| KERNEL32's TIB: TLS and the last error | Rage Rally `goldstone-race` (84,794 `TlsGetValue` traps in the window on main), Demolition Racer `race-a68d9c59` (#2250) | `/api/profile` `hle` calls of `TlsGetValue`, `GetLastError`, `SetLastError` | yes | Beetle Crazy Cup `urock-race`: no TLS calls, one `GetLastError` (#2250) |
+| CPU interpreter | The game suite (`tests/program/game_suite.rs`, [game-suite.md](game-suite.md)), its `-normal` scenarios | blessed hashes of many real-mode programs | `/api/stats` `core` `normal` and `recompiler` false | yes |
+| | Ultima VII Part Two `si.plan.json`, 14000 | `SI.EXE` runs in big real mode, which main keeps on the interpreter; icount 1,862,616,449 over 14 shots | icount; `frame.recompiled` 0 | yes |
+| | Ultima VII: The Black Gate `trinsic-moved`, 14000 | ends at icount 4,104,021,627 with identical shots on `core=normal`, `dynamic` and `auto` | icount | yes |
+| Recompiler (dynrec), common paths | Redguard `ship-fight.plan.json`, 300000 | the heaviest CPU scene: its emulation thread is the bottleneck, 34 fps | `/api/stats` `dynrec` (`blocks`, `instructions`, `native`, `exits`) equal on both builds, with icount | yes |
+| | The Ultimate Doom `e1m1-start`, Quake software `sw-e1m1-start`, 60000, 10 s (#2248) | 46 and 61 shifts by CL translated in 3 s | as above | yes |
+| | Ultima VII Part Two `si.plan.json` | `INTRO.EXE` and `MAINMENU.EXE` switch to protected mode and run on the recompiler | as above | yes |
+| | The game suite's `-dynamic` scenarios | share the interpreter's goldens | as above | yes |
+| Recompiler in virtual 8086 mode | Warlords (EMS, `cycles=auto`), Ultima Underworld (EMS) (#1665) | v86 code under an expanded memory manager: `dev` 30,218 and 1,549 | `/api/stats` `dynrec` | yes |
+| Recompiler, poked code (watched bytes) | Witchaven `EGWH1.EXE` `04-egwh-level1` (#2248) | 27 shift translations read their count from RAM, `watched` 143,059 on main; the state no longer loads | `/api/stats` `dynrec.watched` | yes |
+| | Delta Force (built-in Windows, Voodoo3) (#847) | MMX shifts by a poked constant; no scene that loads | as above | yes |
+| FPU (x87) | Every 3D program; lead with Project IGI, Soldier of Fortune II, Giants | their transforms and lighting run on the FPU | no counter: equal icount and frames; a probe build's log line for the changed case | yes |
+| | Beetle Crazy Cup `urock-race` (#2170) | takes denormal doubles | as above | yes |
+| | Quake (#2101) | sets the control word's precision | as above | yes |
+| MMX, SSE, 3DNow! | Nocturne `volume1-hq` (#2346) | the MMX lighting loops at 0x464CF0 and 0x465002 | `/api/profile`'s hottest guest places, `dynrec.calls.fallback_top` | yes |
+| | Delta Force, `cpu=pentium_ii` (#847) | MMX shifts; no scene that loads | as above | yes |
+| Translated code's writes to a frame buffer | Nocturne `volume1-hq`, ToadForce with surfaces ahead on the OpenGL host (#2346) | the lighting pass's `movq` stores into the locked back buffer: 121 million device calls in 20 s on main | `/api/stats` `dynrec.calls.dev`; `/api/profile` `mapped_memory.device` and `video` | GL env for the surfaces ahead |
+| | Quake `sw-e4m1-1024`, Terminator: SkyNET `s1-fs-start-640`, 150000, 5 s (#2346) | VESA linear frame buffer: Quake 168 million writes in 5 s | as above | yes |
+| | The War of the Worlds, ToadForce OpenGL, from power-on | 5.2 million `dev` calls in 20 s | as above | GL env |
+| | Delta Force from power-on to its start screen's fade, 150000 (#2274) | a Voodoo3 desktop it locks: 132 million `dev` calls on main | as above | yes |
+| | Perfect Assassin (VESA 101h), Ascendancy (640x480) (#2095, #1287) | the A0000h bank window | `mapped_memory.video` | yes |
+| Translated code's writes to a 3D card's registers | Redguard `ship-fight`, 300000 (#2279) | DOS Glide writes the Voodoo Graphics' registers itself: 169 million `dev` calls by 110 s, 68 to 86 million in 20 s at `cycles=max` | `/api/stats` `dynrec.calls.dev` | yes |
+| | Screamer 2 (DOS, 3Dfx version) `3dfx-england-mid`, 300000, Up held (#2279) | about 2.6 million `dev` calls a second; no fixture folder | as above | yes |
+| `cycles=auto` pacing | Redguard's ship fight, 40 s after 5 s | 22 to 40 fps on a busy host | `RUST_DOS_AUTO_TRACE=1` on stderr (the branch's trace shows the changed rule deciding); `/api/status` `activity` | no |
+| | Myth III 1.3.1 `yursgrad-play@3ad3af00.state` (ToadForce OpenGL), Omikron's dialogue scene of #856 (Voodoo3, software), 4 runs a build, alternated (#2320, #2352) | a battle with many units; Omikron's speed swings with its scenes | as above | no |
+| | Project IGI `game-voodoo3.conf` and `game-toadforce.conf` | mission 1 at 12.3 and 18.5 fps | as above | no |
+| | Soldier of Fortune `nyc-cutscene-v3@a2e037bb` (Voodoo3) | where `auto` held at its 20000 floor (#1859) | as above | no |
+| | Nocturne, No One Lives Forever, Grom, Black & White's name entry, Quake `timedemo demo1` (#1408) | | as above | no |
+| | Prehistorik 2 `prehistorik2-game.conf`, `pace.py` (#1604, #1733) | polls the retrace: too few cycles miss it | as above | no |
+| | Wizardry 7 Gold, Prehistorik (#1677, #1688) | mostly halted programs `auto` once stepped up | as above | no |
+| | Dark Omen intro and campaign film, Prehistorik 2, Johnny Castaway, G-Police, Iron Assault, Encarta 97's Cheetah AVI, Doom's attract demos (#1982); real-mode loads of Alley Cat, Prince of Persia, Stunts, Commander Keen 4, Quest for Glory I, Wing Commander, Ultima VI, Lemmings, Loom, Indiana Jones 4, Civilization (#770) | films and loads | as above | no |
+| `cycles=max` pacing | Soldier of Fortune II `col1-helicopter-start`, `sof2-play-max.conf` | 44 fps (p10 38), below the cap | `/api/profile` Win32 calls in busy time, halted share | no |
+| | Zanzarah `first-room-play`, Myth II 1.8.5 Willow Creek, Railroad Tycoon II's Smacker intro, Max Payne's intro and 3D menu (#2121) | films, menus and a battle | as above | no |
+| Idle skip | Wizardry 7 Gold `06-forest-later` with `.walk.keys`, `07-combat-bambiphoots` with `.combat.keys`, 112500 | the most proofs found: 67,590 to 71,269 in the walk, 15.5 billion instructions skipped | `/api/stats` `idle_skip` (`proofs`, `skipped`, `modelled`, `failed_by`) equal, with icount | yes |
+| | Tribal Rage `08-campaign-zone`, 112500, 30 s (#2253) | count proofs following `GetTickCount` in an MFC idle loop | as above | yes |
+| | Zanzarah `first-room-play` (#2253) | the only proofs that reach `QueryPerformanceCounter` | as above | yes |
+| | War of the Worlds (ToadForce) from power-on, Escape at 50 s, 150000; Metal Marines `02-title`, 60000; Biosys `03-menu`, 100000 (#2327) | Win32, Win16 and a DirectDraw menu | as above | yes |
+| | Warlords and Ultima Underworld with EMS (#1665) | DOS loops in v86 mode: 42,440 and 10,523 proofs | as above | yes |
+| | Black & White `prologue` to 175 s, 100000 (#2253); Wizardry Gold's `PeekMessage` loop (#1711) | | as above | yes |
+| Win32 heap | Beetle Crazy Cup `urock-race`, 150000; Demolition Racer's car select and race start, 60000; Max Payne `intro-menu` (ToadForce GL env), 150000 (#2191) | growable heaps, 37 to 122 heap calls | `[W32]` log: `HeapCreate` with no maximum, heap calls and addresses | yes |
+| | Leadfoot's races (#2185) | the heap fault #2191 fixed | as above | yes |
+| The host's allocator | Soldier of Fortune II `col1-helicopter-start`, `cycles=max` | its fight went from 44 to 47.6 fps with mimalloc (#2365) | host time only: process CPU time, `frame.cpu_use` | no |
+| | Myth III `yursgrad-play@3ad3af00`, Myth II `willow-creek-play@3ad3af00` (ToadForce, `cycles=max`), The Ultimate Doom `e1m1-start` (#2365) | | as above | no |
+| KERNEL32's TIB: TLS and the last error | Rage Rally `goldstone-race` (#2250) | 84,794 `TlsGetValue` traps in the window on main | `/api/profile` `hle` calls of `TlsGetValue`, `GetLastError`, `SetLastError` | yes |
+| | Demolition Racer `race-a68d9c59` (#2250) | | as above | yes |
+
+Doesn't reach:
+
+- Watched bytes: Doom, Quake, Z, Bedlam poke no shift count and have
+  no watched exits (#2248).
+- Translated writes to a frame buffer: Max Payne, MDK2 and Black &
+  White on the ToadForce, `dev` 0 in 20 s and `mapped_memory.device` 0.
+  Myth II `willow-creek-play`: no `dev` calls (#2346).
+- Translated writes to a 3D card's registers: every program that draws
+  through the built-in GLIDE2X.DLL or a Direct3D HAL, whose Rust code
+  writes the card. Leadfoot's Glide race and Rage Rally make no `dev`
+  calls in 20 s, nor GLQuake through MiniGL (#2279). Outlaw Racers
+  `menu-race` reaches the check through its own few device writes,
+  about 13,000 a second: too light to show a cost.
+- Idle skip: Outlaw Racers `intro-film`, MechCommander's intro and
+  menu, Max Payne `intro-menu` and MDK2 `demo` show no count proof
+  (#2253).
+- TLS: Beetle Crazy Cup `urock-race`, no TLS calls and one
+  `GetLastError` (#2250).
 
 ## Display cards
 
-| Area | Programs and scenes | Reached | Det. | Doesn't reach |
+The Voodoo cards are drawn by two layers. The card (`src/voodoo`)
+takes register writes and rasterizes; every program on a Voodoo
+reaches it. The built-in GLIDE2X.DLL and GLIDE3X.DLL (`src/win32/glide`)
+are 3dfx's library on the built-in Windows: Windows Glide games call
+them, and the Voodoo3 Direct3D HAL (`ddraw::d3d::hal`) and the built-in
+OPENGL32 on a 3dfx card draw through them too (`glide::api`). DOS Glide
+games link their own Glide (`GLIDE2X.OVL` under DOS/4GW) and write the
+card's registers from translated code: they reach the card and never
+the built-in DLLs.
+
+| Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
-| VGA modes and text | Mode 13h with the DOS mouse: Ultima VII Part Two (GOG, unwrapped) `si.plan.json`, 14000 cycles (#2189). EGA planar: A-Train's map (#1476). Text with a loaded font: HWiNFO for DOS (#2062). The game suite's CGA, EGA and VGA scenarios | `/api/status` `video` mode; `mapped_memory.video` | yes | |
-| VESA modes | Linear frame buffer: Quake `sw-e4m1-1024` and `sw-e2m1-800`, Terminator: SkyNET `s1-fs-start-640` (#2346). Bank window: Ascendancy, Perfect Assassin (#2095, #1287); Z in 640x400 | `/api/status` `video`; `mapped_memory.device` or `video` | yes | |
-| Voodoo Graphics and Voodoo2, software rasterizer | Redguard (Glide 2 under DOS/4GW, `RGFX.EXE`, `voodoo=true`, so a Voodoo Graphics with two texture units) `ship-fight.plan.json`, 300000 (#2294, #2347). GLQuake through 3dfx's MiniGL on a Voodoo2, attract demo from power-on, 150000 (#2356). Screamer 2 on a Voodoo Graphics (#2279) | `/api/status` `video.voodoo.triangles`; a probe build's counts of the variant or setup changed | yes | |
-| Voodoo texture setup (multibase, trilinear) | Leadfoot `glide-race` (the game it was made for, #2294) | probe build's counts of multibase and trilinear setups | yes | Redguard `ship-fight`, Rage Rally `goldstone-race`, Demolition Racer `race-a68d9c59` set neither (#2294) |
-| Voodoo draw variants (one or two texture units) | Redguard `ship-fight` (2.6 million two-unit triangles whose unit 0 ignores unit 1), Leadfoot `glide-race.plan.json` to 168.65 s, 150000 (7 million two-unit triangles that use both) (#2347). Beetle Crazy Cup `urock-race` shares Rage Rally's colour path (#2356) | probe build's counts of triangles by variant | yes | |
-| Voodoo2 2D blitter | Prince of Persia 3D, Direct3D through 3dfx's Voodoo2 driver, `svga_s3virge` with a Voodoo2, to the menu at 128.5 s: 5 screen-to-screen copies (#2122) | a log line in `blt_mirror_rect` or at every blitter command (probe build) | the blitter yes; the OpenGL recording no | Test Drive 4 (Glide), Incoming: no screen-to-screen copies or fills. Moto Racer (GOG, Glide): SGRAM fills only. Lands of Lore 2's Glide build draws in software (#2122) |
-| Voodoo OpenGL renderer | Rage of Mages (unwrapped) `m1-river`, `voodoo_renderer=opengl`, `--hidden`, 450000 (#2274, #2255); Biosys `05-stream` (#2255) | `/api/status` `video.voodoo.opengl`, `gpu_2d` (`direct_grants`, `pages_read_back`), `gpu_read_backs` | no | CyberStorm 2 `08-mission1-start`: no accesses to the card's memory (#2255) |
-| Banshee and Voodoo3 2D engine | Glover on a Windows 98 SE image with 3dfx's Voodoo3 driver 4.11.01.1151, 50000; Moto Racer on a Windows 95 OSR2.5 image with the Voodoo3 driver, 60000 (#2268). The copies are the desktop's and the launch's | `/api/status` `video.voodoo.banshee.plain_copy_pixels` | yes | |
-| Banshee and Voodoo3 scanout at 24 and 32 bits | Windows 98 SE with 3dfx's Voodoo3 driver 4.11.01.1151 at 640x480 True Color: `vidProcCfg` `080C0081` (#2231). Max Payne `intro-menu` on `machine=svga_voodoo3` (not its ToadForce configuration), whose registry asks for 640x480x32: `vidProcCfg` `000C0001` and a gamma ramp (#1263, #2231) | `/api/status` `video.name`, the Banshee's `vidProcCfg` | yes | Leadfoot `d3d-race`, Rage Rally, Beetle Crazy Cup, Demolition Racer, MDK2 and Black & White on a Voodoo3 run on a 16-bit desktop (#2231) |
-| Voodoo3 Direct3D HAL (the built-in Windows) | Beetle Crazy Cup `urock-race`, Rage Rally `goldstone-race`, Demolition Racer `race-a68d9c59`, Leadfoot `d3d-race`, Outlaw Racers `menu-race` (all `svga_voodoo3`, built-in Windows 98 SE). DirectDraw flips on the software Voodoo3: Unreal's D3D flyby, G-Police mission 1, Dark Omen's first battle (#2067) | `/api/status` `video.voodoo.triangles`; `--trace-3d` counts of render states | yes | Only Outlaw Racers draws with SRCBLEND of SRCCOLOR or INVSRCCOLOR, of 148 `--trace-3d` count files (#2212) |
-| PowerVR PCX1 and PCX2 | Tomb Raider's PCX1 build (`TOMBPCX1.EXE`, `powervr=pcx1`) and Unfinished Business for the PCX2 (`TUBPCX2.EXE`), the same plan to 80 s (#2128) | `/api/status` `video.powervr.renders` | yes | |
+| VGA modes and text | Knights of Xentar `title-newgame.plan.json`, 20000 | mode 12h with the CRTC at 400 lines, the only one | `/api/status` `video` mode; `mapped_memory.video` | yes |
+| | Ultima VII Part Two `si.plan.json`, 14000 (#2189) | mode 13h with the DOS mouse | as above | yes |
+| | Prehistorik 2 `level1-start-det10000.plan.json` | flips by the CRTC's start address every frame | as above | yes |
+| | A-Train's map (#1476) | EGA planar through the EGA Register Interface | as above | yes |
+| | HWiNFO for DOS (#2062) | text with a loaded font | as above | yes |
+| | Hercules and Tandy: Xenon 2 `07-herc-menu`, `05-tandy-menu`; 4x4 Off-Road Racing `h01-race`, `t02-race`; Demon Stalkers `tandy-level1` | the only scenes saved on those machines | as above | yes |
+| | The game suite's CGA, EGA and VGA scenarios | blessed hashes | as above | yes |
+| VESA modes | Quake `sw-e4m1-1024` and `sw-e2m1-800`, Terminator: SkyNET `s1-fs-start-640` (#2346) | linear frame buffer at 1024x768, 800x600, 640x480 | `/api/status` `video`; `mapped_memory.device` | yes |
+| | Ascendancy, Perfect Assassin (#2095, #1287); Z in 640x400 | the bank window | `mapped_memory.video` | yes |
+| Voodoo Graphics and Voodoo2, the card's rasterizer | Redguard `ship-fight.plan.json`, 300000 (#2294, #2347) | the heaviest DOS Glide load: 2,946,909 triangles by 110 s on a Voodoo Graphics with two texture units, 34 fps | `/api/status` `video.voodoo.triangles`; a probe build's counts of the variant or setup changed | yes |
+| | GLQuake through 3dfx's MiniGL on a Voodoo2, attract demo from power-on, 150000 (#2356) | 4,440,707 triangles to 70 s; the Voodoo2's two units | as above | yes |
+| | Leadfoot `glide-race.plan.json` on the Voodoo3 | 7,369,021 triangles to 168.65 s | as above | yes |
+| | Screamer 2 on a Voodoo Graphics (#2279) | DOS Glide; no fixture folder | as above | yes |
+| Voodoo texture setup (multibase, trilinear) | Leadfoot `glide-race` (#2294) | the only program found that sets either | probe build's counts of multibase and trilinear setups | yes |
+| Voodoo draw variants (one or two texture units) | Leadfoot `glide-race.plan.json` to 168.65 s, 150000 (#2347) | 7 million two-unit triangles that use both units | probe build's counts of triangles by variant | yes |
+| | Redguard `ship-fight` (#2347, #2356) | 2.6 million two-unit triangles whose unit 0 ignores unit 1 | as above | yes |
+| | GLQuake MiniGL attract (#2356) | 2,690,663 generic triangles of 4,440,707 | as above | yes |
+| | Rage Rally `goldstone-race`, Beetle Crazy Cup `urock-race` (#2356) | 5,669,465 and 6,226,418 triangles through the HAL's colour path | as above | yes |
+| Built-in GLIDE2X.DLL (`src/win32/glide`) | Leadfoot `glide-race.plan.json`, 150000 | the heaviest Glide load: 7.4 million triangles to 168.65 s; the only program with multibase and trilinear (`grTexMultibase`) | `[W32]` GLIDE2X lines in the log; `video.voodoo.triangles` | yes |
+| | GLQuake through 3dfx's MiniGL (`quake-gl-minigl.conf`: `win32_dlls_replace=opengl32`), Voodoo2, attract demo, 150000 (#2356) | MiniGL imports GLIDE2X: 4.4 million triangles to 70 s, the Voodoo2 and fog tables (`guFogGenerateExp`) | as above | yes |
+| | Project IGI `m1-play-800.plan.json` (Voodoo3 HAL) | every HAL triangle goes through `glide::api::draw_triangle`; the `voodoo` zone is a fifth of its busy time (#2380) | `/api/profile` zone `voodoo`; `video.voodoo.triangles` | yes |
+| | Test Drive 4 `td4-v2-race`, `td4-v3-race` (`TD4_3DFX.EXE`) | the only program that reads the back buffer with `grLfbReadRegion` every frame (#1169), and `grSstControl` around races (#437); about 390 blended draws a frame | as above | yes |
+| | Myth: The Fallen Lords (Glide, Voodoo3), Crow's Bridge | the most texture downloads: about 2,800 `grTexDownloadMipMap` a second, palettized textures (`grTexDownloadTable`) (#404, #560); no state that loads | as above | yes |
+| | Unreal Gold's Glide renderer, flyby | `grDrawPolygonVertexList`, 75 Hz refresh (#1157); no fixture folder | as above | yes |
+| | Sub Culture `SC3DFX.EXE` `glide-start` | a linear frame buffer copy loop about 30% of busy time (#263); old state | as above | yes |
+| Built-in GLIDE3X.DLL | Oni through 3dfx's Voodoo2 OpenGL driver (`3dfxVGL.dll` as `opengl32.dll`) to 210 s (#554) | the only Glide 3 user found: 1,082,951 triangles by 210 s | `[W32]` GLIDE3X lines | yes |
+| Voodoo2 2D blitter | Prince of Persia 3D, Direct3D through 3dfx's Voodoo2 driver, `svga_s3virge` with a Voodoo2, to the menu at 128.5 s (#2122) | 5 screen-to-screen copies | a log line in `blt_mirror_rect` or at every blitter command (probe build) | the blitter yes; the OpenGL recording no |
+| Voodoo OpenGL renderer | Rage of Mages (unwrapped) `m1-river`, `voodoo_renderer=opengl`, `--hidden`, 450000 (#2274, #2255) | the desktop's 2D through `gpu_2d` | `/api/status` `video.voodoo.opengl`, `gpu_2d` (`direct_grants`, `pages_read_back`), `gpu_read_backs` | no |
+| | Test Drive 4 race states, Voodoo2 and Voodoo3 (#848, #1169) | 438 barriers a frame on main, a read-back of two pixels every frame | as above | no |
+| | GLQuake MiniGL, E1M1 (#1545) | 15,044 to 17,038 GPU read-backs on main | as above | no |
+| | Biosys `05-stream` (#2255) | | as above | no |
+| Banshee and Voodoo3 2D engine | Glover on a Windows 98 SE image with 3dfx's Voodoo3 driver 4.11.01.1151, 50000; Moto Racer on a Windows 95 OSR2.5 image with the Voodoo3 driver, 60000 (#2268) | the desktop's and the launch's copies | `/api/status` `video.voodoo.banshee.plain_copy_pixels` | yes |
+| Banshee and Voodoo3 scanout at 24 and 32 bits | Windows 98 SE with 3dfx's Voodoo3 driver 4.11.01.1151 at 640x480 True Color (#2231) | `vidProcCfg` `080C0081` | `/api/status` `video.name`, the Banshee's `vidProcCfg` | yes |
+| | Max Payne `intro-menu` on `machine=svga_voodoo3` (#1263, #2231) | asks for 640x480x32: `vidProcCfg` `000C0001` and a gamma ramp | as above | yes |
+| Voodoo3 Direct3D HAL (the built-in Windows) | Project IGI `m1-play-800.plan.json`, 150000 | the heaviest HAL load per second: about 4,800 draws and 3.7 million vertices a second (#2085); the only program on the extents path, about 6,500 draws a second (#2378); sparse indexed draws; vertex fog, lighting | `/api/status` `video.voodoo.triangles`; `--trace-3d` counts of draws and render states | yes |
+| | Giants, first mission's beach (no fixture) | 1.36 million draws in a trace; table fog on 221,372; DESTCOLOR/SRCCOLOR blends; 19.5 fps | as above | yes |
+| | Omikron, Kay'l's dialogue (no state that loads) | a `DDBLT_DEPTHFILL` every frame; 33,539 to 44,468 triangles in the window (#835) | as above | yes |
+| | Stratosphere `build-mode`, `flying` | the most draw calls traced: 8.2 million (Direct3D 2 and execute buffers), table fog on all | as above | yes |
+| | Beetle Crazy Cup `urock-race.plan.json` | 6,226,418 triangles to 90 s; the only program with palettized (P8) textures; ZFUNC GREATER | as above | yes |
+| | Rage Rally `goldstone-race.plan.json` | 5,669,465 triangles to 70 s; the only program that grows the texture heap (#2370); compresses into DXT | as above | yes |
+| | Demolition Racer `race-a68d9c59.plan.json` | 1.12 million draws in a race trace, table fog on 1,025,017; mipmap levels through `SetSurfaceDesc` (#2206) | as above | yes |
+| | Outlaw Racers `rain-race.plan.json` | execute buffers (Direct3D 1); the only program that blends with SRCBLEND SRCCOLOR or INVSRCCOLOR, 2,203 draws (#2212) | as above | yes |
+| | Leadfoot `d3d-race.plan.json` | `IDirect3DDevice2`; 20,000 to 80,000 draws a trace | as above | yes |
+| | Sub Culture `SCD3D.EXE` (#283) | `IDirect3DDevice2::DrawPrimitive`, 2.0 to 2.7 million triangles a run; old states | as above | yes |
+| | Adrenix `ADRENIXD.EXE` `03-m1-start`, 150000 (#923, #1345) | keyed blits and GDI's HUD onto the back buffer behind its 3D | as above | yes |
+| | Unreal's D3D flyby, G-Police mission 1, Dark Omen's first battle (#2067) | DirectDraw flips through the desktop's start address | as above | yes |
+| OPENGL32 on a 3dfx card | Soldier of Fortune `sof-v3.conf`, `nyc-cutscene-v3@a2e037bb` (Voodoo3) | a Quake II engine game through the HAL and `glide::api` | `/api/win32/ddraw` `gl_draws`; `video.voodoo.triangles` | yes |
+| | GLQuake with the built-in OPENGL32 (`quake-gl.conf`), Voodoo2 (#1527) | | as above | yes |
+| PowerVR PCX1 and PCX2 | Tomb Raider's PCX1 build (`TOMBPCX1.EXE`, `powervr=pcx1`) and Unfinished Business for the PCX2 (`TUBPCX2.EXE`), the same plan to 80 s (#2128) | the only PowerVR programs; no fixture folder | `/api/status` `video.powervr.renders` | yes |
+
+Doesn't reach:
+
+- Built-in GLIDE2X and GLIDE3X: Redguard (`RGFX.EXE`), Screamer 2
+  (`S2_3DFX.EXE`) and Lands of Lore 2 (`LOLG.EXE`), DOS programs that
+  load their own `GLIDE2X.OVL`. Myth II on the ToadForce, whose
+  `LoadLibrary("glide2x.dll")` fails without a 3dfx card. Moto Racer on
+  the built-in Windows runs its Direct3D build. Phoenix imports
+  `glide3x.dll` but draws through `DIRECTX.DLL` (#2091). Every program
+  on the ToadForce.
+- Voodoo texture setup: Redguard `ship-fight`, Rage Rally
+  `goldstone-race`, Demolition Racer `race-a68d9c59` set neither
+  multibase nor trilinear (#2294).
+- Voodoo2 2D blitter: Test Drive 4 and Incoming make no screen-to-screen
+  copies or fills. Moto Racer (GOG) makes SGRAM fills only (which Glide
+  ran isn't recorded). Lands of Lore 2 (DOS) drew no triangles on a
+  Voodoo2 before #2115 (#2122).
+- Voodoo OpenGL renderer: CyberStorm 2 `08-mission1-start` makes no
+  accesses to the card's memory (#2255). Lands of Lore 2, Myth, Alice
+  and Oni show 0 read-backs and 0 catch-ups in #571's scenes.
+- Voodoo3 scanout at 24 and 32 bits: Leadfoot `d3d-race`, Rage Rally,
+  Beetle Crazy Cup, Demolition Racer, MDK2 and Black & White on a
+  Voodoo3 run on a 16-bit desktop (#2231).
+- Voodoo3 HAL extents path: Rage Rally, Beetle Crazy Cup, Leadfoot
+  `d3d-race`, Outlaw Racers (#2378, probe build).
 
 ## ToadForce
 
-| Area | Programs and scenes | Reached | Det. | Doesn't reach |
+| Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
-| Direct3D through the ToadForce, software renderer | Max Payne `intro-menu`, MDK2 `demo`, Nocturne `volume1-hq`, Black & White `prologue`, all from power-on (#2259, #2247) | `/api/status` `video.toadforce.commands` (`draws`, `transformed`, `primitives`) and `renderer` `software` | yes | |
-| The ToadForce's OpenGL renderer, common path | Max Payne `intro-menu`, 150000 (25 shots to 70 s); MDK2 `demo`, 100000 (to 185 s); Nocturne `volume1-hq`, 150000 (to 215 s); Black & White `prologue`, 150000 (#2259, #2346); Myth II `willow-creek-play` and Zanzarah `first-room-play` states, 112500 (#2247); Myth II's plan from power-on (#2346) | `/api/status` `video.toadforce.renderer` `OpenGL`, `host.counts` (`batches`, `runs`, `transformed_runs`, `flushes`), `host.read_backs` | GL env | |
-| ToadForce: draws the card transforms with its own depth (#2247, open: not on main until it merges) | Zanzarah `first-room-play`: 720 biased draws (#2247) | `host.counts.card_depth_runs` (added by #2247) | GL env | Nocturne, Myth II, Black & White, Max Payne, MDK2 have no such draws (#2247) |
-| ToadForce depth fills | Nocturne `volume1-hq` (DDBLT_DEPTHFILL, 12 fills by 215 s, #2066) | `video.toadforce.commands.fill` | GL env | |
-| OPENGL32 | On the ToadForce: Soldier of Fortune (Platinum 1.07f) and Soldier of Fortune II (Gold 1.03), GOG, unwrapped (SoF2's `opening-cutscenes.plan.json`; texture names, #1852). On a Voodoo2: GLQuake with the built-in OPENGL32 (#1527) | `/api/win32/ddraw` `gl_draws` (`card`, `refused`, and the processor's by reason) | GL env | |
+| Direct3D through the ToadForce, software renderer | Project IGI `m1-play-tf.plan.json` | the largest ToadForce load found: 3,306,112 draws and 39,614,182 primitives over the plan | `/api/status` `video.toadforce.commands` (`draws`, `transformed`, `primitives`) and `renderer` `software` | yes |
+| | Black & White `prologue` (#2259, #2247) | 1,947,054 draws, 19,789,735 primitives | as above | yes |
+| | MDK2 `demo` | 5,931,511 primitives, through OPENGL32 | as above | yes |
+| | Soldier of Fortune II `opening-cutscenes.plan.json` | OPENGL32 cut scenes; deterministic, so drawn in software | as above | yes |
+| | Nocturne `volume1-hq` | 1,270,063 primitives, 32-bit (A8R8G8B8) textures, depth fills | as above | yes |
+| | Max Payne `intro-menu` | Direct3D 8; light: 109,560 primitives | as above | yes |
+| The ToadForce's OpenGL renderer, common path | Soldier of Fortune II `col1-helicopter-start`, `pra2-alley`, `pra1-cut-start@a43e18ca` (`cycles=max`) | about 44 fps in the fight, below the cap | `/api/status` `video.toadforce.renderer` `OpenGL`, `host.counts` (`batches`, `runs`, `transformed_runs`, `flushes`), `host.read_backs` | GL env |
+| | Soldier of Fortune `station-enemy-tf`, `station-body-tf@d863554d` | a Quake II engine game, 40 to 60 fps in play | as above | GL env |
+| | Black & White `prologue`, 150000; MDK2 `demo`, 100000 (to 185 s); Nocturne `volume1-hq`, 150000 (to 215 s) (#2259, #2346) | the loads above | as above | GL env |
+| | Myth III `yursgrad-play`, Myth II `willow-creek-play` and Zanzarah `first-room-play`, 112500 (#2247, #2346) | | as above | GL env |
+| | Evil Islands `island-autosave@b002be11` | vertex fog, DXT textures through `Load`; 26 to 28 fps at `cycles=auto` (#1208) | as above | GL env |
+| | Oni `training-play`, `warehouse-fight` | OPENGL32, 1.6 to 3.0 million draws a trace | as above | GL env |
+| | Max Payne `intro-menu`, 150000 (25 shots to 70 s) | light | as above | GL env |
+| ToadForce texture stages and blends | Giants (no fixture) | the only stage-1 BLENDFACTORALPHA and MODULATE2X | `--trace-3d` counts | GL env |
+| | No One Lives Forever to its main menu | the only stage-1 ADDSIGNED (1.8 million draws); DESTCOLOR/SRCCOLOR on 2.2 million | as above | GL env |
+| | Zanzarah `first-room-play` | the only bump-map formats (V8U8, L6V5U5, X8L8V8U8); ZERO/INVSRCCOLOR | as above | GL env |
+| | Myth II `willow-creek-play` | the only premultiplied alpha (ONE/INVSRCALPHA, 10.3 million draws) | as above | GL env |
+| ToadForce: draws the card transforms with its own depth (#2247, open: not on main until it merges) | Zanzarah `first-room-play` (#2247) | 720 biased draws | `host.counts.card_depth_runs` (added by #2247) | GL env |
+| ToadForce depth fills | Nocturne `volume1-hq` (#2066) | DDBLT_DEPTHFILL, 12 fills by 215 s | `video.toadforce.commands.fill` | GL env |
+| | Zanzarah's intro | 963 fills | as above | GL env |
+| OPENGL32 | MDK2 `demo` (ToadForce) | the most OpenGL calls: 80 to 108 million in a trace; 50 fps | `/api/win32/ddraw` `gl_draws` (`card`, `refused`, and the processor's by reason); `--trace-3d` | GL env |
+| | Soldier of Fortune II, Gold 1.03 (`col1-helicopter-start`, `opening-cutscenes.plan.json`) | arrays: 22,000 draws and 2 million vertices a second through `glLockArraysEXT` and `glDrawElements` (#2374); texture names (#1852) | as above | GL env |
+| | Soldier of Fortune, Platinum 1.07f (`station-*-tf`) | immediate mode: mostly `glBegin`/`glEnd` (#2374); `glGenTextures` names (#1850) | as above | GL env |
+| | Oni (ToadForce), Myth II's OpenGL renderer | 16 million calls a trace; Myth: The Fallen Lords on the ToadForce 76.8 million | as above | GL env |
+| | GLQuake with the built-in OPENGL32 on a Voodoo2 (#1527) | | as above | yes |
+
+Doesn't reach:
+
+- Card-transformed depth (#2247): Nocturne, Myth II, Black & White, Max
+  Payne, MDK2 have no such draws.
+- The ToadForce's OpenGL renderer: SoF2's `opening-cutscenes.plan.json`
+  without `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` (`host.counts` null).
 
 ## DirectDraw and Direct3D
 
-| Area | Programs and scenes | Reached | Det. | Doesn't reach |
+| Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
-| CreateSurface and GetCaps | Beasts and Bumpkins (8-bit, flip chain, 367 CreateSurface), The Tone Rebellion, Biosys, `svga_s3`, `win32_depth=8`, 200000 (#2134). Nocturne `volume1-hq` (13 CreateSurface), Black & White `prologue` (82) (#2152) | `--trace-3d` and `[W32]` counts of `CreateSurface` | yes | |
-| SetSurfaceDesc and Flip | Myth II 1.3 with Project Magma 1.8.5, `willow-creek-play.plan.json`, ToadForce GL env, 112500: 5840 `SetSurfaceDesc`, 739 `Flip` (#2206) | `[W32]` trace of `Surface3_SetSurfaceDesc` and `Surface_Flip` | yes | Myth II's textures are single-level, so it doesn't reach the complex-surface case (#2206) |
-| Blits with a clipper | Stratosphere: Conquest of the Skies `build-mode` and `flying` states, 200000: 1260 and 550 clipped blits (#2126) | `/api/win32/ddraw` (a surface with a clipper); `Surface_Blt` in the log | yes | Most of 47 built-in-Windows fixtures draw by locking or `BltFast` (#2126) |
-| DXT surfaces | No One Lives Forever to its main menu, 200000: character textures decoded through the shared path, 397 Blt and BltFast (#2154). Rage Rally (compression into DXT, #2154) | `[W32]` Blt and BltFast counts | yes | Evil Islands and Black & White load DXT textures with `IDirect3DTexture::Load` (#2154) |
-| A windowed primary's palette through GDI | Bedlam's menu (#2118) | `[W32]` `SetPalette` on the primary | yes (#2118's runs used wall-clock waits) | |
+| CreateSurface and GetCaps | Black & White `prologue` (#2152) | 82 CreateSurface | `--trace-3d` and `[W32]` counts of `CreateSurface` | yes |
+| | Beasts and Bumpkins, `svga_s3`, `win32_depth=8`, 200000 (#2134) | an 8-bit flip chain, 367 CreateSurface | as above | yes |
+| | The Tone Rebellion, Biosys (#2134); Nocturne `volume1-hq` (13, #2152) | | as above | yes |
+| SetSurfaceDesc and Flip | Myth II 1.3 with Project Magma 1.8.5, `willow-creek-play.plan.json`, ToadForce GL env, 112500 (#2206) | 5840 `SetSurfaceDesc`, 739 `Flip` | `[W32]` trace of `Surface3_SetSurfaceDesc` and `Surface_Flip` | yes |
+| | Demolition Racer `race-a68d9c59.plan.json` (#2206) | the only `SetSurfaceDesc` on mipmap levels | as above | yes |
+| Indexed draws | Project IGI `m1-play-800` (#2085) | 76,784 draws and 66 million vertices in 18 s; 4,275 sparse draws | probe or `--trace-3d` counts | yes |
+| | Black & White `prologue` on a Voodoo3 (#2085) | 43,361 sparse draws; no state that loads | as above | yes |
+| Depth fills on a Voodoo3 | Omikron's dialogue (#835) | `DDBLT_DEPTHFILL` every frame | `[W32]` `Surface_Blt` with the flag | yes |
+| Blits with a clipper | Stratosphere: Conquest of the Skies `build-mode` and `flying`, 200000 (#2126) | 1260 and 550 clipped blits | `/api/win32/ddraw` (a surface with a clipper); `Surface_Blt` in the log | yes |
+| Keyed blits and GDI onto a 3D back buffer | Adrenix `03-m1-start`, 150000 (#923, #1345) | two keyed `Surface_Blt` a frame, seven SRCCOPY blits of the HUD | `[W32]` `Surface_Blt`, GDI blits | yes |
+| DXT surfaces | No One Lives Forever to its main menu, 200000 (#2154, #882) | character textures through the shared path, 397 Blt and BltFast; 92 failed BltFast on main before #882 | `[W32]` Blt and BltFast counts | yes |
+| | Evil Islands GOG 1.06 main menu, ToadForce, 100000 (#1172) | DXT1 and DXT3 through `IDirect3DDevice7::Load` | `[W32]` Load | yes |
+| | Rage Rally (#2154) | compression into DXT | `[W32]` Blt | yes |
+| A windowed primary's palette through GDI | Bedlam's menu (#2118) | | `[W32]` `SetPalette` on the primary | yes (#2118's runs used wall-clock waits) |
+
+Doesn't reach:
+
+- SetSurfaceDesc: Myth II's textures are single-level, so it doesn't
+  reach the complex-surface case (#2206).
+- Clipped blits: most of 47 built-in-Windows fixtures draw by locking or
+  `BltFast` (#2126).
+- DXT blits: Evil Islands and Black & White load DXT textures with
+  `IDirect3DTexture::Load` (#2154).
+- Indexed draws: Nocturne on the Voodoo3 and Max Payne on the ToadForce
+  leave the sparse-draw counters at 0 (#2085).
+- Direct3D of any kind: Beasts and Bumpkins, Biosys and The Tone
+  Rebellion draw with DirectDraw only (0 draws traced).
 
 ## GDI and USER (Win32)
 
-| Area | Programs and scenes | Reached | Det. | Doesn't reach |
+| Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
-| Palettes | Memphis Math (title, log-in, Objective Selection, path screen), `win32_depth=8`, 100000; Metal Marines (intro and command info), 100000, `cpu=pentium`: 175 and 301 foreground `RealizePalette` calls (#2139). This Means War! (#2045, #2024) | `[W32]`/`[W16]` `SelectPalette(..., 0)` then `RealizePalette` | yes | |
-| Regions | Metal Marines (title, island editor, 13,000 combines), Memphis Math's `INSTALL.EXE` dialog (450), Chaos Overlords power-on to the title (130) (#2284) | probe build's count of combines | yes | |
-| Bitmaps and memory DCs | Civilization II (`CIV2.EXE` selects the stock bitmap back about 200 times a session, #2336). Beetle Crazy Cup's launcher passes a DC to `DeleteObject` (#2169) | `[W32]` `SelectObject`, `DeleteObject` | yes | Only Beetle Crazy Cup's launcher passes a DC to `DeleteObject`, of the logs in 619 work folders; Max Payne `intro-menu` and MDK2 `demo` were run for #2169 and show only that nothing else moved (#2169) |
-| Bitmap fonts and the System font | Castle of the Winds 1, Kye, Klotz, Jewels, Missile Attack, Mah Jongg for Windows (Win16 shareware), 20000, shots at 6 and 10 s (#2282). Outlaw Racers' installer `SOLDSET.EXE` (IRSETUP's Welcome page) for `realized_of` (#2208) | the text drawn in the System font differs only where expected | yes | SkiFree draws in another font (#2282) |
-| TrueType text | CyberStorm 2 `04-prefs` state, then the Terrain tab: labels in Arial (#2287) | the labels' pixels | yes | Castle of the Winds 1, Squirmer, Mah Jongg's VIEWSET, Beetle Crazy Cup to car select, TILES: no TrueType face in 30 s (#2287). Magic and Mayhem: The Art of Magic's InstallShield setup draws with bitmap fonts on a fresh C: (#2303) |
-| USER messages, painting, clipping | Max Payne's InstallShield 6 setup, welcome and licence pages (transparent statics, #2217). The Art of Magic's InstallShield 6 setup, 100000 (#2295, a run that shows nothing else moved). Chaos Overlords 1.1 (GOG, unwrapped) `map-turn1`, menu tracking (#2229) | a probe build's log line where the order changes; `[W32]` `WM_PAINT` | yes | No fixture program creates a `WS_EX_TRANSPARENT` window but those setups (#2295) |
-| Focus and activation | MechCommander's US CD setup (18 `SetForegroundWindow`), Delta Force's US CD autorun, DirectX and InstallShield setups (#2162) | `[W32]` `SetForegroundWindow` and `ActivateInQueue` flags | yes | |
-| Resources | Stratosphere's CD setup (InstallShield 5), The Art of Magic's CD setup (`FindResourceExA` for language 0009h), Stratosphere installed to its menu; 150000, `svga_voodoo3` (#2160) | `[W32]` counts of `FindResourceA`, `LoadStringA`, `LoadBitmapA` | yes | No program at hand calls `SendMessageTimeoutA` (#2160) |
-| The desktop's depth (`win32_depth`) | Leadfoot `d3d-race` to 73.7 s, Memphis Math's `INSTALL.EXE`, Max Payne windowed (`-window`) (#2318) | `/api/status` `video` mode | yes | |
-| COMCTL32 wizards, edit controls | No other program found: setups' paged licence boxes would reach Page Down (#2241); MFC's AddPage sends `PSM_ADDPAGE` only once the sheet exists (#2210) | | | |
+| Palettes | Metal Marines (intro and command info), 100000, `cpu=pentium` (#2139) | 301 foreground `RealizePalette` calls | `[W32]`/`[W16]` `SelectPalette(..., 0)` then `RealizePalette` | yes |
+| | Memphis Math (title, log-in, Objective Selection, path screen), `win32_depth=8`, 100000 (#2139) | 175 | as above | yes |
+| | This Means War! (#2045, #2024) | | as above | yes |
+| 8-bit desktop: halftone palette, DIBs | Wizardry 7 Gold `gdi-halftone-reference\`, `cinepak8-reference\` (#1715, #1736) | compared with readbacks from Windows 98 SE on 86Box | the probe's pixels | yes |
+| Regions | Metal Marines (title, island editor) (#2284) | 13,000 combines | probe build's count of combines | yes |
+| | Memphis Math's `INSTALL.EXE` dialog (450), Chaos Overlords power-on to the title (130) (#2284) | | as above | yes |
+| Bitmaps and memory DCs | Civilization II (#2336) | `CIV2.EXE` selects the stock bitmap back about 200 times a session | `[W32]` `SelectObject`, `DeleteObject` | yes |
+| | Beetle Crazy Cup's launcher (#2169) | the only program that passes a DC to `DeleteObject`, of the logs in 619 work folders | as above | yes |
+| Bitmap fonts and the System font | Castle of the Winds 1, Kye, Klotz, Jewels, Missile Attack, Mah Jongg for Windows (Win16 shareware), 20000, shots at 6 and 10 s (#2282) | | the text drawn in the System font differs only where expected | yes |
+| | Outlaw Racers' installer `SOLDSET.EXE` (#2208) | `realized_of` | as above | yes |
+| TrueType text | CyberStorm 2 `04-prefs` state, then the Terrain tab (#2287, #2358) | labels in Arial: 395 label pixels change with Windows 98's fonts | the labels' pixels | yes |
+| USER messages, painting, clipping | Max Payne's InstallShield 6 setup, welcome and licence pages (#2217) | transparent statics | a probe build's log line where the order changes; `[W32]` `WM_PAINT` | yes |
+| | The Art of Magic's InstallShield 6 setup, 100000 (#2295) | | as above | yes |
+| | Chaos Overlords 1.1 (GOG, unwrapped) `map-turn1` (#2229) | menu tracking | as above | yes |
+| | Anachronox's InstallShield 6 (#2143) | the only click that activates with a capture | as above | yes |
+| Focus and activation | MechCommander's US CD setup (18 `SetForegroundWindow`), Delta Force's US CD autorun, DirectX and InstallShield setups (#2162) | | `[W32]` `SetForegroundWindow` and `ActivateInQueue` flags | yes |
+| Resources | Stratosphere's CD setup (InstallShield 5), The Art of Magic's CD setup (`FindResourceExA` for language 0009h), Stratosphere installed to its menu; 150000, `svga_voodoo3` (#2160) | | `[W32]` counts of `FindResourceA`, `LoadStringA`, `LoadBitmapA` | yes |
+| The desktop's depth (`win32_depth`) | Leadfoot `d3d-race` to 73.7 s, Memphis Math's `INSTALL.EXE`, Max Payne windowed (`-window`) (#2318) | | `/api/status` `video` mode | yes |
+| KERNEL32 critical sections | Biosys (#1343) | 27 critical sections | `[W32]` critical section calls | yes |
+| COMCTL32 property sheets | Outlaw Racers `setup-finish-sheet@1add115b` (#2197) | a PropertySheet wizard | the sheet's pixels | yes |
+
+Doesn't reach:
+
+- Bitmaps: Max Payne `intro-menu` and MDK2 `demo` were run for #2169
+  and show only that nothing else moved.
+- TrueType: Castle of the Winds 1, Squirmer, Mah Jongg's VIEWSET,
+  Beetle Crazy Cup to car select, TILES: no TrueType face in 30 s
+  (#2287). The Art of Magic's InstallShield setup draws with bitmap
+  fonts on a fresh C: (#2303).
+- Fonts: SkiFree draws in another font (#2282).
+- USER: no fixture program creates a `WS_EX_TRANSPARENT` window but
+  those setups (#2295). The Art of Magic, Stratosphere, MDK2 and Max
+  Payne setups reach no click with a capture (#2143).
+- Resources: no program at hand calls `SendMessageTimeoutA` (#2160).
+- COMCTL32 wizards and edit controls: setups' paged licence boxes would
+  reach Page Down (#2241); MFC's AddPage sends `PSM_ADDPAGE` only once
+  the sheet exists (#2210).
 
 ## Win16
 
-| Area | Programs and scenes | Reached | Det. | Doesn't reach |
+| Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
-| KERNEL selectors and tasks | SimTower demo's `SETUP.EXE` (Microsoft Setup bootstrapper): 31 picks differ from first fit (#2283). Castle of the Winds 1 for USER's DGROUP, 100000 (#2349) | probe build's log line in the changed pick | yes | Castle of the Winds 1, Mah Jongg, Kye, Klotz, Jewels free nothing then allocate (#2283) |
-| USER and GDI (16-bit) | Memphis Math, Metal Marines (palettes, #2139; regions, #2284; idle skip, #2327). Castle of the Winds 1 and the shareware set (fonts, #2282). Metal Marines' CD launcher and setup (`ExitWindows`, #2239) | `[W16]` log lines | yes | Only the WinG SDK's setup calls `ExitWindows`, and only on Windows 3.x (#2239) |
-| TOOLHELP | Outpost 1.51's setup (`NotifyRegister`, #2233) | `[W16]` `NotifyRegister` | yes | WinRoids, the Lemmings for Windows demo setup, the WinG SDK's WINGBUG and _MSTEST call only `TimerCount`, `MemManInfo`, `SystemHeapInfo` (#2233) |
-| MMSYSTEM | Battle Beast (MIDI output, `timeSetEvent`, waveIn, #1780). The Magic School Bus Explores the Solar System (mmio procedures, #2319; MCI `setvideo`, #2332). Civilization II (waveOut, Indeo 4 films, #2339, #2357). Memphis Math's opening (AAPLAY.DLL draws `OPENING.FLC` itself), `play-and-exit`, 20000 (#2226) | `[W16]` mmio and MCI calls | yes | No other 16-bit program at hand calls `mmioOpen` (#2319) |
-| COMPOBJ, OLE 2, STORAGE | Civilization II's 16-bit AVIFILE, which opens AVI files through a class it registers (#2302); The Magic School Bus (STORAGE, #2308) | `[W16]` `CoCreateInstance`, `StgOpenStorage` | yes | No other 16-bit program at hand asks COMPOBJ for a registered class (#2302) |
+| KERNEL selectors and tasks | SimTower demo's `SETUP.EXE` (Microsoft Setup bootstrapper) (#2283) | 31 picks differ from first fit | probe build's log line in the changed pick | yes |
+| | Castle of the Winds 1, 100000 (#2349) | USER's DGROUP | as above | yes |
+| USER and GDI (16-bit) | Memphis Math, Metal Marines (palettes, #2139; regions, #2284; idle skip, #2327) | | `[W16]` log lines | yes |
+| | Castle of the Winds 1 and the shareware set (fonts, #2282) | | as above | yes |
+| | This Means War! (#1218) | an MFC frame window | as above | yes |
+| | Metal Marines' CD launcher and setup (#2239) | `ExitWindows` | as above | yes |
+| TOOLHELP | Outpost 1.51's setup (#2233) | `NotifyRegister` | `[W16]` `NotifyRegister` | yes |
+| | Outpost 1.1 from floppies (#1418) | `GlobalEntryHandle` for SmartHeap's owner check | `[W16]` `GlobalEntryHandle` | yes |
+| Program Manager DDE | Outpost 1.51's Sierra setup, the WinG SDK's setup (#2338) | AddItem | `[W16]` DDE | yes |
+| MMSYSTEM | Battle Beast (#1780) | MIDI output, `timeSetEvent`, waveIn | `[W16]` mmio and MCI calls | yes |
+| | The Magic School Bus Explores the Solar System (#2319, #2332) | mmio procedures; MCI `setvideo` | as above | yes |
+| | Civilization II (#2339, #2357) | waveOut, Indeo 4 films | as above | yes |
+| | Memphis Math's opening, `play-and-exit`, 20000 (#2226) | AAPLAY.DLL draws `OPENING.FLC` itself | as above | yes |
+| COMPOBJ, OLE 2, STORAGE | Civilization II's 16-bit AVIFILE (#2302) | opens AVI files through a class it registers | `[W16]` `CoCreateInstance`, `StgOpenStorage` | yes |
+| | The Magic School Bus (#2308) | STORAGE compound files | as above | yes |
+
+Doesn't reach:
+
+- Selectors: Castle of the Winds 1, Mah Jongg, Kye, Klotz, Jewels free
+  nothing then allocate (#2283).
+- `ExitWindows`: only the WinG SDK's setup calls it, and only on Windows
+  3.x (#2239).
+- TOOLHELP: WinRoids, the Lemmings for Windows demo setup, the WinG
+  SDK's WINGBUG and _MSTEST call only `TimerCount`, `MemManInfo`,
+  `SystemHeapInfo` (#2233).
+- mmio: no other 16-bit program at hand calls `mmioOpen` (#2319).
+- COMPOBJ: no other 16-bit program at hand asks for a registered class
+  (#2302).
 
 ## Sound
 
-| Area | Programs and scenes | Reached | Det. | Doesn't reach |
+| Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
-| Sound Blaster, OPL, GUS, General MIDI (DOS) | The game suite: SB 2.0, SB Pro 2, SB16, Gravis Ultrasound, General MIDI, the PC speaker and the Disney Sound Source, with blessed sound hashes. The Ultimate Doom (`ultdoom-game-*.conf`: SB16 with OPL and General MIDI, GUS, SB Pro 2, SB 2.0, AdLib, PC speaker; `title-sb`, `gus-e1m1` states). Prehistorik 2 `title-music-start.plan.json` (SB DMA, #424). Covert Action and Utopia (OPL, #1694, #1558, `--cycles 3000`) | `/api/status` `audio.peak`; a capture compared between builds; `/api/profile` zones `sb.dma`, `gus.advance`, `audio.synth` | yes | |
-| DirectSound | Omikron's name entry, 200000 (#1225). Rage Rally (DirectSound) | an audio capture of both builds | yes | |
-| waveOut and MIDI (16-bit) | Battle Beast (MIDI output and waveIn, #1780). Civilization II (waveOut, #2339) | `[W32]` `waveOut*` and `mci*` calls | yes | |
-| ACM | Demolition Racer's WMA music through `msaud32.acm` on `installed-wma`, with Windows 98 SE's seven stock codecs listed before it (#2178) | `[W32]` `acmFormatSuggest`, `OpenDriver`; `audio.peak` | yes | No program that works on main gets past `acmFormatSuggest` to a driver for a format the built-in codecs don't take (#2178) |
+| Sound Blaster, OPL, GUS, General MIDI (DOS) | The game suite | SB 2.0, SB Pro 2, SB16, Gravis Ultrasound, General MIDI, the PC speaker and the Disney Sound Source, with blessed sound hashes | `/api/status` `audio.peak`; a capture compared between builds; `/api/profile` zones `sb.dma`, `gus.advance`, `audio.synth` | yes |
+| | The Ultimate Doom (`ultdoom-game-*.conf`; `title-sb`, `gus-e1m1` states) | one game on SB16 with OPL and General MIDI, GUS, SB Pro 2, SB 2.0, AdLib, PC speaker | as above | yes |
+| | Prehistorik 2 `title-music-start.plan.json` (#424, #1732) | SB DMA: the title music's first block at 2967.7 ms | as above | yes |
+| | Covert Action and Utopia, `--cycles 3000` (#1694, #1558, #1555) | OPL, synthesized while silent | as above | yes |
+| | Knights of Xentar `title-newgame.plan.json` | an SB16 driven as an SB Pro; voice playback gates Enter | as above | yes |
+| | Waterworld `m1-fight-gus`, Warlords II `gus-random-turn1`, The Jungle Book `l1-gus` | GUS | as above | yes |
+| | Dark Universe `gm-bridge` | General MIDI | as above | yes |
+| | Elvira, `scripts\fix-1703\` (`sbtype=gb`) | the only CMS / Game Blaster scene | as above | yes |
+| DirectSound | Omikron's name entry, 200000 (#1225) | | an audio capture of both builds | yes |
+| | Rage Rally | | as above | yes |
+| waveOut and MIDI (16-bit) | Battle Beast (MIDI output and waveIn, #1780). Civilization II (waveOut, #2339) | | `[W32]` `waveOut*` and `mci*` calls | yes |
+| ACM | Demolition Racer's WMA music through `msaud32.acm` on `installed-wma` (#2178) | Windows 98 SE's seven stock codecs listed before it | `[W32]` `acmFormatSuggest`, `OpenDriver`; `audio.peak` | yes |
+
+Doesn't reach: ACM, no program that works on main gets past
+`acmFormatSuggest` to a driver for a format the built-in codecs don't
+take (#2178).
 
 ## Video playback
 
-| Area | Programs and scenes | Reached | Det. | Doesn't reach |
+| Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
-| Video for Windows: Microsoft Video 1 | Biosys's intro film from power-on, 200000, 24 `ICDecompress` calls (`vidc`/`MSVC`) (#2200) | `[W32]` `ICLocate`, `ICDecompress` | yes | |
-| Video for Windows: Cinepak and Indeo | Outlaw Racers `intro-film.plan.json` (Cinepak through `AVIStreamRead` and `ICDecompress`, #2200). Leadfoot's Indeo 5 intro films (`ICDecompressEx`, #2220). Civilization II's `OPENING.AVI` and `LOSER.AVI` (Indeo 4 at 8 bits, #2357). Wizardry Gold (Cinepak) | `[W32]` `ICDecompress`, `ICDecompressEx`; the films' frames | yes | No other installed game has Indeo 4 films (#2357). No other program asks `ICLocate`/`ICOpen` for Cinepak or Indeo (#2200) |
-| DirectShow | Magic & Mayhem's movies (QUARTZ, AMSTREAM, Indeo 4, #531); Submarine Titans' movies (#755, #761); Beetle Crazy Cup's AMSTREAM movies; the Indeo 5 codec's `DllRegisterServer` (`IFilterMapper2`, #2188) | `[W32]` QUARTZ and AMSTREAM calls | yes | |
-| MCI devices | Memphis Math's opening, Outpost's FLC films through an installable driver (#2226). The Magic School Bus (16-bit MCI, #2332) | `[W16]`/`[W32]` `mciSendCommand` | yes | |
-| Smacker and Bink | Railroad Tycoon II's Smacker intro (through GDI and DirectDraw), 60000 (#2121). Zanzarah's and Demolition Racer's Bink movies. Witchaven's Smacker intro (`01-intro-smacker`) | the films' frames | yes | |
+| Video for Windows: Microsoft Video 1 | Biosys's intro film from power-on, 200000 (#2200) | 24 `ICDecompress` calls (`vidc`/`MSVC`) | `[W32]` `ICLocate`, `ICDecompress` | yes |
+| Video for Windows: Cinepak and Indeo | Outlaw Racers `intro-film.plan.json` (#2200) | Cinepak through `AVIStreamRead` and `ICDecompress` | `[W32]` `ICDecompress`, `ICDecompressEx`; the films' frames | yes |
+| | Leadfoot's intro films (#2220) | Indeo 5 through `ICDecompressEx` | as above | yes |
+| | Civilization II's `OPENING.AVI` and `LOSER.AVI` (#2357) | the only Indeo 4 at 8 bits | as above | yes |
+| | Rent-A-Hero (#751, #1151) | Indeo 5 films of a custom size | as above | yes |
+| | Wizardry 7 Gold `story-movie.sh`, `cinepak8-reference\` | Cinepak at 8 bits, compared with Windows 98 SE | as above | yes |
+| DirectShow | Magic & Mayhem's movies (QUARTZ, AMSTREAM, Indeo 4, #531); Submarine Titans' movies (#755, #761); Beetle Crazy Cup's AMSTREAM movies; the Indeo 5 codec's `DllRegisterServer` (`IFilterMapper2`, #2188) | | `[W32]` QUARTZ and AMSTREAM calls | yes |
+| MCI devices | Memphis Math's opening, Outpost's FLC films through an installable driver (#2226, #1388). The Magic School Bus (16-bit MCI, #2332). Wizardry 7 Gold's MCIAVI probe tests | | `[W16]`/`[W32]` `mciSendCommand` | yes |
+| Smacker and Bink | Railroad Tycoon II's Smacker intro (through GDI and DirectDraw), 60000 (#2121) | | the films' frames | yes |
+| | Rage of Mages (`SMACKW32` through `LoadModule`); Zanzarah's and Demolition Racer's Bink movies; Witchaven's Smacker intro (`01-intro-smacker`, state stale) | | as above | yes |
+
+Doesn't reach:
+
+- Indeo 4: no other installed game has Indeo 4 films (#2357).
+- `ICLocate`/`ICOpen`: no other program asks for Cinepak or Indeo
+  (#2200).
+- MSVFW32's 8-bit output: no program asks for it; Biosys, Outlaw Racers
+  (RGB555) and Leadfoot (RGB565) take other paths (#2328).
 
 ## Input, networking, files, registry, COM
 
-| Area | Programs and scenes | Reached | Det. | Doesn't reach |
+| Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
-| DirectInput | Beetle Crazy Cup `urock-race`: 2 `DirectInputCreateA`, 2 `CreateDevice`, 225 `GetDeviceState` (#2273). Rage Rally's relative mouse | `[W32]` DirectInput calls | yes | |
-| DirectPlay | Sorry!'s LAN host (#2267); Zax's multi-player menu (DirectPlay 8, #1574); Magic & Mayhem: The Art of Magic (DPNET, #1247); Drakan's DirectPlay 6.1a package (#2157) | `[W32]` `DirectPlayEnumerate`, `EnumConnections` | yes | Bedlam imports DPLAY.DLL but its recorded sessions never list providers (#2267) |
-| DOS and Win32 file calls, overlay drives | Beetle Crazy Cup `urock-race`, 150000 (`CreateFileA`, `GetFileSize`, `ReadFile`, a `WriteFile` into the overlay); Knights of Xentar `title-newgame.plan.json`, 20000 (DOS opens, found and missing) (#2258) | `[DOS] Open File` and `[W32]` lines in the log | yes | No other program renames onto a shown system file (#2184) |
-| Registry | The DirectX 3 and 5 setups of Amok's CD menu and Beasts and Bumpkins' SETUP.EXE (#2245); Rage Rally imports `RAGERALY.REG` with REGEDIT | `[W32]` `Reg*` calls | yes | |
-| COM and OLE (Win32) | The Art of Magic's CD setup (InstallShield, a local server): 2212 OLE32 calls, 86 through proxies; Black & White `prologue`: 25 in-process (#2176). Outlaw Racers' Visual Basic 5 front end (OLEAUT32, #2208) | `[W32]` OLE32 call counts | yes | |
-| Setups (SETUPX, ADVPACK, InstallShield) | Amok's "Install Direct X" (DirectX 3), Drakan's InstallShield with DirectPlay 6.1a, Sub Culture's DXSETUP (#2157). MechCommander's and Delta Force's US CD setups (#2162) | `[W32]` SETUPX calls; the setup's end | yes | |
+| DirectInput | Beetle Crazy Cup `urock-race` (#2273) | 2 `DirectInputCreateA`, 2 `CreateDevice`, 225 `GetDeviceState` | `[W32]` DirectInput calls | yes |
+| | Project IGI `m1-play-800` | the mouse by DirectInput, motion only | as above | yes |
+| | Rage Rally | relative mouse | as above | yes |
+| DirectPlay | Sorry!'s LAN host (#2267) | | `[W32]` `DirectPlayEnumerate`, `EnumConnections` | yes |
+| | Enemy Infestation `10-ipx-host-select`, `11-ipx-lobby-outbreak`, `12-tcp-address` | IPX and TCP/IP lobbies | as above | yes |
+| | Zax's multi-player menu (DirectPlay 8, #1574); Magic & Mayhem: The Art of Magic (DPNET, #1247); Drakan's DirectPlay 6.1a package (#2157) | | as above | yes |
+| DOS and Win32 file calls, overlay drives | Beetle Crazy Cup `urock-race`, 150000 (#2258) | `CreateFileA`, `GetFileSize`, `ReadFile`, a `WriteFile` into the overlay | `[DOS] Open File` and `[W32]` lines in the log | yes |
+| | Knights of Xentar `title-newgame.plan.json`, 20000 (#2258) | DOS opens, found and missing; `KXV_TEMP.$$$` rewritten while playing | as above | yes |
+| | Prince of Persia 3D (#2270) | the only `\\.\VWIN32` open | as above | yes |
+| Registry | The DirectX 3 and 5 setups of Amok's CD menu and Beasts and Bumpkins' SETUP.EXE (#2245) | | `[W32]` `Reg*` calls | yes |
+| | Rage Rally (imports `RAGERALY.REG` with REGEDIT); Demolition Racer `installed-wma` (the ACM key); Memphis Math `install-vfw.plan.json` (`regedit /s`, #1816) | | as above | yes |
+| COM and OLE (Win32) | The Art of Magic's CD setup (InstallShield, a local server) (#2176) | 2212 OLE32 calls, 86 through proxies | `[W32]` OLE32 call counts | yes |
+| | Black & White `prologue` (#2176) | 25 in-process | as above | yes |
+| | Outlaw Racers' Visual Basic 5 front end (#2208) | OLEAUT32 | as above | yes |
+| Setups (SETUPX, ADVPACK, InstallShield) | Amok's "Install Direct X" (DirectX 3), Drakan's InstallShield with DirectPlay 6.1a, Sub Culture's DXSETUP (#2157). MechCommander's and Delta Force's US CD setups (#2162) | | `[W32]` SETUPX calls; the setup's end | yes |
+
+Doesn't reach:
+
+- DirectPlay: Bedlam imports DPLAY.DLL but its recorded sessions never
+  list providers (#2267).
+- Files: no other program renames onto a shown system file (#2184).
+
+## Candidates to confirm
+
+Programs the data suggests reach an area, without a count from a run
+on current main. Confirm with the row's counter before listing one
+above.
+
+- Nocturne on `svga_voodoo3` picks Glide at 16 bits (#984), and its
+  Voodoo3 run in #2085 left the Direct3D counters at 0. If so, it is a
+  heavy built-in GLIDE2X program; no Glide count is recorded.
+- Quake 2 through 3dfx's MiniGL (#160), Xenocracy `XENO3DFX.EXE`
+  (#196), Riverworld's Glide build `WWORLD.EXE` (#256) and Myth II
+  1.8.3's "3Dfx Banshee (Glide)" renderer (#736): built-in GLIDE2X by
+  their descriptions, run by hand with no count.
+- Enemy Infestation's credits (345 million `dev` calls), Adrenix's
+  software driver (85 million), Biosys's lake (79 million) and Amok (71
+  million) wrote the Voodoo3's memory from translated code on a main of
+  #1278's time; their counts on current main aren't recorded.
+- Zanzarah: 12.5 million `dev` calls in a probe run of unknown build.
+- American McGee's Alice through OPENGL32 on the Voodoo3: 3.2 to 4.2
+  million triangles in level 1, but its states no longer load.
+- Phoenix through OPENGL32 on the Voodoo3: 75,764 draws with a second
+  texture stage; no scene that loads.
+- Quake III and Serious Sam on the ToadForce: the only DESTCOLOR/ONE,
+  DESTCOLOR/SRCALPHA and INVSRCALPHA/ONE blends, from traces of work
+  runs with no fixture folder.
+- Evil Islands needs `cpu=pentium_mmx` or later, so it likely runs MMX
+  code; not counted.
+- Lands of Lore 2 (DOS, `GLIDE2X.OVL`): about 500,000 triangles on a
+  Voodoo2 since #2115; both its states no longer load.
+
+## Where states are thin
+
+Areas with one or two programs, where a new scene adds most:
+PowerVR (Tomb Raider's two builds, no fixture folder); built-in
+GLIDE3X (Oni through `3dfxVGL.dll`); Voodoo texture setup (Leadfoot's
+Glide race alone); the Voodoo2 2D blitter (Prince of Persia 3D); the
+Banshee and Voodoo3 2D engine (Glover and Moto Racer on booted images);
+32-bit Voodoo3 scanout; MMX (Nocturne; Delta Force has no state that
+loads), with no 3DNow! program; DirectSound (Omikron, Rage Rally); ACM
+(Demolition Racer); Video 1 (Biosys); clipped blits (Stratosphere); a
+windowed primary's palette (Bedlam); COMCTL32 property sheets (Outlaw
+Racers); TLS (Rage Rally, Demolition Racer).
+
+Heavy programs with no scene that loads on main: Giants (no fixture
+folder), Omikron (its states are of old save-state versions), Myth: The
+Fallen Lords (30 states, none load), Unreal Gold (no fixture folder).
 
 ## Tiers
 
@@ -208,9 +554,9 @@ that tier usually touches.
 - **Tier 2** (one other program that reaches the path): "DirectDraw and
   Direct3D", "GDI and USER (Win32)", "Win16", the Win32 and 16-bit
   rows of "Sound" and "Video playback", and DirectInput, DirectPlay,
-  the registry and COM. The rows' "Doesn't reach" columns record the
-  searches that found no program, which saves the next agent the same
-  search; still check the counter on the program you pick.
+  the registry and COM. The "Doesn't reach" lists record the searches
+  that found no program, which saves the next agent the same search;
+  still check the counter on the program you pick.
 - **Tier 3** (no other program): a row is only relevant here when part
   of the change also touches a path working programs take; that part
   is tier 2 and picks from the row as above.
@@ -223,12 +569,15 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 
 | Game | Release and install | Machine | Scene | Cycles, start time |
 |---|---|---|---|---|
+| Adrenix (1998) | CD, `ADRENIXD.EXE` (the Direct3D build) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB | states `01-menu` to `09-fresh-m1-veteran` | 150000 |
 | Beetle Crazy Cup (2000) | CD, installed with its SETUP.EXE, VideoSetup 640x480x16 | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB, C: under an overlay | `urock-race.plan.json`: Escape through the intro, Game, Quick Race, the race at U-Rock from 84 s, shots to 90 s | 150000, 2000-06-01 12:00:00 |
 | Black & White (2001) | installed | ToadForce (`pr2066-toadforce.conf`) | `prologue.plan.json`: Escape through the intro, name `abc` at 90 s, the in-engine prologue from 150 s | 150000, 1999-06-01 12:00:00 |
 | Biosys (1999) | installed | built-in 98 SE, `svga_voodoo3` | states `03-menu`, `05-stream` | 100000 to 200000 |
 | Chaos Overlords (1996) | 1.1, GOG, unwrapped | Voodoo3 | states `map-turn1`, `title` | 200000 |
 | CyberStorm 2 (1998) | installed | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB | states `04-prefs`, `08-mission1-start` | |
 | Demolition Racer (1999) | European CD, `installed-wma` (WMA runtime copied in, 800x600, fog, one player) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB | `select-car-race.plan.json` (to Select Car on main from a68d9c59), `race-a68d9c59.plan.json` (the race from 135 s) | 60000, 1999-11-01 12:00:00 |
+| Enemy Infestation (1998) | CD | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB (`enemy-infestation-game.conf`) | states `01-intro` to `14-prologue-after-cocoons` (load on main ea0c723c), among them the IPX and TCP/IP lobbies | `cycles=auto` |
+| Evil Islands (2000) | GOG 1.06, unwrapped | built-in 98 SE, ToadForce OpenGL, `pentium_iii`, 256 MB, C: with the overlay of its saves | state `island-autosave@b002be11` (the first island) | 100000, 1995-04-11 12:34:56 |
 | Knights of Xentar (1994) | DOS | real mode, C: under an overlay | `title-newgame.plan.json`: intro, title menu, new game, shots 30 to 135 s | 20000 |
 | Leadfoot (2001) | CD, setup Full | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB | `d3d-race.plan.json`, `glide-menus.plan.json`, `glide-race.plan.json` (the Glide driver, to the race at 168.65 s; for builds that play the Indeo 5 intro) | 150000, 2001-06-01 12:00:00 |
 | Max Payne (2001) | installed, the disc's no-CD `MaxPayne.exe` | ToadForce, OpenGL (`pr2066-toadforce.conf`) | `intro-menu.plan.json`: launcher Play at 5 s, the in-engine intro, the 3D menu | 150000, 1999-06-01 12:00:00 |
@@ -238,17 +587,29 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | Myth II (2000) | 1.3 with Project Magma 1.8.5 (`installed-patched-1.8.5`) | ToadForce, OpenGL (`myth2-185.conf`) | `willow-creek-play.plan.json`: Willow Creek on Normal, 15 s into the mission; state `willow-creek-play@3ad3af00` with its `.overlay` | 112500, 1995-04-11 12:34:56 |
 | Myth III (2001) | 1.3.1 | ToadForce, OpenGL (`myth3-131.conf`) | `yursgrad-play.plan.json`: Defense of Yursgrad, 50 s in; state `yursgrad-play@3ad3af00` | 112500, 1995-04-11 12:34:56 |
 | Nocturne (1999) | installed | ToadForce, OpenGL | `volume1-hq.plan.json`: Escape at 35 s, Start, Volume 1, the HQ in 3D from 105 s | 150000, 1999-06-01 12:00:00 |
+| Oni (2001) | installed | built-in 98 SE, ToadForce OpenGL, `pentium_ii`, 256 MB (`oni-oni.conf`) | states `training-play`, `warehouse-fight` and seven more | `cycles=max` |
 | Outlaw Racers (1998) | Sold Out Software CD of 1999, `SOLDSET.EXE`, `config.dat` set to Hardware Acceleration | built-in 98 SE, Voodoo3, `pentium_ii`, 128 MB | `intro-film.plan.json`, `menu-race.plan.json`, `rain-race.plan.json` | 150000, 1999-06-01 12:00:00 |
 | Prehistorik 2 (1993) | DOS | SB | `title-music-start.plan.json`, `level1-start-det10000.plan.json` | 10000 |
+| Project IGI (2000) | Europe rerelease CD, its own setup, 640x480x16 in the installed copy | built-in 98 SE, `pentium_ii`, 128 MB; `game-voodoo3.conf` (`svga_voodoo3`) and `game-toadforce.conf` | `m1-play-800.plan.json` (Voodoo3: 800x600x16, Trainyard; states at 7, 34 and 200 s), `m1-play-tf.plan.json` (ToadForce 640x480) | 150000 |
 | Quake (1996) | GOG, 1.08 | DOS, `cpu=pentium`, 32 MB, SB16 (`quake-sw.conf`) | states `sw-e1m1-start`, `sw-e2m1-800`, `sw-e4m1-1024` | 60000 or 150000 |
+| Quake: GLQuake (1997) | the Quake folder's install | built-in 98 SE, `svga_s3` with a 12 MB Voodoo2, `pentium_ii`, `win32_depth=16`; `quake-gl.conf` (the built-in OPENGL32), `quake-gl-minigl.conf` (3dfx's MiniGL over the built-in GLIDE2X) | the attract demo from power-on; states `gl-e1m1-start`, `gl-e3m2` | 150000 |
 | Rage Rally (2000) | 2002 Lithuanian CD, laid out from the MSI's tables, `RAGERALY.REG` | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB | `goldstone-race.plan.json`: Time Trial, Goldstone, 10 s holding Up, shots to 70 s | 150000, 2000-06-01 12:00:00 |
 | Rage of Mages (1998) | unwrapped | built-in 98 SE, `svga_voodoo3`, `pentium_ii` | state `m1-river` | 450000 |
 | Redguard (1998) | USA discs, the 3Dfx version (`RGFX.EXE`) | built-in 98 SE, `voodoo=true`, `cpu=pentium`, 32 MB | `ship-fight.plan.json` (state at 80 s), `harbour.plan.json` | 300000 |
+| Soldier of Fortune (2000) | Platinum 1.07f, GOG, unwrapped; `c-extra\` copied over (registry, 800x600 config) | built-in 98 SE, `pentium_ii`, 128 MB; `sof-tf.conf` (ToadForce OpenGL), `sof-v3.conf` (Voodoo3, `voodoo_renderer=opengl`) | states `station-enemy-tf`, `station-body-tf@d863554d`, `nyc-cutscene-v3@a2e037bb` (load only on the build named) | `cycles=auto` |
+| Soldier of Fortune II (2002) | Gold 1.03, GOG, unwrapped | built-in 98 SE, ToadForce OpenGL, `pentium_ii`, 256 MB (`sof2-toadforce.conf`; `sof2-play-max.conf` adds `cycles=max`) | `opening-cutscenes.plan.json` (to 420 s); states `col1-helicopter-start`, `pra2-alley`, `pra1-cut-start@a43e18ca` | 150000 for the plan, `cycles=max` for the states |
 | Stratosphere (1998) | installed | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB | states `build-mode`, `flying` | 200000 |
+| Test Drive 4 (1997) | `TD4_3DFX.EXE`, installed on the built-in Windows (`installeduiltin`) | built-in 98 SE, `pentium_ii`, 64 MB; Voodoo2 (`svga_s3`, `voodoo=true`, `voodoo_model=voodoo2`, 12 MB) or `svga_voodoo3` | states `td4-v2-race`, `td4-v3-race` and others | |
 | Terminator: SkyNET (1996) | DOS | 32 MB, AWE32; VESA 640x480 | state `s1-fs-start-640` | 150000 |
 | The Ultimate Doom (1995) | GOG | DOS, `ultdoom-game*.conf` for each sound card | states `e1m1-start`, `title-sb`, `gus-e1m1` | 60000 |
 | Tribal Rage (1998) | installed | built-in 98 SE, ToadForce, `pentium_ii`, 128 MB | state `08-campaign-zone` | 112500 |
+| Ultima VII: The Black Gate (1992) | GOG | DOS, 16 MB, `ems=false`, SB16 and GUS (`u7-profile-u7.conf`) | state `trinsic-moved`, `det.py` | 14000 |
 | Ultima VII Part Two (1993) | GOG, unwrapped | DOS, mode 13h | `si.plan.json` | 14000 |
 | War of the Worlds (1998) | installed | built-in 98 SE, ToadForce, `pentium_ii`, 128 MB | from power-on: intro film, Escape at 50 s | 150000 |
+| Wizardry 7 Gold (1996) | GOG, unwrapped | built-in 98 SE, `pentium_ii`, `win32_depth=8` | states `06-forest-later` with `.walk.keys`, `07-combat-bambiphoots` with `.combat.keys` | 112500 |
 | Witchaven (1995) | `EGWH1.EXE`, ETTiNGRiNDER's rebuild of the engine | DOS | state `04-egwh-level1` | 60000 |
 | Zanzarah (2002) | English 1.010 (`zanzarah-en.conf`) | ToadForce | `first-room-play.plan.json`: a new game, the first room 25 s after the opening film; state `first-room-play@3ad3af00` with its `.overlay` | 112500, 1995-04-11 12:34:56 |
+
+Scenes the tables name without a row here (the DOS sound and video
+scenes, the older Win16 ones) have their settings in their fixture
+README.
