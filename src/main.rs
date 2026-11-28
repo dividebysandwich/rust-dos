@@ -1,3 +1,13 @@
+// mimalloc on Windows, where Rust's allocator takes each block from the
+// process heap: a game that draws through the built-in OPENGL32 makes
+// tens of thousands of draws a second, each with a few dozen small
+// blocks, and the heap's calls took 7.7 % of the host's time in Soldier
+// of Fortune II's fights (#2363). The other systems' allocators are
+// left as they are.
+#[cfg(windows)]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use clap::Parser;
 use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::{Keycode, Mod, Scancode};
