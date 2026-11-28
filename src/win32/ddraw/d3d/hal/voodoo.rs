@@ -179,9 +179,12 @@ const RS_FOGEND: u32 = 37;
 const RS_FOGDENSITY: u32 = 38;
 pub const RS_COLORKEYENABLE: u32 = 41;
 
-/// The heap's size at the most, and the least worth having.
+/// The heap's size at the most when it is taken, and the least worth
+/// having.
 const HEAP_MAX: u32 = 4 << 20;
 const HEAP_MIN: u32 = 256 << 10;
+/// The video memory a heap that grows leaves free (`grow`).
+const GROW_RESERVE: u32 = 1 << 20;
 
 /// How a batch of primitives is drawn: for each of the card's texture
 /// units, the factors that turn a texture coordinate into Glide's (its
@@ -1328,15 +1331,15 @@ fn heap(cpu: &mut Cpu) -> bool {
 }
 
 /// Room for `size` bytes in texture unit `unit`'s heap, `room` (its
-/// start and length), the least recently used textures there going
-/// until there is: its card address.
+/// start and length): its card address. On a Banshee or Voodoo3 a full
+/// heap first grows into the free video memory (`grow`); then the least
+/// recently used textures go until there is room.
 fn place(cpu: &mut Cpu, unit: u32, room: (u32, u32), size: u32) -> Option<u32> {
-    let h = hal(cpu);
-    let (heap, heap_len) = room;
-    if size > heap_len {
-        return None;
-    }
+    let mut room = room;
+    let mut grown = false;
     loop {
+        let (heap, heap_len) = room;
+        let h = hal(cpu);
         let mut used: Vec<(u32, u32)> = h
             .textures
             .iter()
@@ -1354,6 +1357,17 @@ fn place(cpu: &mut Cpu, unit: u32, room: (u32, u32), size: u32) -> Option<u32> {
         if at + size <= heap + heap_len {
             return Some(at);
         }
+        if !grown && hw::banshee(cpu) {
+            grown = true;
+            if let Some(more) = grow(cpu) {
+                room = more;
+                continue;
+            }
+        }
+        if size > room.1 {
+            return None;
+        }
+        let h = hal(cpu);
         let oldest = h
             .textures
             .iter()
@@ -1363,6 +1377,98 @@ fn place(cpu: &mut Cpu, unit: u32, room: (u32, u32), size: u32) -> Option<u32> {
             .map(|(i, _)| i)?;
         h.textures.remove(oldest);
     }
+}
+
+/// A Banshee's or Voodoo3's heap, full, taken again with the free video
+/// memory but `GROW_RESERVE` added to it, when that at least doubles
+/// it: its new start and length (`retake`). Direct3D keeps a program's
+/// managed textures in the video memory the program leaves free. The
+/// heap is taken smaller at the device's creation (`heap`), before a
+/// program fills video memory with its own textures, as Unreal does,
+/// and grows once the program draws more textures than it holds:
+/// Project IGI's first mission draws more than 4 MB of them a frame,
+/// and with the heap at 4 MB downloaded about 4 MB again every frame.
+/// A program's own allocation that finds no room takes the grown part
+/// back (`alloc`).
+fn grow(cpu: &mut Cpu) -> Option<(u32, u32)> {
+    let len = hal(cpu).heap_len;
+    if len == 0 || hal(cpu).pid != current_pid(cpu) {
+        return None;
+    }
+    let (_, free) = display::video_memory(cpu);
+    let want = (len + free.saturating_sub(GROW_RESERVE)) & !0xFFFF;
+    if want < 2 * len {
+        return None;
+    }
+    // The free memory may not be in one piece: then the heap stays.
+    retake(cpu, want).or_else(|| retake(cpu, len))
+}
+
+/// The heap freed and taken again `len` bytes long: its start and
+/// length, or None, with no heap, when there is no room. Taken where it
+/// was, as it is when the memory after it is free, it keeps the
+/// textures that are still inside it; moved, it is empty.
+fn retake(cpu: &mut Cpu, len: u32) -> Option<(u32, u32)> {
+    let h = hal(cpu);
+    let old = h.heap;
+    h.heap_len = 0;
+    display::free(cpu, old);
+    let Ok(at) = display::alloc(cpu, len) else {
+        hal(cpu).textures.clear();
+        return None;
+    };
+    let h = hal(cpu);
+    if at == old {
+        h.textures.retain(|c| c.start + c.size <= at + len);
+    } else {
+        h.textures.clear();
+    }
+    h.heap = at;
+    h.heap_len = len;
+    Some((at, len))
+}
+
+/// A block of `len` bytes of video memory (`display::alloc`), for which
+/// a heap grown past `HEAP_MAX` (`grow`) goes back to that size when
+/// there is no room otherwise: a program that fills video memory, and
+/// the shadows of the HAL's 24- and 32-bit targets, still find the room
+/// they found before the heap grew.
+pub fn alloc(cpu: &mut Cpu, len: u32) -> Result<u32, u32> {
+    display::alloc(cpu, len).or_else(|e| {
+        if give_back(cpu) {
+            display::alloc(cpu, len)
+        } else {
+            Err(e)
+        }
+    })
+}
+
+/// Video memory for surfaces and how much of it is free
+/// (`display::video_memory`), counting the part of a heap grown past
+/// `HEAP_MAX` (`grow`) as free, since `alloc` gives it back: a program
+/// sees as much free memory as before the heap grew.
+pub fn video_memory(cpu: &mut Cpu) -> (u32, u32) {
+    let (total, free) = display::video_memory(cpu);
+    let len = hal(cpu).heap_len;
+    if hw::banshee(cpu) && len > HEAP_MAX {
+        (total, free + (len - HEAP_MAX))
+    } else {
+        (total, free)
+    }
+}
+
+/// Whether the heap was grown past `HEAP_MAX` and goes back to that.
+fn give_back(cpu: &mut Cpu) -> bool {
+    if !hw::banshee(cpu) {
+        return false;
+    }
+    let len = hal(cpu).heap_len;
+    if len <= HEAP_MAX {
+        return false;
+    }
+    // With no room even for that, the next draw takes a heap again.
+    retake(cpu, HEAP_MAX);
+    true
 }
 
 /// A device is made: on a Banshee or Voodoo3 the heap is taken now,
@@ -1935,5 +2041,74 @@ pub fn clear(
         if !shadow(cpu, zid, rects, exact, v) {
             fill(cpu, zid, v);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::voodoo::{Board, Voodoo};
+    use crate::win32::ddraw::DDERR_OUTOFVIDEOMEMORY;
+
+    /// A Voodoo3 whose heap holds textures of 64 KB from its start to
+    /// its end.
+    fn full_heap() -> Box<Cpu> {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.voodoo = Some(Voodoo::with_workers(Board::Voodoo3, 0));
+        assert!(heap(&mut cpu));
+        let h = hal(&mut cpu);
+        assert_eq!(h.heap_len, HEAP_MAX, "taken at its first size");
+        let (at, len) = (h.heap, h.heap_len);
+        for (i, start) in (at..at + len).step_by(0x1_0000).enumerate() {
+            h.textures.push(Cached {
+                surface: i as u32 + 1,
+                start,
+                size: 0x1_0000,
+                used: i as u32,
+                ..Cached::default()
+            });
+        }
+        cpu
+    }
+
+    #[test]
+    fn a_full_heap_grows_into_free_video_memory_and_keeps_its_textures() {
+        // Project IGI draws more textures a frame than 4 MB holds: with
+        // the heap at its first size, it downloaded them all again
+        // every frame. The heap grows where it is instead, and nothing
+        // has to go.
+        let mut cpu = full_heap();
+        let (at, len) = (hal(&mut cpu).heap, hal(&mut cpu).heap_len);
+        let room = (at, len);
+        let placed = place(&mut cpu, 0, room, 0x1_0000).expect("room");
+        let h = hal(&mut cpu);
+        assert_eq!(h.heap, at);
+        assert!(h.heap_len >= 2 * len, "grown to {:#X}", h.heap_len);
+        assert_eq!(placed, at + len, "after the textures it had");
+        assert_eq!(h.textures.len() as u32, len / 0x1_0000, "none went");
+        let (_, free) = display::video_memory(&mut cpu);
+        assert!(free >= GROW_RESERVE, "{free:#X} left free");
+        assert!(free < 2 * GROW_RESERVE, "{free:#X} left free");
+    }
+
+    #[test]
+    fn a_grown_heap_goes_back_to_its_first_size_for_the_programs_surfaces() {
+        // The program's own surfaces find the room they found before
+        // the heap grew; the textures past its first size go.
+        let mut cpu = full_heap();
+        let (at, len) = (hal(&mut cpu).heap, hal(&mut cpu).heap_len);
+        let before = video_memory(&mut cpu);
+        place(&mut cpu, 0, (at, len), 0x1_0000).expect("room");
+        assert_eq!(video_memory(&mut cpu), before, "what the program is told");
+        let (_, free) = display::video_memory(&mut cpu);
+        assert!(display::alloc(&mut cpu, free + 0x1_0000).is_err());
+        let block = alloc(&mut cpu, free + 0x1_0000).expect("given back");
+        assert!(block >= at + len, "{block:#X}");
+        let h = hal(&mut cpu);
+        assert_eq!((h.heap, h.heap_len), (at, HEAP_MAX));
+        assert_eq!(h.textures.len() as u32, len / 0x1_0000);
+        assert!(h.textures.iter().all(|c| c.start + c.size <= at + len));
+        // A heap at its first size has nothing to give back.
+        assert_eq!(alloc(&mut cpu, 16 << 20), Err(DDERR_OUTOFVIDEOMEMORY));
     }
 }

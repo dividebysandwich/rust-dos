@@ -847,7 +847,7 @@ fn write_caps(
     let ckey = DDCKEYCAPS_SRCBLT | DDCKEYCAPS_DESTBLT;
     let (total, free) = match (hal, card) {
         (false, _) => (0, 0),
-        (true, false) => display::video_memory(cpu),
+        (true, false) => super::d3d::hal::voodoo::video_memory(cpu),
         (true, true) => voodoo::video_memory(cpu),
     };
     let mut surface_caps = surface::DDSCAPS_BACKBUFFER
@@ -962,7 +962,7 @@ pub fn get_available_vid_mem(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else if is_card(cpu, id) {
         voodoo::video_memory(cpu)
     } else {
-        display::video_memory(cpu)
+        super::d3d::hal::voodoo::video_memory(cpu)
     };
     if total_at != 0 && !com::write_out(cpu, total_at, total) {
         return Some(DDERR_INVALIDPARAMS);

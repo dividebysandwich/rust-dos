@@ -611,7 +611,7 @@ fn allocate(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
         (MEM_VIDEO, bits)
     } else {
         let size = chain_size(cpu, &s);
-        (MEM_VIDEO, display::alloc(cpu, size)?)
+        (MEM_VIDEO, super::d3d::hal::voodoo::alloc(cpu, size)?)
     };
     if let Some(s) = surface(cpu, id) {
         s.memory = memory;
