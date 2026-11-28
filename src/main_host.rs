@@ -37,11 +37,9 @@ pub(crate) struct MainHost<'m, 'd> {
     pub(crate) autoinput_fast: &'m mut bool,
     pub(crate) padmap: &'m mut Option<rust_dos::padmap::PadMapper>,
     /// The save states: their folder, the picture the machine shows, for
-    /// theirs, the thread that writes a slot, until something waits for it
-    /// (`finish_slot_save`), and where it says it is done.
+    /// theirs, and where the thread writing one says it is done.
     pub(crate) states: &'m Option<PathBuf>,
     pub(crate) picture: &'m video::Frame,
-    pub(crate) slot_save: &'m mut Option<std::thread::JoinHandle<()>>,
     pub(crate) state_done: &'m std::sync::mpsc::Sender<Result<String, String>>,
     /// The slot the hotkeys use, and whether a state was loaded (the
     /// machine's keys and a video recording go).
@@ -194,26 +192,6 @@ impl MainHost<'_, '_> {
         Ok(slots::slot_dir(root, self.game.as_ref().map(|g| g.id.as_str())))
     }
 
-    /// Wait for the thread still writing a slot, if there is one, so that
-    /// what saves, loads or deletes a state next finds that slot's file
-    /// and disks as the save leaves them.
-    fn finish_slot_save(&mut self) {
-        if let Some(save) = self.slot_save.take() {
-            // It says on `state_done` how it went.
-            let _ = save.join();
-        }
-    }
-
-    /// Write a booted system's disks for a new state file at `path`, for
-    /// `slots::write_file` to put in place.
-    fn stage_disks(&mut self, path: &std::path::Path) -> Result<savestate::disks::Staged, String> {
-        let (disks, notes) = savestate::disks::stage(self.cpu, path)?;
-        for note in notes {
-            self.cpu.bus.log_string(&format!("[STATE] {}", note));
-        }
-        Ok(disks)
-    }
-
     /// The machine's state now, with its header and picture.
     fn capture_state(&mut self) -> (slots::Header, video::Frame, Vec<u8>) {
         let game = self.game.as_ref().map(|g| (g.id.as_str(), g.name.as_str()));
@@ -239,19 +217,20 @@ impl MainHost<'_, '_> {
     /// Save the machine to slot `slot`. Its state is taken now; a thread
     /// packs it and writes the file, and says on `state_done` when it has.
     pub(crate) fn save_slot(&mut self, slot: u8) -> Result<(), String> {
-        self.finish_slot_save();
         let path = slots::slot_path(&self.slot_dir()?, slot);
         let (header, picture, state) = self.capture_state();
-        // A booted system's disks as they are, to go beside its state.
-        let disks = self.stage_disks(&path)?;
+        // A booted system's disks as they are, beside its state.
+        savestate::disks::delete_copies(&path);
+        for note in savestate::disks::save_copies(self.cpu, &path)? {
+            self.cpu.bus.log_string(&format!("[STATE] {}", note));
+        }
         let done = self.state_done.clone();
         self.cpu.bus.log_string(&format!("[STATE] Saving to {}", path.display()));
-        *self.slot_save = Some(std::thread::spawn(move || {
+        std::thread::spawn(move || {
             let data = slots::encode(&header, &slots::thumbnail(&picture), &state);
-            let result =
-                slots::write_file(&path, &data, disks).map(|()| format!("Saved to slot {}", slot));
+            let result = slots::write_file(&path, &data).map(|()| format!("Saved to slot {}", slot));
             let _ = done.send(result);
-        }));
+        });
         Ok(())
     }
 
@@ -259,15 +238,16 @@ impl MainHost<'_, '_> {
     /// `contents` records what is on the writable drives as well, which
     /// reads every file on them (a `check_files` save, media.rs).
     pub(crate) fn save_file(&mut self, path: &std::path::Path, contents: bool) -> Result<slots::Header, String> {
-        self.finish_slot_save();
         let (mut header, picture, state) = self.capture_state();
-        let disks = self.stage_disks(path)?;
-        // After `stage_disks`, which makes the state's folder.
+        savestate::disks::delete_copies(path);
+        for note in savestate::disks::save_copies(self.cpu, path)? {
+            self.cpu.bus.log_string(&format!("[STATE] {}", note));
+        }
+        // After the copies, which make the state's folder.
         if contents && let Some(media) = header.media.as_mut() {
             savestate::media::add_contents(self.cpu, media, path, |_| true);
         }
-        let data = slots::encode(&header, &slots::thumbnail(&picture), &state);
-        slots::write_file(path, &data, disks)?;
+        slots::write_file(path, &slots::encode(&header, &slots::thumbnail(&picture), &state))?;
         self.cpu.bus.log_string(&format!("[STATE] Saved to {}", path.display()));
         Ok(header)
     }
@@ -376,7 +356,6 @@ impl MainHost<'_, '_> {
         if self.achievements.hardcore_active() {
             return Err("hardcore mode: no save states while RetroAchievements plays".to_string());
         }
-        self.finish_slot_save();
         let data = slots::read_file(path)?;
         slots::decode(&data)
     }
@@ -460,8 +439,6 @@ impl MainHost<'_, '_> {
     /// Load slot `slot`. A slot without a file is "empty", as the slot
     /// list calls it.
     pub(crate) fn load_slot(&mut self, slot: u8) -> Result<slots::Header, String> {
-        // A slot's first save may be the one being written.
-        self.finish_slot_save();
         let path = slots::slot_path(&self.slot_dir()?, slot);
         if !path.exists() {
             return Err("empty".to_string());
@@ -1000,7 +977,8 @@ impl Host for MainHost<'_, '_> {
     }
 
     fn delete_state(&mut self, slot: u8) -> Result<(), String> {
-        self.finish_slot_save();
-        savestate::disks::delete_state(&slots::slot_path(&self.slot_dir()?, slot))
+        let path = slots::slot_path(&self.slot_dir()?, slot);
+        savestate::disks::delete_copies(&path);
+        std::fs::remove_file(&path).map_err(|e| format!("{}: {}", path.display(), e))
     }
 }

@@ -42,6 +42,8 @@ struct Options {
     /// How long each save state's save or load takes, as a big state's
     /// does on a busy host.
     state_delay: Duration,
+    /// How long a request for a save or load waits.
+    file_timeout: Duration,
 }
 
 impl Default for Options {
@@ -53,6 +55,7 @@ impl Default for Options {
             sleep: Duration::from_millis(1),
             linger: Duration::ZERO,
             state_delay: Duration::ZERO,
+            file_timeout: super::FILE_TIMEOUT,
         }
     }
 }
@@ -82,7 +85,9 @@ impl Rig {
         std::fs::write(dir.join("LOOP.COM"), LOOP).unwrap();
         std::fs::write(dir.join("COUNT.COM"), COUNT).unwrap();
         let (tx, rx) = mpsc::channel();
-        let shared = Arc::new(Shared::with_capacity(Instant::now(), options.capacity));
+        let mut shared = Shared::with_capacity(Instant::now(), options.capacity);
+        shared.file_timeout = options.file_timeout;
+        let shared = Arc::new(shared);
         let addr = super::spawn("127.0.0.1:0".parse().unwrap(), tx, shared.clone()).unwrap();
         let machine_shared = shared.clone();
         let emulator = std::thread::Builder::new()
@@ -2050,5 +2055,30 @@ fn a_save_state_slower_than_the_default_timeout_answers_when_done() {
     assert_eq!(saves["entries"][0]["cause"], req, "{saves}");
     let loaded = rig.post("/api/state/load", json!({"path": "slow.state"}));
     assert_eq!(loaded.status, 200, "{}", loaded.body);
+    rig.until_idle();
+}
+
+/// A save that takes longer than the request for it waits is carried out
+/// all the same, and the 504 names the journal entry that tells when.
+#[test]
+fn a_save_that_outlasts_its_request_is_told_in_the_journal() {
+    let options = Options {
+        state_delay: Duration::from_secs(1),
+        file_timeout: Duration::from_millis(100),
+        ..Options::default()
+    };
+    let rig = Rig::with("outlasting-save", options);
+    let saved = rig.post("/api/state/save", json!({"path": "slow.state"}));
+    assert_eq!(saved.status, 504, "{}", saved.body);
+    let reply = saved.json();
+    let error = reply["error"].as_str().unwrap();
+    assert!(error.contains("a state_saved journal entry"), "{error}");
+    let told = rig.get("/api/journal?after=0&type=state_saved&wait=10000");
+    assert_eq!(
+        told.json()["entries"][0]["cause"],
+        reply["req"],
+        "{}",
+        told.body
+    );
     rig.until_idle();
 }

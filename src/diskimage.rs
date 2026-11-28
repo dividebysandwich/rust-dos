@@ -1001,55 +1001,44 @@ impl DiskImage {
     /// Write a copy of the disk as it is to `dest`, for a state file of
     /// the system booted from it.
     pub fn copy_to(&self, dest: &Path) -> Result<(), String> {
+        let error = |e: std::io::Error| format!("{}: {}", dest.display(), e);
         let partial = dest.with_extension("partial");
-        let copied = self
-            .write_copy(&partial)
-            .and_then(|()| std::fs::rename(&partial, dest));
-        if copied.is_err() {
-            let _ = std::fs::remove_file(&partial);
-        }
-        copied.map_err(|e| format!("{}: {}", dest.display(), e))
-    }
-
-    /// Write the disk as it is to the file `dest`, which is left part
-    /// written when that fails.
-    fn write_copy(&self, dest: &Path) -> std::io::Result<()> {
         match &self.backing {
             Backing::File(ImageFile::Raw(_)) => {
-                hostfs::copy(&self.path, dest)?;
+                hostfs::copy(&self.path, &partial).map_err(error)?;
             }
             Backing::Memory { data, .. } => {
                 // Pieces of zeros are holes in the file where it can have
                 // them: a big disk made in memory is mostly empty.
                 let data = data.borrow();
-                let mut out = File::create(dest)?;
+                let mut out = File::create(&partial).map_err(error)?;
                 for index in 0..data.chunk_count() {
                     if let Some(chunk) = data.chunk(index) {
-                        out.seek(SeekFrom::Start((index * CHUNK) as u64))?;
-                        out.write_all(chunk)?;
+                        out.seek(SeekFrom::Start((index * CHUNK) as u64)).map_err(error)?;
+                        out.write_all(chunk).map_err(error)?;
                     }
                 }
-                out.set_len(data.len())?;
+                out.set_len(data.len()).map_err(error)?;
             }
             Backing::Delta(_) | Backing::File(ImageFile::Vhd(_) | ImageFile::D86f(_)) => {
                 // The disk as the machine sees it, holes for zeros.
                 let len = self.sectors * SECTOR_SIZE as u64;
-                let mut out = File::create(dest)?;
+                let mut out = File::create(&partial).map_err(error)?;
                 let mut buf = vec![0u8; CHUNK];
                 let mut at = 0;
                 while at < len {
                     let n = (len - at).min(CHUNK as u64) as usize;
-                    self.read_at(at, &mut buf[..n])?;
+                    self.read_at(at, &mut buf[..n]).map_err(error)?;
                     if buf[..n].iter().any(|&b| b != 0) {
-                        out.seek(SeekFrom::Start(at))?;
-                        out.write_all(&buf[..n])?;
+                        out.seek(SeekFrom::Start(at)).map_err(error)?;
+                        out.write_all(&buf[..n]).map_err(error)?;
                     }
                     at += n as u64;
                 }
-                out.set_len(len)?;
+                out.set_len(len).map_err(error)?;
             }
         }
-        Ok(())
+        std::fs::rename(&partial, dest).map_err(error)
     }
 
     /// Make the disk what the state file being loaded keeps of it.

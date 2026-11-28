@@ -41,11 +41,11 @@ const MAX_WAIT: Duration = Duration::from_secs(600);
 /// big as the machine or its drives: saving or loading a save state,
 /// copying a booted system's changes into its shared folders, and
 /// mounting or swapping images, which decompresses the whole of a
-/// compressed one in an archive (`archive`). On a busy host a save can
-/// take longer than `DEFAULT_TIMEOUT`, and a client that takes the
-/// timeout for a failure and stops the emulator loses the file still
-/// being written.
-const FILE_TIMEOUT: Duration = MAX_WAIT;
+/// compressed one in an archive (`archive`). The reply can come after
+/// `DEFAULT_TIMEOUT`, because the work takes long or the emulator loop
+/// gets to it late, and a client that takes the timeout for a failure
+/// and stops the emulator loses the file still being written.
+pub(super) const FILE_TIMEOUT: Duration = MAX_WAIT;
 
 #[derive(Clone)]
 struct AppState {
@@ -448,7 +448,7 @@ impl AppState {
     /// journal entry: the one of kind `entry` with this request as its
     /// cause.
     async fn call_files(&self, cmd: Cmd, what: &str, entry: Kind) -> ApiResult {
-        let result = self.call_json(cmd, FILE_TIMEOUT).await;
+        let result = self.call_json(cmd, self.shared.file_timeout).await;
         result.map_err(|e| match e.status {
             StatusCode::GATEWAY_TIMEOUT => ApiError::new(
                 e.status,

@@ -4211,17 +4211,16 @@ back:
   read-only (`-ro`) is refused, and the message names the drive and the
   image.
 - Any other disk (`-inplace`, a floppy) is copied whole (`slot1.C.img`,
-  which takes no room where the filesystem shares data between files), and
-  for an image of 64 MB or more the log says how big the copy is. A save
-  over a state needs room for the new copy beside the old one, which stays
-  until the new state is written. The copy goes into the image the loading
-  machine has in that drive, not the one the state was saved with, so a
-  configuration that mounts a scratch copy of the image as C: can load
-  states of the system without touching the original. The image must be
-  the size of the copy, and a machine with no image in the drive refuses
-  the load. States saved so by older versions load as they did. Over an
-  image with a delta file, the copy's differences from the disk go into
-  the delta file, and the image stays as it is.
+  which takes no room where the filesystem shares data between files),
+  and for an image of 64 MB or more the log says how big the copy is. The
+  copy goes into the image the loading machine has in that drive, not the
+  one the state was saved with, so a configuration that mounts a scratch
+  copy of the image as C: can load states of the system without touching
+  the original. The image must be the size of the copy, and a machine with
+  no image in the drive refuses the load. States saved so by older
+  versions load as they did. Over an image with a delta file, the copy's
+  differences from the disk go into the delta file, and the image stays
+  as it is.
 
 The browser's slots can't hold disks and refuse a booted system's state.
 

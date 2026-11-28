@@ -697,24 +697,18 @@ once the machine is loaded or the load has failed. That takes as long as
 the state's size and the host make it, and a `check_files` one reads every
 file on the writable drives. Wait for the reply before stopping the
 emulator, and give your HTTP client a timeout that long. Meanwhile the
-other requests that the emulator's loop answers, such as `/api/status`,
-get a 504 after 5 s; the journal can still be read. The save or load
-request gives up only after 10 minutes, with a 504 that says the emulator
-may still finish; a `state_saved` (or `state_loaded`) journal entry whose
-`cause` is the reply's `req` then tells when it has. One that fails adds
-no entry. Mounting a drive, `swap` and `sync` wait as long, with the
-entries `drive_mounted`, `images_swapped` and `shared_synced`. A mount
-that fails adds no entry either, but `swap` and `sync` always add theirs,
-with what failed in `messages`.
+emulator's loop answers nothing else: a request such as `/api/status`
+gets a 504 once its own limit passes, 5 s for most. The journal can still
+be read. The save or load request gives up after 10 minutes, with a 504
+that says the emulator may still finish. A `state_saved` (or
+`state_loaded`) journal entry whose `cause` is the reply's `req` then
+tells when it has; a save or load that fails adds no entry.
 
-The state is written to `name.partial`, after a booted system's disks,
-which are written beside it with `.new` after their names
-(`name.C.img.new`). A save that fails to write one of these leaves the old
-state and its disks as they were. Once they are all written, they are
-renamed over the old ones. When the old state or the new one has disks,
-the old state file and then its disks are deleted before that, and the new
-state file is renamed last, so a save that is cut short never leaves a
-state file beside the wrong disks.
+Mounting a drive, `swap` and `sync` wait as long, with the entries
+`drive_mounted`, `images_swapped` and `shared_synced`. A mount that fails
+adds no entry. `swap` and `sync` add theirs once they run, also when
+something failed, so look in its `messages`. A command that is refused
+before it runs adds none.
 
 There are two kinds of save and load:
 

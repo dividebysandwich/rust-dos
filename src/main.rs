@@ -431,7 +431,6 @@ fn main() -> Result<ExitCode, String> {
     let mut rewinding: Option<(u64, u32)> = None;
     let mut rewind_of: (Option<String>, Hardware, bool) = (None, machine.clone(), settings.rewind);
     let (state_done, state_results) = std::sync::mpsc::channel::<Result<String, String>>();
-    let mut slot_save: Option<std::thread::JoinHandle<()>> = None;
     macro_rules! capture_mouse {
         ($on:expr) => {{
             let on = $on;
@@ -504,7 +503,6 @@ fn main() -> Result<ExitCode, String> {
                 padmap: &mut padmap,
                 states: &states_root,
                 picture: &cached_frame,
-                slot_save: &mut slot_save,
                 state_done: &state_done,
                 slot: &mut slot,
                 state_loaded: &mut state_loaded,
@@ -2476,7 +2474,7 @@ fn main() -> Result<ExitCode, String> {
         pacer.wait_for_next_frame();
         cpu.bus.host_frames.lap(Phase::Wait);
     }
-    let code = shut_down(
+    shut_down(
         &args,
         &mut dbg,
         &mut cpu,
@@ -2487,15 +2485,7 @@ fn main() -> Result<ExitCode, String> {
         shutdown,
         video_recording,
         sound_recording,
-    );
-    // A slot still being written would be lost with the process.
-    if let Some(save) = slot_save {
-        let _ = save.join();
-    }
-    for error in state_results.try_iter().filter_map(Result::err) {
-        eprintln!("The state can't be saved: {}", error);
-    }
-    code
+    )
 }
 
 /// The emulated time between the states rewind takes.

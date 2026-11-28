@@ -53,6 +53,9 @@ const LOG_RING_CAPACITY: usize = 50_000;
 
 /// State shared between the emulator thread and the server thread.
 pub struct Shared {
+    /// How long a request waits for a command that reads or writes big
+    /// files (`server::FILE_TIMEOUT`, less in a test).
+    file_timeout: Duration,
     /// Latest composited frame (the screen with its cursors). Only kept up
     /// to date while a screen stream is subscribed.
     pub frame: Mutex<video::Frame>,
@@ -127,6 +130,7 @@ impl Shared {
 
     pub fn with_capacity(start_time: Instant, capacity: usize) -> Self {
         Self {
+            file_timeout: server::FILE_TIMEOUT,
             frame: Mutex::new(video::Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT)),
             frame_seq: AtomicU64::new(0),
             screen_subscribers: AtomicUsize::new(0),
