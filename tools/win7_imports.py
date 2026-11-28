@@ -17,9 +17,12 @@ one, or a new call into Windows. Look the function up (Microsoft's page
 for it gives "Minimum supported client"): if Windows 7 has it, add the
 name as printed (dll!function) to the list in its sorted place, or run
 --write over the files, which rewrites the list with every import they
-have and keeps the entries they no longer use. CI stops before it
-uploads the package, so with CI's build alone add the names by hand. If
-Windows 7 doesn't have it, the Windows 7 build needs a way around it.
+have and keeps the entries they no longer use. --write leaves out what
+packaging/windows-imports-toolchain.txt names, which Windows 7 lacks,
+so running it over the regular build's files adds nothing the Windows 7
+build must not import. CI stops before it uploads the package, so with
+CI's build alone add the names by hand. If Windows 7 doesn't have it,
+the Windows 7 build needs a way around it.
 
 --toolchain is for the regular Windows build, which CI's tests build on
 every pull request, where the Windows 7 build runs only on changes to
@@ -31,7 +34,12 @@ packaging/windows-imports-toolchain.txt (patterns, as fnmatch reads
 them), and --toolchain accepts them too, so what is left is the
 functions the program's own code and its dependencies call: a new
 Windows 8 call there fails the tests' run, before it reaches the
-Windows 7 build.
+Windows 7 build. The list accepts the functions it names whoever calls
+them, so a direct call to one of those from the program's own code
+passes here and fails only in the Windows 7 build. A new Rust release
+whose standard library imports another function from later Windows
+fails here too: when the Windows 7 build doesn't import it, it is the
+toolchain's, and goes in packaging/windows-imports-toolchain.txt.
 
 Standard library only, so CI runs it with the runner's Python.
 """
@@ -144,16 +152,25 @@ def main(args):
             if name.split("!")[0] not in shipped:
                 found.setdefault(name, os.path.basename(path))
     header, known = read_list()
+    patterns = read_list(TOOLCHAIN)[1]
+
+    def from_toolchain(name):
+        return any(fnmatch.fnmatchcase(name, p) for p in patterns)
+
     if write:
+        # Never what the toolchain list names: Windows 7 lacks those, and
+        # on the list they would let the Windows 7 build import them.
+        added = {n for n in found.keys() - known if not from_toolchain(n)}
         with open(LIST, "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(header) + "\n")
-            f.write("".join(f"{name}\n" for name in sorted(known | found.keys())))
-        print(f"{len(found.keys() - known)} added to {os.path.normpath(LIST)}")
+            f.write("".join(f"{name}\n" for name in sorted(known | added)))
+        print(f"{len(added)} added to {os.path.normpath(LIST)}")
+        for name in sorted(found.keys() - known - added):
+            print(f"{found[name]}: {name} left out, as the toolchain's")
         return 0
     new = sorted(found.keys() - known)
     if toolchain:
-        patterns = read_list(TOOLCHAIN)[1]
-        new = [n for n in new if not any(fnmatch.fnmatchcase(n, p) for p in patterns)]
+        new = [n for n in new if not from_toolchain(n)]
     for name in new:
         print(f"{found[name]}: {name} is not on the list of Windows 7's imports")
     if new:

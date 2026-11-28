@@ -1,8 +1,10 @@
 # Functions the Windows 7 package's files import (rust-dos.exe,
 # rust-dos-relay.exe, SDL3.dll and mt32emu-2.dll: the windows-x86_64-win7
 # .zip), each known to exist on Windows 7. Checked by
-# tools/win7_imports.py in CI's Windows 7 build; its docstring says how
-# to add one.
+# tools/win7_imports.py in CI's Windows 7 build, and with --toolchain
+# against the regular Windows build in the Windows test job, so it also
+# takes Windows 7's functions that only that build imports; the script's
+# docstring says how to add one.
 advapi32.dll!OpenProcessToken
 advapi32.dll!RegCloseKey
 advapi32.dll!RegOpenKeyExW
