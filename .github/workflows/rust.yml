@@ -555,6 +555,19 @@ jobs:
           RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build -Zbuild-std --target x86_64-win7-windows-msvc --release --locked --verbose
 
+      # Every Windows function the Windows 7 package's files import, against
+      # the list of those Windows 7 has (packaging/win7-imports.txt): one it
+      # lacks stops the program from starting there at all. A new
+      # dependency, a new version of one, or a new compiler flag can add
+      # one; tools/win7_imports.py says how to check it and add it. Pull
+      # requests reach this only when they change the build's configuration
+      # (see `scope`).
+      - name: Check Windows 7 imports
+        if: matrix.win7
+        run: |
+          BIN=target/x86_64-win7-windows-msvc/release
+          python -I tools/win7_imports.py $BIN/rust-dos.exe $BIN/rust-dos-relay.exe SDL3/lib/x64/SDL3.dll mt32emu/*.dll
+
       # rust-dos-relay, the LAN relay for servers, goes in every package
       # beside rust-dos (the .deb takes every program the build made).
       # The tarball has SDL3 in lib/ and the .deb in /usr/lib/rust-dos,
@@ -838,7 +851,7 @@ jobs:
                   ;;
               esac
               case "$file" in
-                Cargo.toml | Cargo.lock | build.rs | packaging/* | .github/*)
+                Cargo.toml | Cargo.lock | build.rs | packaging/* | .github/* | tools/win7_imports.py)
                   echo "builds: $file"
                   builds=all
                   ;;
