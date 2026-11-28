@@ -424,9 +424,10 @@ impl Bus {
     /// registers for a triangle. Each goes through the FIFO and takes
     /// what it asks of the machine before the next, as alone; the time is
     /// worked out again only after the CPU waited, since nothing else
-    /// moves the clock between them, and the card's log lines are taken
-    /// once at the end. A triangle's thirty-odd writes one call at a time
-    /// cost a fifth of Project IGI's frame on a Voodoo3.
+    /// moves the clock between them, and the card's log lines wait for
+    /// the next write that asks something of the machine, or the end. A
+    /// triangle's thirty-odd writes one call at a time cost a fifth of
+    /// Project IGI's frame on a Voodoo3.
     pub(crate) fn voodoo_write_run(&mut self, writes: &[(u32, u32)]) {
         let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
         let mut now = None;
@@ -561,41 +562,80 @@ impl Bus {
 #[cfg(test)]
 mod tests {
     use crate::cpu::Cpu;
+    use crate::voodoo::regs::{
+        FSTART_R, FTRIANGLE_CMD, FVERTEX_AX, FVERTEX_AY, FVERTEX_BX, FVERTEX_BY, FVERTEX_CX,
+        FVERTEX_CY, SWAPBUFFER_CMD,
+    };
     use crate::voodoo::{Board, Voodoo};
 
-    /// A triangle's writes as Glide makes them on a Voodoo3: its
-    /// vertices, a red start and slopes, and the command.
-    fn triangle() -> Vec<(u32, u32)> {
-        let reg = |r: u32| 0x20_0000 | 0xF << 10 | r << 2;
-        let mut w: Vec<(u32, u32)> = [(0x88, 10.0f32), (0x89, 10.0), (0x8A, 90.0)]
-            .into_iter()
-            .chain([(0x8B, 20.0), (0x8C, 40.0), (0x8D, 80.0), (0x8E, 1.0)])
-            .chain([(0x8F, 0.5), (0x90, 0.25)])
-            .map(|(r, v)| (reg(r), v.to_bits()))
-            .collect();
-        w.push((reg(0xA0), 1600f32.to_bits()));
-        w
+    /// The offset of a Voodoo3's 3D register `reg`, of all its chips.
+    fn reg(reg: usize) -> u32 {
+        0x20_0000 | (reg as u32) << 2
     }
 
-    fn card() -> Box<Cpu> {
+    /// A frame's writes as Glide makes them on a Voodoo3: `triangles`
+    /// triangles, each its vertices, a red start and its gradients and
+    /// the command, then a swap with the swapbufferCMD `swap`.
+    fn frame(triangles: usize, swap: u32) -> Vec<(u32, u32)> {
+        let triangle = [
+            (FVERTEX_AX, 10.0f32),
+            (FVERTEX_AY, 10.0),
+            (FVERTEX_BX, 90.0),
+            (FVERTEX_BY, 20.0),
+            (FVERTEX_CX, 40.0),
+            (FVERTEX_CY, 80.0),
+            (FSTART_R, 1.0),
+            (FSTART_R + 8, 0.5),
+            (FSTART_R + 16, 0.25),
+            (FTRIANGLE_CMD, -4600.0),
+        ];
+        let mut writes: Vec<(u32, u32)> = (0..triangles)
+            .flat_map(|_| triangle.map(|(r, v)| (reg(r), v.to_bits())))
+            .collect();
+        writes.push((reg(SWAPBUFFER_CMD), swap));
+        writes
+    }
+
+    /// A Voodoo3 with the frame rate cap `cap`.
+    fn card(cap: Option<u32>) -> Box<Cpu> {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-        cpu.bus.voodoo = Some(Voodoo::with_workers(Board::Voodoo3, 0));
+        let v = Voodoo::with_workers(Board::Voodoo3, 0);
+        v.frame_cap.set(cap);
+        cpu.bus.voodoo = Some(v);
         cpu
     }
 
+    /// Frames of 80 triangle writes, their swaps at a retrace and at once
+    /// in turn, written one at a time and in one run: the card, its frame
+    /// rate cap and the clock end the same.
+    ///
+    /// The writes after a swap at a retrace fill the FIFO, and the CPU
+    /// waits in the middle of the run. A swap at once takes the time in
+    /// the cap's frames, so one given the time from before that wait
+    /// shows there. Under a cap of 20, a swap at once comes too soon and
+    /// is held back, and the write after it waits for its turn.
     #[test]
     fn a_run_of_writes_leaves_the_card_as_the_writes_one_at_a_time() {
-        let (mut one, mut run) = (card(), card());
-        for _ in 0..3 {
-            for &(offset, value) in &triangle() {
+        let writes: Vec<(u32, u32)> = [1, 0, 1, 0, 1]
+            .into_iter()
+            .flat_map(|swap| frame(8, swap))
+            .collect();
+        for cap in [None, Some(20)] {
+            let (mut one, mut run) = (card(cap), card(cap));
+            for &(offset, value) in &writes {
                 one.bus.voodoo_write(offset, value, u32::MAX);
             }
-            run.bus.voodoo_write_run(&triangle());
+            run.bus.voodoo_write_run(&writes);
+            assert!(run.bus.clock.stalled > 0, "the CPU never waited");
+            assert_eq!(run.bus.hold.is_some(), cap.is_some(), "a swap held back");
+            assert_eq!(one.bus.clock.icount, run.bus.clock.icount, "cap {cap:?}");
+            assert_eq!(one.bus.clock.stalled, run.bus.clock.stalled, "cap {cap:?}");
+            let a = one.bus.voodoo.as_ref().unwrap();
+            let b = run.bus.voodoo.as_ref().unwrap();
+            assert_eq!(a.frame_cap.get(), b.frame_cap.get(), "cap {cap:?}");
+            assert_eq!(a.reg, b.reg, "cap {cap:?}");
+            let now = one.bus.voodoo_now();
+            assert_eq!(a.describe(now), b.describe(now), "cap {cap:?}");
         }
-        let (a, b) = (one.bus.voodoo.as_ref().unwrap(), run.bus.voodoo.as_ref().unwrap());
-        assert_eq!(a.reg, b.reg);
-        let now = one.bus.voodoo_now();
-        assert_eq!(a.describe(now), b.describe(now));
-        assert_eq!(one.bus.clock.icount, run.bus.clock.icount);
     }
 }
