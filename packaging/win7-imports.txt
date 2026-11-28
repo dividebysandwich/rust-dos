@@ -5,6 +5,8 @@
 # against the regular Windows build in the Windows test job, so it also
 # takes Windows 7's functions that only that build imports; the script's
 # docstring says how to add one.
+advapi32.dll!AdjustTokenPrivileges
+advapi32.dll!LookupPrivilegeValueA
 advapi32.dll!OpenProcessToken
 advapi32.dll!RegCloseKey
 advapi32.dll!RegOpenKeyExW
@@ -107,6 +109,7 @@ kernel32.dll!GetConsoleScreenBufferInfo
 kernel32.dll!GetCurrentDirectoryW
 kernel32.dll!GetCurrentProcess
 kernel32.dll!GetCurrentProcessId
+kernel32.dll!GetCurrentProcessorNumber
 kernel32.dll!GetCurrentThread
 kernel32.dll!GetCurrentThreadId
 kernel32.dll!GetEnvironmentStringsW
@@ -128,6 +131,7 @@ kernel32.dll!GetLocaleInfoW
 kernel32.dll!GetLogicalDrives
 kernel32.dll!GetModuleFileNameW
 kernel32.dll!GetModuleHandleA
+kernel32.dll!GetModuleHandleExA
 kernel32.dll!GetModuleHandleExW
 kernel32.dll!GetModuleHandleW
 kernel32.dll!GetOEMCP
@@ -161,6 +165,7 @@ kernel32.dll!HeapSize
 kernel32.dll!InitializeCriticalSectionAndSpinCount
 kernel32.dll!InitializeCriticalSectionEx
 kernel32.dll!InitializeSListHead
+kernel32.dll!InitializeSRWLock
 kernel32.dll!InterlockedFlushSList
 kernel32.dll!IsDebuggerPresent
 kernel32.dll!IsProcessorFeaturePresent
@@ -248,12 +253,14 @@ kernel32.dll!VerifyVersionInfoW
 kernel32.dll!VirtualAlloc
 kernel32.dll!VirtualFree
 kernel32.dll!VirtualProtect
+kernel32.dll!VirtualQuery
 kernel32.dll!WaitForMultipleObjects
 kernel32.dll!WaitForSingleObject
 kernel32.dll!WaitForSingleObjectEx
 kernel32.dll!WakeAllConditionVariable
 kernel32.dll!WakeConditionVariable
 kernel32.dll!WideCharToMultiByte
+kernel32.dll!WriteConsoleA
 kernel32.dll!WriteConsoleW
 kernel32.dll!WriteFile
 kernel32.dll!WriteFileEx
