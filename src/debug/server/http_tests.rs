@@ -39,11 +39,14 @@ struct Options {
     /// How long the emulator thread lives on after the shutdown, as the
     /// front end does (printing, saving settings).
     linger: Duration,
+    /// How long each save state's save or load takes, as a big state's
+    /// does on a busy host.
+    state_delay: Duration,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { capacity: super::journal::CAPACITY, deterministic: None, frame: 5000, sleep: Duration::from_millis(1), linger: Duration::ZERO }
+        Options { capacity: super::journal::CAPACITY, deterministic: None, frame: 5000, sleep: Duration::from_millis(1), linger: Duration::ZERO, state_delay: Duration::ZERO }
     }
 }
 
@@ -203,6 +206,7 @@ fn run_machine(dir: std::path::PathBuf, rx: mpsc::Receiver<super::super::Request
         }
         while let Some(request) = hub.next_state_request() {
             let path = request.path.clone();
+            std::thread::sleep(options.state_delay);
             let result = if request.load {
                 match states.get(&path) {
                     Some(data) => match rust_dos::savestate::machine::load(&mut cpu, data) {
@@ -2016,4 +2020,24 @@ fn a_profile_finds_the_loop_the_machine_runs() {
     let only = rig.get("/api/profile?zone=cpu&bucket=16").json();
     assert!(only["top"][0]["hottest"].is_string(), "{}", only["top"][0]);
     assert_eq!(rig.post("/api/profile", json!({"enabled": false})).status, 200, "a stopped profile can be stopped");
+}
+
+/// A save or load of a save state that takes longer than the 5 s most
+/// requests wait for the emulator answers when it is done, with its
+/// journal entry already there.
+#[test]
+fn a_save_state_slower_than_the_default_timeout_answers_when_done() {
+    let delay = super::DEFAULT_TIMEOUT + Duration::from_secs(1);
+    let rig = Rig::with("slow-state", Options { state_delay: delay, ..Options::default() });
+    let start = Instant::now();
+    let saved = rig.post("/api/state/save", json!({"path": "slow.state"}));
+    assert_eq!(saved.status, 200, "{}", saved.body);
+    assert!(start.elapsed() >= delay);
+    let req = saved.json()["req"].as_u64().unwrap();
+    let entries = rig.get("/api/journal?after=0&type=state_saved").json();
+    let causes: Vec<u64> = entries["entries"].as_array().unwrap().iter().filter_map(|e| e["cause"].as_u64()).collect();
+    assert_eq!(causes, [req]);
+    let loaded = rig.post("/api/state/load", json!({"path": "slow.state"}));
+    assert_eq!(loaded.status, 200, "{}", loaded.body);
+    rig.until_idle();
 }

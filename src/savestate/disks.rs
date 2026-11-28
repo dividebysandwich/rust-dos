@@ -123,6 +123,26 @@ pub fn withdraw(cpu: &mut Cpu) {
     }
 }
 
+/// Make way for a new state file at `state`: delete the disks kept beside
+/// the one there. When there are disks to delete or to write, the old
+/// state file goes first: the new one is written last, after its disks
+/// (`slots::write_file` renames it into place), so a save that stops part
+/// way, the emulator killed or the disk full, leaves no state file beside
+/// disks that aren't its own. A state file there is whole with its disks.
+pub fn make_way(cpu: &Cpu, state: &Path) -> Result<(), String> {
+    let kept = (0..DRIVE_SLOTS).any(|d| saved(state, d).is_some());
+    if kept || !journaled(cpu).is_empty() {
+        match std::fs::remove_file(state) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("{}: {}", state.display(), e));
+            }
+            _ => {}
+        }
+    }
+    delete_copies(state);
+    Ok(())
+}
+
 /// Delete the disks kept beside the state file `state`.
 pub fn delete_copies(state: &Path) {
     for drive in 0..DRIVE_SLOTS {
@@ -153,5 +173,27 @@ mod tests {
         assert_eq!(saved(&state, 2), Some(SavedDisk::Whole(copy)));
         delete_copies(&state);
         assert_eq!(saved(&state, 2), None);
+    }
+
+    /// A save over a state with disks beside it deletes the old state file
+    /// before its disks, so a save that stops before its own file is in
+    /// place leaves no state file to load with missing disks. A state with
+    /// no disks, of a machine with none to write, stays until it is
+    /// replaced.
+    #[test]
+    fn a_save_takes_the_old_state_file_away_before_its_disks() {
+        let dir = crate::test_dir::path("make_way");
+        std::fs::create_dir_all(&dir).unwrap();
+        let cpu = Cpu::new(dir.clone());
+        let state = dir.join("slot1.state");
+        std::fs::write(&state, b"old state").unwrap();
+        make_way(&cpu, &state).unwrap();
+        assert!(state.is_file(), "a state without disks stays");
+        std::fs::write(changes_path(&state, 2), b"changes").unwrap();
+        make_way(&cpu, &state).unwrap();
+        assert!(!state.exists(), "the state file goes with its disks");
+        assert_eq!(saved(&state, 2), None);
+        // Nothing there is nothing to remove.
+        make_way(&cpu, &state).unwrap();
     }
 }

@@ -692,6 +692,22 @@ load to try it again. The files are the ones the Ctrl+F1 and Ctrl+F2 slots
 keep; the slots and the settings window's States page load them as a plain
 load does, without a reply to show `differences` in.
 
+A save answers once the file is written or the save has failed, and a
+load once the machine is loaded or the load has failed. That takes as
+long as the state's size and the host make it, and a `check_files` one
+reads every file on the writable drives. Wait for the reply before
+stopping the emulator. The request gives up only after 10 minutes, with
+a 504 that says the emulator may still finish; a `state_saved` (or
+`state_loaded`) journal entry whose `cause` is the reply's `req` then
+tells when it has (a failure adds no entry). Mounting a drive, `swap`
+and `sync` wait as long, with the entries `drive_mounted`,
+`images_swapped` and `shared_synced`.
+
+The state is written to `name.partial` and renamed once complete, after
+a booted system's disks beside it. A save that has such disks to delete
+or to write deletes the old state file first, so a save that is cut
+short never leaves it beside the wrong disks.
+
 There are two kinds of save and load:
 
 - **Plain** (the default) is for trying things by hand. It works while the

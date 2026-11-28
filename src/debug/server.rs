@@ -37,6 +37,15 @@ const UI: &str = include_str!("ui.html");
 const INPUT_WAIT_TIMEOUT: Duration = Duration::from_secs(120);
 /// The longest a long poll (`wait=`) waits.
 const MAX_WAIT: Duration = Duration::from_secs(600);
+/// How long a request waits for a command that reads or writes files as
+/// big as the machine or its drives: saving or loading a save state,
+/// copying a booted system's changes into its shared folders, and
+/// mounting or swapping images, which decompresses the whole of a
+/// compressed one in an archive (`archive`). On a busy host a save can
+/// take longer than `DEFAULT_TIMEOUT`, and a client that takes the
+/// timeout for a failure and stops the emulator loses the file still
+/// being written.
+const FILE_TIMEOUT: Duration = MAX_WAIT;
 
 #[derive(Clone)]
 struct AppState {
@@ -1226,11 +1235,15 @@ struct MountBody {
 }
 
 async fn swap_images(State(s): State<AppState>) -> ApiResult {
-    s.call_json(Cmd::SwapImages, DEFAULT_TIMEOUT).await
+    s.call_json(Cmd::SwapImages, FILE_TIMEOUT)
+        .await
+        .map_err(|e| still_going(e, "swap", "images_swapped"))
 }
 
 async fn sync_shared(State(s): State<AppState>) -> ApiResult {
-    s.call_json(Cmd::SyncShared, DEFAULT_TIMEOUT).await
+    s.call_json(Cmd::SyncShared, FILE_TIMEOUT)
+        .await
+        .map_err(|e| still_going(e, "copy", "shared_synced"))
 }
 
 async fn mount(State(s): State<AppState>, Path(letter): Path<String>, body: Bytes) -> ApiResult {
@@ -1243,7 +1256,7 @@ async fn mount(State(s): State<AppState>, Path(letter): Path<String>, body: Byte
         read_only: b.read_only,
         images: b.images,
     };
-    s.call_json(cmd, DEFAULT_TIMEOUT).await
+    s.call_json(cmd, FILE_TIMEOUT).await.map_err(|e| still_going(e, "mount", "drive_mounted"))
 }
 
 async fn unmount(State(s): State<AppState>, Path(letter): Path<String>) -> ApiResult {
@@ -1294,13 +1307,31 @@ async fn state_file(State(s): State<AppState>, Path(action): Path<String>, body:
     let (path, strict_match, check_files) = (b.path, b.strict_match, b.check_files);
     match action.as_str() {
         "save" if !b.folders.is_empty() => Err(bad("folders is for a load: a save records the folders as they are")),
-        "save" => s.call_json(Cmd::SaveState { path, strict_match, check_files }, DEFAULT_TIMEOUT).await,
+        "save" => {
+            let cmd = Cmd::SaveState { path, strict_match, check_files };
+            s.call_json(cmd, FILE_TIMEOUT).await.map_err(|e| still_going(e, "save", "state_saved"))
+        }
         "load" => {
             let folders = state_folders(b.folders)?;
-            s.call_json(Cmd::LoadState { path, strict_match, check_files, folders }, DEFAULT_TIMEOUT).await
+            let cmd = Cmd::LoadState { path, strict_match, check_files, folders };
+            s.call_json(cmd, FILE_TIMEOUT).await.map_err(|e| still_going(e, "load", "state_loaded"))
         }
         _ => Err(ApiError::new(StatusCode::NOT_FOUND, format!("unknown action '{}' (save, load)", action))),
     }
+}
+
+/// The 504 of a command given `FILE_TIMEOUT`: the emulator may still carry
+/// it out, and its journal entry, with the request's `req` as its cause,
+/// tells when it has. One that fails adds no entry.
+fn still_going(mut e: ApiError, what: &str, entry: &str) -> ApiError {
+    if e.status == StatusCode::GATEWAY_TIMEOUT {
+        let error = format!(
+            "timed out waiting for the {what}, which the emulator may still carry out: \
+             a {entry} journal entry caused by this request tells when it has"
+        );
+        e.body = json!({"error": error});
+    }
+    e
 }
 
 #[derive(Deserialize)]
@@ -2462,7 +2493,9 @@ DRIVES
   DELETE /api/drive/D                              unmount (not C: or Z:)
 
 SAVE STATES
-  POST   /api/state/save {"path":"/tmp/keen.state"}  save the machine to a file
+  POST   /api/state/save {"path":"/tmp/keen.state"}  save the machine to a file;
+                   answers once it is written (up to 10 minutes), as a
+                   load answers once it is done
   POST   /api/state/load {"path":"/tmp/keen.state"}  load one: its hardware
                    settings (memsize too), then the machine and its
                    drives. Breakpoints and watchpoints stay. The speed

@@ -220,7 +220,7 @@ impl MainHost<'_, '_> {
         let path = slots::slot_path(&self.slot_dir()?, slot);
         let (header, picture, state) = self.capture_state();
         // A booted system's disks as they are, beside its state.
-        savestate::disks::delete_copies(&path);
+        savestate::disks::make_way(self.cpu, &path)?;
         for note in savestate::disks::save_copies(self.cpu, &path)? {
             self.cpu.bus.log_string(&format!("[STATE] {}", note));
         }
@@ -239,7 +239,7 @@ impl MainHost<'_, '_> {
     /// reads every file on them (a `check_files` save, media.rs).
     pub(crate) fn save_file(&mut self, path: &std::path::Path, contents: bool) -> Result<slots::Header, String> {
         let (mut header, picture, state) = self.capture_state();
-        savestate::disks::delete_copies(path);
+        savestate::disks::make_way(self.cpu, path)?;
         for note in savestate::disks::save_copies(self.cpu, path)? {
             self.cpu.bus.log_string(&format!("[STATE] {}", note));
         }
