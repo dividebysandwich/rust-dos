@@ -23,9 +23,11 @@ skill covers what to do on top of that.
   for example `doom` or `keen1`). If none is given, ask which game.
 - **minutes** (default 30): wall-clock time to spend playing. Setup,
   triage and fixing don't count toward it.
-- **`--no-fix`**: stop after filing the issues.
+- **`--no-fix`**: skip Phase 3: file the issues, then go on with the
+  regression list and the report.
 - **`--no-issues`**: don't file issues; write the findings to the report
-  only, and fix them only if asked.
+  only, and fix them only if asked. The regression list's rows go in the
+  report too, with no pull request.
 
 ## Several games at once
 
@@ -88,7 +90,7 @@ session the build's folder instead of letting it build its own.
    ```sh
    : > $W/rust-dos.out
    SDL_VIDEO_DRIVER=dummy \
-     "$BIN" --no-config -d $W/c \
+     "$BIN" --no-config -d $W/c --log $W/rust-dos.log \
      --debug-server 127.0.0.1:0 > $W/rust-dos.out 2> $W/rust-dos.err &
    echo $! > $W/emu.pid
    until H=$(grep -om1 '127\.0\.0\.1:[0-9][0-9]*' $W/rust-dos.out); do
@@ -147,7 +149,11 @@ than assuming what it shows. Every few minutes, `tail` the watcher's
 **Save a state at the start of every new area** (`POST
 /api/state/save`), named after where it is, such as
 `$W/states/e1m3-start.state`. When something goes wrong, the nearest state
-is how the finding is reproduced and how the fix is checked.
+is how the finding is reproduced and how the fix is checked. Save
+`/api/stats` and `/api/status` beside it (`e1m3-start.stats.json`,
+`e1m3-start.status.json`): the watcher keeps only the speed, the frame
+rate and the audio, and Phase 4 reads the card's, the recompiler's and
+`idle_skip`'s counts from these.
 
 ### What counts as a finding
 
@@ -200,10 +206,13 @@ play session is for coverage.
 
 ### When time is up
 
-Quit the game, stop the watcher, and stop the emulator by its own PID
-(`kill $(cat $W/emu.pid)`), never with `pkill`. Read through
-`stats.jsonl`, `alerts.log` and `trouble.log` once more for findings you
-didn't record while playing, such as a speed drop in one video mode.
+Save `/api/stats` and `/api/status` once more (`$W/end.stats.json`,
+`$W/end.status.json`), then quit the game, stop the watcher, and stop
+the emulator by its own PID (`kill $(cat $W/emu.pid)`), never with
+`pkill`. Copy `$W/rust-dos.log` to `$W/play.log`: Phase 3's runs
+replace it. Read through `stats.jsonl`, `alerts.log` and `trouble.log`
+once more for findings you didn't record while playing, such as a speed
+drop in one video mode.
 
 ## Phase 2: triage and file issues
 
@@ -397,22 +406,36 @@ played is worth listing where it works an area hard or alone uses
 something in it; a heavy scene below the game's frame cap is worth more
 than one at it.
 
-- Find the areas the session's runs reached, from what they recorded:
-  `/api/stats` and `/api/status` (the card, its renderer and its
-  counts, `dynrec`, `idle_skip`, the frame rate and `cpu_use`), and the
-  log's `[W32]` and `[DOS]` lines (the DLLs, APIs and file calls the
-  game used). Only what a counter or log line shows counts; an area the
-  game only looks like it would reach stays out.
-- If the game isn't in the list, or reaches rows it isn't in yet, add
-  it to each such row with the figure that shows it (calls, triangles
-  or writes a second, the fps on the default branch) and why it fits,
-  and add its scene to "Fixture scenes".
+- Find the areas the session's runs reached, from what Phase 1 saved:
+  the `.stats.json` and `.status.json` files beside the states and at
+  the end (the card, its renderer and its counts, `dynrec`,
+  `idle_skip`), `stats.jsonl` (the frame rate and `cpu_use`), and
+  `$W/play.log`'s `[W32]` and `[DOS]` lines (the DLLs, APIs and file
+  calls the game used). Only what a counter or log line shows counts;
+  an area the game only looks like it would reach stays out.
 - Keep the scene where the next pull request can replay it, as the
-  list's "Fixtures" section says: a plan from power-on, or the states
-  of the heaviest scenes reached, named with the build that saved them,
-  copied out of `$W` into the game's fixtures folder.
+  list's "Fixtures" section says, in the game's fixtures folder. A plan
+  from power-on is the form to keep: record it with `--deterministic`,
+  a fixed `--cycles` and `--start-time` on the session's build, up to
+  the heaviest scene reached. A state saved during play mounts C: from
+  `$W/c`, which goes with `$W`, and doesn't hold what the game wrote
+  there: keep one only with a copy of C: as it was at the save, which
+  the fixture's README names for the load's `"folders"`
+  (`docs/llm-debugging.md`, "Loading a state in another run"), and name
+  it with the build that saved it.
+- If the game isn't in the list, or reaches rows it isn't in yet, add
+  it to each such row with the figure that shows it and why it fits,
+  and add its scene to "Fixture scenes". The figure is a count over a
+  stated stretch of emulated time at the scene's `--cycles` (calls,
+  triangles or writes), taken from a replay of the scene as the rows
+  give theirs. The session's own per-second rates and `fps` come from
+  a run at `cycles=auto` that shared the machine, and depend on the
+  host; a frame rate goes in only from a run that held the run lock
+  alone (AGENTS.md, "Several agents on one machine").
 - Put it in a pull request of its own that changes only the list, and
-  take it through AGENTS.md's lifecycle like any other.
+  take it through AGENTS.md's lifecycle like any other. Other sessions'
+  list pull requests edit the same rows: when one conflicts with main,
+  merge main in and keep every game's entry.
 
 ## Phase 5: report
 
@@ -426,6 +449,9 @@ Finish with a short report to the user:
   issue, what the fix needs and the save states for it, to be queued as
   fix tasks without asking; the issues no game shows yet, which wait
   for one; and the findings left out of both, with the reason;
+- the regression list: the rows the game went into and the pull request
+  (or, with `--no-issues`, the rows themselves), or why it went into
+  none;
 - the speed figures from `stats.jsonl`: the slowest scenes and their
   `emulated_speed`, `fps` and `cpu_use`;
 - where `$W` is, with the save states and screenshots, since they aren't
