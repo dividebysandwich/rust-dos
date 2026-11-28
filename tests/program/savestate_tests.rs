@@ -715,7 +715,7 @@ fn a_load_keeps_the_time_stamps_of_the_devices_open_files() {
 #[test]
 fn a_check_files_record_names_the_files_a_program_wrote_after_the_save() {
     use rust_dos::savestate::media::{self, Medium};
-    use rust_dos::savestate::slots;
+    use rust_dos::savestate::{disks, slots};
     fix_time();
     let dir = scratch("contents", &[("GAME.EXE", b"the game"), ("CONFIG.DAT", b"sound=1")]);
     let lower = scratch("contents_lower", &[("LEVEL1.DAT", b"level one")]);
@@ -741,11 +741,17 @@ fn a_check_files_record_names_the_files_a_program_wrote_after_the_save() {
     let below = lower.join("below.state");
     fs::write(&below, b"a state").unwrap();
     fs::write(lower.join("below.C.img"), b"a booted system's disk").unwrap();
+    fs::write(lower.join("below.C.rdelta.new"), b"the next state's disk").unwrap();
     fs::write(lower.join("below.disk1.img"), b"a disk of the game").unwrap();
     let mut beside = media::of(&cpu);
     media::add_contents(&cpu, &mut beside, &below, |m| m.drive == "D");
     assert_eq!(names(&drive(&beside, "D")), ["LEVEL1.DAT", "below.disk1.img"]);
-    for name in ["below.state", "below.C.img", "below.disk1.img"] {
+    for name in [
+        "below.state",
+        "below.C.img",
+        "below.C.rdelta.new",
+        "below.disk1.img",
+    ] {
         fs::remove_file(lower.join(name)).unwrap();
     }
 
@@ -753,7 +759,9 @@ fn a_check_files_record_names_the_files_a_program_wrote_after_the_save() {
     // whole.
     let mut header = slots::header(&cpu, &rust_dos::config::Settings::default(), None);
     header.media = Some(saved.clone());
-    slots::write_file(&path, &slots::encode(&header, b"picture", &machine::save(&cpu))).unwrap();
+    let (disks, _) = disks::stage(&cpu, &path).unwrap();
+    let data = slots::encode(&header, b"picture", &machine::save(&cpu));
+    slots::write_file(&path, &data, disks).unwrap();
     fs::write(dir.join("contents.C.img"), b"a booted system's disk").unwrap();
     assert_eq!(slots::read_file_header(&path).unwrap().media.as_deref(), Some(&saved[..]));
     assert!(media::differences(&saved, &record(&cpu)).is_empty(), "the state's own files aren't on the record");

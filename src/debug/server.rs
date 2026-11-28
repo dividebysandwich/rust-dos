@@ -443,6 +443,25 @@ impl AppState {
         }
     }
 
+    /// `call_json` for a command that can take up to `FILE_TIMEOUT`. The
+    /// emulator may still carry it out after the 504, which names its
+    /// journal entry: the one of kind `entry` with this request as its
+    /// cause.
+    async fn call_files(&self, cmd: Cmd, what: &str, entry: Kind) -> ApiResult {
+        let result = self.call_json(cmd, FILE_TIMEOUT).await;
+        result.map_err(|e| match e.status {
+            StatusCode::GATEWAY_TIMEOUT => ApiError::new(
+                e.status,
+                format!(
+                    "timed out waiting for the {what}, which the emulator may still carry \
+                     out: a {} journal entry caused by this request tells when it has",
+                    entry.name()
+                ),
+            ),
+            _ => e,
+        })
+    }
+
     /// The journal's state now, with what a request did.
     fn meta_now(&self, seq: Option<u64>, op: Option<u64>) -> Meta {
         let j = self.shared.journal.lock().unwrap_or_else(|e| e.into_inner());
@@ -1235,15 +1254,13 @@ struct MountBody {
 }
 
 async fn swap_images(State(s): State<AppState>) -> ApiResult {
-    s.call_json(Cmd::SwapImages, FILE_TIMEOUT)
+    s.call_files(Cmd::SwapImages, "swap", Kind::ImagesSwapped)
         .await
-        .map_err(|e| still_going(e, "swap", "images_swapped"))
 }
 
 async fn sync_shared(State(s): State<AppState>) -> ApiResult {
-    s.call_json(Cmd::SyncShared, FILE_TIMEOUT)
+    s.call_files(Cmd::SyncShared, "copy", Kind::SharedSynced)
         .await
-        .map_err(|e| still_going(e, "copy", "shared_synced"))
 }
 
 async fn mount(State(s): State<AppState>, Path(letter): Path<String>, body: Bytes) -> ApiResult {
@@ -1256,7 +1273,7 @@ async fn mount(State(s): State<AppState>, Path(letter): Path<String>, body: Byte
         read_only: b.read_only,
         images: b.images,
     };
-    s.call_json(cmd, FILE_TIMEOUT).await.map_err(|e| still_going(e, "mount", "drive_mounted"))
+    s.call_files(cmd, "mount", Kind::DriveMounted).await
 }
 
 async fn unmount(State(s): State<AppState>, Path(letter): Path<String>) -> ApiResult {
@@ -1308,30 +1325,25 @@ async fn state_file(State(s): State<AppState>, Path(action): Path<String>, body:
     match action.as_str() {
         "save" if !b.folders.is_empty() => Err(bad("folders is for a load: a save records the folders as they are")),
         "save" => {
-            let cmd = Cmd::SaveState { path, strict_match, check_files };
-            s.call_json(cmd, FILE_TIMEOUT).await.map_err(|e| still_going(e, "save", "state_saved"))
+            let cmd = Cmd::SaveState {
+                path,
+                strict_match,
+                check_files,
+            };
+            s.call_files(cmd, "save", Kind::StateSaved).await
         }
         "load" => {
             let folders = state_folders(b.folders)?;
-            let cmd = Cmd::LoadState { path, strict_match, check_files, folders };
-            s.call_json(cmd, FILE_TIMEOUT).await.map_err(|e| still_going(e, "load", "state_loaded"))
+            let cmd = Cmd::LoadState {
+                path,
+                strict_match,
+                check_files,
+                folders,
+            };
+            s.call_files(cmd, "load", Kind::StateLoaded).await
         }
         _ => Err(ApiError::new(StatusCode::NOT_FOUND, format!("unknown action '{}' (save, load)", action))),
     }
-}
-
-/// The 504 of a command given `FILE_TIMEOUT`: the emulator may still carry
-/// it out, and its journal entry, with the request's `req` as its cause,
-/// tells when it has. One that fails adds no entry.
-fn still_going(mut e: ApiError, what: &str, entry: &str) -> ApiError {
-    if e.status == StatusCode::GATEWAY_TIMEOUT {
-        let error = format!(
-            "timed out waiting for the {what}, which the emulator may still carry out: \
-             a {entry} journal entry caused by this request tells when it has"
-        );
-        e.body = json!({"error": error});
-    }
-    e
 }
 
 #[derive(Deserialize)]
@@ -2485,17 +2497,18 @@ DRIVES
                    "images":["disk2.img",...] adds images to step through.
                    Replacing closes that drive's open files; with no options
                    a remount keeps the drive's type and label.
-  POST   /api/drive/swap                           next image in every drive; a booted
+  POST   /api/drive/swap                           next image in every drive
+                   mounted from a list of images (Ctrl+F4); a booted
                    system's CD made from a host folder is made again
   POST   /api/drive/sync                           copy what a booted system changed on
                    the disks of shared host folders into them (no deletions)
-                   mounted from a list of images (Ctrl+F4)
   DELETE /api/drive/D                              unmount (not C: or Z:)
+  A mount, swap or sync answers when it is done, for up to 10 minutes.
 
 SAVE STATES
   POST   /api/state/save {"path":"/tmp/keen.state"}  save the machine to a file;
-                   answers once it is written (up to 10 minutes), as a
-                   load answers once it is done
+                   answers once it is written, as a load answers once
+                   it is done, for up to 10 minutes
   POST   /api/state/load {"path":"/tmp/keen.state"}  load one: its hardware
                    settings (memsize too), then the machine and its
                    drives. Breakpoints and watchpoints stay. The speed

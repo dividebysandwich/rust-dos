@@ -46,7 +46,14 @@ struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { capacity: super::journal::CAPACITY, deterministic: None, frame: 5000, sleep: Duration::from_millis(1), linger: Duration::ZERO, state_delay: Duration::ZERO }
+        Options {
+            capacity: super::journal::CAPACITY,
+            deterministic: None,
+            frame: 5000,
+            sleep: Duration::from_millis(1),
+            linger: Duration::ZERO,
+            state_delay: Duration::ZERO,
+        }
     }
 }
 
@@ -2028,15 +2035,19 @@ fn a_profile_finds_the_loop_the_machine_runs() {
 #[test]
 fn a_save_state_slower_than_the_default_timeout_answers_when_done() {
     let delay = super::DEFAULT_TIMEOUT + Duration::from_secs(1);
-    let rig = Rig::with("slow-state", Options { state_delay: delay, ..Options::default() });
+    let options = Options {
+        state_delay: delay,
+        ..Options::default()
+    };
+    let rig = Rig::with("slow-state", options);
     let start = Instant::now();
     let saved = rig.post("/api/state/save", json!({"path": "slow.state"}));
     assert_eq!(saved.status, 200, "{}", saved.body);
     assert!(start.elapsed() >= delay);
     let req = saved.json()["req"].as_u64().unwrap();
-    let entries = rig.get("/api/journal?after=0&type=state_saved").json();
-    let causes: Vec<u64> = entries["entries"].as_array().unwrap().iter().filter_map(|e| e["cause"].as_u64()).collect();
-    assert_eq!(causes, [req]);
+    let saves = rig.get("/api/journal?after=0&type=state_saved").json();
+    assert_eq!(saves["entries"].as_array().unwrap().len(), 1, "{saves}");
+    assert_eq!(saves["entries"][0]["cause"], req, "{saves}");
     let loaded = rig.post("/api/state/load", json!({"path": "slow.state"}));
     assert_eq!(loaded.status, 200, "{}", loaded.body);
     rig.until_idle();

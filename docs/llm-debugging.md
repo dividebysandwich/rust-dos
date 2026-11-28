@@ -692,21 +692,29 @@ load to try it again. The files are the ones the Ctrl+F1 and Ctrl+F2 slots
 keep; the slots and the settings window's States page load them as a plain
 load does, without a reply to show `differences` in.
 
-A save answers once the file is written or the save has failed, and a
-load once the machine is loaded or the load has failed. That takes as
-long as the state's size and the host make it, and a `check_files` one
-reads every file on the writable drives. Wait for the reply before
-stopping the emulator. The request gives up only after 10 minutes, with
-a 504 that says the emulator may still finish; a `state_saved` (or
-`state_loaded`) journal entry whose `cause` is the reply's `req` then
-tells when it has (a failure adds no entry). Mounting a drive, `swap`
-and `sync` wait as long, with the entries `drive_mounted`,
-`images_swapped` and `shared_synced`.
+A save answers once the file is written or the save has failed, and a load
+once the machine is loaded or the load has failed. That takes as long as
+the state's size and the host make it, and a `check_files` one reads every
+file on the writable drives. Wait for the reply before stopping the
+emulator, and give your HTTP client a timeout that long. Meanwhile the
+other requests that the emulator's loop answers, such as `/api/status`,
+get a 504 after 5 s; the journal can still be read. The save or load
+request gives up only after 10 minutes, with a 504 that says the emulator
+may still finish; a `state_saved` (or `state_loaded`) journal entry whose
+`cause` is the reply's `req` then tells when it has. One that fails adds
+no entry. Mounting a drive, `swap` and `sync` wait as long, with the
+entries `drive_mounted`, `images_swapped` and `shared_synced`. A mount
+that fails adds no entry either, but `swap` and `sync` always add theirs,
+with what failed in `messages`.
 
-The state is written to `name.partial` and renamed once complete, after
-a booted system's disks beside it. A save that has such disks to delete
-or to write deletes the old state file first, so a save that is cut
-short never leaves it beside the wrong disks.
+The state is written to `name.partial`, after a booted system's disks,
+which are written beside it with `.new` after their names
+(`name.C.img.new`). A save that fails to write one of these leaves the old
+state and its disks as they were. Once they are all written, they are
+renamed over the old ones. When the old state or the new one has disks,
+the old state file and then its disks are deleted before that, and the new
+state file is renamed last, so a save that is cut short never leaves a
+state file beside the wrong disks.
 
 There are two kinds of save and load:
 

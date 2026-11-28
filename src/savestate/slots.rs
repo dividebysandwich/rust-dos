@@ -9,6 +9,7 @@
 
 use crate::config::Settings;
 use crate::cpu::Cpu;
+use crate::savestate::disks::Staged;
 use crate::video::Frame;
 use flate2::Compression;
 use flate2::read::DeflateDecoder;
@@ -357,13 +358,23 @@ pub fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     })
 }
 
-/// Write a slot file, replacing the old one in one step.
-pub fn write_file(path: &Path, data: &[u8]) -> Result<(), String> {
+/// Write a slot file and put its disks beside it, which `disks::stage`
+/// wrote for the same path. Both are written under other names first, so
+/// a save that can't write them leaves the old slot file and its disks.
+/// Without disks, the new slot file then replaces the old one in one
+/// step; `Staged::put` says what happens with them.
+pub fn write_file(path: &Path, data: &[u8], disks: Staged) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
     }
     let partial = path.with_extension("partial");
-    std::fs::write(&partial, data).map_err(|e| format!("{}: {}", partial.display(), e))?;
+    let written = std::fs::write(&partial, data)
+        .map_err(|e| format!("{}: {}", partial.display(), e))
+        .and_then(|()| disks.put());
+    if written.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    written?;
     std::fs::rename(&partial, path).map_err(|e| format!("{}: {}", path.display(), e))
 }
 

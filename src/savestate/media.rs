@@ -363,7 +363,8 @@ fn walk(dir: &Path, prefix: &str, own: &StateFiles, beside: Option<&str>, out: &
 
 /// A state file's own files, which a record of the drive it is on leaves
 /// out: `a.state`, `a.partial` while it is written, and `a.C.img`,
-/// `a.C.rdelta` and the like (disks.rs).
+/// `a.C.rdelta` and the like (disks.rs), which have `.new` after their
+/// names until then.
 struct StateFiles {
     /// The folder they are in, if it is there.
     dir: Option<PathBuf>,
@@ -394,10 +395,12 @@ impl StateFiles {
         let name = name.to_ascii_lowercase();
         // `a.C.img`, `a.2.img`: the copy of a drive's disk
         // (`disks::copy_path`), or `a.C.rdelta`, its changes
-        // (`disks::changes_path`).
+        // (`disks::changes_path`). `a.C.img.new` is one whose state is
+        // being written (`disks::STAGED`).
         let key = name
             .strip_prefix(&self.stem)
             .and_then(|rest| rest.strip_prefix('.'))
+            .map(|rest| rest.strip_suffix(super::disks::STAGED).unwrap_or(rest))
             .and_then(|rest| {
                 rest.strip_suffix(".img")
                     .or_else(|| rest.strip_suffix(".rdelta"))
