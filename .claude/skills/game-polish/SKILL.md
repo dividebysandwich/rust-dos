@@ -367,7 +367,7 @@ crash or a hang, input that is lost, a feature the game or its setup
 uses that doesn't work, a scene measured in the game that runs below
 full speed or keeps `cpu_use` near 100 (a slower host plays it below
 full speed). Don't ask the user whether to take it on. List it in the
-report's follow-ups (Phase 4) with what the fix needs, so that it is
+report's follow-ups (Phase 5) with what the fix needs, so that it is
 queued as a fix task of its own: by you, if you go on working, or by
 whoever runs the session.
 
@@ -389,7 +389,32 @@ option, which the report puts to the user.
 Remove each worktree (`git worktree remove`) once its pull request is
 ready for review and nothing in it is still needed.
 
-## Phase 4: report
+## Phase 4: the regression list
+
+`docs/regression-programs.md` lists, by area of the emulator, the
+programs a pull request's "Regression check" runs. A game the session
+played is worth listing where it works an area hard or alone uses
+something in it; a heavy scene below the game's frame cap is worth more
+than one at it.
+
+- Find the areas the session's runs reached, from what they recorded:
+  `/api/stats` and `/api/status` (the card, its renderer and its
+  counts, `dynrec`, `idle_skip`, the frame rate and `cpu_use`), and the
+  log's `[W32]` and `[DOS]` lines (the DLLs, APIs and file calls the
+  game used). Only what a counter or log line shows counts; an area the
+  game only looks like it would reach stays out.
+- If the game isn't in the list, or reaches rows it isn't in yet, add
+  it to each such row with the figure that shows it (calls, triangles
+  or writes a second, the fps on the default branch) and why it fits,
+  and add its scene to "Fixture scenes".
+- Keep the scene where the next pull request can replay it, as the
+  list's "Fixtures" section says: a plan from power-on, or the states
+  of the heaviest scenes reached, named with the build that saved them,
+  copied out of `$W` into the game's fixtures folder.
+- Put it in a pull request of its own that changes only the list, and
+  take it through AGENTS.md's lifecycle like any other.
+
+## Phase 5: report
 
 Finish with a short report to the user:
 
