@@ -305,11 +305,16 @@ pub struct Queues {
     known: Vec<(u32, Option<bool>, Option<u32>)>,
     /// Calls run from the queues.
     pub drained: u64,
+    /// The records `drain` read, kept for the next.
+    records: Vec<u8>,
 }
 
-/// The address of the queue in a process's OPENGL32.
+/// The address of the queue in a process's OPENGL32: the same in every
+/// process. Every trap asks for it, and `var_address` lays out the DLL's
+/// data each time, so it is worked out once.
 fn queue_address() -> u32 {
-    stubs::var_address(DLL_INDEX as usize, 0)
+    static ADDRESS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *ADDRESS.get_or_init(|| stubs::var_address(DLL_INDEX as usize, 0))
 }
 
 /// The page tables of the running process, which read and write
@@ -413,6 +418,11 @@ pub fn drain(cpu: &mut Cpu, id: u16) {
     if has != Some(true) || owner == Some(0) {
         return;
     }
+    // Only `after_call` writes OWNER, so the owner it last saw stands:
+    // another thread's trap has nothing to run.
+    if owner.is_some_and(|o| o != current_tib(cpu)) {
+        return;
+    }
     let base = queue_address();
     let Some((owner, used)) = header(cpu, base) else {
         return;
@@ -422,13 +432,14 @@ pub fn drain(cpu: &mut Cpu, id: u16) {
         return;
     }
     let used = used.min(RECORDS * RECORD) / RECORD * RECORD;
-    let mut bytes = vec![0u8; used as usize];
+    let mut bytes = std::mem::take(&mut cpu.bus.win32.opengl32.queues.records);
+    bytes.resize(used as usize, 0);
     cpu.bus.guest_read_bytes(base + FIRST, &mut bytes);
-    if cpu.bus.guest_faulted() {
-        return;
+    if !cpu.bus.guest_faulted() {
+        cpu.bus.guest_write_32(base + USED, 0);
     }
-    cpu.bus.guest_write_32(base + USED, 0);
     if cpu.bus.guest_faulted() {
+        cpu.bus.win32.opengl32.queues.records = bytes;
         return;
     }
     let _profile = crate::profile::zone(crate::profile::Zone::OpenGlCall);
@@ -459,7 +470,9 @@ pub fn drain(cpu: &mut Cpu, id: u16) {
         }
         super::lists::call(cpu, place, api, &args[..api.args as usize]);
     }
-    cpu.bus.win32.opengl32.queues.drained += bytes.len() as u64 / RECORD as u64;
+    let queues = &mut cpu.bus.win32.opengl32.queues;
+    queues.drained += bytes.len() as u64 / RECORD as u64;
+    queues.records = bytes;
 }
 
 /// After an OPENGL32 trap: the queue is for the thread with a current
