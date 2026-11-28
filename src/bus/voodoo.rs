@@ -406,14 +406,54 @@ impl Bus {
 
     /// A write behind a swap the frame rate cap holds back (the rest of
     /// the code the program ran before it was held) waits for the swap.
-    pub(super) fn voodoo_swap_wait(&mut self) {
+    /// Whether the CPU waited for a deferred swap (the clock moved on).
+    pub(super) fn voodoo_swap_wait(&mut self) -> bool {
         if let Some(due) = self.voodoo.as_ref().and_then(|v| v.deferred_swap()) {
             self.clock.stall_to(due);
             let now = self.voodoo_now();
             if let Some(v) = &mut self.voodoo {
                 v.service(now);
             }
+            return true;
         }
+        false
+    }
+
+    /// `voodoo_write` of each of `writes`, an offset in the card's window
+    /// and a value of all its bits, in order, in one call: Glide's
+    /// registers for a triangle. Each goes through the FIFO and takes
+    /// what it asks of the machine before the next, as alone; the time is
+    /// worked out again only after the CPU waited, since nothing else
+    /// moves the clock between them, and the card's log lines are taken
+    /// once at the end. A triangle's thirty-odd writes one call at a time
+    /// cost a fifth of Project IGI's frame on a Voodoo3.
+    pub(crate) fn voodoo_write_run(&mut self, writes: &[(u32, u32)]) {
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        let mut now = None;
+        for &(offset, value) in writes {
+            if self.voodoo_swap_wait() {
+                now = None;
+            }
+            let at = match now {
+                Some(at) => at,
+                None => *now.insert(self.voodoo_now()),
+            };
+            let Some(v) = &mut self.voodoo else { return };
+            let effect = v.write(offset, value, u32::MAX, at);
+            if effect != Effect::default() {
+                if effect.stall_to.is_some() {
+                    now = None;
+                }
+                self.voodoo_effect(effect);
+            }
+            if offset < 0x8_0000
+                && offset & 0xFC == crate::voodoo::banshee::VID_DESKTOP_START_ADDR
+                && self.banshee().is_some_and(|b| b.extended())
+            {
+                self.note_display_start();
+            }
+        }
+        self.voodoo_log();
     }
 
     pub(crate) fn voodoo_write(&mut self, offset: u32, value: u32, mask: u32) {
@@ -515,5 +555,47 @@ impl Bus {
     pub fn voodoo_peek_32(&self, addr: usize) -> Option<u32> {
         let offset = self.voodoo_at(addr)?;
         Some(self.voodoo_read_32(offset & !3) >> (8 * (offset & 3)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::cpu::Cpu;
+    use crate::voodoo::{Board, Voodoo};
+
+    /// A triangle's writes as Glide makes them on a Voodoo3: its
+    /// vertices, a red start and slopes, and the command.
+    fn triangle() -> Vec<(u32, u32)> {
+        let reg = |r: u32| 0x20_0000 | 0xF << 10 | r << 2;
+        let mut w: Vec<(u32, u32)> = [(0x88, 10.0f32), (0x89, 10.0), (0x8A, 90.0)]
+            .into_iter()
+            .chain([(0x8B, 20.0), (0x8C, 40.0), (0x8D, 80.0), (0x8E, 1.0)])
+            .chain([(0x8F, 0.5), (0x90, 0.25)])
+            .map(|(r, v)| (reg(r), v.to_bits()))
+            .collect();
+        w.push((reg(0xA0), 1600f32.to_bits()));
+        w
+    }
+
+    fn card() -> Box<Cpu> {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.voodoo = Some(Voodoo::with_workers(Board::Voodoo3, 0));
+        cpu
+    }
+
+    #[test]
+    fn a_run_of_writes_leaves_the_card_as_the_writes_one_at_a_time() {
+        let (mut one, mut run) = (card(), card());
+        for _ in 0..3 {
+            for &(offset, value) in &triangle() {
+                one.bus.voodoo_write(offset, value, u32::MAX);
+            }
+            run.bus.voodoo_write_run(&triangle());
+        }
+        let (a, b) = (one.bus.voodoo.as_ref().unwrap(), run.bus.voodoo.as_ref().unwrap());
+        assert_eq!(a.reg, b.reg);
+        let now = one.bus.voodoo_now();
+        assert_eq!(a.describe(now), b.describe(now));
+        assert_eq!(one.bus.clock.icount, run.bus.clock.icount);
     }
 }
