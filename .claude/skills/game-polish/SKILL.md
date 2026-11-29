@@ -441,9 +441,9 @@ than one at it.
   file or a commit message. A state saved during play mounts C: from
   `$W/c`, which goes with `$W`, and doesn't hold what the game wrote
   there: keep one only with a copy of C: as it was at the save, and
-  name it with the build that saved it. A private note next to it says that the load takes that
-  copy as its `"folders"` (`docs/llm-debugging.md`, "Loading a state in
-  another run").
+  name it with the build that saved it. A private note next to it says
+  that the load takes that copy as its `"folders"`
+  (`docs/llm-debugging.md`, "Loading a state in another run").
 - If the game isn't in the list, or reaches rows it isn't in yet, add
   it to each such row with the figure that shows it and why it fits,
   and add its scene to "Fixture scenes". The figure is a count over a
