@@ -93,6 +93,7 @@ use raster::Stats;
 use regs::*;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::mem::MaybeUninit;
 use texture::Tmu;
 use backlog::{Access, Backlog, Footprint, TileLayout};
 use workers::{Job, Word};
@@ -1072,24 +1073,30 @@ impl Voodoo {
     /// `write_into`, with what it asks of the machine returned: for the
     /// tests. The bus calls `write_into`.
     pub fn write(&mut self, offset: u32, data: u32, mask: u32, now: Now) -> Effect {
-        let mut effect = Effect::default();
-        self.write_into(offset, data, mask, now, &mut effect);
-        effect
+        *self.write_into(offset, data, mask, now, &mut MaybeUninit::uninit())
     }
 
     /// A dword of the window written, or the half `mask` selects
     /// (`voodoo_w`), with what it asks of the machine put in `effect` in
-    /// place of what was there.
+    /// place of what was there, and returned from there.
     ///
-    /// The caller has `effect`, so that it isn't copied at every register
-    /// of a triangle. A copy can read its fields in wider pieces than
-    /// they were just set in, which can keep the processor from
-    /// forwarding those stores to the read.
-    pub fn write_into(&mut self, offset: u32, data: u32, mask: u32, now: Now, effect: &mut Effect) {
-        *effect = Effect::default();
+    /// The caller has the place for it, so that it isn't copied at every
+    /// register of a triangle. A copy can read its fields in wider pieces
+    /// than they were just set in, which can keep the processor from
+    /// forwarding those stores to the read. The place needs no value
+    /// before the write, so the fields are set once, here.
+    pub fn write_into<'a>(
+        &mut self,
+        offset: u32,
+        data: u32,
+        mask: u32,
+        now: Now,
+        effect: &'a mut MaybeUninit<Effect>,
+    ) -> &'a Effect {
+        let effect = effect.write(Effect::default());
         if self.banshee.is_some() {
             self.banshee_write(offset & !3, data, mask, now, effect);
-            return;
+            return effect;
         }
         let index = (offset >> 2) & 0x3F_FFFF;
         self.record(b'W', [index, data, mask]);
@@ -1111,6 +1118,7 @@ impl Voodoo {
             let hash = bytes.iter().fold(2166136261u32, |h, &b| (h ^ b as u32).wrapping_mul(16777619));
             self.record(b'S', [0, hash, 0]);
         }
+        effect
     }
 
     /// Byte accesses, which the card doesn't take.
@@ -2878,9 +2886,9 @@ mod tests {
             for &offset in offsets {
                 for old in old {
                     let mut v = Voodoo::with_workers(board, 0);
-                    let mut effect = old;
-                    v.write_into(offset, 0, u32::MAX, Now::default(), &mut effect);
-                    assert_eq!(effect, Effect::default(), "{offset:X} after {old:?}");
+                    let mut effect = MaybeUninit::new(old);
+                    let effect = v.write_into(offset, 0, u32::MAX, Now::default(), &mut effect);
+                    assert_eq!(*effect, Effect::default(), "{offset:X} after {old:?}");
                 }
             }
         }

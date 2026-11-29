@@ -6,6 +6,7 @@
 use super::{Bus, Hold};
 use crate::voodoo::lfb::MemoryRun;
 use crate::voodoo::{Board, Effect, Now, Voodoo, WINDOW};
+use std::mem::MaybeUninit;
 
 /// Where the bytes of a run written into the card come from
 /// (`Bus::run_to_voodoo`).
@@ -421,9 +422,9 @@ impl Bus {
         self.voodoo_swap_wait();
         let now = self.voodoo_now();
         let Some(v) = &mut self.voodoo else { return };
-        let mut effect = Effect::default();
-        v.write_into(offset, value, mask, now, &mut effect);
-        self.voodoo_effect(&effect);
+        let mut effect = MaybeUninit::uninit();
+        let effect = v.write_into(offset, value, mask, now, &mut effect);
+        self.voodoo_effect(effect);
         // A Banshee's desktop start, its init register in BAR0 (and in
         // the I/O BAR, which comes here), while the video processor shows
         // the desktop: a guest driver's page flip. A mode set writes it
