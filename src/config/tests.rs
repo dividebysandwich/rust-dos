@@ -2016,3 +2016,31 @@ fn a_code_page_437_file_loads_and_keeps_its_encoding() {
     assert!(std::str::from_utf8(&bytes).is_err());
     assert!(bytes.windows(9).any(|w| w == b"ECHO \xC9\xCD\xBB\n"));
 }
+
+#[test]
+fn rustyglide_renderer_roundtrips_and_keeps_other_cards_default() {
+    let config = emulator("renderer=rustyglide\n");
+    assert!(config.warnings.is_empty());
+    let settings = Settings::from_config(&config);
+    assert_eq!(settings.renderer, Renderer::Rustyglide);
+    assert_eq!(
+        settings.voodoo_renderer(),
+        crate::voodoo::Renderer::Rustyglide
+    );
+    assert_eq!(
+        settings.toadforce_renderer(),
+        crate::toadforce::Renderer::Auto
+    );
+    assert_eq!(
+        Renderer::parse(settings.renderer.name()),
+        Some(Renderer::Rustyglide)
+    );
+    let original = "[emulator]\nrenderer=software\n";
+    let file = Settings::from_config(&emulator("renderer=software\n"));
+    let saved = update_text(original, &file, &settings, &[], None);
+    assert!(saved.contains("renderer=rustyglide\n"), "{saved}");
+    assert_eq!(
+        Settings::from_config(&emulator("renderer=rustyglide\n")).renderer,
+        settings.renderer
+    );
+}

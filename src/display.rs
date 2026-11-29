@@ -13,6 +13,7 @@ mod gl;
 pub mod audio_mix;
 pub mod room_sound;
 mod setup_guard;
+mod rustyglide;
 #[cfg(feature = "vr")]
 mod stage;
 
@@ -102,6 +103,7 @@ pub struct Display<'a> {
     /// OpenGL drew, which the texture of `shown` isn't.
     voodoo_said: bool,
     voodoo_shown: bool,
+    rustyglide: rustyglide::RustyglideDisplay,
     /// The ToadForce's picture the host renderer shows from its own
     /// copy at the next `present` (`show_toadforce`).
     toadforce_picture: Option<rust_dos::toadforce::format::Surface>,
@@ -247,6 +249,7 @@ impl<'a> Display<'a> {
             redraw: true,
             voodoo_said: false,
             voodoo_shown: false,
+            rustyglide: Default::default(),
             toadforce_picture: None,
             toadforce_ramp: None,
             toadforce_said: false,
@@ -407,6 +410,18 @@ impl<'a> Display<'a> {
         settings: &VoodooSettings,
         gpu_2d: bool,
     ) -> bool {
+        let was_active = self.rustyglide.active();
+        let want_rustyglide = renderer == Renderer::Rustyglide && gpu_2d;
+        self.rustyglide.run(bus, want_rustyglide);
+        if want_rustyglide && let Output::Gl(gl) = &mut self.out {
+            gl.drop_voodoo();
+        }
+        if was_active && !self.rustyglide.active() {
+            bus.vga.mark_dirty_full();
+        }
+        if want_rustyglide {
+            return false;
+        }
         let want = renderer == Renderer::OpenGl;
         let problem = match &mut self.out {
             Output::Gl(gl) => {
@@ -427,6 +442,7 @@ impl<'a> Display<'a> {
                         card.set_mirror(false);
                         card.set_mirror(true);
                         gl.drop_voodoo();
+                        card.set_mirror_renderer(Renderer::OpenGl);
                         self.redraw = true;
                     }
                     let Some(recording) = card.take_mirror() else { return false };
@@ -475,6 +491,16 @@ impl<'a> Display<'a> {
             ));
         }
         false
+    }
+
+    /// Whether rustyglide supplied the visible card frame this turn.
+    pub fn rustyglide_active(&self) -> bool {
+        self.rustyglide.active()
+    }
+
+    /// Consume the card frame before normal composition and overlays.
+    pub fn take_rustyglide_picture(&mut self) -> Option<Frame> {
+        self.rustyglide.take_picture()
     }
 
     /// Have the window's OpenGL draw a ToadForce's triangles

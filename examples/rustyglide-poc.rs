@@ -1,16 +1,14 @@
 //! Headless Redguard runner that sends the DOS Voodoo mirror to wgpu.
+use rust_dos::voodoo::rustyglide::Backend;
 use rust_dos::{
     cpu::{CoreMode, Cpu},
     exec::{ExecHook, StopReason},
-    voodoo::{Board, mirror},
+    voodoo::Board,
 };
 use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
-#[path = "rustyglide/adapter.rs"]
-mod adapter;
-use adapter::Backend;
 
 struct Hook;
 impl ExecHook for Hook {

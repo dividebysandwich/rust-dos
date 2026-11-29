@@ -74,6 +74,8 @@ pub mod gpu;
 pub mod lfb;
 pub mod mem;
 pub mod mirror;
+#[cfg(feature = "rustyglide")]
+pub mod rustyglide;
 pub mod overlay;
 pub mod raster;
 pub mod register;
@@ -265,6 +267,7 @@ pub enum Renderer {
     #[default]
     Software,
     OpenGl,
+    Rustyglide,
 }
 
 impl Renderer {
@@ -272,6 +275,7 @@ impl Renderer {
         match s.trim().to_ascii_lowercase().as_str() {
             "software" => Some(Renderer::Software),
             "opengl" => Some(Renderer::OpenGl),
+            "rustyglide" => Some(Renderer::Rustyglide),
             _ => None,
         }
     }
@@ -280,6 +284,7 @@ impl Renderer {
         match self {
             Renderer::Software => "software",
             Renderer::OpenGl => "opengl",
+            Renderer::Rustyglide => "rustyglide",
         }
     }
 }
@@ -729,6 +734,7 @@ pub struct Voodoo {
     software_picture: bool,
     /// The drawing recorded for the OpenGL renderer, while it draws.
     mirror: RefCell<Option<Box<mirror::Mirror>>>,
+    mirror_renderer: Renderer,
     /// With `voodoo_readback=gpu`: whether the renderer's pictures of the
     /// buffers are what reads of them get (`gpu_reads`), whether the
     /// memory is behind them (jobs since were left to the renderer
@@ -855,6 +861,7 @@ impl Voodoo {
             catch_ups: Cell::new(0),
             software_picture: true,
             mirror: RefCell::new(None),
+            mirror_renderer: Renderer::OpenGl,
             gpu_reads: false,
             gpu_behind: Cell::new(false),
             gpu_read_backs: Cell::new(0),
@@ -2359,6 +2366,11 @@ impl Voodoo {
         !self.recording() || self.software_picture
     }
 
+    /// Identify the attached renderer in debug status.
+    pub fn set_mirror_renderer(&mut self, renderer: Renderer) {
+        self.mirror_renderer = renderer;
+    }
+
     pub fn mirror_attached(&self) -> bool {
         self.recording()
     }
@@ -2621,7 +2633,7 @@ impl Voodoo {
             "triangles": self.reg[FBI_TRIANGLES_OUT],
             "fbiInit": init,
             "init_enable": format!("{:08X}", self.pci.init_enable),
-            "opengl": self.recording(),
+            "opengl": self.recording() && self.mirror_renderer == Renderer::OpenGl,
             "held_jobs": self.backlog.borrow().len(),
             "pruned_jobs": self.backlog.borrow().pruned,
             "catch_ups": self.catch_ups.get(),
@@ -2648,6 +2660,12 @@ impl Voodoo {
                 "holes": self.cmdfifo.holes,
             })),
         });
+        v["renderer"] = if self.recording() {
+            self.mirror_renderer.name()
+        } else {
+            "software"
+        }
+        .into();
         v["held_copies"] = self.held_copies.into();
         v["held_keeps"] = self.held_keeps.into();
         v["held_conversions"] = self.held_conversions.get().into();

@@ -847,6 +847,7 @@ impl Item {
             Renderer => match s.renderer {
                 crate::config::Renderer::Auto => "Auto",
                 crate::config::Renderer::OpenGl => "OpenGL",
+                crate::config::Renderer::Rustyglide => "rustyglide (wgpu)",
                 crate::config::Renderer::Software => "Software",
             }
             .to_string(),

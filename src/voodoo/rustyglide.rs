@@ -1,4 +1,4 @@
-//! Experimental Voodoo Graphics mirror adapter for rustyglide/wgpu.
+//! Voodoo Graphics mirror adapter for rustyglide/wgpu.
 //!
 //! DOS overlays reach this through the emulated card, including Redguard.
 //! Unsupported register combinations fail explicitly instead of claiming
@@ -9,6 +9,8 @@ use rustyglide_core::{DrawVertex, combine::Combine, command::*, types::*};
 use rustyglide_wgpu::{Gpu, Renderer};
 use std::collections::HashMap;
 
+type TextureLevels = Vec<(u32, u32, Vec<u8>)>;
+
 pub struct Backend {
     gpu: Gpu,
     renderer: Option<Renderer>,
@@ -18,6 +20,8 @@ pub struct Backend {
     pub vertices: usize,
     accurate: bool,
     textures: HashMap<u32, (u32, u32)>,
+    uploads: HashMap<u32, TextureLevels>,
+    clut: [u32; 33],
 }
 
 fn texture_scale(decoded: (u32, u32), first_level: i32) -> [f32; 2] {
@@ -82,6 +86,9 @@ fn color_combine(cp: u32, alpha: bool) -> Result<u32, String> {
     Ok(f | factor << 5 | local << 9 | other << 11 | ((cp >> (16 + shift)) & 1) << 13)
 }
 fn texture_combine(mode: u32) -> Result<u32, String> {
+    if (mode >> 14) & 7 == 4 || (mode >> 23) & 7 == 4 {
+        return Err("detail texture factors are not supported".into());
+    }
     let rgb = function(bit(mode, 12), bit(mode, 13), (mode >> 18) & 3)?;
     let a = function(
         bit(mode, 21),
@@ -112,6 +119,8 @@ impl Backend {
             vertices: 0,
             accurate: std::env::var("RUSTYGLIDE_HARDWARE_PIXELS").is_ok_and(|v| v != "0"),
             textures: HashMap::new(),
+            uploads: HashMap::new(),
+            clut: [0; 33],
         })
     }
     fn buffer(&self, dest: u32) -> Result<Buffer, String> {
@@ -151,13 +160,17 @@ impl Backend {
         })
     }
     pub fn run(&mut self, frame: mirror::Frame) -> Result<(), String> {
+        if frame.scanout.is_some() {
+            return Err("Banshee/Voodoo3 scanout is not supported by rustyglide".into());
+        }
+        self.clut = frame.clut;
         let mut commands = Vec::new();
         for cmd in frame.commands {
             match cmd {
                 M::Resync(snapshot) => {
                     if snapshot.layout.color.len() != 2 {
                         return Err(format!(
-                            "POC requires two color buffers, got {}",
+                            "rustyglide requires two color buffers, got {}",
                             snapshot.layout.color.len()
                         ));
                     }
@@ -172,8 +185,16 @@ impl Backend {
                     );
                     self.buffers = snapshot.layout.color;
                     self.front = 0;
-                    self.textures.clear();
+                    // Resync replaces buffers, not the mirror's texture
+                    // cache. Recreate every live texture in the new renderer,
+                    // including uploads recorded before this Resync.
                     commands.clear();
+                    commands.extend(self.uploads.iter().map(|(&id, levels)| {
+                        Command::CreateTexture {
+                            id,
+                            levels: levels.clone(),
+                        }
+                    }));
                     let rect = Rect {
                         x: 0,
                         y: 0,
@@ -207,6 +228,7 @@ impl Backend {
                     if let Some(&(w, h, _)) = levels.first() {
                         self.textures.insert(texture.id, (w, h));
                     }
+                    self.uploads.insert(texture.id, levels.clone());
                     commands.push(Command::DestroyTexture(texture.id));
                     commands.push(Command::CreateTexture {
                         id: texture.id,
@@ -215,6 +237,7 @@ impl Backend {
                 }
                 M::FreeTexture(id) => {
                     self.textures.remove(&id);
+                    self.uploads.remove(&id);
                     commands.push(Command::DestroyTexture(id));
                 }
                 M::Pixels(p) => commands.push(self.upload_pixels(
@@ -263,7 +286,11 @@ impl Backend {
                     self.vertices += draw.vertices.len();
                     commands.push(self.draw(*draw)?);
                 }
-                other => return Err(format!("POC does not support hardware command {other:?}")),
+                other => {
+                    return Err(format!(
+                        "rustyglide does not support hardware command {other:?}"
+                    ));
+                }
             }
         }
         if let Some(front) = frame.front {
@@ -285,6 +312,10 @@ impl Backend {
     fn draw(&self, draw: mirror::Draw) -> Result<Command, String> {
         let s = draw.state;
         let (cp, fb, am) = (s.fbz_color_path, s.fbz_mode, s.alpha_mode);
+        validate_fog(s.fog_mode)?;
+        if bit(fb, 1) && bit(s.chroma_range, 28) {
+            return Err("chroma range tests are not supported".into());
+        }
         if bit(fb, 2) || bit(fb, 13) || bit(fb, 18) || bit(fb, 20) || bit(fb, 21) {
             return Err(format!("unsupported pixel mode fb={fb:#x} cp={cp:#x}"));
         }
@@ -300,7 +331,8 @@ impl Backend {
         state.constant = rgba(if other_constant { s.color1 } else { s.color0 });
         state.fog_color = rgba(s.fog_color);
         state.screen = [size.0 as f32, size.1 as f32, 0.0, 0.0];
-        state.flags[0] = if self.accurate { 128 } else { 0 }
+        state.flags[0] = flag::EXPLICIT_FOG_DELTA
+            | if self.accurate { 128 } else { 0 }
             | if bit(fb, 8) {
                 if bit(fb, 11) { 1 << 8 } else { 2 << 8 }
             } else {
@@ -318,6 +350,13 @@ impl Backend {
             CmpFnc::Always as u32
         };
         state.flags[2] = s.chroma_key & 0xffffff;
+        for (word, pair) in state
+            .fog_delta
+            .iter_mut()
+            .zip(s.fogdelta.as_chunks::<2>().0)
+        {
+            *word = u32::from(pair[0] as u16) | (u32::from(pair[1] as u16) << 16);
+        }
         let depth = if bit(fb, 3) {
             DepthBufferMode::WBuffer
         } else {
@@ -401,20 +440,7 @@ impl Backend {
                 },
             });
         }
-        let scissor = s.clip.map_or(
-            Rect {
-                x: 0,
-                y: 0,
-                width: size.0,
-                height: size.1,
-            },
-            |r| Rect {
-                x: r[0],
-                y: r[2],
-                width: r[1] - r[0],
-                height: r[3] - r[2],
-            },
-        );
+        let scissor = clip_rect(s.clip, size);
         Ok(Command::Draw(DrawBatch {
             buffer: self.buffer(s.dest)?,
             state,
@@ -454,6 +480,17 @@ impl Backend {
                 .collect(),
         }))
     }
+    /// The scanout through the card's DAC gamma table, for the normal
+    /// window compositor, screenshots and recordings. Guest reads continue
+    /// to use the card's memory, without this presentation correction.
+    pub fn presented_picture(&self) -> Option<crate::video::Frame> {
+        let ((width, height), mut rgba) = self.picture()?;
+        apply_clut(&mut rgba, &self.clut);
+        let mut frame = crate::video::Frame::new(width, height);
+        frame.rgba = rgba;
+        Some(frame)
+    }
+
     pub fn picture(&self) -> Option<((u32, u32), Vec<u8>)> {
         self.renderer
             .as_ref()
@@ -461,9 +498,177 @@ impl Backend {
     }
 }
 
+fn validate_fog(mode: u32) -> Result<(), String> {
+    if bit(mode, 0) && mode & 0x66 != 0 {
+        return Err(format!("unsupported fog equation or dithering: {mode:#x}"));
+    }
+    Ok(())
+}
+
+fn clip_rect(clip: Option<[u32; 4]>, size: (u32, u32)) -> Rect {
+    let [left, right, top, bottom] = clip.unwrap_or([0, size.0, 0, size.1]);
+    let (x, y) = (left.min(size.0), top.min(size.1));
+    Rect {
+        x,
+        y,
+        width: right.min(size.0).saturating_sub(x),
+        height: bottom.min(size.1).saturating_sub(y),
+    }
+}
+
+fn apply_clut(rgba: &mut [u8], clut: &[u32; 33]) {
+    let table = super::gamma_table(clut);
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        for channel in 0..3 {
+            pixel[channel] = table[pixel[channel] as usize][channel];
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn resync_keeps_resident_and_preceding_texture_uploads() {
+        fn frame(commands: Vec<M>) -> mirror::Frame {
+            mirror::Frame {
+                commands,
+                front: Some(0),
+                output: true,
+                width: 16,
+                height: 8,
+                clut: [0; 33],
+                scanout: None,
+            }
+        }
+        fn resync() -> M {
+            M::Resync(Box::new(mirror::Snapshot {
+                layout: mirror::Layout {
+                    width: 16,
+                    height: 8,
+                    color: vec![0, 128],
+                    aux: None,
+                },
+                color: vec![vec![0; 128]; 2],
+                aux: None,
+            }))
+        }
+        fn texture(id: u32, argb: u32) -> M {
+            M::Texture(Box::new(mirror::Texture {
+                id,
+                levels: vec![mirror::Level {
+                    width: 1,
+                    height: 1,
+                    argb: vec![argb],
+                }],
+            }))
+        }
+        fn triangle(id: u32, x: f32) -> M {
+            let state = mirror::DrawState {
+                dest: 0,
+                fbz_color_path: 1 | (1 << 2) | (1 << 10) | (1 << 13),
+                fbz_mode: 1 << 9,
+                alpha_mode: 0,
+                fog_mode: 0,
+                za_color: 0,
+                chroma_key: 0,
+                chroma_range: 0,
+                color0: 0,
+                color1: 0,
+                fog_color: 0,
+                stipple: 0,
+                yorigin: 0,
+                clip: None,
+                aux: false,
+                fogblend: [0; 64],
+                fogdelta: [0; 64],
+                send_config: None,
+                tmu: [
+                    Some(mirror::TexUnit {
+                        texture: id,
+                        mode: (1 << 12) | (1 << 18) | (1 << 21) | (1 << 27),
+                        unfiltered: false,
+                        width: 1,
+                        height: 1,
+                        first_level: 0,
+                        lodmin: 0,
+                        lodmax: 0,
+                        lodbias: 0,
+                        lodmask: 1,
+                        bilinear_mask: 255,
+                        detailmax: 0,
+                        detailbias: 0,
+                        detailscale: 0,
+                    }),
+                    None,
+                ],
+            };
+            M::Draw(Box::new(mirror::Draw {
+                state,
+                vertices: [[x, 0.0], [x + 8.0, 0.0], [x, 8.0]]
+                    .map(|pos| mirror::Vertex {
+                        pos,
+                        color: [255.0; 4],
+                        zw: [0.0, 1.0],
+                        tex: [[0.0, 0.0, 1.0]; 2],
+                        ..Default::default()
+                    })
+                    .to_vec(),
+            }))
+        }
+        let mut backend = Backend::new().expect("GPU required for backend regression");
+        backend
+            .run(frame(vec![resync(), texture(7, 0xffff0000)]))
+            .unwrap();
+        backend
+            .run(frame(vec![
+                texture(8, 0xff00ff00),
+                resync(),
+                triangle(7, 0.0),
+                triangle(8, 8.0),
+            ]))
+            .unwrap();
+        let (_, pixels) = backend.picture().unwrap();
+        assert_eq!(&pixels[(16 + 1) * 4..(16 + 1) * 4 + 3], &[255, 0, 0]);
+        assert_eq!(&pixels[(16 + 9) * 4..(16 + 9) * 4 + 3], &[0, 255, 0]);
+    }
+
+    #[test]
+    fn inverted_and_oversized_guest_clips_are_empty_or_bounded() {
+        let inverted = clip_rect(Some([30, 10, 20, 5]), (32, 24));
+        assert_eq!((inverted.width, inverted.height), (0, 0));
+        let outside = clip_rect(Some([100, 120, 80, 90]), (32, 24));
+        assert_eq!(
+            (outside.x, outside.y, outside.width, outside.height),
+            (32, 24, 0, 0)
+        );
+        let extended = clip_rect(Some([10, 200, 4, 200]), (32, 24));
+        assert_eq!(
+            (extended.x, extended.y, extended.width, extended.height),
+            (10, 4, 22, 20)
+        );
+    }
+
+    #[test]
+    fn unsupported_register_equations_fail_before_rendering() {
+        for bit in [1, 2, 5, 6] {
+            assert!(validate_fog(1 | (1 << bit)).is_err());
+        }
+        assert!(validate_fog(1).is_ok());
+        assert!(validate_fog(1 | (1 << 7)).is_ok());
+        assert!(validate_fog(0).is_ok());
+        assert!(texture_combine(4 << 14).is_err());
+        assert!(texture_combine(4 << 23).is_err());
+    }
+
+    #[test]
+    fn presentation_uses_independent_dac_channels_and_preserves_alpha() {
+        let clut = [0x204080; 33];
+        let mut pixels = [255, 128, 0, 173];
+        apply_clut(&mut pixels, &clut);
+        assert_eq!(pixels, [32, 64, 128, 173]);
+    }
+
     #[test]
     fn mip_level_two_still_uses_level_zero_texel_coordinates() {
         // A 256x128 texture starts at level 2, uploaded as 64x32.

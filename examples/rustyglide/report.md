@@ -14,10 +14,11 @@ wgpu renderer. The DOS CPU, memory, devices and card register emulation
 remain in Rust-DOS. Rust-DOS's Windows Glide interception does not cover
 this DOS-overlay path.
 
-The optional `rustyglide-poc` Cargo feature enables Git dependencies on
+The original headless contribution enabled Git dependencies on
 `rustyglide-core` and `rustyglide-wgpu`, pinned to library commit
-`ebfc0658f7d6f1b1f4ab268262e867dccd377151`. The adapter is
-`examples/rustyglide/adapter.rs`; the bounded runner is
+`ebfc0658f7d6f1b1f4ab268262e867dccd377151`. The selectable backend now
+uses a newer pin documented in `docs/rustyglide.md`. The adapter is
+`src/voodoo/rustyglide.rs`; the bounded runner is
 `examples/rustyglide-poc.rs`. Those files remain in Rust-DOS under its
 GPL-2.0-or-later license. No Rust-DOS implementation was copied into the
 permissive rustyglide library.
@@ -99,9 +100,9 @@ use the wrong coordinate scale. An isolated conversion correction restored
 the HUD and temple view. A regression first failed at level 2 with four
 times the intended UV coordinates, then passed after the fix.
 
-The adapter now lives beside the example, so further adapter changes rebuild
-the example without rebuilding the entire emulator library. Its dependencies
-are optional and enabled only by `rustyglide-poc`.
+The shared adapter now lives in `src/voodoo/rustyglide.rs`, used by both
+the normal emulator and this example. Its dependencies are optional and
+enabled by `rustyglide`; `rustyglide-poc` enables that feature as well.
 
 ## Observed result
 

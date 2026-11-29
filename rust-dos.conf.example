@@ -151,6 +151,9 @@
 # OpenGL, the 3dfx cards at voodoo_scale (1 to 4) times their resolution;
 # software: every card in software. Screenshots show a 3dfx card's
 # software picture either way. Changes take effect immediately.
+# rustyglide: optional wgpu renderer for the 3dfx add-on cards, with
+# native-resolution readback for presentation. Build with the rustyglide
+# feature; see docs/rustyglide.md for coverage and fallback behavior.
 #renderer=auto
 # A 3dfx Voodoo Graphics for games that draw with Glide, in DOS or in a
 # booted Windows 95, with 12 MB (4 MB frame buffer, two texture units) or

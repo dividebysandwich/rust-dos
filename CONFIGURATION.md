@@ -323,6 +323,11 @@ tried.
 `machine` and the 3D cards take effect at the DOS prompt, so a game isn't
 left without the card it set up.
 
+An optional `renderer=rustyglide` uses the rustyglide/wgpu library for
+Voodoo add-on cards in the normal emulator window. See
+[docs/rustyglide.md](docs/rustyglide.md) for build instructions, coverage
+and presentation costs.
+
 ### What the game sees and what your computer does
 
 A game only ever talks to the emulated card. Take GLQuake on the [built-in

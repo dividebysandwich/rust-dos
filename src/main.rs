@@ -2109,14 +2109,17 @@ fn main() -> Result<ExitCode, String> {
         // recordings, overlays that mix with it, and the debugger in
         // deterministic mode. Otherwise the debugger sees what OpenGL
         // drew, read back (`voodoo_picture` below).
-        let voodoo_picture = !voodoo_gl_shown
-            || screenshot
-            || recorder.is_active()
-            || video_recording.is_some()
-            || ui.is_open()
-            || ui.overlay_shown()
-            || (dbg.wants_frame() && det.is_some())
-            || settings.monochrome.phosphor().is_some();
+        // rustyglide already supplies the compositor's CPU frame, so
+        // captures and overlays do not need a second software picture.
+        let voodoo_picture = !display.rustyglide_active()
+            && (!voodoo_gl_shown
+                || screenshot
+                || recorder.is_active()
+                || video_recording.is_some()
+                || ui.is_open()
+                || ui.overlay_shown()
+                || (dbg.wants_frame() && det.is_some())
+                || settings.monochrome.phosphor().is_some());
         if let Some(v) = &mut cpu.bus.voodoo {
             v.set_software_picture(voodoo_picture);
         }
@@ -2151,6 +2154,7 @@ fn main() -> Result<ExitCode, String> {
             det.is_none(),
         );
         if !voodoo_gl
+            && !display.rustyglide_active()
             && !voodoo_picture
             && let Some(v) = &mut cpu.bus.voodoo
         {
@@ -2170,8 +2174,15 @@ fn main() -> Result<ExitCode, String> {
         if !toadforce_gl && std::mem::take(&mut toadforce_blank) {
             cpu.bus.vga.mark_dirty_full();
         }
-        let rendered = cpu.bus.vga.dirty;
-        let changed = if toadforce_gl {
+        let rustyglide_picture = display.take_rustyglide_picture();
+        let rendered = cpu.bus.vga.dirty || rustyglide_picture.is_some();
+        let changed = if let Some(picture) = rustyglide_picture {
+            // The same frame goes to window composition, overlays, captures
+            // and the debugger. Do not draw the software card over it.
+            cached_frame = picture;
+            cpu.bus.vga.clear_dirty();
+            0..cached_frame.height as usize
+        } else if toadforce_gl {
             // Card memory isn't drawn, and what a ToadForce drew stays
             // marked for the frame that is. The machine's picture is
             // one colour meanwhile, filled once, so that the cursors

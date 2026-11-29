@@ -111,17 +111,26 @@ pub enum Renderer {
     Auto,
     /// The host's OpenGL draws for every card.
     OpenGl,
+    /// rustyglide draws the 3dfx cards; other cards use their defaults.
+    Rustyglide,
     /// Every card draws on the processor.
     Software,
 }
 
 impl Renderer {
-    pub const ALL: [Self; 3] = [Self::Auto, Self::OpenGl, Self::Software];
+    pub const ALL: [Self; 3 + cfg!(feature = "rustyglide") as usize] = [
+        Self::Auto,
+        Self::OpenGl,
+        Self::Software,
+        #[cfg(feature = "rustyglide")]
+        Self::Rustyglide,
+    ];
 
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "auto" => Some(Self::Auto),
             "opengl" => Some(Self::OpenGl),
+            "rustyglide" => Some(Self::Rustyglide),
             "software" => Some(Self::Software),
             _ => None,
         }
@@ -131,6 +140,7 @@ impl Renderer {
         match self {
             Self::Auto => "auto",
             Self::OpenGl => "opengl",
+            Self::Rustyglide => "rustyglide",
             Self::Software => "software",
         }
     }
@@ -139,6 +149,7 @@ impl Renderer {
     pub fn voodoo(self) -> crate::voodoo::Renderer {
         match self {
             Self::OpenGl => crate::voodoo::Renderer::OpenGl,
+            Self::Rustyglide => crate::voodoo::Renderer::Rustyglide,
             Self::Auto | Self::Software => crate::voodoo::Renderer::Software,
         }
     }
@@ -146,7 +157,7 @@ impl Renderer {
     /// What draws for a ToadForce.
     pub fn toadforce(self) -> crate::toadforce::Renderer {
         match self {
-            Self::Auto => crate::toadforce::Renderer::Auto,
+            Self::Auto | Self::Rustyglide => crate::toadforce::Renderer::Auto,
             Self::OpenGl => crate::toadforce::Renderer::OpenGl,
             Self::Software => crate::toadforce::Renderer::Software,
         }
@@ -157,6 +168,7 @@ impl Renderer {
         match renderer {
             crate::voodoo::Renderer::Software => Self::Software,
             crate::voodoo::Renderer::OpenGl => Self::OpenGl,
+            crate::voodoo::Renderer::Rustyglide => Self::Rustyglide,
         }
     }
 
@@ -182,7 +194,7 @@ impl Renderer {
     /// (`Config::errors`).
     pub fn of_cards(voodoo: Self, toadforce: Self) -> Option<Self> {
         match (voodoo, toadforce) {
-            (Self::OpenGl, Self::Software) => None,
+            (Self::OpenGl | Self::Rustyglide, Self::Software) => None,
             (Self::Software, Self::Auto | Self::OpenGl) => Some(Self::Auto),
             (Self::Auto, other) | (other, Self::Auto) => Some(other),
             (same, _) => Some(same),

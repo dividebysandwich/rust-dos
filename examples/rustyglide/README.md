@@ -1,11 +1,14 @@
-# Experimental rustyglide renderer
+# Headless rustyglide diagnostics
+
+For the selectable backend in the normal emulator, see
+[docs/rustyglide.md](../../docs/rustyglide.md).
 
 This headless POC sends the Voodoo card's mirror commands to rustyglide's
 wgpu renderer. DOS Redguard's `GLIDE2X.OVL` reaches the emulated card;
 Windows Glide interception does not cover that route.
 
 The optional `rustyglide-poc` feature enables Git dependencies pinned to
-`ebfc0658f7d6f1b1f4ab268262e867dccd377151` in michidk/rustyglide. A
+`fba5fd8b2510b974afc18d7fd206acebc063173c` in michidk/rustyglide. A
 sibling checkout is not required. Build and run:
 
 ```sh
