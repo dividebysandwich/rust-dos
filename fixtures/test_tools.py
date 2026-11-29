@@ -327,6 +327,7 @@ class Run(Tools):
 
     def test_the_command_and_the_environment(self):
         self.env |= {"RUST_DOS_CORE": "dynamic", "sdl_audio_driver": "dummy"}
+        self.env["RUST_DOS_VOODOO_THREADS"] = "4"
         self.env |= {"RUST_DOS_RUN_LOCK_HELD": "held", "RUST_DOS_RUN_LOCK_DIR": "lock"}
         result = self.complete()
         run = self.root / "work" / "run"
@@ -344,13 +345,20 @@ class Run(Tools):
         self.assertEqual(upper["RUST_DOS_RUN_LOCK_HELD"], "held")
         self.assertEqual(upper["RUST_DOS_RUN_LOCK_DIR"], "lock")
         self.assertEqual(upper["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
-        added = {"RUST_DOS_TOADFORCE_GL_DETERMINISTIC": "1"}
+        self.assertEqual(upper["RUST_DOS_VOODOO_THREADS"], "0")
+        added = {"RUST_DOS_VOODOO_THREADS": "0"}
+        added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"] = "1"
         self.assertEqual(result["same"]["environment"], added)
+        manifest = self.root / "work" / "a" / "manifest.json"
+        manifest = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["environment"], added)
 
     def test_a_run_with_no_window(self):
         self.plan["setups"]["gl"] |= {"window": "none", "toadforce_gl": False}
         added = self.complete()["same"]["environment"]
-        self.assertEqual(added, {"SDL_VIDEO_DRIVER": "dummy"})
+        expected = {"RUST_DOS_VOODOO_THREADS": "0", "SDL_VIDEO_DRIVER": "dummy"}
+        self.assertEqual(added, expected)
+        self.assertEqual(self.child_env["RUST_DOS_VOODOO_THREADS"], "0")
         self.assertNotIn("--hidden", self.command)
         self.assertNotIn("RUST_DOS_TOADFORCE_GL_DETERMINISTIC", self.child_env)
 
@@ -909,6 +917,19 @@ class Compare(Tools):
         for name in ("a", "b"):
             self.edit(lambda result: result["same"].pop("locks_cleared_ns"), name)
         self.not_comparable("no time at which the lock keys were cleared")
+
+    def test_voodoo_threads_that_differ(self):
+        self.same_pair()
+        key = "RUST_DOS_VOODOO_THREADS"
+        self.edit(lambda result: result["same"]["environment"].update({key: "4"}))
+        self.not_comparable("different environment")
+
+    def test_voodoo_threads_that_are_missing(self):
+        self.same_pair()
+        key = "RUST_DOS_VOODOO_THREADS"
+        for name in ("b", "a"):  # First one run lacks it, then both do.
+            self.edit(lambda result: result["same"]["environment"].pop(key), name)
+            self.not_comparable(f"no {key}")
 
     def test_different_setups_are_not_comparable(self):
         self.same_pair()

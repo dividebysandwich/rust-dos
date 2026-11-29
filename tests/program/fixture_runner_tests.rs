@@ -174,6 +174,13 @@ fn two_runs_of_a_plan_are_identical_and_their_pictures_decode() {
         report.contains("Machine's results: 0 of 3 stops differ."),
         "{report}"
     );
+    // Both records have the number of Voodoo workers that was set.
+    for name in ["a", "b"] {
+        let text = std::fs::read(dir.join("work").join(name).join("result.json")).unwrap();
+        let result: serde_json::Value = serde_json::from_slice(&text).unwrap();
+        let environment = &result["same"]["environment"];
+        assert_eq!(environment["RUST_DOS_VOODOO_THREADS"], "0", "{environment}");
+    }
     // One program isn't two builds.
     expect(21, &compare(&[]));
 }

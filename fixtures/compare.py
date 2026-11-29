@@ -17,7 +17,8 @@ emulated time at which the lock keys were cleared. The emulators have to
 be different programs, or with --repeat the same one. On macOS, and where
 SDL's libraries couldn't be listed, SDL is reported as not checked. Files
 that files.json doesn't list aren't hashed, so nothing shows that their
-contents were the same.
+contents were the same. Both records have to have the same
+RUST_DOS_VOODOO_THREADS (run.py says why). A run without it is refused.
 
 At every stop, a stop with only input included, it compares:
 
@@ -188,6 +189,10 @@ class Run:
         need(
             type(self.result["same"].get("locks_cleared_ns")) is int,
             f"{folder} has no time at which the lock keys were cleared",
+        )
+        need(
+            "RUST_DOS_VOODOO_THREADS" in self.result["same"].get("environment", {}),
+            f"{folder} has no RUST_DOS_VOODOO_THREADS",
         )
 
     def read(self, name):

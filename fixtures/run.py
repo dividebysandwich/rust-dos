@@ -114,6 +114,17 @@ doesn't list aren't hashed: the run compares only their names, sizes and
 times, which doesn't show that their contents are unchanged. The loaded
 SDL library is hashed on Windows and Linux, and is "unknown" on macOS.
 
+Every run sets RUST_DOS_VOODOO_THREADS=0, so the Voodoo cards' software
+renderer starts no workers and draws each job as it's submitted. With
+workers, a Banshee's or Voodoo3's triangle can read a texture that others
+are still drawing to, so a picture could depend on the host's threads
+(https://github.com/dividebysandwich/rust-dos/issues/2428). That comes
+from reading the code and hasn't been tested. Such a run can't catch a
+bug in how the workers share the drawing: a change to them needs tests of
+its own. It doesn't show that the rest of a run always repeats, and does
+nothing for OpenGL. result.json and manifest.json save what was set, but
+the emulator doesn't report its workers, so they don't confirm it.
+
 --limit is how long the emulator can take, its wait for the run lock
 included (3600 seconds unless given). Hashing and copying aren't limited.
 
@@ -714,7 +725,7 @@ def environment(setup):
         for key, value in os.environ.items()
         if key.upper() in KEPT_ENV or not key.upper().startswith(("RUST_DOS_", "SDL_"))
     }
-    added = {}
+    added = {"RUST_DOS_VOODOO_THREADS": "0"}
     if setup["window"] == "none":
         added["SDL_VIDEO_DRIVER"] = "dummy"
     if setup["toadforce_gl"]:
