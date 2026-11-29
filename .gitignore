@@ -50,18 +50,23 @@ __pycache__/
 *.pyc
 
 # Scenes for checks (docs/test-resources.md). The sources, batch files
-# and configurations we write for them are committed, and a program's
-# folder can have any name (`nc2`, `programs`).
+# and configurations we write for them are committed. A program's folder
+# can have any name, and one inside it can be called `nc2` or `programs`.
 !/fixtures/*/
+!/fixtures/**/NC2/
+!/fixtures/**/programs/
 !/fixtures/**/*.asm
 !/fixtures/**/*.ASM
 !/fixtures/**/*.bat
 !/fixtures/**/*.BAT
 !/fixtures/**/rust-dos.conf
 # What a run writes is never committed. These are only the usual names.
+# A state is a `.partial` file while it's written.
 /fixtures/**/*.state
+/fixtures/**/*.partial
 /fixtures/**/*.overlay
 /fixtures/**/*.rdelta
+/fixtures/**/*.rdelta.stale-*
 /fixtures/**/*.img
 /fixtures/**/*.tfcap
 /fixtures/**/*.trace

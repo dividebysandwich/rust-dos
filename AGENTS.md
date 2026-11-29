@@ -484,27 +484,30 @@ or a different picture.
 ## Test resources
 
 Commit what we wrote that makes a check repeatable, in the pull request
-whose evidence uses it: a test or probe in `tests/`, a scene of a game in
-`fixtures/<program>/`. **Read `docs/test-resources.md` first** when you
-add or change a scene, its runner, a probe or a list of scenes. It has
-the formats and the checks before a push. These rules always apply:
+whose evidence uses it. **Read `docs/test-resources.md` first** when you
+add or change a scene, its runner, a probe, a list of scenes or another
+file of evidence. It says where each file goes and has the formats and
+the checks before a push. These rules always apply:
 
-- Committed files hold only what we wrote, hashes, counts, and our own
-  probes' results. Never commit the files of programs that aren't ours,
-  Windows or drivers, or what a program drew, played, wrote or held in
-  memory: no disc images, ROMs, screenshots, states, overlays or
-  captures. Also never commit keys, people's names or email addresses,
-  host paths, or anything derived from a copy protection's checks. The
-  docs give the exceptions.
+- Committed test resources and evidence hold only what we wrote, hashes,
+  counts, and our own probes' results. Never commit the files of
+  programs that aren't ours, Windows or drivers, or what those programs
+  drew, played, wrote or held in memory: no disc images, ROMs,
+  screenshots, states, overlays or captures. Also never commit keys,
+  people's names or email addresses, host paths, or anything derived
+  from a copy protection's checks. The docs give the exceptions.
 - Save states are personal. No committed file, commit message, pull
   request, issue or comment says anything about an individual state,
-  its name, build or location included.
-- A state made from a plan is a local cache, rebuilt from the plan when
-  it's missing or doesn't match. Each build being compared makes its
-  own. Ask before deleting any other state. The docs say when a cached
-  one can be deleted.
-- If any of this is pushed or posted, tell the maintainer you work for
-  at once, with no public text that points to it.
+  its name, build or location included. Take them out of any log or
+  reply from the debug server that you quote.
+- A state that the shared runner made from a plan is a local cache, and
+  a missing one, or one that doesn't match, is made again from the plan.
+  Each build being compared makes its own. Ask the maintainer you work
+  for before you delete any state, unless the docs say that a cached one
+  can be deleted.
+- If something these rules forbid is pushed or posted, tell the
+  maintainer you work for at once, with no public text that points to
+  it. The maintainer decides how it's removed.
 
 ## Several agents on one machine
 

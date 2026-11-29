@@ -2,8 +2,9 @@
 
 How to keep what makes a check repeatable: where the files go, what is
 never committed, and how scenes of games are run. Read it before adding
-or changing a scene, its runner, a probe or a list of scenes. The short
-rules that always apply are in AGENTS.md ("Test resources").
+or changing a scene, its runner, a probe, a list of scenes or another
+file of evidence. The short rules that always apply are in AGENTS.md
+("Test resources").
 
 ## Where a check's files go
 
@@ -82,7 +83,8 @@ commit:
 
 - serial numbers, CD keys, tokens, or hashes of them. Do a setup step
   that asks for one before the plan, in the installed program;
-- people's names, email addresses, account names and host names. Where a
+- people's names, email addresses, account names and host names, except
+  in the text of a license that has to be included (below). Where a
   program asks for a player's name, the plan types a made-up one;
 - absolute paths and drive letters of the host. Paths inside the
   emulated machine, such as `C:\SOF2`, are fine;
@@ -120,15 +122,28 @@ The runner works like this, once it has the cache:
   runner looks for the state it needs. If there's none that it can use,
   it plays the plan from power-on, saves the state, and keeps it for
   later runs on that machine. Without a cache folder, it plays the plan.
+- **Saved at a stop of the plan:** the save is at one of the plan's own
+  `until_ms` stops, which every run of the plan makes, from power-on or
+  from a state. Deterministic mode guarantees the same run only with the
+  same stops. No input is queued there, and no key is held down: an
+  emulator that loads the state ignores the release of a key it didn't
+  press itself, so the key would stay down. The save uses
+  `"strict_match"` and `"check_files"`, and the runner copies the
+  writable drives while the machine is still paused there.
 - **When one is reused:** only when all of these are the same as when
   the state was made: the emulator's program and the libraries it loads,
-  the emulator's settings (command line and environment included), the
-  plan, the configuration, the runner, the hashes of every other input,
-  and the emulated time of the save. Drives are compared by what they
-  hold, since each run's folder differs. It also needs its unchanged
-  copy of each writable drive as it was at the save. If anything differs
-  or can't be checked, the runner makes a new state. Loading without an
-  error doesn't show that a state fits.
+  the settings of the deterministic run that makes the state (command
+  line and environment included), the plan, the committed configuration,
+  the runner, the hashes of every other input, the emulated time of the
+  save, and, where OpenGL draws, the GPU and its driver. It also needs
+  its unchanged copy of each writable drive as it was at the save. What
+  every run has of its own doesn't count: its folders, log and port, and
+  the run lock's variables. Folder drives are compared by what they
+  hold. Disc images are compared by their paths too, because a load
+  mounts them from the paths in the state. If anything differs or can't
+  be checked, the runner makes a new state, and neither overwrites nor
+  deletes the old one. Loading without an error doesn't show that a
+  state fits.
 - **Each build has its own:** a check that compares main with a branch
   never loads one build's state in the other. A state made by main can
   hold main's version of what the branch changes.
@@ -138,29 +153,44 @@ The runner works like this, once it has the cache:
   picture have to be the plan's. Only then does the state go in the
   cache, in one step, together with its drives' copies and the record of
   what it was made from. A failed or interrupted run leaves nothing that
-  a later run could use. Two runs that make the same state don't mix
-  their files.
-- **Never changed by a run:** each run loads the state onto its own copy
-  of the drives, named in the load's `"folders"`
+  a later run could use, and the runner can delete its own unfinished
+  files. Two runs that make the same state don't mix their files.
+- **Never changed by a run:** each run mounts its own copy of the
+  drives, and names the copies in the load's `"folders"`
   ([llm-debugging.md](llm-debugging.md), "Loading a state in another
-  run"). `"folders"` takes only plain folder drives, so a drive mounted
-  with `-overlay` or from a hard disk image can't be cached this way.
-  Where the runner can't copy or check a writable drive, it plays the
-  plan.
+  run"). No program runs before the load, because it could change the
+  copies. Outside deterministic mode the machine starts at once, so
+  there the run's copy of the configuration leaves out `[autoexec]`. That
+  doesn't stop C:'s `AUTOEXEC.BAT` or a `-boot` image, so a run outside
+  deterministic mode doesn't load a state of a scene that has either.
+  Each copy of a drive keeps the files' modification times and read-only
+  attributes: programs can read them, and `"check_files"` doesn't
+  compare them. `"folders"` takes only plain folder drives, so a
+  writable drive mounted with `-overlay` or from a disk image can't be
+  cached this way. Where the runner can't copy or check a writable
+  drive, it plays the plan.
+- **Loaded with the checks on:** each load uses `"check_files"`, and in
+  a deterministic run `"strict_match"` too. If the load is refused, or
+  its reply has `unchecked`, the runner doesn't use the state, and
+  starts again with new copies of the installed files. "Checks that
+  can't be deterministic", below, has the load for those runs.
 - **Private:** the cache folder is outside the repository, and is always
   given by the caller. Nothing from it is committed or published.
 
 A check whose claim needs a run from power-on doesn't use a cached
-state. A cached state also doesn't replace a comparison with one that
-each build made itself.
+state. Logs, traces and the counters that a state doesn't hold, such as
+`dynrec`'s, start with the emulator and not with the plan. After a load
+they leave out what came before it. Compare them only between runs that
+start in the same way, and with the README's only from power-on.
 
 **Deleting them:** a state in the cache that its plan can make again can
 be deleted without asking, when no run is using it. Check the plan, the
 program's files and the build that made it: if one of them is gone, or
 it isn't clear whether the plan still reaches the scene, ask first. A
 state that didn't come from the runner's cache, such as one saved during
-play, isn't a cache. Record a plan for its scene or keep the state, and
-always ask its owner before it's deleted.
+play or with an older runner, isn't a cache. Record a plan for its scene
+or keep the state, and always ask its owner before it's deleted. Ask
+through the maintainer you work for, or the coordinator if you have one.
 
 ## The runner
 
@@ -182,16 +212,30 @@ The runner has to:
   differ;
 - write a copy of the configuration into the output folder, with the
   drives (`[drives]`) and other files of its arguments added, and start
-  the emulator with `--config` and that copy. Without `--config` the
-  emulator reads the user's own configuration, and without a C: it
-  mounts the current directory as C:;
+  the emulator with `--config` and that copy, in the output folder.
+  Without `--config` the emulator reads the user's own configuration,
+  and without a C: it mounts the current directory as C:. Screenshots
+  and recordings go in `capture` in the current directory unless
+  `capture_dir` names another folder;
+- account for the files that the emulator finds by itself, even with
+  `--config`. Its own folder is the program's folder if that holds a
+  `rust-dos.conf`, and otherwise the per-user folder. Without
+  `mt32roms`, `sc55roms` or `awe32rom`, it looks for those ROMs in its
+  own folder and other usual places. On a machine with a Voodoo Graphics
+  or a Voodoo2, Z: has the `GLIDE2X.OVL` downloaded to its own folder, if
+  there is one. For a scene with such hardware, the runner sets the
+  ROMs' paths from its arguments. It checks the downloaded overlay
+  against `files.json`, or that there is none if the scene was recorded
+  without it. It doesn't give the emulator another per-user folder,
+  because the run lock is there by default, wherever its own folder is;
 - take a plan's paths as relative: what it reads to the plan's folder,
   what it writes to the output folder, and make them absolute before it
   sends them to the debug server;
 - only read the installed program and its disc images. Each run mounts
   its own writable copy, or the original with `-overlay` and a folder in
-  the output folder. A hard disk image mounted without `-overlay` gets
-  its delta file next to the original. A run writes nothing in the
+  the output folder. Without `-overlay`, a hard disk image gets its
+  delta file next to the original, and what the machine writes to a
+  floppy image goes into the image itself. A run writes nothing in the
   checkout;
 - take a free port and its own log, and stop the emulator it started by
   its process ID (AGENTS.md, "Several agents on one machine");
@@ -205,11 +249,13 @@ The runner has to:
 These checks (the end of "Comparing what two builds draw" in AGENTS.md)
 start, where they can, from a state that the plan's deterministic run
 saved on the same build. Use a plain load, since a strict match refuses
-a state saved with `--deterministic`. Check each entry in the load's
-`differences`, and stop at one that isn't expected. Where a check can't
-start from a state, the README gives the point of the program at which
-each input is sent. In place of hashes, it says what has to hold, such
-as the renderer and a counter's range.
+a state saved with `--deterministic`. It takes `"folders"` and
+`"check_files"` as well. A plain load goes through whatever differs, so
+check each entry in its `differences`. Stop at one that isn't expected,
+and if the reply has `unchecked`. Where a check can't start from a
+state, the README gives the point of the program at which each input is
+sent. In place of hashes, it says what has to hold, such as the renderer
+and a counter's range.
 
 ## A README's results
 
@@ -235,7 +281,9 @@ It doesn't show what a binary file holds: open each one. Read all of it,
 for the things above and for absolute paths, inside JSON strings too.
 Read a description, an issue or a comment about any of them in the same
 way before you post it or an edit of it, since GitHub keeps the earlier
-versions.
+versions. The emulator's log (its `[STATE]` lines, for example), the
+journal and the replies to a save or a load give states' names and the
+host's paths: take them out of what you quote.
 
 `.gitignore` keeps the usual output of a run out of `fixtures/`, but it
 knows files only by their names. If a commit holds something that can't
