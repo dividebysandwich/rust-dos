@@ -39,6 +39,7 @@ fits what you want to play.
 |---|---|
 | [building.md](building.md) | Building Rust-DOS, its browser version and its libretro core; running the tests |
 | [llm-debugging.md](llm-debugging.md) | Driving the emulator through its debug server, for scripts and AI agents |
+| [outside-code.md](outside-code.md) | How coding agents get approval to run other people's code, and how they run it |
 | [profiling.md](profiling.md) | Finding where the emulator's time goes |
 | [benchmarks.md](benchmarks.md) | The microbenchmarks of the emulator's hot paths |
 | [game-suite.md](game-suite.md) | The game regression suite, and blessing its screenshots |
