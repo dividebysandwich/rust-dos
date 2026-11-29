@@ -36,8 +36,9 @@ game), at most about three at once, and start the next game when one
 finishes. Every session plays the same commit, so build it once before
 the first session starts, as step 3 of Phase 0 describes, and give each
 session the build's folder instead of letting it build its own. Each
-session reads issues in Phase 2, so give it the rules in "Links and
-attachments need approval" in `AGENTS.md` too.
+session reads issues in Phase 2 and starts agents of its own, so give it
+the rules in "Links and attachments need approval" and "Outside code
+needs approval for each commit" in `AGENTS.md` too.
 
 ## Phase 0: set up
 
@@ -288,11 +289,12 @@ paragraphs after this list say. For each one:
 
    Independent issues can be fixed in parallel, by subagents that each
    get one worktree, the issue, the paths in `$W` that belong to it, and
-   the rules in "Links and attachments need approval" in `AGENTS.md`.
-   Run at most about three at once: each fix needs its own release build,
-   and so its own `target/` directory of several GB. Delete a worktree's
-   `target/` when its fix is done. The default branch's side of every
-   comparison is the shared build from Phase 0, not a build of its own.
+   the rules in "Links and attachments need approval" and "Outside code
+   needs approval for each commit" in `AGENTS.md`. Run at most about
+   three at once: each fix needs its own release build, and so its own
+   `target/` directory of several GB. Delete a worktree's `target/` when
+   its fix is done. The default branch's side of every comparison is the
+   shared build from Phase 0, not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the
    `debug-emulator` skill. Fix the cause, not the one game: a fix keyed to
    a game's name or a program's bytes isn't one, unless the emulator
@@ -314,12 +316,14 @@ paragraphs after this list say. For each one:
    subagent, never a fork of your own context, which would inherit your
    reading of the bug and its blind spots. Give it only the pull
    request's number, its worktree and target directory, the machine's
-   rules, and the rules in "Links and attachments need approval" in
-   `AGENTS.md`, not your explanation of the change or why you think it
-   is right. It runs, in the worktree, the code review skill
-   (`/code-review`) with the prompt in step 2 of `AGENTS.md`'s pull
-   request lifecycle, which treats the description's claims as
-   unverified and checks each against the code.
+   rules, and the rules in "Links and attachments need approval" and
+   "Outside code needs approval for each commit" in `AGENTS.md`, not
+   your explanation of the change or why you think it is right. It
+   runs, in the worktree, the code review skill (`/code-review`) with
+   the prompt in step 2 of `AGENTS.md`'s pull request lifecycle, which
+   treats the description's claims as unverified and checks each
+   against the code. For outside code it works from a checkout of main
+   instead, and reads the worktree by its path.
 
    Then check each finding yourself, as `AGENTS.md` asks: keep the fixes
    of those a test, a trace or a read of the code path confirms, and
