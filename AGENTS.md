@@ -494,30 +494,51 @@ disk.
   again. A compiler cache such as sccache doesn't do this across
   directories: its cache keys include the target directory's path, so a
   new directory gets no hits.
-- Before a worktree's first cargo command in a target directory that
-  another checkout may have used last (`check`, `clippy` and `test`
-  too), run `git ls-files -z | xargs -0 touch` in that worktree (in Git
-  Bash on Windows). Touch new files that git doesn't track yet as well,
-  and stop if the touch fails. Cargo judges the workspace's crates by
-  their files' modification times, and files older than the last build
-  look up to date. It then uses the other checkout's crates, and exits
-  with 0 (#818). Touching only the files that differ isn't enough: the
-  crates left alone can come from a third checkout. When main and a
-  branch share a target directory, each needs the touch every time the
-  builds switch to it. Don't touch a worktree while it is being built
-  or tested, or between a build and the runs of its tests, which would
-  be compiled again.
-- After the touch, check the first command's output before using its
-  result, and keep it: each workspace crate the command needs has a
-  `Compiling` or `Checking` line with this worktree's path. For a crate
-  with a build script, the line can be for the script alone. Where a
-  result rests on such a crate, run the command with `-v`, which prints
-  a `Running` line for each rustc or clippy-driver call and `Fresh` for
-  a package it reused. Later commands for the same worktree reuse its
-  crates and don't print these lines for them. An exit code of 0, or
-  two programs with different hashes, doesn't show where every crate
-  came from, and the commit built into the program isn't proof either.
-  A result whose crates can't be traced to its worktree isn't evidence.
+- Cargo judges the workspace's crates by their files' modification
+  times. In a target directory that another checkout used last, a
+  worktree's files can be older than that build. Cargo then uses the
+  other checkout's crates and exits with 0 (#818), for `check`,
+  `clippy` and `test` too. So before a worktree's first cargo command
+  there, and again each time the builds switch worktrees, wait until the
+  other checkout's last command has ended. Then run these at the root of
+  the worktree (in Git Bash on Windows), and stop if one reports an
+  error:
+
+  ```sh
+  set -o pipefail
+  git ls-files -z -co --exclude-standard | xargs -0 touch -c
+  git status
+  ```
+
+  Touch every file: the crates left alone could be a third checkout's.
+  `git status` comes before the build because it can update git's index,
+  which `build.rs` watches. Don't touch a worktree while it is being
+  built or tested, or between a build and the runs of its tests, which
+  would be compiled again.
+- Run the cargo commands after the touch with `-v`, keep their output,
+  and check it before using a result:
+  - In the first command's output, each workspace package that it needs
+    (rust-dos and those in `crates/`) has a `Compiling` or `Checking`
+    line with its path in this worktree, and none has a `Fresh` line. A
+    `Fresh` line names this worktree even when the crate is another
+    checkout's.
+  - That line can be for a build script or a test program alone, so each
+    part that the result rests on also has a `Running` line with its
+    `--crate-name` and source file: `src/lib.rs` for rust-dos's library
+    (with `--test` for its unit tests), `src/main.rs` for the program, a
+    test folder's `main.rs`, or a crate's own `lib.rs`. These paths
+    start at the workspace's root.
+
+  Later commands for the same worktree can reuse those parts, so their
+  lines are in the earlier output. Another kind of command, profile,
+  target or set of features can need other parts: check its output for
+  them. Before `cargo nextest run`, check the output of
+  `cargo test --no-run -v` with the same build options. If a check
+  fails, don't use the result: touch the files and run the command
+  again. An exit code of 0, different hashes of two programs, or the
+  commit built into a program doesn't show which checkout each crate
+  came from, and a result whose crates can't be traced to its worktree
+  isn't evidence.
 - Cargo starts as many jobs as there are processors, and every agent's
   build does. Share the processors among the builds that run at once.
   `rust-dos-lock status` (below) lists every job under the lock: count
