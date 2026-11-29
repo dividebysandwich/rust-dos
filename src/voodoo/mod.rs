@@ -1084,7 +1084,7 @@ impl Voodoo {
     /// register of a triangle. A copy can read its fields in wider pieces
     /// than they were just set in, which can keep the processor from
     /// forwarding those stores to the read. The place needs no value
-    /// before the write, so the fields are set once, here.
+    /// before the write, so the fields get their defaults once, here.
     pub fn write_into<'a>(
         &mut self,
         offset: u32,
@@ -2890,6 +2890,36 @@ mod tests {
                     let effect = v.write_into(offset, 0, u32::MAX, Now::default(), &mut effect);
                     assert_eq!(*effect, Effect::default(), "{offset:X} after {old:?}");
                 }
+            }
+        }
+    }
+
+    /// What a Banshee's or Voodoo3's write asks reaches the effect: a
+    /// write to pciInit0 sets `settle`, and a swap that waits for the
+    /// retrace `reschedule`. Written to the same place, each effect has
+    /// only what its own write asks: a colour after them, nothing.
+    #[test]
+    fn a_banshees_writes_ask_for_their_own() {
+        let settle = Effect {
+            settle: true,
+            ..Effect::default()
+        };
+        let reschedule = Effect {
+            reschedule: true,
+            ..Effect::default()
+        };
+        let swap = 0x20_0000 + regs::SWAPBUFFER_CMD as u32 * 4;
+        let color1 = 0x20_0000 + regs::COLOR1 as u32 * 4;
+        for board in [Board::Banshee, Board::Voodoo3] {
+            let mut v = Voodoo::with_workers(board, 0);
+            let mut effect = MaybeUninit::uninit();
+            for (offset, data, asked) in [
+                (banshee::PCI_INIT0, 0, settle),
+                (swap, 1, reschedule),
+                (color1, 0, Effect::default()),
+            ] {
+                let effect = v.write_into(offset, data, u32::MAX, Now::default(), &mut effect);
+                assert_eq!(*effect, asked, "{offset:X} on {board:?}");
             }
         }
     }

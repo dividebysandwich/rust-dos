@@ -219,7 +219,8 @@ fn pipeline(c: &mut Criterion, name: &str, texcount: usize, regs: [u32; 6]) {
     group.finish();
 }
 
-/// A register written as the bus writes it.
+/// A register written as the bus writes it. The bus then reads the
+/// effect and carries it out, which isn't done here.
 fn write(v: &mut Voodoo, reg: usize, data: u32) {
     let mut effect = MaybeUninit::uninit();
     v.write_into((reg * 4) as u32, data, u32::MAX, Now::default(), &mut effect);
