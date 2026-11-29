@@ -166,6 +166,8 @@ pub struct State {
     /// The step of the cascade the last overlapped window of
     /// CW_USEDEFAULT took (`window::next_default_place`).
     pub cascade: crate::savestate::Since<{ window::CASCADE_SAVED }, u32>,
+    /// The DLLs loaded into processes for other processes' hooks.
+    pub hook_modules: crate::savestate::Since<{ hook::MODULES_SAVED }, Vec<hook::HookModule>>,
 }
 
 impl State {
@@ -517,6 +519,8 @@ pub fn init(cpu: &mut Cpu) {
 /// icons and accelerator tables go. With no window left, the screen goes
 /// back to text.
 pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
+    // A process without a window, as a launcher, can have set hooks too.
+    hook::process_ended(cpu, pid);
     if user(cpu).windows.is_empty() {
         return;
     }
@@ -529,7 +533,6 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
             *c = None;
         }
     }
-    state.hooks.retain(|h| h.pid != pid);
     for m in state.menus.iter_mut() {
         if m.as_ref().is_some_and(|m| m.pid == pid) {
             *m = None;
@@ -1496,7 +1499,8 @@ crate::state_fields!(State {
     last_hook,
     saved_bits,
     palette_threads,
-    cascade
+    cascade,
+    hook_modules
 } skip {
     help,
     palette_exit

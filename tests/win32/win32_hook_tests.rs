@@ -1,0 +1,562 @@
+//! Hooks of another process's threads: the DLL a hook's procedure is in
+//! is loaded into the hooked process, as Carmen Sandiego USA's launcher
+//! has QT2FIX.DLL loaded into the game (#2429), and goes with the hook.
+//! The programs and the DLL are PE files made with rust-dos-pe's builder,
+//! their code assembled with iced. Each program sets a bit of its exit
+//! code for each check that passes.
+
+use iced_x86::code_asm::*;
+use rust_dos::cpu::{Cpu, HostConsole};
+use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos_pe::{self as pe, Builder, Imp};
+use std::fs;
+use std::path::PathBuf;
+
+const BASE: u32 = 0x40_0000;
+const DLL_BASE: u32 = 0x1000_0000;
+
+const WH_GETMESSAGE: u32 = 3;
+const PM_REMOVE: u32 = 1;
+const PAGE_READWRITE: u32 = 4;
+const FILE_MAP_ALL_ACCESS: u32 = 0xF_001F;
+const MEM_RESERVE: u32 = 0x2000;
+const PAGE_NOACCESS: u32 = 1;
+const INFINITE: u32 = u32::MAX;
+const ERROR_MOD_NOT_FOUND: i32 = 126;
+const ERROR_HOOK_NEEDS_HMOD: i32 = 1428;
+
+/// The messages the hook's procedure gets, whose lParam is the hook: it
+/// does nothing for the first, takes the hook away for the second, and
+/// for the third loads its DLL once more before that.
+const WM_LEAVE: u32 = 0x400;
+const WM_UNHOOK: u32 = 0x401;
+const WM_STAY: u32 = 0x402;
+
+/// What CHILD.EXE exits with, a bit each: the hook's procedure ran once,
+/// in a DLL whose entry point had run once; a message after the hook had
+/// gone came without it; HOOK.DLL was loaded after the first message;
+/// and it was after the second.
+const HOOKED: u32 = 1;
+const UNHOOKED: u32 = 2;
+const LOADED: u32 = 4;
+const STAYED: u32 = 8;
+
+type Asm = Result<(), IcedError>;
+
+/// Where a program's data and imports are, for its code.
+struct Layout {
+    data: u32,
+    names: Vec<&'static str>,
+    iat: Vec<u32>,
+}
+
+impl Layout {
+    fn at(&self, offset: u32) -> u32 {
+        self.data + offset
+    }
+
+    fn var(&self, offset: u32) -> AsmMemoryOperand {
+        dword_ptr(self.at(offset) as u64)
+    }
+
+    /// Call the function `name` with `args`, pushed last first.
+    fn call(&self, a: &mut CodeAssembler, name: &str, args: &[Arg]) -> Asm {
+        for arg in args.iter().rev() {
+            match *arg {
+                Arg::Is(value) => a.push(value as i32)?,
+                Arg::In(offset) => a.push(self.var(offset))?,
+                Arg::At(offset) => a.push(self.at(offset) as i32)?,
+            }
+        }
+        let i = self.names.iter().position(|n| *n == name).unwrap();
+        a.call(dword_ptr(self.iat[i] as u64))
+    }
+}
+
+/// An argument: a value, what is in the data at an offset, or the
+/// address there.
+#[derive(Clone, Copy)]
+enum Arg {
+    Is(u32),
+    In(u32),
+    At(u32),
+}
+use Arg::{At, In, Is};
+
+const KERNEL32: &[&str] = &[
+    "CreateEventA",
+    "CreateFileMappingA",
+    "CreateProcessA",
+    "ExitProcess",
+    "GetCurrentThreadId",
+    "GetExitCodeProcess",
+    "GetLastError",
+    "GetModuleHandleA",
+    "GetProcAddress",
+    "LoadLibraryA",
+    "MapViewOfFile",
+    "SetEvent",
+    "VirtualAlloc",
+    "WaitForSingleObject",
+];
+const USER32: &[&str] = &[
+    "GetMessageA",
+    "PeekMessageA",
+    "PostThreadMessageA",
+    "SetWindowsHookExA",
+    "UnhookWindowsHookEx",
+];
+
+// The programs' data.
+const READY: u32 = 0x00; // the names of the events and the mapping
+const GO: u32 = 0x10;
+const SHARED: u32 = 0x20;
+const DLL: u32 = 0x30;
+const PROC: u32 = 0x40;
+const CHILD: u32 = 0x50;
+const SETTER: u32 = 0x60;
+const READY_EVENT: u32 = 0x80; // handles and results
+const GO_EVENT: u32 = 0x84;
+const VIEW: u32 = 0x88;
+const MODULE: u32 = 0x8C;
+const ADDRESS: u32 = 0x90;
+const HOOK: u32 = 0x94;
+const TID: u32 = 0x98;
+const EXIT: u32 = 0x9C;
+const MSG: u32 = 0xA0;
+const STARTUP: u32 = 0x100;
+const INFO: u32 = 0x150; // the process, the thread and their ids
+
+/// A program with the code `f` makes, which starts with the events and
+/// the mapping made, and the mapping's view at `VIEW`.
+fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Asm) -> Vec<u8> {
+    let mut data = vec![0u8; 0x200];
+    let names: [(u32, &[u8]); 7] = [
+        (READY, b"ready\0"),
+        (GO, b"go\0"),
+        (SHARED, b"shared\0"),
+        (DLL, b"HOOK.DLL\0"),
+        (PROC, b"Proc\0"),
+        (CHILD, b"CHILD.EXE\0"),
+        (SETTER, b"SETTER.EXE\0"),
+    ];
+    for (offset, name) in names {
+        data[offset as usize..][..name.len()].copy_from_slice(name);
+    }
+    data[STARTUP as usize] = 68;
+    let mut b = Builder::exe(BASE);
+    let list = |names: &[&'static str]| names.iter().map(|n| Imp::Name(n)).collect::<Vec<_>>();
+    let (kernel32, user32) = (list(KERNEL32), list(USER32));
+    let iat = b
+        .imports(&[("KERNEL32.DLL", &kernel32), ("USER32.DLL", &user32)])
+        .concat();
+    let flags = pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE;
+    let layout = Layout {
+        data: BASE + b.section(".data", &data, flags),
+        names: [KERNEL32, USER32].concat(),
+        iat,
+    };
+    let l = &layout;
+    let mut a = CodeAssembler::new(32).unwrap();
+    let start = |a: &mut CodeAssembler| -> Asm {
+        for (name, event) in [(READY, READY_EVENT), (GO, GO_EVENT)] {
+            l.call(a, "CreateEventA", &[Is(0), Is(0), Is(0), At(name)])?;
+            a.mov(l.var(event), eax)?;
+        }
+        let mapping = [
+            Is(u32::MAX),
+            Is(0),
+            Is(PAGE_READWRITE),
+            Is(0),
+            Is(0x1000),
+            At(SHARED),
+        ];
+        l.call(a, "CreateFileMappingA", &mapping)?;
+        a.mov(l.var(VIEW), eax)?;
+        let view = [In(VIEW), Is(FILE_MAP_ALL_ACCESS), Is(0), Is(0), Is(0)];
+        l.call(a, "MapViewOfFile", &view)?;
+        a.mov(l.var(VIEW), eax)?;
+        a.xor(ebx, ebx)
+    };
+    start(&mut a).unwrap();
+    f(&mut a, l).unwrap();
+    let rva = b.next_rva();
+    let code = a.assemble((BASE + rva) as u64).unwrap();
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), rva);
+    b.entry(rva);
+    b.build()
+}
+
+/// Set the bits `bits` of EBX if the flags say equal.
+fn check(a: &mut CodeAssembler, bits: u32) -> Asm {
+    let mut no = a.create_label();
+    a.jne(no)?;
+    a.or(ebx, bits as i32)?;
+    a.set_label(&mut no)?;
+    a.nop()
+}
+
+/// HOOK.DLL: its entry point counts DLL_PROCESS_ATTACH, and Proc, a
+/// WH_GETMESSAGE hook's procedure, counts its calls. Proc adds the first
+/// count times 100h and the second one to the message's wParam. Its code
+/// works at any base, where its imports and data are at their RVAs. With
+/// `picky`, its entry point fails at any base but its own.
+fn hook_dll(picky: bool) -> Vec<u8> {
+    let mut b = Builder::dll(DLL_BASE, "HOOK.DLL");
+    let kernel32 = [Imp::Name("GetModuleFileNameA"), Imp::Name("LoadLibraryA")];
+    let iat = b
+        .imports(&[
+            ("KERNEL32.DLL", &kernel32),
+            ("USER32.DLL", &[Imp::Name("UnhookWindowsHookEx")]),
+        ])
+        .concat();
+    let slot = |i: usize| dword_ptr(ebx + (iat[i] - DLL_BASE) as i32);
+    let flags = pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE;
+    let data = b.section(".data", &[0; 0x200], flags) as i32;
+    // The attaches, the calls, a pointer that makes the DLL one that can
+    // be moved, and its path.
+    let (attached, calls, pointer, path) = (data, data + 4, data + 8, data + 0x10);
+    b.reloc(pointer as u32);
+
+    let rva = b.next_rva();
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut base = a.create_label();
+    let mut main = a.create_label();
+    let mut proc = a.create_label();
+    let mut code = || -> Asm {
+        // EBX = the DLL's base: the call pushes the address after it.
+        let mut here = a.create_label();
+        a.set_label(&mut base)?;
+        a.call(here)?;
+        a.set_label(&mut here)?;
+        a.pop(ebx)?;
+        a.sub(ebx, rva as i32 + 5)?;
+        a.ret()?;
+
+        // DllMain(instance, reason, reserved).
+        a.set_label(&mut main)?;
+        let mut done = a.create_label();
+        a.push(ebx)?;
+        a.call(base)?;
+        a.cmp(dword_ptr(esp + 12), 1)?;
+        a.jne(done)?;
+        a.inc(dword_ptr(ebx + attached))?;
+        a.set_label(&mut done)?;
+        a.mov(eax, 1)?;
+        if picky {
+            a.xor(eax, eax)?;
+            a.cmp(ebx, DLL_BASE as i32)?;
+            a.sete(al)?;
+        }
+        a.pop(ebx)?;
+        a.ret_1(12)?;
+
+        // Proc(code, wParam, MSG*).
+        a.set_label(&mut proc)?;
+        let mut unhook = a.create_label();
+        let mut out = a.create_label();
+        a.push(ebx)?;
+        a.push(esi)?;
+        a.call(base)?;
+        a.mov(esi, dword_ptr(esp + 20))?;
+        a.inc(dword_ptr(ebx + calls))?;
+        a.mov(eax, dword_ptr(ebx + attached))?;
+        a.shl(eax, 8)?;
+        a.add(eax, dword_ptr(ebx + calls))?;
+        a.add(dword_ptr(esi + 8), eax)?;
+        a.cmp(dword_ptr(esi + 4), WM_UNHOOK as i32)?;
+        a.je(unhook)?;
+        a.cmp(dword_ptr(esi + 4), WM_STAY as i32)?;
+        a.jne(out)?;
+        a.push(260)?;
+        a.lea(eax, ptr(ebx + path))?;
+        a.push(eax)?;
+        a.push(ebx)?;
+        a.call(slot(0))?;
+        a.lea(eax, ptr(ebx + path))?;
+        a.push(eax)?;
+        a.call(slot(1))?;
+        a.set_label(&mut unhook)?;
+        a.push(dword_ptr(esi + 12))?;
+        a.call(slot(2))?;
+        a.set_label(&mut out)?;
+        a.xor(eax, eax)?;
+        a.pop(esi)?;
+        a.pop(ebx)?;
+        a.ret_1(12)
+    };
+    code().unwrap();
+    let ip = (DLL_BASE + rva) as u64;
+    let options = iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS;
+    let assembled = a.assemble_options(ip, options).unwrap();
+    let at = |label| (assembled.label_ip(&label).unwrap() - DLL_BASE as u64) as u32;
+    let (main, proc) = (at(main), at(proc));
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    let code = assembled.inner.code_buffer;
+    assert_eq!(b.section(".text", &code, flags), rva);
+    b.export(Some("Proc"), 1, proc);
+    b.entry(main);
+    b.build()
+}
+
+/// CHILD.EXE: it keeps HOOK.DLL from its own base, says that its thread
+/// has a message queue, and gets a message. Then it says so, waits until
+/// it may go on, and sends itself another message. The bits it exits
+/// with are above.
+fn child() -> Vec<u8> {
+    program(|a, l| {
+        let reserve = [
+            Is(DLL_BASE),
+            Is(0x1_0000),
+            Is(MEM_RESERVE),
+            Is(PAGE_NOACCESS),
+        ];
+        l.call(a, "VirtualAlloc", &reserve)?;
+        l.call(a, "PeekMessageA", &[At(MSG), Is(0), Is(0), Is(0), Is(0)])?;
+        l.call(a, "SetEvent", &[In(READY_EVENT)])?;
+        l.call(a, "GetMessageA", &[At(MSG), Is(0), Is(0), Is(0)])?;
+        a.cmp(l.var(MSG + 8), 0x101)?;
+        check(a, HOOKED)?;
+        loaded(a, l, LOADED)?;
+        l.call(a, "SetEvent", &[In(READY_EVENT)])?;
+        l.call(a, "WaitForSingleObject", &[In(GO_EVENT), Is(INFINITE)])?;
+        l.call(a, "GetCurrentThreadId", &[])?;
+        a.mov(l.var(TID), eax)?;
+        let post = [In(TID), Is(WM_LEAVE), Is(0), Is(0)];
+        l.call(a, "PostThreadMessageA", &post)?;
+        a.mov(l.var(MSG + 8), -1)?;
+        let peek = [At(MSG), Is(0), Is(0), Is(0), Is(PM_REMOVE)];
+        l.call(a, "PeekMessageA", &peek)?;
+        a.cmp(l.var(MSG + 8), 0)?;
+        check(a, UNHOOKED)?;
+        loaded(a, l, STAYED)?;
+        a.push(ebx)?;
+        l.call(a, "ExitProcess", &[])
+    })
+}
+
+/// Set the bit `bit` of EBX if HOOK.DLL is in the process.
+fn loaded(a: &mut CodeAssembler, l: &Layout, bit: u32) -> Asm {
+    l.call(a, "GetModuleHandleA", &[At(DLL)])?;
+    a.test(eax, eax)?;
+    a.setne(al)?;
+    a.cmp(al, 1)?;
+    check(a, bit)
+}
+
+/// Load HOOK.DLL and find Proc.
+fn find_proc(a: &mut CodeAssembler, l: &Layout) -> Asm {
+    l.call(a, "LoadLibraryA", &[At(DLL)])?;
+    a.mov(l.var(MODULE), eax)?;
+    l.call(a, "GetProcAddress", &[In(MODULE), At(PROC)])?;
+    a.mov(l.var(ADDRESS), eax)
+}
+
+/// Start the program whose name is at `name`.
+fn start(a: &mut CodeAssembler, l: &Layout, name: u32) -> Asm {
+    let none = Is(0);
+    let args = [
+        none,
+        At(name),
+        none,
+        none,
+        none,
+        none,
+        none,
+        none,
+        At(STARTUP),
+        At(INFO),
+    ];
+    l.call(a, "CreateProcessA", &args)
+}
+
+/// SETTER.EXE: it has no window, hooks the thread whose id is in the
+/// mapping, and ends.
+fn setter() -> Vec<u8> {
+    program(|a, l| {
+        find_proc(a, l)?;
+        a.mov(eax, l.var(VIEW))?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.mov(l.var(TID), eax)?;
+        let hook = [Is(WH_GETMESSAGE), In(ADDRESS), In(MODULE), In(TID)];
+        l.call(a, "SetWindowsHookExA", &hook)?;
+        a.test(eax, eax)?;
+        a.setne(al)?;
+        a.movzx(eax, al)?;
+        a.push(eax)?;
+        l.call(a, "ExitProcess", &[])
+    })
+}
+
+/// Wait for CHILD.EXE, then exit with what it did.
+fn exit_as_child(a: &mut CodeAssembler, l: &Layout) -> Asm {
+    l.call(a, "SetEvent", &[In(GO_EVENT)])?;
+    l.call(a, "WaitForSingleObject", &[In(INFO), Is(INFINITE)])?;
+    l.call(a, "GetExitCodeProcess", &[In(INFO), At(EXIT)])?;
+    l.call(a, "ExitProcess", &[In(EXIT)])
+}
+
+/// Starts CHILD.EXE, hooks its thread and sends that the message
+/// `message`. With `unhook`, the hook is taken away from here.
+fn hooks_child(message: u32, unhook: bool) -> Vec<u8> {
+    program(|a, l| {
+        find_proc(a, l)?;
+        start(a, l, CHILD)?;
+        l.call(a, "WaitForSingleObject", &[In(READY_EVENT), Is(INFINITE)])?;
+        let hook = [Is(WH_GETMESSAGE), In(ADDRESS), In(MODULE), In(INFO + 12)];
+        l.call(a, "SetWindowsHookExA", &hook)?;
+        a.mov(l.var(HOOK), eax)?;
+        let post = [In(INFO + 12), Is(message), Is(0), In(HOOK)];
+        l.call(a, "PostThreadMessageA", &post)?;
+        l.call(a, "WaitForSingleObject", &[In(READY_EVENT), Is(INFINITE)])?;
+        if unhook {
+            l.call(a, "UnhookWindowsHookEx", &[In(HOOK)])?;
+        }
+        exit_as_child(a, l)
+    })
+}
+
+/// Run `program` as C:\T.EXE, with CHILD.EXE, SETTER.EXE and HOOK.DLL
+/// next to it, to its end: its exit code. An exception prints a message.
+fn run(test: &str, program: Vec<u8>) -> u32 {
+    run_with(test, program, hook_dll(false))
+}
+
+/// `run` with `dll` as HOOK.DLL.
+fn run_with(test: &str, program: Vec<u8>, dll: Vec<u8>) -> u32 {
+    let dir = PathBuf::from("target/test_win32_hooks").join(test);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let files = [
+        ("T.EXE", program),
+        ("CHILD.EXE", child()),
+        ("SETTER.EXE", setter()),
+        ("HOOK.DLL", dll),
+    ];
+    for (name, bytes) in files {
+        fs::write(dir.join(name), bytes).unwrap();
+    }
+    let mut cpu = Cpu::new(dir);
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    for _ in 0..400 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            let console = cpu.host_console.as_ref().unwrap();
+            let printed = [&console.stdout[..], &console.stderr[..]].concat();
+            assert!(printed.is_empty(), "{}", String::from_utf8_lossy(&printed));
+            return cpu.errorlevel.into();
+        }
+    }
+    let console = cpu.host_console.as_ref().unwrap();
+    let printed = [&console.stdout[..], &console.stderr[..]].concat();
+    panic!("no end: {}", String::from_utf8_lossy(&printed));
+}
+
+/// The procedure of a hook on another process's thread runs in that
+/// process: the DLL is loaded there, away from its base, its entry point
+/// runs, and the procedure is found where the DLL is. When the process
+/// that set the hook takes it away, the DLL goes.
+#[test]
+fn a_hook_of_another_process_has_its_dll_loaded_there() {
+    let code = run("unhooked_by_its_owner", hooks_child(WM_LEAVE, true));
+    assert_eq!(code, HOOKED | UNHOOKED | LOADED);
+}
+
+/// A procedure can take its own hook away, and its DLL stays until it
+/// has returned. Then the DLL goes.
+#[test]
+fn a_hook_that_takes_itself_away_returns_before_its_dll_goes() {
+    let code = run("unhooks_itself", hooks_child(WM_UNHOOK, false));
+    assert_eq!(code & !LOADED, HOOKED | UNHOOKED);
+}
+
+/// The DLL stays when the procedure loaded it once more, as QT2FIX.DLL
+/// does before it takes its hook away: the hook held one reference.
+#[test]
+fn a_hooks_dll_that_loads_itself_again_stays() {
+    let code = run("stays", hooks_child(WM_STAY, false));
+    assert_eq!(code, HOOKED | UNHOOKED | LOADED | STAYED);
+}
+
+/// A hook goes with the process that set it, though no process has a
+/// window: the message comes without it, and the DLL isn't loaded.
+#[test]
+fn a_hook_goes_with_a_process_without_windows() {
+    let t = program(|a, l| {
+        start(a, l, CHILD)?;
+        l.call(a, "WaitForSingleObject", &[In(READY_EVENT), Is(INFINITE)])?;
+        // CHILD.EXE's process handle and thread id are kept in EDI and
+        // ESI while SETTER.EXE starts.
+        a.mov(edi, l.var(INFO))?;
+        a.mov(esi, l.var(INFO + 12))?;
+        a.mov(eax, l.var(VIEW))?;
+        a.mov(dword_ptr(eax), esi)?;
+        start(a, l, SETTER)?;
+        l.call(a, "WaitForSingleObject", &[In(INFO), Is(INFINITE)])?;
+        l.call(a, "GetExitCodeProcess", &[In(INFO), At(EXIT)])?;
+        a.mov(l.var(INFO), edi)?;
+        a.mov(l.var(INFO + 12), esi)?;
+        // SETTER.EXE set its hook, or this exits with 80h.
+        let mut set = a.create_label();
+        a.cmp(l.var(EXIT), 1)?;
+        a.je(set)?;
+        l.call(a, "ExitProcess", &[Is(0x80)])?;
+        a.set_label(&mut set)?;
+        let post = [In(INFO + 12), Is(WM_LEAVE), Is(0), Is(0)];
+        l.call(a, "PostThreadMessageA", &post)?;
+        l.call(a, "WaitForSingleObject", &[In(READY_EVENT), Is(INFINITE)])?;
+        exit_as_child(a, l)
+    });
+    assert_eq!(run("owner_ended", t), UNHOOKED);
+}
+
+/// A hook of another process's thread needs the DLL its procedure is in:
+/// without one, or with a handle that isn't a module's, it isn't set.
+#[test]
+fn a_hook_of_another_process_needs_its_module() {
+    let t = program(|a, l| {
+        find_proc(a, l)?;
+        start(a, l, CHILD)?;
+        l.call(a, "WaitForSingleObject", &[In(READY_EVENT), Is(INFINITE)])?;
+        let errors = [(0, ERROR_HOOK_NEEDS_HMOD), (0x1234, ERROR_MOD_NOT_FOUND)];
+        for (i, (module, error)) in errors.into_iter().enumerate() {
+            let hook = [Is(WH_GETMESSAGE), In(ADDRESS), Is(module), In(INFO + 12)];
+            l.call(a, "SetWindowsHookExA", &hook)?;
+            a.test(eax, eax)?;
+            check(a, 1 << (2 * i))?;
+            l.call(a, "GetLastError", &[])?;
+            a.cmp(eax, error)?;
+            check(a, 2 << (2 * i))?;
+        }
+        let post = [In(INFO + 12), Is(WM_LEAVE), Is(0), Is(0)];
+        l.call(a, "PostThreadMessageA", &post)?;
+        l.call(a, "WaitForSingleObject", &[In(READY_EVENT), Is(INFINITE)])?;
+        l.call(a, "SetEvent", &[In(GO_EVENT)])?;
+        l.call(a, "WaitForSingleObject", &[In(INFO), Is(INFINITE)])?;
+        a.push(ebx)?;
+        l.call(a, "ExitProcess", &[])
+    });
+    assert_eq!(run("no_module", t), 0xF);
+}
+
+/// A hook whose DLL doesn't load in the hooked process isn't called, and
+/// the message comes. HOOK.DLL loads in the program that sets the hook,
+/// at its own base, but its entry point fails in CHILD.EXE.
+#[test]
+fn a_hook_whose_dll_does_not_load_is_passed_over() {
+    let program = hooks_child(WM_LEAVE, true);
+    let code = run_with("does_not_load", program, hook_dll(true));
+    assert_eq!(code, UNHOOKED);
+}
+
+/// The DLL stays between a hook's calls, and the hooked process can end
+/// before the one that set the hook.
+#[test]
+fn a_hooked_process_can_end_before_the_hook_goes() {
+    let code = run("target_ends_first", hooks_child(WM_LEAVE, false));
+    assert_eq!(code, HOOKED | LOADED | STAYED);
+}
