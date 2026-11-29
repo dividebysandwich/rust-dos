@@ -23,7 +23,18 @@ pub fn file(path: &str) -> Option<&'static [u8]> {
 
 #[cfg(test)]
 mod tests {
+    use super::FILES;
     use crate::patch::PatchBank;
+
+    /// Checkouts that share a target directory can share the list that
+    /// `build.rs` writes, so no entry holds the path of one of them.
+    #[test]
+    fn the_list_has_no_path_of_a_checkout() {
+        let list = include_str!(concat!(env!("OUT_DIR"), "/ultrasnd.rs"));
+        let entry = "include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/assets/ultrasnd/";
+        assert_eq!(list.matches("include_bytes!").count(), FILES.len());
+        assert_eq!(list.matches(entry).count(), FILES.len());
+    }
 
     #[test]
     fn every_patch_the_bank_names_is_there() {

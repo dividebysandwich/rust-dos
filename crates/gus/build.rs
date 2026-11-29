@@ -1,5 +1,10 @@
 //! Lists the files of the Ultrasound software built in (`assets/ultrasnd`)
 //! for `src/builtin.rs`, which embeds them.
+//!
+//! The list has no path of this checkout. Checkouts that share a target
+//! directory can share the list too, and the one that wrote it may be
+//! gone. Each entry finds its file through `CARGO_MANIFEST_DIR` when the
+//! crate is compiled, so it reads the files of the checkout being built.
 
 use std::path::{Path, PathBuf};
 
@@ -12,9 +17,11 @@ fn main() {
     collect(&root, &root, &mut files);
     files.sort();
     let mut out = String::from("&[\n");
-    for (dos, host) in &files {
-        let host = host.to_str().expect("asset paths are UTF-8");
-        out.push_str(&format!("    ({:?}, include_bytes!({:?})),\n", dos, host));
+    for (dos, asset) in &files {
+        let asset = format!("/assets/ultrasnd/{asset}");
+        out.push_str(&format!(
+            "    ({dos:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {asset:?}))),\n"
+        ));
     }
     out.push_str("]\n");
     let dest = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("ultrasnd.rs");
@@ -22,8 +29,8 @@ fn main() {
 }
 
 /// Every file under `dir`, as its DOS path from `root` ("MIDI\ACPIANO.PAT")
-/// and its host path.
-fn collect(root: &Path, dir: &Path, files: &mut Vec<(String, PathBuf)>) {
+/// and its path from `root` with forward slashes ("MIDI/ACPIANO.PAT").
+fn collect(root: &Path, dir: &Path, files: &mut Vec<(String, String)>) {
     let entries = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {}", dir.display(), e));
     for entry in entries {
         let path = entry.unwrap().path();
@@ -31,13 +38,13 @@ fn collect(root: &Path, dir: &Path, files: &mut Vec<(String, PathBuf)>) {
             collect(root, &path, files);
             continue;
         }
-        let dos = path
+        let asset = path
             .strip_prefix(root)
             .unwrap()
             .components()
-            .map(|c| c.as_os_str().to_str().expect("asset names are ASCII").to_ascii_uppercase())
+            .map(|c| c.as_os_str().to_str().expect("asset names are ASCII"))
             .collect::<Vec<_>>()
-            .join("\\");
-        files.push((dos, path));
+            .join("/");
+        files.push((asset.to_ascii_uppercase().replace('/', "\\"), asset));
     }
 }
