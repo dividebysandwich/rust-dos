@@ -15,7 +15,7 @@
 use iced_x86::{CpuidFeature, Instruction, Mnemonic, OpKind, Register};
 
 use super::operand::{effective_offset, mem_operand, mem_operand_at, mem_seg};
-use crate::cpu::{Access, CR0_EM, CR0_TS, Cpu, CpuResult, FPU_TAG_EMPTY, FPU_TAG_VALID, Fault};
+use crate::cpu::{Access, CR0_EM, CR0_TS, Cpu, CpuResult, Fault, FpuTags};
 
 /// What a write to MMn puts in bits 64 to 79 of the FPU register.
 const MMX_EXPONENT: u128 = 0xFFFF << 64;
@@ -30,7 +30,7 @@ pub fn mmx(cpu: &mut Cpu, instr: &Instruction) -> CpuResult {
     use Mnemonic::*;
     let mnemonic = instr.mnemonic();
     if mnemonic == Emms {
-        cpu.fpu_tags = [FPU_TAG_EMPTY; 8];
+        cpu.fpu_tags = FpuTags::EMPTY;
         return Ok(());
     }
     if matches!(mnemonic, Movd | Movq) {
@@ -268,10 +268,10 @@ pub(super) fn require_mmx_state(cpu: &Cpu) -> CpuResult {
 }
 
 /// What every MMX instruction but EMMS does to the FPU: top of stack 0,
-/// all registers valid.
+/// all registers valid (some may have no double, see `FpuTags`).
 pub(super) fn enter_mmx(cpu: &mut Cpu) {
     cpu.fpu_top = 0;
-    cpu.fpu_tags = [FPU_TAG_VALID; 8];
+    cpu.fpu_tags = FpuTags::MMX;
 }
 
 /// All ones where `c` holds, for a lane the caller masks.

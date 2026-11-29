@@ -598,10 +598,25 @@ and back to Rust's after it. PINSRW, MASKMOVQ, LDMXCSR and STMXCSR go
 through their handlers, and so does everything on ARM64 hosts.
 
 An MMX register is the significand of an FPU register, and a write gives
-the register its 80 bits and the double they come to, as `mmx::set_mm`
-does. Each instruction starts with a `SimdGuard`, which leaves CR0's EM
+the register its 80 bits, as `mmx::set_mm` does, but not the double they
+come to, which hardly any x87 instruction reads. The tags MMX
+instructions set (`FPU_TAG_MMX`, which reads as valid outside the
+translated code) say that a double may be missing, and an x87
+instruction's `FpuGuard` leaves such a register to the handler, as it
+does an empty one. The guard's way out makes all the missing doubles
+first, so the x87 code after it finds them. `Cpu::fpu_set_tag`, with
+which FLDENV and FRSTOR make registers valid again that MMX wrote before
+an EMMS, makes theirs too, and the emulator's own code works one out from
+the 80 bits where it reads it (`FpuRegs::get_f64`).
+
+Each instruction starts with a `SimdGuard`, which leaves CR0's EM
 and TS, CR4's OSFXSR clear and an MMX register whose 80 bits the FPU left
-to be made from its double (`f80::FpuRegs`) to the handler. A memory
+to be made from its double (`f80::FpuRegs`) to the handler. Within a
+block, the code doesn't repeat the checks and stores of the tags, the
+stack top, and a register's exponent and stale byte that already hold
+(`MmxKnown`); an x87 instruction, EMMS or a handler between instructions
+makes it do them again. The state in the CPU is up to date after every
+instruction, so a fault needs nothing written back. A memory
 operand of 8 or 16 bytes is read and written by the code where it is
 plain RAM within a page (written, without code in its block of RAM),
 else by the handler; a 16-byte operand that must be aligned and isn't

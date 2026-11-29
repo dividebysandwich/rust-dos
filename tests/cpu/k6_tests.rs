@@ -352,7 +352,7 @@ fn three_dnow_arithmetic() {
         let at = DATA + 0x800 + 8 * i as u32;
         assert_eq!((rig.read32(at), rig.read32(at + 4)), (lo, hi), "case {i}: {:08X?}", ops[i]);
     }
-    assert_eq!(rig.cpu.fpu_tags, [FPU_TAG_EMPTY; 8], "FEMMS empties the tags");
+    assert_eq!(rig.cpu.fpu_tags.get(), [FPU_TAG_EMPTY; 8], "FEMMS empties the tags");
 }
 
 /// The manual's division: a/b to 24 bits with PFRCP, PFRCPIT1, PFRCPIT2

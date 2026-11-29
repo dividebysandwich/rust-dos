@@ -458,7 +458,7 @@ pub fn clearfp(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 pub fn fpreset(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let sw = cpu.fpu_status_word();
     crate::instructions::fpu::control::set_status_word(cpu, sw & !0xB8FF);
-    cpu.fpu_tags = [crate::cpu::FPU_TAG_EMPTY; 8];
+    cpu.fpu_tags = crate::cpu::FpuTags::EMPTY;
     cpu.fpu_control = 0x027F;
     Some(0)
 }

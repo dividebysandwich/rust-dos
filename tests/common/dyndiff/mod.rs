@@ -51,7 +51,7 @@ impl State {
             exceptions: cpu.exceptions,
             fpu: (
                 std::array::from_fn(|i| cpu.fpu_reg(i).st),
-                cpu.fpu_tags,
+                cpu.fpu_tags.get(),
                 cpu.fpu_top,
                 cpu.get_fpu_flags().bits(),
                 cpu.fpu_control,

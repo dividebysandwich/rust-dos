@@ -1355,6 +1355,10 @@ jit_fn! {
     }
 }
 
+/// `jit_fpu_reg_op`'s number for an `FpuGuard` that leaves its instruction
+/// to the handler.
+pub const MAKE_DOUBLES: u32 = 12;
+
 /// Run a piece of an FPU instruction's handler for translated code: a
 /// panic in it resumes in the execution loop, as `jit_fallback`'s does.
 fn fpu_helper<R: Default>(cpu: *mut Cpu, ctx: *mut JitCtx, f: impl FnOnce(&mut Cpu) -> R) -> R {
@@ -1376,7 +1380,8 @@ jit_fn! {
     /// `Uop::FLoad80` (2, from RAM at `arg`), `Uop::FToX80` (3, `desc`'s
     /// low bits the part, which it returns), `Uop::FSqrt` (4),
     /// `Uop::FToSingle` (5, which returns the single), `Uop::FRndint` (6),
-    /// `Uop::FAbs` (7) and `Uop::FTrig` (8 to 11, `FTrigOp::reg_op`).
+    /// `Uop::FAbs` (7), `Uop::FTrig` (8 to 11, `FTrigOp::reg_op`), and
+    /// making the doubles MMX writes left out (`MAKE_DOUBLES`).
     fn jit_fpu_reg_op(cpu: *mut Cpu, ctx: *mut JitCtx, desc: u32, arg: u32) -> u32 {
         use crate::instructions::fpu::arithmetic;
         let (dst, a, b) = ((desc & 7) as usize, (desc >> 4 & 7) as usize, (desc >> 8 & 7) as usize);
@@ -1408,6 +1413,10 @@ jit_fn! {
             }
             7 => {
                 arithmetic::fabs(cpu);
+                0
+            }
+            MAKE_DOUBLES => {
+                cpu.fpu_make_doubles();
                 0
             }
             8..=11 => {

@@ -1,5 +1,5 @@
 use iced_x86::{Instruction, OpKind, Register};
-use crate::cpu::{Cpu, FPU_TAG_EMPTY, FPU_TAG_VALID, FpuFlags};
+use crate::cpu::{Cpu, FPU_TAG_EMPTY, FPU_TAG_VALID, FpuFlags, FpuTags};
 use crate::f80::F80;
 use crate::instructions::utils::calculate_addr;
 
@@ -14,7 +14,7 @@ pub fn fninit(cpu: &mut Cpu) {
     // Reset FPU status registers here.
     cpu.set_fpu_flags(FpuFlags::empty());
     // Clear stack
-    cpu.fpu_tags = [FPU_TAG_EMPTY; 8];
+    cpu.fpu_tags = FpuTags::EMPTY;
 }
 
 // FNCLEX: Clear FPU Exceptions
@@ -63,7 +63,7 @@ pub fn ffree(cpu: &mut Cpu, instr: &Instruction) {
     let phys_idx = cpu.fpu_get_phys_index(reg_offset);
     
     // Mark as EMPTY
-    cpu.fpu_tags[phys_idx] = crate::cpu::FPU_TAG_EMPTY;
+    cpu.fpu_tags.set_empty(phys_idx);
 }
 
 // FINCSTP: Increment Stack Top Pointer
@@ -155,9 +155,9 @@ fn load_env(cpu: &mut Cpu, addr: usize, size: usize) {
 
 /// Load the tag word `tag_word` gives: empty or not, per register.
 fn set_tag_word(cpu: &mut Cpu, tag_word: u16) {
-    for (i, t) in cpu.fpu_tags.iter_mut().enumerate() {
+    for i in 0..8 {
         let tag = (tag_word >> (i * 2)) & 0x03;
-        *t = if tag == 0b11 { FPU_TAG_EMPTY } else { FPU_TAG_VALID };
+        cpu.fpu_set_tag(i, if tag == 0b11 { FPU_TAG_EMPTY } else { FPU_TAG_VALID });
     }
 }
 
