@@ -3182,6 +3182,47 @@ fn a_translated_rep_stos_over_the_rest_of_its_block_leaves_after_it() {
 }
 
 #[test]
+fn rep_movs_and_stos_of_no_elements_run_in_translated_code() {
+    // Eight REP MOVSD and REP STOSD a pass, all with ECX 0, which go from
+    // their start to their end: nothing is moved, ESI and EDI stay, and
+    // the INC after them runs.
+    const PASSES: u32 = 1000;
+    let (mut a, mut b) = twins(|rig| {
+        rig.write32(DATA, 0x1234_5678);
+        rig.write32(DATA + 0x1000, 0x9ABC_DEF0);
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut top = a.create_label();
+            a.mov(esi, DATA)?;
+            a.mov(edi, DATA + 0x1000)?;
+            a.mov(eax, 0x5555_AAAAu32)?;
+            a.xor(ecx, ecx)?;
+            a.xor(ebx, ebx)?;
+            a.mov(ebp, PASSES)?;
+            a.set_label(&mut top)?;
+            for _ in 0..4 {
+                a.rep().movsd()?;
+                a.rep().stosd()?;
+            }
+            a.inc(ebx)?;
+            a.dec(ebp)?;
+            a.jnz(top)?;
+            a.hlt()
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!((b.cpu.ebx(), b.cpu.ecx()), (PASSES, 0));
+    assert_eq!((b.cpu.esi(), b.cpu.edi()), (DATA, DATA + 0x1000));
+    assert_eq!((b.read32(DATA), b.read32(DATA + 0x1000)), (0x1234_5678, 0x9ABC_DEF0));
+    if AVAILABLE {
+        use iced_x86::Mnemonic::{Movsd, Stosd};
+        assert_eq!((handled(&b, Movsd), handled(&b, Stosd)), (0, 0));
+        // Three of a pass's 11 instructions aren't REPs, so more than that
+        // in translated code (6 a pass here) has REPs among them.
+        assert!(stats.executed > 6 * PASSES as u64, "{:?}", stats);
+    }
+}
+
+#[test]
 fn translated_rep_movs_and_stos_reach_the_video_memory() {
     // REP STOSB and MOVSD into the video memory (chained, at A0000h as
     // mode 13h has it), and REP MOVSB back out of it into RAM, a few
