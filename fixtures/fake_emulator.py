@@ -15,6 +15,7 @@ import pathlib
 import socketserver
 import struct
 import sys
+import threading
 import time
 import zlib
 
@@ -166,6 +167,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
 
 def main(faults, args):
     """Start as the emulator does, and say where the server listens."""
+    # A test that is stopped can't leave this process behind.
+    end = threading.Timer(60, os._exit, (4,))
+    end.daemon = True
+    end.start()
     Fake.faults = json.loads(faults)
     Fake.args = args
     if "run_file" in Fake.faults:

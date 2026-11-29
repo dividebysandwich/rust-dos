@@ -47,7 +47,7 @@ GAME.EXE
 """
 
 
-png = load("fake_emulator").png
+png, chunk = (getattr(load("fake_emulator"), name) for name in ("png", "chunk"))
 
 
 class Tools(unittest.TestCase):
@@ -243,6 +243,33 @@ class Run(Tools):
 
     def test_a_warning_about_the_configuration_stops_the_run(self):
         self.incomplete("the emulator warns", warning=True)
+
+    def test_a_renderer_that_is_not_there_stops_the_run(self):
+        self.plan["setups"]["gl"]["renderer"][0] = "video.nothing"
+        self.incomplete("there is no video.nothing")
+
+    def test_an_emulator_that_ended_is_not_asked(self):
+        child = mock.Mock()
+        child.poll.return_value = 3
+        with self.assertRaisesRegex(self.run.Incomplete, "ended by itself"):
+            self.run.Server(child, "", float("inf")).left()
+
+    def test_odd_replies_stop_the_run(self):
+        ask = self.run.Server.ask
+        for path, value, why in (
+            ("/api/status", {"icount": "5"}, "the status has no time"),
+            ("/api/memory?addr=phys:417&len=1&format=json", {"hex": "6"}, "can't be read"),
+        ):
+
+            def odd(server, method, asked, *rest, path=path, value=value, **keys):
+                reply = ask(server, method, asked, *rest, **keys)
+                if method == "GET" and asked == path:
+                    reply.update(value)
+                return reply
+
+            with self.subTest(path=path), mock.patch.object(self.run.Server, "ask", odd):
+                self.incomplete(why)
+                os.rename(self.root / "work" / "a", self.root / f"old-{len(value)}-{why[:3]}")
 
     def test_an_emulator_that_ends_early_stops_the_run(self):
         self.incomplete("", exit_at=2)
@@ -495,6 +522,41 @@ class Run(Tools):
         with mock.patch.object(self.run.Server, "ask", odd):
             self.incomplete("didn't quit when asked")
 
+    def test_a_files_json_with_mistakes_is_refused(self):
+        game = self.files["args"]["game"]
+        for files, why in (
+            ({"args": []}, "args in files.json isn't an object"),
+            ({"args": {"game": {"GAME.EXE": "0"}}}, "isn't an XXH3-128 or null"),
+            ({"args": {"game": ["GAME.EXE"]}}, "game in files.json isn't an object"),
+            ({"args": {"game": game, "disc": {".": None}}}, "--arg disc=PATH is missing"),
+            ({"args": {"game": game}, "glide": {"X.OVL": None}}, "isn't a Glide overlay"),
+        ):
+            with self.subTest(why=why):
+                self.files = files
+                self.refused(why)
+
+    def test_a_path_in_an_argument_that_is_a_file_is_refused(self):
+        options = {"how": "read-only", "options": "cdrom"}
+        self.plan["drives"]["D"] = {"arg": "disc", **options}
+        self.arguments["disc"] = self.root / "disc.iso"
+        self.files["args"]["disc"] = {"X": None}
+        self.refused("--arg disc isn't a folder")
+
+    def test_a_quote_in_a_path_is_refused(self):
+        for path in ('a"b', "a\nb"):
+            with self.assertRaisesRegex(self.run.Refused, "has a quote"):
+                self.run.quoted(path)
+
+    def test_an_emulator_that_is_not_there_is_refused(self):
+        self.refused("isn't a file", exe="none")
+
+    def test_a_work_folder_that_is_not_there_is_refused(self):
+        self.refused("isn't a folder", extra=("--work", str(self.root / "none")))
+
+    def test_a_setup_without_a_configuration_is_refused(self):
+        self.plan["setups"]["other"] = self.plan["setups"]["gl"]
+        self.refused("other.conf is missing", extra=("--setup", "other"))
+
     def test_a_work_folder_in_a_checkout_is_refused(self):
         (self.root / ".git").write_text("gitdir: elsewhere", encoding="utf-8")
         self.refused("is in the checkout")
@@ -537,6 +599,15 @@ class Run(Tools):
             code, text = self.call(self.compare, ["--table", str(folder)])
             self.assertEqual(code, 21, text)
 
+    def test_a_rename_never_replaces_a_folder(self):
+        old, new = self.root / "work" / "run", self.root / "work" / "a"
+        old.mkdir()
+        new.mkdir()
+        with mock.patch.object(self.run.time, "sleep"):
+            with self.assertRaisesRegex(self.run.Incomplete, " exists$"):
+                self.run.rename(old, new)
+        self.assertTrue(old.is_dir() and new.is_dir())
+
     def test_a_missing_xxhash_is_named(self):
         with mock.patch.dict(sys.modules, {"xxhash": None}):
             self.refused("python -m pip install xxhash")
@@ -563,12 +634,25 @@ class Run(Tools):
             (stops({"ms": 0}), "stop 0 isn't"),
             (stops({"ms": 5}, {"ms": 5}), "stop 5 isn't a number after 5"),
             (stops({"ms": 5, "break": spot}), "either ms or break"),
+            (stops({"break": {**spot, "code": "558b"}}), "code isn't upper case hex"),
+            (stops({"break": {**spot, "host_s": 0}}), "host_s isn't a number"),
             (stops({"break": {**spot, "lin": 5}}), "lin isn't"),
             (stops({"ms": 5, "shot": "../a"}), "isn't a new name"),
             (stops({"ms": 5, "shot": "a"}, {"ms": 6, "shot": "a"}), "isn't a new name"),
             (stops({"ms": 5, "input": [{}]}), "the last stop has input"),
             (stops({"ms": 5, "input": key}, {"ms": 6}), "can't press Caps Lock"),
             (stops({"ms": 5, "input": code}, {"ms": 6}), "can't use scancode"),
+            (stops({"ms": 5, "input": {}}, {"ms": 6}), "isn't a list of events"),
+            (stops(5), "a stop isn't an object"),
+            (lambda plan: plan.update(setups={}), "no setup 'gl'"),
+            (lambda plan: plan.update(answers=[]), "answers isn't an object"),
+            (lambda plan: plan["drives"].update({"DD": {}}), "isn't a letter"),
+            (lambda plan: plan["drives"]["C"].update(arg="Game"), "arg isn't a name"),
+            (lambda plan: plan["drives"]["C"].update(arg="awe32rom"), "is a ROM's"),
+            (lambda plan: plan["setups"].update({"GL": {}}), "'GL' isn't a name"),
+            (lambda plan: plan["setups"]["gl"].update(toadforce_gl=1), "isn't a bool"),
+            (lambda plan: plan["setups"]["gl"].update(renderer="x"), "[PATH, VALUE]"),
+            (lambda plan: plan["answers"].update({"/api/stats": []}), "has no paths"),
         ):
             with self.subTest(why=why):
                 self.plan, saved = json.loads(json.dumps(self.plan)), self.plan
@@ -670,6 +754,11 @@ class Glide(Tools):
 
         with mock.patch.object(self.run, "check_inputs", changed):
             self.incomplete("GLIDE2X.OVL is ", card="voodoo1")
+
+    def test_an_unknown_folder_of_the_emulator_stops_the_run(self):
+        self.files["glide"] = {"GLIDE2X.OVL": None}
+        with mock.patch.object(self.run, "emulator_folder", return_value=None):
+            self.incomplete("own folder is unknown", card="voodoo1")
 
     def test_a_portable_emulator_has_its_own_folder(self):
         (self.root / "main" / "rust-dos.conf").write_text("", encoding="utf-8")
@@ -950,6 +1039,7 @@ class Pictures(unittest.TestCase):
             "is cut off": good[:-6],
             "has a wrong CRC": good[:20] + b"\x09" + good[21:],
             "something after its end": good + b"x",
+            "has the wrong end": good[:-12] + chunk(b"IDAT", b"x") + good[-12:],
             "plain 8-bit RGBA": png(1, 1, bytes([0, 1, 2, 3]), form=(8, 2, 0, 0, 0)),
             "has the wrong length": png(1, 2, bytes([0, 1, 2, 3, 4])),
             "unknown filter 5": png(1, 1, bytes([5, 1, 2, 3, 4])),
@@ -958,6 +1048,9 @@ class Pictures(unittest.TestCase):
             with self.subTest(why=why):
                 with self.assertRaisesRegex(self.compare.NotComparable, re.escape(why)):
                     self.compare.decode_png(data)
+        # Cut inside the data, whose chunk says that more follows.
+        with self.assertRaisesRegex(self.compare.NotComparable, "is cut off"):
+            self.compare.decode_png(good[:50])
         interlaced = png(1, 1, bytes([0, 1, 2, 3, 4]), form=(8, 6, 0, 0, 1))
         with self.assertRaises(self.compare.NotComparable):
             self.compare.decode_png(interlaced)
@@ -971,6 +1064,43 @@ class Pictures(unittest.TestCase):
         one, other = (2, 1, bytes(8)), (2, 1, bytes(7) + b"\x05")
         found = self.compare.compare_pictures(one, other)
         self.assertEqual(found, "1 pixels, by up to 5 in a channel")
+
+
+class Workflow(unittest.TestCase):
+    """The path filter of CI's Rust workflow, by GitHub's rules as this
+    test knows them: the last pattern that matches a file decides, and
+    `*` doesn't match a slash. It isn't GitHub's own code."""
+
+    def test_which_changes_to_the_fixtures_run_it(self):
+        workflow = HERE.parent / ".github" / "workflows" / "rust.yml"
+        text = workflow.read_text("utf-8")
+        paths = text.split("  pull_request:\n", 1)[1].split("    paths:\n", 1)[1]
+        patterns = []
+        for line in paths.splitlines():
+            found = re.fullmatch(r'      - "(.+)"', line)
+            if not found:
+                break
+            patterns.append(found[1])
+        self.assertIn("!fixtures/**", patterns)
+
+        def runs(name):
+            included = False
+            for pattern in patterns:
+                rule = re.escape(pattern.lstrip("!")).replace(r"\*\*", ".*")
+                if re.fullmatch(rule.replace(r"\*", "[^/]*"), name):
+                    included = not pattern.startswith("!")
+            return included
+
+        own = [path.name for path in HERE.iterdir() if path.is_file()]
+        self.assertIn("requirements.txt", own)
+        for name in own:
+            with self.subTest(name=name):
+                self.assertTrue(runs(f"fixtures/{name}"))
+        for name in ("alice/run.conf", "alice/prep.py", "glquake/files.json"):
+            with self.subTest(name=name):
+                self.assertFalse(runs(f"fixtures/{name}"))
+        self.assertTrue(runs("src/main.rs"))
+        self.assertFalse(runs("docs/test-resources.md"))
 
 
 class Started(unittest.TestCase):
