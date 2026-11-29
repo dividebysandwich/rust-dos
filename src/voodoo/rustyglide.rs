@@ -9,7 +9,11 @@ use rustyglide_core::{DrawVertex, combine::Combine, command::*, types::*};
 use rustyglide_wgpu::{Gpu, Renderer};
 use std::collections::HashMap;
 
+mod scanout;
+
 type TextureLevels = Vec<(u32, u32, Vec<u8>)>;
+type ScanoutKey = (mirror::Scanout, u64, Vec<(u32, u64)>);
+type BufferImages = HashMap<u32, ((u32, u32), Vec<u8>)>;
 
 pub struct Backend {
     gpu: Gpu,
@@ -22,6 +26,13 @@ pub struct Backend {
     textures: HashMap<u32, (u32, u32)>,
     uploads: HashMap<u32, TextureLevels>,
     clut: [u32; 33],
+    scale: u32,
+    presented: Option<((usize, u64), [u32; 33])>,
+    pub readbacks: u64,
+    scanout: Option<mirror::Scanout>,
+    composer: scanout::ScanoutComposer,
+    composed: Option<ScanoutKey>,
+    scanout_buffers: BufferImages,
 }
 
 fn texture_scale(decoded: (u32, u32), first_level: i32) -> [f32; 2] {
@@ -80,15 +91,9 @@ fn color_combine(cp: u32, alpha: bool) -> Result<u32, String> {
     let factor = ((cp >> (10 + shift)) & 7) | if bit(cp, 13 + shift) { 0 } else { 8 };
     let local = if alpha { (cp >> 5) & 3 } else { (cp >> 4) & 1 };
     let other = (cp >> if alpha { 2 } else { 0 }) & 3;
-    if local > 2 || other > 2 {
-        return Err("unsupported W/zero color source".into());
-    }
     Ok(f | factor << 5 | local << 9 | other << 11 | ((cp >> (16 + shift)) & 1) << 13)
 }
 fn texture_combine(mode: u32) -> Result<u32, String> {
-    if (mode >> 14) & 7 == 4 || (mode >> 23) & 7 == 4 {
-        return Err("detail texture factors are not supported".into());
-    }
     let rgb = function(bit(mode, 12), bit(mode, 13), (mode >> 18) & 3)?;
     let a = function(
         bit(mode, 21),
@@ -121,20 +126,58 @@ impl Backend {
             textures: HashMap::new(),
             uploads: HashMap::new(),
             clut: [0; 33],
+            scale: 1,
+            presented: None,
+            readbacks: 0,
+            scanout: None,
+            composer: scanout::ScanoutComposer::new(),
+            composed: None,
+            scanout_buffers: HashMap::new(),
         })
     }
+    /// Drop pictures whose command stream was interrupted by fallback.
+    pub fn invalidate(&mut self) {
+        self.renderer = None;
+        self.scanout = None;
+        self.composer = scanout::ScanoutComposer::new();
+        self.composed = None;
+        self.scanout_buffers.clear();
+        self.presented = None;
+        self.textures.clear();
+        self.uploads.clear();
+    }
+
+    /// The host replaced the displayed card picture with another source.
+    pub fn invalidate_presentation(&mut self) {
+        self.composer.invalidate_presentation();
+        self.presented = None;
+        self.composed = None;
+    }
+
+    pub fn set_scale(&mut self, scale: u32) {
+        let scale = scale.clamp(1, 8);
+        if self.scale != scale {
+            self.scale = scale;
+            self.invalidate();
+        }
+    }
+
     fn buffer(&self, dest: u32) -> Result<Buffer, String> {
+        self.target(dest)?;
+        Ok(Buffer::Front)
+    }
+
+    fn target(&self, dest: u32) -> Result<Command, String> {
         let index = self
             .buffers
             .iter()
             .position(|&at| at == dest)
             .ok_or_else(|| format!("unknown color buffer {dest:#x}"))?;
-        Ok(if index == self.front {
-            Buffer::Front
-        } else {
-            Buffer::Back
+        Ok(Command::SelectTarget {
+            index: Some(index as u32),
         })
     }
+
     fn upload_pixels(
         &self,
         dest: Option<u32>,
@@ -143,7 +186,7 @@ impl Backend {
     ) -> Result<Command, String> {
         let mut state = ShaderState::zeroed();
         let size = self.renderer.as_ref().ok_or("pixels before layout")?.size();
-        state.screen = [size.0 as f32, size.1 as f32, 0.0, 0.0];
+        state.screen = [size.0 as f32, size.1 as f32, self.scale as f32, 0.0];
         state.flags[0] = if dest.is_none() { flag::LFB_DEPTH } else { 0 };
         Ok(Command::LfbWrite {
             buffer: self.buffer(dest.unwrap_or(self.buffers[0]))?,
@@ -160,29 +203,42 @@ impl Backend {
         })
     }
     pub fn run(&mut self, frame: mirror::Frame) -> Result<(), String> {
-        if frame.scanout.is_some() {
-            return Err("Banshee/Voodoo3 scanout is not supported by rustyglide".into());
-        }
+        self.scanout = frame.scanout.map(|s| *s);
         self.clut = frame.clut;
         let mut commands = Vec::new();
         for cmd in frame.commands {
             match cmd {
                 M::Resync(snapshot) => {
-                    if snapshot.layout.color.len() != 2 {
+                    if snapshot.layout.color.len() > 8 {
                         return Err(format!(
-                            "rustyglide requires two color buffers, got {}",
+                            "unsupported color buffer count {}",
                             snapshot.layout.color.len()
                         ));
                     }
+                    // Desktop-only Banshee scanout can have no 3D targets.
+                    // Its Memory commands still feed the video processor.
+                    if snapshot.layout.color.is_empty() {
+                        self.renderer = None;
+                        self.buffers.clear();
+                        self.presented = None;
+                        self.composed = None;
+                        self.scanout_buffers.clear();
+                        commands.clear();
+                        continue;
+                    }
                     self.renderer = Some(
-                        Renderer::new(
+                        Renderer::with_color_buffers(
                             &self.gpu,
                             None,
                             (snapshot.layout.width, snapshot.layout.height),
-                            1,
+                            self.scale,
+                            snapshot.layout.color.len() as u32,
                         )
                         .map_err(|e| e.to_string())?,
                     );
+                    self.presented = None;
+                    self.composed = None;
+                    self.scanout_buffers.clear();
                     self.buffers = snapshot.layout.color;
                     self.front = 0;
                     // Resync replaces buffers, not the mirror's texture
@@ -202,11 +258,16 @@ impl Backend {
                         height: snapshot.layout.height,
                     };
                     for (i, pixels) in snapshot.color.iter().enumerate() {
+                        commands.push(self.target(self.buffers[i])?);
                         commands.push(self.upload_pixels(Some(self.buffers[i]), rect, pixels)?);
                     }
                     if let Some(aux) = snapshot.aux {
+                        commands.push(self.target(self.buffers[0])?);
                         commands.push(self.upload_pixels(None, rect, &aux)?);
                     }
+                }
+                M::Memory { size, at, bytes } => {
+                    self.composer.write(size, at, &bytes)?;
                 }
                 M::Texture(texture) => {
                     let levels: Vec<_> = texture
@@ -240,26 +301,27 @@ impl Backend {
                     self.uploads.remove(&id);
                     commands.push(Command::DestroyTexture(id));
                 }
-                M::Pixels(p) => commands.push(self.upload_pixels(
-                    p.dest,
-                    Rect {
-                        x: p.x,
-                        y: p.y,
-                        width: p.values.len() as u32,
-                        height: 1,
-                    },
-                    &p.values,
-                )?),
+                M::Pixels(p) => {
+                    commands.push(self.target(p.dest.unwrap_or(self.buffers[0]))?);
+                    commands.push(self.upload_pixels(
+                        p.dest,
+                        Rect {
+                            x: p.x,
+                            y: p.y,
+                            width: p.values.len() as u32,
+                            height: 1,
+                        },
+                        &p.values,
+                    )?);
+                }
                 M::Fill(f) => {
+                    commands.push(self.target(f.dest)?);
                     let rect = Rect {
                         x: f.rect[0],
                         y: f.rect[2],
                         width: f.rect[1] - f.rect[0],
                         height: f.rect[3] - f.rect[2],
                     };
-                    if f.alpha_planes {
-                        return Err("alpha-plane fastfill not implemented".into());
-                    }
                     commands.push(Command::Clear {
                         buffer: self.buffer(f.dest)?,
                         rect,
@@ -284,6 +346,7 @@ impl Backend {
                 M::Draw(draw) => {
                     self.draws += 1;
                     self.vertices += draw.vertices.len();
+                    commands.push(self.target(draw.state.dest)?);
                     commands.push(self.draw(*draw)?);
                 }
                 other => {
@@ -300,12 +363,14 @@ impl Backend {
                 .position(|&at| at == front)
                 .ok_or("unknown scanout buffer")?;
             if index != self.front {
-                commands.push(Command::Swap { interval: 0 });
+                commands.push(Command::SelectFront {
+                    index: index as u32,
+                });
                 self.front = index;
             }
         }
         if let Some(renderer) = &mut self.renderer {
-            renderer.execute(commands);
+            renderer.try_execute(commands).map_err(|e| e.to_string())?;
         }
         Ok(())
     }
@@ -313,26 +378,59 @@ impl Backend {
         let s = draw.state;
         let (cp, fb, am) = (s.fbz_color_path, s.fbz_mode, s.alpha_mode);
         validate_fog(s.fog_mode)?;
-        if bit(fb, 1) && bit(s.chroma_range, 28) {
-            return Err("chroma range tests are not supported".into());
+        if s.send_config.is_some() && s.tmu[0].is_some() {
+            return Err("TMU configuration output requires software rendering".into());
         }
-        if bit(fb, 2) || bit(fb, 13) || bit(fb, 18) || bit(fb, 20) || bit(fb, 21) {
+        let destination_dither = bit(fb, 19) && bit(fb, 8) && bit(am, 4);
+        if bit(fb, 2) && !bit(fb, 12) {
             return Err(format!("unsupported pixel mode fb={fb:#x} cp={cp:#x}"));
         }
         let size = self.renderer.as_ref().ok_or("draw before layout")?.size();
         let mut state = ShaderState::zeroed();
         state.combine[0] = color_combine(cp, false)?;
         state.combine[1] = color_combine(cp, true)?;
-        let local_constant = bit(cp, 4) || (cp >> 5) & 3 == 1 || bit(cp, 7);
-        let other_constant = cp & 3 == 2 || (cp >> 2) & 3 == 2;
-        if local_constant && other_constant && s.color0 != s.color1 {
-            return Err("distinct local and other constants need a core extension".into());
-        }
-        state.constant = rgba(if other_constant { s.color1 } else { s.color0 });
+        state.constant = rgba(s.color0);
+        state.other_constant = rgba(s.color1);
+        state.raster = [
+            s.chroma_range & 0xffffff,
+            (s.chroma_range >> 24) & 15,
+            s.stipple,
+            s.yorigin | if bit(fb, 17) { 1 << 31 } else { 0 },
+        ];
         state.fog_color = rgba(s.fog_color);
-        state.screen = [size.0 as f32, size.1 as f32, 0.0, 0.0];
+        state.screen = [size.0 as f32, size.1 as f32, self.scale as f32, 0.0];
         state.flags[0] = flag::EXPLICIT_FOG_DELTA
-            | if self.accurate { 128 } else { 0 }
+            | flag::EXPLICIT_TEXTURE
+            | if bit(fb, 2) { flag::PATTERN_STIPPLE } else { 0 }
+            | if bit(fb, 13) { flag::ALPHA_MASK } else { 0 }
+            | if bit(s.chroma_range, 28) {
+                flag::CHROMA_RANGE
+            } else {
+                0
+            }
+            | if bit(cp, 28) { flag::CLAMP_ITERANTS } else { 0 }
+            | if s.aux && bit(fb, 18) {
+                flag::AUX_ALPHA
+            } else {
+                0
+            }
+            | if s.aux && bit(fb, 4) && (bit(fb, 20) || bit(fb, 18)) {
+                flag::CONSTANT_DEPTH_TEST
+                    | (((fb >> 5) & 7) << 20)
+                    | if !bit(fb, 20) {
+                        flag::INTERPOLATED_DEPTH_TEST
+                    } else {
+                        0
+                    }
+            } else {
+                0
+            }
+            | if destination_dither { flag::DESTINATION_DITHER } else { 0 }
+            | if self.accurate || destination_dither || (s.aux && bit(fb, 18) && bit(am, 4)) {
+                128
+            } else {
+                0
+            }
             | if bit(fb, 8) {
                 if bit(fb, 11) { 1 << 8 } else { 2 << 8 }
             } else {
@@ -367,12 +465,30 @@ impl Backend {
                 0 => FogMode::WITH_TABLE,
                 1 => FogMode::WITH_ITERATED_ALPHA,
                 2 => FogMode::WITH_ITERATED_Z,
-                _ => return Err("W fog source not implemented".into()),
+                _ => 4,
             }
         } else {
             0
         };
-        state.flags[3] = fog_mode | (depth as u32) << 12;
+        state.flags[3] = fog_mode
+            | if bit(s.fog_mode, 1) { FogMode::ADD2 } else { 0 }
+            | if bit(s.fog_mode, 2) {
+                FogMode::MULT2
+            } else {
+                0
+            }
+            | if bit(s.fog_mode, 5) { 1 << 10 } else { 0 }
+            | if bit(s.fog_mode, 6) && bit(fb, 8) {
+                1 << 11
+            } else {
+                0
+            }
+            | (if bit(fb, 3) && bit(fb, 21) {
+                5
+            } else {
+                depth as u32
+            }) << 12;
+        state.bias[3] = (s.za_color & 65535) as f32;
         state.bias[2] = if bit(fb, 16) {
             s.za_color as u16 as i16 as f32
         } else {
@@ -405,7 +521,43 @@ impl Backend {
                 continue;
             };
             state.combine[2 + i] = texture_combine(t.mode)?;
+            use rustyglide_core::command::texture_raster as tr;
+            state.texture_raster[i] = if bit(t.mode, 0) { tr::PERSPECTIVE } else { 0 }
+                | if bit(t.mode, 3) {
+                    tr::CLAMP_NEGATIVE_W
+                } else {
+                    0
+                }
+                | if bit(t.mode, 4) && bit(fb, 8) {
+                    tr::DITHER_LOD
+                } else {
+                    0
+                }
+                | if bit(t.mode, 30) { tr::REVERSE_ODD } else { 0 }
+                | if bit(t.mode, 1) { tr::BILINEAR_MIN } else { 0 }
+                | if bit(t.mode, 2) { tr::BILINEAR_MAG } else { 0 }
+                | if bit(t.mode, 6) { tr::CLAMP_S } else { 0 }
+                | if bit(t.mode, 7) { tr::CLAMP_T } else { 0 }
+                | ((t.bilinear_mask as u32 & 255) << tr::FRACTION_SHIFT);
+            state.texture_raster[2 + i] = t.lodmask;
+            state.texture_lod[i] = [
+                t.lodmin as f32,
+                t.lodmax as f32,
+                t.lodbias as f32,
+                (t.first_level * 256) as f32,
+            ];
             state.flags[0] |= 1 << i;
+            let detail = [
+                t.detailbias as f32 / 64.0,
+                t.detailscale as f32 - 2.0,
+                t.detailmax as f32 / 255.0,
+                0.0,
+            ];
+            if i == 0 {
+                state.detail0 = detail;
+            } else {
+                state.detail1 = detail;
+            }
             let (w, h) = *self.textures.get(&t.texture).ok_or("texture missing")?;
             let scale = texture_scale((w, h), t.first_level);
             state.tex_scale[i * 2..i * 2 + 2].copy_from_slice(&scale);
@@ -447,7 +599,7 @@ impl Backend {
             textures,
             scissor,
             pipeline: PipelineKey {
-                blend: if bit(am, 4) && !self.accurate {
+                blend: if bit(am, 4) && state.flags[0] & 128 == 0 {
                     Some(Blend {
                         rgb_src: BlendFactor::try_from(state.blend[0])
                             .map_err(|e| e.to_string())?,
@@ -461,8 +613,13 @@ impl Backend {
                 } else {
                     None
                 },
-                depth_compare: bit(fb, 4).then(|| CmpFnc::try_from((fb >> 5) & 7).unwrap()),
-                depth_write: bit(fb, 4) && bit(fb, 10),
+                depth_compare: if bit(fb, 4) && (fb >> 5) & 7 == 0 {
+                    Some(CmpFnc::Never)
+                } else {
+                    (s.aux && bit(fb, 4) && !bit(fb, 20) && !bit(fb, 18))
+                        .then(|| CmpFnc::try_from((fb >> 5) & 7).unwrap())
+                },
+                depth_write: s.aux && bit(fb, 10),
                 write_rgb: bit(fb, 9),
                 write_alpha: false,
             },
@@ -476,6 +633,8 @@ impl Backend {
                     oow: v.zw[1],
                     tex0: v.tex[0],
                     tex1: v.tex[1],
+                    lod: v.lod,
+                    grad: v.grad,
                 })
                 .collect(),
         }))
@@ -483,12 +642,78 @@ impl Backend {
     /// The scanout through the card's DAC gamma table, for the normal
     /// window compositor, screenshots and recordings. Guest reads continue
     /// to use the card's memory, without this presentation correction.
-    pub fn presented_picture(&self) -> Option<crate::video::Frame> {
-        let ((width, height), mut rgba) = self.picture()?;
+    pub fn presented_picture(&mut self) -> Result<Option<crate::video::Frame>, String> {
+        if let Some(scanout) = &self.scanout {
+            let mut revisions = Vec::new();
+            for id in [
+                scanout.desktop.buffer,
+                scanout.overlay.as_ref().and_then(|o| o.surface.buffer),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if revisions.iter().any(|&(at, _)| at == id) {
+                    continue;
+                }
+                let index = self
+                    .buffers
+                    .iter()
+                    .position(|&at| at == id)
+                    .ok_or("unknown scanout surface buffer")? as u32;
+                let renderer = self
+                    .renderer
+                    .as_ref()
+                    .ok_or("scanout buffer before layout")?;
+                revisions.push((
+                    id,
+                    renderer.target_revision(index).map_err(|e| e.to_string())?,
+                ));
+            }
+            let key = (scanout.clone(), self.composer.revision(), revisions);
+            if self.composed.as_ref() == Some(&key) {
+                return Ok(None);
+            }
+            for &(id, revision) in &key.2 {
+                let unchanged = self
+                    .composed
+                    .as_ref()
+                    .is_some_and(|old| old.2.contains(&(id, revision)))
+                    && self.scanout_buffers.contains_key(&id);
+                if !unchanged {
+                    let index = self.buffers.iter().position(|&at| at == id).unwrap() as u32;
+                    let renderer = self
+                        .renderer
+                        .as_ref()
+                        .ok_or("scanout buffer before layout")?;
+                    self.scanout_buffers.insert(
+                        id,
+                        renderer
+                            .try_read_scaled_target(index)
+                            .map_err(|e| e.to_string())?,
+                    );
+                    self.readbacks += 1;
+                }
+            }
+            let picture = self
+                .composer
+                .compose(scanout, self.scale, &self.scanout_buffers)?;
+            self.composed = Some(key);
+            return Ok(picture);
+        }
+        let Some(renderer) = &self.renderer else {
+            return Ok(None);
+        };
+        let revision = (renderer.frame_revision(), self.clut);
+        if self.presented.as_ref() == Some(&revision) {
+            return Ok(None);
+        }
+        let ((width, height), mut rgba) = renderer
+            .try_read_scaled_color(Buffer::Front)
+            .map_err(|e| e.to_string())?;
         apply_clut(&mut rgba, &self.clut);
-        let mut frame = crate::video::Frame::new(width, height);
-        frame.rgba = rgba;
-        Some(frame)
+        self.presented = Some(revision);
+        self.readbacks += 1;
+        Ok(Some(crate::video::Frame::from_rgba(width, height, rgba)))
     }
 
     pub fn picture(&self) -> Option<((u32, u32), Vec<u8>)> {
@@ -499,7 +724,7 @@ impl Backend {
 }
 
 fn validate_fog(mode: u32) -> Result<(), String> {
-    if bit(mode, 0) && mode & 0x66 != 0 {
+    if bit(mode, 0) && mode & !0xff != 0 {
         return Err(format!("unsupported fog equation or dithering: {mode:#x}"));
     }
     Ok(())
@@ -650,15 +875,13 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_register_equations_fail_before_rendering() {
-        for bit in [1, 2, 5, 6] {
-            assert!(validate_fog(1 | (1 << bit)).is_err());
+    fn supported_fog_and_detail_equations_are_accepted() {
+        for mode in 0..=255 {
+            assert!(validate_fog(mode).is_ok());
         }
-        assert!(validate_fog(1).is_ok());
-        assert!(validate_fog(1 | (1 << 7)).is_ok());
-        assert!(validate_fog(0).is_ok());
-        assert!(texture_combine(4 << 14).is_err());
-        assert!(texture_combine(4 << 23).is_err());
+        assert!(validate_fog(0x101).is_err());
+        assert!(texture_combine(4 << 14).is_ok());
+        assert!(texture_combine(4 << 23).is_ok());
     }
 
     #[test]
@@ -679,3 +902,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod regression_tests;

@@ -787,6 +787,7 @@ pub struct DebugHub {
     remote_held: Vec<PcKey>,
 
     frame_waiters: Vec<(bool, Ctx, oneshot::Sender<Answer>)>,
+    captured_size: Option<(u32, u32)>,
     /// The video mode and picture size last reported as an event.
     last_mode: Option<(VideoMode, (u32, u32))>,
     frames: u64,
@@ -899,6 +900,7 @@ impl DebugHub {
             remote_mods: 0,
             remote_held: Vec::new(),
             frame_waiters: Vec::new(),
+            captured_size: None,
             last_mode: None,
             frames: 0,
             fps: 0.0,

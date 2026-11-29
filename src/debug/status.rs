@@ -44,7 +44,9 @@ fn audio_json(cpu: &Cpu) -> Value {
 impl DebugHub {
     pub(super) fn status(&self, cpu: &Cpu) -> Value {
         let (w, h) = cpu.bus.display_size();
-        let (frame_w, frame_h) = video::frame_size(&cpu.bus);
+        let (frame_w, frame_h) = self
+            .captured_size
+            .unwrap_or_else(|| video::frame_size(&cpu.bus));
         let crtc = &cpu.bus.vga.crtc_regs;
         let timing = cpu.bus.vga.peek_timing();
         let shown = cpu.bus.scanout();

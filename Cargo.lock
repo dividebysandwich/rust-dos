@@ -834,7 +834,7 @@ version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ab8ecd87370524b461f8557c119c405552c396ed91fc0a8eec68679eab26f94a"
 dependencies = [
- "libloading 0.7.4",
+ "libloading 0.8.9",
 ]
 
 [[package]]
@@ -2916,9 +2916,9 @@ checksum = "b39cdef0fa800fc44525c84ccb54a029961a8215f9619753635a9c0d2538d46d"
 
 [[package]]
 name = "rustyglide-core"
-version = "0.5.0"
+version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6b537d6c83cbbc8e8076c779ad0b598c8f0bbb4e4350b51764a5016e066abbc0"
+checksum = "334d5cb933c0e012a5a8406e2441b6c709aaea9828e25302cfa1f604c0bd3dcd"
 dependencies = [
  "bytemuck",
  "postcard",
@@ -2927,9 +2927,9 @@ dependencies = [
 
 [[package]]
 name = "rustyglide-wgpu"
-version = "0.5.0"
+version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "620bec83b4ba60e02efd43f56ec4b44824fea5996159df72db111ff604e443b4"
+checksum = "6ea4aa9b24758805eeafc429e4433cf44770ed1cf56d3c17b929092399632f7e"
 dependencies = [
  "bytemuck",
  "log",
@@ -4042,7 +4042,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -70,6 +70,24 @@ fn screen_mouse_keeps_default_low_resolution_and_virtual_coordinates() {
     assert_eq!(mouse_input(&mut cpu, &mut hub, relative), (0, 126, 95));
 }
 
+#[test]
+fn screen_mouse_uses_the_scaled_screenshot_dimensions() {
+    let (mut cpu, mut hub) = mouse_machine(0x12, 639, 479);
+    hub.capture_frame(&crate::video::Frame::new(1280, 960));
+    assert_eq!(
+        hub.status(&cpu)["video"]["frame"],
+        json!({"width": 1280, "height": 960})
+    );
+    let event = |x, y| {
+        json!({"type":"mouse", "action":"move", "x":x, "y":y, "coords":"screen"})
+    };
+    assert_eq!(mouse_input(&mut cpu, &mut hub, event(640, 480)), (0, 320, 240));
+    assert_eq!(
+        mouse_input(&mut cpu, &mut hub, event(1279, 959)),
+        (0, 639, 479)
+    );
+}
+
 fn handle(cpu: &mut Cpu, hub: &mut DebugHub, cmd: Cmd) -> Reply {
     let (request, mut rx) = hub.request(cmd);
     hub.handle(cpu, request);

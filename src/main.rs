@@ -2162,7 +2162,14 @@ fn main() -> Result<ExitCode, String> {
             cpu.bus.sync_display();
         }
         voodoo_gl_shown = voodoo_gl;
-        let (width, height) = video::frame_size(&cpu.bus);
+        let rustyglide_picture = display.take_rustyglide_picture();
+        let (width, height) = if let Some(picture) = &rustyglide_picture {
+            (picture.width, picture.height)
+        } else if display.rustyglide_active() {
+            (cached_frame.width, cached_frame.height)
+        } else {
+            video::frame_size(&cpu.bus)
+        };
         let resized = cached_frame.resize(width, height);
         if resized {
             cpu.bus.vga.mark_dirty_full();
@@ -2174,14 +2181,19 @@ fn main() -> Result<ExitCode, String> {
         if !toadforce_gl && std::mem::take(&mut toadforce_blank) {
             cpu.bus.vga.mark_dirty_full();
         }
-        let rustyglide_picture = display.take_rustyglide_picture();
-        let rendered = cpu.bus.vga.dirty || rustyglide_picture.is_some();
+        let rendered = (cpu.bus.vga.dirty && !display.rustyglide_active())
+            || rustyglide_picture.is_some();
         let changed = if let Some(picture) = rustyglide_picture {
             // The same frame goes to window composition, overlays, captures
             // and the debugger. Do not draw the software card over it.
             cached_frame = picture;
             cpu.bus.vga.clear_dirty();
             0..cached_frame.height as usize
+        } else if display.rustyglide_active() {
+            // Keep the previous GPU picture when its visible revision did
+            // not change. VGA dirty flags must not overwrite it.
+            cpu.bus.vga.clear_dirty();
+            0..0
         } else if toadforce_gl {
             // Card memory isn't drawn, and what a ToadForce drew stays
             // marked for the frame that is. The machine's picture is

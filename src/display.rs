@@ -412,7 +412,7 @@ impl<'a> Display<'a> {
     ) -> bool {
         let was_active = self.rustyglide.active();
         let want_rustyglide = renderer == Renderer::Rustyglide && gpu_2d;
-        self.rustyglide.run(bus, want_rustyglide);
+        self.rustyglide.run(bus, want_rustyglide, settings.scale);
         if want_rustyglide && let Output::Gl(gl) = &mut self.out {
             gl.drop_voodoo();
         }

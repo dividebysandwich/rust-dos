@@ -637,6 +637,7 @@ impl DebugHub {
 
     /// Supply filtered output separately so plain captures stay unchanged.
     pub fn capture_frame_with_shader(&mut self, screen: &video::Frame, shaded: Option<&video::Frame>) {
+        self.captured_size = Some((screen.width, screen.height));
         self.count_frame();
         if !self.wants_frame() {
             return;

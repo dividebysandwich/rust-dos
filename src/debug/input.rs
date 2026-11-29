@@ -231,7 +231,11 @@ impl DebugHub {
                 LowInput::MouseTo { x, y, coords } => {
                     let (vx, vy) = match coords {
                         Coords::Virtual => (x, y),
-                        Coords::Screen => video::overlay::screen_to_mouse(&cpu.bus, (x, y)),
+                        Coords::Screen => video::overlay::screen_size_to_mouse(
+                            &cpu.bus,
+                            self.captured_size.unwrap_or_else(|| video::frame_size(&cpu.bus)),
+                            (x, y),
+                        ),
                     };
                     cpu.bus.mouse.set_position(vx, vy);
                 }

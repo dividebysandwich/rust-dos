@@ -269,8 +269,12 @@ pub fn frame_to_mouse(bus: &Bus, frame: &Frame, (x, y): (i32, i32)) -> (i32, i32
 /// doesn't show are left out, as `frame_to_mouse` leaves them
 /// (`MouseState::leaves_out_rows`).
 pub fn screen_to_mouse(bus: &Bus, (x, y): (i32, i32)) -> (i32, i32) {
-    let (w, h) = super::frame_size(bus);
-    let (w, h) = (w as i32, h as i32);
+    screen_size_to_mouse(bus, super::frame_size(bus), (x, y))
+}
+
+/// Convert screenshot pixels using the actual presented picture size.
+pub fn screen_size_to_mouse(bus: &Bus, size: (u32, u32), (x, y): (i32, i32)) -> (i32, i32) {
+    let (w, h) = (size.0.max(1) as i32, size.1.max(1) as i32);
     let px = x.clamp(0, w - 1);
     let py = y.clamp(0, h - 1);
     let (virt_w, virt_h) = bus.mouse.virtual_screen(bus);
