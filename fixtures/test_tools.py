@@ -1024,6 +1024,17 @@ class Compare(Tools):
                 self.not_comparable(f"different {key}")
                 self.edit(lambda result: result["same"].update({key: old}))
 
+    def test_a_different_listing_names_only_what_differs(self):
+        self.same_pair()
+        self.edit(lambda result: result["same"]["listing"].update({"game:OTHER.DAT": [5, 5]}))
+        code, text = self.compared()
+        self.assertEqual(code, 21, text)
+        self.assertIn("and {'game:OTHER.DAT': [5, 5]}", text)
+        self.assertNotIn("GAME.EXE", text)
+        many = {f"game:{number}": [0, 0] for number in range(9)}
+        self.edit(lambda result: result["same"]["listing"].update(many))
+        self.not_comparable("(the first 5 of 10 differences)")
+
     def test_an_unknown_sdl_is_reported(self):
         self.same_pair()
         for name in ("a", "b"):
@@ -1125,6 +1136,14 @@ class Compare(Tools):
         self.assertEqual(rows[2], f"| 1000 | 1000000000 | 100000000 | `{picture}` | `{named}` |")
         self.assertEqual(rows[3], f"| 2000 | 2000000000 | 200000000 | none | `{named}` |")
         self.assertEqual(len(rows), 5)
+
+    def test_a_run_without_a_named_answer_has_no_table(self):
+        self.plan["setups"]["gl"]["answers"] = {"/api/status": ["activity.nothing"]}
+        self.complete()
+        code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
+        self.assertEqual(code, 21, text)
+        self.assertIn("/api/status has no activity.nothing", text)
+        self.assertNotIn("| Stop", text)
 
 
 class Prep(unittest.TestCase):

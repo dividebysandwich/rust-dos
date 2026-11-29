@@ -37,13 +37,15 @@ report doesn't show what happened in between.
 
 --table prints the results for a README, with the XXH3-128 of each
 picture's size and decoded pixels, and of its named answers. A picture's
-hash doesn't depend on how its PNG file was compressed.
+hash doesn't depend on how its PNG file was compressed. A run without one
+of the named values gets no table: comparing it would show a difference.
 
 Exit codes:
   0   identical (or the table was printed)
   20  refused: wrong arguments, or no xxhash
   21  not comparable: a run isn't complete or was changed, the runs had
-      different inputs or stops, or a picture can't be decoded
+      different inputs or stops, a picture can't be decoded, or a table's
+      named value is missing
   22  something differs. It doesn't by itself mean that a change is wrong:
       a named counter can be meant to change. Read which of the two groups
       differs, and explain every difference.
@@ -217,11 +219,28 @@ class Run:
         return out
 
 
+def unequal(one, other):
+    """The sorted keys whose values differ, or that only one of them has."""
+    keys = sorted(one.keys() | other.keys())
+    return [k for k in keys if not (k in one and k in other and same(one[k], other[k]))]
+
+
+def in_words(one, other):
+    """Two values that differ. Objects, such as a listing of thousands of
+    files, show only the first five of their keys that differ."""
+    if not (isinstance(one, dict) and isinstance(other, dict)):
+        return f"{one!r} and {other!r}"
+    keys = unequal(one, other)
+    one, other = ({key: value[key] for key in keys[:5] if key in value} for value in (one, other))
+    more = f" (the first 5 of {len(keys)} differences)" if len(keys) > 5 else ""
+    return f"{one!r} and {other!r}{more}"
+
+
 def compare_setups(a, b, repeat):
     one, other = a.result["same"], b.result["same"]
-    for key in sorted(one.keys() | other.keys()):
-        equal = key in one and key in other and same(one[key], other[key])
-        need(equal, f"the runs have different {key}: {one.get(key)!r} and {other.get(key)!r}")
+    for key in unequal(one, other):
+        shown = in_words(one.get(key), other.get(key))
+        raise NotComparable(f"the runs have different {key}: {shown}")
     same_exe = a.result["exe"] == b.result["exe"]
     if repeat:
         need(same_exe, "--repeat needs two runs of the same program")
@@ -267,15 +286,18 @@ def compare(a, b, repeat):
 
 
 def table(run):
-    print("| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |")
-    print("|---|---|---|---|---|")
-    for stop in run.result["stops"]:
+    rows = ["| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |"]
+    rows.append("|---|---|---|---|---|")
+    for number, stop in enumerate(run.result["stops"]):
         picture = run.picture(stop)
         shown = f"`{picture_hash(picture)}`" if picture else "none"
         named = [[*key, value] for key, value in run.named(stop).items()]
+        for request, path, value in named:
+            need(value != MISSING, f"stop {number}: {request} has no {path}")
         answers = f"`{hash_bytes(json.dumps(named, sort_keys=True).encode())}`" if named else "none"
         planned = stop["planned_ms"] if stop["planned_ms"] is not None else "breakpoint"
-        print(f"| {planned} | {stop['ns']} | {stop['icount']} | {shown} | {answers} |")
+        rows.append(f"| {planned} | {stop['ns']} | {stop['icount']} | {shown} | {answers} |")
+    print("\n".join(rows))
 
 
 class Arguments(argparse.ArgumentParser):
