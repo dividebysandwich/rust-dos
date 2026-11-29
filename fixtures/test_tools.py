@@ -459,6 +459,7 @@ class Run(Tools):
             ("machine=", "screenshots=~\nmachine=", "host path"),
             ("[autoexec]", "[drives]\nD=disc\n[autoexec]", "has [drives]"),
             ("[autoexec]", "[ DRIVES ]\nD=disc\n[autoexec]", "has [drives]"),
+            ("# Ours.\n", chr(0xFEFF) + "[drives]\nD=disc\n", "has a byte order mark"),
             ("keyboard_layout=us\n", "", "keyboard_layout isn't set"),
             ("keyboard_layout=us", "keyboard_layout=us\nkeyboard_layout=Auto", "is auto"),
             ("[emulator]\nkey", "[shell]\nkey", "keyboard_layout isn't set"),
@@ -520,6 +521,30 @@ class Run(Tools):
         )
         with both, self.assertRaisesRegex(self.run.Refused, "game: DATA is there more than once"):
             self.run.in_any_case(game, "DATA/MAPS.DAT", "game")
+
+    def test_a_listed_name_that_is_not_ascii_is_refused(self):
+        self.files["args"]["game"] = {chr(0xE9) + ".DAT": None}
+        self.refused("isn't ASCII")
+
+    def test_a_kelvin_sign_is_not_a_k(self):
+        game = self.root / "game"
+        names = [game / f"{chr(0x212A)}.DAT"]
+        with mock.patch.object(pathlib.Path, "iterdir", lambda _: iter(names)):
+            self.assertIsNone(self.run.in_any_case(game, "K.DAT", "game"))
+
+    def test_a_rom_in_another_case_is_refused(self):
+        roms = self.root / "roms"
+        roms.mkdir()
+        (roms / "awe32.raw").write_bytes(b"rom")
+        rom = self.run.hash_file(roms / "awe32.raw")
+        listed = {"awe32.raw": rom, "other.raw": None}
+        found = self.run.check_files({"args": {"awe32rom": listed}}, {"awe32rom": roms})
+        self.assertEqual(found, {"awe32rom:awe32.raw": rom, "awe32rom:other.raw": None})
+        for expected in (rom, None):
+            files = {"args": {"awe32rom": {"AWE32.RAW": expected}}}
+            with self.subTest(expected=expected):
+                with self.assertRaisesRegex(self.run.Refused, "is there in another case"):
+                    self.run.check_files(files, {"awe32rom": roms})
 
     def test_a_list_that_reaches_outside_its_folder_is_refused(self):
         for name in ("../main/rust-dos", "/GAME.EXE", "a\\b", "C:GAME.EXE"):

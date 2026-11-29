@@ -64,26 +64,27 @@ files.json lists the files that the scene depends on:
   {"args": {KEY: {PATH: XXH3-128 or null}},
    "glide": {"GLIDE2X.OVL": XXH3-128 or null}}
 
-PATH is relative to the --arg folder, or "." for an --arg that is a file.
-Its case doesn't matter, since the emulator's drives ignore it. If two
-names in a folder match one part of PATH, the run is refused. null means
-that there must be no such file. Other names that the emulator finds a
-file by, such as its 8.3 name, aren't checked. Each --arg that the plan
-uses has to be given and listed. The --args mt32roms, sc55roms and
-awe32rom can be given and listed too. Without them, each is set to an
-empty folder.
+PATH is ASCII, and relative to the --arg folder, or "." for an --arg that
+is a file. In a drive's folder, its case doesn't matter, since the
+emulator's drives ignore it. If two names in a folder match one part of
+PATH, the run is refused. null means that there must be no such file.
+Other names that the emulator finds a file by, such as its 8.3 name,
+aren't checked. Each --arg that the plan uses has to be given and listed.
+The --args mt32roms, sc55roms and awe32rom can be given and listed too.
+They aren't drives, so a name in one that differs from PATH in case is
+refused. Without them, each is set to an empty folder.
 "glide" is for a Voodoo Graphics (GLIDE2X.OVL) or Voodoo2
 (GLIDE2X-VOODOO2.OVL): the overlay that the emulator takes from its own
 folder.
 
-The setup's configuration names no host path and no drives. It sets
-keyboard_layout (not auto), and its [autoexec] starts with CLS. The run
-uses a copy with the drives and these settings added before [autoexec]:
-save_history=false, capture_dir, mt32roms, sc55roms and awe32rom. The
-runner doesn't see whether CLS ran, so look at each scene's first
-picture. A value with a slash or a backslash counts as a path outside
-[autoexec], and MOUNT and IMGMOUNT are refused there. The runner doesn't
-find other host paths.
+The setup's configuration is UTF-8 without a byte order mark, and names
+no host path and no drives. It sets keyboard_layout (not auto), and its
+[autoexec] starts with CLS. The run uses a copy with the drives and these
+settings added before [autoexec]: save_history=false, capture_dir,
+mt32roms, sc55roms and awe32rom. The runner doesn't see whether CLS ran,
+so look at each scene's first picture. A value with a slash or a
+backslash counts as a path outside [autoexec], and MOUNT and IMGMOUNT are
+refused there. The runner doesn't find other host paths.
 
 A timed stop can be late: one instruction or one call of the emulator's
 own code can take more emulated time than is left. The emulator gives no
@@ -106,13 +107,14 @@ undone in between.
 Every run works in DIR/run, so that the paths are the same in each run
 that shares DIR, and then renames that folder to DIR/NAME. Runs that are
 to be compared share DIR and run one after the other. DIR is outside any
-checkout. An incomplete run gets its name too. DIR/run stays if the runner
-is stopped, the rename fails, result.json can't be written, or the folder
-can't be filled or the emulator started (these last two exit with 20). No
-later run changes, renames, reuses or deletes it, and none starts in DIR
-until its owner has dealt with it. A run only counts once DIR/NAME has
-finished.json. The records have host paths and the pictures are the
-program's: don't commit them.
+checkout. An incomplete run gets its name too. DIR/run stays if the folder
+can't be filled or the emulator can't be started (both exit with 20). It
+also stays if the runner is stopped, a saved file can't be hashed,
+result.json can't be written, or the rename fails. No later run changes,
+renames, reuses or deletes it, and none starts in DIR until its owner has
+dealt with it. A run only counts once DIR/NAME has finished.json. The
+records have host paths and the pictures are the program's: don't commit
+them.
 
 Pictures and answers are samples at the stops. Nothing is known about what
 happened in between. Counters are saved as they are. Files that files.json
@@ -320,6 +322,7 @@ def section_name(line):
 
 def check_config(text):
     """Refuse a configuration that isn't as the docstring has it."""
+    need(not text.startswith(chr(0xFEFF)), "the configuration has a byte order mark")
     section, layout, first = "", None, None
     for raw in text.splitlines():
         line = raw.strip()
@@ -353,7 +356,9 @@ def in_any_case(folder, name, where):
     path = folder
     for part in pathlib.PurePosixPath(name).parts:
         entries = path.iterdir() if path.is_dir() else ()
-        found = [entry for entry in entries if entry.name.lower() == part.lower()]
+        # PATH is ASCII, but lower() makes a "k" of U+212A (the Kelvin sign).
+        ascii_only = (entry for entry in entries if entry.name.isascii())
+        found = [entry for entry in ascii_only if entry.name.lower() == part.lower()]
         need(len(found) < 2, f"{where}: {part} is there more than once, in other cases")
         if not found:
             return None
@@ -380,6 +385,7 @@ def check_files(files, args):
     found = {}
     for key, names in files["args"].items():
         for name, expected in names.items():
+            need(name.isascii(), f"{key}:{name!r} isn't ASCII")
             parts = pathlib.PurePosixPath(name)
             need(
                 not (parts.is_absolute() or ".." in parts.parts or re.search(r"[\\:]", name)),
@@ -387,6 +393,10 @@ def check_files(files, args):
             )
             need(name == "." or args[key].is_dir(), f"--arg {key} isn't a folder")
             path = args[key] if name == "." else in_any_case(args[key], name, f"{key}:{name}")
+            if path and key in ROMS:
+                # Each kind of ROM is found on the host in its own way.
+                same = path.relative_to(args[key]).as_posix() == parts.as_posix()
+                need(same, f"{key}:{name} is there in another case")
             got = hash_file(path) if path else None
             need(got == expected, f"{key}:{name} is {got}, not {expected}")
             found[f"{key}:{name}"] = got
