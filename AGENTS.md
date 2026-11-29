@@ -83,7 +83,11 @@ before you push.
 A pull request opens as a draft and stays one until there is evidence
 that it improves on main. Steps, in this order:
 
-1. Open the pull request as a draft and implement the change.
+1. Open the pull request as a draft and implement the change. Before
+   each push that adds or changes test resources, evidence or a list of
+   scenes, the first one included, and before you post text about any
+   of them, make the checks in `docs/test-resources.md` ("Before each
+   push or post").
 2. Review it, with the fixes applied, by running this against it:
 
    ```
@@ -341,8 +345,8 @@ it waits and while it runs.
     and the one that alone uses what the change touches.
   - Prefer heavy scenes that run below their frame cap.
   - Saved states are no reason to pick a program. When the program
-    that fits has none, recording a plan or a state is part of the
-    check's cost.
+    that fits has no scene that runs, recording a plan
+    (`docs/test-resources.md`) is part of the check's cost.
   - Check with the row's counter, or a probe build, that the run
     reaches the changed code before it counts (below).
   - Say in the "Regression check" why each program fits: its load on
@@ -389,7 +393,7 @@ it waits and while it runs.
   system: a small probe program run on real Windows or on an emulated
   real PC (86Box) settles it sooner and more surely than reasoning
   from documentation, as one did for #2046 in #2076. Its source and
-  output go in the pull request.
+  output go in the pull request, where `docs/test-resources.md` says.
 - When the machine is busy (the user says so, or `rust-dos-lock status`
   shows others' emulators running for long), take no timing measurements.
   The deterministic evidence above doesn't depend on the host's speed and
@@ -439,6 +443,33 @@ other run's closest one, and log both emulated times. Say in the result
 that the runs weren't in step, and explain each match that still
 differs from the difference image: a different moment of the animation,
 or a different picture.
+
+## Test resources
+
+Commit what we wrote that makes a check repeatable, in the pull request
+whose evidence uses it. **Read `docs/test-resources.md` first** when you
+add or change a scene, its runner, a probe, a list of scenes or another
+file of evidence. It says where each file goes and has the formats and
+the checks before a push. These rules always apply:
+
+- Committed test resources and evidence hold only what we wrote, hashes,
+  counts, and our own probes' results. Never commit the files of
+  programs that aren't ours, Windows or drivers, or what those programs
+  drew, played, wrote or held in memory: no disc images, ROMs,
+  screenshots, states, overlays or captures. Also never commit keys,
+  people's names or email addresses, host paths, or anything derived
+  from a copy protection's checks. The docs give the exceptions.
+- No committed file or commit message says anything about an
+  individual save state, its name, build or location included. A pull
+  request, issue or comment can, but never attach or publish a state.
+- A state that the shared runner made from a plan is a local cache, and
+  a missing one, or one that doesn't match, is made again from the plan.
+  Each build being compared makes its own. Ask the maintainer you work
+  for before you delete any state, unless the docs say that a cached one
+  can be deleted.
+- If something these rules forbid is pushed or posted, tell the
+  maintainer you work for at once, with no public text that points to
+  it. The maintainer decides how it's removed.
 
 ## Several agents on one machine
 

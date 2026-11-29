@@ -1,0 +1,376 @@
+# Test resources
+
+How to keep what makes a check repeatable: where the files go, what is
+never committed, and how scenes of games are run. Read it before adding
+or changing a scene, its runner, a probe, a list of scenes or another
+file of evidence. The short rules that always apply are in AGENTS.md
+("Test resources").
+
+## Where a check's files go
+
+Commit them in the pull request whose evidence uses them:
+
+- A test that can use a small program of our own goes in `tests/`, and
+  needs no fixture. A probe whose results a test checks goes there too,
+  with its results, as `tests/win32/data/win98-dib-colors.c` does.
+- A scene of a shareware or freeware DOS game that the game suite can
+  download goes in the suite, if the suite covers the hardware it needs
+  ([game-suite.md](game-suite.md)): it has no 3D cards, for example.
+- Any other scene of a game or program goes in `fixtures/<program>/`
+  (lower case, with hyphens, such as `fixtures/myth-3/`). A probe that
+  no test checks and that belongs to no program goes in
+  `fixtures/probe-<name>/`.
+
+The older scenes in [regression-programs.md](regression-programs.md) are
+outside the repository. A check can use one where it is. A new plan, or
+a changed one, goes in `fixtures/`.
+
+A program's folder holds:
+
+- `README.md`: the program's release and patches, and for each scene the
+  version it runs ("unknown" if it can't be confirmed), how to set it
+  up, what it reaches, its settings and limits, and the results to
+  expect (frame hashes, instruction counts, counters) with the commit
+  of the build that gave them.
+- `files.json`: the XXH3-128 of each file that a scene depends on. The
+  installed ones are given by their path in the installed program: the
+  program the scene starts, the programs that one starts (the game
+  behind a launcher, for example), the libraries that change how it
+  draws or plays, and any other file that tells the release from
+  others. Disc images, ROMs and sound fonts are given by the runner's
+  argument for them. Where that is a folder, each file used in it is
+  given too, and for a CUE sheet, each file it names. A downloaded Glide
+  overlay is given by its name in the emulator's own folder ("The
+  runner", below).
+- `<setup>.conf`: our rust-dos configuration, which names no host folder
+  or file. It sets `keyboard_layout` (to `us`, for example), because
+  `auto` takes the host keyboard's, and typed text depends on it. Its
+  `[autoexec]` starts with `CLS`, because the box above the first prompt
+  shows the configuration's path on the host. The plan takes no picture
+  before that.
+- `<scene>.plan.json`: the input from power-on, at fixed emulated times,
+  for a `--deterministic` run with a fixed `--cycles` and `--start-time`.
+  It neither loads nor saves a state.
+- The source of a probe program, and the patch of a build made only for
+  a check (a counter, for example), with what it is for and the commit
+  it applies to. Make the patch with `git diff`: `git format-patch` adds
+  its author's name and email address. Such a build isn't the one whose
+  behaviour or speed is claimed, unless the description says so.
+
+No build or test reads `fixtures/`, so CI doesn't run the Rust workflow
+for a pull request that changes only fixtures and documentation.
+`.gitattributes` turns off line-ending conversion there, since the
+emulated machine can read those files. Use LF, and CRLF only where a
+program in the emulated machine needs it.
+
+## What is never committed
+
+Only what we wrote is committed, with hashes and counts, and the results
+of our own probes. This covers test resources and evidence, wherever in
+the repository they go, but not the emulator's own data, such as its
+fonts. Files committed before these rules, such as the pictures in
+`docs/evidence/`, are no example to follow: a maintainer decides whether
+they stay.
+
+A probe's results are the values that it got from the real system and
+the pixels that it drew itself, without copies of the system's files,
+fonts, icons or memory. For programs that aren't ours, never commit any
+of these, changed or not:
+
+- program files, parts of them or disassembly of them, disc and disk
+  images, BIOS and sound ROMs, and files of Windows or of a driver;
+- save states, memory dumps and overlays. A state holds the emulated
+  memory, with the program's code and data in it, and an overlay holds
+  files the program wrote;
+- screenshots, sound, video, and logs, captures or traces that hold
+  textures, vertices, text or other data of the program (hashes and
+  counts of them are fine);
+- a configuration, registry or saved-game file that the program wrote.
+  Set the options with the plan's input or with settings we write, and
+  list them in the README.
+
+In any file, the keys that a plan types and a patch included, never
+commit:
+
+- serial numbers, CD keys, tokens, or hashes of them. Do a setup step
+  that asks for one before the plan, in the installed program;
+- people's names, email addresses, account names and host names, except
+  in the text of a license that has to be included (below). Where a
+  program asks for a player's name, the plan types a made-up one;
+- absolute paths and drive letters of the host. Paths inside the
+  emulated machine, such as `C:\SOF2`, are fine;
+- anything derived from a copy protection's checks.
+
+A file that isn't ours can be committed when its license allows
+redistribution from a public repository. The license permits only the
+files it covers: a state or a picture also holds what other programs put
+in it. Put the license's name and source in the README, and its text
+next to the files if it asks for that. If it isn't clear that a file may
+be committed, leave it out and ask a maintainer.
+
+Builds aren't committed. The description gives the commit, the patch,
+the build command and the XXH3-128 of the program that was run, so
+that the same source can be built again. The new build's hash may
+differ.
+
+## Hashes
+
+These hashes tell one file from another, and are written as 32 lower
+case hex digits. XXH3-128 is much faster than SHA-256 or SHA-1, though
+reading a file that isn't cached can take longer than hashing it. The
+runner takes it from Python's `xxhash` package (`xxh3_128`), reads
+files in parts, and stops with how to install the package if it's
+missing.
+
+XXH3 gives no protection against a file that someone changed on
+purpose. A download that has to be trusted, a program approved as
+outside code, and anything used to sign in keep SHA-256. The emulator's
+own hashes stay as they are too: SHA-256 in its save states' checks and
+for the Sound Canvas's ROMs, SHA-1 where munt checks an MT-32's, and MD5
+for the almanac. A README gives each hash the name of its algorithm
+where it isn't XXH3-128.
+
+## Save states
+
+**Metadata of individual states isn't committed.** No committed file
+or commit message gives a state's name, size, hash, build, path or
+storage location, or those of the files saved with it. Keep them in
+notes outside the repository. A pull request, an issue or a comment
+can name a state and say how it was used, when that supports what it
+says. States are never attached or published, because they hold the
+program's code and data. Evidence from a run that started from a state
+gives the scene, its settings and the builds that were compared, and
+says that each build started from a saved scene.
+
+**A state made from a plan is a local cache, and the plan is the
+source.** A state only saves time, and the scene can be reached without
+it. A scene goes in `fixtures/` only with a plan that reaches it without
+a state. Until there is one, describe the place in the program and say
+that it has no plan yet.
+
+The runner works like this, once it has the cache:
+
+- **Made when needed:** where the caller gives a cache folder, the
+  runner looks for the state it needs. If there's none that it can use,
+  it plays the plan from power-on, saves the state, and keeps it for
+  later runs on that machine. Without a cache folder, it plays the plan.
+- **Saved at a stop of the plan:** the save is at one of the plan's own
+  `until_ms` stops, which every run of the plan makes, from power-on or
+  from a state. Deterministic mode guarantees the same run only with the
+  same stops. It can't be the last stop, because the check of a new
+  state (below) needs a later one. The save comes before the plan sends
+  that stop's input, which a run from the state then sends. No input is
+  queued there, and no key is held down: an emulator that loads the
+  state ignores the release of a key it didn't press itself, so the key
+  would stay down. The save uses `"strict_match"` and `"check_files"`,
+  and the runner copies the writable drives while the machine is still
+  paused there.
+- **When one is reused:** only when all of these are the same as when
+  the state was made: the emulator's program and the libraries it loads,
+  the settings of the deterministic run that makes the state (its
+  command line, and the environment variables that can change the run,
+  such as `RUST_DOS_*` and `SDL_*`), the plan, the committed
+  configuration, the runner, the hashes of every other input, the
+  emulated time of the save, and, where OpenGL draws, the GPU and its
+  driver. It also needs its unchanged copy of each writable drive as it
+  was at the save. What every run has of its own doesn't count: its
+  folders, log and port, and the run lock's variables. Folder drives are
+  compared by what they hold. Disc images are compared by their paths
+  too, because a load mounts them from the paths in the state. If
+  anything differs or can't be checked, the runner makes a new state,
+  and neither overwrites nor deletes the old one. Loading without an
+  error doesn't show that a state fits.
+- **Each build has its own:** a check that compares main with a branch
+  never loads one build's state in the other. A state made by main can
+  hold main's version of what the branch changes.
+- **Checked before it's kept:** the runner loads a new state in a fresh
+  emulator and plays on to a later time that the plan also reached, once
+  deterministically. The instruction count, the emulated time and the
+  picture have to be the plan's. Only then does the state go in the
+  cache, in one step, together with its drives' copies and the record of
+  what it was made from. A failed or interrupted run leaves nothing that
+  a later run could use, and the runner can delete its own unfinished
+  files. Two runs that make the same state don't mix their files.
+- **Never changed by a run:** each run mounts its own copy of the
+  writable drives. The load's `"folders"`
+  ([llm-debugging.md](llm-debugging.md), "Loading a state in another
+  run") names the folder of every plain folder drive, the read-only ones
+  included. Otherwise, a plain load mounts the folder that the state
+  names. No program runs before the load, because it could change the
+  copies. Outside deterministic mode the machine starts at once, so the
+  copy of the configuration for a run that loads a state there leaves
+  out `[autoexec]`. That doesn't stop C:'s `AUTOEXEC.BAT` or a `-boot`
+  image, so a run outside deterministic mode doesn't load a state of a
+  scene that has either. Each copy of a drive keeps the files'
+  modification times and read-only attributes: programs can read them,
+  and `"check_files"` doesn't compare them. `"folders"` takes only plain
+  folder drives, so a writable drive mounted with `-overlay` or from a
+  disk image can't be cached this way. Where the runner can't copy or
+  check a writable drive, it plays the plan.
+- **Loaded with the checks on:** each load uses `"check_files"`, and in
+  a deterministic run `"strict_match"` too. If the load is refused, or
+  its reply has `unchecked`, the runner doesn't use the state, and
+  starts again with new copies of the installed files. "Checks that
+  can't be deterministic", below, has the load for those runs.
+- **Private:** the cache folder is outside the repository, and is always
+  given by the caller. Nothing from it is committed or published.
+
+A check whose claim needs a run from power-on doesn't use a cached
+state. Logs, traces and the counters that a state doesn't hold, such as
+`dynrec`'s, start with the emulator and not with the plan. After a load
+they leave out what came before it. Compare them only between runs that
+start in the same way, and with the README's only from power-on.
+
+**Deleting them:** a state in the cache that its plan can make again can
+be deleted without asking, when no run is using it. Check the plan, the
+program's files and the build that made it: if one of them is gone, or
+it isn't clear whether the plan still reaches the scene, ask first. A
+state that didn't come from the runner's cache, such as one saved during
+play or with an older runner, isn't a cache. Record a plan for its scene
+or keep the state, and always ask its owner before it's deleted. Ask
+through the maintainer you work for, or the coordinator if you have one.
+
+## The runner
+
+One runner, `fixtures/run.py`, plays the plans of every program, and its
+docstring describes the plans, `files.json` and its arguments. It
+doesn't exist yet: the first pull request that needs it adds it. When a
+plan needs something it doesn't have, extend it, and keep the older
+plans playing as they did. When two pull requests add or change it, the
+second to land merges main in and keeps one runner that plays the plans
+of both. A program's folder gets a script of its own only for a step
+that fits no plan.
+
+The runner has to:
+
+- take the emulator, the installed program, the output folder and every
+  other file that isn't committed as arguments or environment variables,
+  with no default path, and stop and name one that is missing;
+- check the files against `files.json` before the run, and stop if they
+  differ;
+- write a copy of the configuration into the output folder, with the
+  drives (`[drives]`) and other files of its arguments added, and start
+  the emulator with `--config` and that copy, in the output folder.
+  Without `--config` the emulator reads the user's own configuration,
+  and without a C: it mounts the current directory as C:. Screenshots
+  and recordings go in `capture` in the current directory unless
+  `capture_dir` names another folder;
+- account for the files that the emulator finds by itself, even with
+  `--config`. Its own folder is the program's folder if that holds a
+  `rust-dos.conf`, and otherwise the per-user folder. Without
+  `mt32roms`, `sc55roms` or `awe32rom`, it looks for those ROMs in its
+  own folder and other usual places. On a machine with a Voodoo Graphics
+  or a Voodoo2, Z:'s `GLIDE2X.OVL` is the one downloaded to its own
+  folder, if there is one. For a Voodoo2, that file is called
+  `GLIDE2X-VOODOO2.OVL` there. For a scene with such hardware, the runner
+  sets the ROMs' paths from its arguments, or to an empty folder if the
+  scene was recorded without them. It checks the downloaded overlay
+  against `files.json`, or that there is none if the scene was recorded
+  without it. It doesn't give the emulator another per-user folder,
+  because the run lock is there by default, wherever its own folder is;
+- keep the user's own prompt and keyboard out of the run, since
+  `--deterministic` doesn't. The prompt suggests lines from
+  `shell_history.txt` in the emulator's own folder, and adds each line
+  typed to it, so the copy of the configuration sets
+  `save_history=false` in `[shell]`. Unless the machine boots a disk, it
+  takes the host's Caps Lock and Num Lock: when it starts, when its
+  window gets the focus, and when the settings window closes. In a
+  deterministic run, the runner turns them off at the startup pause
+  (bits 6 and 5 of the byte at 0040:0017, with `PUT /api/memory`). Nobody
+  gives that run's window the focus or opens its settings window, and
+  the runner reads the byte again at the end: if either bit is set and
+  the plan didn't press that key, the run doesn't count. The byte can
+  still have changed and changed back in between. Other runs have no
+  startup pause, so their result says that the host's locks could be on;
+- fix the fonts outside deterministic mode, where `win32_fonts=auto` also
+  reads the host's. There, the copy sets `liberation`, or the folder of
+  the fonts that the scene uses, which is an argument;
+- take a plan's paths as relative: what it reads to the plan's folder,
+  what it writes to the output folder, and make them absolute before it
+  sends them to the debug server;
+- only read the installed program and its disc images. Each run mounts
+  its own writable copy, or the original with `-overlay` and a folder in
+  the output folder. Without `-overlay`, a hard disk image gets its
+  delta file next to the original, and what the machine writes to a
+  floppy image goes into the image itself. A run writes nothing in the
+  checkout;
+- take a free port and its own log, and stop the emulator it started by
+  its process ID (AGENTS.md, "Several agents on one machine");
+- load or save a state only in its cache, or at a path given in an
+  optional argument, and record nothing about one in a committed file;
+- work on Windows, Linux and macOS. A README says what works on only one
+  of them.
+
+## Checks that can't be deterministic
+
+These checks (the end of "Comparing what two builds draw" in AGENTS.md)
+start, where they can, from a state that the plan's deterministic run
+saved on the same build. Use a plain load, since a strict match refuses
+a state saved with `--deterministic`. It takes `"folders"` and
+`"check_files"` as well. A plain load goes through whatever differs, so
+check each entry in its `differences`. Stop at one that isn't expected,
+and if the reply has `unchecked`. Where a check can't start from a
+state, the README gives the point of the program at which each input is
+sent. In place of hashes, it says what has to hold, such as the renderer
+and a counter's range.
+
+## A README's results
+
+They belong to its commit. A later build may give others, so a check
+compares main with the branch, and doesn't hold either to the README.
+When a check finds that main's results have changed, its pull request
+puts the new ones in the README, with main's commit. When the branch
+changes them on purpose, it puts the branch's there, with the branch's
+commit, and the description says why they are right. A plan that a check
+finds no longer reaches its scene is recorded again in that pull
+request.
+
+## Before each push or post
+
+Before each push that adds or changes test resources, evidence or a list
+of scenes such as [regression-programs.md](regression-programs.md), the
+draft's first one included, check every commit it adds. Git keeps a
+committed file in its history even after a later commit deletes it, and
+the branch's final diff doesn't show such a file.
+`git log -c --name-status origin/main..HEAD` lists each commit's message
+and files, and `-p` in place of `--name-status` shows the files' text.
+It doesn't show what a binary file holds: open each one. Read all of it,
+for the things above and for absolute paths, inside JSON strings too.
+Read a description, an issue or a comment about any of them in the same
+way before you post it or an edit of it, since GitHub keeps the earlier
+versions. The emulator's log (its `[STATE]` lines, for example), the
+journal and the replies to a save or a load give the host's paths:
+take them out of what you quote. In a committed file or a commit
+message, also take out states' names. Pictures of the DOS prompt can
+show host paths too, in the box above the first prompt and in `MOUNT`'s
+list: don't post one that does.
+
+`.gitignore` keeps the usual output of a run out of `fixtures/`, but it
+knows files only by their names. It also ignores a probe's results that
+have such a name, `results.log` for example, so use another, such as
+`results.txt`, and check that the commit has each file. If a commit
+holds something that can't be committed, remake the unpushed commits so
+that none of them holds it. If it's already pushed or posted, tell the
+maintainer you work for at once, through the coordinator if you have
+one, without a public comment or description that points to it. The
+maintainer decides how it is removed.
+
+## Before the pull request is marked ready
+
+For a pull request that adds or changes a scene or the runner:
+
+- Run each scene it adds or changes from a fresh checkout of the pushed
+  head in another folder, with another output folder, on a build of the
+  README's commit, **from power-on without the cache**. Check that the
+  results are the ones the README gives. A run of the files in the work
+  folder doesn't show this.
+- After a change to the runner, also play the committed plans that use
+  the changed part, where their programs are on the machine. Name the
+  ones you couldn't play in the description.
+- Name the fixture and what its arguments stand for in the evidence
+  (the build's commit, the release), without the paths of your machine.
+
+Before a work folder is deleted, check that each scene used as evidence
+can be made again from what is committed. If it can't, commit what is
+missing first, or keep the folder. Where a kept file is goes in private
+notes. "Save states", above, says which states can be deleted.
