@@ -312,12 +312,9 @@ while it runs.
   picks its speed, or a figure the description quotes as a size. Keep
   even a series short: a fixed window of a minute or so after a fixed
   warm-up, the builds and states prepared under the shared lock first,
-  and the exclusive lock asked for only when no emulator holds the
-  lock, with `--wait` so a long holder makes the run give up and retry
-  instead of stalling everyone behind it. A waiting exclusive request
-  already keeps new shared jobs out, so without `--wait` a measurement
-  queued behind a long run holds up every build and test that comes
-  after it.
+  and one exclusive hold for each pair of runs. "Several agents on one
+  machine" (below) says how every measurement, a single run too, asks
+  for that hold.
 - A frame rate at the program's cap is no result: both builds read 60.
   Nor is one at a fixed `--cycles` the host keeps up with
   (`emulated_speed` near 1 in `/api/stats`): the emulated processor's
@@ -593,13 +590,47 @@ disk.
   heavy emulator run take the lock shared, so they run together:
   `rust-dos-lock shared --name NAME -- cargo test ...`. Only timing
   measurements take it exclusive:
-  `rust-dos-lock exclusive --name NAME -- CMD...` keeps new shared jobs
-  out from the moment it asks, waits for the running ones to end, and
-  then runs alone. Either form lets go when the command ends, however it
-  ends, and passes on its exit code. `--wait SECONDS` limits the wait
-  (there is none by default); exit code 3 then means the command did not
-  run. `rust-dos-lock status` lists the holders and the jobs waiting,
-  with their names, states and debug servers.
+  `rust-dos-lock exclusive --wait 420 --name NAME -- CMD...` keeps new
+  shared jobs out while it waits for the running ones to end, and then
+  runs alone. Either form lets go when the command ends, however it
+  ends, and passes on its exit code. `--wait SECONDS` limits the wait,
+  which has no limit by default. When it runs out, the wrapper prints
+  `run-lock: gave up after ...` with the holders in the way on stderr
+  and exits with 3, and the command did not run. `rust-dos-lock status`
+  lists the holders and the jobs waiting, with their names, states and
+  debug servers.
+- A timing measurement, in a series or alone, waits at most 420 seconds
+  for the exclusive lock, and holds it for one run or one pair of runs:
+  `--wait 420`, or `--run-lock-wait 420` with `--run-lock-exclusive`, or
+  `tools/run-lock.sh measure OWNER 420 -- CMD...`. By default the first
+  two wait without a limit and the script waits two hours, and a
+  measurement queued behind a long run holds up every build and test
+  that comes after it. A wait shorter than the jobs that hold the lock
+  gives up before they end, and shared jobs queued behind it can start
+  before it asks again.
+  - Look at `rust-dos-lock status` before each request, the first one
+    and each retry. While a holder is expected to run for longer than
+    the wait, don't ask: ask after it ends. A long game run is one, and
+    so is a job that held the lock for the whole of a wait that ran
+    out: asking again at once would keep new shared jobs out for most
+    of the time it still runs.
+  - Otherwise ask again a few seconds after a wait that ran out. The
+    shared jobs it kept out start in between, unless another
+    measurement keeps them out too. The wait can run out with every
+    hold short, when other measurements and the shared jobs between
+    them are in line.
+  - Retry on the `gave up after` line. Exit code 3 doesn't tell: it can
+    be the command's own, and an exclusive request inside a shared hold
+    exits with 3 at once. Such a request fails every time, and a loop
+    that repeats it never lets go of the shared hold.
+  - Leave at least two minutes after each of your holds for the shared
+    jobs.
+- Keep a shared hold under five minutes where its work can be split: a
+  build, a test run, a clippy run and a copy each take a hold of their
+  own. They need no pause between them: the next hold queues behind a
+  measurement that already waits. A script that runs them all in one
+  hold keeps measurements waiting until they give up. A step that can't
+  be split, such as a long game run, takes the time it needs.
 - Every rust-dos run takes the lock shared by itself, a run started with
   `--run-lock-exclusive` takes it exclusive, and `--no-run-lock` takes
   none. A program inside a wrapper inherits its hold (through
@@ -635,7 +666,11 @@ disk.
   `mkdir` lock only for a machine without one. The two locks don't see
   each other, so a machine uses one or the other. Read the script's
   header before using the fallback: its rules come from clashes that
-  spoiled measurements.
+  spoiled measurements. A measurement that times out there (exit code 3
+  and `run-lock: still ...`) keeps its place, and new heavy jobs out,
+  for two minutes. A retry within them keeps the place again, so wait
+  for more than two minutes before you ask again, or no heavy job
+  starts between the tries.
 - If CI's step times are enough for the claim, use them instead of a local
   timing.
 
