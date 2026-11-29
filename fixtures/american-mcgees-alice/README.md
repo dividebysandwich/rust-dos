@@ -42,7 +42,10 @@ look for one isn't confirmed: look for it before a run.
 
 ### Results
 
-Build: main at 405c7409. Two runs gave the same results.
+Build: main at 405c7409. Two runs gave the same results, with the
+runner at 39032634, which didn't set `RUST_DOS_VOODOO_THREADS`. One run
+from a fresh checkout of 8754a728, with its runner, which sets it to
+`0`, gave them too.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|

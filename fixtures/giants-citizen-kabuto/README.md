@@ -55,9 +55,11 @@ so the runner doesn't check what it holds.
 
 ### Results: `toadforce`
 
-Build: main at 405c7409. Two runs gave the same results. They were
-played before the runner set `RUST_DOS_VOODOO_THREADS`. This setup has
-no Voodoo card (`video.voodoo` is null), so the value doesn't apply.
+Build: main at 405c7409. Two runs gave the same results, with the
+runner at 39032634, which didn't set `RUST_DOS_VOODOO_THREADS`. One run
+from a fresh checkout of 8754a728, with its runner, which sets it to
+`0`, gave them too. This setup has no Voodoo card (`video.voodoo` is
+null), so the value doesn't apply.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
@@ -100,9 +102,11 @@ get them back in this setup. It was run once.
 ### Results: `voodoo3`
 
 Build: main at 405c7409, with `RUST_DOS_VOODOO_THREADS=0`, which the
-runner sets. Two runs on one PC gave the same results. That doesn't
-show that they always repeat, and the emulator doesn't report its
-number of workers, so the records show only what was set.
+runner sets. Two runs on one PC gave the same results, with the runner
+at e2da22f4. One run on that PC from a fresh checkout of 8754a728, with
+its runner, gave them too. That doesn't show that they always repeat,
+and the emulator doesn't report its number of workers, so the records
+show only what was set.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
