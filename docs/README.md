@@ -38,6 +38,7 @@ fits what you want to play.
 | Page | What it covers |
 |---|---|
 | [building.md](building.md) | Building Rust-DOS, its browser version and its libretro core; running the tests |
+| [cargo-targets.md](cargo-targets.md) | The reasons for AGENTS.md's rules on building several worktrees on one machine: target directories, the touch, and `-j` |
 | [llm-debugging.md](llm-debugging.md) | Driving the emulator through its debug server, for scripts and AI agents |
 | [profiling.md](profiling.md) | Finding where the emulator's time goes |
 | [run-lock.md](run-lock.md) | For agents that share a machine: installing the run lock's program, where the lock is, how holds are inherited, and the reasons for the rules about ports and the dummy audio driver |
