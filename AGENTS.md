@@ -568,21 +568,18 @@ disk.
   timing is part of the claim. A reproduction boot that also logs how
   long something took is still heavy, unless that time is quoted.
 - Never use SDL's dummy audio driver (`SDL_AUDIO_DRIVER=dummy`) for a
-  measurement of any kind. It doesn't keep real time and its rate changes
-  from run to run, so the sound queue may run dry however well the host
-  keeps up, or may not, and a count from it means nothing either way. A
-  timing run or an underrun count uses a real device, muted
+  measurement of any kind: a count from it, high or low, means nothing.
+  A timing run or an underrun count uses a real device, muted
   (`SDL_AUDIO_DRIVER=wasapi` and `--mute` on Windows), or `--audio-output
   null` on a machine without one. Other runs with no window need nothing:
   `SDL_VIDEO_DRIVER=dummy` or `--hidden` takes the null output. Check
   `audio_driver` in `/api/underruns` or `/api/stats` before quoting a
   result.
 - Run jobs under the machine-wide run lock with `rust-dos-lock`,
-  installed once on the machine, outside every checkout: build it
-  (`cargo build --release --bin rust-dos-lock`, which links no SDL) and
-  copy the program to a folder on `PATH` such as `~/bin`. A copy inside
-  a target directory can't wrap a build into that directory, since
-  Windows can't overwrite a running program. Builds, tests and every
+  installed once on the machine, outside every checkout. A copy inside
+  a target directory can't wrap a build into that directory. Before you
+  install `rust-dos-lock` or replace the installed copy, read
+  "Installing it" in `docs/run-lock.md`. Builds, tests and every
   heavy emulator run take the lock shared, so they run together:
   `rust-dos-lock shared --name NAME -- cargo test ...`. Only timing
   measurements take it exclusive:
@@ -595,34 +592,28 @@ disk.
   with their names, states and debug servers.
 - Every rust-dos run takes the lock shared by itself, a run started with
   `--run-lock-exclusive` takes it exclusive, and `--no-run-lock` takes
-  none. A program inside a wrapper inherits its hold (through
-  `RUST_DOS_RUN_LOCK_HELD` and `RUST_DOS_RUN_LOCK_DIR`): shared under
+  none. A program inside a wrapper inherits its hold: shared under
   either form and exclusive under exclusive take nothing, so a
   measurement script under `exclusive` may start emulators and wrappers.
   Exclusive under shared exits with 3 instead of waiting for itself. A
-  job that loses its environment on the way, such as one started over
-  ssh, deadlocks; its `run-lock: waiting for ...` line on stderr shows
-  it.
+  job that loses its environment on the way deadlocks; its
+  `run-lock: waiting for ...` line on stderr shows it. Before a job
+  under the lock starts another over ssh, or in any other way that may
+  not pass on its environment, read "Holds inside holds" in
+  `docs/run-lock.md`.
 - A script that starts an emulator asks for a free port with
   `--debug-server 127.0.0.1:0` and reads the address the emulator
-  prints ("Free port" in `docs/llm-debugging.md`). Heavy runs share the
-  lock and run side by side, so with a fixed port two agents running
-  the same script reach each other's emulators. An emulator waiting for
-  the lock hasn't opened its port yet either, and its script then talks
-  to whichever emulator has that port, which can be another agent's
-  measurement. Files clash the same way: send the emulator's stdout to
-  a file of this run's own, not a fixed name in the script's folder,
-  and give the run its own `--log FILE`. Otherwise two runs of the
-  script read each other's port and replace each other's log.
-- The lock lives in `run-lock` in the per-user profile directory
-  (`%APPDATA%\rust-dos`, `~/.config/rust-dos`). `RUST_DOS_RUN_LOCK_DIR`
-  moves it for every program that takes it; set it for the whole
-  machine or not at all. A hold is an OS file lock, which ends with its
-  process, so a killed job leaves nothing to clear. On Windows the
-  wrapper runs the command in a job object, and killing the wrapper ends
-  the command and its children; on Linux and macOS a process the command
-  leaves in the background isn't held, so check by command line as
-  above. The protocol is in `crates/runlock`'s module comment.
+  prints ("Free port" in `docs/llm-debugging.md`). With a fixed port it
+  can reach another agent's emulator, which can be a measurement. Send
+  the emulator's stdout to a file of this run's own, not a fixed name in
+  the script's folder, and give the run its own `--log FILE`. Otherwise
+  two runs of the script read each other's port and replace each other's
+  log.
+- `RUST_DOS_RUN_LOCK_DIR` moves the lock for every program that takes
+  it; set it for the whole machine or not at all. A killed job leaves
+  nothing to clear. On Windows, killing the wrapper ends the command and
+  its children; on Linux and macOS a process the command leaves in the
+  background isn't held, so check by command line as above.
 - `tools/run-lock.sh` hands over to an installed `rust-dos-lock`
   (`heavy` takes it shared, `measure` exclusive) and keeps its own
   `mkdir` lock only for a machine without one. The two locks don't see
