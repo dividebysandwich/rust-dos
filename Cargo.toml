@@ -227,7 +227,6 @@ mimalloc = { version = "0.1", optional = true }
 
 [features]
 rustyglide = ["dep:bytemuck", "dep:rustyglide-core", "dep:rustyglide-wgpu"]
-rustyglide-poc = ["rustyglide"]
 default = ["sdl", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals", "mimalloc"]
 # The rust-dos program: its window and sound device, its debug server
 # and its connection to RetroAchievements.
@@ -371,7 +370,3 @@ path = "tests/program/main.rs"
 [profile.test]
 opt-level = 1
 debug = "line-tables-only"
-
-[[example]]
-name = "rustyglide-poc"
-required-features = ["rustyglide-poc"]

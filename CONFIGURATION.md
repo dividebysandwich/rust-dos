@@ -323,10 +323,11 @@ tried.
 `machine` and the 3D cards take effect at the DOS prompt, so a game isn't
 left without the card it set up.
 
-An optional `renderer=rustyglide` uses the rustyglide/wgpu library for
-Voodoo add-on cards in the normal emulator window. See
-[docs/rustyglide.md](docs/rustyglide.md) for build instructions, coverage
-and presentation costs.
+Build with `--features rustyglide` and set `renderer=rustyglide` to use
+rustyglide/wgpu for Voodoo Graphics/Voodoo2. Frames are read back at native
+resolution for window composition and captures. Unsupported modes fall
+back to software; deterministic runs use software. This selects a drawing
+backend; Rust-DOS's Glide API and card emulation remain in use.
 
 ### What the game sees and what your computer does
 
