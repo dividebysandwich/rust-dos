@@ -8707,6 +8707,127 @@ fn x87_code_after_mmx_without_emms_goes_through_one_handler() {
     assert_handled_only(&b, &[(iced_x86::Mnemonic::Fninit, 100), (iced_x86::Mnemonic::Fst, 100)]);
 }
 
+/// The passes of an `x87_value_loop`.
+const VALUE_PASSES: u32 = 1000;
+
+/// Run `body` on both cores, the FPU in exact mode, `VALUE_PASSES` times:
+/// 1.5 is at ESI, 2.25 at ESI + 8 and an MMX value at ESI + 16. The results
+/// of a pass go to 16 bytes at EDI, which the loop moves on.
+///
+/// On x86-64, check that only the handlers of `handlers` ran, each at most
+/// once a pass, and that each of the `translated` instructions a pass has
+/// without them (with the loop's ADD, DEC and JNZ) ran in translated code
+/// in some pass. `either` is one of `handlers` that may run translated too.
+fn x87_value_loop(
+    translated: u32,
+    handlers: &[iced_x86::Mnemonic],
+    either: Option<iced_x86::Mnemonic>,
+    body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+) -> [Rig; 2] {
+    let top = CODE + 0x40;
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+        rig.cpu.set_fpu_fast(false);
+        let values = [1.5f64.to_bits(), 2.25f64.to_bits(), 0xA5C3_9ABC_1234_5678];
+        for (i, v) in values.into_iter().enumerate() {
+            rig.write32(DATA + 8 * i as u32, v as u32);
+            rig.write32(DATA + 8 * i as u32 + 4, (v >> 32) as u32);
+        }
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.fninit()?;
+            a.mov(esi, DATA)?;
+            a.mov(edi, DATA + 0x1000)?;
+            a.mov(ecx, VALUE_PASSES)?;
+            a.jmp(top as u64)
+        }));
+        rig.load(top, &asm32(top, |a| {
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            body(a)?;
+            a.add(edi, 16)?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    if AVAILABLE && cfg!(target_arch = "x86_64") {
+        let passes = VALUE_PASSES as u64;
+        let most: Vec<_> = handlers.iter().map(|&m| (m, passes)).collect();
+        assert_handled_only(&b, &most);
+        // Those in blocks, less those handlers ran: more than all but one
+        // of the instructions make, even with every run of `either` that
+        // no handler did and 200 for those that set the rig up.
+        let calls: u64 = b.cpu.dynrec.calls().unwrap().fallback.iter().sum();
+        let ran = stats.executed.saturating_sub(calls);
+        let aside = either.map_or(0, |m| passes.saturating_sub(handled(&b, m)));
+        let least = (translated as u64 - 1) * passes + aside + 200;
+        assert!(ran > least, "{ran} translated, not over {least}: {stats:?}");
+    }
+    [a, b]
+}
+
+/// Check that both cores of an `x87_value_loop` stored the double `want`
+/// at EDI + `at` in every pass.
+fn assert_stored(rigs: &[Rig; 2], at: u32, want: u64) {
+    for (rig, core) in rigs.iter().zip(["interpreter", "recompiler"]) {
+        for pass in 0..VALUE_PASSES {
+            let stored = read64(rig, DATA + 0x1000 + 16 * pass + at);
+            assert_eq!(stored, want, "{core}, pass {pass}, +{at}: {stored:016X}, not {want:016X}");
+        }
+    }
+}
+
+#[test]
+fn x87_code_around_mmx_stores_the_values_its_instructions_give() {
+    use iced_x86::Mnemonic::{Fincstp, Fst, Fstp};
+    // 1.5, loaded and stored after EMMS emptied the registers.
+    let rigs = x87_value_loop(9, &[], None, |a| {
+        a.movq(mm2, qword_ptr(esi + 16))?;
+        a.movq(mm3, mm2)?;
+        a.movq(mm4, mm3)?;
+        a.emms()?;
+        a.fld(qword_ptr(esi))?;
+        a.fstp(qword_ptr(edi))
+    });
+    assert_stored(&rigs, 0, 0x3FF8_0000_0000_0000);
+
+    // 1.5 + 2.25 = 3.75, exactly.
+    let rigs = x87_value_loop(6, &[], None, |a| {
+        a.fld(qword_ptr(esi))?;
+        a.fadd(qword_ptr(esi + 8))?;
+        a.fstp(qword_ptr(edi))
+    });
+    assert_stored(&rigs, 0, 0x400E_0000_0000_0000);
+
+    // FST of an empty register stores the real indefinite, by its handler.
+    // That of 1.0 after it shows that FST of a qword is translated.
+    let rigs = x87_value_loop(5, &[Fst], None, |a| {
+        a.fninit()?;
+        a.fst(qword_ptr(edi))?;
+        a.fld1()?;
+        a.fst(qword_ptr(edi + 8))
+    });
+    assert_stored(&rigs, 0, 0xFFF8_0000_0000_0000);
+    assert_stored(&rigs, 8, 0x3FF0_0000_0000_0000);
+    if AVAILABLE && cfg!(target_arch = "x86_64") {
+        assert!(handled(&rigs[1], Fst) > 0, "no handler ran FST of the empty register");
+    }
+
+    // 1.5 in R0, then an MMX write to R1, which makes TOP 0 and every tag
+    // valid and leaves R0 as it is: FADD adds 2.25 to the 1.5. Whether
+    // FSTP runs translated depends on the tag FADD leaves.
+    let rigs = x87_value_loop(6, &[Fincstp, Fstp], Some(Fstp), |a| {
+        a.fninit()?;
+        a.fincstp()?;
+        a.fld(qword_ptr(esi))?;
+        a.movq(mm1, qword_ptr(esi + 16))?;
+        a.fadd(qword_ptr(esi + 8))?;
+        a.fstp(qword_ptr(edi))
+    });
+    assert_stored(&rigs, 0, 0x400E_0000_0000_0000);
+}
+
 /// Write an environment at DATA + 100h: control 037Fh, TOP 0, every tag
 /// valid.
 fn write_valid_env(rig: &mut Rig) {
