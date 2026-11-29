@@ -575,17 +575,18 @@ disk.
   timing is part of the claim. A reproduction boot that also logs how
   long something took is still heavy, unless that time is quoted.
 - Never use SDL's dummy audio driver (`SDL_AUDIO_DRIVER=dummy`) for a
-  measurement of any kind: a count from it means nothing. A timing run
-  or an underrun count uses a real device, muted
+  measurement of any kind: a count from it, high or low, means nothing.
+  A timing run or an underrun count uses a real device, muted
   (`SDL_AUDIO_DRIVER=wasapi` and `--mute` on Windows), or `--audio-output
-  null` on a machine without one. Other runs with no window need
-  nothing. Check `audio_driver` in `/api/underruns` or `/api/stats`
-  before quoting a result.
+  null` on a machine without one. Other runs with no window need nothing:
+  `SDL_VIDEO_DRIVER=dummy` or `--hidden` takes the null output. Check
+  `audio_driver` in `/api/underruns` or `/api/stats` before quoting a
+  result.
 - Run jobs under the machine-wide run lock with `rust-dos-lock`,
   installed once on the machine, outside every checkout. A copy inside
-  a target directory can't wrap a build into that directory. **Before
-  you build, install or replace `rust-dos-lock`, read "Installing it" in
-  `docs/run-lock.md`**, which gives the steps. Builds, tests and every
+  a target directory can't wrap a build into that directory. Before you
+  install `rust-dos-lock` or replace the installed copy, read
+  "Installing it" in `docs/run-lock.md`. Builds, tests and every
   heavy emulator run take the lock shared, so they run together:
   `rust-dos-lock shared --name NAME -- cargo test ...`. Only timing
   measurements take it exclusive:
@@ -602,9 +603,11 @@ disk.
   either form and exclusive under exclusive take nothing, so a
   measurement script under `exclusive` may start emulators and wrappers.
   Exclusive under shared exits with 3 instead of waiting for itself. A
-  job that loses its environment on the way deadlocks. **Before a job
-  under the lock starts another over ssh or with another environment,
-  read "Holds inside holds" in `docs/run-lock.md`.**
+  job that loses its environment on the way deadlocks; its
+  `run-lock: waiting for ...` line on stderr shows it. Before a job
+  under the lock starts another over ssh, or in any other way that may
+  not pass on its environment, read "Holds inside holds" in
+  `docs/run-lock.md`.
 - A script that starts an emulator asks for a free port with
   `--debug-server 127.0.0.1:0` and reads the address the emulator
   prints ("Free port" in `docs/llm-debugging.md`). With a fixed port it

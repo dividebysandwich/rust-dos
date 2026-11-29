@@ -10,24 +10,29 @@ lock's options and commands.
 
 ## Installing it
 
-Build the program (`cargo build --release --bin rust-dos-lock`, which
-links no SDL) and copy it to a folder on `PATH` such as `~/bin`. A copy
-inside a target directory can't wrap a build into that directory, since
-Windows can't overwrite a running program.
+To install or replace the program, build it
+(`cargo build --release --bin rust-dos-lock`, which links no SDL) and
+copy it to a folder on `PATH` such as `~/bin`. Windows can't overwrite a
+running program. So a copy inside a target directory can't wrap a build
+into that directory, and copying over the installed program fails while
+a job runs or waits under it.
 
 ## Holds inside holds
 
 A program inside a wrapper inherits its hold through
-`RUST_DOS_RUN_LOCK_HELD` and `RUST_DOS_RUN_LOCK_DIR`. A job that loses
+`RUST_DOS_RUN_LOCK_HELD` and `RUST_DOS_RUN_LOCK_DIR`. It needs both, and
+the second must name the folder it would lock itself. A job that loses
 its environment on the way, such as one started over ssh, deadlocks. Its
 `run-lock: waiting for ...` line on stderr shows it.
 
 ## Where the lock is
 
-The lock lives in `run-lock` in the per-user profile directory
-(`%APPDATA%\rust-dos`, `~/.config/rust-dos`). A hold is an OS file lock,
-which ends with its process. On Windows the wrapper runs the command in
-a job object.
+Unless `RUST_DOS_RUN_LOCK_DIR` or an option names another folder, the
+lock lives in `run-lock` in the per-user profile directory
+(`%APPDATA%\rust-dos` on Windows, `~/.config/rust-dos` on Linux,
+`~/Library/Application Support/rust-dos` on macOS). A hold is an OS file
+lock, which ends with its process. On Windows the wrapper runs the
+command in a job object.
 
 The protocol is in the module comment of
 [`crates/runlock`](../crates/runlock/src/lib.rs).
