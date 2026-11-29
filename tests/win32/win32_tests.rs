@@ -8929,6 +8929,337 @@ fn get_thread_context_of_a_new_thread_gives_its_starting_fpu() {
     assert_eq!(code, 7, "the checks that failed: {:03b} {text}", !code & 7);
 }
 
+/// Significands the programs below give MM0, quiet NaNs, and what FST then
+/// stores of them as doubles: negative, their low 11 bits cut off.
+const MMX_NANS: [u64; 2] = [0xC123_4567_89AB_C800, 0xE765_4321_0FED_C000];
+
+fn mmx_nan(mm: u64) -> u64 {
+    0xFFF0_0000_0000_0000 | (mm << 1 >> 12)
+}
+
+/// Passes of the loops below, which the recompiler translates.
+const MMX_PASSES: u32 = 300;
+
+/// FLD1 into every register, then `value` into MM0: a register's double
+/// the recompiler left out reads as 1.0.
+fn write_mm0(a: &mut CodeAssembler, value: AsmMemoryOperand) -> Result<(), IcedError> {
+    a.fninit()?;
+    for _ in 0..8 {
+        a.fld1()?;
+    }
+    a.movq(mm0, value)
+}
+
+/// Add one to the dword at `errors` where the 8 bytes at `at` aren't
+/// those at `expected`.
+fn count_if_other(
+    a: &mut CodeAssembler,
+    at: u64,
+    expected: u64,
+    errors: u64,
+) -> Result<(), IcedError> {
+    let mut other = a.create_label();
+    let mut same = a.create_label();
+    a.mov(eax, dword_ptr(at))?;
+    a.cmp(eax, dword_ptr(expected))?;
+    a.jne(other)?;
+    a.mov(eax, dword_ptr(at + 4))?;
+    a.cmp(eax, dword_ptr(expected + 4))?;
+    a.je(same)?;
+    a.set_label(&mut other)?;
+    a.inc(dword_ptr(errors))?;
+    a.set_label(&mut same)?;
+    a.nop()
+}
+
+/// Run `program` on both cores on a Pentium II, and check that it exits
+/// with 0 and that the recompiler translated its loops.
+fn run_mmx_on_both_cores(test: &str, program: &[u8]) {
+    for core in [CoreMode::Normal, CoreMode::Dynamic] {
+        let mut cpu = machine(&format!("{test}_{core:?}"), program.to_vec());
+        cpu.model = rust_dos::cpu::CpuModel::PentiumII;
+        cpu.core = core;
+        assert!(run_to_exit(&mut cpu, 400), "{core:?}: {}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 0, "{core:?}: {}", printed(&cpu));
+        if core == CoreMode::Dynamic && rust_dos::dynrec::AVAILABLE {
+            let translated = cpu.dynrec.counts().executed;
+            assert!(
+                translated > 10 * MMX_PASSES as u64,
+                "{translated} translated"
+            );
+        }
+    }
+}
+
+/// Two threads each write MM0 and give way with Sleep(0), and read it
+/// with FST, with no EMMS, when they have the processor again: each gets
+/// its own. (Exit code 1: one didn't. 2: they hardly took turns.)
+#[test]
+fn a_thread_switch_keeps_what_mmx_wrote_for_x87_code() {
+    let names: &[&str] = &["CreateThread", "WaitForSingleObject", "Sleep", "ExitProcess"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // For each thread at 0 and 20h: MM0's value, the double FST stores of
+    // it, the one it stored and the thread's number. The errors at 40h,
+    // the last thread to give way at 44h and the switches at 48h.
+    const ERRORS: u32 = 0x40;
+    const LAST: u32 = 0x44;
+    const SWITCHES: u32 = 0x48;
+    let mut data = vec![0u8; 0x50];
+    for (i, v) in MMX_NANS.into_iter().enumerate() {
+        put(&mut data, 0x20 * i, &v.to_le_bytes());
+        put(&mut data, 0x20 * i + 8, &mmx_nan(v).to_le_bytes());
+        put(&mut data, 0x20 * i + 24, &(i as u32 + 1).to_le_bytes());
+    }
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let mut over = a.create_label();
+        let mut thread = a.create_label();
+        let mut again = a.create_label();
+        let mut stayed = a.create_label();
+        let mut bad = a.create_label();
+        let mut same = a.create_label();
+        let mut failed = a.create_label();
+        let mut few = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(0x20) as i32)?;
+        // The thread's address, which the CALL over it pushes.
+        a.call(over)?;
+        a.set_label(&mut thread)?;
+        a.push(ebx)?;
+        a.push(esi)?;
+        a.mov(ebx, dword_ptr(esp + 12))?;
+        a.mov(esi, MMX_PASSES)?;
+        a.set_label(&mut again)?;
+        write_mm0(a, qword_ptr(ebx))?;
+        a.mov(eax, dword_ptr(ebx + 24))?;
+        a.mov(dword_ptr(l.at(LAST)), eax)?;
+        a.push(0)?;
+        a.call(l.import(2))?;
+        a.mov(eax, dword_ptr(ebx + 24))?;
+        a.cmp(dword_ptr(l.at(LAST)), eax)?;
+        a.je(stayed)?;
+        a.inc(dword_ptr(l.at(SWITCHES)))?;
+        a.set_label(&mut stayed)?;
+        a.fst(qword_ptr(ebx + 16))?;
+        a.mov(eax, dword_ptr(ebx + 16))?;
+        a.cmp(eax, dword_ptr(ebx + 8))?;
+        a.jne(bad)?;
+        a.mov(eax, dword_ptr(ebx + 20))?;
+        a.cmp(eax, dword_ptr(ebx + 12))?;
+        a.je(same)?;
+        a.set_label(&mut bad)?;
+        a.inc(dword_ptr(l.at(ERRORS)))?;
+        a.set_label(&mut same)?;
+        a.dec(esi)?;
+        a.jnz(again)?;
+        a.pop(esi)?;
+        a.pop(ebx)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(edi, eax)?;
+        // This thread runs the same code.
+        a.push(l.at(0) as i32)?;
+        a.call(thread)?;
+        a.push(-1)?;
+        a.push(edi)?;
+        a.call(l.import(1))?;
+        a.cmp(dword_ptr(l.at(ERRORS)), 0)?;
+        a.jne(failed)?;
+        a.cmp(dword_ptr(l.at(SWITCHES)), MMX_PASSES as i32)?;
+        a.jb(few)?;
+        a.push(0)?;
+        a.call(l.import(3))?;
+        a.set_label(&mut failed)?;
+        a.push(1)?;
+        a.call(l.import(3))?;
+        a.set_label(&mut few)?;
+        a.push(2)?;
+        a.call(l.import(3))?;
+        a.int3()
+    });
+    run_mmx_on_both_cores("mmx_threads", &exe);
+}
+
+/// A divide error after a write of MM0: its handler finds MM0 in the
+/// CONTEXT's FloatSave, writes MM0 itself and ends with EMMS, and the
+/// code that goes on reads the MM0 of before the exception with FST.
+#[test]
+fn an_exception_keeps_what_mmx_wrote_for_x87_code() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["ExitProcess"])];
+    // The two values at 0 and 8, the first one's double at 10h, the
+    // stored one at 18h, and the errors at 20h.
+    const ERRORS: u32 = 0x20;
+    let mut data = vec![0u8; 0x30];
+    put(&mut data, 0, &MMX_NANS[0].to_le_bytes());
+    put(&mut data, 8, &MMX_NANS[1].to_le_bytes());
+    put(&mut data, 0x10, &mmx_nan(MMX_NANS[0]).to_le_bytes());
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let mut over = a.create_label();
+        let mut again = a.create_label();
+        let mut other = a.create_label();
+        let mut same = a.create_label();
+        // The handler's address, which the CALL over it pushes.
+        a.call(over)?;
+        a.mov(edx, dword_ptr(esp + 12))?;
+        // ST(0) in FloatSave's RegisterArea, at 1Ch + 1Ch.
+        a.mov(eax, dword_ptr(edx + 0x38))?;
+        a.cmp(eax, dword_ptr(l.at(0)))?;
+        a.jne(other)?;
+        a.mov(eax, dword_ptr(edx + 0x3C))?;
+        a.cmp(eax, dword_ptr(l.at(4)))?;
+        a.jne(other)?;
+        a.cmp(word_ptr(edx + 0x40), -1)?;
+        a.je(same)?;
+        a.set_label(&mut other)?;
+        a.inc(dword_ptr(l.at(ERRORS)))?;
+        a.set_label(&mut same)?;
+        a.movq(mm0, qword_ptr(l.at(8)))?;
+        a.emms()?;
+        // Go on after the DIV, which is two bytes long (Eip at B8h).
+        a.add(dword_ptr(edx + 0xB8), 2)?;
+        a.xor(eax, eax)?;
+        a.ret()?;
+        a.set_label(&mut over)?;
+        a.push(dword_ptr(0).fs())?;
+        a.mov(dword_ptr(0).fs(), esp)?;
+        a.mov(esi, MMX_PASSES)?;
+        a.set_label(&mut again)?;
+        write_mm0(a, qword_ptr(l.at(0)))?;
+        a.xor(edx, edx)?;
+        a.xor(ecx, ecx)?;
+        a.div(ecx)?;
+        a.fst(qword_ptr(l.at(0x18)))?;
+        count_if_other(a, l.at(0x18), l.at(0x10), l.at(ERRORS))?;
+        a.dec(esi)?;
+        a.jnz(again)?;
+        a.pop(dword_ptr(0).fs())?;
+        a.add(esp, 4)?;
+        a.xor(eax, eax)?;
+        a.cmp(dword_ptr(l.at(ERRORS)), 0)?;
+        a.setne(al)?;
+        a.push(eax)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    run_mmx_on_both_cores("mmx_exception", &exe);
+}
+
+/// GetThreadContext after a write of MM0 gives it in FloatSave, for the
+/// running thread and for a suspended one, and the MM0 SetThreadContext
+/// gives the suspended one is what FST there reads.
+#[test]
+fn thread_contexts_have_what_mmx_wrote() {
+    let names: &[&str] = &[
+        "CreateThread",
+        "GetCurrentThread",
+        "GetThreadContext",
+        "SetThreadContext",
+        "SuspendThread",
+        "ResumeThread",
+        "WaitForSingleObject",
+        "Sleep",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The two values at 0 and 8, their doubles at 10h and 18h, the stored
+    // one at 20h, the errors at 28h, the thread's flag at 2Ch, the flag
+    // it waits for at 30h, and the CONTEXT.
+    const STORED: u32 = 0x20;
+    const ERRORS: u32 = 0x28;
+    const READY: u32 = 0x2C;
+    const GO: u32 = 0x30;
+    const CTX: u32 = 0x40;
+    // ST(0) in the CONTEXT's FloatSave.
+    const ST0: u32 = CTX + 0x38;
+    let mut data = vec![0u8; CTX as usize + 0xCC];
+    for (i, v) in MMX_NANS.into_iter().enumerate() {
+        put(&mut data, 8 * i, &v.to_le_bytes());
+        put(&mut data, 0x10 + 8 * i, &mmx_nan(v).to_le_bytes());
+    }
+    // CONTEXT_i386 | CONTEXT_FLOATING_POINT.
+    put(&mut data, CTX as usize, &0x1_0008u32.to_le_bytes());
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        let mut again = a.create_label();
+        let mut write = a.create_label();
+        let mut spin = a.create_label();
+        let mut wait = a.create_label();
+        a.mov(esi, MMX_PASSES)?;
+        a.set_label(&mut again)?;
+        // The call takes its arguments before MM0 is written.
+        a.call(f("GetCurrentThread"))?;
+        a.push(l.at(CTX) as i32)?;
+        a.push(eax)?;
+        write_mm0(a, qword_ptr(l.at(0)))?;
+        a.call(f("GetThreadContext"))?;
+        count_if_other(a, l.at(ST0), l.at(0), l.at(ERRORS))?;
+        a.fst(qword_ptr(l.at(STORED)))?;
+        count_if_other(a, l.at(STORED), l.at(0x10), l.at(ERRORS))?;
+        a.dec(esi)?;
+        a.jnz(again)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        // The thread's address, which the CALL over it pushes.
+        a.call(over)?;
+        a.mov(ecx, MMX_PASSES)?;
+        a.set_label(&mut write)?;
+        write_mm0(a, qword_ptr(l.at(0)))?;
+        a.dec(ecx)?;
+        a.jnz(write)?;
+        a.mov(dword_ptr(l.at(READY)), 1)?;
+        a.set_label(&mut spin)?;
+        a.push(0)?;
+        a.call(f("Sleep"))?;
+        a.cmp(dword_ptr(l.at(GO)), 0)?;
+        a.je(spin)?;
+        a.fst(qword_ptr(l.at(STORED)))?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(edi, eax)?;
+        a.set_label(&mut wait)?;
+        a.push(0)?;
+        a.call(f("Sleep"))?;
+        a.cmp(dword_ptr(l.at(READY)), 0)?;
+        a.je(wait)?;
+        a.push(edi)?;
+        a.call(f("SuspendThread"))?;
+        a.push(l.at(CTX) as i32)?;
+        a.push(edi)?;
+        a.call(f("GetThreadContext"))?;
+        count_if_other(a, l.at(ST0), l.at(0), l.at(ERRORS))?;
+        a.mov(eax, dword_ptr(l.at(8)))?;
+        a.mov(dword_ptr(l.at(ST0)), eax)?;
+        a.mov(eax, dword_ptr(l.at(12)))?;
+        a.mov(dword_ptr(l.at(ST0 + 4)), eax)?;
+        a.push(l.at(CTX) as i32)?;
+        a.push(edi)?;
+        a.call(f("SetThreadContext"))?;
+        a.mov(dword_ptr(l.at(GO)), 1)?;
+        a.push(edi)?;
+        a.call(f("ResumeThread"))?;
+        a.push(-1)?;
+        a.push(edi)?;
+        a.call(f("WaitForSingleObject"))?;
+        count_if_other(a, l.at(STORED), l.at(0x18), l.at(ERRORS))?;
+        a.xor(eax, eax)?;
+        a.cmp(dword_ptr(l.at(ERRORS)), 0)?;
+        a.setne(al)?;
+        a.push(eax)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    run_mmx_on_both_cores("mmx_contexts", &exe);
+}
+
 /// Check that KERNEL32's `name` is one of Windows 98 SE's stubs that
 /// fail: GetProcAddress finds it, and the call with `args` (pushed last
 /// first: `Some(offset)` the address of the data at `offset`, `None`

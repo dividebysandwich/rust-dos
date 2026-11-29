@@ -8829,12 +8829,11 @@ fn a_join_forgets_an_mmx_state_the_jump_there_doesnt_leave() {
 
 #[test]
 fn mmx_after_an_x87_instruction_sets_its_state_again() {
-    // FST makes the doubles, so FSTP runs as translated: it leaves TOP at
-    // 1 and R0 empty.
+    // FLD1 reads no register, so it goes on in the same block, with TOP
+    // at 7.
     let b = mmx_join_loop(|a| {
         a.movq(mm7, qword_ptr(esi))?;
-        a.fst(qword_ptr(edi + 40))?;
-        a.fstp(qword_ptr(edi + 48))?;
+        a.fld1()?;
         a.movq(mm7, qword_ptr(esi + 8))?;
         a.fnstenv(ptr(edi))?;
         a.movq(qword_ptr(edi + 32), mm7)
