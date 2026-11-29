@@ -29,11 +29,12 @@ A texture's placement in the card's memory is an example of what a save
 state made by main can carry into the branch's run.
 
 The Voodoo cards' OpenGL path, which no deterministic run reaches, is
-compared in the form for runs that can't be deterministic, at the end of
-AGENTS.md's section. With `--deterministic` those cards draw in
-software, because the GPU's pixels depend on the host's GPU. Timing
-measurements can't be deterministic because they measure how fast the
-host runs the emulator.
+compared in the form for runs that can't be deterministic (AGENTS.md,
+end of "Comparing what two builds draw"). With `--deterministic` those
+cards draw and take their screenshots in software, and their 2D
+operations stay on the CPU, because the GPU's pixels depend on the
+host's GPU. Timing measurements can't be deterministic because they
+measure how fast the host runs the emulator.
 
 ## Timing runs
 
