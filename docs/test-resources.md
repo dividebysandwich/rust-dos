@@ -246,14 +246,14 @@ One runner, `fixtures/run.py`, plays the plans of every program, and
 `fixtures/compare.py` compares two of its runs or prints one run's
 results for a README. `python fixtures/run.py --help` describes the
 plans, `files.json`, the arguments and what isn't checked, and
-`python fixtures/test_tools.py` tests both tools. The runner only does
-deterministic runs. It doesn't do other runs yet, and has neither the
-cache of states nor the optional argument for a state yet. When a plan
-needs something it doesn't have, extend it, and keep the older plans
-playing as they did. When two pull requests change it, the second to
-land merges main in and keeps one runner that plays the plans of both. A
-program's folder gets a script of its own only for a step that fits no
-plan.
+`python fixtures/test_tools.py` tests both tools and `glquake/prep.py`.
+The runner only does deterministic runs. It doesn't do other runs yet,
+and has neither the cache of states nor the optional argument for a
+state yet. When a plan needs something it doesn't have, extend it, and
+keep the older plans playing as they did. When two pull requests change
+it, the second to land merges main in and keeps one runner that plays
+the plans of both. A program's folder gets a script of its own only for
+a step that fits no plan.
 
 The runner has to:
 

@@ -1188,6 +1188,11 @@ class Prep(unittest.TestCase):
         self.assertEqual((self.new / "game.exe").read_text("utf-8"), "mine")
         self.assertEqual([p.name for p in self.new.iterdir()], ["game.exe"])
 
+    def test_a_new_folder_in_the_installed_one_is_refused(self):
+        self.new = self.installed / "new"
+        self.refused("is in")
+        self.assertFalse(self.new.exists())
+
     def test_every_source_is_checked_before_the_copy(self):
         (self.installed / "Id1/pak").write_text("changed", encoding="utf-8")
         self.refused("is missing or differs")
