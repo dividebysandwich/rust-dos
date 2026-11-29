@@ -65,9 +65,13 @@ files.json lists the files that the scene depends on:
    "glide": {"GLIDE2X.OVL": XXH3-128 or null}}
 
 PATH is relative to the --arg folder, or "." for an --arg that is a file.
-null means that there must be no such file. Each --arg that the plan
-uses has to be given and listed. The --args mt32roms, sc55roms and awe32rom
-can be given and listed too. Without them, each is set to an empty folder.
+Its case doesn't matter, since the emulator's drives ignore it. If two
+names in a folder match one part of PATH, the run is refused. null means
+that there must be no such file. Other names that the emulator finds a
+file by, such as its 8.3 name, aren't checked. Each --arg that the plan
+uses has to be given and listed. The --args mt32roms, sc55roms and
+awe32rom can be given and listed too. Without them, each is set to an
+empty folder.
 "glide" is for a Voodoo Graphics (GLIDE2X.OVL) or Voodoo2
 (GLIDE2X-VOODOO2.OVL): the overlay that the emulator takes from its own
 folder.
@@ -102,11 +106,13 @@ undone in between.
 Every run works in DIR/run, so that the paths are the same in each run
 that shares DIR, and then renames that folder to DIR/NAME. Runs that are
 to be compared share DIR and run one after the other. DIR is outside any
-checkout. An incomplete run gets its name too. If the runner is stopped or
-the rename fails, DIR/run stays. No later run changes, renames, reuses or
-deletes it, and none starts in DIR until its owner has dealt with it. A
-run only counts once DIR/NAME has finished.json. The records have host
-paths and the pictures are the program's: don't commit them.
+checkout. An incomplete run gets its name too. DIR/run stays if the runner
+is stopped, the rename fails, result.json can't be written, or the folder
+can't be filled or the emulator started (these last two exit with 20). No
+later run changes, renames, reuses or deletes it, and none starts in DIR
+until its owner has dealt with it. A run only counts once DIR/NAME has
+finished.json. The records have host paths and the pictures are the
+program's: don't commit them.
 
 Pictures and answers are samples at the stops. Nothing is known about what
 happened in between. Counters are saved as they are. Files that files.json
@@ -246,7 +252,7 @@ def check_plan(plan, setup):
             f"drive {letter} isn't overlay, copy or read-only",
         )
         need(
-            is_text(drive.get("options", ""), r"(cdrom)?( ?-label [A-Za-z0-9_]+)?"),
+            is_text(drive.get("options", ""), r"(cdrom|(cdrom )?-label [A-Za-z0-9_]+)?"),
             f"drive {letter}'s options aren't supported",
         )
     need(isinstance(plan["setups"], dict) and setup in plan["setups"], f"no setup {setup!r}")
@@ -306,6 +312,12 @@ def check_plan(plan, setup):
     need("input" not in plan["stops"][-1], "the last stop has input")
 
 
+def section_name(line):
+    """The section that the line starts, or None (src/config/parse.rs)."""
+    line = line.strip()
+    return line[1:-1].strip().lower() if line[:1] == "[" and line[-1:] == "]" else None
+
+
 def check_config(text):
     """Refuse a configuration that isn't as the docstring has it."""
     section, layout, first = "", None, None
@@ -313,8 +325,8 @@ def check_config(text):
         line = raw.strip()
         if not line or line[0] in "#;":
             continue
-        if line[0] == "[" and line[-1] == "]":
-            section = line[1:-1].strip().lower()
+        if section_name(line) is not None:
+            section = section_name(line)
             need(section != "drives", "the configuration has [drives]")
             continue
         if section == "autoexec":
@@ -332,6 +344,21 @@ def check_config(text):
             layout = value.lower()
     need(layout and layout != "auto", "keyboard_layout isn't set, or is auto")
     need(first == "CLS", "[autoexec] doesn't start with CLS")
+
+
+def in_any_case(folder, name, where):
+    """The path in the folder with this name in any case, or None. The
+    emulator's drives ignore the case, and take the first match for each
+    part (walk_host in src/disk/paths.rs), so two of one are refused."""
+    path = folder
+    for part in pathlib.PurePosixPath(name).parts:
+        entries = path.iterdir() if path.is_dir() else ()
+        found = [entry for entry in entries if entry.name.lower() == part.lower()]
+        need(len(found) < 2, f"{where}: {part} is there more than once, in other cases")
+        if not found:
+            return None
+        path = found[0]
+    return path
 
 
 def check_files(files, args):
@@ -359,7 +386,8 @@ def check_files(files, args):
                 f"{name!r} isn't a path in --arg {key}",
             )
             need(name == "." or args[key].is_dir(), f"--arg {key} isn't a folder")
-            got = hash_file(args[key] / name if name != "." else args[key])
+            path = args[key] if name == "." else in_any_case(args[key], name, f"{key}:{name}")
+            got = hash_file(path) if path else None
             need(got == expected, f"{key}:{name} is {got}, not {expected}")
             found[f"{key}:{name}"] = got
     return found
@@ -414,7 +442,7 @@ def write_config(text, lines, args, run):
     added += [f"{rom}={quoted(args.get(rom, run / 'no-roms'))}" for rom in ROMS]
     out, done = [], False
     for line in text.splitlines():
-        if not done and line.strip().lower().replace(" ", "") == "[autoexec]":
+        if not done and section_name(line) == "autoexec":
             out += added
             done = True
         out.append(line)
@@ -431,7 +459,9 @@ def emulator_folder(exe):
     elif sys.platform == "darwin":
         base = pathlib.Path.home() / "Library/Application Support"
     else:
-        base = os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config"
+        # The emulator's `dirs` crate doesn't take a relative one.
+        base = os.environ.get("XDG_CONFIG_HOME", "")
+        base = base if os.path.isabs(base) else pathlib.Path.home() / ".config"
     return pathlib.Path(base) / "rust-dos" if base else None
 
 
@@ -836,8 +866,8 @@ def run_plan(options):
     manifest["environment"] = added
     write_json(run / "manifest.json", manifest)
     deadline = time.monotonic() + options.limit
-    options.started = True
     child = spawn([*command, "--exit-with-parent", str(os.getpid())], env, run)
+    options.started = True
     server, quit_when_asked = None, False
     try:
         server = find_server(child, run, deadline)
@@ -852,6 +882,9 @@ def run_plan(options):
     try:
         need(result["why"] is None, result["why"], Incomplete)
         need(quit_when_asked, "the emulator ended early, or didn't quit when asked", Incomplete)
+        # CONFIG -SET in [autoexec] can warn after the server has started.
+        output = (run / "output.txt").read_text(encoding="utf-8", errors="replace")
+        need("[CONFIG] Warning" not in output, "the emulator warned: see output.txt", Incomplete)
         for name, path in tools.items():
             need(hash_file(path) == hashes[name], f"{path} changed during the run", Incomplete)
         try:
@@ -859,7 +892,10 @@ def run_plan(options):
         except Refused as error:
             raise Incomplete(f"an input changed during the run: {error}") from None
         need(after == inputs, "an input changed during the run", Incomplete)
-        need(listing(args) == before, "a file's name, size or time changed in the run", Incomplete)
+        now = listing(args)
+        changed = sorted(n for n in before.keys() | now.keys() if before.get(n) != now.get(n))
+        why = f"a file's name, size or time changed in the run ({len(changed)}): {changed[:5]}"
+        need(not changed, why, Incomplete)
     except (Incomplete, OSError) as error:
         result["status"], result["why"] = "incomplete", str(error)
     names = [s[key] for s in result["stops"] for key in ("shot", "answers") if key in s]

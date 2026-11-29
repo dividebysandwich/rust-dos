@@ -149,6 +149,9 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if planned <= fake.ns:
             return self.answer({"error": "until_ms has passed"}, 400)
         fake.stops += 1
+        if faults.get("late_warning"):
+            # config_warning in src/config_file.rs, for CONFIG -SET.
+            print("[CONFIG] Warning: CONFIG -SET: it isn't a setting", flush=True)
         fake.reason = faults.get("reason", {}).get(str(fake.stops), "time")
         if fake.breakpoints and not faults.get("not_hit"):
             fake.reason, planned = "breakpoint", planned - 5 * MS

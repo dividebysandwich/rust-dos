@@ -244,6 +244,9 @@ class Run(Tools):
     def test_a_warning_about_the_configuration_stops_the_run(self):
         self.incomplete("the emulator warns", warning=True)
 
+    def test_a_warning_after_the_server_started_makes_the_run_incomplete(self):
+        self.incomplete("the emulator warned", late_warning=True)
+
     def test_a_renderer_that_is_not_there_stops_the_run(self):
         self.plan["setups"]["gl"]["renderer"][0] = "video.nothing"
         self.incomplete("there is no video.nothing")
@@ -316,7 +319,10 @@ class Run(Tools):
                 (self.root / "game" / "GAME.EXE").write_bytes(b"game")
 
     def test_another_changed_file_stops_the_run(self):
-        self.incomplete("name, size or time", run_file=str(self.root / "game" / "OTHER.DAT"))
+        self.incomplete(
+            "a file's name, size or time changed in the run (1): ['game:OTHER.DAT']",
+            run_file=str(self.root / "game" / "OTHER.DAT"),
+        )
 
     def test_a_changed_tool_stops_the_run(self):
         for path in (self.root / "scene" / "plan.json", self.root / "main" / "rust-dos"):
@@ -420,6 +426,22 @@ class Run(Tools):
                 self.plan["drives"]["C"]["options"] = options
                 self.refused("options aren't supported")
 
+    def test_drive_options_that_run_together_are_refused(self):
+        self.plan["drives"]["C"]["options"] = "cdrom-label GAME"
+        self.refused("options aren't supported")
+
+    def test_a_label_alone_is_an_option(self):
+        self.plan["drives"]["C"]["options"] = "-label GAME"
+        self.complete()
+        text = (self.root / "work" / "a" / "run.conf").read_text("utf-8")
+        self.assertIn(f'-overlay "{self.root / "work" / "run" / "overlay-C"}" -label GAME\n', text)
+
+    def test_the_drives_are_added_however_autoexec_is_spaced(self):
+        self.conf = CONFIG.replace("[autoexec]", "[\tAutoexec ]")
+        self.complete()
+        text = (self.root / "work" / "a" / "run.conf").read_text("utf-8")
+        self.assertIn("[drives]\nC=", text.split("[\tAutoexec ]")[0])
+
     def test_a_rom_argument_replaces_the_empty_folder(self):
         (self.root / "roms").mkdir()
         (self.root / "roms" / "AWE32.RAW").write_bytes(b"rom")
@@ -459,6 +481,45 @@ class Run(Tools):
             with self.subTest(name=name):
                 self.files["args"]["game"] = {**listed, name: value}
                 self.refused(f"game:{name} is ")
+
+    def test_a_listed_file_is_found_in_any_case(self):
+        (self.root / "game" / "Data").mkdir()
+        (self.root / "game" / "Data" / "Maps.dat").write_bytes(b"maps")
+        maps = self.run.hash_file(self.root / "game" / "Data" / "Maps.dat")
+        self.files["args"]["game"]["DATA/MAPS.DAT"] = maps
+        self.assertEqual(self.complete()["same"]["inputs"]["game:DATA/MAPS.DAT"], maps)
+
+    def test_a_file_that_must_not_be_there_is_found_in_any_case(self):
+        (self.root / "game" / "OpenGL32.dll").write_bytes(b"one")
+        self.refused("game:OPENGL32.DLL is ")
+
+    def test_a_listed_file_in_two_cases_is_refused(self):
+        (self.root / "game" / "game.exe").write_bytes(b"game")
+        if len(os.listdir(self.root / "game")) == 2:
+            self.skipTest("this file system doesn't tell cases apart")
+        self.refused("game:GAME.EXE: GAME.EXE is there more than once")
+
+    def test_a_listed_file_whose_folder_is_there_in_two_cases_is_refused(self):
+        (self.root / "game" / "Data").mkdir()
+        (self.root / "game" / "DATA").mkdir(exist_ok=True)
+        if len(os.listdir(self.root / "game")) == 3:
+            self.skipTest("this file system doesn't tell cases apart")
+        # Only one of the folders has the file.
+        (self.root / "game" / "DATA" / "MAPS.DAT").write_bytes(b"maps")
+        maps = self.run.hash_file(self.root / "game" / "DATA" / "MAPS.DAT")
+        for value in (maps, None):
+            with self.subTest(value=value):
+                self.files["args"]["game"]["DATA/MAPS.DAT"] = value
+                self.refused("game:DATA/MAPS.DAT: DATA is there more than once")
+
+    def test_two_names_that_differ_only_in_case_are_refused(self):
+        # As the two tests above, on a file system that can't have both.
+        game = self.root / "game"
+        both = mock.patch.object(
+            pathlib.Path, "iterdir", lambda _: iter([game / "Data", game / "DATA"])
+        )
+        with both, self.assertRaisesRegex(self.run.Refused, "game: DATA is there more than once"):
+            self.run.in_any_case(game, "DATA/MAPS.DAT", "game")
 
     def test_a_list_that_reaches_outside_its_folder_is_refused(self):
         for name in ("../main/rust-dos", "/GAME.EXE", "a\\b", "C:GAME.EXE"):
@@ -505,6 +566,13 @@ class Run(Tools):
             code, text = self.play()
         self.assertEqual((code, self.command), (20, None), text)
         self.assertIn("refused: full", text)
+
+    def test_an_emulator_that_cannot_start_exits_with_20(self):
+        with mock.patch.object(self.run, "spawn", side_effect=OSError("not a program")):
+            code, text = self.play()
+        self.assertEqual(code, 20, text)
+        self.assertIn("refused: not a program", text)
+        self.assertEqual(os.listdir(self.root / "work"), ["run"])
 
     def test_a_file_error_after_the_run_exits_with_21(self):
         listing, calls = self.run.listing, []
@@ -789,6 +857,14 @@ class Glide(Tools):
         (self.root / "main" / "rust-dos.conf").write_text("", encoding="utf-8")
         exe = self.root / "main" / "rust-dos"
         self.assertEqual(self.run.emulator_folder(exe), self.root / "main")
+
+    def test_a_relative_folder_of_the_user_is_not_taken_on_linux(self):
+        exe = self.root / "main" / "rust-dos"
+        (self.root / "main" / "rust-dos.conf").unlink(missing_ok=True)
+        linux = mock.patch.object(self.run.sys, "platform", "linux")
+        with linux, mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": "user"}):
+            folder = self.run.emulator_folder(exe)
+        self.assertEqual(folder, pathlib.Path.home() / ".config" / "rust-dos")
 
 
 class Compare(Tools):
