@@ -323,7 +323,7 @@ paragraphs after this list say. For each one:
    the prompt in step 2 of `AGENTS.md`'s pull request lifecycle, which
    treats the description's claims as unverified and checks each
    against the code. For outside code it works from a checkout of main
-   instead, and reads the worktree by its path.
+   instead, and reads and edits the worktree's files by their paths.
 
    Then check each finding yourself, as `AGENTS.md` asks: keep the fixes
    of those a test, a trace or a read of the code path confirms, and
@@ -459,9 +459,10 @@ Finish with a short report to the user:
   issue, what the fix needs and the save states for it, to be queued as
   fix tasks without asking; the issues no game shows yet, which wait
   for one; and the findings left out of both, with the reason;
-- what waits for approval: the text of each comment not posted yet, and
+- what waits for approval: the text of each comment not posted yet,
   each link or attachment the work needs, with what `AGENTS.md` says to
-  send when asking for it;
+  send when asking for it, and each use of outside code, with what
+  `docs/outside-code.md` says to give;
 - the regression list: the rows the game went into and the pull request
   (or, with `--no-issues`, the rows themselves), or why it went into
   none;

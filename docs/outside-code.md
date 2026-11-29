@@ -7,9 +7,14 @@ files, not the checkout's.
 
 ## Whose code it is
 
-`gh pr view <n> --json author,headRefOid,headRepositoryOwner,commits`
-gives a pull request's author, its head, the owner of the repository its
-branch is in, and its commits.
+`gh pr view <n> --json author,headRefOid,headRepositoryOwner` gives a
+pull request's author, its head and the owner of the repository its
+branch is in. For its commits, run `git fetch origin main pull/<n>/head`
+and then `git log --format=fuller origin/main..<head>`, with the head's
+hash, where `origin` is this repository. `gh`'s own list of commits
+isn't enough. It leaves out who committed them, and it starts at the
+branch the pull request is for, so one for another branch than main
+doesn't show that branch's commits.
 
 - What a maintainer or their agents wrote isn't outside code. A commit
   of theirs on top of outside code is, and so is outside code that was
@@ -27,19 +32,25 @@ branch is in, and its commits.
   `clippy`, `doc`, `fmt` and `metadata` included, and every `rustfmt` run
   in its folders. The checkout's `.cargo/` and toolchain file can choose
   the programs these start. An editor's language server runs them too.
-- The checkout's scripts and tools, changed or not, and its programs and
-  configuration files when they are used in the emulator, which can
-  reach the host's folders. A script from main that only reads the
-  checkout, such as main's `tools/win32_layout.py`, isn't outside code.
+- The checkout's scripts and tools, changed or not, and any of its files
+  that the emulator runs or loads, such as a program, a configuration, a
+  game package or a save state, since these can reach the host's
+  folders. A script from main that only reads the checkout, such as
+  main's `tools/win32_layout.py`, isn't outside code.
 - A program built from the code, whoever built it, CI included.
 - CI in this repository or a maintainer's fork: pushing the code to a
-  branch or tag there, opening a pull request with it, or starting or
-  rerunning a workflow on it. Code on a branch here can ask for a token
-  that writes to the repository, and a pull request that a maintainer
-  opens may not wait for approval. An agent never approves a CI run that
-  waits for approval.
+  branch or tag there, or to the branch of a pull request opened there,
+  which can be in its author's fork; opening, reopening or marking ready
+  a pull request with it; or starting or rerunning a workflow on it.
+  Code on a branch here can ask for a token that writes to the
+  repository, and a run that a maintainer's account starts may not wait
+  for approval. An agent never approves a CI run that waits for
+  approval.
 - An agent's session in the checkout, since it can load the checkout's
-  hooks, skills and settings. Don't start one there or switch one to it.
+  hooks, skills and settings. Don't start one there or switch one to it,
+  and don't put the checkout inside a folder that a session works in,
+  such as main's checkout: an agent that reads a file there can load the
+  instructions and skills next to it.
 
 ## Asking
 
@@ -58,6 +69,9 @@ coordinator, which asks the maintainer. Give:
 - which binary files it changes, since a diff doesn't show what is in
   them.
 
+The approval covers only what was asked for. One to run the tests on
+this machine doesn't cover pushing the commit, which starts CI.
+
 A program built from outside code, but not on this machine under such an
 approval, needs two approvals of its own, since the commit's hash doesn't
 show what is in it: one to download it, then one to run it, with where it
@@ -71,11 +85,19 @@ comes from and its SHA-256. Check the SHA-256 before each run.
   nothing. Without `--ignored` it leaves out ignored files, such as a
   `rust-dos.conf`, which rust-dos loads from the folder it starts in. If
   it prints anything, make a new checkout.
+- Start only the approved command in the checkout, and keep the session
+  in main's, such as with `(cd <checkout> && cargo build --locked)`. The
+  parentheses keep the shell's folder as it was. `.cargo/` and the
+  toolchain file are looked for from the folder cargo starts in, so a
+  build started in main's checkout would use main's.
 - Build, lint and test with `--locked`, so that cargo stops instead of
   using dependencies that the commit's `Cargo.lock` doesn't list.
-- Keep the build output in a target directory of its own, outside the
-  checkout, and delete it at the end. Don't reuse a finished task's, or
-  keep this one for the next task, which could run or link what is in it.
+- Keep each approved commit's build output in a target directory of its
+  own, outside the checkout, and delete it once that commit's runs are
+  done. Don't use one that had another commit's or task's output, and
+  don't let another commit or task use this one, since its builds could
+  run or link what is in it. The advice in AGENTS.md ("Several agents on
+  one machine") to reuse target directories isn't for outside code.
 
 ## Reviewing it
 
@@ -84,5 +106,6 @@ reviewer confirms a finding by reading the code path, and says what
 wasn't run. CI's results show only what CI ran. The checks that need a
 run wait for approval, and the pull request stays a draft until they are
 done, or the review says what is missing if it isn't one. A merge of main
-that the lifecycle pushes without a local build doesn't undo those
-checks, but running the new head needs a new approval.
+into the branch that the lifecycle doesn't ask to build locally doesn't
+undo those checks, but pushing or running the new head needs a new
+approval.
