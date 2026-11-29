@@ -271,6 +271,16 @@ class Run(Tools):
                 self.incomplete(why)
                 os.rename(self.root / "work" / "a", self.root / f"old-{len(value)}-{why[:3]}")
 
+    def test_a_failed_request_says_what_ended_the_run(self):
+        server = self.run.Server(None, "", 0)
+        over = self.run.Incomplete("over")
+        link = mock.patch.object(self.run.http.client, "HTTPConnection")
+        with link as made, mock.patch.object(server, "left", side_effect=[1, over]):
+            made.return_value.request.side_effect = TimeoutError
+            with self.assertRaisesRegex(self.run.Incomplete, "^over$"):
+                server.ask("GET", "/api/status")
+        made.return_value.close.assert_called_once_with()
+
     def test_an_emulator_that_ends_early_stops_the_run(self):
         self.incomplete("", exit_at=2)
 
@@ -933,6 +943,15 @@ class Compare(Tools):
                 self.not_comparable(why)
                 self.edit(lambda result: (result.clear(), result.update(saved)))
 
+    def test_a_run_without_one_of_its_records(self):
+        self.same_pair()
+        saved = self.result("b")
+        for group in ("same", "stops", "inputs", "answers"):
+            with self.subTest(group=group):
+                self.edit(lambda result: result.pop(group))
+                self.not_comparable(f"has no {group}")
+                self.edit(lambda result: result.update(saved))
+
     def test_a_run_that_was_changed(self):
         self.same_pair()
         folder = self.root / "work" / "b"
@@ -1040,6 +1059,8 @@ class Pictures(unittest.TestCase):
             "has a wrong CRC": good[:20] + b"\x09" + good[21:],
             "something after its end": good + b"x",
             "has the wrong end": good[:-12] + chunk(b"IDAT", b"x") + good[-12:],
+            "doesn't start with its header": good[:8] + chunk(b"IDAT", b"") + good[8:],
+            "has an unknown b'ABCD'": good[:-12] + chunk(b"ABCD", b"") + good[-12:],
             "plain 8-bit RGBA": png(1, 1, bytes([0, 1, 2, 3]), form=(8, 2, 0, 0, 0)),
             "has the wrong length": png(1, 2, bytes([0, 1, 2, 3, 4])),
             "unknown filter 5": png(1, 1, bytes([5, 1, 2, 3, 4])),
