@@ -304,6 +304,8 @@ Doesn't reach:
 | | Zanzarah's intro | 963 fills | as above | GL env |
 | OPENGL32 | MDK2 `demo` (ToadForce) | the most OpenGL calls: 80 to 108 million in a trace; 50 fps | `/api/win32/ddraw` `gl_draws` (`card`, `refused`, and the processor's by reason); `--trace-3d` | GL env |
 | | Soldier of Fortune II, Gold 1.03 (`col1-helicopter-start`, `opening-cutscenes.plan.json`) | arrays: 22,000 draws and 2 million vertices a second through `glLockArraysEXT` and `glDrawElements` (#2374); texture names (#1852) | as above | GL env |
+| | Myth III 1.3.1 on the ToadForce, from power-on into Defense of Yursgrad (#2374) | arrays, from `glDrawElements` and `glDrawArrays`: 18,646 of the first 57,000 draws, by 130 s, with 4.5 million vertices; the only one found to queue primitives of several kinds together | a probe build's count of draws from arrays | GL env |
+| | American McGee's Alice on the ToadForce, `ALICE.EXE +map garden1` (#2374) | arrays: all the draws once the level runs, through `glDrawElements` | as above | no |
 | | Soldier of Fortune, Platinum 1.07f (`station-*-tf`) | immediate mode: mostly `glBegin`/`glEnd` (#2374); `glGenTextures` names (#1850) | as above | GL env |
 | | Oni (ToadForce), Myth II's OpenGL renderer | 16 million calls a trace; Myth: The Fallen Lords on the ToadForce 76.8 million | as above | GL env |
 | | GLQuake with the built-in OPENGL32 on a Voodoo2 (#1527) | | as above | yes |
@@ -314,6 +316,11 @@ Doesn't reach:
   Payne, MDK2 have no such draws.
 - The ToadForce's OpenGL renderer: SoF2's `opening-cutscenes.plan.json`
   without `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` (`host.counts` null).
+- OPENGL32's draws from arrays (#2374): none counted in MDK2's `demo`,
+  GLQuake 0.95's `timedemo demo1` on the ToadForce, and Oni's
+  `training-play` and `warehouse-fight`.
+- OPENGL32: Myth II 1.8.5's `willow-creek-play` makes no draws through
+  it (#2374).
 
 ## DirectDraw and Direct3D
 

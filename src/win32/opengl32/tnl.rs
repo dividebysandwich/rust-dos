@@ -25,12 +25,14 @@
 use super::super::ddraw::d3d::hal::toadforce::{Gl, GlLighting, can_light};
 use super::super::ddraw::d3d::pipeline::{IDENTITY, Matrix};
 use super::super::ddraw::stamp::Stamped;
+#[cfg(test)]
+use super::ImmVertex;
 use super::light::{
     self, GL_AMBIENT, GL_DIFFUSE, GL_EMISSION, GL_SPECULAR, LIGHTS, Light, Lighting, Material,
 };
 use super::shade;
 use super::state::{GL_BACK, GL_CW, GL_FILL, GL_FLAT, GL_FRONT};
-use super::{CAP_COLOR_MATERIAL, CAP_LIGHTING, CAP_NORMALIZE, Context, ImmVertex};
+use super::{CAP_COLOR_MATERIAL, CAP_LIGHTING, CAP_NORMALIZE, Context};
 use crate::toadforce::level1::{self, states};
 
 /// The card's view matrix for OpenGL's draws: eye coordinates with z
@@ -349,12 +351,13 @@ fn state(c: &Context) -> State {
 
 /// Whether the card draws as the processor would the `prims`
 /// primitives (`draw::primitives`) of a draw, which come `per`
-/// triangles to a polygon, of the vertices `raw`, in a context `c`
-/// whose state the card takes (`state_of`). An error is why the
-/// processor transforms and lights the draw.
+/// triangles to a polygon, in a context `c` whose state the card takes
+/// (`state_of`). With `lit_before`, some of the draw's vertices were
+/// lit before it (`draw::lit_before`). An error is why the processor
+/// transforms and lights the draw.
 ///
-/// It looks at no primitive and at one vertex: what it asks follows
-/// from the kind of primitive. A quad's two triangles (`per` 2) and a
+/// It looks at no primitive and no vertex: what it asks follows from
+/// the kind of primitive. A quad's two triangles (`per` 2) and a
 /// polygon's (`per` usize::MAX, more than one) have inner edges, and
 /// OpenGL chooses one side for all of them. Flat, a quad takes the
 /// colour of its last vertex, which its first triangle doesn't have,
@@ -366,7 +369,7 @@ fn state(c: &Context) -> State {
 /// rounded to a byte, a normal longer than 1 has a highlight's cosine
 /// above 1 taken for 1, and a lit vertex with a w of 0 is at its x, y
 /// and z.
-pub fn checks(c: &Context, per: usize, prims: usize, raw: &[ImmVertex]) -> Result<(), Why> {
+pub fn checks(c: &Context, per: usize, prims: usize, lit_before: bool) -> Result<(), Why> {
     let quads = per == 2;
     let polygons = quads || (per == usize::MAX && prims > 1);
     if quads && c.shade_model == GL_FLAT {
@@ -382,9 +385,8 @@ pub fn checks(c: &Context, per: usize, prims: usize, raw: &[ImmVertex]) -> Resul
         return Err(Why::Sides);
     }
     // A vertex lit already was given before a glMaterial of its
-    // glBegin. That lights every vertex given so far
-    // (`draw::light_gathered`), so the first is one of them.
-    if raw.first().is_some_and(|v| v.lit.is_some()) {
+    // glBegin.
+    if lit_before {
         return Err(Why::Material);
     }
     Ok(())
@@ -401,7 +403,7 @@ pub fn decide(
     raw: &[ImmVertex],
 ) -> Result<Gl, Why> {
     let gl = state(c)?;
-    checks(c, per, prims.len(), raw)?;
+    checks(c, per, prims.len(), super::draw::lit_before(raw))?;
     Ok(gl)
 }
 
