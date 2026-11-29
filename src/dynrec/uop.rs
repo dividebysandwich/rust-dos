@@ -563,7 +563,8 @@ pub enum Uop {
     /// The start of an FPU instruction: its handler runs it instead of the
     /// operations after this one where CR0's EM or TS is set (#NM), or one
     /// of the registers ST(i) with bit i set in `valid` is empty (it then
-    /// reads as the real indefinite). The operations below read and write
+    /// reads as the real indefinite) or may have no double yet, as
+    /// `EnterMmx` leaves all of them. The operations below read and write
     /// the registers as doubles (`f80::FpuRegs`), as the handlers do.
     FpuGuard { valid: u8 },
     /// The handler runs the instruction instead of the operations after
@@ -695,7 +696,8 @@ pub enum Uop {
     /// t = what `op` takes from x.
     VToT { t: T, x: X, op: VExtract },
     /// The register = x: all of it for XMMn; for MMn, the low quadword, as
-    /// `mmx::set_mm` sets it.
+    /// `mmx::set_mm` sets it but without making the register's double. Each
+    /// for MMn comes after its instruction's `EnterMmx`.
     VSet { dst: Vr, x: X },
     /// Store x's low `size` bytes (8 or 16) at handle m, which
     /// `BailUnlessStorable` let through: into RAM as they are, or with
@@ -706,7 +708,8 @@ pub enum Uop {
     /// those dwords would (`jit_dev_write_run`).
     VStore { m: T, x: X, size: u8 },
     /// What every MMX instruction but EMMS does to the FPU: the stack top
-    /// 0, all registers valid (`mmx::enter_mmx`).
+    /// 0, all registers valid (`mmx::enter_mmx`), with tags that say that
+    /// their doubles may not have been made (`FPU_TAG_MMX`).
     EnterMmx,
     /// EMMS: all FPU registers empty.
     Emms,

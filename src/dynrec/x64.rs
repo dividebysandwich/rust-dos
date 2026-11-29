@@ -1551,7 +1551,9 @@ struct Merge {
 /// check or store them again. An x87 instruction, EMMS and a handler's call
 /// between instructions may change them, and forget them. A faulting access
 /// or a device's doesn't: the first leaves the block, the second doesn't
-/// reach the FPU.
+/// reach the FPU. Nor does a handler that runs an instruction after all
+/// and goes on in the block (`Gen::bail` without `leave`): it leaves an MMX
+/// instruction's state as the operations do.
 #[derive(Clone, Copy, Default)]
 struct MmxKnown {
     entered: bool,
@@ -2436,7 +2438,7 @@ impl Gen<'_> {
                 ; cmp DWORD [rbx + seg_field(seg, layout::SEG_LIMIT)], 0xFFFF
                 ; jne =>at
             );
-            self.bail_load(at, leave);
+            self.bail(at, leave);
             return;
         }
         dynasm!(self.ops
@@ -2462,7 +2464,7 @@ impl Gen<'_> {
                 ; plain:
             ),
         }
-        self.bail_load(at, leave);
+        self.bail(at, leave);
     }
 
     /// Whether the block's environment has segment register `seg` big
@@ -2491,13 +2493,6 @@ impl Gen<'_> {
             ; mov DWORD [r12 + CTX_FLAT], ecx
         );
         self.loaded_segs |= 1 << seg as u8;
-    }
-
-    /// The handler's call for `real_load`'s instruction at `at`.
-    fn bail_load(&mut self, at: DynamicLabel, leave: bool) {
-        let end = self.end();
-        let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-        self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave, doubles: false });
     }
 
     /// A store's slow path: ECX the value, RDX the handle and RAX the
@@ -2716,16 +2711,12 @@ impl Gen<'_> {
             Uop::Bail { t, mask } => {
                 let at = self.ops.new_dynamic_label();
                 dynasm!(self.ops ; .arch x64 ; test Rd(r(t)), mask as i32 ; jnz =>at);
-                let end = self.end();
-                let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-                self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: false, doubles: false });
+                self.bail(at, false);
             }
             Uop::BailUnlessRam { t } => {
                 let at = self.ops.new_dynamic_label();
                 dynasm!(self.ops ; .arch x64 ; cmp Rq(r(t)), RAM_HANDLES ; ja =>at);
-                let end = self.end();
-                let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-                self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: false, doubles: false });
+                self.bail(at, false);
             }
             Uop::Imul { size, a, b } => {
                 let a = r(a);
@@ -2924,9 +2915,7 @@ impl Gen<'_> {
                     ; jmp =>fail
                     ; far_done:
                 );
-                let end = self.end();
-                let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-                self.slow.push(Slow::Bail { at: bail, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: true, doubles: false });
+                self.bail(bail, true);
             }
             Uop::FarCallCheck { sel, off } => {
                 let (bail, fail) = (self.ops.new_dynamic_label(), self.fail());
@@ -2940,9 +2929,7 @@ impl Gen<'_> {
                     ; jmp =>fail
                     ; far_done:
                 );
-                let end = self.end();
-                let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-                self.slow.push(Slow::Bail { at: bail, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: true, doubles: false });
+                self.bail(bail, true);
             }
             Uop::FarCallLoad { next } => {
                 let fail = self.fail();
@@ -3096,9 +3083,7 @@ impl Gen<'_> {
                     ; cmp Rd(r(t)), max as i32
                     ; ja =>at
                 );
-                let end = self.end();
-                let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-                self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: false, doubles: false });
+                self.bail(at, false);
                 let top = self.ops.new_dynamic_label();
                 dynasm!(self.ops
                     ; .arch x64
@@ -3695,9 +3680,7 @@ impl Gen<'_> {
                 if self.dirty {
                     dynasm!(self.ops ; .arch x64 ; mov ebp, eax);
                 }
-                let end = self.end();
-                let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-                self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: false, doubles: false });
+                self.bail(at, false);
             }
             Uop::FlagsLoaded => {
                 let at = self.stop_after();
@@ -3769,7 +3752,11 @@ impl Gen<'_> {
         }
         for i in (0..8).filter(|i| tags >> i & 1 != 0) {
             if i == 0 {
-                dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + rax + FPU_TAGS], FPU_VALID ; jne =>at);
+                dynasm!(self.ops
+                    ; .arch x64
+                    ; cmp BYTE [rbx + rax + FPU_TAGS], FPU_VALID
+                    ; jne =>at
+                );
             } else {
                 dynasm!(self.ops
                     ; .arch x64
@@ -3787,7 +3774,16 @@ impl Gen<'_> {
         // where this one's operations ran.
         let end = self.end();
         let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-        self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: true, doubles: true });
+        self.slow.push(Slow::Bail {
+            at,
+            end,
+            ix: self.ix,
+            dirty: self.dirty,
+            wb,
+            reload,
+            leave: true,
+            doubles: true,
+        });
     }
 
     /// The handler runs the instruction being translated from `at`, and the
@@ -3797,7 +3793,16 @@ impl Gen<'_> {
         let end = self.end();
         let (wb, reload) = (self.cache.dirty, self.cache.loaded);
         let (ix, dirty) = (self.ix, self.dirty);
-        self.slow.push(Slow::Bail { at, end, ix, dirty, wb, reload, leave, doubles: false });
+        self.slow.push(Slow::Bail {
+            at,
+            end,
+            ix,
+            dirty,
+            wb,
+            reload,
+            leave,
+            doubles: false,
+        });
     }
 
     /// `Uop::SimdGuard`: the handler runs the instruction after all where
@@ -4221,9 +4226,7 @@ impl Gen<'_> {
             );
         }
         dynasm!(self.ops ; .arch x64 ; precise_done:);
-        let end = self.end();
-        let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-        self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: true, doubles: false });
+        self.bail(at, true);
     }
 
     /// Make the double in XMM register `x` what an FPU register holds

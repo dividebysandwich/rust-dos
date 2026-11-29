@@ -347,11 +347,12 @@ compute what the handlers' own doubles do there), as their handlers do:
 
 Each starts with an `FpuGuard` operation, which runs the instruction
 through its handler instead where CR0 has EM or TS set (#NM), or a
-register it reads is empty (it then reads as the real indefinite), and
-stops the block after it. So the code of a block checks CR0 once, and a
-register's tag once, or not at all where the block pushed it
-(`x64::Gen::fpu_known`): what one instruction found holds for those
-after it, until a handler's call.
+register it reads is empty (it then reads as the real indefinite) or may
+have no double yet (see "MMX and SSE"), and stops the block after it. So
+the code of a block checks CR0 once, and a register's tag once, or not
+at all where the block pushed it (`x64::Gen::fpu_known`): what one
+instruction found holds for those after it, until a handler's call or an
+MMX instruction.
 Memory operands are checked as the handlers check them, before anything
 changes. Operands of 8 and 10 bytes and the other instructions go
 through the handlers. ARM64's conversions to integers saturate and make a
@@ -398,11 +399,15 @@ The trampoline's `fpu_addsub` does both, case for case: its narrow part
 (`narrow_addsub`) as `narrow_sum`, its wide part as `F80::add` for
 normal and zero operands and results in a double's range, and the
 handlers the rest. So a register holds a double alone, or 80 bits, the
-same way on both cores. A register that holds a double alone keeps the
-stores, compares and conversions after it in translated code, where a
-sum on 80 bits leaves bits a double hasn't and sends them to the
-handlers. The routine checks the control word on every call, so one
-block serves threads that run with different control words.
+same way on both cores. The one exception is a sum with a register whose
+double an MMX instruction may have left out (`FPU_TAG_MMX`): x86-64's
+routine takes the wide part for it whatever it holds, and the 80 bits it
+stores are those of the sum the interpreter may keep as a double. A
+register that holds a double alone keeps the stores, compares and
+conversions after it in translated code, where a sum on 80 bits leaves
+bits a double hasn't and sends them to the handlers. The routine checks
+the control word on every call, so one block serves threads that run
+with different control words.
 
 #### Fast mode
 
@@ -604,23 +609,26 @@ instructions set (`FPU_TAG_MMX`, which reads as valid outside the
 translated code) say that a double may be missing, and an x87
 instruction's `FpuGuard` leaves such a register to the handler, as it
 does an empty one. The guard's way out makes all the missing doubles
-first, so the x87 code after it finds them. `Cpu::fpu_set_tag`, with
-which FLDENV and FRSTOR make registers valid again that MMX wrote before
-an EMMS, makes theirs too, and the emulator's own code works one out from
-the 80 bits where it reads it (`FpuRegs::get_f64`).
+first, so the x87 code after it finds them. Outside fast mode, the
+guards of sums and differences check no register: `fpu_addsub` takes the
+80 bits of one with such a tag ("Sums and the control word").
+`Cpu::fpu_set_tag`, with which FLDENV and FRSTOR make registers valid
+again that MMX wrote before an EMMS, makes their doubles too, and the
+emulator's own code works one out from the 80 bits where it reads it
+(`FpuRegs::get_f64`).
 
-Each instruction starts with a `SimdGuard`, which leaves CR0's EM
-and TS, CR4's OSFXSR clear and an MMX register whose 80 bits the FPU left
-to be made from its double (`f80::FpuRegs`) to the handler. Within a
-block, the code doesn't repeat the checks and stores of the tags, the
-stack top, and a register's exponent and stale byte that already hold
+Each instruction starts with a `SimdGuard`, which leaves CR0's EM and
+TS, CR4's OSFXSR clear and an MMX register whose 80 bits the FPU left to
+be made from its double (`f80::FpuRegs`) to the handler. Within a block,
+the code doesn't repeat the checks and stores of the tags, the stack
+top, and a register's exponent and stale byte that already hold
 (`MmxKnown`); an x87 instruction, EMMS or a handler between instructions
 makes it do them again. The state in the CPU is up to date after every
-instruction, so a fault needs nothing written back. A memory
-operand of 8 or 16 bytes is read and written by the code where it is
-plain RAM within a page (written, without code in its block of RAM),
-else by the handler; a 16-byte operand that must be aligned and isn't
-goes to the handler, which raises #GP(0).
+instruction, so a fault needs nothing written back. A memory operand of
+8 or 16 bytes is read and written by the code where it is plain RAM
+within a page (written, without code in its block of RAM), else by the
+handler; a 16-byte operand that must be aligned and isn't goes to the
+handler, which raises #GP(0).
 
 The lockstep tests compare the XMM registers, MXCSR and the FPU
 registers' doubles too.
