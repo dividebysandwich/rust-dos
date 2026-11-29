@@ -8828,6 +8828,50 @@ fn a_join_forgets_an_mmx_state_the_jump_there_doesnt_leave() {
 }
 
 #[test]
+fn mmx_after_an_x87_instruction_sets_its_state_again() {
+    // FST makes the doubles, so FSTP runs as translated: it leaves TOP at
+    // 1 and R0 empty.
+    let b = mmx_join_loop(|a| {
+        a.movq(mm7, qword_ptr(esi))?;
+        a.fst(qword_ptr(edi + 40))?;
+        a.fstp(qword_ptr(edi + 48))?;
+        a.movq(mm7, qword_ptr(esi + 8))?;
+        a.fnstenv(ptr(edi))?;
+        a.movq(qword_ptr(edi + 32), mm7)
+    });
+    assert_mmx_state(&b, 0);
+    assert_mmx_state(&b, 1);
+}
+
+#[test]
+fn mmx_after_emms_sets_its_state_again() {
+    // EMMS leaves every tag empty.
+    let b = mmx_join_loop(|a| {
+        a.movq(mm7, qword_ptr(esi))?;
+        a.emms()?;
+        a.movq(mm7, qword_ptr(esi + 8))?;
+        a.fnstenv(ptr(edi))?;
+        a.movq(qword_ptr(edi + 32), mm7)
+    });
+    assert_mmx_state(&b, 0);
+    assert_mmx_state(&b, 1);
+}
+
+#[test]
+fn mmx_after_a_handlers_call_sets_its_state_again() {
+    // FNINIT, which isn't translated, leaves every tag empty.
+    let b = mmx_join_loop(|a| {
+        a.movq(mm7, qword_ptr(esi))?;
+        a.fninit()?;
+        a.movq(mm7, qword_ptr(esi + 8))?;
+        a.fnstenv(ptr(edi))?;
+        a.movq(qword_ptr(edi + 32), mm7)
+    });
+    assert_mmx_state(&b, 0);
+    assert_mmx_state(&b, 1);
+}
+
+#[test]
 fn a_block_entered_from_outside_knows_no_mmx_state() {
     // The block at `middle` is linked from two others: one ends with an
     // MMX write, the other with EMMS and FLD1.
