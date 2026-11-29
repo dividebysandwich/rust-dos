@@ -265,9 +265,9 @@ fn shaded(
     (out, backs)
 }
 
-/// Whether the vertices `raw` of a draw were lit before it: given
-/// before a glMaterial of their glBegin, which lights every vertex
-/// given so far (`light_gathered`), so the first is one of them.
+/// Whether some of the vertices `raw` of a draw were lit before it:
+/// those given before a glMaterial of their glBegin, which lights every
+/// vertex given so far (`light_gathered`), so the first is one of them.
 pub(super) fn lit_before(raw: &[ImmVertex]) -> bool {
     raw.first().is_some_and(|v| v.lit.is_some())
 }
@@ -1912,10 +1912,11 @@ impl ArrayBytes {
 }
 
 /// The elements `first` to `last` of the current context's arrays as
-/// a draw reads them: the bytes of each array that is on, and the
-/// current color, normal and texture coordinates for those that are
-/// off. A draw on the card packs its words from them (`pack_from`);
-/// one on the processor makes `ImmVertex`es of them (`vertex`).
+/// a draw reads them: the bytes of each array it takes, and the
+/// current color, normal and texture coordinates, which stand in for
+/// the arrays it doesn't (`read`). A draw on the card packs its words
+/// from them (`pack_from`); one on the processor makes `ImmVertex`es
+/// of them (`vertex`).
 #[derive(Clone, Debug)]
 struct Arrays {
     n: usize,
@@ -1930,12 +1931,16 @@ struct Arrays {
 
 impl Arrays {
     /// Read the elements `first` to `last` of the current context's
-    /// arrays. None without a vertex array, or with one of the arrays
-    /// that is on not all in memory.
+    /// arrays. None without a vertex array, or with its elements not
+    /// all in memory. Another array that is on and whose elements
+    /// aren't all in memory counts as off. So does the normal array
+    /// where nothing takes normals.
     fn read(cpu: &mut Cpu, first: u32, last: u32) -> Option<Arrays> {
         let c = ctx(cpu)?;
         let (va, ca, na, ta) = (c.vertex_array, c.color_array, c.normal_array, c.tex_array);
-        let lighting = c.caps & CAP_LIGHTING != 0;
+        // Lighting takes the normals, and so do sphere maps, with
+        // lighting off too.
+        let reads_normals = na.enabled && (c.caps & CAP_LIGHTING != 0 || texgen::takes_normals(c));
         if !va.enabled || last < first {
             return None;
         }
@@ -1945,8 +1950,7 @@ impl Arrays {
         } else {
             None
         };
-        // Normals matter only to lighting.
-        let normals = if na.enabled && lighting {
+        let normals = if reads_normals {
             ArrayBytes::read(cpu, &na, first, last)
         } else {
             None
@@ -2578,7 +2582,10 @@ mod tests {
             .collect();
         let lists = card_lists(&triangles, false);
         assert_eq!(lists, [(4, (0..300).collect::<Vec<u32>>())]);
-        assert!(lists[0].1.capacity() >= 300);
+        // The room it was made with: a list that grew to its 300 places
+        // would have more.
+        let room = Vec::<u32>::with_capacity(300).capacity();
+        assert_eq!(lists[0].1.capacity(), room);
 
         // Kinds that alternate keep their order, and only the first
         // list has room for them all.
@@ -2730,13 +2737,17 @@ mod tests {
         ];
         for (k, colors) in colors.into_iter().enumerate() {
             for positions in [array(n, 3, GL_FLOAT, 12, 5), array(n, 4, GL_FLOAT, 24, 6)] {
-                for matrices in [[None, None], [Some(scale), None]] {
+                // With a matrix on the unit whose array is on, and on
+                // the one whose array is off.
+                for matrices in [[None, None], [Some(scale), None], [None, Some(scale)]] {
+                    // Coordinates of two numbers, and of four with a q.
+                    let size = if k < 3 { 2 } else { 4 };
                     let arrays = Arrays {
                         n,
                         positions: positions.clone(),
                         colors: colors.clone(),
                         normals: (k % 2 == 0).then(|| array(n, 3, GL_SHORT, 6, 7)),
-                        texs: [Some(array(n, 2, GL_FLOAT, 8, 8)), None],
+                        texs: [Some(array(n, size, GL_FLOAT, 16, 8)), None],
                         color: [0.25, 0.5, 1.5, 0.75],
                         normal: [0.0, 0.0, 1.0],
                         tex: [[0.0; 4], [0.5, 0.25, 0.0, 2.0]],

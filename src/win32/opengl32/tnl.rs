@@ -352,8 +352,8 @@ fn state(c: &Context) -> State {
 /// Whether the card draws as the processor would the `prims`
 /// primitives (`draw::primitives`) of a draw, which come `per`
 /// triangles to a polygon, in a context `c` whose state the card takes
-/// (`state_of`). With `lit_before`, the draw's vertices were lit before
-/// it (`draw::light_gathered`). An error is why the processor
+/// (`state_of`). With `lit_before`, some of the draw's vertices were
+/// lit before it (`draw::lit_before`). An error is why the processor
 /// transforms and lights the draw.
 ///
 /// It looks at no primitive and no vertex: what it asks follows from
