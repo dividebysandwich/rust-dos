@@ -421,8 +421,9 @@ impl Bus {
         self.voodoo_swap_wait();
         let now = self.voodoo_now();
         let Some(v) = &mut self.voodoo else { return };
-        let effect = v.write(offset, value, mask, now);
-        self.voodoo_effect(effect);
+        let mut effect = Effect::default();
+        v.write_into(offset, value, mask, now, &mut effect);
+        self.voodoo_effect(&effect);
         // A Banshee's desktop start, its init register in BAR0 (and in
         // the I/O BAR, which comes here), while the video processor shows
         // the desktop: a guest driver's page flip. A mode set writes it
@@ -451,7 +452,7 @@ impl Bus {
     /// Carry out what a write asked for: the CPU waiting for a full FIFO,
     /// a swap's retrace among the timer events, the program held until a
     /// swap's turn under the frame rate cap.
-    pub(crate) fn voodoo_effect(&mut self, effect: Effect) {
+    pub(crate) fn voodoo_effect(&mut self, effect: &Effect) {
         if let Some(to) = effect.stall_to {
             self.clock.stall_to(to);
             let now = self.voodoo_now();

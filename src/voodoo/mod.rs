@@ -1069,17 +1069,35 @@ impl Voodoo {
         Ok(())
     }
 
-    /// A dword of the window written, or the half `mask` selects
-    /// (`voodoo_w`).
+    /// `write_into`, with what it asks of the machine returned.
     pub fn write(&mut self, offset: u32, data: u32, mask: u32, now: Now) -> Effect {
+        let mut effect = Effect::default();
+        self.write_into(offset, data, mask, now, &mut effect);
+        effect
+    }
+
+    /// A dword of the window written, or the half `mask` selects
+    /// (`voodoo_w`), with what it asks of the machine put in `effect`.
+    ///
+    /// The caller has `effect`, so that it isn't copied. A copy reads it
+    /// in wider pieces than it was just set in, which the processor can't
+    /// forward: it waits for the stores, at every register of a triangle.
+    pub fn write_into(
+        &mut self,
+        offset: u32,
+        data: u32,
+        mask: u32,
+        now: Now,
+        effect: &mut Effect,
+    ) {
         if self.banshee.is_some() {
-            return self.banshee_write(offset & !3, data, mask, now);
+            self.banshee_write(offset & !3, data, mask, now, effect);
+            return;
         }
         let index = (offset >> 2) & 0x3F_FFFF;
         self.record(b'W', [index, data, mask]);
-        let mut effect = Effect::default();
         let fifo = if index & (0xC0_0000 / 4) == 0 {
-            self.register_write(index, data, now, &mut effect)
+            self.register_write(index, data, now, effect)
         } else if index & (0x80_0000 / 4) == 0 {
             self.lfb_write(index, data, mask);
             true
@@ -1088,7 +1106,7 @@ impl Voodoo {
             true
         };
         if fifo {
-            self.fifo_write(now, &mut effect);
+            self.fifo_write(now, effect);
         }
         if index == regs::SWAPBUFFER_CMD as u32 && self.recorder.borrow().is_some() {
             // What the frame buffer holds at each swap, to compare.
@@ -1096,7 +1114,6 @@ impl Voodoo {
             let hash = bytes.iter().fold(2166136261u32, |h, &b| (h ^ b as u32).wrapping_mul(16777619));
             self.record(b'S', [0, hash, 0]);
         }
-        effect
     }
 
     /// Byte accesses, which the card doesn't take.

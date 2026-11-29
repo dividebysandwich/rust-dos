@@ -828,12 +828,19 @@ impl Voodoo {
         }
     }
 
-    /// The bytes `mask` selects of a dword of the card's window written.
-    pub(crate) fn banshee_write(&mut self, offset: u32, data: u32, mask: u32, now: Now) -> Effect {
-        let mut effect = Effect::default();
+    /// The bytes `mask` selects of a dword of the card's window written,
+    /// with what it asks of the machine put in `effect` (`write_into`).
+    pub(crate) fn banshee_write(
+        &mut self,
+        offset: u32,
+        data: u32,
+        mask: u32,
+        now: Now,
+        effect: &mut Effect,
+    ) {
         if offset >= LINEAR {
-            self.banshee_linear_write(offset - LINEAR, data, mask, now, &mut effect);
-            return effect;
+            self.banshee_linear_write(offset - LINEAR, data, mask, now, effect);
+            return;
         }
         match offset & 0x1F0_0000 {
             0x000_0000 if offset & 0x8_0000 == 0 => {
@@ -863,7 +870,7 @@ impl Voodoo {
                 }
                 self.display_dirty = true;
             }
-            0x000_0000 => self.banshee_cmd_write(offset, data, now, &mut effect),
+            0x000_0000 => self.banshee_cmd_write(offset, data, now, effect),
             0x010_0000 => {
                 if offset & 0x1FC == 0x04 {
                     if let Some(b) = &mut self.banshee {
@@ -873,14 +880,13 @@ impl Voodoo {
                     self.banshee_2d_write(offset & 0x1FC, data);
                 }
             }
-            0x020_0000..=0x050_0000 => self.banshee_3d_write(offset, data, now, &mut effect),
+            0x020_0000..=0x050_0000 => self.banshee_3d_write(offset, data, now, effect),
             0x060_0000 | 0x070_0000 => self.banshee_texture_write(offset, data),
             // The display changes if the buffer written is shown
             // (`mark_drawn`).
             0x100_0000..=0x1F0_0000 => self.lfb_write((offset & 0xFF_FFFC) >> 2, data, mask),
             _ => {}
         }
-        effect
     }
 
     /// Bytes of the card's memory from byte `addr` on, with the drawing
