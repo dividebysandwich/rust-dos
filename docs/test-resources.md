@@ -285,13 +285,14 @@ The runner has to:
   (bits 6 and 5 of the byte at `phys:417`, with `PUT /api/memory`: in
   protected mode, the server takes 0040 in 0040:0017 for a selector).
   That pause isn't at emulated time 0, so the runner saves its time, and
-  two runs that are compared need the same one. Whether the emulator
-  reads the byte before that is unknown. Nobody gives that run's window
-  the focus or opens its settings window, and the runner reads the byte
-  again at the end: if either bit is set and the plan didn't press that
-  key, the run doesn't count. The byte can still have changed and
-  changed back in between. Other runs have no startup pause, so their
-  result says that the host's locks could be on;
+  two runs that are compared need the same one. It's unknown whether
+  the emulator's code reads the byte before it's cleared. Nobody gives
+  that run's window the focus or opens its settings window, and the
+  runner reads the byte again at the end: if either bit is set and the
+  plan didn't press that key, the run doesn't count. The byte can
+  still have changed after the clear and changed back by the end.
+  Other runs have no startup pause, so their result says that the
+  host's locks could be on;
 - fix the fonts outside deterministic mode, where `win32_fonts=auto` also
   reads the host's. There, the copy sets `liberation`, or the folder of
   the fonts that the scene uses, which is an argument;
