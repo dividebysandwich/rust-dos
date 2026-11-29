@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline tests of run.py and compare.py:
+"""Offline tests of run.py, compare.py and glquake/prep.py:
 
     python fixtures/test_tools.py
 
@@ -1020,6 +1020,64 @@ class Compare(Tools):
         self.assertEqual(rows[2], f"| 1000 | 1000000000 | 100000000 | `{picture}` | `{named}` |")
         self.assertEqual(rows[3], f"| 2000 | 2000000000 | 200000000 | none | `{named}` |")
         self.assertEqual(len(rows), 5)
+
+
+class Prep(unittest.TestCase):
+    """glquake/prep.py, copied to a folder with a files.json of our own."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name).resolve()
+        self.installed, self.new = self.root / "installed", self.root / "new"
+        (self.installed / "Id1").mkdir(parents=True)
+        for name in ("game.exe", "Id1/pak", "left.dll", "other"):
+            (self.installed / name).write_text(name, encoding="utf-8")
+        shutil.copyfile(HERE / "glquake/prep.py", self.root / "prep.py")
+        spec = importlib.util.spec_from_file_location("prep", self.root / "prep.py")
+        self.prep = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.prep)
+        listed = {n: self.prep.hash_file(self.installed / n) for n in ("game.exe", "Id1/pak")}
+        files = {"args": {"game": {**listed, "left.dll": None}}}
+        (self.root / "files.json").write_text(json.dumps(files), encoding="utf-8")
+
+    def make(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.prep.main(self.installed, self.new)
+
+    def refused(self, why):
+        with self.assertRaises(SystemExit) as stopped:
+            self.make()
+        self.assertIn(why, str(stopped.exception.code))
+
+    def test_only_the_listed_files_are_copied(self):
+        self.make()
+        found = {p.relative_to(self.new).as_posix() for p in self.new.rglob("*") if p.is_file()}
+        self.assertEqual(found, {"game.exe", "Id1/pak"})
+        for name in found:
+            self.assertEqual((self.new / name).read_text("utf-8"), name)
+
+    def test_a_folder_that_exists_is_left_alone(self):
+        self.new.mkdir()
+        (self.new / "game.exe").write_text("mine", encoding="utf-8")
+        self.refused("exists")
+        self.assertEqual((self.new / "game.exe").read_text("utf-8"), "mine")
+        self.assertEqual([p.name for p in self.new.iterdir()], ["game.exe"])
+
+    def test_every_source_is_checked_before_the_copy(self):
+        (self.installed / "Id1/pak").write_text("changed", encoding="utf-8")
+        self.refused("is missing or differs")
+        self.assertFalse(self.new.exists())
+        (self.installed / "Id1/pak").unlink()
+        self.refused("is missing or differs")
+        self.assertFalse(self.new.exists())
+
+    def test_a_copy_that_differs_is_an_error(self):
+        def copy(source, target):
+            pathlib.Path(target).write_text("damaged", encoding="utf-8")
+
+        with mock.patch.object(self.prep.shutil, "copyfile", copy):
+            self.refused("differs from files.json")
 
 
 class Pictures(unittest.TestCase):

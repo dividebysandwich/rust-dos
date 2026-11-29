@@ -47,7 +47,10 @@ A program's folder holds:
   `auto` takes the host keyboard's, and typed text depends on it. Its
   `[autoexec]` starts with `CLS`, because the box above the first prompt
   shows the configuration's path on the host. The plan takes no picture
-  before that.
+  before that. Each `[autoexec]` line takes emulated time, `CLS`
+  included, so adding or removing one can change a scene's later
+  results. Compare results only between runs with the same `[autoexec]`,
+  and after a change to it, make the expected results again.
 - `<scene>.plan.json`: the input from power-on, at fixed emulated times,
   for a `--deterministic` run with a fixed `--cycles` and `--start-time`.
   It neither loads nor saves a state. Each of its setups has its own
