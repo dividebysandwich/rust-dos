@@ -149,7 +149,7 @@ have no plan yet: record one before using them.
 | MMX, SSE, 3DNow! | Nocturne `volume1-hq` (#2346) | the MMX lighting loops at 0x464CF0 and 0x465002 | `/api/profile`'s hottest guest places, `dynrec.calls.fallback_top` | yes |
 | | Delta Force, `cpu=pentium_ii` (#847) | MMX shifts; no plan yet | as above | yes |
 | Translated code's writes to a frame buffer | Nocturne `volume1-hq`, ToadForce with surfaces ahead on the OpenGL host (#2346) | the lighting pass's `movq` stores into the locked back buffer: 121 million device calls in 20 s on main | `/api/stats` `dynrec.calls.dev`; `/api/profile` `mapped_memory.device` and `video` | GL env for the surfaces ahead |
-| | Quake's software renderer, E4M1 at 1024x768, and Terminator: SkyNET, the start of play at 640x480, 150000, 5 s (#2346) | VESA linear frame buffer: Quake 168 million writes in 5 s | as above | yes |
+| | Quake's software renderer, E4M1 at 1024x768, and Terminator: SkyNET, a start at 640x480, 150000, 5 s (#2346) | VESA linear frame buffer: Quake 168 million writes in 5 s | as above | yes |
 | | The War of the Worlds, ToadForce OpenGL, from power-on | 5.2 million `dev` calls in 20 s | as above | GL env |
 | | Delta Force from power-on to its start screen's fade, 150000 (#2274) | a Voodoo3 desktop it locks: 132 million `dev` calls on main | as above | yes |
 | | Perfect Assassin (VESA 101h), Ascendancy (640x480) (#2095, #1287) | the A0000h bank window | `mapped_memory.video` | yes |
@@ -219,7 +219,7 @@ the built-in DLLs.
 | | HWiNFO for DOS (#2062) | text with a loaded font | as above | yes |
 | | Hercules and Tandy: Xenon 2, the menu on each; 4x4 Off-Road Racing, a race on each; Demon Stalkers, level 1 on the Tandy | the only scenes on those machines | as above | yes |
 | | The game suite's CGA, EGA and VGA scenarios | blessed hashes | as above | yes |
-| VESA modes | Quake's software renderer, E4M1 at 1024x768 and E2M1 at 800x600, and Terminator: SkyNET, the start of play at 640x480 (#2346) | linear frame buffer at 1024x768, 800x600, 640x480 | `/api/status` `video`; `mapped_memory.device` | yes |
+| VESA modes | Quake's software renderer, E4M1 at 1024x768 and E2M1 at 800x600, and Terminator: SkyNET, a start at 640x480 (#2346) | linear frame buffer at 1024x768, 800x600, 640x480 | `/api/status` `video`; `mapped_memory.device` | yes |
 | | Ascendancy, Perfect Assassin (#2095, #1287); Z in 640x400 | the bank window | `mapped_memory.video` | yes |
 | Voodoo Graphics and Voodoo2, the card's rasterizer | Redguard `ship-fight.plan.json`, 300000 (#2294, #2347) | the heaviest DOS Glide load: 2,946,909 triangles by 110 s on a Voodoo Graphics with two texture units, 52 to 58 fps at `cycles=max` (#2347) | `/api/status` `video.voodoo.triangles`; a probe build's counts of the variant or setup changed | yes |
 | | GLQuake through 3dfx's MiniGL on a Voodoo2, attract demo from power-on, 150000 (#2356) | 4,440,707 triangles to 70 s; the Voodoo2's two units | as above | yes |
@@ -236,7 +236,7 @@ the built-in DLLs.
 | | Test Drive 4 (`TD4_3DFX.EXE`), a race on a Voodoo2 and on a Voodoo3 | the only program that reads the back buffer with `grLfbReadRegion` every frame (#1169), and `grSstControl` around races (#437); about 390 blended draws a frame | as above | yes |
 | | Myth: The Fallen Lords (Glide, Voodoo3), Crow's Bridge | the most texture downloads: about 2,800 `grTexDownloadMipMap` a second, palettized textures (`grTexDownloadTable`) (#404, #560); no plan yet | as above | yes |
 | | Unreal Gold's Glide renderer, flyby | `grDrawPolygonVertexList`, 75 Hz refresh (#1157); no fixture folder | as above | yes |
-| | Sub Culture `SC3DFX.EXE`, the start of the game | a linear frame buffer copy loop about 30% of busy time (#263); the only points (`grDrawPoint`); no plan yet | as above | yes |
+| | Sub Culture `SC3DFX.EXE`, at the start | a linear frame buffer copy loop about 30% of busy time (#263); the only points (`grDrawPoint`); no plan yet | as above | yes |
 | | Actua Soccer 2 (`FOOTWIN.EXE`) | the only antialiased triangles (`grAADrawTriangle`, 720,000 in a run's log); no fixture folder | as above | yes |
 | Built-in GLIDE3X.DLL | Oni through 3dfx's Voodoo2 OpenGL driver (`3dfxVGL.dll` as `opengl32.dll`) to 210 s (#554) | the only Glide 3 user found: 1,082,951 triangles by 210 s | `[W32]` GLIDE3X lines | yes |
 | Voodoo2 2D blitter | Prince of Persia 3D, Direct3D through 3dfx's Voodoo2 driver, `svga_s3virge` with a Voodoo2, to the menu at 128.5 s (#2122) | 5 screen-to-screen copies | a log line in `blt_mirror_rect` or at every blitter command (probe build) | the blitter yes; the OpenGL recording no |
@@ -621,10 +621,10 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | Soldier of Fortune II (2002) | Gold 1.03, GOG, unwrapped | built-in 98 SE, ToadForce OpenGL, `pentium_ii`, 256 MB (`sof2-toadforce.conf`; `sof2-play-max.conf` adds `cycles=max`) | `opening-cutscenes.plan.json` (to 420 s); the start of Colombia 1's helicopter ride, Prague 2's alley and the start of Prague 1's cut scene, no plan yet | 150000 for the plan, `cycles=max` for the others |
 | Stratosphere (1998) | installed | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB | the build mode, flying; no plan yet | 200000 |
 | Test Drive 4 (1997) | `TD4_3DFX.EXE`, installed on the built-in Windows (`installed\builtin`) | built-in 98 SE, `pentium_ii`, 64 MB; Voodoo2 (`svga_s3`, `voodoo=true`, `voodoo_model=voodoo2`, 12 MB) or `svga_voodoo3` | a race on each card; no plan yet | |
-| Terminator: SkyNET (1996) | DOS | 32 MB, AWE32; VESA 640x480 | the start of play at 640x480; no plan yet | 150000 |
+| Terminator: SkyNET (1996) | DOS | 32 MB, AWE32; VESA 640x480 | a start at 640x480; no plan yet | 150000 |
 | The Ultimate Doom (1995) | GOG | DOS, `ultdoom-game*.conf` for each sound card | the start of E1M1, the title on an SB16, E1M1 on a GUS; no plan yet | 60000 |
 | Tribal Rage (1998) | installed | built-in 98 SE, ToadForce, `pentium_ii`, 128 MB | the campaign's zone; no plan yet | 112500 |
-| Ultima VII: The Black Gate (1992) | GOG | DOS, 16 MB, `ems=false`, SB16 and GUS (`u7-profile-u7.conf`) | Trinsic, `det.py`; no plan yet | 14000 |
+| Ultima VII: The Black Gate (1992) | GOG | DOS, 16 MB, `ems=false`, SB16 and GUS (`u7-profile-u7.conf`) | Trinsic; no plan yet | 14000 |
 | Ultima VII Part Two (1993) | GOG, unwrapped | DOS, mode 13h | `si.plan.json` | 14000 |
 | War of the Worlds (1998) | installed | built-in 98 SE, ToadForce, `pentium_ii`, 128 MB | from power-on: intro film, Escape at 50 s | 150000 |
 | Wizardry 7 Gold (1996) | GOG, unwrapped | built-in 98 SE, `pentium_ii`, `win32_depth=8` | a walk in the forest, a fight with Bambiphoots; no plan yet | 112500 |
