@@ -253,12 +253,15 @@ while it runs.
   picks its speed, or a figure the description quotes as a size. Keep
   even a series short: a fixed window of a minute or so after a fixed
   warm-up, the builds and states prepared under the shared lock first,
-  and the exclusive lock asked for only when no emulator holds the
-  lock, with `--wait` so a long holder makes the run give up and retry
-  instead of stalling everyone behind it. A waiting exclusive request
-  already keeps new shared jobs out, so without `--wait` a measurement
-  queued behind a long run holds up every build and test that comes
-  after it.
+  and the exclusive lock asked for with `--wait 420`, once for each pair
+  of runs or single run, and again a few seconds after exit code 3. A
+  waiting exclusive request keeps new shared jobs out, so without
+  `--wait` a measurement queued behind a long run holds up every build
+  and test that comes after it. A wait shorter than the jobs that hold
+  the lock gives up before they end, and other shared jobs start before
+  it asks again. When a holder is expected to run for longer than the
+  wait, ask after it ends. Leave at least two minutes after each hold
+  for the shared jobs.
 - A frame rate at the program's cap is no result: both builds read 60.
   Nor is one at a fixed `--cycles` the host keeps up with
   (`emulated_speed` near 1 in `/api/stats`): the emulated processor's
@@ -495,6 +498,11 @@ disk.
   (there is none by default); exit code 3 then means the command did not
   run. `rust-dos-lock status` lists the holders and the jobs waiting,
   with their names, states and debug servers.
+- Keep a shared hold under five minutes where its work can be split: a
+  build, a test run, a clippy run and a copy each take a hold of their
+  own, with a minute between them. A script that runs them all in one
+  hold keeps measurements waiting until they give up. A step that can't
+  be split, such as a long game run, takes the time it needs.
 - Every rust-dos run takes the lock shared by itself, a run started with
   `--run-lock-exclusive` takes it exclusive, and `--no-run-lock` takes
   none. A program inside a wrapper inherits its hold (through
