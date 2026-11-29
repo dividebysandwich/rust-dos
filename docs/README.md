@@ -40,6 +40,7 @@ fits what you want to play.
 | [building.md](building.md) | Building Rust-DOS, its browser version and its libretro core; running the tests |
 | [llm-debugging.md](llm-debugging.md) | Driving the emulator through its debug server, for scripts and AI agents |
 | [profiling.md](profiling.md) | Finding where the emulator's time goes |
+| [run-lock.md](run-lock.md) | For agents that share a machine: installing the run lock's program, how holds are inherited, and why runs need their own ports |
 | [benchmarks.md](benchmarks.md) | The microbenchmarks of the emulator's hot paths |
 | [game-suite.md](game-suite.md) | The game regression suite, and blessing its screenshots |
 | [regression-programs.md](regression-programs.md) | Which programs and fixture scenes reach each area of the emulator, for a pull request's regression check |
