@@ -35,7 +35,9 @@ Given several games, polish each in a session of its own (a subagent per
 game), at most about three at once, and start the next game when one
 finishes. Every session plays the same commit, so build it once before
 the first session starts, as step 3 of Phase 0 describes, and give each
-session the build's folder instead of letting it build its own.
+session the build's folder instead of letting it build its own. Each
+session reads issues in Phase 2, so give it the rules in "Links and
+attachments need approval" in `AGENTS.md` too.
 
 ## Phase 0: set up
 
@@ -221,8 +223,9 @@ drop in one video mode.
 2. **Check what is already filed.** Search the repository's open and
    closed issues for each finding (its error message, the port or
    function, the game's name). If an open issue covers it, add a comment
-   there with the new evidence instead of filing another; if a closed one
-   does, it is a regression, so file it and link the old one.
+   there with the new evidence instead of filing another (with approval
+   first where "Comments on issues" in `AGENTS.md` asks for it); if a
+   closed one does, it is a regression, so file it and link the old one.
 3. **Rank.** Crashes and hangs first, then what breaks play (lost input,
    missing graphics), then sound, performance and cosmetic findings, then
    gaps nothing visible depends on.
@@ -284,7 +287,8 @@ paragraphs after this list say. For each one:
    ```
 
    Independent issues can be fixed in parallel, by subagents that each
-   get one worktree, the issue, and the paths in `$W` that belong to it.
+   get one worktree, the issue, the paths in `$W` that belong to it, and
+   the rules in "Links and attachments need approval" in `AGENTS.md`.
    Run at most about three at once: each fix needs its own release build,
    and so its own `target/` directory of several GB. Delete a worktree's
    `target/` when its fix is done. The default branch's side of every
@@ -309,9 +313,10 @@ paragraphs after this list say. For each one:
    doesn't share your view of the change run the review: a fresh
    subagent, never a fork of your own context, which would inherit your
    reading of the bug and its blind spots. Give it only the pull
-   request's number, its worktree and target directory, and the
-   machine's rules, not your explanation of the change or why you think
-   it is right. It runs, in the worktree, the code review skill
+   request's number, its worktree and target directory, the machine's
+   rules, and the rules in "Links and attachments need approval" in
+   `AGENTS.md`, not your explanation of the change or why you think it
+   is right. It runs, in the worktree, the code review skill
    (`/code-review`) with the prompt in step 2 of `AGENTS.md`'s pull
    request lifecycle, which treats the description's claims as
    unverified and checks each against the code.
@@ -366,9 +371,10 @@ paragraphs after this list say. For each one:
    coordinator a note that review, validation and evidence are done, and
    it marks the pull request ready.
 9. **If it can't be fixed** in reasonable time, comment on the issue with
-   what you found, and go on to the next one. Leave the draft pull
-   request, if there is one, and the worktree for whoever goes on with
-   it, and say where they are in the report.
+   what you found (with approval first where "Comments on issues" in
+   `AGENTS.md` asks for it), and go on to the next one. Leave the draft
+   pull request, if there is one, and the worktree for whoever goes on
+   with it, and say where they are in the report.
 
 A finding that isn't fixed in this session, and that a player of the
 game sees, is follow-up work: a picture or a sound that is wrong, a
@@ -449,6 +455,9 @@ Finish with a short report to the user:
   issue, what the fix needs and the save states for it, to be queued as
   fix tasks without asking; the issues no game shows yet, which wait
   for one; and the findings left out of both, with the reason;
+- what waits for approval: the text of each comment not posted yet, and
+  each link or attachment the work needs, with what `AGENTS.md` says to
+  send when asking for it;
 - the regression list: the rows the game went into and the pull request
   (or, with `--no-issues`, the rows themselves), or why it went into
   none;
