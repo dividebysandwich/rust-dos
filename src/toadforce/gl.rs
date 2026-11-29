@@ -2652,7 +2652,7 @@ impl Host for ToadForceGl {
                 let sampled = state.tex.iter().enumerate();
                 let sampled = sampled.filter_map(|(stage, tex)| Some((stage, tex.as_ref()?)));
                 for ((stage, tex), &slot) in sampled.zip(mine) {
-                    self.bind(stage, slot, tex, native >> stage & 1 != 0);
+                    self.bind(stage, slot, tex, native.has(stage));
                 }
                 let made = match geometry {
                     Some(_) => self.compiled_tnl(number),

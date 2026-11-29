@@ -1240,15 +1240,16 @@ counts what the OpenGL renderer costs and misses:
   GPU has, with nothing read back), `clears` and `blits` done on the
   GPU, `presents` (frames the window showed from the GPU's surface),
   the shader `programs` compiled and `failed_programs`,
-  `program_lookups` (program keys made and looked up: one for a state
-  the card has lowered, and one more for each run with a vertex
-  outside the depth range) and `texture_lookups` (one for each
-  texture of each run), the `surfaces` and `textures` it holds, the
-  `framebuffers` it keeps for its draws, clears and read-backs,
-  `framebuffers_made` (each asked once whether it is complete),
-  `flushes` (runs of the card's commands whose work went to the GPU
-  at the run's end), and `packed_565` (whether 16-bit targets are the
-  GPU's 5-6-5 format).
+  `program_lookups` (program keys made and looked up: one for each
+  state the card lowers, unless it is declined for another reason
+  than `program failed`, and one more for each run that tests depth
+  and has a vertex outside the depth range) and `texture_lookups`
+  (one for each stage that samples a texture, in each run), the
+  `surfaces` and `textures` it holds, the `framebuffers` it keeps for
+  its draws, clears and read-backs, `framebuffers_made` (each asked
+  once whether it is complete), `flushes` (runs of the card's
+  commands whose work went to the GPU at the run's end), and
+  `packed_565` (whether 16-bit targets are the GPU's 5-6-5 format).
 
 A run with `--deterministic` draws the card in software, so that its
 pictures are the same on every host. To compare the two renderers at

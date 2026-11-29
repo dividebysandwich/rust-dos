@@ -710,24 +710,6 @@ fn a_texture_keeps_its_slot_until_it_goes() {
     assert_eq!(textures.len(), 0);
 }
 
-/// The program kept with a state is for the host that kept it, and is
-/// no part of the state.
-#[test]
-fn a_kept_program_is_one_hosts_and_no_part_of_the_state() {
-    use crate::toadforce::raster::pipeline::HostProgram;
-    let [first, second] = [1, 2].map(|n| std::num::NonZeroU32::new(n).unwrap());
-    let kept = HostProgram::default();
-    assert_eq!(kept.get(first), None);
-    // Program 0 is one like the others.
-    kept.set(first, 0);
-    assert_eq!((kept.get(first), kept.get(second)), (Some(0), None));
-    // A second host keeps its own in place of the first's.
-    kept.set(second, 9);
-    assert_eq!((kept.get(first), kept.get(second)), (None, Some(9)));
-    assert_eq!(kept.clone().get(second), None);
-    assert_eq!(kept, HostProgram::default());
-}
-
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn depth_tests_and_the_bias_agree() {

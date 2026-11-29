@@ -862,6 +862,23 @@ mod tests {
     const TEXTURE: Arg = Arg::plain(Reg::Texture);
     const COLOURS: Step = Step::Colours { specular: false };
 
+    /// The program kept with a state is for the host that kept it, and is
+    /// no part of the state.
+    #[test]
+    fn a_kept_program_is_one_hosts_and_no_part_of_the_state() {
+        let [first, second] = [1, 2].map(|n| NonZeroU32::new(n).unwrap());
+        let kept = HostProgram::default();
+        assert_eq!(kept.get(first), None);
+        // Program 0 is one like the others.
+        kept.set(first, 0);
+        assert_eq!((kept.get(first), kept.get(second)), (Some(0), None));
+        // A second host keeps its own in place of the first's.
+        kept.set(second, 9);
+        assert_eq!((kept.get(first), kept.get(second)), (None, Some(9)));
+        assert_eq!(kept.clone().get(second), None);
+        assert_eq!(kept, HostProgram::default());
+    }
+
     #[test]
     fn a_draw_needs_a_render_target() {
         assert_eq!(lower(&Level1::default()), Err(Error::BadState));
