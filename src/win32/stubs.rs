@@ -829,7 +829,11 @@ mod tests {
                 d.name
             );
             let around = start - 0x1000..start + size + 0x1000;
-            assert!(around.contains(&base) && around.contains(&end), "{}", d.name);
+            assert!(
+                around.contains(&base) && around.contains(&end),
+                "{}",
+                d.name
+            );
             // Outside that range the search finds nothing, so only
             // `vtable_at` is in question there. Its table ends with the
             // entry at `end`, and the offset it looks up is the whole
@@ -857,7 +861,10 @@ mod tests {
     /// together in the middle, and last.
     #[test]
     fn of_vtables_at_one_address_the_first_is_found() {
-        assert!(DLLS.iter().all(|d| d.vtables.iter().all(|v| !v.methods.is_empty())));
+        assert!(
+            DLLS.iter()
+                .all(|d| d.vtables.iter().all(|v| !v.methods.is_empty()))
+        );
         let vtable = |methods| Vtable { name: "", methods };
         let vtables = [
             vtable(&[]),              // 0: at the start
