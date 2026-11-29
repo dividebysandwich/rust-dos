@@ -46,4 +46,5 @@ fits what you want to play.
 | [cpu-tests.md](cpu-tests.md) | The CPU conformance suites against real hardware |
 | [dynrec.md](dynrec.md) | The dynamic recompiler |
 | [builtin-windows-architecture.md](builtin-windows-architecture.md) | How the built-in Windows is built |
+| [merging-main.md](merging-main.md) | Resolving conflicts with main: lines that clash, and save-state versions both sides raised |
 | [AGENTS.md](../AGENTS.md) | How code and documentation are laid out, and how a pull request goes from draft to ready |
