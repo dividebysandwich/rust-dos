@@ -3305,6 +3305,109 @@ pub(crate) mod tests {
         }
     }
 
+    /// zaColor's low 16 bits, signed, are added to the depth that is
+    /// compared and stored, by Z and by W: a triangle behind another is
+    /// drawn with a bias of as many steps, and isn't from a step further.
+    /// `the_depth_bias_is_added_to_the_compared_and_stored_depth` in
+    /// `raster.rs` is the software rasterizer's.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_depth_bias_is_added_to_the_compared_and_stored_depth() {
+        use super::*;
+        use crate::voodoo::mirror::{DrawState, Layout};
+        use crate::voodoo::raster::tests::{BIASED_GROUND, DEPTH_BIASES, biased_depth};
+        let t = test_context("Depth bias");
+        let gl = t.gl;
+        // LESSEQUAL, the color and depth writes, and the bias.
+        let fbz_mode = (1 << 4) | (3 << 5) | (1 << 9) | (1 << 10) | (1 << 16);
+        let cases = DEPTH_BIASES.into_iter().flat_map(|bias| {
+            [(false, 0), (false, 1), (true, 0), (true, 1)].map(|(by_w, past)| (by_w, bias, past))
+        });
+        for (by_w, bias, past) in cases {
+            let state = |level: i16| DrawState {
+                dest: 0,
+                fbz_color_path: 0,
+                fbz_mode: fbz_mode | if by_w { 1 << 3 } else { 0 },
+                alpha_mode: 0,
+                fog_mode: 0,
+                za_color: level as u16 as u32,
+                chroma_key: 0,
+                chroma_range: 0,
+                color0: 0,
+                color1: 0,
+                fog_color: 0,
+                stipple: 0,
+                yorigin: 7,
+                clip: None,
+                aux: true,
+                fogblend: [0; 64],
+                fogdelta: [0; 64],
+                send_config: None,
+                tmu: [None; 2],
+            };
+            let draw = |level: i16, steps: i32, color: [f32; 4]| {
+                let zw = biased_depth(steps);
+                let vertices = [[0.0, 0.0], [16.0, 0.0], [0.0, 16.0]].map(|pos| Vertex {
+                    pos,
+                    color,
+                    zw,
+                    ..Vertex::default()
+                });
+                Command::Draw(Box::new(Draw {
+                    state: state(level),
+                    vertices: vertices.to_vec(),
+                }))
+            };
+            let mut renderer = VoodooGl::new(&gl, Glsl::Gl150, 1, 1, 1).unwrap();
+            renderer.run(
+                &gl,
+                Recording {
+                    commands: vec![
+                        Command::Resync(Box::new(Snapshot {
+                            layout: Layout {
+                                width: 8,
+                                height: 8,
+                                color: vec![0, 64],
+                                aux: Some(128),
+                            },
+                            color: vec![vec![0; 64]; 2],
+                            aux: Some(vec![0xFFFF; 64]),
+                        })),
+                        draw(0, 0, [0.0, 255.0, 0.0, 255.0]),
+                        draw(bias, past - bias as i32, [255.0, 0.0, 0.0, 255.0]),
+                    ],
+                    front: Some(0),
+                    output: true,
+                    width: 8,
+                    height: 8,
+                    clut: [0; 33],
+                    scanout: None,
+                },
+            );
+            let target = &renderer.targets[&0];
+            target.resolve(&gl, (8, 8));
+            let (mut pixel, mut depth) = ([0u8; 4], [0u8; 4]);
+            // SAFETY: the context and framebuffer belong to this thread.
+            unsafe {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.fbo));
+                let out = glow::PixelPackData::Slice(Some(&mut pixel));
+                gl.read_pixels(2, 2, 1, 1, glow::RGBA, glow::UNSIGNED_BYTE, out);
+                let out = glow::PixelPackData::Slice(Some(&mut depth));
+                gl.read_pixels(2, 2, 1, 1, glow::DEPTH_COMPONENT, glow::FLOAT, out);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                assert_eq!(gl.get_error(), glow::NO_ERROR);
+            }
+            let what = format!("by_w={by_w}, bias={bias}, {past} past it");
+            let expected = if past == 0 { [255, 0, 0] } else { [0, 255, 0] };
+            assert_eq!(pixel[..3], expected, "{what}");
+            // Drawn or not, the pixel's depth is the first triangle's.
+            let depth = (f32::from_ne_bytes(depth) * 65535.0).round() as i32;
+            let ground = BIASED_GROUND[by_w as usize];
+            assert_eq!(depth, ground, "{what}: the depth");
+            renderer.destroy(&gl);
+        }
+    }
+
     /// Replay a saved Glide scene without changing the running game.
     /// RUST_DOS_VOODOO_STATE selects the state; images go under target/tmp.
     /// RUST_DOS_VOODOO_DRIVE_C redirects its C: image to a scratch disk.

@@ -178,6 +178,7 @@ const RS_FOGSTART: u32 = 36;
 const RS_FOGEND: u32 = 37;
 const RS_FOGDENSITY: u32 = 38;
 pub const RS_COLORKEYENABLE: u32 = 41;
+const RS_ZBIAS: u32 = 47;
 
 /// The heap's size at the most when it is taken, and the least worth
 /// having.
@@ -290,7 +291,10 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     api::clip_window(cpu, left, top, right.max(left), bottom.max(top));
     api::cull_mode(cpu, api::CULL_DISABLE);
     api::color_mask(cpu, !d.color_off, false);
-    api::depth_bias_level(cpu, d.depth_bias);
+    // Direct3D's bias and OpenGL's: a device has one of them, the other
+    // is 0.
+    let level = bias_level(d.state(RS_ZBIAS)).wrapping_add(d.depth_bias);
+    api::depth_bias_level(cpu, level);
     api::chromakey_mode(cpu, api::CHROMAKEY_DISABLE);
     // 3dfx's OpenGL driver draws through their Glide 3, whose
     // grDitherMode on a Banshee or Voodoo3 is its own
@@ -542,6 +546,21 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
 
 fn local() -> u32 {
     api::COMBINE_FUNCTION_LOCAL
+}
+
+/// The card's depth bias for D3DRENDERSTATE_ZBIAS: 2 steps of the
+/// 16-bit depth buffer nearer for each of the state's, in zaColor's low
+/// 16 bits. The card adds it to the depth by Z or W, and compares and
+/// stores the sum.
+///
+/// 3dfx's Direct3D driver for the Voodoo3 (4.11.01.1151, on Windows 98
+/// SE with DirectX 7) wrote these to zaColor for 0, 1, 2, 16 and 17 by
+/// Z and by W, and for 8, 32, 255 and 0xFFFFFFFE (+4) by Z. The vertices
+/// didn't change with the state. The other values are on the same line:
+/// those from 3 to 15 but 8, 8 itself by W, and all above 17 by W and
+/// above 255 by Z but 0xFFFFFFFE. They weren't measured.
+fn bias_level(zbias: u32) -> i16 {
+    zbias.wrapping_mul(2).wrapping_neg() as i16
 }
 
 /// D3DCMP_ as Glide's comparisons: one less.
@@ -2102,6 +2121,26 @@ mod tests {
             });
         }
         cpu
+    }
+
+    #[test]
+    fn the_depth_bias_is_what_3dfxs_driver_wrote() {
+        // What the driver put in zaColor's low 16 bits for each ZBIAS
+        // (`bias_level`).
+        let measured = [
+            (0, 0),
+            (1, -2),
+            (2, -4),
+            (8, -16),
+            (16, -32),
+            (17, -34),
+            (32, -64),
+            (255, -510),
+            (0xFFFF_FFFE, 4),
+        ];
+        for (zbias, level) in measured {
+            assert_eq!(bias_level(zbias), level, "ZBIAS {zbias:#X}");
+        }
     }
 
     #[test]

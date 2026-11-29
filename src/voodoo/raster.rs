@@ -1623,6 +1623,63 @@ pub(crate) mod tests {
         assert_eq!(combine(1 << 8 | 1 << 17 | 1 << 14 | 1 << 23, 0xFFFF_FFFF, 0x0112_2334, 0), (0x12, 0x23, 0x34, 0x01));
     }
 
+    /// Depth biases to test, what 3dfx's Direct3D driver wrote for ZBIAS
+    /// among them.
+    pub(crate) const DEPTH_BIASES: [i16; 8] = [0, -1, -2, -4, -32, -34, 4, 100];
+
+    /// The depths by Z and by W of `biased_depth(0)`.
+    pub(crate) const BIASED_GROUND: [i32; 2] = [0x8000, 0x800];
+
+    /// Z, and W, of the middle of the step `steps` behind
+    /// `BIASED_GROUND`. W's steps from 0.5 to 1 are 1/8192 each.
+    pub(crate) fn biased_depth(steps: i32) -> [f32; 2] {
+        let steps = steps as f32;
+        [32768.5 + steps, 0.75 + (0.5 - steps) / 8192.0]
+    }
+
+    /// zaColor's low 16 bits, signed, are added to the depth that is
+    /// compared and stored, by Z and by W: what is behind another is drawn
+    /// with a bias of as many steps, and isn't from a step further.
+    /// `a_depth_bias_is_added_to_the_compared_and_stored_depth` in
+    /// `gl.rs` is OpenGL's.
+    #[test]
+    fn the_depth_bias_is_added_to_the_compared_and_stored_depth() {
+        // LESSEQUAL, the color and depth writes, and the bias.
+        let fbz_mode = (1 << 4) | (3 << 5) | (1 << 9) | (1 << 10) | (1 << 16);
+        for (by_w, bias) in [false, true]
+            .into_iter()
+            .flat_map(|by_w| DEPTH_BIASES.map(|bias| (by_w, bias)))
+        {
+            for past in [0, 1] {
+                let w = if by_w { 1 << 3 } else { 0 };
+                let mut st = two_unit_state([fbz_mode | w, 0, 0, 0, 0, 0]);
+                let depth = st.aux.unwrap();
+                st.fb.set(depth, 0xFFFF);
+                let draw = |st: &RasterState, steps: i32, r: i32, g: i32| {
+                    let [z, w] = biased_depth(steps);
+                    let p = TriParams {
+                        startr: r << 12,
+                        startg: g << 12,
+                        startz: (z * 4096.0) as i32,
+                        startw: (w as f64 * 4_294_967_296.0) as i64,
+                        ..Default::default()
+                    };
+                    let (mut stipple, mut stats) = (0, Stats::default());
+                    scanline_as(None, 0, st, &p, 0, 0, 1, &mut stipple, &mut stats);
+                };
+                draw(&st, 0, 0, 255);
+                st.za_color = bias as u16 as u32;
+                draw(&st, past - bias as i32, 255, 0);
+                let what = format!("by_w={by_w}, bias={bias}, {past} past it");
+                let expected = if past == 0 { 0xF800 } else { 0x07E0 };
+                assert_eq!(st.fb.get(0), expected, "{what}");
+                // Drawn or not, the pixel's depth is the first one's.
+                let ground = BIASED_GROUND[by_w as usize];
+                assert_eq!(st.fb.get(depth) as i32, ground, "{what}: the depth");
+            }
+        }
+    }
+
     /// Two units with bilinear 256x256 textures of 16-bit texels, a
     /// 1024-pixel-wide colour buffer with a depth buffer after it, and
     /// fbzMode, fbzColorPath, alphaMode, fogMode and the units' modes from
