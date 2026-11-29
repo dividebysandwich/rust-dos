@@ -780,9 +780,9 @@ pub fn canon_f64(value: f64) -> f64 {
 /// a double (`set_f64`) keeps only that until something asks for its 80
 /// bits (`stale`): they are the double's (`F80::set_f64`), made then.
 /// A register an MMX instruction wrote (not stale, its sign and exponent
-/// all ones) may have no double yet: the recompiler doesn't make it, as
-/// hardly any x87 instruction reads one. `get_f64` then works it out from
-/// the 80 bits, and `make_doubles` stores it.
+/// all ones) may have no double yet: the recompiler doesn't make it.
+/// `get_f64` then works it out from the 80 bits, and `make_doubles` stores
+/// it.
 /// The dynamic recompiler's code reads and writes the three arrays where
 /// they are (`cpu::layout`). Its x87 instructions read a double only under
 /// a tag of `FPU_TAG_VALID`, which says it has been made, or where the
@@ -831,7 +831,8 @@ impl FpuRegs {
         self.stale[i] == 0 && (self.x80[i].st >> 64) as u16 == 0xFFFF
     }
 
-    /// Make register `i`'s double, if an MMX write left it out.
+    /// Store register `i`'s double again, as `get_f64` gives it. This makes
+    /// one that an MMX write left out.
     pub fn make_double(&mut self, i: usize) {
         self.f64s[i] = self.get_f64(i);
     }
@@ -841,7 +842,8 @@ impl FpuRegs {
         self.f64s[i].to_bits() == self.get_f64(i).to_bits()
     }
 
-    /// Make all the doubles MMX writes left out.
+    /// Store all eight doubles again (`make_double`), which makes those
+    /// MMX writes left out.
     pub fn make_doubles(&mut self) {
         (0..8).for_each(|i| self.make_double(i));
     }

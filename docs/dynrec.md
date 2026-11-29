@@ -604,14 +604,13 @@ through their handlers, and so does everything on ARM64 hosts.
 
 An MMX register is the significand of an FPU register, and a write gives
 the register its 80 bits, as `mmx::set_mm` does, but not the double they
-come to, which hardly any x87 instruction reads. The tags MMX
-instructions set (`FPU_TAG_MMX`, which reads as valid outside the
-translated code) say that a double may be missing, and an x87
-instruction's `FpuGuard` leaves such a register to the handler, as it
-does an empty one. The guard's way out makes all the missing doubles
-first, so the x87 code after it finds them. Outside fast mode, the
-guards of sums and differences check no register: `fpu_addsub` takes the
-80 bits of one with such a tag ("Sums and the control word").
+come to. The tags MMX instructions set (`FPU_TAG_MMX`, which reads as
+valid outside the translated code) say that a double may be missing, and
+an x87 instruction's `FpuGuard` leaves such a register to the handler,
+as it does an empty one. The guard's way out makes all the missing
+doubles first, so the x87 code after it finds them. Outside fast mode,
+the guards of sums and differences check no register: `fpu_addsub` takes
+the 80 bits of one with such a tag ("Sums and the control word").
 `Cpu::fpu_set_tag`, with which FLDENV and FRSTOR make registers valid
 again that MMX wrote before an EMMS, makes their doubles too, and the
 emulator's own code works one out from the 80 bits where it reads it
