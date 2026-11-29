@@ -35,7 +35,9 @@ Given several games, polish each in a session of its own (a subagent per
 game), at most about three at once, and start the next game when one
 finishes. Every session plays the same commit, so build it once before
 the first session starts, as step 3 of Phase 0 describes, and give each
-session the build's folder instead of letting it build its own.
+session the build's folder instead of letting it build its own. Each
+session reads issues in Phase 2, so give it the rules in "Links and
+attachments need approval" in `AGENTS.md` too.
 
 ## Phase 0: set up
 
@@ -286,7 +288,7 @@ paragraphs after this list say. For each one:
 
    Independent issues can be fixed in parallel, by subagents that each
    get one worktree, the issue, the paths in `$W` that belong to it, and
-   the rule in "Links and attachments need approval" in `AGENTS.md`.
+   the rules in "Links and attachments need approval" in `AGENTS.md`.
    Run at most about three at once: each fix needs its own release build,
    and so its own `target/` directory of several GB. Delete a worktree's
    `target/` when its fix is done. The default branch's side of every
@@ -312,7 +314,7 @@ paragraphs after this list say. For each one:
    subagent, never a fork of your own context, which would inherit your
    reading of the bug and its blind spots. Give it only the pull
    request's number, its worktree and target directory, the machine's
-   rules, and the rule in "Links and attachments need approval" in
+   rules, and the rules in "Links and attachments need approval" in
    `AGENTS.md`, not your explanation of the change or why you think it
    is right. It runs, in the worktree, the code review skill
    (`/code-review`) with the prompt in step 2 of `AGENTS.md`'s pull
@@ -453,6 +455,9 @@ Finish with a short report to the user:
   issue, what the fix needs and the save states for it, to be queued as
   fix tasks without asking; the issues no game shows yet, which wait
   for one; and the findings left out of both, with the reason;
+- what waits for approval: the text of each comment not posted yet, and
+  each link or attachment the work needs, with what `AGENTS.md` says to
+  send when asking for it;
 - the regression list: the rows the game went into and the pull request
   (or, with `--no-issues`, the rows themselves), or why it went into
   none;
