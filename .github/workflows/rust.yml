@@ -15,7 +15,8 @@ on:
   # and the ToadForce specification list every name the code has (so
   # those two files run it). `src/config_ui/help/*.md` is compiled into
   # the program, so `*.md` stops at the top folder. `.claude/` holds the
-  # coding agents' skills and scripts, which no build or test reads.
+  # coding agents' skills and scripts, and `fixtures/` the scenes of games
+  # that checks by hand replay, which no build or test reads.
   # GitHub documents `!` patterns for `paths` alone, where a later
   # pattern that matches a file overrides an earlier one.
   pull_request:
@@ -27,6 +28,7 @@ on:
       - "docs/llm-debugging.md"
       - "docs/toadforce-spec.md"
       - "!.claude/**"
+      - "!fixtures/**"
   # Manual runs build every artifact (downloadable from the run page)
   # without creating a release.
   workflow_dispatch:

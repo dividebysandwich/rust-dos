@@ -27,7 +27,8 @@ skill covers what to do on top of that.
   regression list and the report.
 - **`--no-issues`**: don't file issues; write the findings to the report
   only, and fix them only if asked. The regression list's rows go in the
-  report too, with no pull request.
+  report too, with no pull request, and the scene's fixture stays in
+  `$W/fixtures/`.
 
 ## Several games at once
 
@@ -262,8 +263,8 @@ drop in one video mode.
 
    Screenshots and save states can't be attached through the API:
    describe what the screenshot shows, and keep the files in `$W` so the
-   fix session can use them. Write them to the repository only if the
-   user asks.
+   fix session can use them. Never write them to the repository: they
+   hold the game's data (AGENTS.md, "Test resources").
 
 Keep a table of finding number, issue number and title; the fix session
 and the report use it.
@@ -359,6 +360,11 @@ paragraphs after this list say. For each one:
      reach a renderer's OpenGL path in the deterministic runs.
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
+   - Where the game's run is evidence and no test shows the same, commit
+     what makes it repeatable in this pull request, as AGENTS.md ("Test
+     resources") says: a plan from power-on that reaches the finding.
+     Its README says so if only a state from `$W` reaches it, and the
+     state stays outside the repository.
    - If the game is in the game suite, run its scenarios
      (`GAME_SUITE=<game> cargo test --release --test program
      game_suite:: -- --ignored --nocapture`); if the fix changes the
@@ -424,14 +430,16 @@ than one at it.
   a fixed `--cycles` and `--start-time` on the session's build, up to
   the heaviest scene reached. Commit it with its configuration and
   README in `fixtures/<program>/`, as AGENTS.md ("Test resources")
-  says: no paths of this machine, states, overlays, screenshots, game
-  files or files the game wrote. States stay outside the repository,
-  with the installed game. A state saved during play mounts C: from
-  `$W/c`, which goes with `$W`, and doesn't hold what the game wrote
-  there: keep one only with a copy of C: as it was at the save, which
-  the fixture's README names for the load's `"folders"`
-  (`docs/llm-debugging.md`, "Loading a state in another run"), and name
-  it with the build that saved it.
+  says, with its checks before each push: no paths of this machine,
+  states, overlays, screenshots, game files or files the game wrote.
+  Extend the shared runner, `fixtures/run.py`, if it can't play the
+  plan. States stay outside the repository, with the installed game. A
+  state saved during play mounts C: from `$W/c`, which goes with `$W`,
+  and doesn't hold what the game wrote there: keep one only with a copy
+  of C: as it was at the save, next to the state, and name it with the
+  build that saved it. The README says that the load takes that copy as
+  its `"folders"` (`docs/llm-debugging.md`, "Loading a state in another
+  run"), without the copy's path.
 - If the game isn't in the list, or reaches rows it isn't in yet, add
   it to each such row with the figure that shows it and why it fits,
   and add its scene to "Fixture scenes". The figure is a count over a
@@ -441,11 +449,12 @@ than one at it.
   a run at `cycles=auto` that shared the machine, and depend on the
   host; a frame rate goes in only from a run that held the run lock
   alone (AGENTS.md, "Several agents on one machine").
-- Put it in a pull request of its own that changes only the list and
-  adds the scene's fixture, and take it through AGENTS.md's lifecycle
-  like any other. Other sessions' list pull requests edit the same
-  rows: when one conflicts with main, merge main in and keep every
-  game's entry.
+- Put it in a pull request of its own that changes only the list, the
+  scene's fixture and what the shared runner needs for it, and take it
+  through AGENTS.md's lifecycle like any other. Other sessions' list
+  pull requests edit the same rows and the same runner: when one
+  conflicts with main, merge main in, keep every game's entry, and keep
+  one runner that plays every plan.
 
 ## Phase 5: report
 
@@ -463,8 +472,8 @@ Finish with a short report to the user:
   each link or attachment the work needs, with what `AGENTS.md` says to
   send when asking for it;
 - the regression list: the rows the game went into and the pull request
-  (or, with `--no-issues`, the rows themselves), or why it went into
-  none;
+  (or, with `--no-issues`, the rows themselves and where the fixture
+  is), or why it went into none;
 - the speed figures from `stats.jsonl`: the slowest scenes and their
   `emulated_speed`, `fps` and `cpu_use`;
 - where `$W` is, with the save states and screenshots, since they aren't

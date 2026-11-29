@@ -25,7 +25,7 @@ Pick the programs by fit, not by what is ready:
   and time a capped one by what the cap can't hide (AGENTS.md,
   "Checks in proportion to the change").
 - Saved states don't count toward fit. When the program that fits has
-  no plan or state, recording one is part of the check.
+  no scene that runs, recording a plan is part of the check.
 
 Check the row's counter on the run before it counts, and say in the
 "Regression check" why each program fits.
@@ -48,11 +48,16 @@ version of what the change moves (a texture's placement, for one).
 New scenes go in the repository, in `fixtures/<program>/`, without save
 states, pictures or the game's own files. AGENTS.md ("Test resources")
 says what goes there, how paths are given and what never does. The
-scenes in the tables below are older. They are still outside the
+tables give such a scene by its path,
+`fixtures/<program>/<scene>.plan.json`, and `fixtures/run.py` plays it.
+
+A scene given without that path is older, and still outside the
 repository, with the game's files: on the maintainer's machine in
-`<Game (Year)>\fixtures\` next to the game's `installed\` copy. Moving
-one into the repository takes the same checks as a new one. In the
-tables, a scene is named by the game and the file in its folder:
+`<Game (Year)>\fixtures\` next to the game's `installed\` copy. A check
+can use it where it is. Moving it into the repository takes the same
+checks as a new scene, and changes its entries in the tables to the new
+path. The tables name an older scene by the game and the file in its
+folder:
 
 - `name.plan.json`: a plan. Its runner (`run.py` in the folder) starts
   the build hidden and muted with `--deterministic`, sends each event
@@ -61,10 +66,11 @@ tables, a scene is named by the game and the file in its folder:
 - `name@sha.state`: a state saved by build `sha` (`unknown` for states
   collected from older work, which mostly no longer load). The tables
   name a state by `name` alone where the pull request they cite didn't
-  give the build.
+  give the build. States of new scenes have the same names, and are
+  outside the repository too.
 
-The scene's description (the game, its version or release, the menu
-path and the times) is there so another machine can make the scene
+An older scene's description (the game, its version or release, the
+menu path and the times) is there so another machine can make the scene
 again: install the same release, give it the same configuration, and
 record a plan with the same input. "Fixture scenes" at the end lists
 the settings of each scene the tables name.
@@ -72,7 +78,7 @@ the settings of each scene the tables name.
 Columns:
 
 - **Program and scene**: one row a program, the best fit first. A
-  program with no plan or state that loads says so: recording one is
+  program with no plan or state that loads says so: recording a plan is
   the check's cost, and no reason to take a worse fit.
 - **Why it fits**: its load on the path (calls, triangles, draws or
   writes, with the window they were counted over) or what only it uses

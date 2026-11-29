@@ -83,7 +83,9 @@ before you push.
 A pull request opens as a draft and stays one until there is evidence
 that it improves on main. Steps, in this order:
 
-1. Open the pull request as a draft and implement the change.
+1. Open the pull request as a draft and implement the change. Before
+   each push that adds or changes test resources or evidence, the first
+   one included, make the checks in "Test resources" (below).
 2. Review it, with the fixes applied, by running this against it:
 
    ```
@@ -364,8 +366,8 @@ while it runs.
     Fortune, Soldier of Fortune II, Giants, MDK2, Omikron, Project IGI,
     Myth III, Nocturne, Redguard's ship fight.
   - Saved states are no reason to pick a program. When the program
-    that fits has none, recording a plan or a state is part of the
-    check's cost.
+    that fits has no scene that runs, recording a plan ("Test
+    resources", below) is part of the check's cost.
   - Check with the row's counter, or a probe build, that the run
     reaches the changed code before it counts (below).
   - Say in the "Regression check" why each program fits: its load on
@@ -421,7 +423,7 @@ while it runs.
   system: a small probe program run on real Windows or on an emulated
   real PC (86Box) settles it sooner and more surely than reasoning
   from documentation, as one did for #2046 in #2076. Its source and
-  output go in the pull request.
+  output go in the pull request, where "Test resources" (below) says.
 - When the machine is busy (the user says so, or `rust-dos-lock status`
   shows others' emulators running for long), take no timing measurements.
   The deterministic evidence above doesn't depend on the host's speed and
@@ -481,69 +483,136 @@ or a different picture.
 
 A check that needs files from one machine can't be repeated on another,
 and is lost when its work folder is deleted. Commit the files we wrote
-that make it repeatable, in the pull request whose evidence uses them.
-A test that can use a small program of our own goes in `tests/` instead
-("Checking a change", above).
+that make it repeatable, in the pull request whose evidence uses them:
 
-The files of a scene in a game or another program go in
-`fixtures/<program>/` (lower case, with hyphens, such as
-`fixtures/myth-3/`):
+- A test that can use a small program of our own goes in `tests/`
+  ("Checking a change", above), and needs no fixture. A probe whose
+  results a test checks goes there too, with its results, as
+  `tests/win32/data/win98-dib-colors.c` does.
+- A scene of a shareware or freeware DOS game that the game suite can
+  download goes in the suite, if the suite covers the hardware it needs
+  (`docs/game-suite.md`): it has no 3D cards, for example.
+- Any other scene of a game or program goes in `fixtures/<program>/`
+  (lower case, with hyphens, such as `fixtures/myth-3/`). A probe that
+  no test checks and that belongs to no program goes in
+  `fixtures/probe-<name>/`.
+
+The older scenes in `docs/regression-programs.md` are outside the
+repository. A check can use one where it is. A new plan, or a changed
+one, goes in `fixtures/`.
+
+A program's folder holds:
 
 - `README.md`: the program's release and patches, the SHA-256 of the
-  files that tell that release from others, how to set it up, what each
-  scene reaches, its settings and limits, and the results to expect
-  (frame hashes, instruction counts, counters) with the commit they
-  come from.
+  files that tell that release from others and of the disc images, ROMs
+  and sound fonts the scene needs, how to set it up, what each scene
+  reaches, its settings and limits, and the results to expect (frame
+  hashes, instruction counts, counters) with the commit of the build
+  that gave them.
 - `<setup>.conf`: our rust-dos configuration.
 - `<scene>.plan.json`: the input from power-on, at fixed emulated times,
   for a `--deterministic` run with a fixed `--cycles` and `--start-time`.
-- The runner, if a runner already in the repository can't play the
-  plan: extend that one rather than copy it. Also the source of a probe
-  program, and the patch of a build made only for a check (a counter,
-  for example), with what it is for. Such a build isn't the one whose
+- The source of a probe program, and the patch of a build made only for
+  a check (a counter, for example), with what it is for and the commit
+  it applies to. Make the patch with `git diff`: `git format-patch` adds
+  its author's name and email address. Such a build isn't the one whose
   behaviour or speed is claimed, unless the description says so.
 
+One runner, `fixtures/run.py`, plays the plans of every program, and its
+docstring describes their format. The first scene committed adds it.
+When a plan needs something it doesn't have, extend it, and keep the
+older plans playing as they did. A program's folder gets a script of its
+own only for a step that fits no plan.
+
+A check that can't be deterministic (the end of "Comparing what two
+builds draw", above) starts, where it can, from a state that the plan's
+run saved on the same build. Otherwise the README gives the point of the
+program at which each input is sent. In place of hashes, it says what
+has to hold, such as the renderer and a counter's range.
+
+The README's results belong to its commit. A later build may give
+others, so a check compares main with the branch, and doesn't hold
+either to the README. A pull request whose check finds that main's
+results have changed puts the new ones in the README, with main's
+commit.
+
+No build or test reads `fixtures/`, so CI doesn't run the Rust workflow
+for a pull request that changes only fixtures and documentation.
+`.gitattributes` turns off line-ending conversion there. Otherwise a
+file that the emulated machine reads would differ from one checkout to
+another, and so would the run. Use LF, and CRLF only where a program in
+the emulated machine needs it.
+
 **No file depends on one machine's folders.** Committed files hold no
-absolute host path, drive letter of the host, user name or host name.
-Paths inside the emulated machine, such as `C:\SOF2`, are fine.
+absolute host path, drive letter of the host, user name, email address
+or host name. Paths inside the emulated machine, such as `C:\SOF2`, are
+fine.
 
 - A runner takes the emulator, the installed program, the output folder
-  and any state as arguments or environment variables that its README
-  names. None defaults to a path on somebody's machine. When one is
-  missing, the runner stops and names it. It checks the hashes of the
-  release before the run, and stops if they differ.
+  and every other file that isn't committed (disc images, ROMs, sound
+  fonts, states) as arguments or environment variables that its
+  docstring names. None defaults to a path on somebody's machine. When
+  one that the scene needs is missing, the runner stops and names it. It
+  checks the files against the hashes of the release, which it reads
+  from the program's folder, before the run, and stops if they differ.
+- The committed configuration names no host folder or file. The runner
+  writes a copy of it into the output folder, with the drives
+  (`[drives]`) and other files of its arguments added, and starts the
+  emulator with `--config` and that copy. Without `--config` the
+  emulator reads the user's own configuration, and without a C: it
+  mounts the current directory as C:.
 - A path in a plan is relative: what it reads to the plan's folder, what
-  it writes (a screenshot, a state) to the output folder.
-- The installed program is only read. Each run mounts its own writable
-  copy, or an overlay in the output folder, and writes nothing in the
-  checkout.
+  it writes (a screenshot, a state) to the output folder. The runner
+  makes it absolute before it sends it to the debug server.
+- The installed program and its disc images are only read. Each run
+  mounts its own writable copy, or the original with `-overlay` and a
+  folder in the output folder. A hard disk image mounted without
+  `-overlay` gets its delta file next to the original. A run writes
+  nothing in the checkout.
+- Each run takes a free port and its own log, and stops the emulator it
+  started by its process ID ("Several agents on one machine", below).
 - Scripts use path functions that work on Windows, Linux and macOS. Say
   in the README what works on only one of them.
 
-**Only what we wrote is committed, with the hashes and counts that our
-runs give.** For programs that aren't ours, never commit:
+**Only what we wrote is committed, with hashes and counts, and the
+results of our own probes.** The rules are for test resources and
+evidence, wherever in the repository they go. They don't cover the
+emulator's own data, such as its fonts. Files committed before these
+rules, such as the pictures in `docs/evidence/`, are no example to
+follow: a maintainer decides whether they stay.
 
-- program files, parts of them or disassembly of them, disc images, and
-  files of Windows or of a driver, changed or not;
+A probe's results are the values that it got from the real system and
+the pixels that it drew itself, without copies of the system's files,
+fonts, icons or memory. For programs that aren't ours, never commit any
+of these, changed or not:
+
+- program files, parts of them or disassembly of them, disc and disk
+  images, BIOS and sound ROMs, and files of Windows or of a driver;
 - save states, memory dumps and overlays. A state holds the emulated
   memory, with the program's code and data in it, and an overlay holds
   files the program wrote;
-- screenshots, sound, video, and captures or traces that hold textures,
-  vertices, text or other data of the program (hashes and counts of
-  them are fine);
+- screenshots, sound, video, and logs, captures or traces that hold
+  textures, vertices, text or other data of the program (hashes and
+  counts of them are fine);
 - a configuration, registry or saved-game file that the program wrote.
   Set the options with the plan's input or with settings we write, and
-  list them in the README;
-- serial numbers, CD keys, account or player names, tokens, and
-  anything derived from a copy protection's checks.
+  list them in the README.
 
-A license that allows redistribution permits only the files it covers.
-Put its name and source in the README, and its text next to them if it
-asks for that. If it isn't clear that a file may be committed, leave it
-out and ask a maintainer. Git keeps a committed file in its history
-even after a later commit deletes it. If one of these files is
-committed by mistake, don't push it. If it's already pushed, tell a
-maintainer at once.
+In any file, the keys that a plan types and a patch included, never
+commit:
+
+- serial numbers, CD keys, tokens, or hashes of them. Do a setup step
+  that asks for one before the plan, in the installed program;
+- people's names and the names of their accounts. Where a program asks
+  for a player's name, the plan types a made-up one;
+- anything derived from a copy protection's checks.
+
+A file that isn't ours can be committed when its license allows
+redistribution from a public repository. The license permits only the
+files it covers: a state or a picture also holds what other programs put
+in it. Put the license's name and source in the README, and its text
+next to the files if it asks for that. If it isn't clear that a file may
+be committed, leave it out and ask a maintainer.
 
 What can't be committed stays outside the repository, with the
 installed program. A state there is named `<scene>@<short sha>.state`
@@ -556,21 +625,34 @@ Builds aren't committed. The description gives the commit, the patch,
 the build command and the SHA-256 of the program that was run, so that
 the same source can be built again. The new build's hash may differ.
 
-Before the pull request is marked ready:
+Before each push that adds or changes test resources or evidence, the
+draft's first one included, check every commit it adds. Git keeps a
+committed file in its history even after a later commit deletes it, and
+the branch's final diff doesn't show such a file.
+`git log -c --name-status origin/main..HEAD` lists the files of each
+commit, and `-p` in place of `--name-status` shows their text. Read all
+of it, for the things above and for absolute paths, inside JSON strings
+too. `.gitignore` keeps the usual output of a run out of `fixtures/`,
+but it knows files only by their names. If a commit holds something
+that can't be committed, remake the unpushed commits so that none of
+them holds it. If it's already pushed, tell the maintainer you work for
+at once, without a public comment that points to it. The maintainer
+decides how it is removed.
 
-- Read the list of files it adds (`git diff --stat origin/main...HEAD`)
-  and the text of each one. Look for the things above and for absolute
-  paths, inside JSON strings too.
-- Run the scene from a fresh checkout in another folder, with another
-  output folder, and check that the results are the ones the README
-  gives. A run of the files in the work folder doesn't show this.
-- Name the fixture and the values of its arguments in the evidence,
-  without the paths of your machine.
+Before a pull request that adds or changes a scene is marked ready:
+
+- Run the scene from a fresh checkout of the pushed head in another
+  folder, with another output folder, on a build of the README's commit.
+  Check that the results are the ones the README gives. A run of the
+  files in the work folder doesn't show this.
+- Name the fixture and what its arguments stand for in the evidence
+  (the build's commit, the release), without the paths of your machine.
 
 Before a work folder or a state is deleted, check that each scene used
 as evidence can be made again from what is committed. If it can't,
-commit what is missing first, or keep the file and say where it is in
-the fixture's README (in general terms, not as a path).
+commit what is missing first, or keep the file, and say in the
+fixture's README where it is in general terms, such as "with the
+installed program".
 
 ## Several agents on one machine
 
