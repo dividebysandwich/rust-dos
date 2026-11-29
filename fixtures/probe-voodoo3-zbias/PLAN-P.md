@@ -34,10 +34,10 @@ If one of these fails, nothing from the run is used:
 3. Each marker is in the log exactly once. No call fails, except that the
    depth buffer's lock may. Every matrix and ZBIAS reads back as it was
    set.
-4. The driver, its GUID and the Windows version are the same as in the
-   first run. The device reports WBUFFER and ZBIAS, and its only depth
-   format has 16 bits. DirectX 7 isn't read by the program: it comes from
-   the image and the interfaces that the program gets.
+4. The driver, the HAL's GUID and the Windows version are the same as in
+   the first run. The device reports WBUFFER and ZBIAS, and its only
+   depth format has 16 bits. DirectX 7 isn't read by the program: it
+   comes from the image and the interfaces that the program gets.
 
 A further control compared block 8's triangle with block 1's. If it had
 failed, that would have left only the question about W unsettled.

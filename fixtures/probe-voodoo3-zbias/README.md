@@ -15,7 +15,8 @@ pictures aren't part of the measurement.
 In all 260 draws, the level is -2 * ZBIAS. `tests/win32/data/v3-zbias-levels.txt`
 lists the levels. The unit test `the_depth_bias_is_what_3dfxs_driver_wrote`
 (`src/win32/ddraw/d3d/hal/voodoo.rs`) checks rust-dos's own Direct3D HAL
-against them.
+with the level of each measured ZBIAS. It has the numbers in its own
+code. No test reads the list.
 
 `v3p.c` was also made to find the formula of the W that the driver
 sends. That isn't what these files are for, and nothing here is evidence
@@ -45,10 +46,11 @@ for a formula (#2420).
   older experiments for Giants: Citizen Kabuto, in rust-dos's own HAL.
   `RUST_DOS_LOCAL_ZBIAS_A=1` takes ZBIAS once off the level, and
   `RUST_DOS_LOCAL_ZBIAS` changes the depth test or the blending of some
-  ZBIAS draws. Leave both unset. The runner in its saved version, whose
-  hash was checked before each of the third program's runs, unsets both.
-  No record shows which version ran the first two programs. 3dfx's
-  driver doesn't use that HAL in any case.
+  ZBIAS draws. Leave both unset. The script that ran the programs unsets
+  both in its saved version. Its hash was checked before each of the
+  third program's runs. It wasn't recorded for the first two programs,
+  and the script was changed between their runs. 3dfx's driver doesn't
+  use that HAL in any case.
 - `RULES.md`, `RULES-W.md` and `PLAN-P.md`: the rules of the three
   measurements. The first two were written before their runs. Since
   then, only private names, steps and references have been taken out.
@@ -66,8 +68,10 @@ for a formula (#2420).
 
 ## Building the programs
 
-They need 32-bit Visual C++ tools. `<name>` is `v3z`, `v3w` or `v3p`, and
-`<source>` is its `.c` file:
+They need 32-bit Visual C++ tools and a Windows SDK, for `windows.h`,
+`ddraw.h` and `d3d.h`. `msvcrt.def` and `pe4.py` were written for these
+programs. Run the commands in this folder. `<name>` is `v3z`, `v3w` or
+`v3p`, and `<source>` is the path of its `.c` file:
 
     lib /nologo /def:msvcrt.def /machine:x86 /out:msvcrt_windows.lib
     cl /nologo /W4 /O1 /arch:IA32 /GS- /Gs65536 /Zl /Fe<name>.exe <source> /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS,5.01 kernel32.lib user32.lib msvcrt_windows.lib
@@ -98,8 +102,8 @@ Windows 95, 98 or Me. Never start one on the host.
    keep it with the log, as `reg.log`, in one folder. `V3Z.TXT` has to end
    with "end".
 
-Each measurement was run twice, with and without the log. The rules say
-what the two runs have to share.
+Each of the three programs ran twice, once with the log and once without
+it. The rules say what the two runs have to share.
 
 ## Checking the results
 

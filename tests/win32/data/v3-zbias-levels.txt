@@ -41,4 +41,5 @@ v3p.c    W      0               0      3  NaN
 v3p.c    W      2              -4      3  NaN
 
 "valid" means that no logged W of the draw's vertices is NaN. The test
-of the HAL uses the levels of the draws with a valid W.
+of the HAL has the levels of the draws with a valid W in its own code.
+No test reads this file.
