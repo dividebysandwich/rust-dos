@@ -694,21 +694,32 @@ load does, without a reply to show `differences` in.
 
 A save answers once the file is written or the save has failed, and a load
 once the machine is loaded or the load has failed. That takes as long as
-the state's size and the host make it, and a `check_files` one reads every
-file on the writable drives. Wait for the reply before stopping the
-emulator, and give your HTTP client a timeout that long. Meanwhile the
-emulator's loop answers nothing else: a request such as `/api/status`
-gets a 504 once its own limit passes, 5 s for most. The journal can still
-be read. The save or load request gives up after 10 minutes, with a 504
-that says the emulator may still finish. A `state_saved` (or
-`state_loaded`) journal entry whose `cause` is the reply's `req` then
-tells when it has; a save or load that fails adds no entry.
+the state's size and the host make it. A booted system's disks add to it:
+a save also writes their changes, or a copy of a whole disk (an `-inplace`
+mount's, for one), and a load in another run puts them back. A
+`check_files` save also reads the files on the writable drives, and such a
+load those of the drives that the state has a record of. The save or load
+request gives up after 10 minutes, with a 504 that says the emulator may
+still finish. Wait for the reply before stopping the emulator, and give
+your HTTP client a timeout of more than 10 minutes. Meanwhile the
+emulator's loop answers nothing else: a request such as `/api/status` gets
+a 504 once its own limit passes, 5 s for most. The journal can still be
+read. After a save or load request's 504, a `state_saved` (or
+`state_loaded`) journal entry whose `cause` is the reply's `req` tells
+when it has finished; a save or load that fails adds no entry. A client
+that gives up before the reply has no `req`: send an `X-Request-Id`, which
+the entry has as `request_id`.
 
 Mounting a drive, `swap` and `sync` wait as long, with the entries
 `drive_mounted`, `images_swapped` and `shared_synced`. A mount that fails
 adds no entry. `swap` and `sync` add theirs once they run, also when
-something failed, so look in its `messages`. A command that is refused
-before it runs adds none.
+something failed, so look in the entry's `messages`. A command that is
+refused before it runs adds none.
+
+Commands are carried out in the order they come, so a `/api/status` sent
+after one of these 504s answers 200 only once the command is over. Try it
+again while it gets a 504 itself. If the journal has no entry for the
+command after that 200, the command failed or was refused.
 
 There are two kinds of save and load:
 

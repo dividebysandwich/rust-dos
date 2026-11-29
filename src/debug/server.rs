@@ -40,7 +40,7 @@ const MAX_WAIT: Duration = Duration::from_secs(600);
 /// How long a request waits for a command that reads or writes files as
 /// big as the machine or its drives: saving or loading a save state,
 /// copying a booted system's changes into its shared folders, and
-/// mounting or swapping images, which decompresses the whole of a
+/// mounting or swapping images, which can decompress the whole of a
 /// compressed one in an archive (`archive`). The reply can come after
 /// `DEFAULT_TIMEOUT`, because the work takes long or the emulator loop
 /// gets to it late, and a client that takes the timeout for a failure
@@ -443,8 +443,8 @@ impl AppState {
         }
     }
 
-    /// `call_json` for a command that can take up to `FILE_TIMEOUT`. The
-    /// emulator may still carry it out after the 504, which names its
+    /// `call_json` for a command that is waited for up to `FILE_TIMEOUT`.
+    /// The emulator may still carry it out after the 504, which names its
     /// journal entry: the one of kind `entry` with this request as its
     /// cause.
     async fn call_files(&self, cmd: Cmd, what: &str, entry: Kind) -> ApiResult {
@@ -454,7 +454,7 @@ impl AppState {
                 e.status,
                 format!(
                     "timed out waiting for the {what}, which the emulator may still carry \
-                     out: a {} journal entry caused by this request tells when it has",
+                     out: a journal entry of type {} caused by this request tells when it has",
                     entry.name()
                 ),
             ),
