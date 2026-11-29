@@ -76,5 +76,7 @@ __pycache__/
 /fixtures/**/*.gif
 /fixtures/**/*.wav
 /fixtures/**/*.avi
+/fixtures/**/*.pdf
+/fixtures/**/*.prn
 /fixtures/**/*.dmp
 /fixtures/**/REGISTRY.REG

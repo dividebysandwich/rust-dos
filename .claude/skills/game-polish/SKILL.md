@@ -366,8 +366,9 @@ paragraphs after this list say. For each one:
      `docs/test-resources.md` says: a plan from power-on that reaches
      the finding. If only a state from `$W` reaches it, there is no
      fixture: the pull request describes the place and the steps from
-     it, and says that it has no plan yet. It gives nothing about the
-     state.
+     it, and says that each build started from a saved scene and that
+     there is no plan yet. Its files and commit messages give nothing
+     about the state.
    - If the game is in the game suite, run its scenarios
      (`GAME_SUITE=<game> cargo test --release --test program
      game_suite:: -- --ignored --nocapture`); if the fix changes the
