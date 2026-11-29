@@ -972,6 +972,18 @@ class Compare(Tools):
         self.pair()
         self.differs("activity.nothing: missing and missing")
 
+    def test_a_named_answer_that_one_run_lacks_is_a_difference(self):
+        self.plan["setups"]["gl"]["answers"] = {"/api/status": ["video.voodoo.model"]}
+        self.pair(b={"card": "banshee"})
+        self.differs("video.voodoo.model: missing and banshee")
+
+    def test_a_named_answer_can_be_the_word_missing(self):
+        self.pair(a={"flips": "missing"}, b={"flips": "missing"})
+        code, text = self.compared()
+        self.assertEqual(code, 0, text)
+        code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
+        self.assertEqual(code, 0, text)
+
     def test_a_different_instruction_count(self):
         self.pair(b={"icount": 1})
         self.differs("icount: 100000000 and 100000001", "Machine's results: 3 of 3 stops differ.")

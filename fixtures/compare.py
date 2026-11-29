@@ -59,7 +59,15 @@ import struct
 import sys
 import zlib
 
-MISSING = "missing"
+
+class Missing:
+    """A value that isn't there. No JSON value is equal to it."""
+
+    def __repr__(self):
+        return "missing"
+
+
+MISSING = Missing()
 
 
 def same(a, b):
@@ -270,7 +278,10 @@ def compare(a, b, repeat):
             print(f"{where}: {line}")
         machine += bool(found)
         values, others = a.named(one), b.named(other)
-        differ = [k for k in values if not same(values[k], others[k]) or values[k] == MISSING]
+        differ = []
+        for key, value in values.items():
+            if MISSING in (value, others[key]) or not same(value, others[key]):
+                differ.append(key)
         for request, path in differ:
             print(f"{where}: {request} {path}: {values[request, path]} and {others[request, path]}")
         answers += bool(differ)
@@ -293,7 +304,7 @@ def table(run):
         shown = f"`{picture_hash(picture)}`" if picture else "none"
         named = [[*key, value] for key, value in run.named(stop).items()]
         for request, path, value in named:
-            need(value != MISSING, f"stop {number}: {request} has no {path}")
+            need(value is not MISSING, f"stop {number}: {request} has no {path}")
         answers = f"`{hash_bytes(json.dumps(named, sort_keys=True).encode())}`" if named else "none"
         planned = stop["planned_ms"] if stop["planned_ms"] is not None else "breakpoint"
         rows.append(f"| {planned} | {stop['ns']} | {stop['icount']} | {shown} | {answers} |")
