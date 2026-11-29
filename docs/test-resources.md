@@ -63,13 +63,15 @@ A program's folder holds:
   its author's name and email address. Such a build isn't the one whose
   behaviour or speed is claimed, unless the description says so.
 
-No build or test reads the folders in `fixtures/`, so CI doesn't run the
-Rust workflow for a pull request that changes only those and
-documentation. It does run it for a change to the tools in `fixtures/`
-itself, which have tests. `.gitattributes` turns off line-ending
-conversion in `fixtures/`, since the emulated machine can read those
-files. Use LF, and CRLF only where a program in the emulated machine
-needs it.
+No build reads the folders in `fixtures/`, and the only file in them
+that a test reads is `glquake/prep.py`. So CI doesn't run the Rust
+workflow for a pull request that changes only the other files there and
+documentation. It does run it for a change to `glquake/prep.py` or to
+the tools in `fixtures/` itself. A script in a program's folder that
+gets a test needs a line in the workflow's `paths` too. `.gitattributes`
+turns off line-ending conversion in `fixtures/`, since the emulated
+machine can read those files. Use LF, and CRLF only where a program in
+the emulated machine needs it.
 
 ## What is never committed
 

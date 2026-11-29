@@ -1188,7 +1188,7 @@ class Workflow(unittest.TestCase):
 
         own = [path.name for path in HERE.iterdir() if path.is_file()]
         self.assertIn("requirements.txt", own)
-        for name in own:
+        for name in (*own, "glquake/prep.py"):
             with self.subTest(name=name):
                 self.assertTrue(runs(f"fixtures/{name}"))
         for name in ("alice/run.conf", "alice/prep.py", "glquake/files.json"):
