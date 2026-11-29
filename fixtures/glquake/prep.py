@@ -5,10 +5,12 @@
 
 It copies the files that files.json lists under "game" from INSTALLED to
 the new folder NEW, and nothing else. A file with null isn't copied. It
-only reads INSTALLED, and NEW must not exist or be in INSTALLED. It
-hashes every source before it makes NEW, and hashes every copy. It needs
-the xxhash package (python -m pip install xxhash). If it stops while
-copying, NEW stays incomplete: use another name.
+only reads INSTALLED. NEW must not exist or be in INSTALLED, or in a path
+that differs from INSTALLED only in case. It compares the resolved paths'
+text, so it can miss other spellings of one folder, such as another
+Unicode form. It hashes every source before it makes NEW, and hashes
+every copy. It needs the xxhash package (python -m pip install xxhash).
+If it stops while copying, NEW stays incomplete: use another name.
 """
 
 import json
@@ -34,8 +36,9 @@ def main(installed, new):
     files = {name: value for name, value in files.items() if value is not None}
     if target.exists():
         sys.exit(f"{target} exists")
-    if source.resolve() in target.resolve().parents:
-        sys.exit(f"{target} is in {source}")
+    parents = [str(parent).lower() for parent in target.resolve().parents]
+    if str(source.resolve()).lower() in parents:
+        sys.exit(f"{target} is in {source}, or in a path that differs only in case")
     for name, expected in files.items():
         if not (source / name).is_file() or hash_file(source / name) != expected:
             sys.exit(f"{source / name} is missing or differs from files.json")

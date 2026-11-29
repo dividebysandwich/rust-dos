@@ -1230,6 +1230,13 @@ class Prep(unittest.TestCase):
         self.refused("is in")
         self.assertFalse(self.new.exists())
 
+    def test_a_new_folder_in_a_path_that_differs_only_in_case_is_refused(self):
+        self.new = self.root / "INSTALLED" / "new"
+        # As on a host that keeps the case that a path is given in.
+        with mock.patch.object(pathlib.Path, "resolve", lambda path: path):
+            self.refused("is in")
+        self.assertFalse(self.new.exists())
+
     def test_every_source_is_checked_before_the_copy(self):
         (self.installed / "Id1/pak").write_text("changed", encoding="utf-8")
         self.refused("is missing or differs")
