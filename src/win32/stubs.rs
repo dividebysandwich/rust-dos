@@ -23,6 +23,7 @@
 use super::TRAP;
 use crate::cpu::Cpu;
 use rust_dos_pe as pe;
+use std::sync::LazyLock;
 
 /// How a function takes its arguments: stdcall functions take them off
 /// the stack when they return, cdecl ones leave them to the caller.
@@ -341,6 +342,50 @@ pub fn vtable_address(dll: usize, vtable: usize) -> u32 {
     let d = DLLS[dll];
     let before: usize = d.vtables[..vtable].iter().map(|v| v.methods.len()).sum();
     d.base + CODE_RVA + d.apis.len() as u32 * STUB + 4 * before as u32
+}
+
+/// The vtable of the DLL `dll` at `address` (`vtable_address`): the first
+/// one, if earlier ones there have no methods. Each call of a COM method
+/// looks its object's vtable up, so it's found in a table instead of by
+/// adding up the sizes of the vtables before each one.
+pub fn vtable_at(dll: usize, address: u32) -> Option<usize> {
+    static STARTS: LazyLock<Vec<VtableStarts>> = LazyLock::new(|| {
+        DLLS.iter()
+            .enumerate()
+            .map(|(dll, d)| VtableStarts::new(vtable_address(dll, 0), d.vtables))
+            .collect()
+    });
+    STARTS[dll].at(address)
+}
+
+/// Which vtables start where, among vtables one after another.
+struct VtableStarts {
+    /// The address of the first one.
+    base: u32,
+    /// For each entry, the vtable that starts there. The last is the end
+    /// of them all, where vtables with no methods may be.
+    first: Vec<Option<usize>>,
+}
+
+impl VtableStarts {
+    fn new(base: u32, vtables: &[Vtable]) -> Self {
+        let methods: usize = vtables.iter().map(|v| v.methods.len()).sum();
+        let mut first = vec![None; methods + 1];
+        let mut at = 0;
+        for (i, v) in vtables.iter().enumerate() {
+            first[at].get_or_insert(i);
+            at += v.methods.len();
+        }
+        VtableStarts { base, first }
+    }
+
+    fn at(&self, address: u32) -> Option<usize> {
+        let offset = address.wrapping_sub(self.base);
+        if !offset.is_multiple_of(4) {
+            return None;
+        }
+        *self.first.get(offset as usize / 4)?
+    }
 }
 
 /// The place in `apis` of each method of the vtables of `dll`.
@@ -723,6 +768,115 @@ mod tests {
         for pair in spans.windows(2) {
             let ((_, end, a), (start, _, b)) = (pair[0], pair[1]);
             assert!(end <= start, "{a} ends at {end:08X}, past {b}'s base {start:08X}");
+        }
+    }
+
+    /// What `vtable_at` replaced, which it must agree with: exact copies of
+    /// `vtable_address` and of `com::interface_of`'s search. They use
+    /// nothing of `vtable_at` or `VtableStarts`.
+    mod replaced {
+        use super::super::{CODE_RVA, DLLS, STUB};
+
+        pub fn vtable_address(dll: usize, vtable: usize) -> u32 {
+            let d = DLLS[dll];
+            let before: usize = d.vtables[..vtable].iter().map(|v| v.methods.len()).sum();
+            d.base + CODE_RVA + d.apis.len() as u32 * STUB + 4 * before as u32
+        }
+
+        pub fn search(dll: usize, vtable: u32) -> Option<usize> {
+            (0..DLLS[dll].vtables.len()).find(|&i| vtable_address(dll, i) == vtable)
+        }
+    }
+
+    /// `vtable_at` finds what the search it replaced finds, at any address.
+    #[test]
+    fn vtable_at_agrees_with_the_search_it_replaced() {
+        let version = super::super::version::WindowsVersion::Win98Se;
+        for (dll, d) in DLLS.iter().enumerate() {
+            let addresses: Vec<u32> = (0..d.vtables.len())
+                .map(|i| replaced::vtable_address(dll, i))
+                .collect();
+            let listed = |wanted| addresses.iter().position(|&a| a == wanted);
+            let (start, size) = (d.base, image(dll, version).headers.size_of_image);
+
+            // The search itself, its sums included, at what it compares
+            // with, a byte and an entry to each side of that, and the ends
+            // of the image and of the address space. It shows that the
+            // list gives the same answers: the search only compares each
+            // sum with the address it's given, and the list has the same
+            // sums in the same order.
+            let edges = [start, start + size - 1, start + size, 0, u32::MAX];
+            let beside = addresses
+                .iter()
+                .flat_map(|&a| [a, a - 1, a + 1, a - 4, a + 4]);
+            for wanted in edges.into_iter().chain(beside) {
+                let old = replaced::search(dll, wanted);
+                assert_eq!(listed(wanted), old, "{} at {wanted:08X}", d.name);
+                assert_eq!(vtable_at(dll, wanted), old, "{} at {wanted:08X}", d.name);
+            }
+
+            // From the old sums alone: none is below the first vtable or
+            // past the end of the last one, so the search finds nothing
+            // outside `base..=end`. Every byte there, and the rest of the
+            // image and a page on each side of it, is looked up: the
+            // entries between two vtables, the bytes between two entries,
+            // and what is around them all.
+            let base = replaced::vtable_address(dll, 0);
+            let end = replaced::vtable_address(dll, d.vtables.len());
+            assert!(
+                addresses.iter().all(|a| (base..=end).contains(a)),
+                "{}",
+                d.name
+            );
+            let around = start - 0x1000..start + size + 0x1000;
+            assert!(around.contains(&base) && around.contains(&end), "{}", d.name);
+            // Outside that range the search finds nothing, so only
+            // `vtable_at` is in question there. Its table ends with the
+            // entry at `end`, and the offset it looks up is the whole
+            // distance from `base`, so it finds nothing there either. That
+            // is checked at every DLL's vtables, the addresses it would
+            // most likely be asked for, and in steps through all 4 GB.
+            let others = (0..DLLS.len()).flat_map(|other| {
+                (0..DLLS[other].vtables.len()).map(move |i| replaced::vtable_address(other, i))
+            });
+            let steps = (0..=u32::MAX).step_by(65_521);
+            for wanted in around.chain(others).chain(steps) {
+                assert_eq!(
+                    vtable_at(dll, wanted),
+                    listed(wanted),
+                    "{} at {wanted:08X}",
+                    d.name
+                );
+            }
+        }
+    }
+
+    /// Of vtables that share an address, the first is found, as a search
+    /// from the first one on finds it. No built-in DLL has a vtable with
+    /// no methods, so the table is made up: such vtables are first, two
+    /// together in the middle, and last.
+    #[test]
+    fn of_vtables_at_one_address_the_first_is_found() {
+        assert!(DLLS.iter().all(|d| d.vtables.iter().all(|v| !v.methods.is_empty())));
+        let vtable = |methods| Vtable { name: "", methods };
+        let vtables = [
+            vtable(&[]),              // 0: at the start
+            vtable(&["a", "b", "c"]), // 1: there too, 12 bytes
+            vtable(&[]),              // 2: 12 bytes in
+            vtable(&[]),              // 3: there too
+            vtable(&["a"]),           // 4: there too, 4 bytes
+            vtable(&[]),              // 5: 16 bytes in, the end
+        ];
+        let base = 0x7000_0000;
+        let starts = VtableStarts::new(base, &vtables);
+        for wanted in (base - 64..base + 64).chain([0, u32::MAX]) {
+            let first = match wanted.wrapping_sub(base) {
+                0 => Some(0),
+                12 => Some(2),
+                16 => Some(5),
+                _ => None,
+            };
+            assert_eq!(starts.at(wanted), first, "{wanted:08X}");
         }
     }
 
