@@ -648,10 +648,13 @@ was timed.
 | Quake: GLQuake 0.95 timedemo (1997) | a 46-file copy of GOG's Quake, without its `opengl32.dll` (3dfx's MiniGL) and nine model files (listed below) | built-in 98 SE, ToadForce OpenGL, `pentium_ii`, 128 MB, C: under an overlay, the built-in OPENGL32 (`glquake-timedemo.conf`) | `timedemo.plan.json`: `GLQUAKE.EXE -condebug +gl_finish 0 +timedemo demo1`, which reports 640x480x16, no input; the console at 4 s, `demo1` (969 frames) playing at 6 s and over between 20 and 22 s, shots 2 to 60 s | 100000, 1999-06-01 12:00:00 |
 
 Versions, and XXH3-128 hashes of the programs the scenes start and of
-the DLLs that change how they draw or play. No other program started in
-the runs: only Giants tries to start one, and that fails. The hashes
-were recorded on 2026-11-29, after the runs, from the files the runs
-used:
+the DLLs that change how they draw or play. The logs don't name every
+DLL that was loaded, so which of these ran is partly worked out from the
+names in the programs. The logs show no other program starting: only
+Giants tries to start one, and that fails. The hashes were recorded on
+2026-11-29, after the runs, from the folders the runs used. No file had
+its own hash taken with the runs, and for Giants nothing proves that
+these are the files that ran:
 
 - Alice 1.0, from the version resource of `alice.exe` (file version
   1.0.0.0, product version 1.0.0.1):
