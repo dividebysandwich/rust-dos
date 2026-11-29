@@ -69,9 +69,9 @@ for a formula (#2420).
 ## Building the programs
 
 They need 32-bit Visual C++ tools and a Windows SDK, for `windows.h`,
-`ddraw.h` and `d3d.h`. `msvcrt.def` and `pe4.py` were written for these
-programs. Run the commands in this folder. `<name>` is `v3z`, `v3w` or
-`v3p`, and `<source>` is the path of its `.c` file:
+`ddraw.h` and `d3d.h`. `msvcrt.def` and `pe4.py` are our own files. Run
+the commands in this folder. `<name>` is `v3z`, `v3w` or `v3p`, and
+`<source>` is the path of its `.c` file:
 
     lib /nologo /def:msvcrt.def /machine:x86 /out:msvcrt_windows.lib
     cl /nologo /W4 /O1 /arch:IA32 /GS- /Gs65536 /Zl /Fe<name>.exe <source> /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS,5.01 kernel32.lib user32.lib msvcrt_windows.lib
