@@ -144,28 +144,29 @@ that it improves on main. Steps, in this order:
    changes need a "Regression check" section and how many programs it
    lists.
 
-   Before it is marked ready, check that it still merges with main.
-   Fetch both and run
-   `git merge-tree --write-tree origin/main origin/<branch>`: it exits
-   with 1 and names the files when the two conflict. Don't go by
+   Before it is marked ready, check that it still merges with main. Fetch
+   both and run `git merge-tree --write-tree origin/main origin/<branch>`:
+   it exits with 1 and names the files when the two conflict. Don't go by
    GitHub's `mergeable`, which can be `UNKNOWN` or out of date. If it
    doesn't merge, the agent that has the branch's worktree merges main
    into the branch (no rebase, no force-push), keeps what both sides
-   meant, and pushes. **Before you resolve a conflict, read "Lines that
-   clash" in `docs/merging-main.md`.**
+   meant, and pushes.
 
    A resolution that keeps both sides' lines as they were, or moves a
    save-state version, is pushed without a local build: CI builds and
-   tests it. Before pushing, read the merged code around each conflict
-   for lines that clash once both are kept, and fix the branch if CI
-   fails. Build and run the tests the conflict touches only where the
-   resolution writes code that neither side had.
+   tests it. Lines that compile on each side can still clash once both
+   are kept: two imports of one name, two items or match arms for the
+   same thing, or one side's call to what the other renamed. Read the
+   merged code around each conflict for these before pushing, and fix
+   the branch if CI fails. Build and run the tests the conflict touches
+   only where the resolution writes code that neither side had.
 
    A save-state version both sides raised (`WIN32_VERSION` and the
    like): the branch takes the next free number, main's joins the
-   versions the branch loads, and the branch's own gates that named its
-   old number move to the new one too. **Before you change any of
-   these, read "Save-state versions" in `docs/merging-main.md`.**
+   versions the branch loads, and the branch's own gates that named the
+   clashing number move to the new one too. Before you renumber a
+   version or resolve a conflict in `WIN32_LOADS` or `WIN32_LAYOUTS`,
+   read "Save-state versions" in `docs/merging-main.md`.
 
 If the evidence isn't there yet, improve the change and go through the
 steps again. A pull request stays a draft only when the next step needs
