@@ -1065,6 +1065,122 @@ fn a_toadforce_blends_vertices_by_their_weights_and_the_pipeline_by_their_indice
     assert_eq!((counts.draws, counts.transformed), (2, 1), "{counts:?}");
 }
 
+// The numbers of Direct3D 9's depth biases.
+
+const DEV_GET_RENDER_STATE: u32 = 51;
+const DEV_BEGIN_STATE_BLOCK: u32 = 52;
+const DEV_END_STATE_BLOCK: u32 = 53;
+const DEV_APPLY_STATE_BLOCK: u32 = 54;
+const D3DRS_ZENABLE: u32 = 7;
+const D3DRS_ZFUNC: u32 = 23;
+const D3DCMP_NOTEQUAL: u32 = 6;
+/// XYZ with a diffuse colour.
+const FVF_WORLD: u32 = 0x42;
+
+/// The pixels the bias program reads: in the triangle of screen
+/// vertices and in the one to transform.
+const BIAS_READ: [(u32, u32); 2] = [(20, 20), (340, 260)];
+
+/// The program: two sloped red triangles, one of screen vertices and one
+/// for the card to transform. A state block then sets states 175 and 195
+/// to `values`, and the same triangles are drawn in green where their
+/// depth differs. The block, state 175 while it was only recorded, and
+/// both states once it was applied go to `BLOCKS`.
+fn bias_program(values: [u32; 2]) -> (Vec<u8>, u32) {
+    let mut d = vec![0u8; DATA_SIZE];
+    toadforce_present(&mut d);
+    let screen = [[0.0, 0.0, 0.3], [300.0, 0.0, 0.6], [0.0, 300.0, 0.3]];
+    let world = [[0.0, 0.0, 0.3], [1.0, 0.0, 0.6], [0.0, -1.0, 0.3]];
+    for (on_screen, to_transform, colour) in [
+        (VERTICES, QUAD, 0xFFFF_0000),
+        (VERTICES1, QUAD1, 0xFF00_FF00),
+    ] {
+        for (i, [x, y, z]) in screen.into_iter().enumerate() {
+            let at = on_screen + 20 * i as u32;
+            put_f32s(&mut d, at, &[x, y, z, 1.0]);
+            put32(&mut d, at + 16, colour);
+        }
+        for (i, position) in world.iter().enumerate() {
+            let at = to_transform + 16 * i as u32;
+            put_f32s(&mut d, at, position);
+            put32(&mut d, at + 12, colour);
+        }
+    }
+    program(&[USER32, D3D8], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        toadforce_device(a, l, &mut c)?;
+        let state = |a: &mut CodeAssembler, c: &mut Calls, s: u32, v: u32| {
+            c.com(a, l, DEVICE, DEV_SET_RENDER_STATE, &[Arg::I(s), Arg::I(v)])
+        };
+        let get = |a: &mut CodeAssembler, c: &mut Calls, s: u32, at: u32| {
+            let args = [Arg::I(s), Arg::At(at)];
+            c.com(a, l, DEVICE, DEV_GET_RENDER_STATE, &args)
+        };
+        let draw = |a: &mut CodeAssembler, c: &mut Calls, vertices: [u32; 2]| {
+            for (fvf, at, size) in [(FVF_SCREEN, vertices[0], 20), (FVF_WORLD, vertices[1], 16)] {
+                c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER, &[Arg::I(fvf)])?;
+                let args = [
+                    Arg::I(D3DPT_TRIANGLELIST),
+                    Arg::I(1),
+                    Arg::At(at),
+                    Arg::I(size),
+                ];
+                c.com(a, l, DEVICE, DEV_DRAW_PRIMITIVE_UP, &args)?;
+            }
+            Ok::<(), IcedError>(())
+        };
+        state(a, &mut c, D3DRS_LIGHTING, 0)?;
+        state(a, &mut c, D3DRS_CULLMODE, 1)?;
+        state(a, &mut c, D3DRS_ZENABLE, 1)?;
+        c.com(a, l, DEVICE, DEV_BEGIN_SCENE, &[])?;
+        draw(a, &mut c, [VERTICES, QUAD])?;
+        c.com(a, l, DEVICE, DEV_BEGIN_STATE_BLOCK, &[])?;
+        state(a, &mut c, 175, values[0])?;
+        state(a, &mut c, 195, values[1])?;
+        c.com(a, l, DEVICE, DEV_END_STATE_BLOCK, &[Arg::At(BLOCKS)])?;
+        get(a, &mut c, 175, BLOCKS + 4)?;
+        c.com(a, l, DEVICE, DEV_APPLY_STATE_BLOCK, &[Arg::Val(BLOCKS)])?;
+        get(a, &mut c, 175, BLOCKS + 8)?;
+        get(a, &mut c, 195, BLOCKS + 12)?;
+        state(a, &mut c, D3DRS_ZFUNC, D3DCMP_NOTEQUAL)?;
+        draw(a, &mut c, [VERTICES1, QUAD1])?;
+        c.com(a, l, DEVICE, DEV_END_SCENE, &[])?;
+        toadforce_pixels(a, l, &mut c, &BIAS_READ)?;
+        a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
+        finish(a, l)
+    })
+}
+
+/// Direct3D 8 hasn't Direct3D 9's depth biases, whose numbers are those
+/// of a ToadForce's states for OpenGL's polygon offset. It keeps what
+/// a program sets for them, in a state block too, and draws without it.
+#[test]
+fn direct3d_8_keeps_numbers_for_9s_depth_biases_and_draws_without_them() {
+    for (case, values) in [
+        [(-2.0f32).to_bits(), (-0.5f32).to_bits()],
+        [2.0f32.to_bits(), 0.5f32.to_bits()],
+        [f32::NAN.to_bits(), f32::INFINITY.to_bits()],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (exe, data) = bias_program(values);
+        let mut cpu = machine_toadforce(&format!("d3d8_toadforce_bias_{case}"), exe);
+        run_until_done(&mut cpu, data);
+        assert_eq!(peek(&cpu, data + DONE), 1);
+        let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
+        let r = results(&cpu, data, calls);
+        assert!(r[2..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+        let wrote = [4, 8, 12].map(|i| peek(&cpu, data + BLOCKS + i));
+        assert_eq!(wrote, [0, values[0], values[1]]);
+        let pixel = |i: u32| peek(&cpu, data + PIXELS + 4 * i);
+        assert_eq!([pixel(0), pixel(1)], [0xF800, 0xF800]);
+        let counts = cpu.bus.toadforce.as_ref().expect("a ToadForce").counts();
+        assert_eq!(counts.rejected, 0);
+        assert_eq!((counts.draws, counts.transformed), (4, 2), "{counts:?}");
+    }
+}
+
 // The frame rate cap (`fps_cap`) at Present.
 
 const DEV_PRESENT: u32 = 15;
