@@ -3216,9 +3216,12 @@ fn rep_movs_and_stos_of_no_elements_run_in_translated_code() {
     if AVAILABLE {
         use iced_x86::Mnemonic::{Movsd, Stosd};
         assert_eq!((handled(&b, Movsd), handled(&b, Stosd)), (0, 0));
-        // Three of a pass's 11 instructions aren't REPs, so more than that
-        // in translated code (6 a pass here) has REPs among them.
-        assert!(stats.executed > 6 * PASSES as u64, "{:?}", stats);
+        // Those in blocks, less those their handlers ran. Three of a
+        // pass's 11 instructions aren't REPs, so more than 6 a pass, with
+        // the few that set the rig up, has REPs among them.
+        let handlers: u64 = b.cpu.dynrec.calls().unwrap().fallback.iter().sum();
+        let translated = stats.executed.saturating_sub(handlers);
+        assert!(translated > 6 * PASSES as u64, "{translated}: {stats:?}");
     }
 }
 
