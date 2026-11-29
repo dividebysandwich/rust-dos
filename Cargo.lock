@@ -2916,8 +2916,9 @@ checksum = "b39cdef0fa800fc44525c84ccb54a029961a8215f9619753635a9c0d2538d46d"
 
 [[package]]
 name = "rustyglide-core"
-version = "0.4.1"
-source = "git+https://github.com/michidk/rustyglide?rev=fba5fd8b2510b974afc18d7fd206acebc063173c#fba5fd8b2510b974afc18d7fd206acebc063173c"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b537d6c83cbbc8e8076c779ad0b598c8f0bbb4e4350b51764a5016e066abbc0"
 dependencies = [
  "bytemuck",
  "postcard",
@@ -2926,8 +2927,9 @@ dependencies = [
 
 [[package]]
 name = "rustyglide-wgpu"
-version = "0.4.1"
-source = "git+https://github.com/michidk/rustyglide?rev=fba5fd8b2510b974afc18d7fd206acebc063173c#fba5fd8b2510b974afc18d7fd206acebc063173c"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "620bec83b4ba60e02efd43f56ec4b44824fea5996159df72db111ff604e443b4"
 dependencies = [
  "bytemuck",
  "log",
