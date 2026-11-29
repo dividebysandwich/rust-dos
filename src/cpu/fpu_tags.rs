@@ -48,7 +48,11 @@ impl std::ops::Index<usize> for FpuTags {
 
     #[inline]
     fn index(&self, i: usize) -> &u8 {
-        if self.0[i] == FPU_TAG_EMPTY { &FPU_TAG_EMPTY } else { &FPU_TAG_VALID }
+        if self.0[i] == FPU_TAG_EMPTY {
+            &FPU_TAG_EMPTY
+        } else {
+            &FPU_TAG_VALID
+        }
     }
 }
 
