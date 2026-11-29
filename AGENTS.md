@@ -144,36 +144,29 @@ that it improves on main. Steps, in this order:
    changes need a "Regression check" section and how many programs it
    lists.
 
-   Before it is marked ready, check that it still merges with main,
-   which moves on while a pull request is in draft. Fetch both and run
-   `git merge-tree --write-tree origin/main origin/<branch>`: it exits
-   with 1 and names the files when the two conflict. Don't go by
-   GitHub's `mergeable`, which reads `UNKNOWN` while GitHub computes it
-   and can describe the old head for minutes after a push. If it
+   Before it is marked ready, check that it still merges with main. Fetch
+   both and run `git merge-tree --write-tree origin/main origin/<branch>`:
+   it exits with 1 and names the files when the two conflict. Don't go by
+   GitHub's `mergeable`, which can be `UNKNOWN` or out of date. If it
    doesn't merge, the agent that has the branch's worktree merges main
    into the branch (no rebase, no force-push), keeps what both sides
    meant, and pushes.
 
    A resolution that keeps both sides' lines as they were, or moves a
    save-state version, is pushed without a local build: CI builds and
-   tests it, and a build of the crate's tests takes many minutes. Lines
-   that compile on each side can still clash once both are kept: two
-   imports of one name, two items or match arms for the same thing, or
-   one side's call to what the other renamed. Read the merged code
-   around each conflict for these before pushing, and fix the branch if
-   CI fails. Build and run the tests the conflict touches only where the
-   resolution writes code that neither side had, such as a call changed
-   to fit the other side's new signature.
+   tests it. Lines that compile on each side can still clash once both
+   are kept: two imports of one name, two items or match arms for the
+   same thing, or one side's call to what the other renamed. Read the
+   merged code around each conflict for these before pushing, and fix
+   the branch if CI fails. Build and run the tests the conflict touches
+   only where the resolution writes code that neither side had.
 
    A save-state version both sides raised (`WIN32_VERSION` and the
-   like): the branch takes the next free number, and main's joins the
-   versions the branch loads (`WIN32_LOADS`, its comment, and a line in
-   `WIN32_LAYOUTS`). Main's saves of that number don't hold what the
-   branch added, so the branch's own gates that named it move to the new
-   number too: a `Since<N, _>`, an `Until<N, _>`, a `*_SAVED` constant.
-   `python -I tools/win32_layout.py` prints the new `WIN32_LAYOUTS`
-   hash without a build, and exits with 1, saying what to change, while
-   the table's last line isn't `WIN32_VERSION` with that hash.
+   like): the branch takes the next free number, main's joins the
+   versions the branch loads, and the branch's own gates that named the
+   clashing number move to the new one too. Before you renumber a
+   version or resolve a conflict in `WIN32_LOADS` or `WIN32_LAYOUTS`,
+   read "Save-state versions" in `docs/merging-main.md`.
 
 If the evidence isn't there yet, improve the change and go through the
 steps again. A pull request stays a draft only when the next step needs
