@@ -785,7 +785,8 @@ pub fn canon_f64(value: f64) -> f64 {
 /// the 80 bits, and `make_doubles` stores it.
 /// The dynamic recompiler's code reads and writes the three arrays where
 /// they are (`cpu::layout`). Its x87 instructions read a double only under
-/// a tag of `FPU_TAG_VALID`, which says it has been made.
+/// a tag of `FPU_TAG_VALID`, which says it has been made, or where the
+/// register is stale: that one always has its double.
 #[derive(Clone)]
 #[repr(C)]
 pub struct FpuRegs {
@@ -833,6 +834,11 @@ impl FpuRegs {
     /// Make register `i`'s double, if an MMX write left it out.
     pub fn make_double(&mut self, i: usize) {
         self.f64s[i] = self.get_f64(i);
+    }
+
+    /// Whether register `i`'s double is stored as `get_f64` gives it.
+    pub fn double_made(&self, i: usize) -> bool {
+        self.f64s[i].to_bits() == self.get_f64(i).to_bits()
     }
 
     /// Make all the doubles MMX writes left out.

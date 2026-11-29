@@ -5,6 +5,7 @@
 //! memory, and `core=auto`'s switching.
 
 use crate::dyndiff;
+use crate::mmx::{MMX_NANS, mmx_nan};
 use crate::pmrig;
 
 use chrono::NaiveDate;
@@ -8544,19 +8545,9 @@ fn mmx_instructions_run_as_their_handlers() {
     assert_handled_only(&b, &expected);
 }
 
-/// What FST stores as a double of the register an MMX instruction wrote
-/// the quiet NaN significand `mm` (its top two bits set) to: negative, its
-/// low 11 bits cut off.
-fn mmx_nan(mm: u64) -> u64 {
-    0xFFF0_0000_0000_0000 | (mm << 1 >> 12)
-}
-
 fn read64(rig: &Rig, addr: u32) -> u64 {
     rig.read32(addr) as u64 | (rig.read32(addr + 4) as u64) << 32
 }
-
-/// The significands MMX instructions write in the tests below, quiet NaNs.
-const MMX_NANS: [u64; 2] = [0xC123_4567_89AB_C800, 0xE765_4321_0FED_C000];
 
 /// Write `MMX_NANS` at DATA.
 fn write_mmx_nans(rig: &mut Rig) {
@@ -8873,7 +8864,9 @@ fn mmx_after_a_handlers_call_sets_its_state_again() {
 #[test]
 fn a_block_entered_from_outside_knows_no_mmx_state() {
     // The block at `middle` is linked from two others: one ends with an
-    // MMX write, the other with EMMS and FLD1.
+    // MMX write, the other with EMMS, FLD1 and FILD. Those leave R7 (MM7)
+    // stale, and R6 (MM6) with 80 bits that count, whose exponent isn't
+    // all ones. The last pass comes from the second.
     let far = CODE + 0x800;
     let middle = CODE + 0x200;
     let (mut a, mut b) = twins(|rig| {
@@ -8900,10 +8893,12 @@ fn a_block_entered_from_outside_knows_no_mmx_state() {
             a.set_label(&mut other)?;
             a.emms()?;
             a.fld1()?;
+            a.fild(qword_ptr(esi))?;
             a.jmp(middle as u64)
         }));
         rig.load(middle, &asm32(middle, |a| {
             a.movq(mm7, qword_ptr(esi + 8))?;
+            a.movq(mm6, qword_ptr(esi + 8))?;
             a.fnstenv(ptr(edi))?;
             a.movq(qword_ptr(edi + 32), mm7)?;
             a.dec(ecx)?;
@@ -8914,6 +8909,8 @@ fn a_block_entered_from_outside_knows_no_mmx_state() {
     run_both(&mut a, &mut b);
     assert_mmx_state(&b, 0);
     assert_mmx_state(&b, 1);
+    let mm6 = b.cpu.fpu_reg(6).st;
+    assert_eq!(mm6, 0xFFFF << 64 | MMX_NANS[1] as u128, "{mm6:020X}");
 }
 
 #[test]
@@ -8951,7 +8948,7 @@ fn a_loop_back_to_the_start_of_its_block_knows_no_mmx_state() {
 
 #[test]
 fn every_copy_of_the_fpu_state_after_mmx_is_the_interpreters() {
-    use rust_dos::instructions::fpu::control::save_image;
+    use rust_dos::instructions::fpu::control::{load_image, save_image};
     let (mut a, mut b) = twins(|rig| {
         rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
         rig.cpu.cr4 |= 0x200;
@@ -8991,11 +8988,18 @@ fn every_copy_of_the_fpu_state_after_mmx_is_the_interpreters() {
     assert_eq!(b.cpu.fpu_tags.get(), [rust_dos::cpu::FPU_TAG_VALID; 8]);
     assert_eq!(b.cpu.fpu_reg_f64(0).to_bits(), mmx_nan(MMX_NANS[0]));
     assert_eq!(b.cpu.fpu_reg_f64(5).to_bits(), mmx_nan(MMX_NANS[1]));
-    // A save state loads the same values again.
-    let state = rust_dos::savestate::machine::save(&b.cpu);
+    // The image and a save state load the same values again, with the
+    // doubles made, which translated x87 code then reads: the image into
+    // a machine whose doubles are 0, and the state where MM1's is missing.
     let image = save_image(&b.cpu);
+    let mut other = Rig::new();
+    load_image(&mut other.cpu, &image);
+    assert_eq!(save_image(&other.cpu), image);
+    assert!(other.cpu.fpu_doubles_hold(), "the image's doubles");
+    let state = rust_dos::savestate::machine::save(&b.cpu);
     rust_dos::savestate::machine::load(&mut b.cpu, &state).unwrap();
     assert_eq!(save_image(&b.cpu), image);
+    assert!(b.cpu.fpu_doubles_hold(), "the save state's doubles");
     assert_eq!(b.cpu.fpu_tags.get(), [rust_dos::cpu::FPU_TAG_VALID; 8]);
     assert_eq!(b.cpu.fpu_reg_f64(5).to_bits(), mmx_nan(MMX_NANS[1]));
 }
@@ -9078,7 +9082,9 @@ fn random_mmx_and_x87_code_runs_as_its_handlers() {
         // is known where the jump lands must hold both ways.
         let mut code = Vec::new();
         for _ in 0..16 {
-            let skipped: Vec<u8> = (0..1 + next(4)).flat_map(|_| random_mmx_x87(&mut next)).collect();
+            let skipped: Vec<u8> = (0..1 + next(4))
+                .flat_map(|_| random_mmx_x87(&mut next))
+                .collect();
             if next(2) == 0 {
                 // TEST CL, imm8; JNZ over them
                 code.extend([0xF6, 0xC1, 1 << next(4), 0x75, skipped.len() as u8]);

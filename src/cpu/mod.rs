@@ -386,6 +386,7 @@ pub const CR4_OSFXSR: u32 = 0x0000_0200;
 pub const CR4_OSXMMEXCPT: u32 = 0x0000_0400;
 
 pub use fpu_tags::FpuTags;
+#[cfg_attr(not(target_arch = "x86_64"), allow(unused_imports))]
 pub(crate) use fpu_tags::FPU_TAG_MMX;
 
 // FPU Tag Word Values
@@ -1625,6 +1626,13 @@ impl Cpu {
     pub fn fpu_make_doubles(&mut self) {
         self.fpu_stack.make_doubles();
         self.fpu_tags.doubles_made();
+    }
+
+    /// Whether every register whose tag says that its double has been
+    /// made has it (`FpuTags`), for the tests to check: `fpu_reg_f64`
+    /// works out a missing one, so it doesn't show there.
+    pub fn fpu_doubles_hold(&self) -> bool {
+        (0..8).all(|i| !self.fpu_tags.says_made(i) || self.fpu_stack.double_made(i))
     }
 
     /// The FPU status word, with the stack top in bits 11-13.

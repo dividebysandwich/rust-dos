@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 use crate::cdimage;
 use crate::dyndiff;
+use crate::mmx::{MMX_NANS, mmx_nan};
 use crate::win16;
 
 const BASE: u32 = 0x40_0000;
@@ -8927,17 +8928,6 @@ fn get_thread_context_of_a_new_thread_gives_its_starting_fpu() {
     let exe = module_image(BASE, None, imports, &data, &[("", &main)], &[]);
     let (code, text) = run("new_thread_fpu", exe);
     assert_eq!(code, 7, "the checks that failed: {:03b} {text}", !code & 7);
-}
-
-/// Significands the programs below give MM0, whose register gets a sign
-/// and an exponent of all ones with it (Intel's manual, volume 3A,
-/// chapter 11: bits 64 to 79 are set to 1s), so that it is a quiet NaN,
-/// and what FST then stores of them as doubles: negative, their low 11
-/// bits cut off.
-const MMX_NANS: [u64; 2] = [0xC123_4567_89AB_C800, 0xE765_4321_0FED_C000];
-
-fn mmx_nan(mm: u64) -> u64 {
-    0xFFF0_0000_0000_0000 | (mm << 1 >> 12)
 }
 
 /// Passes of the loops below, which the recompiler translates.

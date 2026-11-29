@@ -37,6 +37,11 @@ impl FpuTags {
         self.0[i] = FPU_TAG_VALID;
     }
 
+    /// Whether register `i`'s tag says that its double has been made.
+    pub(super) fn says_made(&self, i: usize) -> bool {
+        self.0[i] == FPU_TAG_VALID
+    }
+
     /// All the registers' doubles have been made.
     pub(super) fn doubles_made(&mut self) {
         self.0 = self.get();

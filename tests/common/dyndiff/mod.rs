@@ -37,6 +37,7 @@ pub struct State {
 
 impl State {
     pub fn of(cpu: &Cpu) -> Self {
+        assert!(cpu.fpu_doubles_hold(), "a valid FPU register's double wasn't made");
         let bus = &cpu.bus;
         State {
             regs: cpu.snapshot(),
