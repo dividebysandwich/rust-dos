@@ -931,6 +931,14 @@ class Compare(Tools):
             self.edit(lambda result: result["same"]["environment"].pop(key), name)
             self.not_comparable(f"no {key}")
 
+    def test_a_table_of_a_run_without_voodoo_threads(self):
+        self.same_pair()
+        key = "RUST_DOS_VOODOO_THREADS"
+        self.edit(lambda result: result["same"]["environment"].pop(key), "a")
+        code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
+        self.assertEqual(code, 21, text)
+        self.assertIn(f"no {key}", text)
+
     def test_different_setups_are_not_comparable(self):
         self.same_pair()
         for key in ("runner", "plan", "config", "files", "inputs", "listing", "run", "sdl"):
