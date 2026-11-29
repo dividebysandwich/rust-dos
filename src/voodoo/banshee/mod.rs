@@ -829,7 +829,8 @@ impl Voodoo {
     }
 
     /// The bytes `mask` selects of a dword of the card's window written,
-    /// with what it asks of the machine put in `effect` (`write_into`).
+    /// with what it asks of the machine added to `effect`, which
+    /// `write_into` cleared.
     pub(crate) fn banshee_write(
         &mut self,
         offset: u32,

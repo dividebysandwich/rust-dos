@@ -4,7 +4,7 @@ use criterion::{BenchmarkId, Criterion, Throughput};
 use rust_dos::voodoo::mem::Vram;
 use rust_dos::voodoo::raster::{self, RasterState, Stats, Stride, TmuParams, TmuRaster, TriParams};
 use rust_dos::voodoo::regs::*;
-use rust_dos::voodoo::{Board, Now, Voodoo};
+use rust_dos::voodoo::{Board, Effect, Now, Voodoo};
 use std::hint::black_box;
 use std::sync::Arc;
 
@@ -218,8 +218,10 @@ fn pipeline(c: &mut Criterion, name: &str, texcount: usize, regs: [u32; 6]) {
     group.finish();
 }
 
+/// A register written as the bus writes it.
 fn write(v: &mut Voodoo, reg: usize, data: u32) {
-    v.write((reg * 4) as u32, data, u32::MAX, Now::default());
+    let mut effect = Effect::default();
+    v.write_into((reg * 4) as u32, data, u32::MAX, Now::default(), &mut effect);
 }
 
 /// A 640x480 card with double buffering, as initialized by Glide.

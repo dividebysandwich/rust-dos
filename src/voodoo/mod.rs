@@ -1069,7 +1069,8 @@ impl Voodoo {
         Ok(())
     }
 
-    /// `write_into`, with what it asks of the machine returned.
+    /// `write_into`, with what it asks of the machine returned: for the
+    /// tests. The bus calls `write_into`.
     pub fn write(&mut self, offset: u32, data: u32, mask: u32, now: Now) -> Effect {
         let mut effect = Effect::default();
         self.write_into(offset, data, mask, now, &mut effect);
@@ -1081,17 +1082,10 @@ impl Voodoo {
     /// place of what was there.
     ///
     /// The caller has `effect`, so that it isn't copied at every register
-    /// of a triangle. The copy read some of its fields in wider pieces
-    /// than they had just been set in, which can keep the processor from
+    /// of a triangle. A copy can read its fields in wider pieces than
+    /// they were just set in, which can keep the processor from
     /// forwarding those stores to the read.
-    pub fn write_into(
-        &mut self,
-        offset: u32,
-        data: u32,
-        mask: u32,
-        now: Now,
-        effect: &mut Effect,
-    ) {
+    pub fn write_into(&mut self, offset: u32, data: u32, mask: u32, now: Now, effect: &mut Effect) {
         *effect = Effect::default();
         if self.banshee.is_some() {
             self.banshee_write(offset & !3, data, mask, now, effect);
@@ -2848,8 +2842,9 @@ mod tests {
     use super::*;
 
     /// A write that asks nothing of the machine leaves nothing in the
-    /// effect of what an earlier one asked, whichever path the write
-    /// takes: a register's, the frame buffer's, and on a Banshee one no
+    /// effect of what an earlier one asked: one to a register or the
+    /// frame buffer, on a Voodoo Graphics or Voodoo2 also to texture
+    /// memory, and on a Banshee or Voodoo3 also through BAR1 or where no
     /// register answers.
     #[test]
     fn a_write_clears_what_an_earlier_one_asked() {
@@ -2871,8 +2866,9 @@ mod tests {
                 ..Effect::default()
             },
         ];
-        let sst = [regs::COLOR1 as u32 * 4, 0x40_0000];
-        let banshee = [0x20_0000 + regs::COLOR1 as u32 * 4, 0x100_0000, 0x80_0000];
+        let color1 = regs::COLOR1 as u32 * 4;
+        let sst = [color1, 0x40_0000, 0x80_0000];
+        let banshee = [0x20_0000 + color1, 0x100_0000, banshee::LINEAR, 0x80_0000];
         for (board, offsets) in [
             (Board::Standard, &sst[..]),
             (Board::Voodoo2, &sst[..]),
