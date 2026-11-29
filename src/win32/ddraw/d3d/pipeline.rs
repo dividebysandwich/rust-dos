@@ -1990,8 +1990,8 @@ fn polygon(
     if culled(setup.cull, area) {
         return;
     }
-    // A factor of 0 leaves only whole steps, which the card adds.
-    if setup.depth_offset[0] != 0.0 {
+    // Both are 0 where the offset is only whole steps the card adds.
+    if setup.depth_offset != [0.0; 2] {
         offset_depths(setup.depth_offset, screens);
     }
     match setup.fill {
@@ -2251,8 +2251,39 @@ mod tests {
         assert_eq!(offset(f32::MIN, 8.0, far), [0.0; 3]);
     }
 
+    /// With no factor, the vertices still get the part of the range.
+    /// The largest finite numbers don't overflow: a sum that no f32
+    /// holds is worked out and then limited.
+    #[test]
+    fn an_offset_without_a_factor_moves_the_vertices() {
+        let drawn = |offset: [f32; 2], slope: f32| {
+            let mut raster = Recorder::default();
+            let setup = Setup {
+                depth_offset: offset,
+                ..Setup::default()
+            };
+            let poly = [[0.0f32, 0.0], [8.0, 0.0], [0.0, 8.0]].map(|[x, y]| {
+                let p = Processed {
+                    clip: [x, y, 0.5 + x * slope, 1.0],
+                    tl: true,
+                    ..Processed::default()
+                };
+                (p, true)
+            });
+            polygon(&setup, &poly, &mut raster, &mut Drawn::default());
+            let all = raster.triangles.iter().flatten();
+            all.map(|v| v.z).collect::<Vec<_>>()
+        };
+        assert_eq!(drawn([0.0, 0.0], 0.0), [0.5; 3]);
+        assert_eq!(drawn([0.0, -0.25], 0.0), [0.25; 3]);
+        let largest = [f32::MAX, f32::MIN / 65535.0];
+        assert_eq!(drawn(largest, 1.0 / 64.0), [1.0; 3]);
+        assert_eq!(drawn(largest, 0.0), [0.0; 3]);
+    }
+
     /// A factor puts the offset on the vertices of filled polygons and
-    /// of those drawn as lines or points. Without one, nothing moves.
+    /// of those drawn as lines or points. Without an offset, nothing
+    /// moves.
     #[test]
     fn a_polygon_gets_its_depth_offset_in_every_fill_mode() {
         let drawn = |fill: u32, offset: [f32; 2]| {

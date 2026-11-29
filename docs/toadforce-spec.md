@@ -1595,32 +1595,34 @@ buffer's range. A fragment that the offset moves past an end is drawn at
 that end. The depth test's range and table fog go by z without the offset.
 
 The built-in Windows draws OpenGL's polygons with these. It rounds
-the units to whole steps of its 16-bit depth buffer, limits them to
--32768 to 32767, and limits an infinite factor to the largest number
-(one that is no number is 0). Where the card transforms the vertices, it
-gets the factor and the units as the two states. Screen vertices get the
-factor's part themselves, on a 3dfx card too, and the card's state 175
-is then 0. Their m is that of the largest triangle of the polygon left
-after the planes cut it, before any of it is drawn as lines or points.
-There are two cases:
+the units to whole steps of its 16-bit depth buffer. It limits the
+factor and the units only to finite numbers: an infinite one is the
+largest number of its sign, and one that is no number is 0. Where the
+card transforms the vertices, it gets the factor and the units as the
+two states. The processor transforms polygons whose units aren't in
+-32768 to 32767, which the 16 bits of a device's bias hold. Screen
+vertices get the factor's part themselves, on a 3dfx card too, and the
+card's state 175 is then 0. Their m is that of the largest triangle of
+the polygon left after the planes cut it, before any of it is drawn as
+lines or points. There are two cases:
 
-- Where the factor and the units have the same sign, or one is 0, each
-  vertex gets the factor times m and is limited to 0 to 1. The units are
-  whole steps after the rounding. (On a 3dfx card they are its own
-  bias.)
-- Where their signs differ, each vertex gets the sum of both and is
-  limited to 0 to 1, and there are no steps after the rounding. Added
-  to a limited vertex, steps of the other sign would move a polygon
-  near an end of the range the wrong way. A sum of one step may leave
-  a depth that is half a step from two values where it was.
+- Where the factor and the units have the same sign, or one is 0, and
+  the units are in that range, each vertex gets the factor times m and
+  is limited to 0 to 1. The units are whole steps after the rounding.
+  (On a 3dfx card they are its own bias.)
+- Where their signs differ, or the units aren't in that range, each
+  vertex gets the sum of both and is limited to 0 to 1, and there are
+  no steps after the rounding. Added to a limited vertex, steps of the
+  other sign would move a polygon near an end of the range the wrong
+  way. A sum of one step may leave a depth that is half a step from
+  two values where it was.
 
 Near an end of the range, the two ways differ: a limited vertex
 changes the slope between the vertices, and the sum limited at each
-fragment doesn't. OpenGL allows both. The offset's direction is
-certain before a card rounds. After that, its fixed-point or float
-interpolation of screen vertices can change a stored depth, sometimes
-the wrong way, and no bound is claimed. That holds for both cases, on
-a 3dfx card and for the card's own screen vertices.
+fragment doesn't. OpenGL allows both. A card's fixed-point or float
+interpolation of screen vertices can also change a stored depth,
+sometimes the wrong way, and no bound is claimed. That holds for both
+cases, on a 3dfx card and for the card's own screen vertices.
 
 **Textures.** A coordinate of 0 is a texture's left or top edge and 1 its
 right or bottom edge, so a texel's centre is half a texel in. A stage's

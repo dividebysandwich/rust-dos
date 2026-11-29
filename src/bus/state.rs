@@ -106,7 +106,8 @@ const WIN32_VERSION: u16 = 123;
 /// MCI drivers (`winmm::mci::DRIVERS16_SAVED`), 71's to 121's not the
 /// palettes the codecs were given (`vfw::PALETTES_SAVED`), and 71's to
 /// 122's not the factor of the polygon offset of OpenGL's waiting draws
-/// apart from its units (`opengl32::draw::OFFSET_SAVED`).
+/// apart from its units, which are an i16 in them
+/// (`opengl32::draw::OFFSET_SAVED`).
 const WIN32_LOADS: [u16; 53] = [
     71,
     72,
@@ -1331,7 +1332,7 @@ mod tests {
         (120, 0xCDA4_31D7_E708_A90D), // OLEAUT32's standard font and picture objects
         (121, 0xE067_B2D5_B323_BD88), // the devices of 16-bit MCI drivers
         (122, 0xAC79_2A5F_CE04_B040), // the palettes the codecs were given
-        (123, 0x2043_2957_F028_0185), // the slope's factor of OpenGL's polygon offset
+        (123, 0xFFF4_DB71_C8B8_CD87), // the factor and f32 units of OpenGL's polygon offset
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
