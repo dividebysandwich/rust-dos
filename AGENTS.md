@@ -248,13 +248,12 @@ told it to find it.
 
 ## Checks in proportion to the change
 
-Check a change as much as what it can break calls for, and no more.
-Start from two questions: what could go wrong if the change is wrong,
-and where would it show? The answers pick the checks; a habit of
-running everything, many times, doesn't. A long check has a cost
-beyond its own time: an exclusive measurement keeps every other
-agent's new builds and emulators from starting while it waits and
-while it runs.
+Check a change as much as what it can break calls for, and no more. Two
+questions pick the checks: what could go wrong if the change is wrong,
+and where would it show? Don't run everything, many times, out of habit.
+A long check has a cost beyond its own time: an exclusive measurement
+keeps every other agent's new builds and emulators from starting while
+it waits and while it runs.
 
 - A change that removes work and keeps the output (a read-back, an
   upload or a copy no longer made, fewer calls or hand-offs) is shown
@@ -264,16 +263,12 @@ while it runs.
   in `/api/status`). That is the evidence it is better. The comparison
   has to run the changed code. `--deterministic` draws the cards in
   software, so a change to the ToadForce's OpenGL renderer is compared
-  with `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` and `renderer` checked
-  ("The ToadForce card" in `docs/llm-debugging.md`), and one to the
-  Voodoo cards' OpenGL path, which no deterministic run reaches, takes
-  the form for runs that can't be deterministic (end of "Comparing
-  what two builds draw", below). A timing run then only puts a number
-  on the gain: one run per build on one scene that shows it is enough,
-  main first and at a fixed `--cycles`, and the description calls the
-  figure indicative. Later runs in a session tend to read slower
-  whatever the build, so main first makes that drift count against
-  the branch.
+  with `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` and `renderer` checked,
+  and one to the Voodoo cards' OpenGL path takes the form for runs that
+  can't be deterministic (end of "Comparing what two builds draw",
+  below). A timing run then only puts a number on the gain: one run per
+  build on one scene that shows it is enough, main first and at a fixed
+  `--cycles`, and the description calls the figure indicative.
 
   Going ready on the counter alone holds only for a change that removes
   work and adds none on a hot path: the counter counts each instance of
@@ -313,24 +308,18 @@ while it runs.
   after it.
 - A frame rate at the program's cap is no result: both builds read 60.
   Nor is one at a fixed `--cycles` the host keeps up with
-  (`emulated_speed` near 1 in `/api/stats`): the emulated processor's
-  speed sets it, and both builds read the same. Time scenes where the
-  host is what holds the frame rate below the cap. For a capped
-  program, turn the emulator's cap off (`--fps-cap off`), and the
-  game's own limit with it where it has one (Quake's `timedemo demo1`,
-  a frame limit or vsync setting): the emulator's cap holds 3dfx swaps
-  and the built-in Windows' presents whatever the game does. Otherwise
-  measure what the cap can't hide: the emulator process's CPU time a
-  wall second in cores, from the OS (#2347: 2.68 against 2.38 at 60
-  fps), the main thread's busy share (`frame.cpu_use` in
-  `/api/stats`), or `mips` in `/api/stats` at `cycles=max`
-  ("Measuring speed" in `docs/llm-debugging.md`). The cap's own counts
-  (`fps_cap` in `/api/stats`) don't serve: the cap keeps emulated time,
-  so they read the same however fast the host runs.
+  (`emulated_speed` near 1 in `/api/stats`): both builds read the same.
+  Time scenes where the host is what holds the frame rate below the
+  cap. For a capped program, turn the emulator's cap off
+  (`--fps-cap off`), and the game's own limit with it where it has one.
+  Otherwise measure what the cap can't hide. The cap's own counts
+  (`fps_cap` in `/api/stats`) don't serve.
+- Before you take or review any timing, one run per build included, read
+  "Timing runs" in `docs/comparing-builds.md`. It lists the measures the
+  cap can't hide and says why main runs first.
 - A save state made by main can carry main's state of the thing the
-  change moves into the branch's run: a texture's placement in the
-  card's memory, for one. Compare from states each build saved itself,
-  or from a plan that replays from power-on.
+  change moves into the branch's run. Compare from states each build
+  saved itself, or from a plan that replays from power-on.
 - Other programs are run when the change is in a path they share with
   the program the work is for, and how many depends on whether a
   program that works on main can take the changed path. The pull
@@ -339,23 +328,18 @@ while it runs.
   programs, their settings, the builds and what each showed. The
   program the work is for shows that the change fixes it, not what it
   does to the others. The reviewer checks the tier like any other
-  claim in the description. Pick the programs from the rows of
+  claim in the description. Before you choose or review the tier or a
+  program, read "Regression check" in `docs/comparing-builds.md`, which
+  has reasons and examples for both. Pick the programs from the rows of
   `docs/regression-programs.md`, which lists for each area of the
   emulator the programs that reach it, why each fits, the counter that
-  shows a run did, and the programs found not to. Pick by fit:
+  shows a run did, and the programs found not to. Read its start, which
+  says more about fit, and pick by fit:
 
   - Take the program that works the changed path hardest (the most
     calls, triangles or writes a second, from a counter or a trace),
-    and the one that alone uses what the change touches: a format, a
-    mode, a flag, an API version. A light program that only passes
-    through the path shows little. For the built-in Glide's
-    `draw_triangle` (#2380), Leadfoot's Glide race (7 million
-    triangles) and GLQuake through 3dfx's MiniGL fit; a light
-    Direct3D racer whose one rare trait the change doesn't touch
-    doesn't.
-  - Prefer heavy scenes that run below their frame cap: Soldier of
-    Fortune, Soldier of Fortune II, Giants, MDK2, Omikron, Project IGI,
-    Myth III, Nocturne, Redguard's ship fight.
+    and the one that alone uses what the change touches.
+  - Prefer heavy scenes that run below their frame cap.
   - Saved states are no reason to pick a program. When the program
     that fits has none, recording a plan or a state is part of the
     check's cost.
@@ -374,9 +358,7 @@ while it runs.
      renderer's common path, and any change made for speed. Runs are
      deterministic where the path allows, and take the form for runs
      that can't be deterministic (end of "Comparing what two builds
-     draw") on an OpenGL path or at `cycles=max` or `auto`. These
-     changes cost other programs quietly, and a timing claim isn't
-     settled by tests.
+     draw") on an OpenGL path or at `cycles=max` or `auto`.
   2. One other program that reaches the path, for a change to Win32 or
      Win16 behaviour that working programs already rely on: USER's
      messages, focus and activation, GDI's palette and bitmaps,
@@ -384,32 +366,25 @@ while it runs.
      is found within a short search (a quarter of an hour over the
      fixtures), say so. The test of the real system's behaviour and the
      conformance results (`tests/win32/conformance_tests.rs`) carry the
-     rest: they caught what game runs missed in #2160.
+     rest.
   3. No other program, for a change that only adds what was missing or
      failing: a function, interface or DLL that didn't exist, an error
      path where main crashed, page-faulted or returned
-     "not implemented", or a flag or format no working program passes
-     (`DDSD_LPSURFACE` in #2152). No program that works on main can
-     reach the changed code, so a run of another program shows
-     nothing. The section says which call failed on main, and the
-     tests and the game check carry it.
+     "not implemented", or a flag or format no working program passes.
+     No program that works on main can reach the changed code. The
+     section says which call failed on main, and the tests and the game
+     check carry it.
 
   A change in tier 3 that also changes a path working programs take
-  is in tier 2 for that part: an ACM that now loads installable
-  drivers (#2178) also changes what a program gets for a format no
-  driver took, which on main failed at once and let it fall back.
-  Every test file that covers the changed code is run locally whatever
-  the tier. Only CI's Linux jobs run the whole suite: the Windows and
-  macOS jobs run the recompiler's and the deterministic mode's tests
-  (and Windows a start of the debug build) and none of `tests/win32`,
-  so their passing says nothing about it, and a pull request can be
-  marked ready before the Linux jobs end (#2024 merged with them red).
+  is in tier 2 for that part. Every test file that covers the changed
+  code is run locally whatever the tier. Only CI's Linux jobs run the
+  whole suite, and a pull request can be marked ready before they end.
+  The Windows and macOS jobs run a few tests and none of `tests/win32`,
+  so their passing says nothing about it.
 - A run of another program counts only if it reaches the changed code:
-  check the counter or the log that shows it did. Of five games run for
-  a change to the ToadForce's depth fills (#2066), one reached it; the
-  others showed only that nothing else moved, and don't count. When the
-  programs the tier asks for reach the code and draw the same, stop:
-  searching every program for more scenes that reach it adds little.
+  check the counter or the log that shows it did. When the programs the
+  tier asks for reach the code and draw the same, stop: searching every
+  program for more scenes that reach it adds little.
 - A question of what the real system does is answered by the real
   system: a small probe program run on real Windows or on an emulated
   real PC (86Box) settles it sooner and more surely than reasoning
@@ -428,20 +403,18 @@ while it runs.
 
 A comparison of the pictures or the behaviour of two runs (main and a
 branch, OpenGL and the software renderer, two settings) runs both with
-`--deterministic`. Without it, the runs reach each scene at a different
-emulated moment: input sent after waits on the wall clock, screenshots
-taken on a wall-clock timer, and `cycles=auto` changing the speed with
-the host's. Their pictures then differ whether the change drew anything
-differently or not, and matching each shot with the closest one of the
-other run hides real differences among those that timing makes.
+`--deterministic`. Without it, the runs reach each scene at different
+emulated moments, which changes their pictures and hides real
+differences. Before you compare the pictures or the behaviour of two
+runs, read "Deterministic comparisons" in `docs/comparing-builds.md`,
+which says how to send the input and where to find how the ToadForce's
+OpenGL renderer is compared.
 
-- Start both runs with `--deterministic`, the same `--cycles` (a
-  number), the same `--start-time`, and the same configuration apart
-  from what is compared.
+- Start both runs with the same `--cycles` (a number), the same
+  `--start-time`, and the same configuration apart from what is
+  compared.
 - Send every key, click and command while the machine is paused, at
-  emulated times the script fixes: resume with `until_ms`, wait for the
-  pause, send the input, resume. "Deterministic runs" in
-  `docs/llm-debugging.md` has the requests.
+  emulated times the script fixes.
 - Take each screenshot while paused at a fixed emulated time, never
   after a wall-clock wait.
 - Compare the frames of equal emulated times. Where the change should
@@ -449,18 +422,15 @@ other run hides real differences among those that timing makes.
   from the difference image, before calling the change exact.
 - Two renderers may differ by rounding. Give the differing pixels and
   the largest channel difference for each frame, and compare main's pair
-  at the same frames, which tells what the change added.
+  at the same frames.
 
-Two kinds of run can't be deterministic:
-
-- Timing measurements measure how fast the host runs the emulator.
-- Code that runs only outside deterministic mode can't be compared in
-  it. With `--deterministic` the Voodoo cards draw and take their
-  screenshots in software, and their 2D operations stay on the CPU,
-  because the GPU's pixels depend on the host's GPU. A change to OpenGL
-  drawing (`src/voodoo/gpu.rs`, `src/voodoo/gl`) is never run there.
-  Check that the code compared runs (`/api/status` tells which renderer
-  draws) before trusting identical pictures.
+Two kinds of run can't be deterministic: timing measurements, and code
+that runs only outside deterministic mode. With `--deterministic` the
+Voodoo cards draw and take their screenshots in software, and their 2D
+operations stay on the CPU, so a change to OpenGL drawing
+(`src/voodoo/gpu.rs`, `src/voodoo/gl`) is never run there. Check that
+the code compared runs (`/api/status` tells which renderer draws) before
+trusting identical pictures.
 
 A comparison that can't be deterministic keeps as much of it as it can:
 a fixed `--cycles` rather than `auto`, input sent at the same points of
