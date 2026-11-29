@@ -8909,8 +8909,8 @@ fn a_block_entered_from_outside_knows_no_mmx_state() {
     run_both(&mut a, &mut b);
     assert_mmx_state(&b, 0);
     assert_mmx_state(&b, 1);
-    let mm6 = b.cpu.fpu_reg(6).st;
-    assert_eq!(mm6, 0xFFFF << 64 | MMX_NANS[1] as u128, "{mm6:020X}");
+    let mm6_bits = b.cpu.fpu_reg(6).st;
+    assert_eq!(mm6_bits, 0xFFFF << 64 | MMX_NANS[1] as u128, "{mm6_bits:020X}");
 }
 
 #[test]
