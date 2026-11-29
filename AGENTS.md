@@ -84,8 +84,9 @@ A pull request opens as a draft and stays one until there is evidence
 that it improves on main. Steps, in this order:
 
 1. Open the pull request as a draft and implement the change. Before
-   each push that adds or changes test resources or evidence, the first
-   one included, make the checks in "Test resources" (below).
+   each push that adds or changes test resources, evidence or a list of
+   scenes, the first one included, and before you post text about any
+   of them, make the checks in "Test resources" (below).
 2. Review it, with the fixes applied, by running this against it:
 
    ```
@@ -503,12 +504,15 @@ one, goes in `fixtures/`.
 
 A program's folder holds:
 
-- `README.md`: the program's release and patches, the SHA-256 of the
-  files that tell that release from others and of the disc images, ROMs
-  and sound fonts the scene needs, how to set it up, what each scene
-  reaches, its settings and limits, and the results to expect (frame
-  hashes, instruction counts, counters) with the commit of the build
-  that gave them.
+- `README.md`: the program's release and patches, how to set it up, what
+  each scene reaches, its settings and limits, and the results to expect
+  (frame hashes, instruction counts, counters) with the commit of the
+  build that gave them.
+- `files.json`: the SHA-256 of the installed files that tell the release
+  from others, by their path in the installed program, and of the disc
+  images, ROMs and sound fonts each scene needs, by the runner's
+  argument for them. The runner reads it, and its docstring describes
+  the format.
 - `<setup>.conf`: our rust-dos configuration.
 - `<scene>.plan.json`: the input from power-on, at fixed emulated times,
   for a `--deterministic` run with a fixed `--cycles` and `--start-time`.
@@ -521,20 +525,32 @@ A program's folder holds:
 One runner, `fixtures/run.py`, plays the plans of every program, and its
 docstring describes their format. The first scene committed adds it.
 When a plan needs something it doesn't have, extend it, and keep the
-older plans playing as they did. A program's folder gets a script of its
-own only for a step that fits no plan.
+older plans playing as they did. When two pull requests add or change
+it, the second to land merges main in and keeps one runner that plays
+the plans of both. A program's folder gets a script of its own only for
+a step that fits no plan.
 
 A check that can't be deterministic (the end of "Comparing what two
 builds draw", above) starts, where it can, from a state that the plan's
-run saved on the same build. Otherwise the README gives the point of the
+run saved on the same build. Use a plain load, since a strict match
+refuses a state saved with `--deterministic`. The load mounts the folder
+that C: was at the save, unless its `"folders"` names another, and
+`"folders"` doesn't take a drive with `-overlay`. So the plan's run
+mounts a copy of the program as C:, and each check's run loads the state
+onto its own copy of that C: as it was at the save, named in `"folders"`
+(`docs/llm-debugging.md`, "Loading a state in another run"). Where a
+check can't start from a state, the README gives the point of the
 program at which each input is sent. In place of hashes, it says what
 has to hold, such as the renderer and a counter's range.
 
 The README's results belong to its commit. A later build may give
 others, so a check compares main with the branch, and doesn't hold
-either to the README. A pull request whose check finds that main's
-results have changed puts the new ones in the README, with main's
-commit.
+either to the README. When a check finds that main's results have
+changed, its pull request puts the new ones in the README, with main's
+commit. When the branch changes them on purpose, it puts the branch's
+there, with the branch's commit, and the description says why they are
+right ("Behaviour", below). A plan that a check finds no longer reaches
+its scene is recorded again in that pull request.
 
 No build or test reads `fixtures/`, so CI doesn't run the Rust workflow
 for a pull request that changes only fixtures and documentation.
@@ -552,11 +568,11 @@ fine.
   and every other file that isn't committed (disc images, ROMs, sound
   fonts) as arguments or environment variables that its docstring
   names. None defaults to a path on somebody's machine. When one that
-  the scene needs is missing, the runner stops and names it. It checks
-  the files against the hashes of the release, which it reads from the
-  program's folder, before the run, and stops if they differ. It can
-  take a state as an optional argument, but records nothing about it in
-  a committed file.
+  the scene needs is missing, the runner stops and names it. Before the
+  run it checks the files against the hashes in the program's
+  `files.json`, and stops if they differ. It loads or saves a state only
+  where an optional argument gives the state's path (for a save, with
+  the emulated time), and records nothing about it in a committed file.
 - The committed configuration names no host folder or file. The runner
   writes a copy of it into the output folder, with the drives
   (`[drives]`) and other files of its arguments added, and starts the
@@ -564,8 +580,9 @@ fine.
   emulator reads the user's own configuration, and without a C: it
   mounts the current directory as C:.
 - A path in a plan is relative: what it reads to the plan's folder, what
-  it writes (a screenshot, a state) to the output folder. The runner
-  makes it absolute before it sends it to the debug server.
+  it writes (a screenshot, statistics) to the output folder. The runner
+  makes it absolute before it sends it to the debug server. A plan
+  neither loads nor saves a state, since it would give the state's name.
 - The installed program and its disc images are only read. Each run
   mounts its own writable copy, or the original with `-overlay` and a
   folder in the output folder. A hard disk image mounted without
@@ -632,26 +649,36 @@ Builds aren't committed. The description gives the commit, the patch,
 the build command and the SHA-256 of the program that was run, so that
 the same source can be built again. The new build's hash may differ.
 
-Before each push that adds or changes test resources or evidence, the
-draft's first one included, check every commit it adds. Git keeps a
-committed file in its history even after a later commit deletes it, and
-the branch's final diff doesn't show such a file.
-`git log -c --name-status origin/main..HEAD` lists the files of each
-commit, and `-p` in place of `--name-status` shows their text. Read all
-of it, for the things above and for absolute paths, inside JSON strings
-too. `.gitignore` keeps the usual output of a run out of `fixtures/`,
-but it knows files only by their names. If a commit holds something
-that can't be committed, remake the unpushed commits so that none of
-them holds it. If it's already pushed, tell the maintainer you work for
-at once, without a public comment that points to it. The maintainer
-decides how it is removed.
+Before each push that adds or changes test resources, evidence or a
+list of scenes such as `docs/regression-programs.md`, the draft's first
+one included, check every commit it adds. Git keeps a committed file in
+its history even after a later commit deletes it, and the branch's final
+diff doesn't show such a file.
+`git log -c --name-status origin/main..HEAD` lists each commit's message
+and files, and `-p` in place of `--name-status` shows the files' text.
+It doesn't show what a binary file holds: open each one. Read all of it,
+for the things above and for absolute paths, inside JSON strings too.
+Read a description, an issue or a comment in the same way before you
+post it or an edit of it, since GitHub keeps the earlier versions.
 
-Before a pull request that adds or changes a scene is marked ready:
+`.gitignore` keeps the usual output of a run out of `fixtures/`, but it
+knows files only by their names. If a commit holds something that can't
+be committed, remake the unpushed commits so that none of them holds it.
+If it's already pushed or posted, tell the maintainer you work for at
+once, through the coordinator if you have one, without a public comment
+or description that points to it. The maintainer decides how it is
+removed.
 
-- Run the scene from a fresh checkout of the pushed head in another
-  folder, with another output folder, on a build of the README's commit.
-  Check that the results are the ones the README gives. A run of the
-  files in the work folder doesn't show this.
+Before a pull request that adds or changes a scene or the runner is
+marked ready:
+
+- Run each scene it adds or changes from a fresh checkout of the pushed
+  head in another folder, with another output folder, on a build of the
+  README's commit. Check that the results are the ones the README gives.
+  A run of the files in the work folder doesn't show this.
+- After a change to the runner, also play the committed plans that use
+  the changed part, where their programs are on the machine. Name the
+  ones you couldn't play in the description.
 - Name the fixture and what its arguments stand for in the evidence
   (the build's commit, the release), without the paths of your machine.
 

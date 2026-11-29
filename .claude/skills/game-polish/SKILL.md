@@ -249,7 +249,7 @@ drop in one video mode.
    ## How to reproduce
    1. Game: <name, version, where it came from>
    2. Settings: <machine, sound card, core, cycles, other options>
-   3. Steps: <from the prompt, or from the save state's point>
+   3. Steps: <from the prompt, or from a described place in the game>
    Happens: <every time | sometimes (n of m) | once>
 
    ## Evidence
@@ -264,7 +264,8 @@ drop in one video mode.
    Screenshots and save states can't be attached through the API:
    describe what the screenshot shows, and keep the files in `$W` so the
    fix session can use them. Never write them to the repository: they
-   hold the game's data (AGENTS.md, "Test resources").
+   hold the game's data. The issue gives nothing about a state
+   (AGENTS.md, "Test resources").
 
 Keep a table of finding number, issue number and title; the fix session
 and the report use it.
@@ -429,19 +430,19 @@ than one at it.
 - Keep the scene where the next pull request can replay it. A plan
   from power-on is the form to keep: record it with `--deterministic`,
   a fixed `--cycles` and `--start-time` on the session's build, up to
-  the heaviest scene reached. Commit it with its configuration and
-  README in `fixtures/<program>/`, as AGENTS.md ("Test resources")
-  says, with its checks before each push: no paths of this machine,
-  states, overlays, screenshots, game files or files the game wrote.
-  Extend the shared runner, `fixtures/run.py`, if it can't play the
-  plan. States are personal: they stay outside the repository, and
-  nothing about one goes in a committed file, a pull request, an issue
-  or a comment. A state saved during play mounts C: from `$W/c`, which
-  goes with `$W`, and doesn't hold what the game wrote there: keep one
-  only with a copy of C: as it was at the save, and name it with the
-  build that saved it. A private note next to it says that the load
-  takes that copy as its `"folders"` (`docs/llm-debugging.md`, "Loading
-  a state in another run").
+  the heaviest scene reached. Commit it with its configuration,
+  `files.json` and README in `fixtures/<program>/`, as AGENTS.md ("Test
+  resources") says, with its checks before each push: no paths of this
+  machine, states, overlays, screenshots, game files or files the game
+  wrote. Extend the shared runner, `fixtures/run.py`, if it can't play
+  the plan. States are personal: they stay outside the repository, and
+  nothing about one goes in a committed file, a commit message, a pull
+  request, an issue or a comment. A state saved during play mounts C:
+  from `$W/c`, which goes with `$W`, and doesn't hold what the game
+  wrote there: keep one only with a copy of C: as it was at the save,
+  and name it with the build that saved it. A private note next to it
+  says that the load takes that copy as its `"folders"`
+  (`docs/llm-debugging.md`, "Loading a state in another run").
 - If the game isn't in the list, or reaches rows it isn't in yet, add
   it to each such row with the figure that shows it and why it fits,
   and add its scene to "Fixture scenes". The figure is a count over a
