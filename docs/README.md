@@ -38,7 +38,7 @@ fits what you want to play.
 | Page | What it covers |
 |---|---|
 | [building.md](building.md) | Building Rust-DOS, its browser version and its libretro core; running the tests |
-| [cargo-targets.md](cargo-targets.md) | Building several worktrees on one machine: which checkout cargo's crates came from, and how builds share the processors |
+| [cargo-targets.md](cargo-targets.md) | The reasons for AGENTS.md's rules on building several worktrees on one machine: target directories, the touch, and `-j` |
 | [llm-debugging.md](llm-debugging.md) | Driving the emulator through its debug server, for scripts and AI agents |
 | [profiling.md](profiling.md) | Finding where the emulator's time goes |
 | [benchmarks.md](benchmarks.md) | The microbenchmarks of the emulator's hot paths |

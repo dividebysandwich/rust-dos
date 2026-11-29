@@ -1,9 +1,8 @@
 # Target directories that several worktrees use
 
-How to check which checkout cargo's crates came from, and the reasons
-for the rules about target directories and `-j`. The rules that always
-apply are in [AGENTS.md](../AGENTS.md), "Several agents on one machine".
-This page adds to them and replaces none of them.
+The reasons for the rules about target directories and `-j`. The rules
+themselves are in [AGENTS.md](../AGENTS.md), "Several agents on one
+machine". This page adds no rule and replaces none.
 
 ## Separate and reused directories
 
@@ -11,10 +10,11 @@ Builds that share a target directory wait for each other ("Blocking
 waiting for file lock"), and each one overwrites the binaries the one
 before it built.
 
-In a reused directory, a build of another worktree, after AGENTS.md's
-touch, compiles only the workspace's crates again. A compiler cache such
-as sccache doesn't do this across directories: its cache keys include
-the target directory's path, so a new directory gets no hits.
+A reused directory keeps the compiled dependencies, so a build of
+another worktree, after AGENTS.md's touch, compiles only the workspace's
+crates again. A compiler cache such as sccache doesn't do this across
+directories: its cache keys include the target directory's path, so a
+new directory gets no hits.
 
 ## Why the files are touched
 
@@ -27,21 +27,6 @@ Every file is touched because the crates left alone could be a third
 checkout's. `git status` comes before the build because it can update
 git's index, which `build.rs` watches. A touch between a build and the
 runs of its tests makes cargo compile the tests again.
-
-## Checking the output
-
-A `Fresh` line names this worktree even when the crate is another
-checkout's.
-
-The source file in a part's `Running` line is:
-
-- `src/lib.rs` for rust-dos's library (with `--test` for its unit
-  tests);
-- `src/main.rs` for the program;
-- a test folder's `main.rs`;
-- or a crate's own `lib.rs`.
-
-These paths start at the workspace's root.
 
 ## Sharing the processors
 

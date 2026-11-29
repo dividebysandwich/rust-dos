@@ -487,7 +487,8 @@ disk.
   (`CARGO_TARGET_DIR`), on a drive with room. Concurrent builds need
   separate ones.
 - Reuse the target directory of a finished task instead of starting an
-  empty one. It keeps the compiled dependencies.
+  empty one. It keeps the compiled dependencies. A compiler cache such
+  as sccache doesn't do this across directories.
 - In a target directory that another checkout used last, cargo can use
   that checkout's crates and exit with 0, for `check`, `clippy` and
   `test` too. So before a worktree's first cargo command there, and
@@ -505,15 +506,18 @@ disk.
   a worktree while it is being built or tested, or between a build and
   the runs of its tests.
 - Run the cargo commands after the touch with `-v`, keep their output,
-  and check it before using a result. **Before that check, read
-  "Checking the output" in `docs/cargo-targets.md`**, which gives each
-  part's source file:
+  and check it before using a result:
   - In the first command's output, each workspace package that it needs
     (rust-dos and those in `crates/`) has a `Compiling` or `Checking`
-    line with its path in this worktree, and none has a `Fresh` line.
+    line with its path in this worktree, and none has a `Fresh` line. A
+    `Fresh` line names this worktree even when the crate is another
+    checkout's.
   - That line can be for a build script or a test program alone, so each
     part that the result rests on also has a `Running` line with its
-    `--crate-name` and source file.
+    `--crate-name` and source file: `src/lib.rs` for rust-dos's library
+    (with `--test` for its unit tests), `src/main.rs` for the program, a
+    test folder's `main.rs`, or a crate's own `lib.rs`. These paths
+    start at the workspace's root.
 
   Later commands for the same worktree can reuse those parts, so their
   lines are in the earlier output. Another kind of command, profile,
@@ -525,13 +529,19 @@ disk.
   commit built into a program doesn't show which checkout each crate
   came from, and a result whose crates can't be traced to its worktree
   isn't evidence.
-- Share the processors among the builds that run at once. Count the
-  builds and tests that `rust-dos-lock status` (below) lists by their
-  names, and your own. A build takes no `-j` only when no other agent
-  works on the machine, since it keeps the jobs it started with when
-  other builds start after it. Otherwise each takes about the processors
-  divided by the number of builds, fewer while emulators run, and `-j 2`
-  once the builds' memory nears what the machine has free.
+- Share the processors among the builds that run at once.
+  `rust-dos-lock status` (below) lists every job under the lock: count
+  the builds and tests among them by their names, and your own. A build
+  takes no `-j` only when no other agent works on the machine, since it
+  keeps the jobs it started with when other builds start after it.
+  Otherwise each takes about the processors divided by the number of
+  builds, fewer while emulators run, and `-j 2` once the builds' memory
+  nears what the machine has free. A fixed `-j 2` for every build leaves
+  a build that runs alone with two of the processors.
+- Read `docs/cargo-targets.md` when cargo prints "Blocking waiting for
+  file lock", when rustc or the linker fails with `os error 1455`, or
+  before you change this section's rules on target directories or `-j`.
+  It has the reasons for them.
 - Stop the emulators you start, by their process ID, before you finish:
   one left running holds its files, its debug server's port and a
   processor.
