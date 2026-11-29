@@ -496,10 +496,9 @@ the checks before a push. These rules always apply:
   screenshots, states, overlays or captures. Also never commit keys,
   people's names or email addresses, host paths, or anything derived
   from a copy protection's checks. The docs give the exceptions.
-- Save states are personal. No committed file, commit message, pull
-  request, issue or comment says anything about an individual state,
-  its name, build or location included. Take them out of any log or
-  reply from the debug server that you quote.
+- No committed file or commit message says anything about an
+  individual save state, its name, build or location included. A pull
+  request, issue or comment can, but never attach or publish a state.
 - A state that the shared runner made from a plan is a local cache, and
   a missing one, or one that doesn't match, is made again from the plan.
   Each build being compared makes its own. Ask the maintainer you work

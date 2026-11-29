@@ -264,8 +264,7 @@ drop in one video mode.
    Screenshots and save states can't be attached through the API:
    describe what the screenshot shows, and keep the files in `$W` so the
    fix session can use them. Never write them to the repository: they
-   hold the game's data. The issue gives nothing about a state, so take
-   the log's `[STATE]` lines and the host's paths out of what you quote
+   hold the game's data. Take the host's paths out of what you quote
    (AGENTS.md, "Test resources").
 
 Keep a table of finding number, issue number and title; the fix session
@@ -437,13 +436,12 @@ than one at it.
   `docs/test-resources.md` says, with its checks before each push: no
   paths of this machine, states, overlays, screenshots, game files or
   files the game wrote. Add the shared runner, `fixtures/run.py`, if it
-  isn't there yet, and extend it if it can't play the plan. States are
-  personal: they stay outside the repository, and nothing about one goes
-  in a committed file, a commit message, a pull request, an issue or a
-  comment. A state saved during play mounts C: from `$W/c`, which goes
-  with `$W`, and doesn't hold what the game wrote there: keep one only
-  with a copy of C: as it was at the save, and name it with the build
-  that saved it. A private note next to it says that the load takes that
+  isn't there yet, and extend it if it can't play the plan. States stay
+  outside the repository, and nothing about one goes in a committed
+  file or a commit message. A state saved during play mounts C: from
+  `$W/c`, which goes with `$W`, and doesn't hold what the game wrote
+  there: keep one only with a copy of C: as it was at the save, and
+  name it with the build that saved it. A private note next to it says that the load takes that
   copy as its `"folders"` (`docs/llm-debugging.md`, "Loading a state in
   another run").
 - If the game isn't in the list, or reaches rows it isn't in yet, add

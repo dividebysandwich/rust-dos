@@ -41,11 +41,10 @@ A fixture is a scene of a game that a script can replay: a plan, which
 plays from power-on with input at fixed emulated times. Plans run
 deterministically, so main and a branch reach the same frames at the
 same emulated times. A save state made from a plan is only a local cache
-([test-resources.md](test-resources.md), "Save states"), and states are
-personal, so nothing about one is in this document. A state stops
-loading when a save-state version moves, and one saved by main can carry
-main's version of what the change moves (a texture's placement, for
-one).
+([test-resources.md](test-resources.md), "Save states"), and nothing
+about an individual state is in this document. A state stops loading
+when a save-state version moves, and one saved by main can carry main's
+version of what the change moves (a texture's placement, for one).
 
 New scenes go in the repository, in `fixtures/<program>/`, without save
 states, pictures or the game's own files.
@@ -72,7 +71,12 @@ is part of a new check that uses it.
 An older scene's description (the game, its version or release, the
 menu path and the times) is there so another machine can make the scene
 again: install the same release, give it the same configuration, and
-record a plan with the same input. "Fixture scenes" at the end lists
+record a plan with the same input. When a check uses an older scene, add to
+its settings the version it runs, and the XXH3-128 of each program and
+library that `files.json` would list
+([test-resources.md](test-resources.md)). Write "version unknown" if
+it can't be confirmed. If a hash wasn't taken with the run that gave
+the figures, say when it was taken. "Fixture scenes" at the end lists
 the settings of each scene the tables name.
 
 Columns:

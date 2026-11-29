@@ -27,13 +27,17 @@ a changed one, goes in `fixtures/`.
 
 A program's folder holds:
 
-- `README.md`: the program's release and patches, how to set it up, what
-  each scene reaches, its settings and limits, and the results to expect
-  (frame hashes, instruction counts, counters) with the commit of the
-  build that gave them.
-- `files.json`: the SHA-256 of the installed files that tell the release
-  from others, by their path in the installed program, and of the disc
-  images, ROMs and sound fonts each scene needs, by the runner's
+- `README.md`: the program's release and patches, and for each scene the
+  version it runs ("unknown" if it can't be confirmed), how to set it
+  up, what it reaches, its settings and limits, and the results to
+  expect (frame hashes, instruction counts, counters) with the commit
+  of the build that gave them.
+- `files.json`: the XXH3-128 of each file that a scene depends on. The
+  installed ones are given by their path in the installed program: the
+  program the scene starts, the programs that one starts (the game
+  behind a launcher, for example), the libraries that change how it
+  draws or plays, and any other file that tells the release from
+  others. Disc images, ROMs and sound fonts are given by the runner's
   argument for them.
 - `<setup>.conf`: our rust-dos configuration, which names no host folder
   or file.
@@ -98,17 +102,37 @@ next to the files if it asks for that. If it isn't clear that a file may
 be committed, leave it out and ask a maintainer.
 
 Builds aren't committed. The description gives the commit, the patch,
-the build command and the SHA-256 of the program that was run, so that
-the same source can be built again. The new build's hash may differ.
+the build command and the XXH3-128 of the program that was run, so
+that the same source can be built again. The new build's hash may
+differ.
+
+## Hashes
+
+These hashes tell one file from another, and are written as 32 lower
+case hex digits. XXH3-128 is much faster than SHA-256 or SHA-1, though
+reading a file that isn't cached can take longer than hashing it. The
+runner takes it from Python's `xxhash` package (`xxh3_128`), reads
+files in parts, and stops with how to install the package if it's
+missing.
+
+XXH3 gives no protection against a file that someone changed on
+purpose. A download that has to be trusted, a ROM the emulator checks,
+a program approved as outside code, and anything used to sign in keep
+SHA-256. So do the hashes that the emulator itself gives, such as
+those of its save states' checks: a README gives each hash the name
+of its algorithm where it isn't XXH3-128.
 
 ## Save states
 
-**Nothing about an individual state is public.** No committed file,
-commit message, pull request, issue or comment gives a state's name,
-size, hash, build, path or storage location, or those of the files saved
-with it. Keep them in private notes. Evidence from a run that started
-from a state gives the scene, its settings and the builds that were
-compared, and says that each build started from a saved scene.
+**Metadata of individual states isn't committed.** No committed file
+or commit message gives a state's name, size, hash, build, path or
+storage location, or those of the files saved with it. Keep them in
+notes outside the repository. A pull request, an issue or a comment
+can name a state and say how it was used, when that supports what it
+says. States are never attached or published, because they hold the
+program's code and data. Evidence from a run that started from a state
+gives the scene, its settings and the builds that were compared, and
+says that each build started from a saved scene.
 
 **A state made from a plan is a local cache, and the plan is the
 source.** A state only saves time, and the scene can be reached without
@@ -282,8 +306,9 @@ for the things above and for absolute paths, inside JSON strings too.
 Read a description, an issue or a comment about any of them in the same
 way before you post it or an edit of it, since GitHub keeps the earlier
 versions. The emulator's log (its `[STATE]` lines, for example), the
-journal and the replies to a save or a load give states' names and the
-host's paths: take them out of what you quote.
+journal and the replies to a save or a load give the host's paths:
+take them out of what you quote. In a committed file or a commit
+message, also take out states' names.
 
 `.gitignore` keeps the usual output of a run out of `fixtures/`, but it
 knows files only by their names. If a commit holds something that can't
