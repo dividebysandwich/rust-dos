@@ -74,6 +74,9 @@ version = "1.9.4"
 edition = "2024"
 
 [dependencies]
+bytemuck = { version = "1", optional = true }
+rustyglide-core = { git = "https://github.com/michidk/rustyglide", rev = "ebfc0658f7d6f1b1f4ab268262e867dccd377151", optional = true }
+rustyglide-wgpu = { git = "https://github.com/michidk/rustyglide", rev = "ebfc0658f7d6f1b1f4ab268262e867dccd377151", optional = true }
 rust-dos-savestate = { path = "crates/savestate" }
 rust-dos-dma = { path = "crates/dma" }
 rust-dos-audio-core = { path = "crates/audio-core" }
@@ -223,6 +226,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 mimalloc = { version = "0.1", optional = true }
 
 [features]
+rustyglide-poc = ["dep:bytemuck", "dep:rustyglide-core", "dep:rustyglide-wgpu"]
 default = ["sdl", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals", "mimalloc"]
 # The rust-dos program: its window and sound device, its debug server
 # and its connection to RetroAchievements.
@@ -366,3 +370,7 @@ path = "tests/program/main.rs"
 [profile.test]
 opt-level = 1
 debug = "line-tables-only"
+
+[[example]]
+name = "rustyglide-poc"
+required-features = ["rustyglide-poc"]
