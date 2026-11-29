@@ -116,8 +116,8 @@ the tables below say which areas each reaches.
 | Redguard (1998) | ship fight 52 to 58 fps at `cycles=max` (#2347), 22 to 40 under `cycles=auto` and 34 at `cycles=max` on a busy host; at a fixed 300000 the emulated processor holds it at about 32 | the CPU and recompiler, its own DOS Glide into the Voodoo Graphics' registers (68 to 86 million `dev` calls in 20 s), the rasterizer's one-unit variants, `cycles=auto` |
 
 Redguard brings its own Glide (`GLIDE2X.OVL` under DOS/4GW) and never
-reaches the built-in GLIDE2X.DLL. Giants and Omikron have no scene that
-loads on main: record one before using them.
+reaches the built-in GLIDE2X.DLL. Omikron has no scene that loads on
+main: record one before using it.
 
 ## CPU, timing and memory
 
@@ -238,7 +238,7 @@ the built-in DLLs.
 | Banshee and Voodoo3 scanout at 24 and 32 bits | Windows 98 SE with 3dfx's Voodoo3 driver 4.11.01.1151 at 640x480 True Color (#2231) | `vidProcCfg` `080C0081` | `/api/status` `video.name`, the Banshee's `vidProcCfg` | yes |
 | | Max Payne `intro-menu` on `machine=svga_voodoo3` (#1263, #2231) | asks for 640x480x32: `vidProcCfg` `000C0001` and a gamma ramp | as above | yes |
 | Voodoo3 Direct3D HAL (the built-in Windows) | Project IGI `m1-play-800.plan.json`, 150000 | the heaviest HAL load per second: about 4,800 draws and 3.7 million vertices a second (#2085); the only program on the extents path, about 6,500 draws a second (#2378); sparse indexed draws; vertex fog, lighting | `/api/status` `video.voodoo.triangles`; `--trace-3d` counts of draws and render states | yes |
-| | Giants, first mission's beach (no fixture) | 1.36 million draws in a trace; table fog on 221,372; DESTCOLOR/SRCCOLOR blends; 19.5 fps | as above | yes |
+| | Giants `beach-inland.plan.json`, 150000 (56b960b0) | 1,691,824 triangles from 266 to 276 s. Earlier work at the first mission's beach, without this plan: 1.36 million draws in a trace; table fog on 221,372; DESTCOLOR/SRCCOLOR blends; 19.5 fps | as above | yes |
 | | Omikron, Kay'l's dialogue (no state that loads) | a `DDBLT_DEPTHFILL` every frame; 33,539 to 44,468 triangles in the window (#835) | as above | yes |
 | | Stratosphere `build-mode`, `flying` | the most draw calls traced: 8.2 million (Direct3D 2 and execute buffers), table fog on all | as above | yes |
 | | Beetle Crazy Cup `urock-race.plan.json` | 6,226,418 triangles to 90 s; the only program with palettized (P8) textures; ZFUNC GREATER | as above | yes |
@@ -295,7 +295,10 @@ Doesn't reach:
 | | Evil Islands `island-autosave@b002be11` | vertex fog, DXT textures through `Load`; 26 to 28 fps at `cycles=auto` (#1208) | as above | GL env |
 | | Oni `training-play`, `warehouse-fight` | OPENGL32, 1.6 to 3.0 million draws a trace | as above | GL env |
 | | Max Payne `intro-menu`, 150000 (25 shots to 70 s) | light | as above | GL env |
-| ToadForce texture stages and blends | Giants (no fixture) | the only stage-1 BLENDFACTORALPHA and MODULATE2X | `--trace-3d` counts | GL env |
+| | Giants `beach-inland.plan.json`, 150000 (56b960b0) | 121,382 draws and 3,230,589 primitives from 266 to 276 s (don't compare primitives with the software renderer's) | `renderer` `OpenGL`, `video.toadforce.commands` `draws` and `primitives` | GL env |
+| | American McGee's Alice `garden1.plan.json`, 100000 (95153c66) | 21,456 draws, all transformed by the card, and 859,752 primitives from 150 to 165 s | `renderer` `OpenGL`, `video.toadforce.commands` `draws`, `transformed` and `primitives` | GL env |
+| | GLQuake 0.95 `timedemo.plan.json`, 100000 (95153c66) | light: 32,770 draws and 1,711,529 primitives from 4 to 22 s, through the built-in OPENGL32 | `renderer` `OpenGL`, `video.toadforce.commands` `draws` and `primitives` | GL env |
+| ToadForce texture stages and blends | Giants (earlier work; `beach-inland.plan.json` isn't checked for either state) | the only stage-1 BLENDFACTORALPHA and MODULATE2X | `--trace-3d` counts | GL env |
 | | No One Lives Forever to its main menu | the only stage-1 ADDSIGNED (1.8 million draws); DESTCOLOR/SRCCOLOR on 2.2 million | as above | GL env |
 | | Zanzarah `first-room-play` | the only bump-map formats (V8U8, L6V5U5, X8L8V8U8); ZERO/INVSRCCOLOR | as above | GL env |
 | | Myth II `willow-creek-play` | the only premultiplied alpha (ONE/INVSRCALPHA, 10.3 million draws) | as above | GL env |
@@ -542,9 +545,9 @@ loads), with no 3DNow! program; DirectSound (Omikron, Rage Rally); ACM
 windowed primary's palette (Bedlam); COMCTL32 property sheets (Outlaw
 Racers); TLS (Rage Rally, Demolition Racer).
 
-Heavy programs with no scene that loads on main: Giants (no fixture
-folder), Omikron (its states are of old save-state versions), Myth: The
-Fallen Lords (30 states, none load), Unreal Gold (no fixture folder).
+Heavy programs with no scene that loads on main: Omikron (its states are
+of old save-state versions), Myth: The Fallen Lords (30 states, none
+load), Unreal Gold (no fixture folder).
 
 ## Tiers
 
@@ -624,3 +627,51 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 Scenes the tables name without a row here (the DOS sound and video
 scenes, the older Win16 ones) have their settings in their fixture
 README.
+
+### Scenes recorded on 2026-11-29
+
+The plans, configurations and runners of these three scenes aren't in
+the repository. The runs compared below were played from power-on. At
+the stops given, they match in the instruction count, emulated time,
+picture and every counter the runner records. Those on the ToadForce
+were drawn by OpenGL (`RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1`). No scene
+was timed.
+
+| Game | Release and install | Machine | Scene | Cycles, start time |
+|---|---|---|---|---|
+| American McGee's Alice (2000) | installed, with the game's disc image as D:; it starts without a `config.cfg` | built-in 98 SE, ToadForce OpenGL, `pentium_ii`, 128 MB, C: under an overlay (`garden1.conf`) | `garden1.plan.json`: `ALICE.EXE +set com_maxfps 0 +map garden1` at 640x480, no input; the opening sequence at 90 s, Alice in the garden at 105, 150 and 165 s | 100000, 1999-06-01 12:00:00 |
+| Giants: Citizen Kabuto (2000) | 1.4, GOG, without its launcher; the game's own DirectX 7 `gg_dx7r.dll` in place of GOG's DirectX 8 one; its `PlanetMoon` registry keys | built-in 98 SE, `pentium_ii`, 256 MB, C: under an overlay; `giants-tf.conf` (ToadForce OpenGL), `giants-v3.conf` (`svga_voodoo3`, software renderer) | `beach-inland.plan.json`: `GIANTS.EXE` at 800x600, a new player `bench`, a new single-player game, Escape at 200 and 240 s past the cut scene and the objectives; the first mission's beach at 255 s, the view inland from 266 to 276 s, then W for 6 s, shots to 284 s | 150000, 2000-12-01 12:00:00 |
+| Quake: GLQuake 0.95 timedemo (1997) | a 46-file copy of GOG's Quake, not a full install: it has no `opengl32.dll` (3dfx's MiniGL) | built-in 98 SE, ToadForce OpenGL, `pentium_ii`, 128 MB, C: under an overlay, the built-in OPENGL32 (`glquake-timedemo.conf`) | `timedemo.plan.json`: `GLQUAKE.EXE -condebug +gl_finish 0 +timedemo demo1` at 640x480x16, no input; the console at 4 s, `demo1` (969 frames) playing at 6 s and over between 20 and 22 s, shots 2 to 60 s | 100000, 1999-06-01 12:00:00 |
+
+- Giants (56b960b0): two runs on each card match at all 13 stops, from
+  70 to 284 s. The Voodoo3's were drawn in software: its OpenGL renderer
+  never runs in a deterministic run. On the ToadForce, the totals at
+  284 s are 2,385,215 draws, 8,279 flips and 94,448,533 primitives
+  (OpenGL). On the Voodoo3 they are 60,469,001 triangles. #2400 is a
+  strip that differs between the ToadForce's two renderers; it isn't
+  known which is right. #2401 is the Voodoo3's striped shadow, and a
+  dotted hillside that this plan ends before.
+- Alice (95153c66): three runs match at all 20 stops from 20 to 150 s.
+  Only one of them went on to 165 s. From power-on, the card counts
+  139,616 draws, 5,142,695 primitives and 1,990 blits by 150 s, and
+  161,072, 6,002,447 and 2,185 by 165 s. The frames kept from 56b960b0
+  don't match this scene: of 20 pictures, the ones at 20 and 40 s are
+  identical and the other 18 differ, and the instruction count differs
+  at all 20 stops. The cause isn't known, so the scene can't repeat that
+  build's counts or timings.
+- GLQuake (95153c66): two runs match at all 30 stops. Their pictures and
+  instruction counts also match those kept from 56b960b0, at these 30
+  stops and with these settings. By 4, 20 and 22 s the card counts 201,
+  30,525 and 32,971 draws, 14,638, 1,476,448 and 1,726,167 primitives,
+  and 12, 923 and 1,043 blits. The game's log gives the 969 frames in
+  both runs. The plan gives no timing result.
+
+GLQuake's copy has `Glquake.exe`, `Id1\autoexec.cfg` (the line
+`+mlook`), `Id1`'s two pak files, and `15to8.pal` and most of the models
+in `Id1\glquake`. A full install has 3dfx's MiniGL as `opengl32.dll`
+next to `Glquake.exe`. The scene wasn't run with it, so say which
+OPENGL32 a comparison used. The copy also lacks nine models: `dog`,
+`g_light`, `g_nail2`, `g_rock2`, `h_dog`, `h_guard`, `quaddama`,
+`soldier` and `suit` (`.ms2`). The first run wrote no `.ms2` file, which
+suggests that the demo doesn't need them. It isn't shown that the
+pictures would be the same with them.
