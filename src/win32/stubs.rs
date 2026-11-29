@@ -345,9 +345,10 @@ pub fn vtable_address(dll: usize, vtable: usize) -> u32 {
 }
 
 /// The vtable of the DLL `dll` at `address` (`vtable_address`): the first
-/// one, if earlier ones there have no methods. Each call of a COM method
-/// looks its object's vtable up, so it's found in a table instead of by
-/// adding up the sizes of the vtables before each one.
+/// one, if several start there because the earlier ones have no methods.
+/// Most COM methods look their object's vtable up on every call
+/// (`com::interface_of`), so it's found in a table instead of by adding
+/// up the sizes of the vtables before each one.
 pub fn vtable_at(dll: usize, address: u32) -> Option<usize> {
     static STARTS: LazyLock<Vec<VtableStarts>> = LazyLock::new(|| {
         DLLS.iter()
