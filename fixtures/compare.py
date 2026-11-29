@@ -25,9 +25,9 @@ At every stop, a stop with only input included, it compares:
                           and the picture's size and pixels. The times at
                           which each input was sent and delivered are
                           compared too.
-  the named answers       the values at the paths that the plan names. A
-                          value that a run doesn't have is a difference,
-                          even where neither run has it.
+  the named answers       the values at the paths that the plan names for
+                          the setup. A value that a run doesn't have is a
+                          difference, even where neither run has it.
 
 It reports the two separately. For pictures of one size it gives how many
 pixels differ, and the largest difference in one channel. For others it

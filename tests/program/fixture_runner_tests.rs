@@ -37,9 +37,11 @@ const PLAN: &str = r#"{
  "start_time": "1999-06-01 12:00:00",
  "drives": {"C": {"arg": "program", "how": "overlay"}},
  "setups": {
-  "svga": {"window": "none", "toadforce_gl": false, "renderer": ["video.adapter", "svga"]}
+  "svga": {
+   "window": "none", "toadforce_gl": false, "renderer": ["video.adapter", "svga"],
+   "answers": {"/api/status": ["video.width", "activity.polls"]}
+  }
  },
- "answers": {"/api/status": ["video.width", "activity.polls"]},
  "stops": [
   {"ms": 2000, "shot": "before"},
   {"ms": 2500, "input": [{"type": "key", "key": "enter"}]},

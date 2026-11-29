@@ -77,9 +77,9 @@ class Tools(unittest.TestCase):
                     "window": "hidden",
                     "toadforce_gl": True,
                     "renderer": ["video.toadforce.renderer", "OpenGL"],
+                    "answers": {"/api/status": ["activity.flips"]},
                 }
             },
-            "answers": {"/api/status": ["activity.flips"]},
             "stops": [
                 {"ms": 1000, "shot": "first"},
                 {"ms": 2000, "input": [{"type": "key", "key": "enter"}]},
@@ -634,12 +634,16 @@ class Run(Tools):
         code = [{"type": "key", "scancode": 58}]
         for change, why in (
             (lambda plan: plan.update(folders={}), "unknown 'folders'"),
-            (lambda plan: plan.pop("answers"), "has no 'answers'"),
+            (lambda plan: plan["setups"]["gl"].pop("answers"), "has no 'answers'"),
+            (lambda plan: plan.update(answers={}), "each setup has its own instead"),
             (lambda plan: plan.update(start_time=5), "start_time"),
             (lambda plan: plan["drives"].pop("C"), "no drive C"),
             (lambda plan: plan["drives"]["C"].update(how="write"), "overlay, copy or read-only"),
             (lambda plan: plan["setups"]["gl"].update(window="shown"), "hidden or none"),
-            (lambda plan: plan["answers"].update({"http://x": ["a"]}), "isn't a request"),
+            (
+                lambda plan: plan["setups"]["gl"]["answers"].update({"http://x": ["a"]}),
+                "isn't a request",
+            ),
             (stops(), "no stops"),
             (stops({"ms": 0}), "stop 0 isn't"),
             (stops({"ms": 5}, {"ms": 5}), "stop 5 isn't a number after 5"),
@@ -655,14 +659,17 @@ class Run(Tools):
             (stops({"ms": 5, "input": {}}, {"ms": 6}), "isn't a list of events"),
             (stops(5), "a stop isn't an object"),
             (lambda plan: plan.update(setups={}), "no setup 'gl'"),
-            (lambda plan: plan.update(answers=[]), "answers isn't an object"),
+            (lambda plan: plan["setups"]["gl"].update(answers=[]), "answers isn't an object"),
             (lambda plan: plan["drives"].update({"DD": {}}), "isn't a letter"),
             (lambda plan: plan["drives"]["C"].update(arg="Game"), "arg isn't a name"),
             (lambda plan: plan["drives"]["C"].update(arg="awe32rom"), "is a ROM's"),
             (lambda plan: plan["setups"].update({"GL": {}}), "'GL' isn't a name"),
             (lambda plan: plan["setups"]["gl"].update(toadforce_gl=1), "isn't a bool"),
             (lambda plan: plan["setups"]["gl"].update(renderer="x"), "[PATH, VALUE]"),
-            (lambda plan: plan["answers"].update({"/api/stats": []}), "has no paths"),
+            (
+                lambda plan: plan["setups"]["gl"]["answers"].update({"/api/stats": []}),
+                "has no paths",
+            ),
         ):
             with self.subTest(why=why):
                 self.plan, saved = json.loads(json.dumps(self.plan)), self.plan
@@ -842,8 +849,17 @@ class Compare(Tools):
             "Named answers: 3 of 3 stops differ.",
         )
 
+    def test_each_setup_names_the_counters_of_its_own_card(self):
+        setups = self.plan["setups"]
+        setups["other"] = {**setups["gl"], "answers": {"/api/status": ["video.voodoo.x"]}}
+        self.pair()
+        code, text = self.compared()
+        self.assertEqual(code, 0, text)
+        self.assertIn("Named answers: 0 of 3 stops differ.", text)
+        self.assertEqual(self.result("a")["answers"], setups["gl"]["answers"])
+
     def test_a_named_answer_that_both_lack_is_a_difference(self):
-        self.plan["answers"] = {"/api/status": ["activity.nothing"]}
+        self.plan["setups"]["gl"]["answers"] = {"/api/status": ["activity.nothing"]}
         self.pair()
         self.differs("activity.nothing: missing and missing")
 

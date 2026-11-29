@@ -50,7 +50,10 @@ A program's folder holds:
   before that.
 - `<scene>.plan.json`: the input from power-on, at fixed emulated times,
   for a `--deterministic` run with a fixed `--cycles` and `--start-time`.
-  It neither loads nor saves a state.
+  It neither loads nor saves a state. Each of its setups has its own
+  list of the answers to compare (`answers`), with the counters of its
+  own card, because `compare.py` counts a value that isn't there as a
+  difference.
 - The source of a probe program, and the patch of a build made only for
   a check (a counter, for example), with what it is for and the commit
   it applies to. Make the patch with `git diff`: `git format-patch` adds

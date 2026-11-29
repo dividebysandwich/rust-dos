@@ -28,15 +28,17 @@ NAME.conf. It has:
                 Optional "options": cdrom, and -label NAME. Disk images
                 and archives that a run could write to aren't supported.
   "setups"      {NAME: {"window": "hidden" or "none", "toadforce_gl":
-                true or false, "renderer": [PATH, VALUE]}}. "hidden" has
+                true or false, "renderer": [PATH, VALUE], "answers":
+                {REQUEST: [PATH, ...]}}}. "hidden" has
                 OpenGL without showing its window, and "none" takes SDL's
                 dummy video driver. "toadforce_gl" draws the ToadForce
                 with OpenGL in a deterministic run. The value at PATH in
                 /api/status ("video.toadforce.renderer") has to be VALUE
-                at every stop.
-  "answers"     {REQUEST: [PATH, ...]}: GET requests such as
+                at every stop. "answers" are GET requests such as
                 "/api/status", made at every stop. All of each answer is
                 saved, and compare.py compares the values at the paths.
+                Each setup has its own, with the counters of its card:
+                a value that isn't there counts as a difference.
   "stops"       the stops in order, each with one of
                   "ms": N    emulated milliseconds since power-on
                   "break": {"lin": ADDR, "code": HEX, "limit_ms": N,
@@ -209,7 +211,11 @@ def fields(value, required, optional, where):
 
 
 def check_plan(plan, setup):
-    fields(plan, ("cycles", "start_time", "drives", "setups", "answers", "stops"), (), "the plan")
+    need(
+        not (isinstance(plan, dict) and "answers" in plan),
+        "the plan has answers: each setup has its own instead",
+    )
+    fields(plan, ("cycles", "start_time", "drives", "setups", "stops"), (), "the plan")
     need(
         is_number(plan["cycles"]),
         "cycles isn't a fixed number: this runner doesn't do live runs (auto or max) yet",
@@ -235,7 +241,9 @@ def check_plan(plan, setup):
     need(isinstance(plan["setups"], dict) and setup in plan["setups"], f"no setup {setup!r}")
     for name, value in plan["setups"].items():
         need(is_text(name, NAME), f"setup {name!r} isn't a name")
-        fields(value, ("window", "toadforce_gl", "renderer"), (), f"setup {name}")
+        fields(
+            value, ("window", "toadforce_gl", "renderer", "answers"), (), f"setup {name}"
+        )
         need(value["window"] in ("hidden", "none"), f"setup {name}'s window isn't hidden or none")
         need(type(value["toadforce_gl"]) is bool, f"setup {name}'s toadforce_gl isn't a bool")
         renderer = value["renderer"]
@@ -243,13 +251,13 @@ def check_plan(plan, setup):
             isinstance(renderer, list) and len(renderer) == 2 and isinstance(renderer[0], str),
             f"setup {name}'s renderer isn't [PATH, VALUE]",
         )
-    need(isinstance(plan["answers"], dict), "answers isn't an object")
-    for request, paths in plan["answers"].items():
-        need(is_text(request, r"/api/[a-z0-9_/?=&]+"), f"{request!r} isn't a request")
-        need(
-            isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths),
-            f"{request} has no paths to compare",
-        )
+        need(isinstance(value["answers"], dict), f"setup {name}'s answers isn't an object")
+        for request, paths in value["answers"].items():
+            need(is_text(request, r"/api/[a-z0-9_/?=&]+"), f"{request!r} isn't a request")
+            need(
+                isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths),
+                f"{request} has no paths to compare",
+            )
     need(isinstance(plan["stops"], list) and plan["stops"], "the plan has no stops")
     last, shots = 0, set()
     for stop in plan["stops"]:
@@ -628,7 +636,7 @@ def play(server, plan, setup, files, folder, run, result):
             saved["shot"] = f"{stop['shot']}.png"
             with open(run / saved["shot"], "xb") as file:
                 file.write(picture)
-        answers = {request: server.ask("GET", request) for request in plan["answers"]}
+        answers = {request: server.ask("GET", request) for request in result["answers"]}
         saved["answers"] = f"answers-{number:03}.json"
         write_json(run / saved["answers"], answers)
         check_inputs(server, result["inputs"], last)
@@ -809,7 +817,7 @@ def run_plan(options):
             "inputs": inputs,
             "listing": before,
         },
-        "answers": plan["answers"],
+        "answers": plan["setups"][options.setup]["answers"],
         "stops": [],
         "inputs": [],
     }
