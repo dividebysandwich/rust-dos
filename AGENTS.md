@@ -144,36 +144,29 @@ that it improves on main. Steps, in this order:
    changes need a "Regression check" section and how many programs it
    lists.
 
-   Before it is marked ready, check that it still merges with main,
-   which moves on while a pull request is in draft. Fetch both and run
-   `git merge-tree --write-tree origin/main origin/<branch>`: it exits
-   with 1 and names the files when the two conflict. Don't go by
-   GitHub's `mergeable`, which reads `UNKNOWN` while GitHub computes it
-   and can describe the old head for minutes after a push. If it
+   Before it is marked ready, check that it still merges with main. Fetch
+   both and run `git merge-tree --write-tree origin/main origin/<branch>`:
+   it exits with 1 and names the files when the two conflict. Don't go by
+   GitHub's `mergeable`, which can be `UNKNOWN` or out of date. If it
    doesn't merge, the agent that has the branch's worktree merges main
    into the branch (no rebase, no force-push), keeps what both sides
    meant, and pushes.
 
    A resolution that keeps both sides' lines as they were, or moves a
    save-state version, is pushed without a local build: CI builds and
-   tests it, and a build of the crate's tests takes many minutes. Lines
-   that compile on each side can still clash once both are kept: two
-   imports of one name, two items or match arms for the same thing, or
-   one side's call to what the other renamed. Read the merged code
-   around each conflict for these before pushing, and fix the branch if
-   CI fails. Build and run the tests the conflict touches only where the
-   resolution writes code that neither side had, such as a call changed
-   to fit the other side's new signature.
+   tests it. Lines that compile on each side can still clash once both
+   are kept: two imports of one name, two items or match arms for the
+   same thing, or one side's call to what the other renamed. Read the
+   merged code around each conflict for these before pushing, and fix
+   the branch if CI fails. Build and run the tests the conflict touches
+   only where the resolution writes code that neither side had.
 
    A save-state version both sides raised (`WIN32_VERSION` and the
-   like): the branch takes the next free number, and main's joins the
-   versions the branch loads (`WIN32_LOADS`, its comment, and a line in
-   `WIN32_LAYOUTS`). Main's saves of that number don't hold what the
-   branch added, so the branch's own gates that named it move to the new
-   number too: a `Since<N, _>`, an `Until<N, _>`, a `*_SAVED` constant.
-   `python -I tools/win32_layout.py` prints the new `WIN32_LAYOUTS`
-   hash without a build, and exits with 1, saying what to change, while
-   the table's last line isn't `WIN32_VERSION` with that hash.
+   like): the branch takes the next free number, main's joins the
+   versions the branch loads, and the branch's own gates that named the
+   clashing number move to the new one too. Before you renumber a
+   version or resolve a conflict in `WIN32_LOADS` or `WIN32_LAYOUTS`,
+   read "Save-state versions" in `docs/merging-main.md`.
 
 If the evidence isn't there yet, improve the change and go through the
 steps again. A pull request stays a draft only when the next step needs
@@ -255,13 +248,12 @@ told it to find it.
 
 ## Checks in proportion to the change
 
-Check a change as much as what it can break calls for, and no more.
-Start from two questions: what could go wrong if the change is wrong,
-and where would it show? The answers pick the checks; a habit of
-running everything, many times, doesn't. A long check has a cost
-beyond its own time: an exclusive measurement keeps every other
-agent's new builds and emulators from starting while it waits and
-while it runs.
+Check a change as much as what it can break calls for, and no more. Two
+questions pick the checks: what could go wrong if the change is wrong,
+and where would it show? Don't run everything, many times, out of habit.
+A long check has a cost beyond its own time: an exclusive measurement
+keeps every other agent's new builds and emulators from starting while
+it waits and while it runs.
 
 - A change that removes work and keeps the output (a read-back, an
   upload or a copy no longer made, fewer calls or hand-offs) is shown
@@ -271,16 +263,12 @@ while it runs.
   in `/api/status`). That is the evidence it is better. The comparison
   has to run the changed code. `--deterministic` draws the cards in
   software, so a change to the ToadForce's OpenGL renderer is compared
-  with `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` and `renderer` checked
-  ("The ToadForce card" in `docs/llm-debugging.md`), and one to the
-  Voodoo cards' OpenGL path, which no deterministic run reaches, takes
-  the form for runs that can't be deterministic (end of "Comparing
-  what two builds draw", below). A timing run then only puts a number
-  on the gain: one run per build on one scene that shows it is enough,
-  main first and at a fixed `--cycles`, and the description calls the
-  figure indicative. Later runs in a session tend to read slower
-  whatever the build, so main first makes that drift count against
-  the branch.
+  with `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` and `renderer` checked,
+  and one to the Voodoo cards' OpenGL path takes the form for runs that
+  can't be deterministic (end of "Comparing what two builds draw",
+  below). A timing run then only puts a number on the gain: one run per
+  build on one scene that shows it is enough, main first and at a fixed
+  `--cycles`, and the description calls the figure indicative.
 
   Going ready on the counter alone holds only for a change that removes
   work and adds none on a hot path: the counter counts each instance of
@@ -320,24 +308,18 @@ while it runs.
   after it.
 - A frame rate at the program's cap is no result: both builds read 60.
   Nor is one at a fixed `--cycles` the host keeps up with
-  (`emulated_speed` near 1 in `/api/stats`): the emulated processor's
-  speed sets it, and both builds read the same. Time scenes where the
-  host is what holds the frame rate below the cap. For a capped
-  program, turn the emulator's cap off (`--fps-cap off`), and the
-  game's own limit with it where it has one (Quake's `timedemo demo1`,
-  a frame limit or vsync setting): the emulator's cap holds 3dfx swaps
-  and the built-in Windows' presents whatever the game does. Otherwise
-  measure what the cap can't hide: the emulator process's CPU time a
-  wall second in cores, from the OS (#2347: 2.68 against 2.38 at 60
-  fps), the main thread's busy share (`frame.cpu_use` in
-  `/api/stats`), or `mips` in `/api/stats` at `cycles=max`
-  ("Measuring speed" in `docs/llm-debugging.md`). The cap's own counts
-  (`fps_cap` in `/api/stats`) don't serve: the cap keeps emulated time,
-  so they read the same however fast the host runs.
+  (`emulated_speed` near 1 in `/api/stats`): both builds read the same.
+  Time scenes where the host is what holds the frame rate below the
+  cap. For a capped program, turn the emulator's cap off
+  (`--fps-cap off`), and the game's own limit with it where it has one.
+  Otherwise measure what the cap can't hide. The cap's own counts
+  (`fps_cap` in `/api/stats`) don't serve.
+- Before you take or review any timing, one run per build included, read
+  "Timing runs" in `docs/comparing-builds.md`. It lists the measures the
+  cap can't hide and says why main runs first.
 - A save state made by main can carry main's state of the thing the
-  change moves into the branch's run: a texture's placement in the
-  card's memory, for one. Compare from states each build saved itself,
-  or from a plan that replays from power-on.
+  change moves into the branch's run. Compare from states each build
+  saved itself, or from a plan that replays from power-on.
 - Other programs are run when the change is in a path they share with
   the program the work is for, and how many depends on whether a
   program that works on main can take the changed path. The pull
@@ -346,23 +328,18 @@ while it runs.
   programs, their settings, the builds and what each showed. The
   program the work is for shows that the change fixes it, not what it
   does to the others. The reviewer checks the tier like any other
-  claim in the description. Pick the programs from the rows of
+  claim in the description. Before you choose or review the tier or a
+  program, read "Regression check" in `docs/comparing-builds.md`, which
+  has reasons and examples for both. Pick the programs from the rows of
   `docs/regression-programs.md`, which lists for each area of the
   emulator the programs that reach it, why each fits, the counter that
-  shows a run did, and the programs found not to. Pick by fit:
+  shows a run did, and the programs found not to. Read its start, which
+  says more about fit, and pick by fit:
 
   - Take the program that works the changed path hardest (the most
     calls, triangles or writes a second, from a counter or a trace),
-    and the one that alone uses what the change touches: a format, a
-    mode, a flag, an API version. A light program that only passes
-    through the path shows little. For the built-in Glide's
-    `draw_triangle` (#2380), Leadfoot's Glide race (7 million
-    triangles) and GLQuake through 3dfx's MiniGL fit; a light
-    Direct3D racer whose one rare trait the change doesn't touch
-    doesn't.
-  - Prefer heavy scenes that run below their frame cap: Soldier of
-    Fortune, Soldier of Fortune II, Giants, MDK2, Omikron, Project IGI,
-    Myth III, Nocturne, Redguard's ship fight.
+    and the one that alone uses what the change touches.
+  - Prefer heavy scenes that run below their frame cap.
   - Saved states are no reason to pick a program. When the program
     that fits has none, recording a plan or a state is part of the
     check's cost.
@@ -381,9 +358,7 @@ while it runs.
      renderer's common path, and any change made for speed. Runs are
      deterministic where the path allows, and take the form for runs
      that can't be deterministic (end of "Comparing what two builds
-     draw") on an OpenGL path or at `cycles=max` or `auto`. These
-     changes cost other programs quietly, and a timing claim isn't
-     settled by tests.
+     draw") on an OpenGL path or at `cycles=max` or `auto`.
   2. One other program that reaches the path, for a change to Win32 or
      Win16 behaviour that working programs already rely on: USER's
      messages, focus and activation, GDI's palette and bitmaps,
@@ -391,32 +366,25 @@ while it runs.
      is found within a short search (a quarter of an hour over the
      fixtures), say so. The test of the real system's behaviour and the
      conformance results (`tests/win32/conformance_tests.rs`) carry the
-     rest: they caught what game runs missed in #2160.
+     rest.
   3. No other program, for a change that only adds what was missing or
      failing: a function, interface or DLL that didn't exist, an error
      path where main crashed, page-faulted or returned
-     "not implemented", or a flag or format no working program passes
-     (`DDSD_LPSURFACE` in #2152). No program that works on main can
-     reach the changed code, so a run of another program shows
-     nothing. The section says which call failed on main, and the
-     tests and the game check carry it.
+     "not implemented", or a flag or format no working program passes.
+     No program that works on main can reach the changed code. The
+     section says which call failed on main, and the tests and the game
+     check carry it.
 
   A change in tier 3 that also changes a path working programs take
-  is in tier 2 for that part: an ACM that now loads installable
-  drivers (#2178) also changes what a program gets for a format no
-  driver took, which on main failed at once and let it fall back.
-  Every test file that covers the changed code is run locally whatever
-  the tier. Only CI's Linux jobs run the whole suite: the Windows and
-  macOS jobs run the recompiler's and the deterministic mode's tests
-  (and Windows a start of the debug build) and none of `tests/win32`,
-  so their passing says nothing about it, and a pull request can be
-  marked ready before the Linux jobs end (#2024 merged with them red).
+  is in tier 2 for that part. Every test file that covers the changed
+  code is run locally whatever the tier. Only CI's Linux jobs run the
+  whole suite, and a pull request can be marked ready before they end.
+  The Windows and macOS jobs run a few tests and none of `tests/win32`,
+  so their passing says nothing about it.
 - A run of another program counts only if it reaches the changed code:
-  check the counter or the log that shows it did. Of five games run for
-  a change to the ToadForce's depth fills (#2066), one reached it; the
-  others showed only that nothing else moved, and don't count. When the
-  programs the tier asks for reach the code and draw the same, stop:
-  searching every program for more scenes that reach it adds little.
+  check the counter or the log that shows it did. When the programs the
+  tier asks for reach the code and draw the same, stop: searching every
+  program for more scenes that reach it adds little.
 - A question of what the real system does is answered by the real
   system: a small probe program run on real Windows or on an emulated
   real PC (86Box) settles it sooner and more surely than reasoning
@@ -435,20 +403,18 @@ while it runs.
 
 A comparison of the pictures or the behaviour of two runs (main and a
 branch, OpenGL and the software renderer, two settings) runs both with
-`--deterministic`. Without it, the runs reach each scene at a different
-emulated moment: input sent after waits on the wall clock, screenshots
-taken on a wall-clock timer, and `cycles=auto` changing the speed with
-the host's. Their pictures then differ whether the change drew anything
-differently or not, and matching each shot with the closest one of the
-other run hides real differences among those that timing makes.
+`--deterministic`. Without it, the runs reach each scene at different
+emulated moments, which changes their pictures and hides real
+differences. Before you compare the pictures or the behaviour of two
+runs, read "Deterministic comparisons" in `docs/comparing-builds.md`,
+which says how to send the input and where to find how the ToadForce's
+OpenGL renderer is compared.
 
-- Start both runs with `--deterministic`, the same `--cycles` (a
-  number), the same `--start-time`, and the same configuration apart
-  from what is compared.
+- Start both runs with the same `--cycles` (a number), the same
+  `--start-time`, and the same configuration apart from what is
+  compared.
 - Send every key, click and command while the machine is paused, at
-  emulated times the script fixes: resume with `until_ms`, wait for the
-  pause, send the input, resume. "Deterministic runs" in
-  `docs/llm-debugging.md` has the requests.
+  emulated times the script fixes.
 - Take each screenshot while paused at a fixed emulated time, never
   after a wall-clock wait.
 - Compare the frames of equal emulated times. Where the change should
@@ -456,18 +422,15 @@ other run hides real differences among those that timing makes.
   from the difference image, before calling the change exact.
 - Two renderers may differ by rounding. Give the differing pixels and
   the largest channel difference for each frame, and compare main's pair
-  at the same frames, which tells what the change added.
+  at the same frames.
 
-Two kinds of run can't be deterministic:
-
-- Timing measurements measure how fast the host runs the emulator.
-- Code that runs only outside deterministic mode can't be compared in
-  it. With `--deterministic` the Voodoo cards draw and take their
-  screenshots in software, and their 2D operations stay on the CPU,
-  because the GPU's pixels depend on the host's GPU. A change to OpenGL
-  drawing (`src/voodoo/gpu.rs`, `src/voodoo/gl`) is never run there.
-  Check that the code compared runs (`/api/status` tells which renderer
-  draws) before trusting identical pictures.
+Two kinds of run can't be deterministic: timing measurements, and code
+that runs only outside deterministic mode. With `--deterministic` the
+Voodoo cards draw and take their screenshots in software, and their 2D
+operations stay on the CPU, so a change to OpenGL drawing
+(`src/voodoo/gpu.rs`, `src/voodoo/gl`) is never run there. Check that
+the code compared runs (`/api/status` tells which renderer draws) before
+trusting identical pictures.
 
 A comparison that can't be deterministic keeps as much of it as it can:
 a fixed `--cycles` rather than `auto`, input sent at the same points of
@@ -484,25 +447,17 @@ worktree. Their builds compete for the same processors, memory and
 disk.
 
 - Give each worktree its own target directory outside the repository
-  (`CARGO_TARGET_DIR`), on a drive with room. Builds that share a target
-  directory wait for each other ("Blocking waiting for file lock"), and
-  each one overwrites the binaries the one before it built, so
-  concurrent builds need separate ones.
+  (`CARGO_TARGET_DIR`), on a drive with room. Concurrent builds need
+  separate ones.
 - Reuse the target directory of a finished task instead of starting an
-  empty one. It keeps the compiled dependencies, so a build of another
-  worktree, after the touch below, compiles only the workspace's crates
-  again. A compiler cache such as sccache doesn't do this across
-  directories: its cache keys include the target directory's path, so a
-  new directory gets no hits.
-- Cargo judges the workspace's crates by their files' modification
-  times. In a target directory that another checkout used last, a
-  worktree's files can be older than that build. Cargo then uses the
-  other checkout's crates and exits with 0 (#818), for `check`,
-  `clippy` and `test` too. So before a worktree's first cargo command
-  there, and again each time the builds switch worktrees, wait until the
-  other checkout's last command has ended. Then run these at the root of
-  the worktree (in Git Bash on Windows), and stop if one reports an
-  error:
+  empty one. It keeps the compiled dependencies. A compiler cache such
+  as sccache doesn't do this across directories.
+- In a target directory that another checkout used last, cargo can use
+  that checkout's crates and exit with 0, for `check`, `clippy` and
+  `test` too. So before a worktree's first cargo command there, and
+  again each time the builds switch worktrees, wait until the other
+  checkout's last command has ended. Then run these at the root of the
+  worktree (in Git Bash on Windows), and stop if one reports an error:
 
   ```sh
   set -o pipefail
@@ -510,11 +465,9 @@ disk.
   git status
   ```
 
-  Touch every file: the crates left alone could be a third checkout's.
-  `git status` comes before the build because it can update git's index,
-  which `build.rs` watches. Don't touch a worktree while it is being
-  built or tested, or between a build and the runs of its tests, which
-  would be compiled again.
+  Touch every file, and run `git status` before the build. Don't touch
+  a worktree while it is being built or tested, or between a build and
+  the runs of its tests.
 - Run the cargo commands after the touch with `-v`, keep their output,
   and check it before using a result:
   - In the first command's output, each workspace package that it needs
@@ -539,20 +492,19 @@ disk.
   commit built into a program doesn't show which checkout each crate
   came from, and a result whose crates can't be traced to its worktree
   isn't evidence.
-- Cargo starts as many jobs as there are processors, and every agent's
-  build does. Share the processors among the builds that run at once.
+- Share the processors among the builds that run at once.
   `rust-dos-lock status` (below) lists every job under the lock: count
   the builds and tests among them by their names, and your own. A build
   takes no `-j` only when no other agent works on the machine, since it
   keeps the jobs it started with when other builds start after it.
   Otherwise each takes about the processors divided by the number of
   builds, fewer while emulators run, and `-j 2` once the builds' memory
-  nears what the machine has free, since rustc's grows with its jobs.
-  Past these limits the machine thrashes, and on Windows rustc and the
-  linker can run out of memory (`os error 1455`, the paging file is too
-  small). A fixed `-j 2` for every build leaves a build that runs alone
-  with two of the processors for the rust-dos crate, which is most of
-  what a build in a reused target directory compiles.
+  nears what the machine has free. A fixed `-j 2` for every build leaves
+  a build that runs alone with two of the processors.
+- Read `docs/cargo-targets.md` when cargo prints "Blocking waiting for
+  file lock", when rustc or the linker fails with `os error 1455`, or
+  before you change this section's rules on target directories or `-j`.
+  It has the reasons for them.
 - Stop the emulators you start, by their process ID, before you finish:
   one left running holds its files, its debug server's port and a
   processor.
@@ -575,21 +527,18 @@ disk.
   timing is part of the claim. A reproduction boot that also logs how
   long something took is still heavy, unless that time is quoted.
 - Never use SDL's dummy audio driver (`SDL_AUDIO_DRIVER=dummy`) for a
-  measurement of any kind. It doesn't keep real time and its rate changes
-  from run to run, so the sound queue may run dry however well the host
-  keeps up, or may not, and a count from it means nothing either way. A
-  timing run or an underrun count uses a real device, muted
+  measurement of any kind: a count from it, high or low, means nothing.
+  A timing run or an underrun count uses a real device, muted
   (`SDL_AUDIO_DRIVER=wasapi` and `--mute` on Windows), or `--audio-output
   null` on a machine without one. Other runs with no window need nothing:
   `SDL_VIDEO_DRIVER=dummy` or `--hidden` takes the null output. Check
   `audio_driver` in `/api/underruns` or `/api/stats` before quoting a
   result.
 - Run jobs under the machine-wide run lock with `rust-dos-lock`,
-  installed once on the machine, outside every checkout: build it
-  (`cargo build --release --bin rust-dos-lock`, which links no SDL) and
-  copy the program to a folder on `PATH` such as `~/bin`. A copy inside
-  a target directory can't wrap a build into that directory, since
-  Windows can't overwrite a running program. Builds, tests and every
+  installed once on the machine, outside every checkout. A copy inside
+  a target directory can't wrap a build into that directory. Before you
+  install `rust-dos-lock` or replace the installed copy, read
+  "Installing it" in `docs/run-lock.md`. Builds, tests and every
   heavy emulator run take the lock shared, so they run together:
   `rust-dos-lock shared --name NAME -- cargo test ...`. Only timing
   measurements take it exclusive:
@@ -602,34 +551,28 @@ disk.
   with their names, states and debug servers.
 - Every rust-dos run takes the lock shared by itself, a run started with
   `--run-lock-exclusive` takes it exclusive, and `--no-run-lock` takes
-  none. A program inside a wrapper inherits its hold (through
-  `RUST_DOS_RUN_LOCK_HELD` and `RUST_DOS_RUN_LOCK_DIR`): shared under
+  none. A program inside a wrapper inherits its hold: shared under
   either form and exclusive under exclusive take nothing, so a
   measurement script under `exclusive` may start emulators and wrappers.
   Exclusive under shared exits with 3 instead of waiting for itself. A
-  job that loses its environment on the way, such as one started over
-  ssh, deadlocks; its `run-lock: waiting for ...` line on stderr shows
-  it.
+  job that loses its environment on the way deadlocks; its
+  `run-lock: waiting for ...` line on stderr shows it. Before a job
+  under the lock starts another over ssh, or in any other way that may
+  not pass on its environment, read "Holds inside holds" in
+  `docs/run-lock.md`.
 - A script that starts an emulator asks for a free port with
   `--debug-server 127.0.0.1:0` and reads the address the emulator
-  prints ("Free port" in `docs/llm-debugging.md`). Heavy runs share the
-  lock and run side by side, so with a fixed port two agents running
-  the same script reach each other's emulators. An emulator waiting for
-  the lock hasn't opened its port yet either, and its script then talks
-  to whichever emulator has that port, which can be another agent's
-  measurement. Files clash the same way: send the emulator's stdout to
-  a file of this run's own, not a fixed name in the script's folder,
-  and give the run its own `--log FILE`. Otherwise two runs of the
-  script read each other's port and replace each other's log.
-- The lock lives in `run-lock` in the per-user profile directory
-  (`%APPDATA%\rust-dos`, `~/.config/rust-dos`). `RUST_DOS_RUN_LOCK_DIR`
-  moves it for every program that takes it; set it for the whole
-  machine or not at all. A hold is an OS file lock, which ends with its
-  process, so a killed job leaves nothing to clear. On Windows the
-  wrapper runs the command in a job object, and killing the wrapper ends
-  the command and its children; on Linux and macOS a process the command
-  leaves in the background isn't held, so check by command line as
-  above. The protocol is in `crates/runlock`'s module comment.
+  prints ("Free port" in `docs/llm-debugging.md`). With a fixed port it
+  can reach another agent's emulator, which can be a measurement. Send
+  the emulator's stdout to a file of this run's own, not a fixed name in
+  the script's folder, and give the run its own `--log FILE`. Otherwise
+  two runs of the script read each other's port and replace each other's
+  log.
+- `RUST_DOS_RUN_LOCK_DIR` moves the lock for every program that takes
+  it; set it for the whole machine or not at all. A killed job leaves
+  nothing to clear. On Windows, killing the wrapper ends the command and
+  its children; on Linux and macOS a process the command leaves in the
+  background isn't held, so check by command line as above.
 - `tools/run-lock.sh` hands over to an installed `rust-dos-lock`
   (`heavy` takes it shared, `measure` exclusive) and keeps its own
   `mkdir` lock only for a machine without one. The two locks don't see

@@ -22,8 +22,8 @@ Pick the programs by fit, not by what is ready:
   builds whatever the change costs. Prefer the heavy scenes that run
   below it (Soldier of Fortune, Soldier of Fortune II, Giants, MDK2,
   Omikron, Project IGI, Myth III, Nocturne, Redguard's ship fight),
-  and time a capped one by what the cap can't hide (AGENTS.md,
-  "Checks in proportion to the change").
+  and time a capped one by what the cap can't hide ("Programs at their
+  cap" in [comparing-builds.md](comparing-builds.md)).
 - Saved states don't count toward fit. When the program that fits has
   no plan or state, recording one is part of the check.
 
