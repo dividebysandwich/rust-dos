@@ -363,8 +363,9 @@ paragraphs after this list say. For each one:
    - Where the game's run is evidence and no test shows the same, commit
      what makes it repeatable in this pull request, as AGENTS.md ("Test
      resources") says: a plan from power-on that reaches the finding.
-     Its README says so if only a state from `$W` reaches it, and the
-     state stays outside the repository.
+     If only a state from `$W` reaches it, there is no fixture: the
+     pull request describes the place and the steps from it, and says
+     that it has no plan yet. It gives nothing about the state.
    - If the game is in the game suite, run its scenarios
      (`GAME_SUITE=<game> cargo test --release --test program
      game_suite:: -- --ignored --nocapture`); if the fix changes the
@@ -433,13 +434,14 @@ than one at it.
   says, with its checks before each push: no paths of this machine,
   states, overlays, screenshots, game files or files the game wrote.
   Extend the shared runner, `fixtures/run.py`, if it can't play the
-  plan. States stay outside the repository, with the installed game. A
-  state saved during play mounts C: from `$W/c`, which goes with `$W`,
-  and doesn't hold what the game wrote there: keep one only with a copy
-  of C: as it was at the save, next to the state, and name it with the
-  build that saved it. The README says that the load takes that copy as
-  its `"folders"` (`docs/llm-debugging.md`, "Loading a state in another
-  run"), without the copy's path.
+  plan. States are personal: they stay outside the repository, and
+  nothing about one goes in a committed file, a pull request, an issue
+  or a comment. A state saved during play mounts C: from `$W/c`, which
+  goes with `$W`, and doesn't hold what the game wrote there: keep one
+  only with a copy of C: as it was at the save, and name it with the
+  build that saved it. A private note next to it says that the load
+  takes that copy as its `"folders"` (`docs/llm-debugging.md`, "Loading
+  a state in another run").
 - If the game isn't in the list, or reaches rows it isn't in yet, add
   it to each such row with the figure that shows it and why it fits,
   and add its scene to "Fixture scenes". The figure is a count over a

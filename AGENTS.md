@@ -550,11 +550,13 @@ fine.
 
 - A runner takes the emulator, the installed program, the output folder
   and every other file that isn't committed (disc images, ROMs, sound
-  fonts, states) as arguments or environment variables that its
-  docstring names. None defaults to a path on somebody's machine. When
-  one that the scene needs is missing, the runner stops and names it. It
-  checks the files against the hashes of the release, which it reads
-  from the program's folder, before the run, and stops if they differ.
+  fonts) as arguments or environment variables that its docstring
+  names. None defaults to a path on somebody's machine. When one that
+  the scene needs is missing, the runner stops and names it. It checks
+  the files against the hashes of the release, which it reads from the
+  program's folder, before the run, and stops if they differ. It can
+  take a state as an optional argument, but records nothing about it in
+  a committed file.
 - The committed configuration names no host folder or file. The runner
   writes a copy of it into the output folder, with the drives
   (`[drives]`) and other files of its arguments added, and starts the
@@ -614,12 +616,17 @@ in it. Put the license's name and source in the README, and its text
 next to the files if it asks for that. If it isn't clear that a file may
 be committed, leave it out and ask a maintainer.
 
-What can't be committed stays outside the repository, with the
-installed program. A state there is named `<scene>@<short sha>.state`
-for the build that saved it. It only saves time: the committed plan has
-to reach the scene without it. A scene that needs such a file and can't
-be reached without it isn't repeatable elsewhere. The README says so,
-and gives the file's SHA-256 and how it was made.
+What can't be committed stays outside the repository.
+
+**Save states are personal, so nothing about one is public.** No
+committed file, commit message, pull request, issue or comment gives a
+state's name, size, hash, build, path or storage location, or those of
+the files saved with it. Keep them in private notes. A state only saves
+time. A scene goes in `fixtures/` only with a plan that reaches it
+without one. Until there is such a plan, describe the place in the
+program and say that it has no plan yet. Evidence from a run that
+started from a state gives the scene, its settings and the builds that
+were compared, and says that each build started from a saved scene.
 
 Builds aren't committed. The description gives the commit, the patch,
 the build command and the SHA-256 of the program that was run, so that
@@ -650,9 +657,8 @@ Before a pull request that adds or changes a scene is marked ready:
 
 Before a work folder or a state is deleted, check that each scene used
 as evidence can be made again from what is committed. If it can't,
-commit what is missing first, or keep the file, and say in the
-fixture's README where it is in general terms, such as "with the
-installed program".
+commit what is missing first, or keep the file. Where a kept file is
+goes in private notes.
 
 ## Several agents on one machine
 
