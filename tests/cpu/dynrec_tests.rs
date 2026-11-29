@@ -8707,32 +8707,44 @@ fn x87_code_after_mmx_without_emms_goes_through_one_handler() {
     assert_handled_only(&b, &[(iced_x86::Mnemonic::Fninit, 100), (iced_x86::Mnemonic::Fst, 100)]);
 }
 
+/// Write an environment at DATA + 100h: control 037Fh, TOP 0, every tag
+/// valid.
+fn write_valid_env(rig: &mut Rig) {
+    rig.write32(DATA + 0x100, 0x037F);
+    rig.write32(DATA + 0x104, 0);
+    rig.write32(DATA + 0x108, 0);
+}
+
 #[test]
 fn fldenv_makes_registers_valid_that_mmx_wrote_before_emms() {
     for fast in [false, true] {
-        let b = mmx_x87_loop(
-            fast,
-            |rig| {
-                // Control 037Fh, TOP 0, every tag valid.
-                rig.write32(DATA + 0x100, 0x037F);
-                rig.write32(DATA + 0x104, 0);
-                rig.write32(DATA + 0x108, 0);
-            },
-            |a| {
-                a.movq(mm0, qword_ptr(esi))?;
-                a.movq(mm1, qword_ptr(esi + 8))?;
-                a.emms()?;
-                a.fldenv(ptr(DATA + 0x100))?;
-                a.fst(qword_ptr(edi))?;
-                a.db(&[0xD9, 0xC9])?;
-                a.fst(qword_ptr(edi + 8))
-            },
-        );
+        let b = mmx_x87_loop(fast, write_valid_env, |a| {
+            a.movq(mm0, qword_ptr(esi))?;
+            a.movq(mm1, qword_ptr(esi + 8))?;
+            a.emms()?;
+            a.fldenv(ptr(DATA + 0x100))?;
+            a.fst(qword_ptr(edi))?;
+            a.db(&[0xD9, 0xC9])?;
+            a.fst(qword_ptr(edi + 8))
+        });
         for (i, v) in MMX_NANS.into_iter().enumerate() {
             let stored = read64(&b, DATA + 0x1000 + 8 * i as u32);
             assert_eq!(stored, mmx_nan(v), "MM{i}, fast {fast}: {stored:016X}");
         }
     }
+}
+
+#[test]
+fn fldenv_makes_the_doubles_of_registers_nothing_reads() {
+    // No x87 instruction reads MM0 and MM1, so nothing the guest stores
+    // shows a missing double. `State::of` checks for one, and the last
+    // comparison is after the last pass's FLDENV.
+    mmx_x87_loop(false, write_valid_env, |a| {
+        a.movq(mm0, qword_ptr(esi))?;
+        a.movq(mm1, qword_ptr(esi + 8))?;
+        a.emms()?;
+        a.fldenv(ptr(DATA + 0x100))
+    });
 }
 
 #[test]
