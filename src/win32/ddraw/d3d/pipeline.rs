@@ -590,6 +590,9 @@ pub struct Setup {
     /// D3DWRAPCOORD_ bits: a coordinate with its bit goes the shorter
     /// way round between a primitive's vertices (`wrap`).
     pub wrap: [u8; 8],
+    /// OpenGL's polygon offset as far as the vertices get it
+    /// (`Drawn::depth_offset`, `polygon`).
+    pub depth_offset: [f32; 2],
 }
 
 impl Default for Setup {
@@ -614,6 +617,7 @@ impl Default for Setup {
             screen_stages: SCREEN_STAGES,
             blend: None,
             wrap: [0; 8],
+            depth_offset: [0.0; 2],
         }
     }
 }
@@ -1925,6 +1929,41 @@ pub fn tl_inside(setup: &Setup) -> impl FnMut([f32; 3]) -> bool {
     }
 }
 
+/// The steepest change of depth from one pixel to the next of the
+/// polygon `screens`: the larger of those along x and along y
+/// (OpenGL 1.3, section 3.5.5, formula 3.6). Of the triangles the
+/// polygon is drawn as, the largest gives it, since rounding moves its
+/// slope the least. A polygon with no area has no slope.
+fn depth_slope(screens: &[ScreenVertex]) -> f64 {
+    let mut largest = (0.0, 0.0);
+    for pair in screens[1..].windows(2) {
+        let from = |v: &ScreenVertex| {
+            let d = |a: f32, b: f32| f64::from(a) - f64::from(b);
+            let first = &screens[0];
+            [d(v.x, first.x), d(v.y, first.y), d(v.z, first.z)]
+        };
+        let ([ax, ay, az], [bx, by, bz]) = (from(&pair[0]), from(&pair[1]));
+        let area = (ax * by - bx * ay).abs();
+        if area > largest.0 {
+            let along_x = (az * by - bz * ay).abs() / area;
+            let along_y = (bz * ax - az * bx).abs() / area;
+            largest = (area, along_x.max(along_y));
+        }
+    }
+    largest.1
+}
+
+/// Add OpenGL's polygon offset `offset` (`Setup::depth_offset`) to the
+/// depths of the polygon `screens`. The depths stay in 0 to 1, so
+/// a polygon moved past the range is drawn at its end.
+fn offset_depths(offset: [f32; 2], screens: &mut [ScreenVertex]) {
+    let [factor, constant] = offset.map(f64::from);
+    let by = factor * depth_slope(screens) + constant;
+    for v in screens {
+        v.z = (f64::from(v.z) + by).clamp(0.0, 1.0) as f32;
+    }
+}
+
 /// Draw the clipped polygon `poly` of a triangle, as the fill mode says,
 /// unless it is culled.
 fn polygon(
@@ -1937,23 +1976,27 @@ fn polygon(
         return;
     }
     let mut kept = [ScreenVertex::default(); MAX_POLYGON];
-    let spilled: Vec<ScreenVertex>;
+    let mut spilled: Vec<ScreenVertex>;
     let screens = if poly.len() <= MAX_POLYGON {
         for (s, (v, _)) in kept.iter_mut().zip(poly) {
             *s = screen(setup, v);
         }
-        &kept[..poly.len()]
+        &mut kept[..poly.len()]
     } else {
         spilled = poly.iter().map(|(v, _)| screen(setup, v)).collect();
-        &spilled[..]
+        &mut spilled[..]
     };
     let area = area(screens.len(), |i| (screens[i].x, screens[i].y));
     if culled(setup.cull, area) {
         return;
     }
+    // A factor of 0 leaves only whole steps, which the card adds.
+    if setup.depth_offset[0] != 0.0 {
+        offset_depths(setup.depth_offset, screens);
+    }
     match setup.fill {
         FILL_POINT => {
-            for v in screens {
+            for v in screens.iter() {
                 raster.point(v);
                 drawn.points += 1;
             }
@@ -2133,6 +2176,124 @@ mod tests {
             }
         );
         assert_eq!(setup.coords[2], Coord::set(2));
+    }
+
+    /// A polygon on the screen, of each corner's x, y and depth.
+    fn on_screen(corners: &[[f32; 3]]) -> Vec<ScreenVertex> {
+        let place = |&[x, y, z]: &[f32; 3]| ScreenVertex {
+            x,
+            y,
+            z,
+            ..ScreenVertex::default()
+        };
+        corners.iter().map(place).collect()
+    }
+
+    #[test]
+    fn a_polygons_depth_slope_is_the_larger_change_along_x_or_y() {
+        // A 64th of the range to a pixel along x and a 128th along y,
+        // and the same turned round and the other way about.
+        let (a, b) = (1.0 / 64.0, 1.0 / 128.0);
+        for (dx, dy) in [(a, b), (b, a), (-a, b), (b, -a), (-a, -b)] {
+            let at = |x: f32, y: f32| [x, y, 0.5 + x * dx + y * dy];
+            let triangle = [at(0.0, 0.0), at(4.0, 0.0), at(0.0, 8.0)];
+            assert_eq!(depth_slope(&on_screen(&triangle)), 1.0 / 64.0);
+            let turned = [at(0.0, 8.0), at(4.0, 0.0), at(0.0, 0.0)];
+            assert_eq!(depth_slope(&on_screen(&turned)), 1.0 / 64.0);
+        }
+        // A flat one, and ones with no area or with a corner that is
+        // nowhere, have none.
+        for none in [
+            [[0.0, 0.0, 0.5], [4.0, 0.0, 0.5], [0.0, 8.0, 0.5]],
+            [[0.0, 0.0, 0.0], [4.0, 4.0, 0.5], [8.0, 8.0, 1.0]],
+            [[0.0, 0.0, 0.0], [f32::NAN, 4.0, 0.5], [0.0, 8.0, 1.0]],
+        ] {
+            assert_eq!(depth_slope(&on_screen(&none)), 0.0);
+        }
+        // Of the triangles a polygon is drawn as, the largest counts:
+        // the first here is a sliver with a steeper slope.
+        let fan = [
+            [0.0, 0.0, 0.0],
+            [8.0, 0.0, 0.0],
+            [8.0, 0.0625, 0.25],
+            [0.0, 8.0, 0.125],
+        ];
+        // Along x, (0.25 * 8 - 0.125 * 0.0625) / (8 * 8) a pixel, and
+        // along y a 64th.
+        assert_eq!(depth_slope(&on_screen(&fan)), (2.0 - 0.125 * 0.0625) / 64.0);
+    }
+
+    #[test]
+    fn a_polygons_vertices_get_the_whole_offset_and_then_the_limit() {
+        // Ten steps of a 16-bit buffer to a pixel, up to the far end
+        // and down to the near one.
+        let step = 1.0 / 65535.0;
+        let offset = |factor: f32, units: f32, depths: [f32; 3]| {
+            let mut v = on_screen(&[
+                [0.0, 0.0, depths[0] * step],
+                [10.0, 0.0, depths[1] * step],
+                [0.0, 10.0, depths[2] * step],
+            ]);
+            offset_depths([factor, units * step], &mut v);
+            let steps = |v: &ScreenVertex| (f64::from(v.z) * 65535.0 * 16.0).round() / 16.0;
+            v.iter().map(steps).collect::<Vec<_>>()
+        };
+        let (far, near) = ([65435.0, 65535.0, 65435.0], [100.0, 0.0, 100.0]);
+        // 10 - 8 is 2 steps away, and -10 + 8 is 2 nearer. Limited
+        // before the units are added, the corner at the end would be
+        // 8 steps from it.
+        assert_eq!(offset(1.0, -8.0, far), [65437.0, 65535.0, 65437.0]);
+        assert_eq!(offset(-1.0, 8.0, near), [98.0, 0.0, 98.0]);
+        assert_eq!(offset(1.0, 0.0, near), [110.0, 10.0, 110.0]);
+        assert_eq!(offset(-1.0, 0.0, far), [65425.0, 65525.0, 65425.0]);
+        // Past all of the range, every corner is at its end.
+        assert_eq!(offset(f32::MAX, -8.0, near), [65535.0; 3]);
+        assert_eq!(offset(f32::MIN, 8.0, far), [0.0; 3]);
+    }
+
+    /// A factor puts the offset on the vertices of filled polygons and
+    /// of those drawn as lines or points. Without one, nothing moves.
+    #[test]
+    fn a_polygon_gets_its_depth_offset_in_every_fill_mode() {
+        let drawn = |fill: u32, offset: [f32; 2]| {
+            let mut raster = Recorder::default();
+            let setup = Setup {
+                fill,
+                depth_offset: offset,
+                ..Setup::default()
+            };
+            let at = |x: f32, y: f32| ScreenVertex {
+                x,
+                y,
+                z: 0.25 + x / 64.0,
+                ..ScreenVertex::default()
+            };
+            let poly: Vec<(Processed, bool)> = [at(0.0, 0.0), at(8.0, 0.0), at(0.0, 8.0)]
+                .iter()
+                .map(|v| {
+                    let p = Processed {
+                        clip: [v.x, v.y, v.z, 1.0],
+                        tl: true,
+                        ..Processed::default()
+                    };
+                    (p, true)
+                })
+                .collect();
+            polygon(&setup, &poly, &mut raster, &mut Drawn::default());
+            let triangles = raster.triangles.iter().flatten();
+            let lines = raster.lines.iter().flatten();
+            let all = triangles.chain(lines).chain(&raster.points);
+            all.map(|v| v.z - v.x / 64.0).collect::<Vec<_>>()
+        };
+        for fill in [FILL_POINT, FILL_WIREFRAME, 3] {
+            let moved = drawn(fill, [2.0, 0.0]);
+            assert!(moved.len() >= 3);
+            assert!(moved.iter().all(|&z| z == 0.25 + 2.0 / 64.0), "{moved:?}");
+            let both = drawn(fill, [2.0, -0.0625]);
+            assert!(both.iter().all(|&z| z == 0.25 - 2.0 / 64.0), "{both:?}");
+            let none = drawn(fill, [0.0, 0.0]);
+            assert!(none.iter().all(|&z| z == 0.25), "{none:?}");
+        }
     }
 
     fn near(a: f32, b: f32) -> bool {

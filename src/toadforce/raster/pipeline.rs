@@ -175,8 +175,10 @@ pub struct Values {
     pub fog_start: f32,
     pub fog_end: f32,
     pub fog_density: f32,
-    /// What is taken from a fragment's depth value.
-    pub z_bias: u32,
+    /// What is taken from a fragment's depth value, in whole steps of
+    /// the depth buffer where a depth pixel has them: `ZBIAS` less
+    /// `DEPTHBIAS`. It is below 0 for what is added.
+    pub z_bias: i64,
     pub stencil_ref: u32,
     pub stencil_mask: u32,
     pub stencil_write: u32,
@@ -202,6 +204,9 @@ pub struct Shape {
     pub point_min: f32,
     pub point_max: f32,
     pub point_sprite: bool,
+    /// `SLOPESCALEDEPTHBIAS`, which only filled triangles take
+    /// (`Prim::z_offset`).
+    pub slope: f32,
 }
 
 /// What a slot's coordinates are: where they come from, and the
@@ -253,6 +258,17 @@ pub struct DrawState {
     /// thread.
     pub serial: bool,
     pub program: HostProgram,
+}
+
+impl DrawState {
+    /// Whether a fragment's depth can do more than come nearer by
+    /// `ZBIAS`: it has a slope, or whole steps that move it away or
+    /// that 32 bits don't hold. Most draws don't, and the spans of
+    /// those take `z_bias` from the depth and nothing else
+    /// (`span::Ctx::row`).
+    pub fn offsets_depth(&self) -> bool {
+        self.shape.slope != 0.0 || u32::try_from(self.values.z_bias).is_err()
+    }
 }
 
 /// Which of its programs a host draws a state with, kept beside the
@@ -705,6 +721,14 @@ pub fn lower(l: &Level1) -> Result<DrawState, Error> {
         steps.push(Step::Write { blend, mask });
     }
 
+    // Where the depth is in a depth pixel, and its largest value.
+    let (shift, deepest) = match depth_format {
+        Some(Format::D16) => (0, 0xFFFF),
+        _ => (8, 0xFF_FFFF),
+    };
+    let depth_bias = f64::from(l.state_f(RS_DEPTHBIAS)) * f64::from(deepest);
+    let deepest = i64::from(deepest);
+    let depth_bias = (depth_bias.round() as i64).clamp(-deepest, deepest);
     let mut values = Values {
         factor: texel::from_word(l.state(RS_TEXTUREFACTOR)),
         alpha_ref: l.state(RS_ALPHAREF) & 0xFF,
@@ -712,12 +736,7 @@ pub fn lower(l: &Level1) -> Result<DrawState, Error> {
         fog_start: l.state_f(RS_FOGSTART),
         fog_end: l.state_f(RS_FOGEND),
         fog_density: l.state_f(RS_FOGDENSITY),
-        z_bias: l.state(RS_ZBIAS)
-            << if depth_format == Some(Format::D16) {
-                0
-            } else {
-                8
-            },
+        z_bias: (i64::from(l.state(RS_ZBIAS)) - depth_bias) << shift,
         stencil_ref: l.state(RS_STENCILREF) & 0xFF,
         stencil_mask: l.state(RS_STENCILMASK) & 0xFF,
         stencil_write: l.state(RS_STENCILWRITEMASK) & 0xFF,
@@ -788,6 +807,7 @@ pub fn lower(l: &Level1) -> Result<DrawState, Error> {
             point_min: size(RS_POINTSIZE_MIN),
             point_max: size(RS_POINTSIZE_MAX),
             point_sprite: on(RS_POINTSPRITEENABLE),
+            slope: l.state_f(RS_SLOPESCALEDEPTHBIAS),
         },
         specular,
         serial,

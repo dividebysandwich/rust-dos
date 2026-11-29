@@ -760,6 +760,199 @@ fn depth_tests_and_the_bias_agree() {
     }
 }
 
+/// The depth offset's two states, in software and on the host, for
+/// screen vertices and for those the card transforms, against the
+/// specification's values. A 16-bit step is 256 of a 24-bit buffer's
+/// here, so the numbers below are 16-bit steps in both.
+///
+/// The starts are whole steps or a quarter of one above, away from where
+/// rounding changes the depth. The host may be off by `CLOSE`'s one
+/// step. A 32-bit float rounds a vertex's depth by up to half a step of
+/// a 24-bit buffer, and the slope and the planes are worked out from
+/// those, so there the test lets either renderer be off by 2 steps, of
+/// the 256 or more each case that isn't 0 moves. The 2 steps are an
+/// estimate, made before any run, and no bound that was worked out. The
+/// depth always has to move the way the offset says.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn depth_offsets_move_depth_as_specified() {
+    bench!(bench, "toadforce depth offset");
+    // SAFETY: the bench's context is current.
+    let renderer = unsafe { bench.gl.get_parameter_string(glow::RENDERER) };
+    println!("the host's renderer: {renderer}");
+    let mut wrong = Vec::new();
+    for format in [Format::D16, Format::D24S8, Format::D24X8] {
+        let (deepest, unit, shift, rounding) = match format {
+            Format::D16 => (65535.0f64, 1.0, 0, 0.0),
+            _ => (16_777_215.0, 256.0, 8, 2.0),
+        };
+        let middle = 20000.25 * unit;
+        let far = deepest - 100.0 * unit;
+        let near = 100.0 * unit;
+        // The depth at the corner and its change for each pixel to the
+        // right and down, and then the factor and the steps.
+        let mut cases = vec![
+            // To both ends: 10 - 8 and 30 - 28 move 2 steps away, and
+            // their mirrors 2 nearer. With the first of the two limited
+            // before the second is added, the depths near the end
+            // would move the wrong way.
+            ([far, 10.0, 0.0], 1.0, -8.0),
+            ([far, 10.0, 0.0], 3.0, -28.0),
+            ([near, -10.0, 0.0], -1.0, 8.0),
+            ([near, -10.0, 0.0], -3.0, 28.0),
+            // Past the ends, which stop it.
+            ([far, 10.0, 0.0], 3.0, 0.0),
+            ([near, -10.0, 0.0], -3.0, 0.0),
+            ([far, 10.0, 0.0], 0.0, 30.0),
+            ([near, -10.0, 0.0], 0.0, -30.0),
+            // A diagonal slope, whose steepest change may be anything
+            // from the larger of the two changes to their length.
+            ([middle, 10.0, 10.0], 4.0, 0.0),
+            ([middle, 10.0, -10.0], -4.0, 0.0),
+            ([middle, 6.0, 8.0], 4.0, -8.0),
+        ];
+        for slope in [[0.0, 0.0], [10.0, 0.0], [-10.0, 0.0], [0.0, 10.0]] {
+            for (factor, steps) in [
+                (0.0, 1.0),
+                (0.0, -1.0),
+                (0.0, 40.0),
+                (0.0, -40.0),
+                (0.0, 32767.0),
+                (2.0, 0.0),
+                (-2.0, 0.0),
+                (1.0, 1.0),
+                (-1.0, -1.0),
+                (1.0, -8.0),
+                (-1.0, 8.0),
+            ] {
+                cases.push(([middle, slope[0], slope[1]], factor, steps));
+            }
+        }
+        for ([start, dx, dy], factor, steps) in cases {
+            let (dx, dy, steps) = (dx * unit, dy * unit, steps * unit);
+            let at = |x: f64, y: f64| start + dx * x + dy * y;
+            for (transformed, hosted) in
+                [(false, false), (true, false), (false, true), (true, true)]
+            {
+                let mut rig = Rig::new(Format::X8R8G8B8, Some(format));
+                if hosted {
+                    rig.card.set_host(Some(bench.host()), &mut rig.memory);
+                }
+                // Neither end of the range, so that a depth not written
+                // is seen.
+                rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 0.5, 0, &[]);
+                rig.states(&[
+                    (RS_LIGHTING, 0),
+                    (RS_ZENABLE, 1),
+                    (RS_ZFUNC, 8),
+                    (RS_SLOPESCALEDEPTHBIAS, (factor as f32).to_bits()),
+                    (RS_DEPTHBIAS, ((steps / deepest) as f32).to_bits()),
+                ]);
+                let corners = [(0.0, 0.0), (10.0, 0.0), (0.0, 10.0)];
+                let z = |(x, y): (f64, f64)| (at(x, y) / deepest) as f32;
+                if transformed {
+                    // The viewport is all of the target, and every
+                    // matrix the identity.
+                    let half = f64::from(SIZE) / 2.0;
+                    let place = |x: f64, y: f64| [(x / half - 1.0) as f32, (1.0 - y / half) as f32];
+                    let vertex = |c: (f64, f64)| {
+                        let [x, y] = place(c.0, c.1);
+                        unlit([x, y, z(c)], 0xFFFF_FFFF, 0.0, 0.0)
+                    };
+                    let words = corners.map(vertex).concat();
+                    rig.run(|w| encode::draw(w, 4, FVF_UNLIT, 3, &words));
+                } else {
+                    rig.draw(&corners.map(|c| V {
+                        z: z(c),
+                        ..v(c.0 as f32, c.1 as f32, WHITE, 0.0, 0.0)
+                    }));
+                }
+                rig.card.settle(&mut rig.memory, None);
+                let name = format!(
+                    "{format:?} {}, {}: depth {start} {dx} {dy}, factor {factor}, steps {steps}",
+                    if hosted { "host" } else { "software" },
+                    if transformed { "transformed" } else { "screen" },
+                );
+                if hosted {
+                    let host = &rig.card.describe(Rig::live())["host"];
+                    assert_eq!(host["declined_draws"], 0, "{name}");
+                    let runs = &host["counts"]["transformed_runs"];
+                    assert_eq!(runs, u64::from(transformed), "{name}");
+                }
+                for (x, y) in [(5u32, 1u32), (8, 1), (2, 4)] {
+                    let bytes = format.bytes();
+                    let from = (DEPTH + (y * SIZE + x) * bytes) as usize;
+                    let mut word = [0; 4];
+                    let pixel = &rig.memory[from..from + bytes as usize];
+                    word[..bytes as usize].copy_from_slice(pixel);
+                    let got = f64::from(u32::from_le_bytes(word) >> shift);
+                    let plain = at(f64::from(x), f64::from(y));
+                    // The card's slope, and the host's largest one.
+                    let least = factor * dx.abs().max(dy.abs());
+                    let most = if hosted { factor * dx.hypot(dy) } else { least };
+                    let [a, b] = [least, most].map(|part| {
+                        let moved = plain + part + steps;
+                        moved.round().clamp(0.0, deepest)
+                    });
+                    let host = if hosted { f64::from(CLOSE.depth) } else { 0.0 };
+                    let slack = host.max(rounding);
+                    let (low, high) = (a.min(b) - slack, a.max(b) + slack);
+                    let before = plain.round();
+                    let way = (least + steps).signum();
+                    let moves = least + steps == 0.0 || (got - before) * way > 0.0;
+                    if !(low..=high).contains(&got) || !moves {
+                        wrong.push(format!(
+                            "{name}: at ({x}, {y}) {got}, not {low} to {high}; {before} before"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
+/// A host run's slope ends with it: lines, points and triangles drawn as
+/// them have none, and nor has a triangle drawn after its state is back
+/// at 0.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn only_filled_triangles_have_a_slopes_part_on_the_host() {
+    bench!(bench, "toadforce slope");
+    bench.exact("slopes, lines and points", |rig| {
+        rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
+        rig.states(&[
+            (RS_ZENABLE, 1),
+            (RS_ZFUNC, 8),
+            (RS_DEPTHBIAS, (-3.0f32 / 65535.0).to_bits()),
+        ]);
+        // 1311 steps over 62 pixels: 21 steps a pixel.
+        let mut slope = quad(0.0, 0.0, 62.0, 0xFF40_4040, 1.0);
+        slope.iter_mut().for_each(|v| v.z = 0.3 + 0.02 * v.t[0]);
+        let sloped = |mut v: V| {
+            (v.z, v.rhw) = (0.3 + 0.02 * v.x / 64.0, 1.0);
+            v
+        };
+        for factor in [4.0f32, 0.0, -4.0] {
+            rig.states(&[(RS_SLOPESCALEDEPTHBIAS, factor.to_bits())]);
+            rig.draw(&slope);
+            draw_as(rig, 2, &line(4.0, 10.0, 60.0, 31.5).map(sloped));
+            draw_as(rig, 1, &line(40.0, 40.0, 50.0, 50.0).map(sloped));
+            for fill in [2, 1, 3] {
+                rig.states(&[(RS_FILLMODE, fill)]);
+                let mut small = quad(8.0, 34.0, 12.0, 0xFF80_8080, 1.0);
+                small.iter_mut().for_each(|v| v.z = 0.4 + 0.004 * v.t[0]);
+                rig.draw(&small);
+            }
+        }
+    });
+}
+
 /// The bound of a blend into a target of `format`: one in 255, a step
 /// of a 5-6-5 target in the host's format, and a few steps of one the
 /// host keeps in 8 bits, whose layers are rounded only when read back.

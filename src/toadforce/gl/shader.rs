@@ -77,9 +77,11 @@ pub const ATTRIBUTES_TNL: [(u32, &str); 4 + SLOTS] = [
 ///
 /// The depth bias is taken from the depth here, as a part of the
 /// buffer's range, and the host rounds the result to the buffer's
-/// steps: the steps `span.rs` takes from the rounded depth. The host's
-/// own polygon offset counts in a unit of the host's choosing, which
-/// isn't a step of a 16-bit buffer on every host.
+/// steps: the steps `span.rs` takes from the rounded depth. It is below
+/// 0 where the steps move the depth away. The host's own polygon offset
+/// counts in a unit of the host's choosing, which isn't a step of
+/// a 16-bit buffer on every host. Its factor has no unit, so a draw
+/// with a slope takes that part from it, and no units.
 pub const VERTEX: &str = "
 uniform vec2 u_scale;
 uniform float u_bias;

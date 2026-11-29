@@ -51,6 +51,8 @@ struct Log {
     /// Runs whose vertices the host was to transform (`Run::geometry`).
     /// This host draws none of their triangles.
     transformed_runs: u32,
+    /// Each run's `Run::slope`.
+    slopes: Vec<f32>,
     /// The ends of runs of commands (`submit`), and the batches drawn
     /// by the last of them.
     submits: u32,
@@ -230,6 +232,8 @@ impl Host for TestHost {
         self.log.borrow_mut().batches += 1;
         let transformed = batch.runs.iter().filter(|r| r.geometry.is_some()).count();
         self.log.borrow_mut().transformed_runs += transformed as u32;
+        let slopes = batch.runs.iter().map(|run| run.slope);
+        self.log.borrow_mut().slopes.extend(slopes);
         let surfaces: Vec<Surface> = std::iter::once(batch.target.colour)
             .chain(batch.target.depth_surface())
             .collect();
@@ -306,12 +310,20 @@ impl Host for TestHost {
                 // colours.
                 let t = t.map(|v| v.screen());
                 let v = [&t[0], &t[1], &t[2]];
-                let Some(prim) = Prim::triangle(v, &t[0], &state.shape, state.clip, sets)
-                else {
+                // The run says whether its triangles have a slope.
+                let shape = pipeline::Shape {
+                    slope: run.slope,
+                    ..state.shape
+                };
+                let Some(prim) = Prim::triangle(v, &t[0], &shape, state.clip, sets) else {
                     continue;
                 };
                 for y in prim.rows.0..prim.rows.1 {
-                    ctx.row(&prim, y, &mut chunk);
+                    if state.offsets_depth() {
+                        ctx.row::<true>(&prim, y, &mut chunk);
+                    } else {
+                        ctx.row::<false>(&prim, y, &mut chunk);
+                    }
                 }
             }
         }
@@ -1096,6 +1108,50 @@ fn the_host_gets_lines_and_points_as_the_triangles_of_their_pixels() {
     }
     assert_eq!(apart, 4, "depths that differ");
     assert!(rig.memory == software.memory);
+}
+
+/// A sloped triangle, a line, a point and the triangle again, with
+/// nothing set between them and a slope's part and steps of the depth
+/// offset on.
+fn sloped(rig: &mut Rig) {
+    rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0);
+    rig.states(&[(RS_ZENABLE, 1), (RS_ZFUNC, 8), (RS_CULLMODE, 1)]);
+    depth_offset(rig, DEPTH_FORMAT, 2.0, 5.0);
+    let error = rig.run(|w| {
+        let flat = |x: f32, y: f32| vertex_z(x, y, 0.25, 0xFFFF_FFFF, 0.0, 0.0);
+        let triangle = slope(DEPTH_FORMAT, [1000.25, 10.0, 0.0]);
+        encode::draw(w, 4, TL, 3, &triangle);
+        encode::draw(w, 2, TL, 2, &[flat(20.0, 20.0), flat(40.0, 25.0)].concat());
+        encode::draw(w, 1, TL, 1, &flat(50.0, 50.0));
+        encode::draw(w, 4, TL, 3, &triangle);
+    });
+    assert_eq!(error, 0);
+}
+
+/// The host draws lines and points as triangles, whose runs have no
+/// slope. They join no run of filled triangles.
+#[test]
+fn only_the_hosts_runs_of_filled_triangles_have_a_slope() {
+    let (rig, log) = same(takes_all, sloped);
+    assert_eq!(log.borrow().slopes, [2.0, 0.0, 2.0]);
+    // Twice 10 steps and 5. The point has the 5 alone.
+    assert_eq!(rig.depth(0, 0), 1025);
+    assert_eq!(rig.depth(50, 50), 16384 + 5);
+
+    // The triangles whose vertices the host transforms have theirs,
+    // and those the card gives it as lines or corners have none.
+    for (fill, transformed, want) in [(3, 1, 2.0), (2, 0, 0.0), (1, 0, 0.0)] {
+        let (mut rig, log) = transforming();
+        rig.states(&[(RS_LIGHTING, 0), (RS_CULLMODE, 1), (RS_FILLMODE, fill)]);
+        depth_offset(&mut rig, DEPTH_FORMAT, 2.0, 0.0);
+        let corners = [-1.0f32, 1.0, 0.5, 1.0, 1.0, 0.5, -1.0, -1.0, 0.25];
+        let words = corners.map(f32::to_bits);
+        assert_eq!(rig.run(|w| encode::draw(w, 4, 0x002, 3, &words)), 0);
+        rig.card.settle(&mut rig.memory, None);
+        let log = log.borrow();
+        assert_eq!(log.transformed_runs, transformed, "{fill}");
+        assert_eq!(log.slopes, [want], "{fill}");
+    }
 }
 
 #[test]

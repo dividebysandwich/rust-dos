@@ -84,7 +84,9 @@ pub enum Why {
     /// chooses for the whole polygon and the card for each triangle.
     Sides,
     /// Quads or polygons drawn as lines or points, without the
-    /// diagonals that cut them into triangles.
+    /// diagonals that cut them into triangles. And polygons of any
+    /// kind drawn so with a polygon offset that has a factor: the card
+    /// takes the slope of a filled triangle only.
     Edges,
 }
 
@@ -353,8 +355,9 @@ fn state(c: &Context) -> State {
 /// primitives (`draw::primitives`) of a draw, which come `per`
 /// triangles to a polygon, in a context `c` whose state the card takes
 /// (`state_of`). With `lit_before`, some of the draw's vertices were
-/// lit before it (`draw::lit_before`). An error is why the processor
-/// transforms and lights the draw.
+/// lit before it (`draw::lit_before`), and with `sloped` its polygon
+/// offset has a factor (`draw::polygon_offset`). An error is why the
+/// processor transforms and lights the draw.
 ///
 /// It looks at no primitive and no vertex: what it asks follows from
 /// the kind of primitive. A quad's two triangles (`per` 2) and a
@@ -369,13 +372,19 @@ fn state(c: &Context) -> State {
 /// rounded to a byte, a normal longer than 1 has a highlight's cosine
 /// above 1 taken for 1, and a lit vertex with a w of 0 is at its x, y
 /// and z.
-pub fn checks(c: &Context, per: usize, prims: usize, lit_before: bool) -> Result<(), Why> {
+pub fn checks(
+    c: &Context,
+    per: usize,
+    prims: usize,
+    lit_before: bool,
+    sloped: bool,
+) -> Result<(), Why> {
     let quads = per == 2;
     let polygons = quads || (per == usize::MAX && prims > 1);
     if quads && c.shade_model == GL_FLAT {
         return Err(Why::Flat);
     }
-    if polygons && c.polygon_mode != GL_FILL {
+    if (polygons || sloped) && c.polygon_mode != GL_FILL {
         return Err(Why::Edges);
     }
     if c.caps & CAP_LIGHTING == 0 {
@@ -402,14 +411,19 @@ pub fn decide(
     prims: &[super::super::ddraw::d3d::pipeline::Prim],
     raw: &[ImmVertex],
 ) -> Result<Gl, Why> {
+    use super::super::ddraw::d3d::pipeline::Prim;
     let gl = state(c)?;
-    checks(c, per, prims.len(), super::draw::lit_before(raw))?;
+    let triangles = prims.iter().any(|p| matches!(p, Prim::Triangle(..)));
+    let sloped = super::draw::polygon_offset(c, triangles).0 != 0.0;
+    let lit_before = super::draw::lit_before(raw);
+    checks(c, per, prims.len(), lit_before, sloped)?;
     Ok(gl)
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::super::ddraw::d3d::pipeline::Prim;
+    use super::super::{CAP_POLYGON_OFFSET_FILL, CAP_POLYGON_OFFSET_LINE};
     use super::*;
 
     fn context() -> Context {
@@ -585,7 +599,22 @@ mod tests {
         assert!(decide(&c, usize::MAX, &polygon, &raw).is_ok());
         c.polygon_mode = super::super::state::GL_LINE;
         assert_eq!(decide(&c, usize::MAX, &polygon, &raw), Err(Why::Edges));
-        assert!(decide(&c, 1, &[Prim::Triangle([0, 1, 2], 2, 7)], &raw).is_ok());
+        let alone = [Prim::Triangle([0, 1, 2], 2, 7)];
+        assert!(decide(&c, 1, &alone, &raw).is_ok());
+        // The card has no slope for the lines of a triangle. It has one
+        // for a filled triangle, and a polygon offset of whole steps
+        // takes none.
+        c.offset = [1.0, 2.0];
+        assert!(decide(&c, 1, &alone, &raw).is_ok());
+        c.caps |= CAP_POLYGON_OFFSET_LINE;
+        assert_eq!(decide(&c, 1, &alone, &raw), Err(Why::Edges));
+        assert!(decide(&c, 1, &[Prim::Line(0, 1, 1)], &raw).is_ok());
+        c.offset = [0.0, 2.0];
+        assert!(decide(&c, 1, &alone, &raw).is_ok());
+        c.offset = [1.0, 2.0];
+        c.caps |= CAP_POLYGON_OFFSET_FILL;
+        c.polygon_mode = GL_FILL;
+        assert!(decide(&c, 1, &alone, &raw).is_ok());
     }
 
     /// `checks` goes by the kind of primitive alone. For every kind and

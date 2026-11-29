@@ -434,6 +434,250 @@ fn rounding_drops_no_pixel_of_a_triangle_inside_the_depth_range() {
     assert!(pixels > 0);
 }
 
+/// The largest depth of `format`, and where the depth is in a pixel.
+fn deepest(format: Format) -> (u32, u32) {
+    match format {
+        Format::D16 => (0xFFFF, 0),
+        _ => (0xFF_FFFF, 8),
+    }
+}
+
+/// A rig with a depth buffer of `format` whose draws all pass and write
+/// their depth, whichever way their triangles face.
+fn depth_rig(format: Format) -> Rig {
+    let mut rig = Rig::new(Format::X8R8G8B8, Some(format));
+    rig.states(&[(RS_ZENABLE, 1), (RS_ZFUNC, 8), (RS_CULLMODE, 1)]);
+    rig
+}
+
+/// `SLOPESCALEDEPTHBIAS` of `factor`, and `DEPTHBIAS` of `steps` of
+/// a depth buffer of `format`.
+fn depth_offset(rig: &mut Rig, format: Format, factor: f32, steps: f64) {
+    let part = (steps / f64::from(deepest(format).0)) as f32;
+    rig.states(&[
+        (RS_SLOPESCALEDEPTHBIAS, factor.to_bits()),
+        (RS_DEPTHBIAS, part.to_bits()),
+    ]);
+}
+
+/// The triangle with its right angle at (0, 0) and two sides of 10, its
+/// depth `start` steps of `format` there and `dx` and `dy` more for each
+/// pixel to the right and down.
+fn slope(format: Format, [start, dx, dy]: [f64; 3]) -> Vec<u32> {
+    let at = |x: f32, y: f32| {
+        let steps = start + f64::from(x) * dx + f64::from(y) * dy;
+        let z = (steps / f64::from(deepest(format).0)) as f32;
+        vertex_z(x, y, z, 0xFF00_00AA, 0.0, 0.0)
+    };
+    [at(0.0, 0.0), at(10.0, 0.0), at(0.0, 10.0)].concat()
+}
+
+/// `DEPTHBIAS` adds whole steps after the depth is rounded, `ZBIAS`
+/// takes its own away, and the sum is limited to the buffer's range.
+#[test]
+fn a_depth_bias_adds_whole_steps_to_the_rounded_depth() {
+    for format in [Format::D16, Format::D24X8] {
+        let (max, shift) = deepest(format);
+        let mut rig = depth_rig(format);
+        let mut check = |z: f32, zbias: u32, steps: f64, want: i64| {
+            rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 1.0, 0);
+            rig.states(&[(RS_ZBIAS, zbias)]);
+            depth_offset(&mut rig, format, 0.0, steps);
+            assert_eq!(rig.draw(4, &corner(0.0, 0.0, 8.0, z, 0xFF00_00AA)), 0);
+            let depth = i64::from(rig.depth(1, 1) >> shift);
+            let name = format!("{format:?} z {z} ZBIAS {zbias} steps {steps}");
+            assert_eq!((rig.px(1, 1), depth), (0xAA, want), "{name}");
+        };
+        // Half the range is half-way between two steps and rounds up,
+        // with the bias added to what that gives.
+        let half = i64::from(max / 2 + 1);
+        for steps in [0, 1, -1, 2, -2, 17, 40, -40, 32767, -32767] {
+            let want = (half + steps).clamp(0, i64::from(max));
+            check(0.5, 0, steps as f64, want);
+            // All of both biases counts: -32767 steps with a `ZBIAS` of
+            // 16 are 32783 nearer.
+            check(0.5, 16, steps as f64, (want - 16).max(0));
+            // At the ends of the range too.
+            check(0.0, 0, steps as f64, steps.max(0));
+            check(0.0, 16, steps as f64, (steps - 16).max(0));
+            let far = i64::from(max);
+            check(1.0, 0, steps as f64, far + steps.min(0));
+            check(1.0, 16, steps as f64, (far + steps - 16).min(far));
+        }
+        // The bias is rounded to whole steps by itself, however far the
+        // depth is from one.
+        for (steps, whole) in [(0.4, 0), (0.6, 1), (-0.4, 0), (-0.6, -1), (1.6, 2)] {
+            check(0.5, 0, steps, half + whole);
+        }
+        // Any finite number is taken.
+        for (part, want) in [(f32::MAX, i64::from(max)), (f32::MIN, 0)] {
+            rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 1.0, 0);
+            rig.states(&[(RS_ZBIAS, 16), (RS_DEPTHBIAS, part.to_bits())]);
+            assert_eq!(rig.draw(4, &corner(0.0, 0.0, 8.0, 0.5, 0xFF00_00AA)), 0);
+            let depth = i64::from(rig.depth(1, 1) >> shift);
+            assert_eq!((rig.px(1, 1), depth), (0xAA, want), "{format:?} {part}");
+        }
+    }
+}
+
+/// `SLOPESCALEDEPTHBIAS` times the larger change along x or along y is
+/// added before the depth is rounded, and `DEPTHBIAS` after.
+#[test]
+fn a_slopes_part_of_the_depth_offset_is_added_before_the_rounding() {
+    for format in [Format::D16, Format::D24X8] {
+        let shift = deepest(format).1;
+        let mut rig = depth_rig(format);
+        for (dx, dy) in [(10.0, 0.0), (-10.0, 0.0), (0.0, 10.0), (3.0, -10.0)] {
+            for (factor, steps, offset) in [
+                (0.0, 0, 0.0),
+                // Ten steps a pixel, times the factor.
+                (1.0, 0, 10.0),
+                (-1.0, 0, -10.0),
+                (1.5, 0, 15.0),
+                (1.0, 1, 11.0),
+                (-1.0, -1, -11.0),
+                // Opposite signs: the sum tells the direction.
+                (1.0, -8, 2.0),
+                (-1.0, 8, -2.0),
+                (1.0, -10, 0.0),
+                (-1.0, 10, 0.0),
+                // 0.4 of a step: a depth a quarter above a step goes to
+                // the next one, and the other way it stays.
+                (0.04, 0, 0.4),
+                (-0.04, 0, -0.4),
+            ] {
+                rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 1.0, 0);
+                depth_offset(&mut rig, format, factor, f64::from(steps));
+                let depths = [1000.25, dx, dy];
+                assert_eq!(rig.draw(4, &slope(format, depths)), 0);
+                for (x, y) in [(0, 0), (4, 3), (2, 5), (8, 1)] {
+                    let z = 1000.25 + f64::from(x) * dx + f64::from(y) * dy;
+                    let want = (z + offset).round() as u32;
+                    let name = format!("{format:?} {depths:?} {factor} {steps} at {x} {y}");
+                    assert_eq!(rig.depth(x, y) >> shift, want, "{name}");
+                }
+            }
+        }
+        // A flat triangle has no slope for any factor to multiply.
+        for factor in [1.0, f32::MAX, f32::MIN] {
+            depth_offset(&mut rig, format, factor, 0.0);
+            assert_eq!(rig.draw(4, &slope(format, [1000.25, 0.0, 0.0])), 0);
+            assert_eq!(rig.depth(4, 3) >> shift, 1000, "{format:?} {factor}");
+        }
+        // A slope's part past all the range leaves the steps nothing to
+        // take back. The triangle is drawn at the end.
+        for (factor, steps, want) in [
+            (f32::MAX, -32767.0, deepest(format).0),
+            (f32::MIN, 32767.0, 0),
+        ] {
+            rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 0.5, 0);
+            depth_offset(&mut rig, format, factor, steps);
+            assert_eq!(rig.draw(4, &slope(format, [1000.25, 10.0, 0.0])), 0);
+            assert_eq!(rig.px(4, 3), 0xAA);
+            assert_eq!(rig.depth(4, 3) >> shift, want, "{format:?} {factor}");
+        }
+    }
+}
+
+/// Only the sum of the slope's part and the steps is limited. A slope's
+/// part of 3 times 10 steps and 28 steps back move each depth 2 steps.
+/// With the first limited before the second is added, the depth 10
+/// steps from the end (x 9) would move 18 steps the other way.
+#[test]
+fn only_the_whole_depth_offset_is_limited_to_the_range() {
+    let mut rig = depth_rig(Format::D16);
+    for (depths, factor, steps, by) in [
+        ([65435.0, 10.0, 0.0], 3.0, -28.0, 2),
+        ([100.0, -10.0, 0.0], -3.0, 28.0, -2),
+    ] {
+        rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 0.5, 0);
+        depth_offset(&mut rig, Format::D16, factor, steps);
+        assert_eq!(rig.draw(4, &slope(Format::D16, depths)), 0);
+        for x in [5, 7, 9] {
+            let z = depths[0] as i64 + i64::from(x) * depths[1] as i64;
+            assert_eq!(i64::from(rig.depth(x, 0)), z + by, "{depths:?} at {x}");
+        }
+    }
+    // Past an end, the triangle is drawn at the end: ten steps to go,
+    // and a slope's part of 30.
+    for (depths, factor, want) in [
+        ([65435.0, 10.0, 0.0], 3.0, 0xFFFF),
+        ([100.0, -10.0, 0.0], -3.0, 0),
+    ] {
+        rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 0.5, 0);
+        depth_offset(&mut rig, Format::D16, factor, 0.0);
+        assert_eq!(rig.draw(4, &slope(Format::D16, depths)), 0);
+        assert_eq!((rig.px(9, 0), rig.depth(9, 0)), (0xAA, want));
+    }
+}
+
+/// The depth test's range goes by the depth without the offset: the
+/// offset brings no pixel into the range and takes none out of it.
+#[test]
+fn a_depth_offset_leaves_the_pixels_in_the_depth_range_as_they_are() {
+    let mut rig = depth_rig(Format::D16);
+    // Depth from -1 on the left to 3 on the right: 0 in column 8 and 1
+    // in column 16, with an eighth of the range to a pixel.
+    let v = |x: f32, y: f32| vertex_z(x, y, x / 8.0 - 1.0, 0xFF00_00AA, 0.0, 0.0);
+    let triangle = [v(0.0, 0.0), v(32.0, 0.0), v(0.0, 32.0)].concat();
+    for (factor, part) in [(0.0, 0.0), (2.0, 0.0), (-2.0, 0.0), (0.0, 0.5), (0.0, -0.5)] {
+        rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 1.0, 0);
+        depth_offset(&mut rig, Format::D16, factor, part * 65535.0);
+        assert_eq!(rig.draw(4, &triangle), 0);
+        for x in 0..32 {
+            let inside = (8..=16).contains(&x);
+            assert_eq!(rig.px(x, 0) != 0, inside, "{factor} {part} at {x}");
+        }
+    }
+}
+
+/// Lines and points have no slope, nor has a triangle drawn as them.
+/// The whole steps move them as they move a filled triangle.
+#[test]
+fn only_filled_triangles_have_a_slopes_part() {
+    let triangle = slope(Format::D16, [1000.25, 10.0, 0.0]);
+    for (primitive, fill) in [(1, 3), (2, 3), (4, 1), (4, 2), (4, 3)] {
+        let drawn = |factor: f32, steps: f64| {
+            let mut rig = depth_rig(Format::D16);
+            rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 1.0, 0);
+            rig.states(&[(RS_FILLMODE, fill)]);
+            depth_offset(&mut rig, Format::D16, factor, steps);
+            // A line takes two vertices.
+            let words = if primitive == 2 { 16 } else { 24 };
+            assert_eq!(rig.draw(primitive, &triangle[..words]), 0);
+            let pixels = rig.drawn(0);
+            assert!(!pixels.is_empty());
+            let depths = pixels.iter().map(|&(x, y)| rig.depth(x, y));
+            (depths.collect::<Vec<_>>(), pixels)
+        };
+        let (plain, pixels) = drawn(0.0, 0.0);
+        for (factor, steps, by) in [(1.0, 0, 10), (0.0, 7, 7), (1.0, 7, 17)] {
+            let filled = fill == 3 && primitive == 4;
+            let by = if filled { by } else { steps };
+            let (moved, same) = drawn(factor, f64::from(steps));
+            let want: Vec<u32> = plain.iter().map(|d| d + by as u32).collect();
+            let name = format!("primitive {primitive} fill {fill}: {factor} {steps}");
+            assert_eq!((moved, same), (want, pixels.clone()), "{name}");
+        }
+    }
+}
+
+/// Both states take finite numbers only. One refused leaves the state
+/// as it was.
+#[test]
+fn a_depth_offset_that_is_no_finite_number_is_refused() {
+    let mut rig = depth_rig(Format::D16);
+    depth_offset(&mut rig, Format::D16, 1.0, 5.0);
+    for state in [RS_SLOPESCALEDEPTHBIAS, RS_DEPTHBIAS] {
+        for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let error = rig.run(|w| encode::render_state(w, &[(state, value.to_bits())]));
+            assert_eq!(error, BAD_VALUE, "{state} {value}");
+        }
+    }
+    assert_eq!(rig.draw(4, &slope(Format::D16, [1000.25, 10.0, 0.0])), 0);
+    assert_eq!(rig.depth(0, 0), 1015);
+}
+
 #[test]
 fn a_fragment_the_alpha_test_drops_writes_no_depth() {
     let mut rig = Rig::new(Format::X8R8G8B8, Some(Format::D24X8));

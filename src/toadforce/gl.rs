@@ -848,6 +848,7 @@ impl ToadForceGl {
                     point_min: 1.0,
                     point_max: 1.0,
                     point_sprite: false,
+                    slope: 0.0,
                 },
                 specular: false,
                 serial: false,
@@ -882,6 +883,7 @@ impl ToadForceGl {
                     state: state(blend),
                     vertices: 0..3,
                     geometry: None,
+                    slope: 0.0,
                 }];
                 let batch = Batch {
                     target,
@@ -935,6 +937,7 @@ impl ToadForceGl {
             state: Arc::new(hidden),
             vertices: 0..3,
             geometry: None,
+            slope: 0.0,
         }];
         let batch = Batch {
             target,
@@ -1022,6 +1025,7 @@ impl ToadForceGl {
             gl.enable(glow::DITHER);
             for state in [
                 glow::DEPTH_CLAMP,
+                glow::POLYGON_OFFSET_FILL,
                 glow::DEPTH_TEST,
                 glow::STENCIL_TEST,
                 glow::BLEND,
@@ -2586,6 +2590,9 @@ impl Host for ToadForceGl {
             }
             let gl = Rc::clone(&self.gl);
             gl.viewport(0, 0, colour.width as i32, colour.height as i32);
+            // A panic between a run's offset and its end skips `leave`,
+            // and translated code may draw again before it stops.
+            gl.disable(glow::POLYGON_OFFSET_FILL);
             // Every run's vertices in one buffer.
             let mut bytes = std::mem::take(&mut self.vertex_bytes);
             bytes.clear();
@@ -2678,12 +2685,23 @@ impl Host for ToadForceGl {
                     .any(|step| matches!(step, Step::Write { blend: None, .. }));
                 let pack = plain && colour.format == Format::R5G6B5;
                 Self::uniforms(&gl, &program.uniforms, state, pack);
+                // The slope's part of the depth offset is the host's.
+                // The whole steps are the vertex shader's (`VERTEX`).
+                let sloped = run.slope != 0.0;
+                if sloped {
+                    gl.enable(glow::POLYGON_OFFSET_FILL);
+                    gl.polygon_offset(run.slope, 0.0);
+                }
                 match geometry {
                     Some(geometry) => {
                         self.transformed += 1;
                         self.draw_geometry(&program.uniforms, &state.shape, geometry);
                     }
                     None => gl.draw_arrays(glow::TRIANGLES, first, count),
+                }
+                if sloped {
+                    gl.polygon_offset(0.0, 0.0);
+                    gl.disable(glow::POLYGON_OFFSET_FILL);
                 }
             }
             self.slots = slots;

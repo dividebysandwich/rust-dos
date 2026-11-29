@@ -213,6 +213,25 @@ impl Queue<'_> {
             }
         }
     }
+
+    /// How many primitives are queued for the software renderer.
+    fn queued(&self) -> usize {
+        match self {
+            Queue::Software(prims) => prims.len(),
+            Queue::Host(..) => 0,
+        }
+    }
+
+    /// Give the primitives queued for the software renderer after the
+    /// first `queued` the depth offset `offset`. The host works out its
+    /// own.
+    fn offset(&mut self, queued: usize, offset: f32) {
+        if let Queue::Software(prims) = self {
+            for prim in &mut prims[queued..] {
+                prim.z_offset = offset;
+            }
+        }
+    }
 }
 
 /// A texture coordinate of a primitive's vertex as cylindrical
@@ -427,6 +446,25 @@ fn add_range(ranges: &mut Vec<(u32, u32)>, (first, end): (u32, u32)) {
 fn overlaps_any(ranges: &[(u32, u32)], (first, end): (u32, u32)) -> bool {
     let at = ranges.partition_point(|r| r.1 <= first);
     ranges.get(at).is_some_and(|r| r.0 < end && first < end)
+}
+
+/// Draw the rows of `prims` that share `share` of `shares` owns.
+/// `OFFSET` is as `span::Ctx::row` has it.
+fn rows<const OFFSET: bool>(
+    ctx: &span::Ctx,
+    prims: &[Prim],
+    share: usize,
+    shares: usize,
+    chunk: &mut span::Chunk,
+) {
+    for prim in prims {
+        // The first of the primitive's rows this share owns.
+        let (top, bottom) = prim.rows;
+        let skip = (share as i32 - top).rem_euclid(shares as i32);
+        for y in (top + skip..bottom).step_by(shares) {
+            ctx.row::<OFFSET>(prim, y, chunk);
+        }
+    }
 }
 
 // A copy of a card draws as the card does, and has nothing queued.
@@ -659,10 +697,13 @@ impl Renderer {
         let colour = state.target.colour;
         if hosted {
             let vertices = first..self.host_vertices.len();
+            // The triangles of points and of lines have no slope.
+            let slope = if plain { shape.slope } else { 0.0 };
             let run = gpu::Run {
                 state,
                 vertices,
                 geometry: None,
+                slope,
             };
             if run.vertices.is_empty() {
                 return Ok(None);
@@ -673,6 +714,7 @@ impl Renderer {
             match self.host_runs.last_mut() {
                 Some(last)
                     if last.geometry.is_none()
+                        && last.slope == run.slope
                         && (Arc::ptr_eq(&last.state, &run.state) || *last.state == *run.state) =>
                 {
                     last.vertices.end = run.vertices.end;
@@ -773,8 +815,10 @@ impl Renderer {
             }
             _ => {
                 note_reads(&mut self.reads, &state);
+                let slope = state.shape.slope;
                 self.host_runs.push(gpu::Run {
                     state,
+                    slope,
                     vertices: 0..0,
                     geometry: Some(gpu::Geometry {
                         transform,
@@ -953,7 +997,13 @@ impl Renderer {
                 for (corner, v) in corners.iter_mut().zip(cut.corners()) {
                     *corner = setup.project(v);
                 }
+                let queued = queue.queued();
                 polygon(&mut queue, &corners[..n], cut.outline(), &provoking, state, sets);
+                // What is left has the slope of the whole triangle.
+                // Rounding would move that of a narrow piece.
+                if shape.slope != 0.0 && !matches!(shape.fill, 1 | 2) {
+                    queue.offset(queued, setup::slope_offset(shape, setup.steepest(t)));
+                }
             }
         });
     }
@@ -1011,14 +1061,11 @@ impl Renderer {
             let mut chunk = span::Chunk::new();
             for run in runs {
                 let ctx = span::Ctx::new(mem, &run.state);
-                for prim in &prims[run.prims.clone()] {
-                    // The first of the primitive's rows this share
-                    // owns.
-                    let (top, bottom) = prim.rows;
-                    let skip = (share as i32 - top).rem_euclid(shares as i32);
-                    for y in (top + skip..bottom).step_by(shares) {
-                        ctx.row(prim, y, &mut chunk);
-                    }
+                let prims = &prims[run.prims.clone()];
+                if run.state.offsets_depth() {
+                    rows::<true>(&ctx, prims, share, shares, &mut chunk);
+                } else {
+                    rows::<false>(&ctx, prims, share, shares, &mut chunk);
                 }
             }
         };

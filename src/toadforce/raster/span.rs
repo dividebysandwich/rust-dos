@@ -81,21 +81,24 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// Draw the pixels of `p` in row `y`.
-    pub fn row(&self, p: &Prim, y: i32, chunk: &mut Chunk) {
+    /// Draw the pixels of `p` in row `y`, with `OFFSET` the value of
+    /// `DrawState::offsets_depth`. A caller asks for it once for a run
+    /// of primitives, so the pixels of a run without an offset have
+    /// nothing to ask.
+    pub fn row<const OFFSET: bool>(&self, p: &Prim, y: i32, chunk: &mut Chunk) {
         let Some((first, end)) = p.span(y) else {
             return;
         };
         let mut x = first;
         while x < end {
             let n = ((end - x) as usize).min(N);
-            self.chunk(p, x, y, n, chunk);
+            self.chunk::<OFFSET>(p, x, y, n, chunk);
             x += n as i32;
         }
     }
 
     /// Draw the `n` pixels of `p` from (`x`, `y`) to the right.
-    fn chunk(&self, p: &Prim, x: i32, y: i32, n: usize, c: &mut Chunk) {
+    fn chunk<const OFFSET: bool>(&self, p: &Prim, x: i32, y: i32, n: usize, c: &mut Chunk) {
         let st = self.st;
         c.mask = if n == N { u64::MAX } else { (1u64 << n) - 1 };
         // Where the pixels are from the planes' origin.
@@ -115,7 +118,7 @@ impl<'a> Ctx<'a> {
                     write,
                     stencil,
                     ranged,
-                } => self.depth(p, x, y, n, c, (func, write, ranged), stencil),
+                } => self.depth::<OFFSET>(p, x, y, n, c, (func, write, ranged), stencil),
                 Step::Colours { specular } => {
                     match p.flat {
                         Some((diffuse, spec)) => {
@@ -274,7 +277,7 @@ impl<'a> Ctx<'a> {
     /// The depth and stencil tests of the pixels alive, and what they
     /// write.
     #[allow(clippy::too_many_arguments)]
-    fn depth(
+    fn depth<const OFFSET: bool>(
         &self,
         p: &Prim,
         x: i32,
@@ -314,7 +317,20 @@ impl<'a> Ctx<'a> {
             }
             // A depth that is no number is the nearest.
             let z = if z.is_nan() { 0.0 } else { z.clamp(0.0, 1.0) };
-            let new = (depth_value(d.format, z) << shift).saturating_sub(v.z_bias) & z_mask;
+            let new = if OFFSET {
+                // The slope's part before the depth is rounded and the
+                // whole steps after it. Only the sum is limited. Every
+                // half rounds up, below 0 too, so steps that take back
+                // a whole slope give the depth without either.
+                let deepest = z_mask >> shift;
+                let moved = (f64::from(z) + f64::from(p.z_offset)) * f64::from(deepest);
+                let steps = (moved + 0.5).floor() as i64;
+                let steps = steps.saturating_sub(v.z_bias >> shift);
+                (steps.clamp(0, i64::from(deepest)) as u32) << shift
+            } else {
+                // `offsets_depth` found that 32 bits hold `z_bias`.
+                (depth_value(d.format, z) << shift).saturating_sub(v.z_bias as u32) & z_mask
+            };
             let old = self.mem.pixel(at, bytes);
             let z_passes = combine::compare(func, new, old & z_mask);
             let mut out = old;

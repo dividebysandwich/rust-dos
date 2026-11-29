@@ -92,6 +92,11 @@ pub struct Prim {
     /// outside it, and one that the plane's rounding puts a step past
     /// the range's end is inside.
     pub z_outside: bool,
+    /// What a fragment's depth moves by before it is rounded: the slope
+    /// of a filled triangle times `Shape::slope`, and 0 for a line or a
+    /// point. `z` is without it, for the fog and for what is outside
+    /// the range.
+    pub z_offset: f32,
     /// 1 / w.
     pub q: Plane,
     /// The colours' channels times 1 / w.
@@ -109,6 +114,13 @@ pub struct Prim {
 fn snap(v: f32) -> Option<i64> {
     v.is_finite()
         .then(|| (v.clamp(-LIMIT, LIMIT) as f64 * 256.0).round() as i64)
+}
+
+/// `Prim::z_offset` of a filled triangle whose depth changes by
+/// `steepest` from one pixel to the next, along x or along y, whichever
+/// is more.
+pub fn slope_offset(shape: &Shape, steepest: f64) -> f32 {
+    (f64::from(shape.slope) * steepest) as f32
 }
 
 /// The planes of a primitive: `plane` makes one from a value at each of
@@ -157,6 +169,7 @@ fn planes<const V: usize>(
         oy: (origin.1 - half) as f32,
         z: plane(each(&|v| v.z as f64)),
         z_outside: v.iter().any(|v| v.z < 0.0 || v.z > 1.0),
+        z_offset: 0.0,
         q: plane(q),
         diffuse: [0, 1, 2, 3].map(|ch| over_w(&|v| shaded(v).0[ch] as f32)),
         specular: [0, 1, 2, 3].map(|ch| over_w(&|v| shaded(v).1[ch] as f32)),
@@ -238,7 +251,7 @@ impl Prim {
             centre,
             columns: (clip[0], clip[2]),
         };
-        Some(planes(
+        let mut prim = planes(
             cover,
             (top, bottom),
             pos[0],
@@ -247,7 +260,12 @@ impl Prim {
             shape,
             sets,
             &plane,
-        ))
+        );
+        if shape.slope != 0.0 {
+            let steepest = prim.z.dx.abs().max(prim.z.dy.abs());
+            prim.z_offset = slope_offset(shape, f64::from(steepest));
+        }
+        Some(prim)
     }
 
     /// The line from `a` to `b`. Where it is longer across than down it
@@ -580,6 +598,7 @@ mod tests {
         point_min: 1.0,
         point_max: 64.0,
         point_sprite: false,
+        slope: 0.0,
     };
     const CLIP: [i32; 4] = [0, 0, 64, 64];
 

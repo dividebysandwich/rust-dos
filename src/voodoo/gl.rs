@@ -3250,6 +3250,109 @@ pub(crate) mod tests {
         }
     }
 
+    /// How OpenGL's polygon offset gets to the card: the slope's part
+    /// in the vertices' depth, and the units in zaColor's bias, or with
+    /// opposite signs both in the vertices' depth. A sloped triangle's
+    /// depth moves by their sum. The gradient of 10 steps a pixel and
+    /// the quarter of a step keep it away from where the card cuts the
+    /// fraction off.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_sloped_triangles_depth_moves_by_its_vertices_and_the_bias() {
+        use super::*;
+        use crate::voodoo::mirror::{DrawState, Layout};
+        let t = test_context("Sloped depth offset");
+        let gl = t.gl;
+        let depth_at = |vertices_by: f32, bias: i16| {
+            // The depth test always passes; the color and depth writes,
+            // and the bias.
+            let state = DrawState {
+                dest: 0,
+                fbz_color_path: 0,
+                fbz_mode: (1 << 4) | (7 << 5) | (1 << 9) | (1 << 10) | (1 << 16),
+                alpha_mode: 0,
+                fog_mode: 0,
+                za_color: bias as u16 as u32,
+                chroma_key: 0,
+                chroma_range: 0,
+                color0: 0,
+                color1: 0,
+                fog_color: 0,
+                stipple: 0,
+                yorigin: 7,
+                clip: None,
+                aux: true,
+                fogblend: [0; 64],
+                fogdelta: [0; 64],
+                send_config: None,
+                tmu: [None; 2],
+            };
+            let vertices = [[0.0, 0.0], [16.0, 0.0], [0.0, 16.0]].map(|pos: [f32; 2]| Vertex {
+                pos,
+                color: [255.0, 0.0, 0.0, 255.0],
+                zw: [20000.25 + 10.0 * pos[0] + vertices_by, 0.0],
+                ..Vertex::default()
+            });
+            let mut renderer = VoodooGl::new(&gl, Glsl::Gl150, 1, 1, 1).unwrap();
+            renderer.run(
+                &gl,
+                Recording {
+                    commands: vec![
+                        Command::Resync(Box::new(Snapshot {
+                            layout: Layout {
+                                width: 8,
+                                height: 8,
+                                color: vec![0, 64],
+                                aux: Some(128),
+                            },
+                            color: vec![vec![0; 64]; 2],
+                            aux: Some(vec![0xFFFF; 64]),
+                        })),
+                        Command::Draw(Box::new(Draw {
+                            state,
+                            vertices: vertices.to_vec(),
+                        })),
+                    ],
+                    front: Some(0),
+                    output: true,
+                    width: 8,
+                    height: 8,
+                    clut: [0; 33],
+                    scanout: None,
+                },
+            );
+            let target = &renderer.targets[&0];
+            target.resolve(&gl, (8, 8));
+            let mut depth = [0u8; 4];
+            // SAFETY: the context and framebuffer belong to this thread.
+            unsafe {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.fbo));
+                let out = glow::PixelPackData::Slice(Some(&mut depth));
+                gl.read_pixels(2, 2, 1, 1, glow::DEPTH_COMPONENT, glow::FLOAT, out);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                assert_eq!(gl.get_error(), glow::NO_ERROR);
+            }
+            renderer.destroy(&gl);
+            (f32::from_ne_bytes(depth) * 65535.0).round() as i32
+        };
+        let plain = depth_at(0.0, 0);
+        // Between the pixel's two edges, 20 and 30 steps from the start:
+        // the triangle was drawn.
+        assert!((20020..=20030).contains(&plain), "{plain}");
+        for (vertices_by, bias, by) in [
+            (10.0, 0, 10),
+            (-10.0, 0, -10),
+            (10.0, 1, 11),
+            (-10.0, -1, -11),
+            // 10 - 8 and -10 + 8.
+            (2.0, 0, 2),
+            (-2.0, 0, -2),
+        ] {
+            let moved = depth_at(vertices_by, bias);
+            assert_eq!(moved - plain, by, "{vertices_by} and {bias}");
+        }
+    }
+
     #[test]
     #[ignore = "requires a desktop OpenGL context"]
     fn constant_depth_comparison_writes_interpolated_depth() {

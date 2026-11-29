@@ -50,9 +50,10 @@ use super::texture::{self, GL_ADD, GL_CLAMP, GL_DECAL, GL_LINEAR, GL_REPLACE};
 use super::tnl::{self, Why};
 use super::{
     Array, CAP_ALPHA_TEST, CAP_BLEND, CAP_COLOR_MATERIAL, CAP_CULL_FACE, CAP_DEPTH_TEST,
-    CAP_DITHER, CAP_FOG, CAP_LIGHTING, CAP_NORMALIZE, CAP_POLYGON_OFFSET_FILL, CAP_SCISSOR_TEST,
-    Context, GL_INVALID_ENUM, GL_INVALID_OPERATION, GL_INVALID_VALUE, ImmVertex, Settings, Texture,
-    UNITS, ctx, current, error, signed_unit, state,
+    CAP_DITHER, CAP_FOG, CAP_LIGHTING, CAP_NORMALIZE, CAP_POLYGON_OFFSET_FILL,
+    CAP_POLYGON_OFFSET_LINE, CAP_POLYGON_OFFSET_POINT, CAP_SCISSOR_TEST, Context, GL_INVALID_ENUM,
+    GL_INVALID_OPERATION, GL_INVALID_VALUE, ImmVertex, Settings, Texture, UNITS, ctx, current,
+    error, signed_unit, state,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -353,11 +354,44 @@ fn stage_states(mode: u32, t: &super::Texture) -> Vec<(u32, u32)> {
     ]
 }
 
+/// The version of the W32 section whose waiting draws have the factor
+/// of their polygon offset apart from its units. An older one has
+/// their sum as the units.
+pub const OFFSET_SAVED: u16 = 123;
+
+/// The polygon offset of a draw of `polygons`, or of points or lines,
+/// which have none: glPolygonOffset's factor, and its units in whole
+/// steps of the 16-bit depth buffer, above 0 for an offset away from
+/// the viewer. The switch of the mode polygons are drawn in turns it
+/// on (OpenGL 1.3, section 3.5.5). A step is the specification's r.
+/// Units between two steps are rounded to the nearest one, and they are
+/// limited to -32768 and 32767.
+pub(super) fn polygon_offset(c: &Settings, polygons: bool) -> (f32, i16) {
+    let cap = match c.polygon_mode {
+        GL_POINT => CAP_POLYGON_OFFSET_POINT,
+        GL_LINE => CAP_POLYGON_OFFSET_LINE,
+        _ => CAP_POLYGON_OFFSET_FILL,
+    };
+    if !polygons || c.caps & cap == 0 {
+        return (0.0, 0);
+    }
+    let [factor, units] = c.offset;
+    // The card takes finite numbers only.
+    let factor = if factor.is_nan() {
+        0.0
+    } else {
+        factor.clamp(f32::MIN, f32::MAX)
+    };
+    (factor, units.round() as i16)
+}
+
 /// A context's state as its Direct3D device's: what `put` puts on the
 /// device before a draw. Made from what the context's draws are made
 /// with and the textures of its group, which give the context a new
 /// stamp when one changes, so it holds while the context has its
-/// stamp (`applied_of`).
+/// stamp (`applied_of`). The polygon offset isn't part of that: the
+/// kind of primitive decides it too, so each draw sets its own
+/// (`polygon_offset`).
 #[derive(Clone, Debug, Default)]
 pub struct Applied {
     inner: u32,
@@ -368,12 +402,15 @@ pub struct Applied {
     projection: Matrix,
     viewport: inner_device::Viewport7,
     scissor: Option<[u32; 4]>,
+    /// The polygon offset's units, in steps.
     depth_bias: i16,
     color_off: bool,
     /// The clip planes that are on, in eye coordinates, which are the
     /// device's world space: its planes from the first, as many as
     /// RS_CLIPPLANEENABLE in `render` has bits.
     planes: Since<TEXGEN_SAVED, Vec<[f32; 4]>>,
+    /// The polygon offset's factor.
+    depth_slope: Since<OFFSET_SAVED, f32>,
 }
 
 crate::state_fields!(Applied {
@@ -387,12 +424,19 @@ crate::state_fields!(Applied {
     scissor,
     depth_bias,
     color_off,
-    planes
+    planes,
+    depth_slope
 });
 
 impl Applied {
-    /// Whether a draw with `other` is drawn as one with this: the same
-    /// to the last bit.
+    /// The polygon offset, as `polygon_offset` gives it.
+    fn offset(&self) -> (f32, i16) {
+        (*self.depth_slope, self.depth_bias)
+    }
+
+    /// Whether a draw with `other` is drawn as one with this, if the
+    /// two have one polygon offset (`offset`): the same to the last
+    /// bit.
     fn same(&self, other: &Applied) -> bool {
         let bits = |m: &Matrix| m.map(f32::to_bits);
         self.inner == other.inner
@@ -403,7 +447,6 @@ impl Applied {
             && bits(&self.projection) == bits(&other.projection)
             && same_viewport(&self.viewport, &other.viewport)
             && self.scissor == other.scissor
-            && self.depth_bias == other.depth_bias
             && self.color_off == other.color_off
             && self.planes.len() == other.planes.len()
             && (self.planes.iter().zip(other.planes.iter()))
@@ -534,13 +577,6 @@ fn applied_in(
         stages.push((s, TSS_ALPHAOP, TOP_DISABLE));
     }
 
-    // Polygon offset: the units, and the factor as if the slope were
-    // one step, as the card adds one bias to a whole triangle.
-    let depth_bias = if on(CAP_POLYGON_OFFSET_FILL) {
-        (c.offset[0] + c.offset[1]).round().clamp(-32768.0, 32767.0) as i16
-    } else {
-        0
-    };
     let projection = c.projection.last().copied().unwrap_or(IDENTITY);
     Applied {
         inner: c.inner,
@@ -551,7 +587,9 @@ fn applied_in(
         projection: mul(&fit, &mul(&DEPTH_HALF, &projection)),
         viewport,
         scissor: on(CAP_SCISSOR_TEST).then(|| scissor_rect(c)),
-        depth_bias,
+        // Each draw has its own.
+        depth_bias: 0,
+        depth_slope: Since(0.0),
         color_off: !c.color_mask[..3].iter().any(|&m| m),
         planes: Since(planes),
     }
@@ -563,6 +601,27 @@ fn fog_mode(c: &Settings) -> u32 {
         GL_EXP => pipeline::FOG_EXP,
         GL_EXP2 => pipeline::FOG_EXP2,
         _ => pipeline::FOG_LINEAR,
+    }
+}
+
+/// The polygon offset of `factor` and `units` as a device has it
+/// (`Drawn::depth_bias` and `depth_offset`), with `card` for vertices
+/// the card transforms.
+///
+/// The bias is added after the depth is rounded, and what the vertices
+/// get is limited to the depth range before. So near an end of the
+/// range a slope that moves a polygon out of it, and a bias that moves
+/// it back, would leave the polygon on the wrong side of where it was.
+/// Where the two have opposite signs, the vertices get the units too,
+/// and only the sum is limited. A depth at half a step may then be
+/// rounded to the depth it has without one unit. A card that
+/// transforms adds both itself and limits the sum.
+fn device_offset(factor: f32, units: i16, card: bool) -> (i16, [f32; 2]) {
+    let opposite = (factor > 0.0 && units < 0) || (factor < 0.0 && units > 0);
+    if opposite && !card {
+        (0, [factor, f32::from(units) / 65535.0])
+    } else {
+        (units, [factor, 0.0])
     }
 }
 
@@ -601,8 +660,12 @@ fn put(cpu: &mut Cpu, a: &Applied, card: bool) -> bool {
     if d.scissor != a.scissor {
         d.scissor = a.scissor;
     }
-    if d.depth_bias != a.depth_bias {
-        d.depth_bias = a.depth_bias;
+    let (bias, offset) = device_offset(*a.depth_slope, a.depth_bias, card);
+    if d.depth_bias != bias {
+        d.depth_bias = bias;
+    }
+    if d.depth_offset != offset {
+        d.depth_offset = offset;
     }
     if d.color_off != a.color_off {
         d.color_off = a.color_off;
@@ -1036,6 +1099,7 @@ pub fn waiting_for_tests() -> Waiting {
             projection: IDENTITY,
             scissor: Some([1, 2, 3, 4]),
             depth_bias: -3,
+            depth_slope: Since(1.5),
             color_off: true,
             ..Applied::default()
         },
@@ -1062,6 +1126,7 @@ pub fn waiting_for_tests() -> Waiting {
 pub fn same_waiting(a: &Waiting, b: &Waiting) -> bool {
     a.context == b.context
         && a.applied.same(&b.applied)
+        && a.applied.offset() == b.applied.offset()
         && a.card == b.card
         && a.vertices == b.vertices
         && a.packed == b.packed
@@ -1252,9 +1317,13 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
     let generated = texgen::generate(c, raw);
     let raw = generated.as_deref().unwrap_or(raw);
     let per = polygon_triangles(kind);
+    let offset = polygon_offset(c, triangles);
     let path = match transforms {
         Ok(()) => match tnl::state_of(c) {
-            Ok(_) => tnl::checks(c, per, prims.len(), arrays.is_none() && lit_before(raw)),
+            Ok(_) => {
+                let lit_before = arrays.is_none() && lit_before(raw);
+                tnl::checks(c, per, prims.len(), lit_before, offset.0 != 0.0)
+            }
             Err(why) => Err(*why),
         },
         Err(true) => Err(Why::Asked),
@@ -1294,13 +1363,15 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
     };
     c.drawn = true;
     // The draws that wait take this one if they are the context's, go
-    // the same way and have its state: its stamp, or the state made
-    // anew and equal.
+    // the same way and have its polygon offset and its state: its
+    // stamp, or the state made anew and equal. The stamp doesn't stand
+    // for the offset, which a line and a triangle have each their own.
     // The card's state is the context's copy (`tnl::state_of`), which
     // the two stamps stand for.
     let joins = st.waiting.as_ref().is_some_and(|w| {
         w.context == index as u32
             && w.card.is_some() == on_card
+            && w.applied.offset() == offset
             && w.count() + count <= WAITING_VERTICES
             && ((w.stamp == stamp && w.lit_stamp == lit_stamp)
                 || (applied_of(c, &st.lists).is_some_and(|a| a.same(&w.applied))
@@ -1339,9 +1410,10 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
             }
         }));
     } else {
-        let Some(applied) = applied_of(c, &st.lists).cloned() else {
+        let Some(mut applied) = applied_of(c, &st.lists).cloned() else {
             return;
         };
+        (*applied.depth_slope, applied.depth_bias) = offset;
         let card = if on_card { card_of(c).cloned() } else { None };
         let mut packed = Vec::new();
         if on_card {
@@ -1482,7 +1554,6 @@ pub(super) fn draw_fragments(
         };
     }
     applied.planes = Since(Vec::new());
-    applied.depth_bias = 0;
     // Fog by the raster position's distance, as the vertices' fog
     // factor; without fog, none of it.
     let fog = (c.caps & CAP_FOG != 0).then(|| {
@@ -2506,6 +2577,105 @@ mod tests {
         assert_eq!(compare(0x0200), 1);
         assert_eq!(compare(0x0203), 4);
         assert_eq!(compare(0x0207), 8);
+    }
+
+    #[test]
+    fn a_polygon_offset_is_its_factor_and_whole_steps_of_its_units() {
+        let mut c = super::super::new_context(0, 0, 1);
+        c.offset = [1.5, 2.0];
+        assert_eq!(polygon_offset(&c, true), (0.0, 0));
+        c.caps |= CAP_POLYGON_OFFSET_FILL;
+        assert_eq!(polygon_offset(&c, true), (1.5, 2));
+        // Points and lines have none.
+        assert_eq!(polygon_offset(&c, false), (0.0, 0));
+        for (offset, want) in [
+            ([0.0, 0.4], (0.0, 0)),
+            ([-0.25, 0.6], (-0.25, 1)),
+            ([0.25, -0.4], (0.25, 0)),
+            ([0.25, -2.6], (0.25, -3)),
+            ([1.0, 1e9], (1.0, 32767)),
+            ([1.0, -1e9], (1.0, -32768)),
+            ([f32::NAN, f32::NAN], (0.0, 0)),
+            ([f32::INFINITY, f32::INFINITY], (f32::MAX, 32767)),
+            ([f32::NEG_INFINITY, f32::NEG_INFINITY], (f32::MIN, -32768)),
+        ] {
+            c.offset = offset;
+            assert_eq!(polygon_offset(&c, true), want, "{offset:?}");
+        }
+        // Each mode polygons are drawn in has its own switch.
+        c.offset = [1.0, 2.0];
+        let switches = [
+            (GL_POINT, CAP_POLYGON_OFFSET_POINT),
+            (GL_LINE, CAP_POLYGON_OFFSET_LINE),
+            (super::super::state::GL_FILL, CAP_POLYGON_OFFSET_FILL),
+        ];
+        let all = switches.iter().fold(0, |all, (_, cap)| all | cap);
+        for (mode, cap) in switches {
+            c.polygon_mode = mode;
+            c.caps = c.caps & !all | cap;
+            assert_eq!(polygon_offset(&c, true), (1.0, 2), "{mode:X}");
+            c.caps = c.caps & !all | all & !cap;
+            assert_eq!(polygon_offset(&c, true), (0.0, 0), "{mode:X}");
+        }
+    }
+
+    #[test]
+    fn only_screen_vertices_get_units_of_the_other_sign_than_the_factor() {
+        let part = |units: f32| units / 65535.0;
+        for (factor, units, on_the_screen) in [
+            (0.0, 0, (0, [0.0, 0.0])),
+            (0.0, -32768, (-32768, [0.0, 0.0])),
+            (2.0, 0, (0, [2.0, 0.0])),
+            (-2.0, 0, (0, [-2.0, 0.0])),
+            (2.0, 3, (3, [2.0, 0.0])),
+            (-2.0, -3, (-3, [-2.0, 0.0])),
+            (2.0, -3, (0, [2.0, part(-3.0)])),
+            (-2.0, 3, (0, [-2.0, part(3.0)])),
+            // Their product would overflow, or be 0.
+            (f32::MAX, -32768, (0, [f32::MAX, part(-32768.0)])),
+            (-f32::from_bits(1), 1, (0, [-f32::from_bits(1), part(1.0)])),
+        ] {
+            let name = format!("{factor} {units}");
+            assert_eq!(device_offset(factor, units, false), on_the_screen, "{name}");
+            // A card that transforms takes both as they are.
+            let card = (units, [factor, 0.0]);
+            assert_eq!(device_offset(factor, units, true), card, "{name}");
+        }
+    }
+
+    /// A state saved before the factor was apart has the two's sum as
+    /// the units of the draws that wait, and nothing for the factor:
+    /// they are drawn with that sum.
+    #[test]
+    fn older_waiting_draws_have_their_whole_offset_as_units() {
+        use crate::savestate::{Reader, State as _, Writer};
+        let mut saved = waiting_for_tests();
+        let length = |write: &dyn Fn(&mut Writer)| {
+            let mut w = Writer::default();
+            write(&mut w);
+            w.buf.len()
+        };
+        let mut all = Writer::default();
+        saved.save(&mut all);
+        // The factor is the last of what the draws' state saves, which
+        // follows the context.
+        let end = length(&|w| saved.context.save(w)) + length(&|w| saved.applied.save(w));
+        let factor = end - 4..end;
+        assert_eq!(all.buf[factor.clone()], 1.5f32.to_le_bytes());
+        let mut old = all.buf.clone();
+        old.drain(factor);
+        let version = OFFSET_SAVED - 1;
+        let mut w = Writer::default();
+        w.section(b"TEST", version, |w| w.bytes(&old));
+
+        let mut loaded = waiting_for_tests();
+        let mut r = Reader::new(&w.buf);
+        let mut section = r.section_of(b"TEST", &[version]).unwrap();
+        loaded.load(&mut section).unwrap();
+        assert!(section.is_empty());
+        assert_eq!(loaded.applied.offset(), (0.0, -3));
+        saved.applied.depth_slope = Since(0.0);
+        assert!(same_waiting(&saved, &loaded));
     }
 
     #[test]

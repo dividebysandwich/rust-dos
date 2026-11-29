@@ -243,6 +243,42 @@ fn a_triangle_is_cut_at_the_near_plane_the_band_and_the_clip_planes() {
     assert_eq!(rig.drawn(0).len(), 2080);
 }
 
+/// What the planes leave of a triangle has the depth offset of the
+/// whole triangle's slope, behind the eye too. Each corner left on the
+/// screen is in a whole row, so rounding its place doesn't move the
+/// depths, and no depth expected is near half a step.
+#[test]
+fn a_cut_triangle_has_the_depth_offset_of_the_whole() {
+    let mut rig = depth_rig(Format::D16);
+    rig.states(&[(RS_LIGHTING, 0)]);
+    // Depth goes from 1 at the top to -1 at row 32, a sixteenth of the
+    // range to a row, and the near plane cuts at row 16.
+    let dipping = [[-1.0, 1.0, 1.0], [0.0, 1.0, 1.0], [-1.0, 0.0, -1.0]];
+    let check = |rig: &mut Rig, p: [[f32; 3]; 3], x: u32, rows: [(u32, f64); 2]| {
+        for factor in [0.0, 0.01, -0.012] {
+            rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 1.0, 0);
+            depth_offset(rig, Format::D16, factor, 0.0);
+            rig.white(p);
+            for (y, z) in rows {
+                let want = ((z + f64::from(factor) / 16.0) * 65535.0).round() as u32;
+                assert_eq!(rig.depth(x, y), want, "{p:?} {factor} at row {y}");
+            }
+        }
+    };
+    check(&mut rig, dipping, 4, [(5, 0.6875), (13, 0.1875)]);
+
+    // A floor one below the eye, from 10 in front of it to 1 behind.
+    // With w the distance z and a depth of 2 - 2 / z, the near plane is
+    // at 1 and the far plane at 2. The floor is at y -1 / z, so the
+    // depth is 2 + 2 y: 4 - row / 16 in rows 48 to 64.
+    let mut perspective = IDENTITY;
+    (perspective[10], perspective[11]) = (2.0, 1.0);
+    (perspective[14], perspective[15]) = (-2.0, 0.0);
+    rig.transform(TRANSFORM_PROJECTION, &perspective);
+    let floor = [[-10.0, -1.0, -1.0], [10.0, -1.0, -1.0], [0.0, -1.0, 10.0]];
+    check(&mut rig, floor, 32, [(50, 0.875), (53, 0.6875)]);
+}
+
 #[test]
 fn a_cut_triangles_outline_is_of_its_own_edges_and_corners() {
     // The triangle the near plane cuts at row 16: its corners on the

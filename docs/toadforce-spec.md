@@ -1551,6 +1551,7 @@ value in bits 0 to 7. A fragment's depth is z times the largest value,
 rounded to nearest, less `ZBIAS`, and not below 0. (Direct3D 7's software
 rasteriser cuts the fraction off, which puts a z of 0.5 one step nearer than
 half the range; the nearest value is within half a step of z everywhere.)
+With a depth offset (below) the depth isn't above the largest value either.
 The depth test compares it with the pixel's by `ZFUNC` and passes always
 with `ZENABLE` 0 or no depth buffer; with the test on, a fragment whose z is
 outside 0 to 1 is dropped before both tests ("Values at a pixel"). The
@@ -1561,6 +1562,66 @@ stencil test fails, `STENCILZFAIL` when it passes and the depth test fails,
 and `STENCILPASS` when both pass, in the bits `STENCILWRITEMASK` names. A
 fragment that passes both is drawn, and writes its depth with
 `ZWRITEENABLE`.
+
+**Depth offset.** `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS` move a
+fragment's depth in two parts:
+
+- The slope's part is added to z before the depth is rounded. It is
+  `SLOPESCALEDEPTHBIAS` times m, the larger of |dz/dx| and |dz/dy|, the
+  changes of z from a pixel to the next. A filled triangle has one m,
+  that of the whole triangle before the planes cut it. Lines and points
+  have none, and neither have those of a triangle that isn't filled.
+  With this part, every depth half-way between two values is rounded
+  up, below 0 too.
+- The steps are `DEPTHBIAS` times the largest depth value, rounded to
+  the nearest whole number (half-way between two, to the one further
+  from 0) and limited to the largest value either way. They are added
+  to the rounded depth, together with `-ZBIAS`. Direct3D 9 adds its
+  `DEPTHBIAS` to z before the depth is rounded, so a depth there may
+  move by a step more or less. Here it moves by the same whole number
+  of steps wherever z is.
+
+Both states are finite: one that isn't is refused with `BAD_VALUE`, and
+the state stays as it was. The slope's part can still be too large for
+a single-precision number, or infinite. The fragment is then at that
+end of the range, whatever the steps are. Of |dz/dx| and |dz/dy|, one
+that is no number doesn't count. When neither is a number, the depth
+before the steps is 0.
+
+A step is OpenGL's r, the smallest difference between two depths that
+is certain to keep them apart (OpenGL 1.3, section 3.5.5), so whole
+steps are what its units need. Only the sum of all the parts is limited to
+the buffer's range. A fragment that the offset moves past an end is drawn
+at that end. The depth test's range and table fog go by z without the
+offset.
+
+The built-in Windows draws OpenGL's polygons with these. It rounds
+the units to whole steps of its 16-bit depth buffer, limits them to
+-32768 to 32767, and limits an infinite factor to the largest number
+(one that is no number is 0). Where the card transforms the vertices, it
+gets the factor and the units as the two states. Screen vertices get the
+factor's part themselves, on a 3dfx card too, and the card's state 175
+is then 0. Their m is that of the largest triangle of the polygon left
+after the planes cut it, before any of it is drawn as lines or points.
+There are two cases:
+
+- Where the factor and the units have the same sign, or one is 0, each
+  vertex gets the factor times m and is limited to 0 to 1. The units are
+  whole steps after the rounding. (On a 3dfx card they are its own
+  bias.)
+- Where their signs differ, each vertex gets the sum of both and is
+  limited to 0 to 1, and there are no steps after the rounding. Added
+  to a limited vertex, steps of the other sign would move a polygon
+  near an end of the range the wrong way. A sum of one step may leave
+  a depth that is half a step from two values where it was.
+
+Near an end of the range, the two ways differ: a limited vertex
+changes the slope between the vertices, and the sum limited at each
+fragment doesn't. OpenGL allows both. The offset's direction is
+certain before a card rounds. After that, its fixed-point or float
+interpolation of screen vertices can change a stored depth, sometimes
+the wrong way, and no bound is claimed. That holds for both cases, on
+a 3dfx card and for the card's own screen vertices.
 
 **Textures.** A coordinate of 0 is a texture's left or top edge and 1 its
 right or bottom edge, so a texel's centre is half a texel in. A stage's
@@ -1680,7 +1741,8 @@ of the pixel's own row is not defined.
 #### Render states
 
 The numbers and values are Direct3D 8's `D3DRS` ones where Direct3D
-has the state. 256 to 261 are the card's own.
+has the state. 175 and 195 have Direct3D 9's numbers, and 195 differs
+from its state ("Depth offset"). 256 to 261 are the card's own.
 
 | Number | Name | Values | Reset |
 |---|---|---|---|
@@ -1748,6 +1810,8 @@ has the state. 256 to 261 are the card's own.
 | 166 | `POINTSIZE_MAX` | a number | 64.0 |
 | 168 | `COLORWRITEENABLE` | bits of Fh | 15 |
 | 171 | `BLENDOP` | 1 to 5 | 1 |
+| 175 | `SLOPESCALEDEPTHBIAS` | a number | 0.0 |
+| 195 | `DEPTHBIAS` | a number | 0.0 |
 | 256 | `PIXEL_CENTRE` | 0 or 1 | 0 |
 | 257 | `FLAT_VERTEX` | 0 or 1 | 0 |
 | 258 | `TWO_SIDED_LIGHTING` | 0 to 2 | 0 |
@@ -1782,6 +1846,10 @@ has the state. 256 to 261 are the card's own.
   measured through its driver moved a fragment about one step of a 16-bit
   buffer for each step of the state from 2 up; what the cards of the time
   did isn't known here.
+- `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS` are for OpenGL's polygon offset.
+  Both move a fragment away when they are above 0 and nearer when they
+  are below ("Depth offset"). As for every state that is a number,
+  one that isn't finite is refused and leaves the state as it was.
 - `WRAP0` to `WRAP7` have bit 0 for a set's first coordinate to bit 3
   for its fourth ("Wrapping").
 - `PIXEL_CENTRE`: 0 puts pixel centres at whole coordinates (Direct3D
