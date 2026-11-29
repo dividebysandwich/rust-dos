@@ -290,7 +290,7 @@ jobs:
           fi
           "$python" -m pip install --require-hashes --no-deps \
             --only-binary :all: -r fixtures/requirements.txt
-          "$python" fixtures/test_tools.py
+          "$python" fixtures/test_tools.py -v
           echo "FIXTURE_PYTHON=$python" >> "$GITHUB_ENV"
 
       - name: Run tests
