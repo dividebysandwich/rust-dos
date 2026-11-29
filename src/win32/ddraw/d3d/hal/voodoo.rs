@@ -550,15 +550,17 @@ fn local() -> u32 {
 
 /// The card's depth bias for D3DRENDERSTATE_ZBIAS: 2 steps of the
 /// 16-bit depth buffer nearer for each of the state's, in zaColor's low
-/// 16 bits. The card adds it to the depth by Z or W, and compares and
-/// stores the sum.
+/// 16 bits. The emulated card adds it to the depth by Z or W, clamps
+/// the sum to 0 to 0xFFFF, and compares and stores that.
 ///
 /// 3dfx's Direct3D driver for the Voodoo3 (4.11.01.1151, on Windows 98
 /// SE with DirectX 7) wrote these to zaColor for 0, 1, 2, 16 and 17 by
-/// Z and by W, and for 8, 32, 255 and 0xFFFFFFFE (+4) by Z. The vertices
-/// didn't change with the state. The other values are on the same line:
-/// those from 3 to 15 but 8, 8 itself by W, and all above 17 by W and
-/// above 255 by Z but 0xFFFFFFFE. They weren't measured.
+/// Z and by W, and for 8, 32, 255 and 0xFFFFFFFE (+4) by Z. By W it
+/// wrote the same for those four, but W was NaN in those draws, and
+/// their program hadn't set a projection. The vertices didn't change
+/// with the state. The other values weren't measured and follow the
+/// same formula, and so do the other cards, whose drivers weren't
+/// measured.
 fn bias_level(zbias: u32) -> i16 {
     zbias.wrapping_mul(2).wrapping_neg() as i16
 }

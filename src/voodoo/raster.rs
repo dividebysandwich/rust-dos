@@ -1623,9 +1623,10 @@ pub(crate) mod tests {
         assert_eq!(combine(1 << 8 | 1 << 17 | 1 << 14 | 1 << 23, 0xFFFF_FFFF, 0x0112_2334, 0), (0x12, 0x23, 0x34, 0x01));
     }
 
-    /// Depth biases to test, what 3dfx's Direct3D driver wrote for ZBIAS
-    /// among them.
-    pub(crate) const DEPTH_BIASES: [i16; 8] = [0, -1, -2, -4, -32, -34, 4, 100];
+    /// Depth biases to test: what 3dfx's Direct3D driver wrote for the
+    /// ZBIAS values measured (`bias_level` in the Voodoo HAL), and -1 and
+    /// 100.
+    pub(crate) const DEPTH_BIASES: [i16; 11] = [0, -1, -2, -4, -16, -32, -34, -64, -510, 4, 100];
 
     /// The depths by Z and by W of `biased_depth(0)`.
     pub(crate) const BIASED_GROUND: [i32; 2] = [0x8000, 0x800];
