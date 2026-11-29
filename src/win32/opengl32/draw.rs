@@ -1094,7 +1094,7 @@ pub fn waiting_pid(w: &Waiting, s: &super::State) -> Option<u32> {
 /// the vertex that gives its color, wound as it was.
 fn card_lists(prims: &[Prim], flat: bool) -> Vec<(u32, Vec<u32>)> {
     let mut out: Vec<(u32, Vec<u32>)> = Vec::new();
-    for (i, p) in prims.iter().enumerate() {
+    for p in prims {
         let (kind, places): (u32, [u32; 3]) = match *p {
             Prim::Point(a) => (1, [a; 3]),
             Prim::Line(a, b, _) => (2, [a, b, b]),
@@ -1106,16 +1106,13 @@ fn card_lists(prims: &[Prim], flat: bool) -> Vec<(u32, Vec<u32>)> {
         match out.last_mut() {
             Some((last, list)) if *last == kind => list.extend_from_slice(places),
             _ => {
-                // Room for the run of primitives of this kind that
-                // starts here, which the list takes whole. Draws of
-                // other kinds can wait with these, so the run, not the
-                // rest of the primitives, sizes it.
-                let kind_of = std::mem::discriminant(p);
-                let run = prims[i..]
-                    .iter()
-                    .take_while(|q| std::mem::discriminant(*q) == kind_of)
-                    .count();
-                let mut list = Vec::with_capacity(run * places.len());
+                // The draws that wait are nearly always of one kind, so
+                // the first list gets room for all the primitives. A
+                // later list, after a change of kind, grows as it
+                // fills: room for the rest in each would add up when
+                // the kinds alternate.
+                let room = if out.is_empty() { prims.len() } else { 1 };
+                let mut list = Vec::with_capacity(room * places.len());
                 list.extend_from_slice(places);
                 out.push((kind, list));
             }
@@ -2572,6 +2569,30 @@ mod tests {
         // Too few vertices make nothing, a loop of one no line.
         assert!(primitives(GL_LINE_LOOP, &[0]).is_empty());
         assert!(primitives(GL_TRIANGLE_FAN, &[0, 1]).is_empty());
+    }
+
+    #[test]
+    fn the_cards_first_list_has_room_for_every_primitive() {
+        let triangles: Vec<Prim> = (0..100)
+            .map(|i| Prim::Triangle([3 * i, 3 * i + 1, 3 * i + 2], 3 * i + 2, 7))
+            .collect();
+        let lists = card_lists(&triangles, false);
+        assert_eq!(lists, [(4, (0..300).collect::<Vec<u32>>())]);
+        assert!(lists[0].1.capacity() >= 300);
+
+        // Kinds that alternate keep their order, and only the first
+        // list has room for them all.
+        let mixed: Vec<Prim> = (0..100)
+            .flat_map(|i| [Prim::Point(i), Prim::Line(i, i + 1, i + 1)])
+            .collect();
+        let lists = card_lists(&mixed, false);
+        assert_eq!(lists.len(), 200);
+        for (i, pair) in lists.as_chunks::<2>().0.iter().enumerate() {
+            let i = i as u32;
+            assert_eq!(*pair, [(1, vec![i]), (2, vec![i, i + 1])]);
+        }
+        assert!(lists[0].1.capacity() >= 200);
+        assert!(lists[1..].iter().all(|(_, list)| list.capacity() < 200));
     }
 
     #[test]
