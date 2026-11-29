@@ -520,6 +520,39 @@ fn a_depth_bias_adds_whole_steps_to_the_rounded_depth() {
     }
 }
 
+/// `ZBIAS` brings every fragment of a draw nearer, as Direct3D's does:
+/// those of lines, points and triangles drawn as either too.
+#[test]
+fn a_zbias_brings_lines_and_points_as_near_as_triangles() {
+    for format in [Format::D16, Format::D24X8] {
+        let (max, shift) = deepest(format);
+        let mut rig = depth_rig(format);
+        let triangle = corner(0.0, 0.0, 10.0, 0.5, 0xFF00_00AA);
+        for (primitive, fill) in [(1, 3), (2, 3), (3, 3), (4, 1), (4, 2), (4, 3)] {
+            rig.states(&[(RS_FILLMODE, fill)]);
+            // A line takes two vertices.
+            let words = if primitive == 2 { 16 } else { 24 };
+            let mut pixels = None;
+            for zbias in [0, 1, 16] {
+                rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 1.0, 0);
+                rig.states(&[(RS_ZBIAS, zbias)]);
+                assert_eq!(rig.draw(primitive, &triangle[..words]), 0);
+                let name = format!("{format:?} primitive {primitive} fill {fill} ZBIAS {zbias}");
+                let drawn = rig.drawn(0);
+                assert!(!drawn.is_empty(), "{name}");
+                // Half the range is half-way between two steps and
+                // rounds up, and the bias is taken from that.
+                let want = max / 2 + 1 - zbias;
+                for &(x, y) in &drawn {
+                    assert_eq!(rig.depth(x, y) >> shift, want, "{name} at {x} {y}");
+                }
+                // The same pixels with each bias.
+                assert_eq!(*pixels.get_or_insert(drawn.clone()), drawn, "{name}");
+            }
+        }
+    }
+}
+
 /// `SLOPESCALEDEPTHBIAS` times the larger change along x or along y is
 /// added before the depth is rounded, and `DEPTHBIAS` after.
 #[test]
