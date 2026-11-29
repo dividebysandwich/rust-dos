@@ -221,8 +221,9 @@ drop in one video mode.
 2. **Check what is already filed.** Search the repository's open and
    closed issues for each finding (its error message, the port or
    function, the game's name). If an open issue covers it, add a comment
-   there with the new evidence instead of filing another; if a closed one
-   does, it is a regression, so file it and link the old one.
+   there with the new evidence instead of filing another (with approval
+   first where "Comments on issues" in `AGENTS.md` asks for it); if a
+   closed one does, it is a regression, so file it and link the old one.
 3. **Rank.** Crashes and hangs first, then what breaks play (lost input,
    missing graphics), then sound, performance and cosmetic findings, then
    gaps nothing visible depends on.
@@ -284,7 +285,9 @@ paragraphs after this list say. For each one:
    ```
 
    Independent issues can be fixed in parallel, by subagents that each
-   get one worktree, the issue, and the paths in `$W` that belong to it.
+   get one worktree, the issue, the paths in `$W` that belong to it, and
+   the rule in "External links in issues and pull requests need approval"
+   in `AGENTS.md`.
    Run at most about three at once: each fix needs its own release build,
    and so its own `target/` directory of several GB. Delete a worktree's
    `target/` when its fix is done. The default branch's side of every
@@ -309,8 +312,9 @@ paragraphs after this list say. For each one:
    doesn't share your view of the change run the review: a fresh
    subagent, never a fork of your own context, which would inherit your
    reading of the bug and its blind spots. Give it only the pull
-   request's number, its worktree and target directory, and the
-   machine's rules, not your explanation of the change or why you think
+   request's number, its worktree and target directory, the machine's
+   rules, and the rule in "External links in issues and pull requests need approval"
+   in `AGENTS.md`, not your explanation of the change or why you think
    it is right. It runs, in the worktree, the code review skill
    (`/code-review`) with the prompt in step 2 of `AGENTS.md`'s pull
    request lifecycle, which treats the description's claims as
@@ -366,7 +370,8 @@ paragraphs after this list say. For each one:
    coordinator a note that review, validation and evidence are done, and
    it marks the pull request ready.
 9. **If it can't be fixed** in reasonable time, comment on the issue with
-   what you found, and go on to the next one. Leave the draft pull
+   what you found (with approval first where "Comments on issues" in
+   `AGENTS.md` asks for it), and go on to the next one. Leave the draft pull
    request, if there is one, and the worktree for whoever goes on with
    it, and say where they are in the report.
 
