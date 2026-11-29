@@ -1077,11 +1077,13 @@ impl Voodoo {
     }
 
     /// A dword of the window written, or the half `mask` selects
-    /// (`voodoo_w`), with what it asks of the machine put in `effect`.
+    /// (`voodoo_w`), with what it asks of the machine put in `effect` in
+    /// place of what was there.
     ///
-    /// The caller has `effect`, so that it isn't copied. A copy reads it
-    /// in wider pieces than it was just set in, which the processor can't
-    /// forward: it waits for the stores, at every register of a triangle.
+    /// The caller has `effect`, so that it isn't copied at every register
+    /// of a triangle. The copy read some of its fields in wider pieces
+    /// than they had just been set in, which can keep the processor from
+    /// forwarding those stores to the read.
     pub fn write_into(
         &mut self,
         offset: u32,
@@ -1090,6 +1092,7 @@ impl Voodoo {
         now: Now,
         effect: &mut Effect,
     ) {
+        *effect = Effect::default();
         if self.banshee.is_some() {
             self.banshee_write(offset & !3, data, mask, now, effect);
             return;
@@ -2837,5 +2840,53 @@ impl State for Voodoo {
         }
         self.after_load();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A write that asks nothing of the machine leaves nothing in the
+    /// effect of what an earlier one asked, whichever path the write
+    /// takes: a register's, the frame buffer's, and on a Banshee one no
+    /// register answers.
+    #[test]
+    fn a_write_clears_what_an_earlier_one_asked() {
+        let old = [
+            Effect {
+                reschedule: true,
+                ..Effect::default()
+            },
+            Effect {
+                stall_to: Some(1),
+                ..Effect::default()
+            },
+            Effect {
+                hold_to: Some(1),
+                ..Effect::default()
+            },
+            Effect {
+                settle: true,
+                ..Effect::default()
+            },
+        ];
+        let sst = [regs::COLOR1 as u32 * 4, 0x40_0000];
+        let banshee = [0x20_0000 + regs::COLOR1 as u32 * 4, 0x100_0000, 0x80_0000];
+        for (board, offsets) in [
+            (Board::Standard, &sst[..]),
+            (Board::Voodoo2, &sst[..]),
+            (Board::Banshee, &banshee[..]),
+            (Board::Voodoo3, &banshee[..]),
+        ] {
+            for &offset in offsets {
+                for old in old {
+                    let mut v = Voodoo::with_workers(board, 0);
+                    let mut effect = old;
+                    v.write_into(offset, 0, u32::MAX, Now::default(), &mut effect);
+                    assert_eq!(effect, Effect::default(), "{offset:X} after {old:?}");
+                }
+            }
+        }
     }
 }
