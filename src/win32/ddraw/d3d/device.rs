@@ -600,6 +600,16 @@ impl Device {
             .unwrap_or(0)
     }
 
+    /// The 32 states of stage `stage`, each as `Device::stage` gives
+    /// it, in one copy.
+    pub fn stage_states(&self, stage: u32) -> [u32; 32] {
+        let at = stage as usize * 32;
+        self.stages
+            .get(at..at + 32)
+            .and_then(|states| states.try_into().ok())
+            .unwrap_or_else(|| std::array::from_fn(|kind| self.stage(stage, kind as u32)))
+    }
+
     pub fn state(&self, s: u32) -> u32 {
         self.render.get(s as usize).copied().unwrap_or(0)
     }

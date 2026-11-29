@@ -259,6 +259,22 @@ while it runs.
   already keeps new shared jobs out, so without `--wait` a measurement
   queued behind a long run holds up every build and test that comes
   after it.
+- A frame rate at the program's cap is no result: both builds read 60.
+  Nor is one at a fixed `--cycles` the host keeps up with
+  (`emulated_speed` near 1 in `/api/stats`): the emulated processor's
+  speed sets it, and both builds read the same. Time scenes where the
+  host is what holds the frame rate below the cap. For a capped
+  program, turn the emulator's cap off (`--fps-cap off`), and the
+  game's own limit with it where it has one (Quake's `timedemo demo1`,
+  a frame limit or vsync setting): the emulator's cap holds 3dfx swaps
+  and the built-in Windows' presents whatever the game does. Otherwise
+  measure what the cap can't hide: the emulator process's CPU time a
+  wall second in cores, from the OS (#2347: 2.68 against 2.38 at 60
+  fps), the main thread's busy share (`frame.cpu_use` in
+  `/api/stats`), or `mips` in `/api/stats` at `cycles=max`
+  ("Measuring speed" in `docs/llm-debugging.md`). The cap's own counts
+  (`fps_cap` in `/api/stats`) don't serve: the cap keeps emulated time,
+  so they read the same however fast the host runs.
 - A save state made by main can carry main's state of the thing the
   change moves into the branch's run: a texture's placement in the
   card's memory, for one. Compare from states each build saved itself,
@@ -273,10 +289,31 @@ while it runs.
   does to the others. The reviewer checks the tier like any other
   claim in the description. Pick the programs from the rows of
   `docs/regression-programs.md`, which lists for each area of the
-  emulator the programs and fixture scenes earlier checks found to
-  reach it, the counter that shows a run did, and the programs found
-  not to. When your check finds a program a row doesn't list as
-  reaching it or not, add it there in the same pull request.
+  emulator the programs that reach it, why each fits, the counter that
+  shows a run did, and the programs found not to. Pick by fit:
+
+  - Take the program that works the changed path hardest (the most
+    calls, triangles or writes a second, from a counter or a trace),
+    and the one that alone uses what the change touches: a format, a
+    mode, a flag, an API version. A light program that only passes
+    through the path shows little. For the built-in Glide's
+    `draw_triangle` (#2380), Leadfoot's Glide race (7 million
+    triangles) and GLQuake through 3dfx's MiniGL fit; a light
+    Direct3D racer whose one rare trait the change doesn't touch
+    doesn't.
+  - Prefer heavy scenes that run below their frame cap: Soldier of
+    Fortune, Soldier of Fortune II, Giants, MDK2, Omikron, Project IGI,
+    Myth III, Nocturne, Redguard's ship fight.
+  - Saved states are no reason to pick a program. When the program
+    that fits has none, recording a plan or a state is part of the
+    check's cost.
+  - Check with the row's counter, or a probe build, that the run
+    reaches the changed code before it counts (below).
+  - Say in the "Regression check" why each program fits: its load on
+    the path, or what only it uses.
+
+  When your check finds a program a row doesn't list as reaching it or
+  not, add it there in the same pull request.
 
   1. Two to four other programs, main against the branch, for a change
      to what every program meets: the CPU, the recompiler and the FPU,
