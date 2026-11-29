@@ -59,6 +59,11 @@ import zlib
 MISSING = "missing"
 
 
+def same(a, b):
+    """Whether two JSON values are equal. To ==, 1, 1.0 and true are."""
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
 class NotComparable(Exception):
     """The runs can't be compared (exit code 21)."""
 
@@ -210,7 +215,7 @@ class Run:
 def compare_setups(a, b, repeat):
     one, other = a.result["same"], b.result["same"]
     for key in sorted(one.keys() | other.keys()):
-        equal = key in one and key in other and one[key] == other[key]
+        equal = key in one and key in other and same(one[key], other[key])
         need(equal, f"the runs have different {key}: {one.get(key)!r} and {other.get(key)!r}")
     same_exe = a.result["exe"] == b.result["exe"]
     if repeat:
@@ -241,7 +246,7 @@ def compare(a, b, repeat):
             print(f"{where}: {line}")
         machine += bool(found)
         values, others = a.named(one), b.named(other)
-        differ = [k for k in values if values[k] != others[k] or values[k] == MISSING]
+        differ = [k for k in values if not same(values[k], others[k]) or values[k] == MISSING]
         for request, path in differ:
             print(f"{where}: {request} {path}: {values[request, path]} and {others[request, path]}")
         answers += bool(differ)
@@ -296,6 +301,9 @@ def main(argv=None):
         differs = compare(*runs, options.repeat)
     except NotComparable as error:
         print(f"not comparable: {error}", file=sys.stderr)
+        return 21
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        print(f"not comparable: a record isn't as run.py writes it: {error!r}", file=sys.stderr)
         return 21
     print("different" if differs else "identical")
     return 22 if differs else 0

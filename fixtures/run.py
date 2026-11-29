@@ -50,7 +50,8 @@ NAME.conf. It has:
                   "input": [...] send these events (the events of
                              POST /api/input/batch) after the picture and
                              the answers. The last stop has none. A plan
-                             doesn't press Caps Lock or Num Lock yet.
+                             can't press Caps Lock or Num Lock, or
+                             use "scancode", yet.
 
 "drives" are the drives the machine starts with. They aren't the
 "folders" in the rules for cached states: those are the ones a load of a
@@ -278,6 +279,10 @@ def check_plan(plan, setup):
             need(
                 not isinstance(key, str) or key.lower() not in ("capslock", "numlock"),
                 "a plan can't press Caps Lock or Num Lock yet",
+            )
+            need(
+                not isinstance(event, dict) or "scancode" not in event,
+                "a plan can't use scancode yet",
             )
     need("input" not in plan["stops"][-1], "the last stop has input")
 
@@ -678,7 +683,7 @@ def stop_child(child, server):
         try:
             server.deadline = time.monotonic() + 30
             asked = server.ask("POST", "/api/control/quit", {}).get("shutting_down") is True
-        except Incomplete:
+        except Exception:  # Whatever the reply is, end the emulator below.
             pass
     try:
         if asked:
@@ -754,7 +759,10 @@ def run_plan(options):
     conf_path = plan_path.parent / f"{options.setup}.conf"
     files_path = plan_path.parent / "files.json"
     need(conf_path.is_file(), f"{conf_path} is missing")
-    text = conf_path.read_text(encoding="utf-8")
+    try:
+        text = conf_path.read_text(encoding="utf-8")
+    except ValueError as error:
+        raise Refused(f"{conf_path}: {error}") from None
     check_config(text)
     files = read_json(files_path)
     tools = {"exe": exe, "runner": pathlib.Path(__file__).resolve(), "plan": plan_path}
@@ -809,6 +817,7 @@ def run_plan(options):
     manifest["environment"] = added
     write_json(run / "manifest.json", manifest)
     deadline = time.monotonic() + options.limit
+    options.started = True
     child = spawn([*command, "--exit-with-parent", str(os.getpid())], env, run)
     server, quit_when_asked = None, False
     try:
@@ -832,7 +841,7 @@ def run_plan(options):
             raise Incomplete(f"an input changed during the run: {error}") from None
         need(after == inputs, "an input changed during the run", Incomplete)
         need(listing(args) == before, "a file's name, size or time changed in the run", Incomplete)
-    except Incomplete as error:
+    except (Incomplete, OSError) as error:
         result["status"], result["why"] = "incomplete", str(error)
     names = [s[key] for s in result["stops"] for key in ("shot", "answers") if key in s]
     result["saved"] = {name: hash_file(run / name) for name in names}
@@ -862,6 +871,7 @@ def main(argv=None):
     parser.add_argument("--arg", action="append", default=[], metavar="KEY=PATH")
     parser.add_argument("--limit", type=float, default=3600, metavar="SECONDS")
     options = parser.parse_args(argv)
+    options.started = False
     try:
         print(f"complete: {run_plan(options)}")
         return 0
@@ -871,6 +881,10 @@ def main(argv=None):
     except Incomplete as error:
         print(f"incomplete: {error}", file=sys.stderr)
         return 21
+    except OSError as error:
+        word, code = ("incomplete", 21) if options.started else ("refused", 20)
+        print(f"{word}: {error}", file=sys.stderr)
+        return code
 
 
 if __name__ == "__main__":

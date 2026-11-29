@@ -439,6 +439,62 @@ class Run(Tools):
                 self.refused("", extra=extra)
         self.assertEqual(self.call(self.run, [])[0], 20)
 
+    def test_a_configuration_that_is_not_utf_8_is_refused(self):
+        check = self.run.check_config
+        self.run.check_config = None
+        read = pathlib.Path.read_text
+
+        def bad(path, *args, **keys):
+            if path.suffix == ".conf":
+                return b"\xff".decode("utf-8")
+            return read(path, *args, **keys)
+
+        with mock.patch.object(pathlib.Path, "read_text", bad):
+            self.refused("gl.conf: ")
+        self.run.check_config = check
+
+    def test_a_file_error_before_the_emulator_starts_exits_with_20(self):
+        self.plan["drives"]["C"]["how"] = "copy"
+        broken = mock.patch.object(self.run.shutil, "copytree", side_effect=OSError("full"))
+        with broken:
+            code, text = self.play()
+        self.assertEqual((code, self.command), (20, None), text)
+        self.assertIn("refused: full", text)
+
+    def test_a_file_error_after_the_run_exits_with_21(self):
+        listing, calls = self.run.listing, []
+
+        def fails(args):
+            calls.append(args)
+            if len(calls) > 1:
+                raise OSError("gone")
+            return listing(args)
+
+        with mock.patch.object(self.run, "listing", fails):
+            self.incomplete("gone")
+
+    def test_result_json_that_cannot_be_written_exits_with_21(self):
+        write = self.run.write_json
+
+        def fails(path, value):
+            if path.name == "result.json":
+                raise OSError("full")
+            write(path, value)
+
+        with mock.patch.object(self.run, "write_json", fails):
+            code, text = self.play()
+        self.assertEqual(code, 21, text)
+        self.assertIn("incomplete: full", text)
+
+    def test_an_odd_reply_to_quit_still_ends_the_emulator(self):
+        ask = self.run.Server.ask
+
+        def odd(server, method, path, *rest, **keys):
+            return [] if path.endswith("/quit") else ask(server, method, path, *rest, **keys)
+
+        with mock.patch.object(self.run.Server, "ask", odd):
+            self.incomplete("didn't quit when asked")
+
     def test_a_work_folder_in_a_checkout_is_refused(self):
         (self.root / ".git").write_text("gitdir: elsewhere", encoding="utf-8")
         self.refused("is in the checkout")
@@ -494,6 +550,7 @@ class Run(Tools):
 
         spot = {"lin": "00401000", "code": "558B", "limit_ms": 900, "host_s": 5}
         key = [{"type": "key", "key": "CapsLock"}]
+        code = [{"type": "key", "scancode": 58}]
         for change, why in (
             (lambda plan: plan.update(folders={}), "unknown 'folders'"),
             (lambda plan: plan.pop("answers"), "has no 'answers'"),
@@ -511,6 +568,7 @@ class Run(Tools):
             (stops({"ms": 5, "shot": "a"}, {"ms": 6, "shot": "a"}), "isn't a new name"),
             (stops({"ms": 5, "input": [{}]}), "the last stop has input"),
             (stops({"ms": 5, "input": key}, {"ms": 6}), "can't press Caps Lock"),
+            (stops({"ms": 5, "input": code}, {"ms": 6}), "can't use scancode"),
         ):
             with self.subTest(why=why):
                 self.plan, saved = json.loads(json.dumps(self.plan)), self.plan
@@ -801,6 +859,22 @@ class Compare(Tools):
                 (folder / name).write_bytes(data)
         (folder / "finished.json").rename(folder / "old.json")
         self.not_comparable("The run isn't complete")
+
+    def test_records_of_another_form_are_not_comparable(self):
+        self.same_pair()
+        folder = self.root / "work" / "b"
+        for text in (b"[]", b"{", b"\xff"):
+            with self.subTest(finished=text):
+                old = (folder / "finished.json").read_bytes()
+                (folder / "finished.json").write_bytes(text)
+                self.not_comparable("")
+                (folder / "finished.json").write_bytes(old)
+        self.edit(lambda result: result.pop("exe"))
+        self.not_comparable("isn't as run.py writes it")
+
+    def test_numbers_and_truth_values_differ(self):
+        self.pair(a={"flips": 1}, b={"flips": True})
+        self.differs("activity.flips: 1 and True")
 
     def test_one_folder_twice(self):
         self.complete()
