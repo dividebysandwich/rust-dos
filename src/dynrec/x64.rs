@@ -3084,7 +3084,7 @@ impl Gen<'_> {
                     ; ja =>at
                 );
                 self.bail(at, false);
-                let top = self.ops.new_dynamic_label();
+                let (end, top) = (self.end(), self.ops.new_dynamic_label());
                 dynasm!(self.ops
                     ; .arch x64
                     ; test Rd(r(t)), Rd(r(t))
