@@ -106,7 +106,7 @@ the tables below say which areas each reaches.
 | Program | Below the cap on main | Areas it reaches |
 |---|---|---|
 | Project IGI (2000) | Voodoo3 800x600 mission 1 12.3 fps since #2370 (7.5 before), ToadForce 640x480 18.5, `cycles=auto` | Voodoo3 HAL and the built-in Glide under it (about 4,800 draws a second, #2085), indexed draws, the HAL's extents path, ToadForce Direct3D (the largest ToadForce load found), DirectInput |
-| Soldier of Fortune II (2002) | Colombia 1 helicopter fight 47.6 fps at `cycles=max` (44.3 before #2365), Prague's cut scenes dip to 45 | OPENGL32 (22,000 draws and 2 million vertices a second, #2374), ToadForce OpenGL, the host's allocator |
+| Soldier of Fortune II (2002) | Colombia 1 helicopter ride 47.6 fps at `cycles=max` (44.3 before #2365), Prague's cut scenes dip to 45 | OPENGL32 (22,000 draws and 2 million vertices a second, #2374), ToadForce OpenGL, the host's allocator |
 | Soldier of Fortune (2000) | the TSR1 cut scene 22 to 32 fps | OPENGL32 (mostly `glBegin`/`glEnd`, #2374), ToadForce OpenGL, OPENGL32 on the Voodoo3 |
 | Giants: Citizen Kabuto (2000) | beach 37 fps on the ToadForce, 48 at `cycles=max`; 19.5 on the Voodoo3 at 150000 (#563) | Voodoo3 HAL (1.36 million draws, table fog), ToadForce Direct3D (stage-1 BLENDFACTORALPHA and MODULATE2X, no other program) |
 | MDK2 (2000) | 50 fps at 0.87 of full speed (its limiter, #1113) | OPENGL32 (80 to 108 million calls a trace), ToadForce OpenGL |
@@ -163,7 +163,7 @@ loads on main: record one before using them.
 | | Black & White `prologue` to 175 s, 100000 (#2253); Wizardry Gold's `PeekMessage` loop (#1711) | | as above | yes |
 | Win32 heap | Beetle Crazy Cup `urock-race`, 150000; Demolition Racer's car select and race start, 60000; Max Payne `intro-menu` (ToadForce GL env), 150000 (#2191) | growable heaps, 37 to 122 heap calls | `[W32]` log: `HeapCreate` with no maximum, heap calls and addresses | yes |
 | | Leadfoot's races (#2185) | the heap fault #2191 fixed | as above | yes |
-| The host's allocator | Soldier of Fortune II `col1-helicopter-start`, `cycles=max` | its fight went from 44 to 47.6 fps with mimalloc (#2365) | host time only: process CPU time, `frame.cpu_use` | no |
+| The host's allocator | Soldier of Fortune II `col1-helicopter-start`, `cycles=max` | its ride went from 44 to 47.6 fps with mimalloc (#2365) | host time only: process CPU time, `frame.cpu_use` | no |
 | | Myth III `yursgrad-play@3ad3af00`, Myth II `willow-creek-play@3ad3af00` (ToadForce, `cycles=max`), The Ultimate Doom `e1m1-start` (#2365) | | as above | no |
 | KERNEL32's TIB: TLS and the last error | Rage Rally `goldstone-race` (#2250) | 84,794 `TlsGetValue` traps in the window on main | `/api/profile` `hle` calls of `TlsGetValue`, `GetLastError`, `SetLastError` | yes |
 | | Demolition Racer `race-a68d9c59` (#2250) | | as above | yes |
@@ -288,7 +288,7 @@ Doesn't reach:
 | | Soldier of Fortune II `opening-cutscenes.plan.json` | OPENGL32 cut scenes; deterministic, so drawn in software | as above | yes |
 | | Nocturne `volume1-hq` | 1,270,063 primitives, 32-bit (A8R8G8B8) textures, depth fills | as above | yes |
 | | Max Payne `intro-menu` | Direct3D 8; light: 109,560 primitives | as above | yes |
-| The ToadForce's OpenGL renderer, common path | Soldier of Fortune II `col1-helicopter-start`, `pra2-alley`, `pra1-cut-start@a43e18ca` (`cycles=max`) | 47.6 fps in the fight (#2365), below the cap | `/api/status` `video.toadforce.renderer` `OpenGL`, `host.counts` (`batches`, `runs`, `transformed_runs`, `flushes`), `host.read_backs` | GL env |
+| The ToadForce's OpenGL renderer, common path | Soldier of Fortune II `col1-helicopter-start`, `pra2-alley`, `pra1-cut-start@a43e18ca` (`cycles=max`) | 47.6 fps in the ride (#2365), below the cap | `/api/status` `video.toadforce.renderer` `OpenGL`, `host.counts` (`batches`, `runs`, `transformed_runs`, `flushes`), `host.read_backs` | GL env |
 | | Soldier of Fortune `station-enemy-tf`, `station-body-tf@d863554d` | a Quake II engine game, 40 to 60 fps in play | as above | GL env |
 | | Black & White `prologue`, 150000; MDK2 `demo`, 100000 (to 185 s); Nocturne `volume1-hq`, 150000 (to 215 s) (#2259, #2346) | the loads above | as above | GL env |
 | | Myth III `yursgrad-play`, Myth II `willow-creek-play` and Zanzarah `first-room-play`, 112500 (#2247, #2346) | | as above | GL env |

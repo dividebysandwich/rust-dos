@@ -469,18 +469,21 @@ bool tf_keyed(sampler2D k, int level, vec2 at, ivec2 size0, ivec2 mode) {
 ";
 
 /// What a program is made from.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Key {
     /// The draw's steps with what is the host's fixed state taken out.
     pub steps: Vec<Step>,
-    /// A bit for each stage whose texture the host's own filter
-    /// samples (`native`).
-    pub native: u8,
+    pub native: Native,
 }
 
-impl Key {
-    pub fn native(&self, stage: usize) -> bool {
-        self.native >> stage & 1 != 0
+/// The stages whose texture the host's own filter samples (`native`),
+/// a bit for each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Native(u8);
+
+impl Native {
+    pub fn has(self, stage: usize) -> bool {
+        self.0 >> stage & 1 != 0
     }
 }
 
@@ -491,8 +494,9 @@ pub fn native(tex: &Tex, anisotropic: bool) -> bool {
     tex.texture.cube || (anisotropic && tex.anisotropy > 1)
 }
 
-/// The key of the program that draws `state`, for vertices that have
-/// a depth outside 0 to 1 where `outside` says so.
+/// Make `key` the key of the program that draws `state`, for vertices
+/// that have a depth outside 0 to 1 where `outside` says so. The room
+/// of its list is used again.
 ///
 /// With the depth test on (`Step::Depth`'s `ranged`) the card leaves
 /// out a pixel whose depth is outside 0 to 1, which the program of
@@ -501,40 +505,35 @@ pub fn native(tex: &Tex, anisotropic: bool) -> bool {
 /// draw, so the vertices nearly every draw has, whose depths are all
 /// inside the range and so are those of their pixels, get the program
 /// without one.
-pub fn key(state: &DrawState, anisotropic: bool, outside: bool) -> Key {
-    let mut native_stages = 0;
+pub fn set_key(key: &mut Key, state: &DrawState, anisotropic: bool, outside: bool) {
+    key.native = Native::default();
     for (stage, tex) in state.tex.iter().enumerate() {
         if tex.as_ref().is_some_and(|tex| native(tex, anisotropic)) {
-            native_stages |= 1 << stage;
+            key.native.0 |= 1 << stage;
         }
     }
-    Key {
-        steps: steps_key(&state.steps, outside),
-        native: native_stages,
-    }
+    key.steps.clear();
+    key.steps.extend(steps_key(&state.steps, outside));
 }
 
-fn steps_key(steps: &[Step], outside: bool) -> Vec<Step> {
-    steps
-        .iter()
-        .filter_map(|step| match *step {
-            // The tests are the host's state. What the shader does
-            // for the step is drop a depth outside the range, which
-            // only vertices `outside` it can give.
-            Step::Depth { ranged: true, .. } if outside => Some(Step::Depth {
-                func: 0,
-                write: false,
-                stencil: None,
-                ranged: true,
-            }),
-            Step::Depth { .. } => None,
-            Step::Write { .. } => Some(Step::Write {
-                blend: None,
-                mask: 0,
-            }),
-            other => Some(other),
-        })
-        .collect()
+fn steps_key(steps: &[Step], outside: bool) -> impl Iterator<Item = Step> {
+    steps.iter().filter_map(move |step| match *step {
+        // The tests are the host's state. What the shader does
+        // for the step is drop a depth outside the range, which
+        // only vertices `outside` it can give.
+        Step::Depth { ranged: true, .. } if outside => Some(Step::Depth {
+            func: 0,
+            write: false,
+            stencil: None,
+            ranged: true,
+        }),
+        Step::Depth { .. } => None,
+        Step::Write { .. } => Some(Step::Write {
+            blend: None,
+            mask: 0,
+        }),
+        other => Some(other),
+    })
 }
 
 fn reg(reg: Reg) -> &'static str {
@@ -643,7 +642,7 @@ ivec4 mul(ivec4 a, ivec4 b) {
     let mut slots = [false; SLOTS];
     for step in steps {
         if let Step::Sample { stage, slot, .. } = *step
-            && !key.native(stage as usize)
+            && !key.native.has(stage as usize)
             && !std::mem::replace(&mut slots[slot as usize], true)
         {
             let _ = writeln!(
@@ -679,7 +678,7 @@ ivec4 mul(ivec4 a, ivec4 b) {
                 keyed,
                 bumped,
                 ..
-            } if !key.native(stage as usize) => {
+            } if !key.native.has(stage as usize) => {
                 let _ = writeln!(
                     head,
                     "uniform sampler2D u_tex{stage};
@@ -1000,6 +999,15 @@ impl Locations for Uniforms {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::toadforce::format::{Format, Surface};
+    use crate::toadforce::level1::states::*;
+    use crate::toadforce::level1::{Level1, Target, Texture, Viewport};
+    use crate::toadforce::raster::pipeline;
+
+    /// `steps_key`'s steps as a list, to compare.
+    fn steps_key(steps: &[Step], outside: bool) -> Vec<Step> {
+        super::steps_key(steps, outside).collect()
+    }
 
     #[test]
     fn the_key_leaves_out_what_is_fixed_state() {
@@ -1017,6 +1025,59 @@ mod tests {
         assert_ne!(a, steps_key(&[colours, Step::Dither, write(0xF)], false));
     }
 
+    /// A key's list is used again, and has nothing of the state it was
+    /// made from before: neither its steps nor its native stages.
+    #[test]
+    fn a_key_made_again_is_the_new_states_alone() {
+        let mut l = Level1 {
+            target: Some(Target {
+                colour: Surface {
+                    offset: 0,
+                    pitch: 128,
+                    width: 64,
+                    height: 32,
+                    format: Format::R5G6B5,
+                },
+                depth: None,
+            }),
+            viewport: Viewport {
+                width: 64,
+                height: 32,
+                max_z: 1.0,
+                ..Viewport::default()
+            },
+            ..Level1::default()
+        };
+        let plain = pipeline::lower(&l).unwrap();
+        let cube = Texture {
+            format: Format::A8R8G8B8,
+            width: 1,
+            height: 1,
+            levels: 1,
+            cube: true,
+            images: (0..6).map(|face| (0x8000 + 4 * face, 4)).collect(),
+            ..Texture::default()
+        };
+        l.textures.insert(1, cube);
+        l.bound[0] = 1;
+        l.stages[0][TSS_COLOROP as usize] = OP_SELECT_ARG1;
+        l.stages[0][TSS_COLORARG1 as usize] = ARG_TEXTURE;
+        let textured = pipeline::lower(&l).unwrap();
+
+        let made = |state: &DrawState| {
+            let mut key = Key::default();
+            set_key(&mut key, state, false, false);
+            key
+        };
+        assert!(made(&textured).native.has(0) && !made(&plain).native.has(0));
+        assert!(made(&textured).steps.len() > made(&plain).steps.len());
+        let mut key = Key::default();
+        for state in [&textured, &plain, &textured] {
+            set_key(&mut key, state, false, false);
+            assert_eq!(key, made(state));
+        }
+    }
+
     /// The depth test's range takes a `discard`, which keeps the host
     /// from testing depth early, only for vertices with a depth
     /// outside it: the others have the program of a draw without it.
@@ -1032,7 +1093,7 @@ mod tests {
         let program = |outside: bool| {
             fragment(&Key {
                 steps: steps_key(&steps, outside),
-                native: 0,
+                native: Native::default(),
             })
         };
         assert_eq!(steps_key(&steps, false), steps_key(&steps[1..], true));
@@ -1044,7 +1105,7 @@ mod tests {
     fn a_transforming_programs_fragment_makes_the_linear_inputs() {
         let key = Key {
             steps: vec![Step::Colours { specular: false }],
-            native: 0,
+            native: Native::default(),
         };
         let (plain, tnl) = (fragment(&key), fragment_tnl(&key));
         assert!(plain.contains(LINEAR) && plain.contains(MAIN));
@@ -1073,7 +1134,7 @@ mod tests {
         };
         let source = fragment(&Key {
             steps: vec![step],
-            native: 0,
+            native: Native::default(),
         });
         assert!(source.contains("ivec4 a = tex;"));
         assert!(source.contains("ivec4 b = ivec4((255 - dif).a);"));
