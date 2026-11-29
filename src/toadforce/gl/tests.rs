@@ -619,6 +619,115 @@ fn close(depth: Format) -> Bound {
     }
 }
 
+/// What a draw looks up: its state's program once, however many draws
+/// have the state and however often a draw asks for it, and each
+/// texture it samples once. The program that leaves out the depths
+/// outside the range has a key of its own, looked up for each run that
+/// needs it.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_draw_looks_its_program_and_textures_up_once() {
+    bench!(bench, "toadforce lookups");
+    let mut rig = Rig::new(Format::X8R8G8B8, Some(Format::D16));
+    rig.card.set_host(Some(bench.host()), &mut rig.memory);
+    let counted = |rig: &Rig| {
+        let counts = &rig.card.describe(Rig::live())["host"]["counts"];
+        ["program_lookups", "texture_lookups"].map(|name| counts[name].as_u64().unwrap())
+    };
+    // A new host has drawn already, to test its 5-6-5 targets.
+    let mut start = counted(&rig);
+    let lookups = |rig: &Rig, start: [u64; 2]| {
+        let now = counted(rig);
+        [now[0] - start[0], now[1] - start[1]]
+    };
+    let texture = rig.texels(TEXTURE, Format::X8R8G8B8, 16, 1, false, ramp(16));
+    rig.texture(0, 1, &texture);
+    rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
+    rig.states(&[(RS_ZENABLE, 1), (RS_ZFUNC, 8)]);
+    assert_eq!(lookups(&rig, start), [0, 0]);
+    let inside = quad_z(4.0, 4.0, 20.0, 0xFFFF_FFFF, 0.5);
+    rig.draw(&inside);
+    assert_eq!(lookups(&rig, start), [1, 1]);
+    // The same state, whose program is known.
+    rig.draw(&inside);
+    assert_eq!(lookups(&rig, start), [1, 2]);
+    // A vertex outside the range needs the other program.
+    let outside = quad_z(30.0, 4.0, 20.0, 0xFFFF_FFFF, 1.5);
+    rig.draw(&outside);
+    assert_eq!(lookups(&rig, start), [2, 3]);
+    // A command that sets a state has the next draw lowered again.
+    rig.states(&[(RS_ZFUNC, 4)]);
+    rig.draw(&inside);
+    assert_eq!(lookups(&rig, start), [3, 4]);
+    // Another host knows nothing of what the first kept, and keeps
+    // its own in its place.
+    rig.card.set_host(Some(bench.host()), &mut rig.memory);
+    start = counted(&rig);
+    rig.draw(&inside);
+    assert_eq!(lookups(&rig, start), [1, 1]);
+    rig.draw(&inside);
+    assert_eq!(lookups(&rig, start), [1, 2]);
+}
+
+/// A texture that goes gives its slot to the next, and the others keep
+/// theirs.
+#[test]
+fn a_texture_keeps_its_slot_until_it_goes() {
+    use super::{Texels, Textures};
+    let gl = |name: u32| glow::NativeTexture(std::num::NonZeroU32::new(name).unwrap());
+    let texels = |name: u32| Texels {
+        gl: gl(name),
+        key: None,
+        ranges: Vec::new(),
+        sources: Vec::new(),
+        seen: 0,
+        sampling: None,
+        key_sampling: None,
+        used: 0,
+    };
+    let of = |width: u32| Texture {
+        width,
+        ..Texture::default()
+    };
+    let mut textures = Textures::default();
+    let slots = [1, 2, 3].map(|n| textures.insert(of(n), texels(n)));
+    let mut gone = Vec::new();
+    textures.retain(|texture, _| texture.width != 2, |t| gone.push(t.gl));
+    assert_eq!(gone, [gl(2)]);
+    assert_eq!(textures.len(), 2);
+    assert_eq!(textures.find(&of(2)), None);
+    for n in [1, 3] {
+        let slot = textures.find(&of(n)).unwrap();
+        assert_eq!(slot, slots[n as usize - 1]);
+        assert_eq!(textures.at(slot).gl, gl(n));
+    }
+    assert_eq!(textures.insert(of(4), texels(4)), slots[1]);
+    assert_eq!(textures.at(slots[1]).gl, gl(4));
+    assert_eq!(textures.slots.len(), 3);
+    textures.retain(|_, _| false, |t| gone.push(t.gl));
+    gone.sort_by_key(|t| t.0);
+    assert_eq!(gone, [1, 2, 3, 4].map(gl));
+    assert_eq!(textures.len(), 0);
+}
+
+/// The program kept with a state is for the host that kept it, and is
+/// no part of the state.
+#[test]
+fn a_kept_program_is_one_hosts_and_no_part_of_the_state() {
+    use crate::toadforce::raster::pipeline::HostProgram;
+    let [first, second] = [1, 2].map(|n| std::num::NonZeroU32::new(n).unwrap());
+    let kept = HostProgram::default();
+    assert_eq!(kept.get(first), None);
+    // Program 0 is one like the others.
+    kept.set(first, 0);
+    assert_eq!((kept.get(first), kept.get(second)), (Some(0), None));
+    // A second host keeps its own in place of the first's.
+    kept.set(second, 9);
+    assert_eq!((kept.get(first), kept.get(second)), (None, Some(9)));
+    assert_eq!(kept.clone().get(second), None);
+    assert_eq!(kept, HostProgram::default());
+}
+
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn depth_tests_and_the_bias_agree() {

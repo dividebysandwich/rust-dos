@@ -469,7 +469,7 @@ bool tf_keyed(sampler2D k, int level, vec2 at, ivec2 size0, ivec2 mode) {
 ";
 
 /// What a program is made from.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Key {
     /// The draw's steps with what is the host's fixed state taken out.
     pub steps: Vec<Step>,
@@ -491,8 +491,9 @@ pub fn native(tex: &Tex, anisotropic: bool) -> bool {
     tex.texture.cube || (anisotropic && tex.anisotropy > 1)
 }
 
-/// The key of the program that draws `state`, for vertices that have
-/// a depth outside 0 to 1 where `outside` says so.
+/// Make `key` the key of the program that draws `state`, for vertices
+/// that have a depth outside 0 to 1 where `outside` says so. The room
+/// of its list is used again.
 ///
 /// With the depth test on (`Step::Depth`'s `ranged`) the card leaves
 /// out a pixel whose depth is outside 0 to 1, which the program of
@@ -501,40 +502,35 @@ pub fn native(tex: &Tex, anisotropic: bool) -> bool {
 /// draw, so the vertices nearly every draw has, whose depths are all
 /// inside the range and so are those of their pixels, get the program
 /// without one.
-pub fn key(state: &DrawState, anisotropic: bool, outside: bool) -> Key {
-    let mut native_stages = 0;
+pub fn set_key(key: &mut Key, state: &DrawState, anisotropic: bool, outside: bool) {
+    key.native = 0;
     for (stage, tex) in state.tex.iter().enumerate() {
         if tex.as_ref().is_some_and(|tex| native(tex, anisotropic)) {
-            native_stages |= 1 << stage;
+            key.native |= 1 << stage;
         }
     }
-    Key {
-        steps: steps_key(&state.steps, outside),
-        native: native_stages,
-    }
+    key.steps.clear();
+    key.steps.extend(steps_key(&state.steps, outside));
 }
 
-fn steps_key(steps: &[Step], outside: bool) -> Vec<Step> {
-    steps
-        .iter()
-        .filter_map(|step| match *step {
-            // The tests are the host's state. What the shader does
-            // for the step is drop a depth outside the range, which
-            // only vertices `outside` it can give.
-            Step::Depth { ranged: true, .. } if outside => Some(Step::Depth {
-                func: 0,
-                write: false,
-                stencil: None,
-                ranged: true,
-            }),
-            Step::Depth { .. } => None,
-            Step::Write { .. } => Some(Step::Write {
-                blend: None,
-                mask: 0,
-            }),
-            other => Some(other),
-        })
-        .collect()
+fn steps_key(steps: &[Step], outside: bool) -> impl Iterator<Item = Step> {
+    steps.iter().filter_map(move |step| match *step {
+        // The tests are the host's state. What the shader does
+        // for the step is drop a depth outside the range, which
+        // only vertices `outside` it can give.
+        Step::Depth { ranged: true, .. } if outside => Some(Step::Depth {
+            func: 0,
+            write: false,
+            stencil: None,
+            ranged: true,
+        }),
+        Step::Depth { .. } => None,
+        Step::Write { .. } => Some(Step::Write {
+            blend: None,
+            mask: 0,
+        }),
+        other => Some(other),
+    })
 }
 
 fn reg(reg: Reg) -> &'static str {
@@ -1000,6 +996,11 @@ impl Locations for Uniforms {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `steps_key`'s steps as a list, to compare.
+    fn steps_key(steps: &[Step], outside: bool) -> Vec<Step> {
+        super::steps_key(steps, outside).collect()
+    }
 
     #[test]
     fn the_key_leaves_out_what_is_fixed_state() {
