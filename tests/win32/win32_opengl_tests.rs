@@ -5899,12 +5899,18 @@ fn cell_quad(a: &mut CodeAssembler, l: &Layout, cell: usize, depth: f64) -> Resu
 }
 
 /// Draw each shape of `groups` in a cell of its own, red and without a
-/// comparison, and check the depth it leaves at its pixel: a blue quad
-/// a step below the lowest depth it may have, and a yellow one a step
-/// above the highest, would cover the pixel there. So a pixel that is
-/// blue came out too near, a yellow one too far, and a black one wasn't
-/// drawn. With `flat`, flat shading, which has the processor transform
-/// quads on a ToadForce.
+/// comparison, and check the depth it leaves at its pixel. A blue quad
+/// at the lowest depth it may have covers a pixel that is nearer, and
+/// a yellow one at the highest covers one that is farther. So a pixel
+/// that is blue came out too near. A yellow one came out too far or
+/// wasn't drawn: the cleared depth is the farthest there is. Where that
+/// is also the highest depth the pixel may have, one that wasn't drawn
+/// stays black. With `flat`, flat shading, which has the processor
+/// transform quads on a ToadForce.
+///
+/// The colours are the check. The depth glReadPixels gives for the pixel
+/// is only in the message. It is read last, and the quads that check
+/// don't write depth, so reading it changes nothing that was drawn.
 fn check_offsets(
     boot: impl FnOnce(Vec<u8>) -> Box<Cpu>,
     flat: bool,
@@ -5913,7 +5919,11 @@ fn check_offsets(
     let shapes: Vec<Shape> = groups.iter().flat_map(|g| g.shapes.clone()).collect();
     assert!(shapes.len() <= 16, "a cell for each shape");
     let mut error_at = 0;
-    let (exe, data) = program(&data(), |a, l| {
+    // The depths, 64x64 of 16 bits, follow the data.
+    let depths = DATA_SIZE as u32;
+    let mut bytes = data();
+    bytes.resize(DATA_SIZE + 2 * 64 * 64, 0);
+    let (exe, data) = program(&bytes, |a, l| {
         let mut c = Calls { next: 0 };
         start(a, l, &mut c)?;
         gl(a, l, DISABLE, &[Arg::I(GL_DITHER)])?;
@@ -5970,11 +5980,22 @@ fn check_offsets(
         }
         read_back(a, l, &mut c)?;
         error_at = c.next - 1;
+        let place = [Arg::I(0), Arg::I(0), Arg::I(64), Arg::I(64)];
+        let into = [
+            Arg::I(GL_DEPTH_COMPONENT),
+            Arg::I(GL_UNSIGNED_SHORT),
+            Arg::At(depths),
+        ];
+        gl(a, l, READ_PIXELS, &[&place[..], &into[..]].concat())?;
         finish(a, l)
     });
     let mut cpu = boot(exe);
     run_until_done(&mut cpu, data);
     assert_eq!(peek(&cpu, data + RESULTS + 4 * error_at), 0, "glGetError");
+    let depth = |x: u32, y: u32| {
+        let at = 2 * (y * 64 + x);
+        peek(&cpu, data + depths + (at & !3)) >> (8 * (at & 3)) & 0xFFFF
+    };
     let mut wrong = Vec::new();
     let mut cell = 0;
     for (g, group) in groups.iter().enumerate() {
@@ -5990,8 +6011,13 @@ fn check_offsets(
                 other => format!("{other:?}"),
             };
             wrong.push(format!(
-                "group {g} ({:X?} on, mode {:X}, offset {:?}), shape {s}: {what}, {shape:?}",
-                group.on, group.mode, group.offset
+                "group {g} ({:X?} on, mode {:X}, offset {:?}), shape {s}: {what}, \
+                 depth {} of {:?}, {shape:?}",
+                group.on,
+                group.mode,
+                group.offset,
+                depth(x, y),
+                shape.stored()
             ));
         }
     }
@@ -6312,4 +6338,199 @@ fn polygon_offset_leaves_line_strips_and_loops_where_they_are() {
     let groups = [group];
     offsets_on("offset_strips", Draws::Voodoo3, false, &groups);
     offsets_on("offset_strips", Draws::ToadForce, false, &groups);
+}
+
+/// OpenGL's draws by where they were transformed, as `(name, count)`,
+/// without those that have none: "card", or the reason the processor
+/// transformed them.
+fn assert_drawn_by(cpu: &Cpu, want: &[(&str, u64)]) {
+    let got: Vec<(String, u64)> = rust_dos::win32::snapshot::ddraw(cpu)
+        .gl_draws
+        .iter()
+        .filter(|c| c.0 != "card_vertices" && c.1 != 0)
+        .map(|c| (c.0.to_string(), c.1))
+        .collect();
+    let want: Vec<(String, u64)> = want.iter().map(|c| (c.0.to_string(), c.1)).collect();
+    assert_eq!(got, want, "the draws by where they were transformed");
+}
+
+/// `check_offsets` on a Voodoo2 or a Voodoo3: the processor transforms
+/// every draw, the shapes and the two quads for each.
+fn offsets_on_3dfx(test: &str, board: Board, groups: &[OffsetGroup]) {
+    let cpu = check_offsets(|exe| machine_with(test, Some(board), exe), false, groups);
+    let card = cpu.bus.voodoo.as_ref().expect("a 3dfx card");
+    assert_eq!(card.banshee().is_some(), board == Board::Voodoo3);
+    let shapes: usize = groups.iter().map(|g| g.shapes.len()).sum();
+    assert_drawn_by(&cpu, &[("no_card", 3 * shapes as u64)]);
+}
+
+/// A sloped quad whose factor's part and units are both past 32767 and
+/// mostly cancel out.
+///
+/// It is drawn at window z 0.5 + 2^-18 + x * 2^-16. The positions are
+/// halves of a pixel, and a float holds these depths exactly, as it does
+/// the z that OpenGL takes, 2^-17 + x * 2^-15. A rounded slope, multiplied
+/// by the factor, could be off by many steps. m is 2^-16 of the range, so
+/// with the factor 39000 and -40000 units
+///
+///   o = 39000 * 65535 / 65536 - 40000 = -1000.595 steps
+///
+/// The fraction is up to rounding, as in `factors`. At 8.5 the depth is
+/// 32767.5 + 65535 / 2^18 + 8.5 * 65535 / 65536 = 32776.25 steps, and
+/// with o 31775.65.
+fn past_the_card() -> Vec<OffsetGroup> {
+    let step = 65535.0 / 65536.0;
+    let start = 32767.5 + step / 4.0;
+    let shape = Shape {
+        moved: [-1001, -1000],
+        ..Shape::quad(0).at([start, step, 0.0])
+    };
+    vec![filled([39000.0, -40000.0], &[shape])]
+}
+
+#[test]
+fn a_factor_and_units_past_the_cards_bias_on_a_voodoo3_move_by_their_sum() {
+    offsets_on_3dfx("offset_past", Board::Voodoo3, &past_the_card());
+}
+
+#[test]
+fn a_factor_and_units_past_the_cards_bias_on_a_voodoo2_move_by_their_sum() {
+    offsets_on_3dfx("offset_past_voodoo2", Board::Voodoo2, &past_the_card());
+}
+
+/// The processor transforms the quad, which the card could transform but
+/// for its units, and the card the two that check it.
+#[test]
+fn a_factor_and_units_past_the_cards_bias_on_a_toadforce_move_by_their_sum() {
+    let cpu = offsets_on("offset_past", Draws::ToadForce, false, &past_the_card());
+    assert_drawn_by(&cpu, &[("card", 2), ("offset", 1)]);
+}
+
+/// With flat shading, the processor transforms all of them.
+#[test]
+fn a_factor_and_units_past_the_cards_bias_on_a_toadforce_move_by_their_sum_when_flat() {
+    let name = "offset_past_processor";
+    let cpu = offsets_on(name, Draws::ToadForce, true, &past_the_card());
+    assert_drawn_by(&cpu, &[("flat", 3)]);
+}
+
+/// Units at both ends of a 3dfx card's 16-bit bias, and past them. With a
+/// factor of 0, o is `units` steps, and on a slope of 10 it is
+/// 10 * factor + units. Near an end of the range, the polygon stops there.
+fn large_units() -> Vec<OffsetGroup> {
+    let near = [10.25, 0.0, 0.0];
+    let far = [65530.25, 0.0, 0.0];
+    // 95.25 and 65385.25 at the pixel, and inside the range at the edges.
+    let near_slope = [10.25, 10.0, 0.0];
+    let far_slope = [65300.25, 10.0, 0.0];
+    let one = |offset: [f32; 2], moved: i32, depth: [f64; 3]| {
+        filled(offset, &[Shape::quad(moved).at(depth)])
+    };
+    vec![
+        // The last that fits and the first that doesn't, both ways.
+        one([0.0, -32768.0], -32768, far),
+        one([0.0, -32769.0], -32769, far),
+        one([0.0, 32767.0], 32767, near),
+        one([0.0, 32768.0], 32768, near),
+        one([0.0, 32769.0], 32769, near),
+        // Away from both ends, before and after.
+        one([0.0, -40000.0], -40000, [50000.25, 0.0, 0.0]),
+        one([0.0, 40000.0], 40000, [15000.25, 0.0, 0.0]),
+        // From one end to the other.
+        one([0.0, -65535.0], -65535, [65535.0, 0.0, 0.0]),
+        one([0.0, 65535.0], 65535, [0.0, 0.0, 0.0]),
+        // Past an end: the polygon is drawn there.
+        one([0.0, -1e9], -1_000_000_000, far),
+        one([0.0, f32::MAX], i32::MAX - 65535, near),
+        one([0.0, f32::NEG_INFINITY], -1_000_000_000, far),
+        // The slope and the units, of one sign and of opposite ones.
+        one([1.0, 32768.0], 32778, near_slope),
+        one([-1.0, -32769.0], -32779, far_slope),
+        one([1.0, -32769.0], -32759, far_slope),
+        one([-1.0, 32768.0], 32758, near_slope),
+    ]
+}
+
+#[test]
+fn polygon_offset_units_past_the_cards_bias_on_a_voodoo3_move_a_polygon_by_all_of_them() {
+    offsets_on_3dfx("offset_large", Board::Voodoo3, &large_units());
+}
+
+#[test]
+fn polygon_offset_units_past_the_cards_bias_on_a_voodoo2_move_a_polygon_by_all_of_them() {
+    offsets_on_3dfx("offset_large_voodoo2", Board::Voodoo2, &large_units());
+}
+
+/// Of the 16 quads, the units of two fit the card, which transforms them
+/// and the 32 quads that check.
+#[test]
+fn polygon_offset_units_past_the_cards_bias_on_a_toadforce_go_to_the_processor() {
+    let cpu = offsets_on("offset_large", Draws::ToadForce, false, &large_units());
+    assert_drawn_by(&cpu, &[("card", 34), ("offset", 14)]);
+}
+
+/// With flat shading, the processor transforms all of them.
+#[test]
+fn polygon_offset_units_past_the_cards_bias_on_a_toadforce_move_a_flat_polygon() {
+    let name = "offset_large_processor";
+    let cpu = offsets_on(name, Draws::ToadForce, true, &large_units());
+    assert_drawn_by(&cpu, &[("flat", 48)]);
+}
+
+/// Units past the card's bias move polygons in each mode, and no line or
+/// point. A quad and a triangle drawn as lines or points are polygons.
+fn large_units_by_mode() -> Vec<OffsetGroup> {
+    let all = || vec![OFFSET_FILL, OFFSET_LINE, OFFSET_POINT];
+    let group = |mode, shapes: &[Shape]| OffsetGroup {
+        on: all(),
+        mode,
+        offset: [0.0, -40000.0],
+        shapes: shapes.to_vec(),
+    };
+    let shape = |kind, pixel, moved| Shape::new(kind, pixel, moved).at([50000.25, 0.0, 0.0]);
+    let filled = shape(GL_QUADS, [8, 11], -40000);
+    vec![
+        group(
+            GL_FILL,
+            &[
+                filled,
+                shape(GL_LINES, [8, 8], 0),
+                shape(GL_POINTS, [8, 8], 0),
+                filled,
+            ],
+        ),
+        // The lower edge, and the lower left corner.
+        group(
+            GL_LINE,
+            &[
+                shape(GL_QUADS, [8, 8], -40000),
+                shape(GL_TRIANGLES, [8, 8], -40000),
+            ],
+        ),
+        group(
+            GL_POINT,
+            &[
+                shape(GL_QUADS, [1, 8], -40000),
+                shape(GL_TRIANGLES, [1, 8], -40000),
+            ],
+        ),
+    ]
+}
+
+#[test]
+fn polygon_offset_units_past_the_cards_bias_on_a_3dfx_card_leave_lines_and_points() {
+    let groups = large_units_by_mode();
+    offsets_on_3dfx("offset_large_modes", Board::Voodoo3, &groups);
+    offsets_on_3dfx("offset_large_modes_voodoo2", Board::Voodoo2, &groups);
+}
+
+/// The card transforms the line, the point and the 16 quads that check.
+/// The quads drawn as lines and points have edges the card has no like
+/// of, which is the reason they had before. The two filled quads and the
+/// two triangles have only their units.
+#[test]
+fn polygon_offset_units_past_the_cards_bias_on_a_toadforce_leave_lines_and_points() {
+    let groups = large_units_by_mode();
+    let cpu = offsets_on("offset_large_modes", Draws::ToadForce, false, &groups);
+    assert_drawn_by(&cpu, &[("card", 18), ("edges", 2), ("offset", 4)]);
 }

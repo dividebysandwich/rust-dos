@@ -2956,4 +2956,32 @@ mod tests {
         assert_eq!(near[2], 0.0);
         assert_eq!(far[2], 1.0);
     }
+
+    /// The quad of `past_the_card` in `tests/win32/win32_opengl_tests.rs`
+    /// is on the screen exactly where it says, with the matrices the
+    /// processor's draws have and with those of the card's. Its depths
+    /// there are the floats themselves, so its slope is exactly 2^-16.
+    #[test]
+    fn the_quad_with_units_past_the_cards_bias_has_exact_vertices() {
+        let mut c = super::super::new_context(0, 0, 1);
+        (c.width, c.height) = (64, 64);
+        c.viewport = [0, 0, 64, 64];
+        let a = applied(&c, &[]).expect("on the buffers");
+        let v = a.viewport;
+        let map = pipeline::ViewMap::dx7(v.x, v.y, v.width, v.height, v.min_z, v.max_z);
+        let card = mul(&tnl::projection(&a.projection), &mul(&tnl::VIEW, &a.world));
+        let step = 65535.0 / 65536.0;
+        for matrix in [mul(&a.projection, &a.world), card] {
+            for [x, y] in [[1.5, 8.5], [14.5, 8.5], [14.5, 14.5], [1.5, 14.5]] {
+                // As that test makes them.
+                let depth = 32767.5 + step / 4.0 + step * x;
+                let place = |v: f64| (v / 32.0 - 1.0) as f32;
+                let z = (2.0 * depth / 65535.0 - 1.0) as f32;
+                assert_eq!(f64::from(z), 2f64.powi(-17) + x * 2f64.powi(-15));
+                let on_screen = map.screen(matrix::apply(&matrix, [place(x), place(y), z, 1.0]));
+                let want = [x, 64.0 - y, 0.5 + 2f64.powi(-18) + x * 2f64.powi(-16), 1.0];
+                assert_eq!(on_screen.map(f64::from), want, "{x}, {y}");
+            }
+        }
+    }
 }

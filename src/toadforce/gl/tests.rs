@@ -950,6 +950,20 @@ fn only_filled_triangles_have_a_slopes_part_on_the_host() {
                 rig.draw(&small);
             }
         }
+        // Each submission above is a batch of its own, whose end turns
+        // the host's offset off. Here a run with a slope and one
+        // without after it are in one batch.
+        rig.run(|w| {
+            let square = |x: f32| {
+                let mut q = quad(x, 48.0, 12.0, 0xFF80_8080, 1.0);
+                q.iter_mut().for_each(|v| v.z = 0.4 + 0.004 * v.t[0]);
+                words(&q)
+            };
+            encode::render_state(w, &[(RS_SLOPESCALEDEPTHBIAS, 4.0f32.to_bits())]);
+            encode::draw(w, 4, FVF, 6, &square(8.0));
+            encode::render_state(w, &[(RS_SLOPESCALEDEPTHBIAS, 0)]);
+            encode::draw(w, 4, FVF, 6, &square(24.0));
+        });
     });
 }
 

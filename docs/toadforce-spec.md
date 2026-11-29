@@ -1588,12 +1588,11 @@ end of the range, whatever the steps are. Of |dz/dx| and |dz/dy|, one
 that is no number doesn't count. When neither is a number, the depth
 before the steps is 0.
 
-A step is OpenGL's r, the smallest difference between two depths that
-is certain to keep them apart (OpenGL 1.3, section 3.5.5), so whole
-steps are what its units need. Only the sum of all the parts is limited to
-the buffer's range. A fragment that the offset moves past an end is drawn
-at that end. The depth test's range and table fog go by z without the
-offset.
+A step is OpenGL's r, the smallest difference between two depths that is
+certain to keep them apart (OpenGL 1.3, section 3.5.5), so whole steps are
+what its units need. Only the sum of all the parts is limited to the
+buffer's range. A fragment that the offset moves past an end is drawn at
+that end. The depth test's range and table fog go by z without the offset.
 
 The built-in Windows draws OpenGL's polygons with these. It rounds
 the units to whole steps of its 16-bit depth buffer, limits them to
