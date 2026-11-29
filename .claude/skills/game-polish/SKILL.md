@@ -286,7 +286,7 @@ paragraphs after this list say. For each one:
 
    Independent issues can be fixed in parallel, by subagents that each
    get one worktree, the issue, the paths in `$W` that belong to it, and
-   the rule in "External links in issues and pull requests need approval"
+   the rule in "Links and attachments in issues and pull requests need approval"
    in `AGENTS.md`.
    Run at most about three at once: each fix needs its own release build,
    and so its own `target/` directory of several GB. Delete a worktree's
@@ -313,7 +313,7 @@ paragraphs after this list say. For each one:
    subagent, never a fork of your own context, which would inherit your
    reading of the bug and its blind spots. Give it only the pull
    request's number, its worktree and target directory, the machine's
-   rules, and the rule in "External links in issues and pull requests need approval"
+   rules, and the rule in "Links and attachments in issues and pull requests need approval"
    in `AGENTS.md`, not your explanation of the change or why you think
    it is right. It runs, in the worktree, the code review skill
    (`/code-review`) with the prompt in step 2 of `AGENTS.md`'s pull
