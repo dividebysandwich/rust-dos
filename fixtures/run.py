@@ -462,14 +462,17 @@ class Server:
     def ask(self, method, path, body=None, kind="application/json", late=False):
         """A reply of the expected type. With `late`, None for a 504."""
         data = None if body is None else json.dumps(body)
+        # The extra second lets left() say that --limit has passed.
+        link = http.client.HTTPConnection(self.address, timeout=self.left() + 1)
         try:
-            link = http.client.HTTPConnection(self.address, timeout=self.left())
             link.request(method, path, data, {"Content-Type": "application/json"})
             reply = link.getresponse()
             content = reply.read()
-            link.close()
         except (OSError, http.client.HTTPException) as error:
+            self.left()
             raise Incomplete(f"{method} {path}: {error!r}") from None
+        finally:
+            link.close()
         if late and reply.status == 504:
             return None
         got = reply.headers.get_content_type()
