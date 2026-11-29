@@ -419,11 +419,14 @@ than one at it.
   `$W/play.log`'s `[W32]` and `[DOS]` lines (the DLLs, APIs and file
   calls the game used). Only what a counter or log line shows counts;
   an area the game only looks like it would reach stays out.
-- Keep the scene where the next pull request can replay it, as the
-  list's "Fixtures" section says, in the game's fixtures folder. A plan
+- Keep the scene where the next pull request can replay it. A plan
   from power-on is the form to keep: record it with `--deterministic`,
   a fixed `--cycles` and `--start-time` on the session's build, up to
-  the heaviest scene reached. A state saved during play mounts C: from
+  the heaviest scene reached. Commit it with its configuration and
+  README in `fixtures/<program>/`, as AGENTS.md ("Test resources")
+  says: no paths of this machine, states, overlays, screenshots, game
+  files or files the game wrote. States stay outside the repository,
+  with the installed game. A state saved during play mounts C: from
   `$W/c`, which goes with `$W`, and doesn't hold what the game wrote
   there: keep one only with a copy of C: as it was at the save, which
   the fixture's README names for the load's `"folders"`
@@ -438,10 +441,11 @@ than one at it.
   a run at `cycles=auto` that shared the machine, and depend on the
   host; a frame rate goes in only from a run that held the run lock
   alone (AGENTS.md, "Several agents on one machine").
-- Put it in a pull request of its own that changes only the list, and
-  take it through AGENTS.md's lifecycle like any other. Other sessions'
-  list pull requests edit the same rows: when one conflicts with main,
-  merge main in and keep every game's entry.
+- Put it in a pull request of its own that changes only the list and
+  adds the scene's fixture, and take it through AGENTS.md's lifecycle
+  like any other. Other sessions' list pull requests edit the same
+  rows: when one conflicts with main, merge main in and keep every
+  game's entry.
 
 ## Phase 5: report
 

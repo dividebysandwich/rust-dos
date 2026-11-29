@@ -477,6 +477,101 @@ that the runs weren't in step, and explain each match that still
 differs from the difference image: a different moment of the animation,
 or a different picture.
 
+## Test resources: commit what makes a check repeatable
+
+A check that needs files from one machine can't be repeated on another,
+and is lost when its work folder is deleted. Commit the files we wrote
+that make it repeatable, in the pull request whose evidence uses them.
+A test that can use a small program of our own goes in `tests/` instead
+("Checking a change", above).
+
+The files of a scene in a game or another program go in
+`fixtures/<program>/` (lower case, with hyphens, such as
+`fixtures/myth-3/`):
+
+- `README.md`: the program's release and patches, the SHA-256 of the
+  files that tell that release from others, how to set it up, what each
+  scene reaches, its settings and limits, and the results to expect
+  (frame hashes, instruction counts, counters) with the commit they
+  come from.
+- `<setup>.conf`: our rust-dos configuration.
+- `<scene>.plan.json`: the input from power-on, at fixed emulated times,
+  for a `--deterministic` run with a fixed `--cycles` and `--start-time`.
+- The runner, if a runner already in the repository can't play the
+  plan: extend that one rather than copy it. Also the source of a probe
+  program, and the patch of a build made only for a check (a counter,
+  for example), with what it is for. Such a build isn't the one whose
+  behaviour or speed is claimed, unless the description says so.
+
+**No file depends on one machine's folders.** Committed files hold no
+absolute host path, drive letter of the host, user name or host name.
+Paths inside the emulated machine, such as `C:\SOF2`, are fine.
+
+- A runner takes the emulator, the installed program, the output folder
+  and any state as arguments or environment variables that its README
+  names. None defaults to a path on somebody's machine. When one is
+  missing, the runner stops and names it. It checks the hashes of the
+  release before the run, and stops if they differ.
+- A path in a plan is relative: what it reads to the plan's folder, what
+  it writes (a screenshot, a state) to the output folder.
+- The installed program is only read. Each run mounts its own writable
+  copy, or an overlay in the output folder, and writes nothing in the
+  checkout.
+- Scripts use path functions that work on Windows, Linux and macOS. Say
+  in the README what works on only one of them.
+
+**Only what we wrote is committed, with the hashes and counts that our
+runs give.** For programs that aren't ours, never commit:
+
+- program files, parts of them or disassembly of them, disc images, and
+  files of Windows or of a driver, changed or not;
+- save states, memory dumps and overlays. A state holds the emulated
+  memory, with the program's code and data in it, and an overlay holds
+  files the program wrote;
+- screenshots, sound, video, and captures or traces that hold textures,
+  vertices, text or other data of the program (hashes and counts of
+  them are fine);
+- a configuration, registry or saved-game file that the program wrote.
+  Set the options with the plan's input or with settings we write, and
+  list them in the README;
+- serial numbers, CD keys, account or player names, tokens, and
+  anything derived from a copy protection's checks.
+
+A license that allows redistribution permits only the files it covers.
+Put its name and source in the README, and its text next to them if it
+asks for that. If it isn't clear that a file may be committed, leave it
+out and ask a maintainer. Git keeps a committed file in its history
+even after a later commit deletes it. If one of these files is
+committed by mistake, don't push it. If it's already pushed, tell a
+maintainer at once.
+
+What can't be committed stays outside the repository, with the
+installed program. A state there is named `<scene>@<short sha>.state`
+for the build that saved it. It only saves time: the committed plan has
+to reach the scene without it. A scene that needs such a file and can't
+be reached without it isn't repeatable elsewhere. The README says so,
+and gives the file's SHA-256 and how it was made.
+
+Builds aren't committed. The description gives the commit, the patch,
+the build command and the SHA-256 of the program that was run, so that
+the same source can be built again. The new build's hash may differ.
+
+Before the pull request is marked ready:
+
+- Read the list of files it adds (`git diff --stat origin/main...HEAD`)
+  and the text of each one. Look for the things above and for absolute
+  paths, inside JSON strings too.
+- Run the scene from a fresh checkout in another folder, with another
+  output folder, and check that the results are the ones the README
+  gives. A run of the files in the work folder doesn't show this.
+- Name the fixture and the values of its arguments in the evidence,
+  without the paths of your machine.
+
+Before a work folder or a state is deleted, check that each scene used
+as evidence can be made again from what is committed. If it can't,
+commit what is missing first, or keep the file and say where it is in
+the fixture's README (in general terms, not as a path).
+
 ## Several agents on one machine
 
 Agents often work on several branches at once, each in its own git

@@ -45,10 +45,14 @@ save-state version moves (the README of each fixture folder says which
 of its states still load), and one saved by main can carry main's
 version of what the change moves (a texture's placement, for one).
 
-Fixtures live outside the repository, with the game's files: on the
-maintainer's machine in `<Game (Year)>\fixtures\` next to the game's
-`installed\` copy. In the tables, a scene is named by the game and the
-file in that folder:
+New scenes go in the repository, in `fixtures/<program>/`, without save
+states, pictures or the game's own files. AGENTS.md ("Test resources")
+says what goes there, how paths are given and what never does. The
+scenes in the tables below are older. They are still outside the
+repository, with the game's files: on the maintainer's machine in
+`<Game (Year)>\fixtures\` next to the game's `installed\` copy. Moving
+one into the repository takes the same checks as a new one. In the
+tables, a scene is named by the game and the file in its folder:
 
 - `name.plan.json`: a plan. Its runner (`run.py` in the folder) starts
   the build hidden and muted with `--deterministic`, sends each event
