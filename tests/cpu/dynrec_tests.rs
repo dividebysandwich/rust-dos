@@ -8633,6 +8633,29 @@ fn x87_instructions_read_what_mmx_ones_wrote_without_emms() {
 }
 
 #[test]
+fn fadd_after_mmx_without_emms_adds_to_what_mmx_wrote() {
+    // MM0 gets 1.0's significand, which with the sign and exponent all
+    // ones is -infinity. The double left from FLD1 has that significand
+    // too, so FADD ST(0), ST(7) would add 1.0 to 1.0 with it.
+    for fast in [false, true] {
+        let b = mmx_x87_loop(
+            fast,
+            |rig| {
+                rig.write32(DATA + 0x100, 0);
+                rig.write32(DATA + 0x104, 0x8000_0000);
+            },
+            |a| {
+                a.movq(mm0, qword_ptr(DATA + 0x100))?;
+                a.db(&[0xD8, 0xC7])?;
+                a.fst(qword_ptr(edi))
+            },
+        );
+        let stored = read64(&b, DATA + 0x1000);
+        assert_eq!(stored, 0xFFF0_0000_0000_0000, "fast {fast}: {stored:016X}");
+    }
+}
+
+#[test]
 fn x87_code_after_mmx_without_emms_goes_through_one_handler() {
     let b = mmx_x87_loop(false, |_| {}, |a| {
         a.movq(mm0, qword_ptr(esi))?;
@@ -8775,6 +8798,26 @@ fn an_mmx_state_is_known_at_a_join_only_if_every_way_there_leaves_it() {
         a.jnz(join)?;
         a.emms()?;
         a.fld1()?;
+        a.set_label(&mut join)?;
+        a.movq(mm7, qword_ptr(esi + 8))?;
+        a.fnstenv(ptr(edi))?;
+        a.movq(qword_ptr(edi + 32), mm7)
+    });
+    assert_mmx_state(&b, 0);
+    assert_mmx_state(&b, 1);
+}
+
+#[test]
+fn a_join_forgets_an_mmx_state_the_jump_there_doesnt_leave() {
+    // The other way round: the way that falls through sets the MMX state,
+    // and the jump comes from x87 code.
+    let b = mmx_join_loop(|a| {
+        let mut join = a.create_label();
+        a.emms()?;
+        a.fld1()?;
+        a.test(cl, 1)?;
+        a.jnz(join)?;
+        a.movq(mm7, qword_ptr(esi))?;
         a.set_label(&mut join)?;
         a.movq(mm7, qword_ptr(esi + 8))?;
         a.fnstenv(ptr(edi))?;
