@@ -484,25 +484,16 @@ worktree. Their builds compete for the same processors, memory and
 disk.
 
 - Give each worktree its own target directory outside the repository
-  (`CARGO_TARGET_DIR`), on a drive with room. Builds that share a target
-  directory wait for each other ("Blocking waiting for file lock"), and
-  each one overwrites the binaries the one before it built, so
-  concurrent builds need separate ones.
+  (`CARGO_TARGET_DIR`), on a drive with room. Concurrent builds need
+  separate ones.
 - Reuse the target directory of a finished task instead of starting an
-  empty one. It keeps the compiled dependencies, so a build of another
-  worktree, after the touch below, compiles only the workspace's crates
-  again. A compiler cache such as sccache doesn't do this across
-  directories: its cache keys include the target directory's path, so a
-  new directory gets no hits.
-- Cargo judges the workspace's crates by their files' modification
-  times. In a target directory that another checkout used last, a
-  worktree's files can be older than that build. Cargo then uses the
-  other checkout's crates and exits with 0 (#818), for `check`,
-  `clippy` and `test` too. So before a worktree's first cargo command
-  there, and again each time the builds switch worktrees, wait until the
-  other checkout's last command has ended. Then run these at the root of
-  the worktree (in Git Bash on Windows), and stop if one reports an
-  error:
+  empty one. It keeps the compiled dependencies.
+- In a target directory that another checkout used last, cargo can use
+  that checkout's crates and exit with 0, for `check`, `clippy` and
+  `test` too. So before a worktree's first cargo command there, and
+  again each time the builds switch worktrees, wait until the other
+  checkout's last command has ended. Then run these at the root of the
+  worktree (in Git Bash on Windows), and stop if one reports an error:
 
   ```sh
   set -o pipefail
@@ -510,24 +501,19 @@ disk.
   git status
   ```
 
-  Touch every file: the crates left alone could be a third checkout's.
-  `git status` comes before the build because it can update git's index,
-  which `build.rs` watches. Don't touch a worktree while it is being
-  built or tested, or between a build and the runs of its tests, which
-  would be compiled again.
+  Touch every file, and run `git status` before the build. Don't touch
+  a worktree while it is being built or tested, or between a build and
+  the runs of its tests.
 - Run the cargo commands after the touch with `-v`, keep their output,
-  and check it before using a result:
+  and check it before using a result. **Before that check, read
+  "Checking the output" in `docs/cargo-targets.md`**, which gives each
+  part's source file:
   - In the first command's output, each workspace package that it needs
     (rust-dos and those in `crates/`) has a `Compiling` or `Checking`
-    line with its path in this worktree, and none has a `Fresh` line. A
-    `Fresh` line names this worktree even when the crate is another
-    checkout's.
+    line with its path in this worktree, and none has a `Fresh` line.
   - That line can be for a build script or a test program alone, so each
     part that the result rests on also has a `Running` line with its
-    `--crate-name` and source file: `src/lib.rs` for rust-dos's library
-    (with `--test` for its unit tests), `src/main.rs` for the program, a
-    test folder's `main.rs`, or a crate's own `lib.rs`. These paths
-    start at the workspace's root.
+    `--crate-name` and source file.
 
   Later commands for the same worktree can reuse those parts, so their
   lines are in the earlier output. Another kind of command, profile,
@@ -539,20 +525,13 @@ disk.
   commit built into a program doesn't show which checkout each crate
   came from, and a result whose crates can't be traced to its worktree
   isn't evidence.
-- Cargo starts as many jobs as there are processors, and every agent's
-  build does. Share the processors among the builds that run at once.
-  `rust-dos-lock status` (below) lists every job under the lock: count
-  the builds and tests among them by their names, and your own. A build
-  takes no `-j` only when no other agent works on the machine, since it
-  keeps the jobs it started with when other builds start after it.
-  Otherwise each takes about the processors divided by the number of
-  builds, fewer while emulators run, and `-j 2` once the builds' memory
-  nears what the machine has free, since rustc's grows with its jobs.
-  Past these limits the machine thrashes, and on Windows rustc and the
-  linker can run out of memory (`os error 1455`, the paging file is too
-  small). A fixed `-j 2` for every build leaves a build that runs alone
-  with two of the processors for the rust-dos crate, which is most of
-  what a build in a reused target directory compiles.
+- Share the processors among the builds that run at once. Count the
+  builds and tests that `rust-dos-lock status` (below) lists by their
+  names, and your own. A build takes no `-j` only when no other agent
+  works on the machine, since it keeps the jobs it started with when
+  other builds start after it. Otherwise each takes about the processors
+  divided by the number of builds, fewer while emulators run, and `-j 2`
+  once the builds' memory nears what the machine has free.
 - Stop the emulators you start, by their process ID, before you finish:
   one left running holds its files, its debug server's port and a
   processor.
