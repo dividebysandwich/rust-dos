@@ -362,8 +362,9 @@ paragraphs after this list say. For each one:
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
    - Where the game's run is evidence and no test shows the same, commit
-     what makes it repeatable in this pull request, as AGENTS.md ("Test
-     resources") says: a plan from power-on that reaches the finding.
+     what makes it repeatable in this pull request, as
+     `docs/test-resources.md` says: a plan from power-on that reaches
+     the finding.
      If only a state from `$W` reaches it, there is no fixture: the
      pull request describes the place and the steps from it, and says
      that it has no plan yet. It gives nothing about the state.
@@ -431,8 +432,8 @@ than one at it.
   from power-on is the form to keep: record it with `--deterministic`,
   a fixed `--cycles` and `--start-time` on the session's build, up to
   the heaviest scene reached. Commit it with its configuration,
-  `files.json` and README in `fixtures/<program>/`, as AGENTS.md ("Test
-  resources") says, with its checks before each push: no paths of this
+  `files.json` and README in `fixtures/<program>/`, as
+  `docs/test-resources.md` says, with its checks before each push: no paths of this
   machine, states, overlays, screenshots, game files or files the game
   wrote. Extend the shared runner, `fixtures/run.py`, if it can't play
   the plan. States are personal: they stay outside the repository, and

@@ -40,16 +40,17 @@ request.
 A fixture is a scene of a game that a script can replay: a plan, which
 plays from power-on with input at fixed emulated times. Plans run
 deterministically, so main and a branch reach the same frames at the
-same emulated times. A save state is quicker, but it is personal, so
-nothing about one is in this document (AGENTS.md, "Test resources"). It
-stops loading when a save-state version moves, and one saved by main
-can carry main's version of what the change moves (a texture's
-placement, for one).
+same emulated times. A save state made from a plan is only a local cache
+([test-resources.md](test-resources.md), "Save states"), and states are
+personal, so nothing about one is in this document. A state stops
+loading when a save-state version moves, and one saved by main can carry
+main's version of what the change moves (a texture's placement, for
+one).
 
 New scenes go in the repository, in `fixtures/<program>/`, without save
-states, pictures or the game's own files. AGENTS.md ("Test resources")
-says what goes there, how paths are given and what never does. The
-tables give such a scene by its path,
+states, pictures or the game's own files.
+[test-resources.md](test-resources.md) says what goes there, how paths
+are given and what never does. The tables give such a scene by its path,
 `fixtures/<program>/<scene>.plan.json`, and `fixtures/run.py` plays it.
 
 A scene given without that path is older, and still outside the

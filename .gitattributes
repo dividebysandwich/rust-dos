@@ -1,4 +1,4 @@
 # Files here that the emulated machine reads have to be the same bytes in
-# every checkout, so git converts no line endings (AGENTS.md, "Test
-# resources").
+# every checkout, so git converts no line endings
+# (docs/test-resources.md).
 /fixtures/** -text

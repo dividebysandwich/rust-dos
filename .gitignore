@@ -49,9 +49,9 @@ programs/
 __pycache__/
 *.pyc
 
-# Scenes for checks (AGENTS.md, "Test resources"). The sources, batch
-# files and configurations we write for them are committed, and a
-# program's folder can have any name (`nc2`, `programs`).
+# Scenes for checks (docs/test-resources.md). The sources, batch files
+# and configurations we write for them are committed, and a program's
+# folder can have any name (`nc2`, `programs`).
 !/fixtures/*/
 !/fixtures/**/*.asm
 !/fixtures/**/*.ASM
