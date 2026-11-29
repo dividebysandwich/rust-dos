@@ -319,9 +319,11 @@ it waits and while it runs.
   Time scenes where the host is what holds the frame rate below the
   cap. For a capped program, turn the emulator's cap off
   (`--fps-cap off`), and the game's own limit with it where it has one.
-  Otherwise measure what the cap can't hide. **Before any timing run,
-  one run per build included, read "Timing runs" in
-  `docs/comparing-builds.md`**, which lists those measures.
+  Otherwise measure what the cap can't hide. The cap's own counts
+  (`fps_cap` in `/api/stats`) don't serve.
+- Before you take or review any timing, one run per build included, read
+  "Timing runs" in `docs/comparing-builds.md`. It lists the measures the
+  cap can't hide and says why main runs first.
 - A save state made by main can carry main's state of the thing the
   change moves into the branch's run. Compare from states each build
   saved itself, or from a plan that replays from power-on.
@@ -333,11 +335,13 @@ it waits and while it runs.
   programs, their settings, the builds and what each showed. The
   program the work is for shows that the change fixes it, not what it
   does to the others. The reviewer checks the tier like any other
-  claim in the description. **Before you choose the tier or a program,
-  read "Regression check" in `docs/comparing-builds.md`**, which has
-  examples of both. Pick the programs by fit from the rows of
-  `docs/regression-programs.md`. Its start says more about fit, and its
-  rows give the counter that shows a run reached the area:
+  claim in the description. Before you choose or review the tier or a
+  program, read "Regression check" in `docs/comparing-builds.md`, which
+  has reasons and examples for both. Pick the programs from the rows of
+  `docs/regression-programs.md`, which lists for each area of the
+  emulator the programs that reach it, why each fits, the counter that
+  shows a run did, and the programs found not to. Read its start, which
+  says more about fit, and pick by fit:
 
   - Take the program that works the changed path hardest (the most
     calls, triangles or writes a second, from a counter or a trace),
@@ -380,10 +384,10 @@ it waits and while it runs.
 
   A change in tier 3 that also changes a path working programs take
   is in tier 2 for that part. Every test file that covers the changed
-  code is run locally whatever the tier: CI's Windows and macOS jobs
-  run none of `tests/win32`, so their passing says nothing about it,
-  and a pull request can be marked ready before the Linux jobs, which
-  run the whole suite, end.
+  code is run locally whatever the tier. Only CI's Linux jobs run the
+  whole suite, and a pull request can be marked ready before they end.
+  The Windows and macOS jobs run a few tests and none of `tests/win32`,
+  so their passing says nothing about it.
 - A run of another program counts only if it reaches the changed code:
   check the counter or the log that shows it did. When the programs the
   tier asks for reach the code and draw the same, stop: searching every
@@ -408,16 +412,18 @@ A comparison of the pictures or the behaviour of two runs (main and a
 branch, OpenGL and the software renderer, two settings) runs both with
 `--deterministic`. Without it, the runs reach each scene at different
 emulated moments, which changes their pictures and hides real
-differences. **Before you compare two runs, read "Deterministic
-comparisons" in `docs/comparing-builds.md`**, which says how to send the
-input.
+differences. Before you compare the pictures or the behaviour of two
+runs, read "Deterministic comparisons" in `docs/comparing-builds.md`,
+which says how to send the input and where to find how the ToadForce's
+OpenGL renderer is compared.
 
 - Start both runs with the same `--cycles` (a number), the same
   `--start-time`, and the same configuration apart from what is
   compared.
-- Send every key, click and command, and take each screenshot, while the
-  machine is paused at an emulated time the script fixes, never after a
-  wall-clock wait.
+- Send every key, click and command while the machine is paused, at
+  emulated times the script fixes.
+- Take each screenshot while paused at a fixed emulated time, never
+  after a wall-clock wait.
 - Compare the frames of equal emulated times. Where the change should
   draw the same, they are identical: explain every pixel that differs,
   from the difference image, before calling the change exact.
