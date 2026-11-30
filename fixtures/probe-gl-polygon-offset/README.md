@@ -90,11 +90,11 @@ tests with faults 1, 3 and 19, where test 36 fails. For the runs of tests
 | 21 | the units are limited to 16 bits | 32, 43, 45 to 54 |
 | 22 | the vertices get an offset only if there is a factor | 44, 49 to 54 |
 | 23 | the card takes units that its bias can't hold | 43, 47, 51, 54 |
-| 24 | such units are checked before the other reasons to use the processor | 43, 48, 52, 54 |
+| 24 | such units are checked first in `tnl::checks`, but still after the reasons found before it | 43, 48, 52, 54 |
 | 25 | such units are checked for lit draws only | 43, 47, 51, 54 |
 | 26 | such units are checked for unlit draws only | 43 |
 | 27 | such units aren't moved from the card's bias to the vertices | 41, 49 to 54 |
-| 28 | a waiting draw saves its units as 16 bits | 42 |
+| 28 | a waiting draw saves its units limited to -32768 to 32767, still as an `f32` | 42 |
 | 29 | an older waiting draw's units are read as an `f32` | 34 |
 
 Fault 12 leaves out only the vertices' part. If the signs are the same
@@ -118,5 +118,7 @@ don't differ.
 - Tests 1 to 6, 8, 12, 13, 18, 24, 30 and 40 failed with none of these
   faults, and tests 38 and 39 didn't run. So nothing here shows that any
   of them catches a fault.
+- A test stops at its first check that fails. So a test that fails with a
+  fault shows nothing about its later parts, such as another card's.
 - Test 26 can't tell the slope of the whole triangle from the slope of
   its cut piece. They are the same to within rounding.

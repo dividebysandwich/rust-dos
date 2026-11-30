@@ -2252,8 +2252,8 @@ mod tests {
     }
 
     /// With no factor, the vertices still get the part of the range.
-    /// The largest finite numbers don't overflow: a sum that no f32
-    /// holds is worked out and then limited.
+    /// The largest finite numbers give sums far past the range, which
+    /// are limited to it. An f32 would hold these sums too.
     #[test]
     fn an_offset_without_a_factor_moves_the_vertices() {
         let drawn = |offset: [f32; 2], slope: f32| {
