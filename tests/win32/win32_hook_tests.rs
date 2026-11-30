@@ -16,6 +16,7 @@ const BASE: u32 = 0x40_0000;
 const DLL_BASE: u32 = 0x1000_0000;
 const BARE_BASE: u32 = 0x1100_0000;
 const PLAIN_BASE: u32 = 0x1200_0000;
+const CRT_BASE: u32 = 0x1300_0000;
 
 const DONT_RESOLVE_DLL_REFERENCES: u32 = 1;
 const WH_MSGFILTER: u32 = u32::MAX;
@@ -167,6 +168,9 @@ const PLAIN: u32 = 0x200; // four names
 const WINMM: u32 = 0x210;
 const OVER: u32 = 0x220;
 const DROPPER: u32 = 0x230;
+const CRT: u32 = 0x240; // three names
+const MSVCRT: u32 = 0x250;
+const CRT_OVER: u32 = 0x260;
 const STARTUP: u32 = 0x100;
 const INFO: u32 = 0x150; // the process, the thread and their ids
 
@@ -174,7 +178,7 @@ const INFO: u32 = 0x150; // the process, the thread and their ids
 /// the mapping made, and the mapping's view at `VIEW`.
 fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Asm) -> Vec<u8> {
     let mut data = vec![0u8; 0x300];
-    let names: [(u32, &[u8]); 20] = [
+    let names: [(u32, &[u8]); 23] = [
         (READY, b"ready\0"),
         (GO, b"go\0"),
         (SHARED, b"shared\0"),
@@ -195,6 +199,9 @@ fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Asm) -> Vec<u8> {
         (WINMM, b"WINMM.DLL\0"),
         (OVER, b"OVER.EXE\0"),
         (DROPPER, b"DROPPER.EXE\0"),
+        (CRT, b"CRT.DLL\0"),
+        (MSVCRT, b"MSVCRT.DLL\0"),
+        (CRT_OVER, b"CRTOVER.EXE\0"),
     ];
     for (offset, name) in names {
         data[offset as usize..][..name.len()].copy_from_slice(name);
@@ -502,14 +509,23 @@ fn bare_dll() -> Vec<u8> {
     b.build()
 }
 
-/// PLAIN.DLL, which has no entry point and imports from WINMM.DLL, a
-/// built-in DLL. Its Proc calls that import, and adds what CHILD.EXE
-/// looks for to the message's wParam.
+/// PLAIN.DLL, which imports from WINMM.DLL (`importing_dll`).
 fn plain_dll() -> Vec<u8> {
-    let mut b = Builder::dll(PLAIN_BASE, "PLAIN.DLL");
-    let iat = b
-        .imports(&[("WINMM.DLL", &[Imp::Name("timeGetTime")])])
-        .concat();
+    importing_dll(PLAIN_BASE, "PLAIN.DLL", "WINMM.DLL", "timeGetTime")
+}
+
+/// CRT.DLL, which imports from MSVCRT.DLL (`importing_dll`).
+fn crt_dll() -> Vec<u8> {
+    importing_dll(CRT_BASE, "CRT.DLL", "MSVCRT.DLL", "rand")
+}
+
+/// The DLL `name`, which has no entry point and imports `function`,
+/// which takes no arguments, from the built-in DLL `import`. Its Proc
+/// calls that import, and adds what CHILD.EXE looks for to the message's
+/// wParam.
+fn importing_dll(base: u32, name: &str, import: &str, function: &str) -> Vec<u8> {
+    let mut b = Builder::dll(base, name);
+    let iat = b.imports(&[(import, &[Imp::Name(function)])]).concat();
     let rva = b.next_rva();
     let mut a = CodeAssembler::new(32).unwrap();
     let mut proc = || -> Asm {
@@ -521,7 +537,7 @@ fn plain_dll() -> Vec<u8> {
         a.ret_1(12)
     };
     proc().unwrap();
-    let code = a.assemble((PLAIN_BASE + rva) as u64).unwrap();
+    let code = a.assemble((base + rva) as u64).unwrap();
     let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
     assert_eq!(b.section(".text", &code, flags), rva);
     b.export(Some("Proc"), 1, rva);
@@ -549,12 +565,14 @@ fn keeper() -> Vec<u8> {
     })
 }
 
-/// OVER.EXE: CHILD.EXE, but it first loads PLAIN.DLL, and frees
-/// WINMM.DLL, which only PLAIN.DLL holds.
-fn over() -> Vec<u8> {
+/// OVER.EXE (PLAIN.DLL and WINMM.DLL) and CRTOVER.EXE (CRT.DLL and
+/// MSVCRT.DLL): CHILD.EXE, but it first loads the DLL whose name is at
+/// `dll`, and frees the one whose name is at `import`, which only the
+/// first one holds.
+fn over(dll: u32, import: u32) -> Vec<u8> {
     child_after(|a, l| {
-        l.call(a, "LoadLibraryA", &[At(PLAIN)])?;
-        l.call(a, "GetModuleHandleA", &[At(WINMM)])?;
+        l.call(a, "LoadLibraryA", &[At(dll)])?;
+        l.call(a, "GetModuleHandleA", &[At(import)])?;
         a.push(eax)?;
         l.call(a, "FreeLibrary", &[])
     })
@@ -846,9 +864,9 @@ fn hooks_child_twice(dll: u32) -> Vec<u8> {
 }
 
 /// Run `program` as C:\T.EXE, with the other programs, HOOK.DLL,
-/// BARE.DLL, PLAIN.DLL and GOOD.DLL, which is HOOK.DLL by another name,
-/// next to it, and another HOOK.DLL in C:\SUB, to its end: its exit
-/// code. An exception prints a message.
+/// BARE.DLL, PLAIN.DLL, CRT.DLL and GOOD.DLL, which is HOOK.DLL by
+/// another name, next to it, and another HOOK.DLL in C:\SUB, to its end:
+/// its exit code. An exception prints a message.
 fn run(test: &str, program: Vec<u8>) -> u32 {
     run_with(test, program, hook_dll(false))
 }
@@ -875,11 +893,13 @@ fn run_batches(test: &str, program: Vec<u8>, dll: Vec<u8>, reload: bool) -> u32 
         ("JUMPER.EXE", jumper()),
         ("FREER.EXE", freer()),
         ("KEEPER.EXE", keeper()),
-        ("OVER.EXE", over()),
+        ("OVER.EXE", over(PLAIN, WINMM)),
+        ("CRTOVER.EXE", over(CRT, MSVCRT)),
         ("DROPPER.EXE", dropper()),
         ("HOOK.DLL", dll),
         ("BARE.DLL", bare_dll()),
         ("PLAIN.DLL", plain_dll()),
+        ("CRT.DLL", crt_dll()),
         ("GOOD.DLL", hook_dll(false)),
         ("SUB/HOOK.DLL", hook_dll(true)),
     ];
@@ -1081,6 +1101,15 @@ fn a_hook_is_not_called_in_a_dll_whose_import_goes() {
 fn a_hook_is_called_in_a_dll_whose_builtin_import_was_freed() {
     let code = run("over_freed", hooks_with(PLAIN, OVER, WM_LEAVE, true));
     assert_eq!(code, HOOKED | UNHOOKED);
+}
+
+/// A hook isn't called in a DLL without an entry point that imports from
+/// MSVCRT.DLL, which the program freed too often: the heap that
+/// MSVCRT.DLL's functions need has gone. HOOK.DLL isn't loaded.
+#[test]
+fn a_hook_is_not_called_in_a_dll_whose_msvcrt_was_freed() {
+    let t = hooks_with(CRT, CRT_OVER, WM_LEAVE, true);
+    assert_eq!(run("msvcrt_freed", t), UNHOOKED);
 }
 
 /// A program that frees a hook's DLL though it didn't load it takes the
