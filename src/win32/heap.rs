@@ -333,6 +333,9 @@ impl Heap {
     /// made the region takes the block back with `disown` and then
     /// releases the region, so every page and address of it goes back at
     /// once and none is given back while a block still uses the range.
+    /// A program can release the region itself, with VirtualFree or
+    /// through a thread's TLS array: both call `disown` for the region
+    /// they release, so no block is left without its memory.
     /// False if there is no such region or a block is there already.
     pub fn adopt(&mut self, memory: &Memory, base: u32, size: u32) -> bool {
         let Some(len) = Self::alone_len(size) else {
@@ -376,7 +379,9 @@ impl Heap {
     }
 
     /// Forget the block at `at` and its range, which `adopt` took. The
-    /// caller releases the region. False if `at` isn't such a block.
+    /// caller releases the region, or has just released it (VirtualFree
+    /// asks for every region it releases). False if `at` isn't such a
+    /// block.
     pub fn disown(&mut self, at: u32) -> bool {
         let Ok(place) = self.alone.binary_search_by_key(&at, |s| s.base) else {
             return false;

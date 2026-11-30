@@ -207,6 +207,9 @@ pub(super) fn virtual_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         if kind == MEM_RELEASE {
             p.memory.unreserve(region.start);
+            // A block of the heap that had the region to itself
+            // (`Heap::adopt`) goes with it, whoever releases it.
+            p.heap.disown(region.start);
         }
         Ok((first, end))
     });

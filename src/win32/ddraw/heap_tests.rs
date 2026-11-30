@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::exec::{NoHook, run_batch};
+use crate::win32::comctl32::call_builtin;
 use crate::win32::ddraw::Object;
 use crate::win32::ddraw::directdraw::{DDSCL_NORMAL, DirectDraw};
 use crate::win32::with_process;
@@ -11,6 +12,8 @@ use rust_dos_pe::{self as pe, Builder};
 
 const BASE: u32 = 0x40_0000;
 const PLAIN: u32 = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+/// VirtualFree's type for a whole region.
+const MEM_RELEASE: u32 = 0x8000;
 
 /// A machine in a Win32 program that only spins, its memory reached as a
 /// call of the program's reaches it, and a DirectDraw object.
@@ -298,26 +301,37 @@ fn the_heaps_calls_leave_a_surfaces_block() {
     let block = bits - 8;
     let heap = with_process(&mut cpu, |p, _| p.heap.base);
     let before = with_process(&mut cpu, |p, _| format!("{:?}", p.heap));
-    let calls: [(&str, &str, &[u32]); 7] = [
-        ("KERNEL32.DLL", "HeapFree", &[heap, 0, block]),
-        ("KERNEL32.DLL", "HeapReAlloc", &[heap, 0, block, 16]),
-        ("KERNEL32.DLL", "HeapReAlloc", &[heap, 0, block, 2 * size]),
+    // Each call, and the last error the heap's own functions leave:
+    // ERROR_INVALID_PARAMETER, for the moving HeapReAlloc too, which
+    // so can't raise the exception for want of memory. IMalloc's
+    // Realloc is CoTaskMemRealloc's with the interface in front.
+    const K: &str = "KERNEL32.DLL";
+    const INVALID_PARAMETER: Option<u32> = Some(87);
+    let in_place: &[u32] = &[heap, IN_PLACE_ONLY, block, 16];
+    let global: &[u32] = &[block, 2 * size, MOVEABLE];
+    let calls: [(&str, &str, &[u32], Option<u32>); 8] = [
+        (K, "HeapFree", &[heap, 0, block], INVALID_PARAMETER),
+        (K, "HeapReAlloc", &[heap, 0, block, 16], INVALID_PARAMETER),
         (
-            "KERNEL32.DLL",
+            K,
             "HeapReAlloc",
-            &[heap, IN_PLACE_ONLY, block, 16],
+            &[heap, 0, block, 2 * size],
+            INVALID_PARAMETER,
         ),
-        (
-            "KERNEL32.DLL",
-            "GlobalReAlloc",
-            &[block, 2 * size, MOVEABLE],
-        ),
-        ("KERNEL32.DLL", "LocalReAlloc", &[block, 16, MOVEABLE]),
-        ("OLE32.DLL", "CoTaskMemRealloc", &[block, 2 * size]),
+        (K, "HeapReAlloc", in_place, INVALID_PARAMETER),
+        (K, "GlobalReAlloc", global, None),
+        (K, "LocalReAlloc", &[block, 16, MOVEABLE], None),
+        ("OLE32.DLL", "CoTaskMemRealloc", &[block, 2 * size], None),
+        ("OLE32.DLL", "IMalloc_Realloc", &[0, block, 2 * size], None),
     ];
-    for (dll, name, args) in calls {
-        let result = crate::win32::comctl32::call_builtin(&mut cpu, dll, name, args);
+    for (dll, name, args, error) in calls {
+        call_builtin(&mut cpu, K, "SetLastError", &[0]);
+        let result = call_builtin(&mut cpu, dll, name, args);
         assert_eq!(result, Some(0), "{name} {args:X?}");
+        if error.is_some() {
+            let last = call_builtin(&mut cpu, K, "GetLastError", &[]);
+            assert_eq!(last, error, "{name} {args:X?}");
+        }
         let after = with_process(&mut cpu, |p, _| format!("{:?}", p.heap));
         assert_eq!(after, before, "{name} {args:X?}");
     }
@@ -330,6 +344,57 @@ fn the_heaps_calls_leave_a_surfaces_block() {
     assert!(!freed && !resized);
     assert_eq!(block_size(&mut cpu, block), Some(size + 8));
     assert!(cpu.bus.guest_probe(bits, size as usize, true));
+}
+
+/// A program that releases a surface's region with VirtualFree takes
+/// the heap's block with it: the next surface of that size gets the
+/// address, as it does when surfaces have pages of their own, and the
+/// first surface's release leaves the second's memory alone.
+#[test]
+fn virtual_free_takes_a_surfaces_block_with_its_region() {
+    let (mut cpu, dd) = machine("virtual-free");
+    let first = plain(&mut cpu, dd, 64, 48, 16);
+    let (bits, size) = pixels(&mut cpu, first);
+    let block = bits - 8;
+    let args = [block, 0, MEM_RELEASE];
+    let freed = call_builtin(&mut cpu, "KERNEL32.DLL", "VirtualFree", &args);
+    assert_eq!(freed, Some(1));
+    assert_eq!(block_size(&mut cpu, block), None);
+    assert_eq!(region_len(&mut cpu, block), None);
+    // Without the block gone, the heap refuses the region and
+    // CreateSurface fails for want of memory.
+    let second = plain(&mut cpu, dd, 64, 48, 16);
+    assert_eq!(pixels(&mut cpu, second), (bits, size));
+    assert_eq!(block_size(&mut cpu, block), Some(size + 8));
+    super::super::destroy(&mut cpu, first);
+    assert_eq!(block_size(&mut cpu, block), Some(size + 8));
+    assert!(region_len(&mut cpu, block).is_some());
+    assert!(cpu.bus.guest_probe(bits, size as usize, true));
+    super::super::destroy(&mut cpu, second);
+    assert_eq!(block_size(&mut cpu, block), None);
+    assert_eq!(region_len(&mut cpu, block), None);
+}
+
+/// A surface whose region the program has released frees nothing else
+/// when it goes: another surface keeps its block and its pixels.
+#[test]
+fn a_surface_whose_region_is_gone_frees_nothing_else() {
+    let (mut cpu, dd) = machine("region-gone");
+    let other = plain(&mut cpu, dd, 64, 48, 16);
+    let gone = plain(&mut cpu, dd, 32, 32, 8);
+    let (other_bits, other_size) = pixels(&mut cpu, other);
+    let (bits, _) = pixels(&mut cpu, gone);
+    let regions = room(&mut cpu).0;
+    let args = [bits - 8, 0, MEM_RELEASE];
+    let freed = call_builtin(&mut cpu, "KERNEL32.DLL", "VirtualFree", &args);
+    assert_eq!(freed, Some(1));
+    assert_eq!(room(&mut cpu).0, regions - 1);
+    super::super::destroy(&mut cpu, gone);
+    assert_eq!(room(&mut cpu).0, regions - 1);
+    assert_eq!(block_size(&mut cpu, bits - 8), None);
+    assert_eq!(block_size(&mut cpu, other_bits - 8), Some(other_size + 8));
+    assert!(region_len(&mut cpu, other_bits - 8).is_some());
+    assert!(cpu.bus.guest_probe(other_bits, other_size as usize, true));
 }
 
 /// A saved state keeps the block and its range.
