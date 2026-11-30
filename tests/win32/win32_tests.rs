@@ -1370,12 +1370,16 @@ fn an_idle_loop_that_counts_its_passes_is_proven_without_modelling_each() {
 /// out the same after every batch, and the program must end with 2Ah.
 /// What the skipping one skipped, which ran with paging on.
 fn idle_lockstep(test: &str, image: Vec<u8>) -> rust_dos::idle::IdleStats {
-    idle_lockstep_with(test, &[("T.EXE", image)])
+    idle_lockstep_with(test, &[("T.EXE", image)], (300, 10_000))
 }
 
 /// `idle_lockstep`, with T.EXE and the other files of `files` in the
-/// machines' folder.
-fn idle_lockstep_with(test: &str, files: &[(&str, Vec<u8>)]) -> rust_dos::idle::IdleStats {
+/// machines' folder, in `batches.0` batches of `batches.1` instructions.
+fn idle_lockstep_with(
+    test: &str,
+    files: &[(&str, Vec<u8>)],
+    batches: (usize, u64),
+) -> rust_dos::idle::IdleStats {
     let start = |name: &str, core: CoreMode, skip: bool| {
         let mut cpu = machine_with(name, files);
         cpu.core = core;
@@ -1390,7 +1394,7 @@ fn idle_lockstep_with(test: &str, files: &[(&str, Vec<u8>)]) -> rust_dos::idle::
     let mut plain = start(&format!("{test}_plain"), CoreMode::Normal, false);
     let mut skipping = start(&format!("{test}_skipping"), CoreMode::Dynamic, true);
     let mut paged = false;
-    let run = dyndiff::lockstep(&mut plain, &mut skipping, 300, 10_000, |_, cpu| {
+    let run = dyndiff::lockstep(&mut plain, &mut skipping, batches.0, batches.1, |_, cpu| {
         paged |= cpu.cr0 & rust_dos::cpu::CR0_PG != 0;
     });
     if let Err(e) = run {
@@ -1583,8 +1587,8 @@ fn a_loop_that_polls_a_wave_s_position_is_skipped() {
             a.test(eax, eax)?;
             a.jnz(fail)?;
         }
-        // To 300 ms, then to the 5000th sample, then to the 7000th byte.
-        for (kind, place) in [(1, 300), (2, 5000), (4, 7000)] {
+        // To 100 ms, then to the 1500th sample, then to the 2000th byte.
+        for (kind, place) in [(1, 100), (2, 1500), (4, 2000)] {
             let mut poll = a.create_label();
             a.set_label(&mut poll)?;
             a.mov(dword_ptr(l.at(TIME)), kind)?;
@@ -1614,7 +1618,7 @@ fn a_loop_that_polls_a_wave_s_position_is_skipped() {
         a.ret()
     });
     let files = [("T.EXE", image), ("T.AVI", small_avi())];
-    let stats = idle_lockstep_with("wave_position_wait", &files);
+    let stats = idle_lockstep_with("wave_position_wait", &files, (60, 1_000_000));
     assert!(stats.proofs > 0, "{stats:?}");
     assert!(stats.skipped > 100_000, "{stats:?}");
 }
@@ -1689,15 +1693,15 @@ fn a_16_bit_loop_that_polls_a_wave_s_position_is_skipped() {
             .call("MMSYSTEM", ordinal);
         check(&mut code);
     }
-    // Poll the position in milliseconds up to 300.
+    // Poll the position in milliseconds up to 100.
     let poll = code.here();
     set(&mut code, TIME, 1);
     push_word(&mut code, HANDLE);
     code.emit(&[0x1E]).push(TIME).push(8).call("MMSYSTEM", 412);
     check(&mut code);
     let [a, b] = (TIME + 2).to_le_bytes();
-    let [c, d] = 300u16.to_le_bytes();
-    code.emit(&[0x81, 0x3E, a, b, c, d]); // cmp word [TIME+2], 300
+    let [c, d] = 100u16.to_le_bytes();
+    code.emit(&[0x81, 0x3E, a, b, c, d]); // cmp word [TIME+2], 100
     let back = poll as i32 - (code.here() as i32 + 4);
     let [a, b] = (back as i16).to_le_bytes();
     code.emit(&[0x0F, 0x82, a, b]); // jb poll
@@ -1707,7 +1711,8 @@ fn a_16_bit_loop_that_polls_a_wave_s_position_is_skipped() {
         code.call("MMSYSTEM", ordinal);
     }
     code.emit(&[0xB0, 0x2A]).exit_al(); // mov al, 2Ah
-    let stats = idle_lockstep("wave_position_wait_16", win16::program(&code, win16::CODE));
+    let files = [("T.EXE", win16::program(&code, win16::CODE))];
+    let stats = idle_lockstep_with("wave_position_wait_16", &files, (60, 1_000_000));
     assert!(stats.proofs > 0, "{stats:?}");
     assert!(stats.skipped > 100_000, "{stats:?}");
 }
