@@ -30,8 +30,9 @@ pub enum Next {
         step: u16,
     },
     /// Free the DLL at `module`, as FreeLibrary does, without another
-    /// thread running between this and the reference going; `step` goes
-    /// on once the DLLs that go have learned so.
+    /// thread running between this and the reference going. `step` goes
+    /// on when FreeLibrary would return: once the DLLs that go have
+    /// learned so, or at once while another FreeLibrary's chain runs.
     Free { module: u32, step: u16 },
     /// The function has done what it does to the processor itself: it
     /// ended the thread, or made it wait to run again.
