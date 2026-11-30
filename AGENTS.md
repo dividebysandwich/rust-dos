@@ -196,10 +196,23 @@ doesn't look for another way around it.
   payments and personal details aren't covered.
 - **A worker owns its task** until its pull request can be marked ready.
   It edits, commits, builds, tests, pushes, opens the draft, runs the
-  programs and settles review findings without asking at each step. It
-  asks only when this file requires approval, when a decision has no
-  clearly better option, or when evidence shows that the design has to
-  change.
+  programs and settles review findings without asking at each step.
+  Where a choice is easy to change later, it picks the best option, goes
+  on, and says so in its report.
+- **A worker asks when someone else knows what it can't find out, or the
+  decision is theirs.** It asks when:
+  - this file requires approval, or a decision has no clearly better
+    option;
+  - another task may use or change the same thing, such as a file, a
+    save-state version or a disk image, and the worker can't check;
+  - evidence contradicts the goal or an instruction, the coordinator's
+    included, or the design has to change;
+  - a confirmed problem would make the task much larger, or a check it
+    needs can't be done;
+  - it finds no source it may use for what the real system does.
+
+  It asks one question, with the evidence and the option it recommends,
+  and goes on with whatever doesn't depend on the answer.
 - **The coordinator gives the goal and the limits once,** and checks the
   pull request once, before marking it ready. It doesn't approve single
   edits, commits, pushes or commands, and doesn't repeat the review.
