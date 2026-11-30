@@ -1378,12 +1378,14 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
             ram[cell as usize]
         }
     };
-    // The pass as the model makes it, from the seeds at the base: what each
-    // step found must be what the CPU found.
-    let mut model = Model::new(&pass);
+    // A cell that held a count at some point of the pass must not be where
+    // a table was noted, even if the table was elsewhere at that point.
     if in_tables(&pass.tables, &pass.held()) {
         return fail(cpu, "count table");
     }
+    // The pass as the model makes it, from the seeds at the base: what each
+    // step found must be what the CPU found.
+    let mut model = Model::new(&pass);
     let mut state = model.seeded(at_base);
     let ops: Vec<&Counting> = pass
         .steps
