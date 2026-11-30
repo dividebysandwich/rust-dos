@@ -647,6 +647,13 @@ publisher's own setup program, runs as a Win16 task. So does a launcher
 that a Windows 3.1 program starts (with WinExec, LoadModule or INT 21h
 AH=4Bh).
 
+An NE file that is for OS/2, or that the `crates/ne` parser can't read,
+is never taken for the launcher. It counts as a DOS program, so its DOS
+stub runs, in a DOS machine (`dosvm.rs`) when a Windows program starts
+it. A RunOnce command that names one doesn't start. A DOS program that
+runs in such a machine can't start a Windows program: the launcher's
+stub runs there too, and nothing is unpacked.
+
 In place of a launcher that DOS, a Win32 program or a RunOnce command
 starts, the files of the archive (a list of PKWARE DCL members, read by
 the installshield crate's `EngineArchive`) go to `TEMP`, all but the

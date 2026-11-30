@@ -3262,6 +3262,10 @@ If the setup doesn't run, look in [the log](REFERENCE.md#log-file):
   line, and then the engine ends without a window**, or with a message
   naming a function the built-in DLLs don't have: the engine can't run
   yet. Unpack the installer or copy an installed game instead.
+- **A `[W32] ... is a Windows 3.1 program` line for the setup, and then
+  it ends early or with a message:** see
+  [when a game doesn't run](#when-a-game-doesnt-run). If nothing there
+  helps, unpack the installer or copy an installed game instead.
 
 #### Unpacking the installer
 

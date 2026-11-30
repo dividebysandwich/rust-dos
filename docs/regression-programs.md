@@ -518,8 +518,8 @@ Doesn't reach:
 | | Black & White `prologue` (#2176) | 25 in-process | as above | yes |
 | | Outlaw Racers' Visual Basic 5 front end (#2208) | OLEAUT32 | as above | yes |
 | Setups (SETUPX, ADVPACK, InstallShield) | Amok's "Install Direct X" (DirectX 3), Drakan's InstallShield with DirectPlay 6.1a, Sub Culture's DXSETUP (#2157). MechCommander's and Delta Force's US CD setups (#2162) | | `[W32]` SETUPX calls; the setup's end | yes |
-| InstallShield's 16-bit launchers | Wages of War, `setup.plan.json` (#2445) | the launcher is in the disc's `SETUP` folder; started from the DOS prompt, so it doesn't reach a 16-bit program's `WinExec` | `[W32]` "is InstallShield's setup launcher" | yes |
-| | Enemy Infestation, `setup.plan.json` (#2445) | another launcher file, in the disc's root folder; also started from the DOS prompt | as above | yes |
+| InstallShield's 16-bit launchers | Wages of War `fixtures/wages-of-war/setup.plan.json`, 100000 (#2445) | the launcher is in the disc's `SETUP` folder; started from the DOS prompt, so it doesn't reach one that a Win32 program, a RunOnce command or a Windows 3.1 program starts | `[W32]` "is InstallShield's setup launcher" | yes |
+| | Enemy Infestation `fixtures/enemy-infestation/setup.plan.json`, 100000 (#2445) | another launcher file, in the disc's root folder; also started from the DOS prompt | as above | yes |
 
 Doesn't reach:
 
