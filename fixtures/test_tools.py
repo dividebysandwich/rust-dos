@@ -420,6 +420,73 @@ class Run(Tools):
                 self.plan["drives"]["D"] = {"arg": "disc", "how": how, "options": options}
                 self.refused("drive D: ")
 
+    def cue_drive(self, sheet):
+        """Make D: a CUE sheet with this text, and list its one file."""
+        self.plan["drives"]["D"] = {"arg": "disc", "how": "read-only", "options": "cdrom"}
+        folder = self.root / "cd"
+        folder.mkdir(exist_ok=True)
+        (folder / "Disc.cue").write_bytes(sheet)
+        (folder / "DISC.BIN").write_bytes(b"sectors")
+        self.arguments["disc"] = folder / "Disc.cue"
+        self.files["args"]["disc"] = {
+            ".": self.run.hash_file(folder / "Disc.cue"),
+            "Disc.bin": self.run.hash_file(folder / "DISC.BIN"),
+        }
+
+    def test_a_cue_sheet_and_the_file_it_names(self):
+        for name, sheet in (
+            ("a", b'FILE "Disc.bin" BINARY\r\n  TRACK 01 MODE1/2352\r\n'),
+            ("b", b"\xef\xbb\xbf file disc.BIN binary\n  TRACK 01 MODE1/2352\n"),
+        ):
+            with self.subTest(name=name):
+                self.cue_drive(sheet)
+                same = self.complete(name)["same"]
+                text = (self.root / "work" / name / "run.conf").read_text("utf-8")
+                self.assertIn(f'D="{self.arguments["disc"]}" cdrom\n', text)
+                listed = self.files["args"]["disc"]["Disc.bin"]
+                self.assertEqual(same["inputs"]["disc:Disc.bin"], listed)
+                self.assertEqual(same["listing"]["disc:disc.bin"][0], len(b"sectors"))
+
+    def test_a_file_of_a_cue_sheet_that_differs_is_refused(self):
+        self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+        (self.root / "cd" / "DISC.BIN").write_bytes(b"others")
+        self.refused("disc:Disc.bin is ")
+
+    def test_a_cue_sheet_needs_all_of_its_files_listed_and_no_others(self):
+        self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+        listed = self.files["args"]["disc"]
+        for names in (
+            {".": listed["."]},
+            {"Disc.bin": listed["Disc.bin"]},
+            {**listed, "other.bin": None},
+            {**listed, "DISC.BIN": listed["Disc.bin"]},
+        ):
+            with self.subTest(names=names):
+                self.files["args"]["disc"] = names
+                self.refused("has to list disc's CUE sheet")
+
+    def test_cue_sheets_that_could_be_read_differently_are_refused(self):
+        for sheet, why in (
+            (b"REM nothing\n", "names no files"),
+            (b'FILE "none.bin" BINARY\n', "none.bin is missing"),
+            (b'FILE "cd/Disc.bin" BINARY\n', "isn't a plain ASCII name"),
+            (b'FILE "..\\Disc.bin" BINARY\n', "isn't a plain ASCII name"),
+            (b'FILE "D\xc3\xafsc.bin" BINARY\n', "isn't a plain ASCII name"),
+            (b'"FILE" "Disc.bin" BINARY\n', "isn't a FILE line in the usual form"),
+            (b'FILE "Disc.bin"\n', "isn't a FILE line in the usual form"),
+        ):
+            with self.subTest(sheet=sheet):
+                self.cue_drive(sheet)
+                self.refused(why)
+
+    def test_a_subchannel_file_next_to_a_cue_sheet_is_refused(self):
+        for name in ("disc.SUB", "Disc.subcode"):
+            with self.subTest(name=name):
+                self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+                (self.root / "cd" / name).write_bytes(bytes(96))
+                self.refused("subchannel files aren't supported")
+                (self.root / "cd" / name).unlink()
+
     def test_drive_options_that_can_write_to_the_original_are_refused(self):
         for options in ("-inplace", "-boot", "hdd", "cdrom -inplace"):
             with self.subTest(options=options):

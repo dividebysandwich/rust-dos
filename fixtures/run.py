@@ -24,7 +24,8 @@ NAME.conf. It has:
                 drive's --arg, with HOW one of
                   overlay    a folder, with -overlay to a folder of the run
                   copy       a folder, which the run copies and writes to
-                  read-only  a folder, or an .iso with "cdrom" in options
+                  read-only  a folder, or an .iso or a CUE sheet (.cue)
+                             with "cdrom" in options
                 Optional "options": cdrom, and -label NAME. Disk images
                 and archives that a run could write to aren't supported.
   "setups"      {NAME: {"window": "hidden" or "none", "toadforce_gl":
@@ -65,9 +66,13 @@ files.json lists the files that the scene depends on:
    "glide": {"GLIDE2X.OVL": XXH3-128 or null}}
 
 PATH is ASCII, and relative to the --arg folder, or "." for an --arg that
-is a file. In a drive's folder, its case doesn't matter, since the
-emulator's drives ignore it. If two names in a folder match one part of
-PATH, the run is refused. null means that there must be no such file.
+is a file. For a CUE sheet, "." is the sheet, and each file it names is
+listed too, by that name. Those files are next to the sheet, and their
+names are ASCII, with no folders. The run is refused if there is a
+subchannel file (.sub or .subcode) that the emulator would look for. In a
+drive's folder, the case of PATH doesn't matter, since the emulator's
+drives ignore it. If two names in a folder match one part of PATH, the
+run is refused. null means that there must be no such file.
 Other names that the emulator finds a file by, such as its 8.3 name,
 aren't checked. Each --arg that the plan uses has to be given and listed.
 The --args mt32roms, sc55roms and awe32rom can be given and listed too.
@@ -366,6 +371,38 @@ def in_any_case(folder, name, where):
     return path
 
 
+def is_cue(path):
+    return path.suffix.lower() == ".cue" and path.is_file()
+
+
+def cue_files(sheet):
+    """The files that the CUE sheet names, as {name in lower case: path}.
+    The emulator (parse_cue in src/cdrom/cue.rs, find_file in
+    src/cdrom/image.rs) reads more kinds of sheet. A FILE line that isn't
+    in the usual form is refused, since the two could read it differently."""
+    text = sheet.read_bytes().decode("utf-8", errors="replace").removeprefix("\ufeff")
+    found = {}
+    for line in text.split("\n"):
+        if not re.match(r'[\s"]*FILE', line, re.IGNORECASE):
+            continue
+        form = r'\s*FILE\s+(?:"([^"]+)"|([^\s"]+))\s+\w+\s*'
+        match = re.fullmatch(form, line, re.IGNORECASE)
+        need(match, f"{sheet.name}: {line.strip()!r} isn't a FILE line in the usual form")
+        name = match[1] or match[2]
+        plain = name.isascii() and not re.search(r"[\\/:]", name) and name not in (".", "..")
+        need(plain, f"{sheet.name}: {name!r} isn't a plain ASCII name")
+        path = in_any_case(sheet.parent, name, sheet.name)
+        need(path and path.is_file(), f"{sheet.name}: {name} is missing")
+        found[name.lower()] = path
+    need(found, f"{sheet.name} names no files")
+    # The names that sub_file_paths (src/cdrom/image.rs) looks for.
+    stems = {sheet.stem.lower(), *(pathlib.PurePath(name).stem for name in found)}
+    subs = {f"{stem}.{extension}" for stem in stems for extension in ("sub", "subcode")}
+    there = sorted(path.name for path in sheet.parent.iterdir() if path.name.lower() in subs)
+    need(not there, f"{sheet.name}: subchannel files aren't supported: {there}")
+    return found
+
+
 def check_files(files, args):
     """Check the listed files, and return {"KEY:PATH": hash or None}."""
     fields(files, ("args",), ("glide",), "files.json")
@@ -384,7 +421,17 @@ def check_files(files, args):
         need(name in GLIDE.values(), f"{name!r} isn't a Glide overlay")
     found = {}
     for key, names in files["args"].items():
+        tracks = cue_files(args[key]) if is_cue(args[key]) else {}
+        if tracks:
+            listed = sorted(name.lower() for name in names)
+            why = f"files.json has to list {key}'s CUE sheet and the files it names, and no others"
+            need(listed == sorted([".", *tracks]), why)
         for name, expected in names.items():
+            if tracks and name != ".":
+                got = hash_file(tracks[name.lower()])
+                need(got == expected, f"{key}:{name} is {got}, not {expected}")
+                found[f"{key}:{name}"] = got
+                continue
             need(name.isascii(), f"{key}:{name!r} isn't ASCII")
             parts = pathlib.PurePosixPath(name)
             need(
@@ -412,6 +459,9 @@ def listing(args):
             stat = file.stat()
             name = file.relative_to(path).as_posix()
             out[f"{key}:{name}"] = [stat.st_size, stat.st_mtime_ns]
+        for name, file in cue_files(path).items() if is_cue(path) else ():
+            stat = file.stat()
+            out[f"{key}:{name}"] = [stat.st_size, stat.st_mtime_ns]
     return out
 
 
@@ -428,8 +478,8 @@ def drive_lines(drives, args, run):
         cdrom = options.startswith("cdrom")
         if drive["how"] == "read-only" and source.is_file():
             need(
-                cdrom and source.suffix.lower() == ".iso",
-                f"drive {letter}: only a folder, or an .iso with cdrom, is supported",
+                cdrom and source.suffix.lower() in (".iso", ".cue"),
+                f"drive {letter}: only a folder, or an .iso or .cue with cdrom, is supported",
             )
             line = quoted(source)
         else:
