@@ -1,0 +1,60 @@
+# Magic and Mayhem (CD)
+
+## Release and setup
+
+The scene runs the menu on the game's disc, and nothing has to be
+installed. The disc's release is unknown. Its data track's XXH3-128 is
+in `files.json`.
+
+- `--arg empty=DIR` is an empty folder, which is C: in the machine.
+  `files.json` only checks that it has no `WINDOWS`, so look at the
+  folder before a run.
+- `--arg disc=FILE` is the disc's data track (track 1) as an `.iso`,
+  which is D:. The runner takes no `.cue`. The image that the `.iso` was
+  made from is `MODE1/2352`: each 2352-byte sector of the track has its
+  2048 bytes of data from byte 16 on, and the `.iso` is those bytes, one
+  sector after the other. The disc's audio tracks aren't in it.
+
+## Scene: menu
+
+    python fixtures/run.py fixtures/magic-and-mayhem/menu.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg empty=DIR --arg disc=FILE
+
+- **What it runs:** `BROWSER2.EXE` in the disc's root folder, with no
+  input. The stops are at 8, 14 and 20 s.
+- **Setup:** `voodoo3.conf`, the built-in Windows 98 SE, a Voodoo3
+  drawn in software (checked at every stop), `pentium_ii`, and the
+  empty folder as C: with an overlay. 100000 cycles, from 1999-06-01
+  12:00:00.
+- **What it reaches:** `FreeLibrary`, for built-in DLLs and DLL files.
+  The emulator's log has six calls. Three are for the built-in COMCTL32
+  (`BFC40000`), and three are for DLL files (`01FE0000`, `10000000` and
+  `01FB0000`). InstallShield's engine, which the emulator starts in
+  place of `BROWSER2.EXE`, makes those last three before it ends. A line
+  `FreeLibrary x2 more` stands for two more calls at the address that
+  frees COMCTL32. The menu also sets two hooks on its own thread
+  (`WH_MSGFILTER` and `WH_CBT`), both with module 0. The log has five
+  `CallNextHookEx` calls for the `WH_CBT` hook, and a line
+  `CallNextHookEx x4 more`. `compare.py` doesn't compare logs, so count
+  those calls in both runs.
+- **Limits:** nothing is pressed, so nothing is installed and the menu
+  stays on the screen. The three pictures are the same. The named
+  answers (`video.voodoo.triangles` and `activity.flips`) are 0 at
+  every stop. The menu sets no hook on another process's thread, and no
+  hook's DLL is freed. Nothing in the log shows the `WH_MSGFILTER`
+  procedure running.
+
+### Results
+
+Build: main at bed989ed. The log saved with the build shows all 22 of the
+workspace's packages compiled from one checkout, and none reused. Two
+runs gave the same results, with the runner at 51554a18, which sets
+`RUST_DOS_VOODOO_THREADS` to `0`. Both runs' logs have the same numbers
+of those calls.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 8000 | 8000000010 | 90835583 | `b38f7a28f07ffe441bf40629a65aab8b` | `3e3e0df62fc26b4fc8cd965b541c5469` |
+| 14000 | 14000000010 | 90849436 | `b38f7a28f07ffe441bf40629a65aab8b` | `3e3e0df62fc26b4fc8cd965b541c5469` |
+| 20000 | 20000000010 | 90863306 | `b38f7a28f07ffe441bf40629a65aab8b` | `3e3e0df62fc26b4fc8cd965b541c5469` |
