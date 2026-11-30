@@ -731,7 +731,7 @@ fn mouser() -> Vec<u8> {
         // address above those 12 bytes.
         a.mov(edi, esp)?;
         a.mov(eax, dword_ptr(8u64).fs())?;
-        a.lea(esp, dword_ptr(eax + 12 + 24))?;
+        a.lea(esp, dword_ptr(eax + 36))?;
         let peek = [
             At(MSG),
             Is(0),
@@ -782,11 +782,11 @@ fn corner() -> Vec<u8> {
         l.call(a, "WaitForSingleObject", &[In(GO_EVENT), Is(INFINITE)])?;
         loaded(a, l, LOADED)?;
         a.mov(edi, esp)?;
-        for (left, bit) in [(36, AGAIN), (40, STAYED)] {
+        for (left, bit) in [(36i32, AGAIN), (40, STAYED)] {
             // PeekMessageA's five arguments and its return address are
             // above what is left.
             a.mov(eax, dword_ptr(8u64).fs())?;
-            a.lea(esp, dword_ptr(eax + left + 24))?;
+            a.lea(esp, dword_ptr(eax + (left + 24)))?;
             post_itself(a, l)?;
             a.mov(esp, edi)?;
             loaded(a, l, bit)?;
