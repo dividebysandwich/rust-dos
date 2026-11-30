@@ -700,6 +700,15 @@ pub fn thread_alive(win32: &crate::win32::Win32, tid: u32) -> bool {
     thread::find(win32, tid).is_some_and(|(p, t)| win32.processes[p].threads[t].exit_code.is_none())
 }
 
+/// The queue of the thread `tid`, which sent a message, for the reply or
+/// the callback's result: None once the thread has ended, since nothing
+/// would take the result, and the queue would stay for good. A living
+/// thread may have no queue yet (SendMessageCallbackA makes none for its
+/// sender), and gets one.
+fn sender_queue(win32: &mut crate::win32::Win32, tid: u32) -> Option<&mut Queue> {
+    thread_alive(win32, tid).then(|| win32.user.queue_mut(tid))
+}
+
 /// A send that waited for another thread's reply runs again, and the
 /// window is gone: the other thread destroyed it while it handled the
 /// message, or was a Win16 task that ended. The send takes that reply,
@@ -743,7 +752,9 @@ pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
         .map(|s| (s.from, s.id))
         .collect();
     for (from, id) in pending {
-        state.queue_mut(from).replies.push((id, 0));
+        if let Some(q) = sender_queue(win32, from) {
+            q.replies.push((id, 0));
+        }
     }
 }
 
@@ -948,8 +959,10 @@ fn finish_sent(cpu: &mut Cpu, result: u32) -> bool {
     let mut switch = false;
     match sent.kind {
         0 | SENT_WIN16 => {
-            state.queue_mut(sent.from).replies.push((sent.id, result));
             let win32 = &mut cpu.bus.win32;
+            if let Some(q) = sender_queue(win32, sent.from) {
+                q.replies.push((sent.id, result));
+            }
             crate::win16::task::hand_turn(win32, me, sent.from);
             switch = me != sent.from && crate::win16::task::both_tasks(win32, me, sent.from);
         }
@@ -957,15 +970,16 @@ fn finish_sent(cpu: &mut Cpu, result: u32) -> bool {
             // As in Wine, the result comes to the sender as a sent
             // message does, and wakes a MsgWaitForMultipleObjects that
             // waits for one.
-            let q = state.queue_mut(sent.from);
-            q.callbacks.push_back(Callback {
-                proc: sent.callback.0,
-                hwnd: sent.hwnd,
-                message: sent.message,
-                data: sent.callback.1,
-                result,
-            });
-            q.changed |= QS_SENDMESSAGE;
+            if let Some(q) = sender_queue(&mut cpu.bus.win32, sent.from) {
+                q.callbacks.push_back(Callback {
+                    proc: sent.callback.0,
+                    hwnd: sent.hwnd,
+                    message: sent.message,
+                    data: sent.callback.1,
+                    result,
+                });
+                q.changed |= QS_SENDMESSAGE;
+            }
         }
         _ => {}
     }
@@ -1867,8 +1881,10 @@ pub fn reply_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     sent.kind = 1;
     let (from, id) = (sent.from, sent.id);
-    state.queue_mut(from).replies.push((id, args[0]));
     let win32 = &mut cpu.bus.win32;
+    if let Some(q) = sender_queue(win32, from) {
+        q.replies.push((id, args[0]));
+    }
     crate::win16::task::hand_turn(win32, tid, from);
     let switch = tid != from && crate::win16::task::both_tasks(win32, tid, from);
     thread::wake(cpu);
