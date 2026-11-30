@@ -637,7 +637,7 @@ impl Footprint {
             // They don't reach to the end of the memory: see `add`.
             Job::Bytes { .. } => {}
             #[cfg(test)]
-            Job::Panic | Job::Hold(_) => {}
+            Job::Panic | Job::Hold(_) | Job::HoldRow(..) => {}
         }
     }
 

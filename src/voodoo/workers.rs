@@ -64,6 +64,9 @@ pub enum Job {
     /// A job that waits for a gate to open, for the tests.
     #[cfg(test)]
     Hold(Arc<(Mutex<bool>, Condvar)>),
+    /// The same, but only the worker that owns the row waits.
+    #[cfg(test)]
+    HoldRow(i32, Arc<(Mutex<bool>, Condvar)>),
 }
 
 /// A word of the frame buffer written: the buffer row it is on (the
@@ -153,6 +156,12 @@ impl Job {
                     open = gate.1.wait(open).unwrap();
                 }
             }
+            #[cfg(test)]
+            Job::HoldRow(row, gate) => {
+                if owns(*row) {
+                    Job::Hold(gate.clone()).run(owns, stipple, stats);
+                }
+            }
         }
     }
 }
@@ -178,6 +187,15 @@ struct Queue {
     /// Batches every worker has drawn, emptied, for the emulator to fill
     /// again (`Pool::take_pending`).
     spare: Vec<Vec<Job>>,
+    /// The batch each worker waits for at a meeting, or 0.
+    #[cfg(test)]
+    meeting: Vec<u64>,
+    /// How many times the workers were told to meet for jobs that share
+    /// memory, and how many of those were for a job drawn whole.
+    #[cfg(test)]
+    meetings: u64,
+    #[cfg(test)]
+    wholes: u64,
 }
 
 impl Queue {
@@ -290,6 +308,12 @@ impl Pool {
                 shutdown: false,
                 panic: None,
                 spare: Vec::new(),
+                #[cfg(test)]
+                meeting: vec![0; workers],
+                #[cfg(test)]
+                meetings: 0,
+                #[cfg(test)]
+                wholes: 0,
             }),
             work: Condvar::new(),
             idle: Condvar::new(),
@@ -577,7 +601,16 @@ fn worker(shared: Arc<Shared>, k: usize, n: usize) {
                 queue.done[0] < number
             }
         {
+            #[cfg(test)]
+            if queue.meeting[k] != number {
+                queue.meeting[k] = number;
+                shared.idle.notify_all();
+            }
             queue = shared.idle.wait(queue).unwrap();
+        }
+        #[cfg(test)]
+        {
+            queue.meeting[k] = 0;
         }
         if queue.shutdown {
             return;
@@ -617,6 +650,9 @@ fn worker(shared: Arc<Shared>, k: usize, n: usize) {
         shared.idle.notify_all();
     }
 }
+
+#[cfg(test)]
+mod order_tests;
 
 #[cfg(test)]
 mod tests {
