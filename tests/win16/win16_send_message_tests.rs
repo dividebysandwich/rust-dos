@@ -182,6 +182,12 @@ impl Program {
 /// CHILD: makes the window QB, waits for a message, sends WM_USER to the
 /// window QR and ends with exit code 7 when the send returns.
 fn child() -> Vec<u8> {
+    child_ending(&[0xB0, 0x07]) // mov al,7
+}
+
+/// CHILD, with the code `end` after its send, which leaves its exit code
+/// in AL.
+fn child_ending(end: &[u8]) -> Vec<u8> {
     let mut p = Program::default();
     p.create_window(b"QB\0");
     p.msg_space();
@@ -195,7 +201,7 @@ fn child() -> Vec<u8> {
         .push(0)
         .push(0)
         .call("USER", SEND_MESSAGE)
-        .emit(&[0xB0, 0x07]) // mov al,7
+        .emit(end)
         .exit_al();
     p.build(Some("CHILD"))
 }
@@ -417,5 +423,46 @@ fn a_reply_in_send_messages_wait_lets_the_sender_run_before_it_returns() {
         ("THIRD.EXE", third.build(Some("THIRD")), 9),
     ];
     let (exit, log) = run_tasks("reply_in_send_wait", p.build(None), others);
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// Run `program_receiving(receive)`, which ends before it has replied to
+/// CHILD. CHILD ends with exit code 7 only if its SendMessage returns 0.
+fn run_ending_without_reply(test: &str, receive: impl FnOnce(&mut Program)) -> (u8, String) {
+    let end = [
+        0x0B, 0xC2, // or ax,dx
+        0x74, 0x02, // jz zero
+        0xB0, 0xF8, // mov al,0F8h
+        0x04, 0x07, // zero: add al,7
+    ];
+    let child = ("CHILD.EXE", child_ending(&end), 7);
+    run_tasks(test, program_receiving(receive), vec![child])
+}
+
+#[test]
+fn a_send_to_a_task_that_ends_without_taking_it_returns_0() {
+    // The program ends with CHILD's message still in its queue. Civilization
+    // II Multiplayer Gold's setup starts a 16-bit launcher whose broadcast
+    // waits for a task that ends.
+    let (exit, log) = run_ending_without_reply("end_before_taking", |_| {});
+    assert_eq!(exit, 2, "{log}");
+}
+
+#[test]
+fn a_send_to_a_task_that_ends_while_it_handles_it_returns_0() {
+    // QR's window procedure ends the program, with exit code 1, instead
+    // of returning.
+    let (exit, log) = run_ending_without_reply("end_while_handling", |p| {
+        p.subclass(b"QR\0", WM_USER, |p| {
+            p.code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+        });
+        p.push_msg();
+        p.code
+            .push(0)
+            .push(0)
+            .push(0)
+            .push(PM_REMOVE_NOYIELD)
+            .call("USER", PEEK_MESSAGE);
+    });
     assert_eq!(exit, 1, "{log}");
 }
