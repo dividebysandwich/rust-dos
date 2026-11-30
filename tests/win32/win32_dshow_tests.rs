@@ -2049,8 +2049,8 @@ const MAPPER1_UNREGISTER_FILTER: i32 = 28;
 const MAPPER1_UNREGISTER_INSTANCE: i32 = 32;
 const MAPPER1_UNREGISTER_PIN: i32 = 36;
 
-const E_NOTIMPL: u32 = 0x8000_4001;
 const E_POINTER: u32 = 0x8000_4003;
+const E_INVALIDARG: u32 = 0x8007_0057;
 /// What IFilterMapper returns for a filter or a pin that isn't there.
 const NOT_REGISTERED: u32 = 0x8004_03F2;
 
@@ -2088,7 +2088,8 @@ fn by_value(parts: &[Result<u32, Arg>]) -> Vec<Arg> {
 /// `undo`: the keys of the filter and of one that isn't registered,
 /// sorted, each as its path followed by its values. Each call's result is
 /// the one a probe got from Windows 98 SE's QUARTZ.DLL
-/// (`tests/win32/data/win98-filter-mapper.md`).
+/// (`tests/win32/data/win98-filter-mapper.md`). The probe made the calls
+/// with no name after it took the filter out, and here it is there.
 fn registered_with_the_first_mapper(test: &str, undo: bool) -> Vec<String> {
     let mut d = vec![0u8; 0x200];
     let mut put = |at: u32, bytes: &[u8]| {
@@ -2195,6 +2196,13 @@ fn registered_with_the_first_mapper(test: &str, undo: bool) -> Vec<String> {
         }
         exit(a, l, &mut fail, Imm(0))
     });
+    filter_keys(test, exe)
+}
+
+/// The registry file after `exe` runs with the class of `FILTER`
+/// registered: the keys of that filter and of the one at `M_OTHER`,
+/// sorted, each as its path followed by its values.
+fn filter_keys(test: &str, exe: Vec<u8>) -> Vec<String> {
     let class = "REGEDIT4\r\n\r\n\
         [HKEY_CLASSES_ROOT\\CLSID\\{12345678-9ABC-11D0-0102-030405060708}]\r\n\
         @=\"Class\"\r\n\r\n\
@@ -2228,10 +2236,10 @@ fn registered_with_the_first_mapper(test: &str, undo: bool) -> Vec<String> {
     keys
 }
 
-/// The Indeo 4 codec IR41_32.AX asks for IFilterMapper in its
-/// DllRegisterServer, and without it Age of Empires Gold's setup ends
-/// with an exception (#2193). Windows 98 SE's mapper writes the filter's
-/// name under `HKCR\Filter`, and its merit and pins under its class.
+/// The Indeo 4 codec IR41_32.AX asks for IFilterMapper when Age of
+/// Empires Gold's setup registers it (#2193). Windows 98 SE's mapper
+/// writes the filter's name under `HKCR\Filter`, and its merit and pins
+/// under its class.
 #[test]
 fn the_first_filter_mapper_registers_a_filter_under_its_class() {
     let keys = registered_with_the_first_mapper("filter-mapper-1", false);
@@ -2272,6 +2280,128 @@ fn the_first_filter_mapper_takes_a_filter_out_and_leaves_its_class() {
             "[CLSID\\{12345678-9ABC-11D0-0102-030405060708}\\InprocServer32] @=\"none.ax\"",
         ]
     );
+}
+
+/// RegisterPin as a second probe on Windows 98 SE found it
+/// (`tests/win32/data/win98-filter-mapper.md`): a flag that isn't 0 is
+/// written as 1, a pin to connect to is written with its filter if one is
+/// given, and a filter to connect to needs a pin's name. A pin that is
+/// there keeps its types, a filter registered again keeps its pins, and
+/// an empty name writes the pin's values in the `Pins` key itself. Each
+/// pin's name here is the letter of the probe's step.
+#[test]
+fn the_first_filter_mapper_writes_pins_as_windows_98_does() {
+    let mut d = vec![0u8; 0x200];
+    let mut put = |at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    let wide = |text: &str| -> Vec<u8> {
+        let units = text.encode_utf16().chain([0]);
+        units.flat_map(u16::to_le_bytes).collect()
+    };
+    let names = ["B", "C", "D", "E", "J", "K", "L", "M", "P", "V", "R"];
+    let name_at = |i: usize| 0x120 + 8 * i as u32;
+    const P_PEER: u32 = 0x1C0;
+    put(M_CLSID, &CLSID_FILTER_MAPPER);
+    put(M_IID, &IID_IFILTER_MAPPER);
+    put(M_FILTER, &FILTER);
+    put(M_MAJOR, &MAJOR);
+    put(M_MINOR, &MINOR);
+    put(M_OTHER, &[0x33; 16]);
+    put(P_NAME, &wide("Probe filter"));
+    put(P_AGAIN, &wide("Probe again"));
+    for (i, name) in names.iter().enumerate() {
+        put(name_at(i), &wide(name));
+    }
+    put(P_PEER, &wide("Peer"));
+    let exe = program(IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(M_CLSID), Imm(0), Imm(1), Ptr(M_IID), Ptr(P_MAPPER)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+
+        let mut step = 10;
+        let mut mapper = |a: &mut CodeAssembler, offset, parts: &[Result<u32, Arg>], want| {
+            step += 1;
+            method(a, l, fail, step, (P_MAPPER, offset), &by_value(parts), want)
+        };
+        let filter = Ok(M_FILTER);
+        let (none, other) = (Ok(P_NONE), Ok(M_OTHER));
+        // The zeros at `P_NONE` are an empty name too.
+        let (null, empty, peer) = (Err(Imm(0)), Err(Ptr(P_NONE)), Err(Ptr(P_PEER)));
+        let name = |i: usize| Err(Ptr(name_at(i)));
+        let flag = |n: u32| Err(Imm(n));
+        let pin = |i, [r, o, z, m]: [u32; 4], to, to_pin| {
+            [filter, name(i), flag(r), flag(o), flag(z), flag(m), to, to_pin]
+        };
+
+        let args = [filter, Err(Ptr(P_NAME)), Err(Imm(0x0060_0000))];
+        mapper(a, MAPPER1_REGISTER_FILTER, &args, S_OK)?;
+        // B to E: each flag alone, as 2. J: all four.
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(0, [2, 0, 0, 0], none, null), S_OK)?;
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(1, [0, 2, 0, 0], none, null), S_OK)?;
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(2, [0, 0, 2, 0], none, null), S_OK)?;
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(3, [0, 0, 0, 2], none, null), S_OK)?;
+        let args = pin(4, [1, 1, 1, 1], none, null);
+        mapper(a, MAPPER1_REGISTER_PIN, &args, E_INVALIDARG)?;
+        // K to V: what the pin connects to.
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(5, [0; 4], none, peer), S_OK)?;
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(6, [0; 4], none, empty), S_OK)?;
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(7, [0; 4], other, peer), S_OK)?;
+        let args = pin(8, [0; 4], other, empty);
+        mapper(a, MAPPER1_REGISTER_PIN, &args, E_INVALIDARG)?;
+        let args = pin(9, [0; 4], other, null);
+        mapper(a, MAPPER1_REGISTER_PIN, &args, E_INVALIDARG)?;
+        // R and S: a pin with a type, registered again as an output.
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(10, [0; 4], none, null), S_OK)?;
+        let args = [filter, name(10), Ok(M_MAJOR), Ok(M_MINOR)];
+        mapper(a, MAPPER1_REGISTER_PIN_TYPE, &args, S_OK)?;
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(10, [0, 1, 0, 0], none, null), S_OK)?;
+        // U: no name. T: the filter again.
+        let args = [filter, empty, flag(0), flag(0), flag(0), flag(0), none, null];
+        mapper(a, MAPPER1_REGISTER_PIN, &args, S_OK)?;
+        let args = [filter, Err(Ptr(P_AGAIN)), Err(Imm(0x0040_0001))];
+        mapper(a, MAPPER1_REGISTER_FILTER, &args, S_OK)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let keys = filter_keys("filter-mapper-1-pins", exe);
+
+    let class = "CLSID\\{12345678-9ABC-11D0-0102-030405060708}";
+    let flags = |[r, o, z, m]: [u32; 4]| {
+        format!(
+            "\"Direction\"=dword:0000000{o} \"IsRendered\"=dword:0000000{r} \
+            \"AllowedZero\"=dword:0000000{z} \"AllowedMany\"=dword:0000000{m}"
+        )
+    };
+    let none = flags([0; 4]);
+    let major = "{11111111-1111-1111-1111-111111111111}";
+    let minor = "{22222222-2222-2222-2222-222222222222}";
+    let other = "{33333333-3333-3333-3333-333333333333}";
+    let mut want = vec![
+        "[Filter\\{12345678-9ABC-11D0-0102-030405060708}] @=\"Probe again\"".to_string(),
+        format!("[{class}] @=\"Class\" \"Merit\"=dword:00400001"),
+        format!("[{class}\\InprocServer32] @=\"none.ax\""),
+        format!("[{class}\\Pins] {none}"),
+        format!("[{class}\\Pins\\Types]"),
+        format!("[{class}\\Pins\\B] {}", flags([1, 0, 0, 0])),
+        format!("[{class}\\Pins\\C] {}", flags([0, 1, 0, 0])),
+        format!("[{class}\\Pins\\D] {}", flags([0, 0, 1, 0])),
+        format!("[{class}\\Pins\\E] {}", flags([0, 0, 0, 1])),
+        format!("[{class}\\Pins\\K] {none} \"ConnectsToPin\"=\"Peer\""),
+        format!("[{class}\\Pins\\L] {none}"),
+        format!(
+            "[{class}\\Pins\\M] {none} \"ConnectsToFilter\"=\"{other}\" \"ConnectsToPin\"=\"Peer\""
+        ),
+        format!("[{class}\\Pins\\R] {}", flags([0, 1, 0, 0])),
+        format!("[{class}\\Pins\\R\\Types]"),
+        format!("[{class}\\Pins\\R\\Types\\{major}]"),
+        format!("[{class}\\Pins\\R\\Types\\{major}\\{minor}]"),
+    ];
+    for pin in ["B", "C", "D", "E", "K", "L", "M"] {
+        want.push(format!("[{class}\\Pins\\{pin}\\Types]"));
+    }
+    want.sort();
+    assert_eq!(keys, want);
 }
 
 /// DirectShow's base classes register a DLL's filters through the
