@@ -2,3 +2,7 @@
 # every checkout, so git converts no line endings
 # (docs/test-resources.md).
 /fixtures/** -text
+
+# The README in this folder gives hashes of these files, and the log has
+# to keep its CRLF line endings.
+/tests/win16/data/switch-stack/** -text
