@@ -2026,6 +2026,254 @@ fn registry_value(text: &str, key: &str, name: &str) -> Option<String> {
     Some(value)
 }
 
+const CLSID_FILTER_MAPPER: [u8; 16] = guid(
+    0xE436_EBB2,
+    0x524F,
+    0x11CE,
+    [0x9F, 0x53, 0x00, 0x20, 0xAF, 0x0B, 0xA7, 0x70],
+);
+const IID_IFILTER_MAPPER: [u8; 16] = quartz(0x56A8_68A3);
+const IID_IFILTER_MAPPER3: [u8; 16] = guid(
+    0xB79B_B0B1,
+    0x33C1,
+    0x11D1,
+    [0xAB, 0xE1, 0x00, 0xA0, 0xC9, 0x05, 0xF3, 0x75],
+);
+
+// IFilterMapper's methods, by their offsets in its vtable.
+const MAPPER1_REGISTER_FILTER: i32 = 12;
+const MAPPER1_REGISTER_INSTANCE: i32 = 16;
+const MAPPER1_REGISTER_PIN: i32 = 20;
+const MAPPER1_REGISTER_PIN_TYPE: i32 = 24;
+const MAPPER1_UNREGISTER_FILTER: i32 = 28;
+const MAPPER1_UNREGISTER_INSTANCE: i32 = 32;
+const MAPPER1_UNREGISTER_PIN: i32 = 36;
+
+const E_NOTIMPL: u32 = 0x8000_4001;
+const E_POINTER: u32 = 0x8000_4003;
+/// What IFilterMapper returns for a filter or a pin that isn't there.
+const NOT_REGISTERED: u32 = 0x8004_03F2;
+
+// The places in IFilterMapper's programs' data, besides `M_CLSID` to
+// `M_OTHER` (an unregistered filter). The zeros at `P_NONE` are a GUID
+// too.
+const P_NONE: u32 = 0x60;
+const P_IID2: u32 = 0x70;
+const P_IID3: u32 = 0x80;
+const P_CLSID2: u32 = 0x90;
+const P_NAME: u32 = 0xA0;
+const P_AGAIN: u32 = 0xC0;
+const P_IN: u32 = 0xE0;
+const P_OUT: u32 = 0xE8;
+const P_GONE: u32 = 0xF0;
+const P_MAPPER: u32 = 0x100;
+const P_MAPPER2: u32 = 0x104;
+const P_FROM: u32 = 0x108;
+const P_INSTANCE: u32 = 0x110;
+
+/// A call's arguments from `parts`, where `Ok` is the place of a GUID,
+/// passed by value, and `Err` an argument as it is.
+fn by_value(parts: &[Result<u32, Arg>]) -> Vec<Arg> {
+    parts
+        .iter()
+        .flat_map(|part| match *part {
+            Ok(at) => vec![Val(at), Val(at + 4), Val(at + 8), Val(at + 12)],
+            Err(arg) => vec![arg],
+        })
+        .collect()
+}
+
+/// The registry file after a program makes IFilterMapper and registers a
+/// filter with it whose class is there, and takes it out again with
+/// `undo`: the keys of the filter and of one that isn't registered,
+/// sorted, each as its path followed by its values. Each call's result is
+/// the one a probe got from Windows 98 SE's QUARTZ.DLL
+/// (`tests/win32/data/win98-filter-mapper.md`).
+fn registered_with_the_first_mapper(test: &str, undo: bool) -> Vec<String> {
+    let mut d = vec![0u8; 0x200];
+    let mut put = |at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    let wide = |text: &str| -> Vec<u8> {
+        let units = text.encode_utf16().chain([0]);
+        units.flat_map(u16::to_le_bytes).collect()
+    };
+    put(M_CLSID, &CLSID_FILTER_MAPPER);
+    put(M_IID, &IID_IFILTER_MAPPER);
+    put(M_FILTER, &FILTER);
+    put(M_MAJOR, &MAJOR);
+    put(M_MINOR, &MINOR);
+    put(M_OTHER, &[0x33; 16]);
+    put(P_IID2, &IID_IFILTER_MAPPER2);
+    put(P_IID3, &IID_IFILTER_MAPPER3);
+    put(P_CLSID2, &CLSID_FILTER_MAPPER2);
+    put(P_NAME, &wide("Probe filter"));
+    put(P_AGAIN, &wide("Probe again"));
+    put(P_IN, &wide("In"));
+    put(P_OUT, &wide("Out"));
+    put(P_GONE, &wide("Gone"));
+    let exe = program(IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        // Each class gives both interfaces, and each interface the other.
+        let make = |clsid, iid, out| [Ptr(clsid), Imm(0), Imm(1), Ptr(iid), Ptr(out)];
+        let args = make(P_CLSID2, M_IID, P_FROM);
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = make(M_CLSID, P_IID2, P_MAPPER2);
+        call(a, l, fail, 3, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(M_IID), Ptr(P_FROM)];
+        method(a, l, fail, 4, (P_MAPPER2, 0), &args, S_OK)?;
+        let args = [Ptr(P_IID3), Ptr(P_FROM)];
+        method(a, l, fail, 5, (P_MAPPER2, 0), &args, E_NOINTERFACE)?;
+        let args = make(M_CLSID, M_IID, P_MAPPER);
+        call(a, l, fail, 6, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(P_IID2), Ptr(P_FROM)];
+        method(a, l, fail, 7, (P_MAPPER, 0), &args, S_OK)?;
+
+        let mut step = 10;
+        let mut mapper = |a: &mut CodeAssembler, offset, parts: &[Result<u32, Arg>], want| {
+            step += 1;
+            method(a, l, fail, step, (P_MAPPER, offset), &by_value(parts), want)
+        };
+        let filter = Ok(M_FILTER);
+        let other = Ok(M_OTHER);
+        let none = Ok(P_NONE);
+        let (zero, null) = (Err(Imm(0)), Err(Imm(0)));
+        let (pin_in, pin_out, gone) = (Err(Ptr(P_IN)), Err(Ptr(P_OUT)), Err(Ptr(P_GONE)));
+        let pin = |filter, name| [filter, name, zero, zero, zero, zero, none, null];
+
+        // Steps 11 to 15: what isn't there.
+        mapper(a, MAPPER1_UNREGISTER_FILTER, &[other], S_OK)?;
+        mapper(a, MAPPER1_UNREGISTER_PIN, &[other, pin_in], S_OK)?;
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(other, pin_in), NOT_REGISTERED)?;
+        let args = [other, pin_in, Ok(M_MAJOR), Ok(M_MINOR)];
+        mapper(a, MAPPER1_REGISTER_PIN_TYPE, &args, NOT_REGISTERED)?;
+        // The class alone isn't a registered filter.
+        mapper(a, MAPPER1_UNREGISTER_FILTER, &[filter], S_OK)?;
+
+        // 16 to 24: the filter (the second time with another name and
+        // merit), its pins and their types.
+        let args = [filter, Err(Ptr(P_NAME)), Err(Imm(0x0060_0000))];
+        mapper(a, MAPPER1_REGISTER_FILTER, &args, S_OK)?;
+        let args = [filter, Err(Ptr(P_AGAIN)), Err(Imm(0x0040_0001))];
+        mapper(a, MAPPER1_REGISTER_FILTER, &args, S_OK)?;
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(filter, pin_in), S_OK)?;
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(filter, pin_out), S_OK)?;
+        let types = [
+            (pin_in, M_MAJOR, M_MINOR),
+            (pin_in, M_MAJOR, M_MINOR),
+            (pin_in, M_MAJOR, P_NONE),
+            (pin_out, P_NONE, P_NONE),
+        ];
+        for (pin, major, minor) in types {
+            let args = [filter, pin, Ok(major), Ok(minor)];
+            mapper(a, MAPPER1_REGISTER_PIN_TYPE, &args, S_OK)?;
+        }
+        let args = [filter, gone, Ok(M_MAJOR), Ok(M_MINOR)];
+        mapper(a, MAPPER1_REGISTER_PIN_TYPE, &args, NOT_REGISTERED)?;
+
+        // 25 to 31: the instances, and no names.
+        let args = [filter, Err(Ptr(P_NAME)), Err(Ptr(P_INSTANCE))];
+        mapper(a, MAPPER1_REGISTER_INSTANCE, &args, E_NOTIMPL)?;
+        mapper(a, MAPPER1_UNREGISTER_INSTANCE, &[none], E_NOTIMPL)?;
+        let args = [filter, null, Err(Ptr(P_INSTANCE))];
+        mapper(a, MAPPER1_REGISTER_INSTANCE, &args, E_POINTER)?;
+        let args = [filter, null, Err(Imm(0x0060_0000))];
+        mapper(a, MAPPER1_REGISTER_FILTER, &args, E_POINTER)?;
+        mapper(a, MAPPER1_REGISTER_PIN, &pin(filter, null), E_POINTER)?;
+        let args = [filter, null, Ok(M_MAJOR), Ok(M_MINOR)];
+        mapper(a, MAPPER1_REGISTER_PIN_TYPE, &args, E_POINTER)?;
+        mapper(a, MAPPER1_UNREGISTER_PIN, &[filter, null], E_POINTER)?;
+
+        if undo {
+            // 32 to 35: a pin that isn't there, the filter, and the
+            // filter again.
+            mapper(a, MAPPER1_UNREGISTER_PIN, &[filter, gone], S_OK)?;
+            mapper(a, MAPPER1_UNREGISTER_PIN, &[filter, pin_in], S_OK)?;
+            mapper(a, MAPPER1_UNREGISTER_FILTER, &[filter], S_OK)?;
+            mapper(a, MAPPER1_UNREGISTER_FILTER, &[filter], S_OK)?;
+        }
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let class = "REGEDIT4\r\n\r\n\
+        [HKEY_CLASSES_ROOT\\CLSID\\{12345678-9ABC-11D0-0102-030405060708}]\r\n\
+        @=\"Class\"\r\n\r\n\
+        [HKEY_CLASSES_ROOT\\CLSID\\{12345678-9ABC-11D0-0102-030405060708}\\InprocServer32]\r\n\
+        @=\"none.ax\"\r\n";
+    let files = [("REGISTRY.REG", class.as_bytes().to_vec())];
+    let mut cpu = machine(test, exe, &files);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+
+    let path = PathBuf::from("target/test_win32_dshow")
+        .join(test)
+        .join("REGISTRY.REG");
+    let text = fs::read_to_string(path).unwrap();
+    let mut keys: Vec<String> = Vec::new();
+    let mut about = false;
+    for line in text.lines().filter(|l| !l.is_empty()) {
+        if line.starts_with('[') {
+            about = ["12345678-9ABC", "33333333-3333"]
+                .iter()
+                .any(|g| line.contains(g));
+            if about {
+                keys.push(line.replace("HKEY_LOCAL_MACHINE\\Software\\Classes\\", ""));
+            }
+        } else if about && let Some(key) = keys.last_mut() {
+            key.push(' ');
+            key.push_str(line);
+        }
+    }
+    keys.sort();
+    keys
+}
+
+/// The Indeo 4 codec IR41_32.AX asks for IFilterMapper in its
+/// DllRegisterServer, and without it Age of Empires Gold's setup ends
+/// with an exception (#2193). Windows 98 SE's mapper writes the filter's
+/// name under `HKCR\Filter`, and its merit and pins under its class.
+#[test]
+fn the_first_filter_mapper_registers_a_filter_under_its_class() {
+    let keys = registered_with_the_first_mapper("filter-mapper-1", false);
+    let major = "{11111111-1111-1111-1111-111111111111}";
+    let minor = "{22222222-2222-2222-2222-222222222222}";
+    let none = "{00000000-0000-0000-0000-000000000000}";
+    let class = "CLSID\\{12345678-9ABC-11D0-0102-030405060708}";
+    let pin = "\"Direction\"=dword:00000000 \"IsRendered\"=dword:00000000 \
+        \"AllowedZero\"=dword:00000000 \"AllowedMany\"=dword:00000000";
+    let mut want = vec![
+        "[Filter\\{12345678-9ABC-11D0-0102-030405060708}] @=\"Probe again\"".to_string(),
+        format!("[{class}] @=\"Class\" \"Merit\"=dword:00400001"),
+        format!("[{class}\\InprocServer32] @=\"none.ax\""),
+        format!("[{class}\\Pins]"),
+        format!("[{class}\\Pins\\In] {pin}"),
+        format!("[{class}\\Pins\\In\\Types]"),
+        format!("[{class}\\Pins\\In\\Types\\{major}]"),
+        format!("[{class}\\Pins\\In\\Types\\{major}\\{minor}]"),
+        format!("[{class}\\Pins\\In\\Types\\{major}\\{none}]"),
+        format!("[{class}\\Pins\\Out] {pin}"),
+        format!("[{class}\\Pins\\Out\\Types]"),
+        format!("[{class}\\Pins\\Out\\Types\\{none}]"),
+        format!("[{class}\\Pins\\Out\\Types\\{none}\\{none}]"),
+    ];
+    want.sort();
+    assert_eq!(keys, want);
+}
+
+/// UnregisterFilter takes out what RegisterFilter and the pins' calls
+/// wrote, and leaves the class the filter's DLL registers itself.
+#[test]
+fn the_first_filter_mapper_takes_a_filter_out_and_leaves_its_class() {
+    let keys = registered_with_the_first_mapper("filter-mapper-1-undo", true);
+    assert_eq!(
+        keys,
+        [
+            "[CLSID\\{12345678-9ABC-11D0-0102-030405060708}] @=\"Class\"",
+            "[CLSID\\{12345678-9ABC-11D0-0102-030405060708}\\InprocServer32] @=\"none.ax\"",
+        ]
+    );
+}
+
 /// DirectShow's base classes register a DLL's filters through the
 /// filter mapper from its DllRegisterServer, as the Indeo 5 codec
 /// IR50_32.DLL does when Leadfoot's setup self-registers it (#2182).

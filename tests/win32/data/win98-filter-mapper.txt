@@ -1,0 +1,346 @@
+CoInitialize: 00000000
+a class that isn't there: 80040154
+CLSID_FilterMapper as IUnknown: 00000000, given
+  QueryInterface IUnknown: 00000000, the same
+  QueryInterface IFilterMapper: 00000000, another
+  QueryInterface IFilterMapper2: 00000000, another
+  QueryInterface IFilterMapper3: 80004002, NULL
+CLSID_FilterMapper as IFilterMapper: 00000000, given
+  QueryInterface IUnknown: 00000000, another
+  QueryInterface IFilterMapper: 00000000, the same
+  QueryInterface IFilterMapper2: 00000000, another
+  QueryInterface IFilterMapper3: 80004002, NULL
+CLSID_FilterMapper as IFilterMapper2: 00000000, given
+  QueryInterface IUnknown: 00000000, another
+  QueryInterface IFilterMapper: 00000000, another
+  QueryInterface IFilterMapper2: 00000000, the same
+  QueryInterface IFilterMapper3: 80004002, NULL
+CLSID_FilterMapper as IFilterMapper3: 80004002, NULL
+CLSID_FilterMapper2 as IUnknown: 00000000, given
+  QueryInterface IUnknown: 00000000, the same
+  QueryInterface IFilterMapper: 00000000, another
+  QueryInterface IFilterMapper2: 00000000, another
+  QueryInterface IFilterMapper3: 80004002, NULL
+CLSID_FilterMapper2 as IFilterMapper: 00000000, given
+  QueryInterface IUnknown: 00000000, another
+  QueryInterface IFilterMapper: 00000000, the same
+  QueryInterface IFilterMapper2: 00000000, another
+  QueryInterface IFilterMapper3: 80004002, NULL
+CLSID_FilterMapper2 as IFilterMapper2: 00000000, given
+  QueryInterface IUnknown: 00000000, another
+  QueryInterface IFilterMapper: 00000000, another
+  QueryInterface IFilterMapper2: 00000000, the same
+  QueryInterface IFilterMapper3: 80004002, NULL
+CLSID_FilterMapper2 as IFilterMapper3: 80004002, NULL
+QUARTZ.DLL 6.1.5.319
+1 before any call
+  HKCR\Filter: there (0)
+  HKCR\CLSID: there (0)
+  HKCR\CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance: there (0)
+  no [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [Filter\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+2 the same snapshot, with no call between
+  HKCR\Filter: there (0)
+  HKCR\CLSID: there (0)
+  HKCR\CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance: there (0)
+  no [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [Filter\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+3 UnregisterFilter of one that isn't there: 00000000
+  no [Filter\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+4 UnregisterPin of a filter that isn't there: 00000000
+5 UnregisterFilterInstance of one that isn't there: 80004001
+  no [Filter\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+6 the class made, with no call
+  no [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+7 UnregisterFilter with only the class there: 00000000
+  no [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+8 RegisterFilter: 00000000
+  HKCR\Filter: there (0)
+  HKCR\CLSID: there (0)
+  HKCR\CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance: there (0)
+  [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+9 RegisterFilter again, another name and merit: 00000000
+  [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Probe again', 12 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00400001
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+10 RegisterPin In, all FALSE: 00000000
+  [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Probe again', 12 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00400001
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+11 RegisterPin Out, 1, 2, 3 and 4, connected: 80070057
+  [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Probe again', 12 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00400001
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+12 RegisterPin Out again, all FALSE, not connected: 00000000
+  [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Probe again', 12 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00400001
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+13 RegisterPinType In major minor: 00000000
+  [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Probe again', 12 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00400001
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types\{5AB10004-7A31-4C02-915E-3D206F1184C7}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types\{5AB10004-7A31-4C02-915E-3D206F1184C7}\{5AB10005-7A31-4C02-915E-3D206F1184C7}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+14 the same again: 00000000
+15 RegisterPinType In major and zeros: 00000000
+16 RegisterPinType Out zeros: 00000000
+  [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Probe again', 12 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00400001
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types\{5AB10004-7A31-4C02-915E-3D206F1184C7}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types\{5AB10004-7A31-4C02-915E-3D206F1184C7}\{5AB10005-7A31-4C02-915E-3D206F1184C7}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types\{5AB10004-7A31-4C02-915E-3D206F1184C7}\{00000000-0000-0000-0000-000000000000}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types\{00000000-0000-0000-0000-000000000000}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types\{00000000-0000-0000-0000-000000000000}\{00000000-0000-0000-0000-000000000000}]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+17 RegisterPinType of a pin that isn't there: 800403f2
+  [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Probe again', 12 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00400001
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types\{5AB10004-7A31-4C02-915E-3D206F1184C7}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types\{5AB10004-7A31-4C02-915E-3D206F1184C7}\{5AB10005-7A31-4C02-915E-3D206F1184C7}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types\{5AB10004-7A31-4C02-915E-3D206F1184C7}\{00000000-0000-0000-0000-000000000000}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types\{00000000-0000-0000-0000-000000000000}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types\{00000000-0000-0000-0000-000000000000}\{00000000-0000-0000-0000-000000000000}]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+18 RegisterPin of a filter that isn't there: 800403f2
+  no [Filter\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+19 RegisterPinType of a filter that isn't there: 800403f2
+  no [Filter\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+20 RegisterFilterInstance: 80004001
+  the instance is all zeros
+  [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Probe again', 12 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00400001
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types\{5AB10004-7A31-4C02-915E-3D206F1184C7}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types\{5AB10004-7A31-4C02-915E-3D206F1184C7}\{5AB10005-7A31-4C02-915E-3D206F1184C7}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\In\Types\{5AB10004-7A31-4C02-915E-3D206F1184C7}\{00000000-0000-0000-0000-000000000000}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types\{00000000-0000-0000-0000-000000000000}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types\{00000000-0000-0000-0000-000000000000}\{00000000-0000-0000-0000-000000000000}]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+21 RegisterFilterInstance again: 80004001
+  the same
+  the instance is all zeros
+22 RegisterFilterInstance of a filter that isn't there: 80004001
+  the instance is all zeros
+23 UnregisterFilterInstance of it: 80004001
+  the instance is all zeros
+24 UnregisterFilterInstance of the first: 80004001
+  the instance is all zeros
+25 UnregisterPin of a pin that isn't there: 00000000
+26 UnregisterPin In: 00000000
+  [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Probe again', 12 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00400001
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types\{00000000-0000-0000-0000-000000000000}]
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\Pins\Out\Types\{00000000-0000-0000-0000-000000000000}\{00000000-0000-0000-0000-000000000000}]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+27 UnregisterFilter: 00000000
+  no [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+28 the same again: 00000000
+  no [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+29 UnregisterFilter of what 18 and 19 wrote: 00000000
+  no [Filter\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10002-7A31-4C02-915E-3D206F1184C7}]: error 2
+  HKCR\Filter: there (0)
+  HKCR\CLSID: there (0)
+  HKCR\CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance: there (0)
+the calls with NULL pointers follow
+30 RegisterFilter with no name
+  80004003
+  no [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+31 RegisterPin with no name
+  80004003
+32 RegisterPinType with no name
+  80004003
+33 UnregisterPin with no name
+  80004003
+34 RegisterFilterInstance with no name
+  80004003
+  no [Filter\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}]
+    '' string 'Class', 6 bytes
+  [CLSID\{5AB10001-7A31-4C02-915E-3D206F1184C7}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{5AB10001-7A31-4C02-915E-3D206F1184C7}]: error 2
+35 RegisterFilterInstance with nowhere for the instance
+  80004003
+end
