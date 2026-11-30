@@ -227,7 +227,9 @@ fn after(cpu: &Cpu, kind: i32, handle: u32) -> Option<u32> {
 /// thread, in the chain of `kind` as it is now. `handle` may have gone
 /// while its DLL loaded, and others with it. The thread's hooks are in
 /// the order of their handles, the highest first, so its older ones
-/// come after it, then those for all threads.
+/// come after it, then those for all threads. So a hook of the thread
+/// that was added meanwhile isn't called, but one for all threads can
+/// be, as it can after CallNextHookEx.
 fn after_foreign(cpu: &Cpu, kind: i32, handle: u32) -> Option<u32> {
     let next = |h: &u32| *h < handle || hook(cpu, *h).is_some_and(|h| h.tid == 0);
     chain(cpu, kind).into_iter().find(next)
@@ -239,6 +241,7 @@ const STEP_RETURNED: u16 = 1;
 const STEP_LOADED: u16 = 2;
 const STEP_LET_GO: u16 = 3;
 const STEP_FREED: u16 = 4;
+const STEP_PASSED: u16 = 5;
 
 /// A hook's call: the thread is in hooks of its kind while the first
 /// runs.
@@ -252,19 +255,19 @@ pub fn call_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             call_hook(cpu, t)
         }
         STEP_LOADED => {
-            let handle = t.var(H_HANDLE);
-            let path = hook(cpu, handle).map(|h| h.module.0);
-            let path = path.filter(|path| is_module(cpu, value, path));
-            if path.is_none() {
-                // Its DLL doesn't load here, or what loaded is another
-                // one, or the hook went while the DLL's entry point ran,
-                // so the next hook is called.
-                let next = after_foreign(cpu, t.var(H_KIND) as i32, handle);
-                t.set(H_HANDLE, next.unwrap_or(0));
-            }
             if value == 0 {
-                return call_hook(cpu, t);
+                // Its DLL doesn't load here.
+                return call_next(cpu, t);
             }
+            // None if the hook went while the DLL's entry point ran, or
+            // what loaded is another DLL: the next hook is called.
+            let path = hook(cpu, t.var(H_HANDLE)).map(|h| h.module.0);
+            let path = path.filter(|path| is_module(cpu, value, path));
+            let step = if path.is_some() {
+                STEP_LET_GO
+            } else {
+                STEP_PASSED
+            };
             let (pid, base) = (current_pid(cpu), value);
             let modules = &mut user(cpu).hook_modules;
             if let Some(path) = path
@@ -278,9 +281,11 @@ pub fn call_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             // thread's hook or one the entry point set off, loaded the
             // DLL meanwhile: the process has one for its hooks then.
             let free = crate::win32::kernel32::address_of(cpu, "FreeLibrary");
-            Next::call(free, &[base], STEP_LET_GO)
+            Next::call(free, &[base], step)
         }
-        STEP_LET_GO => call_hook(cpu, t),
+        // The hook can also have gone while the reference went.
+        STEP_LET_GO if hook(cpu, t.var(H_HANDLE)).is_some() => call_hook(cpu, t),
+        STEP_LET_GO | STEP_PASSED => call_next(cpu, t),
         STEP_FREED => free_modules(cpu, t),
         _ => {
             debug_assert_eq!(t.step, STEP_RETURNED);
@@ -306,9 +311,19 @@ fn is_module(cpu: &Cpu, base: u32, path: &str) -> bool {
         .is_some_and(|m| short(&m.path).eq_ignore_ascii_case(&short(path)))
 }
 
+/// Call the hook after the one the task is at, a hook another process
+/// set that isn't called. The chain is looked at only now, when the
+/// entry points of that hook's DLL have run: they can take hooks away
+/// as the DLL is loaded, and as it goes again.
+fn call_next(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let next = after_foreign(cpu, t.var(H_KIND) as i32, t.var(H_HANDLE));
+    t.set(H_HANDLE, next.unwrap_or(0));
+    call_hook(cpu, t)
+}
+
 /// Call the procedure of the hook the task is at. A hook of another
 /// process's gets its DLL loaded first, if the process hasn't it for a
-/// hook yet. One that has gone returns 0.
+/// hook yet. With no hook (0), the call is done.
 fn call_hook(cpu: &mut Cpu, t: &mut Task) -> Next {
     let Some(hook) = hook(cpu, t.var(H_HANDLE)) else {
         return free_modules(cpu, t);
@@ -327,8 +342,7 @@ fn call_hook(cpu: &mut Cpu, t: &mut Task) -> Next {
     }
     let mut path = crate::dosstr::to_bytes(&hook.module);
     if t.scratch == 0 || path.len() >= MAX_PATH as usize {
-        t.step = STEP_LOADED;
-        return call_step(cpu, t, 0);
+        return call_next(cpu, t);
     }
     path.push(0);
     cpu.bus.guest_write_bytes(t.scratch, &path);
