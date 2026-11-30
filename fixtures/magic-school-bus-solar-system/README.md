@@ -25,11 +25,13 @@ another, so the runner doesn't check it.
 - **What it runs:** `[autoexec]` starts the game. The plan clicks the bus
   in the classroom, skips the rest of the cockpit's introduction, flies
   to the Moon, goes outside and opens the notebook there.
-- **Setups:** `win98se` is the built-in Windows 98 SE with 8 bits a pixel
-  and a Pentium II, without a window. `win98se-noskip` is the same with
-  `idle_skip=false`. `compare.py` refuses to compare runs of the two,
-  because their configurations differ: compare their `--table` outputs.
-  Use 20000 cycles, from 1995-04-11 12:34:56.
+- **Setups:** `win98se` is the built-in Windows 98 SE on the default
+  card, `svga` (checked at every stop), with 8 bits a pixel, a Pentium II
+  and its default memory (64 MB), without a window. C: has an overlay.
+  `win98se-noskip` is the same with `idle_skip=false`. `compare.py`
+  refuses to compare runs of the two, because their configurations
+  differ: compare their `--table` outputs. Both have 20000 cycles, from
+  1995-04-11 12:34:56.
 - **What it reaches:** the narration of the notebook, at the stops at
   355, 360 and 365 s. From 355 to 365 s, the game calls `PeekMessage` and
   `GetCurrentTask` in a loop (#2436). In the run this plan was recorded
