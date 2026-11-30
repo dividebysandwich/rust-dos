@@ -1331,7 +1331,7 @@ mod tests {
         (120, 0xCDA4_31D7_E708_A90D), // OLEAUT32's standard font and picture objects
         (121, 0xE067_B2D5_B323_BD88), // the devices of 16-bit MCI drivers
         (122, 0xAC79_2A5F_CE04_B040), // the palettes the codecs were given
-        (123, 0x8298_3F3A_9F4F_B27E), // the DLLs of other processes' hooks
+        (123, 0xAD89_D46B_367C_EF87), // the DLLs of other processes' hooks
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -252,10 +252,10 @@ fn run(cpu: &mut Cpu, mut task: Task, resume: (u32, u32), mut value: u32) -> Opt
 /// exception, is none of them, as its call is gone with it. It looks at
 /// the calls' data as `Task::encode` lays it out, without decoding: a
 /// window procedure asks for each message.
-pub fn any_running(cpu: &mut Cpu, kind: u16, test: impl Fn(&[u32]) -> bool) -> bool {
-    super::process(cpu)
-        .threads
-        .iter()
+pub fn any_running(cpu: &Cpu, kind: u16, test: impl Fn(&[u32]) -> bool) -> bool {
+    super::running(cpu)
+        .into_iter()
+        .flat_map(|p| &p.threads)
         .filter(|t| t.exit_code.is_none())
         .flat_map(|t| &t.calls)
         .filter(|c| c.then == call::TASK)

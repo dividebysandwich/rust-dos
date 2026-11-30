@@ -519,7 +519,8 @@ pub fn init(cpu: &mut Cpu) {
 /// icons and accelerator tables go. With no window left, the screen goes
 /// back to text.
 pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
-    // A process without a window, as a launcher, can have set hooks too.
+    // Also before any process has had USER32 make the desktop (`init`),
+    // which setting a hook doesn't need.
     hook::process_ended(cpu, pid);
     if user(cpu).windows.is_empty() {
         return;

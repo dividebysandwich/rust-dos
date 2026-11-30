@@ -10,12 +10,16 @@
 //! A hook of another process's thread runs in that process. The DLL its
 //! procedure is in, the `hmod` the hook was set with, is loaded there
 //! first, its entry point run, and the procedure is at the same place
-//! in it (`HookModule`). The process holds one reference of the DLL for
-//! all of the hooks of its threads that are in it. When the last of them
-//! has gone and none of its procedures runs, the reference goes at the
-//! process's next chance. A procedure that takes its own hook away and
-//! wants to stay loads its DLL once more first, as Carmen Sandiego
-//! USA's QT2FIX.DLL does.
+//! in it (`HookModule`). A DLL that doesn't load is tried again
+//! at the hook's next call. What Windows does then isn't known.
+//!
+//! The process holds one reference of the DLL for all of the hooks of
+//! its threads that are in it. When no thread that still runs has one of
+//! these hooks and none of their procedures runs, the reference goes at
+//! the process's next chance. A procedure whose thread ended, or which
+//! an exception left, doesn't run any more. A procedure that takes its
+//! own hook away and wants to stay loads its DLL once more first, as
+//! Carmen Sandiego USA's QT2FIX.DLL does.
 
 use super::{
     ERROR_INVALID_HOOK_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, address_of, current_pid,
@@ -74,8 +78,6 @@ pub struct HookModule {
     pub pid: u32,
     pub path: String,
     pub base: u32,
-    /// How many of its procedures' calls are under way.
-    pub calls: u32,
 }
 
 /// The hooks of `kind` that run for the thread `tid` of process `pid`,
@@ -102,17 +104,24 @@ pub fn has(cpu: &Cpu, kind: u32) -> bool {
     !chain(cpu, kind).is_empty() || unused(cpu).is_some()
 }
 
-/// The place of a DLL loaded into the running process for hooks that
-/// have all gone, none of whose procedures runs.
+/// The place of a DLL loaded into the running process that none of its
+/// threads has a hook in any more, and none of whose procedures runs.
+/// Which run is what the threads' calls say: one whose thread ended, or
+/// which the program left by an exception, has no call.
 fn unused(cpu: &Cpu) -> Option<usize> {
-    let pid = current_pid(cpu);
-    let win32 = &cpu.bus.win32;
-    win32.user.hook_modules.iter().position(|m| {
-        m.pid == pid
-            && m.calls == 0
-            && !win32.user.hooks.iter().any(|h| {
-                *h.module == m.path && process_of(cpu, h.tid).is_some_and(|owner| owner == pid)
-            })
+    let process = crate::win32::running(cpu)?;
+    let state = &cpu.bus.win32.user;
+    let alive = |tid: u32| {
+        let mut threads = process.threads.iter();
+        threads.any(|t| t.id == tid && t.exit_code.is_none())
+    };
+    state.hook_modules.iter().position(|m| {
+        m.pid == process.id
+            && !state
+                .hooks
+                .iter()
+                .any(|h| *h.module == m.path && alive(h.tid))
+            && !task::any_running(cpu, TASK_HOOK, |vars| vars.get(H_MODULE) == Some(&m.base))
     })
 }
 
@@ -132,8 +141,8 @@ pub fn call(cpu: &Cpu, kind: u32, code: u32, wp: u32, lp: u32, step: u16) -> Nex
 const TASK_HOOK: u16 = 8;
 
 /// The variables of a hook's call: its handle, kind, code and arguments,
-/// whether it is the chain's first, the base of the DLL whose procedure
-/// runs, and what the hook returned.
+/// whether it is the chain's first, the base of the DLL loaded for it
+/// while its procedure there runs (else 0), and what the hook returned.
 const H_HANDLE: usize = 0;
 const H_KIND: usize = 1;
 const H_CODE: usize = 2;
@@ -214,7 +223,7 @@ fn after(cpu: &Cpu, kind: i32, handle: u32) -> Option<u32> {
 const STEP_START: u16 = 0;
 const STEP_RETURNED: u16 = 1;
 const STEP_LOADED: u16 = 2;
-const STEP_FOREIGN_RETURNED: u16 = 3;
+const STEP_LET_GO: u16 = 3;
 const STEP_FREED: u16 = 4;
 
 /// A hook's call: the thread is in hooks of its kind while the first
@@ -229,40 +238,34 @@ pub fn call_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             call_hook(cpu, t)
         }
         STEP_LOADED => {
+            let handle = t.var(H_HANDLE);
+            let path = hook(cpu, handle).map(|h| h.module.0);
             if value == 0 {
                 // Its DLL doesn't load here, so the next hook is called.
-                let next = after(cpu, t.var(H_KIND) as i32, t.var(H_HANDLE));
+                let next = after(cpu, t.var(H_KIND) as i32, handle);
                 t.set(H_HANDLE, next.unwrap_or(0));
                 return call_hook(cpu, t);
             }
-            let pid = current_pid(cpu);
-            let path = crate::win32::process(cpu)
-                .modules
-                .iter()
-                .find(|m| m.base == value)
-                .map_or(String::new(), |m| m.path.clone());
-            let module = HookModule {
-                pid,
-                // The hook may have gone while the DLL's entry point ran.
-                path: hook(cpu, t.var(H_HANDLE)).map_or(path, |h| h.module.0),
-                base: value,
-                calls: 0,
-            };
-            user(cpu).hook_modules.push(module);
-            call_hook(cpu, t)
-        }
-        STEP_FOREIGN_RETURNED => {
-            let (pid, base) = (current_pid(cpu), t.var(H_MODULE));
+            let (pid, base) = (current_pid(cpu), value);
             let modules = &mut user(cpu).hook_modules;
-            if let Some(m) = modules.iter_mut().find(|m| m.pid == pid && m.base == base) {
-                m.calls = m.calls.saturating_sub(1);
+            if let Some(path) = path
+                && !modules.iter().any(|m| m.pid == pid && m.path == path)
+            {
+                modules.push(HookModule { pid, path, base });
+                return call_hook(cpu, t);
             }
-            t.set(H_RESULT, value);
-            free_modules(cpu, t)
+            // With its hook gone, nothing needs this reference. Nor does
+            // anything when another call, of another thread's hook or
+            // one the entry point set off, loaded the DLL meanwhile: the
+            // process has one for its hooks then.
+            let free = crate::win32::kernel32::address_of(cpu, "FreeLibrary");
+            Next::call(free, &[base], STEP_LET_GO)
         }
+        STEP_LET_GO => call_hook(cpu, t),
         STEP_FREED => free_modules(cpu, t),
         _ => {
             debug_assert_eq!(t.step, STEP_RETURNED);
+            t.set(H_MODULE, 0);
             t.set(H_RESULT, value);
             free_modules(cpu, t)
         }
@@ -287,16 +290,12 @@ fn call_hook(cpu: &mut Cpu, t: &mut Task) -> Next {
         return Next::call(hook.proc, &args, STEP_RETURNED);
     }
     let pid = current_pid(cpu);
-    let modules = &mut user(cpu).hook_modules;
-    let found = modules
-        .iter_mut()
-        .find(|m| m.pid == pid && m.path == *hook.module);
-    if let Some(module) = found {
-        module.calls += 1;
-        let base = module.base;
+    let mut modules = cpu.bus.win32.user.hook_modules.iter();
+    let found = modules.find(|m| m.pid == pid && m.path == *hook.module);
+    if let Some(base) = found.map(|m| m.base) {
         t.set(H_MODULE, base);
         let proc = base.wrapping_add(hook.proc.wrapping_sub(hook.instance));
-        return Next::call(proc, &args, STEP_FOREIGN_RETURNED);
+        return Next::call(proc, &args, STEP_RETURNED);
     }
     let mut path = crate::dosstr::to_bytes(&hook.module);
     if t.scratch == 0 || path.len() >= MAX_PATH as usize {
@@ -462,9 +461,4 @@ crate::state_fields!(Hook {
     module
 });
 
-crate::state_fields!(HookModule {
-    pid,
-    path,
-    base,
-    calls
-});
+crate::state_fields!(HookModule { pid, path, base });
