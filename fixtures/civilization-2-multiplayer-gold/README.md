@@ -202,12 +202,15 @@ Build: 3f6e2f3c, as above. One run, with the same runner.
         --arg empty=DIR --arg disc=FILE
 
 - **What it runs:** the game's setup, with the same input as `setup` up
-  to the stop at 110 s. At 115 and 117 s the plan clears both boxes, for
-  the readme and the Indeo drivers, and at 119 s it presses Finish. At
-  129 s it presses Cancel on the disc's launcher. At 131 s it types
-  `C:`, `CD \PROGRA~1\MICROP~1\CIVILI~1` and `CIV2`. At 136 s it presses
-  OK on the question about the heralds, with "Turn OFF heralds" selected.
-  There are then stops every 2 s to 168 s, with no input.
+  to the stop at 110 s. **The plan accepts the game's license
+  agreement:** at 20 s, it presses Yes on the "Software License
+  Agreement" page. Whoever runs the plan accepts it. At 115 and 117 s
+  the plan clears both boxes, for the readme and the Indeo drivers, and
+  at 119 s it presses Finish. At 129 s it presses Cancel on the disc's
+  launcher. At 131 s it types `C:`, `CD \PROGRA~1\MICROP~1\CIVILI~1` and
+  `CIV2`. At 136 s it presses OK on the question about the heralds, with
+  "Turn OFF heralds" selected. There are then stops every 2 s to 168 s,
+  with no input.
 - **What it shows:** the game's intro film from 138 s on. The two builds'
   pictures are the same at all 35 stops, and only the peaks differ.
 - **What it reaches:** the game reads the film's sound with
@@ -239,9 +242,10 @@ Build: 3f6e2f3c, as above. One run, with the same runner.
   the peaks differ at the 16 stops from 138 s on. This comes from #2454:
   from bed989ed to 6ee0a342, `src`, `crates`, `Cargo.toml`, `Cargo.lock`
   and `build.rs` change only in its two files, `avi.rs` and
-  `avifil32.rs`. bed989ed's peaks show no sound from 138 to 168 s. This
-  fits the failed sound reads in its log, but the log doesn't show what
-  was played, so it doesn't prove that they're the cause.
+  `avifil32.rs`. bed989ed's peak is 256 at 138 s, and 0 at every stop
+  from 140 to 168 s. The 0s fit the failed sound reads in its log, but
+  the log doesn't show what was played, so it doesn't prove that they're
+  the cause.
 - **Not explained:** where the 256 at 138 s on bed989ed comes from. The
   log has no sound data, so it doesn't show it. Nor does it explain why
   the two builds run the same number of instructions up to each stop,
