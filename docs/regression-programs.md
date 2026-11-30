@@ -235,6 +235,9 @@ the built-in DLLs.
 | | Redguard `ship-fight` (#2347, #2356) | 2.6 million two-unit triangles whose unit 0 ignores unit 1 | as above | yes |
 | | GLQuake MiniGL attract (#2356) | 2,690,663 generic triangles of 4,440,707 | as above | yes |
 | | Rage Rally `goldstone-race`, Beetle Crazy Cup `urock-race` (#2356) | 5,669,465 and 6,226,418 triangles through the HAL's colour path | as above | yes |
+| The Voodoo software renderer's workers: their check for shared memory (`src/voodoo/workers/order.rs`), with two or more workers | Beetle Crazy Cup `fixtures/beetle-crazy-cup/urock-race.plan.json`, 150000, `--voodoo-workers default` (#2491) | the most full checks found, all with texel ranges: 542,866 of 9,337,785 triangles from 90 to 150 s | a probe build's counts (`fixtures/probe-voodoo-order/`): `full`, `full_textured` and `shortcut` | yes |
+| | Rage Rally `fixtures/rage-rally/goldstone-race.plan.json`, 150000, `--voodoo-workers default` (#2491) | 46,318 full checks of 1,331,273 triangles from 58 to 68 s, 45,617 of them with texel ranges | as above | yes |
+| | Redguard `fixtures/elder-scrolls-redguard/ship-fight.plan.json`, 300000, `--voodoo-workers default` (#2491) | mostly the check's shortcut: it lets 2,136,548 of 2,139,559 triangles through from 80 to 110 s. The other 3,011 get the full check, none with texel ranges | as above | yes |
 | Built-in GLIDE2X.DLL (`src/win32/glide`) | Leadfoot `glide-race.plan.json`, 150000 | the heaviest Glide load: 7.4 million triangles to 168.65 s; the only program with multibase and trilinear (`grTexMultibase`) | `[W32]` GLIDE2X lines in the log; `video.voodoo.triangles` | yes |
 | | GLQuake through 3dfx's MiniGL (`quake-gl-minigl.conf`: `win32_dlls_replace=opengl32`), Voodoo2, attract demo, 150000 (#2356) | MiniGL imports GLIDE2X: 4.4 million triangles to 70 s, the Voodoo2 and fog tables (`guFogGenerateExp`) | as above | yes |
 | | Project IGI `m1-play-800.plan.json` (Voodoo3 HAL) | every HAL triangle goes through `glide::api::draw_triangle`; the `voodoo` zone is a fifth of its busy time (#2380) | `/api/profile` zone `voodoo`; `video.voodoo.triangles` | yes |
@@ -280,6 +283,10 @@ Doesn't reach:
 - Voodoo texture setup: Redguard `ship-fight`, Rage Rally
   `goldstone-race`, Demolition Racer `race-a68d9c59` set neither
   multibase nor trilinear (#2294).
+- The Voodoo workers' meetings and whole jobs, apart from texture bytes:
+  none in Beetle Crazy Cup `urock-race` from 84 to 150 s, Rage Rally
+  `goldstone-race` from 58 to 68 s and Redguard `ship-fight` from 80 to
+  110 s (#2491, probe build, one run of each).
 - Voodoo2 2D blitter: Test Drive 4 and Incoming make no screen-to-screen
   copies or fills. Moto Racer (GOG) makes SGRAM fills only (which Glide
   ran isn't recorded). Lands of Lore 2 (DOS) drew no triangles on a
