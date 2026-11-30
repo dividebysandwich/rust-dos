@@ -83,8 +83,9 @@ runs in a session tend to read slower whatever the build, so main first
 makes that drift count against the branch.
 
 A program that reads more than about 2 % slower on the branch gets pairs
-of runs with the order alternated until the means settle, and the
-description gives them and their spread.
+of runs with the order alternated until the means settle, at most three
+more pairs, and the description gives them and their spread. If they
+haven't settled by then, the result is unclear.
 
 ### Timing series
 
@@ -94,7 +95,7 @@ spread given. It is for claims whose truth is the timing itself:
 - a change that does the same work faster, with no counter to show it;
 - a gain close to the spread of the runs;
 - a change to how `cycles=auto` picks its speed;
-- a figure that the description quotes as a size.
+- a figure that the description claims as a size.
 
 A change whose claim is the timing itself stays a draft until its series
 is run.

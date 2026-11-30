@@ -598,10 +598,9 @@ that tier usually touches.
   are deterministic where the row's Det. column allows: a change to
   the ToadForce's OpenGL renderer is compared in GL env. A change to
   the Voodoo cards' OpenGL path or to `cycles=auto` or `max` takes the
-  form for runs that can't be deterministic, as a heavy run. Time the
-  programs on a quiet machine only when the change is made for speed or
-  changes performance-sensitive code (AGENTS.md, "Checks in proportion
-  to the change").
+  form for runs that can't be deterministic, as a heavy run. AGENTS.md's
+  "Checks in proportion to the change" says which programs to time, and
+  when.
 - **Tier 2** (one other program that reaches the path): "DirectDraw and
   Direct3D", "GDI and USER (Win32)", "Win16", the Win32 and 16-bit
   rows of "Sound" and "Video playback", and DirectInput, DirectPlay,
@@ -610,8 +609,8 @@ that tier usually touches.
   still check the counter on the program you pick.
 - **Tier 3** (no other program): a row is only relevant here when part
   of the change also touches a path working programs take; that part
-  is tier 2, or tier 1 if every program meets the path, and picks from
-  the row as above.
+  is in tier 1 or 2, whichever covers the path, and picks from the row
+  as above.
 
 ## Fixture scenes
 
