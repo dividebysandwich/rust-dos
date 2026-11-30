@@ -9,11 +9,14 @@
 //! decides which. A watchdog opens the gate after 10 seconds, only to end
 //! a test that hangs, and the test then fails whatever else it saw.
 
+use super::super::backlog::Access;
 use super::super::banshee::render3d::{
     AUX_BUFFER_ADDR, AUX_BUFFER_STRIDE, COL_BUFFER_ADDR, COL_BUFFER_STRIDE,
 };
+use super::super::raster::{Stride, TmuRaster};
 use super::super::regs::*;
 use super::super::{Board, Now};
+use super::order::Range;
 use super::*;
 
 /// Two buffers of 640 pixels a row, and one a row below A: its row 1 is
@@ -166,11 +169,17 @@ fn add_on(v: &mut Voodoo, pages: u32) {
     set(v, FBZ_MODE, COLOR);
 }
 
-/// Frame buffer writes as a job, in the buffer at `_base` with linear
-/// rows of `_words`.
-fn pixels(v: &Voodoo, _base: u32, _words: usize, words: Vec<Word>) -> Job {
+/// The buffer at byte `base` with linear rows of `words`.
+fn linear(base: u32, words: usize) -> Buffer {
+    Buffer::new(base as usize / 2, Stride::linear(words))
+}
+
+/// Frame buffer writes as a job, in the buffer at `base` with linear
+/// rows of `row_words`.
+fn pixels(v: &Voodoo, base: u32, row_words: usize, words: Vec<Word>) -> Job {
     Job::Pixels {
         fb: v.fbi.ram.clone(),
+        buffers: [Some(linear(base, row_words)), None],
         words,
     }
 }
@@ -747,4 +756,428 @@ fn a_later_triangle_in_the_same_state_waits() {
         shut: &row(A + 5 * 1280, 0),
         end: &[&row(A + 5 * 1280, BLUE)[..], &row(A, BLUE)].concat(),
     });
+}
+
+/// The second triangle reaches past the depth rows, as the one in
+/// `a_depth_buffer_narrower_than_the_reach_is_drawn_whole` does. The
+/// first is drawn with the same registers, but doesn't.
+#[test]
+fn a_later_triangle_past_its_depth_rows_is_drawn_whole() {
+    let meetings = check(&Scene {
+        board: Board::Voodoo3,
+        held: 0,
+        setup: &|v| {
+            voodoo3(v, APART);
+            set(v, COL_BUFFER_ADDR, B);
+            set(v, AUX_BUFFER_ADDR, APART);
+            set(v, AUX_BUFFER_STRIDE, 512);
+            set(v, FBZ_MODE, CLIP | DEPTH_ALWAYS | DEPTH);
+            set(v, START_Z, 0x1000 << 12);
+            set(v, D_Z_DX, 0);
+            set(v, D_Z_DY, 0x1000 << 12);
+            clip(v, (0, 257), (0, 2));
+        },
+        jobs: &|v| {
+            triangle(v, [(0.0, 0.0), (16.0, 0.0), (0.0, 1.0)]);
+            triangle(v, [(0.0, 0.0), (1024.0, 0.0), (0.0, 1024.0)]);
+        },
+        expect: Event::Waits,
+        wholes: 1,
+        shut: &[(APART + 0x200, 0)],
+        end: &[(APART, 0x1000), (APART + 0x200, 0x2000)],
+    });
+    assert_eq!(meetings, 1);
+}
+
+/// How many times the workers were told to meet.
+fn meetings(v: &Voodoo) -> u64 {
+    v.pool.shared.queue.lock().unwrap().meetings
+}
+
+#[test]
+fn a_meeting_starts_the_record_again() {
+    let run = |workers: usize| {
+        let mut v = Voodoo::with_workers(Board::Voodoo3, workers);
+        voodoo3(&mut v, A);
+        poke(&v, A, RED);
+        let mut met = Vec::new();
+        draw(&mut v, A, (0, 0), GREEN);
+        met.push(meetings(&v));
+        read(&mut v);
+        met.push(meetings(&v));
+        for _ in 0..4 {
+            read(&mut v);
+        }
+        met.push(meetings(&v));
+        draw(&mut v, A, (0, 0), BLUE);
+        met.push(meetings(&v));
+        // A meeting of its own, which isn't counted.
+        let bytes = Job::bytes(v.fbi.ram.clone(), APART as usize, vec![7; 4]);
+        v.submit_outside(bytes, None);
+        read(&mut v);
+        met.push(meetings(&v));
+        v.flush();
+        (met, v.fbi.ram.to_bytes())
+    };
+    let ((_, alone), (met, memory)) = (run(0), run(2));
+    assert_eq!(met, [0, 1, 1, 2, 2]);
+    assert!(memory == alone, "the memory is as with no workers");
+}
+
+/// A triangle over the first pixels of row `y` of the buffer drawn into:
+/// with no texture units in `c`, else as fbzColorPath and they say.
+fn job(v: &mut Voodoo, y: u32, c: u16, units: usize) -> Job {
+    let on = |bits: u16| if c & bits != 0 { 255 << 12 } else { 0 };
+    let mut p = TriParams {
+        startr: on(RED),
+        startg: on(GREEN),
+        startb: on(BLUE),
+        ..Default::default()
+    };
+    for (t, p) in v.tmu.iter_mut().zip(&mut p.tmu).take(units) {
+        p.lodbase = t.prepare(&v.reg[..]);
+    }
+    let st = v.raster_state(v.fbi.rgboffs[0] as usize / 2, units);
+    let y = y as f32;
+    let verts = [(0.0, y), (16.0, y), (0.0, y + 1.0)];
+    Job::Triangle {
+        st,
+        p,
+        verts,
+        texcount: units,
+    }
+}
+
+/// The jobs of `a_texel_read_waits_for_an_earlier_draw`.
+fn draw_and_read(v: &mut Voodoo) -> [Job; 2] {
+    voodoo3(v, A);
+    poke(v, A, RED);
+    set(v, COL_BUFFER_ADDR, A);
+    let draw = job(v, 0, GREEN, 0);
+    set(v, COL_BUFFER_ADDR, B);
+    set(v, FBZ_COLOR_PATH, TEXTURED);
+    [draw, job(v, 1, 0, 1)]
+}
+
+/// The first `words` of the buffer at byte `base`, filled.
+fn fill(fb: &Vram, base: u32, words: usize) -> Job {
+    Job::Rows {
+        fb: fb.clone(),
+        base: base as usize / 2,
+        rowpixels: words,
+        rows: (0, 1),
+        columns: (0, words),
+        value: GREEN,
+    }
+}
+
+#[test]
+fn a_full_record_meets_and_keeps_gaps() {
+    let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
+    set(&mut v, FBZ_COLOR_PATH, TEXTURED);
+    let fb = v.fbi.ram.clone();
+    let Job::Triangle { st, p, verts, .. } = job(&mut v, 0, 0, 1) else {
+        unreachable!()
+    };
+    // 64x64 texels of a byte each, and no buffers.
+    let read = |at: u32| {
+        let mut st = st.clone();
+        let t = st.tmu[0].as_mut().unwrap();
+        (t.mode, t.wmask, t.hmask) = (0, 63, 63);
+        t.lodoffset[0] = at;
+        Job::Triangle {
+            st,
+            p,
+            verts,
+            texcount: 1,
+        }
+    };
+    let mut record = Record::default();
+    for i in 0..64 {
+        assert_eq!(record.turn(&read(i * 0x2000)), Turn::Queued, "read {i}");
+    }
+    let gap = fill(&fb, 0x1000, 0x800);
+    assert_eq!(record.turn(&gap), Turn::Queued, "the gap");
+    assert_eq!(record.turn(&read(0x8_0000)), Turn::Meet);
+    assert_eq!(record.textures, [(0x8_0000, 0x8_1000)]);
+    assert!(record.buffers.is_empty());
+}
+
+#[test]
+fn a_ninth_buffer_meets() {
+    let fb = Vram::new(0x1_0000);
+    let mut record = Record::default();
+    for i in 0..8 {
+        let turn = record.turn(&fill(&fb, i * 0x1000, 16));
+        assert_eq!(turn, Turn::Queued, "buffer {i}");
+    }
+    assert_eq!(record.turn(&fill(&fb, 0x8000, 16)), Turn::Meet);
+    let ninth = (linear(0x8000, 16), (0x8000, 0x8020));
+    assert_eq!(record.buffers, [ninth]);
+}
+
+#[test]
+fn held_back_jobs_meet_when_they_are_released() {
+    let mut v = Voodoo::with_workers(Board::Voodoo3, 2);
+    for job in draw_and_read(&mut v) {
+        let access = Access {
+            pinned: true,
+            ..Default::default()
+        };
+        assert!(v.backlog.borrow_mut().push(job, access).is_empty());
+    }
+    v.release_backlog();
+    v.flush();
+    assert_eq!(meetings(&v), 1);
+    for (at, value) in [row(A, GREEN), row(B_ROW_1, GREEN)].concat() {
+        assert_eq!(word(&v, at), value, "{at:X}");
+    }
+}
+
+/// If the workers hang, the test fails after 10 seconds.
+#[test]
+fn a_meeting_goes_on_after_a_worker_panics() {
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 2);
+        let jobs = draw_and_read(&mut v);
+        v.pool.submit(Job::Panic);
+        for job in jobs {
+            v.pool.submit(job);
+        }
+        let flush = std::panic::AssertUnwindSafe(|| v.pool.flush());
+        let panicked = std::panic::catch_unwind(flush).is_err();
+        v.pool.flush();
+        let _ = done.send((panicked, meetings(&v)));
+    });
+    let result = wait.recv_timeout(std::time::Duration::from_secs(10));
+    assert_eq!(result, Ok((true, 1)));
+}
+
+/// The bytes the first unit takes texels from, with `t_lod` and the
+/// texture at `base`, after `change`.
+fn texels(t_lod: u32, base: u32, change: impl Fn(&mut TmuRaster)) -> Vec<Range> {
+    let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
+    voodoo3(&mut v, base);
+    set(&mut v, T_LOD, t_lod);
+    let Job::Triangle { mut st, .. } = job(&mut v, 0, 0, 1) else {
+        unreachable!()
+    };
+    let t = st.tmu[0].as_mut().unwrap();
+    change(t);
+    let mut ranges = Vec::new();
+    order::texels(t, |range| order::join(&mut ranges, range));
+    ranges.sort();
+    let span = t.texel_span();
+    let within = |r: &Range| span.0 <= r.0 && r.1 <= span.1;
+    assert!(ranges.iter().all(within), "{span:X?} holds {ranges:X?}");
+    ranges
+}
+
+#[test]
+fn texel_ranges_are_never_smaller() {
+    let keep = |_: &mut TmuRaster| ();
+    for (t_lod, range) in [
+        (0, (0x10_0000, 0x12_0000)),
+        (0x104, (0x12_0000, 0x12_8000)),
+        (0x208, (0x12_8000, 0x12_A000)),
+        (0x200, (0x10_0000, 0x12_A000)),
+    ] {
+        assert_eq!(texels(t_lod, A, keep), [range], "tLOD {t_lod:X}");
+    }
+    // The end of the memory, and around to its start.
+    let wrapped = [(0, 0x1_0000), (0xFF_0000, 0x100_0000)];
+    assert_eq!(texels(0, 0xFF_0000, keep), wrapped);
+    // Level 1 away from level 0, with B between them.
+    let apart = texels(0x100, A, |t| t.lodoffset[1] = 0x40_0000);
+    let levels = [(0x10_0000, 0x12_0000), (0x40_0000, 0x40_8000)];
+    assert_eq!(apart, levels);
+
+    // Unit 0 has memory of its own, so only unit 1 reads this one.
+    let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
+    voodoo3(&mut v, A);
+    set(&mut v, COL_BUFFER_ADDR, B);
+    let mut job = job(&mut v, 0, 0, 2);
+    if let Job::Triangle { st, .. } = &mut job {
+        st.tmu[0].as_mut().unwrap().ram = Vram::new(16);
+        st.tmu[1].as_mut().unwrap().lodoffset[0] = APART;
+    }
+    let mut record = Record::default();
+    assert_eq!(record.turn(&job), Turn::Queued);
+    let unit_1 = (APART as u64, APART as u64 + 0x2_0000);
+    assert_eq!(record.textures, [unit_1]);
+}
+
+/// A triangle over row 0 of a Voodoo3's buffers, after `setup` and then
+/// `change`.
+fn untextured(setup: impl Fn(&mut Voodoo), change: impl Fn(&mut RasterState)) -> Job {
+    let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
+    voodoo3(&mut v, APART);
+    set(&mut v, COL_BUFFER_ADDR, A);
+    setup(&mut v);
+    let mut job = job(&mut v, 0, GREEN, 0);
+    if let Job::Triangle { st, .. } = &mut job {
+        change(st);
+    }
+    job
+}
+
+/// The buffers the record has after `job`, which is queued.
+fn recorded(job: &Job) -> Vec<(Buffer, Range)> {
+    let mut record = Record::default();
+    assert_eq!(record.turn(job), Turn::Queued);
+    record.buffers
+}
+
+/// `range` holds `inner` and is within `outer`.
+fn check_range(range: Range, inner: Range, outer: Range) {
+    let holds = |a: Range, b: Range| a.0 <= b.0 && b.1 <= a.1;
+    let right = holds(range, inner) && holds(outer, range);
+    assert!(right, "{range:X?} for {inner:X?} to {outer:X?}");
+}
+
+#[test]
+fn written_ranges_are_never_smaller() {
+    let a = A as u64;
+    let keep = |_: &mut RasterState| ();
+
+    // Columns and rows of the clip rectangle.
+    let clipped = |v: &mut Voodoo| {
+        set(v, FBZ_MODE, CLIP | COLOR);
+        clip(v, (0, 4), (0, 2));
+    };
+    let buffers = recorded(&untextured(clipped, keep));
+    assert_eq!(buffers.len(), 1);
+    assert_eq!(buffers[0].0, linear(A, 640));
+    check_range(buffers[0].1, (a, a + 0x508), (a, a + 0xA00));
+
+    // Depth rows of 256 pixels, and columns past their end. The job is
+    // drawn whole, so it isn't in a record.
+    let narrow = untextured(
+        |v| {
+            set(v, AUX_BUFFER_ADDR, 0x8_0000);
+            set(v, AUX_BUFFER_STRIDE, 512);
+            set(v, FBZ_MODE, CLIP | DEPTH);
+        },
+        keep,
+    );
+    let Job::Triangle { st, .. } = &narrow else {
+        unreachable!()
+    };
+    let (rows, columns) = (Some((0, 2)), (0, 300));
+    let size = st.fb.bytes() as u64;
+    let uses = order::uses(order::buffers(st, true), rows, columns, size);
+    let [None, Some(depth)] = uses else {
+        panic!("depth alone")
+    };
+    check_range(depth.range, (0x8_0000, 0x8_0458), (0x8_0000, 0x8_0500));
+
+    // Ten tiles a row, and one row of the second row of tiles.
+    let tiled = |v: &mut Voodoo| {
+        set(v, COL_BUFFER_ADDR, 0);
+        set(v, COL_BUFFER_STRIDE, 0x8000 | 10);
+        set(v, FBZ_MODE, CLIP | COLOR);
+        clip(v, (0, 640), (0, 33));
+    };
+    let buffers = recorded(&untextured(tiled, keep));
+    check_range(buffers[0].1, (0, 0x1_3080), (0, 0x1_4000));
+
+    // Without clipping: its own rows, or all of the memory where they
+    // may wrap around.
+    let mut two_rows = untextured(|_| (), keep);
+    if let Job::Triangle { verts, .. } = &mut two_rows {
+        *verts = [(0.0, 0.0), (16.0, 0.0), (0.0, 2.0)];
+    }
+    let buffers = recorded(&two_rows);
+    let first = (a, a + 1280 + 2 * 12);
+    check_range(buffers[0].1, first, (0, B as u64));
+    let wraps = |st: &mut RasterState| {
+        st.fbz_mode |= 1 << 17;
+        (st.yorigin, st.ymask) = (0, 0x3FF);
+    };
+    let buffers = recorded(&untextured(|_| (), wraps));
+    assert_eq!(buffers, [(linear(A, 640), (0, size))]);
+
+    // Depth alone.
+    let depth = |v: &mut Voodoo| {
+        set(v, AUX_BUFFER_ADDR, APART);
+        set(v, FBZ_MODE, CLIP | DEPTH);
+        clip(v, (0, 4), (0, 2));
+    };
+    let buffers = recorded(&untextured(depth, keep));
+    assert_eq!(buffers.len(), 1, "no colour");
+    assert_eq!(buffers[0].0, linear(APART, 640));
+
+    // Words in two buffers: not the memory between them.
+    let fb = Vram::new(0x40_0000);
+    let (first, second) = (linear(A, 640), linear(APART, 640));
+    let words = [A, APART].map(|at| Word {
+        row: 0,
+        at: at / 2,
+        value: GREEN,
+    });
+    let buffers = recorded(&Job::Pixels {
+        fb: fb.clone(),
+        buffers: [Some(first), Some(second)],
+        words: words.to_vec(),
+    });
+    let at = APART as u64;
+    assert_eq!(buffers, [(first, (a, a + 2)), (second, (at, at + 2))]);
+
+    // Part of row 1.
+    let buffers = recorded(&Job::Rows {
+        fb,
+        base: A as usize / 2,
+        rowpixels: 640,
+        rows: (1, 2),
+        columns: (2, 6),
+        value: GREEN,
+    });
+    let row_1 = (a + 1280, a + 2560);
+    check_range(buffers[0].1, (a + 1284, a + 1292), row_1);
+}
+
+/// Frame buffer writes to another buffer send those collected so far, to
+/// the workers or held back, so each job has its own buffer.
+#[test]
+fn words_for_another_buffer_are_a_job_of_their_own() {
+    let queue = |v: &Voodoo| {
+        for base in [A, B] {
+            let word = Word {
+                row: 0,
+                at: base / 2,
+                value: GREEN,
+            };
+            v.queue_words(&[word], [Some(linear(base, 640)), None]);
+        }
+        v.submit_words();
+    };
+    let found = |job: &Job| match job {
+        Job::Pixels { buffers, words, .. } => Some((*buffers, words.len())),
+        _ => None,
+    };
+    let each = [A, B].map(|base| ([Some(linear(base, 640)), None], 1));
+
+    let v = Voodoo::with_workers(Board::Voodoo3, 2);
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    v.submit_outside(Job::Hold(gate.clone()), None);
+    queue(&v);
+    let batches = v.pool.shared.queue.lock().unwrap().batches.clone();
+    *gate.0.lock().unwrap() = true;
+    gate.1.notify_all();
+    let jobs = batches.iter().flat_map(|(_, batch)| batch.iter());
+    assert_eq!(jobs.filter_map(found).collect::<Vec<_>>(), each);
+
+    let mut v = Voodoo::with_workers(Board::Voodoo3, 2);
+    voodoo3(&mut v, APART);
+    set(&mut v, COL_BUFFER_ADDR, A);
+    set(&mut v, AUX_BUFFER_ADDR, APART);
+    v.set_mirror(true);
+    // The recording has the buffers' height. Without it they overlap,
+    // and nothing is held back.
+    v.mirror_sync();
+    assert!(v.access(|_| Access::default()).is_some(), "held back");
+    queue(&v);
+    let (jobs, _) = v.backlog.borrow_mut().take();
+    assert_eq!(jobs.iter().filter_map(found).collect::<Vec<_>>(), each);
 }

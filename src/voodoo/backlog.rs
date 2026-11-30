@@ -20,7 +20,7 @@ use super::mem::Vram;
 use super::mirror::{pixel_at, span};
 use super::raster::{RasterState, Stride, screen_y};
 use super::setup::render_triangle;
-use super::workers::{Job, Word};
+use super::workers::{Buffer, Job, Word};
 use std::collections::{HashMap, VecDeque};
 
 /// Tiles per buffer side.
@@ -636,6 +636,8 @@ impl Footprint {
             Job::Rows { base, .. } => self.writes_from = self.writes_from.min(2 * *base as u64),
             // They don't reach to the end of the memory: see `add`.
             Job::Bytes { .. } => {}
+            // The pool makes these from jobs already added.
+            Job::Meet | Job::Whole(_) => {}
             #[cfg(test)]
             Job::Panic | Job::Hold(_) | Job::HoldRow(..) => {}
         }
@@ -994,12 +996,18 @@ impl Backlog {
         }
     }
 
-    /// Frame buffer words written, added to the last job if it has
-    /// words too.
-    pub fn push_words(&mut self, fb: &Vram, new: &[Word]) -> Vec<Job> {
+    /// Frame buffer words written in `buffers`, added to the last job if
+    /// it has words in the same ones.
+    pub fn push_words(
+        &mut self,
+        fb: &Vram,
+        buffers: [Option<Buffer>; 2],
+        new: &[Word],
+    ) -> Vec<Job> {
         let access = words(&self.layout, new);
         self.words += new.len();
-        if matches!(self.jobs.last(), Some((Job::Pixels { .. }, ..))) {
+        let last = self.jobs.last().map(|(job, ..)| job);
+        if matches!(last, Some(Job::Pixels { buffers: b, .. }) if *b == buffers) {
             self.writes.words(new);
             let (mut job, mut last, n) = self.jobs.pop().expect("a last job");
             self.reach(&job, &access);
@@ -1011,7 +1019,12 @@ impl Backlog {
             self.jobs.push((job, last, n));
             return self.overflow();
         }
-        self.push(Job::Pixels { fb: fb.clone(), words: new.to_vec() }, access)
+        let job = Job::Pixels {
+            fb: fb.clone(),
+            buffers,
+            words: new.to_vec(),
+        };
+        self.push(job, access)
     }
 
     fn overflow(&mut self) -> Vec<Job> {
@@ -1545,6 +1558,7 @@ mod tests {
             b.jobs.push((
                 Job::Pixels {
                     fb: Vram::new(16),
+                    buffers: [None; 2],
                     words,
                 },
                 a.clone(),
@@ -1661,6 +1675,7 @@ mod tests {
         b.jobs.push((
             Job::Pixels {
                 fb: Vram::new(16),
+                buffers: [None; 2],
                 words: Vec::new(),
             },
             mark,
@@ -1874,6 +1889,7 @@ mod tests {
         };
         f.add(&Job::Pixels {
             fb: Vram::new(16),
+            buffers: [None; 2],
             words: vec![word],
         });
         assert!(f.touches(0x2FFF, 0x3001) && f.touches(0x8FFF, 0x9000));
@@ -1937,6 +1953,7 @@ mod tests {
     fn word_at(fb: &Vram, at: u32) -> Job {
         Job::Pixels {
             fb: fb.clone(),
+            buffers: [None; 2],
             words: vec![Word {
                 row: 0,
                 at,

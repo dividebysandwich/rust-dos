@@ -8,7 +8,7 @@
 //! swizzling and transparent monochrome bits.
 
 use super::regs::*;
-use super::workers::{Job, Word};
+use super::workers::{Buffer, Job, Word};
 use super::{NONE, Voodoo};
 
 /// A CPU-to-screen copy under way: where its next pixel goes, how many
@@ -890,7 +890,8 @@ impl Voodoo {
                 }
             }
             if self.writes_queue() {
-                self.queue_words(words);
+                let buffer = Buffer::new(dest, self.fbi.stride);
+                self.queue_words(words, [Some(buffer), None]);
                 // The display waits for them if it shows the buffer.
                 self.mark_drawn(dest);
             } else {
@@ -1121,9 +1122,12 @@ mod tests {
             at: back as u32,
             value: 0x1234,
         };
-        let fb = v.fbi.ram.clone();
-        let words = vec![word];
-        v.submit_outside(Job::Pixels { fb, words }, None);
+        let job = Job::Pixels {
+            fb: v.fbi.ram.clone(),
+            buffers: [Some(Buffer::new(back, v.fbi.stride)), None],
+            words: vec![word],
+        };
+        v.submit_outside(job, None);
         write(&mut v, SWAPBUFFER_CMD, 0);
         // The next frame's jobs, held.
         let gate = Gate::default();

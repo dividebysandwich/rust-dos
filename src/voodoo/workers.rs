@@ -6,6 +6,13 @@
 //! and the picture is the same for any number of workers: save states,
 //! rewind and tests stay deterministic.
 //!
+//! That takes every word of the memory to be one worker's. It isn't where
+//! a triangle takes texels from a buffer drawn into, or where buffers lie
+//! over each other. Each job is compared with those before it (`order`),
+//! and the workers meet between two that share memory that way
+//! (`Job::Meet`). One that shares it with itself is drawn by one worker
+//! (`Job::Whole`), between two meetings.
+//!
 //! Frame buffer writes that come while jobs are queued are jobs too, so
 //! they land in their turn without waiting, and so do texture data Glide
 //! downloads over a texture queued triangles read and the built-in
@@ -23,8 +30,12 @@ use super::Voodoo;
 use super::mem::Vram;
 use super::raster::{self, RasterState, Stats, TriParams};
 use super::setup::render_triangle;
+use order::{Record, Turn};
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex};
+
+mod order;
+pub use order::Buffer;
 
 /// Something drawn. Not boxed: a job is made for every triangle.
 #[allow(clippy::large_enum_variant)]
@@ -35,8 +46,14 @@ pub enum Job {
     /// A fastfill of rows `y0..y1`, columns `x0..x1`, with the dither
     /// pattern of its colour.
     Fastfill { st: RasterState, dither: [u16; 16], x0: i32, x1: i32, y0: i32, y1: i32 },
-    /// Words frame buffer writes left, in order.
-    Pixels { fb: Vram, words: Vec<Word> },
+    /// Words frame buffer writes left, in order. They are in `buffers`,
+    /// each on the row it has there: with one that isn't, or with no
+    /// buffers given, one worker draws them all.
+    Pixels {
+        fb: Vram,
+        buffers: [Option<Buffer>; 2],
+        words: Vec<Word>,
+    },
     /// Rows `rows` of the buffer at word `base`, `rowpixels` words each,
     /// filled with `value` from word `columns.0` to `columns.1` of each
     /// (a Voodoo2's SGRAM fill).
@@ -58,6 +75,12 @@ pub enum Job {
         runs: Vec<(usize, usize)>,
         bytes: Vec<u8>,
     },
+    /// Nothing to draw: every worker finishes the jobs before it, and
+    /// only then does any draw those after it.
+    Meet,
+    /// A job that shares memory between its own rows, drawn by the worker
+    /// that owns row 0, while the others wait as for `Bytes`.
+    Whole(Box<Job>),
     /// A job that fails, for the tests.
     #[cfg(test)]
     Panic,
@@ -85,6 +108,13 @@ impl Job {
     pub fn bytes(fb: Vram, at: usize, bytes: Vec<u8>) -> Job {
         let runs = vec![(at, bytes.len())];
         Job::Bytes { fb, runs, bytes }
+    }
+
+    /// Whether the workers meet around the job, which is a batch of its
+    /// own.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn meets(&self) -> bool {
+        matches!(self, Job::Bytes { .. } | Job::Meet | Job::Whole(_))
     }
 
     /// Draw all of it, here.
@@ -115,7 +145,7 @@ impl Job {
                     }
                 }
             }
-            Job::Pixels { fb, words } => {
+            Job::Pixels { fb, words, .. } => {
                 for w in words {
                     if owns(w.row as i32) && (w.at as usize) < fb.len() {
                         fb.set(w.at as usize, w.value);
@@ -145,6 +175,12 @@ impl Job {
                         fb.write_bytes(at, &bytes[from..from + len]);
                         from += len;
                     }
+                }
+            }
+            Job::Meet => {}
+            Job::Whole(job) => {
+                if owns(0) {
+                    job.run_all(stipple, stats);
                 }
             }
             #[cfg(test)]
@@ -233,11 +269,16 @@ struct Shared {
     idle: Condvar,
 }
 
+/// Jobs not yet given out, and the memory used since the workers met.
+struct Pending {
+    jobs: Vec<Job>,
+    record: Record,
+}
+
 /// The workers, or none.
 pub struct Pool {
     shared: Arc<Shared>,
-    /// Jobs not yet given out.
-    pending: Mutex<Vec<Job>>,
+    pending: Mutex<Pending>,
     workers: usize,
     /// The queue's `last`, read without its lock (`latest_batch`).
     given_out: std::sync::atomic::AtomicU64,
@@ -330,7 +371,10 @@ impl Pool {
             .collect();
         Self {
             shared,
-            pending: Mutex::new(Vec::new()),
+            pending: Mutex::new(Pending {
+                jobs: Vec::new(),
+                record: Record::default(),
+            }),
             workers,
             given_out: std::sync::atomic::AtomicU64::new(0),
             #[cfg(not(target_arch = "wasm32"))]
@@ -362,18 +406,26 @@ impl Pool {
             return;
         }
         let mut pending = self.pending.lock().unwrap();
-        if matches!(job, Job::Bytes { .. }) {
-            let batch = self.take_pending(&mut pending);
+        let turn = pending.record.turn(&job);
+        if turn != Turn::Queued {
+            let batch = self.take_pending(&mut pending.jobs);
             drop(pending);
             self.publish(batch);
-            self.publish(vec![job]);
-            return;
+            if turn == Turn::Alone {
+                self.publish(vec![match job {
+                    Job::Bytes { .. } => job,
+                    job => Job::Whole(Box::new(job)),
+                }]);
+                return;
+            }
+            self.publish(vec![Job::Meet]);
+            pending = self.pending.lock().unwrap();
         }
         // Frame buffer writes go out at once: they come in big jobs.
         let now = matches!(job, Job::Pixels { .. });
-        pending.push(job);
-        if now || pending.len() >= BATCH {
-            let batch = self.take_pending(&mut pending);
+        pending.jobs.push(job);
+        if now || pending.jobs.len() >= BATCH {
+            let batch = self.take_pending(&mut pending.jobs);
             drop(pending);
             self.publish(batch);
         }
@@ -412,6 +464,15 @@ impl Pool {
         self.given_out.store(number, std::sync::atomic::Ordering::Relaxed);
         queue.jobs += batch.len();
         queue.bytes += bytes_of(&batch);
+        #[cfg(test)]
+        match batch.first() {
+            Some(Job::Meet) => queue.meetings += 1,
+            Some(Job::Whole(_)) => {
+                queue.meetings += 1;
+                queue.wholes += 1;
+            }
+            _ => {}
+        }
         queue.batches.push_back((number, Arc::new(batch)));
         self.shared.work.notify_all();
         // The memory ends up the same however long this takes, and the
@@ -428,6 +489,10 @@ impl Pool {
     /// worker's panic comes back here.
     pub fn flush(&self) {
         self.wait_for(self.mark());
+        // Every job is drawn, so none is left to wait for.
+        if self.workers > 0 {
+            self.pending.lock().unwrap().record.clear();
+        }
     }
 
     /// Give out what is pending, without waiting for it to be drawn.
@@ -435,19 +500,20 @@ impl Pool {
         if self.workers == 0 {
             return;
         }
-        let batch = self.take_pending(&mut self.pending.lock().unwrap());
+        let batch = self.take_pending(&mut self.pending.lock().unwrap().jobs);
         self.publish(batch);
     }
 
     /// The batch the job submitted last is in, or goes out in: the next
     /// one while it waits, else the last given out.
     pub fn latest_batch(&self) -> u64 {
-        let waiting = !self.pending.lock().unwrap().is_empty();
+        let waiting = !self.pending.lock().unwrap().jobs.is_empty();
         self.given_out.load(std::sync::atomic::Ordering::Relaxed) + waiting as u64
     }
 
     /// The batch a job submitted now goes out in, unless it goes out on
-    /// its own (`Job::Bytes`): the one after the last given out.
+    /// its own (`Job::Bytes`, `Job::Whole`) or after a meeting: the one
+    /// after the last given out.
     pub fn next_batch(&self) -> u64 {
         self.given_out.load(std::sync::atomic::Ordering::Relaxed) + 1
     }
@@ -497,7 +563,7 @@ impl Pool {
         if self.workers == 0 {
             return false;
         }
-        if !self.pending.lock().unwrap().is_empty() {
+        if !self.pending.lock().unwrap().jobs.is_empty() {
             return true;
         }
         let queue = self.shared.queue.lock().unwrap();
@@ -579,7 +645,9 @@ impl Voodoo {
 /// Worker `k` of `n`: draw its rows of every batch, in order. Bytes
 /// (`Job::Bytes`) are read by every worker's triangles, so the workers meet
 /// around them: worker 0 waits for the others to finish the batch before,
-/// writes the bytes, and the others wait for that.
+/// writes the bytes, and the others wait for that. They meet the same way
+/// around a job drawn whole (`Job::Whole`), and at a `Job::Meet`, where
+/// there is nothing to draw.
 #[cfg(not(target_arch = "wasm32"))]
 fn worker(shared: Arc<Shared>, k: usize, n: usize) {
     let mut queue = shared.queue.lock().unwrap();
@@ -592,8 +660,8 @@ fn worker(shared: Arc<Shared>, k: usize, n: usize) {
             queue = shared.work.wait(queue).unwrap();
             continue;
         };
-        let bytes = matches!(batch.first(), Some(Job::Bytes { .. }));
-        while bytes
+        let meets = batch.first().is_some_and(Job::meets);
+        while meets
             && !queue.shutdown
             && if k == 0 {
                 queue.done.iter().any(|&d| d + 1 < number)
@@ -662,8 +730,10 @@ mod tests {
     fn bytes_land_between_the_jobs_around_them() {
         let pool = Pool::new(4);
         let fb = Vram::new(0x1000);
+        let column = Buffer::new(0, raster::Stride::linear(1));
         let word = |row, value| Job::Pixels {
             fb: fb.clone(),
+            buffers: [Some(column), None],
             words: vec![Word {
                 row,
                 at: row as u32,
@@ -932,7 +1002,7 @@ mod tests {
             pool.submit(row());
         }
         pool.flush();
-        assert!(pool.pending.lock().unwrap().capacity() >= BATCH);
+        assert!(pool.pending.lock().unwrap().jobs.capacity() >= BATCH);
         let queue = pool.shared.queue.lock().unwrap();
         assert!(!queue.spare.is_empty(), "no batch came back");
         assert!(queue.spare.len() <= SPARE_BATCHES);

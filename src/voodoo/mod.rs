@@ -95,7 +95,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use texture::Tmu;
 use backlog::{Access, Backlog, Footprint, TileLayout};
-use workers::{Job, Word};
+use workers::{Buffer, Job, Word};
 
 /// The size of the card's memory window.
 pub const WINDOW: u32 = 16 << 20;
@@ -712,6 +712,8 @@ pub struct Voodoo {
     footprint: RefCell<Footprint>,
     /// Frame buffer writes behind queued jobs, not yet a job themselves.
     words: RefCell<Vec<Word>>,
+    /// The buffers `words` are in (`Job::Pixels`).
+    words_in: Cell<[Option<Buffer>; 2]>,
     /// Some of `words` came while jobs were held back: they aren't in the
     /// footprint, and the backlog hasn't seen them (`spare`).
     words_unseen: Cell<bool>,
@@ -848,6 +850,7 @@ impl Voodoo {
             tmu_in_use: Cell::new(0),
             footprint: RefCell::new(Footprint::default()),
             words: RefCell::new(Vec::new()),
+            words_in: Cell::new([None; 2]),
             words_unseen: Cell::new(false),
             backlog: RefCell::new(Backlog::default()),
             prune: std::env::var("RUST_DOS_VOODOO_PRUNE").map_or(true, |v| v != "0"),
@@ -1301,11 +1304,14 @@ impl Voodoo {
         if self.words.borrow().is_empty() {
             return;
         }
+        let buffers = self.words_in.get();
         if self.deferring() {
             // The backlog copies them, and `words` keeps its room for the
             // next ones, which a copy adds a few at a time.
             let words = self.words.borrow();
-            let out = self.backlog.borrow_mut().push_words(&self.fbi.ram, &words);
+            let mut backlog = self.backlog.borrow_mut();
+            let out = backlog.push_words(&self.fbi.ram, buffers, &words);
+            drop(backlog);
             drop(words);
             self.words.borrow_mut().clear();
             self.hand_over(out);
@@ -1313,6 +1319,7 @@ impl Voodoo {
             let words = std::mem::take(&mut *self.words.borrow_mut());
             self.hand_over([Job::Pixels {
                 fb: self.fbi.ram.clone(),
+                buffers,
                 words,
             }]);
         }
@@ -1364,8 +1371,10 @@ impl Voodoo {
     /// there are enough of them or something else comes: the backlog
     /// works out what a batch of them touches at once, which per write
     /// would cost more than drawing the jobs held (a Voodoo2 CPU-to-screen
-    /// copy is tens of thousands of writes a frame).
-    pub(crate) fn queue_words(&self, new: &[Word]) {
+    /// copy is tens of thousands of writes a frame). They are in
+    /// `buffers`, each on its own row there (`Job::Pixels`). Writes
+    /// waiting that are in others become a job first.
+    pub(crate) fn queue_words(&self, new: &[Word], buffers: [Option<Buffer>; 2]) {
         // Behind the renderer, with nothing else waiting: the renderer
         // gets them from the recording, and the memory has them at once,
         // which a read back of the buffers writes over with the same.
@@ -1381,6 +1390,10 @@ impl Voodoo {
                 }
             }
             return;
+        }
+        if self.words_in.get() != buffers {
+            self.submit_words();
+            self.words_in.set(buffers);
         }
         if self.deferring() {
             let mut words = self.words.borrow_mut();
