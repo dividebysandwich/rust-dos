@@ -4333,6 +4333,7 @@ ICLocate
 ICSendMessage
 ICDecompress
 ICGetInfo
+VideoForWindowsVersion
 
 DLL AVIFIL32.DLL
 AVIFileInit

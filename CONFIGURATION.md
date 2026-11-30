@@ -2023,8 +2023,11 @@ order.
   `HKLM\Software\Microsoft\DirectX` gives `Version` 4.08.00.0400 or
   4.08.01.0881 and `InstalledVersion` 8.0 or 8.1, and the version
   resources of DDRAW, DSOUND, DINPUT, DPLAYX, DPNET, D3D8, DINPUT8 and
-  the DirectMusic DLLs, which GetFileVersionInfo reads, say the same. A
-  change takes effect for the next program that starts when none runs.
+  the DirectMusic DLLs, which GetFileVersionInfo reads, say the same.
+  MSVFW32's VideoForWindowsVersion returns its value only under `98se`.
+  The values of the other two versions aren't known, so under `95` and
+  `98` a program that calls it ends, and its message names the setting.
+  A change takes effect for the next program that starts when none runs.
 * `win32_locale` is the system locale of the built-in Windows, the
   language edition of Windows 98 it is. `en-US` is the default. The
   values, by the ANSI code page they read text in:

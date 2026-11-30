@@ -21583,6 +21583,188 @@ fn iclocate_finds_microsoft_video_1_for_cram_streams() {
     assert_eq!(vids, 0);
 }
 
+/// What Windows 98 SE's MSVFW32.DLL (4.10.0.1998) returned for ordinal 2,
+/// VideoForWindowsVersion, from the log of the probe
+/// `data/win98se-vfw-version.c`. It ran twice on Windows 98 SE in
+/// rust-dos, and each run called the function by its ordinal and by its
+/// name. The probe is built with Open Watcom: `wcl386 -q -wx -bt=nt
+/// -l=nt_win -s -fe=VFWPRB.EXE win98se-vfw-version.c version.lib`.
+fn vfw_version_98_se() -> u32 {
+    let log = include_str!("data/win98se-vfw-version.txt");
+    let values: Vec<u32> = log
+        .lines()
+        .filter_map(|line| line.split_once(" returned "))
+        .map(|(_, rest)| u32::from_str_radix(&rest[..8], 16).unwrap())
+        .collect();
+    assert_eq!(values.len(), 4, "two runs with two calls each");
+    assert!(values.iter().all(|v| *v == values[0]), "{values:08X?}");
+    values[0]
+}
+
+/// `machine`, as Windows 98 SE.
+fn machine_98_se(test: &str, program: Vec<u8>) -> Box<Cpu> {
+    let mut cpu = Cpu::new(scratch(test, &[("T.EXE", program)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    cpu
+}
+
+/// End the program through `exit`, ExitProcess's slot, with the number of
+/// the check, unless the flags say equal (`equal`) or not equal.
+fn require(
+    a: &mut CodeAssembler,
+    exit: AsmMemoryOperand,
+    equal: bool,
+    number: i32,
+) -> Result<(), IcedError> {
+    let mut held = a.create_label();
+    if equal {
+        a.je(held)?;
+    } else {
+        a.jne(held)?;
+    }
+    a.push(number)?;
+    a.call(exit)?;
+    a.set_label(&mut held)?;
+    a.nop()
+}
+
+/// A program that imports MSVFW32's VideoForWindowsVersion by its ordinal
+/// only, as GeoSafari Animals does (#2523), gets Windows 98 SE's version
+/// from each of two calls, and the calls leave ESP as it was. ICClose,
+/// imported by name and by ordinal, is one function. The program ends
+/// with the number of the first check that failed.
+#[test]
+fn video_for_windows_version_is_called_by_its_ordinal() {
+    let version = vfw_version_98_se();
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["ExitProcess"]),
+        ("MSVFW32.DLL", &["#2", "#22", "ICClose"]),
+    ];
+    let exe = program(BASE, false, imports, &[0], |a, l| {
+        let exit = l.import(0);
+        a.mov(eax, l.import(2))?;
+        a.cmp(eax, l.import(3))?;
+        require(a, exit, true, 1)?;
+        for call in 0..2 {
+            a.mov(esi, esp)?;
+            a.call(l.import(1))?;
+            a.cmp(esp, esi)?;
+            require(a, exit, true, 2 + 2 * call)?;
+            a.cmp(eax, version as i32)?;
+            require(a, exit, true, 3 + 2 * call)?;
+        }
+        a.push(0)?;
+        a.call(exit)?;
+        a.int3()
+    });
+    let mut cpu = machine_98_se("vfw_version_ordinal", exe);
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
+}
+
+/// GetProcAddress finds VideoForWindowsVersion by ordinal 2 and by its
+/// name at one address, and a call returns Windows 98 SE's version with
+/// ESP as it was, as the probe found (`vfw_version_98_se`). First come
+/// the probe's controls: ICClose is ordinal 22, and neither ordinal 999
+/// nor an invented name is found (ERROR_PROC_NOT_FOUND). The program ends
+/// with the number of the first check that failed.
+#[test]
+fn get_proc_address_finds_video_for_windows_version() {
+    const ERROR_PROC_NOT_FOUND: i32 = 127;
+    const VERSION: u32 = 0x10;
+    const CLOSE: u32 = 0x30;
+    const INVENTED: u32 = 0x40;
+    let version = vfw_version_98_se();
+    let names: &[&str] = &[
+        "ExitProcess",
+        "LoadLibraryA",
+        "GetProcAddress",
+        "SetLastError",
+        "GetLastError",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x60];
+    put(&mut data, 0, b"MSVFW32.DLL");
+    put(&mut data, VERSION as usize, b"VideoForWindowsVersion");
+    put(&mut data, CLOSE as usize, b"ICClose");
+    put(&mut data, INVENTED as usize, b"NoFunctionHasThisName");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let exit = l.import(0);
+        // GetProcAddress of `what` in the DLL at ESI.
+        let find = |a: &mut CodeAssembler, what: i32| {
+            a.push(what)?;
+            a.push(esi)?;
+            a.call(l.import(2))
+        };
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        require(a, exit, false, 1)?;
+        find(a, l.at(CLOSE) as i32)?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        require(a, exit, false, 2)?;
+        find(a, 22)?;
+        a.cmp(eax, edi)?;
+        require(a, exit, true, 3)?;
+        for (i, what) in [999, l.at(INVENTED) as i32].into_iter().enumerate() {
+            a.push(0x1234)?;
+            a.call(l.import(3))?;
+            find(a, what)?;
+            a.test(eax, eax)?;
+            require(a, exit, true, 4 + 2 * i as i32)?;
+            a.call(l.import(4))?;
+            a.cmp(eax, ERROR_PROC_NOT_FOUND)?;
+            require(a, exit, true, 5 + 2 * i as i32)?;
+        }
+        find(a, 2)?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        require(a, exit, false, 8)?;
+        find(a, l.at(VERSION) as i32)?;
+        a.cmp(eax, edi)?;
+        require(a, exit, true, 9)?;
+        a.mov(esi, esp)?;
+        a.call(edi)?;
+        a.cmp(esp, esi)?;
+        require(a, exit, true, 10)?;
+        a.cmp(eax, version as i32)?;
+        require(a, exit, true, 11)?;
+        a.push(0)?;
+        a.call(exit)?;
+        a.int3()
+    });
+    let mut cpu = machine_98_se("vfw_version_found", exe);
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
+}
+
+/// A call of an ordinal MSVFW32 doesn't have still ends the program, and
+/// the message has the ordinal.
+#[test]
+fn a_call_of_an_msvfw32_ordinal_that_is_missing_ends_the_program() {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["ExitProcess"]),
+        ("MSVFW32.DLL", &["#999"]),
+    ];
+    let exe = program(BASE, false, imports, &[0], |a, l| {
+        a.call(l.import(1))?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let mut cpu = machine_98_se("vfw_missing_ordinal", exe);
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    let text = printed(&cpu);
+    assert_eq!(cpu.errorlevel, 0xFF, "{text}");
+    assert!(text.contains("MSVFW32.DLL's function #999 "), "{text}");
+}
+
 /// ICDecompress decodes Microsoft Video 1 frames onto the program's
 /// buffer, as Biosys plays its films: the codec ICLocate found draws an
 /// 8-bit frame's palette indexes as they are, and the blocks a frame
@@ -23352,6 +23534,162 @@ fn load_twice(cpu: &mut Cpu, bases: &[u32]) {
     let mended = rust_dos::savestate::machine::save(cpu);
     rust_dos::savestate::machine::load(cpu, &mended).unwrap();
     assert!(first == stubs(cpu), "a second load changed the stubs");
+}
+
+/// A program with an MSVFW32 from before VideoForWindowsVersion went at
+/// the end of its table (#2523), loaded with LoadLibrary, doesn't find
+/// the function after a load of its state. It frees the DLL, whose pages
+/// stay mapped, and the state is saved and loaded again. When the program
+/// then loads the DLL, the image of now goes over the older one: the
+/// function is found by ordinal and by name and returns the version, and
+/// ICClose is where it was. Both images take three pages.
+///
+/// The older image is made from the one of now (`make_older`), so it
+/// keeps that one's export tables with the function's address set to 0.
+/// In a real one the first ordinal is 3, and the name isn't there. The
+/// program ends with the number of the first check that failed.
+#[test]
+fn a_freed_older_msvfw32_comes_back_with_video_for_windows_version() {
+    const MSVFW32_BASE: u32 = 0xBF6C_0000;
+    const IMAGE_SIZE: u32 = 0x3000;
+    const OLDER_LEN: usize = 21;
+    const FUNCTION: &str = "VideoForWindowsVersion";
+    const NAME: u32 = 0x10;
+    const CLOSE: u32 = 0x30;
+    // Which wait the program is in, and ICClose's address.
+    const WAIT: u32 = 0x40;
+    const CLOSE_AT: u32 = 0x44;
+    let version = vfw_version_98_se();
+    let names: &[&str] = &[
+        "ExitProcess",
+        "LoadLibraryA",
+        "FreeLibrary",
+        "GetProcAddress",
+        "GetTickCount",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x50];
+    put(&mut data, 0, b"MSVFW32.DLL");
+    put(&mut data, NAME as usize, FUNCTION.as_bytes());
+    put(&mut data, CLOSE as usize, b"ICClose");
+    let mut wait_at = 0;
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        wait_at = l.data + WAIT;
+        let exit = l.import(0);
+        let load = |a: &mut CodeAssembler, number: i32| {
+            a.push(l.at(0) as i32)?;
+            a.call(l.import(1))?;
+            a.mov(esi, eax)?;
+            a.cmp(esi, MSVFW32_BASE as i32)?;
+            require(a, exit, true, number)
+        };
+        // GetProcAddress of `what` in the DLL at ESI.
+        let find = |a: &mut CodeAssembler, what: i32| {
+            a.push(what)?;
+            a.push(esi)?;
+            a.call(l.import(3))
+        };
+        let wait = |a: &mut CodeAssembler, number: i32| {
+            let mut again = a.create_label();
+            a.mov(dword_ptr(l.at(WAIT)), number)?;
+            a.call(l.import(4))?;
+            a.lea(edi, dword_ptr(eax + 300))?;
+            a.set_label(&mut again)?;
+            a.call(l.import(4))?;
+            a.cmp(eax, edi)?;
+            a.jb(again)
+        };
+        load(a, 1)?;
+        find(a, 22)?;
+        a.mov(dword_ptr(l.at(CLOSE_AT)), eax)?;
+        wait(a, 1)?;
+        for (i, what) in [2, l.at(NAME) as i32].into_iter().enumerate() {
+            find(a, what)?;
+            a.test(eax, eax)?;
+            require(a, exit, true, 2 + i as i32)?;
+        }
+        for (i, what) in [22, l.at(CLOSE) as i32].into_iter().enumerate() {
+            find(a, what)?;
+            a.cmp(eax, dword_ptr(l.at(CLOSE_AT)))?;
+            require(a, exit, true, 4 + i as i32)?;
+        }
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        require(a, exit, false, 6)?;
+        wait(a, 2)?;
+        load(a, 7)?;
+        find(a, 22)?;
+        a.cmp(eax, dword_ptr(l.at(CLOSE_AT)))?;
+        require(a, exit, true, 8)?;
+        find(a, 2)?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        require(a, exit, false, 9)?;
+        find(a, l.at(NAME) as i32)?;
+        a.cmp(eax, edi)?;
+        require(a, exit, true, 10)?;
+        a.mov(esi, esp)?;
+        a.call(edi)?;
+        a.cmp(esp, esi)?;
+        require(a, exit, true, 11)?;
+        a.cmp(eax, version as i32)?;
+        require(a, exit, true, 12)?;
+        a.push(0)?;
+        a.call(exit)?;
+        a.int3()
+    });
+    let mut cpu = machine_98_se("vfw_version_older", exe);
+    let run_to_wait = |cpu: &mut Cpu, number: u32| {
+        for _ in 0..100_000 {
+            let at = rust_dos::win32::process_bytes(cpu, wait_at, 4);
+            if cpu.pe() && at.as_deref() == Some(&number.to_le_bytes()[..]) {
+                return;
+            }
+            cpu.bus.start_batch(cpu.bus.clock.icount + 1_000);
+            let stopped = run_batch(cpu, &mut NoHook, false);
+            assert!(stopped != StopReason::ShellReloaded, "{}", printed(cpu));
+        }
+        panic!("the program never came to wait {number}");
+    };
+    let size = |cpu: &Cpu| {
+        let modules = cpu.bus.win32.modules();
+        let module = modules.iter().find(|(name, ..)| name == "MSVFW32.DLL");
+        module.map(|&(_, _, size)| size)
+    };
+    let mapped = |cpu: &Cpu| {
+        (0..IMAGE_SIZE)
+            .step_by(0x1000)
+            .all(|at| rust_dos::win32::process_bytes(cpu, MSVFW32_BASE + at, 1).is_some())
+    };
+
+    run_to_wait(&mut cpu, 1);
+    assert_eq!(size(&cpu), Some(IMAGE_SIZE));
+    // A build without the function makes the older image itself.
+    let functions = rust_dos::win32::builtin_functions("MSVFW32.DLL").unwrap();
+    if functions.contains(&FUNCTION) {
+        make_older(
+            &mut cpu,
+            "MSVFW32.DLL",
+            MSVFW32_BASE,
+            &[FUNCTION],
+            OLDER_LEN,
+            &[],
+        );
+    }
+    let state = rust_dos::savestate::machine::save(&cpu);
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    assert_eq!(size(&cpu), Some(IMAGE_SIZE));
+
+    run_to_wait(&mut cpu, 2);
+    assert_eq!(size(&cpu), None, "the DLL is still loaded");
+    let state = rust_dos::savestate::machine::save(&cpu);
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    assert_eq!(size(&cpu), None, "the DLL came back with the state");
+    assert!(mapped(&cpu), "the freed image's pages are gone");
+
+    assert!(run_to_exit(&mut cpu, 2000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
 }
 
 /// A state saved by a build from before entries went into the middle of

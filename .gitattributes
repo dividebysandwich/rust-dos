@@ -6,3 +6,6 @@
 # every checkout, so git converts no line endings
 # (docs/test-resources.md).
 /fixtures/** -text
+
+# A probe's log, kept as Windows wrote it.
+/tests/win32/data/win98se-vfw-version.txt -text
