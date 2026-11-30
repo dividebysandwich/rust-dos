@@ -32,7 +32,8 @@ pub enum Next {
     /// Free the DLL at `module`, as FreeLibrary does, without another
     /// thread running between this and the reference going. `step` goes
     /// on when FreeLibrary would return: once the DLLs that go have
-    /// learned so, or at once while another FreeLibrary's chain runs.
+    /// learned so, or at once while another FreeLibrary's chain runs
+    /// or the process ends.
     Free { module: u32, step: u16 },
     /// Load the DLL `name` with `flags`, as LoadLibraryExA does; `step`
     /// goes on with its base, or 0. With no entry point to run, `step`
