@@ -19389,6 +19389,28 @@ fn sl_thunk_dll16() -> Vec<u8> {
     b.build()
 }
 
+/// Target 0 of the 16-bit to 32-bit thunk test, as Windows 98 calls a
+/// 16-bit to 32-bit thunk's target: EBX at the copy of the 16-bit stack,
+/// its argument at +16h. It returns the argument plus 1, or, given 0,
+/// what SELREAD (`ls1`) reads at the program's value, a nested call. AX
+/// and DX go back as DX:AX.
+fn target0(a: &mut CodeAssembler, l: &Layout, ls1: CodeLabel) -> Result<(), IcedError> {
+    let mut plain = a.create_label();
+    let mut back = a.create_label();
+    a.mov(eax, dword_ptr(ebx + 0x16))?;
+    a.test(eax, eax)?;
+    a.jne(plain)?;
+    a.push(l.at(0xC0) as i32)?;
+    a.call(ls1)?;
+    a.jmp(back)?;
+    a.set_label(&mut plain)?;
+    a.inc(eax)?;
+    a.set_label(&mut back)?;
+    a.mov(edx, eax)?;
+    a.shr(edx, 16)?;
+    a.ret()
+}
+
 /// The Win32 side of the 16-bit to 32-bit thunk test, with its log: it
 /// joins both of TEST16.DLL's blocks, then calls its three functions
 /// through the LS01 thunk, and exits with the number of the first check
@@ -19425,8 +19447,8 @@ fn run_sl_thunk_test(test: &str) -> (u8, Vec<String>, String) {
         let mut ls0 = a.create_label();
         let mut ls1 = a.create_label();
         let mut ls2 = a.create_label();
-        let mut target = a.create_label();
         let mut fail = a.create_label();
+        let mut table = a.create_label();
         let qt = l.at(0x24);
         let connect = |a: &mut CodeAssembler, block: u32, name: u32| {
             // ThunkConnect32(data, name, "TEST16.DLL", "T.EXE", module,
@@ -19442,7 +19464,12 @@ fn run_sl_thunk_test(test: &str) -> (u8, Vec<String>, String) {
         a.mov(ebx, 1)?;
         a.cmp(eax, 1)?;
         a.jne(fail)?;
-        a.lea(eax, ptr(target))?;
+        // Target 0's address, which the CALL past it pushes, goes in the
+        // table.
+        a.call(table)?;
+        target0(a, l, ls1)?;
+        a.set_label(&mut table)?;
+        a.pop(eax)?;
         a.mov(dword_ptr(l.at(0x140)), eax)?;
         connect(a, 0x100, 0x150)?;
         a.mov(ebx, 2)?;
@@ -19515,24 +19542,7 @@ fn run_sl_thunk_test(test: &str) -> (u8, Vec<String>, String) {
                 a.ret()?;
             }
         }
-        // Target 0, as Windows 98 calls a 16-bit to 32-bit thunk's
-        // target: EBX at the copy of the 16-bit stack, its argument at
-        // +16h. AX and DX go back as DX:AX.
-        let mut plain = a.create_label();
-        let mut back = a.create_label();
-        a.set_label(&mut target)?;
-        a.mov(eax, dword_ptr(ebx + 0x16))?;
-        a.test(eax, eax)?;
-        a.jne(plain)?;
-        a.push(l.at(0xC0) as i32)?;
-        a.call(ls1)?;
-        a.jmp(back)?;
-        a.set_label(&mut plain)?;
-        a.inc(eax)?;
-        a.set_label(&mut back)?;
-        a.mov(edx, eax)?;
-        a.shr(edx, 16)?;
-        a.ret()
+        Ok(())
     });
     let dir = scratch(test, &[("T.EXE", exe), ("TEST16.DLL", sl_thunk_dll16())]);
     let mut cpu = Cpu::new(dir);
