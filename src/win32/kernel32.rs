@@ -665,6 +665,10 @@ static APIS: &[Api] = &[
     stdcall("GlobalFindAtomA", 489, 1, atom::global_find_atom),
     stdcall("GlobalDeleteAtom", 488, 1, atom::global_delete_atom),
     stdcall("GlobalGetAtomNameA", 494, 3, atom::global_get_atom_name),
+    stdcall("AddAtomA", 50, 1, atom::add_atom),
+    stdcall("FindAtomA", 278, 1, atom::find_atom),
+    stdcall("DeleteAtom", 213, 1, atom::delete_atom),
+    stdcall("GetAtomNameA", 313, 3, atom::get_atom_name),
     // Flat thunks (src/win16/flat.rs): where a Win32 process's task in
     // the Win16 process waits for its calls, and the functions the thunk
     // compiler's code calls.

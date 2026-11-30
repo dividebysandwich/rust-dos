@@ -342,6 +342,9 @@ pub struct Process {
         { shims::win31::gdi_heap::GDI_HEAP_SAVED },
         shims::win31::gdi_heap::GdiHeapView,
     >,
+    /// Its local atom table (AddAtomA and the others).
+    pub(crate) atoms:
+        crate::savestate::Since<{ kernel32::atom::LOCAL_SAVED }, kernel32::atom::Table>,
 }
 
 impl Process {
@@ -1916,6 +1919,7 @@ crate::state_fields!(Process {
     directories,
     shims,
     gdi_heap,
+    atoms,
 } skip {
     file_apis_oem,
     older_images,

@@ -518,6 +518,10 @@ EnumResourceNamesW
 EnumResourceLanguagesA
 EnumResourceLanguagesW
 DeviceIoControl
+AddAtomA
+FindAtomA
+DeleteAtom
+GetAtomNameA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
