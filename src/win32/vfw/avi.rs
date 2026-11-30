@@ -25,9 +25,8 @@ pub struct Chunk {
 /// AVIIF_KEYFRAME, which a file without an index gives every chunk.
 pub const AVIIF_KEYFRAME: u32 = 0x10;
 
-/// A stream: its header (`strh`, 56 bytes, with an audio stream's
-/// dwSampleSize from its format: see `headers`), format (`strf`), name
-/// and chunks.
+/// A stream: its header (`strh`, 56 bytes), format (`strf`), name and
+/// chunks.
 #[derive(Clone, Debug, Default)]
 pub struct Stream {
     pub header: Vec<u8>,
@@ -89,32 +88,47 @@ impl Stream {
     pub fn length(&self) -> u32 {
         self.field(32)
     }
-    /// The size of a sample, 0 for samples of variable size. An audio
-    /// stream's is its format's block align, if it has one (`headers`).
+    /// The size of a sample, 0 for samples of variable size: the block
+    /// align of a stream read by blocks (`block_align`), or the header's
+    /// dwSampleSize.
     pub fn sample_size(&self) -> u32 {
-        self.field(44)
+        self.block_align().unwrap_or_else(|| self.field(44))
     }
 
-    /// The samples AVIStreamRead can read, from the stream's start. An
-    /// audio stream's dwLength may count its chunks, while its samples
-    /// are blocks. Windows 11's AVIFIL32 reads the blocks past such a
-    /// length (Windows 98's hasn't been run), so the end is that of the
-    /// chunks' blocks if it is further.
-    pub fn read_length(&self) -> u32 {
-        let size = self.sample_size();
-        if self.kind() != AUDIO || size == 0 {
-            return self.length();
+    /// The format's block align (nBlockAlign), if this is an audio stream
+    /// whose samples are such blocks, whatever its header's dwSampleSize
+    /// and dwLength are. Windows 11's AVIFIL32 gives that sample size for
+    /// the audio streams tried there (Windows 98's hasn't been run).
+    ///
+    /// Here, each chunk must hold a block. Only the last of several may
+    /// be shorter, if it isn't empty. Other streams are read by their
+    /// header's dwSampleSize and dwLength, deliberately unlike Windows
+    /// 11. It gave no data where every chunk was smaller than a block,
+    /// and none at the first sample after a small chunk in the one mix
+    /// of sizes tried there. Empty chunks weren't tried.
+    pub fn block_align(&self) -> Option<u32> {
+        if self.kind() != AUDIO {
+            return None;
         }
-        let bytes: u64 = self.chunks.iter().map(|c| c.size as u64).sum();
-        let blocks = u32::try_from(bytes / size as u64).unwrap_or(u32::MAX);
-        self.length().max(blocks)
+        let &[low, high] = self.format.get(12..14)? else {
+            return None;
+        };
+        let align = u16::from_le_bytes([low, high]) as u32;
+        let (last, others) = self.chunks.split_last()?;
+        let last_fits = last.size >= align || (last.size > 0 && !others.is_empty());
+        let fits = last_fits && others.iter().all(|c| c.size >= align);
+        (align > 0 && fits).then_some(align)
     }
 
     /// The chunk of sample `sample` (from the stream's start) and the
-    /// byte in it where the sample starts. A stream of fixed-size samples
-    /// (audio) runs on across its chunks; one of variable-size samples
-    /// (video) has a chunk for each.
+    /// byte in it where the sample starts. `locate_block` finds it in a
+    /// stream read by blocks. Another stream of fixed-size samples runs
+    /// on across its chunks; one of variable-size samples (video) has a
+    /// chunk for each.
     pub fn locate(&self, sample: u32) -> Option<(usize, u32)> {
+        if let Some(align) = self.block_align() {
+            return self.locate_block(align, sample);
+        }
         let size = self.sample_size();
         if size == 0 {
             return ((sample as usize) < self.chunks.len()).then_some((sample as usize, 0));
@@ -125,6 +139,22 @@ impl Stream {
                 return Some((i, byte as u32));
             }
             byte -= c.size as u64;
+        }
+        None
+    }
+
+    /// `locate` in a stream read by blocks of `align` bytes (its
+    /// `block_align`). Each chunk has its whole blocks, as on Windows 11
+    /// (Windows 98's AVIFIL32 hasn't been run). A last chunk shorter than
+    /// a block is one sample, which Windows 11 never gives.
+    pub fn locate_block(&self, align: u32, sample: u32) -> Option<(usize, u32)> {
+        let mut left = sample;
+        for (i, c) in self.chunks.iter().enumerate() {
+            let count = (c.size / align).max(1);
+            if left < count {
+                return Some((i, left * align));
+            }
+            left -= count;
         }
         None
     }
@@ -236,19 +266,6 @@ fn headers(list: &[u8], avi: &mut Avi) -> Result<(), Error> {
                 }
                 if stream.header.is_empty() {
                     return Err(Error::Format);
-                }
-                // An audio sample is a block of the format (nBlockAlign),
-                // whatever dwSampleSize says, as Windows 11's AVIFIL32
-                // has it for the headers tried in #2448. Windows 98's
-                // hasn't been run. A format with no block align, or one
-                // of 0, leaves the header's size, which wasn't checked
-                // on either. The header's other fields (dwLength,
-                // dwScale and dwRate too) stay as the file has them.
-                if stream.kind() == AUDIO
-                    && let Some(&[low, high]) = stream.format.get(12..14)
-                    && let align @ 1.. = u16::from_le_bytes([low, high])
-                {
-                    stream.header[44..48].copy_from_slice(&(align as u32).to_le_bytes());
                 }
                 avi.streams.push(stream);
             }
@@ -524,9 +541,10 @@ mod tests {
     #[test]
     fn an_audio_samples_size_is_its_formats_block_align() {
         for (header, format, size) in [
-            // The block align, whatever size the header has (see
-            // `headers` for what was checked on Windows). The intro of
-            // Civilization II: Multiplayer Gold Edition has 0 there.
+            // The block align, whatever size the header has, as Windows
+            // 11 has it for these values (Windows 98 hasn't been run).
+            // The intro of Civilization II: Multiplayer Gold Edition has
+            // 0 there.
             (0, strf(2), 2),
             (0, strf(4), 4),
             (4, strf(2), 2),
@@ -562,21 +580,48 @@ mod tests {
     }
 
     #[test]
-    fn an_audio_streams_reads_end_with_its_chunks_or_its_length() {
-        // The two chunks have 16 bytes: 8 blocks of 2 bytes. A length of
-        // 2 counts the chunks. One of 20 goes past them.
-        for (length, end) in [(2, 8), (8, 8), (20, 20)] {
-            let avi = open(&one_stream(strh(b"auds", 0, length), strf(2))).unwrap();
-            assert_eq!(avi.streams[0].read_length(), end, "length {length}");
-            assert_eq!(avi.streams[0].length(), length);
+    fn a_stream_is_read_by_blocks_if_its_chunks_hold_them() {
+        // The header keeps its size, 1, and its length, 5.
+        let stream = |sizes: &[u32]| Stream {
+            header: strh(b"auds", 1, 5)[8..].to_vec(),
+            format: strf(4)[8..].to_vec(),
+            chunks: sizes
+                .iter()
+                .map(|&size| Chunk {
+                    size,
+                    ..Chunk::default()
+                })
+                .collect(),
+            ..Stream::default()
+        };
+        for sizes in [&[4][..], &[14, 14], &[12, 12, 3], &[12, 1]] {
+            let s = stream(sizes);
+            assert_eq!(s.block_align(), Some(4), "{sizes:?}");
+            assert_eq!(s.sample_size(), 4, "{sizes:?}");
+            assert_eq!((s.field(44), s.length()), (1, 5), "{sizes:?}");
         }
-        // A video stream's end is its length, with samples of fixed size
-        // too.
-        for size in [0, 2] {
-            let strf = chunk(b"strf", &[0; 40]);
-            let avi = open(&one_stream(strh(b"vids", size, 2), strf)).unwrap();
-            assert_eq!(avi.streams[0].read_length(), 2, "size {size}");
+        // Read by their header: one small chunk and no other, no chunk,
+        // a small one that isn't the last, and an empty one anywhere.
+        for sizes in [
+            &[3][..],
+            &[],
+            &[3, 3],
+            &[3, 12],
+            &[12, 3, 12],
+            &[12, 0],
+            &[0, 12],
+            &[12, 0, 12],
+        ] {
+            let s = stream(sizes);
+            assert_eq!(s.block_align(), None, "{sizes:?}");
+            assert_eq!(s.sample_size(), 1, "{sizes:?}");
         }
+        // 3 samples in each chunk, and one in the short last chunk.
+        let s = stream(&[14, 14, 3]);
+        assert_eq!(s.locate(2), Some((0, 8)));
+        assert_eq!(s.locate(3), Some((1, 0)));
+        assert_eq!(s.locate(6), Some((2, 0)));
+        assert_eq!(s.locate(7), None);
     }
 
     #[test]
@@ -639,6 +684,11 @@ mod tests {
                 for s in &avi.streams {
                     for c in &s.chunks {
                         assert!(c.offset as usize + c.size as usize <= b.len());
+                    }
+                    for sample in [0, 1, 5, u32::MAX] {
+                        if let Some((i, at)) = s.locate(sample) {
+                            assert!(at <= s.chunks[i].size);
+                        }
                     }
                 }
             }
