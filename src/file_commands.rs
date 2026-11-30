@@ -320,34 +320,62 @@ impl ShellCommand for DelCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
         let mut rest = args.trim_start();
         while rest.starts_with('/') {
-            rest = rest.split_once(char::is_whitespace).map_or("", |(_, r)| r.trim_start());
+            rest = rest
+                .split_once(char::is_whitespace)
+                .map_or("", |(_, r)| r.trim_start());
         }
         let Some(target) = crate::command::path_argument(rest) else {
             print_string(cpu, "Required parameter missing\r\n");
             return;
         };
         let spec = files_spec(cpu, &target);
-        let files = match cpu.bus.disk.matching_files(&spec) {
-            Ok(files) if !files.is_empty() => {
-                files.into_iter().map(|(path, entry)| (path, entry.filename)).collect()
-            }
+        // Each file to delete: its path, its name for an error, and
+        // whether the path has long names, which only a long-name call
+        // finds on a disk image or a drive in memory.
+        let files: Vec<(String, String, bool)> = match cpu.bus.disk.matching_files(&spec) {
+            Ok(files) if !files.is_empty() => files
+                .into_iter()
+                .map(|(path, entry)| (path, entry.filename, false))
+                .collect(),
             // The search matches short names. A long name without
             // wildcards, such as "Old File.txt", is the file it names, as
             // COMMAND.COM in Windows 95 and 98 deletes it.
-            _ if !has_wildcards(&target) && cpu.bus.disk.is_file(&target) => {
-                let name = target.rsplit(['\\', ':']).next().unwrap_or(&target).to_string();
-                vec![(target.clone(), name)]
+            _ if !has_wildcards(&target) && is_long_named_file(cpu, &target) => {
+                let name = target
+                    .rsplit(['\\', '/', ':'])
+                    .next()
+                    .unwrap_or(&target)
+                    .to_string();
+                vec![(target.clone(), name, true)]
             }
             Ok(_) | Err(0x02) => return print_string(cpu, "File not found\r\n"),
             Err(e) => return print_string(cpu, &format!("{}\r\n", error_text(e))),
         };
-        for (path, name) in files {
-            match cpu.bus.disk.delete_file(&path) {
+        for (path, name, long) in files {
+            let deleted = if long {
+                cpu.bus.disk.long_name_call(|disk| disk.delete_file(&path))
+            } else {
+                cpu.bus.disk.delete_file(&path)
+            };
+            match deleted {
                 Ok(()) => disk_activity(cpu, &path, 0, true),
                 Err(e) => print_string(cpu, &format!("{} - {}\r\n", error_text(e), name)),
             }
         }
     }
+}
+
+/// Whether DEL deletes `path`, which the search for short names didn't
+/// find, as the file its long name names: a file found as a long-name
+/// call finds it, on a disk image or a drive in memory too, that isn't
+/// hidden or a system file, since the search leaves those out and
+/// COMMAND.COM says "File not found" for them.
+fn is_long_named_file(cpu: &mut Cpu, path: &str) -> bool {
+    const HIDDEN_SYSTEM_OR_DIRECTORY: u16 = 0x02 | 0x04 | 0x10;
+    cpu.bus
+        .disk
+        .long_name_call(|disk| disk.get_file_attribute(path))
+        .is_ok_and(|attr| attr & HIDDEN_SYSTEM_OR_DIRECTORY == 0)
 }
 
 /// REN (RENAME) old new: give files new names in their directory; with

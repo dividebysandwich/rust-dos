@@ -776,6 +776,7 @@ fn del_takes_a_quoted_path() {
     let base = scratch("del_quoted", &["c/WINDOWS/TEMP", "c/Program Files"]);
     fs::write(base.join("c/WINDOWS/TEMP/EBU70BB.EXE"), "x").unwrap();
     fs::write(base.join("c/Program Files/Old File.txt"), "x").unwrap();
+    fs::write(base.join("c/Program Files/Two Words.txt"), "x").unwrap();
     fs::write(base.join("c/KEEP.TXT"), "x").unwrap();
     let mut cpu = Cpu::new(base.join("c"));
 
@@ -784,6 +785,9 @@ fn del_takes_a_quoted_path() {
     assert_eq!(run(&mut cpu, r#"DEL "\Program Files\Old File.txt""#), "");
     assert!(!base.join("c/Program Files/Old File.txt").exists());
     assert_eq!(run(&mut cpu, r#"ERASE "C:\WINDOWS\TEMP\EBU70BB.EXE""#), "File not found");
+    // /P is taken before the quoted name and after it.
+    assert_eq!(run(&mut cpu, r#"DEL /P "\Program Files\Two Words.txt" /P"#), "");
+    assert!(!base.join("c/Program Files/Two Words.txt").exists());
     assert!(base.join("c/KEEP.TXT").exists());
 }
 
