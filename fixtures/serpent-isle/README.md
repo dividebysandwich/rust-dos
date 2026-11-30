@@ -41,8 +41,9 @@ IRQ 7 and DMA 1.
 ### Results
 
 Build: main at bed989ed, going by the commit that is built into the
-program, which doesn't show which checkout each of its crates came from.
-Two runs gave the same results, with the runner at 51554a18, which sets
+program. The log saved with the build shows all 22 of the workspace's
+packages compiled from one checkout, and none reused. Two runs gave the
+same results, with the runner at 51554a18, which sets
 `RUST_DOS_VOODOO_THREADS` to `0`. The pictures show the intro at 10, 30
 and 45 s, and the menu at 60 and 70 s.
 
