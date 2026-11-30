@@ -917,9 +917,9 @@ fn msvcrt20_and_msvcrt40_forward_to_msvcrt() {
 }
 
 /// A program that imports from CRTDLL.DLL four of the C functions
-/// Diablo's STORM.DLL takes from it: it loads, its _stricmp compares
-/// without case and is MSVCRT's, and C:\WINDOWS\SYSTEM\CRTDLL.DLL is a
-/// file. A bit of the exit code for each. That CRTDLL forwards all
+/// Diablo's STORM.DLL takes from it loads and runs; a bit of its exit
+/// code each: its _stricmp compares without case, is MSVCRT's, and
+/// C:\WINDOWS\SYSTEM\CRTDLL.DLL is a file. That CRTDLL forwards all
 /// twenty is `forwarders::tests::crtdll_has_storms_imports`.
 #[test]
 fn crtdll_forwards_to_msvcrt() {
