@@ -110,12 +110,11 @@ Windows lacks:
   a codec's DLL: a codec installed for any other format isn't used
   either. A setup that installs and registers a codec, as Leadfoot's
   runs `regsvr32 /s ir50_32.dll`, still works. A 16-bit game, made for
-  Windows 3.1 or, as Civilization II, for Windows 3.1 and 95, gets
-  Video for Windows 1.1e from its setup, since the built-in Windows has
-  no 16-bit MSVIDEO.DLL or AVIFILE.DLL yet. Let the setup install it,
-  as a game that imports those DLLs doesn't start without them, but
-  its movies don't play on it yet: Civilization II stops at start with
-  a notice about its video setup (#2306).
+  Windows 3.1 or, as Civilization II, for Windows 3.1 and 95, plays
+  its movies through the built-in 16-bit MSVIDEO.DLL and AVIFILE.DLL,
+  which hand them to the same 32-bit decoders. Let its setup install
+  Video for Windows 1.1e if it offers to: it finds the built-in files
+  newer and keeps them, so its own codec drivers aren't used (#2306).
 - **Visual Basic runtimes:** install one when a program says it needs
   `MSVBVM50.DLL` or `MSVBVM60.DLL`, which the built-in Windows doesn't
   have. If the package's setup doesn't run, open it with 7-Zip and copy
