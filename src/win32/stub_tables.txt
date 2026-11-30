@@ -2977,6 +2977,25 @@ SHGetNewLinkInfo
 BrowseDialogProc
 CommandLineToArgvW
 SHAppBarMessage
+SHGetDesktopFolder
+IShellFolder_QueryInterface
+IShellFolder_AddRef
+IShellFolder_Release
+IShellFolder_ParseDisplayName
+IShellFolder_EnumObjects
+IShellFolder_BindToObject
+IShellFolder_BindToStorage
+IShellFolder_CompareIDs
+IShellFolder_CreateViewObject
+IShellFolder_GetAttributesOf
+IShellFolder_GetUIObjectOf
+IShellFolder_GetDisplayNameOf
+IShellFolder_SetNameOf
+IEnumIDList_QueryInterface
+IEnumIDList_Next
+IEnumIDList_Skip
+IEnumIDList_Reset
+IEnumIDList_Clone
 
 DLL COMCTL32.DLL
 InitCommonControls

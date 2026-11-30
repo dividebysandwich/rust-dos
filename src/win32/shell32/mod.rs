@@ -7,6 +7,7 @@
 pub(crate) mod browse;
 mod exec;
 mod fileop;
+mod folder;
 mod folders;
 mod il;
 mod info;
@@ -166,6 +167,50 @@ static APIS: &[Api] = &[
     stdcall("BrowseDialogProc", 0, 4, browse::dialog_proc),
     stdcall("CommandLineToArgvW", 125, 2, exec::command_line_to_argv),
     stdcall("SHAppBarMessage", 264, 2, sh_app_bar_message),
+    stdcall("SHGetDesktopFolder", 278, 1, folder::sh_get_desktop_folder),
+    stdcall("IShellFolder_QueryInterface", 0, 3, folder::query_interface),
+    stdcall("IShellFolder_AddRef", 0, 1, folder::add_ref),
+    stdcall("IShellFolder_Release", 0, 1, folder::release),
+    stdcall(
+        "IShellFolder_ParseDisplayName",
+        0,
+        7,
+        folder::parse_display_name,
+    ),
+    stdcall("IShellFolder_EnumObjects", 0, 4, folder::enum_objects),
+    stdcall("IShellFolder_BindToObject", 0, 5, folder::bind_to_object),
+    stdcall("IShellFolder_BindToStorage", 0, 5, folder::not_implemented),
+    stdcall("IShellFolder_CompareIDs", 0, 4, folder::compare_ids),
+    stdcall(
+        "IShellFolder_CreateViewObject",
+        0,
+        4,
+        folder::not_implemented,
+    ),
+    stdcall(
+        "IShellFolder_GetAttributesOf",
+        0,
+        4,
+        folder::get_attributes_of,
+    ),
+    stdcall("IShellFolder_GetUIObjectOf", 0, 7, folder::not_implemented),
+    stdcall(
+        "IShellFolder_GetDisplayNameOf",
+        0,
+        4,
+        folder::get_display_name_of,
+    ),
+    stdcall("IShellFolder_SetNameOf", 0, 6, folder::not_implemented),
+    stdcall(
+        "IEnumIDList_QueryInterface",
+        0,
+        3,
+        folder::enum_query_interface,
+    ),
+    stdcall("IEnumIDList_Next", 0, 4, folder::enum_next),
+    stdcall("IEnumIDList_Skip", 0, 2, folder::enum_skip),
+    stdcall("IEnumIDList_Reset", 0, 1, folder::enum_reset),
+    stdcall("IEnumIDList_Clone", 0, 2, folder::enum_clone),
 ];
 
 /// The vtables, by their places in this list (link.rs's constants).
@@ -208,6 +253,36 @@ static VTABLES: &[Vtable] = &[
             "IPersistFile_Save",
             "IPersistFile_SaveCompleted",
             "IPersistFile_GetCurFile",
+        ],
+    },
+    Vtable {
+        name: "IShellFolder",
+        methods: &[
+            "IShellFolder_QueryInterface",
+            "IShellFolder_AddRef",
+            "IShellFolder_Release",
+            "IShellFolder_ParseDisplayName",
+            "IShellFolder_EnumObjects",
+            "IShellFolder_BindToObject",
+            "IShellFolder_BindToStorage",
+            "IShellFolder_CompareIDs",
+            "IShellFolder_CreateViewObject",
+            "IShellFolder_GetAttributesOf",
+            "IShellFolder_GetUIObjectOf",
+            "IShellFolder_GetDisplayNameOf",
+            "IShellFolder_SetNameOf",
+        ],
+    },
+    Vtable {
+        name: "IEnumIDList",
+        methods: &[
+            "IEnumIDList_QueryInterface",
+            "IShellFolder_AddRef",
+            "IShellFolder_Release",
+            "IEnumIDList_Next",
+            "IEnumIDList_Skip",
+            "IEnumIDList_Reset",
+            "IEnumIDList_Clone",
         ],
     },
 ];
