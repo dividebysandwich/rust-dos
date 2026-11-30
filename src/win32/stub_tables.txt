@@ -5605,6 +5605,8 @@ GetProcAddress32W
 GetVDMPointer32W
 CallProc32W
 _CallProcEx32W
+SwitchStackTo
+SwitchStackBack
 
 MODULE USER
 MessageBox
