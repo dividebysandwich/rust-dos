@@ -696,6 +696,13 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             if value == 0 {
                 mmtime16(cpu, d(1), d(2));
             }
+            // The 32-bit MMTIME, copied to the program's: the 32-bit
+            // function already said whether an idle proof goes through
+            // it, and the error code goes back in DX:AX as it is (#2440).
+            crate::idle::pure_call(cpu, None);
+            crate::idle::reads_arguments(cpu);
+            crate::idle::reads_also(cpu, d(1), 12);
+            crate::idle::resumed16(cpu, true);
             Some(value)
         }
         P_WING_BITMAP => Some(wing_bitmap_made(cpu, value, d(1), d(2), d(3))),
@@ -1977,6 +1984,12 @@ fn wave_out_get_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let time = thunk::scratch32(cpu, 12);
     let kind = r16(cpu, args[1]);
     w32(cpu, time, kind);
+    // The kind is copied into the 32-bit stack's scratch space: WINMM's
+    // function says for itself whether an idle proof goes through it, and
+    // `post` whether it goes through the copy back (#2440).
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
+    crate::idle::reads_also(cpu, args[1], 2);
     go_at(
         cpu,
         time,
