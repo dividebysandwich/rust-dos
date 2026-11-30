@@ -372,6 +372,16 @@ mod tests {
         chunk(b"strh", &h)
     }
 
+    /// The format of 16-bit PCM at 22050 Hz with `align` bytes a block.
+    fn strf(align: u16) -> Vec<u8> {
+        let mut f = vec![1, 0, align as u8 / 2, 0];
+        f.extend(22050u32.to_le_bytes());
+        f.extend((22050 * align as u32).to_le_bytes());
+        f.extend(align.to_le_bytes());
+        f.extend(16u16.to_le_bytes());
+        chunk(b"strf", &f)
+    }
+
     /// A file of a video stream of two frames and an audio stream of 6
     /// samples of 2 bytes in two chunks, with an index if `index`.
     fn file(index: bool, absolute: bool) -> Vec<u8> {
@@ -387,7 +397,7 @@ mod tests {
                         chunk(b"strn", b"v\0"),
                     ],
                 ),
-                list(b"strl", &[strh(b"auds", 2, 6), chunk(b"strf", &[4; 16])]),
+                list(b"strl", &[strh(b"auds", 2, 6), strf(2)]),
             ],
         );
         let frames = [
@@ -465,6 +475,32 @@ mod tests {
             assert_eq!(a.locate(6), None);
             assert_eq!(v.locate(1), Some((1, 0)));
             assert_eq!(v.locate(2), None);
+        }
+    }
+
+    #[test]
+    fn an_audio_samples_size_is_its_formats_block_align() {
+        // Windows 11's AVIFIL32 gives these sizes. The intro of
+        // Civilization II: Multiplayer Gold Edition has the first.
+        for (header, format, size) in [
+            (0, strf(2), 2),
+            (0, strf(4), 4),
+            (4, strf(2), 2),
+            // A format too short to have a block align: the header's
+            // size (not checked on Windows).
+            (2, chunk(b"strf", &[1; 12]), 2),
+        ] {
+            let strl = list(b"strl", &[strh(b"auds", header, 8), format]);
+            let hdrl = list(b"hdrl", &[chunk(b"avih", &[0; 56]), strl]);
+            let sound = [chunk(b"00wb", &[1; 8]), chunk(b"00wb", &[2; 8])];
+            let body = [b"AVI ".to_vec(), hdrl, list(b"movi", &sound)].concat();
+            let avi = open(&chunk(b"RIFF", &body)).unwrap();
+            let a = &avi.streams[0];
+            assert_eq!(a.sample_size(), size, "header {header}");
+            let chunk_samples = 8 / size;
+            assert_eq!(a.locate(1), Some((0, size)));
+            assert_eq!(a.locate(chunk_samples), Some((1, 0)));
+            assert_eq!(a.locate(2 * chunk_samples), None);
         }
     }
 
