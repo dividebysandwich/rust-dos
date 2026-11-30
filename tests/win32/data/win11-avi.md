@@ -79,11 +79,17 @@ It can't make the raw output again. The script relies on the format of
 the raw lines, and stops if cases with the same chunks have different
 results for the same read. With the raw output it doesn't stop. So
 `dwSampleSize` and `dwLength` changed no read at the starts that cases
-with the same chunks share.
+with the same chunks share. This check depends on running Python without
+`-O`, which skips the script's `assert` lines and leaves the tables
+empty.
 
 What the table shows about the predictions:
 
-- 1 to 3, 5 and 7 held where they say something.
+- 1 to 3 and 7 held where they say something.
+- 5 held where there are starts past `dwLength`. In `control`, a
+  `dwLength` of 8 (the number of chunks) is also the number of starts,
+  so reads at and past it give an error. Only the `dwLength` of 2 tests
+  the prediction there.
 - In 6, CONVENIENT from start 0 held. 0 samples didn't: in the 64 KiB
   buffer, it gives the same as 1000 samples, while CONVENIENT stops at
   the end of the chunk. They differ where that gives more bytes. No
