@@ -1,6 +1,6 @@
 //! The job of InstallShield's 16-bit setup launcher, which the built-in
-//! Windows does in its place, whether DOS or a Win32 program starts it
-//! (CreateProcessA).
+//! Windows does in its place, whether DOS, a Win32 program
+//! (CreateProcessA) or a RunOnce command starts it.
 //!
 //! The `SETUP.EXE` of an InstallShield 3 to 5 setup is a Windows 3.1
 //! program ("Setup Launcher") whose job, on Windows 95 and 98, is to start
@@ -29,19 +29,31 @@
 //! there. A launcher's arguments are in a table of strings in it, each
 //! ending in a zero: those with `-x1` and `-q1%04x` give these too.
 //!
+//! A launcher can have any file name, and other 16-bit programs, such as
+//! a publisher's own setup program, can be beside its archive. The
+//! launchers checked for #2433 are all the module `ISSET_SE`, whatever
+//! their file is called, and hold the archive's name. A Windows 3.1
+//! program that lacks either runs itself, as a Win16 task.
+//!
+//! When a Windows 3.1 program starts a launcher (WinExec, LoadModule or
+//! INT 21h AH=4Bh, `win16::task::exec`), the launcher runs itself too, as
+//! a task, and its caller gets the task's instance.
+//!
 //! The archive's 16-bit helper (`BOOT16.EXE`) stays in it. When the
 //! engine has ended, the launcher starts `_ISDEL.EXE` from the setup's
 //! folder to delete the files it unpacked: here they stay in the
 //! temporary folder, as they do when a setup is cut short.
 //!
-//! 64-bit Windows, which runs no Windows 3.1 programs either, recognises
-//! these launchers in the same way and runs a 32-bit one in their place.
+//! 64-bit Windows, which runs no Windows 3.1 programs either, runs a
+//! 32-bit launcher in place of these.
 
 use crate::cpu::Cpu;
 use rust_dos_installshield::{EngineArchive, is_engine_archive};
 
 /// The archive the engine comes in, beside the launcher.
 const ARCHIVE: &str = "_INST32I.EX_";
+/// The launcher's module name, the first of its resident names.
+const MODULE: &str = "ISSET_SE";
 /// The setup's compiled script, beside the launcher.
 const SCRIPT: &str = "SETUP.INS";
 /// The setup's languages, beside the launcher: `Default=` in its
@@ -69,12 +81,29 @@ pub fn is_ne(bytes: &[u8]) -> bool {
     bytes.starts_with(b"MZ") && bytes.get(at..at.saturating_add(2)) == Some(b"NE")
 }
 
-/// Whether `bytes` are a Windows 3.1 program the Win16 layer runs: an NE
-/// file that parses and isn't for OS/2, as Borland's DPMI16 (RTM)
-/// programs are.
+/// The module of the Windows 3.1 program `bytes`, if the Win16 layer runs
+/// it: an NE file that parses and isn't for OS/2, as Borland's DPMI16
+/// (RTM) programs are.
+fn win16_module(bytes: &[u8]) -> Option<rust_dos_ne::Module> {
+    rust_dos_ne::Module::parse(bytes)
+        .ok()
+        .filter(|m| m.target_os != rust_dos_ne::OS_OS2)
+}
+
+/// Whether `bytes` are a Windows 3.1 program the Win16 layer runs
+/// (`win16_module`).
 pub fn is_win16(bytes: &[u8]) -> bool {
-    is_ne(bytes)
-        && rust_dos_ne::Module::parse(bytes).is_ok_and(|m| m.target_os != rust_dos_ne::OS_OS2)
+    win16_module(bytes).is_some()
+}
+
+/// Whether `bytes` are InstallShield's setup launcher: a Windows 3.1
+/// program (`win16_module`) that is the module `ISSET_SE` and holds the
+/// name of the archive it unpacks (in any case, as DOS opens it).
+fn is_launcher(bytes: &[u8]) -> bool {
+    win16_module(bytes).is_some_and(|m| m.name().eq_ignore_ascii_case(MODULE))
+        && bytes
+            .windows(ARCHIVE.len())
+            .any(|w| w.eq_ignore_ascii_case(ARCHIVE.as_bytes()))
 }
 
 /// What a later launcher (5.00.212 on) adds to the engine's arguments,
@@ -133,13 +162,13 @@ fn language(cpu: &mut Cpu, setup_dir: &str) -> Option<u16> {
     u16::from_str_radix(std::str::from_utf8(&value).ok()?.trim(), 16).ok()
 }
 
-/// When the Windows 3.1 program `bytes`, at the DOS path `path`, is an
-/// InstallShield setup launcher with its engine archive beside it: unpack
-/// the engine into the temporary folder, and return the engine's DOS path
-/// and its arguments, which the built-in Windows starts it with in the
-/// launcher's place.
+/// When the program `bytes`, at the DOS path `path`, is InstallShield's
+/// setup launcher (`is_launcher`) with its engine archive beside it:
+/// unpack the engine into the temporary folder, and return the engine's
+/// DOS path and its arguments, which the built-in Windows starts it with
+/// in the launcher's place.
 pub fn engine(cpu: &mut Cpu, path: &str, bytes: &[u8]) -> Option<(String, String)> {
-    if !is_ne(bytes) {
+    if !is_launcher(bytes) {
         return None;
     }
     let setup_dir = path
@@ -234,6 +263,7 @@ fn temp_directory(cpu: &mut Cpu) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::win32::prepare;
 
     /// A Windows 3.1 program's headers, as small as `is_ne` reads.
     fn ne_program() -> Vec<u8> {
@@ -241,6 +271,39 @@ mod tests {
         bytes[..2].copy_from_slice(b"MZ");
         bytes[0x3C] = 0x40;
         bytes[0x40..0x42].copy_from_slice(b"NE");
+        bytes
+    }
+
+    /// A Windows 3.1 program, the module `module`, whose one segment
+    /// holds `data`.
+    fn module(module: &str, data: &[u8]) -> Vec<u8> {
+        let mut b = rust_dos_ne::Builder::new(module, 0);
+        b.segment(rust_dos_ne::SegmentSpec {
+            data: data.to_vec(),
+            ..Default::default()
+        });
+        b.build()
+    }
+
+    /// The smallest file `is_launcher` takes for a launcher.
+    fn launcher() -> Vec<u8> {
+        module("ISSET_SE", b"_INST32I.EX_\0")
+    }
+
+    /// A launcher marked as a program for OS/2.
+    fn os2_launcher() -> Vec<u8> {
+        let mut bytes = launcher();
+        bytes[0x80 + 0x36] = rust_dos_ne::OS_OS2;
+        bytes
+    }
+
+    /// A launcher whose file ends inside its segment, after the archive's
+    /// name.
+    fn cut_launcher() -> Vec<u8> {
+        let mut data = b"_INST32I.EX_".to_vec();
+        data.resize(80, 0);
+        let mut bytes = module("ISSET_SE", &data);
+        bytes.truncate(bytes.len() - 32);
         bytes
     }
 
@@ -268,7 +331,7 @@ mod tests {
         ]);
         std::fs::write(root.join("SETUP").join("_INST32I.EX_"), &archive).unwrap();
         let mut cpu = Cpu::new(root.clone());
-        let (started, arguments) = engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &ne_program()).unwrap();
+        let (started, arguments) = engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &launcher()).unwrap();
         assert_eq!(started, "C:\\WINDOWS\\TEMP\\_INS0432._MP");
         assert_eq!(
             arguments,
@@ -282,10 +345,109 @@ mod tests {
         assert_eq!(std::fs::read(temp.join("ZDATA.DLL")).unwrap(), b"helper");
         assert!(!temp.join("_INJ0432._MP").exists());
         // A PE program, or a launcher without its archive, isn't one.
-        let mut pe = ne_program();
-        pe[0x40..0x42].copy_from_slice(b"PE");
+        let mut pe = launcher();
+        pe[0x80..0x82].copy_from_slice(b"PE");
         assert_eq!(engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &pe), None);
-        assert_eq!(engine(&mut cpu, "C:\\SETUP.EXE", &ne_program()), None);
+        assert_eq!(engine(&mut cpu, "C:\\SETUP.EXE", &launcher()), None);
+    }
+
+    /// Another Windows 3.1 program beside the engine archive, such as the
+    /// publisher's SETUP16.EXE of Carmen Sandiego USA (#2433), starts as
+    /// a Win16 task from DOS. A file that is for OS/2 or can't be read
+    /// runs its DOS stub, even with a launcher's module name and the
+    /// archive's name in it. Nothing is unpacked for any of them. A
+    /// launcher under another name, such as that game's _SETUP.EXE, is
+    /// still one, and its engine starts.
+    #[test]
+    fn another_program_beside_the_archive_is_no_launcher() {
+        let root = crate::test_dir::path("is-launcher-other");
+        std::fs::create_dir_all(root.join("SETUP")).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS0576._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(root.join("SETUP").join("_INST32I.EX_"), &archive).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        cpu.bus.win32.enabled = true;
+        let other = "C:\\SETUP\\SETUP16.EXE";
+        for windows in [
+            module("SETUP16", b"\\_SETUP.EXE\0"),
+            module("SETUP16", b"_INST32I.EX_\0"),
+            module("ISSET_SE", b"_INST16.EX_\0"),
+        ] {
+            assert_eq!(engine(&mut cpu, other, &windows), None);
+            assert!(prepare(&mut cpu, other, &windows));
+            let program = cpu.bus.win32.pending.take().unwrap();
+            assert_eq!((program.path.as_str(), program.win16), (other, true));
+        }
+        for stub in [ne_program(), os2_launcher(), cut_launcher()] {
+            assert_eq!(engine(&mut cpu, other, &stub), None);
+            assert!(!prepare(&mut cpu, other, &stub));
+            assert!(cpu.bus.win32.pending.is_none());
+        }
+        let unpacked = root.join("WINDOWS").join("TEMP").join("_INS0576._MP");
+        assert!(!unpacked.exists());
+        let path = "C:\\SETUP\\_SETUP.EXE";
+        assert!(prepare(&mut cpu, path, &launcher()));
+        let program = cpu.bus.win32.pending.take().unwrap();
+        let started = (program.path.as_str(), program.win16);
+        assert_eq!(started, ("C:\\WINDOWS\\TEMP\\_INS0576._MP", false));
+        assert!(unpacked.exists());
+        // DOS opens the archive by its name in any case.
+        let lower_case = module("ISSET_SE", b"_inst32i.ex_\0");
+        assert!(engine(&mut cpu, path, &lower_case).is_some());
+    }
+
+    /// A launcher that a DOS program of a Windows program starts runs its
+    /// DOS stub, and its engine isn't unpacked. Once that program has
+    /// ended, the launcher's engine starts.
+    #[test]
+    fn a_launcher_in_a_dos_machine_runs_its_stub_and_unpacks_nothing() {
+        let root = crate::test_dir::path("is-launcher-dos-machine");
+        std::fs::create_dir_all(&root).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS0576._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(root.join("_INST32I.EX_"), &archive).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        cpu.bus.win32.enabled = true;
+        let unpacked = root.join("WINDOWS").join("TEMP").join("_INS0576._MP");
+        *cpu.bus.win32.dosvm = crate::win32::dosvm::State::test_running();
+        assert!(!prepare(&mut cpu, "C:\\SETUP.EXE", &launcher()));
+        assert!(cpu.bus.win32.pending.is_none());
+        assert!(!unpacked.exists());
+        *cpu.bus.win32.dosvm = Default::default();
+        assert!(prepare(&mut cpu, "C:\\SETUP.EXE", &launcher()));
+        assert!(unpacked.exists());
+    }
+
+    /// A launcher that real-mode code starts while a Windows program runs,
+    /// with no DOS machine, runs its DOS stub too, and its engine isn't
+    /// unpacked. Once no Windows program runs, the launcher's engine
+    /// starts.
+    #[test]
+    fn a_launcher_started_while_windows_runs_unpacks_nothing() {
+        let root = crate::test_dir::path("is-launcher-real-mode");
+        std::fs::create_dir_all(&root).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS0576._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(root.join("_INST32I.EX_"), &archive).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        cpu.bus.win32.enabled = true;
+        let unpacked = root.join("WINDOWS").join("TEMP").join("_INS0576._MP");
+        cpu.bus.win32.processes.push(Default::default());
+        assert!(!prepare(&mut cpu, "C:\\SETUP.EXE", &launcher()));
+        assert!(cpu.bus.win32.pending.is_none());
+        assert!(!unpacked.exists());
+        cpu.bus.win32.processes.clear();
+        assert!(prepare(&mut cpu, "C:\\SETUP.EXE", &launcher()));
+        assert!(unpacked.exists());
     }
 
     #[test]
@@ -327,9 +489,9 @@ mod tests {
     }
 
     /// A launcher whose table of arguments has `entries`, each ending in
-    /// a zero, after the headers.
+    /// a zero, after the rest of the file.
     fn launcher_with(entries: &[&str]) -> Vec<u8> {
-        let mut bytes = ne_program();
+        let mut bytes = launcher();
         for entry in [" -f", " -z1", " -cx", " -x"].iter().chain(entries) {
             bytes.extend_from_slice(entry.as_bytes());
             bytes.push(0);
