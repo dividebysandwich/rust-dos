@@ -2502,6 +2502,7 @@ pub(crate) mod tests {
     #[test]
     fn a_message_being_handled_is_not_taken_again() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 7]);
         let me = current_tid(&cpu);
         let sent = |id| Sent {
             id,
@@ -2570,9 +2571,9 @@ pub(crate) mod tests {
         assert!(!handled.awaited());
     }
 
-    /// A Win16 process whose tasks run the threads `tids`, the first of
-    /// which is the running one, for tests of how tasks take turns.
-    pub(crate) fn win16_process(cpu: &mut Cpu, tids: &[u32]) {
+    /// A process with the threads `tids`, the first of which is the
+    /// running one.
+    fn process_with_threads(cpu: &mut Cpu, tids: &[u32]) {
         let win32 = &mut cpu.bus.win32;
         let mut process = crate::win32::Process {
             id: 0x50,
@@ -2588,6 +2589,13 @@ pub(crate) mod tests {
         process.current = Some(0);
         win32.processes = vec![process];
         win32.running = 0;
+    }
+
+    /// A Win16 process whose tasks run the threads `tids`, the first of
+    /// which is the running one, for tests of how tasks take turns.
+    pub(crate) fn win16_process(cpu: &mut Cpu, tids: &[u32]) {
+        process_with_threads(cpu, tids);
+        let win32 = &mut cpu.bus.win32;
         win32.win16.pid = 0x50;
         win32.win16.tasks = tids
             .iter()
@@ -2663,6 +2671,7 @@ pub(crate) mod tests {
     #[test]
     fn a_message_being_handled_is_still_replied_to() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 7]);
         let me = current_tid(&cpu);
         let sent = |id| Sent {
             id,
@@ -2686,6 +2695,122 @@ pub(crate) mod tests {
         assert!(user(&mut cpu).queue_mut(me).in_send.is_empty());
         let replies = &user(&mut cpu).queue_mut(7).replies;
         assert_eq!(replies, &vec![(1, 9), (2, 0)]);
+    }
+
+    /// The ways a reply or a callback's result gets to the sender.
+    #[derive(Clone, Copy, Debug)]
+    enum Route {
+        /// The window procedure returns, for SendMessage.
+        Returns,
+        /// The same, for the 16-bit SendMessage.
+        Returns16,
+        /// The same, for SendMessageCallbackA.
+        Callback,
+        /// The window procedure calls ReplyMessage.
+        ReplyMessage,
+        /// The receiver ends while it handles the message.
+        EndsHandling,
+        /// The receiver ends before it takes the message.
+        EndsBefore,
+    }
+
+    const ROUTES: [Route; 6] = [
+        Route::Returns,
+        Route::Returns16,
+        Route::Callback,
+        Route::ReplyMessage,
+        Route::EndsHandling,
+        Route::EndsBefore,
+    ];
+
+    /// Thread 7, which has no queue, sent the running thread 1 a message.
+    /// `before` runs, and then the reply goes by `route`.
+    fn reply_by(route: Route, before: impl Fn(&mut Cpu)) -> Cpu {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 7]);
+        let kind = match route {
+            Route::Returns16 => SENT_WIN16,
+            Route::Callback => 2,
+            _ => 0,
+        };
+        let sent = Sent {
+            id: 3,
+            from: 7,
+            hwnd: 0x418,
+            kind,
+            callback: (0x1000, 0x2000),
+            ..Sent::default()
+        };
+        // A message being handled is where `handle_sent` leaves it. That
+        // isn't called here, since the 16-bit SendMessage it would call
+        // isn't there.
+        let q = user(&mut cpu).queue_mut(1);
+        if let Route::EndsBefore = route {
+            q.sent.push_back(sent);
+        } else {
+            q.in_send.push(Some(sent));
+        }
+        before(&mut cpu);
+        assert!(!has_queue(&cpu, 7), "{route:?}");
+        match route {
+            Route::Returns | Route::Returns16 | Route::Callback => {
+                finish_sent(&mut cpu, 5);
+            }
+            Route::ReplyMessage => {
+                assert_eq!(reply_message(&mut cpu, &[5]), Some(TRUE));
+            }
+            Route::EndsHandling | Route::EndsBefore => {
+                thread_ended(&mut cpu.bus.win32, 1);
+            }
+        }
+        cpu
+    }
+
+    fn has_queue(cpu: &Cpu, tid: u32) -> bool {
+        cpu.bus.win32.user.queues.iter().any(|q| q.tid == tid)
+    }
+
+    /// A reply, or a callback's result, to a thread that ended goes
+    /// nowhere, and makes no queue for it: its process may go on without
+    /// it, or may have ended too.
+    #[test]
+    fn a_reply_to_a_thread_that_ended_makes_no_queue() {
+        for route in ROUTES {
+            let cpu = reply_by(route, |cpu| thread::end(&mut cpu.bus.win32, 0, 1, 0));
+            assert!(!has_queue(&cpu, 7), "{route:?}, the thread ended");
+            let cpu = reply_by(route, |cpu| {
+                cpu.bus.win32.processes[0].threads.truncate(1);
+            });
+            assert!(!has_queue(&cpu, 7), "{route:?}, the thread is gone");
+        }
+    }
+
+    /// Control: a thread that hasn't ended gets the reply, or the
+    /// callback's result, though it has no queue yet. SendMessageCallbackA
+    /// makes none for its sender.
+    #[test]
+    fn a_reply_to_a_living_thread_without_a_queue_arrives() {
+        for route in ROUTES {
+            let mut cpu = reply_by(route, |_| {});
+            assert!(has_queue(&cpu, 7), "{route:?}");
+            let q = user(&mut cpu).queue_mut(7);
+            if let Route::Callback = route {
+                let got: Vec<_> = q
+                    .callbacks
+                    .iter()
+                    .map(|c| (c.proc, c.data, c.result))
+                    .collect();
+                assert_eq!(got, [(0x1000, 0x2000, 5)]);
+                assert!(q.replies.is_empty());
+                assert_eq!(q.changed & QS_SENDMESSAGE, QS_SENDMESSAGE);
+            } else {
+                let result = match route {
+                    Route::EndsHandling | Route::EndsBefore => 0,
+                    _ => 5,
+                };
+                assert_eq!(q.replies, [(3, result)], "{route:?}");
+            }
+        }
     }
 
     /// A function's handler.
