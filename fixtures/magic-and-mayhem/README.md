@@ -10,10 +10,11 @@ in `files.json`.
   `files.json` only checks that it has no `WINDOWS`, so look at the
   folder before a run.
 - `--arg disc=FILE` is the disc's data track (track 1) as an `.iso`,
-  which is D:. The runner takes no `.cue`. The image that the `.iso` was
-  made from is `MODE1/2352`: each 2352-byte sector of the track has its
-  2048 bytes of data from byte 16 on, and the `.iso` is those bytes, one
-  sector after the other. The disc's audio tracks aren't in it.
+  which is D:. `files.json` has that `.iso`'s hash, so the run refuses
+  the disc's CUE sheet. The image that the `.iso` was made from is
+  `MODE1/2352`: each 2352-byte sector of the track has its 2048 bytes of
+  data from byte 16 on, and the `.iso` is those bytes, one sector after
+  the other. The disc's audio tracks aren't in it.
 
 ## Scene: menu
 
