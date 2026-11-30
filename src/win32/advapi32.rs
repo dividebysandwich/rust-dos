@@ -677,7 +677,7 @@ fn reg_query_info_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// RegFlushKey: write the registry to its file, if it changed.
 pub(crate) fn reg_flush_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     key!(cpu, args[0]);
-    registry::save(cpu);
+    registry::flush(cpu);
     Some(ERROR_SUCCESS)
 }
 

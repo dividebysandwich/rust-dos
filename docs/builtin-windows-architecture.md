@@ -303,9 +303,10 @@ against that DLL's results in `undname_vc6.txt`).
   `C:\REGISTRY.REG`, a REGEDIT4 file. A program's first registry call
   reads the seed with the file's keys and values over it; changes are
   written back when a key is closed or flushed and when the last process
-  ends. Without a writable C: the registry lasts until then. A game's
-  profile brings its keys as a .reg file, which the same import puts in
-  (`[-key]` and `"name"=-` delete).
+  ends. Setting a value to what it holds is no change. Without a
+  writable C: the registry lasts until then. A game's profile brings its
+  keys as a .reg file, which the same import puts in (`[-key]` and
+  `"name"=-` delete).
 - What a setup program leaves for the next boot runs at the start of a
   session, which is the built-in Windows' boot (`boot.rs`): first the
   `[rename]` section of `C:\WINDOWS\WININIT.INI`, whose `NUL=file` lines
