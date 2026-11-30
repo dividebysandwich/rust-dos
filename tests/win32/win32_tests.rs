@@ -19393,10 +19393,16 @@ fn sl_thunk_dll16() -> Vec<u8> {
 /// 16-bit to 32-bit thunk's target: EBX at the copy of the 16-bit stack,
 /// its argument at +16h. It returns the argument plus 1, or, given 0,
 /// what SELREAD (`ls1`) reads at the program's value, a nested call. AX
-/// and DX go back as DX:AX.
+/// and DX go back as DX:AX. It counts down first, so that a state can be
+/// saved while it runs.
 fn target0(a: &mut CodeAssembler, l: &Layout, ls1: CodeLabel) -> Result<(), IcedError> {
     let mut plain = a.create_label();
     let mut back = a.create_label();
+    let mut count = a.create_label();
+    a.mov(ecx, 20_000)?;
+    a.set_label(&mut count)?;
+    a.dec(ecx)?;
+    a.jne(count)?;
     a.mov(eax, dword_ptr(ebx + 0x16))?;
     a.test(eax, eax)?;
     a.jne(plain)?;
@@ -19411,11 +19417,11 @@ fn target0(a: &mut CodeAssembler, l: &Layout, ls1: CodeLabel) -> Result<(), Iced
     a.ret()
 }
 
-/// The Win32 side of the 16-bit to 32-bit thunk test, with its log: it
-/// joins both of TEST16.DLL's blocks, then calls its three functions
-/// through the LS01 thunk, and exits with the number of the first check
-/// that failed, or 0.
-fn run_sl_thunk_test(test: &str) -> (u8, Vec<String>, String) {
+/// The 16-bit to 32-bit thunk test's machine, with its log, loaded with
+/// the Win32 side: it joins both of TEST16.DLL's blocks, then calls its
+/// three functions through the LS01 thunk, and exits with the number of
+/// the first check that failed, or 0.
+fn sl_thunk_machine(test: &str) -> (Box<Cpu>, std::rc::Rc<std::cell::RefCell<Vec<String>>>) {
     use std::cell::RefCell;
     use std::rc::Rc;
     // 0: the LS01 block, as in the LS01 test. 80h to C0h: the names and
@@ -19555,6 +19561,12 @@ fn run_sl_thunk_test(test: &str) -> (u8, Vec<String>, String) {
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
+    (cpu, log)
+}
+
+/// Run the 16-bit to 32-bit thunk test: its exit code, log and output.
+fn run_sl_thunk_test(test: &str) -> (u8, Vec<String>, String) {
+    let (mut cpu, log) = sl_thunk_machine(test);
     assert!(
         run_to_exit(&mut cpu, 400),
         "the program didn't end: {:?}",
@@ -19562,6 +19574,32 @@ fn run_sl_thunk_test(test: &str) -> (u8, Vec<String>, String) {
     );
     let lines = log.borrow().clone();
     (cpu.errorlevel, lines, printed(&cpu))
+}
+
+#[test]
+fn a_state_saved_while_16_bit_code_calls_32_bit_code_goes_on() {
+    let (mut cpu, log) = sl_thunk_machine("flat_thunk_sl01_state");
+    // Run until the first 32-bit target runs, with the client task
+    // waiting for it.
+    let mut steps = 0;
+    while cpu.bus.win32.win16.backs.is_empty() {
+        steps += 1;
+        assert!(steps < 200_000, "{:#?}", log.borrow());
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100);
+        assert_ne!(
+            run_batch(&mut cpu, &mut NoHook, false),
+            StopReason::ShellReloaded,
+            "{:#?}",
+            log.borrow()
+        );
+    }
+    let state = rust_dos::savestate::machine::save(&cpu);
+    assert!(run_to_exit(&mut cpu, 400), "{:#?}", log.borrow());
+    assert_eq!(cpu.errorlevel, 0, "{:#?}", log.borrow());
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    assert_eq!(cpu.bus.win32.win16.backs.len(), 1);
+    assert!(run_to_exit(&mut cpu, 400), "{:#?}", log.borrow());
+    assert_eq!(cpu.errorlevel, 0, "{:#?}", log.borrow());
 }
 
 #[test]
