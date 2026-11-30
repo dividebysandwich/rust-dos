@@ -428,10 +428,13 @@ Doesn't reach:
 |---|---|---|---|---|
 | KERNEL selectors and tasks | SimTower demo's `SETUP.EXE` (Microsoft Setup bootstrapper) (#2283) | 31 picks differ from first fit | probe build's log line in the changed pick | yes |
 | | Castle of the Winds 1, 100000 (#2349) | USER's DGROUP | as above | yes |
+| A task that ends while another one runs | Civilization II: Multiplayer Gold Edition, `fixtures/civilization-2-multiplayer-gold/indeo.plan.json` and `fixtures/civilization-2-multiplayer-gold/setup.plan.json`, 112500 (#2444) | the Indeo setup's first task, EXTSTUB, ends without answering a message that ISSET_SE sent to all windows and waits for | `[W16]` ISSET_SE's `USER.SendMessage(FFFF, ...)`, then "ended with exit code" for EXTSTUB's task; on a build that answers, ISSET_SE's next `USER.SendMessage(FFFF, ...)` follows | yes |
+| | SimTower demo, `fixtures/simtower-demo/setup.plan.json`, 100000 (#2444) | the setup's second task, DSHELL, ends before its first, BOOTSTRP, after USER has made windows; whether a message was waiting isn't shown | `[W16]` "ended with exit code" for DSHELL's task, before BOOTSTRP's and after `USER.CreateWindow` | yes |
 | USER and GDI (16-bit) | Memphis Math, Metal Marines (palettes, #2139; regions, #2284; idle skip, #2327) | | `[W16]` log lines | yes |
 | | Castle of the Winds 1 and the shareware set (fonts, #2282) | | as above | yes |
 | | This Means War! (#1218) | an MFC frame window | as above | yes |
 | | Metal Marines' CD launcher and setup (#2239) | `ExitWindows` | as above | yes |
+| Dialog item functions | Memphis Math's `INSTALL.EXE`, `fixtures/memphis-math/install-dialog.plan.json`, 20000 (#2444) | its 16-bit code calls SetDlgItemText, which goes on to SetDlgItemTextA 10 times; another thread's control or a waiting reply isn't shown | `[W32]` `USER32.SetDlgItemTextA`, with its "more" line | yes |
 | TOOLHELP | Outpost 1.51's setup (#2233) | `NotifyRegister` | `[W16]` `NotifyRegister` | yes |
 | | Outpost 1.1 from floppies (#1418) | `GlobalEntryHandle` for SmartHeap's owner check | `[W16]` `GlobalEntryHandle` | yes |
 | Program Manager DDE | Outpost 1.51's Sierra setup, the WinG SDK's setup (#2338) | AddItem | `[W16]` DDE | yes |
@@ -663,8 +666,11 @@ totals from power-on, so don't work out a rate from them.
 | Program | README | Plan | Configurations | Hashes |
 |---|---|---|---|---|
 | American McGee's Alice 1.0 | [README](../fixtures/american-mcgees-alice/README.md) | [`garden1.plan.json`](../fixtures/american-mcgees-alice/garden1.plan.json) | [`toadforce.conf`](../fixtures/american-mcgees-alice/toadforce.conf) | [`files.json`](../fixtures/american-mcgees-alice/files.json) |
+| Civilization II: Multiplayer Gold Edition 1.0 | [README](../fixtures/civilization-2-multiplayer-gold/README.md) | [`indeo.plan.json`](../fixtures/civilization-2-multiplayer-gold/indeo.plan.json), [`setup.plan.json`](../fixtures/civilization-2-multiplayer-gold/setup.plan.json) | [`voodoo3.conf`](../fixtures/civilization-2-multiplayer-gold/voodoo3.conf) | [`files.json`](../fixtures/civilization-2-multiplayer-gold/files.json) |
 | Enemy Infestation (CD) | [README](../fixtures/enemy-infestation/README.md) | [`setup.plan.json`](../fixtures/enemy-infestation/setup.plan.json) | [`voodoo3.conf`](../fixtures/enemy-infestation/voodoo3.conf) | [`files.json`](../fixtures/enemy-infestation/files.json) |
 | Giants: Citizen Kabuto 1.4 | [README](../fixtures/giants-citizen-kabuto/README.md) | [`beach-inland.plan.json`](../fixtures/giants-citizen-kabuto/beach-inland.plan.json) | [`toadforce.conf`](../fixtures/giants-citizen-kabuto/toadforce.conf), [`voodoo3.conf`](../fixtures/giants-citizen-kabuto/voodoo3.conf) | [`files.json`](../fixtures/giants-citizen-kabuto/files.json) |
 | GLQuake 0.95 | [README](../fixtures/glquake/README.md) | [`timedemo.plan.json`](../fixtures/glquake/timedemo.plan.json) | [`toadforce.conf`](../fixtures/glquake/toadforce.conf) | [`files.json`](../fixtures/glquake/files.json) |
+| Memphis Math: Treasure of the Tombs | [README](../fixtures/memphis-math/README.md) | [`install-dialog.plan.json`](../fixtures/memphis-math/install-dialog.plan.json) | [`svga.conf`](../fixtures/memphis-math/svga.conf) | [`files.json`](../fixtures/memphis-math/files.json) |
+| SimTower demo | [README](../fixtures/simtower-demo/README.md) | [`setup.plan.json`](../fixtures/simtower-demo/setup.plan.json) | [`svga.conf`](../fixtures/simtower-demo/svga.conf) | [`files.json`](../fixtures/simtower-demo/files.json) |
 | Ultima VII Part Two: Serpent Isle (GOG) | [README](../fixtures/serpent-isle/README.md) | [`start.plan.json`](../fixtures/serpent-isle/start.plan.json) | [`voodoo3.conf`](../fixtures/serpent-isle/voodoo3.conf) | [`files.json`](../fixtures/serpent-isle/files.json) |
 | Wages of War (CD) | [README](../fixtures/wages-of-war/README.md) | [`setup.plan.json`](../fixtures/wages-of-war/setup.plan.json) | [`voodoo3.conf`](../fixtures/wages-of-war/voodoo3.conf) | [`files.json`](../fixtures/wages-of-war/files.json) |
