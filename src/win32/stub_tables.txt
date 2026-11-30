@@ -4333,6 +4333,7 @@ ICLocate
 ICSendMessage
 ICDecompress
 ICGetInfo
+VideoForWindowsVersion
 
 DLL AVIFIL32.DLL
 AVIFileInit
@@ -5605,6 +5606,8 @@ GetProcAddress32W
 GetVDMPointer32W
 CallProc32W
 _CallProcEx32W
+SwitchStackTo
+SwitchStackBack
 
 MODULE USER
 MessageBox
@@ -5915,6 +5918,7 @@ BuildCommDCB
 EscapeCommFunction
 FlushComm
 ExitWindowsExec
+InSendMessage
 
 MODULE GDI
 SetBkColor

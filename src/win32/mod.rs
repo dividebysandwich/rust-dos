@@ -837,45 +837,43 @@ pub fn install_rom(bus: &mut crate::bus::Bus) {
     bus.write_rom(at(IDT_TRAPS), &idt);
 }
 
-/// DOS loaded the program `filename` (its file is `bytes`) as an EXE: if
-/// it is a PE file and the built-in Windows is on, make it start as a
-/// Win32 program, or the engine it unpacks if it is InstallShield's setup
-/// launcher (`launcher`). Returns whether it does.
 /// Whether `bytes` are a Windows 3.1 program the Win16 layer runs (an NE
 /// file not marked for OS/2).
 pub fn is_win16(bytes: &[u8]) -> bool {
     launcher::is_win16(bytes)
 }
 
+/// DOS loaded the program `filename` (its file is `bytes`) as an EXE: if
+/// the built-in Windows is on, make a PE file start as a Win32 program,
+/// InstallShield's setup launcher as the engine it unpacks (`launcher`),
+/// and any other Windows 3.1 program as a Win16 task. Returns whether it
+/// does.
 pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     if !cpu.bus.win32.enabled {
         return false;
     }
-    // InstallShield's Windows 3.1 setup launcher starts its 32-bit
-    // engine, which runs in its place (`launcher`).
-    // Other Windows 3.1 programs start as Win16 tasks.
-    let (path, line, win16) = if rust_dos_pe::is_pe(bytes) {
-        (cpu.program_path(filename), None, false)
-    } else if launcher::is_ne(bytes) && cpu.dos_mode() {
-        let launcher = cpu.program_path(filename);
-        match launcher::engine(cpu, &launcher, bytes) {
-            Some((engine, arguments)) => {
-                let line = format!("{} {}", engine, arguments);
-                (engine, Some(line), false)
-            }
-            // OS/2 programs, Borland's DPMI16 (RTM) ones among them, and
-            // files that don't parse run their DOS stub as before.
-            None if launcher::is_win16(bytes) => (launcher, None, true),
-            None => return false,
-        }
-    } else {
+    // OS/2 programs, Borland's DPMI16 (RTM) ones among them, and files
+    // that don't parse run their DOS stub.
+    let pe = rust_dos_pe::is_pe(bytes);
+    if !pe && !launcher::is_win16(bytes) {
         return false;
-    };
+    }
     // A DOS program the built-in Windows started can't start a Windows
     // program yet: its stub runs.
     if dosvm::running(&cpu.bus.win32) {
         cpu.bus.log_string(&format!(
             "[W32] {} is a Windows program, started by a DOS program the built-in Windows runs: its DOS stub runs",
+            filename
+        ));
+        return false;
+    }
+    // Nor can real-mode code that a Windows program called (with DPMI's
+    // INT 31h AX=0300h, say): `accepts` doesn't take `START` while a
+    // Windows program runs.
+    if cpu.bus.win32.active() {
+        cpu.bus.log_string(&format!(
+            "[W32] {} is a Windows program, started by a Windows program's real-mode code: \
+             its DOS stub runs",
             filename
         ));
         return false;
@@ -886,11 +884,26 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     // host.
     if !cpu.dos_mode() {
         cpu.bus.log_string(&format!(
-            "[W32] {} is a Win32 program, but DOS runs in virtual-8086 mode: its DOS stub runs",
+            "[W32] {} is a Windows program, but DOS runs in virtual-8086 mode: its DOS stub runs",
             filename
         ));
         return false;
     }
+    // InstallShield's setup launcher is replaced only now that a program
+    // can start: `engine` unpacks files and logs that the engine runs.
+    let path = cpu.program_path(filename);
+    let engine = if pe {
+        None
+    } else {
+        launcher::engine(cpu, &path, bytes)
+    };
+    let (path, line, win16) = match engine {
+        Some((engine, arguments)) => {
+            let line = format!("{} {}", engine, arguments);
+            (engine, Some(line), false)
+        }
+        None => (path, None, !pe),
+    };
     install_rom(&mut cpu.bus);
     // Keys typed before it started aren't its to read (`take_pressed`).
     cpu.bus.kbd.take_pressed();
@@ -1688,6 +1701,19 @@ fn missing(cpu: &mut Cpu, index: u16) {
 /// has to be for programs that import it by ordinal
 /// (`not_written_handlers`).
 fn not_written(cpu: &mut Cpu, dll: &str, function: &str, failed: u32) -> Option<u32> {
+    not_written_here(cpu, dll, function, failed, "")
+}
+
+/// `not_written`, for a function the built-in DLL has under other
+/// settings. `hint` goes on the end of the message the program ends with,
+/// before its full stop, and names the setting that has the function.
+fn not_written_here(
+    cpu: &mut Cpu,
+    dll: &str,
+    function: &str,
+    failed: u32,
+    hint: &str,
+) -> Option<u32> {
     let caller = peek_32(cpu, cpu.esp()).unwrap_or(0);
     if let Some(module) = guest_caller(cpu) {
         let message = format!(
@@ -1700,11 +1726,13 @@ fn not_written(cpu: &mut Cpu, dll: &str, function: &str, failed: u32) -> Option<
         return Some(failed);
     }
     let message = format!(
-        "{} needs {}'s function {} (called from {:08X}), which the built-in Windows doesn't have yet.",
+        "{} needs {}'s function {} (called from {:08X}), which the built-in \
+         Windows doesn't have yet{}.",
         process(cpu).name,
         dll,
         function,
-        caller
+        caller,
+        hint
     );
     cpu.bus.log_string(&format!("[W32] {}", message));
     say(cpu, &message);

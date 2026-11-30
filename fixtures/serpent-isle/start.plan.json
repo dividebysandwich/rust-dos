@@ -1,0 +1,58 @@
+{
+ "cycles": 14000,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "cpu_mode",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "s10"
+  },
+  {
+   "ms": 30000,
+   "shot": "s30"
+  },
+  {
+   "ms": 45000,
+   "shot": "s45"
+  },
+  {
+   "ms": 50000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "s60"
+  },
+  {
+   "ms": 70000,
+   "shot": "s70"
+  }
+ ]
+}

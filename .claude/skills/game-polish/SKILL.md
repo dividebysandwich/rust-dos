@@ -53,7 +53,11 @@ needs approval for each commit" in `AGENTS.md` too.
      it into `~/.cache/rust-dos/game-suite`; copy its installed tree into
      `$W/c`, so the play session doesn't change the cached copy.
    - A directory: copy it into `$W/c` for the same reason, unless it is
-     large; then use it in place and say so in the report.
+     large. Then leave it where it is and mount it with an overlay, so
+     it doesn't change: put `C=<directory> -overlay $W/overlay` (with
+     the full paths) under `[drives]` in `$W/game.conf`. Start with
+     `--config $W/game.conf` in place of `--no-config -d $W/c`, and say
+     so in the report.
    - A package: unpack it into `$W/c`, and read its `rust-dos.conf` (or
      DOSBox configuration) for the machine it wants: pass those settings
      on the command line or with `--config $W/game.conf`.
@@ -292,11 +296,12 @@ paragraphs after this list say. For each one:
    Independent issues can be fixed in parallel, by subagents that each
    get one worktree, the issue, the paths in `$W` that belong to it, and
    the rules in "Links and attachments need approval" and "Outside code
-   needs approval for each commit" in `AGENTS.md`. Run at most about
-   three at once: each fix needs its own release build, and so its own
-   `target/` directory of several GB. Delete a worktree's `target/` when
-   its fix is done. The default branch's side of every comparison is the
-   shared build from Phase 0, not a build of its own.
+   needs approval for each commit" in `AGENTS.md`. Start builds as
+   "Several agents on one machine" in `AGENTS.md` says. Each fix needs
+   its own `target/` directory of several GB, for release and test
+   builds. Delete a worktree's `target/` when its fix is done. The
+   default branch's side of every comparison is the shared build from
+   Phase 0, not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the
    `debug-emulator` skill. Fix the cause, not the one game: a fix keyed to
    a game's name or a program's bytes isn't one, unless the emulator
@@ -307,8 +312,8 @@ paragraphs after this list say. For each one:
    pull request.
 4. **Check the code** the way `AGENTS.md` asks: rustfmt's style for what
    you wrote, without reformatting other lines; `cargo clippy` clean for
-   your code; `cargo test --release` for the tests that cover the code
-   you changed.
+   your code; `cargo test`, without `--release`, for the tests that
+   cover the code you changed.
 5. **Open a draft pull request.** Commit in the repository's style, push
    the branch, and open the pull request as a draft. It follows
    `.github/pull_request_template.md`, with `Fixes #<N>` under related
@@ -361,8 +366,9 @@ paragraphs after this list say. For each one:
      a fix that makes the same work faster with no counter to show it,
      a gain close to the runs' spread, or a fix that trades one cost
      for another. `AGENTS.md`'s "Checks in proportion to the change"
-     says how much checking each kind of change needs, and how to
-     reach a renderer's OpenGL path in the deterministic runs.
+     says how much checking each kind of change needs, and its
+     "Comparing what two builds draw" says how to reach a renderer's
+     OpenGL path in the deterministic runs.
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
    - Where the game's run is evidence and no test shows the same, commit

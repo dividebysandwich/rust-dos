@@ -27,7 +27,9 @@
 //! sums and differences of them: what the pass does with them is moves,
 //! additions, subtractions and comparisons. Anything else done with a value
 //! that follows the time (a multiply, a mask, an address computed from it)
-//! ends the proof, as does a read of any port but the latched count.
+//! ends the proof, as does a read of any port but the latched count, or
+//! such a value in the bytes of an instruction that runs, in a descriptor
+//! table (the IDT is one) or in the task state segment (`system_tables`).
 //! Flags that follow the time may be saved with PUSHF and taken back with
 //! POPF, as VTD saves its caller's around the read (`FlagByte`).
 //!
@@ -48,7 +50,10 @@ use iced_x86::{
     UsedMemory,
 };
 
-use super::{CHUNK, FACTORY, Head, Phase, Visit, copy_blocks, rflags};
+use super::{
+    Access, CHUNK, FACTORY, Head, Phase, Visit, copy_blocks, present, reaches_elsewhere, rflags,
+    system_tables,
+};
 use crate::cpu::alu::{AF, ARITH, CF, OF, PF, ZF, size_mask};
 use crate::cpu::{Cpu, CpuFlags, Seg};
 
@@ -299,6 +304,13 @@ impl Shadow {
     fn follows(&self, a: usize) -> bool {
         self.mem.contains_key(&a) || self.flag_mem.contains_key(&a)
     }
+
+    /// Whether any of the RAM bytes of `a` follows the time.
+    fn follows_any(&self, a: Access) -> bool {
+        let bytes = a.start..a.start + a.len;
+        self.mem.range(bytes.clone()).next().is_some()
+            || self.flag_mem.range(bytes).next().is_some()
+    }
 }
 
 /// What a skipped pass must decide as the second pass did.
@@ -386,6 +398,16 @@ impl TimeProof {
     fn counts(&self) -> (i64, i64) {
         (self.before as i64, self.latch.map_or(0, |l| l.1 as i64))
     }
+
+    /// Whether any of the RAM bytes of `a` follows the time, or will once
+    /// the writes of the instruction running are settled.
+    pub(super) fn follows_any(&self, a: Access) -> bool {
+        self.shadow.follows_any(a)
+            || self.pending.as_ref().is_some_and(|p| {
+                p.mem.iter().any(|&(at, _)| a.covers(at))
+                    || p.flag_mem.iter().any(|&(at, _)| a.covers(at))
+            })
+    }
 }
 
 /// Run `f` on the time proof, which it can't reach through the CPU while
@@ -452,6 +474,14 @@ pub(super) fn settle(cpu: &mut Cpu) {
             }
         }
         s.opaque = (s.opaque & !pending.written) | pending.opaque;
+        // Any instruction that uses a selector or goes through a gate may
+        // read the tables, so nothing in them may follow the time. They
+        // may have moved, too.
+        if (!s.mem.is_empty() || !s.flag_mem.is_empty())
+            && system_tables(cpu).any(|table| s.follows_any(table))
+        {
+            return Err("time table");
+        }
         Ok(())
     });
 }
@@ -732,6 +762,23 @@ pub(super) fn analyze(cpu: &mut Cpu) {
     });
 }
 
+/// The instruction running read the `len` bytes at the linear address
+/// `lin` (`idle::cpu_reads`). One that follows the time goes where the
+/// proof doesn't follow it, so it ends the proof. `settle` noted what the
+/// instruction before wrote.
+#[cold]
+pub(super) fn cpu_read(cpu: &Cpu, lin: u32, len: u32) {
+    let Phase::Time(t) = &cpu.bus.observe.phase else {
+        return;
+    };
+    if present(cpu, lin, len as u64, false)
+        .into_iter()
+        .any(|read| t.shadow.follows_any(read))
+    {
+        cpu.bus.observe.opaque_because("time cpu read");
+    }
+}
+
 /// Where an operand is.
 #[derive(Clone)]
 enum Place {
@@ -928,6 +975,18 @@ fn kept_flags(cpu: &Cpu, instr: &Instruction) -> u32 {
 /// be settled once it has run; or why the proof can't follow it.
 fn look(cpu: &mut Cpu, t: &mut TimeProof) -> Result<Pending, &'static str> {
     let instr = decode(cpu).ok_or("time code")?;
+    // The instruction's own bytes, which may hold a constant the loop
+    // patches.
+    if !t.shadow.mem.is_empty() || !t.shadow.flag_mem.is_empty() {
+        let lin = cpu.seg_cache(Seg::CS).base.wrapping_add(cpu.eip());
+        let code = present(cpu, lin, instr.len() as u64, false);
+        if code.into_iter().any(|a| t.shadow.follows_any(a)) {
+            return Err("time code");
+        }
+    }
+    if reaches_elsewhere(cpu, &instr) {
+        return Err("time address");
+    }
     let (registers, memory) = FACTORY.with_borrow_mut(|f| {
         let info = f.info(&instr);
         (info.used_registers().to_vec(), info.used_memory().to_vec())

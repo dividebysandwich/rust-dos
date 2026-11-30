@@ -1,0 +1,86 @@
+SwitchStackTo and SwitchStackBack: STKPRB's results
+One copy of Windows 98 SE, in rust-dos. Two runs in one boot, with the
+same results. This isn't a real PC or Windows 3.1.
+
+This is a summary of the log, not the log itself. Numbers ending in h
+are hexadecimal.
+
+S is SP in the caller before it pushes the arguments, and BP is its
+value then. P is uStackPointer, TOP is uStackTop, and L = BP - S.
+
+Case  L    P      TOP    BP before the call
+T1    10h  2000h  1000h  in a plain frame
+T2    10h  2200h  2200h  in a plain frame
+T3    10h  1E00h  3000h  in a plain frame
+T7    12h  2000h  1000h  in a far function's frame
+T4    3Ch  2000h  1000h  outside any frame
+T5    3Ch  2200h  2200h  outside any frame
+T6    3Ch  1E00h  3000h  outside any frame
+T8    10h  2000h  1000h  in a plain frame, with writes while switched
+
+SwitchStackTo (S0 to S1), the same in T1 to T8
+  Registers
+    SS      the block
+    SP      P - L (T1: 1FF0h, T7: 1FEEh, T6: 1DC4h)
+    BP      P
+    AX, CX  0
+    BX      P
+    DX      the block
+    FL      0247h before, 0202h after
+    ES      changed. The value isn't explained.
+    SI, DI, CS, DS and GS don't change.
+  Old stack
+    S-2     BP
+    S-4     the old SS. DS has the same value, so it could be either.
+    S-6     TOP
+    S-8 and S-0Ah: the return address
+    The segment's first 16 bytes don't change.
+  Block
+    2         S-2
+    4         the old SS (or DS, as above)
+    0Ah       TOP
+    0Ch, 0Eh  P
+    0, 6, 8   no change
+    P-L to P-4: the old stack's words from S to BP-4
+      T1, T2, T3 and T8: 7 words, D0D7h to D0D1h
+      T7: 8 words, D0D7h to D0D0h
+      T4, T5 and T6: 29 words: the 8 locals, the saved BP, the return
+        address (2 words), the 3 arguments, and 15 of the words above
+        them
+    P-2       0. BP-2's word isn't copied.
+    P-L-2 and P-L-4: the return address
+    Nothing at P or above changes.
+
+SwitchStackBack (S2 to S3), the same in T1 to T8 except where noted
+  Registers
+    SS, SP and BP are as they were before SwitchStackTo.
+    AX and DX don't change.
+    BX      the old SS (or DS, as above)
+    CX      S-2
+    FL      0202h before, 0246h after
+    SI, DI, CS, DS, ES and GS don't change. So ES isn't what it was
+    before SwitchStackTo.
+  Old stack
+    S-2 and S-4: the return address
+  Block
+    2 and 4   0, not what they were before SwitchStackTo
+    0Ah, 0Ch and 0Eh don't change.
+    P-L to P-2 don't change, so the copied words and the 0 stay.
+    P-L-4 and P-L-2: the return address. T1 to T7 show a change only at
+      P-L-4. In T8, whose pushes changed both words, both changes show.
+    P-L-6     the old SS (or DS, as above)
+
+T8's writes
+  Between the calls, the program pushes EEE1h and EEE2h and takes them
+  off again. It then writes EEE3h at BP-4 (1FFCh in the block) and EEE4h
+  at BP+6 (2006h). In S3, EEE3h and EEE4h are still in the block.
+  SwitchStackBack's return address has replaced the two pushed words.
+  None of the four words is on the old stack.
+
+Controls (C1 to C8)
+  S0 to S1 and S2 to S3: no differences.
+  S1 to S2: only the probe's own changes. Those are AX, BX, CX, DX, SI,
+  DI and FL, and in C7 and C8 also the four words it writes.
+
+Both runs: 16 of 16 cases complete, 0 log failures, and SS:SP at the end
+of every case as at its start.
