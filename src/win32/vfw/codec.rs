@@ -279,13 +279,50 @@ impl Codec {
     /// The last picture of an Indeo 4 decoder as ir41.dll gives it in 8
     /// bits in its own palette (`indeo4::palette`), `zoom` times its
     /// size: rows of indexes from the top. None for another codec or a
-    /// picture of another size.
+    /// picture of another size. Its transparent pixels take the colour
+    /// of the palette nearest to their own (`picture`): ir41_32.dll
+    /// (4.11.15.86) gives index 253 (magenta) to those of Civilization
+    /// II's heralds.
     pub fn indeo_4_indexes(&self, width: u32, height: u32, zoom: u32) -> Option<Vec<u8>> {
         match self.0.as_ref()? {
             Decoder::Indeo4(d) => {
                 let p = d.picture()?;
-                ((p.width, p.height) == (width as usize, height as usize))
-                    .then(|| super::indeo4::palette::indexes(p, zoom as usize))
+                if (p.width, p.height) != (width as usize, height as usize) {
+                    return None;
+                }
+                let mut indexes = super::indeo4::palette::indexes(p, zoom as usize);
+                if let Some(super::indeo4::Transparency {
+                    mask,
+                    colour: Some(colour),
+                }) = &p.transparency
+                {
+                    let palette =
+                        super::indeo4::palette::palette_8(crate::win32::gdi32::static_colors());
+                    let index = nearest(&palette, *colour);
+                    let (w, z) = (p.width, zoom.max(1) as usize);
+                    for (i, o) in indexes.iter_mut().enumerate() {
+                        let (row, column) = (i / (w * z), i % (w * z));
+                        if mask[row / z * w + column / z] {
+                            *o = index;
+                        }
+                    }
+                }
+                Some(indexes)
+            }
+            _ => None,
+        }
+    }
+
+    /// Which pixels of the last picture, of `width` by `height`, are
+    /// transparent, from the top left row by row: those of an Indeo 4
+    /// frame with a transparency plane.
+    pub fn transparent(&self, width: u32, height: u32) -> Option<&[bool]> {
+        match self.0.as_ref()? {
+            Decoder::Indeo4(d) => {
+                let p = d.picture()?;
+                let mask = &p.transparency.as_ref()?.mask;
+                let size = (width as usize, height as usize);
+                ((p.width, p.height) == size).then_some(mask.as_slice())
             }
             _ => None,
         }
@@ -318,7 +355,23 @@ impl Codec {
                     return None;
                 }
                 let cw = p.chroma_width();
-                yvu9_dib([(&p.y, p.width), (&p.u, cw), (&p.v, cw)], size)
+                let mut dib = yvu9_dib([(&p.y, p.width), (&p.u, cw), (&p.v, cw)], size)?;
+                // ir41_32.dll (4.11.15.86) gives transparent pixels the
+                // plane's colour, unless the program told it to leave
+                // them alone (`msvfw32`'s ICM_SETSTATE).
+                if let Some(super::indeo4::Transparency {
+                    mask,
+                    colour: Some([r, g, b]),
+                }) = &p.transparency
+                {
+                    let stride = dib_stride(p.width as i32, 24);
+                    for (i, _) in mask.iter().enumerate().filter(|(_, t)| **t) {
+                        let (row, column) = (p.height - 1 - i / p.width, i % p.width);
+                        let at = row * stride + 3 * column;
+                        dib[at..at + 3].copy_from_slice(&[*b, *g, *r]);
+                    }
+                }
+                Some(dib)
             }
             Decoder::Cinepak(d) => {
                 // A frame is coded in blocks of 4 by 4 pixels, so a movie
@@ -333,6 +386,19 @@ impl Codec {
             }
         }
     }
+}
+
+/// The index of the colour of `palette` (COLORREFs) nearest to
+/// `colour` (red, green and blue), the first of those as near.
+fn nearest(palette: &[u32], [r, g, b]: [u8; 3]) -> u8 {
+    let distance = |c: &u32| {
+        let [cr, cg, cb, _] = c.to_le_bytes().map(i32::from);
+        let [dr, dg, db] = [cr - i32::from(r), cg - i32::from(g), cb - i32::from(b)];
+        dr * dr + dg * dg + db * db
+    };
+    (0..palette.len())
+        .min_by_key(|&i| distance(&palette[i]))
+        .unwrap_or(0) as u8
 }
 
 /// The top left `width` by `height` of a Cinepak picture, as a DIB.
@@ -430,6 +496,57 @@ mod tests {
         // A picture larger than its planes has no DIB.
         assert!(yvu9_dib([luma, chroma, chroma], (4, 2)).is_none());
         assert!(yvu9_dib([luma, chroma, chroma], (2, 8)).is_none());
+    }
+
+    /// An Indeo 4 codec showing a grey picture of 8 by 2 whose pixels
+    /// 1 and 9 (the second of each row) are transparent, in the colour
+    /// of Civilization II's heralds' planes.
+    fn transparent_indeo_4() -> Codec {
+        let mut mask = vec![false; 16];
+        mask[1] = true;
+        mask[9] = true;
+        let picture = super::super::indeo4::Picture {
+            width: 8,
+            height: 2,
+            y: vec![128; 16],
+            u: vec![128; 2],
+            v: vec![128; 2],
+            transparency: Some(super::super::indeo4::Transparency {
+                mask,
+                colour: Some([255, 39, 251]),
+            }),
+        };
+        let decoder = super::super::indeo4::Decoder::showing(picture);
+        Codec(Some(Decoder::Indeo4(Box::new(decoder))))
+    }
+
+    /// ir41_32.dll (4.11.15.86), not told to leave transparent pixels
+    /// alone, gives them the plane's colour: FB 27 FF in 24 bits, and
+    /// index 253 (the static magenta) of its own palette in 8.
+    #[test]
+    fn transparent_indeo_4_pixels_take_the_planes_colour() {
+        let codec = transparent_indeo_4();
+        let dib = codec.picture(8, 2).unwrap();
+        // Bottom-up: the second row is first.
+        assert_eq!(dib[3..6], [0xFB, 0x27, 0xFF]);
+        assert_eq!(dib[24 + 3..24 + 6], [0xFB, 0x27, 0xFF]);
+        assert_ne!(dib[..3], [0xFB, 0x27, 0xFF]);
+        assert_ne!(dib[6..9], [0xFB, 0x27, 0xFF]);
+        let indexes = codec.indeo_4_indexes(8, 2, 1).unwrap();
+        assert_eq!(indexes[1], 253);
+        assert_eq!(indexes[9], 253);
+        assert!(indexes[0] != 253 && indexes[2] != 253);
+        // Twice the size: each transparent pixel is four.
+        let indexes = codec.indeo_4_indexes(8, 2, 2).unwrap();
+        let at = |x: usize, y: usize| indexes[y * 16 + x];
+        assert!(
+            [at(2, 0), at(3, 0), at(2, 1), at(3, 1), at(2, 3)]
+                .iter()
+                .all(|&i| i == 253)
+        );
+        assert!(at(1, 0) != 253 && at(4, 0) != 253);
+        assert_eq!(codec.transparent(8, 2).unwrap()[..3], [false, true, false]);
+        assert!(codec.transparent(8, 4).is_none());
     }
 
     /// Prints a hash of every picture of the first video stream of the

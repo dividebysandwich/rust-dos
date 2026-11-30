@@ -446,8 +446,7 @@ Doesn't reach:
 | | The Magic School Bus Explores the Solar System (#2319, #2332) | mmio procedures; MCI `setvideo` | as above | yes |
 | | Civilization II (#2339, #2357) | waveOut, Indeo 4 films | as above | yes |
 | | Memphis Math's opening, `play-and-exit`, 20000 (#2226) | AAPLAY.DLL draws `OPENING.FLC` itself | as above | yes |
-| COMPOBJ, OLE 2, STORAGE | Civilization II's 16-bit AVIFILE (#2302) | opens AVI files through a class it registers | `[W16]` `CoCreateInstance`, `StgOpenStorage` | yes |
-| | The Magic School Bus (#2308) | STORAGE compound files | as above | yes |
+| COMPOBJ, OLE 2, STORAGE | The Magic School Bus (#2308) | STORAGE compound files | `[W16]` `StgOpenStorage` | yes |
 
 Doesn't reach:
 
@@ -459,8 +458,10 @@ Doesn't reach:
   SDK's WINGBUG and _MSTEST call only `TimerCount`, `MemManInfo`,
   `SystemHeapInfo` (#2233).
 - mmio: no other 16-bit program at hand calls `mmioOpen` (#2319).
-- COMPOBJ: no other 16-bit program at hand asks for a registered class
-  (#2302).
+- COMPOBJ: no 16-bit program at hand asks for a registered class.
+  Civilization II's own AVIFILE did (#2302), but since #2328 the
+  built-in AVIFILE takes its place, and goes to AVIFIL32 without COMPOBJ
+  or STORAGE (from the code, `src/win16/vfw.rs`).
 
 ## Sound
 
