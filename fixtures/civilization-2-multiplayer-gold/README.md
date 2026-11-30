@@ -64,7 +64,7 @@ What real Windows 98 does in the same place isn't known (#2480).
   from 14 s on. Without it, there is a black text screen from 9 s on.
 - **Limits:** with a build of each kind, `compare.py` also reports that
   the input's times differ: its delivery is at 5870000012 ns on bed989ed
-  and 5870000003 ns on b3b1a849. The last Enter starts the program, and
+  and 5870000003 ns on 3f6e2f3c. The last Enter starts the program, and
   the input counts as delivered when that key comes up again. From the
   instruction counts, bed989ed has probably stopped by then: it runs
   about 283,000 instructions from 4 to 9 s, or 2.5 ms of them at 112500
@@ -93,8 +93,10 @@ checkout of that commit, with none `Fresh`, and that it compiled
 
 ### Results: with the fix
 
-Build: b3b1a849, which has the fix for #2437 and is based on bed989ed.
-One run, with the same runner.
+Build: 3f6e2f3c, which has the fix for #2437. It includes main at
+560b6b75. From bed989ed to there, main changed no file in `src` or
+`crates`, and neither `Cargo.toml`, `Cargo.lock` nor `build.rs`. One
+run, with the same runner.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
@@ -162,7 +164,7 @@ the same runner.
 
 ### Results: with the fix
 
-Build: b3b1a849, as above. One run, with the same runner.
+Build: 3f6e2f3c, as above. One run, with the same runner.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|

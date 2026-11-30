@@ -44,7 +44,7 @@ at the folder before a run.
 
 Build: main at bed989ed. Two runs gave the same results, with the runner
 at 51554a18, which sets `RUST_DOS_VOODOO_THREADS` to `0`. One run of
-b3b1a849 gave them too. All three logs have the four task lines in the
+3f6e2f3c gave them too. All three logs have the four task lines in the
 order above. `cargo -v`'s output for each build shows that cargo compiled
 all 22 workspace packages from a checkout of that commit, with none
 `Fresh`, and that it compiled `src/lib.rs` and `src/main.rs`.
