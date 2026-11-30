@@ -2,8 +2,10 @@
 //! decompress it first when it is compressed; ICInfo, ICOpen, ICLocate,
 //! ICGetInfo and ICClose, which find, open and describe the decompressors
 //! codec.rs has; ICSendMessage and ICDecompress, through which a program
-//! decompresses frames itself; and VideoForWindowsVersion. The DrawDib
-//! functions' behaviour follows Wine's drawdib.c (LGPL 2.1 or later):
+//! decompresses frames itself; VideoForWindowsVersion; and
+//! MCIWndCreateA, which makes a window that plays a file through MCI
+//! (mciwnd.rs). The DrawDib functions' behaviour follows Wine's
+//! drawdib.c (LGPL 2.1 or later):
 //!
 //! Copyright 2000 Bradley Baetz
 //!
@@ -50,6 +52,16 @@ const fn stdcall(name: &'static str, ordinal: u16, args: u8, handler: stubs::Han
     }
 }
 
+const fn cdecl(name: &'static str, ordinal: u16, args: u8, handler: stubs::Handler) -> Api {
+    Api {
+        name,
+        ordinal,
+        args,
+        conv: Conv::Cdecl,
+        handler,
+    }
+}
+
 /// The functions. Append only (see `stubs`).
 static APIS: &[Api] = &[
     stdcall("DrawDibOpen", 10, 0, draw_dib_open),
@@ -80,7 +92,19 @@ static APIS: &[Api] = &[
     },
     stdcall("ICGetInfo", 30, 3, ic_get_info),
     stdcall("VideoForWindowsVersion", 2, 0, video_for_windows_version),
+    cdecl("MCIWndCreateA", 45, 4, super::mciwnd::create),
+    cdecl("MCIWndCreate", 44, 4, super::mciwnd::create),
+    cdecl("MCIWndRegisterClass", 47, 0, super::mciwnd::register_class),
+    // The MCIWnd class's window procedure, which isn't exported.
+    stdcall("MCIWndProc", 0, 4, super::mciwnd::window_proc),
 ];
+
+/// The place of the function `name` in the table.
+pub fn api_index(name: &str) -> usize {
+    APIS.iter()
+        .position(|a| a.name == name)
+        .unwrap_or_else(|| panic!("MSVFW32 has no {name}"))
+}
 
 /// VideoForWindowsVersion(): the value Windows 98 SE's MSVFW32.DLL
 /// (4.10.0.1998) returned to the probe in

@@ -5,13 +5,16 @@
 //! DrawDibDraw, and ACM 1918 takes its frames from AVIStreamGetFrame.
 //! codec.rs has the codecs: Indeo Video 3, 4 and 5, Cinepak and
 //! Microsoft Video 1. Biosys decompresses its Video 1 films itself, with
-//! ICLocate and ICDecompress, and Outlaw Racers its Cinepak ones.
+//! ICLocate and ICDecompress, and Outlaw Racers its Cinepak ones. Men in
+//! Black plays its movies in MCIWnd windows (mciwnd.rs), which MCI's
+//! AVIVideo device draws in.
 
 pub mod avi;
 pub mod avifil32;
 pub mod cinepak;
 pub mod codec;
 pub mod indeo4;
+pub mod mciwnd;
 pub mod msvfw32;
 pub mod msvideo1;
 

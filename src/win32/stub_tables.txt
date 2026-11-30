@@ -4334,6 +4334,10 @@ ICSendMessage
 ICDecompress
 ICGetInfo
 VideoForWindowsVersion
+MCIWndCreateA
+MCIWndCreate
+MCIWndRegisterClass
+MCIWndProc
 
 DLL AVIFIL32.DLL
 AVIFileInit
