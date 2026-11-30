@@ -12132,6 +12132,109 @@ fn load_image_takes_a_bitmap_files_bits_at_bf_off_bits() {
     assert_eq!(code, 0xF, "the checks that failed: {:04b} {text}", !code & 0xF);
 }
 
+/// LoadImageA of a bitmap with a cx and a cy stretches it to that size,
+/// from a file and from the module's resources, as a GDI bitmap and as a
+/// DIB section, as Windows does: Men in Black asks for a 38 by 36 icon
+/// at 36 by 38 and makes a DirectDraw surface the size GetObjectA gives.
+/// WIDE.BMP, and the resource 3 of the same DIB, are 2 by 1, magenta
+/// then green, and are asked for at 4 by 2. For each case, a bit for the
+/// width and the height, and one for magenta at (0, 1) and green at
+/// (3, 0).
+#[test]
+fn load_image_stretches_a_bitmap_to_the_size_asked_for() {
+    let names: &[&str] = &[
+        "GetModuleHandleA",
+        "LoadImageA",
+        "CreateCompatibleDC",
+        "SelectObject",
+        "GetPixel",
+        "GetObjectA",
+    ];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &names[..1]),
+        ("USER32.DLL", &names[1..2]),
+        ("GDI32.DLL", &names[2..]),
+    ];
+    const RT_BITMAP: u16 = 2;
+    const LR_LOADFROMFILE: u32 = 0x0010;
+    const LR_CREATEDIBSECTION: u32 = 0x2000;
+    const MAGENTA: u32 = 0xFF_00FF;
+    const GREEN: u32 = 0xFF00;
+    // A 2x1 bitmap of 8 bits, its table black, magenta and green.
+    let mut wide = b"BM".to_vec();
+    for w in [0u32, 0, 14 + 40 + 12] {
+        wide.extend_from_slice(&w.to_le_bytes());
+    }
+    for w in [40u32, 2, 1, 1 | 8 << 16, 0, 4, 0, 0, 3, 0, 0, 0xFF_00FF, 0xFF00] {
+        wide.extend_from_slice(&w.to_le_bytes());
+    }
+    wide.extend_from_slice(&[1, 2, 0, 0]);
+    // The resource: the file without its BITMAPFILEHEADER.
+    let dib = wide[14..].to_vec();
+    // The name, GetObjectA's BITMAP at 0x20, the two pixels at 0x38 and
+    // the module's handle at 0x40.
+    let mut data = vec![0u8; 0x48];
+    data[..9].copy_from_slice(b"WIDE.BMP\0");
+    // Whether from the file, and the flags.
+    let cases = [
+        (true, LR_LOADFROMFILE),
+        (true, LR_LOADFROMFILE | LR_CREATEDIBSECTION),
+        (false, 0),
+        (false, LR_CREATEDIBSECTION),
+    ];
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        let at = |offset: u32| l.at(offset) as u32;
+        a.xor(ebx, ebx)?;
+        call_with(a, l.import(0), &[Arg::I(0)])?;
+        a.mov(dword_ptr(l.at(0x40)), eax)?;
+        call_with(a, l.import(2), &[Arg::I(0)])?;
+        a.mov(esi, eax)?;
+        for (i, (file, flags)) in cases.into_iter().enumerate() {
+            let bit = 2 * i as u32;
+            // LoadImageA(module, name, IMAGE_BITMAP, 4, 2, flags).
+            for value in [flags, 2, 4, 0] {
+                a.push(value as i32)?;
+            }
+            if file {
+                a.push(at(0) as i32)?;
+                a.push(0)?;
+            } else {
+                a.push(3)?;
+                a.push(dword_ptr(l.at(0x40)))?;
+            }
+            a.call(l.import(1))?;
+            a.mov(edi, eax)?;
+            // GetObjectA(bitmap, 24, BITMAP).
+            a.push(at(0x20) as i32)?;
+            a.push(24)?;
+            a.push(edi)?;
+            a.call(l.import(5))?;
+            check_all(a, &[(at(0x24), 4), (at(0x28), 2)], bit)?;
+            a.push(edi)?;
+            a.push(esi)?;
+            a.call(l.import(3))?;
+            call_with(a, l.import(4), &[Arg::Esi, Arg::I(0), Arg::I(1)])?;
+            a.mov(dword_ptr(l.at(0x38)), eax)?;
+            call_with(a, l.import(4), &[Arg::Esi, Arg::I(3), Arg::I(0)])?;
+            a.mov(dword_ptr(l.at(0x3C)), eax)?;
+            check_all(a, &[(at(0x38), MAGENTA), (at(0x3C), GREEN)], bit + 1)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(
+        BASE,
+        None,
+        imports,
+        &data,
+        &[("", &main)],
+        &[(RT_BITMAP, 3, 0x409, &dib)],
+    );
+    let files = [("T.EXE", exe), ("WIDE.BMP", wide)];
+    let (code, text) = run_files("load_image_stretch", &files);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b} {text}", !code);
+}
+
 /// LoadLibraryA of files Windows 95 can't load: an empty one is in a bad
 /// format, and one whose PE header has no optional header gives
 /// ERROR_GEN_FAILURE, as Wine's loader test found on Windows 9x.
