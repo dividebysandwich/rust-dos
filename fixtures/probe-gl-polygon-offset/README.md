@@ -1,8 +1,13 @@
 # Faults for the tests of OpenGL's polygon offset
 
 These files check what the tests of `glPolygonOffset` can catch. They put
-29 faults into the code, one at a time, and run the tests with each. No
+faults into the code, one at a time, and run the tests with each. No
 game or other program is needed, and there's no emulator scene.
+
+There are two sets, each for its own commit. The first has 29 faults.
+Everything after this list and before "Faults for the split offsets" is
+about it and its commit only. That section is about the second, which
+has 40.
 
 - `faults.patch` (made with `git diff`) applies to commit
   `23f4d84bda0c257bf164ccb90c3a136f16072715`. A build with it has every
@@ -13,6 +18,8 @@ game or other program is needed, and there's no emulator scene.
   expected without a fault, the test target and the test's name.
 - `run_faults.py` has the predictions, which were written before the
   build with the faults was made. It runs the tests and compares them.
+- `split-faults.patch`, `split-tests.txt` and `run_split_faults.py` are
+  the second set.
 
 ## Running it
 
@@ -122,3 +129,109 @@ don't differ.
   fault shows nothing about its later parts, such as another card's.
 - Test 26 can't tell the slope of the whole triangle from the slope of
   its cut piece. They are the same to within rounding.
+
+## Faults for the split offsets
+
+`split-faults.patch`, `split-tests.txt` and `run_split_faults.py` are
+for commit `5e91753872a8d61394be74541b6a2a39a62aba21`. That code splits
+some offsets between the card's bias and the vertices, for each triangle
+or for what clipping leaves of it. "Case" below is one of the three that
+`docs/toadforce-spec.md` has for polygons with screen vertices, in their
+order there. Faults 1 to 29 are the older ones, some of them changed for
+this code, and 30 to 40 are new. Tests 1 to 54 keep their numbers,
+though 11, 32, 33 and 42 have other names, and 55 to 67 are new. 59 to
+64 check the pipeline's split, 65 the ToadForce's commands, and 66 which
+units are split. 67 checks the depths on the screen, without an offset,
+of vertices that other tests use. The patch was made with `git diff`.
+
+Run them in the same way, at that commit, with these files:
+
+    git apply <this folder>/split-faults.patch
+    cargo test --lib --test win32 --no-run
+    python -I <this folder>/run_split_faults.py <output folder> 2
+
+- The run with no fault has to pass tests 1 to 37 and 40 to 67.
+  Otherwise no other run counts.
+- Tests 1 to 35 and 40 to 67 run with each fault. Tests 36 and 37 also
+  run with faults 1, 3, 19 and 20. Tests 38 and 39 don't run.
+- The script compares which tests fail. Its predictions were written
+  before the split was first built, at
+  `e72c251dc191596838dd715753fdaeb5243e7741`.
+
+Every run was as predicted, by the script's checks. The build was:
+
+- commit `5e91753872a8d61394be74541b6a2a39a62aba21` with
+  `split-faults.patch` (SHA-256
+  `39154bae0edbb53d069910592b4c7c9218c72e9c38cdc45b57a4c5d928d87ede`)
+- built on Windows with
+  `cargo test --lib --test win32 --no-run -v -j 2`
+- XXH3-128 of the library's tests: `4b5f9269740bdc2afedb3e644a43a8fe`
+- XXH3-128 of `tests/win32`: `0cd212a8bbf501e7fd1b93561616d6cf`
+
+Both hashes were taken after the build and again right before the runs.
+The computer is the one above. The output names the renderer, "NVIDIA
+GeForce RTX 4080/PCIe/SSE2", only for the library's tests with faults 1,
+3 and 19, where test 36 fails. For the runs of tests 36 and 37 with no
+fault and with fault 20, it isn't recorded.
+
+| Fault | What it changes | Tests that fail |
+| ---: | --- | --- |
+| none | | none of 1 to 37 and 40 to 67 |
+| 1 | `DEPTHBIAS` counts 16-bit steps on a 24-bit buffer | 19, 20, 36 |
+| 2 | `ZBIAS` and `DEPTHBIAS` are limited together to ±32767 | 19, 51, 52 |
+| 3 | the slope's part is limited before the steps are added | 20, 21, 36 |
+| 4 | the depth range check includes the slope's part | 22 |
+| 5 | the software renderer gives lines a slope's part | 23 |
+| 6 | the host's runs of points and lines have a slope | 25 |
+| 7 | the host's runs join whatever their slopes are | 25 |
+| 8 | a cut triangle has no slope's part | 26 |
+| 9 | m of screen vertices is \|dz/dx\| + \|dz/dy\| | 27 |
+| 10 | m of screen vertices is the first triangle's | 27 |
+| 11 | case 3: the vertices are limited before the constant is added, and again after it | 28, 44 to 48, 63 |
+| 12 | cases 1 and 3: polygons that are drawn as lines or points get no offset on the vertices | 14, 15, 29, 53, 54 |
+| 13 | those polygons get the slope's part on the vertices without the constant | 29, 53, 54 |
+| 14 | the card's state 175 is the Direct3D device's | 7, 10, 11, 16, 17, 31 |
+| 15 | a factor or units that are no number aren't made 0 | 32 |
+| 16 | opposite signs are found by a product | 33 |
+| 17 | the card takes triangles drawn as lines or points with a factor | 15, 35 |
+| 18 | the slope's part is rounded by itself | 20 |
+| 19 | the host gets no factor | 36, 37 |
+| 20 | the host's offset isn't turned off after a run | 37 |
+| 21 | the units are limited to -32768 to 32767, without rounding | 32, 43, 45 to 54 |
+| 22 | without a factor, no offset is split or put on the vertices | 44, 49 to 58 |
+| 23 | the card takes units that its bias can't hold | 7, 43, 47, 51, 54, 56 |
+| 24 | such units are checked first in `tnl::checks`, but still after the reasons found before it | 43, 48, 52, 54, 56 |
+| 25 | such units are checked for lit draws only | 7, 43, 47, 51, 54, 56 |
+| 26 | such units are checked for unlit draws only | 43 |
+| 27 | such units stay in the bias (limited, and cut to whole steps), unless the factor has the opposite sign | 41, 49 to 58, 66 |
+| 28 | a waiting draw saves its units limited to -32768 to 32767, still as an `f32` | 42 |
+| 29 | an older waiting draw's units are read as an `f32` | 34 |
+| 30 | the units are rounded to whole steps | 7, 32, 43, 55 to 58 |
+| 31 | whole units of the factor's opposite sign that a bias holds go to case 3 instead of case 2 | 11, 33, 57, 58 |
+| 32 | both 30 and 31, as at `23f4d84b` | 7, 11, 32, 33, 43, 55 to 58 |
+| 33 | case 2: an offset below 0 is cut towards 0, not down | 57 to 59, 62 |
+| 34 | case 2: no larger bias near the far end | 57, 58, 62 |
+| 35 | case 2: the vertices can get all of a step | 57, 60 |
+| 36 | case 2: the units aren't split before the slope's part is added | 59 |
+| 37 | a batch keeps its first bias that isn't 0, though on the ToadForce it can go back to 0 | 5, 6, 8, 65 |
+| 38 | the ToadForce's bias isn't put back to 0 after a batch | 7, 8, 10, 11, 56, 58, 65 |
+| 39 | case 2: a triangle's bias that doesn't fit is used, limited to an `i16` | 63 |
+| 40 | units whose floor a bias can't hold aren't kept out of case 2 | 41, 66 |
+
+What the first set says about faults 12 and 17 is true here too, and
+with fault 20, test 37's message has the same two depths.
+
+With fault 36, test 59's message has `(-1, 0.984375)`. The bias is -1,
+and the vertices get 127/128 of a step. At a depth of 0.25, the nearest
+`f32` has 0.99217236 of a step. The test works this out from that `f32`
+and rounds it to 1/64, which gives 0.984375. The plan for the faults had
+the bias and the 127/128, but not the value in the message, which was
+worked out after the message was seen.
+
+The messages of the 144 failures were read, but shortened, and often
+only a test's first groups. The first, third and fourth limits above are
+true for this set too. Its tests 1 to 4, 9, 12, 13, 18, 24, 30, 40, 61,
+64 and 67 failed with none of these faults, and 38 and 39 didn't run. So
+nothing here shows that any of them catches a fault. Two other faults
+aren't in this set: a bias that's sent only when the offset's part
+changes, and one that a Voodoo batch leaves for a later batch.
