@@ -258,6 +258,7 @@ mod tests {
             y: vec![47; 32],
             u: vec![128, 200],
             v: vec![128, 128],
+            transparency: None,
         };
         let out = indexes(&picture, 1);
         for row in 0..4 {
@@ -281,6 +282,7 @@ mod tests {
             y: vec![47; 16],
             u: vec![128],
             v: vec![128],
+            transparency: None,
         };
         let out = indexes(&picture, 2);
         assert_eq!(out.len(), 64);
