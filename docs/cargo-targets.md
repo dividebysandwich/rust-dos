@@ -65,9 +65,9 @@ python -I tools/build_origin.py --worktree C:/src/rust-dos-fix \
   Doc tests' `rustdoc` commands are skipped and aren't a part.
 - It exits with 0 when both checks pass, with 1 when one fails or a line
   is unclear, and with 2 when it can't read an argument, a log or a
-  manifest. An apostrophe in a path can make a command unclear outside
-  Git Bash on Windows, where cargo quotes for Windows. Nothing turns a
-  failed check into a pass.
+  manifest. On Windows, outside Git Bash, cargo uses Windows quoting,
+  and an apostrophe in a path can make a command unclear. Nothing turns
+  a failed check into a pass.
 
 **A pass means only that the logs meet the two checks for the named
 parts.** The rest of AGENTS.md's rules still apply. It can't show:
