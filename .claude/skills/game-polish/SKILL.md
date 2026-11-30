@@ -53,7 +53,11 @@ needs approval for each commit" in `AGENTS.md` too.
      it into `~/.cache/rust-dos/game-suite`; copy its installed tree into
      `$W/c`, so the play session doesn't change the cached copy.
    - A directory: copy it into `$W/c` for the same reason, unless it is
-     large; then use it in place and say so in the report.
+     large. Then leave it where it is and mount it with an overlay, so
+     it doesn't change: put `C=<directory> -overlay $W/overlay` (with
+     the full paths) under `[drives]` in `$W/game.conf`. Start with
+     `--config $W/game.conf` in place of `--no-config -d $W/c`, and say
+     so in the report.
    - A package: unpack it into `$W/c`, and read its `rust-dos.conf` (or
      DOSBox configuration) for the machine it wants: pass those settings
      on the command line or with `--config $W/game.conf`.
