@@ -848,9 +848,11 @@ fn yield16(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// changed nothing but the start of the turn, and an idle proof follows
 /// it, so a lone Yield or PeekMessage loop is skipped as idle.
 pub(super) fn yield_turn(cpu: &mut Cpu, ctx: Context) {
-    if !yield_and_receive(cpu, ctx) {
-        crate::idle::pure_call(cpu, None);
-        crate::idle::reads_arguments(cpu);
+    let same = !yield_and_receive(cpu, ctx);
+    // Not for merging: a proof wrongly goes on when another task runs.
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
+    if same {
         crate::idle::turn_started(cpu);
     }
 }
