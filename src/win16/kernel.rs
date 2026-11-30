@@ -948,6 +948,16 @@ fn post_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetCurrentTask: the task in AX, the first task in DX.
 fn get_current_task(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // Only a read of the task list and of which task runs: a proof goes
+    // through it. No service a proof follows starts or ends a task. A
+    // Yield, or a PeekMessage that finds nothing, can let another task
+    // run. When one does, it doesn't call `pure_call` (`yield_turn`),
+    // which ends the proof. A timer event or an interrupt, where a
+    // thread's turn can end, ends it too. A message loop of The Magic
+    // School Bus Explores the Solar System calls this in every pass while
+    // the Moon's notebook is narrated (#2436).
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
     let first = cpu
         .bus
         .win32
