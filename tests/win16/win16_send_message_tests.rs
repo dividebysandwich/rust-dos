@@ -1,7 +1,8 @@
 //! Messages one Windows 3.1 task sends another's window: when the
 //! receiver replies, the sender goes on before the receiver does, as
-//! Windows 95 switches tasks there. The programs are made byte by byte
-//! (tests/common/win16).
+//! Windows 95 switches tasks there, and what InSendMessage gives while
+//! sent and posted messages are handled. The programs are made byte by
+//! byte (tests/common/win16).
 
 use crate::win16;
 
@@ -32,7 +33,7 @@ const IN_SEND_MESSAGE: u16 = 192;
 const GET_WINDOW_TASK: u16 = 224;
 
 const HWND_BROADCAST: u16 = 0xFFFF;
-const WM_NULL: u16 = 0x0000;
+const WM_GETTEXTLENGTH: u16 = 0x000E;
 const WM_USER: u16 = 0x0400;
 const PM_REMOVE_NOYIELD: u16 = 3;
 const GWL_WNDPROC: u16 = 0xFFFC;
@@ -146,7 +147,9 @@ impl Program {
     /// Set the word at SS:`at` to `value`.
     fn set_word(&mut self, at: u8, value: u16) {
         let [lo, hi] = value.to_le_bytes();
-        self.code.emit(&[0x36, 0xC7, 0x06, at, 0x00, lo, hi]); // mov word [ss:at],value
+        self.code.emit(&[
+            0x36, 0xC7, 0x06, at, 0x00, lo, hi, // mov word [ss:at],value
+        ]);
     }
 
     /// Keep AX at SS:`at`.
@@ -620,57 +623,70 @@ fn in_send_message_is_0_while_a_tasks_own_message_is_handled() {
 }
 
 #[test]
-fn in_send_message_is_0_while_a_posted_message_is_handled() {
-    // The program posts QR, its own window, a message, which it then
-    // gets and dispatches. Exit code 1 when InSendMessage is 0 in QR's
-    // procedure, else 2. The message is above those of the system's
-    // controls, which Windows 3.1 numbers from WM_USER: STATIC's
-    // STM_SETICON is WM_USER itself.
+fn in_send_message_is_0_while_another_tasks_posted_message_is_handled() {
+    // The program posts a message to CHILD's window QB and ends with exit
+    // code 1. CHILD gets the message and dispatches it, and ends with
+    // exit code 7 only if QB's procedure ran and InSendMessage was 0 in
+    // it. The message is above those of the system's controls, which
+    // Windows 3.1 numbers from WM_USER: STATIC's STM_SETICON is WM_USER
+    // itself.
     const POSTED: u16 = WM_USER + 0x40;
-    let mut p = Program::default();
-    p.create_window(b"QR\0");
-    p.set_word(0x30, 0xFFFF);
-    p.subclass(b"QR\0", POSTED, |p| {
+    let mut child = Program::default();
+    child.create_window(b"QB\0");
+    child.set_word(0x30, 0xFFFF);
+    child.subclass(b"QB\0", POSTED, |p| {
         p.code.call("USER", IN_SEND_MESSAGE);
         p.keep_ax(0x30);
         p.code.emit(&[0x33, 0xC0, 0x99]); // xor ax,ax; cwd
     });
-    p.find_window(b"QR\0");
+    child.msg_space();
+    child.push_msg();
+    child
+        .code
+        .push(0)
+        .push(POSTED)
+        .push(POSTED)
+        .call("USER", GET_MESSAGE);
+    child.push_msg();
+    child.code.call("USER", DISPATCH_MESSAGE);
+    child.need_word(0x30, false);
+    child.code.emit(&[0xB0, 0x07]).exit_al(); // mov al,7
+
+    let mut p = Program::default();
+    p.start_and_wait(b"C:\\CHILD.EXE\0", b"QB\0");
     p.code
         .emit(&[0x50]) // push ax
         .push(POSTED)
         .push(0)
         .push(0)
         .push(0)
-        .call("USER", POST_MESSAGE);
-    p.msg_space();
-    p.push_msg();
-    p.code
-        .push(0)
-        .push(POSTED)
-        .push(POSTED)
-        .call("USER", GET_MESSAGE);
-    p.push_msg();
-    p.code.call("USER", DISPATCH_MESSAGE);
-    p.need_word(0x30, false);
-    p.code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
-    let (exit, log) = run_tasks("in_send_posted", p.build(None), vec![]);
+        .call("USER", POST_MESSAGE)
+        .emit(&[0xB0, 0x01]) // mov al,1
+        .exit_al();
+    let others = vec![("CHILD.EXE", child.build(Some("CHILD")), 7)];
+    let (exit, log) = run_tasks("in_send_posted", p.build(None), others);
     assert_eq!(exit, 1, "{log}");
 }
 
 #[test]
 fn in_send_message_stays_nonzero_after_messages_sent_while_handling_one() {
     // While QR's procedure handles CHILD's message, it sends one to QB,
-    // which CHILD handles as it waits for its own reply, and one to QR
-    // itself. InSendMessage is nonzero in QB's procedure, which returns
+    // which CHILD handles as it waits for its own reply, and
+    // WM_GETTEXTLENGTH to QR itself, which gives the length of QR's
+    // title. InSendMessage is nonzero in QB's procedure, which returns
     // it, and in QR's procedure before and after its two sends. What it
     // gives while the message QR sent itself is handled isn't checked.
     // Exit code 2 when one of these is wrong. CHILD ends with exit code 7
-    // only if InSendMessage is 0 once its SendMessage has returned.
+    // only if InSendMessage is 0 once its SendMessage has returned, and
+    // was nonzero in QB's procedure. That procedure keeps it on its
+    // task's stack segment, so the check fails if it ran in the program.
     let mut child = Program::default();
     child.create_window(b"QB\0");
+    child.set_word(0x30, 0);
     child.subclass(b"QB\0", WM_USER, |p| {
-        p.code.call("USER", IN_SEND_MESSAGE).emit(&[0x33, 0xD2]); // xor dx,dx
+        p.code.call("USER", IN_SEND_MESSAGE);
+        p.keep_ax(0x30);
+        p.code.emit(&[0x33, 0xD2]); // xor dx,dx
     });
     child.msg_space();
     child.push_msg();
@@ -679,10 +695,11 @@ fn in_send_message_stays_nonzero_after_messages_sent_while_handling_one() {
     child.send_to_window(b"QR\0", WM_USER);
     child.code.call("USER", IN_SEND_MESSAGE);
     child.need_ax(false);
+    child.need_word(0x30, true);
     child.code.emit(&[0xB0, 0x07]).exit_al(); // mov al,7
 
     let program = program_receiving(|p| {
-        for at in [0x30, 0x32, 0x34] {
+        for at in [0x30, 0x32, 0x34, 0x36] {
             p.set_word(at, 0);
         }
         p.subclass(b"QR\0", WM_USER, |p| {
@@ -690,9 +707,10 @@ fn in_send_message_stays_nonzero_after_messages_sent_while_handling_one() {
             p.keep_ax(0x30);
             p.send_to_window(b"QB\0", WM_USER);
             p.keep_ax(0x32);
-            p.send_to_window(b"QR\0", WM_NULL);
-            p.code.call("USER", IN_SEND_MESSAGE);
+            p.send_to_window(b"QR\0", WM_GETTEXTLENGTH);
             p.keep_ax(0x34);
+            p.code.call("USER", IN_SEND_MESSAGE);
+            p.keep_ax(0x36);
             p.code.emit(&[0x33, 0xC0, 0x99]); // xor ax,ax; cwd
         });
         p.push_msg();
@@ -704,7 +722,7 @@ fn in_send_message_stays_nonzero_after_messages_sent_while_handling_one() {
             .call("USER", PEEK_MESSAGE)
             .call("USER", IN_SEND_MESSAGE);
         p.need_ax(false);
-        for at in [0x30, 0x32, 0x34] {
+        for at in [0x30, 0x32, 0x34, 0x36] {
             p.need_word(at, true);
         }
     });
