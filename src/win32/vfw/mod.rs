@@ -35,6 +35,10 @@ pub struct State {
     /// palette ICM_DECOMPRESS_SET_PALETTE gave the handle there when
     /// they aren't the codec's own (`msvfw32::set_palette`).
     pub palettes: crate::savestate::Since<{ PALETTES_SAVED }, Vec<Option<Vec<u32>>>>,
+    /// By the index of `codecs`: whether the handle there leaves the
+    /// transparent pixels of its frames as the output has them, which
+    /// Indeo 4's ICM_SETSTATE asks for (`msvfw32::set_state`).
+    pub keeps_transparent: crate::savestate::Since<{ TRANSPARENT_SAVED }, Vec<bool>>,
 }
 
 /// The W32 section's version that saves the palettes the codecs were
@@ -42,12 +46,18 @@ pub struct State {
 /// and decode in the codec's own palette.
 pub const PALETTES_SAVED: u16 = 122;
 
+/// The W32 section's version that saves which codecs leave transparent
+/// pixels alone (`State::keeps_transparent`). An older state's handles
+/// load with none that do, and draw them in the plane's colour.
+pub const TRANSPARENT_SAVED: u16 = 125;
+
 crate::state_fields!(State {
     files,
     frames,
     drawdibs,
     codecs,
-    palettes
+    palettes,
+    keeps_transparent
 } skip {
     decoders
 });

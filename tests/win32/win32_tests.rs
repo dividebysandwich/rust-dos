@@ -22146,6 +22146,100 @@ fn icm_decompress_get_palette_gives_indeo_4s() {
     assert_eq!(code, 0, "the first check that failed");
 }
 
+/// ICSendMessage's ICM_SETSTATE (5001h) to Indeo 4, with the two
+/// structures Civilization II: Multiplayer Gold Edition sends before its
+/// heralds' movies, answered as Intel's ir41_32.dll (4.11.15.86)
+/// answers them. Each starts with its size, `IV41`, 00010002h, a kind and
+/// 2. One of 2Ch bytes, of kind 4, with the flags 80000004h in its sixth
+/// dword, which leave transparent pixels alone, gets ICERR_OK, and with
+/// flags of 0 ICERR_BADFLAGS (-5). One of 70h bytes, of kind 2, with
+/// 80000008h there, gets ICERR_OK. A structure of another codec's, and
+/// Cinepak, get ICERR_UNSUPPORTED (-1). The program ends with the number
+/// of the first check that failed, or 0.
+#[test]
+fn icm_setstate_takes_indeo_4s_transparency_structure() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const LEAVE: usize = 0x00;
+    const ZERO: usize = 0x40;
+    const OTHER: usize = 0x80;
+    const LONG: usize = 0x100;
+    let state = |size: u32, fourcc: &[u8; 4], kind: u32, flags: u32| {
+        let fourcc = u32::from_le_bytes(*fourcc);
+        let mut words = vec![size, fourcc, 0x0001_0002, kind, 2, flags];
+        words.resize(size as usize / 4, 0);
+        words
+            .iter()
+            .flat_map(|w| w.to_le_bytes())
+            .collect::<Vec<u8>>()
+    };
+    let mut data = state(0x2C, b"IV41", 4, 0x8000_0004);
+    data.resize(ZERO, 0);
+    data.extend(state(0x2C, b"IV41", 4, 0));
+    data.resize(OTHER, 0);
+    data.extend(state(0x2C, b"IV50", 4, 0x8000_0004));
+    data.resize(LONG, 0);
+    data.extend(state(0x70, b"IV41", 2, 0x8000_0008));
+    const ICM_SETSTATE: i32 = 0x5001;
+    const ICERR_UNSUPPORTED: i32 = -1;
+    const ICERR_BADFLAGS: i32 = -5;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        let vidc = i32::from_le_bytes(*b"vidc");
+        let send = |a: &mut CodeAssembler, dw1: i32, dw2: i32| {
+            push_args(a, &[0, ICM_SETSTATE, dw1, dw2])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICSendMessage"))
+        };
+        // The number of the first check that failed, in ebx.
+        let check = |a: &mut CodeAssembler, n: i32| {
+            let mut held = a.create_label();
+            a.je(held)?;
+            a.test(ebx, ebx)?;
+            a.jnz(held)?;
+            a.mov(ebx, n)?;
+            a.set_label(&mut held)?;
+            a.nop()
+        };
+        a.xor(ebx, ebx)?;
+        push_args(a, &[vidc, i32::from_le_bytes(*b"iv41"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        send(a, at(LEAVE), 0x2C)?;
+        a.cmp(eax, 0)?;
+        check(a, 1)?;
+        send(a, at(ZERO), 0x2C)?;
+        a.cmp(eax, ICERR_BADFLAGS)?;
+        check(a, 2)?;
+        send(a, at(LONG), 0x70)?;
+        a.cmp(eax, 0)?;
+        check(a, 3)?;
+        send(a, at(OTHER), 0x2C)?;
+        a.cmp(eax, ICERR_UNSUPPORTED)?;
+        check(a, 4)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        push_args(a, &[vidc, i32::from_le_bytes(*b"cvid"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        send(a, at(LEAVE), 0x2C)?;
+        a.cmp(eax, ICERR_UNSUPPORTED)?;
+        check(a, 5)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_setstate", &[("T.EXE", program)]);
+    assert_eq!(code, 0, "the first check that failed");
+}
+
 /// ICSendMessage's ICDecompressEx messages, as Leadfoot plays its Indeo
 /// 5 films: ICM_DECOMPRESSEX_QUERY and _BEGIN take an ICDECOMPRESSEX
 /// whose source rectangle is the whole frame and whose destination one
