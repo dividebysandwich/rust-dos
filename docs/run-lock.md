@@ -45,6 +45,8 @@ breakpoint, a reproduction boot, and a data unpack. "Heavy" in these
 docs means such a run. A reproduction boot that also logs how long
 something took takes the lock exclusive only if that time is quoted.
 
+Without `--wait SECONDS`, `rust-dos-lock` waits with no limit.
+
 ## Holds inside holds
 
 A program inside a wrapper inherits its hold through

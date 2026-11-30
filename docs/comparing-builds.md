@@ -46,10 +46,13 @@ A change that removes work and keeps the output (a read-back, an upload
 or a copy no longer made, fewer calls or hand-offs) is compared
 deterministically, as above, and the count of the removed work has to be
 lower on the branch. The counts are in `/api/stats`, and for a card and
-its renderer under `video` in `/api/status`.
+its renderer under `video` in `/api/status`. A change to the Voodoo
+cards' OpenGL path takes the form for runs that can't be deterministic
+instead (AGENTS.md, end of "Comparing what two builds draw"), and can go
+ready on that and the count in the same way.
 
-The lower count and the identical frames are enough to mark the pull
-request ready only when the change adds no work on a hot path:
+The lower count and that comparison are enough to mark the pull request
+ready only when the change adds no work on a hot path:
 
 - The counter counts each instance of the removed work (a bus call, a
   read-back, an upload).

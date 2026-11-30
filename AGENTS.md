@@ -83,12 +83,12 @@ that it improves on main. Steps, in this order:
 
    Then check each finding against the code before keeping its fix,
    because `--fix` applies findings the review hasn't verified. Confirm
-   a finding with a test, a trace or a read of the code path. Revert its
-   fix only with evidence: the code path that rules it out, a test that
-   would fail if the bug were real, or the specification or real Windows
-   behaviour it contradicts. Disagreeing isn't evidence. List each
-   rejected finding and its evidence in the comment that explains the
-   review's judgement calls.
+   a finding with a test, a trace or a read of the code path. Revert the
+   fix of one the code doesn't bear out, but only with evidence: the
+   code path that rules it out, a test that would fail if the bug were
+   real, or the specification or real Windows behaviour it contradicts.
+   Disagreeing isn't evidence. List each rejected finding and its
+   evidence in the comment that explains the review's judgement calls.
 
    For a confirmed finding the pull request doesn't fix, that comment
    explains why the code is right as it is, matching the real hardware
@@ -99,12 +99,13 @@ that it improves on main. Steps, in this order:
    An issue filed this way, or from reading the specification or the
    code, waits with the `low-priority` label until a game or program
    shows the problem: a wrong picture or sound, a crash or a hang, lost
-   input, a feature it uses that fails, a cost measured in it. The
-   program is the one the work is for, another on the machine, or one an
-   issue or a user's report names. A test, or a program written to reach
-   the case, doesn't count. Until then the issue isn't queued as a task
-   of its own unless the user asks for it. After that, the issue names
-   the program, and its label is raised to the priority the program's
+   input, a feature it uses that fails, a cost measured in it. Running
+   that program has to bring the problem up. It is the one the work is
+   for, another on the machine, or one an issue or a user's report
+   names. A test, or a program written to reach the case, doesn't count.
+   Until then the issue isn't queued as a task of its own unless the
+   user asks for that issue. Once a program shows it, the issue names
+   that program, and its label is raised to the priority the program's
    problem calls for. This decides which issues are taken up, and
    doesn't hold back a pull request that is already open.
 3. Validate it, after the review and with its fixes: run the real game
@@ -249,6 +250,11 @@ Read "Timing runs" in `docs/comparing-builds.md` before you take or
 review any timing, one run per build included. Read "Regression check"
 there before you choose or review a tier or a program.
 
+Compare builds, timed runs included, from states each build saved
+itself, or from a plan that replays from power-on. A state made by main
+can carry main's state of what the change moves. If CI's step times are
+enough for a claim, use them instead of a local timing.
+
 - **A change that removes work and keeps the output** is shown by a
   deterministic comparison (below) that runs the changed code: identical
   frames at equal emulated times, and a lower count of the removed work.
@@ -265,8 +271,7 @@ there before you choose or review a tier or a program.
 - **On a busy machine** (the user says so, or `rust-dos-lock status`
   shows others' emulators running for long), take no timings, and go on
   with the deterministic evidence. A change that needs timings stays a
-  draft until they are taken. If CI's step times are enough for the
-  claim, use them instead of a local timing.
+  draft until they are taken.
 - **A question of what the real system does** is answered by a small
   probe program on real Windows or on an emulated real PC (86Box). Its
   source and output go in the pull request, where
@@ -315,8 +320,6 @@ Read "Deterministic comparisons" in `docs/comparing-builds.md` first.
   compared.
 - Send every key, click and command, and take every screenshot, while
   the machine is paused at a fixed emulated time.
-- Never load one build's save state in the other. Use states each build
-  saved itself, or a plan that replays from power-on.
 - Compare the frames of equal emulated times. Where the change should
   draw the same, they are identical: explain every pixel that differs,
   from the difference image, before calling the change exact. Two
@@ -329,13 +332,13 @@ Read "Deterministic comparisons" in `docs/comparing-builds.md` first.
 
 Only timing measurements, and code that deterministic mode never runs
 (the Voodoo cards' OpenGL drawing, for example), can't be deterministic.
-A comparison of that code keeps as much of this as it can: a fixed
-`--cycles` rather than `auto`, input sent at the same points of the
-program, and many shots close together. Match each shot with the other
-run's closest one, and log both emulated times. Say in the result that
-the runs weren't in step, and explain each match that still differs,
-from the difference image: a different moment of the animation, or a
-different picture.
+A comparison that can't be deterministic keeps as much of this as it
+can: a fixed `--cycles` rather than `auto`, input sent at the same
+points of the program, and many shots close together. Match each shot
+with the other run's closest one, and log both emulated times. Say in
+the result that the runs weren't in step, and explain each match that
+still differs, from the difference image: a different moment of the
+animation, or a different picture.
 
 ## Test resources
 
@@ -403,14 +406,14 @@ compiled dependencies, but never for outside code
     start at the workspace's root. `tools/build_origin.py` makes only
     these two checks (`docs/cargo-targets.md`).
 
-  Later commands can reuse those parts, so their lines are in the
-  earlier output. Another kind of command, profile, target or set of
-  features can need other parts: check its output for them. Before
-  `cargo nextest run`, check the output of `cargo test --no-run -v` with
-  the same build options. If a check fails, don't use the result: touch
-  the files and run the command again. A result whose crates can't be
-  traced to its worktree isn't evidence, whatever its exit code, hashes
-  or built-in commit say.
+  Later commands for the same worktree can reuse those parts, so their
+  lines are in the earlier output. Another kind of command, profile,
+  target or set of features can need other parts: check its output for
+  them. Before `cargo nextest run`, check the output of
+  `cargo test --no-run -v` with the same build options. If a check
+  fails, don't use the result: touch the files and run the command
+  again. A result whose crates can't be traced to its worktree isn't
+  evidence, whatever its exit code, hashes or built-in commit say.
 
 **Sharing the processors and memory.**
 
@@ -430,8 +433,8 @@ compiled dependencies, but never for outside code
 **The run lock.** Run jobs under the machine-wide lock with
 `rust-dos-lock`, installed outside every checkout. Read
 `docs/run-lock.md` before you install or replace it, use
-`tools/run-lock.sh`, or start a job over ssh or in any other way that
-may not pass on its environment.
+`tools/run-lock.sh`, kill a job under the lock, or start one over ssh or
+in any other way that may not pass on its environment.
 
 - Builds, tests and every emulator run that isn't a timing measurement
   take the lock shared, so they run together:
@@ -457,7 +460,6 @@ may not pass on its environment.
 **Emulator runs.**
 
 - Stop the emulators you start, by their process ID, before you finish.
-
 - A script starts the emulator with `--debug-server 127.0.0.1:0`, and
   reads the address it prints ("Free port" in `docs/llm-debugging.md`).
   With a fixed port it can reach another agent's emulator. Give each run
