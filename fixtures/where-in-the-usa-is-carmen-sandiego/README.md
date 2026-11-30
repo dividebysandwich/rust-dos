@@ -32,7 +32,9 @@ be installed. The disc is release 3.5.3. Its image's XXH3-128 is in
   `CallNextHookEx` calls, all for the `WH_CBT` hook, so its procedure
   runs. It also has two `UnhookWindowsHookEx` calls, which return 1,
   and `SETUP32.EXE` ends with exit code 0. `compare.py` doesn't compare
-  logs, so count those lines in both runs.
+  logs, so count those calls in both runs. `win32_trace` is `collapsed`
+  (the default) here, so a line such as `xN more in S s` stands for N
+  more calls.
 - **Limits:** nothing in the log shows the `WH_MSGFILTER` procedure
   running. The menu sets no hook on another process's thread and loads
   no DLL for one. The named answers are `video.voodoo.triangles` and
