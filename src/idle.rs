@@ -1308,13 +1308,17 @@ pub fn reads_also(cpu: &mut Cpu, lin: u32, len: u32) {
 /// they followed before the instruction, and take in what it wrote
 /// after it (`settle`). So call it before the instruction changes the
 /// privilege level, by which the bytes are found, and before it writes
-/// anything that may come from a value they follow.
+/// anything that may come from a value they follow. For example, these
+/// writes may come before it:
 ///
-/// A call gate may set the accessed bit of the new stack's descriptor
-/// before it reads its parameters. It writes the descriptor's byte with
-/// that bit set, so no value from elsewhere goes there. If the byte
-/// followed a value before, a parameter read from it still ends the
-/// proof. The checks of the tables are for the descriptor itself.
+/// - With paging on, an access may set accessed and dirty bits in the
+///   page table entries that find it. That includes this read. If that
+///   changes an entry in which a proof already knows of a followed value,
+///   the proof fails (`Observe::entry_write`).
+/// - A call gate may set the accessed bit of the new stack's descriptor
+///   before it reads its parameters. If the byte that holds it followed a
+///   value before the instruction, a parameter read from it still ends
+///   the proof. The checks of the tables are for the descriptor itself.
 #[inline(always)]
 pub fn cpu_reads(cpu: &mut Cpu, lin: u32, len: u32) {
     if cpu.bus.observe.on {
