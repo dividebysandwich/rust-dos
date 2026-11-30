@@ -650,7 +650,7 @@ mod tests {
             c.offset = [0.0, units];
             assert!(decide(&c, 1, &alone, &raw).is_ok(), "{units}");
         }
-        for units in [32768.0, -32769.0, -40000.0] {
+        for units in [0.4, -0.4, 2.5, -1e-30, 32767.5, 32768.0, -32769.0, -40000.0] {
             c.offset = [0.0, units];
             assert_eq!(decide(&c, 1, &alone, &raw), Err(Why::Offset), "{units}");
         }
