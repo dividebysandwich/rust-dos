@@ -15602,9 +15602,11 @@ fn one_stream_avi(kind: u32, header: [u32; 3], align: u32, sizes: &[usize]) -> V
 /// Read from the stream of type `kind` in `avi` (`one_stream_avi`). Each
 /// of `reads`, 7 at most, has AVIStreamRead's start, samples and buffer
 /// size (0 for no buffer), and what it has to give: the result, the bytes
-/// and the samples, and the offset of its data. The buffer has to start
-/// with the two bytes there, or stay as it was if no bytes were read.
-/// Panics with the reads that gave anything else.
+/// and the samples, and the offset of its data. What was read has to
+/// start with the two bytes there and end with the right byte. Those
+/// between them aren't checked. If no bytes were read, the buffer's first
+/// two have to stay as they were. Panics with the reads that gave
+/// anything else.
 fn check_avi_reads(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]]) {
     assert!(reads.len() <= 7);
     let kernel32: &[&str] = &["ExitProcess"];
@@ -15632,7 +15634,12 @@ fn check_avi_reads(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]]) {
             } else {
                 ((offset + 1) << 8) | offset
             };
+            let last = (size != 0 && bytes != 0).then(|| buffer + (bytes - 1) as u64);
             a.mov(dword_ptr(buffer), -1)?;
+            if let Some(last) = last {
+                // Not what an earlier read left there.
+                a.mov(byte_ptr(last), -1)?;
+            }
             let outs = [bytes_at as i32, samples_at as i32];
             push_args(a, &[start, samples, to, size, outs[0], outs[1]])?;
             a.push(dword_ptr(stream))?;
@@ -15647,6 +15654,11 @@ fn check_avi_reads(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]]) {
             a.movzx(ecx, word_ptr(buffer))?;
             a.xor(ecx, word)?;
             a.or(eax, ecx)?;
+            if let Some(last) = last {
+                a.movzx(ecx, byte_ptr(last))?;
+                a.xor(ecx, offset + bytes - 1)?;
+                a.or(eax, ecx)?;
+            }
             bit_if_equal(a, 1 + i as u32)?;
         }
         a.push(ebx)?;
@@ -15743,12 +15755,14 @@ fn avi_stream_read_gives_a_short_last_chunk() {
     check_avi_reads("stream_read_short_last", AUDS, avi, &reads);
 }
 
-/// Streams with any other chunk smaller than a block are read by their
-/// header: a chunk is a sample if dwSampleSize is 0, and reads end at
-/// dwLength. Windows 11's AVIFIL32 gave no data where every chunk was
-/// smaller than a block. In the one mix of sizes tried there, it gave
-/// none at the first sample after a small chunk. Empty chunks weren't
-/// tried, and Windows 98's hasn't been run.
+/// A stream is read by its header if a chunk before the last one is
+/// smaller than a block, if a chunk is empty, or if its only chunk is
+/// smaller than a block: a chunk is a sample if dwSampleSize is 0, and
+/// reads end at dwLength. Windows 11's AVIFIL32 gave no data where every
+/// chunk was smaller than a block. In the two mixes of sizes tried there,
+/// one for each block align, it gave none at the first sample after a
+/// small chunk. Empty chunks weren't tried, and Windows 98's hasn't been
+/// run.
 #[test]
 fn avi_stream_read_keeps_to_the_header_with_small_chunks() {
     let small = one_stream_avi(AUDS, [0, 0, 6], 4, &[3; 6]);
@@ -15824,6 +15838,51 @@ fn avi_stream_read_counts_from_the_streams_start() {
     let avi = one_stream_avi(AUDS, [first, 0, 6], 4, &[3; 6]);
     let reads = [[-16, 1, 16, 0, 3, 1, 0], [0, 1, 16, 0, 0, 0, 0]];
     check_avi_reads("stream_read_bad_start_small", AUDS, avi, &reads);
+}
+
+/// AVIStreamInfo's dwSampleSize is the block align in a stream read by
+/// blocks, whatever its header has, and its dwLength is the header's, as
+/// on Windows 11 (Windows 98's AVIFIL32 hasn't been run). A stream with
+/// small chunks keeps its header's dwSampleSize, as it's read by that.
+/// Windows 11 gives the block align there too.
+#[test]
+fn avi_stream_info_gives_the_sample_size_of_the_reads() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let avifil32: &[&str] = &["AVIFileInit", "AVIStreamOpenFromFileA", "AVIStreamInfoA"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("AVIFIL32.DLL", avifil32)];
+    let mut data = vec![0; 0x100];
+    data[..6].copy_from_slice(b"T.AVI\0");
+    for (size, chunk, sample) in [(0, 14, 4), (4, 14, 4), (1, 14, 4), (0, 3, 0), (1, 3, 1)] {
+        let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+            let f = |name: &str| {
+                let index = avifil32.iter().position(|n| *n == name).unwrap();
+                l.import(kernel32.len() + index)
+            };
+            let (stream, info) = (l.at(0x20), l.at(0x40));
+            a.xor(ebx, ebx)?;
+            a.call(f("AVIFileInit"))?;
+            push_args(a, &[stream as i32, l.at(0) as i32, AUDS as i32, 0, 0x20, 0])?;
+            a.call(f("AVIStreamOpenFromFileA"))?;
+            // An AVISTREAMINFOA has 140 bytes.
+            push_args(a, &[info as i32, 140])?;
+            a.push(dword_ptr(stream))?;
+            a.call(f("AVIStreamInfoA"))?;
+            a.test(eax, eax)?;
+            bit_if_equal(a, 0)?;
+            // dwLength and dwSampleSize.
+            a.cmp(dword_ptr(info + 32), 8)?;
+            bit_if_equal(a, 1)?;
+            a.cmp(dword_ptr(info + 48), sample)?;
+            bit_if_equal(a, 2)?;
+            a.push(ebx)?;
+            a.call(l.import(0))?;
+            a.int3()
+        });
+        let avi = one_stream_avi(AUDS, [0, size, 8], 4, &[chunk; 8]);
+        let test = format!("stream_info_{size}_{chunk}");
+        let code = run_family(&test, &[("T.EXE", program), ("T.AVI", avi)]);
+        assert_eq!(code, 7, "{test}: the checks that failed: {:03b}", !code & 7);
+    }
 }
 
 /// A BITMAPINFOHEADER of `bits` bits a pixel, its image size unset.

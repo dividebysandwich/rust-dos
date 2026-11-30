@@ -3,12 +3,15 @@
 Two probes of how AVIFIL32 reads AVI audio, run on 64-bit Windows 11
 (build 26200), with a 64-bit AVIFIL32. Windows 98's AVIFIL32 hasn't been
 run, and may differ. Each probe makes its own AVI files from made-up
-data, and opens no codec. Some of the `avi_stream_read_*` tests in
+data, and opens no codec. Some of the `avi_stream_read_*` tests and
+`avi_stream_info_gives_the_sample_size_of_the_reads` in
 `tests/win32/win32_tests.rs`, and some unit tests in `src/win32/vfw`,
 use values from these results. Values that aren't Windows 11's are our
 own rules or main's behaviour. No test reads these files.
 
-All hashes are SHA-256. All files here have LF line endings.
+All hashes are SHA-256. Those of the files here are for LF line endings,
+which the files have in the repository. They don't match a checkout where
+Git changes the files to CRLF.
 
 ## Sample sizes: `win11-avi-size.py`
 
@@ -63,11 +66,14 @@ Here too, the copy of the script isn't the one that ran:
 `win11-avi-reads.txt` is a short table, made from the raw output (21,427
 lines) by `win11-avi-reads-short.py`. The raw output isn't in the
 repository, but it's kept. Its SHA-256 is in the table. The table has
-each case's header values, AVIStreamInfo, AVIStreamLength and
+each case's chunks, `dwSampleSize` and `dwLength`, the values of
+AVIStreamInfo that the probe printed, AVIStreamLength and
 TimeToSample(1000), and the result of every read. It leaves out:
 
 - the process ID
 - W, U and S, the starts of the three rules that the probe compares
+- what the script checks: that each stream opened, AVIStreamInfo worked
+  and each case ended normally
 
 It can't make the raw output again. The script relies on the format of
 the raw lines, and stops if cases with the same chunks have different
@@ -78,9 +84,12 @@ with the same chunks share.
 What the table shows about the predictions:
 
 - 1 to 3, 5 and 7 held where they say something.
-- In 6, CONVENIENT from start 0 held. 0 samples didn't: it fills the
-  buffer, while CONVENIENT stops at the end of the chunk. They differ
-  where that gives more bytes.
+- In 6, CONVENIENT from start 0 held. 0 samples didn't: in the 64 KiB
+  buffer, it gives the same as 1000 samples, while CONVENIENT stops at
+  the end of the chunk. They differ where that gives more bytes. No
+  smaller buffer was tried here. The other probe's results don't show
+  if the chunk or the buffer ends that read: its buffer has the size of
+  a chunk.
 - In `small`, no start has data. In `mixed`, the starts are those of W,
   but the first sample after a chunk smaller than a block gives no bytes
   and no error. In `short last`, the starts are those of W, and the last

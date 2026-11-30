@@ -104,8 +104,9 @@ impl Stream {
     /// be shorter, if it isn't empty. Other streams are read by their
     /// header's dwSampleSize and dwLength, deliberately unlike Windows
     /// 11. It gave no data where every chunk was smaller than a block,
-    /// and none at the first sample after a small chunk in the one mix
-    /// of sizes tried there. Empty chunks weren't tried.
+    /// and none at the first sample after a small chunk in the two mixes
+    /// of sizes tried there, one for each block align. Empty chunks
+    /// weren't tried.
     pub fn block_align(&self) -> Option<u32> {
         if self.kind() != AUDIO {
             return None;
@@ -114,10 +115,13 @@ impl Stream {
             return None;
         };
         let align = u16::from_le_bytes([low, high]) as u32;
+        if align == 0 {
+            return None;
+        }
         let (last, others) = self.chunks.split_last()?;
         let last_fits = last.size >= align || (last.size > 0 && !others.is_empty());
         let fits = last_fits && others.iter().all(|c| c.size >= align);
-        (align > 0 && fits).then_some(align)
+        fits.then_some(align)
     }
 
     /// The chunk of sample `sample` (from the stream's start) and the

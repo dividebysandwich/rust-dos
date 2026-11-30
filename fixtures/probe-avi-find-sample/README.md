@@ -19,7 +19,7 @@ the main branch. The code of our FindSample stays as on main. But its
 results change for streams read by blocks whose `dwSampleSize` is 0,
 because it takes their samples as fixed-size ones.
 
-In `results.txt`, each line has a kind of search and then
+In `results.txt`, each line of a search has its kind and then
 POSITION:RESULT for each position. -1 is no sample.
 
 ## Results

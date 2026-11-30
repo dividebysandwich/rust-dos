@@ -202,7 +202,9 @@ const AVISTREAMINFOW: usize = 204;
 const AVIFILEINFOA: usize = 108;
 const AVIFILEINFOW: usize = 172;
 
-/// AVIStreamRead's AVISTREAMREAD_CONVENIENT: as many samples as fit.
+/// AVIStreamRead's AVISTREAMREAD_CONVENIENT. In a stream read by blocks,
+/// it's the rest of the chunk's blocks, or those that fit (`block_read`).
+/// In others, it's as many samples as fit, or one of variable size.
 const AVISTREAMREAD_CONVENIENT: i32 = -1;
 
 /// FindSample's flags: which way (backward without one of these), what
@@ -810,12 +812,12 @@ fn read_chunks(
 /// AVISTREAMREAD_CONVENIENT is the rest of the chunk's blocks. With no
 /// buffer, what is left doesn't limit the answer.
 ///
-/// These aren't Windows 11's: 0 samples gives nothing, where it fills
-/// the buffer. The error past the end is always AVIERR_NODATA. A last
-/// chunk shorter than a block, which it never gives, is one sample,
-/// given whole or not at all to a read that starts there. A read from
-/// before it that takes its last byte counts a last part of a block as
-/// a sample.
+/// These aren't Windows 11's: 0 samples gives nothing, where Windows 11
+/// gave all that was left, in a buffer with room for it. The error past
+/// the end is always AVIERR_NODATA. A last chunk shorter than a block,
+/// which Windows 11 never gives, is one sample, given whole or not at
+/// all to a read that starts there. A read from before it that takes its
+/// last byte counts a last part of a block as a sample.
 fn block_read(
     s: &avi::Stream,
     align: u32,
