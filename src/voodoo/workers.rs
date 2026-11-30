@@ -8,10 +8,10 @@
 //!
 //! That takes every word of the memory to be one worker's. It isn't where
 //! a triangle takes texels from a buffer drawn into, or where buffers lie
-//! over each other. Each job is compared with those before it (`order`),
-//! and the workers meet between two that share memory that way
-//! (`Job::Meet`). One that shares it with itself is drawn by one worker
-//! (`Job::Whole`), between two meetings.
+//! over each other. With two workers or more, each job is compared with
+//! those before it (`order`), and the workers meet between two that share
+//! memory that way (`Job::Meet`). One that shares it with itself is drawn
+//! by one worker (`Job::Whole`), between two meetings.
 //!
 //! Frame buffer writes that come while jobs are queued are jobs too, so
 //! they land in their turn without waiting, and so do texture data Glide
@@ -122,6 +122,14 @@ impl Job {
         self.run(|_| true, stipple, stats);
     }
 
+    /// Draw the rows the workers draw between them, for `Job::Whole`. They
+    /// leave out those above row 0, which draw nothing, and don't count
+    /// their pixels, however a job is drawn (#2485). Not in `run`: a
+    /// closure there would be a new type for each `owns`, without end.
+    fn run_whole(&self, stipple: &mut u32, stats: &mut Stats) {
+        self.run(|row| row >= 0, stipple, stats);
+    }
+
     /// Draw the rows `owns` accepts. `stipple` is the stipple register,
     /// which only a triangle drawn whole changes.
     fn run(&self, owns: impl Fn(i32) -> bool, stipple: &mut u32, stats: &mut Stats) {
@@ -180,7 +188,7 @@ impl Job {
             Job::Meet => {}
             Job::Whole(job) => {
                 if owns(0) {
-                    job.run_all(stipple, stats);
+                    job.run_whole(stipple, stats);
                 }
             }
             #[cfg(test)]
@@ -406,7 +414,12 @@ impl Pool {
             return;
         }
         let mut pending = self.pending.lock().unwrap();
-        let turn = pending.record.turn(&job);
+        // A worker alone draws every job in order, and each one's rows.
+        let turn = if self.workers == 1 && !matches!(job, Job::Bytes { .. }) {
+            Turn::Queued
+        } else {
+            pending.record.turn(&job)
+        };
         if turn != Turn::Queued {
             let batch = self.take_pending(&mut pending.jobs);
             drop(pending);

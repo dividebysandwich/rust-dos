@@ -101,13 +101,19 @@ pub(super) struct Use {
 type Uses = [Option<Use>; 2];
 
 /// The colour buffer and the auxiliary buffer `st` draws with, if it does,
-/// each with whether it is written. A fastfill reads neither. Every depth
-/// test counts as a read, "always" and "never" among them.
+/// each with whether it is written. A fastfill reads neither. A triangle
+/// reads the auxiliary buffer where its value matters: for a depth test
+/// other than "never" and "always", and as alpha planes (fbzMode bit 18)
+/// for blending. Other blending loads its value but doesn't use it
+/// (`raster`), and a Banshee always has the buffer: its address and
+/// stride can be left from earlier drawing, or unset.
 pub(super) fn buffers(st: &RasterState, reads: bool) -> [Option<(Buffer, bool)>; 2] {
-    let (color, depth) = (st.fbz_mode & 1 << 9 != 0, st.fbz_mode & 1 << 10 != 0);
+    let fbz = st.fbz_mode;
+    let (color, depth) = (fbz & 1 << 9 != 0, fbz & 1 << 10 != 0);
     let blends = reads && st.alpha_mode & 1 << 4 != 0;
-    let tests = reads && st.fbz_mode & 1 << 4 != 0;
-    let aux = st.aux.filter(|_| depth || blends || tests);
+    let alpha = blends && fbz & 1 << 18 != 0;
+    let tests = reads && fbz & 1 << 4 != 0 && (1..=6).contains(&((fbz >> 5) & 7));
+    let aux = st.aux.filter(|_| depth || alpha || tests);
     [
         (color || blends).then_some((Buffer::new(st.dest, st.stride), color)),
         aux.map(|aux| (Buffer::new(aux, st.aux_stride), depth)),
@@ -179,24 +185,17 @@ fn reach(st: &RasterState, verts: &[(f32, f32); 3]) -> i32 {
     }
 }
 
-/// Everything in a `RasterState` that `Record::triangle` looks at, other
-/// than the memory itself (`Record::memory`).
+/// What triangles with clipping use, whatever their vertices, other than
+/// the memory itself (`Record::memory`): `buffers`, the clip rectangle
+/// where clipping is on, and `units`.
 #[derive(PartialEq)]
 struct State {
-    dest: usize,
-    stride: Stride,
-    aux: Option<usize>,
-    aux_stride: Stride,
-    fbz_mode: u32,
-    alpha_mode: u32,
-    clip_left_right: u32,
-    clip_low_y_high_y: u32,
-    clip_mask: u32,
+    buffers: [Option<(Buffer, bool)>; 2],
+    clip: Option<(i32, i32, i32, i32)>,
     units: [Option<Unit>; 2],
 }
 
-/// The same for a unit that takes texels from the frame buffer's memory
-/// (`units`).
+/// Everything `texels` looks at in a unit.
 #[derive(PartialEq)]
 struct Unit {
     mask: u32,
@@ -222,15 +221,8 @@ impl State {
             hmask: t.hmask,
         };
         Self {
-            dest: st.dest,
-            stride: st.stride,
-            aux: st.aux,
-            aux_stride: st.aux_stride,
-            fbz_mode: st.fbz_mode,
-            alpha_mode: st.alpha_mode,
-            clip_left_right: st.clip_left_right,
-            clip_low_y_high_y: st.clip_low_y_high_y,
-            clip_mask: st.clip_mask,
+            buffers: buffers(st, true),
+            clip: (st.fbz_mode & 1 != 0).then(|| st.clip()),
             units: units(st).map(|t| t.map(unit)),
         }
     }
@@ -357,11 +349,8 @@ impl Record {
     /// overlaps something, and without clipping, it is the triangle's own
     /// rows.
     fn triangle(&mut self, st: &RasterState, verts: &[(f32, f32); 3], size: u64) -> Turn {
-        if self
-            .last
-            .as_ref()
-            .is_some_and(|last| *last == State::of(st))
-        {
+        let state = State::of(st);
+        if self.last.as_ref() == Some(&state) {
             return Turn::Queued;
         }
         self.last = None;
@@ -369,20 +358,19 @@ impl Record {
         for t in units(st).into_iter().flatten() {
             texels(t, |range| join(&mut self.texels, range));
         }
-        let used = buffers(st, true);
+        let used = state.buffers;
         let in_rows = |right| within_rows(used.iter().flatten().map(|u| u.0), right);
         let reach = reach(st, verts);
         if !in_rows(reach) {
             return self.alone();
         }
         let mut columns = (0, reach);
-        if st.fbz_mode & 1 != 0 {
-            let (left, right, low, high) = st.clip();
+        if let Some((left, right, low, high)) = state.clip {
             let uses = uses(used, Some((low, high)), (left, right), size);
             if !self.own(&uses) && !self.conflicts(&uses, &[]) {
                 let turn = self.add(&uses, false);
                 // Another triangle may reach further right than this one.
-                self.last = in_rows(right).then(|| State::of(st));
+                self.last = in_rows(right).then_some(state);
                 return turn;
             }
             columns.0 = left;

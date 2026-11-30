@@ -317,9 +317,11 @@ The runner has to:
   the variable out, whatever the runner's own environment has, and the
   records have null for it. The emulator then chooses its usual number
   of workers, which depends on the host and can be none. `compare.py`
-  refuses runs with different values or none, and says what each run
-  used. Its `--workers-differ` compares a run with 0 and one with the
-  default of the same program, and lets nothing else differ;
+  says what each run used. It refuses runs with different values, runs
+  with a value other than 0 and null, and a run whose record doesn't
+  have one. Its `--workers-differ` compares a run with 0 and one with
+  the default of the same program, and lets nothing else differ. Two
+  runs with the default can have used different numbers of workers;
 - fix the fonts outside deterministic mode, where `win32_fonts=auto` also
   reads the host's. There, the copy sets `liberation`, or the folder of
   the fonts that the scene uses, which is an argument;

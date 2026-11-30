@@ -934,6 +934,41 @@ fn held_back_jobs_meet_when_they_are_released() {
     }
 }
 
+#[test]
+fn one_worker_does_not_meet() {
+    let mut v = Voodoo::with_workers(Board::Voodoo3, 1);
+    for job in draw_and_read(&mut v) {
+        v.pool.submit(job);
+    }
+    v.flush();
+    assert_eq!(meetings(&v), 0);
+    for (at, value) in [row(A, GREEN), row(B_ROW_1, GREEN)].concat() {
+        assert_eq!(word(&v, at), value, "{at:X}");
+    }
+}
+
+/// A triangle that starts above row 0 counts the same pixels over its
+/// own texture, where it is drawn whole, as with the texture apart.
+#[test]
+fn a_job_drawn_whole_counts_the_same_pixels() {
+    let counted = |texture: u32| {
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 2);
+        voodoo3(&mut v, texture);
+        set(&mut v, COL_BUFFER_ADDR, A);
+        set(&mut v, FBZ_MODE, CLIP | COLOR);
+        set(&mut v, FBZ_COLOR_PATH, TEXTURED);
+        clip(&mut v, (0, 4), (0, 2));
+        triangle(&mut v, [(0.0, -8.0), (16.0, -8.0), (0.0, 8.0)]);
+        v.flush();
+        let wholes = v.pool.shared.queue.lock().unwrap().wholes;
+        (wholes, v.pool.stats())
+    };
+    let (shared, whole) = (counted(APART), counted(A));
+    assert_eq!((shared.0, whole.0), (0, 1), "jobs drawn whole");
+    assert!(shared.1.pixels_out > 0, "{:?}", shared.1);
+    assert_eq!(whole.1, shared.1);
+}
+
 /// If the workers hang, the test fails after 10 seconds.
 #[test]
 fn a_meeting_goes_on_after_a_worker_panics() {
@@ -1135,6 +1170,112 @@ fn written_ranges_are_never_smaller() {
     });
     let row_1 = (a + 1280, a + 2560);
     check_range(buffers[0].1, (a + 1284, a + 1292), row_1);
+}
+
+/// The auxiliary buffer counts where a triangle writes it or needs its
+/// value.
+#[test]
+fn a_depth_buffer_counts_only_where_it_is_used() {
+    const BLEND: u32 = 1 << 4;
+    const ALPHA_PLANES: u32 = 1 << 18;
+    const TEST: u32 = 1 << 4;
+    const LESS: u32 = 1 << 5;
+    let aux = |fbz: u32, alpha: u32| {
+        let job = untextured(
+            |v| set(v, AUX_BUFFER_ADDR, APART),
+            |st| (st.fbz_mode, st.alpha_mode) = (COLOR | fbz, alpha),
+        );
+        let Job::Triangle { st, .. } = &job else {
+            unreachable!()
+        };
+        order::buffers(st, true)[1]
+    };
+    let used = |written| Some((linear(APART, 640), written));
+    for (fbz, alpha, expect) in [
+        (0, 0, None),
+        (LESS, 0, None),
+        (ALPHA_PLANES, 0, None),
+        (0, BLEND, None),
+        // "Never" and "always".
+        (TEST, BLEND, None),
+        (DEPTH_ALWAYS, BLEND, None),
+        (ALPHA_PLANES, BLEND, used(false)),
+        (DEPTH, 0, used(true)),
+        (DEPTH_ALWAYS | DEPTH, BLEND, used(true)),
+    ] {
+        assert_eq!(aux(fbz, alpha), expect, "{fbz:X}, {alpha:X}");
+    }
+    for function in 1..7u32 {
+        assert_eq!(aux(TEST | function << 5, 0), used(false), "{function}");
+    }
+}
+
+/// A triangle isn't looked at where the one before it had the same state,
+/// and is where anything its ranges come from has changed. The record is
+/// emptied between them, and stays empty where the second isn't looked
+/// at.
+#[test]
+fn a_changed_state_is_looked_at() {
+    type Change<'a> = &'a dyn Fn(&mut RasterState);
+    fn unit(st: &mut RasterState) -> &mut TmuRaster {
+        st.tmu[0].as_mut().unwrap()
+    }
+    let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
+    voodoo3(&mut v, 0x70_0000);
+    set(&mut v, COL_BUFFER_ADDR, A);
+    set(&mut v, AUX_BUFFER_ADDR, B);
+    set(&mut v, FBZ_MODE, CLIP | COLOR | DEPTH);
+    set(&mut v, FBZ_COLOR_PATH, TEXTURED);
+    clip(&mut v, (4, 8), (1, 2));
+    let Job::Triangle { st, p, verts, .. } = job(&mut v, 1, 0, 1) else {
+        unreachable!()
+    };
+    let turn = |record: &mut Record, change: &dyn Fn(&mut RasterState)| {
+        let mut st = st.clone();
+        change(&mut st);
+        let job = Job::Triangle {
+            st,
+            p,
+            verts,
+            texcount: 1,
+        };
+        assert_eq!(record.turn(&job), Turn::Queued);
+    };
+    let looked_at = |change: &dyn Fn(&mut RasterState)| {
+        let mut record = Record::default();
+        turn(&mut record, &|_| ());
+        record.buffers.clear();
+        record.textures.clear();
+        turn(&mut record, change);
+        !record.buffers.is_empty()
+    };
+    assert!(!looked_at(&|_| ()), "the same state");
+    assert!(!looked_at(&|st| st.fbz_mode ^= 1 << 8), "dithering");
+
+    let changes: [(&str, Change); 19] = [
+        ("dest", &|st| st.dest += 0x1000),
+        ("stride", &|st| st.stride = Stride::linear(320)),
+        ("aux", &|st| st.aux = Some(APART as usize / 2)),
+        ("aux_stride", &|st| st.aux_stride = Stride::linear(320)),
+        ("colour writes", &|st| st.fbz_mode ^= COLOR),
+        ("depth writes", &|st| st.fbz_mode ^= DEPTH),
+        ("clipping", &|st| st.fbz_mode ^= CLIP),
+        ("left", &|st| st.clip_left_right = 8),
+        ("right", &|st| st.clip_left_right = 4 << 16 | 16),
+        ("low", &|st| st.clip_low_y_high_y = 2),
+        ("high", &|st| st.clip_low_y_high_y = 1 << 16 | 4),
+        ("mask", &|st| unit(st).mask = 0x7F_FFFF),
+        ("mode", &|st| unit(st).mode = 0),
+        ("lodmin", &|st| unit(st).lodmin = 0x100),
+        ("lodmax", &|st| unit(st).lodmax = 0x100),
+        ("lodmask", &|st| unit(st).lodmask ^= 1),
+        ("lodoffset", &|st| unit(st).lodoffset[0] = APART),
+        ("wmask", &|st| unit(st).wmask = 127),
+        ("hmask", &|st| unit(st).hmask = 127),
+    ];
+    for (name, change) in changes {
+        assert!(looked_at(change), "{name}");
+    }
 }
 
 /// Frame buffer writes to another buffer send those collected so far, to
