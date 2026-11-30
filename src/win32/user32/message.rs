@@ -701,10 +701,10 @@ pub fn thread_alive(win32: &crate::win32::Win32, tid: u32) -> bool {
 }
 
 /// The queue of the thread `tid`, which sent a message, for the reply or
-/// the callback's result: None once the thread has ended, since nothing
-/// would take the result, and the queue would stay for good. A living
-/// thread may have no queue yet (SendMessageCallbackA makes none for its
-/// sender), and gets one.
+/// the callback's result. None once the thread has ended: its queue went
+/// with it (`thread_ended`), and nothing would take the result from a new
+/// one. A living thread may have no queue yet (SendMessageCallbackA makes
+/// none for its sender), and gets one.
 fn sender_queue(win32: &mut crate::win32::Win32, tid: u32) -> Option<&mut Queue> {
     thread_alive(win32, tid).then(|| win32.user.queue_mut(tid))
 }
@@ -734,26 +734,25 @@ fn resume_wait(
     ))
 }
 
-/// The thread `tid` ended, or its queue is about to go
-/// (`forget_windows`), which comes first when a Win16 task ends by
-/// itself and isn't the last one: the messages other threads sent it and
-/// wait for the reply of get 0, so that they don't wait for ever, those
-/// it was handling as well as those it hadn't taken. They leave the
-/// queue, so a second call doesn't answer them again.
+/// The thread `tid` ended, or its windows went (`forget_windows`), which
+/// comes first when a Win16 task ends by itself and isn't the last one:
+/// its queue goes, and the messages other threads sent it and wait for
+/// the reply of get 0, so that they don't wait for ever, those it was
+/// handling as well as those it hadn't taken. They go with the queue, so
+/// a second call doesn't answer them again. Left for the process's end,
+/// the queue could stay after it: CreateThread gives an ended thread's
+/// place in the process's list to a new thread, and the process's end
+/// finds only the threads in the list.
 pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
-    let state = &mut win32.user;
-    let Some(q) = state.queues.iter_mut().find(|q| q.tid == tid) else {
+    let queues = &mut win32.user.queues;
+    let Some(i) = queues.iter().position(|q| q.tid == tid) else {
         return;
     };
-    let handled = q.in_send.drain(..).flatten();
-    let pending: Vec<(u32, u32)> = handled
-        .chain(q.sent.drain(..))
-        .filter(Sent::awaited)
-        .map(|s| (s.from, s.id))
-        .collect();
-    for (from, id) in pending {
-        if let Some(q) = sender_queue(win32, from) {
-            q.replies.push((id, 0));
+    let ended = queues.remove(i);
+    let handled = ended.in_send.into_iter().flatten();
+    for sent in handled.chain(ended.sent).filter(Sent::awaited) {
+        if let Some(q) = sender_queue(win32, sent.from) {
+            q.replies.push((sent.id, 0));
         }
     }
 }
@@ -2708,9 +2707,24 @@ pub(crate) mod tests {
         user(&mut cpu).queue_mut(me).sent.push_back(sent(2));
         assert!(handle_sent(&mut cpu, 1).is_some());
         thread_ended(&mut cpu.bus.win32, me);
-        assert!(user(&mut cpu).queue_mut(me).in_send.is_empty());
+        assert!(!has_queue(&cpu, me));
         let replies = &user(&mut cpu).queue_mut(7).replies;
         assert_eq!(replies, &vec![(1, 9), (2, 0)]);
+    }
+
+    /// A thread's queue goes when the thread ends, while its process goes
+    /// on. By the process's end a new thread may have its place in the
+    /// process's list, and nothing would remove the queue.
+    #[test]
+    fn the_queue_of_a_thread_that_ends_goes() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 7]);
+        for tid in [1, 7] {
+            user(&mut cpu).queue_mut(tid);
+        }
+        thread::end(&mut cpu.bus.win32, 0, 1, 0);
+        assert!(!has_queue(&cpu, 7));
+        assert!(has_queue(&cpu, 1));
     }
 
     /// The ways a reply or a callback's result gets to the sender.
@@ -2803,28 +2817,48 @@ pub(crate) mod tests {
 
     /// Control: a thread that hasn't ended gets the reply, or the
     /// callback's result, though it has no queue yet. SendMessageCallbackA
-    /// makes none for its sender.
+    /// makes none for its sender. The thread may be ready, wait (as one
+    /// that waits for the reply does), be suspended, or be in a process
+    /// other than the receiver's.
     #[test]
     fn a_reply_to_a_living_thread_without_a_queue_arrives() {
+        let senders: [(&str, fn(&mut Cpu)); 4] = [
+            ("ready", |_| {}),
+            ("waiting", |cpu| set_waiting(cpu, 7, true)),
+            ("suspended", |cpu| {
+                cpu.bus.win32.processes[0].threads[1].suspended = 1;
+            }),
+            ("in another process", |cpu| {
+                let processes = &mut cpu.bus.win32.processes;
+                let threads = processes[0].threads.split_off(1);
+                processes.push(crate::win32::Process {
+                    id: 0x51,
+                    threads,
+                    ..Default::default()
+                });
+            }),
+        ];
         for route in ROUTES {
-            let mut cpu = reply_by(route, |_| {});
-            assert!(has_queue(&cpu, 7), "{route:?}");
-            let q = user(&mut cpu).queue_mut(7);
-            if let Route::Callback = route {
-                let got: Vec<_> = q
-                    .callbacks
-                    .iter()
-                    .map(|c| (c.proc, c.data, c.result))
-                    .collect();
-                assert_eq!(got, [(0x1000, 0x2000, 5)]);
-                assert!(q.replies.is_empty());
-                assert_eq!(q.changed & QS_SENDMESSAGE, QS_SENDMESSAGE);
-            } else {
-                let result = match route {
-                    Route::EndsHandling | Route::EndsBefore => 0,
-                    _ => 5,
-                };
-                assert_eq!(q.replies, [(3, result)], "{route:?}");
+            for (sender, before) in senders {
+                let mut cpu = reply_by(route, before);
+                assert!(has_queue(&cpu, 7), "{route:?}, {sender}");
+                let q = user(&mut cpu).queue_mut(7);
+                if let Route::Callback = route {
+                    let got: Vec<_> = q
+                        .callbacks
+                        .iter()
+                        .map(|c| (c.proc, c.data, c.result))
+                        .collect();
+                    assert_eq!(got, [(0x1000, 0x2000, 5)], "{sender}");
+                    assert!(q.replies.is_empty(), "{sender}");
+                    assert_eq!(q.changed & QS_SENDMESSAGE, QS_SENDMESSAGE, "{sender}");
+                } else {
+                    let result = match route {
+                        Route::EndsHandling | Route::EndsBefore => 0,
+                        _ => 5,
+                    };
+                    assert_eq!(q.replies, [(3, result)], "{route:?}, {sender}");
+                }
             }
         }
     }
@@ -2967,6 +3001,7 @@ pub(crate) mod tests {
     #[test]
     fn a_cross_thread_callback_message_is_in_send() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 7]);
         let me = current_tid(&cpu);
         let sent = Sent {
             id: 1,
