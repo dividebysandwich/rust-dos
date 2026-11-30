@@ -26,7 +26,11 @@
      "video.name",
      "video.voodoo.triangles",
      "activity.flips",
+     "audio.cd",
      "program"
+    ],
+    "/api/win32/ddraw": [
+     "mode"
     ]
    }
   }
