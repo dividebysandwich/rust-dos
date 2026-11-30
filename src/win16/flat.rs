@@ -1953,6 +1953,14 @@ fn call_target(
     run.gpr[EDX] = target;
     cpu.bus.win32.processes[p].threads[t].ctx = run;
     crate::win32::thread::end_wait(&mut cpu.bus.win32, (p, t), 0);
+    let caller = request.tid;
+    cpu.bus.log_limited(("sl01 call", target), || {
+        format!(
+            "[W16] 16-bit code calls the 32-bit target {} at {:08X} of process {:X}, \
+             on its thread {:X}",
+            n, target, pid, caller
+        )
+    });
     cpu.bus.win32.win16.clients[c].current = None;
     cpu.bus.win32.win16.backs.push(Back {
         client: tid,
@@ -2008,6 +2016,9 @@ pub fn win16_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         .and_then(|p| p.current_thread())
         .map_or(0, |t| t.id);
     let value = (cpu.edx() & 0xFFFF) << 16 | cpu.eax() & 0xFFFF;
+    // The thread goes on from the context it waited with, so what the
+    // target took off the stack past its return address doesn't matter.
+    // GeoSafari Animals' targets leave with a plain `ret`.
     let backs = &mut cpu.bus.win32.win16.backs;
     let Some(i) = backs.iter().rposition(|b| b.tid == tid && !b.done) else {
         crate::win32::fatal(
@@ -2035,6 +2046,17 @@ pub fn win16_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     crate::win32::system::load_context(cpu, &ctx);
     crate::win32::thread::block(cpu, Wait::default());
     None
+}
+
+/// KERNEL32's K32Thk1632Prolog and K32Thk1632Epilog, which the thunk
+/// compiler's 32-bit code calls before and after a 16-bit to 32-bit
+/// thunk's target, with no arguments. What they do on Windows 98 wasn't
+/// measured (they are thought to let the Win16 lock go for the target
+/// and take it back). Our own rule: the built-in Windows runs the target
+/// on the Win32 thread, which holds no Win16 lock, so they change
+/// nothing, EAX included.
+pub fn k32_thk1632(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(cpu.eax())
 }
 
 /// The Win32 thread `tid` ended: a target 16-bit code called on it that
