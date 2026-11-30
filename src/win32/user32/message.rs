@@ -2313,6 +2313,32 @@ pub(crate) mod tests {
         take_message(cpu, tid, Filter::default(), true).map(|(m, _)| (m.message, m.lparam))
     }
 
+    /// A hook's DLL that waits to go isn't a hook: none would run, and a
+    /// mouse message gets no scratch space for one. The message is off
+    /// the queue by then, and a page missing there would lose it.
+    #[test]
+    fn a_hooks_dll_that_waits_to_go_is_no_hook() {
+        use super::super::hook::{self, HookModule};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let module = HookModule {
+            pid: super::super::current_pid(&cpu),
+            path: "C:\\HOOK.DLL".into(),
+            base: 0x1000_0000,
+        };
+        user(&mut cpu).hook_modules.push(module);
+        let has = |kind: &i32| hook::has(&cpu, *kind as u32);
+        let kinds: Vec<i32> = (-1..=12).filter(has).collect();
+        assert_eq!(kinds, [0; 0]);
+        let mut t = Task::default();
+        let m = Msg {
+            message: WM_MOUSEMOVE,
+            ..Msg::default()
+        };
+        assert_eq!(input_hook(&mut cpu, &mut t, &m), None);
+        assert_eq!(t.scratch, 0);
+    }
+
     /// A WS_EX_TRANSPARENT child gets WM_PAINT after the siblings beneath
     /// it that need painting, and before none above it; a child without
     /// the style goes first, from the top of the z-order. InstallShield

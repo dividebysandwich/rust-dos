@@ -22,6 +22,8 @@ const DONT_RESOLVE_DLL_REFERENCES: u32 = 1;
 const WH_MSGFILTER: u32 = u32::MAX;
 const WH_GETMESSAGE: u32 = 3;
 const PM_REMOVE: u32 = 1;
+const WM_MOUSEMOVE: u32 = 0x200;
+const WS_POPUP_VISIBLE: u32 = 0x9000_0000;
 const PAGE_READWRITE: u32 = 4;
 const FILE_MAP_ALL_ACCESS: u32 = 0xF_001F;
 const MEM_RESERVE: u32 = 0x2000;
@@ -129,9 +131,12 @@ const KERNEL32: &[&str] = &[
 ];
 const USER32: &[&str] = &[
     "CallMsgFilterA",
+    "CreateWindowExA",
     "GetMessageA",
     "PeekMessageA",
     "PostThreadMessageA",
+    "SetCapture",
+    "SetCursorPos",
     "SetWindowsHookExA",
     "UnhookWindowsHookEx",
 ];
@@ -171,6 +176,8 @@ const DROPPER: u32 = 0x230;
 const CRT: u32 = 0x240; // three names
 const MSVCRT: u32 = 0x250;
 const CRT_OVER: u32 = 0x260;
+const MOUSER: u32 = 0x270; // a name, and a class's
+const STATIC: u32 = 0x280;
 const STARTUP: u32 = 0x100;
 const INFO: u32 = 0x150; // the process, the thread and their ids
 
@@ -178,7 +185,7 @@ const INFO: u32 = 0x150; // the process, the thread and their ids
 /// the mapping made, and the mapping's view at `VIEW`.
 fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Asm) -> Vec<u8> {
     let mut data = vec![0u8; 0x300];
-    let names: [(u32, &[u8]); 23] = [
+    let names: [(u32, &[u8]); 25] = [
         (READY, b"ready\0"),
         (GO, b"go\0"),
         (SHARED, b"shared\0"),
@@ -202,6 +209,8 @@ fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Asm) -> Vec<u8> {
         (CRT, b"CRT.DLL\0"),
         (MSVCRT, b"MSVCRT.DLL\0"),
         (CRT_OVER, b"CRTOVER.EXE\0"),
+        (MOUSER, b"MOUSER.EXE\0"),
+        (STATIC, b"STATIC\0"),
     ];
     for (offset, name) in names {
         data[offset as usize..][..name.len()].copy_from_slice(name);
@@ -670,6 +679,79 @@ fn worker() -> Vec<u8> {
     })
 }
 
+/// MOUSER.EXE: its second thread, whose window has the mouse, says in
+/// the mapping what its id is, and gets a message, whose hook has
+/// HOOK.DLL loaded. Then it says so and waits until it may go on. It
+/// moves the mouse, and takes that message with 12 bytes of its stack's
+/// committed part left once the function is called. The stack can still
+/// grow. Then it sends itself a message. Of the bits above, it exits with
+/// HOOKED, LOADED for before it takes the mouse's message, UNHOOKED if it
+/// got that message, and STAYED for after its own.
+fn mouser() -> Vec<u8> {
+    program(|a, l| {
+        let mut create = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(create)?;
+        a.xor(ebx, ebx)?;
+        let window = [
+            Is(0),
+            At(STATIC),
+            Is(0),
+            Is(WS_POPUP_VISIBLE),
+            Is(0),
+            Is(0),
+            Is(100),
+            Is(100),
+            Is(0),
+            Is(0),
+            Is(0),
+            Is(0),
+        ];
+        l.call(a, "CreateWindowExA", &window)?;
+        a.push(eax)?;
+        l.call(a, "SetCapture", &[])?;
+        l.call(a, "PeekMessageA", &[At(MSG), Is(0), Is(0), Is(0), Is(0)])?;
+        l.call(a, "GetCurrentThreadId", &[])?;
+        a.mov(ecx, l.var(VIEW))?;
+        a.mov(dword_ptr(ecx), eax)?;
+        l.call(a, "SetEvent", &[In(READY_EVENT)])?;
+        let get = [At(MSG), Is(0), Is(WM_LEAVE), Is(WM_LEAVE)];
+        l.call(a, "GetMessageA", &get)?;
+        a.cmp(l.var(MSG + 8), 0x101)?;
+        check(a, HOOKED)?;
+        l.call(a, "SetEvent", &[In(READY_EVENT)])?;
+        l.call(a, "WaitForSingleObject", &[In(GO_EVENT), Is(INFINITE)])?;
+        loaded(a, l, LOADED)?;
+        l.call(a, "SetCursorPos", &[Is(50), Is(50)])?;
+        // The TIB's stack limit, and the five arguments and the return
+        // address above those 12 bytes.
+        a.mov(edi, esp)?;
+        a.mov(eax, dword_ptr(8u64).fs())?;
+        a.lea(esp, dword_ptr(eax + 12 + 24))?;
+        let peek = [
+            At(MSG),
+            Is(0),
+            Is(WM_MOUSEMOVE),
+            Is(WM_MOUSEMOVE),
+            Is(PM_REMOVE),
+        ];
+        l.call(a, "PeekMessageA", &peek)?;
+        a.mov(esp, edi)?;
+        a.cmp(eax, 1)?;
+        check(a, UNHOOKED)?;
+        post_itself(a, l)?;
+        loaded(a, l, STAYED)?;
+        a.push(ebx)?;
+        l.call(a, "ExitProcess", &[])?;
+        a.set_label(&mut create)?;
+        l.call(a, "CreateThread", &[Is(0), Is(0)])?;
+        a.mov(l.var(THREAD), eax)?;
+        l.call(a, "WaitForSingleObject", &[In(THREAD), Is(INFINITE)])
+    })
+}
+
 /// JUMPER.EXE: it gets a message, whose hook's procedure jumps back into
 /// it. Then it has the system call a DLL's entry point, so that the call
 /// it left is seen to be gone, and asks for other hooks. Of the bits
@@ -884,6 +966,7 @@ fn run_batches(test: &str, program: Vec<u8>, dll: Vec<u8>, reload: bool) -> u32 
         ("SETTER.EXE", setter()),
         ("WORKER.EXE", worker()),
         ("JUMPER.EXE", jumper()),
+        ("MOUSER.EXE", mouser()),
         ("FREER.EXE", freer()),
         ("KEEPER.EXE", keeper()),
         ("OVER.EXE", over(PLAIN, WINMM)),
@@ -1244,6 +1327,30 @@ fn a_procedure_that_jumps_out_lets_its_dll_go() {
         exit_as_child(a, l)
     });
     assert_eq!(run("jumps_out", t), LOADED);
+}
+
+/// A thread with no hook gets its mouse message while a hook's DLL waits
+/// to go from its process, though there is no room on the stack for what
+/// a mouse hook gets. The DLL goes later.
+#[test]
+fn a_mouse_message_is_not_lost_while_a_hooks_dll_waits_to_go() {
+    let t = program(|a, l| {
+        find_proc(a, l, DLL)?;
+        start(a, l, MOUSER)?;
+        l.call(a, "WaitForSingleObject", &[In(READY_EVENT), Is(INFINITE)])?;
+        a.mov(eax, l.var(VIEW))?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.mov(l.var(TID), eax)?;
+        let hook = [Is(WH_GETMESSAGE), In(ADDRESS), In(MODULE), In(TID)];
+        l.call(a, "SetWindowsHookExA", &hook)?;
+        a.mov(l.var(HOOK), eax)?;
+        let post = [In(TID), Is(WM_LEAVE), Is(0), In(HOOK)];
+        l.call(a, "PostThreadMessageA", &post)?;
+        l.call(a, "WaitForSingleObject", &[In(READY_EVENT), Is(INFINITE)])?;
+        l.call(a, "UnhookWindowsHookEx", &[In(HOOK)])?;
+        exit_as_child(a, l)
+    });
+    assert_eq!(run("mouse_message", t), HOOKED | LOADED | UNHOOKED);
 }
 
 /// The DLL stays between a hook's calls, and the hooked process can end
