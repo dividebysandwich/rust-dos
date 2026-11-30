@@ -6655,7 +6655,7 @@ fn split_offsets(toadforce: bool) -> Vec<OffsetGroup> {
         // 32766.50002 is rounded to 32767.
         groups.push(one([-0.4, 1.0], flat(-256.0, 2)));
         groups.push(one([-0.4, 2.0], flat(-256.0, 3)));
-        // 33022.883 and 0.6 are rounded to 33023, with a bias of -1
+        // 33022.898 and 0.6 are rounded to 33023, with a bias of -1
         // and of 0.
         groups.push(one([0.0, -0.4], flat(65383.0, 0)));
         groups.push(one([0.0, 0.6], flat(65383.0, 1)));

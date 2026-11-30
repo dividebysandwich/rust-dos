@@ -1594,29 +1594,35 @@ depth test's range and table fog go by z without the offset.
 
 The built-in Windows draws OpenGL's polygons with these. OpenGL's offset
 is m * factor + r * units, where the units needn't be whole (OpenGL 1.3,
-section 3.5.5). Its r, the smallest difference between two depths that
-is certain to keep them apart, is a step of the 16-bit depth buffer
-here. The factor and the units are limited only to finite numbers: an
+section 3.5.5). The formula's r is the smallest difference between two
+depths that is certain to keep them apart. A step of the 16-bit depth
+buffer is used for it here, which doesn't always keep them apart
+(below). The factor and the units are limited only to finite numbers: an
 infinite one is the largest number of its sign, and one that is no
 number is 0. Nothing rounds the units. A device's bias holds whole units
 of -32768 to 32767. Where it holds them and the card transforms the
 vertices, the card gets the factor and the units as the two states. The
 processor transforms polygons with other units. Screen vertices have
 their offset as below, on a 3dfx card too, whose own bias has the steps
-added after its depth is cut, and the card's state 175 is then 0. Their
-m is that of the largest triangle of the polygon left after the planes
-cut it, before any of it is drawn as lines or points. There are three
-cases, in all of which a vertex's depth is limited to 0 to 1:
+added after its depth is cut, and the card's state 175 is then 0.
+
+A quad, or a polygon with more than three corners, is drawn as
+triangles, and each has its own m, which section 3.5.5 allows. With
+screen vertices, the planes can leave more than one triangle of it. Its
+m is then that of the largest, before any of it is drawn as lines or
+points. There are three cases. Where the vertices get a part of the
+offset, their depth is limited to 0 to 1 after that:
 
 - Where the bias holds the units, and the factor and the units have the
   same sign or one is 0, each vertex gets the factor times m, and the
-  bias is the units.
-- For other units whose floor the bias holds, each polygon has its own
-  bias: the floor of the whole offset. Its vertices get the rest, but at
-  most 127/128 of a step. If the floor is below 0 and the rest would
-  move a vertex past 1, the bias is a step more, and the vertices get
-  the rest less a step. If the bias doesn't hold the floor, the last
-  case is for this polygon. On the card, another bias ends a `DRAW`.
+  bias is the units. With a factor of 0, the vertices get no part.
+- For other units whose floor the bias holds, each triangle, or what the
+  planes leave of it, has its own bias: the floor of the whole offset.
+  Its vertices get the rest, but at most 127/128 of a step. If the floor
+  is below 0 and the rest would move a vertex past 1, the bias is a step
+  more, and the vertices get the rest less a step. If the bias doesn't
+  hold the floor, the last case is for this triangle. On the card,
+  another bias ends a `DRAW`, so a quad can take two.
 - For the rest, each vertex gets the whole offset, and the bias is 0.
 
 The second case takes the units' floor off before it adds the factor's
@@ -1675,6 +1681,29 @@ These differ from OpenGL's formula, as far as is known:
   apart from the limit of 127/128, which can add up to 1/128 of a step
   to the distance. No such distance is known for slopes or for drawing
   with OpenGL.
+- A narrow triangle's m can be far from that of its exact positions, and
+  no bound is claimed. Where the card transforms and draws in software,
+  m is that of the positions rounded to 1/256 of a pixel, as the
+  triangle is drawn. Corners at x of 10 + 127.5/256, 10 + 129/256 and
+  10 + 127.5/256 again are 1.5/256 of a pixel apart, and are drawn 1/256
+  apart. If only x changes the depth, m is 1.5 times the exact one. Then
+  with a slope of 1 step a pixel, a factor of 4 and -4 units, the
+  formula and the older rule move nothing, and this moves the triangle 2
+  steps farther. A triangle the planes cut, or drawn with a coordinate
+  set in use whose `WRAP` state isn't 0, has the m of its corners before
+  they are rounded like this. For screen vertices, m comes from their
+  `f32` positions, and for a triangle the planes cut, from the part that
+  is left.
+- OpenGL has a polygon mode for each face (section 3.5.4). Here,
+  `glPolygonMode` sets one mode for both, that of the last call, and the
+  offset goes by that mode's switch. With different modes for the two
+  faces, a polygon can be drawn in the other face's mode and go by the
+  wrong switch. The older rule went by the fill switch alone and can be
+  nearer. For example, the front is set to fill and then the back to
+  lines, only the fill switch is on, the factor is 0 and the units are
+  -2. A flat polygon that faces the front is drawn as lines. The formula
+  and, on a 3dfx card, the older rule move it 2 steps nearer, and this
+  doesn't move it.
 - A card's fixed-point or float interpolation of screen vertices can
   also change a stored depth, sometimes the wrong way, in every case. No
   bound is claimed.
