@@ -50,7 +50,7 @@ pub const SYSTEM_HEAP_SAVED: u16 = 79;
 
 /// The W32 section's version that added the ranges of one block each
 /// (`Heap::adopt`): a heap of an older state has none.
-pub const ALONE_SAVED: u16 = 124;
+pub const ALONE_SAVED: u16 = 127;
 
 /// A process's system heap, once it has one (`Heap::create_shared`).
 pub type SystemHeap = crate::savestate::Since<SYSTEM_HEAP_SAVED, Option<Heap>>;
