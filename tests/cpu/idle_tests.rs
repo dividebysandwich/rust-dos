@@ -12,7 +12,7 @@ use chrono::NaiveDate;
 use dyndiff::lockstep;
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu};
-use rust_dos::idle::IdleStats;
+use rust_dos::idle::{HeadStats, IdleStats};
 use rust_dos::keyboard::PcKey;
 use std::fs;
 use std::path::Path;
@@ -633,7 +633,12 @@ fn pm_wait(
         a.jmp(eax)
     });
     load_pm_after(rig);
-    // As `pmrig::to_ring3`, with IOPL 3.
+    load_to_ring3(rig);
+}
+
+/// Load the code that goes to level 3, as `pmrig::to_ring3` does, but with
+/// IOPL 3.
+fn load_to_ring3(rig: &mut pmrig::Rig) {
     let code = pmrig::asm32(pmrig::CODE, |a| {
         a.push(pmrig::DATA32_R3 as u32)?;
         a.push(pmrig::STACK3_TOP)?;
@@ -957,6 +962,91 @@ fn a_pit_count_in_a_descriptor_is_not_skipped_past_what_it_finds() {
 #[test]
 fn a_pit_count_beside_a_segment_load_is_skipped() {
     leak_and_control(false, time_in_a_descriptor);
+}
+
+/// The OUT that latches the PIT's count in the loop below, its first
+/// instruction.
+const PM_LATCH: u32 = pmrig::RING3 + 0x100;
+
+/// A loop at level 3 that reads the PIT's count, keeps its high byte in
+/// plain RAM, and passes that byte (or 5) through a call gate, which
+/// copies it to the level 0 stack. The routine takes it from there, writes
+/// over the copy, and compares it with 80h: if they are the same, it sets
+/// the mark and counts the pass. The 64 latches that arm the loop are its
+/// own.
+fn time_through_a_call_gate(rig: &mut pmrig::Rig, leaks: bool) {
+    use pmrig::{CALL_GATE32, CODE32, DATA32_R3, FREE, HANDLERS};
+    rig.set_gdt(FREE, pmrig::gate_desc(CODE32, HANDLERS, CALL_GATE32, 3, 1));
+    let code = pmrig::asm32(HANDLERS, |a| {
+        let mut on = a.create_label();
+        // EIP and CS are below the parameter.
+        a.mov(ebx, dword_ptr(esp + 8))?;
+        a.mov(dword_ptr(esp + 8), 0u32)?;
+        a.cmp(ebx, 0x80)?;
+        a.jne(on)?;
+        a.mov(dword_ptr(PM_MARK), 1u32)?;
+        a.inc(dword_ptr(PM_COUNT))?;
+        a.set_label(&mut on)?;
+        a.xor(ebx, ebx)?;
+        a.retf_1(4)
+    });
+    rig.load(HANDLERS, &code);
+    rig.ring3(|a| {
+        a.mov(ax, DATA32_R3 as u32)?;
+        a.mov(ds, ax)?;
+        a.mov(es, ax)?;
+        pit(a, 0)?;
+        a.mov(ecx, PM_LATCH)?;
+        a.xor(eax, eax)?;
+        a.jmp(ecx)
+    });
+    let code = pmrig::asm32(PM_LATCH, |a| {
+        let mut wait = a.create_label();
+        a.set_label(&mut wait)?;
+        a.out(0x43, al)?;
+        a.in_(al, 0x40)?;
+        a.in_(al, 0x40)?;
+        a.mov(byte_ptr(pmrig::DATA + 8), al)?;
+        if leaks {
+            a.push(eax)?;
+        } else {
+            a.push(5u32)?;
+        }
+        a.xor(eax, eax)?;
+        a.call_far(FREE | 3, 0)?;
+        a.jmp(wait)
+    });
+    rig.load(PM_LATCH, &code);
+    load_to_ring3(rig);
+}
+
+/// As `leak_and_control`, for the loop above, whose result has to be a
+/// time proof's. A time proof's head is the OUT that latches the count.
+/// Any other proof there becomes a time proof at that OUT, so only a time
+/// proof can come to a result at it.
+fn time_leak_and_control(leaks: bool) {
+    let latch = |h: &&HeadStats| {
+        h.pe && (h.cs, h.eip) == (pmrig::CODE32_R3, PM_LATCH) && h.proofs + h.failures > 0
+    };
+    on_each_core(
+        |core| compare_pm(core, leaks, |rig| time_through_a_call_gate(rig, leaks)),
+        |stats| match stats.heads.iter().find(latch) {
+            None => Some("no time proof came to a result"),
+            Some(h) => (!leaks && (h.proofs == 0 || stats.skipped == 0)).then_some("not skipped"),
+        },
+    );
+}
+
+#[test]
+fn a_pit_count_passed_through_a_call_gate_is_not_skipped_past_what_it_finds() {
+    // `PM_COUNT` counts the passes that find the byte, so any of them
+    // that is skipped shows.
+    time_leak_and_control(true);
+}
+
+#[test]
+fn a_pit_count_beside_a_call_gate_with_a_parameter_is_skipped() {
+    time_leak_and_control(false);
 }
 
 #[test]
