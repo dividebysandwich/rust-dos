@@ -38,7 +38,7 @@ fits what you want to play.
 | Page | What it covers |
 |---|---|
 | [building.md](building.md) | Building Rust-DOS, its browser version and its libretro core; running the tests |
-| [cargo-targets.md](cargo-targets.md) | The reasons for AGENTS.md's rules on building several worktrees on one machine: target directories, the touch, and `-j`. Also how to check cargo's output with `tools/build_origin.py` |
+| [cargo-targets.md](cargo-targets.md) | The reasons for AGENTS.md's rules on building several worktrees on one machine (target directories, the touch and `-j`), how to check cargo's output with `tools/build_origin.py`, and the check before a build starts beside others |
 | [llm-debugging.md](llm-debugging.md) | Driving the emulator through its debug server, for scripts and AI agents |
 | [outside-code.md](outside-code.md) | How coding agents get approval to run other people's code, and how they run it |
 | [profiling.md](profiling.md) | Finding where the emulator's time goes |
