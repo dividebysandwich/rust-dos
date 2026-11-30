@@ -31,7 +31,9 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
-use crate::win32::loader::{ATTACHED, BUILTIN, DETACHED, LOAD_WITH_ALTERED_SEARCH_PATH, UNRESOLVED};
+use crate::win32::loader::{
+    ATTACHED, BUILTIN, DETACHED, LOAD_WITH_ALTERED_SEARCH_PATH, UNRESOLVED,
+};
 use crate::win32::task::{self, Next, Task};
 use crate::win32::{Process, stubs};
 
@@ -157,20 +159,6 @@ const H_FIRST: usize = 5;
 const H_MODULE: usize = 6;
 const H_RESULT: usize = 7;
 
-/// The longest path of a hook's DLL with its NUL, the call's scratch
-/// space when it may have to load one.
-const MAX_PATH: u32 = 260;
-
-/// The scratch space of a call of a hook of `kind`.
-fn scratch(cpu: &Cpu, kind: i32) -> u32 {
-    let hooks = &cpu.bus.win32.user.hooks;
-    let list = chain(cpu, kind);
-    let foreign = hooks
-        .iter()
-        .any(|h| !h.module.is_empty() && list.contains(&h.handle));
-    if foreign { MAX_PATH } else { 0 }
-}
-
 /// CallHooks(kind, code, wParam, lParam): USER's own function, which calls
 /// the first hook of the chain; 0 when there is none. Any DLL of a hook
 /// that can go from the process goes then.
@@ -184,12 +172,11 @@ pub fn call_hooks(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if first.is_none() && unused(cpu).is_none() {
         return Some(0);
     }
-    let scratch = scratch(cpu, kind);
     task::start(
         cpu,
         TASK_HOOK,
         vec![first.unwrap_or(0), args[0], args[1], args[2], args[3], 1],
-        scratch,
+        0,
     )
 }
 
@@ -208,12 +195,11 @@ pub fn call_next_hook_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(next) = after(cpu, kind, handle) else {
         return Some(0);
     };
-    let scratch = scratch(cpu, kind);
     task::start(
         cpu,
         TASK_HOOK,
         vec![next, kind as u32, args[1], args[2], args[3], 0],
-        scratch,
+        0,
     )
 }
 
@@ -425,15 +411,15 @@ fn call_hook(cpu: &mut Cpu, t: &mut Task) -> Next {
         let proc = base.wrapping_add(hook.proc.wrapping_sub(hook.instance));
         return Next::call(proc, &args, STEP_RETURNED);
     }
-    let mut path = crate::dosstr::to_bytes(&hook.module);
-    if t.scratch == 0 || path.len() >= MAX_PATH as usize {
-        return call_next(cpu, t);
+    // Not a call of LoadLibraryExA: another thread could run between its
+    // return and `STEP_LOADED`. If its FreeLibrary had let go of the
+    // DLL, it would keep the DLL for this reference, but not those the
+    // DLL imports from, which `usable` doesn't look at if it is attached.
+    Next::Load {
+        name: hook.module.0,
+        flags: LOAD_WITH_ALTERED_SEARCH_PATH,
+        step: STEP_LOADED,
     }
-    path.push(0);
-    cpu.bus.guest_write_bytes(t.scratch, &path);
-    let load = crate::win32::kernel32::address_of(cpu, "LoadLibraryExA");
-    let flags = LOAD_WITH_ALTERED_SEARCH_PATH;
-    Next::call(load, &[t.scratch, 0, flags], STEP_LOADED)
 }
 
 /// The hook's call is done: the DLLs of hooks that can go from the

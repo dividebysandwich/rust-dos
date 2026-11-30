@@ -34,6 +34,10 @@ pub enum Next {
     /// on when FreeLibrary would return: once the DLLs that go have
     /// learned so, or at once while another FreeLibrary's chain runs.
     Free { module: u32, step: u16 },
+    /// Load the DLL `name` with `flags`, as LoadLibraryExA does; `step`
+    /// goes on with its base, or 0. With no entry point to run, `step`
+    /// goes on at once, without another thread running in between.
+    Load { name: String, flags: u32, step: u16 },
     /// The function has done what it does to the processor itself: it
     /// ended the thread, or made it wait to run again.
     Stop,
@@ -245,6 +249,24 @@ fn run(cpu: &mut Cpu, mut task: Task, resume: (u32, u32), mut value: u32) -> Opt
                 if !call::call(cpu, target, &args, call::TASK, resume, task.encode()) {
                     super::fatal(cpu, "a thread's stack isn't there", None);
                 }
+                return None;
+            }
+            Next::Load { name, flags, step } => {
+                use super::kernel32::{call_return_address, module};
+                task.step = step;
+                let (base, mapped) = module::map_name(cpu, &name, flags);
+                if mapped.is_empty() {
+                    value = base;
+                    continue;
+                }
+                // As for `Next::Free`.
+                let to = call_return_address();
+                if !call::call(cpu, to, &[], call::TASK, resume, task.encode()) {
+                    super::fatal(cpu, "a thread's stack isn't there", None);
+                    return None;
+                }
+                let back = (to, cpu.esp().wrapping_add(4));
+                module::attach_then(cpu, base, &mapped, back);
                 return None;
             }
             Next::Free { module, step } => {

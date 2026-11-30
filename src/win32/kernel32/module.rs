@@ -376,6 +376,27 @@ fn freed(cpu: &mut Cpu, resume: (u32, u32), then: u32, arg: u32) {
 /// `load` of the name `name`, the chain doing `then` when it is done. The
 /// base, or 0, when no entry point has to run first.
 fn load_name(cpu: &mut Cpu, name: &str, flags: u32, then: u32) -> Option<u32> {
+    let (base, mapped) = map_name(cpu, name, flags);
+    if mapped.is_empty() {
+        return Some(base);
+    }
+    let data = chain(then, base, DLL_PROCESS_ATTACH, 0, &mapped);
+    run_chain(cpu, call::here(cpu), data);
+    None
+}
+
+/// The second half of a load for the system, after `map_name`: the entry
+/// points of the modules it `mapped` run, then `base`, or 0 if one of
+/// them fails, returns to `resume`.
+pub(in crate::win32) fn attach_then(cpu: &mut Cpu, base: u32, mapped: &[u32], resume: (u32, u32)) {
+    let data = chain(THEN_LOAD, base, DLL_PROCESS_ATTACH, 0, mapped);
+    run_chain(cpu, resume, data);
+}
+
+/// Load the module `name` with `flags`, without calling any entry point.
+/// Its base, or 0 with the error set, and the modules it mapped if one
+/// of them has an entry point, which has to run before the load is done.
+pub(in crate::win32) fn map_name(cpu: &mut Cpu, name: &str, flags: u32) -> (u32, Vec<u32>) {
     let importer = process(cpu).name.clone();
     let altered = flags & LOAD_WITH_ALTERED_SEARCH_PATH != 0 && name.contains(['\\', '/', ':']);
     let first_dir = match cpu.bus.disk.qualify_path(name) {
@@ -411,19 +432,14 @@ fn load_name(cpu: &mut Cpu, name: &str, flags: u32, then: u32) -> Option<u32> {
                 name, e.message
             ));
             set_error(cpu, e.code);
-            return Some(0);
+            return (0, Vec::new());
         }
     };
     let attach = process(cpu)
         .modules
         .iter()
         .any(|m| mapped.contains(&m.base) && m.entry != 0);
-    if !attach {
-        return Some(base);
-    }
-    let data = chain(then, base, DLL_PROCESS_ATTACH, 0, &mapped);
-    run_chain(cpu, call::here(cpu), data);
-    None
+    (base, if attach { mapped } else { Vec::new() })
 }
 
 /// Whether `handle` is one of the process's modules.
