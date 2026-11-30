@@ -15367,22 +15367,27 @@ fn get_window_text_of_another_threads_window_keeps_the_text() {
     assert_eq!(code, 3, "the checks that failed: {:02b}", !code & 3);
 }
 
+/// A RIFF chunk, padded to an even size.
+fn avi_chunk(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = id.to_vec();
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(data);
+    out.resize(out.len().next_multiple_of(2), 0);
+    out
+}
+
+/// A RIFF list of `parts`.
+fn avi_list(id: &[u8; 4], kind: &[u8; 4], parts: &[Vec<u8>]) -> Vec<u8> {
+    let mut data = kind.to_vec();
+    for p in parts {
+        data.extend_from_slice(p);
+    }
+    avi_chunk(id, &data)
+}
+
 /// An AVI file of two frames, 2 by 1 pixels of 24 bits, uncompressed.
 fn small_avi() -> Vec<u8> {
-    fn chunk(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
-        let mut out = id.to_vec();
-        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
-        out.extend_from_slice(data);
-        out.resize(out.len().next_multiple_of(2), 0);
-        out
-    }
-    fn list(id: &[u8; 4], kind: &[u8; 4], parts: &[Vec<u8>]) -> Vec<u8> {
-        let mut data = kind.to_vec();
-        for p in parts {
-            data.extend_from_slice(p);
-        }
-        chunk(id, &data)
-    }
+    use {avi_chunk as chunk, avi_list as list};
     let le = |values: &[u32]| -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() };
     // Period, rates, flags, frames, initial, streams, buffer, size.
     let avih = le(&[100_000, 0, 0, 0, 2, 0, 1, 8, 2, 1, 0, 0, 0, 0]);
@@ -15548,6 +15553,77 @@ fn avi_stream_open_from_file_gives_a_files_stream() {
         &[("T.EXE", program), ("T.AVI", small_avi())],
     );
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+/// An AVI file of sound only, whose header counts chunks: dwSampleSize 0
+/// and dwLength 8 for 8 chunks of 16 bytes. The format is 16-bit mono PCM
+/// at 22050 Hz, so a block has 2 bytes. Each byte of the sound is its
+/// offset in it.
+fn sound_avi_with_its_length_in_chunks() -> Vec<u8> {
+    let le = |values: &[u32]| -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() };
+    let avih = le(&[66_667, 0, 0, 0, 8, 0, 1, 16, 0, 0, 0, 0, 0, 0]);
+    // As in `small_avi`: 15 samples a second, from 0, 8 in all.
+    let mut strh = b"auds".to_vec();
+    strh.extend(le(&[0, 0, 0, 0, 1, 15, 0, 8, 16, 0, 0, 0, 0]));
+    // PCM, mono, 22050 Hz, 44100 bytes a second, blocks of 2 bytes, 16
+    // bits.
+    let mut strf = vec![1, 0, 1, 0];
+    strf.extend(le(&[22_050, 44_100]));
+    strf.extend([2, 0, 16, 0]);
+    let streams = [avi_chunk(b"strh", &strh), avi_chunk(b"strf", &strf)];
+    let strl = avi_list(b"LIST", b"strl", &streams);
+    let hdrl = avi_list(b"LIST", b"hdrl", &[avi_chunk(b"avih", &avih), strl]);
+    let sound: Vec<u8> = (0..128).collect();
+    let chunks: Vec<_> = sound.chunks(16).map(|c| avi_chunk(b"00wb", c)).collect();
+    let movi = avi_list(b"LIST", b"movi", &chunks);
+    avi_list(b"RIFF", b"AVI ", &[hdrl, movi])
+}
+
+/// AVIStreamRead reads blocks of a stream whose dwLength counts chunks
+/// (`sound_avi_with_its_length_in_chunks`) past that length, as Windows
+/// 11's AVIFIL32 does in a file of that kind. Windows 98's hasn't been
+/// run. Block 0 is before the length's end, 8 at it and 20 past it.
+#[test]
+fn avi_stream_read_goes_past_a_length_in_chunks() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let avifil32: &[&str] = &["AVIFileInit", "AVIStreamOpenFromFileA", "AVIStreamRead"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("AVIFIL32.DLL", avifil32)];
+    let mut data = vec![0; 0x100];
+    data[..6].copy_from_slice(b"T.AVI\0");
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = avifil32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let (stream, bytes, samples, buffer) = (l.at(0x20), l.at(0x24), l.at(0x28), l.at(0x40));
+        const AUDS: i32 = 0x7364_7561;
+        a.xor(ebx, ebx)?;
+        a.call(f("AVIFileInit"))?;
+        push_args(a, &[stream as i32, l.at(0) as i32, AUDS, 0, 0x20, 0])?;
+        a.call(f("AVIStreamOpenFromFileA"))?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 0)?;
+        for (i, start) in [0, 8, 20].into_iter().enumerate() {
+            let bit = 1 + 2 * i as u32;
+            // The block's bytes are their offsets.
+            let block = 0x100 * (2 * start + 1) + 2 * start;
+            a.mov(dword_ptr(buffer), -1)?;
+            push_args(a, &[start, 1, buffer as i32, 16, bytes as i32, samples as i32])?;
+            a.push(dword_ptr(stream))?;
+            a.call(f("AVIStreamRead"))?;
+            a.cmp(dword_ptr(bytes), 2)?;
+            bit_if_equal(a, bit)?;
+            a.movzx(eax, word_ptr(buffer))?;
+            a.cmp(eax, block)?;
+            bit_if_equal(a, bit + 1)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let sound = sound_avi_with_its_length_in_chunks();
+    let code = run_family("stream_read_length", &[("T.EXE", program), ("T.AVI", sound)]);
+    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
 
 /// A BITMAPINFOHEADER of `bits` bits a pixel, its image size unset.
