@@ -130,13 +130,13 @@ pub fn limit(cpu: &Cpu, sel: u16) -> u32 {
 }
 
 /// Set the limit of `sel`. A selector based at a Win32 process's memory
-/// gets a window of the new size.
+/// gets a window of the new size, of the same process's memory.
 pub fn set_limit(cpu: &mut Cpu, sel: u16, limit: u32) -> bool {
     if !owned(cpu, sel) {
         return false;
     }
-    let window =
-        super::flat::unbase(cpu, sel).map(|b| super::flat::based_window(cpu, sel, b, limit));
+    let window = super::flat::unbase(cpu, sel)
+        .map(|(b, pid)| super::flat::window_in(cpu, pid, sel, b, limit));
     with_desc(cpu, sel, |d| {
         let access = (d >> 40) as u8;
         let flags = ((d >> 52) & 0xF) as u8;
