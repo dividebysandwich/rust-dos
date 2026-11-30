@@ -58,6 +58,15 @@ pub const PAINT_ERASE: u32 = 0x01;
 pub const PAINT_FRAME: u32 = 0x02;
 pub const PAINT_INTERNAL: u32 = 0x04;
 pub const PAINT_DELAYED_ERASE: u32 = 0x08;
+/// An erase BeginPaint sent and the window didn't do: the window's next
+/// BeginPaint sends WM_ERASEBKGND again and reports fErase again, though
+/// nothing invalidated it with an erase, until a WM_ERASEBKGND there
+/// returns nonzero, the window is validated with nothing left to paint,
+/// or it hides. ReactOS's IntBeginPaint keeps its flags so. Diablo's
+/// STORM.DLL relies on it: it draws a control only when fErase is set,
+/// which it gets by taking the class brush away for BeginPaint, and the
+/// menus' animations invalidate without an erase.
+pub const PAINT_BEGIN_ERASE: u32 = 0x10;
 
 /// ScrollWindowEx's flags.
 const SW_SCROLLCHILDREN: u32 = 0x0001;
@@ -685,7 +694,7 @@ fn redraw_in(
                 w.paint &= !PAINT_FRAME;
             }
             if flags & RDW_NOERASE != 0 || w.update.is_empty() {
-                w.paint &= !(PAINT_ERASE | PAINT_DELAYED_ERASE);
+                w.paint &= !(PAINT_ERASE | PAINT_DELAYED_ERASE | PAINT_BEGIN_ERASE);
             }
             if flags & RDW_NOINTERNALPAINT != 0 {
                 w.paint &= !PAINT_INTERNAL;
@@ -1203,7 +1212,8 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
             STEP_ERASE_BKGND => {
                 let state = user(cpu);
                 let w = state.window(hwnd)?;
-                let erase = w.paint & PAINT_ERASE != 0;
+                let erase = w.paint & PAINT_ERASE != 0
+                    || keep && w.paint & PAINT_BEGIN_ERASE != 0;
                 if !erase && !keep {
                     return None;
                 }
@@ -1211,6 +1221,9 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 let region = client_update(state, hwnd);
                 if let Some(w) = state.window_mut(hwnd) {
                     w.paint &= !PAINT_ERASE;
+                    if keep {
+                        w.paint &= !PAINT_BEGIN_ERASE;
+                    }
                 }
                 let mut hdc = t.var(V_HDC);
                 if hdc == 0 {
@@ -1249,6 +1262,9 @@ fn erase_done(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool, skipped: bool
         && let Some(w) = user(cpu).window_mut(hwnd)
     {
         w.paint |= PAINT_DELAYED_ERASE;
+        if keep {
+            w.paint |= PAINT_BEGIN_ERASE;
+        }
     }
     if !keep {
         let hdc = t.var(V_HDC);
