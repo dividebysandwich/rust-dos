@@ -81,10 +81,12 @@ the older scenes' settings, and links each committed scene's files.
 
 Columns:
 
-- **Program and scene**: one row a program, the best fit first. A
-  scene without a plan is described by its place in the game:
-  recording a plan is the check's cost, and no reason to take a worse
-  fit.
+- **Program and scene**: one row a program, the best fit first. The
+  committed scenes' places among the rows for the ToadForce's OpenGL
+  renderer don't rank them: their totals don't show which load is
+  heavier. A scene without a plan is described by its place in the
+  game: recording a plan is the check's cost, and no reason to take a
+  worse fit.
 - **Why it fits**: its load on the path (calls, triangles, draws or
   writes, with the window they were counted over) or what only it uses
   of the area. Its frame rate on main where it runs below its cap.
@@ -111,9 +113,12 @@ ToadForce's `primitives` count triangles, `--trace-3d` counts draw calls
 (one per DrawPrimitive-style call, or per execute buffer), and
 `dynrec.calls.dev` counts the translated code's calls into a device's
 memory. Compare loads within a unit. Compare `primitives` only between
-runs on the same ToadForce renderer. For a draw that the host's GPU
-transforms, the OpenGL renderer counts every triangle. The software
-renderer counts what is left after clipping and culling.
+runs on the same ToadForce renderer, and with OpenGL, on the same GPU
+and driver. For a draw that the host's GPU transforms, the OpenGL
+renderer counts every triangle. The software renderer counts what is
+left after clipping and culling. Which draws the GPU transforms depends
+on the host too: none with OpenGL ES, and none whose shader the driver
+can't compile.
 
 ## The heavy programs
 
@@ -123,10 +128,10 @@ the tables below say which areas each reaches.
 
 | Program | Below the cap on main | Areas it reaches |
 |---|---|---|
-| Project IGI (2000) | Voodoo3 800x600 mission 1 12.3 fps since #2370 (7.5 before), ToadForce 640x480 18.5, `cycles=auto` | Voodoo3 HAL and the built-in Glide under it (about 4,800 draws a second, #2085), indexed draws, the HAL's extents path, ToadForce Direct3D (the largest ToadForce load found), DirectInput |
+| Project IGI (2000) | Voodoo3 800x600 mission 1 12.3 fps since #2370 (7.5 before), ToadForce 640x480 18.5, `cycles=auto` | Voodoo3 HAL and the built-in Glide under it (about 4,800 draws a second, #2085), indexed draws, the HAL's extents path, ToadForce Direct3D, DirectInput |
 | Soldier of Fortune II (2002) | Colombia 1 helicopter ride 47.6 fps at `cycles=max` (44.3 before #2365), Prague's cut scenes dip to 45 | OPENGL32 (22,000 draws and 2 million vertices a second, #2374), ToadForce OpenGL, the host's allocator |
 | Soldier of Fortune (2000) | the TSR1 cut scene 22 to 32 fps | OPENGL32 (mostly `glBegin`/`glEnd`, #2374), ToadForce OpenGL, OPENGL32 on the Voodoo3 |
-| Giants: Citizen Kabuto (2000) | beach 37 fps on the ToadForce, 48 at `cycles=max`; 19.5 on the Voodoo3 at 150000 (#563). All are from earlier work, without the committed plan (its build and setup aren't given here) | from earlier work too, with the same limits: Voodoo3 HAL (1.36 million draws, table fog), ToadForce Direct3D (stage-1 BLENDFACTORALPHA and MODULATE2X, no other program) |
+| Giants: Citizen Kabuto (2000) | beach 37 fps on the ToadForce, 48 at `cycles=max` (earlier work, whose build and setup aren't given here); 19.5 on the Voodoo3 at 150000 with the software renderer, on main at dbfee3e2, before #563 (which has the setup). That run kept full emulated speed, so the host didn't hold its frame rate. None of them used the committed plan | from earlier work without the committed plan (its build and setup aren't given here): Voodoo3 HAL (1.36 million draws, table fog), ToadForce Direct3D (stage-1 BLENDFACTORALPHA and MODULATE2X, no other program) |
 | MDK2 (2000) | 50 fps at 0.87 of full speed (its limiter, #1113) | OPENGL32 (80 to 108 million calls a trace), ToadForce OpenGL |
 | Omikron (1999) | dialogue 26 fps at `cycles=max` on the Voodoo3 before #852 | Voodoo3 HAL with a depth fill every frame, `cycles=auto` |
 | Myth III (2001) | Defense of Yursgrad, ToadForce OpenGL, 45.4 fps at `cycles=max` (#2365) | `cycles=auto` (#2320), the host's allocator (#2365), ToadForce OpenGL |
@@ -300,7 +305,7 @@ Doesn't reach:
 
 | Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
-| Direct3D through the ToadForce, software renderer | Project IGI `m1-play-tf.plan.json` | the largest ToadForce load found: 3,306,112 draws and 39,614,182 primitives over the plan | `/api/status` `video.toadforce.commands` (`draws`, `transformed`, `primitives`) and `renderer` `software` | yes |
+| Direct3D through the ToadForce, software renderer | Project IGI `m1-play-tf.plan.json` | 3,306,112 draws and 39,614,182 primitives over the plan | `/api/status` `video.toadforce.commands` (`draws`, `transformed`, `primitives`) and `renderer` `software` | yes |
 | | Black & White `prologue` (#2259, #2247) | 1,947,054 draws, 19,789,735 primitives | as above | yes |
 | | MDK2 `demo` | 5,931,511 primitives, through OPENGL32 | as above | yes |
 | | Soldier of Fortune II `opening-cutscenes.plan.json` | OPENGL32 cut scenes; deterministic, so drawn in software | as above | yes |
@@ -308,7 +313,7 @@ Doesn't reach:
 | | Max Payne `intro-menu` | Direct3D 8; light: 109,560 primitives | as above | yes |
 | The ToadForce's OpenGL renderer, common path | Soldier of Fortune II, the start of Colombia 1's helicopter ride, Prague 2's alley, the start of Prague 1's cut scene (`cycles=max`) | 47.6 fps in the ride (#2365), below the cap | `/api/status` `video.toadforce.renderer` `OpenGL`, `host.counts` (`batches`, `runs`, `transformed_runs`, `flushes`), `host.read_backs` | GL env |
 | | Soldier of Fortune, at the station, by an enemy and by a body | a Quake II engine game, 40 to 60 fps in play | as above | GL env |
-| | Black & White `prologue`, 150000; MDK2 `demo`, 100000 (to 185 s); Nocturne `volume1-hq`, 150000 (to 215 s) (#2259, #2346) | the loads above | as above | GL env |
+| | Black & White `prologue`, 150000; MDK2 `demo`, 100000 (to 185 s); Nocturne `volume1-hq`, 150000 (to 215 s) (#2259, #2346) | the loads above, in the software renderer's rows: don't compare their `primitives` with these rows' | as above | GL env |
 | | Giants `fixtures/giants-citizen-kabuto/beach-inland.plan.json` (setup `toadforce`), 150000 | 2,388,262 draws, 8,256 flips and 94,144,487 primitives up to 284 s (`video.toadforce.commands`), loading and menus included (405c7409) | as above | GL env |
 | | Myth III `yursgrad-play`, Myth II `willow-creek-play` and Zanzarah `first-room-play`, 112500 (#2247, #2346) | | as above | GL env |
 | | Evil Islands, the first island | vertex fog, DXT textures through `Load`; 26 to 28 fps at `cycles=auto` (#1208) | as above | GL env |
