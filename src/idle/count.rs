@@ -22,17 +22,20 @@
 //! - ADC, SBB, NEG, NOT, AND, OR, XOR, MUL, DIV, CWD and CDQ work them
 //!   out as the CPU does.
 //!
-//! Anything else that reads a tainted cell ends the proof: a count used
-//! as an address, an argument of a built-in service, or the operand of
-//! any other instruction may make the passes differ in more than the
-//! counts. A write of a value that doesn't come from the counts makes a
-//! cell ordinary again. The pass is proven when the model, run from the
-//! seeds' values at its start, finds in every step the values the CPU
-//! found, and leaves the cells as the CPU left them, with no cell tainted
-//! that wasn't a seed (else the pass is recorded again with those seeds,
-//! up to `ROUNDS` times). The passes after it then run the same steps,
-//! and the same instructions, for as long as each comparison sets the
-//! flags read after it as it did in the recorded pass (`counted_passes`).
+//! Anything else that reads a tainted cell ends the proof: a count used as
+//! an address, an argument of a built-in service, or the operand of any
+//! other instruction may make the passes differ in more than the counts.
+//! That is looked at for all an instruction reads before what it writes,
+//! and an instruction that may read RAM the proof can't find ends it too
+//! (`reaches_elsewhere`, `in_tables`). A write of a value that doesn't come
+//! from the counts makes a cell ordinary again. The pass is proven when the
+//! model, run from the seeds' values at its start, finds in every step the
+//! values the CPU found, and leaves the cells as the CPU left them, with no
+//! cell tainted that wasn't a seed (else the pass is recorded again with
+//! those seeds, up to `ROUNDS` times). The passes after it then run the
+//! same steps, and the same instructions, for as long as each comparison
+//! sets the flags read after it as it did in the recorded pass
+//! (`counted_passes`).
 //!
 //! The built-in Windows' services take their arguments on the stack and
 //! keep EBX, ESI, EDI and EBP (stdcall), so a count may stay in one of
@@ -50,7 +53,8 @@ use iced_x86::{Decoder, DecoderOptions, Instruction, Mnemonic, OpAccess, OpKind,
 
 use super::{
     Access, CHUNK, FACTORY, PASS_LIMIT, Phase, REP_SPAN, STACK_REACH, Visit, code_at, copy_blocks,
-    entries_into, finish, pages, physical_into, present, rflags, segment_runs,
+    entries_into, finish, pages, physical_into, present, reaches_elsewhere, rflags,
+    segment_runs,
 };
 use crate::cpu::Cpu;
 
@@ -743,6 +747,30 @@ fn decode(
     d
 }
 
+/// Whether one of `cells` (sorted) is in a descriptor table or the task
+/// state segment in protected mode. A load of a segment register, a far
+/// call and the like read those, and iced doesn't give their addresses.
+fn in_tables(cpu: &Cpu, cells: &[Cell]) -> bool {
+    if !cpu.pe() {
+        return false;
+    }
+    // (Selectors reach 64K of a table. 80h is the present bit: without it
+    // there is no LDT or TSS.)
+    let system = [&cpu.ldtr, &cpu.tr]
+        .into_iter()
+        .filter(|s| s.attr & 0x80 != 0)
+        .map(|s| (s.base, s.limit.min(0xFFFF)));
+    std::iter::once((cpu.gdtr.base, cpu.gdtr.limit as u32))
+        .chain(system)
+        .flat_map(|(base, limit)| present(cpu, base, limit as u64 + 1, false))
+        .any(|t| {
+            let first = cells.partition_point(|&c| c < t.start as Cell);
+            cells
+                .get(first)
+                .is_some_and(|&c| c < (t.start + t.len) as Cell)
+        })
+}
+
 /// During `Phase::Count`, the instruction about to run: what it does to
 /// the flags, and to the cells holding counts.
 pub(super) fn record(cpu: &mut Cpu) {
@@ -931,6 +959,10 @@ pub(super) fn record(cpu: &mut Cpu) {
     }
     reads.extend_from_slice(&tables);
     let operation = if opaque { None } else { operation(cpu, &instr) };
+    // (The model finds the operands of what it follows itself.)
+    if !opaque && operation.is_none() && reaches_elsewhere(cpu, &instr) {
+        return cpu.bus.observe.fail("count");
+    }
     // XOR and SUB of a register with itself read nothing of it.
     let zeroes = matches!(mnemonic, Mnemonic::Xor | Mnemonic::Sub)
         && instr.op_count() == 2
@@ -976,14 +1008,21 @@ pub(super) fn record(cpu: &mut Cpu) {
             failed = Some(if service { "count service" } else { "counter" });
         }
     } else {
+        // A count in an address, also where the model follows the same
+        // register as an operand.
+        let in_address = |r| reg_cells(r).is_some_and(|(c, size)| pass.any(&(c..c + size as Cell)));
+        if used
+            .iter()
+            .any(|m| in_address(m.base()) || in_address(m.index()))
+        {
+            failed = Some("counter");
+        }
+        // All it reads, before what it writes: a load may replace the
+        // register its address is in, and its write comes first in `regs`.
         for u in regs {
             let Some((c, size)) = reg_cells(u.register()) else {
                 continue;
             };
-            let cells = c..c + size as Cell;
-            if is_covered(c) {
-                continue;
-            }
             let reads = !zeroes
                 && matches!(
                     u.access(),
@@ -993,10 +1032,19 @@ pub(super) fn record(cpu: &mut Cpu) {
                         | OpAccess::ReadCondWrite
                         | OpAccess::CondWrite
                 );
-            if reads && pass.any(&cells) {
+            let mut counts = pass.tainted.range(c..c + size as Cell);
+            if reads && counts.any(|&c| !is_covered(c)) {
                 failed = Some("counter");
-            } else if matches!(u.access(), OpAccess::Write | OpAccess::ReadWrite) {
-                pass.kill(cells);
+            }
+        }
+        for u in regs {
+            let Some((c, size)) = reg_cells(u.register()) else {
+                continue;
+            };
+            if matches!(u.access(), OpAccess::Write | OpAccess::ReadWrite) {
+                for cell in (c..c + size as Cell).filter(|&c| !is_covered(c)) {
+                    pass.kill(cell..cell + 1);
+                }
             }
         }
     }
@@ -1290,6 +1338,9 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
     // The pass as the model makes it, from the seeds at the base: what each
     // step found must be what the CPU found.
     let mut model = Model::new(&pass);
+    if in_tables(cpu, &model.cells) {
+        return fail(cpu, "counter");
+    }
     let mut state = model.seeded(at_base);
     let ops: Vec<&Counting> = pass
         .steps

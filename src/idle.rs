@@ -2114,6 +2114,34 @@ fn pages(cpu: &Cpu, lin: u32, len: u64, write: bool) -> impl Iterator<Item = Opt
     })
 }
 
+/// Whether `instr` may reach RAM elsewhere than at the addresses iced
+/// gives for it:
+///
+/// - a bit test of a bit past its operand in RAM, which the CPU finds by
+///   the offset in the register;
+/// - an instruction that uses the stack, in 16-bit code on a 32-bit stack
+///   or the other way round. The stack's size says whether the CPU takes
+///   SP and BP or ESP and EBP, and iced goes by the code's size. The two
+///   are the same where the address is within 64K and doesn't wrap there.
+fn reaches_elsewhere(cpu: &Cpu, instr: &iced_x86::Instruction) -> bool {
+    use iced_x86::{CodeSize, Mnemonic, OpKind, Register};
+    let mnemonic = instr.mnemonic();
+    if matches!(
+        mnemonic,
+        Mnemonic::Bt | Mnemonic::Bts | Mnemonic::Btr | Mnemonic::Btc
+    ) {
+        return instr.op0_kind() == OpKind::Memory
+            && instr.op1_kind() == OpKind::Register
+            && cpu.reg(instr.op1_register()) >= 8 * instr.memory_size().size() as u32;
+    }
+    if !instr.is_stack_instruction() || cpu.stack32() == (instr.code_size() == CodeSize::Code32) {
+        return false;
+    }
+    let within = 2 * STACK_REACH..0x1_0000 - 2 * STACK_REACH;
+    let frame = matches!(mnemonic, Mnemonic::Enter | Mnemonic::Leave);
+    !within.contains(&cpu.esp()) || frame && !within.contains(&cpu.reg(Register::EBP))
+}
+
 /// The arithmetic flags of iced's `RflagsBits`.
 fn rflags(bits: u32) -> u32 {
     use crate::cpu::alu::{AF, CF, OF, PF, SF, ZF};

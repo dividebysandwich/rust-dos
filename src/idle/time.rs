@@ -48,7 +48,7 @@ use iced_x86::{
     UsedMemory,
 };
 
-use super::{CHUNK, FACTORY, Head, Phase, Visit, copy_blocks, rflags};
+use super::{CHUNK, FACTORY, Head, Phase, Visit, copy_blocks, reaches_elsewhere, rflags};
 use crate::cpu::alu::{AF, ARITH, CF, OF, PF, ZF, size_mask};
 use crate::cpu::{Cpu, CpuFlags, Seg};
 
@@ -928,6 +928,9 @@ fn kept_flags(cpu: &Cpu, instr: &Instruction) -> u32 {
 /// be settled once it has run; or why the proof can't follow it.
 fn look(cpu: &mut Cpu, t: &mut TimeProof) -> Result<Pending, &'static str> {
     let instr = decode(cpu).ok_or("time code")?;
+    if reaches_elsewhere(cpu, &instr) {
+        return Err("time address");
+    }
     let (registers, memory) = FACTORY.with_borrow_mut(|f| {
         let info = f.info(&instr);
         (info.used_registers().to_vec(), info.used_memory().to_vec())
