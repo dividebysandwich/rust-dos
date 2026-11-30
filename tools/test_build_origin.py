@@ -72,7 +72,7 @@ def problems(*logs, parts=(LIB, MAIN), packages=None, tree=TREE, target=TARGET):
             checker.read(f"log{number}", text)
         for wanted in parts:
             checker.part(wanted)
-    return checker.problems
+    return checker.problems + checker.last
 
 
 class Case(unittest.TestCase):
@@ -163,6 +163,15 @@ class Passes(Case):
         self.passes(good(), log, parts=[LIB, SOUND])
         self.passes(good(), log, later(), parts=[SOUND])
 
+    def test_a_log_in_the_middle_with_fresh_packages(self):
+        fresh = [status("Fresh", "app-sound"), status("Fresh", "app"), FINISHED]
+        self.passes(good(), fresh, later(), parts=[SOUND])
+        # One with a command that doesn't link the Fresh package.
+        fresh = [status("Fresh", "app-sound"), status("Compiling", "app"),
+                 rustc("build_script_build", "build.rs", "ee55"), FINISHED]
+        self.fails("nothing shows which app-sound is Fresh", good(), fresh, parts=[])
+        self.passes(good(), fresh, later(), parts=[SOUND])
+
     def test_a_dirty_reason_can_name_another_worktree(self):
         log = good()
         log[1:1] = [status("Dirty", "app-sound") + ": the file `/work/other/a.rs` has changed"]
@@ -208,6 +217,26 @@ class Failures(Case):
         other = [line.replace(DEPS, f"{TARGET}/release/deps") for line in later()]
         self.fails(f"no command for {TARGET}/release/deps/app_sound-aa11",
                    good(), other, parts=[])
+
+    def test_a_log_that_is_not_the_last(self):
+        # A good log after it doesn't make up for the first one's problems.
+        self.fails("log1: no rustc command", [FINISHED], good())
+        self.fails("app-sound is Fresh in the first log",
+                   [status("Fresh", "app-sound"), FINISHED], good())
+        fresh = [status("Fresh", "app-sound"), FINISHED]
+        quiet = [status("Fresh", "app-sound"), status("Compiling", "app"), FINISHED]
+        for middle, expected in (
+            (quiet, "log2:2: no rustc command for app"),
+            (fresh[:1], "log2: 0 Finished"),
+            (fresh + ["error: a problem"], "log2:3: an error"),
+            ([status("Fresh", "app", "/work/other"), FINISHED], "log2:1: not the package's"),
+        ):
+            with self.subTest(expected):
+                self.fails(expected, good(), middle, later(), parts=[SOUND])
+        # The last log still needs a command for each library it links.
+        other = [line.replace("aa11", "dd44") for line in later()]
+        self.fails(f"log3:3: no command for {DEPS}/app_sound-dd44",
+                   good(), fresh, other, parts=[])
 
     def test_two_target_directories_under_the_one_named(self):
         other = [line.replace(TARGET, "/out/slot-2") for line in later()]

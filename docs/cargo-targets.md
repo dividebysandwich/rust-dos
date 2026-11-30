@@ -53,9 +53,11 @@ python -I tools/build_origin.py --worktree C:/src/rust-dos-fix \
   it first, in order, from the first one after the touch. Parts and
   `Fresh` packages count only if the last log's own rustc commands make
   them or link their libraries, so a log with only `Fresh` packages
-  fails. No rustc command links a program or a build script, so those
-  count only in the log of the command that made them. Check that log
-  instead, and its test runs by hand.
+  fails. That applies to the last log. An earlier log, other than the
+  first, can have only `Fresh` packages. No rustc command links a
+  program or a build script, so those count only in the log of the
+  command that made them. Check that log instead, and its test runs by
+  hand.
 - Use the log of a command that only builds, such as
   `cargo test --no-run -v`. A line that starts with `error:` or
   `error[` fails, also the one that cargo prints after a failed test. So

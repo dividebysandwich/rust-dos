@@ -146,6 +146,8 @@ class Checker:
         self.units = {}
         self.first, self.reached = True, []
         self.problems = []
+        # Problems that count only if the log is the last one.
+        self.last = []
 
     def in_target(self, path):
         path = self.path(path)
@@ -257,8 +259,10 @@ class Checker:
 
     def link(self, label, made, fresh, commands):
         """Check that a log's packages and libraries have their commands."""
+        self.last = []
         if not commands:
-            self.problems.append(f"{label}: no rustc command of the workspace (was -v used?)")
+            (self.problems if self.first else self.last).append(
+                f"{label}: no rustc command of the workspace (was -v used?)")
         for command in commands:
             if command.package not in made:
                 self.problems.append(
@@ -282,7 +286,7 @@ class Checker:
             if self.first:
                 self.problems.append(f"{where}: {name} is Fresh in the first log")
             elif name not in used:
-                self.problems.append(f"{where}: nothing shows which {name} is Fresh")
+                self.last.append(f"{where}: nothing shows which {name} is Fresh")
         self.first = False
 
     def part(self, wanted):
@@ -326,9 +330,10 @@ def main(arguments=None):
         checker.read(label, text)
     for wanted in args.part:
         checker.part(wanted)
-    for problem in checker.problems:
+    problems = checker.problems + checker.last
+    for problem in problems:
         print(f"FAIL {problem}")
-    if checker.problems:
+    if problems:
         return 1
     print("PASS: only AGENTS.md's two log checks, for the parts above. --help lists what"
           " this can't show.")
