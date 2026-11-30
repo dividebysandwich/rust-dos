@@ -2762,6 +2762,37 @@ pub(crate) mod tests {
         assert_eq!(cpu.bus.guest_read_8(TEXT), 0);
     }
 
+    /// SendDlgItemMessageA runs again when the reply of another thread's
+    /// control comes. That control is gone, and its id now finds one of
+    /// the thread's own controls. The function takes the reply instead of
+    /// sending the message to that control.
+    #[test]
+    fn a_reply_is_taken_when_the_id_finds_the_threads_own_control() {
+        use super::super::dialog::send_dlg_item_message;
+        use super::super::window::Window;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2]);
+        let me = current_tid(&cpu);
+        let state = user(&mut cpu);
+        assert_eq!(state.new_window(Window::default()), Some(DESKTOP));
+        let dlg = state.new_window(Window::default()).expect("a dialog");
+        let own = Window {
+            parent: dlg,
+            id: 1,
+            tid: me,
+            ..Window::default()
+        };
+        let own = state.new_window(own).expect("a control");
+        state.window_mut(dlg).expect("the dialog").children = vec![own];
+        let q = state.queue_mut(me);
+        q.waiting = vec![(5, 0)];
+        q.replies = vec![(5, 9)];
+        let result = send_dlg_item_message(&mut cpu, &[dlg, 1, WM_USER, 0, 0]);
+        assert_eq!(result, Some(9));
+        let q = user(&mut cpu).queue_mut(me);
+        assert!(q.waiting.is_empty() && q.replies.is_empty());
+    }
+
     /// A callback that another thread sent (SendMessageCallbackA) is a sent
     /// message, so InSendMessage is TRUE while its window procedure runs,
     /// as MSDN describes InSendMessage. The callback itself runs after it,
