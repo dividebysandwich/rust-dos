@@ -477,6 +477,12 @@ static APIS: &[Api16] = &[
     rust("EscapeCommFunction", 214, "ww", comm::escape_comm_function),
     rust("FlushComm", 215, "ww", comm::flush_comm),
     rust("ExitWindowsExec", 246, "pp", exit_windows_exec),
+    // Nonzero while the task handles a message another task sent. Two
+    // results aren't verified against Windows: after ReplyMessage it
+    // stays nonzero until the window procedure returns, and it is also
+    // nonzero in a procedure that handles a message the task sent itself,
+    // or dispatched, while it handles another task's.
+    win32("InSendMessage", 192, "", U, "InSendMessage", b'b'),
 ];
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
