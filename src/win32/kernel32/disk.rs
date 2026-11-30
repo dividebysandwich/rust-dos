@@ -166,14 +166,17 @@ const LABEL_INVALID: &[u8] = b"\"*+,./:;<=>?[\\]|";
 
 /// SetVolumeLabelA: give the volume of the root directory `args[0]`
 /// names the label `args[1]`, upper-cased, or take its label away with
-/// NULL or "". A label holds at most 11 characters and none of
-/// `LABEL_INVALID`: another fails with ERROR_INVALID_NAME. A CD's label
-/// can't change, which fails with ERROR_ACCESS_DENIED, and a read-only
-/// disk's fails with ERROR_WRITE_PROTECT. Installers call it with the
-/// root directory as the label too, to tell a drive with a disk in it
-/// (any error) from one without (ERROR_NOT_READY). The new label is the
-/// one DOS and GetVolumeInformationA give until the drive is mounted
-/// again: a disk image's root directory doesn't get it.
+/// NULL or "". A label holds at most 11 characters, a byte each, and
+/// none of `LABEL_INVALID`: another fails with ERROR_INVALID_NAME. Its
+/// trailing spaces go, as a FAT disk pads a label with spaces and gives
+/// it back without them. A CD's label can't change, which fails with
+/// ERROR_ACCESS_DENIED, and a read-only disk's fails with
+/// ERROR_WRITE_PROTECT. Installers call it with the root directory as
+/// the label too, to tell a drive with a disk in it (any error) from one
+/// without (ERROR_NOT_READY). The new label is the one DOS and
+/// GetVolumeInformationA give until another disk goes in or the drive
+/// is mounted again, and a state keeps it: a disk image's root
+/// directory doesn't get it.
 pub(super) fn set_volume_label(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let drive = match root(cpu, args[0])? {
         Ok(drive) => drive,
@@ -192,7 +195,7 @@ pub(super) fn set_volume_label(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let error = if kind == DriveKind::CdRom {
         Some(ERROR_ACCESS_DENIED)
-    } else if label.len() > 11
+    } else if label.chars().count() > 11
         || label
             .bytes()
             .any(|b| b < 0x20 || LABEL_INVALID.contains(&b))
@@ -207,8 +210,7 @@ pub(super) fn set_volume_label(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, error);
         return Some(FALSE);
     }
-    cpu.bus
-        .disk
-        .set_volume_label(drive, &label.to_ascii_uppercase());
+    let label = label.trim_end_matches(' ').to_ascii_uppercase();
+    cpu.bus.disk.set_volume_label(drive, &label);
     Some(TRUE)
 }

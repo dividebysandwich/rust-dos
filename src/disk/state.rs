@@ -403,8 +403,22 @@ impl DiskController {
 /// and what the rest follows from.
 fn save_drive(drive: &Option<Drive>, w: &mut Writer) {
     drive.is_some().save(w);
-    if let Some(Drive { kind: _, storage: _, current_dir, label: _, read_only: _, mount, images: _, image, media_changed, boot_cd: _, shared: _, overlay: _ }) =
-        drive
+    if let Some(Drive {
+        kind: _,
+        storage: _,
+        current_dir,
+        label: _,
+        // In a section of its own, after this one (bus/state.rs).
+        set_label: _,
+        read_only: _,
+        mount,
+        images: _,
+        image,
+        media_changed,
+        boot_cd: _,
+        shared: _,
+        overlay: _,
+    }) = drive
     {
         mount.as_ref().map(state_value).save(w);
         current_dir.save(w);

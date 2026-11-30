@@ -475,6 +475,10 @@ struct Drive {
     storage: Storage,
     current_dir: String, // DOS directory relative to root (e.g., "GAMES\DOOM")
     label: String,
+    /// The label SetVolumeLabelA gave the drive in place of `label`, ""
+    /// for none, until another disk goes in or the drive is mounted
+    /// again. A state keeps it in a section of its own (LABL).
+    set_label: Option<String>,
     read_only: bool,
     /// The mount as it was asked for.
     mount: Option<MountSpec>,
@@ -497,6 +501,12 @@ struct Drive {
 impl Drive {
     fn writable(&self) -> bool {
         !self.read_only
+    }
+
+    /// The label DOS and the built-in Windows give: the one
+    /// SetVolumeLabelA set, or the one the drive was mounted with.
+    fn shown_label(&self) -> &str {
+        self.set_label.as_deref().unwrap_or(&self.label)
     }
 
     /// The host directory behind the drive, if there is one.
@@ -1046,6 +1056,7 @@ impl DiskController {
             storage: Storage::Host(canonical),
             current_dir: String::new(),
             label: DEFAULT_LABEL.to_string(),
+            set_label: None,
             read_only: false,
             mount: Some(MountSpec { drive: DRIVE_C, path: root_path.clone(), opts: MountOptions::default() }),
             images: Vec::new(),
@@ -1159,6 +1170,7 @@ impl DiskController {
             },
             current_dir: String::new(),
             label: normalize_label(label),
+            set_label: None,
             read_only: true,
             mount: None,
             images: Vec::new(),
