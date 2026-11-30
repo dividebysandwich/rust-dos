@@ -17,6 +17,7 @@ mod cli_tests;
 mod debug_journal_tests;
 mod deterministic_tests;
 mod exe_exports;
+mod fixture_runner_tests;
 mod game_fixes_tests;
 mod game_suite;
 mod games_tests;

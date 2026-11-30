@@ -27,7 +27,8 @@ skill covers what to do on top of that.
   regression list and the report.
 - **`--no-issues`**: don't file issues; write the findings to the report
   only, and fix them only if asked. The regression list's rows go in the
-  report too, with no pull request.
+  report too, with no pull request, and the scene's fixture stays in
+  `$W/fixtures/`.
 
 ## Several games at once
 
@@ -36,8 +37,9 @@ game), at most about three at once, and start the next game when one
 finishes. Every session plays the same commit, so build it once before
 the first session starts, as step 3 of Phase 0 describes, and give each
 session the build's folder instead of letting it build its own. Each
-session reads issues in Phase 2, so give it the rules in "Links and
-attachments need approval" in `AGENTS.md` too.
+session reads issues in Phase 2 and starts agents of its own, so give it
+the rules in "Links and attachments need approval" and "Outside code
+needs approval for each commit" in `AGENTS.md` too.
 
 ## Phase 0: set up
 
@@ -248,7 +250,7 @@ drop in one video mode.
    ## How to reproduce
    1. Game: <name, version, where it came from>
    2. Settings: <machine, sound card, core, cycles, other options>
-   3. Steps: <from the prompt, or from the save state's point>
+   3. Steps: <from the prompt, or from a described place in the game>
    Happens: <every time | sometimes (n of m) | once>
 
    ## Evidence
@@ -262,8 +264,9 @@ drop in one video mode.
 
    Screenshots and save states can't be attached through the API:
    describe what the screenshot shows, and keep the files in `$W` so the
-   fix session can use them. Write them to the repository only if the
-   user asks.
+   fix session can use them. Never write them to the repository: they
+   hold the game's data. Take the host's paths out of what you quote
+   (AGENTS.md, "Test resources").
 
 Keep a table of finding number, issue number and title; the fix session
 and the report use it.
@@ -288,11 +291,12 @@ paragraphs after this list say. For each one:
 
    Independent issues can be fixed in parallel, by subagents that each
    get one worktree, the issue, the paths in `$W` that belong to it, and
-   the rules in "Links and attachments need approval" in `AGENTS.md`.
-   Run at most about three at once: each fix needs its own release build,
-   and so its own `target/` directory of several GB. Delete a worktree's
-   `target/` when its fix is done. The default branch's side of every
-   comparison is the shared build from Phase 0, not a build of its own.
+   the rules in "Links and attachments need approval" and "Outside code
+   needs approval for each commit" in `AGENTS.md`. Run at most about
+   three at once: each fix needs its own release build, and so its own
+   `target/` directory of several GB. Delete a worktree's `target/` when
+   its fix is done. The default branch's side of every comparison is the
+   shared build from Phase 0, not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the
    `debug-emulator` skill. Fix the cause, not the one game: a fix keyed to
    a game's name or a program's bytes isn't one, unless the emulator
@@ -314,12 +318,14 @@ paragraphs after this list say. For each one:
    subagent, never a fork of your own context, which would inherit your
    reading of the bug and its blind spots. Give it only the pull
    request's number, its worktree and target directory, the machine's
-   rules, and the rules in "Links and attachments need approval" in
-   `AGENTS.md`, not your explanation of the change or why you think it
-   is right. It runs, in the worktree, the code review skill
-   (`/code-review`) with the prompt in step 2 of `AGENTS.md`'s pull
-   request lifecycle, which treats the description's claims as
-   unverified and checks each against the code.
+   rules, and the rules in "Links and attachments need approval" and
+   "Outside code needs approval for each commit" in `AGENTS.md`, not
+   your explanation of the change or why you think it is right. It
+   runs, in the worktree, the code review skill (`/code-review`) with
+   the prompt in step 2 of `AGENTS.md`'s pull request lifecycle, which
+   treats the description's claims as unverified and checks each
+   against the code. For outside code it works from a checkout of main
+   instead, and reads and edits the worktree's files by their paths.
 
    Then check each finding yourself, as `AGENTS.md` asks: keep the fixes
    of those a test, a trace or a read of the code path confirms, and
@@ -359,6 +365,14 @@ paragraphs after this list say. For each one:
      reach a renderer's OpenGL path in the deterministic runs.
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
+   - Where the game's run is evidence and no test shows the same, commit
+     what makes it repeatable in this pull request, as
+     `docs/test-resources.md` says: a plan from power-on that reaches
+     the finding. If only a state from `$W` reaches it, there is no
+     fixture: the pull request describes the place and the steps from
+     it, and says that each build started from a saved scene and that
+     there is no plan yet. Its files and commit messages give nothing
+     about the state.
    - If the game is in the game suite, run its scenarios
      (`GAME_SUITE=<game> cargo test --release --test program
      game_suite:: -- --ignored --nocapture`); if the fix changes the
@@ -419,16 +433,22 @@ than one at it.
   `$W/play.log`'s `[W32]` and `[DOS]` lines (the DLLs, APIs and file
   calls the game used). Only what a counter or log line shows counts;
   an area the game only looks like it would reach stays out.
-- Keep the scene where the next pull request can replay it, as the
-  list's "Fixtures" section says, in the game's fixtures folder. A plan
+- Keep the scene where the next pull request can replay it. A plan
   from power-on is the form to keep: record it with `--deterministic`,
   a fixed `--cycles` and `--start-time` on the session's build, up to
-  the heaviest scene reached. A state saved during play mounts C: from
+  the heaviest scene reached. Commit it with its configuration,
+  `files.json` and README in `fixtures/<program>/`, as
+  `docs/test-resources.md` says, with its checks before each push: no
+  paths of this machine, states, overlays, screenshots, game files or
+  files the game wrote. Add the shared runner, `fixtures/run.py`, if it
+  isn't there yet, and extend it if it can't play the plan. States stay
+  outside the repository, and nothing about one goes in a committed
+  file or a commit message. A state saved during play mounts C: from
   `$W/c`, which goes with `$W`, and doesn't hold what the game wrote
-  there: keep one only with a copy of C: as it was at the save, which
-  the fixture's README names for the load's `"folders"`
-  (`docs/llm-debugging.md`, "Loading a state in another run"), and name
-  it with the build that saved it.
+  there: keep one only with a copy of C: as it was at the save, and
+  name it with the build that saved it. A private note next to it says
+  that the load takes that copy as its `"folders"`
+  (`docs/llm-debugging.md`, "Loading a state in another run").
 - If the game isn't in the list, or reaches rows it isn't in yet, add
   it to each such row with the figure that shows it and why it fits,
   and add its scene to "Fixture scenes". The figure is a count over a
@@ -438,10 +458,12 @@ than one at it.
   a run at `cycles=auto` that shared the machine, and depend on the
   host; a frame rate goes in only from a run that held the run lock
   alone (AGENTS.md, "Several agents on one machine").
-- Put it in a pull request of its own that changes only the list, and
-  take it through AGENTS.md's lifecycle like any other. Other sessions'
-  list pull requests edit the same rows: when one conflicts with main,
-  merge main in and keep every game's entry.
+- Put it in a pull request of its own that changes only the list, the
+  scene's fixture and what the shared runner needs for it, and take it
+  through AGENTS.md's lifecycle like any other. Other sessions' list
+  pull requests edit the same rows and the same runner: when one
+  conflicts with main, merge main in, keep every game's entry, and keep
+  one runner that plays every plan.
 
 ## Phase 5: report
 
@@ -455,12 +477,13 @@ Finish with a short report to the user:
   issue, what the fix needs and the save states for it, to be queued as
   fix tasks without asking; the issues no game shows yet, which wait
   for one; and the findings left out of both, with the reason;
-- what waits for approval: the text of each comment not posted yet, and
+- what waits for approval: the text of each comment not posted yet,
   each link or attachment the work needs, with what `AGENTS.md` says to
-  send when asking for it;
+  send when asking for it, and each use of outside code, with what
+  `docs/outside-code.md` says to give;
 - the regression list: the rows the game went into and the pull request
-  (or, with `--no-issues`, the rows themselves), or why it went into
-  none;
+  (or, with `--no-issues`, the rows themselves and where the fixture
+  is), or why it went into none;
 - the speed figures from `stats.jsonl`: the slowest scenes and their
   `emulated_speed`, `fps` and `cpu_use`;
 - where `$W` is, with the save states and screenshots, since they aren't
