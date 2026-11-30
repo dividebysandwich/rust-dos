@@ -4761,6 +4761,14 @@ Device_ParseDisplayName
 Device_IsSystemMoniker
 Bag_Read
 Bag_Write
+Mapper1_RegisterFilter
+Mapper1_RegisterFilterInstance
+Mapper1_RegisterPin
+Mapper1_RegisterPinType
+Mapper1_UnregisterFilter
+Mapper1_UnregisterFilterInstance
+Mapper1_UnregisterPin
+Mapper1_EnumMatchingFilters
 
 DLL AMSTREAM.DLL
 DllCanUnloadNow

@@ -1,0 +1,588 @@
+CoInitialize: 00000000
+QUARTZ.DLL 6.1.5.319
+0 before any call
+  HKCR\Filter: there (0)
+  HKCR\CLSID: there (0)
+  HKCR\CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance: there (0)
+  no [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+  no [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+  no [Filter\{6CD20002-2B94-4E17-A348-5F02D6371C9B}]: error 2
+  no [CLSID\{6CD20002-2B94-4E17-A348-5F02D6371C9B}]: error 2
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20002-2B94-4E17-A348-5F02D6371C9B}]: error 2
+RegisterFilter: 00000000
+RegisterPin In: 00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+A Out, all FALSE
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+B bRendered 1
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000001
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+B bRendered 2
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000001
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+C bOutput 1
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000001
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+C bOutput 2
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000001
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+D bZero 1
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000001
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+D bZero 2
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000001
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+E bMany 1
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000001
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+E bMany 2
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000001
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+J all four 1
+  80070057
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+K a pin to connect to, no filter
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+    'ConnectsToPin' string 'Peer', 5 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+L an empty pin name to connect to, no filter
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+M a filter and a pin to connect to, neither there
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+    'ConnectsToFilter' string '{6CD20003-2B94-4E17-A348-5F02D6371C9B}', 39 bytes
+    'ConnectsToPin' string 'Peer', 5 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+N this filter and its pin In to connect to
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+    'ConnectsToFilter' string '{6CD20001-2B94-4E17-A348-5F02D6371C9B}', 39 bytes
+    'ConnectsToPin' string 'In', 3 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+O 1, 2, 3 and 4, connected, as in 11
+  80070057
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+P a filter to connect to that isn't there, an empty pin name
+  80070057
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+Q A again
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+R Out gets a type: 00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types\{6CD20004-2B94-4E17-A348-5F02D6371C9B}]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types\{6CD20004-2B94-4E17-A348-5F02D6371C9B}\{6CD20005-2B94-4E17-A348-5F02D6371C9B}]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+R Out again, which is there, all FALSE: 00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types\{6CD20004-2B94-4E17-A348-5F02D6371C9B}]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types\{6CD20004-2B94-4E17-A348-5F02D6371C9B}\{6CD20005-2B94-4E17-A348-5F02D6371C9B}]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+S the type again: 00000000
+S Out again, which is there, bOutput 1: 00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000001
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types\{6CD20004-2B94-4E17-A348-5F02D6371C9B}]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types\{6CD20004-2B94-4E17-A348-5F02D6371C9B}\{6CD20005-2B94-4E17-A348-5F02D6371C9B}]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+T the type again: 00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000001
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types\{6CD20004-2B94-4E17-A348-5F02D6371C9B}]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types\{6CD20004-2B94-4E17-A348-5F02D6371C9B}\{6CD20005-2B94-4E17-A348-5F02D6371C9B}]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+T RegisterFilter of a filter with pins: 00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe again', 12 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00400001
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000001
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types\{6CD20004-2B94-4E17-A348-5F02D6371C9B}]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types\{6CD20004-2B94-4E17-A348-5F02D6371C9B}\{6CD20005-2B94-4E17-A348-5F02D6371C9B}]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+U RegisterPin with an empty name
+  00000000
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe again', 12 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00400001
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In]
+    'Direction' dword 00000000
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\In\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out]
+    'Direction' dword 00000001
+    'IsRendered' dword 00000000
+    'AllowedZero' dword 00000000
+    'AllowedMany' dword 00000000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types\{6CD20004-2B94-4E17-A348-5F02D6371C9B}]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Out\Types\{6CD20004-2B94-4E17-A348-5F02D6371C9B}\{6CD20005-2B94-4E17-A348-5F02D6371C9B}]
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins\Types]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+W UnregisterFilter: 00000000
+  no [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+V RegisterFilter: 00000000
+V a filter to connect to that isn't there, and NULL for the pin
+  80070057
+  [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Probe filter', 13 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+    'Merit' dword 00600000
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\Pins]
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+V UnregisterFilter: 00000000
+  no [Filter\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]
+    '' string 'Class', 6 bytes
+  [CLSID\{6CD20001-2B94-4E17-A348-5F02D6371C9B}\InprocServer32]
+    '' string 'none.ax', 8 bytes
+  no [CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance\{6CD20001-2B94-4E17-A348-5F02D6371C9B}]: error 2
+  HKCR\Filter: there (0)
+  HKCR\CLSID: there (0)
+  HKCR\CLSID\{083863F1-70DE-11D0-BD40-00A0C911CE86}\Instance: there (0)
+end
