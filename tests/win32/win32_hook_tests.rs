@@ -28,13 +28,14 @@ const ERROR_HOOK_NEEDS_HMOD: i32 = 1428;
 /// The messages the hook's procedure gets, whose lParam is the hook: it
 /// does nothing for the first, takes the hook away for the second, for
 /// the third loads its DLL once more before that, for the fourth ends
-/// its thread, and for the fifth takes the hook away and jumps out
-/// without returning.
+/// its thread, for the fifth takes the hook away and jumps out without
+/// returning, and for the sixth takes it away and runs for a while.
 const WM_LEAVE: u32 = 0x400;
 const WM_UNHOOK: u32 = 0x401;
 const WM_STAY: u32 = 0x402;
 const WM_END: u32 = 0x403;
 const WM_JUMP: u32 = 0x404;
+const WM_SPIN: u32 = 0x405;
 
 /// What CHILD.EXE exits with, a bit each: the hook's procedure ran once,
 /// in a DLL whose entry point had run once; a message after the hook had
@@ -44,6 +45,10 @@ const HOOKED: u32 = 1;
 const UNHOOKED: u32 = 2;
 const LOADED: u32 = 4;
 const STAYED: u32 = 8;
+
+/// How many instructions there are between the states of a run that
+/// reloads them.
+const RELOAD: u64 = 1_000_000;
 
 /// The handle of the first hook set.
 const FIRST_HOOK: u32 = 0x2000_0001;
@@ -294,6 +299,8 @@ fn unhooking_dll(picky: bool, unhooks: u32) -> Vec<u8> {
         let mut unhook = a.create_label();
         let mut end = a.create_label();
         let mut jump = a.create_label();
+        let mut spin = a.create_label();
+        let mut spinning = a.create_label();
         let mut out = a.create_label();
         a.push(ebx)?;
         a.push(esi)?;
@@ -310,6 +317,8 @@ fn unhooking_dll(picky: bool, unhooks: u32) -> Vec<u8> {
         a.je(end)?;
         a.cmp(dword_ptr(esi + 4), WM_JUMP as i32)?;
         a.je(jump)?;
+        a.cmp(dword_ptr(esi + 4), WM_SPIN as i32)?;
+        a.je(spin)?;
         a.cmp(dword_ptr(esi + 4), WM_STAY as i32)?;
         a.jne(out)?;
         a.push(260)?;
@@ -333,6 +342,15 @@ fn unhooking_dll(picky: bool, unhooks: u32) -> Vec<u8> {
         a.set_label(&mut end)?;
         a.push(0)?;
         a.call(slot(2))?;
+
+        a.set_label(&mut spin)?;
+        a.push(dword_ptr(esi + 12))?;
+        a.call(slot(3))?;
+        a.mov(ecx, 3 * RELOAD as i32)?;
+        a.set_label(&mut spinning)?;
+        a.dec(ecx)?;
+        a.jne(spinning)?;
+        a.jmp(out)?;
 
         // To the stack pointer and the address that the thread's
         // information block points at.
@@ -556,6 +574,12 @@ fn run(test: &str, program: Vec<u8>) -> u32 {
 
 /// `run` with `dll` as HOOK.DLL.
 fn run_with(test: &str, program: Vec<u8>, dll: Vec<u8>) -> u32 {
+    run_batches(test, program, dll, false)
+}
+
+/// `run_with`, and with `reload`, the machine is saved and loaded again
+/// every `RELOAD` instructions.
+fn run_batches(test: &str, program: Vec<u8>, dll: Vec<u8>, reload: bool) -> u32 {
     let dir = PathBuf::from("target/test_win32_hooks").join(test);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
@@ -579,7 +603,13 @@ fn run_with(test: &str, program: Vec<u8>, dll: Vec<u8>) -> u32 {
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
+    let mut reloaded = cpu.bus.clock.icount;
     for _ in 0..400 {
+        if reload && cpu.bus.clock.icount >= reloaded + RELOAD {
+            let state = rust_dos::savestate::machine::save(&cpu);
+            rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+            reloaded = cpu.bus.clock.icount;
+        }
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
             let console = cpu.host_console.as_ref().unwrap();
@@ -782,6 +812,15 @@ fn a_procedure_that_ends_its_thread_lets_its_dll_go() {
         exit_as_child(a, l)
     });
     assert_eq!(run("ends_its_thread", t), LOADED);
+}
+
+/// Loading a state saved during a procedure that took its hook away
+/// keeps its DLL until it returns. Then the DLL goes.
+#[test]
+fn a_state_saved_in_a_procedure_keeps_its_dll_until_it_returns() {
+    let t = hooks_child(WM_SPIN, false);
+    let code = run_batches("reloaded", t, hook_dll(false), true);
+    assert_eq!(code & !LOADED, HOOKED | UNHOOKED);
 }
 
 /// A procedure that took its hook away and jumped out without returning
