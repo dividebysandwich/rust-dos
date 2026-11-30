@@ -450,9 +450,11 @@ impl<'a> Row<'a> {
     /// specifications has an adder and a clamp for each, and sends this
     /// bias to both adders. It has the signed add's steps and the clamp's
     /// limits only beside the depth's adder, and the fog's are taken to be
-    /// the same. Neither specification is for the first Voodoo, which is
-    /// assumed to do this too. `wfloat` has already added the fog adder's
-    /// carry-in of 1.
+    /// the same. Only the depth's underflow is shown going to its adder.
+    /// For fog too, W outside 0 to 1 is taken as 0 before the bias.
+    /// Neither specification is for the first Voodoo, which is assumed to
+    /// do this too. `wfloat` has already added the fog adder's carry-in of
+    /// 1, except where the sum would be 0x10000, which it leaves at 0xFFFF.
     #[inline(always)]
     fn biased(&self, value: i32) -> i32 {
         if bit(self.m.fbz, 16) {
@@ -1768,11 +1770,13 @@ pub(crate) mod tests {
         FogCase::new(0x0008_0040, true, 12288, (91, 0x5ACB), [0xB000, 0xFFFF]),
     ];
 
-    /// The fog table of `FOG_CASES`: its blends and deltas.
+    /// The fog table of `FOG_CASES`: its blends and deltas. Entry 0's
+    /// delta doesn't change the clamped 0, but changes the colour if a
+    /// lookup below 0 gets that entry.
     pub(crate) fn biased_fog_table() -> ([u8; 64], [u8; 64]) {
         let (mut blends, mut deltas) = ([0; 64], [0; 64]);
         for (entry, blend, delta) in [
-            (0, 20, 0),
+            (0, 20, 128),
             (3, 100, 240),
             (4, 160, 0),
             (5, 220, 0),

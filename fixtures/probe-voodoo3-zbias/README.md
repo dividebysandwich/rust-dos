@@ -31,8 +31,7 @@ The level is the low 16 bits of -2 * ZBIAS, read as a signed number. In
 the repeat, that's so in all 260 draws. "-2 * ZBIAS" below means this
 level. `tests/win32/data/v3-zbias-levels.txt` lists the levels. The list
 is from the first runs, and the repeat has the same levels in the same
-numbers of draws. The unit test
-`the_depth_bias_is_what_3dfxs_driver_wrote`
+numbers of draws. The unit test `the_depth_bias_is_what_3dfxs_driver_wrote`
 (`src/win32/ddraw/d3d/hal/voodoo.rs`) checks rust-dos's own Direct3D HAL
 with the level of each measured ZBIAS. It has the numbers in its own
 code. No test reads the list.
@@ -130,8 +129,9 @@ for a formula (#2420).
   checks each case's block, name and ZBIAS against `cases_p.py`, but not
   its `fvf` and `v` fields. Control 2 uses the second program's records,
   and control 4 three lines of the first program's `V3Z.TXT`. It doesn't
-  check that those two records are complete or that their calls worked.
-  `analyse.py` and `analyse_w.py` do, so run them on the same folders.
+  check that those two records are complete or that all their calls
+  worked. `analyse.py` and `analyse_w.py` do, so run them on the same
+  folders.
 - `control1.py`: control 1, for one program's two runs. It doesn't check
   that they are two different runs, or that they are runs of PROGRAM.
 - `levels.py`: the levels of all three programs. It checks that each is

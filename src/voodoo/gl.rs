@@ -3497,8 +3497,11 @@ pub(crate) mod tests {
     }
 
     /// The W that looks up the fog table has the depth bias, with the
-    /// depth by Z and by W. `table_fog_looks_up_the_biased_w` in
-    /// `raster.rs` is the software rasterizer's.
+    /// depth by Z and by W. Without the lower clamp, a lookup's index can
+    /// be out of range, which is undefined in OpenGL. This shows that
+    /// clamp missing only with a driver that limits the index.
+    /// `table_fog_looks_up_the_biased_w` in `raster.rs` is the software
+    /// rasterizer's.
     #[test]
     #[ignore = "requires a desktop OpenGL context"]
     fn table_fog_looks_up_the_biased_w() {

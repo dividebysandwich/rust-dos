@@ -2151,7 +2151,7 @@ mod tests {
     /// These values weren't measured. They're what our formula gives,
     /// worked out by hand: the low 16 bits of -2 * ZBIAS, signed.
     #[test]
-    fn zbias_above_0x4000_wraps_as_our_formula_does() {
+    fn zbias_from_0x4000_is_our_formulas() {
         let unmeasured = [(0x4000, -32768), (0x4001, 32766), (0x7FFF, 2), (0x8000, 0)];
         for (zbias, level) in unmeasured {
             assert_eq!(bias_level(zbias), level, "ZBIAS {zbias:#X}");
