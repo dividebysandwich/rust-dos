@@ -440,17 +440,24 @@ impl Bus {
     /// for a swap the frame rate cap holds back, or for a full FIFO.
     /// Nothing else in a write moves the clock, so writes with nothing
     /// between them that moves it can share one `now`, such as a Glide
-    /// triangle's registers.
+    /// triangle's registers. Builds with debug assertions, such as the
+    /// tests', check that `now` is still the clock's.
     pub(crate) fn voodoo_write_at(&mut self, offset: u32, value: u32, now: &mut Now) {
         let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        debug_assert_eq!(
+            (now.ns, now.ticks),
+            (self.clock.now_ns(), self.clock.now_ticks()),
+            "the clock moved after `now` was worked out"
+        );
         if let Some(due) = self.voodoo_swap_due() {
             *now = self.voodoo_stall_to(due);
         }
         self.voodoo_write_now(offset, value, u32::MAX, now);
     }
 
-    /// The write itself, at the time `now`, with no swap held back. Part
-    /// of both its callers, so that neither makes one more call a write.
+    /// The write itself, at the time `now`, after any wait for a swap
+    /// held back. Both callers inline it and `voodoo_effect`, which only
+    /// it calls, so that sharing them adds no call to a write.
     #[inline(always)]
     fn voodoo_write_now(&mut self, offset: u32, value: u32, mask: u32, now: &mut Now) {
         let Some(v) = &mut self.voodoo else { return };
@@ -485,6 +492,7 @@ impl Bus {
     /// a swap's retrace among the timer events, the program held until a
     /// swap's turn under the frame rate cap. `now` is brought up to date
     /// when the CPU waits.
+    #[inline(always)]
     fn voodoo_effect(&mut self, effect: Effect, now: &mut Now) {
         if let Some(to) = effect.stall_to {
             *now = self.voodoo_stall_to(to);
@@ -562,9 +570,10 @@ mod tests {
         0x20_0000 | (reg as u32) << 2
     }
 
-    /// A frame's writes as Glide makes them on a Voodoo3: eight
-    /// triangles, each its vertices, a red start and its gradients and
-    /// the command, then a swap with the swapbufferCMD `swap`.
+    /// A frame's writes to a Voodoo3: eight triangles, each written in
+    /// the order of Glide's `draw_triangle` (its vertices, a red start
+    /// and its gradients, and the command with its area), then a swap
+    /// with the swapbufferCMD `swap`.
     fn frame(swap: u32) -> Vec<(u32, u32)> {
         let triangle = [
             (FVERTEX_AX, 10.0f32),
@@ -576,7 +585,7 @@ mod tests {
             (FSTART_R, 1.0),
             (FSTART_R + 8, 0.5),
             (FSTART_R + 16, 0.25),
-            (FTRIANGLE_CMD, -4600.0),
+            (FTRIANGLE_CMD, 5300.0),
         ];
         let mut writes: Vec<(u32, u32)> = (0..8)
             .flat_map(|_| triangle.map(|(r, v)| (reg(r), v.to_bits())))
@@ -597,7 +606,8 @@ mod tests {
     /// Frames whose swaps wait for a retrace and happen at once in turn,
     /// written to one card with `voodoo_write` and to another with
     /// `voodoo_write_at` and one time for them all. After every write,
-    /// that time is the clock's, and the clocks and cards are the same.
+    /// that time is the clock's, and both machines' instruction counts
+    /// and waiting times, and the cards' compared state, are the same.
     ///
     /// The writes after a swap at a retrace fill the FIFO, and the CPU
     /// waits. Under a cap of 20, the swap at once that follows comes too
@@ -616,7 +626,11 @@ mod tests {
                 each.bus.voodoo_write(offset, value, u32::MAX);
                 shared.bus.voodoo_write_at(offset, value, &mut now);
                 let clock = &shared.bus.clock;
-                assert_eq!((now.ns, now.ticks), (clock.now_ns(), clock.now_ticks()), "{at}");
+                assert_eq!(
+                    (now.ns, now.ticks),
+                    (clock.now_ns(), clock.now_ticks()),
+                    "{at}"
+                );
                 assert_eq!(clock.icount, each.bus.clock.icount, "{at}");
                 assert_eq!(clock.stalled, each.bus.clock.stalled, "{at}");
                 let waited = clock.stalled > stalled;
@@ -635,7 +649,10 @@ mod tests {
                 assert_eq!(a.reg, b.reg, "{at}");
                 assert_eq!(a.describe(now), b.describe(now), "{at}");
             }
-            assert!(full > 0, "cap {cap:?}: the CPU never waited for a full FIFO");
+            assert!(
+                full > 0,
+                "cap {cap:?}: the CPU never waited for a full FIFO"
+            );
             assert_eq!(
                 held > 0,
                 cap.is_some(),

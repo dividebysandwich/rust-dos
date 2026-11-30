@@ -1963,8 +1963,9 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
         }
     }
     let ooa = 1.0 / area;
-    // The time is worked out once for all of the triangle's registers:
-    // nothing between their writes moves the clock.
+    // One time for all of the triangle's registers: nothing between
+    // their writes moves the clock, and a write that waits brings the
+    // time up to date.
     let mut now = cpu.bus.voodoo_now();
     for (reg, v) in [
         (FVERTEX_AX, va.x),
