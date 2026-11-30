@@ -1,8 +1,8 @@
 //! The 16-bit GetProcAddress, given names such as "#6" (#2540). What
 //! they should give was measured on a copy of Windows 98 SE with the
 //! probe in `data/get-proc-address`, in a library of its own (HASHDLL),
-//! in VER and in KERNEL. Its library is the one HASH.DLL is made like:
-//! ordinal 6 has no name, and 7 is NAMED7.
+//! in VER and in KERNEL. In HASH.DLL here, as in HASHDLL, ordinal 6 has
+//! no name and 7 is NAMED7.
 
 use crate::win16;
 
@@ -14,10 +14,17 @@ const GET_MODULE_HANDLE: u16 = 47;
 const GET_PROC_ADDRESS: u16 = 50;
 const LOAD_LIBRARY: u16 = 95;
 
-/// The exit code of a program whose module isn't there.
-const NO_MODULE: u8 = 0xFF;
+// The program's exit codes. 0 is a pass, and a case's number (from 1) is
+// a wrong address for its name.
+
+/// The module has no ordinal 6.
+const NO_SIX: u8 = 0x7F;
+/// The module isn't there.
+const NO_MODULE: u8 = 0x80;
 /// Added to the case's number: the ordinal it names isn't there.
 const NO_ORDINAL: u8 = 0x80;
+/// The built-in Windows ended the program, after a fault for example.
+const ENDED: u8 = 0xFF;
 
 /// A name, and the ordinal whose address it should give (None: 0).
 type Case = (&'static str, Option<u16>);
@@ -51,40 +58,52 @@ fn hash_dll() -> Vec<u8> {
     b.build()
 }
 
+/// Looks `ordinal` up, passed as a number, in the module whose handle is
+/// in SI: its address in DX:AX. Without one, the program ends with
+/// `exit_code`.
+fn look_up_number(code: &mut Code, ordinal: u16, exit_code: u8) {
+    code.emit(&[0x56]) // push si
+        .push(0)
+        .push(ordinal)
+        .call("KERNEL", GET_PROC_ADDRESS);
+    // or dx, dx; jnz past the exit; mov al, exit_code
+    code.emit(&[0x0B, 0xD2, 0x75, 0x06, 0xB0, exit_code])
+        .exit_al();
+}
+
 /// Looks the names of `cases` up in `module`, which `find` (LoadLibrary
 /// or GetModuleHandle) finds. Each has to give the same address as its
-/// ordinal, passed as a number, or 0.
+/// ordinal, passed as a number, or 0. Ordinal 6, which each of the
+/// probe's modules has, has to be there. Without it, a name wrongly taken
+/// for #6 would give 0 too.
 fn check(test: &str, find: u16, module: &str, cases: &[Case]) {
-    assert!(cases.len() < NO_ORDINAL as usize - 1);
+    assert!(cases.len() < NO_SIX as usize);
     let mut code = Code::new();
     let mut strings = vec![(code.here() + 2, module)];
     code.push_far(0).call("KERNEL", find);
-    code.emit(&[0x3D, 0x20, 0x00, 0x73, 0x06, 0xB0, NO_MODULE]) // cmp ax, 32; jae; mov al, NO_MODULE
+    // cmp ax, 32; jae past the exit; mov al, NO_MODULE
+    code.emit(&[0x3D, 0x20, 0x00, 0x73, 0x06, 0xB0, NO_MODULE])
         .exit_al()
         .emit(&[0x8B, 0xF0]); // mov si, ax
+    look_up_number(&mut code, 6, NO_SIX);
     for (i, &(name, ordinal)) in cases.iter().enumerate() {
         let number = i as u8 + 1;
         if let Some(ordinal) = ordinal {
-            code.emit(&[0x56]) // push si
-                .push(0)
-                .push(ordinal)
-                .call("KERNEL", GET_PROC_ADDRESS)
-                .emit(&[0x0B, 0xD2, 0x75, 0x06, 0xB0, NO_ORDINAL + number]) // or dx, dx; jnz; mov al
-                .exit_al()
-                .emit(&[0x52, 0x50]); // push dx; push ax
+            look_up_number(&mut code, ordinal, NO_ORDINAL + number);
+            code.emit(&[0x52, 0x50]); // push dx; push ax
         }
         code.emit(&[0x56]); // push si
         strings.push((code.here() + 2, name));
         code.push_far(0).call("KERNEL", GET_PROC_ADDRESS);
         if ordinal.is_some() {
-            code.emit(&[0x59, 0x5B]) // pop cx; pop bx
-                .emit(&[0x3B, 0xC1, 0x75, 0x04]) // cmp ax, cx; jne the mov below
-                .emit(&[0x3B, 0xD3]); // cmp dx, bx
+            // pop cx; pop bx; cmp ax, cx; jne to the mov below;
+            // cmp dx, bx
+            code.emit(&[0x59, 0x5B, 0x3B, 0xC1, 0x75, 0x04, 0x3B, 0xD3]);
         } else {
             code.emit(&[0x0B, 0xC2]); // or ax, dx
         }
-        code.emit(&[0x74, 0x06, 0xB0, number]) // je past the exit; mov al, number
-            .exit_al();
+        // je past the exit; mov al, number
+        code.emit(&[0x74, 0x06, 0xB0, number]).exit_al();
     }
     code.emit(&[0xB0, 0x00]).exit_al(); // mov al, 0
     for (at, string) in strings {
@@ -98,14 +117,16 @@ fn check(test: &str, find: u16, module: &str, cases: &[Case]) {
     });
     let failed = match exit {
         0 => return,
-        NO_MODULE => format!("{module} isn't there"),
+        NO_SIX => "there is no ordinal 6".to_string(),
+        NO_MODULE => "the module isn't there".to_string(),
+        ENDED => "the built-in Windows ended the program".to_string(),
         n => match cases.get((n & !NO_ORDINAL) as usize - 1) {
             Some(case) if n & NO_ORDINAL != 0 => format!("no such ordinal: {case:?}"),
             Some(case) => format!("the wrong address: {case:?}"),
             None => "no case has this exit code".to_string(),
         },
     };
-    panic!("exit code {exit}, {failed} in {module}\n{log}");
+    panic!("{module}: exit code {exit}, {failed}\n{log}");
 }
 
 #[test]
@@ -150,8 +171,8 @@ fn a_hash_and_digits_are_an_ordinal_of_kernel() {
 
 #[test]
 fn other_names_with_a_hash_give_0() {
-    // Anything but digits after the #, no digits, and ordinals that the
-    // library doesn't have (65536 is 0).
+    // Names that aren't # and only digits, the last two with no # at all,
+    // and ordinals that the library doesn't have (65536 is 0).
     check(
         "get_proc_address_not_hash",
         LOAD_LIBRARY,

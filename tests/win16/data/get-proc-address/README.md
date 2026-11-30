@@ -10,10 +10,12 @@ It looks in three modules: `HASHDLL.DLL`, which is our own, `VER.DLL` and
 never calls the functions it finds.
 
 `src/hashprb.c` goes through the modules twice. Pass 1 has ordinals 1 to
-16 and the plain names and numbers. Pass 2 has the rest. Each line of
-`HASHPRB.TXT` starts with the pass. A name's line ends with each ordinal
-in that pass that gave the same address. For a name that gave 0, those
-are the ordinals that aren't there.
+16 as numbers, five plain names, and `#6`, `#7`, `#11` and `#3`. Pass 2
+has the same numbers again, then 250, 999, 0, 65534 and 65535, and the
+other names. Between its `== start` and `== end` lines, each line of
+`HASHPRB.TXT` starts with the pass. A name's line ends with each number
+in that pass that gave the same result, so for a name that gave 0, those
+are the numbers that gave 0 too.
 
 It ran once, in one boot of one private copy of Windows 98 SE, in
 rust-dos at 42aaf952. The log has both passes and its `== end` line. Only
@@ -30,11 +32,14 @@ These are the same in all three modules, unless it says otherwise:
   `#4294967302` (2^32 + 6) are ordinal 6. `#65536` gives 0.
 - These give 0: `# 6`, ` #6`, `#6 `, `#6x`, `#x6`, `#0x6`, `#+6`, `#-6`,
   `##6`, `#`, `#0`, `#00`, `6` and an empty name. `#250`, `#999` and
-  `#65535` give 0 too, and those ordinals aren't there.
-- A name that isn't there gives 0, and so does `ANON6`. Ordinals 0, 250,
-  999, 65534 and 65535 give 0 as numbers too.
-- `NAMED7` and `named7` are ordinal 7 in `HASHDLL.DLL`, and
-  `VERQUERYVALUE` is ordinal 11 in `VER.DLL`.
+  `#65535` give 0 too, and those ordinals aren't there. Nor are 3 and 11
+  in `HASHDLL.DLL`, where `#3` and `#11` give 0.
+- `NoSuchName` and `ANON6` give 0. Ordinals 0, 250, 999, 65534 and 65535
+  give 0 as numbers too.
+- `NAMED7` and `named7` are ordinal 7 in `HASHDLL.DLL`. In `VER.DLL`,
+  `GetFileVersionInfoSize` is ordinal 6 and `VERQUERYVALUE` is ordinal
+  11. `GetVersion` is ordinal 3 in `KERNEL`. Each of these names gives 0
+  in the other two modules.
 
 ## What isn't shown
 
@@ -49,8 +54,10 @@ These are the same in all three modules, unless it says otherwise:
 ## Building it
 
 `sh build.sh`, in `src`, builds both files with Open Watcom, whose folder
-is in `WATCOM`. `HASHDLL.DLL` has to be in `HASHPRB.EXE`'s folder. The
-files that ran had these XXH3-128 hashes. Another build's can differ.
+is in `WATCOM`. The script only works on Windows, in a shell that has
+`cygpath`, such as Git Bash. `HASHDLL.DLL` has to be in `HASHPRB.EXE`'s
+folder. The files that ran had these XXH3-128 hashes. Another build's
+can differ.
 
 | File | XXH3-128 |
 |---|---|
