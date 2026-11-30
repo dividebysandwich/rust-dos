@@ -37,8 +37,9 @@ T8, 12h in T7, and 3Ch in T4-T6.
 
 ## The log
 
-Values are hexadecimal, except for the tick, the counts and the status.
-Each case has:
+Values are hexadecimal, except for the tick, the status, the counts and
+whether the writes were made (1 or 0). The number of words in the
+recorded part of the old stack is hexadecimal too. Each case has:
 
 - its name, uStackPointer, uStackTop and the tick
 - the status (0: the case ran), the old stack's segment, its words at

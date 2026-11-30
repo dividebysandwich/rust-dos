@@ -161,6 +161,33 @@ fn need_place(code: &mut Code, at: u8, exit: u8) {
     need_equal(code, exit);
 }
 
+/// Set SI and DI to known values and keep DS at KEPT, for `need_si_di_ds`.
+/// It changes ES.
+fn keep_si_di_ds(code: &mut Code) {
+    es_data(code);
+    code.emit(&[
+        0xBE, 0x51, 0x51, // mov si,5151h
+        0xBF, 0xD1, 0xD1, // mov di,0D1D1h
+        0x26, 0x8C, 0x1E, KEPT, 0x00, // mov es:[KEPT],ds
+    ]);
+}
+
+/// End the program with exit code `exit` unless SI, DI and DS are the ones
+/// from `keep_si_di_ds`. In the probe, neither function changes them. It
+/// changes BX, ES and the flags.
+fn need_si_di_ds(code: &mut Code, exit: u8) {
+    code.emit(&[0x81, 0xFE, 0x51, 0x51]); // cmp si,5151h
+    need_equal(code, exit);
+    code.emit(&[0x81, 0xFF, 0xD1, 0xD1]); // cmp di,0D1D1h
+    need_equal(code, exit);
+    es_data(code);
+    code.emit(&[
+        0x8C, 0xDB, // mov bx,ds
+        0x26, 0x3B, 0x1E, KEPT, 0x00, // cmp bx,es:[KEPT]
+    ]);
+    need_equal(code, exit);
+}
+
 /// End the program with exit code `exit` unless DX:AX is `value`.
 fn need_dx_ax(code: &mut Code, value: u32, exit: u8) {
     let [a, b, c, d] = value.to_le_bytes();
@@ -294,11 +321,12 @@ fn need_bounds(code: &mut Code, case: Case, exit: u8) {
 /// uStackPointer, 6 the wrong copied words or no 0 above them. After the
 /// switch back: 7 DX:AX changed, 8 the wrong SS, SP or BP, 9 the words at
 /// offsets 2 and 4 aren't 0, 11 other words that should stay changed, 12
-/// the old stack's frame changed. 10: no block.
+/// the old stack's frame changed. SI, DI or DS changed: 13 while switched,
+/// 14 after the switch back. 10: no block.
 ///
-/// Without `switched`, the program makes neither call. Then 4 means that
-/// one of the words the switch writes or copies to has changed in the
-/// block.
+/// Without `switched`, the program makes neither call. Then 3 can also
+/// mean the wrong SS, and 4 means that one of the words the switch writes
+/// or copies to has changed in the block.
 fn pair_program(case: Case, switched: bool) -> Vec<u8> {
     let Case {
         length, pointer, ..
@@ -307,6 +335,7 @@ fn pair_program(case: Case, switched: bool) -> Vec<u8> {
     make_block(&mut code, 10);
     make_frame(&mut code, length);
     keep_place(&mut code, OLD);
+    keep_si_di_ds(&mut code);
     if switched {
         switch_to(&mut code, case);
         // First, as the other checks use the stack.
@@ -326,12 +355,14 @@ fn pair_program(case: Case, switched: bool) -> Vec<u8> {
     for offset in [0x00, 0x06, 0x08, pointer] {
         need_block(&mut code, offset, FILL, 5);
     }
+    need_si_di_ds(&mut code, 13);
     set_dx_ax(&mut code, 0x5678_1234);
     if switched {
         switch_back(&mut code);
     }
     need_dx_ax(&mut code, 0x5678_1234, 7);
     need_place(&mut code, OLD, 8);
+    need_si_di_ds(&mut code, 14);
     if switched {
         need_block(&mut code, 0x02, 0, 9);
         need_block(&mut code, 0x04, 0, 9);

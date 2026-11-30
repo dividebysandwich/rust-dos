@@ -1183,7 +1183,8 @@ struct StackSwitch {
 ///
 /// The rest are our own rules, and Windows may do something else:
 /// - With BP at or below `s`, or a copy that would reach the segment's
-///   first 16 bytes, nothing is copied, and SP is `pointer`.
+///   first 16 bytes, nothing is copied, and SP is `pointer`. The log says
+///   when it's because of the first 16 bytes.
 /// - When a range isn't there (`stack_range`), nothing is written, BP
 ///   stays, and SS:SP is segment:pointer.
 fn switch_stack_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1192,7 +1193,8 @@ fn switch_stack_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let old = ctx.seg[Seg::SS as usize];
     let sp = ctx.gpr[ESP] & 0xFFFF;
     let bp = ctx.gpr[EBP] as u16;
-    // Up to 1_0000h.
+    // Up to 1_0009h. Above 1_0000h, the arguments aren't all in the
+    // segment, and `stack_switch` gives None.
     let s = sp + 10;
     // Through SS as it is loaded, as the arguments were read.
     let stack = cpu.seg_cache(Seg::SS).base;
@@ -1262,6 +1264,13 @@ fn switch_stack_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus.guest_write_16(to.frame.wrapping_add(8), bp);
     if cpu.bus.guest_faulted() {
         return None;
+    }
+    if length.is_some() && copied.is_none() {
+        cpu.bus.log_string(&format!(
+            "[W16] SwitchStackTo({:04X}, {:04X}, {:04X}) from {:04X}:{:04X}, BP {:04X}: \
+             the copy doesn't fit below the pointer, so nothing is copied",
+            segment, pointer, top, old, s, bp
+        ));
     }
 
     let length = copied.map_or(0, |(length, _)| length as u16);
