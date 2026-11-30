@@ -2656,3 +2656,155 @@ fn mci_break_works_for_every_device() {
         assert_eq!(cpu.errorlevel, 0x03, "{core:?}: {:?}", printed(&cpu));
     }
 }
+
+const MCIWND_CLIP: u32 = 0x00;
+const MCIWND_STATIC: u32 = 0x20;
+const MCIWND_RECT: u32 = 0x30;
+
+/// A program that plays CLIP.AVI (32 by 32, red then blue, 480 ms) in
+/// an MCIWnd window that MCIWndCreateA makes as a child of a window of
+/// its own, and drives it with messages, as Men in Black does. It exits
+/// with a bit for each check: bit 0 for a child of its window, bit 1
+/// for a device id, bit 2 for a client area of 64 by 64 after
+/// MCIWNDM_SETZOOM's 200, bit 3 for MCIWNDM_GETMODEA's MCI_MODE_PLAY
+/// after MCI_PLAY, bit 4 for a red pixel at (16, 16) 100 ms into the
+/// play, bit 5 for MCI_MODE_STOP once the play has ended, and bit 6 for
+/// the window gone after WM_CLOSE.
+fn mciwnd_program() -> Vec<u8> {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
+    // MCIWNDF_NOPLAYBAR, NOMENU, NOERRORDLG and NOOPEN: Men in Black's.
+    const STYLE: i32 = 0xC00A;
+    const WM_CLOSE: i32 = 0x10;
+    const MCI_PLAY: i32 = 0x806;
+    const MCIWNDM_GETDEVICEID: i32 = 0x464;
+    const MCIWNDM_GETMODEA: i32 = 0x46A;
+    const MCIWNDM_SETZOOM: i32 = 0x46C;
+    const MCI_MODE_STOP: i32 = 525;
+    const MCI_MODE_PLAY: i32 = 526;
+    let mut data = vec![0u8; 0x40];
+    put(&mut data, MCIWND_CLIP as usize, b"C:\\CLIP.AVI\0");
+    put(&mut data, MCIWND_STATIC as usize, b"Static\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        ("MSVFW32.dll", &["MCIWndCreateA"]),
+        (
+            "USER32.dll",
+            &[
+                "CreateWindowExA",
+                "GetParent",
+                "GetDC",
+                "SendMessageA",
+                "GetClientRect",
+                "IsWindow",
+            ],
+        ),
+        ("GDI32.dll", &["GetPixel"]),
+    ];
+    program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        let args = [
+            0,
+            l.at(MCIWND_STATIC) as i32,
+            0,
+            WS_POPUP_VISIBLE,
+            0,
+            0,
+            100,
+            100,
+            0,
+            0,
+            0,
+            0,
+        ];
+        call(a, l.import(3), &args)?;
+        a.mov(esi, eax)?;
+        // MCIWndCreateA(esi, 0, STYLE, "C:\CLIP.AVI"), which is cdecl.
+        a.push(l.at(MCIWND_CLIP) as i32)?;
+        a.push(STYLE)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.add(esp, 16)?;
+        a.mov(edi, eax)?;
+        a.push(edi)?;
+        a.call(l.import(4))?;
+        a.test(edi, edi)?;
+        let mut no_window = a.create_label();
+        a.je(no_window)?;
+        a.cmp(eax, esi)?;
+        a.jne(no_window)?;
+        a.or(ebx, 1)?;
+        a.set_label(&mut no_window)?;
+        a.nop()?;
+        // SendMessageA(edi, msg, wparam, lparam): the window goes in
+        // the first slot pushed last.
+        let send_to = |a: &mut CodeAssembler, msg: i32, wparam: i32, lparam: i32| {
+            a.push(lparam)?;
+            a.push(wparam)?;
+            a.push(msg)?;
+            a.push(edi)?;
+            a.call(l.import(6))
+        };
+        send_to(a, MCIWNDM_GETDEVICEID, 0, 0)?;
+        let mut no_device = a.create_label();
+        a.test(eax, eax)?;
+        a.je(no_device)?;
+        a.or(ebx, 2)?;
+        a.set_label(&mut no_device)?;
+        a.nop()?;
+        send_to(a, MCIWNDM_SETZOOM, 0, 200)?;
+        a.push(l.at(MCIWND_RECT) as i32)?;
+        a.push(edi)?;
+        a.call(l.import(7))?;
+        a.mov(eax, dword_ptr(l.at(MCIWND_RECT + 8)))?;
+        a.add(eax, dword_ptr(l.at(MCIWND_RECT + 12)))?;
+        check_eax(a, 128, 2)?;
+        send_to(a, MCI_PLAY, 0, 0)?;
+        send_to(a, MCIWNDM_GETMODEA, 0, 0)?;
+        check_eax(a, MCI_MODE_PLAY, 3)?;
+        call(a, l.import(0), &[100])?;
+        // GetPixel(GetDC(the MCIWnd window), 16, 16): red.
+        a.push(16)?;
+        a.push(16)?;
+        a.push(edi)?;
+        a.call(l.import(5))?;
+        a.push(eax)?;
+        a.call(l.import(9))?;
+        // Red is 0x0000FF-ish.
+        let mut not_red = a.create_label();
+        a.mov(ecx, eax)?;
+        a.and(ecx, 0xFF)?;
+        a.cmp(ecx, 0xC0)?;
+        a.jb(not_red)?;
+        a.shr(eax, 16)?;
+        a.and(eax, 0xFF)?;
+        a.cmp(eax, 0x40)?;
+        a.jae(not_red)?;
+        a.or(ebx, 1 << 4)?;
+        a.set_label(&mut not_red)?;
+        a.nop()?;
+        call(a, l.import(0), &[600])?;
+        send_to(a, MCIWNDM_GETMODEA, 0, 0)?;
+        check_eax(a, MCI_MODE_STOP, 5)?;
+        send_to(a, WM_CLOSE, 0, 0)?;
+        a.push(edi)?;
+        a.call(l.import(8))?;
+        check_eax(a, 0, 6)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// MCIWndCreateA makes an MCIWnd window that plays a file through MCI,
+/// as MSVFW32's does: a child of the parent it is given, which the
+/// program drives with the messages of vfw.h's MCIWnd macros (#2559).
+#[test]
+fn mciwnd_plays_an_avi_file_in_a_child_window() {
+    for core in CORES {
+        let files = [("T.EXE", mciwnd_program()), ("CLIP.AVI", avi_clip())];
+        let mut cpu = machine("mciwnd", core, &files, |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0x7F, "{core:?}: {:?}", printed(&cpu));
+    }
+}
