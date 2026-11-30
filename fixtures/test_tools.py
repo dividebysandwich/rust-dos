@@ -314,9 +314,10 @@ class Run(Tools):
         # Windows, an end that leaves the connection open resets it, and
         # the reply is lost (#2519).
         ask, begin = self.run.Server.ask, http.client.HTTPResponse.begin
+        read_late = []
 
         def late(response):
-            self.child.wait(10)
+            read_late.append(self.child.wait(10))
             begin(response)
 
         def asked(server, method, path, *rest, **keys):
@@ -327,6 +328,8 @@ class Run(Tools):
 
         with mock.patch.object(self.run.Server, "ask", asked):
             self.complete()
+        # The quit's reply was read after the emulator had ended.
+        self.assertEqual(read_late, [0])
 
     def test_the_run_has_a_time_limit(self):
         code, text = self.play(extra=("--limit", "2"), never_stops=True)
