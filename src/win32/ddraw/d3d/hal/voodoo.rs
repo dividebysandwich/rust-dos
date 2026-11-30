@@ -552,7 +552,9 @@ fn local() -> u32 {
 /// -2 * ZBIAS, signed. For 0 to 0x4000, each ZBIAS step is 2 depth
 /// steps nearer. Above that the value wraps and can be farther. The
 /// emulated card adds it to the depth by Z or W, clamps the sum to 0 to
-/// 0xFFFF, and compares and stores that.
+/// 0xFFFF, and compares and stores that. It also adds it to the W that
+/// looks up table fog, with the same clamp (`Row::biased` in
+/// `src/voodoo/raster.rs`).
 ///
 /// 3dfx's Direct3D driver for the Voodoo3 (4.11.01.1151, on Windows 98
 /// SE with DirectX 7) wrote these to zaColor for 0, 1, 2, 16 and 17 by

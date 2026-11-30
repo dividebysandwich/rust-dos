@@ -3408,6 +3408,141 @@ pub(crate) mod tests {
         }
     }
 
+    /// A pixel's colour and 16-bit depth, after drawing it with Z and W
+    /// `zw` and a colour with only red over `old_depth`. The fog, if
+    /// fogMode turns it on, is white and from `biased_fog_table`.
+    fn biased_pixel(
+        gl: &glow::Context,
+        (fbz_mode, fog_mode, za_color): (u32, u32, u32),
+        zw: [f32; 2],
+        red: f32,
+        old_depth: u16,
+    ) -> ([u8; 3], i32) {
+        use super::*;
+        use crate::voodoo::mirror::{DrawState, Layout};
+        use crate::voodoo::raster::tests::biased_fog_table;
+        let (fogblend, deltas) = biased_fog_table();
+        let state = DrawState {
+            dest: 0,
+            fbz_color_path: 0,
+            fbz_mode,
+            alpha_mode: 0,
+            fog_mode,
+            za_color,
+            chroma_key: 0,
+            chroma_range: 0,
+            color0: 0,
+            color1: 0,
+            fog_color: 0xFF_FFFF,
+            stipple: 0,
+            yorigin: 7,
+            clip: None,
+            aux: true,
+            fogblend,
+            // As `mirror` sends them with the Voodoo2's mask.
+            fogdelta: deltas.map(|d| i16::from(d & 0xFC)),
+            send_config: None,
+            tmu: [None; 2],
+        };
+        let vertices = [[0.0, 0.0], [16.0, 0.0], [0.0, 16.0]].map(|pos| Vertex {
+            pos,
+            color: [red, 0.0, 0.0, 255.0],
+            zw,
+            ..Vertex::default()
+        });
+        let mut renderer = VoodooGl::new(gl, Glsl::Gl150, 1, 1, 1).unwrap();
+        renderer.run(
+            gl,
+            Recording {
+                commands: vec![
+                    Command::Resync(Box::new(Snapshot {
+                        layout: Layout {
+                            width: 8,
+                            height: 8,
+                            color: vec![0, 64],
+                            aux: Some(128),
+                        },
+                        color: vec![vec![0; 64]; 2],
+                        aux: Some(vec![old_depth; 64]),
+                    })),
+                    Command::Draw(Box::new(Draw {
+                        state,
+                        vertices: vertices.to_vec(),
+                    })),
+                ],
+                front: Some(0),
+                output: true,
+                width: 8,
+                height: 8,
+                clut: [0; 33],
+                scanout: None,
+            },
+        );
+        let target = &renderer.targets[&0];
+        target.resolve(gl, (8, 8));
+        let (mut pixel, mut depth) = ([0u8; 4], [0u8; 4]);
+        // SAFETY: the context and framebuffer belong to this thread.
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.fbo));
+            let out = glow::PixelPackData::Slice(Some(&mut pixel));
+            gl.read_pixels(2, 2, 1, 1, glow::RGBA, glow::UNSIGNED_BYTE, out);
+            let out = glow::PixelPackData::Slice(Some(&mut depth));
+            gl.read_pixels(2, 2, 1, 1, glow::DEPTH_COMPONENT, glow::FLOAT, out);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            assert_eq!(gl.get_error(), glow::NO_ERROR);
+        }
+        renderer.destroy(gl);
+        let depth = (f32::from_ne_bytes(depth) * 65535.0).round() as i32;
+        ([pixel[0], pixel[1], pixel[2]], depth)
+    }
+
+    /// The W that looks up the fog table has the depth bias, with the
+    /// depth by Z and by W. `table_fog_looks_up_the_biased_w` in
+    /// `raster.rs` is the software rasterizer's.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn table_fog_looks_up_the_biased_w() {
+        use crate::voodoo::raster::tests::FOG_CASES;
+        let t = test_context("Biased table fog");
+        let mut wrong = Vec::new();
+        for by_w in [false, true] {
+            for case in FOG_CASES {
+                let registers = (case.fbz_mode(by_w), 1, case.za_color());
+                let drawn = biased_pixel(&t.gl, registers, case.zw(), 0.0, 0xFFFF);
+                if drawn != ([case.color; 3], i32::from(case.depth[by_w as usize])) {
+                    wrong.push(format!("by_w={by_w}: {drawn:X?}, {case:X?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    }
+
+    /// The biased depth is clamped at both ends, by Z and by W, and the
+    /// clamped one is stored and compared: with ALWAYS over the other
+    /// end, and with EQUAL over the same one. OpenGL can clamp a depth
+    /// outside 0 to 1 itself, so this doesn't show that the shader does.
+    /// `the_biased_depth_is_clamped_at_both_ends` in `raster.rs` is the
+    /// software rasterizer's.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn the_biased_depth_is_clamped_at_both_ends() {
+        use crate::voodoo::raster::tests::CLAMPED_DEPTHS;
+        let t = test_context("Clamped depth bias");
+        let mut wrong = Vec::new();
+        for (by_w, zw, level, end) in CLAMPED_DEPTHS {
+            for (func, old) in [(7, !end), (2, end)] {
+                let fbz_mode = (1 << 4) | (func << 5) | (1 << 9) | (1 << 10) | (1 << 16);
+                let registers = (fbz_mode | (by_w as u32) << 3, 0, level as u16 as u32);
+                let drawn = biased_pixel(&t.gl, registers, zw, 255.0, old);
+                if drawn != ([255, 0, 0], i32::from(end)) {
+                    let what = format!("by_w={by_w}, level={level}, function {func}");
+                    wrong.push(format!("{what}: {drawn:X?}, the end is {end:X}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    }
+
     /// Replay a saved Glide scene without changing the running game.
     /// RUST_DOS_VOODOO_STATE selects the state; images go under target/tmp.
     /// RUST_DOS_VOODOO_DRIVE_C redirects its C: image to a scratch disk.

@@ -2819,6 +2819,63 @@ fn a_depth_bias_is_two_steps_of_the_voodoo3s_depth_buffer() {
     assert_eq!(drawn, [true, false], "ZBIAS 0xFFFFFFFE");
 }
 
+/// D3DRENDERSTATE_ZBIAS also moves the W that looks up table fog on the
+/// Voodoo3's HAL, with depth by Z and by W. Only ZBIAS changes between
+/// the three quads. The pixels are worked out by hand from the diagram in
+/// 3dfx's Voodoo3 specification (`Row::biased` in `src/voodoo/raster.rs`)
+/// and the HAL's fog table.
+#[test]
+fn zbias_moves_the_w_that_looks_up_table_fog() {
+    const RS_DITHERENABLE: u32 = 26;
+    const RS_ZBIAS: u32 = 47;
+    const D3DCMP_ALWAYS: u32 = 8;
+    // The middle of W's step 0x1000, where entry 4 of the fog table
+    // starts. Entry 3 has a blend of 77 and entry 4 one of 128. ZBIAS 0,
+    // 16 and 255 give blends of 128, 126 and 102.
+    let rhw = 0.5 + 0.5 / 8192.0;
+    let cases = [(0, 0x8410), (16, 0x7BEF), (255, 0x632C)];
+    let mut wrong = Vec::new();
+    for by_w in [false, true] {
+        let mut steps = vec![
+            Step::State(RS_ZENABLE, if by_w { 2 } else { 1 }),
+            Step::State(RS_ZFUNC, D3DCMP_ALWAYS),
+            Step::State(RS_DITHERENABLE, 0),
+            Step::State(RS_FOGENABLE, 1),
+            Step::State(RS_FOGCOLOR, 0xFF_FFFF),
+            Step::State(RS_FOGTABLEMODE, 3),
+            Step::State(RS_FOGSTART, 0.9921875f32.to_bits()),
+            Step::State(RS_FOGEND, 2.9921875f32.to_bits()),
+        ];
+        for (i, (zbias, _)) in cases.into_iter().enumerate() {
+            let x = 20.0 * i as f32;
+            let quad = quad(x, 0.0, x + 20.0, 64.0, 0.5, 0xFF00_0000);
+            let quad = quad.into_iter().map(|v| Tl { rhw, ..v }).collect();
+            steps.push(Step::State(RS_ZBIAS, zbias));
+            steps.push(Step::Draw(quad));
+        }
+        let scene = Scene {
+            api: Api::D3D7,
+            card: None,
+            clear: 0,
+            zbuffer: Some(1.0),
+            texture: None,
+            texture_alpha: false,
+            texture_system: false,
+            steps,
+        };
+        let name = if by_w { "w" } else { "z" };
+        let p = draw_scene(&format!("zbias_table_fog_{name}"), &scene);
+        for (i, (zbias, expected)) in cases.into_iter().enumerate() {
+            let got = p[30 * 64 + 20 * i + 10];
+            if got != expected {
+                let what = format!("{name}, ZBIAS {zbias}");
+                wrong.push(format!("{what}: {got:04X}, not {expected:04X}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+}
+
 #[test]
 fn a_32_bit_target_keeps_its_clear_color_exactly_and_widens_drawn_pixels() {
     // The card draws at 16 bits into a shadow of the target and its
