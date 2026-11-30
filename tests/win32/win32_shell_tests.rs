@@ -1165,3 +1165,139 @@ fn shellexecute_starts_a_dos_program_in_its_working_folder() {
         }
     }
 }
+
+/// Push the dword at `at`.
+fn push_at(a: &mut CodeAssembler, at: i32) -> Result<(), IcedError> {
+    a.push(dword_ptr(at as u64))
+}
+
+/// Call method `index` of the interface whose pointer is at `at`, after
+/// its arguments are pushed.
+fn call_pushed(a: &mut CodeAssembler, at: i32, index: i32) -> Result<(), IcedError> {
+    a.mov(eax, dword_ptr(at as u64))?;
+    a.push(eax)?;
+    a.mov(eax, dword_ptr(eax))?;
+    a.call(dword_ptr(eax + 4 * index))
+}
+
+/// The shell's namespace from SHGetDesktopFolder, walked as Diablo's
+/// installer walks it to fill its tree of folders: the desktop's first
+/// folder is My Computer, which CompareIDs finds the same as
+/// CSIDL_DRIVES's list, with the attributes of a folder above the file
+/// system's; bound to, My Computer has drive C:, whose name for parsing
+/// is "C:\"; C: has the folder SUB, a folder of the file system, and
+/// ParseDisplayName names the same folder. A bit each in the exit code.
+#[test]
+fn the_desktop_folder_leads_through_my_computer_to_the_disk() {
+    const SHCONTF_FOLDERS: i32 = 0x20;
+    const SHGDN_FORPARSING: i32 = 0x8000;
+    const CSIDL_DRIVES: i32 = 0x11;
+    const ATTRS: i32 = 0xF000_0000u32 as i32;
+    // IShellFolder's methods.
+    const ENUM_OBJECTS: i32 = 4;
+    const BIND_TO_OBJECT: i32 = 5;
+    const COMPARE_IDS: i32 = 7;
+    const GET_ATTRIBUTES_OF: i32 = 9;
+    const GET_DISPLAY_NAME_OF: i32 = 11;
+    const PARSE_DISPLAY_NAME: i32 = 3;
+    // IEnumIDList::Next.
+    const NEXT: i32 = 3;
+    // 0x00 the desktop, 0x04 an enumerator, 0x08 an item, 0x0C the
+    // count fetched, 0x10 CSIDL_DRIVES's list, 0x14 My Computer, 0x18
+    // a drive's item, 0x1C drive C:, 0x20 attributes, 0x24 a list
+    // parsed, 0x30 IID_IShellFolder, 0x40 a STRRET, 0x150 "C:\SUB".
+    let mut data = vec![0u8; 0x180];
+    let mut iid = 0x0002_14E6u32.to_le_bytes().to_vec();
+    iid.extend([0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
+    put(&mut data, 0x30, &iid);
+    put(&mut data, 0x150, &wide("C:\\SUB"));
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "SHELL32.dll",
+            &["SHGetDesktopFolder", "SHGetSpecialFolderLocation"],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        // The first folder of `folder` into `item`.
+        let first = |a: &mut CodeAssembler, folder: u32, item: u32| -> Result<(), IcedError> {
+            call_method(
+                a,
+                l.at(folder),
+                ENUM_OBJECTS,
+                &[0, SHCONTF_FOLDERS, l.at(4)],
+            )?;
+            call_method(a, l.at(4), NEXT, &[1, l.at(item), l.at(0xC)])
+        };
+        // The attributes of the item at `item` of `folder` in EAX.
+        let attributes = |a: &mut CodeAssembler, folder: u32, item: u32| -> Result<(), IcedError> {
+            a.mov(dword_ptr(l.at(0x20) as u64), ATTRS)?;
+            call_method(
+                a,
+                l.at(folder),
+                GET_ATTRIBUTES_OF,
+                &[1, l.at(item), l.at(0x20)],
+            )?;
+            a.mov(eax, dword_ptr(l.at(0x20) as u64))
+        };
+        // Bind `folder`'s item at `item` into `out`.
+        let bind =
+            |a: &mut CodeAssembler, folder: u32, item: u32, out: u32| -> Result<(), IcedError> {
+                a.push(l.at(out))?;
+                a.push(l.at(0x30))?;
+                a.push(0)?;
+                push_at(a, l.at(item))?;
+                call_pushed(a, l.at(folder), BIND_TO_OBJECT)
+            };
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0)])?;
+        first(a, 0, 8)?;
+        check_eax(a, 0, 0)?;
+        call(a, l.import(2), &[0, CSIDL_DRIVES, l.at(0x10)])?;
+        push_at(a, l.at(0x10))?;
+        push_at(a, l.at(8))?;
+        a.push(0)?;
+        call_pushed(a, l.at(0), COMPARE_IDS)?;
+        check_eax(a, 0, 1)?;
+        attributes(a, 0, 8)?;
+        check_eax(a, 0xB000_0000u32 as i32, 2)?;
+        bind(a, 0, 8, 0x14)?;
+        // My Computer's first drive, C:.
+        first(a, 0x14, 0x18)?;
+        a.push(l.at(0x40))?;
+        a.push(SHGDN_FORPARSING)?;
+        push_at(a, l.at(0x18))?;
+        call_pushed(a, l.at(0x14), GET_DISPLAY_NAME_OF)?;
+        // A STRRET_CSTR of "C:\".
+        a.mov(eax, dword_ptr(l.at(0x40) as u64))?;
+        a.xor(eax, 2)?;
+        a.mov(ecx, dword_ptr(l.at(0x44) as u64))?;
+        a.xor(ecx, 0x005C_3A43)?;
+        a.or(eax, ecx)?;
+        check_eax(a, 0, 3)?;
+        bind(a, 0x14, 0x18, 0x1C)?;
+        // C:'s first folder, SUB.
+        first(a, 0x1C, 8)?;
+        attributes(a, 0x1C, 8)?;
+        a.and(eax, 0x7000_0000)?;
+        check_eax(a, 0x7000_0000, 4)?;
+        // "C:\SUB" from the desktop, the same as the drive's and the
+        // item's lists.
+        let args = [0, 0, l.at(0x150), 0, l.at(0x24), 0];
+        call_method(a, l.at(0), PARSE_DISPLAY_NAME, &args)?;
+        check_eax(a, 0, 5)?;
+        a.push(l.at(0x40))?;
+        a.push(SHGDN_FORPARSING)?;
+        push_at(a, l.at(0x24))?;
+        call_pushed(a, l.at(0), GET_DISPLAY_NAME_OF)?;
+        a.mov(eax, dword_ptr(l.at(0x48) as u64))?;
+        check_eax(a, 0x0042_5553, 6)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let mut cpu = machine("desktop_folder", core, &[("T.EXE", code.clone())]);
+        fs::create_dir_all(scratch_path("desktop_folder").join("SUB")).unwrap();
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0x7F, "{core:?}: {}", printed(&cpu));
+    }
+}
