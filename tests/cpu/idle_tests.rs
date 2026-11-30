@@ -19,6 +19,10 @@ use std::path::Path;
 /// Where the programs keep their data, past their code.
 const DATA: u64 = 0x0F00;
 
+/// Where `zeros_to_mark` puts its zeros, and the word after them.
+const TABLE: u64 = 0x1000;
+const MARK: u64 = 0x2800;
+
 /// Batches the programs run for, and the one before which a key is
 /// pressed, which ends the keyboard loops.
 const BATCHES: usize = 400;
@@ -344,6 +348,67 @@ fn a_count_read_into_a_register_is_not_skipped() {
         a.inc(word_ptr(DATA + 2))?;
         a.mov(bx, word_ptr(DATA + 2))?;
         a.and(bx, 0)?;
+        a.mov(ah, 1)?;
+        a.int(0x16)?;
+        a.jz(wait)?;
+        finish(a)
+    });
+    assert_eq!(stats.proofs, 0, "{:?}", stats);
+}
+
+/// Zeros from `TABLE` to `MARK`, where a word of ones ends them, and a
+/// pointer to the first in `DATA + 2`.
+fn zeros_to_mark(a: &mut CodeAssembler) -> Result<(), IcedError> {
+    a.cld()?;
+    a.mov(di, TABLE as i32)?;
+    a.mov(cx, (MARK - TABLE) as i32)?;
+    a.mov(al, 0)?;
+    a.rep().stosb()?;
+    a.mov(word_ptr(MARK), 0xFFFFu32)?;
+    a.mov(word_ptr(DATA + 2), TABLE as u32)
+}
+
+#[test]
+fn a_count_that_is_the_address_of_a_load_over_it_is_not_skipped() {
+    // As Civilization II finds the end of a string (#2446): the count is
+    // a pointer, and the load through it replaces the register it was in.
+    let stats = compare("count_address", |a| {
+        let (mut wait, mut zero) = (a.create_label(), a.create_label());
+        zeros_to_mark(a)?;
+        a.set_label(&mut wait)?;
+        a.inc(word_ptr(DATA + 2))?;
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.movsx(bx, byte_ptr(bx))?;
+        a.test(bx, bx)?;
+        a.jz(zero)?;
+        a.inc(word_ptr(DATA + 4))?;
+        a.mov(word_ptr(DATA + 2), TABLE as u32)?;
+        a.set_label(&mut zero)?;
+        a.xor(bx, bx)?;
+        a.mov(ah, 1)?;
+        a.int(0x16)?;
+        a.jz(wait)?;
+        finish(a)
+    });
+    assert_eq!(stats.proofs, 0, "{:?}", stats);
+}
+
+#[test]
+fn a_count_compared_with_what_it_points_at_is_not_skipped() {
+    // The register is an operand of the CMP, which the proof follows, and
+    // the address of the other one.
+    let stats = compare("count_operand_address", |a| {
+        let (mut wait, mut zero) = (a.create_label(), a.create_label());
+        zeros_to_mark(a)?;
+        a.set_label(&mut wait)?;
+        a.inc(word_ptr(DATA + 2))?;
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.cmp(bx, word_ptr(bx))?;
+        a.jae(zero)?;
+        a.inc(word_ptr(DATA + 4))?;
+        a.mov(word_ptr(DATA + 2), TABLE as u32)?;
+        a.set_label(&mut zero)?;
+        a.xor(bx, bx)?;
         a.mov(ah, 1)?;
         a.int(0x16)?;
         a.jz(wait)?;
