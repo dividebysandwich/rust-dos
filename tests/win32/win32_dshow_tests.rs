@@ -2273,11 +2273,12 @@ fn the_first_filter_mapper_registers_a_filter_under_its_class() {
 #[test]
 fn the_first_filter_mapper_takes_a_filter_out_and_leaves_its_class() {
     let keys = registered_with_the_first_mapper("filter-mapper-1-undo", true);
+    // Sorted: a backslash comes before the bracket.
     assert_eq!(
         keys,
         [
-            "[CLSID\\{12345678-9ABC-11D0-0102-030405060708}] @=\"Class\"",
             "[CLSID\\{12345678-9ABC-11D0-0102-030405060708}\\InprocServer32] @=\"none.ax\"",
+            "[CLSID\\{12345678-9ABC-11D0-0102-030405060708}] @=\"Class\"",
         ]
     );
 }
