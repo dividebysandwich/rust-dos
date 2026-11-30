@@ -99,7 +99,14 @@ that runs where no other agent works takes no `-j`.
 
 A fixed `-j 2` for every build leaves a build that runs alone with two
 of the processors for the rust-dos crate, which is most of what a build
-in a reused target directory compiles.
+in a reused target directory compiles. The jobs also limit how many
+threads rustc uses to make a crate's code, so `-j 1` leaves most of the
+processors idle even when only one crate compiles.
+
+With `--release`, a build that also makes tests can compile the rust-dos
+crate with full optimization several times (the library, the library
+with its unit tests, and the programs that use it). Tests without it use
+the `test` profile, which optimizes less.
 
 ## Starting a build beside others
 
@@ -179,9 +186,14 @@ beside others.
    much more it can take.
 5. **Add the new build's peak and a margin.** The margin is 4 GB, for
    what everything else, such as emulators, may take on top of what it
-   uses now. Start the build only if at least this total of RAM is
-   available and, on Windows, at least one and a half times the total of
-   commit is free.
+   uses now. Start the build only if there's room for this total:
+   - On Windows, the total without the margin is available as RAM, and
+     one and a half times the total with it is free as commit. Commit
+     isn't more RAM: it counts RAM and the page file together. Windows
+     can move idle programs to the page file, which makes room for the
+     margin. Builds have to fit in RAM, because they get much slower
+     when their own memory is paged.
+   - On other systems, the total with the margin is available as RAM.
 6. **If the build can't start, use fewer jobs or wait.** If only memory
    is short, use fewer jobs, even fewer than AGENTS.md's `-j 2`, and go
    back to step 4 with the figures read again. If that isn't enough, or
@@ -201,11 +213,12 @@ beside others.
    measured after that replaces the raised one for its kind of build.
 
 For example, a running `-j 2` build that uses 5 GB can still take 7 GB.
-A second `-j 2` build needs 12 GB, so with the 4 GB margin it can start
-with 23 GB of RAM available and, on Windows, 34.5 GB of commit free. If
-the first build has only just started, count its whole 12 GB: the second
-then needs 28 GB of RAM and 42 GB of commit. With `-j 1`, the second
-needs 22 GB of RAM and 33 GB of commit.
+A second `-j 2` build needs 12 GB, 23 GB in all with the 4 GB margin. It
+can start on Windows with 19 GB of RAM available and 34.5 GB of commit
+free, and elsewhere with 23 GB of RAM available. If the first build has
+only just started, count its whole 12 GB: the second then needs 24 GB of
+RAM and 42 GB of commit on Windows, and 28 GB of RAM elsewhere. With
+`-j 1`, the second needs 18 GB and 33 GB, or 22 GB of RAM elsewhere.
 
 A build's memory grows after it starts, so the free memory alone doesn't
 show whether there's room for another. Two builds that check at the same

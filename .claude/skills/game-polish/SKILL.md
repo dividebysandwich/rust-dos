@@ -311,8 +311,8 @@ paragraphs after this list say. For each one:
    pull request.
 4. **Check the code** the way `AGENTS.md` asks: rustfmt's style for what
    you wrote, without reformatting other lines; `cargo clippy` clean for
-   your code; `cargo test --release` for the tests that cover the code
-   you changed.
+   your code; `cargo test`, without `--release`, for the tests that
+   cover the code you changed.
 5. **Open a draft pull request.** Commit in the repository's style, push
    the branch, and open the pull request as a draft. It follows
    `.github/pull_request_template.md`, with `Fixes #<N>` under related

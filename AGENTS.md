@@ -48,6 +48,8 @@ Linux, so you don't need to before you push. Run the whole suite locally
 only when you can't use CI.
 
 - Build with `cargo build`, and lint with `cargo clippy`.
+- Use `--release` for a program that a game check or a timing runs. Run
+  tests without it, as CI does, unless a test or its notes ask for it.
 - Run the tests that cover what you changed:
   `cargo nextest run --test <folder> <file>::` (or
   `cargo test --test <folder> <file>::`) for a file in `tests/`, and
@@ -462,8 +464,16 @@ compiled dependencies, but never for outside code
   again. A result whose crates can't be traced to its worktree isn't
   evidence, whatever its exit code, hashes or built-in commit say.
 
-**Sharing the processors and memory.**
+**Sharing the processors and memory.** Run as many builds and emulators
+at once as the processors and the memory allow.
 
+- A limit set for other work, such as one build at a time or a low `-j`,
+  ends when that work does. Check the limits again when another session
+  starts or ends, and when a job has waited 15 minutes. Where there is a
+  coordinator, it makes these checks, and agents tell it what waits. It
+  finds what holds the work up and changes the limits. Limits that a
+  maintainer set stay until a maintainer changes them or leaves the
+  resources to the coordinator.
 - A build takes no `-j` only when no other agent works on the machine.
   Otherwise it takes about the processors divided by the number of
   builds, fewer while emulators run, and `-j 2` once the builds' memory
@@ -472,7 +482,10 @@ compiled dependencies, but never for outside code
 - Where builds take turns to save memory, read "Starting a build beside
   others" in `docs/cargo-targets.md` before any build. Record every
   build as it says, even one that starts alone. Start one beside others
-  only when its check allows it.
+  whenever its check allows it. The turn is only for the check and the
+  start: pass it on once the build runs and is recorded. Each build
+  keeps its own target directory until its tests have run and any
+  program it needs is copied.
 - Read `docs/cargo-targets.md` when cargo prints "Blocking waiting for
   file lock", when rustc or the linker fails with `os error 1455`, or
   before you change this section's rules on target directories or `-j`.
