@@ -565,7 +565,8 @@ fn stream(cpu: &mut Cpu, this: u32) -> Option<(usize, usize)> {
 }
 
 /// The stream's AVISTREAMINFO, as Wine's handler fills it from the
-/// stream's header, its name in `wide` or ANSI characters.
+/// stream's header, its name in `wide` or ANSI characters. An audio
+/// stream's dwSampleSize is its format's block align (avi.rs).
 fn stream_info(cpu: &mut Cpu, slot: usize, n: usize, wide: bool) -> Vec<u8> {
     let f = file(cpu, slot);
     let s = &f.avi.streams[n];

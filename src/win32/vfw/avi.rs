@@ -25,8 +25,9 @@ pub struct Chunk {
 /// AVIIF_KEYFRAME, which a file without an index gives every chunk.
 pub const AVIIF_KEYFRAME: u32 = 0x10;
 
-/// A stream: its header (`strh`, 56 bytes), format (`strf`), name and
-/// chunks.
+/// A stream: its header (`strh`, 56 bytes, with an audio stream's
+/// dwSampleSize from its format: see `headers`), format (`strf`), name
+/// and chunks.
 #[derive(Clone, Debug, Default)]
 pub struct Stream {
     pub header: Vec<u8>,
@@ -89,7 +90,7 @@ impl Stream {
         self.field(32)
     }
     /// The size of a sample, 0 for samples of variable size. An audio
-    /// stream's is its format's block align (`headers`).
+    /// stream's is its format's block align, if it has one (`headers`).
     pub fn sample_size(&self) -> u32 {
         self.field(44)
     }
@@ -222,7 +223,12 @@ fn headers(list: &[u8], avi: &mut Avi) -> Result<(), Error> {
                     return Err(Error::Format);
                 }
                 // An audio sample is a block of the format (nBlockAlign),
-                // whatever dwSampleSize says: many files have 0 there.
+                // whatever dwSampleSize says, as Windows 11's AVIFIL32
+                // has it for the headers tried in #2448. Windows 98's
+                // hasn't been run. A format with no block align, or one
+                // of 0, leaves the header's size, which wasn't checked
+                // on either. The header's other fields (dwLength,
+                // dwScale and dwRate too) stay as the file has them.
                 if stream.kind() == AUDIO
                     && let Some(&[low, high]) = stream.format.get(12..14)
                     && let align @ 1.. = u16::from_le_bytes([low, high])
@@ -490,30 +496,54 @@ mod tests {
         }
     }
 
+    /// A file of one stream with the header `strh`, the format `strf`
+    /// and two chunks of 8 bytes.
+    fn one_stream(strh: Vec<u8>, strf: Vec<u8>) -> Vec<u8> {
+        let strl = list(b"strl", &[strh, strf]);
+        let hdrl = list(b"hdrl", &[chunk(b"avih", &[0; 56]), strl]);
+        let data = [chunk(b"00wb", &[1; 8]), chunk(b"00wb", &[2; 8])];
+        let body = [b"AVI ".to_vec(), hdrl, list(b"movi", &data)].concat();
+        chunk(b"RIFF", &body)
+    }
+
     #[test]
     fn an_audio_samples_size_is_its_formats_block_align() {
-        // Windows 11's AVIFIL32 gives these sizes. The intro of
-        // Civilization II: Multiplayer Gold Edition has the first.
         for (header, format, size) in [
+            // The block align, whatever size the header has (see
+            // `headers` for what was checked on Windows). The intro of
+            // Civilization II: Multiplayer Gold Edition has 0 there.
             (0, strf(2), 2),
             (0, strf(4), 4),
             (4, strf(2), 2),
-            // A format too short to have a block align: the header's
-            // size (not checked on Windows).
-            (2, chunk(b"strf", &[1; 12]), 2),
+            // A block align of 0, and a format that ends in the middle
+            // of it: the header's size (not checked on Windows).
+            (2, strf(0), 2),
+            (2, chunk(b"strf", &strf(4)[8..21]), 2),
         ] {
-            let strl = list(b"strl", &[strh(b"auds", header, 8), format]);
-            let hdrl = list(b"hdrl", &[chunk(b"avih", &[0; 56]), strl]);
-            let sound = [chunk(b"00wb", &[1; 8]), chunk(b"00wb", &[2; 8])];
-            let body = [b"AVI ".to_vec(), hdrl, list(b"movi", &sound)].concat();
-            let avi = open(&chunk(b"RIFF", &body)).unwrap();
+            let case = format!("header {header}, format {format:?}");
+            let avi = open(&one_stream(strh(b"auds", header, 8), format)).unwrap();
             let a = &avi.streams[0];
-            assert_eq!(a.sample_size(), size, "header {header}");
+            assert_eq!(a.sample_size(), size, "{case}");
             let chunk_samples = 8 / size;
-            assert_eq!(a.locate(1), Some((0, size)));
-            assert_eq!(a.locate(chunk_samples), Some((1, 0)));
-            assert_eq!(a.locate(2 * chunk_samples), None);
+            assert_eq!(a.locate(1), Some((0, size)), "{case}");
+            assert_eq!(a.locate(chunk_samples), Some((1, 0)), "{case}");
+            assert_eq!(a.locate(2 * chunk_samples), None, "{case}");
         }
+    }
+
+    #[test]
+    fn a_video_streams_sample_size_is_its_headers() {
+        // A BITMAPINFOHEADER has biPlanes, which is 1, where an audio
+        // format has its block align.
+        let mut bih = [0u8; 40];
+        bih[0] = 40;
+        bih[12] = 1;
+        let strf = chunk(b"strf", &bih);
+        let avi = open(&one_stream(strh(b"vids", 0, 2), strf)).unwrap();
+        let v = &avi.streams[0];
+        assert_eq!(v.sample_size(), 0);
+        assert_eq!(v.locate(1), Some((1, 0)));
+        assert_eq!(v.locate(2), None);
     }
 
     #[test]
