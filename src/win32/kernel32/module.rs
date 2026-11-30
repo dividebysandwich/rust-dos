@@ -305,10 +305,10 @@ pub(in crate::win32) fn load_driver(cpu: &mut Cpu, name: &str) {
     }
 }
 
-/// FreeLibrary for the system, from a call's continuation: the module at
-/// `module` loses a reference, and when the DLLs' entry points have run
-/// `value` returns to `resume`. While the process ends, nothing is freed
-/// (`free`).
+/// FreeLibrary for the system, from a call's continuation or a task's
+/// step: the module at `module` loses a reference, and when the DLLs'
+/// entry points have run `value` returns to `resume`. While the process
+/// ends, nothing is freed (`free`).
 pub(in crate::win32) fn free_then(cpu: &mut Cpu, module: u32, resume: (u32, u32), value: u32) {
     if process(cpu).exiting {
         call::finish(cpu, resume, value);

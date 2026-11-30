@@ -31,7 +31,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
-use crate::win32::loader::{ATTACHED, DETACHED, LOAD_WITH_ALTERED_SEARCH_PATH, UNRESOLVED};
+use crate::win32::loader::{ATTACHED, BUILTIN, DETACHED, LOAD_WITH_ALTERED_SEARCH_PATH, UNRESOLVED};
 use crate::win32::task::{self, Next, Task};
 use crate::win32::{Process, stubs};
 
@@ -339,8 +339,12 @@ fn usable(cpu: &Cpu, base: u32, path: &str) -> bool {
 ///
 /// A module without an entry point is ready when those it imports from
 /// are: the load that maps it runs the entry points of those it maps as
-/// well, and fails if one of them does. A built-in DLL that has gone
-/// counts as ready: its functions go on working (`loader::unmap`).
+/// well, and fails if one of them does.
+///
+/// A built-in DLL stays mapped as it goes, and its functions go on
+/// working (`loader::unmap`), so it is always ready. One with a `term`
+/// (MSVCRT.DLL) isn't while it goes or once it has gone: `term` takes
+/// the heap its functions need, and its variables are emptied.
 ///
 /// A module loaded without its imports (DONT_RESOLVE_DLL_REFERENCES) is
 /// never ready: they aren't bound, and its entry point wasn't called.
@@ -351,11 +355,18 @@ fn ready(process: &Process, base: u32, seen: &mut Vec<u32>) -> bool {
         return true;
     }
     seen.push(base);
+    let module = process.modules.iter().find(|m| m.base == base);
+    if module.is_none_or(|m| m.flags & BUILTIN != 0) {
+        let mut builtin = stubs::DLLS.iter();
+        if builtin.any(|dll| dll.base == base && dll.term.is_none()) {
+            return true;
+        }
+    }
     if process.unloading.iter().flatten().any(|&b| b == base) {
         return false;
     }
-    let Some(module) = process.modules.iter().find(|m| m.base == base) else {
-        return stubs::DLLS.iter().any(|dll| dll.base == base);
+    let Some(module) = module else {
+        return false;
     };
     if module.flags & UNRESOLVED != 0 {
         return false;

@@ -297,14 +297,7 @@ fn unhooking_dll(picky: bool, attach: u32, detach: u32) -> Vec<u8> {
 /// HOOK.DLL, as `picky`, `attach` and `detach` (`unhooking_dll`),
 /// `filters` (`filtering_dll`), `keeps` (`keeping_dll`) and `asks`
 /// (`asking_dll`) say.
-fn dll(
-    picky: bool,
-    attach: u32,
-    detach: u32,
-    filters: bool,
-    keeps: bool,
-    asks: bool,
-) -> Vec<u8> {
+fn dll(picky: bool, attach: u32, detach: u32, filters: bool, keeps: bool, asks: bool) -> Vec<u8> {
     let mut b = Builder::dll(DLL_BASE, "HOOK.DLL");
     let kernel32 = [
         Imp::Name("GetModuleFileNameA"),
