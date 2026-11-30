@@ -12,8 +12,8 @@ checked to tell which release it is.
 - `--arg disc=FILE` is an `.iso` of the CD's data track, which is D:. Its
   XXH3-128 is in `files.json`.
 
-The disc has audio tracks too, and a whole image of it (`.cue` and
-`.bin`) can't be given to the runner. To make the `.iso`, take the first
+The disc has audio tracks too, which the `.iso` leaves out. To make it
+from a whole image of the disc (`.cue` and `.bin`), take the first
 200674 sectors of the `.bin`. They are track 1 (MODE1/2352, 2352 bytes
 each), and track 2 starts right after them, at 44:35:49 in the `.cue`.
 Write bytes 16 to 2063 of each sector, in order, to the new file, which
