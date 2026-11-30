@@ -296,11 +296,12 @@ paragraphs after this list say. For each one:
    Independent issues can be fixed in parallel, by subagents that each
    get one worktree, the issue, the paths in `$W` that belong to it, and
    the rules in "Links and attachments need approval" and "Outside code
-   needs approval for each commit" in `AGENTS.md`. Run at most about
-   three at once: each fix needs its own release build, and so its own
-   `target/` directory of several GB. Delete a worktree's `target/` when
-   its fix is done. The default branch's side of every comparison is the
-   shared build from Phase 0, not a build of its own.
+   needs approval for each commit" in `AGENTS.md`. Start builds as
+   "Several agents on one machine" in `AGENTS.md` says. Each fix needs
+   its own `target/` directory of several GB, for release and test
+   builds. Delete a worktree's `target/` when its fix is done. The
+   default branch's side of every comparison is the shared build from
+   Phase 0, not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the
    `debug-emulator` skill. Fix the cause, not the one game: a fix keyed to
    a game's name or a program's bytes isn't one, unless the emulator
@@ -311,8 +312,8 @@ paragraphs after this list say. For each one:
    pull request.
 4. **Check the code** the way `AGENTS.md` asks: rustfmt's style for what
    you wrote, without reformatting other lines; `cargo clippy` clean for
-   your code; `cargo test --release` for the tests that cover the code
-   you changed.
+   your code; `cargo test`, without `--release`, for the tests that
+   cover the code you changed.
 5. **Open a draft pull request.** Commit in the repository's style, push
    the branch, and open the pull request as a draft. It follows
    `.github/pull_request_template.md`, with `Fixes #<N>` under related
