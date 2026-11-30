@@ -2757,8 +2757,10 @@ fn mciwnd_program() -> Vec<u8> {
         a.push(edi)?;
         a.call(l.import(7))?;
         a.mov(eax, dword_ptr(l.at(MCIWND_RECT + 8)))?;
-        a.add(eax, dword_ptr(l.at(MCIWND_RECT + 12)))?;
-        check_eax(a, 128, 2)?;
+        // The client area is 64 by 64: its width in the high word.
+        a.shl(eax, 16)?;
+        a.or(eax, dword_ptr(l.at(MCIWND_RECT + 12)))?;
+        check_eax(a, 64 << 16 | 64, 2)?;
         send_to(a, MCI_PLAY, 0, 0)?;
         send_to(a, MCIWNDM_GETMODEA, 0, 0)?;
         check_eax(a, MCI_MODE_PLAY, 3)?;

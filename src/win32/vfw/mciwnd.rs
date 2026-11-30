@@ -14,8 +14,12 @@
 //!
 //! The window draws no play bar or menu, whatever its MCIWNDF_ styles say,
 //! shows no error dialogs, and sends its parent no MCIWNDM_NOTIFY
-//! messages. The MCIWNDM messages it doesn't answer return 0, and the log
-//! names them.
+//! messages. MCIWNDM_OPENA with -1 (MCIWndOpenDialog) opens nothing,
+//! as when the dialog is cancelled. The MCIWNDM messages it doesn't
+//! answer, the Unicode ones included, return 0, and the log names them.
+//! MCIWNDM_SETVOLUME and MCIWNDM_GETVOLUME go to the device as
+//! MCI_SETAUDIO and MCI_STATUS of its volume, which the built-in devices
+//! don't have yet: they return the device's error and 0.
 //!
 //! What the window keeps is in its extra bytes: the device's id and the
 //! zoom, so a save state keeps it with the window. Calls into USER32
@@ -61,9 +65,13 @@ const MCIWNDM_GETZOOM: u32 = message::WM_USER + 109;
 const MCIWNDM_SETVOLUME: u32 = message::WM_USER + 110;
 const MCIWNDM_GETVOLUME: u32 = message::WM_USER + 111;
 const MCIWNDM_OPENA: u32 = message::WM_USER + 153;
-/// The last of them, MCIWNDM_NOTIFYMODE and the other notifications
-/// (WM_USER + 200 and on) being the parent's.
-const MCIWNDM_LAST: u32 = message::WM_USER + 199;
+/// The last of them: the Unicode ones run from WM_USER + 201
+/// (MCIWNDM_SENDSTRINGW) to WM_USER + 252 (MCIWNDM_OPENW). The
+/// notifications MCIWNDM_NOTIFYMODE and on share those numbers, but the
+/// window sends them to its parent and never gets them itself.
+const MCIWNDM_LAST: u32 = message::WM_USER + 252;
+/// The largest zoom a window takes, in percent; a larger one is this.
+const MAX_ZOOM: i64 = 1000;
 
 /// MCI_SEEK's positions as MCIWndSeek gives them.
 const MCIWND_START: u32 = 0xFFFF_FFFF;
@@ -94,6 +102,7 @@ fn proc_address(cpu: &Cpu) -> u32 {
 
 /// Register the class for the running process, if it hasn't been.
 fn register(cpu: &mut Cpu) {
+    user32::init(cpu);
     let pid = user32::current_pid(cpu);
     let registered = user32::user(cpu)
         .classes
@@ -107,7 +116,7 @@ fn register(cpu: &mut Cpu) {
     let cursor = user32::resource::system_cursor(cpu, 32512);
     let state = user32::user(cpu);
     let atom = class::atom(state, CLASS);
-    state.classes.push(Some(class::Class {
+    let made = Some(class::Class {
         atom,
         name: CLASS.to_string(),
         style: class::CS_DBLCLKS | class::CS_GLOBALCLASS,
@@ -120,7 +129,11 @@ fn register(cpu: &mut Cpu) {
         global: true,
         pid,
         ..class::Class::default()
-    }));
+    });
+    match state.classes.iter().position(|c| c.is_none()) {
+        Some(i) => state.classes[i] = made,
+        None => state.classes.push(made),
+    }
 }
 
 /// MCIWndRegisterClass(): TRUE.
@@ -279,8 +292,14 @@ fn autosize(cpu: &mut Cpu, hwnd: u32) -> u32 {
     if style & MCIWNDF_NOAUTOSIZEWINDOW != 0 || w <= 0 || h <= 0 {
         return 0;
     }
-    let zoom = zoom(cpu, hwnd) as i32;
-    let client = Rect::sized(0, 0, w * zoom / 100, h * zoom / 100);
+    // A zoom of 0 or less is 100, and a large one MAX_ZOOM, so the size
+    // stays in range.
+    let zoom = match zoom(cpu, hwnd) as i32 as i64 {
+        z if z <= 0 => 100,
+        z => z.min(MAX_ZOOM),
+    };
+    let scaled = |n: i32| (n as i64 * zoom / 100) as i32;
+    let client = Rect::sized(0, 0, scaled(w), scaled(h));
     let r = window::adjust(client, style, ex, false);
     if (r.width(), r.height()) == now {
         return 0;
@@ -348,21 +367,18 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 set_extra(cpu, hwnd, ZOOM, lparam);
                 0
             }
-            MCIWNDM_OPENA => {
-                let name = read_string(cpu, lparam, 260)?;
-                open(cpu, hwnd, &name)
+            MCIWNDM_OPENA => open_named(cpu, hwnd, lparam)?,
+            MCIWNDM_GETDEVICEID..=MCIWNDM_LAST => {
+                log_unhandled(cpu, msg);
+                0
             }
-            MCIWNDM_GETDEVICEID..=MCIWNDM_LAST => 0,
             _ => mci::MCIERR_INVALID_DEVICE_ID,
         });
     };
     let mut p = Parms::default();
     Some(match msg {
         MCIWNDM_GETDEVICEID => mci::device(cpu, i).id,
-        MCIWNDM_OPENA => {
-            let name = read_string(cpu, lparam, 260)?;
-            open(cpu, hwnd, &name)
-        }
+        MCIWNDM_OPENA => open_named(cpu, hwnd, lparam)?,
         mci::MCI_CLOSE => {
             close(cpu, hwnd);
             0
@@ -424,6 +440,19 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             0
         }
     })
+}
+
+/// MCIWNDM_OPENA: open the file named at `at`. MCIWndOpenDialog's -1
+/// asks for an open dialog, which this window doesn't show: it opens
+/// nothing, as a cancelled dialog does, and the log says so.
+fn open_named(cpu: &mut Cpu, hwnd: u32, at: u32) -> Option<u32> {
+    if at == u32::MAX {
+        cpu.bus
+            .log_string("[W32] MCIWnd: no open dialog is shown; nothing is opened");
+        return Some(0);
+    }
+    let name = read_string(cpu, at, 260)?;
+    Some(open(cpu, hwnd, &name))
 }
 
 /// A message the window doesn't answer goes in the log.
