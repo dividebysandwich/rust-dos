@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""Compare two runs that run.py made, or print one run's results.
+
+    python fixtures/compare.py RUN_A RUN_B [--repeat]
+    python fixtures/compare.py --table RUN
+
+RUN is a folder with a run's name, as run.py leaves it. It needs Python
+3.11 and the xxhash package:
+
+    python -m pip install xxhash
+
+Both runs have to be complete and deterministic, with their saved files
+unchanged. Live runs aren't compared yet. They need the same runner, plan,
+configuration, files.json, setup, arguments, paths, environment, input
+hashes, names, sizes and times of the other files, SDL library, and
+emulated time at which the lock keys were cleared. The emulators have to
+be different programs, or with --repeat the same one. On macOS, and where
+SDL's libraries couldn't be listed, SDL is reported as not checked. Files
+that files.json doesn't list aren't hashed, so nothing shows that their
+contents were the same. Both records have to have the same
+RUST_DOS_VOODOO_THREADS (run.py says why). A run without it is refused.
+
+At every stop, a stop with only input included, it compares:
+
+  the machine's results   the exact emulated time, the instruction count,
+                          and the picture's size and pixels. The times at
+                          which each input was sent and delivered are
+                          compared too.
+  the named answers       the values at the paths that the plan names for
+                          the setup. A value that a run doesn't have is a
+                          difference, even where neither run has it.
+
+It reports the two separately. For pictures of one size it gives how many
+pixels differ, and the largest difference in one channel. For others it
+gives both sizes. Pictures and answers are samples at the stops: the
+report doesn't show what happened in between.
+
+--table prints the results for a README, with the XXH3-128 of each
+picture's size and decoded pixels, and of its named answers. A picture's
+hash doesn't depend on how its PNG file was compressed. A run without one
+of the named values gets no table: comparing it would show a difference.
+
+Exit codes:
+  0   identical (or the table was printed)
+  20  refused: wrong arguments, or no xxhash
+  21  not comparable: a run isn't complete or was changed, the runs had
+      different inputs or stops, a picture can't be decoded, or a table's
+      named value is missing
+  22  something differs. It doesn't by itself mean that a change is wrong:
+      a named counter can be meant to change. Read which of the two groups
+      differs, and explain every difference.
+Anything else is a failure of Python (1) and so on.
+"""
+
+import argparse
+import json
+import pathlib
+import struct
+import sys
+import zlib
+
+
+class Missing:
+    """A value that isn't there. No JSON value is equal to it."""
+
+    def __repr__(self):
+        return "missing"
+
+
+MISSING = Missing()
+
+
+def same(a, b):
+    """Whether two JSON values are equal. To ==, 1, 1.0 and true are."""
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+class NotComparable(Exception):
+    """The runs can't be compared (exit code 21)."""
+
+
+def need(ok, why):
+    if not ok:
+        raise NotComparable(why)
+
+
+def hash_bytes(data):
+    import xxhash
+
+    return xxhash.xxh3_128(data).hexdigest()
+
+
+def unfilter(raw, width, height):
+    """The pixels of a PNG's 8-bit RGBA rows, without their filters."""
+    stride, out = width * 4, bytearray()
+    need(len(raw) == (stride + 1) * height, "the picture's data has the wrong length")
+    above = bytes(stride)
+    for y in range(height):
+        at = y * (stride + 1)
+        kind, row = raw[at], bytearray(raw[at + 1 : at + 1 + stride])
+        if kind == 1:
+            for i in range(4, stride):
+                row[i] = (row[i] + row[i - 4]) & 255
+        elif kind == 2:
+            for i in range(stride):
+                row[i] = (row[i] + above[i]) & 255
+        elif kind == 3:
+            for i in range(stride):
+                left = row[i - 4] if i >= 4 else 0
+                row[i] = (row[i] + (left + above[i]) // 2) & 255
+        elif kind == 4:
+            for i in range(stride):
+                left, corner = (row[i - 4], above[i - 4]) if i >= 4 else (0, 0)
+                guess = left + above[i] - corner
+                a, b, c = abs(guess - left), abs(guess - above[i]), abs(guess - corner)
+                nearest = left if a <= b and a <= c else above[i] if b <= c else corner
+                row[i] = (row[i] + nearest) & 255
+        else:
+            need(kind == 0, f"the picture has an unknown filter {kind}")
+        out += row
+        above = row
+    return bytes(out)
+
+
+def decode_png(data):
+    """The width, height and RGBA bytes of an 8-bit RGBA PNG."""
+    need(data[:8] == b"\x89PNG\r\n\x1a\n", "the picture isn't a PNG")
+    at, header, packed, ended = 8, None, b"", False
+    while not ended:
+        need(at + 12 <= len(data), "the picture is cut off")
+        size, kind = struct.unpack(">I4s", data[at : at + 8])
+        body, end = data[at + 8 : at + 8 + size], at + 12 + size
+        need(end <= len(data), "the picture is cut off")
+        crc = struct.unpack(">I", data[end - 4 : end])[0]
+        need(zlib.crc32(kind + body) == crc, f"the picture's {kind!r} has a wrong CRC")
+        if header is None:
+            need(kind == b"IHDR" and size == 13, "the picture doesn't start with its header")
+            header = struct.unpack(">IIBBBBB", body)
+        elif kind == b"IDAT":
+            packed += body
+        else:
+            # Lower case says that the picture can be decoded without it.
+            known = kind == b"IEND" or kind[0] & 0x20
+            need(known, f"the picture has an unknown {kind!r}")
+        at, ended = end, kind == b"IEND"
+    need(at == len(data), "the picture has something after its end")
+    width, height, *form = header
+    need(width and height and form == [8, 6, 0, 0, 0], "the picture isn't plain 8-bit RGBA")
+    try:
+        unpacker = zlib.decompressobj()
+        raw = unpacker.decompress(packed) + unpacker.flush()
+    except zlib.error as error:
+        raise NotComparable(f"the picture's data is damaged: {error}") from None
+    need(unpacker.eof and not unpacker.unused_data, "the picture's data has the wrong end")
+    return width, height, unfilter(raw, width, height)
+
+
+def picture_hash(picture):
+    width, height, pixels = picture
+    return hash_bytes(f"{width}x{height}\n".encode() + pixels)
+
+
+def compare_pictures(a, b):
+    """What differs, in words, or None."""
+    if a[:2] != b[:2]:
+        return f"sizes {a[0]}x{a[1]} and {b[0]}x{b[1]}"
+    if a[2] == b[2]:
+        return None
+    pixels = largest = 0
+    for i in range(0, len(a[2]), 4):
+        one, other = a[2][i : i + 4], b[2][i : i + 4]
+        if one != other:
+            pixels += 1
+            largest = max(largest, *(abs(x - y) for x, y in zip(one, other)))
+    return f"{pixels} pixels, by up to {largest} in a channel"
+
+
+class Run:
+    """A finished run's records, with its saved files checked."""
+
+    def __init__(self, folder):
+        self.folder = folder.resolve()
+        finished, text = self.read("finished.json"), self.read("result.json")
+        need(
+            json.loads(finished).get("result") == hash_bytes(text),
+            f"{folder}: result.json isn't the one that the run finished with",
+        )
+        self.result = json.loads(text)
+        need(self.result["name"] == self.folder.name, f"{folder} isn't the run's own folder")
+        need(self.result["status"] == "complete", f"{folder} isn't complete")
+        need(
+            self.result["deterministic"] is True,
+            f"{folder} isn't deterministic, and live runs aren't compared yet",
+        )
+        for name, expected in self.result["saved"].items():
+            need(hash_bytes(self.read(name)) == expected, f"{folder}: {name} has changed")
+        for group in ("same", "stops", "inputs", "answers"):
+            need(group in self.result, f"{folder} has no {group}")
+        need(
+            type(self.result["same"].get("locks_cleared_ns")) is int,
+            f"{folder} has no time at which the lock keys were cleared",
+        )
+        need(
+            "RUST_DOS_VOODOO_THREADS" in self.result["same"].get("environment", {}),
+            f"{folder} has no RUST_DOS_VOODOO_THREADS",
+        )
+
+    def read(self, name):
+        try:
+            return (self.folder / name).read_bytes()
+        except OSError as error:
+            raise NotComparable(f"{error}. The run isn't complete.") from None
+
+    def picture(self, stop):
+        return decode_png(self.read(stop["shot"])) if "shot" in stop else None
+
+    def named(self, stop):
+        """The values that the plan names, as (request, path): value."""
+        answers, out = json.loads(self.read(stop["answers"])), {}
+        for request, paths in self.result["answers"].items():
+            for path in paths:
+                value = answers.get(request, MISSING)
+                for key in path.split("."):
+                    found = isinstance(value, dict) and key in value
+                    value = value[key] if found else MISSING
+                out[request, path] = value
+        return out
+
+
+def unequal(one, other):
+    """The sorted keys whose values differ, or that only one of them has."""
+    keys = sorted(one.keys() | other.keys())
+    return [k for k in keys if not (k in one and k in other and same(one[k], other[k]))]
+
+
+def in_words(one, other):
+    """Two values that differ. Objects, such as a listing of thousands of
+    files, show only the first five of their keys that differ."""
+    if not (isinstance(one, dict) and isinstance(other, dict)):
+        return f"{one!r} and {other!r}"
+    keys = unequal(one, other)
+    one, other = ({key: value[key] for key in keys[:5] if key in value} for value in (one, other))
+    more = f" (the first 5 of {len(keys)} differences)" if len(keys) > 5 else ""
+    return f"{one!r} and {other!r}{more}"
+
+
+def compare_setups(a, b, repeat):
+    one, other = a.result["same"], b.result["same"]
+    for key in unequal(one, other):
+        shown = in_words(one.get(key), other.get(key))
+        raise NotComparable(f"the runs have different {key}: {shown}")
+    same_exe = a.result["exe"] == b.result["exe"]
+    if repeat:
+        need(same_exe, "--repeat needs two runs of the same program")
+    else:
+        need(not same_exe, "both runs are of the same program (--repeat compares those)")
+    if one.get("sdl") == "unknown":
+        print("SDL: not checked (unknown)")
+
+
+def compare(a, b, repeat):
+    """Print what differs. Returns whether anything does."""
+    compare_setups(a, b, repeat)
+    print("Other files: names, sizes and times are the same. Files not hashed.")
+    stops = a.result["stops"], b.result["stops"]
+    planned = [[stop["planned_ms"] for stop in group] for group in stops]
+    need(planned[0] == planned[1], f"the runs have different stops: {planned[0]} and {planned[1]}")
+    machine = answers = 0
+    for number, (one, other) in enumerate(zip(*stops)):
+        need(("shot" in one) == ("shot" in other), f"only one run has stop {number}'s picture")
+        where = f"stop {number} ({one['ns']} ns)"
+        differing = [key for key in ("ns", "icount") if one[key] != other[key]]
+        found = [f"{key}: {one[key]} and {other[key]}" for key in differing]
+        if "shot" in one:
+            picture = compare_pictures(a.picture(one), b.picture(other))
+            found += [f"picture: {picture}"] if picture else []
+        for line in found:
+            print(f"{where}: {line}")
+        machine += bool(found)
+        values, others = a.named(one), b.named(other)
+        differ = []
+        for key, value in values.items():
+            if MISSING in (value, others[key]) or not same(value, others[key]):
+                differ.append(key)
+        for request, path in differ:
+            print(f"{where}: {request} {path}: {values[request, path]} and {others[request, path]}")
+        answers += bool(differ)
+    inputs = a.result["inputs"], b.result["inputs"]
+    sent = [[(i["stop"], i["sent_ns"], i["delivered_ns"]) for i in group] for group in inputs]
+    if sent[0] != sent[1]:
+        print(f"inputs (stop, sent ns, delivered ns): {sent[0]} and {sent[1]}")
+    count = len(stops[0])
+    print(f"Machine's results: {machine} of {count} stops differ.", end=" ")
+    print("The inputs' times differ." if sent[0] != sent[1] else "The inputs' times are the same.")
+    print(f"Named answers: {answers} of {count} stops differ.")
+    return bool(machine or answers or sent[0] != sent[1])
+
+
+def table(run):
+    rows = ["| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |"]
+    rows.append("|---|---|---|---|---|")
+    for number, stop in enumerate(run.result["stops"]):
+        picture = run.picture(stop)
+        shown = f"`{picture_hash(picture)}`" if picture else "none"
+        named = [[*key, value] for key, value in run.named(stop).items()]
+        for request, path, value in named:
+            need(value is not MISSING, f"stop {number}: {request} has no {path}")
+        answers = f"`{hash_bytes(json.dumps(named, sort_keys=True).encode())}`" if named else "none"
+        planned = stop["planned_ms"] if stop["planned_ms"] is not None else "breakpoint"
+        rows.append(f"| {planned} | {stop['ns']} | {stop['icount']} | {shown} | {answers} |")
+    print("\n".join(rows))
+
+
+class Arguments(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(20, f"refused: {message}\n")
+
+
+def main(argv=None):
+    raw = argparse.RawDescriptionHelpFormatter
+    parser = Arguments(description=__doc__, formatter_class=raw, allow_abbrev=False)
+    parser.add_argument("runs", nargs="+", type=pathlib.Path, metavar="RUN")
+    parser.add_argument("--repeat", action="store_true", help="both runs are of one program")
+    parser.add_argument("--table", action="store_true", help="print one run's results")
+    options = parser.parse_args(argv)
+    if len(options.runs) != (1 if options.table else 2) or (options.table and options.repeat):
+        parser.error("give two runs, or one with --table")
+    try:
+        import xxhash  # noqa: F401
+    except ImportError:
+        parser.error("the xxhash package is missing: python -m pip install xxhash")
+    try:
+        if not options.table and options.runs[0].resolve() == options.runs[1].resolve():
+            raise NotComparable("both runs are the same folder")
+        runs = [Run(folder) for folder in options.runs]
+        if options.table:
+            table(*runs)
+            return 0
+        differs = compare(*runs, options.repeat)
+    except NotComparable as error:
+        print(f"not comparable: {error}", file=sys.stderr)
+        return 21
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        print(f"not comparable: a record isn't as run.py writes it: {error!r}", file=sys.stderr)
+        return 21
+    print("different" if differs else "identical")
+    return 22 if differs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

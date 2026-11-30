@@ -25,7 +25,6 @@ const LOOP: [u8; 3] = [0x90, 0xEB, 0xFD];
 const COUNT: [u8; 6] = [0xFF, 0x06, 0x00, 0x02, 0xEB, 0xFA];
 
 /// How a rig's machine runs.
-#[derive(Clone)]
 struct Options {
     /// Journal entries kept.
     capacity: usize,
@@ -39,11 +38,29 @@ struct Options {
     /// How long the emulator thread lives on after the shutdown, as the
     /// front end does (printing, saving settings).
     linger: Duration,
+    /// How long each save state's save or load takes, as a big state's
+    /// does on a busy host.
+    state_delay: Duration,
+    /// Each save or load waits until this channel's sender is gone (or
+    /// for 30 s, so a test that fails ends).
+    state_hold: Option<mpsc::Receiver<()>>,
+    /// How long a request for a save, a load, a mount, a swap or a sync
+    /// waits.
+    file_timeout: Duration,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { capacity: super::journal::CAPACITY, deterministic: None, frame: 5000, sleep: Duration::from_millis(1), linger: Duration::ZERO }
+        Options {
+            capacity: super::journal::CAPACITY,
+            deterministic: None,
+            frame: 5000,
+            sleep: Duration::from_millis(1),
+            linger: Duration::ZERO,
+            state_delay: Duration::ZERO,
+            state_hold: None,
+            file_timeout: super::FILE_TIMEOUT,
+        }
     }
 }
 
@@ -72,7 +89,9 @@ impl Rig {
         std::fs::write(dir.join("LOOP.COM"), LOOP).unwrap();
         std::fs::write(dir.join("COUNT.COM"), COUNT).unwrap();
         let (tx, rx) = mpsc::channel();
-        let shared = Arc::new(Shared::with_capacity(Instant::now(), options.capacity));
+        let mut shared = Shared::with_capacity(Instant::now(), options.capacity);
+        shared.file_timeout = options.file_timeout;
+        let shared = Arc::new(shared);
         let addr = super::spawn("127.0.0.1:0".parse().unwrap(), tx, shared.clone()).unwrap();
         let machine_shared = shared.clone();
         let emulator = std::thread::Builder::new()
@@ -203,6 +222,10 @@ fn run_machine(dir: std::path::PathBuf, rx: mpsc::Receiver<super::super::Request
         }
         while let Some(request) = hub.next_state_request() {
             let path = request.path.clone();
+            std::thread::sleep(options.state_delay);
+            if let Some(hold) = &options.state_hold {
+                let _ = hold.recv_timeout(Duration::from_secs(30));
+            }
             let result = if request.load {
                 match states.get(&path) {
                     Some(data) => match rust_dos::savestate::machine::load(&mut cpu, data) {
@@ -2016,4 +2039,74 @@ fn a_profile_finds_the_loop_the_machine_runs() {
     let only = rig.get("/api/profile?zone=cpu&bucket=16").json();
     assert!(only["top"][0]["hottest"].is_string(), "{}", only["top"][0]);
     assert_eq!(rig.post("/api/profile", json!({"enabled": false})).status, 200, "a stopped profile can be stopped");
+}
+
+/// A save or load of a save state that takes longer than the 5 s most
+/// requests wait for the emulator answers when it is done, with its
+/// journal entry already there.
+#[test]
+fn a_save_state_slower_than_the_default_timeout_answers_when_done() {
+    let delay = super::DEFAULT_TIMEOUT + Duration::from_secs(1);
+    let options = Options {
+        state_delay: delay,
+        ..Options::default()
+    };
+    let rig = Rig::with("slow-state", options);
+    for (action, entry) in [("save", "state_saved"), ("load", "state_loaded")] {
+        let start = Instant::now();
+        let path = format!("/api/state/{action}");
+        let done = rig.post(&path, json!({"path": "slow.state"}));
+        assert_eq!(done.status, 200, "{}", done.body);
+        assert!(start.elapsed() >= delay);
+        let req = done.json()["req"].as_u64().unwrap();
+        let told = rig.get(&format!("/api/journal?after=0&type={entry}"));
+        let told = told.json();
+        assert_eq!(told["entries"].as_array().unwrap().len(), 1, "{told}");
+        assert_eq!(told["entries"][0]["cause"], req, "{told}");
+    }
+    rig.until_idle();
+}
+
+/// A command that takes longer than the request for it waits is carried
+/// out all the same, and the 504 names the journal entry that tells when.
+/// The save is held until every request has timed out, and the others
+/// wait behind it.
+#[test]
+fn commands_that_outlast_their_requests_are_told_in_the_journal() {
+    let (release, held) = mpsc::channel();
+    let options = Options {
+        state_hold: Some(held),
+        file_timeout: Duration::from_millis(100),
+        ..Options::default()
+    };
+    let rig = Rig::with("outlasting", options);
+    let mount = crate::test_dir::path("http-outlasting-mount");
+    std::fs::create_dir_all(&mount).unwrap();
+    let state = json!({"path": "slow.state"});
+    let mount = json!({"path": mount.display().to_string()});
+    let requests = [
+        ("/api/state/save", state.clone(), "state_saved"),
+        ("/api/drive/E", mount, "drive_mounted"),
+        ("/api/drive/swap", json!({}), "images_swapped"),
+        ("/api/drive/sync", json!({}), "shared_synced"),
+        ("/api/state/load", state, "state_loaded"),
+    ];
+    let mut waiting = Vec::new();
+    for (path, body, entry) in requests {
+        let late = rig.post(path, body);
+        assert_eq!(late.status, 504, "{path}: {}", late.body);
+        let late = late.json();
+        let error = late["error"].as_str().unwrap();
+        let names = format!("a journal entry of type {entry} ");
+        assert!(error.contains(&names), "{path}: {error}");
+        waiting.push((entry, late["req"].as_u64().unwrap()));
+    }
+    drop(release);
+    for (entry, req) in waiting {
+        let query = format!("/api/journal?after=0&cause={req}&type={entry}&wait=20000");
+        let told = rig.get(&query).json();
+        assert_eq!(told["entries"][0]["type"], entry, "{told}");
+        assert_eq!(told["entries"][0]["cause"], req, "{told}");
+    }
+    rig.until_idle();
 }

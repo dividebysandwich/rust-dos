@@ -1,0 +1,148 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": true,
+   "renderer": [
+    "video.toadforce.renderer",
+    "OpenGL"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 2000,
+   "shot": "s002"
+  },
+  {
+   "ms": 4000,
+   "shot": "s004"
+  },
+  {
+   "ms": 6000,
+   "shot": "s006"
+  },
+  {
+   "ms": 8000,
+   "shot": "s008"
+  },
+  {
+   "ms": 10000,
+   "shot": "s010"
+  },
+  {
+   "ms": 12000,
+   "shot": "s012"
+  },
+  {
+   "ms": 14000,
+   "shot": "s014"
+  },
+  {
+   "ms": 16000,
+   "shot": "s016"
+  },
+  {
+   "ms": 18000,
+   "shot": "s018"
+  },
+  {
+   "ms": 20000,
+   "shot": "s020"
+  },
+  {
+   "ms": 22000,
+   "shot": "s022"
+  },
+  {
+   "ms": 24000,
+   "shot": "s024"
+  },
+  {
+   "ms": 26000,
+   "shot": "s026"
+  },
+  {
+   "ms": 28000,
+   "shot": "s028"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030"
+  },
+  {
+   "ms": 32000,
+   "shot": "s032"
+  },
+  {
+   "ms": 34000,
+   "shot": "s034"
+  },
+  {
+   "ms": 36000,
+   "shot": "s036"
+  },
+  {
+   "ms": 38000,
+   "shot": "s038"
+  },
+  {
+   "ms": 40000,
+   "shot": "s040"
+  },
+  {
+   "ms": 42000,
+   "shot": "s042"
+  },
+  {
+   "ms": 44000,
+   "shot": "s044"
+  },
+  {
+   "ms": 46000,
+   "shot": "s046"
+  },
+  {
+   "ms": 48000,
+   "shot": "s048"
+  },
+  {
+   "ms": 50000,
+   "shot": "s050"
+  },
+  {
+   "ms": 52000,
+   "shot": "s052"
+  },
+  {
+   "ms": 54000,
+   "shot": "s054"
+  },
+  {
+   "ms": 56000,
+   "shot": "s056"
+  },
+  {
+   "ms": 58000,
+   "shot": "s058"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060"
+  }
+ ]
+}

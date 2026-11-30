@@ -23,9 +23,12 @@ skill covers what to do on top of that.
   for example `doom` or `keen1`). If none is given, ask which game.
 - **minutes** (default 30): wall-clock time to spend playing. Setup,
   triage and fixing don't count toward it.
-- **`--no-fix`**: stop after filing the issues.
+- **`--no-fix`**: skip Phase 3: file the issues, then go on with the
+  regression list and the report.
 - **`--no-issues`**: don't file issues; write the findings to the report
-  only, and fix them only if asked.
+  only, and fix them only if asked. The regression list's rows go in the
+  report too, with no pull request, and the scene's fixture stays in
+  `$W/fixtures/`.
 
 ## Several games at once
 
@@ -33,7 +36,10 @@ Given several games, polish each in a session of its own (a subagent per
 game), at most about three at once, and start the next game when one
 finishes. Every session plays the same commit, so build it once before
 the first session starts, as step 3 of Phase 0 describes, and give each
-session the build's folder instead of letting it build its own.
+session the build's folder instead of letting it build its own. Each
+session reads issues in Phase 2 and starts agents of its own, so give it
+the rules in "Links and attachments need approval" and "Outside code
+needs approval for each commit" in `AGENTS.md` too.
 
 ## Phase 0: set up
 
@@ -88,7 +94,7 @@ session the build's folder instead of letting it build its own.
    ```sh
    : > $W/rust-dos.out
    SDL_VIDEO_DRIVER=dummy \
-     "$BIN" --no-config -d $W/c \
+     "$BIN" --no-config -d $W/c --log $W/rust-dos.log \
      --debug-server 127.0.0.1:0 > $W/rust-dos.out 2> $W/rust-dos.err &
    echo $! > $W/emu.pid
    until H=$(grep -om1 '127\.0\.0\.1:[0-9][0-9]*' $W/rust-dos.out); do
@@ -147,7 +153,11 @@ than assuming what it shows. Every few minutes, `tail` the watcher's
 **Save a state at the start of every new area** (`POST
 /api/state/save`), named after where it is, such as
 `$W/states/e1m3-start.state`. When something goes wrong, the nearest state
-is how the finding is reproduced and how the fix is checked.
+is how the finding is reproduced and how the fix is checked. Save
+`/api/stats` and `/api/status` beside it (`e1m3-start.stats.json`,
+`e1m3-start.status.json`): the watcher keeps only the speed, the frame
+rate and the audio, and Phase 4 reads the card's, the recompiler's and
+`idle_skip`'s counts from these.
 
 ### What counts as a finding
 
@@ -200,10 +210,13 @@ play session is for coverage.
 
 ### When time is up
 
-Quit the game, stop the watcher, and stop the emulator by its own PID
-(`kill $(cat $W/emu.pid)`), never with `pkill`. Read through
-`stats.jsonl`, `alerts.log` and `trouble.log` once more for findings you
-didn't record while playing, such as a speed drop in one video mode.
+Save `/api/stats` and `/api/status` once more (`$W/end.stats.json`,
+`$W/end.status.json`), then quit the game, stop the watcher, and stop
+the emulator by its own PID (`kill $(cat $W/emu.pid)`), never with
+`pkill`. Copy `$W/rust-dos.log` to `$W/play.log`: Phase 3's runs
+replace it. Read through `stats.jsonl`, `alerts.log` and `trouble.log`
+once more for findings you didn't record while playing, such as a speed
+drop in one video mode.
 
 ## Phase 2: triage and file issues
 
@@ -212,8 +225,9 @@ didn't record while playing, such as a speed drop in one video mode.
 2. **Check what is already filed.** Search the repository's open and
    closed issues for each finding (its error message, the port or
    function, the game's name). If an open issue covers it, add a comment
-   there with the new evidence instead of filing another; if a closed one
-   does, it is a regression, so file it and link the old one.
+   there with the new evidence instead of filing another (with approval
+   first where "Comments on issues" in `AGENTS.md` asks for it); if a
+   closed one does, it is a regression, so file it and link the old one.
 3. **Rank.** Crashes and hangs first, then what breaks play (lost input,
    missing graphics), then sound, performance and cosmetic findings, then
    gaps nothing visible depends on.
@@ -236,7 +250,7 @@ didn't record while playing, such as a speed drop in one video mode.
    ## How to reproduce
    1. Game: <name, version, where it came from>
    2. Settings: <machine, sound card, core, cycles, other options>
-   3. Steps: <from the prompt, or from the save state's point>
+   3. Steps: <from the prompt, or from a described place in the game>
    Happens: <every time | sometimes (n of m) | once>
 
    ## Evidence
@@ -250,8 +264,9 @@ didn't record while playing, such as a speed drop in one video mode.
 
    Screenshots and save states can't be attached through the API:
    describe what the screenshot shows, and keep the files in `$W` so the
-   fix session can use them. Write them to the repository only if the
-   user asks.
+   fix session can use them. Never write them to the repository: they
+   hold the game's data. Take the host's paths out of what you quote
+   (AGENTS.md, "Test resources").
 
 Keep a table of finding number, issue number and title; the fix session
 and the report use it.
@@ -275,11 +290,13 @@ paragraphs after this list say. For each one:
    ```
 
    Independent issues can be fixed in parallel, by subagents that each
-   get one worktree, the issue, and the paths in `$W` that belong to it.
-   Run at most about three at once: each fix needs its own release build,
-   and so its own `target/` directory of several GB. Delete a worktree's
-   `target/` when its fix is done. The default branch's side of every
-   comparison is the shared build from Phase 0, not a build of its own.
+   get one worktree, the issue, the paths in `$W` that belong to it, and
+   the rules in "Links and attachments need approval" and "Outside code
+   needs approval for each commit" in `AGENTS.md`. Run at most about
+   three at once: each fix needs its own release build, and so its own
+   `target/` directory of several GB. Delete a worktree's `target/` when
+   its fix is done. The default branch's side of every comparison is the
+   shared build from Phase 0, not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the
    `debug-emulator` skill. Fix the cause, not the one game: a fix keyed to
    a game's name or a program's bytes isn't one, unless the emulator
@@ -300,12 +317,15 @@ paragraphs after this list say. For each one:
    doesn't share your view of the change run the review: a fresh
    subagent, never a fork of your own context, which would inherit your
    reading of the bug and its blind spots. Give it only the pull
-   request's number, its worktree and target directory, and the
-   machine's rules, not your explanation of the change or why you think
-   it is right. It runs, in the worktree, the code review skill
-   (`/code-review`) with the prompt in step 2 of `AGENTS.md`'s pull
-   request lifecycle, which treats the description's claims as
-   unverified and checks each against the code.
+   request's number, its worktree and target directory, the machine's
+   rules, and the rules in "Links and attachments need approval" and
+   "Outside code needs approval for each commit" in `AGENTS.md`, not
+   your explanation of the change or why you think it is right. It
+   runs, in the worktree, the code review skill (`/code-review`) with
+   the prompt in step 2 of `AGENTS.md`'s pull request lifecycle, which
+   treats the description's claims as unverified and checks each
+   against the code. For outside code it works from a checkout of main
+   instead, and reads and edits the worktree's files by their paths.
 
    Then check each finding yourself, as `AGENTS.md` asks: keep the fixes
    of those a test, a trace or a read of the code path confirms, and
@@ -345,6 +365,14 @@ paragraphs after this list say. For each one:
      reach a renderer's OpenGL path in the deterministic runs.
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
+   - Where the game's run is evidence and no test shows the same, commit
+     what makes it repeatable in this pull request, as
+     `docs/test-resources.md` says: a plan from power-on that reaches
+     the finding. If only a state from `$W` reaches it, there is no
+     fixture: the pull request describes the place and the steps from
+     it, and says that each build started from a saved scene and that
+     there is no plan yet. Its files and commit messages give nothing
+     about the state.
    - If the game is in the game suite, run its scenarios
      (`GAME_SUITE=<game> cargo test --release --test program
      game_suite:: -- --ignored --nocapture`); if the fix changes the
@@ -357,9 +385,10 @@ paragraphs after this list say. For each one:
    coordinator a note that review, validation and evidence are done, and
    it marks the pull request ready.
 9. **If it can't be fixed** in reasonable time, comment on the issue with
-   what you found, and go on to the next one. Leave the draft pull
-   request, if there is one, and the worktree for whoever goes on with
-   it, and say where they are in the report.
+   what you found (with approval first where "Comments on issues" in
+   `AGENTS.md` asks for it), and go on to the next one. Leave the draft
+   pull request, if there is one, and the worktree for whoever goes on
+   with it, and say where they are in the report.
 
 A finding that isn't fixed in this session, and that a player of the
 game sees, is follow-up work: a picture or a sound that is wrong, a
@@ -367,7 +396,7 @@ crash or a hang, input that is lost, a feature the game or its setup
 uses that doesn't work, a scene measured in the game that runs below
 full speed or keeps `cpu_use` near 100 (a slower host plays it below
 full speed). Don't ask the user whether to take it on. List it in the
-report's follow-ups (Phase 4) with what the fix needs, so that it is
+report's follow-ups (Phase 5) with what the fix needs, so that it is
 queued as a fix task of its own: by you, if you go on working, or by
 whoever runs the session.
 
@@ -389,7 +418,54 @@ option, which the report puts to the user.
 Remove each worktree (`git worktree remove`) once its pull request is
 ready for review and nothing in it is still needed.
 
-## Phase 4: report
+## Phase 4: the regression list
+
+`docs/regression-programs.md` lists, by area of the emulator, the
+programs a pull request's "Regression check" runs. A game the session
+played is worth listing where it works an area hard or alone uses
+something in it; a heavy scene below the game's frame cap is worth more
+than one at it.
+
+- Find the areas the session's runs reached, from what Phase 1 saved:
+  the `.stats.json` and `.status.json` files beside the states and at
+  the end (the card, its renderer and its counts, `dynrec`,
+  `idle_skip`), `stats.jsonl` (the frame rate and `cpu_use`), and
+  `$W/play.log`'s `[W32]` and `[DOS]` lines (the DLLs, APIs and file
+  calls the game used). Only what a counter or log line shows counts;
+  an area the game only looks like it would reach stays out.
+- Keep the scene where the next pull request can replay it. A plan
+  from power-on is the form to keep: record it with `--deterministic`,
+  a fixed `--cycles` and `--start-time` on the session's build, up to
+  the heaviest scene reached. Commit it with its configuration,
+  `files.json` and README in `fixtures/<program>/`, as
+  `docs/test-resources.md` says, with its checks before each push: no
+  paths of this machine, states, overlays, screenshots, game files or
+  files the game wrote. Add the shared runner, `fixtures/run.py`, if it
+  isn't there yet, and extend it if it can't play the plan. States stay
+  outside the repository, and nothing about one goes in a committed
+  file or a commit message. A state saved during play mounts C: from
+  `$W/c`, which goes with `$W`, and doesn't hold what the game wrote
+  there: keep one only with a copy of C: as it was at the save, and
+  name it with the build that saved it. A private note next to it says
+  that the load takes that copy as its `"folders"`
+  (`docs/llm-debugging.md`, "Loading a state in another run").
+- If the game isn't in the list, or reaches rows it isn't in yet, add
+  it to each such row with the figure that shows it and why it fits,
+  and add its scene to "Fixture scenes". The figure is a count over a
+  stated stretch of emulated time at the scene's `--cycles` (calls,
+  triangles or writes), taken from a replay of the scene as the rows
+  give theirs. The session's own per-second rates and `fps` come from
+  a run at `cycles=auto` that shared the machine, and depend on the
+  host; a frame rate goes in only from a run that held the run lock
+  alone (AGENTS.md, "Several agents on one machine").
+- Put it in a pull request of its own that changes only the list, the
+  scene's fixture and what the shared runner needs for it, and take it
+  through AGENTS.md's lifecycle like any other. Other sessions' list
+  pull requests edit the same rows and the same runner: when one
+  conflicts with main, merge main in, keep every game's entry, and keep
+  one runner that plays every plan.
+
+## Phase 5: report
 
 Finish with a short report to the user:
 
@@ -401,6 +477,13 @@ Finish with a short report to the user:
   issue, what the fix needs and the save states for it, to be queued as
   fix tasks without asking; the issues no game shows yet, which wait
   for one; and the findings left out of both, with the reason;
+- what waits for approval: the text of each comment not posted yet,
+  each link or attachment the work needs, with what `AGENTS.md` says to
+  send when asking for it, and each use of outside code, with what
+  `docs/outside-code.md` says to give;
+- the regression list: the rows the game went into and the pull request
+  (or, with `--no-issues`, the rows themselves and where the fixture
+  is), or why it went into none;
 - the speed figures from `stats.jsonl`: the slowest scenes and their
   `emulated_speed`, `fps` and `cpu_use`;
 - where `$W` is, with the save states and screenshots, since they aren't
