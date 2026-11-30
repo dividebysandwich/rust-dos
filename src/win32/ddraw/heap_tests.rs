@@ -99,8 +99,8 @@ fn room(cpu: &mut Cpu) -> (usize, u32) {
     (regions, cpu.bus.win32.pool.as_ref().unwrap().commit_room())
 }
 
-/// D1, D3: a plain surface is in a block of the process heap of its size
-/// and 8 bytes, 8 bytes in, and all of it goes back with the surface.
+/// A plain surface is in a block of the process heap of its size and 8
+/// bytes, 8 bytes in, and all of it goes back with the surface.
 #[test]
 fn a_plain_surface_is_a_heap_block_that_goes_back_whole() {
     let (mut cpu, dd) = machine("plain");
@@ -111,7 +111,10 @@ fn a_plain_surface_is_a_heap_block_that_goes_back_whole() {
         assert_eq!(bits & 0xFFFF, 8);
         assert_eq!(block_size(&mut cpu, bits - 8), Some(size + 8));
         assert!(region_len(&mut cpu, bits - 8).is_some());
-        assert!(cpu.bus.guest_probe(bits, size as usize, true), "{width}x{height}");
+        assert!(
+            cpu.bus.guest_probe(bits, size as usize, true),
+            "{width}x{height}"
+        );
         super::super::destroy(&mut cpu, id);
         assert_eq!(block_size(&mut cpu, bits - 8), None);
         assert_eq!(region_len(&mut cpu, bits - 8), None);
@@ -174,12 +177,15 @@ fn loses_no_more_than_with_its_own_pages(test: &str, steps: impl Fn(&mut Cpu, u3
         assert_eq!(once.regions, before.regions, "{test} {kind}");
         assert_eq!(again.regions, before.regions, "{test} {kind}");
         assert_eq!(again.room, once.room, "{test} {kind}: the second time");
-        assert_eq!(again.all_tables, once.all_tables, "{test} {kind}: the second time");
+        assert_eq!(
+            again.all_tables, once.all_tables,
+            "{test} {kind}: the second time"
+        );
     }
     assert_eq!(other[0], other[1], "{test}");
 }
 
-/// D2: the 16 bytes after a surface's pixels can be read and are zero,
+/// The 16 bytes after a surface's pixels can be read and are zero,
 /// wherever in a page the pixels end, at a page's end too.
 #[test]
 fn the_bytes_after_a_surface_can_be_read() {
@@ -201,8 +207,8 @@ fn the_bytes_after_a_surface_can_be_read() {
     }
 }
 
-/// D4, D6: other surfaces in system memory have pages of their own, as
-/// the surfaces of an older state do, and those are freed as pages.
+/// Other surfaces in system memory have pages of their own, as the
+/// surfaces of an older state do, and those are freed as pages.
 #[test]
 fn other_surfaces_have_pages_of_their_own() {
     let (mut cpu, dd) = machine("others");
@@ -245,7 +251,7 @@ fn other_surfaces_have_pages_of_their_own() {
     assert!(!plain_system(&more, &rgb_format(16)));
 }
 
-/// D5: a duplicate keeps the block until the last surface goes.
+/// A duplicate keeps the block until the last surface goes.
 #[test]
 fn a_duplicate_keeps_the_block_until_the_last_surface_goes() {
     let (mut cpu, dd) = machine("duplicate");
@@ -279,13 +285,42 @@ fn a_duplicate_keeps_the_block_until_the_last_surface_goes() {
     });
 }
 
-/// D7: the heap's own calls leave a surface's block where it is.
+/// The heap's own calls leave a surface's block where it is, and the
+/// functions that move a block they can't resize fail on it: none gives
+/// a copy of it, which would be a second block.
 #[test]
 fn the_heaps_calls_leave_a_surfaces_block() {
+    const IN_PLACE_ONLY: u32 = 0x10;
+    const MOVEABLE: u32 = 2;
     let (mut cpu, dd) = machine("heap-calls");
     let id = plain(&mut cpu, dd, 64, 48, 16);
     let (bits, size) = pixels(&mut cpu, id);
     let block = bits - 8;
+    let heap = with_process(&mut cpu, |p, _| p.heap.base);
+    let before = with_process(&mut cpu, |p, _| format!("{:?}", p.heap));
+    let calls: [(&str, &str, &[u32]); 7] = [
+        ("KERNEL32.DLL", "HeapFree", &[heap, 0, block]),
+        ("KERNEL32.DLL", "HeapReAlloc", &[heap, 0, block, 16]),
+        ("KERNEL32.DLL", "HeapReAlloc", &[heap, 0, block, 2 * size]),
+        (
+            "KERNEL32.DLL",
+            "HeapReAlloc",
+            &[heap, IN_PLACE_ONLY, block, 16],
+        ),
+        (
+            "KERNEL32.DLL",
+            "GlobalReAlloc",
+            &[block, 2 * size, MOVEABLE],
+        ),
+        ("KERNEL32.DLL", "LocalReAlloc", &[block, 16, MOVEABLE]),
+        ("OLE32.DLL", "CoTaskMemRealloc", &[block, 2 * size]),
+    ];
+    for (dll, name, args) in calls {
+        let result = crate::win32::comctl32::call_builtin(&mut cpu, dll, name, args);
+        assert_eq!(result, Some(0), "{name} {args:X?}");
+        let after = with_process(&mut cpu, |p, _| format!("{:?}", p.heap));
+        assert_eq!(after, before, "{name} {args:X?}");
+    }
     let (freed, resized) = with_process(&mut cpu, |p, bus| {
         (
             p.heap.free(&p.memory, bus, block),
@@ -297,7 +332,7 @@ fn the_heaps_calls_leave_a_surfaces_block() {
     assert!(cpu.bus.guest_probe(bits, size as usize, true));
 }
 
-/// D8: a saved state keeps the block and its range.
+/// A saved state keeps the block and its range.
 #[test]
 fn a_saved_state_keeps_the_block() {
     let (mut cpu, dd) = machine("saved");
@@ -324,9 +359,10 @@ fn a_saved_state_keeps_the_block() {
     });
 }
 
-/// A1: what many small surfaces reserve. A surface whose size is a
-/// multiple of 64 KB takes 64 KB of address space more than its pixels
-/// alone would, for the block's 8 bytes and the bytes after it.
+/// What many small surfaces reserve. One whose size is a multiple of
+/// 64 KB reserves a page more than its pixels alone would, for the
+/// block's 8 bytes and the bytes after it. Since regions start at
+/// multiples of 64 KB, the next one is 64 KB further on.
 #[test]
 fn small_surfaces_reserve_a_region_each() {
     let (mut cpu, dd) = machine("small");
@@ -471,7 +507,10 @@ fn created_rounds(
         }
         seen.push(held(&mut cpu));
     }
-    let new = stretches.iter().filter(|&&s| !had_table[s as usize]).count() as u32;
+    let new = stretches
+        .iter()
+        .filter(|&&s| !had_table[s as usize])
+        .count() as u32;
     (seen, first, wrong, new)
 }
 
@@ -514,25 +553,29 @@ fn heap_surfaces_lose_no_more_pages_than_surfaces_with_their_own() {
         assert_eq!(seen.len(), 7, "{test}");
         let low = if *caps == PLAIN { 8 } else { 0 };
         assert!(first.iter().all(|at| at & 0xFFFF == low), "{test}");
-        // c. The regions are back after every round.
+        // The regions are back after every round.
         for round in 1..=3 {
-            assert_eq!(seen[2 * round].regions, seen[0].regions, "{test} round {round}");
+            assert_eq!(
+                seen[2 * round].regions,
+                seen[0].regions,
+                "{test} round {round}"
+            );
         }
-        // b. Rounds 2 and 3 lose nothing and add no page table.
+        // Rounds 2 and 3 lose nothing and add no page table.
         assert_eq!(seen[4].room, seen[2].room, "{test}: round 2");
         assert_eq!(seen[6].room, seen[2].room, "{test}: round 3");
         for (i, held) in seen.iter().enumerate().skip(2) {
             assert_eq!(held.all_tables, seen[1].all_tables, "{test}: tables at {i}");
         }
-        // a, second part. The page tables round 1 added are the new
-        // 4 MB stretches its addresses used.
+        // The page tables round 1 added are the new 4 MB stretches its
+        // addresses used.
         let tables = seen[1].all_tables - seen[0].all_tables;
         assert_eq!(tables, *new, "{test}: tables added and new stretches");
         other.push((seen[0].room - seen[2].room) as i64 - tables as i64);
     }
     eprintln!("pages lost in round 1 that aren't page tables: {other:?}");
-    // a, first part. Page tables apart, the first round loses as many
-    // pages as the control's.
+    // Page tables apart, the first round loses as many pages as the
+    // control's.
     assert_eq!(other[0], other[1], "one surface");
     assert_eq!(other[2], other[3], "200 surfaces");
 }

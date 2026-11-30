@@ -19,8 +19,8 @@
 //! The pages themselves stay committed here, so a heap never gives back
 //! what its blocks once took. A block whose memory has to go back when
 //! it is freed, as a DirectDraw surface's pixels do, has a range of its
-//! own (`adopt`): the heap's choice here, where Windows 98 has such a
-//! block among the others.
+//! own (`adopt`). That is the heap's choice here: which range of its
+//! heap Windows 98 has such a block in wasn't measured.
 
 use super::memory::{
     GRANULARITY, MEM_PRIVATE, Memory, PAGE, PAGE_READWRITE, PRIVATE, SHARED, SYSTEM,
@@ -368,8 +368,10 @@ impl Heap {
         true
     }
 
-    /// Whether `at` is the block of a range of its own (`adopt`).
-    fn is_alone(&self, at: u32) -> bool {
+    /// Whether `at` is the block of a range of its own (`adopt`). Who
+    /// moves a block by copying it to a new one and freeing the old one
+    /// asks this first: `free` would leave the old one.
+    pub fn is_alone(&self, at: u32) -> bool {
         !self.alone.is_empty() && self.alone.binary_search_by_key(&at, |s| s.base).is_ok()
     }
 
@@ -380,7 +382,17 @@ impl Heap {
             return false;
         };
         self.alone.remove(place);
-        self.remove(at);
+        if let Some(index) = self.find(at) {
+            self.blocks.remove(index);
+            // Its range goes with it, so no gap grew and every hint still
+            // holds (`remove` would have the searches start over from
+            // here): those after the block are one further back.
+            for hint in &mut self.hints {
+                if hint.1 > index {
+                    hint.1 -= 1;
+                }
+            }
+        }
         true
     }
 
@@ -401,7 +413,7 @@ impl Heap {
 
     /// Give back the block at `at` and leave its bytes as they are: for
     /// the 16-bit global heap, which isn't a Win32 heap. False if there
-    /// is none there.
+    /// is none there, or it has a range of its own (`adopt`).
     pub fn free_keeping_bytes(&mut self, at: u32) -> bool {
         !self.is_alone(at) && self.remove(at).is_some()
     }
@@ -911,6 +923,66 @@ mod tests {
         assert!(!heap.disown(base));
         assert!(heap.alone.is_empty());
         assert!(heap.free(&memory, &mut cpu.bus, other));
+    }
+
+    /// A block with a range of its own coming and going leaves every
+    /// hint where it was: a program that makes and releases surfaces
+    /// doesn't have each allocation between them walk all the blocks.
+    #[test]
+    fn a_range_of_one_block_that_goes_leaves_the_hints() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut memory = Memory::default();
+        let mut heap = heap(&[0x20_0000], 0x2000);
+        let at = memory.reserve_region(Some(0x8_0000), 0x1000, 0, 0x8000_0000, 4, MEM_PRIVATE);
+        assert_eq!(at, Some(0x8_0000));
+        for _ in 0..10 {
+            heap.alloc(&mut memory, &mut cpu.bus, 48).unwrap();
+        }
+        let before = heap.hints.clone();
+        assert_eq!(before, [(48, 10)]);
+        assert!(heap.adopt(&memory, 0x8_0000, 0x800));
+        assert_eq!(heap.hints, [(48, 11)]);
+        assert!(heap.disown(0x8_0000));
+        assert_eq!(heap.hints, before);
+    }
+
+    /// A state keeps the ranges of one block. A heap of a state from
+    /// before them has none, whatever the one it is loaded over had.
+    #[test]
+    fn an_older_states_heap_has_no_ranges_of_one_block() {
+        use crate::savestate::{Reader, State, Writer};
+        let mut saved = heap(&[0x20_0000], 0x2000);
+        saved.blocks = vec![(0x8_0000, 0x800), (0x20_0000, 0x10)];
+        saved.alone.push(Segment {
+            base: 0x8_0000,
+            reserved: 0x1000,
+            committed: 0x1000,
+        });
+        let mut w = Writer::new();
+        w.section(b"TEST", ALONE_SAVED, |w| saved.save(w));
+        let mut r = Reader::new(&w.buf);
+        let mut section = r.section(b"TEST", ALONE_SAVED).unwrap();
+        let mut back = Heap::default();
+        back.load(&mut section).unwrap();
+        assert!(section.is_empty());
+        assert!(back.is_alone(0x8_0000));
+        assert_eq!(back.size(0x8_0000), Some(0x800));
+        // Version 122 ended a heap with its flags.
+        let mut w = Writer::new();
+        w.section(b"TEST", ALONE_SAVED - 1, |w| {
+            saved.base.save(w);
+            saved.segments.save(w);
+            vec![(0x20_0000u32, 0x10u32)].save(w);
+            saved.growable.save(w);
+            saved.flags.save(w);
+        });
+        let mut r = Reader::new(&w.buf);
+        let versions = [ALONE_SAVED - 1, ALONE_SAVED];
+        let mut section = r.section_of(b"TEST", &versions).unwrap();
+        back.load(&mut section).unwrap();
+        assert!(section.is_empty());
+        assert!(back.alone.is_empty());
+        assert_eq!(back.blocks, [(0x20_0000, 0x10)]);
     }
 
     /// The walk gives the ordinary ranges' pieces, then the blocks with

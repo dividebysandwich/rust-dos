@@ -691,12 +691,13 @@ fn level_of_block(cpu: &mut Cpu, id: u32, s: &Surface) -> Option<u32> {
 }
 
 /// Whether `desc`, a program's, asks for a plain off-screen surface in
-/// system memory and nothing more. DirectDraw on Windows 98 SE has those
-/// in blocks of the process's default heap, at each size and depth
-/// measured (16x16 to 640x480, 8 to 32 bits a pixel); other sizes follow
-/// them here. Surfaces of other kinds, and those in system memory
-/// because video memory is full, have pages of their own: what Windows
-/// does for them wasn't measured.
+/// system memory and nothing more. On the one Windows 98 SE installation
+/// measured, DirectDraw has those in blocks of the process's default
+/// heap, at each size and depth measured (16x16 to 640x480, 8 to 32 bits
+/// a pixel, 24 only in a 16-bit mode); other sizes follow them here.
+/// Surfaces of other kinds, and those in system memory because video
+/// memory is full, have pages of their own: what Windows does for them
+/// wasn't measured.
 fn plain_system(desc: &Desc, format: &Format) -> bool {
     desc.caps[0] == DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY
         && desc.caps[1] == 0
@@ -706,12 +707,12 @@ fn plain_system(desc: &Desc, format: &Format) -> bool {
 /// A surface's `size` bytes of pixels in a block of the running
 /// process's heap, zeroed: their address, or None when there is no
 /// memory. The block has a range of the heap to itself (`Heap::adopt`),
-/// which is this DirectDraw's own choice: on Windows 98 a surface's
-/// block lies among the heap's other blocks. With a range of its own,
-/// every page and address of a surface goes back when it is released,
-/// as when surfaces had plain pages, and no page is given back in a
-/// range other blocks use. The bytes after the pixels are the heap's, as
-/// after any block.
+/// which is this DirectDraw's own choice: which range of its heap Windows
+/// 98 has a surface's block in wasn't measured. With a range of its own,
+/// every page and address of a surface goes back when it is released, as
+/// those of a surface with pages of its own do, and no page is given back
+/// in a range other blocks use. The bytes after the pixels are the
+/// heap's, as after any block.
 fn alloc_heap(cpu: &mut Cpu, size: u32) -> Option<u32> {
     use crate::win32::heap::Heap;
     let len = size.checked_add(HEAP_EXTRA)?;
@@ -1869,7 +1870,10 @@ fn restore_surface(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
     list.extend(&s.children);
     for id in list {
         if state(cpu).surface(id).is_some_and(|s| s.lost.get()) {
-            // A lost surface gets pages of its own, as before.
+            // Only surfaces that were in video memory or on the card are
+            // lost and can be restored, and none of those was in the
+            // process heap. One in system memory is lost only when its
+            // DirectDraw object goes (`orphan`), and then stays lost.
             allocate(cpu, id, false)?;
             changed(cpu, id);
         }
