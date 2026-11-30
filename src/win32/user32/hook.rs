@@ -219,6 +219,16 @@ fn after(cpu: &Cpu, kind: i32, handle: u32) -> Option<u32> {
     list.get(i + 1).copied()
 }
 
+/// The hook after `handle`, a hook another process set on the running
+/// thread, in the chain of `kind` as it is now. `handle` may have gone
+/// while its DLL loaded, and others with it. The thread's hooks are in
+/// the order of their handles, the highest first, so its older ones
+/// come after it, then those for all threads.
+fn after_foreign(cpu: &Cpu, kind: i32, handle: u32) -> Option<u32> {
+    let next = |h: &u32| *h < handle || hook(cpu, *h).is_some_and(|h| h.tid == 0);
+    chain(cpu, kind).into_iter().find(next)
+}
+
 /// The steps of a hook's call.
 const STEP_START: u16 = 0;
 const STEP_RETURNED: u16 = 1;
@@ -240,10 +250,13 @@ pub fn call_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         STEP_LOADED => {
             let handle = t.var(H_HANDLE);
             let path = hook(cpu, handle).map(|h| h.module.0);
-            if value == 0 {
-                // Its DLL doesn't load here, so the next hook is called.
-                let next = after(cpu, t.var(H_KIND) as i32, handle);
+            if value == 0 || path.is_none() {
+                // Its DLL doesn't load here, or the hook went while the
+                // DLL's entry point ran, so the next hook is called.
+                let next = after_foreign(cpu, t.var(H_KIND) as i32, handle);
                 t.set(H_HANDLE, next.unwrap_or(0));
+            }
+            if value == 0 {
                 return call_hook(cpu, t);
             }
             let (pid, base) = (current_pid(cpu), value);
