@@ -747,6 +747,126 @@ fn test_drive_4_s_race_camera_stays_put_on_the_track_without_an_intro() {
     assert_eq!(td4_intro_camera(false, 12, 0), 237);
 }
 
+/// Drop a texture in Cyberswine's film player, in a program made of the
+/// `cyberswine-texture-leak` fix's pieces at their RVAs in a file of the
+/// size the fix wants, with `game_fixes` at `fixes`. The descriptor's
+/// first step leaves it with nothing (state 0), as for a texture whose
+/// video memory copy is gone, and its release method is the game's own
+/// end of it. The program ends with the descriptor's state, plus 10h if
+/// the release ran.
+fn cyberswine_texture_drop(fixes: bool) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32 {
+        program,
+        size,
+        code,
+    } = by_name("cyberswine-texture-leak").unwrap().kind
+    else {
+        panic!("cyberswine-texture-leak patches a Win32 program");
+    };
+    const TEXT: u32 = 0x1000;
+    // The data: the descriptor and a flag the release sets.
+    const BSS: u32 = 0x5D000;
+    const DESC: u64 = (BASE + BSS) as u64;
+    const RELEASED: u64 = DESC + 0x100;
+    // The descriptor's method table and its methods, in the code.
+    const TABLE: u32 = 0x2000;
+    const UNLINK: u32 = 0x2100;
+    const FIRST_STEP: u32 = 0x2110;
+    const RELEASE: u32 = 0x2120;
+    let va = |rva: u32| u64::from(BASE + rva);
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut drop = a.create_label();
+    a.mov(dword_ptr(DESC), BASE + TABLE).unwrap();
+    // In use.
+    a.mov(dword_ptr(DESC + 0xC), 2).unwrap();
+    a.push(0).unwrap();
+    a.call(drop).unwrap();
+    a.mov(eax, dword_ptr(DESC + 0xC)).unwrap();
+    a.or(eax, dword_ptr(RELEASED)).unwrap();
+    a.ret().unwrap();
+    // The drop up to its first step, with the descriptor found.
+    a.set_label(&mut drop).unwrap();
+    a.push(ebx).unwrap();
+    a.push(esi).unwrap();
+    a.push(edi).unwrap();
+    a.mov(esi, DESC as u32).unwrap();
+    a.jmp(va(0x5C234)).unwrap();
+    let entry = a.assemble(va(TEXT)).unwrap();
+
+    let mut methods = CodeAssembler::new(32).unwrap();
+    // Unlink: the descriptor is on no list.
+    methods.ret().unwrap();
+    methods.nops_with_size(15).unwrap();
+    // The first step leaves nothing: state 0.
+    methods.mov(dword_ptr(ecx + 0xC), 0).unwrap();
+    methods.ret().unwrap();
+    methods.nops_with_size(8).unwrap();
+    // Release everything: nothing is held, so only the method's end.
+    methods.mov(dword_ptr(RELEASED), 0x10).unwrap();
+    methods.push(esi).unwrap();
+    methods.mov(esi, ecx).unwrap();
+    methods.jmp(va(0x5A28F)).unwrap();
+    let methods = methods.assemble(va(UNLINK)).unwrap();
+
+    let mut text = vec![0u8; 0x5B300];
+    text[..entry.len()].copy_from_slice(&entry);
+    let at = |rva: u32| (rva - TEXT) as usize;
+    text[at(UNLINK)..][..methods.len()].copy_from_slice(&methods);
+    assert_eq!(methods[at(FIRST_STEP) - at(UNLINK)], 0xC7);
+    assert_eq!(methods[at(RELEASE) - at(UNLINK)], 0xC7);
+    for (slot, method) in [(0x14, UNLINK), (0x2C, FIRST_STEP), (0x34, RELEASE)] {
+        text[at(TABLE) + slot..][..4].copy_from_slice(&(BASE + method).to_le_bytes());
+    }
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT as usize..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    assert_eq!(code_rva, TEXT);
+    assert_eq!(b.next_rva(), BSS);
+    b.section_sized(
+        ".bss",
+        &[],
+        0x1000,
+        pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("cyberswine_texture_drop_{fixes}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    cpu.errorlevel
+}
+
+#[test]
+fn cyberswine_s_player_frees_a_texture_descriptor_it_drops() {
+    // The release runs either way. As the game shipped it, the
+    // descriptor it leaves is in state 5, which the player never takes
+    // again; the fix leaves it free, in state 0.
+    assert_eq!(cyberswine_texture_drop(true), 0x10);
+    assert_eq!(cyberswine_texture_drop(false), 0x15);
+}
+
 #[test]
 fn a_function_the_built_in_windows_lacks_ends_the_program() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "VirtualAllocEx"])];
