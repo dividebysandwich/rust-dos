@@ -93,7 +93,9 @@ parts.** The rest of AGENTS.md's rules still apply. It can't show:
 Cargo starts as many jobs as there are processors, and every agent's
 build does. rustc's memory grows with its jobs. Past AGENTS.md's limits
 the machine thrashes, and on Windows rustc and the linker can run out of
-memory (`os error 1455`, the paging file is too small).
+memory (`os error 1455`, the paging file is too small). A build keeps
+the jobs it started with when other builds start after it, so only one
+that runs where no other agent works takes no `-j`.
 
 A fixed `-j 2` for every build leaves a build that runs alone with two
 of the processors for the rust-dos crate, which is most of what a build

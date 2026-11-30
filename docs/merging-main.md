@@ -1,23 +1,36 @@
 # Merging main into a branch
 
-The steps for a save-state version both sides raised, and the reasons
-for some rules about merging main. The rules that always apply are in
-step 4 of "A pull request's lifecycle" in [AGENTS.md](../AGENTS.md):
-when to check for conflicts, who merges main, which clashes to look for,
-when a resolution needs a local build, and which number a save-state
-version takes. This page adds to them and replaces none of them.
+How to resolve conflicts with main: which clashes to look for, when a
+resolution needs a local build, and the steps for a save-state version
+both sides raised. Step 4 of "A pull request's lifecycle" in
+[AGENTS.md](../AGENTS.md) says when to check for conflicts and who
+merges main. For outside code, "Outside code needs approval for each
+commit" there comes first.
 
 Main moves on while a pull request is in draft, so AGENTS.md asks for
 the check before it is marked ready. GitHub's `mergeable` reads
 `UNKNOWN` while GitHub computes it, and can describe the old head for
 minutes after a push.
 
+## Clashes to look for
+
+Lines that compile on each side can still clash once both are kept. Read
+the merged code around each conflict for these before pushing:
+
+- two imports of one name;
+- two items or two match arms for the same thing;
+- one side's call to what the other side renamed.
+
+Fix the branch if CI fails.
+
 ## Local builds
 
-AGENTS.md leaves some resolutions to CI because a build of the crate's
-tests takes many minutes. The tests the conflict touches are built and
-run locally only for code that neither side had, such as a call changed
-to fit the other side's new signature.
+A resolution that keeps both sides' lines as they were, or moves a
+save-state version, is pushed without a local build. CI builds and tests
+it, because a build of the crate's tests takes many minutes. Build and
+run the tests the conflict touches only where the resolution writes code
+that neither side had, such as a call changed to fit the other side's
+new signature.
 
 ## Save-state versions
 

@@ -365,8 +365,9 @@ paragraphs after this list say. For each one:
      a fix that makes the same work faster with no counter to show it,
      a gain close to the runs' spread, or a fix that trades one cost
      for another. `AGENTS.md`'s "Checks in proportion to the change"
-     says how much checking each kind of change needs, and how to
-     reach a renderer's OpenGL path in the deterministic runs.
+     says how much checking each kind of change needs, and its
+     "Comparing what two builds draw" says how to reach a renderer's
+     OpenGL path in the deterministic runs.
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
    - Where the game's run is evidence and no test shows the same, commit
