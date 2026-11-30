@@ -1,9 +1,9 @@
 # What WinG recommends on Windows 98
 
-This probe is for #2578. It asks WinG 1.0's `WinGRecommendDIBFormat`
-which DIB format it recommends on Windows 98 SE, at 8 and at 16 bits a
-pixel. The emulator's built-in WinG answered a top-down DIB (a height of
--1) everywhere.
+This probe is for #2578. It asks WinG's `WinGRecommendDIBFormat` which
+DIB format it recommends on Windows 98 SE, at 8 and at 16 bits a pixel.
+The emulator's built-in WinG answered a top-down DIB (a height of -1)
+everywhere.
 
 `wingprb.c` logs the display's depth (`GetDeviceCaps` BITSPIXEL, PLANES
 and RASTERCAPS), the display driver in SYSTEM.INI's [boot] section and
@@ -39,12 +39,12 @@ GetVersion gives 070A5F03, as Windows 98 reports to a 16-bit program.
   with its QuickTime) installed WinG. Then `WING.DLL` loaded from
   `C:\WINDOWS\SYSTEM`, and on both runs at 8 bits (RASTERCAPS EFB9)
   and both runs at 16 bits (RASTERCAPS EEB9, after a restart with High
-  Color), both calls returned 1 and wrote:
-  `biSize` 40, `biWidth` 1, **`biHeight` +1**, `biPlanes` 1,
-  `biBitCount` 8, `biCompression` 0 (BI_RGB), and 0 in `biSizeImage`,
-  the two resolutions, `biClrUsed` and `biClrImportant`. The colour
-  table after the header kept its 55h bytes.
-- WIN.INI had no [WinG] section before or after any run.
+  Color), both calls returned 1 and wrote: `biSize` 40, `biWidth` 1,
+  `biHeight` +1, `biPlanes` 1, `biBitCount` 8, `biCompression` 0
+  (BI_RGB), and 0 in `biSizeImage`, the two resolutions, `biClrUsed`
+  and `biClrImportant`. The first entry of the colour table after the
+  header kept its 55h bytes. The probe logs no other part of the table.
+- WIN.INI's [WinG] section had no keys before or after any run.
 - The game itself wasn't run in this Windows: it looked for its disc
   in the drive it was installed from, and the boot ended there.
 

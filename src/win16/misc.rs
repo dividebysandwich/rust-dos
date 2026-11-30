@@ -2571,9 +2571,10 @@ fn wing_create_dc(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// The format WinG's bitmaps are fastest in: 8 bits a pixel, bottom-up
-/// (a height of +1), as WinG 1.0 on Windows 98 SE answers at 8 and at 16
-/// bits a pixel (fixtures/probe-wing). The colour table after the header
-/// is left alone.
+/// (a height of +1), as the WinG that the Windows 3.1 version of Where in
+/// the U.S.A. Is Carmen Sandiego? installs answers on Windows 98 SE at 8
+/// and at 16 bits a pixel (fixtures/probe-wing). The colour table after
+/// the header is left alone.
 fn wing_recommend_dib_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
     if at == 0 {

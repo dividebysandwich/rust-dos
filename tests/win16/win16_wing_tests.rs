@@ -37,9 +37,9 @@ fn set_word(code: &mut Code, at: u16, value: u16) {
 
 /// WinGRecommendDIBFormat answers an 8-bit bottom-up DIB: a height of
 /// +1, BI_RGB, and 0 in the fields after the compression. It returns
-/// TRUE and leaves the colour table after the header alone. WinG 1.0 on
-/// Windows 98 SE answers that at 8 and at 16 bits a pixel, on an S3
-/// Trio32/64 (fixtures/probe-wing).
+/// TRUE and leaves the first entry of the colour table alone. The WinG
+/// that a game installs answers that on Windows 98 SE at 8 and at 16
+/// bits a pixel, on an S3 Trio32/64 (fixtures/probe-wing).
 #[test]
 fn wing_recommends_an_8_bit_bottom_up_dib() {
     let mut code = Code::new();

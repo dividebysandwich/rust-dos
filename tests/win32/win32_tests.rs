@@ -23221,6 +23221,7 @@ fn wing32_makes_dib_bitmaps_and_blits_between_them() {
         expect(a, 0x130, 1)?;
         expect(a, info, 40)?;
         expect(a, info + 8, 1)?;
+        expect(a, info + 4, 1)?;
         expect(a, info + 12, 0x0008_0001)?;
         // 4 by 4 pixels, top-down, two colours.
         a.mov(dword_ptr(l.at(info + 4)), 4)?;
