@@ -27,12 +27,14 @@ const ERROR_HOOK_NEEDS_HMOD: i32 = 1428;
 
 /// The messages the hook's procedure gets, whose lParam is the hook: it
 /// does nothing for the first, takes the hook away for the second, for
-/// the third loads its DLL once more before that, and for the fourth
-/// ends its thread.
+/// the third loads its DLL once more before that, for the fourth ends
+/// its thread, and for the fifth takes the hook away and jumps out
+/// without returning.
 const WM_LEAVE: u32 = 0x400;
 const WM_UNHOOK: u32 = 0x401;
 const WM_STAY: u32 = 0x402;
 const WM_END: u32 = 0x403;
+const WM_JUMP: u32 = 0x404;
 
 /// What CHILD.EXE exits with, a bit each: the hook's procedure ran once,
 /// in a DLL whose entry point had run once; a message after the hook had
@@ -106,6 +108,7 @@ const KERNEL32: &[&str] = &[
     "WaitForSingleObject",
 ];
 const USER32: &[&str] = &[
+    "CallMsgFilterA",
     "GetMessageA",
     "PeekMessageA",
     "PostThreadMessageA",
@@ -135,6 +138,8 @@ const WORKER: u32 = 0xC0; // a name again
 const THREAD: u32 = 0xD0;
 const OTHER: u32 = 0xE0; // two names
 const LOADER: u32 = 0xF0;
+const JUMPER: u32 = 0x1A0; // a name, and where to jump
+const JUMP: u32 = 0x1B0;
 const STARTUP: u32 = 0x100;
 const INFO: u32 = 0x150; // the process, the thread and their ids
 
@@ -142,7 +147,7 @@ const INFO: u32 = 0x150; // the process, the thread and their ids
 /// the mapping made, and the mapping's view at `VIEW`.
 fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Asm) -> Vec<u8> {
     let mut data = vec![0u8; 0x200];
-    let names: [(u32, &[u8]); 11] = [
+    let names: [(u32, &[u8]); 12] = [
         (READY, b"ready\0"),
         (GO, b"go\0"),
         (SHARED, b"shared\0"),
@@ -154,6 +159,7 @@ fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Asm) -> Vec<u8> {
         (WORKER, b"WORKER.EXE\0"),
         (OTHER, b"SUB\\HOOK.DLL\0"),
         (LOADER, b"LOADER.EXE\0"),
+        (JUMPER, b"JUMPER.EXE\0"),
     ];
     for (offset, name) in names {
         data[offset as usize..][..name.len()].copy_from_slice(name);
@@ -287,6 +293,7 @@ fn unhooking_dll(picky: bool, unhooks: u32) -> Vec<u8> {
         a.set_label(&mut proc)?;
         let mut unhook = a.create_label();
         let mut end = a.create_label();
+        let mut jump = a.create_label();
         let mut out = a.create_label();
         a.push(ebx)?;
         a.push(esi)?;
@@ -301,6 +308,8 @@ fn unhooking_dll(picky: bool, unhooks: u32) -> Vec<u8> {
         a.je(unhook)?;
         a.cmp(dword_ptr(esi + 4), WM_END as i32)?;
         a.je(end)?;
+        a.cmp(dword_ptr(esi + 4), WM_JUMP as i32)?;
+        a.je(jump)?;
         a.cmp(dword_ptr(esi + 4), WM_STAY as i32)?;
         a.jne(out)?;
         a.push(260)?;
@@ -323,7 +332,16 @@ fn unhooking_dll(picky: bool, unhooks: u32) -> Vec<u8> {
         // ExitThread doesn't return.
         a.set_label(&mut end)?;
         a.push(0)?;
-        a.call(slot(2))
+        a.call(slot(2))?;
+
+        // To the stack pointer and the address that the thread's
+        // information block points at.
+        a.set_label(&mut jump)?;
+        a.push(dword_ptr(esi + 12))?;
+        a.call(slot(3))?;
+        a.mov(eax, dword_ptr(0x14u64).fs())?;
+        a.mov(esp, dword_ptr(eax))?;
+        a.jmp(dword_ptr(eax + 4))
     };
     code().unwrap();
     let ip = (DLL_BASE + rva) as u64;
@@ -425,6 +443,37 @@ fn worker() -> Vec<u8> {
     })
 }
 
+/// JUMPER.EXE: it gets a message, whose hook's procedure jumps back into
+/// it. Then it has the system call a DLL's entry point, so that the call
+/// it left is seen to be gone, and asks for other hooks. Of the bits
+/// above, it exits with those for HOOK.DLL: loaded after the jump, and
+/// after that. A procedure that returns makes it exit with UNHOOKED.
+fn jumper() -> Vec<u8> {
+    program(|a, l| {
+        let mut wait = a.create_label();
+        a.call(wait)?;
+
+        // The jump comes here.
+        a.xor(ebx, ebx)?;
+        loaded(a, l, LOADED)?;
+        l.call(a, "LoadLibraryA", &[At(GOOD)])?;
+        l.call(a, "CallMsgFilterA", &[At(MSG), Is(0)])?;
+        loaded(a, l, STAYED)?;
+        a.push(ebx)?;
+        l.call(a, "ExitProcess", &[])?;
+
+        a.set_label(&mut wait)?;
+        a.pop(eax)?;
+        a.mov(l.var(JUMP + 4), eax)?;
+        a.mov(l.var(JUMP), esp)?;
+        a.mov(dword_ptr(0x14u64).fs(), (l.data + JUMP) as i32)?;
+        l.call(a, "PeekMessageA", &[At(MSG), Is(0), Is(0), Is(0), Is(0)])?;
+        l.call(a, "SetEvent", &[In(READY_EVENT)])?;
+        l.call(a, "GetMessageA", &[At(MSG), Is(0), Is(0), Is(0)])?;
+        l.call(a, "ExitProcess", &[Is(UNHOOKED)])
+    })
+}
+
 /// Load the DLL whose name is at `dll` and find Proc.
 fn find_proc(a: &mut CodeAssembler, l: &Layout, dll: u32) -> Asm {
     l.call(a, "LoadLibraryA", &[At(dll)])?;
@@ -516,6 +565,7 @@ fn run_with(test: &str, program: Vec<u8>, dll: Vec<u8>) -> u32 {
         ("LOADER.EXE", child(true)),
         ("SETTER.EXE", setter()),
         ("WORKER.EXE", worker()),
+        ("JUMPER.EXE", jumper()),
         ("HOOK.DLL", dll),
         ("GOOD.DLL", hook_dll(false)),
         ("SUB/HOOK.DLL", hook_dll(true)),
@@ -732,6 +782,24 @@ fn a_procedure_that_ends_its_thread_lets_its_dll_go() {
         exit_as_child(a, l)
     });
     assert_eq!(run("ends_its_thread", t), LOADED);
+}
+
+/// A procedure that took its hook away and jumped out without returning
+/// doesn't keep its DLL loaded.
+#[test]
+fn a_procedure_that_jumps_out_lets_its_dll_go() {
+    let t = program(|a, l| {
+        find_proc(a, l, DLL)?;
+        start(a, l, JUMPER)?;
+        l.call(a, "WaitForSingleObject", &[In(READY_EVENT), Is(INFINITE)])?;
+        let hook = [Is(WH_GETMESSAGE), In(ADDRESS), In(MODULE), In(INFO + 12)];
+        l.call(a, "SetWindowsHookExA", &hook)?;
+        a.mov(l.var(HOOK), eax)?;
+        let post = [In(INFO + 12), Is(WM_JUMP), Is(0), In(HOOK)];
+        l.call(a, "PostThreadMessageA", &post)?;
+        exit_as_child(a, l)
+    });
+    assert_eq!(run("jumps_out", t), LOADED);
 }
 
 /// The DLL stays between a hook's calls, and the hooked process can end
