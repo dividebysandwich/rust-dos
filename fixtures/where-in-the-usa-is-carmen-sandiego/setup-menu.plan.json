@@ -1,0 +1,73 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom -label CS_USA"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "s05"
+  },
+  {
+   "ms": 9000,
+   "shot": "s09"
+  },
+  {
+   "ms": 17000,
+   "shot": "s17",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 608,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 18000,
+   "shot": "s18",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 608,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "s20"
+  },
+  {
+   "ms": 23000,
+   "shot": "s23"
+  }
+ ]
+}

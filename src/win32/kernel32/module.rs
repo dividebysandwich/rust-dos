@@ -23,8 +23,8 @@ use super::{
 use crate::cpu::Cpu;
 use crate::win32::call::{self, Call, DLL_NOTIFIED, RESOURCE_ENUMERATED};
 use crate::win32::loader::{
-    self, ATTACHED, ERROR_DLL_INIT_FAILED, LOAD_WITH_ALTERED_SEARCH_PATH, Loader, NO_THREAD_CALLS,
-    Wanted,
+    self, ATTACHED, DETACHED, ERROR_DLL_INIT_FAILED, LOAD_WITH_ALTERED_SEARCH_PATH, Loader,
+    NO_THREAD_CALLS, Wanted,
 };
 use crate::win32::{process, running, thread, with_process};
 
@@ -97,6 +97,7 @@ fn run_chain(cpu: &mut Cpu, resume: (u32, u32), mut data: Vec<u32>) {
         // it again doesn't tell it a second time.
         if reason == DLL_PROCESS_DETACH {
             module.flags &= !ATTACHED;
+            module.flags |= DETACHED;
         }
         let (entry, reserved) = (module.entry, data[RESERVED]);
         if !call::call(
@@ -304,10 +305,10 @@ pub(in crate::win32) fn load_driver(cpu: &mut Cpu, name: &str) {
     }
 }
 
-/// FreeLibrary for the system, from a call's continuation: the module at
-/// `module` loses a reference, and when the DLLs' entry points have run
-/// `value` returns to `resume`. While the process ends, nothing is freed
-/// (`free`).
+/// FreeLibrary for the system, from a call's continuation or a task's
+/// step: the module at `module` loses a reference, and when the DLLs'
+/// entry points have run `value` returns to `resume`. While the process
+/// ends, nothing is freed (`free`).
 pub(in crate::win32) fn free_then(cpu: &mut Cpu, module: u32, resume: (u32, u32), value: u32) {
     if process(cpu).exiting {
         call::finish(cpu, resume, value);
@@ -334,6 +335,11 @@ fn free_module(cpu: &mut Cpu, module: u32, then: u32, arg: u32, resume: (u32, u3
     let mut bases = p.unloading.take().unwrap_or_default();
     loader::release(p, module, &mut bases);
     *p.unloading = Some(bases.clone());
+    // Those without a reference: a load can have taken another one again.
+    let gone = |base: &u32| p.modules.iter().any(|m| m.base == *base && m.refs == 0);
+    let gone: Vec<u32> = bases.iter().copied().filter(gone).collect();
+    let pid = p.id;
+    crate::win32::user32::hook::modules_freed(cpu, pid, &gone);
     if outermost {
         let data = chain(then, arg, DLL_PROCESS_DETACH, 0, &bases);
         run_chain(cpu, resume, data);
@@ -370,6 +376,27 @@ fn freed(cpu: &mut Cpu, resume: (u32, u32), then: u32, arg: u32) {
 /// `load` of the name `name`, the chain doing `then` when it is done. The
 /// base, or 0, when no entry point has to run first.
 fn load_name(cpu: &mut Cpu, name: &str, flags: u32, then: u32) -> Option<u32> {
+    let (base, mapped) = map_name(cpu, name, flags);
+    if mapped.is_empty() {
+        return Some(base);
+    }
+    let data = chain(then, base, DLL_PROCESS_ATTACH, 0, &mapped);
+    run_chain(cpu, call::here(cpu), data);
+    None
+}
+
+/// The second half of a load for the system, after `map_name`: the entry
+/// points of the modules it `mapped` run, then `base`, or 0 if one of
+/// them fails, returns to `resume`.
+pub(in crate::win32) fn attach_then(cpu: &mut Cpu, base: u32, mapped: &[u32], resume: (u32, u32)) {
+    let data = chain(THEN_LOAD, base, DLL_PROCESS_ATTACH, 0, mapped);
+    run_chain(cpu, resume, data);
+}
+
+/// Load the module `name` with `flags`, without calling any entry point.
+/// Its base, or 0 with the error set, and the modules it mapped if one
+/// of them has an entry point, which has to run before the load is done.
+pub(in crate::win32) fn map_name(cpu: &mut Cpu, name: &str, flags: u32) -> (u32, Vec<u32>) {
     let importer = process(cpu).name.clone();
     let altered = flags & LOAD_WITH_ALTERED_SEARCH_PATH != 0 && name.contains(['\\', '/', ':']);
     let first_dir = match cpu.bus.disk.qualify_path(name) {
@@ -405,19 +432,14 @@ fn load_name(cpu: &mut Cpu, name: &str, flags: u32, then: u32) -> Option<u32> {
                 name, e.message
             ));
             set_error(cpu, e.code);
-            return Some(0);
+            return (0, Vec::new());
         }
     };
     let attach = process(cpu)
         .modules
         .iter()
         .any(|m| mapped.contains(&m.base) && m.entry != 0);
-    if !attach {
-        return Some(base);
-    }
-    let data = chain(then, base, DLL_PROCESS_ATTACH, 0, &mapped);
-    run_chain(cpu, call::here(cpu), data);
-    None
+    (base, if attach { mapped } else { Vec::new() })
 }
 
 /// Whether `handle` is one of the process's modules.

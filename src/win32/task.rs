@@ -29,6 +29,16 @@ pub enum Next {
         args: Vec<u32>,
         step: u16,
     },
+    /// Free the DLL at `module`, as FreeLibrary does, without another
+    /// thread running between this and the reference going. `step` goes
+    /// on when FreeLibrary would return: once the DLLs that go have
+    /// learned so, or at once while another FreeLibrary's chain runs
+    /// or the process ends.
+    Free { module: u32, step: u16 },
+    /// Load the DLL `name` with `flags`, as LoadLibraryExA does; `step`
+    /// goes on with its base, or 0. With no entry point to run, `step`
+    /// goes on at once, without another thread running in between.
+    Load { name: String, flags: u32, step: u16 },
     /// The function has done what it does to the processor itself: it
     /// ended the thread, or made it wait to run again.
     Stop,
@@ -242,6 +252,37 @@ fn run(cpu: &mut Cpu, mut task: Task, resume: (u32, u32), mut value: u32) -> Opt
                 }
                 return None;
             }
+            Next::Load { name, flags, step } => {
+                use super::kernel32::{call_return_address, module};
+                task.step = step;
+                let (base, mapped) = module::map_name(cpu, &name, flags);
+                if mapped.is_empty() {
+                    value = base;
+                    continue;
+                }
+                // As for `Next::Free`.
+                let to = call_return_address();
+                if !call::call(cpu, to, &[], call::TASK, resume, task.encode()) {
+                    super::fatal(cpu, "a thread's stack isn't there", None);
+                    return None;
+                }
+                let back = (to, cpu.esp().wrapping_add(4));
+                module::attach_then(cpu, base, &mapped, back);
+                return None;
+            }
+            Next::Free { module, step } => {
+                task.step = step;
+                // A call that has come back already but for its return:
+                // `free_then` does that.
+                let to = super::kernel32::call_return_address();
+                if !call::call(cpu, to, &[], call::TASK, resume, task.encode()) {
+                    super::fatal(cpu, "a thread's stack isn't there", None);
+                    return None;
+                }
+                let back = (to, cpu.esp().wrapping_add(4));
+                super::kernel32::module::free_then(cpu, module, back, 1);
+                return None;
+            }
         }
     }
 }
@@ -252,10 +293,10 @@ fn run(cpu: &mut Cpu, mut task: Task, resume: (u32, u32), mut value: u32) -> Opt
 /// exception, is none of them, as its call is gone with it. It looks at
 /// the calls' data as `Task::encode` lays it out, without decoding: a
 /// window procedure asks for each message.
-pub fn any_running(cpu: &mut Cpu, kind: u16, test: impl Fn(&[u32]) -> bool) -> bool {
-    super::process(cpu)
-        .threads
-        .iter()
+pub fn any_running(cpu: &Cpu, kind: u16, test: impl Fn(&[u32]) -> bool) -> bool {
+    super::running(cpu)
+        .into_iter()
+        .flat_map(|p| &p.threads)
         .filter(|t| t.exit_code.is_none())
         .flat_map(|t| &t.calls)
         .filter(|c| c.then == call::TASK)
