@@ -1398,4 +1398,26 @@ mod tests {
         assert!(registry.export_branch("HKEY_CLASSES_ROOT\\None").is_none());
         assert!(registry.export_branch("HKEY_NOWHERE").is_none());
     }
+
+    /// Setting a value to the type and data it already has leaves the
+    /// registry as it was, so there is nothing to save. A new value, and
+    /// one given other data or another type, are changes.
+    #[test]
+    fn a_value_set_to_what_it_holds_is_no_change() {
+        const REG_SZ: u32 = 1;
+        const REG_BINARY: u32 = 3;
+        let mut registry = Registry::seeded(None, Win98Se);
+        let (key, _) = registry.create(USERS, r".Default\Software\Test");
+        let mut changes = |name: &str, kind: u32, data: &[u8]| {
+            registry.dirty = false;
+            registry.set_value(key, name, kind, data.to_vec());
+            registry.dirty
+        };
+        assert!(changes("Scene", REG_SZ, b"1\0"), "a new value");
+        assert!(!changes("Scene", REG_SZ, b"1\0"), "the same data");
+        assert!(!changes("SCENE", REG_SZ, b"1\0"), "the name's case");
+        assert!(changes("Scene", REG_SZ, b"2\0"), "other data");
+        assert!(changes("Scene", REG_BINARY, b"2\0"), "another type");
+        assert!(!changes("Scene", REG_BINARY, b"2\0"), "the same again");
+    }
 }
