@@ -244,6 +244,22 @@ mod tests {
         bytes
     }
 
+    /// A Windows 3.1 program, the module `module`, whose one segment
+    /// holds `data`.
+    fn module(module: &str, data: &[u8]) -> Vec<u8> {
+        let mut b = rust_dos_ne::Builder::new(module, 0);
+        b.segment(rust_dos_ne::SegmentSpec {
+            data: data.to_vec(),
+            ..Default::default()
+        });
+        b.build()
+    }
+
+    /// The smallest file `is_launcher` takes for a launcher.
+    fn launcher() -> Vec<u8> {
+        module("ISSET_SE", b"_INST32I.EX_\0")
+    }
+
     #[test]
     fn recognises_windows_3_programs() {
         assert!(is_ne(&ne_program()));
@@ -268,7 +284,7 @@ mod tests {
         ]);
         std::fs::write(root.join("SETUP").join("_INST32I.EX_"), &archive).unwrap();
         let mut cpu = Cpu::new(root.clone());
-        let (started, arguments) = engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &ne_program()).unwrap();
+        let (started, arguments) = engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &launcher()).unwrap();
         assert_eq!(started, "C:\\WINDOWS\\TEMP\\_INS0432._MP");
         assert_eq!(
             arguments,
@@ -282,10 +298,43 @@ mod tests {
         assert_eq!(std::fs::read(temp.join("ZDATA.DLL")).unwrap(), b"helper");
         assert!(!temp.join("_INJ0432._MP").exists());
         // A PE program, or a launcher without its archive, isn't one.
-        let mut pe = ne_program();
-        pe[0x40..0x42].copy_from_slice(b"PE");
+        let mut pe = launcher();
+        pe[0x80..0x82].copy_from_slice(b"PE");
         assert_eq!(engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &pe), None);
-        assert_eq!(engine(&mut cpu, "C:\\SETUP.EXE", &ne_program()), None);
+        assert_eq!(engine(&mut cpu, "C:\\SETUP.EXE", &launcher()), None);
+    }
+
+    /// Another 16-bit program beside the engine archive runs itself, as
+    /// the publisher's SETUP16.EXE of Carmen Sandiego USA does (#2433),
+    /// and nothing is unpacked for it. A launcher under another name,
+    /// its _SETUP.EXE, is still one.
+    #[test]
+    fn another_program_beside_the_archive_is_no_launcher() {
+        let root = crate::test_dir::path("is-launcher-other");
+        std::fs::create_dir_all(root.join("SETUP")).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS0576._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(root.join("SETUP").join("_INST32I.EX_"), &archive).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        let others = [
+            module("SETUP16", b"\\_SETUP.EXE\0"),
+            module("SETUP16", b"_INST32I.EX_\0"),
+            module("ISSET_SE", b"_INST16.EX_\0"),
+            ne_program(),
+        ];
+        for other in &others {
+            assert_eq!(engine(&mut cpu, "C:\\SETUP\\SETUP16.EXE", other), None);
+        }
+        assert!(is_win16(&others[0]));
+        let unpacked = root.join("WINDOWS").join("TEMP").join("_INS0576._MP");
+        assert!(!unpacked.exists());
+        let path = "C:\\SETUP\\_SETUP.EXE";
+        let (started, _) = engine(&mut cpu, path, &launcher()).unwrap();
+        assert_eq!(started, "C:\\WINDOWS\\TEMP\\_INS0576._MP");
+        assert!(unpacked.exists());
     }
 
     #[test]
@@ -327,9 +376,9 @@ mod tests {
     }
 
     /// A launcher whose table of arguments has `entries`, each ending in
-    /// a zero, after the headers.
+    /// a zero, after the rest of the file.
     fn launcher_with(entries: &[&str]) -> Vec<u8> {
-        let mut bytes = ne_program();
+        let mut bytes = launcher();
         for entry in [" -f", " -z1", " -cx", " -x"].iter().chain(entries) {
             bytes.extend_from_slice(entry.as_bytes());
             bytes.push(0);
