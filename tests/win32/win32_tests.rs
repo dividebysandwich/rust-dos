@@ -19289,6 +19289,434 @@ fn a_flat_thunk_calls_a_16_bit_dll_with_a_mapped_pointer() {
     assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
 }
 
+/// The checksum both sides of the 16-bit to 32-bit thunk test have.
+const SL_CHECKSUM: u32 = 0x5678;
+
+/// A 16-bit DLL, TEST16.DLL, with thunk data for both directions, as
+/// the thunk compiler would make it: an LS01 block (THK_THUNKDATA16) for
+/// the 32-bit program's calls of its three functions, and an SL01 block
+/// (THK_SLDATA16) for its own call of the program's target 0. Its
+/// DllEntryPoint calls ThunkConnect16 for both. The LS01 targets:
+/// 0 is CALLSL(DWORD), which calls SL01 target 0 with that DWORD and
+/// returns what it returned; 1 is SELREAD(DWORD flat), which reads the
+/// DWORD at `flat` through a selector it bases there (AllocSelector and
+/// SetSelectorBase, as GeoSafari Animals' 16-bit add-on does); 2 is
+/// DSBASE(), its data segment's base.
+fn sl_thunk_dll16() -> Vec<u8> {
+    use rust_dos_ne as ne;
+    let mut b = ne::Builder::new("TEST16", ne::LIBMODULE | ne::SINGLEDATA | ne::PROTMODE);
+    b.expected_version(0x0400);
+    let kernel = b.import_module("KERNEL");
+    let farptr = |offset: usize, target: ne::Target| ne::Relocation {
+        source: ne::ADDR_FARPTR,
+        additive: false,
+        offset: offset as u16,
+        target,
+    };
+    let internal = |segment: u8, offset: u16| ne::Target::Internal { segment, offset };
+    let ordinal = |ordinal: u16| ne::Target::Ordinal {
+        module: kernel,
+        ordinal,
+    };
+    let mut code: Vec<u8> = Vec::new();
+    let mut relocs = Vec::new();
+    // A far address, fixed up when the DLL loads.
+    let far = |code: &mut Vec<u8>, relocs: &mut Vec<ne::Relocation>, target: ne::Target| {
+        relocs.push(farptr(code.len(), target));
+        code.extend_from_slice(&[0xFF, 0xFF, 0x00, 0x00]);
+    };
+    // DllEntryPoint at 0: ThunkConnect16 for each block, its results at
+    // E0h and E2h.
+    code.extend_from_slice(&[
+        0x55, // push bp
+        0x8B, 0xEC, // mov bp, sp
+        0x1E, // push ds
+        0x8B, 0x46, 0x0E, // mov ax, [bp+0Eh] (wDS)
+        0x8E, 0xD8, // mov ds, ax
+    ]);
+    for (block, name, result) in [(0x00u8, 0xB8u8, 0xE0u8), (0x50, 0xC8, 0xE2)] {
+        code.extend_from_slice(&[
+            0x1E, 0x68, 0xA0, 0x00, // push ds:00A0h, "TEST16.DLL"
+            0x1E, 0x68, 0xB0, 0x00, // push ds:00B0h, "T.EXE"
+            0xFF, 0x76, 0x10, // push word [bp+10h] (hInst)
+            0x66, 0xFF, 0x76, 0x12, // push dword [bp+12h] (dwReason)
+            0x1E, 0x68, block, 0x00, // push ds:block, the thunk data
+            0x1E, 0x68, name, 0x00, // push ds:name, the 32-bit side's
+            0x0E, // push cs
+            0x9A, // call far ThunkConnect16
+        ]);
+        far(&mut code, &mut relocs, ordinal(651));
+        code.extend_from_slice(&[0xA3, result, 0x00]); // mov [result], ax
+    }
+    code.extend_from_slice(&[
+        0xB8, 0x01, 0x00, // mov ax, 1
+        0x1F, // pop ds
+        0x5D, // pop bp
+        0xCA, 0x10, 0x00, // retf 10h
+    ]);
+    // CALLSL(v) at 60h: the SL01 call of target 0, which takes v off.
+    code.resize(0x60, 0x90);
+    code.extend_from_slice(&[
+        0x55, // push bp
+        0x8B, 0xEC, // mov bp, sp
+        0x66, 0xFF, 0x76, 0x06, // push dword [bp+6]
+        0x9A, // call far target 0's thunk
+    ]);
+    far(&mut code, &mut relocs, internal(1, 0x90));
+    code.extend_from_slice(&[
+        0x5D, // pop bp
+        0xCA, 0x04, 0x00, // retf 4
+    ]);
+    // Target 0's thunk at 90h, and the code that goes on to C16ThkSL01
+    // at A0h, which C16ThkSL01 may write over: EAX its own address, EDX
+    // the thunk data.
+    code.resize(0x90, 0x90);
+    code.extend_from_slice(&[
+        0xB9, 0x00, 0x00, // mov cx, 0 (target 0 times 4)
+        0xE9, 0x0A, 0x00, // jmp 00A0h
+    ]);
+    code.resize(0xA0, 0x90);
+    code.extend_from_slice(&[0x66, 0xB8]); // mov eax, 16:16 of 00A0h
+    far(&mut code, &mut relocs, internal(1, 0xA0));
+    code.extend_from_slice(&[0x66, 0xBA]); // mov edx, 16:16 of the SL01 block
+    far(&mut code, &mut relocs, internal(2, 0x50));
+    code.push(0xEA); // jmp far C16ThkSL01
+    far(&mut code, &mut relocs, ordinal(631));
+    // SELREAD(flat) at C0h.
+    code.resize(0xC0, 0x90);
+    code.extend_from_slice(&[
+        0x55, // push bp
+        0x8B, 0xEC, // mov bp, sp
+        0x1E, // push ds
+        0x8C, 0xD8, // mov ax, ds
+        0x50, // push ax
+        0x9A, // call far AllocSelector
+    ]);
+    far(&mut code, &mut relocs, ordinal(175));
+    code.extend_from_slice(&[
+        0x8B, 0xD8, // mov bx, ax
+        0x53, // push bx
+        0x66, 0xFF, 0x76, 0x06, // push dword [bp+6]
+        0x9A, // call far SetSelectorBase
+    ]);
+    far(&mut code, &mut relocs, ordinal(187));
+    code.extend_from_slice(&[
+        0x8E, 0xC3, // mov es, bx
+        0x26, 0x66, 0xA1, 0x00, 0x00, // mov eax, es:[0]
+        0x66, 0x8B, 0xD0, // mov edx, eax
+        0x66, 0xC1, 0xEA, 0x10, // shr edx, 16
+        0x50, // push ax
+        0x52, // push dx
+        0x6A, 0x00, // push 0
+        0x07, // pop es
+        0x53, // push bx
+        0x9A, // call far FreeSelector
+    ]);
+    far(&mut code, &mut relocs, ordinal(176));
+    code.extend_from_slice(&[
+        0x5A, // pop dx
+        0x58, // pop ax
+        0x1F, // pop ds
+        0x5D, // pop bp
+        0xCA, 0x04, 0x00, // retf 4
+    ]);
+    // DSBASE() at 100h.
+    code.resize(0x100, 0x90);
+    code.push(0xB8); // mov ax, the data segment's selector
+    let selector = code.len();
+    code.extend_from_slice(&[
+        0xFF, 0xFF, // (fixed up)
+        0x50, // push ax
+        0x9A, // call far GetSelectorBase
+    ]);
+    far(&mut code, &mut relocs, ordinal(186));
+    code.push(0xCB); // retf
+    relocs.push(ne::Relocation {
+        source: ne::ADDR_SELECTOR,
+        additive: false,
+        offset: selector as u16,
+        target: internal(2, 0),
+    });
+    b.segment(ne::SegmentSpec {
+        data: code,
+        flags: 0,
+        alloc: 0,
+        relocations: relocs,
+    });
+    let mut data = vec![0u8; 0x100];
+    data[..4].copy_from_slice(b"LS01");
+    data[4..8].copy_from_slice(&THUNK_CHECKSUM.to_le_bytes());
+    data[0x50..0x54].copy_from_slice(b"SL01");
+    data[0x54..0x58].copy_from_slice(&SL_CHECKSUM.to_le_bytes());
+    // Target 0's bytes of arguments and error value.
+    data[0x90..0x94].copy_from_slice(&4u32.to_le_bytes());
+    data[0x94..0x98].copy_from_slice(&0xE000_0001u32.to_le_bytes());
+    for at in [0x08, 0x40, 0x44, 0x48, 0x78] {
+        data[at..at + 2].copy_from_slice(&[0xFF, 0xFF]);
+    }
+    data[0xA0..0xAB].copy_from_slice(b"TEST16.DLL\0");
+    data[0xB0..0xB6].copy_from_slice(b"T.EXE\0");
+    data[0xB8..0xC8].copy_from_slice(b"THK_THUNKDATA32\0");
+    data[0xC8..0xD5].copy_from_slice(b"THK_SLDATA32\0");
+    b.segment(ne::SegmentSpec {
+        data,
+        flags: ne::SEG_DATA,
+        alloc: 0x100,
+        relocations: vec![
+            // The LS01 block's table of targets, and the table's three.
+            farptr(0x08, internal(2, 0x40)),
+            farptr(0x40, internal(1, 0x60)),
+            farptr(0x44, internal(1, 0xC0)),
+            farptr(0x48, internal(1, 0x100)),
+            // The SL01 block's API database.
+            farptr(0x78, internal(2, 0x90)),
+        ],
+    });
+    b.auto_data(2, 0, 0);
+    for (ordinal, name, segment, offset) in [
+        (1, "THK_THUNKDATA16", 2, 0),
+        (2, "DLLENTRYPOINT", 1, 0),
+        (3, "THK_SLDATA16", 2, 0x50),
+    ] {
+        b.entry(
+            ordinal,
+            ne::Entry::Code {
+                segment,
+                offset,
+                flags: ne::ENTRY_EXPORTED,
+                moveable: false,
+            },
+        );
+        b.export(name, ordinal, true);
+    }
+    b.build()
+}
+
+/// Target 0 of the 16-bit to 32-bit thunk test, as Windows 98 calls a
+/// 16-bit to 32-bit thunk's target: EBX at the copy of the 16-bit stack,
+/// its argument at +16h. It returns the argument plus 1, or, given 0,
+/// what SELREAD (`ls1`) reads at the program's value, a nested call. AX
+/// and DX go back as DX:AX. It counts down first, so that a state can be
+/// saved while it runs.
+fn target0(a: &mut CodeAssembler, l: &Layout, ls1: CodeLabel) -> Result<(), IcedError> {
+    let mut plain = a.create_label();
+    let mut back = a.create_label();
+    let mut count = a.create_label();
+    a.mov(ecx, 20_000)?;
+    a.set_label(&mut count)?;
+    a.dec(ecx)?;
+    a.jne(count)?;
+    a.mov(eax, dword_ptr(ebx + 0x16))?;
+    a.test(eax, eax)?;
+    a.jne(plain)?;
+    a.push(l.at(0xC0) as i32)?;
+    a.call(ls1)?;
+    a.jmp(back)?;
+    a.set_label(&mut plain)?;
+    a.inc(eax)?;
+    a.set_label(&mut back)?;
+    a.mov(edx, eax)?;
+    a.shr(edx, 16)?;
+    a.ret()
+}
+
+/// The 16-bit to 32-bit thunk test's machine, with its log, loaded with
+/// the Win32 side: it joins both of TEST16.DLL's blocks, then calls its
+/// three functions through the LS01 thunk, and exits with the number of
+/// the first check that failed, or 0.
+fn sl_thunk_machine(test: &str) -> (Box<Cpu>, std::rc::Rc<std::cell::RefCell<Vec<String>>>) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    // 0: the LS01 block, as in the LS01 test. 80h to C0h: the names and
+    // a value the 16-bit side reads through its own selector. 100h: the
+    // SL01 block, whose +20h leads from the name ThunkConnect32 gets
+    // (150h) back to the table of targets (140h), where Windows 98
+    // looks for them.
+    let mut data = vec![0u8; 0x200];
+    data[..4].copy_from_slice(b"LS01");
+    data[4..8].copy_from_slice(&THUNK_CHECKSUM.to_le_bytes());
+    data[0x0C..0x10].copy_from_slice(b"LB01");
+    data[0x1C..0x20].copy_from_slice(&0x24u32.to_le_bytes());
+    data[0x20..0x24].copy_from_slice(&0x44u32.to_le_bytes());
+    data[0x24..0x64].fill(0xCC);
+    data[0x80..0x90].copy_from_slice(b"THK_THUNKDATA16\0");
+    data[0xA0..0xAB].copy_from_slice(b"TEST16.DLL\0");
+    data[0xB0..0xB6].copy_from_slice(b"T.EXE\0");
+    data[0xC0..0xC4].copy_from_slice(&0x1122_3344u32.to_le_bytes());
+    data[0x100..0x104].copy_from_slice(b"SL01");
+    data[0x104..0x108].copy_from_slice(&SL_CHECKSUM.to_le_bytes());
+    data[0x110..0x114].copy_from_slice(b"LB01");
+    data[0x120..0x124].copy_from_slice(&(-0x10i32).to_le_bytes());
+    data[0x150..0x15D].copy_from_slice(b"THK_SLDATA16\0");
+    let imports: &[(&str, &[&str])] = &[(
+        "KERNEL32.DLL",
+        &["ThunkConnect32", "VirtualAlloc", "ExitProcess"],
+    )];
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let mut ls0 = a.create_label();
+        let mut ls1 = a.create_label();
+        let mut ls2 = a.create_label();
+        let mut fail = a.create_label();
+        let mut table = a.create_label();
+        let qt = l.at(0x24);
+        let connect = |a: &mut CodeAssembler, block: u32, name: u32| {
+            // ThunkConnect32(data, name, "TEST16.DLL", "T.EXE", module,
+            // DLL_PROCESS_ATTACH).
+            a.push(1)?;
+            a.push(0)?;
+            for at in [0xB0, 0xA0, name, block] {
+                a.push(l.at(at) as i32)?;
+            }
+            a.call(l.import(0))
+        };
+        connect(a, 0, 0x80)?;
+        a.mov(ebx, 1)?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        // Target 0's address, which the CALL past it pushes, goes in the
+        // table.
+        a.call(table)?;
+        target0(a, l, ls1)?;
+        a.set_label(&mut table)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(0x140)), eax)?;
+        connect(a, 0x100, 0x150)?;
+        a.mov(ebx, 2)?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        // A 16-bit to 32-bit call: the target adds 1 to its argument.
+        a.push(0x1122_3344)?;
+        a.call(ls0)?;
+        a.mov(ebx, 3)?;
+        a.cmp(eax, 0x1122_3345)?;
+        a.jne(fail)?;
+        // The 16-bit side reads the program's memory through a selector
+        // it bases there.
+        a.push(l.at(0xC0) as i32)?;
+        a.call(ls1)?;
+        a.mov(ebx, 4)?;
+        a.cmp(eax, 0x1122_3344)?;
+        a.jne(fail)?;
+        // Nested: the target, given 0, calls SELREAD itself.
+        a.push(0)?;
+        a.call(ls0)?;
+        a.mov(ebx, 5)?;
+        a.cmp(eax, 0x1122_3344)?;
+        a.jne(fail)?;
+        // An address that is both the Win16 side's and the program's:
+        // the 16-bit side reads its own data there (the LS01 block), and
+        // the emulator says that it chose it.
+        a.call(ls2)?;
+        a.mov(esi, eax)?;
+        a.push(4)?; // PAGE_READWRITE
+        a.push(0x3000)?; // MEM_COMMIT | MEM_RESERVE
+        a.push(0x1000)?;
+        a.mov(eax, esi)?;
+        a.and(eax, !0xFFF)?;
+        a.push(eax)?;
+        a.call(l.import(1))?;
+        a.mov(ebx, 6)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.mov(dword_ptr(esi), 0xDEAD_BEEFu32 as i32)?;
+        a.push(esi)?;
+        a.call(ls1)?;
+        a.mov(ebx, 7)?;
+        a.cmp(eax, 0x3130_534C)?;
+        a.jne(fail)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(2))?;
+        a.int3()?;
+        // The thunk compiler's thunks, as in the LS01 test.
+        for (label, n, args) in [(&mut ls0, 0u32, 4u32), (&mut ls1, 1, 4), (&mut ls2, 2, 0)] {
+            a.set_label(label)?;
+            a.mov(cl, n as i32)?;
+            a.push(ebp)?;
+            a.mov(ebp, esp)?;
+            a.push(ecx)?;
+            a.sub(esp, 0x3C)?;
+            if args != 0 {
+                a.push(dword_ptr(ebp + 8))?;
+            }
+            a.mov(eax, qt as u32)?;
+            a.call(eax)?;
+            a.shl(eax, 16)?;
+            a.shrd(eax, edx, 16)?;
+            a.leave()?;
+            if args != 0 {
+                a.ret_1(args)?;
+            } else {
+                a.ret()?;
+            }
+        }
+        Ok(())
+    });
+    let dir = scratch(test, &[("T.EXE", exe), ("TEST16.DLL", sl_thunk_dll16())]);
+    let mut cpu = Cpu::new(dir);
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let lines = log.clone();
+    cpu.bus.log_hook = Some(Box::new(move |line: &str| {
+        lines.borrow_mut().push(line.to_string())
+    }));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    (cpu, log)
+}
+
+/// Run the 16-bit to 32-bit thunk test: its exit code, log and output.
+fn run_sl_thunk_test(test: &str) -> (u8, Vec<String>, String) {
+    let (mut cpu, log) = sl_thunk_machine(test);
+    assert!(
+        run_to_exit(&mut cpu, 400),
+        "the program didn't end: {:?}",
+        printed(&cpu)
+    );
+    let lines = log.borrow().clone();
+    (cpu.errorlevel, lines, printed(&cpu))
+}
+
+#[test]
+fn a_state_saved_while_16_bit_code_calls_32_bit_code_goes_on() {
+    let (mut cpu, log) = sl_thunk_machine("flat_thunk_sl01_state");
+    // Run until the first 32-bit target runs, with the client task
+    // waiting for it.
+    let mut steps = 0;
+    while cpu.bus.win32.win16.backs.is_empty() {
+        steps += 1;
+        assert!(steps < 200_000, "{:#?}", log.borrow());
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100);
+        assert_ne!(
+            run_batch(&mut cpu, &mut NoHook, false),
+            StopReason::ShellReloaded,
+            "{:#?}",
+            log.borrow()
+        );
+    }
+    let state = rust_dos::savestate::machine::save(&cpu);
+    assert!(run_to_exit(&mut cpu, 400), "{:#?}", log.borrow());
+    assert_eq!(cpu.errorlevel, 0, "{:#?}", log.borrow());
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    assert_eq!(cpu.bus.win32.win16.backs.len(), 1);
+    assert!(run_to_exit(&mut cpu, 400), "{:#?}", log.borrow());
+    assert_eq!(cpu.errorlevel, 0, "{:#?}", log.borrow());
+}
+
+#[test]
+fn a_flat_thunk_calls_32_bit_code_from_a_16_bit_dll() {
+    let (exit, log, printed) = run_sl_thunk_test("flat_thunk_sl01");
+    assert_eq!(exit, 0, "{printed}\n{log:#?}");
+    // The address both sides have is read from the Win16 side, and the
+    // emulator says so.
+    assert!(
+        log.iter().any(|l| l.contains("both the Win16 process's")),
+        "{log:#?}"
+    );
+}
+
 #[test]
 fn ft_thunk_calls_a_16_bit_dll_with_the_pointers_its_mask_names_mapped() {
     // The thunk data as in the QT_Thunk test: ThunkConnect32 writes the

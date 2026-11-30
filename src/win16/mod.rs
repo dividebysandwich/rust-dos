@@ -138,6 +138,9 @@ pub struct State {
     pub clients: Vec<flat::Client>,
     pub aliases: Vec<flat::Alias>,
     pub links: Vec<flat::Link>,
+    /// The calls of 32-bit targets 16-bit code made through those thunks
+    /// that are under way (flat.rs).
+    pub backs: crate::savestate::Since<{ flat::SL_SAVED }, Vec<flat::Back>>,
     /// The serial ports open (comm.rs).
     pub comm: Vec<comm::Port>,
     /// What the 16-bit OLE modules keep (ole2.rs).
@@ -694,7 +697,8 @@ crate::state_fields!(State {
     ole,
     universal,
     setupx,
-    notifications
+    notifications,
+    backs
 });
 crate::state_fields!(Module16 {
     name,
