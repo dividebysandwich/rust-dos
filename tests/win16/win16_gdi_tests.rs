@@ -441,3 +441,140 @@ fn get_outline_text_metrics_answers_0_for_the_system_font() {
     let (exit, log) = run("get_outline_text_metrics", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");
 }
+
+/// GDI's printing ordinals.
+const PAT_BLT: u16 = 29;
+const ESCAPE: u16 = 38;
+const CREATE_DC: u16 = 53;
+const DELETE_DC: u16 = 68;
+const START_DOC: u16 = 377;
+const END_DOC: u16 = 378;
+const START_PAGE: u16 = 379;
+const END_PAGE: u16 = 380;
+
+/// End the program with exit code `fail` unless AX is above 0.
+fn expect_positive(code: &mut Code, fail: u8) {
+    code.emit(&[
+        0x85, 0xC0, // test ax,ax
+        0x7F, 0x06, // jg over the exit
+        0xB0, fail, // mov al,fail
+    ])
+    .exit_al();
+}
+
+/// The program of the printing test: the printer's DC from CreateDC, the
+/// size of its paper from Escape(GETPHYSPAGESIZE) in a POINT of 16-bit
+/// words, and a document of one page with a black square at the
+/// corner of its printable area. Exit code 1 when every call worked,
+/// the failing step's otherwise.
+fn printing_program() -> Vec<u8> {
+    let mut code = Code::new();
+    let mut strings = Vec::new();
+    for _ in 0..3 {
+        strings.push(code.here() + 2);
+        code.push_far(0);
+    }
+    code.push(0)
+        .push(0) // no DEVMODE
+        .call("GDI", CREATE_DC)
+        .emit(&[0x8B, 0xF8]); // mov di,ax
+    expect_positive(&mut code, 2);
+    code.emit(&[0x83, 0xEC, 0x04]) // sub sp,4
+        .emit(&[0x8B, 0xF4]) // mov si,sp
+        .emit(&[0x57]) // push di
+        .push(12) // GETPHYSPAGESIZE
+        .push(0)
+        .push(0)
+        .push(0) // no input
+        .emit(&[0x16, 0x56]) // push ss; push si
+        .call("GDI", ESCAPE);
+    expect_positive(&mut code, 3);
+    code.emit(&[0x8B, 0x04]); // mov ax,[si]
+    expect_ax(&mut code, 1700, 4);
+    code.emit(&[0x8B, 0x44, 0x02]); // mov ax,[si+2]
+    expect_ax(&mut code, 2200, 5);
+    // DOCINFO on the stack: its size, the document's name, no output.
+    code.push(0).push(0);
+    let name_at = code.here() + 2;
+    code.push_far(0)
+        .push(10)
+        .emit(&[0x8B, 0xDC]) // mov bx,sp
+        .emit(&[0x57, 0x16, 0x53]) // push di; push ss; push bx
+        .call("GDI", START_DOC);
+    expect_positive(&mut code, 6);
+    code.emit(&[0x57]).call("GDI", START_PAGE);
+    expect_positive(&mut code, 7);
+    code.emit(&[0x57])
+        .push(0)
+        .push(0)
+        .push(100)
+        .push(100)
+        .push(0)
+        .push(0x42) // BLACKNESS
+        .call("GDI", PAT_BLT);
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_positive(&mut code, 8);
+    code.emit(&[0x57]).call("GDI", END_DOC);
+    expect_positive(&mut code, 9);
+    code.emit(&[0x57]).call("GDI", DELETE_DC);
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let mut texts = Vec::new();
+    for s in [&b"RUSTDOS\0"[..], b"rust-dos Printer\0", b"LPT1:\0", b"One page\0"] {
+        texts.push(code.here());
+        code.emit(s);
+    }
+    for (at, text) in strings.iter().zip(&texts) {
+        code.patch(*at, *text);
+    }
+    code.patch(name_at, texts[3]);
+    program(&code, CODE)
+}
+
+#[test]
+fn a_win16_program_prints_a_page_on_the_printer() {
+    let prints = std::cell::RefCell::new(std::path::PathBuf::new());
+    let (exit, log) = run_with("print16", printing_program(), |cpu, folder| {
+        let dir = folder.join("prints");
+        let settings = rust_dos::printer::PrinterSettings {
+            output: rust_dos::printer::PrinterOutput::Png,
+            dpi: 200,
+            paper: rust_dos::printer::Paper::Letter,
+            docpath: dir.clone(),
+            ..Default::default()
+        };
+        cpu.bus.configure_printer(&settings, folder);
+        *prints.borrow_mut() = dir;
+    });
+    assert_eq!(exit, 1, "{}", log);
+    // The page comes out as a picture, once the printer has written it.
+    let dir = prints.into_inner();
+    let start = std::time::Instant::now();
+    let page = loop {
+        let files: Vec<_> = std::fs::read_dir(&dir)
+            .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
+            .unwrap_or_default();
+        let decoded: Vec<_> = files
+            .iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "png"))
+            .filter_map(|p| {
+                let decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(p).ok()?));
+                let mut reader = decoder.read_info().ok()?;
+                let mut buf = vec![0; reader.output_buffer_size()?];
+                let info = reader.next_frame(&mut buf).ok()?;
+                Some((info.width, info.height, info.color_type, buf))
+            })
+            .collect();
+        if let Some(page) = decoded.into_iter().next() {
+            break page;
+        }
+        assert!(start.elapsed().as_secs() < 30, "no page in {}", dir.display());
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    assert_eq!((page.0, page.1), (1700, 2200));
+    // Black and white only: a gray picture, black inside the square (the
+    // printable area starts a quarter of an inch in) and white outside.
+    assert_eq!(page.2, png::ColorType::Grayscale);
+    assert_eq!(page.3[60 * 1700 + 60], 0);
+    assert_eq!(page.3[10 * 1700 + 10], 255);
+    assert_eq!(page.3[60 * 1700 + 160], 255);
+}

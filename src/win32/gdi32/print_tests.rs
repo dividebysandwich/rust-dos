@@ -1,0 +1,286 @@
+//! Printing on the built-in Windows: the printer's DCs, what
+//! GetDeviceCaps and the printing escapes report of them, and the pages
+//! a document prints, which come out as the `[printer]` output's files.
+
+use super::*;
+use crate::printer::{Paper, PrinterOutput, PrinterSettings};
+use std::path::{Path, PathBuf};
+
+/// Guest memory for the strings and structures the calls read.
+const SCRATCH: u32 = 0x0008_0000;
+
+/// GetDeviceCaps' indices.
+const TECHNOLOGY: u32 = 2;
+const HORZSIZE: u32 = 4;
+const VERTSIZE: u32 = 6;
+const HORZRES: u32 = 8;
+const VERTRES: u32 = 10;
+const BITSPIXEL: u32 = 12;
+const NUMCOLORS: u32 = 24;
+const RASTERCAPS: u32 = 38;
+const LOGPIXELSX: u32 = 88;
+const LOGPIXELSY: u32 = 90;
+const PHYSICALWIDTH: u32 = 110;
+const PHYSICALHEIGHT: u32 = 111;
+const PHYSICALOFFSETX: u32 = 112;
+const PHYSICALOFFSETY: u32 = 113;
+
+const DT_RASPRINTER: u32 = 2;
+const RC_BITBLT: u32 = 0x0001;
+const RC_BANDING: u32 = 0x0002;
+const RC_STRETCHDIB: u32 = 0x2000;
+
+/// The escapes.
+const NEWFRAME: u32 = 1;
+const NEXTBAND: u32 = 3;
+const QUERYESCSUPPORT: u32 = 8;
+const STARTDOC: u32 = 10;
+const ENDDOC: u32 = 11;
+const GETPHYSPAGESIZE: u32 = 12;
+const GETPRINTINGOFFSET: u32 = 13;
+const PASSTHROUGH: u32 = 19;
+
+const BLACKNESS: u32 = 0x0000_0042;
+const SP_ERROR: u32 = 0xFFFF_FFFF;
+
+/// GDI32's function `name` with `args`.
+fn call(cpu: &mut Cpu, name: &str, args: &[u32]) -> u32 {
+    let api = APIS
+        .iter()
+        .find(|a| a.name == name)
+        .unwrap_or_else(|| panic!("GDI32 has no {}", name));
+    (api.handler)(cpu, args).unwrap_or_else(|| panic!("{} didn't return", name))
+}
+
+/// The string `s` in guest memory at `at`, its address.
+fn string(cpu: &mut Cpu, at: u32, s: &str) -> u32 {
+    cpu.bus.guest_write_bytes(at, s.as_bytes());
+    cpu.bus.guest_write_8(at + s.len() as u32, 0);
+    at
+}
+
+/// A machine whose printer prints at 200 dots an inch on Letter paper,
+/// into PNG pictures in the folder `dir` (emptied first).
+fn machine(dir: &Path, output: PrinterOutput) -> Box<Cpu> {
+    let _ = std::fs::remove_dir_all(dir);
+    let mut cpu = Cpu::new(PathBuf::from("."));
+    let settings = PrinterSettings {
+        output,
+        dpi: 200,
+        paper: Paper::Letter,
+        docpath: dir.to_path_buf(),
+        ..PrinterSettings::default()
+    };
+    cpu.bus.configure_printer(&settings, dir);
+    cpu
+}
+
+/// CreateDCA("RUSTDOS", device) (CreateICA if `info`).
+fn create(cpu: &mut Cpu, device: &str, info: bool) -> u32 {
+    let driver = string(cpu, SCRATCH, "RUSTDOS");
+    let device = string(cpu, SCRATCH + 0x20, device);
+    let f = if info { "CreateICA" } else { "CreateDCA" };
+    call(cpu, f, &[driver, device, 0, 0])
+}
+
+/// The printer's name, as WIN.INI has it.
+const PRINTER: &str = "rust-dos Printer";
+
+#[test]
+fn a_printer_dc_has_a_page_of_paper() {
+    let dir = crate::test_dir::path("gdi-print-caps");
+    let mut cpu = machine(&dir, PrinterOutput::Png);
+    let hdc = create(&mut cpu, PRINTER, false);
+    assert_ne!(hdc, 0, "CreateDCA of the printer");
+    let cap = |cpu: &mut Cpu, i: u32| call(cpu, "GetDeviceCaps", &[hdc, i]);
+    assert_eq!(cap(&mut cpu, TECHNOLOGY), DT_RASPRINTER);
+    assert_eq!(cap(&mut cpu, LOGPIXELSX), 200);
+    assert_eq!(cap(&mut cpu, LOGPIXELSY), 200);
+    // Letter paper, 8.5 by 11 inches, and a quarter of an inch it
+    // doesn't print on around it.
+    assert_eq!(cap(&mut cpu, PHYSICALWIDTH), 1700);
+    assert_eq!(cap(&mut cpu, PHYSICALHEIGHT), 2200);
+    assert_eq!(cap(&mut cpu, PHYSICALOFFSETX), 50);
+    assert_eq!(cap(&mut cpu, PHYSICALOFFSETY), 50);
+    assert_eq!(cap(&mut cpu, HORZRES), 1600);
+    assert_eq!(cap(&mut cpu, VERTRES), 2100);
+    // 8 by 10.5 inches, in millimetres.
+    assert_eq!(cap(&mut cpu, HORZSIZE), 203);
+    assert_eq!(cap(&mut cpu, VERTSIZE), 267);
+    assert_eq!(cap(&mut cpu, BITSPIXEL), 24);
+    assert_eq!(cap(&mut cpu, NUMCOLORS), u32::MAX);
+    let raster = cap(&mut cpu, RASTERCAPS);
+    assert_eq!(raster & (RC_BITBLT | RC_BANDING | RC_STRETCHDIB), RC_BITBLT | RC_BANDING | RC_STRETCHDIB);
+
+    // An information context reports the same.
+    let ic = create(&mut cpu, PRINTER, true);
+    assert_ne!(ic, 0, "CreateICA of the printer");
+    assert_eq!(call(&mut cpu, "GetDeviceCaps", &[ic, HORZRES]), 1600);
+    assert_eq!(call(&mut cpu, "GetDeviceCaps", &[ic, TECHNOLOGY]), DT_RASPRINTER);
+
+    // There is no other printer.
+    assert_eq!(create(&mut cpu, "Another Printer", false), 0);
+    call(&mut cpu, "DeleteDC", &[hdc]);
+    call(&mut cpu, "DeleteDC", &[ic]);
+}
+
+#[test]
+fn without_a_printer_there_is_no_printer_dc() {
+    let dir = crate::test_dir::path("gdi-print-none");
+    let mut cpu = machine(&dir, PrinterOutput::None);
+    assert_eq!(create(&mut cpu, PRINTER, false), 0);
+}
+
+/// The PNG pictures in `dir`, once `n` of them are there, decoded: their
+/// width, height and RGB pixels.
+fn pictures(dir: &Path, n: usize) -> Vec<(u32, u32, Vec<u8>)> {
+    let start = std::time::Instant::now();
+    loop {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+            .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
+            .unwrap_or_default();
+        files.retain(|p| p.extension().is_some_and(|e| e == "png"));
+        let decoded: Vec<_> = files.iter().filter_map(|p| decode(p)).collect();
+        if decoded.len() >= n {
+            assert_eq!(decoded.len(), n, "pages in {}", dir.display());
+            return decoded;
+        }
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(30),
+            "{} of {} pages in {}",
+            decoded.len(),
+            n,
+            dir.display()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// The PNG picture at `path` as RGB, or None while it isn't whole.
+fn decode(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut decoder = png::Decoder::new(std::io::BufReader::new(file));
+    decoder.set_transformations(png::Transformations::EXPAND);
+    let mut reader = decoder.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    let rgb = match info.color_type {
+        png::ColorType::Grayscale => buf[..info.buffer_size()].iter().flat_map(|&g| [g, g, g]).collect(),
+        png::ColorType::Rgb => buf[..info.buffer_size()].to_vec(),
+        other => panic!("a page of {:?}", other),
+    };
+    Some((info.width, info.height, rgb))
+}
+
+/// Whether the pixel at (`x`, `y`) of a page is black.
+fn black(page: &(u32, u32, Vec<u8>), x: u32, y: u32) -> bool {
+    let i = ((y * page.0 + x) * 3) as usize;
+    page.2[i..i + 3] == [0, 0, 0]
+}
+
+/// Whether it is white.
+fn white(page: &(u32, u32, Vec<u8>), x: u32, y: u32) -> bool {
+    let i = ((y * page.0 + x) * 3) as usize;
+    page.2[i..i + 3] == [255, 255, 255]
+}
+
+#[test]
+fn a_document_prints_its_pages() {
+    let dir = crate::test_dir::path("gdi-print-pages");
+    let mut cpu = machine(&dir, PrinterOutput::Png);
+    let hdc = create(&mut cpu, PRINTER, false);
+    assert_ne!(hdc, 0);
+    // DOCINFOA: its size, the document's name, no output file.
+    let name = string(&mut cpu, SCRATCH + 0x40, "Two pages");
+    let info = SCRATCH + 0x80;
+    for (i, v) in [20, name, 0, 0, 0].into_iter().enumerate() {
+        cpu.bus.guest_write_32(info + 4 * i as u32, v);
+    }
+    let job = call(&mut cpu, "StartDocA", &[hdc, info]) as i32;
+    assert!(job > 0, "StartDocA gave {}", job);
+    // A black square at the corner of the first page's printable area,
+    // and one further right on the second.
+    assert!(call(&mut cpu, "StartPage", &[hdc]) as i32 > 0);
+    call(&mut cpu, "PatBlt", &[hdc, 0, 0, 100, 100, BLACKNESS]);
+    assert!(call(&mut cpu, "EndPage", &[hdc]) as i32 > 0);
+    assert!(call(&mut cpu, "StartPage", &[hdc]) as i32 > 0);
+    call(&mut cpu, "PatBlt", &[hdc, 200, 0, 100, 100, BLACKNESS]);
+    assert!(call(&mut cpu, "EndPage", &[hdc]) as i32 > 0);
+    assert!(call(&mut cpu, "EndDoc", &[hdc]) as i32 > 0);
+    call(&mut cpu, "DeleteDC", &[hdc]);
+
+    let pages = pictures(&dir, 2);
+    for page in &pages {
+        assert_eq!((page.0, page.1), (1700, 2200), "a page of Letter paper at 200 dpi");
+        // The margin stays white.
+        assert!(white(page, 10, 10));
+    }
+    let first = pages.iter().filter(|p| black(p, 60, 60) && white(p, 260, 60)).count();
+    let second = pages.iter().filter(|p| white(p, 60, 60) && black(p, 260, 60)).count();
+    assert_eq!((first, second), (1, 1), "each page has its own square, on white");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_aborted_document_takes_no_more_pages() {
+    let dir = crate::test_dir::path("gdi-print-abort");
+    let mut cpu = machine(&dir, PrinterOutput::Png);
+    let hdc = create(&mut cpu, PRINTER, false);
+    // StartPage before StartDoc fails.
+    assert_eq!(call(&mut cpu, "StartPage", &[hdc]), SP_ERROR);
+    cpu.bus.guest_write_32(SCRATCH + 0x80, 20);
+    for i in 1..5 {
+        cpu.bus.guest_write_32(SCRATCH + 0x80 + 4 * i, 0);
+    }
+    assert!(call(&mut cpu, "StartDocA", &[hdc, SCRATCH + 0x80]) as i32 > 0);
+    assert!(call(&mut cpu, "StartPage", &[hdc]) as i32 > 0);
+    assert!(call(&mut cpu, "AbortDoc", &[hdc]) as i32 > 0);
+    assert_eq!(call(&mut cpu, "EndPage", &[hdc]), SP_ERROR);
+    assert_eq!(call(&mut cpu, "EndDoc", &[hdc]), SP_ERROR);
+    call(&mut cpu, "DeleteDC", &[hdc]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_printer_answers_the_printing_escapes() {
+    let dir = crate::test_dir::path("gdi-print-escapes");
+    let mut cpu = machine(&dir, PrinterOutput::Png);
+    let hdc = create(&mut cpu, PRINTER, false);
+    let (inp, out) = (SCRATCH + 0x100, SCRATCH + 0x200);
+    let escape = |cpu: &mut Cpu, code: u32, len: u32, inp: u32, out: u32| {
+        call(cpu, "Escape", &[hdc, code, len, inp, out]) as i32
+    };
+    // QUERYESCSUPPORT: those it has, and PASSTHROUGH, which it hasn't.
+    for (code, has) in [(NEXTBAND, 1), (STARTDOC, 1), (GETPHYSPAGESIZE, 1), (PASSTHROUGH, 0)] {
+        cpu.bus.guest_write_32(inp, code);
+        assert_eq!(escape(&mut cpu, QUERYESCSUPPORT, 4, inp, 0), has, "escape {}", code);
+    }
+    assert!(escape(&mut cpu, GETPHYSPAGESIZE, 0, 0, out) > 0);
+    assert_eq!((cpu.bus.guest_read_32(out), cpu.bus.guest_read_32(out + 4)), (1700, 2200));
+    assert!(escape(&mut cpu, GETPRINTINGOFFSET, 0, 0, out) > 0);
+    assert_eq!((cpu.bus.guest_read_32(out), cpu.bus.guest_read_32(out + 4)), (50, 50));
+
+    // A document as Windows 3.0's programs print it: STARTDOC, the page
+    // in bands (all of it in one, then an empty band that ends it), and
+    // ENDDOC.
+    let name = string(&mut cpu, inp, "Banded");
+    assert!(escape(&mut cpu, STARTDOC, 6, name, 0) > 0);
+    assert!(escape(&mut cpu, NEXTBAND, 0, 0, out) > 0);
+    let band: Vec<u32> = (0..4).map(|i| cpu.bus.guest_read_32(out + 4 * i)).collect();
+    assert_eq!(band, [0, 0, 1600, 2100], "the first band is the page");
+    call(&mut cpu, "PatBlt", &[hdc, 0, 0, 100, 100, BLACKNESS]);
+    assert!(escape(&mut cpu, NEXTBAND, 0, 0, out) > 0);
+    let band: Vec<u32> = (0..4).map(|i| cpu.bus.guest_read_32(out + 4 * i)).collect();
+    assert_eq!(band, [0, 0, 0, 0], "an empty band ends the page");
+    // A page of NEWFRAME after it.
+    call(&mut cpu, "PatBlt", &[hdc, 200, 0, 100, 100, BLACKNESS]);
+    assert!(escape(&mut cpu, NEWFRAME, 0, 0, 0) > 0);
+    assert!(escape(&mut cpu, ENDDOC, 0, 0, 0) > 0);
+    call(&mut cpu, "DeleteDC", &[hdc]);
+
+    let pages = pictures(&dir, 2);
+    let first = pages.iter().filter(|p| black(p, 60, 60) && white(p, 260, 60)).count();
+    let second = pages.iter().filter(|p| white(p, 60, 60) && black(p, 260, 60)).count();
+    assert_eq!((first, second), (1, 1));
+    let _ = std::fs::remove_dir_all(&dir);
+}

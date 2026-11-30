@@ -785,3 +785,40 @@ pub(super) fn write_private_profile_section_a(cpu: &mut Cpu, args: &[u32]) -> Op
 pub(super) fn write_profile_section_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     write_section(cpu, args[0], args[1], None)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::printer::PrinterOutput;
+
+    /// What GetProfileStringA gives for `key` of `section` of WIN.INI,
+    /// with "none" as the default, on a machine without a WIN.INI.
+    fn win_ini(cpu: &mut Cpu, section: &str, key: &str) -> String {
+        let at = 0x0008_0000;
+        let mut put = |offset: u32, s: &str| {
+            cpu.bus.guest_write_bytes(at + offset, s.as_bytes());
+            cpu.bus.guest_write_8(at + offset + s.len() as u32, 0);
+            at + offset
+        };
+        let (section, key, default) = (put(0, section), put(0x40, key), put(0x80, "none"));
+        let to = at + 0x100;
+        let n = get_profile_string_a(cpu, &[section, key, default, to, 0x100]).unwrap();
+        let bytes: Vec<u8> = (0..n).map(|i| cpu.bus.guest_read_8(to + i)).collect();
+        String::from_utf8(bytes).unwrap()
+    }
+
+    #[test]
+    fn win_ini_names_the_printer_while_there_is_one() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        assert_eq!(cpu.bus.printer_settings.output, PrinterOutput::Pdf);
+        assert_eq!(win_ini(&mut cpu, "windows", "device"), "rust-dos Printer,RUSTDOS,LPT1:");
+        assert_eq!(win_ini(&mut cpu, "devices", "rust-dos Printer"), "RUSTDOS,LPT1:");
+        assert_eq!(win_ini(&mut cpu, "PrinterPorts", "rust-dos Printer"), "RUSTDOS,LPT1:,15,45");
+        // Nothing else comes with it.
+        assert_eq!(win_ini(&mut cpu, "windows", "load"), "none");
+
+        cpu.bus.printer_settings.output = PrinterOutput::None;
+        assert_eq!(win_ini(&mut cpu, "windows", "device"), "none");
+        assert_eq!(win_ini(&mut cpu, "devices", "rust-dos Printer"), "none");
+    }
+}

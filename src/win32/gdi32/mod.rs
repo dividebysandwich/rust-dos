@@ -17,6 +17,8 @@ pub mod dither;
 pub mod draw;
 #[cfg(test)]
 mod draw_tests;
+#[cfg(test)]
+mod print_tests;
 pub mod fnt;
 pub mod font;
 mod fot;
