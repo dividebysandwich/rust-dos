@@ -282,8 +282,7 @@ pub fn call_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             // in, nothing needs this reference. Nor does anything when a
             // call of another thread's hook took one meanwhile: the
             // process has that one for its hooks.
-            let free = crate::win32::kernel32::address_of(cpu, "FreeLibrary");
-            Next::call(free, &[base], step)
+            Next::Free { module: base, step }
         }
         // The hook can also have gone while the reference went.
         STEP_LET_GO if hook(cpu, t.var(H_HANDLE)).is_some() => call_hook(cpu, t),
@@ -427,9 +426,9 @@ fn call_hook(cpu: &mut Cpu, t: &mut Task) -> Next {
 /// process go, one after the other, then the call returns.
 fn free_modules(cpu: &mut Cpu, t: &mut Task) -> Next {
     if let Some(i) = unused(cpu) {
-        let module = user(cpu).hook_modules.remove(i);
-        let free = crate::win32::kernel32::address_of(cpu, "FreeLibrary");
-        return Next::call(free, &[module.base], STEP_FREED);
+        let module = user(cpu).hook_modules.remove(i).base;
+        let step = STEP_FREED;
+        return Next::Free { module, step };
     }
     if t.var(H_FIRST) != 0 {
         let entry = (current_tid(cpu), t.var(H_KIND) as i32);

@@ -29,6 +29,10 @@ pub enum Next {
         args: Vec<u32>,
         step: u16,
     },
+    /// Free the DLL at `module`, as FreeLibrary does, without another
+    /// thread running between this and the reference going; `step` goes
+    /// on once the DLLs that go have learned so.
+    Free { module: u32, step: u16 },
     /// The function has done what it does to the processor itself: it
     /// ended the thread, or made it wait to run again.
     Stop,
@@ -240,6 +244,19 @@ fn run(cpu: &mut Cpu, mut task: Task, resume: (u32, u32), mut value: u32) -> Opt
                 if !call::call(cpu, target, &args, call::TASK, resume, task.encode()) {
                     super::fatal(cpu, "a thread's stack isn't there", None);
                 }
+                return None;
+            }
+            Next::Free { module, step } => {
+                task.step = step;
+                // A call that has come back already but for its return:
+                // `free_then` does that.
+                let to = super::kernel32::call_return_address();
+                if !call::call(cpu, to, &[], call::TASK, resume, task.encode()) {
+                    super::fatal(cpu, "a thread's stack isn't there", None);
+                    return None;
+                }
+                let back = (to, cpu.esp().wrapping_add(4));
+                super::kernel32::module::free_then(cpu, module, back, 1);
                 return None;
             }
         }
