@@ -5,6 +5,7 @@
 
 use crate::cdimage;
 use crate::dyndiff;
+use crate::pmrig;
 use crate::win16;
 
 use chrono::NaiveDate;
@@ -578,6 +579,195 @@ fn a_bit_test_of_its_own_operand_beside_a_count_is_skipped() {
         a.mov(bx, word_ptr(DATA + 2))?;
         a.and(bx, 0x0800)?;
         a.test(bx, bx)
+    });
+}
+
+/// Where the protected-mode loops count their passes, and the mark that
+/// ends them.
+const PM_COUNT: u32 = pmrig::DATA;
+const PM_MARK: u32 = pmrig::DATA + 4;
+
+/// Where they go once the mark is set: a jump to itself, away from the
+/// loops' own code, so that its proofs aren't taken for theirs.
+const PM_AFTER: u32 = pmrig::RING3 + 0x1000;
+
+/// Load a loop at level 3 that counts its passes in `PM_COUNT`, makes the
+/// far call `call` in each, and ends once `PM_MARK` isn't 0. `routine` is
+/// what the call reaches, at `HANDLERS`.
+///
+/// The loop polls nothing. 64 reads of the VGA's status right before it
+/// arm it (`STATUS_POLLS` in `idle`), so that a proof of it doesn't depend
+/// on where timer events find the CPU. Port reads at level 3 need IOPL 3.
+fn pm_wait(
+    rig: &mut pmrig::Rig,
+    call: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+    routine: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+) {
+    let code = pmrig::asm32(pmrig::HANDLERS, routine);
+    rig.load(pmrig::HANDLERS, &code);
+    rig.ring3(|a| {
+        a.mov(ax, pmrig::DATA32_R3 as u32)?;
+        a.mov(ds, ax)?;
+        a.mov(es, ax)?;
+        a.mov(dx, 0x3DA)?;
+        for _ in 0..64 {
+            a.in_(al, dx)?;
+        }
+        let mut wait = a.create_label();
+        a.set_label(&mut wait)?;
+        a.inc(dword_ptr(PM_COUNT))?;
+        call(a)?;
+        a.cmp(dword_ptr(PM_MARK), 0)?;
+        a.je(wait)?;
+        a.mov(eax, PM_AFTER)?;
+        a.jmp(eax)
+    });
+    let code = pmrig::asm32(PM_AFTER, |a| {
+        let mut stay = a.create_label();
+        a.set_label(&mut stay)?;
+        a.jmp(stay)
+    });
+    rig.load(PM_AFTER, &code);
+    // As `pmrig::to_ring3`, with IOPL 3.
+    let code = pmrig::asm32(pmrig::CODE, |a| {
+        a.push(pmrig::DATA32_R3 as u32)?;
+        a.push(pmrig::STACK3_TOP)?;
+        a.pushfd()?;
+        a.or(dword_ptr(esp), 0x3000u32)?;
+        a.push(pmrig::CODE32_R3 as u32)?;
+        a.push(pmrig::RING3)?;
+        a.iretd()
+    });
+    rig.load(pmrig::CODE, &code);
+}
+
+/// Run the protected-mode program `setup` loads on a machine that skips,
+/// on `core`, and on one that doesn't, on the interpreter. Its loop has to
+/// end if `ends`, and go on if not. Returns what the skipping one skipped,
+/// or what went wrong.
+fn compare_pm(
+    core: CoreMode,
+    ends: bool,
+    setup: impl Fn(&mut pmrig::Rig),
+) -> Result<IdleStats, String> {
+    let at = NaiveDate::from_ymd_opt(1995, 4, 11)
+        .unwrap()
+        .and_hms_opt(12, 34, 56)
+        .unwrap();
+    rust_dos::hosttime::fix(Some(at));
+    let machine = |core, skip| {
+        let mut rig = pmrig::Rig::new();
+        rig.cpu.core = core;
+        rig.cpu.bus.observe.enabled = skip;
+        setup(&mut rig);
+        rig.enter_pm();
+        rig
+    };
+    let mut a = machine(CoreMode::Normal, false);
+    let mut b = machine(core, true);
+    let run = lockstep(&mut a.cpu, &mut b.cpu, BATCHES, 100_000, |_, _| {});
+    let stats = b.cpu.bus.observe.stats;
+    if let Err(e) = run {
+        return Err(format!("{e}\n  {stats:?}"));
+    }
+    if (a.read32(PM_MARK) != 0) != ends {
+        return Err(format!(
+            "the loop should end: {ends}; passes: {}\n  {stats:?}",
+            a.read32(PM_COUNT)
+        ));
+    }
+    Ok(stats)
+}
+
+/// Whether a proof at a head in the loop of `pm_wait`, or in its routine,
+/// came to a result: it skipped passes, or it failed. (One that an event
+/// cut short did neither. `proofs` counts only those that skipped, so a
+/// loop that is rightly not skipped has none.)
+fn pm_wait_tried(stats: &IdleStats) -> bool {
+    stats
+        .heads
+        .iter()
+        .any(|h| h.pe && h.eip != PM_AFTER && h.proofs + h.failures > 0)
+}
+
+#[test]
+fn a_count_passed_through_a_call_gate_is_not_skipped_past_its_limit() {
+    // The CPU copies the gate's parameter, the count, to the level 0
+    // stack. The routine takes it from there, writes over the copy, and
+    // sets the mark once the count is at the limit. Nothing at the end of
+    // a pass shows that the count was read, so skipping past the limit
+    // would set the mark too late.
+    //
+    // A pass has 13 instructions, so the limit comes after about a third
+    // of the instructions run.
+    const LIMIT: u32 = 1_000_000;
+    let setup = |rig: &mut pmrig::Rig| {
+        let gate = pmrig::gate_desc(pmrig::CODE32, pmrig::HANDLERS, pmrig::CALL_GATE32, 3, 1);
+        rig.set_gdt(pmrig::FREE, gate);
+        pm_wait(
+            rig,
+            |a| {
+                a.mov(eax, dword_ptr(PM_COUNT))?;
+                a.push(eax)?;
+                a.xor(eax, eax)?;
+                a.call_far(pmrig::FREE | 3, 0)
+            },
+            |a| {
+                let mut below = a.create_label();
+                // EIP and CS are below the parameter.
+                a.mov(ebx, dword_ptr(esp + 8))?;
+                a.mov(dword_ptr(esp + 8), 0u32)?;
+                a.cmp(ebx, LIMIT)?;
+                a.jb(below)?;
+                a.mov(dword_ptr(PM_MARK), 1u32)?;
+                a.set_label(&mut below)?;
+                a.xor(ebx, ebx)?;
+                a.retf_1(4)
+            },
+        );
+    };
+    on_each_core(
+        |core| compare_pm(core, true, setup),
+        |stats| (!pm_wait_tried(stats)).then_some("no proof came to a result"),
+    );
+}
+
+/// A loop of `pm_wait` whose call to `selector` passes nothing, which must
+/// be skipped on both cores.
+fn pm_wait_skips(selector: u16, offset: u32, setup: impl Fn(&mut pmrig::Rig)) {
+    let setup = |rig: &mut pmrig::Rig| {
+        setup(rig);
+        pm_wait(
+            rig,
+            |a| a.call_far(selector, offset),
+            |a| {
+                a.xor(ebx, ebx)?;
+                a.retf()
+            },
+        );
+    };
+    on_each_core(
+        |core| compare_pm(core, false, setup),
+        |stats| {
+            if !pm_wait_tried(stats) {
+                Some("no proof came to a result")
+            } else {
+                (stats.proofs == 0 || stats.skipped == 0).then_some("not skipped")
+            }
+        },
+    );
+}
+
+#[test]
+fn a_count_beside_a_far_call_within_a_level_is_skipped() {
+    pm_wait_skips(pmrig::CODE32_R3, pmrig::HANDLERS, |_| {});
+}
+
+#[test]
+fn a_count_beside_a_call_gate_without_parameters_is_skipped() {
+    pm_wait_skips(pmrig::FREE | 3, 0, |rig| {
+        let gate = pmrig::gate_desc(pmrig::CODE32, pmrig::HANDLERS, pmrig::CALL_GATE32, 3, 0);
+        rig.set_gdt(pmrig::FREE, gate);
     });
 }
 
