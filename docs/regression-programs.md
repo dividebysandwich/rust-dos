@@ -189,6 +189,7 @@ plan yet: record one before using them.
 | | The Magic School Bus Explores the Solar System, `fixtures/magic-school-bus-solar-system/moon-notebook.plan.json` (setup `win98se`), 20000 | Win16: 3,733 proofs and 72,600,992 instructions skipped up to 120 s from power-on, and the same totals at 355 and 365 s (bed989ed). From 355 to 365 s, in the Moon's notebook, 16 more proofs fail, all at a service | as above | yes |
 | Win32 heap | Beetle Crazy Cup `urock-race`, 150000; Demolition Racer's car select and race start, 60000; Max Payne `intro-menu` (ToadForce GL env), 150000 (#2191) | growable heaps, 37 to 122 heap calls | `[W32]` log: `HeapCreate` with no maximum, heap calls and addresses | yes |
 | | Leadfoot's races (#2185) | the heap fault #2191 fixed | as above | yes |
+| | Beetle Crazy Cup `urock-race` (#2486) | 16 plain system-memory surfaces, which #2486 puts in process-heap blocks; 533 heap calls from 60 to 80 s | as above, and `/api/win32/ddraw` | yes |
 | The host's allocator | Soldier of Fortune II, the start of Colombia 1's helicopter ride, `cycles=max` | its ride went from 44 to 47.6 fps with mimalloc (#2365) | host time only: process CPU time, `frame.cpu_use` | no |
 | | Myth III's Defense of Yursgrad, Myth II's Willow Creek (ToadForce, `cycles=max`), The Ultimate Doom, the start of E1M1 (#2365) | | as above | no |
 | KERNEL32's TIB: TLS and the last error | Rage Rally `goldstone-race` (#2250) | 84,794 `TlsGetValue` traps in the window on main | `/api/profile` `hle` calls of `TlsGetValue`, `GetLastError`, `SetLastError` | yes |
@@ -359,6 +360,10 @@ Doesn't reach:
 | CreateSurface and GetCaps | Black & White `prologue` (#2152) | 82 CreateSurface | `--trace-3d` and `[W32]` counts of `CreateSurface` | yes |
 | | Beasts and Bumpkins, `svga_s3`, `win32_depth=8`, 200000 (#2134) | an 8-bit flip chain, 367 CreateSurface | as above | yes |
 | | The Tone Rebellion, Biosys (#2134); Nocturne `volume1-hq` (13, #2152) | | as above | yes |
+| Plain system-memory surfaces (`DDSCAPS_OFFSCREENPLAIN \| DDSCAPS_SYSTEMMEMORY`) | Magic and Mayhem `fixtures/magic-and-mayhem/installed/battle.plan.json`, 150000 (#2486) | reads 4 bytes at a time up to the last pixel of its 640x480 16-bit surface; main has a page fault at 005965F7 between 77.7 and 80.2 s | `/api/win32/ddraw` surface addresses; the `[W32]` line of an exception the program doesn't handle | yes |
+| | Beasts and Bumpkins `fixtures/beasts-and-bumpkins/mission1.plan.json`, 200000 (#2486) | 598 surfaces with those caps, 34 of them asked for with exactly those caps | as above | yes |
+| | Biosys `fixtures/biosys/game.plan.json`, 200000 (#2486) | 25 such surfaces, about 60 flips a second; first-write faults cut its fades' `REP MOVSD` rows | as above | yes |
+| | The Tone Rebellion 1.31E `fixtures/the-tone-rebellion/islands.plan.json` and `menu.plan.json`, 100000 (#2486) | one 640x480 8-bit surface, copied into by rows of 160 dwords with `REP MOVSD` | as above | yes |
 | SetSurfaceDesc and Flip | Myth II 1.3 with Project Magma 1.8.5, `willow-creek-play.plan.json`, ToadForce GL env, 112500 (#2206) | 5840 `SetSurfaceDesc`, 739 `Flip` | `[W32]` trace of `Surface3_SetSurfaceDesc` and `Surface_Flip` | yes |
 | | Demolition Racer `race-a68d9c59.plan.json` (#2206) | the only `SetSurfaceDesc` on mipmap levels | as above | yes |
 | Indexed draws | Project IGI `m1-play-800` (#2085) | 76,784 draws and 66 million vertices in 18 s; 4,275 sparse draws | probe or `--trace-3d` counts | yes |

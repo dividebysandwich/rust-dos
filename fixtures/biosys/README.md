@@ -32,3 +32,25 @@ XXH3-128, and those of the second disc's sheet and track, are in
 - **Limits:** nothing is pressed after the click, so nobody moves. The
   emulator keeps up with the game at these settings, so the scene's
   frame rate is the game's own.
+
+### Results
+
+Build: main at 31a96938 (XXH3-128 of the program
+`b28b0d9dc4ac051cb8e0f812f40471c5`), with the runner at 05056ef5. The
+log saved with the build shows rust-dos compiled from one checkout.
+One run from power-on.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 12000 | 12000000000 | 2364655735 | none | `727638895569c47b8ddd97916e301042` |
+| 16000 | 16000000000 | 3162607490 | `d801a307012825a1ea27a36f167e4824` | `cfe3fccd7ec884b17599e762f43ee3b0` |
+| 20000 | 20000000000 | 3962596540 | `d801a307012825a1ea27a36f167e4824` | `cfe3fccd7ec884b17599e762f43ee3b0` |
+| 24000 | 24000000005 | 4633099200 | `22f5c7e301c5df8f982998fb350b36b7` | `7e1f1901cb079a7f08f9a42f7dc40292` |
+| 26000 | 26000000000 | 4885422235 | `a4a4bbc4cf80b45169d173b53d87d549` | `64a9b58602be54e54a8a60c18cde7df9` |
+| 30000 | 30000000000 | 5391923307 | `f6fcba5264d701936f74d1fc90f5490f` | `b7b3d33f2bb749a560b1d885e81235f8` |
+| 40000 | 40000000005 | 6654003645 | `916f4e5bdbe60692a8299b4289388a76` | `8e7f5bd78707cf1157a8e752738ae07d` |
+| 50000 | 50000000000 | 7913424102 | `b9ced1e6401ee77fab5846e3852f83e3` | `5f9104aaac10a81166381a87940c4825` |
+| 60000 | 60000000000 | 9171615013 | `b45c4b94a6bb3534c75485667713388c` | `a404fc1cd48860d9eecf674e00968319` |
+| 70000 | 70000000000 | 10432817287 | `ac4ccb5619f2d9086157718d3e0f45a7` | `cb79c529be1c30e684cfd316bd136be6` |
+| 80000 | 80000000000 | 11693128980 | `f97ac5b3f07af7ec5ac5962b0ec14d6a` | `fe0aebf6a1e300eee947f6b63a76dcfb` |
+| 90000 | 90000000005 | 12954645029 | `6159fa5478f177a82787e9a7ebe981e7` | `49d114dcf9dce38725e36b49c2a9780c` |
