@@ -184,16 +184,19 @@ pull requests ready, not the agents doing the work.
 
 ## Routine steps don't need approval
 
-This doesn't replace the approvals, locks and limits in the rest of this
-file. If an agent's own permission system blocks a step, the agent
-doesn't look for another way around it.
+This doesn't replace approvals, locks or limits in this file, the docs
+and skills, or the agent's own instructions. If its permission system
+blocks a step, the agent doesn't look for another way around it. It
+reports the block and goes on with work that doesn't depend on that
+step.
 
 - **Input in an emulated machine:** never ask before pressing a key,
   clicking or typing there. Dismiss notices and dialogs, accept license
-  agreements, run installers and programs, and restart or shut down the
-  machine as the work needs. Use a copy of the drives or an overlay, so
-  the originals don't change. Product keys, copy protection, accounts,
-  payments and personal details aren't covered.
+  agreements, run installers and programs there, and restart or shut
+  down the emulated machine as the work needs. Use a copy of the drives
+  or an overlay, so the originals don't change. This doesn't cover
+  unapproved links, attachments or outside code, or product keys, copy
+  protection, accounts, payments or personal details: ask first.
 - **A worker owns its task** until its pull request can be marked ready.
   It edits, commits, builds, tests, pushes, opens the draft, runs the
   programs and settles review findings without asking at each step.
@@ -201,25 +204,30 @@ doesn't look for another way around it.
   on, and says so in its report.
 - **A worker asks when someone else knows what it can't find out, or the
   decision is theirs.** It asks when:
-  - this file requires approval, or a decision has no clearly better
-    option;
-  - another task may use or change the same thing, such as a file, a
-    save-state version or a disk image, and the worker can't check;
+  - a rule or its instructions require approval, or a decision that's
+    hard to change later has no clearly better option;
+  - another task may use or change the same thing outside the worktree,
+    such as a disk image, and the worker can't check;
   - evidence contradicts the goal or an instruction, the coordinator's
-    included, or the design has to change;
-  - a confirmed problem would make the task much larger, or a check it
-    needs can't be done;
-  - it finds no source it may use for what the real system does.
+    included, or a design it was given has to change;
+  - a problem it can't leave to an issue would make the task much
+    larger, or a check it needs can't be done and no rule says what to
+    do;
+  - neither a probe nor a source it may use can show what the real
+    system does.
 
   It asks one question, with the evidence and the option it recommends,
   and goes on with whatever doesn't depend on the answer.
-- **The coordinator gives the goal and the limits once,** and checks the
-  pull request once, before marking it ready. It doesn't approve single
-  edits, commits, pushes or commands, and doesn't repeat the review.
-- **After a mistake, fix its cause.** Add a check only if it would catch
-  a mistake that matters, and costs less than that mistake. Reports give
-  results, problems that affect them and broken rules on approval or
-  safety. They leave out harmless slips.
+- **The coordinator gives the goal and the limits once.** It checks the
+  pull request once before marking it ready, then only what changes
+  after that. Except for required approvals and build turns, it doesn't
+  approve single edits, commits, pushes or commands. It doesn't repeat
+  the review.
+- **After a mistake, fix its cause.** Add a step to the process only if
+  it would catch a mistake that matters, and costs less than that
+  mistake. Reports give results, problems that affect them or other
+  agents' work, and broken rules on approval, safety, test resources or
+  the run lock. They leave out harmless slips.
 
 ## Comments on issues: other people's issues need approval
 
