@@ -570,15 +570,19 @@ const TD4_INTRO_CAMERA: CodePatch = CodePatch {
 /// stops on its last picture with the music still playing. A real PC
 /// with Windows 95 stops in the same scene of the film.
 ///
-/// The cache runs out because the player loses descriptors. When the
-/// film drops a texture, the player first gives up the texture's system
-/// memory copy; a descriptor that still has its video memory copy is
-/// kept for a texture of its size. One that is left with nothing goes
-/// through the method that releases everything a descriptor holds, and
-/// that method ends by setting state 5, which no code takes again. Each
-/// texture dropped this way loses one descriptor, and an hour into the
-/// film (scene 95) none is left: at the stop, 3718 of the 4096 are in
-/// state 5 and hold nothing, 143 are kept and the rest are in use.
+/// The cache runs out because the player loses descriptors. When the film
+/// drops a texture, the player first gives up the texture's system memory
+/// copy; a descriptor that still has its video memory copy is kept, in
+/// state 5 on the kept list, for a texture of its size. One that is left
+/// with nothing goes through the method that releases everything a
+/// descriptor holds, and that method ends by setting state 5 too, with the
+/// descriptor on no list: the search takes only state 0 and kept ones are
+/// taken from their list, so no code takes it again. Each texture dropped
+/// this way loses one descriptor, and an hour into the film (scene 95) none
+/// is left: at the stop, 3718 of the 4096 are in state 5 on no list and
+/// hold nothing, 143 are kept and the rest are in use. The player's
+/// flushes, which evict the kept descriptors through the same release, lose
+/// them in the same way; the fix leaves them as they are (#2590).
 ///
 /// The fix keeps the call that releases everything, then sets the
 /// descriptor's state to 0 so the search takes it again. It replaces the
