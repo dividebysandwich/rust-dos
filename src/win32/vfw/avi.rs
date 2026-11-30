@@ -55,6 +55,8 @@ const MAX_STREAMS: usize = 100;
 /// The largest header list read whole, and the most index entries.
 const MAX_HEADERS: u32 = 1 << 20;
 const MAX_ENTRIES: u32 = 1 << 22;
+/// The type of an audio stream.
+const AUDIO: u32 = u32::from_le_bytes(*b"auds");
 /// The size of AVIStreamHeader and MainAVIHeader.
 const HEADER: usize = 56;
 
@@ -86,6 +88,8 @@ impl Stream {
     pub fn length(&self) -> u32 {
         self.field(32)
     }
+    /// The size of a sample, 0 for samples of variable size. An audio
+    /// stream's is its format's block align (`headers`).
     pub fn sample_size(&self) -> u32 {
         self.field(44)
     }
@@ -216,6 +220,14 @@ fn headers(list: &[u8], avi: &mut Avi) -> Result<(), Error> {
                 }
                 if stream.header.is_empty() {
                     return Err(Error::Format);
+                }
+                // An audio sample is a block of the format (nBlockAlign),
+                // whatever dwSampleSize says: many files have 0 there.
+                if stream.kind() == AUDIO
+                    && let Some(&[low, high]) = stream.format.get(12..14)
+                    && let align @ 1.. = u16::from_le_bytes([low, high])
+                {
+                    stream.header[44..48].copy_from_slice(&(align as u32).to_le_bytes());
                 }
                 avi.streams.push(stream);
             }
