@@ -490,6 +490,8 @@ take (#2178).
 | | Civilization II's `OPENING.AVI` and `LOSER.AVI` (#2357) | the only Indeo 4 at 8 bits | as above | yes |
 | | Rent-A-Hero (#751, #1151) | Indeo 5 films of a custom size | as above | yes |
 | | Wizardry 7 Gold `story-movie.sh`, `cinepak8-reference\` | Cinepak at 8 bits, compared with Windows 98 SE | as above | yes |
+| Video for Windows: sound through `AVIStreamRead` | Civilization II: Multiplayer Gold Edition, `fixtures/civilization-2-multiplayer-gold/intro.plan.json`, 112500 (#2454) | the intro's PCM sound, with `dwSampleSize` 0; the game counts samples in blocks | `[W32]` `AVIStreamRead` of the sound stream; `audio_peak` | yes |
+| | ACM 1918, `fixtures/acm-1918/intro.plan.json`, 200000 (#2454) | the intro's PCM sound, with `dwSampleSize` 4 (the block align): 209 reads, the last 13 of 0 samples at the end | as above | yes |
 | DirectShow | Magic & Mayhem's movies (QUARTZ, AMSTREAM, Indeo 4, #531); Submarine Titans' movies (#755, #761); Beetle Crazy Cup's AMSTREAM movies; the Indeo 5 codec's `DllRegisterServer` (`IFilterMapper2`, #2188) | | `[W32]` QUARTZ and AMSTREAM calls | yes |
 | MCI devices | Memphis Math's opening, Outpost's FLC films through an installable driver (#2226, #1388). The Magic School Bus (16-bit MCI, #2332). Wizardry 7 Gold's MCIAVI probe tests | | `[W16]`/`[W32]` `mciSendCommand` | yes |
 | Smacker and Bink | Railroad Tycoon II's Smacker intro (through GDI and DirectDraw), 60000 (#2121) | | the films' frames | yes |
@@ -502,6 +504,9 @@ Doesn't reach:
   (#2200).
 - MSVFW32's 8-bit output: no program asks for it; Biosys, Outlaw Racers
   (RGB555) and Leadfoot (RGB565) take other paths (#2328).
+- Sound through `AVIStreamRead`: Outlaw Racers reads its films that way,
+  but none of the nine installed ones has a sound stream, from reading
+  their headers (#2454).
 
 ## Input, networking, files, registry, COM
 
@@ -666,8 +671,9 @@ totals from power-on, so don't work out a rate from them.
 
 | Program | README | Plan | Configurations | Hashes |
 |---|---|---|---|---|
+| ACM 1918 | [README](../fixtures/acm-1918/README.md) | [`intro.plan.json`](../fixtures/acm-1918/intro.plan.json) | [`voodoo3.conf`](../fixtures/acm-1918/voodoo3.conf) | [`files.json`](../fixtures/acm-1918/files.json) |
 | American McGee's Alice 1.0 | [README](../fixtures/american-mcgees-alice/README.md) | [`garden1.plan.json`](../fixtures/american-mcgees-alice/garden1.plan.json) | [`toadforce.conf`](../fixtures/american-mcgees-alice/toadforce.conf) | [`files.json`](../fixtures/american-mcgees-alice/files.json) |
-| Civilization II: Multiplayer Gold Edition 1.0 | [README](../fixtures/civilization-2-multiplayer-gold/README.md) | [`indeo.plan.json`](../fixtures/civilization-2-multiplayer-gold/indeo.plan.json), [`setup.plan.json`](../fixtures/civilization-2-multiplayer-gold/setup.plan.json) | [`voodoo3.conf`](../fixtures/civilization-2-multiplayer-gold/voodoo3.conf) | [`files.json`](../fixtures/civilization-2-multiplayer-gold/files.json) |
+| Civilization II: Multiplayer Gold Edition 1.0 | [README](../fixtures/civilization-2-multiplayer-gold/README.md) | [`indeo.plan.json`](../fixtures/civilization-2-multiplayer-gold/indeo.plan.json), [`intro.plan.json`](../fixtures/civilization-2-multiplayer-gold/intro.plan.json), [`setup.plan.json`](../fixtures/civilization-2-multiplayer-gold/setup.plan.json) | [`voodoo3.conf`](../fixtures/civilization-2-multiplayer-gold/voodoo3.conf) | [`files.json`](../fixtures/civilization-2-multiplayer-gold/files.json) |
 | Enemy Infestation (CD) | [README](../fixtures/enemy-infestation/README.md) | [`setup.plan.json`](../fixtures/enemy-infestation/setup.plan.json) | [`voodoo3.conf`](../fixtures/enemy-infestation/voodoo3.conf) | [`files.json`](../fixtures/enemy-infestation/files.json) |
 | Giants: Citizen Kabuto 1.4 | [README](../fixtures/giants-citizen-kabuto/README.md) | [`beach-inland.plan.json`](../fixtures/giants-citizen-kabuto/beach-inland.plan.json) | [`toadforce.conf`](../fixtures/giants-citizen-kabuto/toadforce.conf), [`voodoo3.conf`](../fixtures/giants-citizen-kabuto/voodoo3.conf) | [`files.json`](../fixtures/giants-citizen-kabuto/files.json) |
 | GLQuake 0.95 | [README](../fixtures/glquake/README.md) | [`timedemo.plan.json`](../fixtures/glquake/timedemo.plan.json) | [`toadforce.conf`](../fixtures/glquake/toadforce.conf) | [`files.json`](../fixtures/glquake/files.json) |

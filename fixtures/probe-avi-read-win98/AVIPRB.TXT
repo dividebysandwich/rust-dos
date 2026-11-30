@@ -1,0 +1,64 @@
+== AVIPRB on Windows 4.10 platform 1 build 2222
+structure 140 bytes
+AVIFIL32: C:\WINDOWS\SYSTEM\AVIFIL32.DLL, version 4.3.0.1998
+case 1 pcm16 mono, size 0
+  in the file: type 73647561 fccHandler 00000000 scale 1 rate 22050 start 0 length 5880 dwSampleSize 0
+  in the file: tag 0001 channels 1 block align 2 bits 16
+  info: 00000000 fccHandler 00000000 scale 1 rate 22050 dwStart 0 dwLength 5880 dwSampleSize 2
+  read start 0 samples 1: 00000000 bytes 2 samples 1 place 0 (of 1): 00 80 
+  read start 1 samples 1: 00000000 bytes 2 samples 1 place 2 (of 1): 01 80 
+  read start 1 samples 4: 00000000 bytes 8 samples 4 place 2 (of 1): 01 80 02 80 03 80 04 80 
+  read start 2 samples 1: 00000000 bytes 2 samples 1 place 4 (of 1): 02 80 
+  read start 3 samples 1: 00000000 bytes 2 samples 1 place 6 (of 1): 03 80 
+  read start 4 samples 1: 00000000 bytes 2 samples 1 place 8 (of 1): 04 80 
+  read start 1470 samples 1: 00000000 bytes 2 samples 1 place 2940 (of 1): 3E 8B 
+  read start 1469 samples 2: 00000000 bytes 4 samples 2 place 2938 (of 1): 3D 8B 3E 8B 
+case 2 pcm16 mono, size 2 (control)
+  in the file: type 73647561 fccHandler 00000000 scale 1 rate 22050 start 0 length 5880 dwSampleSize 2
+  in the file: tag 0001 channels 1 block align 2 bits 16
+  info: 00000000 fccHandler 00000000 scale 1 rate 22050 dwStart 0 dwLength 5880 dwSampleSize 2
+  read start 0 samples 1: 00000000 bytes 2 samples 1 place 0 (of 1): 00 80 
+  read start 1 samples 1: 00000000 bytes 2 samples 1 place 2 (of 1): 01 80 
+  read start 1 samples 4: 00000000 bytes 8 samples 4 place 2 (of 1): 01 80 02 80 03 80 04 80 
+  read start 2 samples 1: 00000000 bytes 2 samples 1 place 4 (of 1): 02 80 
+  read start 3 samples 1: 00000000 bytes 2 samples 1 place 6 (of 1): 03 80 
+  read start 4 samples 1: 00000000 bytes 2 samples 1 place 8 (of 1): 04 80 
+  read start 1470 samples 1: 00000000 bytes 2 samples 1 place 2940 (of 1): 3E 8B 
+  read start 1469 samples 2: 00000000 bytes 4 samples 2 place 2938 (of 1): 3D 8B 3E 8B 
+case 3 pcm16 mono, size 4 in the header
+  in the file: type 73647561 fccHandler 00000000 scale 1 rate 22050 start 0 length 5880 dwSampleSize 4
+  in the file: tag 0001 channels 1 block align 2 bits 16
+  info: 00000000 fccHandler 00000000 scale 1 rate 22050 dwStart 0 dwLength 5880 dwSampleSize 2
+  read start 0 samples 1: 00000000 bytes 2 samples 1 place 0 (of 1): 00 80 
+  read start 1 samples 1: 00000000 bytes 2 samples 1 place 2 (of 1): 01 80 
+  read start 1 samples 4: 00000000 bytes 8 samples 4 place 2 (of 1): 01 80 02 80 03 80 04 80 
+  read start 2 samples 1: 00000000 bytes 2 samples 1 place 4 (of 1): 02 80 
+  read start 3 samples 1: 00000000 bytes 2 samples 1 place 6 (of 1): 03 80 
+  read start 4 samples 1: 00000000 bytes 2 samples 1 place 8 (of 1): 04 80 
+  read start 1470 samples 1: 00000000 bytes 2 samples 1 place 2940 (of 1): 3E 8B 
+  read start 1469 samples 2: 00000000 bytes 4 samples 2 place 2938 (of 1): 3D 8B 3E 8B 
+case 4 mp3 header, block align 1152, size 0
+  in the file: type 73647561 fccHandler 00000000 scale 576 rate 22050 start 0 length 4 dwSampleSize 0
+  in the file: tag 0055 channels 1 block align 1152 bits 0
+  info: 00000000 fccHandler 00000000 scale 576 rate 22050 dwStart 0 dwLength 4 dwSampleSize 1152
+  read start 0 samples 1: 00000000 bytes 1152 samples 1 place 0 (of 1): 00 80 01 80 02 80 03 80 04 80 05 80 06 80 07 80 
+  read start 1 samples 1: 00000000 bytes 1152 samples 1 place 1152 (of 1): 40 84 41 84 42 84 43 84 44 84 45 84 46 84 47 84 
+  read start 1 samples 4: 00000000 bytes 4608 samples 4 place 1152 (of 1): 40 84 41 84 42 84 43 84 44 84 45 84 46 84 47 84 
+  read start 2 samples 1: 00000000 bytes 1152 samples 1 place 2940 (of 1): 3E 8B 3F 8B 40 8B 41 8B 42 8B 43 8B 44 8B 45 8B 
+  read start 3 samples 1: 00000000 bytes 1152 samples 1 place 4092 (of 1): 7E 8F 7F 8F 00 90 01 90 02 90 03 90 04 90 05 90 
+  read start 4 samples 1: 00000000 bytes 1152 samples 1 place 5880 (of 1): 7C 96 7D 96 7E 96 7F 96 00 97 01 97 02 97 03 97 
+  read start 2 samples 1: 00000000 bytes 1152 samples 1 place 2940 (of 1): 3E 8B 3F 8B 40 8B 41 8B 42 8B 43 8B 44 8B 45 8B 
+  read start 1 samples 2: 00000000 bytes 2304 samples 2 place 1152 (of 1): 40 84 41 84 42 84 43 84 44 84 45 84 46 84 47 84 
+case 5 mp3 header, block align 1, size 0
+  in the file: type 73647561 fccHandler 00000000 scale 576 rate 22050 start 0 length 4 dwSampleSize 0
+  in the file: tag 0055 channels 1 block align 1 bits 0
+  info: 00000000 fccHandler 00000000 scale 576 rate 22050 dwStart 0 dwLength 4 dwSampleSize 1
+  read start 0 samples 1: 00000000 bytes 1 samples 1 place 0 (of 46): 00 
+  read start 1 samples 1: 00000000 bytes 1 samples 1 place 1 (of 128): 80 
+  read start 1 samples 4: 00000000 bytes 4 samples 4 place 1 (of 1): 80 01 80 02 
+  read start 2 samples 1: 00000000 bytes 1 samples 1 place 2 (of 46): 01 
+  read start 3 samples 1: 00000000 bytes 1 samples 1 place 1 (of 128): 80 
+  read start 4 samples 1: 00000000 bytes 1 samples 1 place 4 (of 46): 02 
+  read start 2940 samples 1: 00000000 bytes 1 samples 1 place 124 (of 46): 3E 
+  read start 2939 samples 2: 00000000 bytes 2 samples 2 place 2939 (of 1): 8B 3E 
+== end

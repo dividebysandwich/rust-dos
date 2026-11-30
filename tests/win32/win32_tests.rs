@@ -15367,22 +15367,27 @@ fn get_window_text_of_another_threads_window_keeps_the_text() {
     assert_eq!(code, 3, "the checks that failed: {:02b}", !code & 3);
 }
 
+/// A RIFF chunk, padded to an even size.
+fn avi_chunk(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = id.to_vec();
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(data);
+    out.resize(out.len().next_multiple_of(2), 0);
+    out
+}
+
+/// A RIFF list of `parts`.
+fn avi_list(id: &[u8; 4], kind: &[u8; 4], parts: &[Vec<u8>]) -> Vec<u8> {
+    let mut data = kind.to_vec();
+    for p in parts {
+        data.extend_from_slice(p);
+    }
+    avi_chunk(id, &data)
+}
+
 /// An AVI file of two frames, 2 by 1 pixels of 24 bits, uncompressed.
 fn small_avi() -> Vec<u8> {
-    fn chunk(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
-        let mut out = id.to_vec();
-        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
-        out.extend_from_slice(data);
-        out.resize(out.len().next_multiple_of(2), 0);
-        out
-    }
-    fn list(id: &[u8; 4], kind: &[u8; 4], parts: &[Vec<u8>]) -> Vec<u8> {
-        let mut data = kind.to_vec();
-        for p in parts {
-            data.extend_from_slice(p);
-        }
-        chunk(id, &data)
-    }
+    use {avi_chunk as chunk, avi_list as list};
     let le = |values: &[u32]| -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() };
     // Period, rates, flags, frames, initial, streams, buffer, size.
     let avih = le(&[100_000, 0, 0, 0, 2, 0, 1, 8, 2, 1, 0, 0, 0, 0]);
@@ -15548,6 +15553,344 @@ fn avi_stream_open_from_file_gives_a_files_stream() {
         &[("T.EXE", program), ("T.AVI", small_avi())],
     );
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+/// "vids" and "auds", as AVIStreamOpenFromFile takes a stream's type.
+const VIDS: u32 = 0x7364_6976;
+const AUDS: u32 = 0x7364_7561;
+/// AVIERR_NODATA, AVIERR_BUFFERTOOSMALL and AVISTREAMREAD_CONVENIENT.
+const AVIERR_NODATA: i32 = 0x8004_4073_u32 as i32;
+const AVIERR_BUFFERTOOSMALL: i32 = 0x8004_4074_u32 as i32;
+const CONVENIENT: i32 = -1;
+
+/// An AVI file of one stream of type `kind`. `header` has its dwStart,
+/// dwSampleSize and dwLength. Its format is 16-bit PCM at 22050 Hz with
+/// blocks of `align` bytes, and `sizes` are its chunks'. Each byte of the
+/// data is its offset in it.
+fn one_stream_avi(kind: u32, header: [u32; 3], align: u32, sizes: &[usize]) -> Vec<u8> {
+    let le = |values: &[u32]| -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() };
+    let [start, size, length] = header;
+    let largest = sizes.iter().copied().max().unwrap_or(0) as u32;
+    let count = sizes.len() as u32;
+    let avih = le(&[66_667, 0, 0, 0, count, 0, 1, largest, 0, 0, 0, 0, 0, 0]);
+    // The fields are in `small_avi`'s order: 15 samples a second.
+    let strh = le(&[
+        kind, 0, 0, 0, 0, 1, 15, start, length, largest, 0, size, 0, 0,
+    ]);
+    // PCM and its channels, the rate, the bytes a second, and the block
+    // align with 16 bits.
+    let strf = le(&[
+        1 | ((align / 2) << 16),
+        22_050,
+        22_050 * align,
+        align | (16 << 16),
+    ]);
+    let streams = [avi_chunk(b"strh", &strh), avi_chunk(b"strf", &strf)];
+    let strl = avi_list(b"LIST", b"strl", &streams);
+    let hdrl = avi_list(b"LIST", b"hdrl", &[avi_chunk(b"avih", &avih), strl]);
+    let mut at = 0;
+    let mut chunks = Vec::new();
+    for &size in sizes {
+        let data: Vec<u8> = (at..at + size).map(|offset| offset as u8).collect();
+        chunks.push(avi_chunk(b"00wb", &data));
+        at += size;
+    }
+    let movi = avi_list(b"LIST", b"movi", &chunks);
+    avi_list(b"RIFF", b"AVI ", &[hdrl, movi])
+}
+
+/// Read from the stream of type `kind` in `avi` (`one_stream_avi`). Each
+/// of `reads`, 7 at most, has AVIStreamRead's start, samples and buffer
+/// size (0 for no buffer), and what it has to give: the result, the bytes
+/// and the samples, and the offset of its data. What was read has to
+/// start with the two bytes there and end with the right byte. Those
+/// between them aren't checked. If no bytes were read, the buffer's first
+/// two have to stay as they were. Panics with the reads that gave
+/// anything else.
+fn check_avi_reads(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]]) {
+    assert!(reads.len() <= 7);
+    let kernel32: &[&str] = &["ExitProcess"];
+    let avifil32: &[&str] = &["AVIFileInit", "AVIStreamOpenFromFileA", "AVIStreamRead"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("AVIFIL32.DLL", avifil32)];
+    let mut data = vec![0; 0x100];
+    data[..6].copy_from_slice(b"T.AVI\0");
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = avifil32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let (stream, bytes_at, samples_at) = (l.at(0x20), l.at(0x24), l.at(0x28));
+        let buffer = l.at(0x40);
+        a.xor(ebx, ebx)?;
+        a.call(f("AVIFileInit"))?;
+        push_args(a, &[stream as i32, l.at(0) as i32, kind as i32, 0, 0x20, 0])?;
+        a.call(f("AVIStreamOpenFromFileA"))?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 0)?;
+        for (i, &[start, samples, size, result, bytes, read, offset]) in reads.iter().enumerate() {
+            let to = if size == 0 { 0 } else { buffer as i32 };
+            let word = if size == 0 || bytes == 0 {
+                0xFFFF
+            } else {
+                ((offset + 1) << 8) | offset
+            };
+            let last = (size != 0 && bytes != 0).then(|| buffer + (bytes - 1) as u64);
+            a.mov(dword_ptr(buffer), -1)?;
+            if let Some(last) = last {
+                // Not what an earlier read left there.
+                a.mov(byte_ptr(last), -1)?;
+            }
+            let outs = [bytes_at as i32, samples_at as i32];
+            push_args(a, &[start, samples, to, size, outs[0], outs[1]])?;
+            a.push(dword_ptr(stream))?;
+            a.call(f("AVIStreamRead"))?;
+            // EAX becomes 0 if each value is the one it has to be.
+            a.xor(eax, result)?;
+            for (at, value) in [(bytes_at, bytes), (samples_at, read)] {
+                a.mov(ecx, dword_ptr(at))?;
+                a.xor(ecx, value)?;
+                a.or(eax, ecx)?;
+            }
+            a.movzx(ecx, word_ptr(buffer))?;
+            a.xor(ecx, word)?;
+            a.or(eax, ecx)?;
+            if let Some(last) = last {
+                a.movzx(ecx, byte_ptr(last))?;
+                a.xor(ecx, offset + bytes - 1)?;
+                a.or(eax, ecx)?;
+            }
+            bit_if_equal(a, 1 + i as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family(test, &[("T.EXE", program), ("T.AVI", avi)]);
+    assert_ne!(code & 1, 0, "{test}: the stream didn't open");
+    let wrong = (0..reads.len()).filter(|i| code & (2 << i) == 0);
+    let wrong: Vec<_> = wrong.map(|i| reads[i]).collect();
+    assert!(wrong.is_empty(), "{test}: these reads failed: {wrong:?}");
+}
+
+/// AVIStreamRead reads blocks of a stream whose dwLength counts chunks
+/// past that length, as Windows 11's AVIFIL32 does in files of that kind.
+/// Windows 98's does too in `fixtures/probe-avi-read-win98`, in two
+/// streams with an MP3 tag and a block align of 1 or 1152. That probe
+/// doesn't read at the end of the data. Block 0 is before the length's
+/// end, 8 at it and 20 past it. The others are across the length's end
+/// and at the end of the chunks.
+#[test]
+fn avi_stream_read_goes_past_a_length_in_chunks() {
+    let avi = one_stream_avi(AUDS, [0, 0, 8], 2, &[16; 8]);
+    let reads = [
+        [0, 1, 16, 0, 2, 1, 0],
+        [8, 1, 16, 0, 2, 1, 16],
+        [20, 1, 16, 0, 2, 1, 40],
+        [7, 4, 16, 0, 8, 4, 14],
+        [63, 1, 16, 0, 2, 1, 126],
+    ];
+    check_avi_reads("stream_read_length", AUDS, avi, &reads);
+}
+
+/// Chunks of 14 bytes have 3 blocks of 4, and 2 bytes left over. A read
+/// starts at a block of its chunk and runs on through the bytes left
+/// over, and part of a block at the end isn't counted. CONVENIENT is the
+/// rest of the chunk's blocks. Windows 11's AVIFIL32 has these starts,
+/// ends and counts for each dwSampleSize and dwLength tried there. Its
+/// error past the end is another one. The Windows 98 probe's one stream
+/// with bytes left over (a block align of 1152, a dwSampleSize of 0 and a
+/// dwLength of 4) starts and runs on in the same way. It has no reads at
+/// the end and none with CONVENIENT.
+#[test]
+fn avi_stream_read_starts_at_the_blocks_of_each_chunk() {
+    for (size, samples) in [(0, 28), (4, 28), (1, 112)] {
+        for length in [2, 8, samples] {
+            let avi = one_stream_avi(AUDS, [0, size, length], 4, &[14; 8]);
+            let reads = [
+                [3, 1, 16, 0, 4, 1, 14],
+                [0, 1000, 128, 0, 112, 28, 0],
+                [3, 1000, 128, 0, 98, 24, 14],
+                [1, CONVENIENT, 128, 0, 8, 2, 4],
+                [3, CONVENIENT, 9, 0, 8, 2, 14],
+                [23, 1, 16, 0, 4, 1, 106],
+                [24, 1, 16, AVIERR_NODATA, 0, 0, 0],
+            ];
+            let test = format!("stream_read_blocks_{size}_{length}");
+            check_avi_reads(&test, AUDS, avi, &reads);
+        }
+    }
+}
+
+/// A buffer takes whole blocks: one of 2 blocks and a byte takes 2, and
+/// one smaller than a block none. With no buffer, the answer is what was
+/// asked for, also near the end, and CONVENIENT's is the rest of the
+/// chunk's blocks. As on Windows 11, except for the error past the end.
+/// The Windows 98 probe has none of these reads: its buffer has room for
+/// each whole read.
+#[test]
+fn avi_stream_read_gives_the_blocks_that_fit() {
+    let avi = one_stream_avi(AUDS, [0, 0, 8], 4, &[14; 8]);
+    let reads = [
+        [0, 3, 9, 0, 8, 2, 0],
+        [0, 1, 3, 0, 0, 0, 0],
+        [4, CONVENIENT, 3, 0, 0, 0, 0],
+        [23, 3, 0, 0, 12, 3, 0],
+        [4, CONVENIENT, 0, 0, 8, 2, 0],
+        [24, 3, 0, AVIERR_NODATA, 0, 0, 0],
+    ];
+    check_avi_reads("stream_read_buffers", AUDS, avi, &reads);
+}
+
+/// A last chunk smaller than a block is one sample, given whole or not at
+/// all to a read that starts there. A read that runs on into it and takes
+/// its last byte counts its part of a block too, and the next sample is
+/// past the end. This rule is our own: Windows 11's AVIFIL32 never gives
+/// that chunk, and the Windows 98 probe has no such chunk.
+#[test]
+fn avi_stream_read_gives_a_short_last_chunk() {
+    let avi = one_stream_avi(AUDS, [0, 0, 4], 4, &[12, 12, 12, 3]);
+    let reads = [
+        [0, 1000, 128, 0, 39, 10, 0],
+        [8, 2, 8, 0, 7, 2, 32],
+        [6, CONVENIENT, 16, 0, 12, 3, 24],
+        [9, CONVENIENT, 3, 0, 3, 1, 36],
+        [9, 1, 2, AVIERR_BUFFERTOOSMALL, 0, 0, 0],
+        [9, 5, 0, 0, 3, 1, 0],
+        [10, 1, 16, AVIERR_NODATA, 0, 0, 0],
+    ];
+    check_avi_reads("stream_read_short_last", AUDS, avi, &reads);
+}
+
+/// A stream is read by its header if a chunk before the last one is
+/// smaller than a block, if a chunk is empty, or if its only chunk is
+/// smaller than a block: a chunk is a sample if dwSampleSize is 0, and
+/// reads end at dwLength. Windows 11's AVIFIL32 gave no data where every
+/// chunk was smaller than a block. In the two mixes of sizes tried there,
+/// one for each block align, it gave none at the first sample after a
+/// small chunk. Empty chunks weren't tried. The Windows 98 probe has no
+/// empty chunks and none smaller than a block.
+#[test]
+fn avi_stream_read_keeps_to_the_header_with_small_chunks() {
+    let small = one_stream_avi(AUDS, [0, 0, 6], 4, &[3; 6]);
+    let reads = [
+        [0, 1, 16, 0, 3, 1, 0],
+        [5, CONVENIENT, 16, 0, 3, 1, 15],
+        [5, 1, 2, AVIERR_BUFFERTOOSMALL, 0, 0, 0],
+        [5, 1, 0, 0, 3, 1, 0],
+        [6, 1, 16, 0, 0, 0, 0],
+        [7, 1, 16, AVIERR_NODATA, 0, 0, 0],
+    ];
+    check_avi_reads("stream_read_small", AUDS, small, &reads);
+    // Samples of 4 bytes, straight on across the chunks, 3 in dwLength.
+    let sized = one_stream_avi(AUDS, [0, 4, 3], 4, &[3; 6]);
+    let reads = [
+        [1, 1, 16, 0, 4, 1, 4],
+        [2, 4, 16, 0, 4, 1, 8],
+        [0, 2, 7, AVIERR_BUFFERTOOSMALL, 7, 1, 0],
+        [3, 1, 16, 0, 0, 0, 0],
+        [4, 1, 16, AVIERR_NODATA, 0, 0, 0],
+    ];
+    check_avi_reads("stream_read_small_sized", AUDS, sized, &reads);
+    let mixed = one_stream_avi(AUDS, [0, 0, 6], 4, &[3, 4, 14, 6, 2, 12]);
+    let reads = [
+        [0, 1, 16, 0, 3, 1, 0],
+        [2, 1, 16, 0, 14, 1, 7],
+        [5, 1, 16, 0, 12, 1, 29],
+    ];
+    check_avi_reads("stream_read_mixed", AUDS, mixed, &reads);
+    let one = one_stream_avi(AUDS, [0, 0, 1], 4, &[3]);
+    let reads = [[0, 1, 16, 0, 3, 1, 0]];
+    check_avi_reads("stream_read_one_small", AUDS, one, &reads);
+    let empty = one_stream_avi(AUDS, [0, 0, 3], 4, &[12, 0, 12]);
+    let reads = [[2, 1, 16, 0, 12, 1, 12]];
+    check_avi_reads("stream_read_empty", AUDS, empty, &reads);
+}
+
+/// A video stream with samples of fixed size ends at its dwLength.
+#[test]
+fn avi_stream_read_of_video_ends_at_the_length() {
+    let avi = one_stream_avi(VIDS, [0, 2, 2], 2, &[16; 2]);
+    let reads = [
+        [1, 4, 16, 0, 2, 1, 2],
+        [3, 1, 16, AVIERR_NODATA, 0, 0, 0],
+    ];
+    check_avi_reads("stream_read_video", VIDS, avi, &reads);
+}
+
+/// Reads count from dwStart, and those far outside the stream give no
+/// data. A position is a LONG, and AVIStreamStart gives dwStart as one,
+/// so a bad file's can be negative: the reads count from there too. No
+/// result shows what Windows does there.
+#[test]
+fn avi_stream_read_counts_from_the_streams_start() {
+    let avi = one_stream_avi(AUDS, [3, 0, 8], 2, &[16; 8]);
+    let reads = [
+        [2, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [3, 1, 16, 0, 2, 1, 0],
+        [23, 1, 16, 0, 2, 1, 40],
+    ];
+    check_avi_reads("stream_read_start", AUDS, avi, &reads);
+    let first = -16i32 as u32;
+    let avi = one_stream_avi(AUDS, [first, 0, 8], 2, &[16; 8]);
+    let reads = [
+        [-16, 1, 16, 0, 2, 1, 0],
+        [0, 1, 16, 0, 2, 1, 32],
+        [-17, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [i32::MAX, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [i32::MIN, 1, 16, AVIERR_NODATA, 0, 0, 0],
+    ];
+    check_avi_reads("stream_read_bad_start", AUDS, avi, &reads);
+    // Read by its header: 0 is sample 16, past the length of 6.
+    let avi = one_stream_avi(AUDS, [first, 0, 6], 4, &[3; 6]);
+    let reads = [[-16, 1, 16, 0, 3, 1, 0], [0, 1, 16, 0, 0, 0, 0]];
+    check_avi_reads("stream_read_bad_start_small", AUDS, avi, &reads);
+}
+
+/// AVIStreamInfo's dwSampleSize is the block align in a stream read by
+/// blocks, whatever its header has, and its dwLength is the header's, as
+/// on Windows 11. Windows 98's AVIFIL32 gives the same in its probe's
+/// five streams, and none of them has a block align of 4. A stream with
+/// small chunks keeps its header's dwSampleSize, as it's read by that.
+/// Windows 11 gives the block align there too. The Windows 98 probe has
+/// no such stream.
+#[test]
+fn avi_stream_info_gives_the_sample_size_of_the_reads() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let avifil32: &[&str] = &["AVIFileInit", "AVIStreamOpenFromFileA", "AVIStreamInfoA"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("AVIFIL32.DLL", avifil32)];
+    let mut data = vec![0; 0x100];
+    data[..6].copy_from_slice(b"T.AVI\0");
+    for (size, chunk, sample) in [(0, 14, 4), (4, 14, 4), (1, 14, 4), (0, 3, 0), (1, 3, 1)] {
+        let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+            let f = |name: &str| {
+                let index = avifil32.iter().position(|n| *n == name).unwrap();
+                l.import(kernel32.len() + index)
+            };
+            let (stream, info) = (l.at(0x20), l.at(0x40));
+            a.xor(ebx, ebx)?;
+            a.call(f("AVIFileInit"))?;
+            push_args(a, &[stream as i32, l.at(0) as i32, AUDS as i32, 0, 0x20, 0])?;
+            a.call(f("AVIStreamOpenFromFileA"))?;
+            // An AVISTREAMINFOA has 140 bytes.
+            push_args(a, &[info as i32, 140])?;
+            a.push(dword_ptr(stream))?;
+            a.call(f("AVIStreamInfoA"))?;
+            a.test(eax, eax)?;
+            bit_if_equal(a, 0)?;
+            // dwLength and dwSampleSize.
+            a.cmp(dword_ptr(info + 32), 8)?;
+            bit_if_equal(a, 1)?;
+            a.cmp(dword_ptr(info + 48), sample)?;
+            bit_if_equal(a, 2)?;
+            a.push(ebx)?;
+            a.call(l.import(0))?;
+            a.int3()
+        });
+        let avi = one_stream_avi(AUDS, [0, size, 8], 4, &[chunk; 8]);
+        let test = format!("stream_info_{size}_{chunk}");
+        let code = run_family(&test, &[("T.EXE", program), ("T.AVI", avi)]);
+        assert_eq!(code, 7, "{test}: the checks that failed: {:03b}", !code & 7);
+    }
 }
 
 /// A BITMAPINFOHEADER of `bits` bits a pixel, its image size unset.
