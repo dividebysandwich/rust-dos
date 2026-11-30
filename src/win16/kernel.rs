@@ -1010,8 +1010,9 @@ fn set_error_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(old as u32)
 }
 
-/// SetHandleCount(count): the task's handle table grows to `count`
-/// handles (dos.rs).
+/// SetHandleCount(count): the task's handle table grows to room for
+/// `count` handles, at most 255, as DOS's memory allows. The handles it
+/// has room for afterwards (dos.rs).
 fn set_handle_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(dos::set_handle_count(cpu, args[0] as u16) as u32)
 }

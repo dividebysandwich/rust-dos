@@ -398,3 +398,55 @@ fn set_handle_count_keeps_the_files_a_task_has_open() {
     let (exit, log) = run_with_data("set_handle_count_255", &code);
     assert_eq!(exit, 1, "{log}");
 }
+
+#[test]
+fn set_handle_count_grows_a_grown_table_again() {
+    // A second SetHandleCount that asks for more than the first moves
+    // the handles from the table the first made to a new one. The task
+    // opens 15 files, calls SetHandleCount(30), opens 10 more, calls
+    // SetHandleCount(40), opens one more, and reads a byte with handle
+    // 25, which only the first larger table had. It ends with 1 when
+    // that read DATA.TXT's "Z", 2 when one of the first 15 opens failed,
+    // 3 when a SetHandleCount returned another count, 4 when a later open
+    // failed, 5 when the read failed, and 6 when it read something else.
+    let mut code = Code::new();
+    let (first, name_15) = open_data(&mut code, 15, 2);
+    code.push(30).call("KERNEL", SET_HANDLE_COUNT).emit(&[
+        0x3D, 0x1E, 0x00, // cmp ax,30
+        0xB0, 0x03, // mov al,3
+    ]);
+    let mut ends = vec![first, jump(&mut code, 0x75)]; // jne end
+    let (more, name_25) = open_data(&mut code, 10, 4);
+    ends.push(more);
+    code.push(40).call("KERNEL", SET_HANDLE_COUNT).emit(&[
+        0x3D, 0x28, 0x00, // cmp ax,40
+        0xB0, 0x03, // mov al,3
+    ]);
+    ends.push(jump(&mut code, 0x75)); // jne end
+    let (last, name_26) = open_data(&mut code, 1, 4);
+    ends.push(last);
+    code.emit(&[
+        0x6A, 0x00, // push 0
+        0x16, 0x1F, // push ss; pop ds
+        0x8B, 0xD4, // mov dx,sp
+        0xBB, 0x19, 0x00, // mov bx,25
+        0xB9, 0x01, 0x00, // mov cx,1
+        0xB4, 0x3F, // mov ah,3Fh
+        0xCD, 0x21, // int 21h
+        0x59, // pop cx
+        0xB0, 0x05, // mov al,5
+    ]);
+    ends.push(jump(&mut code, 0x72)); // jc end
+    code.emit(&[
+        0xB0, 0x06, // mov al,6
+        0x80, 0xF9, 0x5A, // cmp cl,'Z'
+    ]);
+    ends.push(jump(&mut code, 0x75)); // jne end
+    code.emit(&[0xB0, 0x01]); // mov al,1
+    land(&mut code, &ends);
+    code.exit_al();
+    string_at(&mut code, b"C:\\DATA.TXT\0", &[name_15, name_25, name_26]);
+
+    let (exit, log) = run_with_data("set_handle_count_twice", &code);
+    assert_eq!(exit, 1, "{log}");
+}
