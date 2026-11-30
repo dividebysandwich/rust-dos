@@ -481,6 +481,8 @@ add or change a scene, its runner, a probe, a list of scenes or another
 file of evidence. It says where each file goes and has the formats and
 the checks before a push. These rules always apply:
 
+- Play a scene with `fixtures/run.py` and compare two runs with
+  `fixtures/compare.py`. Read each one's `--help` first.
 - Committed test resources and evidence hold only what we wrote, hashes,
   counts, and our own probes' results. Never commit the files of
   programs that aren't ours, Windows or drivers, or what those programs
