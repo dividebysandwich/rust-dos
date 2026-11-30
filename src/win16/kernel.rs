@@ -5,7 +5,7 @@
 use super::builtin::{Api16, Def, cdecl, register, rust, value, win32};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
 use super::{Frame, dos, dpmi, global, ldt, local, module, resource, task};
-use crate::cpu::{Cpu, Seg};
+use crate::cpu::{ATTR_DB, Cpu, Seg};
 use crate::disk::LASTDRIVE;
 use crate::dpmi::Context;
 use crate::win32::advapi32;
@@ -323,6 +323,8 @@ static APIS: &[Api16] = &[
     rust("GetVDMPointer32W", 516, "lw", get_vdm_pointer32w),
     register("CallProc32W", 517, call_proc32w),
     cdecl("_CallProcEx32W", 518, "lll", call_proc_ex32w),
+    rust("SwitchStackTo", 108, "www", switch_stack_to),
+    rust("SwitchStackBack", 109, "", switch_stack_back),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
@@ -1141,6 +1143,207 @@ fn throw(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     ctx.seg[Seg::DS as usize] = words[6];
     ctx.seg[Seg::SS as usize] = words[8];
     thunk::set_ax(&mut ctx, value);
+    crate::win32::system::load_context(cpu, &ctx);
+    None
+}
+
+/// The linear address of the `len` bytes at `offset` of the segment
+/// `sel`, for SwitchStackTo and SwitchStackBack. None unless they are
+/// inside it, and it's an ordinary stack segment: present, at level 3,
+/// writable data that doesn't expand down, and 16-bit. That check is our
+/// own rule, and Windows may do something else.
+fn stack_range(cpu: &Cpu, sel: u16, offset: u32, len: u32) -> Option<u32> {
+    let (base, limit, attr) = super::selector_base(cpu, sel)?;
+    let ordinary = attr & 0xFE == 0xF2 && attr & ATTR_DB == 0;
+    let size = (limit as u64 + 1).min(0x1_0000);
+    (ordinary && offset as u64 + len as u64 <= size).then(|| base.wrapping_add(offset))
+}
+
+/// The memory that SwitchStackTo reads and writes, by linear address.
+struct StackSwitch {
+    /// The old stack's return address and arguments, 10 bytes. The last
+    /// word, the segment argument's, gets BP.
+    frame: u32,
+    /// The new segment's first 16 bytes.
+    head: u32,
+    /// Where the copied bytes come from and go to. A word of 0 follows
+    /// them.
+    copy: Option<(u32, u32)>,
+}
+
+/// SwitchStackTo(segment, pointer, top): the stack goes on in `segment`,
+/// below `pointer`. The caller's SP, without the arguments, is `s` here.
+///
+/// On one copy of Windows 98 (tests/win16/data/switch-stack), BP goes to
+/// s - 2. The segment gets s - 2 at offset 2, the old SS at 4, `top` at
+/// 0Ah, and `pointer` at 0Ch and 0Eh. The old stack from s to BP - 2 goes
+/// to the same distances below `pointer`, with a 0 in place of the word at
+/// BP - 2. BP is `pointer` then, and SP is BP - s below it. The registers
+/// and the memory below SP that Windows also changes stay as they are.
+///
+/// The rest are our own rules, and Windows may do something else:
+/// - With BP at or below `s`, or a copy that would reach the segment's
+///   first 16 bytes, nothing is copied, and SP is `pointer`.
+/// - When a range isn't there (`stack_range`), nothing is written, BP
+///   stays, and SS:SP is segment:pointer.
+fn switch_stack_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (segment, pointer, top) = (args[0] as u16, args[1] as u16, args[2] as u16);
+    let mut ctx = Context::of(cpu);
+    let old = ctx.seg[Seg::SS as usize];
+    let sp = ctx.gpr[ESP] & 0xFFFF;
+    let bp = ctx.gpr[EBP] as u16;
+    // Up to 1_0000h.
+    let s = sp + 10;
+    // Through SS as it is loaded, as the arguments were read.
+    let stack = cpu.seg_cache(Seg::SS).base;
+    let ip = cpu.bus.guest_read_16(stack.wrapping_add(sp));
+    let cs_at = stack.wrapping_add((sp + 2) & 0xFFFF);
+    let cs = cpu.bus.guest_read_16(cs_at);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    ctx.eip = ip as u32;
+    ctx.seg[Seg::CS as usize] = cs;
+    ctx.seg[Seg::SS as usize] = segment;
+
+    // BP - s, and the size of the copy with its 0 word.
+    let length = (bp as u32).checked_sub(s).filter(|&length| length != 0);
+    let copied = length
+        .map(|length| (length, length.max(2)))
+        .filter(|&(_, size)| size + 0x10 <= pointer as u32);
+    let Some(to) = stack_switch(cpu, (old, sp), (segment, pointer), copied) else {
+        cpu.bus.log_string(&format!(
+            "[W16] SwitchStackTo({:04X}, {:04X}, {:04X}) from {:04X}:{:04X}, BP {:04X}: \
+             a range it needs isn't there, so it changes only SS:SP",
+            segment, pointer, top, old, s, bp
+        ));
+        thunk::set_sp(&mut ctx, pointer);
+        crate::win32::system::load_context(cpu, &ctx);
+        return None;
+    };
+
+    // Everything is read before anything is written, as the two stacks can
+    // overlap. All the pages have to be there first, so that a page fault
+    // finds nothing written when the call runs again.
+    let mut bytes = Vec::new();
+    if let (Some((_, size)), Some((from, _))) = (copied, to.copy) {
+        bytes.resize(size as usize - 2, 0);
+        cpu.bus.guest_read_bytes(from, &mut bytes);
+        bytes.extend([0, 0]);
+    }
+    let there = cpu.bus.guest_probe(to.frame, 10, true)
+        && cpu.bus.guest_probe(to.head, 0x10, true)
+        && to
+            .copy
+            .is_none_or(|(_, at)| cpu.bus.guest_probe(at, bytes.len(), true));
+    if !there {
+        return None;
+    }
+
+    let saved = (s - 2) as u16;
+    if let Some((_, at)) = to.copy {
+        cpu.bus.guest_write_bytes(at, &bytes);
+    }
+    for (at, word) in [
+        (0x02, saved),
+        (0x04, old),
+        (0x0A, top),
+        (0x0C, pointer),
+        (0x0E, pointer),
+    ] {
+        cpu.bus.guest_write_16(to.head.wrapping_add(at), word);
+    }
+    // A probe can send out a page that an earlier one brought in. BP goes
+    // over the segment argument, so it's written last: until then, a call
+    // that runs again finds its arguments, unless the stacks overlap.
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    cpu.bus.guest_write_16(to.frame.wrapping_add(8), bp);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+
+    let length = copied.map_or(0, |(length, _)| length as u16);
+    thunk::set_sp(&mut ctx, pointer - length);
+    ctx.gpr[EBP] = ctx.gpr[EBP] & 0xFFFF_0000 | pointer as u32;
+    crate::win32::system::load_context(cpu, &ctx);
+    None
+}
+
+/// SwitchStackTo's memory, from the old SS:SP with the return address
+/// there, the new segment and pointer, and BP - s with the size of the
+/// copy. None if any of it isn't there.
+fn stack_switch(
+    cpu: &Cpu,
+    (old, sp): (u16, u32),
+    (segment, pointer): (u16, u16),
+    copied: Option<(u32, u32)>,
+) -> Option<StackSwitch> {
+    let copy = match copied {
+        Some((_, size)) => Some((
+            stack_range(cpu, old, sp + 10, size - 2)?,
+            stack_range(cpu, segment, pointer as u32 - size, size)?,
+        )),
+        None => None,
+    };
+    Some(StackSwitch {
+        frame: stack_range(cpu, old, sp, 10)?,
+        head: stack_range(cpu, segment, 0, 0x10)?,
+        copy,
+    })
+}
+
+/// SwitchStackBack(): back to the stack SwitchStackTo left, with its BP.
+/// AX and DX stay, and the words at offsets 2 and 4 of the segment that is
+/// left become 0, as on one copy of Windows 98
+/// (tests/win16/data/switch-stack).
+///
+/// That the old stack comes from those two words, and BP from that stack,
+/// is an inference: it fits the probe, which doesn't prove it. Our own rule
+/// is that without a stack there (`stack_range`), it only returns. A valid
+/// selector that something else left at offset 4 is taken for a switch's.
+fn switch_stack_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let mut ctx = Context::of(cpu);
+    let ss = ctx.seg[Seg::SS as usize];
+    let sp = ctx.gpr[ESP] & 0xFFFF;
+    let frame = stack_range(cpu, ss, sp, 4);
+    let head = stack_range(cpu, ss, 0, 6);
+    let (Some(frame), Some(head)) = (frame, head) else {
+        cpu.bus.log_string(&format!(
+            "[W16] SwitchStackBack at {:04X}:{:04X}: not on a stack it knows, so it only returns",
+            ss, sp
+        ));
+        return None;
+    };
+    let place = head.wrapping_add(2);
+    let saved = cpu.bus.guest_read_16(place);
+    let old = cpu.bus.guest_read_16(place.wrapping_add(2));
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    let Some(bp_at) = stack_range(cpu, old, saved as u32, 2) else {
+        cpu.bus.log_string(&format!(
+            "[W16] SwitchStackBack at {:04X}:{:04X}: no stack at {:04X}:{:04X}, so it only returns",
+            ss, sp, old, saved
+        ));
+        return None;
+    };
+    let bp = cpu.bus.guest_read_16(bp_at);
+    let ip = cpu.bus.guest_read_16(frame);
+    let cs = cpu.bus.guest_read_16(frame.wrapping_add(2));
+    if !cpu.bus.guest_probe(place, 4, true) {
+        return None;
+    }
+    cpu.bus.guest_write_32(place, 0);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    ctx.eip = ip as u32;
+    ctx.seg[Seg::CS as usize] = cs;
+    ctx.seg[Seg::SS as usize] = old;
+    thunk::set_sp(&mut ctx, saved.wrapping_add(2));
+    ctx.gpr[EBP] = ctx.gpr[EBP] & 0xFFFF_0000 | bp as u32;
     crate::win32::system::load_context(cpu, &ctx);
     None
 }
