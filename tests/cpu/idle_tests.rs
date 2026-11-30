@@ -64,9 +64,18 @@ fn assemble(body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>) -> Vec<u
 /// that doesn't (on the interpreter), pressing a key before batch
 /// `KEY_AT`. Returns what the skipping one skipped.
 fn compare(test: &str, body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>) -> IdleStats {
+    compare_on(test, CoreMode::Dynamic, body)
+}
+
+/// As `compare`, with the machine that skips on `core`.
+fn compare_on(
+    test: &str,
+    core: CoreMode,
+    body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+) -> IdleStats {
     let code = assemble(body);
     let mut a = machine(test, "a", &code, CoreMode::Normal, false);
-    let mut b = machine(test, "b", &code, CoreMode::Dynamic, true);
+    let mut b = machine(test, "b", &code, core, true);
     let key = rust_dos::keyboard::lookup("a").unwrap();
     let press = |n: usize, cpu: &mut Cpu| {
         let k: PcKey = key;
@@ -368,53 +377,190 @@ fn zeros_to_mark(a: &mut CodeAssembler) -> Result<(), IcedError> {
     a.mov(word_ptr(DATA + 2), TABLE as u32)
 }
 
+/// A loop that polls the keyboard and moves the pointer in `DATA + 2` on
+/// in each pass. `look` clears ZF where the loop has come to its end:
+/// the loop then counts that in `DATA + 4` and starts again. What it
+/// leaves in AX, BX, CX and SI is cleared in each pass. It runs with the
+/// machine that skips on each core, and returns what each skipped.
+fn walk(
+    test: &str,
+    look: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+) -> [IdleStats; 2] {
+    let body = |a: &mut CodeAssembler| {
+        let (mut wait, mut on) = (a.create_label(), a.create_label());
+        zeros_to_mark(a)?;
+        a.set_label(&mut wait)?;
+        a.inc(word_ptr(DATA + 2))?;
+        look(a)?;
+        a.jz(on)?;
+        a.inc(word_ptr(DATA + 4))?;
+        a.mov(word_ptr(DATA + 2), TABLE as u32)?;
+        a.set_label(&mut on)?;
+        a.xor(bx, bx)?;
+        a.xor(cx, cx)?;
+        a.xor(si, si)?;
+        a.xor(ax, ax)?;
+        a.mov(ah, 1)?;
+        a.int(0x16)?;
+        a.jz(wait)?;
+        finish(a)
+    };
+    [
+        compare_on(&format!("{test}_dynamic"), CoreMode::Dynamic, body),
+        compare_on(&format!("{test}_normal"), CoreMode::Normal, body),
+    ]
+}
+
+/// `walk`, which must not be skipped on either core.
+fn walk_runs(test: &str, look: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>) {
+    for stats in walk(test, look) {
+        assert_eq!(stats.proofs, 0, "{:?}", stats);
+    }
+}
+
+/// `walk`, which must be skipped on both cores.
+fn walk_skips(test: &str, look: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>) {
+    for stats in walk(test, look) {
+        assert!(stats.proofs > 0 && stats.skipped > 0, "{:?}", stats);
+    }
+}
+
 #[test]
 fn a_count_that_is_the_address_of_a_load_over_it_is_not_skipped() {
     // As Civilization II finds the end of a string (#2446): the count is
     // a pointer, and the load through it replaces the register it was in.
-    let stats = compare("count_address", |a| {
-        let (mut wait, mut zero) = (a.create_label(), a.create_label());
-        zeros_to_mark(a)?;
-        a.set_label(&mut wait)?;
-        a.inc(word_ptr(DATA + 2))?;
+    walk_runs("count_address", |a| {
         a.mov(bx, word_ptr(DATA + 2))?;
         a.movsx(bx, byte_ptr(bx))?;
-        a.test(bx, bx)?;
-        a.jz(zero)?;
-        a.inc(word_ptr(DATA + 4))?;
-        a.mov(word_ptr(DATA + 2), TABLE as u32)?;
-        a.set_label(&mut zero)?;
-        a.xor(bx, bx)?;
-        a.mov(ah, 1)?;
-        a.int(0x16)?;
-        a.jz(wait)?;
-        finish(a)
+        a.test(bx, bx)
     });
-    assert_eq!(stats.proofs, 0, "{:?}", stats);
+}
+
+#[test]
+fn a_count_that_a_mov_replaces_with_what_it_points_at_is_not_skipped() {
+    // As above, with an instruction the model knows.
+    walk_runs("count_address_mov", |a| {
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.mov(bx, word_ptr(bx))?;
+        a.test(bx, bx)
+    });
+}
+
+#[test]
+fn a_count_in_part_of_an_address_is_not_skipped() {
+    // The count is in BL alone. The load replaces it and leaves BH.
+    walk_runs("count_address_low", |a| {
+        a.mov(bx, TABLE as u32)?;
+        a.mov(byte_ptr(TABLE + 0x80), 1u32)?;
+        a.mov(bl, byte_ptr(DATA + 2))?;
+        a.mov(bl, byte_ptr(bx))?;
+        a.test(bl, bl)
+    });
+}
+
+#[test]
+fn a_count_in_a_32_bit_address_is_not_skipped() {
+    walk_runs("count_address_32", |a| {
+        a.xor(eax, eax)?;
+        a.mov(ax, word_ptr(DATA + 2))?;
+        a.movzx(eax, byte_ptr(eax))?;
+        a.test(al, al)
+    });
+}
+
+#[test]
+fn a_count_that_an_lea_moves_on_over_itself_is_not_skipped() {
+    walk_runs("count_address_lea", |a| {
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.lea(bx, word_ptr(bx + 1))?;
+        a.mov(al, byte_ptr(bx))?;
+        a.test(al, al)
+    });
 }
 
 #[test]
 fn a_count_compared_with_what_it_points_at_is_not_skipped() {
-    // The register is an operand of the CMP, which the proof follows, and
-    // the address of the other one.
-    let stats = compare("count_operand_address", |a| {
-        let (mut wait, mut zero) = (a.create_label(), a.create_label());
-        zeros_to_mark(a)?;
-        a.set_label(&mut wait)?;
-        a.inc(word_ptr(DATA + 2))?;
+    // BX is an operand of the CMP, which the model follows, and the
+    // address of the other one. Only the word of ones is above it.
+    walk_runs("count_operand_address", |a| {
+        let mut end = a.create_label();
+        a.mov(cx, 0)?;
         a.mov(bx, word_ptr(DATA + 2))?;
         a.cmp(bx, word_ptr(bx))?;
-        a.jae(zero)?;
-        a.inc(word_ptr(DATA + 4))?;
-        a.mov(word_ptr(DATA + 2), TABLE as u32)?;
-        a.set_label(&mut zero)?;
-        a.xor(bx, bx)?;
-        a.mov(ah, 1)?;
-        a.int(0x16)?;
-        a.jz(wait)?;
-        finish(a)
+        a.jae(end)?;
+        a.mov(cx, 1)?;
+        a.set_label(&mut end)?;
+        a.test(cx, cx)
     });
-    assert_eq!(stats.proofs, 0, "{:?}", stats);
+}
+
+#[test]
+fn a_count_that_xlat_looks_up_is_not_skipped() {
+    walk_runs("count_xlat", |a| {
+        a.mov(bx, TABLE as u32)?;
+        a.mov(byte_ptr(TABLE + 0x80), 1u32)?;
+        a.mov(al, byte_ptr(DATA + 2))?;
+        a.db(&[0xD7])?; // xlat
+        a.test(al, al)
+    });
+}
+
+#[test]
+fn a_count_a_string_load_reads_from_is_not_skipped() {
+    walk_runs("count_lods", |a| {
+        a.mov(si, word_ptr(DATA + 2))?;
+        a.lodsb()?;
+        a.test(al, al)
+    });
+}
+
+#[test]
+fn a_bit_test_that_reaches_a_count_past_its_operand_is_not_skipped() {
+    // Bit 26 from DATA is bit 10 of the count in DATA + 2, which is clear
+    // in TABLE's address.
+    walk_runs("count_bit", |a| {
+        a.mov(cx, 26)?;
+        a.bt(word_ptr(DATA), cx)?;
+        a.mov(cx, 0)?;
+        a.rcl(cx, 1)?;
+        a.test(cx, cx)
+    });
+}
+
+#[test]
+fn a_count_compared_beside_a_load_it_does_not_address_is_skipped() {
+    // The load over its own address register reads the same byte in each
+    // pass.
+    walk_skips("count_beside_load", |a| {
+        a.mov(bx, TABLE as u32)?;
+        a.movsx(bx, byte_ptr(bx))?;
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.mov(cx, 0)?;
+        a.cmp(bx, MARK as i32)?;
+        a.rcl(cx, 1)?;
+        a.xor(cx, 1)?;
+        a.test(cx, cx)
+    });
+}
+
+#[test]
+fn a_count_masked_and_compared_is_skipped() {
+    walk_skips("count_masked", |a| {
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.and(bx, 0x0800)?;
+        a.test(bx, bx)
+    });
+}
+
+#[test]
+fn a_bit_test_of_its_own_operand_beside_a_count_is_skipped() {
+    walk_skips("count_beside_bit", |a| {
+        a.mov(cx, 3)?;
+        a.bt(word_ptr(TABLE), cx)?;
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.and(bx, 0x0800)?;
+        a.test(bx, bx)
+    });
 }
 
 #[test]
@@ -852,6 +998,41 @@ fn a_delay_on_the_pit_count_is_skipped() {
         a.int(0x21)
     });
     assert!(stats.skipped > LIMITER_SKIPS, "{:?}", stats);
+}
+
+#[test]
+fn a_bit_test_that_reaches_a_pit_count_past_its_operand_is_not_skipped() {
+    // The delay above, until bit 13 of the counts gone is set: bit 29
+    // from DATA, where they are in DATA + 2.
+    let stats = compare("pit_bit", |a| {
+        let (mut delay, mut wait) = (a.create_label(), a.create_label());
+        pit(a, 0)?;
+        a.mov(si, 29)?;
+        a.mov(cx, 100)?;
+        a.set_label(&mut delay)?;
+        a.xor(al, al)?;
+        a.out(0x43, al)?;
+        a.in_(al, 0x40)?;
+        a.mov(bl, al)?;
+        a.in_(al, 0x40)?;
+        a.mov(bh, al)?;
+        a.set_label(&mut wait)?;
+        a.xor(al, al)?;
+        a.out(0x43, al)?;
+        a.in_(al, 0x40)?;
+        a.mov(dl, al)?;
+        a.in_(al, 0x40)?;
+        a.mov(dh, al)?;
+        a.mov(ax, bx)?;
+        a.sub(ax, dx)?;
+        a.mov(word_ptr(DATA + 2), ax)?;
+        a.bt(word_ptr(DATA), si)?;
+        a.jnc(wait)?;
+        a.loop_(delay)?;
+        a.mov(ax, 0x4C00)?;
+        a.int(0x21)
+    });
+    assert_eq!(stats.proofs, 0, "{:?}", stats);
 }
 
 #[test]
