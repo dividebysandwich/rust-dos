@@ -1,11 +1,13 @@
-//! The filter mapper (CLSID_FilterMapper2, IFilterMapper2), which keeps
-//! the registry's list of DirectShow filters by category. A DLL that
-//! holds filters registers them through it from its DllRegisterServer:
-//! DirectShow's base classes (`AMovieDllRegisterServer2`) make the
-//! mapper and call RegisterFilter for each of their filters. The Indeo
-//! 5 codec, IR50_32.DLL, does this when a setup self-registers it, and
-//! its registration fails without a mapper: Leadfoot's setup then ends
-//! with an error and takes its install back (#2182).
+//! The filter mapper's IFilterMapper2, which keeps the registry's list of
+//! DirectShow filters by category. CLSID_FilterMapper2 and
+//! CLSID_FilterMapper make the same mapper, whose IFilterMapper is in
+//! `mapper1`. A DLL that holds filters registers them through it from
+//! its DllRegisterServer: DirectShow's base classes
+//! (`AMovieDllRegisterServer2`) make the mapper and call RegisterFilter
+//! for each of their filters. The Indeo 5 codec, IR50_32.DLL, does this
+//! when a setup self-registers it, and its registration fails without a
+//! mapper: Leadfoot's setup then ends with an error and takes its
+//! install back (#2182).
 //!
 //! The filters go where DirectShow 6.1 on Windows 98 SE puts them, under
 //! their category's key: `HKCR\CLSID\{category}\Instance\{instance}`,

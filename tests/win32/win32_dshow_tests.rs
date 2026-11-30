@@ -2361,6 +2361,11 @@ fn the_first_filter_mapper_writes_pins_as_windows_98_does() {
         // U: no name. T: the filter again.
         let args = [filter, empty, flag(0), flag(0), flag(0), flag(0), none, null];
         mapper(a, MAPPER1_REGISTER_PIN, &args, S_OK)?;
+        // U's pin takes a type like any other, in the `Types` key that
+        // RegisterPin made for it. The probes didn't try this: it is our
+        // own rule (`mapper1::find_pin`).
+        let args = [filter, empty, Ok(M_MAJOR), Ok(M_MINOR)];
+        mapper(a, MAPPER1_REGISTER_PIN_TYPE, &args, S_OK)?;
         let args = [filter, Err(Ptr(P_AGAIN)), Err(Imm(0x0040_0001))];
         mapper(a, MAPPER1_REGISTER_FILTER, &args, S_OK)?;
         exit(a, l, &mut fail, Imm(0))
@@ -2384,6 +2389,8 @@ fn the_first_filter_mapper_writes_pins_as_windows_98_does() {
         format!("[{class}\\InprocServer32] @=\"none.ax\""),
         format!("[{class}\\Pins] {none}"),
         format!("[{class}\\Pins\\Types]"),
+        format!("[{class}\\Pins\\Types\\{major}]"),
+        format!("[{class}\\Pins\\Types\\{major}\\{minor}]"),
         format!("[{class}\\Pins\\B] {}", flags([1, 0, 0, 0])),
         format!("[{class}\\Pins\\C] {}", flags([0, 1, 0, 0])),
         format!("[{class}\\Pins\\D] {}", flags([0, 0, 1, 0])),

@@ -60,11 +60,26 @@ fn pins_path(filter: &Guid) -> String {
     format!("CLSID\\{filter}\\Pins")
 }
 
-/// The key of the filter's pin `name`, if it is there.
-fn find_pin(registry: &Registry, root: u32, filter: &Guid, name: &str) -> Option<u32> {
+/// The values RegisterPin writes in a pin's key.
+const PIN_VALUES: [&str; 6] = [
+    "Direction",
+    "IsRendered",
+    "AllowedZero",
+    "AllowedMany",
+    "ConnectsToFilter",
+    "ConnectsToPin",
+];
+
+/// The key of the filter's pin `name`, if it is there, and whether it is
+/// the pins' key itself. RegisterPin writes a pin with an empty name in
+/// the pins' key, so an empty name finds that key once it has the pin's
+/// `Direction`. The probes didn't call RegisterPinType or UnregisterPin
+/// with an empty name: finding that pin like any other is our own rule.
+fn find_pin(registry: &Registry, root: u32, filter: &Guid, name: &str) -> Option<(u32, bool)> {
     let pins = registry.find(root, &pins_path(filter))?;
-    // An empty name finds the pins' key itself, which is no pin's.
-    registry.find(pins, name).filter(|&pin| pin != pins)
+    let pin = registry.find(pins, name)?;
+    let in_pins = pin == pins;
+    (!in_pins || registry.value(pins, PIN_VALUES[0]).is_some()).then_some((pin, in_pins))
 }
 
 /// IFilterMapper::RegisterFilter(this, clsid, Name, dwMerit): the
@@ -118,7 +133,15 @@ pub fn register_pin(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     };
     let to_filter = guid(args, 10);
-    let to_pin = ansi_at(cpu, args[14]).filter(|pin| !pin.is_empty());
+    // NULL is no pin to connect to, as an empty name is; a name that
+    // can't be read is refused before anything is written.
+    let to_pin = match args[14] {
+        0 => None,
+        p => match ansi_at(cpu, p) {
+            Some(pin) => Some(pin).filter(|pin| !pin.is_empty()),
+            None => return Some(E_POINTER),
+        },
+    };
     let (registry, root) = classes(cpu);
     let Some(pins) = registry.find(root, &pins_path(&filter)) else {
         return Some(NOT_REGISTERED);
@@ -163,7 +186,7 @@ pub fn register_pin_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     };
     let (registry, root) = classes(cpu);
-    let Some(pin) = find_pin(registry, root, &filter, &name) else {
+    let Some((pin, _)) = find_pin(registry, root, &filter, &name) else {
         return Some(NOT_REGISTERED);
     };
     registry.create(pin, &format!("Types\\{major}\\{minor}"));
@@ -200,7 +223,9 @@ pub fn unregister_filter_instance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// IFilterMapper::UnregisterPin(this, Filter, Name): the pin goes with
-/// its types, if it is there.
+/// its types, if it is there. The pin with an empty name, in the pins'
+/// key, loses its values and types and leaves the other pins: our own
+/// rule, as `find_pin` says.
 pub fn unregister_pin(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !is_mapper(cpu, args[0]) {
         return Some(E_POINTER);
@@ -210,8 +235,17 @@ pub fn unregister_pin(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     };
     let (registry, root) = classes(cpu);
-    if let Some(pin) = find_pin(registry, root, &filter, &name) {
-        registry.delete(pin);
+    match find_pin(registry, root, &filter, &name) {
+        Some((pins, true)) => {
+            for value in PIN_VALUES {
+                registry.delete_value(pins, value);
+            }
+            if let Some(types) = registry.child(pins, "Types") {
+                registry.delete(types);
+            }
+        }
+        Some((pin, false)) => registry.delete(pin),
+        None => {}
     }
     Some(S_OK)
 }
