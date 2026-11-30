@@ -95,12 +95,13 @@ its triangles has texels in the frame buffer's memory.
 ## Deliberate faults
 
 `order-faults.patch` is for another build, of the library's tests only.
-It adds 69 mistakes to the check, which are off unless
-`RUST_DOS_ORDER_FAULT` names one. They show that the 36 tests in
-`src/voodoo/workers/order_tests.rs` catch mistakes that could leave out
-a wait. Two of the 69 only make the check cost more:
-`one-worker-checks` and `state-registers`. The comment above `FAULTS` in
-the patch and the one at the top of `check75.py` name the private plan,
+It adds 69 mistakes to the workers' code, which are off unless
+`RUST_DOS_ORDER_FAULT` names one. They show that each of the 36 tests in
+`src/voodoo/workers/order_tests.rs` catches at least one mistake. Some
+leave out a wait that's needed, as `texels-read` does. Others add a wait
+that isn't, as `range-4k` does, or change something else, such as the
+pixel counts (`whole-rows-above`). The comment above `FAULTS` in the
+patch and the one at the top of `check75.py` name the private plan,
 `race-faults-3.md`, which isn't here. `order-faults.md` has all 73 runs,
 each with its fault, its test and what its output has to have. The patch
 shows what each fault changes.
