@@ -13,11 +13,12 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOCAL = (36, 37)
+NOT_RUN = (38, 39)
 WITH_LOCAL = (0, 1, 3, 19, 20)
 PREDICTED = {
     0: [],
     1: [19, 20, 36],
-    2: [19],
+    2: [19, 51, 52],
     3: [20, 21, 36],
     4: [22],
     5: [23],
@@ -26,18 +27,26 @@ PREDICTED = {
     8: [26],
     9: [27],
     10: [27],
-    11: [9, 10, 11, 28],
-    12: [14, 15, 29],
-    13: [29],
+    11: [9, 10, 11, 28, 44, 45, 46, 47, 48],
+    12: [14, 15, 29, 53, 54],
+    13: [29, 53, 54],
     14: [7, 10, 11, 16, 17, 31],
     15: [32],
     16: [33],
     17: [15, 35],
     18: [20],
     19: [36, 37],
-    20: [],
+    20: [37],
+    21: [32, 43, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54],
+    22: [44, 49, 50, 51, 52, 53, 54],
+    23: [43, 47, 51, 54],
+    24: [43, 48, 52, 54],
+    25: [43, 47, 51, 54],
+    26: [43],
+    27: [41, 49, 50, 51, 52, 53, 54],
+    28: [42],
+    29: [34],
 }
-NOT_PREDICTED = {20: [37]}
 
 out, jobs = sys.argv[1:]
 tests = {}
@@ -45,13 +54,16 @@ with open(f"{HERE}/tests.txt", encoding="utf-8") as listed:
     for number, line in enumerate(listed.read().splitlines(), 1):
         _, target, name = line.split()
         tests[number] = (target, name)
-assert len(tests) == 38
+assert len(tests) == 54
 os.makedirs(out)
 
 
 def run(fault):
     """The numbers that failed, and what keeps the run from counting."""
-    numbers = [n for n in tests if n <= 35 or (n in LOCAL and fault in WITH_LOCAL)]
+    numbers = [
+        n for n in tests
+        if n not in LOCAL + NOT_RUN or (n in LOCAL and fault in WITH_LOCAL)
+    ]
     env = {k: v for k, v in os.environ.items() if k != "RD_OFFSET_FAULT"}
     if fault:
         env["RD_OFFSET_FAULT"] = str(fault)
@@ -93,12 +105,9 @@ def run(fault):
 all_good = True
 for fault, want in PREDICTED.items():
     failed, bad = run(fault)
-    free = NOT_PREDICTED.get(fault, [])
-    same = [n for n in failed if n not in free] == want
-    good = same and not bad
+    good = failed == want and not bad
     all_good &= good
     print(f"fault {fault:2}: failed {failed}, predicted {want}"
-          f"{f', no prediction for {free}' if free else ''}"
           f"{'' if good else '  <-- NOT AS PREDICTED OR NOT VALID'} {bad or ''}", flush=True)
     if fault == 0 and not good:
         print("the build isn't valid: no fault runs")

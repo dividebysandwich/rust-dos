@@ -166,7 +166,7 @@ index 3f589cd7..85d75191 100644
  }
  
 diff --git a/src/win32/ddraw/d3d/pipeline.rs b/src/win32/ddraw/d3d/pipeline.rs
-index 87621b50..3704597b 100644
+index dadccaab..1681076b 100644
 --- a/src/win32/ddraw/d3d/pipeline.rs
 +++ b/src/win32/ddraw/d3d/pipeline.rs
 @@ -1944,10 +1944,15 @@ fn depth_slope(screens: &[ScreenVertex]) -> f64 {
@@ -187,24 +187,27 @@ index 87621b50..3704597b 100644
          }
      }
      largest.1
-@@ -1960,7 +1965,11 @@ fn offset_depths(offset: [f32; 2], screens: &mut [ScreenVertex]) {
+@@ -1960,7 +1965,12 @@ fn offset_depths(offset: [f32; 2], screens: &mut [ScreenVertex]) {
      let [factor, constant] = offset.map(f64::from);
      let by = factor * depth_slope(screens) + constant;
      for v in screens {
 -        v.z = (f64::from(v.z) + by).clamp(0.0, 1.0) as f32;
 +        v.z = if crate::offset_fault(11) {
-+            ((f64::from(v.z) + (by - constant)).clamp(0.0, 1.0) + constant) as f32
++            let first = (f64::from(v.z) + (by - constant)).clamp(0.0, 1.0);
++            (first + constant).clamp(0.0, 1.0) as f32
 +        } else {
 +            (f64::from(v.z) + by).clamp(0.0, 1.0) as f32
 +        };
      }
  }
  
-@@ -1992,7 +2001,12 @@ fn polygon(
+@@ -1991,8 +2001,13 @@ fn polygon(
+         return;
      }
-     // A factor of 0 leaves only whole steps, which the card adds.
-     if setup.depth_offset[0] != 0.0 {
+     // Both are 0 where the offset is only whole steps the card adds.
+-    if setup.depth_offset != [0.0; 2] {
 -        offset_depths(setup.depth_offset, screens);
++    if setup.depth_offset != [0.0; 2] && !(crate::offset_fault(22) && setup.depth_offset[0] == 0.0) {
 +        let outline = matches!(setup.fill, FILL_POINT | FILL_WIREFRAME);
 +        if outline && crate::offset_fault(13) {
 +            offset_depths([setup.depth_offset[0], 0.0], screens);
@@ -215,40 +218,84 @@ index 87621b50..3704597b 100644
      match setup.fill {
          FILL_POINT => {
 diff --git a/src/win32/opengl32/draw.rs b/src/win32/opengl32/draw.rs
-index 889033cf..6b7820a2 100644
+index 6e9ef34f..2b463667 100644
 --- a/src/win32/opengl32/draw.rs
 +++ b/src/win32/opengl32/draw.rs
-@@ -377,7 +377,7 @@ pub(super) fn polygon_offset(c: &Settings, polygons: bool) -> (f32, i16) {
+@@ -366,11 +366,14 @@ struct OffsetUnits(f32);
+ 
+ impl crate::savestate::State for OffsetUnits {
+     fn save(&self, w: &mut crate::savestate::Writer) {
++        if crate::offset_fault(28) {
++            return self.0.clamp(-32768.0, 32767.0).save(w);
++        }
+         self.0.save(w);
      }
-     let [factor, units] = c.offset;
-     // The card takes finite numbers only.
--    let factor = if factor.is_nan() {
-+    let factor = if factor.is_nan() && !crate::offset_fault(15) {
-         0.0
-     } else {
-         factor.clamp(f32::MIN, f32::MAX)
-@@ -618,6 +618,11 @@ fn fog_mode(c: &Settings) -> u32 {
- /// transforms adds both itself and limits the sum.
- fn device_offset(factor: f32, units: i16, card: bool) -> (i16, [f32; 2]) {
-     let opposite = (factor > 0.0 && units < 0) || (factor < 0.0 && units > 0);
+     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+         // Bytes outside a section are in this rust-dos's own layout.
+-        if r.version().is_some_and(|v| v < OFFSET_SAVED) {
++        if r.version().is_some_and(|v| v < OFFSET_SAVED) && !crate::offset_fault(29) {
+             let mut steps = 0i16;
+             steps.load(r)?;
+             self.0 = steps.into();
+@@ -399,13 +402,16 @@ pub(super) fn polygon_offset(c: &Settings, polygons: bool) -> (f32, f32) {
+     }
+     // The card takes finite numbers only, and so do the vertices.
+     let [factor, units] = c.offset.map(|n| {
+-        if n.is_nan() {
++        if n.is_nan() && !crate::offset_fault(15) {
+             0.0
+         } else {
+             n.clamp(f32::MIN, f32::MAX)
+         }
+     });
+     // With 0 added, units that round to -0 are 0.
++    if crate::offset_fault(21) {
++        return (factor, units.round().clamp(-32768.0, 32767.0) + 0.0);
++    }
+     (factor, units.round() + 0.0)
+ }
+ 
+@@ -649,7 +655,12 @@ pub(super) fn bias_holds(units: f32) -> bool {
+ /// the sum.
+ fn device_offset(factor: f32, units: f32, card: bool) -> (i16, [f32; 2]) {
+     let opposite = (factor > 0.0 && units < 0.0) || (factor < 0.0 && units > 0.0);
+-    if !card && (opposite || !bias_holds(units)) {
 +    let opposite = if crate::offset_fault(16) {
-+        factor * (f32::from(units) / 65535.0) < 0.0
++        factor * (units / 65535.0) < 0.0
 +    } else {
 +        opposite
 +    };
-     if opposite && !card {
-         (0, [factor, f32::from(units) / 65535.0])
++    if !card && (opposite || (!bias_holds(units) && !crate::offset_fault(27))) {
+         (0, [factor, units / 65535.0])
      } else {
+         (units as i16, [factor, 0.0])
 diff --git a/src/win32/opengl32/tnl.rs b/src/win32/opengl32/tnl.rs
-index 958b9572..f363789b 100644
+index fa75f93a..1d9201e9 100644
 --- a/src/win32/opengl32/tnl.rs
 +++ b/src/win32/opengl32/tnl.rs
-@@ -384,7 +384,7 @@ pub fn checks(
+@@ -386,10 +386,13 @@ pub fn checks(
+ ) -> Result<(), Why> {
+     let quads = per == 2;
+     let polygons = quads || (per == usize::MAX && prims > 1);
++    if crate::offset_fault(24) && !super::draw::bias_holds(units) {
++        return Err(Why::Offset);
++    }
      if quads && c.shade_model == GL_FLAT {
          return Err(Why::Flat);
      }
--    if (polygons || sloped) && c.polygon_mode != GL_FILL {
-+    if (polygons || (sloped && !crate::offset_fault(17))) && c.polygon_mode != GL_FILL {
+-    if (polygons || factor != 0.0) && c.polygon_mode != GL_FILL {
++    if (polygons || (factor != 0.0 && !crate::offset_fault(17))) && c.polygon_mode != GL_FILL {
          return Err(Why::Edges);
      }
-     if c.caps & CAP_LIGHTING == 0 {
+     if c.caps & CAP_LIGHTING != 0 {
+@@ -403,7 +406,9 @@ pub fn checks(
+         }
+     }
+     // The last, so a draw with another reason is counted by that one.
+-    if !super::draw::bias_holds(units) {
++    let lit = c.caps & CAP_LIGHTING != 0;
++    let unchecked = crate::offset_fault(23) || (crate::offset_fault(25) && !lit) || (crate::offset_fault(26) && lit);
++    if !unchecked && !super::draw::bias_holds(units) {
+         return Err(Why::Offset);
+     }
+     Ok(())
