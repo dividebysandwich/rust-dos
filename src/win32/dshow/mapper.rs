@@ -60,7 +60,7 @@ pub fn create(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
 }
 
 /// Whether `this` is an interface of a filter mapper.
-fn is_mapper(cpu: &mut Cpu, this: u32) -> bool {
+pub(super) fn is_mapper(cpu: &mut Cpu, this: u32) -> bool {
     super::object_of(cpu, this)
         .is_some_and(|id| matches!(super::kind(cpu, id), Some(Kind::Mapper {})))
 }
@@ -248,7 +248,7 @@ fn write_key(cpu: &mut Cpu, path: &str, values: Vec<(&str, u32, Vec<u8>)>) {
 
 /// A string value's data: the ANSI text (from `ansi_at`, or a GUID's)
 /// with its NUL.
-fn sz(text: &str) -> Vec<u8> {
+pub(super) fn sz(text: &str) -> Vec<u8> {
     let mut data = crate::dosstr::to_bytes(text);
     data.push(0);
     data
