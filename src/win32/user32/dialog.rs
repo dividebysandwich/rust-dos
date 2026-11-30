@@ -2557,24 +2557,37 @@ pub fn get_dlg_ctrl_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     window::get_window_long(cpu, &[args[0], window::GWL_ID as u32])
 }
 
+/// Send the dialog's control `id` a message, from a function's handler,
+/// which returns what the window procedure returns, or 0 without the
+/// control. Sent to another thread's control, the function runs again
+/// when the reply comes. The control can be gone then, and the id can
+/// find one of this thread's own controls, which would get the message
+/// as a new one while the reply stayed behind. So the control isn't
+/// looked for again: without a window (0), SendMessageA takes the reply.
+fn send_to_item(cpu: &mut Cpu, dlg: u32, id: u32, [msg, wp, lp]: [u32; 3]) -> Option<u32> {
+    if super::message::waiting_for_reply(cpu) {
+        return super::message::send_message(cpu, &[0, msg, wp, lp]);
+    }
+    match dlg_item(user(cpu), dlg, id) {
+        0 => Some(0),
+        item => super::message::send_message(cpu, &[item, msg, wp, lp]),
+    }
+}
+
 /// SetDlgItemTextA(hwnd, id, text): WM_SETTEXT.
 pub fn set_dlg_item_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    match dlg_item(user(cpu), args[0], args[1]) {
-        0 => Some(0),
-        item => super::message::send_message(cpu, &[item, WM_SETTEXT, 0, args[2]]),
-    }
+    send_to_item(cpu, args[0], args[1], [WM_SETTEXT, 0, args[2]])
 }
 
 /// GetDlgItemTextA(hwnd, id, buffer, size): WM_GETTEXT.
 pub fn get_dlg_item_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (dlg, id, buffer, size) = (args[0], args[1], args[2], args[3]);
-    if buffer != 0 && (size as i32) > 0 {
+    // When the function runs again to take another thread's reply, the
+    // text is already in the buffer.
+    if buffer != 0 && (size as i32) > 0 && !super::message::waiting_for_reply(cpu) {
         cpu.bus.guest_write_8(buffer, 0);
     }
-    match dlg_item(user(cpu), dlg, id) {
-        0 => Some(0),
-        item => super::message::send_message(cpu, &[item, WM_GETTEXT, size, buffer]),
-    }
+    send_to_item(cpu, dlg, id, [WM_GETTEXT, size, buffer])
 }
 
 /// SetDlgItemInt(hwnd, id, value, signed): TRUE.
@@ -2605,10 +2618,7 @@ pub fn get_dlg_item_int(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// SendDlgItemMessageA(hwnd, id, msg, wParam, lParam).
 pub fn send_dlg_item_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    match dlg_item(user(cpu), args[0], args[1]) {
-        0 => Some(0),
-        item => super::message::send_message(cpu, &[item, args[2], args[3], args[4]]),
-    }
+    send_to_item(cpu, args[0], args[1], [args[2], args[3], args[4]])
 }
 
 /// CheckDlgButton(hwnd, id, check): BM_SETCHECK, and TRUE.
@@ -2624,10 +2634,7 @@ pub fn check_dlg_button(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IsDlgButtonChecked(hwnd, id): BM_GETCHECK.
 pub fn is_dlg_button_checked(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    match dlg_item(user(cpu), args[0], args[1]) {
-        0 => Some(0),
-        item => super::message::send_message(cpu, &[item, BM_GETCHECK, 0, 0]),
-    }
+    send_to_item(cpu, args[0], args[1], [BM_GETCHECK, 0, 0])
 }
 
 /// CheckRadioButton(hwnd, first, last, check): the dialog's descendants

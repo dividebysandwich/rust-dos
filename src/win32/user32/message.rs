@@ -702,9 +702,11 @@ pub fn thread_alive(win32: &crate::win32::Win32, tid: u32) -> bool {
 
 /// A send that waited for another thread's reply runs again, and the
 /// window is gone: the other thread destroyed it while it handled the
-/// message. The send waits on for that reply, as Windows returns it,
-/// instead of failing and leaving its wait on top of the thread's list,
-/// where the thread's next send would take the reply for its own.
+/// message, or was a Win16 task that ended. The send takes that reply,
+/// or waits on for it, instead of failing and leaving its wait on top of
+/// the thread's list, where the thread's next send would take the reply
+/// for its own. A function that looks for its window before it sends
+/// asks `waiting_for_reply` first, so that it gets here too.
 fn resume_wait(
     cpu: &mut Cpu,
     hwnd: u32,
@@ -723,9 +725,12 @@ fn resume_wait(
     ))
 }
 
-/// The thread `tid` ended: the messages other threads sent it and wait
-/// for the reply of get 0, so that they don't wait for ever, those it
-/// was handling as well as those it hadn't taken.
+/// The thread `tid` ended, or its queue is about to go
+/// (`forget_windows`), which comes first when a Win16 task ends by
+/// itself and isn't the last one: the messages other threads sent it and
+/// wait for the reply of get 0, so that they don't wait for ever, those
+/// it was handling as well as those it hadn't taken. They leave the
+/// queue, so a second call doesn't answer them again.
 pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
     let state = &mut win32.user;
     let Some(q) = state.queues.iter_mut().find(|q| q.tid == tid) else {
@@ -2681,6 +2686,137 @@ pub(crate) mod tests {
         assert!(user(&mut cpu).queue_mut(me).in_send.is_empty());
         let replies = &user(&mut cpu).queue_mut(7).replies;
         assert_eq!(replies, &vec![(1, 9), (2, 0)]);
+    }
+
+    /// A function's handler.
+    type Function = fn(&mut Cpu, &[u32]) -> Option<u32>;
+
+    /// The handle of a window that isn't there, and a buffer's address.
+    const GONE: u32 = 0x418;
+    const TEXT: u32 = 0x8000;
+
+    /// Functions that send a message from their handlers, with arguments
+    /// that name a window, or a dialog, that is gone.
+    fn sends_to_a_window_that_is_gone() -> [(&'static str, Function, &'static [u32]); 8] {
+        use super::super::controls::scrollbar::{SB_CTL, set_scroll_pos};
+        use super::super::dialog::{
+            get_dlg_item_text, is_dlg_button_checked, send_dlg_item_message, set_dlg_item_text,
+        };
+        use super::super::window::{get_window_text, get_window_text_length};
+        [
+            ("SendMessageA", send_message, &[GONE, WM_USER, 0, 0]),
+            ("GetWindowTextA", get_window_text, &[GONE, TEXT, 10]),
+            ("GetWindowTextLengthA", get_window_text_length, &[GONE]),
+            ("SetDlgItemTextA", set_dlg_item_text, &[GONE, 1, TEXT]),
+            ("GetDlgItemTextA", get_dlg_item_text, &[GONE, 1, TEXT, 10]),
+            (
+                "SendDlgItemMessageA",
+                send_dlg_item_message,
+                &[GONE, 1, WM_USER, 0, 0],
+            ),
+            ("IsDlgButtonChecked", is_dlg_button_checked, &[GONE, 1]),
+            ("SetScrollPos", set_scroll_pos, &[GONE, SB_CTL, 5, 0]),
+        ]
+    }
+
+    /// A function that sent a message to another thread's window runs
+    /// again when the reply comes, and the window can be gone, as when
+    /// the window's Win16 task ended. The function takes the reply: left
+    /// behind, it would answer the thread's next send, which would never
+    /// reach its window.
+    #[test]
+    fn functions_take_the_reply_of_a_window_that_is_gone() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2]);
+        let me = current_tid(&cpu);
+        let mut wrong = Vec::new();
+        for (name, function, args) in sends_to_a_window_that_is_gone() {
+            let q = user(&mut cpu).queue_mut(me);
+            q.waiting = vec![(5, 0)];
+            q.replies = vec![(5, 9)];
+            let result = function(&mut cpu, args);
+            let q = user(&mut cpu).queue_mut(me);
+            if result != Some(9) || !q.waiting.is_empty() || !q.replies.is_empty() {
+                wrong.push(name);
+            }
+        }
+        assert!(wrong.is_empty(), "left the reply: {wrong:?}");
+    }
+
+    /// The same functions called while the thread, in its wait for a
+    /// reply, handles a message: they are new calls, find no window and
+    /// return 0. The reply is for the wait they are called in, and stays.
+    #[test]
+    fn calls_made_in_a_wait_leave_its_reply() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2]);
+        let me = current_tid(&cpu);
+        let mut wrong = Vec::new();
+        for (name, function, args) in sends_to_a_window_that_is_gone() {
+            let q = user(&mut cpu).queue_mut(me);
+            // `handle_sent` puts (0, 0) on the list.
+            q.waiting = vec![(5, 0), (0, 0)];
+            q.replies = vec![(5, 9)];
+            let result = function(&mut cpu, args);
+            let q = user(&mut cpu).queue_mut(me);
+            if result != Some(0) || q.waiting != [(5, 0), (0, 0)] || q.replies != [(5, 9)] {
+                wrong.push(name);
+            }
+        }
+        assert!(wrong.is_empty(), "took the reply: {wrong:?}");
+    }
+
+    /// GetDlgItemTextA runs again when the reply of another thread's
+    /// control comes. The control's thread has put the text in the buffer
+    /// by then, and it stays there. A new call empties the buffer.
+    #[test]
+    fn get_dlg_item_text_keeps_the_text_another_thread_put_in_the_buffer() {
+        use super::super::dialog::get_dlg_item_text;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2]);
+        let me = current_tid(&cpu);
+        cpu.bus.guest_write_8(TEXT, b'x');
+        let q = user(&mut cpu).queue_mut(me);
+        q.waiting = vec![(5, 0)];
+        q.replies = vec![(5, 1)];
+        get_dlg_item_text(&mut cpu, &[GONE, 1, TEXT, 10]);
+        assert_eq!(cpu.bus.guest_read_8(TEXT), b'x');
+        let q = user(&mut cpu).queue_mut(me);
+        q.waiting.clear();
+        q.replies.clear();
+        get_dlg_item_text(&mut cpu, &[GONE, 1, TEXT, 10]);
+        assert_eq!(cpu.bus.guest_read_8(TEXT), 0);
+    }
+
+    /// SendDlgItemMessageA runs again when the reply of another thread's
+    /// control comes. That control is gone, and its id now finds one of
+    /// the thread's own controls. The function takes the reply instead of
+    /// sending the message to that control.
+    #[test]
+    fn a_reply_is_taken_when_the_id_finds_the_threads_own_control() {
+        use super::super::dialog::send_dlg_item_message;
+        use super::super::window::Window;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2]);
+        let me = current_tid(&cpu);
+        let state = user(&mut cpu);
+        assert_eq!(state.new_window(Window::default()), Some(DESKTOP));
+        let dlg = state.new_window(Window::default()).expect("a dialog");
+        let own = Window {
+            parent: dlg,
+            id: 1,
+            tid: me,
+            ..Window::default()
+        };
+        let own = state.new_window(own).expect("a control");
+        state.window_mut(dlg).expect("the dialog").children = vec![own];
+        let q = state.queue_mut(me);
+        q.waiting = vec![(5, 0)];
+        q.replies = vec![(5, 9)];
+        let result = send_dlg_item_message(&mut cpu, &[dlg, 1, WM_USER, 0, 0]);
+        assert_eq!(result, Some(9));
+        let q = user(&mut cpu).queue_mut(me);
+        assert!(q.waiting.is_empty() && q.replies.is_empty());
     }
 
     /// A callback that another thread sent (SendMessageCallbackA) is a sent
