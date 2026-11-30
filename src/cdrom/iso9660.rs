@@ -571,8 +571,9 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
     let mut files = MemFs::new();
     let root = descriptors.root()?;
     files.insert_dir_record("", root);
+    let joliet_root = descriptors.joliet_root();
     let mut visited = HashSet::new();
-    let mut pending = vec![(String::new(), Some(root), descriptors.joliet_root(), 0)];
+    let mut pending = vec![(String::new(), Some(root), joliet_root, 0)];
     while let Some((path, primary, joliet, depth)) = pending.pop() {
         // A directory loop on a broken disc.
         if !visited.insert((primary.map(|d| d.lba), joliet.map(|d| d.lba))) {
@@ -599,7 +600,7 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
             }
         }
     }
-    let joliet = descriptors.joliet_root().is_some();
+    let joliet = joliet_root.is_some();
     Ok(IsoVolume { label, files, sectors, descriptor, joliet })
 }
 
@@ -750,6 +751,7 @@ mod tests {
     #[test]
     fn joliet_names_are_the_long_names() {
         let (_, volume) = joliet_volume();
+        assert!(volume.joliet);
         let files = &volume.files;
         let long = |path: &str| files.long_name(path);
         // The same file in both trees, by its data, however they name it.

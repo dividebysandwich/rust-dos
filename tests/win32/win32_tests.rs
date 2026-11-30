@@ -18955,7 +18955,7 @@ fn a_cd_without_joliet_names_has_no_unicode_flag() {
     let exe = program(BASE, false, imports, &data, |a, l| {
         // The flags of `root` into 0x34, its file system's name into the
         // 16 bytes at 0x40; bit `bit` if the call worked and the flags
-        // are `flags`.
+        // are `want`.
         let flags = |a: &mut CodeAssembler,
                      root: u32,
                      want: i32,
