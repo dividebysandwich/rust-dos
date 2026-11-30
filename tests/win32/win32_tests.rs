@@ -12199,7 +12199,7 @@ fn load_image_stretches_a_bitmap_to_the_size_asked_for() {
     let exe = module_image(BASE, None, imports, &data, &[("", &main)], &[]);
     let files = [("T.EXE", exe), ("WIDE.BMP", wide)];
     let (code, text) = run_files("load_image_stretch", &files);
-    assert_eq!(code, 0xFF, "the checks that failed: {:08b} {text}", !code & 0xFF);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b} {text}", !code);
 }
 
 /// LoadLibraryA of files Windows 95 can't load: an empty one is in a bad

@@ -875,8 +875,16 @@ fn mapped_colors(
 /// A bitmap from the DIB whose header and color table are at `at`: one
 /// of GDI's, or a DIB section. Its bits follow the table (a packed DIB)
 /// unless `file_bits` says where they are (a bitmap file's bfOffBits).
-/// `flags` are LoadImage's.
-fn bitmap_from_dib(cpu: &mut Cpu, at: u32, file_bits: Option<u32>, flags: u32) -> Option<u32> {
+/// `flags` are LoadImage's, and `size` its cx and cy: a bitmap is
+/// stretched to the width and the height that aren't 0, as Windows
+/// stretches it (Wine's BITMAP_Load does the same).
+fn bitmap_from_dib(
+    cpu: &mut Cpu,
+    at: u32,
+    file_bits: Option<u32>,
+    flags: u32,
+    size: (i32, i32),
+) -> Option<u32> {
     let Some((info, packed)) = packed_bits(cpu, at) else {
         return if cpu.bus.guest_faulted() {
             None
@@ -886,8 +894,10 @@ fn bitmap_from_dib(cpu: &mut Cpu, at: u32, file_bits: Option<u32>, flags: u32) -
     };
     let bits = file_bits.unwrap_or(packed);
     let dib_section = flags & LR_CREATEDIBSECTION != 0;
+    let header_len = packed - at;
     let Some(data) = mapped_colors(cpu, at, &info, bits, flags) else {
-        return bitmap_from_parts(cpu, at, &info, bits, dib_section);
+        let h = bitmap_from_parts(cpu, at, &info, bits, dib_section)?;
+        return Some(stretched(cpu, h, at, header_len, size, dib_section));
     };
     // GDI reads the header and table from the program's memory. Without
     // room for the copy the load fails, so the program never gets the
@@ -897,11 +907,80 @@ fn bitmap_from_dib(cpu: &mut Cpu, at: u32, file_bits: Option<u32>, flags: u32) -
     };
     cpu.bus.guest_write_bytes(copy, &data);
     let h = match bitmap::read_info(cpu, copy, 0, 0) {
-        Some(info) => bitmap_from_parts(cpu, copy, &info, bits, dib_section),
+        Some(info) => bitmap_from_parts(cpu, copy, &info, bits, dib_section)
+            .map(|h| stretched(cpu, h, copy, header_len, size, dib_section)),
         None => Some(0),
     };
     kernel32::free_pages(cpu, copy);
     h
+}
+
+/// The bitmap `h`, made from the DIB header and color table at `at`
+/// (`len` bytes), stretched to `size`'s width and height where they
+/// aren't 0. The new bitmap is of the same kind: a DIB section takes the
+/// header and colors with the new size and no compression, and one of
+/// GDI's the depth `h` has. `h` itself is deleted. With the size `h`
+/// already has, or when the new one can't be made, `h` is what comes
+/// back.
+fn stretched(cpu: &mut Cpu, h: u32, at: u32, len: u32, size: (i32, i32), dib: bool) -> u32 {
+    let Some(b) = gdi32::gdi(cpu).bitmap(h).cloned() else {
+        return h;
+    };
+    let w = if size.0 > 0 { size.0 } else { b.width };
+    let ht = if size.1 > 0 { size.1 } else { b.height };
+    if (w, ht) == (b.width, b.height) {
+        return h;
+    }
+    let new = if dib {
+        let mut header = vec![0u8; len as usize];
+        cpu.bus.guest_read_bytes(at, &mut header);
+        let top_down = b.dib.as_ref().is_some_and(|d| d.top_down);
+        let height = if top_down { -ht } else { ht };
+        if header.len() >= 12 && u32::from_le_bytes(header[..4].try_into().unwrap()) == 12 {
+            // A BITMAPCOREHEADER: its sizes are words.
+            header[4..6].copy_from_slice(&(w as u16).to_le_bytes());
+            header[6..8].copy_from_slice(&(height as u16).to_le_bytes());
+        } else if header.len() >= 24 {
+            header[4..8].copy_from_slice(&w.to_le_bytes());
+            header[8..12].copy_from_slice(&height.to_le_bytes());
+            // RLE codes are unpacked into plain rows.
+            let compression = u32::from_le_bytes(header[16..20].try_into().unwrap());
+            if compression == 1 || compression == 2 {
+                header[16..20].copy_from_slice(&0u32.to_le_bytes());
+            }
+            header[20..24].copy_from_slice(&0u32.to_le_bytes());
+        } else {
+            return h;
+        }
+        let Some(copy) = kernel32::alloc_pages(cpu, len) else {
+            return h;
+        };
+        cpu.bus.guest_write_bytes(copy, &header);
+        let new = bitmap::create_dib_section(cpu, &[0, copy, 0, 0, 0, 0]).unwrap_or(0);
+        kernel32::free_pages(cpu, copy);
+        new
+    } else {
+        bitmap::new_ddb(cpu, w, ht, (b.bpp * b.planes).max(1))
+    };
+    if new == 0 {
+        return h;
+    }
+    let (Some(src), Some(dst)) = (
+        gdi32::dc::create_compatible_dc(cpu, &[0]),
+        gdi32::dc::create_compatible_dc(cpu, &[0]),
+    ) else {
+        gdi32::delete_object(cpu, &[new]);
+        return h;
+    };
+    gdi32::dc::select_object(cpu, &[src, h]);
+    gdi32::dc::select_object(cpu, &[dst, new]);
+    let (bw, bh) = (b.width as u32, b.height as u32);
+    let a = [dst, 0, 0, w as u32, ht as u32, src, 0, 0, bw, bh, 0x00CC_0020];
+    gdi32::draw::stretch_blt(cpu, &a);
+    gdi32::dc::delete_dc(cpu, &[src]);
+    gdi32::dc::delete_dc(cpu, &[dst]);
+    gdi32::delete_object(cpu, &[h]);
+    new
 }
 
 /// A bitmap from the DIB header and color table at `at`, which `info`
@@ -952,7 +1031,7 @@ pub fn load_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(h);
     }
     match kernel32::resource_data(cpu, module, RT_BITMAP, name)? {
-        Ok((at, _)) => bitmap_from_dib(cpu, at, None, 0),
+        Ok((at, _)) => bitmap_from_dib(cpu, at, None, 0, (0, 0)),
         Err(_) => {
             set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
             Some(0)
@@ -1182,7 +1261,7 @@ pub fn load_image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     // table, as Wine's LoadImage reads it.
                     let offset = cpu.bus.guest_read_32(at + 10);
                     let bits = (offset != 0).then(|| at.wrapping_add(offset));
-                    bitmap_from_dib(cpu, at + 14, bits, flags)
+                    bitmap_from_dib(cpu, at + 14, bits, flags, (cx, cy))
                 } else {
                     Some(0)
                 }
@@ -1208,7 +1287,7 @@ pub fn load_image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 return load_bitmap(cpu, &[0, name]);
             }
             match kernel32::resource_data(cpu, module, RT_BITMAP, name)? {
-                Ok((at, _)) => bitmap_from_dib(cpu, at, None, flags),
+                Ok((at, _)) => bitmap_from_dib(cpu, at, None, flags, (cx, cy)),
                 Err(_) => {
                     set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
                     Some(0)
