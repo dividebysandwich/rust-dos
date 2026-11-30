@@ -20,9 +20,10 @@
 //! else to tell them apart:
 //!
 //! - no device runs between timer events, and none is reached: port I/O,
-//!   memory that isn't RAM or ROM, RDTSC, and every emulator service but the
-//!   BIOS keyboard's status calls and the built-in Windows's clock ends the
-//!   proof;
+//!   memory that isn't RAM or ROM, a read of the time stamp counter, a
+//!   write of a model-specific register, and every emulator service but
+//!   the BIOS keyboard's status calls and the built-in Windows's clock ends
+//!   the proof;
 //! - no task switch runs, which ends any proof;
 //! - no interrupt comes before the next event, which ends it too.
 //!
@@ -163,6 +164,7 @@ pub struct CpuKey {
     pub tables: [crate::cpu::DescTable; 2],
     pub system: [crate::cpu::SegCache; 2],
     pub fpu: crate::cpu::FpuKey,
+    pub sse: crate::cpu::Sse,
     pub shadow: bool,
     /// The running Win16 task's switches between 16-bit and 32-bit code
     /// (`win16::frames_of_running`). A 16-bit call of a 32-bit function

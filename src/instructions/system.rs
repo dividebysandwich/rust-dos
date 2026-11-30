@@ -510,6 +510,9 @@ pub(crate) fn msr_at_level0(cpu: &mut Cpu, write: bool) -> CpuResult {
         return Err(Fault::gp(0));
     }
     if write {
+        // `idle` doesn't compare most of what these registers hold
+        // between passes.
+        cpu.bus.observe.opaque();
         let value = (cpu.edx() as u64) << 32 | cpu.eax() as u64;
         if cpu.model.is_amd() {
             match msr {
@@ -541,7 +544,11 @@ pub(crate) fn msr_at_level0(cpu: &mut Cpu, write: bool) -> CpuResult {
             K6_EFER => cpu.k6.efer,
             K6_STAR => cpu.k6.star,
             K6_WHCR => cpu.k6.whcr,
-            0x10 => cpu.tsc(),
+            0x10 => {
+                // The time, as in `rdtsc`.
+                cpu.bus.observe.time_read();
+                cpu.tsc()
+            }
             0x11..=0x13 => cpu.perf_msrs[msr as usize - 0x11],
             0x8B if cpu.model.has_sse() => P3_MICROCODE_REVISION,
             0x8B => MICROCODE_REVISION,

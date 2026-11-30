@@ -1051,7 +1051,10 @@ impl Cpu {
     }
 
     /// Everything of the CPU's an instruction can see, which `idle`
-    /// compares between passes of a loop.
+    /// compares between passes of a loop. Apart from the serial number's
+    /// switch (`sse.psn_off`), the model-specific registers aren't in it:
+    /// a write of one ends a proof, and so does a read of the time stamp
+    /// counter (`msr_at_level0`).
     pub fn idle_key(&self) -> crate::idle::CpuKey {
         crate::idle::CpuKey {
             regs: self.snapshot(),
@@ -1068,6 +1071,7 @@ impl Cpu {
                 status: self.fpu_flags.bits(),
                 tags: self.fpu_tags,
             },
+            sse: self.sse,
             shadow: self.irq_shadow,
             win16: crate::win16::frames_of_running(self),
             tainted: false,
