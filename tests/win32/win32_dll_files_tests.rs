@@ -916,6 +916,54 @@ fn msvcrt20_and_msvcrt40_forward_to_msvcrt() {
     assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
 }
 
+/// A program that imports from CRTDLL.DLL the C functions Diablo's
+/// STORM.DLL takes from it: it loads, the imports are MSVCRT's
+/// functions, and C:\WINDOWS\SYSTEM\CRTDLL.DLL is a file. A bit of the
+/// exit code for each.
+#[test]
+fn crtdll_forwards_to_msvcrt() {
+    let mut data = vec![0; 0x100];
+    put(&mut data, 0, b"MSVCRT.DLL\0");
+    put(&mut data, 0x10, b"_stricmp\0");
+    put(&mut data, 0x20, b"C:\\WINDOWS\\SYSTEM\\CRTDLL.DLL\0");
+    put(&mut data, 0x40, b"abc\0");
+    put(&mut data, 0x50, b"ABC\0");
+    let imports: &[(&str, &[&'static str])] = &[
+        (
+            "KERNEL32.DLL",
+            &[
+                "GetModuleHandleA",
+                "GetProcAddress",
+                "GetFileAttributesA",
+                "ExitProcess",
+            ],
+        ),
+        ("CRTDLL.DLL", &["_stricmp", "_ftol", "_CIpow", "_purecall"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        a.push(l.at(0x50) as i32)?;
+        a.push(l.at(0x40) as i32)?;
+        a.call(l.import("_stricmp"))?;
+        a.add(esp, 8)?;
+        a.test(eax, eax)?;
+        check(a, false, 0)?;
+        call(a, l.import("GetModuleHandleA"), &[l.at(0)])?;
+        a.push(l.at(0x10) as i32)?;
+        a.push(eax)?;
+        a.call(l.import("GetProcAddress"))?;
+        a.cmp(eax, l.import("_stricmp"))?;
+        check(a, false, 1)?;
+        call(a, l.import("GetFileAttributesA"), &[l.at(0x20)])?;
+        a.cmp(eax, -1)?;
+        check(a, true, 2)?;
+        a.push(ebx)?;
+        a.call(l.import("ExitProcess"))
+    });
+    let code = run("crtdll", None, &[], exe);
+    assert_eq!(code, 7, "the checks that failed: {:03b}", !code & 7);
+}
+
 /// A program that imports from MSVCRT20.DLL a function the built-in
 /// MSVCRT.DLL doesn't have, one of Visual C++ 2's iostream classes,
 /// loads as with a built-in DLL's missing function: the import gets a
