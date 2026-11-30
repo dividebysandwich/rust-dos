@@ -12,10 +12,6 @@ and the registry, so another install can give other results.
   machine, with `Beetle Crazy Cup` in it.
 - `--arg disc=FILE` is the CUE sheet of the CD, which is D:.
 
-**This scene can't be played with the runner of #2491 alone.** The disc
-is a CUE sheet, so the runner needs the change of #2479 too. That has
-been reviewed, but isn't merged (2026-11-30).
-
 ## Scene: urock-race
 
     python fixtures/run.py \
