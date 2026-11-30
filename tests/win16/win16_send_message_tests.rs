@@ -18,6 +18,7 @@ const WIN_EXEC: u16 = 166;
 const POST_QUIT_MESSAGE: u16 = 6;
 const CREATE_WINDOW: u16 = 41;
 const FIND_WINDOW: u16 = 50;
+const DESTROY_WINDOW: u16 = 53;
 const GET_MESSAGE: u16 = 108;
 const PEEK_MESSAGE: u16 = 109;
 const POST_MESSAGE: u16 = 110;
@@ -28,6 +29,7 @@ const GET_CLASS_LONG: u16 = 131;
 const SET_WINDOW_LONG: u16 = 136;
 const GET_WINDOW_TASK: u16 = 224;
 
+const HWND_BROADCAST: u16 = 0xFFFF;
 const WM_USER: u16 = 0x0400;
 const PM_REMOVE_NOYIELD: u16 = 3;
 const GWL_WNDPROC: u16 = 0xFFFC;
@@ -72,6 +74,19 @@ impl Program {
         self.push_string(b"STATIC\0");
         self.push_string(title);
         self.code.call("USER", FIND_WINDOW);
+    }
+
+    /// `find_window`, which ends the program with exit code F1h when the
+    /// window isn't there. A send that follows finds its receiver alive.
+    fn need_window(&mut self, title: &'static [u8]) {
+        self.find_window(title);
+        self.code
+            .emit(&[
+                0x0B, 0xC0, // or ax,ax
+                0x75, 0x06, // jnz found
+                0xB0, 0xF1, // mov al,0F1h
+            ])
+            .exit_al();
     }
 
     /// Room for a MSG on the stack, its offset in DI.
@@ -180,14 +195,21 @@ impl Program {
 }
 
 /// CHILD: makes the window QB, waits for a message, sends WM_USER to the
-/// window QR and ends with exit code 7 when the send returns.
+/// window QR, which has to be there, and ends with exit code 7 when the
+/// send returns.
 fn child() -> Vec<u8> {
+    child_ending(&[0xB0, 0x07]) // mov al,7
+}
+
+/// CHILD, with the code `end` after its send, which leaves its exit code
+/// in AL.
+fn child_ending(end: &[u8]) -> Vec<u8> {
     let mut p = Program::default();
     p.create_window(b"QB\0");
     p.msg_space();
     p.push_msg();
     p.code.push(0).push(0).push(0).call("USER", GET_MESSAGE);
-    p.find_window(b"QR\0");
+    p.need_window(b"QR\0");
     p.code
         .emit(&[0x50]) // push ax
         .push(WM_USER)
@@ -195,7 +217,7 @@ fn child() -> Vec<u8> {
         .push(0)
         .push(0)
         .call("USER", SEND_MESSAGE)
-        .emit(&[0xB0, 0x07]) // mov al,7
+        .emit(end)
         .exit_al();
     p.build(Some("CHILD"))
 }
@@ -418,4 +440,80 @@ fn a_reply_in_send_messages_wait_lets_the_sender_run_before_it_returns() {
     ];
     let (exit, log) = run_tasks("reply_in_send_wait", p.build(None), others);
     assert_eq!(exit, 1, "{log}");
+}
+
+/// Run `program_receiving(receive)`, which ends before it has replied to
+/// CHILD. CHILD ends with exit code 7 only if its SendMessage returns 0.
+fn run_ending_without_reply(test: &str, receive: impl FnOnce(&mut Program)) -> (u8, String) {
+    let end = [
+        0x0B, 0xC2, // or ax,dx
+        0x74, 0x02, // jz zero
+        0xB0, 0xF8, // mov al,0F8h
+        0x04, 0x07, // zero: add al,7
+    ];
+    let child = ("CHILD.EXE", child_ending(&end), 7);
+    run_tasks(test, program_receiving(receive), vec![child])
+}
+
+#[test]
+fn a_send_to_a_task_that_ends_without_taking_it_returns_0() {
+    // The program ends with CHILD's message still in its queue.
+    let (exit, log) = run_ending_without_reply("end_before_taking", |_| {});
+    assert_eq!(exit, 2, "{log}");
+}
+
+#[test]
+fn a_send_to_a_task_that_ends_while_it_handles_it_returns_0() {
+    // QR's window procedure ends the program, with exit code 1, instead
+    // of returning. If PeekMessage returns, the exit code is 2.
+    let (exit, log) = run_ending_without_reply("end_while_handling", |p| {
+        p.subclass(b"QR\0", WM_USER, |p| {
+            p.code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+        });
+        p.push_msg();
+        p.code
+            .push(0)
+            .push(0)
+            .push(0)
+            .push(PM_REMOVE_NOYIELD)
+            .call("USER", PEEK_MESSAGE)
+            .emit(&[0xB0, 0x02]) // mov al,2
+            .exit_al();
+    });
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_broadcast_goes_on_when_a_task_destroys_its_window_and_ends() {
+    // CHILD's broadcast waits for the program, which destroys QR without
+    // taking the message and ends. The broadcast, sent with SendMessageA,
+    // finds QR gone when its wait is over, and returns TRUE, which CHILD
+    // makes its exit code 7 from. The launcher that Civilization II
+    // Multiplayer Gold's IVI_95NT.EXE starts broadcasts this way, and
+    // IVI_95NT.EXE then destroys its window and ends.
+    let mut child = Program::default();
+    child.create_window(b"QB\0");
+    child.msg_space();
+    child.push_msg();
+    child.code.push(0).push(0).push(0).call("USER", GET_MESSAGE);
+    child.need_window(b"QR\0");
+    child
+        .code
+        .push(HWND_BROADCAST)
+        .push(WM_USER)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("USER", SEND_MESSAGE)
+        .emit(&[0x04, 0x06]) // add al,6
+        .exit_al();
+    let program = program_receiving(|p| {
+        p.find_window(b"QR\0");
+        p.code
+            .emit(&[0x50]) // push ax
+            .call("USER", DESTROY_WINDOW);
+    });
+    let others = vec![("CHILD.EXE", child.build(Some("CHILD")), 7)];
+    let (exit, log) = run_tasks("end_in_broadcast", program, others);
+    assert_eq!(exit, 2, "{log}");
 }
