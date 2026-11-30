@@ -216,10 +216,10 @@ pub struct Registry {
     /// (`Win32::reset` clears it): the file may have been written since
     /// the state was saved.
     file_current: bool,
-    /// Whether the last save failed, with no value set and nothing else
-    /// changed since. Closing a key doesn't try again then, or each close
-    /// would while the file can't be written. Save states leave this out
-    /// too: a loaded state's next close tries once more.
+    /// Whether `save` failed, with no value set, nothing else changed and
+    /// no `change_and_save` since. Closing a key doesn't try again then,
+    /// or each close would while the file can't be written. Save states
+    /// leave this out too: a loaded state's next close tries once more.
     save_failed: bool,
 }
 
@@ -929,7 +929,8 @@ const HDC_DEVNODE: &str = "C29FF000";
 const CD_DEVNODE: &str = "C2A01000";
 
 /// Write the registry to its file, whether it changed or not. If that
-/// fails, the registry stays marked as changed.
+/// fails, the registry is marked as changed, so the next close of a key
+/// tries again, unless the write was `save`'s.
 fn write(cpu: &mut Cpu) -> Result<(), u8> {
     let bytes = crate::dosstr::to_bytes(&cpu.bus.win32.registry.export());
     let saved = cpu.bus.disk.write_whole_file(FILE, &bytes, None);
@@ -937,22 +938,22 @@ fn write(cpu: &mut Cpu) -> Result<(), u8> {
     if saved.is_ok() {
         registry.read_or_saved();
     } else {
-        registry.dirty = true;
+        registry.changed();
         registry.file_current = false;
-        registry.save_failed = true;
     }
     saved
 }
 
 /// Write the registry to its file if it changed, for the close of a key.
-/// After a save that failed, this waits for the next value set or other
-/// change; `flush` doesn't.
+/// After this failed, it waits for the next value set, other change or
+/// failed `change_and_save`; `flush` doesn't.
 pub fn save(cpu: &mut Cpu) {
     let registry = &cpu.bus.win32.registry;
     if !registry.loaded || !registry.dirty || registry.save_failed {
         return;
     }
     if write(cpu).is_err() {
+        cpu.bus.win32.registry.save_failed = true;
         cpu.bus
             .log_string(&format!("[W32] The registry can't be saved to {}", FILE));
     }
@@ -1023,8 +1024,9 @@ pub fn export_script(cpu: &mut Cpu, path: Option<&str>) -> Option<String> {
 /// Change the registry with `f` and save it at once, whether a program
 /// runs or not. With no program running, the registry is read from its
 /// file for this and let go after, so the next program reads it again,
-/// as after `process_ended`. What `f` returns, and whether the file was
-/// written.
+/// as after `process_ended`. With one running, the next close of a key
+/// tries again if the file can't be written. What `f` returns, and
+/// whether the file was written.
 fn change_and_save<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Registry) -> T) -> (T, Result<(), u8>) {
     let idle = cpu.bus.win32.processes.is_empty();
     let result = f(get(cpu));
@@ -1483,10 +1485,11 @@ mod tests {
         registry.set_value(key, "Scene", REG_SZ, data);
     }
 
-    /// After a save that failed, closing a key tries again only once a
-    /// value is set, also one set to the data it has. A flush and the end
-    /// of the last process always try. A change saved at once, as
-    /// REGEDIT's import is, can fail in the same way.
+    /// After a close's save failed, closing a key tries again only once a
+    /// value is set, also one set to the data it has, or something else
+    /// changes. A flush and the end of the last process always try. After
+    /// a change that is saved at once, as REGEDIT's import is, failed to
+    /// save, the next close tries once.
     #[test]
     fn a_failed_save_is_tried_again_after_a_set_or_at_a_flush() {
         let dir = crate::test_dir::path("registry-failed-save");
@@ -1515,18 +1518,48 @@ mod tests {
         flush(&mut cpu);
         assert!(saved("\"Scene\"=\"2\""), "so does a flush");
 
+        // A new key, a deleted value and a deleted key.
+        let test = r".Default\Software\Test";
+        let changes: [&dyn Fn(&mut Registry); 3] = [
+            &|r| assert!(r.create(USERS, &format!(r"{test}\Sub")).1),
+            &|r| assert!(r.delete_value(r.find(USERS, test).unwrap(), "Scene")),
+            &|r| r.delete(r.find(USERS, &format!(r"{test}\Sub")).unwrap()),
+        ];
+        for (i, change) in changes.iter().enumerate() {
+            std::fs::remove_file(&file).unwrap();
+            block();
+            set_scene(&mut cpu, &format!("change {i}"));
+            save(&mut cpu);
+            unblock();
+            change(get(&mut cpu));
+            save(&mut cpu);
+            assert!(file.exists(), "a close after change {i} tries again");
+        }
+
         // With a process, so that the registry stays after the import.
         cpu.bus.win32.processes.push(Default::default());
+        let import = |cpu: &mut Cpu, text: &str| {
+            let key = r"HKEY_CURRENT_USER\Software\Test";
+            let script = format!("REGEDIT4\r\n\r\n[{key}]\r\n\"Scene\"=\"{text}\"\r\n");
+            assert!(import_script(cpu, &script));
+        };
         std::fs::remove_file(&file).unwrap();
         block();
-        let script = "REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Software\\Test]\r\n\"Scene\"=\"3\"\r\n";
-        assert!(import_script(&mut cpu, script));
+        import(&mut cpu, "3");
         unblock();
         save(&mut cpu);
-        assert!(!file.exists(), "nor does a close after a failed import");
+        assert!(saved("\"Scene\"=\"3\""), "a close after a failed import");
+
+        std::fs::remove_file(&file).unwrap();
+        block();
+        import(&mut cpu, "4");
+        save(&mut cpu);
+        unblock();
+        save(&mut cpu);
+        assert!(!file.exists(), "only the first close after it tries");
         cpu.bus.win32.processes.clear();
         process_ended(&mut cpu, 0);
-        assert!(saved("\"Scene\"=\"3\""), "the last process's end does");
+        assert!(saved("\"Scene\"=\"4\""), "the last process's end does");
     }
 
     /// The file can have been written since a state was saved. Once the
@@ -1563,5 +1596,19 @@ mod tests {
         set_scene(&mut cpu, "1");
         save(&mut cpu);
         assert!(!file.exists(), "the same again is no change");
+
+        // A state saved after a failed save still has the change to save.
+        // A folder of that name can't be replaced with a file.
+        std::fs::create_dir_all(&file).unwrap();
+        set_scene(&mut cpu, "3");
+        save(&mut cpu);
+        let mut state = Writer::new();
+        State::save(&cpu.bus.win32.registry, &mut state);
+        std::fs::remove_dir(&file).unwrap();
+        cpu.bus.win32.reset();
+        let mut state = Reader::new(&state.buf);
+        State::load(&mut cpu.bus.win32.registry, &mut state).unwrap();
+        save(&mut cpu);
+        assert!(saved("\"Scene\"=\"3\""), "the next close tries again");
     }
 }

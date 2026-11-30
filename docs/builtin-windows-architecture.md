@@ -305,11 +305,14 @@ against that DLL's results in `undname_vc6.txt`).
   written back when a key is closed or flushed and when the last process
   ends. Setting a value to what it holds is no change, except after a
   failed save or the load of a save state, until the next save: the file
-  may have other data then. After a failed save, closing a key tries
-  again only once a value is set or something else changes; a flush and
-  the end of the last process always try. Without a writable C: the
-  registry lasts until then. A game's profile brings its keys as a .reg
-  file, which the same import puts in (`[-key]` and `"name"=-` delete).
+  may have other data then. After a close's or a flush's save failed,
+  closing a key tries again only once a value is set or something else
+  changes; a flush and the end of the last process always try. After an
+  import or another change that is saved at once failed to save while a
+  process runs, the next close tries too. Without a writable C: the
+  registry lasts until the last process ends. A game's profile brings
+  its keys as a .reg file, which the same import puts in (`[-key]` and
+  `"name"=-` delete).
 - What a setup program leaves for the next boot runs at the start of a
   session, which is the built-in Windows' boot (`boot.rs`): first the
   `[rename]` section of `C:\WINDOWS\WININIT.INI`, whose `NUL=file` lines
