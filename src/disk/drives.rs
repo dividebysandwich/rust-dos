@@ -48,6 +48,14 @@ impl DiskController {
         self.drive(drive).map(|d| d.label.clone())
     }
 
+    /// Give `drive` the label `label`, "" for none, until it is mounted
+    /// again. A disk image's root directory doesn't get it.
+    pub fn set_volume_label(&mut self, drive: u8, label: &str) {
+        if let Some(d) = self.drives.get_mut(drive as usize).and_then(|d| d.as_mut()) {
+            d.label = label.to_string();
+        }
+    }
+
     /// The CD image a drive shows.
     pub fn cd_image(&self, drive: u8) -> Option<Rc<CdImage>> {
         self.drive(drive)?.image().cloned()

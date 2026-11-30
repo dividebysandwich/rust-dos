@@ -518,6 +518,8 @@ EnumResourceNamesW
 EnumResourceLanguagesA
 EnumResourceLanguagesW
 DeviceIoControl
+SetVolumeLabelA
+SetVolumeLabelW
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor

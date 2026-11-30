@@ -861,6 +861,9 @@ static APIS: &[Api] = &[
     ),
     // VxD handles: VWIN32's DOS calls (Prince of Persia 3D).
     stdcall("DeviceIoControl", 218, 8, device::device_io_control),
+    // Installers' check for a disk in a drive (Diablo's).
+    stdcall("SetVolumeLabelA", 751, 2, disk::set_volume_label),
+    stdcall("SetVolumeLabelW", 752, 2, not_implemented),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
