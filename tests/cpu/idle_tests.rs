@@ -1197,10 +1197,11 @@ fn two_win16_tasks_that_ask_for_their_task_each_get_their_own() {
     // The program starts CHILD.EXE, and both call PeekMessage and
     // GetCurrentTask in every pass: the child for 100 ms, the program for
     // 300 ms. While both run, a PeekMessage that finds nothing lets the
-    // other task run, which ends a proof (`kernel::yield_turn`), so each
-    // gets its own task in every pass. A task that gets another one ends
-    // with 2, and the program ends with 10h if the child doesn't start.
-    // Once the child has ended, the program's passes are skipped.
+    // other task run, which a proof doesn't follow (`kernel::yield_turn`),
+    // so none proves the loop and each task gets its own handle in every
+    // pass. A task that gets another one ends with 2, and the program ends
+    // with 10h if the child doesn't start. Once the child has ended, the
+    // program's passes are skipped.
     use std::sync::{Arc, Mutex};
     use win16::{CODE, Code, program, program_named};
     let wait = |code: &mut Code, ms: u16, exit: u8| {
@@ -1269,9 +1270,17 @@ fn two_win16_tasks_that_ask_for_their_task_each_get_their_own() {
     let mut b = machine("b", CoreMode::Dynamic, true);
     let host = |cpu: &Cpu| (cpu.bus.win32.calls, cpu.bus.win32.slice_start);
     let mut first = None;
+    // What the skipping machine (`b`, which comes second) had counted
+    // before the batch in which its child ends.
+    let mut both = IdleStats::default();
     let each = |n: usize, cpu: &mut Cpu| match first.take() {
         None => first = Some(host(cpu)),
-        Some(a) => assert_eq!(a, host(cpu), "{test}: calls, turn before batch {n}"),
+        Some(a) => {
+            assert_eq!(a, host(cpu), "{test}: calls, turn before batch {n}");
+            if !log.lock().unwrap().iter().any(|(name, _)| name == "b") {
+                both = cpu.bus.observe.stats;
+            }
+        }
     };
     if let Err(e) = lockstep(&mut a, &mut b, 600, 100_000, each) {
         panic!("{}: {}\n  {:?}", test, e, b.bus.observe.stats);
@@ -1288,6 +1297,8 @@ fn two_win16_tasks_that_ask_for_their_task_each_get_their_own() {
             .collect();
         assert_eq!(ended, ["7", "1"], "{name}: the child ended, then T");
     }
+    println!("{}: while both ran: {:?}", test, both);
+    assert_eq!(both.proofs, 0, "while both ran: {:?}", both);
     assert!(stats.proofs >= 10 && stats.skipped > 200_000, "{:?}", stats);
 }
 
