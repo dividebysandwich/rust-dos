@@ -767,6 +767,26 @@ fn cd_md_and_rd_take_quoted_paths() {
     assert_eq!(run(&mut cpu, r#"MD """#), "Required parameter missing");
 }
 
+/// DEL takes a path in double quotes, as COMMAND.COM in Windows 95 and
+/// 98 does. Age of Empires Gold's setup ends with a batch file that
+/// deletes its own copy that way, and loops until the file is gone
+/// (#2566).
+#[test]
+fn del_takes_a_quoted_path() {
+    let base = scratch("del_quoted", &["c/WINDOWS/TEMP", "c/Program Files"]);
+    fs::write(base.join("c/WINDOWS/TEMP/EBU70BB.EXE"), "x").unwrap();
+    fs::write(base.join("c/Program Files/Old File.txt"), "x").unwrap();
+    fs::write(base.join("c/KEEP.TXT"), "x").unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+
+    assert_eq!(run(&mut cpu, r#"DEL "C:\WINDOWS\TEMP\EBU70BB.EXE""#), "");
+    assert!(!base.join("c/WINDOWS/TEMP/EBU70BB.EXE").exists());
+    assert_eq!(run(&mut cpu, r#"DEL "\Program Files\Old File.txt""#), "");
+    assert!(!base.join("c/Program Files/Old File.txt").exists());
+    assert_eq!(run(&mut cpu, r#"ERASE "C:\WINDOWS\TEMP\EBU70BB.EXE""#), "File not found");
+    assert!(base.join("c/KEEP.TXT").exists());
+}
+
 /// CLS puts the cursor at the top left, and what is printed next starts
 /// there, as MS-DOS's COMMAND.COM has it in a batch file: GOG's launchers
 /// clear the screen in `[autoexec]` and then draw their menus.
