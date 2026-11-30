@@ -312,24 +312,39 @@ fn write_target(cpu: &mut Cpu, source: &str, target: &str, mut data: Vec<u8>, as
 }
 
 /// DEL (ERASE) files: a name, a name with wildcards, or a directory for
-/// all of its files. /P is taken and ignored.
+/// all of its files. /P is taken and ignored, before the name or after
+/// it. The name may be in double quotes, as COMMAND.COM in Windows 95
+/// and 98 takes it.
 pub struct DelCommand;
 impl ShellCommand for DelCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
-        let Some(target) = args.split_whitespace().find(|a| !a.starts_with('/')) else {
+        let mut rest = args.trim_start();
+        while rest.starts_with('/') {
+            rest = rest.split_once(char::is_whitespace).map_or("", |(_, r)| r.trim_start());
+        }
+        let Some(target) = crate::command::path_argument(rest) else {
             print_string(cpu, "Required parameter missing\r\n");
             return;
         };
-        let spec = files_spec(cpu, target);
+        let spec = files_spec(cpu, &target);
         let files = match cpu.bus.disk.matching_files(&spec) {
-            Ok(files) if !files.is_empty() => files,
+            Ok(files) if !files.is_empty() => {
+                files.into_iter().map(|(path, entry)| (path, entry.filename)).collect()
+            }
+            // The search matches short names. A long name without
+            // wildcards, such as "Old File.txt", is the file it names, as
+            // COMMAND.COM in Windows 95 and 98 deletes it.
+            _ if !has_wildcards(&target) && cpu.bus.disk.is_file(&target) => {
+                let name = target.rsplit(['\\', ':']).next().unwrap_or(&target).to_string();
+                vec![(target.clone(), name)]
+            }
             Ok(_) | Err(0x02) => return print_string(cpu, "File not found\r\n"),
             Err(e) => return print_string(cpu, &format!("{}\r\n", error_text(e))),
         };
-        for (path, entry) in files {
+        for (path, name) in files {
             match cpu.bus.disk.delete_file(&path) {
                 Ok(()) => disk_activity(cpu, &path, 0, true),
-                Err(e) => print_string(cpu, &format!("{} - {}\r\n", error_text(e), entry.filename)),
+                Err(e) => print_string(cpu, &format!("{} - {}\r\n", error_text(e), name)),
             }
         }
     }
