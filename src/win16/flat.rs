@@ -1921,8 +1921,7 @@ fn call_target(
     let arg_bytes = arg_bytes.min(BACK_ARGS);
     let ss = cpu.seg_cache(Seg::SS).base;
     let sp = ctx.gpr[ESP] as u16;
-    let Some(stack16) = super::peek(cpu, ss.wrapping_add(sp as u32), 4 + arg_bytes as usize)
-    else {
+    let Some(stack16) = super::peek(cpu, ss.wrapping_add(sp as u32), 4 + arg_bytes as usize) else {
         return false;
     };
     let mut frame = vec![0u8; (BACK_FRAME + BACK_WORDS) as usize];
@@ -1969,7 +1968,10 @@ fn call_target(
     let mut caller = *ctx;
     caller.eip = u16::from_le_bytes([stack16[0], stack16[1]]) as u32;
     caller.seg[Seg::CS as usize] = u16::from_le_bytes([stack16[2], stack16[3]]);
-    thunk::set_sp(&mut caller, sp.wrapping_add(4).wrapping_add(arg_bytes as u16));
+    thunk::set_sp(
+        &mut caller,
+        sp.wrapping_add(4).wrapping_add(arg_bytes as u16),
+    );
     super::task(cpu).frames.push(super::Frame::To32 {
         ctx: caller,
         post: thunk::POST_PLAIN,

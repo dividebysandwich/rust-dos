@@ -135,7 +135,8 @@ pub fn set_limit(cpu: &mut Cpu, sel: u16, limit: u32) -> bool {
     if !owned(cpu, sel) {
         return false;
     }
-    let window = super::flat::unbase(cpu, sel).map(|b| super::flat::based_window(cpu, sel, b, limit));
+    let window =
+        super::flat::unbase(cpu, sel).map(|b| super::flat::based_window(cpu, sel, b, limit));
     with_desc(cpu, sel, |d| {
         let access = (d >> 40) as u8;
         let flags = ((d >> 52) & 0xF) as u8;
