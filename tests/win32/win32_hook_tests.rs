@@ -15,6 +15,7 @@ use std::path::PathBuf;
 const BASE: u32 = 0x40_0000;
 const DLL_BASE: u32 = 0x1000_0000;
 const BARE_BASE: u32 = 0x1100_0000;
+const PLAIN_BASE: u32 = 0x1200_0000;
 
 const DONT_RESOLVE_DLL_REFERENCES: u32 = 1;
 const WH_MSGFILTER: u32 = u32::MAX;
@@ -158,17 +159,22 @@ const OTHER: u32 = 0xE0; // two names
 const LOADER: u32 = 0xF0;
 const JUMPER: u32 = 0x1A0; // a name, and where to jump
 const JUMP: u32 = 0x1B0;
-const FREER: u32 = 0x1C0; // three names
+const FREER: u32 = 0x1C0; // four names
 const BARE: u32 = 0x1D0;
 const RAW: u32 = 0x1E0;
+const KEEPER: u32 = 0x1F0;
+const PLAIN: u32 = 0x200; // four names
+const WINMM: u32 = 0x210;
+const OVER: u32 = 0x220;
+const DROPPER: u32 = 0x230;
 const STARTUP: u32 = 0x100;
 const INFO: u32 = 0x150; // the process, the thread and their ids
 
 /// A program with the code `f` makes, which starts with the events and
 /// the mapping made, and the mapping's view at `VIEW`.
 fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Asm) -> Vec<u8> {
-    let mut data = vec![0u8; 0x200];
-    let names: [(u32, &[u8]); 15] = [
+    let mut data = vec![0u8; 0x300];
+    let names: [(u32, &[u8]); 20] = [
         (READY, b"ready\0"),
         (GO, b"go\0"),
         (SHARED, b"shared\0"),
@@ -184,6 +190,11 @@ fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Asm) -> Vec<u8> {
         (FREER, b"FREER.EXE\0"),
         (BARE, b"BARE.DLL\0"),
         (RAW, b"RAW.EXE\0"),
+        (KEEPER, b"KEEPER.EXE\0"),
+        (PLAIN, b"PLAIN.DLL\0"),
+        (WINMM, b"WINMM.DLL\0"),
+        (OVER, b"OVER.EXE\0"),
+        (DROPPER, b"DROPPER.EXE\0"),
     ];
     for (offset, name) in names {
         data[offset as usize..][..name.len()].copy_from_slice(name);
@@ -254,19 +265,39 @@ fn hook_dll(picky: bool) -> Vec<u8> {
 /// HOOK.DLL, whose entry point asks for other hooks (CallMsgFilterA) and
 /// then fails, when the DLL is loaded at another base than its own.
 fn filtering_dll() -> Vec<u8> {
-    dll(true, 0, 0, true)
+    dll(true, 0, 0, true, false, false)
+}
+
+/// HOOK.DLL, whose entry point loads the DLL again as it goes
+/// (DLL_PROCESS_DETACH), and keeps it.
+fn keeping_dll() -> Vec<u8> {
+    dll(false, 0, 0, false, true, false)
+}
+
+/// HOOK.DLL, whose entry point asks for other hooks (CallMsgFilterA) as
+/// the DLL goes (DLL_PROCESS_DETACH).
+fn asking_dll() -> Vec<u8> {
+    dll(false, 0, 0, false, false, true)
 }
 
 /// HOOK.DLL, whose entry point also takes the hook `attach` away when
 /// the DLL is loaded at another base than its own, and `detach` when it
 /// goes from there, unless they are 0.
 fn unhooking_dll(picky: bool, attach: u32, detach: u32) -> Vec<u8> {
-    dll(picky, attach, detach, false)
+    dll(picky, attach, detach, false, false, false)
 }
 
-/// HOOK.DLL, as `picky`, `attach` and `detach` (`unhooking_dll`) and
-/// `filters` (`filtering_dll`) say.
-fn dll(picky: bool, attach: u32, detach: u32, filters: bool) -> Vec<u8> {
+/// HOOK.DLL, as `picky`, `attach` and `detach` (`unhooking_dll`),
+/// `filters` (`filtering_dll`), `keeps` (`keeping_dll`) and `asks`
+/// (`asking_dll`) say.
+fn dll(
+    picky: bool,
+    attach: u32,
+    detach: u32,
+    filters: bool,
+    keeps: bool,
+    asks: bool,
+) -> Vec<u8> {
     let mut b = Builder::dll(DLL_BASE, "HOOK.DLL");
     let kernel32 = [
         Imp::Name("GetModuleFileNameA"),
@@ -336,6 +367,22 @@ fn dll(picky: bool, attach: u32, detach: u32, filters: bool) -> Vec<u8> {
             a.je(done)?;
             a.push(detach as i32)?;
             a.call(slot(3))?;
+        }
+        if keeps {
+            a.push(260)?;
+            a.lea(eax, ptr(ebx + path))?;
+            a.push(eax)?;
+            a.push(ebx)?;
+            a.call(slot(0))?;
+            a.lea(eax, ptr(ebx + path))?;
+            a.push(eax)?;
+            a.call(slot(1))?;
+        }
+        if asks {
+            a.push(0)?;
+            a.lea(eax, ptr(ebx + msg))?;
+            a.push(eax)?;
+            a.call(slot(4))?;
         }
         a.set_label(&mut done)?;
         a.mov(eax, 1)?;
@@ -455,16 +502,86 @@ fn bare_dll() -> Vec<u8> {
     b.build()
 }
 
+/// PLAIN.DLL, which has no entry point and imports from WINMM.DLL, a
+/// built-in DLL. Its Proc calls that import, and adds what CHILD.EXE
+/// looks for to the message's wParam.
+fn plain_dll() -> Vec<u8> {
+    let mut b = Builder::dll(PLAIN_BASE, "PLAIN.DLL");
+    let iat = b
+        .imports(&[("WINMM.DLL", &[Imp::Name("timeGetTime")])])
+        .concat();
+    let rva = b.next_rva();
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut proc = || -> Asm {
+        // Proc(code, wParam, MSG*).
+        a.call(dword_ptr(iat[0] as u64))?;
+        a.mov(eax, dword_ptr(esp + 12))?;
+        a.add(dword_ptr(eax + 8), 0x101)?;
+        a.xor(eax, eax)?;
+        a.ret_1(12)
+    };
+    proc().unwrap();
+    let code = a.assemble((PLAIN_BASE + rva) as u64).unwrap();
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), rva);
+    b.export(Some("Proc"), 1, rva);
+    b.build()
+}
+
 /// CHILD.EXE: it keeps HOOK.DLL from its own base, says that its thread
 /// has a message queue, and gets a message. Then it says so, waits until
 /// it may go on, and sends itself another message. The bits it exits
 /// with are above. With `loads`, it first loads the HOOK.DLL next to it,
 /// with these flags of LoadLibraryExA.
 fn child(loads: Option<u32>) -> Vec<u8> {
+    child_after(|a, l| match loads {
+        Some(flags) => l.call(a, "LoadLibraryExA", &[At(DLL), Is(0), Is(flags)]),
+        None => Ok(()),
+    })
+}
+
+/// KEEPER.EXE: CHILD.EXE, but it first loads HOOK.DLL (`keeping_dll`) and
+/// frees it.
+fn keeper() -> Vec<u8> {
+    child_after(|a, l| {
+        l.call(a, "LoadLibraryA", &[At(DLL)])?;
+        free_dll(a, l)
+    })
+}
+
+/// OVER.EXE: CHILD.EXE, but it first loads PLAIN.DLL, and frees
+/// WINMM.DLL, which only PLAIN.DLL holds.
+fn over() -> Vec<u8> {
+    child_after(|a, l| {
+        l.call(a, "LoadLibraryA", &[At(PLAIN)])?;
+        l.call(a, "GetModuleHandleA", &[At(WINMM)])?;
+        a.push(eax)?;
+        l.call(a, "FreeLibrary", &[])
+    })
+}
+
+/// DROPPER.EXE: it loads HOOK.DLL, says that its thread has a message
+/// queue, waits until it may go on, and frees HOOK.DLL. Of the bits
+/// above, it exits with those for HOOK.DLL: STAYED if it was loaded
+/// before that, and LOADED if it was after.
+fn dropper() -> Vec<u8> {
     program(|a, l| {
-        if let Some(flags) = loads {
-            l.call(a, "LoadLibraryExA", &[At(DLL), Is(0), Is(flags)])?;
-        }
+        l.call(a, "LoadLibraryA", &[At(DLL)])?;
+        l.call(a, "PeekMessageA", &[At(MSG), Is(0), Is(0), Is(0), Is(0)])?;
+        l.call(a, "SetEvent", &[In(READY_EVENT)])?;
+        l.call(a, "WaitForSingleObject", &[In(GO_EVENT), Is(INFINITE)])?;
+        loaded(a, l, STAYED)?;
+        free_dll(a, l)?;
+        loaded(a, l, LOADED)?;
+        a.push(ebx)?;
+        l.call(a, "ExitProcess", &[])
+    })
+}
+
+/// `child`, which first does what `first` does.
+fn child_after(first: impl FnOnce(&mut CodeAssembler, &Layout) -> Asm) -> Vec<u8> {
+    program(|a, l| {
+        first(a, l)?;
         let reserve = [
             Is(DLL_BASE),
             Is(0x1_0000),
@@ -687,8 +804,13 @@ fn hooks_child(message: u32, unhook: bool) -> Vec<u8> {
 
 /// `hooks_child` with the program whose name is at `target`.
 fn hooks(target: u32, message: u32, unhook: bool) -> Vec<u8> {
+    hooks_with(DLL, target, message, unhook)
+}
+
+/// `hooks` with Proc of the DLL whose name is at `dll`.
+fn hooks_with(dll: u32, target: u32, message: u32, unhook: bool) -> Vec<u8> {
     program(|a, l| {
-        find_proc(a, l, DLL)?;
+        find_proc(a, l, dll)?;
         start(a, l, target)?;
         l.call(a, "WaitForSingleObject", &[In(READY_EVENT), Is(INFINITE)])?;
         let hook = [Is(WH_GETMESSAGE), In(ADDRESS), In(MODULE), In(INFO + 12)];
@@ -724,9 +846,9 @@ fn hooks_child_twice(dll: u32) -> Vec<u8> {
 }
 
 /// Run `program` as C:\T.EXE, with the other programs, HOOK.DLL,
-/// BARE.DLL and GOOD.DLL, which is HOOK.DLL by another name, next to it,
-/// and another HOOK.DLL in C:\SUB, to its end: its exit code. An
-/// exception prints a message.
+/// BARE.DLL, PLAIN.DLL and GOOD.DLL, which is HOOK.DLL by another name,
+/// next to it, and another HOOK.DLL in C:\SUB, to its end: its exit
+/// code. An exception prints a message.
 fn run(test: &str, program: Vec<u8>) -> u32 {
     run_with(test, program, hook_dll(false))
 }
@@ -752,8 +874,12 @@ fn run_batches(test: &str, program: Vec<u8>, dll: Vec<u8>, reload: bool) -> u32 
         ("WORKER.EXE", worker()),
         ("JUMPER.EXE", jumper()),
         ("FREER.EXE", freer()),
+        ("KEEPER.EXE", keeper()),
+        ("OVER.EXE", over()),
+        ("DROPPER.EXE", dropper()),
         ("HOOK.DLL", dll),
         ("BARE.DLL", bare_dll()),
+        ("PLAIN.DLL", plain_dll()),
         ("GOOD.DLL", hook_dll(false)),
         ("SUB/HOOK.DLL", hook_dll(true)),
     ];
@@ -918,6 +1044,43 @@ fn a_hook_is_not_called_in_a_dll_whose_import_failed() {
 fn a_hook_is_not_called_in_a_dll_loaded_without_its_imports() {
     let code = run("unresolved", hooks(RAW, WM_LEAVE, false));
     assert_eq!(code, UNHOOKED | LOADED | STAYED);
+}
+
+/// A hook is called in a DLL that stays though its entry point was told
+/// that it goes: the entry point loaded the DLL again. LoadLibrary
+/// doesn't call an entry point again for a DLL that is there. What
+/// Windows does isn't known.
+#[test]
+fn a_hook_is_called_in_a_dll_kept_as_it_was_detached() {
+    let program = hooks(KEEPER, WM_LEAVE, true);
+    let code = run_with("kept", program, keeping_dll());
+    assert_eq!(code, HOOKED | UNHOOKED | LOADED | STAYED);
+}
+
+/// A hook isn't called in a DLL that imports from one that a FreeLibrary
+/// lets go of, and both go. HOOK.DLL's entry point, told that HOOK.DLL
+/// goes, asks for a hook in BARE.DLL, which loads only then. If the hook
+/// were called, its reference to BARE.DLL would keep HOOK.DLL too.
+#[test]
+fn a_hook_is_not_called_in_a_dll_whose_import_goes() {
+    let t = program(|a, l| {
+        find_proc(a, l, BARE)?;
+        start(a, l, DROPPER)?;
+        l.call(a, "WaitForSingleObject", &[In(READY_EVENT), Is(INFINITE)])?;
+        let hook = [Is(WH_MSGFILTER), In(ADDRESS), In(MODULE), In(INFO + 12)];
+        l.call(a, "SetWindowsHookExA", &hook)?;
+        exit_as_child(a, l)
+    });
+    assert_eq!(run_with("import_goes", t, asking_dll()), STAYED);
+}
+
+/// A hook is called in a DLL without an entry point that imports from a
+/// built-in DLL the program freed too often: the built-in one's
+/// functions go on working. HOOK.DLL isn't loaded.
+#[test]
+fn a_hook_is_called_in_a_dll_whose_builtin_import_was_freed() {
+    let code = run("over_freed", hooks_with(PLAIN, OVER, WM_LEAVE, true));
+    assert_eq!(code, HOOKED | UNHOOKED);
 }
 
 /// A program that frees a hook's DLL though it didn't load it takes the
