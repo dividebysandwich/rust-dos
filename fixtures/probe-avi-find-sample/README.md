@@ -6,8 +6,8 @@ no sound. No test checks the results.
 
 It ran on 64-bit Windows 11 (build 26200). AVIFIL32's file version is
 10.0.26100.7309 (its version text says 10.0.26100.8457). All 12 cases ran
-and ended normally. Windows 98's AVIFIL32 hasn't been run, and may
-differ.
+and ended normally. Windows 98's AVIStreamFindSample hasn't been run,
+and may differ.
 
 To run it, with a new or empty folder for the AVI files:
 

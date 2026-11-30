@@ -806,11 +806,17 @@ fn read_chunks(
 /// many bytes and samples it gives. Or the error.
 ///
 /// The rule was made from reads measured on Windows 11 and describes
-/// them (Windows 98's AVIFIL32 hasn't been run). A buffer takes whole
-/// blocks. A read runs on across the chunks, with the bytes left over
-/// after a chunk's blocks, and part of a block at the end isn't counted.
-/// AVISTREAMREAD_CONVENIENT is the rest of the chunk's blocks. With no
-/// buffer, what is left doesn't limit the answer.
+/// them. A buffer takes whole blocks. A read runs on across the chunks,
+/// with the bytes left over after a chunk's blocks, and part of a block
+/// at the end isn't counted. AVISTREAMREAD_CONVENIENT is the rest of the
+/// chunk's blocks. With no buffer, what is left doesn't limit the answer.
+///
+/// On Windows 98, `fixtures/probe-avi-read-win98` shows the same starts
+/// where its bytes show them, and the same run-on reads. Its buffer has
+/// room for every read, and none reaches the end of the data. So it
+/// shows nothing about small buffers, no buffer, 0 samples,
+/// AVISTREAMREAD_CONVENIENT, or the end of the data, where part of a
+/// block can be left.
 ///
 /// These aren't Windows 11's: 0 samples gives nothing, where Windows 11
 /// gave all that was left, in a buffer with room for it. The error past
@@ -1497,7 +1503,7 @@ mod tests {
     fn block_reads_run_into_a_short_last_chunk() {
         // Blocks of 4: samples 0 to 2 and 3 to 5, with 2 bytes left over
         // after each, and the short last chunk, 6. Our own rule: Windows
-        // 11 never gives that chunk (Windows 98 hasn't been run).
+        // 11 never gives that chunk, and the Windows 98 probe has none.
         let s = stream(0, &[(14, KEY), (14, KEY), (3, KEY)]);
         let read = |from, samples, room| block_read(&s, 4, from, samples, Some(room));
         assert_eq!(read(0, 100, 1000), Ok((0, 0, 31, 8)));

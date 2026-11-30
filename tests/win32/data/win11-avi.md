@@ -1,9 +1,12 @@
 # Audio reads by Windows 11's AVIFIL32
 
 Two probes of how AVIFIL32 reads AVI audio, run on 64-bit Windows 11
-(build 26200), with a 64-bit AVIFIL32. Windows 98's AVIFIL32 hasn't been
-run, and may differ. Each probe makes its own AVI files from made-up
-data, and opens no codec. Some of the `avi_stream_read_*` tests and
+(build 26200), with a 64-bit AVIFIL32. They haven't been run on Windows
+98, and its AVIFIL32 may differ. Another probe, with fewer cases, has
+been run there, and its README says what it covers
+(`fixtures/probe-avi-read-win98/`). Each probe here makes its own AVI
+files from made-up data, and opens no codec. Some of the
+`avi_stream_read_*` tests and
 `avi_stream_info_gives_the_sample_size_of_the_reads` in
 `tests/win32/win32_tests.rs`, and some unit tests in `src/win32/vfw`,
 use values from these results. Values that aren't Windows 11's are our

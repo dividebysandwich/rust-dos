@@ -98,7 +98,8 @@ impl Stream {
     /// The format's block align (nBlockAlign), if this is an audio stream
     /// whose samples are such blocks, whatever its header's dwSampleSize
     /// and dwLength are. Windows 11's AVIFIL32 gives that sample size for
-    /// the audio streams tried there (Windows 98's hasn't been run).
+    /// the audio streams tried there, and Windows 98's for the five in
+    /// `fixtures/probe-avi-read-win98`, where every chunk holds a block.
     ///
     /// Here, each chunk must hold a block. Only the last of several may
     /// be shorter, if it isn't empty. Other streams are read by their
@@ -148,9 +149,11 @@ impl Stream {
     }
 
     /// `locate` in a stream read by blocks of `align` bytes (its
-    /// `block_align`). Each chunk has its whole blocks, as on Windows 11
-    /// (Windows 98's AVIFIL32 hasn't been run). A last chunk shorter than
-    /// a block is one sample, which Windows 11 never gives.
+    /// `block_align`). Each chunk has its whole blocks, as on Windows 11.
+    /// In the Windows 98 probe, only the stream with a block align of
+    /// 1152 has bytes left over, and its starts are these. A last chunk
+    /// shorter than a block is one sample. Windows 11 never gives it, and
+    /// the Windows 98 probe has no such chunk.
     pub fn locate_block(&self, align: u32, sample: u32) -> Option<(usize, u32)> {
         let mut left = sample;
         for (i, c) in self.chunks.iter().enumerate() {
@@ -546,9 +549,10 @@ mod tests {
     fn an_audio_samples_size_is_its_formats_block_align() {
         for (header, format, size) in [
             // The block align, whatever size the header has, as Windows
-            // 11 has it for these values (Windows 98 hasn't been run).
-            // The intro of Civilization II: Multiplayer Gold Edition has
-            // 0 there.
+            // 11 has it for these values. Windows 98 has it for the two
+            // with a block align of 2, and its probe has none of 4. The
+            // intro of Civilization II: Multiplayer Gold Edition has 0
+            // there.
             (0, strf(2), 2),
             (0, strf(4), 4),
             (4, strf(2), 2),

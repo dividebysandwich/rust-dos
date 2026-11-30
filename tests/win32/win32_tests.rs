@@ -15674,9 +15674,11 @@ fn check_avi_reads(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]]) {
 
 /// AVIStreamRead reads blocks of a stream whose dwLength counts chunks
 /// past that length, as Windows 11's AVIFIL32 does in files of that kind.
-/// Windows 98's hasn't been run. Block 0 is before the length's end, 8 at
-/// it and 20 past it. The others are across the length's end and at the
-/// end of the chunks.
+/// Windows 98's does too in `fixtures/probe-avi-read-win98`, in two
+/// streams with an MP3 tag and a block align of 1 or 1152. That probe
+/// doesn't read at the end of the data. Block 0 is before the length's
+/// end, 8 at it and 20 past it. The others are across the length's end
+/// and at the end of the chunks.
 #[test]
 fn avi_stream_read_goes_past_a_length_in_chunks() {
     let avi = one_stream_avi(AUDS, [0, 0, 8], 2, &[16; 8]);
@@ -15694,8 +15696,11 @@ fn avi_stream_read_goes_past_a_length_in_chunks() {
 /// starts at a block of its chunk and runs on through the bytes left
 /// over, and part of a block at the end isn't counted. CONVENIENT is the
 /// rest of the chunk's blocks. Windows 11's AVIFIL32 has these starts,
-/// ends and counts for each dwSampleSize and dwLength tried there
-/// (Windows 98's hasn't been run). Its error past the end is another one.
+/// ends and counts for each dwSampleSize and dwLength tried there. Its
+/// error past the end is another one. The Windows 98 probe's one stream
+/// with bytes left over (a block align of 1152, a dwSampleSize of 0 and a
+/// dwLength of 4) starts and runs on in the same way. It has no reads at
+/// the end and none with CONVENIENT.
 #[test]
 fn avi_stream_read_starts_at_the_blocks_of_each_chunk() {
     for (size, samples) in [(0, 28), (4, 28), (1, 112)] {
@@ -15719,8 +15724,9 @@ fn avi_stream_read_starts_at_the_blocks_of_each_chunk() {
 /// A buffer takes whole blocks: one of 2 blocks and a byte takes 2, and
 /// one smaller than a block none. With no buffer, the answer is what was
 /// asked for, also near the end, and CONVENIENT's is the rest of the
-/// chunk's blocks. As on Windows 11 (Windows 98's AVIFIL32 hasn't been
-/// run), except for the error past the end.
+/// chunk's blocks. As on Windows 11, except for the error past the end.
+/// The Windows 98 probe has none of these reads: its buffer has room for
+/// each whole read.
 #[test]
 fn avi_stream_read_gives_the_blocks_that_fit() {
     let avi = one_stream_avi(AUDS, [0, 0, 8], 4, &[14; 8]);
@@ -15739,7 +15745,7 @@ fn avi_stream_read_gives_the_blocks_that_fit() {
 /// all to a read that starts there. A read that runs on into it and takes
 /// its last byte counts its part of a block too, and the next sample is
 /// past the end. This rule is our own: Windows 11's AVIFIL32 never gives
-/// that chunk, and Windows 98's hasn't been run.
+/// that chunk, and the Windows 98 probe has no such chunk.
 #[test]
 fn avi_stream_read_gives_a_short_last_chunk() {
     let avi = one_stream_avi(AUDS, [0, 0, 4], 4, &[12, 12, 12, 3]);
@@ -15761,8 +15767,8 @@ fn avi_stream_read_gives_a_short_last_chunk() {
 /// reads end at dwLength. Windows 11's AVIFIL32 gave no data where every
 /// chunk was smaller than a block. In the two mixes of sizes tried there,
 /// one for each block align, it gave none at the first sample after a
-/// small chunk. Empty chunks weren't tried, and Windows 98's hasn't been
-/// run.
+/// small chunk. Empty chunks weren't tried. The Windows 98 probe has no
+/// empty chunks and none smaller than a block.
 #[test]
 fn avi_stream_read_keeps_to_the_header_with_small_chunks() {
     let small = one_stream_avi(AUDS, [0, 0, 6], 4, &[3; 6]);
@@ -15842,9 +15848,11 @@ fn avi_stream_read_counts_from_the_streams_start() {
 
 /// AVIStreamInfo's dwSampleSize is the block align in a stream read by
 /// blocks, whatever its header has, and its dwLength is the header's, as
-/// on Windows 11 (Windows 98's AVIFIL32 hasn't been run). A stream with
+/// on Windows 11. Windows 98's AVIFIL32 gives the same in its probe's
+/// five streams, and none of them has a block align of 4. A stream with
 /// small chunks keeps its header's dwSampleSize, as it's read by that.
-/// Windows 11 gives the block align there too.
+/// Windows 11 gives the block align there too. The Windows 98 probe has
+/// no such stream.
 #[test]
 fn avi_stream_info_gives_the_sample_size_of_the_reads() {
     let kernel32: &[&str] = &["ExitProcess"];
