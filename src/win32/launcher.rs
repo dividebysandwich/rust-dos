@@ -29,19 +29,23 @@
 //! there. A launcher's arguments are in a table of strings in it, each
 //! ending in a zero: those with `-x1` and `-q1%04x` give these too.
 //!
-//! A launcher can have any file name, and other 16-bit programs can be
-//! beside its archive: a publisher's own setup program, say, that starts
-//! the launcher under another name. All the launchers seen are the module
-//! `ISSET_SE`, whatever their file is called, and hold the archive's
-//! name, which they open. A program without both runs as what it is.
+//! A launcher can have any file name, and other 16-bit programs, such as
+//! a publisher's own setup program, can be beside its archive. The
+//! launchers checked for #2433 are all the module `ISSET_SE`, whatever
+//! their file is called, and hold the archive's name. A program that
+//! lacks either runs itself.
+//!
+//! When a Windows 3.1 program starts a launcher (WinExec, LoadModule or
+//! INT 21h AH=4Bh, `win16::task::exec`), the launcher runs itself too, as
+//! a task, and its caller gets the task's instance.
 //!
 //! The archive's 16-bit helper (`BOOT16.EXE`) stays in it. When the
 //! engine has ended, the launcher starts `_ISDEL.EXE` from the setup's
 //! folder to delete the files it unpacked: here they stay in the
 //! temporary folder, as they do when a setup is cut short.
 //!
-//! 64-bit Windows, which runs no Windows 3.1 programs either, recognises
-//! these launchers in the same way and runs a 32-bit one in their place.
+//! 64-bit Windows, which runs no Windows 3.1 programs either, runs a
+//! 32-bit launcher in place of these.
 
 use crate::cpu::Cpu;
 use rust_dos_installshield::{EngineArchive, is_engine_archive};
@@ -86,16 +90,13 @@ pub fn is_win16(bytes: &[u8]) -> bool {
 }
 
 /// Whether `bytes` are InstallShield's setup launcher: the Windows 3.1
-/// module `ISSET_SE`, which holds the name of the archive it unpacks.
+/// module `ISSET_SE`, which holds the name of the archive it unpacks (in
+/// any case, as DOS opens it).
 fn is_launcher(bytes: &[u8]) -> bool {
-    let named = |m: &rust_dos_ne::Module| {
-        m.resident_names
-            .first()
-            .is_some_and(|(name, _)| name.eq_ignore_ascii_case(MODULE))
-    };
-    is_ne(bytes)
-        && rust_dos_ne::Module::parse(bytes).is_ok_and(|m| named(&m))
-        && bytes.windows(ARCHIVE.len()).any(|w| w == ARCHIVE.as_bytes())
+    rust_dos_ne::Module::parse(bytes).is_ok_and(|m| m.name().eq_ignore_ascii_case(MODULE))
+        && bytes
+            .windows(ARCHIVE.len())
+            .any(|w| w.eq_ignore_ascii_case(ARCHIVE.as_bytes()))
 }
 
 /// What a later launcher (5.00.212 on) adds to the engine's arguments,
@@ -356,6 +357,9 @@ mod tests {
         let (started, _) = engine(&mut cpu, path, &launcher()).unwrap();
         assert_eq!(started, "C:\\WINDOWS\\TEMP\\_INS0576._MP");
         assert!(unpacked.exists());
+        // DOS opens the archive by its name in any case.
+        let lower_case = module("ISSET_SE", b"_inst32i.ex_\0");
+        assert!(engine(&mut cpu, path, &lower_case).is_some());
     }
 
     #[test]
