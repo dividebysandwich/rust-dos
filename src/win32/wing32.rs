@@ -64,8 +64,10 @@ fn create_dc(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// WinGRecommendDIBFormat(info): the format WinG draws fastest from,
-/// written as a BITMAPINFOHEADER: 8 bits a pixel, top-down (a height of
-/// -1). FALSE for a null pointer.
+/// written as a BITMAPINFOHEADER: 8 bits a pixel, bottom-up (a height of
+/// +1), as WinG 1.0 on Windows 98 SE answers at 8 and at 16 bits a pixel
+/// (fixtures/probe-wing; its WING32.DLL passes the call to WING.DLL).
+/// FALSE for a null pointer.
 fn recommend_dib_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
     if at == 0 {
@@ -76,7 +78,7 @@ fn recommend_dib_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let header: [u32; 10] = [
         BITMAPINFOHEADER_SIZE,
         1,
-        -1i32 as u32,
+        1,
         0x0008_0001,
         0,
         0,
