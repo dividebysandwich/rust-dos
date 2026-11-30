@@ -8715,9 +8715,14 @@ const VALUE_PASSES: u32 = 1000;
 /// of a pass go to 16 bytes at EDI, which the loop moves on.
 ///
 /// On x86-64, check that only the handlers of `handlers` ran, each at most
-/// once a pass, and that each of the `translated` instructions a pass has
-/// without them (with the loop's ADD, DEC and JNZ) ran in translated code
-/// in some pass. `either` is one of `handlers` that may run translated too.
+/// `VALUE_PASSES` times in all, besides those `assert_handled_only` always
+/// allows, such as FNINIT's. `translated` is how many instructions a pass
+/// has without one for each of `handlers` and without FNINIT, with the
+/// loop's ADD, DEC and JNZ. Check that each of them ran in translated code
+/// in some pass. The count shows that only if, of those left out, none but
+/// `either` (one of `handlers`) can run translated too. Change this check
+/// if FNINIT or FINCSTP is ever translated. FADD counts as translated even
+/// where its translated code calls a Rust function for the sum.
 fn x87_value_loop(
     translated: u32,
     handlers: &[iced_x86::Mnemonic],
@@ -8733,22 +8738,28 @@ fn x87_value_loop(
             rig.write32(DATA + 8 * i as u32, v as u32);
             rig.write32(DATA + 8 * i as u32 + 4, (v >> 32) as u32);
         }
-        rig.load(CODE, &asm32(CODE, |a| {
-            a.fninit()?;
-            a.mov(esi, DATA)?;
-            a.mov(edi, DATA + 0x1000)?;
-            a.mov(ecx, VALUE_PASSES)?;
-            a.jmp(top as u64)
-        }));
-        rig.load(top, &asm32(top, |a| {
-            let mut again = a.create_label();
-            a.set_label(&mut again)?;
-            body(a)?;
-            a.add(edi, 16)?;
-            a.dec(ecx)?;
-            a.jnz(again)?;
-            a.hlt()
-        }));
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.fninit()?;
+                a.mov(esi, DATA)?;
+                a.mov(edi, DATA + 0x1000)?;
+                a.mov(ecx, VALUE_PASSES)?;
+                a.jmp(top as u64)
+            }),
+        );
+        rig.load(
+            top,
+            &asm32(top, |a| {
+                let mut again = a.create_label();
+                a.set_label(&mut again)?;
+                body(a)?;
+                a.add(edi, 16)?;
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.hlt()
+            }),
+        );
     });
     let stats = run_both(&mut a, &mut b);
     if AVAILABLE && cfg!(target_arch = "x86_64") {
@@ -8773,15 +8784,25 @@ fn assert_stored(rigs: &[Rig; 2], at: u32, want: u64) {
     for (rig, core) in rigs.iter().zip(["interpreter", "recompiler"]) {
         for pass in 0..VALUE_PASSES {
             let stored = read64(rig, DATA + 0x1000 + 16 * pass + at);
-            assert_eq!(stored, want, "{core}, pass {pass}, +{at}: {stored:016X}, not {want:016X}");
+            assert_eq!(
+                stored, want,
+                "{core}, pass {pass}, +{at}: {stored:016X}, not {want:016X}"
+            );
         }
     }
 }
 
+/// The bit patterns, sums and encodings are worked out by hand. "Volume 1"
+/// is that of Intel's Software Developer's Manual (253665-093US, September
+/// 2026). The values of the first and third loops are checked against it,
+/// and the second's too, but for the register FADD's sum goes to. The
+/// fourth's isn't looked up.
 #[test]
 fn x87_code_around_mmx_stores_the_values_its_instructions_give() {
     use iced_x86::Mnemonic::{Fincstp, Fst, Fstp};
-    // 1.5, loaded and stored after EMMS emptied the registers.
+    // 1.5, loaded and stored after EMMS emptied the registers. (Volume 1
+    // has the MMX writes in 9.6.2, EMMS in 9.4.8, and FLD and FSTP in
+    // 8.3.3.)
     let rigs = x87_value_loop(9, &[], None, |a| {
         a.movq(mm2, qword_ptr(esi + 16))?;
         a.movq(mm3, mm2)?;
@@ -8792,7 +8813,9 @@ fn x87_code_around_mmx_stores_the_values_its_instructions_give() {
     });
     assert_stored(&rigs, 0, 0x3FF8_0000_0000_0000);
 
-    // 1.5 + 2.25 = 3.75, exactly.
+    // 1.5 + 2.25 = 3.75 (volume 1, 8.3.5), which is exact, so it isn't
+    // rounded (4.8.4). It doesn't say where FADD of a memory operand puts
+    // its sum. That it's ST(0) comes from its example of an FMUL (8.1.2).
     let rigs = x87_value_loop(6, &[], None, |a| {
         a.fld(qword_ptr(esi))?;
         a.fadd(qword_ptr(esi + 8))?;
@@ -8800,8 +8823,11 @@ fn x87_code_around_mmx_stores_the_values_its_instructions_give() {
     });
     assert_stored(&rigs, 0, 0x400E_0000_0000_0000);
 
-    // FST of an empty register stores the real indefinite, by its handler.
-    // That of 1.0 after it shows that FST of a qword is translated.
+    // FST of an empty register stores the real indefinite (volume 1,
+    // 8.5.1.1, with its format in table 4-3), by its handler. The FST
+    // (8.3.3) of FLD1's 1.0 (8.3.4) after it is translated. The count of
+    // FST's handler doesn't say which of the two it ran, but translated
+    // code would store the empty R0's 0.0 for the first.
     let rigs = x87_value_loop(5, &[Fst], None, |a| {
         a.fninit()?;
         a.fst(qword_ptr(edi))?;
@@ -8811,12 +8837,20 @@ fn x87_code_around_mmx_stores_the_values_its_instructions_give() {
     assert_stored(&rigs, 0, 0xFFF8_0000_0000_0000);
     assert_stored(&rigs, 8, 0x3FF0_0000_0000_0000);
     if AVAILABLE && cfg!(target_arch = "x86_64") {
-        assert!(handled(&rigs[1], Fst) > 0, "no handler ran FST of the empty register");
+        assert!(
+            handled(&rigs[1], Fst) > 0,
+            "no handler ran FST of the empty register"
+        );
     }
 
     // 1.5 in R0, then an MMX write to R1, which makes TOP 0 and every tag
     // valid and leaves R0 as it is: FADD adds 2.25 to the 1.5. Whether
-    // FSTP runs translated depends on the tag FADD leaves.
+    // FSTP runs translated depends on the tag FADD leaves. This value
+    // isn't looked up: it assumes that FNINIT makes TOP 0, that FINCSTP
+    // changes TOP but no tag, that MM1 is R1, that writing it leaves R0
+    // as it is, and that the sum goes to ST(0), as in the second loop.
+    // Volume 1 (9.6.2) gives what the MMX write does to TOP, to the tags
+    // and to bits 64 to 79 of R1.
     let rigs = x87_value_loop(6, &[Fincstp, Fstp], Some(Fstp), |a| {
         a.fninit()?;
         a.fincstp()?;
