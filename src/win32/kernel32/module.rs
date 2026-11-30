@@ -334,6 +334,11 @@ fn free_module(cpu: &mut Cpu, module: u32, then: u32, arg: u32, resume: (u32, u3
     let mut bases = p.unloading.take().unwrap_or_default();
     loader::release(p, module, &mut bases);
     *p.unloading = Some(bases.clone());
+    // Those without a reference: a load can have taken another one again.
+    let gone = |base: &u32| p.modules.iter().any(|m| m.base == *base && m.refs == 0);
+    let gone: Vec<u32> = bases.iter().copied().filter(gone).collect();
+    let pid = p.id;
+    crate::win32::user32::hook::modules_freed(cpu, pid, &gone);
     if outermost {
         let data = chain(then, arg, DLL_PROCESS_DETACH, 0, &bases);
         run_chain(cpu, resume, data);
