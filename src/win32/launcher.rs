@@ -29,6 +29,12 @@
 //! there. A launcher's arguments are in a table of strings in it, each
 //! ending in a zero: those with `-x1` and `-q1%04x` give these too.
 //!
+//! A launcher can have any file name, and other 16-bit programs can be
+//! beside its archive: a publisher's own setup program, say, that starts
+//! the launcher under another name. All the launchers seen are the module
+//! `ISSET_SE`, whatever their file is called, and hold the archive's
+//! name, which they open. A program without both runs as what it is.
+//!
 //! The archive's 16-bit helper (`BOOT16.EXE`) stays in it. When the
 //! engine has ended, the launcher starts `_ISDEL.EXE` from the setup's
 //! folder to delete the files it unpacked: here they stay in the
@@ -42,6 +48,8 @@ use rust_dos_installshield::{EngineArchive, is_engine_archive};
 
 /// The archive the engine comes in, beside the launcher.
 const ARCHIVE: &str = "_INST32I.EX_";
+/// The launcher's module name, the first of its resident names.
+const MODULE: &str = "ISSET_SE";
 /// The setup's compiled script, beside the launcher.
 const SCRIPT: &str = "SETUP.INS";
 /// The setup's languages, beside the launcher: `Default=` in its
@@ -75,6 +83,19 @@ pub fn is_ne(bytes: &[u8]) -> bool {
 pub fn is_win16(bytes: &[u8]) -> bool {
     is_ne(bytes)
         && rust_dos_ne::Module::parse(bytes).is_ok_and(|m| m.target_os != rust_dos_ne::OS_OS2)
+}
+
+/// Whether `bytes` are InstallShield's setup launcher: the Windows 3.1
+/// module `ISSET_SE`, which holds the name of the archive it unpacks.
+fn is_launcher(bytes: &[u8]) -> bool {
+    let named = |m: &rust_dos_ne::Module| {
+        m.resident_names
+            .first()
+            .is_some_and(|(name, _)| name.eq_ignore_ascii_case(MODULE))
+    };
+    is_ne(bytes)
+        && rust_dos_ne::Module::parse(bytes).is_ok_and(|m| named(&m))
+        && bytes.windows(ARCHIVE.len()).any(|w| w == ARCHIVE.as_bytes())
 }
 
 /// What a later launcher (5.00.212 on) adds to the engine's arguments,
@@ -133,13 +154,13 @@ fn language(cpu: &mut Cpu, setup_dir: &str) -> Option<u16> {
     u16::from_str_radix(std::str::from_utf8(&value).ok()?.trim(), 16).ok()
 }
 
-/// When the Windows 3.1 program `bytes`, at the DOS path `path`, is an
-/// InstallShield setup launcher with its engine archive beside it: unpack
-/// the engine into the temporary folder, and return the engine's DOS path
-/// and its arguments, which the built-in Windows starts it with in the
-/// launcher's place.
+/// When the program `bytes`, at the DOS path `path`, is InstallShield's
+/// setup launcher (`is_launcher`) with its engine archive beside it:
+/// unpack the engine into the temporary folder, and return the engine's
+/// DOS path and its arguments, which the built-in Windows starts it with
+/// in the launcher's place.
 pub fn engine(cpu: &mut Cpu, path: &str, bytes: &[u8]) -> Option<(String, String)> {
-    if !is_ne(bytes) {
+    if !is_launcher(bytes) {
         return None;
     }
     let setup_dir = path

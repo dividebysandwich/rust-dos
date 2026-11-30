@@ -639,12 +639,16 @@ registry keys from the profile's `.reg` file.
 
 InstallShield's 16-bit `SETUP.EXE` (InstallShield 5, and InstallShield 3
 releases that ship the 32-bit engine) only unpacks its engine and starts
-it. An NE `SETUP.EXE` with `_INST32I.EX_` beside it is taken for that
-launcher (`launcher.rs`): the files of the archive (a list of PKWARE DCL
-members, read by the installshield crate's `EngineArchive`) go to
-`TEMP`, all but the 16-bit `BOOT16.EXE`, and the engine starts with the
-command line Windows 98 SE's launcher gives it, as a probe program read
-it from the running engine there:
+it. An NE program with `_INST32I.EX_` beside it is taken for that
+launcher (`launcher.rs`) when its module name is `ISSET_SE` and it holds
+the archive's name, as all the launchers checked for #2433 do, whatever
+their file is called. Any other 16-bit program there runs itself, such
+as a publisher's setup program that starts the launcher. For a launcher,
+the files of the archive (a list of PKWARE DCL members, read by the
+installshield crate's `EngineArchive`) go to `TEMP`, all but the 16-bit
+`BOOT16.EXE`, and the engine starts with the command line Windows 98
+SE's launcher gives it, as a probe program read it from the running
+engine there:
 
 ```
 C:\WINDOWS\TEMP\_INS0432._MP -fD:\SETUP.INS  -z1 -cx -xC:\WINDOWS\TEMP\
