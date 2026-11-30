@@ -20,17 +20,20 @@
 //! The process holds one reference of the DLL for all of the hooks of
 //! its threads that are in it. When no thread that still runs has one of
 //! these hooks and none of their procedures runs, the reference goes at
-//! the process's next chance. A procedure whose thread ended, or which
-//! an exception left, doesn't run any more. A procedure that takes its
-//! own hook away and wants to stay loads its DLL once more first, as
-//! Carmen Sandiego USA's QT2FIX.DLL does.
+//! the process's next chance: at the end of a hook's call, when a thread
+//! takes a message, or in CallMsgFilterA (`due`). It waits while the
+//! stack has no room for that (`unused`). A procedure whose thread
+//! ended, or which an exception left, doesn't run any more. A procedure
+//! that takes its own hook away and wants to stay loads its DLL once
+//! more first, as Carmen Sandiego USA's QT2FIX.DLL does.
 
 use super::{
     ERROR_INVALID_HOOK_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, address_of, current_pid,
     current_tid, set_error, user,
 };
-use crate::cpu::Cpu;
+use crate::cpu::{CR0_PG, Cpu};
 use crate::savestate::Since;
+use crate::win32::call::frame_size;
 use crate::win32::loader::{
     ATTACHED, BUILTIN, DETACHED, LOAD_WITH_ALTERED_SEARCH_PATH, UNRESOLVED,
 };
@@ -99,37 +102,68 @@ fn chain(cpu: &Cpu, kind: i32) -> Vec<u32> {
     own.chain(global).map(|h| h.handle).collect()
 }
 
+/// Whether the running thread is in hooks of `kind`, which aren't called
+/// again for it meanwhile.
+fn in_hooks(cpu: &Cpu, kind: i32) -> bool {
+    let entry = (current_tid(cpu), kind);
+    cpu.bus.win32.user.in_hooks.contains(&entry)
+}
+
 /// Whether a hook of `kind` (WH_*, as a u32) would run for the running
-/// thread now, or a hook's DLL can go from its process, which CallHooks
-/// sees to as well.
+/// thread now.
 pub fn has(cpu: &Cpu, kind: u32) -> bool {
     let kind = kind as i32;
-    let tid = current_tid(cpu);
-    if cpu.bus.win32.user.in_hooks.contains(&(tid, kind)) {
-        return false;
-    }
-    !chain(cpu, kind).is_empty() || unused(cpu).is_some()
+    !in_hooks(cpu, kind) && !chain(cpu, kind).is_empty()
 }
+
+/// Whether CallHooks has something to do for `kind`: a hook would run
+/// (`has`), or a hook's DLL can go from the process. Only for a caller
+/// that does nothing else differently when there is no hook.
+/// CallMsgFilterA does what CallHooks does without calling it, and so
+/// needs only `FREE_ROOM`.
+pub fn due(cpu: &Cpu, kind: u32) -> bool {
+    has(cpu, kind) || !in_hooks(cpu, kind as i32) && unused(cpu, CALL_ROOM).is_some()
+}
+
+/// The room on the stack for letting go of a DLL: for the call that a
+/// task makes to free it (`Next::Free`), which has no arguments, and in
+/// that the one of its entry point, which has three. The entry points of
+/// the DLLs that go with it are called one after the other.
+const FREE_ROOM: u32 = frame_size(0) + frame_size(3);
+
+/// The same with the call of CallHooks, which has four arguments, before
+/// it.
+const CALL_ROOM: u32 = frame_size(4) + FREE_ROOM;
 
 /// The place of a DLL loaded into the running process that none of its
 /// threads has a hook in any more, and none of whose procedures runs.
 /// Which run is what the threads' calls say: one whose thread ended, or
 /// which the program left by an exception, has no call.
-fn unused(cpu: &Cpu) -> Option<usize> {
+///
+/// None unless the `room` bytes below the stack pointer can be written
+/// now, through the process's own page tables, and no page fault waits
+/// for the function to return: the process would end where a frame
+/// doesn't fit, though its stack could grow. A message taken before that
+/// would go with it. The DLL can wait.
+fn unused(cpu: &Cpu, room: u32) -> Option<usize> {
     let process = crate::win32::running(cpu)?;
     let state = &cpu.bus.win32.user;
     let alive = |tid: u32| {
         let mut threads = process.threads.iter();
         threads.any(|t| t.id == tid && t.exit_code.is_none())
     };
-    state.hook_modules.iter().position(|m| {
+    let unused = state.hook_modules.iter().position(|m| {
         m.pid == process.id
             && !state
                 .hooks
                 .iter()
                 .any(|h| *h.module == m.path && alive(h.tid))
             && !task::any_running(cpu, TASK_HOOK, |vars| vars.get(H_MODULE) == Some(&m.base))
-    })
+    })?;
+    let below = cpu.esp().wrapping_sub(room);
+    let paged = cpu.cr0 & CR0_PG != 0 && cpu.cr3 == process.memory.cr3;
+    let fits = paged && !cpu.bus.guest_faulted();
+    (fits && process.memory.writable(&cpu.bus, below, room)).then_some(unused)
 }
 
 /// The id of the process of the thread `tid`.
@@ -164,12 +198,11 @@ const H_RESULT: usize = 7;
 /// that can go from the process goes then.
 pub fn call_hooks(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let kind = args[0] as i32;
-    let tid = current_tid(cpu);
-    if cpu.bus.win32.user.in_hooks.contains(&(tid, kind)) {
+    if in_hooks(cpu, kind) {
         return Some(0);
     }
     let first = chain(cpu, kind).first().copied();
-    if first.is_none() && unused(cpu).is_none() {
+    if first.is_none() && unused(cpu, FREE_ROOM).is_none() {
         return Some(0);
     }
     task::start(
@@ -424,9 +457,13 @@ fn call_hook(cpu: &mut Cpu, t: &mut Task) -> Next {
 }
 
 /// The hook's call is done: the DLLs of hooks that can go from the
-/// process go, one after the other, then the call returns.
+/// process go, one after the other, then the call returns. The stack
+/// pointer is where it was when the call's task started, also after a
+/// hook's procedure or a free has returned (`call::returned`). So
+/// CallHooks's own call is above it, and only the calls in `FREE_ROOM`
+/// are still to come. A DLL there is no room for stays.
 fn free_modules(cpu: &mut Cpu, t: &mut Task) -> Next {
-    if let Some(i) = unused(cpu) {
+    if let Some(i) = unused(cpu, FREE_ROOM) {
         let module = user(cpu).hook_modules.remove(i).base;
         let step = STEP_FREED;
         return Next::Free { module, step };
@@ -559,7 +596,7 @@ pub fn unhook_windows_hook(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CallMsgFilterA(msg, code): the WH_MSGFILTER hooks' answer, whether
 /// they handled the message.
 pub fn call_msg_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if !has(cpu, WH_MSGFILTER as u32) {
+    if !due(cpu, WH_MSGFILTER as u32) {
         return Some(FALSE);
     }
     call_hooks(cpu, &[WH_MSGFILTER as u32, args[1], 0, args[0]])

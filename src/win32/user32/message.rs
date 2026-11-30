@@ -1545,7 +1545,7 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         return super::window::send(cpu, hwnd, WM_SETCURSOR, hwnd, lp, 3);
                     }
                 }
-                if super::hook::has(cpu, WH_GETMESSAGE) {
+                if super::hook::due(cpu, WH_GETMESSAGE) {
                     let remove = t.var(GET_REMOVE);
                     return super::hook::call(cpu, WH_GETMESSAGE, 0, remove, t.var(GET_MSG), 2);
                 }
