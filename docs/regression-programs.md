@@ -172,6 +172,8 @@ have no plan yet: record one before using them.
 | | Zanzarah `first-room-play`, Myth II 1.8.5 Willow Creek, Railroad Tycoon II's Smacker intro, Max Payne's intro and 3D menu (#2121) | films, menus and a battle | as above | no |
 | Idle skip | Wizardry 7 Gold, a walk in the forest and a fight with Bambiphoots, 112500 | the most proofs found: 67,590 to 71,269 in the walk, 15.5 billion instructions skipped | `/api/stats` `idle_skip` (`proofs`, `skipped`, `modelled`, `failed_by`) equal, with icount | yes |
 | | Tribal Rage, the campaign's zone, 112500, 30 s (#2253) | count proofs following `GetTickCount` in an MFC idle loop | as above | yes |
+| | Serpent Isle `fixtures/serpent-isle/start.plan.json`, 14000 (#2447) | DOS: 48,750 proofs and 607,740,971 instructions skipped up to 70 s, and 12 proofs fail with `counter`. The plan doesn't save `/api/stats`, so add it to the answers in a copy | as above | yes |
+| | Civilization II: Multiplayer Gold Edition, loading its Midgard scenario, 112500 (#2447) | Win32: at 38 s from power-on, bed989ed shows another screen with the skip on than with it off (`modelled` 70, 5 proofs fail with `counter`). With #2447 both show the same (0 and 50). Compare the skip on and off | as above | yes |
 | | Zanzarah `first-room-play` (#2253) | the only proofs that reach `QueryPerformanceCounter` | as above | yes |
 | | War of the Worlds (ToadForce) from power-on, Escape at 50 s, 150000; Metal Marines, the title, 60000; Biosys, the menu, 100000 (#2327) | Win32, Win16 and a DirectDraw menu | as above | yes |
 | | Warlords and Ultima Underworld with EMS (#1665) | DOS loops in v86 mode: 42,440 and 10,523 proofs | as above | yes |
