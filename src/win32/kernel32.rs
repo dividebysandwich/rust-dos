@@ -865,6 +865,14 @@ static APIS: &[Api] = &[
     ),
     // VxD handles: VWIN32's DOS calls (Prince of Persia 3D).
     stdcall("DeviceIoControl", 218, 8, device::device_io_control),
+    // Where the 32-bit target of a 16-bit to 32-bit flat thunk returns
+    // to (src/win16/flat.rs).
+    stdcall("Win16Back", 0, 0, crate::win16::flat::win16_back),
+    // What the thunk compiler's 32-bit code calls around a 16-bit to
+    // 32-bit thunk's target, which GeoSafari Animals' XOBGLU32.DLL
+    // imports.
+    stdcall("K32Thk1632Prolog", 547, 0, crate::win16::flat::k32_thk1632),
+    stdcall("K32Thk1632Epilog", 546, 0, crate::win16::flat::k32_thk1632),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

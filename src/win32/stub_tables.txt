@@ -518,6 +518,9 @@ EnumResourceNamesW
 EnumResourceLanguagesA
 EnumResourceLanguagesW
 DeviceIoControl
+Win16Back
+K32Thk1632Prolog
+K32Thk1632Epilog
 AddAtomA
 FindAtomA
 DeleteAtom
