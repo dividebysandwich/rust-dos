@@ -537,12 +537,12 @@ disk.
     line with its path in this worktree, and none has a `Fresh` line. A
     `Fresh` line names this worktree even when the crate is another
     checkout's.
-  - That line can be for a build script or a test program alone, so each
-    part that the result rests on also has a `Running` line with its
+  - Each part that the result rests on also has a `Running` line with its
     `--crate-name` and source file: `src/lib.rs` for rust-dos's library
     (with `--test` for its unit tests), `src/main.rs` for the program, a
     test folder's `main.rs`, or a crate's own `lib.rs`. These paths
-    start at the workspace's root.
+    start at the workspace's root. `tools/build_origin.py` makes only
+    these two checks (`docs/cargo-targets.md`).
 
   Later commands for the same worktree can reuse those parts, so their
   lines are in the earlier output. Another kind of command, profile,
