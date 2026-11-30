@@ -103,10 +103,10 @@ in a reused target directory compiles. The jobs also limit how many
 threads rustc uses to make a crate's code, so `-j 1` leaves most of the
 processors idle even when only one crate compiles.
 
-With `--release`, a build that also makes tests can compile the rust-dos
-crate with full optimization several times (the library, the library
-with its unit tests, and the programs that use it). Tests without it use
-the `test` profile, which optimizes less.
+Tests without `--release` use the `test` profile. It optimizes less and,
+unlike release, keeps debug assertions and overflow checks on. The two
+profiles don't share compiled crates, so a task that needs both compiles
+them for each.
 
 ## Starting a build beside others
 
@@ -190,9 +190,9 @@ beside others.
    - On Windows, the total without the margin is available as RAM, and
      one and a half times the total with it is free as commit. Commit
      isn't more RAM: it counts RAM and the page file together. Windows
-     can move idle programs to the page file, which makes room for the
-     margin. Builds have to fit in RAM, because they get much slower
-     when their own memory is paged.
+     can usually make room for the margin by moving idle programs to
+     the page file. Builds have to fit in RAM, because they get much
+     slower when their own memory is paged.
    - On other systems, the total with the margin is available as RAM.
 6. **If the build can't start, use fewer jobs or wait.** If only memory
    is short, use fewer jobs, even fewer than AGENTS.md's `-j 2`, and go
