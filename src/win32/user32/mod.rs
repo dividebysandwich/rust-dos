@@ -589,6 +589,12 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
     }
     state.saved_bits.retain(|s| !gone.contains(&s.hwnd));
     state.timers.retain(|t| !tids.contains(&t.tid));
+    // The senders that wait for these threads get their replies while the
+    // queues are still there: a Win16 task's thread ends after this.
+    for &tid in tids {
+        message::thread_ended(&mut cpu.bus.win32, tid);
+    }
+    let state = user(cpu);
     state.queues.retain(|q| !tids.contains(&q.tid));
     let windows = &state.windows;
     let alive = |hwnd: u32| slot(hwnd).is_some_and(|i| windows.get(i).is_some_and(|w| w.is_some()));
