@@ -1260,13 +1260,14 @@ pub fn reads_also(cpu: &mut Cpu, lin: u32, len: u32) {
 
 /// The instruction running read the `len` bytes at the linear address
 /// `lin`, and its operands don't tell: the CPU calls this as it reads
-/// them, for the proof over counts, which goes by the operands
-/// (`count::record`). Call it before the instruction writes anything or
-/// changes the privilege level.
+/// them, for the proofs over counts and over the PIT's count, which go by
+/// the operands (`count::record`, `time::look`). Call it before the
+/// instruction writes anything or changes the privilege level.
 #[inline(always)]
 pub fn cpu_reads(cpu: &mut Cpu, lin: u32, len: u32) {
     if cpu.bus.observe.on {
         count::cpu_read(cpu, lin, len);
+        time::cpu_read(cpu, lin, len);
     }
 }
 

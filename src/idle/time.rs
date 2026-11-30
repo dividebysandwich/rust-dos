@@ -51,7 +51,7 @@ use iced_x86::{
 };
 
 use super::{
-    Access, CHUNK, FACTORY, Head, Phase, Visit, copy_blocks, reaches_elsewhere, rflags,
+    Access, CHUNK, FACTORY, Head, Phase, Visit, copy_blocks, present, reaches_elsewhere, rflags,
     system_tables,
 };
 use crate::cpu::alu::{AF, ARITH, CF, OF, PF, ZF, size_mask};
@@ -749,6 +749,23 @@ pub(super) fn analyze(cpu: &mut Cpu) {
         t.pending = Some(pending);
         Ok(())
     });
+}
+
+/// The instruction running read the `len` bytes at the linear address
+/// `lin` (`idle::cpu_reads`). One that follows the time goes where the
+/// proof doesn't follow it, so it ends the proof. `settle` noted what the
+/// instruction before wrote.
+#[cold]
+pub(super) fn cpu_read(cpu: &Cpu, lin: u32, len: u32) {
+    let Phase::Time(t) = &cpu.bus.observe.phase else {
+        return;
+    };
+    if present(cpu, lin, len as u64, false)
+        .into_iter()
+        .any(|read| t.shadow.follows_any(read))
+    {
+        cpu.bus.observe.opaque_because("time cpu read");
+    }
 }
 
 /// Where an operand is.

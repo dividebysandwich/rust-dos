@@ -1066,7 +1066,10 @@ fn time_leak_and_control(leaks: bool) {
         |core| compare_pm(core, leaks, |rig| time_through_a_call_gate(rig, leaks)),
         |stats| match stats.heads.iter().find(latch) {
             None => Some("no time proof came to a result"),
-            Some(h) => (!leaks && (h.proofs == 0 || stats.skipped == 0)).then_some("not skipped"),
+            Some(_) if leaks => {
+                (!failed_for(stats, "time cpu read")).then_some("not refused for the parameter")
+            }
+            Some(h) => (h.proofs == 0 || stats.skipped == 0).then_some("not skipped"),
         },
     );
 }
