@@ -6,7 +6,8 @@ The scene runs the setup of the Windows demo of SimTower. Its version is
 unknown, and nothing has to be installed. The XXH3-128 of each of its 28
 files is in `files.json`. `--arg demo=DIR` is a folder that has those
 files, unpacked from the demo's archive, in `SETUP`. It is C: in the
-machine.
+machine. `files.json` doesn't check that nothing else is there, so look
+at the folder before a run.
 
 ## Scene: setup
 
@@ -44,9 +45,9 @@ machine.
 Build: main at bed989ed. Two runs gave the same results, with the runner
 at 51554a18, which sets `RUST_DOS_VOODOO_THREADS` to `0`. One run of
 b3b1a849 gave them too. All three logs have the four task lines in the
-order above. The commits are the ones that the programs give with
-`--version`, which doesn't show which checkout each of their crates
-came from.
+order above. `cargo -v`'s output for each build shows that cargo compiled
+all 22 workspace packages from a checkout of that commit, with none
+`Fresh`, and that it compiled `src/lib.rs` and `src/main.rs`.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|

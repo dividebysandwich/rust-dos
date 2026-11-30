@@ -74,9 +74,10 @@ What real Windows 98 does in the same place isn't known (#2480).
 
 Build: main at bed989ed, which doesn't have the fix for #2437. Two runs
 gave the same results, with the runner at 51554a18, which sets
-`RUST_DOS_VOODOO_THREADS` to `0`. The builds' commits are the ones that
-the programs give with `--version`, which doesn't show which checkout
-each of their crates came from.
+`RUST_DOS_VOODOO_THREADS` to `0`. `cargo -v`'s output for each of the two
+builds shows that cargo compiled all 22 workspace packages from a
+checkout of that commit, with none `Fresh`, and that it compiled
+`src/lib.rs` and `src/main.rs`.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
