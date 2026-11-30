@@ -696,19 +696,21 @@ fn pm_wait(
     load_to_ring3(rig);
 }
 
-/// Load the code that goes to level 3, as `pmrig::to_ring3` does, but with
-/// IOPL 3.
+/// Load the code that goes to level 3 (`to_ring3`).
 fn load_to_ring3(rig: &mut pmrig::Rig) {
-    let code = pmrig::asm32(pmrig::CODE, |a| {
-        a.push(pmrig::DATA32_R3 as u32)?;
-        a.push(pmrig::STACK3_TOP)?;
-        a.pushfd()?;
-        a.or(dword_ptr(esp), 0x3000u32)?;
-        a.push(pmrig::CODE32_R3 as u32)?;
-        a.push(pmrig::RING3)?;
-        a.iretd()
-    });
+    let code = pmrig::asm32(pmrig::CODE, to_ring3);
     rig.load(pmrig::CODE, &code);
+}
+
+/// Code that goes to level 3, as `pmrig::to_ring3` does, but with IOPL 3.
+fn to_ring3(a: &mut CodeAssembler) -> Result<(), IcedError> {
+    a.push(pmrig::DATA32_R3 as u32)?;
+    a.push(pmrig::STACK3_TOP)?;
+    a.pushfd()?;
+    a.or(dword_ptr(esp), 0x3000u32)?;
+    a.push(pmrig::CODE32_R3 as u32)?;
+    a.push(pmrig::RING3)?;
+    a.iretd()
 }
 
 /// Run the protected-mode program `setup` loads on a machine that skips,
@@ -1167,10 +1169,16 @@ fn a_count_in_a_descriptor_for_part_of_a_pass_is_not_skipped() {
     // Each pass puts the count's low word in the base of a level 3 data
     // segment, loads FS with that segment, and puts 0 back before it reads
     // a byte through FS. Only one base finds a byte that isn't 0, which
-    // sets the mark. By the end of a pass, the count is gone from the
-    // descriptor, so a check of only the bytes that still hold a count
-    // would miss it. The reasons that proofs failed count for the whole
-    // run, so this doesn't show which loop's proof gave "count table".
+    // sets the mark. In a pass from the loop's start, the count is gone
+    // from the descriptor by the end, so a check of only the bytes that
+    // still hold a count would miss it. A pass from after the first write
+    // and before FS is loaded ends with the count there, and such a check
+    // would refuse it for "count table" too. From the second write until
+    // FS gets its old segment back, FS has another base in each pass, so
+    // no pass from there is recorded. The reasons that proofs failed count
+    // for the whole run, so they don't show where a pass started. Of the
+    // protected-mode heads with a slot in the stats, only `PM_AFTER` may
+    // skip any pass.
     //
     // The gate to level 0 is called as in `limit_in_ram_skips`.
     use pmrig::{CALL_GATE32, CODE32, DATA_R3, DATA32_R3, FREE, G32, GDT, HANDLERS};
@@ -1211,7 +1219,14 @@ fn a_count_in_a_descriptor_for_part_of_a_pass_is_not_skipped() {
     };
     on_each_core(
         |core| compare_pm(core, true, setup),
-        |stats| leak_result(stats, true, "count table"),
+        |stats| {
+            let skipped = |h: &HeadStats| h.pe && h.eip != PM_AFTER && h.proofs > 0;
+            if stats.heads.iter().any(skipped) {
+                Some("skipped")
+            } else {
+                leak_result(stats, true, "count table")
+            }
+        },
     );
 }
 
@@ -1398,6 +1413,234 @@ fn a_pit_count_passed_through_a_call_gate_is_not_skipped_past_what_it_finds() {
 #[test]
 fn a_pit_count_beside_a_call_gate_with_a_parameter_is_skipped() {
     time_leak_and_control(false);
+}
+
+/// Where `map_pages` puts its page directory, and its page table.
+const PAGE_DIRECTORY: u32 = 0x80000;
+const PAGE_TABLE: u32 = 0x81000;
+
+/// The low byte of a page table entry that level 3 may read and write,
+/// with its dirty bit set and its accessed bit clear.
+const NOT_ACCESSED: u32 = 0x47;
+
+/// Load page tables that map the first 4 MB to itself, open to level 3.
+/// Their accessed and dirty bits are set already, so the CPU changes only
+/// the entries whose bits a program clears.
+fn map_pages(rig: &mut pmrig::Rig) {
+    rig.write32(PAGE_DIRECTORY, PAGE_TABLE | 0x27);
+    for page in 0..1024 {
+        rig.write32(PAGE_TABLE + 4 * page, page << 12 | 0x67);
+    }
+}
+
+/// Code that turns paging on, with the tables of `map_pages`.
+fn enable_paging(a: &mut CodeAssembler) -> Result<(), IcedError> {
+    a.mov(eax, PAGE_DIRECTORY)?;
+    a.mov(cr3, eax)?;
+    a.mov(eax, cr0)?;
+    a.or(eax, 0x8000_0000u32)?;
+    a.mov(cr0, eax)
+}
+
+/// A loop of `pm_wait` with paging on, whose call gate's routine puts bits
+/// 17 to 19 of the count (or of a doubleword that stays 0) in the three
+/// bits of a page table entry that the CPU ignores. The entry is page 0's,
+/// where the GDT is (the IDT and the TSS are in other pages), and the
+/// routine clears its accessed bit first. It then flushes the TLB and
+/// loads FS. To read the descriptor, the CPU walks the page tables and
+/// sets that bit, which writes the whole entry back.
+///
+/// The routine copies the bits from the entry to RAM: to an unused
+/// descriptor of the GDT, after the gate's, or outside all the tables. It
+/// compares the copy with 0 that the proof follows (a byte of the count,
+/// ANDed with 0), sets the mark if they differ, and puts 0 back in the
+/// copy and in the entry's bits.
+///
+/// A pass has 25 instructions, so the bits come after about 3.3 million.
+fn count_in_a_page_entry(rig: &mut pmrig::Rig, in_table: bool, leaks: bool) {
+    use pmrig::{CALL_GATE32, CODE32, DATA, DATA32_R3, FREE, GDT, HANDLERS};
+    let copy = if in_table {
+        GDT + FREE as u32 + 8
+    } else {
+        DATA + 8
+    };
+    let bits = if leaks { PM_COUNT + 2 } else { DATA + 16 };
+    rig.set_gdt(FREE, pmrig::gate_desc(CODE32, HANDLERS, CALL_GATE32, 3, 0));
+    map_pages(rig);
+    pm_wait(
+        rig,
+        |a| {
+            // The flags at the call can't come from the count.
+            a.xor(eax, eax)?;
+            a.call_far(FREE | 3, 0)
+        },
+        |a| {
+            let mut same = a.create_label();
+            a.mov(byte_ptr(PAGE_TABLE), NOT_ACCESSED)?;
+            a.mov(al, byte_ptr(bits))?;
+            a.and(al, 0x0E)?;
+            a.mov(byte_ptr(PAGE_TABLE + 1), al)?;
+            a.mov(eax, cr3)?;
+            a.mov(cr3, eax)?;
+            // A level 3 segment, which FS keeps across the RETF.
+            a.mov(cx, DATA32_R3 as u32)?;
+            a.mov(fs, cx)?;
+            a.mov(al, byte_ptr(PAGE_TABLE + 1))?;
+            a.mov(byte_ptr(copy), al)?;
+            a.mov(bl, byte_ptr(PM_COUNT))?;
+            a.and(bl, 0)?;
+            a.cmp(bl, byte_ptr(copy))?;
+            a.je(same)?;
+            a.mov(dword_ptr(PM_MARK), 1u32)?;
+            a.set_label(&mut same)?;
+            a.mov(byte_ptr(copy), 0u32)?;
+            a.mov(byte_ptr(PAGE_TABLE + 1), 0u32)?;
+            a.xor(eax, eax)?;
+            a.xor(ebx, ebx)?;
+            a.xor(ecx, ecx)?;
+            a.retf()
+        },
+    );
+    // In place of `pm_wait`'s code there, which leaves paging off.
+    let code = pmrig::asm32(pmrig::CODE, |a| {
+        enable_paging(a)?;
+        to_ring3(a)
+    });
+    rig.load(pmrig::CODE, &code);
+}
+
+/// Compare the loop above on both cores. With the leak, the mark ends it, a
+/// proof must fail for "page walk", and no head of the loop may skip any
+/// pass. Without it, a head of the loop must skip, and the mark stays
+/// clear. The jump at `PM_AFTER` may be skipped, so it doesn't count, and
+/// only heads with a slot in the stats can be looked at.
+fn page_entry_leak_and_control(in_table: bool, leaks: bool) {
+    let setup = |rig: &mut pmrig::Rig| count_in_a_page_entry(rig, in_table, leaks);
+    on_each_core(
+        |core| compare_pm(core, leaks, setup),
+        |stats| {
+            let skipped = |h: &HeadStats| h.pe && h.eip != PM_AFTER && h.proofs > 0;
+            let skipped = stats.heads.iter().any(skipped);
+            if !pm_wait_tried(stats) {
+                Some("no proof came to a result")
+            } else if leaks && skipped {
+                Some("skipped")
+            } else if leaks {
+                (!failed_for(stats, "page walk")).then_some("not refused for the page walk")
+            } else {
+                (!skipped).then_some("not skipped")
+            }
+        },
+    );
+}
+
+#[test]
+fn a_count_in_a_page_entry_copied_to_a_table_is_not_skipped_past_its_limit() {
+    // The copy isn't a value that the proof follows once the walk has
+    // taken the entry's bits out, so the check of the tables doesn't find
+    // it.
+    page_entry_leak_and_control(true, true);
+}
+
+#[test]
+fn a_count_beside_a_page_walk_with_a_copy_in_a_table_is_skipped() {
+    page_entry_leak_and_control(true, false);
+}
+
+#[test]
+fn a_count_in_a_page_entry_copied_to_plain_ram_is_not_skipped_past_its_limit() {
+    // As above, but outside all the tables, where no check of the tables
+    // looks.
+    page_entry_leak_and_control(false, true);
+}
+
+#[test]
+fn a_count_beside_a_page_walk_with_a_copy_in_plain_ram_is_skipped() {
+    page_entry_leak_and_control(false, false);
+}
+
+/// A loop at level 0 with paging on that reads the PIT's count and puts its
+/// high byte in the second byte of a page table entry (or, without the
+/// leak, in plain RAM). The entry's accessed bit is clear. The loop flushes
+/// the TLB and reads a byte of the entry's page, so the CPU sets that bit,
+/// which writes the whole entry back. It then compares the entry's second
+/// byte with 8: if they are the same, it sets the mark and counts the pass.
+/// It puts the entry back, its accessed bit clear.
+///
+/// The PIT counts from F00h, so the high byte is 0Fh at most and changes
+/// only bits that the CPU ignores: the page stays where it is. The 64
+/// latches that arm the loop are its own, and the OUT that latches the
+/// count is its first instruction, at `PM_LATCH`.
+fn time_in_a_page_entry(rig: &mut pmrig::Rig, leaks: bool) {
+    const PAGE: u32 = 0x30000;
+    const ENTRY: u32 = PAGE_TABLE + (PAGE >> 10);
+    let kept = if leaks { ENTRY + 1 } else { pmrig::DATA + 8 };
+    map_pages(rig);
+    rig.write32(ENTRY, PAGE | NOT_ACCESSED);
+    let code = pmrig::asm32(pmrig::CODE, |a| {
+        enable_paging(a)?;
+        pit(a, 0x0F00)?;
+        a.mov(ecx, PM_LATCH)?;
+        a.xor(eax, eax)?;
+        a.jmp(ecx)
+    });
+    rig.load(pmrig::CODE, &code);
+    let code = pmrig::asm32(PM_LATCH, |a| {
+        let (mut wait, mut on) = (a.create_label(), a.create_label());
+        a.set_label(&mut wait)?;
+        a.out(0x43, al)?;
+        a.in_(al, 0x40)?;
+        a.in_(al, 0x40)?;
+        a.mov(byte_ptr(kept), al)?;
+        a.mov(eax, cr3)?;
+        a.mov(cr3, eax)?;
+        a.mov(dl, byte_ptr(PAGE))?;
+        a.mov(bl, byte_ptr(ENTRY + 1))?;
+        a.cmp(bl, 8)?;
+        a.jne(on)?;
+        a.mov(dword_ptr(PM_MARK), 1u32)?;
+        a.inc(dword_ptr(PM_COUNT))?;
+        a.set_label(&mut on)?;
+        a.mov(dword_ptr(ENTRY), PAGE | NOT_ACCESSED)?;
+        a.xor(eax, eax)?;
+        a.xor(ebx, ebx)?;
+        a.xor(edx, edx)?;
+        a.jmp(wait)
+    });
+    rig.load(PM_LATCH, &code);
+}
+
+/// Compare the loop above on both cores. As in `time_leak_and_control`,
+/// only a time proof can come to a result at the OUT. With the leak, one
+/// must fail for "time page walk", and nothing at all may be skipped.
+/// Without it, passes must be skipped from the OUT.
+fn time_page_entry_leak_and_control(leaks: bool) {
+    let latch = |h: &&HeadStats| {
+        h.pe && (h.cs, h.eip) == (pmrig::CODE32, PM_LATCH) && h.proofs + h.failures > 0
+    };
+    on_each_core(
+        |core| compare_pm(core, leaks, |rig| time_in_a_page_entry(rig, leaks)),
+        |stats| match stats.heads.iter().find(latch) {
+            None => Some("no time proof came to a result"),
+            Some(_) if leaks && stats.proofs > 0 => Some("skipped"),
+            Some(_) if leaks => {
+                (!failed_for(stats, "time page walk")).then_some("not refused for the page walk")
+            }
+            Some(h) => (h.proofs == 0 || stats.skipped == 0).then_some("not skipped"),
+        },
+    );
+}
+
+#[test]
+fn a_pit_count_in_a_page_entry_is_not_skipped_past_what_it_finds() {
+    // `PM_COUNT` counts the passes that find the byte, so any of them
+    // that is skipped shows.
+    time_page_entry_leak_and_control(true);
+}
+
+#[test]
+fn a_pit_count_beside_a_page_walk_is_skipped() {
+    time_page_entry_leak_and_control(false);
 }
 
 #[test]
