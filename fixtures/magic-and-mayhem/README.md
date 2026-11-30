@@ -59,3 +59,44 @@ of those calls.
 | 8000 | 8000000010 | 90835583 | `b38f7a28f07ffe441bf40629a65aab8b` | `3e3e0df62fc26b4fc8cd965b541c5469` |
 | 14000 | 14000000010 | 90849436 | `b38f7a28f07ffe441bf40629a65aab8b` | `3e3e0df62fc26b4fc8cd965b541c5469` |
 | 20000 | 20000000010 | 90863306 | `b38f7a28f07ffe441bf40629a65aab8b` | `3e3e0df62fc26b4fc8cd965b541c5469` |
+
+## Scene: installed/battle
+
+The scene is in `installed/`, which has its own `files.json` and
+configuration, because it runs the installed game and the disc's CUE
+sheet, and the menu scene takes the disc's `.iso` and an empty folder.
+
+The version of `CHAOS.EXE` is unknown: it wasn't confirmed. Its
+XXH3-128, and those of the disc image's sheet and tracks, are in
+`installed/files.json`.
+
+- `--arg game=DIR` is the folder that the install is in: C: in the
+  machine, with `PROGRAM FILES\MAGIC & MAYHEM` in it.
+- `--arg disc=FILE` is the game's disc image, a CUE sheet with its
+  tracks beside it, which is D:.
+
+```
+python fixtures/run.py fixtures/magic-and-mayhem/installed/battle.plan.json \
+    --setup s3 --exe RUST-DOS --work WORK --name NAME \
+    --arg game=DIR --arg disc=FILE
+```
+
+- **What it runs:** `CHAOS.EXE` from power-on. Escape at 6 s, clicks at
+  10, 13, 17 and 31.8 s through the menus into a battle, and a mouse
+  move at 44 s. From 47.7 s the pointer stays 10 s at each of the
+  screen's right edge, bottom right corner, bottom left corner, top
+  left corner, top right corner and bottom right corner again, which
+  scrolls the map that way. The stops with pictures are every 2.5 s
+  from 47.7 to 107.7 s.
+- **Setup:** `s3.conf`, the built-in Windows 98 SE, `svga_s3` (checked
+  at every stop by `video.adapter`), `pentium_ii`, 64 MB, and the
+  install as C: with an overlay. 150000 cycles, from 1998-11-01
+  12:00:00.
+- **What it reaches:** the game's 640x480 16-bit plain system-memory
+  surface, which it reads 4 bytes at a time up to the last pixel
+  (#2425). While the pointer is at the top left corner, the map has
+  scrolled past its edge.
+
+### Results
+
+RESULTS
