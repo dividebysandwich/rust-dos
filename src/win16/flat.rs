@@ -403,7 +403,7 @@ fn window_of(cpu: &Cpu, sel: u16) -> Option<usize> {
     win16
         .aliases
         .iter()
-        .position(|a| *a.based && a.selector == sel && a.owner == win16.pid)
+        .position(|a| *a.based && a.selector | 3 == sel | 3 && a.owner == win16.pid)
 }
 
 /// Whether the selector of the window `a` (`based_window`) still has it
@@ -420,7 +420,7 @@ fn in_use(cpu: &Cpu, a: &Alias) -> bool {
 /// selector's base is a window of it (`based_window`).
 pub(super) fn set_base_of(cpu: &Cpu, sel: u16) -> Option<u32> {
     let win16 = &cpu.bus.win32.win16;
-    let ours = |a: &&Alias| *a.based && a.selector == sel && a.owner == win16.pid;
+    let ours = |a: &&Alias| *a.based && a.selector | 3 == sel | 3 && a.owner == win16.pid;
     win16
         .aliases
         .iter()
@@ -655,15 +655,15 @@ pub(super) fn map_sl_for(cpu: &mut Cpu, pid: u32, segptr: u32) -> u32 {
     if sel == 0 {
         return 0;
     }
-    // A pointer MapLS made for the process's own memory.
-    if let Some(a) = cpu
-        .bus
-        .win32
-        .win16
-        .aliases
-        .iter()
-        .find(|a| a.selector != 0 && a.selector | 3 == sel | 3 && a.source == pid)
-    {
+    // A pointer MapLS made for the process's own memory, or a selector
+    // 16-bit code based there whose base is still its window (`in_use`):
+    // a window left over from an earlier base isn't the selector's.
+    if let Some(a) = cpu.bus.win32.win16.aliases.iter().find(|a| {
+        a.selector != 0
+            && a.selector | 3 == sel | 3
+            && a.source == pid
+            && (!*a.based || in_use(cpu, a))
+    }) {
         return a.address.wrapping_add(offset);
     }
     let win16 = cpu.bus.win32.win16.pid;
