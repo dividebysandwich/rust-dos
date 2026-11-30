@@ -29,11 +29,14 @@ At every stop, a stop with only input included, it compares:
   the named answers       the values at the paths that the plan names for
                           the setup. A value that a run doesn't have is a
                           difference, even where neither run has it.
+  the audio peaks         for a setup with "audio_peak" (run.py says what
+                          each covers). Runs of which only one has a
+                          stop's peak aren't comparable.
 
-It reports the two separately. For pictures of one size it gives how many
-pixels differ, and the largest difference in one channel. For others it
-gives both sizes. Pictures and answers are samples at the stops: the
-report doesn't show what happened in between.
+It reports each of them separately. For pictures of one size it gives how
+many pixels differ, and the largest difference in one channel. For
+others it gives both sizes. Pictures and answers are samples at the
+stops: the report doesn't show what happened in between.
 
 --table prints the results for a README, with the XXH3-128 of each
 picture's size and decoded pixels, and of its named answers. A picture's
@@ -47,7 +50,7 @@ Exit codes:
       different inputs or stops, a picture can't be decoded, or a table's
       named value is missing
   22  something differs. It doesn't by itself mean that a change is wrong:
-      a named counter can be meant to change. Read which of the two groups
+      a named counter can be meant to change. Read which of the groups
       differs, and explain every difference.
 Anything else is a failure of Python (1) and so on.
 """
@@ -265,9 +268,11 @@ def compare(a, b, repeat):
     stops = a.result["stops"], b.result["stops"]
     planned = [[stop["planned_ms"] for stop in group] for group in stops]
     need(planned[0] == planned[1], f"the runs have different stops: {planned[0]} and {planned[1]}")
-    machine = answers = 0
+    machine = answers = peaks = 0
     for number, (one, other) in enumerate(zip(*stops)):
         need(("shot" in one) == ("shot" in other), f"only one run has stop {number}'s picture")
+        has = "audio_peak" in one
+        need(has == ("audio_peak" in other), f"only one run has stop {number}'s audio peak")
         where = f"stop {number} ({one['ns']} ns)"
         differing = [key for key in ("ns", "icount") if one[key] != other[key]]
         found = [f"{key}: {one[key]} and {other[key]}" for key in differing]
@@ -277,6 +282,9 @@ def compare(a, b, repeat):
         for line in found:
             print(f"{where}: {line}")
         machine += bool(found)
+        if has and not same(one["audio_peak"], other["audio_peak"]):
+            print(f"{where}: audio peak: {one['audio_peak']} and {other['audio_peak']}")
+            peaks += 1
         values, others = a.named(one), b.named(other)
         differ = []
         for key, value in values.items():
@@ -293,12 +301,16 @@ def compare(a, b, repeat):
     print(f"Machine's results: {machine} of {count} stops differ.", end=" ")
     print("The inputs' times differ." if sent[0] != sent[1] else "The inputs' times are the same.")
     print(f"Named answers: {answers} of {count} stops differ.")
-    return bool(machine or answers or sent[0] != sent[1])
+    if any("audio_peak" in stop for stop in stops[0]):
+        print(f"Audio peaks: {peaks} of {count} stops differ.")
+    return bool(machine or answers or peaks or sent[0] != sent[1])
 
 
 def table(run):
-    rows = ["| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |"]
-    rows.append("|---|---|---|---|---|")
+    peaks = any("audio_peak" in stop for stop in run.result["stops"])
+    more = " Audio peak |" if peaks else ""
+    rows = ["| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |" + more]
+    rows.append("|---|---|---|---|---|" + ("---|" if peaks else ""))
     for number, stop in enumerate(run.result["stops"]):
         picture = run.picture(stop)
         shown = f"`{picture_hash(picture)}`" if picture else "none"
@@ -307,7 +319,8 @@ def table(run):
             need(value is not MISSING, f"stop {number}: {request} has no {path}")
         answers = f"`{hash_bytes(json.dumps(named, sort_keys=True).encode())}`" if named else "none"
         planned = stop["planned_ms"] if stop["planned_ms"] is not None else "breakpoint"
-        rows.append(f"| {planned} | {stop['ns']} | {stop['icount']} | {shown} | {answers} |")
+        row = f"| {planned} | {stop['ns']} | {stop['icount']} | {shown} | {answers} |"
+        rows.append(row + (f" {stop['audio_peak']} |" if peaks else ""))
     print("\n".join(rows))
 
 

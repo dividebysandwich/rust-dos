@@ -42,10 +42,15 @@ class Fake(http.server.BaseHTTPRequestHandler):
     faults, args = {}, []
     ns, icount, locks, reason = 750, 15, 0x60, "startup"
     breakpoints, inputs, stops, done = [], {}, 0, False
-    operation = 0
+    operation, peak = 0, 5
 
     def log_message(self, *args):
         pass
+
+    def log_request(self, *args):
+        if "requests" in Fake.faults:
+            with open(Fake.faults["requests"], "a", encoding="utf-8") as file:
+                file.write(f"{self.requestline}\n")
 
     def answer(self, value, status=200, kind="application/json"):
         data = value if isinstance(value, bytes) else json.dumps(value).encode()
@@ -77,8 +82,11 @@ class Fake(http.server.BaseHTTPRequestHandler):
             card = {"model": faults["card"]} if "card" in faults else None
             if faults.get("clear_takes_time") and fake.stops == 0:
                 fake.ns += 1
+            # Cmd::Status in src/debug/dispatch.rs sets the peak back to 0.
+            peak, fake.peak = fake.peak, 0
             return self.answer(
                 {
+                    "audio": {"peak": peak},
                     "paused": not faults.get("not_paused"),
                     "icount": fake.icount + faults.get("icount", 0),
                     "deterministic": None if faults.get("live") else {"emulated_ms": fake.ns // MS},
@@ -162,6 +170,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
             fake.inputs[number] = at or (fake.ns // (10 * MS) + 1) * 10 * MS
         fake.ns = planned + faults.get("late", {}).get(str(fake.stops), 0)
         fake.icount = fake.ns // 10
+        fake.peak = faults.get("peaks", [0, 0, 0])[fake.stops - 1]
         return self.answer({"ok": True, "paused": False, "op": fake.operation})
 
     def body(self):

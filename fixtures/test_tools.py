@@ -766,6 +766,10 @@ class Run(Tools):
             (lambda plan: plan["drives"]["C"].update(arg="awe32rom"), "is a ROM's"),
             (lambda plan: plan["setups"].update({"GL": {}}), "'GL' isn't a name"),
             (lambda plan: plan["setups"]["gl"].update(toadforce_gl=1), "isn't a bool"),
+            (
+                lambda plan: plan["setups"]["gl"].update(audio_peak=1),
+                "audio_peak isn't a bool",
+            ),
             (lambda plan: plan["setups"]["gl"].update(renderer="x"), "[PATH, VALUE]"),
             (
                 lambda plan: plan["setups"]["gl"]["answers"].update({"/api/stats": []}),
@@ -777,6 +781,103 @@ class Run(Tools):
                 change(self.plan)
                 self.refused(why)
                 self.plan = saved
+
+
+class AudioPeak(Tools):
+    def test_each_stop_saves_the_peak_of_its_first_status(self):
+        # The answers ask for the status again, in the same pause.
+        setup = self.plan["setups"]["gl"]
+        setup["audio_peak"] = True
+        setup["answers"] = {"/api/status": ["audio.peak"]}
+        result = self.complete(peaks=[7, 0, 32768])
+        self.assertEqual([stop["audio_peak"] for stop in result["stops"]], [7, 0, 32768])
+        run = self.compare.Run(self.root / "work" / "a")
+        named = [run.named(stop) for stop in run.result["stops"]]
+        self.assertEqual(named, [{("/api/status", "audio.peak"): 0}] * 3)
+
+    def test_a_breakpoints_stop_saves_its_peak(self):
+        spot = {"lin": "00401000", "code": "558B", "limit_ms": 2500, "host_s": 5}
+        self.plan["stops"][1] = {"break": spot}
+        self.plan["setups"]["gl"]["audio_peak"] = True
+        result = self.complete(peaks=[7, 8, 9])
+        self.assertEqual([stop["audio_peak"] for stop in result["stops"]], [7, 8, 9])
+
+    def test_the_requests_are_the_same_without_it(self):
+        # Their paths, in order, but not their bodies. The plan has each
+        # kind of stop, and the answers ask for the status again.
+        spot = {"lin": "00401000", "code": "558B", "limit_ms": 2500, "host_s": 5}
+        self.plan["stops"][1] = {"break": spot, "input": [{"type": "key", "key": "enter"}]}
+        requests = []
+        for name, value in (("a", None), ("b", False), ("c", True)):
+            if value is not None:
+                self.plan["setups"]["gl"]["audio_peak"] = value
+            log = self.root / f"requests-{name}.txt"
+            stops = self.complete(name, peaks=[1, 2, 3], requests=str(log))["stops"]
+            saved = [stop.get("audio_peak") for stop in stops]
+            self.assertEqual(saved, [1, 2, 3] if value else [None] * 3)
+            self.assertEqual(["audio_peak" in stop for stop in stops], [value is True] * 3)
+            requests.append(log.read_text("utf-8").splitlines())
+        # Three at the startup pause, then each stop's and its answers'.
+        self.assertEqual(requests[0].count("GET /api/status HTTP/1.1"), 3 + 2 * 3)
+        self.assertIn("POST /api/breakpoints HTTP/1.1", requests[0])
+        self.assertEqual(requests[0], requests[1])
+        self.assertEqual(requests[0], requests[2])
+
+    def test_a_peak_that_is_not_a_level_stops_the_run(self):
+        self.plan["setups"]["gl"]["audio_peak"] = True
+        for name, peak in (("a", None), ("b", True), ("c", -1), ("d", 32769), ("e", 0.5)):
+            with self.subTest(peak=peak):
+                code, text = self.play(name, peaks=[peak, 0, 0])
+                self.assertEqual(code, 21, text)
+                self.assertIn("stop 0: audio.peak is", text)
+
+    def compare_peaks(self, a, b):
+        self.plan["setups"]["gl"]["audio_peak"] = True
+        self.complete("a", peaks=a)
+        self.complete("b", exe="branch", peaks=b)
+        return self.compared()
+
+    def test_peaks_that_are_the_same(self):
+        code, text = self.compare_peaks([1, 2, 3], [1, 2, 3])
+        self.assertEqual(code, 0, text)
+        self.assertIn("Audio peaks: 0 of 3 stops differ.", text)
+
+    def test_only_a_peak_differs(self):
+        code, text = self.compare_peaks([0, 2, 3], [1, 2, 3])
+        self.assertEqual(code, 22, text)
+        self.assertIn("stop 0 (1000000000 ns): audio peak: 0 and 1", text)
+        self.assertIn("Machine's results: 0 of 3 stops differ.", text)
+        self.assertIn("Audio peaks: 1 of 3 stops differ.", text)
+
+    def test_a_peak_that_only_one_run_has(self):
+        self.complete("a", peaks=[1, 2, 3])
+        self.complete("b", exe="branch", peaks=[1, 2, 3])
+        for name in ("a", "b"):
+            with self.subTest(name=name):
+                folder = self.root / "work" / name
+                saved = [(folder / n).read_bytes() for n in ("result.json", "finished.json")]
+                result = self.result(name)
+                result["stops"][1]["audio_peak"] = 2
+                text = json.dumps(result).encode()
+                (folder / "result.json").write_bytes(text)
+                finished = json.dumps({"result": self.compare.hash_bytes(text)})
+                (folder / "finished.json").write_text(finished, encoding="utf-8")
+                code, text = self.compared()
+                self.assertEqual(code, 21, text)
+                self.assertIn("only one run has stop 1's audio peak", text)
+                for n, data in zip(("result.json", "finished.json"), saved):
+                    (folder / n).write_bytes(data)
+
+    def test_the_table_has_the_peaks(self):
+        self.plan["setups"]["gl"]["audio_peak"] = True
+        self.complete(peaks=[1, 2, 3])
+        code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
+        self.assertEqual(code, 0, text)
+        rows = text.splitlines()
+        self.assertTrue(rows[0].endswith("| Named answers | Audio peak |"), rows[0])
+        self.assertEqual(rows[1], "|---|---|---|---|---|---|")
+        ends = [row.rsplit("|", 2)[1] for row in rows[2:]]
+        self.assertEqual(ends, [" 1 ", " 2 ", " 3 "])
 
 
 class Breakpoint(Tools):
