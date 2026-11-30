@@ -102,27 +102,33 @@ fn chain(cpu: &Cpu, kind: i32) -> Vec<u32> {
     own.chain(global).map(|h| h.handle).collect()
 }
 
-/// Whether the running thread is in hooks of `kind`, which aren't called
+/// The first hook of `kind` that would run for the running thread now.
+/// None while the thread is in hooks of `kind`, which aren't called
 /// again for it meanwhile.
-fn in_hooks(cpu: &Cpu, kind: i32) -> bool {
+fn first(cpu: &Cpu, kind: i32) -> Option<u32> {
     let entry = (current_tid(cpu), kind);
-    cpu.bus.win32.user.in_hooks.contains(&entry)
+    if cpu.bus.win32.user.in_hooks.contains(&entry) {
+        return None;
+    }
+    chain(cpu, kind).first().copied()
 }
 
 /// Whether a hook of `kind` (WH_*, as a u32) would run for the running
 /// thread now.
 pub fn has(cpu: &Cpu, kind: u32) -> bool {
-    let kind = kind as i32;
-    !in_hooks(cpu, kind) && !chain(cpu, kind).is_empty()
+    first(cpu, kind as i32).is_some()
 }
 
 /// Whether CallHooks has something to do for `kind`: a hook would run
-/// (`has`), or a hook's DLL can go from the process. Only for a caller
-/// that does nothing else differently when there is no hook.
-/// CallMsgFilterA does what CallHooks does without calling it, and so
-/// needs only `FREE_ROOM`.
+/// (`has`), or a hook's DLL can go from the process. A DLL can also go
+/// while the thread is in hooks of `kind`: `unused` sees which
+/// procedures run. A thread that left one without returning still
+/// counts as in its hooks, and may have no other check than this one.
+/// Only for a caller that does nothing else differently when there is
+/// no hook. CallMsgFilterA does what CallHooks does without calling it,
+/// and so needs only `FREE_ROOM`.
 pub fn due(cpu: &Cpu, kind: u32) -> bool {
-    has(cpu, kind) || !in_hooks(cpu, kind as i32) && unused(cpu, CALL_ROOM).is_some()
+    has(cpu, kind) || unused(cpu, CALL_ROOM).is_some()
 }
 
 /// The room on the stack for letting go of a DLL: for the call that a
@@ -181,9 +187,10 @@ pub fn call(cpu: &Cpu, kind: u32, code: u32, wp: u32, lp: u32, step: u16) -> Nex
 
 const TASK_HOOK: u16 = 8;
 
-/// The variables of a hook's call: its handle, kind, code and arguments,
-/// whether it is the chain's first, the base of the DLL loaded for it
-/// while its procedure there runs (else 0), and what the hook returned.
+/// The variables of a hook's call: its handle (0 when only DLLs go), kind,
+/// code and arguments, whether it is the chain's first hook, the base of
+/// the DLL loaded for it while its procedure there runs (else 0), and
+/// what the hook returned.
 const H_HANDLE: usize = 0;
 const H_KIND: usize = 1;
 const H_CODE: usize = 2;
@@ -194,21 +201,22 @@ const H_MODULE: usize = 6;
 const H_RESULT: usize = 7;
 
 /// CallHooks(kind, code, wParam, lParam): USER's own function, which calls
-/// the first hook of the chain; 0 when there is none. Any DLL of a hook
-/// that can go from the process goes then.
+/// the first hook of the chain; 0 when there is none, or while the thread
+/// is in hooks of `kind`. Any DLL of a hook that can go from the process
+/// goes then. With no hook to call, that leaves `in_hooks` as it is: if
+/// the thread isn't in hooks of `kind`, those that are set while the
+/// DLL's entry point runs are called, and an entry point left without
+/// returning doesn't turn them off.
 pub fn call_hooks(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let kind = args[0] as i32;
-    if in_hooks(cpu, kind) {
-        return Some(0);
-    }
-    let first = chain(cpu, kind).first().copied();
+    let first = first(cpu, args[0] as i32);
     if first.is_none() && unused(cpu, FREE_ROOM).is_none() {
         return Some(0);
     }
+    let (handle, is_first) = (first.unwrap_or(0), first.is_some() as u32);
     task::start(
         cpu,
         TASK_HOOK,
-        vec![first.unwrap_or(0), args[0], args[1], args[2], args[3], 1],
+        vec![handle, args[0], args[1], args[2], args[3], is_first],
         0,
     )
 }
