@@ -7,7 +7,9 @@
 import contextlib
 import importlib.util
 import io
+import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -20,6 +22,7 @@ SPEC.loader.exec_module(build_origin)
 
 PACKAGES = {"app": ("", "app"), "app-sound": ("crates/sound", "app_sound")}
 TREE, TARGET = "/work/tree", "/out/slot"
+DEPS = f"{TARGET}/debug/deps"
 LIB, MAIN = ("app", "src/lib.rs", False), ("app", "src/main.rs", False)
 SOUND = ("app_sound", "crates/sound/src/lib.rs", False)
 FINISHED = "    Finished `dev` profile [unoptimized] target(s) in 1s"
@@ -30,7 +33,7 @@ def status(state, name, folder=None):
     return f"   {state} {name} v1.0.0 ({folder})"
 
 
-def rustc(name, source, unit="", externs=(), out=f"{TARGET}/debug/deps", extra=""):
+def rustc(name, source, unit="", externs=(), out=DEPS, extra=""):
     unit = f" -C extra-filename=-{unit}" if unit else ""
     used = "".join(
         f" --extern {crate}={out}/lib{crate}-{used}.rmeta" for crate, used in externs)
@@ -88,7 +91,32 @@ class Passes(Case):
 
     def test_colours_and_windows_line_ends(self):
         text = "\r\n".join(good()).replace("Compiling", "\x1b[1m\x1b[32mCompiling\x1b[0m")
+        # Cargo's link to the profile's documentation.
+        text = text.replace("`dev`", "`\x1b]8;;https://host/dev\x1b\\dev\x1b]8;;\x1b\\`")
         self.passes(text)
+
+    def test_other_packages_and_build_scripts(self):
+        log = good()
+        log[5] = log[5][:-1] + f" --extern memchr={DEPS}/libmemchr-ff00.rmeta`"
+        log[1:1] = [
+            "      Adding memchr v2.8.0 (available: v3.0.0)",
+            "  Downloaded memchr v2.8.0",
+            "   Compiling memchr v2.8.0",
+            rustc("memchr", "/registry/memchr-2.8.0/src/lib.rs", "ff00"),
+            "   Compiling other v1.0.0 (https://host/other#12345678)",
+            f"     Running `{TARGET}/debug/build/app-ab12/build-script-build`",
+        ]
+        self.passes(log)
+
+    def test_doc_tests_are_not_a_part(self):
+        for program in ("rustdoc", r"'C:\My tools\rustdoc.exe'"):
+            log = good() + [
+                "   Doc-tests app",
+                f"     Running `{program} --edition=2024 --crate-type lib"
+                " --crate-name app --test src/lib.rs`",
+            ]
+            self.passes(log)
+            self.fails("app:src/lib.rs:test: 0 commands", log, parts=[("app", "src/lib.rs", True)])
 
     def test_clippy_and_check(self):
         log = [line.replace("Compiling", "Checking").replace("`rustc", "`clippy-driver rustc")
@@ -102,13 +130,38 @@ class Passes(Case):
                 "     Running `C:\\My tools\\rustc.exe --crate-name app --edition=2024"
                 f" {quote}src\\lib.rs{quote} -C extra-filename=-bb22"
                 f" --out-dir {quote}c:/out\\slot\\debug\\deps{quote}`",
+                f"     Running `rustc --crate-name app {quote}src\\main.rs{quote}"
+                f" --out-dir {quote}C:\\out\\slot\\debug\\deps{quote}"
+                f" --extern {quote}app=C:\\OUT\\slot\\debug\\deps\\libapp-bb22.rlib{quote}`",
                 FINISHED,
             ]
-            self.passes(log, parts=[LIB], packages={"app": ("", "app")},
+            self.passes(log, packages={"app": ("", "app")},
                         tree="c:/my work/Tree", target="C:\\out\\slot")
+
+    def test_network_paths(self):
+        share = "\\\\server\\share"
+        log = [
+            f"   Compiling app v1.0.0 ({share}\\tree)",
+            "     Running `rustc --crate-name app 'src\\lib.rs' -C extra-filename=-bb22"
+            f" --out-dir '{share}\\out\\debug\\deps'`",
+            FINISHED,
+        ]
+        options = {"parts": [LIB], "packages": {"app": ("", "app")}, "target": share + "\\out"}
+        self.passes(log, tree=share + "\\tree", **options)
+        self.fails("not the package's folder", log, tree="\\\\other\\share\\tree", **options)
 
     def test_a_library_made_by_an_earlier_command(self):
         self.passes(good(), later(), parts=[("app", "src/lib.rs", True), SOUND])
+        # Only the earlier library uses app_sound here.
+        test = ("video", "tests/video/main.rs", True)
+        log = [status("Fresh", "app-sound"), status("Compiling", "app"),
+               rustc(*test[:2], "dd44", [("app", "bb22")], extra=" --test"), FINISHED]
+        self.passes(good(), log, parts=[test, LIB, SOUND])
+
+    def test_a_library_made_again(self):
+        log = good()[1:5] + [FINISHED]
+        self.passes(good(), log, parts=[LIB, SOUND])
+        self.passes(good(), log, later(), parts=[SOUND])
 
     def test_a_dirty_reason_can_name_another_worktree(self):
         log = good()
@@ -142,7 +195,7 @@ class Failures(Case):
         log = good()
         log[1:3] = [status("Fresh", "app-sound")]
         self.fails("app-sound is Fresh in the first log", log)
-        self.fails("no command for app_sound-aa11", log)
+        self.fails(f"no command for {DEPS}/app_sound-aa11", log)
 
     def test_fresh_in_a_later_log(self):
         release = [status("Fresh", "app-sound"), status("Fresh", "app"), FINISHED]
@@ -150,7 +203,16 @@ class Failures(Case):
         self.fails("app:src/lib.rs: 0 commands", good(), release)
         # Another profile's library, which no command here made.
         other = [line.replace("aa11", "dd44") for line in later()]
-        self.fails("no command for app_sound-dd44", good(), other, parts=[])
+        self.fails(f"no command for {DEPS}/app_sound-dd44", good(), other, parts=[])
+        # One with the same file name, in another profile's folder.
+        other = [line.replace(DEPS, f"{TARGET}/release/deps") for line in later()]
+        self.fails(f"no command for {TARGET}/release/deps/app_sound-aa11",
+                   good(), other, parts=[])
+
+    def test_two_target_directories_under_the_one_named(self):
+        other = [line.replace(TARGET, "/out/slot-2") for line in later()]
+        self.fails("no command for /out/slot-2/debug/deps/app_sound-aa11",
+                   good(), other, parts=[], target="/out")
 
     def test_a_missing_part(self):
         self.fails("app:src/lib.rs:test: 0 commands", good(), parts=[("app", "src/lib.rs", True)])
@@ -165,7 +227,7 @@ class Failures(Case):
         log.insert(5, rustc("app", "src/lib.rs", "ee55"))
         self.fails("app:src/lib.rs: 2 commands", log)
         log[5] = log[4]
-        self.fails("two commands for app-bb22", log)
+        self.fails(f"two commands for {DEPS}/app-bb22", log)
 
     def test_no_v(self):
         quiet = [line for line in good() if "Running" not in line and "Fresh" not in line]
@@ -177,10 +239,14 @@ class Failures(Case):
         self.fails("0 Finished", "", parts=[])
         self.fails("no rustc command", "", parts=[])
         self.fails("0 Finished", good()[:-1])
+        # A script's own line, after a build that was stopped.
+        self.fails("0 Finished", good()[:-1] + ["Finished the build in 1s"])
         self.fails("2 Finished", good() + [FINISHED])
         self.fails("no Compiling or Checking line for app", good()[:3] + good()[4:])
-        self.fails("no command for app_sound-aa11", good()[:1] + good()[3:])
-        self.fails("after Finished", good()[:-1] + [FINISHED, status("Fresh", "app")])
+        self.fails(f"no command for {DEPS}/app_sound-aa11", good()[:1] + good()[3:])
+        # No other line here is about app-sound.
+        log = [status("Compiling", "app"), rustc("app", "src/lib.rs", "bb22"), FINISHED]
+        self.fails("after Finished", log + [status("Compiling", "app-sound")])
         self.fails("after Finished", good()[:5] + [FINISHED, good()[5]])
         log = good()
         log[4] = log[4][:-1]
@@ -209,6 +275,11 @@ class Failures(Case):
         # A progress line must not hide the line that follows it.
         log = "\n".join(good()).replace("   Compiling", "Building 1/3\r   Fresh")
         self.fails("is Fresh in the first log", log)
+        # Other text before a line on the same line must not hide it either.
+        for before in ("12:00:01 ", "building... ", "\x1b(B"):
+            with self.subTest(before):
+                line = before + status("Fresh", "app-sound")
+                self.fails("can't be read", [line] + good())
 
     def test_unclear_commands(self):
         def with_command(command):
@@ -239,10 +310,11 @@ class Arguments(unittest.TestCase):
         ):
             self.assertEqual(build_origin.split(text), words)
 
-    def run_main(self, folder, *arguments, manifest="[package]\nname = \"app\"\n", log=None):
+    def run_main(self, folder, *arguments, manifest="[package]\nname = \"app\"\n",
+                 workspace="members = [\"crates/*\"]\n", log=None):
         folder = pathlib.Path(folder)
         (folder / "crates" / "sound").mkdir(parents=True)
-        workspace = "[workspace]\nmembers = [\"crates/*\"]\n"
+        workspace = "[workspace]\n" + workspace
         (folder / "Cargo.toml").write_text(manifest + workspace, encoding="utf-8")
         (folder / "crates" / "sound" / "Cargo.toml").write_text(
             "[package]\nname = \"app-sound\"\n[lib]\nname = \"noise\"\n", encoding="utf-8")
@@ -269,11 +341,28 @@ class Arguments(unittest.TestCase):
             (2, {"log": b"\xff\xfe"}),
             (2, {"manifest": "[package\n"}),
             (2, {"manifest": ""}),
+            (2, {"manifest": "[package]\nname = \"app-sound\"\n"}),
+            (2, {"workspace": ""}),
+            (2, {"workspace": "members = [\"parts/*\"]\n"}),
+            (2, {"workspace": "members = [\"crates/*\"]\nexclude = [\"old\"]\n"}),
         ):
-            with tempfile.TemporaryDirectory() as folder:
+            with self.subTest(options), tempfile.TemporaryDirectory() as folder:
                 code, text = self.run_main(folder, **options)
                 self.assertEqual(code, expected, text)
                 self.assertNotIn("PASS", text)
+
+    def test_text_that_the_output_cannot_take(self):
+        error = "error: " + chr(0x141)
+        with tempfile.TemporaryDirectory() as folder:
+            self.run_main(folder, log=error.encode())
+            found = subprocess.run(
+                [sys.executable, "-B", str(HERE / "build_origin.py"), "--worktree", folder,
+                 "--target-dir", str(pathlib.Path(folder, "target")),
+                 "--part", "app:src/lib.rs", str(pathlib.Path(folder, "log"))],
+                env={**os.environ, "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"},
+                capture_output=True, check=False)
+        self.assertEqual(found.returncode, 1, found.stderr)
+        self.assertIn(error.encode("ascii", "backslashreplace"), found.stdout)
 
     def test_bad_parts(self):
         for bad in ("app", "app:", "app:/src/lib.rs", "app:../a.rs", "app:src/lib.rs:tests",

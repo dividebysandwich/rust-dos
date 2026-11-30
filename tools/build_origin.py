@@ -31,16 +31,19 @@ can't show:
     only commands since the touch (another checkout may have used it)
   - which files rustc or a build script read: a crate can have the right
     lines here and another checkout's files in it (#818)
-  - which worktree made a library, when two give it the same file name
+  - which worktree made a library, when two give it the same path
   - that each part was named, that the options are right, that cargo
     exited with 0, or that a program on disk is the one in the log
   - builds of libretro/ or web/, which aren't in the root's workspace
 """
 STATES = ("Compiling", "Checking", "Fresh", "Dirty")
 STATUS = re.compile(r"\s*([A-Z][\w-]*) (\S+) v\d\S*(?: \((.*?)\))?(?:: .*)?")
+# A status line with other text before it, which STATUS doesn't match.
+HIDDEN = re.compile(rf"(?:{'|'.join(STATES)}) \S+ v\d")
+FINISHED = re.compile(r"\s*Finished .* target\(s\) in .*")
 # Up to the next double quote, the backslashes just before it, and it.
 QUOTED = re.compile(r'((?:[^"\\]|\\+(?=[^"\\]))*)(\\*)("?)')
-LIBRARY = re.compile(r"(?:lib)?(\w+)-([0-9a-f]+)\.\w+")
+LIBRARY = re.compile(r"(?:lib)?((\w+)-[0-9a-f]+)\.\w+")
 ESCAPES = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\].*?(?:\x1b\\|\x07)")
 
 
@@ -55,7 +58,7 @@ class Command:
     where: str
     package: str
     part: tuple
-    unit: tuple
+    unit: pathlib.PurePath | None
     externs: list
     options: str
 
@@ -137,7 +140,9 @@ class Checker:
                 raise ValueError(f"not a full path: {path}")
         self.packages = packages
         self.libraries = {library for _, library in packages.values()}
-        # Each library's command, by its crate name and file name's hash.
+        # Each library's command, by its full path without the lib before
+        # its name and its extension. Two folders, such as two profiles',
+        # can have libraries with one file name.
         self.units = {}
         self.first, self.reached = True, []
         self.problems = []
@@ -148,9 +153,10 @@ class Checker:
 
     def command(self, text, where):
         """The rustc command in a Running line, or None if it isn't one of
-        the workspace's."""
-        _, found, rest = text.partition(" --crate-name ")
-        if not found:
+        the workspace's. Doc tests' rustdoc isn't rustc, but also has
+        --crate-name and --test."""
+        program, found, rest = text.partition(" --crate-name ")
+        if not found or re.search(r"rustdoc(?:\.exe)?['\"]?(?: |$)", program):
             return None
         words = split(rest)
         if not words or "--crate-name" in words:
@@ -183,7 +189,7 @@ class Checker:
         externs = [unit for value in values("--extern") if (unit := self.extern(value))]
         options = [word for word in words if word.startswith("--emit")]
         options += [f"{key}={value}" for key, value in codegen if key == "opt-level"]
-        unit = (name, files[0].lstrip("-")) if files else None
+        unit = self.path(folders[0]) / (name + files[0]) if files else None
         return Command(where, package, (name, source, "--test" in words), unit, externs,
                        " ".join(options))
 
@@ -194,16 +200,16 @@ class Checker:
         file = LIBRARY.fullmatch(self.path(path).name) if found else None
         stem = self.path(path).stem.removeprefix("lib")
         if alias not in self.libraries and stem not in self.libraries:
-            if not file or file[1] not in self.libraries:
+            if not file or file[2] not in self.libraries:
                 return None
-        if not file or file[1] not in self.libraries or not self.in_target(path):
+        if not file or file[2] not in self.libraries or not self.in_target(path):
             raise Unclear(f"can't tell which library this is: {value}")
-        return file[1], file[2]
+        return self.path(path).parent / file[1]
 
     def status(self, state, name, folder):
         """Check a line about a package. Say if it's one of the workspace's."""
         if name not in self.packages:
-            if folder and "://" not in folder:
+            if state in STATES and folder and "://" not in folder:
                 raise Unclear("a local package that isn't in the workspace")
             return False
         if state not in STATES:
@@ -237,9 +243,9 @@ class Checker:
                         raise Unclear("a second line about a package, or one after Finished")
                     else:
                         (fresh if state == "Fresh" else made)[name] = where
-                elif word in STATES and not status:
+                elif not status and (word in STATES or HIDDEN.search(line)):
                     raise Unclear("a line about a package that can't be read")
-                elif word == "Finished":
+                elif FINISHED.fullmatch(line):
                     finished += 1
                 elif re.match(r"error(\[|:)", line):
                     raise Unclear("an error")
@@ -261,14 +267,14 @@ class Checker:
             self.problems.append(f"{made[name]}: no rustc command for {name} (was -v used?)")
         units = [command.unit for command in commands if command.unit]
         for unit in {unit for unit in units if units.count(unit) > 1}:
-            self.problems.append(f"{label}: two commands for {'-'.join(unit)}")
+            self.problems.append(f"{label}: two commands for {unit}")
         self.units |= {command.unit: command for command in commands if command.unit}
         # What the log's commands use, also through libraries made before.
         self.reached = list(commands)
         for command in self.reached:
             for unit in command.externs:
                 if unit not in self.units:
-                    self.problems.append(f"{command.where}: no command for {'-'.join(unit)}")
+                    self.problems.append(f"{command.where}: no command for {unit}")
                 elif self.units[unit] not in self.reached:
                     self.reached.append(self.units[unit])
         used = {command.package for command in self.reached}
@@ -284,7 +290,7 @@ class Checker:
         shown = ":".join((wanted[0], wanted[1], *["test"] * wanted[2]))
         found = [command for command in self.reached if command.part == wanted]
         for command in found:
-            file = "-".join(command.unit) if command.unit else "no file name"
+            file = command.unit or "no file name"
             print(f"{shown}: {command.where}, {file}, {command.options}")
         if len(found) != 1:
             self.problems.append(
@@ -330,4 +336,6 @@ def main(arguments=None):
 
 
 if __name__ == "__main__":
+    # A log can have characters that a Windows console or pipe can't take.
+    sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main())

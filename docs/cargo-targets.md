@@ -52,11 +52,20 @@ python -I tools/build_origin.py --worktree C:/src/rust-dos-fix \
 - The result is the last log's. For a later command, give the logs before
   it first, in order, from the first one after the touch. Parts and
   `Fresh` packages count only if the last log's own rustc commands make
-  or use them, so a log with only `Fresh` packages fails. Check the log of
-  the command that built them instead, and its test runs by hand.
+  them or link their libraries, so a log with only `Fresh` packages
+  fails. No rustc command links a program or a build script, so those
+  count only in the log of the command that made them. Check that log
+  instead, and its test runs by hand.
+- Use the log of a command that only builds, such as
+  `cargo test --no-run -v`. A line that starts with `error:` or
+  `error[` fails, also the one that cargo prints after a failed test. So
+  does a test's output if it looks like cargo's lines about packages.
+  Doc tests' `rustdoc` commands are skipped and aren't a part.
 - It exits with 0 when both checks pass, with 1 when one fails or a line
   is unclear, and with 2 when it can't read an argument, a log or a
-  manifest. Nothing turns a failed check into a pass.
+  manifest. An apostrophe in a path can make a command unclear outside
+  Git Bash on Windows, where cargo quotes for Windows. Nothing turns a
+  failed check into a pass.
 
 **A pass means only that the logs meet the two checks for the named
 parts.** The rest of AGENTS.md's rules still apply. It can't show:
@@ -67,8 +76,8 @@ parts.** The rest of AGENTS.md's rules still apply. It can't show:
   can leave no sign.
 - which files rustc or a build script read. In one test in #818, a crate
   had the right `Compiling` line but another checkout's files in it.
-- which worktree made a library, when two give it the same file name.
-  Cargo's `.d` files and rustc's other arguments aren't checked.
+- which worktree made a library, when two give it the same path. Cargo's
+  `.d` files and rustc's other arguments aren't checked.
 - that every part was named, that the options are right, that cargo
   exited with 0, or that a program on disk is the one in the log
 - builds of `libretro/` or `web/`, which aren't in the root's workspace
