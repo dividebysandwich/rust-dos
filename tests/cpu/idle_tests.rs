@@ -514,6 +514,17 @@ fn a_count_that_an_lea_moves_on_over_itself_is_not_skipped() {
 }
 
 #[test]
+fn a_count_that_a_movzx_extends_over_itself_is_not_skipped() {
+    // The count is in BL, and BX is replaced with it. Bit 7 is set at
+    // every 128th count, which starts the count again.
+    walk_runs("count_movzx", "counter", |a| {
+        a.mov(bl, byte_ptr(DATA + 2))?;
+        a.movzx(bx, bl)?;
+        a.test(bx, 0x80)
+    });
+}
+
+#[test]
 fn a_count_compared_with_what_it_points_at_is_not_skipped() {
     // BX is an operand of the CMP, which the model follows, and the
     // address of the other one. Only the word of ones is above it.
@@ -567,8 +578,8 @@ fn a_count_that_is_the_constant_of_an_instruction_is_not_skipped() {
     // A MOV AX whose constant the loop counts up, and a RET. The loop
     // compares AX and clears it, so nothing at the end of a pass shows
     // that the count was read. Proofs run on the interpreter with either
-    // core, so one core is enough. On the recompiler, each pass would
-    // change code that was translated.
+    // core. Normal alone keeps the recompiler's handling of patched code
+    // out of this test.
     const PATCHED: u64 = DATA + 0x20;
     let body = |a: &mut CodeAssembler| {
         let (mut wait, mut on) = (a.create_label(), a.create_label());
@@ -701,9 +712,9 @@ fn load_to_ring3(rig: &mut pmrig::Rig) {
 }
 
 /// Run the protected-mode program `setup` loads on a machine that skips,
-/// on `core`, and on one that doesn't, on the interpreter. Its loop has to
-/// end if `ends`, and go on if not. Returns what the skipping one skipped,
-/// or what went wrong.
+/// on `core`, and on one that doesn't, on the interpreter. It has to set
+/// the mark if `ends`, and not if not. Returns what the skipping one
+/// skipped, or what went wrong.
 fn compare_pm(
     core: CoreMode,
     ends: bool,
@@ -854,16 +865,19 @@ const PM_LIMIT: u32 = 1_000_000;
 fn leak_and_control(leaks: bool, why: &str, program: impl Fn(&mut pmrig::Rig, bool)) {
     on_each_core(
         |core| compare_pm(core, leaks, |rig| program(rig, leaks)),
-        |stats| {
-            if !pm_wait_tried(stats) {
-                Some("no proof came to a result")
-            } else if leaks {
-                (!failed_for(stats, why)).then_some("not refused for what the CPU reads")
-            } else {
-                (stats.proofs == 0 || stats.skipped == 0).then_some("not skipped")
-            }
-        },
+        |stats| leak_result(stats, leaks, why),
     );
+}
+
+/// What in `stats` breaks the rules that `leak_and_control` gives.
+fn leak_result(stats: &IdleStats, leaks: bool, why: &str) -> Option<&'static str> {
+    if !pm_wait_tried(stats) {
+        Some("no proof came to a result")
+    } else if leaks {
+        (!failed_for(stats, why)).then_some("not refused for what the CPU reads")
+    } else {
+        (stats.proofs == 0 || stats.skipped == 0).then_some("not skipped")
+    }
 }
 
 /// The routine of a call gate without parameters puts the count (or 5)
@@ -1048,16 +1062,32 @@ fn count_in_another_gdt(rig: &mut pmrig::Rig, leaks: bool) {
     rig.load(pmrig::CODE, &code);
 }
 
+/// Compare the loop above as `leak_and_control` does, but on Normal alone.
+/// On the recompiler, the loop can stay in translated code until its next
+/// block wouldn't fit before an event. The first proof can then start just
+/// before that event, which cuts it. Whether a later one starts depends on
+/// where events find the CPU.
+fn another_gdt_on_normal(leaks: bool) {
+    let setup = |rig: &mut pmrig::Rig| count_in_another_gdt(rig, leaks);
+    match compare_pm(CoreMode::Normal, leaks, setup) {
+        Ok(stats) => {
+            let wrong = leak_result(&stats, leaks, "count table");
+            assert_eq!(wrong, None, "{stats:?}");
+        }
+        Err(e) => panic!("{e}"),
+    }
+}
+
 #[test]
 fn a_count_in_a_descriptor_of_a_gdt_loaded_for_part_of_a_pass_is_not_skipped() {
     // `PM_COUNT` counts the passes that find the byte, so any of them
     // that is skipped shows.
-    leak_and_control(true, "count table", count_in_another_gdt);
+    another_gdt_on_normal(true);
 }
 
 #[test]
 fn a_count_beside_a_gdt_loaded_for_part_of_a_pass_is_skipped() {
-    leak_and_control(false, "count table", count_in_another_gdt);
+    another_gdt_on_normal(false);
 }
 
 #[test]
