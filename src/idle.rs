@@ -23,6 +23,7 @@
 //!   memory that isn't RAM or ROM, RDTSC, and every emulator service but the
 //!   BIOS keyboard's status calls and the built-in Windows's clock ends the
 //!   proof;
+//! - no task switch runs, which ends any proof;
 //! - no interrupt comes before the next event, which ends it too.
 //!
 //! The passes skipped all end by the next timer event, as they would have
@@ -676,6 +677,14 @@ impl Observe {
     /// RDTSC.
     pub fn time_read(&self) {
         self.opaque_because("time");
+    }
+
+    /// The CPU switches tasks, which ends any proof. It saves and loads
+    /// registers that the instruction doesn't name, and none of the proofs
+    /// follows them: one that keeps a port's value in AL doesn't compare
+    /// AL, which the switch saves in RAM.
+    pub fn task_switch(&self) {
+        self.opaque_because("task switch");
     }
 
     #[inline(always)]

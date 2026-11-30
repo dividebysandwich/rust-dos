@@ -917,14 +917,33 @@ fn count_in_a_task_state(rig: &mut pmrig::Rig, leaks: bool) {
     load_pm_after(rig);
 }
 
-#[test]
-fn a_count_saved_by_a_task_switch_is_not_skipped_past_its_limit() {
-    leak_and_control(true, "task switch", count_in_a_task_state);
+/// Compare the loop above on both cores. A task switch ends every proof,
+/// whatever the switch saves, so none of its passes may be skipped.
+fn ends_at_a_task_switch(leaks: bool) {
+    on_each_core(
+        |core| compare_pm(core, leaks, |rig| count_in_a_task_state(rig, leaks)),
+        |stats| {
+            let skipped = |h: &HeadStats| h.pe && h.eip != PM_AFTER && h.proofs > 0;
+            if !pm_wait_tried(stats) {
+                Some("no proof came to a result")
+            } else if stats.heads.iter().any(skipped) || !leaks && stats.skipped > 0 {
+                // With the leak, the jump at `PM_AFTER` may be skipped.
+                Some("skipped")
+            } else {
+                (!failed_for(stats, "task switch")).then_some("not ended by the task switch")
+            }
+        },
+    );
 }
 
 #[test]
-fn a_count_beside_a_task_switch_is_skipped() {
-    leak_and_control(false, "task switch", count_in_a_task_state);
+fn a_count_saved_by_a_task_switch_is_not_skipped_past_its_limit() {
+    ends_at_a_task_switch(true);
+}
+
+#[test]
+fn a_count_beside_a_task_switch_is_not_skipped() {
+    ends_at_a_task_switch(false);
 }
 
 /// A loop that reads the PIT's count and keeps its high byte in the low
