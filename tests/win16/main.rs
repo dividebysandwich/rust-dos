@@ -8,6 +8,8 @@
 #[path = "../common/win16/mod.rs"]
 mod win16;
 
+mod task_program;
+
 mod win16_comm_tests;
 mod win16_conformance_tests;
 mod win16_ddeml_tests;
