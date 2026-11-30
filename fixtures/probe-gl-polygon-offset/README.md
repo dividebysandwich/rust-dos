@@ -20,6 +20,7 @@ has 40.
   build with the faults was made. It runs the tests and compares them.
 - `split-faults.patch`, `split-tests.txt` and `run_split_faults.py` are
   the second set.
+- `probe.patch` only counts, and has no faults. Its section is the last.
 
 ## Running it
 
@@ -235,3 +236,52 @@ true for this set too. Its tests 1 to 4, 9, 12, 13, 18, 24, 30, 40, 61,
 nothing here shows that any of them catches a fault. Two other faults
 aren't in this set: a bias that's sent only when the offset's part
 changes, and one that a Voodoo batch leaves for a later batch.
+
+## The build with counters
+
+`probe.patch` counts how often a program reaches the code that the
+offset changed, and how often it has an offset there. It's for commit
+`5e91753872a8d61394be74541b6a2a39a62aba21`, and was made with
+`git diff` at `e72c251dc191596838dd715753fdaeb5243e7741`. It adds 19
+counters, described in the `src/probe.rs` that it adds. The debug
+server's `/api/win32/ddraw` gives them as `probe`. Apply it only in a
+separate worktree, and never commit the code it changes.
+
+The build was made with
+`cargo build --release --locked --bin rust-dos -v -j 2`, and the XXH3-128
+of its program is `998ebfc1059b2c0d1060a74080c07a8d`. It's only for
+counting. It isn't compared as the branch's build or timed.
+
+- The counters start at 0 with the program and aren't in save states.
+  Use the difference between two stops of one run. A counter that is
+  still 0 at a stop has been 0 since the start.
+- Seven counters say that something has an offset: `polygons_offset`,
+  `tf_binds_offset`, `soft_triangles_slope`, `soft_pixels_offset`,
+  `hosted_draws_slope`, `host_runs_slope` and `gl_puts_offset`.
+  `gl_puts_offset` counts units on every card. `gl_modes_on` only says
+  that the mode's switch is on for polygons.
+- `polygons` doesn't tell Direct3D's polygons from OPENGL32's. Some of
+  the new work isn't counted, such as each batch's comparison of its
+  fields, the one at its end, and the `glDisable`s outside runs.
+
+These runs are deterministic and have no Voodoo worker threads. Each
+one's stops have the same pictures, times, instruction counts and named
+answers as a run without the counters. For the scenes with no offset,
+that's main's run (`0a645d16`). For Alice, it's this branch's, because
+main's is different.
+
+| Scene | From and to | What went up |
+| --- | --- | --- |
+| Giants, Voodoo3, software (a private plan) | 276 to 306 s | `polygons` 5,273,767 |
+| Giants `beach-inland`, ToadForce, OpenGL | 255 to 276 s | `tf_binds` 126,321 (`tf_binds_zbias` 8,937), `host_runs` 120,380, `hosted_draws` 7,633, `soft_cut` 1,384 |
+| GLQuake `timedemo`, ToadForce, OpenGL | 6 to 20 s | `gl_puts` and `tf_binds` 30,632, `host_runs` 27,081, `hosted_draws` 25,272, `polygons` 482,321, `soft_cut` 33,773, `gl_checks` 364,353, `gl_modes` 727,921 |
+| the same with the software renderer (private) | 6 to 20 s | `gl_puts` and `tf_binds` 30,632, `soft_triangles` 924,532, `soft_pixels` 728,374,031, `polygons` 482,321, `soft_cut` 34,618, `gl_checks` 364,353, `gl_modes` 727,921 |
+
+In these four, the seven counters and `gl_modes_on` are 0 up to the last
+stop (306, 284, 60 and 60 s), and those not listed don't go up.
+
+American McGee's Alice (`garden1` on the ToadForce) draws with an offset
+by 165 s, both with OpenGL and in a private setup with the software
+renderer. So its two runs don't show drawing without one. Each has
+160,816 `gl_puts`, and 1,221 of them have an offset. They are two
+scenes, so don't add their counts together.

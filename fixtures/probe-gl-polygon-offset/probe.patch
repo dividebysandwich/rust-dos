@@ -1,0 +1,266 @@
+diff --git a/src/debug/win32.rs b/src/debug/win32.rs
+index 600e592..8219fb6 100644
+--- a/src/debug/win32.rs
++++ b/src/debug/win32.rs
+@@ -194,6 +194,10 @@ pub fn ddraw_json(cpu: &Cpu) -> Value {
+             .map(|&(name, n)| (name.to_string(), json!(n)))
+             .collect::<Map<String, Value>>(),
+         "surfaces": d.surfaces.iter().map(surface_json).collect::<Vec<_>>(),
++        "probe": rust_dos::probe::values()
++            .into_iter()
++            .map(|(name, n)| (name.to_string(), json!(n)))
++            .collect::<Map<String, Value>>(),
+     })
+ }
+ 
+diff --git a/src/lib.rs b/src/lib.rs
+index 0322850..f42673e 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -54,6 +54,7 @@ pub mod fixed_vec;
+ pub mod frame_cap;
+ pub mod games;
+ pub mod hardware;
++pub mod probe;
+ pub use rust_dos_hostdirs as hostdirs;
+ pub mod hostframes;
+ pub mod hotkeys;
+diff --git b/src/probe.rs b/src/probe.rs
+new file mode 100644
+index 0000000..ef9a016
+--- /dev/null
++++ b/src/probe.rs
+@@ -0,0 +1,86 @@
++//! Counters for one measurement. Not for merging. They only count.
++
++use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
++
++/// Counts polygons that aren't culled, at `polygon`'s offset check.
++pub const POLYGONS: usize = 0;
++/// Counts those with an offset.
++pub const POLYGONS_OFFSET: usize = 1;
++/// Counts the ToadForce HAL's full binds that work out the offset.
++pub const TF_BINDS: usize = 2;
++/// Counts those with a slope's part or a depth bias.
++pub const TF_BINDS_OFFSET: usize = 3;
++/// Counts those with ZBIAS on.
++pub const TF_BINDS_ZBIAS: usize = 4;
++/// Counts software triangles at the slope check.
++pub const SOFT_TRIANGLES: usize = 5;
++/// Counts those with a slope's part.
++pub const SOFT_TRIANGLES_SLOPE: usize = 6;
++/// Counts triangles whose cut pieces are checked for a slope.
++pub const SOFT_CUT: usize = 7;
++/// Counts pixels of depth loops without an offset.
++pub const SOFT_PIXELS: usize = 8;
++/// Counts pixels of depth loops with one.
++pub const SOFT_PIXELS_OFFSET: usize = 9;
++/// Counts hosted draws of screen vertices that pick a slope.
++pub const HOSTED_DRAWS: usize = 10;
++/// Counts those with one.
++pub const HOSTED_DRAWS_SLOPE: usize = 11;
++/// Counts runs the OpenGL renderer draws.
++pub const HOST_RUNS: usize = 12;
++/// Counts those with a slope.
++pub const HOST_RUNS_SLOPE: usize = 13;
++/// Counts OPENGL32 draws that look at their mode's switch.
++pub const GL_MODES: usize = 14;
++/// Counts those of polygons with it on.
++pub const GL_MODES_ON: usize = 15;
++/// Counts calls of `tnl::checks`.
++pub const GL_CHECKS: usize = 16;
++/// Counts calls of `put`.
++pub const GL_PUTS: usize = 17;
++/// Counts those with a bias, an offset or split units.
++pub const GL_PUTS_OFFSET: usize = 18;
++
++const COUNT: usize = 19;
++static COUNTERS: [AtomicU64; COUNT] = [const { AtomicU64::new(0) }; COUNT];
++const NAMES: [&str; COUNT] = [
++    "polygons",
++    "polygons_offset",
++    "tf_binds",
++    "tf_binds_offset",
++    "tf_binds_zbias",
++    "soft_triangles",
++    "soft_triangles_slope",
++    "soft_cut",
++    "soft_pixels",
++    "soft_pixels_offset",
++    "hosted_draws",
++    "hosted_draws_slope",
++    "host_runs",
++    "host_runs_slope",
++    "gl_modes",
++    "gl_modes_on",
++    "gl_checks",
++    "gl_puts",
++    "gl_puts_offset",
++];
++
++/// Add `n` to the counter `which`.
++pub fn add(which: usize, n: u64) {
++    COUNTERS[which].fetch_add(n, Relaxed);
++}
++
++/// Add 1 to `all`, and to `some` if `when`.
++pub fn add_if(all: usize, some: usize, when: bool) {
++    add(all, 1);
++    if when {
++        add(some, 1);
++    }
++}
++
++/// The counters by name, since the program started. They aren't in
++/// save states.
++pub fn values() -> Vec<(&'static str, u64)> {
++    let counts = COUNTERS.iter().map(|c| c.load(Relaxed));
++    NAMES.into_iter().zip(counts).collect()
++}
+diff --git a/src/toadforce/gl.rs b/src/toadforce/gl.rs
+index e643f39..730eabb 100644
+--- a/src/toadforce/gl.rs
++++ b/src/toadforce/gl.rs
+@@ -2688,6 +2688,11 @@ impl Host for ToadForceGl {
+                 // The slope's part of the depth offset is the host's.
+                 // The whole steps are the vertex shader's (`VERTEX`).
+                 let sloped = run.slope != 0.0;
++                crate::probe::add_if(
++                    crate::probe::HOST_RUNS,
++                    crate::probe::HOST_RUNS_SLOPE,
++                    sloped,
++                );
+                 if sloped {
+                     gl.enable(glow::POLYGON_OFFSET_FILL);
+                     gl.polygon_offset(run.slope, 0.0);
+diff --git a/src/toadforce/raster/mod.rs b/src/toadforce/raster/mod.rs
+index 817e6c7..bc5eb1f 100644
+--- a/src/toadforce/raster/mod.rs
++++ b/src/toadforce/raster/mod.rs
+@@ -699,6 +699,11 @@ impl Renderer {
+             let vertices = first..self.host_vertices.len();
+             // The triangles of points and of lines have no slope.
+             let slope = if plain { shape.slope } else { 0.0 };
++            crate::probe::add_if(
++                crate::probe::HOSTED_DRAWS,
++                crate::probe::HOSTED_DRAWS_SLOPE,
++                slope != 0.0,
++            );
+             let run = gpu::Run {
+                 state,
+                 vertices,
+@@ -997,6 +1002,7 @@ impl Renderer {
+                 for (corner, v) in corners.iter_mut().zip(cut.corners()) {
+                     *corner = setup.project(v);
+                 }
++                crate::probe::add(crate::probe::SOFT_CUT, 1);
+                 let queued = queue.queued();
+                 polygon(&mut queue, &corners[..n], cut.outline(), &provoking, state, sets);
+                 // What is left has the slope of the whole triangle.
+diff --git a/src/toadforce/raster/setup.rs b/src/toadforce/raster/setup.rs
+index b9fb837..c5755c3 100644
+--- a/src/toadforce/raster/setup.rs
++++ b/src/toadforce/raster/setup.rs
+@@ -261,6 +261,11 @@ impl Prim {
+             sets,
+             &plane,
+         );
++        crate::probe::add_if(
++            crate::probe::SOFT_TRIANGLES,
++            crate::probe::SOFT_TRIANGLES_SLOPE,
++            shape.slope != 0.0,
++        );
+         if shape.slope != 0.0 {
+             let steepest = prim.z.dx.abs().max(prim.z.dy.abs());
+             prim.z_offset = slope_offset(shape, f64::from(steepest));
+diff --git a/src/toadforce/raster/span.rs b/src/toadforce/raster/span.rs
+index 40fb375..029ebe4 100644
+--- a/src/toadforce/raster/span.rs
++++ b/src/toadforce/raster/span.rs
+@@ -301,6 +301,13 @@ impl<'a> Ctx<'a> {
+         };
+         let row = d.offset as usize + y as usize * d.pitch as usize;
+         let (fx, fy) = (x as f32 - p.ox, y as f32 - p.oy);
++        let which = if OFFSET {
++            crate::probe::SOFT_PIXELS_OFFSET
++        } else {
++            crate::probe::SOFT_PIXELS
++        };
++        let pixels = (0..n).filter(|i| c.mask >> i & 1 != 0).count();
++        crate::probe::add(which, pixels as u64);
+         for i in 0..n {
+             if c.mask >> i & 1 == 0 {
+                 continue;
+diff --git a/src/win32/ddraw/d3d/hal/toadforce.rs b/src/win32/ddraw/d3d/hal/toadforce.rs
+index dc0be1e..d92a895 100644
+--- a/src/win32/ddraw/d3d/hal/toadforce.rs
++++ b/src/win32/ddraw/d3d/hal/toadforce.rs
+@@ -1402,6 +1402,12 @@ fn bind_as(
+         }
+     }
+     let offset = depth_offset(d, lit);
++    crate::probe::add_if(
++        crate::probe::TF_BINDS,
++        crate::probe::TF_BINDS_OFFSET,
++        offset != [0; 2],
++    );
++    crate::probe::add(crate::probe::TF_BINDS_ZBIAS, u64::from(d.state(47) != 0));
+     if sent.offset != offset {
+         pairs.push((states::RS_SLOPESCALEDEPTHBIAS, offset[0]));
+         pairs.push((states::RS_DEPTHBIAS, offset[1]));
+diff --git a/src/win32/ddraw/d3d/pipeline.rs b/src/win32/ddraw/d3d/pipeline.rs
+index fb3a4af..0d9ae87 100644
+--- a/src/win32/ddraw/d3d/pipeline.rs
++++ b/src/win32/ddraw/d3d/pipeline.rs
+@@ -2048,6 +2048,11 @@ fn polygon(
+         return;
+     }
+     // Both are 0 where the offset is only whole steps the card adds.
++    crate::probe::add_if(
++        crate::probe::POLYGONS,
++        crate::probe::POLYGONS_OFFSET,
++        setup.depth_offset != [0.0; 2],
++    );
+     if setup.depth_offset != [0.0; 2] {
+         match setup.depth_units {
+             None => offset_depths(setup.depth_offset, screens),
+diff --git a/src/win32/opengl32/draw.rs b/src/win32/opengl32/draw.rs
+index dafab27..49331d3 100644
+--- a/src/win32/opengl32/draw.rs
++++ b/src/win32/opengl32/draw.rs
+@@ -393,6 +393,11 @@ pub(super) fn polygon_offset(c: &Settings, polygons: bool) -> (f32, f32) {
+         GL_LINE => CAP_POLYGON_OFFSET_LINE,
+         _ => CAP_POLYGON_OFFSET_FILL,
+     };
++    crate::probe::add_if(
++        crate::probe::GL_MODES,
++        crate::probe::GL_MODES_ON,
++        polygons && c.caps & cap != 0,
++    );
+     if !polygons || c.caps & cap == 0 {
+         return (0.0, 0.0);
+     }
+@@ -694,6 +699,11 @@ fn put(cpu: &mut Cpu, a: &Applied, card: bool) -> bool {
+         d.scissor = a.scissor;
+     }
+     let (bias, offset, units) = device_offset(*a.depth_slope, a.depth_units.0, card);
++    crate::probe::add_if(
++        crate::probe::GL_PUTS,
++        crate::probe::GL_PUTS_OFFSET,
++        bias != 0 || offset != [0.0; 2] || units.is_some(),
++    );
+     if d.depth_bias != bias {
+         d.depth_bias = bias;
+     }
+diff --git a/src/win32/opengl32/tnl.rs b/src/win32/opengl32/tnl.rs
+index 8e945bd..8c205b4 100644
+--- a/src/win32/opengl32/tnl.rs
++++ b/src/win32/opengl32/tnl.rs
+@@ -389,6 +389,7 @@ pub fn checks(
+     lit_before: bool,
+     (factor, units): (f32, f32),
+ ) -> Result<(), Why> {
++    crate::probe::add(crate::probe::GL_CHECKS, 1);
+     let quads = per == 2;
+     let polygons = quads || (per == usize::MAX && prims > 1);
+     if quads && c.shade_model == GL_FLAT {
