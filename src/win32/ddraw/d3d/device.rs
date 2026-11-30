@@ -204,12 +204,19 @@ pub struct Drawn {
     /// The rest of OpenGL's polygon offset: what a polygon's steepest
     /// change of depth from one pixel to the next is multiplied by, and
     /// a part of the depth range added to it. Vertices the pipeline
-    /// puts on the screen get their sum (`pipeline::polygon`). A card
-    /// that transforms vertices takes the first itself, and the second
-    /// is 0 then. Both are 0 for every device Direct3D made. OpenGL
-    /// sets them with `depth_bias` for each draw, so a save state
-    /// leaves them out.
+    /// puts on the screen get their sum (`pipeline::polygon`), unless
+    /// `depth_units` is set. A card that transforms vertices takes the
+    /// first itself, and the second is 0 then. Both are 0 for every
+    /// device Direct3D made. OpenGL sets them with `depth_bias` for
+    /// each draw, so a save state leaves them out.
     pub depth_offset: [f32; 2],
+    /// The offset's units, in steps of the 16-bit depth buffer, where
+    /// each polygon on the screen has a bias of its own, in place of
+    /// `depth_bias`, and its vertices get the rest of their offset
+    /// (`pipeline::split_offset`). `depth_offset` then has all of the
+    /// offset, for a polygon whose bias doesn't fit. Set and left out
+    /// of a save state as `depth_offset` is.
+    pub depth_units: Option<f32>,
 }
 
 impl Drawn {
@@ -251,8 +258,9 @@ crate::state_fields!(Begin {
     indices
 });
 // The fields in the order a device had them as one struct, which is
-// the order a saved state has them in. `opengl` and `depth_offset`
-// aren't saved (see the fields). A loaded device has a new stamp.
+// the order a saved state has them in. `opengl`, `depth_offset` and
+// `depth_units` aren't saved (see the fields). A loaded device has a
+// new stamp.
 impl crate::savestate::State for Device {
     fn save(&self, w: &mut crate::savestate::Writer) {
         let d: &Drawn = self;

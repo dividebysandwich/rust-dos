@@ -89,7 +89,9 @@ pub enum Why {
     /// takes the slope of a filled triangle only.
     Edges,
     /// Polygons with a polygon offset whose units a device's bias
-    /// doesn't hold (`draw::bias_holds`). The vertices get them.
+    /// doesn't hold (`draw::bias_holds`): units between two steps of
+    /// the depth buffer, or too many. `draw::device_offset` has what
+    /// becomes of them.
     Offset,
 }
 
@@ -377,6 +379,9 @@ fn state(c: &Context) -> State {
 /// rounded to a byte, a normal longer than 1 has a highlight's cosine
 /// above 1 taken for 1, and a lit vertex with a w of 0 is at its x, y
 /// and z.
+///
+/// Units between two steps of the depth buffer, or too many for the
+/// card's depth bias, take the processor's way.
 pub fn checks(
     c: &Context,
     per: usize,

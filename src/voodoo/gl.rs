@@ -3250,12 +3250,11 @@ pub(crate) mod tests {
         }
     }
 
-    /// How OpenGL's polygon offset gets to the card: the slope's part
-    /// in the vertices' depth, and the units in zaColor's bias, or with
-    /// opposite signs both in the vertices' depth. A sloped triangle's
-    /// depth moves by their sum. The gradient of 10 steps a pixel and
-    /// the quarter of a step keep it away from where the card cuts the
-    /// fraction off.
+    /// How OpenGL's polygon offset gets to the card: a part of it in the
+    /// vertices' depth and whole steps in zaColor's bias, or all of it
+    /// in the vertices' depth. A sloped triangle's depth moves by their
+    /// sum. The gradient of 10 steps a pixel and the quarter of a step
+    /// keep it away from where the card cuts the fraction off.
     #[test]
     #[ignore = "requires a desktop OpenGL context"]
     fn a_sloped_triangles_depth_moves_by_its_vertices_and_the_bias() {

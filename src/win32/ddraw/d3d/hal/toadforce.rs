@@ -1912,6 +1912,9 @@ pub struct Raster<'a> {
     header: usize,
     /// The vertices of the commands closed so far.
     vertices: u64,
+    /// The depth bias the card has after the commands so far, in a
+    /// batch whose polygons have their own (`Rasterizer::depth_bias`).
+    bias: i16,
 }
 
 impl Raster<'_> {
@@ -1926,6 +1929,7 @@ impl Raster<'_> {
             primitive: 0,
             header: 0,
             vertices: 0,
+            bias: 0,
         }
     }
 
@@ -1972,9 +1976,17 @@ impl Raster<'_> {
         }
     }
 
+    /// Close the last command, and give the card the batch's own depth
+    /// bias back, which is the one the HAL knows it to have
+    /// (`Sent::offset`).
+    fn end(&mut self) {
+        self.close();
+        self.depth_bias(0);
+    }
+
     /// The end of the batch: the card draws it.
     pub fn finish(mut self) {
-        self.close();
+        self.end();
         if self.words.is_empty() {
             return;
         }
@@ -2488,6 +2500,15 @@ impl Rasterizer for Raster<'_> {
     fn point(&mut self, v: &ScreenVertex) {
         self.add(1, std::slice::from_ref(v));
     }
+
+    fn depth_bias(&mut self, bias: i16) {
+        if self.bias != bias {
+            self.bias = bias;
+            self.close();
+            let part = (f32::from(bias) / 65535.0).to_bits();
+            encode::render_state(&mut self.words, &[(states::RS_DEPTHBIAS, part)]);
+        }
+    }
 }
 
 /// Fill rectangles (left, top, right, bottom) of the device `d`'s render
@@ -2750,6 +2771,58 @@ mod tests {
             .map(|t| [3 * t, 3 * t + 1, 3 * t + 2].map(|i| i as u32))
             .collect();
         assert_eq!(triangles(&words), want);
+    }
+
+    /// Polygons of one depth bias share a `DRAW`. Another bias comes
+    /// between two, and the batch's own, which is 0, at the end.
+    #[test]
+    fn a_depth_bias_of_a_polygons_own_goes_between_the_draws() {
+        let commands = |biases: &[i16]| {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            let mut raster = Raster::new(&mut cpu, Card::default());
+            for &bias in biases {
+                raster.depth_bias(bias);
+                raster.triangle(&[ScreenVertex::default(); 3]);
+            }
+            raster.end();
+            let words = std::mem::take(&mut raster.words);
+            // A bias in steps, or the vertices of a draw.
+            let mut found = Vec::new();
+            let mut at = 0;
+            while at < words.len() {
+                let len = command::length(words[at]);
+                match command::decode(&words[at..at + len], 1, 1 << 24) {
+                    Ok(command::Command::Level1(Command::Draw(draw))) => {
+                        found.push(("draw", draw.vertex_count() as i32));
+                    }
+                    Ok(command::Command::Level1(Command::RenderState(pairs))) => {
+                        assert_eq!((pairs.len(), pairs[0]), (2, states::RS_DEPTHBIAS));
+                        let steps = f64::from(f32::from_bits(pairs[1])) * 65535.0;
+                        found.push(("bias", steps.round() as i32));
+                    }
+                    _ => panic!("neither a draw nor a state at word {at}"),
+                }
+                at += len;
+            }
+            found
+        };
+        assert_eq!(commands(&[0, 0]), [("draw", 6)]);
+        assert_eq!(
+            commands(&[2, 2, -1, 0, 32767, -32768]),
+            [
+                ("bias", 2),
+                ("draw", 6),
+                ("bias", -1),
+                ("draw", 3),
+                ("bias", 0),
+                ("draw", 3),
+                ("bias", 32767),
+                ("draw", 3),
+                ("bias", -32768),
+                ("draw", 3),
+                ("bias", 0),
+            ]
+        );
     }
 
     #[test]

@@ -307,6 +307,7 @@ fn setup_of(
         blend: vertex_blend(d, version, layout),
         wrap: d.wrap(version),
         depth_offset: d.depth_offset,
+        depth_units: d.depth_units,
     }
 }
 

@@ -1739,8 +1739,13 @@ pub struct Raster<'a> {
     pub cpu: &'a mut Cpu,
     pub card: Card,
     /// The triangles of the specular pass, their colors the specular
-    /// ones.
+    /// ones. OpenGL has no such pass, so its triangles need no bias of
+    /// their own.
     pub second: Vec<[Vertex; 3]>,
+    /// The depth bias the card has, in a batch whose polygons have
+    /// their own (`Rasterizer::depth_bias`). `bind` sets it for each
+    /// batch, so `finish` leaves it.
+    bias: i16,
 }
 
 impl Raster<'_> {
@@ -1811,6 +1816,7 @@ impl Raster<'_> {
             cpu,
             card,
             second: Vec::new(),
+            bias: 0,
         }
     }
 
@@ -1879,6 +1885,13 @@ impl Rasterizer for Raster<'_> {
             p.y = (p.y - 1.0).ceil();
         }
         api::draw_point(self.cpu, &p);
+    }
+
+    fn depth_bias(&mut self, bias: i16) {
+        if self.bias != bias {
+            self.bias = bias;
+            api::depth_bias_level(self.cpu, bias);
+        }
     }
 }
 

@@ -1588,41 +1588,96 @@ end of the range, whatever the steps are. Of |dz/dx| and |dz/dy|, one
 that is no number doesn't count. When neither is a number, the depth
 before the steps is 0.
 
-A step is OpenGL's r, the smallest difference between two depths that is
-certain to keep them apart (OpenGL 1.3, section 3.5.5), so whole steps are
-what its units need. Only the sum of all the parts is limited to the
-buffer's range. A fragment that the offset moves past an end is drawn at
-that end. The depth test's range and table fog go by z without the offset.
+Only the sum of all the parts is limited to the buffer's range. A
+fragment that the offset moves past an end is drawn at that end. The
+depth test's range and table fog go by z without the offset.
 
-The built-in Windows draws OpenGL's polygons with these. It rounds
-the units to whole steps of its 16-bit depth buffer. It limits the
-factor and the units only to finite numbers: an infinite one is the
-largest number of its sign, and one that is no number is 0. Where the
-card transforms the vertices, it gets the factor and the units as the
-two states. The processor transforms polygons whose units aren't in
--32768 to 32767, which the 16 bits of a device's bias hold. Screen
-vertices get the factor's part themselves, on a 3dfx card too, and the
-card's state 175 is then 0. Their m is that of the largest triangle of
-the polygon left after the planes cut it, before any of it is drawn as
-lines or points. There are two cases:
+The built-in Windows draws OpenGL's polygons with these. OpenGL's offset
+is m * factor + r * units, where the units needn't be whole (OpenGL 1.3,
+section 3.5.5). Its r, the smallest difference between two depths that
+is certain to keep them apart, is a step of the 16-bit depth buffer
+here. The factor and the units are limited only to finite numbers: an
+infinite one is the largest number of its sign, and one that is no
+number is 0. Nothing rounds the units. A device's bias holds whole units
+of -32768 to 32767. Where it holds them and the card transforms the
+vertices, the card gets the factor and the units as the two states. The
+processor transforms polygons with other units. Screen vertices have
+their offset as below, on a 3dfx card too, whose own bias has the steps
+added after its depth is cut, and the card's state 175 is then 0. Their
+m is that of the largest triangle of the polygon left after the planes
+cut it, before any of it is drawn as lines or points. There are three
+cases, in all of which a vertex's depth is limited to 0 to 1:
 
-- Where the factor and the units have the same sign, or one is 0, and
-  the units are in that range, each vertex gets the factor times m and
-  is limited to 0 to 1. The units are whole steps after the rounding.
-  (On a 3dfx card they are its own bias.)
-- Where their signs differ, or the units aren't in that range, each
-  vertex gets the sum of both and is limited to 0 to 1, and there are
-  no steps after the rounding. Added to a limited vertex, steps of the
-  other sign would move a polygon near an end of the range the wrong
-  way. A sum of one step may leave a depth that is half a step from
-  two values where it was.
+- Where the bias holds the units, and the factor and the units have the
+  same sign or one is 0, each vertex gets the factor times m, and the
+  bias is the units.
+- For other units whose floor the bias holds, each polygon has its own
+  bias: the floor of the whole offset. Its vertices get the rest, but at
+  most 127/128 of a step. If the floor is below 0 and the rest would
+  move a vertex past 1, the bias is a step more, and the vertices get
+  the rest less a step. If the bias doesn't hold the floor, the last
+  case is for this polygon. On the card, another bias ends a `DRAW`.
+- For the rest, each vertex gets the whole offset, and the bias is 0.
 
-Near an end of the range, the two ways differ: a limited vertex
-changes the slope between the vertices, and the sum limited at each
-fragment doesn't. OpenGL allows both. A card's fixed-point or float
-interpolation of screen vertices can also change a stored depth,
-sometimes the wrong way, and no bound is claimed. That holds for both
-cases, on a 3dfx card and for the card's own screen vertices.
+The second case takes the units' floor off before it adds the factor's
+part, so units exactly a step apart give the vertices the same rest.
+That isn't so if the floor of only one offset is below 0 and the rest
+would move a vertex past 1. Drawn in software, the depths of a flat
+polygon with the same rest are a step apart, unless one is past an end
+of the range. Nothing is known of this for slopes with different rests
+or for drawing with OpenGL. In the last case, with a limited vertex, or
+with each of the two in another case, offsets a unit apart can give one
+depth.
+
+These differ from OpenGL's formula, as far as is known:
+
+- Section 3.5.5 limits the depth after the whole offset is added, or
+  that of the vertices. Near an end of the range, the first two cases
+  can limit a part of the offset at the vertices and the rest at each
+  fragment, which is neither. Where a vertex is limited, the two parts
+  don't have opposite signs. So before any rounding, and but for the
+  limit of 127/128 below, the depth is between what those two ways give.
+  In the first case its distance from the first way's depth has no bound
+  but the factor's part. In the second the vertices move by a step at
+  the most, so it is at most a step.
+- Where the second case limits the rest to 127/128 of a step, the offset
+  is up to 1/128 of a step less than without the limit, before any
+  rounding. The depth can be up to that far outside what the two ways
+  give, anywhere in the range, and float rounding (below) comes on top.
+  Section 3.5.5 has no such limit. Near a change of the stored depth,
+  that depth can be a step off. Without the limit, units of 0.99999 and
+  of 2 with no factor give one flat polygon the same depth on a 3dfx
+  card drawn in software.
+- The rule before this one, up to commit 5a2124d8, can be nearer to the
+  formula. It rounded the sum of the factor and the units to whole
+  steps, as if every slope were one step. A 3dfx card added that to the
+  depth. A ToadForce took 0 to 16 steps of it off, the wrong way. Where
+  the rest is limited, and the factor is 0 or the slope is one step:
+  - On a 3dfx card the older rule's offset is too large by what the rest
+    is short of a step. Before any rounding it's nearer if the rest is
+    above 255/256 of a step. Its stored depth can be nearer with any
+    limited rest. With units of 0.998, a flat polygon at 0.5 - 127 *
+    2^-24 has 32768 by the formula and the older rule, and 32767 here.
+  - On a ToadForce that's so only for an offset below 0 by less than
+    1/128 of a step, for which the older rule moved nothing. Before any
+    rounding it's nearer if that is less than 1/256.
+
+  With another slope and a factor, it depends on both. On a 3dfx card
+  the older rule is also nearer for two polygons that rise to the far
+  end over 10 pixels, looked at 5.625 pixels along: by 1 step a pixel
+  with a factor of 8 and no units (65535 by the formula and the older
+  rule, 65534 here), and by 10 steps a pixel with no factor and 0.9
+  units (65492, and 65491 here). In these two, the limit on the
+  vertices' depth makes the difference.
+- Float rounding can make a flat polygon's depth one step off, where the
+  exact sum is within 0.0039 of a step of a change of the stored depth
+  on a 3dfx card, or 0.00195 on a ToadForce drawn in software. This is
+  apart from the limit of 127/128, which can add up to 1/128 of a step
+  to the distance. No such distance is known for slopes or for drawing
+  with OpenGL.
+- A card's fixed-point or float interpolation of screen vertices can
+  also change a stored depth, sometimes the wrong way, in every case. No
+  bound is claimed.
 
 **Textures.** A coordinate of 0 is a texture's left or top edge and 1 its
 right or bottom edge, so a texel's centre is half a texel in. A stage's

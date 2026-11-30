@@ -6134,9 +6134,12 @@ fn polygon_offset_factors_on_a_voodoo2_move_a_polygon_by_its_slope() {
     check_offsets(boot, false, &factors());
 }
 
+/// The card transforms 13 of the 15 quads and the 30 that check. Two
+/// have units between two steps, which its bias doesn't hold.
 #[test]
 fn polygon_offset_factors_on_a_toadforce_move_a_polygon_by_its_slope() {
-    filled_on_a_toadforce("offset_factors", false, &factors());
+    let cpu = offsets_on("offset_factors", Draws::ToadForce, false, &factors());
+    assert_drawn_by(&cpu, &[("card", 43), ("offset", 2)]);
 }
 
 #[test]
@@ -6161,20 +6164,21 @@ fn polygon_offset_factors_on_a_toadforce_move_a_polygon_the_processor_transforms
 ///
 /// The specification allows both, so `None` takes 0 to 2 steps. The way
 /// the offset doesn't go is wrong for either. `Some` is the number of
-/// steps this emulator's way to the card gives, its own choice.
-fn at_the_limits(exact: Option<i32>) -> Vec<OffsetGroup> {
+/// steps each moves by on this emulator's way to the card, its own
+/// choice.
+fn at_the_limits(exact: Option<[i32; 2]>) -> Vec<OffsetGroup> {
     let shape = |x: [f64; 2], depth: [f64; 3], moved: [i32; 2]| Shape {
         x,
         depth,
         moved,
         ..Shape::new(GL_QUADS, [7, 11], 0)
     };
-    let (low, high) = exact.map_or((0, 2), |steps| (steps, steps));
+    let [first, second] = exact.map_or([[0, 2], [-2, 0]], |moved| moved.map(|m| [m, m]));
     let far = [65435.0 - 18.75, 10.0, 0.0];
     let near = [116.25, -10.0, 0.0];
     vec![
-        filled([1.0, -8.0], &[shape([1.875, 11.875], far, [low, high])]),
-        filled([-1.0, 8.0], &[shape([1.625, 11.625], near, [-high, -low])]),
+        filled([1.0, -8.0], &[shape([1.875, 11.875], far, first)]),
+        filled([-1.0, 8.0], &[shape([1.625, 11.625], near, second)]),
     ]
 }
 
@@ -6189,16 +6193,28 @@ fn polygon_offset_at_the_depth_limits_goes_the_right_way_on_a_toadforce() {
     filled_on_a_toadforce("offset_limits_processor", true, &at_the_limits(None));
 }
 
-/// What the emulator does of what the specification allows at the
-/// limits (`at_the_limits`): the pipeline's polygons have their
-/// vertices' depth limited, and those the ToadForce transforms their
-/// pixels'.
+/// What the emulator does at the limits (`at_the_limits`). The ToadForce
+/// limits the pixels of the polygons it transforms. The pipeline splits
+/// the offset: the card adds the whole steps to the pixels, and the
+/// vertices get the rest and are limited.
+///
+/// As floats, the first polygon's depths are 25600 * 2^-24 apart, so m
+/// is 25600 * 65535 / 2^24 / 10 = 9.99985. Less 8 units, that is 1 step
+/// and 0.99985, of which the vertices get 127/128. They are then at
+/// 65435.994 and 65535, and the pixel at 65435.994 + 0.5625 * 99.006 =
+/// 65491.685. A Voodoo3 cuts that to 65491 and a ToadForce rounds it to
+/// 65492. The bias adds 1, so it moves from 65491 by 1 and by 2.
+///
+/// The second's m is 25600.5 * 65535 / 2^24 / 10 = 10.00004, and 8 less
+/// that is -3 and 0.99996. The pixel is at 41.25 + 127/128 = 42.242, 42
+/// on both, and then at 39, 2 steps back from 41.
 #[test]
-fn polygon_offset_at_the_depth_limits_limits_vertices_or_pixels() {
-    let vertices = at_the_limits(Some(1));
-    offsets_on("offset_limited", Draws::Voodoo3, false, &vertices);
-    filled_on_a_toadforce("offset_limited_processor", true, &vertices);
-    filled_on_a_toadforce("offset_limited", false, &at_the_limits(Some(2)));
+fn polygon_offset_at_the_depth_limits_is_split_or_limits_pixels() {
+    let voodoo = at_the_limits(Some([1, -2]));
+    offsets_on("offset_limited", Draws::Voodoo3, false, &voodoo);
+    let toadforce = at_the_limits(Some([2, -2]));
+    filled_on_a_toadforce("offset_limited_processor", true, &toadforce);
+    filled_on_a_toadforce("offset_limited", false, &toadforce);
 }
 
 /// A unit moves a flat polygon at a depth of half a step as well, where
@@ -6533,4 +6549,145 @@ fn polygon_offset_units_past_the_cards_bias_on_a_toadforce_leave_lines_and_point
     let groups = large_units_by_mode();
     let cpu = offsets_on("offset_large_modes", Draws::ToadForce, false, &groups);
     assert_drawn_by(&cpu, &[("card", 18), ("edges", 2), ("offset", 4)]);
+}
+
+/// Units between two steps. The pipeline gives the card the floor of
+/// the polygon's whole offset as its bias and adds the rest to the
+/// vertices, which a 3dfx card then cuts and a ToadForce rounds.
+///
+/// The depth at the pixel is a quarter past a step, so the offset's
+/// rest moves it by a step from 0.75 on a 3dfx card and from 0.25 on a
+/// ToadForce. `[a, b]` are the steps it moves there. On a slope of 1 or
+/// 10, o is the factor times that plus the units. With -0.4 and 0.4 it
+/// is 0, which a float's slope can have just below 0. That gives a bias
+/// of -1 and 127/128, the same depth.
+///
+/// The last polygon is the first of `at_the_limits`. 8.7 is a bias of 8
+/// and 0.7, so the vertices are at 65435.7 and 65535 and the pixel at
+/// 65435.7 + 0.5625 * 99.3 = 65491.556.
+fn between_steps(toadforce: bool) -> Vec<OffsetGroup> {
+    let moved = |[voodoo, rounded]: [i32; 2]| if toadforce { rounded } else { voodoo };
+    let flat = [MIDDLE, 0.0, 0.0];
+    let one = [MIDDLE + 0.5, 1.0, 0.0];
+    let ten = [MIDDLE, 10.0, 0.0];
+    let mut groups: Vec<OffsetGroup> = [
+        ([0.0, 0.4], flat, [0, 1]),
+        ([0.0, -0.4], flat, [-1, 0]),
+        ([0.0, 0.6], flat, [0, 1]),
+        ([0.0, -0.6], flat, [-1, 0]),
+        ([0.4, 0.4], one, [1, 1]),
+        ([-0.4, 0.4], one, [0, 0]),
+        ([0.4, -0.4], one, [0, 0]),
+        ([-0.4, -0.4], one, [-1, -1]),
+        ([1.0, 0.4], ten, [10, 11]),
+        ([-1.0, 0.4], ten, [-10, -9]),
+        ([0.0, 2.4], flat, [2, 3]),
+        ([0.0, -2.4], flat, [-3, -2]),
+    ]
+    .map(|(offset, depth, steps)| filled(offset, &[Shape::quad(moved(steps)).at(depth)]))
+    .into();
+    groups.push(filled([0.0, 8.7], &[rising(10.0, moved([8, 9]))]));
+    groups
+}
+
+/// A quad that rises by `slope` steps a pixel to the end of the range
+/// over its 10 pixels, looked at 5.625 pixels from its nearest edge.
+fn rising(slope: f64, moved: i32) -> Shape {
+    Shape {
+        x: [1.875, 11.875],
+        ..Shape::new(GL_QUADS, [7, 11], moved)
+    }
+    .at([65535.0 - 11.875 * slope, slope, 0.0])
+}
+
+#[test]
+fn polygon_offset_units_between_steps_on_3dfx_cards_move_by_the_sum() {
+    let groups = between_steps(false);
+    offsets_on_3dfx("offset_between", Board::Voodoo3, &groups);
+    offsets_on_3dfx("offset_between_voodoo2", Board::Voodoo2, &groups);
+}
+
+/// The processor transforms the 13 quads, and the card the 26 that
+/// check, or the processor all of them with flat shading.
+#[test]
+fn polygon_offset_units_between_steps_on_a_toadforce_move_by_the_sum() {
+    let groups = between_steps(true);
+    let cpu = offsets_on("offset_between", Draws::ToadForce, false, &groups);
+    assert_drawn_by(&cpu, &[("card", 26), ("offset", 13)]);
+    let cpu = offsets_on("offset_between_flat", Draws::ToadForce, true, &groups);
+    assert_drawn_by(&cpu, &[("flat", 39)]);
+}
+
+/// Offsets at the far end, and flat polygons whose depths are so near
+/// to where a card's depth changes that a float's rounding decides. Both
+/// are this emulator's own choice where the comments don't say otherwise.
+///
+/// `rising(10)` is at 65491.25 and `rising(1)` at 65530.625.
+fn split_offsets(toadforce: bool) -> Vec<OffsetGroup> {
+    let moved = |[voodoo, rounded]: [i32; 2]| if toadforce { rounded } else { voodoo };
+    let one = |offset: [f32; 2], shape: Shape| filled(offset, &[shape]);
+    // A flat polygon at 0.5 + k * 2^-24, which a float holds.
+    let flat = |k: f64, moved: i32| {
+        let z = 0.5 + k / f64::from(1 << 24);
+        Shape::quad(moved).at([z * 65535.0, 0.0, 0.0])
+    };
+    let mut groups = vec![
+        // Offsets below 0 move nothing past the far end: -0.2, and
+        // 4.8 - 5, leave 65491.05.
+        one([0.0, -0.2], rising(10.0, 0)),
+        one([0.48, -5.0], rising(10.0, 0)),
+        // 65534.6 at the end itself, cut or rounded.
+        one(
+            [0.0, -0.4],
+            Shape::quad(moved([-1, 0])).at([65535.0, 0.0, 0.0]),
+        ),
+        // The vertices are limited: 65435.9 and 65535 have 65491.64
+        // between them.
+        one([0.0, 0.9], rising(10.0, moved([0, 1]))),
+        // A bias of 8 takes 65530.8 past the end. Without the fraction,
+        // the vertices get all 8, and are at 65533 and 65535, with
+        // 65534.125 between them.
+        one([8.0, 0.4], rising(1.0, 8)),
+        one([8.0, 0.0], rising(1.0, 4)),
+    ];
+    // Two polygons with the same k have to be at two depths.
+    if toadforce {
+        // 32766.50002 is rounded to 32767.
+        groups.push(one([-0.4, 1.0], flat(-256.0, 2)));
+        groups.push(one([-0.4, 2.0], flat(-256.0, 3)));
+        // 33022.883 and 0.6 are rounded to 33023, with a bias of -1
+        // and of 0.
+        groups.push(one([0.0, -0.4], flat(65383.0, 0)));
+        groups.push(one([0.0, 0.6], flat(65383.0, 1)));
+    } else {
+        // 10.6 is a bias of 10. The vertices are at 65435.6 and 65535,
+        // with 65491.51 between them.
+        groups.push(one([1.0, 0.6], rising(10.0, 10)));
+        // 32893.998, which a float makes 32894, and a bias of 1 or 2.
+        // Both are a step past the exact sums, cut, as the same polygon
+        // is without an offset.
+        groups.push(one([-0.4, 1.0], flat(32384.0, 2)));
+        groups.push(one([-0.4, 2.0], flat(32384.0, 3)));
+        // 32895.397 and 0.6 are 32895.996 as floats, with a bias of -1
+        // and of 0.
+        groups.push(one([0.0, -0.4], flat(32742.0, -1)));
+        groups.push(one([0.0, 0.6], flat(32742.0, 0)));
+        // 32766.998. All of 0.99999 would make it 32768, where the
+        // bias of 2 puts the second. 127/128 makes it 32767.99.
+        groups.push(one([0.0, 0.99999], flat(-128.5, 1)));
+        groups.push(one([0.0, 2.0], flat(-128.5, 2)));
+    }
+    groups
+}
+
+#[test]
+fn split_polygon_offsets_keep_depths_apart_on_3dfx_cards() {
+    let groups = split_offsets(false);
+    offsets_on_3dfx("offset_split", Board::Voodoo3, &groups);
+    offsets_on_3dfx("offset_split_voodoo2", Board::Voodoo2, &groups);
+}
+
+#[test]
+fn split_polygon_offsets_keep_depths_apart_on_a_toadforce() {
+    filled_on_a_toadforce("offset_split", true, &split_offsets(true));
 }
