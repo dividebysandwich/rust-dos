@@ -591,6 +591,16 @@ const PM_MARK: u32 = pmrig::DATA + 4;
 /// loops' own code, so that its proofs aren't taken for theirs.
 const PM_AFTER: u32 = pmrig::RING3 + 0x1000;
 
+/// Load the jump at `PM_AFTER`.
+fn load_pm_after(rig: &mut pmrig::Rig) {
+    let code = pmrig::asm32(PM_AFTER, |a| {
+        let mut stay = a.create_label();
+        a.set_label(&mut stay)?;
+        a.jmp(stay)
+    });
+    rig.load(PM_AFTER, &code);
+}
+
 /// Load a loop at level 3 that counts its passes in `PM_COUNT`, makes the
 /// far call `call` in each, and ends once `PM_MARK` isn't 0. `routine` is
 /// what the call reaches, at `HANDLERS`.
@@ -622,12 +632,7 @@ fn pm_wait(
         a.mov(eax, PM_AFTER)?;
         a.jmp(eax)
     });
-    let code = pmrig::asm32(PM_AFTER, |a| {
-        let mut stay = a.create_label();
-        a.set_label(&mut stay)?;
-        a.jmp(stay)
-    });
-    rig.load(PM_AFTER, &code);
+    load_pm_after(rig);
     // As `pmrig::to_ring3`, with IOPL 3.
     let code = pmrig::asm32(pmrig::CODE, |a| {
         a.push(pmrig::DATA32_R3 as u32)?;
@@ -769,6 +774,189 @@ fn a_count_beside_a_call_gate_without_parameters_is_skipped() {
         let gate = pmrig::gate_desc(pmrig::CODE32, pmrig::HANDLERS, pmrig::CALL_GATE32, 3, 0);
         rig.set_gdt(pmrig::FREE, gate);
     });
+}
+
+/// The count at which the loops below set the mark, as in the test of the
+/// call gate's parameter.
+const PM_LIMIT: u32 = 1_000_000;
+
+/// Compare `program`, a loop that passes a value the proof doesn't see
+/// read, on both cores. With true it passes what changes from pass to
+/// pass, and sets the mark in the end. With false it passes the same value
+/// in each pass, and must be skipped.
+fn leak_and_control(leaks: bool, program: impl Fn(&mut pmrig::Rig, bool)) {
+    on_each_core(
+        |core| compare_pm(core, leaks, |rig| program(rig, leaks)),
+        |stats| {
+            if !pm_wait_tried(stats) {
+                Some("no proof came to a result")
+            } else {
+                (!leaks && (stats.proofs == 0 || stats.skipped == 0)).then_some("not skipped")
+            }
+        },
+    );
+}
+
+/// The routine of a call gate without parameters puts the count (or 5)
+/// where its RETF to the outer level takes ESP from, beyond CS:EIP. The
+/// loop compares ESP with the limit and puts it back.
+fn count_in_an_outer_esp(rig: &mut pmrig::Rig, leaks: bool) {
+    let gate = pmrig::gate_desc(pmrig::CODE32, pmrig::HANDLERS, pmrig::CALL_GATE32, 3, 0);
+    rig.set_gdt(pmrig::FREE, gate);
+    pm_wait(
+        rig,
+        |a| {
+            let mut below = a.create_label();
+            a.call_far(pmrig::FREE | 3, 0)?;
+            a.mov(ebx, esp)?;
+            a.mov(esp, pmrig::STACK3_TOP)?;
+            a.cmp(ebx, PM_LIMIT)?;
+            a.jb(below)?;
+            a.mov(dword_ptr(PM_MARK), 1u32)?;
+            a.set_label(&mut below)?;
+            a.xor(ebx, ebx)
+        },
+        |a| {
+            if leaks {
+                a.mov(eax, dword_ptr(PM_COUNT))?;
+            } else {
+                a.mov(eax, 5u32)?;
+            }
+            // EIP and CS are below ESP.
+            a.mov(dword_ptr(esp + 8), eax)?;
+            a.xor(eax, eax)?;
+            a.retf()
+        },
+    );
+}
+
+#[test]
+fn a_count_returned_to_as_an_outer_esp_is_not_skipped_past_its_limit() {
+    leak_and_control(true, count_in_an_outer_esp);
+}
+
+#[test]
+fn a_count_beside_a_return_to_an_outer_level_is_skipped() {
+    leak_and_control(false, count_in_an_outer_esp);
+}
+
+/// A far call to another task saves EAX, the count (or 5), in the calling
+/// task's TSS. The other task takes it from there, writes over it, compares
+/// it with the limit, and goes back with IRET.
+fn count_in_a_task_state(rig: &mut pmrig::Rig, leaks: bool) {
+    use pmrig::{CODE32, DATA32, FREE, HANDLERS, TSS, TSS2};
+    // Where the calling task's EAX is saved.
+    const SAVED_EAX: u32 = TSS + 0x28;
+    rig.set_gdt(FREE, pmrig::sys_desc(TSS2, 0x67, pmrig::TSS32, 0));
+    rig.write32(TSS2 + 0x20, HANDLERS); // EIP
+    rig.write32(TSS2 + 0x24, 0x0002); // EFLAGS
+    rig.write32(TSS2 + 0x38, pmrig::STACK0_TOP - 0x1000); // ESP
+    let selectors = [DATA32, CODE32, DATA32, DATA32, DATA32, DATA32];
+    for (i, selector) in selectors.into_iter().enumerate() {
+        rig.write32(TSS2 + 0x48 + 4 * i as u32, selector as u32);
+    }
+    let code = pmrig::asm32(HANDLERS, |a| {
+        let (mut start, mut below) = (a.create_label(), a.create_label());
+        a.set_label(&mut start)?;
+        a.mov(ebx, dword_ptr(SAVED_EAX))?;
+        a.mov(dword_ptr(SAVED_EAX), 0u32)?;
+        a.cmp(ebx, PM_LIMIT)?;
+        a.jb(below)?;
+        a.mov(dword_ptr(PM_MARK), 1u32)?;
+        a.set_label(&mut below)?;
+        a.xor(eax, eax)?;
+        a.xor(ebx, ebx)?;
+        a.iretd()?;
+        // The next call goes on here.
+        a.jmp(start)
+    });
+    rig.load(HANDLERS, &code);
+    let code = pmrig::asm32(pmrig::CODE, |a| {
+        // Arms the loop, as in `pm_wait`.
+        a.mov(dx, 0x3DA)?;
+        for _ in 0..64 {
+            a.in_(al, dx)?;
+        }
+        let mut wait = a.create_label();
+        a.set_label(&mut wait)?;
+        a.inc(dword_ptr(PM_COUNT))?;
+        // The flags are saved too, so they can't come from the count.
+        a.xor(ecx, ecx)?;
+        if leaks {
+            a.mov(eax, dword_ptr(PM_COUNT))?;
+        } else {
+            a.mov(eax, 5u32)?;
+        }
+        a.call_far(FREE, 0)?;
+        a.cmp(dword_ptr(PM_MARK), 0)?;
+        a.je(wait)?;
+        a.mov(eax, PM_AFTER)?;
+        a.jmp(eax)
+    });
+    rig.load(pmrig::CODE, &code);
+    load_pm_after(rig);
+}
+
+#[test]
+fn a_count_saved_by_a_task_switch_is_not_skipped_past_its_limit() {
+    leak_and_control(true, count_in_a_task_state);
+}
+
+#[test]
+fn a_count_beside_a_task_switch_is_skipped() {
+    leak_and_control(false, count_in_a_task_state);
+}
+
+/// A loop that reads the PIT's count and keeps its high byte in the low
+/// byte of a segment's base in the GDT (or, without the leak, in plain
+/// RAM). It loads FS with that segment, reads a byte through it, and gives
+/// FS its old segment back. Only one base finds a byte that isn't 0, which
+/// sets the mark. The 64 latches that arm it are the loop's own.
+fn time_in_a_descriptor(rig: &mut pmrig::Rig, leaks: bool) {
+    use pmrig::{DATA_R0, DATA32, FREE, G32, GDT};
+    const BYTES: u32 = pmrig::DATA + 0x100;
+    rig.set_gdt(FREE, pmrig::seg_desc(0, 0xFFFFF, DATA_R0, G32));
+    rig.write32(BYTES + 0x80, 1);
+    let kept = if leaks {
+        GDT + FREE as u32 + 2
+    } else {
+        pmrig::DATA + 8
+    };
+    let code = pmrig::asm32(pmrig::CODE, |a| {
+        let (mut wait, mut on) = (a.create_label(), a.create_label());
+        pit(a, 0)?;
+        a.set_label(&mut wait)?;
+        a.xor(al, al)?;
+        a.out(0x43, al)?;
+        a.in_(al, 0x40)?;
+        a.in_(al, 0x40)?;
+        a.mov(byte_ptr(kept), al)?;
+        a.mov(cx, FREE as u32)?;
+        a.mov(fs, cx)?;
+        a.mov(bl, byte_ptr(BYTES).fs())?;
+        a.mov(cx, DATA32 as u32)?;
+        a.mov(fs, cx)?;
+        a.test(bl, bl)?;
+        a.jz(on)?;
+        a.mov(dword_ptr(PM_MARK), 1u32)?;
+        a.inc(dword_ptr(PM_COUNT))?;
+        a.set_label(&mut on)?;
+        a.xor(ebx, ebx)?;
+        a.jmp(wait)
+    });
+    rig.load(pmrig::CODE, &code);
+}
+
+#[test]
+fn a_pit_count_in_a_descriptor_is_not_skipped_past_what_it_finds() {
+    // `PM_COUNT` counts the passes that find the byte, so any of them
+    // that is skipped shows.
+    leak_and_control(true, time_in_a_descriptor);
+}
+
+#[test]
+fn a_pit_count_beside_a_segment_load_is_skipped() {
+    leak_and_control(false, time_in_a_descriptor);
 }
 
 #[test]
