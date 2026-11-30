@@ -5915,6 +5915,7 @@ BuildCommDCB
 EscapeCommFunction
 FlushComm
 ExitWindowsExec
+InSendMessage
 
 MODULE GDI
 SetBkColor
