@@ -18,6 +18,7 @@ const WIN_EXEC: u16 = 166;
 const POST_QUIT_MESSAGE: u16 = 6;
 const CREATE_WINDOW: u16 = 41;
 const FIND_WINDOW: u16 = 50;
+const DESTROY_WINDOW: u16 = 53;
 const GET_MESSAGE: u16 = 108;
 const PEEK_MESSAGE: u16 = 109;
 const POST_MESSAGE: u16 = 110;
@@ -28,6 +29,7 @@ const GET_CLASS_LONG: u16 = 131;
 const SET_WINDOW_LONG: u16 = 136;
 const GET_WINDOW_TASK: u16 = 224;
 
+const HWND_BROADCAST: u16 = 0xFFFF;
 const WM_USER: u16 = 0x0400;
 const PM_REMOVE_NOYIELD: u16 = 3;
 const GWL_WNDPROC: u16 = 0xFFFC;
@@ -441,9 +443,7 @@ fn run_ending_without_reply(test: &str, receive: impl FnOnce(&mut Program)) -> (
 
 #[test]
 fn a_send_to_a_task_that_ends_without_taking_it_returns_0() {
-    // The program ends with CHILD's message still in its queue. Civilization
-    // II Multiplayer Gold's setup starts a 16-bit launcher whose broadcast
-    // waits for a task that ends.
+    // The program ends with CHILD's message still in its queue.
     let (exit, log) = run_ending_without_reply("end_before_taking", |_| {});
     assert_eq!(exit, 2, "{log}");
 }
@@ -451,7 +451,7 @@ fn a_send_to_a_task_that_ends_without_taking_it_returns_0() {
 #[test]
 fn a_send_to_a_task_that_ends_while_it_handles_it_returns_0() {
     // QR's window procedure ends the program, with exit code 1, instead
-    // of returning.
+    // of returning. If PeekMessage returns, the exit code is 2.
     let (exit, log) = run_ending_without_reply("end_while_handling", |p| {
         p.subclass(b"QR\0", WM_USER, |p| {
             p.code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
@@ -462,7 +462,42 @@ fn a_send_to_a_task_that_ends_while_it_handles_it_returns_0() {
             .push(0)
             .push(0)
             .push(PM_REMOVE_NOYIELD)
-            .call("USER", PEEK_MESSAGE);
+            .call("USER", PEEK_MESSAGE)
+            .emit(&[0xB0, 0x02]) // mov al,2
+            .exit_al();
     });
     assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_broadcast_goes_on_when_a_task_destroys_its_window_and_ends() {
+    // CHILD's broadcast waits for the program, which destroys QR without
+    // taking the message and ends. The broadcast, sent with SendMessageA,
+    // finds QR gone when its wait is over, and returns. The launcher that
+    // Civilization II Multiplayer Gold's IVI_95NT.EXE starts broadcasts
+    // this way, and IVI_95NT.EXE then destroys its window and ends.
+    let mut child = Program::default();
+    child.create_window(b"QB\0");
+    child.msg_space();
+    child.push_msg();
+    child.code.push(0).push(0).push(0).call("USER", GET_MESSAGE);
+    child
+        .code
+        .push(HWND_BROADCAST)
+        .push(WM_USER)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("USER", SEND_MESSAGE)
+        .emit(&[0xB0, 0x07]) // mov al,7
+        .exit_al();
+    let program = program_receiving(|p| {
+        p.find_window(b"QR\0");
+        p.code
+            .emit(&[0x50]) // push ax
+            .call("USER", DESTROY_WINDOW);
+    });
+    let others = vec![("CHILD.EXE", child.build(Some("CHILD")), 7)];
+    let (exit, log) = run_tasks("end_in_broadcast", program, others);
+    assert_eq!(exit, 2, "{log}");
 }
