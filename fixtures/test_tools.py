@@ -90,6 +90,14 @@ class Tools(unittest.TestCase):
         self.files = {"args": {"game": {"GAME.EXE": game, "OPENGL32.DLL": None}}}
         self.arguments = {"game": self.root / "game"}
 
+    @contextlib.contextmanager
+    def case(self, **params):
+        """A subTest with a scene and work folder of its own. A run that
+        is wrongly accepted can't make the next case fail."""
+        with self.subTest(**params):
+            self.setUp()
+            yield
+
     def play(self, name="a", exe="main", extra=(), **faults):
         """Run the plan. Returns the exit code and what it printed."""
         scene = self.root / "scene"
@@ -539,13 +547,13 @@ class Run(Tools):
             (2, file + b'CDTEXTFILE "Disc.cdt"\n'),
             (2, file + b"FILES other.bin BINARY\n"),
         ):
-            with self.subTest(sheet=sheet):
+            with self.case(sheet=sheet):
                 self.cue_drive(sheet)
                 self.refused(f"Disc.cue, line {line}: ")
 
     def test_a_name_in_a_cue_sheet_that_hosts_read_differently_is_refused(self):
         for name in (b"Disc.", b"Disc.bin.", b"Disc.bin ", b" Disc.bin", b"Di\tsc.bin"):
-            with self.subTest(name=name):
+            with self.case(name=name):
                 self.cue_drive(b'FILE "' + name + b'" BINARY\n')
                 self.refused("isn't a plain ASCII name")
 
@@ -585,12 +593,11 @@ class Run(Tools):
         self.files["args"]["disc"] = {".": self.run.hash_file(self.arguments["disc"])}
 
     def test_a_subchannel_file_next_to_an_iso_is_refused(self):
-        self.iso_drive(b"disc")
         for name in ("DISC.SUB", "disc.subcode"):
-            with self.subTest(name=name):
+            with self.case(name=name):
+                self.iso_drive(b"disc")
                 (self.root / name).write_bytes(bytes(96))
                 self.refused("disc.iso: subchannel files aren't supported")
-                (self.root / name).unlink()
 
     def test_an_iso_that_is_another_kind_of_image_is_refused(self):
         for data in (
@@ -600,7 +607,7 @@ class Run(Tools):
             b"\xef\xbb\xbf\xef\xbb\xbf\r\n\t [clonecd] \r\n",
             b"\xc2\xa0\n" * 10000 + b"[CLONECD]",
         ):
-            with self.subTest(data=data[:16]):
+            with self.case(data=data[:16]):
                 self.iso_drive(data)
                 self.refused("disc.iso: the emulator could read it as another kind of image")
 
