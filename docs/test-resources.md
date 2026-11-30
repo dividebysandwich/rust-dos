@@ -47,21 +47,31 @@ A program's folder holds:
   `auto` takes the host keyboard's, and typed text depends on it. Its
   `[autoexec]` starts with `CLS`, because the box above the first prompt
   shows the configuration's path on the host. The plan takes no picture
-  before that.
+  before that. Each `[autoexec]` line takes emulated time, `CLS`
+  included, so adding or removing one can change a scene's later
+  results. Compare results only between runs with the same `[autoexec]`,
+  and after a change to it, make the expected results again.
 - `<scene>.plan.json`: the input from power-on, at fixed emulated times,
   for a `--deterministic` run with a fixed `--cycles` and `--start-time`.
-  It neither loads nor saves a state.
+  It neither loads nor saves a state. Each of its setups has its own
+  list of the answers to compare (`answers`), with the counters of its
+  own card, because `compare.py` counts a value that isn't there as a
+  difference.
 - The source of a probe program, and the patch of a build made only for
   a check (a counter, for example), with what it is for and the commit
   it applies to. Make the patch with `git diff`: `git format-patch` adds
   its author's name and email address. Such a build isn't the one whose
   behaviour or speed is claimed, unless the description says so.
 
-No build or test reads `fixtures/`, so CI doesn't run the Rust workflow
-for a pull request that changes only fixtures and documentation.
-`.gitattributes` turns off line-ending conversion there, since the
-emulated machine can read those files. Use LF, and CRLF only where a
-program in the emulated machine needs it.
+No build reads the folders in `fixtures/`, and the only file in them
+that a test reads is `glquake/prep.py`. So CI doesn't run the Rust
+workflow for a pull request that changes only the other files there and
+documentation. It does run it for a change to `glquake/prep.py` or to
+the tools in `fixtures/` itself. A script in a program's folder that
+gets a test needs a line in the workflow's `paths` too. `.gitattributes`
+turns off line-ending conversion in `fixtures/`, since the emulated
+machine can read those files. Use LF, and CRLF only where a program in
+the emulated machine needs it.
 
 ## What is never committed
 
@@ -119,8 +129,8 @@ These hashes tell one file from another, and are written as 32 lower
 case hex digits. XXH3-128 is much faster than SHA-256 or SHA-1, though
 reading a file that isn't cached can take longer than hashing it. The
 runner takes it from Python's `xxhash` package (`xxh3_128`), reads
-files in parts, and stops with how to install the package if it's
-missing.
+files in parts, and stops if the package is missing. Install it with
+`python -m pip install xxhash`.
 
 XXH3 gives no protection against a file that someone changed on
 purpose. A download that has to be trusted, a program approved as
@@ -232,14 +242,18 @@ through the maintainer you work for, or the coordinator if you have one.
 
 ## The runner
 
-One runner, `fixtures/run.py`, plays the plans of every program, and its
-docstring describes the plans, `files.json` and its arguments. It
-doesn't exist yet: the first pull request that needs it adds it. When a
-plan needs something it doesn't have, extend it, and keep the older
-plans playing as they did. When two pull requests add or change it, the
-second to land merges main in and keeps one runner that plays the plans
-of both. A program's folder gets a script of its own only for a step
-that fits no plan.
+One runner, `fixtures/run.py`, plays the plans of every program, and
+`fixtures/compare.py` compares two of its runs or prints one run's
+results for a README. `python fixtures/run.py --help` describes the
+plans, `files.json`, the arguments and what isn't checked, and
+`python fixtures/test_tools.py` tests both tools and `glquake/prep.py`.
+The runner only does deterministic runs. It doesn't do other runs yet,
+and has neither the cache of states nor the optional argument for a
+state yet. When a plan needs something it doesn't have, extend it, and
+keep the older plans playing as they did. When two pull requests change
+it, the second to land merges main in and keeps one runner that plays
+the plans of both. A program's folder gets a script of its own only for
+a step that fits no plan.
 
 The runner has to:
 
@@ -276,12 +290,30 @@ The runner has to:
   takes the host's Caps Lock and Num Lock: when it starts, when its
   window gets the focus, and when the settings window closes. In a
   deterministic run, the runner turns them off at the startup pause
-  (bits 6 and 5 of the byte at 0040:0017, with `PUT /api/memory`). Nobody
-  gives that run's window the focus or opens its settings window, and
-  the runner reads the byte again at the end: if either bit is set and
-  the plan didn't press that key, the run doesn't count. The byte can
-  still have changed and changed back in between. Other runs have no
-  startup pause, so their result says that the host's locks could be on;
+  (bits 6 and 5 of the byte at `phys:417`, with `PUT /api/memory`: in
+  protected mode, the server takes 0040 in 0040:0017 for a selector).
+  That pause isn't at emulated time 0, so the runner saves its time, and
+  two runs that are compared need the same one. It's unknown whether
+  the emulator's code reads the byte before it's cleared. Nobody gives
+  that run's window the focus or opens its settings window, and the
+  runner reads the byte again at the end: if either bit is set and the
+  plan didn't press that key, the run doesn't count. The byte can
+  still have changed after the clear and changed back by the end.
+  Other runs have no startup pause, so their result says that the
+  host's locks could be on;
+- set `RUST_DOS_VOODOO_THREADS=0` in a deterministic run and save what
+  it set. The Voodoo cards' software renderer then starts no workers
+  and draws each job as it's submitted. With workers, a Banshee's or
+  Voodoo3's triangle can read a texture that others are still drawing
+  to, so a picture could depend on the host's threads
+  ([#2428](https://github.com/dividebysandwich/rust-dos/issues/2428)).
+  That comes from reading the code and hasn't been tested. `compare.py`
+  refuses runs with different values or none. The emulator doesn't
+  report its workers, so the records show what was set and don't confirm
+  it. This prevents only differences that come from those workers. It
+  doesn't show that the rest of a run always repeats, and does nothing
+  for OpenGL. These runs can't catch a bug in how the workers share the
+  drawing, so a change to the workers needs tests of its own;
 - fix the fonts outside deterministic mode, where `win32_fonts=auto` also
   reads the host's. There, the copy sets `liberation`, or the folder of
   the fonts that the scene uses, which is an argument;
