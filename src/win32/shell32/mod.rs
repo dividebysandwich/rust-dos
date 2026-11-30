@@ -213,7 +213,8 @@ static APIS: &[Api] = &[
     stdcall("IEnumIDList_Clone", 0, 2, folder::enum_clone),
 ];
 
-/// The vtables, by their places in this list (link.rs's constants).
+/// The vtables, by their places in this list (link.rs's and folder.rs's
+/// constants).
 static VTABLES: &[Vtable] = &[
     Vtable {
         name: "IShellLinkA",

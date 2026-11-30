@@ -1290,7 +1290,8 @@ fn the_desktop_folder_leads_through_my_computer_to_the_disk() {
         a.push(SHGDN_FORPARSING)?;
         push_at(a, l.at(0x24))?;
         call_pushed(a, l.at(0), GET_DISPLAY_NAME_OF)?;
-        a.mov(eax, dword_ptr(l.at(0x48) as u64))?;
+        // "C:\SUB": "SUB" and its 0 from the string's fourth byte.
+        a.mov(eax, dword_ptr(l.at(0x47) as u64))?;
         check_eax(a, 0x0042_5553, 6)?;
         exit(a, l.import(0))
     });

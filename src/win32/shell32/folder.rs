@@ -61,7 +61,7 @@ const SFGAO_HASPROPSHEET: u32 = 0x40;
 const SFGAO_DROPTARGET: u32 = 0x100;
 const SFGAO_LINK: u32 = 0x1_0000;
 const SFGAO_READONLY: u32 = 0x4_0000;
-const SFGAO_GHOSTED: u32 = 0x8_0000;
+const SFGAO_GHOSTED: u32 = 0x8000;
 const SFGAO_REMOVABLE: u32 = 0x200_0000;
 const SFGAO_FILESYSANCESTOR: u32 = 0x1000_0000;
 const SFGAO_FOLDER: u32 = 0x2000_0000;
@@ -204,8 +204,9 @@ fn wide_at(cpu: &mut Cpu, at: u32) -> Option<String> {
 /// IShellFolder::ParseDisplayName(this, hwnd, bind context, name,
 /// eaten, out, attributes): the list, from this folder, of the file or
 /// folder a path names: a full one ("C:\GAMES"), or one in this folder
-/// if it is on disk. Its attributes too, those asked for, when
-/// `attributes` isn't NULL.
+/// if it is on disk; or of My Computer by its "::{CLSID}" name on the
+/// desktop. Its attributes too, those asked for, when `attributes`
+/// isn't NULL.
 pub fn parse_display_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, _, _, name, eaten, out, attributes] = args[..] else {
         return Some(E_INVALIDARG);
@@ -220,24 +221,9 @@ pub fn parse_display_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(text) = wide_at(cpu, name) else {
         return Some(E_INVALIDARG);
     };
-    let full = match text.as_bytes() {
-        [letter, b':', ..] if letter.is_ascii_alphabetic() => text.clone(),
-        _ => match path_of(cpu, &own) {
-            Some(dir) => format!("{}\\{}", dir.trim_end_matches('\\'), text),
-            None => return Some(E_INVALIDARG),
-        },
-    };
-    let Some(items) = pidl::from_path(cpu, &full, false) else {
-        return Some(E_FILE_NOT_FOUND);
-    };
-    // The part under this folder; a path elsewhere isn't in it.
-    let under = if own.is_empty() {
-        items.clone()
-    } else if items.len() > own.len() && own.iter().zip(&items).all(|(a, b)| pidl::same_item(a, b))
-    {
-        items[own.len()..].to_vec()
-    } else {
-        return Some(E_INVALIDARG);
+    let (under, items) = match parse_name(cpu, &own, &text) {
+        Ok(lists) => lists,
+        Err(code) => return Some(code),
     };
     let list = pidl::alloc_items(cpu, &under);
     if list == 0 {
@@ -255,6 +241,61 @@ pub fn parse_display_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_32(attributes, attr & asked);
     }
     Some(S_OK)
+}
+
+/// The lists of what the name `text` names: from the folder `own`, and
+/// from the desktop; or the HRESULT when it names nothing in `own`.
+fn parse_name(cpu: &mut Cpu, own: &[Item], text: &str) -> Result<(Vec<Item>, Vec<Item>), u32> {
+    // A name with wildcards names no one file or folder.
+    if text.contains(['*', '?']) {
+        return Err(E_INVALIDARG);
+    }
+    // My Computer by the name GetDisplayNameOf gives it for parsing.
+    if let Some(clsid) = text.strip_prefix("::") {
+        return match Guid::parse(clsid) {
+            Some(g) if g == CLSID_MY_COMPUTER && own.is_empty() => {
+                let items = vec![pidl::guid_item(PT_GUID, &g)];
+                Ok((items.clone(), items))
+            }
+            _ => Err(E_FILE_NOT_FOUND),
+        };
+    }
+    let (full, absolute) = match text.as_bytes() {
+        // "C:" alone is the drive's root, as Explorer takes it, and not
+        // the drive's current folder.
+        [letter, b':'] if letter.is_ascii_alphabetic() => (format!("{text}\\"), true),
+        [letter, b':', ..] if letter.is_ascii_alphabetic() => (text.to_string(), true),
+        _ => {
+            let dir = path_of(cpu, own).ok_or(E_INVALIDARG)?;
+            (format!("{}\\{}", dir.trim_end_matches('\\'), text), false)
+        }
+    };
+    let items = pidl::from_path(cpu, &full, false).ok_or(E_FILE_NOT_FOUND)?;
+    // A full path keeps the desktop's list, through My Computer; a name
+    // in a folder gives the part under it, and one elsewhere isn't in it.
+    if own.is_empty() && absolute {
+        return Ok((items.clone(), items));
+    }
+    let start = start_under(cpu, own, &items).ok_or(E_INVALIDARG)?;
+    Ok((items[start..].to_vec(), items))
+}
+
+/// Where the part of the list `items` (from the desktop, through My
+/// Computer) under the folder `own` starts, if there is one: after
+/// `own`'s items, or, for the desktop and the folders in its folder,
+/// whose lists don't go through My Computer, after the folders on the
+/// way to the same path on disk.
+fn start_under(cpu: &mut Cpu, own: &[Item], items: &[Item]) -> Option<usize> {
+    let same = |(a, b): (&Item, &Item)| pidl::same_item(a, b);
+    if !own.is_empty() && items.len() > own.len() && own.iter().zip(items).all(same) {
+        return Some(own.len());
+    }
+    let path = path_of(cpu, own)?;
+    let dir = path.trim_end_matches('\\');
+    (1..items.len()).find(|&k| {
+        path_of(cpu, &items[..k])
+            .is_some_and(|p| p.trim_end_matches('\\').eq_ignore_ascii_case(dir))
+    })
 }
 
 /// The path on disk of the list `items`, if it names one.
@@ -279,11 +320,12 @@ fn is_my_computer(item: &[u8]) -> bool {
 }
 
 /// Whether the list `items` names a folder that can be opened: the
-/// desktop, My Computer, a drive there, or a folder on disk.
+/// desktop, My Computer, a drive there, or a folder on disk, under a
+/// drive or in the desktop's folder.
 fn is_folder(cpu: &mut Cpu, items: &[Item]) -> bool {
     match items {
         [] => true,
-        [first] => is_my_computer(first),
+        [first] if is_my_computer(first) => true,
         [first, drive] if is_my_computer(first) => {
             item_drive(drive).is_some_and(|d| cpu.bus.disk.is_mounted(d as u8 - b'A'))
         }
@@ -689,8 +731,8 @@ pub fn get_attributes_of(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The name a list from the desktop has: for parsing, a path on disk or
 /// My Computer's CLSID, or with `in_folder` only the last item's part;
-/// else the name Explorer shows ("My Computer", "LABEL (C:)", a long
-/// file name).
+/// else the name Explorer shows ("My Computer", "Label (C:)",
+/// "3½ Floppy (A:)", a long file name).
 fn display_name(cpu: &mut Cpu, items: &[Item], parsing: bool, in_folder: bool) -> Option<String> {
     let Some(last) = items.last() else {
         return Some(if parsing {
@@ -710,13 +752,14 @@ fn display_name(cpu: &mut Cpu, items: &[Item], parsing: bool, in_folder: bool) -
         if parsing {
             return Some(format!("{}:\\", d));
         }
-        let label = cpu
-            .bus
-            .disk
-            .volume_label(d as u8 - b'A')
-            .unwrap_or_default();
+        let drive = d as u8 - b'A';
+        // Windows 98 doesn't read a floppy's label to name it.
+        if cpu.bus.disk.drive_kind(drive) == Some(crate::disk::DriveKind::Floppy) {
+            return Some(format!("3\u{BD} Floppy ({d}:)"));
+        }
+        let label = cpu.bus.disk.volume_label(drive).unwrap_or_default();
         return Some(
-            format!("{} ({}:)", label.trim(), d)
+            format!("{} ({}:)", pretty(label.trim()), d)
                 .trim_start()
                 .to_string(),
         );
@@ -724,7 +767,24 @@ fn display_name(cpu: &mut Cpu, items: &[Item], parsing: bool, in_folder: bool) -
     if parsing && !in_folder {
         return path_of(cpu, items);
     }
-    item_name(last)
+    let name = item_name(last)?;
+    Some(if parsing { name } else { pretty(&name) })
+}
+
+/// A name as Windows 98 shows it, with "Allow all uppercase names" off
+/// as it is at first: one in capitals alone has only its first letter
+/// so ("WINDOWS" as "Windows"), as PathMakePretty makes it.
+fn pretty(name: &str) -> String {
+    if name.chars().any(char::is_lowercase) {
+        return name.to_string();
+    }
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(first) => std::iter::once(first)
+            .chain(chars.flat_map(char::to_lowercase))
+            .collect(),
+        None => String::new(),
+    }
 }
 
 /// IShellFolder::GetDisplayNameOf(this, list, flags, strret): the name
