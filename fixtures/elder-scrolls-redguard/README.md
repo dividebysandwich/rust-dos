@@ -14,8 +14,8 @@ and the registry, so another install can give other results.
 - `--arg disc=FILE` is the CUE sheet of disc 2, which is D:.
 
 **This scene can't be played with the runner of #2491 alone.** The disc
-is a CUE sheet, so the runner needs the change of #2479 too, which
-hasn't been reviewed (2026-11-30).
+is a CUE sheet, so the runner needs the change of #2479 too. That has
+been reviewed, but isn't merged (2026-11-30).
 
 ## Scene: ship-fight
 
@@ -54,6 +54,11 @@ The runner was a private copy, made from 0a645d16's tools, the change of
 #2479 at d4d5357a (CUE sheets) and #2491's `--voodoo-workers`. No commit
 has that runner. The XXH3-128 of its `run.py` is
 `14fb035c195ef862266cb64bf5a8de00`.
+
+A second private copy has #2479 at 40d80eb5 instead. One run with it,
+of main at 0a645d16 with `RUST_DOS_VOODOO_THREADS=0`, gave the same
+results. The SHA-256 of its `run.py` is
+`4ed07540071e39f1bb4eefca779c2ee354572788f30a44bcb38573f163063816`.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
