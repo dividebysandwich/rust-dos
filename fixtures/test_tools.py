@@ -473,6 +473,38 @@ class Run(Tools):
                 self.files["args"]["disc"] = names
                 self.refused("has to list disc's CUE sheet")
 
+    def test_a_kelvin_sign_in_a_listed_file_of_a_cue_sheet_is_refused(self):
+        self.cue_drive(b'FILE "k.bin" BINARY\n')
+        (self.root / "cd" / "k.bin").write_bytes(b"sectors")
+        listed = self.files["args"]["disc"]
+        listed[f"{chr(0x212A)}.bin"] = listed.pop("Disc.bin")
+        self.refused("isn't ASCII")
+
+    def test_a_cue_sheet_is_only_for_a_read_only_cdrom(self):
+        self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+        for how, options in (("read-only", ""), ("overlay", "cdrom"), ("copy", "cdrom")):
+            with self.subTest(how=how, options=options):
+                self.plan["drives"]["D"] = {"arg": "disc", "how": how, "options": options}
+                self.refused("drive D: ")
+
+    def test_a_file_of_a_cue_sheet_that_changes_in_the_run_stops_it(self):
+        self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+        changed = str(self.root / "cd" / "DISC.BIN")
+        self.incomplete("an input changed during the run: disc:Disc.bin is ", run_file=changed)
+
+    def test_a_cue_sheet_refused_after_the_last_check_stops_the_run(self):
+        self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+        listing, calls = self.run.listing, []
+
+        def late(args):
+            calls.append(args)
+            if len(calls) > 1:
+                (self.root / "cd" / "Disc.sub").write_bytes(bytes(96))
+            return listing(args)
+
+        with mock.patch.object(self.run, "listing", late):
+            self.incomplete("an input changed during the run: Disc.cue: subchannel files")
+
     def test_cue_sheets_that_could_be_read_differently_are_refused(self):
         for sheet, why in (
             (b"REM nothing\n", "names no files"),
@@ -558,15 +590,25 @@ class Run(Tools):
                 self.refused("isn't a plain ASCII name")
 
     def test_a_subchannel_file_that_only_the_host_finds_is_refused(self):
-        # Windows takes U+03C3 for U+03A3, which lower() makes U+03C2 here.
+        # Windows takes U+03C3 for U+03A3. At the end of a word, lower()
+        # makes U+03C2 of that. Without the 1, "sub" would go on the word.
         self.cue_drive(b'FILE "Disc.bin" BINARY\n')
         folder = self.root / "cd"
-        sheet = (folder / "Disc.cue").rename(folder / "ΑΣ.cue")
+        sheet = (folder / "Disc.cue").rename(folder / "ΑΣ1.cue")
         self.arguments["disc"] = sheet
-        (folder / "ασ.sub").write_bytes(bytes(96))
+        (folder / "ασ1.sub").write_bytes(bytes(96))
+        self.assertNotEqual("ΑΣ1.sub".lower(), "ασ1.sub".lower())
         if not sheet.with_suffix(".sub").exists():
             self.skipTest("this host tells the two names apart")
         self.refused("subchannel files aren't supported")
+
+    def test_a_subchannel_file_of_a_name_with_a_backslash_is_refused(self):
+        # An image can have such a name, except on Windows. The emulator
+        # takes only what follows the backslash. It's a track's name here,
+        # so that the test runs on Windows too.
+        (self.root / "Game.sub").write_bytes(bytes(96))
+        with self.assertRaisesRegex(self.run.Refused, "subchannel files aren't supported"):
+            self.run.no_subchannel_files(self.root / "disc.iso", ["old\\Game.bin"])
 
     def test_a_subchannel_file_of_a_name_that_starts_with_dots_is_refused(self):
         self.cue_drive(b'FILE "..bin" BINARY\n')
@@ -617,6 +659,32 @@ class Run(Tools):
         data = bytes(0x8000) + b"\x01CD001\x01\0" + bytes(2040)
         self.iso_drive(data + b"BWT5 STREAM SIGN MEDIA DESCRIPTOR\n[CloneCD]\n")
         self.complete()
+
+    def test_a_small_iso_that_could_be_a_cue_sheet_is_refused(self):
+        sheet = b'FILE "other.bin" BINARY\n  TRACK 01 AUDIO\n'
+        for name, data in (
+            ("a sheet", sheet),
+            ("a byte order mark", b"\xef\xbb\xbf" + sheet),
+            ("quotes", b'""F"IL"E other.bin BINARY\r\n"track" 01 AUDIO'),
+            ("spaces", b"\xc2\xa0file\xe3\x80\x80other.bin BINARY\n\xc2\x85TRACK\x0b01 AUDIO"),
+            ("after a line of NULs", bytes(0x8000) + b"\n" + sheet),
+            ("the longest sheet", sheet.ljust(0x10000)),
+        ):
+            with self.case(name=name):
+                self.iso_drive(data)
+                self.refused("disc.iso: the emulator could read it as another kind of image")
+
+    def test_an_iso_that_cannot_be_a_cue_sheet_is_accepted(self):
+        disc = bytes(0x8000) + b"\x01CD001\x01\0" + bytes(2040)
+        sheet = b'\nFILE "other.bin" BINARY\n  TRACK 01 AUDIO\n'
+        for name, data in (
+            ("no FILE", disc + b"\nTRACK 01 AUDIO\nREM FILE\n"),
+            ("no TRACK", disc + b"\nFILE other.bin BINARY\nTRACKS\n"),
+            ("a longer file", (disc + sheet).ljust(0x10001, b"\0")),
+        ):
+            with self.case(name=name):
+                self.iso_drive(data)
+                self.complete()
 
     def test_drive_options_that_can_write_to_the_original_are_refused(self):
         for options in ("-inplace", "-boot", "hdd", "cdrom -inplace"):

@@ -72,17 +72,18 @@ names are ASCII, with no folders. A sheet with a line that the emulator
 could read differently is refused: each line that isn't blank starts with
 a usual word, such as FILE, TRACK, INDEX or REM, and a space or tab. An
 .iso that starts as a BlindWrite, Alcohol 120% or CloneCD image does is
-refused too. One of up to 64 KiB that is a CUE sheet isn't, and the files
-that it names aren't checked. With an .iso or a CUE sheet, the run is
-refused if there is a subchannel file (.sub or .subcode) that the
-emulator would look for. In a drive's folder, the case of PATH doesn't
-matter, since the emulator's drives ignore it. If two names in a folder
-match one part of PATH, the run is refused. null means that there must be
-no such file. Other names that the emulator finds a file by, such as its
-8.3 name, aren't checked. Each --arg that the plan uses has to be given
-and listed. The --args mt32roms, sc55roms and awe32rom can be given and
-listed too. They aren't drives, so a name in one that differs from PATH
-in case is refused. Without them, each is set to an empty folder.
+refused too. So is one of up to 64 KiB that could be a CUE sheet: its
+lines' first words, without their quotes, include FILE and TRACK. With an
+.iso or a CUE sheet, the run is refused if there is a subchannel file
+(.sub or .subcode) that the emulator would look for. In a drive's folder,
+the case of PATH doesn't matter, since the emulator's drives ignore it.
+If two names in a folder match one part of PATH, the run is refused. null
+means that there must be no such file. Other names that the emulator
+finds a file by, such as its 8.3 name, aren't checked. Each --arg that
+the plan uses has to be given and listed. The --args mt32roms, sc55roms
+and awe32rom can be given and listed too. They aren't drives, so a name
+in one that differs from PATH in case is refused. Without them, each is
+set to an empty folder.
 "glide" is for a Voodoo Graphics (GLIDE2X.OVL) or Voodoo2
 (GLIDE2X-VOODOO2.OVL): the overlay that the emulator takes from its own
 folder.
@@ -427,8 +428,10 @@ def no_subchannel_files(image, names=()):
     """Refuse the files that sub_file_paths (src/cdrom/image.rs) looks for
     next to the image, by its name and these names: in any case, and as
     the host finds them, which can match more than lower()."""
+    # On any host, it takes only what follows a name's last backslash.
     # Its file_stem takes off the last part even in "..bin", unlike stem.
-    stems = {name.rpartition(".")[0] or name for name in (image.name, *names)}
+    files = [name.rpartition("\\")[2] for name in (image.name, *names)]
+    stems = {name.rpartition(".")[0] or name for name in files}
     subs = [f"{stem}.{extension}" for stem in stems for extension in ("sub", "subcode")]
     lower = {name.lower() for name in subs}
     there = {path.name for path in image.parent.iterdir() if path.name.lower() in lower}
@@ -440,13 +443,22 @@ def check_iso(image):
     """Refuse an .iso that the emulator could open other files for. What
     it starts with can make it a BlindWrite, Alcohol 120% or CloneCD image
     (is_b6t, is_mds and sheet in src/cdrom/image.rs). The emulator looks
-    for CloneCD only in files of up to 64 KiB. A file that small can also
-    be a CUE sheet, which isn't checked for."""
+    for CloneCD only in files of up to 64 KiB. It also takes a file that
+    small for a CUE sheet if parse_cue does, which needs a line whose
+    first word is FILE and one whose first word is TRACK. A file that
+    small with both is refused, whether or not the rest is a sheet."""
+    most = 64 * 1024
     with open(image, "rb") as file:
-        start = file.read(64 * 1024)
+        start = file.read(most + 1)
     text = start.decode("utf-8", errors="replace").lstrip(chr(0xFEFF)).lstrip()
     other = start.startswith((b"BWT5 STREAM SIGN", b"MEDIA DESCRIPTOR"))
     other = other or text[:9].lower() == "[clonecd]"
+    if len(start) <= most:
+        # A word can have quotes anywhere. Python has more white space
+        # than the emulator, and upper() makes A to Z of more letters, so
+        # this can find words that the emulator doesn't, but misses none.
+        lines = (line.replace('"', "").split(None, 1) for line in text.split("\n"))
+        other = other or {"FILE", "TRACK"} <= {words[0].upper() for words in lines if words}
     need(not other, f"{image.name}: the emulator could read it as another kind of image")
     no_subchannel_files(image)
 
@@ -477,12 +489,12 @@ def check_files(files, args):
             why = f"files.json has to list {key}'s CUE sheet and the files it names, and no others"
             need(listed == sorted([".", *tracks]), why)
         for name, expected in names.items():
+            need(name.isascii(), f"{key}:{name!r} isn't ASCII")
             if tracks and name != ".":
                 got = hash_file(tracks[name.lower()])
                 need(got == expected, f"{key}:{name} is {got}, not {expected}")
                 found[f"{key}:{name}"] = got
                 continue
-            need(name.isascii(), f"{key}:{name!r} isn't ASCII")
             parts = pathlib.PurePosixPath(name)
             need(
                 not (parts.is_absolute() or ".." in parts.parts or re.search(r"[\\:]", name)),
@@ -998,11 +1010,11 @@ def run_plan(options):
         for name, path in tools.items():
             need(hash_file(path) == hashes[name], f"{path} changed during the run", Incomplete)
         try:
-            after = check_files(files, args)
+            # listing() reads a CUE sheet again, and can refuse it too.
+            after, now = check_files(files, args), listing(args)
         except Refused as error:
             raise Incomplete(f"an input changed during the run: {error}") from None
         need(after == inputs, "an input changed during the run", Incomplete)
-        now = listing(args)
         changed = sorted(n for n in before.keys() | now.keys() if before.get(n) != now.get(n))
         why = f"a file's name, size or time changed in the run ({len(changed)}): {changed[:5]}"
         need(not changed, why, Incomplete)
