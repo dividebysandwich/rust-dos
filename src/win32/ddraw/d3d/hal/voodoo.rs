@@ -548,19 +548,20 @@ fn local() -> u32 {
     api::COMBINE_FUNCTION_LOCAL
 }
 
-/// The card's depth bias for D3DRENDERSTATE_ZBIAS: 2 steps of the
-/// 16-bit depth buffer nearer for each of the state's, in zaColor's low
-/// 16 bits. The emulated card adds it to the depth by Z or W, clamps
-/// the sum to 0 to 0xFFFF, and compares and stores that.
+/// The card's depth bias for D3DRENDERSTATE_ZBIAS: the low 16 bits of
+/// -2 * ZBIAS, signed. For 0 to 0x4000, each ZBIAS step is 2 depth
+/// steps nearer. Above that the value wraps and can be farther. The
+/// emulated card adds it to the depth by Z or W, clamps the sum to 0 to
+/// 0xFFFF, and compares and stores that.
 ///
 /// 3dfx's Direct3D driver for the Voodoo3 (4.11.01.1151, on Windows 98
 /// SE with DirectX 7) wrote these to zaColor for 0, 1, 2, 16 and 17 by
 /// Z and by W, and for 8, 32, 255 and 0xFFFFFFFE (+4) by Z. By W it
 /// wrote the same for those four, but W was NaN in those draws, and
-/// their program hadn't set a projection. The vertices didn't change
-/// with the state. The other values weren't measured and follow the
-/// same formula, and so do the other cards, whose drivers weren't
-/// measured.
+/// their program hadn't set a projection. The z and W of the logged
+/// vertices didn't change with the state. The other values weren't
+/// measured and follow the same formula, and so do the other cards,
+/// whose drivers weren't measured.
 fn bias_level(zbias: u32) -> i16 {
     zbias.wrapping_mul(2).wrapping_neg() as i16
 }
@@ -2141,6 +2142,16 @@ mod tests {
             (0xFFFF_FFFE, 4),
         ];
         for (zbias, level) in measured {
+            assert_eq!(bias_level(zbias), level, "ZBIAS {zbias:#X}");
+        }
+    }
+
+    /// These values weren't measured. They're what our formula gives,
+    /// worked out by hand: the low 16 bits of -2 * ZBIAS, signed.
+    #[test]
+    fn zbias_above_0x4000_wraps_as_our_formula_does() {
+        let unmeasured = [(0x4000, -32768), (0x4001, 32766), (0x7FFF, 2), (0x8000, 0)];
+        for (zbias, level) in unmeasured {
             assert_eq!(bias_level(zbias), level, "ZBIAS {zbias:#X}");
         }
     }

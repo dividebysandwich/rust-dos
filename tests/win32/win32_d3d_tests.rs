@@ -2752,7 +2752,7 @@ fn a_quad_nearer_than_the_cleared_depth_passes_the_depth_test() {
 /// 16-bit depth buffer behind it on the left and a blue one a step
 /// further on the right, by W or by Z with D3DCMP_LESSEQUAL: whether
 /// red and blue were drawn. The quads don't write the depth and are
-/// blended, as Giants' marks on the ground.
+/// blended.
 fn marks_drawn(test: &str, by_w: bool, ground: u32, mark: u32, steps: i32) -> [bool; 2] {
     const RS_ZWRITEENABLE: u32 = 14;
     const RS_ZBIAS: u32 = 47;
@@ -2796,11 +2796,10 @@ fn marks_drawn(test: &str, by_w: bool, ground: u32, mark: u32, steps: i32) -> [b
     [drawn(16, [255, 0, 0]), drawn(48, [0, 0, 255])]
 }
 
-/// D3DRENDERSTATE_ZBIAS brings what is drawn 2 steps of the depth
-/// buffer nearer for each of its own, by Z and by W, as 3dfx's Direct3D
-/// driver for the Voodoo3 set the card (issue 2401). Without it, Giants'
-/// shadows and the shading of its hills, which lie on the ground, are
-/// drawn in stripes and dots.
+/// D3DRENDERSTATE_ZBIAS 1, 2, 16 and 17 bring what is drawn twice as
+/// many steps of the depth buffer nearer, by Z and by W, and 0xFFFFFFFE
+/// takes it 4 steps further by Z. 3dfx's Direct3D driver for the Voodoo3
+/// set the card to the same levels (issue 2401).
 #[test]
 fn a_depth_bias_is_two_steps_of_the_voodoo3s_depth_buffer() {
     for by_w in [false, true] {

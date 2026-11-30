@@ -27,10 +27,12 @@ one](#running-one) says what is missing.
 | `tests/win32/data/v3w.c` | 50 | levels by W with a valid W, and by Z, with a perspective projection |
 | `v3p.c` (here) | 66 | ZBIAS 0 and 2 only: 30 pairs of draws by W, 3 of them with a NaN W, and 3 by Z |
 
-In the repeat, the level is -2 * ZBIAS in all 260 draws.
-`tests/win32/data/v3-zbias-levels.txt` lists the levels. The list is from
-the first runs, and the repeat has the same levels in the same numbers of
-draws. The unit test `the_depth_bias_is_what_3dfxs_driver_wrote`
+The level is the low 16 bits of -2 * ZBIAS, read as a signed number. In
+the repeat, that's so in all 260 draws. "-2 * ZBIAS" below means this
+level. `tests/win32/data/v3-zbias-levels.txt` lists the levels. The list
+is from the first runs, and the repeat has the same levels in the same
+numbers of draws. The unit test
+`the_depth_bias_is_what_3dfxs_driver_wrote`
 (`src/win32/ddraw/d3d/hal/voodoo.rs`) checks rust-dos's own Direct3D HAL
 with the level of each measured ZBIAS. It has the numbers in its own
 code. No test reads the list.
@@ -57,13 +59,13 @@ for a formula (#2420).
   - **The first runs' build:** `cargo build --release --bin rust-dos
     -j 2`. XXH3-128 of its `rust-dos.exe`:
     `1e7d78127c140e1f0b690c242694ab8e`. The patch changes only files of
-    the `rust-dos` package, which was compiled from that checkout. The
-    packages in `crates/` were reused from the target directory. An
-    earlier build in the same checkout, also at that commit, had compiled
-    all of them there about an hour before. The build wasn't run with
-    `-v`, so its log doesn't show which checkout the reused ones came
-    from. So the build can't be traced, and neither can what was measured
-    on it.
+    the `rust-dos` package. Cargo's output has a `Compiling` line for
+    that package with that checkout's path, but such a line can be for a
+    build script alone. It has none for the packages in `crates/`, which
+    were reused from the target directory. The build wasn't run with
+    `-v`, so its output doesn't show which checkout each part of the
+    program came from. So the build can't be traced, and neither can what
+    was measured on it.
 - The same three programs for both sets, built with Visual C++ 2019's
   tools. Only comments in the three `.c` files have changed since these
   builds (one in `v3w.c` has moved). XXH3-128:
@@ -110,21 +112,34 @@ for a formula (#2420).
   `reglog.patch` still says choice (a). `PLAN-P.md` is a summary of its
   plan's parts about the levels, written after the first runs.
 - `records.py`: what the checking scripts share. It reads `V3Z.TXT` and
-  `reg.log`. It checks that each expected case and its marker are there
-  once, in order, with vertices in the log, and that no call failed.
+  `reg.log`. It checks that `V3Z.TXT` has each expected case once, in
+  order, that no call failed, and that each case's marker is in the log
+  once, with vertices. It doesn't check the order of the log's triangles,
+  or whether the log has others whose colour isn't a case's marker.
 - `analyse.py`: prints the registers of `v3z.c`'s cases, and checks them
   against `RULES.md`. Draws by W, and ZBIAS 17, 32, 255 and 0xFFFFFFFE,
   don't count for its one k. It prints k, but doesn't check that it's 2,
   because `RULES.md` doesn't say what k has to be.
 - `analyse_w.py`: the checks of `RULES-W.md` except control 1, for
-  `v3w.c`'s results. It runs `analyse.py` from its own folder.
+  `v3w.c`'s results. It runs `analyse.py` from its own folder. Of each
+  logged vertex, the two scripts compare z and wb but not w0. `RULES.md`
+  doesn't list w0.
 - `controls_p.py`: `PLAN-P.md`'s controls 2 to 4, and its rules for the
-  level and the other registers, for `v3p.c`'s results.
-- `control1.py`: control 1, for one program's two runs.
+  level and the other registers, for `v3p.c`'s results. When it compares
+  the two draws of a pair, it compares w0 too; control 2 doesn't. It
+  checks each case's block, name and ZBIAS against `cases_p.py`, but not
+  its `fvf` and `v` fields. Control 2 uses the second program's records,
+  and control 4 three lines of the first program's `V3Z.TXT`. It doesn't
+  check that those two records are complete or that their calls worked.
+  `analyse.py` and `analyse_w.py` do, so run them on the same folders.
+- `control1.py`: control 1, for one program's two runs. It doesn't check
+  that they are two different runs, or that they are runs of PROGRAM.
 - `levels.py`: the levels of all three programs. It checks that each is
   -2 * ZBIAS, that each marker is in the log once, and fbzMode's bias
   bits. It doesn't check the calls' results or other registers.
-- `test_checks.py`: tests these scripts on made-up records.
+- `test_checks.py`: tests these scripts on made-up records. Nine of the
+  306 tests check only that the script fails without a Python error, not
+  the reason it gives.
 - `cases_p.py` and `v3p_table.h`: `v3p.c`'s cases, and the header that
   `python -I cases_p.py <new file>` makes from them.
 - `msvcrt.def` and `pe4.py`: for the build.
@@ -146,8 +161,11 @@ The recorded builds used other paths, and `/Fo` for the folder of the
 object file. The other options were the same.
 
 The linker can't set a version below 5.01, and Windows 98 only runs 4.x.
-`pe4.py` sets the version to 4.0. A program ends at once on anything but
-Windows 95, 98 or Me. Never start one on the host.
+`pe4.py` sets the version to 4.0. **Never start a program on the host.**
+Each one changes the display mode. It ends at once unless
+`GetVersionExA` gives the platform of Windows 95, 98 and Me. A
+compatibility mode on a newer Windows may give that too, which wasn't
+tested.
 
 ## Running one
 
@@ -336,18 +354,21 @@ All the predictions came true:
 
 This is what the scripts found in the repeat:
 
-- `levels.py` matched all 144, 50 and 66 cases to one triangle each, and
-  every level is -2 * ZBIAS. W is NaN in 72, 0 and 6 of these draws.
+- `levels.py` matched all 144, 50 and 66 cases to one triangle each. The
+  level is the low 16 bits of -2 * ZBIAS, read as a signed number, in
+  each. W is NaN in 72, 0 and 6 of these draws.
 - `analyse.py` found k = 2 by Z. The levels by W aren't used, because W is
   NaN there.
 - `controls_p.py` found 3 pairs of draws whose W isn't finite. Their
   other registers don't count, but their levels do.
-- Block 6's two pairs draw XYZ vertices. Their levels are -2 * ZBIAS, but
-  startW and its gradients also change with ZBIAS. The private plan,
-  which had already excluded startZ, startW and their gradients for
-  these, was fixed before the first runs of `v3p.exe`. It isn't in this
-  folder. `PLAN-P.md` has the same exclusion, so this check doesn't test
-  that W's registers stay the same there. Why they change isn't known.
+- Block 6's two pairs draw XYZ vertices. Their levels are -2 * ZBIAS.
+  The register log's `w` (startW and its gradients) differs between the
+  two draws of each pair. They differ in ZBIAS and in their place on the
+  screen, so these records don't show what causes that. The private
+  plan, which had already excluded startZ, startW and their gradients
+  for these, was fixed before the first runs of `v3p.exe`. It isn't in
+  this folder. `PLAN-P.md` has the same exclusion, so this check doesn't
+  test whether ZBIAS changes W's registers there.
 - `control1.py` found the same instruction counts, emulated times,
   triangle counts and pictures at all ten stops in each program's two
   runs, and the same `V3Z.TXT`, byte for byte. Only the third program's
