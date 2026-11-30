@@ -547,3 +547,100 @@ impl Bus {
         Some(self.voodoo_read_32(offset & !3) >> (8 * (offset & 3)))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::cpu::Cpu;
+    use crate::voodoo::regs::{
+        FSTART_R, FTRIANGLE_CMD, FVERTEX_AX, FVERTEX_AY, FVERTEX_BX, FVERTEX_BY, FVERTEX_CX,
+        FVERTEX_CY, SWAPBUFFER_CMD,
+    };
+    use crate::voodoo::{Board, Voodoo};
+
+    /// The offset of a Voodoo3's 3D register `reg`, of all its chips.
+    fn reg(reg: usize) -> u32 {
+        0x20_0000 | (reg as u32) << 2
+    }
+
+    /// A frame's writes as Glide makes them on a Voodoo3: eight
+    /// triangles, each its vertices, a red start and its gradients and
+    /// the command, then a swap with the swapbufferCMD `swap`.
+    fn frame(swap: u32) -> Vec<(u32, u32)> {
+        let triangle = [
+            (FVERTEX_AX, 10.0f32),
+            (FVERTEX_AY, 10.0),
+            (FVERTEX_BX, 90.0),
+            (FVERTEX_BY, 20.0),
+            (FVERTEX_CX, 40.0),
+            (FVERTEX_CY, 80.0),
+            (FSTART_R, 1.0),
+            (FSTART_R + 8, 0.5),
+            (FSTART_R + 16, 0.25),
+            (FTRIANGLE_CMD, -4600.0),
+        ];
+        let mut writes: Vec<(u32, u32)> = (0..8)
+            .flat_map(|_| triangle.map(|(r, v)| (reg(r), v.to_bits())))
+            .collect();
+        writes.push((reg(SWAPBUFFER_CMD), swap));
+        writes
+    }
+
+    /// A Voodoo3 with the frame rate cap `cap`.
+    fn card(cap: Option<u32>) -> Box<Cpu> {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let v = Voodoo::with_workers(Board::Voodoo3, 0);
+        v.frame_cap.set(cap);
+        cpu.bus.voodoo = Some(v);
+        cpu
+    }
+
+    /// Frames whose swaps wait for a retrace and happen at once in turn,
+    /// written to one card with `voodoo_write` and to another with
+    /// `voodoo_write_at` and one time for them all. After every write,
+    /// that time is the clock's, and the clocks and cards are the same.
+    ///
+    /// The writes after a swap at a retrace fill the FIFO, and the CPU
+    /// waits. Under a cap of 20, the swap at once that follows comes too
+    /// soon and is held back, and the write after it waits for its turn.
+    #[test]
+    fn writes_that_share_a_time_keep_it_the_clocks() {
+        for cap in [None, Some(20)] {
+            let (mut each, mut shared) = (card(cap), card(cap));
+            let mut now = shared.bus.voodoo_now();
+            let (mut full, mut held) = (0, 0);
+            let writes = [1, 0, 1, 0, 1].into_iter().flat_map(frame);
+            for (i, (offset, value)) in writes.enumerate() {
+                let at = format!("cap {cap:?}, write {i}");
+                let due = shared.bus.voodoo.as_ref().unwrap().deferred_swap();
+                let stalled = shared.bus.clock.stalled;
+                each.bus.voodoo_write(offset, value, u32::MAX);
+                shared.bus.voodoo_write_at(offset, value, &mut now);
+                let clock = &shared.bus.clock;
+                assert_eq!((now.ns, now.ticks), (clock.now_ns(), clock.now_ticks()), "{at}");
+                assert_eq!(clock.icount, each.bus.clock.icount, "{at}");
+                assert_eq!(clock.stalled, each.bus.clock.stalled, "{at}");
+                let waited = clock.stalled > stalled;
+                match due {
+                    // This write waited for the held swap and nothing
+                    // else: a wait for a full FIFO would end later, and
+                    // would itself bring the time up to date.
+                    Some(due) if waited && clock.icount == clock.icount_at(due) => held += 1,
+                    None if waited => full += 1,
+                    _ => {}
+                }
+                let a = each.bus.voodoo.as_ref().unwrap();
+                let b = shared.bus.voodoo.as_ref().unwrap();
+                assert_eq!(a.deferred_swap(), b.deferred_swap(), "{at}");
+                assert_eq!(a.frame_cap.get(), b.frame_cap.get(), "{at}");
+                assert_eq!(a.reg, b.reg, "{at}");
+                assert_eq!(a.describe(now), b.describe(now), "{at}");
+            }
+            assert!(full > 0, "cap {cap:?}: the CPU never waited for a full FIFO");
+            assert_eq!(
+                held > 0,
+                cap.is_some(),
+                "cap {cap:?}: {held} waits for a held swap alone"
+            );
+        }
+    }
+}
