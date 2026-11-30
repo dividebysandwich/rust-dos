@@ -39,6 +39,12 @@
 //! 98's fails with no ThunkConnect32: the 16-bit function returns the
 //! error value its thunk data has for it, its arguments taken off.
 //!
+//! 16-bit code a client runs for a Win32 process can set a selector's
+//! base to an address of that process's own memory, which Windows 9x's
+//! one address space lets it read and write. The selector's base is
+//! then a window of the Win16 process's address space that maps the
+//! process's pages there (`based_window`).
+//!
 //! Win32s's Universal Thunks (universal.rs) run on the same clients.
 
 use super::thunk::{self, EAX, EBX, ECX, EDI, EDX, ESI, ESP};
@@ -331,6 +337,81 @@ fn free_selector(cpu: &mut Cpu, sel: u16) {
         ldt::write(cpu, system, sel, 0);
     }
     cpu.bus.win32.win16.ldt.free(sel, 1);
+}
+
+// Selectors based at a Win32 process's memory.
+
+/// The base the Win16 selector `sel`, of `limit + 1` bytes, gets when
+/// 16-bit code sets its base to `base` (SetSelectorBase, INT 31h 0007h):
+/// for a client task running a Win32 process's request, an address of
+/// that process's private memory where the Win16 process has no
+/// committed page is
+/// a new window of the Win16 process's that maps the process's pages
+/// there, to the end of its region at `base`, as Windows 9x's one
+/// address space lets the 16-bit code reach them. Anything else stays
+/// `base`. Where the Win16 process has committed pages too, it says so
+/// in the log: the two processes' private memory can share addresses
+/// here, where on Windows 9x the Win16 heap is in the shared arena.
+pub(super) fn based_window(cpu: &mut Cpu, sel: u16, base: u32, limit: u32) -> u32 {
+    let win16 = cpu.bus.win32.win16.pid;
+    let pid = served_pid(cpu);
+    if pid == win16 || base >= SHARED {
+        return base;
+    }
+    let Some(end) = with_memory(cpu, pid, |m, _| m.region(base).map(|r| r.end())).flatten() else {
+        return base;
+    };
+    let len = (limit as u64 + 1).min((end - base) as u64) as u32;
+    let first = base & !(PAGE - 1);
+    let last = base + (len - 1);
+    let shared = with_memory(cpu, win16, |m, bus| {
+        (first..=last).step_by(PAGE as usize).any(|lin| {
+            m.entry(bus, lin)
+                .is_some_and(|e| e & PRESENT != 0 || crate::win32::memory::is_paged(e))
+        })
+    })
+    .unwrap_or(false);
+    if shared {
+        cpu.bus.log_string(&format!(
+            "[W16] Selector {:04X} based at {:08X}: an address that is both \
+             the Win16 process's and process {:X}'s, which stays the Win16 \
+             process's",
+            sel, base, pid
+        ));
+        return base;
+    }
+    let Some(at) = alias(cpu, pid, base, len, win16, sel) else {
+        return base;
+    };
+    if let Some(a) = cpu.bus.win32.win16.aliases.last_mut() {
+        *a.based = true;
+    }
+    at
+}
+
+/// The place in `State::aliases` of the window of the Win16 selector
+/// `sel` (`based_window`).
+fn window_of(cpu: &Cpu, sel: u16) -> Option<usize> {
+    let win16 = &cpu.bus.win32.win16;
+    win16
+        .aliases
+        .iter()
+        .position(|a| *a.based && a.selector == sel && a.owner == win16.pid)
+}
+
+/// The base 16-bit code set for the Win16 selector `sel`, if the
+/// selector's base is a window of it (`based_window`).
+pub(super) fn set_base_of(cpu: &Cpu, sel: u16) -> Option<u32> {
+    window_of(cpu, sel).map(|i| cpu.bus.win32.win16.aliases[i].address)
+}
+
+/// The Win16 selector `sel`'s window, if it has one, goes: its base or
+/// limit changes, or it is freed. The base 16-bit code set for it.
+pub(super) fn unbase(cpu: &mut Cpu, sel: u16) -> Option<u32> {
+    let i = window_of(cpu, sel)?;
+    let address = cpu.bus.win32.win16.aliases[i].address;
+    unalias(cpu, i);
+    Some(address)
 }
 
 /// The address in the process `owner` of `address` of the process
