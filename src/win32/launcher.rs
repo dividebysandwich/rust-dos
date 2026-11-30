@@ -424,6 +424,32 @@ mod tests {
         assert!(unpacked.exists());
     }
 
+    /// A launcher that real-mode code starts while a Windows program runs,
+    /// with no DOS machine, runs its DOS stub too, and its engine isn't
+    /// unpacked. Once no Windows program runs, the launcher's engine
+    /// starts.
+    #[test]
+    fn a_launcher_started_while_windows_runs_unpacks_nothing() {
+        let root = crate::test_dir::path("is-launcher-real-mode");
+        std::fs::create_dir_all(&root).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS0576._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(root.join("_INST32I.EX_"), &archive).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        cpu.bus.win32.enabled = true;
+        let unpacked = root.join("WINDOWS").join("TEMP").join("_INS0576._MP");
+        cpu.bus.win32.processes.push(Default::default());
+        assert!(!prepare(&mut cpu, "C:\\SETUP.EXE", &launcher()));
+        assert!(cpu.bus.win32.pending.is_none());
+        assert!(!unpacked.exists());
+        cpu.bus.win32.processes.clear();
+        assert!(prepare(&mut cpu, "C:\\SETUP.EXE", &launcher()));
+        assert!(unpacked.exists());
+    }
+
     #[test]
     fn gives_the_engine_the_launchers_command_line() {
         assert_eq!(
