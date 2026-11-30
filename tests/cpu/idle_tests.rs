@@ -1536,9 +1536,9 @@ fn page_entry_leak_and_control(in_table: bool, leaks: bool) {
 
 #[test]
 fn a_count_in_a_page_entry_copied_to_a_table_is_not_skipped_past_its_limit() {
-    // The copy isn't a value that the proof follows once the walk has
-    // taken the entry's bits out, so the check of the tables doesn't find
-    // it.
+    // Without the check in the walk, the proof would stop following the
+    // entry's bits there. The copy would then not be a value it follows,
+    // and the check of the tables would miss it.
     page_entry_leak_and_control(true, true);
 }
 

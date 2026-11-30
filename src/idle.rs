@@ -699,8 +699,9 @@ impl Observe {
     /// Bytes that the instruction running will have set from a followed
     /// value count too, in case a walk comes after its write and changes
     /// bits in them. This also ends proofs that are right, such as one
-    /// whose pass doesn't read the value again, or whose instruction
-    /// writes another value over it.
+    /// whose pass doesn't read the value again, whose instruction writes
+    /// another value over it, or whose walk comes before the instruction
+    /// writes a followed value there.
     ///
     /// It looks only at what a walk writes. An entry whose bits are
     /// already set isn't written, and other code that writes entries
