@@ -275,6 +275,19 @@ fn video_for_windows_version_ends_the_program_where_it_is_not_known() {
     }
 }
 
+/// That message also names the setting that has the function, and keeps
+/// the words the conformance tests look for in it.
+#[test]
+fn the_message_for_video_for_windows_version_names_the_setting_that_has_it() {
+    let message = "which the built-in Windows doesn't have yet under this version: \
+                   win32_version=98se has it.";
+    for version in [Win95, Win98] {
+        let program = vfw_version_is(VFW_VERSION);
+        let (_, text) = run(version, "vfw_version_setting", program);
+        assert!(text.contains(message), "{text}");
+    }
+}
+
 /// A program that ends with 1 when GetProcAddress finds USER32's
 /// `function`, 0 when it doesn't.
 fn finds(function: &str) -> Vec<u8> {

@@ -86,14 +86,19 @@ static APIS: &[Api] = &[
 /// (4.10.0.1998) returned to the probe in
 /// tests/win32/data/win98se-vfw-version.c. What Windows 95 and the first
 /// Windows 98 return hasn't been measured, so a call there does what a
-/// call of a missing function does. GeoSafari Animals imports the
-/// function by its ordinal.
+/// call of a missing function does, and the message that ends the
+/// program names the setting that has the value. GeoSafari Animals
+/// imports the function by its ordinal.
 fn video_for_windows_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     match version::current(cpu) {
         WindowsVersion::Win98Se => Some(0x0403_07CE),
-        WindowsVersion::Win95 | WindowsVersion::Win98 => {
-            crate::win32::not_written(cpu, DLL.name, "VideoForWindowsVersion", 0)
-        }
+        WindowsVersion::Win95 | WindowsVersion::Win98 => crate::win32::not_written_here(
+            cpu,
+            DLL.name,
+            "VideoForWindowsVersion",
+            0,
+            " under this version: win32_version=98se has it",
+        ),
     }
 }
 
