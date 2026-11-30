@@ -2127,6 +2127,24 @@ fn pages(cpu: &Cpu, lin: u32, len: u64, write: bool) -> impl Iterator<Item = Opt
     })
 }
 
+/// The RAM of the GDT, the LDT and the task state segment in protected
+/// mode (none outside it), up to their limits. A load of a segment
+/// register, a far call and the like read it, and iced doesn't give the
+/// addresses. Limits that take in more than the tables may end proofs
+/// that needn't end.
+fn system_tables(cpu: &Cpu) -> impl Iterator<Item = Access> {
+    // (Selectors reach 64K of a table. 80h is the present bit: without it
+    // there is no LDT or TSS.)
+    let system = [&cpu.ldtr, &cpu.tr]
+        .into_iter()
+        .filter(|s| s.attr & 0x80 != 0)
+        .map(|s| (s.base, s.limit.min(0xFFFF)));
+    std::iter::once((cpu.gdtr.base, cpu.gdtr.limit as u32))
+        .chain(system)
+        .filter(move |_| cpu.pe())
+        .flat_map(move |(base, limit)| present(cpu, base, limit as u64 + 1, false))
+}
+
 /// Whether `instr` may reach RAM elsewhere than at the addresses iced
 /// gives for it:
 ///

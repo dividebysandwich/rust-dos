@@ -54,7 +54,7 @@ use iced_x86::{Decoder, DecoderOptions, Instruction, Mnemonic, OpAccess, OpKind,
 use super::{
     Access, CHUNK, FACTORY, PASS_LIMIT, Phase, REP_SPAN, STACK_REACH, Visit, code_at, copy_blocks,
     entries_into, finish, pages, physical_into, present, reaches_elsewhere, rflags,
-    segment_runs,
+    segment_runs, system_tables,
 };
 use crate::cpu::Cpu;
 
@@ -747,28 +747,14 @@ fn decode(
     d
 }
 
-/// Whether one of `cells` (sorted) is in a descriptor table or the task
-/// state segment in protected mode. A load of a segment register, a far
-/// call and the like read those, and iced doesn't give their addresses.
+/// Whether one of `cells` (sorted) is in `system_tables`.
 fn in_tables(cpu: &Cpu, cells: &[Cell]) -> bool {
-    if !cpu.pe() {
-        return false;
-    }
-    // (Selectors reach 64K of a table. 80h is the present bit: without it
-    // there is no LDT or TSS.)
-    let system = [&cpu.ldtr, &cpu.tr]
-        .into_iter()
-        .filter(|s| s.attr & 0x80 != 0)
-        .map(|s| (s.base, s.limit.min(0xFFFF)));
-    std::iter::once((cpu.gdtr.base, cpu.gdtr.limit as u32))
-        .chain(system)
-        .flat_map(|(base, limit)| present(cpu, base, limit as u64 + 1, false))
-        .any(|t| {
-            let first = cells.partition_point(|&c| c < t.start as Cell);
-            cells
-                .get(first)
-                .is_some_and(|&c| c < (t.start + t.len) as Cell)
-        })
+    system_tables(cpu).any(|t| {
+        let first = cells.partition_point(|&c| c < t.start as Cell);
+        cells
+            .get(first)
+            .is_some_and(|&c| c < (t.start + t.len) as Cell)
+    })
 }
 
 /// During `Phase::Count`, the instruction about to run: what it does to

@@ -27,9 +27,11 @@
 //! sums and differences of them: what the pass does with them is moves,
 //! additions, subtractions and comparisons. Anything else done with a value
 //! that follows the time (a multiply, a mask, an address computed from it)
-//! ends the proof, as does a read of any port but the latched count.
-//! Flags that follow the time may be saved with PUSHF and taken back with
-//! POPF, as VTD saves its caller's around the read (`FlagByte`).
+//! ends the proof, as does a read of any port but the latched count, or
+//! such a value in a descriptor table or the task state segment
+//! (`system_tables`). Flags that follow the time may be saved with PUSHF
+//! and taken back with POPF, as VTD saves its caller's around the read
+//! (`FlagByte`).
 //!
 //! **The skip.** The passes after the second read the counts channel 0 will
 //! have when they latch it, which are known up to the next timer event, and
@@ -48,7 +50,10 @@ use iced_x86::{
     UsedMemory,
 };
 
-use super::{CHUNK, FACTORY, Head, Phase, Visit, copy_blocks, reaches_elsewhere, rflags};
+use super::{
+    Access, CHUNK, FACTORY, Head, Phase, Visit, copy_blocks, reaches_elsewhere, rflags,
+    system_tables,
+};
 use crate::cpu::alu::{AF, ARITH, CF, OF, PF, ZF, size_mask};
 use crate::cpu::{Cpu, CpuFlags, Seg};
 
@@ -299,6 +304,13 @@ impl Shadow {
     fn follows(&self, a: usize) -> bool {
         self.mem.contains_key(&a) || self.flag_mem.contains_key(&a)
     }
+
+    /// Whether any of the RAM bytes of `a` follows the time.
+    fn follows_any(&self, a: Access) -> bool {
+        let bytes = a.start..a.start + a.len;
+        self.mem.range(bytes.clone()).next().is_some()
+            || self.flag_mem.range(bytes).next().is_some()
+    }
 }
 
 /// What a skipped pass must decide as the second pass did.
@@ -452,6 +464,13 @@ pub(super) fn settle(cpu: &mut Cpu) {
             }
         }
         s.opaque = (s.opaque & !pending.written) | pending.opaque;
+        // Any instruction that uses a selector may read the tables, so
+        // nothing in them may follow the time. They may have moved, too.
+        if (!s.mem.is_empty() || !s.flag_mem.is_empty())
+            && system_tables(cpu).any(|table| s.follows_any(table))
+        {
+            return Err("time table");
+        }
         Ok(())
     });
 }
