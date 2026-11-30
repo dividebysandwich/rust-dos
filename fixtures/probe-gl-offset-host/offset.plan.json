@@ -1,0 +1,39 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "copy"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": true,
+   "renderer": [
+    "video.toadforce.renderer",
+    "OpenGL"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.toadforce.commands",
+     "video.toadforce.host.declined_draws"
+    ],
+    "/api/win32/ddraw": [
+     "gl_draws"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "shot": "s004"
+  },
+  {
+   "ms": 5000,
+   "shot": "s005"
+  }
+ ]
+}

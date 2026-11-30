@@ -1,0 +1,49 @@
+Depths are in steps of 1/65535, with 2 steps of room on each side.
+1. units above 0: factor 0, units 40, GL_QUADS, GL_FILL
+   without an offset 32767; cell A (32805, 32809), cell B (32749, 32753)
+   main: depth 32751; A blue, B red
+   branch: depth 32807; A red, B yellow
+2. units below 0: factor 0, units -40, GL_QUADS, GL_FILL
+   without an offset 32767; cell A (32725, 32729), cell B (32765, 32769)
+   main: depth 32767; A yellow, B red
+   branch: depth 32727; A red, B blue
+3. slope along x, both above 0: factor 4, units 60, GL_QUADS, GL_FILL
+   without an offset 32852; cell A (32950, 32954), cell B (32834, 32838)
+   main: depth 32836; A blue, B red
+   branch: depth 32952; A red, B yellow
+4. slope along y, both below 0: factor -4, units -60, GL_QUADS, GL_FILL
+   without an offset 32882; cell A (32780, 32784), cell B (32880, 32884)
+   main: depth 32882; A yellow, B red
+   branch: depth 32782; A red, B blue
+5. diagonal slope: factor 10, units 0, GL_QUADS, GL_FILL
+   without an offset 32910; cell A (32988, 33012), cell B (32898, 32902)
+   main: depth 32900; A blue, B red
+   branch: depth 32990 to 33010; A red, B yellow
+6. units past 16 bits, above 0: factor 0, units 40000, GL_QUADS, GL_FILL
+   without an offset 10000; cell A (49998, 50002), cell B (9982, 9986)
+   main: depth 9984; A blue, B red
+   branch: depth 50000; A red, B yellow
+7. units past 16 bits, below 0: factor 0, units -40000, GL_QUADS, GL_FILL
+   without an offset 50000; cell A (9998, 10002), cell B (49998, 50002)
+   main: depth 50000; A yellow, B red
+   branch: depth 10000; A red, B blue
+8. lines of a polygon, only FILL on: factor 0, units 40, GL_QUADS, GL_LINE
+   without an offset 32767; cell A (32765, 32769), cell B (32749, 32753)
+   main: depth 32751; A blue, B red
+   branch: depth 32767; A red, B yellow
+9. lines of a polygon, only LINE on: factor 0, units 40, GL_QUADS, GL_LINE
+   without an offset 32767; cell A (32805, 32809), cell B (32765, 32769)
+   main: depth 32767; A blue, B red
+   branch: depth 32807; A red, B yellow
+10. points of a polygon, only POINT on: factor 0, units 40, GL_QUADS, GL_POINT
+   without an offset 32767; cell A (32805, 32809), cell B (32765, 32769)
+   main: depth 32767; A blue, B red
+   branch: depth 32807; A red, B yellow
+11. GL_LINES, all three on: factor 0, units 40, GL_LINES, GL_FILL
+   without an offset 32767; cell A (32765, 32769), cell B (32749, 32753)
+   main: depth 32751; A blue, B red
+   branch: depth 32767; A red, B yellow
+12. control: every switch off: factor 4, units 40, GL_QUADS, GL_FILL
+   without an offset 32767; cell A (32765, 32769), cell B (32773, 32777)
+   main: depth 32767; A red, B blue
+   branch: depth 32767; A red, B blue
