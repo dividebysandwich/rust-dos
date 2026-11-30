@@ -623,11 +623,14 @@ fn in_send_message_is_0_while_a_tasks_own_message_is_handled() {
 fn in_send_message_is_0_while_a_posted_message_is_handled() {
     // The program posts QR, its own window, a message, which it then
     // gets and dispatches. Exit code 1 when InSendMessage is 0 in QR's
-    // procedure, else 2.
+    // procedure, else 2. The message is above those of the system's
+    // controls, which Windows 3.1 numbers from WM_USER: STATIC's
+    // STM_SETICON is WM_USER itself.
+    const POSTED: u16 = WM_USER + 0x40;
     let mut p = Program::default();
     p.create_window(b"QR\0");
     p.set_word(0x30, 0xFFFF);
-    p.subclass(b"QR\0", WM_USER, |p| {
+    p.subclass(b"QR\0", POSTED, |p| {
         p.code.call("USER", IN_SEND_MESSAGE);
         p.keep_ax(0x30);
         p.code.emit(&[0x33, 0xC0, 0x99]); // xor ax,ax; cwd
@@ -635,7 +638,7 @@ fn in_send_message_is_0_while_a_posted_message_is_handled() {
     p.find_window(b"QR\0");
     p.code
         .emit(&[0x50]) // push ax
-        .push(WM_USER)
+        .push(POSTED)
         .push(0)
         .push(0)
         .push(0)
@@ -644,8 +647,8 @@ fn in_send_message_is_0_while_a_posted_message_is_handled() {
     p.push_msg();
     p.code
         .push(0)
-        .push(WM_USER)
-        .push(WM_USER)
+        .push(POSTED)
+        .push(POSTED)
         .call("USER", GET_MESSAGE);
     p.push_msg();
     p.code.call("USER", DISPATCH_MESSAGE);
