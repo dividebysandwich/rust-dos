@@ -5,7 +5,9 @@
 //! reads the results while the program is still there.
 //!
 //! The expected values are what Windows 98 SE gives, as a probe program
-//! run on it in 86Box showed (see `page_keys_scroll_a_page`).
+//! run on it in 86Box showed (see `page_keys_scroll_a_page`). The tests
+//! of RICHED32.DLL's rich edit control, which is the edit control with
+//! Rich Edit 1.0's messages on top, are here too.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
@@ -17,6 +19,17 @@ use std::path::PathBuf;
 const BASE: u32 = 0x40_0000;
 
 // The data's layout.
+
+/// An EDITSTREAM: dwCookie, dwError, pfnCallback. The program fills it
+/// before its first call: the callback's address, and as the cookie the
+/// address of a pair of dwords, the address of the text still to give
+/// (from STREAM_TEXT on) and how many bytes of it there are, which the
+/// test puts and the callback moves on.
+const STREAM: u32 = 0x20;
+const STREAM_LEFT: u32 = 0x30;
+const STREAM_TEXT: u32 = 0x800;
+/// The most the callback gives in a call, so that a text takes several.
+const STREAM_PART: i32 = 7;
 
 /// The results of the calls, in order.
 const RESULTS: u32 = 0x40;
@@ -37,6 +50,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
         ],
     ),
     ("GDI32.DLL", &["GetStockObject"]),
+    ("KERNEL32.DLL", &["LoadLibraryA"]),
 ];
 
 /// An argument a program passes.
@@ -86,8 +100,20 @@ fn program(data: &[u8], calls: &[Call]) -> (Vec<u8>, u32) {
             .unwrap_or_else(|| panic!("{name} isn't imported"));
         dword_ptr(iat[index] as u64)
     };
+    // The callback comes first in the code, and the program after it.
     let code_rva = b.next_rva();
+    let callback_at = BASE + code_rva;
+    let mut c = CodeAssembler::new(32).unwrap();
+    stream_callback(&mut c);
+    let callback = c.assemble(callback_at as u64).unwrap();
+    let main_at = callback_at + callback.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(dword_ptr((at + STREAM + 8) as u64), callback_at)
+        .unwrap();
+    a.mov(dword_ptr((at + STREAM) as u64), at + STREAM_LEFT)
+        .unwrap();
+    a.mov(dword_ptr((at + STREAM_LEFT) as u64), at + STREAM_TEXT)
+        .unwrap();
     for (i, Call(name, args)) in calls.iter().enumerate() {
         for arg in args.iter().rev() {
             match *arg {
@@ -106,7 +132,7 @@ fn program(data: &[u8], calls: &[Call]) -> (Vec<u8>, u32) {
     let mut again = a.create_label();
     a.set_label(&mut again).unwrap();
     a.jmp(again).unwrap();
-    let code = a.assemble((BASE + code_rva) as u64).unwrap();
+    let code = [callback.clone(), a.assemble(main_at as u64).unwrap()].concat();
     assert_eq!(
         b.section(
             ".text",
@@ -115,8 +141,39 @@ fn program(data: &[u8], calls: &[Call]) -> (Vec<u8>, u32) {
         ),
         code_rva
     );
-    b.entry(code_rva);
+    b.entry(code_rva + callback.len() as u32);
     (b.build(), at)
+}
+
+/// The EDITSTREAM callback, (cookie, buffer, bytes, read): it copies up
+/// to STREAM_PART bytes, and no more than asked for, of the text the
+/// cookie's pair points at, moves the pair on, and returns 0.
+fn stream_callback(a: &mut CodeAssembler) {
+    a.push(esi).unwrap();
+    a.push(edi).unwrap();
+    a.mov(edx, dword_ptr(esp + 12)).unwrap();
+    a.mov(esi, dword_ptr(edx)).unwrap();
+    a.mov(ecx, dword_ptr(edx + 4)).unwrap();
+    let mut small = a.create_label();
+    a.cmp(ecx, STREAM_PART).unwrap();
+    a.jbe(small).unwrap();
+    a.mov(ecx, STREAM_PART).unwrap();
+    a.set_label(&mut small).unwrap();
+    let mut fits = a.create_label();
+    a.cmp(ecx, dword_ptr(esp + 20)).unwrap();
+    a.jbe(fits).unwrap();
+    a.mov(ecx, dword_ptr(esp + 20)).unwrap();
+    a.set_label(&mut fits).unwrap();
+    a.mov(eax, dword_ptr(esp + 24)).unwrap();
+    a.mov(dword_ptr(eax), ecx).unwrap();
+    a.add(dword_ptr(edx), ecx).unwrap();
+    a.sub(dword_ptr(edx + 4), ecx).unwrap();
+    a.mov(edi, dword_ptr(esp + 16)).unwrap();
+    a.rep().movsb().unwrap();
+    a.xor(eax, eax).unwrap();
+    a.pop(edi).unwrap();
+    a.pop(esi).unwrap();
+    a.ret_1(16).unwrap();
 }
 
 /// A machine with the built-in Windows on and `program` loaded from the
@@ -511,4 +568,77 @@ fn page_keys_in_a_one_line_edit() {
 
     let r = run_checks("page_keys_one_line", &d, &calls, 1, checks);
     assert_eq!(&r[scrolls..scrolls + 2], &[0, 0]);
+}
+
+const WS_POPUP: u32 = 0x8000_0000;
+const ES_READONLY: u32 = 0x0800;
+const WM_GETTEXT: u32 = 0x000D;
+const EM_SETBKGNDCOLOR: u32 = 0x0443;
+const EM_STREAMIN: u32 = 0x0449;
+const SF_RTF: u32 = 0x0002;
+
+/// RICHED32.DLL's rich edit control: loading the DLL registers the
+/// "RICHEDIT" class, EM_SETBKGNDCOLOR gives the color the control had,
+/// the window's to begin with, and EM_STREAMIN reads an RTF document
+/// through the program's callback, in parts, and shows its text. Age of
+/// Empires Gold Edition's setup shows its license this way (#1492).
+#[test]
+fn a_rich_edit_takes_rtf_through_its_callback() {
+    use Arg::*;
+    const S_DLL: u32 = FREE;
+    const S_CLASS: u32 = FREE + 0x10;
+    const OUT: u32 = FREE + 0x100;
+    let rtf = br"{\rtf1\ansi{\fonttbl{\f0\fswiss Arial;}}{\colortbl;\red0\green0\blue0;}
+\pard\plain\f0\fs20 END-USER LICENSE\par
+\b Read\b0  it.}";
+    let mut d = vec![0u8; DATA_SIZE];
+    let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
+    };
+    put(&mut d, S_DLL, b"RICHED32.DLL\0");
+    put(&mut d, S_CLASS, b"RichEdit\0");
+    put(&mut d, STREAM_TEXT, rtf);
+    put(&mut d, STREAM_LEFT + 4, &(rtf.len() as u32).to_le_bytes());
+    let style = WS_POPUP | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY;
+    let calls = vec![
+        call("LoadLibraryA", &[At(S_DLL)]),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_CLASS),
+                I(0),
+                I(style),
+                I(0),
+                I(0),
+                I(300),
+                I(200),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+        send(EM_SETBKGNDCOLOR, 0, 0x00CF_D3DE),
+        send(EM_SETBKGNDCOLOR, 1, 0),
+        call(
+            "SendMessageA",
+            &[Res(1), I(EM_STREAMIN), I(SF_RTF), At(STREAM)],
+        ),
+        call("SendMessageA", &[Res(1), I(WM_GETTEXT), I(0x100), At(OUT)]),
+    ];
+    let (r, cpu, data) = run("rich_edit_stream", &d, &calls);
+    assert_ne!(r[0], 0, "RICHED32.DLL loads");
+    assert_ne!(r[1], 0, "the rich edit is made");
+    assert_eq!(r[2], 0x00FF_FFFF, "the color it had: the window's");
+    assert_eq!(r[3], 0x00CF_D3DE, "the color EM_SETBKGNDCOLOR gave it");
+    let text = b"END-USER LICENSE\r\nRead it.";
+    assert_eq!(r[4], text.len() as u32, "EM_STREAMIN: the characters read");
+    assert_eq!(r[5], text.len() as u32, "WM_GETTEXT: its length");
+    let shown: Vec<u8> = (0..text.len() as u32)
+        .map(|i| (peek(&cpu, data + OUT + (i & !3)) >> (8 * (i & 3))) as u8)
+        .collect();
+    assert_eq!(shown, text, "the text");
+    assert_eq!(peek(&cpu, data + STREAM + 4), 0, "dwError");
+    assert_eq!(peek(&cpu, data + STREAM_LEFT + 4), 0, "all of it was read");
 }

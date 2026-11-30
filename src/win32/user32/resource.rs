@@ -410,6 +410,21 @@ pub fn system_cursor(cpu: &mut Cpu, id: u32) -> u32 {
     system_image(cpu, id, true)
 }
 
+/// The handle of the system cursor `id` if it was made already, else 0:
+/// for code that has no `Cpu` to make one. USER makes the cursors of its
+/// own classes as it starts (`class::register_system`).
+pub fn made_system_cursor(state: &super::State, id: u32) -> u32 {
+    let key = format!("#{id}");
+    state
+        .icons
+        .iter()
+        .position(|i| {
+            i.as_ref()
+                .is_some_and(|i| i.module == 0 && i.name == key && i.cursor && i.shared)
+        })
+        .map_or(0, |i| ICON_BASE + STEP * i as u32)
+}
+
 fn system_image(cpu: &mut Cpu, id: u32, cursor: bool) -> u32 {
     let key = format!("#{id}");
     let found = user(cpu).icons.iter().position(|i| {

@@ -1,0 +1,273 @@
+//! RICHED32.DLL, Rich Edit 1.0, as Windows 98 SE has it (4.00.834.839):
+//! loading it registers the "RICHEDIT" window class in the process, and
+//! freeing it takes the class out again. Windows' DLL exports no
+//! functions.
+//!
+//! The control is USER32's edit control (`controls::edit`) with what Rich
+//! Edit adds on top that programs use to show a document:
+//!
+//! - EM_STREAMIN reads the text from the program's EDITSTREAM callback,
+//!   as RTF (`rtf`, which keeps the text and drops the formatting) or as
+//!   plain text, in place of all of it or of the selection.
+//! - EM_SETBKGNDCOLOR sets the background color. A rich edit control
+//!   paints its background itself and sends no WM_CTLCOLOR* message.
+//! - EM_EXLIMITTEXT sets the text limit, 32767 characters at first.
+//! - EM_SETCHARFORMAT and EM_SETPARAFORMAT succeed and change nothing, as
+//!   the text has no formatting here. EM_SETEVENTMASK keeps no mask and
+//!   gives 0, so the control sends no EN_* notification of Rich Edit's
+//!   own.
+//!
+//! Every other message goes to the edit control as it is.
+
+pub mod rtf;
+
+use crate::cpu::Cpu;
+use crate::win32::stubs::{self, Api, Conv, Dll};
+use crate::win32::task::{self, Next, Task};
+use crate::win32::user32::{self, class, controls};
+
+pub static DLL: Dll = Dll {
+    name: "RICHED32.DLL",
+    base: 0xBF4C_0000,
+    apis: APIS,
+    vars: &[],
+    init: Some(init),
+    term: Some(term),
+    vtables: &[],
+    resources: None,
+};
+
+/// The functions. Append only (see `stubs`). The window procedure isn't
+/// exported (ordinal 0): Windows' DLL exports nothing.
+static APIS: &[Api] = &[Api {
+    name: "RichEditWndProc",
+    ordinal: 0,
+    args: 4,
+    conv: Conv::Stdcall,
+    handler: wnd_proc,
+}];
+
+/// The class's name, which programs give in any case.
+const CLASS: &str = "RICHEDIT";
+/// IDC_IBEAM.
+const IBEAM: u32 = 32513;
+/// The window bytes the edit control keeps.
+const WND_EXTRA: u32 = 6;
+
+const EM_EXLIMITTEXT: u32 = 0x0435;
+const EM_SETBKGNDCOLOR: u32 = 0x0443;
+const EM_SETCHARFORMAT: u32 = 0x0444;
+const EM_SETEVENTMASK: u32 = 0x0445;
+const EM_SETPARAFORMAT: u32 = 0x0447;
+const EM_STREAMIN: u32 = 0x0449;
+
+/// EM_STREAMIN's formats and its flag to replace only the selection.
+const SF_TEXT: u32 = 0x0001;
+const SF_RTF: u32 = 0x0002;
+const SFF_SELECTION: u32 = 0x8000;
+
+/// The place of this DLL in `stubs::DLLS`.
+fn dll_index() -> usize {
+    stubs::find_dll(DLL.name).expect("RICHED32.DLL is a built-in DLL")
+}
+
+/// DLL_PROCESS_ATTACH: register the class in the process, a global class
+/// of the DLL's, as Rich Edit 1.0 does when it loads.
+fn init(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) -> Option<()> {
+    let state = &mut bus.win32.user;
+    let registered = state.classes.iter().flatten().any(|c| {
+        c.pid == process.id && c.instance == DLL.base && c.name.eq_ignore_ascii_case(CLASS)
+    });
+    if registered {
+        return Some(());
+    }
+    let c = class::Class {
+        atom: class::atom(state, CLASS),
+        name: CLASS.to_string(),
+        style: class::CS_DBLCLKS | class::CS_GLOBALCLASS,
+        proc: stubs::stub_address(dll_index(), 0),
+        wnd_extra: WND_EXTRA,
+        instance: DLL.base,
+        cursor: user32::resource::made_system_cursor(state, IBEAM),
+        global: true,
+        pid: process.id,
+        ..class::Class::default()
+    };
+    state.classes.push(Some(c));
+    Some(())
+}
+
+/// DLL_PROCESS_DETACH: the class goes, unless a window of it is still
+/// there, which keeps its class (`class::module_freed`).
+fn term(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) {
+    for slot in bus.win32.user.classes.iter_mut() {
+        if slot
+            .as_ref()
+            .is_some_and(|c| c.pid == process.id && c.instance == DLL.base && c.windows == 0)
+        {
+            *slot = None;
+        }
+    }
+}
+
+/// RichEditWndProc(hwnd, msg, wParam, lParam).
+fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (hwnd, msg, wp, lp) = (args[0], args[1], args[2], args[3]);
+    match msg {
+        user32::message::WM_NCCREATE => {
+            let created = controls::edit_proc(cpu, args);
+            controls::edit::make_rich(cpu, hwnd);
+            created
+        }
+        EM_SETBKGNDCOLOR => {
+            let color = (wp == 0).then_some(lp);
+            Some(controls::edit::set_background(cpu, hwnd, color))
+        }
+        EM_EXLIMITTEXT => {
+            let limit = if lp == 0 { 0xFFFF } else { lp };
+            controls::edit_proc(cpu, &[hwnd, controls::edit::EM_LIMITTEXT, limit, 0])
+        }
+        EM_SETCHARFORMAT | EM_SETPARAFORMAT => Some(1),
+        EM_SETEVENTMASK => Some(0),
+        EM_STREAMIN => stream_in(cpu, hwnd, wp, lp),
+        _ => controls::edit_proc(cpu, args),
+    }
+}
+
+// EM_STREAMIN's task: its variables, its steps and its scratch space.
+const V_HWND: usize = 0;
+const V_FORMAT: usize = 1;
+const V_STREAM: usize = 2;
+const V_BLOCK: usize = 3;
+const V_CAPACITY: usize = 4;
+const V_READ: usize = 5;
+const V_LENGTH: usize = 6;
+const STEP_READ: u16 = 1;
+const STEP_SET: u16 = 2;
+/// The count the callback writes.
+const SCRATCH: u32 = 4;
+/// What the callback is asked for at first; the block doubles when full.
+const CHUNK: u32 = 4096;
+/// The EDITSTREAM's fields: dwCookie, dwError, pfnCallback.
+const ES_COOKIE: u32 = 0;
+const ES_ERROR: u32 = 4;
+const ES_CALLBACK: u32 = 8;
+
+/// EM_STREAMIN(format, stream): the number of characters taken in.
+fn stream_in(cpu: &mut Cpu, hwnd: u32, format: u32, stream: u32) -> Option<u32> {
+    if stream == 0 || format & (SF_TEXT | SF_RTF) == 0 {
+        return Some(0);
+    }
+    let vars = vec![hwnd, format, stream, 0, 0, 0, 0];
+    task::start(cpu, task::RICHED32_STREAM, vars, SCRATCH)
+}
+
+/// EM_STREAMIN's task: the callback is called for the next part of the
+/// text until it gives no bytes or returns an error, which goes in
+/// dwError; what it gave goes into the control, through WM_SETTEXT or,
+/// with SFF_SELECTION, EM_REPLACESEL.
+pub fn stream_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let stream = t.var(V_STREAM);
+    let count = t.scratch;
+    match t.step {
+        0 => {
+            cpu.bus.guest_write_32(stream + ES_ERROR, 0);
+            let block = crate::win32::ole32::task_alloc(cpu, CHUNK);
+            if block == 0 {
+                return Next::Done(0);
+            }
+            t.set(V_BLOCK, block);
+            t.set(V_CAPACITY, CHUNK);
+            read_more(cpu, t)
+        }
+        STEP_READ => {
+            let n = cpu
+                .bus
+                .guest_read_32(count)
+                .min(t.var(V_CAPACITY) - t.var(V_READ));
+            if value != 0 {
+                cpu.bus.guest_write_32(stream + ES_ERROR, value);
+            }
+            if value != 0 || n == 0 {
+                return set_text(cpu, t);
+            }
+            let got = t.var(V_READ) + n;
+            t.set(V_READ, got);
+            let capacity = t.var(V_CAPACITY);
+            if got == capacity {
+                let bigger = capacity.saturating_mul(2);
+                let new = crate::win32::ole32::task_alloc(cpu, bigger);
+                if new == 0 {
+                    return set_text(cpu, t);
+                }
+                let mut bytes = vec![0; got as usize];
+                cpu.bus.guest_read_bytes(t.var(V_BLOCK), &mut bytes);
+                cpu.bus.guest_write_bytes(new, &bytes);
+                crate::win32::ole32::task_free(cpu, t.var(V_BLOCK));
+                t.set(V_BLOCK, new);
+                t.set(V_CAPACITY, bigger);
+            }
+            read_more(cpu, t)
+        }
+        _ => {
+            crate::win32::ole32::task_free(cpu, t.var(V_BLOCK));
+            Next::Done(t.var(V_LENGTH))
+        }
+    }
+}
+
+/// Call the program's callback for the rest of the block:
+/// pfnCallback(dwCookie, buffer, bytes, &read).
+fn read_more(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let stream = t.var(V_STREAM);
+    let cookie = cpu.bus.guest_read_32(stream + ES_COOKIE);
+    let callback = cpu.bus.guest_read_32(stream + ES_CALLBACK);
+    let (block, got, capacity) = (t.var(V_BLOCK), t.var(V_READ), t.var(V_CAPACITY));
+    cpu.bus.guest_write_32(t.scratch, 0);
+    if callback == 0 {
+        return set_text(cpu, t);
+    }
+    Next::call(
+        callback,
+        &[cookie, block + got, capacity - got, t.scratch],
+        STEP_READ,
+    )
+}
+
+/// Put what was read into the control: the text of the RTF, or the bytes
+/// as they are, up to the first NUL, in the block with a NUL after it.
+fn set_text(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let (block, got) = (t.var(V_BLOCK), t.var(V_READ));
+    let mut bytes = vec![0; got as usize];
+    cpu.bus.guest_read_bytes(block, &mut bytes);
+    let mut text = if t.var(V_FORMAT) & SF_RTF != 0 {
+        rtf::text(&bytes)
+    } else {
+        bytes
+    };
+    if let Some(end) = text.iter().position(|&b| b == 0) {
+        text.truncate(end);
+    }
+    let hwnd = t.var(V_HWND);
+    let limit = controls::edit::limit(cpu, hwnd) as usize;
+    text.truncate(limit);
+    t.set(V_LENGTH, text.len() as u32);
+    let mut block = block;
+    if text.len() as u32 >= t.var(V_CAPACITY) {
+        crate::win32::ole32::task_free(cpu, block);
+        block = crate::win32::ole32::task_alloc(cpu, text.len() as u32 + 1);
+        t.set(V_BLOCK, block);
+        if block == 0 {
+            return Next::Done(0);
+        }
+    }
+    text.push(0);
+    cpu.bus.guest_write_bytes(block, &text);
+    let edit = user32::address_of(cpu, "EditWndProc");
+    let args = if t.var(V_FORMAT) & SFF_SELECTION != 0 {
+        [hwnd, controls::edit::EM_REPLACESEL, 0, block]
+    } else {
+        [hwnd, user32::message::WM_SETTEXT, 0, block]
+    };
+    Next::call(edit, &args, STEP_SET)
+}

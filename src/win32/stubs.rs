@@ -202,6 +202,7 @@ pub static DLLS: &[&Dll] = &[
     &super::dpnet::DLL,
     &super::rpcrt4::DLL,
     &super::d3drm::DLL,
+    &super::riched32::DLL,
 ];
 
 /// Bytes each function's stub takes.
@@ -700,6 +701,7 @@ mod tests {
         "DPNET.DLL",
         "RPCRT4.DLL",
         "D3DRM.DLL",
+        "RICHED32.DLL",
     ];
 
     #[test]
