@@ -182,6 +182,32 @@ outside code that waits for approval (below); say which in a comment on
 it. When several agents work together, the one coordinating them marks
 pull requests ready, not the agents doing the work.
 
+## Routine steps don't need approval
+
+This doesn't replace the approvals, locks and limits in the rest of this
+file. If an agent's own permission system blocks a step, the agent
+doesn't look for another way around it.
+
+- **Input in an emulated machine:** never ask before pressing a key,
+  clicking or typing there. Dismiss notices and dialogs, accept license
+  agreements, run installers and programs, and restart or shut down the
+  machine as the work needs. Use a copy of the drives or an overlay, so
+  the originals don't change. Product keys, copy protection, accounts,
+  payments and personal details aren't covered.
+- **A worker owns its task** until its pull request can be marked ready.
+  It edits, commits, builds, tests, pushes, opens the draft, runs the
+  programs and settles review findings without asking at each step. It
+  asks only when this file requires approval, when a decision has no
+  clearly better option, or when evidence shows that the design has to
+  change.
+- **The coordinator gives the goal and the limits once,** and checks the
+  pull request once, before marking it ready. It doesn't approve single
+  edits, commits, pushes or commands, and doesn't repeat the review.
+- **After a mistake, fix its cause.** Add a check only if it would catch
+  a mistake that matters, and costs less than that mistake. Reports give
+  results, problems that affect them and broken rules on approval or
+  safety. They leave out harmless slips.
+
 ## Comments on issues: other people's issues need approval
 
 An agent doesn't comment on an issue opened by anyone other than the
