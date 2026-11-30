@@ -797,18 +797,21 @@ fn a_count_beside_a_call_gate_without_parameters_is_skipped() {
 /// call gate's parameter.
 const PM_LIMIT: u32 = 1_000_000;
 
-/// Compare `program`, a loop that passes a value the proof doesn't see
-/// read, on both cores. With true it passes what changes from pass to
-/// pass, and sets the mark in the end. With false it passes the same value
-/// in each pass, and must be skipped.
-fn leak_and_control(leaks: bool, program: impl Fn(&mut pmrig::Rig, bool)) {
+/// Compare `program`, a loop that passes a value the CPU reads where the
+/// instruction doesn't name it, on both cores. With true it passes what
+/// changes from pass to pass, and sets the mark in the end: a proof must
+/// fail for `why`. With false it passes the same value in each pass, and
+/// must be skipped.
+fn leak_and_control(leaks: bool, why: &str, program: impl Fn(&mut pmrig::Rig, bool)) {
     on_each_core(
         |core| compare_pm(core, leaks, |rig| program(rig, leaks)),
         |stats| {
             if !pm_wait_tried(stats) {
                 Some("no proof came to a result")
+            } else if leaks {
+                (!failed_for(stats, why)).then_some("not refused for what the CPU reads")
             } else {
-                (!leaks && (stats.proofs == 0 || stats.skipped == 0)).then_some("not skipped")
+                (stats.proofs == 0 || stats.skipped == 0).then_some("not skipped")
             }
         },
     );
@@ -849,12 +852,12 @@ fn count_in_an_outer_esp(rig: &mut pmrig::Rig, leaks: bool) {
 
 #[test]
 fn a_count_returned_to_as_an_outer_esp_is_not_skipped_past_its_limit() {
-    leak_and_control(true, count_in_an_outer_esp);
+    leak_and_control(true, "cpu read", count_in_an_outer_esp);
 }
 
 #[test]
 fn a_count_beside_a_return_to_an_outer_level_is_skipped() {
-    leak_and_control(false, count_in_an_outer_esp);
+    leak_and_control(false, "cpu read", count_in_an_outer_esp);
 }
 
 /// A far call to another task saves EAX, the count (or 5), in the calling
@@ -916,12 +919,12 @@ fn count_in_a_task_state(rig: &mut pmrig::Rig, leaks: bool) {
 
 #[test]
 fn a_count_saved_by_a_task_switch_is_not_skipped_past_its_limit() {
-    leak_and_control(true, count_in_a_task_state);
+    leak_and_control(true, "task switch", count_in_a_task_state);
 }
 
 #[test]
 fn a_count_beside_a_task_switch_is_skipped() {
-    leak_and_control(false, count_in_a_task_state);
+    leak_and_control(false, "task switch", count_in_a_task_state);
 }
 
 /// A loop that reads the PIT's count and keeps its high byte in the low
@@ -968,12 +971,12 @@ fn time_in_a_descriptor(rig: &mut pmrig::Rig, leaks: bool) {
 fn a_pit_count_in_a_descriptor_is_not_skipped_past_what_it_finds() {
     // `PM_COUNT` counts the passes that find the byte, so any of them
     // that is skipped shows.
-    leak_and_control(true, time_in_a_descriptor);
+    leak_and_control(true, "time table", time_in_a_descriptor);
 }
 
 #[test]
 fn a_pit_count_beside_a_segment_load_is_skipped() {
-    leak_and_control(false, time_in_a_descriptor);
+    leak_and_control(false, "time table", time_in_a_descriptor);
 }
 
 /// The OUT that latches the PIT's count in the loop below, its first

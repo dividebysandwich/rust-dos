@@ -280,8 +280,8 @@ impl Cpu {
 
         // To an outer level: its stack pointer follows.
         let at = popped + release;
-        let new_esp = self.stack_read(at, size)?;
-        let ss_sel = self.stack_read(at + size as u32, 2)? as u16;
+        let new_esp = self.stack_read_noted(at, size)?;
+        let ss_sel = self.stack_read_noted(at + size as u32, 2)? as u16;
         let ss_err = sel_error(ss_sel);
         if is_null(ss_sel) {
             return Err(Fault::gp(0));
