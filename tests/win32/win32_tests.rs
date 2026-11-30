@@ -18938,6 +18938,87 @@ fn get_volume_information_names_the_file_system() {
     assert_eq!(text, "FAT");
 }
 
+/// SetVolumeLabelA, as Diablo's installer checks with it that a drive has
+/// a disk in it, the root directory as the label: on the CD in D: it
+/// fails with ERROR_ACCESS_DENIED, and on C:, a host folder, with
+/// ERROR_INVALID_NAME, since a label holds no "\" or ":". A good label
+/// on C: is kept upper-cased, as GetVolumeInformationA then gives it,
+/// and NULL takes it away. A bit each in the exit code.
+#[test]
+fn set_volume_label_fails_on_a_cd_and_labels_a_folder() {
+    let names: &[&str] = &["SetVolumeLabelA", "GetLastError", "GetVolumeInformationA"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0, b"C:\\\0");
+    put(&mut data, 8, b"D:\\\0");
+    put(&mut data, 0x10, b"games\0");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let set = |a: &mut CodeAssembler, root: u32, label: i32| -> Result<(), IcedError> {
+            a.push(label)?;
+            a.push(l.at(root) as i32)?;
+            a.call(l.import(0))
+        };
+        // Fails with the error `error`: bit `bit`.
+        let fails = |a: &mut CodeAssembler, error: i32, bit: u32| -> Result<(), IcedError> {
+            a.mov(esi, eax)?;
+            a.call(l.import(1))?;
+            a.cmp(eax, error)?;
+            a.sete(al)?;
+            a.cmp(esi, 0)?;
+            a.sete(cl)?;
+            a.and(al, cl)?;
+            a.cmp(al, 1)?;
+            bit_if_equal(a, bit)
+        };
+        // C:'s label into the 32 bytes at 0x40.
+        let label = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.mov(byte_ptr(l.at(0x40)), 0x7F)?;
+            push_args(a, &[l.at(0) as i32, l.at(0x40) as i32, 32, 0, 0, 0, 0, 0])?;
+            a.call(l.import(2))
+        };
+        a.xor(ebx, ebx)?;
+        set(a, 8, l.at(8) as i32)?;
+        fails(a, 5, 0)?;
+        set(a, 0, l.at(0) as i32)?;
+        fails(a, 123, 1)?;
+        set(a, 0, l.at(0x10) as i32)?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 2)?;
+        label(a)?;
+        // "GAMES" and its NUL.
+        a.mov(eax, dword_ptr(l.at(0x40)))?;
+        a.xor(eax, 0x454D_4147)?;
+        a.movzx(ecx, word_ptr(l.at(0x44)))?;
+        a.xor(ecx, 0x53)?;
+        a.or(eax, ecx)?;
+        bit_if_equal(a, 3)?;
+        set(a, 0, 0)?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 4)?;
+        label(a)?;
+        a.cmp(byte_ptr(l.at(0x40)), 0)?;
+        bit_if_equal(a, 5)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let dir = cdimage::scratch("set_volume_label_cd");
+    let image = cdimage::iso("TESTDISC", &[cdimage::file("HELLO.TXT", b"hello")]);
+    fs::write(dir.join("GAME.BIN"), cdimage::mode1_2352(&image)).unwrap();
+    let cue = dir.join("GAME.CUE");
+    let sheet = "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n";
+    fs::write(&cue, sheet).unwrap();
+    let mut cpu = Cpu::new(scratch("set_volume_label", &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.bus
+        .mount_drive(3, &cue, rust_dos::disk::MountOptions::default(), false)
+        .unwrap();
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x3F, "{:?}", printed(&cpu));
+}
+
 /// The global atom table, as Delphi's VCL uses it when a program
 /// starts. Bit 0 of the exit code: a name's atom is a string atom; bit
 /// 1: the name in other case gives the same atom; bit 2:
