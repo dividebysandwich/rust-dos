@@ -10,8 +10,12 @@
 //! A hook of another process's thread runs in that process. The DLL its
 //! procedure is in, the `hmod` the hook was set with, is loaded there
 //! first, its entry point run, and the procedure is at the same place
-//! in it (`HookModule`). A DLL that doesn't load is tried again
-//! at the hook's next call. What Windows does then isn't known.
+//! in it (`HookModule`). When the process has another DLL of the same
+//! file name, from another folder, LoadLibrary gives that one
+//! (`loader::load_module`): the hook isn't called there, as its
+//! procedure isn't in that DLL. A DLL that doesn't load is tried again
+//! at the hook's next call. What Windows does in either case isn't
+//! known.
 //!
 //! The process holds one reference of the DLL for all of the hooks of
 //! its threads that are in it. When no thread that still runs has one of
@@ -250,9 +254,11 @@ pub fn call_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         STEP_LOADED => {
             let handle = t.var(H_HANDLE);
             let path = hook(cpu, handle).map(|h| h.module.0);
-            if value == 0 || path.is_none() {
-                // Its DLL doesn't load here, or the hook went while the
-                // DLL's entry point ran, so the next hook is called.
+            let path = path.filter(|path| is_module(cpu, value, path));
+            if path.is_none() {
+                // Its DLL doesn't load here, or what loaded is another
+                // one, or the hook went while the DLL's entry point ran,
+                // so the next hook is called.
                 let next = after_foreign(cpu, t.var(H_KIND) as i32, handle);
                 t.set(H_HANDLE, next.unwrap_or(0));
             }
@@ -267,10 +273,10 @@ pub fn call_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 modules.push(HookModule { pid, path, base });
                 return call_hook(cpu, t);
             }
-            // With its hook gone, nothing needs this reference. Nor does
-            // anything when another call, of another thread's hook or
-            // one the entry point set off, loaded the DLL meanwhile: the
-            // process has one for its hooks then.
+            // With its hook gone, or for another DLL, nothing needs this
+            // reference. Nor does anything when another call, of another
+            // thread's hook or one the entry point set off, loaded the
+            // DLL meanwhile: the process has one for its hooks then.
             let free = crate::win32::kernel32::address_of(cpu, "FreeLibrary");
             Next::call(free, &[base], STEP_LET_GO)
         }
@@ -289,6 +295,15 @@ pub fn call_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 fn hook(cpu: &Cpu, handle: u32) -> Option<Hook> {
     let hooks = &cpu.bus.win32.user.hooks;
     hooks.iter().find(|h| h.handle == handle).cloned()
+}
+
+/// Whether the running process's module at `base` is the file `path`,
+/// whichever of its long and short names each was loaded by.
+fn is_module(cpu: &Cpu, base: u32, path: &str) -> bool {
+    let short = |p: &str| crate::win32::kernel32::path::short_path(cpu, p);
+    crate::win32::running(cpu)
+        .and_then(|p| p.modules.iter().find(|m| m.base == base))
+        .is_some_and(|m| short(&m.path).eq_ignore_ascii_case(&short(path)))
 }
 
 /// Call the procedure of the hook the task is at. A hook of another
