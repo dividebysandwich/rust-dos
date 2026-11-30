@@ -563,11 +563,10 @@ disk.
   builds, fewer while emulators run, and `-j 2` once the builds' memory
   nears what the machine has free. A fixed `-j 2` for every build leaves
   a build that runs alone with two of the processors.
-- Where builds take turns to save memory, start a build beside others
-  only when there is memory for all of them at their peaks, each about
-  6 GB for each of its first two jobs and 2 GB for each further one.
-  Make the check in "Starting a build beside others" in
-  `docs/cargo-targets.md` first.
+- Where builds take turns to save memory, read "Starting a build beside
+  others" in `docs/cargo-targets.md` before any build. Record every
+  build as it says, even one that starts alone. Start one beside others
+  only when its check allows it.
 - Read `docs/cargo-targets.md` when cargo prints "Blocking waiting for
   file lock", when rustc or the linker fails with `os error 1455`, or
   before you change this section's rules on target directories or `-j`.
