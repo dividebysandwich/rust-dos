@@ -867,6 +867,17 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
         ));
         return false;
     }
+    // Nor can real-mode code that a Windows program called (with DPMI's
+    // INT 31h AX=0300h, say): `accepts` doesn't take `START` while a
+    // Windows program runs.
+    if cpu.bus.win32.active() {
+        cpu.bus.log_string(&format!(
+            "[W32] {} is a Windows program, started by a Windows program's real-mode code: \
+             its DOS stub runs",
+            filename
+        ));
+        return false;
+    }
     // Under a virtual-8086 monitor of the guest's (EMM386, Windows' 386
     // enhanced mode) the process can't take the processor (`accepts`):
     // the stub runs. The built-in monitor gives it up as for the DPMI
