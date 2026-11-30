@@ -559,9 +559,11 @@ pub fn destroy_thread_windows(cpu: &mut Cpu, tid: u32) {
 }
 
 /// Drop the windows `gone` says, without the messages DestroyWindow
-/// sends, and the timers and queues of the threads `tids`. They leave
-/// the screen as `paint::windows_gone` says, CS_SAVEBITS windows giving
-/// back their saved bits, and what is left to paint is the result.
+/// sends, and the timers and queues of the threads `tids`, once the
+/// senders that wait for those threads have their replies. The windows
+/// leave the screen as `paint::windows_gone` says, CS_SAVEBITS windows
+/// giving back their saved bits, and what is left to paint is the
+/// result.
 fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -> Region {
     let state = user(cpu);
     let gone: Vec<u32> = (1..state.windows.len())
@@ -590,7 +592,9 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
     state.saved_bits.retain(|s| !gone.contains(&s.hwnd));
     state.timers.retain(|t| !tids.contains(&t.tid));
     // The senders that wait for these threads get their replies while the
-    // queues are still there: a Win16 task's thread ends after this.
+    // queues are still there. The thread of a Win16 task that ends by
+    // itself ends after this. The other threads have already ended and
+    // answered.
     for &tid in tids {
         message::thread_ended(&mut cpu.bus.win32, tid);
     }

@@ -3065,6 +3065,11 @@ pub fn set_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GetWindowTextLengthA(hwnd): WM_GETTEXTLENGTH.
 pub fn get_window_text_length(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hwnd = args[0];
+    // As in GetWindowTextA: the window can be gone by the time the reply
+    // comes, and the reply has to be taken all the same.
+    if super::message::waiting_for_reply(cpu) {
+        return send_message_now(cpu, hwnd, WM_GETTEXTLENGTH, 0, 0);
+    }
     let Some(w) = get(cpu, hwnd).cloned() else {
         return Some(0);
     };

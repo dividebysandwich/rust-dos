@@ -702,9 +702,11 @@ pub fn thread_alive(win32: &crate::win32::Win32, tid: u32) -> bool {
 
 /// A send that waited for another thread's reply runs again, and the
 /// window is gone: the other thread destroyed it while it handled the
-/// message. The send waits on for that reply, as Windows returns it,
-/// instead of failing and leaving its wait on top of the thread's list,
-/// where the thread's next send would take the reply for its own.
+/// message, or was a Win16 task that ended. The send takes that reply,
+/// or waits on for it, instead of failing and leaving its wait on top of
+/// the thread's list, where the thread's next send would take the reply
+/// for its own. A function that looks for its window before it sends
+/// asks `waiting_for_reply` first, so that it gets here too.
 fn resume_wait(
     cpu: &mut Cpu,
     hwnd: u32,
@@ -723,10 +725,12 @@ fn resume_wait(
     ))
 }
 
-/// The thread `tid` ended, or its queue is about to go, which comes
-/// first for a Win16 task (`forget_windows`): the messages other threads
-/// sent it and wait for the reply of get 0, so that they don't wait for
-/// ever, those it was handling as well as those it hadn't taken.
+/// The thread `tid` ended, or its queue is about to go
+/// (`forget_windows`), which comes first when a Win16 task ends by
+/// itself: the messages other threads sent it and wait for the reply of
+/// get 0, so that they don't wait for ever, those it was handling as
+/// well as those it hadn't taken. They leave the queue, so a second call
+/// doesn't answer them again.
 pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
     let state = &mut win32.user;
     let Some(q) = state.queues.iter_mut().find(|q| q.tid == tid) else {
