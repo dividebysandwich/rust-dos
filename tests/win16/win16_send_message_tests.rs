@@ -76,6 +76,19 @@ impl Program {
         self.code.call("USER", FIND_WINDOW);
     }
 
+    /// `find_window`, which ends the program with exit code F1h when the
+    /// window isn't there. A send that follows finds its receiver alive.
+    fn need_window(&mut self, title: &'static [u8]) {
+        self.find_window(title);
+        self.code
+            .emit(&[
+                0x0B, 0xC0, // or ax,ax
+                0x75, 0x06, // jnz found
+                0xB0, 0xF1, // mov al,0F1h
+            ])
+            .exit_al();
+    }
+
     /// Room for a MSG on the stack, its offset in DI.
     fn msg_space(&mut self) {
         self.code.emit(&[
@@ -182,7 +195,8 @@ impl Program {
 }
 
 /// CHILD: makes the window QB, waits for a message, sends WM_USER to the
-/// window QR and ends with exit code 7 when the send returns.
+/// window QR, which has to be there, and ends with exit code 7 when the
+/// send returns.
 fn child() -> Vec<u8> {
     child_ending(&[0xB0, 0x07]) // mov al,7
 }
@@ -195,7 +209,7 @@ fn child_ending(end: &[u8]) -> Vec<u8> {
     p.msg_space();
     p.push_msg();
     p.code.push(0).push(0).push(0).call("USER", GET_MESSAGE);
-    p.find_window(b"QR\0");
+    p.need_window(b"QR\0");
     p.code
         .emit(&[0x50]) // push ax
         .push(WM_USER)
@@ -473,14 +487,16 @@ fn a_send_to_a_task_that_ends_while_it_handles_it_returns_0() {
 fn a_broadcast_goes_on_when_a_task_destroys_its_window_and_ends() {
     // CHILD's broadcast waits for the program, which destroys QR without
     // taking the message and ends. The broadcast, sent with SendMessageA,
-    // finds QR gone when its wait is over, and returns. The launcher that
-    // Civilization II Multiplayer Gold's IVI_95NT.EXE starts broadcasts
-    // this way, and IVI_95NT.EXE then destroys its window and ends.
+    // finds QR gone when its wait is over, and returns TRUE, which CHILD
+    // makes its exit code 7 from. The launcher that Civilization II
+    // Multiplayer Gold's IVI_95NT.EXE starts broadcasts this way, and
+    // IVI_95NT.EXE then destroys its window and ends.
     let mut child = Program::default();
     child.create_window(b"QB\0");
     child.msg_space();
     child.push_msg();
     child.code.push(0).push(0).push(0).call("USER", GET_MESSAGE);
+    child.need_window(b"QR\0");
     child
         .code
         .push(HWND_BROADCAST)
@@ -489,7 +505,7 @@ fn a_broadcast_goes_on_when_a_task_destroys_its_window_and_ends() {
         .push(0)
         .push(0)
         .call("USER", SEND_MESSAGE)
-        .emit(&[0xB0, 0x07]) // mov al,7
+        .emit(&[0x04, 0x06]) // add al,6
         .exit_al();
     let program = program_receiving(|p| {
         p.find_window(b"QR\0");
