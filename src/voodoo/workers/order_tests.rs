@@ -883,7 +883,7 @@ fn a_full_record_meets_and_keeps_gaps() {
     let read = |at: u32| {
         let mut st = st.clone();
         let t = st.tmu[0].as_mut().unwrap();
-        (t.mode, t.wmask, t.hmask) = (0, 63, 63);
+        (t.mode, t.wmask, t.hmask) = (1 << 27, 63, 63);
         t.lodoffset[0] = at;
         Job::Triangle {
             st,
@@ -1041,6 +1041,39 @@ fn texel_ranges_are_never_smaller() {
     assert_eq!(record.turn(&job), Turn::Queued);
     let unit_1 = (APART as u64, APART as u64 + 0x2_0000);
     assert_eq!(record.textures, [unit_1]);
+}
+
+/// How a triangle goes out, and the texels recorded, after `change`:
+/// unit 0's texture is the colour buffer, and unit 1's is apart.
+fn two_units(change: impl Fn(&mut RasterState)) -> (Turn, Vec<Range>) {
+    let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
+    voodoo3(&mut v, A);
+    set(&mut v, COL_BUFFER_ADDR, A);
+    let mut job = job(&mut v, 0, 0, 2);
+    if let Job::Triangle { st, .. } = &mut job {
+        st.tmu[1].as_mut().unwrap().lodoffset[0] = APART;
+        change(st);
+    }
+    let mut record = Record::default();
+    (record.turn(&job), record.textures)
+}
+
+/// Unit 0 passes on unit 1's colour, and unit 1's texels still count.
+#[test]
+fn a_unit_that_passes_on_a_colour_reads_no_texels() {
+    let unit_1 = (APART as u64, APART as u64 + 0x2_0000);
+    let passes = two_units(|st| st.tmu[0].as_mut().unwrap().mode = 0);
+    assert_eq!(passes, (Turn::Queued, vec![unit_1]));
+    assert_eq!(two_units(|_| ()), (Turn::Alone, Vec::new()));
+}
+
+/// Only unit 0 sends its configuration, and unit 1's texels still count.
+#[test]
+fn a_unit_that_sends_its_configuration_reads_no_texels() {
+    let unit_1 = (APART as u64, APART as u64 + 0x2_0000);
+    let sends = two_units(|st| st.send_config = Some(0));
+    assert_eq!(sends, (Turn::Queued, vec![unit_1]));
+    assert_eq!(two_units(|_| ()), (Turn::Alone, Vec::new()));
 }
 
 /// A triangle over row 0 of a Voodoo3's buffers, after `setup` and then
@@ -1265,7 +1298,7 @@ fn a_changed_state_is_looked_at() {
         ("low", &|st| st.clip_low_y_high_y = 2),
         ("high", &|st| st.clip_low_y_high_y = 1 << 16 | 4),
         ("mask", &|st| unit(st).mask = 0x7F_FFFF),
-        ("mode", &|st| unit(st).mode = 0),
+        ("mode", &|st| unit(st).mode ^= 8 << 8),
         ("lodmin", &|st| unit(st).lodmin = 0x100),
         ("lodmax", &|st| unit(st).lodmax = 0x100),
         ("lodmask", &|st| unit(st).lodmask ^= 1),

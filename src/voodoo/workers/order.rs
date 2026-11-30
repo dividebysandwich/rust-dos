@@ -12,7 +12,7 @@
 use super::{Job, Word};
 use crate::voodoo::backlog;
 use crate::voodoo::mem::Vram;
-use crate::voodoo::raster::{RasterState, Stride, TmuRaster};
+use crate::voodoo::raster::{RasterState, Stride, TmuRaster, uses_local};
 
 /// Buffers and ranges of texels kept. With more, the workers meet, and
 /// the record starts again.
@@ -121,11 +121,15 @@ pub(super) fn buffers(st: &RasterState, reads: bool) -> [Option<(Buffer, bool)>;
 }
 
 /// The texture units of `st` that take texels from the frame buffer's
-/// memory. A unit whose lodmin is 8 or more takes none (`raster`).
+/// memory. A unit takes none (`raster`) where its lodmin is 8 or more or
+/// its combine doesn't read its own texel, and unit 0 takes none where it
+/// sends its configuration.
 fn units(st: &RasterState) -> [Option<&TmuRaster>; 2] {
-    st.tmu.each_ref().map(|t| {
-        t.as_ref()
-            .filter(|t| t.lodmin < 8 << 8 && t.ram.same(&st.fb))
+    let sends = [st.send_config.is_some(), false];
+    [0, 1].map(|unit| {
+        st.tmu[unit].as_ref().filter(|t| {
+            t.lodmin < 8 << 8 && uses_local(t.mode) && !sends[unit] && t.ram.same(&st.fb)
+        })
     })
 }
 
