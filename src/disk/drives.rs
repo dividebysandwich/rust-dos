@@ -48,6 +48,13 @@ impl DiskController {
         self.drive(drive).map(|d| d.label.clone())
     }
 
+    /// Whether `drive` holds a CD image without a Joliet tree, whose
+    /// names Windows 98's CDFS doesn't take as Unicode
+    /// (`Drive::image_without_joliet`).
+    pub fn cd_without_joliet(&self, drive: u8) -> bool {
+        self.drive(drive).is_some_and(|d| d.image_without_joliet())
+    }
+
     /// The CD image a drive shows.
     pub fn cd_image(&self, drive: u8) -> Option<Rc<CdImage>> {
         self.drive(drive)?.image().cloned()

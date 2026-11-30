@@ -30,6 +30,8 @@ pub struct IsoVolume {
     /// The Primary Volume Descriptor, in the disc's format: a High Sierra
     /// one has its fields where `Format::HighSierra` says.
     pub descriptor: Box<[u8; DATA_SECTOR]>,
+    /// The disc has a Joliet tree, whose names Windows reads as UCS-2.
+    pub joliet: bool,
 }
 
 /// Sector of the first volume descriptor.
@@ -597,7 +599,8 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
             }
         }
     }
-    Ok(IsoVolume { label, files, sectors, descriptor })
+    let joliet = descriptors.joliet_root().is_some();
+    Ok(IsoVolume { label, files, sectors, descriptor, joliet })
 }
 
 /// The directory record of the file or directory at a DOS path on the disc

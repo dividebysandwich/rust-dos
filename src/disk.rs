@@ -446,6 +446,8 @@ enum Storage {
         /// The sectors of the CD's file system (`IsoVolume::sectors`): 0
         /// for a disc without one, or without a disc.
         sectors: u32,
+        /// The disc has a Joliet tree (`IsoVolume::joliet`).
+        joliet: bool,
     },
     /// The FAT file system of a floppy or hard disk image.
     Fat(Rc<FatVolume>),
@@ -549,6 +551,13 @@ impl Drive {
             } => Some(*sectors),
             _ => None,
         }
+    }
+
+    /// Whether the drive holds a CD image whose names are ISO 9660's
+    /// alone, with no Joliet tree: Windows 98's CDFS stores no Unicode
+    /// names for it.
+    fn image_without_joliet(&self) -> bool {
+        matches!(&self.storage, Storage::Tree { image: Some(_), joliet: false, .. })
     }
 
     /// The file system of a drive mounted from a disk image.
@@ -1156,6 +1165,7 @@ impl DiskController {
                 files,
                 image: None,
                 sectors: 0,
+                joliet: false,
             },
             current_dir: String::new(),
             label: normalize_label(label),
