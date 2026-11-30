@@ -64,15 +64,16 @@ fn assemble(body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>) -> Vec<u
 /// that doesn't (on the interpreter), pressing a key before batch
 /// `KEY_AT`. Returns what the skipping one skipped.
 fn compare(test: &str, body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>) -> IdleStats {
-    compare_on(test, CoreMode::Dynamic, body)
+    compare_on(test, CoreMode::Dynamic, body).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// As `compare`, with the machine that skips on `core`.
+/// As `compare`, with the machine that skips on `core`, and where the two
+/// machines diverged as an error.
 fn compare_on(
     test: &str,
     core: CoreMode,
     body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
-) -> IdleStats {
+) -> Result<IdleStats, String> {
     let code = assemble(body);
     let mut a = machine(test, "a", &code, CoreMode::Normal, false);
     let mut b = machine(test, "b", &code, core, true);
@@ -86,10 +87,27 @@ fn compare_on(
         }
     };
     if let Err(e) = lockstep(&mut a, &mut b, BATCHES, 100_000, press) {
-        panic!("{}: {}\n  {:?}", test, e, b.bus.observe.stats);
+        return Err(format!("{}: {}\n  {:?}", test, e, b.bus.observe.stats));
     }
     println!("{}: {:?}", test, b.bus.observe.stats);
-    b.bus.observe.stats
+    Ok(b.bus.observe.stats)
+}
+
+/// Run `run` with each core for the machine that skips, and fail with what
+/// went wrong on each of them, so that one core's failure doesn't hide the
+/// other's: an error of `run`, or what `wrong` says of its stats.
+fn on_each_core(
+    run: impl Fn(CoreMode) -> Result<IdleStats, String>,
+    wrong: impl Fn(&IdleStats) -> Option<&'static str>,
+) {
+    let failed: Vec<String> = [CoreMode::Dynamic, CoreMode::Normal]
+        .into_iter()
+        .filter_map(|core| match run(core) {
+            Ok(stats) => wrong(&stats).map(|why| format!("{core:?}: {why}: {stats:?}")),
+            Err(e) => Some(format!("{core:?}: {e}")),
+        })
+        .collect();
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
 /// Read the key the loop waited for, leave it in the program's data, and
@@ -381,11 +399,13 @@ fn zeros_to_mark(a: &mut CodeAssembler) -> Result<(), IcedError> {
 /// in each pass. `look` clears ZF where the loop has come to its end:
 /// the loop then counts that in `DATA + 4` and starts again. What it
 /// leaves in AX, BX, CX and SI is cleared in each pass. It runs with the
-/// machine that skips on each core, and returns what each skipped.
+/// machine that skips on each core, and `wrong` says what is wrong with
+/// what each skipped.
 fn walk(
     test: &str,
     look: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
-) -> [IdleStats; 2] {
+    wrong: impl Fn(&IdleStats) -> Option<&'static str>,
+) {
     let body = |a: &mut CodeAssembler| {
         let (mut wait, mut on) = (a.create_label(), a.create_label());
         zeros_to_mark(a)?;
@@ -405,24 +425,22 @@ fn walk(
         a.jz(wait)?;
         finish(a)
     };
-    [
-        compare_on(&format!("{test}_dynamic"), CoreMode::Dynamic, body),
-        compare_on(&format!("{test}_normal"), CoreMode::Normal, body),
-    ]
+    on_each_core(
+        |core| compare_on(&format!("{test}_{core:?}"), core, body),
+        wrong,
+    );
 }
 
 /// `walk`, which must not be skipped on either core.
 fn walk_runs(test: &str, look: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>) {
-    for stats in walk(test, look) {
-        assert_eq!(stats.proofs, 0, "{:?}", stats);
-    }
+    walk(test, look, |stats| (stats.proofs != 0).then_some("skipped"));
 }
 
 /// `walk`, which must be skipped on both cores.
 fn walk_skips(test: &str, look: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>) {
-    for stats in walk(test, look) {
-        assert!(stats.proofs > 0 && stats.skipped > 0, "{:?}", stats);
-    }
+    walk(test, look, |stats| {
+        (stats.proofs == 0 || stats.skipped == 0).then_some("not skipped")
+    });
 }
 
 #[test]
@@ -1004,7 +1022,7 @@ fn a_delay_on_the_pit_count_is_skipped() {
 fn a_bit_test_that_reaches_a_pit_count_past_its_operand_is_not_skipped() {
     // The delay above, until bit 13 of the counts gone is set: bit 29
     // from DATA, where they are in DATA + 2.
-    let stats = compare("pit_bit", |a| {
+    let body = |a: &mut CodeAssembler| {
         let (mut delay, mut wait) = (a.create_label(), a.create_label());
         pit(a, 0)?;
         a.mov(si, 29)?;
@@ -1031,8 +1049,11 @@ fn a_bit_test_that_reaches_a_pit_count_past_its_operand_is_not_skipped() {
         a.loop_(delay)?;
         a.mov(ax, 0x4C00)?;
         a.int(0x21)
-    });
-    assert_eq!(stats.proofs, 0, "{:?}", stats);
+    };
+    on_each_core(
+        |core| compare_on(&format!("pit_bit_{core:?}"), core, body),
+        |stats| (stats.proofs != 0).then_some("skipped"),
+    );
 }
 
 #[test]
