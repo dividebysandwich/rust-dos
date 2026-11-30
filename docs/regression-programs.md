@@ -184,6 +184,7 @@ plan yet: record one before using them.
 | | War of the Worlds (ToadForce) from power-on, Escape at 50 s, 150000; Metal Marines, the title, 60000; Biosys, the menu, 100000 (#2327) | Win32, Win16 and a DirectDraw menu | as above | yes |
 | | Warlords and Ultima Underworld with EMS (#1665) | DOS loops in v86 mode: 42,440 and 10,523 proofs | as above | yes |
 | | Black & White `prologue` to 175 s, 100000 (#2253); Wizardry Gold's `PeekMessage` loop (#1711) | | as above | yes |
+| | The Magic School Bus Explores the Solar System, `fixtures/magic-school-bus-solar-system/moon-notebook.plan.json` (setup `win98se`), 20000 | Win16: 3,733 proofs and 72,600,992 instructions skipped up to 120 s from power-on, and the same totals at 355 and 365 s (bed989ed). From 355 to 365 s, in the Moon's notebook, 16 more proofs fail, all at a service | as above | yes |
 | Win32 heap | Beetle Crazy Cup `urock-race`, 150000; Demolition Racer's car select and race start, 60000; Max Payne `intro-menu` (ToadForce GL env), 150000 (#2191) | growable heaps, 37 to 122 heap calls | `[W32]` log: `HeapCreate` with no maximum, heap calls and addresses | yes |
 | | Leadfoot's races (#2185) | the heap fault #2191 fixed | as above | yes |
 | The host's allocator | Soldier of Fortune II, the start of Colombia 1's helicopter ride, `cycles=max` | its ride went from 44 to 47.6 fps with mimalloc (#2365) | host time only: process CPU time, `frame.cpu_use` | no |
@@ -491,6 +492,8 @@ take (#2178).
 | | Civilization II's `OPENING.AVI` and `LOSER.AVI` (#2357) | the only Indeo 4 at 8 bits | as above | yes |
 | | Rent-A-Hero (#751, #1151) | Indeo 5 films of a custom size | as above | yes |
 | | Wizardry 7 Gold `story-movie.sh`, `cinepak8-reference\` | Cinepak at 8 bits, compared with Windows 98 SE | as above | yes |
+| Video for Windows: sound through `AVIStreamRead` | Civilization II: Multiplayer Gold Edition, `fixtures/civilization-2-multiplayer-gold/intro.plan.json`, 112500 (#2454) | the intro's PCM sound, with `dwSampleSize` 0; the game counts samples in blocks | `[W32]` `AVIStreamRead` of the sound stream; `audio_peak` | yes |
+| | ACM 1918, `fixtures/acm-1918/intro.plan.json`, 200000 (#2454) | the intro's PCM sound, with `dwSampleSize` 4 (the block align): 209 reads, the last 13 of 0 samples at the end | as above | yes |
 | DirectShow | Magic & Mayhem's movies (QUARTZ, AMSTREAM, Indeo 4, #531); Submarine Titans' movies (#755, #761); Beetle Crazy Cup's AMSTREAM movies; the Indeo 5 codec's `DllRegisterServer` (`IFilterMapper2`, #2188) | | `[W32]` QUARTZ and AMSTREAM calls | yes |
 | MCI devices | Memphis Math's opening, Outpost's FLC films through an installable driver (#2226, #1388). The Magic School Bus (16-bit MCI, #2332). Wizardry 7 Gold's MCIAVI probe tests | | `[W16]`/`[W32]` `mciSendCommand` | yes |
 | Smacker and Bink | Railroad Tycoon II's Smacker intro (through GDI and DirectDraw), 60000 (#2121) | | the films' frames | yes |
@@ -503,6 +506,9 @@ Doesn't reach:
   (#2200).
 - MSVFW32's 8-bit output: no program asks for it; Biosys, Outlaw Racers
   (RGB555) and Leadfoot (RGB565) take other paths (#2328).
+- Sound through `AVIStreamRead`: Outlaw Racers reads its films that way,
+  but none of the nine installed ones has a sound stream, from reading
+  their headers (#2454).
 
 ## Input, networking, files, registry, COM
 
@@ -667,12 +673,14 @@ totals from power-on, so don't work out a rate from them.
 
 | Program | README | Plan | Configurations | Hashes |
 |---|---|---|---|---|
+| ACM 1918 | [README](../fixtures/acm-1918/README.md) | [`intro.plan.json`](../fixtures/acm-1918/intro.plan.json) | [`voodoo3.conf`](../fixtures/acm-1918/voodoo3.conf) | [`files.json`](../fixtures/acm-1918/files.json) |
 | American McGee's Alice 1.0 | [README](../fixtures/american-mcgees-alice/README.md) | [`garden1.plan.json`](../fixtures/american-mcgees-alice/garden1.plan.json) | [`toadforce.conf`](../fixtures/american-mcgees-alice/toadforce.conf) | [`files.json`](../fixtures/american-mcgees-alice/files.json) |
-| Civilization II: Multiplayer Gold Edition 1.0 | [README](../fixtures/civilization-2-multiplayer-gold/README.md) | [`indeo.plan.json`](../fixtures/civilization-2-multiplayer-gold/indeo.plan.json), [`setup.plan.json`](../fixtures/civilization-2-multiplayer-gold/setup.plan.json) | [`voodoo3.conf`](../fixtures/civilization-2-multiplayer-gold/voodoo3.conf) | [`files.json`](../fixtures/civilization-2-multiplayer-gold/files.json) |
+| Civilization II: Multiplayer Gold Edition 1.0 | [README](../fixtures/civilization-2-multiplayer-gold/README.md) | [`indeo.plan.json`](../fixtures/civilization-2-multiplayer-gold/indeo.plan.json), [`intro.plan.json`](../fixtures/civilization-2-multiplayer-gold/intro.plan.json), [`setup.plan.json`](../fixtures/civilization-2-multiplayer-gold/setup.plan.json) | [`voodoo3.conf`](../fixtures/civilization-2-multiplayer-gold/voodoo3.conf) | [`files.json`](../fixtures/civilization-2-multiplayer-gold/files.json) |
 | Enemy Infestation (CD) | [README](../fixtures/enemy-infestation/README.md) | [`setup.plan.json`](../fixtures/enemy-infestation/setup.plan.json) | [`voodoo3.conf`](../fixtures/enemy-infestation/voodoo3.conf) | [`files.json`](../fixtures/enemy-infestation/files.json) |
 | Giants: Citizen Kabuto 1.4 | [README](../fixtures/giants-citizen-kabuto/README.md) | [`beach-inland.plan.json`](../fixtures/giants-citizen-kabuto/beach-inland.plan.json) | [`toadforce.conf`](../fixtures/giants-citizen-kabuto/toadforce.conf), [`voodoo3.conf`](../fixtures/giants-citizen-kabuto/voodoo3.conf) | [`files.json`](../fixtures/giants-citizen-kabuto/files.json) |
 | GLQuake 0.95 | [README](../fixtures/glquake/README.md) | [`timedemo.plan.json`](../fixtures/glquake/timedemo.plan.json) | [`toadforce.conf`](../fixtures/glquake/toadforce.conf) | [`files.json`](../fixtures/glquake/files.json) |
 | Magic and Mayhem (CD) | [README](../fixtures/magic-and-mayhem/README.md) | [`menu.plan.json`](../fixtures/magic-and-mayhem/menu.plan.json) | [`voodoo3.conf`](../fixtures/magic-and-mayhem/voodoo3.conf) | [`files.json`](../fixtures/magic-and-mayhem/files.json) |
+| The Magic School Bus Explores the Solar System | [README](../fixtures/magic-school-bus-solar-system/README.md) | [`moon-notebook.plan.json`](../fixtures/magic-school-bus-solar-system/moon-notebook.plan.json) | [`win98se.conf`](../fixtures/magic-school-bus-solar-system/win98se.conf), [`win98se-noskip.conf`](../fixtures/magic-school-bus-solar-system/win98se-noskip.conf) | [`files.json`](../fixtures/magic-school-bus-solar-system/files.json) |
 | Memphis Math: Treasure of the Tombs | [README](../fixtures/memphis-math/README.md) | [`install-dialog.plan.json`](../fixtures/memphis-math/install-dialog.plan.json) | [`svga.conf`](../fixtures/memphis-math/svga.conf) | [`files.json`](../fixtures/memphis-math/files.json) |
 | SimTower demo | [README](../fixtures/simtower-demo/README.md) | [`setup.plan.json`](../fixtures/simtower-demo/setup.plan.json) | [`svga.conf`](../fixtures/simtower-demo/svga.conf) | [`files.json`](../fixtures/simtower-demo/files.json) |
 | Ultima VII Part Two: Serpent Isle (GOG) | [README](../fixtures/serpent-isle/README.md) | [`start.plan.json`](../fixtures/serpent-isle/start.plan.json) | [`voodoo3.conf`](../fixtures/serpent-isle/voodoo3.conf) | [`files.json`](../fixtures/serpent-isle/files.json) |
