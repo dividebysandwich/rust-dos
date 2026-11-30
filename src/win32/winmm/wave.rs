@@ -767,12 +767,16 @@ pub fn wave_out_get_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if at == 0 || size < 8 || !cpu.bus.guest_probe(at, 8, true) {
         return Some(MMSYSERR_INVALPARAM);
     }
-    // Nothing is due yet: `tick` then finishes no block and ends no sound.
-    let settled = {
-        let now = cpu.bus.clock.now_ticks();
-        wave(cpu).due.is_none_or(|due| due > now)
+    // Whether `tick` finished no block and ended no sound, which an idle
+    // proof can't follow. `due` can't tell: a block of no frames is done
+    // at the moment it is written, which `reschedule` leaves out of it.
+    let left = |w: &Wave| {
+        let blocks: usize = w.outs.iter().map(|o| o.segments.len()).sum();
+        (blocks, w.sounds.len())
     };
+    let before = left(&cpu.bus.win32.winmm.wave);
     tick(cpu);
+    let settled = left(&cpu.bus.win32.winmm.wave) == before;
     let now = cpu.bus.clock.now_ticks();
     let o = &wave(cpu).outs[i];
     let frames = o.now(now) >> 32;

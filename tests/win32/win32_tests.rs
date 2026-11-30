@@ -1500,16 +1500,19 @@ fn a_sleep_zero_loop_that_counts_while_it_waits_is_skipped() {
 }
 
 /// The rate of the waves the position tests play, 8-bit mono, so that a
-/// frame is a byte; they play a second.
+/// frame is a byte.
 const WAVE_RATE: u16 = 11025;
 
 /// A loop that waits for a wave it plays to reach a place, polling
 /// waveOutGetPosition in every pass, as Civilization II's intro video
-/// waits for its next frame (#2440): first in milliseconds, with the
-/// video's frame at that time from AVIStreamTimeToSample, then in samples
-/// and in bytes. The calls change nothing but the MMTIME, and its value
+/// waits for its next frame (#2440): in milliseconds, then in samples and
+/// in bytes, and last until the wave's block is done at its end, a fifth
+/// of a second in. Each pass also asks AVIStreamTimeToSample for the
+/// video's frame at the position's value, so a proof has to go through
+/// it as well. The calls change nothing but the MMTIME, and its value
 /// stays the same up to the next millisecond or frame, so the passes up to
-/// then are skipped, and come out the same as when they all run.
+/// then are skipped, and come out the same as when they all run: none is
+/// skipped past the block's end.
 #[test]
 fn a_loop_that_polls_a_wave_s_position_is_skipped() {
     let winmm: &[&str] = &[
@@ -1540,8 +1543,9 @@ fn a_loop_that_polls_a_wave_s_position_is_skipped() {
     const HEADER: u32 = 0x40;
     const SAMPLES: u32 = 0x80;
     let rate = WAVE_RATE as u32;
+    let frames = rate / 5;
     let mut data = vec![0u8; SAMPLES as usize];
-    data.extend(std::iter::repeat_n(0x80, rate as usize));
+    data.extend(std::iter::repeat_n(0x80, frames as usize));
     let put = |data: &mut Vec<u8>, at: u32, value: u32| {
         data[at as usize..at as usize + 4].copy_from_slice(&value.to_le_bytes());
     };
@@ -1549,7 +1553,7 @@ fn a_loop_that_polls_a_wave_s_position_is_skipped() {
     put(&mut data, FORMAT + 4, rate);
     put(&mut data, FORMAT + 8, rate);
     put(&mut data, FORMAT + 12, 1 | (8 << 16));
-    put(&mut data, HEADER + 4, rate);
+    put(&mut data, HEADER + 4, frames);
     data[NAME as usize..NAME as usize + 6].copy_from_slice(b"T.AVI ");
     let image = program(BASE, false, imports, &data, |a, l| {
         let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
@@ -1587,8 +1591,10 @@ fn a_loop_that_polls_a_wave_s_position_is_skipped() {
             a.test(eax, eax)?;
             a.jnz(fail)?;
         }
-        // To 100 ms, then to the 1500th sample, then to the 2000th byte.
-        for (kind, place) in [(1, 100), (2, 1500), (4, 2000)] {
+        // To 100 ms, then to the 1500th sample, then to the 2000th byte,
+        // then until the block is done (WHDR_DONE in its dwFlags).
+        let waits = [(1, Some(100)), (2, Some(1500)), (4, Some(2000)), (2, None)];
+        for (kind, place) in waits {
             let mut poll = a.create_label();
             a.set_label(&mut poll)?;
             a.mov(dword_ptr(l.at(TIME)), kind)?;
@@ -1598,14 +1604,20 @@ fn a_loop_that_polls_a_wave_s_position_is_skipped() {
             a.call(f("waveOutGetPosition"))?;
             a.test(eax, eax)?;
             a.jnz(fail)?;
-            if kind == 1 {
-                a.push(dword_ptr(l.at(TIME + 4)))?;
-                a.push(dword_ptr(l.at(STREAM)))?;
-                a.call(f("AVIStreamTimeToSample"))?;
-                a.mov(dword_ptr(l.at(FRAME)), eax)?;
+            a.push(dword_ptr(l.at(TIME + 4)))?;
+            a.push(dword_ptr(l.at(STREAM)))?;
+            a.call(f("AVIStreamTimeToSample"))?;
+            a.mov(dword_ptr(l.at(FRAME)), eax)?;
+            match place {
+                Some(place) => {
+                    a.cmp(dword_ptr(l.at(TIME + 4)), place)?;
+                    a.jb(poll)?;
+                }
+                None => {
+                    a.test(dword_ptr(l.at(HEADER + 16)), 1)?;
+                    a.jz(poll)?;
+                }
             }
-            a.cmp(dword_ptr(l.at(TIME + 4)), place)?;
-            a.jb(poll)?;
         }
         a.push(dword_ptr(l.at(0)))?;
         a.call(f("waveOutReset"))?;

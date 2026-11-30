@@ -356,7 +356,9 @@ pub struct Observe {
     /// Set by the BIOS keyboard's status call finding no key, and by a
     /// Sleep(0) of the built-in Windows that found no other thread to run.
     pub polled: bool,
-    /// Set by a PeekMessage of the built-in Windows that found nothing.
+    /// Set by a PeekMessage of the built-in Windows that found nothing,
+    /// and by its waveOutGetPosition, which a loop polls as it waits for
+    /// the stream to reach a place.
     pub peeked: bool,
     /// Set by an access the proof can't follow, to what it was.
     failed: Cell<Option<&'static str>>,
@@ -1500,7 +1502,9 @@ pub fn service_polled(cpu: &mut Cpu, cs: u16, eip: u32) {
 /// Wizardry Gold does for its timer's (#1692). A proof follows the call
 /// up to the thread's next timer (`pure_call`). As for the clock, peeks
 /// further apart than a head stays armed are no such loop: a game that
-/// peeks once a frame and draws between arms nothing.
+/// peeks once a frame and draws between arms nothing. A waveOutGetPosition
+/// comes here too, as Civilization II's intro video waits for the sound's
+/// next place in such a loop (#2440).
 pub fn message_peeked(cpu: &mut Cpu, cs: u16, eip: u32) {
     let head = Head { cs, eip, pe: cpu.pe() };
     poll_at(cpu, head, true);
