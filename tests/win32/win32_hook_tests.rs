@@ -176,9 +176,10 @@ const DROPPER: u32 = 0x230;
 const CRT: u32 = 0x240; // three names
 const MSVCRT: u32 = 0x250;
 const CRT_OVER: u32 = 0x260;
-const MOUSER: u32 = 0x270; // a name, a class's, and a name
+const MOUSER: u32 = 0x270; // a name, a class's, and two names
 const STATIC: u32 = 0x280;
 const CORNER: u32 = 0x290;
+const TAKER: u32 = 0x2A0;
 const STARTUP: u32 = 0x100;
 const INFO: u32 = 0x150; // the process, the thread and their ids
 
@@ -186,7 +187,7 @@ const INFO: u32 = 0x150; // the process, the thread and their ids
 /// the mapping made, and the mapping's view at `VIEW`.
 fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Asm) -> Vec<u8> {
     let mut data = vec![0u8; 0x300];
-    let names: [(u32, &[u8]); 26] = [
+    let names: [(u32, &[u8]); 27] = [
         (READY, b"ready\0"),
         (GO, b"go\0"),
         (SHARED, b"shared\0"),
@@ -213,6 +214,7 @@ fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Asm) -> Vec<u8> {
         (MOUSER, b"MOUSER.EXE\0"),
         (STATIC, b"STATIC\0"),
         (CORNER, b"CORNER.EXE\0"),
+        (TAKER, b"TAKER.EXE\0"),
     ];
     for (offset, name) in names {
         data[offset as usize..][..name.len()].copy_from_slice(name);
@@ -805,7 +807,9 @@ fn corner() -> Vec<u8> {
 /// it left is seen to be gone, and asks for other hooks. Of the bits
 /// above, it exits with those for HOOK.DLL: loaded after the jump, and
 /// after that. A procedure that returns makes it exit with UNHOOKED.
-fn jumper() -> Vec<u8> {
+/// With `takes`, it is TAKER.EXE: it takes a message it sends itself,
+/// and asks for no other hooks.
+fn jumper(takes: bool) -> Vec<u8> {
     program(|a, l| {
         let mut wait = a.create_label();
         a.call(wait)?;
@@ -814,7 +818,11 @@ fn jumper() -> Vec<u8> {
         a.xor(ebx, ebx)?;
         loaded(a, l, LOADED)?;
         l.call(a, "LoadLibraryA", &[At(GOOD)])?;
-        l.call(a, "CallMsgFilterA", &[At(MSG), Is(0)])?;
+        if takes {
+            post_itself(a, l)?;
+        } else {
+            l.call(a, "CallMsgFilterA", &[At(MSG), Is(0)])?;
+        }
         loaded(a, l, STAYED)?;
         a.push(ebx)?;
         l.call(a, "ExitProcess", &[])?;
@@ -1013,7 +1021,8 @@ fn run_batches(test: &str, program: Vec<u8>, dll: Vec<u8>, reload: bool) -> u32 
         ("RAW.EXE", child(Some(DONT_RESOLVE_DLL_REFERENCES))),
         ("SETTER.EXE", setter()),
         ("WORKER.EXE", worker()),
-        ("JUMPER.EXE", jumper()),
+        ("JUMPER.EXE", jumper(false)),
+        ("TAKER.EXE", jumper(true)),
         ("MOUSER.EXE", mouser()),
         ("CORNER.EXE", corner()),
         ("FREER.EXE", freer()),
@@ -1364,9 +1373,24 @@ fn a_state_saved_in_a_procedure_keeps_its_dll_until_it_returns() {
 /// doesn't keep its DLL loaded.
 #[test]
 fn a_procedure_that_jumps_out_lets_its_dll_go() {
-    let t = program(|a, l| {
+    assert_eq!(run("jumps_out", hooks_and_jumps(JUMPER)), LOADED);
+}
+
+/// The thread of a procedure that jumped out still counts as in hooks of
+/// its kind. The DLL goes all the same when that thread takes a message,
+/// though no other hooks are asked for.
+#[test]
+fn a_dll_goes_with_a_message_after_its_procedure_jumped_out() {
+    let code = run("jumps_out_and_takes", hooks_and_jumps(TAKER));
+    assert_eq!(code, LOADED);
+}
+
+/// Starts the program whose name is at `target`, hooks its thread and
+/// sends that WM_JUMP.
+fn hooks_and_jumps(target: u32) -> Vec<u8> {
+    program(|a, l| {
         find_proc(a, l, DLL)?;
-        start(a, l, JUMPER)?;
+        start(a, l, target)?;
         l.call(a, "WaitForSingleObject", &[In(READY_EVENT), Is(INFINITE)])?;
         let hook = [Is(WH_GETMESSAGE), In(ADDRESS), In(MODULE), In(INFO + 12)];
         l.call(a, "SetWindowsHookExA", &hook)?;
@@ -1374,8 +1398,7 @@ fn a_procedure_that_jumps_out_lets_its_dll_go() {
         let post = [In(INFO + 12), Is(WM_JUMP), Is(0), In(HOOK)];
         l.call(a, "PostThreadMessageA", &post)?;
         exit_as_child(a, l)
-    });
-    assert_eq!(run("jumps_out", t), LOADED);
+    })
 }
 
 /// A thread with no hook gets its mouse message while a hook's DLL waits
