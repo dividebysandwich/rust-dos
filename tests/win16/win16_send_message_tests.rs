@@ -23,13 +23,16 @@ const GET_MESSAGE: u16 = 108;
 const PEEK_MESSAGE: u16 = 109;
 const POST_MESSAGE: u16 = 110;
 const SEND_MESSAGE: u16 = 111;
+const DISPATCH_MESSAGE: u16 = 114;
 const REPLY_MESSAGE: u16 = 115;
 const CALL_WINDOW_PROC: u16 = 122;
 const GET_CLASS_LONG: u16 = 131;
 const SET_WINDOW_LONG: u16 = 136;
+const IN_SEND_MESSAGE: u16 = 192;
 const GET_WINDOW_TASK: u16 = 224;
 
 const HWND_BROADCAST: u16 = 0xFFFF;
+const WM_NULL: u16 = 0x0000;
 const WM_USER: u16 = 0x0400;
 const PM_REMOVE_NOYIELD: u16 = 3;
 const GWL_WNDPROC: u16 = 0xFFFC;
@@ -126,6 +129,48 @@ impl Program {
             .call("USER", GET_WINDOW_TASK)
             .emit(&[0x50]) // push ax
             .call("KERNEL", DIRECTED_YIELD);
+    }
+
+    /// Send `message` to the window titled `title`, its result in DX:AX.
+    fn send_to_window(&mut self, title: &'static [u8], message: u16) {
+        self.find_window(title);
+        self.code
+            .emit(&[0x50]) // push ax
+            .push(message)
+            .push(0)
+            .push(0)
+            .push(0)
+            .call("USER", SEND_MESSAGE);
+    }
+
+    /// Set the word at SS:`at` to `value`.
+    fn set_word(&mut self, at: u8, value: u16) {
+        let [lo, hi] = value.to_le_bytes();
+        self.code.emit(&[0x36, 0xC7, 0x06, at, 0x00, lo, hi]); // mov word [ss:at],value
+    }
+
+    /// Keep AX at SS:`at`.
+    fn keep_ax(&mut self, at: u8) {
+        self.code.emit(&[0x36, 0xA3, at, 0x00]); // mov [ss:at],ax
+    }
+
+    /// End the program with exit code 2 unless AX is nonzero, when
+    /// `nonzero` is set, or 0, when it isn't.
+    fn need_ax(&mut self, nonzero: bool) {
+        let jump = if nonzero { 0x75 } else { 0x74 };
+        self.code
+            .emit(&[
+                0x0B, 0xC0, // or ax,ax
+                jump, 0x06, // jnz or jz on
+                0xB0, 0x02, // mov al,2
+            ])
+            .exit_al();
+    }
+
+    /// `need_ax` for the word at SS:`at`.
+    fn need_word(&mut self, at: u8, nonzero: bool) {
+        self.code.emit(&[0x36, 0xA1, at, 0x00]); // mov ax,[ss:at]
+        self.need_ax(nonzero);
     }
 
     /// Give the window titled `title` a 16-bit window procedure: for
@@ -516,4 +561,151 @@ fn a_broadcast_goes_on_when_a_task_destroys_its_window_and_ends() {
     let others = vec![("CHILD.EXE", child.build(Some("CHILD")), 7)];
     let (exit, log) = run_tasks("end_in_broadcast", program, others);
     assert_eq!(exit, 2, "{log}");
+}
+
+#[test]
+fn in_send_message_is_nonzero_while_another_tasks_message_is_handled() {
+    // QR's procedure handles CHILD's message while CHILD waits for the
+    // reply, so CHILD is still there. Before PeekMessage takes the
+    // message and after it returns, InSendMessage is 0. Exit code 2 when
+    // one of these is wrong.
+    let (exit, log) = run_receiving("in_send_other_task", |p| {
+        p.set_word(0x30, 0);
+        p.set_word(0x32, 0);
+        p.subclass(b"QR\0", WM_USER, |p| {
+            p.code.call("USER", IN_SEND_MESSAGE);
+            p.keep_ax(0x30);
+            p.push_string(b"CHILD\0");
+            p.code.call("KERNEL", GET_MODULE_HANDLE);
+            p.keep_ax(0x32);
+            p.code.emit(&[0x33, 0xC0, 0x99]); // xor ax,ax; cwd
+        });
+        p.code.call("USER", IN_SEND_MESSAGE);
+        p.need_ax(false);
+        p.push_msg();
+        p.code
+            .push(0)
+            .push(0)
+            .push(0)
+            .push(PM_REMOVE_NOYIELD)
+            .call("USER", PEEK_MESSAGE)
+            .call("USER", IN_SEND_MESSAGE);
+        p.need_ax(false);
+        p.need_word(0x30, true);
+        p.need_word(0x32, true);
+    });
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn in_send_message_is_0_while_a_tasks_own_message_is_handled() {
+    // The program sends QR, its own window, a message. Exit code 1 when
+    // InSendMessage is 0 in QR's procedure and after SendMessage returns,
+    // else 2.
+    let mut p = Program::default();
+    p.create_window(b"QR\0");
+    p.set_word(0x30, 0xFFFF);
+    p.subclass(b"QR\0", WM_USER, |p| {
+        p.code.call("USER", IN_SEND_MESSAGE);
+        p.keep_ax(0x30);
+        p.code.emit(&[0x33, 0xC0, 0x99]); // xor ax,ax; cwd
+    });
+    p.send_to_window(b"QR\0", WM_USER);
+    p.code.call("USER", IN_SEND_MESSAGE);
+    p.need_ax(false);
+    p.need_word(0x30, false);
+    p.code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let (exit, log) = run_tasks("in_send_own", p.build(None), vec![]);
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn in_send_message_is_0_while_a_posted_message_is_handled() {
+    // The program posts QR, its own window, a message, which it then
+    // gets and dispatches. Exit code 1 when InSendMessage is 0 in QR's
+    // procedure, else 2.
+    let mut p = Program::default();
+    p.create_window(b"QR\0");
+    p.set_word(0x30, 0xFFFF);
+    p.subclass(b"QR\0", WM_USER, |p| {
+        p.code.call("USER", IN_SEND_MESSAGE);
+        p.keep_ax(0x30);
+        p.code.emit(&[0x33, 0xC0, 0x99]); // xor ax,ax; cwd
+    });
+    p.find_window(b"QR\0");
+    p.code
+        .emit(&[0x50]) // push ax
+        .push(WM_USER)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("USER", POST_MESSAGE);
+    p.msg_space();
+    p.push_msg();
+    p.code
+        .push(0)
+        .push(WM_USER)
+        .push(WM_USER)
+        .call("USER", GET_MESSAGE);
+    p.push_msg();
+    p.code.call("USER", DISPATCH_MESSAGE);
+    p.need_word(0x30, false);
+    p.code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let (exit, log) = run_tasks("in_send_posted", p.build(None), vec![]);
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn in_send_message_stays_nonzero_after_messages_sent_while_handling_one() {
+    // While QR's procedure handles CHILD's message, it sends one to QB,
+    // which CHILD handles as it waits for its own reply, and one to QR
+    // itself. InSendMessage is nonzero in QB's procedure, which returns
+    // it, and in QR's procedure before and after its two sends. What it
+    // gives while the message QR sent itself is handled isn't checked.
+    // Exit code 2 when one of these is wrong. CHILD ends with exit code 7
+    // only if InSendMessage is 0 once its SendMessage has returned.
+    let mut child = Program::default();
+    child.create_window(b"QB\0");
+    child.subclass(b"QB\0", WM_USER, |p| {
+        p.code.call("USER", IN_SEND_MESSAGE).emit(&[0x33, 0xD2]); // xor dx,dx
+    });
+    child.msg_space();
+    child.push_msg();
+    child.code.push(0).push(0).push(0).call("USER", GET_MESSAGE);
+    child.need_window(b"QR\0");
+    child.send_to_window(b"QR\0", WM_USER);
+    child.code.call("USER", IN_SEND_MESSAGE);
+    child.need_ax(false);
+    child.code.emit(&[0xB0, 0x07]).exit_al(); // mov al,7
+
+    let program = program_receiving(|p| {
+        for at in [0x30, 0x32, 0x34] {
+            p.set_word(at, 0);
+        }
+        p.subclass(b"QR\0", WM_USER, |p| {
+            p.code.call("USER", IN_SEND_MESSAGE);
+            p.keep_ax(0x30);
+            p.send_to_window(b"QB\0", WM_USER);
+            p.keep_ax(0x32);
+            p.send_to_window(b"QR\0", WM_NULL);
+            p.code.call("USER", IN_SEND_MESSAGE);
+            p.keep_ax(0x34);
+            p.code.emit(&[0x33, 0xC0, 0x99]); // xor ax,ax; cwd
+        });
+        p.push_msg();
+        p.code
+            .push(0)
+            .push(0)
+            .push(0)
+            .push(PM_REMOVE_NOYIELD)
+            .call("USER", PEEK_MESSAGE)
+            .call("USER", IN_SEND_MESSAGE);
+        p.need_ax(false);
+        for at in [0x30, 0x32, 0x34] {
+            p.need_word(at, true);
+        }
+    });
+    let others = vec![("CHILD.EXE", child.build(Some("CHILD")), 7)];
+    let (exit, log) = run_tasks("in_send_nested", program, others);
+    assert_eq!(exit, 1, "{log}");
 }
