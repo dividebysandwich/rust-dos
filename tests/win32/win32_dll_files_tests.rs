@@ -916,10 +916,11 @@ fn msvcrt20_and_msvcrt40_forward_to_msvcrt() {
     assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
 }
 
-/// A program that imports from CRTDLL.DLL the C functions Diablo's
-/// STORM.DLL takes from it: it loads, the imports are MSVCRT's
-/// functions, and C:\WINDOWS\SYSTEM\CRTDLL.DLL is a file. A bit of the
-/// exit code for each.
+/// A program that imports from CRTDLL.DLL four of the C functions
+/// Diablo's STORM.DLL takes from it: it loads, its _stricmp compares
+/// without case and is MSVCRT's, and C:\WINDOWS\SYSTEM\CRTDLL.DLL is a
+/// file. A bit of the exit code for each. That CRTDLL forwards all
+/// twenty is `forwarders::tests::crtdll_has_storms_imports`.
 #[test]
 fn crtdll_forwards_to_msvcrt() {
     let mut data = vec![0; 0x100];
