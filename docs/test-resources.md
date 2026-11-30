@@ -303,17 +303,23 @@ The runner has to:
   host's locks could be on;
 - set `RUST_DOS_VOODOO_THREADS=0` in a deterministic run and save what
   it set. The Voodoo cards' software renderer then starts no workers
-  and draws each job as it's submitted. With workers, a Banshee's or
-  Voodoo3's triangle can read a texture that others are still drawing
-  to, so a picture could depend on the host's threads
-  ([#2428](https://github.com/dividebysandwich/rust-dos/issues/2428)).
-  That comes from reading the code and hasn't been tested. `compare.py`
-  refuses runs with different values or none. The emulator doesn't
-  report its workers, so the records show what was set and don't confirm
-  it. This prevents only differences that come from those workers. It
-  doesn't show that the rest of a run always repeats, and does nothing
-  for OpenGL. These runs can't catch a bug in how the workers share the
-  drawing, so a change to the workers needs tests of its own;
+  and draws each job as it's submitted. With workers, in builds without
+  the fix of
+  [#2428](https://github.com/dividebysandwich/rust-dos/issues/2428), a
+  Banshee's or Voodoo3's triangle can read a texture that others are
+  still drawing to, so a picture could depend on the host's threads. The
+  emulator doesn't report its workers, so the records show what was set
+  and don't confirm it. This prevents only differences that come from
+  those workers. It doesn't show that the rest of a run always repeats,
+  and does nothing for OpenGL. These runs can't catch a bug in how the
+  workers share the drawing, so a change to the workers needs tests of
+  its own. For runs of such a change, `--voodoo-workers default` leaves
+  the variable out, whatever the runner's own environment has, and the
+  records have null for it. The emulator then chooses its usual number
+  of workers, which depends on the host and can be none. `compare.py`
+  refuses runs with different values or none, and says what each run
+  used. Its `--workers-differ` compares a run with 0 and one with the
+  default of the same program, and lets nothing else differ;
 - fix the fonts outside deterministic mode, where `win32_fonts=auto` also
   reads the host's. There, the copy sets `liberation`, or the folder of
   the fonts that the scene uses, which is an argument;
