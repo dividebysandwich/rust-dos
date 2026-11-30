@@ -407,22 +407,55 @@ impl Bus {
     /// A write behind a swap the frame rate cap holds back (the rest of
     /// the code the program ran before it was held) waits for the swap.
     pub(super) fn voodoo_swap_wait(&mut self) {
-        if let Some(due) = self.voodoo.as_ref().and_then(|v| v.deferred_swap()) {
-            self.clock.stall_to(due);
-            let now = self.voodoo_now();
-            if let Some(v) = &mut self.voodoo {
-                v.service(now);
-            }
+        if let Some(due) = self.voodoo_swap_due() {
+            self.voodoo_stall_to(due);
         }
+    }
+
+    /// When the swap the frame rate cap holds back is due, if one is.
+    fn voodoo_swap_due(&self) -> Option<u64> {
+        self.voodoo.as_ref().and_then(|v| v.deferred_swap())
+    }
+
+    /// The CPU waits until PIT tick `to`, and the card catches up. The
+    /// time after it.
+    fn voodoo_stall_to(&mut self, to: u64) -> Now {
+        self.clock.stall_to(to);
+        let now = self.voodoo_now();
+        if let Some(v) = &mut self.voodoo {
+            v.service(now);
+        }
+        now
     }
 
     pub(crate) fn voodoo_write(&mut self, offset: u32, value: u32, mask: u32) {
         let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
         self.voodoo_swap_wait();
-        let now = self.voodoo_now();
+        let mut now = self.voodoo_now();
+        self.voodoo_write_now(offset, value, mask, &mut now);
+    }
+
+    /// `voodoo_write` of all of a dword at the time `now`
+    /// (`voodoo_now`), which is brought up to date when the CPU waits:
+    /// for a swap the frame rate cap holds back, or for a full FIFO.
+    /// Nothing else in a write moves the clock, so writes with nothing
+    /// between them that moves it can share one `now`, such as a Glide
+    /// triangle's registers.
+    pub(crate) fn voodoo_write_at(&mut self, offset: u32, value: u32, now: &mut Now) {
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        if let Some(due) = self.voodoo_swap_due() {
+            *now = self.voodoo_stall_to(due);
+        }
+        self.voodoo_write_now(offset, value, u32::MAX, now);
+    }
+
+    /// The write itself, at the time `now`, with no swap held back. Part
+    /// of both its callers, so that neither makes one more call a write.
+    #[inline(always)]
+    fn voodoo_write_now(&mut self, offset: u32, value: u32, mask: u32, now: &mut Now) {
         let Some(v) = &mut self.voodoo else { return };
-        let effect = v.write(offset, value, mask, now);
-        self.voodoo_effect(effect);
+        let effect = v.write(offset, value, mask, *now);
+        self.voodoo_effect(effect, now);
         // A Banshee's desktop start, its init register in BAR0 (and in
         // the I/O BAR, which comes here), while the video processor shows
         // the desktop: a guest driver's page flip. A mode set writes it
@@ -450,14 +483,11 @@ impl Bus {
 
     /// Carry out what a write asked for: the CPU waiting for a full FIFO,
     /// a swap's retrace among the timer events, the program held until a
-    /// swap's turn under the frame rate cap.
-    pub(crate) fn voodoo_effect(&mut self, effect: Effect) {
+    /// swap's turn under the frame rate cap. `now` is brought up to date
+    /// when the CPU waits.
+    fn voodoo_effect(&mut self, effect: Effect, now: &mut Now) {
         if let Some(to) = effect.stall_to {
-            self.clock.stall_to(to);
-            let now = self.voodoo_now();
-            if let Some(v) = &mut self.voodoo {
-                v.service(now);
-            }
+            *now = self.voodoo_stall_to(to);
         }
         if let Some(to) = effect.hold_to {
             self.hold = Some(Hold { until: to, at: None });
