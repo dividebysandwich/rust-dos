@@ -479,6 +479,96 @@ class Run(Tools):
                 self.cue_drive(sheet)
                 self.refused(why)
 
+    def test_a_cue_sheet_with_the_usual_lines(self):
+        lines = (
+            'REM GENRE "Game"',
+            "",
+            " \t",
+            "catalog 0000000000000",
+            "Title\t\"Gäme\"",
+            'PERFORMER "Us"',
+            'SONGWRITER "Us"',
+            '\tFILE\t"Disc.bin"\tBINARY ',
+            "  TRACK 01 MODE1/2352",
+            "    FLAGS DCP",
+            "    ISRC ABCDE0000000",
+            "    PREGAP 00:02:00",
+            "    INDEX 01 00:00:00",
+            "    POSTGAP 00:02:00",
+        )
+        self.cue_drive("\r\n".join(lines).encode("utf-8"))
+        self.complete()
+
+    def test_a_line_of_a_cue_sheet_that_could_be_read_differently_is_refused(self):
+        file = b'FILE "Disc.bin" BINARY\n'
+        for line, sheet in (
+            # The emulator reads these as other kinds of image.
+            (1, b"[CloneCD]\n" + file),
+            (2, b"\n [clonecd]\n" + file),
+            (1, b"\xef\xbb\xbf\xef\xbb\xbf[CloneCD]\n" + file),
+            (1, b"BWT5 STREAM SIGN\n" + file),
+            (1, b"MEDIA DESCRIPTOR\n" + file),
+            # Quotes: its words can have them anywhere.
+            (2, file + b'F"ILE" other.bin BINARY\n'),
+            (2, file + b'FI""LE other.bin BINARY\n'),
+            (2, file + b'REM"" nothing\n'),
+            (2, file + b'REM "nothing\n'),
+            (1, b'FILE "Disc.bin"x BINARY\n'),
+            (1, b'FILE "Di"sc.bin BINARY\n'),
+            (1, b'FILE Di"sc.bin" BINARY\n'),
+            (1, b'FILE ""Disc.bin BINARY\n'),
+            # Only LF and CR LF end a line.
+            (2, file + b"REM nothing\rFILE other.bin BINARY\n"),
+            (1, b'FILE "Disc.bin" BINARY\r'),
+            # NUL, UTF-16 and other control characters.
+            (2, file + b"REM \0\n"),
+            (1, file.decode("ascii").encode("utf-16")),
+            (2, file + b"REM \x0cnothing\n"),
+            # White space: U+001C is it only in Python, the others in both.
+            (1, b"\x1c" + file),
+            (1, b'FILE\x1c"Disc.bin"\x1cBINARY\n'),
+            (2, file + b"\xc2\xa0REM nothing\n"),
+            (2, file + b"REM\xc2\x85nothing\n"),
+            (1, b'FILE\xe3\x80\x80"Disc.bin" BINARY\n'),
+            # The Kelvin sign is a "k" only in Python.
+            (2, file + b"  TRAC\xe2\x84\xaa 01 AUDIO\n"),
+            # Nothing after the word, and words that aren't known.
+            (1, b"FILE\n"),
+            (2, file + b"TRACK\n"),
+            (2, file + b"REM\n"),
+            (2, file + b'CDTEXTFILE "Disc.cdt"\n'),
+            (2, file + b"FILES other.bin BINARY\n"),
+        ):
+            with self.subTest(sheet=sheet):
+                self.cue_drive(sheet)
+                self.refused(f"Disc.cue, line {line}: ")
+
+    def test_a_name_in_a_cue_sheet_that_hosts_read_differently_is_refused(self):
+        for name in (b"Disc.", b"Disc.bin.", b"Disc.bin ", b" Disc.bin", b"Di\tsc.bin"):
+            with self.subTest(name=name):
+                self.cue_drive(b'FILE "' + name + b'" BINARY\n')
+                self.refused("isn't a plain ASCII name")
+
+    def test_a_subchannel_file_that_only_the_host_finds_is_refused(self):
+        # Windows takes U+03C3 for U+03A3, which lower() makes U+03C2 here.
+        self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+        folder = self.root / "cd"
+        sheet = (folder / "Disc.cue").rename(folder / "ΑΣ.cue")
+        self.arguments["disc"] = sheet
+        (folder / "ασ.sub").write_bytes(bytes(96))
+        if not sheet.with_suffix(".sub").exists():
+            self.skipTest("this host tells the two names apart")
+        self.refused("subchannel files aren't supported")
+
+    def test_a_subchannel_file_of_a_name_that_starts_with_dots_is_refused(self):
+        self.cue_drive(b'FILE "..bin" BINARY\n')
+        (self.root / "cd" / "..bin").write_bytes(b"sectors")
+        listed = self.files["args"]["disc"]
+        listed["..bin"] = listed.pop("Disc.bin")
+        # The emulator (Rust's file_stem) takes off only the last part.
+        (self.root / "cd" / "..sub").write_bytes(bytes(96))
+        self.refused("subchannel files aren't supported")
+
     def test_a_subchannel_file_next_to_a_cue_sheet_is_refused(self):
         for name in ("disc.SUB", "Disc.subcode"):
             with self.subTest(name=name):

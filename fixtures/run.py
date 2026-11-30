@@ -68,16 +68,18 @@ files.json lists the files that the scene depends on:
 PATH is ASCII, and relative to the --arg folder, or "." for an --arg that
 is a file. For a CUE sheet, "." is the sheet, and each file it names is
 listed too, by that name. Those files are next to the sheet, and their
-names are ASCII, with no folders. The run is refused if there is a
-subchannel file (.sub or .subcode) that the emulator would look for. In a
-drive's folder, the case of PATH doesn't matter, since the emulator's
-drives ignore it. If two names in a folder match one part of PATH, the
-run is refused. null means that there must be no such file.
-Other names that the emulator finds a file by, such as its 8.3 name,
-aren't checked. Each --arg that the plan uses has to be given and listed.
-The --args mt32roms, sc55roms and awe32rom can be given and listed too.
-They aren't drives, so a name in one that differs from PATH in case is
-refused. Without them, each is set to an empty folder.
+names are ASCII, with no folders. A sheet with a line that the emulator
+could read differently is refused: each line that isn't blank starts with
+a usual word, such as FILE, TRACK, INDEX or REM, and a space or tab. The
+run is also refused if there is a subchannel file (.sub or .subcode) that
+the emulator would look for. In a drive's folder, the case of PATH
+doesn't matter, since the emulator's drives ignore it. If two names in a
+folder match one part of PATH, the run is refused. null means that there
+must be no such file. Other names that the emulator finds a file by, such
+as its 8.3 name, aren't checked. Each --arg that the plan uses has to be
+given and listed. The --args mt32roms, sc55roms and awe32rom can be given
+and listed too. They aren't drives, so a name in one that differs from
+PATH in case is refused. Without them, each is set to an empty folder.
 "glide" is for a Voodoo Graphics (GLIDE2X.OVL) or Voodoo2
 (GLIDE2X-VOODOO2.OVL): the overlay that the emulator takes from its own
 folder.
@@ -375,31 +377,54 @@ def is_cue(path):
     return path.suffix.lower() == ".cue" and path.is_file()
 
 
+CUE_WORDS = (
+    "CATALOG|FILE|FLAGS|INDEX|ISRC|PERFORMER|POSTGAP|PREGAP|REM|SONGWRITER|TITLE|TRACK"
+)
+
+
 def cue_files(sheet):
     """The files that the CUE sheet names, as {name in lower case: path}.
-    The emulator (parse_cue in src/cdrom/cue.rs, find_file in
-    src/cdrom/image.rs) reads more kinds of sheet. A FILE line that isn't
-    in the usual form is refused, since the two could read it differently."""
+    The emulator reads more kinds of sheet (sheet and find_file in
+    src/cdrom/image.rs, parse_cue in src/cdrom/cue.rs). Its words can have
+    quotes anywhere, and what a file starts with can make it another kind
+    of image, with other files. So each line that isn't blank has to start
+    with a known word and a space or tab, and any other line is refused.
+    CDTEXTFILE isn't known, since it names a file that isn't checked."""
     text = sheet.read_bytes().decode("utf-8", errors="replace").removeprefix("\ufeff")
     found = {}
-    for line in text.split("\n"):
-        if not re.match(r'[\s"]*FILE', line, re.IGNORECASE):
+    for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+        where = f"{sheet.name}, line {number}"
+        control = re.search(r"[\x00-\x08\x0a-\x1f\x7f]", line)
+        need(not control, f"{where}: {line!r} has a control character")
+        if not line.strip(" \t"):
             continue
-        form = r'\s*FILE\s+(?:"([^"]+)"|([^\s"]+))\s+\w+\s*'
-        match = re.fullmatch(form, line, re.IGNORECASE)
-        need(match, f"{sheet.name}: {line.strip()!r} isn't a FILE line in the usual form")
+        if re.match(r'[\s"]*FILE', line, re.IGNORECASE):
+            form = r'[ \t]*FILE[ \t]+(?:"([^"]+)"|([^\s"]+))[ \t]+[A-Z0-9]+[ \t]*'
+            match = re.fullmatch(form, line, re.IGNORECASE | re.ASCII)
+            need(match, f"{where}: {line.strip()!r} isn't a FILE line in the usual form")
+        else:
+            known = re.match(rf"[ \t]*(?:{CUE_WORDS})[ \t]", line, re.IGNORECASE | re.ASCII)
+            need(known, f"{where}: {line!r} doesn't start with a known word and a space or tab")
+            need(line.count('"') % 2 == 0, f"{where}: {line!r} has a quote that isn't closed")
+            continue
         name = match[1] or match[2]
-        plain = name.isascii() and not re.search(r"[\\/:]", name) and name not in (".", "..")
-        need(plain, f"{sheet.name}: {name!r} isn't a plain ASCII name")
+        # Windows drops the dots and spaces at the end of a name.
+        plain = name.isascii() and name.isprintable() and not re.search(r"[\\/:]", name)
+        plain = plain and name == name.strip(" ").rstrip(".")
+        need(plain, f"{where}: {name!r} isn't a plain ASCII name")
         path = in_any_case(sheet.parent, name, sheet.name)
-        need(path and path.is_file(), f"{sheet.name}: {name} is missing")
+        need(path and path.is_file(), f"{where}: {name} is missing")
         found[name.lower()] = path
     need(found, f"{sheet.name} names no files")
-    # The names that sub_file_paths (src/cdrom/image.rs) looks for.
-    stems = {sheet.stem.lower(), *(pathlib.PurePath(name).stem for name in found)}
-    subs = {f"{stem}.{extension}" for stem in stems for extension in ("sub", "subcode")}
-    there = sorted(path.name for path in sheet.parent.iterdir() if path.name.lower() in subs)
-    need(not there, f"{sheet.name}: subchannel files aren't supported: {there}")
+    # The names that sub_file_paths (src/cdrom/image.rs) looks for: in any
+    # case, and as the host finds them, which can match more than lower().
+    # Its file_stem takes off the last part even in "..bin", unlike stem.
+    stems = {name.rpartition(".")[0] or name for name in (sheet.name, *found)}
+    subs = [f"{stem}.{extension}" for stem in stems for extension in ("sub", "subcode")]
+    lower = {name.lower() for name in subs}
+    there = {path.name for path in sheet.parent.iterdir() if path.name.lower() in lower}
+    there.update(name for name in subs if (sheet.parent / name).exists())
+    need(not there, f"{sheet.name}: subchannel files aren't supported: {sorted(there)}")
     return found
 
 
