@@ -291,7 +291,10 @@ outside code.
 
 Check a change as much as what it can break calls for, and no more: what
 could go wrong if it is wrong, and where would that show? Long checks
-also hold up other agents.
+also hold up other agents. Once the checks below are done, stop. Workers,
+reviewers and coordinators add one only for a specific doubt that the
+others leave open, such as a difference between two runs, and say what
+the doubt is.
 
 Read "Timing runs" in `docs/comparing-builds.md` before you take or
 review any timing, one run per build included. Read "Regression check"
@@ -315,6 +318,16 @@ enough for a claim, use them instead of a local timing.
   build is enough, main first, unless "Timing runs" asks for more. A
   regression program that stays slower is explained or fixed before the
   pull request leaves draft.
+- **A change not made for speed**, such as a fix, needs the evidence in
+  step 4 of the lifecycle. It is timed too if it changes
+  performance-sensitive code: code that runs for each instruction,
+  memory access, pixel or triangle, or that decides what is skipped,
+  cached or recompiled, as `idle_skip` does, or how `cycles` is paced.
+  Time only the programs in its "Regression check" that reach that code,
+  as "Timing runs" says. A slowdown that those runs confirm is explained
+  or fixed. One that stays unclear is reported and doesn't hold the
+  change back. Any other change isn't timed, and its description makes
+  no claim about speed.
 - **On a busy machine** (the user says so, or `rust-dos-lock status`
   shows others' emulators running for long), take no timings, and go on
   with the deterministic evidence. A change that needs timings stays a
@@ -333,12 +346,21 @@ whether a program that works on main can take the changed path:
    the CPU, timers and the pacing of `cycles`, the heap, DOS's file
    calls, a card's setup or a renderer's common path.
 2. **One other program** that reaches the path, for a change to Win32 or
-   Win16 behaviour that working programs already rely on. If a search
-   of about a quarter of an hour finds none, say so.
+   Win16 behaviour that working programs already rely on.
 3. **No other program**, for a change that only adds what was missing or
    failing, which no program that works on main can reach. A part that
-   also changes a path working programs take is in tier 2.
+   also changes a path working programs take is in tier 2, or in tier 1
+   if every program meets that path.
 
+- Tier 1 starts with two programs. Add a third or fourth only for a part
+  of the changed path that the others don't reach. In either tier, stop
+  searching after about a quarter of an hour. If too few programs fit,
+  use those that do and say so.
+- Each program takes two runs, the branch and main, with the same
+  settings. If the branch's run doesn't reach the changed code, skip
+  main's. Run it with other settings, or with a feature off, only if the
+  change is about that setting or to explain a difference. Timing runs,
+  where the change needs them, are extra.
 - The description's "Regression check" section names the tier and says
   why the change is in it. Then it lists the programs, why each fits,
   their settings, the builds and what each showed. For tier 3, it says

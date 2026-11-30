@@ -599,9 +599,9 @@ that tier usually touches.
   the ToadForce's OpenGL renderer is compared in GL env. A change to
   the Voodoo cards' OpenGL path or to `cycles=auto` or `max` takes the
   form for runs that can't be deterministic, as a heavy run. Time the
-  programs on a quiet machine only when the change's claim is the
-  timing itself or it is made for speed (AGENTS.md, "Checks in
-  proportion to the change").
+  programs on a quiet machine only when the change is made for speed or
+  changes performance-sensitive code (AGENTS.md, "Checks in proportion
+  to the change").
 - **Tier 2** (one other program that reaches the path): "DirectDraw and
   Direct3D", "GDI and USER (Win32)", "Win16", the Win32 and 16-bit
   rows of "Sound" and "Video playback", and DirectInput, DirectPlay,
@@ -610,7 +610,8 @@ that tier usually touches.
   still check the counter on the program you pick.
 - **Tier 3** (no other program): a row is only relevant here when part
   of the change also touches a path working programs take; that part
-  is tier 2 and picks from the row as above.
+  is tier 2, or tier 1 if every program meets the path, and picks from
+  the row as above.
 
 ## Fixture scenes
 

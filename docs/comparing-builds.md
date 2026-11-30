@@ -141,17 +141,16 @@ keeps emulated time, so they read the same however fast the host runs.
   and the FPU, timers and the pacing of `cycles` (`auto`, `max` and
   their tuning), the heap, DOS's file calls, a card's setup or a
   renderer's common path, and any change made for speed. These changes
-  cost other programs quietly, and a timing claim isn't settled by
-  tests. Runs are deterministic where the path allows. On the Voodoo
-  cards' OpenGL path, or at `cycles=max` or `auto`, they take the form
-  for runs that can't be deterministic. Timing follows "Timing runs"
-  (above).
+  can break or slow other programs without any test showing it. Runs are
+  deterministic where the path allows. On the Voodoo cards' OpenGL path,
+  or at `cycles=max` or `auto`, they take the form for runs that can't
+  be deterministic. The tier alone doesn't ask for timing: AGENTS.md's
+  "Checks in proportion to the change" says which changes are timed.
 - **Tier 2** (one other program) covers Win32 or Win16 behaviour that
   working programs already rely on: USER's messages, focus and
   activation, GDI's palette and bitmaps, DirectDraw's blits and
-  surfaces, the registry, resources. If a search of the fixtures for
-  about a quarter of an hour finds no program, say so. The test of the
-  real system's behaviour and the conformance results
+  surfaces, the registry, resources. The test of the real system's
+  behaviour and the conformance results
   (`tests/win32/conformance_tests.rs`) carry the rest. They caught what
   game runs missed in #2160.
 - **Tier 3** (no other program) covers a function, interface or DLL that
