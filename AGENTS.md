@@ -563,12 +563,10 @@ disk.
   builds, fewer while emulators run, and `-j 2` once the builds' memory
   nears what the machine has free. A fixed `-j 2` for every build leaves
   a build that runs alone with two of the processors.
-- Where builds take turns to save memory, with a token or a coordinator,
-  a second build may run beside the first. It may start only when the
-  first runs with `-j 2` and the machine has at least 15 GB of RAM and,
-  on Windows, 25 GB of commit free. Check right before it starts. It
-  takes `-j 2` too, and a target directory of its own. Never start a
-  third.
+- Where builds take turns to save memory, start a build beside others
+  only when there is memory for all of them at their peaks, each about
+  4 GB plus 2 GB for each job. Make the check in "Starting a build
+  beside others" in `docs/cargo-targets.md` first.
 - Read `docs/cargo-targets.md` when cargo prints "Blocking waiting for
   file lock", when rustc or the linker fails with `os error 1455`, or
   before you change this section's rules on target directories or `-j`.

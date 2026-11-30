@@ -1,8 +1,9 @@
 # Target directories that several worktrees use
 
-The reasons for the rules about target directories and `-j`. The rules
-themselves are in [AGENTS.md](../AGENTS.md), "Several agents on one
-machine". This page adds no rule and replaces none.
+The reasons for the rules about target directories and `-j`, and the
+check to make before a build starts beside others. The other rules are
+in [AGENTS.md](../AGENTS.md), "Several agents on one machine". Apart
+from that check, this page adds no rule and replaces none.
 
 ## Separate and reused directories
 
@@ -39,22 +40,50 @@ A fixed `-j 2` for every build leaves a build that runs alone with two
 of the processors for the rust-dos crate, which is most of what a build
 in a reused target directory compiles.
 
-## A second build where builds take turns
+## Starting a build beside others
 
-Builds take turns where memory is short, and one build at a time can
-leave most of the processors idle. On a Windows machine with 16
-processors and 31 GB of RAM, one reading during a build showed 9% of the
-processors in use. A rustc had 5.1 GB of private memory, with 9.4 GB of
-RAM and 23.9 GB of commit free. The build's `-j` wasn't recorded.
+Make this check where builds take turns to save memory. It works for any
+number of builds and any amount of memory.
 
-A second build needs the memory too. On the same machine, a test build
-with `-j 4` used 10.4 GB and took 8.3 GB of the free RAM. That is why the
-second build needs 15 GB of RAM and 25 GB of commit free, and why both
-take `-j 2`: a build keeps the jobs it started with, so one that started
-with more can't make room later. A build's memory also grows after it
-starts, so the free memory doesn't show what the first one will still
-take. Two builds together haven't been measured, so these limits are a
-starting point.
+Plan for a build's peak, its link step included, to be about **4 GB plus
+2 GB for each job**:
 
-Two builds that check at the same moment would each count the same free
-memory. The token or the coordinator lets one build start at a time.
+| `-j` | Peak memory |
+|---|---|
+| 1 | 6 GB |
+| 2 | 8 GB |
+| 4 | 12 GB |
+| 8 | 20 GB |
+
+These are approximations, for debug and release builds alike. Where you
+have measured the peak of the same kind of build with the same `-j` on
+your machine, use that.
+
+1. **Check and start one build at a time.** Only the build that has the
+   turn checks and starts. Before you pass the turn on, record the
+   build's `-j` where the next check will see it.
+2. **Add what the running builds can still take.** For each one, take
+   its peak minus the private memory its cargo, rustc and linker
+   processes use now, or 0 if they use more than that. If you can't tell
+   how much it uses, count its whole peak. If you don't know its `-j` or
+   its measured peak, don't start another build.
+3. **Add the new build's peak, and 4 GB for everything else.** Start the
+   build only if that much RAM is available. On Windows, the free commit
+   also has to be at least one and a half times the total.
+4. **If there isn't enough, use a lower `-j` and check again, or wait.**
+   Don't count on memory that a running build will free when it ends.
+5. **Keep the jobs of all the builds together within the number of
+   logical processors**, and give each build its own target directory.
+6. **If a build runs out of memory** (`os error 1455` on Windows) **or
+   the machine starts thrashing**, start no build beside another until
+   the running ones end. Then plan for higher peaks.
+
+For example, a running `-j 2` build that uses 5 GB can still take 3 GB.
+A second `-j 2` build needs 8 GB, so with the 4 GB for everything else
+it can start with 15 GB of RAM available and, on Windows, 22.5 GB of
+commit free. If the first build has only just started, count its whole
+8 GB: the second then needs 20 GB of RAM and 30 GB of commit.
+
+A build's memory grows after it starts, so the free memory alone doesn't
+show whether there's room for another. Two builds that check at the same
+moment would also count the same free memory.
