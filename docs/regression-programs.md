@@ -180,6 +180,8 @@ plan yet: record one before using them.
 | | Zanzarah `first-room-play`, Myth II 1.8.5 Willow Creek, Railroad Tycoon II's Smacker intro, Max Payne's intro and 3D menu (#2121) | films, menus and a battle | as above | no |
 | Idle skip | Wizardry 7 Gold, a walk in the forest and a fight with Bambiphoots, 112500 | the most proofs found: 67,590 to 71,269 in the walk, 15.5 billion instructions skipped | `/api/stats` `idle_skip` (`proofs`, `skipped`, `modelled`, `failed_by`) equal, with icount | yes |
 | | Tribal Rage, the campaign's zone, 112500, 30 s (#2253) | count proofs following `GetTickCount` in an MFC idle loop | as above | yes |
+| | Serpent Isle `fixtures/serpent-isle/start.plan.json`, 14000 (#2447) | DOS: 48,750 proofs and 607,740,971 instructions skipped up to 70 s, and 12 proofs fail with `counter`. The plan doesn't save `/api/stats`, so add it to the answers in a copy | as above | yes |
+| | Civilization II: Multiplayer Gold Edition, loading its Midgard scenario, 112500 (#2447) | Win32: at 38 s from power-on, bed989ed shows another screen with the skip on than with it off (`modelled` 70, 5 proofs fail with `counter`). With #2447 both show the same (0 and 50). Compare the skip on and off | as above | yes |
 | | Zanzarah `first-room-play` (#2253) | the only proofs that reach `QueryPerformanceCounter` | as above | yes |
 | | War of the Worlds (ToadForce) from power-on, Escape at 50 s, 150000; Metal Marines, the title, 60000; Biosys, the menu, 100000 (#2327) | Win32, Win16 and a DirectDraw menu | as above | yes |
 | | Warlords and Ultima Underworld with EMS (#1665) | DOS loops in v86 mode: 42,440 and 10,523 proofs | as above | yes |
@@ -434,6 +436,7 @@ Doesn't reach:
 | | Castle of the Winds 1, 100000 (#2349) | USER's DGROUP | as above | yes |
 | A task that ends while another one runs | Civilization II: Multiplayer Gold Edition, `fixtures/civilization-2-multiplayer-gold/indeo.plan.json` and `fixtures/civilization-2-multiplayer-gold/setup.plan.json`, 112500 (#2444) | the Indeo setup's first task, EXTSTUB, ends without answering a message that ISSET_SE sent to all windows and waits for | `[W16]` ISSET_SE's `USER.SendMessage(FFFF, ...)`, then "ended with exit code" for EXTSTUB's task; on a build that answers, ISSET_SE's next `USER.SendMessage(FFFF, ...)` follows | yes |
 | | SimTower demo, `fixtures/simtower-demo/setup.plan.json`, 100000 (#2444) | the setup's second task, DSHELL, ends before its first, BOOTSTRP, after USER has made windows; whether a message was waiting isn't shown | `[W16]` "ended with exit code" for DSHELL's task, before BOOTSTRP's and after `USER.CreateWindow` | yes |
+| The 16-bit GetProcAddress | Memphis Math's `INSTALL.EXE`, `fixtures/memphis-math/install-dialog.plan.json`, 20000 (#2544) | looks functions up by name; a name with `#` isn't shown | `[W16]` nine lines of `KERNEL.GetProcAddress`, each with a far pointer, and "x98 more" | yes |
 | USER and GDI (16-bit) | Memphis Math, Metal Marines (palettes, #2139; regions, #2284; idle skip, #2327) | | `[W16]` log lines | yes |
 | | Castle of the Winds 1 and the shareware set (fonts, #2282) | | as above | yes |
 | | This Means War! (#1218) | an MFC frame window | as above | yes |
@@ -527,6 +530,9 @@ Doesn't reach:
 | | Prince of Persia 3D (#2270) | the only `\\.\VWIN32` open | as above | yes |
 | Registry | The DirectX 3 and 5 setups of Amok's CD menu and Beasts and Bumpkins' SETUP.EXE (#2245) | | `[W32]` `Reg*` calls | yes |
 | | Rage Rally (imports `RAGERALY.REG` with REGEDIT); Demolition Racer `installed-wma` (the ACM key); Memphis Math `install-vfw.plan.json` (`regedit /s`, #1816) | | as above | yes |
+| | Cyberswine, `fixtures/cyberswine/intro.plan.json`, 100000 (#2535) | the player sets values such as `Scene` and closes the key after each set: 2097 whole writes of `REGISTRY.REG` in 75 s on main (54be48dc) | `[W32]` `RegSetValueExA` and `RegCloseKey`; the writes counted with the README's patch | yes |
+| | ACM 1918, `fixtures/acm-1918/intro.plan.json`, 200000 (#2535) | 2 writes of `REGISTRY.REG` on main: a new key, then a new value | as above | yes |
+| | Civilization II: Multiplayer Gold Edition, `fixtures/civilization-2-multiplayer-gold/setup.plan.json`, 112500 (#2535) | 11 `RegSetValueExA`, 33 `RegCloseKey` and 10 writes of `REGISTRY.REG` on main | as above | yes |
 | COM and OLE (Win32) | The Art of Magic's CD setup (InstallShield, a local server) (#2176) | 2212 OLE32 calls, 86 through proxies | `[W32]` OLE32 call counts | yes |
 | | Black & White `prologue` (#2176) | 25 in-process | as above | yes |
 | | Outlaw Racers' Visual Basic 5 front end (#2208) | OLEAUT32 | as above | yes |
@@ -678,6 +684,7 @@ totals from power-on, so don't work out a rate from them.
 | ACM 1918 | [README](../fixtures/acm-1918/README.md) | [`intro.plan.json`](../fixtures/acm-1918/intro.plan.json) | [`voodoo3.conf`](../fixtures/acm-1918/voodoo3.conf) | [`files.json`](../fixtures/acm-1918/files.json) |
 | American McGee's Alice 1.0 | [README](../fixtures/american-mcgees-alice/README.md) | [`garden1.plan.json`](../fixtures/american-mcgees-alice/garden1.plan.json) | [`toadforce.conf`](../fixtures/american-mcgees-alice/toadforce.conf) | [`files.json`](../fixtures/american-mcgees-alice/files.json) |
 | Civilization II: Multiplayer Gold Edition 1.0 | [README](../fixtures/civilization-2-multiplayer-gold/README.md) | [`indeo.plan.json`](../fixtures/civilization-2-multiplayer-gold/indeo.plan.json), [`intro.plan.json`](../fixtures/civilization-2-multiplayer-gold/intro.plan.json), [`setup.plan.json`](../fixtures/civilization-2-multiplayer-gold/setup.plan.json) | [`voodoo3.conf`](../fixtures/civilization-2-multiplayer-gold/voodoo3.conf) | [`files.json`](../fixtures/civilization-2-multiplayer-gold/files.json) |
+| Cyberswine | [README](../fixtures/cyberswine/README.md) | [`intro.plan.json`](../fixtures/cyberswine/intro.plan.json) | [`voodoo3.conf`](../fixtures/cyberswine/voodoo3.conf) | [`files.json`](../fixtures/cyberswine/files.json) |
 | Enemy Infestation (CD) | [README](../fixtures/enemy-infestation/README.md) | [`setup.plan.json`](../fixtures/enemy-infestation/setup.plan.json) | [`voodoo3.conf`](../fixtures/enemy-infestation/voodoo3.conf) | [`files.json`](../fixtures/enemy-infestation/files.json) |
 | Giants: Citizen Kabuto 1.4 | [README](../fixtures/giants-citizen-kabuto/README.md) | [`beach-inland.plan.json`](../fixtures/giants-citizen-kabuto/beach-inland.plan.json) | [`toadforce.conf`](../fixtures/giants-citizen-kabuto/toadforce.conf), [`voodoo3.conf`](../fixtures/giants-citizen-kabuto/voodoo3.conf) | [`files.json`](../fixtures/giants-citizen-kabuto/files.json) |
 | GLQuake 0.95 | [README](../fixtures/glquake/README.md) | [`timedemo.plan.json`](../fixtures/glquake/timedemo.plan.json) | [`toadforce.conf`](../fixtures/glquake/toadforce.conf) | [`files.json`](../fixtures/glquake/files.json) |

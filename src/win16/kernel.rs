@@ -1543,8 +1543,22 @@ fn get_module_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(1)
 }
 
+/// The ordinal that a name such as "#6" gives: # and only decimal
+/// digits, modulo 65536. Windows 98 was measured to do this
+/// (tests/win16/data/get-proc-address). Windows 3.1 wasn't, but Carmen
+/// Sandiego USA's version for it uses such names.
+fn ordinal_in_name(name: &str) -> Option<u16> {
+    let digits = name.strip_prefix('#')?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(digits.bytes().fold(0u16, |n, b| {
+        n.wrapping_mul(10).wrapping_add(u16::from(b - b'0'))
+    }))
+}
+
 /// GetProcAddress(module, name or ordinal): the entry point's 16:16
-/// address, or 0.
+/// address, or 0. A name can give the ordinal too (`ordinal_in_name`).
 fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let module = if args[0] == 0 {
         super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].module)
@@ -1555,7 +1569,7 @@ fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(args[1] as u16)
     } else {
         let name = super::string(cpu, args[1]);
-        module::ordinal_of(cpu, module, &name)
+        ordinal_in_name(&name).or_else(|| module::ordinal_of(cpu, module, &name))
     };
     Some(ordinal.map_or(0, |o| module::entry_point(cpu, module, o)))
 }
