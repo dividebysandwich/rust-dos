@@ -456,6 +456,7 @@ fn separate_texture_memory_does_not_wait() {
         held: 0,
         setup: &|v| {
             add_on(v, 150);
+            set(v, FBI_INIT3, 0x001E_4000);
             set(v, T_LOD, 0);
             set(v, TEX_BASE_ADDR, 0);
             set(v, TEXTURE_MODE, DECAL);
