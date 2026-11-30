@@ -2137,22 +2137,44 @@ fn pages(cpu: &Cpu, lin: u32, len: u64, write: bool) -> impl Iterator<Item = Opt
     })
 }
 
-/// The RAM of the GDT, the LDT and the task state segment in protected
-/// mode (none outside it), up to their limits. A load of a segment
-/// register, a far call and the like read it, and iced doesn't give the
-/// addresses. Limits that take in more than the tables may end proofs
-/// that needn't end.
+/// The RAM of the GDT, the IDT, the LDT and the task state segment in
+/// protected mode (none outside it), up to their limits. A load of a
+/// segment register, a far call, an interrupt and the like read it, and
+/// iced doesn't give the addresses. Limits that take in more than the
+/// tables may end proofs that needn't end.
 fn system_tables(cpu: &Cpu) -> impl Iterator<Item = Access> {
-    // (Selectors reach 64K of a table. 80h is the present bit: without it
-    // there is no LDT or TSS.)
-    let system = [&cpu.ldtr, &cpu.tr]
+    // (Selectors reach 64K of the GDT and the LDT, and the IDT has 256
+    // gates. The I/O bitmap starts in the TSS's first 64K, and its last
+    // two bytes read are those of port FFFFh. 80h is the present bit:
+    // without it there is no LDT or TSS.)
+    let system = [(&cpu.ldtr, 0xFFFF), (&cpu.tr, 0xFFFF + 0x2000)]
         .into_iter()
-        .filter(|s| s.attr & 0x80 != 0)
-        .map(|s| (s.base, s.limit.min(0xFFFF)));
-    std::iter::once((cpu.gdtr.base, cpu.gdtr.limit as u32))
+        .filter(|(s, _)| s.attr & 0x80 != 0)
+        .map(|(s, reach)| (s.base, s.limit.min(reach)));
+    let tables = [
+        (cpu.gdtr.base, cpu.gdtr.limit as u32),
+        (cpu.idtr.base, cpu.idtr.limit.min(0x7FF) as u32),
+    ];
+    tables
+        .into_iter()
         .chain(system)
         .filter(move |_| cpu.pe())
         .flat_map(move |(base, limit)| present(cpu, base, limit as u64 + 1, false))
+}
+
+/// What `system_tables` finds the tables by: the mode, the translation of
+/// addresses (but for what the page tables hold), and the registers.
+type TablesKey = ([u32; 4], [crate::cpu::DescTable; 2], [crate::cpu::SegCache; 2]);
+
+/// The key of `system_tables` now.
+fn tables_key(cpu: &Cpu) -> TablesKey {
+    use crate::cpu::{CR0_PE, CR0_PG, CR4_PSE};
+    let mode = cpu.cr0 & (CR0_PE | CR0_PG);
+    (
+        [mode, cpu.cr3, cpu.cr4 & CR4_PSE, cpu.bus.a20_mask()],
+        [cpu.gdtr, cpu.idtr],
+        [cpu.ldtr, cpu.tr],
+    )
 }
 
 /// Whether `instr` may reach RAM elsewhere than at the addresses iced

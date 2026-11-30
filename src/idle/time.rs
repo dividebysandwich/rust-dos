@@ -28,10 +28,10 @@
 //! additions, subtractions and comparisons. Anything else done with a value
 //! that follows the time (a multiply, a mask, an address computed from it)
 //! ends the proof, as does a read of any port but the latched count, or
-//! such a value in a descriptor table or the task state segment
-//! (`system_tables`). Flags that follow the time may be saved with PUSHF
-//! and taken back with POPF, as VTD saves its caller's around the read
-//! (`FlagByte`).
+//! such a value in the bytes of an instruction that runs, in a descriptor
+//! table (the IDT is one) or in the task state segment (`system_tables`).
+//! Flags that follow the time may be saved with PUSHF and taken back with
+//! POPF, as VTD saves its caller's around the read (`FlagByte`).
 //!
 //! **The skip.** The passes after the second read the counts channel 0 will
 //! have when they latch it, which are known up to the next timer event, and
@@ -464,8 +464,9 @@ pub(super) fn settle(cpu: &mut Cpu) {
             }
         }
         s.opaque = (s.opaque & !pending.written) | pending.opaque;
-        // Any instruction that uses a selector may read the tables, so
-        // nothing in them may follow the time. They may have moved, too.
+        // Any instruction that uses a selector or goes through a gate may
+        // read the tables, so nothing in them may follow the time. They
+        // may have moved, too.
         if (!s.mem.is_empty() || !s.flag_mem.is_empty())
             && system_tables(cpu).any(|table| s.follows_any(table))
         {
@@ -964,6 +965,15 @@ fn kept_flags(cpu: &Cpu, instr: &Instruction) -> u32 {
 /// be settled once it has run; or why the proof can't follow it.
 fn look(cpu: &mut Cpu, t: &mut TimeProof) -> Result<Pending, &'static str> {
     let instr = decode(cpu).ok_or("time code")?;
+    // The instruction's own bytes, which may hold a constant the loop
+    // patches.
+    if !t.shadow.mem.is_empty() || !t.shadow.flag_mem.is_empty() {
+        let lin = cpu.seg_cache(Seg::CS).base.wrapping_add(cpu.eip());
+        let code = present(cpu, lin, instr.len() as u64, false);
+        if code.into_iter().any(|a| t.shadow.follows_any(a)) {
+            return Err("time code");
+        }
+    }
     if reaches_elsewhere(cpu, &instr) {
         return Err("time address");
     }
