@@ -1,95 +1,138 @@
-"""analyse.py RUN: V3Z.TXT's cases against reg.log's triangles, as RULES.md
-says. Written before any run. It prints every case's registers, what
-differs from bias 0's, and the controls. It doesn't name an outcome.
-Exits 1 if a marker is missing or repeated, a call failed, or orders A
-and B differ.
+"""analyse.py RUN: the checks of RULES.md for v3z.c's run, except control 1
+(control1.py has that one). It prints each case's registers, what differs
+from bias 0's, and what Z's and W's levels follow. W's aren't in the
+result, because its W is NaN (RULES-W.md). The first version was written
+before any run. Every check but those of the markers, the cases' calls
+and orders A and B was added after the results (README.md). Exits 1 if a
+check fails, and says which.
 """
-import re
-import struct
+
+import os
 import sys
+from fractions import Fraction
 
-run = sys.argv[1]
-bad = 0
-cases = []
-for line in open(run + "/V3Z.TXT", encoding="latin-1"):
-    line = line.strip()
-    if line.startswith("case "):
-        c = dict(re.findall(r"(\w+)=(\S+)", line))
-        c["n"] = int(line.split()[1])
-        cases.append(c)
-    else:
-        print(line)
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import records as R  # noqa: E402
 
-
-def f(h):
-    return struct.unpack(">f", bytes.fromhex(h))[0]
-
-
-found, setup, last, total = {}, None, "", 0
-for line in open(run + "/reg.log"):
-    if line.startswith("S "):
-        setup = line.strip()
-        continue
-    total += 1
-    t = dict(re.findall(r"(\w+)=(\S+)", line))
-    t["S"], setup = setup, None
-    rgb = [int(x) >> 12 for x in t["rgb"].split(",")]
-    if all(0 <= x < 256 for x in rgb):
-        found.setdefault("%02X%02X%02X" % tuple(rgb), []).append(t)
-print(f"== {len(cases)} cases, {total} triangles in the log")
-
-KEYS = ("fbz", "za", "z", "w")
 OTHER = ("path", "alpha", "fog", "setup", "drgb")
-base, seen = {}, {}
-rows = []
-for c in cases:
-    group = (c["mode"], c["order"], c["set"], c["depth"])
-    if any(int(c[k], 16) & 0x80000000 for k in ("set_hr", "get_hr", "draw_hr")):
-        print("CALL FAILED, no result:", c)
-        bad = 1
-        continue
-    hits = found.get(c["marker"], [])
-    if len(hits) != 1:
-        print(f"MARKER {c['marker']} of case {c['n']}: {len(hits)} triangles")
-        bad = 1
-        continue
-    t = hits[0]
-    v = {k: t[k] for k in KEYS}
-    v["vertices"] = ()
-    if t["S"]:
-        v["vertices"] = tuple(re.findall(r" z=(\S+) wb=(\S+)", t["S"]))
-    rows.append((group, c, t, v))
-    if int(c["bias"], 16) == 0:
-        base.setdefault(group, v)
+# The documented values that were tried. The others are judged apart.
+IN_RANGE = (0, 1, 2, 8, 16)
 
-for group, c, t, v in rows:
-    b = base.get(group)
-    fbz, za = int(t["fbz"], 16), int(t["za"], 16)
-    level = (za & 0xFFFF) - (0x10000 if za & 0x8000 else 0)
-    diff = "no bias 0 to compare with" if b is None else \
-        ",".join(k for k in v if v[k] != b[k]) or "same as bias 0"
-    print(f"{' '.join(group)} bias={int(c['bias'], 16):X} read={int(c['read'], 16):X} "
-          f"fbz={fbz:08X} (W={fbz >> 3 & 1} depth={fbz >> 4 & 1} func={fbz >> 5 & 7} "
-          f"write={fbz >> 10 & 1} BIAS={fbz >> 16 & 1} source={fbz >> 20 & 1} "
-          f"float_z={fbz >> 21 & 1}) level={level} za={za:08X} z={t['z']} w={t['w']} "
-          f"vertices={[(f(z), f(w)) for z, w in v['vertices']]} [{diff}]")
 
-print("== CONTROL 2, orders A and B")
-for group, c, t, v in rows:
-    if group[1] == "outside":
-        continue
-    key = (group[0], group[2], group[3], c["bias"])
-    if key in seen and seen[key] != v:
-        print("DIFFERENT:", key, seen[key], v)
-        bad = 1
-    seen.setdefault(key, v)
-print(len(seen), "pairs compared")
+def group_of(c):
+    return c["mode"], c["order"], c["set"], c["depth"]
 
-print("== other registers, every value with its groups")
-for k in OTHER:
-    values = {}
-    for group, c, t, v in rows:
-        values.setdefault(t[k], set()).add((group[0], group[2]))
-    for value, groups in values.items():
-        print(k, value, sorted(groups))
-sys.exit(bad)
+
+def compared(t):
+    """The registers that RULES.md compares."""
+    return {"fbz": t["fbz"], "za": t["za"], "z": t["z"], "w": t["w"],
+            "vertices": tuple(v[:2] for v in t["S"])}
+
+
+def bases(rows):
+    """Each group's first bias 0 triangle."""
+    out = {}
+    for c, t in rows:
+        if int(c["bias"], 16) == 0:
+            out.setdefault(group_of(c), t)
+    return out
+
+
+def analyse(run, expected):
+    """What RULES.md asks of the first two programs. Returns V3Z.TXT's
+    lines, (case, triangle) for each case, and what's wrong."""
+    lines, rows, bad = R.read_run(run, R.FIELDS, expected)
+    for line in lines:
+        if not line.startswith("case "):
+            print(line)
+    drivers = [x for x in lines if x.startswith("driver=")]
+    if len(drivers) != 1 or " version=4.11.1.1151 " not in drivers[0]:
+        bad.append("the driver isn't version 4.11.1.1151")
+
+    base = bases(rows)
+    for c, t in rows:
+        v = compared(t)
+        b = base.get(group_of(c))
+        diff = "no bias 0 to compare with" if b is None else \
+            ",".join(k for k in v if v[k] != compared(b)[k]) or "same as bias 0"
+        fbz = int(t["fbz"], 16)
+        print(f"{' '.join(group_of(c))} bias={int(c['bias'], 16):X} read={int(c['read'], 16):X} "
+              f"fbz={fbz:08X} (W={fbz >> 3 & 1} depth={fbz >> 4 & 1} func={fbz >> 5 & 7} "
+              f"write={fbz >> 10 & 1} BIAS={fbz >> 16 & 1} source={fbz >> 20 & 1} "
+              f"float_z={fbz >> 21 & 1}) level={R.level(t)} za={t['za']} z={t['z']} w={t['w']} "
+              f"vertices={[(R.f32(z), R.f32(w)) for z, w in v['vertices']]} [{diff}]")
+        if R.fbz_bit(t, 3) != (c["mode"] == "W"):
+            bad.append(f"case {c['n']}: fbzMode bit 3 doesn't match the mode")
+
+    print("== CONTROL 2, orders A and B")
+    seen = {"A": {}, "B": {}}
+    for c, t in rows:
+        if c["order"] in seen:
+            seen[c["order"]][c["mode"], c["set"], c["depth"], c["bias"]] = compared(t)
+    for key in sorted(seen["A"].keys() | seen["B"].keys()):
+        a, b = seen["A"].get(key), seen["B"].get(key)
+        if a is None or b is None:
+            bad.append(f"control 2: {key} isn't there in both orders")
+        elif a != b:
+            bad.append(f"control 2: {key} differs: {a} and {b}")
+    print(len(seen["A"].keys() & seen["B"].keys()), "pairs compared")
+
+    print("== other registers, every value with its groups")
+    for k in OTHER:
+        values = {}
+        for c, t in rows:
+            values.setdefault(t[k], set()).add((c["mode"], c["set"]))
+        for value, groups in values.items():
+            print(k, value, sorted(groups))
+    return lines, rows, bad
+
+
+def linear(rows):
+    """RULES.md's outcome 1. Returns every k, and why it isn't met."""
+    ks, why = set(), []
+    base = bases(rows)
+    for c, t in rows:
+        name, bias, level = f"case {c['n']}", int(c["bias"], 16), R.level(t)
+        on = R.fbz_bit(t, 16)
+        if R.fbz_bit(t, 20):
+            why.append(f"{name}: fbzMode bit 20 is on")
+        if bias:
+            ks.add(Fraction(-level, bias))
+            if not on:
+                why.append(f"{name}: fbzMode bit 16 is off")
+        elif on and level:
+            why.append(f"{name}: ZBIAS 0 has the level {level}")
+        b = base.get(group_of(c))
+        if b is None:
+            why.append(f"{name}: no bias 0 to compare with")
+            continue
+        changed = [k for k in ("z", "w", "vertices") if compared(t)[k] != compared(b)[k]]
+        if changed:
+            why.append(f"{name}: these differ from bias 0's: {changed}")
+    if len(ks) != 1 or ks == {0}:
+        why.append("there isn't one k")
+    return sorted(ks), why
+
+
+def main():
+    lines, rows, bad = analyse(sys.argv[1], R.FIRST)
+    print("== OUTCOME 1 (LINEAR), ZBIAS 0, 1, 2, 8 and 16")
+    for mode in "ZW":
+        ks, why = linear([(c, t) for c, t in rows if c["mode"] == mode and c["order"] in ("A", "B")
+                          and int(c["bias"], 16) in IN_RANGE])
+        print(f"by {mode}: k is {' and '.join(map(str, ks)) or 'not there'};", why or "it's met")
+        if mode == "Z":
+            bad += [f"by Z: {x}" for x in why]
+        else:
+            print("W's outcome isn't used: its W is NaN (RULES-W.md).")
+    print("== judged apart, or only recorded")
+    for c, t in rows:
+        bias = int(c["bias"], 16)
+        if bias and (bias not in IN_RANGE or c["read"] != c["bias"]):
+            print(*group_of(c), f"bias={bias:X} read={int(c['read'], 16):X} level={R.level(t)}")
+    R.finish(bad)
+
+
+if __name__ == "__main__":
+    main()
