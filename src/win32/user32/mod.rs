@@ -593,8 +593,8 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
     state.timers.retain(|t| !tids.contains(&t.tid));
     // The senders that wait for these threads get their replies while the
     // queues are still there. The thread of a Win16 task that ends by
-    // itself ends after this. The other threads have already ended and
-    // answered.
+    // itself ends after this, unless it is the last task. The other
+    // threads, and the last task's, have already ended and answered.
     for &tid in tids {
         message::thread_ended(&mut cpu.bus.win32, tid);
     }

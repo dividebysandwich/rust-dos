@@ -2560,14 +2560,18 @@ pub fn get_dlg_ctrl_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Send the dialog's control `id` a message, from a function's handler,
 /// which returns what the window procedure returns, or 0 without the
 /// control. Sent to another thread's control, the function runs again
-/// when the reply comes. The control can be gone then (0 here), and
-/// SendMessageA still has to take the reply.
+/// when the reply comes. The control can be gone then, and the id can
+/// find one of this thread's own controls, which would get the message
+/// as a new one while the reply stayed behind. So the control isn't
+/// looked for again: without a window (0), SendMessageA takes the reply.
 fn send_to_item(cpu: &mut Cpu, dlg: u32, id: u32, [msg, wp, lp]: [u32; 3]) -> Option<u32> {
-    let item = dlg_item(user(cpu), dlg, id);
-    if item == 0 && !super::message::waiting_for_reply(cpu) {
-        return Some(0);
+    if super::message::waiting_for_reply(cpu) {
+        return super::message::send_message(cpu, &[0, msg, wp, lp]);
     }
-    super::message::send_message(cpu, &[item, msg, wp, lp])
+    match dlg_item(user(cpu), dlg, id) {
+        0 => Some(0),
+        item => super::message::send_message(cpu, &[item, msg, wp, lp]),
+    }
 }
 
 /// SetDlgItemTextA(hwnd, id, text): WM_SETTEXT.

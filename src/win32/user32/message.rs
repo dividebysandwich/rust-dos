@@ -727,10 +727,10 @@ fn resume_wait(
 
 /// The thread `tid` ended, or its queue is about to go
 /// (`forget_windows`), which comes first when a Win16 task ends by
-/// itself: the messages other threads sent it and wait for the reply of
-/// get 0, so that they don't wait for ever, those it was handling as
-/// well as those it hadn't taken. They leave the queue, so a second call
-/// doesn't answer them again.
+/// itself and isn't the last one: the messages other threads sent it and
+/// wait for the reply of get 0, so that they don't wait for ever, those
+/// it was handling as well as those it hadn't taken. They leave the
+/// queue, so a second call doesn't answer them again.
 pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
     let state = &mut win32.user;
     let Some(q) = state.queues.iter_mut().find(|q| q.tid == tid) else {
