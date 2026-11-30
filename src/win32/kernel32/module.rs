@@ -23,8 +23,8 @@ use super::{
 use crate::cpu::Cpu;
 use crate::win32::call::{self, Call, DLL_NOTIFIED, RESOURCE_ENUMERATED};
 use crate::win32::loader::{
-    self, ATTACHED, ERROR_DLL_INIT_FAILED, LOAD_WITH_ALTERED_SEARCH_PATH, Loader, NO_THREAD_CALLS,
-    Wanted,
+    self, ATTACHED, DETACHED, ERROR_DLL_INIT_FAILED, LOAD_WITH_ALTERED_SEARCH_PATH, Loader,
+    NO_THREAD_CALLS, Wanted,
 };
 use crate::win32::{process, running, thread, with_process};
 
@@ -97,6 +97,7 @@ fn run_chain(cpu: &mut Cpu, resume: (u32, u32), mut data: Vec<u32>) {
         // it again doesn't tell it a second time.
         if reason == DLL_PROCESS_DETACH {
             module.flags &= !ATTACHED;
+            module.flags |= DETACHED;
         }
         let (entry, reserved) = (module.entry, data[RESERVED]);
         if !call::call(

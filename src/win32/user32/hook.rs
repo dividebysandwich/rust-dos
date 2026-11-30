@@ -31,9 +31,9 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
-use crate::win32::Process;
-use crate::win32::loader::{ATTACHED, LOAD_WITH_ALTERED_SEARCH_PATH, UNRESOLVED};
+use crate::win32::loader::{ATTACHED, DETACHED, LOAD_WITH_ALTERED_SEARCH_PATH, UNRESOLVED};
 use crate::win32::task::{self, Next, Task};
+use crate::win32::{Process, stubs};
 
 pub const WH_MSGFILTER: i32 = -1;
 pub const WH_JOURNALRECORD: i32 = 0;
@@ -306,8 +306,8 @@ fn hook(cpu: &Cpu, handle: u32) -> Option<Hook> {
 
 /// Whether a hook whose procedure is in the file `path` can be called in
 /// the running process's module at `base`. The module is that file,
-/// whichever of its long and short names each was loaded by, it is
-/// `ready`, and the process isn't letting go of it.
+/// whichever of its long and short names each was loaded by, and it is
+/// `ready`.
 ///
 /// LoadLibrary gives a DLL loaded already at once, though its entry point
 /// still runs. A DLL whose entry point fails isn't loaded, so a reference
@@ -322,36 +322,52 @@ fn usable(cpu: &Cpu, base: u32, path: &str) -> bool {
     let Some(process) = crate::win32::running(cpu) else {
         return false;
     };
-    if process.unloading.iter().flatten().any(|&b| b == base) {
-        return false;
-    }
     let short = |p: &str| crate::win32::kernel32::path::short_path(cpu, p);
     let module = process.modules.iter().find(|m| m.base == base);
     module.is_some_and(|m| short(&m.path).eq_ignore_ascii_case(&short(path)))
         && ready(process, base, &mut Vec::new())
 }
 
-/// Whether the entry point of the module at `base` has returned TRUE to
-/// DLL_PROCESS_ATTACH and hasn't been called with DLL_PROCESS_DETACH
-/// since. A module without one is ready when those it imports from are:
-/// the load that maps it runs the entry points of those it maps as well,
-/// and fails if one of them does. A module loaded without its imports
-/// (DONT_RESOLVE_DLL_REFERENCES) is never ready: they aren't bound, and
-/// its entry point isn't called. `seen` has the modules looked at
-/// already, as modules can import from each other.
+/// Whether code in the module at `base` can be called. No FreeLibrary
+/// under way may have let go of it, and its entry point, if it has one,
+/// must have returned TRUE to DLL_PROCESS_ATTACH.
+///
+/// A DLL told that it goes (DLL_PROCESS_DETACH) stays if a load takes it
+/// again meanwhile. Its entry point isn't called again for that, and the
+/// DLLs it imports from have lost its references. It is ready once that
+/// FreeLibrary is done, if those DLLs are ready. While the process ends,
+/// a DLL that was told so isn't ready.
+///
+/// A module without an entry point is ready when those it imports from
+/// are: the load that maps it runs the entry points of those it maps as
+/// well, and fails if one of them does. A built-in DLL that has gone
+/// counts as ready: its functions go on working (`loader::unmap`).
+///
+/// A module loaded without its imports (DONT_RESOLVE_DLL_REFERENCES) is
+/// never ready: they aren't bound, and its entry point wasn't called.
+/// What Windows does in these cases isn't known. `seen` has the modules
+/// looked at already, as modules can import from each other.
 fn ready(process: &Process, base: u32, seen: &mut Vec<u32>) -> bool {
     if seen.contains(&base) {
         return true;
     }
     seen.push(base);
-    let Some(module) = process.modules.iter().find(|m| m.base == base) else {
+    if process.unloading.iter().flatten().any(|&b| b == base) {
         return false;
+    }
+    let Some(module) = process.modules.iter().find(|m| m.base == base) else {
+        return stubs::DLLS.iter().any(|dll| dll.base == base);
     };
     if module.flags & UNRESOLVED != 0 {
         return false;
     }
     if module.entry != 0 {
-        return module.flags & ATTACHED != 0;
+        if module.flags & ATTACHED != 0 {
+            return true;
+        }
+        if module.flags & DETACHED == 0 || process.exiting {
+            return false;
+        }
     }
     module.deps.iter().all(|&dep| ready(process, dep, seen))
 }
