@@ -861,6 +861,9 @@ static APIS: &[Api] = &[
     ),
     // VxD handles: VWIN32's DOS calls (Prince of Persia 3D).
     stdcall("DeviceIoControl", 218, 8, device::device_io_control),
+    // Where the 32-bit target of a 16-bit to 32-bit flat thunk returns
+    // to (src/win16/flat.rs).
+    stdcall("Win16Back", 0, 0, crate::win16::flat::win16_back),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

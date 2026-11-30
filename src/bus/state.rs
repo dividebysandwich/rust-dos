@@ -30,7 +30,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 123;
+const WIN32_VERSION: u16 = 126;
 /// The W32 versions this rust-dos loads: its own, and those an older one
 /// saved. 71's keeps only the names of the font files a program added
 /// (`gdi32::fnt::AddedFile`), 71's and 72's not the desktop's own size
@@ -104,10 +104,12 @@ const WIN32_VERSION: u16 = 123;
 /// 119's no OLE standard font or picture objects
 /// (`oleaut32::font::FONTS_SAVED`), 71's to 120's no devices of 16-bit
 /// MCI drivers (`winmm::mci::DRIVERS16_SAVED`), 71's to 121's not the
-/// palettes the codecs were given (`vfw::PALETTES_SAVED`), and 71's to
+/// palettes the codecs were given (`vfw::PALETTES_SAVED`), 71's to
 /// 122's not the DLLs of other processes' hooks
-/// (`user32::hook::MODULES_SAVED`).
-const WIN32_LOADS: [u16; 53] = [
+/// (`user32::hook::MODULES_SAVED`), and 71's to 123's no calls of 32-bit
+/// code by 16-bit code under way and no selectors based at a Win32
+/// process's memory (`win16::flat::SL_SAVED`).
+const WIN32_LOADS: [u16; 54] = [
     71,
     72,
     73,
@@ -160,6 +162,7 @@ const WIN32_LOADS: [u16; 53] = [
     120,
     121,
     122,
+    123,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1332,6 +1335,7 @@ mod tests {
         (121, 0xE067_B2D5_B323_BD88), // the devices of 16-bit MCI drivers
         (122, 0xAC79_2A5F_CE04_B040), // the palettes the codecs were given
         (123, 0xAD89_D46B_367C_EF87), // the DLLs of other processes' hooks
+        (126, 0xFE96_9426_9A66_C0A6), // 16-bit code's calls of 32-bit code, selectors' windows
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
