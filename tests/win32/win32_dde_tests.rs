@@ -20,8 +20,10 @@ use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos_pe::{self as pe, Builder, Imp};
+use std::cell::Cell;
 use std::fs;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 const BASE: u32 = 0x40_0000;
 
@@ -35,6 +37,8 @@ const WM_DDE_EXECUTE: i32 = 0x3E8;
 const WM_READY: i32 = 0x8000;
 /// C.EXE to T.EXE: it is done with the data.
 const WM_DONE: i32 = 0x8001;
+/// T.EXE to C.EXE: go on, with what the test needs in lParam.
+const WM_GO: i32 = 0x8002;
 
 const GMEM_MOVEABLE: i32 = 0x0002;
 const GMEM_ZEROINIT: i32 = 0x0040;
@@ -73,8 +77,20 @@ const PACKED: u32 = 0xE0;
 /// UnpackDDElParam's outputs.
 const LOW: u32 = 0xE4;
 const HIGH: u32 = 0xE8;
-/// The lParam of a message looked at but not taken.
+/// The lParam of a message looked at but not taken, or taken first.
 const PEEKED: u32 = 0xEC;
+/// The high word of an ACK's lParam.
+const WORD: u32 = 0xF0;
+/// Not 0 once a check failed in a loop, and the loop's counters.
+const BAD: u32 = 0xF4;
+const LEFT: u32 = 0xF8;
+const BATCHES: u32 = 0xFC;
+/// The handles of two EXECUTEs: T.EXE's own, or in C.EXE the second one.
+const COMMANDS_1: u32 = 0x100;
+const COMMANDS_2: u32 = 0x104;
+/// What T.EXE logs when the messages wait, and before it goes on.
+const WAITS: u32 = 0x110;
+const GOES_ON: u32 = 0x120;
 
 const KERNEL32: &[&str] = &[
     "ExitProcess",
@@ -88,10 +104,13 @@ const KERNEL32: &[&str] = &[
     "GlobalLock",
     "GlobalSize",
     "GlobalUnlock",
+    "OutputDebugStringA",
 ];
 const USER32: &[&str] = &[
     "CreateWindowExA",
+    "DestroyWindow",
     "FindWindowA",
+    "FreeDDElParam",
     "GetMessageA",
     "PeekMessageA",
     "PostMessageA",
@@ -146,13 +165,15 @@ fn call(a: &mut CodeAssembler, l: &Layout, name: &str, args: &[Arg]) -> Result<(
 /// A program with the imports above and the code `f` makes. EBX is 0 at
 /// the start, and the code keeps its checks' bits there.
 fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>) -> Vec<u8> {
-    let mut data = vec![0u8; 0x100];
-    let texts: [(u32, &[u8]); 5] = [
+    let mut data = vec![0u8; 0x130];
+    let texts: [(u32, &[u8]); 7] = [
         (CHILD, b"C.EXE"),
         (STATIC, b"STATIC"),
         (PARENT_TITLE, b"DdeT"),
         (CHILD_TITLE, b"DdeC"),
         (ITEM, b"DdeItem"),
+        (WAITS, b"DdeWaits"),
+        (GOES_ON, b"DdeGoesOn"),
     ];
     for (at, text) in texts {
         data[at as usize..at as usize + text.len()].copy_from_slice(text);
@@ -193,6 +214,11 @@ fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>)
 /// Run T.EXE, with `child` as C.EXE if there is one, to its end: its
 /// exit code.
 fn run(test: &str, parent: Vec<u8>, child: Option<Vec<u8>>) -> u8 {
+    run_to_end(test, &mut machine(test, parent, child))
+}
+
+/// A machine that starts T.EXE, with `child` as C.EXE if there is one.
+fn machine(test: &str, parent: Vec<u8>, child: Option<Vec<u8>>) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_dde").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
@@ -205,9 +231,15 @@ fn run(test: &str, parent: Vec<u8>, child: Option<Vec<u8>>) -> u8 {
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
+    cpu
+}
+
+/// Run T.EXE to its end, for at most 100 million instructions: its exit
+/// code.
+fn run_to_end(test: &str, cpu: &mut Cpu) -> u8 {
     for _ in 0..1000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
-        if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+        if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
             return cpu.errorlevel;
         }
     }
@@ -390,9 +422,19 @@ fn meet_parent(a: &mut CodeAssembler, l: &Layout) -> Result<(), IcedError> {
     post(a, l, WM_READY, Arg::I(0))
 }
 
-/// Wait until C.EXE ends.
+/// Wait until C.EXE ends. Bit 7 is set if the wait gives something else
+/// than 0, so nothing shows that C.EXE ended. Without that bit, a C.EXE
+/// that still runs could pass a test that expects 3: the low byte of its
+/// exit code is 3 then (STILL_ACTIVE, 103h).
 fn wait_for_child(a: &mut CodeAssembler, l: &Layout) -> Result<(), IcedError> {
-    call(a, l, "WaitForSingleObject", &[Arg::Val(PROCESS), Arg::I(-1)])
+    let args = [Arg::Val(PROCESS), Arg::I(-1)];
+    call(a, l, "WaitForSingleObject", &args)?;
+    let mut ended = a.create_label();
+    a.test(eax, eax)?;
+    a.jz(ended)?;
+    a.or(ebx, 0x80)?;
+    a.set_label(&mut ended)?;
+    a.nop()
 }
 
 /// T.EXE's end: both programs' bits, once C.EXE ended.
@@ -416,6 +458,27 @@ fn pack_block(a: &mut CodeAssembler, l: &Layout, msg: i32) -> Result<(), IcedErr
     let args = [Arg::I(msg), Arg::Val(BLOCK), Arg::Val(ATOM)];
     call(a, l, "PackDDElParam", &args)?;
     a.mov(dword_ptr(l.at(PACKED)), eax)
+}
+
+/// Pack an ACK with the status 8000h and the handle at `handle`, and
+/// post it.
+fn post_ack(a: &mut CodeAssembler, l: &Layout, handle: u32) -> Result<(), IcedError> {
+    let pack = [Arg::I(WM_DDE_ACK), Arg::I(0x8000), Arg::Val(handle)];
+    call(a, l, "PackDDElParam", &pack)?;
+    a.mov(dword_ptr(l.at(PACKED)), eax)?;
+    post(a, l, WM_DDE_ACK, Arg::Val(PACKED))
+}
+
+/// Copy the dword at `from` to `to`.
+fn copy(a: &mut CodeAssembler, l: &Layout, from: u32, to: u32) -> Result<(), IcedError> {
+    a.mov(eax, dword_ptr(l.at(from)))?;
+    a.mov(dword_ptr(l.at(to)), eax)
+}
+
+/// Allocate `size` zeroed bytes, for the reason read_data gives.
+fn make_room(a: &mut CodeAssembler, l: &Layout, size: i32) -> Result<(), IcedError> {
+    let room = [Arg::I(GMEM_ZEROINIT), Arg::I(size)];
+    call(a, l, "GlobalAlloc", &room)
 }
 
 /// Take `msg` and unpack it, with the item's atom and a block filled
@@ -482,6 +545,8 @@ fn send_data(test: &str, msg: i32, flags: i32, write_after_pack: bool) -> u8 {
 
 #[test]
 fn dde_data_reaches_another_process_as_a_block_of_its_own() {
+    // ADVISE and DATA weren't measured without GMEM_DDESHARE, only POKE:
+    // that they arrive the same way is our own rule.
     let mut results = Vec::new();
     for (name, msg) in [
         ("poke", WM_DDE_POKE),
@@ -511,12 +576,14 @@ fn dde_data_written_after_it_is_packed_reaches_another_process() {
 
 #[test]
 fn dde_data_outlives_the_process_that_posted_it() {
-    // C.EXE posts its data and ends before T.EXE takes the message.
+    // C.EXE posts its data and ends before T.EXE takes the message: the
+    // first wait shows that it had ended. Its exit code is 0, and a page
+    // fault in it makes T.EXE's FFh.
     let parent = program(|a, l| {
         start_child(a, l)?;
         wait_for_child(a, l)?;
         read_data(a, l, WM_DDE_POKE, FIRST)?;
-        finish(a, l)
+        finish_with_child(a, l)
     });
     let child = program(|a, l| {
         find_parent(a, l)?;
@@ -555,7 +622,7 @@ fn dde_commands_reach_another_process_and_their_handle_comes_back() {
     let child = program(|a, l| {
         meet_parent(a, l)?;
         // Bit 0: looking at the message twice and then taking it gives
-        // one handle.
+        // one handle. This wasn't measured: it's our own rule.
         let mut wait = a.create_label();
         let mut there = a.create_label();
         let peek = [
@@ -740,4 +807,524 @@ fn dde_data_can_be_packed_with_no_block() {
         finish(a, l)
     });
     assert_eq!(run("no_block", code, None), 7);
+}
+
+/// Unpack the message `msg` taken last: go to `failed` unless it has the
+/// item's atom. Its handle is at LOW.
+fn unpack_data(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    msg: i32,
+    failed: CodeLabel,
+) -> Result<(), IcedError> {
+    let args = [
+        Arg::I(msg),
+        Arg::Val(MSG_LPARAM),
+        Arg::At(LOW),
+        Arg::At(HIGH),
+    ];
+    call(a, l, "UnpackDDElParam", &args)?;
+    check_eax(a, l, Arg::I(1), failed)?;
+    a.mov(eax, dword_ptr(l.at(HIGH)))?;
+    check_eax(a, l, Arg::Val(ATOM), failed)
+}
+
+#[test]
+fn dde_data_freed_before_it_is_posted_is_not_read() {
+    // Our own rule, as this wasn't measured: if the sender frees its
+    // block between PackDDElParam and PostMessage, the message has no
+    // data. Bit 0: C.EXE can't unpack it. Bit 1: T.EXE could free its
+    // block and post the message.
+    let parent = program(|a, l| {
+        add_item(a, l)?;
+        start_child(a, l)?;
+        meet_child(a, l)?;
+        make_block(a, l, GMEM_MOVEABLE | GMEM_DDESHARE)?;
+        pack_block(a, l, WM_DDE_POKE)?;
+        call(a, l, "GlobalFree", &[Arg::Val(BLOCK)])?;
+        a.mov(esi, eax)?;
+        post(a, l, WM_DDE_POKE, Arg::Val(PACKED))?;
+        let failed = a.create_label();
+        check_eax(a, l, Arg::I(1), failed)?;
+        a.test(esi, esi)?;
+        a.jnz(failed)?;
+        passed(a, 2, failed)?;
+        finish_with_child(a, l)
+    });
+    let child = program(|a, l| {
+        meet_parent(a, l)?;
+        make_room(a, l, 0x1_0000)?;
+        take(a, l, WM_DDE_POKE)?;
+        let failed = a.create_label();
+        let args = [
+            Arg::I(WM_DDE_POKE),
+            Arg::Val(MSG_LPARAM),
+            Arg::At(LOW),
+            Arg::At(HIGH),
+        ];
+        call(a, l, "UnpackDDElParam", &args)?;
+        check_eax(a, l, Arg::I(0), failed)?;
+        passed(a, 1, failed)?;
+        finish(a, l)
+    });
+    assert_eq!(run("freed", parent, Some(child)), 3);
+}
+
+#[test]
+fn an_ack_that_answers_no_dde_command_gives_a_word() {
+    // C.EXE answers the EXECUTE from another window than the one it was
+    // posted to. Our own rule is that the ACK then doesn't match the
+    // EXECUTE and gives its high word. Windows 98 SE gave a 16-bit value
+    // for an ACK that did answer one; this case wasn't measured.
+    let parent = program(|a, l| {
+        start_child(a, l)?;
+        meet_child(a, l)?;
+        make_block(a, l, GMEM_MOVEABLE | GMEM_DDESHARE)?;
+        post(a, l, WM_DDE_EXECUTE, Arg::Val(BLOCK))?;
+        take(a, l, WM_DDE_ACK)?;
+        // Bit 0: its lParam is the status and an ID, 1 to BFFFh, which
+        // UnpackDDElParam gives.
+        let failed = a.create_label();
+        a.movzx(eax, word_ptr(l.at(MSG_LPARAM)))?;
+        check_eax(a, l, Arg::I(0x8000), failed)?;
+        a.movzx(eax, word_ptr(l.at(MSG_LPARAM + 2)))?;
+        a.mov(dword_ptr(l.at(WORD)), eax)?;
+        a.test(eax, eax)?;
+        a.jz(failed)?;
+        a.cmp(eax, 0xC000)?;
+        a.jae(failed)?;
+        let ack = (WM_DDE_ACK, Arg::Val(MSG_LPARAM));
+        let gives = (1, Arg::I(0x8000), Arg::Val(WORD));
+        check_unpack(a, l, ack, gives, failed)?;
+        passed(a, 1, failed)?;
+        // Bit 1: T.EXE still has its block.
+        let failed = a.create_label();
+        check_block(a, l, BLOCK, FIRST, failed)?;
+        free_block(a, l, BLOCK, failed)?;
+        passed(a, 2, failed)?;
+        finish_with_child(a, l)
+    });
+    let child = program(|a, l| {
+        meet_parent(a, l)?;
+        create_window(a, l, CHILD_TITLE)?;
+        take(a, l, WM_DDE_EXECUTE)?;
+        post_ack(a, l, MSG_LPARAM)?;
+        finish(a, l)
+    });
+    assert_eq!(run("no_command", parent, Some(child)), 3);
+}
+
+#[test]
+fn acks_with_the_same_lparam_take_the_meaning_of_the_last_one_taken() {
+    // T.EXE posts itself an ACK with its block, and C.EXE posts it one
+    // whose two plain words are the same 32 bits. Both have the same
+    // lParam, all UnpackDDElParam gets, so one taken after the other
+    // changes what it gives for both. These are our own rules, with the
+    // cases that lose the handle or the plain item.
+    //
+    // The status has 4 in its low byte, the program's own value. Without
+    // the IDs, the plain values look like handles of moveable blocks
+    // that aren't there, so the functions fail and don't read them as
+    // addresses.
+    const STATUS: i32 = 0x8004;
+    /// T.EXE's ACK packed, and its high word kept at WORD.
+    fn pack(a: &mut CodeAssembler, l: &Layout) -> Result<(), IcedError> {
+        let args = [Arg::I(WM_DDE_ACK), Arg::I(STATUS), Arg::Val(BLOCK)];
+        call(a, l, "PackDDElParam", &args)?;
+        a.mov(dword_ptr(l.at(PACKED)), eax)?;
+        a.shr(eax, 16)?;
+        a.mov(dword_ptr(l.at(WORD)), eax)
+    }
+    /// T.EXE's ACK posted to itself.
+    fn post_own(a: &mut CodeAssembler, l: &Layout) -> Result<(), IcedError> {
+        let window = Arg::Val(WINDOW);
+        let args = [window, Arg::I(WM_DDE_ACK), window, Arg::Val(PACKED)];
+        call(a, l, "PostMessageA", &args)
+    }
+    /// The plain ACK, posted by C.EXE before this ends.
+    fn post_plain(a: &mut CodeAssembler, l: &Layout) -> Result<(), IcedError> {
+        post(a, l, WM_GO, Arg::Val(PACKED))?;
+        take(a, l, WM_DONE)
+    }
+    let parent = program(|a, l| {
+        start_child(a, l)?;
+        meet_child(a, l)?;
+        make_block(a, l, GMEM_MOVEABLE | GMEM_DDESHARE)?;
+        let last = (WM_DDE_ACK, Arg::Val(MSG_LPARAM));
+        let first = (WM_DDE_ACK, Arg::Val(PEEKED));
+        let handle = (1, Arg::I(STATUS), Arg::Val(BLOCK));
+        let plain = (1, Arg::I(STATUS), Arg::Val(WORD));
+        // Bits 0 and 1: T.EXE's own first, each one unpacked before the
+        // next is taken.
+        pack(a, l)?;
+        post_own(a, l)?;
+        post_plain(a, l)?;
+        for (bit, gives) in [(1, handle), (2, plain)] {
+            take(a, l, WM_DDE_ACK)?;
+            let failed = a.create_label();
+            check_unpack(a, l, last, gives, failed)?;
+            passed(a, bit, failed)?;
+        }
+        // Bit 2: both taken before they're unpacked, which loses the
+        // handle.
+        pack(a, l)?;
+        post_own(a, l)?;
+        post_plain(a, l)?;
+        take(a, l, WM_DDE_ACK)?;
+        copy(a, l, MSG_LPARAM, PEEKED)?;
+        take(a, l, WM_DDE_ACK)?;
+        let failed = a.create_label();
+        check_unpack(a, l, first, plain, failed)?;
+        check_unpack(a, l, last, plain, failed)?;
+        passed(a, 4, failed)?;
+        // Bits 3 and 4: the plain one first, each one unpacked before
+        // the next is taken.
+        pack(a, l)?;
+        post_plain(a, l)?;
+        post_own(a, l)?;
+        for (bit, gives) in [(8, plain), (16, handle)] {
+            take(a, l, WM_DDE_ACK)?;
+            let failed = a.create_label();
+            check_unpack(a, l, last, gives, failed)?;
+            passed(a, bit, failed)?;
+        }
+        // Bit 5: both taken before they're unpacked, which loses the
+        // plain item.
+        pack(a, l)?;
+        post_plain(a, l)?;
+        post_own(a, l)?;
+        take(a, l, WM_DDE_ACK)?;
+        copy(a, l, MSG_LPARAM, PEEKED)?;
+        take(a, l, WM_DDE_ACK)?;
+        let failed = a.create_label();
+        check_unpack(a, l, first, handle, failed)?;
+        check_unpack(a, l, last, handle, failed)?;
+        passed(a, 32, failed)?;
+        // Bit 6: a string atom, 0 and a value that no ACK has as its ID.
+        let failed = a.create_label();
+        for word in [0xC123_u32, 0, 0x7777] {
+            let lparam = (word << 16) as i32 | STATUS;
+            let ack = (WM_DDE_ACK, Arg::I(lparam));
+            let gives = (1, Arg::I(STATUS), Arg::I(word as i32));
+            check_unpack(a, l, ack, gives, failed)?;
+        }
+        passed(a, 64, failed)?;
+        finish_with_child(a, l)
+    });
+    let child = program(|a, l| {
+        meet_parent(a, l)?;
+        for _ in 0..4 {
+            take(a, l, WM_GO)?;
+            post(a, l, WM_DDE_ACK, Arg::Val(MSG_LPARAM))?;
+            post(a, l, WM_DONE, Arg::I(0))?;
+        }
+        finish(a, l)
+    });
+    assert_eq!(run("same_lparam", parent, Some(child)), 0x7F);
+}
+
+#[test]
+fn more_dde_messages_than_there_are_ids_arrive_and_one_can_wait() {
+    // 50,000 POKEs, more than the 49,151 IDs, with no FreeDDElParam. A
+    // DATA posted before them waits until they have all been taken. The
+    // IDs and how they are used again are our own rules, and so many
+    // messages weren't measured.
+    const BATCH: i32 = 250;
+    const COUNT: i32 = 50_000;
+    let parent = program(|a, l| {
+        add_item(a, l)?;
+        start_child(a, l)?;
+        meet_child(a, l)?;
+        make_block(a, l, GMEM_MOVEABLE | GMEM_DDESHARE)?;
+        pack_block(a, l, WM_DDE_DATA)?;
+        post(a, l, WM_DDE_DATA, Arg::Val(PACKED))?;
+        // The POKEs use one other block, filled with each one's number.
+        make_block(a, l, GMEM_MOVEABLE | GMEM_DDESHARE)?;
+        let mut batch = a.create_label();
+        let mut next = a.create_label();
+        let mut write = a.create_label();
+        let mut packed = a.create_label();
+        let mut posted = a.create_label();
+        a.xor(esi, esi)?;
+        a.mov(dword_ptr(l.at(BATCHES)), COUNT / BATCH)?;
+        a.set_label(&mut batch)?;
+        a.mov(dword_ptr(l.at(LEFT)), BATCH)?;
+        a.set_label(&mut next)?;
+        call(a, l, "GlobalLock", &[Arg::Val(BLOCK)])?;
+        a.mov(ecx, SIZE / 4)?;
+        a.set_label(&mut write)?;
+        a.mov(dword_ptr(eax + ecx * 4 - 4), esi)?;
+        a.dec(ecx)?;
+        a.jnz(write)?;
+        call(a, l, "GlobalUnlock", &[Arg::Val(BLOCK)])?;
+        pack_block(a, l, WM_DDE_POKE)?;
+        a.test(eax, eax)?;
+        a.jnz(packed)?;
+        a.mov(dword_ptr(l.at(BAD)), 1)?;
+        a.set_label(&mut packed)?;
+        post(a, l, WM_DDE_POKE, Arg::Val(PACKED))?;
+        a.test(eax, eax)?;
+        a.jnz(posted)?;
+        a.mov(dword_ptr(l.at(BAD)), 1)?;
+        a.set_label(&mut posted)?;
+        a.inc(esi)?;
+        a.dec(dword_ptr(l.at(LEFT)))?;
+        a.jnz(next)?;
+        take(a, l, WM_DONE)?;
+        a.dec(dword_ptr(l.at(BATCHES)))?;
+        a.jnz(batch)?;
+        // Bit 2: every POKE was packed and posted.
+        let failed = a.create_label();
+        a.mov(eax, dword_ptr(l.at(BAD)))?;
+        check_eax(a, l, Arg::I(0), failed)?;
+        passed(a, 4, failed)?;
+        finish_with_child(a, l)
+    });
+    let child = program(|a, l| {
+        meet_parent(a, l)?;
+        make_room(a, l, 0x1_0000)?;
+        add_item(a, l)?;
+        let mut batch = a.create_label();
+        let mut next = a.create_label();
+        let mut compare = a.create_label();
+        let mut bad = a.create_label();
+        let mut done = a.create_label();
+        a.xor(esi, esi)?;
+        a.mov(dword_ptr(l.at(BATCHES)), COUNT / BATCH)?;
+        a.set_label(&mut batch)?;
+        a.mov(dword_ptr(l.at(LEFT)), BATCH)?;
+        a.set_label(&mut next)?;
+        // After one is wrong, the others are only taken.
+        take(a, l, WM_DDE_POKE)?;
+        a.cmp(dword_ptr(l.at(BAD)), 0)?;
+        a.jne(done)?;
+        unpack_data(a, l, WM_DDE_POKE, bad)?;
+        call(a, l, "GlobalSize", &[Arg::Val(LOW)])?;
+        a.cmp(eax, SIZE)?;
+        a.jb(bad)?;
+        call(a, l, "GlobalLock", &[Arg::Val(LOW)])?;
+        a.test(eax, eax)?;
+        a.jz(bad)?;
+        a.mov(ecx, SIZE / 4)?;
+        a.set_label(&mut compare)?;
+        a.cmp(dword_ptr(eax + ecx * 4 - 4), esi)?;
+        a.jne(bad)?;
+        a.dec(ecx)?;
+        a.jnz(compare)?;
+        free_block(a, l, LOW, bad)?;
+        a.jmp(done)?;
+        a.set_label(&mut bad)?;
+        a.mov(dword_ptr(l.at(BAD)), 1)?;
+        a.set_label(&mut done)?;
+        a.inc(esi)?;
+        a.dec(dword_ptr(l.at(LEFT)))?;
+        a.jnz(next)?;
+        post(a, l, WM_DONE, Arg::I(0))?;
+        a.dec(dword_ptr(l.at(BATCHES)))?;
+        a.jnz(batch)?;
+        // Bit 0: each POKE arrived with its own number, in order.
+        let failed = a.create_label();
+        a.mov(eax, dword_ptr(l.at(BAD)))?;
+        check_eax(a, l, Arg::I(0), failed)?;
+        passed(a, 1, failed)?;
+        // Bit 1: and so did the DATA that waited.
+        take(a, l, WM_DDE_DATA)?;
+        let failed = a.create_label();
+        unpack_data(a, l, WM_DDE_DATA, failed)?;
+        check_block(a, l, LOW, FIRST, failed)?;
+        free_block(a, l, LOW, failed)?;
+        passed(a, 2, failed)?;
+        finish(a, l)
+    });
+    assert_eq!(run("many", parent, Some(child)), 7);
+}
+
+#[test]
+fn dde_data_unpacks_to_the_same_block_until_it_is_freed() {
+    // Unpacking a message twice and FreeDDElParam of one with data weren't
+    // measured: all three bits are our own rules.
+    let parent = program(|a, l| {
+        add_item(a, l)?;
+        start_child(a, l)?;
+        meet_child(a, l)?;
+        make_block(a, l, GMEM_MOVEABLE | GMEM_DDESHARE)?;
+        pack_block(a, l, WM_DDE_POKE)?;
+        post(a, l, WM_DDE_POKE, Arg::Val(PACKED))?;
+        // T.EXE can't drop what it has posted to C.EXE.
+        let free = [Arg::I(WM_DDE_POKE), Arg::Val(PACKED)];
+        call(a, l, "FreeDDElParam", &free)?;
+        post(a, l, WM_GO, Arg::I(0))?;
+        take(a, l, WM_DONE)?;
+        // Bit 2: T.EXE still has its block.
+        let failed = a.create_label();
+        check_block(a, l, BLOCK, FIRST, failed)?;
+        free_block(a, l, BLOCK, failed)?;
+        passed(a, 4, failed)?;
+        finish_with_child(a, l)
+    });
+    let child = program(|a, l| {
+        meet_parent(a, l)?;
+        make_room(a, l, 0x1_0000)?;
+        add_item(a, l)?;
+        take(a, l, WM_GO)?;
+        take(a, l, WM_DDE_POKE)?;
+        // Bit 0: unpacking it twice gives one block.
+        let failed = a.create_label();
+        unpack_data(a, l, WM_DDE_POKE, failed)?;
+        check_block(a, l, LOW, FIRST, failed)?;
+        copy(a, l, LOW, PEEKED)?;
+        unpack_data(a, l, WM_DDE_POKE, failed)?;
+        a.mov(eax, dword_ptr(l.at(LOW)))?;
+        check_eax(a, l, Arg::Val(PEEKED), failed)?;
+        a.or(ebx, 1)?;
+        // Bit 1: FreeDDElParam leaves the block, and the lParam can't be
+        // unpacked after it.
+        let free = [Arg::I(WM_DDE_POKE), Arg::Val(MSG_LPARAM)];
+        call(a, l, "FreeDDElParam", &free)?;
+        a.test(eax, eax)?;
+        a.jz(failed)?;
+        check_block(a, l, PEEKED, FIRST, failed)?;
+        let message = (WM_DDE_POKE, Arg::Val(MSG_LPARAM));
+        let left = (0, Arg::I(UNTOUCHED), Arg::I(UNTOUCHED));
+        check_unpack(a, l, message, left, failed)?;
+        passed(a, 2, failed)?;
+        post(a, l, WM_DONE, Arg::I(0))?;
+        finish(a, l)
+    });
+    assert_eq!(run("twice", parent, Some(child)), 7);
+}
+
+/// T.EXE posts a POKE that C.EXE never takes: C.EXE ends, and with
+/// `destroy` it destroys its window first. Bit 0, with `destroy`: the
+/// POKE isn't in C.EXE's queue after that. Bit 1: T.EXE still has its
+/// block once C.EXE has ended. Neither case was measured, so both bits
+/// are our own rules.
+fn leave_unread(test: &str, destroy: bool) -> u8 {
+    let parent = program(|a, l| {
+        add_item(a, l)?;
+        start_child(a, l)?;
+        meet_child(a, l)?;
+        make_block(a, l, GMEM_MOVEABLE | GMEM_DDESHARE)?;
+        pack_block(a, l, WM_DDE_POKE)?;
+        post(a, l, WM_DDE_POKE, Arg::Val(PACKED))?;
+        post(a, l, WM_GO, Arg::I(0))?;
+        wait_for_child(a, l)?;
+        let failed = a.create_label();
+        check_block(a, l, BLOCK, FIRST, failed)?;
+        free_block(a, l, BLOCK, failed)?;
+        passed(a, 2, failed)?;
+        finish_with_child(a, l)
+    });
+    let child = program(|a, l| {
+        meet_parent(a, l)?;
+        // The POKE was posted first, so it's in the queue too.
+        take(a, l, WM_GO)?;
+        if destroy {
+            call(a, l, "DestroyWindow", &[Arg::Val(WINDOW)])?;
+            let peek = [
+                Arg::At(MSG),
+                Arg::I(0),
+                Arg::I(WM_DDE_POKE),
+                Arg::I(WM_DDE_POKE),
+                Arg::I(0),
+            ];
+            call(a, l, "PeekMessageA", &peek)?;
+            let failed = a.create_label();
+            check_eax(a, l, Arg::I(0), failed)?;
+            passed(a, 1, failed)?;
+        }
+        finish(a, l)
+    });
+    run(test, parent, Some(child))
+}
+
+#[test]
+fn dde_data_that_is_never_read_stays_its_senders() {
+    let destroyed = leave_unread("window_gone", true);
+    let ended = leave_unread("reader_ends", false);
+    assert_eq!((destroyed, ended), (3, 2));
+}
+
+#[test]
+fn a_state_keeps_the_dde_messages_and_commands_that_wait() {
+    // When the state is saved, these wait: in T.EXE's queue, the ACK for
+    // its first EXECUTE; in C.EXE's, a POKE and a third EXECUTE. C.EXE
+    // has taken the second EXECUTE and not answered it.
+    let parent = program(|a, l| {
+        add_item(a, l)?;
+        start_child(a, l)?;
+        meet_child(a, l)?;
+        for commands in [COMMANDS_1, COMMANDS_2] {
+            make_block(a, l, GMEM_MOVEABLE | GMEM_DDESHARE)?;
+            copy(a, l, BLOCK, commands)?;
+            post(a, l, WM_DDE_EXECUTE, Arg::Val(BLOCK))?;
+        }
+        take(a, l, WM_DONE)?;
+        make_block(a, l, GMEM_MOVEABLE | GMEM_DDESHARE)?;
+        write_block(a, l, LATER)?;
+        pack_block(a, l, WM_DDE_POKE)?;
+        post(a, l, WM_DDE_POKE, Arg::Val(PACKED))?;
+        make_block(a, l, GMEM_MOVEABLE | GMEM_DDESHARE)?;
+        post(a, l, WM_DDE_EXECUTE, Arg::Val(BLOCK))?;
+        // Room for both of C.EXE's ACKs: it packs the second one after
+        // its own room.
+        make_room(a, l, 0x2_0000)?;
+        call(a, l, "OutputDebugStringA", &[Arg::At(WAITS)])?;
+        call(a, l, "Sleep", &[Arg::I(50)])?;
+        call(a, l, "OutputDebugStringA", &[Arg::At(GOES_ON)])?;
+        post(a, l, WM_GO, Arg::I(0))?;
+        // Bits 3 and 4: each ACK gives the handle of its own EXECUTE.
+        for (bit, commands) in [(8, COMMANDS_1), (16, COMMANDS_2)] {
+            take(a, l, WM_DDE_ACK)?;
+            let failed = a.create_label();
+            let ack = (WM_DDE_ACK, Arg::Val(MSG_LPARAM));
+            let gives = (1, Arg::I(0x8000), Arg::Val(commands));
+            check_unpack(a, l, ack, gives, failed)?;
+            passed(a, bit, failed)?;
+        }
+        finish_with_child(a, l)
+    });
+    let child = program(|a, l| {
+        meet_parent(a, l)?;
+        take(a, l, WM_DDE_EXECUTE)?;
+        post_ack(a, l, MSG_LPARAM)?;
+        take(a, l, WM_DDE_EXECUTE)?;
+        copy(a, l, MSG_LPARAM, COMMANDS_2)?;
+        post(a, l, WM_DONE, Arg::I(0))?;
+        take(a, l, WM_GO)?;
+        // Bits 0 and 1: the POKE, as in read_data.
+        read_data(a, l, WM_DDE_POKE, LATER)?;
+        // Bit 2: the third EXECUTE's block.
+        take(a, l, WM_DDE_EXECUTE)?;
+        let failed = a.create_label();
+        check_block(a, l, MSG_LPARAM, FIRST, failed)?;
+        passed(a, 4, failed)?;
+        post_ack(a, l, COMMANDS_2)?;
+        finish(a, l)
+    });
+    let test = "state";
+    let mut cpu = machine(test, parent, Some(child));
+    let seen = Rc::new(Cell::new((false, false)));
+    let hook = seen.clone();
+    cpu.bus.log_hook = Some(Box::new(move |line: &str| {
+        let (waits, goes_on) = hook.get();
+        hook.set((
+            waits || line.contains("debug: DdeWaits"),
+            goes_on || line.contains("debug: DdeGoesOn"),
+        ));
+    }));
+    for _ in 0..100_000 {
+        if seen.get().0 {
+            break;
+        }
+        cpu.bus.start_batch(cpu.bus.clock.icount + 1_000);
+        run_batch(&mut cpu, &mut NoHook, false);
+    }
+    assert_eq!(seen.get(), (true, false), "saved while the messages wait");
+    let state = rust_dos::savestate::machine::save(&cpu);
+    let before = run_to_end(test, &mut cpu);
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    cpu.errorlevel = 0;
+    let after = run_to_end(test, &mut cpu);
+    assert_eq!((before, after), (0x1F, 0x1F));
 }
