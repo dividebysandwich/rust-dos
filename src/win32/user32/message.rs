@@ -2725,7 +2725,7 @@ pub(crate) mod tests {
 
     /// Thread 7, which has no queue, sent the running thread 1 a message.
     /// `before` runs, and then the reply goes by `route`.
-    fn reply_by(route: Route, before: impl Fn(&mut Cpu)) -> Cpu {
+    fn reply_by(route: Route, before: impl Fn(&mut Cpu)) -> Box<Cpu> {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         process_with_threads(&mut cpu, &[1, 7]);
         let kind = match route {
