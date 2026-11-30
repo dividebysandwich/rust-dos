@@ -2,9 +2,10 @@
 
 ## Release and setup
 
-The scene runs the menu on the game's disc, and nothing has to be
+The menu scene runs the menu on the game's disc, and nothing has to be
 installed. The disc's release is unknown. Its data track's XXH3-128 is
-in `files.json`.
+in `files.json`. The battle scene runs the installed game, and has its
+own setup in `installed/` (below).
 
 - `--arg empty=DIR` is an empty folder, which is C: in the machine.
   `files.json` only checks that it has no `WINDOWS`, so look at the
@@ -100,7 +101,7 @@ python fixtures/run.py fixtures/magic-and-mayhem/installed/battle.plan.json \
 ### Results
 
 Build: #2486 at 025b48ae (XXH3-128 of the program
-`485bec3a86df7cc5db61286cc377d456`), with the runner at 05056ef5. The
+`485bec3a86df7cc5db61286cc377d456`), with the runner at 96d2f7d3. The
 log saved with the build shows rust-dos compiled from one checkout.
 One run from power-on.
 
