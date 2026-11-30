@@ -155,7 +155,7 @@ impl Cpu {
                     frame.push(self.esp());
                     let params = desc.gate_params();
                     for i in (0..params).rev() {
-                        frame.push(self.stack_read(i * gsize as u32, gsize)?);
+                        frame.push(self.stack_read_noted(i * gsize as u32, gsize)?);
                     }
                     frame.push(cs);
                     frame.push(eip);

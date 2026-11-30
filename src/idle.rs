@@ -894,11 +894,12 @@ impl Observe {
         }
         // A pass that used the time the clock read in a way the model
         // doesn't follow, as an instruction or a service the model doesn't
-        // follow reading it ("counter", "count service"): the next proofs
-        // at the head hold that time to the clock's next millisecond
-        // (`PlainClock`), and the next comes at the head's next chance.
-        // A failure for another reason backs off as any other does.
-        let clocked = matches!(why, "counter" | "count service")
+        // follow reading it ("counter", "cpu read", "count service"): the
+        // next proofs at the head hold that time to the clock's next
+        // millisecond (`PlainClock`), and the next comes at the head's
+        // next chance. A failure for another reason backs off as any other
+        // does.
+        let clocked = matches!(why, "counter" | "cpu read" | "count service")
             && matches!(&self.phase, Phase::Count { pass, .. } if pass.reads_clock());
         if let (true, Some(head)) = (clocked, head) {
             match self.plain_clock.iter_mut().find(|p| p.head == head) {
@@ -1245,6 +1246,18 @@ pub fn returned(cpu: &mut Cpu) {
 pub fn reads_also(cpu: &mut Cpu, lin: u32, len: u32) {
     if cpu.bus.observe.on {
         cpu.bus.observe.service_reads.push((lin, len));
+    }
+}
+
+/// The instruction running read the `len` bytes at the linear address
+/// `lin`, and its operands don't tell: the CPU calls this as it reads
+/// them, for the proof over counts, which goes by the operands
+/// (`count::record`). Call it before the instruction writes anything or
+/// changes the privilege level.
+#[inline(always)]
+pub fn cpu_reads(cpu: &mut Cpu, lin: u32, len: u32) {
+    if cpu.bus.observe.on {
+        count::cpu_read(cpu, lin, len);
     }
 }
 

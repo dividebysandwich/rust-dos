@@ -700,6 +700,12 @@ fn pm_wait_tried(stats: &IdleStats) -> bool {
         .any(|h| h.pe && h.eip != PM_AFTER && h.proofs + h.failures > 0)
 }
 
+/// Whether a proof failed for `why`. A head keeps only its last failure,
+/// which can be another one.
+fn failed_for(stats: &IdleStats, why: &str) -> bool {
+    stats.failed_by.iter().any(|&(w, n)| w == why && n > 0)
+}
+
 #[test]
 fn a_count_passed_through_a_call_gate_is_not_skipped_past_its_limit() {
     // The CPU copies the gate's parameter, the count, to the level 0
@@ -738,7 +744,13 @@ fn a_count_passed_through_a_call_gate_is_not_skipped_past_its_limit() {
     };
     on_each_core(
         |core| compare_pm(core, true, setup),
-        |stats| (!pm_wait_tried(stats)).then_some("no proof came to a result"),
+        |stats| {
+            if !pm_wait_tried(stats) {
+                Some("no proof came to a result")
+            } else {
+                (!failed_for(stats, "cpu read")).then_some("not refused for the parameter")
+            }
+        },
     );
 }
 

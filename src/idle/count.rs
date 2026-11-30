@@ -1594,6 +1594,26 @@ fn passes_from(
     }
 }
 
+/// The instruction running read the `len` bytes at the linear address
+/// `lin` (`idle::cpu_reads`). A count there, or in a page table entry that
+/// finds them, goes where the model doesn't follow it, so it ends the
+/// proof. The cells are as `record` left them before the instruction,
+/// which settled what the one before it wrote.
+#[cold]
+pub(super) fn cpu_read(cpu: &Cpu, lin: u32, len: u32) {
+    let Phase::Count { pass, .. } = &cpu.bus.observe.phase else {
+        return;
+    };
+    let mut reads = present(cpu, lin, len as u64, false);
+    entries_into(cpu, lin, len as u64, &mut reads);
+    if reads
+        .iter()
+        .any(|a| pass.any(&(a.start as Cell..(a.start + a.len) as Cell)))
+    {
+        cpu.bus.observe.opaque_because("cpu read");
+    }
+}
+
 /// The service running read the general registers (`reads_registers`):
 /// a count in one of them would go into what it wrote, which the pass
 /// doesn't model, so it ends the proof.
