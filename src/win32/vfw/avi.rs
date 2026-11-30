@@ -95,6 +95,21 @@ impl Stream {
         self.field(44)
     }
 
+    /// The samples AVIStreamRead can read, from the stream's start. An
+    /// audio stream's dwLength may count its chunks, while its samples
+    /// are blocks. Windows 11's AVIFIL32 reads the blocks past such a
+    /// length (Windows 98's hasn't been run), so the end is that of the
+    /// chunks' blocks if it is further.
+    pub fn read_length(&self) -> u32 {
+        let size = self.sample_size();
+        if self.kind() != AUDIO || size == 0 {
+            return self.length();
+        }
+        let bytes: u64 = self.chunks.iter().map(|c| c.size as u64).sum();
+        let blocks = u32::try_from(bytes / size as u64).unwrap_or(u32::MAX);
+        self.length().max(blocks)
+    }
+
     /// The chunk of sample `sample` (from the stream's start) and the
     /// byte in it where the sample starts. A stream of fixed-size samples
     /// (audio) runs on across its chunks; one of variable-size samples
@@ -544,6 +559,24 @@ mod tests {
         assert_eq!(v.sample_size(), 0);
         assert_eq!(v.locate(1), Some((1, 0)));
         assert_eq!(v.locate(2), None);
+    }
+
+    #[test]
+    fn an_audio_streams_reads_end_with_its_chunks_or_its_length() {
+        // The two chunks have 16 bytes: 8 blocks of 2 bytes. A length of
+        // 2 counts the chunks. One of 20 goes past them.
+        for (length, end) in [(2, 8), (8, 8), (20, 20)] {
+            let avi = open(&one_stream(strh(b"auds", 0, length), strf(2))).unwrap();
+            assert_eq!(avi.streams[0].read_length(), end, "length {length}");
+            assert_eq!(avi.streams[0].length(), length);
+        }
+        // A video stream's end is its length, with samples of fixed size
+        // too.
+        for size in [0, 2] {
+            let strf = chunk(b"strf", &[0; 40]);
+            let avi = open(&one_stream(strh(b"vids", size, 2), strf)).unwrap();
+            assert_eq!(avi.streams[0].read_length(), 2, "size {size}");
+        }
     }
 
     #[test]

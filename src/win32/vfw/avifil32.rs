@@ -764,8 +764,9 @@ fn stream_read_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// AVIStreamRead and IAVIStream::Read(stream, start, samples, buffer,
 /// size, bytes, read): samples from `start`, as Wine reads them. A
 /// stream of fixed-size samples reads across its chunks, one of
-/// variable-size samples one sample, its chunk whole. With no buffer,
-/// how much would be read.
+/// variable-size samples one sample, its chunk whole. An audio stream's
+/// reads can go past its length (`avi::Stream::read_length`). With no
+/// buffer, how much would be read.
 fn stream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, start, samples, buffer, size, bytes_out, samples_out] = args else {
         unreachable!()
@@ -776,7 +777,7 @@ fn stream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(AVIERR_BADHANDLE);
     };
     let s = &file(cpu, slot).avi.streams[n];
-    let (first, length, sample_size) = (s.start(), s.length(), s.sample_size());
+    let (first, length, sample_size) = (s.start(), s.read_length(), s.sample_size());
     let start = start as i32;
     if start < first as i32 || start as u32 > first.saturating_add(length) {
         return Some(AVIERR_NODATA);
