@@ -1,10 +1,11 @@
 //! DLLs of the built-in Windows whose every export forwards to another
-//! DLL. Windows 95 and 98 ship the C runtimes of older Visual C++
-//! versions in the system directory beside MSVCRT.DLL: MSVCRT20.DLL
-//! (Visual C++ 2), which Windows 95's own MFC30.DLL uses, and
-//! MSVCRT40.DLL (Visual C++ 4). Programs and DLLs built with those
-//! compilers import them: Microsoft's Reality Lab DLLs, which Warhammer:
-//! Shadow of the Horned Rat brings, import MSVCRT20.DLL.
+//! DLL. Windows 95 and 98 ship older C runtimes in the system directory
+//! beside MSVCRT.DLL: CRTDLL.DLL, the one Windows NT 3.1 and its tools
+//! came with, MSVCRT20.DLL (Visual C++ 2), which Windows 95's own
+//! MFC30.DLL uses, and MSVCRT40.DLL (Visual C++ 4). Programs and DLLs
+//! built with those compilers import them: Microsoft's Reality Lab DLLs,
+//! which Warhammer: Shadow of the Horned Rat brings, import
+//! MSVCRT20.DLL, and Diablo's STORM.DLL imports CRTDLL.DLL.
 //!
 //! Each is a file in the system directory (dll_files.rs) whose exports
 //! are forwarders to the built-in MSVCRT.DLL's. Windows' own two are C
@@ -17,9 +18,10 @@
 //!
 //! They export what MSVCRT.DLL exports by name. A program that imports a
 //! function MSVCRT.DLL doesn't have, such as the iostream classes Visual
-//! C++ 2 and 4 put in these DLLs, gets a stub for it that ends the
-//! program when called and names the function, as an import of a
-//! built-in DLL's missing function does (`loader::bind_imports`).
+//! C++ 2 and 4 put in these DLLs, or CRTDLL's own names for its
+//! variables (`_environ_dll`), gets a stub for it that ends the program
+//! when called and names the function, as an import of a built-in DLL's
+//! missing function does (`loader::bind_imports`).
 
 use super::loader::SYSTEM_DIR;
 use super::stubs::{DLLS, find_dll};
@@ -38,6 +40,11 @@ pub struct Forwarder {
 }
 
 pub static FORWARDERS: &[Forwarder] = &[
+    Forwarder {
+        name: "CRTDLL.DLL",
+        base: 0xBF4C_0000,
+        to: "MSVCRT.DLL",
+    },
     Forwarder {
         name: "MSVCRT20.DLL",
         base: 0xBF54_0000,
