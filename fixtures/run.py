@@ -70,16 +70,19 @@ is a file. For a CUE sheet, "." is the sheet, and each file it names is
 listed too, by that name. Those files are next to the sheet, and their
 names are ASCII, with no folders. A sheet with a line that the emulator
 could read differently is refused: each line that isn't blank starts with
-a usual word, such as FILE, TRACK, INDEX or REM, and a space or tab. The
-run is also refused if there is a subchannel file (.sub or .subcode) that
-the emulator would look for. In a drive's folder, the case of PATH
-doesn't matter, since the emulator's drives ignore it. If two names in a
-folder match one part of PATH, the run is refused. null means that there
-must be no such file. Other names that the emulator finds a file by, such
-as its 8.3 name, aren't checked. Each --arg that the plan uses has to be
-given and listed. The --args mt32roms, sc55roms and awe32rom can be given
-and listed too. They aren't drives, so a name in one that differs from
-PATH in case is refused. Without them, each is set to an empty folder.
+a usual word, such as FILE, TRACK, INDEX or REM, and a space or tab. An
+.iso that starts as a BlindWrite, Alcohol 120% or CloneCD image does is
+refused too. One of up to 64 KiB that is a CUE sheet isn't, and the files
+that it names aren't checked. With an .iso or a CUE sheet, the run is
+refused if there is a subchannel file (.sub or .subcode) that the
+emulator would look for. In a drive's folder, the case of PATH doesn't
+matter, since the emulator's drives ignore it. If two names in a folder
+match one part of PATH, the run is refused. null means that there must be
+no such file. Other names that the emulator finds a file by, such as its
+8.3 name, aren't checked. Each --arg that the plan uses has to be given
+and listed. The --args mt32roms, sc55roms and awe32rom can be given and
+listed too. They aren't drives, so a name in one that differs from PATH
+in case is refused. Without them, each is set to an empty folder.
 "glide" is for a Voodoo Graphics (GLIDE2X.OVL) or Voodoo2
 (GLIDE2X-VOODOO2.OVL): the overlay that the emulator takes from its own
 folder.
@@ -416,16 +419,36 @@ def cue_files(sheet):
         need(path and path.is_file(), f"{where}: {name} is missing")
         found[name.lower()] = path
     need(found, f"{sheet.name} names no files")
-    # The names that sub_file_paths (src/cdrom/image.rs) looks for: in any
-    # case, and as the host finds them, which can match more than lower().
+    no_subchannel_files(sheet, found)
+    return found
+
+
+def no_subchannel_files(image, names=()):
+    """Refuse the files that sub_file_paths (src/cdrom/image.rs) looks for
+    next to the image, by its name and these names: in any case, and as
+    the host finds them, which can match more than lower()."""
     # Its file_stem takes off the last part even in "..bin", unlike stem.
-    stems = {name.rpartition(".")[0] or name for name in (sheet.name, *found)}
+    stems = {name.rpartition(".")[0] or name for name in (image.name, *names)}
     subs = [f"{stem}.{extension}" for stem in stems for extension in ("sub", "subcode")]
     lower = {name.lower() for name in subs}
-    there = {path.name for path in sheet.parent.iterdir() if path.name.lower() in lower}
-    there.update(name for name in subs if (sheet.parent / name).exists())
-    need(not there, f"{sheet.name}: subchannel files aren't supported: {sorted(there)}")
-    return found
+    there = {path.name for path in image.parent.iterdir() if path.name.lower() in lower}
+    there.update(name for name in subs if (image.parent / name).exists())
+    need(not there, f"{image.name}: subchannel files aren't supported: {sorted(there)}")
+
+
+def check_iso(image):
+    """Refuse an .iso that the emulator could open other files for. What
+    it starts with can make it a BlindWrite, Alcohol 120% or CloneCD image
+    (is_b6t, is_mds and sheet in src/cdrom/image.rs). The emulator looks
+    for CloneCD only in files of up to 64 KiB. A file that small can also
+    be a CUE sheet, which isn't checked for."""
+    with open(image, "rb") as file:
+        start = file.read(64 * 1024)
+    text = start.decode("utf-8", errors="replace").lstrip(chr(0xFEFF)).lstrip()
+    other = start.startswith((b"BWT5 STREAM SIGN", b"MEDIA DESCRIPTOR"))
+    other = other or text[:9].lower() == "[clonecd]"
+    need(not other, f"{image.name}: the emulator could read it as another kind of image")
+    no_subchannel_files(image)
 
 
 def check_files(files, args):
@@ -447,6 +470,8 @@ def check_files(files, args):
     found = {}
     for key, names in files["args"].items():
         tracks = cue_files(args[key]) if is_cue(args[key]) else {}
+        if args[key].suffix.lower() == ".iso" and args[key].is_file():
+            check_iso(args[key])
         if tracks:
             listed = sorted(name.lower() for name in names)
             why = f"files.json has to list {key}'s CUE sheet and the files it names, and no others"

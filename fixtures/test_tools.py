@@ -577,6 +577,40 @@ class Run(Tools):
                 self.refused("subchannel files aren't supported")
                 (self.root / "cd" / name).unlink()
 
+    def iso_drive(self, data):
+        """Make D: an .iso with these bytes, and list it."""
+        self.plan["drives"]["D"] = {"arg": "disc", "how": "read-only", "options": "cdrom"}
+        self.arguments["disc"] = self.root / "disc.iso"
+        self.arguments["disc"].write_bytes(data)
+        self.files["args"]["disc"] = {".": self.run.hash_file(self.arguments["disc"])}
+
+    def test_a_subchannel_file_next_to_an_iso_is_refused(self):
+        self.iso_drive(b"disc")
+        for name in ("DISC.SUB", "disc.subcode"):
+            with self.subTest(name=name):
+                (self.root / name).write_bytes(bytes(96))
+                self.refused("disc.iso: subchannel files aren't supported")
+                (self.root / name).unlink()
+
+    def test_an_iso_that_is_another_kind_of_image_is_refused(self):
+        for data in (
+            b"BWT5 STREAM SIGN" + bytes(4096),
+            b"MEDIA DESCRIPTOR" + bytes(4096),
+            b"[CloneCD]\r\nVersion=3\r\n",
+            b"\xef\xbb\xbf\xef\xbb\xbf\r\n\t [clonecd] \r\n",
+            b"\xc2\xa0\n" * 10000 + b"[CLONECD]",
+        ):
+            with self.subTest(data=data[:16]):
+                self.iso_drive(data)
+                self.refused("disc.iso: the emulator could read it as another kind of image")
+
+    def test_an_iso_of_a_disc_is_accepted(self):
+        # A name that isn't its own, and the signatures in other places.
+        (self.root / "other.sub").write_bytes(bytes(96))
+        data = bytes(0x8000) + b"\x01CD001\x01\0" + bytes(2040)
+        self.iso_drive(data + b"BWT5 STREAM SIGN MEDIA DESCRIPTOR\n[CloneCD]\n")
+        self.complete()
+
     def test_drive_options_that_can_write_to_the_original_are_refused(self):
         for options in ("-inplace", "-boot", "hdd", "cdrom -inplace"):
             with self.subTest(options=options):
