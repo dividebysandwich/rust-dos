@@ -150,6 +150,16 @@ class Tools(unittest.TestCase):
         runs = [str(self.root / "work" / name) for name in ("a", "b")]
         return self.call(self.compare, [*runs, *extra])
 
+    def edit(self, change, name="b"):
+        """Change a run's records as if the run had written them so."""
+        folder = self.root / "work" / name
+        result = self.result(name)
+        change(result)
+        text = json.dumps(result).encode()
+        (folder / "result.json").write_bytes(text)
+        finished = json.dumps({"result": self.compare.hash_bytes(text)})
+        (folder / "finished.json").write_text(finished, encoding="utf-8")
+
 
 class Run(Tools):
     def test_a_complete_run_saves_its_records(self):
@@ -785,12 +795,13 @@ class Run(Tools):
 
 class AudioPeak(Tools):
     def test_each_stop_saves_the_peak_of_its_first_status(self):
-        # The answers ask for the status again, in the same pause.
+        # The answers ask for the status again, in the same pause. The
+        # fake's peak of 5 from before the startup pause doesn't count.
         setup = self.plan["setups"]["gl"]
         setup["audio_peak"] = True
         setup["answers"] = {"/api/status": ["audio.peak"]}
-        result = self.complete(peaks=[7, 0, 32768])
-        self.assertEqual([stop["audio_peak"] for stop in result["stops"]], [7, 0, 32768])
+        result = self.complete(peaks=[3, 0, 32768])
+        self.assertEqual([stop["audio_peak"] for stop in result["stops"]], [3, 0, 32768])
         run = self.compare.Run(self.root / "work" / "a")
         named = [run.named(stop) for stop in run.result["stops"]]
         self.assertEqual(named, [{("/api/status", "audio.peak"): 0}] * 3)
@@ -831,6 +842,11 @@ class AudioPeak(Tools):
                 self.assertEqual(code, 21, text)
                 self.assertIn("stop 0: audio.peak is", text)
 
+    def test_a_missing_peak_stops_only_a_run_that_saves_it(self):
+        self.complete("off", no_peak=True)
+        self.plan["setups"]["gl"]["audio_peak"] = True
+        self.incomplete("there is no audio.peak", no_peak=True)
+
     def compare_peaks(self, a, b):
         self.plan["setups"]["gl"]["audio_peak"] = True
         self.complete("a", peaks=a)
@@ -854,19 +870,34 @@ class AudioPeak(Tools):
         self.complete("b", exe="branch", peaks=[1, 2, 3])
         for name in ("a", "b"):
             with self.subTest(name=name):
-                folder = self.root / "work" / name
-                saved = [(folder / n).read_bytes() for n in ("result.json", "finished.json")]
-                result = self.result(name)
-                result["stops"][1]["audio_peak"] = 2
-                text = json.dumps(result).encode()
-                (folder / "result.json").write_bytes(text)
-                finished = json.dumps({"result": self.compare.hash_bytes(text)})
-                (folder / "finished.json").write_text(finished, encoding="utf-8")
+                saved = self.result(name)
+                self.edit(lambda result: [s.update(audio_peak=2) for s in result["stops"]], name)
                 code, text = self.compared()
                 self.assertEqual(code, 21, text)
-                self.assertIn("only one run has stop 1's audio peak", text)
-                for n, data in zip(("result.json", "finished.json"), saved):
-                    (folder / n).write_bytes(data)
+                self.assertIn("only one run has stop 0's audio peak", text)
+                self.edit(lambda result: (result.clear(), result.update(saved)), name)
+
+    def test_a_peak_at_only_some_stops(self):
+        code, text = self.compare_peaks([1, 2, 3], [1, 2, 3])
+        self.assertEqual(code, 0, text)
+        for name in ("b", "a"):  # First one run lacks it, then both do.
+            self.edit(lambda result: result["stops"][1].pop("audio_peak"), name)
+            code, text = self.compared()
+            self.assertEqual(code, 21, text)
+            self.assertIn("only some stops have an audio peak", text)
+        code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
+        self.assertEqual(code, 21, text)
+        self.assertIn("only some stops have an audio peak", text)
+
+    def test_nothing_is_printed_about_peaks_without_them(self):
+        self.complete("a", peaks=[1, 2, 3])
+        self.complete("b", exe="branch", peaks=[4, 5, 6])
+        code, text = self.compared()
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("peak", text.lower())
+        code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("peak", text.lower())
 
     def test_the_table_has_the_peaks(self):
         self.plan["setups"]["gl"]["audio_peak"] = True
@@ -1011,16 +1042,6 @@ class Compare(Tools):
             shutil.copytree(self.root / "work", Compare.recorded)
         else:
             shutil.copytree(Compare.recorded, self.root / "work", dirs_exist_ok=True)
-
-    def edit(self, change, name="b"):
-        """Change a run's records as if the run had written them so."""
-        folder = self.root / "work" / name
-        result = self.result(name)
-        change(result)
-        text = json.dumps(result).encode()
-        (folder / "result.json").write_bytes(text)
-        finished = json.dumps({"result": self.compare.hash_bytes(text)})
-        (folder / "finished.json").write_text(finished, encoding="utf-8")
 
     def differs(self, *lines):
         code, text = self.compared()

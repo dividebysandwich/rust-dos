@@ -30,13 +30,15 @@ At every stop, a stop with only input included, it compares:
                           the setup. A value that a run doesn't have is a
                           difference, even where neither run has it.
   the audio peaks         for a setup with "audio_peak" (run.py says what
-                          each covers). Runs of which only one has a
-                          stop's peak aren't comparable.
+                          each covers). Runs of which only one has peaks
+                          aren't comparable, and neither is a run that
+                          has them at only some of its stops.
 
 It reports each of them separately. For pictures of one size it gives how
-many pixels differ, and the largest difference in one channel. For
-others it gives both sizes. Pictures and answers are samples at the
-stops: the report doesn't show what happened in between.
+many pixels differ, and the largest difference in one channel. For others
+it gives both sizes. Pictures and answers are samples at the stops. Only
+the audio peaks cover the time in between: the report doesn't show what
+else happened there.
 
 --table prints the results for a README, with the XXH3-128 of each
 picture's size and decoded pixels, and of its named answers. A picture's
@@ -47,8 +49,8 @@ Exit codes:
   0   identical (or the table was printed)
   20  refused: wrong arguments, or no xxhash
   21  not comparable: a run isn't complete or was changed, the runs had
-      different inputs or stops, a picture can't be decoded, or a table's
-      named value is missing
+      different inputs or stops, a picture can't be decoded, an audio
+      peak is missing (see above), or a table's named value is missing
   22  something differs. It doesn't by itself mean that a change is wrong:
       a named counter can be meant to change. Read which of the groups
       differs, and explain every difference.
@@ -207,6 +209,8 @@ class Run:
             "RUST_DOS_VOODOO_THREADS" in self.result["same"].get("environment", {}),
             f"{folder} has no RUST_DOS_VOODOO_THREADS",
         )
+        peaks = {"audio_peak" in stop for stop in self.result["stops"]}
+        need(len(peaks) < 2, f"{folder}: only some stops have an audio peak")
 
     def read(self, name):
         try:

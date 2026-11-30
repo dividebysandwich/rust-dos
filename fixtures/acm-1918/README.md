@@ -26,8 +26,8 @@ same ones and differ elsewhere.
 The scene uses `voodoo3.conf`: the built-in Windows 98 SE, a Voodoo3
 drawn in software (checked at every stop), `pentium_ii`, 128 MB and
 `win32_trace=all`. 200000 cycles, from 1999-12-01 12:00:00. There is no
-CD drive. The game opens an MCI device twice (`mciSendCommandA` with
-0803h, MCI_OPEN), and both calls give 010Ah
+CD drive. The game tries twice to open an MCI device (`mciSendCommandA`
+with 0803h, MCI_OPEN), and both calls give 010Ah
 (`MCIERR_CANNOT_LOAD_DRIVER`), so this scene has no CD audio. It asks
 for no key or CD up to its last stop.
 
@@ -46,10 +46,11 @@ file in the overlay after a run is `REGISTRY.REG`.
 The game reads the film's sound with `AVIStreamRead`. It is 16-bit
 stereo PCM at 44100 Hz, with blocks of 4 bytes and a `dwSampleSize` of
 4. Its 19 chunks have no leftover bytes, and none is empty or smaller
-than a block. So the scene can't show the reads that #2448 is about. It
-shows whether a program with such a stream still gets the same codes and
-pictures, and has sound in the same stretches. The trace has neither the
-bytes read nor the counts returned.
+than a block. So the scene can't show the reads that #2448 is about. Its
+pictures and peaks show whether a program with such a stream still draws
+the same at the stops, and has sound in the same stretches. Only the log
+has the codes that its reads get. It has neither the bytes read nor the
+counts returned.
 
 **In the log:** 209 `AVIStreamRead` calls for the sound stream
 (`007701F8` in these runs), all with a buffer of 16384 bytes. 195 read

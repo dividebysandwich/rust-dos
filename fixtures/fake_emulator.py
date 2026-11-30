@@ -86,7 +86,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
             peak, fake.peak = fake.peak, 0
             return self.answer(
                 {
-                    "audio": {"peak": peak},
+                    "audio": {} if faults.get("no_peak") else {"peak": peak},
                     "paused": not faults.get("not_paused"),
                     "icount": fake.icount + faults.get("icount", 0),
                     "deterministic": None if faults.get("live") else {"emulated_ms": fake.ns // MS},
@@ -170,7 +170,11 @@ class Fake(http.server.BaseHTTPRequestHandler):
             fake.inputs[number] = at or (fake.ns // (10 * MS) + 1) * 10 * MS
         fake.ns = planned + faults.get("late", {}).get(str(fake.stops), 0)
         fake.icount = fake.ns // 10
-        fake.peak = faults.get("peaks", [0, 0, 0])[fake.stops - 1]
+        # pump_audio in src/audio.rs keeps the loudest until a status sets
+        # it back to 0. From 0, any value a test gives is taken, so that
+        # it can be one that the emulator never gives.
+        peak = faults.get("peaks", [0, 0, 0])[fake.stops - 1]
+        fake.peak = max(fake.peak, peak) if fake.peak else peak
         return self.answer({"ok": True, "paused": False, "op": fake.operation})
 
     def body(self):

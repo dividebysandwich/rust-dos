@@ -46,7 +46,9 @@ NAME.conf. It has:
                 before, or since the startup pause. 0 means silence,
                 and equal peaks don't show that the sound is the same.
                 In the "answers" it's always 0, because they come later
-                in the same pause.
+                in the same pause. Leave monitor_effects off, as it is by
+                default: its sounds count too, and start at the host's
+                frames, so they could change a peak from run to run.
   "stops"       the stops in order, each with one of
                   "ms": N    emulated milliseconds since power-on
                   "break": {"lin": ADDR, "code": HEX, "limit_ms": N,
@@ -124,11 +126,12 @@ dealt with it. A run only counts once DIR/NAME has finished.json. The
 records have host paths and the pictures are the program's: don't commit
 them.
 
-Pictures and answers are samples at the stops. Nothing is known about what
-happened in between. Counters are saved as they are. Files that files.json
-doesn't list aren't hashed: the run compares only their names, sizes and
-times, which doesn't show that their contents are unchanged. The loaded
-SDL library is hashed on Windows and Linux, and is "unknown" on macOS.
+Pictures and answers are samples at the stops. Only an audio peak covers
+the time in between, and nothing else is known about it. Counters are
+saved as they are. Files that files.json doesn't list aren't hashed: the
+run compares only their names, sizes and times, which doesn't show that
+their contents are unchanged. The loaded SDL library is hashed on Windows
+and Linux, and is "unknown" on macOS.
 
 Every run sets RUST_DOS_VOODOO_THREADS=0, so the Voodoo cards' software
 renderer starts no workers and draws each job as it's submitted. With
