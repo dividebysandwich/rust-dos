@@ -79,11 +79,20 @@ fn program(
 /// A machine with the built-in Windows on and `program` loaded from the
 /// shell as T.EXE.
 fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
+    machine_made(test, program, Cpu::new)
+}
+
+/// `machine` on the machine that `make` makes for its folder.
+fn machine_made(
+    test: &str,
+    program: Vec<u8>,
+    make: impl FnOnce(PathBuf) -> Box<Cpu>,
+) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_ddraw").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
-    let mut cpu = Cpu::new(base);
+    let mut cpu = make(base);
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
@@ -5025,4 +5034,290 @@ fn flip_moves_the_programs_memory_with_its_pitch() {
     assert_ne!(back, data + PIXELS);
     assert_ne!(back, 0);
     assert_eq!(peek(&cpu, data + BACK_LOCKED + 0x10), 16);
+}
+
+const MARK: u32 = 0x1234_5678;
+
+const KERNEL32_MEMORY: (&str, &[&str]) = (
+    "KERNEL32.DLL",
+    &[
+        "GetProcessHeap",
+        "HeapAlloc",
+        "HeapFree",
+        "GlobalMemoryStatus",
+        "VirtualAlloc",
+        "VirtualFree",
+    ],
+);
+const MEMORY_HEAP: usize = 3;
+const MEMORY_HEAP_ALLOC: usize = 4;
+const MEMORY_HEAP_FREE: usize = 5;
+const GLOBAL_MEMORY_STATUS: usize = 6;
+const MEMORY_ALLOC: usize = 7;
+const MEMORY_FREE: usize = 8;
+
+/// The sizes of the surfaces in the size tests, each at 8, 16 and 32
+/// bits.
+const SURFACE_SIZES: [(u32, u32); 6] = [
+    (640, 480),
+    (800, 600),
+    (1024, 768),
+    (1600, 1200),
+    (2048, 2048),
+    (4096, 4096),
+];
+const SURFACES: usize = 18;
+const ROUNDS: usize = 24;
+
+/// The size tests' data, after the other programs': the surfaces'
+/// DDSURFACEDESCs, the block that stays from each surface's place in the
+/// round, the rounds done, the calls that failed, the process heap,
+/// where the next round's numbers go, a MEMORYSTATUS (two in the test of
+/// HeapAlloc), each round's free address space and free commit, and what
+/// the last VirtualAlloc and CreateSurface returned.
+const SIZE_DESCS: u32 = DATA_SIZE as u32;
+const SIZE_BLOCKS: u32 = SIZE_DESCS + 0x80 * SURFACES as u32;
+const SIZE_ROUND: u32 = SIZE_BLOCKS + 0x50;
+const SIZE_FAILED: u32 = SIZE_ROUND + 4;
+const SIZE_HEAP: u32 = SIZE_ROUND + 8;
+const SIZE_NEXT: u32 = SIZE_ROUND + 12;
+const SIZE_BLOCK: u32 = SIZE_ROUND + 16;
+const SIZE_STATUS: u32 = SIZE_ROUND + 0x20;
+const SIZE_STATUS2: u32 = SIZE_STATUS + 0x20;
+const SIZE_NUMBERS: u32 = SIZE_STATUS2 + 0x20;
+const SIZE_LAST_ALLOC: u32 = SIZE_NUMBERS + 8 * ROUNDS as u32;
+const SIZE_LAST_CREATE: u32 = SIZE_LAST_ALLOC + 4;
+const SIZE_DATA: usize = SIZE_LAST_CREATE as usize + 4;
+
+/// MEMORYSTATUS's dwAvailPhys, dwAvailPageFile and dwAvailVirtual.
+const AVAIL_PHYS: u32 = 12;
+const AVAIL_PAGE_FILE: u32 = 20;
+const AVAIL_VIRTUAL: u32 = 28;
+
+/// The surfaces in the order of their sizes in bytes, as (width, height,
+/// bits).
+fn growing() -> Vec<(u32, u32, u32)> {
+    let mut all: Vec<_> = SURFACE_SIZES
+        .iter()
+        .flat_map(|&(w, h)| [8, 16, 32].map(|bits| (w, h, bits)))
+        .collect();
+    all.sort_by_key(|&(w, h, bits)| (w * h * bits / 8, w, h, bits));
+    all
+}
+
+/// The DDSURFACEDESC at `offset` of a plain system memory surface.
+fn plain_desc(data: &mut [u8], offset: u32, (w, h, bits): (u32, u32, u32)) {
+    let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+    let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+    desc(data, offset, flags, caps, w, h, 0);
+    rgb32(data, offset);
+    let pf = offset + 0x48;
+    put32(data, pf + 12, bits);
+    // DDPF_RGB, and DDPF_PALETTEINDEXED8 at 8 bits.
+    let (flags, masks) = match bits {
+        8 => (0x60, [0; 3]),
+        16 => (0x40, [0xF800, 0x07E0, 0x1F]),
+        _ => return,
+    };
+    put32(data, pf + 4, flags);
+    for (i, mask) in masks.into_iter().enumerate() {
+        put32(data, pf + 16 + 4 * i as u32, mask);
+    }
+}
+
+/// The size tests' machine: 64 MB, with a page file of 128 MB.
+fn machine_64_mb(test: &str, program: Vec<u8>) -> Box<Cpu> {
+    machine_made(test, program, |base| Cpu::with_memory(base, 64))
+}
+
+/// A plain system memory surface, its first and last 4 bytes written and
+/// read back (the last in LAST, the first in FIRST), and its release.
+fn one_surface_program(surface: (u32, u32, u32)) -> (Vec<u8>, u32) {
+    let mut d = data();
+    plain_desc(&mut d, DESC, surface);
+    put32(&mut d, LOCKED, 108);
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let mut done = a.create_label();
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let create = [Arg::At(DESC), Arg::At(SOURCE), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        a.test(eax, eax)?;
+        a.jne(done)?;
+        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+        c.com(a, l, SOURCE, S_LOCK, &lock)?;
+        a.mov(edi, dword_ptr(l.at(LOCKED + 0x24)))?;
+        a.mov(dword_ptr(edi), MARK as i32)?;
+        a.mov(eax, dword_ptr(edi))?;
+        a.mov(dword_ptr(l.at(FIRST)), eax)?;
+        a.mov(eax, dword_ptr(l.at(LOCKED + 0x10)))?;
+        a.imul_3(eax, eax, surface.1 as i32)?;
+        a.mov(dword_ptr(edi + eax - 4), MARK as i32)?;
+        a.mov(eax, dword_ptr(edi + eax - 4))?;
+        a.mov(dword_ptr(l.at(LAST)), eax)?;
+        c.com(a, l, SOURCE, S_UNLOCK, &[Arg::I(0)])?;
+        c.com(a, l, SOURCE, S_RELEASE, &[])?;
+        a.set_label(&mut done)?;
+        finish(a, l)
+    })
+}
+
+/// System memory surfaces of up to 64 MB can be made and their ends
+/// written on a machine of 64 MB, each in a new process.
+#[test]
+fn system_memory_surfaces_of_up_to_64_mb_can_be_made() {
+    let mut failed = Vec::new();
+    for surface in growing() {
+        let (w, h, bits) = surface;
+        let (program, data) = one_surface_program(surface);
+        let mut cpu = machine_64_mb(&format!("surface_{w}x{h}x{bits}"), program);
+        run_until_done(&mut cpu, data);
+        let r = results(&mut cpu, data, 7);
+        let ends = [FIRST, LAST].map(|at| peek(&cpu, data + at));
+        eprintln!("{w}x{h}x{bits}: {:X?}, {ends:X?}", &r[2..]);
+        if r[2..] != [0; 5] || ends != [MARK; 2] {
+            failed.push(surface);
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
+/// Keep GlobalMemoryStatus's answer at `status`.
+fn memory_status(a: &mut CodeAssembler, l: &Layout, status: u32) -> Result<(), IcedError> {
+    a.push(l.at(status) as i32)?;
+    a.call(l.import(GLOBAL_MEMORY_STATUS))
+}
+
+/// ROUNDS rounds of making and releasing `surfaces` in turn, then
+/// VirtualAlloc of 64 MB and its release, and the largest surface again.
+/// With `blocks`, each surface has a block of 1000 bytes allocated while
+/// it is there, which frees the last round's block at the same place.
+fn surface_rounds_program(surfaces: &[(u32, u32, u32)], blocks: bool) -> (Vec<u8>, u32) {
+    let mut d = data();
+    d.resize(SIZE_DATA, 0);
+    for (i, &surface) in surfaces.iter().enumerate() {
+        plain_desc(&mut d, SIZE_DESCS + 0x80 * i as u32, surface);
+    }
+    plain_desc(&mut d, DESC, (4096, 4096, 32));
+    program(&[USER32, DDRAW, KERNEL32_MEMORY], &d, |a, l| {
+        start(a, l, &mut Calls { next: 0 }, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        let mut c = Calls { next: 2 };
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        a.call(l.import(MEMORY_HEAP))?;
+        a.mov(dword_ptr(l.at(SIZE_HEAP)), eax)?;
+        a.mov(dword_ptr(l.at(SIZE_NEXT)), l.at(SIZE_NUMBERS) as i32)?;
+        let mut round = a.create_label();
+        a.set_label(&mut round)?;
+        for i in 0..surfaces.len() as u32 {
+            // Each call's result goes over the last one's.
+            let mut c = Calls { next: 3 };
+            let (mut made, mut next) = (a.create_label(), a.create_label());
+            let from = Arg::At(SIZE_DESCS + 0x80 * i);
+            let create = [from, Arg::At(SOURCE), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            a.test(eax, eax)?;
+            a.je(made)?;
+            a.inc(dword_ptr(l.at(SIZE_FAILED)))?;
+            a.jmp(next)?;
+            a.set_label(&mut made)?;
+            if blocks {
+                let block = SIZE_BLOCKS + 4 * i;
+                let mut allocated = a.create_label();
+                let mut first = a.create_label();
+                let alloc = [Arg::Val(SIZE_HEAP), Arg::I(0), Arg::I(1000)];
+                c.api(a, l, MEMORY_HEAP_ALLOC, &alloc)?;
+                a.mov(dword_ptr(l.at(SIZE_BLOCK)), eax)?;
+                a.test(eax, eax)?;
+                a.jne(allocated)?;
+                a.inc(dword_ptr(l.at(SIZE_FAILED)))?;
+                a.set_label(&mut allocated)?;
+                a.cmp(dword_ptr(l.at(block)), 0)?;
+                a.je(first)?;
+                let free = [Arg::Val(SIZE_HEAP), Arg::I(0), Arg::Val(block)];
+                c.api(a, l, MEMORY_HEAP_FREE, &free)?;
+                a.set_label(&mut first)?;
+                a.mov(eax, dword_ptr(l.at(SIZE_BLOCK)))?;
+                a.mov(dword_ptr(l.at(block)), eax)?;
+            }
+            c.com(a, l, SOURCE, S_RELEASE, &[])?;
+            a.set_label(&mut next)?;
+            // A label needs an instruction after it.
+            a.nop()?;
+        }
+        memory_status(a, l, SIZE_STATUS)?;
+        a.mov(edi, dword_ptr(l.at(SIZE_NEXT)))?;
+        a.mov(eax, dword_ptr(l.at(SIZE_STATUS + AVAIL_VIRTUAL)))?;
+        a.mov(dword_ptr(edi), eax)?;
+        a.mov(eax, dword_ptr(l.at(SIZE_STATUS + AVAIL_PHYS)))?;
+        a.add(eax, dword_ptr(l.at(SIZE_STATUS + AVAIL_PAGE_FILE)))?;
+        a.mov(dword_ptr(edi + 4), eax)?;
+        a.add(dword_ptr(l.at(SIZE_NEXT)), 8)?;
+        a.inc(dword_ptr(l.at(SIZE_ROUND)))?;
+        a.cmp(dword_ptr(l.at(SIZE_ROUND)), ROUNDS as i32)?;
+        a.jne(round)?;
+        let mut c = Calls { next: 3 };
+        // MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE, then MEM_RELEASE.
+        let alloc = [Arg::I(0), Arg::I(64 << 20), Arg::I(0x3000), Arg::I(4)];
+        c.api(a, l, MEMORY_ALLOC, &alloc)?;
+        a.mov(dword_ptr(l.at(SIZE_LAST_ALLOC)), eax)?;
+        let free = [Arg::Val(SIZE_LAST_ALLOC), Arg::I(0), Arg::I(0x8000)];
+        c.api(a, l, MEMORY_FREE, &free)?;
+        let create = [Arg::At(DESC), Arg::At(SOURCE), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        a.mov(dword_ptr(l.at(SIZE_LAST_CREATE)), eax)?;
+        finish(a, l)
+    })
+}
+
+/// Run `surface_rounds_program` with `surfaces`, without and with blocks.
+/// No call fails, the memory left stops going down in the first 4 rounds
+/// (but for up to 64 KB), and the calls at the end work.
+fn surface_rounds(name: &str, surfaces: &[(u32, u32, u32)]) {
+    const SLACK: u32 = 64 << 10;
+    let mut failed = Vec::new();
+    for blocks in [false, true] {
+        let (program, data) = surface_rounds_program(surfaces, blocks);
+        let test = format!("surface_rounds_{name}_{blocks}");
+        let mut cpu = machine_64_mb(&test, program);
+        run_until_done(&mut cpu, data);
+        let numbers: Vec<[u32; 2]> = (0..ROUNDS as u32)
+            .map(|i| [0, 4].map(|at| peek(&cpu, data + SIZE_NUMBERS + 8 * i + at)))
+            .collect();
+        for (i, [space, commit]) in numbers.iter().enumerate() {
+            let round = i + 1;
+            eprintln!("{test} round {round}: {space} bytes of space, {commit} of commit");
+        }
+        let calls = peek(&cpu, data + SIZE_FAILED);
+        let alloc = peek(&cpu, data + SIZE_LAST_ALLOC);
+        let create = peek(&cpu, data + SIZE_LAST_CREATE);
+        eprintln!("{test}: {calls} failed, VirtualAlloc {alloc:X}, CreateSurface {create:X}");
+        let (early, late) = (numbers[3], numbers[ROUNDS - 1]);
+        let grows = (0..2).any(|i| late[i] + SLACK < early[i]);
+        if calls != 0 || grows || alloc == 0 || create != 0 {
+            failed.push((blocks, calls, grows, alloc, create));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:X?}");
+}
+
+#[test]
+fn surfaces_made_in_growing_sizes_leave_memory_for_others() {
+    surface_rounds("growing", &growing());
+}
+
+#[test]
+fn surfaces_made_in_shrinking_sizes_leave_memory_for_others() {
+    let mut surfaces = growing();
+    surfaces.reverse();
+    surface_rounds("shrinking", &surfaces);
+}
+
+#[test]
+fn surfaces_made_in_mixed_sizes_leave_memory_for_others() {
+    let all = growing();
+    let surfaces: Vec<_> = (0..SURFACES).map(|i| all[7 * i % SURFACES]).collect();
+    surface_rounds("mixed", &surfaces);
 }

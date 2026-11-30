@@ -30,7 +30,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 122;
+const WIN32_VERSION: u16 = 123;
 /// The W32 versions this rust-dos loads: its own, and those an older one
 /// saved. 71's keeps only the names of the font files a program added
 /// (`gdi32::fnt::AddedFile`), 71's and 72's not the desktop's own size
@@ -103,9 +103,11 @@ const WIN32_VERSION: u16 = 122;
 /// Win16 task's COMPOBJ loaded (`win16::ole2::SERVERS_SAVED`), 71's to
 /// 119's no OLE standard font or picture objects
 /// (`oleaut32::font::FONTS_SAVED`), 71's to 120's no devices of 16-bit
-/// MCI drivers (`winmm::mci::DRIVERS16_SAVED`), and 71's to 121's not
-/// the palettes the codecs were given (`vfw::PALETTES_SAVED`).
-const WIN32_LOADS: [u16; 52] = [
+/// MCI drivers (`winmm::mci::DRIVERS16_SAVED`), 71's to 121's not the
+/// palettes the codecs were given (`vfw::PALETTES_SAVED`), and 71's to
+/// 122's no heap ranges of one block each, which DirectDraw's surfaces
+/// have (`heap::ALONE_SAVED`).
+const WIN32_LOADS: [u16; 53] = [
     71,
     72,
     73,
@@ -157,6 +159,7 @@ const WIN32_LOADS: [u16; 52] = [
     119,
     120,
     121,
+    122,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1328,6 +1331,7 @@ mod tests {
         (120, 0xCDA4_31D7_E708_A90D), // OLEAUT32's standard font and picture objects
         (121, 0xE067_B2D5_B323_BD88), // the devices of 16-bit MCI drivers
         (122, 0xAC79_2A5F_CE04_B040), // the palettes the codecs were given
+        (123, 0xD956_2981_A0F6_36AD), // heap ranges of one block each
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
