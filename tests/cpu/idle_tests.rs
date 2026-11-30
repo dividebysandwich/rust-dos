@@ -1090,6 +1090,131 @@ fn a_count_beside_a_gdt_loaded_for_part_of_a_pass_is_skipped() {
     another_gdt_on_normal(false);
 }
 
+/// A loop of `pm_wait` that compares its count with a limit in RAM, and
+/// sets the mark once the count reaches it. The limit is the same in each
+/// pass. It is in an unused descriptor of the GDT, after the gate's, or
+/// outside all the tables.
+///
+/// The loop must be skipped on both cores, and must end as on the machine
+/// that doesn't skip. The jump at `PM_AFTER` may be skipped too, so only a
+/// skip at another head counts.
+///
+/// Each pass also calls a gate to level 0, without parameters. On the
+/// recompiler, translated code stops at that change of level. The reads
+/// that arm the loop can then start a proof of it, wherever events find
+/// the CPU.
+fn limit_in_ram_skips(in_table: bool) {
+    let limit = if in_table {
+        pmrig::GDT + pmrig::FREE as u32 + 8
+    } else {
+        pmrig::DATA + 8
+    };
+    let setup = |rig: &mut pmrig::Rig| {
+        let gate = pmrig::gate_desc(pmrig::CODE32, pmrig::HANDLERS, pmrig::CALL_GATE32, 3, 0);
+        rig.set_gdt(pmrig::FREE, gate);
+        rig.write32(limit, PM_LIMIT);
+        pm_wait(
+            rig,
+            |a| {
+                let mut below = a.create_label();
+                // The flags at the call can't come from the count.
+                a.xor(eax, eax)?;
+                a.call_far(pmrig::FREE | 3, 0)?;
+                a.mov(eax, dword_ptr(PM_COUNT))?;
+                a.cmp(eax, dword_ptr(limit))?;
+                a.jb(below)?;
+                a.mov(dword_ptr(PM_MARK), 1u32)?;
+                a.set_label(&mut below)?;
+                a.xor(eax, eax)
+            },
+            |a| {
+                a.xor(ebx, ebx)?;
+                a.retf()
+            },
+        );
+    };
+    on_each_core(
+        |core| compare_pm(core, true, setup),
+        |stats| {
+            let skipped = |h: &HeadStats| h.pe && h.eip != PM_AFTER && h.proofs > 0;
+            if !pm_wait_tried(stats) {
+                Some("no proof came to a result")
+            } else {
+                (!stats.heads.iter().any(skipped)).then_some("not skipped")
+            }
+        },
+    );
+}
+
+#[test]
+fn a_count_compared_with_a_limit_in_a_table_is_skipped() {
+    // The limit is in the GDT. It isn't a value that the proof follows, so
+    // the CPU's reads of the table pass on nothing of the count. This
+    // shows nothing about followed values in a table.
+    limit_in_ram_skips(true);
+}
+
+#[test]
+fn a_count_compared_with_a_limit_in_plain_ram_is_skipped() {
+    // The control for the test above, with the limit outside all the
+    // tables. It shows that the rest of the loop can be skipped, and
+    // nothing about the check of the tables.
+    limit_in_ram_skips(false);
+}
+
+#[test]
+fn a_count_in_a_descriptor_for_part_of_a_pass_is_not_skipped() {
+    // Each pass puts the count's low word in the base of a level 3 data
+    // segment, loads FS with that segment, and puts 0 back before it reads
+    // a byte through FS. Only one base finds a byte that isn't 0, which
+    // sets the mark. By the end of a pass, the count is gone from the
+    // descriptor, so a check of only the bytes that still hold a count
+    // would miss it. The reasons that proofs failed count for the whole
+    // run, so this doesn't show which loop's proof gave "count table".
+    //
+    // The gate to level 0 is called as in `limit_in_ram_skips`.
+    use pmrig::{CALL_GATE32, CODE32, DATA_R3, DATA32_R3, FREE, G32, GDT, HANDLERS};
+    const BYTES: u32 = pmrig::DATA + 0x100;
+    const BASE: u32 = GDT + FREE as u32 + 2;
+    const GATE: u16 = FREE + 8;
+    let setup = |rig: &mut pmrig::Rig| {
+        // Its accessed bit is set already.
+        rig.set_gdt(FREE, pmrig::seg_desc(0, 0xFFFFF, DATA_R3 | 1, G32));
+        rig.set_gdt(GATE, pmrig::gate_desc(CODE32, HANDLERS, CALL_GATE32, 3, 0));
+        rig.write32(BYTES + 0x8000, 1);
+        pm_wait(
+            rig,
+            |a| {
+                let mut on = a.create_label();
+                a.xor(eax, eax)?;
+                a.call_far(GATE | 3, 0)?;
+                a.mov(ax, word_ptr(PM_COUNT))?;
+                a.mov(word_ptr(BASE), ax)?;
+                a.mov(cx, (FREE | 3) as u32)?;
+                a.mov(fs, cx)?;
+                a.mov(word_ptr(BASE), 0u32)?;
+                a.mov(bl, byte_ptr(BYTES).fs())?;
+                a.mov(cx, DATA32_R3 as u32)?;
+                a.mov(fs, cx)?;
+                a.xor(eax, eax)?;
+                a.test(bl, bl)?;
+                a.jz(on)?;
+                a.mov(dword_ptr(PM_MARK), 1u32)?;
+                a.set_label(&mut on)?;
+                a.xor(ebx, ebx)
+            },
+            |a| {
+                a.xor(ebx, ebx)?;
+                a.retf()
+            },
+        );
+    };
+    on_each_core(
+        |core| compare_pm(core, true, setup),
+        |stats| leak_result(stats, true, "count table"),
+    );
+}
+
 #[test]
 fn a_loop_that_counts_in_an_xmm_register_is_not_skipped() {
     // No general register, flag or byte of RAM shows the count, only
