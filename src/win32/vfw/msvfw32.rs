@@ -1,9 +1,9 @@
 //! MSVFW32.DLL: the DrawDib functions, which draw a DIB to a DC and
 //! decompress it first when it is compressed; ICInfo, ICOpen, ICLocate,
 //! ICGetInfo and ICClose, which find, open and describe the decompressors
-//! codec.rs has; and ICSendMessage and ICDecompress, through which a
-//! program decompresses frames itself. The DrawDib functions' behaviour
-//! follows Wine's drawdib.c (LGPL 2.1 or later):
+//! codec.rs has; ICSendMessage and ICDecompress, through which a program
+//! decompresses frames itself; and VideoForWindowsVersion. The DrawDib
+//! functions' behaviour follows Wine's drawdib.c (LGPL 2.1 or later):
 //!
 //! Copyright 2000 Bradley Baetz
 //!
@@ -27,6 +27,7 @@ use crate::cpu::Cpu;
 use crate::win32::gdi32::bitmap;
 use crate::win32::kernel32::virtual_memory::allows;
 use crate::win32::stubs::{self, Api, Conv, Dll};
+use crate::win32::version::{self, WindowsVersion};
 
 pub static DLL: Dll = Dll {
     name: "MSVFW32.DLL",
@@ -78,7 +79,23 @@ static APIS: &[Api] = &[
         handler: ic_decompress,
     },
     stdcall("ICGetInfo", 30, 3, ic_get_info),
+    stdcall("VideoForWindowsVersion", 2, 0, video_for_windows_version),
 ];
+
+/// VideoForWindowsVersion(): the value Windows 98 SE's MSVFW32.DLL
+/// (4.10.0.1998) returned to the probe in
+/// tests/win32/data/win98se-vfw-version.c. What Windows 95 and the first
+/// Windows 98 return hasn't been measured, so a call there does what a
+/// call of a missing function does. GeoSafari Animals imports the
+/// function by its ordinal.
+fn video_for_windows_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    match version::current(cpu) {
+        WindowsVersion::Win98Se => Some(0x0403_07CE),
+        WindowsVersion::Win95 | WindowsVersion::Win98 => {
+            crate::win32::not_written(cpu, DLL.name, "VideoForWindowsVersion", 0)
+        }
+    }
+}
 
 /// ICINFO's size: six DWORDs, then szName[16], szDescription[128] and
 /// szDriver[128] in UTF-16.
