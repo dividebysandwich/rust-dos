@@ -499,12 +499,14 @@ mod tests {
     }
 
     /// An Indeo 4 codec showing a grey picture of 8 by 2 whose pixels
-    /// 1 and 9 (the second of each row) are transparent, in the colour
-    /// of Civilization II's heralds' planes.
+    /// 1 and 10 (the second of the top row and the third of the bottom
+    /// one) are transparent, in the colour of Civilization II's heralds'
+    /// planes. The rows differ, so a mask turned upside down or shifted
+    /// doesn't pass for the right one.
     fn transparent_indeo_4() -> Codec {
         let mut mask = vec![false; 16];
         mask[1] = true;
-        mask[9] = true;
+        mask[10] = true;
         let picture = super::super::indeo4::Picture {
             width: 8,
             height: 2,
@@ -528,24 +530,21 @@ mod tests {
         let codec = transparent_indeo_4();
         let dib = codec.picture(8, 2).unwrap();
         // Bottom-up: the second row is first.
-        assert_eq!(dib[3..6], [0xFB, 0x27, 0xFF]);
-        assert_eq!(dib[24 + 3..24 + 6], [0xFB, 0x27, 0xFF]);
-        assert_ne!(dib[..3], [0xFB, 0x27, 0xFF]);
-        assert_ne!(dib[6..9], [0xFB, 0x27, 0xFF]);
+        let magenta = [0xFB, 0x27, 0xFF];
+        assert_eq!(dib[6..9], magenta);
+        assert_eq!(dib[24 + 3..24 + 6], magenta);
+        for at in [0, 3, 9, 24, 24 + 6] {
+            assert_ne!(dib[at..at + 3], magenta, "at {at}");
+        }
         let indexes = codec.indeo_4_indexes(8, 2, 1).unwrap();
-        assert_eq!(indexes[1], 253);
-        assert_eq!(indexes[9], 253);
-        assert!(indexes[0] != 253 && indexes[2] != 253);
+        let transparent: Vec<usize> = (0..16).filter(|&i| indexes[i] == 253).collect();
+        assert_eq!(transparent, [1, 10]);
         // Twice the size: each transparent pixel is four.
         let indexes = codec.indeo_4_indexes(8, 2, 2).unwrap();
-        let at = |x: usize, y: usize| indexes[y * 16 + x];
-        assert!(
-            [at(2, 0), at(3, 0), at(2, 1), at(3, 1), at(2, 3)]
-                .iter()
-                .all(|&i| i == 253)
-        );
-        assert!(at(1, 0) != 253 && at(4, 0) != 253);
-        assert_eq!(codec.transparent(8, 2).unwrap()[..3], [false, true, false]);
+        let transparent: Vec<usize> = (0..64).filter(|&i| indexes[i] == 253).collect();
+        assert_eq!(transparent, [2, 3, 18, 19, 36, 37, 52, 53]);
+        let mask = codec.transparent(8, 2).unwrap();
+        assert_eq!((0..16).filter(|&i| mask[i]).collect::<Vec<_>>(), [1, 10]);
         assert!(codec.transparent(8, 4).is_none());
     }
 

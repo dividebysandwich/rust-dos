@@ -275,6 +275,9 @@ fn ic_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(palette) = slot.and_then(|slot| vfw.palettes.get_mut(slot)) {
         *palette = None;
     }
+    if let Some(keep) = slot.and_then(|slot| vfw.keeps_transparent.get_mut(slot)) {
+        *keep = false;
+    }
     Some(if open.is_some() {
         ICERR_OK
     } else {
