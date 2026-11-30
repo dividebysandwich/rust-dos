@@ -451,6 +451,12 @@ const START_DOC: u16 = 377;
 const END_DOC: u16 = 378;
 const START_PAGE: u16 = 379;
 const END_PAGE: u16 = 380;
+const SET_ABORT_PROC: u16 = 381;
+
+/// Escape's codes.
+const NEWFRAME: u16 = 1;
+const STARTDOC: u16 = 10;
+const ENDDOC: u16 = 11;
 
 /// End the program with exit code `fail` unless AX is above 0.
 fn expect_positive(code: &mut Code, fail: u8) {
@@ -464,9 +470,11 @@ fn expect_positive(code: &mut Code, fail: u8) {
 
 /// The program of the printing test: the printer's DC from CreateDC, the
 /// size of its paper from Escape(GETPHYSPAGESIZE) in a POINT of 16-bit
-/// words, and a document of one page with a black square at the
-/// corner of its printable area. Exit code 1 when every call worked,
-/// the failing step's otherwise.
+/// words, a document of one page with a black square at the corner of
+/// its printable area, one printed with Windows 3.0's escapes with the
+/// square further right, and one whose abort procedure returns FALSE
+/// at its first EndPage, which aborts it after that blank page. Exit
+/// code 1 when every call worked, the failing step's otherwise.
 fn printing_program() -> Vec<u8> {
     let mut code = Code::new();
     let mut strings = Vec::new();
@@ -516,10 +524,61 @@ fn printing_program() -> Vec<u8> {
     expect_positive(&mut code, 8);
     code.emit(&[0x57]).call("GDI", END_DOC);
     expect_positive(&mut code, 9);
+    // Escape(STARTDOC), the page with no StartPage, NEWFRAME, ENDDOC.
+    code.emit(&[0x57]).push(STARTDOC).push(8);
+    let escape_name_at = code.here() + 2;
+    code.push_far(0).push(0).push(0).call("GDI", ESCAPE);
+    expect_positive(&mut code, 10);
+    code.emit(&[0x57])
+        .push(200)
+        .push(0)
+        .push(100)
+        .push(100)
+        .push(0)
+        .push(0x42) // BLACKNESS
+        .call("GDI", PAT_BLT);
+    for (escape, fail) in [(NEWFRAME, 11), (ENDDOC, 12)] {
+        code.emit(&[0x57])
+            .push(escape)
+            .push(0)
+            .push(0)
+            .push(0)
+            .push(0)
+            .push(0)
+            .call("GDI", ESCAPE);
+        expect_positive(&mut code, fail);
+    }
+    // An abort procedure that says to stop.
+    code.emit(&[0x57]);
+    let proc_at = code.here() + 2;
+    code.push_far(0).call("GDI", SET_ABORT_PROC);
+    expect_positive(&mut code, 13);
+    code.push(0).push(0);
+    let name2_at = code.here() + 2;
+    code.push_far(0)
+        .push(10)
+        .emit(&[0x8B, 0xDC]) // mov bx,sp
+        .emit(&[0x57, 0x16, 0x53]) // push di; push ss; push bx
+        .call("GDI", START_DOC);
+    expect_positive(&mut code, 14);
+    code.emit(&[0x57]).call("GDI", START_PAGE);
+    expect_positive(&mut code, 15);
+    // EndPage returns SP_APPABORT, and the document is gone.
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_ax(&mut code, 0xFFFE, 16);
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_ax(&mut code, 0xFFFF, 17);
     code.emit(&[0x57]).call("GDI", DELETE_DC);
     code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
     let mut texts = Vec::new();
-    for s in [&b"RUSTDOS\0"[..], b"rust-dos Printer\0", b"LPT1:\0", b"One page\0"] {
+    let names: [&[u8]; 5] = [
+        b"RUSTDOS\0",
+        b"rust-dos Printer\0",
+        b"LPT1:\0",
+        b"One page\0",
+        b"Escapes\0",
+    ];
+    for s in names {
         texts.push(code.here());
         code.emit(s);
     }
@@ -527,14 +586,21 @@ fn printing_program() -> Vec<u8> {
         code.patch(*at, *text);
     }
     code.patch(name_at, texts[3]);
+    code.patch(name2_at, texts[3]);
+    code.patch(escape_name_at, texts[4]);
+    // The abort procedure: FALSE, its two words taken off.
+    let abort_proc = code.here();
+    code.emit(&[0x31, 0xC0, 0xCA, 0x04, 0x00]); // xor ax,ax; retf 4
+    code.patch(proc_at, abort_proc);
     program(&code, CODE)
 }
 
 #[test]
-fn a_win16_program_prints_a_page_on_the_printer() {
+fn a_win16_program_prints_on_the_printer() {
     let prints = std::cell::RefCell::new(std::path::PathBuf::new());
     let (exit, log) = run_with("print16", printing_program(), |cpu, folder| {
         let dir = folder.join("prints");
+        let _ = std::fs::remove_dir_all(&dir);
         let settings = rust_dos::printer::PrinterSettings {
             output: rust_dos::printer::PrinterOutput::Png,
             dpi: 200,
@@ -546,10 +612,11 @@ fn a_win16_program_prints_a_page_on_the_printer() {
         *prints.borrow_mut() = dir;
     });
     assert_eq!(exit, 1, "{}", log);
-    // The page comes out as a picture, once the printer has written it.
+    // The pages come out as pictures, once the printer has written them:
+    // gray ones, black and white only.
     let dir = prints.into_inner();
     let start = std::time::Instant::now();
-    let page = loop {
+    let pages = loop {
         let files: Vec<_> = std::fs::read_dir(&dir)
             .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
             .unwrap_or_default();
@@ -564,17 +631,24 @@ fn a_win16_program_prints_a_page_on_the_printer() {
                 Some((info.width, info.height, info.color_type, buf))
             })
             .collect();
-        if let Some(page) = decoded.into_iter().next() {
-            break page;
+        if decoded.len() >= 3 {
+            assert_eq!(decoded.len(), 3, "pages in {}", dir.display());
+            break decoded;
         }
-        assert!(start.elapsed().as_secs() < 30, "no page in {}", dir.display());
+        assert!(start.elapsed().as_secs() < 30, "{} pages in {}", decoded.len(), dir.display());
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
-    assert_eq!((page.0, page.1), (1700, 2200));
-    // Black and white only: a gray picture, black inside the square (the
-    // printable area starts a quarter of an inch in) and white outside.
-    assert_eq!(page.2, png::ColorType::Grayscale);
-    assert_eq!(page.3[60 * 1700 + 60], 0);
-    assert_eq!(page.3[10 * 1700 + 10], 255);
-    assert_eq!(page.3[60 * 1700 + 160], 255);
+    let at = |x: usize, y: usize| y * 1700 + x;
+    for page in &pages {
+        assert_eq!((page.0, page.1, page.2), (1700, 2200, png::ColorType::Grayscale));
+        // The printable area starts a quarter of an inch in.
+        assert_eq!(page.3[at(10, 10)], 255);
+    }
+    let kinds: Vec<(bool, bool)> = pages
+        .iter()
+        .map(|p| (p.3[at(60, 60)] == 0, p.3[at(260, 60)] == 0))
+        .collect();
+    for kind in [(true, false), (false, true), (false, false)] {
+        assert_eq!(kinds.iter().filter(|&&k| k == kind).count(), 1, "{:?}", kinds);
+    }
 }

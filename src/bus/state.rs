@@ -30,7 +30,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 125;
+const WIN32_VERSION: u16 = 128;
 /// The W32 versions this rust-dos loads: its own, and those an older one
 /// saved. 71's keeps only the names of the font files a program added
 /// (`gdi32::fnt::AddedFile`), 71's and 72's not the desktop's own size
@@ -106,9 +106,10 @@ const WIN32_VERSION: u16 = 125;
 /// MCI drivers (`winmm::mci::DRIVERS16_SAVED`), 71's to 121's not the
 /// palettes the codecs were given (`vfw::PALETTES_SAVED`), 71's to
 /// 122's not the DLLs of other processes' hooks
-/// (`user32::hook::MODULES_SAVED`), and 71's to 123's not which codecs
-/// leave transparent pixels alone (`vfw::TRANSPARENT_SAVED`).
-const WIN32_LOADS: [u16; 54] = [
+/// (`user32::hook::MODULES_SAVED`), 71's to 123's not which codecs
+/// leave transparent pixels alone (`vfw::TRANSPARENT_SAVED`), and 71's
+/// to 125's no printer DCs (`gdi32::print::PRINT_SAVED`).
+const WIN32_LOADS: [u16; 55] = [
     71,
     72,
     73,
@@ -162,6 +163,7 @@ const WIN32_LOADS: [u16; 54] = [
     121,
     122,
     123,
+    125,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -357,6 +359,7 @@ impl Bus {
             // The printer is the host's: loading a state takes back no
             // paper.
             printer: _,
+            spool: _,
             printer_settings: _,
             printer_dir: _,
             audio_feed: _,
@@ -753,6 +756,7 @@ impl Bus {
             drives_active: _,
             audio_out: _,
             printer: _,
+            spool: _,
             printer_settings: _,
             printer_dir: _,
             audio_feed: _,
@@ -1335,6 +1339,7 @@ mod tests {
         (122, 0xAC79_2A5F_CE04_B040), // the palettes the codecs were given
         (123, 0xAD89_D46B_367C_EF87), // the DLLs of other processes' hooks
         (125, 0x3534_2400_17A3_0F52), // which codecs leave transparent pixels alone
+        (128, 0xF44B_96B7_38DC_E33C), // the printer's DCs
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

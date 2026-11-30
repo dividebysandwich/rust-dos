@@ -26,6 +26,7 @@ mod gamma;
 pub mod metafile;
 pub mod outlines;
 pub mod palette;
+pub mod print;
 pub mod region;
 pub mod rgn;
 mod sans8;
@@ -1194,6 +1195,9 @@ pub const CB_LINE_DDA: u32 = 2;
 /// WM_PALETTECHANGED broadcast to the top-level windows after
 /// RealizePalette: the variables are its result and the window.
 pub const CB_PALETTE_CHANGED: u32 = 3;
+/// EndPage's call of the printer DC's abort procedure (print.rs): the
+/// procedure, then the DC as the parameter.
+pub const CB_ABORT_PROC: u32 = 4;
 
 pub const TASK_CALLBACK: u16 = 14;
 
@@ -1238,6 +1242,15 @@ pub fn callback_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             // LineDDA's callback's result doesn't stop it.
             t.step = 2;
             Next::call(t.var(CB_PROC), &[x as u32, y as u32, t.var(CB_PARAM)], 2)
+        }
+        CB_ABORT_PROC => {
+            let hdc = t.var(CB_PARAM);
+            if at != 0 {
+                return Next::Done(print::abort_proc_returned(cpu, hdc, value));
+            }
+            t.set(CB_AT, 1);
+            t.step = 2;
+            Next::call(t.var(CB_PROC), &[hdc, 0], 2)
         }
         _ => Next::Done(0),
     }
@@ -1710,13 +1723,13 @@ static APIS: &[Api] = &[
     stdcall("SetICMMode", 390, 2, nothing),
     stdcall("GetDeviceGammaRamp", 251, 2, gamma::get_device_gamma_ramp),
     stdcall("SetDeviceGammaRamp", 386, 2, gamma::set_device_gamma_ramp),
-    stdcall("StartDocA", 420, 2, nothing),
-    stdcall("EndDoc", 184, 1, nothing),
-    stdcall("StartPage", 422, 1, nothing),
-    stdcall("EndPage", 185, 1, nothing),
-    stdcall("AbortDoc", 105, 1, nothing),
-    stdcall("SetAbortProc", 373, 2, nothing),
-    stdcall("Escape", 199, 5, nothing),
+    stdcall("StartDocA", 420, 2, print::start_doc_a),
+    stdcall("EndDoc", 184, 1, print::end_doc_api),
+    stdcall("StartPage", 422, 1, print::start_page_api),
+    stdcall("EndPage", 185, 1, print::end_page_api),
+    stdcall("AbortDoc", 105, 1, print::abort_doc_api),
+    stdcall("SetAbortProc", 373, 2, print::set_abort_proc_api),
+    stdcall("Escape", 199, 5, print::escape_api),
     stdcall("ExtEscape", 203, 6, nothing),
     stdcall("ChoosePixelFormat", 118, 2, choose_pixel_format),
     stdcall("SetPixelFormat", 403, 3, set_pixel_format),

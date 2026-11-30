@@ -23,6 +23,8 @@ pub const DISPLAY: u32 = 0;
 pub const WINDOW: u32 = 1;
 pub const MEMORY: u32 = 2;
 pub const INFO: u32 = 3;
+/// A DC or information context of the printer (print.rs).
+pub const PRINTER: u32 = 4;
 
 /// GetDCEx's flags, which a window DC keeps.
 pub const DCX_WINDOW: u32 = 0x0001;
@@ -120,6 +122,8 @@ pub struct Dc {
     /// and kinds (PT_MOVETO and the rest), and whether it is closed.
     pub path: Vec<(i32, i32, u8)>,
     pub path_state: u32,
+    /// A printer DC's printer, None for any other DC.
+    pub print: crate::savestate::Since<{ super::print::PRINT_SAVED }, Option<super::print::Printing>>,
 }
 
 impl Dc {
@@ -291,6 +295,9 @@ pub struct Place {
 /// but a memory DC, whose bitmap's it is, as it was when SelectObject
 /// put it in the DC.
 pub fn device_size(cpu: &Cpu, dc: &Dc) -> (i32, i32) {
+    if let Some(p) = dc.print.as_ref() {
+        return p.printable();
+    }
     if dc.kind == MEMORY
         && let Some(b) = cpu.bus.win32.gdi.bitmap(dc.attrs.bitmap)
     {
@@ -349,6 +356,10 @@ pub fn place(cpu: &mut Cpu, hdc: u32) -> Option<Place> {
             Target::Screen
         }
         MEMORY => {
+            gdi(cpu).bitmap(dc.attrs.bitmap)?;
+            Target::Bitmap(dc.attrs.bitmap)
+        }
+        PRINTER if dc.print.as_ref().is_some_and(|p| !p.info) => {
             gdi(cpu).bitmap(dc.attrs.bitmap)?;
             Target::Bitmap(dc.attrs.bitmap)
         }
@@ -458,7 +469,8 @@ pub fn free_if_deleted(cpu: &mut Cpu, handle: u32) {
     }
 }
 
-/// CreateDCA(driver, device, output, devmode): the display only.
+/// CreateDCA(driver, device, output, devmode): the display, or the
+/// printer (print.rs).
 pub fn create_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     create(cpu, args, DISPLAY)
 }
@@ -469,6 +481,16 @@ pub fn create_ic(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn create(cpu: &mut Cpu, args: &[u32], kind: u32) -> Option<u32> {
+    let string = |cpu: &mut Cpu, at: u32| match at {
+        0 => Some(String::new()),
+        at => crate::win32::user32::string_at(cpu, at),
+    };
+    let (Some(driver), Some(device)) = (string(cpu, args[0]), string(cpu, args[1])) else {
+        return None;
+    };
+    if super::print::names_printer(&driver, &device) {
+        return Some(super::print::create(cpu, kind == INFO, args[3]));
+    }
     let driver = if args[0] != 0 {
         crate::win32::user32::string_at(cpu, args[0])?
     } else if args[1] != 0 {
@@ -506,13 +528,20 @@ pub fn delete_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // DeleteDC claims it went.
         return Some(TRUE);
     }
+    if dc.kind == PRINTER {
+        super::print::dc_deleted(cpu, hdc);
+    }
     release_objects(cpu, hdc);
     super::free(cpu, hdc);
     Some(TRUE)
 }
 
-/// ResetDCA: a display DC stays as it is.
+/// ResetDCA: a display DC stays as it is; a printer DC takes the
+/// DEVMODE's orientation (print.rs).
 pub fn reset_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if super::print::is_printer_dc(cpu, args[0]) {
+        return Some(super::print::reset(cpu, args[0], args[1]));
+    }
     Some(if gdi(cpu).dc(args[0]).is_some() {
         args[0]
     } else {
@@ -577,8 +606,11 @@ pub fn restore_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// is a palette device: 8 bits a pixel, RC_PALETTE, a palette of 256
 /// entries with 20 static colors, and 6 bits a channel in the DAC.
 pub fn get_device_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if get(cpu, args[0]).is_none() {
+    let Some(dc) = get(cpu, args[0]) else {
         return Some(0);
+    };
+    if let Some(p) = dc.print.as_ref() {
+        return Some(super::print::device_cap(p, args[1]));
     }
     let bpp = device_depth(cpu);
     match args[1] {
@@ -1610,5 +1642,6 @@ crate::state_fields!(Dc {
     bounds,
     bounds_on,
     path,
-    path_state
+    path_state,
+    print
 });

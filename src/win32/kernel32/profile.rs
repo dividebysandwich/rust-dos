@@ -164,6 +164,32 @@ fn load(cpu: &mut Cpu, file: Option<&[u8]>) -> Vec<Section> {
     parse(&read_file(cpu, &path).unwrap_or_default())
 }
 
+/// The sections of the profile `file` as a program reads them: WIN.INI
+/// names the built-in Windows' printer (gdi32/print.rs) as the default
+/// one while there is a printer, in the lines Windows 98 writes for it,
+/// where the file has no value of its own. Nothing is written to the
+/// file.
+fn read(cpu: &mut Cpu, file: Option<&[u8]>) -> Vec<Section> {
+    let mut sections = load(cpu, file);
+    let win_ini = format!("{}\WIN.INI", WINDOWS_DIRECTORY);
+    if cpu.bus.windows_printer() && file != Some(b"") && path_of(file).eq_ignore_ascii_case(&win_ini) {
+        use crate::win32::gdi32::print::{DEVICE, DRIVER, PORT};
+        let lines = [
+            ("windows", "device".to_string(), format!("{},{},{}", DEVICE, DRIVER, PORT)),
+            ("devices", DEVICE.to_string(), format!("{},{}", DRIVER, PORT)),
+            ("PrinterPorts", DEVICE.to_string(), format!("{},{},15,45", DRIVER, PORT)),
+        ];
+        for (section, key, value) in lines {
+            let i = section_index(&mut sections, section.as_bytes());
+            let entries = &mut sections[i].entries;
+            if !entries.iter().any(|e| same(&e.key, key.as_bytes())) {
+                entries.push(Entry { key: key.into_bytes(), value: Some(value.into_bytes()) });
+            }
+        }
+    }
+    sections
+}
+
 /// The guest string at `at`, or None for NULL; Err(()) if a page isn't
 /// there.
 fn optional(cpu: &mut Cpu, at: u32) -> Result<Option<Vec<u8>>, ()> {
@@ -311,7 +337,7 @@ fn get_string(cpu: &mut Cpu, args: [u32; 5], file: Option<Vec<u8>>) -> Option<u3
     ) else {
         return None;
     };
-    let sections = load(cpu, file.as_deref());
+    let sections = read(cpu, file.as_deref());
     let Some(section) = section else {
         return put_section_names(cpu, &sections, to, size);
     };
@@ -379,7 +405,7 @@ fn get_int(
     }
     let section = read_string(cpu, section)?;
     let key = read_string(cpu, key)?;
-    let sections = load(cpu, file.as_deref());
+    let sections = read(cpu, file.as_deref());
     Some(int_in(&sections, &section, &key, default))
 }
 
@@ -417,7 +443,7 @@ fn get_section(
         return Some(0);
     }
     let section = read_string(cpu, section)?;
-    let sections = load(cpu, file.as_deref());
+    let sections = read(cpu, file.as_deref());
     let lines = find(&sections, &section).map_or(Vec::new(), |s| section_lines(s, true));
     put_list(cpu, to, size, &lines)
 }
@@ -452,7 +478,7 @@ pub(super) fn get_private_profile_section_w(cpu: &mut Cpu, args: &[u32]) -> Opti
             Some(wide_to_ansi(cpu, &units))
         }
     };
-    let sections = load(cpu, file.as_deref());
+    let sections = read(cpu, file.as_deref());
     let lines = find(&sections, &section).map_or(Vec::new(), |s| section_lines(s, true));
     let lines: Vec<Vec<u16>> = lines.iter().map(|line| ansi_to_wide(cpu, line)).collect();
     put_wide_list(cpu, to, size, &lines)
@@ -613,7 +639,7 @@ pub(super) fn get_private_profile_section_names_a(cpu: &mut Cpu, args: &[u32]) -
     if to == 0 {
         return Some(0);
     }
-    let sections = load(cpu, file.as_deref());
+    let sections = read(cpu, file.as_deref());
     put_section_names(cpu, &sections, to, size)
 }
 
@@ -810,6 +836,8 @@ mod tests {
     #[test]
     fn win_ini_names_the_printer_while_there_is_one() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        // The `[printer]` output a configuration has unless it says.
+        cpu.bus.printer_settings.output = crate::printer::PrinterSettings::default().output;
         assert_eq!(cpu.bus.printer_settings.output, PrinterOutput::Pdf);
         assert_eq!(win_ini(&mut cpu, "windows", "device"), "rust-dos Printer,RUSTDOS,LPT1:");
         assert_eq!(win_ini(&mut cpu, "devices", "rust-dos Printer"), "RUSTDOS,LPT1:");

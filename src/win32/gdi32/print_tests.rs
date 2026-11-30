@@ -201,8 +201,11 @@ fn a_document_prints_its_pages() {
     // A black square at the corner of the first page's printable area,
     // and one further right on the second.
     assert!(call(&mut cpu, "StartPage", &[hdc]) as i32 > 0);
+    // A page is started once, and ended once, as on Windows 98.
+    assert_eq!(call(&mut cpu, "StartPage", &[hdc]), SP_ERROR);
     call(&mut cpu, "PatBlt", &[hdc, 0, 0, 100, 100, BLACKNESS]);
     assert!(call(&mut cpu, "EndPage", &[hdc]) as i32 > 0);
+    assert_eq!(call(&mut cpu, "EndPage", &[hdc]), SP_ERROR);
     assert!(call(&mut cpu, "StartPage", &[hdc]) as i32 > 0);
     call(&mut cpu, "PatBlt", &[hdc, 200, 0, 100, 100, BLACKNESS]);
     assert!(call(&mut cpu, "EndPage", &[hdc]) as i32 > 0);
@@ -248,39 +251,54 @@ fn a_printer_answers_the_printing_escapes() {
     let hdc = create(&mut cpu, PRINTER, false);
     let (inp, out) = (SCRATCH + 0x100, SCRATCH + 0x200);
     let escape = |cpu: &mut Cpu, code: u32, len: u32, inp: u32, out: u32| {
-        call(cpu, "Escape", &[hdc, code, len, inp, out]) as i32
+        call(cpu, "Escape", &[hdc, code, len, inp, out])
     };
-    // QUERYESCSUPPORT: those it has, and PASSTHROUGH, which it hasn't.
-    for (code, has) in [(NEXTBAND, 1), (STARTDOC, 1), (GETPHYSPAGESIZE, 1), (PASSTHROUGH, 0)] {
+    // QUERYESCSUPPORT: Windows 98's GDI32 has NEXTBAND and the page's
+    // sizes for a Win32 program, and not the escapes that print a
+    // document, which it fails, nor the driver's PASSTHROUGH here.
+    for (code, has) in [
+        (NEXTBAND, 1),
+        (GETPHYSPAGESIZE, 1),
+        (GETPRINTINGOFFSET, 1),
+        (STARTDOC, 0),
+        (NEWFRAME, 0),
+        (PASSTHROUGH, 0),
+    ] {
         cpu.bus.guest_write_32(inp, code);
         assert_eq!(escape(&mut cpu, QUERYESCSUPPORT, 4, inp, 0), has, "escape {}", code);
     }
-    assert!(escape(&mut cpu, GETPHYSPAGESIZE, 0, 0, out) > 0);
-    assert_eq!((cpu.bus.guest_read_32(out), cpu.bus.guest_read_32(out + 4)), (1700, 2200));
-    assert!(escape(&mut cpu, GETPRINTINGOFFSET, 0, 0, out) > 0);
-    assert_eq!((cpu.bus.guest_read_32(out), cpu.bus.guest_read_32(out + 4)), (50, 50));
-
-    // A document as Windows 3.0's programs print it: STARTDOC, the page
-    // in bands (all of it in one, then an empty band that ends it), and
-    // ENDDOC.
     let name = string(&mut cpu, inp, "Banded");
-    assert!(escape(&mut cpu, STARTDOC, 6, name, 0) > 0);
-    assert!(escape(&mut cpu, NEXTBAND, 0, 0, out) > 0);
+    assert_eq!(escape(&mut cpu, STARTDOC, 6, name, 0), SP_ERROR);
+    assert_eq!(escape(&mut cpu, NEWFRAME, 0, 0, 0), SP_ERROR);
+    assert_eq!(escape(&mut cpu, ENDDOC, 0, 0, 0), SP_ERROR);
+    assert!(escape(&mut cpu, GETPHYSPAGESIZE, 0, 0, out) as i32 > 0);
+    assert_eq!((cpu.bus.guest_read_32(out), cpu.bus.guest_read_32(out + 4)), (1700, 2200));
+    assert!(escape(&mut cpu, GETPRINTINGOFFSET, 0, 0, out) as i32 > 0);
+    assert_eq!((cpu.bus.guest_read_32(out), cpu.bus.guest_read_32(out + 4)), (50, 50));
+    // NEXTBAND without a document fails.
+    assert_eq!(escape(&mut cpu, NEXTBAND, 0, 0, out), SP_ERROR);
+
+    // A page in bands: all of it in one, then an empty band that ends
+    // it.
+    cpu.bus.guest_write_32(SCRATCH + 0x80, 20);
+    for i in 1..5 {
+        cpu.bus.guest_write_32(SCRATCH + 0x80 + 4 * i, 0);
+    }
+    assert!(call(&mut cpu, "StartDocA", &[hdc, SCRATCH + 0x80]) as i32 > 0);
+    assert!(call(&mut cpu, "StartPage", &[hdc]) as i32 > 0);
+    assert!(escape(&mut cpu, NEXTBAND, 0, 0, out) as i32 > 0);
     let band: Vec<u32> = (0..4).map(|i| cpu.bus.guest_read_32(out + 4 * i)).collect();
     assert_eq!(band, [0, 0, 1600, 2100], "the first band is the page");
     call(&mut cpu, "PatBlt", &[hdc, 0, 0, 100, 100, BLACKNESS]);
-    assert!(escape(&mut cpu, NEXTBAND, 0, 0, out) > 0);
+    assert!(escape(&mut cpu, NEXTBAND, 0, 0, out) as i32 > 0);
     let band: Vec<u32> = (0..4).map(|i| cpu.bus.guest_read_32(out + 4 * i)).collect();
     assert_eq!(band, [0, 0, 0, 0], "an empty band ends the page");
-    // A page of NEWFRAME after it.
-    call(&mut cpu, "PatBlt", &[hdc, 200, 0, 100, 100, BLACKNESS]);
-    assert!(escape(&mut cpu, NEWFRAME, 0, 0, 0) > 0);
-    assert!(escape(&mut cpu, ENDDOC, 0, 0, 0) > 0);
+    // The page has ended.
+    assert_eq!(call(&mut cpu, "EndPage", &[hdc]), SP_ERROR);
+    assert!(call(&mut cpu, "EndDoc", &[hdc]) as i32 > 0);
     call(&mut cpu, "DeleteDC", &[hdc]);
 
-    let pages = pictures(&dir, 2);
-    let first = pages.iter().filter(|p| black(p, 60, 60) && white(p, 260, 60)).count();
-    let second = pages.iter().filter(|p| white(p, 60, 60) && black(p, 260, 60)).count();
-    assert_eq!((first, second), (1, 1));
+    let pages = pictures(&dir, 1);
+    assert!(black(&pages[0], 60, 60) && white(&pages[0], 260, 60));
     let _ = std::fs::remove_dir_all(&dir);
 }
