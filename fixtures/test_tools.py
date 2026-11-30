@@ -9,6 +9,7 @@ with the real emulator. Nothing here is a result of a real run.
 """
 
 import contextlib
+import http.client
 import importlib.util
 import io
 import json
@@ -307,6 +308,25 @@ class Run(Tools):
 
     def test_an_emulator_that_fails_as_it_quits_stops_the_run(self):
         self.incomplete("didn't quit when asked", exit_code=1)
+
+    def test_the_reply_to_quit_outlives_the_emulator(self):
+        # The emulator can end before the runner reads the reply. On
+        # Windows, an end that leaves the connection open resets it, and
+        # the reply is lost (#2519).
+        ask, begin = self.run.Server.ask, http.client.HTTPResponse.begin
+
+        def late(response):
+            self.child.wait(10)
+            begin(response)
+
+        def asked(server, method, path, *rest, **keys):
+            if not path.endswith("/quit"):
+                return ask(server, method, path, *rest, **keys)
+            with mock.patch.object(http.client.HTTPResponse, "begin", late):
+                return ask(server, method, path, *rest, **keys)
+
+        with mock.patch.object(self.run.Server, "ask", asked):
+            self.complete()
 
     def test_the_run_has_a_time_limit(self):
         code, text = self.play(extra=("--limit", "2"), never_stops=True)
