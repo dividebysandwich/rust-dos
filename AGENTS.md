@@ -565,8 +565,9 @@ disk.
   a build that runs alone with two of the processors.
 - Where builds take turns to save memory, start a build beside others
   only when there is memory for all of them at their peaks, each about
-  4 GB plus 2 GB for each job. Make the check in "Starting a build
-  beside others" in `docs/cargo-targets.md` first.
+  6 GB for each of its first two jobs and 2 GB for each further one.
+  Make the check in "Starting a build beside others" in
+  `docs/cargo-targets.md` first.
 - Read `docs/cargo-targets.md` when cargo prints "Blocking waiting for
   file lock", when rustc or the linker fails with `os error 1455`, or
   before you change this section's rules on target directories or `-j`.

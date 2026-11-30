@@ -45,15 +45,16 @@ in a reused target directory compiles.
 Make this check where builds take turns to save memory. It works for any
 number of builds and any amount of memory.
 
-Plan for a build's peak, its link step included, to be about **4 GB plus
-2 GB for each job**:
+Plan for a build's peak, its link step included, to be about **6 GB for
+each of its first two jobs and 2 GB for each further one**. Two jobs can
+compile the rust-dos crate at the same time, and those take the most:
 
 | `-j` | Peak memory |
 |---|---|
 | 1 | 6 GB |
-| 2 | 8 GB |
-| 4 | 12 GB |
-| 8 | 20 GB |
+| 2 | 12 GB |
+| 4 | 16 GB |
+| 8 | 24 GB |
 
 These are approximations, for debug and release builds alike. Where you
 have measured the peak of the same kind of build with the same `-j` on
@@ -78,11 +79,12 @@ your machine, use that.
    the machine starts thrashing**, start no build beside another until
    the running ones end. Then plan for higher peaks.
 
-For example, a running `-j 2` build that uses 5 GB can still take 3 GB.
-A second `-j 2` build needs 8 GB, so with the 4 GB for everything else
-it can start with 15 GB of RAM available and, on Windows, 22.5 GB of
+For example, a running `-j 2` build that uses 5 GB can still take 7 GB.
+A second `-j 2` build needs 12 GB, so with the 4 GB for everything else
+it can start with 23 GB of RAM available and, on Windows, 34.5 GB of
 commit free. If the first build has only just started, count its whole
-8 GB: the second then needs 20 GB of RAM and 30 GB of commit.
+12 GB: the second then needs 28 GB of RAM and 42 GB of commit. With
+`-j 1`, it needs 22 GB of RAM and 33 GB of commit.
 
 A build's memory grows after it starts, so the free memory alone doesn't
 show whether there's room for another. Two builds that check at the same
