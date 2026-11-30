@@ -13831,6 +13831,97 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
     run(test, exe).0
 }
 
+/// An erase BeginPaint asked for and the window didn't do stays asked
+/// for, as Diablo's STORM.DLL needs: its menus' controls draw only when
+/// fErase is set, which it gets by taking the class brush away for
+/// BeginPaint, and their animations invalidate without an erase. A
+/// window of a class without a brush, whose WM_ERASEBKGND goes to
+/// DefWindowProcA and returns 0, reports fErase from its first
+/// BeginPaint (bit 0), and after InvalidateRect without an erase gets
+/// WM_ERASEBKGND again and reports fErase again (bits 1 and 2).
+/// Validated with nothing left to paint, it no longer does (bit 3).
+#[test]
+fn begin_paint_keeps_an_erase_the_window_did_not_do() {
+    const WM_ERASEBKGND: i32 = 0x0014;
+    let names: &[&str] = &[
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "BeginPaint",
+        "EndPaint",
+        "InvalidateRect",
+        "ValidateRect",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", names)];
+    let mut d = Data::default();
+    let name = d.text("KeepErase");
+    let erases = d.add(&[0; 4]);
+    let ps = d.add(&[0; 64]);
+    let mut wndclass = [0; 40];
+    wndclass[16..20].copy_from_slice(&BASE.to_le_bytes());
+    let class = d.add(&wndclass);
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The window procedure: counts WM_ERASEBKGND, which
+        // DefWindowProcA answers with 0 for a class without a brush.
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_ERASEBKGND)?;
+        a.jne(other)?;
+        a.inc(dword_ptr(l.at(erases)))?;
+        a.set_label(&mut other)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(class + 4)), eax)?;
+        a.mov(dword_ptr(l.at(class + 36)), l.at(name) as i32)?;
+        a.push(l.at(class) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        for value in [0, BASE as i32, 0, 0, 100, 100, 0, 0, POPUP] {
+            a.push(value)?;
+        }
+        a.push(l.at(name) as i32)?;
+        a.push(l.at(name) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        // BeginPaint and EndPaint; bit `bit` if fErase is `erase`.
+        let paint = |a: &mut CodeAssembler, erase: i32, bit: u32| -> Result<(), IcedError> {
+            a.mov(dword_ptr(l.at(ps + 4)), 0x7F)?;
+            a.push(l.at(ps) as i32)?;
+            a.push(esi)?;
+            a.call(f("BeginPaint"))?;
+            a.push(l.at(ps) as i32)?;
+            a.push(esi)?;
+            a.call(f("EndPaint"))?;
+            a.cmp(dword_ptr(l.at(ps + 4)), erase)?;
+            bit_if_equal(a, bit)
+        };
+        let invalidate = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(0)?;
+            a.push(0)?;
+            a.push(esi)?;
+            a.call(f("InvalidateRect"))
+        };
+        paint(a, 1, 0)?;
+        a.mov(dword_ptr(l.at(erases)), 0)?;
+        invalidate(a)?;
+        paint(a, 1, 1)?;
+        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        bit_if_equal(a, 2)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("ValidateRect"))?;
+        invalidate(a)?;
+        paint(a, 0, 3)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(run("keep_erase", exe).0, 0xF);
+}
+
 /// The update region survives a shrink, as on Windows 98 and 11: a
 /// 100x100 window made 50x50 reports 50x50, but grown back without being
 /// validated it has all 100x100 still to paint. Validating is what ends
