@@ -31,7 +31,8 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
-use crate::win32::loader::{ATTACHED, LOAD_WITH_ALTERED_SEARCH_PATH};
+use crate::win32::Process;
+use crate::win32::loader::{ATTACHED, LOAD_WITH_ALTERED_SEARCH_PATH, UNRESOLVED};
 use crate::win32::task::{self, Next, Task};
 
 pub const WH_MSGFILTER: i32 = -1;
@@ -260,8 +261,8 @@ pub fn call_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return call_next(cpu, t);
             }
             // None if the hook went while the DLL's entry point ran, or
-            // what loaded is another DLL or one whose entry point hasn't
-            // returned TRUE: the next hook is called.
+            // can't be called in what loaded (`usable`): the next hook is
+            // called.
             let path = hook(cpu, t.var(H_HANDLE)).map(|h| h.module.0);
             let path = path.filter(|path| usable(cpu, value, path));
             let step = if path.is_some() {
@@ -305,22 +306,54 @@ fn hook(cpu: &Cpu, handle: u32) -> Option<Hook> {
 
 /// Whether a hook whose procedure is in the file `path` can be called in
 /// the running process's module at `base`. The module is that file,
-/// whichever of its long and short names each was loaded by, and its
-/// entry point, if it has one, has returned TRUE to DLL_PROCESS_ATTACH.
+/// whichever of its long and short names each was loaded by, it is
+/// `ready`, and the process isn't letting go of it.
 ///
 /// LoadLibrary gives a DLL loaded already at once, though its entry point
 /// still runs. A DLL whose entry point fails isn't loaded, so a reference
 /// taken before that mustn't keep it. On Windows, another thread's
 /// LoadLibrary waits for the entry point. What a call that the entry
 /// point itself sets off does there isn't known.
+///
+/// LoadLibrary also gives a DLL that a FreeLibrary still under way lets
+/// go of. A reference taken then keeps that DLL, but the DLLs it imports
+/// from have lost its references (`loader::release`) and can still go.
 fn usable(cpu: &Cpu, base: u32, path: &str) -> bool {
+    let Some(process) = crate::win32::running(cpu) else {
+        return false;
+    };
+    if process.unloading.iter().flatten().any(|&b| b == base) {
+        return false;
+    }
     let short = |p: &str| crate::win32::kernel32::path::short_path(cpu, p);
-    crate::win32::running(cpu)
-        .and_then(|p| p.modules.iter().find(|m| m.base == base))
-        .is_some_and(|m| {
-            (m.entry == 0 || m.flags & ATTACHED != 0)
-                && short(&m.path).eq_ignore_ascii_case(&short(path))
-        })
+    let module = process.modules.iter().find(|m| m.base == base);
+    module.is_some_and(|m| short(&m.path).eq_ignore_ascii_case(&short(path)))
+        && ready(process, base, &mut Vec::new())
+}
+
+/// Whether the entry point of the module at `base` has returned TRUE to
+/// DLL_PROCESS_ATTACH and hasn't been called with DLL_PROCESS_DETACH
+/// since. A module without one is ready when those it imports from are:
+/// the load that maps it runs the entry points of those it maps as well,
+/// and fails if one of them does. A module loaded without its imports
+/// (DONT_RESOLVE_DLL_REFERENCES) is never ready: they aren't bound, and
+/// its entry point isn't called. `seen` has the modules looked at
+/// already, as modules can import from each other.
+fn ready(process: &Process, base: u32, seen: &mut Vec<u32>) -> bool {
+    if seen.contains(&base) {
+        return true;
+    }
+    seen.push(base);
+    let Some(module) = process.modules.iter().find(|m| m.base == base) else {
+        return false;
+    };
+    if module.flags & UNRESOLVED != 0 {
+        return false;
+    }
+    if module.entry != 0 {
+        return module.flags & ATTACHED != 0;
+    }
+    module.deps.iter().all(|&dep| ready(process, dep, seen))
 }
 
 /// The last references of the process `pid` to the modules at `bases`
@@ -335,9 +368,9 @@ pub fn modules_freed(cpu: &mut Cpu, pid: u32, bases: &[u32]) {
 }
 
 /// Call the hook after the one the task is at, a hook another process
-/// set that isn't called. The chain is looked at only now, when the
-/// entry points of that hook's DLL have run: they can take hooks away
-/// as the DLL is loaded, and as it goes again.
+/// set that isn't called. The chain is looked at only now, after any
+/// load and FreeLibrary of that hook's DLL have returned: the entry
+/// points they run can take hooks away.
 fn call_next(cpu: &mut Cpu, t: &mut Task) -> Next {
     let next = after_foreign(cpu, t.var(H_KIND) as i32, t.var(H_HANDLE));
     t.set(H_HANDLE, next.unwrap_or(0));
