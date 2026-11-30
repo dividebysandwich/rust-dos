@@ -421,7 +421,8 @@ impl Source {
 pub(super) struct Pass {
     /// The cells that may hold counts at the head, sorted.
     seeds: Vec<Cell>,
-    /// The cells holding counts as the pass runs.
+    /// The cells holding counts as the pass runs. Each cell taken out gets
+    /// a `Step::Kill`, which `held` needs.
     tainted: BTreeSet<Cell>,
     steps: Vec<Step>,
     /// The arithmetic flags each instruction reads, and those it sets
@@ -481,6 +482,19 @@ impl Pass {
             self.tainted.remove(&c);
             self.steps.push(Step::Kill(c));
         }
+    }
+
+    /// The cells that held counts at any point of the pass, sorted: those
+    /// that still do, and those that stopped (`Step::Kill`).
+    fn held(&self) -> Vec<Cell> {
+        let mut cells: Vec<Cell> = self.tainted.iter().copied().collect();
+        for step in &self.steps {
+            if let Step::Kill(cell) = step {
+                cells.push(*cell);
+            }
+        }
+        cells.sort_unstable();
+        cells
     }
 }
 
@@ -1359,7 +1373,7 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
     // The pass as the model makes it, from the seeds at the base: what each
     // step found must be what the CPU found.
     let mut model = Model::new(&pass);
-    if in_tables(&pass.tables, &model.cells) {
+    if in_tables(&pass.tables, &pass.held()) {
         return fail(cpu, "count table");
     }
     let mut state = model.seeded(at_base);
