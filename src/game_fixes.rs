@@ -562,6 +562,75 @@ const TD4_INTRO_CAMERA: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Cyberswine's film player, Brilliant Digital's PROJECTOR.EXE. At the
+/// display setting QUALITY=4 it keeps a cache of 4096 texture
+/// descriptors, and a texture the film needs takes the next free one
+/// (state 0) in the cache's ring. The search has no way out: when no
+/// descriptor is free it goes round the ring for ever, and the film
+/// stops on its last picture with the music still playing. A real PC
+/// with Windows 95 stops in the same scene of the film.
+///
+/// The cache runs out because the player loses descriptors. When the
+/// film drops a texture, the player first gives up the texture's system
+/// memory copy; a descriptor that still has its video memory copy is
+/// kept for a texture of its size. One that is left with nothing goes
+/// through the method that releases everything a descriptor holds, and
+/// that method ends by setting state 5, which no code takes again. Each
+/// texture dropped this way loses one descriptor, and an hour into the
+/// film (scene 95) none is left: at the stop, 3718 of the 4096 are in
+/// state 5 and hold nothing, 143 are kept and the rest are in use.
+///
+/// The fix keeps the call that releases everything, then sets the
+/// descriptor's state to 0 so the search takes it again. It replaces the
+/// player's second call to unlink the descriptor, which does nothing
+/// there: the first step already took it off its list. By then nothing
+/// points to the descriptor but the ring: the first step cleared the
+/// texture's handle to it and the descriptor's pointer back to the
+/// texture, and the release leaves no surface or texture interface. The
+/// search and the two lookups by a texture's handle are the only code
+/// that reads the ring, so the descriptor is found again only as a free
+/// one.
+///
+/// Offsets are RVAs: the program loads at 400000h. PROJECTOR.EXE of
+/// 864768 bytes, version 1997.10.29.2, SHA-256
+/// d1b584eb50cfe01b43fe41aa7a85eed09c4088fc73c6174b521a78b1cdd44a6a.
+const CYBERSWINE_TEXTURE_LEAK: CodePatch = CodePatch {
+    checks: &[
+        // The drop: the first step, through the descriptor's method
+        // table, then a jump to the patched code when it left state 0.
+        Bytes {
+            at: 0x5C234,
+            bytes: &[
+                0x8B, 0x1E, 0x8B, 0xCE, 0xFF, 0x53, 0x2C, 0x8B, 0x46, 0x0C, 0x85, 0xC0, 0x74, 0x2E,
+            ],
+        },
+        // The end of the release method of the descriptors the cache
+        // holds: state 5, then the return.
+        Bytes {
+            at: 0x5A28F,
+            bytes: &[0xC7, 0x46, 0x0C, 0x05, 0x00, 0x00, 0x00, 0x5E, 0xC3],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // Unlink, then release everything, then the drop's return,
+        // becomes: release everything / set state 0 / nop, and the same
+        // return.
+        Bytes {
+            at: 0x5C270,
+            bytes: &[
+                0x8B, 0xCE, 0xFF, 0x53, 0x14, 0x8B, 0xCE, 0xFF, 0x53, 0x34, 0x5F, 0x5E, 0x5B, 0xC2,
+                0x04, 0x00,
+            ],
+        },
+        &[
+            0x8B, 0xCE, 0xFF, 0x53, 0x34, 0x83, 0x66, 0x0C, 0x00, 0x90, 0x5F, 0x5E, 0x5B, 0xC2,
+            0x04, 0x00,
+        ],
+    )],
+    data: &[],
+};
+
 /// What the player sees: the CD edition's intro (the title, the story
 /// screens with the crew's portraits) was drawn twice, in 320x200 and in
 /// 640x400 Super VGA. Without the fix it always plays the 320x200
@@ -721,6 +790,17 @@ pub const FIXES: &[Fix] = &[
             program: "3.EXE",
             size: 451_072,
             code: &TD4_INTRO_CAMERA,
+        },
+    },
+    Fix {
+        name: "cyberswine-texture-leak",
+        game: "Cyberswine",
+        reason: "at QUALITY=4 the film stops for good in scene 95, its player out of texture \
+                 descriptors",
+        kind: Kind::Win32 {
+            program: "PROJECTOR.EXE",
+            size: 864_768,
+            code: &CYBERSWINE_TEXTURE_LEAK,
         },
     },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of
