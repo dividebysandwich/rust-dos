@@ -91,3 +91,75 @@ its triangles has texels in the frame buffer's memory.
   than `video.voodoo.triangles`. The window's count is the same in both.
   From reading the code, a reset of that register is a likely cause, but
   it isn't confirmed.
+
+## Deliberate faults
+
+`order-faults.patch` is for another build, of the library's tests only.
+It adds 69 mistakes to the check, which are off unless
+`RUST_DOS_ORDER_FAULT` names one. They show that the 36 tests in
+`src/voodoo/workers/order_tests.rs` catch mistakes that could leave out
+a wait. Two of the 69 only make the check cost more:
+`one-worker-checks` and `state-registers`. The comment above `FAULTS` in
+the patch and the one at the top of `check75.py` name the private plan,
+`race-faults-3.md`, which isn't here. `order-faults.md` has all 73 runs,
+each with its fault, its test and what its output has to have. The patch
+shows what each fault changes.
+
+The patch was made with `git diff` in the tree that was tested. It
+applies to d84600f3. In a clean checkout of that commit, in Git Bash on
+Windows:
+
+    git apply PATCH
+    cargo test --lib --no-run --locked -v -j 2
+
+`PATCH` is a copy from outside that checkout, as above, and so is
+`check75.py` below. SDL3 has to be set up as `docs/building.md` says.
+AGENTS.md's rules on target directories apply. If one was used before,
+they need a touch of every file and `git status` before the build. Each
+run after that is a process of its own, and none may compile anything.
+First, each of the 36 tests runs with no fault, and has to pass without
+printing `fault reached:`. `TEST` is each different test in
+`order-faults.md`:
+
+    cargo test --lib --locked -v -j 2 -- \
+        --exact voodoo::workers::order_tests::TEST --nocapture
+
+Then each row of `order-faults.md` runs once, with its `FAULT` and
+`TEST`, and cargo has to fail. `OUTPUT` is a new file:
+
+    RUST_DOS_ORDER_FAULT=FAULT cargo test --lib --locked -v -j 2 -- \
+        --exact voodoo::workers::order_tests::TEST --nocapture \
+        > OUTPUT 2>&1
+    python -I check75.py OUTPUT FAULT TEST
+
+`check75.py` is the checker of these runs, unchanged. `python -I
+check75.py list` prints the 73 runs. For each run, it needs:
+
+- `running 1 test`, the name of the fault, and that its code was reached
+- a result of 0 passed and 1 failed
+- every line that the run's row in `order-faults.md` asks for
+- at most one line that starts with `assertion `
+
+It doesn't check cargo's exit code, or whether cargo compiled anything.
+The script that made the runs checked both, and that each run had
+`running 1 test`. It isn't here, because it has host paths. It also
+checked that the files, the commit, the Git files that `build.rs`
+watches and the patched source didn't change.
+
+**Results:** with no fault named, all 36 tests passed. Then all 73 runs
+failed as `order-faults.md` says. Each ran once, on Windows, in one
+build of d84600f3 with this patch. `panic-not-done` takes 10 seconds,
+which is its test's own limit.
+
+- **The first version of the patch didn't compile, so no test or fault
+  ran with it.** rustc gave one error (E0502), in the line for
+  `ninth-left-out`. That line read the length of the record's list of
+  buffers while the list was already borrowed. This patch reads the
+  length one line earlier. From reading the code, the fault does the
+  same thing. No test, fault name, planned result or check of the
+  results changed.
+- **This doesn't show that the tests catch any other mistake.** Seven
+  faults that only make the check cost more were left out. #2491's
+  comments list them.
+- Don't use this build for a claim about speed or pictures. It isn't
+  the build of any other result.

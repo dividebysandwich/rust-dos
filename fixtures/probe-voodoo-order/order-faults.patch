@@ -1,0 +1,560 @@
+diff --git a/src/voodoo/mod.rs b/src/voodoo/mod.rs
+index 7438471b..453e9772 100644
+--- a/src/voodoo/mod.rs
++++ b/src/voodoo/mod.rs
+@@ -1291,7 +1291,8 @@ impl Voodoo {
+         }
+         for job in held {
+             self.outstanding.set(workers);
+-            self.pool.submit(job);
++            let check = !workers::fault("check-in-hand-over");
++            self.pool.submit_as(job, check);
+         }
+     }
+ 
+@@ -1392,7 +1393,14 @@ impl Voodoo {
+             return;
+         }
+         if self.words_in.get() != buffers {
+-            self.submit_words();
++            let name = if self.deferring() {
++                "words-kept-held"
++            } else {
++                "words-kept"
++            };
++            if !workers::fault(name) {
++                self.submit_words();
++            }
+             self.words_in.set(buffers);
+         }
+         if self.deferring() {
+diff --git a/src/voodoo/workers.rs b/src/voodoo/workers.rs
+index 1481320b..d49bbc0e 100644
+--- a/src/voodoo/workers.rs
++++ b/src/voodoo/workers.rs
+@@ -36,6 +36,7 @@ use std::sync::{Arc, Condvar, Mutex};
+ 
+ mod order;
+ pub use order::Buffer;
++pub(in crate::voodoo) use order::fault;
+ 
+ /// Something drawn. Not boxed: a job is made for every triangle.
+ #[allow(clippy::large_enum_variant)]
+@@ -187,7 +188,9 @@ impl Job {
+             }
+             Job::Meet => {}
+             Job::Whole(job) => {
+-                if owns(0) {
++                if owns(0) && fault("whole-rows-above") {
++                    job.run_all(stipple, stats);
++                } else if owns(0) {
+                     job.run_whole(stipple, stats);
+                 }
+             }
+@@ -406,6 +409,11 @@ impl Pool {
+ 
+     /// Draw `job`: at once without workers, otherwise in its turn.
+     pub fn submit(&self, job: Job) {
++        self.submit_as(job, true);
++    }
++
++    /// `submit`, which only asks the record if `check`.
++    pub fn submit_as(&self, job: Job, check: bool) {
+         if self.workers == 0 {
+             let mut stats = Stats::default();
+             let mut stipple = 0;
+@@ -415,7 +423,8 @@ impl Pool {
+         }
+         let mut pending = self.pending.lock().unwrap();
+         // A worker alone draws every job in order, and each one's rows.
+-        let turn = if self.workers == 1 && !matches!(job, Job::Bytes { .. }) {
++        let one = self.workers == 1 && !fault("one-worker-checks");
++        let turn = if (one || !check) && !matches!(job, Job::Bytes { .. }) {
+             Turn::Queued
+         } else {
+             pending.record.turn(&job)
+@@ -707,6 +716,10 @@ fn worker(shared: Arc<Shared>, k: usize, n: usize) {
+         queue = shared.queue.lock().unwrap();
+         if let Err(panic) = result {
+             queue.panic.get_or_insert(panic);
++            if fault("panic-not-done") {
++                // It would draw the same batch again without end.
++                return;
++            }
+         }
+         queue.stats.add(&stats);
+         queue.done[k] = number;
+diff --git a/src/voodoo/workers/order.rs b/src/voodoo/workers/order.rs
+index 593280fe..c444c54a 100644
+--- a/src/voodoo/workers/order.rs
++++ b/src/voodoo/workers/order.rs
+@@ -14,6 +14,109 @@ use crate::voodoo::backlog;
+ use crate::voodoo::mem::Vram;
+ use crate::voodoo::raster::{RasterState, Stride, TmuRaster, uses_local};
+ 
++/// The faults of `race-faults-3.md`.
++const FAULTS: [&str; 69] = [
++    "texels-read",
++    "texels-drawn",
++    "no-depth",
++    "pixels-unrecorded",
++    "pixels-from-record",
++    "own-texture",
++    "own-texture-meets",
++    "meet-textured",
++    "range-to-end",
++    "range-4k",
++    "unused-buffer",
++    "any-memory",
++    "keep-after-meeting",
++    "keep-after-bytes",
++    "join-gap",
++    "check-in-hand-over",
++    "panic-not-done",
++    "unit-0",
++    "first-level",
++    "no-wrap",
++    "span-only",
++    "row-end",
++    "no-tile-rows",
++    "color-stride",
++    "pixels-one-range",
++    "same-base",
++    "same-stride",
++    "pixels-not-compared",
++    "pixels-in-step",
++    "no-reach",
++    "no-own-depth",
++    "shared-only",
++    "meet-on-change",
++    "words-kept",
++    "words-kept-held",
++    "ninth-left-out",
++    "no-tiled",
++    "state-own-rows",
++    "state-no-edge",
++    "one-worker-checks",
++    "whole-rows-above",
++    "aux-no-planes",
++    "aux-no-write",
++    "aux-read-only",
++    "aux-not-1",
++    "aux-not-6",
++    "state-dest",
++    "state-stride",
++    "state-aux",
++    "state-aux-stride",
++    "state-no-color",
++    "state-no-depth",
++    "state-clipping",
++    "state-left",
++    "state-right",
++    "state-low",
++    "state-high",
++    "state-mask",
++    "state-mode",
++    "state-lodmin",
++    "state-lodmax",
++    "state-lodmask",
++    "state-lodoffset",
++    "state-wmask",
++    "state-hmask",
++    "state-registers",
++    "unit-0-mode",
++    "unit-1-only",
++    "unit-sends-both",
++];
++
++/// The fault named in RUST_DOS_ORDER_FAULT, read once and only in tests.
++/// An unknown name panics.
++fn named() -> &'static str {
++    if !cfg!(test) {
++        return "";
++    }
++    static NAMED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    NAMED.get_or_init(|| {
++        let name = std::env::var("RUST_DOS_ORDER_FAULT").unwrap_or_default();
++        assert!(
++            name.is_empty() || FAULTS.contains(&name.as_str()),
++            "unknown fault {name:?}"
++        );
++        println!("fault: {name:?}");
++        name
++    })
++}
++
++/// Whether `name` is the fault named. Prints once that its code was
++/// reached.
++pub(in crate::voodoo) fn fault(name: &str) -> bool {
++    static REACHED: std::sync::Once = std::sync::Once::new();
++    assert!(FAULTS.contains(&name), "no fault {name:?}");
++    let on = named() == name;
++    if on {
++        REACHED.call_once(|| println!("fault reached: {name}"));
++    }
++    on
++}
++
+ /// Buffers and ranges of texels kept. With more, the workers meet, and
+ /// the record starts again.
+ const BUFFERS: usize = 8;
+@@ -55,10 +158,12 @@ impl Buffer {
+             return EMPTY;
+         }
+         let words = self.stride.words as u64;
++        let x1 = if fault("row-end") { x1.min(words) } else { x1 };
+         let span = || {
+             let (start, end) = if self.stride.tiled {
+                 let width = words.max(x1.div_ceil(64) * 2048);
+-                let last = ((r1 - 1) / 32).checked_mul(words)?;
++                let end = if fault("no-tile-rows") { r0 } else { r1 - 1 };
++                let last = (end / 32).checked_mul(words)?;
+                 ((r0 / 32).checked_mul(words)?, last.checked_add(width)?)
+             } else {
+                 let last = (r1 - 1).checked_mul(words)?;
+@@ -68,7 +173,13 @@ impl Buffer {
+             let byte = |word: u64| word.checked_add(self.base as u64)?.checked_mul(2);
+             Some((byte(start)?, byte(end)?))
+         };
+-        let (start, end) = span().unwrap_or((0, size));
++        let (mut start, mut end) = span().unwrap_or((0, size));
++        if fault("range-to-end") {
++            end = size;
++        }
++        if fault("range-4k") {
++            (start, end) = (start & !0xFFF, end.next_multiple_of(0x1000));
++        }
+         if start < end.min(size) {
+             (start, end.min(size))
+         } else {
+@@ -111,12 +222,23 @@ pub(super) fn buffers(st: &RasterState, reads: bool) -> [Option<(Buffer, bool)>;
+     let fbz = st.fbz_mode;
+     let (color, depth) = (fbz & 1 << 9 != 0, fbz & 1 << 10 != 0);
+     let blends = reads && st.alpha_mode & 1 << 4 != 0;
+-    let alpha = blends && fbz & 1 << 18 != 0;
+-    let tests = reads && fbz & 1 << 4 != 0 && (1..=6).contains(&((fbz >> 5) & 7));
+-    let aux = st.aux.filter(|_| depth || alpha || tests);
++    let alpha = blends && fbz & 1 << 18 != 0 && !fault("aux-no-planes");
++    let first = if fault("aux-not-1") { 2 } else { 1 };
++    let last = if fault("aux-not-6") { 5 } else { 6 };
++    let tests = reads && fbz & 1 << 4 != 0 && (first..=last).contains(&((fbz >> 5) & 7));
++    let written = depth && !fault("aux-no-write");
++    let any = fault("unused-buffer");
++    let aux = st.aux.filter(|_| written || alpha || tests || any);
++    let aux = aux.filter(|_| !fault("no-depth"));
++    let aux_stride = if fault("color-stride") {
++        st.stride
++    } else {
++        st.aux_stride
++    };
++    let depth = depth && !fault("aux-read-only");
+     [
+         (color || blends).then_some((Buffer::new(st.dest, st.stride), color)),
+-        aux.map(|aux| (Buffer::new(aux, st.aux_stride), depth)),
++        aux.map(|aux| (Buffer::new(aux, aux_stride), depth)),
+     ]
+ }
+ 
+@@ -125,10 +247,20 @@ pub(super) fn buffers(st: &RasterState, reads: bool) -> [Option<(Buffer, bool)>;
+ /// its combine doesn't read its own texel, and unit 0 takes none where it
+ /// sends its configuration.
+ fn units(st: &RasterState) -> [Option<&TmuRaster>; 2] {
+-    let sends = [st.send_config.is_some(), false];
++    let send = st.send_config.is_some();
++    let sends = [send, send && fault("unit-sends-both")];
++    let left_out = [fault("unit-1-only"), fault("unit-0")];
+     [0, 1].map(|unit| {
+         st.tmu[unit].as_ref().filter(|t| {
+-            t.lodmin < 8 << 8 && uses_local(t.mode) && !sends[unit] && t.ram.same(&st.fb)
++            let mode = match &st.tmu[0] {
++                Some(first) if fault("unit-0-mode") => first.mode,
++                _ => t.mode,
++            };
++            t.lodmin < 8 << 8
++                && uses_local(mode)
++                && !sends[unit]
++                && !left_out[unit]
++                && (t.ram.same(&st.fb) || fault("any-memory"))
+         })
+     })
+ }
+@@ -137,9 +269,14 @@ fn units(st: &RasterState) -> [Option<&TmuRaster>; 2] {
+ /// level it reads, in two ranges where the level wraps around the memory.
+ /// The memory between two levels isn't read (`TmuRaster::texel_span`).
+ pub(super) fn texels(t: &TmuRaster, mut add: impl FnMut(Range)) {
++    if fault("span-only") {
++        add(t.texel_span());
++        return;
++    }
+     let wide = ((t.mode >> 8) & 0xF >= 8) as u32;
+     let memory = t.mask as u64 + 1;
+     let (first, last) = t.levels();
++    let last = if fault("first-level") { first } else { last };
+     for level in (first..=last).map(|level| t.level_read(level) as usize) {
+         let texels = ((t.wmask >> level) + 1) as u64 * ((t.hmask >> level) + 1) as u64;
+         let base = (t.lodoffset[level] & t.mask) as u64;
+@@ -149,7 +286,9 @@ pub(super) fn texels(t: &TmuRaster, mut add: impl FnMut(Range)) {
+             add((0, memory));
+         } else if end > memory {
+             add((start, memory));
+-            add((0, end - memory));
++            if !fault("no-wrap") {
++                add((0, end - memory));
++            }
+         } else {
+             add((start, end));
+         }
+@@ -192,15 +331,16 @@ fn reach(st: &RasterState, verts: &[(f32, f32); 3]) -> i32 {
+ /// What triangles with clipping use, whatever their vertices, other than
+ /// the memory itself (`Record::memory`): `buffers`, the clip rectangle
+ /// where clipping is on, and `units`.
+-#[derive(PartialEq)]
++#[derive(Clone, PartialEq)]
+ struct State {
++    registers: u32,
+     buffers: [Option<(Buffer, bool)>; 2],
+     clip: Option<(i32, i32, i32, i32)>,
+     units: [Option<Unit>; 2],
+ }
+ 
+ /// Everything `texels` looks at in a unit.
+-#[derive(PartialEq)]
++#[derive(Clone, PartialEq)]
+ struct Unit {
+     mask: u32,
+     mode: u32,
+@@ -224,12 +364,64 @@ impl State {
+             wmask: t.wmask,
+             hmask: t.hmask,
+         };
++        let registers = fault("state-registers");
+         Self {
++            registers: if registers { st.fbz_mode } else { 0 },
+             buffers: buffers(st, true),
+             clip: (st.fbz_mode & 1 != 0).then(|| st.clip()),
+             units: units(st).map(|t| t.map(unit)),
+         }
+     }
++
++    /// Whether the two are the same, or differ only in the value that the
++    /// fault names.
++    fn same(&self, state: &Self) -> bool {
++        let mut last = self.clone();
++        let name = named().strip_prefix("state-").unwrap_or_default();
++        for (at, base, stride, whether) in [
++            (0, "dest", "stride", "no-color"),
++            (1, "aux", "aux-stride", "no-depth"),
++        ] {
++            match (&mut last.buffers[at], &state.buffers[at]) {
++                (Some(a), Some(b)) if name == base => a.0.base = b.0.base,
++                (Some(a), Some(b)) if name == stride => a.0.stride = b.0.stride,
++                (a, b) if name == whether && a.is_some() != b.is_some() => *a = *b,
++                _ => {}
++            }
++        }
++        match (&mut last.clip, state.clip) {
++            (Some(a), Some(b)) => match name {
++                "left" => a.0 = b.0,
++                "right" => a.1 = b.1,
++                "low" => a.2 = b.2,
++                "high" => a.3 = b.3,
++                _ => {}
++            },
++            (a, b) if name == "clipping" => *a = b,
++            _ => {}
++        }
++        for (a, b) in last.units.iter_mut().zip(&state.units) {
++            let (Some(a), Some(b)) = (a, b) else {
++                continue;
++            };
++            match name {
++                "mask" => a.mask = b.mask,
++                "mode" => a.mode = b.mode,
++                "lodmin" => a.lodmin = b.lodmin,
++                "lodmax" => a.lodmax = b.lodmax,
++                "lodmask" => a.lodmask = b.lodmask,
++                "lodoffset" => a.lodoffset = b.lodoffset,
++                "wmask" => a.wmask = b.wmask,
++                "hmask" => a.hmask = b.hmask,
++                _ => {}
++            }
++        }
++        let same = last == *state;
++        if same && self != state {
++            println!("fault reached: state-{name}");
++        }
++        same
++    }
+ }
+ 
+ /// How a job goes out.
+@@ -276,7 +468,9 @@ impl Record {
+             Job::Triangle { st, .. } | Job::Fastfill { st, .. } => &st.fb,
+             Job::Pixels { fb, .. } | Job::Rows { fb, .. } => fb,
+             Job::Bytes { .. } | Job::Meet | Job::Whole(_) => {
+-                self.clear();
++                if !fault("keep-after-bytes") {
++                    self.clear();
++                }
+                 return Turn::Alone;
+             }
+             #[cfg(test)]
+@@ -285,6 +479,10 @@ impl Record {
+                 return Turn::Queued;
+             }
+         };
++        // Only a Banshee and a Voodoo3 have 16 MB in these tests.
++        if fault("shared-only") && fb.bytes() < 0x100_0000 {
++            return Turn::Queued;
++        }
+         let memory = fb.as_mut_ptr() as usize;
+         let mut moved = false;
+         if memory != self.memory {
+@@ -332,7 +530,16 @@ impl Record {
+             Job::Pixels {
+                 buffers, words: w, ..
+             } => {
++                if fault("pixels-unrecorded") {
++                    return Turn::Queued;
++                }
+                 words = w;
++                let found = [0, 1].map(|i| self.buffers.get(i).map(|b| b.0));
++                let buffers = if fault("pixels-from-record") {
++                    &found
++                } else {
++                    buffers
++                };
+                 let Some(uses) = words_in(buffers, w, size) else {
+                     return self.alone();
+                 };
+@@ -354,7 +561,7 @@ impl Record {
+     /// rows.
+     fn triangle(&mut self, st: &RasterState, verts: &[(f32, f32); 3], size: u64) -> Turn {
+         let state = State::of(st);
+-        if self.last.as_ref() == Some(&state) {
++        if self.last.as_ref().is_some_and(|last| last.same(&state)) {
+             return Turn::Queued;
+         }
+         self.last = None;
+@@ -365,7 +572,7 @@ impl Record {
+         let used = state.buffers;
+         let in_rows = |right| within_rows(used.iter().flatten().map(|u| u.0), right);
+         let reach = reach(st, verts);
+-        if !in_rows(reach) {
++        if !in_rows(reach) && !fault("no-reach") {
+             return self.alone();
+         }
+         let mut columns = (0, reach);
+@@ -374,17 +581,23 @@ impl Record {
+             if !self.own(&uses) && !self.conflicts(&uses, &[]) {
+                 let turn = self.add(&uses, false);
+                 // Another triangle may reach further right than this one.
+-                self.last = in_rows(right).then_some(state);
++                let save = in_rows(right) || fault("state-no-edge");
++                self.last = save.then_some(state);
+                 return turn;
+             }
+             columns.0 = left;
+         }
+         let uses = uses(used, backlog::triangle_rows(st, verts), columns, size);
+         if self.own(&uses) {
++            if fault("own-texture-meets") {
++                return self.add(&uses, true);
++            }
+             return self.alone();
+         }
+         let meet = self.conflicts(&uses, &[]);
+-        self.add(&uses, meet)
++        let turn = self.add(&uses, meet);
++        self.last = fault("state-own-rows").then_some(state);
++        turn
+     }
+ 
+     /// The job at hand is drawn whole.
+@@ -398,9 +611,10 @@ impl Record {
+     /// it uses.
+     fn own(&self, uses: &Uses) -> bool {
+         let over = |u: &Use| u.written && self.texels.iter().any(|&t| overlap(t, u.range));
+-        uses.iter().flatten().any(over)
+-            || matches!(uses, [Some(a), Some(b)]
+-                if (a.written || b.written) && overlap(a.range, b.range))
++        (!fault("own-texture") && uses.iter().flatten().any(over))
++            || (!fault("no-own-depth")
++                && matches!(uses, [Some(a), Some(b)]
++                    if (a.written || b.written) && overlap(a.range, b.range)))
+     }
+ 
+     /// Whether the job at hand may share memory with a job in the record
+@@ -412,20 +626,32 @@ impl Record {
+             words.is_empty() || words.iter().any(word)
+         };
+         let drawn = |t: &Range| self.buffers.iter().any(|&(_, range)| overlap(*t, range));
+-        self.texels.iter().any(drawn)
++        if fault("meet-textured") && !self.texels.is_empty() {
++            return true;
++        }
++        (!fault("texels-read") && self.texels.iter().any(drawn))
+             || uses.iter().flatten().any(|u| {
+                 let read = |&t: &Range| overlap(t, u.range) && written(t);
+                 let other = |&(buffer, range): &(Buffer, Range)| {
+-                    buffer != u.buffer && overlap(u.range, range)
++                    let (a, b) = (buffer, u.buffer);
++                    let base = a.base == b.base;
++                    let same_words = a.stride.words == b.stride.words;
++                    let skipped = (fault("same-base") && !base)
++                        || (fault("same-stride") && base && a.stride != b.stride)
++                        || (fault("no-tiled") && base && same_words)
++                        || (fault("pixels-not-compared") && !words.is_empty());
++                    let shared = overlap(u.range, range) || fault("meet-on-change");
++                    a != b && shared && !skipped
+                 };
+-                self.textures.iter().any(read) || self.buffers.iter().any(other)
++                (!fault("texels-drawn") && self.textures.iter().any(read))
++                    || self.buffers.iter().any(other)
+             })
+     }
+ 
+     /// Add what the job at hand uses, after a meeting where it needs one
+     /// (`meet`) or the record is full.
+     fn add(&mut self, uses: &Uses, meet: bool) -> Turn {
+-        if meet {
++        if meet && !fault("keep-after-meeting") {
+             self.clear();
+         }
+         if self.insert(uses) {
+@@ -440,16 +666,23 @@ impl Record {
+     /// than the record keeps.
+     fn insert(&mut self, uses: &Uses) -> bool {
+         for u in uses.iter().flatten().filter(|u| u.range != EMPTY) {
++            let full = self.buffers.len() == BUFFERS;
+             match self.buffers.iter_mut().find(|b| b.0 == u.buffer) {
+                 Some((_, range)) => {
+                     *range = (range.0.min(u.range.0), range.1.max(u.range.1));
+                 }
++                None if full && fault("ninth-left-out") => {}
+                 None => self.buffers.push((u.buffer, u.range)),
+             }
+         }
+         for &range in &self.texels {
+             join(&mut self.textures, range);
+         }
++        if self.textures.len() > TEXTURES && fault("join-gap") {
++            let start = self.textures.iter().map(|t| t.0).min().unwrap_or(0);
++            let end = self.textures.iter().map(|t| t.1).max().unwrap_or(0);
++            self.textures = vec![(start, end)];
++        }
+         self.buffers.len() <= BUFFERS && self.textures.len() <= TEXTURES
+     }
+ }
+@@ -489,7 +722,10 @@ fn words_in(buffers: &[Option<Buffer>; 2], words: &[Word], size: u64) -> Option<
+     });
+     // Past the end of the memory, nothing is written.
+     for word in words.iter().filter(|w| 2 * (w.at as u64) < size) {
+-        let held = uses.iter_mut().flatten().find(|u| u.buffer.holds(word))?;
++        let held = uses.iter_mut().flatten().find(|u| {
++            let first = fault("pixels-one-range");
++            first || u.buffer.holds(word) || fault("pixels-in-step")
++        })?;
+         let at = 2 * word.at as u64;
+         held.range = if held.range == EMPTY {
+             (at, at + 2)
