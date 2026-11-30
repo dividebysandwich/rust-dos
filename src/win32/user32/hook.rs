@@ -313,12 +313,13 @@ fn usable(cpu: &Cpu, base: u32, path: &str) -> bool {
         && ready(process, base, &mut Vec::new())
 }
 
-/// Whether code in the module at `base` can be called. It mustn't be one
-/// that a FreeLibrary let go of and is still to unmap. One whose chain
-/// was left unfinished leaves such modules until the next FreeLibrary
-/// takes them over. Its entry point, if it has one, must have returned
-/// TRUE to DLL_PROCESS_ATTACH. The DLLs that a module still attached
-/// imports from aren't looked at.
+/// Whether code in the module at `base` can be called. It mustn't be in
+/// `Process::unloading`, the modules let go of that a FreeLibrary's chain
+/// isn't done with, even if a load took it again since. A chain that was
+/// left unfinished leaves them there until the next FreeLibrary has
+/// taken them over and its chain is done. The module's entry point, if
+/// it has one, must have returned TRUE to DLL_PROCESS_ATTACH. The DLLs
+/// that a module still attached imports from aren't looked at.
 ///
 /// A DLL told that it goes (DLL_PROCESS_DETACH) stays if a load takes it
 /// again meanwhile. Its entry point isn't called again for that, and the
