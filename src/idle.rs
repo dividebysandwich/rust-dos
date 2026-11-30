@@ -689,6 +689,47 @@ impl Observe {
         self.opaque_because("task switch");
     }
 
+    /// A walk of the page tables is about to set bits in the entry at
+    /// physical address `addr`. `walk_tables` calls this right before each
+    /// of its writes. The write stores all four bytes of the entry, and no
+    /// operand names them, so `settle` would take them for bytes that don't
+    /// come from the counts or the time. A proof that follows a value in
+    /// them would lose it, though it is still there, so that proof fails.
+    ///
+    /// Bytes that the instruction running will have set from a followed
+    /// value count too, in case a walk comes after its write and changes
+    /// bits in them. This also ends proofs that are right, such as one
+    /// whose pass doesn't read the value again, or whose instruction
+    /// writes another value over it.
+    ///
+    /// It looks only at what a walk writes. An entry whose bits are
+    /// already set isn't written, and other code that writes entries
+    /// doesn't call this. It also misses bytes that a proof starts to
+    /// follow only after the walk. `count::after_service` adds those that
+    /// QueryPerformanceCounter wrote only once the service has written
+    /// them.
+    #[inline(always)]
+    pub fn entry_write(&self, addr: usize) {
+        if self.on {
+            self.check_entry(addr);
+        }
+    }
+
+    /// The check of `entry_write`, for when a proof runs.
+    #[cold]
+    fn check_entry(&self, addr: usize) {
+        let entry = Access {
+            start: addr,
+            len: 4,
+        };
+        let why = match &self.phase {
+            Phase::Count { pass, .. } if pass.follows_any(entry) => "page walk",
+            Phase::Time(t) if t.follows_any(entry) => "time page walk",
+            _ => return,
+        };
+        self.opaque_because(why);
+    }
+
     #[inline(always)]
     fn opaque_because(&self, why: &'static str) {
         if self.on && self.failed.get().is_none() {

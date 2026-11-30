@@ -398,6 +398,16 @@ impl TimeProof {
     fn counts(&self) -> (i64, i64) {
         (self.before as i64, self.latch.map_or(0, |l| l.1 as i64))
     }
+
+    /// Whether any of the RAM bytes of `a` follows the time, or will once
+    /// the writes of the instruction running are settled.
+    pub(super) fn follows_any(&self, a: Access) -> bool {
+        self.shadow.follows_any(a)
+            || self.pending.as_ref().is_some_and(|p| {
+                p.mem.iter().any(|&(at, _)| a.covers(at))
+                    || p.flag_mem.iter().any(|&(at, _)| a.covers(at))
+            })
+    }
 }
 
 /// Run `f` on the time proof, which it can't reach through the CPU while

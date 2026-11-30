@@ -475,6 +475,14 @@ impl Pass {
         self.tainted.range(cells.clone()).next().is_some()
     }
 
+    /// Whether any of the RAM bytes of `a` holds a count, or will once the
+    /// writes of the instruction running are settled.
+    pub(super) fn follows_any(&self, a: Access) -> bool {
+        let start = a.start as Cell;
+        let cells = start..start + a.len as Cell;
+        self.any(&cells) || self.deferred.iter().any(|c| cells.contains(c))
+    }
+
     /// Cells `cells` now hold values that don't come from the counts.
     fn kill(&mut self, cells: Range<Cell>) {
         let hit: Vec<Cell> = self.tainted.range(cells).copied().collect();
