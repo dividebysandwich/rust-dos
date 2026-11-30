@@ -239,7 +239,9 @@ Build: 3f6e2f3c, as above. One run, with the same runner.
   the peaks differ at the 16 stops from 138 s on. This comes from #2454:
   from bed989ed to 6ee0a342, `src`, `crates`, `Cargo.toml`, `Cargo.lock`
   and `build.rs` change only in its two files, `avi.rs` and
-  `avifil32.rs`. bed989ed's peaks show no sound from 138 to 168 s.
+  `avifil32.rs`. bed989ed's peaks show no sound from 138 to 168 s. This
+  fits the failed sound reads in its log, but the log doesn't show what
+  was played, so it doesn't prove that they're the cause.
 - **Not explained:** where the 256 at 138 s on bed989ed comes from. The
   log has no sound data, so it doesn't show it. Nor does it explain why
   the two builds run the same number of instructions up to each stop,

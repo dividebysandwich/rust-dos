@@ -36,9 +36,10 @@ At every stop, a stop with only input included, it compares:
 
 It reports each of them separately. For pictures of one size it gives how
 many pixels differ, and the largest difference in one channel. For others
-it gives both sizes. Pictures and answers are samples at the stops. Only
-the audio peaks cover the time in between: the report doesn't show what
-else happened there.
+it gives both sizes. Pictures and answers are samples at the stops, and
+don't show everything that happened in between. An audio peak covers the
+time since the stop before, or, at the first stop, since the startup
+pause.
 
 --table prints the results for a README, with the XXH3-128 of each
 picture's size and decoded pixels, and of its named answers. A picture's

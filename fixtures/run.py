@@ -126,8 +126,9 @@ dealt with it. A run only counts once DIR/NAME has finished.json. The
 records have host paths and the pictures are the program's: don't commit
 them.
 
-Pictures and answers are samples at the stops. Only an audio peak covers
-the time in between, and nothing else is known about it. Counters are
+Pictures and answers are samples at the stops, and don't show everything
+that happened in between. An audio peak covers the time since the stop
+before, or, at the first stop, since the startup pause. Counters are
 saved as they are. Files that files.json doesn't list aren't hashed: the
 run compares only their names, sizes and times, which doesn't show that
 their contents are unchanged. The loaded SDL library is hashed on Windows
