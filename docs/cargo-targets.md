@@ -181,9 +181,11 @@ library with its unit tests), and those take the most:
 
 These are approximations, for debug and release builds alike. Where the
 peak of the same kind of build (command, profile and features) with the
-same number of jobs has been measured on your machine, use that. The
-peak is the most memory (as defined below) its processes use together at
-one moment, measured while the machine has RAM to spare.
+same number of jobs has been measured on your machine, use that, also
+when it is lower than the table's: a `-j 1` build measured at about
+5.3 GB on one machine plans for 5.3 GB there. The peak is the most
+memory (as defined below) its processes use together at one moment,
+measured while the machine has RAM to spare.
 
 The table doesn't cover release builds in `libretro/` and `web/`, which
 optimize the whole program at once (`lto = true`). Without a measured
@@ -203,6 +205,10 @@ paged or swapped out doesn't count, since it can need RAM again. On
 another system, use figures that mean the same. If you can't read the
 available RAM or, on Windows, the free commit, don't start a build
 beside others.
+
+Other programs on the machine, such as an emulator or another project's
+tests, count only through the memory they use, which these figures
+already show: no program holds a build back by its name.
 
 1. **Take the turn.** Only the build that has the turn checks and
    starts. Take the turn before the run lock, never while holding the
