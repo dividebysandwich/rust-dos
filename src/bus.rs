@@ -3409,7 +3409,11 @@ impl Bus {
             // last-received scan code here; programs either read this from
             // their INT 09h ISR after IRQ1 fires, or poll it directly.
             0x60 => {
+                let fresh = self.kbc.holds_keyboard_byte();
                 let value = self.kbc.read_data();
+                if fresh {
+                    crate::keyboard::keyboard_byte_read(self, value);
+                }
                 // The next queued byte, if any, moved into the buffer, or
                 // the keyboard's comes a little later.
                 self.sync_keyboard_irq();

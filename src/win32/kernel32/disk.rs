@@ -104,7 +104,10 @@ pub(super) fn get_disk_free_space(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetVolumeInformation's file system flags: FS_CASE_IS_PRESERVED and
 /// FS_UNICODE_STORED_ON_DISK, what Windows 95's VFAT gives, and the
-/// latter alone for a CD's Joliet names.
+/// latter alone for a CD's Joliet names. Windows 98's CDFS gives none
+/// for a disc with ISO 9660 names alone, and Storm's CD check in Diablo
+/// wants none for its disc, which has no Joliet tree. A folder mounted
+/// as a CD has the host's long names, as a Joliet disc does.
 const FAT_FLAGS: u32 = 0x2 | 0x4;
 const CDFS_FLAGS: u32 = 0x4;
 
@@ -137,6 +140,7 @@ pub(super) fn get_volume_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
         .unwrap_or(crate::interrupts::int21::VOLUME_SERIAL + drive as u32);
     let fat32 = cpu.bus.disk.layout(drive).is_some_and(|l| l.fat32.is_some());
     let (fs, flags) = match kind {
+        DriveKind::CdRom if cpu.bus.disk.cd_without_joliet(drive) => ("CDFS", 0),
         DriveKind::CdRom => ("CDFS", CDFS_FLAGS),
         _ if fat32 => ("FAT32", FAT_FLAGS),
         _ => ("FAT", FAT_FLAGS),

@@ -198,6 +198,22 @@ class Run(Tools):
     def test_locks_on_at_the_end_stop_the_run(self):
         self.incomplete("is on at the end", locks_at_end=0x20)
 
+    def test_a_plan_can_press_each_lock_an_even_number_of_times(self):
+        # Opened and closed again, as a game's inventory is.
+        caps = {"type": "key", "key": "capslock"}
+        self.plan["stops"][0]["input"] = [caps, {"type": "wait", "ms": 100}, caps]
+        self.plan["stops"][1]["input"].append({"type": "key", "key": "NumLock"})
+        self.plan["stops"][1]["input"].append({"type": "key", "key": "numlock", "action": "press"})
+        self.complete()
+
+    def test_a_lock_left_on_by_the_plan_stops_the_run(self):
+        # The fake toggles the bit on each press, as the emulator does.
+        # A plan that the check let through with one press would end
+        # with Caps Lock on.
+        self.plan["stops"][0]["input"] = [{"type": "key", "key": "capslock"}]
+        with mock.patch.object(self.run, "check_plan"):
+            self.incomplete("is on at the end")
+
     def test_a_run_needs_the_startup_pause(self):
         def started(server, plan, *rest):
             with mock.patch.object(server, "wait", return_value={"reason": "request"}):
@@ -782,6 +798,30 @@ class Run(Tools):
                 self.files["args"]["game"] = {**listed, name: value}
                 self.refused(f"game:{name} is ")
 
+    def test_a_scene_with_a_list_of_its_own_uses_it(self):
+        own = json.dumps(self.files)
+        self.files = {"args": {"game": {"GAME.EXE": "0" * 32}}}
+        self.refused("game:GAME.EXE is ")
+        scene = self.root / "scene" / "plan.files.json"
+        scene.write_text(own, encoding="utf-8")
+        result = self.complete()
+        self.assertEqual(result["same"]["files"], self.run.hash_file(scene))
+
+    def test_a_scene_list_is_named_after_its_plan(self):
+        folder = self.root / "scene"
+        for plan in ("intro.plan.json", "intro.json"):
+            with self.subTest(plan=plan):
+                self.assertEqual(self.run.scene_files(folder / plan), folder / "files.json")
+                own = folder / "intro.files.json"
+                own.write_text("{}", encoding="utf-8")
+                self.assertEqual(self.run.scene_files(folder / plan), own)
+                own.unlink()
+
+    def test_a_refusal_names_the_scene_list(self):
+        scene = self.root / "scene" / "plan.files.json"
+        scene.write_text(json.dumps({"args": []}), encoding="utf-8")
+        self.refused("args in plan.files.json isn't an object")
+
     def test_a_listed_file_is_found_in_any_case(self):
         (self.root / "game" / "Data").mkdir()
         (self.root / "game" / "Data" / "Maps.dat").write_bytes(b"maps")
@@ -1054,7 +1094,15 @@ class Run(Tools):
             (stops({"ms": 5, "shot": "../a"}), "isn't a new name"),
             (stops({"ms": 5, "shot": "a"}, {"ms": 6, "shot": "a"}), "isn't a new name"),
             (stops({"ms": 5, "input": [{}]}), "the last stop has input"),
-            (stops({"ms": 5, "input": key}, {"ms": 6}), "can't press Caps Lock"),
+            (stops({"ms": 5, "input": key}, {"ms": 6}), "presses Caps Lock an odd number"),
+            (
+                stops({"ms": 5, "input": key + [{**key[0], "action": "down"}]}, {"ms": 6}),
+                "only as a plain key event",
+            ),
+            (
+                stops({"ms": 5, "input": key + [{**key[0], "mods": ["shift"]}]}, {"ms": 6}),
+                "only as a plain key event",
+            ),
             (stops({"ms": 5, "input": code}, {"ms": 6}), "can't use scancode"),
             (stops({"ms": 5, "input": {}}, {"ms": 6}), "isn't a list of events"),
             (stops(5), "a stop isn't an object"),
