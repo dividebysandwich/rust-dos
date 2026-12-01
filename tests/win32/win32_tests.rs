@@ -14013,17 +14013,18 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
     run(test, exe).0
 }
 
-/// An erase BeginPaint asked for and the window didn't do stays asked
-/// for, as Diablo's STORM.DLL needs: its menus' controls draw only when
-/// fErase is set, which it gets by taking the class brush away for
-/// BeginPaint, and their animations invalidate without an erase. A
-/// window of a class without a brush, whose WM_ERASEBKGND goes to
-/// DefWindowProcA and returns 0, reports fErase from its first
-/// BeginPaint (bit 0), and after InvalidateRect without an erase gets
-/// WM_ERASEBKGND again and reports fErase again (bits 1 and 2). A
-/// BeginPaint with nothing to paint doesn't end the erase: the next one
-/// sends WM_ERASEBKGND (bit 4) and reports fErase (bit 5). Validated
-/// with nothing left to paint, it no longer does (bit 3).
+/// An erase BeginPaint asked for and the window didn't do stays asked for,
+/// as Diablo's STORM.DLL needs: its menus' controls draw only when fErase
+/// is set, which it gets by taking the class brush away for BeginPaint, and
+/// their animations invalidate without an erase. A window of a class
+/// without a brush, whose WM_ERASEBKGND goes to DefWindowProcA and returns
+/// 0, invalidated with an erase, reports fErase from its first BeginPaint
+/// (bit 0). An erase sent outside BeginPaint, as at a show, isn't kept:
+/// ReactOS keeps only IntBeginPaint's. After InvalidateRect without an
+/// erase the window gets WM_ERASEBKGND again and reports fErase again (bits
+/// 1 and 2). A BeginPaint with nothing to paint doesn't end the erase: the
+/// next one sends WM_ERASEBKGND (bit 4) and reports fErase (bit 5).
+/// Validated with nothing left to paint, it no longer does (bit 3).
 #[test]
 fn begin_paint_keeps_an_erase_the_window_did_not_do() {
     const WM_ERASEBKGND: i32 = 0x0014;
@@ -14071,6 +14072,15 @@ fn begin_paint_keeps_an_erase_the_window_did_not_do() {
         a.call(f("CreateWindowExA"))?;
         a.mov(esi, eax)?;
         a.xor(ebx, ebx)?;
+        // Shown, the window was erased outside BeginPaint: validated and
+        // invalidated with an erase, it leaves the erase to BeginPaint.
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("ValidateRect"))?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("InvalidateRect"))?;
         // BeginPaint and EndPaint; bit `bit` if fErase is `erase`.
         let paint = |a: &mut CodeAssembler, erase: i32, bit: u32| -> Result<(), IcedError> {
             a.mov(dword_ptr(l.at(ps + 4)), 0x7F)?;
