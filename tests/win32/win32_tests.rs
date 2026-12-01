@@ -9045,6 +9045,92 @@ fn a_program_loads_and_frees_dlls() {
     assert_eq!(text, "B detached\r\n");
 }
 
+/// OLE32's CoLoadLibrary loads a DLL by its wide path, with the DLLs it
+/// imports looked for in its own folder first, as
+/// LoadLibraryEx(name, NULL, LOAD_WITH_ALTERED_SEARCH_PATH) does, and
+/// CoFreeLibrary frees it as FreeLibrary does. InstallShield's setup
+/// engine loads its DLLs so (#2678).
+#[test]
+fn co_load_library_loads_a_dll_from_its_folder_and_co_free_library_frees_it() {
+    let names: &[&str] = &["GetModuleHandleA", "GetLastError"];
+    let ole: &[&str] = &["CoLoadLibrary", "CoFreeLibrary"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names), ("OLE32.DLL", ole)];
+    const MODULE: u32 = 0x180;
+    const PATH: u32 = 0x1C0;
+    const MISSING: u32 = 0x200;
+    let mut data = vec![0u8; 0x240];
+    data[0x130..0x136].copy_from_slice(b"A.DLL\0");
+    let path = wide("C:\\SUB\\A.DLL");
+    data[PATH as usize..PATH as usize + path.len()].copy_from_slice(&path);
+    let missing = wide("C:\\SUB\\NOPE.DLL");
+    data[MISSING as usize..MISSING as usize + missing.len()].copy_from_slice(&missing);
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        assert_eq!(l.data, PROGRAM_DATA);
+        let k = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let o = |name: &str| l.import(names.len() + ole.iter().position(|n| *n == name).unwrap());
+        a.xor(ebx, ebx)?;
+        // A.DLL from C:\SUB, and B.DLL, which it imports, from there too.
+        a.push(1)?;
+        a.push(l.at(PATH) as i32)?;
+        a.call(o("CoLoadLibrary"))?;
+        a.mov(dword_ptr(l.at(MODULE) as u64), eax)?;
+        a.test(eax, eax)?;
+        check(a, true, 0)?;
+        a.mov(eax, dword_ptr((A_COUNTS + 4) as u64))?;
+        a.add(eax, dword_ptr((B_COUNTS + 4) as u64))?;
+        a.cmp(eax, 2)?;
+        check(a, false, 1)?;
+        a.push(l.at(0x130) as i32)?;
+        a.call(k("GetModuleHandleA"))?;
+        a.cmp(eax, dword_ptr(l.at(MODULE) as u64))?;
+        check(a, false, 2)?;
+        // Freed, both.
+        a.push(dword_ptr(l.at(MODULE) as u64))?;
+        a.call(o("CoFreeLibrary"))?;
+        a.mov(eax, dword_ptr(A_COUNTS as u64))?;
+        a.add(eax, dword_ptr(B_COUNTS as u64))?;
+        a.cmp(eax, 2)?;
+        check(a, false, 3)?;
+        a.push(l.at(0x130) as i32)?;
+        a.call(k("GetModuleHandleA"))?;
+        a.test(eax, eax)?;
+        check(a, false, 4)?;
+        // A DLL that isn't there: NULL, and Windows 95's
+        // ERROR_DLL_NOT_FOUND.
+        a.push(0)?;
+        a.push(l.at(MISSING) as i32)?;
+        a.call(o("CoLoadLibrary"))?;
+        a.mov(esi, eax)?;
+        a.call(k("GetLastError"))?;
+        let mut wrong = a.create_label();
+        a.cmp(eax, 1157)?;
+        a.jne(wrong)?;
+        a.test(esi, esi)?;
+        a.set_label(&mut wrong)?;
+        check(a, false, 5)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(BASE, None, imports, &data, &[("", &main)], &[]);
+    let dir = scratch("co_load_library", &[("T.EXE", exe)]);
+    fs::create_dir_all(dir.join("SUB")).unwrap();
+    fs::write(dir.join("SUB").join("A.DLL"), dll_a()).unwrap();
+    fs::write(dir.join("SUB").join("B.DLL"), dll_b()).unwrap();
+    let mut cpu = Cpu::new(dir);
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(
+        run_to_exit(&mut cpu, 400),
+        "the program didn't end: {:?}",
+        printed(&cpu)
+    );
+    let (code, text) = (cpu.errorlevel, printed(&cpu));
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
+    assert_eq!(text, "B detached\r\n");
+}
+
 /// GetThreadContext writes the parts of the CONTEXT its flags name and
 /// nothing else. SafeDisc 1's loader keeps a CONTEXT of Windows 98's
 /// headers, 0CCh bytes, with its own pointers after it, and asks for the
