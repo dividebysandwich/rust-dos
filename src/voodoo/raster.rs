@@ -1816,6 +1816,13 @@ pub(crate) mod tests {
     /// is OpenGL's.
     #[test]
     fn table_fog_looks_up_the_biased_w() {
+        // Each case's 5-6-5 pixel is its grey `color`, which `gl.rs`
+        // checks.
+        for case in FOG_CASES {
+            let c = u16::from(case.color);
+            let pixel = ((c >> 3) << 11) | ((c >> 2) << 5) | (c >> 3);
+            assert_eq!(case.pixel, pixel, "{case:X?}");
+        }
         let mut wrong = Vec::new();
         for by_w in [false, true] {
             for case in FOG_CASES {
