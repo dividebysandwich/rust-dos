@@ -1,0 +1,204 @@
+{
+ "cycles": 150000,
+ "start_time": "1997-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "video.voodoo.triangles",
+     "activity.flips",
+     "program"
+    ],
+    "/api/win32/ddraw": [
+     "mode"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 6000,
+   "shot": "film",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 10000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 14000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "menu",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 3000,
+    "limit_ms": 43000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 6000,
+    "limit_ms": 46000
+   },
+   "shot": "map",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 14000,
+    "limit_ms": 54000
+   },
+   "shot": "harbour",
+   "input": [
+    {
+     "type": "key",
+     "scancode": 72,
+     "action": "down",
+     "extended": true
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 20000,
+    "limit_ms": 60000
+   },
+   "shot": "sail1",
+   "input": [
+    {
+     "type": "key",
+     "scancode": 72,
+     "action": "up",
+     "extended": true
+    },
+    {
+     "type": "key",
+     "scancode": 77,
+     "action": "down",
+     "extended": true
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 21000,
+    "limit_ms": 61000
+   },
+   "input": [
+    {
+     "type": "key",
+     "scancode": 77,
+     "action": "up",
+     "extended": true
+    },
+    {
+     "type": "key",
+     "scancode": 72,
+     "action": "down",
+     "extended": true
+    },
+    {
+     "type": "key",
+     "scancode": 29,
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 21300,
+    "limit_ms": 61300
+   },
+   "input": [
+    {
+     "type": "key",
+     "scancode": 29,
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 27000,
+    "limit_ms": 67000
+   },
+   "shot": "sail2",
+   "input": [
+    {
+     "type": "key",
+     "scancode": 72,
+     "action": "up",
+     "extended": true
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 30000,
+    "limit_ms": 70000
+   },
+   "shot": "end"
+  }
+ ]
+}
