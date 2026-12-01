@@ -18,6 +18,7 @@ pub mod win32;
 mod dispatch;
 mod events;
 mod input;
+mod overrides;
 mod run;
 mod state;
 mod status;
@@ -335,6 +336,8 @@ pub enum Cmd {
     /// The FPU, MMX and SSE registers.
     GetFpu,
     SetRegs(Map<String, Value>),
+    /// Change the x87 FPU's registers.
+    SetFpu(overrides::FpuWrite),
     ReadMem { addr: String, len: usize },
     /// Write `data` at an address; with `expect`, only if the bytes there
     /// match it.
@@ -351,6 +354,15 @@ pub enum Cmd {
     /// Pause when the 1, 2 or 4 bytes at an address change.
     AddWatchpoint { addr: String, len: u8 },
     RemoveWatchpoint(Option<String>),
+    ListOverrides,
+    /// Arm an override at an address: the machine stops there, before the
+    /// instruction, for a client to run the function in its place.
+    AddOverride { addr: String, ret: overrides::Ret, pop: u32, code: Option<Vec<u8>>, name: Option<String> },
+    RemoveOverride(Option<String>),
+    /// Answer the override the machine is stopped at.
+    CompleteOverride(overrides::Complete),
+    /// Call a guest function from a stop, and stop when it returns.
+    Call(overrides::Call),
     /// Pause after the CPU raises one of these exceptions (bit n = vector
     /// n), or switches between real and protected mode.
     BreakOn {
@@ -615,6 +627,10 @@ enum PauseReason {
     /// A save state was loaded while paused: the machine is stopped in
     /// another state.
     Load,
+    /// At an armed override's entry.
+    Override,
+    /// A call back (`/api/overrides/call`) returned.
+    CallReturn,
 }
 
 impl PauseReason {
@@ -631,6 +647,8 @@ impl PauseReason {
             PauseReason::Startup => "startup",
             PauseReason::Time => "time",
             PauseReason::Load => "load",
+            PauseReason::Override => "override",
+            PauseReason::CallReturn => "call_return",
         }
     }
 }
@@ -712,6 +730,8 @@ pub struct DebugHub {
     seen_exceptions: u64,
     seen_mode_switches: u64,
     watchpoints: Vec<Watch>,
+    /// Function overrides, and the calls back their clients make.
+    overrides: overrides::Overrides,
     /// The watchpoint that stopped the machine: where it is, its length,
     /// and the value before and after.
     watch_hit: Option<(Spot, u8, u32, u32)>,
@@ -863,6 +883,7 @@ impl DebugHub {
             seen_exceptions: 0,
             seen_mode_switches: 0,
             watchpoints: Vec::new(),
+            overrides: overrides::Overrides::default(),
             watch_hit: None,
             lin_kept: false,
             seen_processes_ended: 0,

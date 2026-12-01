@@ -111,11 +111,14 @@ fn router(state: AppState) -> Router {
         .route("/api/control/{action}", post(control))
         .route("/api/control/wait", get(wait_pause))
         .route("/api/registers", get(regs_get).put(regs_put))
-        .route("/api/registers/fpu", get(fpu_get))
+        .route("/api/registers/fpu", get(fpu_get).put(fpu_put))
         .route("/api/memory", get(mem_get).put(mem_put))
         .route("/api/disasm", get(disasm))
         .route("/api/breakpoints", get(bp_list).post(bp_add).delete(bp_remove))
         .route("/api/watchpoints", get(wp_list).post(wp_add).delete(wp_remove))
+        .route("/api/overrides", get(ov_list).post(ov_add).delete(ov_remove))
+        .route("/api/overrides/complete", post(ov_complete))
+        .route("/api/overrides/call", post(ov_call))
         .route("/api/ivt", get(ivt))
         .route("/api/gdt", get(gdt))
         .route("/api/ldt", get(ldt))
@@ -1511,6 +1514,11 @@ async fn fpu_get(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::GetFpu, DEFAULT_TIMEOUT).await
 }
 
+async fn fpu_put(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let write = super::overrides::FpuWrite::parse(&parse_body(&body)?).map_err(bad)?;
+    s.call_json(Cmd::SetFpu(write), DEFAULT_TIMEOUT).await
+}
+
 async fn regs_put(State(s): State<AppState>, body: Bytes) -> ApiResult {
     let Value::Object(map) = parse_body(&body)? else {
         return Err(bad("expected a JSON object of register: value"));
@@ -1698,6 +1706,149 @@ async fn bp_add(State(s): State<AppState>, body: Bytes) -> ApiResult {
 async fn bp_remove(State(s): State<AppState>, Query(q): Query<BpBody>, body: Bytes) -> ApiResult {
     let b: BpBody = from_value(parse_body(&body)?)?;
     s.call_json(Cmd::RemoveBreakpoint(q.addr.or(b.addr)), DEFAULT_TIMEOUT).await
+}
+
+async fn ov_list(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::ListOverrides, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OverrideBody {
+    addr: Option<String>,
+    /// near (the default), far or none.
+    ret: Option<String>,
+    /// Bytes of arguments the function pops on return.
+    pop: Option<u32>,
+    /// Hex bytes the entry must hold for the override to fire.
+    code: Option<String>,
+    name: Option<String>,
+}
+
+async fn ov_add(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: OverrideBody = from_value(parse_body(&body)?)?;
+    let addr = b.addr.ok_or_else(|| bad("missing 'addr'"))?;
+    let ret = super::overrides::Ret::parse(b.ret.as_deref().unwrap_or("near")).map_err(bad)?;
+    let code = b.code.as_deref().map(hex_data).transpose()?.filter(|c| !c.is_empty());
+    let cmd = Cmd::AddOverride { addr, ret, pop: b.pop.unwrap_or(0), code, name: b.name };
+    s.call_json(cmd, DEFAULT_TIMEOUT).await
+}
+
+async fn ov_remove(State(s): State<AppState>, Query(q): Query<OverrideBody>, body: Bytes) -> ApiResult {
+    let b: OverrideBody = from_value(parse_body(&body)?)?;
+    s.call_json(Cmd::RemoveOverride(q.addr.or(b.addr)), DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OverrideWrite {
+    addr: String,
+    hex: Option<String>,
+    base64: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompleteBody {
+    /// Run the guest's own code instead.
+    #[serde(default)]
+    original: bool,
+    #[serde(default)]
+    memory: Vec<OverrideWrite>,
+    #[serde(default)]
+    registers: Map<String, Value>,
+    fpu: Option<Value>,
+    ret: Option<String>,
+    pop: Option<u32>,
+    #[serde(default)]
+    charge: u64,
+    resume: Option<bool>,
+    /// Wait for the stop that ends the resumed run, as `step` does.
+    #[serde(default)]
+    wait: bool,
+    timeout_ms: Option<u64>,
+}
+
+async fn ov_complete(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: CompleteBody = from_value(parse_body(&body)?)?;
+    let resume = b.resume.unwrap_or(true);
+    let effects = !b.memory.is_empty() || !b.registers.is_empty() || b.fpu.is_some() || b.ret.is_some() || b.pop.is_some() || b.charge != 0;
+    if b.original && (effects || !resume) {
+        return Err(bad("original runs the guest's code: it takes no memory, registers, fpu, ret, pop, charge or resume"));
+    }
+    if b.wait && !resume {
+        return Err(bad("wait needs the machine to resume"));
+    }
+    let mut memory = Vec::new();
+    for w in b.memory {
+        let data = match (w.hex, w.base64) {
+            (Some(h), None) => hex_data(&h)?,
+            (None, Some(b64)) => base64::engine::general_purpose::STANDARD
+                .decode(b64.trim())
+                .map_err(|e| bad(format!("invalid base64: {}", e)))?,
+            _ => return Err(bad(format!("memory {}: provide exactly one of 'hex' or 'base64'", w.addr))),
+        };
+        memory.push((w.addr, data));
+    }
+    let fpu = b.fpu.as_ref().map(super::overrides::FpuWrite::parse).transpose().map_err(|e| bad(format!("fpu: {e}")))?;
+    let ret = b.ret.as_deref().map(super::overrides::Ret::parse).transpose().map_err(bad)?;
+    let complete = super::overrides::Complete {
+        original: b.original,
+        memory,
+        registers: b.registers,
+        fpu,
+        ret,
+        pop: b.pop,
+        charge: b.charge,
+        resume,
+    };
+    let (reply, meta) = s.call(Cmd::CompleteOverride(complete), DEFAULT_TIMEOUT).await?;
+    let Reply::Json(v) = reply else { return Err(unexpected()) };
+    match meta.op {
+        Some(op) if b.wait => {
+            let timeout = b.timeout_ms.map_or(DEFAULT_TIMEOUT, Duration::from_millis);
+            finish_op(&s, op, meta.seq, timeout).await
+        }
+        _ => Ok(json_response(StatusCode::OK, v, &meta)),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CallBody {
+    addr: String,
+    #[serde(default)]
+    far: bool,
+    #[serde(default)]
+    args: Vec<Value>,
+    #[serde(default)]
+    registers: Map<String, Value>,
+    bits: Option<u32>,
+    /// false: answer at once (202) with the operation.
+    wait: Option<bool>,
+    timeout_ms: Option<u64>,
+}
+
+async fn ov_call(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: CallBody = from_value(parse_body(&body)?)?;
+    let args = b
+        .args
+        .iter()
+        .map(|v| match v {
+            Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| bad("args: 32-bit unsigned numbers")),
+            Value::String(h) => super::parse_hex(h).map_err(bad),
+            _ => Err(bad("args: numbers or hex strings")),
+        })
+        .collect::<Result<Vec<u32>, ApiError>>()?;
+    let call = super::overrides::Call { addr: b.addr, far: b.far, args, registers: b.registers, bits: b.bits };
+    let (Reply::Json(_), meta) = s.call(Cmd::Call(call), DEFAULT_TIMEOUT).await? else {
+        return Err(unexpected());
+    };
+    let op = meta.op.ok_or_else(unexpected)?;
+    if b.wait == Some(false) {
+        return Ok(json_response(StatusCode::ACCEPTED, json!({"ok": true}), &meta));
+    }
+    finish_op(&s, op, meta.seq, b.timeout_ms.map_or(DEFAULT_TIMEOUT, Duration::from_millis)).await
 }
 
 async fn wp_list(State(s): State<AppState>) -> ApiResult {
@@ -2398,6 +2549,11 @@ EXECUTION CONTROL
   GET  /api/registers        PUT /api/registers {"ax":"1234","flags":"0202"}
   GET  /api/registers/fpu    the x87 words and ST(0)-ST(7), MM0-MM7 with MMX,
                              XMM0-XMM7 and MXCSR with SSE
+  PUT  /api/registers/fpu {"push":[1.5]}   change the x87 FPU, in this order:
+                             "control", "status" (with TOP), "tag", "top",
+                             "pop":N, "push":[v,...] (the last is ST(0)),
+                             "st":{"1":v}; v is 20 hex digits (80 bits) or a
+                             JSON number (a double)
   GET  /api/memory?addr=DS:SI&len=256[&format=hex|json|base64|raw]
                              hex (the default): a text dump; raw: the bytes;
                              json: {"addr","len","hex":"41 1F"}; base64:
@@ -2428,6 +2584,27 @@ EXECUTION CONTROL
                   Both are kept by physical address ("1F2A0"), and on a page of a Win32
                   program's own memory, which its page file moves, by linear address
                   in that address space ("lin:00A30100")
+  GET/POST/DELETE /api/overrides   {"addr":"1234:0100","ret":"near","pop":4,
+                  "code":"55 8B EC","name":"rand"}: stop at that entry, before its
+                  instruction, with reason "override" ({"override":{addr,name,ret,
+                  pop,depth},"clock"}) for a client to run the function; "code" arms
+                  it only while the entry holds those bytes. Kept as breakpoints are
+  POST /api/overrides/complete {"memory":[{"addr":"DS:0100","hex":"01 02"}],
+                  "registers":{"ax":"1234"},"fpu":{...},"charge":N}  apply the
+                  function's effect: the writes, the registers (segments loaded as
+                  MOV loads them), the FPU (as PUT /api/registers/fpu), then the
+                  return ("ret"/"pop" override the override's; "ret":"none" pops
+                  nothing and takes CS:EIP from "registers"); "charge" lets N clock
+                  counts pass. All or nothing (400). Resumes ("resume":false stays
+                  paused at the return); "wait":true waits for the next stop.
+                  {"original":true} runs the guest's code instead
+  POST /api/overrides/call {"addr":"CS:2345","args":[1,"FF"],"far":false,
+                  "registers":{...},"bits":16}  from a stop: push the args (the first
+                  next to the return address) and a return to CS:EIP, run the
+                  function, and stop when it returns there with the stack above
+                  it ("call_return", {"call":{id,depth}}; ESP is put back as before
+                  the call). Waits like step; a stop before the return (an override
+                  inside, a breakpoint) answers first. Calls nest.
   GET  /api/ivt              interrupt vector table (real mode)
   Addresses: SEG:OFF (in protected mode SEL:OFF32 through the GDT/LDT; register
   names like CS:EIP, DS:ESI), lin:ADDR (through the page tables), phys:ADDR or ADDR.
@@ -2529,7 +2706,7 @@ SAVE STATES
                    is refused (409, "differences", nothing loaded) unless
                    the state's hardware settings, media and deterministic
                    start time match this machine's. It clears breakpoints,
-                   watchpoints, break_on stops, run-to targets, queued
+                   watchpoints, overrides, break_on stops, run-to targets, queued
                    input, held keys and an until_ms, cancels the
                    operations under way (409 to their waits), stays
                    paused, and lists what it cleared in "debugger_reset".

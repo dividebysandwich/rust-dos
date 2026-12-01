@@ -1,0 +1,408 @@
+//! Function overrides: the machine stops at an armed entry, the client
+//! answers with the function's effect or has the original run, and calls
+//! guest functions back from the stop.
+
+use super::*;
+use crate::debug::overrides::{Call, Complete, FpuWrite, Ret};
+
+/// LIFT.COM: AX=5, BX=7, CALL F, MOV [0200h],AX, then exit.
+/// F (0116h): MUL BX; INC AX; MOV [0202h],AX; RET. AX becomes 36 (24h).
+/// G (0120h): AX = the word argument + BX, RET 2.
+/// H (0130h): CALL F; RET.
+const LIFT: &[(u16, &[u8])] = &[
+    (
+        0x100,
+        &[
+            0xB8, 0x05, 0x00, 0xBB, 0x07, 0x00, 0xE8, 0x0D, 0x00, 0xA3, 0x00, 0x02,
+        ],
+    ),
+    (0x10C, &[0xB8, 0x00, 0x4C, 0xCD, 0x21]),
+    (0x116, &[0xF7, 0xE3, 0x40, 0xA3, 0x02, 0x02, 0xC3]),
+    (
+        0x120,
+        &[
+            0x55, 0x8B, 0xEC, 0x8B, 0x46, 0x04, 0x03, 0xC3, 0x5D, 0xC2, 0x02, 0x00,
+        ],
+    ),
+    (0x130, &[0xE8, 0xE3, 0xFF, 0xC3]),
+];
+
+/// A machine stopped at LIFT.COM's entry, and its code segment.
+fn lift(name: &str) -> (Box<Cpu>, DebugHub, String) {
+    let dir = crate::test_dir::path(&format!("override-{name}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut code = vec![0x90u8; 0x40];
+    for (at, bytes) in LIFT {
+        let at = (*at - 0x100) as usize;
+        code[at..at + bytes.len()].copy_from_slice(bytes);
+    }
+    std::fs::write(dir.join("LIFT.COM"), code).unwrap();
+    let mut cpu = Cpu::new(dir);
+    cpu.load_shell();
+    let mut hub = DebugHub::for_tests(&cpu);
+    run(&mut cpu, &mut hub, 20);
+    let stop = ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::Run {
+            command: "LIFT.COM".into(),
+            stop_at_entry: true,
+            queue: false,
+        },
+        50,
+    )
+    .unwrap();
+    let cs = stop["registers"]["cs"].as_str().unwrap().to_string();
+    (cpu, hub, cs)
+}
+
+fn arm(cpu: &mut Cpu, hub: &mut DebugHub, addr: String) {
+    let cmd = Cmd::AddOverride {
+        addr,
+        ret: Ret::Near,
+        pop: 0,
+        code: Some(vec![0xF7, 0xE3]),
+        name: Some("f".into()),
+    };
+    ask(cpu, hub, cmd, 0).unwrap();
+}
+
+/// Resume, and the next stop.
+fn go(cpu: &mut Cpu, hub: &mut DebugHub) -> Value {
+    ask(
+        cpu,
+        hub,
+        Cmd::Resume {
+            until: None,
+            until_ms: None,
+        },
+        0,
+    )
+    .unwrap();
+    ask(cpu, hub, Cmd::WaitPause, 50).unwrap()
+}
+
+fn effect(memory: Vec<(String, Vec<u8>)>, registers: Value) -> Complete {
+    let Value::Object(registers) = registers else {
+        panic!("an object")
+    };
+    Complete {
+        original: false,
+        memory,
+        registers,
+        fpu: None,
+        ret: None,
+        pop: None,
+        charge: 0,
+        resume: true,
+    }
+}
+
+/// What the program leaves at 010Ch: AX, DX, SP and the words at 0200h
+/// and 0202h.
+fn outcome(cpu: &Cpu, cs: &str) -> (u16, u16, u16, Vec<u8>) {
+    let base = u32::from_str_radix(cs, 16).unwrap() as usize * 16;
+    let words = (0..4).map(|i| cpu.bus.peek_8(base + 0x200 + i)).collect();
+    (cpu.ax(), cpu.dx(), cpu.sp(), words)
+}
+
+/// The program run to 010Ch with nothing armed: its outcome and the
+/// instructions it took.
+fn reference() -> ((u16, u16, u16, Vec<u8>), u64) {
+    let (mut cpu, mut hub, cs) = lift("reference");
+    let start = cpu.executed;
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint {
+            addr: format!("{cs}:010C"),
+            once: false,
+        },
+        0,
+    )
+    .unwrap();
+    let stop = go(&mut cpu, &mut hub);
+    assert_eq!(stop["reason"], "breakpoint");
+    (outcome(&cpu, &cs), cpu.executed - start)
+}
+
+#[test]
+fn an_answer_reaches_the_state_the_function_would() {
+    let (expected, ran) = reference();
+    assert_eq!(expected.0, 0x24);
+    let (mut cpu, mut hub, cs) = lift("answer");
+    let start = cpu.executed;
+    arm(&mut cpu, &mut hub, format!("{cs}:0116"));
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint {
+            addr: format!("{cs}:010C"),
+            once: false,
+        },
+        0,
+    )
+    .unwrap();
+    let stop = go(&mut cpu, &mut hub);
+    assert_eq!(stop["reason"], "override");
+    assert_eq!(stop["override"]["name"], "f");
+    assert_eq!(stop["override"]["depth"], 0);
+    assert_eq!(stop["registers"]["ip"], "0116");
+    assert_eq!(cpu.ax(), 5, "nothing of the function ran");
+    // MUL BX: DX:AX = 35, INC AX, the store, then RET.
+    let answer = effect(
+        vec![(format!("{cs}:0202"), vec![0x24, 0x00])],
+        json!({"ax": "0024", "dx": 0}),
+    );
+    let done = ask(&mut cpu, &mut hub, Cmd::CompleteOverride(answer), 0).unwrap();
+    assert_eq!(done["returned_to"], format!("{cs}:0109"));
+    let stop = go_on(&mut cpu, &mut hub);
+    assert_eq!(stop["reason"], "breakpoint");
+    assert_eq!(outcome(&cpu, &cs), expected);
+    assert_eq!(
+        cpu.executed - start,
+        ran - 4,
+        "the function's 4 instructions didn't run"
+    );
+    let completed = entries_of(&hub, "override_completed");
+    assert_eq!(completed.len(), 1);
+    assert_eq!(completed[0]["returned_to"], format!("{cs}:0109"));
+    assert_eq!(
+        reply(&mut cpu, &mut hub, Cmd::ListOverrides).unwrap()["overrides"][0]["completed"],
+        1
+    );
+}
+
+/// The next stop after a completion resumed the machine.
+fn go_on(cpu: &mut Cpu, hub: &mut DebugHub) -> Value {
+    ask(cpu, hub, Cmd::WaitPause, 50).unwrap()
+}
+
+#[test]
+fn original_runs_the_guest_s_code() {
+    let (expected, _) = reference();
+    let (mut cpu, mut hub, cs) = lift("original");
+    arm(&mut cpu, &mut hub, format!("{cs}:0116"));
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint {
+            addr: format!("{cs}:010C"),
+            once: false,
+        },
+        0,
+    )
+    .unwrap();
+    assert_eq!(go(&mut cpu, &mut hub)["reason"], "override");
+    let original = Complete {
+        original: true,
+        ..effect(Vec::new(), json!({}))
+    };
+    ask(&mut cpu, &mut hub, Cmd::CompleteOverride(original), 0).unwrap();
+    assert_eq!(go_on(&mut cpu, &mut hub)["reason"], "breakpoint");
+    assert_eq!(outcome(&cpu, &cs), expected);
+    let listed = reply(&mut cpu, &mut hub, Cmd::ListOverrides).unwrap();
+    assert_eq!(
+        (
+            listed["overrides"][0]["hits"].as_u64(),
+            listed["overrides"][0]["originals"].as_u64()
+        ),
+        (Some(1), Some(1))
+    );
+}
+
+#[test]
+fn code_that_differs_from_the_guard_runs_without_a_stop() {
+    let (mut cpu, mut hub, cs) = lift("guard");
+    let cmd = Cmd::AddOverride {
+        addr: format!("{cs}:0116"),
+        ret: Ret::Near,
+        pop: 0,
+        code: Some(vec![0x90]),
+        name: None,
+    };
+    ask(&mut cpu, &mut hub, cmd, 0).unwrap();
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint {
+            addr: format!("{cs}:010C"),
+            once: false,
+        },
+        0,
+    )
+    .unwrap();
+    assert_eq!(go(&mut cpu, &mut hub)["reason"], "breakpoint");
+    assert_eq!(cpu.ax(), 0x24);
+}
+
+fn call(addr: String, args: Vec<u32>, registers: Value) -> Cmd {
+    let Value::Object(registers) = registers else {
+        panic!("an object")
+    };
+    Cmd::Call(Call {
+        addr,
+        far: false,
+        args,
+        registers,
+        bits: None,
+    })
+}
+
+#[test]
+fn a_call_back_runs_a_guest_function_and_stops_where_it_was_made() {
+    let (mut cpu, mut hub, cs) = lift("call");
+    arm(&mut cpu, &mut hub, format!("{cs}:0116"));
+    assert_eq!(go(&mut cpu, &mut hub)["reason"], "override");
+    let sp = cpu.sp();
+    // G pops its argument itself.
+    let back = ask(
+        &mut cpu,
+        &mut hub,
+        call(format!("{cs}:0120"), vec![0x10], json!({"bx": 3})),
+        50,
+    )
+    .unwrap();
+    assert_eq!(back["reason"], "call_return");
+    assert_eq!(back["call"]["depth"], 0);
+    assert_eq!((cpu.ax(), cpu.ip(), cpu.sp()), (0x13, 0x116, sp));
+    assert_eq!(back["registers"]["ax"], "0013");
+    assert_eq!(
+        back["registers"]["sp"],
+        format!("{sp:04X}"),
+        "the stop shows the stack as before the call"
+    );
+    // H calls F, whose override fires inside the call.
+    let inner = ask(
+        &mut cpu,
+        &mut hub,
+        call(format!("{cs}:0130"), Vec::new(), json!({})),
+        50,
+    )
+    .unwrap();
+    assert_eq!(inner["reason"], "override");
+    assert_eq!(inner["override"]["depth"], 1);
+    let inner = reply(
+        &mut cpu,
+        &mut hub,
+        Cmd::CompleteOverride(effect(Vec::new(), json!({"ax": 1}))),
+    );
+    assert!(
+        inner.is_ok(),
+        "the inner override takes its answer: {inner:?}"
+    );
+    let back = go_on(&mut cpu, &mut hub);
+    assert_eq!(back["reason"], "call_return");
+    assert_eq!((cpu.ax(), cpu.ip(), cpu.sp()), (1, 0x116, sp));
+
+    // Now the outer one, and the program goes on as if F had run.
+    let answer = effect(
+        vec![(format!("{cs}:0202"), vec![0x24, 0x00])],
+        json!({"ax": "0024", "dx": 0}),
+    );
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint {
+            addr: format!("{cs}:010C"),
+            once: false,
+        },
+        0,
+    )
+    .unwrap();
+    ask(&mut cpu, &mut hub, Cmd::CompleteOverride(answer), 0).unwrap();
+    assert_eq!(go_on(&mut cpu, &mut hub)["reason"], "breakpoint");
+    assert_eq!(cpu.ax(), 0x24);
+    assert_eq!(cpu.sp(), sp + 2, "F's return address was popped");
+}
+
+#[test]
+fn an_answer_waits_for_the_calls_back_and_the_entry() {
+    let (mut cpu, mut hub, cs) = lift("wait");
+    assert!(
+        reply(
+            &mut cpu,
+            &mut hub,
+            Cmd::CompleteOverride(effect(Vec::new(), json!({})))
+        )
+        .is_err(),
+        "no override waits"
+    );
+    arm(&mut cpu, &mut hub, format!("{cs}:0116"));
+    assert_eq!(go(&mut cpu, &mut hub)["reason"], "override");
+    // A step leaves the entry: the original runs, and the override's
+    // answer isn't taken any more.
+    ask(&mut cpu, &mut hub, Cmd::Step { count: 1 }, 50).unwrap();
+    let late = reply(
+        &mut cpu,
+        &mut hub,
+        Cmd::CompleteOverride(effect(Vec::new(), json!({}))),
+    );
+    assert_eq!(late.unwrap_err().0, 409);
+}
+
+#[test]
+fn an_answer_that_fails_changes_nothing() {
+    let (mut cpu, mut hub, cs) = lift("fails");
+    arm(&mut cpu, &mut hub, format!("{cs}:0116"));
+    assert_eq!(go(&mut cpu, &mut hub)["reason"], "override");
+    let (ax, sp, ip) = (cpu.ax(), cpu.sp(), cpu.ip());
+    let base = u32::from_str_radix(&cs, 16).unwrap() as usize * 16;
+    let before = cpu.bus.peek_8(base + 0x202);
+    // The write is made, then CS without an instruction pointer fails it.
+    let mut bad = effect(
+        vec![(format!("{cs}:0202"), vec![0xAA])],
+        json!({"ax": 1, "cs": "1234"}),
+    );
+    bad.ret = Some(Ret::None);
+    let refused = reply(&mut cpu, &mut hub, Cmd::CompleteOverride(bad)).unwrap_err();
+    assert_eq!(refused.0, 400);
+    assert!(refused.1.contains("nothing was changed"), "{}", refused.1);
+    assert_eq!(
+        (cpu.ax(), cpu.sp(), cpu.ip(), cpu.bus.peek_8(base + 0x202)),
+        (ax, sp, ip, before)
+    );
+    assert!(hub.paused);
+    // The override still waits for its answer.
+    let answer = effect(Vec::new(), json!({"ax": 2}));
+    assert_eq!(
+        ask(&mut cpu, &mut hub, Cmd::CompleteOverride(answer), 0).unwrap()["returned_to"],
+        format!("{cs}:0109")
+    );
+}
+
+#[test]
+fn charge_lets_the_function_s_time_pass() {
+    let (mut cpu, mut hub, cs) = lift("charge");
+    arm(&mut cpu, &mut hub, format!("{cs}:0116"));
+    assert_eq!(go(&mut cpu, &mut hub)["reason"], "override");
+    let (clock, executed) = (cpu.bus.clock.icount, cpu.executed);
+    let mut answer = effect(Vec::new(), json!({}));
+    answer.charge = 1000;
+    answer.resume = false;
+    let done = ask(&mut cpu, &mut hub, Cmd::CompleteOverride(answer), 0).unwrap();
+    assert_eq!(done["paused"], true);
+    assert_eq!(
+        (cpu.bus.clock.icount - clock, cpu.executed - executed),
+        (1000, 0)
+    );
+}
+
+#[test]
+fn the_fpu_takes_a_result_in_st0() {
+    let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
+    let write = FpuWrite::parse(&json!({"control": "037F", "push": [1.5]})).unwrap();
+    let fpu = reply(&mut cpu, &mut hub, Cmd::SetFpu(write)).unwrap();
+    assert_eq!(fpu["top"], 7);
+    assert_eq!(fpu["st"][0]["value"], 1.5);
+    assert_eq!(fpu["st"][0]["tag"], "valid");
+    let write = FpuWrite::parse(&json!({"st": {"0": "3FFF8000000000000000"}})).unwrap();
+    let fpu = reply(&mut cpu, &mut hub, Cmd::SetFpu(write)).unwrap();
+    assert_eq!(fpu["st"][0]["value"], 1.0);
+    let write = FpuWrite::parse(&json!({"pop": 1})).unwrap();
+    assert_eq!(
+        reply(&mut cpu, &mut hub, Cmd::SetFpu(write)).unwrap()["st"][7]["tag"],
+        "empty"
+    );
+    assert!(FpuWrite::parse(&json!({"push": [1], "pushes": 1})).is_err());
+}

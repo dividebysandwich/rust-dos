@@ -101,6 +101,9 @@ impl DebugHub {
     pub fn poll(&mut self, cpu: &mut Cpu) {
         // (A profile from `--profile` runs without the server.)
         self.profile_poll(cpu);
+        // A call back that returned in the last batch, before any request
+        // sees its stop.
+        self.settle_call_return(cpu);
         let Some(rx) = self.rx.take() else { return };
         // A save state or speed request is carried out by the front end
         // after this, before any request behind it, so that requests take
@@ -164,6 +167,7 @@ impl DebugHub {
             || self.break_exceptions != 0
             || self.break_mode_switch
             || !self.watchpoints.is_empty()
+            || self.overrides.active()
             || self.break_program_start
             || self.break_program_exit
             || self.start_once
@@ -240,6 +244,18 @@ impl DebugHub {
             self.start_breakpoint = None;
             self.enter_pause(PauseReason::ProgramStart);
             return true;
+        }
+        // Before the breakpoints: a call back's return, then an override,
+        // whose stop is the one a breakpoint at its entry would make.
+        if self.overrides.active() {
+            if self.call_returned(cpu) {
+                self.enter_pause(PauseReason::CallReturn);
+                return true;
+            }
+            if !self.skip_bp_once && self.override_fires(cpu, phys_ip, ram) {
+                self.enter_pause(PauseReason::Override);
+                return true;
+            }
         }
         if !self.skip_bp_once && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
             // The instruction's physical address, and where pages move
@@ -318,6 +334,7 @@ impl DebugHub {
             .copied()
             .chain(self.temp_breakpoint)
             .chain(watched)
+            .chain(self.overrides.spots())
     }
 
     /// Drop the breakpoints, the run-to target and the watchpoints kept by
@@ -355,6 +372,7 @@ impl DebugHub {
             let fields = json!({"addr": w.spot.name(), "process_ended": true});
             self.record(cpu, Kind::WatchpointRemoved, fields);
         }
+        self.drop_ended_overrides(cpu);
         let lin_kept = self.kept_spots().any(|s| matches!(s, Spot::Lin { .. }));
         self.lin_kept = lin_kept;
     }
@@ -371,7 +389,11 @@ impl DebugHub {
         if self.shared.is_some() {
             self.tell_programs(cpu);
         }
-        self.flush_stop(cpu);
+        // A call back's return is told once its ESP is back, at the next
+        // poll (`settle_call_return`).
+        if self.pause_hit != Some(PauseReason::CallReturn) {
+            self.flush_stop(cpu);
+        }
 
         if let Some(shared) = &self.shared {
             if shared.trace.receiver_count() > 0 {
