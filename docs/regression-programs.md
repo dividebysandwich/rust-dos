@@ -242,6 +242,7 @@ the built-in DLLs.
 | | The game suite's CGA, EGA and VGA scenarios | blessed hashes | as above | yes |
 | VESA modes | Quake's software renderer, E4M1 at 1024x768 and E2M1 at 800x600, and Terminator: SkyNET, a start at 640x480 (#2346) | linear frame buffer at 1024x768, 800x600, 640x480 | `/api/status` `video`; `mapped_memory.device` | yes |
 | | Ascendancy, Perfect Assassin (#2095, #1287); Z in 640x400 | the bank window | `mapped_memory.video` | yes |
+| | Amok (DOS), `fixtures/amok/level1-dos.plan.json`, 150000 | VESA 110h (640x480, 15 bits) through the bank window, with no linear frame buffer, flipping pages by the VBE display start: 2882 flips by 82 s (f4c8e5f1) | `/api/status` `video.vbe`, `activity.flips` | yes |
 | Voodoo Graphics and Voodoo2, the card's rasterizer | Redguard `ship-fight.plan.json`, 300000 (#2294, #2347) | the heaviest DOS Glide load: 2,946,909 triangles by 110 s on a Voodoo Graphics with two texture units, 52 to 58 fps at `cycles=max` (#2347) | `/api/status` `video.voodoo.triangles`; a probe build's counts of the variant or setup changed | yes |
 | | GLQuake through 3dfx's MiniGL on a Voodoo2, attract demo from power-on, 150000 (#2356) | 4,440,707 triangles to 70 s; the Voodoo2's two units | as above | yes |
 | | Leadfoot `glide-race.plan.json` on the Voodoo3 | 7,369,021 triangles to 168.65 s | as above | yes |
@@ -514,7 +515,9 @@ Doesn't reach:
 | | Deadlock II: Shrine Wars (CD), `fixtures/deadlock-2/tutorial-chat.plan.json`, 100000 (#2622) | Smacker's sound and the game's: 19 `CreateSoundBuffer` and 1,799 buffer locks in 200 s, with 256 `waveOutWrite` beside them (f4c8e5f1) | `[W32]` DSOUND and `waveOut*` calls; `audio.peak` | yes |
 | waveOut and MIDI (16-bit) | Battle Beast (MIDI output and waveIn, #1780). Civilization II (waveOut, #2339) | | `[W32]` `waveOut*` and `mci*` calls | yes |
 | CD music through MCI | MageSlayer `fixtures/mageslayer/demos.plan.json`, 200000 | 12 `mciSendCommandA` calls; track 2 plays in the Direct3D scene from 28 s (42aaf952) | `[W32]` `mciSendCommandA`; `/api/status` `audio.cd` has `"state":"playing"` | yes |
+| | Amok (Windows) `fixtures/amok/level1-win.plan.json`, 150000 | 14 `mciSendCommandA` calls by 70 s; track 2 in the intro, track 5 in level 1 (f4c8e5f1) | as above | yes |
 | CD music through MSCDEX (DOS) | Alien Logic `fixtures/alien-logic/intro.plan.json`, 150000 | two `[MSCDEX] Play audio` requests: track 3 for the title and menu, track 6 for the opening film from 25 s (f4c8e5f1) | `[MSCDEX] Play audio` lines; `/api/status` `audio.cd` | yes |
+| | Amok (DOS) `fixtures/amok/level1-dos.plan.json`, 150000 | the disc's audio tracks: 4 plays by 82 s, F9's pause and the play after it included (f4c8e5f1) | `[MSCDEX] Play audio` lines; `/api/status` `audio.cd` | yes |
 | ACM | Demolition Racer's WMA music through `msaud32.acm` on `installed-wma` (#2178) | Windows 98 SE's seven stock codecs listed before it | `[W32]` `acmFormatSuggest`, `OpenDriver`; `audio.peak` | yes |
 
 Doesn't reach: ACM, no program that works on main gets past
@@ -617,8 +620,9 @@ above.
   their descriptions, run by hand with no count.
 - Adrenix's software driver (85 million `dev` calls), Biosys's lake (79
   million) and Amok (71 million) wrote the Voodoo3's memory from
-  translated code on a main of #1278's time; their counts on current main
-  aren't recorded.
+  translated code on a main of #1278's time. Amok's `level1-win` scene
+  makes none by 70 s on main at f4c8e5f1 (its README). The others'
+  counts on current main aren't recorded.
 - Zanzarah: 12.5 million `dev` calls in a probe run of unknown build.
 - American McGee's Alice through OPENGL32 on the Voodoo3: 3.2 to 4.2
   million triangles in level 1; no plan yet.
@@ -685,6 +689,7 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | Adrenix (1998) | CD, `ADRENIXD.EXE` (the Direct3D build) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB | the menu to mission 1 on Veteran; no plan yet | 150000 |
 | Alien Logic (1995) | CD 1.00, installed with its INSTALL.EXE (Deluxe) | DOS, `svga.conf` (`svga`, 486, 16 MB, SB16 and GUS, as `--no-config` gives), C: under an overlay | `intro.plan.json`: the title, the menu, Start new game at 17 s, the opening film to 95 s | 150000, 1995-06-01 12:00:00 |
 | Aliens: A Comic Book Adventure (1995) | CD, installed with the first disc's INSTALL.BAT, SB16 in SETUP | DOS, the default machine, C: under an overlay | `second-run.plan.json`: the menu, QUIT, the game again, LOAD ADVENTURE at 98 s | 100000, 1995-04-11 12:34:56 |
+| Amok (1996) | CD; C: holds the `DIG.INI` of the disc's sound setup (Sound Blaster 16) | DOS, `svga`, `cpu=pentium`, 16 MB, SB16 (`dos.conf`); built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB (`voodoo3.conf`) | `level1-dos.plan.json`, `level1-win.plan.json`: the intro, a new game, a stretch of level 1 | 150000, 1996-12-01 12:00:00 |
 | Beetle Crazy Cup (2000) | CD, installed with its SETUP.EXE, VideoSetup 640x480x16 | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB, C: under an overlay | `urock-race.plan.json`: Escape through the intro, Game, Quick Race, the race at U-Rock from 84 s, shots to 90 s | 150000, 2000-06-01 12:00:00 |
 | Black & White (2001) | installed | ToadForce (`pr2066-toadforce.conf`) | `prologue.plan.json`: Escape through the intro, name `abc` at 90 s, the in-engine prologue from 150 s | 150000, 1999-06-01 12:00:00 |
 | Biosys (1999) | installed | built-in 98 SE, `svga_voodoo3` | the menu, the stream; no plan yet | 100000 to 200000 |
@@ -748,6 +753,7 @@ totals.
 | Alien Logic (CD) | [README](../fixtures/alien-logic/README.md) | [`intro.plan.json`](../fixtures/alien-logic/intro.plan.json) | [`svga.conf`](../fixtures/alien-logic/svga.conf) | [`files.json`](../fixtures/alien-logic/files.json) |
 | Aliens: A Comic Book Adventure 1.01 (CD) | [README](../fixtures/aliens-a-comic-book-adventure/README.md) | [`second-run.plan.json`](../fixtures/aliens-a-comic-book-adventure/second-run.plan.json) | [`sb16.conf`](../fixtures/aliens-a-comic-book-adventure/sb16.conf) | [`files.json`](../fixtures/aliens-a-comic-book-adventure/files.json) |
 | American McGee's Alice 1.0 | [README](../fixtures/american-mcgees-alice/README.md) | [`garden1.plan.json`](../fixtures/american-mcgees-alice/garden1.plan.json) | [`toadforce.conf`](../fixtures/american-mcgees-alice/toadforce.conf) | [`files.json`](../fixtures/american-mcgees-alice/files.json) |
+| Amok (CD) | [README](../fixtures/amok/README.md) | [`level1-dos.plan.json`](../fixtures/amok/level1-dos.plan.json), [`level1-win.plan.json`](../fixtures/amok/level1-win.plan.json) | [`dos.conf`](../fixtures/amok/dos.conf), [`voodoo3.conf`](../fixtures/amok/voodoo3.conf) | [`files.json`](../fixtures/amok/files.json) |
 | Civilization II: Multiplayer Gold Edition 1.0 | [README](../fixtures/civilization-2-multiplayer-gold/README.md) | [`indeo.plan.json`](../fixtures/civilization-2-multiplayer-gold/indeo.plan.json), [`intro.plan.json`](../fixtures/civilization-2-multiplayer-gold/intro.plan.json), [`setup.plan.json`](../fixtures/civilization-2-multiplayer-gold/setup.plan.json) | [`voodoo3.conf`](../fixtures/civilization-2-multiplayer-gold/voodoo3.conf) | [`files.json`](../fixtures/civilization-2-multiplayer-gold/files.json) |
 | Cyberswine | [README](../fixtures/cyberswine/README.md) | [`intro.plan.json`](../fixtures/cyberswine/intro.plan.json) | [`voodoo3.conf`](../fixtures/cyberswine/voodoo3.conf) | [`files.json`](../fixtures/cyberswine/files.json) |
 | Deadlock II: Shrine Wars 1.0 (CD) | [README](../fixtures/deadlock-2/README.md) | [`tutorial-chat.plan.json`](../fixtures/deadlock-2/tutorial-chat.plan.json) | [`voodoo3.conf`](../fixtures/deadlock-2/voodoo3.conf) | [`files.json`](../fixtures/deadlock-2/files.json) |
