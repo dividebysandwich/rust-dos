@@ -812,6 +812,11 @@ pub struct DebugHub {
     /// Skip the breakpoint check for the first instruction after resuming,
     /// so continuing from a breakpoint doesn't immediately re-trigger it.
     skip_bp_once: bool,
+    /// Whether a breakpoint, the run-to target, an override or a call
+    /// back is set, as `begin_batch` found them: the per-instruction hook
+    /// looks for none of them otherwise. Only requests, which come between
+    /// batches, set them.
+    stops_armed: bool,
     pause_hit: Option<PauseReason>,
     /// The pause request that stopped the machine (reason `request`).
     pause_by: Option<u64>,
@@ -993,6 +998,7 @@ impl DebugHub {
             breakpoints: HashSet::new(),
             temp_breakpoint: None,
             skip_bp_once: false,
+            stops_armed: false,
             pause_hit: None,
             pause_by: None,
             breakpoint_hit: None,

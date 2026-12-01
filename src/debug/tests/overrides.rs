@@ -480,3 +480,87 @@ fn a_call_that_its_pushes_cant_hold_changes_nothing() {
     assert_eq!((cpu.sp(), cpu.ip()), (sp, ip));
     assert!(hub.paused);
 }
+
+/// LIFT.COM stopped at F's override with a breakpoint at 010Ch, answered
+/// with F's effect or by running the original.
+fn answer_f(cpu: &mut Cpu, hub: &mut DebugHub, cs: &str, original: bool) {
+    let answer = if original {
+        Complete {
+            original: true,
+            ..effect(Vec::new(), json!({}))
+        }
+    } else {
+        effect(
+            vec![(format!("{cs}:0202"), vec![0x24, 0x00])],
+            json!({"ax": "0024", "dx": 0}),
+        )
+    };
+    ask(cpu, hub, Cmd::CompleteOverride(answer), 0).unwrap();
+    assert_eq!(go_on(cpu, hub)["reason"], "breakpoint");
+}
+
+fn break_at_exit(cpu: &mut Cpu, hub: &mut DebugHub, cs: &str) {
+    let cmd = Cmd::AddBreakpoint {
+        addr: format!("{cs}:010C"),
+        once: false,
+    };
+    ask(cpu, hub, cmd, 0).unwrap();
+}
+
+/// An input script's `wait_address` at an override's entry is met as the
+/// machine gets there, before the override stops it, and only then: the
+/// original's run from the stop doesn't meet it again.
+#[test]
+fn a_wait_for_an_override_s_entry_is_met_at_its_stop() {
+    for original in [false, true] {
+        let name = if original { "wait-original" } else { "wait-answer" };
+        let (mut cpu, mut hub, cs) = lift(name);
+        arm(&mut cpu, &mut hub, format!("{cs}:0116"));
+        break_at_exit(&mut cpu, &mut hub, &cs);
+        let entry = u32::from_str_radix(&cs, 16).unwrap() * 16 + 0x116;
+        let script = json!([{"type": "wait_address", "lin": format!("{entry:X}"), "code": "F7 E3"}]);
+        let events: Vec<InputEvent> = serde_json::from_value(script).unwrap();
+        ask(&mut cpu, &mut hub, Cmd::Input { events, wait: false }, 0).unwrap();
+        // The next frame's input starts the wait.
+        hub.poll(&mut cpu);
+        assert!(hub.wants_address(), "the script waits");
+        assert_eq!(go(&mut cpu, &mut hub)["reason"], "override");
+        let at = cpu.executed;
+        assert!(!hub.wants_address(), "met before the override's stop");
+        answer_f(&mut cpu, &mut hub, &cs, original);
+        let met = entries_of(&hub, "wait_met");
+        assert_eq!(met.len(), 1, "{met:?}");
+        assert_eq!(met[0]["icount"], at, "at the stop");
+        assert!(entries_of(&hub, "op_failed").is_empty());
+    }
+}
+
+/// An entry capture at an override's entry records the calls that run
+/// the guest's code there: one the client answers runs none of it and
+/// isn't recorded, one that runs the original is, as the machine goes on
+/// from the override's stop.
+#[test]
+fn a_capture_records_an_override_s_entry_only_when_the_original_runs() {
+    for original in [false, true] {
+        let name = if original { "capture-original" } else { "capture-answer" };
+        let (mut cpu, mut hub, cs) = lift(name);
+        arm(&mut cpu, &mut hub, format!("{cs}:0116"));
+        break_at_exit(&mut cpu, &mut hub, &cs);
+        let dir = crate::test_dir::path(&format!("override-{name}-files"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let plan = Cmd::CaptureArm(crate::debug::CapturePlan {
+            dir: dir.display().to_string(),
+            entries: vec![(format!("{cs}:0116"), None)],
+            cr3: None,
+            max_per_entry: 5,
+            max_total: 5,
+            stack_bytes: 16,
+            ranges: vec!["0-FFFFF".into()],
+        });
+        ask(&mut cpu, &mut hub, plan, 0).unwrap();
+        assert_eq!(go(&mut cpu, &mut hub)["reason"], "override");
+        answer_f(&mut cpu, &mut hub, &cs, original);
+        let status = reply(&mut cpu, &mut hub, Cmd::CaptureStatus).unwrap();
+        assert_eq!(status["captures"], u64::from(original), "{status}");
+    }
+}

@@ -834,7 +834,11 @@ curl -s $J -XPOST -d '{"addr":"1A2B:0006","ret":"far","code":"B8 FD 43","name":"
   "depth"}` and `clock`, the clock's instruction count (see "Time"
   below). `depth` is the number of calls back under way. A breakpoint at
   the same entry doesn't stop the machine again: the override's stop is
-  that stop.
+  that stop. An input script's `wait_address` for the entry is met as
+  the machine gets there, before this stop. An entry capture
+  (`/api/capture`) records the entry only when the guest's code runs
+  there: a call that runs the original is recorded as the machine goes
+  on from the stop, and one the client answers isn't recorded.
 - **The answer,** `POST /api/overrides/complete`, applies the function's
   effect as one change: `memory` (a list of `{"addr","hex"}` or
   `{"addr","base64"}`, as `PUT /api/memory` takes them), `registers`
@@ -1055,7 +1059,10 @@ curl -s -XDELETE $H/api/capture
   the loaded machine isn't the one the base describes.
 - A breakpoint at an entry stops the machine before the capture there is
   made, and the capture is made as the machine goes on, so a record and
-  what `GET /api/memory` reads at that stop agree.
+  what `GET /api/memory` reads at that stop agree. An override's stop
+  at an entry is the same, but a call the client answers runs none of
+  the guest's code there and isn't recorded (see
+  [overrides](#run-a-function-outside-the-guest-overrides)).
 
 `captures.bin` starts with `RDCAPT01`, the version (1) and the size of a
 record's registers (392), as 32-bit numbers. Then come the records,

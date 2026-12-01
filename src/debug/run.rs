@@ -171,14 +171,15 @@ impl DebugHub {
         } else {
             self.process_lins.clear();
         }
+        self.stops_armed = self.temp_breakpoint.is_some()
+            || !self.breakpoints.is_empty()
+            || self.overrides.active();
         self.tracing_now
             || self.step_budget.is_some()
-            || self.temp_breakpoint.is_some()
-            || !self.breakpoints.is_empty()
+            || self.stops_armed
             || self.break_exceptions != 0
             || self.break_mode_switch
             || !self.watchpoints.is_empty()
-            || self.overrides.active()
             || self.break_program_start
             || self.break_program_exit
             || self.start_once
@@ -265,42 +266,8 @@ impl DebugHub {
             self.enter_pause(PauseReason::ProgramStart);
             return true;
         }
-        // Before the breakpoints: a call back's return, then an override,
-        // whose stop is the one a breakpoint at its entry would make.
-        if self.overrides.active() {
-            if self.call_returned(cpu) {
-                self.enter_pause(PauseReason::CallReturn);
-                return true;
-            }
-            if !self.skip_bp_once && self.override_fires(cpu, phys_ip) {
-                self.enter_pause(PauseReason::Override);
-                return true;
-            }
-        }
-        if !self.skip_bp_once && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
-            // The instruction's physical address, and where pages move
-            // its linear one: a breakpoint on such a page is kept by that
-            // (`Spot::Lin`), and hits wherever the page is by now.
-            let here = [
-                Spot::running(cpu),
-                Some(Spot::Phys(phys_ip)),
-                self.running_process_spot(cpu),
-            ];
-            let here = || here.into_iter().flatten();
-            let user = here().find(|s| self.breakpoints.contains(s));
-            let target = here().find(|s| self.temp_breakpoint == Some(*s));
-            if user.is_some() || target.is_some() {
-                if target.is_some() {
-                    self.temp_breakpoint = None;
-                }
-                let once = user.is_some_and(|s| self.once.remove(&s));
-                if let Some(spot) = user.filter(|_| once) {
-                    self.breakpoints.remove(&spot);
-                }
-                self.breakpoint_hit = Some(BreakpointHit { user, once, target });
-                self.enter_pause(PauseReason::Breakpoint);
-                return true;
-            }
+        if self.stops_armed && self.check_stops(cpu, phys_ip) {
+            return true;
         }
         self.skip_bp_once = false;
 
@@ -353,6 +320,49 @@ impl DebugHub {
                 self.trace_until = None;
                 self.trace_enabled = false;
                 self.tracing_now = self.shared.as_ref().is_some_and(|s| s.trace.receiver_count() > 0);
+            }
+        }
+        false
+    }
+
+    /// The stops the hook looks for while `stops_armed`: a call back's
+    /// return, then an override, whose stop is the one a breakpoint at its
+    /// entry would make, then the breakpoints and the run-to target.
+    /// Returns true if the machine stopped.
+    fn check_stops(&mut self, cpu: &Cpu, phys_ip: usize) -> bool {
+        if self.overrides.active() {
+            if self.call_returned(cpu) {
+                self.enter_pause(PauseReason::CallReturn);
+                return true;
+            }
+            if !self.skip_bp_once && self.override_fires(cpu, phys_ip) {
+                self.enter_pause(PauseReason::Override);
+                return true;
+            }
+        }
+        if !self.skip_bp_once && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
+            // The instruction's physical address, and where pages move
+            // its linear one: a breakpoint on such a page is kept by that
+            // (`Spot::Lin`), and hits wherever the page is by now.
+            let here = [
+                Spot::running(cpu),
+                Some(Spot::Phys(phys_ip)),
+                self.running_process_spot(cpu),
+            ];
+            let here = || here.into_iter().flatten();
+            let user = here().find(|s| self.breakpoints.contains(s));
+            let target = here().find(|s| self.temp_breakpoint == Some(*s));
+            if user.is_some() || target.is_some() {
+                if target.is_some() {
+                    self.temp_breakpoint = None;
+                }
+                let once = user.is_some_and(|s| self.once.remove(&s));
+                if let Some(spot) = user.filter(|_| once) {
+                    self.breakpoints.remove(&spot);
+                }
+                self.breakpoint_hit = Some(BreakpointHit { user, once, target });
+                self.enter_pause(PauseReason::Breakpoint);
+                return true;
             }
         }
         false
