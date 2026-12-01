@@ -12,8 +12,8 @@ use super::memory::{self, HEAP_REALLOC_IN_PLACE_ONLY, HEAP_ZERO_MEMORY};
 use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error};
 use crate::cpu::Cpu;
 use crate::win32::heap::Moveable;
-use crate::win32::process;
 use crate::win32::shims::Shim;
+use crate::win32::{process, with_process};
 
 /// GlobalAlloc's flags (LocalAlloc's LMEM_ ones have the same values;
 /// its LMEM_DISCARDABLE, F00h, has GMEM_DISCARDABLE's bit in it).
@@ -100,6 +100,78 @@ pub(super) fn global_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     });
     let i = moveables.len() - 1;
     update(cpu, i);
+    Some(handle)
+}
+
+/// The address and size of the block `handle` of the running process, if
+/// it is one, with its lock count and the last error left as they are. A
+/// moveable block that has no memory is one with address and size 0.
+pub(super) fn block_of(cpu: &mut Cpu, handle: u32) -> Option<(u32, u32)> {
+    if handle == 0 {
+        return None;
+    }
+    let heap = heap(cpu);
+    let block = if is_moveable(handle) {
+        let i = moveable(cpu, handle)?;
+        match process(cpu).moveables[i].block {
+            0 => return Some((0, 0)),
+            block => block,
+        }
+    } else {
+        handle
+    };
+    let size = memory::size(cpu, heap, block).ok()?;
+    Some((block, size))
+}
+
+/// The bytes of the block `handle` of the running process, read without a
+/// page fault: None if it isn't a block, or a page of it isn't there.
+pub(super) fn block_bytes(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
+    let (at, size) = block_of(cpu, handle)?;
+    let mut bytes = vec![0; size as usize];
+    if size != 0 {
+        with_process(cpu, |p, bus| p.memory.read(bus, at, &mut bytes))?;
+    }
+    Some(bytes)
+}
+
+/// A moveable block of the running process with `bytes`, made without
+/// guest accesses, so that it can't page-fault, and with the last error
+/// left as it is: its handle, or None with no block made when there is no
+/// memory for it.
+pub(super) fn moveable_of(cpu: &mut Cpu, bytes: &[u8]) -> Option<u32> {
+    let heap = heap(cpu);
+    let entry = memory::alloc(cpu, heap, HEAP_ZERO_MEMORY, 8).ok()?;
+    let block = match bytes.len() {
+        0 => 0,
+        size => match memory::alloc(cpu, heap, 0, size as u32) {
+            Ok(block) => block,
+            Err(_) => {
+                let _ = memory::free(cpu, heap, entry);
+                return None;
+            }
+        },
+    };
+    let handle = entry + 4;
+    let written = with_process(cpu, |p, bus| {
+        if block != 0 {
+            p.memory.write(bus, block, bytes)?;
+        }
+        p.memory.write(bus, handle, &block.to_le_bytes())
+    });
+    if written.is_none() {
+        if block != 0 {
+            let _ = memory::free(cpu, heap, block);
+        }
+        let _ = memory::free(cpu, heap, entry);
+        return None;
+    }
+    process(cpu).moveables.push(Moveable {
+        handle,
+        block,
+        flags: 0,
+        locks: 0,
+    });
     Some(handle)
 }
 

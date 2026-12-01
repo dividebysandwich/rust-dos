@@ -94,6 +94,11 @@ impl DebugHub {
             // how many frames they showed a retrace late (an estimate).
             "activity": {
                 "emulated_ns": cpu.bus.clock.now_ns(),
+                // The clock's instruction count, which emulated time
+                // follows: instructions run, plus counts skipped while
+                // halted and charged for I/O (`charge` of an override's
+                // completion takes the difference of two of these).
+                "clock": cpu.bus.clock.icount,
                 "frames_drawn": cpu.bus.frames_drawn,
                 "bursts": cpu.bus.activity.bursts,
                 "copies": cpu.bus.activity.copies,
@@ -658,6 +663,16 @@ pub(super) fn fpu_json(cpu: &Cpu) -> Value {
 
 pub(super) fn set_regs(cpu: &mut Cpu, map: &Map<String, Value>) -> Result<(), String> {
     // Validate everything first so a bad entry doesn't leave a partial update.
+    for (k, v) in parse_regs(map)? {
+        set_reg(cpu, &k, v);
+    }
+    Ok(())
+}
+
+/// The registers a `PUT /api/registers` body names, lower case, with their
+/// values, checked: a name it doesn't know or a value too wide for the
+/// register is an error.
+pub(super) fn parse_regs(map: &Map<String, Value>) -> Result<Vec<(String, u32)>, String> {
     let mut updates = Vec::new();
     for (k, v) in map {
         let val = match v {
@@ -678,38 +693,41 @@ pub(super) fn set_regs(cpu: &mut Cpu, map: &Map<String, Value>) -> Result<(), St
         }
         updates.push((key, val));
     }
-    for (k, v) in updates {
-        match k.as_str() {
-            "ax" => cpu.set_ax(v as u16),
-            "bx" => cpu.set_bx(v as u16),
-            "cx" => cpu.set_cx(v as u16),
-            "dx" => cpu.set_dx(v as u16),
-            "si" => cpu.set_si(v as u16),
-            "di" => cpu.set_di(v as u16),
-            "bp" => cpu.set_bp(v as u16),
-            "sp" => cpu.set_sp(v as u16),
-            "eax" => cpu.set_eax(v),
-            "ebx" => cpu.set_ebx(v),
-            "ecx" => cpu.set_ecx(v),
-            "edx" => cpu.set_edx(v),
-            "esi" => cpu.set_esi(v),
-            "edi" => cpu.set_edi(v),
-            "ebp" => cpu.set_ebp(v),
-            "esp" => cpu.set_esp(v),
-            "cs" => cpu.set_cs(v as u16),
-            "ds" => cpu.set_ds(v as u16),
-            "es" => cpu.set_es(v as u16),
-            "ss" => cpu.set_ss(v as u16),
-            "fs" => cpu.set_fs(v as u16),
-            "gs" => cpu.set_gs(v as u16),
-            "ip" => cpu.set_ip(v as u16),
-            "eip" => cpu.set_eip(v),
-            "flags" => cpu.load_flags16(v as u16),
-            "eflags" => cpu.load_eflags(v),
-            _ => unreachable!(),
-        }
+    Ok(updates)
+}
+
+/// Set one register `parse_regs` checked. A segment register is loaded as
+/// real mode (or virtual-8086 mode) loads it.
+pub(super) fn set_reg(cpu: &mut Cpu, k: &str, v: u32) {
+    match k {
+        "ax" => cpu.set_ax(v as u16),
+        "bx" => cpu.set_bx(v as u16),
+        "cx" => cpu.set_cx(v as u16),
+        "dx" => cpu.set_dx(v as u16),
+        "si" => cpu.set_si(v as u16),
+        "di" => cpu.set_di(v as u16),
+        "bp" => cpu.set_bp(v as u16),
+        "sp" => cpu.set_sp(v as u16),
+        "eax" => cpu.set_eax(v),
+        "ebx" => cpu.set_ebx(v),
+        "ecx" => cpu.set_ecx(v),
+        "edx" => cpu.set_edx(v),
+        "esi" => cpu.set_esi(v),
+        "edi" => cpu.set_edi(v),
+        "ebp" => cpu.set_ebp(v),
+        "esp" => cpu.set_esp(v),
+        "cs" => cpu.set_cs(v as u16),
+        "ds" => cpu.set_ds(v as u16),
+        "es" => cpu.set_es(v as u16),
+        "ss" => cpu.set_ss(v as u16),
+        "fs" => cpu.set_fs(v as u16),
+        "gs" => cpu.set_gs(v as u16),
+        "ip" => cpu.set_ip(v as u16),
+        "eip" => cpu.set_eip(v),
+        "flags" => cpu.load_flags16(v as u16),
+        "eflags" => cpu.load_eflags(v),
+        _ => unreachable!(),
     }
-    Ok(())
 }
 
 pub(super) fn screen_text(cpu: &Cpu) -> Reply {

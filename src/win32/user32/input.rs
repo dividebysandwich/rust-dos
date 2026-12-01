@@ -609,6 +609,7 @@ fn key_event(cpu: &mut Cpu, scan: u8, extended: bool, down: bool, repeat: bool) 
             time,
             x: cursor.0,
             y: cursor.1,
+            ..Msg::default()
         },
         QS_KEY,
     );
@@ -874,6 +875,7 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
             time,
             x,
             y,
+            ..Msg::default()
         },
         bit,
     );
@@ -2483,6 +2485,7 @@ fn synthetic_key(
         time,
         x: cursor.0,
         y: cursor.1,
+        ..Msg::default()
     };
     push_input(state, tid, msg, QS_KEY);
 }

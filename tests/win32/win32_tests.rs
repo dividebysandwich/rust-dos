@@ -14013,17 +14013,18 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
     run(test, exe).0
 }
 
-/// An erase BeginPaint asked for and the window didn't do stays asked
-/// for, as Diablo's STORM.DLL needs: its menus' controls draw only when
-/// fErase is set, which it gets by taking the class brush away for
-/// BeginPaint, and their animations invalidate without an erase. A
-/// window of a class without a brush, whose WM_ERASEBKGND goes to
-/// DefWindowProcA and returns 0, reports fErase from its first
-/// BeginPaint (bit 0), and after InvalidateRect without an erase gets
-/// WM_ERASEBKGND again and reports fErase again (bits 1 and 2). A
-/// BeginPaint with nothing to paint doesn't end the erase: the next one
-/// sends WM_ERASEBKGND (bit 4) and reports fErase (bit 5). Validated
-/// with nothing left to paint, it no longer does (bit 3).
+/// An erase BeginPaint asked for and the window didn't do stays asked for,
+/// as Diablo's STORM.DLL needs: its menus' controls draw only when fErase
+/// is set, which it gets by taking the class brush away for BeginPaint, and
+/// their animations invalidate without an erase. A window of a class
+/// without a brush, whose WM_ERASEBKGND goes to DefWindowProcA and returns
+/// 0, invalidated with an erase, reports fErase from its first BeginPaint
+/// (bit 0). An erase sent outside BeginPaint, as at a show, isn't kept:
+/// ReactOS keeps only IntBeginPaint's. After InvalidateRect without an
+/// erase the window gets WM_ERASEBKGND again and reports fErase again (bits
+/// 1 and 2). A BeginPaint with nothing to paint doesn't end the erase: the
+/// next one sends WM_ERASEBKGND (bit 4) and reports fErase (bit 5).
+/// Validated with nothing left to paint, it no longer does (bit 3).
 #[test]
 fn begin_paint_keeps_an_erase_the_window_did_not_do() {
     const WM_ERASEBKGND: i32 = 0x0014;
@@ -14071,6 +14072,15 @@ fn begin_paint_keeps_an_erase_the_window_did_not_do() {
         a.call(f("CreateWindowExA"))?;
         a.mov(esi, eax)?;
         a.xor(ebx, ebx)?;
+        // Shown, the window was erased outside BeginPaint: validated and
+        // invalidated with an erase, it leaves the erase to BeginPaint.
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("ValidateRect"))?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("InvalidateRect"))?;
         // BeginPaint and EndPaint; bit `bit` if fErase is `erase`.
         let paint = |a: &mut CodeAssembler, erase: i32, bit: u32| -> Result<(), IcedError> {
             a.mov(dword_ptr(l.at(ps + 4)), 0x7F)?;
@@ -14111,6 +14121,87 @@ fn begin_paint_keeps_an_erase_the_window_did_not_do() {
         a.ret()
     });
     assert_eq!(run("keep_erase", exe).0 & 0x3F, 0x3F);
+}
+
+/// An erase sent outside BeginPaint, as at a show, isn't kept when the
+/// window doesn't do it: ReactOS keeps only the erase IntBeginPaint sends,
+/// and Wine's comctl32 trackbar sequences, recorded on Windows, show a
+/// trackbar's later BeginPaints without WM_ERASEBKGND. A visible popup of
+/// a class without a brush is erased once at its show (bit 2), and after
+/// its first BeginPaint and an InvalidateRect without an erase, the next
+/// BeginPaint sends no WM_ERASEBKGND (bit 0) and reports fErase 0 (bit 1).
+#[test]
+fn begin_paint_does_not_keep_an_erase_from_a_show() {
+    const WM_ERASEBKGND: i32 = 0x0014;
+    let names: &[&str] = &[
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "BeginPaint",
+        "EndPaint",
+        "InvalidateRect",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", names)];
+    let mut d = Data::default();
+    let name = d.text("ShowErase");
+    let erases = d.add(&[0; 4]);
+    let ps = d.add(&[0; 64]);
+    let mut wndclass = [0; 40];
+    wndclass[16..20].copy_from_slice(&BASE.to_le_bytes());
+    let class = d.add(&wndclass);
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The window procedure: counts WM_ERASEBKGND, which
+        // DefWindowProcA answers with 0 for a class without a brush.
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_ERASEBKGND)?;
+        a.jne(other)?;
+        a.inc(dword_ptr(l.at(erases)))?;
+        a.set_label(&mut other)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(class + 4)), eax)?;
+        a.mov(dword_ptr(l.at(class + 36)), l.at(name) as i32)?;
+        a.push(l.at(class) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        for value in [0, BASE as i32, 0, 0, 100, 100, 0, 0, POPUP] {
+            a.push(value)?;
+        }
+        a.push(l.at(name) as i32)?;
+        a.push(l.at(name) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        bit_if_equal(a, 2)?;
+        let paint = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.mov(dword_ptr(l.at(ps + 4)), 0x7F)?;
+            a.push(l.at(ps) as i32)?;
+            a.push(esi)?;
+            a.call(f("BeginPaint"))?;
+            a.push(l.at(ps) as i32)?;
+            a.push(esi)?;
+            a.call(f("EndPaint"))
+        };
+        paint(a)?;
+        a.mov(dword_ptr(l.at(erases)), 0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("InvalidateRect"))?;
+        paint(a)?;
+        a.cmp(dword_ptr(l.at(ps + 4)), 0)?;
+        bit_if_equal(a, 1)?;
+        a.cmp(dword_ptr(l.at(erases)), 0)?;
+        bit_if_equal(a, 0)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(run("show_erase", exe).0 & 7, 7);
 }
 
 /// A window beneath a WS_EX_TRANSPARENT window draws there, so a window

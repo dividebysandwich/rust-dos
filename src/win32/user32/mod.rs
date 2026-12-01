@@ -13,6 +13,7 @@ pub mod class;
 pub mod controls;
 pub mod cursor;
 pub mod ddeml;
+pub mod ddelparam;
 pub mod defwnd;
 pub mod dialog;
 pub mod dlgdir;
@@ -1382,10 +1383,10 @@ static APIS: &[Api] = &[
     stdcall("GetKBCodePage", 265, 0, input::get_kb_code_page),
     stdcall("DrawCaption", 160, 4, paint::draw_caption),
     stdcall("DrawAnimatedRects", 159, 4, succeed),
-    stdcall("ReuseDDElParam", 493, 5, ddeml::reuse_dde_lparam),
-    stdcall("UnpackDDElParam", 613, 4, ddeml::unpack_dde_lparam),
-    stdcall("PackDDElParam", 458, 3, ddeml::pack_dde_lparam),
-    stdcall("FreeDDElParam", 218, 2, ddeml::free_dde_lparam),
+    stdcall("ReuseDDElParam", 493, 5, ddelparam::reuse_dde_lparam),
+    stdcall("UnpackDDElParam", 613, 4, ddelparam::unpack_dde_lparam),
+    stdcall("PackDDElParam", 458, 3, ddelparam::pack_dde_lparam),
+    stdcall("FreeDDElParam", 218, 2, ddelparam::free_dde_lparam),
     stdcall("ImpersonateDdeClientWindow", 358, 2, not_implemented),
     stdcall("DlgDirListA", 149, 5, dlgdir::dlg_dir_list),
     stdcall("DlgDirSelectExA", 155, 4, dlgdir::dlg_dir_select_ex),

@@ -44,6 +44,12 @@ impl DebugHub {
                 "new": format!("{:0width$X}", new, width = digits),
             });
         }
+        let extra = self.overrides.stop.take();
+        if let Some(Value::Object(extra)) = extra.filter(|_| matches!(reason, PauseReason::Override | PauseReason::CallReturn)) {
+            for (k, v) in extra {
+                stop[k] = v;
+            }
+        }
         let by = self.pause_by.take();
         if reason == PauseReason::Request {
             stop["by"] = by.into();
@@ -120,6 +126,7 @@ impl DebugHub {
     /// entry and no longer blocks another `run` or a strict-match save; the
     /// command line it queued still runs.
     pub(super) fn take_over(&mut self) {
+        self.forget_unanswered();
         self.step_budget = None;
         self.temp_breakpoint = None;
         self.stop_at_ns = None;
@@ -348,6 +355,7 @@ impl DebugHub {
         self.told_starts = cpu.programs.started;
         self.told_ends = cpu.programs.ended;
         self.append(cpu, Kind::StateLoaded, None, json!({"source": source}));
+        self.overrides.forget_frames();
         // The loaded machine's processes, before a stop lists what is
         // kept.
         self.drop_ended_spots(cpu);
