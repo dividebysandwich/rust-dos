@@ -34,10 +34,11 @@ sh tools/cargo-slot.sh list
 A claim takes a fast slot (SSD) that exists, else creates the next one
 while its drive has 20 GB free, else takes a slow slot (HDD). The claim
 is a directory next to the slot, made with `mkdir`, with the task's
-name and the claim time in it. `release` removes it and keeps the
-slot's files. With the task's name, it removes the claim only while
-that task holds it. `list` shows each slot, who holds it, since when,
-and when it was last written.
+name and the claim time in it, so a task's name has no spaces.
+`release` removes it and keeps the slot's files, and exits with 1 when
+the path has no claim. With the task's name, it removes the claim only
+while that task holds it. `list` shows each slot, who holds it, since
+when, and when it was last written.
 
 A task that ends without `release` keeps its slot. Such claims once
 held every fast slot for one to three days, and new builds went to the
@@ -49,7 +50,10 @@ their `deps` and `.fingerprint`), which every build changes, so a task
 that builds now and then keeps its slot. The takeover goes in the
 slot's owner file and in a log. A task that comes back to a slot taken
 from it finds another worktree's crates there, which the touch and the
-checks below catch.
+checks below catch when it runs cargo again. They don't catch a
+program it built earlier and runs straight from the slot, since the
+new holder's builds overwrite it, so a task that runs a program for
+hours without building copies it out of the slot first.
 
 The defaults are this machine's: `C:/cargo-targets/rust-dos-slot1` to
 `slot6` fast, `D:/cargo-targets/rust-dos-slot4` to `slot6` slow, and the

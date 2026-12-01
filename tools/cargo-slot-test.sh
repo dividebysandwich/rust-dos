@@ -8,7 +8,14 @@
 
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-work=${1:-$(mktemp -d)}/cargo-slot-test.$$
+if [ $# -ge 1 ]; then
+    base=$1
+    made_base=""
+else
+    base=$(mktemp -d)
+    made_base=$base
+fi
+work=$base/cargo-slot-test.$$
 mkdir -p "$work"
 cd "$work" || exit 1
 
@@ -160,7 +167,37 @@ check "claim without a task exits 2" '[ $? -eq 2 ]'
 cs nonsense 2>/dev/null
 check "an unknown command exits 2" '[ $? -eq 2 ]'
 
+reset
+make_slot "$F1"
+make_slot "$F2"
+mkdir "$F1.lock"
+touch -d "2 days ago" "$F1.lock"
+age_slot "$F1" "2 days ago"
+mkdir "$F2.lock"
+age_slot "$F2" "2 days ago"
+cs list >list.txt
+check "list shows a claim with no owner file as held" \
+    'grep -q "^$F1  held by a claim with no owner file, last used " list.txt'
+out=$(cs claim new 2>/dev/null)
+check "an old claim with no owner file is taken over" '[ "$out" = "$F1" ]'
+out=$(cs claim next 2>/dev/null)
+check "a new claim with no owner file is not taken over" '[ "$out" = "$S1" ]'
+
+reset
+cs claim "two words" >/dev/null 2>&1
+check "claim with a space in the task exits 2" '[ $? -eq 2 ] && [ ! -e "$F1.lock" ]'
+
+reset
+make_slot "$F1"
+cs claim t1 >/dev/null
+cs release "$F1/"
+check "release takes a path with a trailing slash" '[ $? -eq 0 ] && [ ! -e "$F1.lock" ]'
+cs release "$F1" 2>err.txt
+check "release of a slot with no claim exits 1" \
+    '[ $? -eq 1 ] && grep -q "has no claim" err.txt'
+
 cd / || exit 1
 rm -rf "$work"
+[ -z "$made_base" ] || rmdir "$made_base"
 echo "$passed passed, $failed failed on $(uname -s)"
 [ "$failed" -eq 0 ]

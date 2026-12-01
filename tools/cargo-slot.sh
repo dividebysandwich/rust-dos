@@ -32,9 +32,12 @@
 # direct entries (find -maxdepth 2), which every build changes. The
 # takeover is noted in the owner file and in CARGO_SLOT_LOG. A task that
 # comes back to a slot taken from it finds the other task's crates
-# there, which AGENTS.md's checks catch. `release PATH TASK` gives the
-# slot back only while TASK holds it, so that task can't free the claim
-# of the one that took over.
+# there, which AGENTS.md's checks catch when it runs cargo again. They
+# don't catch a program it built before and runs straight from the
+# slot, which the new holder's builds overwrite, so a task copies such a
+# program out of the slot. `release PATH TASK` gives the slot back only
+# while TASK holds it, so that task can't free the claim of the one that
+# took over.
 #
 # Settings, with this machine's defaults:
 #
@@ -75,10 +78,16 @@ last_use() {
     find "$1" -maxdepth 2 -printf '%T@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1
 }
 
-# Seconds since the epoch of slot $1's claim, or 0 when it has none.
+# Seconds since the epoch of the claim in lock directory $1: the time in
+# its owner file, else the directory's own modification time (a claim
+# that died before it wrote its owner file), or 0 when there is none.
 claim_time() {
-    t=$(cut -d' ' -f2 "$1.lock/owner" 2>/dev/null)
-    [ -n "$t" ] && date -u -d "$t" +%s 2>/dev/null || echo 0
+    t=$(cut -d' ' -f2 "$1/owner" 2>/dev/null) || t=""
+    if [ -n "$t" ] && date -u -d "$t" +%s 2>/dev/null; then
+        return
+    fi
+    t=$(find "$1" -maxdepth 0 -printf '%T@\n' 2>/dev/null | cut -d. -f1) || t=""
+    echo "${t:-0}"
 }
 
 # Free gigabytes on the drive of the fast slots: df on the nearest
@@ -113,9 +122,9 @@ stale_slot() {
     best=""
     best_t=$now
     for s in $FAST; do
-        [ -f "$s.lock/owner" ] || continue
+        [ -d "$s.lock" ] || continue
         u=$(last_use "$s")
-        c=$(claim_time "$s")
+        c=$(claim_time "$s.lock")
         if [ $((now - u)) -ge "$limit" ] && [ $((now - c)) -ge "$limit" ] &&
             [ "$c" -lt "$best_t" ]; then
             best=$s
@@ -126,12 +135,24 @@ stale_slot() {
 }
 
 # Take over slot $1's stale claim for task $2; print it and exit. The
-# old claim is renamed out of the way first: a rename succeeds for one
-# caller only, so two claims can't take over the same slot.
+# old claim is renamed out of the way first, and a rename succeeds for
+# one caller only. Between stale_slot and the rename, another claim may
+# have replaced the stale one (a takeover, or a release and a new
+# claim), so the renamed claim's time is checked again and a fresh claim
+# is put back, so two claims can't take the same slot.
 take_over() {
     gone="$1.lock.stale.$$"
     mv "$1.lock" "$gone" 2>/dev/null || return 0
     old=$(cat "$gone/owner" 2>/dev/null || echo unknown)
+    if [ $(($(date -u +%s) - $(claim_time "$gone"))) -lt $((STALE_HOURS * 3600)) ]; then
+        # Not the stale claim any more: give it back.
+        if ! mv -T "$gone" "$1.lock" 2>/dev/null; then
+            echo "cargo-slot: $1 was claimed again while the claim of $old" \
+                "was being put back; both may now use it" >&2
+            rm -rf "$gone"
+        fi
+        return 0
+    fi
     if ! mkdir "$1.lock" 2>/dev/null; then
         # A claim of a free slot came in between.
         rm -rf "$gone"
@@ -147,10 +168,13 @@ take_over() {
 
 case "$1" in
 claim)
-    [ -n "$2" ] || {
-        echo "usage: cargo-slot claim <task>" >&2
+    # The owner file holds "TASK TIME", split on the first space.
+    case "$2" in
+    '' | *[[:space:]]*)
+        echo "usage: cargo-slot claim <task>, with no spaces in <task>" >&2
         exit 2
-    }
+        ;;
+    esac
     # A fast slot that exists keeps its dependencies: take one first.
     for s in $FAST; do
         [ -d "$s" ] && take "$s" "$2"
@@ -176,18 +200,25 @@ release)
         echo "usage: cargo-slot release <path> [<task>]" >&2
         exit 2
     }
-    if [ -n "$3" ] && [ -f "$2.lock/owner" ] &&
-        [ "$(cut -d' ' -f1 "$2.lock/owner")" != "$3" ]; then
-        echo "cargo-slot: $2 is held by $(cat "$2.lock/owner"), not $3; left as is" >&2
+    # A path with a trailing slash would name the lock inside the slot.
+    slot=$(printf '%s\n' "$2" | sed 's:[/\\]*$::')
+    if [ ! -d "$slot.lock" ]; then
+        echo "cargo-slot: $2 has no claim to release" >&2
         exit 1
     fi
-    rm -rf "$2.lock"
+    if [ -n "$3" ] && [ -f "$slot.lock/owner" ] &&
+        [ "$(cut -d' ' -f1 "$slot.lock/owner")" != "$3" ]; then
+        echo "cargo-slot: $slot is held by $(cat "$slot.lock/owner"), not $3; left as is" >&2
+        exit 1
+    fi
+    rm -rf "$slot.lock"
     ;;
 list)
     for s in $FAST $SLOW; do
-        if [ -f "$s.lock/owner" ]; then
+        if [ -d "$s.lock" ]; then
+            o=$(cat "$s.lock/owner" 2>/dev/null) || o="a claim with no owner file"
             u=$(date -u -d "@$(last_use "$s")" +%Y-%m-%dT%H:%MZ)
-            echo "$s  held by $(cat "$s.lock/owner"), last used $u"
+            echo "$s  held by $o, last used $u"
         elif [ -d "$s" ]; then
             echo "$s  free"
         else
