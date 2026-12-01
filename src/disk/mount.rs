@@ -362,12 +362,12 @@ impl DiskController {
     /// `image` in it.
     fn cd_storage(image: CdImage) -> Result<(DriveKind, Storage, String, bool), String> {
         // A disc of only audio tracks has no file system.
-        let (files, volume_label, sectors) = match image.data_track() {
+        let (files, volume_label, sectors, joliet) = match image.data_track() {
             Some(_) => {
                 let volume = crate::cdrom::iso9660::read_volume(&image)?;
-                (volume.files, volume.label, volume.sectors)
+                (volume.files, volume.label, volume.sectors, volume.joliet)
             }
-            None => (MemFs::new(), "AUDIO_CD".to_string(), 0),
+            None => (MemFs::new(), "AUDIO_CD".to_string(), 0, false),
         };
         let volume_label = if volume_label.is_empty() { "CDROM".to_string() } else { volume_label };
         // Which subchannel file beside the image it reads, and whether it
@@ -379,6 +379,7 @@ impl DiskController {
             files,
             image: Some(Rc::new(image)),
             sectors,
+            joliet,
         };
         Ok((DriveKind::CdRom, storage, volume_label, false))
     }
