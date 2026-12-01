@@ -961,6 +961,16 @@ fn is_equal_guid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CoCreateGuid(out): a GUID of version 4, from the emulated clock, so
 /// that runs are the same.
 fn co_create_guid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(if new_guid(cpu).write(cpu, args[0]) {
+        S_OK
+    } else {
+        E_INVALIDARG
+    })
+}
+
+/// A new random GUID (version 4), from the emulated clock and a count
+/// of the GUIDs made, so that a run repeats its GUIDs.
+pub(super) fn new_guid(cpu: &mut Cpu) -> Guid {
     let counter = &mut cpu.bus.win32.guids;
     *counter += 1;
     let seed = cpu.bus.clock.icount ^ (*counter as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
@@ -975,11 +985,64 @@ fn co_create_guid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     bytes[7] = bytes[7] & 0x0F | 0x40;
     bytes[8] = bytes[8] & 0x3F | 0x80;
-    Some(if Guid(bytes).write(cpu, args[0]) {
-        S_OK
+    Guid(bytes)
+}
+
+/// RPC_S_OK, RPC_S_OUT_OF_MEMORY and RPC_S_INVALID_ARG.
+const RPC_S_OK: u32 = 0;
+const RPC_S_OUT_OF_MEMORY: u32 = 14;
+const RPC_S_INVALID_ARG: u32 = 87;
+
+/// RPCRT4's UuidCreate(uuid): a new UUID, as CoCreateGuid makes it.
+/// Windows 98 makes one from the network card's address and the time,
+/// and says RPC_S_UUID_LOCAL_ONLY without a card; a random one (version
+/// 4), as Windows 2000 and Wine make, is unique anywhere, so this says
+/// RPC_S_OK.
+pub(super) fn uuid_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(if new_guid(cpu).write(cpu, args[0]) {
+        RPC_S_OK
     } else {
-        E_INVALIDARG
+        RPC_S_INVALID_ARG
     })
+}
+
+/// RPCRT4's UuidToStringA(uuid, out): the UUID as a string in small
+/// letters without braces ("6ba57c31-..."), in a block RpcStringFreeA
+/// frees, at `out`.
+pub(super) fn uuid_to_string_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [uuid, out] = args[..] else {
+        return Some(RPC_S_INVALID_ARG);
+    };
+    let Some(uuid) = Guid::read(cpu, uuid) else {
+        return Some(RPC_S_INVALID_ARG);
+    };
+    let text = uuid.to_string().to_ascii_lowercase();
+    let text = text.trim_matches(['{', '}']);
+    let at = task_alloc(cpu, text.len() as u32 + 1);
+    if at == 0 {
+        return Some(RPC_S_OUT_OF_MEMORY);
+    }
+    let mut bytes = text.as_bytes().to_vec();
+    bytes.push(0);
+    cpu.bus.guest_write_bytes(at, &bytes);
+    if !com::write_out(cpu, out, at) {
+        task_free(cpu, at);
+        return Some(RPC_S_INVALID_ARG);
+    }
+    Some(RPC_S_OK)
+}
+
+/// RPCRT4's RpcStringFreeA(string): frees the string at the pointer
+/// `string` holds, which an RPC function such as UuidToStringA made,
+/// and clears the pointer.
+pub(super) fn rpc_string_free_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] == 0 || !cpu.bus.guest_probe(args[0], 4, true) {
+        return Some(RPC_S_INVALID_ARG);
+    }
+    let at = cpu.bus.guest_read_32(args[0]);
+    task_free(cpu, at);
+    cpu.bus.guest_write_32(args[0], 0);
+    Some(RPC_S_OK)
 }
 
 fn co_get_current_process(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

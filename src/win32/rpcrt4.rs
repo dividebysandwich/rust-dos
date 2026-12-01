@@ -7,7 +7,9 @@
 //! The functions are OLE32's (ole32/rpc/ndr.rs), where the calls
 //! between processes are. Windows 98's RPCRT4 also has RPC itself,
 //! between machines and endpoints, which no program of a game's needs:
-//! only the functions COM's proxies and stubs call are here.
+//! only the functions COM's proxies and stubs call are here, and those
+//! for UUIDs that InstallShield 7's setup engine calls (UuidCreate,
+//! UuidToStringA and RpcStringFreeA, in ole32.rs).
 
 use super::ole32::ndr;
 use super::stubs::{Api, Conv, Dll, Vtable};
@@ -162,6 +164,9 @@ static APIS: &[Api] = &[
         4,
         ndr::factory_create_stub,
     ),
+    stdcall("UuidCreate", 389, 1, super::ole32::uuid_create),
+    stdcall("UuidToStringA", 396, 2, super::ole32::uuid_to_string_a),
+    stdcall("RpcStringFreeA", 382, 1, super::ole32::rpc_string_free_a),
 ];
 
 /// The vtables, by their places in this list.
