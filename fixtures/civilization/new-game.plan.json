@@ -1,0 +1,105 @@
+{
+ "cycles": 10000,
+ "start_time": "1991-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "svga": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "activity.clock"
+    ],
+    "/api/registers": [
+     "eax",
+     "ebx",
+     "ecx",
+     "edx",
+     "esi",
+     "edi",
+     "ebp",
+     "esp",
+     "cs",
+     "ds",
+     "es",
+     "ss",
+     "eip",
+     "eflags"
+    ],
+    "/api/memory?addr=0&len=1048576&format=base64": [
+     "base64"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 3000,
+   "shot": "s03"
+  },
+  {
+   "ms": 6000,
+   "shot": "s06",
+   "input": [
+    {
+     "type": "key",
+     "key": "2"
+    }
+   ]
+  },
+  {
+   "ms": 7000,
+   "shot": "s07",
+   "input": [
+    {
+     "type": "key",
+     "key": "1"
+    }
+   ]
+  },
+  {
+   "ms": 8000,
+   "shot": "s08",
+   "input": [
+    {
+     "type": "key",
+     "key": "1"
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "s20",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 24000,
+   "shot": "s24",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 26600,
+   "shot": "s26"
+  }
+ ]
+}

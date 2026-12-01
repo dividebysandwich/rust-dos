@@ -84,7 +84,7 @@ pub(crate) fn status_word(cpu: &Cpu) -> u16 {
 
 /// Load the status word `status_word` gives: the stack top from bits
 /// 11-13, the flags from the rest.
-pub(crate) fn set_status_word(cpu: &mut Cpu, sw: u16) {
+pub fn set_status_word(cpu: &mut Cpu, sw: u16) {
     cpu.fpu_top = ((sw >> 11) & 0x07) as usize;
     cpu.set_fpu_flags(FpuFlags::from_bits_truncate(sw & !0x3800));
 }
@@ -154,7 +154,7 @@ fn load_env(cpu: &mut Cpu, addr: usize, size: usize) {
 }
 
 /// Load the tag word `tag_word` gives: empty or not, per register.
-fn set_tag_word(cpu: &mut Cpu, tag_word: u16) {
+pub fn set_tag_word(cpu: &mut Cpu, tag_word: u16) {
     for (i, t) in cpu.fpu_tags.iter_mut().enumerate() {
         let tag = (tag_word >> (i * 2)) & 0x03;
         *t = if tag == 0b11 { FPU_TAG_EMPTY } else { FPU_TAG_VALID };

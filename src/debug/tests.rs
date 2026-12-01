@@ -9,6 +9,7 @@ use rust_dos::keylayout::Layout;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
+mod overrides;
 mod capture;
 mod paging;
 mod waits;
@@ -363,7 +364,7 @@ enum Wait {
 
 fn send(cpu: &mut Cpu, hub: &mut DebugHub, cmd: Cmd) -> Sent {
     let wait = match cmd {
-        Cmd::Step { .. } | Cmd::StepOver | Cmd::Run { .. } => Wait::Op,
+        Cmd::Step { .. } | Cmd::StepOver | Cmd::Run { .. } | Cmd::Call(_) => Wait::Op,
         Cmd::WaitPause => Wait::Stop,
         _ => Wait::No,
     };
@@ -733,6 +734,8 @@ fn a_loaded_state_leaves_no_breakpoint_watchpoint_or_stop_from_before() {
     pause(&mut cpu, &mut hub);
     ask(&mut cpu, &mut hub, Cmd::AddBreakpoint { addr: "0100:0000".into(), once: false }, 0).unwrap();
     ask(&mut cpu, &mut hub, Cmd::AddWatchpoint { addr: "0200:0000".into(), len: 2 }, 0).unwrap();
+    let ret = super::overrides::Ret::Near;
+    ask(&mut cpu, &mut hub, Cmd::AddOverride { addr: "0300:0000".into(), ret, pop: 0, code: None, name: None }, 0).unwrap();
     let on = Cmd::BreakOn { exceptions: Some(1), clear_exceptions: None, mode_switch: Some(true), program_start: None, program_exit: Some(true) };
     ask(&mut cpu, &mut hub, on, 0).unwrap();
     hub.temp_breakpoint = Some(super::pm::Spot::Phys(0x1234));
@@ -745,7 +748,7 @@ fn a_loaded_state_leaves_no_breakpoint_watchpoint_or_stop_from_before() {
     assert_eq!(
         cleared,
         serde_json::json!({
-            "breakpoints": 1, "watchpoints": 1, "break_on": ["exceptions", "mode_switch", "program_exit"],
+            "breakpoints": 1, "watchpoints": 1, "overrides": 1, "break_on": ["exceptions", "mode_switch", "program_exit"],
             "run_to": true, "step": false, "pause_waits": 0, "run": false, "input": 1, "held_keys": 1, "until_ms": false,
         })
     );
