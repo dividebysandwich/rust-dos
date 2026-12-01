@@ -304,10 +304,11 @@ The runner has to:
   That pause isn't at emulated time 0, so the runner saves its time, and
   two runs that are compared need the same one. It's unknown whether
   the emulator's code reads the byte before it's cleared. Nobody gives
-  that run's window the focus or opens its settings window, and the
-  runner reads the byte again at the end: if either bit is set and the
-  plan didn't press that key, the run doesn't count. The byte can
-  still have changed after the clear and changed back by the end.
+  that run's window the focus or opens its settings window. A plan
+  presses each of the two keys an even number of times, as a plain key
+  event, so both are off again at its end. The runner reads the byte
+  again there: if either bit is set, the run doesn't count. The byte
+  can still have changed after the clear and changed back by the end.
   Other runs have no startup pause, so their result says that the
   host's locks could be on;
 - set `RUST_DOS_VOODOO_THREADS=0` in a deterministic run and save what

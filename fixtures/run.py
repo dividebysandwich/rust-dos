@@ -63,8 +63,10 @@ NAME.conf. It has:
                   "input": [...] send these events (the events of
                              POST /api/input/batch) after the picture and
                              the answers. The last stop has none. A plan
-                             can't press Caps Lock or Num Lock, or
-                             use "scancode", yet.
+                             presses Caps Lock and Num Lock each an even
+                             number of times, as plain key events, so
+                             that both are off at the end. It can't use
+                             "scancode" yet.
 
 "drives" are the drives the machine starts with. They aren't the
 "folders" in the rules for cached states: those are the ones a load of a
@@ -305,7 +307,7 @@ def check_plan(plan, setup):
                 f"{request} has no paths to compare",
             )
     need(isinstance(plan["stops"], list) and plan["stops"], "the plan has no stops")
-    last, shots = 0, set()
+    last, shots, toggles = 0, set(), {"capslock": 0, "numlock": 0}
     for stop in plan["stops"]:
         fields(stop, (), ("ms", "break", "shot", "input"), "a stop")
         need(("ms" in stop) != ("break" in stop), "a stop needs either ms or break")
@@ -330,15 +332,23 @@ def check_plan(plan, setup):
         )
         for event in stop.get("input", ()):
             key = event.get("key") if isinstance(event, dict) else None
-            need(
-                not isinstance(key, str) or key.lower() not in ("capslock", "numlock"),
-                "a plan can't press Caps Lock or Num Lock yet",
-            )
+            if isinstance(key, str) and key.lower() in toggles:
+                # Each press toggles the lock once. The end of the run
+                # checks that both are off, so a plan presses each an
+                # even number of times, and only as a whole press.
+                need(
+                    event.get("action", "press") == "press" and not event.get("mods"),
+                    "a plan presses Caps Lock or Num Lock only as a plain key event",
+                )
+                toggles[key.lower()] += 1
             need(
                 not isinstance(event, dict) or "scancode" not in event,
                 "a plan can't use scancode yet",
             )
     need("input" not in plan["stops"][-1], "the last stop has input")
+    for key, count in toggles.items():
+        name = {"capslock": "Caps Lock", "numlock": "Num Lock"}[key]
+        need(count % 2 == 0, f"the plan presses {name} an odd number of times")
 
 
 def section_name(line):
