@@ -396,6 +396,7 @@ Doesn't reach:
 | | Memphis Math's `INSTALL.EXE` dialog (450), Chaos Overlords power-on to the title (130) (#2284) | | as above | yes |
 | Bitmaps and memory DCs | Civilization II (#2336) | `CIV2.EXE` selects the stock bitmap back about 200 times a session | `[W32]` `SelectObject`, `DeleteObject` | yes |
 | | Beetle Crazy Cup's launcher (#2169) | the only program that passes a DC to `DeleteObject`, of the logs in 619 work folders | as above | yes |
+| Blits from DIB sections to a DirectDraw display mode | Deadlock II: Shrine Wars (CD), `fixtures/deadlock-2/tutorial-chat.plan.json`, 100000 (#2622) | draws everything with `BitBlt` from DIB sections with color tables to its window in DirectDraw's 640x480x16 mode, and never locks, blits or flips a surface: 36,622 `BitBlt`, 199 `CreateDIBSection` and 25 `SetDIBColorTable` in 200 s (f4c8e5f1) | `[W32]` `GDI32.BitBlt` and its "more" lines | yes |
 | Bitmap fonts and the System font | Castle of the Winds 1, Kye, Klotz, Jewels, Missile Attack, Mah Jongg for Windows (Win16 shareware), 20000, shots at 6 and 10 s (#2282) | | the text drawn in the System font differs only where expected | yes |
 | | Outlaw Racers' installer `SOLDSET.EXE` (#2208) | `realized_of` | as above | yes |
 | TrueType text | CyberStorm 2's preferences, then the Terrain tab (#2287, #2358) | labels in Arial: 395 label pixels change with Windows 98's fonts | the labels' pixels | yes |
@@ -486,6 +487,7 @@ Doesn't reach:
 | | Elvira, `scripts\fix-1703\` (`sbtype=gb`) | the only CMS / Game Blaster scene | as above | yes |
 | DirectSound | Omikron's name entry, 200000 (#1225) | | an audio capture of both builds | yes |
 | | Rage Rally | | as above | yes |
+| | Deadlock II: Shrine Wars (CD), `fixtures/deadlock-2/tutorial-chat.plan.json`, 100000 (#2622) | Smacker's sound and the game's: 19 `CreateSoundBuffer` and 1,799 buffer locks in 200 s, with 256 `waveOutWrite` beside them (f4c8e5f1) | `[W32]` DSOUND and `waveOut*` calls; `audio.peak` | yes |
 | waveOut and MIDI (16-bit) | Battle Beast (MIDI output and waveIn, #1780). Civilization II (waveOut, #2339) | | `[W32]` `waveOut*` and `mci*` calls | yes |
 | CD music through MCI | MageSlayer `fixtures/mageslayer/demos.plan.json`, 200000 | 12 `mciSendCommandA` calls; track 2 plays in the Direct3D scene from 28 s (42aaf952) | `[W32]` `mciSendCommandA`; `/api/status` `audio.cd` has `"state":"playing"` | yes |
 | ACM | Demolition Racer's WMA music through `msaud32.acm` on `installed-wma` (#2178) | Windows 98 SE's seven stock codecs listed before it | `[W32]` `acmFormatSuggest`, `OpenDriver`; `audio.peak` | yes |
@@ -512,6 +514,7 @@ take (#2178).
 | DirectShow | Magic & Mayhem's movies (QUARTZ, AMSTREAM, Indeo 4, #531); Submarine Titans' movies (#755, #761); Beetle Crazy Cup's AMSTREAM movies; the Indeo 5 codec's `DllRegisterServer` (`IFilterMapper2`, #2188) | | `[W32]` QUARTZ and AMSTREAM calls | yes |
 | MCI devices | Memphis Math's opening, Outpost's FLC films through an installable driver (#2226, #1388). The Magic School Bus (16-bit MCI, #2332). Wizardry 7 Gold's MCIAVI probe tests | | `[W16]`/`[W32]` `mciSendCommand` | yes |
 | Smacker and Bink | Railroad Tycoon II's Smacker intro (through GDI and DirectDraw), 60000 (#2121) | | the films' frames | yes |
+| | Deadlock II: Shrine Wars (CD), `fixtures/deadlock-2/tutorial-chat.plan.json`, 100000 (#2622) | SMACKW32 decodes into DIB sections (`SmackToBuffer`) and the game copies the frames with GDI only: the intro's films to 130 s, the advisors' films from 160 s | `[W32]` `GDI32.BitBlt`; the films' frames | yes |
 | | Rage of Mages (`SMACKW32` through `LoadModule`); Zanzarah's and Demolition Racer's Bink movies; Witchaven's Smacker intro (no plan yet) | | as above | yes |
 
 Doesn't reach:
@@ -589,16 +592,15 @@ above.
 
 ## Where scenes are thin
 
-Areas with one or two programs, where a new scene adds most:
-PowerVR (Tomb Raider's two builds, no fixture folder); built-in
-GLIDE3X (Oni through `3dfxVGL.dll`); Voodoo texture setup (Leadfoot's
-Glide race alone); the Voodoo2 2D blitter (Prince of Persia 3D); the
-Banshee and Voodoo3 2D engine (Glover and Moto Racer on booted images);
-32-bit Voodoo3 scanout; MMX (Nocturne; Delta Force has no plan yet),
-with no 3DNow! program; DirectSound (Omikron, Rage Rally); ACM
-(Demolition Racer); Video 1 (Biosys); clipped blits (Stratosphere); a
-windowed primary's palette (Bedlam); COMCTL32 property sheets (Outlaw
-Racers); TLS (Rage Rally, Demolition Racer).
+Areas with one or two programs, where a new scene adds most: PowerVR
+(Tomb Raider's two builds, no fixture folder); built-in GLIDE3X (Oni
+through `3dfxVGL.dll`); Voodoo texture setup (Leadfoot's Glide race
+alone); the Voodoo2 2D blitter (Prince of Persia 3D); the Banshee and
+Voodoo3 2D engine (Glover and Moto Racer on booted images); 32-bit
+Voodoo3 scanout; MMX (Nocturne; Delta Force has no plan yet), with no
+3DNow! program; ACM (Demolition Racer); Video 1 (Biosys); clipped blits
+(Stratosphere); a windowed primary's palette (Bedlam); COMCTL32 property
+sheets (Outlaw Racers); TLS (Rage Rally, Demolition Racer).
 
 Heavy programs with no plan yet: Omikron, Soldier of Fortune, Myth: The
 Fallen Lords, Unreal Gold. Soldier of Fortune II's plan plays its
@@ -686,8 +688,9 @@ README.
 ### Committed scenes
 
 Each README has its scene's release, setup, limits and results. In the
-tables above, figures marked 405c7409 are from these results. They are
-totals from power-on, so don't work out a rate from them.
+tables above, a figure marked with the commit of a README's results
+(405c7409, for one) is from these results. Such figures are totals from
+power-on, so don't work out a rate from them.
 
 | Program | README | Plan | Configurations | Hashes |
 |---|---|---|---|---|
@@ -695,6 +698,7 @@ totals from power-on, so don't work out a rate from them.
 | American McGee's Alice 1.0 | [README](../fixtures/american-mcgees-alice/README.md) | [`garden1.plan.json`](../fixtures/american-mcgees-alice/garden1.plan.json) | [`toadforce.conf`](../fixtures/american-mcgees-alice/toadforce.conf) | [`files.json`](../fixtures/american-mcgees-alice/files.json) |
 | Civilization II: Multiplayer Gold Edition 1.0 | [README](../fixtures/civilization-2-multiplayer-gold/README.md) | [`indeo.plan.json`](../fixtures/civilization-2-multiplayer-gold/indeo.plan.json), [`intro.plan.json`](../fixtures/civilization-2-multiplayer-gold/intro.plan.json), [`setup.plan.json`](../fixtures/civilization-2-multiplayer-gold/setup.plan.json) | [`voodoo3.conf`](../fixtures/civilization-2-multiplayer-gold/voodoo3.conf) | [`files.json`](../fixtures/civilization-2-multiplayer-gold/files.json) |
 | Cyberswine | [README](../fixtures/cyberswine/README.md) | [`intro.plan.json`](../fixtures/cyberswine/intro.plan.json) | [`voodoo3.conf`](../fixtures/cyberswine/voodoo3.conf) | [`files.json`](../fixtures/cyberswine/files.json) |
+| Deadlock II: Shrine Wars 1.0 (CD) | [README](../fixtures/deadlock-2/README.md) | [`tutorial-chat.plan.json`](../fixtures/deadlock-2/tutorial-chat.plan.json) | [`voodoo3.conf`](../fixtures/deadlock-2/voodoo3.conf) | [`files.json`](../fixtures/deadlock-2/files.json) |
 | Enemy Infestation (CD) | [README](../fixtures/enemy-infestation/README.md) | [`setup.plan.json`](../fixtures/enemy-infestation/setup.plan.json) | [`voodoo3.conf`](../fixtures/enemy-infestation/voodoo3.conf) | [`files.json`](../fixtures/enemy-infestation/files.json) |
 | Giants: Citizen Kabuto 1.4 | [README](../fixtures/giants-citizen-kabuto/README.md) | [`beach-inland.plan.json`](../fixtures/giants-citizen-kabuto/beach-inland.plan.json) | [`toadforce.conf`](../fixtures/giants-citizen-kabuto/toadforce.conf), [`voodoo3.conf`](../fixtures/giants-citizen-kabuto/voodoo3.conf) | [`files.json`](../fixtures/giants-citizen-kabuto/files.json) |
 | GLQuake 0.95 | [README](../fixtures/glquake/README.md) | [`timedemo.plan.json`](../fixtures/glquake/timedemo.plan.json) | [`toadforce.conf`](../fixtures/glquake/toadforce.conf) | [`files.json`](../fixtures/glquake/files.json) |
