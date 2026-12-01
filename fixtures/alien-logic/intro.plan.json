@@ -24,7 +24,10 @@
     "/api/status": [
      "program",
      "cpu_mode",
+     "cpu.model",
+     "memory.mb",
      "video.vbe.mode",
+     "video.vbe.lfb",
      "audio.cd"
     ],
     "/api/stats": [

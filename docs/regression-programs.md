@@ -153,7 +153,7 @@ plan yet: record one before using them.
 | | The Ultimate Doom and Quake's software renderer, each at the start of E1M1, 60000, 10 s (#2248) | 46 and 61 shifts by CL translated in 3 s | as above | yes |
 | | Ultima VII Part Two `si.plan.json` | `INTRO.EXE` and `MAINMENU.EXE` switch to protected mode; `SI.EXE` runs 92 to 96% of its instructions recompiled in big real mode (#1724, #1726) | as above | yes |
 | | The game suite's `-dynamic` scenarios | share the interpreter's goldens | as above | yes |
-| Recompiler in protected mode, a DOS extender's reflected interrupts | Alien Logic `fixtures/alien-logic/intro.plan.json`, 150000 (#1275) | DOS/4GW reflects the game's VESA bank switches to real mode: from 25 to 95 s, the IRETD, INT and far JMP that fall back to the interpreter add 2,933,695, 1,163,222 and 580,075 (f4c8e5f1) | `/api/stats` `dynrec.calls.fallback_top` (`Iretd`, `Int`, `Jmp`) | yes |
+| Recompiler in protected mode, a DOS extender's reflected interrupts | Alien Logic `fixtures/alien-logic/intro.plan.json`, 150000 (#1275) | DOS/4GW reflects the game's VESA bank switches to real mode, where #1275 found most of these fallbacks in play: from 25 to 95 s, `Iretd`, `Int` and `Jmp` (in every mode, from every caller) add 2,933,695, 1,163,222 and 580,075 (f4c8e5f1) | `/api/stats` `dynrec.calls.fallback_top` (`Iretd`, `Int`, `Jmp`) | yes |
 | Recompiler in virtual 8086 mode | Warlords (EMS, `cycles=auto`), Ultima Underworld (EMS) (#1665) | v86 code under an expanded memory manager: `dev` 30,218 and 1,549 | `/api/stats` `dynrec` | yes |
 | Recompiler, poked code (watched bytes) | Witchaven `EGWH1.EXE`, level 1 (#2248) | 27 shift translations read their count from RAM, `watched` 143,059 on main | `/api/stats` `dynrec.watched` | yes |
 | | Delta Force (built-in Windows, Voodoo3) (#847) | MMX shifts by a poked constant; no plan yet | as above | yes |
@@ -167,7 +167,7 @@ plan yet: record one before using them.
 | | The War of the Worlds, ToadForce OpenGL, from power-on | 5.2 million `dev` calls in 20 s | as above | GL env |
 | | Delta Force from power-on to its start screen's fade, 150000 (#2274) | a Voodoo3 desktop it locks: 132 million `dev` calls on main | as above | yes |
 | | Perfect Assassin (VESA 101h), Ascendancy (640x480) (#2095, #1287) | the A0000h bank window | `mapped_memory.video` | yes |
-| | Alien Logic `fixtures/alien-logic/intro.plan.json`, 150000 | VESA 101h with no linear frame buffer, under DOS/4GW: `dev` adds 27,845,040 from 25 to 95 s (f4c8e5f1) | `/api/stats` `dynrec.calls.dev` | yes |
+| | Alien Logic `fixtures/alien-logic/intro.plan.json`, 150000 | VESA 101h with no linear frame buffer, under DOS/4GW: `dev` adds 27,845,040 from 25 to 95 s (f4c8e5f1) | `/api/stats` `dynrec.calls.dev`, which counts all memory that isn't plain RAM; `/api/profile` `mapped_memory.video` for the window alone | yes |
 | Translated code's writes to a 3D card's registers | Redguard `ship-fight`, 300000 (#2279) | DOS Glide writes the Voodoo Graphics' registers itself: 169 million `dev` calls by 110 s, 68 to 86 million in 20 s at `cycles=max` | `/api/stats` `dynrec.calls.dev` | yes |
 | | Screamer 2 (DOS, 3Dfx version), England, 300000, Up held (#2279) | about 2.6 million `dev` calls a second; no fixture folder | as above | yes |
 | `cycles=auto` pacing | Redguard's ship fight, 40 s after 5 s | 22 to 40 fps on a busy host | `RUST_DOS_AUTO_TRACE=1` on stderr (the branch's trace shows the changed rule deciding); `/api/status` `activity` | no |
@@ -642,7 +642,7 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | Game | Release and install | Machine | Scene | Cycles, start time |
 |---|---|---|---|---|
 | Adrenix (1998) | CD, `ADRENIXD.EXE` (the Direct3D build) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB | the menu to mission 1 on Veteran; no plan yet | 150000 |
-| Alien Logic (1995) | CD 1.00, installed with its INSTALL.EXE (Deluxe) | DOS, the `--no-config` machine (`svga`, 486, 16 MB, SB16 and GUS), C: under an overlay | `intro.plan.json`: the title, the menu, Start new game at 17 s, the opening film to 95 s | 150000, 1995-06-01 12:00:00 |
+| Alien Logic (1995) | CD 1.00, installed with its INSTALL.EXE (Deluxe) | DOS, `svga.conf` (`svga`, 486, 16 MB, SB16 and GUS, as `--no-config` gives), C: under an overlay | `intro.plan.json`: the title, the menu, Start new game at 17 s, the opening film to 95 s | 150000, 1995-06-01 12:00:00 |
 | Beetle Crazy Cup (2000) | CD, installed with its SETUP.EXE, VideoSetup 640x480x16 | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB, C: under an overlay | `urock-race.plan.json`: Escape through the intro, Game, Quick Race, the race at U-Rock from 84 s, shots to 90 s | 150000, 2000-06-01 12:00:00 |
 | Black & White (2001) | installed | ToadForce (`pr2066-toadforce.conf`) | `prologue.plan.json`: Escape through the intro, name `abc` at 90 s, the in-engine prologue from 150 s | 150000, 1999-06-01 12:00:00 |
 | Biosys (1999) | installed | built-in 98 SE, `svga_voodoo3` | the menu, the stream; no plan yet | 100000 to 200000 |
@@ -690,8 +690,11 @@ README.
 ### Committed scenes
 
 Each README has its scene's release, setup, limits and results. In the
-tables above, figures marked 405c7409 are from these results. They are
-totals from power-on, so don't work out a rate from them.
+tables above, a figure for a committed scene marked with a build's
+commit, such as 405c7409 or f4c8e5f1, is from these results. Their
+counters are totals from power-on, so don't work out a rate from one
+total; a figure that a counter "adds" between two stops is the
+difference of two totals.
 
 | Program | README | Plan | Configurations | Hashes |
 |---|---|---|---|---|
