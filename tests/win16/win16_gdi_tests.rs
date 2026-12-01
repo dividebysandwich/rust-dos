@@ -688,3 +688,167 @@ fn a_win16_program_prints_on_the_printer() {
         assert_eq!(kinds.iter().filter(|&&k| k == kind).count(), n, "{:?}", kinds);
     }
 }
+
+/// COMMDLG's ordinals, KERNEL's GlobalLock, and PrintDlg's flags.
+const PRINT_DLG: u16 = 20;
+const COMM_DLG_EXTENDED_ERROR: u16 = 26;
+const GLOBAL_LOCK: u16 = 18;
+const PD_RETURNDC: u16 = 0x0100;
+const PD_RETURNDEFAULT: u16 = 0x0400;
+
+/// End the program with exit code `fail` if AX is 0.
+fn expect_nonzero(code: &mut Code, fail: u8) {
+    code.emit(&[
+        0x85, 0xC0, // test ax,ax
+        0x75, 0x06, // jnz over the exit
+        0xB0, fail, // mov al,fail
+    ])
+    .exit_al();
+}
+
+/// A PRINTDLG of Windows 3.1 (52 bytes) on the stack at SI, zeroed, with
+/// its size and `flags`; then PrintDlg of it.
+fn call_print_dlg(code: &mut Code, flags: u16) {
+    let [lo, hi] = flags.to_le_bytes();
+    code.emit(&[0x83, 0xEC, 0x34]) // sub sp,52
+        .emit(&[0x8B, 0xF4]) // mov si,sp
+        .emit(&[0x16, 0x07]) // push ss; pop es
+        .emit(&[0x8B, 0xFE]) // mov di,si
+        .emit(&[0xB9, 0x1A, 0x00]) // mov cx,26
+        .emit(&[0x31, 0xC0, 0xFC, 0xF3, 0xAB]) // xor ax,ax; cld; rep stosw
+        .emit(&[0xC7, 0x04, 0x34, 0x00]) // mov word [si],52
+        .emit(&[0xC7, 0x44, 0x0C, lo, hi]) // mov word [si+12],flags
+        .emit(&[0x16, 0x56]) // push ss; push si
+        .call("COMMDLG", PRINT_DLG);
+}
+
+/// The program of the PrintDlg test: PrintDlg with PD_RETURNDEFAULT and
+/// PD_RETURNDC gives TRUE, a DEVMODE, a DEVNAMES whose driver is the
+/// printer's own (RUSTDOS, as a Windows 3.1 program gets its printer's
+/// driver), and the printer's DC, which prints a page with a black
+/// square. Exit code 1 when every call worked, the failing step's
+/// otherwise.
+fn print_dlg_program() -> Vec<u8> {
+    let mut code = Code::new();
+    call_print_dlg(&mut code, PD_RETURNDEFAULT | PD_RETURNDC);
+    expect_ax(&mut code, 1, 2);
+    code.emit(&[0x8B, 0x44, 0x06]); // mov ax,[si+6]: hDevMode
+    expect_nonzero(&mut code, 3);
+    code.emit(&[0x8B, 0x44, 0x08]); // mov ax,[si+8]: hDevNames
+    expect_nonzero(&mut code, 4);
+    code.emit(&[0x50]) // push ax
+        .call("KERNEL", GLOBAL_LOCK)
+        .emit(&[0x8E, 0xC2]) // mov es,dx
+        .emit(&[0x8B, 0xD8]) // mov bx,ax
+        .emit(&[0x26, 0x8B, 0x07]) // mov ax,es:[bx]: wDriverOffset
+        .emit(&[0x01, 0xC3]) // add bx,ax
+        .emit(&[0x26, 0x8A, 0x07]) // mov al,es:[bx]
+        .emit(&[0x32, 0xE4]); // xor ah,ah
+    expect_ax(&mut code, b'R' as u16, 5);
+    code.emit(&[0x8B, 0x7C, 0x0A]) // mov di,[si+10]: hDC
+        .emit(&[0x8B, 0xC7]); // mov ax,di
+    expect_nonzero(&mut code, 6);
+    // DOCINFO on the stack: its size, the document's name, no output.
+    code.push(0).push(0);
+    let name_at = code.here() + 2;
+    code.push_far(0)
+        .push(10)
+        .emit(&[0x8B, 0xDC]) // mov bx,sp
+        .emit(&[0x57, 0x16, 0x53]) // push di; push ss; push bx
+        .call("GDI", START_DOC);
+    expect_positive(&mut code, 7);
+    code.emit(&[0x57]).call("GDI", START_PAGE);
+    expect_positive(&mut code, 8);
+    code.emit(&[0x57])
+        .push(0)
+        .push(0)
+        .push(100)
+        .push(100)
+        .push(0)
+        .push(0x42) // BLACKNESS
+        .call("GDI", PAT_BLT);
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_positive(&mut code, 9);
+    code.emit(&[0x57]).call("GDI", END_DOC);
+    expect_positive(&mut code, 10);
+    code.emit(&[0x57]).call("GDI", DELETE_DC);
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let name = code.here();
+    code.emit(b"PrintDlg\0");
+    code.patch(name_at, name);
+    program(&code, CODE)
+}
+
+/// The printer's settings for the tests: PNG pictures at 200 dots an
+/// inch on Letter paper, into the folder `prints` of the test's, emptied
+/// first; or no printer.
+fn configure_printer(
+    cpu: &mut rust_dos::cpu::Cpu,
+    folder: &std::path::Path,
+    png: bool,
+) -> std::path::PathBuf {
+    let dir = folder.join("prints");
+    let _ = std::fs::remove_dir_all(&dir);
+    let output = if png {
+        rust_dos::printer::PrinterOutput::Png
+    } else {
+        rust_dos::printer::PrinterOutput::None
+    };
+    let settings = rust_dos::printer::PrinterSettings {
+        output,
+        dpi: 200,
+        paper: rust_dos::printer::Paper::Letter,
+        docpath: dir.clone(),
+        ..Default::default()
+    };
+    cpu.bus.configure_printer(&settings, folder);
+    dir
+}
+
+/// COMMDLG's PrintDlg gives a Windows 3.1 program the default printer
+/// and its DC, which prints.
+#[test]
+fn print_dlg_gives_a_win16_program_the_printer() {
+    let prints = std::cell::RefCell::new(std::path::PathBuf::new());
+    let (exit, log) = run_with("print_dlg16", print_dlg_program(), |cpu, folder| {
+        *prints.borrow_mut() = configure_printer(cpu, folder, true);
+    });
+    assert_eq!(exit, 1, "{}", log);
+    let dir = prints.into_inner();
+    let start = std::time::Instant::now();
+    loop {
+        let pngs = std::fs::read_dir(&dir)
+            .map(|d| {
+                d.filter_map(|e| e.ok())
+                    .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
+                    .count()
+            })
+            .unwrap_or(0);
+        if pngs == 1 {
+            break;
+        }
+        assert!(
+            start.elapsed().as_secs() < 30,
+            "{} pages in {}",
+            pngs,
+            dir.display()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// With no printer, COMMDLG's PrintDlg fails, and CommDlgExtendedError
+/// says PDERR_NODEFAULTPRN.
+#[test]
+fn print_dlg_tells_a_win16_program_there_is_no_printer() {
+    let mut code = Code::new();
+    call_print_dlg(&mut code, PD_RETURNDEFAULT | PD_RETURNDC);
+    expect_ax(&mut code, 0, 2);
+    code.call("COMMDLG", COMM_DLG_EXTENDED_ERROR);
+    expect_ax(&mut code, 0x1008, 3);
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let (exit, log) = run_with("print_dlg16_none", program(&code, CODE), |cpu, folder| {
+        configure_printer(cpu, folder, false);
+    });
+    assert_eq!(exit, 1, "{}", log);
+}
