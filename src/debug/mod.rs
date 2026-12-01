@@ -610,8 +610,11 @@ pub enum InputEvent {
         timeout_ms: Option<u64>,
         label: Option<String>,
     },
-    /// Wait until the video mode or the picture's size changes.
+    /// Wait until the video mode or the picture's size changes, or with
+    /// `width` and `height`, until the picture has that size.
     WaitMode {
+        width: Option<u32>,
+        height: Option<u32>,
         timeout_ms: Option<u64>,
         label: Option<String>,
     },

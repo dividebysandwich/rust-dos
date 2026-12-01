@@ -2543,6 +2543,7 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
                          {"type":"wait_address","lin":"0001A2B0","code":"55 8B EC"}
                          {"type":"wait_text","text":"Press any key","row":24}
                          {"type":"wait_mode"}  {"type":"wait_frame","hash":"<24 hex>"}
+                         {"type":"wait_mode","width":800,"height":600}  (that size, or at once)
                          {"type":"wait_poll","device":"keyboard|mouse"}
                          A timeout fails the request: "error":"wait_timeout: ..."
   DELETE /api/input      clear pending queued input ("cancelled": the input operations)

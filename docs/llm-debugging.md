@@ -355,6 +355,7 @@ event in the machine instead, and these waits sit in the batch beside
 | `{"type":"wait_address","lin":"0001A2B0","code":"55 8B EC"}` | an instruction at that linear address (CS base plus EIP) is about to run, with these code bytes there (optional) |
 | `{"type":"wait_text","text":"Press any key","row":24}` | the text screen shows the text, in that row (from 0) if `row` is given |
 | `{"type":"wait_mode"}` | the video mode or the picture's size changes |
+| `{"type":"wait_mode","width":800,"height":600}` | the picture is 800 by 600 pixels, the size `/api/frame/hash` gives |
 | `{"type":"wait_frame","hash":"3f0c..."}` | the picture's hash is this one (`/api/frame/hash`) |
 | `{"type":"wait_poll","device":"keyboard"}` | the program asks for the keyboard (INT 16h's read and status calls, a read of port 60h), or with `"mouse"`, calls INT 33h |
 
@@ -375,9 +376,12 @@ curl -s $J -XPOST $H/api/input/batch -d '[
   point. Without the mode the points are the host's frames. The events
   are never looked for by a client polling over HTTP.
 - **Already there:** `wait_text` and `wait_frame` end at once if the
-  text or the picture is there when the wait starts. `wait_mode`,
-  `wait_poll` and `wait_address` wait for something that happens after
-  it starts.
+  text or the picture is there when the wait starts, and so does a
+  `wait_mode` with a size if the picture has it. A program can change
+  its mode before the input in front of the wait has gone in: a key
+  takes an input point to go down and another to come up. Give the size
+  where it can. `wait_mode` without one, `wait_poll` and `wait_address`
+  wait for something that happens after the wait starts.
 - **Code at the address:** with `code`, the address counts only when
   those bytes are there as the instruction is about to run: the same
   address in the shell, or in a loader before the game's code is read

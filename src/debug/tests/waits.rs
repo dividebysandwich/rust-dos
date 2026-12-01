@@ -509,3 +509,30 @@ fn until_wait_needs_a_queued_wait_with_its_label() {
         refused.1
     );
 }
+#[test]
+fn a_wait_for_a_size_ends_at_once_when_the_picture_has_it() {
+    // The prompt's text mode is 640 by 400 from the start.
+    let script = json!([
+        {"type": "wait_mode", "width": 640, "height": 400, "label": "text", "timeout_ms": 500},
+        {"type": "wait_mode", "width": 800, "height": 600, "label": "svga", "timeout_ms": 500},
+    ]);
+    let (_, hub) = to_wait("size", script, "svga", 0, 5000);
+    let met = entries_of(&hub, "wait_met")
+        .pop()
+        .expect("the text mode's size");
+    assert_eq!(
+        (&met["label"], &met["width"]),
+        (&json!("text"), &json!(640))
+    );
+    assert_eq!(met["waited_ms"], 0);
+    let failed = entries_of(&hub, "op_failed").pop().expect("no 800 by 600");
+    let error = failed["error"].as_str().unwrap();
+    assert!(
+        error.starts_with("wait_timeout: wait_mode 'svga'"),
+        "{}",
+        error
+    );
+    let half: InputEvent =
+        serde_json::from_value(json!({"type": "wait_mode", "width": 640})).unwrap();
+    assert!(crate::debug::wait::Until::of(&half).is_err());
+}

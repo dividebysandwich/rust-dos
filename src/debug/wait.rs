@@ -30,7 +30,7 @@ const MAX_CODE: usize = 64;
 pub(crate) enum Cond {
     Address { lin: u32, code: Vec<u8> },
     Text { text: String, row: Option<usize> },
-    Mode,
+    Mode(Option<(u32, u32)>), // A change, or the picture's size.
     Frame(String),
     Poll(PollDevice),
 }
@@ -79,7 +79,19 @@ impl Until {
                     label,
                 )
             }
-            InputEvent::WaitMode { timeout_ms, label } => (Cond::Mode, timeout_ms, label),
+            InputEvent::WaitMode {
+                width,
+                height,
+                timeout_ms,
+                label,
+            } => {
+                let size = match (width, height) {
+                    (Some(w), Some(h)) => Some((*w, *h)),
+                    (None, None) => None,
+                    _ => return Err("wait_mode needs both width and height, or neither".into()),
+                };
+                (Cond::Mode(size), timeout_ms, label)
+            }
             InputEvent::WaitFrame {
                 hash,
                 timeout_ms,
@@ -114,7 +126,7 @@ impl Until {
         match self.cond {
             Cond::Address { .. } => "wait_address",
             Cond::Text { .. } => "wait_text",
-            Cond::Mode => "wait_mode",
+            Cond::Mode(_) => "wait_mode",
             Cond::Frame(_) => "wait_frame",
             Cond::Poll(_) => "wait_poll",
         }
@@ -127,7 +139,8 @@ impl Until {
                 json!({"lin": format!("{:08X}", lin), "code": (!code.is_empty()).then(|| hex(code))})
             }
             Cond::Text { text, row } => json!({"text": text, "row": row}),
-            Cond::Mode => json!({}),
+            Cond::Mode(None) => json!({}),
+            Cond::Mode(Some((width, height))) => json!({"width": width, "height": height}),
             Cond::Frame(hash) => json!({"hash": hash}),
             Cond::Poll(device) => json!({"device": match device {
                 PollDevice::Keyboard => "keyboard",
@@ -245,7 +258,7 @@ impl DebugHub {
     /// Start a wait at emulated time `now_ns`.
     pub(super) fn start_wait(&mut self, cpu: &Cpu, until: Until, now_ns: u64) {
         let from = match until.cond {
-            Cond::Mode => From::Mode(scenario::mode(&cpu.bus)),
+            Cond::Mode(None) => From::Mode(scenario::mode(&cpu.bus)),
             Cond::Poll(PollDevice::Keyboard) => From::KeyPolls(cpu.bus.kbd.polls),
             Cond::Poll(PollDevice::Mouse) => From::MouseCall(cpu.bus.mouse.last_call_ns),
             _ => From::Nothing,
@@ -281,7 +294,8 @@ impl DebugHub {
         let met = match &w.until.cond {
             Cond::Address { .. } => self.wait_address.as_ref().is_some_and(|a| a.hit),
             Cond::Text { text, row } => scenario::screen_has_text(&cpu.bus, text, *row),
-            Cond::Mode => matches!(w.from, From::Mode(m) if m != scenario::mode(&cpu.bus)),
+            Cond::Mode(None) => matches!(w.from, From::Mode(m) if m != scenario::mode(&cpu.bus)),
+            Cond::Mode(Some(size)) => scenario::mode(&cpu.bus).1 == *size,
             Cond::Frame(hash) => scenario::frame_hash(&mut cpu.bus).0 == *hash,
             Cond::Poll(_) => match w.from {
                 From::KeyPolls(n) => cpu.bus.kbd.polls != n,
