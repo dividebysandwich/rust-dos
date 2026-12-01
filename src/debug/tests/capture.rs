@@ -410,7 +410,7 @@ fn real_mode() -> (Box<Cpu>, DebugHub) {
     // the BIOS takes its tick count from it, and DOS stamps the devices'
     // entries in the file table with it, in 2-second steps. With this
     // thread's clock fixed, every machine a test builds starts with the
-    // same memory, however far apart in host time the two are built.
+    // same memory, however far apart in host time they are built.
     rust_dos::hosttime::fix(Some(rust_dos::deterministic::default_start()));
     let mut cpu = Cpu::new(PathBuf::from("."));
     for (i, &b) in PROGRAM.iter().enumerate() {
