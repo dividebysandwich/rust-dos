@@ -119,8 +119,9 @@ pub const IID_IDIRECTMUSIC_PERFORMANCE: Guid = Guid::new(
     0x11D2,
     [0x87, 0x1D, 0x00, 0x60, 0x08, 0x93, 0xB1, 0xBD],
 );
-/// DirectX 7's other ID of IDirectMusicPerformance: the same interface,
-/// asked for by programs that want DirectX 7's behaviour.
+/// DirectX 7's other ID of IDirectMusicPerformance, with the same
+/// vtable. The performance gives the same interface for both IDs and
+/// behaves the same whichever one a program asked for.
 pub const IID_IDIRECTMUSIC_PERFORMANCE2: Guid = Guid::new(
     0x6FC2_CAE0,
     0xBC78,

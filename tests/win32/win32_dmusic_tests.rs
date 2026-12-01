@@ -721,7 +721,9 @@ fn directx_7s_interface_ids_give_the_performance_and_the_segment() {
     let mut put = |at: u32, bytes: &[u8]| {
         d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
     };
-    // IID_IDirectMusicPerformance2 and IID_IDirectMusicSegment2.
+    // IID_IDirectMusicPerformance2 and IID_IDirectMusicSegment2. Windows
+    // 98 SE's own DirectX 6.1a hasn't them; DirectX 7 and later, which
+    // the built-in Windows reports (8.0a), give the same objects.
     put(
         G_IID_PERF2,
         &guid(
