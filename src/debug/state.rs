@@ -60,6 +60,7 @@ impl DebugHub {
         let reply = match result {
             Err((status, body)) => Reply::ErrorJson(status, body),
             Ok(mut value) if request.load => {
+                self.stop_capture("state_loaded");
                 self.told_starts = cpu.programs.started;
                 self.told_ends = cpu.programs.ended;
                 let reset = request.strict_match.then(|| self.reset_after_load(cpu));

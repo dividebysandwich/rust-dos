@@ -112,6 +112,7 @@ impl DebugHub {
         }
         self.rx = Some(rx);
         self.update_heat(cpu);
+        self.end_stopped_capture();
 
         // Deterministic mode delivers the machine's input at its ticks
         // (`feed_input`); the settings window's goes as it comes.
@@ -170,6 +171,7 @@ impl DebugHub {
             || self.break_program_exit
             || self.start_once
             || self.start_breakpoint.is_some()
+            || self.capture.as_ref().is_some_and(|c| c.active())
             // A `run`'s line waits: the hook runs while the shell's code
             // does, which is where the shell takes batch lines, and a batch
             // run without it ends before the shell takes any while the line
@@ -277,6 +279,14 @@ impl DebugHub {
                 return true;
             }
             self.step_budget = Some(n - 1);
+        }
+
+        // After every stop: an instruction the machine stops at is
+        // recorded once, as it goes on.
+        if let Some(capture) = self.capture.as_deref_mut()
+            && capture.active()
+        {
+            capture.before_exec(cpu);
         }
 
         if self.tracing_now {

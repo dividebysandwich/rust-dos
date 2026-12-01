@@ -1,0 +1,57 @@
+{
+ "cycles": 30000,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "svga": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "cpu_mode"
+    ],
+    "/api/capture": [
+     "armed"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1000,
+   "shot": "s01000",
+   "input": [
+    {
+     "type": "type",
+     "text": "DOOM -nosound -nomusic\n"
+    }
+   ]
+  },
+  {
+   "ms": 8000,
+   "shot": "s08000"
+  },
+  {
+   "ms": 12000,
+   "shot": "s12000"
+  },
+  {
+   "ms": 16000,
+   "shot": "s16000"
+  },
+  {
+   "ms": 20000,
+   "shot": "s20000"
+  }
+ ]
+}

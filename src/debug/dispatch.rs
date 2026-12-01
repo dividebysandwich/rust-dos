@@ -158,6 +158,28 @@ impl DebugHub {
             Cmd::ProfileControl(c) => self.profile_control(cpu, c),
             Cmd::ProfileStatus => Reply::Json(self.profile_status(cpu)),
             Cmd::ProfileGet { query, format } => self.profile_report(cpu, &query, format),
+            Cmd::DumpMemory { dir, name, ranges } => {
+                let dumped = super::capture::Ranges::parse(&ranges)
+                    .map_err(|e| (400, e))
+                    .and_then(|ranges| {
+                        let dir = std::path::Path::new(&dir);
+                        super::capture::dump(cpu, dir, &name, &ranges).map_err(|e| (500, e))
+                    });
+                match dumped {
+                    Ok(written) => Reply::Json(written),
+                    Err((status, e)) => Reply::Error(status, e),
+                }
+            }
+            Cmd::CaptureArm(plan) => self.capture_arm(cpu, plan),
+            Cmd::CaptureDisarm => match self.capture.take() {
+                Some(capture) => {
+                    let status = capture.finish("disarmed");
+                    self.capture_last = Some(status.clone());
+                    Reply::Json(status)
+                }
+                None => Reply::Error(404, "no capture is armed".into()),
+            },
+            Cmd::CaptureStatus => Reply::Json(self.capture_status()),
             Cmd::Screenshot { .. }
             | Cmd::SaveState { .. }
             | Cmd::LoadState { .. }
@@ -692,6 +714,10 @@ fn changes_machine(cmd: &Cmd) -> bool {
             | Cmd::FpsCap { .. }
             | Cmd::Reboot
             | Cmd::RebootShell
+            // These don't change the machine, but where they start and end
+            // the capture's records depends on where it is.
+            | Cmd::CaptureArm(_)
+            | Cmd::CaptureDisarm
     )
 }
 

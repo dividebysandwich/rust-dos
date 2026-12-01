@@ -50,6 +50,9 @@ pub const FEATURES: &[&str] = &[
     "page_file",
     // `fps_cap` in /api/stats: what the frame rate cap did to the frames.
     "fps_cap_stats",
+    // POST /api/memory/dump and /api/capture (docs/llm-debugging.md).
+    "address_space_dump",
+    "entry_capture",
     // /api/win9x, /api/win9x/resolve and breakpoints of a booted Windows
     // 9x's processes (`lin:ADDR@ID`).
     "win9x",

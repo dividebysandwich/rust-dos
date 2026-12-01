@@ -9,6 +9,7 @@ use rust_dos::keylayout::Layout;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
+mod capture;
 mod paging;
 mod win9x;
 
