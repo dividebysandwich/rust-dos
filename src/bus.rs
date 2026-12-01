@@ -202,6 +202,9 @@ pub struct Bus {
     pub printer: Option<crate::printer::Printer>,
     /// The `[printer]` settings, which the printer has when LPT1 is free.
     pub printer_settings: crate::printer::PrinterSettings,
+    /// Where the built-in Windows' printer sends its pages, from its
+    /// first page on (`print_page`).
+    pub spool: Option<crate::printer::spool::Spool>,
     /// Where the printer's files go when `docpath` doesn't say, in place
     /// of the capture folder (the libretro core's).
     pub printer_dir: Option<std::path::PathBuf>,
@@ -1785,7 +1788,7 @@ impl Bus {
         // The serial mouse's motion.
         self.serial_mouse_poll();
         // A print job that has had nothing for a while ends.
-        if self.printer.is_some() {
+        if self.printer.is_some() || self.spool.is_some() {
             self.printer_poll();
         }
         self.refresh_irq();

@@ -795,7 +795,7 @@ impl DiskController {
         // label wherever it looks, as DOS 3 and later do; a disk without
         // a label has none to find.
         let label = || {
-            Some(drive.label.as_str())
+            Some(drive.shown_label())
                 .filter(|label| !label.is_empty())
                 .map(Self::label_entry)
         };

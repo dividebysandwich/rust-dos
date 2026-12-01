@@ -795,6 +795,9 @@ page mapped anew, and aren't followed after that.
 ### Switch to another program directory, or mount more drives
 
 `PUT /api/drive/C {"path":"/abs/path"}` remounts C: without restarting.
+With `"overlay":"/abs/up"` the folder stays as it is, and what DOS
+changes on the drive goes to `/abs/up`, as `MOUNT`'s `-overlay` does;
+`GET /api/drive` shows the drive's `overlay`.
 Files open on C: are closed and its current directory resets to `C:\`. Do
 this at the shell prompt, not while a program is running.
 
@@ -866,14 +869,15 @@ There are two kinds of save and load:
 Neither kind keeps the files on the host. A state records which folders
 and images the drives were mounted from, and a load mounts them again,
 but not what is in them: what a program wrote since stays written,
-except for a booted system's disks (see "Booted systems" below). A
-strict-match load checks the paths, that the images are there, and the
-size and start of read-only images. For more, ask for `"check_files":
-true`: a save then also records what is on the writable drives (each
-file's size and SHA-256, and each writable image's SHA-256), and a load
-with it names the files that changed since (see "What counts as the
-same media"). A strict-match load refuses the state then; put the files
-back or load another state.
+except for a booted system's disks (see "Booted systems" below) and a
+folder drive's overlay (see "Overlays" below). A strict-match load
+checks the paths, that the images are there, and the size and start of
+read-only images. For more, ask for `"check_files": true`: a save then
+also records what is on the writable drives (each file's size and
+SHA-256, and each writable image's SHA-256), and a load with it names
+the files that changed since (see "What counts as the same media"). A
+strict-match load refuses the state then; put the files back or load
+another state.
 
 #### Plain save and load
 
@@ -1076,7 +1080,9 @@ Each mounted drive is compared by its letter (or number, for a disk
 mounted by number) and:
 
 - its type (`floppy`, `hdd`, `cdrom`) and whether it is read-only;
-- the host folder it shows and its overlay folder or delta file, by path;
+- the host folder it shows and its overlay folder or delta file, by
+  path, except an overlay folder the state keeps a copy of (see
+  "Overlays");
 - the paths of its disk or CD images, the whole swap list in order, each
   CUE sheet followed by the track files it names;
 - that each image is there, and for a read-only image (a CD's, a
@@ -1095,13 +1101,15 @@ is loaded with `check_files`, these are compared as well:
   image's delta file.
 
 A booted system's disks are left out, as the state keeps them beside it
-and the load puts them back (see "Booted systems"). A state saved on a
-writable drive leaves its own files out (`a.state`, and `a.C.img`,
-`a.C.rdelta` and the like beside it), but another state file there is a
-file like any other: keep states outside the drives' folders, or the next
-save to them counts as a change. Labels, the files' times and read-only
-folders' contents aren't compared. Z: and X:, which the machine makes
-itself, aren't listed.
+and the load puts them back (see "Booted systems"). On a drive whose
+overlay the state keeps, the load compares the record with the drive as
+it will show it: the folder below with the state's copy of the overlay.
+A state saved on a writable drive leaves its own files out (`a.state`,
+and `a.C.img`, `a.C.rdelta`, `a.C.overlay` and the like beside it), but
+another state file there is a file like any other: keep states outside
+the drives' folders, or the next save to them counts as a change.
+Labels, the files' times and read-only folders' contents aren't
+compared. Z: and X:, which the machine makes itself, aren't listed.
 
 #### Loading a state in another run
 
@@ -1125,10 +1133,56 @@ loads the state only onto a copy holding what C: held at the save. The
 reply and the journal's `state_loaded` entry have `folders`, the folders
 taken; the reply's header keeps the folders the state records. A drive
 the state hasn't as a folder drive (none, or one of disk images or with
-an overlay), a path that isn't an existing folder, and a drive named twice
-(`"C"` and `"c"`) are refused with 400 and nothing is loaded, as is a save
-with `folders`. The folder is compared by its canonical path, as a
-mounted drive's is, so a symbolic link to the copy matches it.
+an overlay the state keeps no copy of), a path that isn't an existing
+folder, and a drive named twice (`"C"` and `"c"`) are refused with 400
+and nothing is loaded, as is a save with `folders`. The folder is
+compared by its canonical path, as a mounted drive's is, so a symbolic
+link to the copy matches it. On a drive with an overlay, `folders` names
+the folder below it, and `overlays` (below) where its overlay goes.
+
+#### Overlays
+
+A save through the debug server copies the overlay folder of each
+writable folder drive mounted with `-overlay` (or `"overlay"` on `PUT
+/api/drive`) beside the state, as `a.C.overlay` for `a.state`, with the
+files' modification times and read-only attributes. The header records
+the copy's files, each one's path, size and SHA-256 (`overlay_files`,
+counted in the reply's `overlay_files_recorded`). The state then stands
+alone: copy `a.state` together with `a.C.overlay`, and the folder that
+was the overlay at the save can change or go. A copy of 64 MB or more is
+noted in the log. A save is refused, before anything is written, when a
+copy beside the state would hold a drive's overlay folder, or the state
+is in an overlay folder that it copies. The window's slots (Ctrl+F keys)
+keep a copy only of an overlay that a load put in a new folder of its
+run (below), which goes when the emulator quits: a game's slot loads
+into the game's own overlay folder, with the player's saves.
+
+A load checks the copy against the record, and puts it in the folder
+that `"overlays"` names for the drive, by letter, as an absolute path:
+
+```sh
+curl -s $J -XPOST -d '{"path":"/work/a.state","strict_match":true,"check_files":true,"folders":{"C":"/runs/2/c"},"overlays":{"C":"/runs/2/up"}}' $H/api/state/load
+```
+
+The folder is made if it isn't there, and filled if it is empty. One
+that holds the same files as the copy is taken as it is; one that holds
+other files is refused, and nothing in it is written. So is a folder
+that holds a copy beside the state or is in one, and one that another
+drive's overlay goes to. Without `overlays`, the load puts the copy in a
+new folder of its own run (`rust-dos-overlays-PID` in the system's
+temporary folder, which goes when the emulator quits). It never writes
+in the folder the state records, which stays only a record. Either way
+the drive is mounted again with that folder as its overlay, the reply
+and the journal's `state_loaded` entry have `overlays` with the folder
+each drive's overlay went to, and the overlay's path isn't compared with
+the running machine's. A copy that isn't beside the state, or that
+changed since the save, is refused with 400 and nothing is loaded; the
+error names the folder.
+
+A state without a copy (saved by an older rust-dos, or a slot) mounts the
+overlay folder it records, as before. `overlays` on such a load takes
+the folder it names as the drive's overlay as it is, which must be an
+existing folder.
 
 #### Replies
 
@@ -1136,7 +1190,8 @@ A save replies `{"saved": path, "format", "emulator", "header"}` and a load
 `{"loaded": path, "format", "emulator", "header"}`, with `differences`
 after a plain load that found some, `debugger_reset` after a strict-match
 load, `unchecked` after a `check_files` load of a state without a
-record of the files, and `folders` after a load that took some.
+record of the files, `folders` after a load that took some, and
+`overlays` after a load that put a drive's overlay in another folder.
 
 - `format`: the version of the file's layout.
 - `emulator`: the version of the running rust-dos.
@@ -1157,7 +1212,9 @@ record of the files, and `folders` after a load that took some.
     `files_recorded`, the number of files and folders recorded (the list
     itself stays in the file), a writable image `sha256`, and a writable
     image's delta file `overlay_sha256` (`none` before the first write
-    made the file).
+    made the file). A folder drive whose overlay the state keeps a copy
+    of has `overlay_files_recorded`, the number of the copy's files and
+    folders.
   - `deterministic`: the start time of the mode's clock, only in a state
     saved with `--deterministic`.
 - `differences`: a sentence for each setting, drive, image or file that
@@ -1177,7 +1234,9 @@ Errors:
 - **400** `{"error", "loaded":false, "unchanged":true}`: the load failed (no
   such file, which reads `empty`, a file that isn't a state, a drive of
   the state that can't be mounted, a `folders` drive the state hasn't as
-  a folder drive or a `folders` path that isn't a folder,
+  a folder drive or a `folders` path that isn't a folder, an `overlays`
+  drive without an overlay, a copy of an overlay that is gone or
+  changed, an `overlays` folder that holds other files,
   RetroAchievements hardcore mode) and the machine, its
   settings and its hardware are as they were. A save that can't write its
   file, and a body without `path`, get a 400 with only `error`.
@@ -1323,6 +1382,66 @@ the mount names the delta file. `-inplace` writes the image itself.
   and 3F7h's disk change line (bit 7). E6h is READ DATA, C5h WRITE DATA,
   4Ah READ ID, 0Fh SEEK, 08h SENSE INTERRUPT STATUS. The log's `[FDC]`
   lines name commands it doesn't know.
+
+### Processes of a booted Windows 95 or 98
+
+`GET /api/win9x` lists the Win32 processes of a Windows 95 or 98 booted
+from a disk image, read from KERNEL32's own structures in the guest's
+memory; nothing runs in the guest to help. Each process has its `id`
+(what GetCurrentProcessId returns, as 8 hex digits), `pdb` (the address
+of its process database), `name` and `path` (its EXE), `task` (its
+Win16 task's module name: `MSGSRV32` and `MMTASK` are processes whose
+EXE is KERNEL32), `memory_context`, `parent` (an id), `threads`,
+`exit_code` (null while it runs), `current`, and its `modules`: `name`,
+`path`, `base`, `size` and `entry` (null for none). `current` at the top
+is the id of the process that runs, and `version` says `95` or `98`.
+Before KERNEL32 has started, and with no Windows 9x at all, the reply
+has `"found":false` and the reason in `error`.
+
+```sh
+curl -s $H/api/win9x | jq '.processes[] | {id, name, current}'
+curl -s "$H/api/win9x/resolve?addr=lin:0040212B&process=FFFEE7A7"
+#   {"process":"FFFEE7A7","addr":"0040212B","module":"NOTEPAD.EXE",
+#    "base":"00400000","offset":"0000212B"}
+```
+
+`/api/win9x/resolve` names the module of a process (the current one
+without `process`) that holds an address, and the offset in it.
+
+- **The current process:** every process shares one page directory, so
+  CR3 is the same in all of them; the memory context switch rewrites the
+  page directory's entries below 2 GB in place. What tells the processes
+  apart is KERNEL32's current process, which this reads. In 32-bit code
+  at ring 3 it agrees with the process of the thread's TIB (FS:[30h]).
+- **A breakpoint in one process:**
+  `POST /api/breakpoints {"addr":"lin:0040212B","process":"FFFEE7A7"}`,
+  or `"addr":"lin:0040212B@FFFEE7A7"`. It is kept by linear address and
+  stops only while that process is current, so two copies of a program,
+  with the same code at the same address, stop only the one asked for,
+  and a breakpoint in a DLL every process maps stops only that process's
+  calls. A page that goes out and comes back at another physical page
+  keeps it. The address can be `lin:`, `SEL:OFF` or `MODULE+OFFSET` in
+  that process's modules (`NOTEPAD.EXE+212B`, or without the extension);
+  a physical one gets 400. The lists and stops name it
+  `lin:0040212B@FFFEE7A7`, and `DELETE ?addr=lin:0040212B@FFFEE7A7` (or
+  `?addr=lin:0040212B&process=FFFEE7A7`) removes it. It goes, with a
+  `breakpoint_removed` entry with `process_ended`, when the process list
+  no longer has its process. Watchpoints are kept by physical address
+  only.
+- **Memory:** a stop in the process reads its memory through `lin:`
+  addresses. Another process's memory below 2 GB isn't mapped while it
+  doesn't run, so stop in it first. Windows 9x loads the pages of an
+  image when they are first touched, and often never maps the page with
+  its headers: the module list takes the size and entry point from the
+  copy of the headers KERNEL32 keeps.
+- **What it relies on:** the code of KERNEL32's export
+  GetCurrentProcessId, which gives where the current process is kept and
+  the value ids are made with, and two pointers in KERNEL32's image found
+  by what they point to: the process list and the module table. The
+  comment at the start of `src/debug/win9x.rs` lists the fields it reads.
+  This was checked on Windows 98 SE and Windows 95 OSR2.5. Other builds
+  of KERNEL32 whose GetCurrentProcessId is different code get
+  `"found":false`.
 
 ### The ToadForce card
 
@@ -1960,6 +2079,11 @@ loaded machine has their process, and drops those of an address space
 none of its processes has, with the same journal entries after
 `state_loaded`. The pages of images, stacks and views of files are kept
 by physical address.
+
+A booted Windows 95 or 98 has breakpoints of its own kind, kept by
+linear address in one process (`lin:0040212B@FFFEE7A7`); see
+[Processes of a booted Windows 95 or
+98](#processes-of-a-booted-windows-95-or-98).
 
 ## 6. Pitfalls
 

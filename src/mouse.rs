@@ -705,6 +705,22 @@ fn take_driver_vector(bus: &mut crate::bus::Bus) -> bool {
     true
 }
 
+/// Give INT 74h back to the BIOS's PS/2 handler if the driver has it, as
+/// the shell is loaded again. The shell's load masks IRQ 12 again, and
+/// `bios::restore_ivt` leaves vectors into the ROM as they are, so a
+/// vector left with the driver would keep the driver from letting the
+/// IRQ through again (`take_driver_vector` finds it its own), and the
+/// next program's handler would wait for good under the mask. With the
+/// BIOS's vector, the driver takes it over again, and unmasks IRQ 12,
+/// the first time a program needs it.
+pub fn release_driver_vector(bus: &mut crate::bus::Bus) {
+    if driver_vector_ours(bus) {
+        let at = DRIVER_VECTOR * 4;
+        bus.write_16(at, crate::bios::PS2_HANDLER);
+        bus.write_16(at + 2, 0xF000);
+    }
+}
+
 /// INT 74h's vector, segment in the high word.
 fn driver_vector(bus: &crate::bus::Bus) -> u32 {
     let at = DRIVER_VECTOR * 4;
