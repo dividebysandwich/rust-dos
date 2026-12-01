@@ -329,6 +329,7 @@ class Replies(unittest.TestCase):
                 ({"video": {"fps_cap": None, "voodoo": None}}, wasapi)):
             with self.assertRaises(t.Stop):
                 t.check_setup(s, status, stats)
+        t.check_load(scene(), {"loaded": "x"})  # no differences: the field is left out
         s = scene(differences=["a"])
         t.check_load(s, {"differences": ["a"]})
         for reply in ({}, {"differences": ["a", "b"]}, {"differences": ["a"], "warnings": ["w"]},
@@ -357,7 +358,7 @@ class FakeServer:
                     "video": {"fps_cap": None, "voodoo": {"opengl": False}}, **self.changed}
         return {"/api/stats": {"audio_driver": "wasapi", "frame": self.frame},
                 "/api/speed": {"cycles": self.changed.get("cycles", "150000")},
-                "/api/state/load": {"differences": []},
+                "/api/state/load": {"loaded": "x.state"},
                 "/api/control/resume": {"op": 1}}.get(path, {"reason": "time"})
 
 
@@ -418,7 +419,7 @@ class Runs(unittest.TestCase):
             self.addCleanup(patch.stop)
         for sub in ("live", "out", "scenes/a/seed/overlay"):
             os.makedirs("%s/%s" % (self.folder, sub))
-        self.home = self.folder + "/scenes/a"
+        self.home, self.state = self.folder + "/scenes/a", self.folder + "/x.state"
         builds = {}
         for side in ("main", "branch"):
             exe = "%s/bin-%s/rust-dos.exe" % (self.folder, side)
@@ -479,7 +480,7 @@ class Runs(unittest.TestCase):
                                   side_effect=[2.0 * i for i in range(1, 40)]) as busy, \
                 mock.patch.object(t.time, "perf_counter",
                                   side_effect=[3.0 * i for i in range(1, 40)]) as wall:
-            out = t.time_scene(EMULATOR, server, scene(), "x.state", self.folder, timed)
+            out = t.time_scene(EMULATOR, server, scene(), self.state, self.folder, timed)
         os.remove(self.folder + "/end.png")
         return out, (cpu.called, busy.called, wall.called)
 
@@ -495,7 +496,7 @@ class Runs(unittest.TestCase):
                     mock.patch.object(t, "busy_s" if name == "cpu_s" else "cpu_s",
                                       return_value=1.0), \
                     self.assertRaisesRegex(t.Stop, "no processor times"):
-                t.time_scene(EMULATOR, FakeServer(), scene(), "x", self.folder, False)
+                t.time_scene(EMULATOR, FakeServer(), scene(), self.state, self.folder, False)
         with mock.patch.object(FakeServer, "frame", {}), \
                 self.assertRaisesRegex(t.Stop, "frame.cpu_use"):
             self.timed(FakeServer(), False)
@@ -527,7 +528,8 @@ class Runs(unittest.TestCase):
             with self.assertRaisesRegex(t.Stop, "other cycles|not as the scene says"), \
                     mock.patch.object(t, "cpu_s", return_value=1.0), \
                     mock.patch.object(t, "busy_s", return_value=1.0):
-                t.time_scene(EMULATOR, FakeServer(**changed), scene(), "x", self.folder, False)
+                t.time_scene(EMULATOR, FakeServer(**changed), scene(), self.state, self.folder,
+                             False)
 
     def save(self, server):
         if os.path.exists(self.folder + "/saved.png"):
@@ -656,11 +658,12 @@ class Runs(unittest.TestCase):
                 t.one_run(self.folder + "/out/s", "run", "a", "main", "02-main")
         self.assertFalse(os.path.exists(self.folder + "/out/s/01-main"))
 
-    def test_a_state_and_its_overlays_are_kept_and_each_run_loads_a_fresh_copy(self):
+    def test_a_state_keeps_its_overlays_and_a_load_puts_them_in_the_live_folder(self):
         """A state saved since #2597 has its drives' overlays beside it
-        (scene.C.overlay). prepare keeps them with the state, and every
-        timed run loads a copy of both from its live folder, so what the
-        run writes there never reaches the scene's state."""
+        (scene.C.overlay). prepare keeps them with the state. A timed run
+        loads the state where it is, and names a folder in its live folder
+        for each overlay, so that the load doesn't put it in the system's
+        temporary folder and the run's kept folder shows what it wrote."""
         shutil.rmtree(self.home + "/states/branch")
         os.mkdir(self.folder + "/out/s")
 
@@ -673,8 +676,7 @@ class Runs(unittest.TestCase):
         loaded = []
 
         def timed(p, server, s, state, home, timing):
-            loaded.append((state, self.read(home + "/scene.C.overlay/WINDOWS/SYSTEM.DAT")))
-            self.write(home + "/scene.C.overlay/WINDOWS/SYSTEM.DAT", b"written by the run")
+            loaded.append(t.load_request(state, home))
             return {"work": {}}
 
         for kind, side in (("prepare", "branch"), ("trial", "branch"), ("run", "branch")):
@@ -688,21 +690,34 @@ class Runs(unittest.TestCase):
         made = self.home + "/states/branch"
         self.assertEqual(t.state_overlays(made), ["scene.C.overlay"])
         self.assertEqual(self.read(made + "/scene.C.overlay/WINDOWS/SYSTEM.DAT"), b"saved")
-        live = "%s/live/a/scene.state" % self.folder
-        self.assertEqual(loaded, [(live, b"saved"), (live, b"saved")])
-        # What the runs wrote is in their kept folders, not in the state's.
-        self.assertEqual(self.read(self.folder + "/out/s/run/scene.C.overlay/WINDOWS/SYSTEM.DAT"),
-                         b"written by the run")
-        # A state without overlays (from before #2597) is loaded where it is.
+        live = "%s/live/a" % self.folder
+        want = {"path": (made + "/scene.state").replace("/", "\\"),
+                "overlays": {"C": (live + "/loaded-C").replace("/", "\\")}}
+        self.assertEqual(loaded, [want, want])
+        # A state without overlays (from before #2597) names none.
         loaded.clear()
         p = mock.Mock(pid=77)
         p.poll.side_effect = [None, None]
         with mock.patch.object(t.subprocess, "Popen", return_value=p), \
                 mock.patch.object(t, "wait_port", return_value=1), \
-                mock.patch.object(t, "time_scene", lambda p, sv, s, state, h, x:
-                                  loaded.append(state) or {"work": {}}):
+                mock.patch.object(t, "time_scene", timed):
             t.one_run(self.folder + "/out/s", "run", "a", "main", "old")
-        self.assertEqual(loaded, [self.home + "/states/main/scene.state"])
+        self.assertEqual(loaded, [{"path": (self.home + "/states/main/scene.state")
+                                   .replace("/", "\\")}])
+
+    def test_live_and_out_on_two_drives_stop_it(self):
+        real = os.stat
+
+        def stat(path, *a, **k):
+            st = real(path, *a, **k)
+            if str(path).replace("\\", "/").endswith("/out"):
+                return types.SimpleNamespace(st_dev=st.st_dev + 1)
+            return st
+
+        with mock.patch.object(t.os, "stat", stat), \
+                self.assertRaisesRegex(t.Stop, "one drive"):
+            t.session("trial", "p", ["a"])
+        self.assertEqual(os.listdir(self.folder + "/out"), [])
 
     def test_a_save_takes_the_plans_cycles_and_a_timed_run_the_scenes(self):
         self.write(self.home + "/plan.json", json.dumps(plan(cycles=100000)).encode())
@@ -731,7 +746,7 @@ class Runs(unittest.TestCase):
         server = mock.Mock(wraps=FakeServer())
         with mock.patch.object(t, "cpu_s", return_value=1.0), \
                 mock.patch.object(t, "busy_s", return_value=1.0):
-            t.time_scene(EMULATOR, server, scene(), "x.state", self.folder, False)
+            t.time_scene(EMULATOR, server, scene(), self.state, self.folder, False)
         sent = [c.args for c in server.json.call_args_list]
         self.assertEqual(sent[1:4:2], [sent[1], ("POST", "/api/speed", {"cycles": "150000"})])
         self.assertEqual(sent[1][1], "/api/state/load")

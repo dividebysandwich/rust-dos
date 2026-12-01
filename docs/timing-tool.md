@@ -31,7 +31,9 @@ folders in it:
 `RUST_DOS_TIMING_LIVE` and `RUST_DOS_TIMING_OUT`) put one of them
 elsewhere. An option comes before the step's name and wins over its
 variable. The three folders have to exist, and the tool makes none of
-them. A session records them, and its jobs use the recorded ones.
+them. `live/` and `out/` have to be on one drive, since a run's folder is
+renamed from one to the other. A session records them, and its jobs use
+the recorded ones.
 
 ## A scene's folder
 
@@ -51,7 +53,7 @@ a digit. Each session needs a new name.
 - `seed/`: the starting files, such as `seed/overlay/` (it can be
   empty). It is copied to the run's live folder before each run. Don't
   name anything in it `run.conf`, `run.log`, `stdout.txt`, `saved.png`,
-  `end.png`, `scene.state` or `scene.*.overlay`.
+  `end.png`, `scene.state`, `scene.*.overlay` or `loaded-*`.
 
 In both `.conf` files, every writable drive uses `{live}/overlay`, and
 `{live}` becomes the run's folder, `live/SCENE`. Game folders and disc
@@ -60,10 +62,12 @@ images are only read. A scene has no links or junctions.
 `prepare` adds `states/SIDE/` for each build: the state, the seed as the
 run left it, the drives' overlays that the state keeps beside it
 (`scene.C.overlay`, in states saved since #2597), the stops it reached
-and the inputs it was made from. `pin` adds `pins.json`. A timed run
-writes to those overlays, so each run loads a fresh copy of the state
-and its overlays from its live folder, and the scene's copies don't
-change.
+and the inputs it was made from. `pin` adds `pins.json`. A load checks
+each overlay's copy against the state's record and copies it into a
+folder that the drive then writes to. A trial or a timed run names that
+folder in its live folder (`loaded-C`), so the scene's copies don't
+change, the run's folder in `out/` keeps what it wrote, and nothing is
+left in the system's temporary folder when the run's emulator is ended.
 
 ### scene.json
 
@@ -205,7 +209,8 @@ done
 
 `--quiet-flag FILE` or `RUST_DOS_QUIET_FLAG` names it. A `run` session
 creates it before its settle time and, if the file still holds what it
-wrote, removes it at its end, even after a stop. When the file is there already, someone else opened the window,
-such as a coordinator around several sessions, and the session leaves it
-as it is. `session.json` records the flag's path and whether the session
-made it. Without the option or the variable, there is no flag.
+wrote, removes it at its end, even after a stop. When the file is there
+already, someone else opened the window, such as a coordinator around
+several sessions, and the session leaves it as it is. `session.json`
+records the flag's path and whether the session made it. Without the
+option or the variable, there is no flag.

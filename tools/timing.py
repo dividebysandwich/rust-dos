@@ -539,7 +539,8 @@ def check_setup(s, status, stats):
 
 
 def check_load(s, reply):
-    if reply.get("differences") != s["differences"] or reply.get("warnings") \
+    # A load that found no differences leaves the field out.
+    if reply.get("differences", []) != s["differences"] or reply.get("warnings") \
             or reply.get("missing"):
         raise Stop("the load's answer isn't the expected one: %s" % json.dumps(
             {k: reply.get(k) for k in ("differences", "warnings", "missing")}))
@@ -617,8 +618,7 @@ def time_scene(p, server, s, state, home, timed):
     and frame.cpu_use, throws the values away and reads no host clock.
     Both record the other processes in the window."""
     server.json("POST", "/api/control/pause", {})
-    check_load(s, server.json("POST", "/api/state/load", {"path": state.replace("/", "\\")},
-                              limit=660))
+    check_load(s, server.json("POST", "/api/state/load", load_request(state, home), limit=660))
     t0 = field(server.json("GET", "/api/status"), "activity.emulated_ns") / 1e6
     if server.json("POST", "/api/speed", {"cycles": str(s["cycles"])}).get("cycles") \
             != str(s["cycles"]):
@@ -681,6 +681,20 @@ def state_overlays(folder):
                   if f.startswith("scene.") and f.endswith(".overlay"))
 
 
+def load_request(state, home):
+    """The body of the load of `state` in the run whose folder is `home`.
+    A load never writes the copies of overlays beside the state: it puts
+    each in a folder and mounts the drive with that. Without `overlays`
+    that folder is in the system's temporary folder, which a killed
+    emulator leaves behind, so each one goes in the run's folder
+    (`loaded-C`), and the run's kept folder shows what it wrote."""
+    body = {"path": state.replace("/", "\\")}
+    letters = [f.split(".")[1] for f in state_overlays(os.path.dirname(state))]
+    if letters:
+        body["overlays"] = {x: ("%s/loaded-%s" % (home, x)).replace("/", "\\") for x in letters}
+    return body
+
+
 def one_run(folder, kind, name, side, label):
     """One emulator. After an error it's ended, and nothing is moved."""
     s, build = scene_of(name), {"control": "main"}.get(side, side)
@@ -698,16 +712,9 @@ def one_run(folder, kind, name, side, label):
     shutil.copytree(seed, home)
     if contents(home) != want:
         raise Stop("the new overlay isn't the pinned one")
+    # The load reads the state and its overlays' copies where they are, and
+    # puts the overlays in the live folder (load_request).
     state = made + "/scene.state"
-    kept_overlays = [] if saving else state_overlays(made)
-    if kept_overlays:
-        # A run writes to the state's drive overlays, so each run loads a
-        # fresh copy of the state and its overlays from inside its live
-        # folder, and the scene's copies stay as they were.
-        shutil.copy2(state, home + "/scene.state")
-        for f in kept_overlays:
-            shutil.copytree("%s/%s" % (made, f), "%s/%s" % (home, f))
-        state = home + "/scene.state"
     with open("%s/%s.conf" % (home_of(name), "save" if saving else "time"), "rb") as f:
         save_new(home + "/run.conf", f.read().replace(b"{live}", home.encode()))
     env = environment(s, exe, saving)
@@ -781,9 +788,13 @@ def job(folder, index):
 def hold(folder, index, kind, j, limit_s):
     """One job under the lock. Any exit code but 0 is a Stop."""
     save_new("%s/job-%02d.json" % (folder, index), j)
+    # A venv's python.exe on Windows is a launcher that starts the base
+    # interpreter as its child, which would stand between the job and the
+    # lock in job()'s check. The job imports only the standard library.
+    python = getattr(sys, "_base_executable", None) or sys.executable
     args = ["rust-dos-lock", "exclusive" if kind == "run" else "shared",
             "--name", os.path.basename(folder), "--wait", str(LOCK_WAIT), "--",
-            sys.executable, "-I", "-B", "-X", "utf8", SELF, "job", folder, str(index)]
+            python, "-I", "-B", "-X", "utf8", SELF, "job", folder, str(index)]
     with open("%s/job-%02d.out" % (folder, index), "xb") as out:
         try:
             code = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=out, stderr=out,
@@ -824,6 +835,9 @@ def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE,
     for d in DIRS.values():
         if not os.path.isdir(d):
             raise Stop("no folder %s" % d)
+    # A run's folder is renamed from live to out, which can't cross drives.
+    if os.stat(DIRS["live"]).st_dev != os.stat(DIRS["out"]).st_dev:
+        raise Stop("the live and out folders have to be on one drive")
     if os.path.lexists(folder) or os.listdir(plain(DIRS["live"])) \
             or len(set(scenes)) != len(scenes) or not scenes:
         raise Stop("that session exists, something is in %s, or the scenes are wrong"
@@ -837,9 +851,9 @@ def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE,
         base_inputs(scene) if kind == "prepare" else check_pins(scene)
     own = chain(processes(), os.getpid())
     os.mkdir(folder)
-    timed = kind == "run"
-    flagged = raise_flag(flag, folder) if timed else False
+    timed, flagged = kind == "run", False
     try:
+        flagged = raise_flag(flag, folder) if timed else False
         save_new(folder + "/session.json", {
             "kind": kind, "scenes": scenes, "script": sha(SELF), "driver": key(own[0]),
             "dirs": DIRS, "at": time.strftime("%Y-%m-%d %H:%M:%S"),
