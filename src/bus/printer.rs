@@ -4,6 +4,8 @@
 
 use super::Bus;
 use crate::lpt_dac::{CONTROL, DATA, LPT1, STATUS};
+use crate::printer::page::Picture;
+use crate::printer::spool::Spool;
 use crate::printer::{Printer, PrinterSettings};
 
 /// Parallel port I/O takes an ISA bus cycle.
@@ -11,9 +13,9 @@ const LPT_NS: u64 = 1000;
 
 impl Bus {
     /// Put the `[printer]` settings in place: a job printing ends, and the
-    /// printer starts anew with them. Its files go where `docpath` says,
-    /// or else in `printer_dir` if the front end has one, or else in the
-    /// capture folder.
+    /// printer starts anew with them, as does the built-in Windows'.
+    /// Their files go where `docpath` says, or else in `printer_dir` if
+    /// the front end has one, or else in the capture folder.
     pub fn configure_printer(&mut self, settings: &PrinterSettings, capture_dir: &std::path::Path) {
         let mut settings = settings.clone();
         if settings.docpath.as_os_str().is_empty() {
@@ -23,6 +25,11 @@ impl Bus {
             return;
         }
         self.printer_settings = settings;
+        // The built-in Windows' printer takes the new settings from its
+        // next page on.
+        if let Some(mut old) = self.spool.take() {
+            self.spool_done(&mut old);
+        }
         self.place_printer();
     }
 
@@ -112,11 +119,53 @@ impl Bus {
     /// for, and log what the printer has to say.
     pub(crate) fn printer_poll(&mut self) {
         let now = self.clock.now_ticks();
-        let Some(p) = &mut self.printer else { return };
-        p.poll(now);
-        for line in p.take_log() {
+        let mut lines = Vec::new();
+        if let Some(p) = &mut self.printer {
+            p.poll(now);
+            lines.extend(p.take_log());
+        }
+        if let Some(s) = &mut self.spool {
+            s.poll();
+            lines.extend(s.take_log());
+        }
+        for line in lines {
             self.log_string(&line);
         }
+    }
+
+    /// Whether the built-in Windows has a printer: the settings want one.
+    /// It doesn't need LPT1, which only its port name is of.
+    pub fn windows_printer(&self) -> bool {
+        self.printer_settings.present() && !cfg!(target_arch = "wasm32")
+    }
+
+    /// A page the built-in Windows printed, of the document `name`.
+    pub fn print_page(&mut self, name: &str, picture: Picture) {
+        if !self.windows_printer() {
+            return;
+        }
+        let settings = &self.printer_settings;
+        let spool = self.spool.get_or_insert_with(|| Spool::new(settings));
+        spool.page(name, picture);
+        for line in spool.take_log() {
+            self.log_string(&line);
+        }
+    }
+
+    /// The built-in Windows' print job ends.
+    pub fn print_job_ended(&mut self) {
+        if let Some(s) = &mut self.spool {
+            s.end_job();
+        }
+    }
+
+    /// Wait until the pages the built-in Windows printed are written (for
+    /// tests).
+    pub fn print_sync(&mut self) {
+        if let Some(s) = &mut self.spool {
+            s.sync();
+        }
+        self.printer_poll();
     }
 
     /// Eject the page and end the print job (the user's eject key).
@@ -130,16 +179,30 @@ impl Bus {
 
     /// What the printer has to tell the user since the last call.
     pub fn printer_notices(&mut self) -> Vec<String> {
-        self.printer.as_mut().map(Printer::take_notices).unwrap_or_default()
+        let mut notices = self.printer.as_mut().map(Printer::take_notices).unwrap_or_default();
+        notices.extend(self.spool.as_mut().map(Spool::take_notices).unwrap_or_default());
+        notices
     }
 
     /// The machine goes away: the job printing is finished and written.
     /// Returns what became of it.
     pub fn finish_printing(&mut self) -> Vec<String> {
-        match self.printer.take() {
+        let mut notices = match self.printer.take() {
             Some(mut p) => self.printer_done(&mut p),
             None => Vec::new(),
+        };
+        if let Some(mut s) = self.spool.take() {
+            notices.extend(self.spool_done(&mut s));
         }
+        notices
+    }
+
+    fn spool_done(&mut self, s: &mut Spool) -> Vec<String> {
+        let notices = s.finish();
+        for line in s.take_log() {
+            self.log_string(&line);
+        }
+        notices
     }
 
     fn printer_done(&mut self, p: &mut Printer) -> Vec<String> {

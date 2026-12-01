@@ -14,6 +14,7 @@ pub mod profile;
 pub mod server;
 pub mod trace;
 pub mod win32;
+pub mod win9x;
 
 mod dispatch;
 mod events;
@@ -383,6 +384,11 @@ pub enum Cmd {
     Exceptions,
     /// The built-in Windows's processes, modules, threads and handles.
     Win32,
+    /// A booted Windows 95 or 98's processes and their modules.
+    Win9x,
+    /// The module of a booted Windows 9x process (the current one when
+    /// `process` is None) that holds a linear address.
+    Win9xResolve { addr: String, process: Option<String> },
     /// Set the level of the log's trace of its calls (`win32_trace`).
     Win32Trace(rust_dos::config::Win32Trace),
     /// DirectDraw's display mode and surfaces.
@@ -410,6 +416,8 @@ pub enum Cmd {
         label: Option<String>,
         read_only: bool,
         images: Vec<String>,
+        /// The folder for the drive's changes (`-overlay DIR`).
+        overlay: Option<String>,
     },
     Unmount { drive: String },
     SwapImages,
@@ -424,9 +432,17 @@ pub enum Cmd {
     /// A `check_files` save records the files on the writable drives,
     /// and a `check_files` load compares them (savestate/media.rs).
     /// A load's `folders` takes the state's folder drives it names (by
-    /// number, 2 for C:) as mounted from those host folders instead.
+    /// number, 2 for C:) as mounted from those host folders instead, and
+    /// its `overlays` puts their overlays in those folders
+    /// (savestate/overlays.rs).
     SaveState { path: String, strict_match: bool, check_files: bool },
-    LoadState { path: String, strict_match: bool, check_files: bool, folders: Vec<(u8, String)> },
+    LoadState {
+        path: String,
+        strict_match: bool,
+        check_files: bool,
+        folders: Vec<(u8, String)>,
+        overlays: Vec<(u8, String)>,
+    },
     /// Change the CPU speed (`cycles`) as the settings window does, which
     /// the front end does (`next_speed_request`).
     Speed { cycles: String },
@@ -457,6 +473,9 @@ pub struct StateRequest {
     /// A load's folder drives to take as mounted from other host folders
     /// (see `Cmd::LoadState`).
     pub folders: Vec<(u8, PathBuf)>,
+    /// A load's drives whose overlays go in these folders (see
+    /// `Cmd::LoadState`).
+    pub overlays: Vec<(u8, PathBuf)>,
     ctx: Ctx,
     if_state: Option<u64>,
     reply: oneshot::Sender<Answer>,
@@ -780,6 +799,11 @@ pub struct DebugHub {
     /// process that ends go with it.
     lin_kept: bool,
     seen_processes_ended: u64,
+    /// The linear addresses of the breakpoints kept for a process of a
+    /// booted Windows 9x (`Spot::Process`), as the last batch began, and
+    /// where its KERNEL32 keeps what tells which process is current.
+    process_lins: Vec<u32>,
+    win9x: Option<win9x::Kernel>,
     /// Pause at the entry point of every program DOS starts, and after
     /// every program ends; `start_once` pauses at the next one's only.
     break_program_start: bool,
@@ -933,6 +957,8 @@ impl DebugHub {
             watchpoints: Vec::new(),
             watch_hit: None,
             lin_kept: false,
+            process_lins: Vec::new(),
+            win9x: None,
             seen_processes_ended: 0,
             break_program_start: false,
             break_program_exit: false,

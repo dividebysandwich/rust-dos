@@ -68,6 +68,9 @@ impl DebugHub {
                 if let Some(folders) = value.get("folders") {
                     fields["folders"] = folders.clone();
                 }
+                if let Some(overlays) = value.get("overlays") {
+                    fields["overlays"] = overlays.clone();
+                }
                 self.record(cpu, Kind::StateLoaded, fields);
                 // The loaded machine's processes, before a stop lists
                 // what is kept.

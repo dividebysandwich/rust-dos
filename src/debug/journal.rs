@@ -36,6 +36,7 @@ pub const FEATURES: &[&str] = &[
     "strict_match",
     "check_files",
     "load_folders",
+    "state_overlays",
     "until_ms",
     "write_expect",
     "trace_cursor",
@@ -52,6 +53,9 @@ pub const FEATURES: &[&str] = &[
     // Input events that wait for the machine (`wait_address`, `wait_text`,
     // `wait_mode`, `wait_frame`, `wait_poll`), and /api/frame/hash.
     "input_waits",
+    // /api/win9x, /api/win9x/resolve and breakpoints of a booted Windows
+    // 9x's processes (`lin:ADDR@ID`).
+    "win9x",
 ];
 
 macro_rules! kinds {
