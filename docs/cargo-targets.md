@@ -1,11 +1,11 @@
 # Target directories that several worktrees use
 
 The reasons for the rules about target directories and `-j`, a tool
-that makes two of the checks on cargo's output, and the check to make
-before a build starts beside others. The other rules are in
-[AGENTS.md](../AGENTS.md), "Several agents on one machine". Apart from
-the check before a build starts, this page adds no rule and replaces
-none.
+that hands out reusable target directories, a tool that makes two of
+the checks on cargo's output, and the check to make before a build
+starts beside others. The other rules are in [AGENTS.md](../AGENTS.md),
+"Several agents on one machine". Apart from the check before a build
+starts, this page adds no rule and replaces none.
 
 ## Separate and reused directories
 
@@ -18,6 +18,47 @@ another worktree, after AGENTS.md's touch, compiles only the workspace's
 crates again. A compiler cache such as sccache doesn't do this across
 directories: its cache keys include the target directory's path, so a
 new directory gets no hits.
+
+## Target slots
+
+`tools/cargo-slot.sh` keeps a fixed set of reused target directories
+(slots) and gives each to one task at a time:
+
+```sh
+dir=$(sh tools/cargo-slot.sh claim issue-123)   # prints the slot
+CARGO_TARGET_DIR=$dir cargo build -v
+sh tools/cargo-slot.sh release "$dir" issue-123
+sh tools/cargo-slot.sh list
+```
+
+A claim takes a fast slot (SSD) that exists, else creates the next one
+while its drive has 20 GB free, else takes a slow slot (HDD). The claim
+is a directory next to the slot, made with `mkdir`, with the task's
+name and the claim time in it. `release` removes it and keeps the
+slot's files. With the task's name, it removes the claim only while
+that task holds it. `list` shows each slot, who holds it, since when,
+and when it was last written.
+
+A task that ends without `release` keeps its slot. Such claims once
+held every fast slot for one to three days, and new builds went to the
+slow drive. So when no fast slot is free, a claim first takes over the
+fast slot with the oldest claim among those whose claim and last write
+are both older than 8 hours. The last write is the newest modification
+time in the slot and two levels below it (the profile directories and
+their `deps` and `.fingerprint`), which every build changes, so a task
+that builds now and then keeps its slot. The takeover goes in the
+slot's owner file and in a log. A task that comes back to a slot taken
+from it finds another worktree's crates there, which the touch and the
+checks below catch.
+
+The defaults are this machine's: `C:/cargo-targets/rust-dos-slot1` to
+`slot6` fast, `D:/cargo-targets/rust-dos-slot4` to `slot6` slow, and the
+log in `D:/cargo-targets/cargo-slot.log`. Another machine sets them in
+`CARGO_SLOT_FAST` and `CARGO_SLOT_SLOW` (paths separated by spaces) and
+`CARGO_SLOT_LOG`. `CARGO_SLOT_STALE_HOURS` and `CARGO_SLOT_MIN_FREE_GB`
+change the two limits. The script needs GNU `find`, `date` and `df`,
+which Git Bash and Linux have. `bash tools/cargo-slot-test.sh` tests it
+in slots of its own.
 
 ## Why the files are touched
 
