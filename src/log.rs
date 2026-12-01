@@ -11,8 +11,9 @@
 //! one file with its lines in the order they came.
 //!
 //! A thread of its own writes the file. The emulation thread only queues
-//! the lines and, once a frame, asks for them to be written, so a write
-//! that waits for a slow or busy disk doesn't stop the machine (#2633).
+//! the lines and asks for them to be written, once a frame and whenever
+//! 8 KB of them wait, so a write that waits for a slow or busy disk
+//! doesn't stop the machine (#2633).
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
@@ -34,6 +35,12 @@ pub const MAX_BYTES: u64 = 64 << 20;
 /// disk that holds the writer up for long doesn't make the queue grow
 /// without end.
 const QUEUE_LIMIT: usize = 1 << 20;
+
+/// The bytes of queued lines that wake the writer before the frame's
+/// flush: as many as a buffered file held before it wrote them, so a run
+/// that hangs within a frame keeps no more of its lines from the file.
+/// Without the writer, the lines are written at once at this size.
+const WAKE_BYTES: usize = 8 << 10;
 
 /// The name of the thread that writes the file.
 const WRITER: &str = "log writer";
@@ -132,18 +139,30 @@ impl LogFile {
         })
     }
 
-    /// Queue `line`. It is written when the log is next flushed, or
-    /// at once, waiting for the disk, when the queue is full.
+    /// Queue `line`. It is written when the log is next flushed, or by
+    /// the writer once `WAKE_BYTES` are queued, or at once, waiting for
+    /// the disk, when the queue is full.
     pub fn write_line(&mut self, line: &str) {
-        let full = {
-            let mut queue = lock(&self.shared.queue);
-            queue.bytes += line.len() + 1;
-            queue.lines.push(line.to_string());
-            queue.bytes >= QUEUE_LIMIT
-        };
-        if full {
+        let threaded = self.writer_runs();
+        let mut queue = lock(&self.shared.queue);
+        queue.bytes += line.len() + 1;
+        queue.lines.push(line.to_string());
+        let full = if threaded { QUEUE_LIMIT } else { WAKE_BYTES };
+        if queue.bytes >= full {
+            drop(queue);
             self.flush();
+        } else if threaded && queue.bytes >= WAKE_BYTES && !queue.write {
+            queue.write = true;
+            self.shared.wake.notify_one();
         }
+    }
+
+    /// Whether the writer thread runs: it may have failed to start, or
+    /// ended in a panic, and then the lines are written here.
+    fn writer_runs(&self) -> bool {
+        self.writer
+            .as_ref()
+            .is_some_and(|writer| !writer.is_finished())
     }
 
     /// Write the queued lines to the file and wait until it has them:
@@ -155,7 +174,7 @@ impl LogFile {
     /// Have the writer write the queued lines, without waiting for it:
     /// the emulation thread's flush, once a frame.
     pub fn flush_soon(&mut self) {
-        if self.writer.is_none() {
+        if !self.writer_runs() {
             self.flush();
             return;
         }
@@ -228,7 +247,9 @@ impl Shared {
     /// thread or by the writer, whose write may wait for the disk. So
     /// this waits for the file a moment at most, and not at all on the
     /// writer's own thread, and leaves the log as it is when it can't
-    /// have it.
+    /// have it. A queue it can't have, held by a thread that crashed
+    /// while it queued a line, keeps its lines, and the crash's line is
+    /// written without them.
     fn write_crash(&self, line: &str) {
         const CRASH_WAIT: Duration = Duration::from_secs(2);
         let on_writer = std::thread::current().name() == Some(WRITER);
@@ -240,13 +261,12 @@ impl Shared {
         let Some(mut file) = try_lock_for(&self.file, wait) else {
             return;
         };
-        let Some(mut queue) = try_lock_for(&self.queue, wait) else {
-            return;
-        };
-        let lines = take(&mut queue);
-        drop(queue);
-        for line in &lines {
-            file.write_line(line);
+        if let Some(mut queue) = try_lock_for(&self.queue, wait) {
+            let lines = take(&mut queue);
+            drop(queue);
+            for line in &lines {
+                file.write_line(line);
+            }
         }
         file.write_line(line);
         file.flush();
@@ -497,6 +517,27 @@ mod tests {
         assert!(text.ends_with("line\n[DOS] the next frame's\n"), "{text}");
         drop(log);
         fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_buffers_worth_of_lines_is_written_before_the_frames_flush() {
+        let path = temp_path("wake");
+        let mut log = LogFile::create(&path).unwrap();
+        // Twice `WAKE_BYTES` of lines, in a frame that hangs before its
+        // flush.
+        let line = format!("[W32] {}", "x".repeat(63));
+        for _ in 0..2 * WAKE_BYTES / 64 {
+            log.write_line(&line);
+        }
+        let start = Instant::now();
+        let mut len = 0;
+        while len < WAKE_BYTES as u64 && start.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(10));
+            len = fs::metadata(&path).unwrap().len();
+        }
+        drop(log);
+        fs::remove_file(&path).unwrap();
+        assert!(len >= WAKE_BYTES as u64, "{len} bytes written");
     }
 
     #[test]
