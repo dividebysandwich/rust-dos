@@ -405,9 +405,12 @@ def command_lines(procs):
 
 def parent_of(p, seen):
     """The parent of `p` among the processes `seen`, or None when it has
-    ended. A parent has to be older than its child."""
-    return next((q for q in seen.values() if q["pid"] == p["parent"]
-                 and 0 < q["start"] <= p["start"]), None)
+    ended. A parent has to be older than its child. `seen` can hold
+    processes that have ended, and Windows reuses their PIDs: of those
+    with the parent's PID, the parent is the last to start before the
+    child, as the others had ended when it started."""
+    return max((q for q in seen.values() if q["pid"] == p["parent"]
+                and 0 < q["start"] <= p["start"]), key=lambda q: q["start"], default=None)
 
 
 def disturbance(seen, first, used, allowed):
@@ -450,35 +453,36 @@ def settle(folder, seconds, other_cpu):
     when the other processes together use more than SETTLE_SHARE of
     `other_cpu` over it. Short commands, a loop's `sleep` and Windows'
     own small tasks pass. A disturbance starts the stretch again, and
-    with no quiet stretch in `seconds` + SETTLE_MORE the session stops,
-    naming the last disturbance with its parents' command lines."""
-    allowed, polls = SETTLE_SHARE * other_cpu * seconds, max(1, math.ceil(seconds / POLL))
-    left, found, record = math.ceil((seconds + SETTLE_MORE) / POLL), [], {
+    once no quiet stretch can end within `seconds` + SETTLE_MORE the
+    session stops, naming the last disturbance with its parents' command
+    lines."""
+    # The stretch and the deadline are host time, not a count of looks, as
+    # each look takes time of its own on top of POLL.
+    allowed, most, deadline = SETTLE_SHARE * other_cpu * seconds, seconds + SETTLE_MORE, None
+    found, record = [], {
         "seconds": seconds, "other_cpu_limit": SETTLE_SHARE * other_cpu,
-        "new_process_cpu_s": NEW_CPU, "most_s": seconds + SETTLE_MORE}
+        "new_process_cpu_s": NEW_CPU, "most_s": most}
     ever = {}  # every process seen, for the parents' command lines
     while True:
-        procs, busy = processes(), others_busy_s()
+        procs, busy, began = processes(), others_busy_s(), time.monotonic()
+        deadline = began + most if deadline is None else deadline
+        if began + seconds > deadline:
+            break  # a whole stretch no longer fits before the deadline
         seen, first = {key(p): p for p in procs}, {key(p): p["cpu"] for p in procs}
-        for n in range(polls):
-            if not left:
-                break
+        while True:
             time.sleep(POLL)
-            left -= 1
-            procs, used = processes(), others_busy_s() - busy
+            procs, used, now = processes(), others_busy_s() - busy, time.monotonic()
             seen.update((key(p), p) for p in procs)
             ever.update(seen)
             d = disturbance(seen, first, used, allowed)
             if d:
-                found.append(dict(d, after_s=round((n + 1) * POLL, 2)))
+                found.append(dict(d, after_s=round(now - began, 2)))
                 print("settle: %s: %s. Starting the %d s again."
                       % (d["why"], told(d), seconds), flush=True)
                 break
-        else:
-            save_new(folder + "/settle.json", dict(record, quiet=True, disturbances=found))
-            return found
-        if not left:
-            break
+            if now - began >= seconds:
+                save_new(folder + "/settle.json", dict(record, quiet=True, disturbances=found))
+                return found
     last = found[-1] if found else {"why": "no stretch ended", "processes": []}
     try:
         ups = [parent_of(ever[(p["pid"], p["start"])], ever) for p in last["processes"]]
@@ -489,7 +493,7 @@ def settle(folder, seconds, other_cpu):
     last["parent_command_lines"] = sorted({(k[0], v) for k, v in lines.items()})
     save_new(folder + "/settle.json", dict(record, quiet=False, disturbances=found))
     raise Stop("no quiet %d s in %d s. The last disturbance: %s: %s. Parents' command lines: %s"
-               % (seconds, seconds + SETTLE_MORE, last["why"], told(last),
+               % (seconds, most, last["why"], told(last),
                   "; ".join("%d: %s" % x for x in last["parent_command_lines"]) or "none"))
 
 
@@ -510,9 +514,9 @@ class Watch:
         self.last = set(now)
 
     def report(self):
-        def name_of(pid, before):
-            up = [p for p in self.seen.values() if p["pid"] == pid and p["start"] <= before]
-            return up[0]["name"] if up else None
+        def name_of(p):
+            up = parent_of(p, self.seen)
+            return up["name"] if up else None
 
         used, out = {}, {"started": [], "ended": [], "cpu": []}
         for k, p in self.seen.items():
@@ -520,7 +524,7 @@ class Watch:
                 continue
             used[k] = round(p["cpu"] - (self.first[k]["cpu"] if k in self.first else 0), 3)
             if k not in self.first:
-                out["started"].append([p["name"], p["pid"], name_of(p["parent"], p["start"]),
+                out["started"].append([p["name"], p["pid"], name_of(p),
                                        used[k]])
             if k not in self.last:
                 out["ended"].append([p["name"], p["pid"], used[k]])

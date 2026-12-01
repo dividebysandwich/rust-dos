@@ -1021,17 +1021,23 @@ class Processes(unittest.TestCase):
     def settle(self, folder, look, seconds=120, lines=None):
         """settle() on a made-up machine. `look(n)` gives the process list
         and the other processes' busy time (s) of the nth look; what
-        settle printed and returned, and the looks, are returned."""
-        n, out = [-1], io.StringIO()
+        settle printed and returned, and the looks, are returned. Only
+        the sleeps move the clock, which self.clock holds after it."""
+        n, out, self.clock = [-1], io.StringIO(), [1000.0]
 
         def procs():
             n[0] += 1
             return look(n[0])[0]
 
+        def sleep(s):
+            self.clock[0] += s
+
         with mock.patch.object(t, "processes", procs), \
                 mock.patch.object(t, "others_busy_s", lambda: look(n[0])[1]), \
                 mock.patch.object(t, "command_lines", lines or (lambda procs: {})) as cl, \
-                mock.patch.object(t.time, "sleep"), contextlib.redirect_stdout(out):
+                mock.patch.object(t.time, "sleep", sleep), \
+                mock.patch.object(t.time, "monotonic", lambda: self.clock[0]), \
+                contextlib.redirect_stdout(out):
             found = t.settle(folder, seconds, 0.5)
         return found, out.getvalue(), n[0] + 1, cl
 
@@ -1117,6 +1123,9 @@ class Processes(unittest.TestCase):
                     t.Stop, r"no quiet 120 s in 720 s.*node.exe \(\d+\) \(new\), started by "
                             r"bash.exe \(8\).*8: bash -c 'while"):
                 self.settle(folder, look, lines=lambda procs: line)
+            # It stops once a whole stretch can't end by the deadline,
+            # 720 s after the start, without waiting for it.
+            self.assertTrue(600 < self.clock[0] - 1000 <= 601, self.clock[0])
             record = t.read_json(folder + "/settle.json")
             self.assertIs(record["quiet"], False)
             self.assertGreater(len(record["disturbances"]), 100)
@@ -1133,6 +1142,23 @@ class Processes(unittest.TestCase):
         self.assertEqual(d["processes"], [])
         self.assertIn("no process is named", t.told(d))
         self.assertIsNone(t.disturbance({t.key(me): me}, {t.key(me): 0}, 29, 30))
+
+    def test_a_disturbance_names_the_parent_under_a_reused_pid(self):
+        """The processes seen in a stretch include ended ones whose PIDs
+        Windows gave again: of those, the parent is the one that started
+        last before the child. A parent that isn't seen has ended."""
+        old, bash = proc(8, "git.exe", start=DAY - 50), proc(8, "bash.exe", start=DAY - 9)
+        cargo = proc(30, "cargo.exe", parent=8, start=DAY + 1, cpu=2)
+        orphan = proc(31, "node.exe", parent=9, start=DAY + 1, cpu=1.5)
+        seen = {t.key(p): p for p in (old, bash, cargo, orphan)}
+        d = t.disturbance(seen, {t.key(old): 0, t.key(bash): 0}, 4, 30)
+        self.assertEqual([p["parent"] for p in d["processes"]], [["bash.exe", 8], [None, 9]])
+        self.assertIn("node.exe (31) (new), started by a process that has ended (9)",
+                      t.told(d))
+        watch = t.Watch(99)
+        watch.see([old])
+        watch.see([bash, cargo])
+        self.assertEqual(watch.report()["started"][1], ["cargo.exe", 30, "bash.exe", 2])
 
     @unittest.skipUnless(WINDOWS, "Windows' own call")
     def test_others_busy_s(self):

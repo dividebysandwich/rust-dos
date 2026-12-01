@@ -202,10 +202,10 @@ when:
 
 A process that starts and stays under 1 s doesn't disturb it, such as
 other agents' short commands, a poll loop's `sleep` and Windows' own
-small tasks (taskhostw, SoftLandingTask). Measured on Windows, `git
-status`, `node -e 1`, `bash -c 'sleep 1'`, `gh pr list` and a
-`pwsh` start took 0.02 to 0.2 s each. Under the default limit, a
-pair's window of 60 s allows the other processes 30 s, so a process
+small tasks (taskhostw, SoftLandingTask). Measured on Windows,
+`git status`, `node -e 1`, `bash -c 'sleep 1'`, `gh pr list` and a
+`pwsh` start took 0.02 to 0.2 s each. Under the default limit, a pair
+whose window takes 60 s allows the other processes 30 s, so a process
 under 1 s takes at most about 3 % of that. The half-limit sum leaves
 room for what a pair adds to the other processes' time, such as the
 sound and display work that the emulator causes: in the counted pairs
@@ -215,7 +215,7 @@ cores.
 A disturbance starts the 120 s again. The tool prints a line for each
 one with the processes it names: each one's name, process ID, parent
 (name and process ID) and processor time in the stretch. For the sum, it
-names the five that used the most. If no quiet stretch comes within
+names the five that used the most. Once no quiet stretch can end within
 10 minutes more than the settle time, the session stops before any pair,
 naming the last disturbance and its parents' command lines. The quiet
 flag stays up while the tool waits. `settle.json` in the session's
