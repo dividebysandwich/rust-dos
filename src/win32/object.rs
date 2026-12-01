@@ -142,6 +142,9 @@ pub struct Objects {
     /// The DOS file table entries of files whose objects went, which
     /// `close_files` closes.
     pub closed: Vec<u16>,
+    /// Whether an object went since the file mappings were last swept
+    /// (`kernel32::sweep_mappings`): it may have been a mapping's.
+    pub(crate) went: bool,
 }
 
 impl Objects {
@@ -189,6 +192,7 @@ impl Objects {
                     self.closed.push(sft);
                 }
                 *slot = None;
+                self.went = true;
             }
         }
     }
@@ -393,7 +397,7 @@ crate::state_fields!(FindEntry {
     short
 });
 crate::state_fields!(Object { kind, name, refs });
-crate::state_fields!(Objects { objects, closed });
+crate::state_fields!(Objects { objects, closed } skip { went });
 crate::state_fields!(Handles { handles });
 
 #[cfg(test)]

@@ -6395,6 +6395,17 @@ fn run_files_counted(
     files: &[(&str, Vec<u8>)],
     memory_mb: usize,
 ) -> (u8, String, rust_dos::win32::PagingCounts) {
+    let (cpu, counts) = run_files_machine(test, files, memory_mb);
+    (cpu.errorlevel, printed(&cpu), counts)
+}
+
+/// `run_files_counted`, with the machine the program ran on and the
+/// paging counts.
+fn run_files_machine(
+    test: &str,
+    files: &[(&str, Vec<u8>)],
+    memory_mb: usize,
+) -> (Box<Cpu>, rust_dos::win32::PagingCounts) {
     let mut cpu = Cpu::with_memory(scratch(test, files), memory_mb);
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
@@ -6415,7 +6426,7 @@ fn run_files_counted(
     }
     assert!(ended, "the program didn't end: {:?}", printed(&cpu));
     assert!(!cpu.bus.win32.active());
-    (cpu.errorlevel, printed(&cpu), counts)
+    (cpu, counts)
 }
 
 /// A program whose image is larger than the machine's memory: 24 MB of
@@ -6670,6 +6681,73 @@ fn a_read_write_mapping_writes_back_only_the_pages_it_read() {
     expected[0x1005] = 0x55;
     let written = fs::read(PathBuf::from("target/test_win32").join(test).join("RW.DAT")).unwrap();
     assert!(written == expected, "the file isn't the one expected");
+}
+
+/// A mapping is let go after the call that lets go of the last thing
+/// holding it, and the calls in between don't look for mappings to let
+/// go: the sweeps after calls run only after the close of its handle and
+/// the unmap of its view, the two calls that let something go while
+/// there were mappings. The calls made with a mapping end with the
+/// unmap, which let it go.
+#[test]
+fn a_mapping_is_let_go_after_the_call_that_releases_it_and_no_other() {
+    const GENERIC_READ: i32 = 0x8000_0000u32 as i32;
+    const OPEN_EXISTING: i32 = 3;
+    const PAGE_READONLY: i32 = 2;
+    const FILE_MAP_READ: i32 = 4;
+    const POLLS: u64 = 20;
+    let names: &[&str] = &[
+        "CreateFileA",
+        "CreateFileMappingA",
+        "MapViewOfFile",
+        "UnmapViewOfFile",
+        "CloseHandle",
+        "GetTickCount",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"RO.DAT ".to_vec();
+    data.resize(0x10, 0);
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        a.xor(ebx, ebx)?;
+        push_args(a, &[l.at(0) as i32, GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0])?;
+        a.call(f("CreateFileA"))?;
+        a.mov(edi, eax)?;
+        push_args(a, &[0, PAGE_READONLY, 0, 0, 0])?;
+        a.push(edi)?;
+        a.call(f("CreateFileMappingA"))?;
+        a.mov(ebp, eax)?;
+        push_args(a, &[FILE_MAP_READ, 0, 0, 0])?;
+        a.push(ebp)?;
+        a.call(f("MapViewOfFile"))?;
+        a.mov(esi, eax)?;
+        for _ in 0..POLLS {
+            a.call(f("GetTickCount"))?;
+        }
+        a.push(ebp)?;
+        a.call(f("CloseHandle"))?;
+        // The view still reads the file.
+        a.cmp(byte_ptr(esi + 0x1000), 2)?;
+        bit_if_equal(a, 0)?;
+        a.push(esi)?;
+        a.call(f("UnmapViewOfFile"))?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 1)?;
+        a.push(edi)?;
+        a.call(f("CloseHandle"))?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let file: Vec<u8> = (1..=2u8).flat_map(|b| [b; 0x1000]).collect();
+    let files = [("T.EXE", exe), ("RO.DAT", file)];
+    let (cpu, _) = run_files_machine("mapping_let_go", &files, 16);
+    let code = cpu.errorlevel;
+    assert_eq!(code, 3, "the checks that failed: {:02b} {}", !code & 3, printed(&cpu));
+    let counts = cpu.bus.win32.call_counts;
+    // CreateFileMappingA, MapViewOfFile, the polls, CloseHandle and
+    // UnmapViewOfFile.
+    assert_eq!(counts.with_mappings, POLLS + 4, "{counts:?}");
+    assert_eq!(counts.mapping_sweeps, 2, "{counts:?}");
 }
 
 /// The data file of the mapping tests that write every page: `pages`

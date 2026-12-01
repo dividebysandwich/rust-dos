@@ -1236,6 +1236,9 @@ impl Bus {
         // The system's time starts from the machine's clock again, which
         // isn't in the state (`kernel32::time::now`).
         self.win32.system_clock = None;
+        // The file mappings are swept after the next call, as the state
+        // doesn't say whether something let one go since the last sweep.
+        self.win32.mappings_due = true;
         // Each thread's time counts from the load, as the state doesn't
         // keep it (`thread::Times`).
         self.win32.times = Default::default();

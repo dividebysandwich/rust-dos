@@ -50,6 +50,9 @@ pub const FEATURES: &[&str] = &[
     "page_file",
     // `fps_cap` in /api/stats: what the frame rate cap did to the frames.
     "fps_cap_stats",
+    // `win32_calls` in /api/stats: the built-in Windows's calls and the
+    // work on their path.
+    "win32_call_stats",
     // /api/overrides: functions a client runs in the guest's place, calls
     // back into the guest, and PUT /api/registers/fpu.
     "overrides",
