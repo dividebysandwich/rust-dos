@@ -763,13 +763,14 @@ fn objects_load_from_a_programs_own_stream() {
     put(MIDI + midi.len() as u32, b"MORE");
     let exe = program(IMPORTS, &d, |a, l| {
         let mut fail = a.create_label();
-        let mut read = a.create_label();
-        let mut other = a.create_label();
-        let mut start = a.create_label();
-        a.jmp(start)?;
+        let mut got_read = a.create_label();
+        let mut got_other = a.create_label();
+        // A 32-bit program has no address relative to EIP, so each
+        // method's address comes from the call just before it, which
+        // pushes it.
+        a.call(got_read)?;
         // Read(this, pv, cb, pcbRead): at most what is left after the
         // position.
-        a.set_label(&mut read)?;
         a.push(esi)?;
         a.push(edi)?;
         a.mov(edx, dword_ptr(esp + 12))?;
@@ -796,17 +797,18 @@ fn objects_load_from_a_programs_own_stream() {
         a.pop(esi)?;
         a.xor(eax, eax)?;
         a.ret_1(16)?;
+        a.set_label(&mut got_read)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(VTABLE + ISTREAM_READ)), eax)?;
+        a.call(got_other)?;
         // DirectMusic calls no other method of the stream.
-        a.set_label(&mut other)?;
         a.push(99)?;
         a.call(l.import(EXIT))?;
-        a.set_label(&mut start)?;
-        a.lea(eax, ptr(other))?;
-        for i in 0..14 {
+        a.set_label(&mut got_other)?;
+        a.pop(eax)?;
+        for i in (0..14).filter(|&i| i * 4 != ISTREAM_READ) {
             a.mov(dword_ptr(l.at(VTABLE + i * 4)), eax)?;
         }
-        a.lea(eax, ptr(read))?;
-        a.mov(dword_ptr(l.at(VTABLE + ISTREAM_READ)), eax)?;
         a.mov(dword_ptr(l.at(STREAM_OBJECT)), l.at(VTABLE) as u32)?;
         a.mov(dword_ptr(l.at(STREAM_OBJECT + 8)), l.at(SGT) as u32)?;
         a.mov(dword_ptr(l.at(STREAM_OBJECT + 12)), sgt.len() as u32 + 4)?;
