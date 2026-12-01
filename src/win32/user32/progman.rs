@@ -11,9 +11,10 @@
 //! as it is posted, by the poster, whose window gets the reply in its
 //! queue. A 16-bit program's messages have Windows 3.1's lParam, the
 //! global handle and the atom or status in its two words; a 32-bit
-//! program's have Win32's, WM_DDE_ACK's and WM_DDE_DATA's two values in
-//! a global block (PackDDElParam). Their atoms are in the global atom
-//! table of their kind, Win16's or KERNEL32's, which are apart here.
+//! program's have PackDDElParam's (ddelparam.rs). The server runs in the
+//! client's process, so a block passes between them as it is. Their
+//! atoms are in the global atom table of their kind, Win16's or
+//! KERNEL32's, which are apart here.
 //! The other DDE messages (WM_DDE_POKE, WM_DDE_ADVISE and
 //! WM_DDE_UNADVISE) get a negative WM_DDE_ACK, and the topics Explorer
 //! has besides Program Manager's (the "Shell" and "AppProperties"
@@ -167,28 +168,39 @@ fn is_16bit(cpu: &mut Cpu, client: u32) -> bool {
     crate::win16::is_task(&cpu.bus.win32, tid)
 }
 
-/// The two values of a DDE message's lParam that has them in a global
-/// block for a 32-bit program, which the block is freed of.
-fn unpack(cpu: &mut Cpu, lp: u32) -> (u32, u32) {
-    let Some(values) = super::ddeml::unpacked(cpu, lp) else {
-        return (0, 0);
-    };
-    crate::win32::kernel32::global_free(cpu, lp);
-    values
+/// The two values of the lParam `lp` of `msg`, which a 32-bit client
+/// packed, and its entry dropped (FreeDDElParam): the server is in the
+/// client's process, so the client hasn't posted it.
+fn unpack(cpu: &mut Cpu, msg: u32, lp: u32) -> (u32, u32) {
+    super::ddelparam::take_values(cpu, msg, lp)
 }
 
 /// Post `msg` from the server to `client`, its lParam `lo` and `hi`
-/// as a 16-bit or a 32-bit program takes them.
-fn reply(cpu: &mut Cpu, server: u32, client: u32, msg: u32, lo: u32, hi: u32, sixteen: bool) {
-    let Some(tid) = user(cpu).window(client).map(|w| w.tid) else {
-        return;
+/// as a 16-bit or a 32-bit program takes them: false if it can't be
+/// packed, and isn't posted then, or there is no client.
+fn reply(
+    cpu: &mut Cpu,
+    server: u32,
+    client: u32,
+    msg: u32,
+    (lo, hi): (u32, u32),
+    sixteen: bool,
+) -> bool {
+    let Some((tid, pid)) = user(cpu).window(client).map(|w| (w.tid, w.pid)) else {
+        return false;
     };
     let lp = if sixteen || !matches!(msg, WM_DDE_ACK | WM_DDE_DATA) {
         (lo & 0xFFFF) | hi << 16
     } else {
-        super::ddeml::pack_dde_lparam(cpu, &[msg, lo, hi]).unwrap_or(0)
+        // An ACK that can't get an ID has lParam 0: status 0 and handle
+        // 0, never a success.
+        let lp = super::ddelparam::pack(cpu, msg, lo, hi);
+        if lp == 0 && msg == WM_DDE_DATA {
+            return false;
+        }
+        lp
     };
-    let msg = Msg {
+    let mut msg = Msg {
         hwnd: client,
         message: msg,
         wparam: server,
@@ -196,7 +208,9 @@ fn reply(cpu: &mut Cpu, server: u32, client: u32, msg: u32, lo: u32, hi: u32, si
         time: message::now_ms(cpu),
         ..Msg::default()
     };
+    super::ddelparam::posting(cpu, tid, pid, &mut msg);
     message::post(cpu, tid, msg);
+    true
 }
 
 /// The commands of an execute's global block `handle`, up to their
@@ -248,7 +262,7 @@ pub fn posted(cpu: &mut Cpu, hwnd: u32, msg: u32, client: u32, lp: u32) -> Optio
                 None => None,
             };
             let status = if done.is_some() { DDE_FACK } else { 0 };
-            reply(cpu, hwnd, client, WM_DDE_ACK, status, handle, sixteen);
+            reply(cpu, hwnd, client, WM_DDE_ACK, (status, handle), sixteen);
             match done {
                 Some(windows) => super::ddeml::open_windows(cpu, windows),
                 None => Some(1),
@@ -272,9 +286,19 @@ pub fn posted(cpu: &mut Cpu, hwnd: u32, msg: u32, client: u32, lp: u32) -> Optio
                 bytes.push(0);
                 block(cpu, &bytes, sixteen)
             });
-            match data {
-                Some(h) if h != 0 => reply(cpu, hwnd, client, WM_DDE_DATA, h, item, sixteen),
-                _ => reply(cpu, hwnd, client, WM_DDE_ACK, 0, item, sixteen),
+            // Data that can't be packed is freed, and the request fails.
+            let sent = match data {
+                Some(h) if h != 0 => {
+                    let sent = reply(cpu, hwnd, client, WM_DDE_DATA, (h, item), sixteen);
+                    if !sent {
+                        crate::win32::kernel32::global_free(cpu, h);
+                    }
+                    sent
+                }
+                _ => false,
+            };
+            if !sent {
+                reply(cpu, hwnd, client, WM_DDE_ACK, (0, item), sixteen);
             }
             Some(1)
         }
@@ -282,19 +306,19 @@ pub fn posted(cpu: &mut Cpu, hwnd: u32, msg: u32, client: u32, lp: u32) -> Optio
             let item = if sixteen || msg == WM_DDE_UNADVISE {
                 lp >> 16
             } else {
-                unpack(cpu, lp).1
+                unpack(cpu, msg, lp).1
             };
-            reply(cpu, hwnd, client, WM_DDE_ACK, 0, item, sixteen);
+            reply(cpu, hwnd, client, WM_DDE_ACK, (0, item), sixteen);
             Some(1)
         }
         WM_DDE_TERMINATE => {
-            reply(cpu, hwnd, client, WM_DDE_TERMINATE, 0, 0, sixteen);
+            reply(cpu, hwnd, client, WM_DDE_TERMINATE, (0, 0), sixteen);
             Some(1)
         }
         // A client's acknowledgement or data: the server asked for none.
         // A 32-bit client's packed lParam is the receiver's to free.
         WM_DDE_ACK | WM_DDE_DATA if !sixteen => {
-            unpack(cpu, lp);
+            unpack(cpu, msg, lp);
             Some(1)
         }
         _ => Some(1),
