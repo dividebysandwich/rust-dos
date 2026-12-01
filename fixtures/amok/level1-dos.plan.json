@@ -17,8 +17,8 @@
    "window": "none",
    "toadforce_gl": false,
    "renderer": [
-    "video.voodoo",
-    null
+    "video.adapter",
+    "svga"
    ],
    "audio_peak": true,
    "answers": {

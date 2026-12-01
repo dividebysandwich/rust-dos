@@ -26,6 +26,9 @@
      "video.name",
      "activity.flips",
      "audio.cd"
+    ],
+    "/api/stats": [
+     "dynrec.calls.dev"
     ]
    }
   }

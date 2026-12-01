@@ -237,7 +237,7 @@ the built-in DLLs.
 | | The game suite's CGA, EGA and VGA scenarios | blessed hashes | as above | yes |
 | VESA modes | Quake's software renderer, E4M1 at 1024x768 and E2M1 at 800x600, and Terminator: SkyNET, a start at 640x480 (#2346) | linear frame buffer at 1024x768, 800x600, 640x480 | `/api/status` `video`; `mapped_memory.device` | yes |
 | | Ascendancy, Perfect Assassin (#2095, #1287); Z in 640x400 | the bank window | `mapped_memory.video` | yes |
-| | Amok (DOS), `fixtures/amok/level1-dos.plan.json`, 150000 | VESA 110h (640x480, 15 bits) through the bank window, with no linear frame buffer, flipping pages by the VBE display start: 2882 flips by 82 s | `/api/status` `video.vbe`, `activity.flips` | yes |
+| | Amok (DOS), `fixtures/amok/level1-dos.plan.json`, 150000 | VESA 110h (640x480, 15 bits) through the bank window, with no linear frame buffer, flipping pages by the VBE display start: 2882 flips by 82 s (f4c8e5f1) | `/api/status` `video.vbe`, `activity.flips` | yes |
 | Voodoo Graphics and Voodoo2, the card's rasterizer | Redguard `ship-fight.plan.json`, 300000 (#2294, #2347) | the heaviest DOS Glide load: 2,946,909 triangles by 110 s on a Voodoo Graphics with two texture units, 52 to 58 fps at `cycles=max` (#2347) | `/api/status` `video.voodoo.triangles`; a probe build's counts of the variant or setup changed | yes |
 | | GLQuake through 3dfx's MiniGL on a Voodoo2, attract demo from power-on, 150000 (#2356) | 4,440,707 triangles to 70 s; the Voodoo2's two units | as above | yes |
 | | Leadfoot `glide-race.plan.json` on the Voodoo3 | 7,369,021 triangles to 168.65 s | as above | yes |
@@ -485,12 +485,13 @@ Doesn't reach:
 | | Waterworld, a fight in mission 1; Warlords II, turn 1 of a random game; The Jungle Book, level 1 | GUS | as above | yes |
 | | Dark Universe, the bridge | General MIDI | as above | yes |
 | | Elvira, `scripts\fix-1703\` (`sbtype=gb`) | the only CMS / Game Blaster scene | as above | yes |
+| CD audio through MSCDEX (DOS) | Amok (DOS) `fixtures/amok/level1-dos.plan.json`, 150000 | the disc's audio tracks: 4 plays by 82 s, F9's pause and the play after it included (f4c8e5f1) | `[MSCDEX] Play audio` lines; `/api/status` `audio.cd` | yes |
 | DirectSound | Omikron's name entry, 200000 (#1225) | | an audio capture of both builds | yes |
 | | Rage Rally | | as above | yes |
 | waveOut and MIDI (16-bit) | Battle Beast (MIDI output and waveIn, #1780). Civilization II (waveOut, #2339) | | `[W32]` `waveOut*` and `mci*` calls | yes |
 | CD music through MCI | MageSlayer `fixtures/mageslayer/demos.plan.json`, 200000 | 12 `mciSendCommandA` calls; track 2 plays in the Direct3D scene from 28 s (42aaf952) | `[W32]` `mciSendCommandA`; `/api/status` `audio.cd` has `"state":"playing"` | yes |
+| | Amok (Windows) `fixtures/amok/level1-win.plan.json`, 150000 | 14 `mciSendCommandA` calls by 70 s; track 2 in the intro, track 5 in level 1 (f4c8e5f1) | as above | yes |
 | ACM | Demolition Racer's WMA music through `msaud32.acm` on `installed-wma` (#2178) | Windows 98 SE's seven stock codecs listed before it | `[W32]` `acmFormatSuggest`, `OpenDriver`; `audio.peak` | yes |
-| CD audio | Amok, `fixtures/amok/level1-dos.plan.json` and `level1-win.plan.json`, 150000 | the disc's audio tracks: through MSCDEX under DOS (4 plays by 82 s, F9's pause and the play after it included), and through MCI's CD audio device on the built-in Windows (14 `mciSendCommandA` by 70 s) | `/api/status` `audio.cd`; `[MSCDEX] Play audio` and `[W32]` `mciSendCommandA` lines | yes |
 
 Doesn't reach: ACM, no program that works on main gets past
 `acmFormatSuggest` to a driver for a format the built-in codecs don't
@@ -575,8 +576,9 @@ above.
 - Enemy Infestation's credits (345 million `dev` calls), Adrenix's
   software driver (85 million), Biosys's lake (79 million) and Amok (71
   million) wrote the Voodoo3's memory from translated code on a main of
-  #1278's time. Amok's `level1-win` input made none by 70 s on main at
-  f4c8e5f1. The others' counts on current main aren't recorded.
+  #1278's time. Amok's `level1-win` scene makes none by 70 s on main at
+  f4c8e5f1 (its README). The others' counts on current main aren't
+  recorded.
 - Zanzarah: 12.5 million `dev` calls in a probe run of unknown build.
 - American McGee's Alice through OPENGL32 on the Voodoo3: 3.2 to 4.2
   million triangles in level 1; no plan yet.
@@ -642,7 +644,7 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | Game | Release and install | Machine | Scene | Cycles, start time |
 |---|---|---|---|---|
 | Adrenix (1998) | CD, `ADRENIXD.EXE` (the Direct3D build) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB | the menu to mission 1 on Veteran; no plan yet | 150000 |
-| Amok (1996) | CD; C: holds the `DIG.INI` of the disc's sound setup (Sound Blaster 16) | DOS, `cpu=pentium`, 16 MB (`dos.conf`); built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB (`voodoo3.conf`) | `level1-dos.plan.json`, `level1-win.plan.json`: the intro, a new game, a stretch of level 1 | 150000, 1996-12-01 12:00:00 |
+| Amok (1996) | CD; C: holds the `DIG.INI` of the disc's sound setup (Sound Blaster 16) | DOS, `svga`, `cpu=pentium`, 16 MB, SB16 (`dos.conf`); built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB (`voodoo3.conf`) | `level1-dos.plan.json`, `level1-win.plan.json`: the intro, a new game, a stretch of level 1 | 150000, 1996-12-01 12:00:00 |
 | Beetle Crazy Cup (2000) | CD, installed with its SETUP.EXE, VideoSetup 640x480x16 | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB, C: under an overlay | `urock-race.plan.json`: Escape through the intro, Game, Quick Race, the race at U-Rock from 84 s, shots to 90 s | 150000, 2000-06-01 12:00:00 |
 | Black & White (2001) | installed | ToadForce (`pr2066-toadforce.conf`) | `prologue.plan.json`: Escape through the intro, name `abc` at 90 s, the in-engine prologue from 150 s | 150000, 1999-06-01 12:00:00 |
 | Biosys (1999) | installed | built-in 98 SE, `svga_voodoo3` | the menu, the stream; no plan yet | 100000 to 200000 |

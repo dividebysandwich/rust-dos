@@ -29,17 +29,25 @@ Both scenes need both arguments.
   briefing runs into level 1 by 62 s. Up is held for 3 s from 62 s,
   Left for 0.6 s from 66 s, F9 turns the music off at 70 s and on at
   74 s, and Up is held for 2 s from 78 s. The last stop is at 82 s.
-- **Setup:** `dos.conf`, `cpu=pentium`, 16 MB, the default Sound
-  Blaster 16. 150000 cycles, from 1996-12-01 12:00:00.
+- **Setup:** `dos.conf`, the `svga` adapter (checked at every stop),
+  `cpu=pentium`, 16 MB, a Sound Blaster 16 at 220h with IRQ 7, 8-bit
+  DMA 1 and 16-bit DMA 5, the emulator's defaults. The configuration
+  names them so that a change to the defaults doesn't move the card
+  away from the one `DIG.INI` names. 150000 cycles, from 1996-12-01
+  12:00:00.
 - **What it reaches:** VESA mode 110h (640x480, 15 bits) through the
   bank window, with no linear frame buffer, and page flips by the VBE
-  display start: `video.vbe` and `activity.flips` at every stop. The
-  disc's audio tracks through MSCDEX: track 2 in the intro, track 5 in
-  the level, paused and played again by F9 (`audio.cd`). The log has
-  four `[MSCDEX] Play audio` lines; the game plays the track from its
-  start again after the pause. The Sound Blaster plays the effects
-  (`audio.peak`).
-- **Limits:** one stretch of level 1, with nothing fought.
+  display start: `video.vbe` and `activity.flips` at every stop, with
+  2,882 flips at 82 s. The disc's audio tracks through MSCDEX: track 2
+  in the intro, track 5 in the level, paused and played again by F9
+  (`audio.cd`). The log has four `[MSCDEX] Play audio` lines, one of
+  track 2 and three of track 5; the game plays the track from its start
+  again after the pause.
+- **Limits:** one stretch of level 1, with nothing fought. `audio.peak`
+  mixes the effects with the CD audio, so it shows that there was
+  sound and no more.
+  `compare.py` doesn't compare logs, so count the `[MSCDEX] Play audio`
+  lines in both runs.
 
 ## Scene: level1-win
 
@@ -61,17 +69,21 @@ Both scenes need both arguments.
   desktop (`video.name`, `activity.flips`). The disc's audio tracks
   through MCI's CD audio device: 14 `WINMM.mciSendCommandA` calls in
   the log, track 2 in the intro and track 5 in the level (`audio.cd`).
-  DirectSound plays the effects (`audio.peak`).
+  Translated code makes no writes to the Voodoo3's memory: the named
+  answer `dynrec.calls.dev` (`/api/stats`) is 0 at every stop.
 - **Limits:** one stretch of level 1, with nothing fought. At 38 s the
   picture is one frame of the demo's white flash between two shots,
-  drawn on every other line.
+  drawn on every other line. `audio.peak` mixes the effects with the CD
+  audio, so it shows only that there was sound. `compare.py` doesn't
+  compare logs, so count the `mciSendCommandA` calls in both runs.
 
 ### Results
 
-Build: main at f4c8e5f1, going by the commit that is built into the
-program. The log saved with the build shows all 22 of the workspace's
-packages compiled from one checkout, and none reused. Each scene was run
-twice with the runner at f4c8e5f1, with the same results.
+Build: main at f4c8e5f1. The log saved with the build shows all 22 of
+the workspace's packages compiled from that commit's checkout, and none
+reused, and has the `Running` lines of `src/lib.rs` and `src/main.rs`.
+Each scene was run twice with the runner at f4c8e5f1, with the same
+results.
 
 level1-dos:
 
@@ -93,14 +105,14 @@ level1-win:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 8000 | 8000000010 | 330112 | `5d822c32ba53a8e38d1618fc71dfca7d` | `fd13d85874e211b174d9257610e5bc8c` | 0 |
-| 20000 | 20000000003 | 1743935867 | `183bf5baec180cb31ec7a7fc7ffd5cef` | `ff7296749ded3af5f57698671ee05f09` | 0 |
-| 38000 | 38000000003 | 4440069162 | `6a2027920b78e5062708f5997dfa275d` | `4e287055da4915cb8f42890239cd4e4f` | 1971 |
-| 42000 | 42000000010 | 4779472494 | `27a4760eb1b037884cd49c676bd38f0a` | `4f11239ab48f58f3868a14406c6a3ebc` | 3426 |
-| 46000 | 46000000003 | 5375275065 | `d824acb3236af9863d46e967a522c849` | `1606cb008a62dc5789fe6d132addb281` | 5943 |
-| 50000 | 50000000003 | 5972106008 | `9d9ef7b8b15ada994e0d1cadb1d97016` | `4de582ee9a965551c898cc441c5195a0` | 6042 |
-| 54000 | 54000000003 | 6572097308 | `7817767f87cf0652461e5d371a08ed1b` | `7ded62057a72cbc84c7cef152c3cc31f` | 933 |
-| 58000 | 58000000003 | 7172089244 | `3fff0810550c40d87120e7c9591ee45a` | `1a82f1c289eb291b15e384a1fa58959f` | 1097 |
-| 62000 | 62000000003 | 7772040196 | `22272a3004f736d534e42c020f39d575` | `f75302ee351808b501242770a8d2d21a` | 988 |
-| 66000 | 66000000003 | 8372028876 | `e36acf7639aa2d64bcab0422d0bb6aad` | `39190fd799bb1f009a28f90b32ee30e8` | 2427 |
-| 70000 | 70000000003 | 8971979828 | `65b45246e93a1c42b5f86b4d6da4456e` | `49e1cabb42d4efc819de3df8344b74c4` | 1076 |
+| 8000 | 8000000010 | 330112 | `5d822c32ba53a8e38d1618fc71dfca7d` | `cebf996ac393b5f4ea062e1aa1a63cb3` | 0 |
+| 20000 | 20000000003 | 1743935867 | `183bf5baec180cb31ec7a7fc7ffd5cef` | `59ecec00fac1615cfca19fab30dc9c96` | 0 |
+| 38000 | 38000000003 | 4440069162 | `6a2027920b78e5062708f5997dfa275d` | `1ded30243cc7155a804dafde1a6db00e` | 1971 |
+| 42000 | 42000000010 | 4779472494 | `27a4760eb1b037884cd49c676bd38f0a` | `6d5612fed2560d532db94fa5e900dec4` | 3426 |
+| 46000 | 46000000003 | 5375275065 | `d824acb3236af9863d46e967a522c849` | `1bb71f0537e1d7f02aa66dfb8dc2826d` | 5943 |
+| 50000 | 50000000003 | 5972106008 | `9d9ef7b8b15ada994e0d1cadb1d97016` | `98ec29b1b8ee686cdc81ead59ca33d37` | 6042 |
+| 54000 | 54000000003 | 6572097308 | `7817767f87cf0652461e5d371a08ed1b` | `fef6cb2b8b7bc4e1709463f0bec0a289` | 933 |
+| 58000 | 58000000003 | 7172089244 | `3fff0810550c40d87120e7c9591ee45a` | `93532c74185a3737690a9c5c5ece5cd9` | 1097 |
+| 62000 | 62000000003 | 7772040196 | `22272a3004f736d534e42c020f39d575` | `28f1b76d5b3fcac4008f860989eb4f26` | 988 |
+| 66000 | 66000000003 | 8372028876 | `e36acf7639aa2d64bcab0422d0bb6aad` | `a5ee01063a89f32784ab90460d48f92e` | 2427 |
+| 70000 | 70000000003 | 8971979828 | `65b45246e93a1c42b5f86b4d6da4456e` | `d27035b7b9cf7a38d1aba4ce4a8b01aa` | 1076 |
