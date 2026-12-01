@@ -273,9 +273,41 @@ const UV_CELLS: usize = 64;
 impl Dither {
     /// The dither to `colours`, as COLORREFs: the palette's 256.
     pub fn new(colours: &[u32]) -> Dither {
+        let yuv: Vec<[f32; 3]> = colours.iter().map(|&c| studio_yuv(c)).collect();
+        let mut table = vec![0; Y_CELLS * UV_CELLS * UV_CELLS].into_boxed_slice();
+        // Each colour's distance in chroma from each cell's, then the
+        // nearest in all three for each cell.
+        let centre = |cell: usize, step: f32| cell as f32 * step + (step - 1.0) / 2.0;
+        let mut chroma = vec![0f32; UV_CELLS * UV_CELLS * yuv.len()];
+        for cu in 0..UV_CELLS {
+            for cv in 0..UV_CELLS {
+                let (u, v) = (centre(cu, 4.0), centre(cv, 4.0));
+                let at = (cu * UV_CELLS + cv) * yuv.len();
+                for (d, [_, pu, pv]) in chroma[at..].iter_mut().zip(&yuv) {
+                    *d = 0.7 * ((pu - u) * (pu - u) + (pv - v) * (pv - v));
+                }
+            }
+        }
+        for cy in 0..Y_CELLS {
+            let y = centre(cy, 2.0);
+            let luma: Vec<f32> = yuv.iter().map(|[l, ..]| (l - y) * (l - y)).collect();
+            for (uv, out) in table[cy * UV_CELLS * UV_CELLS..][..UV_CELLS * UV_CELLS]
+                .iter_mut()
+                .enumerate()
+            {
+                let chroma = &chroma[uv * yuv.len()..][..yuv.len()];
+                let mut best = (f32::INFINITY, 0);
+                for (i, (l, c)) in luma.iter().zip(chroma).enumerate() {
+                    if l + c < best.0 {
+                        best = (l + c, i);
+                    }
+                }
+                *out = best.1 as u8;
+            }
+        }
         Dither {
             colours: colours.to_vec(),
-            table: Box::new([]),
+            table,
         }
     }
 
@@ -285,17 +317,14 @@ impl Dither {
     }
 
     /// The index of the pixel of luma `y` and chroma `u` and `v` at
-    /// `column` and `row` from the picture's top left: for now the
-    /// nearest colour, without a dither.
-    pub fn index(&self, y: u8, u: u8, v: u8, _column: usize, _row: usize) -> u8 {
-        let [b, g, r] = crate::win32::vfw::codec::bgr(y, u, v).map(i32::from);
-        let distance = |c: &u32| {
-            let [cr, cg, cb, _] = c.to_le_bytes().map(i32::from);
-            (cr - r).pow(2) + (cg - g).pow(2) + (cb - b).pow(2)
-        };
-        (0..self.colours.len())
-            .min_by_key(|&i| distance(&self.colours[i]))
-            .unwrap_or(0) as u8
+    /// `column` and `row` from the picture's top left.
+    pub fn index(&self, y: u8, u: u8, v: u8, column: usize, row: usize) -> u8 {
+        let luma = i16::from(y) + LUMA_ADD[row & 3][column & 3] - 14;
+        let add = CHROMA_ADD[row & 1][column & 1];
+        let chroma = |value: u8, add: i16| (2 * i16::from(value) + add).clamp(0, 511) as usize >> 3;
+        let cy = luma.clamp(0, 255) as usize >> 1;
+        let (cu, cv) = (chroma(u, add), chroma(v, -add));
+        self.table[(cy * UV_CELLS + cu) * UV_CELLS + cv]
     }
 }
 

@@ -24,6 +24,7 @@
 //! stays until then.
 
 use super::codec::{self, Codec};
+use super::indeo4::palette::Dither;
 use super::msvideo1;
 use crate::cpu::Cpu;
 use crate::win32::gdi32::bitmap;
@@ -966,9 +967,9 @@ const PC_NOCOLLAPSE: u8 = 4;
 /// `palette`, or its own for 0. Only Indeo 4 takes one. Its own palette
 /// given back, as Civilization II does, changes nothing: IR41.DLL
 /// writes the same indexes. Another is kept (`State::palettes`), and
-/// each pixel takes the nearest of its colours; IR41.DLL dithers to it,
-/// in a way not worked out (#2354). Microsoft Video 1's 8-bit frames
-/// are indexes that go out as they are, whatever the palette.
+/// the frames are dithered to it (`indeo4::palette::Dither`), as
+/// IR41.DLL dithers to it. Microsoft Video 1's 8-bit frames are indexes
+/// that go out as they are, whatever the palette.
 fn decompress_set_palette(cpu: &mut Cpu, hic: u32, fourcc: u32, palette: u32) -> u32 {
     if fourcc != IV41 {
         return ICERR_UNSUPPORTED;
@@ -1115,41 +1116,38 @@ fn decompress_picture(
     if let Err(e) = decoded {
         cpu.bus.log_string(&format!("[W32] ICDecompress: {e}"));
     }
-    let given = crate::win32::process(cpu).vfw.palettes.get(slot).cloned().flatten();
     // Indeo 4's driver writes indexes of its own palette in 8 bits,
-    // whatever the DIB's colours, unless the program gave it another
-    // (`decompress_get_palette`, `decompress_set_palette`).
-    let own_indexes = layout == msvideo1::Output::Indexes && fourcc == IV41 && given.is_none();
+    // whatever the DIB's colours, or dithers to the one the program gave
+    // it (`decompress_get_palette`, `decompress_set_palette`). Only
+    // Indeo 4 takes a palette.
+    let indeo_indexes = layout == msvideo1::Output::Indexes && fourcc == IV41;
+    let given = crate::win32::process(cpu).vfw.palettes.get(slot).cloned().flatten();
+    let dither = given
+        .filter(|_| indeo_indexes)
+        .map(|given| dither_to(&given));
     let Place { left, top, zoom } = at.unwrap_or(Place {
         left: 0,
         top: 0,
         zoom: 1,
     });
     let decoder = &crate::win32::process(cpu).vfw.decoders[slot];
-    let picture = if own_indexes {
-        decoder.indeo_4_indexes(width, height, zoom, None)
+    let picture = if indeo_indexes {
+        decoder.indeo_4_indexes(width, height, zoom, dither.as_deref())
     } else {
         decoder.picture(width, height)
     };
     let Some(picture) = picture else {
         return ICERR_OK;
     };
-    let pixels = if own_indexes {
+    let pixels = if indeo_indexes {
         indexes_dib(&picture, zoom * width, top_down)
     } else {
         let picture = match zoom {
             2 => zoom_by_two(&picture, width, height),
             _ => picture,
         };
-        let colours = match (layout, given) {
-            (msvideo1::Output::Indexes, Some(given)) => given
-                .iter()
-                .map(|c| {
-                    let [r, g, b, _] = c.to_le_bytes();
-                    [r, g, b]
-                })
-                .collect(),
-            (msvideo1::Output::Indexes, None) => output_colours(cpu, output).unwrap_or_default(),
+        let colours = match layout {
+            msvideo1::Output::Indexes => output_colours(cpu, output).unwrap_or_default(),
             _ => Vec::new(),
         };
         let (w, h) = (zoom * width, zoom * height);
@@ -1278,6 +1276,26 @@ fn from_rgb24(
         }
     }
     out
+}
+
+thread_local! {
+    /// The dither `dither_to` last made, to the colours it has.
+    static DITHER: std::cell::RefCell<Option<std::rc::Rc<Dither>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The dither of Indeo 4 to `colours`, a palette a program gave it. A
+/// film's frames all go to the palette, and a table takes the palette's
+/// colours times 524,288 sums to make (`Dither::new`), so the last one
+/// made is kept. A save state doesn't keep it.
+fn dither_to(colours: &[u32]) -> std::rc::Rc<Dither> {
+    DITHER.with(|last| {
+        let mut last = last.borrow_mut();
+        match last.as_ref() {
+            Some(dither) if dither.colours() == colours => dither.clone(),
+            _ => last.insert(std::rc::Rc::new(Dither::new(colours))).clone(),
+        }
+    })
 }
 
 thread_local! {
