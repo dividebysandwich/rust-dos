@@ -23600,7 +23600,7 @@ fn call_pushing(
 }
 
 /// WinG's WING32.DLL, which 32-bit games of 1995 import and their setups
-/// installed: WinGRecommendDIBFormat gives an 8-bit top-down format;
+/// installed: WinGRecommendDIBFormat gives an 8-bit bottom-up format;
 /// WinGCreateBitmap makes a DIB section of a BITMAPINFO and writes its
 /// bits' address, which WinGGetDIBPointer gives with the header;
 /// WinGBitBlt and WinGStretchBlt copy between two WinG DCs; the colour
@@ -23648,7 +23648,8 @@ fn wing32_makes_dib_bitmaps_and_blits_between_them() {
         keep(a)?;
         expect(a, 0x130, 1)?;
         expect(a, info, 40)?;
-        expect(a, info + 8, -1)?;
+        expect(a, info + 8, 1)?;
+        expect(a, info + 4, 1)?;
         expect(a, info + 12, 0x0008_0001)?;
         // 4 by 4 pixels, top-down, two colours.
         a.mov(dword_ptr(l.at(info + 4)), 4)?;
