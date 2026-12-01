@@ -198,10 +198,12 @@ ToadForce's triangles, as the program's window does, unless `renderer` is
 needs RetroArch's `glcore` or `gl` video driver with desktop OpenGL 3.2;
 the core asks for it when content with a ToadForce is loaded. Without it
 the card draws on the processor, which a 3D game at a high resolution
-doesn't keep up with. The picture is shown from the GPU's copy. It is
-read back into the card's memory only while the settings window, the
-performance overlay, the action wheel or a monochrome monitor needs it,
-for a save state, and when the frontend takes its OpenGL context away.
+doesn't keep up with. A 16- or 32-bit picture is shown from the GPU's
+copy when that has all of it, and is read back into the card's memory
+while the settings window, the performance overlay, the action wheel or
+a monochrome monitor needs it. Other pictures, save states and the
+program's own reads of card memory are read back too, as is everything
+the GPU has before the frontend takes its OpenGL context away.
 
 ## Controls
 

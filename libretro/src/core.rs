@@ -636,7 +636,8 @@ impl Core {
         // framebuffer; before it made a context, the last one stays.
         if crate::gl::granted() {
             let base = (voodoo_gl || toadforce.is_some()).then_some(&self.picture);
-            let presented = crate::gl::with_screen(|s| s.present(&self.screen, base, toadforce.as_ref()));
+            let presented =
+                crate::gl::with_screen(|s| s.present(&self.screen, base, toadforce.as_ref()));
             let Some((w, h)) = presented else {
                 cb.video_dupe();
                 return;
@@ -675,6 +676,17 @@ impl Core {
         }
         self.geometry = Some(geometry);
         if geometry.base_width > self.max_size.0 || geometry.base_height > self.max_size.1 {
+            // The frontend may make its video driver again for the larger
+            // picture, and take its context away within this call, while
+            // the machine is busy and `context_destroy` can't reach it. A
+            // ToadForce's pixels that only the GPU has are read back into
+            // card memory before that, and the next frame links the card
+            // to the renderer of the context there is then.
+            let bus = &mut self.m.cpu.bus;
+            if bus.toadforce_hosted() {
+                bus.toadforce_set_host(None);
+                bus.vga.mark_dirty_full();
+            }
             self.max_size = (self.max_size.0.max(geometry.base_width), self.max_size.1.max(geometry.base_height));
             let geometry = self.geometry_now();
             let mut av = retro_system_av_info {

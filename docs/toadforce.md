@@ -1233,11 +1233,12 @@ has an OpenGL 3.2 context and the run isn't deterministic.
 ### The window's side
 
 The window's OpenGL screen (`display::gl::GlScreen`) owns the one
-`ToadForceGl` of its context, made the first time a card needs it. A
-card gets a link to it (`HostLink`, a `gpu::Host` that passes every
-call on), through `Bus::toadforce_set_host`, which runs the queued
-commands and reads everything back before the renderer changes.
-`Display::run_toadforce` does this once a frame from the main loop:
+`ToadForceGl` of its context, made the first time a card needs it
+(`toadforce::gl::HostSlot`). A card gets a link to it (`HostLink`, a
+`gpu::Host` that passes every call on), through
+`Bus::toadforce_set_host`, which runs the queued commands and reads
+everything back before the renderer changes. `Display::run_toadforce`
+does this once a frame from the main loop:
 
 - A machine with a ToadForce and no link gets one when
   `toadforce_renderer` is `auto` or `opengl`, the window has desktop
@@ -1259,6 +1260,16 @@ commands and reads everything back before the renderer changes.
   software. The emulator's own order ends the machine first.
 - A loaded state keeps the link, and the renderer drops its copies
   (`Bus::toadforce_after_load`).
+
+The libretro core keeps a `HostSlot` on the frontend's context in the
+same way (`libretro/src/gl.rs`), and links the card once a frame as
+the window does. It has no deterministic runs and no setup mark, so a
+driver that crashes in the setup ends the frontend at every start
+until `renderer` is `software`. The frontend takes its context away
+when it likes. The card's pixels are read back before that, in
+`context_destroy`, and before the core asks for a larger picture,
+since the frontend may make its video driver again within that call,
+while the machine is busy.
 
 The renderer shares the context with the window's own drawing and
 leaves OpenGL's reset state after every call (`ToadForceGl::leave`),

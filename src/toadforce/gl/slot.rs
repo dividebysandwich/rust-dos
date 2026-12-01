@@ -154,7 +154,12 @@ impl Host for HostLink {
         host.as_mut().is_some_and(|h| h.write(surface, rects, memory))
     }
 
-    fn read_back(&mut self, surface: &Surface, memory: &mut [u8], pages: Option<&gpu::Pages>) -> bool {
+    fn read_back(
+        &mut self,
+        surface: &Surface,
+        memory: &mut [u8],
+        pages: Option<&gpu::Pages>,
+    ) -> bool {
         let mut host = self.0.borrow_mut();
         host.as_mut().is_some_and(|h| h.read_back(surface, memory, pages))
     }

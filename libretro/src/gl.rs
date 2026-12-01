@@ -111,7 +111,9 @@ unsafe extern "C" fn context_reset() {
 /// The frontend takes its context away: what was made in it goes, while
 /// it is still current. A ToadForce's pixels that only the GPU has are
 /// read back into card memory first, so the picture and the next frame's
-/// draws go on from them.
+/// draws go on from them. A context taken away during a frame finds the
+/// machine busy, so the core reads them back before the one call that
+/// may do that (`Core::set_geometry`).
 unsafe extern "C" fn context_destroy() {
     crate::CORE.with(|cell| {
         if let Ok(mut core) = cell.try_borrow_mut()
@@ -346,8 +348,16 @@ impl Screen {
         base: Option<&Frame>,
         toadforce: Option<&ToadForcePicture>,
     ) -> (u32, u32) {
-        let Screen { gl, framebuffer, program, vao, texture: own, voodoo: card, toadforce: host, .. } =
-            self;
+        let Screen {
+            gl,
+            framebuffer,
+            program,
+            vao,
+            texture: own,
+            voodoo: card,
+            toadforce: host,
+            ..
+        } = self;
         let composite = base.and_then(|base| match toadforce {
             Some(picture) => host.composite(&picture.surface, picture.ramp.as_ref(), screen, base),
             None => card.as_mut()?.composite(gl, screen, base),
