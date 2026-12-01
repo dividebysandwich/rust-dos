@@ -8,10 +8,10 @@
 //! The results are the ones a probe of ours measured on Windows 98 SE
 //! (tests/win32/win32_olesvr_tests.rs lists them); the rest follows the
 //! Windows 3.1 Programmer's Reference. No client can reach a server yet:
-//! the DDE side comes with the DDE between processes (#2441). So a request
-//! never waits while the server is blocked, and OleUnblockServer always
-//! writes FALSE to its flag. OleRevokeObject, which cuts a client's link
-//! to an object, isn't written.
+//! the DDE side comes next, with OLECLI32's client side (#2643). So a
+//! request never waits while the server is blocked, and OleUnblockServer
+//! always writes FALSE to its flag. OleRevokeObject, which cuts a
+//! client's link to an object, isn't written.
 //!
 //! The handles are numbers of the process's own: Windows gives pointers,
 //! and faults on one that isn't a handle, where these functions give
