@@ -1,0 +1,234 @@
+{
+ "cycles": 100000,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc1",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "sb16": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.scanout.device",
+    "vga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "pic.imr",
+     "pic.irr",
+     "mouse.event_handler",
+     "video.name"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 8000,
+   "shot": "s008000",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 11000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 14000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "s040000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 320,
+     "y": 211
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 320,
+     "y": 211
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 320,
+     "y": 211
+    }
+   ]
+  },
+  {
+   "ms": 44000,
+   "shot": "s044000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 320,
+     "y": 386
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 320,
+     "y": 386
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 320,
+     "y": 386
+    }
+   ]
+  },
+  {
+   "ms": 48000,
+   "shot": "s048000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 320,
+     "y": 344
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 320,
+     "y": 344
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 320,
+     "y": 344
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "shot": "s056000",
+   "input": [
+    {
+     "type": "type",
+     "text": "ALIENS\n"
+    }
+   ]
+  },
+  {
+   "ms": 64000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 67000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 70000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 98000,
+   "shot": "s098000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 320,
+     "y": 211
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 320,
+     "y": 211
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 320,
+     "y": 211
+    }
+   ]
+  },
+  {
+   "ms": 102000,
+   "shot": "s102000"
+  }
+ ]
+}
