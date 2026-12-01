@@ -572,6 +572,9 @@ fn page_keys_in_a_one_line_edit() {
 
 const WS_POPUP: u32 = 0x8000_0000;
 const ES_READONLY: u32 = 0x0800;
+/// Rich Edit's styles with the bits of ES_UPPERCASE and ES_NUMBER.
+const ES_NOOLEDRAGDROP: u32 = 0x0008;
+const ES_DISABLENOSCROLL: u32 = 0x2000;
 const WM_GETTEXT: u32 = 0x000D;
 const EM_SETBKGNDCOLOR: u32 = 0x0443;
 const EM_STREAMIN: u32 = 0x0449;
@@ -580,7 +583,8 @@ const SF_RTF: u32 = 0x0002;
 /// RICHED32.DLL's rich edit control: loading the DLL registers the
 /// "RICHEDIT" class, EM_SETBKGNDCOLOR gives the color the control had,
 /// the window's to begin with, and EM_STREAMIN reads an RTF document
-/// through the program's callback, in parts, and shows its text. Age of
+/// through the program's callback, in parts, and shows its text, its
+/// case kept although ES_NOOLEDRAGDROP is ES_UPPERCASE's bit. Age of
 /// Empires Gold Edition's setup shows its license this way (#1492).
 #[test]
 fn a_rich_edit_takes_rtf_through_its_callback() {
@@ -600,6 +604,7 @@ fn a_rich_edit_takes_rtf_through_its_callback() {
     put(&mut d, STREAM_TEXT, rtf);
     put(&mut d, STREAM_LEFT + 4, &(rtf.len() as u32).to_le_bytes());
     let style = WS_POPUP | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY;
+    let style = style | ES_NOOLEDRAGDROP | ES_DISABLENOSCROLL;
     let calls = vec![
         call("LoadLibraryA", &[At(S_DLL)]),
         call(

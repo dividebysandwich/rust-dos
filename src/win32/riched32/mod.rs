@@ -55,6 +55,8 @@ const IBEAM: u32 = 32513;
 const WND_EXTRA: u32 = 6;
 
 const EM_EXLIMITTEXT: u32 = 0x0435;
+/// The limit EM_EXLIMITTEXT sets for 0: 64K characters.
+const DEFAULT_LIMIT: u32 = 0x1_0000;
 const EM_SETBKGNDCOLOR: u32 = 0x0443;
 const EM_SETCHARFORMAT: u32 = 0x0444;
 const EM_SETEVENTMASK: u32 = 0x0445;
@@ -100,14 +102,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) -> Optio
 /// DLL_PROCESS_DETACH: the class goes, unless a window of it is still
 /// there, which keeps its class (`class::module_freed`).
 fn term(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) {
-    for slot in bus.win32.user.classes.iter_mut() {
-        if slot
-            .as_ref()
-            .is_some_and(|c| c.pid == process.id && c.instance == DLL.base && c.windows == 0)
-        {
-            *slot = None;
-        }
-    }
+    class::module_freed(&mut bus.win32.user, process.id, &[DLL.base]);
 }
 
 /// RichEditWndProc(hwnd, msg, wParam, lParam).
@@ -124,7 +119,7 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(controls::edit::set_background(cpu, hwnd, color))
         }
         EM_EXLIMITTEXT => {
-            let limit = if lp == 0 { 0xFFFF } else { lp };
+            let limit = if lp == 0 { DEFAULT_LIMIT } else { lp };
             controls::edit_proc(cpu, &[hwnd, controls::edit::EM_LIMITTEXT, limit, 0])
         }
         EM_SETCHARFORMAT | EM_SETPARAFORMAT => Some(1),
@@ -240,17 +235,23 @@ fn set_text(cpu: &mut Cpu, t: &mut Task) -> Next {
     let (block, got) = (t.var(V_BLOCK), t.var(V_READ));
     let mut bytes = vec![0; got as usize];
     cpu.bus.guest_read_bytes(block, &mut bytes);
-    let mut text = if t.var(V_FORMAT) & SF_RTF != 0 {
-        rtf::text(&bytes)
+    let format = t.var(V_FORMAT);
+    let (is_rtf, selection) = (format & SF_RTF != 0, format & SFF_SELECTION != 0);
+    let mut text = if is_rtf {
+        rtf::text(&bytes, crate::win32::nls::ansi(cpu))
     } else {
         bytes
     };
     if let Some(end) = text.iter().position(|&b| b == 0) {
         text.truncate(end);
     }
+    // The text limit holds for RTF and not for plain text, as Microsoft
+    // documents EM_EXLIMITTEXT. EM_REPLACESEL keeps to it either way, so
+    // the count is of what that takes.
     let hwnd = t.var(V_HWND);
-    let limit = controls::edit::limit(cpu, hwnd) as usize;
-    text.truncate(limit);
+    if is_rtf || selection {
+        text.truncate(controls::edit::room(cpu, hwnd, selection) as usize);
+    }
     t.set(V_LENGTH, text.len() as u32);
     let mut block = block;
     if text.len() as u32 >= t.var(V_CAPACITY) {
@@ -264,7 +265,7 @@ fn set_text(cpu: &mut Cpu, t: &mut Task) -> Next {
     text.push(0);
     cpu.bus.guest_write_bytes(block, &text);
     let edit = user32::address_of(cpu, "EditWndProc");
-    let args = if t.var(V_FORMAT) & SFF_SELECTION != 0 {
+    let args = if selection {
         [hwnd, controls::edit::EM_REPLACESEL, 0, block]
     } else {
         [hwnd, user32::message::WM_SETTEXT, 0, block]

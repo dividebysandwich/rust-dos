@@ -197,6 +197,11 @@ const BACK_SET: u32 = 0x0100_0000;
 /// A rich edit control's text limit until EM_EXLIMITTEXT, as Rich Edit
 /// 1.0 has it.
 const RICH_LIMIT: u32 = 32767;
+/// The styles that change the characters an edit takes. A rich edit
+/// control has none of them: Rich Edit gives two of their bits other
+/// meanings (ES_NOOLEDRAGDROP is ES_UPPERCASE's, ES_DISABLENOSCROLL is
+/// ES_NUMBER's) and has no ES_LOWERCASE, so `make_rich` clears them.
+const CHAR_STYLES: u32 = ES_UPPERCASE | ES_LOWERCASE | ES_NUMBER;
 
 // The controls' task kinds of the three modules: each module's `step`
 // sends these to the functions here.
@@ -1454,15 +1459,19 @@ impl Ctx {
         let deleted: Vec<u8> = e.text.splice(s..e_, insert.iter().copied()).collect();
         let mut strl = insert.len();
         let mut maxed = false;
+        // A rich edit's text is limited by its text limit alone, not by
+        // the lines or the width it shows: its EM_STREAMIN with
+        // SFF_SELECTION comes here, through EM_REPLACESEL.
+        let fit = honor && e.flags & EF_RICH == 0;
         if e.ml() {
-            if honor && e.style & ES_AUTOVSCROLL == 0 && e.lines().len() as i32 > e.vlc() {
+            if fit && e.style & ES_AUTOVSCROLL == 0 && e.lines().len() as i32 > e.vlc() {
                 // Too many lines: none of it.
                 e.text.splice(s..s + strl, deleted.iter().copied());
                 strl = 0;
                 e_ = s;
                 maxed = true;
             }
-        } else if honor && e.style & ES_AUTOHSCROLL == 0 {
+        } else if fit && e.style & ES_AUTOHSCROLL == 0 {
             let fw = e.format_width();
             if e.lines()[0].width > fw {
                 while e.lines()[0].width > fw && strl > 0 {
@@ -2257,7 +2266,11 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_STYLECHANGED => {
             if wp == GWL_STYLE && lp != 0 {
                 let new = cpu.bus.guest_read_32(lp + 4);
-                let mut mask = ES_UPPERCASE | ES_LOWERCASE | ES_NUMBER;
+                let mut mask = if c.e.flags & EF_RICH != 0 {
+                    0
+                } else {
+                    CHAR_STYLES
+                };
                 if c.e.ml() {
                     mask |= ES_WANTRETURN;
                 }
@@ -2890,13 +2903,14 @@ fn edit_brush(cpu: &mut Cpu, hdc: u32, brush: u32, back: u32) -> (u32, bool) {
 }
 
 /// Make the edit `hwnd` a rich edit control (`riched32`), once its
-/// WM_NCCREATE has been: it paints its background itself and its text
-/// limit is Rich Edit 1.0's.
+/// WM_NCCREATE has been: it paints its background itself, its text
+/// limit is Rich Edit 1.0's, and it has none of `CHAR_STYLES`.
 pub fn make_rich(cpu: &mut Cpu, hwnd: u32) {
     if let Some(w) = user(cpu).window_mut(hwnd) {
         let e = &mut w.control.edit;
         if e.flags & EF_CREATED != 0 && e.flags & EF_RICH == 0 {
             e.flags |= EF_RICH;
+            e.style &= !CHAR_STYLES;
             if e.limit == BUFLIMIT_INITIAL {
                 e.limit = RICH_LIMIT;
             }
@@ -2904,9 +2918,20 @@ pub fn make_rich(cpu: &mut Cpu, hwnd: u32) {
     }
 }
 
-/// The text limit of the edit `hwnd`, in bytes.
-pub fn limit(cpu: &mut Cpu, hwnd: u32) -> u32 {
-    user(cpu).window(hwnd).map_or(0, |w| w.control.edit.limit)
+/// How many bytes of new text the edit `hwnd` takes under its text
+/// limit: in place of all its text, or with `selection` in place of its
+/// selection, as EM_REPLACESEL counts.
+pub fn room(cpu: &mut Cpu, hwnd: u32, selection: bool) -> u32 {
+    user(cpu).window(hwnd).map_or(0, |w| {
+        let e = &w.control.edit;
+        let kept = if selection {
+            let (s, t) = order(e.sel_start, e.sel_end);
+            (e.len() as u32).saturating_sub(t - s)
+        } else {
+            0
+        };
+        e.limit.saturating_sub(kept)
+    })
 }
 
 /// EM_SETBKGNDCOLOR's work on the rich edit `hwnd`: its background is

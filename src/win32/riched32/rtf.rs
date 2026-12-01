@@ -11,6 +11,8 @@
 //! information, pictures, objects, headers and footers, a field's
 //! instructions, and every group that starts with `\*`.
 
+use crate::win32::nls::CodePage;
+
 /// The destinations whose groups hold no text to show.
 const SKIPPED: &[&str] = &[
     "fonttbl",
@@ -50,9 +52,13 @@ struct Group {
     uc: usize,
 }
 
-/// The text of `rtf`, in the ANSI code page: each character's byte, with
-/// CR LF for each paragraph and line break.
-pub fn text(rtf: &[u8]) -> Vec<u8> {
+/// The text of `rtf`, in the ANSI code page `page`: each character's
+/// byte, with CR LF for each paragraph and line break. A `\u` character
+/// the code page lacks shows as its stand-ins, which are the writer's
+/// ANSI text for it.
+pub fn text(rtf: &[u8], page: CodePage) -> Vec<u8> {
+    // The byte of the character `c`, or `alt` if the code page lacks it.
+    let ansi = |c: u16, alt: u8| page.byte(c).unwrap_or(alt);
     let mut out = Vec::new();
     let mut stack: Vec<Group> = Vec::new();
     let mut group = Group { skip: false, uc: 1 };
@@ -120,20 +126,28 @@ pub fn text(rtf: &[u8]) -> Vec<u8> {
                             put(&mut out, &group, &mut pending, b'\n');
                         }
                         "tab" => put(&mut out, &group, &mut pending, b'\t'),
-                        "emdash" => put(&mut out, &group, &mut pending, 0x97),
-                        "endash" => put(&mut out, &group, &mut pending, 0x96),
-                        "bullet" => put(&mut out, &group, &mut pending, 0x95),
-                        "lquote" => put(&mut out, &group, &mut pending, 0x91),
-                        "rquote" => put(&mut out, &group, &mut pending, 0x92),
-                        "ldblquote" => put(&mut out, &group, &mut pending, 0x93),
-                        "rdblquote" => put(&mut out, &group, &mut pending, 0x94),
+                        "emdash" => put(&mut out, &group, &mut pending, ansi(0x2014, b'-')),
+                        "endash" => put(&mut out, &group, &mut pending, ansi(0x2013, b'-')),
+                        "bullet" => put(&mut out, &group, &mut pending, ansi(0x2022, b'*')),
+                        "lquote" => put(&mut out, &group, &mut pending, ansi(0x2018, b'\'')),
+                        "rquote" => put(&mut out, &group, &mut pending, ansi(0x2019, b'\'')),
+                        "ldblquote" => put(&mut out, &group, &mut pending, ansi(0x201C, b'"')),
+                        "rdblquote" => put(&mut out, &group, &mut pending, ansi(0x201D, b'"')),
                         "uc" => group.uc = number.unwrap_or(1).max(0) as usize,
                         "u" => {
                             let n = number.unwrap_or(0);
                             let code = if n < 0 { n + 0x10000 } else { n };
-                            let byte = u8::try_from(code).unwrap_or(b'?');
-                            put(&mut out, &group, &mut pending, byte);
-                            pending = group.uc;
+                            let byte = u16::try_from(code)
+                                .ok()
+                                .filter(|&c| c != 0)
+                                .and_then(|c| page.byte(c));
+                            if let Some(byte) = byte {
+                                put(&mut out, &group, &mut pending, byte);
+                                pending = group.uc;
+                            } else {
+                                // The stand-ins that follow show.
+                                pending = 0;
+                            }
                         }
                         "bin" => {
                             let n = number.unwrap_or(0).max(0) as usize;
@@ -156,7 +170,7 @@ pub fn text(rtf: &[u8]) -> Vec<u8> {
                                 put(&mut out, &group, &mut pending, byte);
                             }
                         }
-                        b'~' => put(&mut out, &group, &mut pending, 0xA0),
+                        b'~' => put(&mut out, &group, &mut pending, ansi(0xA0, b' ')),
                         b'_' => put(&mut out, &group, &mut pending, b'-'),
                         b'\r' | b'\n' => {
                             put(&mut out, &group, &mut pending, b'\r');
@@ -180,7 +194,12 @@ pub fn text(rtf: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::text;
+    use super::CodePage;
+
+    /// The text of `rtf` in code page 1252.
+    fn text(rtf: &[u8]) -> Vec<u8> {
+        super::text(rtf, CodePage::WESTERN)
+    }
 
     fn shown(rtf: &str) -> String {
         String::from_utf8_lossy(&text(rtf.as_bytes())).into_owned()
@@ -218,7 +237,18 @@ mod tests {
 
     #[test]
     fn unicode_characters_skip_their_stand_ins() {
-        assert_eq!(text(br"{\rtf1 \u233?x\uc2\u8212--y}"), b"\xE9x?y".to_vec());
+        assert_eq!(
+            text(br"{\rtf1 \u233?x\uc2\u8212--y\emdash}"),
+            b"\xE9x\x97y\x97".to_vec()
+        );
+    }
+
+    #[test]
+    fn a_unicode_character_the_code_page_lacks_shows_its_stand_ins() {
+        assert_eq!(
+            text(br"{\rtf1 a\u12354 Bc\uc2\u-3913 DEf}"),
+            b"aBcDEf".to_vec()
+        );
     }
 
     #[test]
