@@ -1,4 +1,4 @@
-# Alien Legacy (CD)
+# Alien Legacy 1.10 (CD)
 
 ## Release and setup
 
@@ -49,7 +49,8 @@ sound drivers there.
   DOS (INT 21h) and the mouse driver (INT 33h) through DOS/4GW, and the
   recompiler leaves the INT and IRETD of that path to the interpreter
   (#1275): `dynrec.calls.fallback_top` in `/api/stats`, which is saved
-  with each stop's answers, counts them.
+  with each stop's answers, counts them. The plan doesn't name it, so
+  `compare.py` doesn't compare it: read it from both runs' answers.
 - **Limits:** the game's own settings are its defaults (game speed 4).
   The scene doesn't reach a colony, a vehicle, the planet maps, a saved
   game or the game's own videos in its library. Which science officer
@@ -64,10 +65,11 @@ Build: main at f4c8e5f1, going by the commit that is built into the
 program. The log saved with the build shows all 22 of the workspace's
 packages compiled from one checkout, and none reused. Two runs gave the
 same results, with the runner at 96d2f7d3. The pictures show the
-installer to 20 s, SETSOUND from 33 to 60 s, the prompt with DOS/4GW's
-banner at 64 s, the intro from 70 to 180 s, the main menu at 200 s, the
-welcome at 206 s, the bridge at 220 s and the solar system from 226 s.
-The audio peaks are at or near full scale from 80 s on (#2625).
+installer to 20 s, SETSOUND from 33 to 60 s, the prompt at 64 s (taken
+before `AL` is typed, under the DOS/4GW banner that SETSOUND left), the
+intro from 70 to 180 s, the main menu at 200 s, the welcome at 206 s,
+the bridge at 220 s and the solar system from 226 s. The audio peaks
+are at or near full scale from 80 s on (#2625).
 
 At 246 s, `/api/stats` (saved with every stop's answers) has 22,670
 idle proofs and 1,017,376,216 instructions skipped. Of the recompiler's
