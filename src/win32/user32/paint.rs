@@ -59,13 +59,14 @@ pub const PAINT_FRAME: u32 = 0x02;
 pub const PAINT_INTERNAL: u32 = 0x04;
 pub const PAINT_DELAYED_ERASE: u32 = 0x08;
 /// An erase BeginPaint sent and the window didn't do: the window's next
-/// BeginPaint sends WM_ERASEBKGND again and reports fErase again, though
-/// nothing invalidated it with an erase, until a WM_ERASEBKGND there
-/// returns nonzero, the window is validated with nothing left to paint,
-/// or it hides. ReactOS's IntBeginPaint keeps its flags so. Diablo's
-/// STORM.DLL relies on it: it draws a control only when fErase is set,
-/// which it gets by taking the class brush away for BeginPaint, and the
-/// menus' animations invalidate without an erase.
+/// BeginPaint with something to erase sends WM_ERASEBKGND again and
+/// reports fErase again, though nothing invalidated it with an erase,
+/// until a WM_ERASEBKGND returns nonzero, the window is validated with
+/// RDW_NOERASE or with nothing left to paint, or it hides. ReactOS's
+/// IntBeginPaint keeps its flags so. Diablo's STORM.DLL relies on it: it
+/// draws a control only when fErase is set, which it gets by taking the
+/// class brush away for BeginPaint, and the menus' animations invalidate
+/// without an erase.
 pub const PAINT_BEGIN_ERASE: u32 = 0x10;
 
 /// ScrollWindowEx's flags.
@@ -1212,8 +1213,9 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
             STEP_ERASE_BKGND => {
                 let state = user(cpu);
                 let w = state.window(hwnd)?;
-                let erase = w.paint & PAINT_ERASE != 0
-                    || keep && w.paint & PAINT_BEGIN_ERASE != 0;
+                // Only BeginPaint sends again an erase it kept.
+                let kept = keep && w.paint & PAINT_BEGIN_ERASE != 0;
+                let erase = w.paint & PAINT_ERASE != 0 || kept;
                 if !erase && !keep {
                     return None;
                 }
@@ -1221,9 +1223,6 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 let region = client_update(state, hwnd);
                 if let Some(w) = state.window_mut(hwnd) {
                     w.paint &= !PAINT_ERASE;
-                    if keep {
-                        w.paint &= !PAINT_BEGIN_ERASE;
-                    }
                 }
                 let mut hdc = t.var(V_HDC);
                 if hdc == 0 {
@@ -1243,9 +1242,10 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                     t.step = STEP_ERASED;
                     return Some(send(cpu, hwnd, WM_ERASEBKGND, hdc, 0, STEP_ERASED));
                 }
-                // Nothing to erase on: done, as if the window had.
+                // Nothing to erase on: done, as if the window had. An erase
+                // BeginPaint kept waits for one with something to erase.
                 t.step = STEP_ERASED;
-                return erase_done(cpu, t, if erase { 1 } else { 0 }, keep, !erase);
+                return erase_done(cpu, t, 0, keep, true);
             }
             STEP_ERASED => return erase_done(cpu, t, value, keep, false),
             _ => return None,
@@ -1253,17 +1253,19 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
     }
 }
 
-/// The window erased, its WM_ERASEBKGND returning `value`: an erase it
-/// didn't do is still to be done. None: the erasing is over.
+/// The window erased, its WM_ERASEBKGND returning `value`, or `skipped`
+/// when none was sent: an erase it didn't do is still to be done, and one
+/// it did ends what BeginPaint kept. None: the erasing is over.
 fn erase_done(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool, skipped: bool) -> Option<Next> {
     let hwnd = t.var(V_CUR);
-    if !skipped
-        && value == 0
-        && let Some(w) = user(cpu).window_mut(hwnd)
-    {
-        w.paint |= PAINT_DELAYED_ERASE;
-        if keep {
-            w.paint |= PAINT_BEGIN_ERASE;
+    if !skipped && let Some(w) = user(cpu).window_mut(hwnd) {
+        if value == 0 {
+            w.paint |= PAINT_DELAYED_ERASE;
+            if keep {
+                w.paint |= PAINT_BEGIN_ERASE;
+            }
+        } else {
+            w.paint &= !PAINT_BEGIN_ERASE;
         }
     }
     if !keep {
