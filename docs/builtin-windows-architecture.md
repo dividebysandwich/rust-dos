@@ -374,11 +374,13 @@ against that DLL's results in `undname_vc6.txt`).
   the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a 3dfx card
   alone (`voodoo=true`, or a Banshee or Voodoo3 as the display adapter),
   `MSIMG32.DLL` from Windows 98 on, and a DLL that `win32_dlls_replace`
-  replaces with one of the folder's not at all. `MSVCRT20.DLL` and
-  `MSVCRT40.DLL` are files of another kind (`forwarders.rs`): no stubs,
-  only an export directory whose every entry forwards to `MSVCRT.DLL`'s
-  function of the same name. The loader loads them as DLL files and
-  follows the forwarders, so they are modules of their own names.
+  replaces with one of the folder's not at all. `CRTDLL.DLL`,
+  `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another kind
+  (`forwarders.rs`): no stubs, only an export directory whose every
+  entry forwards to `MSVCRT.DLL`'s function of the same name, but for
+  the few whose arguments the older runtime lays out otherwise. The
+  loader loads them as DLL files and follows the forwarders, so they are
+  modules of their own names.
 
   The files are writable, as Windows' own are, and show as
   FILE_ATTRIBUTE_ARCHIVE. A file of the same name on C: wins: a game

@@ -36,6 +36,7 @@ pub const FEATURES: &[&str] = &[
     "strict_match",
     "check_files",
     "load_folders",
+    "state_overlays",
     "until_ms",
     "write_expect",
     "trace_cursor",
@@ -49,6 +50,9 @@ pub const FEATURES: &[&str] = &[
     "page_file",
     // `fps_cap` in /api/stats: what the frame rate cap did to the frames.
     "fps_cap_stats",
+    // /api/win9x, /api/win9x/resolve and breakpoints of a booted Windows
+    // 9x's processes (`lin:ADDR@ID`).
+    "win9x",
 ];
 
 macro_rules! kinds {

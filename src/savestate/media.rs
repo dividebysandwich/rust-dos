@@ -14,7 +14,9 @@
 //! file. A `check_files` load of such a state compares them with the files
 //! as they are, and names the files a program (or anything else) changed
 //! since the save. Without `check_files` no file is read. The state
-//! doesn't keep the files themselves, so a load can't put them back.
+//! doesn't keep the files themselves, so a load can't put them back,
+//! except for a folder drive's overlay, which a debug server's save
+//! copies beside the state (overlays.rs).
 
 use crate::cpu::Cpu;
 use crate::disk::{DriveInfo, DriveKind, drive_key};
@@ -60,6 +62,12 @@ pub struct Medium {
     /// the first write).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overlay_sha256: Option<String>,
+    /// The files of a folder drive's overlay folder, which a debug
+    /// server's save copies beside the state (overlays.rs), sorted by
+    /// path. A state with them carries the overlay: a load puts the copy
+    /// in a folder of its own and doesn't compare the overlay's path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlay_files: Option<Vec<FileEntry>>,
 }
 
 /// A disk or CD image file.
@@ -169,7 +177,7 @@ fn listed(info: &DriveInfo) -> Vec<PathBuf> {
 /// A host folder as a state's media record shows it. A mounted folder
 /// drive's root is the canonical path (symbolic links and Windows' short
 /// names resolved), so this is too, without Windows' `\?\` prefix.
-fn shown_folder(path: &Path) -> String {
+pub(crate) fn shown_folder(path: &Path) -> String {
     let canonical = hostfs::canonicalize(path).or_else(|_| std::path::absolute(path));
     display_host_path(&canonical.unwrap_or_else(|_| path.to_path_buf()))
 }
@@ -177,8 +185,8 @@ fn shown_folder(path: &Path) -> String {
 /// Take the folder drives of `media` that `folders` names (by drive number)
 /// as mounted from those host folders: a load that puts a state saved in
 /// one folder into a machine whose drive shows a copy of it. Refused for a
-/// drive the state hasn't as a folder drive (none, or one of images or an
-/// overlay).
+/// drive the state hasn't as a folder drive (none, or one of images), and
+/// for one with an overlay the state doesn't carry (`overlay_files`).
 pub fn relocate(media: &mut [Medium], folders: &[(u8, PathBuf)]) -> Result<(), String> {
     for (drive, folder) in folders {
         let key = drive_key(*drive);
@@ -186,7 +194,10 @@ pub fn relocate(media: &mut [Medium], folders: &[(u8, PathBuf)]) -> Result<(), S
         let Some(medium) = media.iter_mut().find(|m| m.drive == key) else {
             return Err(format!("{} isn't in the state, so it can't be taken from {}", name, folder.display()));
         };
-        if medium.folder.is_none() || !medium.images.is_empty() || medium.overlay.is_some() {
+        if medium.folder.is_none()
+            || !medium.images.is_empty()
+            || (medium.overlay.is_some() && medium.overlay_files.is_none())
+        {
             return Err(format!("{} isn't a folder drive in the state; folders takes only those", name));
         }
         if !hostfs::is_dir(folder) {
@@ -291,11 +302,7 @@ pub fn add_contents(cpu: &Cpu, media: &mut [Medium], state: &Path, wanted: impl 
             // the one below and the overlay's, though the drive is read
             // through the overlay's root (`layerN:/`).
             let folders: Vec<&Path> = info.root.iter().chain(&info.overlay).map(PathBuf::as_path).collect();
-            let beside = own.place(&folders);
-            let mut files = Vec::new();
-            walk(&root, "", &own, beside.as_deref(), &mut files);
-            files.sort_by(|a, b| a.path.cmp(&b.path));
-            medium.files = Some(files);
+            medium.files = Some(files_in(&root, &folders, &own));
         }
         let listed = listed(&info);
         if listed.len() == medium.images.len() {
@@ -336,6 +343,21 @@ pub fn unrecorded(saved: &[Medium], copied: impl Fn(&str) -> bool) -> Vec<String
         .collect()
 }
 
+/// What is on a drive whose root is `root` (a layer's, under an overlay),
+/// its files in the host folders `folders`, as `files` records it: the
+/// files of the state at `state` left out.
+pub(crate) fn files_of(root: &Path, folders: &[&Path], state: &Path) -> Vec<FileEntry> {
+    files_in(root, folders, &StateFiles::of(state))
+}
+
+fn files_in(root: &Path, folders: &[&Path], own: &StateFiles) -> Vec<FileEntry> {
+    let beside = own.place(folders);
+    let mut files = Vec::new();
+    walk(root, "", own, beside.as_deref(), &mut files);
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    files
+}
+
 /// The files and folders under `dir`, `prefix` their path from the root.
 /// A link to a folder is listed as a folder without going into it. The
 /// state's own files are left out of the folder at `beside` (`place`).
@@ -362,8 +384,9 @@ fn walk(dir: &Path, prefix: &str, own: &StateFiles, beside: Option<&str>, out: &
 }
 
 /// A state file's own files, which a record of the drive it is on leaves
-/// out: `a.state`, `a.partial` while it is written, and `a.C.img`,
-/// `a.C.rdelta` and the like (disks.rs).
+/// out: `a.state`, `a.partial` while it is written, `a.C.img`,
+/// `a.C.rdelta` and the like (disks.rs), and `a.C.overlay`, the copy of an
+/// overlay folder (overlays.rs).
 struct StateFiles {
     /// The folder they are in, if it is there.
     dir: Option<PathBuf>,
@@ -394,13 +417,15 @@ impl StateFiles {
         let name = name.to_ascii_lowercase();
         // `a.C.img`, `a.2.img`: the copy of a drive's disk
         // (`disks::copy_path`), or `a.C.rdelta`, its changes
-        // (`disks::changes_path`).
+        // (`disks::changes_path`), or `a.C.overlay`, the copy of its
+        // overlay (`overlays::side_path`).
         let key = name
             .strip_prefix(&self.stem)
             .and_then(|rest| rest.strip_prefix('.'))
             .and_then(|rest| {
                 rest.strip_suffix(".img")
                     .or_else(|| rest.strip_suffix(".rdelta"))
+                    .or_else(|| rest.strip_suffix(".overlay"))
             });
         let copy = key.is_some_and(|key| {
             (key.len() == 1 && key.bytes().all(|b| b.is_ascii_alphabetic()))
@@ -411,7 +436,7 @@ impl StateFiles {
 }
 
 /// SHA-256 of the whole file at `path`, if it can be read.
-fn file_hash(path: &Path) -> Option<String> {
+pub(crate) fn file_hash(path: &Path) -> Option<String> {
     let mut file = hostfs::File::open(path).ok()?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 64 << 10];
@@ -439,7 +464,7 @@ const NAMED_FILES: usize = 20;
 
 /// The files and folders that differ between two records of a drive's
 /// (`files`), as sentences starting with `name`.
-fn file_differences(name: &str, was: &[FileEntry], is: &[FileEntry]) -> Vec<String> {
+pub(crate) fn file_differences(name: &str, was: &[FileEntry], is: &[FileEntry]) -> Vec<String> {
     fn index(list: &[FileEntry]) -> std::collections::BTreeMap<&str, &FileEntry> {
         list.iter().map(|f| (f.path.as_str(), f)).collect()
     }
@@ -514,7 +539,10 @@ pub fn differences(saved: &[Medium], now: &[Medium]) -> Vec<String> {
         field(&mut out, "type", was.kind.clone(), is.kind.clone());
         field(&mut out, "read-only", was.read_only.to_string(), is.read_only.to_string());
         field(&mut out, "folder", or_none(&was.folder), or_none(&is.folder));
-        field(&mut out, "overlay", or_none(&was.overlay), or_none(&is.overlay));
+        // An overlay the state carries goes where the load says.
+        if was.overlay_files.is_none() {
+            field(&mut out, "overlay", or_none(&was.overlay), or_none(&is.overlay));
+        }
         let paths = |m: &Medium| m.images.iter().map(|i| i.path.clone()).collect::<Vec<_>>().join(", ");
         if paths(&was) != paths(&is) {
             field(&mut out, "images", paths(&was), paths(&is));

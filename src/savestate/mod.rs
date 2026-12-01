@@ -5,6 +5,7 @@
 pub mod disks;
 pub mod machine;
 pub mod media;
+pub mod overlays;
 pub mod rewind;
 pub mod slots;
 
