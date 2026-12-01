@@ -317,16 +317,17 @@ fn shape(state: &State, hwnd: u32) -> Region {
     }
 }
 
-/// Whether the child window `hwnd` is cut out of its parent's region
-/// when the parent has WS_CLIPCHILDREN. A hidden child isn't, and nor
-/// is a WS_EX_TRANSPARENT one. On Windows 98 the clip list of Sorry!'s
-/// view, which has WS_CLIPCHILDREN, is the whole view with its visible
-/// WS_EX_TRANSPARENT buttons on it, so the view's blits to the primary
-/// surface draw over them (#2261).
-///
-/// Wine also leaves such a window in the region of the siblings beneath
-/// it and of the desktop. Windows 98 hasn't been seen doing that, so a
-/// transparent window still clips those here (#2299).
+/// Whether the window `hwnd` is cut out of the region of a window it
+/// covers: its parent's with WS_CLIPCHILDREN, a sibling's beneath it
+/// with WS_CLIPSIBLINGS, a top-level window's beneath it, or the
+/// desktop's. A hidden window isn't, and nor is a WS_EX_TRANSPARENT
+/// one: Windows paints it after the siblings beneath it, so that they
+/// show through it. On Windows 98 the clip list of Sorry!'s view, which
+/// has WS_CLIPCHILDREN, is the whole view with its visible
+/// WS_EX_TRANSPARENT buttons on it (#2261), and the controls of Diablo's
+/// Select Hero dialog draw under the full-screen transparent popup that
+/// STORM.DLL puts over it. Wine's server leaves such a window out the
+/// same way.
 fn clips_out(state: &State, hwnd: u32) -> bool {
     state
         .window(hwnd)
@@ -341,10 +342,7 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
         let mut vis = shape(state, DESKTOP);
         if flags & DCX_CLIPCHILDREN != 0 {
             for child in state.top_levels() {
-                if state
-                    .window(child)
-                    .is_some_and(|c| c.style & WS_VISIBLE != 0)
-                {
+                if clips_out(state, child) {
                     vis = vis.diff(&shape(state, child));
                 }
             }
@@ -388,7 +386,7 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
                 .map(|p| p.children.clone())
                 .unwrap_or_default();
             for s in siblings.into_iter().take_while(|&s| s != h) {
-                if state.window(s).is_some_and(|c| c.style & WS_VISIBLE != 0) {
+                if clips_out(state, s) {
                     vis = vis.diff(&shape(state, s));
                 }
             }
@@ -924,6 +922,8 @@ pub fn lowered(cpu: &mut Cpu, hwnd: u32, before: &Region) {
     let state = user(cpu);
     let gone = before.diff(&shown_region(state, hwnd));
     if gone.is_empty() {
+        repaint_transparent_above(state, hwnd);
+        thread::wake(cpu);
         return;
     }
     stale_bits_under(state, hwnd, &gone);
@@ -932,6 +932,7 @@ pub fn lowered(cpu: &mut Cpu, hwnd: u32, before: &Region) {
             invalidate_screen(state, top, &gone);
         }
     }
+    repaint_transparent_above(state, hwnd);
     thread::wake(cpu);
 }
 
@@ -1012,7 +1013,7 @@ pub fn moved(
             }
             let mut background = gone.clone();
             for top in state.top_levels() {
-                if state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0) {
+                if clips_out(state, top) {
                     background = background.diff(&shape(state, top));
                 }
             }
@@ -1027,7 +1028,36 @@ pub fn moved(
         let area = Region::from_rect(new);
         invalidate_screen(state, hwnd, &area);
     }
+    if now_visible && (!was_visible || old != new || flags & SWP_NOZORDER == 0) {
+        repaint_transparent_above(state, hwnd);
+    }
     thread::wake(cpu);
+}
+
+/// The window `hwnd` showed, moved or went down under siblings, and
+/// draws where it shows now, which a WS_EX_TRANSPARENT sibling above it
+/// doesn't cut out (`clips_out`): those siblings paint again there, over
+/// it, as Windows paints a transparent window after the ones beneath.
+fn repaint_transparent_above(state: &mut State, hwnd: u32) {
+    let siblings = state
+        .window(state.parent(hwnd))
+        .map(|p| p.children.clone())
+        .unwrap_or_default();
+    let shown = shown_region(state, hwnd);
+    if shown.is_empty() {
+        return;
+    }
+    for s in siblings.into_iter().take_while(|&s| s != hwnd) {
+        let transparent = state
+            .window(s)
+            .is_some_and(|w| w.style & WS_VISIBLE != 0 && w.ex_style & WS_EX_TRANSPARENT != 0);
+        if transparent {
+            let area = shown.and(&shape(state, s));
+            if !area.is_empty() {
+                invalidate_screen(state, s, &area);
+            }
+        }
+    }
 }
 
 /// Put the desktop on the screen, if it isn't: the VBE mode, the
@@ -1411,7 +1441,7 @@ fn redraw(cpu: &mut Cpu, hwnd: u32, area: &Region, flags: u32) -> Option<u32> {
             stale_bits_under(state, DESKTOP, area);
             let mut background = area.clone();
             for top in state.top_levels() {
-                if state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0) {
+                if clips_out(state, top) {
                     background = background.diff(&shape(state, top));
                 }
             }
