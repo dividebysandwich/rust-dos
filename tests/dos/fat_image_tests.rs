@@ -836,6 +836,38 @@ fn shell_file_commands_work_on_disk_images() {
     assert_eq!(fs::read(dir.join("c/README.TXT")).unwrap(), b"hello floppy");
 }
 
+/// DEL deletes a file on a disk image by its long name, which only a
+/// long-name call finds there, as COMMAND.COM in Windows 95 and 98 does
+/// (#2566). A hidden file stays: the search leaves it out, and
+/// COMMAND.COM says "File not found".
+#[test]
+fn del_takes_a_long_name_on_a_disk_image_and_leaves_hidden_files() {
+    use rust_dos::command::{CommandDispatcher, split_command};
+    let dir = fatimage::scratch("shell_del_long");
+    let image = floppy_with_files(&dir);
+    let mut cpu = cpu(&dir);
+    mount(&mut cpu, DRIVE_A, &image);
+    let run = |cpu: &mut Cpu, line: &str| {
+        let (command, args) = split_command(line);
+        assert!(CommandDispatcher::new().dispatch(cpu, command, args));
+    };
+    let disk = &mut cpu.bus.disk;
+    disk.long_name_call(|d| d.create_directory(r"A:\Old Saves"))
+        .unwrap();
+    let h = disk
+        .long_name_call(|d| d.create_file(r"A:\Old Saves\Slot one.sav", 0))
+        .unwrap();
+    disk.close_file(h);
+
+    run(&mut cpu, r#"DEL "A:\Old Saves\Slot one.sav""#);
+    let disk = &mut cpu.bus.disk;
+    assert!(!disk.long_name_call(|d| d.is_file(r"A:\Old Saves\Slot one.sav")));
+
+    disk.set_file_attribute(r"A:\README.TXT", 0x02).unwrap();
+    run(&mut cpu, r"DEL A:\README.TXT");
+    assert!(cpu.bus.disk.is_file(r"A:\README.TXT"));
+}
+
 #[test]
 fn fcb_files_work_on_disk_images() {
     let dir = fatimage::scratch("fcb");

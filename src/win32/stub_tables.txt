@@ -518,6 +518,9 @@ EnumResourceNamesW
 EnumResourceLanguagesA
 EnumResourceLanguagesW
 DeviceIoControl
+Win16Back
+K32Thk1632Prolog
+K32Thk1632Epilog
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -4333,6 +4336,11 @@ ICLocate
 ICSendMessage
 ICDecompress
 ICGetInfo
+VideoForWindowsVersion
+MCIWndCreateA
+MCIWndCreate
+MCIWndRegisterClass
+MCIWndProc
 
 DLL AVIFIL32.DLL
 AVIFileInit
@@ -4760,6 +4768,14 @@ Device_ParseDisplayName
 Device_IsSystemMoniker
 Bag_Read
 Bag_Write
+Mapper1_RegisterFilter
+Mapper1_RegisterFilterInstance
+Mapper1_RegisterPin
+Mapper1_RegisterPinType
+Mapper1_UnregisterFilter
+Mapper1_UnregisterFilterInstance
+Mapper1_UnregisterPin
+Mapper1_EnumMatchingFilters
 
 DLL AMSTREAM.DLL
 DllCanUnloadNow
@@ -5605,6 +5621,8 @@ GetProcAddress32W
 GetVDMPointer32W
 CallProc32W
 _CallProcEx32W
+SwitchStackTo
+SwitchStackBack
 
 MODULE USER
 MessageBox
@@ -5915,6 +5933,7 @@ BuildCommDCB
 EscapeCommFunction
 FlushComm
 ExitWindowsExec
+InSendMessage
 
 MODULE GDI
 SetBkColor

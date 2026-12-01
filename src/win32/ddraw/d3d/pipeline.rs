@@ -196,22 +196,24 @@ impl Layout {
         Some(l)
     }
 
+    /// The x, y and z of the vertex at the start of `bytes`, the rest of
+    /// it not decoded: the first three floats of every layout.
+    pub fn position(bytes: &[u8]) -> [f32; 3] {
+        [0, 4, 8].map(|at| float_at(bytes, at))
+    }
+
     /// The vertex at the start of `bytes`, which has `size` of them.
     pub fn read(&self, bytes: &[u8]) -> Vertex {
-        let f = |at: u32| -> f32 {
-            let at = at as usize;
-            bytes
-                .get(at..at + 4)
-                .map_or(0.0, |b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-        };
+        let f = |at: u32| float_at(bytes, at as usize);
         let d = |at: u32| -> u32 {
             let at = at as usize;
             bytes
                 .get(at..at + 4)
                 .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
         };
+        let [x, y, z] = Layout::position(bytes);
         let mut v = Vertex {
-            position: [f(0), f(4), f(8), if self.rhw { f(12) } else { 1.0 }],
+            position: [x, y, z, if self.rhw { f(12) } else { 1.0 }],
             ..Vertex::default()
         };
         if let Some(at) = self.normal {
@@ -233,6 +235,13 @@ impl Layout {
         }
         v
     }
+}
+
+/// The float at `at` in `bytes`, 0 past their end.
+fn float_at(bytes: &[u8], at: usize) -> f32 {
+    bytes
+        .get(at..at + 4)
+        .map_or(0.0, |b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
 /// A vertex as the program gave it.
@@ -1127,20 +1136,18 @@ fn plane_distances(setup: &Setup, world: [f32; 4]) -> [f32; 6] {
 /// What the vertices `input` add to the clip status, worked out without
 /// keeping them: the intersection and the union of their clip codes
 /// and, with `want_extents`, their extents as `extents` gives them.
-/// With `rhw` they are transformed already: no codes, and their extents
-/// from where they are on the screen, as `process` makes them. None for
-/// no vertices.
+/// With `rhw` they are transformed already, and `transformed_clip_of`
+/// takes their x, y and z. None for no vertices.
 pub fn clip_of(
     setup: &Setup,
     rhw: bool,
     input: impl IntoIterator<Item = Vertex>,
     want_extents: bool,
 ) -> Option<(u32, u32, Option<[f32; 4]>)> {
-    let mut input = input.into_iter();
-    // Without extents, transformed vertices add only their codes, which
-    // are none: the first one says all, and the others aren't decoded.
-    if rhw && !want_extents {
-        return input.next().map(|_| (0, 0, None));
+    let input = input.into_iter();
+    if rhw {
+        let positions = input.map(|v| [v.position[0], v.position[1], v.position[2]]);
+        return transformed_clip_of(positions, want_extents);
     }
     let mut placer = Placer::of(setup);
     let tween = match setup.blend {
@@ -1149,24 +1156,15 @@ pub fn clip_of(
     };
     let mut out: Option<(u32, u32, Option<[f32; 4]>)> = None;
     for v in input {
-        let mut p = if rhw {
-            // Only where `transformed` puts it counts.
-            Processed {
-                clip: [v.position[0], v.position[1], v.position[2], 1.0],
-                tl: true,
-                ..Processed::default()
-            }
-        } else {
-            let v = match tween {
-                Some(f) => tween_vertex(&v, f),
-                None => v,
-            };
-            let (world, clip) = placer.clip(&v);
-            Processed {
-                clip,
-                planes: plane_distances(setup, world),
-                ..Processed::default()
-            }
+        let v = match tween {
+            Some(f) => tween_vertex(&v, f),
+            None => v,
+        };
+        let (world, clip) = placer.clip(&v);
+        let mut p = Processed {
+            clip,
+            planes: plane_distances(setup, world),
+            ..Processed::default()
         };
         p.code = codes(setup, &p);
         let e = if want_extents {
@@ -1184,6 +1182,34 @@ pub fn clip_of(
         });
     }
     out
+}
+
+/// `clip_of` for transformed vertices at `positions`, their x, y and z,
+/// which is all of them it reads. They add no codes, and with
+/// `want_extents` their extents as `extents` gives them for the vertices
+/// `transformed` makes: from x and y, those with a coordinate that isn't
+/// finite left out (their w is 1). Without extents the first one says
+/// all, and the others aren't read. None for no vertices.
+pub fn transformed_clip_of(
+    positions: impl IntoIterator<Item = [f32; 3]>,
+    want_extents: bool,
+) -> Option<(u32, u32, Option<[f32; 4]>)> {
+    let mut positions = positions.into_iter();
+    let first = positions.next()?;
+    if !want_extents {
+        return Some((0, 0, None));
+    }
+    let mut e: Option<[f32; 4]> = None;
+    for [x, y, z] in std::iter::once(first).chain(positions) {
+        if !(x.is_finite() && y.is_finite() && z.is_finite()) {
+            continue;
+        }
+        e = Some(match e {
+            None => [x, x, y, y],
+            Some(e) => [e[0].min(x), e[1].max(x), e[2].min(y), e[3].max(y)],
+        });
+    }
+    Some((0, 0, e))
 }
 
 /// The rectangle that takes in both `a` and `b`.

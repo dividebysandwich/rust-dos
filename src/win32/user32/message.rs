@@ -700,11 +700,22 @@ pub fn thread_alive(win32: &crate::win32::Win32, tid: u32) -> bool {
     thread::find(win32, tid).is_some_and(|(p, t)| win32.processes[p].threads[t].exit_code.is_none())
 }
 
+/// The queue of the thread `tid`, which sent a message, for the reply or
+/// the callback's result. None once the thread has ended: its queue went
+/// with it (`thread_ended`), and nothing would take the result from a new
+/// one. A living thread may have no queue yet (SendMessageCallbackA makes
+/// none for its sender), and gets one.
+fn sender_queue(win32: &mut crate::win32::Win32, tid: u32) -> Option<&mut Queue> {
+    thread_alive(win32, tid).then(|| win32.user.queue_mut(tid))
+}
+
 /// A send that waited for another thread's reply runs again, and the
 /// window is gone: the other thread destroyed it while it handled the
-/// message. The send waits on for that reply, as Windows returns it,
-/// instead of failing and leaving its wait on top of the thread's list,
-/// where the thread's next send would take the reply for its own.
+/// message, or was a Win16 task that ended. The send takes that reply,
+/// or waits on for it, instead of failing and leaving its wait on top of
+/// the thread's list, where the thread's next send would take the reply
+/// for its own. A function that looks for its window before it sends
+/// asks `waiting_for_reply` first, so that it gets here too.
 fn resume_wait(
     cpu: &mut Cpu,
     hwnd: u32,
@@ -723,22 +734,26 @@ fn resume_wait(
     ))
 }
 
-/// The thread `tid` ended: the messages other threads sent it and wait
-/// for the reply of get 0, so that they don't wait for ever, those it
-/// was handling as well as those it hadn't taken.
+/// The thread `tid` ended, or its windows went (`forget_windows`), which
+/// comes first when a Win16 task ends by itself and isn't the last one:
+/// its queue goes, and the messages other threads sent it and wait for
+/// the reply of get 0, so that they don't wait for ever, those it was
+/// handling as well as those it hadn't taken. They go with the queue, so
+/// a second call doesn't answer them again. Left for the process's end,
+/// the queue could stay after it: CreateThread gives an ended thread's
+/// place in the process's list to a new thread, and the process's end
+/// finds only the threads in the list.
 pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
-    let state = &mut win32.user;
-    let Some(q) = state.queues.iter_mut().find(|q| q.tid == tid) else {
+    let queues = &mut win32.user.queues;
+    let Some(i) = queues.iter().position(|q| q.tid == tid) else {
         return;
     };
-    let handled = q.in_send.drain(..).flatten();
-    let pending: Vec<(u32, u32)> = handled
-        .chain(q.sent.drain(..))
-        .filter(Sent::awaited)
-        .map(|s| (s.from, s.id))
-        .collect();
-    for (from, id) in pending {
-        state.queue_mut(from).replies.push((id, 0));
+    let ended = queues.remove(i);
+    let handled = ended.in_send.into_iter().flatten();
+    for sent in handled.chain(ended.sent).filter(Sent::awaited) {
+        if let Some(q) = sender_queue(win32, sent.from) {
+            q.replies.push((sent.id, 0));
+        }
     }
 }
 
@@ -943,8 +958,10 @@ fn finish_sent(cpu: &mut Cpu, result: u32) -> bool {
     let mut switch = false;
     match sent.kind {
         0 | SENT_WIN16 => {
-            state.queue_mut(sent.from).replies.push((sent.id, result));
             let win32 = &mut cpu.bus.win32;
+            if let Some(q) = sender_queue(win32, sent.from) {
+                q.replies.push((sent.id, result));
+            }
             crate::win16::task::hand_turn(win32, me, sent.from);
             switch = me != sent.from && crate::win16::task::both_tasks(win32, me, sent.from);
         }
@@ -952,15 +969,16 @@ fn finish_sent(cpu: &mut Cpu, result: u32) -> bool {
             // As in Wine, the result comes to the sender as a sent
             // message does, and wakes a MsgWaitForMultipleObjects that
             // waits for one.
-            let q = state.queue_mut(sent.from);
-            q.callbacks.push_back(Callback {
-                proc: sent.callback.0,
-                hwnd: sent.hwnd,
-                message: sent.message,
-                data: sent.callback.1,
-                result,
-            });
-            q.changed |= QS_SENDMESSAGE;
+            if let Some(q) = sender_queue(&mut cpu.bus.win32, sent.from) {
+                q.callbacks.push_back(Callback {
+                    proc: sent.callback.0,
+                    hwnd: sent.hwnd,
+                    message: sent.message,
+                    data: sent.callback.1,
+                    result,
+                });
+                q.changed |= QS_SENDMESSAGE;
+            }
         }
         _ => {}
     }
@@ -1545,7 +1563,7 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         return super::window::send(cpu, hwnd, WM_SETCURSOR, hwnd, lp, 3);
                     }
                 }
-                if super::hook::has(cpu, WH_GETMESSAGE) {
+                if super::hook::due(cpu, WH_GETMESSAGE) {
                     let remove = t.var(GET_REMOVE);
                     return super::hook::call(cpu, WH_GETMESSAGE, 0, remove, t.var(GET_MSG), 2);
                 }
@@ -1862,8 +1880,10 @@ pub fn reply_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     sent.kind = 1;
     let (from, id) = (sent.from, sent.id);
-    state.queue_mut(from).replies.push((id, args[0]));
     let win32 = &mut cpu.bus.win32;
+    if let Some(q) = sender_queue(win32, from) {
+        q.replies.push((id, args[0]));
+    }
     crate::win16::task::hand_turn(win32, tid, from);
     let switch = tid != from && crate::win16::task::both_tasks(win32, tid, from);
     thread::wake(cpu);
@@ -2313,6 +2333,32 @@ pub(crate) mod tests {
         take_message(cpu, tid, Filter::default(), true).map(|(m, _)| (m.message, m.lparam))
     }
 
+    /// A hook's DLL that waits to go isn't a hook: none would run, and a
+    /// mouse message gets no scratch space for one. The message is off
+    /// the queue by then, and a page missing there would lose it.
+    #[test]
+    fn a_hooks_dll_that_waits_to_go_is_no_hook() {
+        use super::super::hook::{self, HookModule};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let module = HookModule {
+            pid: super::super::current_pid(&cpu),
+            path: "C:\\HOOK.DLL".into(),
+            base: 0x1000_0000,
+        };
+        user(&mut cpu).hook_modules.push(module);
+        let has = |kind: &i32| hook::has(&cpu, *kind as u32);
+        let kinds: Vec<i32> = (-1..=12).filter(has).collect();
+        assert_eq!(kinds, [0; 0]);
+        let mut t = Task::default();
+        let m = Msg {
+            message: WM_MOUSEMOVE,
+            ..Msg::default()
+        };
+        assert_eq!(input_hook(&mut cpu, &mut t, &m), None);
+        assert_eq!(t.scratch, 0);
+    }
+
     /// A WS_EX_TRANSPARENT child gets WM_PAINT after the siblings beneath
     /// it that need painting, and before none above it; a child without
     /// the style goes first, from the top of the z-order. InstallShield
@@ -2471,6 +2517,7 @@ pub(crate) mod tests {
     #[test]
     fn a_message_being_handled_is_not_taken_again() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 7]);
         let me = current_tid(&cpu);
         let sent = |id| Sent {
             id,
@@ -2539,9 +2586,9 @@ pub(crate) mod tests {
         assert!(!handled.awaited());
     }
 
-    /// A Win16 process whose tasks run the threads `tids`, the first of
-    /// which is the running one, for tests of how tasks take turns.
-    pub(crate) fn win16_process(cpu: &mut Cpu, tids: &[u32]) {
+    /// A process with the threads `tids`, the first of which is the
+    /// running one.
+    fn process_with_threads(cpu: &mut Cpu, tids: &[u32]) {
         let win32 = &mut cpu.bus.win32;
         let mut process = crate::win32::Process {
             id: 0x50,
@@ -2557,6 +2604,13 @@ pub(crate) mod tests {
         process.current = Some(0);
         win32.processes = vec![process];
         win32.running = 0;
+    }
+
+    /// A Win16 process whose tasks run the threads `tids`, the first of
+    /// which is the running one, for tests of how tasks take turns.
+    pub(crate) fn win16_process(cpu: &mut Cpu, tids: &[u32]) {
+        process_with_threads(cpu, tids);
+        let win32 = &mut cpu.bus.win32;
         win32.win16.pid = 0x50;
         win32.win16.tasks = tids
             .iter()
@@ -2632,6 +2686,7 @@ pub(crate) mod tests {
     #[test]
     fn a_message_being_handled_is_still_replied_to() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 7]);
         let me = current_tid(&cpu);
         let sent = |id| Sent {
             id,
@@ -2652,9 +2707,291 @@ pub(crate) mod tests {
         user(&mut cpu).queue_mut(me).sent.push_back(sent(2));
         assert!(handle_sent(&mut cpu, 1).is_some());
         thread_ended(&mut cpu.bus.win32, me);
-        assert!(user(&mut cpu).queue_mut(me).in_send.is_empty());
+        assert!(!has_queue(&cpu, me));
         let replies = &user(&mut cpu).queue_mut(7).replies;
         assert_eq!(replies, &vec![(1, 9), (2, 0)]);
+    }
+
+    /// A thread's queue goes when the thread ends, while its process goes
+    /// on. By the process's end a new thread may have its place in the
+    /// process's list, and nothing would remove the queue.
+    #[test]
+    fn the_queue_of_a_thread_that_ends_goes() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 7]);
+        for tid in [1, 7] {
+            user(&mut cpu).queue_mut(tid);
+        }
+        thread::end(&mut cpu.bus.win32, 0, 1, 0);
+        assert!(!has_queue(&cpu, 7));
+        assert!(has_queue(&cpu, 1));
+    }
+
+    /// The ways a reply or a callback's result gets to the sender.
+    #[derive(Clone, Copy, Debug)]
+    enum Route {
+        /// The window procedure returns, for SendMessage.
+        Returns,
+        /// The same, for the 16-bit SendMessage.
+        Returns16,
+        /// The same, for SendMessageCallbackA.
+        Callback,
+        /// The window procedure calls ReplyMessage.
+        ReplyMessage,
+        /// The receiver ends while it handles the message.
+        EndsHandling,
+        /// The receiver ends before it takes the message.
+        EndsBefore,
+    }
+
+    const ROUTES: [Route; 6] = [
+        Route::Returns,
+        Route::Returns16,
+        Route::Callback,
+        Route::ReplyMessage,
+        Route::EndsHandling,
+        Route::EndsBefore,
+    ];
+
+    /// Thread 7, which has no queue, sent the running thread 1 a message.
+    /// `before` runs, and then the reply goes by `route`.
+    fn reply_by(route: Route, before: impl Fn(&mut Cpu)) -> Box<Cpu> {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 7]);
+        let kind = match route {
+            Route::Returns16 => SENT_WIN16,
+            Route::Callback => 2,
+            _ => 0,
+        };
+        let sent = Sent {
+            id: 3,
+            from: 7,
+            hwnd: 0x418,
+            kind,
+            callback: (0x1000, 0x2000),
+            ..Sent::default()
+        };
+        // A message being handled is where `handle_sent` leaves it. That
+        // isn't called here, since the 16-bit SendMessage it would call
+        // isn't there.
+        let q = user(&mut cpu).queue_mut(1);
+        if let Route::EndsBefore = route {
+            q.sent.push_back(sent);
+        } else {
+            q.in_send.push(Some(sent));
+        }
+        before(&mut cpu);
+        assert!(!has_queue(&cpu, 7), "{route:?}");
+        match route {
+            Route::Returns | Route::Returns16 | Route::Callback => {
+                finish_sent(&mut cpu, 5);
+            }
+            Route::ReplyMessage => {
+                assert_eq!(reply_message(&mut cpu, &[5]), Some(TRUE));
+            }
+            Route::EndsHandling | Route::EndsBefore => {
+                thread_ended(&mut cpu.bus.win32, 1);
+            }
+        }
+        cpu
+    }
+
+    fn has_queue(cpu: &Cpu, tid: u32) -> bool {
+        cpu.bus.win32.user.queues.iter().any(|q| q.tid == tid)
+    }
+
+    /// A reply, or a callback's result, to a thread that ended goes
+    /// nowhere, and makes no queue for it: its process may go on without
+    /// it, or may have ended too.
+    #[test]
+    fn a_reply_to_a_thread_that_ended_makes_no_queue() {
+        for route in ROUTES {
+            let cpu = reply_by(route, |cpu| thread::end(&mut cpu.bus.win32, 0, 1, 0));
+            assert!(!has_queue(&cpu, 7), "{route:?}, the thread ended");
+            let cpu = reply_by(route, |cpu| {
+                cpu.bus.win32.processes[0].threads.truncate(1);
+            });
+            assert!(!has_queue(&cpu, 7), "{route:?}, the thread is gone");
+        }
+    }
+
+    /// Control: a thread that hasn't ended gets the reply, or the
+    /// callback's result, though it has no queue yet. SendMessageCallbackA
+    /// makes none for its sender. The thread may be ready, wait (as one
+    /// that waits for the reply does), be suspended, or be in a process
+    /// other than the receiver's.
+    #[test]
+    fn a_reply_to_a_living_thread_without_a_queue_arrives() {
+        let senders: [(&str, fn(&mut Cpu)); 4] = [
+            ("ready", |_| {}),
+            ("waiting", |cpu| set_waiting(cpu, 7, true)),
+            ("suspended", |cpu| {
+                cpu.bus.win32.processes[0].threads[1].suspended = 1;
+            }),
+            ("in another process", |cpu| {
+                let processes = &mut cpu.bus.win32.processes;
+                let threads = processes[0].threads.split_off(1);
+                processes.push(crate::win32::Process {
+                    id: 0x51,
+                    threads,
+                    ..Default::default()
+                });
+            }),
+        ];
+        for route in ROUTES {
+            for (sender, before) in senders {
+                let mut cpu = reply_by(route, before);
+                assert!(has_queue(&cpu, 7), "{route:?}, {sender}");
+                let q = user(&mut cpu).queue_mut(7);
+                if let Route::Callback = route {
+                    let got: Vec<_> = q
+                        .callbacks
+                        .iter()
+                        .map(|c| (c.proc, c.data, c.result))
+                        .collect();
+                    assert_eq!(got, [(0x1000, 0x2000, 5)], "{sender}");
+                    assert!(q.replies.is_empty(), "{sender}");
+                    assert_eq!(q.changed & QS_SENDMESSAGE, QS_SENDMESSAGE, "{sender}");
+                } else {
+                    let result = match route {
+                        Route::EndsHandling | Route::EndsBefore => 0,
+                        _ => 5,
+                    };
+                    assert_eq!(q.replies, [(3, result)], "{route:?}, {sender}");
+                }
+            }
+        }
+    }
+
+    /// A function's handler.
+    type Function = fn(&mut Cpu, &[u32]) -> Option<u32>;
+
+    /// The handle of a window that isn't there, and a buffer's address.
+    const GONE: u32 = 0x418;
+    const TEXT: u32 = 0x8000;
+
+    /// Functions that send a message from their handlers, with arguments
+    /// that name a window, or a dialog, that is gone.
+    fn sends_to_a_window_that_is_gone() -> [(&'static str, Function, &'static [u32]); 8] {
+        use super::super::controls::scrollbar::{SB_CTL, set_scroll_pos};
+        use super::super::dialog::{
+            get_dlg_item_text, is_dlg_button_checked, send_dlg_item_message, set_dlg_item_text,
+        };
+        use super::super::window::{get_window_text, get_window_text_length};
+        [
+            ("SendMessageA", send_message, &[GONE, WM_USER, 0, 0]),
+            ("GetWindowTextA", get_window_text, &[GONE, TEXT, 10]),
+            ("GetWindowTextLengthA", get_window_text_length, &[GONE]),
+            ("SetDlgItemTextA", set_dlg_item_text, &[GONE, 1, TEXT]),
+            ("GetDlgItemTextA", get_dlg_item_text, &[GONE, 1, TEXT, 10]),
+            (
+                "SendDlgItemMessageA",
+                send_dlg_item_message,
+                &[GONE, 1, WM_USER, 0, 0],
+            ),
+            ("IsDlgButtonChecked", is_dlg_button_checked, &[GONE, 1]),
+            ("SetScrollPos", set_scroll_pos, &[GONE, SB_CTL, 5, 0]),
+        ]
+    }
+
+    /// A function that sent a message to another thread's window runs
+    /// again when the reply comes, and the window can be gone, as when
+    /// the window's Win16 task ended. The function takes the reply: left
+    /// behind, it would answer the thread's next send, which would never
+    /// reach its window.
+    #[test]
+    fn functions_take_the_reply_of_a_window_that_is_gone() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2]);
+        let me = current_tid(&cpu);
+        let mut wrong = Vec::new();
+        for (name, function, args) in sends_to_a_window_that_is_gone() {
+            let q = user(&mut cpu).queue_mut(me);
+            q.waiting = vec![(5, 0)];
+            q.replies = vec![(5, 9)];
+            let result = function(&mut cpu, args);
+            let q = user(&mut cpu).queue_mut(me);
+            if result != Some(9) || !q.waiting.is_empty() || !q.replies.is_empty() {
+                wrong.push(name);
+            }
+        }
+        assert!(wrong.is_empty(), "left the reply: {wrong:?}");
+    }
+
+    /// The same functions called while the thread, in its wait for a
+    /// reply, handles a message: they are new calls, find no window and
+    /// return 0. The reply is for the wait they are called in, and stays.
+    #[test]
+    fn calls_made_in_a_wait_leave_its_reply() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2]);
+        let me = current_tid(&cpu);
+        let mut wrong = Vec::new();
+        for (name, function, args) in sends_to_a_window_that_is_gone() {
+            let q = user(&mut cpu).queue_mut(me);
+            // `handle_sent` puts (0, 0) on the list.
+            q.waiting = vec![(5, 0), (0, 0)];
+            q.replies = vec![(5, 9)];
+            let result = function(&mut cpu, args);
+            let q = user(&mut cpu).queue_mut(me);
+            if result != Some(0) || q.waiting != [(5, 0), (0, 0)] || q.replies != [(5, 9)] {
+                wrong.push(name);
+            }
+        }
+        assert!(wrong.is_empty(), "took the reply: {wrong:?}");
+    }
+
+    /// GetDlgItemTextA runs again when the reply of another thread's
+    /// control comes. The control's thread has put the text in the buffer
+    /// by then, and it stays there. A new call empties the buffer.
+    #[test]
+    fn get_dlg_item_text_keeps_the_text_another_thread_put_in_the_buffer() {
+        use super::super::dialog::get_dlg_item_text;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2]);
+        let me = current_tid(&cpu);
+        cpu.bus.guest_write_8(TEXT, b'x');
+        let q = user(&mut cpu).queue_mut(me);
+        q.waiting = vec![(5, 0)];
+        q.replies = vec![(5, 1)];
+        get_dlg_item_text(&mut cpu, &[GONE, 1, TEXT, 10]);
+        assert_eq!(cpu.bus.guest_read_8(TEXT), b'x');
+        let q = user(&mut cpu).queue_mut(me);
+        q.waiting.clear();
+        q.replies.clear();
+        get_dlg_item_text(&mut cpu, &[GONE, 1, TEXT, 10]);
+        assert_eq!(cpu.bus.guest_read_8(TEXT), 0);
+    }
+
+    /// SendDlgItemMessageA runs again when the reply of another thread's
+    /// control comes. That control is gone, and its id now finds one of
+    /// the thread's own controls. The function takes the reply instead of
+    /// sending the message to that control.
+    #[test]
+    fn a_reply_is_taken_when_the_id_finds_the_threads_own_control() {
+        use super::super::dialog::send_dlg_item_message;
+        use super::super::window::Window;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2]);
+        let me = current_tid(&cpu);
+        let state = user(&mut cpu);
+        assert_eq!(state.new_window(Window::default()), Some(DESKTOP));
+        let dlg = state.new_window(Window::default()).expect("a dialog");
+        let own = Window {
+            parent: dlg,
+            id: 1,
+            tid: me,
+            ..Window::default()
+        };
+        let own = state.new_window(own).expect("a control");
+        state.window_mut(dlg).expect("the dialog").children = vec![own];
+        let q = state.queue_mut(me);
+        q.waiting = vec![(5, 0)];
+        q.replies = vec![(5, 9)];
+        let result = send_dlg_item_message(&mut cpu, &[dlg, 1, WM_USER, 0, 0]);
+        assert_eq!(result, Some(9));
+        let q = user(&mut cpu).queue_mut(me);
+        assert!(q.waiting.is_empty() && q.replies.is_empty());
     }
 
     /// A callback that another thread sent (SendMessageCallbackA) is a sent
@@ -2664,6 +3001,7 @@ pub(crate) mod tests {
     #[test]
     fn a_cross_thread_callback_message_is_in_send() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 7]);
         let me = current_tid(&cpu);
         let sent = Sent {
             id: 1,

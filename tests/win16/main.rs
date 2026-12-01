@@ -8,6 +8,8 @@
 #[path = "../common/win16/mod.rs"]
 mod win16;
 
+mod task_program;
+
 mod win16_comm_tests;
 mod win16_conformance_tests;
 mod win16_ddeml_tests;
@@ -16,6 +18,7 @@ mod win16_exec_tests;
 mod win16_gdi_heap_tests;
 mod win16_gdi_tests;
 mod win16_generic_thunk_tests;
+mod win16_get_proc_address_tests;
 mod win16_hook_tests;
 mod win16_kernel_debug_tests;
 mod win16_lock_tests;
@@ -25,6 +28,7 @@ mod win16_registry_tests;
 mod win16_resource_tests;
 mod win16_send_message_tests;
 mod win16_setupx_tests;
+mod win16_switch_stack_tests;
 mod win16_system_files_tests;
 mod win16_task_files_tests;
 mod win16_tests;

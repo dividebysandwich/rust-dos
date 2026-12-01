@@ -1600,6 +1600,34 @@ fn a_quit_cancels_what_is_pending_and_ends_the_journal() {
     assert!(matches!(after_rx.try_recv(), Err(oneshot::error::TryRecvError::Closed)));
 }
 
+/// A save and a speed change the front end hasn't taken when the emulator
+/// turns off are refused, so that their clients aren't left waiting.
+#[test]
+fn a_shutdown_refuses_what_the_front_end_has_not_taken() {
+    let mut cpu = Cpu::new(".".into());
+    cpu.load_shell();
+    let mut hub = DebugHub::for_tests(&cpu);
+    let save = Cmd::SaveState {
+        path: "s".into(),
+        strict_match: false,
+        check_files: false,
+    };
+    let speed = Cmd::Speed {
+        cycles: "5000".into(),
+    };
+    let waiting = [
+        send(&mut cpu, &mut hub, save),
+        send(&mut cpu, &mut hub, speed),
+    ];
+    hub.shutdown(&cpu, super::ShutdownReason::Parent);
+    for mut sent in waiting {
+        let reply = sent.rx.try_recv().map(|a| a.reply);
+        assert!(matches!(reply, Ok(Reply::Error(503, _))));
+    }
+    assert!(hub.next_state_request().is_none());
+    assert!(hub.next_speed_request().is_none());
+}
+
 #[test]
 fn requests_sent_together_take_effect_in_the_order_sent() {
     let mut cpu = Cpu::new(".".into());

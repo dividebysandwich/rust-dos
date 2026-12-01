@@ -1120,7 +1120,9 @@ pub fn call_wndproc16(cpu: &mut Cpu, thunk: &Thunk) {
     // segment for the prologue to load. DS can't be the instance's own:
     // a procedure may free its window's instance block while it runs
     // (Delphi's TMemo frees its edit control's in WM_NCDESTROY) and then
-    // restore a DS that is gone.
+    // restore a DS that is gone. After SwitchStackTo, DS and ES are the
+    // segment it switched to, which may not last as long as the task.
+    // Whether Windows gives them that segment isn't known.
     let mut regs = Context::default();
     regs.gpr[EAX] = window_ds(cpu, hwnd, thunk) as u32;
     thunk::call16_regs(

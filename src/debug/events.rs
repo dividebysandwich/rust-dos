@@ -262,8 +262,8 @@ impl DebugHub {
     }
 
     /// The emulator turns off: what is pending is cancelled, the journal
-    /// ends with `shutdown`, requests still coming get 503, and the server
-    /// gets a moment to send what it has.
+    /// ends with `shutdown`, requests not carried out and those still
+    /// coming get 503, and the server gets a moment to send what it has.
     pub fn shutdown(&mut self, cpu: &Cpu, reason: ShutdownReason) {
         let Some(shared) = self.shared.clone() else { return };
         let by = self.quit.take();
@@ -294,6 +294,14 @@ impl DebugHub {
         let gone = || Reply::Error(503, "the emulator is shutting down".into());
         for (_, ctx, tx) in std::mem::take(&mut self.frame_waiters) {
             self.answer(&ctx, tx, gone());
+        }
+        // What the front end hadn't taken yet: `--exit-with-parent` can end
+        // its loop between `poll` and `next_state_request`.
+        for request in std::mem::take(&mut self.state_requests) {
+            self.answer(&request.ctx, request.reply, gone());
+        }
+        for request in std::mem::take(&mut self.speed_requests) {
+            self.answer(&request.ctx, request.reply, gone());
         }
         // Requests still queued get 503, and the channel closes: one sent
         // later fails at once, and the server answers it with 503 too.

@@ -383,6 +383,20 @@ impl Range<'_> {
         }
     }
 
+    /// The x, y and z of the vertex at `i`, the rest of it not decoded.
+    fn position(&self, i: usize) -> [f32; 3] {
+        match self {
+            Range::Read(v) => {
+                let [x, y, z, _] = v[i].position;
+                [x, y, z]
+            }
+            Range::Bytes(b, layout) => {
+                let size = layout.size.max(1) as usize;
+                Layout::position(&b[i * size..(i + 1) * size])
+            }
+        }
+    }
+
     /// All of them.
     fn all(&self) -> Cow<'_, [Vertex]> {
         match self {
@@ -457,10 +471,18 @@ fn clip_codes(
     };
     let placed = unused.and_then(|u| {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dVertices);
-        let vertices = (0..u.used.len())
-            .filter(|&k| !u.used[k])
-            .map(|k| u.vertices.get(k));
-        pipeline::clip_of(setup, u.rhw, vertices, want_extents)
+        let unused = (0..u.used.len()).filter(|&k| !u.used[k]);
+        // Transformed vertices add only their x, y and z, so the rest of
+        // them isn't decoded. Project IGI asks for the extents and draws
+        // a few dozen triangles of ranges of thousands of transformed
+        // vertices about 6,500 times a second: decoding each unused
+        // vertex whole cost a fifth of its draws' time.
+        if u.rhw {
+            let positions = unused.map(|k| u.vertices.position(k));
+            return pipeline::transformed_clip_of(positions, want_extents);
+        }
+        let vertices = unused.map(|k| u.vertices.get(k));
+        pipeline::clip_of(setup, false, vertices, want_extents)
     });
     if let Some((i, un, e)) = placed {
         codes = Some(match codes {
@@ -1545,5 +1567,42 @@ mod tests {
         assert_eq!(v.specular, Some(0xFF00_0003));
         assert_eq!(v.tex[0][..2], [0.1875, 0.8125]);
         a_sparse_draw_draws_as_the_whole_range(&layout, range);
+    }
+
+    /// The extents of transformed vertices, read from their x, y and z
+    /// alone, are those `pipeline::extents` gives the vertices `process`
+    /// makes of them whole: one with a coordinate that isn't finite is
+    /// left out.
+    #[test]
+    fn unused_transformed_vertices_extents_leave_out_those_not_finite() {
+        let layout = Layout::of(pipeline::FVF_TLVERTEX).unwrap();
+        let points = [
+            [10.0, 20.0, 0.5, 1.0],
+            [f32::NAN, 400.0, 0.5, 1.0],
+            [-5.0, 30.0, f32::INFINITY, 1.0],
+            [60.0, -2.0, 0.25, 0.5],
+        ];
+        let mut bytes = Vec::new();
+        for p in points {
+            for f in p {
+                bytes.extend_from_slice(&f.to_le_bytes());
+            }
+            bytes.extend_from_slice(&[0; 16]);
+        }
+        let range = Range::Bytes(&bytes, &layout);
+        let setup = Setup::default();
+        let of = |which: std::ops::Range<usize>, want_extents| {
+            let positions = which.map(|k| range.position(k));
+            pipeline::transformed_clip_of(positions, want_extents)
+        };
+        let processed = pipeline::process(&setup, &range.all(), &layout);
+        assert_eq!(
+            of(0..4, true),
+            Some((0, 0, pipeline::extents(&setup, &processed)))
+        );
+        assert_eq!(of(0..4, true), Some((0, 0, Some([10.0, 60.0, -2.0, 20.0]))));
+        assert_eq!(of(1..2, true), Some((0, 0, None)));
+        assert_eq!(of(0..4, false), Some((0, 0, None)));
+        assert_eq!(of(0..0, true), None);
     }
 }

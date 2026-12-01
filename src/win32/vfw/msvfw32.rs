@@ -1,9 +1,11 @@
 //! MSVFW32.DLL: the DrawDib functions, which draw a DIB to a DC and
 //! decompress it first when it is compressed; ICInfo, ICOpen, ICLocate,
 //! ICGetInfo and ICClose, which find, open and describe the decompressors
-//! codec.rs has; and ICSendMessage and ICDecompress, through which a
-//! program decompresses frames itself. The DrawDib functions' behaviour
-//! follows Wine's drawdib.c (LGPL 2.1 or later):
+//! codec.rs has; ICSendMessage and ICDecompress, through which a program
+//! decompresses frames itself; VideoForWindowsVersion; and
+//! MCIWndCreateA, which makes a window that plays a file through MCI
+//! (mciwnd.rs). The DrawDib functions' behaviour follows Wine's
+//! drawdib.c (LGPL 2.1 or later):
 //!
 //! Copyright 2000 Bradley Baetz
 //!
@@ -27,6 +29,7 @@ use crate::cpu::Cpu;
 use crate::win32::gdi32::bitmap;
 use crate::win32::kernel32::virtual_memory::allows;
 use crate::win32::stubs::{self, Api, Conv, Dll};
+use crate::win32::version::{self, WindowsVersion};
 
 pub static DLL: Dll = Dll {
     name: "MSVFW32.DLL",
@@ -45,6 +48,16 @@ const fn stdcall(name: &'static str, ordinal: u16, args: u8, handler: stubs::Han
         ordinal,
         args,
         conv: Conv::Stdcall,
+        handler,
+    }
+}
+
+const fn cdecl(name: &'static str, ordinal: u16, args: u8, handler: stubs::Handler) -> Api {
+    Api {
+        name,
+        ordinal,
+        args,
+        conv: Conv::Cdecl,
         handler,
     }
 }
@@ -78,7 +91,40 @@ static APIS: &[Api] = &[
         handler: ic_decompress,
     },
     stdcall("ICGetInfo", 30, 3, ic_get_info),
+    stdcall("VideoForWindowsVersion", 2, 0, video_for_windows_version),
+    cdecl("MCIWndCreateA", 45, 4, super::mciwnd::create),
+    cdecl("MCIWndCreate", 44, 4, super::mciwnd::create),
+    cdecl("MCIWndRegisterClass", 47, 0, super::mciwnd::register_class),
+    // The MCIWnd class's window procedure, which isn't exported.
+    stdcall("MCIWndProc", 0, 4, super::mciwnd::window_proc),
 ];
+
+/// The place of the function `name` in the table.
+pub fn api_index(name: &str) -> usize {
+    APIS.iter()
+        .position(|a| a.name == name)
+        .unwrap_or_else(|| panic!("MSVFW32 has no {name}"))
+}
+
+/// VideoForWindowsVersion(): the value Windows 98 SE's MSVFW32.DLL
+/// (4.10.0.1998) returned to the probe in
+/// tests/win32/data/win98se-vfw-version.c. What Windows 95 and the first
+/// Windows 98 return hasn't been measured, so a call there does what a
+/// call of a missing function does, and the message that ends the
+/// program names the setting that has the value. GeoSafari Animals
+/// imports the function by its ordinal.
+fn video_for_windows_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    match version::current(cpu) {
+        WindowsVersion::Win98Se => Some(0x0403_07CE),
+        WindowsVersion::Win95 | WindowsVersion::Win98 => crate::win32::not_written_here(
+            cpu,
+            DLL.name,
+            "VideoForWindowsVersion",
+            0,
+            " under this version: win32_version=98se has it",
+        ),
+    }
+}
 
 /// ICINFO's size: six DWORDs, then szName[16], szDescription[128] and
 /// szDriver[128] in UTF-16.
@@ -217,7 +263,17 @@ fn open(cpu: &mut Cpu, fourcc: u32) -> u32 {
     }
     vfw.decoders[slot] = Codec::default();
     set_given_palette(vfw, slot, None);
+    set_keeps_transparent(vfw, slot, false);
     slot as u32 + 1
+}
+
+/// Keeps whether the handle at `slot` of `vfw` leaves transparent
+/// pixels alone (`State::keeps_transparent`).
+fn set_keeps_transparent(vfw: &mut super::State, slot: usize, keep: bool) {
+    if vfw.keeps_transparent.len() <= slot {
+        vfw.keeps_transparent.resize(slot + 1, false);
+    }
+    vfw.keeps_transparent[slot] = keep;
 }
 
 /// Keeps `palette` as the palette given to the handle at `slot` of
@@ -242,6 +298,9 @@ fn ic_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if let Some(palette) = slot.and_then(|slot| vfw.palettes.get_mut(slot)) {
         *palette = None;
+    }
+    if let Some(keep) = slot.and_then(|slot| vfw.keeps_transparent.get_mut(slot)) {
+        *keep = false;
     }
     Some(if open.is_some() {
         ICERR_OK
@@ -580,8 +639,54 @@ pub(crate) fn ic_send_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         ICM_DECOMPRESSEX => decompress_ex(cpu, hic, fourcc, dw1, dw2),
         ICM_DECOMPRESS_GET_PALETTE => decompress_get_palette(cpu, fourcc, dw1, dw2),
         ICM_DECOMPRESS_SET_PALETTE => decompress_set_palette(cpu, hic, fourcc, dw1),
+        ICM_SETSTATE => set_state(cpu, hic, fourcc, dw1, dw2),
         _ => ICERR_UNSUPPORTED,
     })
+}
+
+/// ICM_SETSTATE, which ICSetState sends with a codec's own structure and
+/// its size.
+const ICM_SETSTATE: u32 = 0x5001;
+/// ICERR_BADFLAGS.
+const ICERR_BADFLAGS: u32 = -5i32 as u32;
+
+/// ICM_SETSTATE(pv, cb) of the codec `fourcc` open as `hic`. Only two
+/// of Indeo 4's structures are known, from what Civilization II:
+/// Multiplayer Gold Edition sends before its heralds' movies and what
+/// Intel's ir41_32.dll (4.11.15.86) answers. Each starts with its size,
+/// `IV41`, 00010002h, a kind and 2.
+///
+/// - 2Ch bytes of kind 4: its sixth dword is flags. With 80000004h the
+///   codec leaves the transparent pixels of the frames it decodes as the
+///   output had them, in 8, 16 and 24 bits, and answers ICERR_OK. With
+///   0 it answers ICERR_BADFLAGS. Other flags haven't been tried: here
+///   one with bit 31 set and bit 2 clear makes the codec draw the
+///   transparent pixels again, in the plane's colour (`Codec::picture`),
+///   and one without bit 31 is refused as 0 is.
+/// - 70h bytes of kind 2, with flags 80000008h: ICERR_OK. What it
+///   changes isn't known: the frames tried came out the same after it.
+///
+/// Any other structure, and another codec, gets ICERR_UNSUPPORTED, as
+/// every ICM_SETSTATE did before these were known.
+fn set_state(cpu: &mut Cpu, hic: u32, fourcc: u32, at: u32, size: u32) -> u32 {
+    if fourcc != IV41 || !matches!(size, 0x2C | 0x70) || !allows(cpu, at, size, false) {
+        return ICERR_UNSUPPORTED;
+    }
+    let field = |cpu: &mut Cpu, n: u32| cpu.bus.guest_read_32(at + 4 * n);
+    let head = [0, 1, 2, 3, 4].map(|n| field(cpu, n));
+    if head != [size, IV41, 0x0001_0002, if size == 0x2C { 4 } else { 2 }, 2] {
+        return ICERR_UNSUPPORTED;
+    }
+    if size == 0x70 {
+        return ICERR_OK;
+    }
+    let flags = field(cpu, 5);
+    if flags & 0x8000_0000 == 0 {
+        return ICERR_BADFLAGS;
+    }
+    let vfw = &mut crate::win32::process(cpu).vfw;
+    set_keeps_transparent(vfw, hic as usize - 1, flags & 4 != 0);
+    ICERR_OK
 }
 
 /// ICDecompress(hic, dwFlags, lpbiFormat, lpData, lpbi, lpBits), which
@@ -1050,8 +1155,17 @@ fn decompress_picture(
         let (w, h) = (zoom * width, zoom * height);
         from_rgb24(&picture, w, h, layout, top_down, &colours)
     };
+    // The pixels the codec leaves as the output has them, when the
+    // program asked for that (`set_state`).
+    let vfw = &crate::win32::process(cpu).vfw;
+    let keep = vfw.keeps_transparent.get(slot).copied().unwrap_or(false);
+    let kept = keep
+        .then(|| vfw.decoders[slot].transparent(width, height))
+        .flatten();
+    let kept = kept.map(<[bool]>::to_vec);
+    let (picture_width, z) = (width as usize, zoom as usize);
     let (width, height) = (zoom * width, zoom * height);
-    if (left, top) == (0, 0) && out_size == (width, height) {
+    if kept.is_none() && (left, top) == (0, 0) && out_size == (width, height) {
         cpu.bus.guest_write_bytes(bits, &pixels);
         return ICERR_OK;
     }
@@ -1064,7 +1178,24 @@ fn decompress_picture(
         let source = &pixels[row_of(y, height) as usize * from..][..(width * bytes) as usize];
         let row = row_of(top + y, out_size.1);
         let at = bits + row * to as u32 + left * bytes;
-        cpu.bus.guest_write_bytes(at, source);
+        let Some(mask) = &kept else {
+            cpu.bus.guest_write_bytes(at, source);
+            continue;
+        };
+        let mask = &mask[y as usize / z * picture_width..][..picture_width];
+        let mut line = vec![0; source.len()];
+        cpu.bus.guest_read_bytes(at, &mut line);
+        let n = bytes as usize;
+        for (x, (o, s)) in line
+            .chunks_exact_mut(n)
+            .zip(source.chunks_exact(n))
+            .enumerate()
+        {
+            if !mask[x / z] {
+                o.copy_from_slice(s);
+            }
+        }
+        cpu.bus.guest_write_bytes(at, &line);
     }
     ICERR_OK
 }

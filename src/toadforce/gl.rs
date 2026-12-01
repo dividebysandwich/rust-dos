@@ -60,9 +60,11 @@ use crate::voodoo::gl::{Locations, Program, compile};
 use glow::HasContext;
 use shader::Uniforms;
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 const TEXTURE_MAX_ANISOTROPY: u32 = 0x84FE;
 const MAX_TEXTURE_MAX_ANISOTROPY: u32 = 0x84FF;
@@ -168,6 +170,127 @@ struct Texels {
     key_sampling: Option<Set>,
     /// The batch that last sampled it.
     used: u64,
+}
+
+/// Delete the OpenGL textures of `texels`.
+///
+/// # Safety
+///
+/// The context is current, and the textures are its.
+unsafe fn delete_texels(gl: &glow::Context, texels: &Texels) {
+    // SAFETY: the caller's.
+    unsafe {
+        gl.delete_texture(texels.gl);
+        if let Some(key) = texels.key {
+            gl.delete_texture(key);
+        }
+    }
+}
+
+/// The textures the host has, each in a slot that stays its own while
+/// it is kept: a draw finds a texture's slot once (`texels`) and binds
+/// by it. The map keeps the standard hasher, as a program picks what is
+/// in its keys (the size, the format and where the images are).
+#[derive(Default)]
+struct Textures {
+    index: HashMap<Texture, usize>,
+    slots: Vec<Option<Texels>>,
+    free: Vec<usize>,
+    /// How many times `index` was looked in for a draw.
+    lookups: u64,
+}
+
+impl Textures {
+    fn find(&mut self, texture: &Texture) -> Option<usize> {
+        self.lookups += 1;
+        self.index.get(texture).copied()
+    }
+
+    /// Keep `texels`, of a texture not kept yet, and give its slot.
+    fn insert(&mut self, texture: Texture, texels: Texels) -> usize {
+        let slot = self.free.pop().unwrap_or_else(|| {
+            self.slots.push(None);
+            self.slots.len() - 1
+        });
+        self.slots[slot] = Some(texels);
+        let before = self.index.insert(texture, slot);
+        debug_assert!(before.is_none(), "the texture had a slot");
+        slot
+    }
+
+    /// The texture in `slot`, which `find` or `insert` gave, with none
+    /// removed since.
+    fn at(&mut self, slot: usize) -> &mut Texels {
+        self.slots[slot].as_mut().expect("the slot has a texture")
+    }
+
+    fn len(&self) -> usize {
+        self.index.len()
+    }
+
+    /// Give the textures `keep` says no for to `drop`, and their slots
+    /// to the next ones.
+    fn retain(
+        &mut self,
+        mut keep: impl FnMut(&Texture, &Texels) -> bool,
+        mut drop: impl FnMut(Texels),
+    ) {
+        let (slots, free) = (&mut self.slots, &mut self.free);
+        self.index.retain(|texture, slot| {
+            let texels = &mut slots[*slot];
+            let kept = texels.as_ref().is_some_and(|t| keep(texture, t));
+            if !kept {
+                free.push(*slot);
+                if let Some(texels) = texels.take() {
+                    drop(texels);
+                }
+            }
+            kept
+        });
+    }
+}
+
+/// The programs of a key. `None` for one nothing needed yet, and
+/// `Some(None)` for one the host didn't compile.
+struct Programs {
+    key: shader::Key,
+    /// The one that draws vertices on the screen.
+    screen: Option<Option<Program<Uniforms>>>,
+    /// The one that transforms them (`shader::VERTEX_TNL`).
+    tnl: Option<Option<Program<Uniforms>>>,
+}
+
+/// Every key seen, each with a number: its place in `list`. Nothing is
+/// taken out, so a state can keep the number (`pipeline::HostProgram`).
+/// The map keeps the standard hasher, as a program picks the steps in
+/// its keys.
+#[derive(Default)]
+struct Keys {
+    index: HashMap<shader::Key, usize>,
+    list: Vec<Programs>,
+    /// The key looked up last, kept for its list's room.
+    key: shader::Key,
+    /// How many keys were made and looked up.
+    lookups: u64,
+}
+
+impl Keys {
+    /// The number of the key `shader::set_key` gives.
+    fn find(&mut self, state: &DrawState, anisotropic: bool, outside: bool) -> usize {
+        self.lookups += 1;
+        shader::set_key(&mut self.key, state, anisotropic, outside);
+        if let Some(&number) = self.index.get(&self.key) {
+            return number;
+        }
+        let number = self.list.len();
+        self.index.insert(self.key.clone(), number);
+        self.list.push(Programs {
+            key: self.key.clone(),
+            screen: None,
+            tnl: None,
+        });
+        number
+    }
 }
 
 /// The card's compare functions (`D3DCMP`) as OpenGL's. A value that
@@ -467,22 +590,22 @@ pub struct ToadForceGl {
     /// Counted up with every change of a copy's pixels: the version of
     /// the copy changed last.
     changes: u64,
-    textures: HashMap<Texture, Texels>,
-    /// The programs by `shader::key` of the steps they draw, made when
-    /// `declines` first sees the steps (`compiled`).
-    programs: RefCell<HashMap<shader::Key, Program<Uniforms>>>,
-    /// The keys whose program the host didn't compile.
-    failed: RefCell<HashSet<shader::Key>>,
-    /// The programs that transform (`shader::VERTEX_TNL`), made when
-    /// `transforms` first sees the steps, and the keys of those that
-    /// didn't compile.
-    tnl: RefCell<HashMap<shader::Key, Program<Uniforms>>>,
-    tnl_failed: RefCell<HashSet<shader::Key>>,
+    textures: Textures,
+    /// This host's number, which no other of the process has: what the
+    /// states it drew keep is told from another host's by it.
+    id: NonZeroU32,
+    /// The programs by the key of the steps they draw
+    /// (`shader::set_key`): made when `declines` first sees the steps
+    /// (`compiled`), and those that transform when `transforms` does
+    /// (`compiled_tnl`).
+    keys: RefCell<Keys>,
     /// Counted up with every batch.
     batch: u64,
     /// The bytes of a batch's vertices, kept from batch to batch for
     /// their room.
     vertex_bytes: Vec<u8>,
+    /// The texture slots of a batch's runs, kept for their room too.
+    slots: Vec<usize>,
     /// For the status: the runs drawn, and the surfaces and textures
     /// copied from card memory.
     runs: u64,
@@ -597,13 +720,16 @@ impl ToadForceGl {
                 ramp: None,
                 copies: Vec::new(),
                 changes: 0,
-                textures: HashMap::new(),
-                programs: RefCell::default(),
-                failed: RefCell::default(),
-                tnl: RefCell::default(),
-                tnl_failed: RefCell::default(),
+                textures: Textures::default(),
+                id: {
+                    static HOSTS: AtomicU32 = AtomicU32::new(1);
+                    let id = HOSTS.fetch_add(1, Ordering::Relaxed);
+                    NonZeroU32::new(id).expect("fewer than 2^32 hosts")
+                },
+                keys: RefCell::default(),
                 batch: 0,
                 vertex_bytes: Vec::new(),
+                slots: Vec::new(),
                 runs: 0,
                 transformed: 0,
                 uploads: 0,
@@ -725,6 +851,7 @@ impl ToadForceGl {
                 },
                 specular: false,
                 serial: false,
+                program: pipeline::HostProgram::default(),
             })
         };
         // The destination's pixels: a ramp of every field.
@@ -972,23 +1099,16 @@ impl ToadForceGl {
     /// The context is current.
     unsafe fn drop_textures(&mut self, surfaces: &[Surface]) {
         let gl = &*self.gl;
-        self.textures.retain(|texture, t| {
-            let keep = surfaces.iter().all(|s| {
+        let keep = |texture: &Texture, t: &Texels| {
+            surfaces.iter().all(|s| {
                 let bytes = gpu::range(s);
                 !t.ranges.iter().any(|&(r, _)| overlap(r, bytes))
                     || gpu::image_of(texture, s).is_some()
-            });
-            if !keep {
-                // SAFETY: the textures are this context's.
-                unsafe {
-                    gl.delete_texture(t.gl);
-                    if let Some(key) = t.key {
-                        gl.delete_texture(key);
-                    }
-                }
-            }
-            keep
-        });
+            })
+        };
+        // SAFETY: the textures are this context's.
+        self.textures
+            .retain(keep, |t| unsafe { delete_texels(gl, &t) });
     }
 
     /// The host's copy `at` has new pixels, which card memory hasn't.
@@ -1332,7 +1452,19 @@ impl ToadForceGl {
         !self.broken
     }
 
-    /// Whether the host has the program of `key` (`shader::key`),
+    /// The number in `keys` of the key `state` has for vertices inside
+    /// the depth range, looked up once for the state.
+    fn program(&self, state: &DrawState) -> usize {
+        if let Some(number) = state.program.get(self.id) {
+            return number as usize;
+        }
+        let anisotropic = self.anisotropy > 0.0;
+        let number = self.keys.borrow_mut().find(state, anisotropic, false);
+        state.program.set(self.id, number as u32);
+        number
+    }
+
+    /// Whether the host has the program of key `number` (`keys`),
     /// compiled now if it is new. `declines` asks first, so a state whose
     /// program doesn't compile goes to the software renderer from its
     /// first draw on, and no draw the host took is left undrawn.
@@ -1340,14 +1472,15 @@ impl ToadForceGl {
     /// # Safety
     ///
     /// The context is current.
-    unsafe fn compiled(&self, key: &shader::Key) -> bool {
-        if self.programs.borrow().contains_key(key) {
-            return true;
-        }
-        if self.failed.borrow().contains(key) {
-            return false;
-        }
-        let fragment = shader::fragment(key);
+    unsafe fn compiled(&self, number: usize) -> bool {
+        let fragment = {
+            let keys = self.keys.borrow();
+            let programs = &keys.list[number];
+            if let Some(made) = &programs.screen {
+                return made.is_some();
+            }
+            shader::fragment(&programs.key)
+        };
         let made = compile::<Uniforms>(
             &self.gl,
             self.glsl,
@@ -1358,36 +1491,36 @@ impl ToadForceGl {
         // `compile` leaves the program in use.
         // SAFETY: the caller's.
         unsafe { self.gl.use_program(None) };
-        match made {
-            Ok(program) => {
-                self.programs.borrow_mut().insert(key.clone(), program);
-                true
-            }
+        let made = match made {
+            Ok(program) => Some(program),
             Err(e) => {
                 let e = e.replacen("a 3dfx shader", "a ToadForce shader", 1);
                 self.note(format!(
                     "[TOADFORCE] {e}: the software renderer draws this state"
                 ));
-                self.failed.borrow_mut().insert(key.clone());
-                false
+                None
             }
-        }
+        };
+        let compiled = made.is_some();
+        self.keys.borrow_mut().list[number].screen = Some(made);
+        compiled
     }
 
-    /// Whether the host has the program that draws `key` from
+    /// Whether the host has the program that draws key `number` from
     /// vertices it transforms, compiling it at the key's first use.
     ///
     /// # Safety
     ///
     /// The context is current.
-    unsafe fn compiled_tnl(&self, key: &shader::Key) -> bool {
-        if self.tnl.borrow().contains_key(key) {
-            return true;
-        }
-        if self.tnl_failed.borrow().contains(key) {
-            return false;
-        }
-        let fragment = shader::fragment_tnl(key);
+    unsafe fn compiled_tnl(&self, number: usize) -> bool {
+        let fragment = {
+            let keys = self.keys.borrow();
+            let programs = &keys.list[number];
+            if let Some(made) = &programs.tnl {
+                return made.is_some();
+            }
+            shader::fragment_tnl(&programs.key)
+        };
         let made = compile::<Uniforms>(
             &self.gl,
             self.glsl,
@@ -1398,20 +1531,19 @@ impl ToadForceGl {
         // `compile` leaves the program in use.
         // SAFETY: the caller's.
         unsafe { self.gl.use_program(None) };
-        match made {
-            Ok(program) => {
-                self.tnl.borrow_mut().insert(key.clone(), program);
-                true
-            }
+        let made = match made {
+            Ok(program) => Some(program),
             Err(e) => {
                 let e = e.replacen("a 3dfx shader", "a ToadForce shader", 1);
                 self.note(format!(
                     "[TOADFORCE] {e}: the card transforms the vertices of this state"
                 ));
-                self.tnl_failed.borrow_mut().insert(key.clone());
-                false
+                None
             }
-        }
+        };
+        let compiled = made.is_some();
+        self.keys.borrow_mut().list[number].tnl = Some(made);
+        compiled
     }
 
     /// Point the attributes of the vertex array bound, whose buffer
@@ -1591,12 +1723,13 @@ impl ToadForceGl {
     /// Make sure the host has `texture` as it is now: decoded from
     /// `memory` if the host has none or a stale one, with each image
     /// that is a surface the host has ahead filled from that copy.
-    /// Changes the framebuffer and the fixed state.
+    /// Changes the framebuffer and the fixed state. Gives the texture's
+    /// slot in `textures`.
     ///
     /// # Safety
     ///
     /// The context is current, in the state `enter` leaves.
-    unsafe fn texels(&mut self, texture: &Texture, memory: &[u8], pages: &Pages) {
+    unsafe fn texels(&mut self, texture: &Texture, memory: &[u8], pages: &Pages) -> usize {
         let batch = self.batch;
         let changes = self.changes;
         let images = (texture.levels * texture.faces()) as usize;
@@ -1604,10 +1737,11 @@ impl ToadForceGl {
         // whose surface changed on the host.
         let mut all = false;
         let mut stale = Vec::new();
-        match self.textures.get_mut(texture) {
-            Some(t) => {
+        let slot = match self.textures.find(texture) {
+            Some(slot) => {
+                let t = self.textures.at(slot);
                 if t.used == batch {
-                    return;
+                    return slot;
                 }
                 t.used = batch;
                 stale.resize(images, false);
@@ -1627,8 +1761,9 @@ impl ToadForceGl {
                     }
                 }
                 if !all && !stale.contains(&true) && t.seen == changes {
-                    return;
+                    return slot;
                 }
+                slot
             }
             None => {
                 all = true;
@@ -1655,9 +1790,9 @@ impl ToadForceGl {
                     key_sampling: None,
                     used: batch,
                 };
-                self.textures.insert(texture.clone(), texels);
+                self.textures.insert(texture.clone(), texels)
             }
-        }
+        };
         // The host's copies of the surfaces the images are: the copy's
         // version, its texture where it is ahead, and how it is kept.
         let mut copies = vec![None; images];
@@ -1670,10 +1805,7 @@ impl ToadForceGl {
             }
         }
         let gl = &*self.gl;
-        let t = self
-            .textures
-            .get_mut(texture)
-            .expect("the texture was just kept");
+        let t = self.textures.at(slot);
         let kind = if texture.cube {
             glow::TEXTURE_CUBE_MAP
         } else {
@@ -1782,21 +1914,21 @@ impl ToadForceGl {
                 *stamp = pages.stamp(*range);
             }
         }
+        slot
     }
 
-    /// Put the host's texture of `tex` (`texels`) on `stage`'s units:
-    /// for the shader to read texel by texel, or with `native` for the
-    /// host's own filter, with the stage's sampling states.
+    /// Put the host's texture of `tex`, in `slot` (`texels`), on
+    /// `stage`'s units: for the shader to read texel by texel, or with
+    /// `native` for the host's own filter, with the stage's sampling
+    /// states.
     ///
     /// # Safety
     ///
     /// The context is current.
-    unsafe fn bind(&mut self, stage: usize, tex: &Tex, native: bool) {
+    unsafe fn bind(&mut self, stage: usize, slot: usize, tex: &Tex, native: bool) {
         let gl = &*self.gl;
         let anisotropy = self.anisotropy;
-        let Some(t) = self.textures.get_mut(&tex.texture) else {
-            return;
-        };
+        let t = self.textures.at(slot);
         let kind = if tex.texture.cube {
             glow::TEXTURE_CUBE_MAP
         } else {
@@ -2247,19 +2379,11 @@ impl ToadForceGl {
             return;
         }
         let (gl, batch) = (&*self.gl, self.batch);
-        self.textures.retain(|_, t| {
-            let keep = t.used + BATCHES >= batch;
-            if !keep {
-                // SAFETY: the textures are this context's.
-                unsafe {
-                    gl.delete_texture(t.gl);
-                    if let Some(key) = t.key {
-                        gl.delete_texture(key);
-                    }
-                }
-            }
-            keep
-        });
+        // SAFETY: the textures are this context's.
+        self.textures.retain(
+            |_, t| t.used + BATCHES >= batch,
+            |t| unsafe { delete_texels(gl, &t) },
+        );
     }
 }
 
@@ -2366,7 +2490,7 @@ impl Host for ToadForceGl {
             }
         }
         // SAFETY: the context is current (see the module comment).
-        if unsafe { self.compiled(&shader::key(state, self.anisotropy > 0.0, false)) } {
+        if unsafe { self.compiled(self.program(state)) } {
             None
         } else {
             Some(Decline::ProgramFailed)
@@ -2379,20 +2503,32 @@ impl Host for ToadForceGl {
             return false;
         }
         // SAFETY: the context is current (see the module comment).
-        unsafe { self.compiled_tnl(&shader::key(state, self.anisotropy > 0.0, false)) }
+        unsafe { self.compiled_tnl(self.program(state)) }
     }
 
     fn status(&self) -> serde_json::Value {
+        let keys = self.keys.borrow();
+        let screen = |made: fn(&Option<Program<Uniforms>>) -> bool| {
+            let is = |p: &&Programs| p.screen.as_ref().is_some_and(made);
+            keys.list.iter().filter(is).count()
+        };
+        let tnl = keys
+            .list
+            .iter()
+            .filter(|p| matches!(p.tnl, Some(Some(_))))
+            .count();
         serde_json::json!({
             "batches": self.batch,
             "runs": self.runs,
             "surface_uploads": self.uploads,
             "texture_uploads": self.decodes,
             "texture_images": self.images_decoded,
-            "programs": self.programs.borrow().len(),
-            "transforming_programs": self.tnl.borrow().len(),
+            "programs": screen(Option::is_some),
+            "transforming_programs": tnl,
+            "program_lookups": keys.lookups,
+            "texture_lookups": self.textures.lookups,
             "transformed_runs": self.transformed,
-            "failed_programs": self.failed.borrow().len(),
+            "failed_programs": screen(Option::is_none),
             "surfaces": self.copies.len(),
             "textures": self.textures.len(),
             "texture_converts": self.converts,
@@ -2435,12 +2571,16 @@ impl Host for ToadForceGl {
             }
             self.drop_textures(&drawn);
             // The textures first: one filled from a copy is drawn.
+            // The slot of each texture of each run, in this order.
+            let mut slots = std::mem::take(&mut self.slots);
+            slots.clear();
             for run in batch.runs {
                 for tex in run.state.tex.iter().flatten() {
-                    self.texels(&tex.texture, memory, pages);
+                    slots.push(self.texels(&tex.texture, memory, pages));
                 }
             }
             if !self.attach(target, depth) {
+                self.slots = slots;
                 self.leave();
                 return drawn;
             }
@@ -2455,7 +2595,7 @@ impl Host for ToadForceGl {
                 let from = &batch.vertices[run.vertices.clone()];
                 let count = vertices(&run.state.shape, from, &mut bytes);
                 // Whether the shader leaves out a depth outside 0 to 1
-                // (`shader::key`): only a vertex outside it makes one.
+                // (`shader::set_key`): only a vertex outside it makes one.
                 // A pixel's depth goes linearly between those of the
                 // vertices, which the host clamps to the range.
                 let ranged = run
@@ -2484,8 +2624,12 @@ impl Host for ToadForceGl {
                 gl.bind_vertex_array(Some(self.array));
                 gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
             }
+            let mut rest = &slots[..];
             for (run, (first, count, outside)) in batch.runs.iter().zip(firsts) {
                 let state = &*run.state;
+                let textures = state.tex.iter().flatten().count();
+                let (mine, others) = rest.split_at(textures);
+                rest = others;
                 let geometry = run.geometry.as_ref().filter(|g| !g.indices.is_empty());
                 if (count == 0 && geometry.is_none()) || !self.fixed(state) {
                     continue;
@@ -2494,31 +2638,38 @@ impl Host for ToadForceGl {
                 // `discard`. The one with it is compiled when a run
                 // first needs it; were it to fail, the run is drawn
                 // without, with its pixels outside the range.
-                let anisotropic = self.anisotropy > 0.0;
-                let base = shader::key(state, anisotropic, false);
-                let key = match outside {
-                    true => Some(shader::key(state, anisotropic, true))
-                        .filter(|key| self.compiled(key))
-                        .unwrap_or(base),
-                    false => base,
-                };
-                for (stage, tex) in state.tex.iter().enumerate() {
-                    if let Some(tex) = tex {
-                        self.bind(stage, tex, key.native(stage));
+                let mut number = self.program(state);
+                if outside {
+                    let anisotropic = self.anisotropy > 0.0;
+                    // `compiled` borrows the keys too.
+                    let ranged = self.keys.borrow_mut().find(state, anisotropic, true);
+                    if self.compiled(ranged) {
+                        number = ranged;
                     }
                 }
+                // The same for both keys.
+                let native = self.keys.borrow().list[number].key.native;
+                let sampled = state.tex.iter().enumerate();
+                let sampled = sampled.filter_map(|(stage, tex)| Some((stage, tex.as_ref()?)));
+                for ((stage, tex), &slot) in sampled.zip(mine) {
+                    self.bind(stage, slot, tex, native.has(stage));
+                }
                 let made = match geometry {
-                    Some(_) => self.compiled_tnl(&key),
-                    None => self.compiled(&key),
+                    Some(_) => self.compiled_tnl(number),
+                    None => self.compiled(number),
                 };
                 if !made {
                     continue;
                 }
-                let programs = match geometry {
-                    Some(_) => self.tnl.borrow(),
-                    None => self.programs.borrow(),
+                let keys = self.keys.borrow();
+                let programs = &keys.list[number];
+                let program = match geometry {
+                    Some(_) => &programs.tnl,
+                    None => &programs.screen,
                 };
-                let program = &programs[&key];
+                let Some(Some(program)) = program else {
+                    continue;
+                };
                 gl.use_program(Some(program.program));
                 // A write without a blend into a 5-6-5 target.
                 let plain = state
@@ -2535,6 +2686,7 @@ impl Host for ToadForceGl {
                     None => gl.draw_arrays(glow::TRIANGLES, first, count),
                 }
             }
+            self.slots = slots;
             self.prune();
             self.leave();
             drawn
@@ -2958,12 +3110,8 @@ impl Host for ToadForceGl {
             for copy in self.copies.drain(..) {
                 gl.delete_texture(copy.texture);
             }
-            for (_, t) in self.textures.drain() {
-                gl.delete_texture(t.gl);
-                if let Some(key) = t.key {
-                    gl.delete_texture(key);
-                }
-            }
+            self.textures
+                .retain(|_, _| false, |t| delete_texels(gl, &t));
         }
     }
 }
@@ -2975,9 +3123,11 @@ impl Drop for ToadForceGl {
         // SAFETY: the context is current (see the module comment), and
         // the objects are this host's.
         unsafe {
-            let programs = self.programs.get_mut().drain();
-            for (_, program) in programs.chain(self.tnl.get_mut().drain()) {
-                gl.delete_program(program.program);
+            for programs in self.keys.get_mut().list.drain(..) {
+                let made = [programs.screen, programs.tnl];
+                for program in made.into_iter().flatten().flatten() {
+                    gl.delete_program(program.program);
+                }
             }
             gl.delete_program(self.convert.program);
             for buffer in [

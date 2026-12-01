@@ -1,0 +1,12 @@
+diff --git a/src/disk/files.rs b/src/disk/files.rs
+index 61d1e3f6..1da62586 100644
+--- a/src/disk/files.rs
++++ b/src/disk/files.rs
+@@ -460,6 +460,7 @@ impl DiskController {
+         self.host_dirs.touched(&path);
+         self.host_aliases.touched(&path);
+         written.map_err(|_| 0x05)?;
++        eprintln!("PROBE wrote {} {}", dos_path, data.len());
+         if let Some(when) = stamp.and_then(|(time, date)| dos_to_system_time(time, date)) {
+             let _ = OpenOptions::new().write(true).open(&path).and_then(|f| f.set_modified(when));
+         }

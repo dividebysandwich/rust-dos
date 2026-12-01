@@ -2023,8 +2023,11 @@ order.
   `HKLM\Software\Microsoft\DirectX` gives `Version` 4.08.00.0400 or
   4.08.01.0881 and `InstalledVersion` 8.0 or 8.1, and the version
   resources of DDRAW, DSOUND, DINPUT, DPLAYX, DPNET, D3D8, DINPUT8 and
-  the DirectMusic DLLs, which GetFileVersionInfo reads, say the same. A
-  change takes effect for the next program that starts when none runs.
+  the DirectMusic DLLs, which GetFileVersionInfo reads, say the same.
+  MSVFW32's VideoForWindowsVersion returns its value only under `98se`.
+  The values of the other two versions aren't known, so under `95` and
+  `98` a program that calls it ends, and its message names the setting.
+  A change takes effect for the next program that starts when none runs.
 * `win32_locale` is the system locale of the built-in Windows, the
   language edition of Windows 98 it is. `en-US` is the default. The
   values, by the ANSI code page they read text in:
@@ -2114,6 +2117,38 @@ order.
   still change the size with ChangeDisplaySettings while it runs; its
   end gives this size back. Like `win32_depth`, a change takes effect
   for the next program that starts when none runs.
+* `win32_fonts` is where the built-in Windows reads the outlines of
+  Arial, Times New Roman and Courier New, each regular, bold, italic and
+  bold italic. `auto` (the default) reads Windows' own font files where
+  it finds them: first in the emulated `C:\WINDOWS\FONTS`, where a game
+  or you may have put them, then, on Windows and macOS, in the
+  computer's fonts folder (`%WINDIR%\Fonts`, or
+  `/System/Library/Fonts/Supplemental` and `/Library/Fonts`).
+  `liberation` draws them from the Liberation fonts that come with
+  rust-dos. A folder's path, such as `D:\w98fonts` or `~/fonts`, reads
+  the files there; a relative path is from the configuration file's
+  folder. The files have the names Windows gives them (`arial.ttf`,
+  `arialbd.ttf`, `ariali.ttf`, `arialbi.ttf`, `times.ttf`, `timesbd.ttf`,
+  `timesi.ttf`, `timesbi.ttf`, `cour.ttf`, `courbd.ttf`, `couri.ttf`,
+  `courbi.ttf`), in any case. In a folder of the computer they may also
+  have the names macOS gives them (`Arial Bold.ttf`). Each font missing
+  from the folders, or whose file isn't that font, is drawn from
+  Liberation: a folder with only `arial.ttf` gives the regular Arial and
+  nothing else. Windows 98's own files draw close to what Windows 98
+  drew, a few pixels a line apart where the hinting rounds otherwise; a
+  newer Windows' Arial differs from them in a few characters, and
+  Liberation in the shapes of most, by a pixel or two. Whatever draws
+  them, each character takes the width it has on Windows 98, so text
+  takes the same room. The files are read the first time a program
+  draws or measures text in one of these faces, or lists the fonts, so
+  DOS programs, and a Windows installed on the emulated machine, never
+  read them. A font drawn from Liberation for want of a file is looked
+  for again by the next program, which finds a file a setup copied to
+  `C:\WINDOWS\FONTS`. A `--deterministic` run doesn't read the
+  computer's fonts folder, so its pictures are the same on every
+  machine; the emulated C: and a folder named here are read as usual.
+  The log names the file each font is drawn from. A change takes effect
+  for the text drawn after it.
 
 #### DOS
 
@@ -3214,22 +3249,29 @@ than one CD, list every image on the drive's `[drives]` line; when the
 setup asks for the next disc, Ctrl+F4 puts it in. Run `DIR` at the
 prompt after the setup to find the 8.3 names of the folders it made.
 
-InstallShield's `SETUP.EXE` is a 16-bit launcher, which the built-in
-Windows doesn't run. When `_INST32I.EX_` is beside it, the built-in
-Windows unpacks the 32-bit engine from that archive into `TEMP` instead,
-and starts it with the command line the launcher gives it on Windows 98
-SE.
+InstallShield's `SETUP.EXE` is a 16-bit launcher for a 32-bit engine.
+When you start it and `_INST32I.EX_` is beside it, the built-in Windows
+doesn't run it: it unpacks the engine from that archive into `TEMP`, and
+starts it with the command line the launcher gives it on Windows 98 SE.
+Any other Windows 3.1 setup program runs itself, even beside
+`_INST32I.EX_`.
 
 If the setup doesn't run, look in [the log](REFERENCE.md#log-file):
 
-- **`SETUP.EXE` says it needs Windows:** it is a 16-bit program the
-  built-in Windows doesn't run. Either it isn't InstallShield's
-  launcher, or `_INST32I.EX_` isn't beside it. Unpack the installer or
-  copy an installed game instead.
+- **`SETUP.EXE` says it needs Windows:** the built-in Windows didn't
+  start it. Check that the profile has `windows=builtin` and doesn't
+  load EMM386. A `[W32]` line that ends with `its DOS stub runs` gives
+  the reason. A 16-bit program for OS/2, or one the built-in Windows
+  can't read, has no such line: unpack the installer or copy an
+  installed game instead.
 - **A `[W32] ... is InstallShield's setup launcher: its engine runs`
   line, and then the engine ends without a window**, or with a message
   naming a function the built-in DLLs don't have: the engine can't run
   yet. Unpack the installer or copy an installed game instead.
+- **A `[W32] ... is a Windows 3.1 program` line for the setup, and then
+  it ends early or with a message:** see
+  [when a game doesn't run](#when-a-game-doesnt-run). If nothing there
+  helps, unpack the installer or copy an installed game instead.
 
 #### Unpacking the installer
 

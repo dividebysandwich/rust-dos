@@ -61,11 +61,14 @@ extended memory for the process's pages and tables, maps the built-in
 DLLs and the program where Windows 95 has them, and goes on in
 protected mode at level 3 at the program's entry point (`system.rs`).
 ExitProcess goes back to real mode and ends the DOS process with INT 21h
-AH=4Ch, so the shell or the program that started it goes on. An NE file
-starts as a Win16 task, or, if it is InstallShield's setup launcher, as
-the 32-bit engine it would have started (`launcher.rs`). Under a
-virtual-8086 monitor (EMM386, or a booted Windows' DOS box) the DOS stub
-runs.
+AH=4Ch, so the shell or the program that started it goes on. A Windows
+3.1 program (an NE file that the `crates/ne` parser can read and that
+isn't for OS/2) starts as a Win16 task, or, if it is InstallShield's
+setup launcher, as the 32-bit engine it would have started
+(`launcher.rs`). The DOS stub runs instead under a virtual-8086 monitor
+of the guest's own (EMM386, or a booted Windows' DOS box), in a DOS
+machine that a Windows program started (`dosvm.rs`), and when real-mode
+code that a Windows program called starts the program.
 
 The state is a `Bus` field, `win32`, kept in save states in a section of
 its own (`W32 `). The parts that need no CPU or bus are workspace crates
@@ -300,9 +303,16 @@ against that DLL's results in `undname_vc6.txt`).
   `C:\REGISTRY.REG`, a REGEDIT4 file. A program's first registry call
   reads the seed with the file's keys and values over it; changes are
   written back when a key is closed or flushed and when the last process
-  ends. Without a writable C: the registry lasts until then. A game's
-  profile brings its keys as a .reg file, which the same import puts in
-  (`[-key]` and `"name"=-` delete).
+  ends. Setting a value to what it holds is no change, except after a
+  failed save or the load of a save state, until the next save: the file
+  may have other data then. After a close's or a flush's save failed,
+  closing a key tries again only once a value is set, something else
+  changes or a save state is loaded; a flush and the end of the last
+  process always try. After an import or another change that is saved at
+  once failed to save while a process runs, the next close tries too.
+  Without a writable C: the registry lasts until the last process ends.
+  A game's profile brings its keys as a .reg file, which the same import
+  puts in (`[-key]` and `"name"=-` delete).
 - What a setup program leaves for the next boot runs at the start of a
   session, which is the built-in Windows' boot (`boot.rs`): first the
   `[rename]` section of `C:\WINDOWS\WININIT.INI`, whose `NUL=file` lines
@@ -428,8 +438,8 @@ All output goes through the emulated video hardware (`screen.rs`):
 - **GDI and windows**: one desktop in a mode of the display adapter: 640x480
   at 32 bits a pixel on a VESA card, and at 16 on a Banshee or Voodoo3,
   which use the card's own modes, set through its registers as 3dfx's driver
-  set them. Windows are drawn into it. The fonts are raster fonts drawn from
-  the VGA's ROM glyphs, scaled, with the dialog faces' character widths
+  set them. Windows are drawn into it. The raster fonts are drawn from the
+  VGA's ROM glyphs, scaled, with the dialog faces' character widths
   taken from Windows 98's own raster fonts (`gdi32/font.rs`). MS Sans
   Serif's 8-point size, the font of menus, dialogs and buttons, is too
   narrow for a squeezed ROM glyph to stay legible, and has glyphs drawn for
@@ -447,10 +457,15 @@ All output goes through the emulated video hardware (`screen.rs`):
   A font's bytes are those of its character set's code page; the raster
   faces have the system locale's character set, Arial, Times New Roman and
   Courier New the six of WGL4, and the font mapper weighs the character set
-  over the face as Windows does. `AddFontResourceA` reads the FNT resources
-  of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their faces are
-  listed with the built-in ones, a font that names one is drawn with its
-  glyphs at the nearest size, and a save state keeps their bytes. With
+  over the face as Windows does. Arial, Times New Roman and Courier New
+  move on by Windows 98's widths (`gdi32/truetype.bin`) and are drawn from
+  the outlines of Windows' own font files where the machine has them
+  (the `win32_fonts` setting, `gdi32/outlines.rs`), else of the
+  Liberation fonts, which have the same advances (`gdi32/liberation/`).
+  `AddFontResourceA` reads the FNT resources of a program's .FON file, or
+  a bare .FNT (`gdi32/fnt.rs`): their faces are listed with the built-in
+  ones, a font that names one is drawn with its glyphs at the nearest
+  size, and a save state keeps their bytes. With
   `win32_depth=8` the desktop has 8 bits a pixel, and GDI keeps a system
   palette in the DAC as Windows does on a 256-colour display: palettes
   realized in the foreground or the background, `PC_RESERVED` entries for
@@ -634,12 +649,28 @@ registry keys from the profile's `.reg` file.
 
 InstallShield's 16-bit `SETUP.EXE` (InstallShield 5, and InstallShield 3
 releases that ship the 32-bit engine) only unpacks its engine and starts
-it. An NE `SETUP.EXE` with `_INST32I.EX_` beside it is taken for that
-launcher (`launcher.rs`): the files of the archive (a list of PKWARE DCL
-members, read by the installshield crate's `EngineArchive`) go to
-`TEMP`, all but the 16-bit `BOOT16.EXE`, and the engine starts with the
-command line Windows 98 SE's launcher gives it, as a probe program read
-it from the running engine there:
+it. An NE program with `_INST32I.EX_` beside it is taken for that
+launcher (`launcher.rs`) when its module name is `ISSET_SE` and it holds
+the archive's name, as all the launchers checked for #2433 do, whatever
+their file is called. Any other Windows 3.1 program there, such as a
+publisher's own setup program, runs as a Win16 task. So does a launcher
+that a Windows 3.1 program starts (with WinExec, LoadModule or INT 21h
+AH=4Bh).
+
+An NE file that is for OS/2, or that the `crates/ne` parser can't read,
+is never taken for the launcher. It counts as a DOS program, so its DOS
+stub runs, in a DOS machine (`dosvm.rs`) when a Windows program starts
+it. A RunOnce command that names one doesn't start. A DOS program that
+runs in such a machine can't start a Windows program, and nor can
+real-mode code that a Windows program called: the launcher's stub runs
+there too, and nothing is unpacked.
+
+In place of a launcher that DOS, a Win32 program or a RunOnce command
+starts, the files of the archive (a list of PKWARE DCL members, read by
+the installshield crate's `EngineArchive`) go to `TEMP`, all but the
+16-bit `BOOT16.EXE`, and the engine starts with the command line Windows
+98 SE's launcher gives it, as a probe program read it from the running
+engine there:
 
 ```
 C:\WINDOWS\TEMP\_INS0432._MP -fD:\SETUP.INS  -z1 -cx -xC:\WINDOWS\TEMP\

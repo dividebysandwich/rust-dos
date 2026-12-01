@@ -735,7 +735,9 @@ pub fn get_scroll_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn set_scroll_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, bar, pos, redraw) = (args[0], args[1], args[2], args[3]);
     if bar == SB_CTL {
-        if info(cpu, hwnd, bar, false).is_none() {
+        // When the function runs again to take another thread's reply,
+        // the control can be gone.
+        if !message::waiting_for_reply(cpu) && info(cpu, hwnd, bar, false).is_none() {
             return Some(0);
         }
         return message::send_message(cpu, &[hwnd, SBM_SETPOS, pos, redraw]);

@@ -18,6 +18,8 @@ use crate::toadforce::format::Format;
 use crate::toadforce::level1::states::*;
 use crate::toadforce::level1::{Level1, Target, Texture};
 use crate::toadforce::regs::Error;
+use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Where a step reads or writes a colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -250,6 +252,52 @@ pub struct DrawState {
     /// The draw reads card memory it also writes, and so runs on one
     /// thread.
     pub serial: bool,
+    pub program: HostProgram,
+}
+
+/// Which of its programs a host draws a state with, kept beside the
+/// state once the host has looked it up. Like `Lowered` it is no part
+/// of the state: two states are equal whatever it holds, and a copy,
+/// which may be changed, starts without.
+///
+/// The host's number, which is never 0, is the upper half and the
+/// program's the lower. One word holds both, so a reader never has one
+/// host's program with another's number.
+#[derive(Default)]
+pub struct HostProgram(AtomicU64);
+
+impl HostProgram {
+    /// What `host` kept. Another host's number means nothing to it: the
+    /// window makes a new host with its context, and the states lowered
+    /// for the old one stay.
+    pub fn get(&self, host: NonZeroU32) -> Option<u32> {
+        let kept = self.0.load(Ordering::Relaxed);
+        ((kept >> 32) as u32 == host.get()).then_some(kept as u32)
+    }
+
+    /// Keep `program` for `host`, in place of what another host kept.
+    pub fn set(&self, host: NonZeroU32, program: u32) {
+        let kept = (host.get() as u64) << 32 | program as u64;
+        self.0.store(kept, Ordering::Relaxed);
+    }
+}
+
+impl Clone for HostProgram {
+    fn clone(&self) -> Self {
+        HostProgram::default()
+    }
+}
+
+impl PartialEq for HostProgram {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for HostProgram {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HostProgram")
+    }
 }
 
 /// A state's `DrawState`, kept beside the state while it is the
@@ -743,6 +791,7 @@ pub fn lower(l: &Level1) -> Result<DrawState, Error> {
         },
         specular,
         serial,
+        program: HostProgram::default(),
     })
 }
 
@@ -812,6 +861,23 @@ mod tests {
     };
     const TEXTURE: Arg = Arg::plain(Reg::Texture);
     const COLOURS: Step = Step::Colours { specular: false };
+
+    /// The program kept with a state is for the host that kept it, and is
+    /// no part of the state.
+    #[test]
+    fn a_kept_program_is_one_hosts_and_no_part_of_the_state() {
+        let [first, second] = [1, 2].map(|n| NonZeroU32::new(n).unwrap());
+        let kept = HostProgram::default();
+        assert_eq!(kept.get(first), None);
+        // Program 0 is one like the others.
+        kept.set(first, 0);
+        assert_eq!((kept.get(first), kept.get(second)), (Some(0), None));
+        // A second host keeps its own in place of the first's.
+        kept.set(second, 9);
+        assert_eq!((kept.get(first), kept.get(second)), (None, Some(9)));
+        assert_eq!(kept.clone().get(second), None);
+        assert_eq!(kept, HostProgram::default());
+    }
 
     #[test]
     fn a_draw_needs_a_render_target() {
