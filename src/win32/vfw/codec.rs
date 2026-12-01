@@ -490,8 +490,8 @@ pub mod iccvid_probe {
     ];
 
     /// The probe's colour V1 codebook: four luma samples, then the blue
-    /// and red chroma, an entry. Entry 3's chroma puts red and blue far
-    /// outside 0 to 255, which iccvid.dll doesn't clamp (#2616).
+    /// and red chroma, an entry. Entries 2 and 3 put red or blue far
+    /// outside 0 to 255, where iccvid.dll doesn't clamp (#2616).
     #[rustfmt::skip]
     pub const COLOUR: [u8; 24] = [
         5, 17, 40, 41, 0, 0,
@@ -977,9 +977,9 @@ mod tests {
             let mut deep = Codec::new(&format_24());
             deep.decode(&frame).unwrap();
             assert_eq!(dib, deep.picture(WIDTH, HEIGHT).unwrap(), "{name}");
-            // The colour frame's last block is of chroma that iccvid.dll
-            // doesn't clamp (#2616).
-            let columns = if name == "grey" { 16 } else { 12 };
+            // The colour frame's last two blocks have red or blue past
+            // what iccvid.dll clamps (#2616).
+            let columns = if name == "grey" { 16 } else { 8 };
             assert_eq!(
                 left_columns(&dib, columns),
                 left_columns(&windows, columns),

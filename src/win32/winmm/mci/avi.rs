@@ -626,9 +626,9 @@ pub mod tests {
         let mut p = Pictures::default();
         for (n, name) in [(0, "grey"), (1, "colour")] {
             // Rows from the top, where the probe's DIB has them from the
-            // bottom. The colour frame's last block is of chroma that
-            // iccvid.dll doesn't clamp (#2616).
-            let columns = if name == "grey" { 16 } else { 12 };
+            // bottom. The colour frame's last two blocks have red or blue
+            // past what iccvid.dll clamps (#2616).
+            let columns = if name == "grey" { 16 } else { 8 };
             let rows = p.frame(v, (w, h), n).unwrap().to_vec();
             let windows = picture(&format!("in8 {name} to 24:"));
             for (ours, theirs) in rows.chunks(stride).zip(windows.chunks(stride).rev()) {
