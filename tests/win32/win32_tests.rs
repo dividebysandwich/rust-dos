@@ -9133,11 +9133,17 @@ fn co_load_library_loads_a_dll_from_its_folder_and_co_free_library_frees_it() {
 
 /// RPCRT4's UuidCreate makes random UUIDs (version 4), a new one each
 /// call; UuidToStringA writes one as 36 small letters, digits and
-/// dashes in a block that RpcStringFreeA frees, clearing the pointer.
+/// dashes in a block that RpcStringFreeA frees, clearing the pointer,
+/// and UuidFromStringA reads it back.
 /// InstallShield 7's setup engine names its folders so (#2678).
 #[test]
 fn uuid_create_makes_new_uuids_that_uuid_to_string_writes() {
-    let names: &[&str] = &["UuidCreate", "UuidToStringA", "RpcStringFreeA"];
+    let names: &[&str] = &[
+        "UuidCreate",
+        "UuidToStringA",
+        "RpcStringFreeA",
+        "UuidFromStringA",
+    ];
     let imports: &[(&str, &[&str])] = &[("RPCRT4.DLL", names)];
     const FIRST: u32 = 0x40;
     const SECOND: u32 = 0x50;
@@ -9176,6 +9182,17 @@ fn uuid_create_makes_new_uuids_that_uuid_to_string_writes() {
         a.or(eax, ecx)?;
         a.cmp(eax, 0x34_2D)?;
         check(a, false, 4)?;
+        // UuidFromStringA reads the string back over the second.
+        a.push(l.at(SECOND) as i32)?;
+        a.push(esi)?;
+        a.call(f("UuidFromStringA"))?;
+        a.mov(ecx, dword_ptr(l.at(FIRST)))?;
+        a.xor(ecx, dword_ptr(l.at(SECOND)))?;
+        a.or(eax, ecx)?;
+        a.mov(ecx, dword_ptr(l.at(FIRST + 12)))?;
+        a.xor(ecx, dword_ptr(l.at(SECOND + 12)))?;
+        a.or(eax, ecx)?;
+        check(a, false, 6)?;
         a.push(l.at(TEXT) as i32)?;
         a.call(f("RpcStringFreeA"))?;
         a.or(eax, dword_ptr(l.at(TEXT)))?;
@@ -9187,9 +9204,9 @@ fn uuid_create_makes_new_uuids_that_uuid_to_string_writes() {
     let (code, text) = run_files("uuid_create", &[("T.EXE", exe)]);
     assert_eq!(
         code,
-        0x3F,
-        "the checks that failed: {:06b} {text}",
-        !code & 0x3F
+        0x7F,
+        "the checks that failed: {:07b} {text}",
+        !code & 0x7F
     );
 }
 
@@ -22687,6 +22704,19 @@ fn is_text_unicode_says_no_as_windows_98_does() {
         None,
     );
     assert_eq!(answer, 0);
+}
+
+/// Windows 98 has the file security and service functions only as stubs
+/// that fail with ERROR_CALL_NOT_IMPLEMENTED. The setup library of
+/// DirectX 8.1 calls GetFileSecurityA before it replaces a file.
+#[test]
+fn file_security_and_services_fail_as_on_windows_98() {
+    let advapi =
+        |test, function, args: &[u32]| call_byte(test, "ADVAPI32.DLL", function, args, None);
+    let file = [CALL_DATA, 4, CALL_DATA, 64, CALL_DATA];
+    assert_eq!(advapi("file_security", "GetFileSecurityA", &file), 0);
+    let service = [0x1234, CALL_DATA, 0xF01FF];
+    assert_eq!(advapi("open_service", "OpenServiceA", &service), 0);
 }
 
 #[test]
