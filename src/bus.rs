@@ -1110,7 +1110,7 @@ impl Bus {
     /// memory below the video window, the upper memory between the ROMs
     /// (`UPPER_RAM`), or extended memory above 1 MB.
     #[inline(always)]
-    pub(crate) fn is_plain_ram(&self, addr: usize, len: usize) -> bool {
+    pub fn is_plain_ram(&self, addr: usize, len: usize) -> bool {
         addr + len <= ADDR_VGA_GRAPHICS
             || (addr >= 0x10_0000 && addr + len <= self.ram.len())
             || (addr >= UPPER_RAM.start && addr + len <= UPPER_RAM.end.min(self.ram.len()))

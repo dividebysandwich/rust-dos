@@ -664,6 +664,130 @@ curl -s "$H/api/journal?after=$S&type=paused&wait=30000"   # long poll for the n
   built-in Windows or a 32-bit DOS extender, where the `[W32]` log lines
   give linear addresses. `&bits=16` or `&bits=32` says the size instead.
 
+### Dump the address space, or capture function entries
+
+These are for a tool that replays guest functions in another CPU
+emulator from the machine's state at their entry, and compares them with
+a translated version. Both write files, so they take a folder on the
+host (`dir`, made if it isn't there), and both are in `features`
+(`address_space_dump`, `entry_capture`).
+
+**A dump** of the running address space:
+
+```sh
+curl -s $J -XPOST -d '{"dir":"D:/work/dump","name":"at-entry"}' $H/api/memory/dump
+```
+
+It writes `at-entry.bin`, every page the address space maps, and
+`at-entry.json`, its index. With paging on, the pages are those the page
+tables of CR3 map (4 KB and 4 MB pages). With paging off, linear memory is
+physical memory: every page of RAM, at least the first megabyte, through
+the A20 gate. Pages of RAM are copied as they are; the others (video
+memory, the ROMs, a card's window) are read as `GET /api/memory` reads
+them, without side effects. `"ranges":["400000-4FFFFF","B8000"]` (linear,
+hex, end included) keeps only the pages that overlap them. The machine
+needn't be paused: the dump is taken between two instructions. The reply
+has the files' paths and the `ranges`, `pages` and `bytes` written.
+
+The index is JSON:
+
+- `format` (`"rust-dos address space"`), `version` (1), `blob` (the
+  `.bin` file's name), `icount` and `emu_ns` (as `/api/status` has them),
+  `paging`, `ranges_kept` (the ranges asked for).
+- `registers`: `eax` to `edi`, `eip`, `eflags`; `segments` (`es`, `cs`,
+  `ss`, `ds`, `fs`, `gs`), `ldtr` and `tr`, each `{selector, base, limit,
+  attr}`, where `attr` is the descriptor's access byte in bits 0-7 and its
+  flags (AVL, D/B, G) in bits 12-15 and `limit` is in bytes; `gdtr` and
+  `idtr` as `{base, limit}`; `cr0`, `cr2`, `cr3`, `cr4`, `cpl`, `a20`;
+  `fpu` with the `control`, `status` and `tag` words and `regs`, the
+  physical registers R0-R7 as 20 hex digits (their 80 bits; MM0-MM7 are
+  their low 64), and `mxcsr` and `xmm` (32 hex digits each). All are JSON
+  numbers but `regs` and `xmm`.
+- `ranges`: runs of pages, lowest linear address first, each `{lin, len,
+  phys, flags, offset}`: the linear address, the length in bytes, the
+  physical address of the first byte, the flags, and where the bytes are
+  in the blob. A run's pages follow each other in linear and in physical
+  memory and have the same flags. `flags`: 1 present (always), 2
+  writable, 4 user, 8 a 4 MB page, 16 not RAM. Writable and user are what
+  the directory and the table entry allow together.
+
+**An entry capture** records the machine at each entry to the functions
+it is given, without stopping it:
+
+```sh
+curl -s $J -XPOST -d '{"dir":"D:/work/cap","cr3":"00A3C000",
+  "entries":["401000",{"addr":"40A2F0","max":20},"lin:4113C0"],
+  "max_per_entry":1000,"max_total":1000000,"stack_bytes":256}' $H/api/capture
+curl -s $H/api/capture        # armed, captures, entries_hit, bytes, stopped
+curl -s -XDELETE $H/api/capture
+```
+
+- `entries` are linear addresses in hex (`lin:` may precede one), or
+  SEG:OFF addresses, which the machine's mode at arming resolves. An
+  entry is taken when the instruction at that linear address is about to
+  run (CS base plus EIP), and with `cr3` only while CR3 names that page
+  directory. `max_per_entry` (default 1000) limits the captures at each
+  entry, or an entry's own `max`; `max_total` (default 1,000,000) all of
+  them. Once every entry reached its limit, or the total did, it stops
+  recording and writes its last file at the next frame.
+- `stack_bytes` (default 256, at most 65536): the bytes from SS:ESP (SP
+  on a 16-bit stack) each record copies. `ranges` limits the memory it
+  follows, as a dump's does.
+- Arming writes a dump of the address space, `base.json` and `base.bin`,
+  and the reply has it as `base`. Each capture then appends a record to
+  `captures.bin`. `DELETE` ends it, and writes `capture.json`: the plan,
+  `captures`, `stopped` (`disarmed`, `max_per_entry`, `max_total`,
+  `state_loaded`, `shutdown`, or `error: ...` when a file couldn't be
+  written) and each entry's `hits`. `GET` after the end has the last
+  capture's status in `last`.
+- While a capture is armed, the machine runs every instruction on the
+  interpreter, as it does with a breakpoint set, which is slower than the
+  recompiler. Nothing changes when none is armed.
+- In deterministic mode it is armed and disarmed only while the machine
+  is paused (409 otherwise), so that two runs of the same plan write the
+  same bytes. A save state's load ends the recording (`state_loaded`):
+  the loaded machine isn't the one the base describes.
+- A breakpoint at an entry stops the machine before the capture there is
+  made, and the capture is made as the machine goes on, so a record and
+  what `GET /api/memory` reads at that stop agree.
+
+`captures.bin` starts with `RDCAPT01`, the version (1) and the size of a
+record's registers (392), as 32-bit numbers. Then come the records,
+little-endian, each:
+
+| Bytes | Field |
+| --- | --- |
+| 4 | the record's size, after this field |
+| 4 | the capture's number, from 0 |
+| 4 | the entry's linear address |
+| 4 | the captures made at that entry before this one |
+| 8 | `icount`: instructions run before this one |
+| 8 | `emu_ns`: emulated time |
+| 392 | the registers |
+| 4 + n | the stack's length and bytes, from SS:ESP |
+| 4 + 12 m | mapping changes: m times linear address, physical address, flags |
+| 4 + runs | memory runs: a count, then linear address, length and bytes |
+
+The registers: EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI, EIP and EFLAGS (4
+bytes each); ES, CS, SS, DS, FS, GS, LDTR and TR (12 bytes each: the
+selector and `attr`, 2 bytes each, then base and limit); GDTR and IDTR
+(the base, a 2-byte limit and 2 zero bytes); CR0, CR2, CR3, CR4; CPL, the
+A20 gate (1 open) and 2 zero bytes; the FPU's control, status and tag
+words and 2 zero bytes; R0-R7, 10 bytes each; MXCSR; XMM0-XMM7, 16 bytes
+each.
+
+To get the address space at capture N, start from the base and apply
+records 0 to N in order. A mapping change with flags 0 unmaps the linear
+page; any other maps it anew, and a run of the whole page follows. Then
+write each run's bytes at its linear address. Runs cover the 64-byte
+blocks of RAM written since the record before, at every linear address
+that maps them, and the pages mapped anew, lowest address first. The
+mapping is read again only where the directory or a table was written,
+and wholly when CR3, paging, CR4.PSE or the A20 gate changed; a change to
+an entry's accessed or dirty bit, or to the bits of an entry that isn't
+present, maps nothing anew. Pages that aren't RAM are in the base or in a
+page mapped anew, and aren't followed after that.
+
 ### Switch to another program directory, or mount more drives
 
 `PUT /api/drive/C {"path":"/abs/path"}` remounts C: without restarting.

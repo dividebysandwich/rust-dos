@@ -319,7 +319,7 @@ fn register(cpu: &Cpu, name: &str) -> Option<u32> {
     })
 }
 
-fn seg_name(seg: Seg) -> &'static str {
+pub(super) fn seg_name(seg: Seg) -> &'static str {
     match seg {
         Seg::ES => "es",
         Seg::CS => "cs",

@@ -113,6 +113,8 @@ fn router(state: AppState) -> Router {
         .route("/api/registers", get(regs_get).put(regs_put))
         .route("/api/registers/fpu", get(fpu_get))
         .route("/api/memory", get(mem_get).put(mem_put))
+        .route("/api/memory/dump", post(mem_dump))
+        .route("/api/capture", get(capture_get).post(capture_post).delete(capture_delete))
         .route("/api/disasm", get(disasm))
         .route("/api/breakpoints", get(bp_list).post(bp_add).delete(bp_remove))
         .route("/api/watchpoints", get(wp_list).post(wp_add).delete(wp_remove))
@@ -1816,6 +1818,91 @@ struct ToadForceCaptureBody {
     flips: Option<u32>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DumpBody {
+    /// The folder to write in; made if it isn't there.
+    dir: String,
+    /// The files' name, without the extension ("dump" when left out).
+    name: Option<String>,
+    /// Linear ranges to keep, "START-END" in hex.
+    #[serde(default)]
+    ranges: Vec<String>,
+}
+
+/// Write the running address space and the registers to files.
+async fn mem_dump(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: DumpBody = from_value(parse_body(&body)?)?;
+    if b.dir.is_empty() {
+        return Err(bad("a dir is needed"));
+    }
+    let name = b.name.unwrap_or_else(|| "dump".into());
+    let cmd = Cmd::DumpMemory { dir: b.dir, name, ranges: b.ranges };
+    s.call_json(cmd, s.shared.file_timeout).await
+}
+
+/// An entry to capture: its address, or the address and its own limit.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CaptureEntry {
+    Addr(String),
+    Limited {
+        addr: String,
+        max: u32,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CaptureBody {
+    dir: String,
+    entries: Vec<CaptureEntry>,
+    /// Only where CR3 is this (hex).
+    cr3: Option<String>,
+    max_per_entry: Option<u32>,
+    max_total: Option<u64>,
+    stack_bytes: Option<u32>,
+    #[serde(default)]
+    ranges: Vec<String>,
+}
+
+/// The most bytes of stack a capture copies.
+const MAX_STACK_BYTES: u32 = 64 * 1024;
+
+async fn capture_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: CaptureBody = from_value(parse_body(&body)?)?;
+    let stack_bytes = b.stack_bytes.unwrap_or(256);
+    if stack_bytes > MAX_STACK_BYTES {
+        return Err(bad(format!("stack_bytes: at most {MAX_STACK_BYTES}")));
+    }
+    let entries = b
+        .entries
+        .into_iter()
+        .map(|e| match e {
+            CaptureEntry::Addr(addr) => (addr, None),
+            CaptureEntry::Limited { addr, max } => (addr, Some(max)),
+        })
+        .collect();
+    let plan = super::CapturePlan {
+        dir: b.dir,
+        entries,
+        cr3: b.cr3,
+        max_per_entry: b.max_per_entry.unwrap_or(1000),
+        max_total: b.max_total.unwrap_or(1_000_000),
+        stack_bytes,
+        ranges: b.ranges,
+    };
+    s.call_json(Cmd::CaptureArm(plan), s.shared.file_timeout).await
+}
+
+async fn capture_get(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::CaptureStatus, DEFAULT_TIMEOUT).await
+}
+
+async fn capture_delete(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::CaptureDisarm, DEFAULT_TIMEOUT).await
+}
+
 async fn toadforce_capture(State(s): State<AppState>, body: Bytes) -> ApiResult {
     let b: ToadForceCaptureBody = from_value(parse_body(&body)?)?;
     let cmd = Cmd::ToadForceCapture {
@@ -2412,6 +2499,22 @@ EXECUTION CONTROL
                              whole or not at all (400 when a byte is on an unmapped
                              page); a page in the built-in Windows's page file is
                              read and written there and stays there ("page_file")
+  POST /api/memory/dump {"dir":"D:/work","name":"dump","ranges":["400000-4FFFFF"]}
+                             write every page the running address space maps
+                             (the page tables, or flat memory with paging off)
+                             to dir/name.bin, and its ranges and the registers
+                             to dir/name.json; ranges keeps only the pages that
+                             overlap them. Replies with the files and their size
+  GET/POST/DELETE /api/capture  entry capture: POST {"dir":"D:/cap","entries":
+                             ["401000",{"addr":"402000","max":5}],"cr3":"1234000",
+                             "max_per_entry":1000,"max_total":1000000,
+                             "stack_bytes":256,"ranges":[...]} writes a dump
+                             (base.json, base.bin) and records each entry it
+                             reaches to captures.bin, without stopping: the
+                             registers, the stack and the memory written since
+                             the last. GET: armed, captures, bytes, stopped.
+                             DELETE ends it and writes capture.json. Paused only
+                             in deterministic mode (409)
   GET  /api/disasm?addr=CS:IP&count=20[&format=json]   json: "lines" and "rows"
                                            ({label, phys, bytes, asm, len, current, breakpoint})
                   a lin: or phys: address decodes as the running code does (32-bit

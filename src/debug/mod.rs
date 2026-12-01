@@ -15,6 +15,7 @@ pub mod server;
 pub mod trace;
 pub mod win32;
 
+mod capture;
 mod dispatch;
 mod events;
 mod input;
@@ -437,6 +438,29 @@ pub enum Cmd {
     ProfileStatus,
     /// The profile's report.
     ProfileGet { query: rust_dos::profile::report::Query, format: profile::Format },
+    /// Write the running address space to `dir`, as `name.json` and
+    /// `name.bin`, only the pages in `ranges` if any are given.
+    DumpMemory { dir: String, name: String, ranges: Vec<String> },
+    /// Arm an entry capture (`capture.rs`).
+    CaptureArm(CapturePlan),
+    /// End the entry capture.
+    CaptureDisarm,
+    /// The entry capture's state.
+    CaptureStatus,
+}
+
+/// An entry capture as `POST /api/capture` asks for it, its addresses
+/// not yet resolved.
+#[derive(Debug)]
+pub struct CapturePlan {
+    pub dir: String,
+    /// Each entry's address and its own limit, if it has one.
+    pub entries: Vec<(String, Option<u32>)>,
+    pub cr3: Option<String>,
+    pub max_per_entry: u32,
+    pub max_total: u64,
+    pub stack_bytes: u32,
+    pub ranges: Vec<String>,
 }
 
 /// A save state to save or load, which the front end carries out
@@ -800,6 +824,10 @@ pub struct DebugHub {
     heat: Option<heat::Heat>,
     /// The last profile started (`/api/profile`), running or stopped.
     profile: Option<rust_dos::profile::session::Session>,
+    /// The entry capture while it is armed, and the last status of the
+    /// one before.
+    capture: Option<Box<capture::Capture>>,
+    capture_last: Option<Value>,
 }
 
 /// Execution speed, measured over windows of about a second of wall time.
@@ -907,6 +935,8 @@ impl DebugHub {
             frame_stats: None,
             heat: None,
             profile: None,
+            capture: None,
+            capture_last: None,
             display: String::new(),
             addr: None,
         }
