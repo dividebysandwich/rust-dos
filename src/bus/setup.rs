@@ -55,6 +55,7 @@ impl Bus {
             dos_high: true,
             lpt_dac: None,
             printer: None,
+            spool: None,
             printer_dir: None,
             printer_settings: crate::printer::PrinterSettings { output: crate::printer::PrinterOutput::None, ..Default::default() },
             tandy_sound: crate::sn76489::Sn76489::new(crate::sn76489::Variant::Ncr8496),

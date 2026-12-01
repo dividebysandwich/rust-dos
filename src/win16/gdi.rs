@@ -9,6 +9,7 @@ use super::thunk::{self, KIND_FONTENUM, KIND_PLAIN};
 use super::user::{P_GDI, P_POINTS, P_WORDS};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
+use crate::win32::gdi32::print;
 
 pub static MODULE: Def = Def {
     name: "GDI",
@@ -72,7 +73,7 @@ static APIS: &[Api16] = &[
     win32("StretchBlt", 35, "wsssswssssl", G, "StretchBlt", b'b'),
     rust("Polygon", 36, "wpw", polygon),
     rust("Polyline", 37, "wpw", polyline),
-    rust("Escape", 38, "wwwpp", escape),
+    rust("Escape", 38, "wwwll", escape),
     win32("RestoreDC", 39, "ws", G, "RestoreDC", b'b'),
     win32("FillRgn", 40, "www", G, "FillRgn", b'b'),
     win32("FrameRgn", 41, "wwwss", G, "FrameRgn", b'b'),
@@ -276,11 +277,11 @@ static APIS: &[Api16] = &[
         b'w',
     ),
     rust("ResetDC", 376, "wp", reset_dc),
-    rust("StartDoc", 377, "wp", minus_one),
+    rust("StartDoc", 377, "wl", start_doc),
     win32("EndDoc", 378, "w", G, "EndDoc", b'w'),
     win32("StartPage", 379, "w", G, "StartPage", b'w'),
     win32("EndPage", 380, "w", G, "EndPage", b'w'),
-    rust("SetAbortProc", 381, "wS", one),
+    rust("SetAbortProc", 381, "wl", set_abort_proc),
     win32("AbortDoc", 382, "w", G, "AbortDoc", b'w'),
     rust("GetCurLogFont", 411, "w", get_cur_log_font),
     win32(
@@ -427,10 +428,6 @@ fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 fn one(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(1)
-}
-
-fn minus_one(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(0xFFFF)
 }
 
 /// The address of GDI32's function `name`.
@@ -924,18 +921,66 @@ fn ext_text_out(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
-/// CreateDC and CreateIC: the DEVMODE (whose 16-bit one is shorter) left
-/// out.
+/// CreateDC(driver, device, output, devmode) and CreateIC: GDI32's,
+/// which has the display and the printer. The 16-bit DEVMODE is shorter,
+/// but its fields up to dmOrientation, all the printer reads, are where
+/// DEVMODEA has them.
 fn create_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    go(cpu, "CreateDCA", &[args[0], args[1], args[2], 0])
+    go(cpu, "CreateDCA", &[args[0], args[1], args[2], args[3]])
 }
 
 fn create_ic(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    go(cpu, "CreateICA", &[args[0], args[1], args[2], 0])
+    go(cpu, "CreateICA", &[args[0], args[1], args[2], args[3]])
 }
 
-fn reset_dc(_: &mut Cpu, args: &[u32]) -> Option<u32> {
+/// ResetDC(hdc, devmode): a printer DC takes the DEVMODE's orientation;
+/// any other stays as it is.
+fn reset_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if print::is_printer_dc(cpu, args[0]) {
+        return Some(print::reset(cpu, args[0], args[1]));
+    }
     Some(args[0])
+}
+
+/// StartDoc(hdc, docinfo): DOCINFO's size, then 16:16 pointers to the
+/// document's name and the output file. Any DC but the printer's
+/// fails, as before there was one.
+fn start_doc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let hdc = args[0];
+    if !print::is_printer_dc(cpu, hdc) {
+        return Some(0xFFFF);
+    }
+    let info = super::linear(cpu, args[1]);
+    let string = |cpu: &mut Cpu, segptr: u32| {
+        let at = super::linear(cpu, segptr);
+        (at != 0).then(|| crate::win32::user32::string_at(cpu, at)).flatten()
+    };
+    let (name, output) = if info != 0 && cpu.bus.guest_probe(info, 10, false) {
+        let name = cpu.bus.guest_read_32(info + 2);
+        let output = cpu.bus.guest_read_32(info + 6);
+        (string(cpu, name), string(cpu, output))
+    } else {
+        (None, None)
+    };
+    Some(print::start_doc(cpu, hdc, name, output))
+}
+
+/// Escape's SETABORTPROC.
+const SETABORTPROC: u16 = 9;
+
+/// An abort procedure's arguments: (hdc, error), two words, and its BOOL
+/// back in AX only (bit 16), so that DX doesn't turn a FALSE into TRUE.
+const ABORT_PROC: u32 = 2 | 0x1_0000;
+
+/// SetAbortProc(hdc, proc): the printer's DC keeps the procedure's
+/// 32-bit slot, which GDI32's EndPage calls; any other returns 1 as
+/// before.
+fn set_abort_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if !print::is_printer_dc(cpu, args[0]) {
+        return Some(1);
+    }
+    let proc_ = thunk::proc32(cpu, args[1], KIND_PLAIN, ABORT_PROC);
+    Some(print::set_abort_proc(cpu, args[0], proc_))
 }
 
 fn get_cur_log_font(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -982,14 +1027,27 @@ fn create_dib_pattern_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     go(cpu, "CreateDIBPatternBrush", &[at, args[1]])
 }
 
-/// Escape: the queries Windows 3.1 programs ask (QUERYESCSUPPORT and the
-/// like) to GDI32's, which answers for the display.
+/// Escape(hdc, code, len, input, output): the printer's escapes, with
+/// its 16:16 pointers and 16-bit numbers, or GDI32's for any other DC,
+/// which answers the queries Windows 3.1 programs ask for the display.
 fn escape(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    go(
-        cpu,
-        "Escape",
-        &[args[0], args[1], args[2], args[3], args[4]],
-    )
+    if print::is_printer_dc(cpu, args[0]) {
+        let caller = print::Caller::Win16;
+        let (code, len) = (args[1] as u16, args[2] & 0xFFFF);
+        // SETABORTPROC: the procedure itself is the input.
+        let input = if code == SETABORTPROC {
+            thunk::proc32(cpu, args[3], KIND_PLAIN, ABORT_PROC)
+        } else {
+            args[3]
+        };
+        return match print::escape(cpu, caller, args[0], code, len, input, args[4]) {
+            print::Escaped::Value(v) => Some(v),
+            print::Escaped::EndPage => go(cpu, "EndPage", &[args[0]]),
+            print::Escaped::EndDoc => go(cpu, "EndDoc", &[args[0]]),
+        };
+    }
+    let (input, output) = (super::linear(cpu, args[3]), super::linear(cpu, args[4]));
+    go(cpu, "Escape", &[args[0], args[1], args[2], input, output])
 }
 
 fn mul_div(_: &mut Cpu, args: &[u32]) -> Option<u32> {

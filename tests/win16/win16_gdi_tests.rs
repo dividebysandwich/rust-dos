@@ -441,3 +441,250 @@ fn get_outline_text_metrics_answers_0_for_the_system_font() {
     let (exit, log) = run("get_outline_text_metrics", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");
 }
+
+/// GDI's printing ordinals.
+const PAT_BLT: u16 = 29;
+const ESCAPE: u16 = 38;
+const CREATE_DC: u16 = 53;
+const DELETE_DC: u16 = 68;
+const START_DOC: u16 = 377;
+const END_DOC: u16 = 378;
+const START_PAGE: u16 = 379;
+const END_PAGE: u16 = 380;
+const SET_ABORT_PROC: u16 = 381;
+
+/// Where the printing test's abort procedure counts its calls, in the
+/// program's data segment below its stack.
+const ABORT_CALLS: u16 = 0x10;
+
+/// Escape's codes.
+const NEWFRAME: u16 = 1;
+const STARTDOC: u16 = 10;
+const ENDDOC: u16 = 11;
+
+/// End the program with exit code `fail` unless AX is above 0.
+fn expect_positive(code: &mut Code, fail: u8) {
+    code.emit(&[
+        0x85, 0xC0, // test ax,ax
+        0x7F, 0x06, // jg over the exit
+        0xB0, fail, // mov al,fail
+    ])
+    .exit_al();
+}
+
+/// The program of the printing test: the printer's DC from CreateDC, the
+/// size of its paper from Escape(GETPHYSPAGESIZE) in a POINT of 16-bit
+/// words, a document of one page with a black square at the corner of
+/// its printable area, one printed with Windows 3.0's escapes with the
+/// square further right, a blank one whose abort procedure returns
+/// TRUE and counts its calls, one at EndPage and one at EndDoc as on
+/// Windows 98, and one whose abort procedure returns FALSE at its first
+/// EndPage, which aborts it after that blank page. Exit code 1 when
+/// every call worked, the failing step's otherwise.
+fn printing_program() -> Vec<u8> {
+    let mut code = Code::new();
+    let mut strings = Vec::new();
+    for _ in 0..3 {
+        strings.push(code.here() + 2);
+        code.push_far(0);
+    }
+    code.push(0)
+        .push(0) // no DEVMODE
+        .call("GDI", CREATE_DC)
+        .emit(&[0x8B, 0xF8]); // mov di,ax
+    expect_positive(&mut code, 2);
+    code.emit(&[0x83, 0xEC, 0x04]) // sub sp,4
+        .emit(&[0x8B, 0xF4]) // mov si,sp
+        .emit(&[0x57]) // push di
+        .push(12) // GETPHYSPAGESIZE
+        .push(0)
+        .push(0)
+        .push(0) // no input
+        .emit(&[0x16, 0x56]) // push ss; push si
+        .call("GDI", ESCAPE);
+    expect_positive(&mut code, 3);
+    code.emit(&[0x8B, 0x04]); // mov ax,[si]
+    expect_ax(&mut code, 1700, 4);
+    code.emit(&[0x8B, 0x44, 0x02]); // mov ax,[si+2]
+    expect_ax(&mut code, 2200, 5);
+    // DOCINFO on the stack: its size, the document's name, no output.
+    code.push(0).push(0);
+    let name_at = code.here() + 2;
+    code.push_far(0)
+        .push(10)
+        .emit(&[0x8B, 0xDC]) // mov bx,sp
+        .emit(&[0x57, 0x16, 0x53]) // push di; push ss; push bx
+        .call("GDI", START_DOC);
+    expect_positive(&mut code, 6);
+    code.emit(&[0x57]).call("GDI", START_PAGE);
+    expect_positive(&mut code, 7);
+    code.emit(&[0x57])
+        .push(0)
+        .push(0)
+        .push(100)
+        .push(100)
+        .push(0)
+        .push(0x42) // BLACKNESS
+        .call("GDI", PAT_BLT);
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_positive(&mut code, 8);
+    code.emit(&[0x57]).call("GDI", END_DOC);
+    expect_positive(&mut code, 9);
+    // Escape(STARTDOC), the page with no StartPage, NEWFRAME, ENDDOC.
+    code.emit(&[0x57]).push(STARTDOC).push(8);
+    let escape_name_at = code.here() + 2;
+    code.push_far(0).push(0).push(0).call("GDI", ESCAPE);
+    expect_positive(&mut code, 10);
+    code.emit(&[0x57])
+        .push(200)
+        .push(0)
+        .push(100)
+        .push(100)
+        .push(0)
+        .push(0x42) // BLACKNESS
+        .call("GDI", PAT_BLT);
+    for (escape, fail) in [(NEWFRAME, 11), (ENDDOC, 12)] {
+        code.emit(&[0x57])
+            .push(escape)
+            .push(0)
+            .push(0)
+            .push(0)
+            .push(0)
+            .push(0)
+            .call("GDI", ESCAPE);
+        expect_positive(&mut code, fail);
+    }
+    // An abort procedure that counts its calls at SS:ABORT_CALLS, in
+    // the program's data segment, and says to go on.
+    code.emit(&[0x57]);
+    let count_proc_at = code.here() + 2;
+    code.push_far(0).call("GDI", SET_ABORT_PROC);
+    expect_positive(&mut code, 18);
+    code.push(0).push(0);
+    let name3_at = code.here() + 2;
+    code.push_far(0)
+        .push(10)
+        .emit(&[0x8B, 0xDC]) // mov bx,sp
+        .emit(&[0x57, 0x16, 0x53]) // push di; push ss; push bx
+        .call("GDI", START_DOC);
+    expect_positive(&mut code, 19);
+    code.emit(&[0x57]).call("GDI", START_PAGE);
+    expect_positive(&mut code, 20);
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_positive(&mut code, 21);
+    code.emit(&[0x57]).call("GDI", END_DOC);
+    expect_positive(&mut code, 22);
+    let [lo, hi] = ABORT_CALLS.to_le_bytes();
+    code.emit(&[0x36, 0xA1, lo, hi]); // mov ax,[ss:ABORT_CALLS]
+    expect_ax(&mut code, 2, 23);
+    // An abort procedure that says to stop.
+    code.emit(&[0x57]);
+    let proc_at = code.here() + 2;
+    code.push_far(0).call("GDI", SET_ABORT_PROC);
+    expect_positive(&mut code, 13);
+    code.push(0).push(0);
+    let name2_at = code.here() + 2;
+    code.push_far(0)
+        .push(10)
+        .emit(&[0x8B, 0xDC]) // mov bx,sp
+        .emit(&[0x57, 0x16, 0x53]) // push di; push ss; push bx
+        .call("GDI", START_DOC);
+    expect_positive(&mut code, 14);
+    code.emit(&[0x57]).call("GDI", START_PAGE);
+    expect_positive(&mut code, 15);
+    // EndPage returns SP_APPABORT, and the document is gone.
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_ax(&mut code, 0xFFFE, 16);
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_ax(&mut code, 0xFFFF, 17);
+    code.emit(&[0x57]).call("GDI", DELETE_DC);
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let mut texts = Vec::new();
+    let names: [&[u8]; 5] = [
+        b"RUSTDOS\0",
+        b"rust-dos Printer\0",
+        b"LPT1:\0",
+        b"One page\0",
+        b"Escapes\0",
+    ];
+    for s in names {
+        texts.push(code.here());
+        code.emit(s);
+    }
+    for (at, text) in strings.iter().zip(&texts) {
+        code.patch(*at, *text);
+    }
+    code.patch(name_at, texts[3]);
+    code.patch(name2_at, texts[3]);
+    code.patch(name3_at, texts[3]);
+    code.patch(escape_name_at, texts[4]);
+    // The abort procedure: FALSE, its two words taken off.
+    let abort_proc = code.here();
+    code.emit(&[0x31, 0xC0, 0xCA, 0x04, 0x00]); // xor ax,ax; retf 4
+    code.patch(proc_at, abort_proc);
+    // The counting one: TRUE, after one more call.
+    let count_proc = code.here();
+    code.emit(&[0x36, 0xFF, 0x06, lo, hi]) // inc word [ss:ABORT_CALLS]
+        .emit(&[0xB8, 0x01, 0x00, 0xCA, 0x04, 0x00]); // mov ax,1; retf 4
+    code.patch(count_proc_at, count_proc);
+    program(&code, CODE)
+}
+
+#[test]
+fn a_win16_program_prints_on_the_printer() {
+    let prints = std::cell::RefCell::new(std::path::PathBuf::new());
+    let (exit, log) = run_with("print16", printing_program(), |cpu, folder| {
+        let dir = folder.join("prints");
+        let _ = std::fs::remove_dir_all(&dir);
+        let settings = rust_dos::printer::PrinterSettings {
+            output: rust_dos::printer::PrinterOutput::Png,
+            dpi: 200,
+            paper: rust_dos::printer::Paper::Letter,
+            docpath: dir.clone(),
+            ..Default::default()
+        };
+        cpu.bus.configure_printer(&settings, folder);
+        *prints.borrow_mut() = dir;
+    });
+    assert_eq!(exit, 1, "{}", log);
+    // The pages come out as pictures, once the printer has written them:
+    // gray ones, black and white only.
+    let dir = prints.into_inner();
+    let start = std::time::Instant::now();
+    let pages = loop {
+        let files: Vec<_> = std::fs::read_dir(&dir)
+            .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
+            .unwrap_or_default();
+        let decoded: Vec<_> = files
+            .iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "png"))
+            .filter_map(|p| {
+                let file = std::fs::File::open(p).ok()?;
+                let decoder = png::Decoder::new(std::io::BufReader::new(file));
+                let mut reader = decoder.read_info().ok()?;
+                let mut buf = vec![0; reader.output_buffer_size()?];
+                let info = reader.next_frame(&mut buf).ok()?;
+                Some((info.width, info.height, info.color_type, buf))
+            })
+            .collect();
+        if decoded.len() >= 4 {
+            assert_eq!(decoded.len(), 4, "pages in {}", dir.display());
+            break decoded;
+        }
+        assert!(start.elapsed().as_secs() < 30, "{} pages in {}", decoded.len(), dir.display());
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let at = |x: usize, y: usize| y * 1700 + x;
+    for page in &pages {
+        assert_eq!((page.0, page.1, page.2), (1700, 2200, png::ColorType::Grayscale));
+        // The printable area starts a quarter of an inch in.
+        assert_eq!(page.3[at(10, 10)], 255);
+    }
+    let kinds: Vec<(bool, bool)> = pages
+        .iter()
+        .map(|p| (p.3[at(60, 60)] == 0, p.3[at(260, 60)] == 0))
+        .collect();
+    for (kind, n) in [((true, false), 1), ((false, true), 1), ((false, false), 2)] {
+        assert_eq!(kinds.iter().filter(|&&k| k == kind).count(), n, "{:?}", kinds);
+    }
+}
