@@ -342,10 +342,10 @@ paragraphs after this list say. For each one:
 
    To show that the new test fails without the fix (step 3), commit the
    test on its own, on top of the unfixed code, and open the draft with
-   that commit (step 5). Lint that commit with the fix set aside
-   (`git stash`): it has to build without the fix, or CI shows a compile
-   error instead of the test's failure. Wait until the job that runs the
-   test (a Linux job, or the Conformance workflow) has failed on it, put
+   that commit (step 5). The test has to build without the fix: if
+   CI's job stops on a compile error instead of the test's failure,
+   that isn't the evidence. Wait until the job that runs the test (a
+   Linux job, or the Conformance workflow) has failed on it, put
    the run's link and the test's name and failure message in the pull
    request's description, then commit and push the fix: a push cancels
    the pull request's runs still going. If the test can't build without
