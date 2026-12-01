@@ -2253,11 +2253,11 @@ vertices in `card_vertices`), `refused` (batches the HAL turned down
 at the flush, which weren't drawn) and the processor's by reason
 (`no_card`, `asked` for `RUST_DOS_TOADFORCE_TNL=pipeline`, `numbers`,
 `modelview`, `light`, `shininess`, `material`, `flat`, `sides`,
-`edges`; `opengl32::tnl::Why` says what each is). Each surface has
-its `id`, the `pid` of its process, its `interfaces` (the addresses
-the program passes as `this`, which the log's `[W32]` lines show),
-`width`, `height`, `pitch`, `format` (flags, FourCC, bits a pixel,
-red, green, blue and alpha masks), `caps`, `memory` (`system`,
+`edges`, `offset`; `opengl32::tnl::Why` says what each is). Each
+surface has its `id`, the `pid` of its process, its `interfaces` (the
+addresses the program passes as `this`, which the log's `[W32]` lines
+show), `width`, `height`, `pitch`, `format` (flags, FourCC, bits a
+pixel, red, green, blue and alpha masks), `caps`, `memory` (`system`,
 `video`, `card`, the 3dfx card's, or `none`) and `address`, `locked`,
 `lost`, its color `keys` (`src_blt`, `dest_blt` and the overlay ones,
 each a low and high value), the ids of its `palette`, `clipper`,

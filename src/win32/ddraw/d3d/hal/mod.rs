@@ -385,6 +385,14 @@ impl Rasterizer for Raster<'_> {
             Raster::Software(raster) => raster.point(v),
         }
     }
+
+    fn depth_bias(&mut self, bias: i16) {
+        match self {
+            Raster::Voodoo(raster) => raster.depth_bias(bias),
+            Raster::ToadForce(raster) => raster.depth_bias(bias),
+            Raster::Software(raster) => raster.depth_bias(bias),
+        }
+    }
 }
 
 /// What `clear` fills: the render target with a color (ARGB), the depth

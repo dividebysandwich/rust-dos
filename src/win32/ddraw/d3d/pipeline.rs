@@ -590,6 +590,12 @@ pub struct Setup {
     /// D3DWRAPCOORD_ bits: a coordinate with its bit goes the shorter
     /// way round between a primitive's vertices (`wrap`).
     pub wrap: [u8; 8],
+    /// OpenGL's polygon offset as far as the vertices get it
+    /// (`Drawn::depth_offset`, `polygon`).
+    pub depth_offset: [f32; 2],
+    /// Its units where each polygon has a bias of its own
+    /// (`Drawn::depth_units`, `split_offset`).
+    pub depth_units: Option<f32>,
 }
 
 impl Default for Setup {
@@ -614,6 +620,8 @@ impl Default for Setup {
             screen_stages: SCREEN_STAGES,
             blend: None,
             wrap: [0; 8],
+            depth_offset: [0.0; 2],
+            depth_units: None,
         }
     }
 }
@@ -927,6 +935,12 @@ pub trait Rasterizer {
     fn triangle(&mut self, v: &[ScreenVertex; 3]);
     fn line(&mut self, v: &[ScreenVertex; 2]);
     fn point(&mut self, v: &ScreenVertex);
+    /// The depth bias (`device::Drawn::depth_bias`) of the primitives
+    /// that follow. Called only in a batch whose polygons each have
+    /// their own (`Setup::depth_units`). The batch's own bias is then 0,
+    /// and a rasterizer that changes the card's leaves it at what the
+    /// next batch expects. One with no depth bias of OpenGL's ignores it.
+    fn depth_bias(&mut self, _bias: i16) {}
 }
 
 /// A rasterizer that only counts what it is given.
@@ -1925,6 +1939,88 @@ pub fn tl_inside(setup: &Setup) -> impl FnMut([f32; 3]) -> bool {
     }
 }
 
+/// The steepest change of depth from one pixel to the next of the
+/// polygon `screens`: the larger of those along x and along y
+/// (OpenGL 1.3, section 3.5.5, formula 3.6). Of the triangles the
+/// polygon is drawn as, the largest gives it, since rounding moves its
+/// slope the least. A polygon with no area has no slope.
+fn depth_slope(screens: &[ScreenVertex]) -> f64 {
+    let mut largest = (0.0, 0.0);
+    for pair in screens[1..].windows(2) {
+        let from = |v: &ScreenVertex| {
+            let d = |a: f32, b: f32| f64::from(a) - f64::from(b);
+            let first = &screens[0];
+            [d(v.x, first.x), d(v.y, first.y), d(v.z, first.z)]
+        };
+        let ([ax, ay, az], [bx, by, bz]) = (from(&pair[0]), from(&pair[1]));
+        let area = (ax * by - bx * ay).abs();
+        if area > largest.0 {
+            let along_x = (az * by - bz * ay).abs() / area;
+            let along_y = (bz * ax - az * bx).abs() / area;
+            largest = (area, along_x.max(along_y));
+        }
+    }
+    largest.1
+}
+
+/// Add OpenGL's polygon offset `offset` (`Setup::depth_offset`) to the
+/// depths of the polygon `screens`. The depths stay in 0 to 1, so
+/// a polygon moved past the range is drawn at its end.
+fn offset_depths(offset: [f32; 2], screens: &mut [ScreenVertex]) {
+    let [factor, constant] = offset.map(f64::from);
+    let by = factor * depth_slope(screens) + constant;
+    for v in screens {
+        v.z = (f64::from(v.z) + by).clamp(0.0, 1.0) as f32;
+    }
+}
+
+/// The steps of the 16-bit depth buffer in the depth range.
+const DEPTH_STEPS: f64 = 65535.0;
+
+/// The most of a step `split_offset` puts on the vertices. A depth
+/// rounded to an f32, and again to the card's, can come out up to
+/// 1/128 of a step higher. With that added, what a polygon gets stays
+/// at a step or less. So where the cards draw in software, a flat
+/// polygon whose offset is more than a step larger isn't drawn at the
+/// same depth, away from the ends of the range. A larger rest makes the
+/// offset up to 1/128 of a step too small, which OpenGL's formula
+/// doesn't do (docs/toadforce-spec.md).
+const MOST_OF_A_STEP: f64 = 127.0 / 128.0;
+
+/// Split OpenGL's polygon offset of the polygon `screens` between the
+/// card's depth bias, which is returned, and its vertices. The bias
+/// gets the whole steps of the offset and the vertices the rest. The
+/// offset is the factor of `offset` (`Setup::depth_offset`) times the
+/// slope plus `units` steps (`Setup::depth_units`).
+///
+/// The whole steps of the units never go into the sum with the slope's
+/// part, so two units a step apart leave the same rest, to the last
+/// bit. The rest is from 0 to 1, so near the far end it can move a
+/// polygon out of the depth range that an offset below 0 keeps in it.
+/// There the rest is below 0 and the bias a step more. An offset the
+/// bias can't hold all goes on the vertices.
+fn split_offset(offset: [f32; 2], units: f32, screens: &mut [ScreenVertex]) -> i16 {
+    let units = f64::from(units);
+    let whole = units.floor();
+    let sum = f64::from(offset[0]) * depth_slope(screens) * DEPTH_STEPS + (units - whole);
+    let over = sum.floor();
+    let (bias, rest) = (whole + over, sum - over);
+    if !(f64::from(i16::MIN)..=f64::from(i16::MAX)).contains(&bias) {
+        offset_depths(offset, screens);
+        return 0;
+    }
+    let farthest = screens.iter().fold(0.0, |z: f64, v| z.max(v.z.into()));
+    let (bias, rest) = if bias < 0.0 && farthest * DEPTH_STEPS + rest > DEPTH_STEPS {
+        (bias + 1.0, rest - 1.0)
+    } else {
+        (bias, rest.min(MOST_OF_A_STEP))
+    };
+    for v in screens {
+        v.z = (f64::from(v.z) + rest / DEPTH_STEPS).clamp(0.0, 1.0) as f32;
+    }
+    bias as i16
+}
+
 /// Draw the clipped polygon `poly` of a triangle, as the fill mode says,
 /// unless it is culled.
 fn polygon(
@@ -1937,23 +2033,32 @@ fn polygon(
         return;
     }
     let mut kept = [ScreenVertex::default(); MAX_POLYGON];
-    let spilled: Vec<ScreenVertex>;
+    let mut spilled: Vec<ScreenVertex>;
     let screens = if poly.len() <= MAX_POLYGON {
         for (s, (v, _)) in kept.iter_mut().zip(poly) {
             *s = screen(setup, v);
         }
-        &kept[..poly.len()]
+        &mut kept[..poly.len()]
     } else {
         spilled = poly.iter().map(|(v, _)| screen(setup, v)).collect();
-        &spilled[..]
+        &mut spilled[..]
     };
     let area = area(screens.len(), |i| (screens[i].x, screens[i].y));
     if culled(setup.cull, area) {
         return;
     }
+    // Both are 0 where the offset is only whole steps the card adds.
+    if setup.depth_offset != [0.0; 2] {
+        match setup.depth_units {
+            None => offset_depths(setup.depth_offset, screens),
+            Some(units) => {
+                raster.depth_bias(split_offset(setup.depth_offset, units, screens));
+            }
+        }
+    }
     match setup.fill {
         FILL_POINT => {
-            for v in screens {
+            for v in screens.iter() {
                 raster.point(v);
                 drawn.points += 1;
             }
@@ -2018,9 +2123,14 @@ mod tests {
         triangles: Vec<[ScreenVertex; 3]>,
         lines: Vec<[ScreenVertex; 2]>,
         points: Vec<ScreenVertex>,
+        /// Each depth bias, and how many triangles came before it.
+        biases: Vec<(i16, usize)>,
     }
 
     impl Rasterizer for Recorder {
+        fn depth_bias(&mut self, bias: i16) {
+            self.biases.push((bias, self.triangles.len()));
+        }
         fn triangle(&mut self, v: &[ScreenVertex; 3]) {
             self.triangles.push(*v);
         }
@@ -2133,6 +2243,297 @@ mod tests {
             }
         );
         assert_eq!(setup.coords[2], Coord::set(2));
+    }
+
+    /// A polygon on the screen, of each corner's x, y and depth.
+    fn on_screen(corners: &[[f32; 3]]) -> Vec<ScreenVertex> {
+        let place = |&[x, y, z]: &[f32; 3]| ScreenVertex {
+            x,
+            y,
+            z,
+            ..ScreenVertex::default()
+        };
+        corners.iter().map(place).collect()
+    }
+
+    #[test]
+    fn a_polygons_depth_slope_is_the_larger_change_along_x_or_y() {
+        // A 64th of the range to a pixel along x and a 128th along y,
+        // and the same turned round and the other way about.
+        let (a, b) = (1.0 / 64.0, 1.0 / 128.0);
+        for (dx, dy) in [(a, b), (b, a), (-a, b), (b, -a), (-a, -b)] {
+            let at = |x: f32, y: f32| [x, y, 0.5 + x * dx + y * dy];
+            let triangle = [at(0.0, 0.0), at(4.0, 0.0), at(0.0, 8.0)];
+            assert_eq!(depth_slope(&on_screen(&triangle)), 1.0 / 64.0);
+            let turned = [at(0.0, 8.0), at(4.0, 0.0), at(0.0, 0.0)];
+            assert_eq!(depth_slope(&on_screen(&turned)), 1.0 / 64.0);
+        }
+        // A flat one, and ones with no area or with a corner that is
+        // nowhere, have none.
+        for none in [
+            [[0.0, 0.0, 0.5], [4.0, 0.0, 0.5], [0.0, 8.0, 0.5]],
+            [[0.0, 0.0, 0.0], [4.0, 4.0, 0.5], [8.0, 8.0, 1.0]],
+            [[0.0, 0.0, 0.0], [f32::NAN, 4.0, 0.5], [0.0, 8.0, 1.0]],
+        ] {
+            assert_eq!(depth_slope(&on_screen(&none)), 0.0);
+        }
+        // Of the triangles a polygon is drawn as, the largest counts:
+        // the first here is a sliver with a steeper slope.
+        let fan = [
+            [0.0, 0.0, 0.0],
+            [8.0, 0.0, 0.0],
+            [8.0, 0.0625, 0.25],
+            [0.0, 8.0, 0.125],
+        ];
+        // Along x, (0.25 * 8 - 0.125 * 0.0625) / (8 * 8) a pixel, and
+        // along y a 64th.
+        assert_eq!(depth_slope(&on_screen(&fan)), (2.0 - 0.125 * 0.0625) / 64.0);
+    }
+
+    #[test]
+    fn a_polygons_vertices_get_the_whole_offset_and_then_the_limit() {
+        // Ten steps of a 16-bit buffer to a pixel, up to the far end
+        // and down to the near one.
+        let step = 1.0 / 65535.0;
+        let offset = |factor: f32, units: f32, depths: [f32; 3]| {
+            let mut v = on_screen(&[
+                [0.0, 0.0, depths[0] * step],
+                [10.0, 0.0, depths[1] * step],
+                [0.0, 10.0, depths[2] * step],
+            ]);
+            offset_depths([factor, units * step], &mut v);
+            let steps = |v: &ScreenVertex| (f64::from(v.z) * 65535.0 * 16.0).round() / 16.0;
+            v.iter().map(steps).collect::<Vec<_>>()
+        };
+        let (far, near) = ([65435.0, 65535.0, 65435.0], [100.0, 0.0, 100.0]);
+        // 10 - 8 is 2 steps away, and -10 + 8 is 2 nearer. Limited
+        // before the units are added, the corner at the end would be
+        // 8 steps from it.
+        assert_eq!(offset(1.0, -8.0, far), [65437.0, 65535.0, 65437.0]);
+        assert_eq!(offset(-1.0, 8.0, near), [98.0, 0.0, 98.0]);
+        assert_eq!(offset(1.0, 0.0, near), [110.0, 10.0, 110.0]);
+        assert_eq!(offset(-1.0, 0.0, far), [65425.0, 65525.0, 65425.0]);
+        // Past all of the range, every corner is at its end.
+        assert_eq!(offset(f32::MAX, -8.0, near), [65535.0; 3]);
+        assert_eq!(offset(f32::MIN, 8.0, far), [0.0; 3]);
+    }
+
+    /// With no factor, the vertices still get the part of the range.
+    /// The largest finite numbers give sums far past the range, which
+    /// are limited to it. An f32 would hold these sums too.
+    #[test]
+    fn an_offset_without_a_factor_moves_the_vertices() {
+        let drawn = |offset: [f32; 2], slope: f32| {
+            let mut raster = Recorder::default();
+            let setup = Setup {
+                depth_offset: offset,
+                ..Setup::default()
+            };
+            let poly = [[0.0f32, 0.0], [8.0, 0.0], [0.0, 8.0]].map(|[x, y]| {
+                let p = Processed {
+                    clip: [x, y, 0.5 + x * slope, 1.0],
+                    tl: true,
+                    ..Processed::default()
+                };
+                (p, true)
+            });
+            polygon(&setup, &poly, &mut raster, &mut Drawn::default());
+            let all = raster.triangles.iter().flatten();
+            all.map(|v| v.z).collect::<Vec<_>>()
+        };
+        assert_eq!(drawn([0.0, 0.0], 0.0), [0.5; 3]);
+        assert_eq!(drawn([0.0, -0.25], 0.0), [0.25; 3]);
+        let largest = [f32::MAX, f32::MIN / 65535.0];
+        assert_eq!(drawn(largest, 1.0 / 64.0), [1.0; 3]);
+        assert_eq!(drawn(largest, 0.0), [0.0; 3]);
+    }
+
+    /// `split_offset` of a triangle with its corner at `z` whose depth
+    /// rises by `slope` of the range a pixel: the bias, and the depths.
+    fn split(factor: f32, units: f32, z: f32, slope: f32) -> (i16, [f32; 3]) {
+        let corners = [[0.0, 0.0, z], [8.0, 0.0, z + 8.0 * slope], [0.0, 8.0, z]];
+        let mut v = on_screen(&corners);
+        let bias = split_offset([factor, units / 65535.0], units, &mut v);
+        (bias, [v[0].z, v[1].z, v[2].z])
+    }
+
+    /// The bias gets the floor of the offset, and the vertices the rest.
+    /// A 64th of the range a pixel is 1023 and 63/64 steps.
+    #[test]
+    fn a_split_offset_is_a_whole_bias_and_the_rest_of_a_step() {
+        let m = 1.0 / 64.0;
+        for (factor, units, slope, want) in [
+            (0.0, 0.25, 0.0, (0, 0.25)),
+            (0.0, -0.25, 0.0, (-1, 0.75)),
+            (0.0, 2.5, 0.0, (2, 0.5)),
+            (0.0, -2.5, 0.0, (-3, 0.5)),
+            (0.0, 32767.5, 0.0, (32767, 0.5)),
+            (0.0, -32767.5, 0.0, (-32768, 0.5)),
+            // A flat polygon has nothing of the factor.
+            (3.0, -2.0, 0.0, (-2, 0.0)),
+            // 1023 63/64 - 3, and the same the other way.
+            (1.0, -3.0, m, (1020, 63.0 / 64.0)),
+            (-1.0, 3.0, m, (-1021, 1.0 / 64.0)),
+            // Units that are barely below 0 have a fraction of 1.
+            (0.0, -1e-30, 0.0, (0, 0.0)),
+        ] {
+            let (bias, z) = split(factor, units, 0.25, slope);
+            // A float's own rounding is well below a 128th here.
+            let rest = (f64::from(z[0]) - 0.25) * 65535.0;
+            let got = (bias, (rest * 64.0).round() / 64.0);
+            assert_eq!(got, want, "{factor} {units}");
+        }
+    }
+
+    /// A fraction above 127/128 is that. On this polygon, 254.004 2^-24ths
+    /// of the range are added to -128.5, and 125.504 is rounded to 126.
+    /// All of 0.99999 would give 128, which a 3dfx card has a step
+    /// farther.
+    #[test]
+    fn a_split_offset_leaves_less_than_a_step_on_the_vertices() {
+        let unit = 1.0 / 16_777_216.0;
+        let (bias, z) = split(0.0, 0.99999, 0.5 - 128.5 * unit, 0.0);
+        assert_eq!((bias, z), (0, [0.5 + 126.0 * unit; 3]));
+    }
+
+    /// Units a step apart differ by the bias alone, whatever the factor
+    /// adds. At the far end, that goes for offsets that are both below 0.
+    #[test]
+    fn split_offsets_a_unit_apart_have_the_same_vertices() {
+        for (z, slope) in [(0.25, 0.0), (0.25, 0.001), (1.0, 0.0), (0.992, 0.001)] {
+            for factor in [0.0, 0.3, -0.3, -1.7] {
+                for units in [-900.4f32, -700.0, -513.75, -300.25] {
+                    let (low, below) = split(factor, units - 1.0, z, slope);
+                    let (high, above) = split(factor, units, z, slope);
+                    // The two f32s have to be a step apart.
+                    assert_eq!(f64::from(units) - f64::from(units - 1.0), 1.0);
+                    let name = format!("{factor} {units} at {z} {slope}");
+                    assert_eq!((high - low, above), (1, below), "{name}");
+                }
+            }
+        }
+    }
+
+    /// At the far end, an offset below 0 moves no vertex farther: the
+    /// rest is below 0 and the bias a step more. One of 0 or more is
+    /// limited there, and 64 steps from the end nothing changes.
+    #[test]
+    fn a_split_offset_below_0_moves_nothing_past_the_far_end() {
+        let steps = |z: f32| ((f64::from(z) * 65535.0 - 65535.0) * 64.0).round() / 64.0;
+        let at_end = |units| {
+            let (bias, z) = split(0.0, units, 1.0, 0.0);
+            (bias, steps(z[0]))
+        };
+        assert_eq!(at_end(-0.5), (0, -0.5));
+        assert_eq!(at_end(-2.5), (-2, -0.5));
+        assert_eq!(at_end(-3.0), (-3, 0.0));
+        assert_eq!(at_end(0.5), (0, 0.0));
+        let (bias, z) = split(0.0, -0.5, 1.0 - 1.0 / 1024.0, 0.0);
+        let moved = (f64::from(z[0]) - (1.0 - 1.0 / 1024.0)) * 65535.0;
+        assert_eq!((bias, (moved * 64.0).round() / 64.0), (-1, 0.5));
+        // The farthest corner decides for all of them. The factor's part
+        // is 0.5 * 1023 63/64, so the offset is -488 and a 128th, and the
+        // rest is 127/128 of a step before it is made less than 0.
+        let far = 1.0 - 8.0 / 64.0;
+        let (bias, z) = split(0.5, -1000.0, far, 1.0 / 64.0);
+        let moved = (f64::from(z[0]) - f64::from(far)) * 65535.0;
+        assert_eq!(
+            (bias, (moved * 128.0).round() / 128.0),
+            (-488, -1.0 / 128.0)
+        );
+        assert!(z[1] <= 1.0);
+    }
+
+    /// An offset the bias can't hold goes on the vertices, in this
+    /// polygon alone.
+    #[test]
+    fn a_split_offset_past_the_bias_is_all_on_the_vertices() {
+        let m = 1.0 / 64.0;
+        // 64 * 1/64 is all of the range. -33/64 of it is more than -0.25.
+        assert_eq!(split(64.0, -8.0, 0.25, m), (0, [1.0; 3]));
+        assert_eq!(split(-33.0, 8.0, 0.25, m), (0, [0.0; 3]));
+        assert_eq!(split(f32::MAX, -0.5, 0.25, m), (0, [1.0; 3]));
+        // The last that fits: 31 * 1023 63/64 is 31743 33/64 steps.
+        assert_eq!(split(31.0, 1023.5, 0.25, m).0, 32767);
+        assert_eq!(split(31.0, 1024.5, 0.25, m).0, 0);
+    }
+
+    /// Each polygon's bias comes before it, and only with an offset and
+    /// units that are split.
+    #[test]
+    fn each_polygon_has_its_own_bias_before_it() {
+        let drawn = |offset: [f32; 2], units: Option<f32>| {
+            let mut raster = Recorder::default();
+            let setup = Setup {
+                depth_offset: offset,
+                depth_units: units,
+                ..Setup::default()
+            };
+            for slope in [0.0, 1.0 / 64.0] {
+                let poly = [[0.0f32, 0.0], [8.0, 0.0], [0.0, 8.0]].map(|[x, y]| {
+                    let p = Processed {
+                        clip: [x, y, 0.25 + x * slope, 1.0],
+                        tl: true,
+                        ..Processed::default()
+                    };
+                    (p, true)
+                });
+                polygon(&setup, &poly, &mut raster, &mut Drawn::default());
+            }
+            assert_eq!(raster.triangles.len(), 2);
+            raster.biases
+        };
+        // 1023 63/64 - 3 for the second.
+        let offset = [1.0, -3.0 / 65535.0];
+        assert_eq!(drawn(offset, Some(-3.0)), [(-3, 0), (1020, 1)]);
+        assert!(drawn(offset, None).is_empty());
+        assert!(drawn([0.0, 0.0], None).is_empty());
+    }
+
+    /// A factor puts the offset on the vertices of filled polygons and
+    /// of those drawn as lines or points. Without an offset, nothing
+    /// moves.
+    #[test]
+    fn a_polygon_gets_its_depth_offset_in_every_fill_mode() {
+        let drawn = |fill: u32, offset: [f32; 2]| {
+            let mut raster = Recorder::default();
+            let setup = Setup {
+                fill,
+                depth_offset: offset,
+                ..Setup::default()
+            };
+            let at = |x: f32, y: f32| ScreenVertex {
+                x,
+                y,
+                z: 0.25 + x / 64.0,
+                ..ScreenVertex::default()
+            };
+            let poly: Vec<(Processed, bool)> = [at(0.0, 0.0), at(8.0, 0.0), at(0.0, 8.0)]
+                .iter()
+                .map(|v| {
+                    let p = Processed {
+                        clip: [v.x, v.y, v.z, 1.0],
+                        tl: true,
+                        ..Processed::default()
+                    };
+                    (p, true)
+                })
+                .collect();
+            polygon(&setup, &poly, &mut raster, &mut Drawn::default());
+            let triangles = raster.triangles.iter().flatten();
+            let lines = raster.lines.iter().flatten();
+            let all = triangles.chain(lines).chain(&raster.points);
+            all.map(|v| v.z - v.x / 64.0).collect::<Vec<_>>()
+        };
+        for fill in [FILL_POINT, FILL_WIREFRAME, 3] {
+            let moved = drawn(fill, [2.0, 0.0]);
+            assert!(moved.len() >= 3);
+            assert!(moved.iter().all(|&z| z == 0.25 + 2.0 / 64.0), "{moved:?}");
+            let both = drawn(fill, [2.0, -0.0625]);
+            assert!(both.iter().all(|&z| z == 0.25 - 2.0 / 64.0), "{both:?}");
+            let none = drawn(fill, [0.0, 0.0]);
+            assert!(none.iter().all(|&z| z == 0.25), "{none:?}");
+        }
     }
 
     fn near(a: f32, b: f32) -> bool {

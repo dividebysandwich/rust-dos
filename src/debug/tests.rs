@@ -2005,6 +2005,7 @@ fn ddraw_without_a_program_has_no_surfaces() {
             "flat": 0,
             "sides": 0,
             "edges": 0,
+            "offset": 0,
         },
         "surfaces": [],
     });

@@ -310,6 +310,11 @@ pub struct Run {
     /// triangles at the planes the card cuts at, and leaves out those
     /// `Shape::cull` names.
     pub geometry: Option<Geometry>,
+    /// What each triangle's steepest change of depth from one pixel to
+    /// the next is multiplied by and added to its depth: `Shape::slope`
+    /// for filled triangles, and 0 for those of points and of lines,
+    /// which have the same state and no slope.
+    pub slope: f32,
 }
 
 /// What a host draws at once: runs for one render target, in the

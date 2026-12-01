@@ -880,6 +880,7 @@ fn gl_args(name: &str) -> &'static [(usize, Gl)] {
         "glDrawElements" => &[(0, Mode), (2, Enum)],
         "glDepthMask" | "glLockArraysEXT" => &[(0, Int)],
         "glBlendFunc" => &[(0, Factor), (1, Factor)],
+        "glPolygonOffset" => &[(0, Float), (1, Float)],
         "glHint" | "glPolygonMode" | "glColorMaterial" | "glFogi" | "glLightModeli"
         | "glTexEnvfv" | "glTexEnviv" | "glTexGenfv" | "glTexParameterfv" | "glTexParameteriv"
         | "glLightfv" | "glMaterialfv" => &[(0, Enum), (1, Enum)],

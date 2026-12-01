@@ -4303,6 +4303,100 @@ fn a_toadforce_transforms_vertices_by_the_devices_matrices() {
     assert_eq!(p[64 + 61], 0x12_3456);
 }
 
+/// 175 and 195 are the numbers of Direct3D 9's depth biases, which
+/// Direct3D 7 hasn't, and of the states a ToadForce has for OpenGL's
+/// polygon offset. Direct3D 7 keeps what a program sets for them, in
+/// a state block too, and no card or software device draws with it.
+#[test]
+fn direct3d_7_keeps_numbers_for_9s_depth_biases_and_draws_without_them() {
+    const DEV7_GET_RENDER_STATE: u32 = 21;
+    const DEV7_BEGIN_STATE_BLOCK: u32 = 22;
+    const DEV7_END_STATE_BLOCK: u32 = 23;
+    const DEV7_APPLY_STATE_BLOCK: u32 = 39;
+    const NOT_EQUAL: u32 = 6;
+    let fvf = D3DFVF_XYZ | D3DFVF_DIFFUSE;
+    // A sloped triangle of screen vertices in the top left corner, and
+    // one to transform in the bottom right quarter.
+    let triangles = |color: u32| {
+        let screen = [
+            tl(0.0, 0.0, 0.3, color),
+            tl(30.0, 0.0, 0.6, color),
+            tl(0.0, 30.0, 0.3, color),
+        ];
+        let world = [[0.0, 0.0, 0.3], [1.0, 0.0, 0.6], [0.0, -1.0, 0.3]];
+        [
+            Step::Draw(screen.to_vec()),
+            Step::World(fvf, world_triangle(world, None, Some(color)), 3),
+        ]
+    };
+    let get = |state: u32| Step::Call(DEV7_GET_RENDER_STATE, vec![state], vec![0x5555]);
+    for (case, values) in [
+        [(-2.0f32).to_bits(), (-0.5f32).to_bits()],
+        [2.0f32.to_bits(), 0.5f32.to_bits()],
+        [f32::NAN.to_bits(), f32::INFINITY.to_bits()],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for (name, api, toadforce) in [
+            ("toadforce", Api::D3D7, true),
+            ("voodoo3", Api::D3D7, false),
+            ("rgb", Api::D3D7Rgb, false),
+        ] {
+            let mut steps = vec![
+                Step::State(RS_ZENABLE, 1),
+                Step::State(RS_LIGHTING, 0),
+                Step::State(RS_CULLMODE, 1),
+            ];
+            steps.extend(triangles(RED));
+            // The triangles again, which show if their depth differs.
+            steps.extend([
+                Step::Call(DEV7_BEGIN_STATE_BLOCK, vec![], vec![]),
+                Step::State(175, values[0]),
+                Step::State(195, values[1]),
+                Step::Call(DEV7_END_STATE_BLOCK, vec![], vec![0]),
+                get(175),
+                // The device's first state block is 1.
+                Step::Call(DEV7_APPLY_STATE_BLOCK, vec![1], vec![]),
+                get(175),
+                get(195),
+                Step::State(RS_ZFUNC, NOT_EQUAL),
+            ]);
+            steps.extend(triangles(GREEN));
+            let scene = Scene {
+                api,
+                zbuffer: Some(1.0),
+                ..toadforce_scene(steps)
+            };
+            let (exe, data) = scene_program(&scene);
+            let test = format!("d3d9_bias_{name}_{case}");
+            let mut cpu = if toadforce {
+                machine_toadforce(&test, exe)
+            } else {
+                machine_with(&test, None, exe)
+            };
+            run_until_done(&mut cpu, data);
+            let r = results(&cpu, data, peek(&cpu, data + CALLS));
+            assert!(r[1..].iter().all(|&hr| hr == 0), "{test}: {r:X?}");
+            if toadforce {
+                // The card refused no command.
+                drew_on_the_card(&cpu, &scene);
+            }
+            // What the calls wrote follows the red triangles' vertices:
+            // the block, the state while it was only recorded, and both
+            // once it was applied.
+            let at = data + SCENE + 3 * 32 + 3 * 16;
+            let wrote = [0, 4, 8, 12].map(|i| peek(&cpu, at + i));
+            assert_eq!(wrote, [1, 0, values[0], values[1]], "{test}");
+            for (x, y) in [(5, 5), (20, 5), (36, 36), (50, 36)] {
+                let pixel = data + PIXELS + 2 * (y * 64 + x);
+                let pixel = peek(&cpu, pixel & !3) >> (8 * (pixel & 2)) & 0xFFFF;
+                assert_eq!(pixel, 0xF800, "{test} at {x} {y}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_toadforce_lights_vertices_with_the_devices_lights_and_material() {
     // A light along z, on a surface that faces it and on one tilted

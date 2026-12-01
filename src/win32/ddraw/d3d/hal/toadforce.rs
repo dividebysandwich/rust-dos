@@ -380,6 +380,10 @@ pub struct Sent {
     /// draw that wraps nothing, as nearly every draw does, pays one
     /// comparison for the eight of them.
     wrap: [u8; 8],
+    /// `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS`, OpenGL's polygon offset.
+    /// They are apart from `render` as `wrap` is, and since they are
+    /// never the device's states of their numbers (`depth_offset`).
+    offset: [u32; 2],
 }
 
 /// What `stage_value` makes a stage's states of: the device's 32
@@ -447,6 +451,7 @@ impl Sent {
             textures: Default::default(),
             bound: [false; UNITS as usize],
             wrap: [0; 8],
+            offset: [0; 2],
             geometry: Geometry {
                 transforms: [pipeline::IDENTITY; TRANSFORMS],
                 material: Material::default(),
@@ -934,6 +939,18 @@ fn checked(def: &Def, value: u32) -> u32 {
     }
 }
 
+/// The values of `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS` for the device
+/// `d`: OpenGL's polygon offset, and 0 for Direct3D. Direct3D 7 and 8
+/// have no states of these numbers, and whatever a program sets there
+/// moves nothing. With `lit` the card transforms the vertices and takes
+/// the slope of each triangle; without, the pipeline did (`polygon`).
+/// The bias is in steps of OpenGL's 16-bit depth buffer, which the card
+/// takes as a part of the depth range.
+fn depth_offset(d: &Device, lit: bool) -> [u32; 2] {
+    let slope = if lit { d.depth_offset[0] } else { 0.0 };
+    [slope, f32::from(d.depth_bias) / 65535.0].map(f32::to_bits)
+}
+
 /// The value of the render state `def` for the device `d`. With
 /// `lit` the card transforms and lights the draw's vertices, with
 /// OpenGL's states `gl` where the draw is OpenGL's; without, they are
@@ -993,8 +1010,9 @@ fn render_value(
         RS_ZENABLE => (d.state(RS_ZENABLE) != 0 && depth.is_some()) as u32,
         RS_STENCILENABLE => (d.state(def.id) != 0 && depth == Some(Format::D24S8)) as u32,
         RS_ALPHAREF | RS_STENCILREF => d.state(def.id) & 0xFF,
-        // OpenGL's depth bias is in steps of a 16-bit depth buffer.
-        RS_ZBIAS => (d.state(def.id) as i64 + d.depth_bias as i64).clamp(0, 16) as u32,
+        // OpenGL's polygon offset has states of its own
+        // (`depth_offset`).
+        RS_ZBIAS => d.state(def.id).min(16),
         // Direct3D 7 has neither state. A device of version 8 has both:
         // Direct3D 8 sets them, and OpenGL puts its color mask, a
         // channel at a time, and the blend operation it always has
@@ -1382,6 +1400,12 @@ fn bind_as(
                 *have = want;
             }
         }
+    }
+    let offset = depth_offset(d, lit);
+    if sent.offset != offset {
+        pairs.push((states::RS_SLOPESCALEDEPTHBIAS, offset[0]));
+        pairs.push((states::RS_DEPTHBIAS, offset[1]));
+        sent.offset = offset;
     }
     if !pairs.is_empty() {
         encode::render_state(&mut words, &pairs);
@@ -1888,6 +1912,9 @@ pub struct Raster<'a> {
     header: usize,
     /// The vertices of the commands closed so far.
     vertices: u64,
+    /// The depth bias the card has after the commands so far, in a
+    /// batch whose polygons have their own (`Rasterizer::depth_bias`).
+    bias: i16,
 }
 
 impl Raster<'_> {
@@ -1902,6 +1929,7 @@ impl Raster<'_> {
             primitive: 0,
             header: 0,
             vertices: 0,
+            bias: 0,
         }
     }
 
@@ -1948,9 +1976,17 @@ impl Raster<'_> {
         }
     }
 
+    /// Close the last command, and give the card the batch's own depth
+    /// bias back, which is the one the HAL knows it to have
+    /// (`Sent::offset`).
+    fn end(&mut self) {
+        self.close();
+        self.depth_bias(0);
+    }
+
     /// The end of the batch: the card draws it.
     pub fn finish(mut self) {
-        self.close();
+        self.end();
         if self.words.is_empty() {
             return;
         }
@@ -2464,6 +2500,15 @@ impl Rasterizer for Raster<'_> {
     fn point(&mut self, v: &ScreenVertex) {
         self.add(1, std::slice::from_ref(v));
     }
+
+    fn depth_bias(&mut self, bias: i16) {
+        if self.bias != bias {
+            self.bias = bias;
+            self.close();
+            let part = (f32::from(bias) / 65535.0).to_bits();
+            encode::render_state(&mut self.words, &[(states::RS_DEPTHBIAS, part)]);
+        }
+    }
 }
 
 /// Fill rectangles (left, top, right, bottom) of the device `d`'s render
@@ -2726,5 +2771,116 @@ mod tests {
             .map(|t| [3 * t, 3 * t + 1, 3 * t + 2].map(|i| i as u32))
             .collect();
         assert_eq!(triangles(&words), want);
+    }
+
+    /// Polygons of one depth bias share a `DRAW`. Another bias comes
+    /// between two, and the batch's own, which is 0, at the end.
+    #[test]
+    fn a_depth_bias_of_a_polygons_own_goes_between_the_draws() {
+        let commands = |biases: &[i16]| {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            let mut raster = Raster::new(&mut cpu, Card::default());
+            for &bias in biases {
+                raster.depth_bias(bias);
+                raster.triangle(&[ScreenVertex::default(); 3]);
+            }
+            raster.end();
+            let words = std::mem::take(&mut raster.words);
+            // A bias in steps, or the vertices of a draw.
+            let mut found = Vec::new();
+            let mut at = 0;
+            while at < words.len() {
+                let len = command::length(words[at]);
+                match command::decode(&words[at..at + len], 1, 1 << 24) {
+                    Ok(command::Command::Level1(Command::Draw(draw))) => {
+                        found.push(("draw", draw.vertex_count() as i32));
+                    }
+                    Ok(command::Command::Level1(Command::RenderState(pairs))) => {
+                        assert_eq!((pairs.len(), pairs[0]), (2, states::RS_DEPTHBIAS));
+                        let steps = f64::from(f32::from_bits(pairs[1])) * 65535.0;
+                        found.push(("bias", steps.round() as i32));
+                    }
+                    _ => panic!("neither a draw nor a state at word {at}"),
+                }
+                at += len;
+            }
+            found
+        };
+        assert_eq!(commands(&[0, 0]), [("draw", 6)]);
+        assert_eq!(
+            commands(&[2, 2, -1, 0, 32767, -32768]),
+            [
+                ("bias", 2),
+                ("draw", 6),
+                ("bias", -1),
+                ("draw", 3),
+                ("bias", 0),
+                ("draw", 3),
+                ("bias", 32767),
+                ("draw", 3),
+                ("bias", -32768),
+                ("draw", 3),
+                ("bias", 0),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_depth_bias_of_direct3ds_is_0_to_16_whatever_opengls_offset_is() {
+        let def = states::render(states::RS_ZBIAS).unwrap();
+        for bias in [0, -5, 5, i16::MIN, i16::MAX] {
+            for (value, want) in [(0, 0), (1, 1), (16, 16), (17, 16), (u32::MAX, 16)] {
+                let mut d = Device::new(7, 0, 0, 0, 2);
+                d.depth_bias = bias;
+                d.set_state(states::RS_ZBIAS, value);
+                for lit in [false, true] {
+                    let setup = Setup::default();
+                    let card = render_value(&d, def, &setup, Some(Format::D16), lit, None);
+                    assert_eq!(card, want, "{value} with {bias}");
+                }
+            }
+        }
+    }
+
+    /// The card's two states of a depth offset are OpenGL's polygon
+    /// offset. A program's values for Direct3D's states of their numbers
+    /// stay in its device and don't get to the card.
+    #[test]
+    fn the_cards_depth_offset_is_opengls_alone() {
+        use crate::savestate::{Reader, State as _, Writer};
+        let numbers = [states::RS_SLOPESCALEDEPTHBIAS, states::RS_DEPTHBIAS];
+        assert!(!render_states().any(|id| numbers.contains(&id)));
+        for version in [5, 6, 7, 8] {
+            for value in [1.0f32.to_bits(), f32::NAN.to_bits(), u32::MAX] {
+                let mut d = Device::new(version, 0, 0, 0, 2);
+                for id in numbers {
+                    d.set_state(id, value);
+                }
+                let check = |d: &Device| {
+                    assert_eq!(numbers.map(|id| d.state(id)), [value; 2]);
+                    assert_eq!([false, true].map(|lit| depth_offset(d, lit)), [[0; 2]; 2]);
+                };
+                check(&d);
+                // A saved device has them too, and no offset.
+                let mut w = Writer::default();
+                d.save(&mut w);
+                let mut loaded = Device::new(version, 0, 0, 0, 2);
+                loaded.load(&mut Reader::new(&w.buf)).unwrap();
+                check(&loaded);
+            }
+        }
+        // Every bias comes back as its whole steps, whatever the depth
+        // buffer's format. Only vertices the card transforms take the
+        // factor from it.
+        let mut d = Device::new(8, 0, 0, 0, 2);
+        d.depth_offset = [1.5, 0.0];
+        for bias in i16::MIN..=i16::MAX {
+            d.depth_bias = bias;
+            let [slope, part] = depth_offset(&d, true).map(f32::from_bits);
+            assert_eq!(slope, 1.5);
+            assert!(part.is_finite());
+            assert_eq!((f64::from(part) * 65535.0).round(), f64::from(bias));
+            assert_eq!(depth_offset(&d, false), [0, part.to_bits()]);
+        }
     }
 }

@@ -480,6 +480,29 @@ impl Setup {
             && self.fvf.words <= u8::MAX as usize
     }
 
+    /// The steepest change of depth, along x or along y, from one pixel
+    /// to the next of the triangle of `v`, whether it crosses a plane
+    /// or not. 0 for one with no area.
+    pub fn steepest(&self, v: [&Vertex; 3]) -> f64 {
+        // The triangle's plane in clip space is z = a x + b y + c w, so
+        // z / w changes by a with x / w and by b with y / w. Both hold
+        // behind the eye too, where a vertex has no place on the screen.
+        let [x, y, z, w] = [0, 1, 2, 3].map(|i| v.map(|v| f64::from(v.clip[i])));
+        let det = |p: [f64; 3], q: [f64; 3], r: [f64; 3]| {
+            p[0] * (q[1] * r[2] - q[2] * r[1])
+                + p[1] * (q[2] * r[0] - q[0] * r[2])
+                + p[2] * (q[0] * r[1] - q[1] * r[0])
+        };
+        let whole = det(x, y, w);
+        if whole == 0.0 {
+            return 0.0;
+        }
+        let per = |pixels: f32| f64::from(self.z[1]) / (whole * f64::from(pixels));
+        let along_x = (det(z, y, w) * per(self.x[1])).abs();
+        let along_y = (det(x, z, w) * per(self.y[1])).abs();
+        along_x.max(along_y)
+    }
+
     /// The transform as a host takes vertices through it, or None
     /// for one a host doesn't do (`hostable`).
     pub fn hosted(&self) -> Option<gpu::Transform> {

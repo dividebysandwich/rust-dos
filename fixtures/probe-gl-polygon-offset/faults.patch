@@ -1,0 +1,301 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 0322850f..19e95dfa 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -146,5 +146,15 @@ pub mod win16;
+ pub mod win32;
+ pub mod xms;
+ 
++/// A private build's faults (RD_OFFSET_FAULT).
++pub fn offset_fault(n: u32) -> bool {
++    static ON: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    let on = ON.get_or_init(|| {
++        let set = std::env::var("RD_OFFSET_FAULT").ok();
++        set.map_or(0, |v| v.parse().expect("a fault's number"))
++    });
++    *on == n
++}
++
+ // The save state macros, at the crate root as `crate::state_fields!`.
+ pub use rust_dos_savestate::{state_enum, state_fields};
+diff --git a/src/toadforce/gl.rs b/src/toadforce/gl.rs
+index e643f397..0066f08e 100644
+--- a/src/toadforce/gl.rs
++++ b/src/toadforce/gl.rs
+@@ -2688,7 +2688,7 @@ impl Host for ToadForceGl {
+                 // The slope's part of the depth offset is the host's.
+                 // The whole steps are the vertex shader's (`VERTEX`).
+                 let sloped = run.slope != 0.0;
+-                if sloped {
++                if sloped && !crate::offset_fault(19) {
+                     gl.enable(glow::POLYGON_OFFSET_FILL);
+                     gl.polygon_offset(run.slope, 0.0);
+                 }
+@@ -2699,7 +2699,7 @@ impl Host for ToadForceGl {
+                     }
+                     None => gl.draw_arrays(glow::TRIANGLES, first, count),
+                 }
+-                if sloped {
++                if sloped && !crate::offset_fault(20) {
+                     gl.polygon_offset(0.0, 0.0);
+                     gl.disable(glow::POLYGON_OFFSET_FILL);
+                 }
+diff --git a/src/toadforce/raster/geometry.rs b/src/toadforce/raster/geometry.rs
+index 5ab0841d..a6965e73 100644
+--- a/src/toadforce/raster/geometry.rs
++++ b/src/toadforce/raster/geometry.rs
+@@ -494,7 +494,7 @@ impl Setup {
+                 + p[2] * (q[0] * r[1] - q[1] * r[0])
+         };
+         let whole = det(x, y, w);
+-        if whole == 0.0 {
++        if whole == 0.0 || crate::offset_fault(8) {
+             return 0.0;
+         }
+         let per = |pixels: f32| f64::from(self.z[1]) / (whole * f64::from(pixels));
+diff --git a/src/toadforce/raster/mod.rs b/src/toadforce/raster/mod.rs
+index 817e6c78..bfcb5482 100644
+--- a/src/toadforce/raster/mod.rs
++++ b/src/toadforce/raster/mod.rs
+@@ -698,7 +698,7 @@ impl Renderer {
+         if hosted {
+             let vertices = first..self.host_vertices.len();
+             // The triangles of points and of lines have no slope.
+-            let slope = if plain { shape.slope } else { 0.0 };
++            let slope = if plain || crate::offset_fault(6) { shape.slope } else { 0.0 };
+             let run = gpu::Run {
+                 state,
+                 vertices,
+@@ -714,7 +714,7 @@ impl Renderer {
+             match self.host_runs.last_mut() {
+                 Some(last)
+                     if last.geometry.is_none()
+-                        && last.slope == run.slope
++                        && (last.slope == run.slope || crate::offset_fault(7))
+                         && (Arc::ptr_eq(&last.state, &run.state) || *last.state == *run.state) =>
+                 {
+                     last.vertices.end = run.vertices.end;
+diff --git a/src/toadforce/raster/pipeline.rs b/src/toadforce/raster/pipeline.rs
+index 097bf4f3..52e5de2a 100644
+--- a/src/toadforce/raster/pipeline.rs
++++ b/src/toadforce/raster/pipeline.rs
+@@ -726,7 +726,8 @@ pub fn lower(l: &Level1) -> Result<DrawState, Error> {
+         Some(Format::D16) => (0, 0xFFFF),
+         _ => (8, 0xFF_FFFF),
+     };
+-    let depth_bias = f64::from(l.state_f(RS_DEPTHBIAS)) * f64::from(deepest);
++    let counted = if crate::offset_fault(1) { 0xFFFF } else { deepest };
++    let depth_bias = f64::from(l.state_f(RS_DEPTHBIAS)) * f64::from(counted);
+     let deepest = i64::from(deepest);
+     let depth_bias = (depth_bias.round() as i64).clamp(-deepest, deepest);
+     let mut values = Values {
+@@ -736,7 +737,10 @@ pub fn lower(l: &Level1) -> Result<DrawState, Error> {
+         fog_start: l.state_f(RS_FOGSTART),
+         fog_end: l.state_f(RS_FOGEND),
+         fog_density: l.state_f(RS_FOGDENSITY),
+-        z_bias: (i64::from(l.state(RS_ZBIAS)) - depth_bias) << shift,
++        z_bias: {
++            let net = i64::from(l.state(RS_ZBIAS)) - depth_bias;
++            (if crate::offset_fault(2) { net.clamp(-32767, 32767) } else { net }) << shift
++        },
+         stencil_ref: l.state(RS_STENCILREF) & 0xFF,
+         stencil_mask: l.state(RS_STENCILMASK) & 0xFF,
+         stencil_write: l.state(RS_STENCILWRITEMASK) & 0xFF,
+diff --git a/src/toadforce/raster/setup.rs b/src/toadforce/raster/setup.rs
+index b9fb8371..b13e38b0 100644
+--- a/src/toadforce/raster/setup.rs
++++ b/src/toadforce/raster/setup.rs
+@@ -169,7 +169,12 @@ fn planes<const V: usize>(
+         oy: (origin.1 - half) as f32,
+         z: plane(each(&|v| v.z as f64)),
+         z_outside: v.iter().any(|v| v.z < 0.0 || v.z > 1.0),
+-        z_offset: 0.0,
++        z_offset: if crate::offset_fault(5) {
++            let z = plane(each(&|v| v.z as f64));
++            slope_offset(shape, f64::from(z.dx.abs().max(z.dy.abs())))
++        } else {
++            0.0
++        },
+         q: plane(q),
+         diffuse: [0, 1, 2, 3].map(|ch| over_w(&|v| shaded(v).0[ch] as f32)),
+         specular: [0, 1, 2, 3].map(|ch| over_w(&|v| shaded(v).1[ch] as f32)),
+diff --git a/src/toadforce/raster/span.rs b/src/toadforce/raster/span.rs
+index 40fb375e..d9942ed1 100644
+--- a/src/toadforce/raster/span.rs
++++ b/src/toadforce/raster/span.rs
+@@ -311,7 +311,8 @@ impl<'a> Ctx<'a> {
+             // range isn't drawn, and leaves the stencil as it is.
+             // Only a primitive with a vertex outside it has such a
+             // pixel (`Prim::z_outside`).
+-            if ranged && p.z_outside && !(0.0..=1.0).contains(&z) && !z.is_nan() {
++            let seen = if crate::offset_fault(4) { z + p.z_offset } else { z };
++            if ranged && p.z_outside && !(0.0..=1.0).contains(&seen) && !z.is_nan() {
+                 c.mask &= !(1 << i);
+                 continue;
+             }
+@@ -324,6 +325,14 @@ impl<'a> Ctx<'a> {
+                 // a whole slope give the depth without either.
+                 let deepest = z_mask >> shift;
+                 let moved = (f64::from(z) + f64::from(p.z_offset)) * f64::from(deepest);
++                let moved = if crate::offset_fault(3) {
++                    moved.clamp(0.0, f64::from(deepest))
++                } else if crate::offset_fault(18) {
++                    let whole = |v: f32| (f64::from(v) * f64::from(deepest) + 0.5).floor();
++                    whole(z) + whole(p.z_offset)
++                } else {
++                    moved
++                };
+                 let steps = (moved + 0.5).floor() as i64;
+                 let steps = steps.saturating_sub(v.z_bias >> shift);
+                 (steps.clamp(0, i64::from(deepest)) as u32) << shift
+diff --git a/src/win32/ddraw/d3d/hal/toadforce.rs b/src/win32/ddraw/d3d/hal/toadforce.rs
+index 3f589cd7..85d75191 100644
+--- a/src/win32/ddraw/d3d/hal/toadforce.rs
++++ b/src/win32/ddraw/d3d/hal/toadforce.rs
+@@ -947,7 +947,11 @@ fn checked(def: &Def, value: u32) -> u32 {
+ /// The bias is in steps of OpenGL's 16-bit depth buffer, which the card
+ /// takes as a part of the depth range.
+ fn depth_offset(d: &Device, lit: bool) -> [u32; 2] {
+-    let slope = if lit { d.depth_offset[0] } else { 0.0 };
++    let slope = match lit {
++        true if crate::offset_fault(14) => f32::from_bits(d.state(states::RS_SLOPESCALEDEPTHBIAS)),
++        true => d.depth_offset[0],
++        false => 0.0,
++    };
+     [slope, f32::from(d.depth_bias) / 65535.0].map(f32::to_bits)
+ }
+ 
+diff --git a/src/win32/ddraw/d3d/pipeline.rs b/src/win32/ddraw/d3d/pipeline.rs
+index dadccaab..1681076b 100644
+--- a/src/win32/ddraw/d3d/pipeline.rs
++++ b/src/win32/ddraw/d3d/pipeline.rs
+@@ -1944,10 +1944,15 @@ fn depth_slope(screens: &[ScreenVertex]) -> f64 {
+         };
+         let ([ax, ay, az], [bx, by, bz]) = (from(&pair[0]), from(&pair[1]));
+         let area = (ax * by - bx * ay).abs();
+-        if area > largest.0 {
++        if area > largest.0 && !(crate::offset_fault(10) && largest.0 > 0.0) {
+             let along_x = (az * by - bz * ay).abs() / area;
+             let along_y = (bz * ax - az * bx).abs() / area;
+-            largest = (area, along_x.max(along_y));
++            let both = if crate::offset_fault(9) {
++                along_x + along_y
++            } else {
++                along_x.max(along_y)
++            };
++            largest = (area, both);
+         }
+     }
+     largest.1
+@@ -1960,7 +1965,12 @@ fn offset_depths(offset: [f32; 2], screens: &mut [ScreenVertex]) {
+     let [factor, constant] = offset.map(f64::from);
+     let by = factor * depth_slope(screens) + constant;
+     for v in screens {
+-        v.z = (f64::from(v.z) + by).clamp(0.0, 1.0) as f32;
++        v.z = if crate::offset_fault(11) {
++            let first = (f64::from(v.z) + (by - constant)).clamp(0.0, 1.0);
++            (first + constant).clamp(0.0, 1.0) as f32
++        } else {
++            (f64::from(v.z) + by).clamp(0.0, 1.0) as f32
++        };
+     }
+ }
+ 
+@@ -1991,8 +2001,13 @@ fn polygon(
+         return;
+     }
+     // Both are 0 where the offset is only whole steps the card adds.
+-    if setup.depth_offset != [0.0; 2] {
+-        offset_depths(setup.depth_offset, screens);
++    if setup.depth_offset != [0.0; 2] && !(crate::offset_fault(22) && setup.depth_offset[0] == 0.0) {
++        let outline = matches!(setup.fill, FILL_POINT | FILL_WIREFRAME);
++        if outline && crate::offset_fault(13) {
++            offset_depths([setup.depth_offset[0], 0.0], screens);
++        } else if !(outline && crate::offset_fault(12)) {
++            offset_depths(setup.depth_offset, screens);
++        }
+     }
+     match setup.fill {
+         FILL_POINT => {
+diff --git a/src/win32/opengl32/draw.rs b/src/win32/opengl32/draw.rs
+index 6e9ef34f..2b463667 100644
+--- a/src/win32/opengl32/draw.rs
++++ b/src/win32/opengl32/draw.rs
+@@ -366,11 +366,14 @@ struct OffsetUnits(f32);
+ 
+ impl crate::savestate::State for OffsetUnits {
+     fn save(&self, w: &mut crate::savestate::Writer) {
++        if crate::offset_fault(28) {
++            return self.0.clamp(-32768.0, 32767.0).save(w);
++        }
+         self.0.save(w);
+     }
+     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+         // Bytes outside a section are in this rust-dos's own layout.
+-        if r.version().is_some_and(|v| v < OFFSET_SAVED) {
++        if r.version().is_some_and(|v| v < OFFSET_SAVED) && !crate::offset_fault(29) {
+             let mut steps = 0i16;
+             steps.load(r)?;
+             self.0 = steps.into();
+@@ -399,13 +402,16 @@ pub(super) fn polygon_offset(c: &Settings, polygons: bool) -> (f32, f32) {
+     }
+     // The card takes finite numbers only, and so do the vertices.
+     let [factor, units] = c.offset.map(|n| {
+-        if n.is_nan() {
++        if n.is_nan() && !crate::offset_fault(15) {
+             0.0
+         } else {
+             n.clamp(f32::MIN, f32::MAX)
+         }
+     });
+     // With 0 added, units that round to -0 are 0.
++    if crate::offset_fault(21) {
++        return (factor, units.round().clamp(-32768.0, 32767.0) + 0.0);
++    }
+     (factor, units.round() + 0.0)
+ }
+ 
+@@ -649,7 +655,12 @@ pub(super) fn bias_holds(units: f32) -> bool {
+ /// the sum.
+ fn device_offset(factor: f32, units: f32, card: bool) -> (i16, [f32; 2]) {
+     let opposite = (factor > 0.0 && units < 0.0) || (factor < 0.0 && units > 0.0);
+-    if !card && (opposite || !bias_holds(units)) {
++    let opposite = if crate::offset_fault(16) {
++        factor * (units / 65535.0) < 0.0
++    } else {
++        opposite
++    };
++    if !card && (opposite || (!bias_holds(units) && !crate::offset_fault(27))) {
+         (0, [factor, units / 65535.0])
+     } else {
+         (units as i16, [factor, 0.0])
+diff --git a/src/win32/opengl32/tnl.rs b/src/win32/opengl32/tnl.rs
+index fa75f93a..1d9201e9 100644
+--- a/src/win32/opengl32/tnl.rs
++++ b/src/win32/opengl32/tnl.rs
+@@ -386,10 +386,13 @@ pub fn checks(
+ ) -> Result<(), Why> {
+     let quads = per == 2;
+     let polygons = quads || (per == usize::MAX && prims > 1);
++    if crate::offset_fault(24) && !super::draw::bias_holds(units) {
++        return Err(Why::Offset);
++    }
+     if quads && c.shade_model == GL_FLAT {
+         return Err(Why::Flat);
+     }
+-    if (polygons || factor != 0.0) && c.polygon_mode != GL_FILL {
++    if (polygons || (factor != 0.0 && !crate::offset_fault(17))) && c.polygon_mode != GL_FILL {
+         return Err(Why::Edges);
+     }
+     if c.caps & CAP_LIGHTING != 0 {
+@@ -403,7 +406,9 @@ pub fn checks(
+         }
+     }
+     // The last, so a draw with another reason is counted by that one.
+-    if !super::draw::bias_holds(units) {
++    let lit = c.caps & CAP_LIGHTING != 0;
++    let unchecked = crate::offset_fault(23) || (crate::offset_fault(25) && !lit) || (crate::offset_fault(26) && lit);
++    if !unchecked && !super::draw::bias_holds(units) {
+         return Err(Why::Offset);
+     }
+     Ok(())

@@ -186,10 +186,11 @@ pub struct Drawn {
     pub handles: Vec<Handle>,
     /// What OpenGL (`win32::opengl32`) draws with that Direct3D 7
     /// hasn't: the scissor box (left, top, right, bottom on the
-    /// target), the depth bias in steps of the 16-bit depth buffer, and
-    /// whether the color buffer is left as it is (glColorMask), for a
-    /// card that writes all of a color or none of it. A card that masks
-    /// each channel takes OpenGL's mask from RS_COLORWRITEENABLE.
+    /// target), the depth bias in steps of the 16-bit depth buffer, above
+    /// 0 for one away from the viewer, and whether the color buffer is
+    /// left as it is (glColorMask), for a card that writes all of a
+    /// color or none of it. A card that masks each channel takes
+    /// OpenGL's mask from RS_COLORWRITEENABLE.
     pub scissor: Option<[u32; 4]>,
     pub depth_bias: i16,
     pub color_off: bool,
@@ -200,6 +201,22 @@ pub struct Drawn {
     /// set it. OpenGL sets it for each draw, so a save state leaves it
     /// out.
     pub opengl: bool,
+    /// The rest of OpenGL's polygon offset: what a polygon's steepest
+    /// change of depth from one pixel to the next is multiplied by, and
+    /// a part of the depth range added to it. Vertices the pipeline
+    /// puts on the screen get their sum (`pipeline::polygon`), unless
+    /// `depth_units` is set. A card that transforms vertices takes the
+    /// first itself, and the second is 0 then. Both are 0 for every
+    /// device Direct3D made. OpenGL sets them with `depth_bias` for
+    /// each draw, so a save state leaves them out.
+    pub depth_offset: [f32; 2],
+    /// The offset's units, in steps of the 16-bit depth buffer, where
+    /// each polygon on the screen has a bias of its own, in place of
+    /// `depth_bias`, and its vertices get the rest of their offset
+    /// (`pipeline::split_offset`). `depth_offset` then has all of the
+    /// offset, for a polygon whose bias doesn't fit. Set and left out
+    /// of a save state as `depth_offset` is.
+    pub depth_units: Option<f32>,
 }
 
 impl Drawn {
@@ -241,8 +258,9 @@ crate::state_fields!(Begin {
     indices
 });
 // The fields in the order a device had them as one struct, which is
-// the order a saved state has them in. `opengl` isn't saved (see the
-// field). A loaded device has a new stamp.
+// the order a saved state has them in. `opengl`, `depth_offset` and
+// `depth_units` aren't saved (see the fields). A loaded device has a
+// new stamp.
 impl crate::savestate::State for Device {
     fn save(&self, w: &mut crate::savestate::Writer) {
         let d: &Drawn = self;

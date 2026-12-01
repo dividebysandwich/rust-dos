@@ -84,12 +84,19 @@ pub enum Why {
     /// chooses for the whole polygon and the card for each triangle.
     Sides,
     /// Quads or polygons drawn as lines or points, without the
-    /// diagonals that cut them into triangles.
+    /// diagonals that cut them into triangles. And polygons of any
+    /// kind drawn so with a polygon offset that has a factor: the card
+    /// takes the slope of a filled triangle only.
     Edges,
+    /// Polygons with a polygon offset whose units a device's bias
+    /// doesn't hold (`draw::bias_holds`): units between two steps of
+    /// the depth buffer, or too many. `draw::device_offset` has what
+    /// becomes of them.
+    Offset,
 }
 
 impl Why {
-    pub const ALL: [Why; 10] = [
+    pub const ALL: [Why; 11] = [
         Why::NoCard,
         Why::Asked,
         Why::Numbers,
@@ -100,6 +107,7 @@ impl Why {
         Why::Flat,
         Why::Sides,
         Why::Edges,
+        Why::Offset,
     ];
 
     /// The reason's name in `/api/win32/ddraw`.
@@ -115,6 +123,7 @@ impl Why {
             Why::Flat => "flat",
             Why::Sides => "sides",
             Why::Edges => "edges",
+            Why::Offset => "offset",
         }
     }
 }
@@ -353,8 +362,9 @@ fn state(c: &Context) -> State {
 /// primitives (`draw::primitives`) of a draw, which come `per`
 /// triangles to a polygon, in a context `c` whose state the card takes
 /// (`state_of`). With `lit_before`, some of the draw's vertices were
-/// lit before it (`draw::lit_before`). An error is why the processor
-/// transforms and lights the draw.
+/// lit before it (`draw::lit_before`). Its polygon offset
+/// (`draw::polygon_offset`) is `factor` and `units`. An error is why
+/// the processor transforms and lights the draw.
 ///
 /// It looks at no primitive and no vertex: what it asks follows from
 /// the kind of primitive. A quad's two triangles (`per` 2) and a
@@ -369,25 +379,37 @@ fn state(c: &Context) -> State {
 /// rounded to a byte, a normal longer than 1 has a highlight's cosine
 /// above 1 taken for 1, and a lit vertex with a w of 0 is at its x, y
 /// and z.
-pub fn checks(c: &Context, per: usize, prims: usize, lit_before: bool) -> Result<(), Why> {
+///
+/// Units between two steps of the depth buffer, or too many for the
+/// card's depth bias, take the processor's way.
+pub fn checks(
+    c: &Context,
+    per: usize,
+    prims: usize,
+    lit_before: bool,
+    (factor, units): (f32, f32),
+) -> Result<(), Why> {
     let quads = per == 2;
     let polygons = quads || (per == usize::MAX && prims > 1);
     if quads && c.shade_model == GL_FLAT {
         return Err(Why::Flat);
     }
-    if polygons && c.polygon_mode != GL_FILL {
+    if (polygons || factor != 0.0) && c.polygon_mode != GL_FILL {
         return Err(Why::Edges);
     }
-    if c.caps & CAP_LIGHTING == 0 {
-        return Ok(());
+    if c.caps & CAP_LIGHTING != 0 {
+        if polygons && c.lighting.two_side {
+            return Err(Why::Sides);
+        }
+        // A vertex lit already was given before a glMaterial of its
+        // glBegin.
+        if lit_before {
+            return Err(Why::Material);
+        }
     }
-    if polygons && c.lighting.two_side {
-        return Err(Why::Sides);
-    }
-    // A vertex lit already was given before a glMaterial of its
-    // glBegin.
-    if lit_before {
-        return Err(Why::Material);
+    // The last, so a draw with another reason is counted by that one.
+    if !super::draw::bias_holds(units) {
+        return Err(Why::Offset);
     }
     Ok(())
 }
@@ -402,14 +424,21 @@ pub fn decide(
     prims: &[super::super::ddraw::d3d::pipeline::Prim],
     raw: &[ImmVertex],
 ) -> Result<Gl, Why> {
+    use super::super::ddraw::d3d::pipeline::Prim;
     let gl = state(c)?;
-    checks(c, per, prims.len(), super::draw::lit_before(raw))?;
+    let triangles = prims.iter().any(|p| matches!(p, Prim::Triangle(..)));
+    let offset = super::draw::polygon_offset(c, triangles);
+    let lit_before = super::draw::lit_before(raw);
+    checks(c, per, prims.len(), lit_before, offset)?;
     Ok(gl)
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::super::ddraw::d3d::pipeline::Prim;
+    use super::super::{
+        CAP_POLYGON_OFFSET_FILL, CAP_POLYGON_OFFSET_LINE, CAP_POLYGON_OFFSET_POINT,
+    };
     use super::*;
 
     fn context() -> Context {
@@ -585,7 +614,77 @@ mod tests {
         assert!(decide(&c, usize::MAX, &polygon, &raw).is_ok());
         c.polygon_mode = super::super::state::GL_LINE;
         assert_eq!(decide(&c, usize::MAX, &polygon, &raw), Err(Why::Edges));
-        assert!(decide(&c, 1, &[Prim::Triangle([0, 1, 2], 2, 7)], &raw).is_ok());
+        let alone = [Prim::Triangle([0, 1, 2], 2, 7)];
+        assert!(decide(&c, 1, &alone, &raw).is_ok());
+        // The card has no slope for the lines of a triangle. It has one
+        // for a filled triangle, and a polygon offset of whole steps
+        // takes none.
+        c.offset = [1.0, 2.0];
+        assert!(decide(&c, 1, &alone, &raw).is_ok());
+        c.caps |= CAP_POLYGON_OFFSET_LINE;
+        assert_eq!(decide(&c, 1, &alone, &raw), Err(Why::Edges));
+        assert!(decide(&c, 1, &[Prim::Line(0, 1, 1)], &raw).is_ok());
+        c.offset = [0.0, 2.0];
+        assert!(decide(&c, 1, &alone, &raw).is_ok());
+        c.offset = [1.0, 2.0];
+        c.caps |= CAP_POLYGON_OFFSET_FILL;
+        c.polygon_mode = GL_FILL;
+        assert!(decide(&c, 1, &alone, &raw).is_ok());
+    }
+
+    /// A polygon whose units the bias doesn't hold is the processor's.
+    /// One the processor had already keeps its reason.
+    #[test]
+    fn units_past_the_cards_bias_are_the_last_reason() {
+        use super::super::state::{GL_LINE, GL_POINT, GL_SMOOTH};
+        let mut c = context();
+        c.caps &= !CAP_LIGHTING;
+        c.caps |= CAP_POLYGON_OFFSET_FILL | CAP_POLYGON_OFFSET_LINE | CAP_POLYGON_OFFSET_POINT;
+        let raw = [vertex([1.0; 4]); 4];
+        let alone = [Prim::Triangle([0, 1, 2], 2, 7)];
+        let quad = [
+            Prim::Triangle([0, 1, 2], 3, 3),
+            Prim::Triangle([0, 2, 3], 3, 6),
+        ];
+        for units in [32767.0, -32768.0] {
+            c.offset = [0.0, units];
+            assert!(decide(&c, 1, &alone, &raw).is_ok(), "{units}");
+        }
+        for units in [0.4, -0.4, 2.5, -1e-30, 32767.5, 32768.0, -32769.0, -40000.0] {
+            c.offset = [0.0, units];
+            assert_eq!(decide(&c, 1, &alone, &raw), Err(Why::Offset), "{units}");
+        }
+        // Lines have no offset. A triangle drawn as lines or points has
+        // one with its own mode's switch on.
+        assert!(decide(&c, 1, &[Prim::Line(0, 1, 1)], &raw).is_ok());
+        let all = c.caps;
+        for (mode, cap) in [
+            (GL_LINE, CAP_POLYGON_OFFSET_LINE),
+            (GL_POINT, CAP_POLYGON_OFFSET_POINT),
+        ] {
+            c.polygon_mode = mode;
+            assert_eq!(decide(&c, 1, &alone, &raw), Err(Why::Offset), "{mode:X}");
+            c.caps = all & !cap;
+            assert!(decide(&c, 1, &alone, &raw).is_ok(), "{mode:X}");
+            c.caps = all;
+        }
+
+        // The older reasons come first, without light and with it.
+        c.polygon_mode = GL_LINE;
+        assert_eq!(decide(&c, 2, &quad, &raw), Err(Why::Edges));
+        c.polygon_mode = GL_FILL;
+        c.shade_model = GL_FLAT;
+        assert_eq!(decide(&c, 2, &quad, &raw), Err(Why::Flat));
+        c.shade_model = GL_SMOOTH;
+        c.caps |= CAP_LIGHTING;
+        assert_eq!(decide(&c, 1, &alone, &raw), Err(Why::Offset));
+        let mut lit = raw;
+        lit[0].lit = Some([0, 0]);
+        assert_eq!(decide(&c, 1, &alone, &lit), Err(Why::Material));
+        c.lighting.two_side = true;
+        assert_eq!(decide(&c, 2, &quad, &raw), Err(Why::Sides));
+        c.projection = vec![[f32::NAN; 16]];
+        assert_eq!(decide(&c, 1, &alone, &raw), Err(Why::Numbers));
     }
 
     /// `checks` goes by the kind of primitive alone. For every kind and

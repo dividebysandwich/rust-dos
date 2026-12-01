@@ -306,6 +306,8 @@ fn setup_of(
         screen_stages: (d.tmus as usize).min(pipeline::SCREEN_STAGES),
         blend: vertex_blend(d, version, layout),
         wrap: d.wrap(version),
+        depth_offset: d.depth_offset,
+        depth_units: d.depth_units,
     }
 }
 
