@@ -349,12 +349,11 @@ fn an_answer_that_fails_changes_nothing() {
     let (ax, sp, ip) = (cpu.ax(), cpu.sp(), cpu.ip());
     let base = u32::from_str_radix(&cs, 16).unwrap() as usize * 16;
     let before = cpu.bus.peek_8(base + 0x202);
-    // The write is made, then CS without an instruction pointer fails it.
-    let mut bad = effect(
+    // The write is made, then CS, which a near return sets, fails it.
+    let bad = effect(
         vec![(format!("{cs}:0202"), vec![0xAA])],
         json!({"ax": 1, "cs": "1234"}),
     );
-    bad.ret = Some(Ret::None);
     let refused = reply(&mut cpu, &mut hub, Cmd::CompleteOverride(bad)).unwrap_err();
     assert_eq!(refused.0, 400);
     assert!(refused.1.contains("nothing was changed"), "{}", refused.1);
