@@ -10,6 +10,8 @@
 mod cdimage;
 #[path = "../common/dyndiff/mod.rs"]
 mod dyndiff;
+#[path = "../common/mmx/mod.rs"]
+mod mmx;
 #[path = "../common/pmrig/mod.rs"]
 mod pmrig;
 mod testrunners;

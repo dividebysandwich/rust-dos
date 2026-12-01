@@ -24,7 +24,7 @@
 use iced_x86::{CpuidFeature, Instruction, Mnemonic};
 
 use super::mmx::{enter_mmx, lanes, mm, read, require_mmx_state, set_mm, sx};
-use crate::cpu::{Cpu, CpuResult, FPU_TAG_EMPTY, Fault};
+use crate::cpu::{Cpu, CpuResult, Fault, FpuTags};
 
 const SIGN: u32 = 0x8000_0000;
 const EXPONENT: u32 = 0x7F80_0000;
@@ -42,7 +42,7 @@ pub fn three_dnow(cpu: &mut Cpu, instr: &Instruction) -> CpuResult {
     if mnemonic == Femms {
         // As EMMS; the registers are left as they are, which the manual
         // leaves undefined.
-        cpu.fpu_tags = [FPU_TAG_EMPTY; 8];
+        cpu.fpu_tags = FpuTags::EMPTY;
         return Ok(());
     }
     let src = read(cpu, instr, 1)?;

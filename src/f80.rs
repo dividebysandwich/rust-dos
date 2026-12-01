@@ -779,8 +779,14 @@ pub fn canon_f64(value: f64) -> f64 {
 /// which most instructions compute with. A register an instruction gave
 /// a double (`set_f64`) keeps only that until something asks for its 80
 /// bits (`stale`): they are the double's (`F80::set_f64`), made then.
+/// A register an MMX instruction wrote (not stale, its sign and exponent
+/// all ones) may have no double yet: the recompiler doesn't make it.
+/// `get_f64` then works it out from the 80 bits, and `make_doubles` stores
+/// it.
 /// The dynamic recompiler's code reads and writes the three arrays where
-/// they are (`cpu::layout`).
+/// they are (`cpu::layout`). Its x87 instructions read a double only under
+/// a tag of `FPU_TAG_VALID`, which says it has been made, or where the
+/// register is stale: that one always has its double.
 #[derive(Clone)]
 #[repr(C)]
 pub struct FpuRegs {
@@ -789,7 +795,8 @@ pub struct FpuRegs {
     stale: [u8; 8],
 }
 
-/// `FpuRegs` as bits, which compare as stored.
+/// `FpuRegs` as bits, which compare as stored, but for a double that may
+/// not have been made, which compares as what it comes to.
 #[derive(Clone, PartialEq)]
 pub struct FpuBits {
     x80: [u128; 8],
@@ -808,9 +815,37 @@ impl FpuRegs {
     pub const F64_OFFSET: usize = std::mem::offset_of!(FpuRegs, f64s);
     pub const STALE_OFFSET: usize = std::mem::offset_of!(FpuRegs, stale);
 
-    /// The registers' bits, as stored (for comparing states).
+    /// The registers' bits (for comparing states).
     pub fn bits(&self) -> FpuBits {
-        FpuBits { x80: self.x80.map(|f| f.st), f64s: self.f64s.map(f64::to_bits), stale: self.stale }
+        FpuBits {
+            x80: self.x80.map(|f| f.st),
+            f64s: std::array::from_fn(|i| self.get_f64(i).to_bits()),
+            stale: self.stale,
+        }
+    }
+
+    /// Whether register `i`'s double may not have been made: its 80 bits
+    /// count, and have the sign and exponent an MMX write gives them.
+    #[inline]
+    fn maybe_unmade(&self, i: usize) -> bool {
+        self.stale[i] == 0 && (self.x80[i].st >> 64) as u16 == 0xFFFF
+    }
+
+    /// Store register `i`'s double again, as `get_f64` gives it. This makes
+    /// one that an MMX write left out.
+    pub fn make_double(&mut self, i: usize) {
+        self.f64s[i] = self.get_f64(i);
+    }
+
+    /// Whether register `i`'s double is stored as `get_f64` gives it.
+    pub fn double_made(&self, i: usize) -> bool {
+        self.f64s[i].to_bits() == self.get_f64(i).to_bits()
+    }
+
+    /// Store all eight doubles again (`make_double`), which makes those
+    /// MMX writes left out.
+    pub fn make_doubles(&mut self) {
+        (0..8).for_each(|i| self.make_double(i));
     }
 
     /// Register `i`'s 80 bits.
@@ -835,7 +870,7 @@ impl FpuRegs {
     /// Register `i` as a double.
     #[inline]
     pub fn get_f64(&self, i: usize) -> f64 {
-        self.f64s[i]
+        if self.maybe_unmade(i) { self.x80[i].get_f64() } else { self.f64s[i] }
     }
 
     /// Whether register `i`'s 80 bits hold more than its double does: it
@@ -861,7 +896,7 @@ impl FpuRegs {
     /// `F80::get_f64` makes as if the integer bit were set.
     #[inline]
     pub fn only_double(&self, i: usize) -> Option<f64> {
-        let value = self.f64s[i];
+        let value = self.get_f64(i);
         if self.stale[i] == 0 {
             let (bits, significand) = (value.to_bits(), self.x80[i].st as u64);
             let whole = if bits << 1 >> 53 == 0 {

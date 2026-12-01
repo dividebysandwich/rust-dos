@@ -10,6 +10,7 @@ use crate::shell::get_shell_code;
 pub mod alu;
 pub mod fault;
 mod farxfer;
+mod fpu_tags;
 pub mod layout;
 pub mod mem;
 pub mod paging;
@@ -384,6 +385,10 @@ pub const CR4_PSE: u32 = 0x0000_0010;
 pub const CR4_OSFXSR: u32 = 0x0000_0200;
 pub const CR4_OSXMMEXCPT: u32 = 0x0000_0400;
 
+pub use fpu_tags::FpuTags;
+#[cfg_attr(not(target_arch = "x86_64"), allow(unused_imports))]
+pub(crate) use fpu_tags::FPU_TAG_MMX;
+
 // FPU Tag Word Values
 pub const FPU_TAG_EMPTY: u8 = 1;
 pub const FPU_TAG_VALID: u8 = 0;
@@ -473,7 +478,7 @@ pub struct Cpu {
     pub fpu_top: usize,
     fpu_flags: FpuFlags,
     pub fpu_control: u16,
-    pub fpu_tags: [u8; 8],
+    pub fpu_tags: FpuTags,
 
     pub model: CpuModel,
     pub cr0: u32,
@@ -845,7 +850,7 @@ impl Cpu {
             fpu_top: 0,
             fpu_flags: FpuFlags::from_bits_truncate(0x0000),
             fpu_control: 0x037F, // Default Control Word
-            fpu_tags: [FPU_TAG_EMPTY; 8],
+            fpu_tags: FpuTags::EMPTY,
             current_psp: 0, // Will be set by loader
             heap_pointer: 0x2000,
             resident_end,
@@ -1069,7 +1074,7 @@ impl Cpu {
                 top: self.fpu_top,
                 control: self.fpu_control,
                 status: self.fpu_flags.bits(),
-                tags: self.fpu_tags,
+                tags: self.fpu_tags.get(),
             },
             sse: self.sse,
             shadow: self.irq_shadow,
@@ -1518,14 +1523,14 @@ impl Cpu {
         // Write Value
         self.fpu_stack.set(self.fpu_top, val);
         // Mark as VALID
-        self.fpu_tags[self.fpu_top] = FPU_TAG_VALID;
+        self.fpu_tags.set_valid(self.fpu_top);
     }
 
     /// Push a double: `fpu_push` of an `F80` set to it.
     pub fn fpu_push_f64(&mut self, val: f64) {
         self.fpu_top = (self.fpu_top.wrapping_sub(1)) & 7;
         self.fpu_stack.set_f64(self.fpu_top, val);
-        self.fpu_tags[self.fpu_top] = FPU_TAG_VALID;
+        self.fpu_tags.set_valid(self.fpu_top);
     }
 
     // Pop value from FPU Stack
@@ -1538,7 +1543,7 @@ impl Cpu {
     /// Pop, for nothing.
     pub fn fpu_drop(&mut self) {
         // Mark current top as EMPTY before moving on
-        self.fpu_tags[self.fpu_top] = FPU_TAG_EMPTY;
+        self.fpu_tags.set_empty(self.fpu_top);
         // Increment top pointer (wrapping)
         self.fpu_top = (self.fpu_top + 1) & 7;
     }
@@ -1589,7 +1594,7 @@ impl Cpu {
     pub fn fpu_set_valid(&mut self, index: usize, val: F80) {
         let actual_idx = (self.fpu_top + index) & 7;
         self.fpu_stack.set(actual_idx, val);
-        self.fpu_tags[actual_idx] = FPU_TAG_VALID;
+        self.fpu_tags.set_valid(actual_idx);
     }
 
     /// Set ST(i) to a double: `fpu_set` of an `F80` set to it.
@@ -1606,6 +1611,32 @@ impl Cpu {
     /// Physical register `i` as a double, whatever its tag.
     pub fn fpu_reg_f64(&self, i: usize) -> f64 {
         self.fpu_stack.get_f64(i)
+    }
+
+    /// Set physical register `i`'s tag to `FPU_TAG_VALID` or
+    /// `FPU_TAG_EMPTY`. The register may be one an MMX instruction wrote
+    /// before an EMMS, so a valid one's double is made first.
+    pub fn fpu_set_tag(&mut self, i: usize, tag: u8) {
+        if tag == FPU_TAG_EMPTY {
+            self.fpu_tags.set_empty(i);
+        } else {
+            self.fpu_stack.make_double(i);
+            self.fpu_tags.set_valid(i);
+        }
+    }
+
+    /// Make the doubles MMX writes left out, so that the tags can say
+    /// `FPU_TAG_VALID` again (`FpuTags`).
+    pub fn fpu_make_doubles(&mut self) {
+        self.fpu_stack.make_doubles();
+        self.fpu_tags.doubles_made();
+    }
+
+    /// Whether every register whose tag says that its double has been
+    /// made has it (`FpuTags`), for the tests to check: `fpu_reg_f64`
+    /// works out a missing one, so it doesn't show there.
+    pub fn fpu_doubles_hold(&self) -> bool {
+        (0..8).all(|i| !self.fpu_tags.says_made(i) || self.fpu_stack.double_made(i))
     }
 
     /// The FPU status word, with the stack top in bits 11-13.

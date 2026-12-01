@@ -423,7 +423,7 @@ pub fn fcmov(cpu: &mut Cpu, instr: &Instruction) {
         let sti = cpu.fpu_get(idx);
         cpu.fpu_set(0, sti);
     }
-    cpu.fpu_tags[cpu.fpu_top] = crate::cpu::FPU_TAG_VALID;
+    cpu.fpu_set_tag(cpu.fpu_top, crate::cpu::FPU_TAG_VALID);
 }
 
 // FLD1: Push +1.0

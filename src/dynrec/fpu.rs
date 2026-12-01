@@ -4,16 +4,16 @@
 //! which the handlers compute on the 80 bits, call the handlers' own code,
 //! except in fast mode (`Cpu::fpu_fast`), where they are the doubles' too.
 //! Every instruction starts with a `FpuGuard`, which leaves the rare cases
-//! (no coprocessor, an empty register) to the handler. Double stores,
-//! word and dword integer conversions and compares also leave a register
-//! whose 80 bits hold more than its double to the handler
-//! (`FBailPrecise`); a single store rounds those 80 bits through the
-//! handlers' code and goes on (`Uop::FToSingle`), as games that round
-//! down store singles all the time. Compares leave a NaN and a format the
-//! FPU doesn't take to the handler too, which sets IE for them. FILD of a
-//! qword pushes its exact 80 bits and FISTP of a qword converts them
-//! (`Uop::FToInt64`), so the 8-byte copies MSVC makes with the pair stay
-//! in translated code.
+//! (no coprocessor, an empty register, one an MMX instruction may have
+//! left without its double) to the handler. Double stores, word and dword
+//! integer conversions and compares also leave a register whose 80 bits
+//! hold more than its double to the handler (`FBailPrecise`); a single
+//! store rounds those 80 bits through the handlers' code and goes on
+//! (`Uop::FToSingle`), as games that round down store singles all the
+//! time. Compares leave a NaN and a format the FPU doesn't take to the
+//! handler too, which sets IE for them. FILD of a qword pushes its exact
+//! 80 bits and FISTP of a qword converts them (`Uop::FToInt64`), so the
+//! 8-byte copies MSVC makes with the pair stay in translated code.
 
 use iced_x86::{Code, Instruction, OpKind, Register};
 

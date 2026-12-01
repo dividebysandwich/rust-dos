@@ -37,6 +37,7 @@ pub struct State {
 
 impl State {
     pub fn of(cpu: &Cpu) -> Self {
+        assert!(cpu.fpu_doubles_hold(), "a valid FPU register's double wasn't made");
         let bus = &cpu.bus;
         State {
             regs: cpu.snapshot(),
@@ -51,7 +52,7 @@ impl State {
             exceptions: cpu.exceptions,
             fpu: (
                 std::array::from_fn(|i| cpu.fpu_reg(i).st),
-                cpu.fpu_tags,
+                cpu.fpu_tags.get(),
                 cpu.fpu_top,
                 cpu.get_fpu_flags().bits(),
                 cpu.fpu_control,

@@ -9,6 +9,8 @@
 mod cdimage;
 #[path = "../common/dyndiff/mod.rs"]
 mod dyndiff;
+#[path = "../common/mmx/mod.rs"]
+mod mmx;
 #[path = "../common/win16/mod.rs"]
 mod win16;
 

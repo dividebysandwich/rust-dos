@@ -45,6 +45,7 @@ const XMM: i32 = layout::XMM as i32;
 const MXCSR: i32 = layout::MXCSR as i32;
 const FPU_EMPTY: i8 = crate::cpu::FPU_TAG_EMPTY as i8;
 const FPU_VALID: i8 = crate::cpu::FPU_TAG_VALID as i8;
+const FPU_MMX: i32 = crate::cpu::FPU_TAG_MMX as i32;
 
 /// Flag bits.
 const CF: u32 = 0x001;
@@ -1210,16 +1211,17 @@ fn narrow_addsub(ops: &mut Asm, wide: DynamicLabel) {
 
 /// Operand `narrow_addsub` has in R`idx`D (a physical register, or 8 for
 /// the double in XMM15) into XMM`x`, where it is a double and no more
-/// (`FpuRegs::only_double`); to `wide` for an empty register and for 80
-/// bits that hold more or another value. RAX and RDX are changed.
+/// (`FpuRegs::only_double`); to `wide` for an empty register, one whose
+/// double may not have been made (`FPU_TAG_MMX`), and for 80 bits that
+/// hold more or another value. RAX and RDX are changed.
 fn narrow_operand(ops: &mut Asm, idx: u8, x: u8, wide: DynamicLabel) {
     let (value, done) = (ops.new_dynamic_label(), ops.new_dynamic_label());
     dynasm!(ops
         ; .arch x64
         ; cmp Rd(idx), 8
         ; je =>value
-        ; cmp BYTE [rbx + Rq(idx) + FPU_TAGS], FPU_EMPTY
-        ; je =>wide
+        ; cmp BYTE [rbx + Rq(idx) + FPU_TAGS], FPU_VALID
+        ; jne =>wide
         ; movsd Rx(x), QWORD [rbx + Rq(idx) * 8 + FPU_F64]
         ; cmp BYTE [rbx + Rq(idx) + FPU_STALE], 0
         ; jne =>done
@@ -1488,8 +1490,19 @@ enum Slow {
     /// with the flags in EBP there (`dirty`), and goes on at `end`.
     /// The cached guest registers in `wb` go back into the CPU before the
     /// handler runs, and those in `reload` are loaded again after.
-    /// With `leave`, the block stops after it (an `FpuGuard`'s).
-    Bail { at: DynamicLabel, end: DynamicLabel, ix: usize, dirty: bool, wb: u8, reload: u8, leave: bool },
+    /// With `leave`, the block stops after it (an `FpuGuard`'s). With
+    /// `doubles` (an `FpuGuard`'s too), the doubles MMX writes left out are
+    /// made first.
+    Bail {
+        at: DynamicLabel,
+        end: DynamicLabel,
+        ix: usize,
+        dirty: bool,
+        wb: u8,
+        reload: u8,
+        leave: bool,
+        doubles: bool,
+    },
 }
 
 /// A conditional jump the block goes on after (`block::SIDE_EXITS`): its
@@ -1524,9 +1537,28 @@ struct Merge {
     fpu_cr0_checked: bool,
     fpu_known: u8,
     osfxsr_checked: bool,
+    mmx: MmxKnown,
     /// Set where `to` is translated: where its code starts, and the
     /// counts, cached registers and flags there.
     entry: Option<(DynamicLabel, i32, Cache, bool)>,
+}
+
+/// What the code being generated knows of the MMX state in the CPU, which
+/// is up to date after every instruction: that the last to change the tags
+/// and the stack top was an MMX instruction, and the registers MMn (bit n)
+/// whose 80 bits count (they aren't stale) and, of those, the ones whose
+/// sign and exponent are all ones. MMX instructions keep these so and don't
+/// check or store them again. An x87 instruction, EMMS and a handler's call
+/// between instructions may change them, and forget them. A faulting access
+/// or a device's doesn't: the first leaves the block, the second doesn't
+/// reach the FPU. Nor does a handler that runs an instruction after all
+/// and goes on in the block (`Gen::bail` without `leave`): it leaves an MMX
+/// instruction's state as the operations do.
+#[derive(Clone, Copy, Default)]
+struct MmxKnown {
+    entered: bool,
+    fresh: u8,
+    ones: u8,
 }
 
 struct Gen<'a> {
@@ -1607,14 +1639,16 @@ struct Gen<'a> {
     loaded_segs: u8,
     /// Whether an FPU instruction of the block has checked CR0's EM and TS,
     /// which don't change within it, and the registers ST(i) (bit i) known
-    /// not to be empty where the code being generated runs: those an
-    /// `FpuGuard` checked or the block pushed. A handler's call forgets
-    /// them (it may be an FPU instruction's).
+    /// not to be empty, with their doubles made (`FPU_TAG_VALID`), where
+    /// the code being generated runs: those an `FpuGuard` checked or the
+    /// block pushed. A handler's call forgets them (it may be an FPU
+    /// instruction's), as does an MMX instruction.
     fpu_cr0_checked: bool,
     fpu_known: u8,
     /// Whether an SSE instruction of the block has checked CR4's OSFXSR,
     /// which doesn't change within it.
     osfxsr_checked: bool,
+    mmx: MmxKnown,
 }
 
 /// A translated block's code, where its links' stubs are in it, and how
@@ -1707,6 +1741,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         fpu_cr0_checked: false,
         fpu_known: 0,
         osfxsr_checked: false,
+        mmx: MmxKnown::default(),
     };
     g.prologue();
     let mut synced = 0;
@@ -1731,6 +1766,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.check_next_page();
                 g.fallback(ix as i32);
                 g.fpu_known = 0;
+                g.mmx = MmxKnown::default();
                 g.cache.loaded = 0;
                 if let Some(seg) = super::block::loaded_segment(&data.instrs[ix]) {
                     g.loaded_segs |= 1 << seg as u8;
@@ -2273,7 +2309,7 @@ impl Gen<'_> {
                         ; jmp =>back
                     );
                 }
-                Slow::Bail { at, end, ix, dirty, wb, reload, leave } => {
+                Slow::Bail { at, end, ix, dirty, wb, reload, leave, doubles } => {
                     // As a handler's call in the block, but with the
                     // instruction count put back after it, as the code on
                     // from `end` has it. A stop leaves the flags and
@@ -2285,6 +2321,17 @@ impl Gen<'_> {
                     self.flags_back();
                     if lag > 0 {
                         dynasm!(self.ops ; .arch x64 ; add QWORD [rbx + ICOUNT], lag);
+                    }
+                    if doubles {
+                        // For the x87 code after this, which would leave
+                        // the block for each register otherwise.
+                        dynasm!(self.ops
+                            ; .arch x64
+                            ; mov edx, (super::helpers::MAKE_DOUBLES << 13) as i32
+                            ; mov rsi, r12
+                            ; mov rdi, rbx
+                            ; call QWORD [r12 + CTX_FPU]
+                        );
                     }
                     dynasm!(self.ops
                         ; .arch x64
@@ -2391,7 +2438,7 @@ impl Gen<'_> {
                 ; cmp DWORD [rbx + seg_field(seg, layout::SEG_LIMIT)], 0xFFFF
                 ; jne =>at
             );
-            self.bail_load(at, leave);
+            self.bail(at, leave);
             return;
         }
         dynasm!(self.ops
@@ -2417,7 +2464,7 @@ impl Gen<'_> {
                 ; plain:
             ),
         }
-        self.bail_load(at, leave);
+        self.bail(at, leave);
     }
 
     /// Whether the block's environment has segment register `seg` big
@@ -2446,13 +2493,6 @@ impl Gen<'_> {
             ; mov DWORD [r12 + CTX_FLAT], ecx
         );
         self.loaded_segs |= 1 << seg as u8;
-    }
-
-    /// The handler's call for `real_load`'s instruction at `at`.
-    fn bail_load(&mut self, at: DynamicLabel, leave: bool) {
-        let end = self.end();
-        let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-        self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave });
     }
 
     /// A store's slow path: ECX the value, RDX the handle and RAX the
@@ -2671,16 +2711,12 @@ impl Gen<'_> {
             Uop::Bail { t, mask } => {
                 let at = self.ops.new_dynamic_label();
                 dynasm!(self.ops ; .arch x64 ; test Rd(r(t)), mask as i32 ; jnz =>at);
-                let end = self.end();
-                let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-                self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: false });
+                self.bail(at, false);
             }
             Uop::BailUnlessRam { t } => {
                 let at = self.ops.new_dynamic_label();
                 dynasm!(self.ops ; .arch x64 ; cmp Rq(r(t)), RAM_HANDLES ; ja =>at);
-                let end = self.end();
-                let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-                self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: false });
+                self.bail(at, false);
             }
             Uop::Imul { size, a, b } => {
                 let a = r(a);
@@ -2879,9 +2915,7 @@ impl Gen<'_> {
                     ; jmp =>fail
                     ; far_done:
                 );
-                let end = self.end();
-                let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-                self.slow.push(Slow::Bail { at: bail, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: true });
+                self.bail(bail, true);
             }
             Uop::FarCallCheck { sel, off } => {
                 let (bail, fail) = (self.ops.new_dynamic_label(), self.fail());
@@ -2895,9 +2929,7 @@ impl Gen<'_> {
                     ; jmp =>fail
                     ; far_done:
                 );
-                let end = self.end();
-                let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-                self.slow.push(Slow::Bail { at: bail, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: true });
+                self.bail(bail, true);
             }
             Uop::FarCallLoad { next } => {
                 let fail = self.fail();
@@ -3051,10 +3083,8 @@ impl Gen<'_> {
                     ; cmp Rd(r(t)), max as i32
                     ; ja =>at
                 );
-                let end = self.end();
-                let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-                self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: false });
-                let top = self.ops.new_dynamic_label();
+                self.bail(at, false);
+                let (end, top) = (self.end(), self.ops.new_dynamic_label());
                 dynasm!(self.ops
                     ; .arch x64
                     ; test Rd(r(t)), Rd(r(t))
@@ -3586,13 +3616,17 @@ impl Gen<'_> {
                 });
             }
             Uop::EnterMmx => {
-                // (FPU_TAG_VALID is 0.)
-                dynasm!(self.ops
-                    ; .arch x64
-                    ; mov QWORD [rbx + FPU_TOP], 0
-                    ; mov QWORD [rbx + FPU_TAGS], 0
-                );
-                self.fpu_known = 0xFF;
+                if !self.mmx.entered {
+                    let tags = FPU_MMX * 0x0101_0101;
+                    dynasm!(self.ops
+                        ; .arch x64
+                        ; mov QWORD [rbx + FPU_TOP], 0
+                        ; mov DWORD [rbx + FPU_TAGS], tags
+                        ; mov DWORD [rbx + FPU_TAGS + 4], tags
+                    );
+                    self.mmx.entered = true;
+                }
+                self.fpu_known = 0;
             }
             Uop::Emms => {
                 let empty = 0x0101_0101_0101_0101 * FPU_EMPTY as i64;
@@ -3602,6 +3636,7 @@ impl Gen<'_> {
                     ; mov QWORD [rbx + FPU_TAGS], rax
                 );
                 self.fpu_known = 0;
+                self.mmx = MmxKnown::default();
             }
             Uop::LoadFlags { t, size } => {
                 let at = self.ops.new_dynamic_label();
@@ -3645,9 +3680,7 @@ impl Gen<'_> {
                 if self.dirty {
                     dynasm!(self.ops ; .arch x64 ; mov ebp, eax);
                 }
-                let end = self.end();
-                let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-                self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: false });
+                self.bail(at, false);
             }
             Uop::FlagsLoaded => {
                 let at = self.stop_after();
@@ -3697,9 +3730,13 @@ impl Gen<'_> {
     }
 
     /// `Uop::FpuGuard`: the instruction's handler runs it after all where
-    /// CR0 has EM or TS set, or one of the registers in `valid` is empty.
+    /// CR0 has EM or TS set, or one of the registers in `valid` is empty or
+    /// may have no double yet (`FPU_TAG_MMX`). Every x87 instruction's
+    /// operations start with it, so it forgets what is known of the MMX
+    /// state for them.
     fn fpu_guard(&mut self, valid: u8) {
         const EM_TS: i8 = 0x0C;
+        self.mmx = MmxKnown::default();
         // CR0 doesn't change within a block, and the registers the block
         // found or made valid stay so (`fpu_known`): checked once.
         let tags = valid & !self.fpu_known;
@@ -3715,14 +3752,18 @@ impl Gen<'_> {
         }
         for i in (0..8).filter(|i| tags >> i & 1 != 0) {
             if i == 0 {
-                dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + rax + FPU_TAGS], FPU_EMPTY ; je =>at);
+                dynasm!(self.ops
+                    ; .arch x64
+                    ; cmp BYTE [rbx + rax + FPU_TAGS], FPU_VALID
+                    ; jne =>at
+                );
             } else {
                 dynasm!(self.ops
                     ; .arch x64
                     ; lea ecx, [rax + i]
                     ; and ecx, 7
-                    ; cmp BYTE [rbx + rcx + FPU_TAGS], FPU_EMPTY
-                    ; je =>at
+                    ; cmp BYTE [rbx + rcx + FPU_TAGS], FPU_VALID
+                    ; jne =>at
                 );
             }
         }
@@ -3733,7 +3774,16 @@ impl Gen<'_> {
         // where this one's operations ran.
         let end = self.end();
         let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-        self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: true });
+        self.slow.push(Slow::Bail {
+            at,
+            end,
+            ix: self.ix,
+            dirty: self.dirty,
+            wb,
+            reload,
+            leave: true,
+            doubles: true,
+        });
     }
 
     /// The handler runs the instruction being translated from `at`, and the
@@ -3743,7 +3793,16 @@ impl Gen<'_> {
         let end = self.end();
         let (wb, reload) = (self.cache.dirty, self.cache.loaded);
         let (ix, dirty) = (self.ix, self.dirty);
-        self.slow.push(Slow::Bail { at, end, ix, dirty, wb, reload, leave });
+        self.slow.push(Slow::Bail {
+            at,
+            end,
+            ix,
+            dirty,
+            wb,
+            reload,
+            leave,
+            doubles: false,
+        });
     }
 
     /// `Uop::SimdGuard`: the handler runs the instruction after all where
@@ -3754,6 +3813,8 @@ impl Gen<'_> {
         // CR0 and CR4 don't change within a block (writes to them end it):
         // each is checked once.
         let osfxsr = xmm && !self.osfxsr_checked;
+        // An MMX register the block checked or wrote isn't stale.
+        let mm = mm & !self.mmx.fresh;
         if self.fpu_cr0_checked && !osfxsr && mm == 0 {
             return;
         }
@@ -3770,6 +3831,7 @@ impl Gen<'_> {
         }
         self.fpu_cr0_checked = true;
         self.osfxsr_checked |= xmm;
+        self.mmx.fresh |= mm;
         // As after an `FpuGuard`'s handler call, the block stops after it.
         self.bail(at, true);
     }
@@ -3795,9 +3857,9 @@ impl Gen<'_> {
     }
 
     /// `Uop::VSet`. MMn is the significand of physical FPU register n, whose
-    /// sign and exponent become all ones (`mmx::set_mm`); its double is
-    /// then a NaN, or an infinity where its 63 bits below the integer bit
-    /// are 0 (`F80::get_f64`).
+    /// sign and exponent become all ones (`mmx::set_mm`). Its double, a NaN
+    /// or an infinity, isn't made: the tags `EnterMmx` sets keep x87
+    /// instructions' code from reading it (`FPU_TAG_MMX`).
     fn vset(&mut self, dst: Vr, x: u8) {
         match dst {
             Vr::Xmm(n) => {
@@ -3805,22 +3867,16 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch x64 ; movups [rbx + at], Rx(x));
             }
             Vr::Mm(n) => {
-                let (at, n) = (FPU_X80 + 16 * n as i32, n as i32);
-                dynasm!(self.ops
-                    ; .arch x64
-                    ; movq rax, Rx(x)
-                    ; mov QWORD [rbx + at], rax
-                    ; mov QWORD [rbx + at + 8], 0xFFFF
-                    ; mov BYTE [rbx + FPU_STALE + n], 0
-                    ; btr rax, 63
-                    ; mov rcx, QWORD 0xFFF0_0000_0000_0000u64 as i64
-                    ; mov rdx, QWORD 0xFFF8_0000_0000_0000u64 as i64
-                    ; test rax, rax
-                    ; cmovnz rcx, rdx
-                    ; shr rax, 11
-                    ; or rax, rcx
-                    ; mov QWORD [rbx + FPU_F64 + 8 * n], rax
-                );
+                let (at, bit, n) = (FPU_X80 + 16 * n as i32, 1 << n, n as i32);
+                dynasm!(self.ops ; .arch x64 ; movq QWORD [rbx + at], Rx(x));
+                if self.mmx.ones & bit == 0 {
+                    dynasm!(self.ops ; .arch x64 ; mov QWORD [rbx + at + 8], 0xFFFF);
+                }
+                if self.mmx.fresh & bit == 0 {
+                    dynasm!(self.ops ; .arch x64 ; mov BYTE [rbx + FPU_STALE + n], 0);
+                }
+                self.mmx.fresh |= bit;
+                self.mmx.ones |= bit;
             }
         }
     }
@@ -4170,9 +4226,7 @@ impl Gen<'_> {
             );
         }
         dynasm!(self.ops ; .arch x64 ; precise_done:);
-        let end = self.end();
-        let (wb, reload) = (self.cache.dirty, self.cache.loaded);
-        self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, wb, reload, leave: true });
+        self.bail(at, true);
     }
 
     /// Make the double in XMM register `x` what an FPU register holds
@@ -5434,6 +5488,7 @@ impl Gen<'_> {
                 fpu_cr0_checked: self.fpu_cr0_checked,
                 fpu_known: self.fpu_known,
                 osfxsr_checked: self.osfxsr_checked,
+                mmx: self.mmx,
                 entry: None,
             });
         } else if side {
@@ -5492,6 +5547,9 @@ impl Gen<'_> {
             self.fpu_cr0_checked &= m.fpu_cr0_checked;
             self.fpu_known &= m.fpu_known;
             self.osfxsr_checked &= m.osfxsr_checked;
+            self.mmx.entered &= m.mmx.entered;
+            self.mmx.fresh &= m.mmx.fresh;
+            self.mmx.ones &= m.mmx.ones;
         }
     }
 

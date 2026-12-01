@@ -10,8 +10,8 @@ fn test_fninit_defaults() {
     cpu.fpu_top = 3;
     cpu.fpu_control = 0xFFFF;
     cpu.set_fpu_flags(FpuFlags::C0 | FpuFlags::C3 | FpuFlags::PE);
-    cpu.fpu_tags[0] = FPU_TAG_VALID;
-    cpu.fpu_tags[7] = FPU_TAG_VALID;
+    cpu.fpu_set_tag(0, FPU_TAG_VALID);
+    cpu.fpu_set_tag(7, FPU_TAG_VALID);
 
     // DB E3: FNINIT
     testrunners::run_cpu_code(&mut cpu, &[0xDB, 0xE3]);
@@ -22,7 +22,7 @@ fn test_fninit_defaults() {
     assert_eq!(cpu.get_fpu_flags().bits(), 0, "FNINIT should clear Status Word");
     
     // Verify all tags are empty
-    for (i, &tag) in cpu.fpu_tags.iter().enumerate() {
+    for (i, &tag) in cpu.fpu_tags.get().iter().enumerate() {
         assert_eq!(tag, FPU_TAG_EMPTY, "Tag {} should be EMPTY", i);
     }
 }
@@ -131,8 +131,8 @@ fn test_ffree_tag_management() {
     // Let's use internal logic to set tags
     
     // Mark ST(0) and ST(1) as Valid
-    cpu.fpu_tags[0] = FPU_TAG_VALID;
-    cpu.fpu_tags[1] = FPU_TAG_VALID;
+    cpu.fpu_set_tag(0, FPU_TAG_VALID);
+    cpu.fpu_set_tag(1, FPU_TAG_VALID);
 
     // DD C0: FFREE ST(0)
     // iced_x86 might map DD C0 to FFREE ST(0)
@@ -179,7 +179,7 @@ fn test_fsave_frstor_full_cycle() {
     let mut val = rust_dos::f80::F80::new();
     val.set_f64(123.456);
     cpu.fpu_set_reg(3, val); // CORRECTION: Use fpu_stack
-    cpu.fpu_tags[3] = FPU_TAG_VALID;
+    cpu.fpu_set_tag(3, FPU_TAG_VALID);
 
     // 2. Execute FSAVE [1000] (9B DD 36 00 10)
     // FSAVE writes state to memory and then runs FNINIT

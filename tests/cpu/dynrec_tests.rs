@@ -5,6 +5,7 @@
 //! memory, and `core=auto`'s switching.
 
 use crate::dyndiff;
+use crate::mmx::{MMX_NANS, mmx_nan};
 use crate::pmrig;
 
 use chrono::NaiveDate;
@@ -3178,6 +3179,50 @@ fn a_translated_rep_stos_over_the_rest_of_its_block_leaves_after_it() {
     run_both(&mut a, &mut b);
     assert_eq!(b.cpu.eax() & 0xFFFF_FF00, 0);
     assert_eq!(b.cpu.eax(), 0x90);
+}
+
+#[test]
+fn rep_movs_and_stos_of_no_elements_run_in_translated_code() {
+    // Eight REP MOVSD and REP STOSD a pass, all with ECX 0, which go from
+    // their start to their end: nothing is moved, ESI and EDI stay, and
+    // the INC after them runs.
+    const PASSES: u32 = 1000;
+    let (mut a, mut b) = twins(|rig| {
+        rig.write32(DATA, 0x1234_5678);
+        rig.write32(DATA + 0x1000, 0x9ABC_DEF0);
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut top = a.create_label();
+            a.mov(esi, DATA)?;
+            a.mov(edi, DATA + 0x1000)?;
+            a.mov(eax, 0x5555_AAAAu32)?;
+            a.xor(ecx, ecx)?;
+            a.xor(ebx, ebx)?;
+            a.mov(ebp, PASSES)?;
+            a.set_label(&mut top)?;
+            for _ in 0..4 {
+                a.rep().movsd()?;
+                a.rep().stosd()?;
+            }
+            a.inc(ebx)?;
+            a.dec(ebp)?;
+            a.jnz(top)?;
+            a.hlt()
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!((b.cpu.ebx(), b.cpu.ecx()), (PASSES, 0));
+    assert_eq!((b.cpu.esi(), b.cpu.edi()), (DATA, DATA + 0x1000));
+    assert_eq!((b.read32(DATA), b.read32(DATA + 0x1000)), (0x1234_5678, 0x9ABC_DEF0));
+    if AVAILABLE {
+        use iced_x86::Mnemonic::{Movsd, Stosd};
+        assert_eq!((handled(&b, Movsd), handled(&b, Stosd)), (0, 0));
+        // Those in blocks, less those their handlers ran. Three of a
+        // pass's 11 instructions aren't REPs, so more than 6 a pass, with
+        // the few that set the rig up, has REPs among them.
+        let handlers: u64 = b.cpu.dynrec.calls().unwrap().fallback.iter().sum();
+        let translated = stats.executed.saturating_sub(handlers);
+        assert!(translated > 6 * PASSES as u64, "{translated}: {stats:?}");
+    }
 }
 
 #[test]
@@ -8542,6 +8587,762 @@ fn mmx_instructions_run_as_their_handlers() {
     let reads = SSE_COUNT as u64;
     let expected = [(iced_x86::Mnemonic::Movq, reads), (iced_x86::Mnemonic::Movd, reads)];
     assert_handled_only(&b, &expected);
+}
+
+fn read64(rig: &Rig, addr: u32) -> u64 {
+    rig.read32(addr) as u64 | (rig.read32(addr + 4) as u64) << 32
+}
+
+/// Write `MMX_NANS` at DATA.
+fn write_mmx_nans(rig: &mut Rig) {
+    for (i, v) in MMX_NANS.into_iter().enumerate() {
+        rig.write32(DATA + 8 * i as u32, v as u32);
+        rig.write32(DATA + 8 * i as u32 + 4, (v >> 32) as u32);
+    }
+}
+
+/// A loop of 100 iterations on a Pentium III, the FPU in fast mode or not,
+/// in which FLD1 fills the FPU's registers before `body` (so that a double
+/// an MMX instruction left out reads as 1.0). `MMX_NANS` are at ESI, and
+/// the body's results go to EDI.
+fn mmx_x87_loop(
+    fast: bool,
+    data: impl Fn(&mut Rig),
+    body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError> + Copy,
+) -> Rig {
+    let top = CODE + 0x40;
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+        rig.cpu.set_fpu_fast(fast);
+        write_mmx_nans(rig);
+        data(rig);
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.mov(esi, DATA)?;
+            a.mov(edi, DATA + 0x1000)?;
+            a.mov(ecx, 100u32)?;
+            a.jmp(top as u64)
+        }));
+        rig.load(top, &asm32(top, |a| {
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            a.fninit()?;
+            for _ in 0..8 {
+                a.fld1()?;
+            }
+            body(a)?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    b
+}
+
+#[test]
+fn x87_instructions_read_what_mmx_ones_wrote_without_emms() {
+    type Body = fn(&mut CodeAssembler) -> Result<(), IcedError>;
+    // Each stores at EDI what it reads of ST(0) (MM0) or ST(1) (MM1), as
+    // the first x87 instruction after the MMX ones.
+    let reads: [(Body, usize); 5] = [
+        (|a| a.fst(qword_ptr(edi)), 0),
+        // FXCH
+        (|a| { a.db(&[0xD9, 0xC9])?; a.fst(qword_ptr(edi)) }, 1),
+        // FFREE ST(7) and FLD ST(1), into the place it made empty.
+        (|a| { a.db(&[0xDD, 0xC7, 0xD9, 0xC1])?; a.fst(qword_ptr(edi)) }, 1),
+        // FMUL ST(0), ST(7) and FADD ST(0), ST(7) (1.0): the NaN stays.
+        (|a| { a.db(&[0xD8, 0xCF])?; a.fst(qword_ptr(edi)) }, 0),
+        (|a| { a.db(&[0xD8, 0xC7])?; a.fst(qword_ptr(edi)) }, 0),
+    ];
+    for fast in [false, true] {
+        for (k, (read, mm)) in reads.into_iter().enumerate() {
+            let b = mmx_x87_loop(fast, |_| {}, |a| {
+                a.movq(mm0, qword_ptr(esi))?;
+                a.movq(mm1, qword_ptr(esi + 8))?;
+                read(a)
+            });
+            let stored = read64(&b, DATA + 0x1000);
+            assert_eq!(stored, mmx_nan(MMX_NANS[mm]), "read {k}, fast {fast}: {stored:016X}");
+        }
+    }
+}
+
+#[test]
+fn fadd_after_mmx_without_emms_adds_to_what_mmx_wrote() {
+    // MM0 gets 1.0's significand, which with the sign and exponent all
+    // ones is -infinity. The double left from FLD1 has that significand
+    // too, so FADD ST(0), ST(7) would add 1.0 to 1.0 with it.
+    for fast in [false, true] {
+        let b = mmx_x87_loop(
+            fast,
+            |rig| {
+                rig.write32(DATA + 0x100, 0);
+                rig.write32(DATA + 0x104, 0x8000_0000);
+            },
+            |a| {
+                a.movq(mm0, qword_ptr(DATA + 0x100))?;
+                a.db(&[0xD8, 0xC7])?;
+                a.fst(qword_ptr(edi))
+            },
+        );
+        let stored = read64(&b, DATA + 0x1000);
+        assert_eq!(stored, 0xFFF0_0000_0000_0000, "fast {fast}: {stored:016X}");
+    }
+}
+
+#[test]
+fn x87_code_after_mmx_without_emms_goes_through_one_handler() {
+    let b = mmx_x87_loop(false, |_| {}, |a| {
+        a.movq(mm0, qword_ptr(esi))?;
+        a.movq(mm1, qword_ptr(esi + 8))?;
+        // The first makes all the doubles, and the rest run as translated.
+        a.fst(qword_ptr(edi))?;
+        a.db(&[0xD9, 0xC9])?;
+        a.fst(qword_ptr(edi + 8))?;
+        a.db(&[0xD9, 0xCA])?;
+        a.fst(qword_ptr(edi + 16))
+    });
+    assert_eq!(read64(&b, DATA + 0x1008), mmx_nan(MMX_NANS[1]));
+    assert_eq!(read64(&b, DATA + 0x1010), 0x3FF0_0000_0000_0000);
+    assert_handled_only(&b, &[(iced_x86::Mnemonic::Fninit, 100), (iced_x86::Mnemonic::Fst, 100)]);
+}
+
+/// The passes of an `x87_value_loop`.
+const VALUE_PASSES: u32 = 1000;
+
+/// Run `body` on both cores, the FPU in exact mode, `VALUE_PASSES` times:
+/// 1.5 is at ESI, 2.25 at ESI + 8 and an MMX value at ESI + 16. The results
+/// of a pass go to 16 bytes at EDI, which the loop moves on.
+///
+/// On x86-64, check that only the handlers of `handlers` ran, each at most
+/// `VALUE_PASSES` times in all, besides those `assert_handled_only` always
+/// allows, such as FNINIT's. `translated` is how many instructions a pass
+/// has without one for each of `handlers` and without FNINIT, with the
+/// loop's ADD, DEC and JNZ. Check that each of them ran in translated code
+/// in some pass. The count shows that only if, of those left out, none but
+/// `either` (one of `handlers`) can run translated too. Change this check
+/// if FNINIT or FINCSTP is ever translated. FADD counts as translated even
+/// where its translated code calls a Rust function for the sum.
+fn x87_value_loop(
+    translated: u32,
+    handlers: &[iced_x86::Mnemonic],
+    either: Option<iced_x86::Mnemonic>,
+    body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+) -> [Rig; 2] {
+    let top = CODE + 0x40;
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+        rig.cpu.set_fpu_fast(false);
+        let values = [1.5f64.to_bits(), 2.25f64.to_bits(), 0xA5C3_9ABC_1234_5678];
+        for (i, v) in values.into_iter().enumerate() {
+            rig.write32(DATA + 8 * i as u32, v as u32);
+            rig.write32(DATA + 8 * i as u32 + 4, (v >> 32) as u32);
+        }
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.fninit()?;
+                a.mov(esi, DATA)?;
+                a.mov(edi, DATA + 0x1000)?;
+                a.mov(ecx, VALUE_PASSES)?;
+                a.jmp(top as u64)
+            }),
+        );
+        rig.load(
+            top,
+            &asm32(top, |a| {
+                let mut again = a.create_label();
+                a.set_label(&mut again)?;
+                body(a)?;
+                a.add(edi, 16)?;
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    if AVAILABLE && cfg!(target_arch = "x86_64") {
+        let passes = VALUE_PASSES as u64;
+        let most: Vec<_> = handlers.iter().map(|&m| (m, passes)).collect();
+        assert_handled_only(&b, &most);
+        // Those in blocks, less those handlers ran: more than all but one
+        // of the instructions make, even with every run of `either` that
+        // no handler did and 200 for those that set the rig up.
+        let calls: u64 = b.cpu.dynrec.calls().unwrap().fallback.iter().sum();
+        let ran = stats.executed.saturating_sub(calls);
+        let aside = either.map_or(0, |m| passes.saturating_sub(handled(&b, m)));
+        let least = (translated as u64 - 1) * passes + aside + 200;
+        assert!(ran > least, "{ran} translated, not over {least}: {stats:?}");
+    }
+    [a, b]
+}
+
+/// Check that both cores of an `x87_value_loop` stored the double `want`
+/// at EDI + `at` in every pass.
+fn assert_stored(rigs: &[Rig; 2], at: u32, want: u64) {
+    for (rig, core) in rigs.iter().zip(["interpreter", "recompiler"]) {
+        for pass in 0..VALUE_PASSES {
+            let stored = read64(rig, DATA + 0x1000 + 16 * pass + at);
+            assert_eq!(
+                stored, want,
+                "{core}, pass {pass}, +{at}: {stored:016X}, not {want:016X}"
+            );
+        }
+    }
+}
+
+/// The bit patterns, sums and encodings are worked out by hand. "Volume 1"
+/// is that of Intel's Software Developer's Manual (253665-093US, September
+/// 2026). The values of the first and third loops are checked against it,
+/// and the second's too, but for the register FADD's sum goes to. The
+/// fourth's isn't looked up.
+#[test]
+fn x87_code_around_mmx_stores_the_values_its_instructions_give() {
+    use iced_x86::Mnemonic::{Fincstp, Fst, Fstp};
+    // 1.5, loaded and stored after EMMS emptied the registers. (Volume 1
+    // has the MMX writes in 9.6.2, EMMS in 9.4.8, and FLD and FSTP in
+    // 8.3.3.)
+    let rigs = x87_value_loop(9, &[], None, |a| {
+        a.movq(mm2, qword_ptr(esi + 16))?;
+        a.movq(mm3, mm2)?;
+        a.movq(mm4, mm3)?;
+        a.emms()?;
+        a.fld(qword_ptr(esi))?;
+        a.fstp(qword_ptr(edi))
+    });
+    assert_stored(&rigs, 0, 0x3FF8_0000_0000_0000);
+
+    // 1.5 + 2.25 = 3.75 (volume 1, 8.3.5), which is exact, so it isn't
+    // rounded (4.8.4). It doesn't say where FADD of a memory operand puts
+    // its sum. That it's ST(0) comes from its example of an FMUL (8.1.2).
+    let rigs = x87_value_loop(6, &[], None, |a| {
+        a.fld(qword_ptr(esi))?;
+        a.fadd(qword_ptr(esi + 8))?;
+        a.fstp(qword_ptr(edi))
+    });
+    assert_stored(&rigs, 0, 0x400E_0000_0000_0000);
+
+    // FST of an empty register stores the real indefinite (volume 1,
+    // 8.5.1.1, with its format in table 4-3), by its handler. The FST
+    // (8.3.3) of FLD1's 1.0 (8.3.4) after it is translated. The count of
+    // FST's handler doesn't say which of the two it ran, but translated
+    // code would store the empty R0's 0.0 for the first.
+    let rigs = x87_value_loop(5, &[Fst], None, |a| {
+        a.fninit()?;
+        a.fst(qword_ptr(edi))?;
+        a.fld1()?;
+        a.fst(qword_ptr(edi + 8))
+    });
+    assert_stored(&rigs, 0, 0xFFF8_0000_0000_0000);
+    assert_stored(&rigs, 8, 0x3FF0_0000_0000_0000);
+    if AVAILABLE && cfg!(target_arch = "x86_64") {
+        assert!(
+            handled(&rigs[1], Fst) > 0,
+            "no handler ran FST of the empty register"
+        );
+    }
+
+    // 1.5 in R0, then an MMX write to R1, which makes TOP 0 and every tag
+    // valid and leaves R0 as it is: FADD adds 2.25 to the 1.5. Whether
+    // FSTP runs translated depends on the tag FADD leaves. This value
+    // isn't looked up: it assumes that FNINIT makes TOP 0, that FINCSTP
+    // changes TOP but no tag, that MM1 is R1, that writing it leaves R0
+    // as it is, and that the sum goes to ST(0), as in the second loop.
+    // Volume 1 (9.6.2) gives what the MMX write does to TOP, to the tags
+    // and to bits 64 to 79 of R1.
+    let rigs = x87_value_loop(6, &[Fincstp, Fstp], Some(Fstp), |a| {
+        a.fninit()?;
+        a.fincstp()?;
+        a.fld(qword_ptr(esi))?;
+        a.movq(mm1, qword_ptr(esi + 16))?;
+        a.fadd(qword_ptr(esi + 8))?;
+        a.fstp(qword_ptr(edi))
+    });
+    assert_stored(&rigs, 0, 0x400E_0000_0000_0000);
+}
+
+/// Write an environment at DATA + 100h: control 037Fh, TOP 0, every tag
+/// valid.
+fn write_valid_env(rig: &mut Rig) {
+    rig.write32(DATA + 0x100, 0x037F);
+    rig.write32(DATA + 0x104, 0);
+    rig.write32(DATA + 0x108, 0);
+}
+
+#[test]
+fn fldenv_makes_registers_valid_that_mmx_wrote_before_emms() {
+    for fast in [false, true] {
+        let b = mmx_x87_loop(fast, write_valid_env, |a| {
+            a.movq(mm0, qword_ptr(esi))?;
+            a.movq(mm1, qword_ptr(esi + 8))?;
+            a.emms()?;
+            a.fldenv(ptr(DATA + 0x100))?;
+            a.fst(qword_ptr(edi))?;
+            a.db(&[0xD9, 0xC9])?;
+            a.fst(qword_ptr(edi + 8))
+        });
+        for (i, v) in MMX_NANS.into_iter().enumerate() {
+            let stored = read64(&b, DATA + 0x1000 + 8 * i as u32);
+            assert_eq!(stored, mmx_nan(v), "MM{i}, fast {fast}: {stored:016X}");
+        }
+    }
+}
+
+#[test]
+fn fldenv_makes_the_doubles_of_registers_nothing_reads() {
+    // No x87 instruction reads MM0 and MM1, so nothing the guest stores
+    // shows a missing double. `State::of` checks for one, and the last
+    // comparison is after the last pass's FLDENV.
+    mmx_x87_loop(false, write_valid_env, |a| {
+        a.movq(mm0, qword_ptr(esi))?;
+        a.movq(mm1, qword_ptr(esi + 8))?;
+        a.emms()?;
+        a.fldenv(ptr(DATA + 0x100))
+    });
+}
+
+#[test]
+fn a_fault_between_mmx_instructions_finds_the_state_up_to_date() {
+    // On the 100th iteration the second load is past the limit of ES,
+    // after an x87 instruction left TOP at 7: the first MMX instructions
+    // have set it to 0, every tag to valid and MM0's exponent to ones, and
+    // MM1, which the faulting one would have written, is as it was.
+    let top = CODE + 0x40;
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+        rig.record(GP);
+        rig.set_gdt(FREE, seg_desc(DATA, 0x2FF, DATA_R0, 0x4));
+        rig.write32(DATA, MMX_NANS[0] as u32);
+        rig.write32(DATA + 4, (MMX_NANS[0] >> 32) as u32);
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.mov(ax, FREE as u32)?;
+            a.mov(es, ax)?;
+            a.mov(edx, 0x2F8u32 - 98 * 4)?;
+            a.mov(ecx, 100u32)?;
+            a.jmp(top as u64)
+        }));
+        rig.load(top, &asm32(top, |a| {
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            a.fninit()?;
+            a.fld1()?;
+            a.movq(mm0, qword_ptr(DATA))?;
+            a.paddb(mm2, mm0)?;
+            a.movq(mm0, qword_ptr(DATA))?;
+            a.movq(mm1, qword_ptr(edx).es())?;
+            a.paddb(mm0, mm0)?;
+            a.add(edx, 4)?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!(b.recorded().0, GP as u32);
+    assert_eq!((b.cpu.fpu_top, b.cpu.fpu_tags.get()), (0, [rust_dos::cpu::FPU_TAG_VALID; 8]));
+    assert_eq!(b.cpu.fpu_reg(0).st, 0xFFFF << 64 | MMX_NANS[0] as u128);
+    assert_eq!(b.cpu.fpu_reg_f64(0).to_bits(), mmx_nan(MMX_NANS[0]));
+}
+
+/// Run `body` 100 times in a loop on both cores, MM7 and MM6 written in
+/// each and ESI at `MMX_NANS`: an MMX state known at one way into an
+/// instruction must not be taken to hold on another. `body` gets to the
+/// end of the pass by falling through; EDI is at 64 bytes for results of
+/// the passes of an even count and, past them, those of an odd one.
+fn mmx_join_loop(body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError> + Copy) -> Rig {
+    let top = CODE + 0x40;
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+        write_mmx_nans(rig);
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.fninit()?;
+            a.mov(esi, DATA)?;
+            a.mov(ecx, 100u32)?;
+            a.jmp(top as u64)
+        }));
+        rig.load(top, &asm32(top, |a| {
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            a.mov(edi, ecx)?;
+            a.and(edi, 1)?;
+            a.shl(edi, 6)?;
+            a.add(edi, DATA + 0x1000)?;
+            body(a)?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    b
+}
+
+/// Check the environment and MM7 `body` stored at the pass's EDI: TOP 0,
+/// no tag empty, and what MM7 was last set to.
+fn assert_mmx_state(b: &Rig, odd: u32) {
+    let at = DATA + 0x1000 + 64 * odd;
+    assert_eq!((b.read32(at + 4) >> 11) & 7, 0, "TOP, odd {odd}");
+    let tags = b.read32(at + 8);
+    assert!((0..8).all(|i| tags >> (2 * i) & 3 != 3), "tags {tags:08X}, odd {odd}");
+    assert_eq!(read64(b, at + 32), MMX_NANS[1], "MM7, odd {odd}");
+}
+
+#[test]
+fn an_mmx_state_is_known_at_a_join_only_if_every_way_there_leaves_it() {
+    // EMMS and FLD1, on every other pass, leave TOP at 7, the other tags
+    // empty and R7 (MM7) a double, stale: the MMX instructions at the join
+    // set them all again.
+    let b = mmx_join_loop(|a| {
+        let mut join = a.create_label();
+        a.movq(mm7, qword_ptr(esi))?;
+        a.test(cl, 1)?;
+        a.jnz(join)?;
+        a.emms()?;
+        a.fld1()?;
+        a.set_label(&mut join)?;
+        a.movq(mm7, qword_ptr(esi + 8))?;
+        a.fnstenv(ptr(edi))?;
+        a.movq(qword_ptr(edi + 32), mm7)
+    });
+    assert_mmx_state(&b, 0);
+    assert_mmx_state(&b, 1);
+}
+
+#[test]
+fn a_join_forgets_an_mmx_state_the_jump_there_doesnt_leave() {
+    // The other way round: the way that falls through sets the MMX state,
+    // and the jump comes from x87 code.
+    let b = mmx_join_loop(|a| {
+        let mut join = a.create_label();
+        a.emms()?;
+        a.fld1()?;
+        a.test(cl, 1)?;
+        a.jnz(join)?;
+        a.movq(mm7, qword_ptr(esi))?;
+        a.set_label(&mut join)?;
+        a.movq(mm7, qword_ptr(esi + 8))?;
+        a.fnstenv(ptr(edi))?;
+        a.movq(qword_ptr(edi + 32), mm7)
+    });
+    assert_mmx_state(&b, 0);
+    assert_mmx_state(&b, 1);
+}
+
+#[test]
+fn mmx_after_an_x87_instruction_sets_its_state_again() {
+    // FLD1 reads no register, so it goes on in the same block, with TOP
+    // at 7.
+    let b = mmx_join_loop(|a| {
+        a.movq(mm7, qword_ptr(esi))?;
+        a.fld1()?;
+        a.movq(mm7, qword_ptr(esi + 8))?;
+        a.fnstenv(ptr(edi))?;
+        a.movq(qword_ptr(edi + 32), mm7)
+    });
+    assert_mmx_state(&b, 0);
+    assert_mmx_state(&b, 1);
+}
+
+#[test]
+fn mmx_after_emms_sets_its_state_again() {
+    // EMMS leaves every tag empty.
+    let b = mmx_join_loop(|a| {
+        a.movq(mm7, qword_ptr(esi))?;
+        a.emms()?;
+        a.movq(mm7, qword_ptr(esi + 8))?;
+        a.fnstenv(ptr(edi))?;
+        a.movq(qword_ptr(edi + 32), mm7)
+    });
+    assert_mmx_state(&b, 0);
+    assert_mmx_state(&b, 1);
+}
+
+#[test]
+fn mmx_after_a_handlers_call_sets_its_state_again() {
+    // FNINIT, which isn't translated, leaves every tag empty.
+    let b = mmx_join_loop(|a| {
+        a.movq(mm7, qword_ptr(esi))?;
+        a.fninit()?;
+        a.movq(mm7, qword_ptr(esi + 8))?;
+        a.fnstenv(ptr(edi))?;
+        a.movq(qword_ptr(edi + 32), mm7)
+    });
+    assert_mmx_state(&b, 0);
+    assert_mmx_state(&b, 1);
+}
+
+#[test]
+fn a_block_entered_from_outside_knows_no_mmx_state() {
+    // The block at `middle` is linked from two others: one ends with an
+    // MMX write, the other with EMMS, FLD1 and FILD. Those leave R7 (MM7)
+    // stale, and R6 (MM6) with 80 bits that count, whose exponent isn't
+    // all ones. The last pass comes from the second.
+    let far = CODE + 0x800;
+    let middle = CODE + 0x200;
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+        write_mmx_nans(rig);
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.fninit()?;
+            a.mov(esi, DATA)?;
+            a.mov(ecx, 100u32)?;
+            a.jmp(far as u64)
+        }));
+        rig.load(far, &asm32(far, |a| {
+            let mut again = a.create_label();
+            let mut other = a.create_label();
+            a.set_label(&mut again)?;
+            a.mov(edi, ecx)?;
+            a.and(edi, 1)?;
+            a.shl(edi, 6)?;
+            a.add(edi, DATA + 0x1000)?;
+            a.test(cl, 1)?;
+            a.jnz(other)?;
+            a.movq(mm7, qword_ptr(esi))?;
+            a.jmp(middle as u64)?;
+            a.set_label(&mut other)?;
+            a.emms()?;
+            a.fld1()?;
+            a.fild(qword_ptr(esi))?;
+            a.jmp(middle as u64)
+        }));
+        rig.load(middle, &asm32(middle, |a| {
+            a.movq(mm7, qword_ptr(esi + 8))?;
+            a.movq(mm6, qword_ptr(esi + 8))?;
+            a.fnstenv(ptr(edi))?;
+            a.movq(qword_ptr(edi + 32), mm7)?;
+            a.dec(ecx)?;
+            a.jnz(far as u64)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_mmx_state(&b, 0);
+    assert_mmx_state(&b, 1);
+    let mm6_bits = b.cpu.fpu_reg(6).st;
+    assert_eq!(mm6_bits, 0xFFFF << 64 | MMX_NANS[1] as u128, "{mm6_bits:020X}");
+}
+
+#[test]
+fn a_loop_back_to_the_start_of_its_block_knows_no_mmx_state() {
+    // The pass ends with EMMS and FLD1 and goes back to the MMX write it
+    // started with, which the block's code has already done once.
+    let top = CODE + 0x40;
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+        write_mmx_nans(rig);
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.fninit()?;
+            a.mov(esi, DATA)?;
+            a.mov(edi, DATA + 0x1000)?;
+            a.mov(ecx, 100u32)?;
+            a.jmp(top as u64)
+        }));
+        rig.load(top, &asm32(top, |a| {
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            a.movq(mm7, qword_ptr(esi + 8))?;
+            a.movq(mm6, mm7)?;
+            a.movq(qword_ptr(edi + 32), mm7)?;
+            a.fnstenv(ptr(edi))?;
+            a.emms()?;
+            a.fld1()?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_mmx_state(&b, 0);
+}
+
+#[test]
+fn every_copy_of_the_fpu_state_after_mmx_is_the_interpreters() {
+    use rust_dos::instructions::fpu::control::{load_image, save_image};
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+        rig.cpu.cr4 |= 0x200;
+        write_mmx_nans(rig);
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut again = a.create_label();
+            a.fninit()?;
+            a.mov(ecx, 100u32)?;
+            a.set_label(&mut again)?;
+            a.movq(mm0, qword_ptr(DATA))?;
+            a.movq(mm5, qword_ptr(DATA + 8))?;
+            a.paddb(mm1, mm0)?;
+            a.fxsave(ptr(DATA + 0x1000))?;
+            a.fnstenv(ptr(DATA + 0x1300))?;
+            a.movq(mm0, qword_ptr(DATA))?;
+            a.movq(mm5, qword_ptr(DATA + 8))?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    // What the guest stored, with Intel's values: TOP 0, all valid, in
+    // FXSAVE's one bit a tag; MM0's and MM5's exponents all ones.
+    assert_eq!((b.read32(DATA + 0x1000) >> 27) & 7, 0);
+    assert_eq!(b.read32(DATA + 0x1004) & 0xFF, 0xFF);
+    for (reg, v) in [(0, MMX_NANS[0]), (5, MMX_NANS[1])] {
+        assert_eq!(read64(&b, DATA + 0x1020 + 16 * reg), v);
+        assert_eq!(b.read32(DATA + 0x1028 + 16 * reg) & 0xFFFF, 0xFFFF);
+    }
+    let tags = b.read32(DATA + 0x1308);
+    assert!((0..8).all(|i| tags >> (2 * i) & 3 != 3), "FSTENV's tags {tags:08X}");
+    // And what the emulator copies: the image of thread switches and
+    // contexts, the debugger's tag word, and each tag and double.
+    assert_eq!(save_image(&a.cpu), save_image(&b.cpu));
+    assert_eq!(a.cpu.fpu_tag_word(), b.cpu.fpu_tag_word());
+    assert_eq!(b.cpu.fpu_tags.get(), [rust_dos::cpu::FPU_TAG_VALID; 8]);
+    assert_eq!(b.cpu.fpu_reg_f64(0).to_bits(), mmx_nan(MMX_NANS[0]));
+    assert_eq!(b.cpu.fpu_reg_f64(5).to_bits(), mmx_nan(MMX_NANS[1]));
+    // The image and a save state load the same values again, with the
+    // doubles made, which translated x87 code then reads: the image into
+    // a machine whose doubles are 0, and the state where MM1's is missing.
+    let image = save_image(&b.cpu);
+    let mut other = Rig::new();
+    load_image(&mut other.cpu, &image);
+    assert_eq!(save_image(&other.cpu), image);
+    assert!(other.cpu.fpu_doubles_hold(), "the image's doubles");
+    let state = rust_dos::savestate::machine::save(&b.cpu);
+    rust_dos::savestate::machine::load(&mut b.cpu, &state).unwrap();
+    assert_eq!(save_image(&b.cpu), image);
+    assert!(b.cpu.fpu_doubles_hold(), "the save state's doubles");
+    assert_eq!(b.cpu.fpu_tags.get(), [rust_dos::cpu::FPU_TAG_VALID; 8]);
+    assert_eq!(b.cpu.fpu_reg_f64(5).to_bits(), mmx_nan(MMX_NANS[1]));
+}
+
+/// A random MMX or x87 instruction: operands from 64 bytes at ESI, results
+/// to 64 at EDI, environments of every register valid at ESI + 40h, FSAVE's
+/// image at EDI + 100h and FXSAVE's at EDI + 200h, and AX, which later
+/// instructions store.
+fn random_mmx_x87(next: &mut impl FnMut(u32) -> u32) -> Vec<u8> {
+    let (i, j, at) = (next(8) as u8, next(8) as u8, 8 * next(7) as u8);
+    let rr = 0xC0 | j << 3 | i;
+    // [ESI + at] and [EDI + at] with the register or opcode field `reg`.
+    let (src, dst) = (|reg: u8| 0x46 | reg << 3, |reg: u8| 0x47 | reg << 3);
+    match next(58) {
+        0..=3 => vec![0x0F, 0x6F, src(j), at],
+        4 | 5 => vec![0x0F, 0x7F, dst(j), at],
+        6 => vec![0x0F, 0x6F, rr],
+        7 => vec![0x0F, 0xFD, rr],
+        8 => vec![0x0F, 0xEF, rr],
+        9 => vec![0x0F, 0xD5, rr],
+        10 => vec![0x0F, 0x71, 0xF0 | i, 3],
+        11 => vec![0x0F, 0x60, rr],
+        12 => vec![0x0F, 0x67, src(j), at],
+        13 => vec![0x0F, 0x6E, 0xC0 | j << 3],
+        14 => vec![0x0F, 0x7E, 0xC0 | j << 3],
+        15..=17 => vec![0x0F, 0x77],
+        18 => vec![0xD9, src(0), at],
+        19 => vec![0xDD, src(0), at],
+        20 => vec![0xDB, src(5), at],
+        21 => vec![0xD9, 0xC0 | i],
+        22 => vec![0xD9, 0xE8],
+        23 => vec![0xD9, dst(2), at],
+        24 => vec![0xD9, dst(3), at],
+        25 => vec![0xDD, dst(2), at],
+        26 => vec![0xDD, dst(3), at],
+        27 => vec![0xDB, dst(7), at],
+        28 | 29 => vec![0xD9, 0xC8 | i],
+        30 => vec![0xD8, 0xC8 | i],
+        31 => vec![0xDC, 0xC8 | i],
+        32 => vec![0xD8, 0xC0 | i],
+        33 => vec![0xDC, 0xC0 | i],
+        34 => vec![0xD8, 0xE0 | i],
+        35 => vec![0xD8, 0xF0 | i],
+        36 => vec![0xDE, 0xC1],
+        37 => vec![0xDE, 0xC9],
+        38 => vec![0xD8, src(0), at],
+        39 => vec![0xD8, 0xD0 | i],
+        40 => vec![0xDF, 0xE0],
+        41 => vec![0xD9, [0xE0, 0xE1, 0xE4, 0xE5, 0xFA, 0xFC][i as usize % 6]],
+        42 => vec![0xDB, dst(2), at],
+        43 => vec![0xDF, src(5), at],
+        44 => vec![0xDF, dst(7), at],
+        45 => vec![0xD9, 0x77, 0x40],
+        46 | 47 => vec![0xD9, 0x66, 0x40],
+        48 => vec![0xDD, 0xB7, 0, 1, 0, 0],
+        49 => vec![0xDD, 0xA7, 0, 1, 0, 0],
+        50 => vec![0xDB, 0xE3],
+        51 => vec![0xD9, 0xF6 | i & 1],
+        52 => vec![0xDD, 0xC0 | i],
+        53 => vec![0xDA, 0xC0 | i],
+        54 => vec![0xDD, 0xD0 | i],
+        55 => vec![0x0F, 0xAE, 0x87, 0, 2, 0, 0],
+        56 => vec![0x0F, 0xAE, 0x8F, 0, 2, 0, 0],
+        // MOV [EDI + at], EAX
+        _ => vec![0x89, 0x47, at],
+    }
+}
+
+#[test]
+fn random_mmx_and_x87_code_runs_as_its_handlers() {
+    for seed in 1..=120u32 {
+        let mut state = seed.wrapping_mul(0x9E37_79B9);
+        let mut next = |n: u32| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            (state >> 8) % n
+        };
+        // Runs of instructions, each jumped over in some iterations: what
+        // is known where the jump lands must hold both ways.
+        let mut code = Vec::new();
+        for _ in 0..16 {
+            let skipped: Vec<u8> = (0..1 + next(4))
+                .flat_map(|_| random_mmx_x87(&mut next))
+                .collect();
+            if next(2) == 0 {
+                // TEST CL, imm8; JNZ over them
+                code.extend([0xF6, 0xC1, 1 << next(4), 0x75, skipped.len() as u8]);
+            }
+            code.extend(skipped);
+            code.extend(random_mmx_x87(&mut next));
+        }
+        let top = CODE + 0x40;
+        // DEC ECX; JNZ top; HLT
+        code.extend([0x49, 0x0F, 0x85]);
+        let back = -(code.len() as i32 + 4);
+        code.extend(back.to_le_bytes());
+        code.push(0xF4);
+        let values: Vec<u32> = (0..16).map(|_| next(1 << 24) << 8 | next(256)).collect();
+        let (mut a, mut b) = twins(|rig| {
+            rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+            rig.cpu.set_fpu_fast(seed % 4 == 0);
+            for (k, v) in values.iter().enumerate() {
+                // Every other pair is a double from 1 to 2.
+                let v = if k % 4 == 3 { 0x3FF0_0000 | v >> 12 } else { *v };
+                rig.write32(DATA + 4 * k as u32, v);
+            }
+            // An environment of every register valid, and the control
+            // words of FSAVE's and FXSAVE's images.
+            rig.write32(DATA + 0x40, 0x037F);
+            rig.write32(DATA + 0x1100, 0x037F);
+            rig.write32(DATA + 0x1200, 0x037F);
+            rig.load(CODE, &asm32(CODE, |a| {
+                a.fninit()?;
+                a.mov(esi, DATA)?;
+                a.mov(edi, DATA + 0x1000)?;
+                a.xor(eax, eax)?;
+                a.mov(ecx, 300u32)?;
+                a.jmp(top as u64)
+            }));
+            rig.load(top, &code);
+        });
+        // Batches of a length that leaves blocks part-way through.
+        let len = 61 + seed as u64 % 37;
+        if let Err(e) = lockstep_with(&mut a.cpu, &mut b.cpu, 2000, len, true, |_, _| {}) {
+            panic!("seed {seed}: {e}\n{code:02X?}");
+        }
+        assert!(halted(&a.cpu), "seed {seed} didn't end");
+        if AVAILABLE {
+            assert!(b.cpu.dynrec.stats().runs > 0, "seed {seed}: no translated code ran");
+        }
+    }
 }
 
 /// A loop of 100 iterations on a Pentium III with SSE enabled, recording
