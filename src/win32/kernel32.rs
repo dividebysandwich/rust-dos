@@ -877,6 +877,7 @@ static APIS: &[Api] = &[
     stdcall("FindAtomA", 278, 1, atom::find_atom),
     stdcall("DeleteAtom", 213, 1, atom::delete_atom),
     stdcall("GetAtomNameA", 313, 3, atom::get_atom_name),
+    stdcall("GetLargestConsoleWindowSize", 384, 1, console::get_largest_console_window_size),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

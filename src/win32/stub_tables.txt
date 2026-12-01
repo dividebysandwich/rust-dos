@@ -527,6 +527,7 @@ AddAtomA
 FindAtomA
 DeleteAtom
 GetAtomNameA
+GetLargestConsoleWindowSize
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
