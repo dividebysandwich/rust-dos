@@ -1127,7 +1127,7 @@ fn decompress_picture(
     });
     let decoder = &crate::win32::process(cpu).vfw.decoders[slot];
     let picture = if own_indexes {
-        decoder.indeo_4_indexes(width, height, zoom)
+        decoder.indeo_4_indexes(width, height, zoom, None)
     } else {
         decoder.picture(width, height)
     };
