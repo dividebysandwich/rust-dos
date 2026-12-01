@@ -130,6 +130,7 @@ the tables below say which areas each reaches.
 |---|---|---|
 | Project IGI (2000) | Voodoo3 800x600 mission 1 12.3 fps since #2370 (7.5 before), ToadForce 640x480 18.5, `cycles=auto` | Voodoo3 HAL and the built-in Glide under it (about 4,800 draws a second, #2085), indexed draws, the HAL's extents path, ToadForce Direct3D, DirectInput |
 | Soldier of Fortune II (2002) | Colombia 1 helicopter ride 47.6 fps at `cycles=max` (44.3 before #2365), Prague's cut scenes dip to 45 | OPENGL32 (22,000 draws and 2 million vertices a second, #2374), ToadForce OpenGL, the host's allocator |
+| Shipwreckers! (1997) | CD, installed with its SETUP (Typical) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB, C: under an overlay | `harbour.plan.json`: Escape through the films, 1 Player, Start Game, level 1's harbour from `menu`+8 s, sailing to `menu`+30 s | 150000, 1997-12-01 12:00:00 |
 | Soldier of Fortune (2000) | the TSR1 cut scene 22 to 32 fps | OPENGL32 (mostly `glBegin`/`glEnd`, #2374), ToadForce OpenGL, OPENGL32 on the Voodoo3 |
 | Giants: Citizen Kabuto (2000) | beach 37 fps on the ToadForce, 48 at `cycles=max` (earlier work, whose build and setup aren't given here); 19.5 on the Voodoo3 at 150000 with the software renderer, on main at dbfee3e2, before #563 (which has the setup). That run kept full emulated speed, so the host didn't hold its frame rate. None of them used the committed plan | from earlier work without the committed plan (its build and setup aren't given here): Voodoo3 HAL (1.36 million draws, table fog), ToadForce Direct3D (stage-1 BLENDFACTORALPHA and MODULATE2X, no other program) |
 | MDK2 (2000) | 50 fps at 0.87 of full speed (its limiter, #1113) | OPENGL32 (80 to 108 million calls a trace), ToadForce OpenGL |
@@ -282,6 +283,7 @@ the built-in DLLs.
 | | Rage Rally `goldstone-race.plan.json` | 5,669,465 triangles to 70 s; the only program besides Project IGI that grows the texture heap (#2370); compresses into DXT | as above | yes |
 | | Demolition Racer `race-a68d9c59.plan.json` | 1.12 million draws in a race trace, table fog on 1,025,017; mipmap levels through `SetSurfaceDesc` (#2206) | as above | yes |
 | | Outlaw Racers `rain-race.plan.json` | execute buffers (Direct3D 1); the only program that blends with SRCBLEND SRCCOLOR or INVSRCCOLOR, of 148 `--trace-3d` count files (#2212); 2,203 draws | as above | yes |
+| | Shipwreckers! `fixtures/shipwreckers/harbour.plan.json`, 150000 | execute buffers (Direct3D 1) with flat shading: in a `--trace-3d` file of a play session, `SHADEMODE` set to `FLAT` 267,431 times and to `GOURAUD` 21,802 times, `COLORKEYENABLE` set to 1 97,858 times, `ONE`/`ONE` blends, no Z buffer. The plan: 3,606 `Execute` calls and 948,629 triangles to `menu`+30 s (a228473d). Its README has the calls to count | as above | yes |
 | | Leadfoot `d3d-race.plan.json` | `IDirect3DDevice2`; 20,000 to 80,000 draws a trace | as above | yes |
 | | Sub Culture `SCD3D.EXE` (#283) | `IDirect3DDevice2::DrawPrimitive`, 2.0 to 2.7 million triangles a run; no plan yet | as above | yes |
 | | Adrenix `ADRENIXD.EXE`, the start of mission 1, 150000 (#923, #1345) | keyed blits and GDI's HUD onto the back buffer behind its 3D | as above | yes |
@@ -588,6 +590,7 @@ Doesn't reach:
 |---|---|---|---|---|
 | DirectInput | Beetle Crazy Cup `urock-race` (#2273) | 2 `DirectInputCreateA`, 2 `CreateDevice`, 225 `GetDeviceState` | `[W32]` DirectInput calls | yes |
 | | Project IGI `m1-play-800` | the mouse by DirectInput, motion only | as above | yes |
+| | Shipwreckers! `fixtures/shipwreckers/harbour.plan.json`, 150000 | buffered input: two devices with `DIPROP_BUFFERSIZE`, read with 2,116 `GetDeviceData` calls to `menu`+30 s; the plan's keys drive the menus and the ship (a228473d) | as above | yes |
 | | Rage Rally | relative mouse | as above | yes |
 | DOS keyboard: keystrokes of make codes a program reads from port 60h | The Ultimate Doom, the menu, a new game, walking and quitting to the prompt, 30000 (#2626) | its own protected-mode INT 09h handler takes every make code and never chains | a breakpoint on the BIOS's INT 09h handler (linear F1320) doesn't fire for keys in the game, and fires at the prompt | yes |
 | | Ultima VII Part Two: Serpent Isle, `fixtures/serpent-isle/start.plan.json` (#2626) | Esc through the BIOS's INT 09h, from `INTRO.EXE` back to `MAINMENU.EXE` | INT 09h at the ROM's handler in `/api/ivt` at every stop | yes |
@@ -796,6 +799,7 @@ totals.
 | Men in Black: The Game (CD) | [README](../fixtures/men-in-black/README.md) | [`hallway.plan.json`](../fixtures/men-in-black/hallway.plan.json) | [`voodoo3.conf`](../fixtures/men-in-black/voodoo3.conf) | [`files.json`](../fixtures/men-in-black/files.json) |
 | Memphis Math: Treasure of the Tombs | [README](../fixtures/memphis-math/README.md) | [`install-dialog.plan.json`](../fixtures/memphis-math/install-dialog.plan.json) | [`svga.conf`](../fixtures/memphis-math/svga.conf) | [`files.json`](../fixtures/memphis-math/files.json) |
 | Rage Rally (2000) | [README](../fixtures/rage-rally/README.md) | [`goldstone-race.plan.json`](../fixtures/rage-rally/goldstone-race.plan.json) | [`game.conf`](../fixtures/rage-rally/game.conf) | [`files.json`](../fixtures/rage-rally/files.json) |
+| Shipwreckers! (CD) | [README](../fixtures/shipwreckers/README.md) | [`harbour.plan.json`](../fixtures/shipwreckers/harbour.plan.json) | [`voodoo3.conf`](../fixtures/shipwreckers/voodoo3.conf) | [`files.json`](../fixtures/shipwreckers/files.json) |
 | SimTower demo | [README](../fixtures/simtower-demo/README.md) | [`setup.plan.json`](../fixtures/simtower-demo/setup.plan.json) | [`svga.conf`](../fixtures/simtower-demo/svga.conf) | [`files.json`](../fixtures/simtower-demo/files.json) |
 | Sorry! (CD, 1998) | [README](../fixtures/sorry/README.md) | [`four-computers.plan.json`](../fixtures/sorry/four-computers.plan.json) | [`voodoo3.conf`](../fixtures/sorry/voodoo3.conf) | [`files.json`](../fixtures/sorry/files.json) |
 | The Tone Rebellion 1.31E | [README](../fixtures/the-tone-rebellion/README.md) | [`menu.plan.json`](../fixtures/the-tone-rebellion/menu.plan.json), [`islands.plan.json`](../fixtures/the-tone-rebellion/islands.plan.json) | [`voodoo3.conf`](../fixtures/the-tone-rebellion/voodoo3.conf) | [`files.json`](../fixtures/the-tone-rebellion/files.json) |

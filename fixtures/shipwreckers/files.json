@@ -1,0 +1,46 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Psygnosis/Shipwreckers!/Sw.exe": "9c7c3aa622b46ba17b25d088c770b2e4",
+   "Program Files/Psygnosis/Shipwreckers!/sw.cfg": "99aa06d3014798d86001c324468d497f",
+   "Program Files/Psygnosis/Shipwreckers!/RES.RDA": "674e01667c9a10f55f1145a8770a7ab7",
+   "Program Files/Psygnosis/Shipwreckers!/RES.RDR": "45f534f92db5243f99f0af2c52930f87",
+   "Program Files/Psygnosis/Shipwreckers!/RES.RDT": "cccc111b273bdfd5b8a236f474feccdb",
+   "REGISTRY.REG": "cdc8521123c2eb97a5f6f9f072ecda92"
+  },
+  "disc": {
+   ".": "a6fd8e5ddc07ba3bca2a5a6cf58cbca0",
+   "Shipwreckers! (Track 01).bin": "5eb9265e522b74c4610269a84628cb29",
+   "Shipwreckers! (Track 02).bin": "589a1da60115d492e42651af0d289f9a",
+   "Shipwreckers! (Track 03).bin": "d9c4e05312b567f11ace231d13aad437",
+   "Shipwreckers! (Track 04).bin": "3905f7e438f8a941216ca1f64b85aaab",
+   "Shipwreckers! (Track 05).bin": "6fce8c00360ba7f988b2a5518744f809",
+   "Shipwreckers! (Track 06).bin": "67588c279a41bfbfdd6930afe875583e",
+   "Shipwreckers! (Track 07).bin": "893bf5c76044dff5f8ddd5e0797378ac",
+   "Shipwreckers! (Track 08).bin": "58bd0c50533214ad4f93a851222ec51f",
+   "Shipwreckers! (Track 09).bin": "1f479a6861bcfc0145883aeb96319541",
+   "Shipwreckers! (Track 10).bin": "ae2f65d852817eee987da1ae6ad7fd93",
+   "Shipwreckers! (Track 11).bin": "d6ce675a11054a246a47923faf280de8",
+   "Shipwreckers! (Track 12).bin": "8ce5a60df51a68a7a1b57f6632a10d1f",
+   "Shipwreckers! (Track 13).bin": "3969304e61294063a905fab1cf00d607",
+   "Shipwreckers! (Track 14).bin": "3eb82e1bbc401d38bddad19398555f70",
+   "Shipwreckers! (Track 15).bin": "66e159edc8771f89943b0218946c7094",
+   "Shipwreckers! (Track 16).bin": "9ffcac0152b0af5bca4559619492a65b",
+   "Shipwreckers! (Track 17).bin": "165a1b7c267cccfbd64fa9bd26e5479c",
+   "Shipwreckers! (Track 18).bin": "9c710eef6bf29e8a9d71ede7e53aff15",
+   "Shipwreckers! (Track 19).bin": "e3c36e4ba02fef5b2f3fc3201843ba6f",
+   "Shipwreckers! (Track 20).bin": "a0ff3ddea6aac842fcb624563198340b",
+   "Shipwreckers! (Track 21).bin": "f5bb93d6e120185f9538e6170374832e",
+   "Shipwreckers! (Track 22).bin": "5b0814df9261518f113684def6ebfc41",
+   "Shipwreckers! (Track 23).bin": "e020beccbc7aca42d75a5d80722309e9",
+   "Shipwreckers! (Track 24).bin": "d00035a7baf1835cc26384bacb4b0563",
+   "Shipwreckers! (Track 25).bin": "a077adef4c52f3a830bfcf8eb0660ff0",
+   "Shipwreckers! (Track 26).bin": "9bcbfacc06e3d94a5c285b9db8e13f85",
+   "Shipwreckers! (Track 27).bin": "d17ae3e7211ccf75e40d3a233e7f509f",
+   "Shipwreckers! (Track 28).bin": "59110ea1120dc1433c24c78ef38fa274",
+   "Shipwreckers! (Track 29).bin": "5906d2a50b12a494e281e6500e87d84e",
+   "Shipwreckers! (Track 30).bin": "18b7e925460be1bc28e0076faefd7805",
+   "Shipwreckers! (Track 31).bin": "1e263cc0dd4526863ad4f9cbfae96edd"
+  }
+ }
+}
