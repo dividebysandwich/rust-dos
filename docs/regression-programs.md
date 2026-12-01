@@ -427,6 +427,11 @@ Doesn't reach:
 - USER: no fixture program creates a `WS_EX_TRANSPARENT` window but
   those setups (#2295). The Art of Magic, Stratosphere, MDK2 and Max
   Payne setups reach no click with a capture (#2143).
+- USER: BeginPaint keeping an erase the window didn't do (#2594).
+  Magic and Mayhem's menu, Enemy Infestation's and Aliens versus
+  Predator's setups to their Welcome page, and Carmen Sandiego's disc
+  menu call BeginPaint, but none of their windows answers
+  WM_ERASEBKGND with 0.
 - USER: a transparent window left in the visible region of the windows
   beneath it, and repainted over a window shown, moved or raised under
   it, is reached only by Diablo's Select Hero screen. The Max Payne and
