@@ -392,6 +392,7 @@ impl Voodoo {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::super::super::Board;
+    use super::super::super::workers::{Buffer, Job, Word};
     use super::super::{MISC_INIT0, VID_CURR_OVERLAY_START_ADDR};
     use super::*;
 
@@ -826,12 +827,26 @@ pub(crate) mod tests {
         }
     }
 
+    /// A job that writes `word` into the buffer at byte `base`.
+    fn write_word(v: &Voodoo, base: u32, word: Word) {
+        let job = Job::Pixels {
+            fb: v.fbi.ram.clone(),
+            buffers: [Some(buffer(base)), None],
+            words: vec![word],
+        };
+        v.submit_outside(job, None);
+    }
+
+    /// The buffer at byte `base`, 640 pixels wide.
+    fn buffer(base: u32) -> Buffer {
+        Buffer::new(base as usize / 2, Stride::linear(640))
+    }
+
     /// Frame buffer writes into the buffer shown, queued right after the
     /// swap, go out with the next job, in a batch after the swap's: the
     /// picture waits for them.
     #[test]
     fn frame_buffer_writes_queued_after_a_swap_hold_the_picture() {
-        use super::super::super::workers::{Job, Word};
         use super::super::{VID_PROC_CFG, VIDPROC_ENABLE};
 
         let shown = 0x10_0000u32;
@@ -843,15 +858,13 @@ pub(crate) mod tests {
             at: shown / 2,
             value,
         };
-        let fb = v.fbi.ram.clone();
-        let words = vec![word(0x1234)];
-        v.submit_outside(Job::Pixels { fb, words }, None);
+        write_word(&v, shown, word(0x1234));
         reg3d(&mut v, LEFT_OVERLAY_BUF, shown);
         reg3d(&mut v, SWAPBUFFER_CMD, 0);
         // A write into it waits behind the jobs, as `lfb_write` queues
         // it, and the next frame's job, held, takes it out.
         assert!(v.writes_queue());
-        v.queue_words(&[word(0x5678)]);
+        v.queue_words(&[word(0x5678)], [Some(buffer(shown)), None]);
         v.mark_drawn(shown as usize / 2);
         let gate = Gate::default();
         v.submit_outside(Job::Hold(gate.clone()), None);
@@ -925,7 +938,6 @@ pub(crate) mod tests {
     /// waits for all.
     #[test]
     fn the_picture_waits_for_the_frame_a_swap_shows() {
-        use super::super::super::workers::{Job, Word};
         use super::super::{VID_DESKTOP_OVERLAY_STRIDE, VID_PROC_CFG, VIDPROC_ENABLE};
 
         let shown = 0x10_0000;
@@ -947,9 +959,7 @@ pub(crate) mod tests {
                 at: shown / 2,
                 value: 0x1234,
             };
-            let fb = v.fbi.ram.clone();
-            let words = vec![word];
-            v.submit_outside(Job::Pixels { fb, words }, None);
+            write_word(&v, shown, word);
             reg3d(&mut v, LEFT_OVERLAY_BUF, shown);
             reg3d(&mut v, SWAPBUFFER_CMD, 0);
             // A swap at the next retrace, to the buffer at 300000h.
@@ -1012,7 +1022,6 @@ pub(crate) mod tests {
     /// emulation thread in Unreal's flyby.
     #[test]
     fn the_picture_waits_for_the_frame_a_page_flip_shows() {
-        use super::super::super::workers::{Job, Word};
         use super::super::{VID_PROC_CFG, VIDPROC_ENABLE};
 
         let (a, b) = (0x10_0000u32, 0x20_0000u32);
@@ -1023,13 +1032,12 @@ pub(crate) mod tests {
         write(&mut v, VID_PROC_CFG, VIDPROC_ENABLE);
         write(&mut v, VID_DESKTOP_START_ADDR, a);
         // The frame in B, then the flip that shows it.
-        let fb = v.fbi.ram.clone();
-        let words = vec![Word {
+        let word = Word {
             row: 0,
             at: b / 2,
             value: 0x1234,
-        }];
-        v.submit_outside(Job::Pixels { fb, words }, None);
+        };
+        write_word(&v, b, word);
         v.mark_drawn(b as usize / 2);
         write(&mut v, VID_DESKTOP_START_ADDR, b);
         // The next frame's jobs, into A, held.
@@ -1041,13 +1049,12 @@ pub(crate) mod tests {
         // Drawn into B after the flip that showed it, behind the held
         // job: the flip's mark doesn't cover it, and the picture waits
         // for all (`drawn_shown`).
-        let fb = v.fbi.ram.clone();
-        let words = vec![Word {
+        let word = Word {
             row: 0,
             at: b / 2 + 1,
             value: 0x5678,
-        }];
-        v.submit_outside(Job::Pixels { fb, words }, None);
+        };
+        write_word(&v, b, word);
         v.mark_drawn(b as usize / 2);
         picture_waits_for_all(&mut v, &gate, "drawn into the frame shown");
         assert_eq!(v.fbi.ram.get(b as usize / 2 + 1), 0x5678);
@@ -1392,7 +1399,12 @@ pub(crate) mod tests {
     /// A card recording for the OpenGL renderer, a desktop of 64 rows on
     /// and the linear frame buffer untiled.
     pub(crate) fn mirrored() -> Voodoo {
-        let mut v = card();
+        mirrored_with(0)
+    }
+
+    /// The same, with `workers` workers.
+    fn mirrored_with(workers: usize) -> Voodoo {
+        let mut v = Voodoo::with_workers(Board::Voodoo3, workers);
         let now = Now::default();
         v.write(VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT, u32::MAX, now);
         v.write(VID_PROC_CFG, VIDPROC_ENABLE | 1 << 18, u32::MAX, now);
@@ -1655,10 +1667,10 @@ pub(crate) mod tests {
             rectangle(v, (x, 20.0, x + 40.0, 40.0), (0.0, 0.0, 0.0));
             reg3d(v, FBZ_COLOR_PATH, 0);
         };
-        let run = |mirror: bool| {
-            // No workers: each draws its own rows, and a texture
-            // read from another's rows doesn't wait for it.
-            let mut v = mirrored();
+        // With workers, each draws its own rows, and a texture read from
+        // another's rows waits for it.
+        let run = |mirror: bool, workers: usize| {
+            let mut v = mirrored_with(workers);
             v.set_mirror(mirror);
             reg3d(&mut v, COL_BUFFER_STRIDE, 1 << 15 | 10);
             reg3d(&mut v, AUX_BUFFER_ADDR, 0x40_0000);
@@ -1699,9 +1711,9 @@ pub(crate) mod tests {
             let memory = v.frame_buffer().to_bytes();
             (v.backlog.borrow().pruned, memory)
         };
-        let (pruned, recorded) = run(true);
+        let (pruned, recorded) = run(true, 0);
         assert!(pruned > 0, "the frames drawn over are dropped");
-        let (_, software) = run(false);
+        let (_, software) = run(false, 0);
         // Pixel (420, 30) of A and (520, 30) of B, which the textured
         // squares drew: row 30 of the first row of tiles.
         let pixel = |memory: &[u8], base: u32, x: u32| {
@@ -1712,6 +1724,10 @@ pub(crate) mod tests {
             assert_eq!(pixel(&recorded, base, x), pixel(&software, base, x));
         }
         assert!(recorded == software, "the memory ends up the same");
+        for mirror in [true, false] {
+            let (_, memory) = run(mirror, 2);
+            assert!(memory == software, "2 workers, recording: {mirror}");
+        }
     }
 
     use super::super::super::gpu::TestRenderer as Renderer;
