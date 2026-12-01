@@ -43,14 +43,17 @@ impl DebugHub {
             }
             Cmd::SaveState { path, strict_match, check_files } => {
                 let path = PathBuf::from(path);
-                let folders = Vec::new();
-                self.state_requests.push(StateRequest { load: false, path, strict_match, check_files, folders, ctx, if_state, reply: tx });
+                let (folders, overlays) = (Vec::new(), Vec::new());
+                let request = StateRequest { load: false, path, strict_match, check_files, folders, overlays, ctx, if_state, reply: tx };
+                self.state_requests.push(request);
                 return;
             }
-            Cmd::LoadState { path, strict_match, check_files, folders } => {
+            Cmd::LoadState { path, strict_match, check_files, folders, overlays } => {
                 let path = PathBuf::from(path);
-                let folders = folders.into_iter().map(|(drive, folder)| (drive, PathBuf::from(folder))).collect();
-                self.state_requests.push(StateRequest { load: true, path, strict_match, check_files, folders, ctx, if_state, reply: tx });
+                let paths = |list: Vec<(u8, String)>| list.into_iter().map(|(drive, folder)| (drive, PathBuf::from(folder))).collect();
+                let (folders, overlays) = (paths(folders), paths(overlays));
+                let request = StateRequest { load: true, path, strict_match, check_files, folders, overlays, ctx, if_state, reply: tx };
+                self.state_requests.push(request);
                 return;
             }
             Cmd::Speed { cycles } => {
@@ -632,8 +635,14 @@ impl DebugHub {
                 self.record(cpu, Kind::ImagesSwapped, json!({"messages": messages}));
                 Reply::Json(json!({"messages": messages, "drives": drives_json(cpu)}))
             }
-            Cmd::Mount { drive, path, kind, label, read_only, images } => {
-                match mount_drive(cpu, &drive, &path, kind.as_deref(), label, read_only, images) {
+            Cmd::Mount { drive, path, kind, label, read_only, images, overlay } => {
+                let options = mount_options(cpu, &drive, &path, kind.as_deref(), label, read_only);
+                let mounted = options.and_then(|(number, path, mut opts)| {
+                    opts.more_images = images.into_iter().map(PathBuf::from).collect();
+                    opts.overlay = overlay.map(PathBuf::from);
+                    cpu.bus.mount_drive(number, &path, opts, true)
+                });
+                match mounted {
                     Ok(root) => {
                         cpu.bus.log_string(&format!(
                             "[DEBUG] Drive {} mounted to {}",
@@ -733,17 +742,17 @@ fn not_found_at(cpu: &Cpu, a: &pm::DebugAddr) -> String {
     Spot::of(cpu, a).map_or_else(|_| "an unmapped page".to_string(), |s| s.name())
 }
 
-/// Mount (or replace) a drive from the debug API. Without explicit options
-/// a remount keeps the drive's current type, label and read-only flag.
-fn mount_drive(
-    cpu: &mut Cpu,
+/// The drive, path and options of a mount (or a replacement) from the
+/// debug API. Without explicit options a remount keeps the drive's current
+/// type, label and read-only flag.
+fn mount_options(
+    cpu: &Cpu,
     drive: &str,
     path: &str,
     kind: Option<&str>,
     label: Option<String>,
     read_only: bool,
-    images: Vec<String>,
-) -> Result<PathBuf, String> {
+) -> Result<(u8, PathBuf, MountOptions), String> {
     let drive =
         parse_drive_name(drive).ok_or_else(|| format!("invalid drive letter '{}'", drive))?;
     let kind = match kind {
@@ -752,7 +761,7 @@ fn mount_drive(
     };
     let explicit = kind.is_some() || label.is_some() || read_only;
     let path = PathBuf::from(path);
-    let mut opts = match cpu.bus.disk.drive_info(drive) {
+    let opts = match cpu.bus.disk.drive_info(drive) {
         // An image brings its own type and label.
         Some(info) if !explicit && !path.is_file() => MountOptions {
             kind: info.kind,
@@ -767,6 +776,5 @@ fn mount_drive(
             ..Default::default()
         },
     };
-    opts.more_images = images.into_iter().map(PathBuf::from).collect();
-    cpu.bus.mount_drive(drive, &path, opts, true)
+    Ok((drive, path, opts))
 }

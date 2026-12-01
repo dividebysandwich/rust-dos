@@ -667,6 +667,9 @@ curl -s "$H/api/journal?after=$S&type=paused&wait=30000"   # long poll for the n
 ### Switch to another program directory, or mount more drives
 
 `PUT /api/drive/C {"path":"/abs/path"}` remounts C: without restarting.
+With `"overlay":"/abs/up"` the folder stays as it is, and what DOS
+changes on the drive goes to `/abs/up`, as `MOUNT`'s `-overlay` does;
+`GET /api/drive` shows the drive's `overlay`.
 Files open on C: are closed and its current directory resets to `C:\`. Do
 this at the shell prompt, not while a program is running.
 
@@ -738,14 +741,15 @@ There are two kinds of save and load:
 Neither kind keeps the files on the host. A state records which folders
 and images the drives were mounted from, and a load mounts them again,
 but not what is in them: what a program wrote since stays written,
-except for a booted system's disks (see "Booted systems" below). A
-strict-match load checks the paths, that the images are there, and the
-size and start of read-only images. For more, ask for `"check_files":
-true`: a save then also records what is on the writable drives (each
-file's size and SHA-256, and each writable image's SHA-256), and a load
-with it names the files that changed since (see "What counts as the
-same media"). A strict-match load refuses the state then; put the files
-back or load another state.
+except for a booted system's disks (see "Booted systems" below) and a
+folder drive's overlay (see "Overlays" below). A strict-match load
+checks the paths, that the images are there, and the size and start of
+read-only images. For more, ask for `"check_files": true`: a save then
+also records what is on the writable drives (each file's size and
+SHA-256, and each writable image's SHA-256), and a load with it names
+the files that changed since (see "What counts as the same media"). A
+strict-match load refuses the state then; put the files back or load
+another state.
 
 #### Plain save and load
 
@@ -948,7 +952,9 @@ Each mounted drive is compared by its letter (or number, for a disk
 mounted by number) and:
 
 - its type (`floppy`, `hdd`, `cdrom`) and whether it is read-only;
-- the host folder it shows and its overlay folder or delta file, by path;
+- the host folder it shows and its overlay folder or delta file, by
+  path, except an overlay folder the state keeps a copy of (see
+  "Overlays");
 - the paths of its disk or CD images, the whole swap list in order, each
   CUE sheet followed by the track files it names;
 - that each image is there, and for a read-only image (a CD's, a
@@ -967,13 +973,15 @@ is loaded with `check_files`, these are compared as well:
   image's delta file.
 
 A booted system's disks are left out, as the state keeps them beside it
-and the load puts them back (see "Booted systems"). A state saved on a
-writable drive leaves its own files out (`a.state`, and `a.C.img`,
-`a.C.rdelta` and the like beside it), but another state file there is a
-file like any other: keep states outside the drives' folders, or the next
-save to them counts as a change. Labels, the files' times and read-only
-folders' contents aren't compared. Z: and X:, which the machine makes
-itself, aren't listed.
+and the load puts them back (see "Booted systems"). On a drive whose
+overlay the state keeps, the load compares the record with the drive as
+it will show it: the folder below with the state's copy of the overlay.
+A state saved on a writable drive leaves its own files out (`a.state`,
+and `a.C.img`, `a.C.rdelta`, `a.C.overlay` and the like beside it), but
+another state file there is a file like any other: keep states outside
+the drives' folders, or the next save to them counts as a change.
+Labels, the files' times and read-only folders' contents aren't
+compared. Z: and X:, which the machine makes itself, aren't listed.
 
 #### Loading a state in another run
 
@@ -997,10 +1005,56 @@ loads the state only onto a copy holding what C: held at the save. The
 reply and the journal's `state_loaded` entry have `folders`, the folders
 taken; the reply's header keeps the folders the state records. A drive
 the state hasn't as a folder drive (none, or one of disk images or with
-an overlay), a path that isn't an existing folder, and a drive named twice
-(`"C"` and `"c"`) are refused with 400 and nothing is loaded, as is a save
-with `folders`. The folder is compared by its canonical path, as a
-mounted drive's is, so a symbolic link to the copy matches it.
+an overlay the state keeps no copy of), a path that isn't an existing
+folder, and a drive named twice (`"C"` and `"c"`) are refused with 400
+and nothing is loaded, as is a save with `folders`. The folder is
+compared by its canonical path, as a mounted drive's is, so a symbolic
+link to the copy matches it. On a drive with an overlay, `folders` names
+the folder below it, and `overlays` (below) where its overlay goes.
+
+#### Overlays
+
+A save through the debug server copies the overlay folder of each
+writable folder drive mounted with `-overlay` (or `"overlay"` on `PUT
+/api/drive`) beside the state, as `a.C.overlay` for `a.state`, with the
+files' modification times and read-only attributes. The header records
+the copy's files, each one's path, size and SHA-256 (`overlay_files`,
+counted in the reply's `overlay_files_recorded`). The state then stands
+alone: copy `a.state` together with `a.C.overlay`, and the folder that
+was the overlay at the save can change or go. A copy of 64 MB or more is
+noted in the log. A save is refused, before anything is written, when a
+copy beside the state would hold a drive's overlay folder, or the state
+is in an overlay folder that it copies. The window's slots (Ctrl+F keys)
+keep a copy only of an overlay that a load put in a new folder of its
+run (below), which goes when the emulator quits: a game's slot loads
+into the game's own overlay folder, with the player's saves.
+
+A load checks the copy against the record, and puts it in the folder
+that `"overlays"` names for the drive, by letter, as an absolute path:
+
+```sh
+curl -s $J -XPOST -d '{"path":"/work/a.state","strict_match":true,"check_files":true,"folders":{"C":"/runs/2/c"},"overlays":{"C":"/runs/2/up"}}' $H/api/state/load
+```
+
+The folder is made if it isn't there, and filled if it is empty. One
+that holds the same files as the copy is taken as it is; one that holds
+other files is refused, and nothing in it is written. So is a folder
+that holds a copy beside the state or is in one, and one that another
+drive's overlay goes to. Without `overlays`, the load puts the copy in a
+new folder of its own run (`rust-dos-overlays-PID` in the system's
+temporary folder, which goes when the emulator quits). It never writes
+in the folder the state records, which stays only a record. Either way
+the drive is mounted again with that folder as its overlay, the reply
+and the journal's `state_loaded` entry have `overlays` with the folder
+each drive's overlay went to, and the overlay's path isn't compared with
+the running machine's. A copy that isn't beside the state, or that
+changed since the save, is refused with 400 and nothing is loaded; the
+error names the folder.
+
+A state without a copy (saved by an older rust-dos, or a slot) mounts the
+overlay folder it records, as before. `overlays` on such a load takes
+the folder it names as the drive's overlay as it is, which must be an
+existing folder.
 
 #### Replies
 
@@ -1008,7 +1062,8 @@ A save replies `{"saved": path, "format", "emulator", "header"}` and a load
 `{"loaded": path, "format", "emulator", "header"}`, with `differences`
 after a plain load that found some, `debugger_reset` after a strict-match
 load, `unchecked` after a `check_files` load of a state without a
-record of the files, and `folders` after a load that took some.
+record of the files, `folders` after a load that took some, and
+`overlays` after a load that put a drive's overlay in another folder.
 
 - `format`: the version of the file's layout.
 - `emulator`: the version of the running rust-dos.
@@ -1029,7 +1084,9 @@ record of the files, and `folders` after a load that took some.
     `files_recorded`, the number of files and folders recorded (the list
     itself stays in the file), a writable image `sha256`, and a writable
     image's delta file `overlay_sha256` (`none` before the first write
-    made the file).
+    made the file). A folder drive whose overlay the state keeps a copy
+    of has `overlay_files_recorded`, the number of the copy's files and
+    folders.
   - `deterministic`: the start time of the mode's clock, only in a state
     saved with `--deterministic`.
 - `differences`: a sentence for each setting, drive, image or file that
@@ -1049,7 +1106,9 @@ Errors:
 - **400** `{"error", "loaded":false, "unchanged":true}`: the load failed (no
   such file, which reads `empty`, a file that isn't a state, a drive of
   the state that can't be mounted, a `folders` drive the state hasn't as
-  a folder drive or a `folders` path that isn't a folder,
+  a folder drive or a `folders` path that isn't a folder, an `overlays`
+  drive without an overlay, a copy of an overlay that is gone or
+  changed, an `overlays` folder that holds other files,
   RetroAchievements hardcore mode) and the machine, its
   settings and its hardware are as they were. A save that can't write its
   file, and a body without `path`, get a 400 with only `error`.

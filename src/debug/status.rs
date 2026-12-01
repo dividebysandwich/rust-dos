@@ -850,7 +850,7 @@ pub(super) fn drives_json(cpu: &Cpu) -> Value {
         .all_drives()
         .into_iter()
         .map(|info| {
-            let entry = json!({
+            let mut entry = json!({
                 "type": info.kind.name(),
                 "path": info.root.as_ref().or(info.image.as_ref()).map(|p| display_host_path(p)),
                 "image": info.image.is_some(),
@@ -860,6 +860,11 @@ pub(super) fn drives_json(cpu: &Cpu) -> Value {
                 "read_only": info.read_only,
                 "current_dir": info.current_dir,
             });
+            // Where the drive's changes go: an overlay folder, or an
+            // image's delta file.
+            if let Some(overlay) = &info.overlay {
+                entry["overlay"] = display_host_path(overlay).into();
+            }
             (crate::disk::drive_key(info.drive), entry)
         })
         .collect();
