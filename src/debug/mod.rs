@@ -405,6 +405,8 @@ pub enum Cmd {
         label: Option<String>,
         read_only: bool,
         images: Vec<String>,
+        /// The folder for the drive's changes (`-overlay DIR`).
+        overlay: Option<String>,
     },
     Unmount { drive: String },
     SwapImages,
@@ -419,9 +421,17 @@ pub enum Cmd {
     /// A `check_files` save records the files on the writable drives,
     /// and a `check_files` load compares them (savestate/media.rs).
     /// A load's `folders` takes the state's folder drives it names (by
-    /// number, 2 for C:) as mounted from those host folders instead.
+    /// number, 2 for C:) as mounted from those host folders instead, and
+    /// its `overlays` puts their overlays in those folders
+    /// (savestate/overlays.rs).
     SaveState { path: String, strict_match: bool, check_files: bool },
-    LoadState { path: String, strict_match: bool, check_files: bool, folders: Vec<(u8, String)> },
+    LoadState {
+        path: String,
+        strict_match: bool,
+        check_files: bool,
+        folders: Vec<(u8, String)>,
+        overlays: Vec<(u8, String)>,
+    },
     /// Change the CPU speed (`cycles`) as the settings window does, which
     /// the front end does (`next_speed_request`).
     Speed { cycles: String },
@@ -452,6 +462,9 @@ pub struct StateRequest {
     /// A load's folder drives to take as mounted from other host folders
     /// (see `Cmd::LoadState`).
     pub folders: Vec<(u8, PathBuf)>,
+    /// A load's drives whose overlays go in these folders (see
+    /// `Cmd::LoadState`).
+    pub overlays: Vec<(u8, PathBuf)>,
     ctx: Ctx,
     if_state: Option<u64>,
     reply: oneshot::Sender<Answer>,

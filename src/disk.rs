@@ -996,6 +996,9 @@ pub struct DiskController {
     /// The folder drives the state being loaded takes as mounted from other
     /// host folders, by drive number (a debug server load's `folders`).
     pub folders_from_state: Vec<(u8, PathBuf)>,
+    /// The overlay folders of the drives the state being loaded mounts
+    /// with other ones, by drive number (savestate/overlays.rs).
+    pub overlays_from_state: Vec<(u8, PathBuf)>,
     /// The disks made of shared host directories that a state being loaded
     /// has, with their manifests, for once the drives are mounted as it
     /// has them (`restore_shared`).
@@ -1068,6 +1071,7 @@ impl DiskController {
             reverts: Vec::new(),
             copies_from: None,
             folders_from_state: Vec::new(),
+            overlays_from_state: Vec::new(),
             shared_from_state: None,
             notes: Vec::new(),
             media: Cell::new(None),

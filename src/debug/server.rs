@@ -1251,6 +1251,10 @@ struct MountBody {
     /// through.
     #[serde(default)]
     images: Vec<String>,
+    /// The folder for the drive's changes (`-overlay DIR`), an absolute
+    /// path.
+    #[serde(default)]
+    overlay: Option<String>,
 }
 
 async fn swap_images(State(s): State<AppState>) -> ApiResult {
@@ -1272,6 +1276,7 @@ async fn mount(State(s): State<AppState>, Path(letter): Path<String>, body: Byte
         label: b.label,
         read_only: b.read_only,
         images: b.images,
+        overlay: b.overlay,
     };
     s.call_files(cmd, "mount", Kind::DriveMounted).await
 }
@@ -1297,22 +1302,27 @@ struct StateBody {
     /// mounted from these host folders instead of the ones it records.
     #[serde(default)]
     folders: Map<String, Value>,
+    /// A load only: drives of the state, by letter, whose overlays go in
+    /// these host folders (savestate/overlays.rs).
+    #[serde(default)]
+    overlays: Map<String, Value>,
 }
 
-/// A load's `folders`: each drive letter's number and its absolute host folder.
-fn state_folders(folders: Map<String, Value>) -> Result<Vec<(u8, String)>, ApiError> {
+/// A load's `folders` or `overlays` (`field`): each drive letter's number
+/// and its absolute host folder.
+fn state_folders(field: &str, folders: Map<String, Value>) -> Result<Vec<(u8, String)>, ApiError> {
     let mut out: Vec<(u8, String)> = Vec::new();
     for (letter, folder) in folders {
         let Some(drive) = crate::mount::parse_drive_letter(&letter) else {
-            return Err(bad(format!("folders: '{}' isn't a drive letter", letter)));
+            return Err(bad(format!("{}: '{}' isn't a drive letter", field, letter)));
         };
         // "C" and "c" would name one drive twice.
         if out.iter().any(|(d, _)| *d == drive) {
-            return Err(bad(format!("folders: drive {} is named twice", letter.to_ascii_uppercase())));
+            return Err(bad(format!("{}: drive {} is named twice", field, letter.to_ascii_uppercase())));
         }
-        let folder = folder.as_str().ok_or_else(|| bad(format!("folders.{}: a host folder's path", letter)))?;
+        let folder = folder.as_str().ok_or_else(|| bad(format!("{}.{}: a host folder's path", field, letter)))?;
         if !std::path::Path::new(folder).is_absolute() {
-            return Err(bad(format!("folders.{}: '{}' isn't an absolute path", letter, folder)));
+            return Err(bad(format!("{}.{}: '{}' isn't an absolute path", field, letter, folder)));
         }
         out.push((drive, folder.to_string()));
     }
@@ -1324,6 +1334,7 @@ async fn state_file(State(s): State<AppState>, Path(action): Path<String>, body:
     let (path, strict_match, check_files) = (b.path, b.strict_match, b.check_files);
     match action.as_str() {
         "save" if !b.folders.is_empty() => Err(bad("folders is for a load: a save records the folders as they are")),
+        "save" if !b.overlays.is_empty() => Err(bad("overlays is for a load: a save copies the overlays beside the state")),
         "save" => {
             let cmd = Cmd::SaveState {
                 path,
@@ -1333,12 +1344,14 @@ async fn state_file(State(s): State<AppState>, Path(action): Path<String>, body:
             s.call_files(cmd, "save", Kind::StateSaved).await
         }
         "load" => {
-            let folders = state_folders(b.folders)?;
+            let folders = state_folders("folders", b.folders)?;
+            let overlays = state_folders("overlays", b.overlays)?;
             let cmd = Cmd::LoadState {
                 path,
                 strict_match,
                 check_files,
                 folders,
+                overlays,
             };
             s.call_files(cmd, "load", Kind::StateLoaded).await
         }
@@ -2495,6 +2508,8 @@ DRIVES
                    .bin); an image's type is found from the image unless
                    given.
                    "images":["disk2.img",...] adds images to step through.
+                   "overlay":"/abs/up" leaves the folder or image as it
+                   is: the drive's changes go to /abs/up (-overlay DIR).
                    Replacing closes that drive's open files; with no options
                    a remount keeps the drive's type and label.
   POST   /api/drive/swap                           next image in every drive
@@ -2554,6 +2569,16 @@ SAVE STATES
                    in /abs/copy too, and the load leaves C: mounted from
                    it. 400 for a drive the state hasn't as a folder,
                    a path that isn't a folder, or a drive named twice.
+                   A save copies each folder drive's overlay folder
+                   beside the state (a.C.overlay for a.state): copy them
+                   together. A load puts the copy in a new folder of its
+                   own run, never in the folder the state records, or
+                   with "overlays":{"C":"/abs/up"} in /abs/up, which is
+                   made if it isn't there and must be empty or hold the
+                   same files. "overlays" in the reply says where each
+                   went. 400 for a copy that is gone or changed since the
+                   save, or a folder that holds other files. With a state
+                   that has no copy, "overlays" takes /abs/up as it is.
 
 SPEED
   POST   /api/speed {"cycles":"auto"}   the CPU speed, as `cycles` takes it

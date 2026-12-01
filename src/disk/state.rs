@@ -63,6 +63,7 @@ impl DiskController {
             reverts: _,
             copies_from: _,
             folders_from_state: _,
+            overlays_from_state: _,
             shared_from_state: _,
             // In a section of their own, before this one (bus/state.rs).
             host_aliases: _,
@@ -156,10 +157,11 @@ impl DiskController {
         // Taken by this load alone: a failed load's roll back to the
         // machine from before mounts its drives where they were.
         let folders = std::mem::take(&mut self.folders_from_state);
+        let overlays = std::mem::take(&mut self.overlays_from_state);
         let mut current = 0u8;
         current.load(r)?;
         for drive in 0..LASTDRIVE {
-            self.load_drive(drive, &folders, r)?;
+            self.load_drive(drive, &folders, &overlays, r)?;
         }
         self.current_drive = if self.is_mounted(current) { current } else { DRIVE_C };
         self.restore_shared().map_err(StateError::Mismatch)?;
@@ -228,7 +230,7 @@ impl DiskController {
                     self.unmount(drive).map_err(StateError::Mismatch)?;
                 }
             } else {
-                self.load_drive(drive, &[], r)?;
+                self.load_drive(drive, &[], &[], r)?;
             }
         }
         if !r.is_empty() {
@@ -239,8 +241,15 @@ impl DiskController {
 
     /// Mount `drive` as the state has it, where it differs, with the disk
     /// of its list in it that the state has. A folder drive that `folders`
-    /// names is mounted from the host folder it gives.
-    fn load_drive(&mut self, drive: u8, folders: &[(u8, PathBuf)], r: &mut Reader) -> Result<()> {
+    /// names is mounted from the host folder it gives, and one that
+    /// `overlays` names with that overlay folder.
+    fn load_drive(
+        &mut self,
+        drive: u8,
+        folders: &[(u8, PathBuf)],
+        overlays: &[(u8, PathBuf)],
+        r: &mut Reader,
+    ) -> Result<()> {
         let name = drive_name(drive);
         let mut present = false;
         present.load(r)?;
@@ -267,6 +276,12 @@ impl DiskController {
         // A folder drive the load takes from another folder is mounted from it.
         if let (Some(text), Some((_, folder))) = (&mount, folders.iter().find(|(d, _)| *d == drive)) {
             let spec = MountSpec { path: folder.clone(), ..spec_of(text)? };
+            mount = Some(state_value(&spec));
+        }
+        // An overlay the load puts elsewhere (savestate/overlays.rs).
+        if let (Some(text), Some((_, overlay))) = (&mount, overlays.iter().find(|(d, _)| *d == drive)) {
+            let mut spec = spec_of(text)?;
+            spec.opts.overlay = Some(overlay.clone());
             mount = Some(state_value(&spec));
         }
         // A booted system's disk image comes back from what the state file

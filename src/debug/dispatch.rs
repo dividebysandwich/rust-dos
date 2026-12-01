@@ -43,14 +43,17 @@ impl DebugHub {
             }
             Cmd::SaveState { path, strict_match, check_files } => {
                 let path = PathBuf::from(path);
-                let folders = Vec::new();
-                self.state_requests.push(StateRequest { load: false, path, strict_match, check_files, folders, ctx, if_state, reply: tx });
+                let (folders, overlays) = (Vec::new(), Vec::new());
+                let request = StateRequest { load: false, path, strict_match, check_files, folders, overlays, ctx, if_state, reply: tx };
+                self.state_requests.push(request);
                 return;
             }
-            Cmd::LoadState { path, strict_match, check_files, folders } => {
+            Cmd::LoadState { path, strict_match, check_files, folders, overlays } => {
                 let path = PathBuf::from(path);
-                let folders = folders.into_iter().map(|(drive, folder)| (drive, PathBuf::from(folder))).collect();
-                self.state_requests.push(StateRequest { load: true, path, strict_match, check_files, folders, ctx, if_state, reply: tx });
+                let paths = |list: Vec<(u8, String)>| list.into_iter().map(|(drive, folder)| (drive, PathBuf::from(folder))).collect();
+                let (folders, overlays) = (paths(folders), paths(overlays));
+                let request = StateRequest { load: true, path, strict_match, check_files, folders, overlays, ctx, if_state, reply: tx };
+                self.state_requests.push(request);
                 return;
             }
             Cmd::Speed { cycles } => {
@@ -609,8 +612,8 @@ impl DebugHub {
                 self.record(cpu, Kind::ImagesSwapped, json!({"messages": messages}));
                 Reply::Json(json!({"messages": messages, "drives": drives_json(cpu)}))
             }
-            Cmd::Mount { drive, path, kind, label, read_only, images } => {
-                match mount_drive(cpu, &drive, &path, kind.as_deref(), label, read_only, images) {
+            Cmd::Mount { drive, path, kind, label, read_only, images, overlay } => {
+                match mount_drive(cpu, &drive, &path, kind.as_deref(), label, read_only, images, overlay) {
                     Ok(root) => {
                         cpu.bus.log_string(&format!(
                             "[DEBUG] Drive {} mounted to {}",
@@ -720,6 +723,7 @@ fn mount_drive(
     label: Option<String>,
     read_only: bool,
     images: Vec<String>,
+    overlay: Option<String>,
 ) -> Result<PathBuf, String> {
     let drive =
         parse_drive_name(drive).ok_or_else(|| format!("invalid drive letter '{}'", drive))?;
@@ -745,5 +749,6 @@ fn mount_drive(
         },
     };
     opts.more_images = images.into_iter().map(PathBuf::from).collect();
+    opts.overlay = overlay.map(PathBuf::from);
     cpu.bus.mount_drive(drive, &path, opts, true)
 }

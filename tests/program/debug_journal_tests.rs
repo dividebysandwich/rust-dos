@@ -599,7 +599,8 @@ fn a_state_carries_its_overlay_and_a_load_puts_it_where_it_says() {
     let mount = json!({"path": lower, "overlay": upper.display().to_string()});
     let (status, drives) = http(addr, "PUT", "/api/drive/C", &[], Some(mount));
     assert_eq!(status, 200, "{}", drives);
-    assert_eq!(drives["drives"]["C"]["overlay"].as_str(), Some(shown(&upper).as_str()), "{}", drives);
+    let upper_text = upper.display().to_string();
+    assert_eq!(drives["drives"]["C"]["overlay"].as_str(), Some(upper_text.as_str()), "{}", drives);
     let save = json!({"path": state, "strict_match": true, "check_files": true});
     let (status, saved) = http(addr, "POST", "/api/state/save", &[], Some(save));
     assert_eq!(status, 200, "{}", saved);
@@ -653,7 +654,7 @@ fn a_state_carries_its_overlay_and_a_load_puts_it_where_it_says() {
     assert!(!upper.exists(), "the overlay folder the state records isn't made again");
     let drives = http(addr, "GET", "/api/drive", &[], None).1;
     assert_eq!(drives["drives"]["C"]["path"].as_str(), Some(shown(&second.join("c")).as_str()), "{}", drives);
-    assert_eq!(drives["drives"]["C"]["overlay"].as_str(), Some(shown(&target).as_str()), "{}", drives);
+    assert_eq!(drives["drives"]["C"]["overlay"].as_str(), Some(target_text.as_str()), "{}", drives);
     let entries = http(addr, "GET", "/api/journal?after=0&type=state_loaded", &[], None).1;
     assert_eq!(entries["entries"][0]["overlays"], json!({"C": target_text}), "{}", entries);
 
@@ -691,6 +692,6 @@ fn a_state_carries_its_overlay_and_a_load_puts_it_where_it_says() {
     assert_eq!(status, 200, "{}", loaded);
     assert!(loaded.get("overlays").is_none(), "{}", loaded);
     let drives = http(addr, "GET", "/api/drive", &[], None).1;
-    assert_eq!(drives["drives"]["C"]["overlay"].as_str(), Some(shown(&upper).as_str()), "{}", drives);
+    assert_eq!(drives["drives"]["C"]["overlay"].as_str(), Some(upper_text.as_str()), "{}", drives);
     assert_eq!(post("/api/control/quit", json!({})).0, 200);
 }
