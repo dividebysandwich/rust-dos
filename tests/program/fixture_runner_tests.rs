@@ -50,8 +50,9 @@ const PLAN: &str = r#"{
 }
 "#;
 
-/// Like PLAN, with the key sent 300 ms after the program sets its video
-/// mode. `{STOP}` is the second stop: after that wait, or at a time.
+/// Like PLAN, with the key sent 300 ms after the program asks for one.
+/// `STOP` stands for the second stop's time: after that wait, or a fixed
+/// time.
 const PLAN_WAITS: &str = r#"{
  "cycles": 3000,
  "start_time": "1999-06-01 12:00:00",
@@ -64,7 +65,7 @@ const PLAN_WAITS: &str = r#"{
  },
  "stops": [
   {"ms": 1, "input": [
-   {"type": "wait_mode", "label": "mode", "timeout_ms": 5000},
+   {"type": "wait_poll", "device": "keyboard", "label": "key", "timeout_ms": 5000},
    {"type": "wait", "ms": 300},
    {"type": "key", "key": "enter"}]},
   {STOP, "shot": "after"},
@@ -243,13 +244,13 @@ fn a_stop_after_a_wait_is_the_stop_at_its_time() {
         return;
     };
     let (dir, _cleanup) = scene(&python, "fixture-waits");
-    let after = r#""after": {"wait": "mode", "ms": 700, "limit_ms": 5000}"#;
-    let waited = play_plan(&python, &dir, &PLAN_WAITS.replace("{STOP}", after), "waits");
+    let after = r#""after": {"wait": "key", "ms": 700, "limit_ms": 5000}"#;
+    let waited = play_plan(&python, &dir, &PLAN_WAITS.replace("STOP", after), "waits");
     let waits = waited["waits"].as_array().unwrap();
     assert_eq!(waits.len(), 1, "{waited}");
     assert_eq!(
         (&waits[0]["label"], &waits[0]["event"]),
-        (&"mode".into(), &"wait_mode".into())
+        (&"key".into(), &"wait_poll".into())
     );
     let met_ms = waits[0]["ns"].as_u64().unwrap() / 1_000_000;
     let stop = &waited["stops"][1];
@@ -257,12 +258,7 @@ fn a_stop_after_a_wait_is_the_stop_at_its_time() {
 
     // The same stop at a fixed time: the same machine and picture.
     let fixed = format!(r#""ms": {}"#, met_ms + 700);
-    let timed = play_plan(
-        &python,
-        &dir,
-        &PLAN_WAITS.replace("{STOP}", &fixed),
-        "timed",
-    );
+    let timed = play_plan(&python, &dir, &PLAN_WAITS.replace("STOP", &fixed), "timed");
     assert_eq!(timed["waits"], waited["waits"]);
     for number in 0..3 {
         let (a, b) = (&waited["stops"][number], &timed["stops"][number]);
