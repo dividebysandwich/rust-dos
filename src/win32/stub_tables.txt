@@ -3137,6 +3137,8 @@ ShellBrowser_Ok1
 ShellView_QueryInterface
 GetOpenFileName16
 GetSaveFileName16
+PrintDlgProc
+PrintDlg16
 
 DLL WSOCK32.DLL
 accept
