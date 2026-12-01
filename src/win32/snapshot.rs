@@ -422,6 +422,9 @@ pub struct DirectDrawInfo {
     /// their vertices, those it refused, and the processor's by reason
     /// (`opengl32::tnl::Why`).
     pub gl_draws: Vec<(&'static str, u64)>,
+    /// OpenGL's calls that came through the queue of OPENGL32's code
+    /// rather than a trap each (`opengl32::queue`).
+    pub gl_queued: u64,
     pub surfaces: Vec<SurfaceInfo>,
 }
 

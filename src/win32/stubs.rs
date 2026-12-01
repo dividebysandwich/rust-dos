@@ -57,7 +57,7 @@ pub struct Fixup {
 
 impl Conv {
     /// The code of a function given as code, and its fixups.
-    fn code(self) -> Option<(&'static [u8], &'static [Fixup])> {
+    pub fn code(self) -> Option<(&'static [u8], &'static [Fixup])> {
         match self {
             Conv::Code(code) => Some((code, &[])),
             Conv::CodeVars(code, fixups) => Some((code, fixups)),
@@ -303,6 +303,15 @@ pub fn function_name(id: u16) -> Option<String> {
 /// The address of the stub of function `api` of the DLL `dll`.
 pub fn stub_address(dll: usize, api: usize) -> u32 {
     DLLS[dll].base + CODE_RVA + api as u32 * STUB
+}
+
+/// The address of the code of function `api` of the DLL `dll`, where its
+/// stub jumps, or None for a function that isn't given as code.
+pub fn code_address(dll: usize, api: usize) -> Option<u32> {
+    let d = DLLS[dll];
+    functions_as_code(d)
+        .find(|&(i, _, _)| i == api)
+        .map(|(_, offset, _)| d.base + CODE_RVA + offset)
 }
 
 /// Variables start at multiples of this in the data section.
@@ -575,7 +584,9 @@ pub fn call(cpu: &mut Cpu, id: u16) {
         // OpenGL's calls go by its display lists, which record them
         // while one is being compiled.
         let _profile = crate::profile::zone(crate::profile::Zone::OpenGlCall);
-        super::opengl32::call(cpu, (id & 0x3FF) as usize, api, args)
+        let result = super::opengl32::call(cpu, (id & 0x3FF) as usize, api, args);
+        super::opengl32::queue::after_call(cpu);
+        result
     } else {
         (api.handler)(cpu, args)
     };

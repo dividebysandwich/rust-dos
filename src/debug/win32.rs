@@ -193,6 +193,7 @@ pub fn ddraw_json(cpu: &Cpu) -> Value {
             .iter()
             .map(|&(name, n)| (name.to_string(), json!(n)))
             .collect::<Map<String, Value>>(),
+        "gl_queued": d.gl_queued,
         "surfaces": d.surfaces.iter().map(surface_json).collect::<Vec<_>>(),
     })
 }

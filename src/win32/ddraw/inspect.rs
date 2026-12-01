@@ -32,6 +32,7 @@ pub fn info(cpu: &Cpu) -> DirectDrawInfo {
             .into_iter()
             .zip(s.hal_toadforce.gl_draws)
             .collect(),
+        gl_queued: crate::win32::opengl32::queued_calls(cpu),
         surfaces,
     }
 }

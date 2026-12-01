@@ -86,6 +86,7 @@ mod light;
 mod lists;
 mod matrix;
 mod pname;
+pub mod queue;
 mod raster;
 mod shade;
 mod state;
@@ -109,7 +110,11 @@ pub static DLL: Dll = Dll {
     name: "OPENGL32.DLL",
     base: 0xBF74_0000,
     apis: exports::APIS,
-    vars: &[],
+    vars: &[super::stubs::Var {
+        name: "Queue",
+        ordinal: 0,
+        size: queue::SIZE,
+    }],
     init: None,
     term: None,
     vtables: &[],
@@ -397,10 +402,19 @@ pub struct State {
     /// The same for GLU32.DLL (glu32/), which works on OPENGL32's
     /// contexts.
     pub glu_logged: Vec<u16>,
+    /// What is known of the processes' queues of calls (`queue`).
+    pub queues: queue::Queues,
 }
 
 pub fn state(cpu: &mut Cpu) -> &mut State {
     &mut cpu.bus.win32.opengl32
+}
+
+/// OpenGL's calls run from the processes' queues (`queue`) since the
+/// Windows session started or a state was loaded, which starts the
+/// count again at 0.
+pub fn queued_calls(cpu: &Cpu) -> u64 {
+    cpu.bus.win32.opengl32.queues.drained
 }
 
 /// The DirectDraw surfaces of every texture's levels: what the driver
@@ -749,7 +763,7 @@ crate::state_fields!(State {
     formats,
     waiting,
     lists
-} skip { logged, glu_logged });
+} skip { logged, glu_logged, queues });
 
 /// Whether the draws that wait (`draw::Waiting`) may go on waiting
 /// through a call of the built-in function `id`: the function reads
