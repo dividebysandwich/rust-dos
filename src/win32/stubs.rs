@@ -208,6 +208,7 @@ pub static DLLS: &[&Dll] = &[
     &super::d3drm::DLL,
     &super::riched32::DLL,
     &super::olesvr32::DLL,
+    &super::olecli32::DLL,
 ];
 
 /// Bytes each function's stub takes.
@@ -708,7 +709,15 @@ mod tests {
         "D3DRM.DLL",
         "RICHED32.DLL",
         "OLESVR32.DLL",
+        "OLECLI32.DLL",
     ];
+
+    /// A DLL's ids (`id`) end below the stubs of missing functions: a
+    /// DLL past that would trap as one of them.
+    #[test]
+    fn dll_ids_end_below_the_missing_functions() {
+        assert!(DLLS.len() << 10 <= super::super::FIRST_MISSING as usize);
+    }
 
     #[test]
     fn dlls_are_only_appended() {

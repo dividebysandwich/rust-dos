@@ -3,19 +3,19 @@
 //! through DDE. QuickTime 2.1's QTOLE32.DLL, which its 32-bit movie
 //! player loads, registers a server as it starts (#2430).
 //!
-//! This part has what a server does on its own: registering, blocking and
-//! unblocking, and revoking, with the Release callbacks revoking makes.
-//! The results are the ones a probe of ours measured on Windows 98 SE
-//! (tests/win32/win32_olesvr_tests.rs lists them); the rest follows the
-//! Windows 3.1 Programmer's Reference. No client can reach a server yet:
-//! the DDE side comes next, with OLECLI32's client side (#2643). So a
-//! request never waits while the server is blocked, and OleUnblockServer
-//! always writes FALSE to its flag. OleRevokeObject, which cuts a
-//! client's link to an object, isn't written.
+//! This file has what a server does on its own: registering, blocking
+//! and unblocking, and revoking, with the Release callbacks revoking
+//! makes. The results are the ones a probe of ours measured on Windows 98
+//! SE (tests/win32/win32_olesvr_tests.rs lists them); the rest follows
+//! the Windows 3.1 Programmer's Reference. `dde` has the conversation
+//! with the clients, which OLECLI32 starts (#2643). OleRevokeObject,
+//! which cuts a client's link to an object, isn't written.
 //!
 //! The handles are numbers of the process's own: Windows gives pointers,
 //! and faults on one that isn't a handle, where these functions give
 //! OLE_ERROR_HANDLE.
+
+mod dde;
 
 use super::call::{self, Call};
 use super::stubs::{Api, Conv, Dll, Handler};
@@ -54,9 +54,13 @@ static APIS: &[Api] = &[
     stdcall("OleRevokeServerDoc", 7, 1, revoke_server_doc),
     stdcall("OleRenameServerDoc", 8, 2, rename_server_doc),
     stdcall("OleRevertServerDoc", 9, 1, document_ok),
-    stdcall("OleSavedServerDoc", 10, 1, document_ok),
+    stdcall("OleSavedServerDoc", 10, 1, saved_server_doc),
     stdcall("OleRevokeObject", 11, 1, revoke_object),
     stdcall("OleQueryServerVersion", 12, 0, query_server_version),
+    // The library's own, which it doesn't export.
+    stdcall("SrvrWndProc", 0, 4, dde::server_proc),
+    stdcall("DocWndProc", 0, 4, dde::document_proc),
+    stdcall("SrvrClientCallBack", 0, 3, dde::client_callback),
 ];
 
 super::not_written_handlers! {
@@ -64,12 +68,12 @@ super::not_written_handlers! {
     revoke_object: "OleRevokeObject" => OLE_ERROR_GENERIC,
 }
 
-const OLE_OK: u32 = 0;
-const OLE_ERROR_HANDLE: u32 = 18;
-const OLE_ERROR_GENERIC: u32 = 19;
-const OLE_ERROR_CLASS: u32 = 20;
-const OLE_ERROR_ADDRESS: u32 = 16;
+use super::ole1::{
+    OLE_ERROR_ADDRESS, OLE_ERROR_CLASS, OLE_ERROR_GENERIC, OLE_ERROR_HANDLE, OLE_OK,
+};
 const OLE_ERROR_SERVER_BLOCKED: u32 = 47;
+
+pub(in crate::win32) use dde::step;
 
 /// The place of Release in a server's and a document's table of
 /// callbacks (OLESERVERVTBL and OLESERVERDOCVTBL): the sixth in both.
@@ -99,12 +103,14 @@ pub struct Document {
     name: String,
 }
 
-/// A process's servers and documents, and the last handle it gave.
+/// A process's servers and documents, the last handle it gave, and its
+/// conversations with clients.
 #[derive(Clone, Debug, Default)]
 pub struct Servers {
     servers: Vec<Server>,
     documents: Vec<Document>,
     last: u32,
+    dde: dde::Saved,
 }
 
 crate::state_fields!(Server {
@@ -122,7 +128,8 @@ crate::state_fields!(Document {
 crate::state_fields!(Servers {
     servers,
     documents,
-    last
+    last,
+    dde
 });
 
 impl Servers {
@@ -148,25 +155,7 @@ fn servers(cpu: &mut Cpu) -> &mut Servers {
     &mut super::process(cpu).olesvr
 }
 
-/// The program's text at `at`: None if it can't be read.
-fn string_at(cpu: &mut Cpu, at: u32) -> Option<String> {
-    let bytes = cpu.bus.guest_read_asciiz(at, 0x1_0000);
-    if cpu.bus.guest_faulted() {
-        cpu.bus.guest_fault = None;
-        return None;
-    }
-    Some(crate::dosstr::from_bytes(&bytes))
-}
-
-/// Writes `value` to the program's `at`: false if it can't be written.
-fn write(cpu: &mut Cpu, at: u32, value: u32) -> bool {
-    if at == 0 || !cpu.bus.guest_probe(at, 4, true) {
-        cpu.bus.guest_fault = None;
-        return false;
-    }
-    cpu.bus.guest_write_32(at, value);
-    true
-}
+use super::ole1::{string_at, write};
 
 /// WEP(type): the DLL's exit procedure, which has nothing to do: TRUE.
 fn wep(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -208,6 +197,7 @@ fn register_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         class,
         blocked: false,
     });
+    dde::server_registered(cpu, handle);
     Some(OLE_OK)
 }
 
@@ -224,11 +214,11 @@ fn block_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(OLE_OK)
 }
 
-/// OleUnblockServer(server, request): handles a request that waited while
-/// the server was blocked, and writes whether more wait. No request can
-/// wait yet (see the module's notes), so it unblocks the server and writes
-/// FALSE, as Windows does with none waiting (measured, blocked or not).
-/// Handle 0 leaves the flag alone. A flag that can't be written gives
+/// OleUnblockServer(server, request): unblocks the server, hands the
+/// first message that waited while it was blocked to its window, and
+/// writes whether more wait. The others wait until it is called again.
+/// With none waiting it writes FALSE (measured, blocked or not). Handle
+/// 0 leaves the flag alone. A flag that can't be written gives
 /// OLE_ERROR_ADDRESS and leaves the server as it was.
 fn unblock_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if servers(cpu).server(args[0]).is_none() {
@@ -240,7 +230,13 @@ fn unblock_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(server) = servers(cpu).server(args[0]) {
         server.blocked = false;
     }
-    Some(OLE_OK)
+    match dde::next_held(cpu, args[0]) {
+        Some((message, more)) => {
+            write(cpu, args[1], u32::from(more));
+            dde::replay(cpu, message)
+        }
+        None => Some(OLE_OK),
+    }
 }
 
 /// OleRegisterServerDoc(server, name, document, handle): registers the
@@ -266,6 +262,7 @@ fn register_server_doc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         object: document,
         name,
     });
+    dde::document_registered(cpu, server, handle);
     Some(OLE_OK)
 }
 
@@ -284,9 +281,18 @@ fn rename_server_doc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(OLE_OK)
 }
 
-/// OleSavedServerDoc and OleRevertServerDoc(document): tell the
-/// document's clients that it was saved or went back to its saved state.
-/// With no client, there is no one to tell: OLE_OK (measured).
+/// OleSavedServerDoc(document): the data its clients advised on "/Save"
+/// goes to them. With no client, there is no one to tell: OLE_OK
+/// (measured).
+fn saved_server_doc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if servers(cpu).document(args[0]).is_none() {
+        return Some(OLE_ERROR_HANDLE);
+    }
+    dde::send(cpu, args[0], super::ole1::Event::Save, "", OLE_OK)
+}
+
+/// OleRevertServerDoc(document): the document went back to its saved
+/// state, which its clients have: OLE_OK (measured with none).
 fn document_ok(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if servers(cpu).document(args[0]).is_none() {
         return Some(OLE_ERROR_HANDLE);
@@ -294,27 +300,32 @@ fn document_ok(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(OLE_OK)
 }
 
-/// OleRevokeServerDoc(document): the document goes, and the library
-/// calls its Release and then its server's, before it returns OLE_OK
-/// (measured, with the server still registered).
+/// OleRevokeServerDoc(document): the document goes. With no client,
+/// the library calls its Release and then its server's, once the server
+/// has no other document and no conversation, before it returns OLE_OK
+/// (measured, with the server still registered). With clients, `dde`
+/// ends the conversations first.
 fn revoke_server_doc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let servers = servers(cpu);
-    let Some(i) = servers
+    if servers(cpu).document(args[0]).is_some() && dde::has_conversation(cpu, args[0]) {
+        return dde::revoke(cpu, args[0]);
+    }
+    let list = servers(cpu);
+    let Some(i) = list
         .documents
         .iter()
         .position(|d| d.handle == args[0] && args[0] != 0)
     else {
         return Some(OLE_ERROR_HANDLE);
     };
-    let document = servers.documents.remove(i);
-    let server = servers
-        .servers
-        .iter()
-        .find(|s| s.handle == document.server)
-        .map(|s| s.object);
-    let mut objects = vec![document.object];
-    objects.extend(server);
-    release(cpu, objects)
+    let document = list.documents.remove(i);
+    let mut objects = dde::objects_gone(cpu, document.handle);
+    objects.push((document.object, dde::RELEASE));
+    if dde::idle(cpu, document.server)
+        && let Some(server) = servers(cpu).server(document.server)
+    {
+        objects.push((server.object, dde::RELEASE));
+    }
+    dde::release(cpu, &objects, OLE_OK)
 }
 
 /// OleRevokeServer(server): the server goes, with its documents. The
@@ -330,32 +341,27 @@ fn revoke_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(OLE_ERROR_HANDLE);
     };
     let server = servers.servers.remove(i);
-    let mut objects = Vec::new();
+    let mut documents = Vec::new();
     servers.documents.retain(|d| {
         let its = d.server == server.handle;
         if its {
-            objects.push(d.object);
+            documents.push((d.handle, d.object));
         }
         !its
     });
-    objects.push(server.object);
-    release(cpu, objects)
-}
-
-/// Calls the Release of each of `objects` in turn (a server's or a
-/// document's: the place in their tables is the same), then returns
-/// OLE_OK: no value now (None) while they run.
-fn release(cpu: &mut Cpu, objects: Vec<u32>) -> Option<u32> {
-    let resume = call::here(cpu);
-    if call_next(cpu, resume, objects) {
-        None
-    } else {
-        Some(OLE_OK)
+    let mut objects = Vec::new();
+    for (handle, object) in documents {
+        objects.extend(dde::objects_gone(cpu, handle));
+        objects.push((object, dde::RELEASE));
     }
+    dde::server_gone(cpu, server.handle);
+    objects.push((server.object, dde::RELEASE));
+    dde::release(cpu, &objects, OLE_OK)
 }
 
 /// Calls the Release of the first of `objects`, and keeps the others for
-/// when it returns: false when none is left to call. An object whose
+/// when it returns (for states saved while a revoke ran, before `dde`'s
+/// task did this): false when none is left to call. An object whose
 /// table or Release can't be read, or is 0, is passed over, where
 /// Windows would fault. A thread whose stack isn't there ends the
 /// program, as a DLL's entry point's call does (kernel32/module.rs).

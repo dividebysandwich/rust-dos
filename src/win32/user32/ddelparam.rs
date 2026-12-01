@@ -26,6 +26,13 @@
 //! process: this difference is on purpose. An ACK that answers no
 //! EXECUTE gives its 16-bit value.
 //!
+//! The data of a CF_METAFILEPICT has a handle of a METAFILEPICT where
+//! other data has its bytes. Windows 98 SE gave the reader one of its own
+//! (measured with OLE 1's libraries, #2643). Here the METAFILEPICT and its
+//! metafile are read when the message is posted, and the reader's Unpack
+//! makes a metafile and a METAFILEPICT of its own and puts their handle
+//! in its block.
+//!
 //! In one process both ends have the same handle here. Windows 98 SE
 //! copies POKE, ADVISE and DATA in one process too: this is on purpose,
 //! so that a program that frees its block once still works.
@@ -79,10 +86,15 @@ use super::ddeml::{WM_DDE_ACK, WM_DDE_ADVISE, WM_DDE_DATA, WM_DDE_EXECUTE, WM_DD
 use super::message::Msg;
 use super::{current_pid, current_tid, user};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::kernel32;
 
 /// The W32 section's version that first keeps the table and `Msg::dde`.
 pub const LPARAMS_SAVED: u16 = 131;
+/// The W32 section's version that first keeps `Entry::picture`.
+pub const PICTURES_SAVED: u16 = crate::win32::olecli32::SAVED;
+/// The clipboard format whose data holds a METAFILEPICT's handle.
+const CF_METAFILEPICT: u16 = 3;
 
 /// The last ID: they are 1 to BFFFh, so they are never 0 or a string
 /// atom (C000h and up).
@@ -154,6 +166,10 @@ pub struct Entry {
     /// Freed while its message was still in the queue: it goes when the
     /// message is taken or dropped, and can't be used before.
     pub freed: bool,
+    /// For data in CF_METAFILEPICT posted to another process: the
+    /// METAFILEPICT's mapping mode and extents (12 bytes), then its
+    /// metafile's bytes, read when it was posted.
+    pub picture: Since<PICTURES_SAVED, Option<Vec<u8>>>,
 }
 
 /// An EXECUTE posted to another process.
@@ -201,7 +217,8 @@ crate::state_fields!(Entry {
     bytes,
     unpacked,
     plain,
-    freed
+    freed,
+    picture
 });
 crate::state_fields!(Execute {
     hwnd,
@@ -504,7 +521,14 @@ pub fn unpack(cpu: &mut Cpu, msg: u32, lp: u32) -> Option<(u32, u32)> {
         } else if e.reader_handle != 0 {
             e.reader_handle
         } else {
-            let bytes = e.bytes.clone()?;
+            let mut bytes = e.bytes.clone()?;
+            let picture: Option<Vec<u8>> = (*e.picture).clone();
+            if let Some(picture) = picture
+                && let Some(h) = picture_of(cpu, picture)
+                && bytes.len() >= 8
+            {
+                bytes[4..8].copy_from_slice(&h.to_le_bytes());
+            }
             let handle = kernel32::global_moveable_of(cpu, &bytes)?;
             cpu.bus.log_string(&format!(
                 "[W32] DDE: {:#X} data copied to process {pid:#X}, {} bytes",
@@ -670,7 +694,11 @@ pub fn posting(cpu: &mut Cpu, tid: u32, reader: u32, msg: &mut Msg) {
             msg.message,
             bytes.as_ref().map_or(0, Vec::len)
         ));
-        table(cpu).update(serial, |e| e.bytes = bytes);
+        let picture = bytes.as_deref().and_then(|b| picture_in(cpu, b));
+        table(cpu).update(serial, |e| {
+            e.bytes = bytes;
+            *e.picture = picture;
+        });
         return;
     }
     if msg.message == WM_DDE_EXECUTE
@@ -692,6 +720,38 @@ pub fn posting(cpu: &mut Cpu, tid: u32, reader: u32, msg: &mut Msg) {
         t.executes.insert(serial, x);
         *msg.dde = serial;
     }
+}
+
+/// For the data `bytes` of a DATA or POKE (a DDEDATA: two words of
+/// flags and format, then the value), if its format is CF_METAFILEPICT:
+/// the METAFILEPICT its value names, as `Entry::picture` keeps it. None
+/// when it isn't one, or its block or metafile isn't there.
+fn picture_in(cpu: &mut Cpu, bytes: &[u8]) -> Option<Vec<u8>> {
+    if bytes.len() < 8 || u16::from_le_bytes([bytes[2], bytes[3]]) != CF_METAFILEPICT {
+        return None;
+    }
+    let block = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
+    let header = kernel32::global_bytes(cpu, block)?;
+    if header.len() < 16 {
+        return None;
+    }
+    let metafile = u32::from_le_bytes(header[12..16].try_into().unwrap());
+    let mut picture = header[..12].to_vec();
+    picture.extend(crate::win32::gdi32::metafile::metafile(cpu, metafile)?);
+    Some(picture)
+}
+
+/// A METAFILEPICT of the running process for `picture`, as
+/// `Entry::picture` keeps it, with a metafile of its own: its handle, or
+/// None when there is no memory for it.
+fn picture_of(cpu: &mut Cpu, mut picture: Vec<u8>) -> Option<u32> {
+    if picture.len() < 12 {
+        return None;
+    }
+    let data = picture.split_off(12);
+    let metafile = crate::win32::gdi32::metafile::new_metafile(cpu, data);
+    picture.extend(metafile.to_le_bytes());
+    kernel32::global_moveable_of(cpu, &picture)
 }
 
 /// The ACK `msg` of the entry `serial` goes to another process: it gives

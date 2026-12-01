@@ -382,10 +382,12 @@ which image each protection needs and how to make it.
   their functions only OleTranslateColor, DllCanUnloadNow,
   DllRegisterServer and DllUnregisterServer are written. Calling another
   ends the program with a message naming it.
-- **OLE 1 servers.** OLESVR32.DLL registers a program's servers and
-  documents, blocks and unblocks the servers, and revokes both, but no
-  client can reach them yet: the DDE conversation is #2643.
-  OleRevokeObject isn't written.
+- **OLE 1.** OLECLI32.DLL and OLESVR32.DLL talk to each other in DDE
+  as Windows 98 SE's do: a client makes embedded objects, opens them in
+  their server, gets their native data and pictures, draws them, and
+  keeps them in its streams and on the clipboard. Linked objects,
+  object handlers, objects made from files or templates, and
+  OleRevokeObject aren't written.
 - **SETUPX's device installer.** The 16-bit SETUPX.DLL carries out an
   INF file's install section for the IExpress packages of Internet
   Explorer's time, such as the Windows Media Audio runtime: its files,

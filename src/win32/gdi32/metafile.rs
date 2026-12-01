@@ -52,11 +52,21 @@ fn is_metafile(data: &[u8]) -> bool {
         && u16::from_le_bytes([data[2], data[3]]) == 9
 }
 
-fn metafile(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
+/// The bytes of the metafile `handle`, or None if it isn't one.
+pub fn metafile(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
     match &gdi(cpu).get(handle)?.kind {
         Kind::MetaFile { data } => Some(data.clone()),
         _ => None,
     }
+}
+
+/// A metafile of the running process with `data`, or 0 when it doesn't
+/// start with a metafile header.
+pub fn new_metafile(cpu: &mut Cpu, data: Vec<u8>) -> u32 {
+    if !is_metafile(&data) {
+        return 0;
+    }
+    add(cpu, Kind::MetaFile { data })
 }
 
 /// SetMetaFileBitsEx(size, data): a metafile handle for a copy of the

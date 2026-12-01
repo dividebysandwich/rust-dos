@@ -199,6 +199,11 @@ pub(super) fn global_delete_atom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     delete_atom_in(cpu, Scope::Global, args[0])
 }
 
+/// GlobalDeleteAtom of `atom`, for the system's own atoms (OLE 1's DDE).
+pub fn delete(cpu: &mut Cpu, atom: u16) {
+    delete_atom_in(cpu, Scope::Global, atom as u32);
+}
+
 /// DeleteAtom(atom): GlobalDeleteAtom in the process's local table.
 pub(super) fn delete_atom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     delete_atom_in(cpu, Scope::Local, args[0])
