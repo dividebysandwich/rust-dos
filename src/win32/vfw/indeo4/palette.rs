@@ -354,7 +354,7 @@ mod tests {
     /// Every chroma point's colours are 13 levels of luma, darkest first.
     #[test]
     fn each_points_colours_get_brighter() {
-        for point in COLOURS.chunks_exact(13) {
+        for point in COLOURS.as_chunks::<13>().0 {
             let luma = |c: u32| 299 * (c & 0xFF) + 587 * (c >> 8 & 0xFF) + 114 * (c >> 16);
             assert!(point.windows(2).all(|w| luma(w[0]) < luma(w[1])));
         }
