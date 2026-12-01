@@ -6,10 +6,11 @@ The 1997 CD release by Psygnosis, English. The game's own version is
 unknown, and no patch is applied. The disc's `SETUP` installed it on the
 emulator's built-in Windows 98 SE (Typical, the default folder), into
 `C:\Program Files\Psygnosis\Shipwreckers!`. The setup has no licence page
-and asks for no key. `files.json` has the XXH3-128 of `Sw.exe`, `sw.cfg`
-and the three `RES` files as the setup wrote them, of the `REGISTRY.REG`
-that the setup left at the root of C:, and of the disc's CUE sheet and
-all 31 of its tracks.
+and asks for no key. `files.json` has the XXH3-128 of `Sw.exe`, of
+`s3detdll.dll`, which `Sw.exe` loads at every start to look for an S3
+card, of `sw.cfg` and the three `RES` files as the setup wrote them, of
+the `REGISTRY.REG` that the setup left at the root of C:, and of the
+disc's CUE sheet and all 31 of its tracks.
 
 - `--arg game=DIR` is that C: drive, as the setup left it, before the
   game was first started. The run puts an overlay on it.
@@ -44,12 +45,12 @@ all 31 of its tracks.
     at `menu`+30 s.
   - Flat shading and color keys in the execute buffers. A `--trace-3d`
     file of a play session of this install, at `cycles=auto` and not a
-    run of the plan, counts `SHADEMODE` set to `FLAT` 267,431 times and
-    to `GOURAUD` 21,802 times, and `COLORKEYENABLE` set to 1 97,858
-    times. Its draws blend with `SRCALPHA`/`INVSRCALPHA` and `ONE`/`ONE`,
-    with no Z buffer (`ZENABLE` `FALSE`). `TEXTUREMAG` and `TEXTUREMIN`
-    are each set to `LINEAR` 84,912 times and to `NEAREST` 4,172 times.
-    The plan's records don't show these states.
+    run of the plan, counts `SHADEMODE` set to `FLAT` 4,121,245 times
+    and to `GOURAUD` 552,787 times, and `COLORKEYENABLE` set to 1
+    1,028,513 times. Its draws blend with `SRCALPHA`/`INVSRCALPHA` and
+    `ONE`/`ONE`, with no Z buffer (`ZENABLE` `FALSE`). `TEXTUREMAG` and
+    `TEXTUREMIN` are each set to `LINEAR` 3,590,520 times and to
+    `NEAREST` 437,318 times. The plan's records don't show these states.
   - Buffered DirectInput. The game makes two devices, gives each a
     buffer (`DID_SetProperty` with property 1, `DIPROP_BUFFERSIZE`) and
     reads them with `DID_GetDeviceData`: 2,116 calls in the log. The
