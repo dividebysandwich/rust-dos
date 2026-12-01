@@ -1,0 +1,417 @@
+{
+ "cycles": 50000,
+ "start_time": "1994-10-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "default": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.scanout.device",
+    "vga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name",
+     "pic.imr",
+     "pic.irr",
+     "mouse.event_handler"
+    ],
+    "/api/ivt": [
+     "ivt"
+    ],
+    "/api/stats": [
+     "idle_skip.proofs",
+     "idle_skip.skipped"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "start",
+   "input": [
+    {
+     "type": "wait_address",
+     "lin": "00029010",
+     "code": "B0 BD EE",
+     "label": "title",
+     "timeout_ms": 400000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "title",
+    "ms": 3000,
+    "limit_ms": 400000
+   },
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    },
+    {
+     "type": "wait_mode",
+     "label": "options",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "options",
+    "ms": 3000,
+    "limit_ms": 410000
+   },
+   "shot": "options",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 195,
+     "y": 337
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 195,
+     "y": 337
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 195,
+     "y": 337
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 298,
+     "y": 374
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 298,
+     "y": 374
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 298,
+     "y": 374
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "options",
+    "ms": 8000,
+    "limit_ms": 420000
+   },
+   "shot": "name",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_mode",
+     "label": "map",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 5000,
+    "limit_ms": 500000
+   },
+   "shot": "players",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 330,
+     "y": 241
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 330,
+     "y": 241
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 330,
+     "y": 241
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 10000,
+    "limit_ms": 510000
+   },
+   "shot": "world",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 300,
+     "y": 225
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 300,
+     "y": 225
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 300,
+     "y": 225
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 16000,
+    "limit_ms": 520000
+   },
+   "shot": "island",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 300,
+     "y": 250
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 300,
+     "y": 250,
+     "button": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 300,
+     "y": 250,
+     "button": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 52,
+     "y": 322
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 52,
+     "y": 322
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 52,
+     "y": 322
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 22000,
+    "limit_ms": 530000
+   },
+   "shot": "turn1",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 52,
+     "y": 322
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 52,
+     "y": 322
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 52,
+     "y": 322
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 28000,
+    "limit_ms": 540000
+   },
+   "shot": "turn2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 52,
+     "y": 322
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 52,
+     "y": 322
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 52,
+     "y": 322
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 34000,
+    "limit_ms": 550000
+   },
+   "shot": "turn3",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 52,
+     "y": 322
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 52,
+     "y": 322
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 52,
+     "y": 322
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 50000,
+    "limit_ms": 560000
+   },
+   "shot": "end"
+  }
+ ]
+}

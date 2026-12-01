@@ -1,0 +1,84 @@
+# Ultimate Domain (1994)
+
+## Release and setup
+
+The CD release by Microids, one data track, English. The game was
+installed to C: in rust-dos, with the default machine, by the disc's
+own `D:\INSTALL.BAT` (Microids' installer, version 1.1), into
+`C:\DOMAIN\`. The installer asks only for the drive and the folder, and
+nothing about sound. The game itself runs from `C:\DOMAIN\DOMAIN.EXE`
+and reads the disc for its films and speech.
+
+`files.json` has the XXH3-128 of `DOMAIN.EXE`, `ULTIMATE.BAT`,
+`GENESIA.INI` and `SETUP.CFG` as the installer wrote them, and of the
+disc's CUE sheet and image.
+
+- `--arg game=DIR` is the installed drive C: (the folder that holds
+  `DOMAIN\`). The run puts an overlay on it.
+- `--arg disc=FILE` is the disc's CUE sheet, which is D:.
+
+## Scene: new-game
+
+    python fixtures/run.py \
+        fixtures/ultimate-domain/new-game.plan.json \
+        --setup default --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `DOMAIN.EXE` from `[autoexec]`. The intro plays to
+  its end, which the game doesn't let a key cut short. The plan waits
+  for the title screen (`title`: the game's code at linear 29010h, which
+  writes the sound chip's registers as the title comes up), and presses
+  Space 3 s later. It waits for the options screen's mode (`options`),
+  and 3 s later clicks BEGIN and NEW GAME. 8 s after `options`, Enter
+  takes the default name. It waits for the map's mode (`map`), and from
+  there clicks the PLAYER 1 bar at 5 s, the middle of the world map at
+  10 s (which zooms to the player's island), right-clicks the message at
+  16 s and clicks the hourglass, which runs the seasons, at 16, 22, 28
+  and 34 s. Each click is a move, a press 200 ms later and a release
+  150 ms after that.
+- **Setup:** `default.conf`: the default machine (486, 16 MB, SVGA,
+  SB16 at 220h and GUS), 50000 cycles, from 1994-10-01 12:00:00. The
+  picture comes from the VGA, checked at every stop.
+- **What it reaches:** a real-mode game that uses EMS, so it runs in
+  virtual-8086 mode under the built-in monitor; mode 13h for the intro,
+  mode 0Dh for the options screen and mode 0Eh (EGA 640x200, 16
+  colours) for the map, which the game draws through the sequencer's
+  map mask and the graphics controller; the INT 33h driver calling the
+  game's event handler (2162:03E5, mask 7Fh) directly, with INT 74h left
+  at the BIOS's F000:11A0; digital sound through the Sound Blaster. The
+  named answers are `program`, `video.name`, `pic.imr`, `pic.irr` and
+  `mouse.event_handler` of `/api/status`, the interrupt table of
+  `/api/ivt`, and `idle_skip.proofs` and `idle_skip.skipped` of
+  `/api/stats`.
+- **Limits:** the game isn't played past the first few seasons, and
+  nothing is built, fought, saved or loaded. The intro takes 153 s of
+  emulated time, so a run takes several minutes.
+
+### Results
+
+Build: main at 77c2c456. The pictures show the intro at 5 s, the
+title at `title`+3 s, the options at `options`+3 s, the name page at
+`options`+8 s, the players box at `map`+5 s, the world map at
+`map`+10 s, the island with the game's "no raw materials" message at
+`map`+16 s, and the island through the seasons from `map`+22 s to
+`map`+50 s. Two runs of the same build gave the same results.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 5000 | 5000000010 | 43244657 | `50b08f9d7562dc9658bb2311c4575bc7` | `82a56e10a3066c89937d5acdfcf787ff` | 0 |
+| title+3000 | 156360006350 | 7330869942 | `b2e2be6374f015c6cbf000cd9ec2a1ed` | `2642cb1db5349e3f6db78af51269bf91` | 29679 |
+| options+3000 | 159760000810 | 7350793660 | `632dc3839eab3af0b90379c806663604` | `52fb5fc7e1dfadf7e39ccc63d405d9a2` | 5797 |
+| options+8000 | 164760001250 | 7398592835 | `6d4d9004033463beb7bbe4075e85ec13` | `d1588691a5f12c8e8c9ca9b888c50a5d` | 6111 |
+| map+5000 | 170220000010 | 7650306861 | `f33161378e5d0708414abe575581863c` | `c80d10246ed2978fa51ef6f97b823d8a` | 13839 |
+| map+10000 | 175220000010 | 7849545082 | `e33c63ee7a2c6acec5169244bee27711` | `b7f7425be576d7219fc90ce89dcad6b1` | 12821 |
+| map+16000 | 181220000270 | 8084973325 | `078502e9378103f98bda93729238d62f` | `116189924c81395a6dbafd79ca1d52c0` | 11759 |
+| map+22000 | 187220000010 | 8316447565 | `8f1b861ff0322e89ef5278315005160f` | `2c2b11ea5a7bc2bdcea0a76e850a81f3` | 12945 |
+| map+28000 | 193220000710 | 8547475056 | `053e957ed81402f707700c696610554e` | `0b68a19ac4c569c3288f298caf262241` | 13039 |
+| map+34000 | 199220000010 | 8779113359 | `4f8fb91f8b8cc06ec822775934424a1a` | `fb8f146a9af520287d5abeb7b37a951b` | 13140 |
+| map+50000 | 215220000010 | 9395803041 | `445fc3dcea10e80dddc9b7bc01970da5` | `6972c7e2f1ad0b70c13fc9003169fdab` | 13857 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| title | wait_address | 153360000050 | 7317799506 | 148350 |
+| options | wait_mode | 156760000010 | 7333136394 | 319 |
+| map | wait_mode | 165220000190 | 7401699687 | 379 |
