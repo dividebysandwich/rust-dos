@@ -217,12 +217,17 @@ window, and the processor time of each that used 0.05 s or more. When
 two runs read apart, compare their `processes` and `other_cpu` in
 `results.json` to see whether another process moved the figures.
 
-Before its first pair, a session watches the machine for 120 s, and a
-process that starts in that time stops it, named with its parent's
-command line. It is often a poll loop that an agent left running. Stop
-it, or ask its owner to, and start a new session. Every loop that
-agents start ends on the quiet flag that a session raises ("Poll loops"
-in [run-lock.md](run-lock.md)).
+Before its first pair, a session waits for 120 s in which the other
+processes use little processor time: no process that started in that
+time uses 1 s or more, and all of them together stay under half the
+other processes' limit. Short commands and a loop's `sleep` pass. A
+disturbance starts the 120 s again, and a session that finds no quiet
+120 s within 10 more minutes stops, naming the last disturbance with its
+parents' command lines ("The settle time" in
+[timing-tool.md](timing-tool.md)). Stop what it names, or ask its owner
+to, and start a new session. Every loop that agents start ends on the
+quiet flag that a session raises ("Poll loops" in
+[run-lock.md](run-lock.md)).
 
 ### In the pull request
 
