@@ -2,8 +2,9 @@
 
 ## Release and setup
 
-The English CD of 1997, for Windows only, as a bin and cue image. The
-game was installed with the disc's InstallShield `SETUP.EXE` on the
+The English CD of 1997, for Windows only, as a bin and cue image.
+`MIB.exe` has file version 1.00, and no patch was installed. The game
+was installed with the disc's InstallShield `SETUP.EXE` on the
 built-in Windows 98 SE: the Maximum install, to the default folder
 `C:\Program Files\Men In Black`. The setup asks for no key and shows no
 licence. It copies the RenderWare DLLs to `WINDOWS\SYSTEM` and writes
@@ -43,8 +44,9 @@ the game's registry keys, which the built-in Windows keeps in
     (2010h) and a width and height, which the built-in USER32 stretches
     the bitmap to: the menu's and the inventory's 640 by 480 pictures,
     and the inventory's smaller ones (100h by 30h, C9h by F7h and
-    others). The log has 36 `USER32.LoadImageA` lines with the
-    default `win32_trace=collapsed`.
+    others). With the default `win32_trace=collapsed`, the log has 28
+    `USER32.LoadImageA` calls, all with a width and height, and 8
+    lines that count the rest.
   - `MCIWndCreateA` for the films (16 `MSVFW32.MCIWndCreateA` lines).
   - DirectDraw: the game draws with `BltFast` and `Flip` on a 640 by
     480 flip chain, and locks surfaces. DirectSound plays its sounds.

@@ -334,7 +334,7 @@ def check_plan(plan, setup):
                 # checks that both are off, so a plan presses each an
                 # even number of times, and only as a whole press.
                 need(
-                    "action" not in event and not event.get("mods"),
+                    event.get("action", "press") == "press" and not event.get("mods"),
                     "a plan presses Caps Lock or Num Lock only as a plain key event",
                 )
                 toggles[key.lower()] += 1
@@ -344,7 +344,8 @@ def check_plan(plan, setup):
             )
     need("input" not in plan["stops"][-1], "the last stop has input")
     for key, count in toggles.items():
-        need(count % 2 == 0, f"the plan presses {key} an odd number of times")
+        name = {"capslock": "Caps Lock", "numlock": "Num Lock"}[key]
+        need(count % 2 == 0, f"the plan presses {name} an odd number of times")
 
 
 def section_name(line):

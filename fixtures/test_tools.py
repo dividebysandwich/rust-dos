@@ -203,8 +203,16 @@ class Run(Tools):
         caps = {"type": "key", "key": "capslock"}
         self.plan["stops"][0]["input"] = [caps, {"type": "wait", "ms": 100}, caps]
         self.plan["stops"][1]["input"].append({"type": "key", "key": "NumLock"})
-        self.plan["stops"][1]["input"].append({"type": "key", "key": "numlock"})
+        self.plan["stops"][1]["input"].append({"type": "key", "key": "numlock", "action": "press"})
         self.complete()
+
+    def test_a_lock_left_on_by_the_plan_stops_the_run(self):
+        # The fake toggles the bit on each press, as the emulator does.
+        # A plan that the check let through with one press would end
+        # with Caps Lock on.
+        self.plan["stops"][0]["input"] = [{"type": "key", "key": "capslock"}]
+        with mock.patch.object(self.run, "check_plan"):
+            self.incomplete("is on at the end")
 
     def test_a_run_needs_the_startup_pause(self):
         def started(server, plan, *rest):
@@ -1062,7 +1070,7 @@ class Run(Tools):
             (stops({"ms": 5, "shot": "../a"}), "isn't a new name"),
             (stops({"ms": 5, "shot": "a"}, {"ms": 6, "shot": "a"}), "isn't a new name"),
             (stops({"ms": 5, "input": [{}]}), "the last stop has input"),
-            (stops({"ms": 5, "input": key}, {"ms": 6}), "presses capslock an odd number"),
+            (stops({"ms": 5, "input": key}, {"ms": 6}), "presses Caps Lock an odd number"),
             (
                 stops({"ms": 5, "input": key + [{**key[0], "action": "down"}]}, {"ms": 6}),
                 "only as a plain key event",
