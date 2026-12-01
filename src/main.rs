@@ -93,6 +93,16 @@ pub static NvOptimusEnablement: u32 = 1;
 #[allow(non_upper_case_globals)]
 pub static AmdPowerXpressRequestHighPerformance: u32 = 1;
 
+/// Deletes the overlays state loads put in new folders of this run's, when
+/// dropped at the end of `main`.
+struct FreshOverlays;
+
+impl Drop for FreshOverlays {
+    fn drop(&mut self) {
+        rust_dos::savestate::overlays::remove_fresh();
+    }
+}
+
 fn main() -> Result<ExitCode, String> {
     let mut args = Args::parse();
     match args.command.take() {
@@ -155,6 +165,9 @@ fn main() -> Result<ExitCode, String> {
         })
         .map(|()| ExitCode::SUCCESS);
     }
+    // The overlays that state loads put in new folders of this run's go
+    // when it ends (savestate/overlays.rs).
+    let _fresh_overlays = FreshOverlays;
     // The process whose end ends rust-dos, watched from before the window
     // opens: one gone already ends it at once.
     let parent_watch = match args.exit_with_parent {
@@ -1505,12 +1518,16 @@ fn main() -> Result<ExitCode, String> {
             // The file layout's version, and this rust-dos's (the header has the one that saved it).
             let (format, emulator) = (slots::FORMAT, env!("CARGO_PKG_VERSION"));
             let result = if request.load {
-                let loaded = host!().load_for_debugger(&path, request.strict_match, request.check_files, &request.folders);
-                loaded.map(|(header, differences, unchecked)| {
+                let (strict, check) = (request.strict_match, request.check_files);
+                let loaded = host!().load_for_debugger(&path, strict, check, &request.folders, &request.overlays);
+                loaded.map(|(header, differences, unchecked, overlays)| {
                     let header = slots::reply_header(&header);
                     let mut reply = serde_json::json!({"loaded": path, "format": format, "emulator": emulator, "header": header});
                     if !request.folders.is_empty() {
                         reply["folders"] = debug::folders_json(&request.folders);
+                    }
+                    if !overlays.is_empty() {
+                        reply["overlays"] = debug::folders_json(&overlays);
                     }
                     strict_match_loaded = request.strict_match;
                     debugger_loaded = true;
@@ -1528,7 +1545,7 @@ fn main() -> Result<ExitCode, String> {
                     savestate::media::forget(&cpu);
                 }
                 host!()
-                    .save_file(&path, request.check_files)
+                    .save_file(&path, request.check_files, true)
                     .map(|header| {
                         let header = slots::reply_header(&header);
                         serde_json::json!({"saved": path, "format": format, "emulator": emulator, "header": header})

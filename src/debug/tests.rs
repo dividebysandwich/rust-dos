@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
 mod paging;
+mod win9x;
 
 fn mouse_machine(mode: u16, max_x: u16, max_y: u16) -> (Box<Cpu>, DebugHub) {
     let mut cpu = Cpu::new(".".into());
@@ -690,7 +691,7 @@ fn a_strict_match_save_or_load_is_done_only_while_the_machine_is_paused() {
     let (code, body) = refused.expect("refused with input queued");
     assert_eq!((taken, code), (0, 409));
     assert!(body["error"].as_str().unwrap().contains("queued input"), "{}", body);
-    let _load = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: true, check_files: false, folders: Vec::new() });
+    let _load = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: true, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     assert_eq!(take_state_requests(&mut hub).len(), 1, "a load drops the input");
 }
 
@@ -718,7 +719,7 @@ fn a_plain_save_or_load_is_done_running_or_not() {
 
     // Sent with a strict-match save while running: only that save is refused.
     let mut strict = send(&mut cpu, &mut hub, Cmd::SaveState { path: "/tmp/a.state".into(), strict_match: true, check_files: false });
-    let _plain = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/b.state".into(), strict_match: false, check_files: false, folders: Vec::new() });
+    let _plain = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/b.state".into(), strict_match: false, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     let taken = take_state_requests(&mut hub);
     assert_eq!(taken.iter().map(|r| (r.load, r.strict_match)).collect::<Vec<_>>(), [(true, false)]);
     assert!(matches!(strict.rx.try_recv().map(|a| a.reply), Ok(Reply::ErrorJson(409, _))));
@@ -1019,7 +1020,7 @@ fn session(name: &str, frames: &[u64]) -> (u64, Vec<u8>, Vec<Value>) {
     answer(&mut cpu, &mut hub, sent, 0).unwrap();
     reply(&mut cpu, &mut hub, Cmd::Input { events: vec![ty("DIR"), wait(70), ty("\n")], wait: false }).unwrap();
     go(&mut cpu, &mut hub, &mut mode, 1600);
-    let sent = send(&mut cpu, &mut hub, Cmd::LoadState { path: "s".into(), strict_match: true, check_files: false, folders: Vec::new() });
+    let sent = send(&mut cpu, &mut hub, Cmd::LoadState { path: "s".into(), strict_match: true, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     carry_out_states(&mut cpu, &mut hub, &mut mode, &mut saved);
     answer(&mut cpu, &mut hub, sent, 0).unwrap();
     reply(&mut cpu, &mut hub, Cmd::Input { events: vec![ty("VER\n")], wait: false }).unwrap();
@@ -1096,7 +1097,7 @@ fn deterministic_mode_loads_a_state_only_while_paused_and_refuses_as_a_strict_ma
     // A load while running is refused as it arrives, strict match or
     // not, with the body a refused strict-match save has.
     for strict_match in [false, true] {
-        let mut load = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match, check_files: false, folders: Vec::new() });
+        let mut load = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match, check_files: false, folders: Vec::new(), overlays: Vec::new() });
         let body = refusal(&mut load);
         assert_eq!(body["paused"], false, "{}", body);
         assert_eq!(body["precondition"], "paused", "{}", body);
@@ -1115,15 +1116,15 @@ fn deterministic_mode_loads_a_state_only_while_paused_and_refuses_as_a_strict_ma
     // A load sent while paused, with a resume in the same frame: the
     // machine runs when the front end would load it, so it is refused.
     pause(&mut cpu, &mut hub);
-    let mut load = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: false, check_files: false, folders: Vec::new() });
+    let mut load = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: false, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     reply(&mut cpu, &mut hub, Cmd::Resume { until: None, until_ms: None }).unwrap();
     assert!(take_state_requests(&mut hub).is_empty());
     assert_eq!(refusal(&mut load)["paused"], false);
 
     // Paused with nothing pending, both loads are taken.
     pause(&mut cpu, &mut hub);
-    let _plain = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: false, check_files: false, folders: Vec::new() });
-    let _strict = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: true, check_files: false, folders: Vec::new() });
+    let _plain = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: false, check_files: false, folders: Vec::new(), overlays: Vec::new() });
+    let _strict = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: true, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     assert_eq!(take_state_requests(&mut hub).len(), 2);
 }
 
@@ -1460,7 +1461,7 @@ fn a_strict_match_load_cancels_the_operations_under_way() {
     hub.input.clear();
 
     let input = started_op(&mut cpu, &mut hub, Cmd::Input { events: vec![InputEvent::Wait { ms: 60_000 }], wait: true });
-    let (load, _rx) = hub.request(Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: true, check_files: false, folders: Vec::new() });
+    let (load, _rx) = hub.request(Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: true, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     let load_req = load.req;
     hub.handle(&mut cpu, load);
     let request = hub.next_state_request().expect("taken");
@@ -1534,7 +1535,7 @@ fn a_write_after_a_load_in_the_same_frame_comes_after_it() {
     let shared = std::sync::Arc::new(super::Shared::new(std::time::Instant::now()));
     let mut hub = DebugHub::new(Some(rx), Some(shared), 10);
     hub.announce(&cpu);
-    let (load, _load_rx) = hub.request(Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: false, check_files: false, folders: Vec::new() });
+    let (load, _load_rx) = hub.request(Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: false, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     let (write, mut write_rx) = hub.request(write("0200:0000", &[9], None));
     tx.send(load).unwrap();
     tx.send(write).unwrap();
@@ -1650,7 +1651,7 @@ fn requests_sent_together_take_effect_in_the_order_sent() {
         (Cmd::Speed { cycles: "5000".into() }, None),
         // Guarded by the state before the first write: refused.
         (write("0200:0000", &[3], None), Some(state)),
-        (Cmd::LoadState { path: "s".into(), strict_match: true, check_files: false, folders: Vec::new() }, None),
+        (Cmd::LoadState { path: "s".into(), strict_match: true, check_files: false, folders: Vec::new(), overlays: Vec::new() }, None),
         // Holds only once the load brought back the 1.
         (write("0200:0000", &[4], Some(&[1])), None),
         (Cmd::Resume { until: None, until_ms: None }, None),
@@ -1836,7 +1837,7 @@ fn log_lines_name_their_request_and_the_journal_s_entry() {
     let dir = crate::test_dir::path("debug-log");
     std::fs::create_dir_all(&dir).unwrap();
     let before = journal_state(&hub).2;
-    let mount = Cmd::Mount { drive: "D".into(), path: dir.display().to_string(), kind: None, label: None, read_only: true, images: Vec::new() };
+    let mount = Cmd::Mount { drive: "D".into(), path: dir.display().to_string(), kind: None, label: None, read_only: true, images: Vec::new(), overlay: None };
     let (request, _rx) = hub.request(mount);
     let req = request.req;
     hub.handle(&mut cpu, request);

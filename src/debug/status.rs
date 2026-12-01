@@ -389,6 +389,9 @@ impl DebugHub {
             lin: start.lin.map(|lin| lin.wrapping_add(at as u32)),
             segoff: None,
         };
+        // The listing reads the memory of the Windows 9x process that is
+        // current, so only that process's breakpoints mark its rows.
+        let process = self.win9x.filter(|k| k.holds(cpu)).and_then(|k| k.current_pdb(cpu));
         let mut lines = Vec::new();
         let mut rows = Vec::new();
         let mut at = 0usize;
@@ -409,7 +412,13 @@ impl DebugHub {
                 trace::disasm_one(&bytes, ip, code32)
             };
             let current = p.is_some() && p == cur;
-            let breakpoint = Spot::candidates(cpu, &row(at)).any(|s| self.breakpoints.contains(&s));
+            let lin = row(at).lin;
+            let of_process = |s: &Spot| match *s {
+                Spot::Process { pdb, lin: l, .. } => Some(l) == lin && Some(pdb) == process,
+                _ => false,
+            };
+            let breakpoint = Spot::candidates(cpu, &row(at)).any(|s| self.breakpoints.contains(&s))
+                || self.breakpoints.iter().any(of_process);
             let marker = match (current, breakpoint) {
                 (true, true) => "=>*",
                 (true, false) => "=> ",
@@ -841,7 +850,7 @@ pub(super) fn drives_json(cpu: &Cpu) -> Value {
         .all_drives()
         .into_iter()
         .map(|info| {
-            let entry = json!({
+            let mut entry = json!({
                 "type": info.kind.name(),
                 "path": info.root.as_ref().or(info.image.as_ref()).map(|p| display_host_path(p)),
                 "image": info.image.is_some(),
@@ -851,6 +860,11 @@ pub(super) fn drives_json(cpu: &Cpu) -> Value {
                 "read_only": info.read_only,
                 "current_dir": info.current_dir,
             });
+            // Where the drive's changes go: an overlay folder, or an
+            // image's delta file.
+            if let Some(overlay) = &info.overlay {
+                entry["overlay"] = display_host_path(overlay).into();
+            }
             (crate::disk::drive_key(info.drive), entry)
         })
         .collect();

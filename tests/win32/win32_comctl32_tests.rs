@@ -159,6 +159,8 @@ const IMPORTS: &[(&str, &[&str])] = &[
         ],
     ),
     ("GDI32.DLL", &["PatBlt", "GetPixel"]),
+    ("KERNEL32.DLL", &["GlobalLock"]),
+    ("GDI32.DLL", &["GetDeviceCaps"]),
 ];
 
 /// The import slot of `name`.
@@ -187,6 +189,11 @@ enum Arg {
     /// FOLDERS, and the selection of the control with the focus at
     /// SELECTION.
     Press,
+    /// The program's other timer procedure, which presses Cancel in the
+    /// active window.
+    Cancel,
+    /// The dword at an offset of the data.
+    Mem(u32),
     /// The program's file dialog hook procedure, which in WM_INITDIALOG
     /// gives the focus to the file type box (cmb1) of the dialog it is
     /// in, and returns 0 for every message.
@@ -281,6 +288,16 @@ fn program_with(
     a.xor(eax, eax).unwrap();
     a.ret_1(16).unwrap();
     code.extend(a.assemble(hook as u64).unwrap());
+    let cancel = ok + code.len() as u32;
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.call(import(&l, "GetActiveWindow")).unwrap();
+    a.push(0).unwrap();
+    a.push(2).unwrap();
+    a.push(0x111).unwrap();
+    a.push(eax).unwrap();
+    a.call(import(&l, "PostMessageA")).unwrap();
+    a.ret_1(16).unwrap();
+    code.extend(a.assemble(cancel as u64).unwrap());
     let main_rva = code_rva + code.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
     for (i, Call(name, args)) in calls.iter().enumerate() {
@@ -291,6 +308,8 @@ fn program_with(
                 Arg::Res(r) => a.push(dword_ptr(l.at(RESULTS + 4 * r as u32))).unwrap(),
                 Arg::Press => a.push(ok as i32).unwrap(),
                 Arg::Hook => a.push(hook as i32).unwrap(),
+                Arg::Cancel => a.push(cancel as i32).unwrap(),
+                Arg::Mem(o) => a.push(dword_ptr(l.at(o))).unwrap(),
             }
         }
         a.call(import(&l, name)).unwrap();
@@ -762,12 +781,212 @@ fn comdlg32_says_what_went_wrong() {
     let r = results(&cpu, at, calls.len());
     assert_eq!((r[0], r[1]), (0, CDERR_INITIALIZATION));
     assert_eq!((r[2], r[3]), (0, CDERR_STRUCTSIZE), "a structure too small");
-    assert_eq!((r[4], r[5]), (0, 0), "printing is cancelled");
+    assert_eq!((r[4], r[5]), (0, CDERR_STRUCTSIZE), "a PRINTDLGA too small");
     assert_eq!((r[6], r[7]), (0, CDERR_INITIALIZATION));
     assert_eq!(r[8], 0, "there are no wide dialogs");
     assert_eq!(r[9], 0);
     assert_eq!(peek_str(&cpu, at + FREE + 0x200), "SAVE.DAT");
     assert_eq!(r[10], 9, "the size the title needs");
+}
+
+// PRINTDLGA, 66 bytes with no padding, and its flags and errors.
+const PD_SIZE: u32 = 66;
+const PD_DEVMODE: u32 = 8;
+const PD_DEVNAMES: u32 = 12;
+const PD_DC: u32 = 16;
+const PD_FLAGS: u32 = 20;
+const PD_FROM: u32 = 24;
+const PD_TO: u32 = 26;
+const PD_MIN: u32 = 28;
+const PD_MAX: u32 = 30;
+const PD_COPIES: u32 = 32;
+const PD_PAGENUMS: u32 = 0x0002;
+const PD_PRINTSETUP: u32 = 0x0040;
+const PD_RETURNDC: u32 = 0x0100;
+const PD_RETURNIC: u32 = 0x0200;
+const PD_RETURNDEFAULT: u32 = 0x0400;
+const PDERR_RETDEFFAILURE: u32 = 0x1003;
+const PDERR_NODEFAULTPRN: u32 = 0x1008;
+/// GetDeviceCaps' TECHNOLOGY, and a raster printer's.
+const TECHNOLOGY: u32 = 2;
+const DT_RASPRINTER: u32 = 2;
+
+/// A PRINTDLGA in the data at `pd`, with `flags`.
+fn print_dlg(d: &mut [u8], pd: u32, flags: u32) {
+    put32(d, pd, PD_SIZE);
+    put32(d, pd + PD_FLAGS, flags);
+}
+
+/// The 16-bit word of the program's memory at `lin`.
+fn peek16(cpu: &Cpu, lin: u32) -> u32 {
+    peek(cpu, lin) & 0xFFFF
+}
+
+/// A machine for `exe` whose printer is `output`, its files in the
+/// test's folder.
+fn printer_machine(test: &str, exe: Vec<u8>, output: rust_dos::printer::PrinterOutput) -> Box<Cpu> {
+    let mut cpu = machine(test, exe);
+    let settings = rust_dos::printer::PrinterSettings {
+        output,
+        dpi: 100,
+        paper: rust_dos::printer::Paper::Letter,
+        docpath: drive_c(test).join("prints"),
+        ..Default::default()
+    };
+    cpu.bus.configure_printer(&settings, &drive_c(test));
+    cpu
+}
+
+/// PD_RETURNDEFAULT gives the default printer at once, with no dialog:
+/// its DEVNAMES, with Win32's spooler as the driver, as Windows 98 gives
+/// it to a Win32 program; its DEVMODE; and a DC of it for PD_RETURNDC.
+#[test]
+fn print_dlg_gives_the_default_printer() {
+    use Arg::*;
+    let pd = FREE;
+    let mut d = data();
+    print_dlg(&mut d, pd, PD_RETURNDEFAULT | PD_RETURNDC);
+    let calls = [
+        call("PrintDlgA", &[At(pd)]),
+        call("CommDlgExtendedError", &[]),
+        call("GlobalLock", &[Mem(pd + PD_DEVNAMES)]),
+        call("GlobalLock", &[Mem(pd + PD_DEVMODE)]),
+        call("GetDeviceCaps", &[Mem(pd + PD_DC), I(TECHNOLOGY)]),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let png = rust_dos::printer::PrinterOutput::Png;
+    let cpu = printer_machine("print_default", exe, png);
+    let (cpu, at) = run_machine(cpu, at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[0], r[1]), (1, 0));
+    let names = r[2];
+    assert_ne!(names, 0, "DEVNAMES");
+    let name = |i: u32| peek_str(&cpu, names + peek16(&cpu, names + 2 * i));
+    assert_eq!(name(0), "winspool");
+    assert_eq!(name(1), "rust-dos Printer");
+    assert_eq!(name(2), "LPT1:");
+    assert_eq!(peek16(&cpu, names + 6), 1, "DN_DEFAULTPRN");
+    let mode = r[3];
+    assert_ne!(mode, 0, "DEVMODE");
+    assert_eq!(peek_str(&cpu, mode), "rust-dos Printer");
+    assert_eq!(peek16(&cpu, mode + 36), 148, "dmSize");
+    assert_eq!(peek16(&cpu, mode + 44), 1, "dmOrientation: portrait");
+    assert_eq!(peek16(&cpu, mode + 46), 1, "dmPaperSize: Letter");
+    assert_eq!(r[4], DT_RASPRINTER, "the DC is the printer's");
+}
+
+/// PD_RETURNDEFAULT takes no DEVMODE or DEVNAMES from the program.
+#[test]
+fn print_dlg_return_default_takes_no_handles() {
+    use Arg::*;
+    let pd = FREE;
+    let mut d = data();
+    print_dlg(&mut d, pd, PD_RETURNDEFAULT);
+    put32(&mut d, pd + PD_DEVNAMES, 0x1234);
+    let calls = [
+        call("PrintDlgA", &[At(pd)]),
+        call("CommDlgExtendedError", &[]),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let png = rust_dos::printer::PrinterOutput::Png;
+    let cpu = printer_machine("print_default_handles", exe, png);
+    let (cpu, at) = run_machine(cpu, at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[0], r[1]), (0, PDERR_RETDEFFAILURE));
+}
+
+/// With no printer (`output=none`), PrintDlgA fails with
+/// PDERR_NODEFAULTPRN, for the default printer and for the dialog,
+/// which doesn't show.
+#[test]
+fn print_dlg_without_a_printer_says_so() {
+    use Arg::*;
+    let mut d = data();
+    print_dlg(&mut d, FREE, PD_RETURNDEFAULT | PD_RETURNDC);
+    print_dlg(&mut d, FREE + 0x80, PD_RETURNDC);
+    let calls = [
+        call("PrintDlgA", &[At(FREE)]),
+        call("CommDlgExtendedError", &[]),
+        call("PrintDlgA", &[At(FREE + 0x80)]),
+        call("CommDlgExtendedError", &[]),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let none = rust_dos::printer::PrinterOutput::None;
+    let cpu = printer_machine("print_none", exe, none);
+    let (cpu, at) = run_machine(cpu, at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[0], r[1]), (0, PDERR_NODEFAULTPRN));
+    assert_eq!((r[2], r[3]), (0, PDERR_NODEFAULTPRN));
+    assert_eq!(peek(&cpu, at + FREE + PD_DC), 0);
+}
+
+/// The Print dialog, with `flags` and pages 2 to 3 of 1 to 9 asked for
+/// in 2 copies, closed by the timer procedure `press` (OK or Cancel):
+/// the machine, the PRINTDLGA's address, and the results of PrintDlgA,
+/// CommDlgExtendedError and GetDeviceCaps(hDC, TECHNOLOGY).
+fn print_dialog(test: &str, flags: u32, press: Arg) -> (Box<Cpu>, u32, Vec<u32>) {
+    use Arg::*;
+    let pd = FREE;
+    let mut d = data();
+    print_dlg(&mut d, pd, flags);
+    let fields = [
+        (PD_FROM, 2u16),
+        (PD_TO, 3),
+        (PD_MIN, 1),
+        (PD_MAX, 9),
+        (PD_COPIES, 2),
+    ];
+    for (field, value) in fields {
+        put(&mut d, pd + field, &value.to_le_bytes());
+    }
+    let calls = [
+        call("SetTimer", &[I(0), I(0), I(100), press]),
+        call("PrintDlgA", &[At(pd)]),
+        call("CommDlgExtendedError", &[]),
+        call("GetDeviceCaps", &[Mem(pd + PD_DC), I(TECHNOLOGY)]),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let png = rust_dos::printer::PrinterOutput::Png;
+    let cpu = printer_machine(test, exe, png);
+    let (cpu, at) = run_machine(cpu, at);
+    let r = results(&cpu, at, calls.len())[1..].to_vec();
+    (cpu, at + pd, r)
+}
+
+/// OK in the Print dialog gives what it showed: the pages and copies
+/// the program asked for, PD_PAGENUMS, the printer's DEVMODE and
+/// DEVNAMES, and its DC.
+#[test]
+fn print_dlg_ok_gives_the_printer_and_the_pages() {
+    let flags = PD_RETURNDC | PD_PAGENUMS;
+    let (cpu, pd, r) = print_dialog("print_ok", flags, Arg::Press);
+    assert_eq!((r[0], r[1]), (1, 0));
+    assert_eq!(r[2], DT_RASPRINTER, "the DC is the printer's");
+    assert_eq!(peek(&cpu, pd + PD_FLAGS) & flags, flags);
+    assert_eq!(peek16(&cpu, pd + PD_FROM), 2);
+    assert_eq!(peek16(&cpu, pd + PD_TO), 3);
+    assert_eq!(peek16(&cpu, pd + PD_COPIES), 2);
+    assert_ne!(peek(&cpu, pd + PD_DEVMODE), 0);
+    assert_ne!(peek(&cpu, pd + PD_DEVNAMES), 0);
+}
+
+/// Cancel in the Print dialog: FALSE, no error, and no DC.
+#[test]
+fn print_dlg_cancel_gives_nothing() {
+    let (cpu, pd, r) = print_dialog("print_cancel", PD_RETURNDC, Arg::Cancel);
+    assert_eq!((r[0], r[1]), (0, 0));
+    assert_eq!(peek(&cpu, pd + PD_DC), 0);
+}
+
+/// OK in the Print Setup dialog gives the printer's DEVMODE, and an
+/// information context of it for PD_RETURNIC.
+#[test]
+fn print_setup_ok_gives_the_printer() {
+    let flags = PD_PRINTSETUP | PD_RETURNIC;
+    let (cpu, pd, r) = print_dialog("print_setup", flags, Arg::Press);
+    assert_eq!((r[0], r[1]), (1, 0));
+    assert_eq!(r[2], DT_RASPRINTER, "the IC is the printer's");
+    assert_ne!(peek(&cpu, pd + PD_DEVMODE), 0);
 }
 
 const OFN_ENABLEHOOK: u32 = 0x0020;
