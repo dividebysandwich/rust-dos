@@ -701,6 +701,7 @@ mod tests {
         "DPNET.DLL",
         "RPCRT4.DLL",
         "D3DRM.DLL",
+        "OLESVR32.DLL",
     ];
 
     #[test]
