@@ -154,6 +154,7 @@ plan yet: record one before using them.
 | | Ultima VII Part Two `si.plan.json` | `INTRO.EXE` and `MAINMENU.EXE` switch to protected mode; `SI.EXE` runs 92 to 96% of its instructions recompiled in big real mode (#1724, #1726) | as above | yes |
 | | The game suite's `-dynamic` scenarios | share the interpreter's goldens | as above | yes |
 | Recompiler in virtual 8086 mode | Warlords (EMS, `cycles=auto`), Ultima Underworld (EMS) (#1665) | v86 code under an expanded memory manager: `dev` 30,218 and 1,549 | `/api/stats` `dynrec` | yes |
+| Recompiler, protected-mode INT and IRETD (interpreted until #1275) | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 | its intro film calls DOS (INT 21h) and the mouse driver (INT 33h) from protected mode through DOS/4GW: from 64 to 200 s, 35,949,459 IRETD and 14,502,497 INT fall back to the interpreter (f4c8e5f1) | `/api/stats` `dynrec.calls.fallback_top` | yes |
 | Recompiler, poked code (watched bytes) | Witchaven `EGWH1.EXE`, level 1 (#2248) | 27 shift translations read their count from RAM, `watched` 143,059 on main | `/api/stats` `dynrec.watched` | yes |
 | | Delta Force (built-in Windows, Voodoo3) (#847) | MMX shifts by a poked constant; no plan yet | as above | yes |
 | FPU (x87) | Every 3D program; lead with Project IGI, Soldier of Fortune II, Giants | their transforms and lighting run on the FPU | no counter: equal icount and frames; a probe build's log line for the changed case | yes |
@@ -185,6 +186,7 @@ plan yet: record one before using them.
 | | Zanzarah `first-room-play` (#2253) | the only proofs that reach `QueryPerformanceCounter` | as above | yes |
 | | War of the Worlds (ToadForce) from power-on, Escape at 50 s, 150000; Metal Marines, the title, 60000; Biosys, the menu, 100000 (#2327) | Win32, Win16 and a DirectDraw menu | as above | yes |
 | | Warlords and Ultima Underworld with EMS (#1665) | DOS loops in v86 mode: 42,440 and 10,523 proofs | as above | yes |
+| | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 | DOS/4GW programs' loops in protected mode, in SETSOUND and the game's intro: 22,670 proofs and 1,017,376,216 instructions skipped by 246 s (f4c8e5f1) | as above | yes |
 | | Black & White `prologue` to 175 s, 100000 (#2253); Wizardry Gold's `PeekMessage` loop (#1711) | | as above | yes |
 | | The Magic School Bus Explores the Solar System, `fixtures/magic-school-bus-solar-system/moon-notebook.plan.json` (setup `win98se`), 20000 | Win16: 3,733 proofs and 72,600,992 instructions skipped up to 120 s from power-on, and the same totals at 355 and 365 s (bed989ed). From 355 to 365 s, in the Moon's notebook, 16 more proofs fail, all at a service | as above | yes |
 | Win32 heap | Beetle Crazy Cup `urock-race`, 150000; Demolition Racer's car select and race start, 60000; Max Payne `intro-menu` (ToadForce GL env), 150000 (#2191) | growable heaps, 37 to 122 heap calls | `[W32]` log: `HeapCreate` with no maximum, heap calls and addresses | yes |
@@ -483,6 +485,7 @@ Doesn't reach:
 | | Knights of Xentar `title-newgame.plan.json` | an SB16 driven as an SB Pro; voice playback gates Enter | as above | yes |
 | | Waterworld, a fight in mission 1; Warlords II, turn 1 of a random game; The Jungle Book, level 1 | GUS | as above | yes |
 | | Dark Universe, the bridge | General MIDI | as above | yes |
+| | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 | Miles AIL 3.02 under DOS/4GW: SETSOUND detects the GUS and the SB16, then the game plays its MIDI music on the GUS (`ULTRA.MDI`) and its speech on the SB16 (`SB16.DIG`) | as above | yes |
 | | Elvira, `scripts\fix-1703\` (`sbtype=gb`) | the only CMS / Game Blaster scene | as above | yes |
 | DirectSound | Omikron's name entry, 200000 (#1225) | | an audio capture of both builds | yes |
 | | Rage Rally | | as above | yes |
@@ -692,6 +695,7 @@ totals from power-on, so don't work out a rate from them.
 | Program | README | Plan | Configurations | Hashes |
 |---|---|---|---|---|
 | ACM 1918 | [README](../fixtures/acm-1918/README.md) | [`intro.plan.json`](../fixtures/acm-1918/intro.plan.json) | [`voodoo3.conf`](../fixtures/acm-1918/voodoo3.conf) | [`files.json`](../fixtures/acm-1918/files.json) |
+| Alien Legacy (CD) | [README](../fixtures/alien-legacy/README.md) | [`install-solar.plan.json`](../fixtures/alien-legacy/install-solar.plan.json) | [`sb16-gus.conf`](../fixtures/alien-legacy/sb16-gus.conf) | [`files.json`](../fixtures/alien-legacy/files.json) |
 | American McGee's Alice 1.0 | [README](../fixtures/american-mcgees-alice/README.md) | [`garden1.plan.json`](../fixtures/american-mcgees-alice/garden1.plan.json) | [`toadforce.conf`](../fixtures/american-mcgees-alice/toadforce.conf) | [`files.json`](../fixtures/american-mcgees-alice/files.json) |
 | Civilization II: Multiplayer Gold Edition 1.0 | [README](../fixtures/civilization-2-multiplayer-gold/README.md) | [`indeo.plan.json`](../fixtures/civilization-2-multiplayer-gold/indeo.plan.json), [`intro.plan.json`](../fixtures/civilization-2-multiplayer-gold/intro.plan.json), [`setup.plan.json`](../fixtures/civilization-2-multiplayer-gold/setup.plan.json) | [`voodoo3.conf`](../fixtures/civilization-2-multiplayer-gold/voodoo3.conf) | [`files.json`](../fixtures/civilization-2-multiplayer-gold/files.json) |
 | Cyberswine | [README](../fixtures/cyberswine/README.md) | [`intro.plan.json`](../fixtures/cyberswine/intro.plan.json) | [`voodoo3.conf`](../fixtures/cyberswine/voodoo3.conf) | [`files.json`](../fixtures/cyberswine/files.json) |

@@ -1,0 +1,384 @@
+{
+ "cycles": 60000,
+ "start_time": "1995-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "copy"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom -label AL_CD_V110"
+  }
+ },
+ "setups": {
+  "sb16-gus": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "cpu_mode",
+     "video.name",
+     "activity.frames_drawn",
+     "activity.status_reads",
+     "audio.midi_synth"
+    ],
+    "/api/stats": [
+     "dynrec.blocks",
+     "dynrec.instructions",
+     "idle_skip.proofs",
+     "idle_skip.skipped"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 6000,
+   "shot": "install-intro",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 9000,
+   "shot": "install-drive",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "shot": "install-choices",
+   "input": [
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 15000,
+   "shot": "install-level",
+   "input": [
+    {
+     "type": "type",
+     "text": "o"
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "install-done",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 23000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 26000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 29000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 33000,
+   "shot": "setsound",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "shot": "midi-list",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "midi-ok",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 43000,
+   "shot": "menu-midi",
+   "input": [
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 46000,
+   "shot": "digital-list",
+   "input": [
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "shot": "digital-sb16",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 53000,
+   "shot": "digital-auto",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 57000,
+   "shot": "digital-ok",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "menu-both",
+   "input": [
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 64000,
+   "shot": "prompt",
+   "input": [
+    {
+     "type": "type",
+     "text": "al\n"
+    }
+   ]
+  },
+  {
+   "ms": 70000,
+   "shot": "intro070"
+  },
+  {
+   "ms": 80000,
+   "shot": "intro080"
+  },
+  {
+   "ms": 100000,
+   "shot": "intro100"
+  },
+  {
+   "ms": 120000,
+   "shot": "intro120"
+  },
+  {
+   "ms": 140000,
+   "shot": "intro140"
+  },
+  {
+   "ms": 160000,
+   "shot": "intro160"
+  },
+  {
+   "ms": 180000,
+   "shot": "intro180"
+  },
+  {
+   "ms": 200000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 330,
+     "y": 122
+    }
+   ]
+  },
+  {
+   "ms": 206000,
+   "shot": "welcome"
+  },
+  {
+   "ms": 214000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 568,
+     "y": 364
+    }
+   ]
+  },
+  {
+   "ms": 220000,
+   "shot": "bridge",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 330,
+     "y": 160
+    }
+   ]
+  },
+  {
+   "ms": 226000,
+   "shot": "solar226"
+  },
+  {
+   "ms": 236000,
+   "shot": "solar236"
+  },
+  {
+   "ms": 246000,
+   "shot": "solar246"
+  }
+ ]
+}
