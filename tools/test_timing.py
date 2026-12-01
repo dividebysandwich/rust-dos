@@ -711,7 +711,11 @@ class Runs(unittest.TestCase):
         def stat(path, *a, **k):
             st = real(path, *a, **k)
             if str(path).replace("\\", "/").endswith("/out"):
-                return types.SimpleNamespace(st_dev=st.st_dev + 1)
+                # Keep the other fields: os.path.isdir reads st_mode
+                # through os.stat on Linux and macOS.
+                fields = list(st)
+                fields[2] = st.st_dev + 1
+                return os.stat_result(fields)
             return st
 
         with mock.patch.object(t.os, "stat", stat), \
