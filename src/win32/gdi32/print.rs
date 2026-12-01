@@ -112,7 +112,7 @@ pub fn is_printer_dc(cpu: &Cpu, hdc: u32) -> bool {
 }
 
 /// Whether the DEVMODE at `devmode` (0 for none) asks for landscape.
-fn landscape(cpu: &mut Cpu, devmode: u32) -> bool {
+pub fn landscape(cpu: &mut Cpu, devmode: u32) -> bool {
     devmode != 0
         && cpu.bus.guest_probe(devmode, 46, false)
         && cpu.bus.guest_read_32(devmode + DM_FIELDS) & DM_ORIENTATION != 0
@@ -144,6 +144,11 @@ fn printing(cpu: &Cpu, landscape: bool, info: bool) -> Printing {
         margin: (dpi as f64 / 4.0).round() as i32,
         ..Printing::default()
     }
+}
+
+/// The dots an inch the printer's pages have now.
+pub fn dpi(cpu: &Cpu) -> u32 {
+    printing(cpu, false, true).dpi
 }
 
 /// A new DC of the printer (an information context if `info`), with the
