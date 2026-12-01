@@ -402,7 +402,10 @@ impl DebugHub {
             },
             Cmd::Disasm { addr, count, bits } => self.disasm(cpu, addr, count, bits),
             Cmd::ListBreakpoints => Reply::Json(self.breakpoints_json()),
-            Cmd::AddBreakpoint { addr, once } => match spot_at(cpu, &addr) {
+            Cmd::AddBreakpoint { addr, once } => match match addr.split_once('@') {
+                Some((at, process)) => self.process_spot_at(cpu, at, process),
+                None => spot_at(cpu, &addr),
+            } {
                 Ok(spot) => {
                     self.breakpoints.insert(spot);
                     if once {
@@ -426,6 +429,19 @@ impl DebugHub {
                     self.break_program_exit = false;
                     self.record(cpu, Kind::BreakpointRemoved, json!({"all": true}));
                     Reply::Json(self.breakpoints_json())
+                }
+                Some(a) if a.contains('@') => {
+                    let (at, process) = a.split_once('@').unwrap_or_default();
+                    match self.find_process_spot(cpu, at, process) {
+                        Ok(Some(spot)) => {
+                            self.breakpoints.remove(&spot);
+                            self.once.remove(&spot);
+                            self.record(cpu, Kind::BreakpointRemoved, json!({"addr": spot.name()}));
+                            Reply::Json(self.breakpoints_json())
+                        }
+                        Ok(None) => Reply::Error(404, format!("no breakpoint at {}", a)),
+                        Err(e) => Reply::bad(e),
+                    }
                 }
                 Some(a) => match parse_addr(cpu, &a) {
                     Ok(a) => match Spot::find(cpu, &a, || self.breakpoints.iter().copied()) {
@@ -574,6 +590,13 @@ impl DebugHub {
             }),
             Cmd::Exceptions => Reply::Json(pm::exceptions_json(cpu)),
             Cmd::Win32 => Reply::Json(super::win32::win32_json(cpu)),
+            Cmd::Win9x => {
+                let kernel = self.win9x_kernel(cpu);
+                Reply::Json(super::win9x::win9x_json(cpu, kernel))
+            }
+            Cmd::Win9xResolve { addr, process } => {
+                self.win9x_resolve(cpu, &addr, process.as_deref())
+            }
             Cmd::Win32Trace(level) => {
                 rust_dos::win32::trace::set_level(cpu, level);
                 Reply::Json(super::win32::win32_json(cpu))

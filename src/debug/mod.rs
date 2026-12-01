@@ -14,6 +14,7 @@ pub mod profile;
 pub mod server;
 pub mod trace;
 pub mod win32;
+pub mod win9x;
 
 mod dispatch;
 mod events;
@@ -378,6 +379,11 @@ pub enum Cmd {
     Exceptions,
     /// The built-in Windows's processes, modules, threads and handles.
     Win32,
+    /// A booted Windows 95 or 98's processes and their modules.
+    Win9x,
+    /// The module of a booted Windows 9x process (the current one when
+    /// `process` is None) that holds a linear address.
+    Win9xResolve { addr: String, process: Option<String> },
     /// Set the level of the log's trace of its calls (`win32_trace`).
     Win32Trace(rust_dos::config::Win32Trace),
     /// DirectDraw's display mode and surfaces.
@@ -721,6 +727,11 @@ pub struct DebugHub {
     /// process that ends go with it.
     lin_kept: bool,
     seen_processes_ended: u64,
+    /// The linear addresses of the breakpoints kept for a process of a
+    /// booted Windows 9x (`Spot::Process`), as the last batch began, and
+    /// where its KERNEL32 keeps what tells which process is current.
+    process_lins: Vec<u32>,
+    win9x: Option<win9x::Kernel>,
     /// Pause at the entry point of every program DOS starts, and after
     /// every program ends; `start_once` pauses at the next one's only.
     break_program_start: bool,
@@ -865,6 +876,8 @@ impl DebugHub {
             watchpoints: Vec::new(),
             watch_hit: None,
             lin_kept: false,
+            process_lins: Vec::new(),
+            win9x: None,
             seen_processes_ended: 0,
             break_program_start: false,
             break_program_exit: false,

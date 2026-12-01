@@ -133,6 +133,8 @@ fn router(state: AppState) -> Router {
         .route("/api/exceptions", get(exceptions))
         .route("/api/win32", get(win32).post(win32_post))
         .route("/api/win32/ddraw", get(win32_ddraw))
+        .route("/api/win9x", get(win9x))
+        .route("/api/win9x/resolve", get(win9x_resolve))
         .route("/api/win32/page_file", get(win32_page_file))
         .route("/api/toadforce/capture", post(toadforce_capture))
         .route("/api/win32/ddraw/surface/{id}", get(win32_surface))
@@ -1646,6 +1648,9 @@ async fn bp_list(State(s): State<AppState>) -> ApiResult {
 #[serde(deny_unknown_fields)]
 struct BpBody {
     addr: Option<String>,
+    /// With `addr`: the id of a booted Windows 9x's process the
+    /// breakpoint stops only (`addr@process`).
+    process: Option<String>,
     /// With `addr`: the breakpoint goes once it stops the machine.
     #[serde(default)]
     once: bool,
@@ -1692,12 +1697,24 @@ async fn bp_add(State(s): State<AppState>, body: Bytes) -> ApiResult {
         return s.call_json(cmd, DEFAULT_TIMEOUT).await;
     }
     let addr = b.addr.ok_or_else(|| bad("missing 'addr' (or 'exception', 'mode_switch', 'program_start', 'program_exit')"))?;
+    let addr = with_process(addr, b.process)?;
     s.call_json(Cmd::AddBreakpoint { addr, once: b.once }, DEFAULT_TIMEOUT).await
+}
+
+/// `addr@process` for a breakpoint of a Windows 9x process given its
+/// id apart.
+fn with_process(addr: String, process: Option<String>) -> Result<String, ApiError> {
+    match process {
+        Some(_) if addr.contains('@') => Err(bad("the address names its process with @ already")),
+        Some(p) => Ok(format!("{}@{}", addr, p)),
+        None => Ok(addr),
+    }
 }
 
 async fn bp_remove(State(s): State<AppState>, Query(q): Query<BpBody>, body: Bytes) -> ApiResult {
     let b: BpBody = from_value(parse_body(&body)?)?;
-    s.call_json(Cmd::RemoveBreakpoint(q.addr.or(b.addr)), DEFAULT_TIMEOUT).await
+    let addr = q.addr.or(b.addr).map(|a| with_process(a, q.process.or(b.process))).transpose()?;
+    s.call_json(Cmd::RemoveBreakpoint(addr), DEFAULT_TIMEOUT).await
 }
 
 async fn wp_list(State(s): State<AppState>) -> ApiResult {
@@ -1822,6 +1839,24 @@ async fn toadforce_capture(State(s): State<AppState>, body: Bytes) -> ApiResult 
         path: b.path,
         flips: b.flips.unwrap_or(1),
     };
+    s.call_json(cmd, DEFAULT_TIMEOUT).await
+}
+
+async fn win9x(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::Win9x, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Win9xResolveQuery {
+    /// A linear address (`lin:` or `SEL:OFF`), or `MODULE+OFFSET`.
+    addr: String,
+    /// The process's id; the current process when left out.
+    process: Option<String>,
+}
+
+async fn win9x_resolve(State(s): State<AppState>, Query(q): Query<Win9xResolveQuery>) -> ApiResult {
+    let cmd = Cmd::Win9xResolve { addr: q.addr, process: q.process };
     s.call_json(cmd, DEFAULT_TIMEOUT).await
 }
 
@@ -2428,6 +2463,10 @@ EXECUTION CONTROL
                   Both are kept by physical address ("1F2A0"), and on a page of a Win32
                   program's own memory, which its page file moves, by linear address
                   in that address space ("lin:00A30100")
+                  {"addr":"lin:00401000","process":"FFFEE7A7"} or "lin:00401000@FFFEE7A7":
+                  a breakpoint in a booted Windows 9x's process (see /api/win9x), kept
+                  by linear address, that stops only while that process is current;
+                  the address can be MODULE+OFFSET ("NOTEPAD.EXE+10CC")
   GET  /api/ivt              interrupt vector table (real mode)
   Addresses: SEG:OFF (in protected mode SEL:OFF32 through the GDT/LDT; register
   names like CS:EIP, DS:ESI), lin:ADDR (through the page tables), phys:ADDR or ADDR.
@@ -2470,6 +2509,16 @@ BUILT-IN WINDOWS
                              a surface's pixels as PNG (?format=raw: RGB24);
                              ?keyed=true makes what its source blit key matches
                              transparent
+
+BOOTED WINDOWS 95 AND 98
+  GET  /api/win9x            a booted Windows 95 or 98's processes, read from KERNEL32's
+                             structures: id, pdb, name, path, Win16 task, memory context,
+                             parent, threads, whether it is current, and its modules
+                             (name, path, base, size, entry); "found":false and "error"
+                             when no Windows 9x is found (yet)
+  GET  /api/win9x/resolve?addr=lin:00401234[&process=ID]
+                             the module of the process (the current one by default)
+                             that holds the address, and the offset in it
 
 MEMORY HEATMAP
   GET  /api/heat             the address ranges written in about the last second, while

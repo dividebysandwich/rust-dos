@@ -409,7 +409,12 @@ impl DebugHub {
                 trace::disasm_one(&bytes, ip, code32)
             };
             let current = p.is_some() && p == cur;
-            let breakpoint = Spot::candidates(cpu, &row(at)).any(|s| self.breakpoints.contains(&s));
+            // A Windows 9x process's breakpoint marks its address in
+            // whichever process the listing is of.
+            let lin = row(at).lin;
+            let of_process = |s: &Spot| matches!(*s, Spot::Process { lin: l, .. } if Some(l) == lin);
+            let breakpoint = Spot::candidates(cpu, &row(at)).any(|s| self.breakpoints.contains(&s))
+                || self.breakpoints.iter().any(of_process);
             let marker = match (current, breakpoint) {
                 (true, true) => "=>*",
                 (true, false) => "=> ",
