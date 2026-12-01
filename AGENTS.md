@@ -152,13 +152,13 @@ that it improves on main. Steps, in this order:
    save-state version.** It says which clashes to look for and which
    resolutions need a local build.
 
-If the evidence isn't there yet, improve the change and go through the steps
-again. A pull request stays a draft only when the next step needs a decision
-with no clearly better option, is far beyond the change's scope, is a timing
-that waits for a quiet machine, or is a run of outside code that waits for
-approval (below); say which in a comment on it. When several agents work together,
-the one coordinating them marks pull requests ready, not the agents doing
-the work.
+If the evidence isn't there yet, improve the change and go through the
+steps again. A pull request stays a draft only when the next step needs
+a decision with no clearly better option, is far beyond the change's
+scope, is a timing that waits for a quiet machine, or is a run of
+outside code that waits for approval (below); say which in a comment on
+it. When several agents work together, the one coordinating them marks
+pull requests ready, not the agents doing the work.
 
 ## Routine steps don't need approval
 
