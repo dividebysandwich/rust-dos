@@ -1196,6 +1196,66 @@ the mount names the delta file. `-inplace` writes the image itself.
   4Ah READ ID, 0Fh SEEK, 08h SENSE INTERRUPT STATUS. The log's `[FDC]`
   lines name commands it doesn't know.
 
+### Processes of a booted Windows 95 or 98
+
+`GET /api/win9x` lists the Win32 processes of a Windows 95 or 98 booted
+from a disk image, read from KERNEL32's own structures in the guest's
+memory; nothing runs in the guest to help. Each process has its `id`
+(what GetCurrentProcessId returns, as 8 hex digits), `pdb` (the address
+of its process database), `name` and `path` (its EXE), `task` (its
+Win16 task's module name: `MSGSRV32` and `MMTASK` are processes whose
+EXE is KERNEL32), `memory_context`, `parent` (an id), `threads`,
+`exit_code` (null while it runs), `current`, and its `modules`: `name`,
+`path`, `base`, `size` and `entry` (null for none). `current` at the top
+is the id of the process that runs, and `version` says `95` or `98`.
+Before KERNEL32 has started, and with no Windows 9x at all, the reply
+has `"found":false` and the reason in `error`.
+
+```sh
+curl -s $H/api/win9x | jq '.processes[] | {id, name, current}'
+curl -s "$H/api/win9x/resolve?addr=lin:0040212B&process=FFFEE7A7"
+#   {"process":"FFFEE7A7","addr":"0040212B","module":"NOTEPAD.EXE",
+#    "base":"00400000","offset":"0000212B"}
+```
+
+`/api/win9x/resolve` names the module of a process (the current one
+without `process`) that holds an address, and the offset in it.
+
+- **The current process:** every process shares one page directory, so
+  CR3 is the same in all of them; the memory context switch rewrites the
+  page directory's entries below 2 GB in place. What tells the processes
+  apart is KERNEL32's current process, which this reads. In 32-bit code
+  at ring 3 it agrees with the process of the thread's TIB (FS:[30h]).
+- **A breakpoint in one process:**
+  `POST /api/breakpoints {"addr":"lin:0040212B","process":"FFFEE7A7"}`,
+  or `"addr":"lin:0040212B@FFFEE7A7"`. It is kept by linear address and
+  stops only while that process is current, so two copies of a program,
+  with the same code at the same address, stop only the one asked for,
+  and a breakpoint in a DLL every process maps stops only that process's
+  calls. A page that goes out and comes back at another physical page
+  keeps it. The address can be `lin:`, `SEL:OFF` or `MODULE+OFFSET` in
+  that process's modules (`NOTEPAD.EXE+212B`, or without the extension);
+  a physical one gets 400. The lists and stops name it
+  `lin:0040212B@FFFEE7A7`, and `DELETE ?addr=lin:0040212B@FFFEE7A7` (or
+  `?addr=lin:0040212B&process=FFFEE7A7`) removes it. It goes, with a
+  `breakpoint_removed` entry with `process_ended`, when the process list
+  no longer has its process. Watchpoints are kept by physical address
+  only.
+- **Memory:** a stop in the process reads its memory through `lin:`
+  addresses. Another process's memory below 2 GB isn't mapped while it
+  doesn't run, so stop in it first. Windows 9x loads the pages of an
+  image when they are first touched, and often never maps the page with
+  its headers: the module list takes the size and entry point from the
+  copy of the headers KERNEL32 keeps.
+- **What it relies on:** the code of KERNEL32's export
+  GetCurrentProcessId, which gives where the current process is kept and
+  the value ids are made with, and two pointers in KERNEL32's image found
+  by what they point to: the process list and the module table. The
+  comment at the start of `src/debug/win9x.rs` lists the fields it reads.
+  This was checked on Windows 98 SE and Windows 95 OSR2.5. Other builds
+  of KERNEL32 whose GetCurrentProcessId is different code get
+  `"found":false`.
+
 ### The ToadForce card
 
 With `machine=svga_toadforce`, `/api/status` → `video.toadforce` shows
@@ -1832,6 +1892,11 @@ loaded machine has their process, and drops those of an address space
 none of its processes has, with the same journal entries after
 `state_loaded`. The pages of images, stacks and views of files are kept
 by physical address.
+
+A booted Windows 95 or 98 has breakpoints of its own kind, kept by
+linear address in one process (`lin:0040212B@FFFEE7A7`); see
+[Processes of a booted Windows 95 or
+98](#processes-of-a-booted-windows-95-or-98).
 
 ## 6. Pitfalls
 
