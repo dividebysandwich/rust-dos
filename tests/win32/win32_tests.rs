@@ -22675,6 +22675,20 @@ fn tapi(test: &str, function: &str, args: &[u32], byte: bool) -> u8 {
     call_byte(test, "TAPI32.DLL", function, args, byte.then_some(0))
 }
 
+/// IsTextUnicode is a stub on Windows 98: it says no text is Unicode.
+#[test]
+fn is_text_unicode_says_no_as_windows_98_does() {
+    let args = [CALL_DATA, 4, 0];
+    let answer = call_byte(
+        "is_text_unicode",
+        "ADVAPI32.DLL",
+        "IsTextUnicode",
+        &args,
+        None,
+    );
+    assert_eq!(answer, 0);
+}
+
 #[test]
 fn tapi_has_no_line_device() {
     let init = [CALL_DATA, 0, 0x40_1000, 0, CALL_DATA];
