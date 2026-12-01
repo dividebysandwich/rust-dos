@@ -2,7 +2,9 @@
 
 ## Release and setup
 
-The CD release by Microids, one data track, English. The game was
+The CD release by Microids, one data track, English. The game's own
+version is unknown: neither the game nor its files show one, and no
+patch is applied. The game was
 installed to C: in rust-dos, with the default machine, by the disc's
 own `D:\INSTALL.BAT` (Microids' installer, version 1.1), into
 `C:\DOMAIN\`. The installer asks only for the drive and the folder, and
@@ -24,18 +26,17 @@ disc's CUE sheet and image.
         --setup default --exe RUST-DOS --work WORK --name NAME \
         --arg game=DIR --arg disc=FILE
 
-- **What it runs:** `DOMAIN.EXE` from `[autoexec]`. The intro plays to
-  its end, which the game doesn't let a key cut short. The plan waits
-  for the title screen (`title`: the game's code at linear 29010h, which
-  writes the sound chip's registers as the title comes up), and presses
-  Space 3 s later. It waits for the options screen's mode (`options`),
-  and 3 s later clicks BEGIN and NEW GAME. 8 s after `options`, Enter
-  takes the default name. It waits for the map's mode (`map`), and from
-  there clicks the PLAYER 1 bar at 5 s, the middle of the world map at
-  10 s (which zooms to the player's island), right-clicks the message at
-  16 s and clicks the hourglass, which runs the seasons, at 16, 22, 28
-  and 34 s. Each click is a move, a press 200 ms later and a release
-  150 ms after that.
+- **What it runs:** `DOMAIN.EXE` from `[autoexec]`. The intro plays to its
+  end, which the game doesn't let a key cut short. The plan waits for the
+  title screen (`title`: an instruction at linear 29010h, which the game
+  runs as the title comes up), and presses Space 3 s later. It waits for
+  the options screen's mode (`options`), and 3 s later clicks BEGIN and
+  NEW GAME. 8 s after `options`, Enter takes the default name. It waits
+  for the map's mode (`map`), and from there clicks the PLAYER 1 bar at
+  5 s, the middle of the world map at 10 s (which zooms to the player's
+  island), right-clicks the message at 16 s and clicks the hourglass,
+  which runs the seasons, at 16, 22, 28 and 34 s. Each click is a move, a
+  press 200 ms later and a release 150 ms after that.
 - **Setup:** `default.conf`: the default machine (486, 16 MB, SVGA,
   SB16 at 220h and GUS), 50000 cycles, from 1994-10-01 12:00:00. The
   picture comes from the VGA, checked at every stop.
@@ -45,14 +46,22 @@ disc's CUE sheet and image.
   colours) for the map, which the game draws through the sequencer's
   map mask and the graphics controller; the INT 33h driver calling the
   game's event handler (2162:03E5, mask 7Fh) directly, with INT 74h left
-  at the BIOS's F000:11A0; digital sound through the Sound Blaster. The
-  named answers are `program`, `video.name`, `pic.imr`, `pic.irr` and
-  `mouse.event_handler` of `/api/status`, the interrupt table of
-  `/api/ivt`, and `idle_skip.proofs` and `idle_skip.skipped` of
-  `/api/stats`.
+  at the BIOS's F000:11A0. The named answers are `program`, `cpu_mode`,
+  `video.name`, `pic.imr`, `pic.irr` and `mouse.event_handler` of
+  `/api/status`, the interrupt table of `/api/ivt`, and
+  `idle_skip.proofs`, `skipped`, `failures`, `modelled` and `failed_by`
+  of `/api/stats`.
 - **Limits:** the game isn't played past the first few seasons, and
   nothing is built, fought, saved or loaded. The intro takes 153 s of
-  emulated time, so a run takes several minutes.
+  emulated time, so a run takes several minutes. The `title` wait is an
+  address, which holds only while DOS loads `DOMAIN.EXE` at the same
+  segment: a change to the conventional memory's layout moves it, and the
+  wait then times out. Record the wait again for such a change. The wait's
+  hook keeps the machine on the interpreter until the title, which costs
+  nothing here: at 77c2c456 the recompiler took none of the game's code in
+  play (`dynrec.blocks` 0 with `core=auto`). Enter on the name page and
+  the hourglass clicks are at fixed times after their waits, which leave
+  the game seconds more than it needs at 50000 cycles.
 
 ### Results
 

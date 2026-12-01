@@ -23,6 +23,7 @@
    "answers": {
     "/api/status": [
      "program",
+     "cpu_mode",
      "video.name",
      "pic.imr",
      "pic.irr",
@@ -33,7 +34,10 @@
     ],
     "/api/stats": [
      "idle_skip.proofs",
-     "idle_skip.skipped"
+     "idle_skip.skipped",
+     "idle_skip.failures",
+     "idle_skip.modelled",
+     "idle_skip.failed_by"
     ]
    },
    "audio_peak": true
@@ -47,7 +51,6 @@
     {
      "type": "wait_address",
      "lin": "00029010",
-     "code": "B0 BD EE",
      "label": "title",
      "timeout_ms": 400000
     }
