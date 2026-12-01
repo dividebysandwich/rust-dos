@@ -1734,7 +1734,11 @@ async fn ov_add(State(s): State<AppState>, body: Bytes) -> ApiResult {
     s.call_json(cmd, DEFAULT_TIMEOUT).await
 }
 
-async fn ov_remove(State(s): State<AppState>, Query(q): Query<OverrideBody>, body: Bytes) -> ApiResult {
+async fn ov_remove(
+    State(s): State<AppState>,
+    Query(q): Query<OverrideBody>,
+    body: Bytes,
+) -> ApiResult {
     let b: OverrideBody = from_value(parse_body(&body)?)?;
     s.call_json(Cmd::RemoveOverride(q.addr.or(b.addr)), DEFAULT_TIMEOUT).await
 }
@@ -1772,9 +1776,17 @@ struct CompleteBody {
 async fn ov_complete(State(s): State<AppState>, body: Bytes) -> ApiResult {
     let b: CompleteBody = from_value(parse_body(&body)?)?;
     let resume = b.resume.unwrap_or(true);
-    let effects = !b.memory.is_empty() || !b.registers.is_empty() || b.fpu.is_some() || b.ret.is_some() || b.pop.is_some() || b.charge != 0;
+    let effects = !b.memory.is_empty()
+        || !b.registers.is_empty()
+        || b.fpu.is_some()
+        || b.ret.is_some()
+        || b.pop.is_some()
+        || b.charge != 0;
     if b.original && (effects || !resume) {
-        return Err(bad("original runs the guest's code: it takes no memory, registers, fpu, ret, pop, charge or resume"));
+        return Err(bad(
+            "original runs the guest's code: it takes no memory, registers, fpu, ret, pop, \
+             charge or resume",
+        ));
     }
     if b.wait && !resume {
         return Err(bad("wait needs the machine to resume"));
@@ -1786,11 +1798,19 @@ async fn ov_complete(State(s): State<AppState>, body: Bytes) -> ApiResult {
             (None, Some(b64)) => base64::engine::general_purpose::STANDARD
                 .decode(b64.trim())
                 .map_err(|e| bad(format!("invalid base64: {}", e)))?,
-            _ => return Err(bad(format!("memory {}: provide exactly one of 'hex' or 'base64'", w.addr))),
+            _ => {
+                let error = format!("memory {}: provide exactly one of 'hex' or 'base64'", w.addr);
+                return Err(bad(error));
+            }
         };
         memory.push((w.addr, data));
     }
-    let fpu = b.fpu.as_ref().map(super::overrides::FpuWrite::parse).transpose().map_err(|e| bad(format!("fpu: {e}")))?;
+    let fpu = b
+        .fpu
+        .as_ref()
+        .map(super::overrides::FpuWrite::parse)
+        .transpose()
+        .map_err(|e| bad(format!("fpu: {e}")))?;
     let ret = b.ret.as_deref().map(super::overrides::Ret::parse).transpose().map_err(bad)?;
     let complete = super::overrides::Complete {
         original: b.original,
@@ -1835,12 +1855,21 @@ async fn ov_call(State(s): State<AppState>, body: Bytes) -> ApiResult {
         .args
         .iter()
         .map(|v| match v {
-            Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| bad("args: 32-bit unsigned numbers")),
+            Value::Number(n) => n
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or_else(|| bad("args: 32-bit unsigned numbers")),
             Value::String(h) => super::parse_hex(h).map_err(bad),
             _ => Err(bad("args: numbers or hex strings")),
         })
         .collect::<Result<Vec<u32>, ApiError>>()?;
-    let call = super::overrides::Call { addr: b.addr, far: b.far, args, registers: b.registers, bits: b.bits };
+    let call = super::overrides::Call {
+        addr: b.addr,
+        far: b.far,
+        args,
+        registers: b.registers,
+        bits: b.bits,
+    };
     let (Reply::Json(_), meta) = s.call(Cmd::Call(call), DEFAULT_TIMEOUT).await? else {
         return Err(unexpected());
     };

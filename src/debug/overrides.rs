@@ -19,7 +19,7 @@ use serde_json::{Map, Value, json};
 use super::journal::{Kind, OpKind};
 use super::status::{bytes_record, cs_ip, parse_regs, regs_json, set_reg};
 use super::{DebugHub, PauseReason, Reply, Spot, parse_addr, parse_hex, pm};
-use crate::cpu::{ATTR_DB, Cpu, FpuFlags, Seg};
+use crate::cpu::{ATTR_DB, Cpu, Seg};
 use rust_dos::f80::F80;
 use rust_dos::instructions::fpu::control;
 
@@ -266,19 +266,12 @@ impl FpuWrite {
         if let Some(cw) = self.control {
             cpu.fpu_control = cw;
         }
+        // As FLDENV loads them.
         if let Some(sw) = self.status {
-            cpu.fpu_top = ((sw >> 11) & 7) as usize;
-            cpu.set_fpu_flags(FpuFlags::from_bits_truncate(sw & !0x3800));
+            control::set_status_word(cpu, sw);
         }
         if let Some(tw) = self.tag {
-            for (i, t) in cpu.fpu_tags.iter_mut().enumerate() {
-                let empty = (tw >> (i * 2)) & 3 == 3;
-                *t = if empty {
-                    crate::cpu::FPU_TAG_EMPTY
-                } else {
-                    crate::cpu::FPU_TAG_VALID
-                };
-            }
+            control::set_tag_word(cpu, tw);
         }
         if let Some(top) = self.top {
             cpu.fpu_top = top;
@@ -342,9 +335,11 @@ fn push(cpu: &mut Cpu, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Load CS:EIP as a far jump does in the mode the machine is in. In
-/// protected mode only a code segment at the current privilege level.
+/// protected mode only a code segment at the current privilege level:
+/// a jump through a gate or to a task is refused, as a task switch
+/// writes the TSS and loads TR, which `Undo` can't take back.
 fn far_jump(cpu: &mut Cpu, selector: u16, offset: u32) -> Result<(), String> {
-    if !cpu.pe() || cpu.v86() {
+    if !cpu.pm() {
         cpu.set_cs(selector);
         cpu.set_eip(offset);
         return Ok(());
@@ -354,12 +349,39 @@ fn far_jump(cpu: &mut Cpu, selector: u16, offset: u32) -> Result<(), String> {
             "{selector:04X}:{offset:X} is at another privilege level, which isn't supported"
         ));
     }
-    cpu.jmp_far_pm(selector, offset).map_err(|f| {
+    let raises = |f: crate::cpu::Fault| {
         format!(
             "loading {selector:04X}:{offset:X} raises exception {:02X}h",
             f.vector
         )
-    })
+    };
+    if !cpu.fetch_descriptor(selector, 0).map_err(raises)?.is_code() {
+        return Err(format!(
+            "{selector:04X} isn't a code segment: a gate or a task isn't supported"
+        ));
+    }
+    cpu.jmp_far_pm(selector, offset).map_err(raises)
+}
+
+/// Load CS:EIP as RETF does at the same privilege level: in protected
+/// mode with its checks of the code segment (a conforming segment's
+/// DPL, present, the limit), which a far jump's differ from.
+fn far_return(cpu: &mut Cpu, selector: u16, offset: u32) -> Result<(), String> {
+    if !cpu.pm() {
+        cpu.set_cs(selector);
+        cpu.set_eip(offset);
+        return Ok(());
+    }
+    match cpu.ret_far_same_level(selector, offset) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(format!(
+            "{selector:04X}:{offset:X} is at another privilege level, which isn't supported"
+        )),
+        Err(f) => Err(format!(
+            "returning to {selector:04X}:{offset:X} raises exception {:02X}h",
+            f.vector
+        )),
+    }
 }
 
 /// A little-endian number from `bytes`.
@@ -375,12 +397,16 @@ fn pop_return(cpu: &mut Cpu, far: bool, pop: u32) -> Result<(), String> {
     let offset = le(&bytes[..size]);
     set_sp(cpu, at.wrapping_add((bytes.len() as u32).wrapping_add(pop)));
     if far {
-        far_jump(cpu, le(&bytes[size..]) as u16, offset)
+        far_return(cpu, le(&bytes[size..]) as u16, offset)
     } else {
         cpu.set_eip(offset);
         Ok(())
     }
 }
+
+const CS_EIP_NOT_LOADED: &str = "CS and the instruction pointer are set by the return, or by \
+                                 the registers of an answer with \"ret\":\"none\"; a call \
+                                 sets them to its target";
 
 /// The registers a completion or a call loads: the segment registers
 /// as a MOV loads them in the mode the machine is in. CS and the
@@ -415,10 +441,7 @@ fn load_registers(cpu: &mut Cpu, regs: &[(String, u32)], jump: bool) -> Result<(
     }
     match target {
         (None, None) => Ok(()),
-        _ if !jump => Err(
-            "CS and the instruction pointer are set by the return (\"ret\":\"none\" sets them)"
-                .into(),
-        ),
+        _ if !jump => Err(CS_EIP_NOT_LOADED.into()),
         (Some(cs), Some(eip)) => far_jump(cpu, cs, eip),
         (None, Some(eip)) => {
             cpu.set_eip(eip);
@@ -429,9 +452,11 @@ fn load_registers(cpu: &mut Cpu, regs: &[(String, u32)], jump: bool) -> Result<(
 }
 
 /// What a change to the machine needs to be taken back: the registers,
-/// the FPU and the bytes it replaced.
+/// the interrupt shadow a load of SS starts, the FPU and the bytes it
+/// replaced.
 struct Undo {
     regs: crate::cpu::CpuSnapshot,
+    irq_shadow: bool,
     fpu: [u8; 108],
     memory: Vec<(pm::DebugAddr, Vec<u8>)>,
 }
@@ -440,6 +465,7 @@ impl Undo {
     fn take(cpu: &Cpu) -> Undo {
         Undo {
             regs: cpu.snapshot(),
+            irq_shadow: cpu.irq_shadow,
             fpu: control::save_image(cpu),
             memory: Vec::new(),
         }
@@ -450,6 +476,7 @@ impl Undo {
             let _ = a.write(cpu, &old);
         }
         cpu.restore(&self.regs);
+        cpu.irq_shadow = self.irq_shadow;
         control::load_image(cpu, &self.fpu);
     }
 }
@@ -458,7 +485,7 @@ impl DebugHub {
     /// The override armed at the instruction about to run at `phys_ip`,
     /// if it fires: the machine stops there. Called by the hook, before
     /// the breakpoints.
-    pub(super) fn override_fires(&mut self, cpu: &Cpu, phys_ip: usize, ram: &[u8]) -> bool {
+    pub(super) fn override_fires(&mut self, cpu: &Cpu, phys_ip: usize) -> bool {
         let here = [Spot::running(cpu), Some(Spot::Phys(phys_ip))];
         let Some(spot) = here
             .into_iter()
@@ -470,10 +497,16 @@ impl DebugHub {
         let Some(o) = self.overrides.armed.get_mut(&spot) else {
             return false;
         };
-        if let Some(code) = &o.code
-            && ram.get(phys_ip..phys_ip + code.len()) != Some(code.as_slice())
-        {
-            return false;
+        // The code as the CPU fetches it, through the page tables: on a
+        // paged machine the bytes after the entry can be on another page,
+        // anywhere in physical memory. Unmapped bytes read as FFh, so
+        // a guard over a page that isn't present doesn't match.
+        if let Some(code) = &o.code {
+            let lin = cpu.seg_cache(Seg::CS).base.wrapping_add(cpu.eip());
+            let at = pm::DebugAddr::linear(cpu, lin);
+            if at.read(cpu, code.len()) != *code {
+                return false;
+            }
         }
         o.hits += 1;
         let depth = self.overrides.calls.len();
@@ -569,7 +602,10 @@ impl DebugHub {
             .calls
             .iter()
             .enumerate()
-            .map(|(i, f)| json!({"id": f.id, "depth": i + 1, "returns_to": format!("{:04X}:{:X}", f.cs, f.eip)}))
+            .map(|(i, f)| {
+                let returns_to = format!("{:04X}:{:X}", f.cs, f.eip);
+                json!({"id": f.id, "depth": i + 1, "returns_to": returns_to})
+            })
             .collect();
         json!({"overrides": list, "waiting": waiting, "calls": calls})
     }
@@ -583,6 +619,9 @@ impl DebugHub {
         code: Option<Vec<u8>>,
         name: Option<String>,
     ) -> Reply {
+        if pop > 0xFFFF {
+            return Reply::bad("pop: RET n pops 0 to FFFFh bytes");
+        }
         let fields = json!({
             "addr": spot.name(),
             "name": name,
@@ -666,7 +705,8 @@ impl DebugHub {
         }
         if (cpu.cs(), cpu.eip(), cpu.ss(), sp(cpu)) != (act.cs, act.eip, act.ss, act.sp) {
             let error = format!(
-                "the machine isn't at the entry of the override at {} ({:04X}:{:X} with SS:SP {:04X}:{:X})",
+                "the machine isn't at the entry of the override at {} \
+                 ({:04X}:{:X} with SS:SP {:04X}:{:X})",
                 spot.name(),
                 act.cs,
                 act.eip,
@@ -707,6 +747,22 @@ impl DebugHub {
             Ok(regs) => regs,
             Err(e) => return Reply::bad(e),
         };
+        // Without an instruction pointer the machine would go on at the
+        // entry, running the function after its answer.
+        if ret == Ret::None && !regs.iter().any(|(k, _)| k == "eip" || k == "ip") {
+            return Reply::bad(
+                "\"ret\":\"none\" takes CS:EIP from the registers: eip (or ip) is missing",
+            );
+        }
+        if pop > 0xFFFF {
+            return Reply::bad("pop: RET n pops 0 to FFFFh bytes");
+        }
+        let clock = &cpu.bus.clock;
+        if clock.icount.checked_add(c.charge).is_none()
+            || clock.stalled.checked_add(c.charge).is_none()
+        {
+            return Reply::bad(format!("charge {} runs the clock past its end", c.charge));
+        }
 
         let mut undo = Undo::take(cpu);
         let applied = (|| -> Result<(), String> {
@@ -767,6 +823,9 @@ impl DebugHub {
         self.record(cpu, Kind::OverrideCompleted, fields);
         if c.resume {
             self.start_op(cpu, OpKind::Complete, json!({"addr": spot.name()}));
+            // The machine left the stop: an override or a breakpoint at
+            // the return address stops it there.
+            self.skip_bp_once = false;
         }
         Reply::Json(json!({
             "ok": true,
@@ -805,6 +864,17 @@ impl DebugHub {
             );
             return Reply::bad(error);
         }
+        // Past the limit the guest's first fetch would fault, raising
+        // #GP in the guest for the debugger's request. (A far call's
+        // target the far jump checks.)
+        if !c.far && offset > cs.limit {
+            let error = format!(
+                "{:04X}:{offset:X} is past the code segment's limit ({:X})",
+                cpu.cs(),
+                cs.limit
+            );
+            return Reply::bad(error);
+        }
         let regs = match parse_regs(&c.registers) {
             Ok(regs) => regs,
             Err(e) => return Reply::bad(e),
@@ -826,8 +896,21 @@ impl DebugHub {
                 None if code32(cpu) => 4,
                 None => 2,
             };
+            // A push that doesn't hold the value would call with another
+            // argument, or return somewhere else.
+            if width == 2 {
+                if let Some(arg) = c.args.iter().find(|&&a| a > 0xFFFF) {
+                    return Err(format!("argument {arg:X} is wider than 16 bits"));
+                }
+                if from_eip > 0xFFFF {
+                    return Err(format!(
+                        "the return address {from_cs:04X}:{from_eip:X} is wider than 16 bits"
+                    ));
+                }
+            }
+            let mask = if stack32(cpu) { u32::MAX } else { 0xFFFF };
             let mut stack = |v: u32, undo: &mut Undo| {
-                let at = sp(cpu).wrapping_sub(width as u32);
+                let at = sp(cpu).wrapping_sub(width as u32) & mask;
                 let lin = cpu.seg_cache(Seg::SS).base.wrapping_add(at);
                 let a = pm::DebugAddr::linear(cpu, lin);
                 undo.memory.push((a, a.read(cpu, width)));
@@ -868,6 +951,9 @@ impl DebugHub {
             "target": cs_ip(cpu),
         });
         self.start_op(cpu, OpKind::Call, fields);
+        // The machine is at the target, not at the stop: an override or a
+        // breakpoint at the target's entry stops it there.
+        self.skip_bp_once = false;
         Reply::Json(json!({"ok": true, "paused": false, "depth": self.overrides.calls.len()}))
     }
 }

@@ -252,7 +252,7 @@ impl DebugHub {
                 self.enter_pause(PauseReason::CallReturn);
                 return true;
             }
-            if !self.skip_bp_once && self.override_fires(cpu, phys_ip, ram) {
+            if !self.skip_bp_once && self.override_fires(cpu, phys_ip) {
                 self.enter_pause(PauseReason::Override);
                 return true;
             }

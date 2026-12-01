@@ -357,7 +357,13 @@ pub enum Cmd {
     ListOverrides,
     /// Arm an override at an address: the machine stops there, before the
     /// instruction, for a client to run the function in its place.
-    AddOverride { addr: String, ret: overrides::Ret, pop: u32, code: Option<Vec<u8>>, name: Option<String> },
+    AddOverride {
+        addr: String,
+        ret: overrides::Ret,
+        pop: u32,
+        code: Option<Vec<u8>>,
+        name: Option<String>,
+    },
     RemoveOverride(Option<String>),
     /// Answer the override the machine is stopped at.
     CompleteOverride(overrides::Complete),

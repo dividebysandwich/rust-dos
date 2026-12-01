@@ -710,14 +710,18 @@ curl -s $J -XPOST -d '{"addr":"1A2B:0006","ret":"far","code":"B8 FD 43","name":"
   it), then the return: the return address is popped from SS:ESP as the
   registers left it, then `pop` bytes. `ret` and `pop` in the answer
   override the armed ones for this call; with `"ret":"none"` the
-  registers carry `cs` and `eip` (or `ip`), loaded as a far jump. If any
-  part fails (an unmapped write, a selector that faults, a return address
-  on an unmapped page) nothing is changed and the reply is 400. The
-  writes don't trigger watchpoints, as the debugger's never do. The
-  machine then resumes, as a `complete` operation; `"wait":true` replies
-  with the next stop, as `step` does, and `"resume":false` leaves it
-  paused at the return address. The journal has `override_completed`
-  with the writes, the registers and `returned_to`.
+  registers carry `eip` (or `ip`), and `cs` for another segment, loaded
+  as a far jump. A far return is checked as RETF checks it, and a far
+  jump goes only to a code segment, not through a gate or to a task; in
+  protected mode both stay at the current privilege level. If any part
+  fails (an unmapped write, a selector that faults, a return address on
+  an unmapped page) nothing is changed and the reply is 400. The writes
+  don't trigger watchpoints, as the debugger's never do. The machine then
+  resumes, as a `complete` operation, and an override or a breakpoint at
+  the return address stops it there; `"wait":true` replies with the next
+  stop, as `step` does, and `"resume":false` leaves it paused at the
+  return address. The journal has `override_completed` with the writes,
+  the registers and `returned_to`.
 - **The original.** `{"original":true}` runs the guest's code at this
   call: the machine resumes past the entry's override, as from a
   breakpoint. A tool can answer some calls and not others. A plain
@@ -736,8 +740,11 @@ curl -s $J -XPOST -d '{"addr":"1A2B:0006","ret":"far","code":"B8 FD 43","name":"
   what it was before the arguments were pushed (the arguments go, as a C
   caller drops them), and the function's registers otherwise. A near
   call goes to an address in the code segment it is made from (an
-  offset, `CS:OFF` or `lin:`). The request waits as `step` does and
-  answers with the first stop: the return, or a stop before it.
+  offset, `CS:OFF` or `lin:`), within its limit. With 16-bit pushes an
+  argument or a return offset above FFFFh is refused. An override or a
+  breakpoint at the target stops the machine there. The request waits as
+  `step` does and answers with the first stop: the return, or a stop
+  before it.
 - **Nesting.** Overrides fire inside a call back, with `depth` one more,
   and a call can be made from their stops, to any depth. The answer to
   an override is taken only where it stopped, with every call back made

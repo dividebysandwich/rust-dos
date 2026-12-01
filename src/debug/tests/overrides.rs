@@ -406,3 +406,78 @@ fn the_fpu_takes_a_result_in_st0() {
     );
     assert!(FpuWrite::parse(&json!({"push": [1], "pushes": 1})).is_err());
 }
+
+#[test]
+fn a_breakpoint_at_the_return_address_stops_after_an_answer() {
+    let (mut cpu, mut hub, cs) = lift("answer-then-break");
+    arm(&mut cpu, &mut hub, format!("{cs}:0116"));
+    let at_return = Cmd::AddBreakpoint {
+        addr: format!("{cs}:0109"),
+        once: false,
+    };
+    ask(&mut cpu, &mut hub, at_return, 0).unwrap();
+    assert_eq!(go(&mut cpu, &mut hub)["reason"], "override");
+    let answer = effect(Vec::new(), json!({"ax": "0024", "dx": 0}));
+    ask(&mut cpu, &mut hub, Cmd::CompleteOverride(answer), 0).unwrap();
+    let stop = go_on(&mut cpu, &mut hub);
+    assert_eq!(stop["reason"], "breakpoint");
+    assert_eq!(stop["registers"]["ip"], "0109");
+    assert_eq!(cpu.ax(), 0x24, "MOV [0200h],AX hasn't run");
+}
+
+#[test]
+fn a_call_back_to_an_overridden_function_stops_at_its_override() {
+    let (mut cpu, mut hub, cs) = lift("call-overridden");
+    arm(&mut cpu, &mut hub, format!("{cs}:0116"));
+    let sp = cpu.sp();
+    let inner = ask(
+        &mut cpu,
+        &mut hub,
+        call(format!("{cs}:0116"), Vec::new(), json!({})),
+        50,
+    )
+    .unwrap();
+    assert_eq!(inner["reason"], "override");
+    assert_eq!(inner["override"]["depth"], 1);
+    let answer = effect(Vec::new(), json!({"ax": "0024"}));
+    ask(&mut cpu, &mut hub, Cmd::CompleteOverride(answer), 0).unwrap();
+    let back = go_on(&mut cpu, &mut hub);
+    assert_eq!(back["reason"], "call_return");
+    assert_eq!((cpu.ax(), cpu.ip(), cpu.sp()), (0x24, 0x100, sp));
+}
+
+#[test]
+fn an_answer_that_returns_by_itself_sets_the_instruction_pointer() {
+    let (mut cpu, mut hub, cs) = lift("ret-none");
+    arm(&mut cpu, &mut hub, format!("{cs}:0116"));
+    assert_eq!(go(&mut cpu, &mut hub)["reason"], "override");
+    let mut none = effect(Vec::new(), json!({"ax": "0024"}));
+    none.ret = Some(Ret::None);
+    let refused = reply(&mut cpu, &mut hub, Cmd::CompleteOverride(none)).unwrap_err();
+    assert_eq!(refused.0, 400, "{}", refused.1);
+    // Popping the return address as RET would, by the registers.
+    let sp = cpu.sp() + 2;
+    let mut none = effect(Vec::new(), json!({"ax": "0024", "ip": "0109", "sp": sp}));
+    none.ret = Some(Ret::None);
+    none.resume = false;
+    let done = ask(&mut cpu, &mut hub, Cmd::CompleteOverride(none), 0).unwrap();
+    assert_eq!(done["returned_to"], format!("{cs}:0109"));
+    assert_eq!(cpu.sp(), sp);
+}
+
+#[test]
+fn a_call_that_its_pushes_cant_hold_changes_nothing() {
+    let (mut cpu, mut hub, cs) = lift("call-refused");
+    let (sp, ip) = (cpu.sp(), cpu.ip());
+    let wide = call(format!("{cs}:0120"), vec![0x1_0000], json!({}));
+    let refused = reply(&mut cpu, &mut hub, wide).unwrap_err();
+    assert_eq!(refused.0, 400);
+    assert!(refused.1.contains("wider than 16 bits"), "{}", refused.1);
+    // Below the code segment's base: an offset past its limit.
+    let below = call("lin:00000010".into(), Vec::new(), json!({}));
+    let refused = reply(&mut cpu, &mut hub, below).unwrap_err();
+    assert_eq!(refused.0, 400);
+    assert!(refused.1.contains("limit"), "{}", refused.1);
+    assert_eq!((cpu.sp(), cpu.ip()), (sp, ip));
+    assert!(hub.paused);
+}
