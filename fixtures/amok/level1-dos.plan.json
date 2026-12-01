@@ -1,0 +1,127 @@
+{
+ "cycles": 150000,
+ "start_time": "1996-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "dos": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo",
+    null
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.vbe.mode",
+     "video.vbe.lfb",
+     "video.vbe.bank",
+     "video.vbe.display_start",
+     "activity.flips",
+     "audio.cd"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "s10"
+  },
+  {
+   "ms": 20000,
+   "shot": "s20"
+  },
+  {
+   "ms": 30000,
+   "shot": "s30",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 34000,
+   "shot": "s34",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 46000,
+   "shot": "s46"
+  },
+  {
+   "ms": 62000,
+   "shot": "s62",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 3000
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "s66",
+   "input": [
+    {
+     "type": "key",
+     "key": "left",
+     "hold_ms": 600
+    }
+   ]
+  },
+  {
+   "ms": 70000,
+   "shot": "s70",
+   "input": [
+    {
+     "type": "key",
+     "key": "f9"
+    }
+   ]
+  },
+  {
+   "ms": 74000,
+   "shot": "s74",
+   "input": [
+    {
+     "type": "key",
+     "key": "f9"
+    }
+   ]
+  },
+  {
+   "ms": 78000,
+   "shot": "s78",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 2000
+    }
+   ]
+  },
+  {
+   "ms": 82000,
+   "shot": "s82"
+  }
+ ]
+}
