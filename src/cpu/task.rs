@@ -81,6 +81,7 @@ impl Cpu {
 
     /// Save the current task in its TSS and load the task of `new_desc`.
     pub fn task_switch(&mut self, new_sel: u16, new_desc: Descriptor, switch: Switch, ext: u32) -> CpuResult {
+        self.bus.observe.task_switch();
         let err = sel_error(new_sel) | ext;
         let new32 = new_desc.is_32bit_system();
         let min_limit = if new32 { 0x67 } else { 0x2B };

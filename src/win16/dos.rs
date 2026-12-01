@@ -196,6 +196,30 @@ fn in_task_pdb<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
     result
 }
 
+/// KERNEL's SetHandleCount: room for `count` handles, at most 255, in
+/// the handle table of the PDB the running task makes its DOS calls in,
+/// as INT 21h AH=67h makes it for a DOS process. A larger table is a
+/// block of conventional memory the PDB owns: when that PDB is the
+/// task's own, the block goes with the task (`free_task_database`), and
+/// when it is the Windows process's PSP (`pdb_segment`), with the
+/// process. A table is never made smaller. Returns the handles the table
+/// has room for afterwards: fewer than asked for when DOS has no memory
+/// for a larger one.
+pub fn set_handle_count(cpu: &mut Cpu, count: u16) -> u16 {
+    let count = count.min(255);
+    in_task_pdb(cpu, |cpu| {
+        let psp = cpu.current_psp;
+        crate::win32::dos(cpu, |cpu| {
+            let grown = crate::dos_files::set_handle_count(&mut cpu.bus, psp, count);
+            if grown == Err(0x08) {
+                crate::win32::dosvm::shrink_dos_process(cpu);
+                let _ = crate::dos_files::set_handle_count(&mut cpu.bus, psp, count);
+            }
+            crate::dos_files::handle_count(&mut cpu.bus, psp)
+        })
+    })
+}
+
 /// Make the running task's current PDB DOS's current process for the
 /// real-mode code the task calls next, if DOS can reach it. It stays
 /// current while that code runs, and `realmode::returned` gives DOS the
@@ -232,8 +256,9 @@ pub fn alloc_task_database(cpu: &mut Cpu) -> Option<u16> {
 /// The task database at `segment` (`alloc_task_database`) goes: the files
 /// its PDB's handles refer to close, as KERNEL closes those an ending
 /// task left open, and its block and a larger JFT the PDB got from INT
-/// 21h AH=67h are DOS's free memory again. Other tasks' files stay open,
-/// also where their handles have the same numbers.
+/// 21h AH=67h or SetHandleCount are DOS's free memory again. Other
+/// tasks' files stay open, also where their handles have the same
+/// numbers.
 pub fn free_task_database(cpu: &mut Cpu, segment: u16) {
     let pdb = segment + PDB_IN_TDB;
     crate::win32::dos(cpu, |cpu| {

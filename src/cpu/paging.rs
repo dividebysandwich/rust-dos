@@ -231,6 +231,7 @@ pub fn walk_tables(bus: &mut crate::bus::Bus, paging: GuestPaging, lin: u32, wri
         }
         let new_pde = pde | PTE_A | if write { PTE_D } else { 0 };
         if new_pde != pde {
+            bus.observe.entry_write(pde_addr);
             bus.write_32(pde_addr, new_pde);
         }
         let page = (pde & 0xFFC0_0000) | (lin & 0x003F_F000);
@@ -248,10 +249,12 @@ pub fn walk_tables(bus: &mut crate::bus::Bus, paging: GuestPaging, lin: u32, wri
         return Err(error);
     }
     if pde & PTE_A == 0 {
+        bus.observe.entry_write(pde_addr);
         bus.write_32(pde_addr, pde | PTE_A);
     }
     let new_pte = pte | PTE_A | if write { PTE_D } else { 0 };
     if new_pte != pte {
+        bus.observe.entry_write(pte_addr);
         bus.write_32(pte_addr, new_pte);
     }
     Ok(Walked { page: pte & 0xFFFF_F000, user_ok, write_ok, dirty: new_pte & PTE_D != 0, large: false })

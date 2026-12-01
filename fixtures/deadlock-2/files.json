@@ -1,0 +1,16 @@
+{
+ "args": {
+  "installed": {
+   "Program Files/Accolade/Deadlock II/DEADLOCK.EXE": "34bfa615a85944af142953831ceef0ea",
+   "Program Files/Accolade/Deadlock II/SMACKW32.DLL": "88f5adf8046a67645a437240f6922149",
+   "Program Files/Accolade/Deadlock II/CW3230.DLL": "2084eca0e214a88f97e34120689e4be9",
+   "Program Files/Accolade/Deadlock II/BWCC32.DLL": "ea8db186f20bc8001b3b01d33b59aaf3",
+   "Program Files/Accolade/Deadlock II/CGNET.DLL": "a0e2b4259d3be8659f1a90c7210994a9",
+   "Program Files/Accolade/Deadlock II/UNINSDLL.DLL": "86722d102d9c41a07516e90187918c1f"
+  },
+  "disc": {
+   ".": "26d92f8f85b25e9acb0261aebcd536af",
+   "Deadlock II - Shrine Wars.bin": "ae97d4e14c28db0e253e98c82f5b92ed"
+  }
+ }
+}

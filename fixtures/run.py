@@ -24,7 +24,8 @@ NAME.conf. It has:
                 drive's --arg, with HOW one of
                   overlay    a folder, with -overlay to a folder of the run
                   copy       a folder, which the run copies and writes to
-                  read-only  a folder, or an .iso with "cdrom" in options
+                  read-only  a folder, or an .iso or a CUE sheet (.cue)
+                             with "cdrom" in options
                 Optional "options": cdrom, and -label NAME. Disk images
                 and archives that a run could write to aren't supported.
   "setups"      {NAME: {"window": "hidden" or "none", "toadforce_gl":
@@ -39,6 +40,16 @@ NAME.conf. It has:
                 saved, and compare.py compares the values at the paths.
                 Each setup has its own, with the counters of its card:
                 a value that isn't there counts as a difference.
+                Optional "audio_peak": true saves the loudest sample of
+                the mixed sound (0 to 32768) at every stop: "audio.peak"
+                in the stop's first /api/status. Each /api/status sets
+                it back to 0, so it covers the time since the stop
+                before, or since the startup pause. 0 means silence,
+                and equal peaks don't show that the sound is the same.
+                In the "answers" it's always 0, because they come later
+                in the same pause. Leave monitor_effects off, as it is by
+                default: its sounds count too, and start at the host's
+                frames, so they could change a peak from run to run.
   "stops"       the stops in order, each with one of
                   "ms": N    emulated milliseconds since power-on
                   "break": {"lin": ADDR, "code": HEX, "limit_ms": N,
@@ -52,27 +63,42 @@ NAME.conf. It has:
                   "input": [...] send these events (the events of
                              POST /api/input/batch) after the picture and
                              the answers. The last stop has none. A plan
-                             can't press Caps Lock or Num Lock, or
-                             use "scancode", yet.
+                             presses Caps Lock and Num Lock each an even
+                             number of times, as plain key events, so
+                             that both are off at the end. It can't use
+                             "scancode" yet.
 
 "drives" are the drives the machine starts with. They aren't the
 "folders" in the rules for cached states: those are the ones a load of a
 state mounts, and only plain folder drives can be there.
 
-files.json lists the files that the scene depends on:
+files.json lists the files that the scene depends on. A scene whose
+files differ from those of the program's other scenes, X.plan.json, has
+its own list, X.files.json, which the runner reads in place of
+files.json, and whose name its messages give. Both lists have this form:
 
   {"args": {KEY: {PATH: XXH3-128 or null}},
    "glide": {"GLIDE2X.OVL": XXH3-128 or null}}
 
 PATH is ASCII, and relative to the --arg folder, or "." for an --arg that
-is a file. In a drive's folder, its case doesn't matter, since the
-emulator's drives ignore it. If two names in a folder match one part of
-PATH, the run is refused. null means that there must be no such file.
-Other names that the emulator finds a file by, such as its 8.3 name,
-aren't checked. Each --arg that the plan uses has to be given and listed.
-The --args mt32roms, sc55roms and awe32rom can be given and listed too.
-They aren't drives, so a name in one that differs from PATH in case is
-refused. Without them, each is set to an empty folder.
+is a file. For a CUE sheet, "." is the sheet, and each file it names is
+listed too, by that name. Those files are next to the sheet, and their
+names are ASCII, with no folders. A sheet with a line that the emulator
+could read differently is refused: each line that isn't blank starts with
+a usual word, such as FILE, TRACK, INDEX or REM, and a space or tab. An
+.iso that starts as a BlindWrite, Alcohol 120% or CloneCD image does is
+refused too. So is one of up to 64 KiB that could be a CUE sheet: its
+lines' first words, without their quotes, include FILE and TRACK. With an
+.iso or a CUE sheet, the run is refused if there is a subchannel file
+(.sub or .subcode) that the emulator would look for. In a drive's folder,
+the case of PATH doesn't matter, since the emulator's drives ignore it.
+If two names in a folder match one part of PATH, the run is refused. null
+means that there must be no such file. Other names that the emulator
+finds a file by, such as its 8.3 name, aren't checked. Each --arg that
+the plan uses has to be given and listed. The --args mt32roms, sc55roms
+and awe32rom can be given and listed too. They aren't drives, so a name
+in one that differs from PATH in case is refused. Without them, each is
+set to an empty folder.
 "glide" is for a Voodoo Graphics (GLIDE2X.OVL) or Voodoo2
 (GLIDE2X-VOODOO2.OVL): the overlay that the emulator takes from its own
 folder.
@@ -116,11 +142,13 @@ dealt with it. A run only counts once DIR/NAME has finished.json. The
 records have host paths and the pictures are the program's: don't commit
 them.
 
-Pictures and answers are samples at the stops. Nothing is known about what
-happened in between. Counters are saved as they are. Files that files.json
-doesn't list aren't hashed: the run compares only their names, sizes and
-times, which doesn't show that their contents are unchanged. The loaded
-SDL library is hashed on Windows and Linux, and is "unknown" on macOS.
+Pictures and answers are samples at the stops, and don't show everything
+that happened in between. An audio peak covers the time since the stop
+before, or, at the first stop, since the startup pause. Counters are
+saved as they are. Files that files.json doesn't list aren't hashed: the
+run compares only their names, sizes and times, which doesn't show that
+their contents are unchanged. The loaded SDL library is hashed on Windows
+and Linux, and is "unknown" on macOS.
 
 Every run sets RUST_DOS_VOODOO_THREADS=0, so the Voodoo cards' software
 renderer starts no workers and draws each job as it's submitted. With
@@ -260,9 +288,10 @@ def check_plan(plan, setup):
     need(isinstance(plan["setups"], dict) and setup in plan["setups"], f"no setup {setup!r}")
     for name, value in plan["setups"].items():
         need(is_text(name, NAME), f"setup {name!r} isn't a name")
-        fields(
-            value, ("window", "toadforce_gl", "renderer", "answers"), (), f"setup {name}"
-        )
+        required = ("window", "toadforce_gl", "renderer", "answers")
+        fields(value, required, ("audio_peak",), f"setup {name}")
+        peak = value.get("audio_peak", False)
+        need(type(peak) is bool, f"setup {name}'s audio_peak isn't a bool")
         need(value["window"] in ("hidden", "none"), f"setup {name}'s window isn't hidden or none")
         need(type(value["toadforce_gl"]) is bool, f"setup {name}'s toadforce_gl isn't a bool")
         renderer = value["renderer"]
@@ -278,7 +307,7 @@ def check_plan(plan, setup):
                 f"{request} has no paths to compare",
             )
     need(isinstance(plan["stops"], list) and plan["stops"], "the plan has no stops")
-    last, shots = 0, set()
+    last, shots, toggles = 0, set(), {"capslock": 0, "numlock": 0}
     for stop in plan["stops"]:
         fields(stop, (), ("ms", "break", "shot", "input"), "a stop")
         need(("ms" in stop) != ("break" in stop), "a stop needs either ms or break")
@@ -303,15 +332,23 @@ def check_plan(plan, setup):
         )
         for event in stop.get("input", ()):
             key = event.get("key") if isinstance(event, dict) else None
-            need(
-                not isinstance(key, str) or key.lower() not in ("capslock", "numlock"),
-                "a plan can't press Caps Lock or Num Lock yet",
-            )
+            if isinstance(key, str) and key.lower() in toggles:
+                # Each press toggles the lock once. The end of the run
+                # checks that both are off, so a plan presses each an
+                # even number of times, and only as a whole press.
+                need(
+                    event.get("action", "press") == "press" and not event.get("mods"),
+                    "a plan presses Caps Lock or Num Lock only as a plain key event",
+                )
+                toggles[key.lower()] += 1
             need(
                 not isinstance(event, dict) or "scancode" not in event,
                 "a plan can't use scancode yet",
             )
     need("input" not in plan["stops"][-1], "the last stop has input")
+    for key, count in toggles.items():
+        name = {"capslock": "Caps Lock", "numlock": "Num Lock"}[key]
+        need(count % 2 == 0, f"the plan presses {name} an odd number of times")
 
 
 def section_name(line):
@@ -366,26 +403,125 @@ def in_any_case(folder, name, where):
     return path
 
 
-def check_files(files, args):
-    """Check the listed files, and return {"KEY:PATH": hash or None}."""
-    fields(files, ("args",), ("glide",), "files.json")
-    need(isinstance(files["args"], dict), "args in files.json isn't an object")
+def is_cue(path):
+    return path.suffix.lower() == ".cue" and path.is_file()
+
+
+CUE_WORDS = (
+    "CATALOG|FILE|FLAGS|INDEX|ISRC|PERFORMER|POSTGAP|PREGAP|REM|SONGWRITER|TITLE|TRACK"
+)
+
+
+def cue_files(sheet):
+    """The files that the CUE sheet names, as {name in lower case: path}.
+    The emulator reads more kinds of sheet (sheet and find_file in
+    src/cdrom/image.rs, parse_cue in src/cdrom/cue.rs). Its words can have
+    quotes anywhere, and what a file starts with can make it another kind
+    of image, with other files. So each line that isn't blank has to start
+    with a known word and a space or tab, and any other line is refused.
+    CDTEXTFILE isn't known, since it names a file that isn't checked."""
+    text = sheet.read_bytes().decode("utf-8", errors="replace").removeprefix("\ufeff")
+    found = {}
+    for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+        where = f"{sheet.name}, line {number}"
+        control = re.search(r"[\x00-\x08\x0a-\x1f\x7f]", line)
+        need(not control, f"{where}: {line!r} has a control character")
+        if not line.strip(" \t"):
+            continue
+        if re.match(r'[\s"]*FILE', line, re.IGNORECASE):
+            form = r'[ \t]*FILE[ \t]+(?:"([^"]+)"|([^\s"]+))[ \t]+[A-Z0-9]+[ \t]*'
+            match = re.fullmatch(form, line, re.IGNORECASE | re.ASCII)
+            need(match, f"{where}: {line.strip()!r} isn't a FILE line in the usual form")
+        else:
+            known = re.match(rf"[ \t]*(?:{CUE_WORDS})[ \t]", line, re.IGNORECASE | re.ASCII)
+            need(known, f"{where}: {line!r} doesn't start with a known word and a space or tab")
+            need(line.count('"') % 2 == 0, f"{where}: {line!r} has a quote that isn't closed")
+            continue
+        name = match[1] or match[2]
+        # Windows drops the dots and spaces at the end of a name.
+        plain = name.isascii() and name.isprintable() and not re.search(r"[\\/:]", name)
+        plain = plain and name == name.strip(" ").rstrip(".")
+        need(plain, f"{where}: {name!r} isn't a plain ASCII name")
+        path = in_any_case(sheet.parent, name, sheet.name)
+        need(path and path.is_file(), f"{where}: {name} is missing")
+        found[name.lower()] = path
+    need(found, f"{sheet.name} names no files")
+    no_subchannel_files(sheet, found)
+    return found
+
+
+def no_subchannel_files(image, names=()):
+    """Refuse the files that sub_file_paths (src/cdrom/image.rs) looks for
+    next to the image, by its name and these names: in any case, and as
+    the host finds them, which can match more than lower()."""
+    # On any host, it takes only what follows a name's last backslash.
+    # Its file_stem takes off the last part even in "..bin", unlike stem.
+    files = [name.rpartition("\\")[2] for name in (image.name, *names)]
+    stems = {name.rpartition(".")[0] or name for name in files}
+    subs = [f"{stem}.{extension}" for stem in stems for extension in ("sub", "subcode")]
+    lower = {name.lower() for name in subs}
+    there = {path.name for path in image.parent.iterdir() if path.name.lower() in lower}
+    there.update(name for name in subs if (image.parent / name).exists())
+    need(not there, f"{image.name}: subchannel files aren't supported: {sorted(there)}")
+
+
+def check_iso(image):
+    """Refuse an .iso that the emulator could open other files for. What
+    it starts with can make it a BlindWrite, Alcohol 120% or CloneCD image
+    (is_b6t, is_mds and sheet in src/cdrom/image.rs). The emulator looks
+    for CloneCD only in files of up to 64 KiB. It also takes a file that
+    small for a CUE sheet if parse_cue does, which needs a line whose
+    first word is FILE and one whose first word is TRACK. A file that
+    small with both is refused, whether or not the rest is a sheet."""
+    most = 64 * 1024
+    with open(image, "rb") as file:
+        start = file.read(most + 1)
+    text = start.decode("utf-8", errors="replace").lstrip(chr(0xFEFF)).lstrip()
+    other = start.startswith((b"BWT5 STREAM SIGN", b"MEDIA DESCRIPTOR"))
+    other = other or text[:9].lower() == "[clonecd]"
+    if len(start) <= most:
+        # A word can have quotes anywhere. Python has more white space
+        # than the emulator, and upper() makes A to Z of more letters, so
+        # this can find words that the emulator doesn't, but misses none.
+        lines = (line.replace('"', "").split(None, 1) for line in text.split("\n"))
+        other = other or {"FILE", "TRACK"} <= {words[0].upper() for words in lines if words}
+    need(not other, f"{image.name}: the emulator could read it as another kind of image")
+    no_subchannel_files(image)
+
+
+def check_files(files, args, where="files.json"):
+    """Check the files that `where` lists, and return {"KEY:PATH": hash or
+    None}."""
+    fields(files, ("args",), ("glide",), where)
+    need(isinstance(files["args"], dict), f"args in {where} isn't an object")
     groups = {**files["args"], "glide": files.get("glide", {})}
     for group, names in groups.items():
-        need(isinstance(names, dict), f"{group} in files.json isn't an object")
+        need(isinstance(names, dict), f"{group} in {where} isn't an object")
         for name, value in names.items():
             good = value is None or is_text(value, "[0-9a-f]{32}")
             need(good, f"{group}:{name} isn't an XXH3-128 or null")
     for key in args:
-        need(files["args"].get(key), f"files.json lists no files of --arg {key}")
+        need(files["args"].get(key), f"{where} lists no files of --arg {key}")
     for key in files["args"]:
         need(key in args, f"--arg {key}=PATH is missing")
     for name in files.get("glide", {}):
         need(name in GLIDE.values(), f"{name!r} isn't a Glide overlay")
     found = {}
     for key, names in files["args"].items():
+        tracks = cue_files(args[key]) if is_cue(args[key]) else {}
+        if args[key].suffix.lower() == ".iso" and args[key].is_file():
+            check_iso(args[key])
+        if tracks:
+            listed = sorted(name.lower() for name in names)
+            why = f"{where} has to list {key}'s CUE sheet and the files it names, and no others"
+            need(listed == sorted([".", *tracks]), why)
         for name, expected in names.items():
             need(name.isascii(), f"{key}:{name!r} isn't ASCII")
+            if tracks and name != ".":
+                got = hash_file(tracks[name.lower()])
+                need(got == expected, f"{key}:{name} is {got}, not {expected}")
+                found[f"{key}:{name}"] = got
+                continue
             parts = pathlib.PurePosixPath(name)
             need(
                 not (parts.is_absolute() or ".." in parts.parts or re.search(r"[\\:]", name)),
@@ -412,6 +548,9 @@ def listing(args):
             stat = file.stat()
             name = file.relative_to(path).as_posix()
             out[f"{key}:{name}"] = [stat.st_size, stat.st_mtime_ns]
+        for name, file in cue_files(path).items() if is_cue(path) else ():
+            stat = file.stat()
+            out[f"{key}:{name}"] = [stat.st_size, stat.st_mtime_ns]
     return out
 
 
@@ -428,8 +567,8 @@ def drive_lines(drives, args, run):
         cdrom = options.startswith("cdrom")
         if drive["how"] == "read-only" and source.is_file():
             need(
-                cdrom and source.suffix.lower() == ".iso",
-                f"drive {letter}: only a folder, or an .iso with cdrom, is supported",
+                cdrom and source.suffix.lower() in (".iso", ".cue"),
+                f"drive {letter}: only a folder, or an .iso or .cue with cdrom, is supported",
             )
             line = quoted(source)
         else:
@@ -592,13 +731,13 @@ def clear_locks(server):
     return after
 
 
-def check_glide(status, files, folder):
+def check_glide(status, files, folder, where="files.json"):
     """The Glide overlay that the card would use, checked."""
     card = at_path(status, "video.voodoo")
     name = GLIDE.get(card["model"]) if card else None
     if name is None:
         return None
-    need(name in files.get("glide", {}), f"files.json has no glide {name}", Incomplete)
+    need(name in files.get("glide", {}), f"{where} has no glide {name}", Incomplete)
     need(folder is not None, "the emulator's own folder is unknown", Incomplete)
     got, expected = hash_file(folder / name), files["glide"][name]
     need(got == expected, f"{name} is {got}, not {expected}", Incomplete)
@@ -664,14 +803,14 @@ def check_inputs(server, inputs, last):
         )
 
 
-def play(server, plan, setup, files, folder, run, result):
+def play(server, plan, setup, files, folder, run, result, where="files.json"):
     """Play the plan's stops, and save each in `result`."""
     start = server.wait("")
     need(start.get("reason") == "startup", "there was no startup pause", Incomplete)
     status, ns, _ = server.now()
     result["deterministic"] = True
     result["same"]["locks_cleared_ns"] = clear_locks(server)
-    result["same"]["glide"] = check_glide(status, files, folder)
+    result["same"]["glide"] = check_glide(status, files, folder, where)
     path, value = plan["setups"][setup]["renderer"]
     for number, stop in enumerate(plan["stops"]):
         last = number == len(plan["stops"]) - 1
@@ -682,6 +821,11 @@ def play(server, plan, setup, files, folder, run, result):
         got = at_path(status, path)
         need(got == value, f"stop {number}: {path} is {got!r}, not {value!r}", Incomplete)
         saved = {"planned_ms": stop.get("ms"), "ns": ns, "icount": icount}
+        if plan["setups"][setup].get("audio_peak"):
+            # From the stop's first status: asking again would give 0.
+            peak = saved["audio_peak"] = at_path(status, "audio.peak")
+            good = type(peak) is int and 0 <= peak <= 32768
+            need(good, f"stop {number}: audio.peak is {peak!r}", Incomplete)
         if "shot" in stop:
             picture = server.ask("GET", "/api/screenshot", kind="image/png")
             saved["shot"] = f"{stop['shot']}.png"
@@ -700,7 +844,7 @@ def play(server, plan, setup, files, folder, run, result):
             )
         result["stops"].append(saved)
     need(not server.locks() & LOCKS, "Caps Lock or Num Lock is on at the end", Incomplete)
-    check_glide(status, files, folder)
+    check_glide(status, files, folder, where)
     sdl = loaded_sdl(server.child.pid)
     result["same"]["sdl"] = {os.path.basename(p): hash_file(p) for p in sdl} if sdl else "unknown"
 
@@ -786,6 +930,15 @@ def rename(run, target):
             time.sleep(0.5)
 
 
+def scene_files(plan_path):
+    """The list of the scene's files: X.files.json for X.plan.json (or
+    X.json) when there is one, and the folder's files.json otherwise."""
+    name = plan_path.name
+    scene = name.removesuffix(".plan.json") if name.endswith(".plan.json") else plan_path.stem
+    own = plan_path.parent / f"{scene}.files.json"
+    return own if own.is_file() else plan_path.parent / "files.json"
+
+
 def run_plan(options):
     plan_path, exe = options.plan.resolve(), options.exe.resolve()
     work = options.work.resolve()
@@ -816,7 +969,7 @@ def run_plan(options):
     for key in args:
         need(key in used or key in ROMS, f"the plan doesn't use --arg {key}")
     conf_path = plan_path.parent / f"{options.setup}.conf"
-    files_path = plan_path.parent / "files.json"
+    files_path = scene_files(plan_path)
     need(conf_path.is_file(), f"{conf_path} is missing")
     try:
         text = conf_path.read_text(encoding="utf-8")
@@ -827,7 +980,7 @@ def run_plan(options):
     tools = {"exe": exe, "runner": pathlib.Path(__file__).resolve(), "plan": plan_path}
     tools |= {"config": conf_path, "files": files_path}
     hashes = {name: hash_file(path) for name, path in tools.items()}
-    inputs, before = check_files(files, args), listing(args)
+    inputs, before = check_files(files, args, files_path.name), listing(args)
     lines, copies = drive_lines(plan["drives"], args, run)
     env, added = environment(plan["setups"][options.setup])
     try:
@@ -881,7 +1034,7 @@ def run_plan(options):
     server, quit_when_asked = None, False
     try:
         server = find_server(child, run, deadline)
-        play(server, plan, options.setup, files, emulator_folder(exe), run, result)
+        play(server, plan, options.setup, files, emulator_folder(exe), run, result, files_path.name)
         result["status"] = "complete"
     except Incomplete as error:
         result["why"] = str(error)
@@ -898,11 +1051,11 @@ def run_plan(options):
         for name, path in tools.items():
             need(hash_file(path) == hashes[name], f"{path} changed during the run", Incomplete)
         try:
-            after = check_files(files, args)
+            # listing() reads a CUE sheet again, and can refuse it too.
+            after, now = check_files(files, args, files_path.name), listing(args)
         except Refused as error:
             raise Incomplete(f"an input changed during the run: {error}") from None
         need(after == inputs, "an input changed during the run", Incomplete)
-        now = listing(args)
         changed = sorted(n for n in before.keys() | now.keys() if before.get(n) != now.get(n))
         why = f"a file's name, size or time changed in the run ({len(changed)}): {changed[:5]}"
         need(not changed, why, Incomplete)

@@ -24,7 +24,7 @@ is unknown, and nothing has to be installed. It takes two arguments:
   10 s. The last stop is at 25 s.
 - **Setup:** `svga.conf`, the built-in Windows 98 SE on `svga` (checked
   at every stop) with `win32_depth=8`, a Pentium II and the default
-  memory (16 MB). 20000 cycles, from 1995-04-11 12:34:56.
+  memory (64 MB). 20000 cycles, from 1995-04-11 12:34:56.
 - **What it reaches:** USER32's SetDlgItemTextA, called through the
   16-bit SetDlgItemText. With the default `win32_trace`, the emulator's
   log has three `[W32]` lines for `USER32.SetDlgItemTextA`, then a line

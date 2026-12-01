@@ -9,6 +9,7 @@ with the real emulator. Nothing here is a result of a real run.
 """
 
 import contextlib
+import http.client
 import importlib.util
 import io
 import json
@@ -90,6 +91,14 @@ class Tools(unittest.TestCase):
         self.files = {"args": {"game": {"GAME.EXE": game, "OPENGL32.DLL": None}}}
         self.arguments = {"game": self.root / "game"}
 
+    @contextlib.contextmanager
+    def case(self, **params):
+        """A subTest with a scene and work folder of its own. A run that
+        is wrongly accepted can't make the next case fail."""
+        with self.subTest(**params):
+            self.setUp()
+            yield
+
     def play(self, name="a", exe="main", extra=(), **faults):
         """Run the plan. Returns the exit code and what it printed."""
         scene = self.root / "scene"
@@ -150,6 +159,16 @@ class Tools(unittest.TestCase):
         runs = [str(self.root / "work" / name) for name in ("a", "b")]
         return self.call(self.compare, [*runs, *extra])
 
+    def edit(self, change, name="b"):
+        """Change a run's records as if the run had written them so."""
+        folder = self.root / "work" / name
+        result = self.result(name)
+        change(result)
+        text = json.dumps(result).encode()
+        (folder / "result.json").write_bytes(text)
+        finished = json.dumps({"result": self.compare.hash_bytes(text)})
+        (folder / "finished.json").write_text(finished, encoding="utf-8")
+
 
 class Run(Tools):
     def test_a_complete_run_saves_its_records(self):
@@ -178,6 +197,22 @@ class Run(Tools):
 
     def test_locks_on_at_the_end_stop_the_run(self):
         self.incomplete("is on at the end", locks_at_end=0x20)
+
+    def test_a_plan_can_press_each_lock_an_even_number_of_times(self):
+        # Opened and closed again, as a game's inventory is.
+        caps = {"type": "key", "key": "capslock"}
+        self.plan["stops"][0]["input"] = [caps, {"type": "wait", "ms": 100}, caps]
+        self.plan["stops"][1]["input"].append({"type": "key", "key": "NumLock"})
+        self.plan["stops"][1]["input"].append({"type": "key", "key": "numlock", "action": "press"})
+        self.complete()
+
+    def test_a_lock_left_on_by_the_plan_stops_the_run(self):
+        # The fake toggles the bit on each press, as the emulator does.
+        # A plan that the check let through with one press would end
+        # with Caps Lock on.
+        self.plan["stops"][0]["input"] = [{"type": "key", "key": "capslock"}]
+        with mock.patch.object(self.run, "check_plan"):
+            self.incomplete("is on at the end")
 
     def test_a_run_needs_the_startup_pause(self):
         def started(server, plan, *rest):
@@ -289,6 +324,28 @@ class Run(Tools):
 
     def test_an_emulator_that_fails_as_it_quits_stops_the_run(self):
         self.incomplete("didn't quit when asked", exit_code=1)
+
+    def test_the_reply_to_quit_outlives_the_emulator(self):
+        # The emulator can end before the runner reads the reply. On
+        # Windows, an end that leaves the connection open resets it, and
+        # the reply is lost (#2519).
+        ask, begin = self.run.Server.ask, http.client.HTTPResponse.begin
+        read_late = []
+
+        def late(response):
+            read_late.append(self.child.wait(10))
+            begin(response)
+
+        def asked(server, method, path, *rest, **keys):
+            if not path.endswith("/quit"):
+                return ask(server, method, path, *rest, **keys)
+            with mock.patch.object(http.client.HTTPResponse, "begin", late):
+                return ask(server, method, path, *rest, **keys)
+
+        with mock.patch.object(self.run.Server, "ask", asked):
+            self.complete()
+        # The quit's reply was read after the emulator had ended.
+        self.assertEqual(read_late, [0])
 
     def test_the_run_has_a_time_limit(self):
         code, text = self.play(extra=("--limit", "2"), never_stops=True)
@@ -420,6 +477,264 @@ class Run(Tools):
                 self.plan["drives"]["D"] = {"arg": "disc", "how": how, "options": options}
                 self.refused("drive D: ")
 
+    def cue_drive(self, sheet):
+        """Make D: a CUE sheet with this text, and list its one file."""
+        self.plan["drives"]["D"] = {"arg": "disc", "how": "read-only", "options": "cdrom"}
+        folder = self.root / "cd"
+        folder.mkdir(exist_ok=True)
+        (folder / "Disc.cue").write_bytes(sheet)
+        (folder / "DISC.BIN").write_bytes(b"sectors")
+        self.arguments["disc"] = folder / "Disc.cue"
+        self.files["args"]["disc"] = {
+            ".": self.run.hash_file(folder / "Disc.cue"),
+            "Disc.bin": self.run.hash_file(folder / "DISC.BIN"),
+        }
+
+    def test_a_cue_sheet_and_the_file_it_names(self):
+        for name, sheet in (
+            ("a", b'FILE "Disc.bin" BINARY\r\n  TRACK 01 MODE1/2352\r\n'),
+            ("b", b"\xef\xbb\xbf file disc.BIN binary\n  TRACK 01 MODE1/2352\n"),
+        ):
+            with self.subTest(name=name):
+                self.cue_drive(sheet)
+                same = self.complete(name)["same"]
+                text = (self.root / "work" / name / "run.conf").read_text("utf-8")
+                self.assertIn(f'D="{self.arguments["disc"]}" cdrom\n', text)
+                listed = self.files["args"]["disc"]["Disc.bin"]
+                self.assertEqual(same["inputs"]["disc:Disc.bin"], listed)
+                self.assertEqual(same["listing"]["disc:disc.bin"][0], len(b"sectors"))
+
+    def test_a_file_of_a_cue_sheet_that_differs_is_refused(self):
+        self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+        (self.root / "cd" / "DISC.BIN").write_bytes(b"others")
+        self.refused("disc:Disc.bin is ")
+
+    def test_a_cue_sheet_needs_all_of_its_files_listed_and_no_others(self):
+        self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+        listed = self.files["args"]["disc"]
+        for names in (
+            {".": listed["."]},
+            {"Disc.bin": listed["Disc.bin"]},
+            {**listed, "other.bin": None},
+            {**listed, "DISC.BIN": listed["Disc.bin"]},
+        ):
+            with self.subTest(names=names):
+                self.files["args"]["disc"] = names
+                self.refused("has to list disc's CUE sheet")
+
+    def test_a_kelvin_sign_in_a_listed_file_of_a_cue_sheet_is_refused(self):
+        self.cue_drive(b'FILE "k.bin" BINARY\n')
+        (self.root / "cd" / "k.bin").write_bytes(b"sectors")
+        listed = self.files["args"]["disc"]
+        listed[f"{chr(0x212A)}.bin"] = listed.pop("Disc.bin")
+        self.refused("isn't ASCII")
+
+    def test_a_cue_sheet_is_only_for_a_read_only_cdrom(self):
+        self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+        for how, options in (("read-only", ""), ("overlay", "cdrom"), ("copy", "cdrom")):
+            with self.subTest(how=how, options=options):
+                self.plan["drives"]["D"] = {"arg": "disc", "how": how, "options": options}
+                self.refused("drive D: ")
+
+    def test_a_file_of_a_cue_sheet_that_changes_in_the_run_stops_it(self):
+        self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+        changed = str(self.root / "cd" / "DISC.BIN")
+        self.incomplete("an input changed during the run: disc:Disc.bin is ", run_file=changed)
+
+    def test_a_cue_sheet_refused_after_the_last_check_stops_the_run(self):
+        self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+        listing, calls = self.run.listing, []
+
+        def late(args):
+            calls.append(args)
+            if len(calls) > 1:
+                (self.root / "cd" / "Disc.sub").write_bytes(bytes(96))
+            return listing(args)
+
+        with mock.patch.object(self.run, "listing", late):
+            self.incomplete("an input changed during the run: Disc.cue: subchannel files")
+
+    def test_cue_sheets_that_could_be_read_differently_are_refused(self):
+        for sheet, why in (
+            (b"REM nothing\n", "names no files"),
+            (b'FILE "none.bin" BINARY\n', "none.bin is missing"),
+            (b'FILE "cd/Disc.bin" BINARY\n', "isn't a plain ASCII name"),
+            (b'FILE "..\\Disc.bin" BINARY\n', "isn't a plain ASCII name"),
+            (b'FILE "D\xc3\xafsc.bin" BINARY\n', "isn't a plain ASCII name"),
+            (b'"FILE" "Disc.bin" BINARY\n', "isn't a FILE line in the usual form"),
+            (b'FILE "Disc.bin"\n', "isn't a FILE line in the usual form"),
+        ):
+            with self.subTest(sheet=sheet):
+                self.cue_drive(sheet)
+                self.refused(why)
+
+    def test_a_cue_sheet_with_the_usual_lines(self):
+        lines = (
+            'REM GENRE "Game"',
+            "",
+            " \t",
+            "catalog 0000000000000",
+            "Title\t\"Gäme\"",
+            'PERFORMER "Us"',
+            'SONGWRITER "Us"',
+            '\tFILE\t"Disc.bin"\tBINARY ',
+            "  TRACK 01 MODE1/2352",
+            "    FLAGS DCP",
+            "    ISRC ABCDE0000000",
+            "    PREGAP 00:02:00",
+            "    INDEX 01 00:00:00",
+            "    POSTGAP 00:02:00",
+        )
+        self.cue_drive("\r\n".join(lines).encode("utf-8"))
+        self.complete()
+
+    def test_a_line_of_a_cue_sheet_that_could_be_read_differently_is_refused(self):
+        file = b'FILE "Disc.bin" BINARY\n'
+        for line, sheet in (
+            # The emulator reads these as other kinds of image.
+            (1, b"[CloneCD]\n" + file),
+            (2, b"\n [clonecd]\n" + file),
+            (1, b"\xef\xbb\xbf\xef\xbb\xbf[CloneCD]\n" + file),
+            (1, b"BWT5 STREAM SIGN\n" + file),
+            (1, b"MEDIA DESCRIPTOR\n" + file),
+            # Quotes: its words can have them anywhere.
+            (2, file + b'F"ILE" other.bin BINARY\n'),
+            (2, file + b'FI""LE other.bin BINARY\n'),
+            (2, file + b'REM"" nothing\n'),
+            (2, file + b'REM "nothing\n'),
+            (1, b'FILE "Disc.bin"x BINARY\n'),
+            (1, b'FILE "Di"sc.bin BINARY\n'),
+            (1, b'FILE Di"sc.bin" BINARY\n'),
+            (1, b'FILE ""Disc.bin BINARY\n'),
+            # Only LF and CR LF end a line.
+            (2, file + b"REM nothing\rFILE other.bin BINARY\n"),
+            (1, b'FILE "Disc.bin" BINARY\r'),
+            # NUL, UTF-16 and other control characters.
+            (2, file + b"REM \0\n"),
+            (1, file.decode("ascii").encode("utf-16")),
+            (2, file + b"REM \x0cnothing\n"),
+            # White space: U+001C is it only in Python, the others in both.
+            (1, b"\x1c" + file),
+            (1, b'FILE\x1c"Disc.bin"\x1cBINARY\n'),
+            (2, file + b"\xc2\xa0REM nothing\n"),
+            (2, file + b"REM\xc2\x85nothing\n"),
+            (1, b'FILE\xe3\x80\x80"Disc.bin" BINARY\n'),
+            # The Kelvin sign is a "k" only in Python.
+            (2, file + b"  TRAC\xe2\x84\xaa 01 AUDIO\n"),
+            # Nothing after the word, and words that aren't known.
+            (1, b"FILE\n"),
+            (2, file + b"TRACK\n"),
+            (2, file + b"REM\n"),
+            (2, file + b'CDTEXTFILE "Disc.cdt"\n'),
+            (2, file + b"FILES other.bin BINARY\n"),
+        ):
+            with self.case(sheet=sheet):
+                self.cue_drive(sheet)
+                self.refused(f"Disc.cue, line {line}: ")
+
+    def test_a_name_in_a_cue_sheet_that_hosts_read_differently_is_refused(self):
+        for name in (b"Disc.", b"Disc.bin.", b"Disc.bin ", b" Disc.bin", b"Di\tsc.bin"):
+            with self.case(name=name):
+                self.cue_drive(b'FILE "' + name + b'" BINARY\n')
+                self.refused("isn't a plain ASCII name")
+
+    def test_a_subchannel_file_that_only_the_host_finds_is_refused(self):
+        # Windows takes U+03C3 for U+03A3. At the end of a word, lower()
+        # makes U+03C2 of that. Without the 1, "sub" would go on the word.
+        self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+        folder = self.root / "cd"
+        sheet = (folder / "Disc.cue").rename(folder / "ΑΣ1.cue")
+        self.arguments["disc"] = sheet
+        (folder / "ασ1.sub").write_bytes(bytes(96))
+        self.assertNotEqual("ΑΣ1.sub".lower(), "ασ1.sub".lower())
+        if not sheet.with_suffix(".sub").exists():
+            self.skipTest("this host tells the two names apart")
+        self.refused("subchannel files aren't supported")
+
+    def test_a_subchannel_file_of_a_name_with_a_backslash_is_refused(self):
+        # An image can have such a name, except on Windows. The emulator
+        # takes only what follows the backslash. It's a track's name here,
+        # so that the test runs on Windows too.
+        (self.root / "Game.sub").write_bytes(bytes(96))
+        with self.assertRaisesRegex(self.run.Refused, "subchannel files aren't supported"):
+            self.run.no_subchannel_files(self.root / "disc.iso", ["old\\Game.bin"])
+
+    def test_a_subchannel_file_of_a_name_that_starts_with_dots_is_refused(self):
+        self.cue_drive(b'FILE "..bin" BINARY\n')
+        (self.root / "cd" / "..bin").write_bytes(b"sectors")
+        listed = self.files["args"]["disc"]
+        listed["..bin"] = listed.pop("Disc.bin")
+        # The emulator (Rust's file_stem) takes off only the last part.
+        (self.root / "cd" / "..sub").write_bytes(bytes(96))
+        self.refused("subchannel files aren't supported")
+
+    def test_a_subchannel_file_next_to_a_cue_sheet_is_refused(self):
+        for name in ("disc.SUB", "Disc.subcode"):
+            with self.subTest(name=name):
+                self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+                (self.root / "cd" / name).write_bytes(bytes(96))
+                self.refused("subchannel files aren't supported")
+                (self.root / "cd" / name).unlink()
+
+    def iso_drive(self, data):
+        """Make D: an .iso with these bytes, and list it."""
+        self.plan["drives"]["D"] = {"arg": "disc", "how": "read-only", "options": "cdrom"}
+        self.arguments["disc"] = self.root / "disc.iso"
+        self.arguments["disc"].write_bytes(data)
+        self.files["args"]["disc"] = {".": self.run.hash_file(self.arguments["disc"])}
+
+    def test_a_subchannel_file_next_to_an_iso_is_refused(self):
+        for name in ("DISC.SUB", "disc.subcode"):
+            with self.case(name=name):
+                self.iso_drive(b"disc")
+                (self.root / name).write_bytes(bytes(96))
+                self.refused("disc.iso: subchannel files aren't supported")
+
+    def test_an_iso_that_is_another_kind_of_image_is_refused(self):
+        for data in (
+            b"BWT5 STREAM SIGN" + bytes(4096),
+            b"MEDIA DESCRIPTOR" + bytes(4096),
+            b"[CloneCD]\r\nVersion=3\r\n",
+            b"\xef\xbb\xbf\xef\xbb\xbf\r\n\t [clonecd] \r\n",
+            b"\xc2\xa0\n" * 10000 + b"[CLONECD]",
+        ):
+            with self.case(data=data[:16]):
+                self.iso_drive(data)
+                self.refused("disc.iso: the emulator could read it as another kind of image")
+
+    def test_an_iso_of_a_disc_is_accepted(self):
+        # A name that isn't its own, and the signatures in other places.
+        (self.root / "other.sub").write_bytes(bytes(96))
+        data = bytes(0x8000) + b"\x01CD001\x01\0" + bytes(2040)
+        self.iso_drive(data + b"BWT5 STREAM SIGN MEDIA DESCRIPTOR\n[CloneCD]\n")
+        self.complete()
+
+    def test_a_small_iso_that_could_be_a_cue_sheet_is_refused(self):
+        sheet = b'FILE "other.bin" BINARY\n  TRACK 01 AUDIO\n'
+        for name, data in (
+            ("a sheet", sheet),
+            ("a byte order mark", b"\xef\xbb\xbf" + sheet),
+            ("quotes", b'""F"IL"E other.bin BINARY\r\n"track" 01 AUDIO'),
+            ("spaces", b"\xc2\xa0file\xe3\x80\x80other.bin BINARY\n\xc2\x85TRACK\x0b01 AUDIO"),
+            ("after a line of NULs", bytes(0x8000) + b"\n" + sheet),
+            ("the longest sheet", sheet.ljust(0x10000)),
+        ):
+            with self.case(name=name):
+                self.iso_drive(data)
+                self.refused("disc.iso: the emulator could read it as another kind of image")
+
+    def test_an_iso_that_cannot_be_a_cue_sheet_is_accepted(self):
+        disc = bytes(0x8000) + b"\x01CD001\x01\0" + bytes(2040)
+        sheet = b'\nFILE "other.bin" BINARY\n  TRACK 01 AUDIO\n'
+        for name, data in (
+            ("no FILE", disc + b"\nTRACK 01 AUDIO\nREM FILE\n"),
+            ("no TRACK", disc + b"\nFILE other.bin BINARY\nTRACKS\n"),
+            ("a longer file", (disc + sheet).ljust(0x10001, b"\0")),
+        ):
+            with self.case(name=name):
+                self.iso_drive(data)
+                self.complete()
+
     def test_drive_options_that_can_write_to_the_original_are_refused(self):
         for options in ("-inplace", "-boot", "hdd", "cdrom -inplace"):
             with self.subTest(options=options):
@@ -482,6 +797,30 @@ class Run(Tools):
             with self.subTest(name=name):
                 self.files["args"]["game"] = {**listed, name: value}
                 self.refused(f"game:{name} is ")
+
+    def test_a_scene_with_a_list_of_its_own_uses_it(self):
+        own = json.dumps(self.files)
+        self.files = {"args": {"game": {"GAME.EXE": "0" * 32}}}
+        self.refused("game:GAME.EXE is ")
+        scene = self.root / "scene" / "plan.files.json"
+        scene.write_text(own, encoding="utf-8")
+        result = self.complete()
+        self.assertEqual(result["same"]["files"], self.run.hash_file(scene))
+
+    def test_a_scene_list_is_named_after_its_plan(self):
+        folder = self.root / "scene"
+        for plan in ("intro.plan.json", "intro.json"):
+            with self.subTest(plan=plan):
+                self.assertEqual(self.run.scene_files(folder / plan), folder / "files.json")
+                own = folder / "intro.files.json"
+                own.write_text("{}", encoding="utf-8")
+                self.assertEqual(self.run.scene_files(folder / plan), own)
+                own.unlink()
+
+    def test_a_refusal_names_the_scene_list(self):
+        scene = self.root / "scene" / "plan.files.json"
+        scene.write_text(json.dumps({"args": []}), encoding="utf-8")
+        self.refused("args in plan.files.json isn't an object")
 
     def test_a_listed_file_is_found_in_any_case(self):
         (self.root / "game" / "Data").mkdir()
@@ -755,7 +1094,15 @@ class Run(Tools):
             (stops({"ms": 5, "shot": "../a"}), "isn't a new name"),
             (stops({"ms": 5, "shot": "a"}, {"ms": 6, "shot": "a"}), "isn't a new name"),
             (stops({"ms": 5, "input": [{}]}), "the last stop has input"),
-            (stops({"ms": 5, "input": key}, {"ms": 6}), "can't press Caps Lock"),
+            (stops({"ms": 5, "input": key}, {"ms": 6}), "presses Caps Lock an odd number"),
+            (
+                stops({"ms": 5, "input": key + [{**key[0], "action": "down"}]}, {"ms": 6}),
+                "only as a plain key event",
+            ),
+            (
+                stops({"ms": 5, "input": key + [{**key[0], "mods": ["shift"]}]}, {"ms": 6}),
+                "only as a plain key event",
+            ),
             (stops({"ms": 5, "input": code}, {"ms": 6}), "can't use scancode"),
             (stops({"ms": 5, "input": {}}, {"ms": 6}), "isn't a list of events"),
             (stops(5), "a stop isn't an object"),
@@ -766,6 +1113,10 @@ class Run(Tools):
             (lambda plan: plan["drives"]["C"].update(arg="awe32rom"), "is a ROM's"),
             (lambda plan: plan["setups"].update({"GL": {}}), "'GL' isn't a name"),
             (lambda plan: plan["setups"]["gl"].update(toadforce_gl=1), "isn't a bool"),
+            (
+                lambda plan: plan["setups"]["gl"].update(audio_peak=1),
+                "audio_peak isn't a bool",
+            ),
             (lambda plan: plan["setups"]["gl"].update(renderer="x"), "[PATH, VALUE]"),
             (
                 lambda plan: plan["setups"]["gl"]["answers"].update({"/api/stats": []}),
@@ -777,6 +1128,124 @@ class Run(Tools):
                 change(self.plan)
                 self.refused(why)
                 self.plan = saved
+
+
+class AudioPeak(Tools):
+    def test_each_stop_saves_the_peak_of_its_first_status(self):
+        # The answers ask for the status again, in the same pause. The
+        # fake's peak of 5 from before the startup pause doesn't count.
+        setup = self.plan["setups"]["gl"]
+        setup["audio_peak"] = True
+        setup["answers"] = {"/api/status": ["audio.peak"]}
+        result = self.complete(peaks=[3, 0, 32768])
+        self.assertEqual([stop["audio_peak"] for stop in result["stops"]], [3, 0, 32768])
+        run = self.compare.Run(self.root / "work" / "a")
+        named = [run.named(stop) for stop in run.result["stops"]]
+        self.assertEqual(named, [{("/api/status", "audio.peak"): 0}] * 3)
+
+    def test_a_breakpoints_stop_saves_its_peak(self):
+        spot = {"lin": "00401000", "code": "558B", "limit_ms": 2500, "host_s": 5}
+        self.plan["stops"][1] = {"break": spot}
+        self.plan["setups"]["gl"]["audio_peak"] = True
+        result = self.complete(peaks=[7, 8, 9])
+        self.assertEqual([stop["audio_peak"] for stop in result["stops"]], [7, 8, 9])
+
+    def test_the_requests_are_the_same_without_it(self):
+        # Their paths, in order, but not their bodies. The plan has each
+        # kind of stop, and the answers ask for the status again.
+        spot = {"lin": "00401000", "code": "558B", "limit_ms": 2500, "host_s": 5}
+        self.plan["stops"][1] = {"break": spot, "input": [{"type": "key", "key": "enter"}]}
+        requests = []
+        for name, value in (("a", None), ("b", False), ("c", True)):
+            if value is not None:
+                self.plan["setups"]["gl"]["audio_peak"] = value
+            log = self.root / f"requests-{name}.txt"
+            stops = self.complete(name, peaks=[1, 2, 3], requests=str(log))["stops"]
+            saved = [stop.get("audio_peak") for stop in stops]
+            self.assertEqual(saved, [1, 2, 3] if value else [None] * 3)
+            self.assertEqual(["audio_peak" in stop for stop in stops], [value is True] * 3)
+            requests.append(log.read_text("utf-8").splitlines())
+        # Three at the startup pause, then each stop's and its answers'.
+        self.assertEqual(requests[0].count("GET /api/status HTTP/1.1"), 3 + 2 * 3)
+        self.assertIn("POST /api/breakpoints HTTP/1.1", requests[0])
+        self.assertEqual(requests[0], requests[1])
+        self.assertEqual(requests[0], requests[2])
+
+    def test_a_peak_that_is_not_a_level_stops_the_run(self):
+        self.plan["setups"]["gl"]["audio_peak"] = True
+        for name, peak in (("a", None), ("b", True), ("c", -1), ("d", 32769), ("e", 0.5)):
+            with self.subTest(peak=peak):
+                code, text = self.play(name, peaks=[peak, 0, 0])
+                self.assertEqual(code, 21, text)
+                self.assertIn("stop 0: audio.peak is", text)
+
+    def test_a_missing_peak_stops_only_a_run_that_saves_it(self):
+        self.complete("off", no_peak=True)
+        self.plan["setups"]["gl"]["audio_peak"] = True
+        self.incomplete("there is no audio.peak", no_peak=True)
+
+    def compare_peaks(self, a, b):
+        self.plan["setups"]["gl"]["audio_peak"] = True
+        self.complete("a", peaks=a)
+        self.complete("b", exe="branch", peaks=b)
+        return self.compared()
+
+    def test_peaks_that_are_the_same(self):
+        code, text = self.compare_peaks([1, 2, 3], [1, 2, 3])
+        self.assertEqual(code, 0, text)
+        self.assertIn("Audio peaks: 0 of 3 stops differ.", text)
+
+    def test_only_a_peak_differs(self):
+        code, text = self.compare_peaks([0, 2, 3], [1, 2, 3])
+        self.assertEqual(code, 22, text)
+        self.assertIn("stop 0 (1000000000 ns): audio peak: 0 and 1", text)
+        self.assertIn("Machine's results: 0 of 3 stops differ.", text)
+        self.assertIn("Audio peaks: 1 of 3 stops differ.", text)
+
+    def test_a_peak_that_only_one_run_has(self):
+        self.complete("a", peaks=[1, 2, 3])
+        self.complete("b", exe="branch", peaks=[1, 2, 3])
+        for name in ("a", "b"):
+            with self.subTest(name=name):
+                saved = self.result(name)
+                self.edit(lambda result: [s.update(audio_peak=2) for s in result["stops"]], name)
+                code, text = self.compared()
+                self.assertEqual(code, 21, text)
+                self.assertIn("only one run has stop 0's audio peak", text)
+                self.edit(lambda result: (result.clear(), result.update(saved)), name)
+
+    def test_a_peak_at_only_some_stops(self):
+        code, text = self.compare_peaks([1, 2, 3], [1, 2, 3])
+        self.assertEqual(code, 0, text)
+        for name in ("b", "a"):  # First one run lacks it, then both do.
+            self.edit(lambda result: result["stops"][1].pop("audio_peak"), name)
+            code, text = self.compared()
+            self.assertEqual(code, 21, text)
+            self.assertIn("only some stops have an audio peak", text)
+        code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
+        self.assertEqual(code, 21, text)
+        self.assertIn("only some stops have an audio peak", text)
+
+    def test_nothing_is_printed_about_peaks_without_them(self):
+        self.complete("a", peaks=[1, 2, 3])
+        self.complete("b", exe="branch", peaks=[4, 5, 6])
+        code, text = self.compared()
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("peak", text.lower())
+        code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("peak", text.lower())
+
+    def test_the_table_has_the_peaks(self):
+        self.plan["setups"]["gl"]["audio_peak"] = True
+        self.complete(peaks=[1, 2, 3])
+        code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
+        self.assertEqual(code, 0, text)
+        rows = text.splitlines()
+        self.assertTrue(rows[0].endswith("| Named answers | Audio peak |"), rows[0])
+        self.assertEqual(rows[1], "|---|---|---|---|---|---|")
+        ends = [row.rsplit("|", 2)[1] for row in rows[2:]]
+        self.assertEqual(ends, [" 1 ", " 2 ", " 3 "])
 
 
 class Breakpoint(Tools):
@@ -910,16 +1379,6 @@ class Compare(Tools):
             shutil.copytree(self.root / "work", Compare.recorded)
         else:
             shutil.copytree(Compare.recorded, self.root / "work", dirs_exist_ok=True)
-
-    def edit(self, change, name="b"):
-        """Change a run's records as if the run had written them so."""
-        folder = self.root / "work" / name
-        result = self.result(name)
-        change(result)
-        text = json.dumps(result).encode()
-        (folder / "result.json").write_bytes(text)
-        finished = json.dumps({"result": self.compare.hash_bytes(text)})
-        (folder / "finished.json").write_text(finished, encoding="utf-8")
 
     def differs(self, *lines):
         code, text = self.compared()

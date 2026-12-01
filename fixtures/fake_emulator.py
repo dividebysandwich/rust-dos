@@ -42,10 +42,15 @@ class Fake(http.server.BaseHTTPRequestHandler):
     faults, args = {}, []
     ns, icount, locks, reason = 750, 15, 0x60, "startup"
     breakpoints, inputs, stops, done = [], {}, 0, False
-    operation = 0
+    operation, peak, exit_code = 0, 5, None
 
     def log_message(self, *args):
         pass
+
+    def log_request(self, *args):
+        if "requests" in Fake.faults:
+            with open(Fake.faults["requests"], "a", encoding="utf-8") as file:
+                file.write(f"{self.requestline}\n")
 
     def answer(self, value, status=200, kind="application/json"):
         data = value if isinstance(value, bytes) else json.dumps(value).encode()
@@ -77,8 +82,11 @@ class Fake(http.server.BaseHTTPRequestHandler):
             card = {"model": faults["card"]} if "card" in faults else None
             if faults.get("clear_takes_time") and fake.stops == 0:
                 fake.ns += 1
+            # Cmd::Status in src/debug/dispatch.rs sets the peak back to 0.
+            peak, fake.peak = fake.peak, 0
             return self.answer(
                 {
+                    "audio": {} if faults.get("no_peak") else {"peak": peak},
                     "paused": not faults.get("not_paused"),
                     "icount": fake.icount + faults.get("icount", 0),
                     "deterministic": None if faults.get("live") else {"emulated_ms": fake.ns // MS},
@@ -131,9 +139,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         fake, faults, body = Fake, Fake.faults, self.body()
         if self.path == "/api/control/quit":
-            # Cmd::Quit in src/debug/dispatch.rs.
-            self.answer({"ok": True, "shutting_down": True})
-            os._exit(faults.get("exit_code", 0))
+            # Cmd::Quit in src/debug/dispatch.rs. main() ends the process
+            # once this connection is closed.
+            Fake.exit_code = faults.get("exit_code", 0)
+            return self.answer({"ok": True, "shutting_down": True})
         if self.path == "/api/breakpoints":
             fake.breakpoints = ["01000"]
             return self.answer({"breakpoints": ["01000"], "once": ["01000"]})
@@ -141,6 +150,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if self.path == "/api/input/batch?wait=false":
             # Cmd::Input in src/debug/dispatch.rs.
             fake.inputs[fake.operation] = None
+            # Each press of a lock key toggles its bit (src/keyboard.rs).
+            for event in body.get("events", ()):
+                key = str(event.get("key", "")).lower()
+                Fake.locks ^= {"capslock": 0x40, "numlock": 0x20}.get(key, 0)
             held = not faults.get("not_held")
             return self.answer({"ok": True, "queued": 1, "held": held, "op": fake.operation})
         # Cmd::Resume in src/debug/dispatch.rs, which refuses a time that
@@ -162,6 +175,11 @@ class Fake(http.server.BaseHTTPRequestHandler):
             fake.inputs[number] = at or (fake.ns // (10 * MS) + 1) * 10 * MS
         fake.ns = planned + faults.get("late", {}).get(str(fake.stops), 0)
         fake.icount = fake.ns // 10
+        # pump_audio in src/audio.rs keeps the loudest until a status sets
+        # it back to 0. From 0, any value a test gives is taken, so that
+        # it can be one that the emulator never gives.
+        peak = faults.get("peaks", [0, 0, 0])[fake.stops - 1]
+        fake.peak = max(fake.peak, peak) if fake.peak else peak
         return self.answer({"ok": True, "paused": False, "op": fake.operation})
 
     def body(self):
@@ -185,7 +203,14 @@ def main(faults, args):
     # DebugHub::start in src/debug/mod.rs.
     port = server.server_address[1]
     print(f"[DEBUG] Debug server listening on http://127.0.0.1:{port}/", flush=True)
-    server.serve_forever()
+    # A quit ends the process only after handle_request has closed the
+    # connection with its reply, as the emulator's shutdown waits for the
+    # requests in flight (DebugHub::shutdown in src/debug/events.rs). On
+    # Windows, a process that ends with a connection open resets it, and
+    # the client loses the part of the reply that it hasn't read yet.
+    while Fake.exit_code is None:
+        server.handle_request()
+    os._exit(Fake.exit_code)
 
 
 if __name__ == "__main__":

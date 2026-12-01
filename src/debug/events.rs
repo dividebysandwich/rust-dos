@@ -265,6 +265,9 @@ impl DebugHub {
     /// ends with `shutdown`, requests not carried out and those still
     /// coming get 503, and the server gets a moment to send what it has.
     pub fn shutdown(&mut self, cpu: &Cpu, reason: ShutdownReason) {
+        if let Some(capture) = self.capture.take() {
+            self.capture_last = Some(capture.finish("shutdown"));
+        }
         let Some(shared) = self.shared.clone() else { return };
         let by = self.quit.take();
         let cancelled = self.with_journal(|j| j.pending_ops(|_| true)).unwrap_or_default();
@@ -335,6 +338,7 @@ impl DebugHub {
     /// A save state was loaded otherwise than through the debug server:
     /// from the window (`source` "window") or by rewinding ("rewind").
     pub fn state_loaded_elsewhere(&mut self, cpu: &Cpu, source: &str) {
+        self.stop_capture("state_loaded");
         self.told_starts = cpu.programs.started;
         self.told_ends = cpu.programs.ended;
         self.append(cpu, Kind::StateLoaded, None, json!({"source": source}));

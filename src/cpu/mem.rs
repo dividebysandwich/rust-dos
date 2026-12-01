@@ -448,6 +448,16 @@ impl Cpu {
         }
     }
 
+    /// As `stack_read`, where the instruction's operands don't tell that
+    /// it reads them: the proofs of `idle` are told (`idle::cpu_reads`).
+    pub(crate) fn stack_read_noted(&mut self, depth: u32, size: u8) -> CpuResult<u32> {
+        let value = self.stack_read(depth, size)?;
+        let base = self.seg_cache(Seg::SS).base;
+        let lin = base.wrapping_add(self.stack_offset(depth));
+        crate::idle::cpu_reads(self, lin, size as u32);
+        Ok(value)
+    }
+
     /// Write `size` bytes `depth` bytes above the stack pointer as it will be
     /// after `total` bytes are pushed, for instructions that push several
     /// values and move the stack pointer once.

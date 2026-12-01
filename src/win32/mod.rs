@@ -19,6 +19,7 @@ pub(crate) mod call;
 pub(crate) mod com;
 mod comctl32;
 mod comdlg32;
+pub(crate) use comdlg32::set_extended_error as set_comdlg_error;
 mod convert;
 mod d3d8;
 mod d3drm;
@@ -70,6 +71,7 @@ pub(crate) mod realmode;
 mod regedit;
 mod regsvr32;
 pub(crate) mod registry;
+pub(crate) mod riched32;
 mod rpcrt4;
 mod screen;
 pub(crate) mod seh;
@@ -1701,6 +1703,19 @@ fn missing(cpu: &mut Cpu, index: u16) {
 /// has to be for programs that import it by ordinal
 /// (`not_written_handlers`).
 fn not_written(cpu: &mut Cpu, dll: &str, function: &str, failed: u32) -> Option<u32> {
+    not_written_here(cpu, dll, function, failed, "")
+}
+
+/// `not_written`, for a function the built-in DLL has under other
+/// settings. `hint` goes on the end of the message the program ends with,
+/// before its full stop, and names the setting that has the function.
+fn not_written_here(
+    cpu: &mut Cpu,
+    dll: &str,
+    function: &str,
+    failed: u32,
+    hint: &str,
+) -> Option<u32> {
     let caller = peek_32(cpu, cpu.esp()).unwrap_or(0);
     if let Some(module) = guest_caller(cpu) {
         let message = format!(
@@ -1713,11 +1728,13 @@ fn not_written(cpu: &mut Cpu, dll: &str, function: &str, failed: u32) -> Option<
         return Some(failed);
     }
     let message = format!(
-        "{} needs {}'s function {} (called from {:08X}), which the built-in Windows doesn't have yet.",
+        "{} needs {}'s function {} (called from {:08X}), which the built-in \
+         Windows doesn't have yet{}.",
         process(cpu).name,
         dll,
         function,
-        caller
+        caller,
+        hint
     );
     cpu.bus.log_string(&format!("[W32] {}", message));
     say(cpu, &message);

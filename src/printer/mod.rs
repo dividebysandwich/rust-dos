@@ -15,6 +15,7 @@ pub mod font;
 pub mod output;
 pub mod page;
 pub mod pdf;
+pub mod spool;
 
 use escp::Escp;
 use output::{Event, Output};

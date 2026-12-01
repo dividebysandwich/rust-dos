@@ -1,8 +1,9 @@
 # The run lock for agents
 
-How to install `rust-dos-lock`, where the lock is and how holds are
-inherited, and the reasons for the rules about ports and the dummy audio
-driver. The rules that always apply are in [AGENTS.md](../AGENTS.md),
+How to install `rust-dos-lock`, what to do without it, which runs take
+the lock exclusive, where the lock is and how holds are inherited, and
+the reasons for the rules about ports and the dummy audio driver. The
+rules that always apply are in [AGENTS.md](../AGENTS.md),
 "Several agents on one machine". This page adds to them and replaces
 none of them. "The run lock" in
 [CONFIGURATION.md](../CONFIGURATION.md#the-run-lock) describes the
@@ -17,13 +18,44 @@ running program. So a copy inside a target directory can't wrap a build
 into that directory, and copying over the installed program fails while
 a job runs or waits under it.
 
+## Without rust-dos-lock
+
+`tools/run-lock.sh` hands over to an installed `rust-dos-lock` (`heavy`
+takes it shared, `measure` exclusive). It keeps its own `mkdir` lock
+only for a machine without one. The two locks don't see each other, so a
+machine uses one or the other. Read the script's header before using the
+fallback: its rules come from clashes that spoiled measurements.
+
+## Shared or exclusive
+
+What the claim quotes decides it. These runs are timing measurements,
+take the lock exclusive and need the quiet machine:
+
+- a speed ratio or speed factor;
+- a frame rate or frame time;
+- a CPU busy or halted share;
+- a benchmark score (3DMark, a bench loop, the Unreal or Giants matrix);
+- a time taken between two points in the emulated run.
+
+Every other emulator run takes it shared, because its result doesn't
+depend on the host's speed: a cursor position, a window's or a saver's
+behaviour, a screenshot, an audio capture checked for correctness
+(levels, rail counts, clicks), a log or port-write count, a trace, a
+breakpoint, a reproduction boot, and a data unpack. "Heavy" in these
+docs means such a run. A reproduction boot that also logs how long
+something took takes the lock exclusive only if that time is quoted.
+
+Without `--wait SECONDS`, `rust-dos-lock` waits with no limit.
+
 ## Holds inside holds
 
 A program inside a wrapper inherits its hold through
 `RUST_DOS_RUN_LOCK_HELD` and `RUST_DOS_RUN_LOCK_DIR`. It needs both, and
-the second must name the folder it would lock itself. A job that loses
-its environment on the way, such as one started over ssh, deadlocks. Its
-`run-lock: waiting for ...` line on stderr shows it.
+the second must name the folder it would lock itself. Shared inside
+either kind of hold, and exclusive inside exclusive, take nothing.
+Exclusive inside shared exits with 3 instead of waiting for itself. A
+job that loses its environment on the way, such as one started over ssh,
+deadlocks. Its `run-lock: waiting for ...` line on stderr shows it.
 
 ## Where the lock is
 
@@ -31,8 +63,11 @@ Unless `RUST_DOS_RUN_LOCK_DIR` or an option names another folder, the
 lock lives in `run-lock` in the per-user profile directory
 (`%APPDATA%\rust-dos` on Windows, `~/.config/rust-dos` on Linux,
 `~/Library/Application Support/rust-dos` on macOS). A hold is an OS file
-lock, which ends with its process. On Windows the wrapper runs the
-command in a job object.
+lock, which ends with its process, so a killed job leaves nothing to
+clear. On Windows the wrapper runs the command in a job object, so
+killing the wrapper ends the command and its children. On Linux and
+macOS a process that the command leaves in the background isn't held, so
+check the running processes by command line.
 
 The protocol is in the module comment of
 [`crates/runlock`](../crates/runlock/src/lib.rs).
@@ -43,7 +78,9 @@ Heavy runs share the lock and run side by side, so with a fixed port two
 agents running the same script reach each other's emulators. An emulator
 waiting for the lock hasn't opened its port yet either, and its script
 then talks to whichever emulator has that port, which can be another
-agent's measurement.
+agent's measurement. With a fixed file name for stdout or the log in the
+script's folder, two runs of the script read each other's port and
+replace each other's log.
 
 ## The dummy audio driver
 

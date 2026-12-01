@@ -1015,6 +1015,25 @@ impl Memory {
         let entry = self.entry(bus, lin).unwrap_or(0);
         entry & PRESENT != 0 || is_paged(entry) && protection(entry) != Some(PAGE_NOACCESS)
     }
+
+    /// Whether the program can write the `len` bytes at `lin` (at least
+    /// one) without a page fault. It only looks, and so a page in the page
+    /// file counts as one that faults. The directory entries allow
+    /// everything, and none is for a 4 MB page (`set_entry`). Without a
+    /// directory, no page is there.
+    pub fn writable(&self, bus: &Bus, lin: u32, len: u32) -> bool {
+        let Some(last) = lin.checked_add(len - 1) else {
+            return false;
+        };
+        if self.cr3 == 0 {
+            return false;
+        }
+        let allowed = PRESENT | WRITABLE | USER;
+        (lin / PAGE..=last / PAGE).all(|page| {
+            let entry = self.entry(bus, page * PAGE);
+            entry.is_some_and(|entry| entry & allowed == allowed)
+        })
+    }
 }
 
 /// Where a page's bytes are: in its physical page (and the address of
@@ -1686,6 +1705,50 @@ mod tests {
         let pool = cpu.bus.win32.pool.as_ref().expect("a pool");
         assert_eq!(pool.free.len(), 1);
         assert_eq!(bytes(&cpu, &memory, page(0), 4), [1; 4]);
+    }
+
+    /// The program can write present pages that are its own and not
+    /// read-only, across their boundary too. A page that is only reserved
+    /// or is in the page file would fault, and the look at them changes
+    /// nothing.
+    #[test]
+    fn says_what_can_be_written_without_a_fault() {
+        let (mut cpu, mut memory) = machine(16, 32);
+        let base = memory
+            .reserve(None, 0x1_0000, PRIVATE, SHARED)
+            .expect("a range");
+        let at = |n: u32| base + n * PAGE;
+        let bus = &mut cpu.bus;
+        // Page 0 is only reserved, and so is page 6.
+        let pages = [(1, 2, USER | WRITABLE), (3, 1, USER), (5, 1, WRITABLE)];
+        for (n, count, flags) in pages {
+            memory
+                .commit(bus, at(n), count * PAGE, flags)
+                .expect("room in the pool");
+        }
+        memory
+            .commit_paged(bus, at(4), PAGE, PAGE_READWRITE)
+            .expect("room in the page file");
+        let entries = |cpu: &Cpu| -> Vec<_> {
+            let entry = |n| memory.entry(&cpu.bus, at(n));
+            (0..7).map(entry).collect()
+        };
+        let before = entries(&cpu);
+        let writable = |lin, len| memory.writable(&cpu.bus, lin, len);
+        assert!(writable(at(1), 1));
+        assert!(writable(at(2) - 20, 40), "across a boundary");
+        assert!(writable(at(3) - 40, 40), "up to the next page");
+        assert!(!writable(at(3) - 36, 40), "into a read-only page");
+        assert!(!writable(at(1) - 4, 40), "from a reserved page");
+        assert!(!writable(at(3), 4), "a read-only page");
+        assert!(!writable(at(4), 4), "a page in the page file");
+        assert!(!writable(at(5), 4), "a page of the system's");
+        assert!(!writable(at(6), 4), "a reserved page");
+        assert!(!writable(u32::MAX - 3, 8), "past the end");
+        let none = Memory::default();
+        assert!(!none.writable(&cpu.bus, at(1), 4), "no directory");
+        assert_eq!(entries(&cpu), before);
+        assert!(cpu.bus.guest_fault.is_none());
     }
 
     /// Touch the page at `lin` as the program does: bring it in, as the
