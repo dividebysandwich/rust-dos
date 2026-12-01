@@ -36,6 +36,9 @@ struct Channel {
     bend_range: f32,
     /// Registered parameter selected by controllers 101/100.
     rpn: (u8, u8),
+    /// The gain of `volume` and `expression` (`update_gain`), worked out
+    /// when they change rather than for each voice in each frame.
+    gain: f32,
 }
 
 impl Default for Channel {
@@ -50,11 +53,23 @@ impl Default for Channel {
             bend: 0,
             bend_range: 2.0,
             rpn: (127, 127),
+            gain: 0.0,
         }
+        .with_gain()
     }
 }
 
 impl Channel {
+    /// Work out `gain` from `volume` and `expression`.
+    fn update_gain(&mut self) {
+        self.gain = (self.volume as f32 / 127.0).powi(2) * (self.expression as f32 / 127.0).powi(2) * MASTER;
+    }
+
+    fn with_gain(mut self) -> Self {
+        self.update_gain();
+        self
+    }
+
     fn bend_factor(&self) -> f64 {
         2f64.powf(self.bend as f64 / 8192.0 * self.bend_range as f64 / 12.0)
     }
@@ -73,6 +88,10 @@ struct Voice {
     note: u8,
     patch: Arc<Patch>,
     sample: usize,
+    /// The sample's modes that each frame asks about: an envelope, and a
+    /// loop of either kind.
+    enveloped: bool,
+    loops: bool,
     state: State,
     pos: f64,
     forward: bool,
@@ -102,12 +121,11 @@ impl Voice {
     }
 
     fn enveloped(&self) -> bool {
-        self.sample().modes & patch::MODE_ENVELOPE != 0
+        self.enveloped
     }
 
     fn looping(&self) -> bool {
-        self.sample().modes & (patch::MODE_LOOP | patch::MODE_BIDIRECTIONAL) != 0
-            && (self.enveloped() || self.state != State::Off)
+        self.loops && (self.enveloped || self.state != State::Off)
     }
 
     /// Move to the next envelope stage that goes somewhere. Returns false
@@ -146,9 +164,10 @@ impl Voice {
         }
     }
 
-    /// Render one frame. Returns None when the voice has finished.
+    /// Render one frame, at the channel's `gain`, with the GF1's volume
+    /// scale (`tables::volumes`). Returns None when the voice has finished.
     #[inline]
-    fn render(&mut self, gain: f32) -> Option<(f32, f32)> {
+    fn render(&mut self, gain: f32, volumes: &[f32; 4096]) -> Option<(f32, f32)> {
         let (value, start, end, modes) = {
             let s = &self.patch.samples[self.sample];
             let i = self.pos as usize;
@@ -157,13 +176,13 @@ impl Voice {
             (a + (b - a) * (self.pos - i as f64) as f32, s.loop_start, s.loop_end, s.modes)
         };
 
-        let level = if self.enveloped() { tables::volumes()[self.env.clamp(0.0, 4095.0) as usize] } else { 1.0 };
+        let level = if self.enveloped { volumes[self.env.clamp(0.0, 4095.0) as usize] } else { 1.0 };
         let fade = self.fade.map_or(1.0, |f| f as f32 / FADE as f32);
         let g = value * level * gain * self.velocity * self.tremolo * fade;
         let out = (g * self.pan.0, g * self.pan.1);
 
         // Envelope.
-        if self.enveloped() && self.step != 0.0 {
+        if self.enveloped && self.step != 0.0 {
             self.env += self.step;
             if (self.step > 0.0 && self.env >= self.target) || (self.step < 0.0 && self.env <= self.target) {
                 self.env = self.target;
@@ -213,11 +232,34 @@ pub struct GusSynth {
     channels: [Channel; 16],
     voices: Vec<Voice>,
     age: u64,
+    /// The GF1's volume scale, looked up once.
+    volumes: &'static [f32; 4096],
+    counts: SynthCounts,
+}
+
+/// What the synthesizer did since it was made (`/api/stats`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SynthCounts {
+    /// Frames of a voice rendered.
+    pub voice_frames: u64,
+    /// Channel gains worked out, as volume or expression changed.
+    pub gains: u64,
 }
 
 impl GusSynth {
     pub fn new(bank: PatchBank) -> Self {
-        Self { bank, channels: [Channel::default(); 16], voices: Vec::new(), age: 0 }
+        Self {
+            bank,
+            channels: [Channel::default(); 16],
+            voices: Vec::new(),
+            age: 0,
+            volumes: tables::volumes(),
+            counts: SynthCounts { voice_frames: 0, gains: 16 },
+        }
+    }
+
+    pub fn counts(&self) -> SynthCounts {
+        self.counts
     }
 
     /// Patches the bank names that could not be loaded.
@@ -233,6 +275,7 @@ impl GusSynth {
     pub fn reset(&mut self) {
         self.voices.clear();
         self.channels = [Channel::default(); 16];
+        self.counts.gains += 16;
     }
 
     /// A channel message: status (with the channel) and its data bytes.
@@ -269,6 +312,7 @@ impl GusSynth {
                 v.fade.get_or_insert(FADE);
             }
             self.channels = [Channel::default(); 16];
+            self.counts.gains += 16;
         }
     }
 
@@ -283,6 +327,7 @@ impl GusSynth {
         let freq = note_freq(note as f64);
         let sample = patch.sample_for(freq as u32);
         let index = patch.samples.iter().position(|s| std::ptr::eq(s, sample)).unwrap_or(0);
+        let modes = patch.samples[index].modes;
         let sf = sample.scale_freq as f64;
         let played = sf + (note as f64 - sf) * sample.scale_factor as f64 / 1024.0;
         let base_inc = note_freq(played) / sample.root_freq as f64 * sample.rate as f64 / RATE;
@@ -302,6 +347,8 @@ impl GusSynth {
             note,
             patch: patch.clone(),
             sample: index,
+            enveloped: modes & patch::MODE_ENVELOPE != 0,
+            loops: modes & (patch::MODE_LOOP | patch::MODE_BIDIRECTIONAL) != 0,
             state: State::On,
             pos: 0.0,
             forward: true,
@@ -421,6 +468,10 @@ impl GusSynth {
             }
             _ => {}
         }
+        if matches!(cc, 7 | 11 | 121) {
+            self.channels[ch].update_gain();
+            self.counts.gains += 1;
+        }
     }
 
     fn update_pitch(&mut self, ch: usize) {
@@ -467,6 +518,7 @@ impl GusSynth {
         let mut l = 0.0;
         let mut r = 0.0;
         let mut i = 0;
+        self.counts.voice_frames += self.voices.len() as u64;
         while i < self.voices.len() {
             let v = &mut self.voices[i];
             let c = &self.channels[v.channel as usize];
@@ -475,8 +527,7 @@ impl GusSynth {
                 v.control = CONTROL;
             }
             v.control -= 1;
-            let gain = (c.volume as f32 / 127.0).powi(2) * (c.expression as f32 / 127.0).powi(2) * MASTER;
-            match v.render(gain) {
+            match v.render(c.gain, self.volumes) {
                 Some((a, b)) => {
                     l += a;
                     r += b;
@@ -641,5 +692,42 @@ mod tests {
         }
         render(&mut s, 200);
         assert!(s.active_voices() <= MAX_VOICES);
+    }
+
+    /// Each channel's gain is the one its volume and expression give, as
+    /// controllers 7, 11 and 121 and the resets change them.
+    #[test]
+    fn channel_gains_follow_volume_and_expression() {
+        let (mut s, _dir) = synth_with(&tone());
+        let check = |s: &GusSynth| {
+            for c in &s.channels {
+                let gain = (c.volume as f32 / 127.0).powi(2) * (c.expression as f32 / 127.0).powi(2) * MASTER;
+                assert_eq!(c.gain.to_bits(), gain.to_bits(), "{} {}", c.volume, c.expression);
+            }
+        };
+        check(&s);
+        for (cc, v) in [(7, 20), (11, 90), (7, 127), (11, 0), (121, 0), (7, 0), (11, 33)] {
+            s.message(0xB3, cc, v);
+            check(&s);
+        }
+        s.sysex(&[0x7E, 0x7F, 0x09, 0x01]);
+        check(&s);
+        s.message(0xB3, 7, 5);
+        s.reset();
+        check(&s);
+    }
+
+    /// A voice's envelope and loop flags are its sample's modes.
+    #[test]
+    fn voices_keep_their_samples_modes() {
+        for modes in [0, MODE_LOOP, MODE_ENVELOPE, MODE_LOOP | MODE_ENVELOPE, patch::MODE_BIDIRECTIONAL] {
+            let file = build(&[(sine(100, 100), 0, 100, modes, 441_000, 0, 100_000_000)]);
+            let (mut s, _dir) = synth_with(&file);
+            s.message(0x90, 69, 127);
+            let v = &s.voices[0];
+            assert_eq!(v.enveloped, v.sample().modes & MODE_ENVELOPE != 0);
+            let loops = patch::MODE_LOOP | patch::MODE_BIDIRECTIONAL;
+            assert_eq!(v.loops, v.sample().modes & loops != 0, "{}", modes);
+        }
     }
 }

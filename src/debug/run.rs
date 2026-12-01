@@ -631,6 +631,18 @@ impl DebugHub {
                 "render_ms": round(v.render_ms, 100.0),
             })),
             "audio_driver": audio_driver(cpu),
+            // The mixer's work since start: the PC speaker's eighths of a
+            // mix frame taken in one by one, and in blocks while it held a
+            // level; and the Ultrasound synthesizer's voice frames and the
+            // channel gains it worked out (null while it doesn't play).
+            "audio": {
+                "speaker_parts": cpu.bus.mixer.speaker_parts,
+                "speaker_parts_held": cpu.bus.mixer.speaker_parts_held,
+                "gus_synth": cpu.bus.mpu.gus_synth().map(|s| s.counts()).map(|c| json!({
+                    "voice_frames": c.voice_frames,
+                    "gains": c.gains,
+                })),
+            },
             // The host's frames, from one start of the frame loop to the
             // next, while the machine runs: the last `FRAME_WINDOW` of
             // them, how long they took together in seconds, and in ms the

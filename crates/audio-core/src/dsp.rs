@@ -189,6 +189,12 @@ impl DcBlocker {
     pub fn rests_on(&self, x: f32) -> bool {
         !self.settled && x == 0.0 || self.settled && self.filter.rests_on(x)
     }
+
+    /// Whether `process(x)` would give exactly 0 and change nothing: it
+    /// rests on `x` and has settled, which a first sample would do.
+    pub fn holds(&self, x: f32) -> bool {
+        self.settled && self.filter.rests_on(x)
+    }
 }
 
 /// Where the capacitor in series with a sound card's output starts to cut,
@@ -287,6 +293,12 @@ impl SpeakerFilter {
     pub fn rests_on(&self, x: f32) -> bool {
         let rests = !self.settled && x == 0.0 || self.settled && self.first.rests_on(x);
         rests && self.high.at_rest() && self.low.at_rest()
+    }
+
+    /// Whether `process(x)` would give exactly 0 and change nothing: it
+    /// rests on `x` and has settled, which a first sample would do.
+    pub fn holds(&self, x: f32) -> bool {
+        self.settled && self.first.rests_on(x) && self.high.at_rest() && self.low.at_rest()
     }
 }
 
@@ -433,6 +445,20 @@ impl SpeakerDecimator {
     /// yet.
     pub fn rests_on(&self, x: f32) -> bool {
         !self.settled || self.steady >= SPEAKER_TAPS && self.last == x
+    }
+
+    /// Take in `parts` parts of `x`, leaving the state that as many
+    /// `push`es leave. Once the filter has had `x` for its whole length,
+    /// every part in its history is `x`, so another part of `x` only moves
+    /// `at` on and counts in `steady`, which is done for all of them at
+    /// once.
+    pub fn hold(&mut self, x: f32, mut parts: usize) {
+        while parts > 0 && !(self.settled && self.steady >= SPEAKER_TAPS && self.last == x) {
+            self.push(x);
+            parts -= 1;
+        }
+        self.steady = self.steady.saturating_add(parts);
+        self.at = (self.at + parts % SPEAKER_TAPS) % SPEAKER_TAPS;
     }
 }
 
@@ -772,6 +798,43 @@ mod tests {
         decimator.push(1.0);
         assert!(decimator.rests_on(1.0));
         assert_eq!(decimator.output(), 1.0);
+    }
+
+    /// `hold` leaves the state that pushing the parts one by one leaves,
+    /// `at` and `steady` included, from a fresh filter, one that rests on
+    /// another level or on the same one, and one part short of resting;
+    /// and the outputs after it match as the level moves on.
+    #[test]
+    fn holding_a_level_leaves_the_state_pushing_it_leaves() {
+        let state = |d: &SpeakerDecimator| format!("{:?}", d);
+        let mut starts = vec![SpeakerDecimator::default()];
+        for (level, parts) in [(0.0, 300), (1.0, 300), (0.0, SPEAKER_TAPS - 1), (1.0, 5)] {
+            let mut d = SpeakerDecimator::default();
+            d.push(0.5);
+            d.push(0.25);
+            for _ in 0..parts {
+                d.push(level);
+            }
+            starts.push(d);
+        }
+        for start in &starts {
+            for level in [0.0, 1.0] {
+                for parts in [0, 1, 7, 8, SPEAKER_TAPS - 1, SPEAKER_TAPS, 1000, 8 * 22050 + 3] {
+                    let mut stepped = start.clone();
+                    for _ in 0..parts {
+                        stepped.push(level);
+                    }
+                    let mut held = start.clone();
+                    held.hold(level, parts);
+                    assert_eq!(state(&held), state(&stepped), "{} parts of {}", parts, level);
+                    for x in [0.75, 0.75, 0.0, 1.0] {
+                        stepped.push(x);
+                        held.push(x);
+                        assert_eq!(held.output().to_bits(), stepped.output().to_bits());
+                    }
+                }
+            }
+        }
     }
 
     /// The loudest output of `filter` after it settled on a sine at `hz`.

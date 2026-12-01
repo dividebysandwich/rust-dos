@@ -277,4 +277,67 @@ mod tests {
         bus.speaker_until = frame_tick(bus.audio_frames);
         assert!(bus.audio_quiet(), "and from the start of a frame");
     }
+
+    /// The speaker's clock moved past frames in one go while it holds a
+    /// level leaves the state, the band-limiting's included, and gives the
+    /// levels that stepping through the frames does: with the data bit
+    /// clear from a clock between two eighths, with the output held high
+    /// from a clock within an eighth, and with the band-limiting still
+    /// taking a step out.
+    #[test]
+    fn holding_the_speaker_matches_stepping_it() {
+        use crate::bus::frame_tick;
+        let setups: [&dyn Fn(&mut Bus); 4] = [
+            &|bus| bus.speaker_take_in(frame_tick(100) + 1.3),
+            &|bus| {
+                bus.speaker_data = true;
+                bus.speaker_take_in(frame_tick(100) + 1.3);
+            },
+            &|bus| {
+                bus.speaker_data = true;
+                bus.speaker_take_in(frame_tick(100) + 0.7);
+                bus.speaker_data = false;
+                bus.speaker_take_in(frame_tick(105) + 0.4);
+            },
+            &|bus| {
+                bus.speaker_data = true;
+                bus.speaker_take_in(frame_tick(50));
+            },
+        ];
+        let state = |bus: &Bus| {
+            let mut mixer = bus.mixer.clone();
+            mixer.speaker_parts = 0;
+            mixer.speaker_parts_held = 0;
+            format!("{} {} {:?}", bus.speaker_high.to_bits(), bus.speaker_until.to_bits(), mixer)
+        };
+        for (i, setup) in setups.iter().enumerate() {
+            let first = bus_frame(*setup);
+            for frames in [1, 2, 30, 500] {
+                let mut stepped = Bus::new(std::path::PathBuf::from("."));
+                let mut held = Bus::new(std::path::PathBuf::from("."));
+                setup(&mut stepped);
+                setup(&mut held);
+                let to = first + frames;
+                let a: Vec<u32> = (first..to).map(|n| stepped.speaker_frame(n).to_bits()).collect();
+                let mut level = None;
+                let b: Vec<u32> = (first..to).map(|n| held.speaker_frame_of(n, to, &mut level).to_bits()).collect();
+                assert_eq!(a, b, "setup {} over {} frames", i, frames);
+                assert_eq!(state(&held), state(&stepped), "setup {} over {} frames", i, frames);
+                assert_eq!(
+                    held.mixer.speaker_parts + held.mixer.speaker_parts_held,
+                    stepped.mixer.speaker_parts
+                );
+                if frames == 500 {
+                    assert!(held.mixer.speaker_parts_held > 0, "setup {} holds", i);
+                }
+            }
+        }
+    }
+
+    /// The mix frame the speaker's clock is in after `setup`.
+    fn bus_frame(setup: &dyn Fn(&mut Bus)) -> u64 {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        setup(&mut bus);
+        crate::bus::part_at(bus.speaker_until) / crate::bus::SPEAKER_PARTS
+    }
 }
