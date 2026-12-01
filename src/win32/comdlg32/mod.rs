@@ -6,8 +6,8 @@
 //! PrintDlgA shows the Print and Print Setup dialogs of the built-in
 //! printer (printdlg.rs). ChooseColorA, ChooseFontA and PageSetupDlgA
 //! are cancelled, as when the user closes them, with no extended error;
-//! FindTextA and ReplaceTextA make no dialog. The Unicode functions fail with
-//! ERROR_CALL_NOT_IMPLEMENTED, as Windows 98's stubs do.
+//! FindTextA and ReplaceTextA make no dialog. The Unicode functions fail
+//! with ERROR_CALL_NOT_IMPLEMENTED, as Windows 98's stubs do.
 
 mod browser;
 mod explorer;

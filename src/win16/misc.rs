@@ -1360,10 +1360,13 @@ fn choose_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     go_at(cpu, cc, CD, "ChooseColorA", &[cc], vec![P_COLOR, cc, cc16])
 }
 
-/// The dialogs whose structures aren't converted: cancelled.
+/// The dialogs whose structures aren't converted: cancelled, with no
+/// extended error, so that CommDlgExtendedError doesn't give the error
+/// of an earlier dialog.
 fn no_dialog(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     cpu.bus
         .log_string("[W16] A common dialog that isn't there was cancelled");
+    crate::win32::set_comdlg_error(cpu, 0);
     Some(0)
 }
 

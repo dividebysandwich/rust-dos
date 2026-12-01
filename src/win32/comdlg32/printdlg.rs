@@ -59,7 +59,7 @@ const PD_RETURNIC: u32 = 0x0000_0200;
 const PD_RETURNDEFAULT: u32 = 0x0000_0400;
 /// PD_ENABLEPRINTHOOK to PD_ENABLESETUPTEMPLATEHANDLE: the program's
 /// hooks and templates.
-pub const PD_CUSTOM: u32 = 0x0003_F000;
+const PD_CUSTOM: u32 = 0x0003_F000;
 const PD_USEDEVMODECOPIES: u32 = 0x0004_0000;
 
 // The extended errors.
@@ -116,7 +116,6 @@ const DM_ORIENTATION: u32 = 0x0001;
 const DM_PAPERSIZE: u32 = 0x0002;
 const DM_PAPERLENGTH: u32 = 0x0004;
 const DM_PAPERWIDTH: u32 = 0x0008;
-const DM_COPIES: u32 = 0x0100;
 const DM_PRINTQUALITY: u32 = 0x0400;
 const DM_COLOR: u32 = 0x0800;
 const DM_YRESOLUTION: u32 = 0x2000;
@@ -176,7 +175,9 @@ pub fn print_dlg16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let names16 = read16(cpu, pd16 + P16_DEVNAMES);
     let mode = block16_to32(cpu, mode16)?;
     let names = block16_to32(cpu, names16)?;
-    let flags = cpu.bus.guest_read_32(pd16 + P16_FLAGS) & !PD_CUSTOM;
+    // The flags as they are, so that `start` logs a hook or a template
+    // it doesn't use, as for a Win32 program.
+    let flags = cpu.bus.guest_read_32(pd16 + P16_FLAGS);
     let owner = read16(cpu, pd16 + P16_OWNER);
     let fields = [
         (0, PD_SIZE),
@@ -428,7 +429,7 @@ fn print_template(cpu: &mut Cpu, pd: u32, flags: u32) -> Vec<u32> {
         ATOM_BUTTON,
         "&All",
     );
-    let no_pages = off(flags & PD_NOPAGENUMS != 0);
+    let no_pages = off(!pages_allowed(cpu, pd, flags));
     t.item(
         radio | no_pages,
         (16, 122, 36, 12),
@@ -454,6 +455,13 @@ fn print_template(cpu: &mut Cpu, pd: u32, flags: u32) -> Vec<u32> {
     t.item(label, (52, 124, 20, 8), STC2, ATOM_STATIC, "&from:");
     t.item(label, (100, 124, 16, 8), STC3, ATOM_STATIC, "&to:");
     t.words()
+}
+
+/// Whether the Print dialog lets the user choose pages: not with
+/// PD_NOPAGENUMS, nor when nMinPage equals nMaxPage, where Windows
+/// disables the Pages button and the page boxes too.
+fn pages_allowed(cpu: &mut Cpu, pd: u32, flags: u32) -> bool {
+    flags & PD_NOPAGENUMS == 0 && read16(cpu, pd + P_MIN) != read16(cpu, pd + P_MAX)
 }
 
 /// The Print Setup dialog's template (Windows 98's PRINT32_SETUP): the
@@ -587,7 +595,7 @@ fn init(cpu: &mut Cpu, dlg: u32, pd: u32) -> Ops {
         let checked = if landscape { RAD2 } else { RAD1 };
         o.user(cpu, "CheckRadioButton", &[dlg, RAD1, RAD2, checked]);
     } else {
-        let checked = if flags & PD_PAGENUMS != 0 && flags & PD_NOPAGENUMS == 0 {
+        let checked = if flags & PD_PAGENUMS != 0 && pages_allowed(cpu, pd, flags) {
             RAD3
         } else if flags & PD_SELECTION != 0 && flags & PD_NOSELECTION == 0 {
             RAD2
@@ -803,8 +811,10 @@ fn put_devmode(cpu: &mut Cpu, handle: u32, landscape: bool) -> Option<u32> {
         // Its length and width in tenths of a millimetre.
         Paper::Custom(w, h) => (DMPAPER_USER, Some((h * 254 / 100, w * 254 / 100))),
     };
-    let mut fields =
-        DM_ORIENTATION | DM_PAPERSIZE | DM_COPIES | DM_PRINTQUALITY | DM_COLOR | DM_YRESOLUTION;
+    // No DM_COPIES: the printer prints one copy, and a driver that can't
+    // print copies leaves the field out, so a program that looks for it
+    // prints its copies itself.
+    let mut fields = DM_ORIENTATION | DM_PAPERSIZE | DM_PRINTQUALITY | DM_COLOR | DM_YRESOLUTION;
     put16(&mut m, 44, if landscape { 2 } else { 1 });
     put16(&mut m, 46, size);
     if let Some((length, width)) = custom {
