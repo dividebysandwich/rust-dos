@@ -750,6 +750,7 @@ fn a_loaded_state_leaves_no_breakpoint_watchpoint_or_stop_from_before() {
         serde_json::json!({
             "breakpoints": 1, "watchpoints": 1, "overrides": 1, "break_on": ["exceptions", "mode_switch", "program_exit"],
             "run_to": true, "step": false, "pause_waits": 0, "run": false, "input": 1, "held_keys": 1, "until_ms": false,
+            "until_wait": false,
         })
     );
     let queued = entries_of(&hub, "input_queued");

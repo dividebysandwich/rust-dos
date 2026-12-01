@@ -30,7 +30,7 @@ const MAX_CODE: usize = 64;
 pub(crate) enum Cond {
     Address { lin: u32, code: Vec<u8> },
     Text { text: String, row: Option<usize> },
-    Mode,
+    Mode(Option<(u32, u32)>), // A change, or the picture's size.
     Frame(String),
     Poll(PollDevice),
 }
@@ -79,7 +79,19 @@ impl Until {
                     label,
                 )
             }
-            InputEvent::WaitMode { timeout_ms, label } => (Cond::Mode, timeout_ms, label),
+            InputEvent::WaitMode {
+                width,
+                height,
+                timeout_ms,
+                label,
+            } => {
+                let size = match (width, height) {
+                    (Some(w), Some(h)) => Some((*w, *h)),
+                    (None, None) => None,
+                    _ => return Err("wait_mode needs both width and height, or neither".into()),
+                };
+                (Cond::Mode(size), timeout_ms, label)
+            }
             InputEvent::WaitFrame {
                 hash,
                 timeout_ms,
@@ -114,7 +126,7 @@ impl Until {
         match self.cond {
             Cond::Address { .. } => "wait_address",
             Cond::Text { .. } => "wait_text",
-            Cond::Mode => "wait_mode",
+            Cond::Mode(_) => "wait_mode",
             Cond::Frame(_) => "wait_frame",
             Cond::Poll(_) => "wait_poll",
         }
@@ -127,7 +139,8 @@ impl Until {
                 json!({"lin": format!("{:08X}", lin), "code": (!code.is_empty()).then(|| hex(code))})
             }
             Cond::Text { text, row } => json!({"text": text, "row": row}),
-            Cond::Mode => json!({}),
+            Cond::Mode(None) => json!({}),
+            Cond::Mode(Some((width, height))) => json!({"width": width, "height": height}),
             Cond::Frame(hash) => json!({"hash": hash}),
             Cond::Poll(device) => json!({"device": match device {
                 PollDevice::Keyboard => "keyboard",
@@ -159,6 +172,44 @@ fn parse_code(text: &str) -> Result<Vec<u8>, String> {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02X}", b)).collect()
+}
+
+/// A resume's `until_wait`: the stop it waits for.
+pub(crate) struct WaitStop {
+    label: String,
+    after_ms: u64,
+    /// Once the wait ended: the emulated time to pause at, and what the
+    /// stop tells of the wait.
+    at_ns: Option<u64>,
+    ended: Value,
+}
+
+impl WaitStop {
+    pub(super) fn new(label: String, after_ms: u64) -> WaitStop {
+        WaitStop {
+            label,
+            after_ms,
+            at_ns: None,
+            ended: Value::Null,
+        }
+    }
+
+    pub(super) fn label(&self) -> &str {
+        &self.label
+    }
+
+    /// Its wait ended at `now_ns`: pause `after_ms` after the start of
+    /// this millisecond if it was met, else at once.
+    fn end(&mut self, now_ns: u64, met: bool) {
+        let after_ms = if met { self.after_ms } else { 0 };
+        self.at_ns = Some((now_ns / MS).saturating_add(after_ms).saturating_mul(MS));
+        self.ended = json!({
+            "label": self.label,
+            "met": met,
+            "ended_ns": now_ns,
+            "after_ms": self.after_ms,
+        });
+    }
 }
 
 /// What a wait under way started from.
@@ -220,7 +271,7 @@ impl DebugHub {
     /// Start a wait at emulated time `now_ns`.
     pub(super) fn start_wait(&mut self, cpu: &Cpu, until: Until, now_ns: u64) {
         let from = match until.cond {
-            Cond::Mode => From::Mode(scenario::mode(&cpu.bus)),
+            Cond::Mode(None) => From::Mode(scenario::mode(&cpu.bus)),
             Cond::Poll(PollDevice::Keyboard) => From::KeyPolls(cpu.bus.kbd.polls),
             Cond::Poll(PollDevice::Mouse) => From::MouseCall(cpu.bus.mouse.last_call_ns),
             _ => From::Nothing,
@@ -256,7 +307,8 @@ impl DebugHub {
         let met = match &w.until.cond {
             Cond::Address { .. } => self.wait_address.as_ref().is_some_and(|a| a.hit),
             Cond::Text { text, row } => scenario::screen_has_text(&cpu.bus, text, *row),
-            Cond::Mode => matches!(w.from, From::Mode(m) if m != scenario::mode(&cpu.bus)),
+            Cond::Mode(None) => matches!(w.from, From::Mode(m) if m != scenario::mode(&cpu.bus)),
+            Cond::Mode(Some(size)) => scenario::mode(&cpu.bus).1 == *size,
             Cond::Frame(hash) => scenario::frame_hash(&mut cpu.bus).0 == *hash,
             Cond::Poll(_) => match w.from {
                 From::KeyPolls(n) => cpu.bus.kbd.polls != n,
@@ -270,6 +322,7 @@ impl DebugHub {
             // Emulated time goes back while the window rewinds, until the
             // load at its end restarts the wait (`restart_wait`).
             fields["waited_ms"] = (now_ns.saturating_sub(w.started_ns) / MS).into();
+            self.wait_ended(&w.until, now_ns, true);
             let cause = self.queued_request();
             self.append(cpu, Kind::WaitMet, cause, fields);
             return true;
@@ -279,6 +332,55 @@ impl DebugHub {
             return false;
         }
         self.fail_wait(cpu, w);
+        true
+    }
+
+    /// A wait ended at `now_ns`: if a resume's `until_wait` names it, the
+    /// machine pauses `after_ms` after the start of this millisecond, or
+    /// at once if the wait timed out.
+    fn wait_ended(&mut self, until: &Until, now_ns: u64, met: bool) {
+        let Some(stop) = self.wait_stop.as_mut() else {
+            return;
+        };
+        if stop.at_ns.is_none() && until.label.as_deref() == Some(stop.label.as_str()) {
+            stop.end(now_ns, met);
+        }
+    }
+
+    /// Queued input was dropped at `now_ns`: the rest of a request whose
+    /// wait timed out (`fail_wait`), or the whole queue (`InputClear`).
+    /// If the wait that a resume's `until_wait` names went with it, it
+    /// can't end any more, so the machine pauses at once, as for a wait
+    /// that timed out, instead of running on to `until_ms` or for ever.
+    pub(super) fn wait_stop_dropped(&mut self, now_ns: u64) {
+        let gone = self
+            .wait_stop
+            .as_ref()
+            .is_some_and(|s| s.at_ns.is_none() && !self.wait_queued(&s.label));
+        if let Some(stop) = self.wait_stop.as_mut().filter(|_| gone) {
+            stop.end(now_ns, false);
+        }
+    }
+
+    /// Whether a wait with this label is queued or under way.
+    pub(super) fn wait_queued(&self, label: &str) -> bool {
+        let named = |u: &Until| u.label.as_deref() == Some(label);
+        self.waiting.as_ref().is_some_and(|w| named(&w.until))
+            || self
+                .input
+                .iter()
+                .any(|e| matches!(e, LowInput::Until(u) if named(u)))
+    }
+
+    /// Pause if the wait that `until_wait` names ended and its time came.
+    /// The deterministic front end asks at every emulated millisecond.
+    pub(super) fn wait_stop_due(&mut self, now_ns: u64) -> bool {
+        let due = self.wait_stop.as_ref().and_then(|s| s.at_ns);
+        if !due.is_some_and(|at| now_ns >= at) {
+            return false;
+        }
+        self.wait_stop_hit = self.wait_stop.take().map(|s| s.ended);
+        self.stop_at_ns = None;
         true
     }
 
@@ -292,12 +394,14 @@ impl DebugHub {
     }
 
     fn fail_wait(&mut self, cpu: &mut Cpu, w: Waiting) {
+        self.wait_ended(&w.until, cpu.bus.clock.now_ns(), false);
         let address = self.wait_address.take();
         // The window's input that came in behind the wait goes on.
         let end = match self.drop_request() {
             Some(LowInput::End { req }) => Some(req),
             _ => None,
         };
+        self.wait_stop_dropped(cpu.bus.clock.now_ns());
         let mut detail = w.until.describe();
         let mut why = String::new();
         if let Some(a) = address.filter(|a| a.other > 0) {

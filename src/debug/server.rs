@@ -1424,6 +1424,10 @@ struct ControlBody {
     count: Option<u64>,
     until: Option<String>,
     until_ms: Option<u64>,
+    /// `resume`: pause once the queued wait with this label ends,
+    /// `after_ms` after the millisecond it was met in.
+    until_wait: Option<String>,
+    after_ms: Option<u64>,
     timeout_ms: Option<u64>,
     /// `run`: the command line, and whether to stop at the program's entry.
     command: Option<String>,
@@ -1447,7 +1451,19 @@ async fn control(State(s): State<AppState>, Path(action): Path<String>, body: By
     let (cmd, timeout) = match action.as_str() {
         "pause" => return s.call_json(Cmd::Pause, DEFAULT_TIMEOUT).await,
         "resume" | "continue" => {
-            return s.call_json(Cmd::Resume { until: b.until, until_ms: b.until_ms }, DEFAULT_TIMEOUT).await;
+            let until_ms = b.until_ms;
+            let cmd = match (b.until_wait, b.after_ms) {
+                (Some(_), _) if b.until.is_some() => {
+                    return Err(bad("until_wait doesn't go with until"));
+                }
+                (Some(label), after_ms) => {
+                    let after_ms = after_ms.unwrap_or(0);
+                    Cmd::ResumeToWait { label, after_ms, until_ms }
+                }
+                (None, Some(_)) => return Err(bad("after_ms needs until_wait")),
+                (None, None) => Cmd::Resume { until: b.until, until_ms },
+            };
+            return s.call_json(cmd, DEFAULT_TIMEOUT).await;
         }
         "reboot_shell" => return s.call_json(Cmd::RebootShell, DEFAULT_TIMEOUT).await,
         "reboot" => return s.call_json(Cmd::Reboot, DEFAULT_TIMEOUT).await,
@@ -2708,6 +2724,7 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
                          {"type":"wait_address","lin":"0001A2B0","code":"55 8B EC"}
                          {"type":"wait_text","text":"Press any key","row":24}
                          {"type":"wait_mode"}  {"type":"wait_frame","hash":"<24 hex>"}
+                         {"type":"wait_mode","width":800,"height":600}  (that size, or at once)
                          {"type":"wait_poll","device":"keyboard|mouse"}
                          A timeout fails the request: "error":"wait_timeout: ..."
   DELETE /api/input      clear pending queued input ("cancelled": the input operations)
@@ -2720,6 +2737,11 @@ EXECUTION CONTROL
   POST /api/control/resume   {"until":"1234:0100"}   (optional temporary breakpoint)
                              {"until_ms":5000}       with --deterministic: pause when
                                                      emulated time reaches 5000 ms
+                             {"until_wait":"title","after_ms":500}
+                                                     with --deterministic: pause 500 ms
+                                                     after the queued wait labelled
+                                                     "title" is met (reason "wait"),
+                                                     or as it times out
   POST /api/control/step     {"count":1}             returns registers after stepping
   POST /api/control/step_over                        step, but run a CALL, INT, LOOP or
                                                      REP string instruction to the next one

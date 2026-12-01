@@ -54,15 +54,16 @@ A program's folder holds:
   included, so adding or removing one can change a scene's later
   results. Compare results only between runs with the same `[autoexec]`,
   and after a change to it, make the expected results again.
-- `<scene>.plan.json`: the input from power-on, at fixed emulated times,
-  for a `--deterministic` run with a fixed `--cycles` and `--start-time`.
-  It neither loads nor saves a state. Each of its setups has its own
-  list of the answers to compare (`answers`), with the counters of its
-  own card, because `compare.py` counts a value that isn't there as a
-  difference. A setup with `audio_peak` also saves, at each stop, the
-  loudest sample since the stop before, or at the first stop, since the
-  startup pause. That shows whether there was sound, and no more: equal
-  peaks don't show that the sound is the same.
+- `<scene>.plan.json`: the input from power-on, for a `--deterministic` run
+  with a fixed `--cycles` and `--start-time`. Its stops are at fixed
+  emulated times, at breakpoints, or a time after a wait for the machine
+  ("Waits in a plan", below). It neither loads nor saves a state. Each of
+  its setups has its own list of the answers to compare (`answers`), with
+  the counters of its own card, because `compare.py` counts a value that
+  isn't there as a difference. A setup with `audio_peak` also saves, at each
+  stop, the loudest sample since the stop before, or at the first stop,
+  since the startup pause. That shows whether there was sound, and no more:
+  equal peaks don't show that the sound is the same.
 - The source of a probe program, and the patch of a build made only for
   a check (a counter, for example), with what it is for and the commit
   it applies to. Make the patch with `git diff`: `git format-patch` adds
@@ -350,6 +351,82 @@ The runner has to:
   optional argument, and record nothing about one in a committed file;
 - work on Windows, Linux and macOS. A README says what works on only one
   of them.
+
+## Waits in a plan
+
+A plan's input can wait for an event in the machine instead of being
+sent at a fixed time: an address reached (`wait_address`), text on the
+screen (`wait_text`), a change of the video mode or the picture's size
+(`wait_mode`), a picture (`wait_frame`), or the program asking for the
+keyboard or the mouse (`wait_poll`). [llm-debugging.md](llm-debugging.md)
+("Scripts that wait for the machine") describes each one and how to
+learn the values to wait on. In a plan, each wait has a `label` that is
+a name and that no other wait of the plan has. The events after a wait
+in the same input go in once it is met:
+
+```json
+{"ms": 36000, "input": [
+  {"type": "key", "key": "esc"},
+  {"type": "wait_mode", "width": 800, "height": 600, "label": "menu",
+   "timeout_ms": 20000}]}
+```
+
+A stop can come a fixed time after a wait, in place of `ms` or `break`.
+Its `ms` (0 or more) counts from the start of the emulated millisecond
+in which the wait was met, and `limit_ms` is the emulated time by which
+the stop has to come. The wait is in an earlier stop's input:
+
+```json
+{"after": {"wait": "menu", "ms": 5500, "limit_ms": 60000},
+ "shot": "menu",
+ "input": [{"type": "mouse", "action": "click", "x": 240, "y": 230}]}
+```
+
+The emulator pauses there itself (`until_wait` in llm-debugging.md), so
+the stop is the one that `"ms"` at the same time would make, and the run
+is the same. The result saves the time and instruction count of each
+wait, and of each stop after one. A wait that times out ends the run as
+incomplete, with the emulator's error, which names the wait.
+
+Prefer waits:
+
+- **For input that the program has to be ready for:** a click on a menu
+  that appears after a load, a key at a prompt, or anything after a film
+  or a disc read. Sent at a fixed time, such input lands somewhere else
+  once a build loads faster or slower, and the scene then shows another
+  screen. Wait for what a person would wait for, and send the input a
+  short time after it.
+- **For comparing builds that change the timing:** a change to the CPU's
+  speed, the disc or the pacing of `cycles` moves every fixed-time stop
+  to another moment of the program. A stop after a wait is at the same
+  moment of the program in both builds, as far as the program's own
+  timing goes on in the same way after the wait. `compare.py` compares
+  such a stop by its time and instruction count since its wait, and
+  reports when each run met each wait: the difference is how far the
+  change moved the program up to that point.
+
+Fixed times stay fine for input that the program takes at any time, as a
+film that a key skips does, and for a program whose timing the compared
+builds don't change. A wait has to be something the program shows or
+does every time at that point: a picture that animates, or a cursor
+that blinks, can miss the 10 ms points at which the waits are checked.
+A `wait_frame` hash includes the game's own cursor where the game draws
+it.
+
+**Input from real play:** `--record-input FILE` (llm-debugging.md,
+"Scripts from files, and recording the window's input") writes the
+keyboard and mouse input given in the window, with `wait` events between
+them. Recorded in a `--deterministic` run with the plan's `--cycles`,
+`--start-time` and configuration, from power-on, it plays back as the
+same run when the plan sends it as the input of a stop at 1 ms, as
+`fixtures/doom/waits.plan.json` does with its script. The recording
+doesn't have game controllers, the mouse's wheel or the VR headset's
+input, and doesn't replay across a state load or a rewind, since the
+script has no load. Keys are recorded as scan codes, which a plan takes:
+the runner counts Caps Lock (3Ah) and Num Lock (45h) going down. Then
+replace each `wait` that stood for the program getting ready with a
+wait for what the player waited for, so that the input keeps working
+when the timing changes.
 
 ## Checks that can't be deterministic
 
