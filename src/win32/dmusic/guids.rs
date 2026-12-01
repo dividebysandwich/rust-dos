@@ -119,11 +119,27 @@ pub const IID_IDIRECTMUSIC_PERFORMANCE: Guid = Guid::new(
     0x11D2,
     [0x87, 0x1D, 0x00, 0x60, 0x08, 0x93, 0xB1, 0xBD],
 );
+/// DirectX 7's other ID of IDirectMusicPerformance, with the same
+/// vtable. The performance gives the same interface for both IDs and
+/// behaves the same whichever one a program asked for.
+pub const IID_IDIRECTMUSIC_PERFORMANCE2: Guid = Guid::new(
+    0x6FC2_CAE0,
+    0xBC78,
+    0x11D2,
+    [0xAF, 0xA6, 0x00, 0xAA, 0x00, 0x24, 0xD8, 0xB6],
+);
 pub const IID_IDIRECTMUSIC_SEGMENT: Guid = Guid::new(
     0xF960_29A2,
     0x4282,
     0x11D2,
     [0x87, 0x17, 0x00, 0x60, 0x08, 0x93, 0xB1, 0xBD],
+);
+/// DirectX 7's other ID of IDirectMusicSegment, as with the performance.
+pub const IID_IDIRECTMUSIC_SEGMENT2: Guid = Guid::new(
+    0xD388_94D1,
+    0xC052,
+    0x11D2,
+    [0x87, 0x2F, 0x00, 0x60, 0x08, 0x93, 0xB1, 0xBD],
 );
 pub const IID_IDIRECTMUSIC_SEGMENT_STATE: Guid = Guid::new(
     0xA3AF_DCC7,
