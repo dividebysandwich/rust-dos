@@ -277,28 +277,40 @@ impl Codec {
     }
 
     /// The last picture of an Indeo 4 decoder as ir41.dll gives it in 8
-    /// bits in its own palette (`indeo4::palette`), `zoom` times its
-    /// size: rows of indexes from the top. None for another codec or a
-    /// picture of another size. Its transparent pixels take the colour
-    /// of the palette nearest to their own (`picture`): ir41_32.dll
-    /// (4.11.15.86) gives index 253 (magenta) to those of Civilization
-    /// II's heralds.
-    pub fn indeo_4_indexes(&self, width: u32, height: u32, zoom: u32) -> Option<Vec<u8>> {
+    /// bits, `zoom` times its size: rows of indexes from the top, of its
+    /// own palette (`indeo4::palette`), or dithered to the one a program
+    /// gave it (`given`). None for another codec or a picture of another
+    /// size. Its transparent pixels take the colour of the palette
+    /// nearest to their own (`picture`): ir41_32.dll (4.11.15.86) gives
+    /// index 253 (magenta) of its own palette to those of Civilization
+    /// II's heralds, and the nearest of a palette the program gave it.
+    pub fn indeo_4_indexes(
+        &self,
+        width: u32,
+        height: u32,
+        zoom: u32,
+        given: Option<&super::indeo4::palette::Dither>,
+    ) -> Option<Vec<u8>> {
         match self.0.as_ref()? {
             Decoder::Indeo4(d) => {
                 let p = d.picture()?;
                 if (p.width, p.height) != (width as usize, height as usize) {
                     return None;
                 }
-                let mut indexes = super::indeo4::palette::indexes(p, zoom as usize);
+                let mut indexes = match given {
+                    Some(dither) => super::indeo4::palette::dithered(p, zoom as usize, dither),
+                    None => super::indeo4::palette::indexes(p, zoom as usize),
+                };
                 if let Some(super::indeo4::Transparency {
                     mask,
                     colour: Some(colour),
                 }) = &p.transparency
                 {
-                    let palette =
-                        super::indeo4::palette::palette_8(crate::win32::gdi32::static_colors());
-                    let index = nearest(&palette, *colour);
+                    let own = given.is_none().then(|| {
+                        super::indeo4::palette::palette_8(crate::win32::gdi32::static_colors())
+                    });
+                    let palette = given.map_or_else(|| &own.as_ref().unwrap()[..], |d| d.colours());
+                    let index = nearest(palette, *colour);
                     let (w, z) = (p.width, zoom.max(1) as usize);
                     for (i, o) in indexes.iter_mut().enumerate() {
                         let (row, column) = (i / (w * z), i % (w * z));
@@ -467,6 +479,126 @@ fn yvu9_dib(planes: [(&[u8], usize); 3], (w, h): (usize, usize)) -> Option<Vec<u
     Some(out)
 }
 
+/// What Windows 98 SE's iccvid.dll gave for Cinepak streams of 8 bits
+/// and of 24 (#681): the output of the probe
+/// `tests/win32/data/win98-cinepak-8bit.c`, and its frames and formats.
+#[cfg(test)]
+pub mod iccvid_probe {
+    use super::{CVID, Format};
+
+    /// The probe's output, with LF line ends.
+    const RESULTS: &str = include_str!("../../../tests/win32/data/win98-cinepak-8bit.txt");
+
+    pub const WIDTH: u32 = 16;
+    pub const HEIGHT: u32 = 4;
+
+    /// The probe's grey V1 codebook: four samples an entry.
+    #[rustfmt::skip]
+    pub const GREY: [u8; 16] = [
+        5, 17, 40, 41,
+        100, 101, 102, 103,
+        200, 201, 250, 255,
+        0, 64, 128, 192,
+    ];
+
+    /// The probe's colour V1 codebook: four luma samples, then the blue
+    /// and red chroma, an entry. Entries 2 and 3 put red or blue far
+    /// outside 0 to 255, where iccvid.dll doesn't clamp (#2616).
+    #[rustfmt::skip]
+    pub const COLOUR: [u8; 24] = [
+        5, 17, 40, 41, 0, 0,
+        100, 101, 102, 103, 0x20, 0xE0,
+        200, 201, 250, 255, 0xC0, 0x30,
+        0, 64, 128, 192, 0x7F, 0x80,
+    ];
+
+    /// The probe's key frame of one strip, `WIDTH` by `HEIGHT`: the V1
+    /// codebook chunk `id` of `book`, then a chunk 0x32 whose block k
+    /// takes entry k.
+    pub fn frame(id: u8, book: &[u8]) -> Vec<u8> {
+        let sized = |id: u8, body: &[u8]| {
+            let mut out = vec![id];
+            out.extend_from_slice(&(4 + body.len() as u32).to_be_bytes()[1..]);
+            out.extend_from_slice(body);
+            out
+        };
+        let blocks = sized(0x32, &[0, 1, 2, 3]);
+        let mut strip = vec![0, 0, 0, 0, 0, HEIGHT as u8, 0, WIDTH as u8];
+        strip.extend(sized(id, book));
+        strip.extend(blocks);
+        let mut frame = vec![0, WIDTH as u8, 0, HEIGHT as u8, 0, 1];
+        frame.extend(sized(0x10, &strip));
+        sized(0, &frame)
+    }
+
+    /// The probe's stream of 8 bits: its palette's colour i is red i,
+    /// green 255 - i and blue 7 i, none of them grey (colour 0 is
+    /// green).
+    pub fn format_8() -> Format {
+        Format {
+            compression: CVID,
+            width: WIDTH,
+            height: HEIGHT,
+            bits: 8,
+            palette: (0..=255u8)
+                .map(|i| [i.wrapping_mul(7), 255 - i, i])
+                .collect(),
+        }
+    }
+
+    /// The probe's stream of 24 bits.
+    pub fn format_24() -> Format {
+        Format {
+            bits: 24,
+            palette: Vec::new(),
+            ..format_8()
+        }
+    }
+
+    /// The indented lines after the probe's line that starts with
+    /// `title`.
+    fn section(title: &str) -> impl Iterator<Item = &'static str> {
+        let mut lines = RESULTS.lines().skip_while(move |l| !l.starts_with(title));
+        assert!(lines.next().is_some(), "no {title} in the results");
+        lines.take_while(|l| l.starts_with(' '))
+    }
+
+    /// The three bytes the probe printed as six hex digits, in the
+    /// order printed: red first for a colour of a palette, blue first
+    /// for a pixel of a 24-bit DIB.
+    fn hex(t: &str) -> [u8; 3] {
+        let b = |i: usize| u8::from_str_radix(&t[i..i + 2], 16).unwrap();
+        [b(0), b(2), b(4)]
+    }
+
+    /// The DIB the probe printed under `title`, such as "in8 grey to
+    /// 24": its rows, bottom-up, without padding (the rows of 16 pixels
+    /// need none). A 24-bit pixel is printed as its bytes, blue first.
+    pub fn picture(title: &str) -> Vec<u8> {
+        section(title)
+            .filter_map(|l| l.trim().strip_prefix("row "))
+            .flat_map(|l| l.split_once(':').unwrap().1.split_whitespace())
+            .flat_map(|t| match t.len() {
+                6 => hex(t).to_vec(),
+                _ => vec![t.parse().unwrap()],
+            })
+            .collect()
+    }
+
+    /// The colours the probe printed under `title`, such as "in8:
+    /// get_palette", as COLORREFs.
+    pub fn palette(title: &str) -> Vec<u32> {
+        section(title)
+            .filter_map(|l| l.trim().strip_prefix("pal "))
+            .flat_map(|l| l.split_once(':').unwrap().1.split_whitespace())
+            .map(|t| {
+                let [r, g, b] = hex(t);
+                u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16
+            })
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -536,13 +668,20 @@ mod tests {
         for at in [0, 3, 9, 24, 24 + 6] {
             assert_ne!(dib[at..at + 3], magenta, "at {at}");
         }
-        let indexes = codec.indeo_4_indexes(8, 2, 1).unwrap();
+        let indexes = codec.indeo_4_indexes(8, 2, 1, None).unwrap();
         let transparent: Vec<usize> = (0..16).filter(|&i| indexes[i] == 253).collect();
         assert_eq!(transparent, [1, 10]);
         // Twice the size: each transparent pixel is four.
-        let indexes = codec.indeo_4_indexes(8, 2, 2).unwrap();
+        let indexes = codec.indeo_4_indexes(8, 2, 2, None).unwrap();
         let transparent: Vec<usize> = (0..64).filter(|&i| indexes[i] == 253).collect();
         assert_eq!(transparent, [2, 3, 18, 19, 36, 37, 52, 53]);
+        // In a palette the program gave: the nearest of its colours, a
+        // magenta at 7 among greys.
+        let mut given: Vec<u32> = (0..256).map(|i| (i as u32 & 0xFC) * 0x01_0101).collect();
+        given[7] = 0x00FF_00FF;
+        let dither = super::super::indeo4::palette::Dither::new(&given);
+        let indexes = codec.indeo_4_indexes(8, 2, 1, Some(&dither)).unwrap();
+        assert_eq!([indexes[1], indexes[10]], [7, 7]);
         let mask = codec.transparent(8, 2).unwrap();
         assert_eq!((0..16).filter(|&i| mask[i]).collect::<Vec<_>>(), [1, 10]);
         assert!(codec.transparent(8, 4).is_none());
@@ -826,5 +965,95 @@ mod tests {
         let dib = codec.picture(8, 4).unwrap();
         assert_eq!(dib[..3], [0, 0xFF, 0]);
         assert_eq!(dib[12..15], [0, 0, 0xFF]);
+    }
+
+    /// The probe's frames: the grey one and the colour one, each with the
+    /// name the probe's output gives it.
+    fn probe_frames() -> [(&'static str, Vec<u8>); 2] {
+        use iccvid_probe::{COLOUR, GREY, frame};
+        [
+            ("grey", frame(0x26, &GREY)),
+            ("colour", frame(0x22, &COLOUR)),
+        ]
+    }
+
+    /// The bytes of the left `columns` pixels of each row of a 24-bit
+    /// DIB `iccvid_probe::WIDTH` wide.
+    fn left_columns(dib: &[u8], columns: usize) -> Vec<u8> {
+        let stride = 3 * iccvid_probe::WIDTH as usize;
+        dib.chunks(stride)
+            .flat_map(|r| &r[..3 * columns])
+            .copied()
+            .collect()
+    }
+
+    /// iccvid.dll decodes a stream of 8 bits as one of 24: its samples
+    /// are luma and chroma, and the stream's palette goes unused. The
+    /// picture in 24 bits is the same for both formats, and the same as
+    /// iccvid.dll's.
+    #[test]
+    fn an_8_bit_cinepak_stream_decodes_as_iccvid_does_without_its_palette() {
+        use iccvid_probe::{HEIGHT, WIDTH, format_8, format_24, picture};
+        for (name, frame) in probe_frames() {
+            let windows = picture(&format!("in8 {name} to 24:"));
+            assert_eq!(windows.len(), (3 * WIDTH * HEIGHT) as usize);
+            assert_eq!(windows, picture(&format!("in24 {name} to 24:")));
+            let mut codec = Codec::new(&format_8());
+            assert!(!codec.is_empty());
+            codec.decode(&frame).unwrap();
+            let dib = codec.picture(WIDTH, HEIGHT).unwrap();
+            let mut deep = Codec::new(&format_24());
+            deep.decode(&frame).unwrap();
+            assert_eq!(dib, deep.picture(WIDTH, HEIGHT).unwrap(), "{name}");
+            // The colour frame's last two blocks have red or blue past
+            // what iccvid.dll clamps (#2616).
+            let columns = if name == "grey" { 16 } else { 8 };
+            assert_eq!(
+                left_columns(&dib, columns),
+                left_columns(&windows, columns),
+                "{name}"
+            );
+        }
+    }
+
+    /// In 8 bits, iccvid.dll gives a stream of 8 bits the indexes of its
+    /// own dither, as for one of 24 (`cinepak::Decoder::indexes`), not
+    /// the stream's samples or indexes of the stream's palette.
+    #[test]
+    fn an_8_bit_cinepak_stream_gives_iccvids_8_bit_indexes() {
+        use iccvid_probe::{HEIGHT, WIDTH, format_8, picture};
+        for (name, frame) in probe_frames() {
+            // The probe's DIB is bottom-up, `indexes_8` from the top.
+            let windows: Vec<u8> = picture(&format!("in8 {name} to 8:"))
+                .chunks(WIDTH as usize)
+                .rev()
+                .flatten()
+                .copied()
+                .collect();
+            let mut codec = Codec::new(&format_8());
+            codec.decode(&frame).unwrap();
+            assert_eq!(
+                codec.indexes_8(WIDTH, HEIGHT, 1).unwrap(),
+                windows,
+                "{name}"
+            );
+        }
+    }
+
+    /// ICM_DECOMPRESS_GET_PALETTE of iccvid.dll gives a stream of 8 bits
+    /// its 236 greys, and one of 24 its lattice of colours, whatever the
+    /// stream's palette: `cinepak::palette_8`, which MCIAVI and DrawDib
+    /// draw an 8-bit stream's pictures in. The first and last ten are the
+    /// system's static colours.
+    #[test]
+    fn an_8_bit_cinepak_streams_palette_is_iccvids_greys() {
+        use iccvid_probe::palette;
+        let statics = crate::win32::gdi32::static_colors();
+        for (title, grey) in [("in8: get_palette", true), ("in24: get_palette", false)] {
+            let windows = palette(title);
+            assert_eq!(windows.len(), 256);
+            let ours = super::super::cinepak::palette_8(statics, grey);
+            assert_eq!(ours[10..246], windows[10..246], "{title}");
+        }
     }
 }

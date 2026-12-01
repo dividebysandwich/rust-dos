@@ -277,6 +277,16 @@ fn new_ddb_in(
     )
 }
 
+/// A printer DC's page (print.rs): a bitmap of GDI's of `width` by
+/// `height` white pixels of 32 bits, 0 if it is too big.
+pub fn new_page(cpu: &mut Cpu, width: i32, height: i32) -> u32 {
+    let page = new_ddb_in(cpu, width, height, 32, surface::default_masks(32), false, &[]);
+    if let Some(b) = gdi(cpu).bitmap_mut(page) {
+        b.bits.fill(0xFF);
+    }
+    page
+}
+
 /// The default bitmap, which a bitmap of no size is, and which a new
 /// memory DC has selected.
 pub fn default_bitmap(cpu: &mut Cpu) -> u32 {

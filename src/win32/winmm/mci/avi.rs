@@ -603,4 +603,48 @@ pub mod tests {
         assert!(parse(b"RIFF\x04\x00\x00\x00WAVE").is_none());
         assert!(parse(&[0, 0, 1, 0xBA]).is_none());
     }
+
+    /// MCIAVI plays a Cinepak movie of 8 bits as iccvid.dll decodes it:
+    /// its samples are luma and chroma, not indexes of the movie's
+    /// palette, and on a 256-colour desktop its pictures take the
+    /// codec's greys (`codec::iccvid_probe`, #681).
+    #[test]
+    fn an_8_bit_cinepak_movie_plays_as_iccvid_decodes_it() {
+        use crate::win32::vfw::codec::iccvid_probe::{
+            COLOUR, GREY, HEIGHT, WIDTH, format_8, frame, palette, picture,
+        };
+        let (w, h) = (WIDTH, HEIGHT);
+        let cvid = u32::from_le_bytes(*b"cvid");
+        let bih = bitmap_info(w, h, 8, cvid, &format_8().palette);
+        let frames = [(frame(0x26, &GREY), true), (frame(0x22, &COLOUR), true)];
+        let m = parse(&avi_file(&bih, &frames, &pcm_format(), &[0x80; 10], true)).unwrap();
+        let Kind::Avi(v) = &m.video else { panic!() };
+        let stride = 3 * w as usize;
+        let mut p = Pictures::default();
+        for (n, name) in [(0, "grey"), (1, "colour")] {
+            // Rows from the top, where the probe's DIB has them from the
+            // bottom. The colour frame's last two blocks have red or blue
+            // past what iccvid.dll clamps (#2616).
+            let columns = if name == "grey" { 16 } else { 8 };
+            let rows = p.frame(v, (w, h), n).unwrap().to_vec();
+            let windows = picture(&format!("in8 {name} to 24:"));
+            for (ours, theirs) in rows.chunks(stride).zip(windows.chunks(stride).rev()) {
+                assert_eq!(ours[..3 * columns], theirs[..3 * columns], "{name}");
+            }
+            let indexes = p.cinepak_8(v, (w, h), n, 1).unwrap();
+            let windows = picture(&format!("in8 {name} to 8:"));
+            let windows: Vec<u8> = windows
+                .chunks(w as usize)
+                .rev()
+                .flatten()
+                .copied()
+                .collect();
+            assert_eq!(indexes, windows, "{name}");
+        }
+        let statics = crate::win32::gdi32::static_colors();
+        assert_eq!(
+            v.cinepak_palette(statics)[10..246],
+            palette("in8: get_palette")[10..246]
+        );
+    }
 }

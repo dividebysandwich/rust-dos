@@ -42,7 +42,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     faults, args = {}, []
     ns, icount, locks, reason = 750, 15, 0x60, "startup"
     breakpoints, inputs, stops, done = [], {}, 0, False
-    operation, peak = 0, 5
+    operation, peak, exit_code = 0, 5, None
 
     def log_message(self, *args):
         pass
@@ -139,9 +139,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         fake, faults, body = Fake, Fake.faults, self.body()
         if self.path == "/api/control/quit":
-            # Cmd::Quit in src/debug/dispatch.rs.
-            self.answer({"ok": True, "shutting_down": True})
-            os._exit(faults.get("exit_code", 0))
+            # Cmd::Quit in src/debug/dispatch.rs. main() ends the process
+            # once this connection is closed.
+            Fake.exit_code = faults.get("exit_code", 0)
+            return self.answer({"ok": True, "shutting_down": True})
         if self.path == "/api/breakpoints":
             fake.breakpoints = ["01000"]
             return self.answer({"breakpoints": ["01000"], "once": ["01000"]})
@@ -198,7 +199,14 @@ def main(faults, args):
     # DebugHub::start in src/debug/mod.rs.
     port = server.server_address[1]
     print(f"[DEBUG] Debug server listening on http://127.0.0.1:{port}/", flush=True)
-    server.serve_forever()
+    # A quit ends the process only after handle_request has closed the
+    # connection with its reply, as the emulator's shutdown waits for the
+    # requests in flight (DebugHub::shutdown in src/debug/events.rs). On
+    # Windows, a process that ends with a connection open resets it, and
+    # the client loses the part of the reply that it hasn't read yet.
+    while Fake.exit_code is None:
+        server.handle_request()
+    os._exit(Fake.exit_code)
 
 
 if __name__ == "__main__":

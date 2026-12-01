@@ -115,6 +115,7 @@ impl DiskController {
                 storage,
                 current_dir: String::new(),
                 label: Self::label_for(&opts, &volume_label),
+                set_label: None,
                 read_only: opts.read_only || !writable,
                 mount: Some(spec),
                 images,
@@ -155,6 +156,7 @@ impl DiskController {
             storage: Storage::Host(root),
             current_dir: String::new(),
             label: Self::label_for(&opts, DEFAULT_LABEL),
+            set_label: None,
             read_only: opts.read_only || kind == DriveKind::CdRom || unwritable,
             mount: Some(spec),
             images: Vec::new(),
@@ -472,6 +474,7 @@ impl DiskController {
             storage,
             current_dir: String::new(),
             label: Self::label_for(opts, volume_label),
+            set_label: None,
             read_only: opts.read_only || !writable,
             mount: None,
             images: Vec::new(),
@@ -519,6 +522,7 @@ impl DiskController {
         d.storage = storage;
         d.image = index;
         d.label = Self::label_for(&opts, &volume_label);
+        d.set_label = None;
         d.read_only = opts.read_only || !writable;
         d.media_changed = true;
         let count = d.images.len();

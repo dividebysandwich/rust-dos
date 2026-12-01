@@ -453,9 +453,9 @@ fn next_timer(state: &super::State, tid: u32) -> Option<u64> {
 
 /// The first window of `tid` (under `hwnd`, if it isn't 0) that needs
 /// painting: parents before their children, the top of the z-order
-/// first. A WS_EX_TRANSPARENT window waits for the siblings beneath it,
-/// so that it draws over what they paint, unless `hwnd` names it: its
-/// siblings are then outside the filter. (Wine looks from the desktop
+/// first. A WS_EX_TRANSPARENT window waits for the siblings beneath it
+/// and their children, so that it draws over what they paint, unless
+/// `hwnd` names it: its siblings are then outside the filter. (Wine looks from the desktop
 /// and, when the window it finds isn't under the filter, gives none.)
 pub fn paint_window(state: &super::State, tid: u32, hwnd: u32) -> Option<u32> {
     let root = if hwnd == 0 || hwnd == 0xFFFF_FFFF {
@@ -480,12 +480,16 @@ pub fn paint_window(state: &super::State, tid: u32, hwnd: u32) -> Option<u32> {
 }
 
 /// For the window `hwnd` that needs painting, if it is WS_EX_TRANSPARENT:
-/// the first sibling beneath it of the thread `tid` that is visible, not
-/// transparent itself and needs painting. Windows documents
-/// WS_EX_TRANSPARENT so, and the welcome page of InstallShield 6's
-/// wizard relies on it: its paragraph lies, transparent, over a white
-/// static below it in the z-order, and is drawn only if that one paints
-/// first.
+/// the first window of the thread `tid` that needs painting in a visible
+/// sibling beneath it that isn't transparent itself, the sibling or one
+/// of its children. Windows documents WS_EX_TRANSPARENT so, and the
+/// welcome page of InstallShield 6's wizard relies on it: its paragraph
+/// lies, transparent, over a white static below it in the z-order, and
+/// is drawn only if that one paints first. The children count too, as
+/// they draw under it as well: the controls of Diablo's Select Hero
+/// dialog lie under the full-screen transparent popup of STORM.DLL. A
+/// child found there that is transparent itself waits for the siblings
+/// beneath it in turn.
 fn sibling_below_to_paint(state: &super::State, tid: u32, hwnd: u32) -> Option<u32> {
     use super::window::{WS_EX_TRANSPARENT, WS_VISIBLE};
     let w = state.window(hwnd)?;
@@ -494,14 +498,22 @@ fn sibling_below_to_paint(state: &super::State, tid: u32, hwnd: u32) -> Option<u
     }
     let siblings = &state.window(w.parent)?.children;
     let at = siblings.iter().position(|&h| h == hwnd)?;
-    siblings[at + 1..].iter().copied().find(|&h| {
-        state.window(h).is_some_and(|s| {
-            s.tid == tid
-                && s.style & WS_VISIBLE != 0
-                && s.ex_style & WS_EX_TRANSPARENT == 0
-                && super::paint::needs_paint(s)
+    siblings[at + 1..]
+        .iter()
+        .copied()
+        .filter(|&h| {
+            state
+                .window(h)
+                .is_some_and(|s| s.style & WS_VISIBLE != 0 && s.ex_style & WS_EX_TRANSPARENT == 0)
         })
-    })
+        .find_map(|h| {
+            super::window::pre_order(state, h).into_iter().find(|&d| {
+                state.window(d).is_some_and(|c| {
+                    c.tid == tid && c.style & WS_VISIBLE != 0 && super::paint::needs_paint(c)
+                }) && state.is_visible(d)
+            })
+        })
+        .map(|d| sibling_below_to_paint(state, tid, d).unwrap_or(d))
 }
 
 /// Whether the window procedure `proc` may be called for a window: an
@@ -2438,6 +2450,56 @@ pub(crate) mod tests {
             w.paint = 0;
         }
         assert_eq!(paint_window(user(&mut cpu), 0, parent), Some(text));
+    }
+
+    /// A WS_EX_TRANSPARENT window waits for the children of the siblings
+    /// beneath it too, which draw under it as their parent does: the
+    /// controls of Diablo's Select Hero dialog lie under STORM.DLL's
+    /// transparent popup. The parent paints before its children, and a
+    /// transparent child waits for the one beneath it.
+    #[test]
+    fn a_transparent_window_paints_after_the_children_beneath_it() {
+        use super::super::paint::PAINT_INTERNAL;
+        use super::super::window::{WS_CHILD, WS_EX_TRANSPARENT, WS_VISIBLE, Window};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let visible = Window {
+            style: WS_VISIBLE,
+            ..Window::default()
+        };
+        let parent = user(&mut cpu).new_window(visible).unwrap();
+        let child = |ex_style, parent, paint| Window {
+            style: WS_CHILD | WS_VISIBLE,
+            ex_style,
+            parent,
+            paint,
+            ..Window::default()
+        };
+        let glass = user(&mut cpu)
+            .new_window(child(WS_EX_TRANSPARENT, parent, PAINT_INTERNAL))
+            .unwrap();
+        let dialog = user(&mut cpu)
+            .new_window(child(0, parent, PAINT_INTERNAL))
+            .unwrap();
+        let label = user(&mut cpu)
+            .new_window(child(WS_EX_TRANSPARENT, dialog, PAINT_INTERNAL))
+            .unwrap();
+        let control = user(&mut cpu)
+            .new_window(child(0, dialog, PAINT_INTERNAL))
+            .unwrap();
+        if let Some(w) = user(&mut cpu).window_mut(dialog) {
+            w.children = vec![label, control];
+        }
+        if let Some(w) = user(&mut cpu).window_mut(parent) {
+            w.children = vec![glass, dialog];
+        }
+        let mut order = Vec::new();
+        while let Some(h) = paint_window(user(&mut cpu), 0, parent) {
+            order.push(h);
+            if let Some(w) = user(&mut cpu).window_mut(h) {
+                w.paint = 0;
+            }
+        }
+        assert_eq!(order, [dialog, control, label, glass]);
     }
 
     /// A program that puts the cursor back in the middle after each move

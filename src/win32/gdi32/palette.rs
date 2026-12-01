@@ -1221,14 +1221,15 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
 /// RealizePalette(hdc): how many entries of its palette went into the
 /// system palette. On a screen without a palette, none. When the primary
 /// palette changed mappings in a window's DC, the top-level windows get
-/// WM_PALETTECHANGED.
+/// WM_PALETTECHANGED. The printer (print.rs), which has no palette,
+/// leaves the system palette as it is.
 pub fn realize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hdc = args[0];
     let Some(hwnd) = gdi(cpu).dc(hdc).map(|d| d.hwnd) else {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0xFFFF_FFFF);
     };
-    if !palette_device(cpu) {
+    if !palette_device(cpu) || super::print::is_printer_dc(cpu, hdc) {
         return Some(0);
     }
     let (changed, primary) = realize(cpu, hdc);

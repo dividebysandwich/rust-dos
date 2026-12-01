@@ -335,13 +335,17 @@ pub fn read_file_header(path: &Path) -> Option<Header> {
 
 /// `header` as the debug server's replies show it: a folder drive's
 /// `files` (see media.rs), which can be thousands, are left out and
-/// counted in `files_recorded`.
+/// counted in `files_recorded`, and its overlay's `overlay_files` in
+/// `overlay_files_recorded`.
 pub fn reply_header(header: &Header) -> serde_json::Value {
     let mut value = serde_json::to_value(header).expect("the header is JSON");
     if let Some(media) = value.get_mut("media").and_then(serde_json::Value::as_array_mut) {
         for medium in media.iter_mut().filter_map(serde_json::Value::as_object_mut) {
             if let Some(files) = medium.remove("files") {
                 medium.insert("files_recorded".into(), files.as_array().map_or(0, Vec::len).into());
+            }
+            if let Some(files) = medium.remove("overlay_files") {
+                medium.insert("overlay_files_recorded".into(), files.as_array().map_or(0, Vec::len).into());
             }
         }
     }

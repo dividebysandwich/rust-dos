@@ -24,13 +24,14 @@ const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
+const LABEL_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
 const VOODOO_VERSION: u16 = 1;
 const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 125;
+const WIN32_VERSION: u16 = 128;
 /// The W32 versions this rust-dos loads: its own, and those an older one
 /// saved. 71's keeps only the names of the font files a program added
 /// (`gdi32::fnt::AddedFile`), 71's and 72's not the desktop's own size
@@ -106,9 +107,12 @@ const WIN32_VERSION: u16 = 125;
 /// MCI drivers (`winmm::mci::DRIVERS16_SAVED`), 71's to 121's not the
 /// palettes the codecs were given (`vfw::PALETTES_SAVED`), 71's to
 /// 122's not the DLLs of other processes' hooks
-/// (`user32::hook::MODULES_SAVED`), and 71's to 123's not which codecs
-/// leave transparent pixels alone (`vfw::TRANSPARENT_SAVED`).
-const WIN32_LOADS: [u16; 54] = [
+/// (`user32::hook::MODULES_SAVED`), 71's to 123's not which codecs
+/// leave transparent pixels alone (`vfw::TRANSPARENT_SAVED`), 71's to
+/// 125's no calls of 32-bit code by 16-bit code under way and no
+/// selectors based at a Win32 process's memory (`win16::flat::SL_SAVED`),
+/// and 71's to 126's no printer DCs (`gdi32::print::PRINT_SAVED`).
+const WIN32_LOADS: [u16; 56] = [
     71,
     72,
     73,
@@ -162,6 +166,8 @@ const WIN32_LOADS: [u16; 54] = [
     121,
     122,
     123,
+    125,
+    126,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -357,6 +363,7 @@ impl Bus {
             // The printer is the host's: loading a state takes back no
             // paper.
             printer: _,
+            spool: _,
             printer_settings: _,
             printer_dir: _,
             audio_feed: _,
@@ -505,6 +512,12 @@ impl Bus {
         // so other states are as they were.
         if !disk.locks().is_empty() {
             w.section(b"LOCK", LOCK_VERSION, |w| disk.locks().to_vec().save(w));
+        }
+        // The labels SetVolumeLabelA gave drives, only with any, so other
+        // states are as they were.
+        let labels = disk.set_labels();
+        if !labels.is_empty() {
+            w.section(b"LABL", LABEL_VERSION, |w| labels.save(w));
         }
         // The Ultrasound's memory first, where it stays in place for
         // rewind's deltas (rewind.rs) whatever the queues after it hold.
@@ -753,6 +766,7 @@ impl Bus {
             drives_active: _,
             audio_out: _,
             printer: _,
+            spool: _,
             printer_settings: _,
             printer_dir: _,
             audio_feed: _,
@@ -960,6 +974,13 @@ impl Bus {
             locks.load(&mut r.section(b"LOCK", LOCK_VERSION)?)?;
             disk.set_locks(locks);
         }
+        // Without the section, every drive has the label it was mounted
+        // with, whatever the machine before the load set.
+        let mut labels: Vec<(u8, String)> = Vec::new();
+        if r.next_is(b"LABL") {
+            labels.load(&mut r.section(b"LABL", LABEL_VERSION)?)?;
+        }
+        disk.restore_set_labels(&labels);
         let mut section = r.section_of(b"SOUN", &SOUND_LOADS)?;
         load_device(gus, "Gravis Ultrasound", &mut section)?;
         load_all!(&mut section; opl, mpu, gus_line, tandy_sound);
@@ -1335,6 +1356,8 @@ mod tests {
         (122, 0xAC79_2A5F_CE04_B040), // the palettes the codecs were given
         (123, 0xAD89_D46B_367C_EF87), // the DLLs of other processes' hooks
         (125, 0x3534_2400_17A3_0F52), // which codecs leave transparent pixels alone
+        (126, 0xA25B_8A65_8EDE_5A33), // 16-bit code's calls of 32-bit code, selectors' windows
+        (128, 0x6AEC_9257_7CCA_72C6), // the printer's DCs
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
