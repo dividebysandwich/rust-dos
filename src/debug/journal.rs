@@ -53,6 +53,9 @@ pub const FEATURES: &[&str] = &[
     // Input events that wait for the machine (`wait_address`, `wait_text`,
     // `wait_mode`, `wait_frame`, `wait_poll`), and /api/frame/hash.
     "input_waits",
+    // POST /api/memory/dump and /api/capture (docs/llm-debugging.md).
+    "address_space_dump",
+    "entry_capture",
     // /api/win9x, /api/win9x/resolve and breakpoints of a booted Windows
     // 9x's processes (`lin:ADDR@ID`).
     "win9x",
