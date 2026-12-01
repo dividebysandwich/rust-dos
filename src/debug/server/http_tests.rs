@@ -420,7 +420,12 @@ fn other_bodies_with_a_field_they_do_not_have_are_refused() {
     let added = rig.post("/api/breakpoints", json!({"addr": "1234:0100"}));
     assert_eq!(added.status, 200, "{}", added.body);
     assert_eq!(http(rig.addr, "DELETE", "/api/breakpoints?adr=1234:0100", &[], None).status, 400);
+    // So would a Windows 9x process's id given without an address.
+    let process_only = http(rig.addr, "DELETE", "/api/breakpoints?process=FFFEE7A7", &[], None);
+    assert_eq!(process_only.status, 400, "{}", process_only.body);
     assert_eq!(rig.get("/api/breakpoints").json()["breakpoints"].as_array().map(Vec::len), Some(1), "the breakpoint stays");
+    let refused = rig.post("/api/breakpoints", json!({"exception": "0E", "process": "FFFEE7A7"}));
+    assert_eq!(refused.status, 400, "{}", refused.body);
     let refused = rig.post("/api/control/step", json!({"cnt": 5}));
     assert_eq!(refused.status, 400, "{}", refused.body);
     assert_eq!(rig.post("/api/speed", json!({"cycles": "max", "turbo": true})).status, 400);

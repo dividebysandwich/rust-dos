@@ -562,6 +562,138 @@ const TD4_INTRO_CAMERA: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Cyberswine's film player, Brilliant Digital's PROJECTOR.EXE. At the
+/// display setting QUALITY=4 it keeps a cache of 4096 texture
+/// descriptors, and a texture the film needs takes the next free one
+/// (state 0) in the cache's ring. The search has no way out: when no
+/// descriptor is free it goes round the ring for ever, and the film
+/// stops on its last picture with the music still playing. A real PC
+/// with Windows 95 stops in the same scene of the film.
+///
+/// The cache runs out because the player loses descriptors. When it
+/// evicts a descriptor's texture, from a full cache, a frame's flush or
+/// a texture the film drops, it calls the method that releases
+/// everything a descriptor holds, which ends by setting state 5. A
+/// descriptor that a texture still owns is loaded again through its
+/// texture's handle, and one with a video memory copy left is kept, on
+/// the kept list, for a texture of its size. The rest have no owner and
+/// are on no list: the search takes only state 0, so no code takes them
+/// again. An hour into the film (scene 95) none is free: at the stop,
+/// 3718 of the 4096 descriptors are lost this way, 143 are kept and the
+/// rest are in use.
+///
+/// The fix lets the search take a lost descriptor too: one in state 5
+/// with no owner, on no list, and with no surface or texture interface.
+/// It sets its state to 0, and the search goes on as for a free one,
+/// whose setup fills in every field a texture uses. The search and the
+/// two lookups by a texture's handle are the only code that reads the
+/// ring, and where the player clears a descriptor's owner it also
+/// clears the owner's handle to it, but in one place: the setup, when
+/// it can't fill the new surface with the texture's picture, clears the
+/// owner and leaves the handle. When that happens as a texture loads
+/// its released descriptor again through its handle, the descriptor is
+/// lost and the handle still names it. As the game shipped it, that
+/// texture's next use reads through the owner the descriptor no longer
+/// has and the player stops on a null pointer; with the fix, a texture
+/// that takes the descriptor first shares it with the old one instead.
+/// The search takes a free or a lost descriptor, whichever it meets
+/// first in the ring's order.
+///
+/// The search's loop is rewritten in its own 31 bytes, with the check
+/// for a free descriptor last, which jumps on to the check for a lost
+/// one. That check takes four 14-byte stretches of padding between
+/// functions, inside the code section's virtual size, chained by short
+/// jumps.
+///
+/// Offsets are RVAs: the program loads at 400000h. PROJECTOR.EXE of
+/// 864768 bytes, version 1997.10.29.2, SHA-256
+/// d1b584eb50cfe01b43fe41aa7a85eed09c4088fc73c6174b521a78b1cdd44a6a.
+const CYBERSWINE_TEXTURE_LEAK: CodePatch = CodePatch {
+    checks: &[
+        // The search starts after a failed lookup by handle, with edx 0:
+        // cmp esi,edx / jne to the lookup's hit.
+        Bytes {
+            at: 0x5B6B5,
+            bytes: &[0x3B, 0xF2, 0x0F, 0x85, 0xB3, 0x01, 0x00, 0x00],
+        },
+        // What the search does with the descriptor it takes: its setup,
+        // through the descriptor's method table.
+        Bytes {
+            at: 0x5B6DC,
+            bytes: &[
+                0x8B, 0x44, 0x24, 0x1C, 0x8B, 0x4C, 0x24, 0x18, 0x8B, 0x16, 0x50, 0x51, 0x55, 0x8B,
+                0xCE, 0xFF, 0x52, 0x18,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // The search's loop: the ring at [edi+400A0h], its table at
+        // [ring], its position at [ring+4]. It becomes: mov eax,[ring+4]
+        // / inc dword [ring+4] / and eax,0FFFh / esi = table[eax] / cmp
+        // [esi+0Ch],edx / jne to the check for a lost descriptor (AC72h),
+        // falling through to the setup when the state is 0.
+        (
+            Bytes {
+                at: 0x5B6BD,
+                bytes: &[
+                    0x8B, 0x9F, 0xA0, 0x00, 0x04, 0x00, 0x8B, 0x0B, 0x8B, 0x43, 0x04, 0x8B, 0xF0,
+                    0x81, 0xE6, 0xFF, 0x0F, 0x00, 0x00, 0x40, 0x8B, 0x34, 0xB1, 0x89, 0x43, 0x04,
+                    0x39, 0x56, 0x0C, 0x75, 0xE9,
+                ],
+            },
+            &[
+                0x8B, 0x9F, 0xA0, 0x00, 0x04, 0x00, 0x8B, 0x43, 0x04, 0xFF, 0x43, 0x04, 0x25, 0xFF,
+                0x0F, 0x00, 0x00, 0x8B, 0x33, 0x8B, 0x34, 0x86, 0x39, 0x56, 0x0C, 0x0F, 0x85, 0x96,
+                0xF5, 0xFF, 0xFF,
+            ],
+        ),
+        // Padding: cmp dword [esi+0Ch],5 / jne to the loop (B6C3h) / jmp
+        // to AC92h.
+        (
+            Bytes {
+                at: 0x5AC72,
+                bytes: &[0x90; 14],
+            },
+            &[
+                0x83, 0x7E, 0x0C, 0x05, 0x0F, 0x85, 0x47, 0x0A, 0x00, 0x00, 0xEB, 0x14, 0x90, 0x90,
+            ],
+        ),
+        // Padding: eax = the owner (+20h) | the list (+24h) | the system
+        // memory surface (+44h) | the video memory surface (+48h) / jmp
+        // to ACB2h.
+        (
+            Bytes {
+                at: 0x5AC92,
+                bytes: &[0x90; 14],
+            },
+            &[
+                0x8B, 0x46, 0x20, 0x0B, 0x46, 0x24, 0x0B, 0x46, 0x44, 0x0B, 0x46, 0x48, 0xEB, 0x12,
+            ],
+        ),
+        // Padding: | the texture interface (+4Ch) / jne to the loop / mov
+        // [esi+0Ch],eax, state 0 / jmp to ACD2h.
+        (
+            Bytes {
+                at: 0x5ACB2,
+                bytes: &[0x90; 14],
+            },
+            &[
+                0x0B, 0x46, 0x4C, 0x0F, 0x85, 0x08, 0x0A, 0x00, 0x00, 0x89, 0x46, 0x0C, 0xEB, 0x12,
+            ],
+        ),
+        // Padding: jmp to the setup (B6DCh).
+        (
+            Bytes {
+                at: 0x5ACD2,
+                bytes: &[0x90; 5],
+            },
+            &[0xE9, 0x05, 0x0A, 0x00, 0x00],
+        ),
+    ],
+    data: &[],
+};
+
 /// What the player sees: the CD edition's intro (the title, the story
 /// screens with the crew's portraits) was drawn twice, in 320x200 and in
 /// 640x400 Super VGA. Without the fix it always plays the 320x200
@@ -721,6 +853,17 @@ pub const FIXES: &[Fix] = &[
             program: "3.EXE",
             size: 451_072,
             code: &TD4_INTRO_CAMERA,
+        },
+    },
+    Fix {
+        name: "cyberswine-texture-leak",
+        game: "Cyberswine",
+        reason: "at QUALITY=4 the film stops for good in scene 95, its player out of texture \
+                 descriptors",
+        kind: Kind::Win32 {
+            program: "PROJECTOR.EXE",
+            size: 864_768,
+            code: &CYBERSWINE_TEXTURE_LEAK,
         },
     },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of

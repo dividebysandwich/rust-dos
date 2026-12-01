@@ -317,16 +317,17 @@ fn shape(state: &State, hwnd: u32) -> Region {
     }
 }
 
-/// Whether the child window `hwnd` is cut out of its parent's region
-/// when the parent has WS_CLIPCHILDREN. A hidden child isn't, and nor
-/// is a WS_EX_TRANSPARENT one. On Windows 98 the clip list of Sorry!'s
-/// view, which has WS_CLIPCHILDREN, is the whole view with its visible
-/// WS_EX_TRANSPARENT buttons on it, so the view's blits to the primary
-/// surface draw over them (#2261).
-///
-/// Wine also leaves such a window in the region of the siblings beneath
-/// it and of the desktop. Windows 98 hasn't been seen doing that, so a
-/// transparent window still clips those here (#2299).
+/// Whether the window `hwnd` is cut out of the region of a window it
+/// covers: its parent's with WS_CLIPCHILDREN, a sibling's beneath it
+/// with WS_CLIPSIBLINGS, a top-level window's beneath it, or the
+/// desktop's. A hidden window isn't, and nor is a WS_EX_TRANSPARENT
+/// one: Windows paints it after the siblings beneath it, so that they
+/// show through it. On Windows 98 the clip list of Sorry!'s view, which
+/// has WS_CLIPCHILDREN, is the whole view with its visible
+/// WS_EX_TRANSPARENT buttons on it (#2261), and the controls of Diablo's
+/// Select Hero dialog draw under the full-screen transparent popup that
+/// STORM.DLL puts over it. Wine's server leaves such a window out the
+/// same way.
 fn clips_out(state: &State, hwnd: u32) -> bool {
     state
         .window(hwnd)
@@ -341,10 +342,7 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
         let mut vis = shape(state, DESKTOP);
         if flags & DCX_CLIPCHILDREN != 0 {
             for child in state.top_levels() {
-                if state
-                    .window(child)
-                    .is_some_and(|c| c.style & WS_VISIBLE != 0)
-                {
+                if clips_out(state, child) {
                     vis = vis.diff(&shape(state, child));
                 }
             }
@@ -388,7 +386,7 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
                 .map(|p| p.children.clone())
                 .unwrap_or_default();
             for s in siblings.into_iter().take_while(|&s| s != h) {
-                if state.window(s).is_some_and(|c| c.style & WS_VISIBLE != 0) {
+                if clips_out(state, s) {
                     vis = vis.diff(&shape(state, s));
                 }
             }
@@ -805,40 +803,69 @@ pub fn expose(cpu: &mut Cpu, area: &Region) {
     thread::wake(cpu);
 }
 
-/// What of the window `hwnd` the visible siblings above it cover, on the
-/// screen.
-pub fn covered(state: &State, hwnd: u32) -> Region {
+/// What of a window the visible siblings above it cover, on the screen:
+/// all of them (`any`), and those that cut it out (`opaque`, the ones
+/// that aren't WS_EX_TRANSPARENT).
+pub struct Cover {
+    pub any: Region,
+    pub opaque: Region,
+}
+
+impl Cover {
+    pub fn is_empty(&self) -> bool {
+        self.any.is_empty()
+    }
+}
+
+/// What of the window `hwnd` the visible siblings above it cover.
+pub fn covered(state: &State, hwnd: u32) -> Cover {
     covered_but(state, hwnd, 0)
 }
 
 /// `covered`, leaving the sibling `but` out.
-pub fn covered_but(state: &State, hwnd: u32, but: u32) -> Region {
+pub fn covered_but(state: &State, hwnd: u32, but: u32) -> Cover {
     let siblings = state
         .window(state.parent(hwnd))
         .map_or(&[][..], |p| &p.children[..]);
-    let mut area = Region::new();
+    let mut any = Region::new();
+    let mut opaque = Region::new();
     for &h in siblings.iter().take_while(|&&h| h != hwnd) {
         if h != but && state.window(h).is_some_and(|w| w.style & WS_VISIBLE != 0) {
-            area = area.or(&shape(state, h));
+            any = any.or(&shape(state, h));
+            if clips_out(state, h) {
+                opaque = opaque.or(&shape(state, h));
+            }
         }
     }
-    area.and(&shape(state, hwnd))
+    let own = shape(state, hwnd);
+    Cover {
+        any: any.and(&own),
+        opaque: opaque.and(&own),
+    }
 }
 
 /// SetWindowPos brought `hwnd` above siblings that covered `before` of
 /// it: what they no longer cover needs painting.
-pub fn raised(cpu: &mut Cpu, hwnd: u32, before: &Region) {
+pub fn raised(cpu: &mut Cpu, hwnd: u32, before: &Cover) {
     raised_but(cpu, hwnd, before, 0);
 }
 
 /// `raised`, for `before` from `covered_but` with the sibling `but` left
 /// out: what `but` uncovers is left to its own move, which knows whether
-/// it gives back saved bits.
-pub fn raised_but(cpu: &mut Cpu, hwnd: u32, before: &Region, but: u32) {
+/// it gives back saved bits. It paints where no sibling covers it now and
+/// one did, and where a sibling that cut it out no longer does although
+/// a WS_EX_TRANSPARENT one is still above it there. A transparent window
+/// above it that it doesn't rise over drew over what it showed before,
+/// so it doesn't repaint there for that alone; where it does repaint, the
+/// transparent windows above it paint over it again.
+pub fn raised_but(cpu: &mut Cpu, hwnd: u32, before: &Cover, but: u32) {
     let state = user(cpu);
-    let shown = before.diff(&covered_but(state, hwnd, but));
+    let now = covered_but(state, hwnd, but);
+    let gone = before.opaque.diff(&now.opaque);
+    let shown = before.any.diff(&now.any).or(&gone);
     if !shown.is_empty() {
         invalidate_screen(state, hwnd, &shown);
+        repaint_transparent_above(state, hwnd, &shown, None);
         thread::wake(cpu);
     }
 }
@@ -919,11 +946,16 @@ pub fn windows_gone(cpu: &mut Cpu, gone: &[u32]) -> Region {
 /// SetWindowPos took the top-level window `hwnd` down in the z-order in
 /// place, with a window it moves with there (its owner, or a window it
 /// owns). The windows that came above it show now where it showed
-/// before (`before`, from `shown_region`), and need painting there.
-pub fn lowered(cpu: &mut Cpu, hwnd: u32, before: &Region) {
+/// before (`before`, from `shown_region`), and need painting there. The
+/// WS_EX_TRANSPARENT windows it went under (those above it now and not
+/// in `above_before`, from `transparent_above`) paint over it again.
+pub fn lowered(cpu: &mut Cpu, hwnd: u32, before: &Region, above_before: &[u32]) {
     let state = user(cpu);
     let gone = before.diff(&shown_region(state, hwnd));
+    let shown = shown_region(state, hwnd);
     if gone.is_empty() {
+        repaint_transparent_above(state, hwnd, &shown, Some(above_before));
+        thread::wake(cpu);
         return;
     }
     stale_bits_under(state, hwnd, &gone);
@@ -932,6 +964,7 @@ pub fn lowered(cpu: &mut Cpu, hwnd: u32, before: &Region) {
             invalidate_screen(state, top, &gone);
         }
     }
+    repaint_transparent_above(state, hwnd, &shown, Some(above_before));
     thread::wake(cpu);
 }
 
@@ -1012,7 +1045,7 @@ pub fn moved(
             }
             let mut background = gone.clone();
             for top in state.top_levels() {
-                if state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0) {
+                if clips_out(state, top) {
                     background = background.diff(&shape(state, top));
                 }
             }
@@ -1027,7 +1060,85 @@ pub fn moved(
         let area = Region::from_rect(new);
         invalidate_screen(state, hwnd, &area);
     }
+    // A change of place among the siblings alone is `restacked`'s.
+    if now_visible && (!was_visible || old != new || flags & super::window::SWP_FRAMECHANGED != 0) {
+        let shown = shown_region(state, hwnd);
+        repaint_transparent_above(state, hwnd, &shown, None);
+    }
     thread::wake(cpu);
+}
+
+/// SetWindowPos changed the place of `hwnd` among its siblings and left
+/// it where it was on the screen: the WS_EX_TRANSPARENT siblings it went
+/// under (those above it now and not in `above_before`, from
+/// `transparent_above`) paint over it again. Those that were above it
+/// already drew over it, and its pixels haven't changed.
+pub fn restacked(cpu: &mut Cpu, hwnd: u32, above_before: &[u32]) {
+    let state = user(cpu);
+    let shown = shown_region(state, hwnd);
+    repaint_transparent_above(state, hwnd, &shown, Some(above_before));
+    thread::wake(cpu);
+}
+
+/// Whether `hwnd` is a visible WS_EX_TRANSPARENT window.
+fn transparent(state: &State, hwnd: u32) -> bool {
+    state
+        .window(hwnd)
+        .is_some_and(|w| w.style & WS_VISIBLE != 0 && w.ex_style & WS_EX_TRANSPARENT != 0)
+}
+
+/// The visible WS_EX_TRANSPARENT siblings above `hwnd`: SetWindowPos
+/// takes them before a change of place among the siblings, for
+/// `restacked` and `lowered`.
+pub fn transparent_above(state: &State, hwnd: u32) -> Vec<u32> {
+    state
+        .window(state.parent(hwnd))
+        .map(|p| {
+            p.children
+                .iter()
+                .copied()
+                .take_while(|&s| s != hwnd)
+                .filter(|&s| transparent(state, s))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The window `hwnd` draws over `area` of the screen, which a
+/// WS_EX_TRANSPARENT window above it doesn't cut out (`clips_out`): that
+/// window paints again there, over it, as Windows paints a transparent
+/// window after the ones beneath. With `above_before` it only changed its
+/// place among its siblings, and only the transparent siblings above it
+/// now that weren't before paint. Without, it showed, moved, changed its
+/// frame or repaints where it was raised, and all those above it paint,
+/// and those above each of its parents too: Diablo's Select Hero dialog
+/// has its controls under STORM.DLL's transparent popup.
+fn repaint_transparent_above(
+    state: &mut State,
+    hwnd: u32,
+    shown: &Region,
+    above_before: Option<&[u32]>,
+) {
+    if shown.is_empty() {
+        return;
+    }
+    let mut h = hwnd;
+    loop {
+        for s in transparent_above(state, h) {
+            if above_before.is_some_and(|b| b.contains(&s)) {
+                continue;
+            }
+            let area = shown.and(&shape(state, s));
+            if !area.is_empty() {
+                invalidate_screen(state, s, &area);
+            }
+        }
+        let parent = state.parent(h);
+        if above_before.is_some() || matches!(parent, DESKTOP | 0) {
+            break;
+        }
+        h = parent;
+    }
 }
 
 /// Put the desktop on the screen, if it isn't: the VBE mode, the
@@ -1411,7 +1522,7 @@ fn redraw(cpu: &mut Cpu, hwnd: u32, area: &Region, flags: u32) -> Option<u32> {
             stale_bits_under(state, DESKTOP, area);
             let mut background = area.clone();
             for top in state.top_levels() {
-                if state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0) {
+                if clips_out(state, top) {
                     background = background.diff(&shape(state, top));
                 }
             }
@@ -2756,13 +2867,15 @@ mod tests {
         assert_eq!(update(state), rect);
     }
 
-    /// A WS_EX_TRANSPARENT child stays in the region of its parent with
-    /// WS_CLIPCHILDREN, which loses only its other children's area.
-    /// Windows 98 gives the clipper of Sorry!'s view the whole screen
-    /// with its transparent buttons on it (#2261). A sibling with
-    /// WS_CLIPSIBLINGS beneath it still loses its area (#2299).
+    /// A WS_EX_TRANSPARENT window stays in the region of the windows
+    /// beneath it: its parent with WS_CLIPCHILDREN loses only its other
+    /// children's area, and a sibling with WS_CLIPSIBLINGS loses nothing
+    /// to it. Windows 98 gives the clipper of Sorry!'s view the whole
+    /// screen with its transparent buttons on it (#2261), and Windows
+    /// paints a transparent window after the siblings beneath it so that
+    /// they show through it.
     #[test]
-    fn a_transparent_child_is_not_cut_out_of_its_parent() {
+    fn a_transparent_window_is_not_cut_out_of_the_ones_beneath() {
         use super::super::window::WS_CHILD;
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         super::super::init(&mut cpu);
@@ -2804,7 +2917,65 @@ mod tests {
         let vis = get_dc_visible_region(state, below);
         assert_eq!(vis.bounds(), below_at);
         assert!(vis.and_rect(&solid_at).is_empty());
-        assert!(vis.and_rect(&glass_at).is_empty());
+        assert!(!vis.and_rect(&glass_at).is_empty());
+    }
+
+    /// A WS_EX_TRANSPARENT top-level window over another, as Diablo's
+    /// STORM.DLL puts a full-screen one over its Select Hero dialog,
+    /// leaves the window beneath, its children and the desktop their
+    /// regions there. A window that isn't transparent still cuts them.
+    #[test]
+    fn a_transparent_top_level_window_is_not_cut_out_of_the_ones_beneath() {
+        use super::super::window::WS_CHILD;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let top = |state: &mut State, at: Rect, ex_style: u32| {
+            state
+                .new_window(Window {
+                    style: WS_VISIBLE,
+                    ex_style,
+                    parent: DESKTOP,
+                    rect: at,
+                    client: at,
+                    ..Window::default()
+                })
+                .expect("a window")
+        };
+        let dialog_at = Rect::new(0, 0, 300, 200);
+        let glass_at = Rect::new(0, 0, 400, 200);
+        let solid_at = Rect::new(250, 150, 350, 250);
+        let dialog = top(state, dialog_at, 0);
+        let glass = top(state, glass_at, WS_EX_TRANSPARENT);
+        let solid = top(state, solid_at, 0);
+        let portrait_at = Rect::new(20, 20, 120, 120);
+        let portrait = state
+            .new_window(Window {
+                style: WS_VISIBLE | WS_CHILD,
+                parent: dialog,
+                rect: portrait_at,
+                client: portrait_at,
+                ..Window::default()
+            })
+            .expect("a window");
+        if let Some(w) = state.window_mut(dialog) {
+            w.children = vec![portrait];
+        }
+        if let Some(w) = state.window_mut(DESKTOP) {
+            w.children = vec![solid, glass, dialog];
+        }
+        // Its own region, by flags: the class these windows get has
+        // CS_PARENTDC, which would give GetDC the dialog's.
+        let vis = visible_region(state, portrait, DCX_CLIPSIBLINGS);
+        assert_eq!(vis.bounds(), portrait_at);
+        let vis = get_dc_visible_region(state, dialog);
+        assert!(!vis.and_rect(&portrait_at).is_empty());
+        assert!(vis.and_rect(&solid_at).is_empty());
+        let desktop = visible_region(state, DESKTOP, DCX_CLIPCHILDREN);
+        assert!(desktop.and_rect(&dialog_at).is_empty());
+        assert!(desktop.and_rect(&solid_at).is_empty());
+        let beyond = Rect::new(300, 0, 400, 100);
+        assert!(!desktop.and_rect(&beyond).is_empty());
     }
 
     /// A child's BeginPaint takes its area out of the update region of a
