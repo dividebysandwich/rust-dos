@@ -30,7 +30,10 @@ pub fn handle(cpu: &mut Cpu) {
         // port it traps and follows the machine's PIC through its ports,
         // and waits for it to take each key before it passes on the next,
         // or a hot key after them.
+        // The keystrokes of the make code read then stay queued for
+        // INT 16h.
         use crate::bios::PortAccess::{In, Out};
+        crate::keyboard::bios_reads_next(&mut cpu.bus);
         cpu.bus.port_accesses.extend([In(0x60), Out(0x20, 0x20)]);
         return;
     }

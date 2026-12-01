@@ -1,0 +1,218 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3-game": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "video.voodoo.gpu_2d.direct_grants"
+    ],
+    "/api/stats": [
+     "dynrec.calls.dev",
+     "dynrec.calls.fallback"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 42000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 240,
+     "y": 230
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 480,
+     "y": 283
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 640,
+     "y": 524
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "shot": "briefing",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 640,
+     "y": 524
+    }
+   ]
+  },
+  {
+   "ms": 80000,
+   "shot": "prologue",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 440,
+     "y": 125
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 440,
+     "y": 125,
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 530,
+     "y": 180
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 625,
+     "y": 235
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 625,
+     "y": 235,
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "f5"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 618,
+     "y": 318
+    }
+   ]
+  },
+  {
+   "ms": 90000,
+   "shot": "fight"
+  },
+  {
+   "ms": 100000,
+   "shot": "fight2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 37,
+     "y": 581
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 330,
+     "y": 552
+    }
+   ]
+  },
+  {
+   "ms": 106000,
+   "shot": "menu-again",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 190,
+     "y": 406
+    }
+   ]
+  },
+  {
+   "ms": 112000
+  },
+  {
+   "ms": 120000,
+   "shot": "credits"
+  },
+  {
+   "ms": 130000,
+   "shot": "credits2"
+  }
+ ]
+}

@@ -1583,6 +1583,10 @@ fn a_joliet_cd_has_long_names() {
     let disc = crate::cdrom::iso9660::joliet_disc();
     disk.mount_memory_image(3, "JOLIET.ISO", disc.into(), cdrom())
         .unwrap();
+    // A CD image with Joliet names, which GetVolumeInformationA reports
+    // with FS_UNICODE_STORED_ON_DISK.
+    assert!(disk.cd_image(3).is_some());
+    assert!(!disk.cd_without_joliet(3));
 
     // DOS lists the primary tree's names.
     let listed: Vec<String> = disk
