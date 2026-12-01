@@ -579,6 +579,7 @@ Doesn't reach:
 | InstallShield's 16-bit launchers | Wages of War `fixtures/wages-of-war/setup.plan.json`, 100000 (#2445) | the launcher is in the disc's `SETUP` folder; started from the DOS prompt, so it doesn't reach one that a Win32 program, a RunOnce command or a Windows 3.1 program starts | `[W32]` "is InstallShield's setup launcher" | yes |
 | | Enemy Infestation `fixtures/enemy-infestation/setup.plan.json`, 100000 (#2445) | another launcher file, in the disc's root folder; also started from the DOS prompt | as above | yes |
 | EXE files that DOS loads with the built-in Windows on (`win32::prepare`) | Serpent Isle `fixtures/serpent-isle/start.plan.json`, 14000 (#2445) | EXEC loads three plain DOS EXE files; starts no Windows program and loads no NE file | `EXEC AH=4B` (3), the name of each program | yes |
+| A CD's volume information (`GetVolumeInformationA`) | Where in the U.S.A. is Carmen Sandiego, the disc's menu, `fixtures/where-in-the-usa-is-carmen-sandiego/setup-menu.plan.json`, 100000 (#2589) | 18 calls for the CD's name length and flags, on a disc with Joliet names | `[W32]` `GetVolumeInformationA` | yes |
 
 Doesn't reach:
 
@@ -589,6 +590,9 @@ Doesn't reach:
 - DirectPlay: Bedlam imports DPLAY.DLL but its recorded sessions never
   list providers (#2267).
 - Files: no other program renames onto a shown system file (#2184).
+- A CD's volume information: Magic and Mayhem's menu and Enemy
+  Infestation's setup don't call `GetVolumeInformationA`. No program at
+  hand that works on main asks it of a CD without Joliet names (#2589).
 
 ## Candidates to confirm
 
