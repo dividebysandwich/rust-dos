@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
 
-use super::input::expand_input;
+use super::input::expand_events;
 use super::journal::{Kind, OpKind, OpState};
 use super::status::{at_idle_prompt, bytes_record, drives_json, ivt_json, net_json, printer_json, screen_text, serial_json, set_regs, sound_json, stop_reply};
 use super::pm::Spot;
@@ -43,14 +43,17 @@ impl DebugHub {
             }
             Cmd::SaveState { path, strict_match, check_files } => {
                 let path = PathBuf::from(path);
-                let folders = Vec::new();
-                self.state_requests.push(StateRequest { load: false, path, strict_match, check_files, folders, ctx, if_state, reply: tx });
+                let (folders, overlays) = (Vec::new(), Vec::new());
+                let request = StateRequest { load: false, path, strict_match, check_files, folders, overlays, ctx, if_state, reply: tx };
+                self.state_requests.push(request);
                 return;
             }
-            Cmd::LoadState { path, strict_match, check_files, folders } => {
+            Cmd::LoadState { path, strict_match, check_files, folders, overlays } => {
                 let path = PathBuf::from(path);
-                let folders = folders.into_iter().map(|(drive, folder)| (drive, PathBuf::from(folder))).collect();
-                self.state_requests.push(StateRequest { load: true, path, strict_match, check_files, folders, ctx, if_state, reply: tx });
+                let paths = |list: Vec<(u8, String)>| list.into_iter().map(|(drive, folder)| (drive, PathBuf::from(folder))).collect();
+                let (folders, overlays) = (paths(folders), paths(overlays));
+                let request = StateRequest { load: true, path, strict_match, check_files, folders, overlays, ctx, if_state, reply: tx };
+                self.state_requests.push(request);
                 return;
             }
             Cmd::Speed { cycles } => {
@@ -155,6 +158,28 @@ impl DebugHub {
             Cmd::ProfileControl(c) => self.profile_control(cpu, c),
             Cmd::ProfileStatus => Reply::Json(self.profile_status(cpu)),
             Cmd::ProfileGet { query, format } => self.profile_report(cpu, &query, format),
+            Cmd::DumpMemory { dir, name, ranges } => {
+                let dumped = super::capture::Ranges::parse(&ranges)
+                    .map_err(|e| (400, e))
+                    .and_then(|ranges| {
+                        let dir = std::path::Path::new(&dir);
+                        super::capture::dump(cpu, dir, &name, &ranges).map_err(|e| (500, e))
+                    });
+                match dumped {
+                    Ok(written) => Reply::Json(written),
+                    Err((status, e)) => Reply::Error(status, e),
+                }
+            }
+            Cmd::CaptureArm(plan) => self.capture_arm(cpu, plan),
+            Cmd::CaptureDisarm => match self.capture.take() {
+                Some(capture) => {
+                    let status = capture.finish("disarmed");
+                    self.capture_last = Some(status.clone());
+                    Reply::Json(status)
+                }
+                None => Reply::Error(404, "no capture is armed".into()),
+            },
+            Cmd::CaptureStatus => Reply::Json(self.capture_status()),
             Cmd::Screenshot { .. }
             | Cmd::SaveState { .. }
             | Cmd::LoadState { .. }
@@ -167,6 +192,17 @@ impl DebugHub {
                 Reply::Json(json!({"ok": true, "shutting_down": true}))
             }
             Cmd::ScreenText => screen_text(cpu),
+            Cmd::FrameHash => {
+                let (hash, (width, height)) = rust_dos::scenario::frame_hash(&mut cpu.bus);
+                Reply::Json(json!({
+                    "hash": hash,
+                    "width": width,
+                    "height": height,
+                    "mode": format!("{:?}", cpu.bus.video_mode),
+                    "emu_ns": cpu.bus.clock.now_ns(),
+                    "icount": cpu.executed,
+                }))
+            }
             Cmd::TraceQuery(q) => self.trace_query(cpu, q),
             Cmd::TraceControl { enabled, clear, stream_max, count } => {
                 if let Some(e) = enabled {
@@ -244,12 +280,11 @@ impl DebugHub {
                         format!("{} input requests are still being typed: wait for some (or DELETE /api/input)", pending),
                     );
                 }
-                let mut low = Vec::new();
-                for ev in &events {
-                    if let Err(e) = expand_input(ev, cpu.bus.typing_layout(), &mut low) {
-                        return Reply::bad(e);
-                    }
-                }
+                let low = match expand_events(&events, cpu.bus.typing_layout()) {
+                    Ok(low) => low,
+                    Err((_, e)) if events.len() == 1 => return Reply::bad(e),
+                    Err((i, e)) => return Reply::bad(format!("events[{}]: {}", i, e)),
+                };
                 self.input.extend(low);
                 // Every input request is an operation, done once its last
                 // event is delivered (`input_delivered`).
@@ -269,13 +304,22 @@ impl DebugHub {
             }
             Cmd::InputClear => {
                 let mut cancelled = Vec::new();
-                for ev in self.input.drain(..) {
-                    if let LowInput::End { req } = ev {
-                        cancelled.push(req);
+                // The window's input, which `--record-input` queues, isn't
+                // the client's to clear: its key-ups would never come. Nor
+                // is the window's event at the front (`window_pending`).
+                let window_front = self.window_pending.is_some();
+                let mut kept = std::collections::VecDeque::new();
+                for (i, ev) in self.input.drain(..).enumerate() {
+                    match ev {
+                        LowInput::End { req } => cancelled.push(req),
+                        LowInput::Window(_) => kept.push_back(ev),
+                        _ if i == 0 && window_front => kept.push_back(ev),
+                        _ => {}
                     }
                 }
-                self.input_wait_until = None;
-                self.input_wait_ns = None;
+                self.input = kept;
+                self.clear_waits();
+                self.wait_stop_dropped(cpu.bus.clock.now_ns());
                 let ids = cancelled.clone();
                 let cause = self.cur.as_ref().map(|c| c.req);
                 self.append_then(cpu, Kind::InputCleared, cause, json!({"cancelled": cancelled}), |j, seq| {
@@ -312,6 +356,32 @@ impl DebugHub {
                 self.start_op(cpu, OpKind::Resume, json!({"until": until, "until_ms": until_ms}));
                 Reply::Json(json!({"ok": true, "paused": false}))
             }
+            Cmd::ResumeToWait { .. } if self.deterministic.is_none() => {
+                Reply::bad("until_wait needs deterministic mode (--deterministic)")
+            }
+            Cmd::ResumeToWait {
+                until_ms: Some(ms), ..
+            } if ms.saturating_mul(1_000_000) <= cpu.bus.clock.now_ns() => {
+                let now_ms = cpu.bus.clock.now_ns() / 1_000_000;
+                Reply::bad(format!("until_ms {ms} has passed: emulated time is {now_ms} ms"))
+            }
+            // One that has ended is in the journal (wait_met, op_failed).
+            Cmd::ResumeToWait { label, .. } if !self.wait_queued(&label) => Reply::bad(format!(
+                "until_wait: no wait labelled '{label}' is queued or under way"
+            )),
+            Cmd::ResumeToWait {
+                label,
+                after_ms,
+                until_ms,
+            } => {
+                self.take_over();
+                self.wait_stop = Some(super::wait::WaitStop::new(label.clone(), after_ms));
+                self.stop_at_ns = until_ms.map(|ms| ms.saturating_mul(1_000_000));
+                let fields =
+                    json!({"until_wait": label, "after_ms": after_ms, "until_ms": until_ms});
+                self.start_op(cpu, OpKind::Resume, fields);
+                Reply::Json(json!({"ok": true, "paused": false}))
+            }
             Cmd::Step { count } => {
                 self.take_over();
                 self.step_budget = Some(count.max(1));
@@ -346,17 +416,32 @@ impl DebugHub {
                 cpu.close_program();
                 self.closed_program = true;
                 self.take_over();
+                self.overrides.forget_frames();
                 self.start_op(cpu, OpKind::RebootShell, json!({}));
                 Reply::Json(json!({"ok": true}))
             }
             Cmd::Reboot => {
                 cpu.bus.reset_requested = true;
                 self.take_over();
+                self.overrides.forget_frames();
                 self.start_op(cpu, OpKind::Reboot, json!({}));
                 Reply::Json(json!({"ok": true}))
             }
             Cmd::GetRegs => Reply::Json(regs_json(cpu)),
             Cmd::GetFpu => Reply::Json(super::status::fpu_json(cpu)),
+            Cmd::SetFpu(write) => {
+                write.apply(cpu);
+                self.record(cpu, Kind::RegistersWritten, json!({"changed": {}, "fpu": true}));
+                Reply::Json(super::status::fpu_json(cpu))
+            }
+            Cmd::ListOverrides => Reply::Json(self.overrides_json()),
+            Cmd::AddOverride { addr, ret, pop, code, name } => match spot_at(cpu, &addr) {
+                Ok(spot) => self.add_override(cpu, spot, ret, pop, code, name),
+                Err(e) => Reply::bad(e),
+            },
+            Cmd::RemoveOverride(addr) => self.remove_override(cpu, addr),
+            Cmd::CompleteOverride(complete) => self.complete(cpu, complete),
+            Cmd::Call(call) => self.call(cpu, call),
             Cmd::SetRegs(map) => match set_regs(cpu, &map) {
                 Ok(()) => {
                     let changed: Map<String, Value> = map.iter().map(|(k, v)| (k.to_ascii_lowercase(), v.clone())).collect();
@@ -402,7 +487,10 @@ impl DebugHub {
             },
             Cmd::Disasm { addr, count, bits } => self.disasm(cpu, addr, count, bits),
             Cmd::ListBreakpoints => Reply::Json(self.breakpoints_json()),
-            Cmd::AddBreakpoint { addr, once } => match spot_at(cpu, &addr) {
+            Cmd::AddBreakpoint { addr, once } => match match addr.split_once('@') {
+                Some((at, process)) => self.process_spot_at(cpu, at, process),
+                None => spot_at(cpu, &addr),
+            } {
                 Ok(spot) => {
                     self.breakpoints.insert(spot);
                     if once {
@@ -426,6 +514,19 @@ impl DebugHub {
                     self.break_program_exit = false;
                     self.record(cpu, Kind::BreakpointRemoved, json!({"all": true}));
                     Reply::Json(self.breakpoints_json())
+                }
+                Some(a) if a.contains('@') => {
+                    let (at, process) = a.split_once('@').unwrap_or_default();
+                    match self.find_process_spot(cpu, at, process) {
+                        Ok(Some(spot)) => {
+                            self.breakpoints.remove(&spot);
+                            self.once.remove(&spot);
+                            self.record(cpu, Kind::BreakpointRemoved, json!({"addr": spot.name()}));
+                            Reply::Json(self.breakpoints_json())
+                        }
+                        Ok(None) => Reply::Error(404, format!("no breakpoint at {}", a)),
+                        Err(e) => Reply::bad(e),
+                    }
                 }
                 Some(a) => match parse_addr(cpu, &a) {
                     Ok(a) => match Spot::find(cpu, &a, || self.breakpoints.iter().copied()) {
@@ -574,6 +675,13 @@ impl DebugHub {
             }),
             Cmd::Exceptions => Reply::Json(pm::exceptions_json(cpu)),
             Cmd::Win32 => Reply::Json(super::win32::win32_json(cpu)),
+            Cmd::Win9x => {
+                let kernel = self.win9x_kernel(cpu);
+                Reply::Json(super::win9x::win9x_json(cpu, kernel))
+            }
+            Cmd::Win9xResolve { addr, process } => {
+                self.win9x_resolve(cpu, &addr, process.as_deref())
+            }
             Cmd::Win32Trace(level) => {
                 rust_dos::win32::trace::set_level(cpu, level);
                 Reply::Json(super::win32::win32_json(cpu))
@@ -609,8 +717,14 @@ impl DebugHub {
                 self.record(cpu, Kind::ImagesSwapped, json!({"messages": messages}));
                 Reply::Json(json!({"messages": messages, "drives": drives_json(cpu)}))
             }
-            Cmd::Mount { drive, path, kind, label, read_only, images } => {
-                match mount_drive(cpu, &drive, &path, kind.as_deref(), label, read_only, images) {
+            Cmd::Mount { drive, path, kind, label, read_only, images, overlay } => {
+                let options = mount_options(cpu, &drive, &path, kind.as_deref(), label, read_only);
+                let mounted = options.and_then(|(number, path, mut opts)| {
+                    opts.more_images = images.into_iter().map(PathBuf::from).collect();
+                    opts.overlay = overlay.map(PathBuf::from);
+                    cpu.bus.mount_drive(number, &path, opts, true)
+                });
+                match mounted {
                     Ok(root) => {
                         cpu.bus.log_string(&format!(
                             "[DEBUG] Drive {} mounted to {}",
@@ -652,6 +766,9 @@ fn changes_machine(cmd: &Cmd) -> bool {
             | Cmd::Run { .. }
             | Cmd::WriteMem { .. }
             | Cmd::SetRegs(_)
+            | Cmd::SetFpu(_)
+            | Cmd::CompleteOverride(_)
+            | Cmd::Call(_)
             | Cmd::Mount { .. }
             | Cmd::Unmount { .. }
             | Cmd::SwapImages
@@ -660,6 +777,10 @@ fn changes_machine(cmd: &Cmd) -> bool {
             | Cmd::FpsCap { .. }
             | Cmd::Reboot
             | Cmd::RebootShell
+            // These don't change the machine, but where they start and end
+            // the capture's records depends on where it is.
+            | Cmd::CaptureArm(_)
+            | Cmd::CaptureDisarm
     )
 }
 
@@ -710,17 +831,17 @@ fn not_found_at(cpu: &Cpu, a: &pm::DebugAddr) -> String {
     Spot::of(cpu, a).map_or_else(|_| "an unmapped page".to_string(), |s| s.name())
 }
 
-/// Mount (or replace) a drive from the debug API. Without explicit options
-/// a remount keeps the drive's current type, label and read-only flag.
-fn mount_drive(
-    cpu: &mut Cpu,
+/// The drive, path and options of a mount (or a replacement) from the
+/// debug API. Without explicit options a remount keeps the drive's current
+/// type, label and read-only flag.
+fn mount_options(
+    cpu: &Cpu,
     drive: &str,
     path: &str,
     kind: Option<&str>,
     label: Option<String>,
     read_only: bool,
-    images: Vec<String>,
-) -> Result<PathBuf, String> {
+) -> Result<(u8, PathBuf, MountOptions), String> {
     let drive =
         parse_drive_name(drive).ok_or_else(|| format!("invalid drive letter '{}'", drive))?;
     let kind = match kind {
@@ -729,7 +850,7 @@ fn mount_drive(
     };
     let explicit = kind.is_some() || label.is_some() || read_only;
     let path = PathBuf::from(path);
-    let mut opts = match cpu.bus.disk.drive_info(drive) {
+    let opts = match cpu.bus.disk.drive_info(drive) {
         // An image brings its own type and label.
         Some(info) if !explicit && !path.is_file() => MountOptions {
             kind: info.kind,
@@ -744,6 +865,5 @@ fn mount_drive(
             ..Default::default()
         },
     };
-    opts.more_images = images.into_iter().map(PathBuf::from).collect();
-    cpu.bus.mount_drive(drive, &path, opts, true)
+    Ok((drive, path, opts))
 }

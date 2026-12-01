@@ -448,8 +448,9 @@ fn arguments_in(line: &str) -> &str {
 /// shared 16-bit system, and CreateProcessA gives handles of the task's
 /// own process and thread: the process is signaled when the task ends,
 /// and GetExitCodeProcess gives the task's exit code. The task's window
-/// is shown as `startup` says, or SW_SHOWNORMAL. An OS/2 program, which
-/// isn't one for Windows, can't start.
+/// is shown as `startup` says, or SW_SHOWNORMAL. `spawn_in` starts an
+/// OS/2 program, or an NE file that can't be read, as a DOS program
+/// (`dosvm::is_program`), so neither gets here.
 fn spawn_win16(
     cpu: &mut Cpu,
     path: &str,

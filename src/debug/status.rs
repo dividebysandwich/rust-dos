@@ -76,6 +76,7 @@ impl DebugHub {
                 "emulated_ms": cpu.bus.clock.now_ns() / 1_000_000,
                 "input_tick_ms": rust_dos::deterministic::TICK_MS,
                 "until_ms": self.stop_at_ns.map(|ns| ns / 1_000_000),
+                "until_wait": self.wait_stop.as_ref().map(|s| s.label().to_string()),
             })),
             // What `cycles=auto` goes by, counted since start: emulated
             // time, the frames the program drew (at most one a retrace),
@@ -94,6 +95,11 @@ impl DebugHub {
             // how many frames they showed a retrace late (an estimate).
             "activity": {
                 "emulated_ns": cpu.bus.clock.now_ns(),
+                // The clock's instruction count, which emulated time
+                // follows: instructions run, plus counts skipped while
+                // halted and charged for I/O (`charge` of an override's
+                // completion takes the difference of two of these).
+                "clock": cpu.bus.clock.icount,
                 "frames_drawn": cpu.bus.frames_drawn,
                 "bursts": cpu.bus.activity.bursts,
                 "copies": cpu.bus.activity.copies,
@@ -389,6 +395,9 @@ impl DebugHub {
             lin: start.lin.map(|lin| lin.wrapping_add(at as u32)),
             segoff: None,
         };
+        // The listing reads the memory of the Windows 9x process that is
+        // current, so only that process's breakpoints mark its rows.
+        let process = self.win9x.filter(|k| k.holds(cpu)).and_then(|k| k.current_pdb(cpu));
         let mut lines = Vec::new();
         let mut rows = Vec::new();
         let mut at = 0usize;
@@ -409,7 +418,13 @@ impl DebugHub {
                 trace::disasm_one(&bytes, ip, code32)
             };
             let current = p.is_some() && p == cur;
-            let breakpoint = Spot::candidates(cpu, &row(at)).any(|s| self.breakpoints.contains(&s));
+            let lin = row(at).lin;
+            let of_process = |s: &Spot| match *s {
+                Spot::Process { pdb, lin: l, .. } => Some(l) == lin && Some(pdb) == process,
+                _ => false,
+            };
+            let breakpoint = Spot::candidates(cpu, &row(at)).any(|s| self.breakpoints.contains(&s))
+                || self.breakpoints.iter().any(of_process);
             let marker = match (current, breakpoint) {
                 (true, true) => "=>*",
                 (true, false) => "=> ",
@@ -649,6 +664,16 @@ pub(super) fn fpu_json(cpu: &Cpu) -> Value {
 
 pub(super) fn set_regs(cpu: &mut Cpu, map: &Map<String, Value>) -> Result<(), String> {
     // Validate everything first so a bad entry doesn't leave a partial update.
+    for (k, v) in parse_regs(map)? {
+        set_reg(cpu, &k, v);
+    }
+    Ok(())
+}
+
+/// The registers a `PUT /api/registers` body names, lower case, with their
+/// values, checked: a name it doesn't know or a value too wide for the
+/// register is an error.
+pub(super) fn parse_regs(map: &Map<String, Value>) -> Result<Vec<(String, u32)>, String> {
     let mut updates = Vec::new();
     for (k, v) in map {
         let val = match v {
@@ -669,38 +694,41 @@ pub(super) fn set_regs(cpu: &mut Cpu, map: &Map<String, Value>) -> Result<(), St
         }
         updates.push((key, val));
     }
-    for (k, v) in updates {
-        match k.as_str() {
-            "ax" => cpu.set_ax(v as u16),
-            "bx" => cpu.set_bx(v as u16),
-            "cx" => cpu.set_cx(v as u16),
-            "dx" => cpu.set_dx(v as u16),
-            "si" => cpu.set_si(v as u16),
-            "di" => cpu.set_di(v as u16),
-            "bp" => cpu.set_bp(v as u16),
-            "sp" => cpu.set_sp(v as u16),
-            "eax" => cpu.set_eax(v),
-            "ebx" => cpu.set_ebx(v),
-            "ecx" => cpu.set_ecx(v),
-            "edx" => cpu.set_edx(v),
-            "esi" => cpu.set_esi(v),
-            "edi" => cpu.set_edi(v),
-            "ebp" => cpu.set_ebp(v),
-            "esp" => cpu.set_esp(v),
-            "cs" => cpu.set_cs(v as u16),
-            "ds" => cpu.set_ds(v as u16),
-            "es" => cpu.set_es(v as u16),
-            "ss" => cpu.set_ss(v as u16),
-            "fs" => cpu.set_fs(v as u16),
-            "gs" => cpu.set_gs(v as u16),
-            "ip" => cpu.set_ip(v as u16),
-            "eip" => cpu.set_eip(v),
-            "flags" => cpu.load_flags16(v as u16),
-            "eflags" => cpu.load_eflags(v),
-            _ => unreachable!(),
-        }
+    Ok(updates)
+}
+
+/// Set one register `parse_regs` checked. A segment register is loaded as
+/// real mode (or virtual-8086 mode) loads it.
+pub(super) fn set_reg(cpu: &mut Cpu, k: &str, v: u32) {
+    match k {
+        "ax" => cpu.set_ax(v as u16),
+        "bx" => cpu.set_bx(v as u16),
+        "cx" => cpu.set_cx(v as u16),
+        "dx" => cpu.set_dx(v as u16),
+        "si" => cpu.set_si(v as u16),
+        "di" => cpu.set_di(v as u16),
+        "bp" => cpu.set_bp(v as u16),
+        "sp" => cpu.set_sp(v as u16),
+        "eax" => cpu.set_eax(v),
+        "ebx" => cpu.set_ebx(v),
+        "ecx" => cpu.set_ecx(v),
+        "edx" => cpu.set_edx(v),
+        "esi" => cpu.set_esi(v),
+        "edi" => cpu.set_edi(v),
+        "ebp" => cpu.set_ebp(v),
+        "esp" => cpu.set_esp(v),
+        "cs" => cpu.set_cs(v as u16),
+        "ds" => cpu.set_ds(v as u16),
+        "es" => cpu.set_es(v as u16),
+        "ss" => cpu.set_ss(v as u16),
+        "fs" => cpu.set_fs(v as u16),
+        "gs" => cpu.set_gs(v as u16),
+        "ip" => cpu.set_ip(v as u16),
+        "eip" => cpu.set_eip(v),
+        "flags" => cpu.load_flags16(v as u16),
+        "eflags" => cpu.load_eflags(v),
+        _ => unreachable!(),
     }
-    Ok(())
 }
 
 pub(super) fn screen_text(cpu: &Cpu) -> Reply {
@@ -841,7 +869,7 @@ pub(super) fn drives_json(cpu: &Cpu) -> Value {
         .all_drives()
         .into_iter()
         .map(|info| {
-            let entry = json!({
+            let mut entry = json!({
                 "type": info.kind.name(),
                 "path": info.root.as_ref().or(info.image.as_ref()).map(|p| display_host_path(p)),
                 "image": info.image.is_some(),
@@ -851,6 +879,11 @@ pub(super) fn drives_json(cpu: &Cpu) -> Value {
                 "read_only": info.read_only,
                 "current_dir": info.current_dir,
             });
+            // Where the drive's changes go: an overlay folder, or an
+            // image's delta file.
+            if let Some(overlay) = &info.overlay {
+                entry["overlay"] = display_host_path(overlay).into();
+            }
             (crate::disk::drive_key(info.drive), entry)
         })
         .collect();

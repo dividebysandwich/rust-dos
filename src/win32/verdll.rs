@@ -494,6 +494,8 @@ fn builtin_node(
         // DirectX 6.1's DirectShow, as Windows 98 SE has it.
         "QUARTZ" => [6, 1, 5, 319],
         "AMSTREAM" => [6, 1, 5, 217],
+        // Windows 98 SE's Rich Edit 1.0.
+        "RICHED32" => [4, 0, 834, 839],
         // Windows 98 SE's REGSVR32.EXE, a file of Windows 2000's.
         "REGSVR32" => [5, 0, 1586, 1],
         _ => [4, 0, 0, 950],

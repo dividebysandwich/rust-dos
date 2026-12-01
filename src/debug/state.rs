@@ -60,6 +60,7 @@ impl DebugHub {
         let reply = match result {
             Err((status, body)) => Reply::ErrorJson(status, body),
             Ok(mut value) if request.load => {
+                self.stop_capture("state_loaded");
                 self.told_starts = cpu.programs.started;
                 self.told_ends = cpu.programs.ended;
                 let reset = request.strict_match.then(|| self.reset_after_load(cpu));
@@ -68,7 +69,13 @@ impl DebugHub {
                 if let Some(folders) = value.get("folders") {
                     fields["folders"] = folders.clone();
                 }
+                if let Some(overlays) = value.get("overlays") {
+                    fields["overlays"] = overlays.clone();
+                }
                 self.record(cpu, Kind::StateLoaded, fields);
+                // The overrides waiting and the calls back made belong to
+                // the machine before.
+                self.overrides.forget_frames();
                 // The loaded machine's processes, before a stop lists
                 // what is kept.
                 self.drop_ended_spots(cpu);
@@ -130,6 +137,7 @@ impl DebugHub {
         let cleared = json!({
             "breakpoints": std::mem::take(&mut self.breakpoints).len(),
             "watchpoints": std::mem::take(&mut self.watchpoints).len(),
+            "overrides": self.overrides.clear(),
             "break_on": break_on,
             "run_to": self.temp_breakpoint.take().is_some(),
             "step": self.step_budget.take().is_some(),
@@ -140,6 +148,7 @@ impl DebugHub {
             "held_keys": self.remote_held.len(),
             // Deterministic mode: a resume's stop at an emulated time.
             "until_ms": self.stop_at_ns.take().is_some(),
+            "until_wait": self.wait_stop.take().is_some(),
         });
         self.once.clear();
         // Keys held before the load are forgotten without a release: the
@@ -157,8 +166,9 @@ impl DebugHub {
         }
         cancelled.sort_unstable();
         cancelled.dedup();
-        self.input_wait_until = None;
-        self.input_wait_ns = None;
+        self.clear_waits();
+        // The window's event at the front went with the queue.
+        self.window_pending = None;
         self.break_exceptions = 0;
         self.break_mode_switch = false;
         self.break_program_start = false;

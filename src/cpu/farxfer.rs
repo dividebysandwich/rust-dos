@@ -155,7 +155,7 @@ impl Cpu {
                     frame.push(self.esp());
                     let params = desc.gate_params();
                     for i in (0..params).rev() {
-                        frame.push(self.stack_read(i * gsize as u32, gsize)?);
+                        frame.push(self.stack_read_noted(i * gsize as u32, gsize)?);
                     }
                     frame.push(cs);
                     frame.push(eip);
@@ -280,8 +280,8 @@ impl Cpu {
 
         // To an outer level: its stack pointer follows.
         let at = popped + release;
-        let new_esp = self.stack_read(at, size)?;
-        let ss_sel = self.stack_read(at + size as u32, 2)? as u16;
+        let new_esp = self.stack_read_noted(at, size)?;
+        let ss_sel = self.stack_read_noted(at + size as u32, 2)? as u16;
         let ss_err = sel_error(ss_sel);
         if is_null(ss_sel) {
             return Err(Fault::gp(0));
@@ -315,10 +315,10 @@ impl Cpu {
     /// IRETD from level 0 to virtual-8086 mode: the frame holds EIP, CS,
     /// EFLAGS, ESP, SS, ES, DS, FS and GS.
     fn iret_to_v86(&mut self, offset: u32, cs: u16, flags: u32) -> CpuResult {
-        let esp = self.stack_read(12, 4)?;
+        let esp = self.stack_read_noted(12, 4)?;
         let mut sels = [0u16; 5];
         for (i, s) in sels.iter_mut().enumerate() {
-            *s = self.stack_read(16 + 4 * i as u32, 2)? as u16;
+            *s = self.stack_read_noted(16 + 4 * i as u32, 2)? as u16;
         }
         let [ss, es, ds, fs, gs] = sels;
         // Everything up to VM, and the model's AC and ID.

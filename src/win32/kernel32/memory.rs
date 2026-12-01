@@ -162,7 +162,10 @@ pub(super) fn size(cpu: &mut Cpu, heap: u32, at: u32) -> Result<u32, u32> {
 
 /// The block at `at` of `heap` made `size` bytes long: where it is if
 /// there is room after it, else moved, unless HEAP_REALLOC_IN_PLACE_ONLY
-/// says not to. With HEAP_ZERO_MEMORY the bytes it gains are zeroed.
+/// says not to. With HEAP_ZERO_MEMORY the bytes it gains are zeroed. A
+/// block with a range of its own (`Heap::adopt`), as a DirectDraw
+/// surface's, can't be resized or moved: ERROR_INVALID_PARAMETER, as
+/// when it is freed.
 pub(super) fn realloc(
     cpu: &mut Cpu,
     heap: u32,
@@ -171,8 +174,18 @@ pub(super) fn realloc(
     size: u32,
 ) -> Result<u32, u32> {
     let old = self::size(cpu, heap, at)?;
-    let in_place = with_heap(cpu, heap, |h, m, bus| h.resize_in_place(m, bus, at, size));
-    let to = if in_place == Some(true) {
+    let in_place = with_heap(cpu, heap, |h, m, bus| {
+        if h.resize_in_place(m, bus, at, size) {
+            Ok(true)
+        } else if h.is_alone(at) {
+            // `free` would leave it, and the copy would be a second block.
+            Err(ERROR_INVALID_PARAMETER)
+        } else {
+            Ok(false)
+        }
+    })
+    .ok_or(ERROR_INVALID_HANDLE)??;
+    let to = if in_place {
         at
     } else if flags & HEAP_REALLOC_IN_PLACE_ONLY != 0 {
         return Err(ERROR_NOT_ENOUGH_MEMORY);

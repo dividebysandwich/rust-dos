@@ -267,6 +267,12 @@ pub fn made_at(cpu: &mut Cpu, target: u32, args: &[u32], strings: &[(u32, &str)]
     None
 }
 
+/// Whether the running thread's command has made calls: it runs again
+/// after one.
+pub fn made_any(cpu: &mut Cpu) -> bool {
+    !calls(cpu).made.is_empty()
+}
+
 /// The running thread's command is done: the calls it made are
 /// forgotten.
 pub fn command_done(cpu: &mut Cpu) {

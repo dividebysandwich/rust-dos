@@ -518,6 +518,15 @@ EnumResourceNamesW
 EnumResourceLanguagesA
 EnumResourceLanguagesW
 DeviceIoControl
+Win16Back
+K32Thk1632Prolog
+K32Thk1632Epilog
+SetVolumeLabelA
+SetVolumeLabelW
+AddAtomA
+FindAtomA
+DeleteAtom
+GetAtomNameA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -2977,6 +2986,25 @@ SHGetNewLinkInfo
 BrowseDialogProc
 CommandLineToArgvW
 SHAppBarMessage
+SHGetDesktopFolder
+IShellFolder_QueryInterface
+IShellFolder_AddRef
+IShellFolder_Release
+IShellFolder_ParseDisplayName
+IShellFolder_EnumObjects
+IShellFolder_BindToObject
+IShellFolder_BindToStorage
+IShellFolder_CompareIDs
+IShellFolder_CreateViewObject
+IShellFolder_GetAttributesOf
+IShellFolder_GetUIObjectOf
+IShellFolder_GetDisplayNameOf
+IShellFolder_SetNameOf
+IEnumIDList_QueryInterface
+IEnumIDList_Next
+IEnumIDList_Skip
+IEnumIDList_Reset
+IEnumIDList_Clone
 
 DLL COMCTL32.DLL
 InitCommonControls
@@ -3134,6 +3162,8 @@ ShellBrowser_Ok1
 ShellView_QueryInterface
 GetOpenFileName16
 GetSaveFileName16
+PrintDlgProc
+PrintDlg16
 
 DLL WSOCK32.DLL
 accept
@@ -4333,6 +4363,11 @@ ICLocate
 ICSendMessage
 ICDecompress
 ICGetInfo
+VideoForWindowsVersion
+MCIWndCreateA
+MCIWndCreate
+MCIWndRegisterClass
+MCIWndProc
 
 DLL AVIFIL32.DLL
 AVIFileInit
@@ -4760,6 +4795,14 @@ Device_ParseDisplayName
 Device_IsSystemMoniker
 Bag_Read
 Bag_Write
+Mapper1_RegisterFilter
+Mapper1_RegisterFilterInstance
+Mapper1_RegisterPin
+Mapper1_RegisterPinType
+Mapper1_UnregisterFilter
+Mapper1_UnregisterFilterInstance
+Mapper1_UnregisterPin
+Mapper1_EnumMatchingFilters
 
 DLL AMSTREAM.DLL
 DllCanUnloadNow
@@ -5387,6 +5430,23 @@ D3DRM_EnumerateObjects
 D3DRM_Load
 D3DRM_Tick
 
+DLL RICHED32.DLL
+RichEditWndProc
+
+DLL OLESVR32.DLL
+WEP
+OleRegisterServer
+OleRevokeServer
+OleBlockServer
+OleUnblockServer
+OleRegisterServerDoc
+OleRevokeServerDoc
+OleRenameServerDoc
+OleRevertServerDoc
+OleSavedServerDoc
+OleRevokeObject
+OleQueryServerVersion
+
 MODULE KERNEL
 CallReturn16
 Thunk16
@@ -5605,6 +5665,8 @@ GetProcAddress32W
 GetVDMPointer32W
 CallProc32W
 _CallProcEx32W
+SwitchStackTo
+SwitchStackBack
 
 MODULE USER
 MessageBox
@@ -5915,6 +5977,7 @@ BuildCommDCB
 EscapeCommFunction
 FlushComm
 ExitWindowsExec
+InSendMessage
 
 MODULE GDI
 SetBkColor

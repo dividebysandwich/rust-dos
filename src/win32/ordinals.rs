@@ -12,7 +12,10 @@
 //! D3DRM's list is DirectX 5's D3DRM.DLL (4.05.00.0155), from a game's
 //! CD: Windows 98 SE's is in an LZX cabinet that wasn't unpacked when
 //! the DLL was added. DirectX 3's lists the same 21 exports under the
-//! same ordinals, numbered in the order of their names.
+//! same ordinals, numbered in the order of their names. OLESVR32's list
+//! is what a probe of ours found with GetProcAddress on Windows 98 SE:
+//! ordinals 1 to 12 at the addresses of its 12 names, and no other
+//! ordinal up to 200.
 //!
 //! A built-in function's ordinal follows these rules, which the tests
 //! check:
@@ -27,9 +30,11 @@
 //! - Any other, a function Windows 98 doesn't have, goes after the last
 //!   of Windows' ordinals, where no program expects one of Windows'.
 //!
-//! The ordinals are the same under every `win32_version`. Programs import
-//! by ordinal only what has no name, and that is the same on Windows 95.
-//! The built-in DLLs Windows 98 SE doesn't have (GLIDE2X, GLIDE3X, D3D8,
+//! The ordinals are the same under every `win32_version`. Programs
+//! usually import by ordinal only what has no name, and that is the same
+//! on Windows 95. Some import a function that has one by its ordinal, as
+//! GeoSafari Animals does MSVFW32's VideoForWindowsVersion (#2523). The
+//! built-in DLLs Windows 98 SE doesn't have (GLIDE2X, GLIDE3X, D3D8,
 //! DINPUT8, DPNET, WING32) number their functions as the DLLs they stand
 //! for do.
 
@@ -73,8 +78,10 @@ static LISTS: &[(&str, &str)] = &[
     ("OLEAUT32.DLL", include_str!("ordinals/oleaut32_dll.txt")),
     ("OLEDLG.DLL", include_str!("ordinals/oledlg_dll.txt")),
     ("OLEPRO32.DLL", include_str!("ordinals/olepro32_dll.txt")),
+    ("OLESVR32.DLL", include_str!("ordinals/olesvr32_dll.txt")),
     ("OPENGL32.DLL", include_str!("ordinals/opengl32_dll.txt")),
     ("QUARTZ.DLL", include_str!("ordinals/quartz_dll.txt")),
+    ("RICHED32.DLL", include_str!("ordinals/riched32_dll.txt")),
     ("RPCRT4.DLL", include_str!("ordinals/rpcrt4_dll.txt")),
     ("SHELL32.DLL", include_str!("ordinals/shell32_dll.txt")),
     ("TAPI32.DLL", include_str!("ordinals/tapi32_dll.txt")),

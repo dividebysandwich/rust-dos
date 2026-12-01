@@ -35,6 +35,7 @@ pub mod filter;
 pub mod graph;
 pub mod device;
 pub mod mapper;
+pub mod mapper1;
 pub mod sample;
 pub mod stream;
 
@@ -163,6 +164,13 @@ pub const CLSID_SYSTEM_CLOCK: Guid = guid(
     0x11CE,
     [0x9F, 0x53, 0x00, 0x20, 0xAF, 0x0B, 0xA7, 0x70],
 );
+pub const CLSID_FILTER_MAPPER: Guid = guid(
+    0xE436_EBB2,
+    0x524F,
+    0x11CE,
+    [0x9F, 0x53, 0x00, 0x20, 0xAF, 0x0B, 0xA7, 0x70],
+);
+pub const IID_IFILTER_MAPPER: Guid = quartz_iid(0x56A8_68A3);
 pub const CLSID_FILTER_MAPPER2: Guid = guid(
     0xCDA4_2200,
     0xBD88,
@@ -640,6 +648,22 @@ static QUARTZ_APIS: &[Api] = &[
     method("Device_IsSystemMoniker", 2, device::is_system_moniker),
     method("Bag_Read", 4, device::bag_read),
     method("Bag_Write", 3, device::bag_write),
+    method("Mapper1_RegisterFilter", 7, mapper1::register_filter),
+    method(
+        "Mapper1_RegisterFilterInstance",
+        7,
+        mapper1::register_filter_instance,
+    ),
+    method("Mapper1_RegisterPin", 15, mapper1::register_pin),
+    method("Mapper1_RegisterPinType", 14, mapper1::register_pin_type),
+    method("Mapper1_UnregisterFilter", 5, mapper1::unregister_filter),
+    method(
+        "Mapper1_UnregisterFilterInstance",
+        5,
+        mapper1::unregister_filter_instance,
+    ),
+    method("Mapper1_UnregisterPin", 6, mapper1::unregister_pin),
+    method("Mapper1_EnumMatchingFilters", 22, mapper1::enum_matching_filters),
 ];
 
 static QUARTZ_VTABLES: &[Vtable] = &[
@@ -954,6 +978,19 @@ static QUARTZ_VTABLES: &[Vtable] = &[
         name: "IPropertyBag",
         methods: unknown!["Bag_Read", "Bag_Write"],
     },
+    Vtable {
+        name: "IFilterMapper",
+        methods: unknown![
+            "Mapper1_RegisterFilter",
+            "Mapper1_RegisterFilterInstance",
+            "Mapper1_RegisterPin",
+            "Mapper1_RegisterPinType",
+            "Mapper1_UnregisterFilter",
+            "Mapper1_UnregisterFilterInstance",
+            "Mapper1_UnregisterPin",
+            "Mapper1_EnumMatchingFilters",
+        ],
+    },
 ];
 
 /// AMSTREAM.DLL's functions. Append only (see `stubs`).
@@ -1147,6 +1184,7 @@ pub const TYPE_ENUM: Iface = Iface(D_QUARTZ, 15);
 pub const MAPPER: Iface = Iface(D_QUARTZ, 16);
 pub const DEVICE_MONIKER: Iface = Iface(D_QUARTZ, 17);
 pub const PROPERTY_BAG: Iface = Iface(D_QUARTZ, 18);
+pub const MAPPER1: Iface = Iface(D_QUARTZ, 19);
 pub const MULTI_STREAM: Iface = Iface(D_AMSTREAM, 0);
 pub const DD_STREAM: Iface = Iface(D_AMSTREAM, 1);
 pub const AUDIO_STREAM: Iface = Iface(D_AMSTREAM, 2);
@@ -1179,6 +1217,12 @@ pub static CLASSES: &[com::Class] = &[
         dll: "QUARTZ.DLL",
         name: "System Clock",
         create: sample::create_clock,
+    },
+    com::Class {
+        clsid: CLSID_FILTER_MAPPER,
+        dll: "QUARTZ.DLL",
+        name: "Filter Mapper",
+        create: mapper::create,
     },
     com::Class {
         clsid: CLSID_FILTER_MAPPER2,
@@ -1297,7 +1341,10 @@ impl Kind {
                 (IID_ISTREAM_SAMPLE, AUDIO_SAMPLE),
                 (IID_IAUDIO_STREAM_SAMPLE, AUDIO_SAMPLE),
             ],
-            Kind::Mapper {} => &[(IID_IFILTER_MAPPER2, MAPPER)],
+            Kind::Mapper {} => &[
+                (IID_IFILTER_MAPPER2, MAPPER),
+                (IID_IFILTER_MAPPER, MAPPER1),
+            ],
             Kind::Device { .. } => &[
                 (IID_IMONIKER, DEVICE_MONIKER),
                 (IID_IPERSIST_STREAM, DEVICE_MONIKER),

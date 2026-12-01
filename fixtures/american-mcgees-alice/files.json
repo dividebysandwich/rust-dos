@@ -1,0 +1,13 @@
+{
+ "args": {
+  "game": {
+   "EA Games/American McGee's Alice/alice.exe": "3da1586ea8afc2dabb51b06644f2aadc",
+   "EA Games/American McGee's Alice/Base/cgamex86.dll": "2a7ff69f8ba48aec5dc1e81625796ce1",
+   "EA Games/American McGee's Alice/Base/fgamex86.dll": "a7bbb8dee7b7b4e8c096abd8f4907f24",
+   "EA Games/American McGee's Alice/SndDrivers/mss32.dll": "0b6e19b3c5a9b9b5abd847bc855fee85"
+  },
+  "disc": {
+   ".": "f8909ecc57526b295043d6ed9cb4f751"
+  }
+ }
+}

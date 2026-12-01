@@ -110,12 +110,13 @@ Windows lacks:
   a codec's DLL: a codec installed for any other format isn't used
   either. A setup that installs and registers a codec, as Leadfoot's
   runs `regsvr32 /s ir50_32.dll`, still works. A 16-bit game, made for
-  Windows 3.1 or, as Civilization II, for Windows 3.1 and 95, gets
-  Video for Windows 1.1e from its setup, since the built-in Windows has
-  no 16-bit MSVIDEO.DLL or AVIFILE.DLL yet. Let the setup install it,
-  as a game that imports those DLLs doesn't start without them, but
-  its movies don't play on it yet: Civilization II stops at start with
-  a notice about its video setup (#2306).
+  Windows 3.1 or, as Civilization II, for Windows 3.1 and 95, that
+  imports MSVIDEO.DLL or AVIFILE.DLL gets the built-in 16-bit ones,
+  which hand its films to the same 32-bit decoders. Let its setup
+  install Video for Windows 1.1e if it offers to. A setup that compares
+  versions finds the built-in files newer and keeps them, and a copy
+  that replaces them isn't loaded either, so the 16-bit Indeo codecs it
+  brings aren't used (#2306).
 - **Visual Basic runtimes:** install one when a program says it needs
   `MSVBVM50.DLL` or `MSVBVM60.DLL`, which the built-in Windows doesn't
   have. If the package's setup doesn't run, open it with 7-Zip and copy
@@ -182,10 +183,10 @@ there without that, and a WinG that a game brings in its own folder
 isn't loaded in its place. WinG's halftone brushes are solid brushes of
 their colour, without WinG's dithering.
 
-`MSVCRT20.DLL` and `MSVCRT40.DLL`, the C runtimes of Visual C++ 2 and
-4 that Windows 95 and 98 have beside `MSVCRT.DLL`, are there too, for
-programs and DLLs built with those compilers. Their functions are
-`MSVCRT.DLL`'s, so the three share one heap and one set of open files,
+`CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL`, the older C runtimes
+that Windows 95 and 98 have beside `MSVCRT.DLL`, are there too, for
+programs and DLLs built against them. Their functions are
+`MSVCRT.DLL`'s, so the four share one heap and one set of open files,
 where Windows' own keep one each.
 
 A setup that installs an INF file through SETUPX copies its files with
@@ -381,6 +382,10 @@ which image each protection needs and how to make it.
   their functions only OleTranslateColor, DllCanUnloadNow,
   DllRegisterServer and DllUnregisterServer are written. Calling another
   ends the program with a message naming it.
+- **OLE 1 servers.** OLESVR32.DLL registers a program's servers and
+  documents, blocks and unblocks the servers, and revokes both, but no
+  client can reach them yet: the DDE conversation is #2643.
+  OleRevokeObject isn't written.
 - **SETUPX's device installer.** The 16-bit SETUPX.DLL carries out an
   INF file's install section for the IExpress packages of Internet
   Explorer's time, such as the Windows Media Audio runtime: its files,

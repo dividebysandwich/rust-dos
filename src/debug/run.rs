@@ -101,7 +101,18 @@ impl DebugHub {
     pub fn poll(&mut self, cpu: &mut Cpu) {
         // (A profile from `--profile` runs without the server.)
         self.profile_poll(cpu);
-        let Some(rx) = self.rx.take() else { return };
+        // A call back that returned in the last batch, before any request
+        // sees its stop.
+        self.settle_call_return(cpu);
+        let Some(rx) = self.rx.take() else {
+            // `--input-script` plays without the server too, at the host's
+            // frames unless deterministic mode feeds it (`feed_input`). It
+            // waits while the settings window is open.
+            if self.deterministic.is_none() && !self.divert {
+                self.process_input(cpu);
+            }
+            return;
+        };
         // A save state or speed request is carried out by the front end
         // after this, before any request behind it, so that requests take
         // effect in the order they came: those behind it wait a frame. After
@@ -112,6 +123,7 @@ impl DebugHub {
         }
         self.rx = Some(rx);
         self.update_heat(cpu);
+        self.end_stopped_capture();
 
         // Deterministic mode delivers the machine's input at its ticks
         // (`feed_input`); the settings window's goes as it comes.
@@ -154,13 +166,17 @@ impl DebugHub {
         // Breakpoints and watchpoints are set between batches.
         let lin_kept = self.kept_spots().any(|s| matches!(s, Spot::Lin { .. }));
         self.lin_kept = lin_kept;
-        if self.lin_kept {
+        if self.lin_kept || self.breakpoints.iter().any(|s| matches!(s, Spot::Process { .. })) {
             self.drop_ended_spots(cpu);
+        } else {
+            self.process_lins.clear();
         }
+        self.stops_armed = self.temp_breakpoint.is_some()
+            || !self.breakpoints.is_empty()
+            || self.overrides.active();
         self.tracing_now
             || self.step_budget.is_some()
-            || self.temp_breakpoint.is_some()
-            || !self.breakpoints.is_empty()
+            || self.stops_armed
             || self.break_exceptions != 0
             || self.break_mode_switch
             || !self.watchpoints.is_empty()
@@ -168,6 +184,11 @@ impl DebugHub {
             || self.break_program_exit
             || self.start_once
             || self.start_breakpoint.is_some()
+            // Deterministic mode looks at this before each millisecond
+            // (`run_deterministic`), so that the hook's runs don't depend
+            // on where the host's frames end.
+            || (self.deterministic.is_none() && self.wants_address())
+            || self.capture.as_ref().is_some_and(|c| c.active())
             // A `run`'s line waits: the hook runs while the shell's code
             // does, which is where the shell takes batch lines, and a batch
             // run without it ends before the shell takes any while the line
@@ -188,6 +209,10 @@ impl DebugHub {
                 || !rust_dos::win32::has_memory(cpu))
         {
             self.drop_ended_spots(cpu);
+        }
+        // An input script waits for this address.
+        if let Some(w) = &mut self.wait_address {
+            w.check(cpu);
         }
         // Memory the last instruction (or an interrupt handler of the
         // emulator's) changed.
@@ -241,26 +266,8 @@ impl DebugHub {
             self.enter_pause(PauseReason::ProgramStart);
             return true;
         }
-        if !self.skip_bp_once && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
-            // The instruction's physical address, and where pages move
-            // its linear one: a breakpoint on such a page is kept by that
-            // (`Spot::Lin`), and hits wherever the page is by now.
-            let here = [Spot::running(cpu), Some(Spot::Phys(phys_ip))];
-            let here = || here.into_iter().flatten();
-            let user = here().find(|s| self.breakpoints.contains(s));
-            let target = here().find(|s| self.temp_breakpoint == Some(*s));
-            if user.is_some() || target.is_some() {
-                if target.is_some() {
-                    self.temp_breakpoint = None;
-                }
-                let once = user.is_some_and(|s| self.once.remove(&s));
-                if let Some(spot) = user.filter(|_| once) {
-                    self.breakpoints.remove(&spot);
-                }
-                self.breakpoint_hit = Some(BreakpointHit { user, once, target });
-                self.enter_pause(PauseReason::Breakpoint);
-                return true;
-            }
+        if self.stops_armed && self.check_stops(cpu, phys_ip) {
+            return true;
         }
         self.skip_bp_once = false;
 
@@ -271,6 +278,14 @@ impl DebugHub {
                 return true;
             }
             self.step_budget = Some(n - 1);
+        }
+
+        // After every stop: an instruction the machine stops at is
+        // recorded once, as it goes on.
+        if let Some(capture) = self.capture.as_deref_mut()
+            && capture.active()
+        {
+            capture.before_exec(cpu);
         }
 
         if self.tracing_now {
@@ -310,6 +325,49 @@ impl DebugHub {
         false
     }
 
+    /// The stops the hook looks for while `stops_armed`: a call back's
+    /// return, then an override, whose stop is the one a breakpoint at its
+    /// entry would make, then the breakpoints and the run-to target.
+    /// Returns true if the machine stopped.
+    fn check_stops(&mut self, cpu: &Cpu, phys_ip: usize) -> bool {
+        if self.overrides.active() {
+            if self.call_returned(cpu) {
+                self.enter_pause(PauseReason::CallReturn);
+                return true;
+            }
+            if !self.skip_bp_once && self.override_fires(cpu, phys_ip) {
+                self.enter_pause(PauseReason::Override);
+                return true;
+            }
+        }
+        if !self.skip_bp_once && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
+            // The instruction's physical address, and where pages move
+            // its linear one: a breakpoint on such a page is kept by that
+            // (`Spot::Lin`), and hits wherever the page is by now.
+            let here = [
+                Spot::running(cpu),
+                Some(Spot::Phys(phys_ip)),
+                self.running_process_spot(cpu),
+            ];
+            let here = || here.into_iter().flatten();
+            let user = here().find(|s| self.breakpoints.contains(s));
+            let target = here().find(|s| self.temp_breakpoint == Some(*s));
+            if user.is_some() || target.is_some() {
+                if target.is_some() {
+                    self.temp_breakpoint = None;
+                }
+                let once = user.is_some_and(|s| self.once.remove(&s));
+                if let Some(spot) = user.filter(|_| once) {
+                    self.breakpoints.remove(&spot);
+                }
+                self.breakpoint_hit = Some(BreakpointHit { user, once, target });
+                self.enter_pause(PauseReason::Breakpoint);
+                return true;
+            }
+        }
+        false
+    }
+
     /// Where the breakpoints, the run-to target and the watchpoints are.
     fn kept_spots(&self) -> impl Iterator<Item = Spot> + '_ {
         let watched = self.watchpoints.iter().map(|w| w.spot);
@@ -318,6 +376,7 @@ impl DebugHub {
             .copied()
             .chain(self.temp_breakpoint)
             .chain(watched)
+            .chain(self.overrides.spots())
     }
 
     /// Drop the breakpoints, the run-to target and the watchpoints kept by
@@ -330,13 +389,22 @@ impl DebugHub {
     /// well: the loaded machine has the processes of the moment it was
     /// saved, so a spot in an address space none of them has goes the
     /// same way, and the others stay, as physical ones do.
+    ///
+    /// A breakpoint of a process of a booted Windows 9x goes when the
+    /// process list no longer has its process, while KERNEL32 is found.
     pub(super) fn drop_ended_spots(&mut self, cpu: &Cpu) {
         self.seen_processes_ended = cpu.programs.processes_ended;
+        let has_process = self.breakpoints.iter().any(|s| matches!(s, Spot::Process { .. }));
+        let live = if has_process { self.win9x_live(cpu) } else { None };
+        let process_ended = |s: &Spot| match (*s, &live) {
+            (Spot::Process { id, pdb, .. }, Some(live)) => !live.contains(&(pdb, id)),
+            _ => false,
+        };
         let ended: Vec<Spot> = self
             .breakpoints
             .iter()
             .copied()
-            .filter(|s| s.ended(cpu))
+            .filter(|s| s.ended(cpu) || process_ended(s))
             .collect();
         for spot in ended {
             self.breakpoints.remove(&spot);
@@ -355,8 +423,17 @@ impl DebugHub {
             let fields = json!({"addr": w.spot.name(), "process_ended": true});
             self.record(cpu, Kind::WatchpointRemoved, fields);
         }
+        self.drop_ended_overrides(cpu);
         let lin_kept = self.kept_spots().any(|s| matches!(s, Spot::Lin { .. }));
         self.lin_kept = lin_kept;
+        self.process_lins = self
+            .breakpoints
+            .iter()
+            .filter_map(|s| match *s {
+                Spot::Process { lin, .. } => Some(lin),
+                _ => None,
+            })
+            .collect();
     }
 
     /// Call after the execution batch: delivers pause notifications and
@@ -371,7 +448,11 @@ impl DebugHub {
         if self.shared.is_some() {
             self.tell_programs(cpu);
         }
-        self.flush_stop(cpu);
+        // A call back's return is told once its ESP is back, at the next
+        // poll (`settle_call_return`).
+        if self.pause_hit != Some(PauseReason::CallReturn) {
+            self.flush_stop(cpu);
+        }
 
         if let Some(shared) = &self.shared {
             if shared.trace.receiver_count() > 0 {
@@ -726,10 +807,25 @@ impl DebugHub {
     /// An operation that already ended (a `run` another control request
     /// superseded, or a pause stopped) is left as it is.
     fn fail_op(&mut self, cpu: &Cpu, op: u64, status: u16, error: &str) {
+        self.fail_op_with(cpu, op, status, error, json!({}));
+    }
+
+    /// `fail_op`, with `extra`'s fields in the `op_failed` entry too.
+    pub(super) fn fail_op_with(
+        &mut self,
+        cpu: &Cpu,
+        op: u64,
+        status: u16,
+        error: &str,
+        extra: Value,
+    ) {
         let pending = self.with_journal(|j| matches!(j.op(op), journal::OpLookup::Found(o) if o.state == OpState::Pending));
         if pending == Some(true) {
             let message = error.to_string();
-            let fields = json!({"status": status, "error": error});
+            let mut fields = json!({"status": status, "error": error});
+            if let Value::Object(extra) = extra {
+                fields.as_object_mut().unwrap().extend(extra);
+            }
             self.append_then(cpu, Kind::OpFailed, Some(op), fields, move |j, seq| j.fail_op(op, Some(seq), status, message));
         }
         if self.current_op == Some(op) {
@@ -757,9 +853,14 @@ impl DebugHub {
         self.flush_stop(cpu);
     }
 
-    /// Pause if emulated time reached a resume's `until_ms`. The
-    /// deterministic front end asks at every emulated millisecond.
+    /// Pause if emulated time reached a resume's `until_ms`, or the time
+    /// after the wait that its `until_wait` names. The deterministic front
+    /// end asks at every emulated millisecond.
     pub fn time_stop(&mut self, cpu: &Cpu) -> bool {
+        if self.wait_stop_due(cpu.bus.clock.now_ns()) {
+            self.enter_pause(PauseReason::Wait);
+            return true;
+        }
         if self.stop_at_ns.is_some_and(|at| cpu.bus.clock.now_ns() >= at) {
             self.stop_at_ns = None;
             self.enter_pause(PauseReason::Time);

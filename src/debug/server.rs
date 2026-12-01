@@ -96,6 +96,7 @@ fn router(state: AppState) -> Router {
         .route("/api/profile", get(profile_get).post(profile_post))
         .route("/api/screenshot", get(screenshot))
         .route("/api/screen/text", get(screen_text))
+        .route("/api/frame/hash", get(frame_hash))
         .route("/api/trace", get(trace_get).post(trace_post))
         .route("/api/log", get(log_get))
         .route("/api/ports", get(ports_get).post(ports_post))
@@ -111,11 +112,16 @@ fn router(state: AppState) -> Router {
         .route("/api/control/{action}", post(control))
         .route("/api/control/wait", get(wait_pause))
         .route("/api/registers", get(regs_get).put(regs_put))
-        .route("/api/registers/fpu", get(fpu_get))
+        .route("/api/registers/fpu", get(fpu_get).put(fpu_put))
         .route("/api/memory", get(mem_get).put(mem_put))
+        .route("/api/memory/dump", post(mem_dump))
+        .route("/api/capture", get(capture_get).post(capture_post).delete(capture_delete))
         .route("/api/disasm", get(disasm))
         .route("/api/breakpoints", get(bp_list).post(bp_add).delete(bp_remove))
         .route("/api/watchpoints", get(wp_list).post(wp_add).delete(wp_remove))
+        .route("/api/overrides", get(ov_list).post(ov_add).delete(ov_remove))
+        .route("/api/overrides/complete", post(ov_complete))
+        .route("/api/overrides/call", post(ov_call))
         .route("/api/ivt", get(ivt))
         .route("/api/gdt", get(gdt))
         .route("/api/ldt", get(ldt))
@@ -133,6 +139,8 @@ fn router(state: AppState) -> Router {
         .route("/api/exceptions", get(exceptions))
         .route("/api/win32", get(win32).post(win32_post))
         .route("/api/win32/ddraw", get(win32_ddraw))
+        .route("/api/win9x", get(win9x))
+        .route("/api/win9x/resolve", get(win9x_resolve))
         .route("/api/win32/page_file", get(win32_page_file))
         .route("/api/toadforce/capture", post(toadforce_capture))
         .route("/api/win32/ddraw/surface/{id}", get(win32_surface))
@@ -642,7 +650,12 @@ async fn finish_op(s: &AppState, op: u64, seq: Option<u64>, timeout: Duration) -
         OpState::Done => Ok(json_response(StatusCode::OK, json!({"ok": true, "program": entry["program"]}), &meta)),
         OpState::Failed => {
             let (status, error) = end.op.error.clone().unwrap_or((500, "failed".into()));
-            refused(status_of(status), json!({"error": error}))
+            let mut body = json!({"error": error});
+            // An input script's wait that timed out.
+            if let Some(wait) = entry.get("wait") {
+                body["wait"] = wait.clone();
+            }
+            refused(status_of(status), body)
         }
         OpState::Cancelled => match entry["type"].as_str() {
             Some("input_cleared") => Ok(json_response(StatusCode::OK, json!({"ok": false, "cancelled": true}), &meta)),
@@ -817,6 +830,10 @@ async fn op_get(State(s): State<AppState>, Path(req): Path<u64>, Query(q): Query
 
 async fn status(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::Status, DEFAULT_TIMEOUT).await
+}
+
+async fn frame_hash(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::FrameHash, DEFAULT_TIMEOUT).await
 }
 
 async fn stats(State(s): State<AppState>) -> ApiResult {
@@ -1251,6 +1268,10 @@ struct MountBody {
     /// through.
     #[serde(default)]
     images: Vec<String>,
+    /// The folder for the drive's changes (`-overlay DIR`), an absolute
+    /// path.
+    #[serde(default)]
+    overlay: Option<String>,
 }
 
 async fn swap_images(State(s): State<AppState>) -> ApiResult {
@@ -1265,6 +1286,12 @@ async fn sync_shared(State(s): State<AppState>) -> ApiResult {
 
 async fn mount(State(s): State<AppState>, Path(letter): Path<String>, body: Bytes) -> ApiResult {
     let b: MountBody = from_value(parse_body(&body)?)?;
+    // Relative, it would be the emulator's working directory's.
+    if let Some(overlay) = &b.overlay
+        && !std::path::Path::new(overlay).is_absolute()
+    {
+        return Err(bad(format!("overlay: '{}' isn't an absolute path", overlay)));
+    }
     let cmd = Cmd::Mount {
         drive: letter,
         path: b.path,
@@ -1272,6 +1299,7 @@ async fn mount(State(s): State<AppState>, Path(letter): Path<String>, body: Byte
         label: b.label,
         read_only: b.read_only,
         images: b.images,
+        overlay: b.overlay,
     };
     s.call_files(cmd, "mount", Kind::DriveMounted).await
 }
@@ -1297,22 +1325,27 @@ struct StateBody {
     /// mounted from these host folders instead of the ones it records.
     #[serde(default)]
     folders: Map<String, Value>,
+    /// A load only: drives of the state, by letter, whose overlays go in
+    /// these host folders (savestate/overlays.rs).
+    #[serde(default)]
+    overlays: Map<String, Value>,
 }
 
-/// A load's `folders`: each drive letter's number and its absolute host folder.
-fn state_folders(folders: Map<String, Value>) -> Result<Vec<(u8, String)>, ApiError> {
+/// A load's `folders` or `overlays` (`field`): each drive letter's number
+/// and its absolute host folder.
+fn state_folders(field: &str, folders: Map<String, Value>) -> Result<Vec<(u8, String)>, ApiError> {
     let mut out: Vec<(u8, String)> = Vec::new();
     for (letter, folder) in folders {
         let Some(drive) = crate::mount::parse_drive_letter(&letter) else {
-            return Err(bad(format!("folders: '{}' isn't a drive letter", letter)));
+            return Err(bad(format!("{}: '{}' isn't a drive letter", field, letter)));
         };
         // "C" and "c" would name one drive twice.
         if out.iter().any(|(d, _)| *d == drive) {
-            return Err(bad(format!("folders: drive {} is named twice", letter.to_ascii_uppercase())));
+            return Err(bad(format!("{}: drive {} is named twice", field, letter.to_ascii_uppercase())));
         }
-        let folder = folder.as_str().ok_or_else(|| bad(format!("folders.{}: a host folder's path", letter)))?;
+        let folder = folder.as_str().ok_or_else(|| bad(format!("{}.{}: a host folder's path", field, letter)))?;
         if !std::path::Path::new(folder).is_absolute() {
-            return Err(bad(format!("folders.{}: '{}' isn't an absolute path", letter, folder)));
+            return Err(bad(format!("{}.{}: '{}' isn't an absolute path", field, letter, folder)));
         }
         out.push((drive, folder.to_string()));
     }
@@ -1324,6 +1357,7 @@ async fn state_file(State(s): State<AppState>, Path(action): Path<String>, body:
     let (path, strict_match, check_files) = (b.path, b.strict_match, b.check_files);
     match action.as_str() {
         "save" if !b.folders.is_empty() => Err(bad("folders is for a load: a save records the folders as they are")),
+        "save" if !b.overlays.is_empty() => Err(bad("overlays is for a load: a save copies the overlays beside the state")),
         "save" => {
             let cmd = Cmd::SaveState {
                 path,
@@ -1333,12 +1367,14 @@ async fn state_file(State(s): State<AppState>, Path(action): Path<String>, body:
             s.call_files(cmd, "save", Kind::StateSaved).await
         }
         "load" => {
-            let folders = state_folders(b.folders)?;
+            let folders = state_folders("folders", b.folders)?;
+            let overlays = state_folders("overlays", b.overlays)?;
             let cmd = Cmd::LoadState {
                 path,
                 strict_match,
                 check_files,
                 folders,
+                overlays,
             };
             s.call_files(cmd, "load", Kind::StateLoaded).await
         }
@@ -1388,6 +1424,10 @@ struct ControlBody {
     count: Option<u64>,
     until: Option<String>,
     until_ms: Option<u64>,
+    /// `resume`: pause once the queued wait with this label ends,
+    /// `after_ms` after the millisecond it was met in.
+    until_wait: Option<String>,
+    after_ms: Option<u64>,
     timeout_ms: Option<u64>,
     /// `run`: the command line, and whether to stop at the program's entry.
     command: Option<String>,
@@ -1411,7 +1451,19 @@ async fn control(State(s): State<AppState>, Path(action): Path<String>, body: By
     let (cmd, timeout) = match action.as_str() {
         "pause" => return s.call_json(Cmd::Pause, DEFAULT_TIMEOUT).await,
         "resume" | "continue" => {
-            return s.call_json(Cmd::Resume { until: b.until, until_ms: b.until_ms }, DEFAULT_TIMEOUT).await;
+            let until_ms = b.until_ms;
+            let cmd = match (b.until_wait, b.after_ms) {
+                (Some(_), _) if b.until.is_some() => {
+                    return Err(bad("until_wait doesn't go with until"));
+                }
+                (Some(label), after_ms) => {
+                    let after_ms = after_ms.unwrap_or(0);
+                    Cmd::ResumeToWait { label, after_ms, until_ms }
+                }
+                (None, Some(_)) => return Err(bad("after_ms needs until_wait")),
+                (None, None) => Cmd::Resume { until: b.until, until_ms },
+            };
+            return s.call_json(cmd, DEFAULT_TIMEOUT).await;
         }
         "reboot_shell" => return s.call_json(Cmd::RebootShell, DEFAULT_TIMEOUT).await,
         "reboot" => return s.call_json(Cmd::Reboot, DEFAULT_TIMEOUT).await,
@@ -1509,6 +1561,11 @@ async fn regs_get(State(s): State<AppState>) -> ApiResult {
 
 async fn fpu_get(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::GetFpu, DEFAULT_TIMEOUT).await
+}
+
+async fn fpu_put(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let write = super::overrides::FpuWrite::parse(&parse_body(&body)?).map_err(bad)?;
+    s.call_json(Cmd::SetFpu(write), DEFAULT_TIMEOUT).await
 }
 
 async fn regs_put(State(s): State<AppState>, body: Bytes) -> ApiResult {
@@ -1646,6 +1703,9 @@ async fn bp_list(State(s): State<AppState>) -> ApiResult {
 #[serde(deny_unknown_fields)]
 struct BpBody {
     addr: Option<String>,
+    /// With `addr`: the id of a booted Windows 9x's process the
+    /// breakpoint stops only (`addr@process`).
+    process: Option<String>,
     /// With `addr`: the breakpoint goes once it stops the machine.
     #[serde(default)]
     once: bool,
@@ -1677,8 +1737,12 @@ fn exception_mask(v: &Value) -> Result<u32, ApiError> {
 async fn bp_add(State(s): State<AppState>, body: Bytes) -> ApiResult {
     let b: BpBody = from_value(parse_body(&body)?)?;
     if b.exception.is_some() || b.mode_switch.is_some() || b.program_start.is_some() || b.program_exit.is_some() {
-        if b.once {
-            return Err(bad("once goes with an address breakpoint, not with exception, mode_switch, program_start or program_exit"));
+        if b.once || b.process.is_some() {
+            let field = if b.once { "once" } else { "process" };
+            return Err(bad(format!(
+                "{} goes with an address breakpoint, not with exception, mode_switch, program_start or program_exit",
+                field
+            )));
         }
         let mask = b.exception.as_ref().map(exception_mask).transpose()?;
         let (exceptions, clear_exceptions) = if b.enabled == Some(false) { (None, mask) } else { (mask, None) };
@@ -1692,12 +1756,201 @@ async fn bp_add(State(s): State<AppState>, body: Bytes) -> ApiResult {
         return s.call_json(cmd, DEFAULT_TIMEOUT).await;
     }
     let addr = b.addr.ok_or_else(|| bad("missing 'addr' (or 'exception', 'mode_switch', 'program_start', 'program_exit')"))?;
+    let addr = with_process(addr, b.process)?;
     s.call_json(Cmd::AddBreakpoint { addr, once: b.once }, DEFAULT_TIMEOUT).await
+}
+
+/// `addr@process` for a breakpoint of a Windows 9x process given its
+/// id apart.
+fn with_process(addr: String, process: Option<String>) -> Result<String, ApiError> {
+    match process {
+        Some(_) if addr.contains('@') => Err(bad("the address names its process with @ already")),
+        Some(p) => Ok(format!("{}@{}", addr, p)),
+        None => Ok(addr),
+    }
 }
 
 async fn bp_remove(State(s): State<AppState>, Query(q): Query<BpBody>, body: Bytes) -> ApiResult {
     let b: BpBody = from_value(parse_body(&body)?)?;
-    s.call_json(Cmd::RemoveBreakpoint(q.addr.or(b.addr)), DEFAULT_TIMEOUT).await
+    // Without an address the request removes every breakpoint, so a
+    // process given alone is refused rather than read as "all".
+    let addr = match (q.addr.or(b.addr), q.process.or(b.process)) {
+        (None, Some(_)) => return Err(bad("process goes with addr")),
+        (addr, process) => addr.map(|a| with_process(a, process)).transpose()?,
+    };
+    s.call_json(Cmd::RemoveBreakpoint(addr), DEFAULT_TIMEOUT).await
+}
+
+async fn ov_list(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::ListOverrides, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OverrideBody {
+    addr: Option<String>,
+    /// near (the default), far or none.
+    ret: Option<String>,
+    /// Bytes of arguments the function pops on return.
+    pop: Option<u32>,
+    /// Hex bytes the entry must hold for the override to fire.
+    code: Option<String>,
+    name: Option<String>,
+}
+
+async fn ov_add(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: OverrideBody = from_value(parse_body(&body)?)?;
+    let addr = b.addr.ok_or_else(|| bad("missing 'addr'"))?;
+    let ret = super::overrides::Ret::parse(b.ret.as_deref().unwrap_or("near")).map_err(bad)?;
+    let code = b.code.as_deref().map(hex_data).transpose()?.filter(|c| !c.is_empty());
+    let cmd = Cmd::AddOverride { addr, ret, pop: b.pop.unwrap_or(0), code, name: b.name };
+    s.call_json(cmd, DEFAULT_TIMEOUT).await
+}
+
+async fn ov_remove(
+    State(s): State<AppState>,
+    Query(q): Query<OverrideBody>,
+    body: Bytes,
+) -> ApiResult {
+    let b: OverrideBody = from_value(parse_body(&body)?)?;
+    s.call_json(Cmd::RemoveOverride(q.addr.or(b.addr)), DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OverrideWrite {
+    addr: String,
+    hex: Option<String>,
+    base64: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompleteBody {
+    /// Run the guest's own code instead.
+    #[serde(default)]
+    original: bool,
+    #[serde(default)]
+    memory: Vec<OverrideWrite>,
+    #[serde(default)]
+    registers: Map<String, Value>,
+    fpu: Option<Value>,
+    ret: Option<String>,
+    pop: Option<u32>,
+    #[serde(default)]
+    charge: u64,
+    resume: Option<bool>,
+    /// Wait for the stop that ends the resumed run, as `step` does.
+    #[serde(default)]
+    wait: bool,
+    timeout_ms: Option<u64>,
+}
+
+async fn ov_complete(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: CompleteBody = from_value(parse_body(&body)?)?;
+    let resume = b.resume.unwrap_or(true);
+    let effects = !b.memory.is_empty()
+        || !b.registers.is_empty()
+        || b.fpu.is_some()
+        || b.ret.is_some()
+        || b.pop.is_some()
+        || b.charge != 0;
+    if b.original && (effects || !resume) {
+        return Err(bad(
+            "original runs the guest's code: it takes no memory, registers, fpu, ret, pop, \
+             charge or resume",
+        ));
+    }
+    if b.wait && !resume {
+        return Err(bad("wait needs the machine to resume"));
+    }
+    let mut memory = Vec::new();
+    for w in b.memory {
+        let data = match (w.hex, w.base64) {
+            (Some(h), None) => hex_data(&h)?,
+            (None, Some(b64)) => base64::engine::general_purpose::STANDARD
+                .decode(b64.trim())
+                .map_err(|e| bad(format!("invalid base64: {}", e)))?,
+            _ => {
+                let error = format!("memory {}: provide exactly one of 'hex' or 'base64'", w.addr);
+                return Err(bad(error));
+            }
+        };
+        memory.push((w.addr, data));
+    }
+    let fpu = b
+        .fpu
+        .as_ref()
+        .map(super::overrides::FpuWrite::parse)
+        .transpose()
+        .map_err(|e| bad(format!("fpu: {e}")))?;
+    let ret = b.ret.as_deref().map(super::overrides::Ret::parse).transpose().map_err(bad)?;
+    let complete = super::overrides::Complete {
+        original: b.original,
+        memory,
+        registers: b.registers,
+        fpu,
+        ret,
+        pop: b.pop,
+        charge: b.charge,
+        resume,
+    };
+    let (reply, meta) = s.call(Cmd::CompleteOverride(complete), DEFAULT_TIMEOUT).await?;
+    let Reply::Json(v) = reply else { return Err(unexpected()) };
+    match meta.op {
+        Some(op) if b.wait => {
+            let timeout = b.timeout_ms.map_or(DEFAULT_TIMEOUT, Duration::from_millis);
+            finish_op(&s, op, meta.seq, timeout).await
+        }
+        _ => Ok(json_response(StatusCode::OK, v, &meta)),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CallBody {
+    addr: String,
+    #[serde(default)]
+    far: bool,
+    #[serde(default)]
+    args: Vec<Value>,
+    #[serde(default)]
+    registers: Map<String, Value>,
+    bits: Option<u32>,
+    /// false: answer at once (202) with the operation.
+    wait: Option<bool>,
+    timeout_ms: Option<u64>,
+}
+
+async fn ov_call(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: CallBody = from_value(parse_body(&body)?)?;
+    let args = b
+        .args
+        .iter()
+        .map(|v| match v {
+            Value::Number(n) => n
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or_else(|| bad("args: 32-bit unsigned numbers")),
+            Value::String(h) => super::parse_hex(h).map_err(bad),
+            _ => Err(bad("args: numbers or hex strings")),
+        })
+        .collect::<Result<Vec<u32>, ApiError>>()?;
+    let call = super::overrides::Call {
+        addr: b.addr,
+        far: b.far,
+        args,
+        registers: b.registers,
+        bits: b.bits,
+    };
+    let (Reply::Json(_), meta) = s.call(Cmd::Call(call), DEFAULT_TIMEOUT).await? else {
+        return Err(unexpected());
+    };
+    let op = meta.op.ok_or_else(unexpected)?;
+    if b.wait == Some(false) {
+        return Ok(json_response(StatusCode::ACCEPTED, json!({"ok": true}), &meta));
+    }
+    finish_op(&s, op, meta.seq, b.timeout_ms.map_or(DEFAULT_TIMEOUT, Duration::from_millis)).await
 }
 
 async fn wp_list(State(s): State<AppState>) -> ApiResult {
@@ -1816,12 +2069,116 @@ struct ToadForceCaptureBody {
     flips: Option<u32>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DumpBody {
+    /// The folder to write in; made if it isn't there.
+    dir: String,
+    /// The files' name, without the extension ("dump" when left out).
+    name: Option<String>,
+    /// Linear ranges to keep, "START-END" in hex.
+    #[serde(default)]
+    ranges: Vec<String>,
+}
+
+/// Write the running address space and the registers to files.
+async fn mem_dump(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: DumpBody = from_value(parse_body(&body)?)?;
+    if b.dir.is_empty() {
+        return Err(bad("a dir is needed"));
+    }
+    let name = b.name.unwrap_or_else(|| "dump".into());
+    let cmd = Cmd::DumpMemory { dir: b.dir, name, ranges: b.ranges };
+    s.call_json(cmd, s.shared.file_timeout).await
+}
+
+/// An entry to capture: its address, or the address and its own limit.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CaptureEntry {
+    Addr(String),
+    Limited {
+        addr: String,
+        max: u32,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CaptureBody {
+    dir: String,
+    entries: Vec<CaptureEntry>,
+    /// Only where CR3 is this (hex).
+    cr3: Option<String>,
+    max_per_entry: Option<u32>,
+    /// At most `u32::MAX`, the largest number a record can carry.
+    max_total: Option<u32>,
+    stack_bytes: Option<u32>,
+    #[serde(default)]
+    ranges: Vec<String>,
+}
+
+/// The most bytes of stack a capture copies.
+const MAX_STACK_BYTES: u32 = 64 * 1024;
+
+async fn capture_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: CaptureBody = from_value(parse_body(&body)?)?;
+    let stack_bytes = b.stack_bytes.unwrap_or(256);
+    if stack_bytes > MAX_STACK_BYTES {
+        return Err(bad(format!("stack_bytes: at most {MAX_STACK_BYTES}")));
+    }
+    let entries = b
+        .entries
+        .into_iter()
+        .map(|e| match e {
+            CaptureEntry::Addr(addr) => (addr, None),
+            CaptureEntry::Limited { addr, max } => (addr, Some(max)),
+        })
+        .collect();
+    let plan = super::CapturePlan {
+        dir: b.dir,
+        entries,
+        cr3: b.cr3,
+        max_per_entry: b.max_per_entry.unwrap_or(1000),
+        max_total: b.max_total.map_or(1_000_000, u64::from),
+        stack_bytes,
+        ranges: b.ranges,
+    };
+    s.call_json(Cmd::CaptureArm(plan), s.shared.file_timeout).await
+}
+
+async fn capture_get(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::CaptureStatus, DEFAULT_TIMEOUT).await
+}
+
+async fn capture_delete(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::CaptureDisarm, DEFAULT_TIMEOUT).await
+}
+
 async fn toadforce_capture(State(s): State<AppState>, body: Bytes) -> ApiResult {
     let b: ToadForceCaptureBody = from_value(parse_body(&body)?)?;
     let cmd = Cmd::ToadForceCapture {
         path: b.path,
         flips: b.flips.unwrap_or(1),
     };
+    s.call_json(cmd, DEFAULT_TIMEOUT).await
+}
+
+async fn win9x(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::Win9x, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Win9xResolveQuery {
+    /// A linear address (`lin:` or `SEL:OFF`), or `MODULE+OFFSET`.
+    addr: String,
+    /// The process's id; the current process when left out.
+    process: Option<String>,
+}
+
+async fn win9x_resolve(State(s): State<AppState>, Query(q): Query<Win9xResolveQuery>) -> ApiResult {
+    let cmd = Cmd::Win9xResolve { addr: q.addr, process: q.process };
     s.call_json(cmd, DEFAULT_TIMEOUT).await
 }
 
@@ -2276,10 +2633,11 @@ REQUESTS AND THE JOURNAL
   Entry types: started, resumed, paused, program_started, program_exited,
   op_failed, input_queued, input_delivered, input_cleared, memory_written,
   registers_written, breakpoint_set, breakpoint_removed, watchpoint_set,
-  watchpoint_removed, break_on, drive_mounted, drive_unmounted,
+  watchpoint_removed, override_set, override_removed, override_completed,
+  break_on, drive_mounted, drive_unmounted,
   images_swapped, shared_synced, state_saved, state_loaded, debugger_reset,
-  speed_changed, fps_cap_changed, settings_window, host_input, shutdown
-  (always last).
+  speed_changed, fps_cap_changed, settings_window, host_input, wait_met,
+  shutdown (always last).
 
 STATUS / SCREEN
   GET  /api/status                         emulator state, CS:IP, video mode, trace fill, fps, speed,
@@ -2324,6 +2682,9 @@ STATUS / SCREEN
                                            mono (MDA/Hercules attributes), and the cursor
                                            of the active display page
                                            (features has "screen_attrs")
+  GET  /api/frame/hash                     the picture's hash, as wait_frame compares it:
+                                           SHA-256 of the unscaled picture without cursors,
+                                           blinking text shown; with width, height, mode
   GET  /api/log[?since_ms=&limit=&grep=&format=text]   emulator log lines, each with its
                                            number n, the journal's last entry "at", and the
                                            request that wrote it ("cause"); the
@@ -2359,6 +2720,13 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
   POST /api/input/batch  [{"type":"type","text":"cd games\n"},{"type":"wait","ms":300},
                           {"type":"key","key":"f1"}]
                          A field an event doesn't have gets 400 and queues nothing.
+                         Waits for the machine, each with "timeout_ms" (60000) and "label":
+                         {"type":"wait_address","lin":"0001A2B0","code":"55 8B EC"}
+                         {"type":"wait_text","text":"Press any key","row":24}
+                         {"type":"wait_mode"}  {"type":"wait_frame","hash":"<24 hex>"}
+                         {"type":"wait_mode","width":800,"height":600}  (that size, or at once)
+                         {"type":"wait_poll","device":"keyboard|mouse"}
+                         A timeout fails the request: "error":"wait_timeout: ..."
   DELETE /api/input      clear pending queued input ("cancelled": the input operations)
 
 EXECUTION CONTROL
@@ -2369,6 +2737,11 @@ EXECUTION CONTROL
   POST /api/control/resume   {"until":"1234:0100"}   (optional temporary breakpoint)
                              {"until_ms":5000}       with --deterministic: pause when
                                                      emulated time reaches 5000 ms
+                             {"until_wait":"title","after_ms":500}
+                                                     with --deterministic: pause 500 ms
+                                                     after the queued wait labelled
+                                                     "title" is met (reason "wait"),
+                                                     or as it times out
   POST /api/control/step     {"count":1}             returns registers after stepping
   POST /api/control/step_over                        step, but run a CALL, INT, LOOP or
                                                      REP string instruction to the next one
@@ -2398,6 +2771,11 @@ EXECUTION CONTROL
   GET  /api/registers        PUT /api/registers {"ax":"1234","flags":"0202"}
   GET  /api/registers/fpu    the x87 words and ST(0)-ST(7), MM0-MM7 with MMX,
                              XMM0-XMM7 and MXCSR with SSE
+  PUT  /api/registers/fpu {"push":[1.5]}   change the x87 FPU, in this order:
+                             "control", "status" (with TOP), "tag", "top",
+                             "pop":N, "push":[v,...] (the last is ST(0)),
+                             "st":{"1":v}; v is 20 hex digits (80 bits) or a
+                             JSON number (a double)
   GET  /api/memory?addr=DS:SI&len=256[&format=hex|json|base64|raw]
                              hex (the default): a text dump; raw: the bytes;
                              json: {"addr","len","hex":"41 1F"}; base64:
@@ -2412,6 +2790,22 @@ EXECUTION CONTROL
                              whole or not at all (400 when a byte is on an unmapped
                              page); a page in the built-in Windows's page file is
                              read and written there and stays there ("page_file")
+  POST /api/memory/dump {"dir":"D:/work","name":"dump","ranges":["400000-4FFFFF"]}
+                             write every page the running address space maps
+                             (the page tables, or flat memory with paging off)
+                             to dir/name.bin, and its ranges and the registers
+                             to dir/name.json; ranges keeps only the pages that
+                             overlap them. Replies with the files and their size
+  GET/POST/DELETE /api/capture  entry capture: POST {"dir":"D:/cap","entries":
+                             ["401000",{"addr":"402000","max":5}],"cr3":"1234000",
+                             "max_per_entry":1000,"max_total":1000000,
+                             "stack_bytes":256,"ranges":[...]} writes a dump
+                             (base.json, base.bin) and records each entry it
+                             reaches to captures.bin, without stopping: the
+                             registers, the stack and the memory written since
+                             the last. GET: armed, captures, bytes, stopped.
+                             DELETE ends it and writes capture.json. Paused only
+                             in deterministic mode (409)
   GET  /api/disasm?addr=CS:IP&count=20[&format=json]   json: "lines" and "rows"
                                            ({label, phys, bytes, asm, len, current, breakpoint})
                   a lin: or phys: address decodes as the running code does (32-bit
@@ -2428,6 +2822,31 @@ EXECUTION CONTROL
                   Both are kept by physical address ("1F2A0"), and on a page of a Win32
                   program's own memory, which its page file moves, by linear address
                   in that address space ("lin:00A30100")
+                  {"addr":"lin:00401000","process":"FFFEE7A7"} or "lin:00401000@FFFEE7A7":
+                  a breakpoint in a booted Windows 9x's process (see /api/win9x), kept
+                  by linear address, that stops only while that process is current;
+                  the address can be MODULE+OFFSET ("NOTEPAD.EXE+10CC")
+  GET/POST/DELETE /api/overrides   {"addr":"1234:0100","ret":"near","pop":4,
+                  "code":"55 8B EC","name":"rand"}: stop at that entry, before its
+                  instruction, with reason "override" ({"override":{addr,name,ret,
+                  pop,depth},"clock"}) for a client to run the function; "code" arms
+                  it only while the entry holds those bytes. Kept as breakpoints are
+  POST /api/overrides/complete {"memory":[{"addr":"DS:0100","hex":"01 02"}],
+                  "registers":{"ax":"1234"},"fpu":{...},"charge":N}  apply the
+                  function's effect: the writes, the registers (segments loaded as
+                  MOV loads them), the FPU (as PUT /api/registers/fpu), then the
+                  return ("ret"/"pop" override the override's; "ret":"none" pops
+                  nothing and takes CS:EIP from "registers"); "charge" lets N clock
+                  counts pass. All or nothing (400). Resumes ("resume":false stays
+                  paused at the return); "wait":true waits for the next stop.
+                  {"original":true} runs the guest's code instead
+  POST /api/overrides/call {"addr":"CS:2345","args":[1,"FF"],"far":false,
+                  "registers":{...},"bits":16}  from a stop: push the args (the first
+                  next to the return address) and a return to CS:EIP, run the
+                  function, and stop when it returns there with the stack above
+                  it ("call_return", {"call":{id,depth}}; ESP is put back as before
+                  the call). Waits like step; a stop before the return (an override
+                  inside, a breakpoint) answers first. Calls nest.
   GET  /api/ivt              interrupt vector table (real mode)
   Addresses: SEG:OFF (in protected mode SEL:OFF32 through the GDT/LDT; register
   names like CS:EIP, DS:ESI), lin:ADDR (through the page tables), phys:ADDR or ADDR.
@@ -2471,6 +2890,16 @@ BUILT-IN WINDOWS
                              ?keyed=true makes what its source blit key matches
                              transparent
 
+BOOTED WINDOWS 95 AND 98
+  GET  /api/win9x            a booted Windows 95 or 98's processes, read from KERNEL32's
+                             structures: id, pdb, name, path, Win16 task, memory context,
+                             parent, threads, whether it is current, and its modules
+                             (name, path, base, size, entry); "found":false and "error"
+                             when no Windows 9x is found (yet)
+  GET  /api/win9x/resolve?addr=lin:00401234[&process=ID]
+                             the module of the process (the current one by default)
+                             that holds the address, and the offset in it
+
 MEMORY HEATMAP
   GET  /api/heat             the address ranges written in about the last second, while
                              a /ws/heat stream is open ("active")
@@ -2495,6 +2924,8 @@ DRIVES
                    .bin); an image's type is found from the image unless
                    given.
                    "images":["disk2.img",...] adds images to step through.
+                   "overlay":"/abs/up" leaves the folder or image as it
+                   is: the drive's changes go to /abs/up (-overlay DIR).
                    Replacing closes that drive's open files; with no options
                    a remount keeps the drive's type and label.
   POST   /api/drive/swap                           next image in every drive
@@ -2529,7 +2960,7 @@ SAVE STATES
                    is refused (409, "differences", nothing loaded) unless
                    the state's hardware settings, media and deterministic
                    start time match this machine's. It clears breakpoints,
-                   watchpoints, break_on stops, run-to targets, queued
+                   watchpoints, overrides, break_on stops, run-to targets, queued
                    input, held keys and an until_ms, cancels the
                    operations under way (409 to their waits), stays
                    paused, and lists what it cleared in "debugger_reset".
@@ -2554,6 +2985,16 @@ SAVE STATES
                    in /abs/copy too, and the load leaves C: mounted from
                    it. 400 for a drive the state hasn't as a folder,
                    a path that isn't a folder, or a drive named twice.
+                   A save copies each folder drive's overlay folder
+                   beside the state (a.C.overlay for a.state): copy them
+                   together. A load puts the copy in a new folder of its
+                   own run, never in the folder the state records, or
+                   with "overlays":{"C":"/abs/up"} in /abs/up, which is
+                   made if it isn't there and must be empty or hold the
+                   same files. "overlays" in the reply says where each
+                   went. 400 for a copy that is gone or changed since the
+                   save, or a folder that holds other files. With a state
+                   that has no copy, "overlays" takes /abs/up as it is.
 
 SPEED
   POST   /api/speed {"cycles":"auto"}   the CPU speed, as `cycles` takes it

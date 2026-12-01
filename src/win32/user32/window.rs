@@ -2166,12 +2166,22 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 let was_covered = if was_visible && restacked {
                     super::paint::covered(state, hwnd)
                 } else {
-                    Region::new()
+                    super::paint::Cover {
+                        any: Region::new(),
+                        opaque: Region::new(),
+                    }
+                };
+                // The transparent siblings above it, which paint over it
+                // again if it goes under others (`paint::restacked`).
+                let above_before = if restacked {
+                    super::paint::transparent_above(state, hwnd)
+                } else {
+                    Vec::new()
                 };
                 // The same for its owners and the windows they own, which
                 // may move with it, leaving out what it covers: its own
                 // move paints that.
-                let group_covered: Vec<(u32, Region)> = if restacked {
+                let group_covered: Vec<(u32, super::paint::Cover)> = if restacked {
                     owner_group(state, hwnd)
                         .into_iter()
                         .filter(|&h| h != hwnd && state.is_visible(h))
@@ -2184,11 +2194,14 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // What they show: when they go down with it (HWND_BOTTOM
                 // takes its owned windows along), the windows that come
                 // above them show the part they cover then.
-                let group_shown: Vec<(u32, Region)> = if restacked {
+                let group_shown: Vec<(u32, Region, Vec<u32>)> = if restacked {
                     owner_group(state, hwnd)
                         .into_iter()
                         .filter(|&h| h != hwnd && state.is_visible(h))
-                        .map(|h| (h, super::paint::shown_region(state, h)))
+                        .map(|h| {
+                            let shown = super::paint::shown_region(state, h);
+                            (h, shown, super::paint::transparent_above(state, h))
+                        })
                         .collect()
                 } else {
                     Vec::new()
@@ -2255,14 +2268,24 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 {
                     super::paint::raised(cpu, hwnd, &was_covered);
                 }
+                // Restacked in place, the transparent windows it went
+                // under paint over it; `paint::moved` saw to a move or a
+                // show.
+                if was_visible
+                    && now_visible
+                    && restacked
+                    && user(cpu).screen_rect(hwnd) == old_screen
+                {
+                    super::paint::restacked(cpu, hwnd, &above_before);
+                }
                 for (h, before) in group_covered {
                     if user(cpu).is_visible(h) {
                         super::paint::raised_but(cpu, h, &before, hwnd);
                     }
                 }
-                for (h, before) in group_shown {
+                for (h, before, above_before) in group_shown {
                     if user(cpu).is_visible(h) {
-                        super::paint::lowered(cpu, h, &before);
+                        super::paint::lowered(cpu, h, &before, &above_before);
                     }
                 }
                 if flags & SWP_HIDEWINDOW != 0 {
@@ -3065,6 +3088,11 @@ pub fn set_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GetWindowTextLengthA(hwnd): WM_GETTEXTLENGTH.
 pub fn get_window_text_length(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hwnd = args[0];
+    // As in GetWindowTextA: the window can be gone by the time the reply
+    // comes, and the reply has to be taken all the same.
+    if super::message::waiting_for_reply(cpu) {
+        return send_message_now(cpu, hwnd, WM_GETTEXTLENGTH, 0, 0);
+    }
     let Some(w) = get(cpu, hwnd).cloned() else {
         return Some(0);
     };

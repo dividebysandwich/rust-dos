@@ -1,0 +1,21 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Redguard/REDGUARD.EXE": "bf4032331eb2d200a3fb5d98a3960892",
+   "Program Files/Redguard/RGFX.EXE": "b710f686cbad5717dcc606da31cfd7c5"
+  },
+  "disc": {
+   ".": "9a61162bd50f1164fd198e14425958c4",
+   "disc2-t1.bin": "9b8dcf821f59cdba2702f12f58deb92b",
+   "disc2-t2.bin": "539048d97e7670b25868be9253972097",
+   "disc2-t3.bin": "76450e7fdc718eeee29c7b8b4bb03036",
+   "disc2-t4.bin": "2ef78cf2948f87ec4303f1c1d0f2a261",
+   "disc2-t5.bin": "5a6d0b711c092f500f45564fec2f0d65",
+   "disc2-t6.bin": "8cbd7eba5dffb6226a8f24680d230ab7",
+   "disc2-t7.bin": "8d3858bbcb94d2ec27228f2f5ff0e555"
+  }
+ },
+ "glide": {
+  "GLIDE2X.OVL": "b7eabf8fe7978a55e45e9130885b4da5"
+ }
+}

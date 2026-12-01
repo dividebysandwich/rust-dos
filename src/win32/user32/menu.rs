@@ -2511,6 +2511,7 @@ fn exec_focused(cpu: &mut Cpu, tr: &mut Track, lv: usize) -> i64 {
             time,
             x,
             y,
+            ..Msg::default()
         };
         super::message::post(cpu, tid, msg);
     }

@@ -1,0 +1,276 @@
+# Target directories that several worktrees use
+
+The reasons for the rules about target directories and `-j`, a tool
+that hands out reusable target directories, a tool that makes two of
+the checks on cargo's output, and the check to make before a build
+starts beside others. The other rules are in [AGENTS.md](../AGENTS.md),
+"Several agents on one machine". Apart from the check before a build
+starts, this page adds no rule and replaces none.
+
+## Separate and reused directories
+
+Builds that share a target directory wait for each other ("Blocking
+waiting for file lock"), and each one overwrites the binaries the one
+before it built.
+
+A reused directory keeps the compiled dependencies, so a build of
+another worktree, after AGENTS.md's touch, compiles only the workspace's
+crates again. A compiler cache such as sccache doesn't do this across
+directories: its cache keys include the target directory's path, so a
+new directory gets no hits.
+
+## Target slots
+
+`tools/cargo-slot.sh` keeps a fixed set of reused target directories
+(slots) and gives each to one task at a time:
+
+```sh
+dir=$(sh tools/cargo-slot.sh claim issue-123)   # prints the slot
+CARGO_TARGET_DIR=$dir cargo build -v
+sh tools/cargo-slot.sh release "$dir" issue-123
+sh tools/cargo-slot.sh list
+```
+
+A claim takes a fast slot (SSD) that exists, else creates the next one
+while its drive has 20 GB free, else takes a slow slot (HDD). The claim
+is a directory next to the slot, made with `mkdir`, with the task's
+name and the claim time in it, so a task's name has no spaces.
+`release` removes it and keeps the slot's files, and exits with 1 when
+the path has no claim. With the task's name, it removes the claim only
+while that task holds it. `list` shows each slot, who holds it, since
+when, and when it was last written.
+
+A task that ends without `release` keeps its slot. Such claims once
+held every fast slot for one to three days, and new builds went to the
+slow drive. So when no fast slot is free, a claim first takes over the
+fast slot with the oldest claim among those whose claim and last write
+are both older than 8 hours. The last write is the newest modification
+time in the slot and two levels below it (the profile directories and
+their `deps` and `.fingerprint`), which every build changes, so a task
+that builds now and then keeps its slot. The takeover goes in the
+slot's owner file and in a log. A task that comes back to a slot taken
+from it finds another worktree's crates there, which the touch and the
+checks below catch when it runs cargo again. They don't catch a
+program it built earlier and runs straight from the slot, since the
+new holder's builds overwrite it, so a task that runs a program for
+hours without building copies it out of the slot first.
+
+The defaults are this machine's: `C:/cargo-targets/rust-dos-slot1` to
+`slot6` fast, `D:/cargo-targets/rust-dos-slot4` to `slot6` slow, and the
+log in `D:/cargo-targets/cargo-slot.log`. Another machine sets them in
+`CARGO_SLOT_FAST` and `CARGO_SLOT_SLOW` (paths separated by spaces) and
+`CARGO_SLOT_LOG`. `CARGO_SLOT_STALE_HOURS` and `CARGO_SLOT_MIN_FREE_GB`
+change the two limits. The script needs GNU `find`, `date` and `df`,
+which Git Bash and Linux have. `bash tools/cargo-slot-test.sh` tests it
+in slots of its own.
+
+## Why the files are touched
+
+Cargo judges the workspace's crates by their files' modification times.
+In a target directory that another checkout used last, a worktree's
+files can be older than that build. Cargo then uses the other checkout's
+crates and exits with 0 (#818).
+
+Every file is touched because the crates left alone could be a third
+checkout's. `git status` comes before the build because it can update
+git's index, which `build.rs` watches. A touch between a build and the
+runs of its tests makes cargo compile the tests again.
+
+## Checking cargo's output
+
+A package's `Compiling` or `Checking` line can be for a build script or a
+test program alone. That's why each part that the result rests on needs
+its own `Running` line too.
+
+`tools/build_origin.py` makes AGENTS.md's two checks on saved `-v`
+output. It needs Python 3.11, and only reads the logs and the worktree's
+manifests. Keep each command's output in a log of its own, and name
+every part that the result rests on:
+
+```sh
+python -I tools/build_origin.py --worktree C:/src/rust-dos-fix \
+  --target-dir C:/targets/slot1 --part rust_dos:src/lib.rs \
+  --part rust_dos:src/main.rs --part video:tests/video/main.rs:test \
+  build.log
+```
+
+- `:test` is for a part that's built as a test (`--test`). The paths are
+  full ones, as cargo prints them (`C:/...` and not `/c/...` in Git Bash).
+- The result is the last log's. For a later command, give the logs before
+  it first, in order, from the first one after the touch. Parts and
+  `Fresh` packages count only if the last log's own rustc commands make
+  them or link their libraries, so a log with only `Fresh` packages
+  fails. That applies to the last log. An earlier log, other than the
+  first, can have only `Fresh` packages. No rustc command links a
+  program or a build script, so those count only in the log of the
+  command that made them. Check that log instead, and its test runs by
+  hand.
+- Use the log of a command that only builds, such as
+  `cargo test --no-run -v`. A line that starts with `error:` or
+  `error[` fails, also the one that cargo prints after a failed test. So
+  does a test's output if it looks like cargo's lines about packages.
+  Doc tests' `rustdoc` commands are skipped and aren't a part.
+- It exits with 0 when both checks pass, with 1 when one fails or a line
+  is unclear, and with 2 when it can't read an argument, a log or a
+  manifest. On Windows, outside Git Bash, cargo uses Windows quoting,
+  and an apostrophe in a path can make a command unclear. Nothing turns
+  a failed check into a pass.
+
+**A pass means only that the logs meet the two checks for the named
+parts.** The rest of AGENTS.md's rules still apply. It can't show:
+
+- that every file was touched, or that `git status` ran before the build
+- that the logs are complete and in order, or that no other checkout used
+  the target directory since the touch. A cut that takes out a whole line
+  can leave no sign.
+- which files rustc or a build script read. In one test in #818, a crate
+  had the right `Compiling` line but another checkout's files in it.
+- which worktree made a library, when two give it the same path. Cargo's
+  `.d` files and rustc's other arguments aren't checked.
+- that every part was named, that the options are right, that cargo
+  exited with 0, or that a program on disk is the one in the log
+- builds of `libretro/` or `web/`, which aren't in the root's workspace
+
+`tools/test_build_origin.py` tests it on made-up logs.
+
+## Sharing the processors
+
+Cargo starts as many jobs as there are processors, and every agent's
+build does. rustc's memory grows with its jobs. Past AGENTS.md's limits
+the machine thrashes, and on Windows rustc and the linker can run out of
+memory (`os error 1455`, the paging file is too small). A build keeps
+the jobs it started with when other builds start after it, so only one
+that runs where no other agent works takes no `-j`.
+
+A fixed `-j 2` for every build leaves a build that runs alone with two
+of the processors for the rust-dos crate, which is most of what a build
+in a reused target directory compiles. The jobs also limit how many
+threads rustc uses to make a crate's code, so `-j 1` leaves most of the
+processors idle even when only one crate compiles.
+
+Tests without `--release` use the `test` profile. It optimizes less and,
+unlike release, keeps debug assertions and overflow checks on. The two
+profiles don't share compiled crates, so a task that needs both compiles
+them for each.
+
+## Starting a build beside others
+
+Make this check where builds take turns to save memory: a build starts
+only when a token or a coordinator gives it the turn.
+
+- A build is a cargo command that compiles, `cargo test`, `cargo nextest
+  run` and `cargo clippy` included, until it ends. A script that runs
+  several under one hold of the run lock is one build. It takes the turn
+  once, with the most jobs and the highest peak of its commands.
+- Its jobs are what cargo's `-j` sets. For `cargo nextest run` that is
+  `--build-jobs`: its own `-j` sets how many tests run at once. Without
+  either, and with no other number in cargo's configuration, a build has
+  as many jobs as there are logical processors.
+
+Plan for a build's peak, its link step included, to be about 6 GB for
+each of its first two jobs and 2 GB for each further one. Two jobs can
+compile the rust-dos crate at the same time (the library, and the
+library with its unit tests), and those take the most:
+
+| `-j` | Peak memory |
+|---|---|
+| 1 | 6 GB |
+| 2 | 12 GB |
+| 4 | 16 GB |
+| 8 | 24 GB |
+
+These are approximations, for debug and release builds alike. Where the
+peak of the same kind of build (command, profile and features) with the
+same number of jobs has been measured on your machine, use that, also
+when it is lower than the table's: a `-j 1` build measured at about
+5.3 GB on one machine plans for 5.3 GB there. The peak is the most
+memory (as defined below) its processes use together at one moment,
+measured while the machine has RAM to spare.
+
+The table doesn't cover release builds in `libretro/` and `web/`, which
+optimize the whole program at once (`lto = true`). Without a measured
+peak, such a build runs alone: it doesn't start beside another, and none
+starts beside it.
+
+The check needs these figures, all read at about the same time:
+
+| Figure | Windows performance counter | Linux |
+|---|---|---|
+| Memory a process uses | Process: `Working Set - Private` | `RssAnon` in `/proc/PID/status` |
+| Available RAM | Memory: `Available Bytes` | `MemAvailable` in `/proc/meminfo` |
+| Free commit | Memory: `Commit Limit` minus `Committed Bytes` | not needed |
+
+The first is the private memory that a process has in RAM. What was
+paged or swapped out doesn't count, since it can need RAM again. On
+another system, use figures that mean the same. If you can't read the
+available RAM or, on Windows, the free commit, don't start a build
+beside others.
+
+Other programs on the machine, such as an emulator or another project's
+tests, count only through the memory they use, which these figures
+already show: no program holds a build back by its name.
+
+1. **Take the turn.** Only the build that has the turn checks and
+   starts. Take the turn before the run lock, never while holding the
+   lock: the build that has the turn could be waiting for it. Keep the
+   turn until the build runs and its jobs and planned peak are recorded
+   where the next check will see them, then pass it on. A build that
+   still waits for the run lock doesn't run yet. Record a build that
+   starts alone too. For one that has to run alone, record `alone` in
+   place of its peak. A build's name in the run lock can be the record
+   (`--name NAME-j2-12GB` or `NAME-j2-alone`): `rust-dos-lock status`
+   shows it until the build ends.
+2. **Look for other builds.** Count those that `rust-dos-lock status`
+   lists, waiting ones included, and any others whose cargo is running.
+   If there are none, choose `-j` by AGENTS.md's rules and start the
+   build: the next steps are only for a build beside others. If you
+   don't know the jobs of one of them, or one of them or the new build
+   has to run alone, go to step 6.
+3. **Choose the jobs.** Follow AGENTS.md's rules on `-j`, and keep the
+   jobs of all the builds together within the number of logical
+   processors. If none are left, go to step 6. Give each build its own
+   target directory.
+4. **Add what the other builds can still take.** For each one, take its
+   peak minus the memory its cargo, compiler and linker processes use
+   now. If you can't tell how much it uses, count its whole peak. If it
+   uses more than its peak, go to step 7: the peak no longer shows how
+   much more it can take.
+5. **Add the new build's peak and a margin.** The margin is 4 GB, for
+   what everything else, such as emulators, may take on top of what it
+   uses now. Start the build only if there's room for this total:
+   - On Windows, the total without the margin is available as RAM, and
+     one and a half times the total with it is free as commit. Commit
+     isn't more RAM: it counts RAM and the page file together. Windows
+     can usually make room for the margin by moving idle programs to
+     the page file. Builds have to fit in RAM, because they get much
+     slower when their own memory is paged.
+   - On other systems, the total with the margin is available as RAM.
+6. **If the build can't start, use fewer jobs or wait.** If only memory
+   is short, use fewer jobs, even fewer than AGENTS.md's `-j 2`, and go
+   back to step 4 with the figures read again. If that isn't enough, or
+   something else stops the build, keep the turn until one of the other
+   builds ends, then go back to step 2. Don't count on memory before
+   it's free.
+7. **If a peak was too low, stop and raise the peaks.** It was too low
+   if a build uses more than its peak or runs out of memory (such as
+   `os error 1455` on Windows, or a compiler or linker that Linux
+   kills), or if the machine starts thrashing. Start no build beside
+   another until all the running ones have ended: if you have the turn,
+   keep it until then, and go back to step 2. From then on, plan for one
+   and a half times the peaks used so far, measured ones included, and
+   raise them again for each new problem. One problem raises them once,
+   however many checks see it. Record the raise and its problem with the
+   token or the coordinator, so that all later checks use it. A peak
+   measured after that replaces the raised one for its kind of build.
+
+For example, a running `-j 2` build that uses 5 GB can still take 7 GB.
+A second `-j 2` build needs 12 GB, 23 GB in all with the 4 GB margin. It
+can start on Windows with 19 GB of RAM available and 34.5 GB of commit
+free, and elsewhere with 23 GB of RAM available. If the first build has
+only just started, count its whole 12 GB: the second then needs 24 GB of
+RAM and 42 GB of commit on Windows, and 28 GB of RAM elsewhere. With
+`-j 1`, the second needs 18 GB and 33 GB, or 22 GB of RAM elsewhere.
+
+A build's memory grows after it starts, so the free memory alone doesn't
+show whether there's room for another. Two builds that check at the same
+moment would also count the same free memory.

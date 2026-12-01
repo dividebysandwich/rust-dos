@@ -15,6 +15,12 @@
 //! they never set in a new block: Project IGI's in-game menu draws its
 //! panel over the mission intros with an animation counter that is zero
 //! on Windows 98, and holds an earlier block's bytes without this.
+//!
+//! The pages themselves stay committed here, so a heap never gives back
+//! what its blocks once took. A block whose memory has to go back when
+//! it is freed, as a DirectDraw surface's pixels do, has a range of its
+//! own (`adopt`). That is the heap's choice here: which range of its
+//! heap Windows 98 has such a block in wasn't measured.
 
 use super::memory::{
     GRANULARITY, MEM_PRIVATE, Memory, PAGE, PAGE_READWRITE, PRIVATE, SHARED, SYSTEM,
@@ -41,6 +47,10 @@ const TAIL: u32 = 16;
 /// The W32 section's version that added the processes' system heaps: a
 /// state saved by an older rust-dos has none.
 pub const SYSTEM_HEAP_SAVED: u16 = 79;
+
+/// The W32 section's version that added the ranges of one block each
+/// (`Heap::adopt`): a heap of an older state has none.
+pub const ALONE_SAVED: u16 = 132;
 
 /// A process's system heap, once it has one (`Heap::create_shared`).
 pub type SystemHeap = crate::savestate::Since<SYSTEM_HEAP_SAVED, Option<Heap>>;
@@ -80,6 +90,11 @@ pub struct Heap {
     /// frees a few more every frame has every allocation walk past all
     /// of them. Not saved: a heap loaded from a state starts without.
     hints: Vec<(u32, usize)>,
+    /// The ranges that hold one block each, which starts its range, in
+    /// address order (`adopt`). They are apart from `segments`, so first
+    /// fit never puts another block in one, and the range goes back whole
+    /// when its block does. Their blocks are in `blocks` with the others.
+    alone: crate::savestate::Since<ALONE_SAVED, Vec<Segment>>,
 }
 
 /// The bytes a block of `size` takes, if that is a size at all.
@@ -148,6 +163,9 @@ impl Heap {
                 memory.unmap(bus, page);
             }
             memory.unreserve(segment.base);
+        }
+        for segment in self.alone.drain(..) {
+            memory.release_region(bus, segment.base);
         }
         self.blocks.clear();
         self.hints.clear();
@@ -300,9 +318,96 @@ impl Heap {
         self.find(at).is_some()
     }
 
+    /// The bytes a region has to have committed, from its start, for
+    /// `adopt` to take it for a block of `size` bytes: the block and its
+    /// `TAIL`.
+    pub fn alone_len(size: u32) -> Option<u32> {
+        extent(size)?.checked_add(TAIL)
+    }
+
+    /// Take the region that starts at `base`, committed for `alone_len`
+    /// bytes or more, as a range of the heap that holds one block of
+    /// `size` bytes at its start and never another. The block is the
+    /// heap's as any other is (`has`, `size`, the walk), with its `TAIL`
+    /// after it, but `free` and the resizes leave it alone: the one who
+    /// made the region takes the block back with `disown` and then
+    /// releases the region, so every page and address of it goes back at
+    /// once and none is given back while a block still uses the range.
+    /// A program can release the region itself, with VirtualFree or
+    /// through a thread's TLS array: both call `disown` for the region
+    /// they release, so no block is left without its memory.
+    /// False if there is no such region or a block is there already.
+    pub fn adopt(&mut self, memory: &Memory, base: u32, size: u32) -> bool {
+        let Some(len) = Self::alone_len(size) else {
+            return false;
+        };
+        let Some(region) = memory
+            .region(base)
+            .filter(|r| r.start == base && r.len >= len)
+        else {
+            return false;
+        };
+        let Err(index) = self.blocks.binary_search_by_key(&base, |&(start, _)| start) else {
+            return false;
+        };
+        let Err(place) = self.alone.binary_search_by_key(&base, |s| s.base) else {
+            return false;
+        };
+        self.alone.insert(
+            place,
+            Segment {
+                base,
+                reserved: region.len,
+                committed: len.next_multiple_of(PAGE).min(region.len),
+            },
+        );
+        self.blocks.insert(index, (base, size));
+        // As in `alloc`: the hints after the new block are one further on.
+        for hint in &mut self.hints {
+            if hint.1 > index {
+                hint.1 += 1;
+            }
+        }
+        true
+    }
+
+    /// Whether `at` is the block of a range of its own (`adopt`). Who
+    /// moves a block by copying it to a new one and freeing the old one
+    /// asks this first: `free` would leave the old one.
+    pub fn is_alone(&self, at: u32) -> bool {
+        !self.alone.is_empty() && self.alone.binary_search_by_key(&at, |s| s.base).is_ok()
+    }
+
+    /// Forget the block at `at` and its range, which `adopt` took. The
+    /// caller releases the region, or has just released it (VirtualFree
+    /// asks for every region it releases). False if `at` isn't such a
+    /// block.
+    pub fn disown(&mut self, at: u32) -> bool {
+        let Ok(place) = self.alone.binary_search_by_key(&at, |s| s.base) else {
+            return false;
+        };
+        self.alone.remove(place);
+        if let Some(index) = self.find(at) {
+            self.blocks.remove(index);
+            // Its range goes with it, so no gap grew and every hint still
+            // holds (`remove` would have the searches start over from
+            // here): those after the block are one further back.
+            for hint in &mut self.hints {
+                if hint.1 > index {
+                    hint.1 -= 1;
+                }
+            }
+        }
+        true
+    }
+
     /// Give back the block at `at`, its whole free pages zeroed as
-    /// Windows 98 decommits them (`clear`). False if there is none there.
+    /// Windows 98 decommits them (`clear`). False if there is none there,
+    /// or it has a range of its own (`adopt`).
     pub fn free(&mut self, memory: &Memory, bus: &mut Bus, at: u32) -> bool {
+        if self.is_alone(at) {
+            return false;
+        }
         let Some((i, size)) = self.remove(at) else {
             return false;
         };
@@ -313,9 +418,9 @@ impl Heap {
 
     /// Give back the block at `at` and leave its bytes as they are: for
     /// the 16-bit global heap, which isn't a Win32 heap. False if there
-    /// is none there.
+    /// is none there, or it has a range of its own (`adopt`).
     pub fn free_keeping_bytes(&mut self, at: u32) -> bool {
-        self.remove(at).is_some()
+        !self.is_alone(at) && self.remove(at).is_some()
     }
 
     /// Take the block at `at` out of the list: its index and size.
@@ -460,18 +565,20 @@ impl Heap {
     /// before) take them: its ranges in turn, and in each, in address
     /// order, the blocks given out, as (address, size, false), and the
     /// free gaps of the committed part around them, as (address, length,
-    /// true). None after the last piece, or when `after` isn't in a range.
+    /// true). The ranges of one block each come after the others. None
+    /// after the last piece, or when `after` isn't in a range.
     pub fn piece_after(&self, after: Option<u32>) -> Option<(u32, u32, bool)> {
+        let ranges = || self.segments.iter().chain(self.alone.iter());
         let (first, mut pos) = match after {
             None => (0, None),
             Some(at) => {
-                let s = self.segments.iter().position(|s| {
+                let s = ranges().position(|s| {
                     (s.base as u64..s.base as u64 + s.reserved as u64).contains(&(at as u64))
                 })?;
                 (s, Some(at + 1))
             }
         };
-        for segment in &self.segments[first..] {
+        for segment in ranges().skip(first) {
             let piece = self.piece_from(segment, pos.unwrap_or(segment.base));
             if piece.is_some() {
                 return piece;
@@ -540,7 +647,8 @@ crate::state_fields!(Heap {
     segments,
     blocks,
     growable,
-    flags
+    flags,
+    alone
 } skip {
     hints
 });
@@ -760,6 +868,209 @@ mod tests {
         heap.blocks.insert(i, (heap.base, GROWTH));
         assert!(heap.resize_in_place(&mut memory, &mut cpu.bus, heap.base, GROWTH - 8));
         assert!(!heap.resize_in_place(&mut memory, &mut cpu.bus, heap.base, GROWTH + 8));
+    }
+
+    /// A committed region of `len` bytes for `adopt`: where it starts.
+    fn region(cpu: &mut Cpu, memory: &mut Memory, len: u32) -> u32 {
+        let len = len.next_multiple_of(PAGE);
+        let base = memory
+            .reserve_region(None, len, PRIVATE, SHARED, PAGE_READWRITE, MEM_PRIVATE)
+            .expect("address space");
+        memory
+            .commit_paged(&mut cpu.bus, base, len, PAGE_READWRITE)
+            .expect("pages");
+        base
+    }
+
+    /// A block with a range of its own is the heap's, and no other block
+    /// goes in its range.
+    #[test]
+    fn a_range_of_one_block_takes_no_other() {
+        let (mut cpu, mut memory, mut heap) = real_heap(0);
+        let n = 0x2FF0;
+        let base = region(&mut cpu, &mut memory, Heap::alone_len(n).unwrap());
+        let largest = heap.largest_free();
+        assert!(heap.adopt(&memory, base, n));
+        assert!(heap.has(base));
+        assert_eq!(heap.size(base), Some(n));
+        assert_eq!(heap.largest_free(), largest);
+        assert_eq!(bytes(&cpu, &memory, base + n, TAIL), vec![0; 16]);
+        let range = base..base + 0x4000;
+        for size in [16, n, 0x800] {
+            let at = heap.alloc(&mut memory, &mut cpu.bus, size).unwrap();
+            assert!(!range.contains(&at), "{size:X} at {at:X}");
+        }
+        // A region too short for the block and its tail isn't taken, nor
+        // an address that starts none, nor one taken already.
+        let short = region(&mut cpu, &mut memory, 0x1000);
+        assert!(!heap.adopt(&memory, short, 0x1000));
+        assert!(!heap.adopt(&memory, short + 8, 8));
+        assert!(!heap.adopt(&memory, base, n));
+    }
+
+    /// Only `disown` takes such a block back; the heap's own calls leave
+    /// it, and `disown` leaves the other blocks.
+    #[test]
+    fn only_disown_takes_a_range_of_one_block_back() {
+        let (mut cpu, mut memory, mut heap) = real_heap(0);
+        let base = region(&mut cpu, &mut memory, 0x3000);
+        assert!(heap.adopt(&memory, base, 0x2000));
+        let other = heap.alloc(&mut memory, &mut cpu.bus, 0x100).unwrap();
+        assert!(!heap.free(&memory, &mut cpu.bus, base));
+        assert!(!heap.free_keeping_bytes(base));
+        assert!(!heap.resize_in_place(&mut memory, &mut cpu.bus, base, 8));
+        assert!(!heap.resize_in_place(&mut memory, &mut cpu.bus, base, 0x2800));
+        assert_eq!(heap.size(base), Some(0x2000));
+        assert!(!heap.disown(other));
+        assert!(heap.has(other));
+        assert!(heap.disown(base));
+        assert!(!heap.has(base));
+        assert!(!heap.disown(base));
+        assert!(heap.alone.is_empty());
+        assert!(heap.free(&memory, &mut cpu.bus, other));
+    }
+
+    /// A block with a range of its own coming and going leaves every
+    /// hint where it was: a program that makes and releases surfaces
+    /// doesn't have each allocation between them walk all the blocks.
+    #[test]
+    fn a_range_of_one_block_that_goes_leaves_the_hints() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut memory = Memory::default();
+        let mut heap = heap(&[0x20_0000], 0x2000);
+        let at = memory.reserve_region(Some(0x8_0000), 0x1000, 0, 0x8000_0000, 4, MEM_PRIVATE);
+        assert_eq!(at, Some(0x8_0000));
+        for _ in 0..10 {
+            heap.alloc(&mut memory, &mut cpu.bus, 48).unwrap();
+        }
+        let before = heap.hints.clone();
+        assert_eq!(before, [(48, 10)]);
+        assert!(heap.adopt(&memory, 0x8_0000, 0x800));
+        assert_eq!(heap.hints, [(48, 11)]);
+        assert!(heap.disown(0x8_0000));
+        assert_eq!(heap.hints, before);
+    }
+
+    /// A state keeps the ranges of one block. A heap of a state from
+    /// before them has none, whatever the one it is loaded over had.
+    #[test]
+    fn an_older_states_heap_has_no_ranges_of_one_block() {
+        use crate::savestate::{Reader, State, Writer};
+        let mut saved = heap(&[0x20_0000], 0x2000);
+        saved.blocks = vec![(0x8_0000, 0x800), (0x20_0000, 0x10)];
+        saved.alone.push(Segment {
+            base: 0x8_0000,
+            reserved: 0x1000,
+            committed: 0x1000,
+        });
+        let mut w = Writer::new();
+        w.section(b"TEST", ALONE_SAVED, |w| saved.save(w));
+        let mut r = Reader::new(&w.buf);
+        let mut section = r.section(b"TEST", ALONE_SAVED).unwrap();
+        let mut back = Heap::default();
+        back.load(&mut section).unwrap();
+        assert!(section.is_empty());
+        assert!(back.is_alone(0x8_0000));
+        assert_eq!(back.size(0x8_0000), Some(0x800));
+        // Version 122 ended a heap with its flags.
+        let mut w = Writer::new();
+        w.section(b"TEST", ALONE_SAVED - 1, |w| {
+            saved.base.save(w);
+            saved.segments.save(w);
+            vec![(0x20_0000u32, 0x10u32)].save(w);
+            saved.growable.save(w);
+            saved.flags.save(w);
+        });
+        let mut r = Reader::new(&w.buf);
+        let versions = [ALONE_SAVED - 1, ALONE_SAVED];
+        let mut section = r.section_of(b"TEST", &versions).unwrap();
+        back.load(&mut section).unwrap();
+        assert!(section.is_empty());
+        assert!(back.alone.is_empty());
+        assert_eq!(back.blocks, [(0x20_0000, 0x10)]);
+    }
+
+    /// The walk gives the ordinary ranges' pieces, then the blocks with
+    /// ranges of their own.
+    #[test]
+    fn walk_gives_ranges_of_one_block_last() {
+        let (mut cpu, mut memory, mut heap) = real_heap(0);
+        let a = heap.alloc(&mut memory, &mut cpu.bus, 0x10).unwrap();
+        let mut before = Vec::new();
+        let mut piece = heap.piece_after(None);
+        while let Some(p) = piece {
+            before.push(p);
+            piece = heap.piece_after(Some(p.0));
+        }
+        assert_eq!(before[0], (a, 0x10, false));
+        let base = region(&mut cpu, &mut memory, 0x3000);
+        assert!(heap.adopt(&memory, base, 0x2FE0));
+        let mut pieces = Vec::new();
+        let mut piece = heap.piece_after(None);
+        while let Some(p) = piece {
+            pieces.push(p);
+            piece = heap.piece_after(Some(p.0));
+        }
+        before.push((base, 0x2FE0, false));
+        before.push((base + 0x2FE0, 0x20, true));
+        assert_eq!(pieces, before);
+    }
+
+    /// First fit with the hints gives what it gives without them while
+    /// blocks with ranges of their own come and go between the ranges.
+    #[test]
+    fn hints_keep_first_fit_with_ranges_of_one_block() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut memory = Memory::default();
+        let mut heap = heap(&[0x20_0000, 0x10_0000, 0x30_0000], 0x2000);
+        let mut seed = 0x1234_5678u32;
+        let mut next = move || {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            seed >> 8
+        };
+        let places: Vec<u32> = [0x8_0000, 0x18_0000, 0x28_0000, 0x38_0000]
+            .into_iter()
+            .flat_map(|at| [at, at + 0x1_0000])
+            .collect();
+        for &at in &places {
+            let got = memory.reserve_region(Some(at), 0x1000, 0, 0x8000_0000, 4, MEM_PRIVATE);
+            assert_eq!(got, Some(at));
+        }
+        let mut live = Vec::new();
+        let mut alone = Vec::new();
+        for _ in 0..20_000 {
+            let roll = next();
+            match roll % 10 {
+                0..=3 => {
+                    let size = 1 + next() % 400;
+                    let expected = plain_alloc(&heap, &mut cpu, size);
+                    let got = heap.alloc(&mut memory, &mut cpu.bus, size);
+                    assert_eq!(got, expected, "alloc of {size}");
+                    live.extend(got);
+                }
+                4..=6 if !live.is_empty() => {
+                    let at = live.swap_remove(next() as usize % live.len());
+                    assert!(heap.free(&memory, &mut cpu.bus, at));
+                }
+                7 if !live.is_empty() => {
+                    let at = live[next() as usize % live.len()];
+                    let size = 1 + next() % 120;
+                    heap.resize_in_place(&mut memory, &mut cpu.bus, at, size);
+                }
+                8 => {
+                    let at = places[next() as usize % places.len()];
+                    if !alone.contains(&at) {
+                        assert!(heap.adopt(&memory, at, 0x800));
+                        alone.push(at);
+                    }
+                }
+                9 if !alone.is_empty() => {
+                    let at = alone.swap_remove(next() as usize % alone.len());
+                    assert!(heap.disown(at));
+                }
+                _ => {}
+            }
+        }
     }
 
     /// A walk of the pieces, as Heap32First and Heap32Next take them,

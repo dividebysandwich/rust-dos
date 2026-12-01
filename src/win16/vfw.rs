@@ -358,6 +358,9 @@ const ICM_DECOMPRESS: u32 = 0x400D;
 const ICM_DECOMPRESSEX_BEGIN: u32 = 0x403C;
 const ICM_DECOMPRESSEX_QUERY: u32 = 0x403D;
 const ICM_DECOMPRESSEX: u32 = 0x403E;
+/// ICM_SETSTATE, whose first parameter points to the codec's own
+/// structure, which goes as it is: Indeo 4's is all dwords.
+const ICM_SETSTATE: u32 = 0x5001;
 /// Those whose two parameters are pointers to BITMAPINFOs, or the
 /// second 0: ICM_COMPRESS_BEGIN, _GET_FORMAT, _GET_SIZE and _QUERY,
 /// and ICM_DECOMPRESS_GET_FORMAT, _QUERY, _BEGIN, _SET_PALETTE and
@@ -401,6 +404,7 @@ fn points_to_a_structure(msg: u32) -> bool {
             | ICM_DECOMPRESSEX_BEGIN
             | ICM_DECOMPRESSEX_QUERY
             | ICM_DECOMPRESSEX
+            | ICM_SETSTATE
     ) || TWO_FORMATS.contains(&msg)
 }
 

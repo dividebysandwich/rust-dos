@@ -6,7 +6,7 @@
 use super::raster;
 use super::regs::*;
 use super::tables::{extract_1555, extract_555x, extract_565, extract_5551, extract_x555};
-use super::workers::Word;
+use super::workers::{Buffer, Word};
 use super::{LOG_RESERVED, NONE, Voodoo};
 
 /// What a write carries for each of its (up to) two pixels, four bits a
@@ -322,7 +322,9 @@ impl Voodoo {
                 pix += 1;
             }
             if queued > 0 {
-                self.queue_words(&words[..queued]);
+                let depth = (aux != NONE).then(|| Buffer::new(aux as usize / 2, aux_stride));
+                let buffers = [Some(Buffer::new(dest, stride)), depth];
+                self.queue_words(&words[..queued], buffers);
             }
             for &(x, color, auxval) in &written[..count] {
                 self.mirror_pixel(dest, x, scry, color, auxval);

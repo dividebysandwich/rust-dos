@@ -22,17 +22,21 @@
 //! - ADC, SBB, NEG, NOT, AND, OR, XOR, MUL, DIV, CWD and CDQ work them
 //!   out as the CPU does.
 //!
-//! Anything else that reads a tainted cell ends the proof: a count used
-//! as an address, an argument of a built-in service, or the operand of
-//! any other instruction may make the passes differ in more than the
-//! counts. A write of a value that doesn't come from the counts makes a
-//! cell ordinary again. The pass is proven when the model, run from the
-//! seeds' values at its start, finds in every step the values the CPU
-//! found, and leaves the cells as the CPU left them, with no cell tainted
-//! that wasn't a seed (else the pass is recorded again with those seeds,
-//! up to `ROUNDS` times). The passes after it then run the same steps,
-//! and the same instructions, for as long as each comparison sets the
-//! flags read after it as it did in the recorded pass (`counted_passes`).
+//! Anything else that reads a tainted cell ends the proof: a count used as
+//! an address, an argument of a built-in service, or the operand of any
+//! other instruction may make the passes differ in more than the counts.
+//! That is looked at for all an instruction reads, its own bytes too,
+//! before what it writes, and an instruction that may read RAM the proof
+//! can't find ends it too (`reaches_elsewhere`). So does a count in one of
+//! the CPU's tables, wherever they were in the pass (`note_tables`). A
+//! write of a value that doesn't come from the counts makes a cell
+//! ordinary again. The pass is proven when the model, run from the seeds'
+//! values at its start, finds in every step the values the CPU found, and
+//! leaves the cells as the CPU left them, with no cell tainted that wasn't
+//! a seed (else the pass is recorded again with those seeds, up to
+//! `ROUNDS` times). The passes after it then run the same steps, and the
+//! same instructions, for as long as each comparison sets the flags read
+//! after it as it did in the recorded pass (`counted_passes`).
 //!
 //! The built-in Windows' services take their arguments on the stack and
 //! keep EBX, ESI, EDI and EBP (stdcall), so a count may stay in one of
@@ -49,8 +53,9 @@ use std::ops::Range;
 use iced_x86::{Decoder, DecoderOptions, Instruction, Mnemonic, OpAccess, OpKind, Register};
 
 use super::{
-    Access, CHUNK, FACTORY, PASS_LIMIT, Phase, REP_SPAN, STACK_REACH, Visit, code_at, copy_blocks,
-    entries_into, finish, pages, physical_into, present, rflags, segment_runs,
+    Access, CHUNK, FACTORY, PASS_LIMIT, Phase, REP_SPAN, STACK_REACH, TablesKey, Visit, code_at,
+    copy_blocks, entries_into, finish, pages, physical_into, present, reaches_elsewhere, rflags,
+    segment_runs, system_tables, tables_key,
 };
 use crate::cpu::Cpu;
 
@@ -416,7 +421,8 @@ impl Source {
 pub(super) struct Pass {
     /// The cells that may hold counts at the head, sorted.
     seeds: Vec<Cell>,
-    /// The cells holding counts as the pass runs.
+    /// The cells holding counts as the pass runs. Each cell taken out gets
+    /// a `Step::Kill`, which `held` needs.
     tainted: BTreeSet<Cell>,
     steps: Vec<Step>,
     /// The arithmetic flags each instruction reads, and those it sets
@@ -428,6 +434,10 @@ pub(super) struct Pass {
     /// The cells of RAM the instruction running sets from the counts,
     /// tainted once its writes are settled.
     deferred: Vec<Cell>,
+    /// The RAM of the tables the pass ran with (`note_tables`), and the
+    /// key of the last of them.
+    tables: Vec<Access>,
+    tables_key: Option<TablesKey>,
     /// The instruction running is the trap of a Win16 stub in 16-bit
     /// code (`after_service`).
     stub16: bool,
@@ -465,6 +475,14 @@ impl Pass {
         self.tainted.range(cells.clone()).next().is_some()
     }
 
+    /// Whether any of the RAM bytes of `a` holds a count, or will once the
+    /// writes of the instruction running are settled.
+    pub(super) fn follows_any(&self, a: Access) -> bool {
+        let start = a.start as Cell;
+        let cells = start..start + a.len as Cell;
+        self.any(&cells) || self.deferred.iter().any(|c| cells.contains(c))
+    }
+
     /// Cells `cells` now hold values that don't come from the counts.
     fn kill(&mut self, cells: Range<Cell>) {
         let hit: Vec<Cell> = self.tainted.range(cells).copied().collect();
@@ -472,6 +490,19 @@ impl Pass {
             self.tainted.remove(&c);
             self.steps.push(Step::Kill(c));
         }
+    }
+
+    /// The cells that held counts at any point of the pass, sorted: those
+    /// that still do, and those that stopped (`Step::Kill`).
+    fn held(&self) -> Vec<Cell> {
+        let mut cells: Vec<Cell> = self.tainted.iter().copied().collect();
+        for step in &self.steps {
+            if let Step::Kill(cell) = step {
+                cells.push(*cell);
+            }
+        }
+        cells.sort_unstable();
+        cells
     }
 }
 
@@ -743,11 +774,41 @@ fn decode(
     d
 }
 
+/// Note the RAM of the CPU's tables (`system_tables`) for the instruction
+/// about to run, where the one before it ran with others. A pass may load
+/// other tables, or go to protected mode, and be back as it was at its
+/// end.
+fn note_tables(cpu: &mut Cpu) {
+    let key = Some(tables_key(cpu));
+    let Phase::Count { pass, .. } = &cpu.bus.observe.phase else {
+        return;
+    };
+    if pass.tables_key == key {
+        return;
+    }
+    let found: Vec<Access> = system_tables(cpu).collect();
+    if let Phase::Count { pass, .. } = &mut cpu.bus.observe.phase {
+        pass.tables_key = key;
+        pass.tables.extend(found);
+    }
+}
+
+/// Whether one of `cells` (sorted) is in `tables`.
+fn in_tables(tables: &[Access], cells: &[Cell]) -> bool {
+    tables.iter().any(|t| {
+        let first = cells.partition_point(|&c| c < t.start as Cell);
+        cells
+            .get(first)
+            .is_some_and(|&c| c < (t.start + t.len) as Cell)
+    })
+}
+
 /// During `Phase::Count`, the instruction about to run: what it does to
 /// the flags, and to the cells holding counts.
 pub(super) fn record(cpu: &mut Cpu) {
     use crate::cpu::alu::ARITH;
     settle(cpu);
+    note_tables(cpu);
     let paged = cpu.cr0 & crate::cpu::CR0_PG != 0;
     let cs = cpu.seg_cache(crate::cpu::Seg::CS);
     let bitness = if cs.attr & crate::cpu::ATTR_DB != 0 { 32 } else { 16 };
@@ -760,10 +821,14 @@ pub(super) fn record(cpu: &mut Cpu) {
     if instr.len() > mapped || instr.is_invalid() && mapped < bytes.len() {
         return cpu.bus.observe.fail("paging");
     }
-    // The page table entries that find its bytes and the RAM it reaches.
+    // Its bytes, which may hold a constant the loop patches, and the page
+    // table entries that find them and the RAM it reaches. (The bytes are
+    // all there, as looked at above.)
     let (mut reads, mut tables) = std::mem::take(&mut cpu.bus.observe.scratch);
     reads.clear();
     tables.clear();
+    physical_into(cpu, ip, instr.len() as u64, false, &mut tables);
+    let code = tables.len();
     entries_into(cpu, ip, instr.len() as u64, &mut tables);
     let trap = instr.is_invalid() && bytes[0] == 0xFE;
     // A service of the built-in Windows called from 32-bit code, which
@@ -929,8 +994,11 @@ pub(super) fn record(cpu: &mut Cpu) {
             entries_into(cpu, idt.base, idt.limit as u64 + 1, &mut tables);
         }
     }
-    reads.extend_from_slice(&tables);
     let operation = if opaque { None } else { operation(cpu, &instr) };
+    // (The model finds the operands of what it follows itself.)
+    if !opaque && operation.is_none() && reaches_elsewhere(cpu, &instr) {
+        return cpu.bus.observe.fail("count");
+    }
     // XOR and SUB of a register with itself read nothing of it.
     let zeroes = matches!(mnemonic, Mnemonic::Xor | Mnemonic::Sub)
         && instr.op_count() == 2
@@ -976,14 +1044,21 @@ pub(super) fn record(cpu: &mut Cpu) {
             failed = Some(if service { "count service" } else { "counter" });
         }
     } else {
+        // A count in an address, also where the model follows the same
+        // register as an operand.
+        let in_address = |r| reg_cells(r).is_some_and(|(c, size)| pass.any(&(c..c + size as Cell)));
+        if used
+            .iter()
+            .any(|m| in_address(m.base()) || in_address(m.index()))
+        {
+            failed = Some("counter");
+        }
+        // All it reads, before what it writes: a load may replace the
+        // register its address is in, and its write comes first in `regs`.
         for u in regs {
             let Some((c, size)) = reg_cells(u.register()) else {
                 continue;
             };
-            let cells = c..c + size as Cell;
-            if is_covered(c) {
-                continue;
-            }
             let reads = !zeroes
                 && matches!(
                     u.access(),
@@ -993,10 +1068,19 @@ pub(super) fn record(cpu: &mut Cpu) {
                         | OpAccess::ReadCondWrite
                         | OpAccess::CondWrite
                 );
-            if reads && pass.any(&cells) {
+            let mut counts = pass.tainted.range(c..c + size as Cell);
+            if reads && counts.any(|&c| !is_covered(c)) {
                 failed = Some("counter");
-            } else if matches!(u.access(), OpAccess::Write | OpAccess::ReadWrite) {
-                pass.kill(cells);
+            }
+        }
+        for u in regs {
+            let Some((c, size)) = reg_cells(u.register()) else {
+                continue;
+            };
+            if matches!(u.access(), OpAccess::Write | OpAccess::ReadWrite) {
+                for cell in (c..c + size as Cell).filter(|&c| !is_covered(c)) {
+                    pass.kill(cell..cell + 1);
+                }
             }
         }
     }
@@ -1004,6 +1088,13 @@ pub(super) fn record(cpu: &mut Cpu) {
         let range = a.start as Cell..(a.start + a.len) as Cell;
         if pass.tainted.range(range).any(|&c| !is_covered(c)) {
             failed = Some("counter");
+        }
+    }
+    // The model doesn't follow these, not even where they are in an
+    // operand it follows.
+    for (i, a) in tables.iter().enumerate() {
+        if pass.any(&(a.start as Cell..(a.start + a.len) as Cell)) {
+            failed = Some(if i < code { "count code" } else { "counter" });
         }
     }
     o.scratch = (reads, tables);
@@ -1287,6 +1378,11 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
             ram[cell as usize]
         }
     };
+    // A cell that held a count at some point of the pass must not be where
+    // a table was noted, even if the table was elsewhere at that point.
+    if in_tables(&pass.tables, &pass.held()) {
+        return fail(cpu, "count table");
+    }
     // The pass as the model makes it, from the seeds at the base: what each
     // step found must be what the CPU found.
     let mut model = Model::new(&pass);
@@ -1540,6 +1636,26 @@ fn passes_from(
         values,
         flags: head_flags,
         modelled,
+    }
+}
+
+/// The instruction running read the `len` bytes at the linear address
+/// `lin` (`idle::cpu_reads`). A count there, or in a page table entry that
+/// finds them, goes where the model doesn't follow it, so it ends the
+/// proof. The cells are as `record` left them before the instruction,
+/// which settled what the one before it wrote.
+#[cold]
+pub(super) fn cpu_read(cpu: &Cpu, lin: u32, len: u32) {
+    let Phase::Count { pass, .. } = &cpu.bus.observe.phase else {
+        return;
+    };
+    let mut reads = present(cpu, lin, len as u64, false);
+    entries_into(cpu, lin, len as u64, &mut reads);
+    if reads
+        .iter()
+        .any(|a| pass.any(&(a.start as Cell..(a.start + a.len) as Cell)))
+    {
+        cpu.bus.observe.opaque_because("cpu read");
     }
 }
 
