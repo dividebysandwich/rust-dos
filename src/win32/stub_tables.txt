@@ -521,6 +521,8 @@ DeviceIoControl
 Win16Back
 K32Thk1632Prolog
 K32Thk1632Epilog
+SetVolumeLabelA
+SetVolumeLabelW
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor

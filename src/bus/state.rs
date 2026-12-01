@@ -24,6 +24,7 @@ const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
+const LABEL_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
 const VOODOO_VERSION: u16 = 1;
 const POWERVR_VERSION: u16 = 1;
@@ -509,6 +510,12 @@ impl Bus {
         if !disk.locks().is_empty() {
             w.section(b"LOCK", LOCK_VERSION, |w| disk.locks().to_vec().save(w));
         }
+        // The labels SetVolumeLabelA gave drives, only with any, so other
+        // states are as they were.
+        let labels = disk.set_labels();
+        if !labels.is_empty() {
+            w.section(b"LABL", LABEL_VERSION, |w| labels.save(w));
+        }
         // The Ultrasound's memory first, where it stays in place for
         // rewind's deltas (rewind.rs) whatever the queues after it hold.
         w.section(b"SOUN", SOUND_VERSION, |w| {
@@ -963,6 +970,13 @@ impl Bus {
             locks.load(&mut r.section(b"LOCK", LOCK_VERSION)?)?;
             disk.set_locks(locks);
         }
+        // Without the section, every drive has the label it was mounted
+        // with, whatever the machine before the load set.
+        let mut labels: Vec<(u8, String)> = Vec::new();
+        if r.next_is(b"LABL") {
+            labels.load(&mut r.section(b"LABL", LABEL_VERSION)?)?;
+        }
+        disk.restore_set_labels(&labels);
         let mut section = r.section_of(b"SOUN", &SOUND_LOADS)?;
         load_device(gus, "Gravis Ultrasound", &mut section)?;
         load_all!(&mut section; opl, mpu, gus_line, tandy_sound);
