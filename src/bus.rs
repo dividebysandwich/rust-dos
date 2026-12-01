@@ -202,6 +202,9 @@ pub struct Bus {
     pub printer: Option<crate::printer::Printer>,
     /// The `[printer]` settings, which the printer has when LPT1 is free.
     pub printer_settings: crate::printer::PrinterSettings,
+    /// Where the built-in Windows' printer sends its pages, from its
+    /// first page on (`print_page`).
+    pub spool: Option<crate::printer::spool::Spool>,
     /// Where the printer's files go when `docpath` doesn't say, in place
     /// of the capture folder (the libretro core's).
     pub printer_dir: Option<std::path::PathBuf>,
@@ -1110,7 +1113,7 @@ impl Bus {
     /// memory below the video window, the upper memory between the ROMs
     /// (`UPPER_RAM`), or extended memory above 1 MB.
     #[inline(always)]
-    pub(crate) fn is_plain_ram(&self, addr: usize, len: usize) -> bool {
+    pub fn is_plain_ram(&self, addr: usize, len: usize) -> bool {
         addr + len <= ADDR_VGA_GRAPHICS
             || (addr >= 0x10_0000 && addr + len <= self.ram.len())
             || (addr >= UPPER_RAM.start && addr + len <= UPPER_RAM.end.min(self.ram.len()))
@@ -1785,7 +1788,7 @@ impl Bus {
         // The serial mouse's motion.
         self.serial_mouse_poll();
         // A print job that has had nothing for a while ends.
-        if self.printer.is_some() {
+        if self.printer.is_some() || self.spool.is_some() {
             self.printer_poll();
         }
         self.refresh_irq();
@@ -3406,7 +3409,12 @@ impl Bus {
             // last-received scan code here; programs either read this from
             // their INT 09h ISR after IRQ1 fires, or poll it directly.
             0x60 => {
+                self.kbd.polls += 1;
+                let fresh = self.kbc.holds_keyboard_byte();
                 let value = self.kbc.read_data();
+                if fresh {
+                    crate::keyboard::keyboard_byte_read(self, value);
+                }
                 // The next queued byte, if any, moved into the buffer, or
                 // the keyboard's comes a little later.
                 self.sync_keyboard_irq();

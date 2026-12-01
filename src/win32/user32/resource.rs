@@ -410,20 +410,36 @@ pub fn system_cursor(cpu: &mut Cpu, id: u32) -> u32 {
     system_image(cpu, id, true)
 }
 
+/// The handle of the system cursor `id` if it was made already, else 0:
+/// for code that has no `Cpu` to make one. USER makes the cursors of its
+/// own classes as it starts (`class::register_system`).
+pub fn made_system_cursor(state: &super::State, id: u32) -> u32 {
+    made_system_image(state, id, true).unwrap_or(0)
+}
+
+/// The handle of the system icon or cursor `id`, if it was made already.
+fn made_system_image(state: &super::State, id: u32, cursor: bool) -> Option<u32> {
+    let key = format!("#{id}");
+    state
+        .icons
+        .iter()
+        .position(|i| {
+            i.as_ref()
+                .is_some_and(|i| i.module == 0 && i.name == key && i.cursor == cursor && i.shared)
+        })
+        .map(|i| ICON_BASE + STEP * i as u32)
+}
+
 fn system_image(cpu: &mut Cpu, id: u32, cursor: bool) -> u32 {
     system_image_said(cpu, id, cursor).0
 }
 
 /// `system_image`, and whether it was made before.
 fn system_image_said(cpu: &mut Cpu, id: u32, cursor: bool) -> (u32, bool) {
-    let key = format!("#{id}");
-    let found = user(cpu).icons.iter().position(|i| {
-        i.as_ref()
-            .is_some_and(|i| i.module == 0 && i.name == key && i.cursor == cursor && i.shared)
-    });
-    if let Some(i) = found {
-        return (ICON_BASE + STEP * i as u32, true);
+    if let Some(handle) = made_system_image(user(cpu), id, cursor) {
+        return (handle, true);
     }
+    let key = format!("#{id}");
     let mut ic = if cursor {
         let mut ic = icon_of(cpu, 32, 32, true, &|x, y| cursor_pixel(id, x, y));
         ic.hotspot = cursor_hotspot(id);

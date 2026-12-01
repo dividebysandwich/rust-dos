@@ -869,6 +869,9 @@ static APIS: &[Api] = &[
     // imports.
     stdcall("K32Thk1632Prolog", 547, 0, crate::win16::flat::k32_thk1632),
     stdcall("K32Thk1632Epilog", 546, 0, crate::win16::flat::k32_thk1632),
+    // Installers' check for a disk in a drive (Diablo's).
+    stdcall("SetVolumeLabelA", 751, 2, disk::set_volume_label),
+    stdcall("SetVolumeLabelW", 752, 2, not_implemented),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -1278,6 +1281,25 @@ pub fn global_alloc(cpu: &mut Cpu, flags: u32, size: u32) -> u32 {
 /// GlobalSize(handle): the size of its block, or 0.
 pub fn global_size(cpu: &mut Cpu, handle: u32) -> u32 {
     global::global_size(cpu, &[handle]).unwrap_or(0)
+}
+
+/// Whether `handle` is a block of the running process: its address and
+/// size (0 and 0 for a moveable block with no memory), with the last
+/// error and its lock count left as they are.
+pub fn global_block(cpu: &mut Cpu, handle: u32) -> Option<(u32, u32)> {
+    global::block_of(cpu, handle)
+}
+
+/// The bytes of the block `handle` of the running process, read without a
+/// page fault, or None.
+pub fn global_bytes(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
+    global::block_bytes(cpu, handle)
+}
+
+/// A moveable block with `bytes` for the running process, made without a
+/// page fault and with the last error left alone: its handle, or None.
+pub fn global_moveable_of(cpu: &mut Cpu, bytes: &[u8]) -> Option<u32> {
+    global::moveable_of(cpu, bytes)
 }
 
 /// GlobalReAlloc(handle, size, flags) for a built-in DLL: the handle,

@@ -61,8 +61,14 @@ pub(crate) fn ui_key(keycode: Keycode, keymod: Mod) -> Option<UiKey> {
 
 /// Let go of everything the machine holds as the settings window takes the
 /// keyboard and mouse: release the keys and buttons, so no game is left
-/// with Ctrl or a fire button held down.
-pub(crate) fn release_input(cpu: &mut Cpu, held: &mut HashMap<Scancode, (u8, bool)>) {
+/// with Ctrl or a fire button held down. The window's input still queued
+/// for the machine goes too, and `--record-input` records the releases.
+pub(crate) fn release_input(
+    cpu: &mut Cpu,
+    held: &mut HashMap<Scancode, (u8, bool)>,
+    dbg: &mut crate::debug::DebugHub,
+) {
+    dbg.window_released(cpu);
     held.clear();
     // Shift, Ctrl and Alt too; the lock states stay.
     keyboard::release_all(&mut cpu.bus);

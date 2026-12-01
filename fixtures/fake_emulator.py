@@ -150,6 +150,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if self.path == "/api/input/batch?wait=false":
             # Cmd::Input in src/debug/dispatch.rs.
             fake.inputs[fake.operation] = None
+            # Each press of a lock key toggles its bit (src/keyboard.rs).
+            for event in body.get("events", ()):
+                key = str(event.get("key", "")).lower()
+                Fake.locks ^= {"capslock": 0x40, "numlock": 0x20}.get(key, 0)
             held = not faults.get("not_held")
             return self.answer({"ok": True, "queued": 1, "held": held, "op": fake.operation})
         # Cmd::Resume in src/debug/dispatch.rs, which refuses a time that

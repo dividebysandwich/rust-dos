@@ -8,6 +8,7 @@
 
 use crate::cpu::Cpu;
 use crate::keyboard::{self, PcKey, TypeStep};
+use crate::scenario::{self, Mode};
 use std::collections::VecDeque;
 
 /// How long a pressed key is held.
@@ -72,13 +73,6 @@ pub enum Status {
     Done,
 }
 
-/// The video mode and picture size, which `(WAITMODECHANGE)` waits on.
-type Mode = (crate::video::VideoMode, (u32, u32));
-
-fn mode(cpu: &Cpu) -> Mode {
-    (cpu.bus.video_mode, crate::video::frame_size(&cpu.bus))
-}
-
 /// A sequence being pressed.
 pub struct AutoInput {
     steps: VecDeque<Step>,
@@ -119,7 +113,7 @@ impl AutoInput {
             self.until = None;
         }
         if let Some((from, give_up)) = self.mode {
-            if mode(cpu) == from && now < give_up {
+            if scenario::mode(&cpu.bus) == from && now < give_up {
                 return Status::Busy { fast_forward: true };
             }
             self.mode = None;
@@ -179,7 +173,7 @@ impl AutoInput {
                     return Status::Busy { fast_forward: true };
                 }
                 Step::WaitModeChange => {
-                    self.mode = Some((mode(cpu), now + MODE_WAIT_MS * 1_000_000));
+                    self.mode = Some((scenario::mode(&cpu.bus), now + MODE_WAIT_MS * 1_000_000));
                     return Status::Busy { fast_forward: true };
                 }
                 Step::Delay(ms) => self.delay_ms = ms,
