@@ -1,0 +1,14 @@
+{
+ "args": {
+  "game": {
+   "DOMAIN/DOMAIN.EXE": "6408a50cb7dabb55d574883db35eebef",
+   "DOMAIN/ULTIMATE.BAT": "9201e8b3cfce7f7cf90662525c190931",
+   "DOMAIN/GENESIA.INI": "00dab0d6330a0c7168ba8af75f63f468",
+   "DOMAIN/SETUP.CFG": "d8aafb044ca6c0b45fe1ef8866de1a36"
+  },
+  "disc": {
+   ".": "7f0beb2a0d9424790ec3fd03c25f53a9",
+   "Ultimate Domain.bin": "7fe201ee6b5b6ef1ce485cf445904b69"
+  }
+ }
+}
