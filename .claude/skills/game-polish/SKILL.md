@@ -315,12 +315,12 @@ paragraphs after this list say. For each one:
    Independent issues can be fixed in parallel, by subagents that each
    get one worktree, the issue, the paths in `$W` that belong to it, and
    the rules in "Links and attachments need approval" and "Outside code
-   needs approval for each commit" in `AGENTS.md`. Start builds as
-   "Several agents on one machine" in `AGENTS.md` says. Each fix needs
-   its own `target/` directory of several GB, for release and test
-   builds. Delete a worktree's `target/` when its fix is done. The
-   default branch's side of every comparison is the shared build from
-   Phase 0, not a build of its own.
+   needs approval for each commit" in `AGENTS.md`. Start builds, and
+   give each fix its target directory, as "Several agents on one
+   machine" in `AGENTS.md` says: one of its own outside the repository,
+   with several GB free for the release build and clippy's. The default
+   branch's side of every comparison is the shared build from Phase 0,
+   not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the
    `debug-emulator` skill. Fix the cause, not the one game: a fix keyed to
    a game's name or a program's bytes isn't one, unless the emulator
@@ -331,12 +331,26 @@ paragraphs after this list say. For each one:
    pull request.
 4. **Check the code** the way `AGENTS.md` asks: rustfmt's style for what
    you wrote, without reformatting other lines, and `cargo clippy` clean
-   for your code. The tests run in CI's Linux jobs, `tests/win32`
-   included. Build them locally only for a test that CI doesn't run or a
-   failure you have to debug (without `--release`). To show that the new
-   test fails without the fix (step 3), commit the test first and push
-   it as the draft (step 5). Keep that CI run's result for the pull
-   request, then push the fix: a push cancels the run before it.
+   for your code, with `cargo clippy --test <folder>` for a test folder
+   you changed. The tests run in CI: its Linux jobs run the whole suite,
+   `tests/win32` included, and the Conformance workflow runs the
+   conformance tests, which the Linux jobs pass without running them.
+   Build a test locally only when it has to run before the push: a
+   probe, a test that CI doesn't run, or a failure you have to debug.
+   Run it without `--release`, unless the test, its docs or its CI job
+   use it.
+
+   To show that the new test fails without the fix (step 3), commit the
+   test on its own, on top of the unfixed code, and open the draft with
+   that commit (step 5). Lint that commit with the fix set aside
+   (`git stash`): it has to build without the fix, or CI shows a compile
+   error instead of the test's failure. Wait until the job that runs the
+   test (a Linux job, or the Conformance workflow) has failed on it, put
+   the run's link and the test's name and failure message in the pull
+   request's description, then commit and push the fix: a push cancels
+   the pull request's runs still going. If the test can't build without
+   the fix, because it calls what the fix adds, push both together and
+   say so in the pull request.
 5. **Open a draft pull request.** Commit in the repository's style, push
    the branch, and open the pull request as a draft. It follows
    `.github/pull_request_template.md`, with `Fixes #<N>` under related
@@ -362,11 +376,11 @@ paragraphs after this list say. For each one:
    hardware or Windows does). List each rejected finding and its
    evidence, and the judgement calls, in a comment on the pull request.
    A confirmed finding the pull request doesn't fix gets an issue, linked
-   from that comment. Check the result again as in step 4, commit, and
-   push to the pull request's branch. Validation in step 7 runs on this
-   pushed head, never on the code from before the review: if validation
-   leads to more changes, push them, and run the review again on what
-   changed.
+   from that comment. Check the code again as the first paragraph of
+   step 4 says, commit, and push to the pull request's branch.
+   Validation in step 7 runs on this pushed head, never on the code from
+   before the review: if validation leads to more changes, push them,
+   and run the review again on what changed.
 7. **Validate against the game.** Build the worktree's release binary
    from the pushed head, then run the game as in Phase 0 with that
    binary, and with the shared build of the commit the branch starts
