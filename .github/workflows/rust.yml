@@ -297,6 +297,11 @@ jobs:
       - name: Test the build origin checker
         run: '"$FIXTURE_PYTHON" tools/test_build_origin.py -v'
 
+      # tools/timing.py, on made-up runs. Its own calls into Windows are
+      # tested on the Windows jobs only.
+      - name: Test the timing tool
+        run: '"$FIXTURE_PYTHON" tools/test_timing.py -v'
+
       - name: Run tests
         if: matrix.full
         run: cargo nextest run --workspace --locked --profile ci

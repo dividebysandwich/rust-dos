@@ -97,6 +97,8 @@ check, a lookup or a larger table on a hot path.
 
 ## Timing runs
 
+`tools/timing.py` runs such timings ([timing-tool.md](timing-tool.md)).
+
 Time main and the branch on the same machine and scene, with the machine
 quiet. One run per build is enough for each program, main first. Later
 runs in a session tend to read slower whatever the build, so main first
