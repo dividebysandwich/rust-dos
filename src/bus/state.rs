@@ -24,13 +24,14 @@ const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
+const LABEL_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
 const VOODOO_VERSION: u16 = 1;
 const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 127;
+const WIN32_VERSION: u16 = 131;
 /// The W32 versions this rust-dos loads: its own, and those an older one
 /// saved. 71's keeps only the names of the font files a program added
 /// (`gdi32::fnt::AddedFile`), 71's and 72's not the desktop's own size
@@ -107,10 +108,15 @@ const WIN32_VERSION: u16 = 127;
 /// palettes the codecs were given (`vfw::PALETTES_SAVED`), 71's to
 /// 122's not the DLLs of other processes' hooks
 /// (`user32::hook::MODULES_SAVED`), 71's to 123's not which codecs
-/// leave transparent pixels alone (`vfw::TRANSPARENT_SAVED`), and 71's
-/// to 125's no heap ranges of one block each, which DirectDraw's
-/// surfaces have (`heap::ALONE_SAVED`).
-const WIN32_LOADS: [u16; 55] = [
+/// leave transparent pixels alone (`vfw::TRANSPARENT_SAVED`), 71's to
+/// 125's no calls of 32-bit code by 16-bit code under way and no
+/// selectors based at a Win32 process's memory (`win16::flat::SL_SAVED`),
+/// 71's to 126's no printer DCs (`gdi32::print::PRINT_SAVED`), 71's to
+/// 128's no rich edit control's background
+/// (`user32::controls::edit::BACK_SAVED`), and 71's to 130's no heap
+/// ranges of one block each, which DirectDraw's surfaces have
+/// (`heap::ALONE_SAVED`).
+const WIN32_LOADS: [u16; 58] = [
     71,
     72,
     73,
@@ -165,6 +171,9 @@ const WIN32_LOADS: [u16; 55] = [
     122,
     123,
     125,
+    126,
+    128,
+    130,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -188,7 +197,9 @@ const PIT2_VERSION: u16 = 1;
 /// read-back status gives, the status latches and channel 1.
 const PIT_8254_VERSION: u16 = 1;
 const TSC_VERSION: u16 = 1;
-const KEY_QUEUE_VERSION: u16 = 1;
+/// 2: each queued make code's scan code, and whether one was read and not
+/// handled yet. Version 1 still loads.
+const KEY_QUEUE_VERSION: u16 = 2;
 const RTC_ALARM_VERSION: u16 = 1;
 const TYPEMATIC_VERSION: u16 = 1;
 const FRAME_CAP_VERSION: u16 = 1;
@@ -360,6 +371,7 @@ impl Bus {
             // The printer is the host's: loading a state takes back no
             // paper.
             printer: _,
+            spool: _,
             printer_settings: _,
             printer_dir: _,
             audio_feed: _,
@@ -508,6 +520,12 @@ impl Bus {
         // so other states are as they were.
         if !disk.locks().is_empty() {
             w.section(b"LOCK", LOCK_VERSION, |w| disk.locks().to_vec().save(w));
+        }
+        // The labels SetVolumeLabelA gave drives, only with any, so other
+        // states are as they were.
+        let labels = disk.set_labels();
+        if !labels.is_empty() {
+            w.section(b"LABL", LABEL_VERSION, |w| labels.save(w));
         }
         // The Ultrasound's memory first, where it stays in place for
         // rewind's deltas (rewind.rs) whatever the queues after it hold.
@@ -756,6 +774,7 @@ impl Bus {
             drives_active: _,
             audio_out: _,
             printer: _,
+            spool: _,
             printer_settings: _,
             printer_dir: _,
             audio_feed: _,
@@ -865,7 +884,7 @@ impl Bus {
             clock.tsc.load(&mut r.section(b"TSC ", TSC_VERSION)?)?;
         }
         if r.next_is(b"KEYQ") {
-            kbd.load_queue(&mut r.section(b"KEYQ", KEY_QUEUE_VERSION)?)?;
+            kbd.load_queue(&mut r.section_of(b"KEYQ", &[1, KEY_QUEUE_VERSION])?)?;
         } else {
             kbd.forget_queue();
         }
@@ -963,6 +982,13 @@ impl Bus {
             locks.load(&mut r.section(b"LOCK", LOCK_VERSION)?)?;
             disk.set_locks(locks);
         }
+        // Without the section, every drive has the label it was mounted
+        // with, whatever the machine before the load set.
+        let mut labels: Vec<(u8, String)> = Vec::new();
+        if r.next_is(b"LABL") {
+            labels.load(&mut r.section(b"LABL", LABEL_VERSION)?)?;
+        }
+        disk.restore_set_labels(&labels);
         let mut section = r.section_of(b"SOUN", &SOUND_LOADS)?;
         load_device(gus, "Gravis Ultrasound", &mut section)?;
         load_all!(&mut section; opl, mpu, gus_line, tandy_sound);
@@ -1338,7 +1364,10 @@ mod tests {
         (122, 0xAC79_2A5F_CE04_B040), // the palettes the codecs were given
         (123, 0xAD89_D46B_367C_EF87), // the DLLs of other processes' hooks
         (125, 0x3534_2400_17A3_0F52), // which codecs leave transparent pixels alone
-        (127, 0xA3C0_E29E_DAC4_6803), // heap ranges of one block each
+        (126, 0xA25B_8A65_8EDE_5A33), // 16-bit code's calls of 32-bit code, selectors' windows
+        (128, 0x6AEC_9257_7CCA_72C6), // the printer's DCs
+        (130, 0x2AC6_A56E_2198_202B), // a rich edit control's background
+        (131, 0x452A_6C79_87E8_5FE4), // heap ranges of one block each
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

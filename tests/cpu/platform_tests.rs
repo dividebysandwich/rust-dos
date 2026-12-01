@@ -210,6 +210,86 @@ fn a_state_keeps_the_keys_the_bios_never_handled() {
     assert_eq!(queue(&loaded), [0x1E61, 0x1F73]);
 }
 
+/// IRQ 1 for the key's make code goes to a handler: the PIC puts it in
+/// service, the handler reads the make code from port 60h, does `then`
+/// (hands it to the BIOS, or nothing) and sends EOI.
+fn keyboard_irq_handled(cpu: &mut Cpu, then: impl FnOnce(&mut Cpu)) {
+    assert_eq!(cpu.bus.pic.pending(), Some(1));
+    cpu.bus.pic.acknowledge(1);
+    cpu.bus.io_read(0x60);
+    then(cpu);
+    cpu.bus.io_write(0x20, 0x20);
+    cpu.bus.kbc.release();
+    cpu.bus.sync_keyboard_irq();
+}
+
+/// INT 16h AH=01h: the keystroke waiting, if there is one.
+fn int16_peek(cpu: &mut Cpu) -> Option<u16> {
+    cpu.set_ax(0x0100);
+    rust_dos::interrupts::int16::handle(cpu);
+    (!cpu.get_cpu_flag(CpuFlags::ZF)).then(|| cpu.ax())
+}
+
+/// A program whose own INT 09h handler reads the make code and returns
+/// without chaining to the BIOS's leaves no keystroke behind: on a PC only
+/// the BIOS's handler makes keystrokes. The installer of Druid: Daemons of
+/// the Mind takes the path's Enter that way, then starts SETSOUND, whose
+/// INT 16h must find no key, or it takes the music card's first entry
+/// (#2623).
+#[test]
+fn a_key_a_program_s_own_keyboard_handler_took_types_nothing() {
+    use rust_dos::keyboard::{BiosBuffer, bios_took_scan, key_event};
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x1C, false, true, None);
+    keyboard_irq_handled(&mut cpu, |_| {});
+    key_event(&mut cpu.bus, 0x1C, false, false, None);
+    keyboard_irq_handled(&mut cpu, |_| {});
+
+    // A state saved then knows the make code was read and not handled.
+    let (state, _) = rust_dos::savestate::machine::save_parts(&cpu);
+    let mut loaded = Cpu::new(PathBuf::from("."));
+    rust_dos::savestate::machine::load(&mut loaded, &state).unwrap();
+    assert_eq!(int16_peek(&mut loaded), None, "Enter never reached the BIOS");
+    assert_eq!(int16_peek(&mut cpu), None, "Enter never reached the BIOS");
+
+    // The next key goes through the BIOS's handler: its own keystroke goes
+    // into the BIOS's buffer, not Enter's.
+    key_event(&mut cpu.bus, 0x1E, false, true, None);
+    keyboard_irq_handled(&mut cpu, |cpu| bios_took_scan(&mut cpu.bus, 0x1E));
+    assert_eq!(BiosBuffer::keys(&mut cpu.bus), [0x1E61]);
+    assert_eq!(int16_peek(&mut cpu), Some(0x1E61));
+}
+
+/// A key whose make code a handler read but hasn't passed on yet, while
+/// IRQ 1 is still in service, is still on its way to the BIOS: a timer's
+/// handler that looks at INT 16h then doesn't lose it.
+#[test]
+fn a_key_on_its_way_to_the_bios_stays() {
+    use rust_dos::keyboard::{BiosBuffer, bios_took_scan, key_event};
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x1E, false, true, None);
+    keyboard_irq_handled(&mut cpu, |cpu| {
+        assert_eq!(int16_peek(cpu), Some(0x1E61), "IRQ 1 still in service");
+        bios_took_scan(&mut cpu.bus, 0x1E);
+    });
+    assert_eq!(BiosBuffer::keys(&mut cpu.bus), [0x1E61]);
+}
+
+/// A keystroke with no make code (a character typed as Alt and the keypad
+/// type it), queued while a key's make code waits, stays when a program's
+/// own handler takes that make code: the taken key's keystroke goes.
+#[test]
+fn a_keystroke_with_no_make_code_stays_when_a_key_before_it_is_taken() {
+    use rust_dos::keyboard::{key_event, queue_keystroke};
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x1C, false, true, None);
+    assert!(queue_keystroke(&mut cpu.bus, 0x0082));
+    keyboard_irq_handled(&mut cpu, |_| {});
+    key_event(&mut cpu.bus, 0x1C, false, false, None);
+    keyboard_irq_handled(&mut cpu, |_| {});
+    assert_eq!(int16_peek(&mut cpu), Some(0x0082), "Enter never reached the BIOS");
+}
+
 #[test]
 fn keyboard_acknowledges_commands() {
     let mut bus = Bus::new(PathBuf::from("."));

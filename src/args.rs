@@ -157,6 +157,18 @@ pub(crate) struct Args {
     #[arg(long, value_name = "YYYY-MM-DD HH:MM:SS", requires = "deterministic", value_parser = rust_dos::deterministic::parse_start)]
     pub(crate) start_time: Option<chrono::NaiveDateTime>,
 
+    /// Play an input script from the first input point: a JSON array of
+    /// the events POST /api/input/batch takes, waits for the machine
+    /// included (docs/llm-debugging.md)
+    #[arg(long, value_name = "FILE")]
+    pub(crate) input_script: Option<std::path::PathBuf>,
+
+    /// Record the keyboard and mouse input given in the window to FILE as
+    /// an input script, written when rust-dos exits. With --deterministic
+    /// a replay of it with --input-script gives the same run
+    #[arg(long, value_name = "FILE")]
+    pub(crate) record_input: Option<std::path::PathBuf>,
+
     /// What runs the programs' instructions: auto (the interpreter, and the
     /// dynamic recompiler for protected-mode programs), dynamic or normal
     /// [default: auto, or the config file's core]

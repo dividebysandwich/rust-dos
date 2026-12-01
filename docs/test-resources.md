@@ -41,7 +41,10 @@ A program's folder holds:
   argument for them. Where that is a folder, each file used in it is
   given too, and for a CUE sheet, each file it names. A downloaded Glide
   overlay is given by its name in the emulator's own folder ("The
-  runner", below).
+  runner", below). A scene that takes other arguments than the
+  program's other scenes, such as an installed copy where they start
+  from an empty folder, has a list of its own, `<scene>.files.json`,
+  which the runner reads in place of `files.json`.
 - `<setup>.conf`: our rust-dos configuration, which names no host folder
   or file. It sets `keyboard_layout` (to `us`, for example), because
   `auto` takes the host keyboard's, and typed text depends on it. Its
@@ -216,10 +219,13 @@ The runner works like this, once it has the cache:
   image, so a run outside deterministic mode doesn't load a state of a
   scene that has either. Each copy of a drive keeps the files'
   modification times and read-only attributes: programs can read them,
-  and `"check_files"` doesn't compare them. `"folders"` takes only plain
-  folder drives, so a writable drive mounted with `-overlay` or from a
-  disk image can't be cached this way. Where the runner can't copy or
-  check a writable drive, it plays the plan.
+  and `"check_files"` doesn't compare them. A drive mounted with
+  `-overlay` keeps its folder below as the copy, and the state keeps the
+  overlay's files beside it (`a.C.overlay`, "Overlays" in
+  llm-debugging.md): the load's `"overlays"` names a new folder of the
+  run's for it, and the cache keeps the copy with the state. A writable
+  drive mounted from a disk image can't be cached this way. Where the
+  runner can't copy or check a writable drive, it plays the plan.
 - **Loaded with the checks on:** each load uses `"check_files"`, and in
   a deterministic run `"strict_match"` too. If the load is refused, or
   its reply has `unchecked`, the runner doesn't use the state, and
@@ -298,10 +304,11 @@ The runner has to:
   That pause isn't at emulated time 0, so the runner saves its time, and
   two runs that are compared need the same one. It's unknown whether
   the emulator's code reads the byte before it's cleared. Nobody gives
-  that run's window the focus or opens its settings window, and the
-  runner reads the byte again at the end: if either bit is set and the
-  plan didn't press that key, the run doesn't count. The byte can
-  still have changed after the clear and changed back by the end.
+  that run's window the focus or opens its settings window. A plan
+  presses each of the two keys an even number of times, as a plain key
+  event, so both are off again at its end. The runner reads the byte
+  again there: if either bit is set, the run doesn't count. The byte
+  can still have changed after the clear and changed back by the end.
   Other runs have no startup pause, so their result says that the
   host's locks could be on;
 - set `RUST_DOS_VOODOO_THREADS=0` in a deterministic run and save what

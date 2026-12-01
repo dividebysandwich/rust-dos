@@ -36,6 +36,7 @@ pub const FEATURES: &[&str] = &[
     "strict_match",
     "check_files",
     "load_folders",
+    "state_overlays",
     "until_ms",
     "write_expect",
     "trace_cursor",
@@ -49,6 +50,15 @@ pub const FEATURES: &[&str] = &[
     "page_file",
     // `fps_cap` in /api/stats: what the frame rate cap did to the frames.
     "fps_cap_stats",
+    // Input events that wait for the machine (`wait_address`, `wait_text`,
+    // `wait_mode`, `wait_frame`, `wait_poll`), and /api/frame/hash.
+    "input_waits",
+    // POST /api/memory/dump and /api/capture (docs/llm-debugging.md).
+    "address_space_dump",
+    "entry_capture",
+    // /api/win9x, /api/win9x/resolve and breakpoints of a booted Windows
+    // 9x's processes (`lin:ADDR@ID`).
+    "win9x",
 ];
 
 macro_rules! kinds {
@@ -90,6 +100,7 @@ kinds! {
     InputQueued = "input_queued", false;
     InputDelivered = "input_delivered", true;
     InputCleared = "input_cleared", true;
+    WaitMet = "wait_met", false;
     MemoryWritten = "memory_written", true;
     RegistersWritten = "registers_written", true;
     BreakpointSet = "breakpoint_set", false;
