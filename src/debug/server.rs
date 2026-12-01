@@ -1682,8 +1682,12 @@ fn exception_mask(v: &Value) -> Result<u32, ApiError> {
 async fn bp_add(State(s): State<AppState>, body: Bytes) -> ApiResult {
     let b: BpBody = from_value(parse_body(&body)?)?;
     if b.exception.is_some() || b.mode_switch.is_some() || b.program_start.is_some() || b.program_exit.is_some() {
-        if b.once {
-            return Err(bad("once goes with an address breakpoint, not with exception, mode_switch, program_start or program_exit"));
+        if b.once || b.process.is_some() {
+            let field = if b.once { "once" } else { "process" };
+            return Err(bad(format!(
+                "{} goes with an address breakpoint, not with exception, mode_switch, program_start or program_exit",
+                field
+            )));
         }
         let mask = b.exception.as_ref().map(exception_mask).transpose()?;
         let (exceptions, clear_exceptions) = if b.enabled == Some(false) { (None, mask) } else { (mask, None) };
@@ -1713,7 +1717,12 @@ fn with_process(addr: String, process: Option<String>) -> Result<String, ApiErro
 
 async fn bp_remove(State(s): State<AppState>, Query(q): Query<BpBody>, body: Bytes) -> ApiResult {
     let b: BpBody = from_value(parse_body(&body)?)?;
-    let addr = q.addr.or(b.addr).map(|a| with_process(a, q.process.or(b.process))).transpose()?;
+    // Without an address the request removes every breakpoint, so a
+    // process given alone is refused rather than read as "all".
+    let addr = match (q.addr.or(b.addr), q.process.or(b.process)) {
+        (None, Some(_)) => return Err(bad("process goes with addr")),
+        (addr, process) => addr.map(|a| with_process(a, process)).transpose()?,
+    };
     s.call_json(Cmd::RemoveBreakpoint(addr), DEFAULT_TIMEOUT).await
 }
 

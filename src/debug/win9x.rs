@@ -20,8 +20,9 @@
 //!   with: an id is the PDB's address XOR the obfuscator.
 //! - A double word in KERNEL32's image that points to the list of
 //!   processes: a header whose first double word is the first node, each
-//!   node `{next, prev, PDB}`. It is found as the one list whose items
-//!   are all PDBs and that holds the current process and its parents.
+//!   node `{next, prev, PDB}`. It is found as the list whose items are
+//!   all PDBs and that holds the current process and the most of its
+//!   parents (one that has ended is no longer in it).
 //! - A double word in its image that points to the module table, an
 //!   array of IMTE pointers indexed by a MODREF's or a PDB's MTE index.
 //!   It is found as the one whose entries for the current process's
@@ -267,7 +268,11 @@ impl Kernel {
             .filter(|t| matches!(t, 5 | 6))
             .ok_or_else(|| format!("the current process's database at {:08X} isn't one", pdb))?;
         // The current process and its parents, which the process list
-        // has.
+        // has while they run. A parent that has ended is gone from the
+        // list, but its freed database can still read as one (a launcher
+        // that started the game and quit), so the list is the first of
+        // those that hold the current process and only PDBs to hold the
+        // most of its parents.
         let mut family = vec![pdb];
         while let Some(parent) = r32(cpu, family[family.len() - 1] + 0x48) {
             if parent == 0 || family.len() > 64 || !k.is_pdb(cpu, parent) {
@@ -276,17 +281,21 @@ impl Kernel {
             family.push(parent);
         }
         let dwords = image_dwords(cpu, base, size);
-        k.processes = dwords
-            .iter()
-            .filter(|&&(_, v)| shared(v))
-            .find(|&&(_, v)| {
-                list(cpu, v).is_some_and(|items| {
-                    family.iter().all(|p| items.contains(p))
-                        && items.iter().all(|&p| k.is_pdb(cpu, p))
-                })
-            })
-            .map(|&(at, _)| at)
-            .ok_or("no process list in KERNEL32")?;
+        let mut best: Option<(u32, usize)> = None;
+        for &(at, v) in dwords.iter().filter(|&&(_, v)| shared(v)) {
+            let Some(items) = list(cpu, v) else { continue };
+            if !items.contains(&pdb) || !items.iter().all(|&p| k.is_pdb(cpu, p)) {
+                continue;
+            }
+            let held = family.iter().filter(|p| items.contains(p)).count();
+            if best.is_none_or(|(_, most)| held > most) {
+                best = Some((at, held));
+            }
+            if held == family.len() {
+                break;
+            }
+        }
+        k.processes = best.map(|(at, _)| at).ok_or("no process list in KERNEL32")?;
         let refs = k.modrefs(cpu, pdb);
         let mte = |table: u32, i: u16| r32(cpu, table + 4 * i as u32).filter(|&m| shared(m));
         let is_imte = |m: u32| r32(cpu, m + 4).is_some_and(|nt| r32(cpu, nt) == Some(0x4550));
@@ -545,8 +554,15 @@ impl super::DebugHub {
         {
             return Ok(k);
         }
+        // A search that fails keeps what the last one found: the hook
+        // reads the current process through it and checks that it holds
+        // before it drops breakpoints, so a failure (a request made while
+        // a reboot is back in DOS) doesn't silence the process
+        // breakpoints or keep those of ended processes.
         let k = Kernel::find(cpu);
-        self.win9x = k.as_ref().ok().copied();
+        if let Ok(found) = k {
+            self.win9x = Some(found);
+        }
         k
     }
 

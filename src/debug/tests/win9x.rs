@@ -107,8 +107,7 @@ impl Guest {
 }
 
 /// An image's headers at `base`: MZ, PE, the entry point's RVA and the
-/// size, and an export directory at RVA 200h that names `name` and
-/// exports `exports`.
+/// size. `kernel32` adds its export directory.
 fn headers(g: &mut Guest, base: u32, entry: u32, size: u32) {
     g.bytes(base, b"MZ");
     g.d(base + 0x3C, 0x80);
@@ -408,4 +407,63 @@ fn a_process_breakpoint_goes_when_its_process_ends() {
     let removed = entries_of(&hub, "breakpoint_removed");
     assert_eq!(removed[0]["addr"], at);
     assert_eq!(removed[0]["process_ended"], true);
+}
+
+#[test]
+fn a_process_breakpoint_marks_the_listing_of_its_process_only() {
+    let (mut g, mut hub) = windows98();
+    let at = format!("lin:{:08X}@{:08X}", CODE + 1, id(GAME_PDB));
+    let set = Cmd::AddBreakpoint {
+        addr: at,
+        once: false,
+    };
+    reply(&mut g.cpu, &mut hub, set).unwrap();
+    let marked = |g: &mut Guest, hub: &mut DebugHub| {
+        let disasm = Cmd::Disasm {
+            addr: Some(format!("lin:{:08X}", CODE)),
+            count: 2,
+            bits: None,
+        };
+        let v = reply(&mut g.cpu, hub, disasm).unwrap();
+        let rows = v["rows"].as_array().unwrap().clone();
+        rows.iter().map(|r| r["breakpoint"] == true).collect::<Vec<_>>()
+    };
+    // OTHER.EXE is current: the code at 401001h is its own.
+    assert_eq!(marked(&mut g, &mut hub), [false, false]);
+    g.d(CURRENT, GAME_PDB);
+    assert_eq!(marked(&mut g, &mut hub), [false, true]);
+}
+
+#[test]
+fn a_parent_that_ended_does_not_hide_the_process_list() {
+    let (mut g, mut hub) = windows98();
+    // OTHER.EXE's parent quit, and its freed database still reads as
+    // one; the process list no longer has it.
+    let ended = HEAP + 0x400;
+    pdb(&mut g, ended, 1, KERNEL_PDB);
+    g.d(OTHER_PDB + 0x48, ended);
+    let v = reply(&mut g.cpu, &mut hub, Cmd::Win9x).unwrap();
+    assert_eq!(v["found"], true, "{}", v);
+    assert_eq!(v["processes"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn a_search_that_fails_keeps_what_was_found() {
+    let (mut g, mut hub) = windows98();
+    let at = format!("lin:{:08X}@{:08X}", CODE + 1, id(GAME_PDB));
+    let set = Cmd::AddBreakpoint {
+        addr: at.clone(),
+        once: false,
+    };
+    reply(&mut g.cpu, &mut hub, set).unwrap();
+    // A request while paging is off finds no Windows 9x.
+    g.cpu.cr0 &= !crate::cpu::CR0_PG;
+    let v = reply(&mut g.cpu, &mut hub, Cmd::Win9x).unwrap();
+    assert_eq!(v["found"], false, "{}", v);
+    g.cpu.cr0 |= crate::cpu::CR0_PG;
+    g.d(CURRENT, GAME_PDB);
+    assert_eq!(
+        run_to_stop(&mut g, &mut hub, 3).as_deref(),
+        Some(at.as_str())
+    );
 }
