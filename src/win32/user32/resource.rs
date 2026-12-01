@@ -723,10 +723,14 @@ fn load_from_module(
     load_from_module_said(cpu, module, name, is_icon, cx, cy, flags).map(|(handle, _)| handle)
 }
 
-/// How `load_from_module_said` came to the handle it gives.
+/// How `load_from_module_said` or `load_said` came to the handle it
+/// gives.
 enum Loaded {
     /// A shared one loaded before.
     Found,
+    /// One of the system's made before, or none where the system has no
+    /// such one: no lookup in a module (`load_said`).
+    System,
     /// No group of that name, with the error the lookup gave.
     NoGroup(u32),
     /// One made now, or another error.
@@ -802,12 +806,48 @@ fn name_key(cpu: &mut Cpu, name: u32) -> String {
 
 /// LoadIconA(module, name).
 pub fn load_icon(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    load_shared(cpu, args[0], args[1], true)
+    load_service(cpu, args[0], args[1], true)
 }
 
 /// LoadCursorA(module, name).
 pub fn load_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    load_shared(cpu, args[0], args[1], false)
+    load_service(cpu, args[0], args[1], false)
+}
+
+/// LoadIconA's or LoadCursorA's work (`is_icon` says which), for a
+/// function of the built-in Windows that wants an icon or a cursor of
+/// `module` (0: the system's) from Rust. It tells an idle proof nothing:
+/// only the service the program called says whether the proof can
+/// follow it (`idle::pure_call`), and the function calling this one may
+/// change more, as a dialog's or a static control's creation does.
+pub fn load_shared(cpu: &mut Cpu, module: u32, name: u32, is_icon: bool) -> Option<u32> {
+    load_said(cpu, module, name, is_icon).map(|(handle, _)| handle)
+}
+
+/// `load_shared`, and how it came to the handle: `Loaded::System` for
+/// one of the system's made before, or for none where the system has
+/// no such one.
+fn load_said(cpu: &mut Cpu, module: u32, name: u32, is_icon: bool) -> Option<(u32, Loaded)> {
+    super::init(cpu);
+    if module == 0 {
+        let system = if is_icon {
+            is_system_icon(name)
+        } else {
+            is_system_cursor(name)
+        };
+        if name < 0x1_0000 && system {
+            let (handle, made_before) = system_image_said(cpu, name, !is_icon);
+            let how = if made_before {
+                Loaded::System
+            } else {
+                Loaded::Other
+            };
+            return Some((handle, how));
+        }
+        set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
+        return Some((0, Loaded::System));
+    }
+    load_from_module_said(cpu, module, name, is_icon, 0, 0, LR_SHARED)
 }
 
 /// LoadIconA or LoadCursorA (`is_icon` says which) of `name` in `module`.
@@ -822,28 +862,11 @@ pub fn load_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// its resource section (`idle::reads_also`). A group found that found
 /// no memory for its pages may have got some of them
 /// (`win16::resource::page_in`), which isn't nothing.
-fn load_shared(cpu: &mut Cpu, module: u32, name: u32, is_icon: bool) -> Option<u32> {
-    super::init(cpu);
+fn load_service(cpu: &mut Cpu, module: u32, name: u32, is_icon: bool) -> Option<u32> {
+    let (handle, how) = load_said(cpu, module, name, is_icon)?;
     let number = name < 0x1_0000;
-    if module == 0 {
-        let system = if is_icon {
-            is_system_icon(name)
-        } else {
-            is_system_cursor(name)
-        };
-        if number && system {
-            let (handle, made_before) = system_image_said(cpu, name, !is_icon);
-            if made_before {
-                unchanged(cpu, true);
-            }
-            return Some(handle);
-        }
-        set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
-        unchanged(cpu, true);
-        return Some(0);
-    }
-    let (handle, how) = load_from_module_said(cpu, module, name, is_icon, 0, 0, LR_SHARED)?;
     match how {
+        Loaded::System => unchanged(cpu, true),
         Loaded::Found => unchanged(cpu, number),
         Loaded::NoGroup(code) if code != ERROR_NOT_ENOUGH_MEMORY => {
             let reads = if number && cpu.bus.observe.on {
@@ -1338,11 +1361,7 @@ pub fn load_image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         IMAGE_ICON | IMAGE_CURSOR => {
             let is_icon = kind == IMAGE_ICON;
             if module == 0 {
-                return if is_icon {
-                    load_icon(cpu, &[0, name])
-                } else {
-                    load_cursor(cpu, &[0, name])
-                };
+                return load_shared(cpu, 0, name, is_icon);
             }
             load_from_module(cpu, module, name, is_icon, cx, cy, flags)
         }

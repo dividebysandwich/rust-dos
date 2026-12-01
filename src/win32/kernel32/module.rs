@@ -673,7 +673,7 @@ fn resource_root(cpu: &Cpu, base: u32) -> Option<u32> {
 /// The memory a lookup of a resource in the module `module` (0: the
 /// program) reads, as linear addresses and lengths: the image's headers
 /// up to the data directory's entry for its resources, and its resource
-/// section. None for a module the process hasn't or one with no
+/// section. None for a module the process hasn't loaded or one with no
 /// resources, whose lookup reads less.
 pub(super) fn resource_reads(cpu: &mut Cpu, module: u32) -> Option<[(u32, u32); 2]> {
     let base = resource_module(cpu, module)?;

@@ -465,7 +465,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if icon != 0 {
                 return Some(icon);
             }
-            super::resource::load_icon(cpu, &[0, 32512])
+            super::resource::load_shared(cpu, 0, 32512, true)
         }
         WM_ISACTIVEICON => {
             let state = user(cpu);

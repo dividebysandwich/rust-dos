@@ -187,13 +187,13 @@ fn set_image(cpu: &mut Cpu, hwnd: u32, image: u32, bitmap: bool) -> (u32, Option
 fn load_icon(cpu: &mut Cpu, instance: u32, name: u32) -> u32 {
     let mut icon = 0;
     if instance >> 16 != 0 {
-        icon = resource::load_icon(cpu, &[instance, name]).unwrap_or(0);
+        icon = resource::load_shared(cpu, instance, name, true).unwrap_or(0);
         if icon == 0 {
-            icon = resource::load_cursor(cpu, &[instance, name]).unwrap_or(0);
+            icon = resource::load_shared(cpu, instance, name, false).unwrap_or(0);
         }
     }
     if icon == 0 {
-        icon = resource::load_icon(cpu, &[0, name]).unwrap_or(0);
+        icon = resource::load_shared(cpu, 0, name, true).unwrap_or(0);
     }
     icon
 }
