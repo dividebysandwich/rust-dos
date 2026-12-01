@@ -79,8 +79,9 @@ same results, with the runner at 51554a18, which sets
   starts. At 80 s the plan drags a box around the four colonists, sets
   them to fight (F5) and sends them at the alien in the room beside
   them. At 100 s it clicks Menu and Quit, and at 106 s Exit Game, which
-  ends the game with its credits. The stops are at 42, 50, 80, 90, 100,
-  106, 112, 120 and 130 s.
+  ends the game with its credits. The stops are at 30, 36, 42, 45, 50,
+  80, 90, 100, 106, 112, 120 and 130 s, with pictures at all but 30, 36,
+  45 and 112 s.
 - **Setup:** `voodoo3-game.conf`, the built-in Windows 98 SE, a Voodoo3
   drawn in software (checked at every stop), `pentium_ii`, 64 MB. 150000
   cycles, from 1999-06-01 12:00:00.
@@ -96,7 +97,9 @@ same results, with the runner at 51554a18, which sets
   build that changes how fast the game loads can send one to another
   screen: look at the pictures. The fight goes on at 90 and 100 s, and
   its outcome isn't checked. The run writes the mission's map, about
-  30 MB, into its overlay.
+  30 MB, into its overlay. A deterministic run draws the Voodoo3 in
+  software, so the scene doesn't reach the OpenGL renderer's handling of
+  stores into a locked surface, which #1329 is about.
 
 ### Results
 

@@ -16,9 +16,7 @@ cycles=max or auto) yet, and has no cache of save states yet: it neither
 loads nor saves a state.
 
 PLAN is a JSON file. Beside it are files.json and, for each setup,
-NAME.conf. A scene whose files differ from the other scenes' of the
-program, X.plan.json, has its own list in X.files.json, which then takes
-the place of files.json. It has:
+NAME.conf. It has:
 
   "cycles"      the fixed --cycles, a number
   "start_time"  the --start-time, such as "1999-06-01 12:00:00"
@@ -72,7 +70,10 @@ the place of files.json. It has:
 "folders" in the rules for cached states: those are the ones a load of a
 state mounts, and only plain folder drives can be there.
 
-files.json lists the files that the scene depends on:
+files.json lists the files that the scene depends on. A scene whose
+files differ from those of the program's other scenes, X.plan.json, has
+its own list, X.files.json, which the runner reads in place of
+files.json, and whose name its messages give. Both lists have this form:
 
   {"args": {KEY: {PATH: XXH3-128 or null}},
    "glide": {"GLIDE2X.OVL": XXH3-128 or null}}
@@ -478,18 +479,19 @@ def check_iso(image):
     no_subchannel_files(image)
 
 
-def check_files(files, args):
-    """Check the listed files, and return {"KEY:PATH": hash or None}."""
-    fields(files, ("args",), ("glide",), "files.json")
-    need(isinstance(files["args"], dict), "args in files.json isn't an object")
+def check_files(files, args, where="files.json"):
+    """Check the files that `where` lists, and return {"KEY:PATH": hash or
+    None}."""
+    fields(files, ("args",), ("glide",), where)
+    need(isinstance(files["args"], dict), f"args in {where} isn't an object")
     groups = {**files["args"], "glide": files.get("glide", {})}
     for group, names in groups.items():
-        need(isinstance(names, dict), f"{group} in files.json isn't an object")
+        need(isinstance(names, dict), f"{group} in {where} isn't an object")
         for name, value in names.items():
             good = value is None or is_text(value, "[0-9a-f]{32}")
             need(good, f"{group}:{name} isn't an XXH3-128 or null")
     for key in args:
-        need(files["args"].get(key), f"files.json lists no files of --arg {key}")
+        need(files["args"].get(key), f"{where} lists no files of --arg {key}")
     for key in files["args"]:
         need(key in args, f"--arg {key}=PATH is missing")
     for name in files.get("glide", {}):
@@ -501,7 +503,7 @@ def check_files(files, args):
             check_iso(args[key])
         if tracks:
             listed = sorted(name.lower() for name in names)
-            why = f"files.json has to list {key}'s CUE sheet and the files it names, and no others"
+            why = f"{where} has to list {key}'s CUE sheet and the files it names, and no others"
             need(listed == sorted([".", *tracks]), why)
         for name, expected in names.items():
             need(name.isascii(), f"{key}:{name!r} isn't ASCII")
@@ -719,13 +721,13 @@ def clear_locks(server):
     return after
 
 
-def check_glide(status, files, folder):
+def check_glide(status, files, folder, where="files.json"):
     """The Glide overlay that the card would use, checked."""
     card = at_path(status, "video.voodoo")
     name = GLIDE.get(card["model"]) if card else None
     if name is None:
         return None
-    need(name in files.get("glide", {}), f"files.json has no glide {name}", Incomplete)
+    need(name in files.get("glide", {}), f"{where} has no glide {name}", Incomplete)
     need(folder is not None, "the emulator's own folder is unknown", Incomplete)
     got, expected = hash_file(folder / name), files["glide"][name]
     need(got == expected, f"{name} is {got}, not {expected}", Incomplete)
@@ -791,14 +793,14 @@ def check_inputs(server, inputs, last):
         )
 
 
-def play(server, plan, setup, files, folder, run, result):
+def play(server, plan, setup, files, folder, run, result, where="files.json"):
     """Play the plan's stops, and save each in `result`."""
     start = server.wait("")
     need(start.get("reason") == "startup", "there was no startup pause", Incomplete)
     status, ns, _ = server.now()
     result["deterministic"] = True
     result["same"]["locks_cleared_ns"] = clear_locks(server)
-    result["same"]["glide"] = check_glide(status, files, folder)
+    result["same"]["glide"] = check_glide(status, files, folder, where)
     path, value = plan["setups"][setup]["renderer"]
     for number, stop in enumerate(plan["stops"]):
         last = number == len(plan["stops"]) - 1
@@ -832,7 +834,7 @@ def play(server, plan, setup, files, folder, run, result):
             )
         result["stops"].append(saved)
     need(not server.locks() & LOCKS, "Caps Lock or Num Lock is on at the end", Incomplete)
-    check_glide(status, files, folder)
+    check_glide(status, files, folder, where)
     sdl = loaded_sdl(server.child.pid)
     result["same"]["sdl"] = {os.path.basename(p): hash_file(p) for p in sdl} if sdl else "unknown"
 
@@ -968,7 +970,7 @@ def run_plan(options):
     tools = {"exe": exe, "runner": pathlib.Path(__file__).resolve(), "plan": plan_path}
     tools |= {"config": conf_path, "files": files_path}
     hashes = {name: hash_file(path) for name, path in tools.items()}
-    inputs, before = check_files(files, args), listing(args)
+    inputs, before = check_files(files, args, files_path.name), listing(args)
     lines, copies = drive_lines(plan["drives"], args, run)
     env, added = environment(plan["setups"][options.setup])
     try:
@@ -1022,7 +1024,7 @@ def run_plan(options):
     server, quit_when_asked = None, False
     try:
         server = find_server(child, run, deadline)
-        play(server, plan, options.setup, files, emulator_folder(exe), run, result)
+        play(server, plan, options.setup, files, emulator_folder(exe), run, result, files_path.name)
         result["status"] = "complete"
     except Incomplete as error:
         result["why"] = str(error)
@@ -1040,7 +1042,7 @@ def run_plan(options):
             need(hash_file(path) == hashes[name], f"{path} changed during the run", Incomplete)
         try:
             # listing() reads a CUE sheet again, and can refuse it too.
-            after, now = check_files(files, args), listing(args)
+            after, now = check_files(files, args, files_path.name), listing(args)
         except Refused as error:
             raise Incomplete(f"an input changed during the run: {error}") from None
         need(after == inputs, "an input changed during the run", Incomplete)
