@@ -31,7 +31,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 131;
+const WIN32_VERSION: u16 = 132;
 /// The W32 versions this rust-dos loads: its own, and those an older one
 /// saved. 71's keeps only the names of the font files a program added
 /// (`gdi32::fnt::AddedFile`), 71's and 72's not the desktop's own size
@@ -113,9 +113,11 @@ const WIN32_VERSION: u16 = 131;
 /// selectors based at a Win32 process's memory (`win16::flat::SL_SAVED`),
 /// 71's to 126's no printer DCs (`gdi32::print::PRINT_SAVED`), 71's to
 /// 128's no rich edit control's background
-/// (`user32::controls::edit::BACK_SAVED`), and 71's to 130's no entries
-/// of raw DDE messages' lParams (`user32::ddelparam::LPARAMS_SAVED`).
-const WIN32_LOADS: [u16; 58] = [
+/// (`user32::controls::edit::BACK_SAVED`), 71's to 130's no entries of
+/// raw DDE messages' lParams (`user32::ddelparam::LPARAMS_SAVED`), and
+/// 71's to 131's no heap ranges of one block each, which DirectDraw's
+/// surfaces have (`heap::ALONE_SAVED`).
+const WIN32_LOADS: [u16; 59] = [
     71,
     72,
     73,
@@ -173,6 +175,7 @@ const WIN32_LOADS: [u16; 58] = [
     126,
     128,
     130,
+    131,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1367,6 +1370,7 @@ mod tests {
         (128, 0x6AEC_9257_7CCA_72C6), // the printer's DCs
         (130, 0x2AC6_A56E_2198_202B), // a rich edit control's background
         (131, 0x60FB_043A_1EF2_BECC), // raw DDE messages' lParams
+        (132, 0x2E4F_7140_95CA_9B57), // heap ranges of one block each
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

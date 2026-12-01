@@ -753,7 +753,8 @@ fn task_size(cpu: &mut Cpu, at: u32) -> Option<u32> {
 }
 
 /// The block `at` made `size` bytes long, moved if it has to be: its
-/// address, or 0 with `at` left as it was.
+/// address, or 0 with `at` left as it was. One with a range of its own
+/// (`Heap::adopt`), as a DirectDraw surface's, can't be resized.
 fn task_realloc(cpu: &mut Cpu, at: u32, size: u32) -> u32 {
     if at == 0 {
         return task_alloc(cpu, size);
@@ -765,6 +766,11 @@ fn task_realloc(cpu: &mut Cpu, at: u32, size: u32) -> u32 {
     let Some(old) = task_size(cpu, at) else {
         return 0;
     };
+    if super::with_process(cpu, |p, _| p.heap.is_alone(at)) {
+        // `task_free` would leave it, and the copy would be a second
+        // block.
+        return 0;
+    }
     let to = task_alloc(cpu, size);
     if to != 0 {
         let mut bytes = vec![0; old.min(size) as usize];
