@@ -81,17 +81,20 @@ that an agent starts, in a script or a tool such as a monitor:
 
 - has a deadline, after which it ends by itself;
 - checks the quiet flag with a shell builtin, which starts no process,
-  and ends when the file is there;
+  and ends when the file is there. The check comes after each wait and
+  before anything that starts a process, since a session watches for
+  new processes from the moment it creates the flag;
 - is stopped by the agent, by its process ID, before the agent reports.
 
 `RUST_DOS_QUIET_FLAG` names the flag. Set it for the whole machine, so
-that every agent's loops and every timing session name the same file.
-A `run` session of `tools/timing.py` creates it before its settle time
-and removes it at its end ("The quiet flag" in
-[timing-tool.md](timing-tool.md)). A coordinator that runs several
-sessions can create it before the first and remove it after the last.
-An agent whose loop ended on the flag takes the work up again once the
-file is gone.
+that every agent's loops and every timing session name the same file,
+and give a full path with forward slashes, such as `C:/rust-dos/quiet`,
+which Git Bash and Python both read as that file. A `run` session of
+`tools/timing.py` creates it before its settle time and removes it at
+its end ("The quiet flag" in [timing-tool.md](timing-tool.md)). A
+coordinator that runs several sessions can create it before the first
+and remove it after the last. An agent whose loop ended on the flag
+takes the work up again once the file is gone.
 
 ```sh
 end=$((SECONDS + 1800))

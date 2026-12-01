@@ -108,16 +108,20 @@ needs approval for each commit" in `AGENTS.md` too.
      "$BIN" --no-config -d $W/c --log $W/rust-dos.log \
      --debug-server 127.0.0.1:0 > $W/rust-dos.out 2> $W/rust-dos.err &
    echo $! > $W/emu.pid
-   end=$((SECONDS + 120))
-   until H=$(grep -om1 '127\.0\.0\.1:[0-9][0-9]*' $W/rust-dos.out); do
-     [ "$SECONDS" -lt "$end" ] || break
+   end=$((SECONDS + 120)) H=
+   while [ "$SECONDS" -lt "$end" ]; do
      [ -n "$RUST_DOS_QUIET_FLAG" ] && [ -e "$RUST_DOS_QUIET_FLAG" ] && break
+     H=$(grep -om1 '127\.0\.0\.1:[0-9][0-9]*' $W/rust-dos.out) && break
      sleep 0.2; done
+   [ -n "$H" ] || { kill $!; echo "no address"; }
    ```
 
-   Every poll or retry loop of a session, this one and any later one,
-   has a deadline, ends when the quiet flag is there, and is stopped by
-   the session before it reports ("Poll loops" in `docs/run-lock.md`).
+   Every poll or retry loop of a session, this one, the watcher (step
+   5) and any later one, has a deadline, ends when the quiet flag is
+   there, and is stopped by the session before it reports ("Poll loops"
+   in `docs/run-lock.md`). When this loop ends without an address, the
+   emulator is stopped: launch again, once the flag is gone if it was
+   there.
 
    With no window the sound goes to the null output. Never add
    `SDL_AUDIO_DRIVER=dummy`: SDL's dummy audio driver doesn't keep real
@@ -141,7 +145,8 @@ needs approval for each commit" in `AGENTS.md` too.
    peak and underruns every 5 s), `alerts.log` (samples that ran slower
    than real time or saturated the host thread) and `trouble.log` (log
    lines such as `Unhandled`, `Unknown`, `Invalid opcode`, panics). It
-   stops when the emulator does.
+   stops when the emulator does, after 4 hours, or when the quiet flag
+   is there. Start it again once the flag is gone.
 6. **Note the start time.** Play until `minutes` have passed since now.
 
 ## Phase 1: play

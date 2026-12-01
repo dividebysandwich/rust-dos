@@ -86,10 +86,10 @@ ready only when the change adds no work on a hot path:
 The description says why the change meets these conditions: what the
 counter counts, and where the change adds code and why that path isn't
 hot. A timing then only puts a number on the gain: a `check` of
-`tools/timing.py` on one scene that shows it is enough, and the
-description calls the figure of its first pair indicative. On a busy
-machine, the figure joins the description once the machine is quiet, and
-the pull request doesn't wait for it.
+`tools/timing.py` on one scene that shows it is enough. When the check
+ends after its first pair, the description calls that pair's figure
+indicative. On a busy machine, the figure joins the description once the
+machine is quiet, and the pull request doesn't wait for it.
 
 Any other change made for speed is timed (below). That includes one that
 moves work to cheaper code, trades one cost for another, or adds a
@@ -111,7 +111,9 @@ run measures. Choose a place where the program runs the changed code,
 and name what shows that in `reaches`, with its counters in `work`. A
 program in the "Regression check" that doesn't reach the code isn't
 timed. Keep the window to a minute or so after a few seconds of
-warm-up, since each pair holds the lock exclusive.
+warm-up, since each pair holds the lock exclusive. The scene's `mode`
+is `check`, or `series` for the claims that "Pairs, checks and series"
+lists.
 
 Choose `measure` before any figure is seen:
 
@@ -135,9 +137,12 @@ frame limit or vsync setting.
    runs beside other agents' builds and tests.
 2. `pin` the scene once. After that, a change to any of its files, a
    state or a program stops every step.
-3. `trial` the scene, and look at both runs' `end.png`. It makes every
-   check of a timed run but the other processes' limit. Fix what it
-   finds first: a timed session stops at the first failed check.
+3. `trial` the scene, and look at both runs' `end.png`. It makes each
+   run's checks but the other processes' limit. It doesn't compare the
+   two builds' work or look for full speed, so compare the two runs'
+   `work` rates in its `results.json` against the scene's limits. Fix
+   what it finds first: a timed session stops at the first failed
+   check.
 4. `run` the session when the machine is quiet (AGENTS.md, "On a busy
    machine"). Don't wrap it in the lock. It takes one exclusive hold for
    each pair, with `--wait`, so other agents' jobs run between pairs. A
@@ -159,13 +164,13 @@ the order for each pair after it, and a series every two pairs.
 A `check` asks whether the branch is over 2 % slower. It starts with
 one pair, and a pair at -2 % or better ends it: "not over 2% slower in
 one pair (indicative)". A worse one takes it to 4 pairs, then to 6 and
-8 while the 95 % interval of the mean still reaches below -2 %:
+8 while the 95 % interval of the mean still spans -2 %:
 
 - "over 2% slower": the whole interval is below -2 %.
 - "slower, but not over 2%": the interval lies between -2 % and 0.
 - "not over 2% slower, but the mean is slower" and "not over 2%
-  slower": the interval is above -2 % and reaches 0, with the mean
-  below 0 or not.
+  slower": the interval is above -2 % and reaches 0 or lies above it,
+  with the mean below 0 or not.
 - "can't tell": the interval still spans -2 % after 8 pairs.
 
 A `series` takes 12 pairs: 6 of main against the branch, and 6 of main
@@ -240,7 +245,10 @@ hand: the same scene and settings for both builds, states each build
 saved itself or a plan from power-on, pairs with the order alternated
 and main first, one exclusive hold for each pair, taken with `--wait`
 and only when no emulator holds the lock, and the other processes'
-processor time in each run's window kept with the figures. The
+processor time in each run's window kept with the figures. A pair whose
+other processes used over half a core is run again, as the tool does.
+The pairs are counted and judged as a check's or a series' are, and a
+change to how `cycles=auto` picks its speed takes a series. The
 description says how it was measured.
 
 ## Regression check
