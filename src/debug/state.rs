@@ -60,6 +60,7 @@ impl DebugHub {
         let reply = match result {
             Err((status, body)) => Reply::ErrorJson(status, body),
             Ok(mut value) if request.load => {
+                self.stop_capture("state_loaded");
                 self.told_starts = cpu.programs.started;
                 self.told_ends = cpu.programs.ended;
                 let reset = request.strict_match.then(|| self.reset_after_load(cpu));
@@ -67,6 +68,9 @@ impl DebugHub {
                 let mut fields = json!({"path": path, "strict_match": request.strict_match, "source": "debugger", "differences": differences});
                 if let Some(folders) = value.get("folders") {
                     fields["folders"] = folders.clone();
+                }
+                if let Some(overlays) = value.get("overlays") {
+                    fields["overlays"] = overlays.clone();
                 }
                 self.record(cpu, Kind::StateLoaded, fields);
                 // The overrides waiting and the calls back made belong to
@@ -161,8 +165,9 @@ impl DebugHub {
         }
         cancelled.sort_unstable();
         cancelled.dedup();
-        self.input_wait_until = None;
-        self.input_wait_ns = None;
+        self.clear_waits();
+        // The window's event at the front went with the queue.
+        self.window_pending = None;
         self.break_exceptions = 0;
         self.break_mode_switch = false;
         self.break_program_start = false;

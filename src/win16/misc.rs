@@ -172,8 +172,15 @@ pub static COMMDLG: Def = Def {
         rust("FindText", 11, "p", no_dialog),
         rust("ReplaceText", 12, "p", no_dialog),
         rust("ChooseFont", 15, "p", no_dialog),
-        rust("PrintDlg", 20, "p", no_dialog),
-        rust("CommDlgExtendedError", 26, "", zero),
+        win32("PrintDlg", 20, "p", CD, "PrintDlg16", b'b'),
+        win32(
+            "CommDlgExtendedError",
+            26,
+            "",
+            CD,
+            "CommDlgExtendedError",
+            b'd',
+        ),
         win32("GetFileTitle", 27, "ppw", CD, "GetFileTitleA", b'w'),
     ],
     library: true,
@@ -1353,10 +1360,13 @@ fn choose_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     go_at(cpu, cc, CD, "ChooseColorA", &[cc], vec![P_COLOR, cc, cc16])
 }
 
-/// The dialogs whose structures aren't converted: cancelled.
+/// The dialogs whose structures aren't converted: cancelled, with no
+/// extended error, so that CommDlgExtendedError doesn't give the error
+/// of an earlier dialog.
 fn no_dialog(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     cpu.bus
         .log_string("[W16] A common dialog that isn't there was cancelled");
+    crate::win32::set_comdlg_error(cpu, 0);
     Some(0)
 }
 
@@ -2570,13 +2580,17 @@ fn wing_create_dc(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     go(cpu, G, "CreateCompatibleDC", &[0], Vec::new())
 }
 
-/// The format WinG's bitmaps are fastest in: 8 bits a pixel, top down.
+/// The format WinG's bitmaps are fastest in: 8 bits a pixel, bottom-up
+/// (a height of +1), as the WinG that the Windows 3.1 version of Where in
+/// the U.S.A. Is Carmen Sandiego? installs answers on Windows 98 SE at 8
+/// and at 16 bits a pixel (fixtures/probe-wing). The colour table after
+/// the header is left alone.
 fn wing_recommend_dib_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
     if at == 0 {
         return Some(0);
     }
-    let header: [u32; 10] = [40, 1, (-1i32) as u32, 0x0008_0001, 0, 0, 0, 0, 0, 0];
+    let header: [u32; 10] = [40, 1, 1, 0x0008_0001, 0, 0, 0, 0, 0, 0];
     for (i, v) in header.into_iter().enumerate() {
         super::write_32(cpu, at + 4 * i as u32, v);
     }

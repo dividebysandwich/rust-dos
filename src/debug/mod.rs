@@ -14,14 +14,18 @@ pub mod profile;
 pub mod server;
 pub mod trace;
 pub mod win32;
+pub mod win9x;
 
+mod capture;
 mod dispatch;
 mod events;
 mod input;
 mod overrides;
+mod record;
 mod run;
 mod state;
 mod status;
+mod wait;
 
 use std::collections::{HashSet, VecDeque};
 use std::net::SocketAddr;
@@ -44,6 +48,7 @@ use keys::PcKey;
 pub use pm::{parse_addr, parse_hex};
 use pm::Spot;
 pub(crate) use input::keys_for_char;
+pub use record::{WindowInput, parse_script};
 pub(crate) use status::stop_fields;
 pub use status::{folders_json, regs_json};
 use trace::{TraceEntry, TraceRing};
@@ -311,6 +316,8 @@ pub enum Cmd {
     Frames { after: u64 },
     Screenshot { shader: bool },
     ScreenText,
+    /// The picture's hash, as `wait_frame` compares it.
+    FrameHash,
     TraceQuery(TraceQuery),
     /// `count`: record that many more instructions, then stop.
     TraceControl { enabled: Option<bool>, clear: bool, stream_max: Option<usize>, count: Option<u64> },
@@ -396,6 +403,11 @@ pub enum Cmd {
     Exceptions,
     /// The built-in Windows's processes, modules, threads and handles.
     Win32,
+    /// A booted Windows 95 or 98's processes and their modules.
+    Win9x,
+    /// The module of a booted Windows 9x process (the current one when
+    /// `process` is None) that holds a linear address.
+    Win9xResolve { addr: String, process: Option<String> },
     /// Set the level of the log's trace of its calls (`win32_trace`).
     Win32Trace(rust_dos::config::Win32Trace),
     /// DirectDraw's display mode and surfaces.
@@ -423,6 +435,8 @@ pub enum Cmd {
         label: Option<String>,
         read_only: bool,
         images: Vec<String>,
+        /// The folder for the drive's changes (`-overlay DIR`).
+        overlay: Option<String>,
     },
     Unmount { drive: String },
     SwapImages,
@@ -437,9 +451,17 @@ pub enum Cmd {
     /// A `check_files` save records the files on the writable drives,
     /// and a `check_files` load compares them (savestate/media.rs).
     /// A load's `folders` takes the state's folder drives it names (by
-    /// number, 2 for C:) as mounted from those host folders instead.
+    /// number, 2 for C:) as mounted from those host folders instead, and
+    /// its `overlays` puts their overlays in those folders
+    /// (savestate/overlays.rs).
     SaveState { path: String, strict_match: bool, check_files: bool },
-    LoadState { path: String, strict_match: bool, check_files: bool, folders: Vec<(u8, String)> },
+    LoadState {
+        path: String,
+        strict_match: bool,
+        check_files: bool,
+        folders: Vec<(u8, String)>,
+        overlays: Vec<(u8, String)>,
+    },
     /// Change the CPU speed (`cycles`) as the settings window does, which
     /// the front end does (`next_speed_request`).
     Speed { cycles: String },
@@ -455,6 +477,29 @@ pub enum Cmd {
     ProfileStatus,
     /// The profile's report.
     ProfileGet { query: rust_dos::profile::report::Query, format: profile::Format },
+    /// Write the running address space to `dir`, as `name.json` and
+    /// `name.bin`, only the pages in `ranges` if any are given.
+    DumpMemory { dir: String, name: String, ranges: Vec<String> },
+    /// Arm an entry capture (`capture.rs`).
+    CaptureArm(CapturePlan),
+    /// End the entry capture.
+    CaptureDisarm,
+    /// The entry capture's state.
+    CaptureStatus,
+}
+
+/// An entry capture as `POST /api/capture` asks for it, its addresses
+/// not yet resolved.
+#[derive(Debug)]
+pub struct CapturePlan {
+    pub dir: String,
+    /// Each entry's address and its own limit, if it has one.
+    pub entries: Vec<(String, Option<u32>)>,
+    pub cr3: Option<String>,
+    pub max_per_entry: u32,
+    pub max_total: u64,
+    pub stack_bytes: u32,
+    pub ranges: Vec<String>,
 }
 
 /// A save state to save or load, which the front end carries out
@@ -470,6 +515,9 @@ pub struct StateRequest {
     /// A load's folder drives to take as mounted from other host folders
     /// (see `Cmd::LoadState`).
     pub folders: Vec<(u8, PathBuf)>,
+    /// A load's drives whose overlays go in these folders (see
+    /// `Cmd::LoadState`).
+    pub overlays: Vec<(u8, PathBuf)>,
     ctx: Ctx,
     if_state: Option<u64>,
     reply: oneshot::Sender<Answer>,
@@ -536,6 +584,10 @@ pub enum InputEvent {
         #[serde(default)]
         mods: Vec<String>,
         hold_ms: Option<u64>,
+        /// With `scancode`: an extended key (E0h before its scan code),
+        /// as the window's right Ctrl or arrow keys are.
+        #[serde(default)]
+        extended: bool,
     },
     Type {
         text: String,
@@ -546,8 +598,8 @@ pub enum InputEvent {
         action: MouseAction,
         x: Option<i32>,
         y: Option<i32>,
-        dx: Option<i32>,
-        dy: Option<i32>,
+        dx: Option<f64>,
+        dy: Option<f64>,
         button: Option<String>,
         #[serde(default)]
         coords: Coords,
@@ -556,6 +608,48 @@ pub enum InputEvent {
     Wait {
         ms: u64,
     },
+    /// Wait until an instruction at linear address `lin` (CS base plus
+    /// EIP) is about to run, with `code`'s bytes there if given.
+    WaitAddress {
+        lin: String,
+        code: Option<String>,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+    /// Wait until the text screen shows `text`, in row `row` if given.
+    WaitText {
+        text: String,
+        row: Option<usize>,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+    /// Wait until the video mode or the picture's size changes.
+    WaitMode {
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+    /// Wait until the picture's hash (`/api/frame/hash`) is `hash`.
+    WaitFrame {
+        hash: String,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+    /// Wait until the program asks for the keyboard or the mouse.
+    WaitPoll {
+        device: PollDevice,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+}
+
+/// What `wait_poll` waits for the program to ask: the keyboard (INT 16h's
+/// read and status calls, or a read of port 60h) or the mouse (any INT
+/// 33h call).
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PollDevice {
+    Keyboard,
+    Mouse,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, Default, PartialEq)]
@@ -595,12 +689,20 @@ pub(crate) enum LowInput {
     Char(u8),
     KeyUp { key: PcKey },
     MouseTo { x: i32, y: i32, coords: Coords },
-    MouseRel { dx: i32, dy: i32 },
+    MouseRel { dx: f64, dy: f64 },
     Button { idx: usize, down: bool },
     Wait(Duration),
+    /// A wait for an event in the machine (`wait::Until`).
+    Until(Box<wait::Until>),
+    /// Input from the window while `--record-input` records it in
+    /// deterministic mode: it waits in the queue for the next input point,
+    /// as a script's input does.
+    Window(record::WindowInput),
     /// The end of input request `req`: its events before this one are
     /// delivered (`input_delivered`).
     End { req: u64 },
+    /// The end of the script `--input-script` names.
+    ScriptEnd,
 }
 
 const DEFAULT_HOLD_MS: u64 = 50;
@@ -747,6 +849,11 @@ pub struct DebugHub {
     /// process that ends go with it.
     lin_kept: bool,
     seen_processes_ended: u64,
+    /// The linear addresses of the breakpoints kept for a process of a
+    /// booted Windows 9x (`Spot::Process`), as the last batch began, and
+    /// where its KERNEL32 keeps what tells which process is current.
+    process_lins: Vec<u32>,
+    win9x: Option<win9x::Kernel>,
     /// Pause at the entry point of every program DOS starts, and after
     /// every program ends; `start_once` pauses at the next one's only.
     break_program_start: bool,
@@ -785,6 +892,15 @@ pub struct DebugHub {
     /// The address the server listens on, port 0 resolved.
     addr: Option<SocketAddr>,
     input_wait_ns: Option<u64>,
+    /// The event an input script waits for (`wait_address` ...), and the
+    /// address of a `wait_address`, which the per-instruction hook looks
+    /// for.
+    waiting: Option<wait::Waiting>,
+    wait_address: Option<wait::AddressWait>,
+    /// `--record-input`: the window's input, written as a script.
+    recorder: Option<record::Recorder>,
+    /// The window's input at the front of the queue, until it goes in.
+    window_pending: Option<record::WindowInput>,
     /// Pause once emulated time reaches this (`until_ms`).
     stop_at_ns: Option<u64>,
     key_stall_frames: u32,
@@ -826,6 +942,10 @@ pub struct DebugHub {
     heat: Option<heat::Heat>,
     /// The last profile started (`/api/profile`), running or stopped.
     profile: Option<rust_dos::profile::session::Session>,
+    /// The entry capture while it is armed, and the last status of the
+    /// one before.
+    capture: Option<Box<capture::Capture>>,
+    capture_last: Option<Value>,
 }
 
 /// Execution speed, measured over windows of about a second of wall time.
@@ -892,6 +1012,8 @@ impl DebugHub {
             overrides: overrides::Overrides::default(),
             watch_hit: None,
             lin_kept: false,
+            process_lins: Vec::new(),
+            win9x: None,
             seen_processes_ended: 0,
             break_program_start: false,
             break_program_exit: false,
@@ -912,6 +1034,10 @@ impl DebugHub {
             input_wait_until: None,
             deterministic: None,
             input_wait_ns: None,
+            waiting: None,
+            wait_address: None,
+            recorder: None,
+            window_pending: None,
             stop_at_ns: None,
             key_stall_frames: 0,
             divert: false,
@@ -934,6 +1060,8 @@ impl DebugHub {
             frame_stats: None,
             heat: None,
             profile: None,
+            capture: None,
+            capture_last: None,
             display: String::new(),
             addr: None,
         }

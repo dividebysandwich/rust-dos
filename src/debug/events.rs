@@ -259,8 +259,14 @@ impl DebugHub {
     /// an input request whose last event is a wait isn't delivered until
     /// the wait ends.
     pub(super) fn input_pending(&self) -> usize {
-        let waiting = self.input_wait_until.is_some() || self.input_wait_ns.is_some();
-        self.input.iter().filter(|e| !matches!(e, LowInput::End { .. })).count() + waiting as usize
+        let waiting = self.input_wait_until.is_some()
+            || self.input_wait_ns.is_some()
+            || self.event_wait_pending();
+        let events = self
+            .input
+            .iter()
+            .filter(|e| !matches!(e, LowInput::End { .. } | LowInput::ScriptEnd));
+        events.count() + waiting as usize
     }
 
     /// Whether a remote client asked to turn the emulator off.
@@ -272,6 +278,9 @@ impl DebugHub {
     /// ends with `shutdown`, requests not carried out and those still
     /// coming get 503, and the server gets a moment to send what it has.
     pub fn shutdown(&mut self, cpu: &Cpu, reason: ShutdownReason) {
+        if let Some(capture) = self.capture.take() {
+            self.capture_last = Some(capture.finish("shutdown"));
+        }
         let Some(shared) = self.shared.clone() else { return };
         let by = self.quit.take();
         let cancelled = self.with_journal(|j| j.pending_ops(|_| true)).unwrap_or_default();
@@ -342,6 +351,7 @@ impl DebugHub {
     /// A save state was loaded otherwise than through the debug server:
     /// from the window (`source` "window") or by rewinding ("rewind").
     pub fn state_loaded_elsewhere(&mut self, cpu: &Cpu, source: &str) {
+        self.stop_capture("state_loaded");
         self.told_starts = cpu.programs.started;
         self.told_ends = cpu.programs.ended;
         self.append(cpu, Kind::StateLoaded, None, json!({"source": source}));
@@ -349,6 +359,7 @@ impl DebugHub {
         // The loaded machine's processes, before a stop lists what is
         // kept.
         self.drop_ended_spots(cpu);
+        self.restart_wait(cpu);
         if self.paused {
             self.pause_hit = Some(PauseReason::Load);
             self.flush_stop(cpu);

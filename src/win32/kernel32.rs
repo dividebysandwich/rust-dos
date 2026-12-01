@@ -869,6 +869,9 @@ static APIS: &[Api] = &[
     // imports.
     stdcall("K32Thk1632Prolog", 547, 0, crate::win16::flat::k32_thk1632),
     stdcall("K32Thk1632Epilog", 546, 0, crate::win16::flat::k32_thk1632),
+    // Installers' check for a disk in a drive (Diablo's).
+    stdcall("SetVolumeLabelA", 751, 2, disk::set_volume_label),
+    stdcall("SetVolumeLabelW", 752, 2, not_implemented),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

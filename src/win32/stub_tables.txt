@@ -521,6 +521,8 @@ DeviceIoControl
 Win16Back
 K32Thk1632Prolog
 K32Thk1632Epilog
+SetVolumeLabelA
+SetVolumeLabelW
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -2980,6 +2982,25 @@ SHGetNewLinkInfo
 BrowseDialogProc
 CommandLineToArgvW
 SHAppBarMessage
+SHGetDesktopFolder
+IShellFolder_QueryInterface
+IShellFolder_AddRef
+IShellFolder_Release
+IShellFolder_ParseDisplayName
+IShellFolder_EnumObjects
+IShellFolder_BindToObject
+IShellFolder_BindToStorage
+IShellFolder_CompareIDs
+IShellFolder_CreateViewObject
+IShellFolder_GetAttributesOf
+IShellFolder_GetUIObjectOf
+IShellFolder_GetDisplayNameOf
+IShellFolder_SetNameOf
+IEnumIDList_QueryInterface
+IEnumIDList_Next
+IEnumIDList_Skip
+IEnumIDList_Reset
+IEnumIDList_Clone
 
 DLL COMCTL32.DLL
 InitCommonControls
@@ -3137,6 +3158,8 @@ ShellBrowser_Ok1
 ShellView_QueryInterface
 GetOpenFileName16
 GetSaveFileName16
+PrintDlgProc
+PrintDlg16
 
 DLL WSOCK32.DLL
 accept
@@ -5402,6 +5425,9 @@ D3DRM_GetNamedObject
 D3DRM_EnumerateObjects
 D3DRM_Load
 D3DRM_Tick
+
+DLL RICHED32.DLL
+RichEditWndProc
 
 MODULE KERNEL
 CallReturn16
