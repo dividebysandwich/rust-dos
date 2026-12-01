@@ -429,6 +429,7 @@ Doesn't reach:
 | Hooks on a program's own thread | Where in the U.S.A. is Carmen Sandiego?, the disc's menu, `fixtures/where-in-the-usa-is-carmen-sandiego/setup-menu.plan.json`, 100000 (#2442) | two hooks with module 0; sets no hook on another process's thread | `[W32]` `SetWindowsHookExA` (2) and `CallNextHookEx` (4) | yes |
 | `FreeLibrary` | Magic and Mayhem, the disc's menu, `fixtures/magic-and-mayhem/menu.plan.json`, 100000 (#2442) | frees three DLL files and the built-in COMCTL32; frees no hook's DLL | `[W32]` `FreeLibrary` calls (6, and a line for 2 more) | yes |
 | KERNEL32 critical sections | Biosys (#1343) | 27 critical sections | `[W32]` critical section calls | yes |
+| KERNEL32 global atoms | Where in the U.S.A. is Carmen Sandiego? 3.5.3, Windows 95 version, `PROG\CSUSA.EXE` from the prompt with the CD, 100000 (#2591) | GlobalFindAtomA, GlobalAddAtomA and GlobalDeleteAtom as it starts | `[W32]` the three calls | yes |
 | COMCTL32 property sheets | Outlaw Racers' setup, its last sheet (#2197) | a PropertySheet wizard | the sheet's pixels | yes |
 | WinG (`WING32.DLL`) | Warhammer: Shadow of the Horned Rat, Windows 95 version (GOG, unwrapped), `fixtures/warhammer-shadow-of-the-horned-rat/intro.plan.json`, 100000 (#2584) | the built-in WinG's recommended format, bitmaps and blits, from the game's start | `[W32]` `WING32.WinGRecommendDIBFormat`, twice | yes |
 | `LoadImageA` from a file at a given size | Men in Black: The Game, `fixtures/men-in-black/hallway.plan.json`, 30000 (#2565) | bitmaps stretched to the size asked for, with `LR_CREATEDIBSECTION`: the menu's and the inventory's 640 by 480 pictures and the inventory's icons | `[W32]` `USER32.LoadImageA` with a width and height (28 calls logged, 8 count lines) | yes |
@@ -503,6 +504,9 @@ Doesn't reach:
   built-in AVIFILE takes its place, and goes to AVIFIL32 without COMPOBJ
   or STORAGE (from the code, `src/win16/vfw.rs`).
 - Based selectors (SetSelectorBase): Grom doesn't call it (#2558).
+- KERNEL32's global atoms: the WinG SDK's setup talks DDE with Program
+  Manager through the 16-bit atom table, which Program Manager uses for
+  16-bit programs (#2591).
 - 16-bit to 32-bit flat thunks (SL01): only GeoSafari Animals, the
   program #2558 is for, calls them.
 - PrintDlgA: the other Win32 programs at hand that import it are
