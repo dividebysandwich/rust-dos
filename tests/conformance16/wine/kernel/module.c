@@ -10,10 +10,10 @@
  * LoadLibraryEx, SetLastError and GetLastError. Added are the module
  * and task functions of Windows 3.1 that programs start with:
  * GetModuleHandle, GetModuleUsage, GetProcAddress by name and by
- * ordinal on KERNEL, USER and GDI, GetVersion, GetWinFlags,
- * GetCurrentTask and GetCurrentPDB, KERNEL's and USER's string
- * functions (lstrcpy and the others, AnsiUpper and the others), Catch
- * and Throw, and WinMain's command line.
+ * ordinal on KERNEL, USER and GDI, GetVersion, GetWinFlags and the
+ * constant __WINFLAGS, GetCurrentTask and GetCurrentPDB, KERNEL's and
+ * USER's string functions (lstrcpy and the others, AnsiUpper and the
+ * others), Catch and Throw, and WinMain's command line.
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
