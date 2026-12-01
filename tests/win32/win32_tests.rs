@@ -8686,6 +8686,45 @@ fn a_program_finds_its_paths_and_console() {
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
+/// GetLargestConsoleWindowSize, which Borland C++'s runtime calls as a
+/// program starts (#812): 0 and ERROR_INVALID_HANDLE for a handle that
+/// isn't the console's, as for a GUI program's failed CONOUT$, and the
+/// screen's columns and rows for the console's output.
+#[test]
+fn a_program_asks_for_the_largest_console_window() {
+    use Arg::{Esi, I};
+    let names: &[&str] = &["GetStdHandle", "GetLargestConsoleWindowSize", "GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let (code, _) = run(
+        "largest_console",
+        program(BASE, false, imports, &[0; 0x10], |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            a.xor(ebx, ebx)?;
+            // INVALID_HANDLE_VALUE: 0, and the error.
+            call_with(a, f("GetLargestConsoleWindowSize"), &[I(u32::MAX)])?;
+            a.test(eax, eax)?;
+            check(a, false, 0)?;
+            a.call(f("GetLastError"))?;
+            a.cmp(eax, 6)?;
+            check(a, false, 1)?;
+            // The console's output: 80 columns and 25 rows, in a COORD.
+            call_with(a, f("GetStdHandle"), &[I(STD_OUTPUT_HANDLE as u32)])?;
+            a.mov(esi, eax)?;
+            call_with(a, f("GetLargestConsoleWindowSize"), &[Esi])?;
+            a.mov(ecx, eax)?;
+            a.cmp(cx, 80)?;
+            check(a, false, 2)?;
+            a.shr(ecx, 16)?;
+            a.cmp(cx, 25)?;
+            check(a, false, 3)?;
+            a.or(ebx, 0xF0)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
 /// Code for a module's function, which may use the module's layout.
 type Function<'a> = (
     &'a str,
