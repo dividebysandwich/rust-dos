@@ -248,8 +248,8 @@ impl Shared {
     /// this waits for the file a moment at most, and not at all on the
     /// writer's own thread, and leaves the log as it is when it can't
     /// have it. A queue it can't have, held by a thread that crashed
-    /// while it queued a line, keeps its lines, and the crash's line is
-    /// written without them.
+    /// while it queued a line, keeps its lines: the crash's line is
+    /// written without them, and they follow it if the program goes on.
     fn write_crash(&self, line: &str) {
         const CRASH_WAIT: Duration = Duration::from_secs(2);
         let on_writer = std::thread::current().name() == Some(WRITER);
@@ -525,7 +525,7 @@ mod tests {
         let mut log = LogFile::create(&path).unwrap();
         // Twice `WAKE_BYTES` of lines, in a frame that hangs before its
         // flush.
-        let line = format!("[W32] {}", "x".repeat(63));
+        let line = format!("[W32] {}", "x".repeat(57));
         for _ in 0..2 * WAKE_BYTES / 64 {
             log.write_line(&line);
         }
