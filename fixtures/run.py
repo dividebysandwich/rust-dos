@@ -16,7 +16,9 @@ cycles=max or auto) yet, and has no cache of save states yet: it neither
 loads nor saves a state.
 
 PLAN is a JSON file. Beside it are files.json and, for each setup,
-NAME.conf. It has:
+NAME.conf. A scene whose files differ from the other scenes' of the
+program, X.plan.json, has its own list in X.files.json, which then takes
+the place of files.json. It has:
 
   "cycles"      the fixed --cycles, a number
   "start_time"  the --start-time, such as "1999-06-01 12:00:00"
@@ -916,6 +918,15 @@ def rename(run, target):
             time.sleep(0.5)
 
 
+def scene_files(plan_path):
+    """The list of the scene's files: X.files.json for X.plan.json (or
+    X.json) when there is one, and the folder's files.json otherwise."""
+    name = plan_path.name
+    scene = name.removesuffix(".plan.json") if name.endswith(".plan.json") else plan_path.stem
+    own = plan_path.parent / f"{scene}.files.json"
+    return own if own.is_file() else plan_path.parent / "files.json"
+
+
 def run_plan(options):
     plan_path, exe = options.plan.resolve(), options.exe.resolve()
     work = options.work.resolve()
@@ -946,7 +957,7 @@ def run_plan(options):
     for key in args:
         need(key in used or key in ROMS, f"the plan doesn't use --arg {key}")
     conf_path = plan_path.parent / f"{options.setup}.conf"
-    files_path = plan_path.parent / "files.json"
+    files_path = scene_files(plan_path)
     need(conf_path.is_file(), f"{conf_path} is missing")
     try:
         text = conf_path.read_text(encoding="utf-8")

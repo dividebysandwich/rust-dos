@@ -782,6 +782,15 @@ class Run(Tools):
                 self.files["args"]["game"] = {**listed, name: value}
                 self.refused(f"game:{name} is ")
 
+    def test_a_scene_with_a_list_of_its_own_uses_it(self):
+        own = json.dumps(self.files)
+        self.files = {"args": {"game": {"GAME.EXE": "0" * 32}}}
+        self.refused("game:GAME.EXE is ")
+        scene = self.root / "scene" / "plan.files.json"
+        scene.write_text(own, encoding="utf-8")
+        result = self.complete()
+        self.assertEqual(result["same"]["files"], self.run.hash_file(scene))
+
     def test_a_listed_file_is_found_in_any_case(self):
         (self.root / "game" / "Data").mkdir()
         (self.root / "game" / "Data" / "Maps.dat").write_bytes(b"maps")
