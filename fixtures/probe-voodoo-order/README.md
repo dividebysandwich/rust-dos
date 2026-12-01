@@ -11,24 +11,25 @@ the workers have to wait for it. The counts are
 
 **From reading the patch, it changes no decision.** `turn` becomes
 `decide`, and the new `turn` counts its result and returns it unchanged.
-Causes are worked out after the decision, and no decision uses a count.
-But the extra work under the lock can change when the workers get their
-jobs, so choices that depend on their progress can differ. Don't use
-this build for a claim about speed or pictures.
+No decision uses a count. But the extra work under the lock can change
+when the workers get their jobs, so choices that depend on their
+progress can differ. Don't use this build for a claim about speed or
+pictures.
 
 ## Build
 
-The patch applies to d84600f3. In a clean checkout of that commit:
+The patch applies to e70039f2, and to later commits of #2491 with the
+same `src/voodoo/workers/order.rs`, `src/voodoo/workers.rs` and
+`src/voodoo/mod.rs`. In a clean checkout:
 
-    git apply PATCH
+    git apply fixtures/probe-voodoo-order/order-probe.patch
     cargo build --release --locked --bin rust-dos -v -j 2
 
-`PATCH` is the path of a copy of `order-probe.patch` from outside that
-checkout, because d84600f3 doesn't have this folder yet. SDL3 has to be
-set up as `docs/building.md` says. `-j 2` only sets how many jobs the
-build runs at once. The program that gave the counts below was built on
-Windows with that command, and its XXH3-128 is
-`db1e5cf64f32386226ed4606c4df00e8`. A new build's hash may differ.
+SDL3 has to be set up as `docs/building.md` says. `-j 2` only sets how
+many jobs the build runs at once. The program that gave the counts below
+was built on Windows from e70039f2 with main at 3a1cd5ec merged in, and
+its XXH3-128 is `fd2ab9f47e930335420b84e13967eb44`. A new build's hash
+may differ.
 
 ## Counts
 
@@ -38,48 +39,41 @@ at its last stop minus the one at its first.
 | Field | What it counts |
 |---|---|
 | `triangles`, `fastfills`, `pixels`, `rows`, `bytes` | triangles, fastfills, jobs of frame buffer writes (not words), SGRAM fills and texture bytes, each as three counts: queued, after a meeting, and drawn whole |
-| `shortcut` | triangles that the shortcut let through |
-| `full` | triangles that got the full check, which ends early for a triangle whose reach is wider than its buffers' rows |
-| `full_textured` | those of `full` with a texture unit that takes texels from the frame buffer's memory |
-| `meet_texture` | meetings where one job's texels are over what the other draws |
-| `meet_buffer` | meetings for a buffer over another recorded one |
-| `meet_full`, `meet_memory` | meetings for a full record, and for another memory with no other reason to meet |
-| `whole_narrow`, `whole_texture`, `whole_buffer`, `whole_words` | whole jobs for rows narrower than the job's reach, for texels in a buffer it writes, for its two buffers over each other, and for frame buffer writes that aren't on their buffer's own row |
-| `no_cause` | meetings and whole jobs without any of those causes, which has to be 0 |
+| `shortcut` | triangles in the same state as the last one, let through without a look |
+| `texels` | triangles whose buffers and clip rectangle are the last checked one's, whose texels alone were looked at, and which went out queued |
+| `full` | triangles looked at in full: the others |
+| `meet_full`, `meet_memory` | meetings for more buffers than the record keeps, and for another memory with no other reason to meet |
+| `joined` | ranges of texels joined to another past the record's 64 |
 
-A job counts once for each cause it has. A triangle whose rows are too
-narrow, and writes that aren't on their buffer's own row, only count for
-that cause. Texture bytes are always drawn whole in a batch of their
-own, as they are without the check, so they count as whole in `bytes`
-but have no cause.
+Texture bytes are always drawn whole in a batch of their own, as they
+are without the check, so they count as whole in `bytes`.
 
 With 0 workers, nothing reaches the check. With one worker, only texture
 bytes do. The runner's normal setting is 0, so a run needs
 `--voodoo-workers default`, on a host where that's two or more workers.
-The emulator doesn't report how many it uses. A `shortcut` or `full`
-that goes up shows that there were at least two.
+The emulator doesn't report how many it uses. A `shortcut`, `texels` or
+`full` that goes up shows that there were at least two.
 
 ## Results
 
 The program above played each scene once, with the scene's plan and
-setup and `--voodoo-workers default`:
+setup, `--voodoo-workers default` and this folder's runner:
 
 - Beetle Crazy Cup: `fixtures/beetle-crazy-cup/urock-race.plan.json`
 - Rage Rally: `fixtures/rage-rally/goldstone-race.plan.json`
 - Redguard:
   `fixtures/elder-scrolls-redguard/ship-fight.plan.json`
 
-The runner was the private copy that the scenes' READMEs describe. In
-every window, all triangles and fastfills were queued, and all `bytes`
-jobs were drawn whole. `pixels`, `rows`, every `meet_` and `whole_`
-count and `no_cause` were 0.
+In every window, all triangles and fastfills were queued, and all
+`bytes` jobs were drawn whole. `pixels`, `rows`, `meet_full`,
+`meet_memory` and `joined` were 0.
 
-| Window | `triangles` | `fastfills` | `shortcut` | `full` | `full_textured` | `bytes` |
+| Window | `triangles` | `fastfills` | `shortcut` | `texels` | `full` | `bytes` |
 |---|---|---|---|---|---|---|
-| Beetle Crazy Cup, 84 to 90 s | 1,451,113 | 308 | 1,384,955 | 66,158 | 66,158 | 21,152 |
-| Beetle Crazy Cup, 90 to 150 s | 9,337,785 | 3,527 | 8,794,919 | 542,866 | 542,866 | 242,500 |
-| Rage Rally, 58 to 68 s | 1,331,273 | 603 | 1,284,955 | 46,318 | 45,617 | 10 |
-| Redguard, 80 to 110 s | 2,139,559 | 1,004 | 2,136,548 | 3,011 | 0 | 0 |
+| Beetle Crazy Cup, 84 to 90 s | 1,451,113 | 308 | 1,384,955 | 63,369 | 2,789 | 21,019 |
+| Beetle Crazy Cup, 90 to 150 s | 9,337,785 | 3,527 | 8,794,919 | 516,785 | 26,081 | 242,487 |
+| Rage Rally, 58 to 68 s | 1,331,273 | 603 | 1,284,955 | 37,946 | 8,372 | 10 |
+| Redguard, 80 to 110 s | 2,139,559 | 1,004 | 2,136,548 | 0 | 3,011 | 0 |
 
 So the check added no meeting and no whole job in these windows. Redguard
 plays on a Voodoo Graphics, whose texture memory is separate, so none of
@@ -94,10 +88,12 @@ its triangles has texels in the frame buffer's memory.
 
 ## Deliberate faults
 
-`order-faults.patch` is for another build, of the library's tests only.
-It adds 69 mistakes to the workers' code, which are off unless
-`RUST_DOS_ORDER_FAULT` names one. They show that each of the 36 tests in
-`src/voodoo/workers/order_tests.rs` catches at least one mistake. Some
+`order-faults.patch` is for another build, of the library's tests only,
+of d84600f3: its check and its 36 tests in
+`src/voodoo/workers/order_tests.rs` are older than e70039f2's, and the
+patch doesn't apply to e70039f2. It adds 69 mistakes to the workers'
+code, which are off unless `RUST_DOS_ORDER_FAULT` names one. They show
+that each of those 36 tests catches at least one mistake. Some
 leave out a wait that's needed, as `texels-read` does. Others add a wait
 that isn't, as `range-4k` does, or change something else, such as the
 pixel counts (`whole-rows-above`). The comment above `FAULTS` in the
@@ -113,14 +109,14 @@ Windows:
     git apply PATCH
     cargo test --lib --no-run --locked -v -j 2
 
-`PATCH` is a copy from outside that checkout, as above, and so is
-`check75.py` below. SDL3 has to be set up as `docs/building.md` says.
-AGENTS.md's rules on target directories apply. If one was used before,
-they need a touch of every file and `git status` before the build. Each
-run after that is a process of its own, and none may compile anything.
-First, each of the 36 tests runs with no fault, and has to pass without
-printing `fault reached:`. `TEST` is each different test in
-`order-faults.md`:
+`PATCH` is a copy from outside that checkout, which doesn't have this
+folder yet, and so is `check75.py` below. SDL3 has to be set up as
+`docs/building.md` says. AGENTS.md's rules on target directories apply.
+If one was used before, they need a touch of every file and `git status`
+before the build. Each run after that is a process of its own, and none
+may compile anything. First, each of the 36 tests runs with no fault,
+and has to pass without printing `fault reached:`. `TEST` is each
+different test in `order-faults.md`:
 
     cargo test --lib --locked -v -j 2 -- \
         --exact voodoo::workers::order_tests::TEST --nocapture

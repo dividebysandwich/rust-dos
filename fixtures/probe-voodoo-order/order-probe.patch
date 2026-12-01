@@ -1,5 +1,5 @@
 diff --git a/src/voodoo/mod.rs b/src/voodoo/mod.rs
-index 7438471..01c9c27 100644
+index 7438471bb..01c9c2741 100644
 --- a/src/voodoo/mod.rs
 +++ b/src/voodoo/mod.rs
 @@ -2664,6 +2664,8 @@ impl Voodoo {
@@ -11,14 +11,30 @@ index 7438471..01c9c27 100644
          v
      }
  }
+diff --git a/src/voodoo/workers.rs b/src/voodoo/workers.rs
+index 1481320ba..8d6f61eab 100644
+--- a/src/voodoo/workers.rs
++++ b/src/voodoo/workers.rs
+@@ -508,6 +508,11 @@ impl Pool {
+         }
+     }
+ 
++    /// Probe only: what the record counted.
++    pub fn order_probe(&self) -> serde_json::Value {
++        self.pending.lock().unwrap().record.json()
++    }
++
+     /// Give out what is pending, without waiting for it to be drawn.
+     pub fn give_out(&self) {
+         if self.workers == 0 {
 diff --git a/src/voodoo/workers/order.rs b/src/voodoo/workers/order.rs
-index 593280f..6548352 100644
+index a1d4724d8..6e12aed3c 100644
 --- a/src/voodoo/workers/order.rs
 +++ b/src/voodoo/workers/order.rs
-@@ -259,6 +259,106 @@ pub struct Record {
-     /// The last job's state, where any triangle drawn with it uses only
-     /// what the record has, and only pixels within its buffers' rows.
-     last: Option<State>,
+@@ -287,6 +287,48 @@ pub struct Record {
+     /// Triangles looked at in full, for the tests.
+     #[cfg(test)]
+     pub(super) full: u64,
 +    /// Probe only.
 +    counts: Counts,
 +}
@@ -28,33 +44,18 @@ index 593280f..6548352 100644
 +struct Counts {
 +    /// For triangles, fastfills, frame buffer writes, SGRAM fills and
 +    /// texture bytes: how many went out queued, after a meeting and alone
-+    /// (`Turn`). All texture bytes are alone, as they are on main.
++    /// (`Turn`).
 +    jobs: [[u64; 3]; 5],
-+    /// Triangles the shortcut let through, and those fully checked.
++    /// Triangles the shortcut let through, those whose texels alone were
++    /// looked at, and those looked at in full.
 +    shortcut: u64,
++    texels: u64,
 +    full: u64,
-+    /// Fully checked triangles that take texels from the frame buffer's
-+    /// memory.
-+    full_textured: u64,
-+    /// Why the workers met: the texels of one of the two jobs and what the
-+    /// other writes, buffers over each other, a full record, or another
-+    /// memory. A job counts once for each cause it has.
-+    meet_texture: u64,
-+    meet_buffer: u64,
++    /// Meetings for a full record (more buffers than it keeps), for
++    /// another memory, and ranges of texels joined past `TEXTURES`.
 +    meet_full: u64,
 +    meet_memory: u64,
-+    /// Why jobs were drawn whole: rows narrower than the job's reach, its
-+    /// texels in a buffer it writes, its two buffers over each other, or
-+    /// frame buffer writes out of step. A job counts once for each cause
-+    /// it has, but too narrow rows end the look at a triangle, and writes
-+    /// out of step end theirs.
-+    whole_narrow: u64,
-+    whole_texture: u64,
-+    whole_buffer: u64,
-+    whole_words: u64,
-+    /// Jobs met before or drawn whole with no cause above: 0, or the
-+    /// causes are wrong.
-+    no_cause: u64,
++    joined: u64,
 +}
 +
 +impl Record {
@@ -69,60 +70,17 @@ index 593280f..6548352 100644
 +            "rows": rows,
 +            "bytes": bytes,
 +            "shortcut": c.shortcut,
++            "texels": c.texels,
 +            "full": c.full,
-+            "full_textured": c.full_textured,
-+            "meet_texture": c.meet_texture,
-+            "meet_buffer": c.meet_buffer,
 +            "meet_full": c.meet_full,
 +            "meet_memory": c.meet_memory,
-+            "whole_narrow": c.whole_narrow,
-+            "whole_texture": c.whole_texture,
-+            "whole_buffer": c.whole_buffer,
-+            "whole_words": c.whole_words,
-+            "no_cause": c.no_cause,
++            "joined": c.joined,
 +        })
-+    }
-+
-+    /// Probe only: count why the job at hand is drawn whole, as `own`
-+    /// decides it.
-+    fn note_whole(&mut self, narrow: bool, uses: &Uses) {
-+        let over = |u: &Use| u.written && self.texels.iter().any(|&t| overlap(t, u.range));
-+        let texture = uses.iter().flatten().any(over);
-+        let buffer = matches!(uses, [Some(a), Some(b)]
-+            if (a.written || b.written) && overlap(a.range, b.range));
-+        self.counts.whole_narrow += narrow as u64;
-+        self.counts.whole_texture += texture as u64;
-+        self.counts.whole_buffer += buffer as u64;
-+        self.counts.no_cause += !(narrow || texture || buffer) as u64;
-+    }
-+
-+    /// Probe only: count why the workers meet before the job at hand, as
-+    /// `conflicts` decides it.
-+    fn note_meet(&mut self, uses: &Uses, words: &[Word]) {
-+        let written = |t: Range| {
-+            let word = |w: &Word| overlap(t, (2 * w.at as u64, 2 * w.at as u64 + 2));
-+            words.is_empty() || words.iter().any(word)
-+        };
-+        let drawn = |t: &Range| self.buffers.iter().any(|&(_, range)| overlap(*t, range));
-+        let read = |u: &Use| {
-+            let read = |&t: &Range| overlap(t, u.range) && written(t);
-+            self.textures.iter().any(read)
-+        };
-+        let other = |u: &Use| {
-+            let other =
-+                |&(buffer, range): &(Buffer, Range)| buffer != u.buffer && overlap(u.range, range);
-+            self.buffers.iter().any(other)
-+        };
-+        let texture = self.texels.iter().any(drawn) || uses.iter().flatten().any(read);
-+        let buffer = uses.iter().flatten().any(other);
-+        self.counts.meet_texture += texture as u64;
-+        self.counts.meet_buffer += buffer as u64;
-+        self.counts.no_cause += !(texture || buffer) as u64;
 +    }
  }
  
  impl Record {
-@@ -272,6 +372,23 @@ impl Record {
+@@ -301,6 +343,23 @@ impl Record {
      /// How `job` goes out after the jobs recorded, with what it uses added
      /// to the record.
      pub fn turn(&mut self, job: &Job) -> Turn {
@@ -146,7 +104,7 @@ index 593280f..6548352 100644
          let fb = match job {
              Job::Triangle { st, .. } | Job::Fastfill { st, .. } => &st.fb,
              Job::Pixels { fb, .. } | Job::Rows { fb, .. } => fb,
-@@ -293,7 +410,10 @@ impl Record {
+@@ -322,7 +381,10 @@ impl Record {
              self.memory = memory;
          }
          match self.turn_in(job, fb) {
@@ -158,64 +116,30 @@ index 593280f..6548352 100644
              turn => turn,
          }
      }
-@@ -334,6 +454,7 @@ impl Record {
-             } => {
-                 words = w;
-                 let Some(uses) = words_in(buffers, w, size) else {
-+                    self.counts.whole_words += 1;
-                     return self.alone();
-                 };
-                 (uses, 0)
-@@ -341,9 +462,14 @@ impl Record {
-             _ => return Turn::Queued,
-         };
-         if !within_rows(uses.iter().flatten().map(|u| u.buffer), right) || self.own(&uses) {
-+            let narrow = !within_rows(uses.iter().flatten().map(|u| u.buffer), right);
-+            self.note_whole(narrow, &uses);
-             return self.alone();
-         }
-         let meet = self.conflicts(&uses, words);
-+        if meet {
-+            self.note_meet(&uses, words);
-+        }
-         self.add(&uses, meet)
-     }
- 
-@@ -355,8 +481,11 @@ impl Record {
+@@ -384,6 +446,7 @@ impl Record {
      fn triangle(&mut self, st: &RasterState, verts: &[(f32, f32); 3], size: u64) -> Turn {
          let state = State::of(st);
          if self.last.as_ref() == Some(&state) {
 +            self.counts.shortcut += 1;
              return Turn::Queued;
          }
-+        self.counts.full += 1;
-+        self.counts.full_textured += state.units.iter().any(Option::is_some) as u64;
-         self.last = None;
          self.texels.clear();
-         for t in units(st).into_iter().flatten() {
-@@ -366,6 +495,7 @@ impl Record {
+@@ -402,12 +465,14 @@ impl Record {
+         {
+             self.insert_texels();
+             self.last = Some(state);
++            self.counts.texels += 1;
+             return Turn::Queued;
+         }
+         #[cfg(test)]
+         {
+             self.full += 1;
+         }
++        self.counts.full += 1;
+         let used = state.buffers;
          let in_rows = |right| within_rows(used.iter().flatten().map(|u| u.0), right);
          let reach = reach(st, verts);
-         if !in_rows(reach) {
-+            self.counts.whole_narrow += 1;
-             return self.alone();
-         }
-         let mut columns = (0, reach);
-@@ -381,9 +511,13 @@ impl Record {
-         }
-         let uses = uses(used, backlog::triangle_rows(st, verts), columns, size);
-         if self.own(&uses) {
-+            self.note_whole(false, &uses);
-             return self.alone();
-         }
-         let meet = self.conflicts(&uses, &[]);
-+        if meet {
-+            self.note_meet(&uses, &[]);
-+        }
-         self.add(&uses, meet)
-     }
- 
-@@ -431,6 +565,7 @@ impl Record {
+@@ -484,6 +549,7 @@ impl Record {
          if self.insert(uses) {
              return if meet { Turn::Meet } else { Turn::Queued };
          }
@@ -223,19 +147,11 @@ index 593280f..6548352 100644
          self.clear();
          self.insert(uses);
          Turn::Meet
-diff --git a/src/voodoo/workers.rs b/src/voodoo/workers.rs
-index 1481320..8d6f61e 100644
---- a/src/voodoo/workers.rs
-+++ b/src/voodoo/workers.rs
-@@ -508,6 +508,11 @@ impl Pool {
+@@ -524,6 +590,7 @@ impl Record {
+                 let i = (0..self.textures.len() - 1).min_by_key(gap).unwrap_or(0);
+                 self.textures[i].1 = self.textures[i + 1].1;
+                 self.textures.remove(i + 1);
++                self.counts.joined += 1;
+             }
          }
      }
- 
-+    /// Probe only: what the record counted.
-+    pub fn order_probe(&self) -> serde_json::Value {
-+        self.pending.lock().unwrap().record.json()
-+    }
-+
-     /// Give out what is pending, without waiting for it to be drawn.
-     pub fn give_out(&self) {
-         if self.workers == 0 {
