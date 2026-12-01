@@ -218,11 +218,19 @@ impl MainHost<'_, '_> {
     /// packs it and writes the file, and says on `state_done` when it has.
     pub(crate) fn save_slot(&mut self, slot: u8) -> Result<(), String> {
         let path = slots::slot_path(&self.slot_dir()?, slot);
-        let (header, picture, state) = self.capture_state();
+        let (mut header, picture, state) = self.capture_state();
+        savestate::overlays::check(self.cpu, &path, false)?;
         // A booted system's disks as they are, beside its state.
         savestate::disks::delete_copies(&path);
+        savestate::overlays::delete(&path);
         for note in savestate::disks::save_copies(self.cpu, &path)? {
             self.cpu.bus.log_string(&format!("[STATE] {}", note));
+        }
+        // An overlay that goes when the emulator ends, beside it too.
+        if let Some(media) = header.media.as_mut() {
+            for note in savestate::overlays::save(self.cpu, &path, media, false)? {
+                self.cpu.bus.log_string(&format!("[STATE] {}", note));
+            }
         }
         let done = self.state_done.clone();
         self.cpu.bus.log_string(&format!("[STATE] Saving to {}", path.display()));
@@ -238,7 +246,8 @@ impl MainHost<'_, '_> {
     /// `contents` records what is on the writable drives as well, which
     /// reads every file on them (a `check_files` save, media.rs).
     /// `overlays` copies the folder drives' overlay folders beside the
-    /// state (a debug server's save, savestate/overlays.rs).
+    /// state (a debug server's save, savestate/overlays.rs); without it
+    /// only those in new folders of the run's, which go when it ends.
     pub(crate) fn save_file(
         &mut self,
         path: &std::path::Path,
@@ -246,13 +255,15 @@ impl MainHost<'_, '_> {
         overlays: bool,
     ) -> Result<slots::Header, String> {
         let (mut header, picture, state) = self.capture_state();
+        savestate::overlays::check(self.cpu, path, overlays)?;
         savestate::disks::delete_copies(path);
         savestate::overlays::delete(path);
         for note in savestate::disks::save_copies(self.cpu, path)? {
             self.cpu.bus.log_string(&format!("[STATE] {}", note));
         }
-        if overlays && let Some(media) = header.media.as_mut() {
-            for note in savestate::overlays::save(self.cpu, path, media)? {
+        // A slot's save copies only those in new folders of the run's.
+        if let Some(media) = header.media.as_mut() {
+            for note in savestate::overlays::save(self.cpu, path, media, overlays)? {
                 self.cpu.bus.log_string(&format!("[STATE] {}", note));
             }
         }
@@ -346,9 +357,12 @@ impl MainHost<'_, '_> {
             Some(media) => {
                 let mut now = savestate::media::of(self.cpu);
                 if check_files {
-                    // What is on the drives the state has a record of.
+                    // What is on the drives the state has a record of, but
+                    // for those whose overlay it carries: what they show
+                    // once loaded comes next.
                     let recorded = |m: &savestate::media::Medium| {
                         media.iter().any(|saved| saved.drive == m.drive && savestate::media::has_contents(saved))
+                            && savestate::overlays::carried(path, media, &m.drive).is_none()
                     };
                     savestate::media::add_contents(self.cpu, &mut now, path, recorded);
                     // A drive whose overlay the state carries shows, once
@@ -1023,6 +1037,7 @@ impl Host for MainHost<'_, '_> {
     fn delete_state(&mut self, slot: u8) -> Result<(), String> {
         let path = slots::slot_path(&self.slot_dir()?, slot);
         savestate::disks::delete_copies(&path);
+        savestate::overlays::delete(&path);
         std::fs::remove_file(&path).map_err(|e| format!("{}: {}", path.display(), e))
     }
 }

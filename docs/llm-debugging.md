@@ -744,12 +744,12 @@ but not what is in them: what a program wrote since stays written,
 except for a booted system's disks (see "Booted systems" below) and a
 folder drive's overlay (see "Overlays" below). A strict-match load
 checks the paths, that the images are there, and the size and start of
-read-only images. For more, ask for `"check_files":
-true`: a save then also records what is on the writable drives (each
-file's size and SHA-256, and each writable image's SHA-256), and a load
-with it names the files that changed since (see "What counts as the
-same media"). A strict-match load refuses the state then; put the files
-back or load another state.
+read-only images. For more, ask for `"check_files": true`: a save then
+also records what is on the writable drives (each file's size and
+SHA-256, and each writable image's SHA-256), and a load with it names
+the files that changed since (see "What counts as the same media"). A
+strict-match load refuses the state then; put the files back or load
+another state.
 
 #### Plain save and load
 
@@ -978,11 +978,10 @@ overlay the state keeps, the load compares the record with the drive as
 it will show it: the folder below with the state's copy of the overlay.
 A state saved on a writable drive leaves its own files out (`a.state`,
 and `a.C.img`, `a.C.rdelta`, `a.C.overlay` and the like beside it), but
-another state file there is a
-file like any other: keep states outside the drives' folders, or the next
-save to them counts as a change. Labels, the files' times and read-only
-folders' contents aren't compared. Z: and X:, which the machine makes
-itself, aren't listed.
+another state file there is a file like any other: keep states outside
+the drives' folders, or the next save to them counts as a change.
+Labels, the files' times and read-only folders' contents aren't
+compared. Z: and X:, which the machine makes itself, aren't listed.
 
 #### Loading a state in another run
 
@@ -1023,9 +1022,12 @@ the copy's files, each one's path, size and SHA-256 (`overlay_files`,
 counted in the reply's `overlay_files_recorded`). The state then stands
 alone: copy `a.state` together with `a.C.overlay`, and the folder that
 was the overlay at the save can change or go. A copy of 64 MB or more is
-noted in the log. The window's slots (Ctrl+F keys) don't keep a copy: a
-game's slot loads into the game's own overlay folder, with the player's
-saves.
+noted in the log. A save is refused, before anything is written, when a
+copy beside the state would hold a drive's overlay folder, or the state
+is in an overlay folder that it copies. The window's slots (Ctrl+F keys)
+keep a copy only of an overlay that a load put in a new folder of its
+run (below), which goes when the emulator quits: a game's slot loads
+into the game's own overlay folder, with the player's saves.
 
 A load checks the copy against the record, and puts it in the folder
 that `"overlays"` names for the drive, by letter, as an absolute path:
@@ -1036,16 +1038,18 @@ curl -s $J -XPOST -d '{"path":"/work/a.state","strict_match":true,"check_files":
 
 The folder is made if it isn't there, and filled if it is empty. One
 that holds the same files as the copy is taken as it is; one that holds
-other files is refused, and nothing in it is written. Without
-`overlays`, the load puts the copy in a new folder of its own run
-(`rust-dos-overlays-PID` in the system's temporary folder, which goes
-when the emulator quits). It never writes in the folder the state
-records, which stays only a record. Either way the drive is mounted with
-that folder as its overlay, the reply and the journal's `state_loaded`
-entry have `overlays` with the folder each drive's overlay went to, and
-the overlay's path isn't compared with the running machine's. A copy
-that isn't beside the state, or that changed since the save, is refused
-with 400 and nothing is loaded; the error names the folder.
+other files is refused, and nothing in it is written. So is a folder
+that holds a copy beside the state or is in one, and one that another
+drive's overlay goes to. Without `overlays`, the load puts the copy in a
+new folder of its own run (`rust-dos-overlays-PID` in the system's
+temporary folder, which goes when the emulator quits). It never writes
+in the folder the state records, which stays only a record. Either way
+the drive is mounted again with that folder as its overlay, the reply
+and the journal's `state_loaded` entry have `overlays` with the folder
+each drive's overlay went to, and the overlay's path isn't compared with
+the running machine's. A copy that isn't beside the state, or that
+changed since the save, is refused with 400 and nothing is loaded; the
+error names the folder.
 
 A state without a copy (saved by an older rust-dos, or a slot) mounts the
 overlay folder it records, as before. `overlays` on such a load takes

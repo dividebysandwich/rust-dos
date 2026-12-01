@@ -12,6 +12,9 @@
 //!
 //! The window's slots don't carry their overlays: a game's slot is loaded
 //! into the game's own overlay folder, which keeps the player's saves.
+//! The exception is an overlay that a load put in a new folder of the
+//! run's, which goes when the emulator ends: a slot saved over it carries
+//! it, as a debug server's state does.
 
 use crate::cpu::Cpu;
 use crate::disk::{DRIVE_SLOTS, drive_key};
@@ -35,27 +38,44 @@ pub fn delete(state: &Path) {
     }
 }
 
-/// Copy the overlay folder of each writable folder drive beside the state
-/// file `state`, and record the copy's files in the drive's entry of
-/// `media`. Returns what the log should say: the copies big enough to
-/// matter.
-pub fn save(cpu: &Cpu, state: &Path, media: &mut [Medium]) -> Result<Vec<String>, String> {
-    let mut notes = Vec::new();
+/// The overlay folder of the drive `info`, if a save copies it: a
+/// writable folder drive's (an archive's overlay isn't one), and with
+/// `all` false only one in a new folder of the run's (`fresh_root`).
+fn copied(info: &crate::disk::DriveInfo, all: bool) -> Option<&Path> {
+    let (Some(root), Some(upper)) = (&info.root, &info.overlay) else {
+        return None;
+    };
+    if info.read_only || info.image.is_some() || !root.is_dir() {
+        return None;
+    }
+    (all || inside(upper, &fresh_root())).then_some(upper.as_path())
+}
+
+/// Refuse a save to the state file `state` whose copies of overlays
+/// (`side_path`) would hold a drive's overlay folder or delta file, which
+/// the save's `delete` would take away, or that `save` would copy into
+/// the overlay folder it copies (`all` as `save` has it). Called before
+/// anything is deleted or written.
+pub fn check(cpu: &Cpu, state: &Path, all: bool) -> Result<(), String> {
     for info in cpu.bus.disk.all_drives() {
-        let (Some(root), Some(upper)) = (&info.root, &info.overlay) else {
+        let Some(upper) = &info.overlay else {
             continue;
         };
-        // A folder below: an archive's overlay isn't one this takes.
-        if info.read_only || info.image.is_some() || !root.is_dir() {
-            continue;
+        let name = format!("drive {}:", drive_key(info.drive));
+        for drive in 0..DRIVE_SLOTS {
+            let side = side_path(state, &drive_key(drive));
+            if inside(upper, &side) {
+                return Err(format!(
+                    "{}'s overlay ({}) is where the state keeps a copy of an overlay ({}): save the state elsewhere",
+                    name,
+                    upper.display(),
+                    side.display()
+                ));
+            }
         }
-        let key = drive_key(info.drive);
-        let Some(medium) = media.iter_mut().find(|m| m.drive == key) else {
-            continue;
-        };
-        let side = side_path(state, &key);
-        let name = format!("drive {}:", key);
-        if inside(&side, upper) {
+        if copied(&info, all).is_some()
+            && inside(&side_path(state, &drive_key(info.drive)), upper)
+        {
             return Err(format!(
                 "{} is in {}'s overlay folder ({}): save the state outside it",
                 state.display(),
@@ -63,6 +83,32 @@ pub fn save(cpu: &Cpu, state: &Path, media: &mut [Medium]) -> Result<Vec<String>
                 upper.display()
             ));
         }
+    }
+    Ok(())
+}
+
+/// Copy the overlay folder of each writable folder drive beside the state
+/// file `state`, and record the copy's files in the drive's entry of
+/// `media`. With `all` false (a slot's save), only the overlays in new
+/// folders of the run's are copied. `check` comes first. Returns what the
+/// log should say: the copies big enough to matter.
+pub fn save(
+    cpu: &Cpu,
+    state: &Path,
+    media: &mut [Medium],
+    all: bool,
+) -> Result<Vec<String>, String> {
+    let mut notes = Vec::new();
+    for info in cpu.bus.disk.all_drives() {
+        let Some(upper) = copied(&info, all) else {
+            continue;
+        };
+        let key = drive_key(info.drive);
+        let Some(medium) = media.iter_mut().find(|m| m.drive == key) else {
+            continue;
+        };
+        let side = side_path(state, &key);
+        let name = format!("drive {}:", key);
         let failed = |e: io::Error| {
             format!(
                 "{}'s overlay can't be copied to {}: {}",
@@ -122,16 +168,20 @@ fn inside(path: &Path, dir: &Path) -> bool {
 }
 
 /// Copy the folder `from` into `to`, made if it isn't there, with each
-/// file's modification time and read-only attribute. Returns the bytes
-/// copied.
+/// file's modification time and read-only attribute. A link to a folder
+/// becomes an empty folder, as `record_of` and a `check_files` record
+/// list one without going into it, so a link back up can't loop. Returns
+/// the bytes copied.
 fn copy_tree(from: &Path, to: &Path) -> io::Result<u64> {
     std::fs::create_dir_all(to)?;
     let mut bytes = 0;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let (source, target) = (entry.path(), to.join(entry.file_name()));
-        if entry.file_type()?.is_dir() || (entry.file_type()?.is_symlink() && source.is_dir()) {
+        if entry.file_type()?.is_dir() {
             bytes += copy_tree(&source, &target)?;
+        } else if source.is_dir() {
+            std::fs::create_dir_all(&target)?;
         } else {
             bytes += copy_file(&source, &target)?;
         }
@@ -165,7 +215,8 @@ fn copy_file(source: &Path, target: &Path) -> io::Result<u64> {
 
 /// The files and folders in the host folder `dir`, as `overlay_files`
 /// records them: by their paths from it, sorted, a folder's ending in
-/// `/`, a file's with its size and SHA-256.
+/// `/`, a file's with its size and SHA-256. A link to a folder is listed
+/// as a folder without going into it.
 pub fn record_of(dir: &Path) -> Vec<FileEntry> {
     fn walk(dir: &Path, prefix: &str, out: &mut Vec<FileEntry>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -180,7 +231,9 @@ pub fn record_of(dir: &Path) -> Vec<FileEntry> {
                     size: None,
                     sha256: None,
                 });
-                walk(&source, &format!("{}/", path), out);
+                if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                    walk(&source, &format!("{}/", path), out);
+                }
             } else {
                 let size = std::fs::metadata(&source).ok().map(|m| m.len());
                 out.push(FileEntry {
@@ -250,6 +303,36 @@ pub fn plan(
             ));
         }
     }
+    // Each folder named is a drive's alone, and none holds a copy beside
+    // the state or is in one: the drive would write in it.
+    let sides: Vec<PathBuf> = media
+        .iter()
+        .filter(|m| m.overlay_files.is_some())
+        .map(|m| side_path(state, &m.drive))
+        .collect();
+    let overlap = |a: &Path, b: &Path| inside(a, b) || inside(b, a);
+    for (i, (drive, folder)) in overlays.iter().enumerate() {
+        let name = format!("drive {}:", drive_key(*drive));
+        if let Some(side) = sides.iter().find(|side| overlap(folder.as_path(), side.as_path())) {
+            return Err(format!(
+                "{}'s overlay can't go in {}: it holds the state's copy {}",
+                name,
+                folder.display(),
+                side.display()
+            ));
+        }
+        let shared = overlays[..i]
+            .iter()
+            .find(|(_, f)| overlap(folder.as_path(), f.as_path()));
+        if let Some((other, _)) = shared {
+            return Err(format!(
+                "{}'s overlay can't go in {}: drive {}:'s goes there",
+                name,
+                folder.display(),
+                drive_key(*other)
+            ));
+        }
+    }
     let mut out = Vec::new();
     for medium in media.iter_mut() {
         let Some(drive) = drive_of(&medium.drive) else {
@@ -309,13 +392,6 @@ pub fn plan(
             });
             continue;
         };
-        if inside(&folder, &side) || inside(&side, &folder) {
-            return Err(format!(
-                "{}'s overlay can't go in {}: it holds the state's copy",
-                name,
-                folder.display()
-            ));
-        }
         if let Some(below) = &medium.folder
             && (inside(&folder, Path::new(below)) || inside(Path::new(below), &folder))
         {
@@ -554,6 +630,20 @@ mod tests {
             "{:?}",
             placed
         );
+    }
+
+    #[test]
+    fn two_drives_cannot_have_their_overlays_in_one_folder() {
+        let root = dir("overlay_shared");
+        let (state, record) = saved(&root);
+        let below = root.join("c");
+        let mut d = medium(&below, &root.join("old"), None);
+        d.drive = "D".into();
+        let mut media = vec![medium(&below, &root.join("gone"), Some(record)), d];
+        let up = root.join("up");
+        std::fs::create_dir_all(&up).unwrap();
+        let refused = plan(&state, Some(&mut media), &[(2, up.clone()), (3, up)]).unwrap_err();
+        assert!(refused.contains("drive C:'s goes there"), "{}", refused);
     }
 
     #[test]

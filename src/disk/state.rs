@@ -278,8 +278,12 @@ impl DiskController {
             let spec = MountSpec { path: folder.clone(), ..spec_of(text)? };
             mount = Some(state_value(&spec));
         }
-        // An overlay the load puts elsewhere (savestate/overlays.rs).
-        if let (Some(text), Some((_, overlay))) = (&mount, overlays.iter().find(|(d, _)| *d == drive)) {
+        // An overlay the load puts elsewhere (savestate/overlays.rs). The
+        // drive is mounted again even with the same mount: the load may
+        // have filled the folder, and an overlay reads which files are
+        // deleted (`.rust-dos-deleted`) only as it is made.
+        let new_overlay = overlays.iter().find(|(d, _)| *d == drive);
+        if let (Some(text), Some((_, overlay))) = (&mount, new_overlay) {
             let mut spec = spec_of(text)?;
             spec.opts.overlay = Some(overlay.clone());
             mount = Some(state_value(&spec));
@@ -310,7 +314,7 @@ impl DiskController {
         let now = self.drive(drive).and_then(|d| d.mount.as_ref()).map(state_value);
         if let Some(text) = mount
             .as_ref()
-            .filter(|&text| !into_mounted && now.as_ref() != Some(text))
+            .filter(|&text| !into_mounted && (new_overlay.is_some() || now.as_ref() != Some(text)))
         {
             let mut spec = spec_of(text)?;
             spec.opts.boot = self.boot_drive() == Some(drive);

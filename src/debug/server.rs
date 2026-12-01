@@ -1269,6 +1269,12 @@ async fn sync_shared(State(s): State<AppState>) -> ApiResult {
 
 async fn mount(State(s): State<AppState>, Path(letter): Path<String>, body: Bytes) -> ApiResult {
     let b: MountBody = from_value(parse_body(&body)?)?;
+    // Relative, it would be the emulator's working directory's.
+    if let Some(overlay) = &b.overlay
+        && !std::path::Path::new(overlay).is_absolute()
+    {
+        return Err(bad(format!("overlay: '{}' isn't an absolute path", overlay)));
+    }
     let cmd = Cmd::Mount {
         drive: letter,
         path: b.path,
