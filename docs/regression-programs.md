@@ -532,6 +532,8 @@ Doesn't reach:
 | DirectInput | Beetle Crazy Cup `urock-race` (#2273) | 2 `DirectInputCreateA`, 2 `CreateDevice`, 225 `GetDeviceState` | `[W32]` DirectInput calls | yes |
 | | Project IGI `m1-play-800` | the mouse by DirectInput, motion only | as above | yes |
 | | Rage Rally | relative mouse | as above | yes |
+| DOS keyboard: keystrokes of make codes a program reads from port 60h | The Ultimate Doom, the menu, a new game, walking and quitting to the prompt, 30000 (#2626) | its own protected-mode INT 09h handler takes every make code and never chains | a breakpoint on the BIOS's INT 09h handler (linear F1320) doesn't fire for keys in the game, and fires at the prompt | yes |
+| | Ultima VII Part Two: Serpent Isle, `fixtures/serpent-isle/start.plan.json` (#2626) | Esc through the BIOS's INT 09h, from `INTRO.EXE` back to `MAINMENU.EXE` | INT 09h at the ROM's handler in `/api/ivt` at every stop | yes |
 | DirectPlay | Sorry!'s LAN host (#2267) | | `[W32]` `DirectPlayEnumerate`, `EnumConnections` | yes |
 | | Enemy Infestation, the choice of the IPX host, the Outbreak lobby over IPX and the TCP/IP address | IPX and TCP/IP lobbies | as above | yes |
 | | Zax's multi-player menu (DirectPlay 8, #1574); Magic & Mayhem: The Art of Magic (DPNET, #1247); Drakan's DirectPlay 6.1a package (#2157) | | as above | yes |
