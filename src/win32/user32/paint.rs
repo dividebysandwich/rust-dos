@@ -2756,13 +2756,15 @@ mod tests {
         assert_eq!(update(state), rect);
     }
 
-    /// A WS_EX_TRANSPARENT child stays in the region of its parent with
-    /// WS_CLIPCHILDREN, which loses only its other children's area.
-    /// Windows 98 gives the clipper of Sorry!'s view the whole screen
-    /// with its transparent buttons on it (#2261). A sibling with
-    /// WS_CLIPSIBLINGS beneath it still loses its area (#2299).
+    /// A WS_EX_TRANSPARENT window stays in the region of the windows
+    /// beneath it: its parent with WS_CLIPCHILDREN loses only its other
+    /// children's area, and a sibling with WS_CLIPSIBLINGS loses nothing
+    /// to it. Windows 98 gives the clipper of Sorry!'s view the whole
+    /// screen with its transparent buttons on it (#2261), and Windows
+    /// paints a transparent window after the siblings beneath it so that
+    /// they show through it.
     #[test]
-    fn a_transparent_child_is_not_cut_out_of_its_parent() {
+    fn a_transparent_window_is_not_cut_out_of_the_ones_beneath() {
         use super::super::window::WS_CHILD;
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         super::super::init(&mut cpu);
@@ -2804,7 +2806,63 @@ mod tests {
         let vis = get_dc_visible_region(state, below);
         assert_eq!(vis.bounds(), below_at);
         assert!(vis.and_rect(&solid_at).is_empty());
-        assert!(vis.and_rect(&glass_at).is_empty());
+        assert!(!vis.and_rect(&glass_at).is_empty());
+    }
+
+    /// A WS_EX_TRANSPARENT top-level window over another, as Diablo's
+    /// STORM.DLL puts a full-screen one over its Select Hero dialog,
+    /// leaves the window beneath, its children and the desktop their
+    /// regions there. A window that isn't transparent still cuts them.
+    #[test]
+    fn a_transparent_top_level_window_is_not_cut_out_of_the_ones_beneath() {
+        use super::super::window::WS_CHILD;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let top = |state: &mut State, at: Rect, ex_style: u32| {
+            state
+                .new_window(Window {
+                    style: WS_VISIBLE,
+                    ex_style,
+                    parent: DESKTOP,
+                    rect: at,
+                    client: at,
+                    ..Window::default()
+                })
+                .expect("a window")
+        };
+        let dialog_at = Rect::new(0, 0, 300, 200);
+        let glass_at = Rect::new(0, 0, 400, 200);
+        let solid_at = Rect::new(250, 150, 350, 250);
+        let dialog = top(state, dialog_at, 0);
+        let glass = top(state, glass_at, WS_EX_TRANSPARENT);
+        let solid = top(state, solid_at, 0);
+        let portrait_at = Rect::new(20, 20, 120, 120);
+        let portrait = state
+            .new_window(Window {
+                style: WS_VISIBLE | WS_CHILD,
+                parent: dialog,
+                rect: portrait_at,
+                client: portrait_at,
+                ..Window::default()
+            })
+            .expect("a window");
+        if let Some(w) = state.window_mut(dialog) {
+            w.children = vec![portrait];
+        }
+        if let Some(w) = state.window_mut(DESKTOP) {
+            w.children = vec![solid, glass, dialog];
+        }
+        let vis = get_dc_visible_region(state, portrait);
+        assert_eq!(vis.bounds(), portrait_at);
+        let vis = get_dc_visible_region(state, dialog);
+        assert!(!vis.and_rect(&portrait_at).is_empty());
+        assert!(vis.and_rect(&solid_at).is_empty());
+        let desktop = visible_region(state, DESKTOP, DCX_CLIPCHILDREN);
+        assert!(desktop.and_rect(&dialog_at).is_empty());
+        assert!(desktop.and_rect(&solid_at).is_empty());
+        let beyond = Rect::new(300, 0, 400, 100);
+        assert!(!desktop.and_rect(&beyond).is_empty());
     }
 
     /// A child's BeginPaint takes its area out of the update region of a
