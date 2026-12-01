@@ -542,6 +542,7 @@ Doesn't reach:
 | | Cyberswine, `fixtures/cyberswine/intro.plan.json`, 100000 (#2535) | the player sets values such as `Scene` and closes the key after each set: 2097 whole writes of `REGISTRY.REG` in 75 s on main (54be48dc) | `[W32]` `RegSetValueExA` and `RegCloseKey`; the writes counted with the README's patch | yes |
 | | ACM 1918, `fixtures/acm-1918/intro.plan.json`, 200000 (#2535) | 2 writes of `REGISTRY.REG` on main: a new key, then a new value | as above | yes |
 | | Civilization II: Multiplayer Gold Edition, `fixtures/civilization-2-multiplayer-gold/setup.plan.json`, 112500 (#2535) | 11 `RegSetValueExA`, 33 `RegCloseKey` and 10 writes of `REGISTRY.REG` on main | as above | yes |
+| WIN.INI (GetProfileString) and the printer's lines | This Means War! from power-on, its `installed` copy with an overlay, `svga_s3`, `pentium`, 32 MB, `win32_depth=8`, 30000, 90 s (#2586) | two `GetProfileString` calls of WIN.INI at start, both answered with 4 characters on main and with the printer; not of `[windows] device`, since the answer would have the printer's 30. The game ends with a fault in LITLWARS at about 20 s on both builds | `[W16]` `KERNEL.GetProfileString` and its `[W32]` line | yes |
 | COM and OLE (Win32) | The Art of Magic's CD setup (InstallShield, a local server) (#2176) | 2212 OLE32 calls, 86 through proxies | `[W32]` OLE32 call counts | yes |
 | | Black & White `prologue` (#2176) | 25 in-process | as above | yes |
 | | Outlaw Racers' Visual Basic 5 front end (#2208) | OLEAUT32 | as above | yes |
@@ -552,6 +553,10 @@ Doesn't reach:
 
 Doesn't reach:
 
+- WIN.INI and printing: Where in the U.S.A. is Carmen Sandiego?'s
+  `setup-menu`, Memphis Math's `install-dialog` and The Magic School
+  Bus's start (to 120 s) call no `GetProfileString`, `CreateDC`,
+  `CreateIC` or `Escape` (#2586).
 - DirectPlay: Bedlam imports DPLAY.DLL but its recorded sessions never
   list providers (#2267).
 - Files: no other program renames onto a shown system file (#2184).
