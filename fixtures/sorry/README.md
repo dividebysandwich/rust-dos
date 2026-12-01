@@ -1,0 +1,81 @@
+# Sorry!
+
+## Release and setup
+
+Hasbro Interactive's Sorry! of 1998, installed from its CD. The version
+of `Play.exe` wasn't confirmed. `files.json` gives the XXH3-128 of the
+installed program and `REGISTRY.REG`, and of the disc image.
+
+- `--arg game=DIR` is the folder that is C: in the machine, with the
+  install in `Program Files\Hasbro Interactive\Sorry!` and the
+  install's `REGISTRY.REG`.
+- `--arg disc=FILE` is the disc image, an ISO, which is D:. The game
+  plays its films and music from it.
+
+## Scene: four-computers
+
+    python fixtures/run.py \
+        fixtures/sorry/four-computers.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `PLAY.EXE` from power-on, started from `D:\SORRY!`.
+  At 70 s a click on PLAY, at 82 s on Sorry!, at 92 s on Classic, at
+  102, 105, 108 and 111 s on Computer for each of the four players, at
+  114 s on Done, at 134 s on No teams and at 159 s on Play. The game
+  is on the board by 189 s, and the computer players play it by
+  themselves from then on. The stops with pictures are from 50 to
+  229 s.
+- **Setup:** `voodoo3.conf`, the built-in Windows 98 SE,
+  `svga_voodoo3` (checked at every stop by `video.adapter`),
+  `pentium_ii`, 64 MB, the folder as C: with an overlay. 200000
+  cycles, from 1999-01-01 12:00:00, with `audio_peak`.
+- **What it reaches:** the game's MIDI music, which the emulator plays
+  with its General MIDI synthesizer on the Ultrasound patches
+  (`GusSynth`), mixed with the game's wave sounds and the PC speaker
+  silent. `/api/stats` counts the synthesizer's voice frames and
+  channel gains in `audio.gus_synth`, and the speaker's eighths of a
+  frame in `audio.speaker_parts` and `audio.speaker_parts_held`.
+- **Its plan has no waits:** the built-in Windows sets 640x480 at once
+  and the menus animate, so the stops come at fixed times, which suits
+  builds that don't change the game's timing, such as changes to the
+  mixer. A build that does change it can send a click before the game
+  takes it: look at the pictures.
+- **The sound:** `fixtures/sound_capture.py` plays the plan as run.py
+  does and keeps every frame the mixer made, and its `--compare`
+  compares two such runs.
+
+### Results
+
+Build: perf/audio-silent-speaker-gus at 188a4469 (XXH3-128 of the
+program `bec757a24f867457ece5ddb580907f6f`), with the runner at
+813677de. One run from power-on.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 50000 | 50000000000 | 9397501762 | `2c6d5a422528144489a9fc9b2caf58ff` | `ae50757c3686e8e6f0b58ad654d296b3` | 32256 |
+| 70000 | 70000000000 | 13394912758 | none | `180a032b1a530d452770ae375f9f3259` | 26112 |
+| 82000 | 82000000000 | 15706257568 | `e5073d0583dcc254969b16a400600187` | `70087ee030acb2c52ea5d32adb865aa3` | 25731 |
+| 92000 | 92000000000 | 17613271371 | `6ec840570213af5b59b685c868066ddb` | `6ec1f2937b52a21b73a91082b6113c01` | 23168 |
+| 102000 | 102000000000 | 19468293808 | `1ae9a141e79e0d48ab997c4101d936e0` | `efdabc8d5e2a2665c5e3b0917d481ea6` | 25760 |
+| 105000 | 105000000000 | 20052967568 | `71c328cd49e7c924d3b5dba92904da86` | `784468a12ebe537cce5ca310ca72280d` | 22931 |
+| 108000 | 108000000000 | 20638376751 | `d8ffb64a0e6f3ddc56857d02f0b3e337` | `f3c7df3160e098a6f963f0e4277f90c2` | 24518 |
+| 111000 | 111000000000 | 21225076538 | `24deba79eb014ce710c9243ed152de4a` | `c61225d1428b85ab9c91c5e2fe45a831` | 21669 |
+| 114000 | 114000000000 | 21807905928 | `f013882df8a8f0d12d69816bafd7cb7e` | `a16a67bec5557ecb52aca443b7c19250` | 23418 |
+| 134000 | 134000000000 | 25708517760 | `4b28502a5fb89e70330a1af2fadc1a5f` | `27c6d9da07682dabc516cbd0117f2150` | 26213 |
+| 159000 | 159000000000 | 30624721984 | `f08ee118c6762a947f4092d2547811e6` | `064f62cdb0935965b8708710338a27b3` | 26426 |
+| 189000 | 189000000000 | 36605566009 | `9fa58aae7389c2ae9a24efcf589a92b2` | `3c3fb58e0c2030b5c39f624798f12334` | 32767 |
+| 199000 | 199000000000 | 38604115220 | `f5ec74d4ad546c080d70d24b51754586` | `4d29efdb7993785a7b1fec8d28b45e15` | 28634 |
+| 209000 | 209000000000 | 40602685796 | `a2fef14be382c903257f6f397a225fe9` | `c46f1ee1f19760062867b9502a07a1b6` | 29018 |
+| 219000 | 219000000000 | 42601244388 | `1bb610dc7fc4f8dd14387291d2672c07` | `a767bab8bd5f91e226334f55e792d0e1` | 32768 |
+| 229000 | 229000000000 | 44599549226 | `b9644d70d139ebbc59b74543ef3cfe6a` | `5b91cae768c7c3299a9069376b059c48` | 32767 |
+
+The sound: 10,098,899 frames, all those mixed,
+`d51e7553f905ccc678553edf80b68c25`, peak 32768. At 229 s,
+`audio.gus_synth.voice_frames` is 173,296,834 and
+`audio.gus_synth.gains` 82, `audio.speaker_parts` 327,075 and
+`audio.speaker_parts_held` 80,325,845.
+
+Main at 77c2c456 (`dab30d27f5372f14d078c795b1a19029`), which builds the
+same program as main at b46a109d, gives the same results and the same
+sound.

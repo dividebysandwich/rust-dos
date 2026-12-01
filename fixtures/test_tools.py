@@ -2134,6 +2134,83 @@ class Workflow(unittest.TestCase):
         self.assertFalse(runs("docs/test-resources.md"))
 
 
+class SoundCapture(unittest.TestCase):
+    """sound_capture.py's reading of /ws/audio, its summary and its
+    comparison, without an emulator."""
+
+    def setUp(self):
+        self.capture = load("sound_capture")
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = pathlib.Path(temporary.name)
+
+    def listener(self, data):
+        """A Listener that reads `data` and then finds the socket closed."""
+        listener = object.__new__(self.capture.Listener)
+        listener.buffer = b""
+        chunks = [data[i : i + 7] for i in range(0, len(data), 7)]
+        listener.sock = mock.Mock()
+        listener.sock.recv.side_effect = lambda size: chunks.pop(0) if chunks else b""
+        return listener
+
+    def test_messages_in_pieces_masked_and_long(self):
+        long = bytes(range(256)) * 2
+        mask = b"\x01\x02\x03\x04"
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(b"abc"))
+        data = (
+            b"\x02\x03xyz"  # binary, not final
+            + b"\x80\x83" + mask + masked  # its continuation, masked
+            + b"\x82\x7e" + len(long).to_bytes(2, "big") + long
+            + b"\x88\x00"
+        )
+        listener = self.listener(data)
+        self.assertEqual(listener.message(), (2, b"xyzabc"))
+        self.assertEqual(listener.message(), (2, long))
+        self.assertEqual(listener.message(), (8, b""))
+        with self.assertRaises(EOFError):
+            listener.message()
+
+    def test_the_summary_counts_hashes_and_peaks(self):
+        rate = self.capture.RATE
+        samples = [0, -32768, 5, 7] * rate + [100, -3] * 3
+        raw = self.folder / "sound.raw"
+        raw.write_bytes(b"".join(s.to_bytes(2, "little", signed=True) for s in samples))
+        summary = self.capture.summary(raw, 40, rate + 3)
+        self.assertEqual(summary["frames"], 2 * rate + 3)
+        self.assertEqual((summary["mixed"], summary["first_frame"]), (rate + 3, 40))
+        self.assertEqual(summary["peak"], 32768)
+        self.assertEqual(len(summary["seconds"]), 3)
+        self.assertEqual(summary["seconds"][0], summary["seconds"][1])
+        self.assertNotEqual(summary["seconds"][1], summary["seconds"][2])
+
+    def compared(self, first, second):
+        runs = []
+        for name, sound in (("a", first), ("b", second)):
+            run = self.folder / name
+            shutil.rmtree(run, ignore_errors=True)
+            run.mkdir()
+            if sound is not None:
+                (run / "sound.json").write_text(json.dumps(sound), "utf-8")
+            runs.append(run)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            with contextlib.redirect_stderr(io.StringIO()):
+                code = self.capture.compare(*runs)
+        return code, out.getvalue()
+
+    def test_compare(self):
+        sound = {"first_frame": 0, "frames": 3, "mixed": 3, "hash": "h", "peak": 9}
+        same = dict(sound, seconds=["x", "y"])
+        self.assertEqual(self.compared(same, same)[0], 0)
+        other = dict(sound, hash="g", seconds=["x", "z"])
+        code, out = self.compared(same, other)
+        self.assertEqual(code, 22)
+        self.assertIn("the first second that differs: 1", out)
+
+    def test_compare_refuses_a_run_without_sound(self):
+        sound = {"first_frame": 0, "frames": 3, "mixed": 3, "hash": "h", "peak": 9}
+        self.assertEqual(self.compared(dict(sound, seconds=[]), None)[0], 20)
+
+
 class Started(unittest.TestCase):
     """Both tools as commands, from another folder."""
 
