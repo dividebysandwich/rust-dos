@@ -42,13 +42,17 @@ pub fn delete(state: &Path) {
 pub fn save(cpu: &Cpu, state: &Path, media: &mut [Medium]) -> Result<Vec<String>, String> {
     let mut notes = Vec::new();
     for info in cpu.bus.disk.all_drives() {
-        let (Some(root), Some(upper)) = (&info.root, &info.overlay) else { continue };
+        let (Some(root), Some(upper)) = (&info.root, &info.overlay) else {
+            continue;
+        };
         // A folder below: an archive's overlay isn't one this takes.
         if info.read_only || info.image.is_some() || !root.is_dir() {
             continue;
         }
         let key = drive_key(info.drive);
-        let Some(medium) = media.iter_mut().find(|m| m.drive == key) else { continue };
+        let Some(medium) = media.iter_mut().find(|m| m.drive == key) else {
+            continue;
+        };
         let side = side_path(state, &key);
         let name = format!("drive {}:", key);
         if inside(&side, upper) {
@@ -59,7 +63,14 @@ pub fn save(cpu: &Cpu, state: &Path, media: &mut [Medium]) -> Result<Vec<String>
                 upper.display()
             ));
         }
-        let failed = |e: io::Error| format!("{}'s overlay can't be copied to {}: {}", name, side.display(), e);
+        let failed = |e: io::Error| {
+            format!(
+                "{}'s overlay can't be copied to {}: {}",
+                name,
+                side.display(),
+                e
+            )
+        };
         let bytes = if upper.is_dir() {
             copy_tree(upper, &side).map_err(failed)?
         } else {
@@ -87,7 +98,10 @@ fn inside(path: &Path, dir: &Path) -> bool {
         let mut at = p.to_path_buf();
         loop {
             if let Ok(found) = std::fs::canonicalize(&at) {
-                return tail.into_iter().rev().fold(found, |p: PathBuf, n| p.join(n));
+                return tail
+                    .into_iter()
+                    .rev()
+                    .fold(found, |p: PathBuf, n| p.join(n));
             }
             match (at.file_name().map(|n| n.to_os_string()), at.parent()) {
                 (Some(name), Some(parent)) => {
@@ -138,7 +152,10 @@ fn copy_file(source: &Path, target: &Path) -> io::Result<u64> {
             writable.set_readonly(false);
             std::fs::set_permissions(target, writable)?;
         }
-        std::fs::OpenOptions::new().write(true).open(target)?.set_modified(modified)?;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(target)?
+            .set_modified(modified)?;
         if permissions.readonly() {
             std::fs::set_permissions(target, permissions)?;
         }
@@ -151,16 +168,26 @@ fn copy_file(source: &Path, target: &Path) -> io::Result<u64> {
 /// `/`, a file's with its size and SHA-256.
 pub fn record_of(dir: &Path) -> Vec<FileEntry> {
     fn walk(dir: &Path, prefix: &str, out: &mut Vec<FileEntry>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         for entry in entries.flatten() {
             let path = format!("{}{}", prefix, entry.file_name().to_string_lossy());
             let source = entry.path();
             if source.is_dir() {
-                out.push(FileEntry { path: format!("{}/", path), size: None, sha256: None });
+                out.push(FileEntry {
+                    path: format!("{}/", path),
+                    size: None,
+                    sha256: None,
+                });
                 walk(&source, &format!("{}/", path), out);
             } else {
                 let size = std::fs::metadata(&source).ok().map(|m| m.len());
-                out.push(FileEntry { path, size, sha256: media::file_hash(&source) });
+                out.push(FileEntry {
+                    path,
+                    size,
+                    sha256: media::file_hash(&source),
+                });
             }
         }
     }
@@ -198,32 +225,57 @@ fn drive_of(key: &str) -> Option<u8> {
 /// rust-dos, or a slot) is mounted with the folder `overlays` names as it
 /// is, and its entry in `media` takes that folder, as `folders` does.
 /// Nothing is written: `put` does that once the load goes ahead.
-pub fn plan(state: &Path, media: Option<&mut [Medium]>, overlays: &[(u8, PathBuf)]) -> Result<Vec<Placement>, String> {
+pub fn plan(
+    state: &Path,
+    media: Option<&mut [Medium]>,
+    overlays: &[(u8, PathBuf)],
+) -> Result<Vec<Placement>, String> {
     let Some(media) = media else {
         return match overlays.first() {
-            Some(_) => Err("the state doesn't record its media, so overlays can't be taken".to_string()),
+            Some(_) => {
+                Err("the state doesn't record its media, so overlays can't be taken".to_string())
+            }
             None => Ok(Vec::new()),
         };
     };
     for (drive, _) in overlays {
         let key = drive_key(*drive);
-        let has_overlay = media.iter().any(|m| m.drive == key && m.folder.is_some() && m.overlay.is_some());
+        let has_overlay = media
+            .iter()
+            .any(|m| m.drive == key && m.folder.is_some() && m.overlay.is_some());
         if !has_overlay {
-            return Err(format!("drive {}: has no overlay folder in the state; overlays takes only those", key));
+            return Err(format!(
+                "drive {}: has no overlay folder in the state; overlays takes only those",
+                key
+            ));
         }
     }
     let mut out = Vec::new();
     for medium in media.iter_mut() {
-        let Some(drive) = drive_of(&medium.drive) else { continue };
-        let named = overlays.iter().find(|(d, _)| *d == drive).map(|(_, folder)| folder.clone());
+        let Some(drive) = drive_of(&medium.drive) else {
+            continue;
+        };
+        let named = overlays
+            .iter()
+            .find(|(d, _)| *d == drive)
+            .map(|(_, folder)| folder.clone());
         let name = format!("drive {}:", medium.drive);
         let Some(record) = &medium.overlay_files else {
             if let Some(folder) = named {
                 if !folder.is_dir() {
-                    return Err(format!("{} isn't a folder, so {}'s overlay can't be taken from it", folder.display(), name));
+                    return Err(format!(
+                        "{} isn't a folder, so {}'s overlay can't be taken from it",
+                        folder.display(),
+                        name
+                    ));
                 }
                 medium.overlay = Some(media::shown_folder(&folder));
-                out.push(Placement { drive, folder, from: None, made: false });
+                out.push(Placement {
+                    drive,
+                    folder,
+                    from: None,
+                    made: false,
+                });
             }
             continue;
         };
@@ -237,7 +289,11 @@ pub fn plan(state: &Path, media: Option<&mut [Medium]>, overlays: &[(u8, PathBuf
         }
         let copy = record_of(&side);
         if &copy != record {
-            let mut error = format!("the state's copy of {}'s overlay ({}) changed since the save", name, side.display());
+            let mut error = format!(
+                "the state's copy of {}'s overlay ({}) changed since the save",
+                name,
+                side.display()
+            );
             if let Some(first) = media::file_differences(&name, record, &copy).first() {
                 error.push_str(&format!(": {}", first));
             }
@@ -245,19 +301,36 @@ pub fn plan(state: &Path, media: Option<&mut [Medium]>, overlays: &[(u8, PathBuf
         }
         let Some(folder) = named else {
             let folder = fresh(state, &medium.drive)?;
-            out.push(Placement { drive, folder, from: Some(side), made: true });
+            out.push(Placement {
+                drive,
+                folder,
+                from: Some(side),
+                made: true,
+            });
             continue;
         };
         if inside(&folder, &side) || inside(&side, &folder) {
-            return Err(format!("{}'s overlay can't go in {}: it holds the state's copy", name, folder.display()));
+            return Err(format!(
+                "{}'s overlay can't go in {}: it holds the state's copy",
+                name,
+                folder.display()
+            ));
         }
         if let Some(below) = &medium.folder
             && (inside(&folder, Path::new(below)) || inside(Path::new(below), &folder))
         {
-            return Err(format!("{}'s overlay can't go in {}, the folder below it", name, folder.display()));
+            return Err(format!(
+                "{}'s overlay can't go in {}, the folder below it",
+                name,
+                folder.display()
+            ));
         }
         if folder.exists() && !folder.is_dir() {
-            return Err(format!("{} isn't a folder, so {}'s overlay can't go in it", folder.display(), name));
+            return Err(format!(
+                "{} isn't a folder, so {}'s overlay can't go in it",
+                folder.display(),
+                name
+            ));
         }
         let empty = std::fs::read_dir(&folder).map_or(true, |mut entries| entries.next().is_none());
         if !empty {
@@ -275,7 +348,12 @@ pub fn plan(state: &Path, media: Option<&mut [Medium]>, overlays: &[(u8, PathBuf
             }
         }
         let made = !folder.exists();
-        out.push(Placement { drive, folder, from: empty.then_some(side), made });
+        out.push(Placement {
+            drive,
+            folder,
+            from: empty.then_some(side),
+            made,
+        });
     }
     Ok(out)
 }
@@ -283,7 +361,10 @@ pub fn plan(state: &Path, media: Option<&mut [Medium]>, overlays: &[(u8, PathBuf
 /// The files `walk` would find on the drive whose overlay the state
 /// carries: those of the folder `below` with the copy `side`'s changes.
 pub fn shown_files(below: &Path, side: &Path, state: &Path) -> Option<Vec<FileEntry>> {
-    let overlay = crate::overlay::Overlay::new(Box::new(crate::overlay::Folder(below.to_path_buf())), Some(side.to_path_buf()));
+    let overlay = crate::overlay::Overlay::new(
+        Box::new(crate::overlay::Folder(below.to_path_buf())),
+        Some(side.to_path_buf()),
+    );
     let layer = crate::hostfs::add_layer(std::sync::Arc::new(overlay.ok()?));
     Some(media::files_of(layer.root(), &[below, side], state))
 }
@@ -291,17 +372,26 @@ pub fn shown_files(below: &Path, side: &Path, state: &Path) -> Option<Vec<FileEn
 /// The copy beside the state `state` of the overlay of `drive`, if the
 /// state's `media` record one.
 pub fn carried(state: &Path, media: &[Medium], drive: &str) -> Option<PathBuf> {
-    media.iter().any(|m| m.drive == drive && m.overlay_files.is_some()).then(|| side_path(state, drive))
+    media
+        .iter()
+        .any(|m| m.drive == drive && m.overlay_files.is_some())
+        .then(|| side_path(state, drive))
 }
 
 /// Put each copy in its folder. On an error, what was put is taken away
 /// again.
 pub fn put(placements: &[Placement]) -> Result<(), String> {
     for (i, placement) in placements.iter().enumerate() {
-        let Some(from) = &placement.from else { continue };
+        let Some(from) = &placement.from else {
+            continue;
+        };
         if let Err(e) = copy_tree(from, &placement.folder) {
             undo(&placements[..=i]);
-            return Err(format!("the overlay can't be put in {}: {}", placement.folder.display(), e));
+            return Err(format!(
+                "the overlay can't be put in {}: {}",
+                placement.folder.display(),
+                e
+            ));
         }
     }
     Ok(())
@@ -316,7 +406,11 @@ pub fn undo(placements: &[Placement]) {
         } else if let Ok(entries) = std::fs::read_dir(&placement.folder) {
             for entry in entries.flatten() {
                 let path = entry.path();
-                let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+                let _ = if path.is_dir() {
+                    std::fs::remove_dir_all(&path)
+                } else {
+                    std::fs::remove_file(&path)
+                };
             }
         }
     }
@@ -331,7 +425,10 @@ fn fresh_root() -> PathBuf {
 /// A new folder, not there yet, for the overlay of the drive with the key
 /// `key` from the state file `state`.
 fn fresh(state: &Path, key: &str) -> Result<PathBuf, String> {
-    let stem = state.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "state".to_string());
+    let stem = state
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "state".to_string());
     let root = fresh_root();
     (1..10_000)
         .map(|n| match n {
@@ -339,7 +436,13 @@ fn fresh(state: &Path, key: &str) -> Result<PathBuf, String> {
             n => root.join(format!("{}.{}.{}", stem, key, n)),
         })
         .find(|p| !p.exists())
-        .ok_or_else(|| format!("no new folder for drive {}:'s overlay in {}", key, root.display()))
+        .ok_or_else(|| {
+            format!(
+                "no new folder for drive {}:'s overlay in {}",
+                key,
+                root.display()
+            )
+        })
 }
 
 /// Delete the overlays loads put in new folders of this run's.
@@ -387,14 +490,22 @@ mod tests {
         let file = from.join("SAVES").join("GAME1.SAV");
         std::fs::write(&file, "level 3").unwrap();
         let time = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(800_000_000);
-        std::fs::OpenOptions::new().write(true).open(&file).unwrap().set_modified(time).unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
         let mut read_only = std::fs::metadata(&file).unwrap().permissions();
         read_only.set_readonly(true);
         std::fs::set_permissions(&file, read_only).unwrap();
         let to = root.join("copy");
         assert_eq!(copy_tree(&from, &to).unwrap(), 7);
         let copied = std::fs::metadata(to.join("SAVES").join("GAME1.SAV")).unwrap();
-        assert_eq!((copied.modified().unwrap(), copied.permissions().readonly()), (time, true));
+        assert_eq!(
+            (copied.modified().unwrap(), copied.permissions().readonly()),
+            (time, true)
+        );
         assert_eq!(record_of(&from), record_of(&to));
         let paths: Vec<String> = record_of(&to).into_iter().map(|f| f.path).collect();
         assert_eq!(paths, ["SAVES/", "SAVES/GAME1.SAV"]);
@@ -438,7 +549,11 @@ mod tests {
         assert!(plan(&state, Some(&mut media), &[(2, side_path(&state, "C"))]).is_err());
         // No folder named: a new one of this run's.
         let placed = plan(&state, Some(&mut media), &[]).unwrap();
-        assert!(placed[0].folder.starts_with(fresh_root()) && !placed[0].folder.exists(), "{:?}", placed);
+        assert!(
+            placed[0].folder.starts_with(fresh_root()) && !placed[0].folder.exists(),
+            "{:?}",
+            placed
+        );
     }
 
     #[test]
@@ -452,7 +567,11 @@ mod tests {
         assert!(refused.contains("changed since the save"), "{}", refused);
         std::fs::remove_dir_all(&side).unwrap();
         let refused = plan(&state, Some(&mut media), &[]).unwrap_err();
-        assert!(refused.contains("a.C.overlay") && refused.contains("isn't there"), "{}", refused);
+        assert!(
+            refused.contains("a.C.overlay") && refused.contains("isn't there"),
+            "{}",
+            refused
+        );
     }
 
     #[test]
@@ -463,7 +582,10 @@ mod tests {
         // Nothing named: the folder the state records, as before.
         assert!(plan(&state, Some(&mut media), &[]).unwrap().is_empty());
         let named = root.join("named");
-        assert!(plan(&state, Some(&mut media), &[(2, named.clone())]).is_err(), "not a folder");
+        assert!(
+            plan(&state, Some(&mut media), &[(2, named.clone())]).is_err(),
+            "not a folder"
+        );
         std::fs::create_dir_all(&named).unwrap();
         let placed = plan(&state, Some(&mut media), &[(2, named.clone())]).unwrap();
         assert!(placed[0].from.is_none());
