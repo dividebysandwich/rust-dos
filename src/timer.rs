@@ -1959,6 +1959,12 @@ impl Pit2 {
             _ => None,
         }
     }
+
+    /// The output's level while the counter doesn't run, if it doesn't:
+    /// `high_ticks` then gives `b - a` or 0, with no rounding.
+    pub fn held_output(&self) -> Option<bool> {
+        self.held.map(|(_, out)| out)
+    }
 }
 
 /// The byte interface of channel 1's port 41h: the access mode, the

@@ -2136,16 +2136,26 @@ impl Bus {
         let tandy_on = self.tandy_sound_enabled();
         let modem_on = self.serial.sound_playing();
         let windows = crate::win32::audio_render(self, target - frames as u64, frames);
+        // The level the speaker holds through the rest of the frames, once
+        // its clock has been moved past them in one go (`speaker_hold`).
+        let mut speaker_held = None;
         for n in 0..frames {
             let mut mix = crate::mixer::MixFrame::default();
             // The PC speaker, and the prompt's beep, through the speaker's
             // filter, which rings on a little after them.
-            let mut speaker_sample = SPEAKER_SWING * self.speaker_frame(first + n as u64);
+            let level = self.speaker_frame_of(first + n as u64, target, &mut speaker_held);
+            let mut speaker_sample = SPEAKER_SWING * level;
             if self.beep_frames > 0 {
                 self.beep_frames -= 1;
                 speaker_sample += if self.beep_frames % 50 < 25 { SPEAKER } else { -SPEAKER };
             }
-            let s = self.mixer.speaker_filter(speaker_sample);
+            // A level held that the filter has taken out gives exactly 0
+            // and leaves the filter as it is.
+            let s = if speaker_held.is_some() && self.mixer.speaker_filter_holds(speaker_sample) {
+                0.0
+            } else {
+                self.mixer.speaker_filter(speaker_sample)
+            };
             if s != 0.0 {
                 self.mixer.add(&mut mix, &mut peaks, Channel::Speaker, (s, s));
             }
@@ -2293,6 +2303,60 @@ impl Bus {
     fn speaker_frame(&mut self, n: u64) -> f32 {
         self.speaker_take_in(frame_tick(n + 1));
         self.mixer.speaker_level()
+    }
+
+    /// The speaker's level for mix frame `n` of those before frame `to`,
+    /// as `speaker_frame` gives it. While the speaker holds a level, its
+    /// clock is moved past all of them at once (`speaker_hold`), and
+    /// `held` keeps the level for the frames after `n`.
+    fn speaker_frame_of(&mut self, n: u64, to: u64, held: &mut Option<f32>) -> f32 {
+        if held.is_none() {
+            *held = self.speaker_hold(n, to);
+        }
+        match *held {
+            Some(level) => level,
+            None => self.speaker_frame(n),
+        }
+    }
+
+    /// Move the speaker's clock from within mix frame `from` to the start
+    /// of frame `to` in one go, and return the level it holds, when that
+    /// leaves the state that `speaker_frame` for each frame leaves and each
+    /// of them gives that level: each eighth of a frame takes in exactly
+    /// the level, and the band-limiting already rests on it, so its output
+    /// is the level. Each eighth takes in exactly 0 with the data bit clear
+    /// (`speaker_high_ticks` gives 0) and exactly channel 2's output while
+    /// that is held (`b - a` over an eighth's own length), given that the
+    /// time high so far in the eighth the clock is in is the level's. The
+    /// rest of the time, the frames are stepped through one by one.
+    fn speaker_hold(&mut self, from: u64, to: u64) -> Option<f32> {
+        let level = if !self.speaker_data {
+            0.0
+        } else if self.pit2.held_output()? {
+            1.0
+        } else {
+            0.0
+        };
+        if to <= from || !self.mixer.speaker_level_rests_on(level) {
+            return None;
+        }
+        // In the frame, as `speaker_take_in` would find it (an earlier
+        // clock starts over), and with nothing high in the eighth so far
+        // but the level (a part of an eighth high takes in less than 1).
+        let t = self.speaker_until;
+        if self.speaker_high != 0.0 || t < frame_tick(from) || t >= frame_tick(from + 1) {
+            return None;
+        }
+        let part = part_at(t);
+        if level != 0.0 && t != part_tick(part) {
+            return None;
+        }
+        self.mixer.speaker_hold(level, (to * SPEAKER_PARTS - part) as usize);
+        // Where the last eighth leaves the clock: at its end, with the
+        // high time of none of the next.
+        self.speaker_high = 0.0;
+        self.speaker_until = frame_tick(to);
+        Some(level)
     }
 
     /// The level the speaker holds from its last change on, 0 or 1, if it

@@ -285,6 +285,10 @@ pub struct Mixer {
     /// What each source played lately, while the sound visualizer shows
     /// it.
     pub scopes: Option<Box<Scopes>>,
+    /// The PC speaker's eighths of a mix frame taken in since start
+    /// (`/api/stats`): one by one, and in blocks of a level held.
+    pub speaker_parts: u64,
+    pub speaker_parts_held: u64,
 }
 
 /// The frames a scope keeps of each source.
@@ -322,6 +326,8 @@ impl Default for Mixer {
             dsp: Dsp::default(),
             silenced: 0,
             scopes: None,
+            speaker_parts: 0,
+            speaker_parts_held: 0,
         }
     }
 }
@@ -486,7 +492,15 @@ impl Mixer {
     /// frame (`SpeakerDecimator`).
     #[inline]
     pub(crate) fn speaker_part(&mut self, level: f32) {
+        self.speaker_parts += 1;
         self.dsp.speaker_level.push(level);
+    }
+
+    /// Take in `parts` eighths of a mix frame at `level`, as that many
+    /// `speaker_part`s do (`SpeakerDecimator::hold`).
+    pub(crate) fn speaker_hold(&mut self, level: f32, parts: usize) {
+        self.speaker_parts_held += parts as u64;
+        self.dsp.speaker_level.hold(level, parts);
     }
 
     /// The PC speaker's level for the frame whose last eighth came in
@@ -511,6 +525,17 @@ impl Mixer {
             self.dsp.speaker.process(sample)
         } else {
             self.dsp.speaker_dc.process(sample)
+        }
+    }
+
+    /// Whether `speaker_filter(sample)` would give exactly 0 and change
+    /// nothing, its filter's first sample after a reset included, so that
+    /// leaving the call out leaves the state it leaves.
+    pub(crate) fn speaker_filter_holds(&self, sample: f32) -> bool {
+        if self.settings.speaker_filter {
+            self.dsp.speaker.holds(sample)
+        } else {
+            self.dsp.speaker_dc.holds(sample)
         }
     }
 
