@@ -616,10 +616,7 @@ pub mod tests {
         let (w, h) = (WIDTH, HEIGHT);
         let cvid = u32::from_le_bytes(*b"cvid");
         let bih = bitmap_info(w, h, 8, cvid, &format_8().palette);
-        let frames = [
-            (frame(0x26, &GREY), true),
-            (frame(0x22, &COLOUR), true),
-        ];
+        let frames = [(frame(0x26, &GREY), true), (frame(0x22, &COLOUR), true)];
         let m = parse(&avi_file(&bih, &frames, &pcm_format(), &[0x80; 10], true)).unwrap();
         let Kind::Avi(v) = &m.video else { panic!() };
         let stride = 3 * w as usize;
@@ -636,7 +633,12 @@ pub mod tests {
             }
             let indexes = p.cinepak_8(v, (w, h), n, 1).unwrap();
             let windows = picture(&format!("in8 {name} to 8:"));
-            let windows: Vec<u8> = windows.chunks(w as usize).rev().flatten().copied().collect();
+            let windows: Vec<u8> = windows
+                .chunks(w as usize)
+                .rev()
+                .flatten()
+                .copied()
+                .collect();
             assert_eq!(indexes, windows, "{name}");
         }
         let statics = crate::win32::gdi32::static_colors();

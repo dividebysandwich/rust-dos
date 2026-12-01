@@ -520,7 +520,8 @@ pub mod iccvid_probe {
     }
 
     /// The probe's stream of 8 bits: its palette's colour i is red i,
-    /// green 255 - i and blue 7 i, none of them grey but colour 0.
+    /// green 255 - i and blue 7 i, none of them grey (colour 0 is
+    /// green).
     pub fn format_8() -> Format {
         Format {
             compression: CVID,
@@ -550,7 +551,9 @@ pub mod iccvid_probe {
         lines.take_while(|l| l.starts_with(' '))
     }
 
-    /// The bytes of an RGB triple the probe printed as `rrggbb`.
+    /// The three bytes the probe printed as six hex digits, in the
+    /// order printed: red first for a colour of a palette, blue first
+    /// for a pixel of a 24-bit DIB.
     fn hex(t: &str) -> [u8; 3] {
         let b = |i: usize| u8::from_str_radix(&t[i..i + 2], 16).unwrap();
         [b(0), b(2), b(4)]
@@ -949,14 +952,20 @@ mod tests {
     /// name the probe's output gives it.
     fn probe_frames() -> [(&'static str, Vec<u8>); 2] {
         use iccvid_probe::{COLOUR, GREY, frame};
-        [("grey", frame(0x26, &GREY)), ("colour", frame(0x22, &COLOUR))]
+        [
+            ("grey", frame(0x26, &GREY)),
+            ("colour", frame(0x22, &COLOUR)),
+        ]
     }
 
     /// The bytes of the left `columns` pixels of each row of a 24-bit
     /// DIB `iccvid_probe::WIDTH` wide.
     fn left_columns(dib: &[u8], columns: usize) -> Vec<u8> {
         let stride = 3 * iccvid_probe::WIDTH as usize;
-        dib.chunks(stride).flat_map(|r| &r[..3 * columns]).copied().collect()
+        dib.chunks(stride)
+            .flat_map(|r| &r[..3 * columns])
+            .copied()
+            .collect()
     }
 
     /// iccvid.dll decodes a stream of 8 bits as one of 24: its samples
@@ -1004,7 +1013,11 @@ mod tests {
                 .collect();
             let mut codec = Codec::new(&format_8());
             codec.decode(&frame).unwrap();
-            assert_eq!(codec.indexes_8(WIDTH, HEIGHT, 1).unwrap(), windows, "{name}");
+            assert_eq!(
+                codec.indexes_8(WIDTH, HEIGHT, 1).unwrap(),
+                windows,
+                "{name}"
+            );
         }
     }
 

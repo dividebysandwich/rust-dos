@@ -8,16 +8,22 @@
  * goes to C:\P681.TXT, which is win98-cinepak-8bit.txt here, with LF
  * line ends. The tests of src/win32/vfw/codec.rs read that file.
  *
- * The 8-bit format's palette has 256 colours that aren't grey (red i,
+ * The 8-bit format's palette has 256 colours, none of them grey (red i,
  * green 255 - i, blue 7 i), so a pixel that took its colour from the
  * palette would show it.
  *
  * Built with Open Watcom 2.0 beta (2026-10-01): wcl386 -bt=nt -l=nt
- * p681.c. It ran on the emulator's built-in Windows 98 SE, which loads
- * the DLL and runs its own code: the codec's answers and pixels are
- * iccvid.dll's (Radius, file version 1.10.0.6, SHA-256 3210e942d549
- * 4efd09b1ced5eb4bfe7fc8373ac081222293cf1a0774e80fee65). The DLL isn't
- * committed.
+ * p681.c, which gave P681.EXE of XXH3-128
+ * 577b937121f9d78a85eac61b43934e14 (this copy's header comment was
+ * written afterwards). It ran on the emulator's built-in Windows 98 SE,
+ * not on real Windows: the emulator loads the DLL and runs its code on
+ * the emulated CPU, and gives it the emulator's own KERNEL32, USER32,
+ * GDI32 and WINMM. The DLL imports from them only memory, profile,
+ * string, palette and dialog functions, so the decoding, the dither and
+ * the answers are its own code's. The static colours (the first and last ten) of the palettes come from the
+ * emulator's GetSystemPaletteEntries. The DLL is Radius' iccvid.dll of
+ * Windows 98 SE, file version 1.10.0.6, XXH3-128
+ * 866a21076dc1e732e091fdec2f58ed6d, and isn't committed.
  */
 #include <windows.h>
 #include <mmsystem.h>
