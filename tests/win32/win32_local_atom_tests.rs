@@ -150,6 +150,8 @@ fn run(test: &str, files: &[(&str, Vec<u8>)]) -> u8 {
 #[test]
 fn local_atoms_count_their_adds_and_deletes() {
     let exe = program(|a, l| {
+        let mut name_checked = a.create_label();
+        let mut deletes_checked = a.create_label();
         a.xor(ebx, ebx)?;
         call1(a, l, "AddAtomA", l.at(0))?;
         a.mov(esi, eax)?;
@@ -168,20 +170,22 @@ fn local_atoms_count_their_adds_and_deletes() {
         a.push(esi)?;
         a.call(l.f("GetAtomNameA"))?;
         a.cmp(eax, 9)?;
-        a.jne(0)?;
+        a.jne(name_checked)?;
         a.cmp(dword_ptr(l.at(0x100) as u64), 0x4C4F_5451)?; // "QTOL"
         bit_if_equal(a, 3)?;
+        a.set_label(&mut name_checked)?;
         call1(a, l, "DeleteAtom", 0)?;
         a.push(esi)?;
         a.call(l.f("DeleteAtom"))?;
         call1(a, l, "FindAtomA", l.at(0))?;
         a.cmp(eax, esi)?;
-        a.jne(0)?;
+        a.jne(deletes_checked)?;
         a.push(esi)?;
         a.call(l.f("DeleteAtom"))?;
         call1(a, l, "FindAtomA", l.at(0))?;
         a.test(eax, eax)?;
         bit_if_equal(a, 4)?;
+        a.set_label(&mut deletes_checked)?;
         call1(a, l, "AddAtomA", l.at(0x30))?;
         a.mov(esi, eax)?;
         call1(a, l, "AddAtomA", 77)?;

@@ -2,13 +2,13 @@
 //! GlobalDeleteAtom and GlobalGetAtomNameA; and each process's local
 //! one, which AddAtomA, FindAtomA, DeleteAtom and GetAtomNameA use in the
 //! same way (QuickTime 2.1's QTOLE32.DLL adds a local atom as it starts).
-//! A string atom is a number
-//! from C000h up that stands for a name, compared without case, and
-//! lasts until it is deleted as many times as it was added. An integer
-//! atom, below C000h, is its own value: MAKEINTATOM(n), or the name
-//! "#n". Delphi's VCL adds atoms for its window properties when a
-//! program starts. USER32's atoms of window messages, clipboard formats
-//! and classes are a table of their own, as on Windows 9x.
+//! A string atom is a number from C000h up that stands for a name,
+//! compared without case, and lasts until it is deleted as many times as
+//! it was added. An integer atom, below C000h, is its own value:
+//! MAKEINTATOM(n), or the name "#n". Delphi's VCL adds atoms for its
+//! window properties when a program starts. USER32's atoms of window
+//! messages, clipboard formats and classes are a table of their own, as
+//! on Windows 9x.
 
 use super::{ERROR_INVALID_PARAMETER, set_error, string_at};
 use crate::cpu::Cpu;

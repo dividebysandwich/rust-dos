@@ -383,9 +383,9 @@ which image each protection needs and how to make it.
   DllRegisterServer and DllUnregisterServer are written. Calling another
   ends the program with a message naming it.
 - **OLE 1 servers.** OLESVR32.DLL registers a program's servers and
-  documents, blocks and unblocks them, and revokes them, but no client
-  can reach them yet: the DDE conversation is #2643. OleRevokeObject
-  isn't written.
+  documents, blocks and unblocks the servers, and revokes both, but no
+  client can reach them yet: the DDE conversation is #2643.
+  OleRevokeObject isn't written.
 - **SETUPX's device installer.** The 16-bit SETUPX.DLL carries out an
   INF file's install section for the IExpress packages of Internet
   Explorer's time, such as the Windows Media Audio runtime: its files,

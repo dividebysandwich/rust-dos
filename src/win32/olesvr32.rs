@@ -228,14 +228,17 @@ fn block_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// the server was blocked, and writes whether more wait. No request can
 /// wait yet (see the module's notes), so it unblocks the server and writes
 /// FALSE, as Windows does with none waiting (measured, blocked or not).
-/// Handle 0 leaves the flag alone.
+/// Handle 0 leaves the flag alone. A flag that can't be written gives
+/// OLE_ERROR_ADDRESS and leaves the server as it was.
 fn unblock_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(server) = servers(cpu).server(args[0]) else {
+    if servers(cpu).server(args[0]).is_none() {
         return Some(OLE_ERROR_HANDLE);
-    };
-    server.blocked = false;
+    }
     if !write(cpu, args[1], 0) {
         return Some(OLE_ERROR_ADDRESS);
+    }
+    if let Some(server) = servers(cpu).server(args[0]) {
+        server.blocked = false;
     }
     Some(OLE_OK)
 }
@@ -272,10 +275,7 @@ fn rename_server_doc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if servers(cpu).document(args[0]).is_none() {
         return Some(OLE_ERROR_HANDLE);
     }
-    let Some(name) = (args[1] != 0)
-        .then(|| string_at(cpu, args[1]))
-        .flatten()
-    else {
+    let Some(name) = (args[1] != 0).then(|| string_at(cpu, args[1])).flatten() else {
         return Some(OLE_ERROR_ADDRESS);
     };
     if let Some(document) = servers(cpu).document(args[0]) {
@@ -355,7 +355,10 @@ fn release(cpu: &mut Cpu, objects: Vec<u32>) -> Option<u32> {
 }
 
 /// Calls the Release of the first of `objects`, and keeps the others for
-/// when it returns: false when none is left to call.
+/// when it returns: false when none is left to call. An object whose
+/// table or Release can't be read, or is 0, is passed over, where
+/// Windows would fault. A thread whose stack isn't there ends the
+/// program, as a DLL's entry point's call does (kernel32/module.rs).
 fn call_next(cpu: &mut Cpu, resume: (u32, u32), mut objects: Vec<u32>) -> bool {
     while !objects.is_empty() {
         let object = objects.remove(0);
@@ -366,16 +369,10 @@ fn call_next(cpu: &mut Cpu, resume: (u32, u32), mut objects: Vec<u32>) -> bool {
             continue;
         }
         cpu.set_esp(resume.1);
-        if call::call(
-            cpu,
-            target,
-            &[object],
-            call::OLESVR,
-            resume,
-            objects.clone(),
-        ) {
-            return true;
+        if !call::call(cpu, target, &[object], call::OLESVR, resume, objects) {
+            super::fatal(cpu, "a thread's stack isn't there", None);
         }
+        return true;
     }
     false
 }
