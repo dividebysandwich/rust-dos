@@ -242,6 +242,10 @@ fn a_dump_with_paging_off_is_flat_memory() {
         "text memory isn't RAM"
     );
     assert!(same_bytes(&image, &as_read(&cpu, image.keys().copied())));
+    for name in ["..", "a/b", "", "."] {
+        let refused = capture::dump(&cpu, &dir, name, &Ranges::default());
+        assert!(refused.is_err(), "name '{name}'");
+    }
 }
 
 #[test]
@@ -332,6 +336,51 @@ fn records_follow_pages_mapped_unmapped_and_written() {
     );
 }
 
+#[test]
+fn closing_the_a20_gate_maps_the_high_memory_area_anew() {
+    let (mut cpu, mut hub) = real_mode();
+    cpu.bus.set_a20(true);
+    cpu.bus.write_8(0x10, 0xCD);
+    cpu.bus.write_8(0x10_0010, 0xAB);
+    cpu.set_eip(ENTRY - 0x1_0000);
+    let dir = folder("a20");
+    let arm = Cmd::CaptureArm(CapturePlan {
+        ranges: vec!["100000-100FFF".into()],
+        ..match plan(&dir, &["lin:1000D"], 10) {
+            Cmd::CaptureArm(p) => p,
+            _ => unreachable!(),
+        }
+    });
+    reply(&mut cpu, &mut hub, arm).unwrap();
+    let (_, mut image) = load_dump(&dir, "base");
+    assert_eq!(image[&0x100].1[0x10], 0xAB);
+    let hit = |cpu: &Cpu, hub: &mut DebugHub| {
+        assert!(hub.begin_batch(cpu));
+        let ram = cpu.bus.ram();
+        assert!(!crate::exec::ExecHook::before_exec(
+            hub,
+            cpu,
+            ENTRY as usize,
+            ram
+        ));
+    };
+    hit(&cpu, &mut hub);
+    // Linear 100000h wraps to the first page now.
+    cpu.bus.set_a20(false);
+    hit(&cpu, &mut hub);
+    reply(&mut cpu, &mut hub, Cmd::CaptureDisarm).unwrap();
+
+    let list = records(&dir);
+    assert_eq!(list.len(), 2);
+    let flags = PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER;
+    assert_eq!(list[1].maps, [(0x10_0000, 0, flags)]);
+    for record in &list {
+        apply(&mut image, record);
+    }
+    assert_eq!(image[&0x100].1[0x10], 0xCD);
+    assert!(same_bytes(&image, &as_read(&cpu, 0x100..0x101)));
+}
+
 // ----- a real-mode program -----------------------------------------------
 
 /// At 1000:0000: CX counts 50 down to 1, and each turn calls the function
@@ -363,6 +412,8 @@ fn real_mode() -> (Box<Cpu>, DebugHub) {
     for i in 0..5 {
         cpu.bus.write_8(0x46C + i, 0);
     }
+    // At 2000:0000, where the 16-bit stack wraps to past 2000:FFFF.
+    cpu.bus.write_8(0x2_0000, 0x5A);
     cpu.load_seg_real(Seg::CS, 0x1000);
     cpu.load_seg_real(Seg::DS, 0x1000);
     cpu.load_seg_real(Seg::SS, 0x2000);
@@ -456,6 +507,8 @@ fn the_base_and_the_records_are_the_machine_at_each_entry() {
         assert!(same_bytes(&image, memory), "capture {}", record.index);
         // The return address on top of the stack, then the pushed CX.
         assert_eq!(record.stack[..4], [0x08, 0x00, 50 - record.index as u8, 0]);
+        // SP is FFFAh: the seventh byte is at 2000:0000.
+        assert_eq!(record.stack[6], 0x5A, "the stack wraps at 64 KB");
         // Only what the function and the call wrote, after the first.
         if record.index > 0 {
             let runs: Vec<u32> = record.runs.iter().map(|r| r.0).collect();

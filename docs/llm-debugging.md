@@ -727,12 +727,16 @@ curl -s -XDELETE $H/api/capture
   entry is taken when the instruction at that linear address is about to
   run (CS base plus EIP), and with `cr3` only while CR3 names that page
   directory. `max_per_entry` (default 1000) limits the captures at each
-  entry, or an entry's own `max`; `max_total` (default 1,000,000) all of
-  them. Once every entry reached its limit, or the total did, it stops
-  recording and writes its last file at the next frame.
-- `stack_bytes` (default 256, at most 65536): the bytes from SS:ESP (SP
-  on a 16-bit stack) each record copies. `ranges` limits the memory it
-  follows, as a dump's does.
+  entry, or an entry's own `max`; `max_total` (default 1,000,000, at
+  most 4,294,967,295) all of them. Once every entry reached its limit, or
+  the total did, it stops recording and writes its last file at the next
+  frame. An instruction at an entry that faults and runs again after the
+  handler, as a push onto a stack page the system commits on its first
+  touch does, is taken each time it is about to run: the records are
+  then the same call, the later one with what the handler changed.
+- `stack_bytes` (default 256, at most 65536): the bytes from SS:ESP each
+  record copies, or from SS:SP on a 16-bit stack, whose offsets wrap at
+  64 KB. `ranges` limits the memory it follows, as a dump's does.
 - Arming writes a dump of the address space, `base.json` and `base.bin`,
   and the reply has it as `base`. Each capture then appends a record to
   `captures.bin`. `DELETE` ends it, and writes `capture.json`: the plan,

@@ -21,7 +21,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use rust_dos::bus::GEN_SHIFT;
 use serde_json::{Value, json};
@@ -188,6 +188,13 @@ impl Space {
         Some(table.collect())
     }
 
+    /// A physical address through the A20 gate as it was when this space
+    /// was read. The machine's gate may have changed since, and an old
+    /// space compared with a new one maps as it did then.
+    fn translate(&self, addr: u32) -> u32 {
+        addr & self.shape.a20
+    }
+
     /// The physical page of the table entry `j` of `pde` and `table` (or
     /// of the large page `pde`) maps, and its flags.
     fn mapped_in(&self, cpu: &Cpu, pde: u32, table: Option<&[u32]>, j: u32) -> Option<Mapped> {
@@ -195,14 +202,14 @@ impl Space {
             return None;
         }
         let (phys, flags) = if pde & PS != 0 {
-            let phys = cpu.translate((pde & 0xFFC0_0000) | j << 12) >> 12;
+            let phys = self.translate((pde & 0xFFC0_0000) | j << 12) >> 12;
             (phys, PAGE_LARGE | pde & 6)
         } else {
             let pte = table?[j as usize];
             if pte & 1 == 0 {
                 return None;
             }
-            (cpu.translate(pte & !0xFFF) >> 12, pde & pte & 6)
+            (self.translate(pte & !0xFFF) >> 12, pde & pte & 6)
         };
         Some(Mapped {
             phys,
@@ -216,7 +223,7 @@ impl Space {
             if page >= self.shape.flat_pages {
                 return None;
             }
-            let phys = cpu.translate(page << 12) >> 12;
+            let phys = self.translate(page << 12) >> 12;
             return Some(Mapped {
                 phys,
                 flags: PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER | device(cpu, phys),
@@ -255,7 +262,10 @@ impl Space {
         let mut pages: HashMap<u32, Vec<u16>> = HashMap::new();
         for (i, &pde) in self.pdes.iter().enumerate() {
             if self.tables[i].is_some() {
-                pages.entry(pde >> 12).or_default().push(i as u16);
+                // The page the table was read from, which is what the
+                // blocks' generations are kept for.
+                let page = self.translate(pde & !0xFFF) >> 12;
+                pages.entry(page).or_default().push(i as u16);
             }
         }
         pages
@@ -400,7 +410,14 @@ fn dump_space(
     name: &str,
     ranges: &Ranges,
 ) -> Result<Value, String> {
-    if name.is_empty() || name.contains(['/', '\\']) {
+    // One plain component: "..", a drive ("C:x" on Windows) or a folder
+    // would put the files somewhere other than `dir`.
+    let mut parts = Path::new(name).components();
+    let plain = matches!(
+        (parts.next(), parts.next()),
+        (Some(Component::Normal(_)), None)
+    );
+    if !plain || name.contains(['/', '\\']) {
         return Err(format!("name '{name}': a file name without a folder"));
     }
     std::fs::create_dir_all(dir).map_err(|e| io_error(dir, e))?;
@@ -583,8 +600,10 @@ impl Capture {
             record: Vec::with_capacity(1 << 16),
         };
         capture.mapped(cpu);
-        if capture.open == 0 || capture.plan.max_total == 0 {
-            capture.stopped = Some("limits".into());
+        if capture.plan.max_total == 0 {
+            capture.stop("max_total");
+        } else if capture.open == 0 {
+            capture.stop("max_per_entry");
         }
         capture
             .write_plan(None)
@@ -657,22 +676,30 @@ impl Capture {
         rec.extend_from_slice(&cpu.bus.clock.now_ns().to_le_bytes());
         write_registers(cpu, &mut rec);
         let ss = cpu.seg_cache(Seg::SS).base;
-        let sp = if cpu.stack32() {
-            cpu.esp()
+        let n = self.plan.stack_bytes;
+        rec.extend_from_slice(&n.to_le_bytes());
+        if cpu.stack32() {
+            rec.extend(super::pm::read_lin(
+                cpu,
+                ss.wrapping_add(cpu.esp()),
+                n as usize,
+            ));
         } else {
-            cpu.esp() & 0xFFFF
-        };
-        rec.extend_from_slice(&self.plan.stack_bytes.to_le_bytes());
-        rec.extend(super::pm::read_lin(
-            cpu,
-            ss.wrapping_add(sp),
-            self.plan.stack_bytes as usize,
-        ));
+            // A 16-bit stack's offsets wrap at 64 KB, as the program's
+            // own reads from it do.
+            let sp = cpu.esp();
+            rec.extend((0..n).map(|i| {
+                let lin = ss.wrapping_add(sp.wrapping_add(i) & 0xFFFF);
+                super::pm::peek(cpu, lin).unwrap_or(0xFF)
+            }));
+        }
         self.changes(cpu, &mut rec);
         let size = (rec.len() - 4) as u32;
         rec[..4].copy_from_slice(&size.to_le_bytes());
         let result = self.out.write_all(&rec);
-        self.written += rec.len() as u64;
+        if result.is_ok() {
+            self.written += rec.len() as u64;
+        }
         self.record = rec;
         result
     }

@@ -1860,7 +1860,8 @@ struct CaptureBody {
     /// Only where CR3 is this (hex).
     cr3: Option<String>,
     max_per_entry: Option<u32>,
-    max_total: Option<u64>,
+    /// At most `u32::MAX`, the largest number a record can carry.
+    max_total: Option<u32>,
     stack_bytes: Option<u32>,
     #[serde(default)]
     ranges: Vec<String>,
@@ -1888,7 +1889,7 @@ async fn capture_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
         entries,
         cr3: b.cr3,
         max_per_entry: b.max_per_entry.unwrap_or(1000),
-        max_total: b.max_total.unwrap_or(1_000_000),
+        max_total: b.max_total.map_or(1_000_000, u64::from),
         stack_bytes,
         ranges: b.ranges,
     };
