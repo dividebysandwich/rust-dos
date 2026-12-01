@@ -295,6 +295,28 @@ fn load(cpu: &mut Cpu, name: u32, flags: u32) -> Option<u32> {
     load_name(cpu, &name, flags, THEN_LOAD)
 }
 
+/// LoadLibraryExA for a function of another DLL that has the name as a
+/// string, or None for a NULL name, such as OLE32's CoLoadLibrary: the
+/// module's base, or 0 with the error set, returned to the program once
+/// the DLLs' entry points have run.
+pub(in crate::win32) fn load_library_named(
+    cpu: &mut Cpu,
+    name: Option<&str>,
+    flags: u32,
+) -> Option<u32> {
+    let Some(name) = name else {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
+    };
+    load_name(cpu, name, flags, THEN_LOAD)
+}
+
+/// FreeLibrary(module) for a function of another DLL that frees a
+/// module as FreeLibrary does, such as OLE32's CoFreeLibrary.
+pub(in crate::win32) fn free_library_handle(cpu: &mut Cpu, module: u32) -> Option<u32> {
+    free(cpu, module, THEN_FREE, TRUE)
+}
+
 /// Load the DLL of an installable driver, `name`, for OpenDriver, as
 /// LoadLibrary does: winmm's `driver::loaded` goes on with its base, or
 /// 0, once the DLLs' entry points have run. A DLL whose entry point fails

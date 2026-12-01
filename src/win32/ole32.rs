@@ -279,6 +279,8 @@ static APIS: &[Api] = &[
     stdcall("IRunningObjectTable_GetTimeOfLastChange", 0, 3, moniker::rot_get_time_of_last_change),
     stdcall("IRunningObjectTable_EnumRunning", 0, 2, moniker::rot_enum_running),
     stdcall("CoDisconnectObject", 20, 2, compobj::co_disconnect_object),
+    stdcall("CoLoadLibrary", 50, 2, compobj::co_load_library),
+    stdcall("CoFreeLibrary", 25, 1, compobj::co_free_library),
 ];
 
 /// The vtables, by their places in this list.

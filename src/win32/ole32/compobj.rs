@@ -1075,6 +1075,23 @@ pub fn ole_set_menu_descriptor(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(S_OK)
 }
 
+/// CoLoadLibrary(name, auto free): the DLL at the wide path `name`,
+/// loaded as LoadLibraryEx(name, NULL, LOAD_WITH_ALTERED_SEARCH_PATH)
+/// loads it, so that the DLLs it imports are looked for in its own
+/// folder first. Its module handle, or NULL with the error set. As in
+/// Wine, `auto free` is ignored: CoFreeUnusedLibraries frees nothing.
+pub fn co_load_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let name = (args[0] != 0).then(|| wide_at(cpu, args[0]));
+    let flags = crate::win32::loader::LOAD_WITH_ALTERED_SEARCH_PATH;
+    crate::win32::kernel32::module::load_library_named(cpu, name.as_deref(), flags)
+}
+
+/// CoFreeLibrary(module): frees the DLL as FreeLibrary does. It returns
+/// nothing.
+pub fn co_free_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    crate::win32::kernel32::module::free_library_handle(cpu, args[0])
+}
+
 crate::state_fields!(Apartment {
     tid,
     pid,
