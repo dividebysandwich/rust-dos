@@ -890,6 +890,8 @@ pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MEMORY => gdi(cpu)
             .bitmap(dc.attrs.bitmap)
             .is_some_and(|b| b.dib.is_none() && b.bpp == 8),
+        // The printer has 24 bits a pixel, whatever the screen has.
+        PRINTER => false,
         _ => super::palette::palette_device(cpu),
     };
     if device {

@@ -791,8 +791,29 @@ pub fn free(cpu: &mut Cpu, handle: u32) {
     }
 }
 
-/// The objects of the process `pid`, which ended, go.
+/// The objects of the process `pid`, which ended, go. A document one of
+/// its printer DCs was printing is aborted first, as AbortDoc does, so
+/// that its pages are written now and the next program's document is
+/// a print job of its own.
 pub fn process_ended(cpu: &mut Cpu, pid: u32) {
+    let printing: Vec<u32> = gdi(cpu)
+        .objects
+        .iter()
+        .enumerate()
+        .filter_map(|(i, o)| match o {
+            Some(Object {
+                pid: owner,
+                kind: Kind::Dc { dc },
+                ..
+            }) if *owner == pid && dc.print.as_ref().is_some_and(|p| p.doc.is_some()) => {
+                Some(handle(i))
+            }
+            _ => None,
+        })
+        .collect();
+    for hdc in printing {
+        print::abort_doc(cpu, hdc);
+    }
     for o in gdi(cpu).objects.iter_mut() {
         if o.as_ref().is_some_and(|o| o.pid == pid && !o.stock) {
             *o = None;

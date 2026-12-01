@@ -36,8 +36,13 @@ impl Spool {
     }
 
     /// A page of the document `name`, which starts a job if none is
-    /// printing.
+    /// printing. The page of another document than the job's ends that
+    /// job first: one left printing when a saved state was loaded, or
+    /// one another DC was printing.
     pub fn page(&mut self, name: &str, picture: Picture) {
+        if self.job.as_deref().is_some_and(|job| job != name) {
+            self.end_job();
+        }
         if self.job.is_none() {
             self.jobs += 1;
             self.log

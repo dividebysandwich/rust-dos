@@ -8,8 +8,8 @@ use super::builtin::{Api16, Def, rust, win32};
 use super::thunk::{self, KIND_FONTENUM, KIND_PLAIN};
 use super::user::{P_GDI, P_POINTS, P_WORDS};
 use crate::cpu::Cpu;
-use crate::win32::gdi32::print;
 use crate::dpmi::Context;
+use crate::win32::gdi32::print;
 
 pub static MODULE: Def = Def {
     name: "GDI",
@@ -921,10 +921,10 @@ fn ext_text_out(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
-/// CreateDC and CreateIC: the DEVMODE (whose 16-bit one is shorter) left
-/// out.
-/// CreateDC(driver, device, output, devmode): GDI32's, which has the
-/// display and the printer. Their DEVMODEs start alike.
+/// CreateDC(driver, device, output, devmode) and CreateIC: GDI32's,
+/// which has the display and the printer. The 16-bit DEVMODE is shorter,
+/// but its fields up to dmOrientation, all the printer reads, are where
+/// DEVMODEA has them.
 fn create_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     go(cpu, "CreateDCA", &[args[0], args[1], args[2], args[3]])
 }
@@ -968,8 +968,9 @@ fn start_doc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Escape's SETABORTPROC.
 const SETABORTPROC: u16 = 9;
 
-/// An abort procedure's arguments: (hdc, error), two words.
-const ABORT_PROC: u32 = 2;
+/// An abort procedure's arguments: (hdc, error), two words, and its BOOL
+/// back in AX only (bit 16), so that DX doesn't turn a FALSE into TRUE.
+const ABORT_PROC: u32 = 2 | 0x1_0000;
 
 /// SetAbortProc(hdc, proc): the printer's DC keeps the procedure's
 /// 32-bit slot, which GDI32's EndPage calls; any other returns 1 as
@@ -1026,10 +1027,9 @@ fn create_dib_pattern_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     go(cpu, "CreateDIBPatternBrush", &[at, args[1]])
 }
 
-/// Escape: the queries Windows 3.1 programs ask (QUERYESCSUPPORT and the
-/// like) to GDI32's, which answers for the display.
 /// Escape(hdc, code, len, input, output): the printer's escapes, with
-/// its 16:16 pointers and 16-bit numbers, or GDI32's for any other DC.
+/// its 16:16 pointers and 16-bit numbers, or GDI32's for any other DC,
+/// which answers the queries Windows 3.1 programs ask for the display.
 fn escape(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if print::is_printer_dc(cpu, args[0]) {
         let caller = print::Caller::Win16;

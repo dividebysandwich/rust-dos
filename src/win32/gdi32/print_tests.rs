@@ -139,6 +139,31 @@ fn without_a_printer_there_is_no_printer_dc() {
     assert_eq!(create(&mut cpu, PRINTER, false), 0);
 }
 
+#[test]
+fn the_screen_does_not_print() {
+    let dir = crate::test_dir::path("gdi-print-screen");
+    let mut cpu = machine(&dir, PrinterOutput::Png);
+    let display = string(&mut cpu, SCRATCH, "DISPLAY");
+    let hdc = call(&mut cpu, "CreateDCA", &[display, 0, 0, 0]);
+    assert_ne!(hdc, 0, "CreateDCA of the display");
+    // StartDoc, StartPage, EndPage and EndDoc of the screen's DC fail
+    // with SP_ERROR, as on Windows 98 (PRNPRB).
+    let info = SCRATCH + 0x80;
+    for (i, v) in [20, 0, 0, 0, 0].into_iter().enumerate() {
+        cpu.bus.guest_write_32(info + 4 * i as u32, v);
+    }
+    assert_eq!(call(&mut cpu, "StartDocA", &[hdc, info]), SP_ERROR);
+    for f in ["StartPage", "EndPage", "EndDoc"] {
+        assert_eq!(call(&mut cpu, f, &[hdc]), SP_ERROR, "{}", f);
+    }
+    // It has no NEXTBAND.
+    cpu.bus.guest_write_32(SCRATCH + 0x100, NEXTBAND);
+    let query = [hdc, QUERYESCSUPPORT, 4, SCRATCH + 0x100, 0];
+    assert_eq!(call(&mut cpu, "Escape", &query), 0);
+    call(&mut cpu, "DeleteDC", &[hdc]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The PNG pictures in `dir`, once `n` of them are there, decoded: their
 /// width, height and RGB pixels.
 fn pictures(dir: &Path, n: usize) -> Vec<(u32, u32, Vec<u8>)> {
@@ -311,8 +336,10 @@ fn a_printer_answers_the_printing_escapes() {
         (cpu.bus.guest_read_32(out), cpu.bus.guest_read_32(out + 4)),
         (50, 50)
     );
-    // NEXTBAND without a document fails.
+    // NEXTBAND without a document fails, with an empty band.
     assert_eq!(escape(&mut cpu, NEXTBAND, 0, 0, out), SP_ERROR);
+    let band: Vec<u32> = (0..4).map(|i| cpu.bus.guest_read_32(out + 4 * i)).collect();
+    assert_eq!(band, [0, 0, 0, 0], "the band without a document");
 
     // A page in bands: all of it in one, then an empty band that ends
     // it.

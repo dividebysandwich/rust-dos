@@ -594,7 +594,11 @@ pub fn escape(
             return Escaped::EndPage;
         }
         NEXTBAND => {
+            // With no document the band is empty too, as Windows 98
+            // writes it (PRNPRB), so a loop that looks only at the band
+            // ends.
             if p.doc.is_none() {
+                caller.write(cpu, output, &[0, 0, 0, 0]);
                 return Escaped::Value(SP_ERROR);
             }
             if p.banded {
@@ -643,7 +647,7 @@ pub fn escape(
 pub fn start_doc_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hdc, info) = (args[0], args[1]);
     if !is_printer_dc(cpu, hdc) {
-        return Some(0);
+        return Some(SP_ERROR);
     }
     let (name, output) = if info != 0 && cpu.bus.guest_probe(info, 12, false) {
         let name = cpu.bus.guest_read_32(info + 4);
@@ -658,13 +662,15 @@ pub fn start_doc_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(start_doc(cpu, hdc, name, output))
 }
 
-/// A printing function of GDI32 for `hdc`: `f` for a printer DC, 0 (as
-/// before there was a printer) for any other.
+/// A printing function of GDI32 for `hdc`: `f` for a printer DC,
+/// SP_ERROR for any other. Windows 98 fails StartDoc, StartPage, EndPage
+/// and EndDoc of the screen's DC with SP_ERROR (PRNPRB); AbortDoc is
+/// taken to do the same, as it does on a printer DC with no document.
 fn for_printer(cpu: &mut Cpu, hdc: u32, f: fn(&mut Cpu, u32) -> u32) -> Option<u32> {
     Some(if is_printer_dc(cpu, hdc) {
         f(cpu, hdc)
     } else {
-        0
+        SP_ERROR
     })
 }
 
@@ -674,7 +680,7 @@ fn for_printer(cpu: &mut Cpu, hdc: u32, f: fn(&mut Cpu, u32) -> u32) -> Option<u
 pub fn end_doc_api(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hdc = args[0];
     match printer_of(cpu, hdc) {
-        None => Some(0),
+        None => Some(SP_ERROR),
         Some(p) if p.doc.is_none() => Some(SP_ERROR),
         Some(p) if p.abort_proc == 0 => Some(end_doc(cpu, hdc)),
         Some(p) => call_abort_proc(cpu, hdc, p.abort_proc, true),
@@ -690,7 +696,7 @@ pub fn start_page_api(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn end_page_api(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hdc = args[0];
     if !is_printer_dc(cpu, hdc) {
-        return Some(0);
+        return Some(SP_ERROR);
     }
     match end_page(cpu, hdc) {
         None => Some(SP_ERROR),
