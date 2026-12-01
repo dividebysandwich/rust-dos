@@ -163,10 +163,13 @@ pub(super) fn get_console_screen_buffer_info(cpu: &mut Cpu, args: &[u32]) -> Opt
 
 /// GetLargestConsoleWindowSize(handle): the largest window the console
 /// can have, as a COORD (columns in the low word, rows in the high).
-/// The console fills the screen, so that is the screen's size. For a
-/// handle that isn't the console's it is 0 with ERROR_INVALID_HANDLE:
-/// Borland C++'s runtime asks with the -1 a GUI program's CreateFile of
-/// CONOUT$ gave it, and goes on.
+/// The console here is the screen, so this answers with the screen's
+/// size; real Windows works it out from the console font and the
+/// display, which no probe has checked yet (#2657). For a handle that
+/// isn't the console's it is 0 with ERROR_INVALID_HANDLE, as Microsoft
+/// documents a failure: Borland C++'s runtime asks with the -1 that
+/// CreateFile of CONOUT$ gives a GUI program, which has no console, and
+/// goes on.
 pub(super) fn get_largest_console_window_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if console_of(cpu, args[0]).is_none() {
         set_error(cpu, ERROR_INVALID_HANDLE);
