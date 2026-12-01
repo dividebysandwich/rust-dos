@@ -16,7 +16,7 @@ use super::super::banshee::render3d::{
 use super::super::raster::{Stride, TmuRaster};
 use super::super::regs::*;
 use super::super::{Board, Now};
-use super::order::Range;
+use super::order::{Range, Recorded};
 use super::*;
 
 /// Two buffers of 640 pixels a row, and one a row below A: its row 1 is
@@ -978,8 +978,11 @@ fn fill(fb: &Vram, base: u32, words: usize) -> Job {
     }
 }
 
+/// The 65th range of texels joins the one closest to it, with the
+/// memory between them, and the workers don't meet for it. The gaps of
+/// the others stay out, and a write into the joined one's gap meets.
 #[test]
-fn a_full_record_meets_and_keeps_gaps() {
+fn a_full_record_joins_the_closest_textures() {
     let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
     set(&mut v, FBZ_COLOR_PATH, TEXTURED);
     let fb = v.fbi.ram.clone();
@@ -1005,9 +1008,22 @@ fn a_full_record_meets_and_keeps_gaps() {
     }
     let gap = fill(&fb, 0x1000, 0x800);
     assert_eq!(record.turn(&gap), Turn::Queued, "the gap");
-    assert_eq!(record.turn(&read(0x8_0000)), Turn::Meet);
-    assert_eq!(record.textures, [(0x8_0000, 0x8_1000)]);
-    assert!(record.buffers.is_empty());
+    // 400h bytes past the last, which ends at 7F000h.
+    assert_eq!(record.turn(&read(0x7_F400)), Turn::Queued);
+    let mut expect: Vec<Range> = (0..63).map(|i| (i * 0x2000, i * 0x2000 + 0x1000)).collect();
+    expect.push((0x7_E000, 0x8_0400));
+    assert_eq!(record.textures, expect);
+    assert_eq!(record.buffers.len(), 1, "the gap's fill");
+    assert_eq!(
+        record.turn(&fill(&fb, 0x2_1000, 0x800)),
+        Turn::Queued,
+        "another gap"
+    );
+    assert_eq!(
+        record.turn(&fill(&fb, 0x7_F000, 0x200)),
+        Turn::Meet,
+        "the joined gap"
+    );
 }
 
 #[test]
@@ -1019,7 +1035,12 @@ fn a_ninth_buffer_meets() {
         assert_eq!(turn, Turn::Queued, "buffer {i}");
     }
     assert_eq!(record.turn(&fill(&fb, 0x8000, 16)), Turn::Meet);
-    let ninth = (linear(0x8000, 16), (0x8000, 0x8020));
+    let range = (0x8000, 0x8020);
+    let ninth = Recorded {
+        buffer: linear(0x8000, 16),
+        used: range,
+        written: range,
+    };
     assert_eq!(record.buffers, [ninth]);
 }
 
@@ -1201,7 +1222,7 @@ fn untextured(setup: impl Fn(&mut Voodoo), change: impl Fn(&mut RasterState)) ->
 fn recorded(job: &Job) -> Vec<(Buffer, Range)> {
     let mut record = Record::default();
     assert_eq!(record.turn(job), Turn::Queued);
-    record.buffers
+    record.buffers.iter().map(|r| (r.buffer, r.used)).collect()
 }
 
 /// `range` holds `inner` and is within `outer`.
@@ -1351,9 +1372,10 @@ fn a_depth_buffer_counts_only_where_it_is_used() {
 }
 
 /// A triangle isn't looked at where the one before it had the same state,
-/// and is where anything its ranges come from has changed. The record is
-/// emptied between them, and stays empty where the second isn't looked
-/// at.
+/// and is where anything its ranges come from has changed: all of it
+/// where its buffers or clip rectangle did, else only its texels. The
+/// record is emptied between them, and stays empty where the second
+/// isn't looked at.
 #[test]
 fn a_changed_state_is_looked_at() {
     type Change<'a> = &'a dyn Fn(&mut RasterState);
@@ -1381,17 +1403,24 @@ fn a_changed_state_is_looked_at() {
         };
         assert_eq!(record.turn(&job), Turn::Queued);
     };
+    // Whether the second triangle's texels were looked at, and whether
+    // all of it was.
     let looked_at = |change: &dyn Fn(&mut RasterState)| {
         let mut record = Record::default();
         turn(&mut record, &|_| ());
         record.buffers.clear();
         record.textures.clear();
+        let full = record.full;
         turn(&mut record, change);
-        !record.buffers.is_empty()
+        let whole = record.full > full;
+        assert_eq!(whole, !record.buffers.is_empty());
+        (!record.textures.is_empty(), whole)
     };
-    assert!(!looked_at(&|_| ()), "the same state");
-    assert!(!looked_at(&|st| st.fbz_mode ^= 1 << 8), "dithering");
+    assert_eq!(looked_at(&|_| ()), (false, false), "the same state");
+    let dithering = looked_at(&|st| st.fbz_mode ^= 1 << 8);
+    assert_eq!(dithering, (false, false), "dithering");
 
+    // The buffers' and the clip rectangle's, and then the texels'.
     let changes: [(&str, Change); 19] = [
         ("dest", &|st| st.dest += 0x1000),
         ("stride", &|st| st.stride = Stride::linear(320)),
@@ -1413,9 +1442,51 @@ fn a_changed_state_is_looked_at() {
         ("wmask", &|st| unit(st).wmask = 127),
         ("hmask", &|st| unit(st).hmask = 127),
     ];
-    for (name, change) in changes {
-        assert!(looked_at(change), "{name}");
+    for (i, (name, change)) in changes.into_iter().enumerate() {
+        let (texels, whole) = looked_at(change);
+        assert!(texels, "{name}: texels");
+        assert_eq!(whole, i < 11, "{name}: all of it");
     }
+}
+
+/// A triangle whose texels alone changed is looked at for them alone:
+/// where they are apart from all that was written, that is one
+/// comparison, or one for each buffer where they lie between two. Where
+/// they are over something written, it gets the whole check, and meets
+/// or is drawn whole.
+#[test]
+fn a_new_texture_in_the_same_buffers_is_looked_at_alone() {
+    let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
+    voodoo3(&mut v, APART);
+    set(&mut v, COL_BUFFER_ADDR, B);
+    set(&mut v, FBZ_MODE, CLIP | COLOR);
+    set(&mut v, FBZ_COLOR_PATH, TEXTURED);
+    clip(&mut v, (0, 4), (0, 2));
+    let Job::Triangle { st, p, verts, .. } = job(&mut v, 0, 0, 1) else {
+        unreachable!()
+    };
+    // 256x256 texels of two bytes each, at `at`.
+    let read = |at: u32| {
+        let mut st = st.clone();
+        st.tmu[0].as_mut().unwrap().lodoffset[0] = at;
+        Job::Triangle {
+            st,
+            p,
+            verts,
+            texcount: 1,
+        }
+    };
+    let mut record = Record::default();
+    // Row 0 of A, written.
+    assert_eq!(record.turn(&fill(&v.fbi.ram, A, 640)), Turn::Queued);
+    let mut turns = Vec::new();
+    // Apart, between A and B, apart, over A, and over B.
+    for at in [APART, A + 0x8_0000, APART + 0x4_0000, A, B] {
+        turns.push((record.turn(&read(at)), record.full));
+    }
+    use Turn::*;
+    let expect = [(Queued, 1), (Queued, 1), (Queued, 1), (Meet, 2), (Alone, 3)];
+    assert_eq!(turns, expect);
 }
 
 /// Frame buffer writes to another buffer send those collected so far, to

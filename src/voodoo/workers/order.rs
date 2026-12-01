@@ -14,9 +14,13 @@ use crate::voodoo::backlog;
 use crate::voodoo::mem::Vram;
 use crate::voodoo::raster::{RasterState, Stride, TmuRaster, uses_local};
 
-/// Buffers and ranges of texels kept. With more, the workers meet, and
-/// the record starts again.
+/// Buffers kept. With more, the workers meet, and the record starts
+/// again: a range can't stand for two buffers, as `Record::conflicts`
+/// tells a buffer's own rows from another's.
 const BUFFERS: usize = 8;
+/// Ranges of texels kept. With more, the two closest become one, with
+/// the memory between them: a record that holds more than was used is
+/// still right, and only meets more often.
 const TEXTURES: usize = 64;
 
 /// Bytes of the memory, first to past the last. An empty range is (0, 0),
@@ -27,6 +31,15 @@ const EMPTY: Range = (0, 0);
 
 fn overlap(a: Range, b: Range) -> bool {
     a.0 < b.1 && b.0 < a.1
+}
+
+/// The range from the first byte of `a` and `b` to past the last.
+fn hull(a: Range, b: Range) -> Range {
+    match (a == EMPTY, b == EMPTY) {
+        (true, _) => b,
+        (_, true) => a,
+        _ => (a.0.min(b.0), a.1.max(b.1)),
+    }
 }
 
 /// A buffer's first word and how its rows lie in memory, which together
@@ -243,6 +256,15 @@ pub enum Turn {
     Alone,
 }
 
+/// A buffer in the record: one range over all that was used of it, and
+/// one over all that was written, empty where nothing was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Recorded {
+    pub(super) buffer: Buffer,
+    pub(super) used: Range,
+    pub(super) written: Range,
+}
+
 /// The memory used by the jobs since the workers last met or had nothing
 /// left to draw.
 #[derive(Default)]
@@ -250,15 +272,21 @@ pub struct Record {
     /// Where the memory is on the host. Not a `Vram`, which would keep
     /// the memory from being another's alone (`Vram::unique`).
     memory: usize,
-    /// The buffers used, each with one range over all that was used of
-    /// it, and the texels read. The ranges may hold more than was used.
-    pub(super) buffers: Vec<(Buffer, Range)>,
+    /// The buffers used, and the texels read. The ranges may hold more
+    /// than was used.
+    pub(super) buffers: Vec<Recorded>,
     pub(super) textures: Vec<Range>,
+    /// One range over every buffer's `written`, so that texels apart from
+    /// all of them take one comparison.
+    written: Range,
     /// The texels of the job looked at.
     texels: Vec<Range>,
     /// The last job's state, where any triangle drawn with it uses only
     /// what the record has, and only pixels within its buffers' rows.
     last: Option<State>,
+    /// Triangles looked at in full, for the tests.
+    #[cfg(test)]
+    pub(super) full: u64,
 }
 
 impl Record {
@@ -266,6 +294,7 @@ impl Record {
     pub fn clear(&mut self) {
         self.buffers.clear();
         self.textures.clear();
+        self.written = EMPTY;
         self.last = None;
     }
 
@@ -357,10 +386,27 @@ impl Record {
         if self.last.as_ref() == Some(&state) {
             return Turn::Queued;
         }
-        self.last = None;
         self.texels.clear();
         for t in units(st).into_iter().flatten() {
             texels(t, |range| join(&mut self.texels, range));
+        }
+        // Only the texels changed. The buffers' ranges, those of the clip
+        // rectangle, are in the record, and were looked at against every
+        // range of texels in it: those there then, and each added since,
+        // which were apart from what any buffer had written (`drawn`).
+        // That leaves the new texels, and where they are apart from all
+        // that was written, this is one comparison.
+        let last = self.last.take();
+        if last.is_some_and(|l| l.buffers == state.buffers && l.clip == state.clip)
+            && !self.texels.iter().any(|&t| self.drawn(t))
+        {
+            self.insert_texels();
+            self.last = Some(state);
+            return Turn::Queued;
+        }
+        #[cfg(test)]
+        {
+            self.full += 1;
         }
         let used = state.buffers;
         let in_rows = |right| within_rows(used.iter().flatten().map(|u| u.0), right);
@@ -404,22 +450,29 @@ impl Record {
     }
 
     /// Whether the job at hand may share memory with a job in the record
-    /// on another row. Of a job of frame buffer writes, `words` are all
-    /// that its buffers' ranges hold.
+    /// on another row, and one of the two writes it: its texels over what
+    /// was written, what it writes over texels read, or a buffer over
+    /// another where one of them is written. Of a job of frame buffer
+    /// writes, `words` are all that its buffers' ranges hold.
     fn conflicts(&self, uses: &Uses, words: &[Word]) -> bool {
-        let written = |t: Range| {
+        let hit = |t: Range| {
             let word = |w: &Word| overlap(t, (2 * w.at as u64, 2 * w.at as u64 + 2));
             words.is_empty() || words.iter().any(word)
         };
-        let drawn = |t: &Range| self.buffers.iter().any(|&(_, range)| overlap(*t, range));
-        self.texels.iter().any(drawn)
+        self.texels.iter().any(|&t| self.drawn(t))
             || uses.iter().flatten().any(|u| {
-                let read = |&t: &Range| overlap(t, u.range) && written(t);
-                let other = |&(buffer, range): &(Buffer, Range)| {
-                    buffer != u.buffer && overlap(u.range, range)
+                let read = |&t: &Range| overlap(t, u.range) && hit(t);
+                let other = |r: &Recorded| {
+                    let theirs = if u.written { r.used } else { r.written };
+                    r.buffer != u.buffer && overlap(u.range, theirs)
                 };
-                self.textures.iter().any(read) || self.buffers.iter().any(other)
+                (u.written && self.textures.iter().any(read)) || self.buffers.iter().any(other)
             })
+    }
+
+    /// Whether texels `t` are over what a job in the record wrote.
+    fn drawn(&self, t: Range) -> bool {
+        overlap(t, self.written) && self.buffers.iter().any(|r| overlap(t, r.written))
     }
 
     /// Add what the job at hand uses, after a meeting where it needs one
@@ -437,20 +490,42 @@ impl Record {
     }
 
     /// Put what the job at hand uses in the record; false if that is more
-    /// than the record keeps.
+    /// buffers than the record keeps.
     fn insert(&mut self, uses: &Uses) -> bool {
         for u in uses.iter().flatten().filter(|u| u.range != EMPTY) {
-            match self.buffers.iter_mut().find(|b| b.0 == u.buffer) {
-                Some((_, range)) => {
-                    *range = (range.0.min(u.range.0), range.1.max(u.range.1));
+            let written = if u.written { u.range } else { EMPTY };
+            self.written = hull(self.written, written);
+            match self.buffers.iter_mut().find(|r| r.buffer == u.buffer) {
+                Some(r) => {
+                    r.used = hull(r.used, u.range);
+                    r.written = hull(r.written, written);
                 }
-                None => self.buffers.push((u.buffer, u.range)),
+                None => self.buffers.push(Recorded {
+                    buffer: u.buffer,
+                    used: u.range,
+                    written,
+                }),
             }
         }
+        self.insert_texels();
+        self.buffers.len() <= BUFFERS
+    }
+
+    /// Put the texels of the job at hand in the record. Past `TEXTURES`
+    /// ranges, the two with the least memory between them become one.
+    fn insert_texels(&mut self) {
         for &range in &self.texels {
             join(&mut self.textures, range);
         }
-        self.buffers.len() <= BUFFERS && self.textures.len() <= TEXTURES
+        if self.textures.len() > TEXTURES {
+            self.textures.sort_unstable();
+            while self.textures.len() > TEXTURES {
+                let gap = |i: &usize| self.textures[i + 1].0 - self.textures[*i].1;
+                let i = (0..self.textures.len() - 1).min_by_key(gap).unwrap_or(0);
+                self.textures[i].1 = self.textures[i + 1].1;
+                self.textures.remove(i + 1);
+            }
+        }
     }
 }
 
