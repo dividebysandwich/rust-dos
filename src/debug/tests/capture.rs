@@ -242,7 +242,10 @@ fn a_dump_with_paging_off_is_flat_memory() {
         "text memory isn't RAM"
     );
     assert!(same_bytes(&image, &as_read(&cpu, image.keys().copied())));
-    for name in ["..", "a/b", "", "."] {
+    // On Windows "C:x" is relative to drive C's current folder, which
+    // `Path::join` would put in place of `dir`.
+    let drive: &[&str] = if cfg!(windows) { &["C:x"] } else { &[] };
+    for &name in ["..", "a/b", "", "."].iter().chain(drive) {
         let refused = capture::dump(&cpu, &dir, name, &Ranges::default());
         assert!(refused.is_err(), "name '{name}'");
     }
