@@ -98,14 +98,23 @@ impl CursorImage {
 /// each WM_SETCURSOR, leaves it running. The X server animates Wine's
 /// .ANI cursors that way (render/animcur.c, AnimCurDisplayCursor).
 pub fn set(cpu: &mut Cpu, handle: u32) -> u32 {
+    set_and_say(cpu, handle).0
+}
+
+/// `set`, and whether it changed nothing: the cursor was set already,
+/// with the picture it has.
+pub fn set_and_say(cpu: &mut Cpu, handle: u32) -> (u32, bool) {
     let image = image_of(cpu, handle).unwrap_or_default();
     let now = cpu.bus.clock.now_micros();
     let input = &mut user(cpu).input;
+    if input.cursor_handle == handle && input.cursor_image == image {
+        return (handle, true);
+    }
     if input.cursor_handle != handle {
         input.cursor_since = Since(now);
     }
     input.cursor_image = image;
-    std::mem::replace(&mut input.cursor_handle, handle)
+    (std::mem::replace(&mut input.cursor_handle, handle), false)
 }
 
 /// The picture of the icon or cursor `handle`, with an animated one's

@@ -411,13 +411,18 @@ pub fn system_cursor(cpu: &mut Cpu, id: u32) -> u32 {
 }
 
 fn system_image(cpu: &mut Cpu, id: u32, cursor: bool) -> u32 {
+    system_image_said(cpu, id, cursor).0
+}
+
+/// `system_image`, and whether it was made before.
+fn system_image_said(cpu: &mut Cpu, id: u32, cursor: bool) -> (u32, bool) {
     let key = format!("#{id}");
     let found = user(cpu).icons.iter().position(|i| {
         i.as_ref()
             .is_some_and(|i| i.module == 0 && i.name == key && i.cursor == cursor && i.shared)
     });
     if let Some(i) = found {
-        return ICON_BASE + STEP * i as u32;
+        return (ICON_BASE + STEP * i as u32, true);
     }
     let mut ic = if cursor {
         let mut ic = icon_of(cpu, 32, 32, true, &|x, y| cursor_pixel(id, x, y));
@@ -437,7 +442,7 @@ fn system_image(cpu: &mut Cpu, id: u32, cursor: bool) -> u32 {
     ic.shared = true;
     ic.name = key;
     ic.pid = 0;
-    add_icon(cpu, ic)
+    (add_icon(cpu, ic), false)
 }
 
 /// SetSystemCursor(cursor, id): the system's cursor `id` (an OCR_ value,
@@ -715,6 +720,29 @@ fn load_from_module(
     cy: i32,
     flags: u32,
 ) -> Option<u32> {
+    load_from_module_said(cpu, module, name, is_icon, cx, cy, flags).map(|(handle, _)| handle)
+}
+
+/// How `load_from_module_said` came to the handle it gives.
+enum Loaded {
+    /// A shared one loaded before.
+    Found,
+    /// No group of that name, with the error the lookup gave.
+    NoGroup(u32),
+    /// One made now, or another error.
+    Other,
+}
+
+/// `load_from_module`, and how it came to the handle.
+fn load_from_module_said(
+    cpu: &mut Cpu,
+    module: u32,
+    name: u32,
+    is_icon: bool,
+    cx: i32,
+    cy: i32,
+    flags: u32,
+) -> Option<(u32, Loaded)> {
     let shared = flags & LR_SHARED != 0;
     let key = name_key(cpu, name);
     if shared {
@@ -724,7 +752,7 @@ fn load_from_module(
             })
         });
         if let Some(i) = found {
-            return Some(ICON_BASE + STEP * i as u32);
+            return Some((ICON_BASE + STEP * i as u32, Loaded::Found));
         }
     }
     let group = if is_icon {
@@ -734,31 +762,29 @@ fn load_from_module(
     };
     let (dir, _) = match kernel32::resource_data(cpu, module, group, name)? {
         Ok(found) => found,
-        Err(_) => {
+        Err(code) => {
             set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
-            return Some(0);
+            return Some((0, Loaded::NoGroup(code)));
         }
+    };
+    let failed = |cpu: &mut Cpu| {
+        set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
+        Some((0, Loaded::Other))
     };
     let Some(id) = best_entry(cpu, dir, is_icon, cx, cy, flags) else {
-        set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
-        return Some(0);
+        return failed(cpu);
     };
     let kind = if is_icon { RT_ICON } else { RT_CURSOR };
-    let (bits, size) = match kernel32::resource_data(cpu, module, kind, id)? {
-        Ok(found) => found,
-        Err(_) => {
-            set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
-            return Some(0);
-        }
+    let Ok((bits, size)) = kernel32::resource_data(cpu, module, kind, id)? else {
+        return failed(cpu);
     };
     let Some(mut ic) = from_bits(cpu, bits, size, is_icon) else {
-        set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
-        return Some(0);
+        return failed(cpu);
     };
     ic.shared = shared;
     ic.module = module;
     ic.name = key;
-    Some(add_icon(cpu, ic))
+    Some((add_icon(cpu, ic), Loaded::Other))
 }
 
 /// A resource name as a shared icon keeps it to be found by: "#123" for
@@ -776,30 +802,73 @@ fn name_key(cpu: &mut Cpu, name: u32) -> String {
 
 /// LoadIconA(module, name).
 pub fn load_icon(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (module, name) = (args[0], args[1]);
-    super::init(cpu);
-    if module == 0 {
-        if name < 0x1_0000 && is_system_icon(name) {
-            return Some(system_image(cpu, name, false));
-        }
-        set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
-        return Some(0);
-    }
-    load_from_module(cpu, module, name, true, 0, 0, LR_SHARED)
+    load_shared(cpu, args[0], args[1], true)
 }
 
 /// LoadCursorA(module, name).
 pub fn load_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (module, name) = (args[0], args[1]);
+    load_shared(cpu, args[0], args[1], false)
+}
+
+/// LoadIconA or LoadCursorA (`is_icon` says which) of `name` in `module`.
+///
+/// A call that finds the one it loaded before, or finds none, changes
+/// nothing but the last error, which an idle proof follows
+/// (`idle::pure_call`), as LoadAcceleratorsA's does when it finds none.
+/// Wages of War asks for a cursor it doesn't have in every pass of the
+/// loop it waits in while a movie plays, and sets the none it gets
+/// (#2615). With a number for a name, such a call read no RAM but its
+/// arguments, and for a lookup in a module, the module's headers and
+/// its resource section (`idle::reads_also`). A group found that found
+/// no memory for its pages may have got some of them
+/// (`win16::resource::page_in`), which isn't nothing.
+fn load_shared(cpu: &mut Cpu, module: u32, name: u32, is_icon: bool) -> Option<u32> {
     super::init(cpu);
+    let number = name < 0x1_0000;
     if module == 0 {
-        if name < 0x1_0000 && is_system_cursor(name) {
-            return Some(system_image(cpu, name, true));
+        let system = if is_icon {
+            is_system_icon(name)
+        } else {
+            is_system_cursor(name)
+        };
+        if number && system {
+            let (handle, made_before) = system_image_said(cpu, name, !is_icon);
+            if made_before {
+                unchanged(cpu, true);
+            }
+            return Some(handle);
         }
         set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
+        unchanged(cpu, true);
         return Some(0);
     }
-    load_from_module(cpu, module, name, false, 0, 0, LR_SHARED)
+    let (handle, how) = load_from_module_said(cpu, module, name, is_icon, 0, 0, LR_SHARED)?;
+    match how {
+        Loaded::Found => unchanged(cpu, number),
+        Loaded::NoGroup(code) if code != ERROR_NOT_ENOUGH_MEMORY => {
+            let reads = if number && cpu.bus.observe.on {
+                kernel32::resource_reads(cpu, module)
+            } else {
+                None
+            };
+            unchanged(cpu, reads.is_some());
+            for (at, len) in reads.into_iter().flatten() {
+                crate::idle::reads_also(cpu, at, len);
+            }
+        }
+        _ => {}
+    }
+    Some(handle)
+}
+
+/// The service running changed nothing but RAM, registers and the last
+/// error (`idle::pure_call`), and with `arguments_only`, read no RAM but
+/// its arguments and what it names with `idle::reads_also`.
+fn unchanged(cpu: &mut Cpu, arguments_only: bool) {
+    crate::idle::pure_call(cpu, None);
+    if arguments_only {
+        crate::idle::reads_arguments(cpu);
+    }
 }
 
 /// The bits of the packed DIB at `at` (its header and color table

@@ -2616,10 +2616,20 @@ pub fn get_clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// SetCursor(cursor): the cursor it had.
+/// SetCursor(cursor): the cursor it had. Setting the cursor that is set,
+/// with the picture it has, changes nothing, which an idle proof follows
+/// (`idle::pure_call`): Wages of War sets none in every pass of the loop
+/// it waits in while a movie plays (#2615). The call read no RAM but its
+/// argument: a cursor's bitmaps are the system's own copies
+/// (`resource::copy_bitmap`).
 pub fn set_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::init(cpu);
-    Some(super::cursor::set(cpu, args[0]))
+    let (had, same) = super::cursor::set_and_say(cpu, args[0]);
+    if same {
+        crate::idle::pure_call(cpu, None);
+        crate::idle::reads_arguments(cpu);
+    }
+    Some(had)
 }
 
 /// GetCursor: the arrow until a program sets another.
