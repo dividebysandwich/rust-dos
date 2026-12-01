@@ -764,6 +764,10 @@ enum Descriptor {
     /// State 5 with no owner and on no list, but with its video memory
     /// surface.
     Holding,
+    /// The same, but with its system memory surface.
+    HoldingSystem,
+    /// The same, but with its texture interface.
+    HoldingInterface,
 }
 
 /// Run the search for a free texture descriptor of Cyberswine's film
@@ -848,18 +852,24 @@ fn cyberswine_texture_search(fixes: bool, ring: &[Descriptor]) -> Option<u8> {
     for (id, d) in busy.chain(ring.iter().copied()).enumerate() {
         let at = DESCRIPTORS + id as u32 * 0x60;
         put(at, va(METHODS));
-        let (state, owner, list, surface) = match d {
-            Descriptor::Busy => (2, 0, 0, 0),
-            Descriptor::Free => (0, 0, 0, 0),
-            Descriptor::Lost => (5, 0, 0, 0),
-            Descriptor::Owned => (5, data_va(SAVED + 0x10), 0, 0),
-            Descriptor::Kept => (5, 0, data_va(SAVED + 0x20), 0),
-            Descriptor::Holding => (5, 0, 0, data_va(SAVED + 0x30)),
+        // State, owner, list, system and video memory surfaces, texture
+        // interface.
+        let (state, owner, list, system, video, interface) = match d {
+            Descriptor::Busy => (2, 0, 0, 0, 0, 0),
+            Descriptor::Free => (0, 0, 0, 0, 0, 0),
+            Descriptor::Lost => (5, 0, 0, 0, 0, 0),
+            Descriptor::Owned => (5, data_va(SAVED + 0x10), 0, 0, 0, 0),
+            Descriptor::Kept => (5, 0, data_va(SAVED + 0x20), 0, 0, 0),
+            Descriptor::Holding => (5, 0, 0, 0, data_va(SAVED + 0x30), 0),
+            Descriptor::HoldingSystem => (5, 0, 0, data_va(SAVED + 0x40), 0, 0),
+            Descriptor::HoldingInterface => (5, 0, 0, 0, 0, data_va(SAVED + 0x50)),
         };
         put(at + 0xC, state);
         put(at + 0x20, owner);
         put(at + 0x24, list);
-        put(at + 0x48, surface);
+        put(at + 0x44, system);
+        put(at + 0x48, video);
+        put(at + 0x4C, interface);
         put(at + 0x54, id as u32);
     }
     for i in 0..4096 {
@@ -904,9 +914,9 @@ fn cyberswine_s_player_takes_a_lost_texture_descriptor_again() {
     assert_eq!(cyberswine_texture_search(true, &[Lost]), Some(0x11));
     assert_eq!(cyberswine_texture_search(false, &[Lost]), None);
     // A descriptor in state 5 that a texture owns, that is kept or that
-    // holds a surface isn't lost.
-    let ring = [Owned, Kept, Holding, Lost];
-    assert_eq!(cyberswine_texture_search(true, &ring), Some(0x44));
+    // holds a surface or a texture interface isn't lost.
+    let ring = [Owned, Kept, Holding, HoldingSystem, HoldingInterface, Lost];
+    assert_eq!(cyberswine_texture_search(true, &ring), Some(0x66));
     assert_eq!(cyberswine_texture_search(false, &ring), None);
 }
 

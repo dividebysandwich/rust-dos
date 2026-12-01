@@ -585,12 +585,19 @@ const TD4_INTRO_CAMERA: CodePatch = CodePatch {
 /// The fix lets the search take a lost descriptor too: one in state 5
 /// with no owner, on no list, and with no surface or texture interface.
 /// It sets its state to 0, and the search goes on as for a free one,
-/// whose setup fills in every field a texture uses. Nothing else points
-/// to a lost descriptor: the player clears a descriptor's owner only
-/// where it also clears the owner's handle to it, and the search and
-/// the two lookups by a texture's handle are the only code that reads
-/// the ring. The search takes a free or a lost descriptor, whichever
-/// it meets first in the ring's order.
+/// whose setup fills in every field a texture uses. The search and the
+/// two lookups by a texture's handle are the only code that reads the
+/// ring, and where the player clears a descriptor's owner it also
+/// clears the owner's handle to it, but in one place: the setup, when
+/// it can't fill the new surface with the texture's picture, clears the
+/// owner and leaves the handle. When that happens as a texture loads
+/// its released descriptor again through its handle, the descriptor is
+/// lost and the handle still names it. As the game shipped it, that
+/// texture's next use reads through the owner the descriptor no longer
+/// has and the player stops on a null pointer; with the fix, a texture
+/// that takes the descriptor first shares it with the old one instead.
+/// The search takes a free or a lost descriptor, whichever it meets
+/// first in the ring's order.
 ///
 /// The search's loop is rewritten in its own 31 bytes, with the check
 /// for a free descriptor last, which jumps on to the check for a lost
