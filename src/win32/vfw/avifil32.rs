@@ -1141,9 +1141,11 @@ fn set_format(cpu: &mut Cpu, slot: usize, wanted: u32) -> bool {
         let kind = cpu.bus.guest_read_32(wanted + 16);
         let bits = cpu.bus.guest_read_16(wanted + 14);
         // A decoder's picture converts to 16, 24 or 32 bits, and an
-        // uncompressed source goes out in its own. A compressed 8-bit
-        // stream's palette indexes aren't kept, so it has no 8-bit
-        // output (#1234).
+        // uncompressed source goes out in its own. An 8-bit Microsoft
+        // Video 1 stream's palette indexes aren't kept, so it has no
+        // 8-bit output (#1234). An 8-bit Cinepak stream has none
+        // either, though its samples are luma and chroma (#681) and
+        // iccvid.dll gives indexes of its own palette (#2202).
         let fits = if compression == BI_RGB {
             bits == source_bits
         } else {
