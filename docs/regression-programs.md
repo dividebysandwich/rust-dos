@@ -410,6 +410,7 @@ Doesn't reach:
 | `FreeLibrary` | Magic and Mayhem, the disc's menu, `fixtures/magic-and-mayhem/menu.plan.json`, 100000 (#2442) | frees three DLL files and the built-in COMCTL32; frees no hook's DLL | `[W32]` `FreeLibrary` calls (6, and a line for 2 more) | yes |
 | KERNEL32 critical sections | Biosys (#1343) | 27 critical sections | `[W32]` critical section calls | yes |
 | COMCTL32 property sheets | Outlaw Racers' setup, its last sheet (#2197) | a PropertySheet wizard | the sheet's pixels | yes |
+| WinG (`WING32.DLL`) | Warhammer: Shadow of the Horned Rat, Windows 95 version (GOG, unwrapped), `fixtures/warhammer-shadow-of-the-horned-rat/intro.plan.json`, 100000 (#2584) | the built-in WinG's recommended format, bitmaps and blits, from the game's start | `[W32]` `WING32.WinGRecommendDIBFormat`, twice | yes |
 
 Doesn't reach:
 
