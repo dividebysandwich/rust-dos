@@ -70,10 +70,13 @@ it locally only when you can't use CI.
   `mod <file>;` line in that folder's `main.rs`. Helpers that one folder
   uses live in it. Those that several use live in `tests/common/`, and
   each folder's `main.rs` declares them with `#[path]`.
-- Push, and never wait for CI: go on with the next step while it runs.
-  A run that fails is fixed on the branch when it reports. A pull
-  request can be marked ready before its runs end, and a red run is
-  fixed before it is merged.
+- Push, and never wait for CI: go on with the next step while it runs. Look
+  at the runs each time you come back to the pull request and before you
+  report, and fix on the branch what a failed one shows. A run still going
+  then is left to whoever merges the pull request, who fixes a red run
+  first. A pull request can be marked ready before its runs end, unless its
+  evidence (step 4 of the lifecycle) is a test that has run only in those
+  runs: it goes ready once that test passes.
 
 ## A pull request's lifecycle: draft until it is proven better than main
 
@@ -151,13 +154,14 @@ that it improves on main. Steps, in this order:
    save-state version.** It says which clashes to look for and which
    resolutions need a local build.
 
-If the evidence isn't there yet, improve the change and go through the
-steps again. A pull request stays a draft only when the next step needs
-a decision with no clearly better option, is far beyond the change's
-scope, is a timing that waits for a quiet machine, or is a run of
-outside code that waits for approval (below); say which in a comment on
-it. When several agents work together, the one coordinating them marks
-pull requests ready, not the agents doing the work.
+If the evidence isn't there yet, improve the change and go through the steps
+again. A pull request stays a draft only when the next step needs a decision
+with no clearly better option, is far beyond the change's scope, is a timing
+that waits for a quiet machine, is the CI run of a test that is its evidence
+("Checking a change"), or is a run of outside code that waits for approval
+(below); say which in a comment on it. When several agents work together,
+the one coordinating them marks pull requests ready, not the agents doing
+the work.
 
 ## Routine steps don't need approval
 
