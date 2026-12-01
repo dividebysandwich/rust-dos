@@ -12,7 +12,8 @@
 //! gives OLE_ERROR_HANDLE (18) in all eight functions that take one;
 //! OleRevokeServerDoc calls the document's Release and then the server's,
 //! and OleRevokeServer the server's again, inside the calls; and a
-//! revoked document's handle gives 18.
+//! revoked document's handle gives 18. The probe's source and its output
+//! are in `data/win98-olesvr`.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
