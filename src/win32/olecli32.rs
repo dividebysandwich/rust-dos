@@ -245,8 +245,10 @@ pub struct Object {
     busy: bool,
     method: u32,
     error: u32,
-    /// The blocks OleGetData gave, which go with the object.
+    /// The blocks OleGetData gave, which go with the object, and those
+    /// of them that are METAFILEPICTs, whose metafiles go too.
     given: Vec<u32>,
+    given_pictures: Vec<u32>,
     /// The object goes once its work ends (OleRelease, OleDelete).
     freeing: bool,
 }
@@ -291,6 +293,7 @@ crate::state_fields!(Object {
     method,
     error,
     given,
+    given_pictures,
     freeing
 });
 crate::state_fields!(Clients {
@@ -482,14 +485,13 @@ fn free_object(cpu: &mut Cpu, handle: u32) {
     ole1::destroy_window(cpu, o.ours);
     ole1::destroy_window(cpu, o.ours_document);
     for block in o.given {
-        free_given(cpu, block);
+        if o.given_pictures.contains(&block) {
+            free_picture_block(cpu, block);
+        } else {
+            kernel32::global_free(cpu, block);
+        }
     }
     kernel32::global_free(cpu, handle);
-}
-
-/// Frees a block OleGetData gave: a METAFILEPICT's with its metafile.
-fn free_given(cpu: &mut Cpu, block: u32) {
-    kernel32::global_free(cpu, block);
 }
 
 /// Frees a METAFILEPICT block of the running process and its metafile.
@@ -709,15 +711,17 @@ fn close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// OleRelease(object) and OleDelete(object): the object goes, once its
-/// server's document is closed if it is open.
+/// server's document is closed if it is open. OLE_BUSY while other work
+/// of the object waits for its server, as OleActivate and OleClose give:
+/// closing then would take that work's queue and its ACK.
 fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(o) = object(cpu, args[0]).cloned() else {
         return Some(OLE_ERROR_OBJECT);
     };
-    if o.freeing {
+    if o.freeing || o.busy {
         return Some(OLE_BUSY);
     }
-    if !is_open(&o) && !o.busy {
+    if !is_open(&o) {
         end_server(cpu, args[0]);
         free_object(cpu, args[0]);
         return Some(OLE_OK);
@@ -940,6 +944,9 @@ fn get_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if let Some(o) = object(cpu, args[0]) {
         o.given.push(block);
+        if args[1] == CF_METAFILEPICT {
+            o.given_pictures.push(block);
+        }
     }
     Some(OLE_OK)
 }

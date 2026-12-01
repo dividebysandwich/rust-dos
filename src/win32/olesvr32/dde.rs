@@ -39,7 +39,9 @@
 //! Our own choices where nothing was measured: a POKE's ACK is 8000h
 //! when SetData gives OLE_OK and 0 otherwise; a client's TERMINATE of a
 //! document's conversation that the server didn't revoke ends the
-//! conversation and leaves the document.
+//! conversation and leaves the document; OleRevokeServer posts
+//! WM_DDE_TERMINATE on each conversation of the server and its documents
+//! before their windows go, and doesn't wait for the answers.
 
 use super::{DLL, Servers, servers};
 use crate::cpu::Cpu;
@@ -250,18 +252,36 @@ pub fn document_registered(cpu: &mut Cpu, server: u32, document: u32) {
     }
 }
 
-/// The document went: its window, objects and advise loops go too. The
-/// OLECLIENTs the library gave its objects are freed.
+/// Drops the conversations of `windows`, and posts WM_DDE_TERMINATE to
+/// each client the library hasn't posted one to yet, so that it knows its
+/// object's document or server went (OleRevokeServer with clients).
+fn end_conversations(cpu: &mut Cpu, windows: &[u32]) {
+    let mut posts = Vec::new();
+    dde(cpu).conversations.retain(|c| {
+        let its = windows.contains(&c.ours);
+        if its && !c.ending {
+            posts.push((c.client, c.ours));
+        }
+        !its
+    });
+    for (client, ours) in posts {
+        ole1::post(cpu, client, WM_DDE_TERMINATE, ours, 0);
+    }
+}
+
+/// The document went: its window, objects and advise loops go too, and
+/// its clients are told. The OLECLIENTs the library gave its objects are
+/// freed.
 pub fn document_gone(cpu: &mut Cpu, document: u32) {
-    let d = dde(cpu);
-    let windows: Vec<u32> = d
+    let windows: Vec<u32> = dde(cpu)
         .windows
         .iter()
         .filter(|w| w.document == document && document != 0)
         .map(|w| w.hwnd)
         .collect();
+    end_conversations(cpu, &windows);
+    let d = dde(cpu);
     d.windows.retain(|w| w.document != document);
-    d.conversations.retain(|c| !windows.contains(&c.ours));
     d.advises.retain(|a| a.document != document);
     d.revoked.retain(|&r| r != document);
     let clients: Vec<u32> = d
@@ -292,18 +312,19 @@ pub fn objects_gone(cpu: &mut Cpu, document: u32) -> Vec<(u32, u32)> {
     objects
 }
 
-/// The server went: its window goes, and its held messages.
+/// The server went: its window goes, and its held messages, and its
+/// clients are told.
 pub fn server_gone(cpu: &mut Cpu, server: u32) {
-    let d = dde(cpu);
-    let windows: Vec<u32> = d
+    let windows: Vec<u32> = dde(cpu)
         .windows
         .iter()
         .filter(|w| w.server == server && w.document == 0)
         .map(|w| w.hwnd)
         .collect();
+    end_conversations(cpu, &windows);
+    let d = dde(cpu);
     d.windows
         .retain(|w| !(w.server == server && w.document == 0));
-    d.conversations.retain(|c| !windows.contains(&c.ours));
     d.held.retain(|h| h.server != server);
     for hwnd in windows {
         ole1::destroy_window(cpu, hwnd);
@@ -654,7 +675,7 @@ fn execute_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if value == OLE_OK {
                 let object = ole1::read(cpu, t.scratch).unwrap_or(0);
                 let name = execute_command(cpu, t)
-                    .and_then(|c| c.args.last().cloned())
+                    .and_then(|c| c.args.get(document_arg(&c.name)).cloned())
                     .unwrap_or_default();
                 let (server, handle) = (t.var(5), t.var(11));
                 if object != 0 {
@@ -703,6 +724,20 @@ fn execute_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             free_texts(cpu, t);
             execute_result(cpu, t, value)
         }
+    }
+}
+
+/// The place of the document's name among the arguments of a command
+/// that makes a document: StdNewDocument("class","document"),
+/// StdNewFromTemplate("class","document","template"), and
+/// StdEditDocument("document") and StdOpenDocument("document").
+fn document_arg(command: &str) -> usize {
+    if command.eq_ignore_ascii_case("StdNewDocument")
+        || command.eq_ignore_ascii_case("StdNewFromTemplate")
+    {
+        1
+    } else {
+        0
     }
 }
 
@@ -967,6 +1002,9 @@ fn item_done(cpu: &mut Cpu, t: &mut Task, value: u32, _: &str) -> Next {
             let data = (value == OLE_OK)
                 .then(|| ole1::value_of(cpu, format, handle))
                 .flatten();
+            if data.is_some() {
+                free_got(cpu, format, handle);
+            }
             let item = ole1::atom_name(cpu, atom);
             match data {
                 Some(data) => {
@@ -981,6 +1019,17 @@ fn item_done(cpu: &mut Cpu, t: &mut Task, value: u32, _: &str) -> Next {
         }
     }
     Next::Done(0)
+}
+
+/// Frees the block an object's GetData gave, once its bytes are copied
+/// into the DDEDATA that goes to the client: the server allocates it
+/// and the library frees it (Windows 3.1 Programmer's Reference). A
+/// format whose data is a handle (CF_METAFILEPICT) goes in the DDEDATA
+/// as it is, and stays.
+fn free_got(cpu: &mut Cpu, format: u32, handle: u32) {
+    if handle != 0 && !ole1::is_handle_format(format) {
+        crate::win32::kernel32::global_free(cpu, handle);
+    }
 }
 
 // OP_SEND: 1 the document, 2 the event (0 Change, 1 Save, 2 Close), 3
@@ -1002,6 +1051,7 @@ fn send_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             && value == OLE_OK
             && let Some(data) = ole1::value_of(cpu, a.format, handle)
         {
+            free_got(cpu, a.format, handle);
             let ours = dde(cpu)
                 .windows
                 .iter()

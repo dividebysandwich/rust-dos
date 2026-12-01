@@ -196,7 +196,9 @@ crate::state_enum!(Event {
     Event::Rename
 });
 
-/// The object's item and the event of the advise item `item`.
+/// The object's item and the event of the advise item `item`. An atom's
+/// name can have letters above 7Fh, which take two bytes in a `String`,
+/// so the suffix is looked for only where a character starts.
 pub fn split_item(item: &str) -> (&str, Event) {
     for (suffix, event) in [
         ("/Change", Event::Change),
@@ -204,10 +206,11 @@ pub fn split_item(item: &str) -> (&str, Event) {
         ("/Close", Event::Close),
         ("/Rename", Event::Rename),
     ] {
-        if item.len() >= suffix.len()
-            && item[item.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
-        {
-            return (&item[..item.len() - suffix.len()], event);
+        let Some(start) = item.len().checked_sub(suffix.len()) else {
+            continue;
+        };
+        if item.get(start..).is_some_and(|tail| tail.eq_ignore_ascii_case(suffix)) {
+            return (&item[..start], event);
         }
     }
     (item, Event::Change)
@@ -525,5 +528,11 @@ mod tests {
         assert_eq!(split_item("/Close"), ("", Event::Close));
         assert_eq!(split_item("item1"), ("item1", Event::Change));
         assert_eq!(split_item("item1/Change"), ("item1", Event::Change));
+        // Letters above 7Fh, as `dosstr::from_bytes` makes them, where the
+        // suffix's first byte would fall inside one.
+        let item = crate::dosstr::from_bytes(b"\xE91234");
+        assert_eq!(split_item(&item), (item.as_str(), Event::Change));
+        let item = crate::dosstr::from_bytes(b"\xE9/Save");
+        assert_eq!(split_item(&item), ("\u{E9}", Event::Save));
     }
 }
