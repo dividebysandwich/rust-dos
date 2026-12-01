@@ -11,6 +11,7 @@ use tokio::sync::oneshot;
 
 mod capture;
 mod paging;
+mod waits;
 mod win9x;
 
 fn mouse_machine(mode: u16, max_x: u16, max_y: u16) -> (Box<Cpu>, DebugHub) {

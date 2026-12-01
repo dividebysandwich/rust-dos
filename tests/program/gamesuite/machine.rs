@@ -225,15 +225,12 @@ impl Machine {
     }
 }
 
+/// The hash the debug server's `/api/frame/hash` and `wait_frame` use. A
+/// shot's hash can be waited on unless the screen has blinking text:
+/// their picture shows it in its visible phase, and `picture` in the
+/// phase the machine has.
 pub fn hash_frame(frame: &Frame) -> String {
-    let mut h = Sha256::new();
-    h.update(frame.width.to_le_bytes());
-    h.update(frame.height.to_le_bytes());
-    // Keep the existing visual references independent of pixel padding.
-    for pixel in frame.rgba.as_chunks::<4>().0 {
-        h.update(&pixel[..3]);
-    }
-    hex(&h.finalize()[..12])
+    rust_dos::scenario::hash_frame(frame)
 }
 
 pub fn hash_samples(samples: &[i16]) -> String {

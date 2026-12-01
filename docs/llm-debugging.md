@@ -342,6 +342,140 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   mouse clicks go to the window instead of the machine. Recordings and
   Ctrl+F5's screenshots leave it out, unless `record_ui` is on.
 
+### Scripts that wait for the machine
+
+A script keyed to elapsed time breaks when the emulator's timing
+changes: the game reaches its title screen a few milliseconds earlier or
+later, and the keys land somewhere else. An input batch can wait for an
+event in the machine instead, and these waits sit in the batch beside
+`type`, `key`, `mouse` and `wait`:
+
+| Event | Waits until |
+|---|---|
+| `{"type":"wait_address","lin":"0001A2B0","code":"55 8B EC"}` | an instruction at that linear address (CS base plus EIP) is about to run, with these code bytes there (optional) |
+| `{"type":"wait_text","text":"Press any key","row":24}` | the text screen shows the text, in that row (from 0) if `row` is given |
+| `{"type":"wait_mode"}` | the video mode or the picture's size changes |
+| `{"type":"wait_frame","hash":"3f0c..."}` | the picture's hash is this one (`/api/frame/hash`) |
+| `{"type":"wait_poll","device":"keyboard"}` | the program asks for the keyboard (INT 16h's read and status calls, a read of port 60h), or with `"mouse"`, calls INT 33h |
+
+```sh
+curl -s $J -XPOST $H/api/input/batch -d '[
+  {"type":"wait_text","text":"Press any key","label":"title"},
+  {"type":"key","key":"space"},
+  {"type":"wait_mode","timeout_ms":20000},
+  {"type":"wait_address","lin":"0002F3A4","code":"E8 5C 01"},
+  {"type":"type","text":"N"}]'
+```
+
+- **Where the events are looked for:** at the points where input is
+  delivered. With `--deterministic` those are every 10 emulated
+  milliseconds, so a script with waits gives the same run every time,
+  whatever the host's speed. An address is caught by the
+  per-instruction hook as it is reached, and the wait ends at the next
+  point. Without the mode the points are the host's frames. The events
+  are never looked for by a client polling over HTTP.
+- **Already there:** `wait_text` and `wait_frame` end at once if the
+  text or the picture is there when the wait starts. `wait_mode`,
+  `wait_poll` and `wait_address` wait for something that happens after
+  it starts.
+- **Code at the address:** with `code`, the address counts only when
+  those bytes are there as the instruction is about to run: the same
+  address in the shell, or in a loader before the game's code is read
+  in, doesn't end the wait. `lin:` before the address is allowed, as in
+  `fixtures/run.py`'s plans. The hook runs while the wait does, which
+  takes the machine off the recompiler until it ends.
+- **Timeouts:** each wait has `timeout_ms` in emulated time (default
+  60000), counted from the start of the millisecond the wait started in.
+  A wait that times out ends its request as failed: the operation's
+  error starts with `wait_timeout:` and names the wait, its `label` if it
+  has one, and its index in the batch, and the rest of the batch is
+  dropped. The `op_failed` entry and the reply of a waiting request have
+  the wait as `wait`; a `wait_address` that was reached with other code
+  there has `other_code` and `other_code_hits`.
+
+  ```json
+  {"error":"wait_timeout: wait_text 'title' (event 0) not met within 60000 ms",
+   "wait":{"event":"wait_text","text":"Press any key","row":null,"step":0,"timeout_ms":60000,"label":"title"}}
+  ```
+- **The journal** has a `wait_met` entry for each wait that ended, with
+  the wait's fields and `waited_ms`, at the emulated time and
+  instruction count it ended at.
+- **Time waits:** `wait` stays. In deterministic mode it counts from the
+  start of the millisecond it starts in, like the other waits, so a wait
+  of whole input points ends exactly that many points later.
+
+To learn the values to wait on, stop the machine where the script should
+wait (`resume {"until_ms":N}`, a breakpoint) and read them:
+`/api/frame/hash` for `wait_frame`, `/api/screen/text` for `wait_text`,
+and `/api/registers` (CS base plus EIP) and
+`/api/memory?addr=lin:ADDR` for `wait_address`.
+
+```sh
+curl -s $H/api/frame/hash
+# {"hash":"3f0c9e1b2a77d0c45e61f0aa","width":640,"height":400,"mode":"Graphics320x200",...}
+```
+
+The hash is SHA-256 over the picture `/api/screenshot` gives, at the
+mode's own size (640x400 for text modes and mode 13h), of which the
+first 12 bytes in hex: the width and height as little-endian 32-bit
+numbers, then the red, green and blue of each pixel, row by row. It
+leaves out what the window draws over the picture (the text and mouse
+cursors, on-screen messages), and blinking characters are in their
+visible phase, so it is the same on every host and at any window size or
+shader. The game suite's shots use the same hash. It has `mode`, the
+picture's size and the emulated time beside it.
+
+### Scripts from files, and recording the window's input
+
+`--input-script FILE` plays a script from the first input point, as a
+batch sent at the startup pause does. The file is what
+`/api/input/batch` takes: a JSON array of events, or
+`{"events":[...]}`. The log and stderr say when it ended, or why it
+failed.
+
+`--record-input FILE` records the keyboard and mouse input given in the
+window, and writes it as such a script when rust-dos exits: keys as
+`{"type":"key","scancode":30,"action":"down"}` (with `"extended":true`
+for the keys that have E0h before their scan code), the mouse as
+`{"type":"mouse","x":40,"y":16,"coords":"virtual"}` or
+`{"type":"mouse","dx":2.5,"dy":-1.25}` and its buttons, with `wait`
+events between them in emulated milliseconds.
+
+```sh
+rust-dos --deterministic --cycles 10000 -d /path/to/game --record-input session.json
+rust-dos --deterministic --cycles 10000 -d /path/to/game --input-script session.json
+```
+
+- **With `--deterministic` the replay is exact.** The window's input
+  then waits for the next input point, as a script's does, and the
+  recorder writes the waits that make a replay take each event at the
+  point where the recorded run took it. Keys go in one scan code per
+  point and are held back while the program hasn't read the one before,
+  in both runs alike. The replay needs the same configuration,
+  `--cycles` and `--start-time`. Input given while the settings window
+  is open goes to the window and isn't recorded.
+- **When the window lets go of the machine's keys:** as the settings
+  window opens, the machine is paused, the window loses the focus or a
+  state loads, the keys and buttons held are let go at once, and the
+  window's input still waiting for an input point is dropped. The
+  recorder writes the releases, so that the replay doesn't keep Ctrl
+  held after Ctrl+F12. In deterministic mode the recorded run let go
+  between input points and the replay does at the next one, a key a
+  point, so the replay is exact up to there and close after it. A
+  recording across a state load or a rewind doesn't replay: the script
+  has no load.
+- **Without `--deterministic`** the input goes to the machine at once,
+  as it does without the recorder, and the waits are the emulated time
+  between events. A replay in deterministic mode comes close, but its
+  input lands on input points, up to 10 ms from where it was, and the
+  host's timing that the recorded run had isn't there to repeat.
+- **What isn't recorded:** the VR headset's controllers and keyboard,
+  game controllers, and the mouse's wheel.
+- **Editing a recording:** replace a run of input and the `wait` before
+  it with a wait for what the person waited for (`wait_text`,
+  `wait_frame`, `wait_address`), so that the script keeps working when
+  the emulator's timing changes. Learn the values at a stop of a replay.
+
 ## 4. Recipes
 
 ### A program crashes, hangs, or prints garbage

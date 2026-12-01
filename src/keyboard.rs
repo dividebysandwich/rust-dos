@@ -159,6 +159,10 @@ pub struct KeyboardState {
     pub windows: bool,
     /// The key the keyboard repeats while it is held, and when (`typematic`).
     repeat: Option<Repeat>,
+    /// How often the program asked for the keyboard: INT 16h's read and
+    /// status calls and reads of port 60h, which an input script's
+    /// `wait_poll` waits for. A count of this run, not saved in states.
+    pub polls: u64,
 }
 
 /// A make code sent to the keyboard controller, and the keystrokes queued
@@ -208,6 +212,7 @@ impl Default for KeyboardState {
             bios_reads: false,
             windows: false,
             repeat: None,
+            polls: 0,
         }
     }
 }
