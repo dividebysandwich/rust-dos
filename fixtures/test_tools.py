@@ -425,6 +425,31 @@ class Run(Tools):
         self.assertNotIn("--hidden", self.command)
         self.assertNotIn("RUST_DOS_TOADFORCE_GL_DETERMINISTIC", self.child_env)
 
+    def test_the_default_workers_are_never_inherited(self):
+        key = "RUST_DOS_VOODOO_THREADS"
+        for name, inherited in (("a", {}), ("b", {key: "4"}), ("c", {key.lower(): "0"})):
+            with self.subTest(name=name):
+                self.env = {**self.env, **inherited}
+                result = self.complete(name, extra=("--voodoo-workers", "default"))
+                self.assertNotIn(key, {inside.upper() for inside in self.child_env})
+                environment = result["same"]["environment"]
+                self.assertIsNone(environment[key])
+                self.assertEqual(environment["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
+                manifest = self.root / "work" / name / "manifest.json"
+                manifest = json.loads(manifest.read_text(encoding="utf-8"))
+                self.assertEqual(manifest["environment"], environment)
+
+    def test_0_workers_can_be_asked_for(self):
+        self.env["RUST_DOS_VOODOO_THREADS"] = "4"
+        result = self.complete(extra=("--voodoo-workers", "0"))
+        self.assertEqual(self.child_env["RUST_DOS_VOODOO_THREADS"], "0")
+        self.assertEqual(result["same"]["environment"]["RUST_DOS_VOODOO_THREADS"], "0")
+
+    def test_other_numbers_of_workers_are_refused(self):
+        for value in ("4", "", "Default"):
+            with self.subTest(value=value):
+                self.refused("--voodoo-workers", extra=("--voodoo-workers", value))
+
     def test_the_configuration_that_the_run_uses(self):
         self.plan["drives"]["D"] = {
             "arg": "disc",
@@ -1495,6 +1520,70 @@ class Compare(Tools):
         key = "RUST_DOS_VOODOO_THREADS"
         self.edit(lambda result: result["same"]["environment"].update({key: "4"}))
         self.not_comparable("different environment")
+
+    def workers_pair(self, exes=("main", "main")):
+        """Run a with 0 workers, and b with the emulator's default."""
+        self.env["RUST_DOS_VOODOO_THREADS"] = "4"
+        self.pair(b={"extra": ("--voodoo-workers", "default")}, exes=exes)
+
+    def test_only_the_workers_can_differ(self):
+        self.workers_pair()
+        self.not_comparable("different environment")
+        self.not_comparable("different environment", "--repeat")
+        code, text = self.compared("--workers-differ")
+        self.assertEqual(code, 0, text)
+        self.assertIn("a: RUST_DOS_VOODOO_THREADS 0 (no workers)\n", text)
+        self.assertIn("b: RUST_DOS_VOODOO_THREADS not set (the emulator's default)\n", text)
+        self.assertTrue(text.endswith("identical\n"))
+        saved = self.result("b")
+        for change, why in (
+            (lambda same: same["environment"].update(SDL_VIDEO_DRIVER="dummy"), "environment"),
+            (
+                lambda same: same["environment"].pop("RUST_DOS_TOADFORCE_GL_DETERMINISTIC"),
+                "environment",
+            ),
+            (lambda same: same.update(plan="other"), "plan"),
+            (lambda same: same.update(sdl="other"), "sdl"),
+        ):
+            with self.subTest(why=why):
+                self.edit(lambda result: change(result["same"]))
+                self.not_comparable(f"different {why}", "--workers-differ")
+                self.edit(lambda result: (result.clear(), result.update(saved)))
+        self.edit(lambda result: result["stops"][1].update(icount=5))
+        self.assertEqual(self.compared("--workers-differ")[0], 22)
+
+    def test_workers_differ_needs_one_program(self):
+        self.workers_pair(exes=("main", "branch"))
+        self.not_comparable("needs two runs of the same program", "--workers-differ")
+
+    def test_workers_differ_needs_0_and_the_default(self):
+        self.pair(exes=("main", "main"))
+        self.not_comparable("needs two values", "--workers-differ")
+        key = "RUST_DOS_VOODOO_THREADS"
+        for value in ("4", 0, False, ""):
+            with self.subTest(value=value):
+                self.edit(lambda result: result["same"]["environment"].update({key: value}))
+                self.not_comparable(f"{key} is {value!r}", "--workers-differ")
+
+    def test_workers_other_than_0_and_the_default_are_refused(self):
+        self.same_pair()
+        key = "RUST_DOS_VOODOO_THREADS"
+        for name in ("a", "b"):
+            self.edit(lambda result: result["same"]["environment"].update({key: "4"}), name)
+        self.not_comparable(f"{key} is '4'")
+
+    def test_two_programs_with_the_default_workers(self):
+        default = {"extra": ("--voodoo-workers", "default")}
+        self.pair(a=default, b=default)
+        code, text = self.compared()
+        self.assertEqual(code, 0, text)
+        self.assertEqual(text.count("not set (the emulator's default)"), 2)
+
+    def test_the_kinds_of_comparison_exclude_each_other(self):
+        for extra in ("--repeat", "--table"):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.compared("--workers-differ", extra)[0], 20)
+        self.assertEqual(self.compared("--repeat", "--table")[0], 20)
 
     def test_voodoo_threads_that_are_missing(self):
         self.same_pair()

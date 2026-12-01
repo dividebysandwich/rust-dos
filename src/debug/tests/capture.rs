@@ -406,14 +406,15 @@ const PROGRAM: [u8; 26] = [
 const ENTRY: u32 = 0x1_000D;
 
 fn real_mode() -> (Box<Cpu>, DebugHub) {
+    // Outside deterministic mode a new machine reads the host's clock:
+    // the BIOS takes its tick count from it, and DOS stamps the devices'
+    // entries in the file table with it, in 2-second steps. With this
+    // thread's clock fixed, every machine a test builds starts with the
+    // same memory, however far apart in host time they are built.
+    rust_dos::hosttime::fix(Some(rust_dos::deterministic::default_start()));
     let mut cpu = Cpu::new(PathBuf::from("."));
     for (i, &b) in PROGRAM.iter().enumerate() {
         cpu.bus.write_8(0x1_0000 + i, b);
-    }
-    // The BIOS's tick count, which a new machine takes from the host's
-    // clock outside deterministic mode.
-    for i in 0..5 {
-        cpu.bus.write_8(0x46C + i, 0);
     }
     // At 2000:0000, where the 16-bit stack wraps to past 2000:FFFF.
     cpu.bus.write_8(0x2_0000, 0x5A);

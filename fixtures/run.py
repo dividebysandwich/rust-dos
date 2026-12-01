@@ -3,6 +3,7 @@
 
     python fixtures/run.py PLAN --setup NAME --exe FILE --work DIR --name NAME
                            [--arg KEY=PATH]... [--limit SECONDS]
+                           [--voodoo-workers 0|default]
 
 It starts the emulator FILE with --deterministic, plays PLAN from power-on
 and saves the pictures, answers and records in DIR/NAME. compare.py
@@ -150,16 +151,22 @@ run compares only their names, sizes and times, which doesn't show that
 their contents are unchanged. The loaded SDL library is hashed on Windows
 and Linux, and is "unknown" on macOS.
 
-Every run sets RUST_DOS_VOODOO_THREADS=0, so the Voodoo cards' software
-renderer starts no workers and draws each job as it's submitted. With
-workers, a Banshee's or Voodoo3's triangle can read a texture that others
-are still drawing to, so a picture could depend on the host's threads
-(https://github.com/dividebysandwich/rust-dos/issues/2428). That comes
-from reading the code and hasn't been tested. Such a run can't catch a
-bug in how the workers share the drawing: a change to them needs tests of
-its own. It doesn't show that the rest of a run always repeats, and does
-nothing for OpenGL. result.json and manifest.json save what was set, but
-the emulator doesn't report its workers, so they don't confirm it.
+A run sets RUST_DOS_VOODOO_THREADS=0 unless --voodoo-workers says
+otherwise, so the Voodoo cards' software renderer starts no workers and
+draws each job as it's submitted. With workers, in builds without the fix
+of https://github.com/dividebysandwich/rust-dos/issues/2428, a Banshee's
+or Voodoo3's triangle can read a texture that others are still drawing
+to, so a picture could depend on the host's threads. Such a run can't
+catch a bug in how the workers share the drawing: a change to them needs
+tests of its own. It doesn't show that the rest of a run always repeats,
+and does nothing for OpenGL.
+
+--voodoo-workers default leaves the variable out of the emulator's
+environment, so the emulator chooses its usual number of workers. That
+depends on the host, and can be none. The runner's own environment never
+decides it. result.json and manifest.json save what was set: "0", or null
+where the variable was left out. The emulator doesn't report its workers,
+so they don't confirm it.
 
 --limit is how long the emulator can take, its wait for the run lock
 included (3600 seconds unless given). Hashing and copying aren't limited.
@@ -902,19 +909,20 @@ def stop_child(child, server):
     return False
 
 
-def environment(setup):
-    """The emulator's environment, and what the setup added to it."""
+def environment(setup, workers):
+    """The emulator's environment, and what the run set in it, with None
+    for what it left out."""
     env = {
         key: value
         for key, value in os.environ.items()
         if key.upper() in KEPT_ENV or not key.upper().startswith(("RUST_DOS_", "SDL_"))
     }
-    added = {"RUST_DOS_VOODOO_THREADS": "0"}
+    added = {"RUST_DOS_VOODOO_THREADS": None if workers == "default" else "0"}
     if setup["window"] == "none":
         added["SDL_VIDEO_DRIVER"] = "dummy"
     if setup["toadforce_gl"]:
         added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"] = "1"
-    return {**env, **added}, added
+    return {**env, **{key: value for key, value in added.items() if value is not None}}, added
 
 
 def rename(run, target):
@@ -982,7 +990,7 @@ def run_plan(options):
     hashes = {name: hash_file(path) for name, path in tools.items()}
     inputs, before = check_files(files, args, files_path.name), listing(args)
     lines, copies = drive_lines(plan["drives"], args, run)
-    env, added = environment(plan["setups"][options.setup])
+    env, added = environment(plan["setups"][options.setup], options.voodoo_workers)
     try:
         run.mkdir()
     except FileExistsError:
@@ -1088,6 +1096,7 @@ def main(argv=None):
     parser.add_argument("--name", required=True)
     parser.add_argument("--arg", action="append", default=[], metavar="KEY=PATH")
     parser.add_argument("--limit", type=float, default=3600, metavar="SECONDS")
+    parser.add_argument("--voodoo-workers", choices=("0", "default"), default="0")
     options = parser.parse_args(argv)
     options.started = False
     try:

@@ -712,7 +712,7 @@ fn fetch_texel_in(t: &TmuRaster, mode: u32, texbase: u32, smax: i32, s: i32, tc:
 /// texel (c_local). A unit that only passes on the colour of the one
 /// before it, as TMU 0 does under 3dfx's OpenGL driver with one texture,
 /// doesn't.
-const fn uses_local(mode: u32) -> bool {
+pub(crate) const fn uses_local(mode: u32) -> bool {
     bit(mode, 13)
         || matches!((mode >> 14) & 7, 1 | 3)
         || matches!((mode >> 18) & 3, 1 | 2)

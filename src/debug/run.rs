@@ -101,6 +101,9 @@ impl DebugHub {
     pub fn poll(&mut self, cpu: &mut Cpu) {
         // (A profile from `--profile` runs without the server.)
         self.profile_poll(cpu);
+        // A call back that returned in the last batch, before any request
+        // sees its stop.
+        self.settle_call_return(cpu);
         let Some(rx) = self.rx.take() else {
             // `--input-script` plays without the server too, at the host's
             // frames unless deterministic mode feeds it (`feed_input`). It
@@ -168,10 +171,12 @@ impl DebugHub {
         } else {
             self.process_lins.clear();
         }
+        self.stops_armed = self.temp_breakpoint.is_some()
+            || !self.breakpoints.is_empty()
+            || self.overrides.active();
         self.tracing_now
             || self.step_budget.is_some()
-            || self.temp_breakpoint.is_some()
-            || !self.breakpoints.is_empty()
+            || self.stops_armed
             || self.break_exceptions != 0
             || self.break_mode_switch
             || !self.watchpoints.is_empty()
@@ -261,30 +266,8 @@ impl DebugHub {
             self.enter_pause(PauseReason::ProgramStart);
             return true;
         }
-        if !self.skip_bp_once && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
-            // The instruction's physical address, and where pages move
-            // its linear one: a breakpoint on such a page is kept by that
-            // (`Spot::Lin`), and hits wherever the page is by now.
-            let here = [
-                Spot::running(cpu),
-                Some(Spot::Phys(phys_ip)),
-                self.running_process_spot(cpu),
-            ];
-            let here = || here.into_iter().flatten();
-            let user = here().find(|s| self.breakpoints.contains(s));
-            let target = here().find(|s| self.temp_breakpoint == Some(*s));
-            if user.is_some() || target.is_some() {
-                if target.is_some() {
-                    self.temp_breakpoint = None;
-                }
-                let once = user.is_some_and(|s| self.once.remove(&s));
-                if let Some(spot) = user.filter(|_| once) {
-                    self.breakpoints.remove(&spot);
-                }
-                self.breakpoint_hit = Some(BreakpointHit { user, once, target });
-                self.enter_pause(PauseReason::Breakpoint);
-                return true;
-            }
+        if self.stops_armed && self.check_stops(cpu, phys_ip) {
+            return true;
         }
         self.skip_bp_once = false;
 
@@ -342,6 +325,49 @@ impl DebugHub {
         false
     }
 
+    /// The stops the hook looks for while `stops_armed`: a call back's
+    /// return, then an override, whose stop is the one a breakpoint at its
+    /// entry would make, then the breakpoints and the run-to target.
+    /// Returns true if the machine stopped.
+    fn check_stops(&mut self, cpu: &Cpu, phys_ip: usize) -> bool {
+        if self.overrides.active() {
+            if self.call_returned(cpu) {
+                self.enter_pause(PauseReason::CallReturn);
+                return true;
+            }
+            if !self.skip_bp_once && self.override_fires(cpu, phys_ip) {
+                self.enter_pause(PauseReason::Override);
+                return true;
+            }
+        }
+        if !self.skip_bp_once && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
+            // The instruction's physical address, and where pages move
+            // its linear one: a breakpoint on such a page is kept by that
+            // (`Spot::Lin`), and hits wherever the page is by now.
+            let here = [
+                Spot::running(cpu),
+                Some(Spot::Phys(phys_ip)),
+                self.running_process_spot(cpu),
+            ];
+            let here = || here.into_iter().flatten();
+            let user = here().find(|s| self.breakpoints.contains(s));
+            let target = here().find(|s| self.temp_breakpoint == Some(*s));
+            if user.is_some() || target.is_some() {
+                if target.is_some() {
+                    self.temp_breakpoint = None;
+                }
+                let once = user.is_some_and(|s| self.once.remove(&s));
+                if let Some(spot) = user.filter(|_| once) {
+                    self.breakpoints.remove(&spot);
+                }
+                self.breakpoint_hit = Some(BreakpointHit { user, once, target });
+                self.enter_pause(PauseReason::Breakpoint);
+                return true;
+            }
+        }
+        false
+    }
+
     /// Where the breakpoints, the run-to target and the watchpoints are.
     fn kept_spots(&self) -> impl Iterator<Item = Spot> + '_ {
         let watched = self.watchpoints.iter().map(|w| w.spot);
@@ -350,6 +376,7 @@ impl DebugHub {
             .copied()
             .chain(self.temp_breakpoint)
             .chain(watched)
+            .chain(self.overrides.spots())
     }
 
     /// Drop the breakpoints, the run-to target and the watchpoints kept by
@@ -396,6 +423,7 @@ impl DebugHub {
             let fields = json!({"addr": w.spot.name(), "process_ended": true});
             self.record(cpu, Kind::WatchpointRemoved, fields);
         }
+        self.drop_ended_overrides(cpu);
         let lin_kept = self.kept_spots().any(|s| matches!(s, Spot::Lin { .. }));
         self.lin_kept = lin_kept;
         self.process_lins = self
@@ -420,7 +448,11 @@ impl DebugHub {
         if self.shared.is_some() {
             self.tell_programs(cpu);
         }
-        self.flush_stop(cpu);
+        // A call back's return is told once its ESP is back, at the next
+        // poll (`settle_call_return`).
+        if self.pause_hit != Some(PauseReason::CallReturn) {
+            self.flush_stop(cpu);
+        }
 
         if let Some(shared) = &self.shared {
             if shared.trace.receiver_count() > 0 {

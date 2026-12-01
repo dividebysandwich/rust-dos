@@ -77,7 +77,7 @@ const RELEASE: u32 = 5 * 4;
 
 /// The save-state version from which a process keeps its servers
 /// (`Process::olesvr`).
-pub const SAVED: u16 = 132;
+pub const SAVED: u16 = 133;
 
 /// A registered server: its handle, the program's OLESERVER, its class,
 /// and whether it is blocked.
