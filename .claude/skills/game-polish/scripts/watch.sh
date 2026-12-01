@@ -13,7 +13,9 @@
 #
 # Stops by itself when the debug server goes away: when it hasn't
 # answered for MISSES samples in a row, or when another emulator answers
-# on its port.
+# on its port. It also stops after MAX_S seconds, and when the quiet flag
+# (RUST_DOS_QUIET_FLAG) exists, which it checks after each wait and
+# before it starts a process ("Poll loops" in docs/run-lock.md).
 set -u
 
 H="http://${1:?host:port}"
@@ -34,12 +36,15 @@ TROUBLE='Unhandled|Unsupported|Unknown|Invalid opcode|Triple fault|shutdown|pani
 # asked last, carries the instance too: where it is still the watched
 # one, the log and stats asked before it came from that emulator.
 MISSES=6
+MAX_S=14400
 get() { curl -sf --max-time 10 "$H$1"; }
 
 after_n=0
 misses=0
 watched=
-while :; do
+end=$((SECONDS + MAX_S))
+while [ "$SECONDS" -lt "$end" ]; do
+    [ -n "${RUST_DOS_QUIET_FLAG:-}" ] && [ -e "$RUST_DOS_QUIET_FLAG" ] && break
     if ! version=$(get /api/version) ||
         ! instance=$(jq -re .instance <<<"$version" 2>/dev/null); then
         misses=$((misses + 1))

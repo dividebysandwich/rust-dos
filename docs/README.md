@@ -42,12 +42,13 @@ fits what you want to play.
 | [llm-debugging.md](llm-debugging.md) | Driving the emulator through its debug server, for scripts and AI agents |
 | [outside-code.md](outside-code.md) | How coding agents get approval to run other people's code, and how they run it |
 | [profiling.md](profiling.md) | Finding where the emulator's time goes |
-| [run-lock.md](run-lock.md) | For agents that share a machine: installing the run lock's program, which runs take the lock exclusive, where the lock is, how holds are inherited, and the reasons for the rules about ports and the dummy audio driver |
+| [run-lock.md](run-lock.md) | For agents that share a machine: installing the run lock's program, which runs take the lock exclusive, where the lock is, how holds are inherited, how poll loops keep out of timings, and the reasons for the rules about ports and the dummy audio driver |
 | [benchmarks.md](benchmarks.md) | The microbenchmarks of the emulator's hot paths |
 | [game-suite.md](game-suite.md) | The game regression suite, and blessing its screenshots |
 | [test-resources.md](test-resources.md) | What to commit so that a check can be repeated, what never to commit, and how save states are cached |
 | [regression-programs.md](regression-programs.md) | Which programs and fixture scenes reach each area of the emulator, for a pull request's regression check |
 | [comparing-builds.md](comparing-builds.md) | How to compare two builds' pictures and speed, when a lower count of work is enough, and how to choose a regression check's tier and programs |
+| [timing-tool.md](timing-tool.md) | `tools/timing.py`, which times main against a branch on Windows: its folders, a scene's files, its steps and the checks of each run |
 | [cpu-tests.md](cpu-tests.md) | The CPU conformance suites against real hardware |
 | [dynrec.md](dynrec.md) | The dynamic recompiler |
 | [builtin-windows-architecture.md](builtin-windows-architecture.md) | How the built-in Windows is built |

@@ -311,8 +311,8 @@ coordinators add another only for a specific doubt that these leave
 open, such as a difference between two runs, and say what the doubt is.
 
 Read "Timing runs" in `docs/comparing-builds.md` before you take or
-review any timing, one run per build included. Read "Regression check"
-there before you choose or review a tier or a program.
+review any timing, one pair included. Read "Regression check" there
+before you choose or review a tier or a program.
 
 Compare builds, timed runs included, from states each build saved
 itself, or from a plan that replays from power-on. A state made by main
@@ -329,8 +329,8 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
 - **Any other change made for speed** shows its output unchanged in the
   same way, and stays a draft until it is timed. Time the program it is
   for and each program in its "Regression check", on a quiet machine,
-  main against the branch on the same machine and scene. One run per
-  build is enough, main first, unless "Timing runs" asks for more. A
+  main against the branch on the same machine and scene, with a `check`
+  of `tools/timing.py`, unless "Timing runs" asks for a series. A
   regression program that stays slower is explained or fixed before the
   pull request leaves draft.
 - **A change not made for speed**, such as a fix, needs the evidence in
@@ -528,6 +528,10 @@ needs while the run lock, the processors and the memory have room.
   is recorded. If the build can't start, follow steps 6 and 7 there.
   Keep its target directory until its tests have run and any program
   you need is copied.
+- Every poll or retry loop you start has a deadline, ends when the
+  quiet flag (`RUST_DOS_QUIET_FLAG`) exists, and is stopped by you
+  before you report. Forgotten loops have spoiled timings: "Poll loops"
+  in `docs/run-lock.md` has the form.
 - Read `docs/cargo-targets.md` when cargo prints "Blocking waiting for
   file lock", when rustc or the linker fails with `os error 1455`, or
   before you change this section's rules on target directories or `-j`.
@@ -551,8 +555,9 @@ in any other way that may not pass on its environment.
   alone. Ask for it only when no emulator holds the lock, and with
   `--wait`, since waiting keeps out everyone else's jobs. Exit code 3
   then means the command did not run.
-- Check the running processes by command line at the start and at the
-  end of a timing measurement, and retake it if another one started.
+- A timing pair counts when other processes, whichever they were, used
+  at most half a core in its window. `tools/timing.py` measures that,
+  records which processes ran, and runs a pair over the limit again.
 - Every rust-dos run takes the lock shared by itself, or exclusive with
   `--run-lock-exclusive`. `--no-run-lock` takes none. A program inside a
   wrapper inherits its hold, so a script under `exclusive` may start
