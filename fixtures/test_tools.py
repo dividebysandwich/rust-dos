@@ -206,6 +206,17 @@ class Run(Tools):
         self.plan["stops"][1]["input"].append({"type": "key", "key": "numlock", "action": "press"})
         self.complete()
 
+    def test_a_plan_can_press_each_lock_by_its_scan_code(self):
+        # As --record-input writes the keys: down and up, one scan code
+        # each. Caps Lock goes down twice, Num Lock once as a press.
+        caps = [{"type": "key", "scancode": 58, "action": action} for action in ("down", "up")]
+        num = {"type": "key", "scancode": 69}
+        self.plan["stops"][0]["input"] = [*caps, *caps, num]
+        self.plan["stops"][1]["input"].append({**num, "action": "press"})
+        # E0h 3Ah isn't Caps Lock.
+        self.plan["stops"][1]["input"].append({"type": "key", "scancode": 58, "extended": True})
+        self.complete()
+
     def test_a_lock_left_on_by_the_plan_stops_the_run(self):
         # The fake toggles the bit on each press, as the emulator does.
         # A plan that the check let through with one press would end
@@ -1072,6 +1083,9 @@ class Run(Tools):
         spot = {"lin": "00401000", "code": "558B", "limit_ms": 900, "host_s": 5}
         key = [{"type": "key", "key": "CapsLock"}]
         code = [{"type": "key", "scancode": 58}]
+        wait = {"type": "wait_text", "text": "Menu", "label": "menu"}
+        waited = [{"ms": 5, "input": [wait]}]
+        after = {"wait": "menu", "ms": 0, "limit_ms": 900}
         for change, why in (
             (lambda plan: plan.update(folders={}), "unknown 'folders'"),
             (lambda plan: plan["setups"]["gl"].pop("answers"), "has no 'answers'"),
@@ -1087,7 +1101,21 @@ class Run(Tools):
             (stops(), "no stops"),
             (stops({"ms": 0}), "stop 0 isn't"),
             (stops({"ms": 5}, {"ms": 5}), "stop 5 isn't a number after 5"),
-            (stops({"ms": 5, "break": spot}), "either ms or break"),
+            (stops({"ms": 5, "break": spot}), "one of ms, break or after"),
+            (stops({"ms": 5, "after": after}), "one of ms, break or after"),
+            (stops(*waited, {"after": {**after, "wait": "later"}}), "no earlier stop's input"),
+            (stops({"after": after}), "no earlier stop's input"),
+            (stops(*waited, {"after": {**after, "ms": -1}}), "ms isn't 0 or more"),
+            (stops(*waited, {"after": {**after, "ms": True}}), "ms isn't 0 or more"),
+            (stops(*waited, {"after": {"wait": "menu", "ms": 0}}), "has no 'limit_ms'"),
+            (stops(*waited, {"after": {**after, "limit_ms": 5}}), "stop 5 isn't a number after 5"),
+            (stops({"ms": 5, "input": [{"type": "wait_mode"}]}, {"ms": 6}), "needs a label"),
+            (stops({"ms": 5, "input": [{**wait, "label": "A b"}]}, {"ms": 6}), "needs a label"),
+            (stops({"ms": 5, "input": [wait, wait]}, {"ms": 6}), "two waits have the label"),
+            (
+                stops({"ms": 5, "input": [wait]}, {"ms": 6, "input": [wait]}, {"ms": 7}),
+                "two waits have the label",
+            ),
             (stops({"break": {**spot, "code": "558b"}}), "code isn't upper case hex"),
             (stops({"break": {**spot, "host_s": 0}}), "host_s isn't a number"),
             (stops({"break": {**spot, "lin": 5}}), "lin isn't"),
@@ -1097,13 +1125,17 @@ class Run(Tools):
             (stops({"ms": 5, "input": key}, {"ms": 6}), "presses Caps Lock an odd number"),
             (
                 stops({"ms": 5, "input": key + [{**key[0], "action": "down"}]}, {"ms": 6}),
-                "only as a plain key event",
+                "only as a plain key event or scan code",
             ),
             (
                 stops({"ms": 5, "input": key + [{**key[0], "mods": ["shift"]}]}, {"ms": 6}),
-                "only as a plain key event",
+                "only as a plain key event or scan code",
             ),
-            (stops({"ms": 5, "input": code}, {"ms": 6}), "can't use scancode"),
+            (stops({"ms": 5, "input": code}, {"ms": 6}), "presses Caps Lock an odd number"),
+            (
+                stops({"ms": 5, "input": code + [{**code[0], "mods": ["alt"]}]}, {"ms": 6}),
+                "only as a plain key event or scan code",
+            ),
             (stops({"ms": 5, "input": {}}, {"ms": 6}), "isn't a list of events"),
             (stops(5), "a stop isn't an object"),
             (lambda plan: plan.update(setups={}), "no setup 'gl'"),
@@ -1246,6 +1278,184 @@ class AudioPeak(Tools):
         self.assertEqual(rows[1], "|---|---|---|---|---|---|")
         ends = [row.rsplit("|", 2)[1] for row in rows[2:]]
         self.assertEqual(ends, [" 1 ", " 2 ", " 3 "])
+
+
+class Waits(Tools):
+    """Input that waits for the machine, and stops after a wait. The fake
+    meets each wait 100 ms after the one before it, or after the input
+    point that starts its batch, unless the faults say otherwise."""
+
+    def setUp(self):
+        super().setUp()
+        menu = {"type": "wait_text", "text": "Menu", "label": "menu"}
+        self.plan["stops"][0]["input"] = [menu, {"type": "key", "key": "enter"}]
+        self.plan["stops"][1] = {
+            "after": {"wait": "menu", "ms": 500, "limit_ms": 2500},
+            "shot": "menu",
+            "input": [{"type": "wait_mode", "label": "game"}, {"type": "key", "key": "space"}],
+        }
+
+    def test_the_waits_and_a_stop_after_one(self):
+        result = self.complete()
+        # Sent at 1000 ms: the first input point is at 1010 ms.
+        menu_ns = 1110 * MS
+        game_ns = 1720 * MS
+        menu = {"label": "menu", "stop": 0, "event": "wait_text", "ns": menu_ns}
+        game = {"label": "game", "stop": 1, "event": "wait_mode", "ns": game_ns}
+        menu |= {"icount": menu_ns // 10, "waited_ms": 100}
+        game |= {"icount": game_ns // 10, "waited_ms": 100}
+        self.assertEqual(result["waits"], [menu, game])
+        stop = result["stops"][1]
+        self.assertEqual(stop["after"], {"wait": "menu", "ms": 500})
+        times = (stop["planned_ms"], stop["target_ms"], stop["ns"])
+        self.assertEqual(times, (None, 1610, 1610 * MS))
+        self.assertEqual([i["delivered_ns"] for i in result["inputs"]], [menu_ns, 1720 * MS])
+
+    def test_a_stop_at_the_wait(self):
+        self.plan["stops"][1]["after"]["ms"] = 0
+        self.assertEqual(self.complete()["stops"][1]["ns"], 1110 * MS)
+
+    def test_the_journal_is_read_at_each_stop(self):
+        log = self.root / "requests.txt"
+        self.complete(requests=str(log))
+        lines = log.read_text("utf-8").splitlines()
+        journal = "GET /api/journal?after={}&type=wait_met&limit=1000 HTTP/1.1"
+        self.assertEqual(lines.count(journal.format(0)), 2)
+        self.assertIn(journal.format(1), lines)
+        self.assertIn("POST /api/control/resume HTTP/1.1", lines)
+
+    def test_a_stop_after_a_wait_met_before_the_stop_before(self):
+        # Met at 1110 ms, before the stop at 1500: the stop after it is a
+        # timed one at 1110 + 800 ms.
+        stops = self.plan["stops"]
+        stops[1]["after"]["ms"] = 800
+        stops.insert(1, {"ms": 1500})
+        result = self.complete()
+        self.assertEqual(result["stops"][2]["ns"], 1910 * MS)
+        self.assertEqual(result["stops"][2]["target_ms"], 1910)
+
+    def test_a_stop_after_a_wait_that_has_passed(self):
+        self.plan["stops"][1]["after"]["ms"] = 100
+        self.plan["stops"].insert(1, {"ms": 1500})
+        self.incomplete("stop 1210 had already passed")
+
+    def test_a_wait_not_met_by_the_limit(self):
+        self.incomplete("the stop after 'menu' didn't come by 2500 ms", waits={"menu": 2000})
+
+    def test_a_stop_after_a_wait_past_the_limit(self):
+        self.plan["stops"][1]["after"]["ms"] = 1490
+        self.incomplete("the stop after 'menu' didn't come by 2500 ms")
+
+    def test_a_wait_that_times_out_names_the_wait(self):
+        self.plan["stops"][0]["input"][0]["timeout_ms"] = 300
+        self.incomplete(
+            "the input of stop 0 failed: wait_timeout: wait_text 'menu' (event 0) not met",
+            timeouts=["menu"],
+        )
+
+    def test_a_wait_that_times_out_before_a_timed_stop(self):
+        self.plan["stops"][1] = {"ms": 2000}
+        self.plan["stops"][0]["input"][0]["timeout_ms"] = 300
+        self.incomplete(
+            "the input of stop 0 failed: wait_timeout: wait_text 'menu' (event 0) not met"
+            " within 300 ms",
+            timeouts=["menu"],
+        )
+
+    def test_a_late_or_another_stop_after_a_wait(self):
+        for faults, why in (
+            ({"late": {"2": 201 * MS}}, "the stop after 'menu' was over 200 ms late"),
+            ({"wait_reason": "breakpoint"}, "the machine stopped for 'breakpoint'"),
+            ({"not_queued": True}, "until_wait: no wait labelled"),
+            ({"journal_gone": True}, "410"),
+        ):
+            with self.case(why=why):
+                self.incomplete(why, **faults)
+
+    def test_a_plan_without_waits_asks_the_journal_nothing(self):
+        self.plan["stops"][0].pop("input")
+        self.plan["stops"][1] = {"ms": 2000, "input": [{"type": "key", "key": "enter"}]}
+        log = self.root / "requests.txt"
+        self.assertEqual(self.complete(requests=str(log))["waits"], [])
+        self.assertNotIn("journal", log.read_text("utf-8"))
+
+    def test_a_wait_without_its_stop(self):
+        self.plan["stops"][1] = {"ms": 2000}
+        self.plan["stops"][0]["input"].append({"type": "wait_mode", "label": "later"})
+        # Met at 1210 ms, and the input is delivered with it.
+        self.assertEqual([w["label"] for w in self.complete()["waits"]], ["menu", "later"])
+
+    def compare_waits(self, change):
+        self.complete("a", exe="main")
+        self.complete("b", exe="branch")
+        self.edit(change)
+        return self.call(self.compare, [str(self.root / "work" / n) for n in ("a", "b")])
+
+    def test_compare_identical_waits(self):
+        code, text = self.compare_waits(lambda result: None)
+        self.assertEqual(code, 0, text)
+        self.assertIn("wait menu: met at 1110000000 and 1110000000 ns, shift +0 ns", text)
+        self.assertIn("Waits: 0 of 2 met at other times.", text)
+
+    def test_compare_waits_that_shift(self):
+        # The second build meets "menu" 30 ms later, and runs the same after
+        # it: only the waits and the timed stops differ.
+        def later(result):
+            shift = 30 * MS
+            for wait in result["waits"]:
+                wait["ns"] += shift
+                wait["icount"] += 7
+            stop = result["stops"][1]
+            stop["ns"] += shift
+            stop["icount"] += 7
+            for entry in result["inputs"]:
+                entry["delivered_ns"] += shift
+            result["inputs"][1]["sent_ns"] += shift
+
+        code, text = self.compare_waits(later)
+        self.assertEqual(code, 22, text)
+        self.assertIn(
+            "wait menu: met at 1110000000 and 1140000000 ns, shift +30000000 ns (+30.000 ms), "
+            "+7 instructions",
+            text,
+        )
+        self.assertIn("Waits: 2 of 2 met at other times.", text)
+        self.assertIn("Machine's results: 0 of 3 stops differ.", text)
+        self.assertIn("The inputs' times differ.", text)
+        self.assertIn("inputs (stop, sent ns, delivered ns): [(0, 1000000000, 1110000000)", text)
+
+    def test_compare_a_stop_that_differs_after_its_wait(self):
+        code, text = self.compare_waits(lambda result: result["stops"][1].update(icount=5))
+        self.assertEqual(code, 22, text)
+        self.assertIn(
+            "stop 1 (menu+500, 1610000000 and 1610000000 ns): icount since the wait: 50000000 and"
+            " -110999995",
+            text,
+        )
+
+    def test_compare_a_wait_that_one_run_lacks(self):
+        def lacks(result):
+            result["waits"].pop()
+
+        code, text = self.compare_waits(lacks)
+        self.assertEqual(code, 22, text)
+        self.assertIn("wait game: met only in the first run", text)
+
+    def test_compare_a_stop_after_a_wait_that_was_not_met(self):
+        code, text = self.compare_waits(lambda result: result["waits"].pop(0))
+        self.assertEqual(code, 21, text)
+        self.assertIn("a stop after 'menu', which wasn't met", text)
+
+    def test_the_table_of_waits(self):
+        self.complete()
+        code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
+        self.assertEqual(code, 0, text)
+        rows = text.splitlines()
+        self.assertTrue(rows[3].startswith("| menu+500 | 1610000000 | 161000000 |"), rows[3])
+        header = "| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |"
+        self.assertEqual(rows[6], header)
+        self.assertEqual(rows[8], "| menu | wait_text | 1110000000 | 111000000 | 100 |")
+        self.assertEqual(rows[9], "| game | wait_mode | 1720000000 | 172000000 | 100 |")
 
 
 class Breakpoint(Tools):
