@@ -23,7 +23,7 @@ use crate::cpu::Cpu;
 
 pub static DLL: Dll = Dll {
     name: "OLESVR32.DLL",
-    base: 0xBF4C_0000,
+    base: 0xBF48_0000,
     apis: APIS,
     vars: &[],
     init: None,
