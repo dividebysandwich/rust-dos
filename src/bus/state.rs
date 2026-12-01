@@ -31,7 +31,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 133;
+const WIN32_VERSION: u16 = 134;
 /// The W32 versions this rust-dos loads: its own, and those an older one
 /// saved. 71's keeps only the names of the font files a program added
 /// (`gdi32::fnt::AddedFile`), 71's and 72's not the desktop's own size
@@ -118,8 +118,10 @@ const WIN32_VERSION: u16 = 133;
 /// to 131's no heap ranges of one block each, which DirectDraw's
 /// surfaces have (`heap::ALONE_SAVED`), and 71's to 132's no local atoms
 /// (`kernel32::atom::LOCAL_SAVED`) and no OLE 1 servers
-/// (`olesvr32::SAVED`).
-const WIN32_LOADS: [u16; 60] = [
+/// (`olesvr32::SAVED`), and 71's to 133's no OLE 1 conversations, OLE 1
+/// client documents and objects, or pictures in DDE messages
+/// (`olecli32::SAVED`).
+const WIN32_LOADS: [u16; 61] = [
     71,
     72,
     73,
@@ -179,6 +181,7 @@ const WIN32_LOADS: [u16; 60] = [
     130,
     131,
     132,
+    133,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1083,9 +1086,11 @@ impl Bus {
             dpmi.load_vm(&mut section, version)?;
         }
         win32.reset();
+        let mut win32_version = WIN32_VERSION;
         if r.next_is(b"W32 ") {
             let mut section = r.section_of(b"W32 ", &WIN32_LOADS)?;
             win32.load(&mut section)?;
+            win32_version = section.version().unwrap_or(WIN32_VERSION);
             if section
                 .version()
                 .is_some_and(|v| v < crate::win16::module::USERS_COUNTED)
@@ -1138,6 +1143,7 @@ impl Bus {
         // The processes' stubs from older tables call what their programs
         // were bound to.
         crate::win32::stub_tables::mend(self)?;
+        crate::win32::loader::mend_missing(self, win32_version)?;
         // Their TIBs from before the TIB had the last error, with the TLS
         // slots where Windows 98 has them.
         crate::win32::thread::mend_tibs(self);

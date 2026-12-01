@@ -16,7 +16,7 @@ use super::memory::{
 use super::stubs::{self, STUB};
 use super::system::{self, SYSTEM_BLOCK_PAGES};
 use super::thread;
-use super::{FIRST_MISSING, MAX_MISSING, Module, Process};
+use super::{FIRST_MISSING, MAX_MISSING, Module, OLD_FIRST_MISSING, Process};
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 use rust_dos_pe as pe;
@@ -405,6 +405,38 @@ fn missing_stub(
         .missing
         .push((dll.to_string(), function.to_string()));
     Some(address)
+}
+
+/// The stubs of missing functions of a state saved before W32 version
+/// 134 (`version`) trap with the ids they have now: they started at
+/// `OLD_FIRST_MISSING`. A process with more than this rust-dos has room
+/// for can't load.
+pub(crate) fn mend_missing(bus: &mut Bus, version: u16) -> crate::savestate::Result<()> {
+    if version >= crate::win32::olecli32::SAVED {
+        return Ok(());
+    }
+    for i in 0..bus.win32.processes.len() {
+        let process = std::mem::take(&mut bus.win32.processes[i]);
+        let fits = process.missing.len() as u32 <= MAX_MISSING;
+        if fits {
+            for k in 0..process.missing.len() {
+                let at = process.missing_base + k as u32 * STUB + 2;
+                let old = (OLD_FIRST_MISSING + k as u16).to_le_bytes();
+                if peek(bus, &process.memory, at, 2).as_deref() == Some(&old[..]) {
+                    let id = FIRST_MISSING + k as u16;
+                    process.memory.write(bus, at, &id.to_le_bytes());
+                }
+            }
+        }
+        bus.win32.processes[i] = process;
+        if !fits {
+            return Err(crate::savestate::StateError::Invalid(
+                "a process with more missing functions than this rust-dos has stubs for"
+                    .into(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Why a load failed: the error LoadLibrary gives, and the message the

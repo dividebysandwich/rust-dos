@@ -63,6 +63,8 @@ pub(crate) mod ole32;
 pub(crate) mod oleaut32;
 mod oledlg;
 mod olepro32;
+mod ole1;
+pub(crate) mod olecli32;
 mod olesvr32;
 mod opengl32;
 mod pace;
@@ -189,9 +191,12 @@ const IDT_TRAPS: u16 = 0x3C00;
 
 /// The traps' ids: the built-in DLLs' functions below `FIRST_MISSING`
 /// (stubs.rs), then the stubs of functions they don't have yet, then the
-/// system's, in the ROM.
-const FIRST_MISSING: u16 = 0xE000;
-const MAX_MISSING: u32 = 0x1000;
+/// system's, in the ROM. States saved before W32 version 134 have the
+/// stubs of missing functions from E000h (`loader::mend_missing`): the
+/// DLLs took the first 1024 of those ids since.
+const FIRST_MISSING: u16 = 0xE400;
+const OLD_FIRST_MISSING: u16 = 0xE000;
+const MAX_MISSING: u32 = 0xC00;
 const FIRST_SYSTEM: u16 = 0xF000;
 const ID_IDT: u16 = 0xF100;
 const ID_REAL_RETURN: u16 = 0xF200;
@@ -350,6 +355,8 @@ pub struct Process {
         crate::savestate::Since<{ kernel32::atom::LOCAL_SAVED }, kernel32::atom::Table>,
     /// Its OLE 1 servers and their documents (OLESVR32.DLL).
     pub(crate) olesvr: crate::savestate::Since<{ olesvr32::SAVED }, olesvr32::Servers>,
+    /// Its OLE 1 client documents and objects (OLECLI32.DLL).
+    pub(crate) olecli: crate::savestate::Since<{ olecli32::SAVED }, olecli32::Clients>,
 }
 
 impl Process {
@@ -589,6 +596,9 @@ pub struct Win32 {
     /// program's are there (directories.rs).
     directories:
         crate::savestate::Since<{ directories::DIRECTORIES_SAVED }, directories::State>,
+    /// The OLE 1 objects OLECLI32 has made in all processes, which
+    /// number their servers' documents (olecli32.rs).
+    pub(crate) ole1_objects: crate::savestate::Since<{ olecli32::SAVED }, u32>,
 }
 
 impl Win32 {
@@ -1926,6 +1936,7 @@ crate::state_fields!(Process {
     gdi_heap,
     atoms,
     olesvr,
+    olecli,
 } skip {
     file_apis_oem,
     older_images,
@@ -1987,6 +1998,7 @@ crate::state_fields!(Win32 {
     dpnet,
     dosvm,
     directories,
+    ole1_objects,
 } skip {
     enabled,
     guest_dlls,
