@@ -37,6 +37,9 @@ const BLUE: u16 = 0x001F;
 /// and depth writes.
 const CLIP: u32 = 1;
 const DEPTH_ALWAYS: u32 = 1 << 4 | 7 << 5;
+/// A depth test that passes where the new depth, 0 here, is less than
+/// the one in the buffer.
+const DEPTH_LESS: u32 = 1 << 4 | 1 << 5;
 const COLOR: u32 = 1 << 9;
 const DEPTH: u32 = 1 << 10;
 /// fbzColorPath: the texture's colour as it is, and inverted.
@@ -367,6 +370,110 @@ fn a_texel_read_waits_for_earlier_frame_buffer_writes() {
         ]
         .concat(),
     });
+}
+
+/// The first draw only reads A, as depth, so the texel is red either way.
+#[test]
+fn a_texel_read_over_an_earlier_depth_test_does_not_wait() {
+    let meetings = check(&Scene {
+        board: Board::Voodoo3,
+        held: 0,
+        setup: &|v| {
+            voodoo3(v, A);
+            set(v, AUX_BUFFER_ADDR, A);
+            for (at, value) in row(A, RED) {
+                poke(v, at, value);
+            }
+        },
+        jobs: &|v| {
+            set(v, FBZ_MODE, COLOR | DEPTH_LESS);
+            draw(v, B, (0, 0), GREEN);
+            set(v, FBZ_MODE, COLOR);
+            read(v);
+        },
+        expect: Event::Finished,
+        wholes: 0,
+        shut: &row(B_ROW_1, RED),
+        end: &[&row(B, GREEN)[..], &row(B_ROW_1, RED)].concat(),
+    });
+    assert_eq!(meetings, 0);
+}
+
+/// The second draw only reads A, as depth.
+#[test]
+fn a_depth_test_over_an_earlier_texel_read_does_not_wait() {
+    let meetings = check(&Scene {
+        board: Board::Voodoo3,
+        held: 1,
+        setup: &|v| {
+            voodoo3(v, A);
+            set(v, AUX_BUFFER_ADDR, A);
+            for (at, value) in row(A, RED) {
+                poke(v, at, value);
+            }
+        },
+        jobs: &|v| {
+            read(v);
+            set(v, FBZ_MODE, COLOR | DEPTH_LESS);
+            draw(v, B, (0, 0), GREEN);
+        },
+        expect: Event::Finished,
+        wholes: 0,
+        shut: &row(B, GREEN),
+        end: &[&row(B, GREEN)[..], &row(B_ROW_1, RED)].concat(),
+    });
+    assert_eq!(meetings, 0);
+}
+
+/// The depth B's row 1 is tested against is A's row 0, which the first
+/// draw turns from 0, where the test fails, to green, where it passes.
+#[test]
+fn a_depth_test_waits_for_colour_under_it() {
+    check(&Scene {
+        board: Board::Voodoo3,
+        held: 0,
+        setup: &|v| {
+            voodoo3(v, APART);
+            set(v, AUX_BUFFER_ADDR, BELOW_A);
+        },
+        jobs: &|v| {
+            draw(v, A, (0, 0), GREEN);
+            set(v, FBZ_MODE, COLOR | DEPTH_LESS);
+            draw(v, B, (0, 1), BLUE);
+        },
+        expect: Event::Waits,
+        wholes: 0,
+        shut: &row(B_ROW_1, 0),
+        end: &[&row(A, GREEN)[..], &row(B_ROW_1, BLUE)].concat(),
+    });
+}
+
+/// Both draws test against A's row 0, one as row 1 below A: neither
+/// writes it.
+#[test]
+fn depth_tests_over_each_other_do_not_wait() {
+    let meetings = check(&Scene {
+        board: Board::Voodoo3,
+        held: 1,
+        setup: &|v| {
+            voodoo3(v, APART);
+            set(v, FBZ_MODE, COLOR | DEPTH_LESS);
+            for (at, value) in row(A, RED) {
+                poke(v, at, value);
+            }
+        },
+        jobs: &|v| {
+            set(v, AUX_BUFFER_ADDR, BELOW_A);
+            draw(v, B, (0, 1), GREEN);
+            set(v, AUX_BUFFER_ADDR, A);
+            draw(v, B, (0, 0), BLUE);
+        },
+        expect: Event::Finished,
+        wholes: 0,
+        shut: &row(B, BLUE),
+        end: &[&row(B, BLUE)[..], &row(B_ROW_1, GREEN), &row(A, RED)].concat(),
+    });
+    assert_eq!(meetings, 0);
 }
 
 /// Row 0 turns the texel from red to its inverse, and row 1 takes that
