@@ -570,68 +570,120 @@ const TD4_INTRO_CAMERA: CodePatch = CodePatch {
 /// stops on its last picture with the music still playing. A real PC
 /// with Windows 95 stops in the same scene of the film.
 ///
-/// The cache runs out because the player loses descriptors. When the film
-/// drops a texture, the player first gives up the texture's system memory
-/// copy; a descriptor that still has its video memory copy is kept, in
-/// state 5 on the kept list, for a texture of its size. One that is left
-/// with nothing goes through the method that releases everything a
-/// descriptor holds, and that method ends by setting state 5 too, with the
-/// descriptor on no list: the search takes only state 0 and kept ones are
-/// taken from their list, so no code takes it again. Each texture dropped
-/// this way loses one descriptor, and an hour into the film (scene 95) none
-/// is left: at the stop, 3718 of the 4096 are in state 5 on no list and
-/// hold nothing, 143 are kept and the rest are in use. The player's
-/// flushes, which evict the kept descriptors through the same release, lose
-/// them in the same way; the fix leaves them as they are (#2590).
+/// The cache runs out because the player loses descriptors. When it
+/// evicts a descriptor's texture, from a full cache, a frame's flush or
+/// a texture the film drops, it calls the method that releases
+/// everything a descriptor holds, which ends by setting state 5. A
+/// descriptor that a texture still owns is loaded again through its
+/// texture's handle, and one with a video memory copy left is kept, in
+/// state 5 on the kept list, for a texture of its size. The rest have no
+/// owner and are on no list: the search takes only state 0, so no code
+/// takes them again. An hour into the film (scene 95) none is free: at
+/// the stop, 3718 of the 4096 descriptors are lost this way, 143 are
+/// kept and the rest are in use.
 ///
-/// The fix keeps the call that releases everything, then sets the
-/// descriptor's state to 0 so the search takes it again. It replaces the
-/// player's second call to unlink the descriptor, which does nothing
-/// there: the first step already took it off its list. By then nothing
-/// points to the descriptor but the ring: the first step cleared the
-/// texture's handle to it and the descriptor's pointer back to the
-/// texture, and the release leaves no surface or texture interface. The
-/// search and the two lookups by a texture's handle are the only code
-/// that reads the ring, so the descriptor is found again only as a free
-/// one.
+/// The fix lets the search take a lost descriptor too: one in state 5
+/// with no owner, on no list, and with no surface or texture interface.
+/// It sets its state to 0, and the search goes on as for a free one,
+/// whose setup fills in every field a texture uses. Nothing else points
+/// to a lost descriptor: the player clears a descriptor's owner only
+/// where it also clears the owner's handle to it, and the search and
+/// the two lookups by a texture's handle are the only code that reads
+/// the ring. The search takes a free or a lost descriptor, whichever
+/// it meets first in the ring's order.
+///
+/// The search's loop is rewritten in its own 31 bytes, with the check
+/// for a free descriptor last, which jumps on to the check for a lost
+/// one. That check takes four 14-byte stretches of padding between
+/// functions, inside the code section's virtual size, chained by short
+/// jumps.
 ///
 /// Offsets are RVAs: the program loads at 400000h. PROJECTOR.EXE of
 /// 864768 bytes, version 1997.10.29.2, SHA-256
 /// d1b584eb50cfe01b43fe41aa7a85eed09c4088fc73c6174b521a78b1cdd44a6a.
 const CYBERSWINE_TEXTURE_LEAK: CodePatch = CodePatch {
     checks: &[
-        // The drop: the first step, through the descriptor's method
-        // table, then a jump to the patched code when it left state 0.
+        // The search starts after a failed lookup by handle, with edx 0:
+        // cmp esi,edx / jne to the lookup's hit.
         Bytes {
-            at: 0x5C234,
-            bytes: &[
-                0x8B, 0x1E, 0x8B, 0xCE, 0xFF, 0x53, 0x2C, 0x8B, 0x46, 0x0C, 0x85, 0xC0, 0x74, 0x2E,
-            ],
+            at: 0x5B6B5,
+            bytes: &[0x3B, 0xF2, 0x0F, 0x85, 0xB3, 0x01, 0x00, 0x00],
         },
-        // The end of the release method of the descriptors the cache
-        // holds: state 5, then the return.
+        // What the search does with the descriptor it takes: its setup,
+        // through the descriptor's method table.
         Bytes {
-            at: 0x5A28F,
-            bytes: &[0xC7, 0x46, 0x0C, 0x05, 0x00, 0x00, 0x00, 0x5E, 0xC3],
+            at: 0x5B6DC,
+            bytes: &[
+                0x8B, 0x44, 0x24, 0x1C, 0x8B, 0x4C, 0x24, 0x18, 0x8B, 0x16, 0x50, 0x51, 0x55, 0x8B,
+                0xCE, 0xFF, 0x52, 0x18,
+            ],
         },
     ],
     irq_handler: None,
-    patches: &[(
-        // Unlink, then release everything, then the drop's return,
-        // becomes: release everything / set state 0 / nop, and the same
-        // return.
-        Bytes {
-            at: 0x5C270,
-            bytes: &[
-                0x8B, 0xCE, 0xFF, 0x53, 0x14, 0x8B, 0xCE, 0xFF, 0x53, 0x34, 0x5F, 0x5E, 0x5B, 0xC2,
-                0x04, 0x00,
+    patches: &[
+        // The search's loop: the ring at [edi+400A0h], its table at
+        // [ring], its position at [ring+4]. It becomes: mov eax,[ring+4]
+        // / inc dword [ring+4] / and eax,0FFFh / esi = table[eax] / cmp
+        // [esi+0Ch],edx / jne to the check for a lost descriptor (AC72h),
+        // falling through to the setup when the state is 0.
+        (
+            Bytes {
+                at: 0x5B6BD,
+                bytes: &[
+                    0x8B, 0x9F, 0xA0, 0x00, 0x04, 0x00, 0x8B, 0x0B, 0x8B, 0x43, 0x04, 0x8B, 0xF0,
+                    0x81, 0xE6, 0xFF, 0x0F, 0x00, 0x00, 0x40, 0x8B, 0x34, 0xB1, 0x89, 0x43, 0x04,
+                    0x39, 0x56, 0x0C, 0x75, 0xE9,
+                ],
+            },
+            &[
+                0x8B, 0x9F, 0xA0, 0x00, 0x04, 0x00, 0x8B, 0x43, 0x04, 0xFF, 0x43, 0x04, 0x25, 0xFF,
+                0x0F, 0x00, 0x00, 0x8B, 0x33, 0x8B, 0x34, 0x86, 0x39, 0x56, 0x0C, 0x0F, 0x85, 0x96,
+                0xF5, 0xFF, 0xFF,
             ],
-        },
-        &[
-            0x8B, 0xCE, 0xFF, 0x53, 0x34, 0x83, 0x66, 0x0C, 0x00, 0x90, 0x5F, 0x5E, 0x5B, 0xC2,
-            0x04, 0x00,
-        ],
-    )],
+        ),
+        // Padding: cmp dword [esi+0Ch],5 / jne to the loop (B6C3h) / jmp
+        // to AC92h.
+        (
+            Bytes {
+                at: 0x5AC72,
+                bytes: &[0x90; 14],
+            },
+            &[
+                0x83, 0x7E, 0x0C, 0x05, 0x0F, 0x85, 0x47, 0x0A, 0x00, 0x00, 0xEB, 0x14, 0x90, 0x90,
+            ],
+        ),
+        // Padding: eax = the owner (+20h) | the list (+24h) | the system
+        // memory surface (+44h) | the video memory surface (+48h) / jmp
+        // to ACB2h.
+        (
+            Bytes {
+                at: 0x5AC92,
+                bytes: &[0x90; 14],
+            },
+            &[
+                0x8B, 0x46, 0x20, 0x0B, 0x46, 0x24, 0x0B, 0x46, 0x44, 0x0B, 0x46, 0x48, 0xEB, 0x12,
+            ],
+        ),
+        // Padding: | the texture interface (+4Ch) / jne to the loop / mov
+        // [esi+0Ch],eax, state 0 / jmp to ACD2h.
+        (
+            Bytes {
+                at: 0x5ACB2,
+                bytes: &[0x90; 14],
+            },
+            &[
+                0x0B, 0x46, 0x4C, 0x0F, 0x85, 0x08, 0x0A, 0x00, 0x00, 0x89, 0x46, 0x0C, 0xEB, 0x12,
+            ],
+        ),
+        // Padding: jmp to the setup (B6DCh).
+        (
+            Bytes {
+                at: 0x5ACD2,
+                bytes: &[0x90; 5],
+            },
+            &[0xE9, 0x05, 0x0A, 0x00, 0x00],
+        ),
+    ],
     data: &[],
 };
 

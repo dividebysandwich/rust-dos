@@ -747,14 +747,35 @@ fn test_drive_4_s_race_camera_stays_put_on_the_track_without_an_intro() {
     assert_eq!(td4_intro_camera(false, 12, 0), 237);
 }
 
-/// Drop a texture in Cyberswine's film player, in a program made of the
-/// `cyberswine-texture-leak` fix's pieces at their RVAs in a file of the
-/// size the fix wants, with `game_fixes` at `fixes`. The descriptor's
-/// first step leaves it with nothing (state 0), as for a texture whose
-/// video memory copy is gone, and its release method is the game's own
-/// end of it. The program ends with the descriptor's state, plus 10h if
-/// the release ran.
-fn cyberswine_texture_drop(fixes: bool) -> u8 {
+/// A texture descriptor of Cyberswine's film player, as the search for a
+/// free one sees it.
+#[derive(Clone, Copy)]
+enum Descriptor {
+    /// In use (state 2).
+    Busy,
+    /// Free (state 0).
+    Free,
+    /// State 5 on no list, with no owner and nothing held: lost.
+    Lost,
+    /// State 5 and still owned by a texture, which loads it again.
+    Owned,
+    /// State 5 on the kept list.
+    Kept,
+    /// State 5 with no owner and on no list, but with its video memory
+    /// surface.
+    Holding,
+}
+
+/// Run the search for a free texture descriptor of Cyberswine's film
+/// player, in a program made of the `cyberswine-texture-leak` fix's
+/// pieces at their RVAs in a file of the size the fix wants, with
+/// `game_fixes` at `fixes`. The cache's ring starts with `ring`, and the
+/// rest of its 4096 descriptors are in use. The descriptor the search
+/// takes goes to its setup, which ends the program with the
+/// descriptor's place in `ring` (from 1) times 16 plus the ring's
+/// position, or FFh if its state isn't 0. None if the search never ends,
+/// as the game's does when nothing is free.
+fn cyberswine_texture_search(fixes: bool, ring: &[Descriptor]) -> Option<u8> {
     use rust_dos::game_fixes::{Kind, by_name};
     let Kind::Win32 {
         program,
@@ -765,66 +786,85 @@ fn cyberswine_texture_drop(fixes: bool) -> u8 {
         panic!("cyberswine-texture-leak patches a Win32 program");
     };
     const TEXT: u32 = 0x1000;
-    // The data: the descriptor and a flag the release sets.
-    const BSS: u32 = 0x5D000;
-    const DESC: u64 = (BASE + BSS) as u64;
-    const RELEASED: u64 = DESC + 0x100;
-    // The descriptor's method table and its methods, in the code.
-    const TABLE: u32 = 0x2000;
-    const UNLINK: u32 = 0x2100;
-    const FIRST_STEP: u32 = 0x2110;
-    const RELEASE: u32 = 0x2120;
-    let va = |rva: u32| u64::from(BASE + rva);
+    // The descriptors' method table and the setup, in the code.
+    const METHODS: u32 = 0x2000;
+    const SETUP: u32 = 0x2100;
+    // The data: the cache (with the ring's address at +400A0h), the
+    // ring, its table, the descriptors (the first one the busy one that
+    // fills the rest of the table) and the entry's stack pointer.
+    const DATA: u32 = 0x5D000;
+    const RING: u32 = 0x41000;
+    const TABLE: u32 = 0x42000;
+    const DESCRIPTORS: u32 = 0x47000;
+    const SAVED: u32 = 0x48000;
+    let va = |rva: u32| BASE + rva;
+    let data_va = |offset: u32| BASE + DATA + offset;
 
     let mut a = CodeAssembler::new(32).unwrap();
-    let mut drop = a.create_label();
-    a.mov(dword_ptr(DESC), BASE + TABLE).unwrap();
-    // In use.
-    a.mov(dword_ptr(DESC + 0xC), 2).unwrap();
+    a.mov(dword_ptr(u64::from(data_va(SAVED))), esp).unwrap();
+    a.mov(edi, data_va(0)).unwrap();
+    a.xor(edx, edx).unwrap();
+    // The search's two arguments, which the setup gets.
     a.push(0).unwrap();
-    a.call(drop).unwrap();
-    a.mov(eax, dword_ptr(DESC + 0xC)).unwrap();
-    a.or(eax, dword_ptr(RELEASED)).unwrap();
-    a.ret().unwrap();
-    // The drop up to its first step, with the descriptor found.
-    a.set_label(&mut drop).unwrap();
-    a.push(ebx).unwrap();
-    a.push(esi).unwrap();
-    a.push(edi).unwrap();
-    a.mov(esi, DESC as u32).unwrap();
-    a.jmp(va(0x5C234)).unwrap();
-    let entry = a.assemble(va(TEXT)).unwrap();
+    a.push(0).unwrap();
+    a.jmp(u64::from(va(0x5B6BD))).unwrap();
+    let entry = a.assemble(u64::from(va(TEXT))).unwrap();
 
-    let mut methods = CodeAssembler::new(32).unwrap();
-    // Unlink: the descriptor is on no list.
-    methods.ret().unwrap();
-    methods.nops_with_size(15).unwrap();
-    // The first step leaves nothing: state 0.
-    methods.mov(dword_ptr(ecx + 0xC), 0).unwrap();
-    methods.ret().unwrap();
-    methods.nops_with_size(8).unwrap();
-    // Release everything: nothing is held, so only the method's end.
-    methods.mov(dword_ptr(RELEASED), 0x10).unwrap();
-    methods.push(esi).unwrap();
-    methods.mov(esi, ecx).unwrap();
-    methods.jmp(va(0x5A28F)).unwrap();
-    let methods = methods.assemble(va(UNLINK)).unwrap();
+    let mut s = CodeAssembler::new(32).unwrap();
+    let mut bad = s.create_label();
+    s.cmp(dword_ptr(ecx + 0xC), 0).unwrap();
+    s.jne(bad).unwrap();
+    s.mov(eax, dword_ptr(ecx + 0x54)).unwrap();
+    s.shl(eax, 4).unwrap();
+    s.add(eax, dword_ptr(u64::from(data_va(RING + 4)))).unwrap();
+    s.mov(esp, dword_ptr(u64::from(data_va(SAVED)))).unwrap();
+    s.ret().unwrap();
+    s.set_label(&mut bad).unwrap();
+    s.mov(eax, 0xFF).unwrap();
+    s.mov(esp, dword_ptr(u64::from(data_va(SAVED)))).unwrap();
+    s.ret().unwrap();
+    let setup = s.assemble(u64::from(va(SETUP))).unwrap();
 
     let mut text = vec![0u8; 0x5B300];
-    text[..entry.len()].copy_from_slice(&entry);
     let at = |rva: u32| (rva - TEXT) as usize;
-    text[at(UNLINK)..][..methods.len()].copy_from_slice(&methods);
-    assert_eq!(methods[at(FIRST_STEP) - at(UNLINK)], 0xC7);
-    assert_eq!(methods[at(RELEASE) - at(UNLINK)], 0xC7);
-    for (slot, method) in [(0x14, UNLINK), (0x2C, FIRST_STEP), (0x34, RELEASE)] {
-        text[at(TABLE) + slot..][..4].copy_from_slice(&(BASE + method).to_le_bytes());
-    }
+    text[..entry.len()].copy_from_slice(&entry);
+    text[at(SETUP)..][..setup.len()].copy_from_slice(&setup);
+    text[at(METHODS) + 0x18..][..4].copy_from_slice(&va(SETUP).to_le_bytes());
     let pieces = code
         .checks
         .iter()
         .chain(code.patches.iter().map(|(old, _)| old));
     for b in pieces {
         text[b.at - TEXT as usize..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+
+    let mut data = vec![0u8; SAVED as usize + 0x100];
+    let mut put = |offset: u32, value: u32| {
+        data[offset as usize..][..4].copy_from_slice(&value.to_le_bytes());
+    };
+    put(0x400A0, data_va(RING));
+    put(RING, data_va(TABLE));
+    let busy = std::iter::once(Descriptor::Busy);
+    for (id, d) in busy.chain(ring.iter().copied()).enumerate() {
+        let at = DESCRIPTORS + id as u32 * 0x60;
+        put(at, va(METHODS));
+        let (state, owner, list, surface) = match d {
+            Descriptor::Busy => (2, 0, 0, 0),
+            Descriptor::Free => (0, 0, 0, 0),
+            Descriptor::Lost => (5, 0, 0, 0),
+            Descriptor::Owned => (5, data_va(SAVED + 0x10), 0, 0),
+            Descriptor::Kept => (5, 0, data_va(SAVED + 0x20), 0),
+            Descriptor::Holding => (5, 0, 0, data_va(SAVED + 0x30)),
+        };
+        put(at + 0xC, state);
+        put(at + 0x20, owner);
+        put(at + 0x24, list);
+        put(at + 0x48, surface);
+        put(at + 0x54, id as u32);
+    }
+    for i in 0..4096 {
+        let id = if i < ring.len() { i as u32 + 1 } else { 0 };
+        put(TABLE + i as u32 * 4, data_va(DESCRIPTORS + id * 0x60));
     }
 
     let mut b = Builder::exe(BASE);
@@ -835,11 +875,10 @@ fn cyberswine_texture_drop(fixes: bool) -> u8 {
         pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
     );
     assert_eq!(code_rva, TEXT);
-    assert_eq!(b.next_rva(), BSS);
-    b.section_sized(
-        ".bss",
-        &[],
-        0x1000,
+    assert_eq!(b.next_rva(), DATA);
+    b.section(
+        ".data",
+        &data,
         pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
     );
     b.entry(code_rva);
@@ -847,24 +886,37 @@ fn cyberswine_texture_drop(fixes: bool) -> u8 {
     assert!(file.len() <= size);
     file.resize(size, 0);
 
-    let test = format!("cyberswine_texture_drop_{fixes}");
+    let test = format!("cyberswine_texture_search_{fixes}_{}", ring.len());
     let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
     cpu.bus.win32.enabled = true;
     cpu.bus.game_fixes = fixes;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable(program, None));
-    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
-    cpu.errorlevel
+    run_to_exit(&mut cpu, 100).then_some(cpu.errorlevel)
 }
 
 #[test]
-fn cyberswine_s_player_frees_a_texture_descriptor_it_drops() {
-    // The release runs either way. As the game shipped it, the
-    // descriptor it leaves is in state 5, which the player never takes
-    // again; the fix leaves it free, in state 0.
-    assert_eq!(cyberswine_texture_drop(true), 0x10);
-    assert_eq!(cyberswine_texture_drop(false), 0x15);
+fn cyberswine_s_player_takes_a_lost_texture_descriptor_again() {
+    use Descriptor::*;
+    // With nothing free the game's search never ends; the fix takes the
+    // lost descriptor, in state 0, and leaves the ring after it.
+    assert_eq!(cyberswine_texture_search(true, &[Lost]), Some(0x11));
+    assert_eq!(cyberswine_texture_search(false, &[Lost]), None);
+    // A descriptor in state 5 that a texture owns, that is kept or that
+    // holds a surface isn't lost.
+    let ring = [Owned, Kept, Holding, Lost];
+    assert_eq!(cyberswine_texture_search(true, &ring), Some(0x44));
+    assert_eq!(cyberswine_texture_search(false, &ring), None);
+}
+
+#[test]
+fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
+    use Descriptor::*;
+    assert_eq!(cyberswine_texture_search(true, &[Free, Lost]), Some(0x11));
+    assert_eq!(cyberswine_texture_search(false, &[Free, Lost]), Some(0x11));
+    assert_eq!(cyberswine_texture_search(true, &[Lost, Free]), Some(0x11));
+    assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
 }
 
 #[test]
