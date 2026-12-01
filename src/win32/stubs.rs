@@ -101,7 +101,11 @@ pub struct Api {
 pub struct Dll {
     /// Its file name, as programs import it.
     pub name: &'static str,
-    /// Where it is loaded: where Windows 95 has it.
+    /// Where it is loaded. The system DLLs sit where Windows 95 has
+    /// them, the others in free slots below them. No two images may
+    /// overlap, the forwarders' (forwarders.rs) included: the tests
+    /// `dll_images_dont_overlap` and
+    /// `forwarders_dont_overlap_the_built_in_dlls` check that.
     pub base: u32,
     pub apis: &'static [Api],
     /// Its variables, in a writable data section after the code: the C
