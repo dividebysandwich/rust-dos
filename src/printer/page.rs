@@ -98,6 +98,32 @@ impl Page {
         }
         rgb
     }
+
+    /// The page as a picture: gray if it has only black ink on it.
+    pub fn picture(&self) -> Picture {
+        let gray = self.is_gray();
+        let pixels = if gray { self.to_gray() } else { self.to_rgb() };
+        Picture { width: self.width, height: self.height, dpi: self.dpi, gray, pixels }
+    }
+}
+
+/// A printed sheet as the files take it: 8-bit gray (white 255) or RGB
+/// pixels, the top row first, at `dpi` dots an inch. The Epson printer's
+/// pages become one, and the built-in Windows' printer draws one.
+#[derive(Clone)]
+pub struct Picture {
+    pub width: usize,
+    pub height: usize,
+    pub dpi: u32,
+    pub gray: bool,
+    pub pixels: Vec<u8>,
+}
+
+impl Picture {
+    /// The sheet's size in inches.
+    pub fn inches(&self) -> (f64, f64) {
+        (self.width as f64 / self.dpi as f64, self.height as f64 / self.dpi as f64)
+    }
 }
 
 /// An amount of ink (0-31) as 0-255.

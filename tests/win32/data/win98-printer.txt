@@ -1,0 +1,208 @@
+[windows] device=HP LaserJet 4,HPPCL5MS,LPT1:
+[devices] HP LaserJet 4=HPPCL5MS,LPT1:
+[PrinterPorts] HP LaserJet 4=HPPCL5MS,LPT1:,15,45
+CreateDC(driver, device, port) ok
+CreateDC(WINSPOOL, device): ok
+CreateDC(NULL, device): ok
+GetObjectType 3
+caps 0 = 1024
+caps 1 = 516
+caps 2 = 2
+caps 3 = -13568
+caps 4 = 203
+caps 5 = 3072
+caps 6 = 268
+caps 7 = -16383
+caps 8 = 4800
+caps 9 = -19438
+caps 10 = 6324
+caps 11 = 280
+caps 12 = 1
+caps 13 = 256
+caps 14 = 1
+caps 15 = -256
+caps 16 = -1
+caps 17 = 25855
+caps 18 = 100
+caps 19 = 0
+caps 20 = 0
+caps 21 = 1024
+caps 22 = 4
+caps 23 = 512
+caps 24 = 2
+caps 25 = 8192
+caps 26 = 5152
+caps 27 = -236
+caps 28 = 767
+caps 29 = -3326
+caps 30 = 243
+caps 31 = -256
+caps 32 = 255
+caps 33 = 2048
+caps 34 = 8
+caps 35 = 256
+caps 36 = 1
+caps 37 = -25856
+caps 38 = 28315
+caps 39 = 22638
+caps 40 = 600
+caps 41 = 22530
+caps 42 = 600
+caps 43 = 20738
+caps 44 = 849
+caps 45 = -24061
+caps 46 = 1698
+caps 47 = -506
+caps 48 = 254
+caps 49 = -512
+caps 50 = 254
+caps 51 = 22528
+caps 52 = 600
+caps 53 = -22526
+caps 54 = -600
+caps 55 = -4867
+caps 56 = 2540
+caps 57 = -5111
+caps 58 = 2540
+caps 59 = 22537
+caps 60 = 600
+caps 61 = -22526
+caps 62 = -600
+caps 63 = 25853
+caps 64 = 100
+caps 65 = 25600
+caps 66 = 100
+caps 67 = 22528
+caps 68 = 600
+caps 69 = -22526
+caps 70 = -600
+caps 71 = -5891
+caps 72 = 1000
+caps 73 = -6141
+caps 74 = 1000
+caps 75 = 22531
+caps 76 = 600
+caps 77 = -22526
+caps 78 = -600
+caps 79 = -24323
+caps 80 = 1440
+caps 81 = -24571
+caps 82 = 1440
+caps 83 = 22533
+caps 84 = 600
+caps 85 = -22526
+caps 86 = -600
+caps 87 = 22781
+caps 88 = 600
+caps 89 = 22530
+caps 90 = 600
+caps 91 = 258
+caps 92 = 1
+caps 93 = 2048
+caps 94 = 264
+caps 95 = 1281
+caps 96 = -19195
+caps 97 = 181
+caps 98 = 0
+caps 99 = 1280
+caps 100 = -19195
+caps 101 = 181
+caps 102 = 0
+caps 103 = 0
+caps 104 = 0
+caps 105 = 0
+caps 106 = 0
+caps 107 = 0
+caps 108 = 0
+caps 109 = 0
+caps 110 = 5100
+caps 111 = 6600
+caps 112 = 150
+caps 113 = 150
+caps 114 = 0
+caps 115 = 0
+caps 116 = 0
+caps 117 = 0
+caps 118 = 0
+caps 119 = 0
+caps 120 = 0
+CreateIC ok TECHNOLOGY 2 HORZRES 4800
+QUERYESCSUPPORT 1: 0
+QUERYESCSUPPORT 2: 0
+QUERYESCSUPPORT 3: 1
+QUERYESCSUPPORT 4: 0
+QUERYESCSUPPORT 5: 0
+QUERYESCSUPPORT 6: 0
+QUERYESCSUPPORT 7: 0
+QUERYESCSUPPORT 8: 1
+QUERYESCSUPPORT 9: 0
+QUERYESCSUPPORT 10: 0
+QUERYESCSUPPORT 11: 0
+QUERYESCSUPPORT 12: 1
+QUERYESCSUPPORT 13: 1
+QUERYESCSUPPORT 14: 1
+QUERYESCSUPPORT 15: 0
+QUERYESCSUPPORT 16: 0
+QUERYESCSUPPORT 17: 0
+QUERYESCSUPPORT 18: 0
+QUERYESCSUPPORT 19: 1
+QUERYESCSUPPORT 20: 0
+QUERYESCSUPPORT 21: 0
+QUERYESCSUPPORT 22: 0
+QUERYESCSUPPORT 23: 0
+QUERYESCSUPPORT 24: 0
+QUERYESCSUPPORT 25: 0
+QUERYESCSUPPORT 26: 0
+QUERYESCSUPPORT 27: 0
+QUERYESCSUPPORT 28: 0
+QUERYESCSUPPORT 29: 0
+QUERYESCSUPPORT 30: 0
+QUERYESCSUPPORT 31: 0
+QUERYESCSUPPORT 32: 0
+QUERYESCSUPPORT 33: 0
+QUERYESCSUPPORT 34: 0
+QUERYESCSUPPORT 35: 0
+QUERYESCSUPPORT 36: 0
+QUERYESCSUPPORT 37: 0
+QUERYESCSUPPORT 38: 0
+QUERYESCSUPPORT 39: 0
+QUERYESCSUPPORT 40: 0
+GETPHYSPAGESIZE 1 (5100, 6600)
+GETPRINTINGOFFSET 1 (150, 150)
+GETSCALINGFACTOR 1 (0, 0)
+SETCOPYCOUNT 3: -1, out -7
+NEWFRAME with no document -1
+SetAbortProc 1
+StartPage with no document -1
+EndPage with no document -1
+EndDoc with no document -1
+AbortDoc with no document -1
+StartDoc > 0
+StartDoc again -1
+StartPage 1
+EndPage 391 (abort proc called 1 times)
+EndPage again -1
+StartPage 1
+StartPage again -1
+EndPage 48
+EndDoc 1 (abort proc called 6 times)
+StartDoc > 0
+StartPage 1
+AbortDoc 1
+EndPage after AbortDoc -1
+EndDoc after AbortDoc -1
+STARTDOC <= 0
+NEXTBAND 0: -1 (0, 0, 0, 0)
+bands 0
+NEXTBAND after the empty band -1 (0, 0, 0, 0)
+NEWFRAME -1
+ENDDOC -1
+abort proc called 7 times in all
+DeleteDC 1
+screen: StartDoc -1
+screen: StartPage -1
+screen: EndPage -1
+screen: EndDoc -1
+screen: QUERYESCSUPPORT NEXTBAND 0
+screen: TECHNOLOGY 1
+done
