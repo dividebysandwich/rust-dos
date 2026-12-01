@@ -198,6 +198,14 @@ class Run(Tools):
     def test_locks_on_at_the_end_stop_the_run(self):
         self.incomplete("is on at the end", locks_at_end=0x20)
 
+    def test_a_plan_can_press_each_lock_an_even_number_of_times(self):
+        # Opened and closed again, as a game's inventory is.
+        caps = {"type": "key", "key": "capslock"}
+        self.plan["stops"][0]["input"] = [caps, {"type": "wait", "ms": 100}, caps]
+        self.plan["stops"][1]["input"].append({"type": "key", "key": "NumLock"})
+        self.plan["stops"][1]["input"].append({"type": "key", "key": "numlock"})
+        self.complete()
+
     def test_a_run_needs_the_startup_pause(self):
         def started(server, plan, *rest):
             with mock.patch.object(server, "wait", return_value={"reason": "request"}):
@@ -1054,7 +1062,15 @@ class Run(Tools):
             (stops({"ms": 5, "shot": "../a"}), "isn't a new name"),
             (stops({"ms": 5, "shot": "a"}, {"ms": 6, "shot": "a"}), "isn't a new name"),
             (stops({"ms": 5, "input": [{}]}), "the last stop has input"),
-            (stops({"ms": 5, "input": key}, {"ms": 6}), "can't press Caps Lock"),
+            (stops({"ms": 5, "input": key}, {"ms": 6}), "presses capslock an odd number"),
+            (
+                stops({"ms": 5, "input": key + [{**key[0], "action": "down"}]}, {"ms": 6}),
+                "only as a plain key event",
+            ),
+            (
+                stops({"ms": 5, "input": key + [{**key[0], "mods": ["shift"]}]}, {"ms": 6}),
+                "only as a plain key event",
+            ),
             (stops({"ms": 5, "input": code}, {"ms": 6}), "can't use scancode"),
             (stops({"ms": 5, "input": {}}, {"ms": 6}), "isn't a list of events"),
             (stops(5), "a stop isn't an object"),
