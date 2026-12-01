@@ -665,10 +665,6 @@ static APIS: &[Api] = &[
     stdcall("GlobalFindAtomA", 489, 1, atom::global_find_atom),
     stdcall("GlobalDeleteAtom", 488, 1, atom::global_delete_atom),
     stdcall("GlobalGetAtomNameA", 494, 3, atom::global_get_atom_name),
-    stdcall("AddAtomA", 50, 1, atom::add_atom),
-    stdcall("FindAtomA", 278, 1, atom::find_atom),
-    stdcall("DeleteAtom", 213, 1, atom::delete_atom),
-    stdcall("GetAtomNameA", 313, 3, atom::get_atom_name),
     // Flat thunks (src/win16/flat.rs): where a Win32 process's task in
     // the Win16 process waits for its calls, and the functions the thunk
     // compiler's code calls.
@@ -873,6 +869,11 @@ static APIS: &[Api] = &[
     // imports.
     stdcall("K32Thk1632Prolog", 547, 0, crate::win16::flat::k32_thk1632),
     stdcall("K32Thk1632Epilog", 546, 0, crate::win16::flat::k32_thk1632),
+    // The local atom table, which QuickTime 2.1's QTOLE32.DLL uses.
+    stdcall("AddAtomA", 50, 1, atom::add_atom),
+    stdcall("FindAtomA", 278, 1, atom::find_atom),
+    stdcall("DeleteAtom", 213, 1, atom::delete_atom),
+    stdcall("GetAtomNameA", 313, 3, atom::get_atom_name),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

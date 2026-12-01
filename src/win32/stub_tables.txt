@@ -5407,6 +5407,20 @@ D3DRM_EnumerateObjects
 D3DRM_Load
 D3DRM_Tick
 
+DLL OLESVR32.DLL
+WEP
+OleRegisterServer
+OleRevokeServer
+OleBlockServer
+OleUnblockServer
+OleRegisterServerDoc
+OleRevokeServerDoc
+OleRenameServerDoc
+OleRevertServerDoc
+OleSavedServerDoc
+OleRevokeObject
+OleQueryServerVersion
+
 MODULE KERNEL
 CallReturn16
 Thunk16

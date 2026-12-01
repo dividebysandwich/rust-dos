@@ -382,6 +382,9 @@ which image each protection needs and how to make it.
   their functions only OleTranslateColor, DllCanUnloadNow,
   DllRegisterServer and DllUnregisterServer are written. Calling another
   ends the program with a message naming it.
+- **OLE 1 servers.** OLESVR32.DLL registers a program's servers and
+  documents, blocks and unblocks them, and revokes them, but no client
+  can reach them yet (#2430). OleRevokeObject isn't written.
 - **SETUPX's device installer.** The 16-bit SETUPX.DLL carries out an
   INF file's install section for the IExpress packages of Internet
   Explorer's time, such as the Windows Media Audio runtime: its files,

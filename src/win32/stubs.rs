@@ -202,6 +202,7 @@ pub static DLLS: &[&Dll] = &[
     &super::dpnet::DLL,
     &super::rpcrt4::DLL,
     &super::d3drm::DLL,
+    &super::olesvr32::DLL,
 ];
 
 /// Bytes each function's stub takes.

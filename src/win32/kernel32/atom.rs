@@ -46,7 +46,7 @@ impl Table {
 
 /// The save-state version from which a process keeps its local atoms
 /// (`Process::atoms`).
-pub const LOCAL_SAVED: u16 = 128;
+pub const LOCAL_SAVED: u16 = 129;
 
 /// Which table a function uses: the global one, or the running
 /// process's local one.

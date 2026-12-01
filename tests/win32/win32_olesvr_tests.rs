@@ -142,7 +142,7 @@ fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>)
     // the server's at 0, the document's at 20h. The program starts after
     // them.
     let mut callbacks = Vec::new();
-    for letter in [b'S', b'D'] {
+    for &letter in b"SD" {
         let mut a = CodeAssembler::new(32).unwrap();
         a.mov(eax, l.mem(COUNT)).unwrap();
         a.mov(byte_ptr(eax + l.at(LOG)), letter as u32).unwrap();
