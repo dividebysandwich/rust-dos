@@ -808,9 +808,9 @@ fn cyberswine_texture_search(fixes: bool, ring: &[Descriptor]) -> Option<u8> {
     a.mov(dword_ptr(u64::from(data_va(SAVED))), esp).unwrap();
     a.mov(edi, data_va(0)).unwrap();
     a.xor(edx, edx).unwrap();
-    // The search's two arguments, which the setup gets.
-    a.push(0).unwrap();
-    a.push(0).unwrap();
+    // The search's frame: the setup takes two of its arguments, from
+    // above the entry's return address.
+    a.sub(esp, 0x40).unwrap();
     a.jmp(u64::from(va(0x5B6BD))).unwrap();
     let entry = a.assemble(u64::from(va(TEXT))).unwrap();
 
