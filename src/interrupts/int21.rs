@@ -365,7 +365,12 @@ fn generic_block_ioctl(cpu: &mut Cpu) {
             cpu.bus.guest_write_32(block + 0x02, serial);
             let label = cpu.bus.disk.volume_label(drive).unwrap_or_default();
             let label = if label.is_empty() { "NO NAME".to_string() } else { label };
-            let padded = label.bytes().chain(std::iter::repeat(b' ')).take(11);
+            // One byte per char: a label read off a disk or set by
+            // SetVolumeLabelA can hold bytes above 7Fh.
+            let padded = crate::dosstr::to_bytes(&label)
+                .into_iter()
+                .chain(std::iter::repeat(b' '))
+                .take(11);
             let bytes: Vec<u8> = padded.chain(layout.fs_type().iter().copied()).collect();
             cpu.bus.guest_write_bytes(block + 0x06, &bytes);
         }

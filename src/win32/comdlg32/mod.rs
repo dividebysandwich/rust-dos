@@ -3,15 +3,17 @@
 //! dialog, or Windows 3.1's when a program with a hook or a template
 //! doesn't ask for the Explorer style, and always to a Windows 3.1
 //! program, through COMMDLG (filedlg.rs, explorer.rs, old.rs).
-//! ChooseColorA, ChooseFontA, PrintDlgA and PageSetupDlgA are cancelled,
-//! as when the user closes them, with no extended error; FindTextA and
-//! ReplaceTextA make no dialog. The Unicode functions fail with
-//! ERROR_CALL_NOT_IMPLEMENTED, as Windows 98's stubs do.
+//! PrintDlgA shows the Print and Print Setup dialogs of the built-in
+//! printer (printdlg.rs). ChooseColorA, ChooseFontA and PageSetupDlgA
+//! are cancelled, as when the user closes them, with no extended error;
+//! FindTextA and ReplaceTextA make no dialog. The Unicode functions fail
+//! with ERROR_CALL_NOT_IMPLEMENTED, as Windows 98's stubs do.
 
 mod browser;
 mod explorer;
 pub mod filedlg;
 mod old;
+mod printdlg;
 
 use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
@@ -52,7 +54,7 @@ static APIS: &[Api] = &[
     stdcall("ChooseFontA", 103, 1, cancelled),
     stdcall("GetOpenFileNameA", 110, 1, filedlg::get_open_file_name),
     stdcall("GetSaveFileNameA", 112, 1, filedlg::get_save_file_name),
-    stdcall("PrintDlgA", 117, 1, cancelled),
+    stdcall("PrintDlgA", 117, 1, printdlg::print_dlg),
     stdcall("PageSetupDlgA", 115, 1, cancelled),
     stdcall("CommDlgExtendedError", 105, 0, comm_dlg_extended_error),
     stdcall("GetFileTitleA", 108, 3, filedlg::get_file_title),
@@ -110,6 +112,8 @@ static APIS: &[Api] = &[
     ),
     stdcall("GetOpenFileName16", 0, 1, filedlg::get_open_file_name16),
     stdcall("GetSaveFileName16", 0, 1, filedlg::get_save_file_name16),
+    stdcall("PrintDlgProc", 0, 4, printdlg::proc_),
+    stdcall("PrintDlg16", 0, 1, printdlg::print_dlg16),
 ];
 
 /// The tables of methods of the file dialog's shell objects: the
@@ -203,6 +207,7 @@ pub const CDERR_STRUCTSIZE: u32 = 0x0001;
 pub const CDERR_INITIALIZATION: u32 = 0x0002;
 pub const CDERR_FINDRESFAILURE: u32 = 0x0006;
 pub const CDERR_LOADRESFAILURE: u32 = 0x0007;
+pub const CDERR_MEMALLOCFAILURE: u32 = 0x0009;
 pub const FNERR_BUFFERTOOSMALL: u32 = 0x3003;
 
 pub fn set_extended_error(cpu: &mut Cpu, code: u32) {
@@ -214,7 +219,7 @@ fn comm_dlg_extended_error(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(state(cpu).error)
 }
 
-/// ChooseColorA, ChooseFontA, PrintDlgA, PageSetupDlgA(info): the dialog
+/// ChooseColorA, ChooseFontA, PageSetupDlgA(info): the dialog
 /// cancelled, FALSE with no extended error; without its structure,
 /// CDERR_INITIALIZATION.
 fn cancelled(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

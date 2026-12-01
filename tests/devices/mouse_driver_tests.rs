@@ -161,6 +161,10 @@ const POLL_SEG: u16 = 0x2000;
 const CALLBACK_IP: u16 = 0x0200;
 const CALLBACK_COUNT: usize = 0x20400;
 const CALLBACK_ARGS: usize = CALLBACK_COUNT + 2;
+/// INT 74h's vector while the driver has it: its IRQ handler in the ROM.
+/// The BIOS's own PS/2 handler is at F000 too, so the offset tells them
+/// apart.
+const DRIVER_IRQ_VECTOR: u32 = 0xF000_0000 | rust_dos::bios::MOUSE_IRQ as u32;
 
 fn polling_cpu() -> Box<Cpu> {
     let mut cpu = Cpu::new(PathBuf::from("."));
@@ -369,7 +373,7 @@ fn without_the_dpmi_host_protected_mode_gets_the_handler_from_irq_12() {
     cpu.bus.mouse.button_down(0);
     cpu.cr0 |= 1;
     assert!(!rust_dos::mouse::deliver_callback(&mut cpu));
-    assert_eq!(cpu.bus.read_16(0x74 * 4 + 2), 0xF000, "the driver has INT 74h");
+    assert_eq!(cpu.bus.read_32(0x74 * 4), DRIVER_IRQ_VECTOR, "the driver has INT 74h");
     assert_eq!(cpu.bus.pic.slave.imr & 0x10, 0, "IRQ 12 let through");
     assert_ne!(cpu.bus.pic.slave.irr & 0x10, 0, "IRQ 12 requested");
     cpu.cr0 &= !1;
@@ -393,6 +397,50 @@ fn without_the_dpmi_host_protected_mode_gets_the_handler_from_irq_12() {
     assert_eq!(cpu.bus.read_16(CALLBACK_ARGS), 2, "left press");
     assert!(!cpu.bus.pic.busy(12), "acknowledged");
     assert_eq!((cpu.cs(), cpu.sp()), (0x3000, 0xFF00), "back in the loop");
+}
+
+/// A program that ends after the driver took INT 74h over leaves the
+/// next ones a working driver. The shell's load masks IRQ 12 again, as
+/// at boot, so the vector goes back to the BIOS's PS/2 handler with it,
+/// and the driver takes it and lets IRQ 12 through again when it next
+/// needs it. Aliens: A Comic Book Adventure took no click on its second
+/// run: the driver kept raising IRQ 12 under the mask.
+#[test]
+fn the_next_program_gets_its_handler_called_after_one_that_used_irq_12() {
+    let mut cpu = polling_cpu();
+    cpu.bus.mouse.callback_mask = 0x0002;
+    cpu.bus.mouse.button_down(0);
+    cpu.cr0 |= 1;
+    assert!(!rust_dos::mouse::deliver_callback(&mut cpu));
+    assert_eq!(cpu.bus.read_32(0x74 * 4), DRIVER_IRQ_VECTOR, "the driver has INT 74h");
+    cpu.cr0 &= !1;
+    cpu.load_shell();
+    let ps2 = 0xF000_0000 | rust_dos::bios::PS2_HANDLER as u32;
+    assert_eq!(cpu.bus.read_32(0x74 * 4), ps2, "the BIOS has INT 74h again");
+
+    // A program in real mode gets its handler called between two of its
+    // instructions again, without IRQ 12.
+    cpu.bus.mouse.callback_cs = POLL_SEG;
+    cpu.bus.mouse.callback_ip = CALLBACK_IP;
+    cpu.bus.mouse.callback_mask = 0x0002;
+    cpu.bus.mouse.button_up(0);
+    cpu.bus.mouse.button_down(0);
+    assert!(rust_dos::mouse::deliver_callback(&mut cpu), "handler entered");
+    assert_eq!(cpu.bus.read_32(0x74 * 4), ps2, "the BIOS keeps INT 74h");
+    rust_dos::mouse::clear_callback_busy(&mut cpu.bus);
+
+    // The next program, in protected mode as the first: the driver lets
+    // IRQ 12 through again.
+    cpu.bus.mouse.callback_cs = POLL_SEG;
+    cpu.bus.mouse.callback_ip = CALLBACK_IP;
+    cpu.bus.mouse.callback_mask = 0x0002;
+    cpu.bus.mouse.button_up(0);
+    cpu.bus.mouse.button_down(0);
+    cpu.cr0 |= 1;
+    assert!(!rust_dos::mouse::deliver_callback(&mut cpu));
+    assert_eq!(cpu.bus.pic.slave.imr & 0x10, 0, "IRQ 12 let through");
+    assert_eq!(cpu.bus.pic.master.imr & 0x04, 0, "the cascade let through");
+    assert_ne!(cpu.bus.pic.slave.irr & 0x10, 0, "IRQ 12 requested");
 }
 
 /// With EMS, DOS runs in virtual-8086 mode under the built-in monitor,

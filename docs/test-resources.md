@@ -219,10 +219,13 @@ The runner works like this, once it has the cache:
   image, so a run outside deterministic mode doesn't load a state of a
   scene that has either. Each copy of a drive keeps the files'
   modification times and read-only attributes: programs can read them,
-  and `"check_files"` doesn't compare them. `"folders"` takes only plain
-  folder drives, so a writable drive mounted with `-overlay` or from a
-  disk image can't be cached this way. Where the runner can't copy or
-  check a writable drive, it plays the plan.
+  and `"check_files"` doesn't compare them. A drive mounted with
+  `-overlay` keeps its folder below as the copy, and the state keeps the
+  overlay's files beside it (`a.C.overlay`, "Overlays" in
+  llm-debugging.md): the load's `"overlays"` names a new folder of the
+  run's for it, and the cache keeps the copy with the state. A writable
+  drive mounted from a disk image can't be cached this way. Where the
+  runner can't copy or check a writable drive, it plays the plan.
 - **Loaded with the checks on:** each load uses `"check_files"`, and in
   a deterministic run `"strict_match"` too. If the load is refused, or
   its reply has `unchecked`, the runner doesn't use the state, and
