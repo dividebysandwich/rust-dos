@@ -575,12 +575,12 @@ const TD4_INTRO_CAMERA: CodePatch = CodePatch {
 /// a texture the film drops, it calls the method that releases
 /// everything a descriptor holds, which ends by setting state 5. A
 /// descriptor that a texture still owns is loaded again through its
-/// texture's handle, and one with a video memory copy left is kept, in
-/// state 5 on the kept list, for a texture of its size. The rest have no
-/// owner and are on no list: the search takes only state 0, so no code
-/// takes them again. An hour into the film (scene 95) none is free: at
-/// the stop, 3718 of the 4096 descriptors are lost this way, 143 are
-/// kept and the rest are in use.
+/// texture's handle, and one with a video memory copy left is kept, on
+/// the kept list, for a texture of its size. The rest have no owner and
+/// are on no list: the search takes only state 0, so no code takes them
+/// again. An hour into the film (scene 95) none is free: at the stop,
+/// 3718 of the 4096 descriptors are lost this way, 143 are kept and the
+/// rest are in use.
 ///
 /// The fix lets the search take a lost descriptor too: one in state 5
 /// with no owner, on no list, and with no surface or texture interface.
