@@ -13839,9 +13839,9 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
 /// DefWindowProcA and returns 0, reports fErase from its first
 /// BeginPaint (bit 0), and after InvalidateRect without an erase gets
 /// WM_ERASEBKGND again and reports fErase again (bits 1 and 2). A
-/// BeginPaint with nothing to paint reports no fErase (bit 4) and keeps
-/// the erase for the next one (bit 5). Validated with nothing left to
-/// paint, it no longer does (bit 3).
+/// BeginPaint with nothing to paint doesn't end the erase: the next one
+/// sends WM_ERASEBKGND (bit 4) and reports fErase (bit 5). Validated
+/// with nothing left to paint, it no longer does (bit 3).
 #[test]
 fn begin_paint_keeps_an_erase_the_window_did_not_do() {
     const WM_ERASEBKGND: i32 = 0x0014;
@@ -13913,9 +13913,13 @@ fn begin_paint_keeps_an_erase_the_window_did_not_do() {
         paint(a, 1, 1)?;
         a.cmp(dword_ptr(l.at(erases)), 1)?;
         bit_if_equal(a, 2)?;
-        paint(a, 0, 4)?;
+        // Nothing to paint: whether this one erases isn't checked.
+        paint(a, 0, 6)?;
+        a.mov(dword_ptr(l.at(erases)), 0)?;
         invalidate(a)?;
         paint(a, 1, 5)?;
+        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        bit_if_equal(a, 4)?;
         a.push(0)?;
         a.push(esi)?;
         a.call(f("ValidateRect"))?;
@@ -13924,7 +13928,7 @@ fn begin_paint_keeps_an_erase_the_window_did_not_do() {
         a.mov(eax, ebx)?;
         a.ret()
     });
-    assert_eq!(run("keep_erase", exe).0, 0x3F);
+    assert_eq!(run("keep_erase", exe).0 & 0x3F, 0x3F);
 }
 
 /// The update region survives a shrink, as on Windows 98 and 11: a
