@@ -11,11 +11,20 @@ page adds to them and replaces none of them.
 A build of main made for a comparison is kept and shared by its commit.
 Another task that compares against the same commit, with the same
 profile and features, runs that build instead of building main again.
-The build is named by its full commit hash, and keeps its build log: the
-`-v` output that AGENTS.md's checks under "Several agents on one
-machine" read. That log traces it to the checkout it came from, and
-`tools/build_origin.py` ([cargo-targets.md](cargo-targets.md)) checks
-it. A build whose log is missing, or fails those checks, isn't shared.
+It lives in a folder named `main-<full commit hash>`, in the machine's
+one directory of kept builds, outside every worktree and target
+directory. The folder holds the program, its debug symbols, `SDL3.dll`
+on Windows, and the build log: the `-v` output that AGENTS.md's checks
+under "Several agents on one machine" read.
+
+Whoever makes the build runs `tools/build_origin.py`
+([cargo-targets.md](cargo-targets.md)) on that log while the worktree
+is still there, as the script reads its manifests, and copies the
+program out of the target directory right after the build, as the log
+can't show which program on disk it made. The folder is filled under
+another name and renamed once it is whole, and nothing is written into
+it after that. A build whose log is missing, or fails those checks,
+isn't shared. Phase 0 of the `game-polish` skill shows the steps.
 
 ## Deterministic comparisons
 
