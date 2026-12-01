@@ -532,7 +532,7 @@ Doesn't reach:
 | DirectInput | Beetle Crazy Cup `urock-race` (#2273) | 2 `DirectInputCreateA`, 2 `CreateDevice`, 225 `GetDeviceState` | `[W32]` DirectInput calls | yes |
 | | Project IGI `m1-play-800` | the mouse by DirectInput, motion only | as above | yes |
 | | Rage Rally | relative mouse | as above | yes |
-| DOS mouse driver (INT 33h), the event handler from IRQ 12 | Aliens: A Comic Book Adventure `fixtures/aliens-a-comic-book-adventure/second-run.plan.json`, 100000 (#2632) | a VCPI extender's handler called through IRQ 12, the game ended and started again: the only scene that reaches the shell's load after the driver took INT 74h | `/api/status` `pic.imr` and `pic.irr`; the picture at 102 s | yes |
+| DOS mouse driver (INT 33h), the event handler from IRQ 12 | Aliens: A Comic Book Adventure `fixtures/aliens-a-comic-book-adventure/second-run.plan.json`, 100000 (#2632) | the handler called through IRQ 12 while a VCPI extender runs, the game ended and started again: the only scene that reaches the shell's load after the driver took INT 74h | `/api/status` `pic.imr` and `pic.irr`; the picture at 102 s | yes |
 | DirectPlay | Sorry!'s LAN host (#2267) | | `[W32]` `DirectPlayEnumerate`, `EnumConnections` | yes |
 | | Enemy Infestation, the choice of the IPX host, the Outbreak lobby over IPX and the TCP/IP address | IPX and TCP/IP lobbies | as above | yes |
 | | Zax's multi-player menu (DirectPlay 8, #1574); Magic & Mayhem: The Art of Magic (DPNET, #1247); Drakan's DirectPlay 6.1a package (#2157) | | as above | yes |
@@ -639,8 +639,8 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 
 | Game | Release and install | Machine | Scene | Cycles, start time |
 |---|---|---|---|---|
-| Aliens: A Comic Book Adventure (1995) | CD, installed with the first disc's INSTALL.BAT, SB16 in SETUP | DOS, the default machine, C: under an overlay | `second-run.plan.json`: the menu, QUIT, the game again, LOAD ADVENTURE at 98 s | 100000, 1995-04-11 12:34:56 |
 | Adrenix (1998) | CD, `ADRENIXD.EXE` (the Direct3D build) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB | the menu to mission 1 on Veteran; no plan yet | 150000 |
+| Aliens: A Comic Book Adventure (1995) | CD, installed with the first disc's INSTALL.BAT, SB16 in SETUP | DOS, the default machine, C: under an overlay | `second-run.plan.json`: the menu, QUIT, the game again, LOAD ADVENTURE at 98 s | 100000, 1995-04-11 12:34:56 |
 | Beetle Crazy Cup (2000) | CD, installed with its SETUP.EXE, VideoSetup 640x480x16 | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB, C: under an overlay | `urock-race.plan.json`: Escape through the intro, Game, Quick Race, the race at U-Rock from 84 s, shots to 90 s | 150000, 2000-06-01 12:00:00 |
 | Black & White (2001) | installed | ToadForce (`pr2066-toadforce.conf`) | `prologue.plan.json`: Escape through the intro, name `abc` at 90 s, the in-engine prologue from 150 s | 150000, 1999-06-01 12:00:00 |
 | Biosys (1999) | installed | built-in 98 SE, `svga_voodoo3` | the menu, the stream; no plan yet | 100000 to 200000 |
