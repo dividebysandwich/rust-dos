@@ -23,7 +23,7 @@ use gl::{GlScreen, NoGl};
 use rust_dos::bus::Bus;
 use rust_dos::config_ui::Layer;
 use rust_dos::setup_guard;
-use rust_dos::toadforce::gl::{SETUP_CRASHED, SETUP_MARK};
+use rust_dos::toadforce::{SETUP_CRASHED, SETUP_MARK};
 use rust_dos::toadforce::Renderer as Renderer3d;
 use rust_dos::voodoo::{Renderer, VoodooSettings};
 use sdl3::VideoSubsystem;

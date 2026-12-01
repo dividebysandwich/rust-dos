@@ -17,16 +17,6 @@ use crate::video::shader::Glsl;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// The file that marks a setup of the renderer (`crate::setup_guard`),
-/// in rust-dos's directory, or in the libretro core's save folder.
-pub const SETUP_MARK: &str = "toadforce-opengl-setup";
-
-/// Why OpenGL doesn't draw the ToadForce after the last run on this
-/// graphics driver crashed while it set the renderer up.
-pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the OpenGL renderer on this \
-    graphics driver last time, so the software renderer draws. A new graphics driver or a \
-    new rust-dos tries OpenGL again, as does a start with renderer=opengl";
-
 /// A context's host renderer, made the first time a card asks for one
 /// (`link`), and why there is none if it can't be made. Drop it while
 /// the context is current: the renderer's own `Drop` deletes what it
