@@ -28,7 +28,7 @@ use crate::win32::user32::{self, class, controls};
 
 pub static DLL: Dll = Dll {
     name: "RICHED32.DLL",
-    base: 0xBF4C_0000,
+    base: 0xBF4A_0000,
     apis: APIS,
     vars: &[],
     init: Some(init),
