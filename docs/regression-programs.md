@@ -470,6 +470,7 @@ Doesn't reach:
 | | Castle of the Winds 1, 100000 (#2349) | USER's DGROUP | as above | yes |
 | A task that ends while another one runs | Civilization II: Multiplayer Gold Edition, `fixtures/civilization-2-multiplayer-gold/indeo.plan.json` and `fixtures/civilization-2-multiplayer-gold/setup.plan.json`, 112500 (#2444) | the Indeo setup's first task, EXTSTUB, ends without answering a message that ISSET_SE sent to all windows and waits for | `[W16]` ISSET_SE's `USER.SendMessage(FFFF, ...)`, then "ended with exit code" for EXTSTUB's task; on a build that answers, ISSET_SE's next `USER.SendMessage(FFFF, ...)` follows | yes |
 | | SimTower demo, `fixtures/simtower-demo/setup.plan.json`, 100000 (#2444) | the setup's second task, DSHELL, ends before its first, BOOTSTRP, after USER has made windows; whether a message was waiting isn't shown | `[W16]` "ended with exit code" for DSHELL's task, before BOOTSTRP's and after `USER.CreateWindow` | yes |
+| GetWinFlags and `__WINFLAGS` | Castle of the Winds 1 (1993), `CASTLE1.EXE` to its title, `svga`, 100000, shots at 8, 12, 16 and 20 s (#2650) | calls GetWinFlags once as it starts, and imports `__WINFLAGS`, which the log doesn't show | `[W16]` `KERNEL.GetWinFlags() = ...` | yes |
 | The 16-bit GetProcAddress | Memphis Math's `INSTALL.EXE`, `fixtures/memphis-math/install-dialog.plan.json`, 20000 (#2544) | looks functions up by name; a name with `#` isn't shown | `[W16]` nine lines of `KERNEL.GetProcAddress`, each with a far pointer, and "x98 more" | yes |
 | A task's handle table (`SetHandleCount`) | Memphis Math (title, log-in, Objective Selection), `win32_depth=8`, 100000 (#2556) | its Btrieve library, `WBTRCALL.DLL`, calls `SetHandleCount(255)` three times; whether it opens more than 15 files isn't shown | `[W16]` `KERNEL.SetHandleCount(FF) = FF`, and the size at PDB+32h in a state saved after it | yes |
 | USER and GDI (16-bit) | Memphis Math, Metal Marines (palettes, #2139; regions, #2284; idle skip, #2327) | | `[W16]` log lines | yes |
@@ -504,6 +505,7 @@ Doesn't reach:
   built-in AVIFILE takes its place, and goes to AVIFIL32 without COMPOBJ
   or STORAGE (from the code, `src/win16/vfw.rs`).
 - Based selectors (SetSelectorBase): Grom doesn't call it (#2558).
+- GetWinFlags: the SimTower demo's setup doesn't call it (#2650).
 - KERNEL32's global atoms: the WinG SDK's setup talks DDE with Program
   Manager through the 16-bit atom table, which Program Manager uses for
   16-bit programs (#2591).
