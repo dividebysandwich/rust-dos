@@ -405,6 +405,24 @@ impl Table {
         }
     }
 
+    /// Posted messages with the marks `serials` (`Msg::dde`) were dropped
+    /// with their window or their thread's queue: the entries and records
+    /// of those that waited there go.
+    pub(super) fn dropped(&mut self, serials: &[u64]) {
+        for &serial in serials {
+            let waits = self
+                .entries
+                .get(&serial)
+                .is_some_and(|e| matches!(e.stage, Stage::Waiting | Stage::Peeked));
+            if waits {
+                self.remove(serial);
+            }
+            if self.executes.get(&serial).is_some_and(|x| x.waiting) {
+                self.executes.remove(&serial);
+            }
+        }
+    }
+
     /// The process `pid` ended: what it packed and didn't post, and what
     /// was posted to it, go. What it posted to others stays theirs.
     fn process_ended(&mut self, pid: u32) {
@@ -604,8 +622,8 @@ pub fn take_values(cpu: &mut Cpu, msg: u32, lp: u32) -> (u32, u32) {
 
 /// `msg` is posted to the thread `tid` of the process `reader`: it is
 /// marked with its entry or record (`Msg::dde`), and if it goes to
-/// another process, its data is copied now. Every post to one window
-/// comes here, and broadcasts and thread messages don't.
+/// another process, its data is copied now. Every post to one window or
+/// one thread comes here, and broadcasts don't.
 pub fn posting(cpu: &mut Cpu, tid: u32, reader: u32, msg: &mut Msg) {
     if !is_dde(msg.message) {
         return;
@@ -778,22 +796,9 @@ fn executed(cpu: &mut Cpu, tid: u32, i: usize, serial: u64, remove: bool) {
     }
 }
 
-/// Posted messages were dropped with their window: their entries and
-/// records go.
+/// Posted messages were dropped with their window (`Table::dropped`).
 pub fn dropped(cpu: &mut Cpu, serials: &[u64]) {
-    let t = table(cpu);
-    for &serial in serials {
-        let waits = t
-            .entries
-            .get(&serial)
-            .is_some_and(|e| matches!(e.stage, Stage::Waiting | Stage::Peeked));
-        if waits {
-            t.remove(serial);
-        }
-        if t.executes.get(&serial).is_some_and(|x| x.waiting) {
-            t.executes.remove(&serial);
-        }
-    }
+    table(cpu).dropped(serials);
 }
 
 /// The process `pid` ended (`Table::process_ended`).

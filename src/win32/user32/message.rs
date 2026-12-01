@@ -766,6 +766,12 @@ pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
         return;
     };
     let ended = queues.remove(i);
+    // The DDE messages that wait in it go with it, and so do their
+    // entries and records: PackDDElParam never takes the ID of an entry
+    // whose message waits, so they would keep theirs until the process
+    // ends.
+    let dde: Vec<u64> = ended.posted.iter().map(|m| *m.dde).collect();
+    win32.dde.lparams.dropped(&dde);
     let handled = ended.in_send.into_iter().flatten();
     for sent in handled.chain(ended.sent).filter(Sent::awaited) {
         if let Some(q) = sender_queue(win32, sent.from) {
@@ -1131,7 +1137,9 @@ pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         },
     );
     if hwnd == 0 {
-        let tid = current_tid(cpu);
+        let (tid, pid) = (current_tid(cpu), super::current_pid(cpu));
+        let mut m = m;
+        super::ddelparam::posting(cpu, tid, pid, &mut m);
         post(cpu, tid, m);
         return Some(TRUE);
     }
@@ -1178,11 +1186,12 @@ pub fn post_thread_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[tid, msg, wp, lp] = args else {
         unreachable!()
     };
-    if thread::find(&cpu.bus.win32, tid).is_none() {
+    let Some((p, _)) = thread::find(&cpu.bus.win32, tid) else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
-    }
-    let m = stamp(
+    };
+    let pid = cpu.bus.win32.processes[p].id;
+    let mut m = stamp(
         cpu,
         Msg {
             hwnd: 0,
@@ -1192,6 +1201,7 @@ pub fn post_thread_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             ..Msg::default()
         },
     );
+    super::ddelparam::posting(cpu, tid, pid, &mut m);
     post(cpu, tid, m);
     Some(TRUE)
 }
