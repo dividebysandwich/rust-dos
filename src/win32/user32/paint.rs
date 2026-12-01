@@ -1462,8 +1462,14 @@ fn write_paint_struct(cpu: &mut Cpu, hwnd: u32, hdc: u32, ps: u32) {
     let erase = user(cpu)
         .window_mut(hwnd)
         .map(|w| {
+            // An erase it reports is one the window didn't do, though an
+            // erase outside BeginPaint, as at a show, sent it: the next
+            // BeginPaint sends it again too.
             let e = w.paint & PAINT_DELAYED_ERASE != 0;
             w.paint &= !PAINT_DELAYED_ERASE;
+            if e {
+                w.paint |= PAINT_BEGIN_ERASE;
+            }
             e
         })
         .unwrap_or(false);
