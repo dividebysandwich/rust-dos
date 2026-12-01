@@ -1,0 +1,254 @@
+{
+ "cycles": 60000,
+ "start_time": "1995-11-06 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "win98se": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "icount"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "765967df2ad657c232a7dadd",
+     "label": "title",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "685dbab309eda6236d7d782f",
+     "label": "hub",
+     "timeout_ms": 30000
+    }
+   ],
+   "after": {
+    "wait": "title",
+    "ms": 1000,
+    "limit_ms": 60000
+   }
+  },
+  {
+   "after": {
+    "wait": "hub",
+    "ms": 10000,
+    "limit_ms": 150000
+   },
+   "shot": "hub"
+  },
+  {
+   "after": {
+    "wait": "hub",
+    "ms": 44000,
+    "limit_ms": 152000
+   },
+   "shot": "hub-ready",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 70,
+     "y": 55
+    },
+    {
+     "type": "wait_frame",
+     "hash": "685dbab309eda6236d7d782f",
+     "label": "pinball",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 5000,
+    "limit_ms": 154000
+   },
+   "shot": "table"
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 25000,
+    "limit_ms": 156000
+   },
+   "shot": "table-ready",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 28000,
+    "limit_ms": 158000
+   },
+   "shot": "rules",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 327
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 31000,
+    "limit_ms": 160000
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 32000,
+    "limit_ms": 162000
+   },
+   "shot": "plunger",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 1500
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 34000,
+    "limit_ms": 164000
+   },
+   "shot": "ball0"
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 34250,
+    "limit_ms": 166000
+   },
+   "shot": "ball1"
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 34500,
+    "limit_ms": 168000
+   },
+   "shot": "ball2",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 300
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 34750,
+    "limit_ms": 170000
+   },
+   "shot": "ball3"
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 35000,
+    "limit_ms": 172000
+   },
+   "shot": "ball4",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 300
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 35250,
+    "limit_ms": 174000
+   },
+   "shot": "ball5"
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 35500,
+    "limit_ms": 176000
+   },
+   "shot": "ball6",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 300
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 35750,
+    "limit_ms": 178000
+   },
+   "shot": "ball7"
+  },
+  {
+   "after": {
+    "wait": "pinball",
+    "ms": 40000,
+    "limit_ms": 180000
+   },
+   "shot": "end"
+  }
+ ]
+}
