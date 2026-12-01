@@ -762,7 +762,14 @@ curl -s "$H/api/journal?after=$S&type=paused&wait=30000"   # long poll for the n
   range). With MMX it adds `mm`, MM0 to MM7 as 16 hex digits (the low 64
   bits of physical registers 0 to 7, whatever the stack top); with SSE,
   `xmm` (each register's `bits` and its four singles, `ps`, low lane
-  first, null for a NaN or an infinity) and `mxcsr`. They are read only.
+  first, null for a NaN or an infinity) and `mxcsr`. MMX and SSE are
+  read only. `PUT /api/registers/fpu` changes the x87 FPU, in this
+  order: `control`, `status` (the whole word, with the stack top in bits
+  11 to 13, as FLDENV loads it), `tag` (11 marks a register empty, any
+  other value valid), `top`, `"pop":N`, `"push":[v,...]` (the last
+  pushed is ST(0)) and `"st":{"1":v}`. A value `v` is 20 hex digits, the
+  register's 80 bits, or a JSON number, taken as a double. The reply is
+  what `GET` gives.
 - **Memory:**
   - Read with `GET /api/memory?addr=B800:0000&len=160`. `format` picks the
     reply: `hex` (the default) is a text dump in DEBUG's layout, `json` is
@@ -815,6 +822,174 @@ curl -s "$H/api/journal?after=$S&type=paused&wait=30000"   # long poll for the n
   built-in Windows or a 32-bit DOS extender, where the `[W32]` log lines
   give linear addresses. `&bits=16` or `&bits=32` says the size instead.
 
+### Run a function outside the guest (overrides)
+
+A tool that translates a program's functions into code of its own can
+test a translation in the running program: the machine stops at the
+function's entry, the tool computes what the function does from the
+machine's state, and the emulator applies that and goes on at the return
+address. Nothing of the guest's function runs. `/api/overrides` arms
+such entries:
+
+```sh
+curl -s $J -XPOST -d '{"addr":"1A2B:0006","ret":"far","code":"B8 FD 43","name":"rand"}' $H/api/overrides
+```
+
+- **The entry** is kept as a breakpoint is (see [Addresses](#5-addresses)):
+  by physical address, or on a page of a Win32 program's own memory by
+  linear address in its address space. `code` arms it only while the
+  entry holds those bytes, for an address that overlays or the next
+  program loaded there reuse. `ret` is how the function returns: `near`
+  (RET, the default), `far` (RETF) or `none` (the answer sets CS:EIP
+  itself), and `pop` the bytes of arguments it pops (RET n). The return
+  address is as wide as the code's operand size. `GET` lists them with
+  their `hits`, `completed` and `originals`, the answers still `waiting`
+  and the `calls` back under way; `DELETE ?addr=` disarms one, `DELETE`
+  all.
+- **The stop.** At the entry, before its instruction, the machine pauses
+  with `"reason":"override"`, `"override":{"addr","name","ret","pop",
+  "depth"}` and `clock`, the clock's instruction count (see "Time"
+  below). `depth` is the number of calls back under way. A breakpoint at
+  the same entry doesn't stop the machine again: the override's stop is
+  that stop. An input script's `wait_address` for the entry catches the
+  machine as it gets there, before this stop, and the wait ends at the
+  next input point, as any does (see [Scripts that wait for the
+  machine](#scripts-that-wait-for-the-machine)): with `--deterministic`,
+  after the machine goes on. An entry capture (`/api/capture`) records
+  the entry only when the guest's code runs there: a call that runs the
+  original is recorded as the machine goes on from the stop, and one the
+  client answers isn't recorded.
+- **The answer,** `POST /api/overrides/complete`, applies the function's
+  effect as one change: `memory` (a list of `{"addr","hex"}` or
+  `{"addr","base64"}`, as `PUT /api/memory` takes them), `registers`
+  (as `PUT /api/registers`, but a segment register is loaded as MOV
+  loads it in the mode the machine is in), `fpu` (as
+  `PUT /api/registers/fpu`, so a function that returns in ST(0) pushes
+  it), then the return: the return address is popped from SS:ESP as the
+  registers left it, then `pop` bytes. `ret` and `pop` in the answer
+  override the armed ones for this call; with `"ret":"none"` the
+  registers carry `eip` (or `ip`), and `cs` for another segment, loaded
+  as a far jump. A far return is checked as RETF checks it, and a far
+  jump goes only to a code segment, not through a gate or to a task; in
+  protected mode both stay at the current privilege level. If any part
+  fails (an unmapped write, a selector that faults, a return address on
+  an unmapped page) nothing is changed and the reply is 400. The writes
+  don't trigger watchpoints, as the debugger's never do. The machine then
+  resumes, as a `complete` operation, and an override or a breakpoint at
+  the return address stops it there; `"wait":true` replies with the next
+  stop, as `step` does, and `"resume":false` leaves it paused at the
+  return address. The journal has `override_completed` with the writes,
+  the registers and `returned_to`.
+- **The original.** `{"original":true}` runs the guest's code at this
+  call: the machine resumes past the entry's override, as from a
+  breakpoint. A tool can answer some calls and not others. A plain
+  `resume`, `step` or `step_over` from the stop does the same.
+- **Calling the guest back.** A translated function calls others that
+  still run as guest code. From any stop, `POST /api/overrides/call`
+  `{"addr":"1FC3:31E4","far":true,"args":[4660,0,"43FD",3]}` loads
+  `registers` (as the answer does; not CS or the instruction pointer),
+  pushes `args` (numbers or hex strings, each as wide as the target
+  code's operand size, or `bits`) last to first, so the first is next to
+  the return address as in a C call, then the return address: CS:EIP
+  where the machine stopped (and CS before it for a far call). It runs
+  the function and stops when the machine is back at that address with
+  the stack above the return address it pushed:
+  `"reason":"call_return"`, `"call":{"id","depth"}`, ESP put back to
+  what it was before the arguments were pushed (the arguments go, as a C
+  caller drops them), and the function's registers otherwise. A near
+  call goes to an address in the code segment it is made from (an
+  offset, `CS:OFF` or `lin:`), within its limit. With 16-bit pushes an
+  argument or a return offset above FFFFh is refused. An override or a
+  breakpoint at the target stops the machine there. The request waits as
+  `step` does and answers with the first stop: the return, or a stop
+  before it.
+- **Nesting.** Overrides fire inside a call back, with `depth` one more,
+  and a call can be made from their stops, to any depth. The answer to
+  an override is taken only where it stopped, with every call back made
+  since returned (409 otherwise); a call back returns only to the stop it
+  was made from, innermost first. A function that leaves by another way
+  (longjmp, an exception) leaves its call waiting for good; a load or a
+  reboot forgets the calls and the answers waiting.
+- **Time.** While the machine waits for an answer it is paused: emulated
+  time doesn't advance, and with `--deterministic` nothing runs. The
+  answer runs none of the function's instructions, so emulated time
+  would come out behind the original's by the function's own time:
+  `"charge":N` lets N clock counts pass at the return, counted as
+  stalled rather than run (`/api/status` → `activity.clock` is the
+  clock, and the difference of two readings around the original
+  function, without interrupts inside it, is its charge). A hardware
+  interrupt is never taken in the middle of an answer: one that came due
+  during the function's time is taken at the return address, before its
+  first instruction, as one that comes due during a stop. The answer
+  doesn't change the instruction count (`icount`).
+- **Cost.** While an override is armed or a call back is under way the
+  machine runs on the interpreter with the per-instruction hook, as with
+  a breakpoint set. With none, nothing is looked at. A paused machine
+  takes requests once a frame, so each request of a handler costs about
+  a frame of wall time (about 20 ms on Windows): a function called
+  thousands of times a second is slow to run this way.
+
+A handler is a loop over the stops. This one, in Python, answers
+Microsoft C's `rand()` (seed in DS:5C38, `seed = seed * 343FDh +
+269EC3h`, the result the seed's high word with bit 15 clear) and has the
+guest's own long multiply, `__aFlmul`, do the multiply:
+
+```python
+import json, urllib.request
+
+H = "http://127.0.0.1:8086"
+
+def api(method, path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    r = urllib.request.Request(H + path, data, method=method,
+                               headers={"content-type": "application/json"})
+    with urllib.request.urlopen(r, timeout=600) as resp:
+        return json.load(resp)
+
+def seed_at(ds):
+    hex_bytes = api("GET", f"/api/memory?addr={ds}:5C38&len=4&format=json")["hex"]
+    return int.from_bytes(bytes.fromhex(hex_bytes.replace(" ", "")), "little")
+
+def answer(stop):
+    """Answer an override's stop; returns the next stop."""
+    if stop["override"]["name"] != "rand":
+        return api("POST", "/api/overrides/complete", {"original": True, "wait": True})
+    ds = stop["registers"]["ds"]
+    seed = seed_at(ds)
+    back = api("POST", "/api/overrides/call", {
+        "addr": LMUL, "far": True, "args": [seed & 0xFFFF, seed >> 16, 0x43FD, 3]})
+    while back["reason"] == "override":   # an override inside the call
+        back = answer(back)
+    product = int(back["registers"]["dx"], 16) << 16 | int(back["registers"]["ax"], 16)
+    seed = (product + 0x269EC3) & 0xFFFFFFFF
+    return api("POST", "/api/overrides/complete", {
+        "memory": [{"addr": f"{ds}:5C38", "hex": seed.to_bytes(4, "little").hex(" ")}],
+        "registers": {"ax": (seed >> 16) & 0x7FFF, "dx": seed >> 16},
+        "charge": 14,      # rand's own 14 instructions
+        "wait": True})
+
+api("POST", "/api/overrides", {"addr": RAND, "ret": "far", "code": "B8 FD 43 BA 03 00", "name": "rand"})
+op = api("POST", "/api/control/resume", {"until_ms": 60000})["op"]
+stop = api("GET", f"/api/control/wait?op={op}&timeout_ms=600000")
+while stop["reason"] == "override":
+    stop = answer(stop)
+```
+
+`RAND` and `LMUL` are the functions' addresses in the running program
+(for a DOS program, its load segment, the PSP's segment plus 10h, plus
+the segment in the file). A `while` that sees another stop (a
+breakpoint, `time`) is where the handler hands the machine back to the
+rest of the script.
+
+To check a translation, run the program with `--deterministic` and the
+same `--cycles` with and without the override to the same `until_ms`,
+and compare the memory and registers. The answer above leaves out what a
+faithful one also sets: the flags `AND AH,7Fh` leaves, BX and CX as
+`__aFlmul` leaves them, and the bytes below SP that rand's pushes and
+calls leave (stale, but a later read of uninitialised stack sees them).
+With those set, and `charge` the instructions the original runs, the
+whole state matches. Without the right `charge` the timer interrupts land
+at other points of the program and the runs drift apart.
 ### Dump the address space, or capture function entries
 
 These are for a tool that replays guest functions in another CPU
@@ -904,7 +1079,10 @@ curl -s -XDELETE $H/api/capture
   the loaded machine isn't the one the base describes.
 - A breakpoint at an entry stops the machine before the capture there is
   made, and the capture is made as the machine goes on, so a record and
-  what `GET /api/memory` reads at that stop agree.
+  what `GET /api/memory` reads at that stop agree. An override's stop
+  at an entry is the same, but a call the client answers runs none of
+  the guest's code there and isn't recorded (see
+  [overrides](#run-a-function-outside-the-guest-overrides)).
 
 `captures.bin` starts with `RDCAPT01`, the version (1) and the size of a
 record's registers (392), as 32-bit numbers. Then come the records,
@@ -1131,8 +1309,8 @@ A strict-match save or load guarantees:
   Mount or unmount the drives, then load again.
 
 - **A fresh debugger.** A load that goes through clears the breakpoints,
-  watchpoints and `break_on` stops, the target of a step-over or of
-  `resume {"until":...}`, and queued input, and drops a `resume`'s
+  watchpoints, overrides and `break_on` stops, the target of a step-over
+  or of `resume {"until":...}`, and queued input, and drops a `resume`'s
   `until_ms` and `until_wait` in deterministic mode. The operations under
   way (a `run` waiting for its program, queued input) are cancelled, and
   requests still waiting on any of it (`/api/control/wait`, input sent
@@ -1158,6 +1336,7 @@ A strict-match save or load guarantees:
     "debugger_reset": {
       "breakpoints": 1,
       "watchpoints": 0,
+      "overrides": 0,
       "break_on": [],
       "run_to": false,
       "step": false,
@@ -1373,14 +1552,14 @@ record of the files, `folders` after a load that took some, and
   differs.
 - `unchecked`: a sentence for each writable drive whose files a
   `check_files` load couldn't compare, as the state doesn't record them.
-- `debugger_reset`: `breakpoints`, `watchpoints`, `input` (queued input
-  events) and `held_keys` count what was cleared; `break_on` lists the stops
-  that were on (`exceptions`, `mode_switch`, `program_start`,
-  `program_exit`); `run_to` (a step-over's or `resume until` target),
-  `until_ms`, `until_wait` and `step` are true if one was set; `pause_waits`
-  counts `/api/control/wait` requests answered with 409. `step` and `run`
-  are always false, as a strict-match load is refused while either is
-  pending.
+- `debugger_reset`: `breakpoints`, `watchpoints`, `overrides`, `input`
+  (queued input events) and `held_keys` count what was cleared;
+  `break_on` lists the stops that were on (`exceptions`, `mode_switch`,
+  `program_start`, `program_exit`); `run_to` (a step-over's or `resume
+  until` target), `until_ms`, `until_wait` and `step` are true if one was
+  set; `pause_waits` counts `/api/control/wait` requests answered with
+  409. `step` and `run` are always false, as a strict-match load is
+  refused while either is pending.
 
 Errors:
 

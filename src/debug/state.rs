@@ -73,6 +73,9 @@ impl DebugHub {
                     fields["overlays"] = overlays.clone();
                 }
                 self.record(cpu, Kind::StateLoaded, fields);
+                // The overrides waiting and the calls back made belong to
+                // the machine before.
+                self.overrides.forget_frames();
                 // The loaded machine's processes, before a stop lists
                 // what is kept.
                 self.drop_ended_spots(cpu);
@@ -134,6 +137,7 @@ impl DebugHub {
         let cleared = json!({
             "breakpoints": std::mem::take(&mut self.breakpoints).len(),
             "watchpoints": std::mem::take(&mut self.watchpoints).len(),
+            "overrides": self.overrides.clear(),
             "break_on": break_on,
             "run_to": self.temp_breakpoint.take().is_some(),
             "step": self.step_budget.take().is_some(),

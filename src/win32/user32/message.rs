@@ -18,6 +18,7 @@ use super::{
     current_tid, read_words, set_error, string_at, user, write_words,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::object::{self, Kind};
 use crate::win32::task::{self, Next, Task};
 use crate::win32::thread::{self, Wait};
@@ -189,6 +190,9 @@ pub struct Msg {
     pub time: u32,
     pub x: i32,
     pub y: i32,
+    /// Not the program's: a DDE message's entry or record of the
+    /// system's lParams, or how it was posted (ddelparam.rs).
+    pub dde: Since<{ super::ddelparam::LPARAMS_SAVED }, u64>,
 }
 
 impl Msg {
@@ -219,6 +223,7 @@ impl Msg {
             time: w[4],
             x: w[5] as i32,
             y: w[6] as i32,
+            ..Msg::default()
         }
     }
 }
@@ -761,6 +766,12 @@ pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
         return;
     };
     let ended = queues.remove(i);
+    // The DDE messages that wait in it go with it, and so do their
+    // entries and records: PackDDElParam never takes the ID of an entry
+    // whose message waits, so they would keep theirs until the process
+    // ends.
+    let dde: Vec<u64> = ended.posted.iter().map(|m| *m.dde).collect();
+    win32.dde.lparams.dropped(&dde);
     let handled = ended.in_send.into_iter().flatten();
     for sent in handled.chain(ended.sent).filter(Sent::awaited) {
         if let Some(q) = sender_queue(win32, sent.from) {
@@ -1126,7 +1137,9 @@ pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         },
     );
     if hwnd == 0 {
-        let tid = current_tid(cpu);
+        let (tid, pid) = (current_tid(cpu), super::current_pid(cpu));
+        let mut m = m;
+        super::ddelparam::posting(cpu, tid, pid, &mut m);
         post(cpu, tid, m);
         return Some(TRUE);
     }
@@ -1161,7 +1174,9 @@ pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if super::progman::is_server(w, progman) {
         return super::progman::posted(cpu, hwnd, msg, wp, lp);
     }
-    let tid = w.tid;
+    let (tid, pid) = (w.tid, w.pid);
+    let mut m = m;
+    super::ddelparam::posting(cpu, tid, pid, &mut m);
     post(cpu, tid, m);
     Some(TRUE)
 }
@@ -1171,11 +1186,12 @@ pub fn post_thread_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[tid, msg, wp, lp] = args else {
         unreachable!()
     };
-    if thread::find(&cpu.bus.win32, tid).is_none() {
+    let Some((p, _)) = thread::find(&cpu.bus.win32, tid) else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
-    }
-    let m = stamp(
+    };
+    let pid = cpu.bus.win32.processes[p].id;
+    let mut m = stamp(
         cpu,
         Msg {
             hwnd: 0,
@@ -1185,6 +1201,7 @@ pub fn post_thread_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             ..Msg::default()
         },
     );
+    super::ddelparam::posting(cpu, tid, pid, &mut m);
     post(cpu, tid, m);
     Some(TRUE)
 }
@@ -1387,7 +1404,10 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
     // Posted messages.
     let q = state.queue(tid)?;
     if let Some(i) = q.posted.iter().position(|m| f.wants(state, m)) {
-        let q = state.queue_mut(tid);
+        if super::ddelparam::is_dde(q.posted[i].message) {
+            super::ddelparam::taken(cpu, tid, i, remove);
+        }
+        let q = user(cpu).queue_mut(tid);
         let m = if remove {
             q.posted.remove(i).unwrap()
         } else {
@@ -1463,6 +1483,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         time: (now / 1000) as u32,
         x,
         y,
+        ..Msg::default()
     };
     Some((m, false))
 }
@@ -2262,10 +2283,13 @@ fn kill(cpu: &mut Cpu, hwnd: u32, id: u32, system: bool) -> Option<u32> {
 pub fn kill_window_timers(cpu: &mut Cpu, hwnd: u32) {
     let state = user(cpu);
     state.timers.retain(|t| t.hwnd != hwnd);
+    let mut dde = Vec::new();
     for q in state.queues.iter_mut() {
+        dde.extend(q.posted.iter().filter(|m| m.hwnd == hwnd).map(|m| *m.dde));
         q.posted.retain(|m| m.hwnd != hwnd);
         q.input.retain(|m| m.hwnd != hwnd);
     }
+    super::ddelparam::dropped(cpu, &dde);
 }
 
 crate::state_fields!(Msg {
@@ -2275,7 +2299,8 @@ crate::state_fields!(Msg {
     lparam,
     time,
     x,
-    y
+    y,
+    dde
 });
 crate::state_fields!(Sent {
     id,
