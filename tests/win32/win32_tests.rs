@@ -14013,6 +14013,106 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
     run(test, exe).0
 }
 
+/// An erase BeginPaint asked for and the window didn't do stays asked
+/// for, as Diablo's STORM.DLL needs: its menus' controls draw only when
+/// fErase is set, which it gets by taking the class brush away for
+/// BeginPaint, and their animations invalidate without an erase. A
+/// window of a class without a brush, whose WM_ERASEBKGND goes to
+/// DefWindowProcA and returns 0, reports fErase from its first
+/// BeginPaint (bit 0), and after InvalidateRect without an erase gets
+/// WM_ERASEBKGND again and reports fErase again (bits 1 and 2). A
+/// BeginPaint with nothing to paint doesn't end the erase: the next one
+/// sends WM_ERASEBKGND (bit 4) and reports fErase (bit 5). Validated
+/// with nothing left to paint, it no longer does (bit 3).
+#[test]
+fn begin_paint_keeps_an_erase_the_window_did_not_do() {
+    const WM_ERASEBKGND: i32 = 0x0014;
+    let names: &[&str] = &[
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "BeginPaint",
+        "EndPaint",
+        "InvalidateRect",
+        "ValidateRect",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", names)];
+    let mut d = Data::default();
+    let name = d.text("KeepErase");
+    let erases = d.add(&[0; 4]);
+    let ps = d.add(&[0; 64]);
+    let mut wndclass = [0; 40];
+    wndclass[16..20].copy_from_slice(&BASE.to_le_bytes());
+    let class = d.add(&wndclass);
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The window procedure: counts WM_ERASEBKGND, which
+        // DefWindowProcA answers with 0 for a class without a brush.
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_ERASEBKGND)?;
+        a.jne(other)?;
+        a.inc(dword_ptr(l.at(erases)))?;
+        a.set_label(&mut other)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(class + 4)), eax)?;
+        a.mov(dword_ptr(l.at(class + 36)), l.at(name) as i32)?;
+        a.push(l.at(class) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        for value in [0, BASE as i32, 0, 0, 100, 100, 0, 0, POPUP] {
+            a.push(value)?;
+        }
+        a.push(l.at(name) as i32)?;
+        a.push(l.at(name) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        // BeginPaint and EndPaint; bit `bit` if fErase is `erase`.
+        let paint = |a: &mut CodeAssembler, erase: i32, bit: u32| -> Result<(), IcedError> {
+            a.mov(dword_ptr(l.at(ps + 4)), 0x7F)?;
+            a.push(l.at(ps) as i32)?;
+            a.push(esi)?;
+            a.call(f("BeginPaint"))?;
+            a.push(l.at(ps) as i32)?;
+            a.push(esi)?;
+            a.call(f("EndPaint"))?;
+            a.cmp(dword_ptr(l.at(ps + 4)), erase)?;
+            bit_if_equal(a, bit)
+        };
+        let invalidate = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(0)?;
+            a.push(0)?;
+            a.push(esi)?;
+            a.call(f("InvalidateRect"))
+        };
+        paint(a, 1, 0)?;
+        a.mov(dword_ptr(l.at(erases)), 0)?;
+        invalidate(a)?;
+        paint(a, 1, 1)?;
+        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        bit_if_equal(a, 2)?;
+        // Nothing to paint: whether this one erases isn't checked.
+        paint(a, 0, 6)?;
+        a.mov(dword_ptr(l.at(erases)), 0)?;
+        invalidate(a)?;
+        paint(a, 1, 5)?;
+        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        bit_if_equal(a, 4)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("ValidateRect"))?;
+        invalidate(a)?;
+        paint(a, 0, 3)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(run("keep_erase", exe).0 & 0x3F, 0x3F);
+}
+
 /// A window beneath a WS_EX_TRANSPARENT window draws there, so a window
 /// that shows, moves or goes down under a transparent one leaves the
 /// transparent one to paint again over it, which Windows paints after
@@ -19277,6 +19377,81 @@ fn get_volume_information_names_the_file_system() {
     let (code, text) = run("volume_information", exe);
     assert_eq!(code, 7, "{:?}", text);
     assert_eq!(text, "FAT");
+}
+
+/// GetVolumeInformationA's file system flags, which Storm's CD check in
+/// Diablo hashes: Windows 98's CDFS gives FS_UNICODE_STORED_ON_DISK (4)
+/// only for a disc with a Joliet tree, so a disc image with only ISO
+/// 9660 names in D: has no flags; a folder mounted as a CD in E:, whose
+/// long names are the host's, and C:, a host folder, keep theirs. Bit 0
+/// of the exit code: D:'s flags are 0; bit 1: its file system is
+/// "CDFS"; bit 2: E:'s flags are 4; bit 3: C:'s are 6.
+#[test]
+fn a_cd_without_joliet_names_has_no_unicode_flag() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVolumeInformationA"])];
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0, b"C:\\\0");
+    put(&mut data, 4, b"D:\\\0");
+    put(&mut data, 8, b"E:\\\0");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        // The flags of `root` into 0x34, its file system's name into the
+        // 16 bytes at 0x40; bit `bit` if the call worked and the flags
+        // are `want`.
+        let flags = |a: &mut CodeAssembler,
+                     root: u32,
+                     want: i32,
+                     bit: u32|
+         -> Result<(), IcedError> {
+            a.mov(dword_ptr(l.at(0x34)), 0x7F)?;
+            let (out, name) = (l.at(0x34) as i32, l.at(0x40) as i32);
+            push_args(a, &[l.at(root) as i32, 0, 0, 0, 0, out, name, 16])?;
+            a.call(l.import(0))?;
+            a.mov(esi, eax)?;
+            a.cmp(dword_ptr(l.at(0x34)), want)?;
+            a.sete(al)?;
+            a.cmp(esi, 0)?;
+            a.setne(cl)?;
+            a.and(al, cl)?;
+            a.cmp(al, 1)?;
+            bit_if_equal(a, bit)
+        };
+        a.xor(ebx, ebx)?;
+        flags(a, 4, 0, 0)?;
+        // "CDFS" and its NUL.
+        a.cmp(dword_ptr(l.at(0x40)), 0x5346_4443)?;
+        a.sete(al)?;
+        a.cmp(byte_ptr(l.at(0x44)), 0)?;
+        a.sete(cl)?;
+        a.and(al, cl)?;
+        a.cmp(al, 1)?;
+        bit_if_equal(a, 1)?;
+        flags(a, 8, 4, 2)?;
+        flags(a, 0, 6, 3)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let dir = cdimage::scratch("cd_flags_image");
+    let image = cdimage::iso("TESTDISC", &[cdimage::file("HELLO.TXT", b"hello")]);
+    fs::write(dir.join("GAME.BIN"), cdimage::mode1_2352(&image)).unwrap();
+    let cue = dir.join("GAME.CUE");
+    let sheet = "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n";
+    fs::write(&cue, sheet).unwrap();
+    let folder = cdimage::scratch("cd_flags_folder");
+    fs::write(folder.join("A LONG NAME.TXT"), b"hello").unwrap();
+    let mut cpu = Cpu::new(scratch("cd_flags", &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    let options = rust_dos::disk::MountOptions::default();
+    cpu.bus.mount_drive(3, &cue, options, false).unwrap();
+    let cd = rust_dos::disk::MountOptions {
+        kind: rust_dos::disk::DriveKind::CdRom,
+        ..Default::default()
+    };
+    cpu.bus.mount_drive(4, &folder, cd, false).unwrap();
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0xF, "{:?}", printed(&cpu));
 }
 
 /// SetVolumeLabelA, as Diablo's installer checks with it that a drive has
