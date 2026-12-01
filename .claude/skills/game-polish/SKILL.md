@@ -340,17 +340,25 @@ paragraphs after this list say. For each one:
    Run it without `--release`, unless the test, its docs or its CI job
    use it.
 
+   Never wait for CI: a run waits in GitHub's queue and takes long,
+   and a red run is cheaper to fix after it reports than the work held
+   up while it runs. Go on with the next step, and fix what a run shows
+   when it shows it.
+
    To show that the new test fails without the fix (step 3), commit the
    test on its own, on top of the unfixed code, and open the draft with
    that commit (step 5). The test has to build without the fix: if
    CI's job stops on a compile error instead of the test's failure,
-   that isn't the evidence. Wait until the job that runs the test (a
-   Linux job, or the Conformance workflow) has failed on it, put
-   the run's link and the test's name and failure message in the pull
-   request's description, then commit and push the fix: a push cancels
-   the pull request's runs still going. If the test can't build without
-   the fix, because it calls what the fix adds, push both together and
-   say so in the pull request.
+   that isn't the evidence. Don't wait for that run: commit the fix and
+   go on with the release build and the game check. Push the fix when
+   the next step needs it on GitHub (the review, step 6). If the job
+   that runs the test (a Linux job, or the Conformance workflow) has
+   failed on the test by then, put the run's link and the test's name
+   and failure message in the pull request's description. A push
+   cancels the runs still going, so if it hadn't finished, say in the
+   pull request that the failure without the fix wasn't recorded. If
+   the test can't build without the fix, because it calls what the fix
+   adds, push both together and say so in the pull request.
 5. **Open a draft pull request.** Commit in the repository's style, push
    the branch, and open the pull request as a draft. It follows
    `.github/pull_request_template.md`, with `Fixes #<N>` under related
