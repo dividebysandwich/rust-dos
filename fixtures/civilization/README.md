@@ -74,7 +74,7 @@ Compare each override run with a plain run of the same build:
 
 ### Results
 
-Build: the release build of e8484e71, going by the commit that is built
+Build: the release build of d295a6028, going by the commit that is built
 into the program. The log saved with the build shows the workspace's
 packages compiled from one checkout, and none reused. Two plain runs gave
 the same results. The pictures show the graphics menu at 3 and 6 s, the
