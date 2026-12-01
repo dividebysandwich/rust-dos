@@ -2654,10 +2654,11 @@ STATUS / SCREEN
                                            turns started again from a late one (reanchors), and
                                            dropped_ms, the time held frames waited for that
                                            (features has "fps_cap_stats")
-                                           win32_calls: the built-in Windows's calls, those made
-                                           with file mappings and the sweeps of them after a call,
-                                           those the log's trace saw and those whose return
-                                           address it read apart from their arguments
+                                           win32_calls: the program's calls of system functions
+                                           (calls), and since the emulator started, the built-in
+                                           ones made with file mappings and the sweeps of them
+                                           after a call, those the log's trace saw and those whose
+                                           return address it read apart from their arguments
                                            (features has "win32_call_stats")
   GET  /api/underruns                      the sound device's underruns: audio_driver (what played:
                                            never measure on dummy), events (stretches of dry

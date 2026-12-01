@@ -6683,14 +6683,13 @@ fn a_read_write_mapping_writes_back_only_the_pages_it_read() {
     assert!(written == expected, "the file isn't the one expected");
 }
 
-/// A mapping is let go after the call that lets go of the last thing
-/// holding it, and the calls in between don't look for mappings to let
-/// go: the sweeps after calls run only after the close of its handle and
-/// the unmap of its view, the two calls that let something go while
-/// there were mappings. The calls made with a mapping end with the
-/// unmap, which let it go.
+/// The calls made while there is a file mapping don't look for mappings
+/// to let go unless one of them let something go: the only sweep after
+/// a call is the one after the close of the mapping's handle, which
+/// finds its view still there. UnmapViewOfFile lets the mapping go in
+/// its own sweep, so the calls made with a mapping end with the close.
 #[test]
-fn a_mapping_is_let_go_after_the_call_that_releases_it_and_no_other() {
+fn a_mapping_is_swept_after_a_call_only_when_something_went() {
     const GENERIC_READ: i32 = 0x8000_0000u32 as i32;
     const OPEN_EXISTING: i32 = 3;
     const PAGE_READONLY: i32 = 2;
@@ -6744,10 +6743,10 @@ fn a_mapping_is_let_go_after_the_call_that_releases_it_and_no_other() {
     let code = cpu.errorlevel;
     assert_eq!(code, 3, "the checks that failed: {:02b} {}", !code & 3, printed(&cpu));
     let counts = cpu.bus.win32.call_counts;
-    // CreateFileMappingA, MapViewOfFile, the polls, CloseHandle and
-    // UnmapViewOfFile.
-    assert_eq!(counts.with_mappings, POLLS + 4, "{counts:?}");
-    assert_eq!(counts.mapping_sweeps, 2, "{counts:?}");
+    // CreateFileMappingA, MapViewOfFile, the polls and CloseHandle. The
+    // counts outlive the program's end, which resets the rest.
+    assert_eq!(counts.with_mappings, POLLS + 3, "{counts:?}");
+    assert_eq!(counts.mapping_sweeps, 1, "{counts:?}");
 }
 
 /// The data file of the mapping tests that write every page: `pages`

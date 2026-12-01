@@ -645,8 +645,10 @@ impl DebugHub {
                 "p90_ms": millis(f.p90),
                 "p99_ms": millis(f.p99),
             })),
-            // The calls of the built-in Windows's functions since the
-            // emulator started, and the work on their path
+            // The calls of the system's functions, built-in or missing,
+            // since the program started or a state loaded, those an idle
+            // skip passed over included (`Win32::calls`). Then the work on
+            // the built-in functions' path since the emulator started
             // (`win32::CallCounts`): the calls made while there were file
             // mappings and the sweeps of them after a call, and the calls
             // the log's trace saw and those whose return address it read

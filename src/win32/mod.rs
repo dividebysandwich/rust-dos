@@ -547,7 +547,8 @@ pub struct Win32 {
     /// or a process ended. An object that went says so in `objects`.
     pub(crate) mappings_due: bool,
     /// Counts of the work on each call's path, for the debugger. Not kept
-    /// in a save state.
+    /// in a save state, and kept when a program ends or a state loads
+    /// (`reset`), so that they count from the emulator's start.
     pub call_counts: CallCounts,
 
     /// The current directories SetCurrentDirectoryA was given with long
@@ -628,6 +629,7 @@ impl Win32 {
             dll_files: self.dll_files.take(),
             trace: trace::Trace::new(self.trace.level()),
             trace3d: self.trace3d.take(),
+            call_counts: self.call_counts,
             ..Win32::default()
         };
     }
