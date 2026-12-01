@@ -31,7 +31,18 @@
  },
  "stops": [
   {
-   "shot": "intro",
+   "ms": 5000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "765967df2ad657c232a7dadd",
+     "label": "title",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "shot": "title",
    "input": [
     {
      "type": "key",
@@ -44,7 +55,11 @@
      "timeout_ms": 30000
     }
    ],
-   "ms": 17000
+   "after": {
+    "wait": "title",
+    "ms": 1000,
+    "limit_ms": 60000
+   }
   },
   {
    "after": {
