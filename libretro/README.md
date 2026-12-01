@@ -190,6 +190,19 @@ OpenGL renderer doesn't draw. Save states and the settings window work as
 with the software renderer; while the settings window or the performance
 overlay is open, the card's picture is the software one.
 
+## The ToadForce with OpenGL
+
+With `machine=svga_toadforce`, the frontend's OpenGL draws the
+ToadForce's triangles, as the program's window does, unless `renderer` is
+`software` (the core option **3dfx renderer** set to Software). That
+needs RetroArch's `glcore` or `gl` video driver with desktop OpenGL 3.2;
+the core asks for it when content with a ToadForce is loaded. Without it
+the card draws on the processor, which a 3D game at a high resolution
+doesn't keep up with. The picture is shown from the GPU's copy. It is
+read back into the card's memory only while the settings window, the
+performance overlay, the action wheel or a monochrome monitor needs it,
+for a save state, and when the frontend takes its OpenGL context away.
+
 ## Controls
 
 * **Keyboard**: every key of a PC keyboard. RetroArch's hotkeys take some

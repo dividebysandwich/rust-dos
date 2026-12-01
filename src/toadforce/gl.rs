@@ -39,7 +39,10 @@
 //! context it was given, while that context is current.
 
 mod shader;
+mod slot;
 mod texture;
+
+pub use slot::HostSlot;
 
 #[cfg(test)]
 mod replay;
