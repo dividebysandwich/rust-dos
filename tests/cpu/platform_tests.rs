@@ -275,6 +275,21 @@ fn a_key_on_its_way_to_the_bios_stays() {
     assert_eq!(BiosBuffer::keys(&mut cpu.bus), [0x1E61]);
 }
 
+/// A keystroke with no make code (a character typed as Alt and the keypad
+/// type it), queued while a key's make code waits, stays when a program's
+/// own handler takes that make code: the taken key's keystroke goes.
+#[test]
+fn a_keystroke_with_no_make_code_stays_when_a_key_before_it_is_taken() {
+    use rust_dos::keyboard::{key_event, queue_keystroke};
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x1C, false, true, None);
+    assert!(queue_keystroke(&mut cpu.bus, 0x0082));
+    keyboard_irq_handled(&mut cpu, |_| {});
+    key_event(&mut cpu.bus, 0x1C, false, false, None);
+    keyboard_irq_handled(&mut cpu, |_| {});
+    assert_eq!(int16_peek(&mut cpu), Some(0x0082), "Enter never reached the BIOS");
+}
+
 #[test]
 fn keyboard_acknowledges_commands() {
     let mut bus = Bus::new(PathBuf::from("."));
