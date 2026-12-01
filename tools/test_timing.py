@@ -1044,17 +1044,17 @@ class Processes(unittest.TestCase):
     def test_settle_passes_short_commands_and_a_loops_sleep(self):
         """Other agents' one-second commands, a loop's `sleep` and
         Windows' small tasks start in it, and it passes."""
-        me, claude = proc(os.getpid(), "python.exe"), proc(5, "claude.exe", start=DAY - 99)
+        me, host = proc(os.getpid(), "python.exe"), proc(5, "host.exe", start=DAY - 99)
         loop = proc(8, "bash.exe", start=DAY - 9)
 
         def look(n):
-            # A new short process every 10 looks, and claude.exe busy
+            # A new short process every 10 looks, and host.exe busy
             # at a fifth of a core.
             short = [proc(100 * i + n, name, parent=parent, start=DAY + n, cpu=0.2)
                      for i, (name, parent) in enumerate( (("sleep.exe", 8), ("git.exe", 5),
                                           ("taskhostw.exe", 700), ("Defrag.exe", 701)), 1)
                      if n % 10 == 3]
-            return ([me, dict(claude, cpu=0.05 * n), loop] + short, 0.05 * n + 0.01 * n)
+            return ([me, dict(host, cpu=0.05 * n), loop] + short, 0.05 * n + 0.01 * n)
 
         with tempfile.TemporaryDirectory() as folder:
             found, printed, looks, _ = self.settle(folder, look)
