@@ -872,6 +872,11 @@ static APIS: &[Api] = &[
     // Installers' check for a disk in a drive (Diablo's).
     stdcall("SetVolumeLabelA", 751, 2, disk::set_volume_label),
     stdcall("SetVolumeLabelW", 752, 2, not_implemented),
+    // The local atom table, which QuickTime 2.1's QTOLE32.DLL uses.
+    stdcall("AddAtomA", 50, 1, atom::add_atom),
+    stdcall("FindAtomA", 278, 1, atom::find_atom),
+    stdcall("DeleteAtom", 213, 1, atom::delete_atom),
+    stdcall("GetAtomNameA", 313, 3, atom::get_atom_name),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

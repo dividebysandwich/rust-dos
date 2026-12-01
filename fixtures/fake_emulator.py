@@ -20,6 +20,41 @@ import time
 import zlib
 
 MS = 1_000_000
+WAITS = ("wait_address", "wait_text", "wait_mode", "wait_frame", "wait_poll")
+LOCKS = {"capslock": 0x40, "numlock": 0x20}
+CODES = {0x3A: 0x40, 0x45: 0x20}
+
+
+def toggled(event):
+    """The lock bit that the event toggles (src/keyboard.rs)."""
+    key, code = str(event.get("key", "")).lower(), event.get("scancode")
+    if key in LOCKS:
+        return LOCKS[key]
+    if code in CODES and not event.get("extended"):
+        return CODES[code] if event.get("action", "press") in ("press", "down") else 0
+    return 0
+
+
+def schedule(events, now_ns, faults):
+    """When a batch's waits end and its input is delivered: from the next
+    input point, each wait takes faults["waits"][label] ms (100 unless
+    given), and one in faults["timeouts"] fails at its timeout_ms. The
+    wait_met entries, the delivery's time, and the failure (time, error)
+    or None. process_input and wait_over in src/debug/."""
+    at, met = (now_ns // (10 * MS) + 1) * 10 * MS, []
+    for number, event in enumerate(events):
+        if event.get("type") not in WAITS:
+            continue
+        label = event.get("label")
+        if label in faults.get("timeouts", ()):
+            timeout = event.get("timeout_ms", 60000)
+            error = f"wait_timeout: {event['type']} '{label}' (event {number}) not met within"
+            return met, None, ((at // MS + timeout) * MS, f"{error} {timeout} ms", label)
+        waited = faults.get("waits", {}).get(label, 100)
+        entry = {"type": "wait_met", "event": event["type"], "label": label, "waited_ms": waited}
+        at += waited * MS
+        met.append({**entry, "emu_ns": at, "icount": at // 10})
+    return met, at, None
 
 
 def chunk(kind, body):
@@ -43,6 +78,18 @@ class Fake(http.server.BaseHTTPRequestHandler):
     ns, icount, locks, reason = 750, 15, 0x60, "startup"
     breakpoints, inputs, stops, done = [], {}, 0, False
     operation, peak, exit_code = 0, 5, None
+    # The waits' entries still to come, the journal, the failed inputs
+    # {op: (time, error, label)}, and the wait of the last stop.
+    coming, journal, failures, ended = [], [], {}, None
+
+    @classmethod
+    def reach(cls, ns):
+        """Emulated time is `ns`: the entries up to it are in the journal."""
+        cls.ns = ns
+        due = sorted((e for e in cls.coming if e["emu_ns"] <= ns), key=lambda e: e["emu_ns"])
+        cls.coming = [e for e in cls.coming if e["emu_ns"] > ns]
+        for entry in due:
+            cls.journal.append({"seq": len(cls.journal) + 1, **entry})
 
     def log_message(self, *args):
         pass
@@ -73,7 +120,20 @@ class Fake(http.server.BaseHTTPRequestHandler):
             eip, base = faults.get("eip", "00001000"), faults.get("base", "00400000")
             segments = {"segments": {"cs": {"base": base}}}
             registers = {"eip": eip, "system": segments}
-            return self.answer({"paused": True, "reason": fake.reason, "registers": registers})
+            stop = {"paused": True, "reason": fake.reason, "registers": registers}
+            if fake.reason == "wait":
+                # flush_stop in src/debug/events.rs.
+                stop["wait"] = fake.ended
+            return self.answer(stop)
+        if path.startswith("/api/journal?"):
+            # journal_page in src/debug/server.rs, for after= and type=.
+            query = dict(part.split("=", 1) for part in path.split("?", 1)[1].split("&"))
+            assert query["type"] == "wait_met", path
+            after = int(query["after"])
+            entries = [e for e in fake.journal if e["seq"] > after]
+            if faults.get("journal_gone"):
+                return self.answer({"error": "the entries after it are gone"}, 410)
+            return self.answer({"next": len(fake.journal), "entries": entries})
         if path == "/api/status":
             # DebugHub::status in src/debug/status.rs.
             renderer = "OpenGL"
@@ -110,7 +170,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
             # op_json in src/debug/server.rs.
             number = int(path.rsplit("/", 1)[1])
             at = fake.inputs[number]
-            if at is None or faults.get("undelivered"):
+            failed = fake.failures.get(number)
+            if failed and failed[0] <= fake.ns:
+                return self.answer({"op": number, "state": "failed", "error": failed[1]})
+            if at is None or at > fake.ns or faults.get("undelivered"):
                 return self.answer({"op": number, "state": "pending", "end": None})
             kind = faults.get("end", "input_delivered")
             at += faults.get("delivered", 0)
@@ -149,11 +212,15 @@ class Fake(http.server.BaseHTTPRequestHandler):
         Fake.operation += 1
         if self.path == "/api/input/batch?wait=false":
             # Cmd::Input in src/debug/dispatch.rs.
-            fake.inputs[fake.operation] = None
+            events = body.get("events", ())
+            met, at, failed = schedule(events, fake.ns, faults)
+            fake.inputs[fake.operation] = at
+            fake.coming += [{**entry, "cause": fake.operation} for entry in met]
+            if failed:
+                fake.failures[fake.operation] = failed
             # Each press of a lock key toggles its bit (src/keyboard.rs).
-            for event in body.get("events", ()):
-                key = str(event.get("key", "")).lower()
-                Fake.locks ^= {"capslock": 0x40, "numlock": 0x20}.get(key, 0)
+            for event in events:
+                Fake.locks ^= toggled(event)
             held = not faults.get("not_held")
             return self.answer({"ok": True, "queued": 1, "held": held, "op": fake.operation})
         # Cmd::Resume in src/debug/dispatch.rs, which refuses a time that
@@ -161,6 +228,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
         planned = body["until_ms"] * MS
         if planned <= fake.ns:
             return self.answer({"error": "until_ms has passed"}, 400)
+        if "until_wait" in body:
+            return self.to_wait(body, planned)
         fake.stops += 1
         if faults.get("late_warning"):
             # config_warning in src/config_file.rs, for CONFIG -SET.
@@ -170,16 +239,37 @@ class Fake(http.server.BaseHTTPRequestHandler):
             fake.reason, planned = "breakpoint", planned - 5 * MS
             if not faults.get("stays"):
                 fake.breakpoints = []
-        for number, at in fake.inputs.items():
-            # process_input in src/debug/input.rs: at the next 10 ms.
-            fake.inputs[number] = at or (fake.ns // (10 * MS) + 1) * 10 * MS
-        fake.ns = planned + faults.get("late", {}).get(str(fake.stops), 0)
+        fake.reach(planned + faults.get("late", {}).get(str(fake.stops), 0))
         fake.icount = fake.ns // 10
         # pump_audio in src/audio.rs keeps the loudest until a status sets
         # it back to 0. From 0, any value a test gives is taken, so that
         # it can be one that the emulator never gives.
-        peak = faults.get("peaks", [0, 0, 0])[fake.stops - 1]
+        peaks = faults.get("peaks", [])
+        peak = peaks[fake.stops - 1] if fake.stops <= len(peaks) else 0
         fake.peak = max(fake.peak, peak) if fake.peak else peak
+        return self.answer({"ok": True, "paused": False, "op": fake.operation})
+
+    def to_wait(self, body, planned):
+        """Cmd::ResumeToWait in src/debug/dispatch.rs, and wait_ended and
+        wait_stop_due in src/debug/wait.rs."""
+        fake, faults, label = Fake, Fake.faults, body["until_wait"]
+        failed = [f for f in fake.failures.values() if f[2] == label and f[0] > fake.ns]
+        coming = [e for e in fake.coming if e["label"] == label]
+        if faults.get("not_queued") or not (failed or coming):
+            return self.answer({"error": f"until_wait: no wait labelled '{label}'"}, 400)
+        fake.stops += 1
+        late = faults.get("late", {}).get(str(fake.stops), 0)
+        ended, met = (failed[0][0], False) if failed else (coming[0]["emu_ns"], True)
+        at = (ended // MS + (body.get("after_ms", 0) if met else 0)) * MS
+        if at > planned:
+            fake.reason = "time"
+            fake.reach(planned + late)
+        else:
+            fake.reason = faults.get("wait_reason", "wait")
+            fake.ended = {"label": label, "met": met, "ended_ns": ended}
+            fake.ended["after_ms"] = body.get("after_ms", 0)
+            fake.reach(max(at, ended) + late)
+        fake.icount = fake.ns // 10
         return self.answer({"ok": True, "paused": False, "op": fake.operation})
 
     def body(self):

@@ -38,6 +38,15 @@ At every stop, a stop with only input included, it compares:
                           aren't comparable, and neither is a run that
                           has them at only some of its stops.
 
+A stop "after" a wait (run.py) is compared by its time and instruction
+count since the wait was met, and so are the times at which its input
+was sent and delivered: those are what the plan fixes, while the wait
+itself can come earlier or later in a build that changes the timing.
+The waits' own times are another group: for each wait label, the
+emulated time and instruction count at which each run met it, and the
+difference in emulated time, which is the shift between the two builds
+up to that point.
+
 It reports each of them separately. For pictures of one size it gives how
 many pixels differ, and the largest difference in one channel. For others
 it gives both sizes. Pictures and answers are samples at the stops, and
@@ -49,6 +58,8 @@ pause.
 picture's size and decoded pixels, and of its named answers. A picture's
 hash doesn't depend on how its PNG file was compressed. A run without one
 of the named values gets no table: comparing it would show a difference.
+A stop after a wait is given as LABEL+MS. A run with waits gets a second
+table, of the waits.
 
 Exit codes:
   0   identical (or the table was printed)
@@ -57,7 +68,8 @@ Exit codes:
       different inputs or stops, a picture can't be decoded, an audio
       peak is missing (see above), or a table's named value is missing
   22  something differs. It doesn't by itself mean that a change is wrong:
-      a named counter can be meant to change. Read which of the groups
+      a named counter can be meant to change, and a build that changes
+      the timing meets the waits at other times. Read which of the groups
       differs, and explain every difference.
 Anything else is a failure of Python (1) and so on.
 """
@@ -219,6 +231,21 @@ class Run:
         )
         peaks = {"audio_peak" in stop for stop in self.result["stops"]}
         need(len(peaks) < 2, f"{folder}: only some stops have an audio peak")
+        # Runs of a runner before waits have none.
+        self.waits = {wait["label"]: wait for wait in self.result.get("waits", [])}
+        for stop in self.result["stops"]:
+            if "after" in stop:
+                label = stop["after"]["wait"]
+                need(label in self.waits, f"{folder}: a stop after {label!r}, which wasn't met")
+
+    def anchor(self, number):
+        """The emulated time and count that stop `number`'s are counted
+        from: the wait's for a stop after one, else 0 (power-on)."""
+        stop = self.result["stops"][number]
+        if "after" not in stop:
+            return 0, 0
+        wait = self.waits[stop["after"]["wait"]]
+        return wait["ns"], wait["icount"]
 
     def read(self, name):
         try:
@@ -300,8 +327,14 @@ def compare(a, b, repeat, workers_differ):
         has = "audio_peak" in one
         need(has == ("audio_peak" in other), f"only one run has stop {number}'s audio peak")
         where = f"stop {number} ({one['ns']} ns)"
-        differing = [key for key in ("ns", "icount") if one[key] != other[key]]
-        found = [f"{key}: {one[key]} and {other[key]}" for key in differing]
+        since = [a.anchor(number), b.anchor(number)]
+        if "after" in one:
+            where = f"stop {number} ({where_after(one)}, {one['ns']} and {other['ns']} ns)"
+        found, said = [], " since the wait" if "after" in one else ""
+        for index, key in enumerate(("ns", "icount")):
+            mine, theirs = one[key] - since[0][index], other[key] - since[1][index]
+            if mine != theirs:
+                found.append(f"{key}{said}: {mine} and {theirs}")
         if "shot" in one:
             picture = compare_pictures(a.picture(one), b.picture(other))
             found += [f"picture: {picture}"] if picture else []
@@ -319,8 +352,9 @@ def compare(a, b, repeat, workers_differ):
         for request, path in differ:
             print(f"{where}: {request} {path}: {values[request, path]} and {others[request, path]}")
         answers += bool(differ)
-    inputs = a.result["inputs"], b.result["inputs"]
-    sent = [[(i["stop"], i["sent_ns"], i["delivered_ns"]) for i in group] for group in inputs]
+    sent = [
+        [(i["stop"], *relative(run, i)) for i in run.result["inputs"]] for run in (a, b)
+    ]
     if sent[0] != sent[1]:
         print(f"inputs (stop, sent ns, delivered ns): {sent[0]} and {sent[1]}")
     count = len(stops[0])
@@ -329,7 +363,40 @@ def compare(a, b, repeat, workers_differ):
     print(f"Named answers: {answers} of {count} stops differ.")
     if any("audio_peak" in stop for stop in stops[0]):
         print(f"Audio peaks: {peaks} of {count} stops differ.")
-    return bool(machine or answers or peaks or sent[0] != sent[1])
+    shifted = compare_waits(a, b)
+    return bool(machine or answers or peaks or sent[0] != sent[1] or shifted)
+
+
+def where_after(stop):
+    return f"{stop['after']['wait']}+{stop['after']['ms']}"
+
+
+def relative(run, entry):
+    """An input's times, from its stop's wait for a stop after one."""
+    since = run.anchor(entry["stop"])[0]
+    delivered = entry["delivered_ns"]
+    return entry["sent_ns"] - since, None if delivered is None else delivered - since
+
+
+def compare_waits(a, b):
+    """Print each wait's times in both runs. Returns how many differ."""
+    labels = list(a.waits) + [label for label in b.waits if label not in a.waits]
+    if not labels:
+        return 0
+    differ = 0
+    for label in labels:
+        one, other = a.waits.get(label), b.waits.get(label)
+        if one is None or other is None:
+            print(f"wait {label}: met only in {'the second' if one is None else 'the first'} run")
+            differ += 1
+            continue
+        shift = other["ns"] - one["ns"]
+        count = other["icount"] - one["icount"]
+        line = f"wait {label}: met at {one['ns']} and {other['ns']} ns"
+        print(f"{line}, shift {shift:+} ns ({shift / 1e6:+.3f} ms), {count:+} instructions")
+        differ += bool(shift or count)
+    print(f"Waits: {differ} of {len(labels)} met at other times.")
+    return differ
 
 
 def table(run):
@@ -344,9 +411,17 @@ def table(run):
         for request, path, value in named:
             need(value is not MISSING, f"stop {number}: {request} has no {path}")
         answers = f"`{hash_bytes(json.dumps(named, sort_keys=True).encode())}`" if named else "none"
-        planned = stop["planned_ms"] if stop["planned_ms"] is not None else "breakpoint"
+        planned = stop["planned_ms"]
+        if planned is None:
+            planned = where_after(stop) if "after" in stop else "breakpoint"
         row = f"| {planned} | {stop['ns']} | {stop['icount']} | {shown} | {answers} |"
         rows.append(row + (f" {stop['audio_peak']} |" if peaks else ""))
+    if run.waits:
+        rows += ["", "| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |"]
+        rows.append("|---|---|---|---|---|")
+        for label, wait in run.waits.items():
+            row = f"| {label} | {wait['event']} | {wait['ns']} | {wait['icount']} |"
+            rows.append(f"{row} {wait['waited_ms']} |")
     print("\n".join(rows))
 
 

@@ -853,9 +853,14 @@ impl DebugHub {
         self.flush_stop(cpu);
     }
 
-    /// Pause if emulated time reached a resume's `until_ms`. The
-    /// deterministic front end asks at every emulated millisecond.
+    /// Pause if emulated time reached a resume's `until_ms`, or the time
+    /// after the wait that its `until_wait` names. The deterministic front
+    /// end asks at every emulated millisecond.
     pub fn time_stop(&mut self, cpu: &Cpu) -> bool {
+        if self.wait_stop_due(cpu.bus.clock.now_ns()) {
+            self.enter_pause(PauseReason::Wait);
+            return true;
+        }
         if self.stop_at_ns.is_some_and(|at| cpu.bus.clock.now_ns() >= at) {
             self.stop_at_ns = None;
             self.enter_pause(PauseReason::Time);

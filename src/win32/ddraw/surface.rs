@@ -111,6 +111,13 @@ pub const MEM_VIDEO: u32 = 2;
 /// A buffer of the 3dfx device's card (`voodoo.rs`): `bits` is which.
 pub const MEM_CARD: u32 = 3;
 
+/// How much larger than its pixels a surface's block of the process heap
+/// is, and where in it the pixels start: every address and block
+/// measured on Windows 98 SE fits a block of the pixels' size and 8
+/// bytes with the pixels at `(block + 8) & !7`. How Windows works them
+/// out isn't known.
+const HEAP_EXTRA: u32 = 8;
+
 /// A DDSURFACEDESC or DDSURFACEDESC2, as its fields are.
 #[derive(Clone, Debug, Default)]
 pub struct Desc {
@@ -572,8 +579,9 @@ fn on_card(cpu: &mut Cpu, id: u32) -> bool {
 /// Give the surface `id` its pixels: video memory unless it asked for
 /// system memory or video memory is full and it didn't ask for that.
 /// The primary surface is the picture on the screen. On the 3dfx
-/// device, the card's buffer, or system memory.
-fn allocate(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
+/// device, the card's buffer, or system memory. With `in_heap`
+/// (`plain_system`), the system memory is a block of the process heap.
+fn allocate(cpu: &mut Cpu, id: u32, in_heap: bool) -> Result<(), u32> {
     let Some(s) = state(cpu).surface(id).cloned() else {
         return Err(DDERR_INVALIDOBJECT);
     };
@@ -604,6 +612,8 @@ fn allocate(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
             return Err(DDERR_WRONGMODE);
         }
         (MEM_VIDEO, 0)
+    } else if in_heap {
+        (MEM_SYSTEM, alloc_heap(cpu, size).ok_or(com::E_OUTOFMEMORY)?)
     } else if s.caps[0] & DDSCAPS_SYSTEMMEMORY != 0 {
         let bits = crate::win32::kernel32::alloc_pages(cpu, size).ok_or(com::E_OUTOFMEMORY)?;
         (MEM_SYSTEM, bits)
@@ -680,6 +690,51 @@ fn level_of_block(cpu: &mut Cpu, id: u32, s: &Surface) -> Option<u32> {
     None
 }
 
+/// Whether `desc`, a program's, asks for a plain off-screen surface in
+/// system memory and nothing more. On the one Windows 98 SE installation
+/// measured, DirectDraw has those in blocks of the process's default
+/// heap, at each size and depth measured (16x16 to 640x480, 8 to 32 bits
+/// a pixel, 24 only in a 16-bit mode); other sizes follow them here.
+/// Surfaces of other kinds, and those in system memory because video
+/// memory is full, have pages of their own: what Windows does for them
+/// wasn't measured.
+fn plain_system(desc: &Desc, format: &Format) -> bool {
+    desc.caps[0] == DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY
+        && desc.caps[1] == 0
+        && format.flags & DDPF_FOURCC == 0
+}
+
+/// A surface's `size` bytes of pixels in a block of the running
+/// process's heap, zeroed: their address, or None when there is no
+/// memory. The block has a range of the heap to itself (`Heap::adopt`),
+/// which is this DirectDraw's own choice: which range of its heap Windows
+/// 98 has a surface's block in wasn't measured. With a range of its own,
+/// every page and address of a surface goes back when it is released, as
+/// those of a surface with pages of its own do, and no page is given back
+/// in a range other blocks use. The bytes after the pixels are the
+/// heap's, as after any block.
+fn alloc_heap(cpu: &mut Cpu, size: u32) -> Option<u32> {
+    use crate::win32::heap::Heap;
+    let len = size.checked_add(HEAP_EXTRA)?;
+    let block = crate::win32::kernel32::alloc_pages(cpu, Heap::alone_len(len)?)?;
+    if !crate::win32::with_process(cpu, |p, _| p.heap.adopt(&p.memory, block, len)) {
+        crate::win32::kernel32::free_pages(cpu, block);
+        return None;
+    }
+    Some((block + HEAP_EXTRA) & !7)
+}
+
+/// Free the pixels at `bits` that a surface has in system memory: their
+/// block of the running process's heap with its range (`alloc_heap`),
+/// or the pages they have. A block starts at a multiple of 64 KB and its
+/// pixels `HEAP_EXTRA` bytes on; pixels with pages of their own start at
+/// a multiple of 64 KB.
+fn free_system(cpu: &mut Cpu, bits: u32) {
+    let block = bits.wrapping_sub(HEAP_EXTRA);
+    let in_heap = crate::win32::with_process(cpu, |p, _| p.heap.disown(block));
+    crate::win32::kernel32::free_pages(cpu, if in_heap { block } else { bits });
+}
+
 /// Let go of the surface `id`'s pixels, unless another surface has them
 /// too (DuplicateSurface's).
 fn free_memory(cpu: &mut Cpu, id: u32) {
@@ -696,7 +751,7 @@ fn free_memory(cpu: &mut Cpu, id: u32) {
         > 1;
     if !shared && s.owns_bits {
         match s.memory {
-            MEM_SYSTEM if s.bits != 0 => crate::win32::kernel32::free_pages(cpu, s.bits),
+            MEM_SYSTEM if s.bits != 0 => free_system(cpu, s.bits),
             MEM_VIDEO => display::free(cpu, s.bits),
             _ => {}
         }
@@ -1068,7 +1123,7 @@ pub fn create_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_NOCOOPERATIVELEVELSET);
     }
     let desc = Desc::read(cpu, desc_at, size);
-    let ids = hr!(make(cpu, dd, version, level, &desc));
+    let ids = hr!(make_for(cpu, dd, version, level, &desc, true));
     let root = ids[0];
     let surface_version = match version {
         1 | 2 => 1,
@@ -1089,13 +1144,30 @@ pub fn create_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Make the surfaces `desc` describes for the DirectDraw object `dd`:
-/// their ids, the root first.
+/// their ids, the root first. They aren't ones a program asked
+/// CreateSurface for, and none has its pixels in the process heap.
 pub fn make(
     cpu: &mut Cpu,
     dd: u32,
     version: u32,
     level: u32,
     desc: &Desc,
+) -> Result<Vec<u32>, u32> {
+    make_for(cpu, dd, version, level, desc, false)
+}
+
+/// `make`, for CreateSurface with `program`: the pixels of a plain
+/// system memory surface (`plain_system`) are then in the process heap,
+/// except on the 3dfx device. The surfaces' own caps can't tell: those
+/// put in system memory because video memory is full, and Direct3D 8's
+/// image surfaces, have the same ones.
+fn make_for(
+    cpu: &mut Cpu,
+    dd: u32,
+    version: u32,
+    level: u32,
+    desc: &Desc,
+    program: bool,
 ) -> Result<Vec<u32>, u32> {
     // DirectDraw on Windows 98 SE reads ddsCaps whether dwFlags has
     // DDSD_CAPS or not: a description with no flags and
@@ -1408,6 +1480,7 @@ pub fn make(
     // ask for it.
     let wants_video = caps[0] & DDSCAPS_VIDEOMEMORY != 0;
     let texture = caps[0] & DDSCAPS_TEXTURE != 0;
+    let in_heap = program && !card && plain_system(desc, &format);
     // The 3dfx device's textures take the card's texture memory; when
     // there isn't room for all their levels they are in system memory,
     // unless they asked for video memory.
@@ -1442,7 +1515,7 @@ pub fn make(
             i += 1;
             continue;
         }
-        let mut result = allocate(cpu, id);
+        let mut result = allocate(cpu, id, in_heap);
         if result == Err(DDERR_OUTOFVIDEOMEMORY) && !wants_video && !primary {
             // The surfaces after it go with it: a mipmap whose block
             // doesn't fit keeps its levels with its top level, though
@@ -1465,7 +1538,7 @@ pub fn make(
                 i = from;
                 continue;
             }
-            result = allocate(cpu, id);
+            result = allocate(cpu, id, false);
         }
         if let Err(e) = result {
             super::destroy(cpu, root);
@@ -1797,7 +1870,11 @@ fn restore_surface(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
     list.extend(&s.children);
     for id in list {
         if state(cpu).surface(id).is_some_and(|s| s.lost.get()) {
-            allocate(cpu, id)?;
+            // Only surfaces that were in video memory or on the card are
+            // lost and can be restored, and none of those was in the
+            // process heap. One in system memory is lost only when its
+            // DirectDraw object goes (`orphan`), and then stays lost.
+            allocate(cpu, id, false)?;
             changed(cpu, id);
         }
     }
@@ -3229,6 +3306,10 @@ crate::state_fields!(Surface {
     lod,
     gamma
 });
+
+#[cfg(test)]
+#[path = "heap_tests.rs"]
+mod heap_tests;
 
 #[cfg(test)]
 mod is_lost_tests {
