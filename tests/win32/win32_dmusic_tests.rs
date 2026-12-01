@@ -856,3 +856,90 @@ fn objects_load_from_a_programs_own_stream() {
     let mut cpu = machine("own_stream", exe, &[]);
     assert_eq!(run(&mut cpu, |_| {}), 0);
 }
+
+#[test]
+fn directx_7s_interface_ids_give_the_performance_and_the_segment() {
+    const QUERY_INTERFACE: i32 = 0;
+    const G_IID_PERF2: u32 = 0x90;
+    const G_IID_SEGMENT2: u32 = 0xA0;
+    const OBJECT: u32 = 0x128;
+    let mut d = data();
+    let mut put = |at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    // IID_IDirectMusicPerformance2 and IID_IDirectMusicSegment2. Windows
+    // 98 SE's own DirectX 6.1a hasn't them; DirectX 7 and later, which
+    // the built-in Windows reports (8.0a), give the same objects.
+    put(
+        G_IID_PERF2,
+        &guid(
+            0x6FC2_CAE0,
+            0xBC78,
+            0x11D2,
+            [0xAF, 0xA6, 0x00, 0xAA, 0x00, 0x24, 0xD8, 0xB6],
+        ),
+    );
+    put(
+        G_IID_SEGMENT2,
+        &guid(
+            0xD388_94D1,
+            0xC052,
+            0x11D2,
+            [0x87, 0x2F, 0x00, 0x60, 0x08, 0x93, 0xB1, 0xBD],
+        ),
+    );
+    let exe = program(IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        // Sanity: Aiken's Artifact makes its performance this way.
+        let args = [
+            Ptr(G_CLSID_PERF),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_PERF2),
+            Ptr(PERF),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        // The same vtable as IDirectMusicPerformance's.
+        let args = [Ptr(MUSIC), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (PERF, PERF_INIT), &args, S_OK)?;
+        let args = [Ptr(G_IID_PERF), Ptr(OBJECT)];
+        method(a, l, fail, 4, (PERF, QUERY_INTERFACE), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(OBJECT)))?;
+        a.cmp(eax, dword_ptr(l.at(PERF)))?;
+        a.mov(ebx, 5)?;
+        a.jne(fail)?;
+        method(a, l, fail, 6, (PERF, PERF_CLOSE_DOWN), &[], S_OK)?;
+        // The loader gives a segment as IDirectMusicSegment2.
+        let args = [
+            Ptr(G_CLSID_LOADER),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_LOADER),
+            Ptr(LOADER),
+        ];
+        call(a, l, fail, 7, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(DESC), Ptr(G_IID_SEGMENT2), Ptr(SEG)];
+        method(a, l, fail, 8, (LOADER, LOADER_GET_OBJECT), &args, S_OK)?;
+        method(
+            a,
+            l,
+            fail,
+            9,
+            (SEG, SEGMENT_GET_LENGTH),
+            &[Ptr(VALUE)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 10, 3072)?;
+        let args = [Ptr(G_IID_SEGMENT), Ptr(OBJECT)];
+        method(a, l, fail, 11, (SEG, QUERY_INTERFACE), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(OBJECT)))?;
+        a.cmp(eax, dword_ptr(l.at(SEG)))?;
+        a.mov(ebx, 12)?;
+        a.jne(fail)?;
+        exit(a, l, &mut fail)
+    });
+    let mut cpu = machine("dx7_ids", exe, &[("TEST.MID", test_mid())]);
+    assert_eq!(run(&mut cpu, |_| {}), 0);
+}

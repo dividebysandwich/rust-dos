@@ -591,18 +591,20 @@ before it starts, to see that it is there.
   (FluidSynth, MT-32, SC-55); MCI CD audio to the CD audio player.
 - **DirectMusic** (DirectX 6.1, `dmusic/`): DMUSIC, DMIME, DMLOADER,
   DMSTYLE, DMBAND and DMCOMPOS, their classes made through OLE32. The
-  loader reads segments (.sgt), MIDI files, DLS collections, bands,
-  styles and chord maps from files, memory or OLE32's streams on global
-  memory and caches them, and the objects load themselves from such
-  streams (IPersistStream::Load); a program's own IStream isn't read. A
-  performance plays segments' sequence, tempo, time signature, system
-  exclusive and band tracks by the emulated clock on the process's
-  multimedia thread, with notifications. Both ports it lists (the
-  Microsoft Synthesizer and the MIDI mapper) are the MPU-401's
+  performance and the segment also answer to DirectX 7's other IDs of
+  their interfaces (`IID_IDirectMusicPerformance2`,
+  `IID_IDirectMusicSegment2`). The loader reads segments (.sgt), MIDI
+  files, DLS collections, bands, styles and chord maps from files, memory
+  or OLE32's streams on global memory and caches them, and the objects
+  load themselves from such streams (IPersistStream::Load); a program's
+  own IStream isn't read. A performance plays segments' sequence, tempo,
+  time signature, system exclusive and band tracks by the emulated clock
+  on the process's multimedia thread, with notifications. Both ports it
+  lists (the Microsoft Synthesizer and the MIDI mapper) are the MPU-401's
   synthesizer, which plays downloaded DLS instruments by their General
   MIDI patches. Styles' patterns, chord and command tracks and the
-  composer need the composition engine, which isn't there: they load
-  and play nothing.
+  composer need the composition engine, which isn't there: they load and
+  play nothing.
 - **Input**: from the emulated 8042 keyboard, the PS/2 mouse and the
   game port, so the frontends, the debug server's input injection and
   key remapping need no changes. DirectInput (`dinput/`) and window

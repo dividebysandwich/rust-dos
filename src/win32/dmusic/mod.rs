@@ -1272,10 +1272,12 @@ impl Kind {
             Kind::Loader { .. } => &[(IID_IDIRECTMUSIC_LOADER, LOADER)],
             Kind::Performance { .. } => &[
                 (IID_IDIRECTMUSIC_PERFORMANCE, PERFORMANCE),
+                (IID_IDIRECTMUSIC_PERFORMANCE2, PERFORMANCE),
                 (IID_IDIRECTMUSIC_GRAPH, GRAPH),
             ],
             Kind::Segment { .. } => &[
                 (IID_IDIRECTMUSIC_SEGMENT, SEGMENT),
+                (IID_IDIRECTMUSIC_SEGMENT2, SEGMENT),
                 (IID_IDIRECTMUSIC_OBJECT, DMIME_OBJECT),
                 (IID_IPERSIST_STREAM, DMIME_PERSIST),
                 (IID_IPERSIST, DMIME_PERSIST),
