@@ -14,12 +14,14 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::{CString, c_void};
 use std::num::NonZeroU32;
+use std::path::Path;
 use std::rc::Rc;
 
 use glow::HasContext;
 use rust_dos::bus::Bus;
+use rust_dos::setup_guard::{self, SetupGuard};
 use rust_dos::toadforce::format::Surface;
-use rust_dos::toadforce::gl::HostSlot;
+use rust_dos::toadforce::gl::{HostSlot, SETUP_CRASHED, SETUP_MARK};
 use rust_dos::video::Frame;
 use rust_dos::video::shader::{self, Glsl, Shader};
 use rust_dos::voodoo::gl::{TextureBarrier, VoodooGl};
@@ -138,6 +140,11 @@ pub struct Screen {
     toadforce: HostSlot,
     /// Whether the log said why OpenGL doesn't draw the ToadForce.
     toadforce_said: bool,
+    /// The mark that the ToadForce's renderer is being set up, kept to
+    /// the frame after (`setup_guard`).
+    toadforce_guard: Option<SetupGuard>,
+    /// The context's driver, which a setup's mark is kept by.
+    driver: String,
     gl: Rc<glow::Context>,
     glsl: Glsl,
     framebuffer: retro_hw_get_current_framebuffer_t,
@@ -166,6 +173,12 @@ impl Screen {
             .ok_or_else(|| format!("OpenGL {}.{} is older than 3.0", version.major, version.minor))?;
         let program = compile(&gl, glsl)?;
         // SAFETY: the context is current (`context_reset`).
+        let driver = unsafe {
+            let [version, renderer, vendor] =
+                [glow::VERSION, glow::RENDERER, glow::VENDOR].map(|p| gl.get_parameter_string(p));
+            format!("OpenGL {version} on {renderer} ({vendor}), {glsl:?}")
+        };
+        // SAFETY: the context is current (`context_reset`).
         unsafe {
             let vao = gl.create_vertex_array()?;
             let texture = gl.create_texture()?;
@@ -182,6 +195,8 @@ impl Screen {
             Ok(Screen {
                 toadforce: HostSlot::default(),
                 toadforce_said: false,
+                toadforce_guard: None,
+                driver,
                 gl,
                 glsl,
                 framebuffer,
@@ -277,8 +292,18 @@ impl Screen {
     /// `renderer` `auto` or `opengl`, or the card's own rasteriser with
     /// `software`. Called every frame: a new machine's card, or one whose
     /// link is to a context that is gone, gets the renderer, and a
-    /// changed setting takes effect.
-    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: rust_dos::toadforce::Renderer) {
+    /// changed setting takes effect. The renderer's setup is marked in
+    /// `dir` (`setup_guard`), so that a driver that crashed in it is left
+    /// alone at the next start, unless `renderer` is `opengl`.
+    pub fn run_toadforce(
+        &mut self,
+        bus: &mut Bus,
+        renderer: rust_dos::toadforce::Renderer,
+        dir: Option<&Path>,
+    ) {
+        // A frame went by since the renderer was set up, whatever the
+        // card and the setting are now.
+        self.toadforce_guard = None;
         if !bus.toadforce() {
             return;
         }
@@ -288,8 +313,24 @@ impl Screen {
             if bus.toadforce_hosted() && self.toadforce.linked() {
                 return;
             }
+            // Making the renderer runs the graphics driver's compiler
+            // and draws a test, and a driver that crashes there ends the
+            // frontend. The log says where it was, and the next start on
+            // that driver draws in software.
             if self.toadforce.unmade() {
-                bus.log_string("[TOADFORCE] Setting up the OpenGL renderer");
+                let key = format!("{} {}", env!("CARGO_PKG_VERSION"), self.driver);
+                let force = renderer == rust_dos::toadforce::Renderer::OpenGl;
+                match setup_guard::begin(dir, SETUP_MARK, &key, force) {
+                    setup_guard::Begin::Go(guard) => self.toadforce_guard = guard,
+                    setup_guard::Begin::Crashed => {
+                        bus.log_string(&format!("[TOADFORCE] {SETUP_CRASHED}"));
+                        self.toadforce.refuse(SETUP_CRASHED.to_string());
+                    }
+                }
+                if self.toadforce.unmade() {
+                    bus.log_string("[TOADFORCE] Setting up the OpenGL renderer");
+                    bus.flush_log();
+                }
             }
             let linked = self.toadforce.link(&self.gl, self.glsl).map_err(str::to_string);
             log(bus, self.toadforce.notes());
@@ -299,6 +340,7 @@ impl Screen {
                     bus.log_string("[TOADFORCE] OpenGL draws the card's triangles");
                 }
                 Err(problem) => {
+                    self.toadforce_guard = None;
                     // A link to a context that is gone draws nothing.
                     if bus.toadforce_hosted() {
                         bus.toadforce_set_host(None);

@@ -1252,7 +1252,7 @@ does this once a frame from the main loop:
   driver, and a driver that crashes there ends the program. The setup
   leaves the file `toadforce-opengl-setup` in rust-dos's directory,
   holding the version and the OpenGL driver's description, until the
-  frame after it (`display/setup_guard.rs`). A start that finds it with
+  frame after it (`setup_guard.rs`). A start that finds it with
   the same key draws in software with `auto` and logs why; `opengl`
   tries again.
 - The renderer ends with the window, before the context does. A card
@@ -1263,13 +1263,13 @@ does this once a frame from the main loop:
 
 The libretro core keeps a `HostSlot` on the frontend's context in the
 same way (`libretro/src/gl.rs`), and links the card once a frame as
-the window does. It has no deterministic runs and no setup mark, so a
-driver that crashes in the setup ends the frontend at every start
-until `renderer` is `software`. The frontend takes its context away
-when it likes. The card's pixels are read back before that, in
-`context_destroy`, and before the core asks for a larger picture,
-since the frontend may make its video driver again within that call,
-while the machine is busy.
+the window does. It has no deterministic runs. Its setup leaves the
+same file in the core's folder of the frontend's save directory, so a
+driver that crashed there is left alone at the next start too. The
+frontend takes its context away when it likes. The card's pixels are
+read back before that, in `context_destroy`, and before the core asks
+for a larger picture, since the frontend may make its video driver
+again within that call, while the machine is busy.
 
 The renderer shares the context with the window's own drawing and
 leaves OpenGL's reset state after every call (`ToadForceGl::leave`),

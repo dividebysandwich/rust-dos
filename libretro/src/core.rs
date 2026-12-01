@@ -566,7 +566,8 @@ impl Core {
         // OpenGL, and shows its picture from its own copy unless
         // something drawn over it mixes with it.
         let toadforce_renderer = self.m.settings.toadforce_renderer();
-        crate::gl::with_screen(|s| s.run_toadforce(bus, toadforce_renderer));
+        let dir = Some(self.m.dirs.data.as_path());
+        crate::gl::with_screen(|s| s.run_toadforce(bus, toadforce_renderer, dir));
         let toadforce_memory = self.ui.is_open()
             || self.ui.overlay_shown()
             || self.wheel_view.is_some()

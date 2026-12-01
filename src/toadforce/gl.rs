@@ -42,7 +42,7 @@ mod shader;
 mod slot;
 mod texture;
 
-pub use slot::HostSlot;
+pub use slot::{HostSlot, SETUP_CRASHED, SETUP_MARK};
 
 #[cfg(test)]
 mod replay;
