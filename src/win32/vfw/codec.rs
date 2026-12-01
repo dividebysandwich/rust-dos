@@ -277,28 +277,40 @@ impl Codec {
     }
 
     /// The last picture of an Indeo 4 decoder as ir41.dll gives it in 8
-    /// bits in its own palette (`indeo4::palette`), `zoom` times its
-    /// size: rows of indexes from the top. None for another codec or a
-    /// picture of another size. Its transparent pixels take the colour
-    /// of the palette nearest to their own (`picture`): ir41_32.dll
-    /// (4.11.15.86) gives index 253 (magenta) to those of Civilization
-    /// II's heralds.
-    pub fn indeo_4_indexes(&self, width: u32, height: u32, zoom: u32) -> Option<Vec<u8>> {
+    /// bits, `zoom` times its size: rows of indexes from the top, of its
+    /// own palette (`indeo4::palette`), or dithered to the one a program
+    /// gave it (`given`). None for another codec or a picture of another
+    /// size. Its transparent pixels take the colour of the palette
+    /// nearest to their own (`picture`): ir41_32.dll (4.11.15.86) gives
+    /// index 253 (magenta) of its own palette to those of Civilization
+    /// II's heralds, and the nearest of a palette the program gave it.
+    pub fn indeo_4_indexes(
+        &self,
+        width: u32,
+        height: u32,
+        zoom: u32,
+        given: Option<&super::indeo4::palette::Dither>,
+    ) -> Option<Vec<u8>> {
         match self.0.as_ref()? {
             Decoder::Indeo4(d) => {
                 let p = d.picture()?;
                 if (p.width, p.height) != (width as usize, height as usize) {
                     return None;
                 }
-                let mut indexes = super::indeo4::palette::indexes(p, zoom as usize);
+                let mut indexes = match given {
+                    Some(dither) => super::indeo4::palette::dithered(p, zoom as usize, dither),
+                    None => super::indeo4::palette::indexes(p, zoom as usize),
+                };
                 if let Some(super::indeo4::Transparency {
                     mask,
                     colour: Some(colour),
                 }) = &p.transparency
                 {
-                    let palette =
-                        super::indeo4::palette::palette_8(crate::win32::gdi32::static_colors());
-                    let index = nearest(&palette, *colour);
+                    let own = given.is_none().then(|| {
+                        super::indeo4::palette::palette_8(crate::win32::gdi32::static_colors())
+                    });
+                    let palette = given.map_or_else(|| &own.as_ref().unwrap()[..], |d| d.colours());
+                    let index = nearest(palette, *colour);
                     let (w, z) = (p.width, zoom.max(1) as usize);
                     for (i, o) in indexes.iter_mut().enumerate() {
                         let (row, column) = (i / (w * z), i % (w * z));
@@ -656,13 +668,20 @@ mod tests {
         for at in [0, 3, 9, 24, 24 + 6] {
             assert_ne!(dib[at..at + 3], magenta, "at {at}");
         }
-        let indexes = codec.indeo_4_indexes(8, 2, 1).unwrap();
+        let indexes = codec.indeo_4_indexes(8, 2, 1, None).unwrap();
         let transparent: Vec<usize> = (0..16).filter(|&i| indexes[i] == 253).collect();
         assert_eq!(transparent, [1, 10]);
         // Twice the size: each transparent pixel is four.
-        let indexes = codec.indeo_4_indexes(8, 2, 2).unwrap();
+        let indexes = codec.indeo_4_indexes(8, 2, 2, None).unwrap();
         let transparent: Vec<usize> = (0..64).filter(|&i| indexes[i] == 253).collect();
         assert_eq!(transparent, [2, 3, 18, 19, 36, 37, 52, 53]);
+        // In a palette the program gave: the nearest of its colours, a
+        // magenta at 7 among greys.
+        let mut given: Vec<u32> = (0..256).map(|i| (i as u32 & 0xFC) * 0x01_0101).collect();
+        given[7] = 0x00FF_00FF;
+        let dither = super::super::indeo4::palette::Dither::new(&given);
+        let indexes = codec.indeo_4_indexes(8, 2, 1, Some(&dither)).unwrap();
+        assert_eq!([indexes[1], indexes[10]], [7, 7]);
         let mask = codec.transparent(8, 2).unwrap();
         assert_eq!((0..16).filter(|&i| mask[i]).collect::<Vec<_>>(), [1, 10]);
         assert!(codec.transparent(8, 4).is_none());
