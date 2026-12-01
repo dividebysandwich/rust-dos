@@ -62,7 +62,9 @@ impl Default for Channel {
 impl Channel {
     /// Work out `gain` from `volume` and `expression`.
     fn update_gain(&mut self) {
-        self.gain = (self.volume as f32 / 127.0).powi(2) * (self.expression as f32 / 127.0).powi(2) * MASTER;
+        self.gain = (self.volume as f32 / 127.0).powi(2)
+            * (self.expression as f32 / 127.0).powi(2)
+            * MASTER;
     }
 
     fn with_gain(mut self) -> Self {
@@ -176,7 +178,11 @@ impl Voice {
             (a + (b - a) * (self.pos - i as f64) as f32, s.loop_start, s.loop_end, s.modes)
         };
 
-        let level = if self.enveloped { volumes[self.env.clamp(0.0, 4095.0) as usize] } else { 1.0 };
+        let level = if self.enveloped {
+            volumes[self.env.clamp(0.0, 4095.0) as usize]
+        } else {
+            1.0
+        };
         let fade = self.fade.map_or(1.0, |f| f as f32 / FADE as f32);
         let g = value * level * gain * self.velocity * self.tremolo * fade;
         let out = (g * self.pan.0, g * self.pan.1);
@@ -242,7 +248,9 @@ pub struct GusSynth {
 pub struct SynthCounts {
     /// Frames of a voice rendered.
     pub voice_frames: u64,
-    /// Channel gains worked out, as volume or expression changed.
+    /// Channel gains set: 16 when the synthesizer is made and at each
+    /// reset, which copy one default channel's gain to all 16, and one at
+    /// each controller 7, 11 or 121.
     pub gains: u64,
 }
 
@@ -701,7 +709,9 @@ mod tests {
         let (mut s, _dir) = synth_with(&tone());
         let check = |s: &GusSynth| {
             for c in &s.channels {
-                let gain = (c.volume as f32 / 127.0).powi(2) * (c.expression as f32 / 127.0).powi(2) * MASTER;
+                let gain = (c.volume as f32 / 127.0).powi(2)
+                    * (c.expression as f32 / 127.0).powi(2)
+                    * MASTER;
                 assert_eq!(c.gain.to_bits(), gain.to_bits(), "{} {}", c.volume, c.expression);
             }
         };
@@ -720,7 +730,13 @@ mod tests {
     /// A voice's envelope and loop flags are its sample's modes.
     #[test]
     fn voices_keep_their_samples_modes() {
-        for modes in [0, MODE_LOOP, MODE_ENVELOPE, MODE_LOOP | MODE_ENVELOPE, patch::MODE_BIDIRECTIONAL] {
+        for modes in [
+            0,
+            MODE_LOOP,
+            MODE_ENVELOPE,
+            MODE_LOOP | MODE_ENVELOPE,
+            patch::MODE_BIDIRECTIONAL,
+        ] {
             let file = build(&[(sine(100, 100), 0, 100, modes, 441_000, 0, 100_000_000)]);
             let (mut s, _dir) = synth_with(&file);
             s.message(0x90, 69, 127);

@@ -634,7 +634,8 @@ impl DebugHub {
             // The mixer's work since start: the PC speaker's eighths of a
             // mix frame taken in one by one, and in blocks while it held a
             // level; and the Ultrasound synthesizer's voice frames and the
-            // channel gains it worked out (null while it doesn't play).
+            // channel gains it set (null when another synthesizer, or
+            // none, takes the MIDI).
             "audio": {
                 "speaker_parts": cpu.bus.mixer.speaker_parts,
                 "speaker_parts_held": cpu.bus.mixer.speaker_parts_held,

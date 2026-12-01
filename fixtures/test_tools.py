@@ -2209,6 +2209,8 @@ class SoundCapture(unittest.TestCase):
     def test_compare_refuses_a_run_without_sound(self):
         sound = {"first_frame": 0, "frames": 3, "mixed": 3, "hash": "h", "peak": 9}
         self.assertEqual(self.compared(dict(sound, seconds=[]), None)[0], 20)
+        # One whose sound.json lacks a field can't be compared either.
+        self.assertEqual(self.compared(dict(sound, seconds=[]), sound)[0], 20)
 
 
 class Started(unittest.TestCase):

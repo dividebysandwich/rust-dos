@@ -187,14 +187,17 @@ def play(argv):
     listener = state.get("listener")
     if listener is not None:
         listener.join(60)
+    target = known.work.resolve() / known.name
+    # Into the run's folder, a failed run's too, so that none is left
+    # beside it to stop the next run of that name from opening its own.
+    if listener is not None and not listener.is_alive() and raw.exists() and target.is_dir():
+        os.replace(raw, target / "sound.raw")
     if code != 0:
         return code
-    target = known.work.resolve() / known.name
     if listener is None or listener.is_alive() or listener.error:
         why = "still running" if listener and listener.is_alive() else listener and listener.error
         print(f"incomplete: the sound wasn't kept whole: {why}", file=sys.stderr)
         return 21
-    os.replace(raw, target / "sound.raw")
     result = summary(target / "sound.raw", state["first"], state["last"] - state["first"])
     runner.write_json(target / "sound.json", result)
     print(json.dumps({k: v for k, v in result.items() if k != "seconds"}, indent=1))
@@ -205,8 +208,12 @@ def play(argv):
 
 
 def compare(first, second):
+    keys = ("first_frame", "frames", "mixed", "hash", "peak", "seconds")
     try:
         a, b = (json.loads((run / "sound.json").read_text("utf-8")) for run in (first, second))
+        missing = [k for k in keys for s in (a, b) if not isinstance(s, dict) or k not in s]
+        if missing:
+            raise ValueError(f"sound.json has no {missing[0]}")
     except (OSError, ValueError) as error:
         print(f"not comparable: {error}", file=sys.stderr)
         return 20

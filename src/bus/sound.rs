@@ -320,7 +320,9 @@ mod tests {
                 let to = first + frames;
                 let a: Vec<u32> = (first..to).map(|n| stepped.speaker_frame(n).to_bits()).collect();
                 let mut level = None;
-                let b: Vec<u32> = (first..to).map(|n| held.speaker_frame_of(n, to, &mut level).to_bits()).collect();
+                let b: Vec<u32> = (first..to)
+                    .map(|n| held.speaker_frame_of(n, to, &mut level).to_bits())
+                    .collect();
                 assert_eq!(a, b, "setup {} over {} frames", i, frames);
                 assert_eq!(state(&held), state(&stepped), "setup {} over {} frames", i, frames);
                 assert_eq!(
