@@ -330,11 +330,13 @@ paragraphs after this list say. For each one:
    reduced to a test (a timing feel, a performance figure), say so in the
    pull request.
 4. **Check the code** the way `AGENTS.md` asks: rustfmt's style for what
-   you wrote, without reformatting other lines; `cargo clippy` clean for
-   your code; the tests that cover the code you changed, which can pass
-   in CI after the push instead of in a local `cargo test` (without
-   `--release`). Seeing the new test fail without the fix (step 3) needs
-   a local run.
+   you wrote, without reformatting other lines, and `cargo clippy` clean
+   for your code. The tests run in CI's Linux jobs, `tests/win32`
+   included. Build them locally only for a test that CI doesn't run or a
+   failure you have to debug (without `--release`). To show that the new
+   test fails without the fix (step 3), commit the test first and push
+   it as the draft (step 5). Keep that CI run's result for the pull
+   request, then push the fix: a push cancels the run before it.
 5. **Open a draft pull request.** Commit in the repository's style, push
    the branch, and open the pull request as a draft. It follows
    `.github/pull_request_template.md`, with `Fixes #<N>` under related
