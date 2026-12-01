@@ -1,11 +1,13 @@
-//! The filter mapper (CLSID_FilterMapper2, IFilterMapper2), which keeps
-//! the registry's list of DirectShow filters by category. A DLL that
-//! holds filters registers them through it from its DllRegisterServer:
-//! DirectShow's base classes (`AMovieDllRegisterServer2`) make the
-//! mapper and call RegisterFilter for each of their filters. The Indeo
-//! 5 codec, IR50_32.DLL, does this when a setup self-registers it, and
-//! its registration fails without a mapper: Leadfoot's setup then ends
-//! with an error and takes its install back (#2182).
+//! The filter mapper's IFilterMapper2, which keeps the registry's list of
+//! DirectShow filters by category. CLSID_FilterMapper2 and
+//! CLSID_FilterMapper make the same mapper, whose IFilterMapper is in
+//! `mapper1`. A DLL that holds filters registers them through it from
+//! its DllRegisterServer: DirectShow's base classes
+//! (`AMovieDllRegisterServer2`) make the mapper and call RegisterFilter
+//! for each of their filters. The Indeo 5 codec, IR50_32.DLL, does this
+//! when a setup self-registers it, and its registration fails without a
+//! mapper: Leadfoot's setup then ends with an error and takes its
+//! install back (#2182).
 //!
 //! The filters go where DirectShow 6.1 on Windows 98 SE puts them, under
 //! their category's key: `HKCR\CLSID\{category}\Instance\{instance}`,
@@ -60,7 +62,7 @@ pub fn create(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
 }
 
 /// Whether `this` is an interface of a filter mapper.
-fn is_mapper(cpu: &mut Cpu, this: u32) -> bool {
+pub(super) fn is_mapper(cpu: &mut Cpu, this: u32) -> bool {
     super::object_of(cpu, this)
         .is_some_and(|id| matches!(super::kind(cpu, id), Some(Kind::Mapper {})))
 }
@@ -248,7 +250,7 @@ fn write_key(cpu: &mut Cpu, path: &str, values: Vec<(&str, u32, Vec<u8>)>) {
 
 /// A string value's data: the ANSI text (from `ansi_at`, or a GUID's)
 /// with its NUL.
-fn sz(text: &str) -> Vec<u8> {
+pub(super) fn sz(text: &str) -> Vec<u8> {
     let mut data = crate::dosstr::to_bytes(text);
     data.push(0);
     data

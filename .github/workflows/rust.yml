@@ -15,8 +15,10 @@ on:
   # and the ToadForce specification list every name the code has (so
   # those two files run it). `src/config_ui/help/*.md` is compiled into
   # the program, so `*.md` stops at the top folder. `.claude/` holds the
-  # coding agents' skills and scripts, and `fixtures/` the scenes of games
-  # that checks by hand replay, which no build or test reads.
+  # coding agents' skills and scripts, and `fixtures/`'s folders the
+  # scenes of games that checks by hand replay. Of all of `fixtures/`,
+  # the tests read only the files directly in it and GLQuake's
+  # `prep.py`, so those run this workflow.
   # GitHub documents `!` patterns for `paths` alone, where a later
   # pattern that matches a file overrides an earlier one.
   pull_request:
@@ -29,6 +31,9 @@ on:
       - "docs/toadforce-spec.md"
       - "!.claude/**"
       - "!fixtures/**"
+      - "fixtures/*.py"
+      - "fixtures/requirements.txt"
+      - "fixtures/glquake/prep.py"
   # Manual runs build every artifact (downloadable from the run page)
   # without creating a release.
   workflow_dispatch:
@@ -270,6 +275,28 @@ jobs:
         with:
           tool: cargo-nextest@0.9.149
 
+      # The offline tests of the fixture tools (fixtures/*.py). The tests
+      # below also run the tools with the emulator, and have to find the
+      # Python that FIXTURE_PYTHON names. It has an environment of its own,
+      # with the wheels that requirements.txt gives a SHA-256 for.
+      - name: Test the fixture tools
+        run: |
+          if [[ "$RUNNER_OS" == 'Windows' ]]; then
+            python -m venv "$RUNNER_TEMP/fixture-python"
+            python="$RUNNER_TEMP/fixture-python/Scripts/python.exe"
+          else
+            python3 -m venv "$RUNNER_TEMP/fixture-python"
+            python="$RUNNER_TEMP/fixture-python/bin/python"
+          fi
+          "$python" -m pip install --require-hashes --no-deps \
+            --only-binary :all: -r fixtures/requirements.txt
+          "$python" fixtures/test_tools.py -v
+          echo "FIXTURE_PYTHON=$python" >> "$GITHUB_ENV"
+
+      # tools/build_origin.py, on made-up logs, with the Python above.
+      - name: Test the build origin checker
+        run: '"$FIXTURE_PYTHON" tools/test_build_origin.py -v'
+
       - name: Run tests
         if: matrix.full
         run: cargo nextest run --workspace --locked --profile ci
@@ -316,10 +343,11 @@ jobs:
           RUST_DOS_CORE=dynamic cargo nextest run --locked --profile ci --test cpu \
             pm_tests:: cpu32_tests::
 
-      - name: Run the deterministic mode's tests
+      - name: Run the deterministic mode's and the fixture tools' tests
         if: ${{ !matrix.full }}
         run: |
-          cargo nextest run --locked --profile ci --test program deterministic_tests::
+          cargo nextest run --locked --profile ci --test program \
+            deterministic_tests:: fixture_runner_tests::
           cargo test --locked --bin rust-dos determinis
 
       # The programs the tests built (cargo builds every program of the

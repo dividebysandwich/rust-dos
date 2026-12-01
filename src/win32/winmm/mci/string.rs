@@ -699,7 +699,7 @@ fn return_text(p: &Parms) -> Option<String> {
 }
 
 /// The names of the constants commands return.
-fn constant_name(value: u32) -> Option<&'static str> {
+pub(crate) fn constant_name(value: u32) -> Option<&'static str> {
     Some(match value {
         524 => "not ready",
         525 => "stopped",

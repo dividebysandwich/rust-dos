@@ -318,7 +318,7 @@ fn create_key(cpu: &mut Cpu, hkey: u32, sub: u32, phk: u32, disposition: u32) ->
 }
 
 /// RegCloseKey. The predefined keys don't close. The registry is saved
-/// if it changed.
+/// if it changed, as `registry::save` says.
 pub(crate) fn reg_close_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hkey = args[0];
     if hkey == 0 {
@@ -677,7 +677,7 @@ fn reg_query_info_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// RegFlushKey: write the registry to its file, if it changed.
 pub(crate) fn reg_flush_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     key!(cpu, args[0]);
-    registry::save(cpu);
+    registry::flush(cpu);
     Some(ERROR_SUCCESS)
 }
 

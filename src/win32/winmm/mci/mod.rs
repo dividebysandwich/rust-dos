@@ -355,7 +355,7 @@ fn mci(cpu: &mut Cpu) -> &mut Mci {
 }
 
 /// The device `id` of the running process.
-fn find(cpu: &Cpu, id: u32) -> Option<usize> {
+pub fn find(cpu: &Cpu, id: u32) -> Option<usize> {
     let pid = crate::win32::user32::current_pid(cpu);
     cpu.bus
         .win32

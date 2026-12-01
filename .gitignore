@@ -80,3 +80,7 @@ __pycache__/
 /fixtures/**/*.prn
 /fixtures/**/*.dmp
 /fixtures/**/REGISTRY.REG
+
+# The source of a probe whose results a test checks
+# (docs/test-resources.md).
+!/tests/win16/data/switch-stack/src/stkrec.asm

@@ -90,23 +90,37 @@ pub fn free_selector(cpu: &mut Cpu, sel: u16) -> bool {
     if !owned(cpu, sel) {
         return false;
     }
+    super::flat::unbase(cpu, sel);
     let system = system(cpu);
     ldt::write(cpu, system, sel, 0);
     cpu.bus.win32.win16.ldt.free(sel, 1);
     true
 }
 
-/// The base of `sel`, or 0.
+/// The base of `sel`, or 0: the one that was set, for a selector based
+/// at a Win32 process's memory (`flat::based_window`).
 pub fn base(cpu: &Cpu, sel: u16) -> u32 {
+    if let Some(base) = super::flat::set_base_of(cpu, sel) {
+        return base;
+    }
     super::selector_base(cpu, sel).map_or(0, |(b, _, _)| b)
 }
 
+/// Set the base of `sel` to `base`, or to the window of a Win32
+/// process's memory that `flat::based_window` gives for it.
 pub fn set_base(cpu: &mut Cpu, sel: u16, base: u32) -> bool {
+    if !owned(cpu, sel) {
+        return false;
+    }
+    super::flat::unbase(cpu, sel);
+    let system = system(cpu);
+    let limit = ldt::limit_of(ldt::read(cpu, system, sel));
+    let at = super::flat::based_window(cpu, sel, base, limit);
     with_desc(cpu, sel, |d| {
         let limit = ldt::limit_of(d);
         let access = (d >> 40) as u8;
         let flags = ((d >> 52) & 0xF) as u8;
-        crate::dpmi::descriptor(base, limit, access, flags & 0x4)
+        crate::dpmi::descriptor(at, limit, access, flags & 0x4)
     })
 }
 
@@ -115,11 +129,19 @@ pub fn limit(cpu: &Cpu, sel: u16) -> u32 {
     super::selector_base(cpu, sel).map_or(0, |(_, l, _)| l)
 }
 
+/// Set the limit of `sel`. A selector based at a Win32 process's memory
+/// gets a window of the new size, of the same process's memory.
 pub fn set_limit(cpu: &mut Cpu, sel: u16, limit: u32) -> bool {
+    if !owned(cpu, sel) {
+        return false;
+    }
+    let window = super::flat::unbase(cpu, sel)
+        .map(|(b, pid)| super::flat::window_in(cpu, pid, sel, b, limit));
     with_desc(cpu, sel, |d| {
         let access = (d >> 40) as u8;
         let flags = ((d >> 52) & 0xF) as u8;
-        crate::dpmi::descriptor(ldt::base_of(d), limit, access, flags & 0x4)
+        let base = window.unwrap_or(ldt::base_of(d));
+        crate::dpmi::descriptor(base, limit, access, flags & 0x4)
     })
 }
 

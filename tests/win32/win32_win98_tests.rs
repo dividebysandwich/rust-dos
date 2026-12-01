@@ -236,6 +236,58 @@ fn msvcrt_has_the_version_in_its_variables() {
     assert_eq!(run(Win95, "winminor", msvcrt_variable("_winminor", 0)).0, 0);
 }
 
+/// A program that ends with 0 when MSVFW32's VideoForWindowsVersion
+/// returns `version`, 1 when it returns anything else.
+fn vfw_version_is(version: u32) -> Vec<u8> {
+    let imports: &[(&str, &[&str])] = &[("MSVFW32.DLL", &["VideoForWindowsVersion"])];
+    program(imports, &[0], |a, l| {
+        a.call(l.import(0))?;
+        a.cmp(eax, version as i32)?;
+        a.setne(al)?;
+        a.movzx(eax, al)?;
+        a.ret()
+    })
+}
+
+/// What a probe measured for Windows 98 SE.
+const VFW_VERSION: u32 = 0x0403_07CE;
+
+/// Windows 98 SE's VideoForWindowsVersion returns the value in the
+/// probe's log.
+#[test]
+fn video_for_windows_version_is_the_measured_one_on_windows_98_se() {
+    let log = include_str!("data/win98se-vfw-version.txt");
+    assert!(log.contains(&format!("ordinal 2 returned {VFW_VERSION:08X},")));
+    let (code, text) = run(Win98Se, "vfw_version", vfw_version_is(VFW_VERSION));
+    assert_eq!(code, 0, "{text}");
+}
+
+/// What VideoForWindowsVersion returns on Windows 95 and the first
+/// Windows 98 isn't known, so a call there ends the program, and the
+/// message has the function's name.
+#[test]
+fn video_for_windows_version_ends_the_program_where_it_is_not_known() {
+    for version in [Win95, Win98] {
+        let program = vfw_version_is(VFW_VERSION);
+        let (code, text) = run(version, "vfw_version_unknown", program);
+        assert_eq!(code, 0xFF, "{text}");
+        assert!(text.contains("function VideoForWindowsVersion "), "{text}");
+    }
+}
+
+/// That message also names the setting that has the function, and keeps
+/// the words the conformance tests look for in it.
+#[test]
+fn the_message_for_video_for_windows_version_names_the_setting_that_has_it() {
+    let message = "which the built-in Windows doesn't have yet under this version: \
+                   win32_version=98se has it.";
+    for version in [Win95, Win98] {
+        let program = vfw_version_is(VFW_VERSION);
+        let (_, text) = run(version, "vfw_version_setting", program);
+        assert!(text.contains(message), "{text}");
+    }
+}
+
 /// A program that ends with 1 when GetProcAddress finds USER32's
 /// `function`, 0 when it doesn't.
 fn finds(function: &str) -> Vec<u8> {
