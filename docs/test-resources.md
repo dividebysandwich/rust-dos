@@ -41,7 +41,10 @@ A program's folder holds:
   argument for them. Where that is a folder, each file used in it is
   given too, and for a CUE sheet, each file it names. A downloaded Glide
   overlay is given by its name in the emulator's own folder ("The
-  runner", below).
+  runner", below). A scene that takes other arguments than the
+  program's other scenes, such as an installed copy where they start
+  from an empty folder, has a list of its own, `<scene>.files.json`,
+  which the runner reads in place of `files.json`.
 - `<setup>.conf`: our rust-dos configuration, which names no host folder
   or file. It sets `keyboard_layout` (to `us`, for example), because
   `auto` takes the host keyboard's, and typed text depends on it. Its

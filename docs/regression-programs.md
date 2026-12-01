@@ -163,6 +163,7 @@ plan yet: record one before using them.
 | | Delta Force, `cpu=pentium_ii` (#847) | MMX shifts; no plan yet | as above | yes |
 | Translated code's writes to a frame buffer | Nocturne `volume1-hq`, ToadForce with surfaces ahead on the OpenGL host (#2346) | the lighting pass's `movq` stores into the locked back buffer: 121 million device calls in 20 s on main | `/api/stats` `dynrec.calls.dev`; `/api/profile` `mapped_memory.device` and `video` | GL env for the surfaces ahead |
 | | Quake's software renderer, E4M1 at 1024x768, and Terminator: SkyNET, a start at 640x480, 150000, 5 s (#2346) | VESA linear frame buffer: Quake 168 million writes in 5 s | as above | yes |
+| | Enemy Infestation `fixtures/enemy-infestation/prologue-credits.plan.json`, 150000 (#2620) | a DirectDraw surface that the game locks in the Voodoo3's memory, 800x600 with 8 bits; light on main (f4c8e5f1): 2.2 million device calls in the credits from 106 to 130 s, 1.1 million in the prologue from 50 to 80 s, where the credits made 345 million on a main of #1278's time | as above | yes |
 | | The War of the Worlds, ToadForce OpenGL, from power-on | 5.2 million `dev` calls in 20 s | as above | GL env |
 | | Delta Force from power-on to its start screen's fade, 150000 (#2274) | a Voodoo3 desktop it locks: 132 million `dev` calls on main | as above | yes |
 | | Perfect Assassin (VESA 101h), Ascendancy (640x480) (#2095, #1287) | the A0000h bank window | `mapped_memory.video` | yes |
@@ -555,6 +556,7 @@ Doesn't reach:
 | | Ultima VII Part Two's menu (`MAINMENU.EXE`), quit with Alt-X and started again, 14000; no plan yet (#2632) | a real-mode event handler, entered directly: the driver never takes INT 74h | `/api/ivt` INT 74h stays F000:11A0 | yes |
 | DirectPlay | Sorry!'s LAN host (#2267) | | `[W32]` `DirectPlayEnumerate`, `EnumConnections` | yes |
 | | Enemy Infestation, the choice of the IPX host, the Outbreak lobby over IPX and the TCP/IP address | IPX and TCP/IP lobbies | as above | yes |
+| | Enemy Infestation, two instances in one LAN room (`lanhost` on the host, `lan` on the other), TCP/IP on both: Multiplayer 01 hosted on one, found and joined from the other, started, and left by each (#2620) | a session across instances, from the lobby into the game and out | `[DPLAY] A session was made` on the host, `[DPLAY] Joined a session` on the other | no |
 | | Zax's multi-player menu (DirectPlay 8, #1574); Magic & Mayhem: The Art of Magic (DPNET, #1247); Drakan's DirectPlay 6.1a package (#2157) | | as above | yes |
 | DOS and Win32 file calls, overlay drives | Beetle Crazy Cup `urock-race`, 150000 (#2258) | `CreateFileA`, `GetFileSize`, `ReadFile`, a `WriteFile` into the overlay | `[DOS] Open File` and `[W32]` lines in the log | yes |
 | | Knights of Xentar `title-newgame.plan.json`, 20000 (#2258) | DOS opens, found and missing; `KXV_TEMP.$$$` rewritten while playing | as above | yes |
@@ -596,10 +598,10 @@ above.
   (#196), Riverworld's Glide build `WWORLD.EXE` (#256) and Myth II
   1.8.3's "3Dfx Banshee (Glide)" renderer (#736): built-in GLIDE2X by
   their descriptions, run by hand with no count.
-- Enemy Infestation's credits (345 million `dev` calls), Adrenix's
-  software driver (85 million), Biosys's lake (79 million) and Amok (71
-  million) wrote the Voodoo3's memory from translated code on a main of
-  #1278's time; their counts on current main aren't recorded.
+- Adrenix's software driver (85 million `dev` calls), Biosys's lake (79
+  million) and Amok (71 million) wrote the Voodoo3's memory from
+  translated code on a main of #1278's time; their counts on current main
+  aren't recorded.
 - Zanzarah: 12.5 million `dev` calls in a probe run of unknown build.
 - American McGee's Alice through OPENGL32 on the Voodoo3: 3.2 to 4.2
   million triangles in level 1; no plan yet.
@@ -671,7 +673,8 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | Chaos Overlords (1996) | 1.1, GOG, unwrapped | Voodoo3 | the title, the map on turn 1; no plan yet | 200000 |
 | CyberStorm 2 (1998) | installed | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB | the preferences, the start of mission 1; no plan yet | |
 | Demolition Racer (1999) | European CD, `installed-wma` (WMA runtime copied in, 800x600, fog, one player) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB | `select-car-race.plan.json` (to Select Car on main from a68d9c59), `race-a68d9c59.plan.json` (the race from 135 s) | 60000, 1999-11-01 12:00:00 |
-| Enemy Infestation (1998) | CD | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB (`enemy-infestation-game.conf`) | the intro to the prologue after the cocoons, with the IPX and TCP/IP lobbies; no plan yet | `cycles=auto` |
+| Enemy Infestation (1998) | CD | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB (`enemy-infestation-game.conf`) | the intro to the prologue after the cocoons, with the IPX and TCP/IP lobbies, and the two-instance game; no plan yet | `cycles=auto` |
+| Enemy Infestation (1998) | CD, installed | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB (`voodoo3-game.conf`) | `prologue-credits.plan.json`: Escape twice through the intro, the prologue from 80 s with a fight, quit to the menu at 100 s, the credits from 112 s | 150000, 1999-06-01 12:00:00 |
 | Evil Islands (2000) | GOG 1.06, unwrapped | built-in 98 SE, ToadForce OpenGL, `pentium_iii`, 256 MB | the first island; no plan yet | 100000, 1995-04-11 12:34:56 |
 | Knights of Xentar (1994) | DOS | real mode, C: under an overlay | `title-newgame.plan.json`: intro, title menu, new game, shots 30 to 135 s | 20000 |
 | Leadfoot (2001) | CD, setup Full | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB | `d3d-race.plan.json`, `glide-menus.plan.json`, `glide-race.plan.json` (the Glide driver, to the race at 168.65 s; for builds that play the Indeo 5 intro) | 150000, 2001-06-01 12:00:00 |
@@ -725,7 +728,7 @@ power-on, so don't work out a rate from them.
 | Civilization II: Multiplayer Gold Edition 1.0 | [README](../fixtures/civilization-2-multiplayer-gold/README.md) | [`indeo.plan.json`](../fixtures/civilization-2-multiplayer-gold/indeo.plan.json), [`intro.plan.json`](../fixtures/civilization-2-multiplayer-gold/intro.plan.json), [`setup.plan.json`](../fixtures/civilization-2-multiplayer-gold/setup.plan.json) | [`voodoo3.conf`](../fixtures/civilization-2-multiplayer-gold/voodoo3.conf) | [`files.json`](../fixtures/civilization-2-multiplayer-gold/files.json) |
 | Cyberswine | [README](../fixtures/cyberswine/README.md) | [`intro.plan.json`](../fixtures/cyberswine/intro.plan.json) | [`voodoo3.conf`](../fixtures/cyberswine/voodoo3.conf) | [`files.json`](../fixtures/cyberswine/files.json) |
 | Deadlock II: Shrine Wars 1.0 (CD) | [README](../fixtures/deadlock-2/README.md) | [`tutorial-chat.plan.json`](../fixtures/deadlock-2/tutorial-chat.plan.json) | [`voodoo3.conf`](../fixtures/deadlock-2/voodoo3.conf) | [`files.json`](../fixtures/deadlock-2/files.json) |
-| Enemy Infestation (CD) | [README](../fixtures/enemy-infestation/README.md) | [`setup.plan.json`](../fixtures/enemy-infestation/setup.plan.json) | [`voodoo3.conf`](../fixtures/enemy-infestation/voodoo3.conf) | [`files.json`](../fixtures/enemy-infestation/files.json) |
+| Enemy Infestation (CD) | [README](../fixtures/enemy-infestation/README.md) | [`prologue-credits.plan.json`](../fixtures/enemy-infestation/prologue-credits.plan.json), [`setup.plan.json`](../fixtures/enemy-infestation/setup.plan.json) | [`voodoo3-game.conf`](../fixtures/enemy-infestation/voodoo3-game.conf), [`voodoo3.conf`](../fixtures/enemy-infestation/voodoo3.conf) | [`files.json`](../fixtures/enemy-infestation/files.json), [`prologue-credits.files.json`](../fixtures/enemy-infestation/prologue-credits.files.json) |
 | Giants: Citizen Kabuto 1.4 | [README](../fixtures/giants-citizen-kabuto/README.md) | [`beach-inland.plan.json`](../fixtures/giants-citizen-kabuto/beach-inland.plan.json) | [`toadforce.conf`](../fixtures/giants-citizen-kabuto/toadforce.conf), [`voodoo3.conf`](../fixtures/giants-citizen-kabuto/voodoo3.conf) | [`files.json`](../fixtures/giants-citizen-kabuto/files.json) |
 | GLQuake 0.95 | [README](../fixtures/glquake/README.md) | [`timedemo.plan.json`](../fixtures/glquake/timedemo.plan.json) | [`toadforce.conf`](../fixtures/glquake/toadforce.conf) | [`files.json`](../fixtures/glquake/files.json) |
 | MageSlayer (CD) | [README](../fixtures/mageslayer/README.md) | [`demos.plan.json`](../fixtures/mageslayer/demos.plan.json) | [`voodoo3.conf`](../fixtures/mageslayer/voodoo3.conf) | [`files.json`](../fixtures/mageslayer/files.json) |
