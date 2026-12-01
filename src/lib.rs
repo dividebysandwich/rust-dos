@@ -118,6 +118,7 @@ pub mod savestate;
 pub use rust_dos_soundblaster::sb;
 pub mod game_fixes;
 pub use rust_dos_sc55 as sc55;
+pub mod scenario;
 pub mod serial;
 pub mod shell;
 pub mod shared_disk;

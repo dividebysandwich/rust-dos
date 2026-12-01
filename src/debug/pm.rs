@@ -192,6 +192,12 @@ pub enum Spot {
     /// Windows, which goes out to the page file and comes back at another
     /// physical address.
     Lin { cr3: u32, lin: u32 },
+    /// A linear address in a process of a booted Windows 95 or 98, which
+    /// hits only while that process is current (`win9x`): their
+    /// processes share one page directory, so CR3 can't tell them apart.
+    /// `id` is the process's id, `pdb` its database's address. Only
+    /// breakpoints are kept this way.
+    Process { id: u32, pdb: u32, lin: u32 },
 }
 
 impl Spot {
@@ -248,11 +254,12 @@ impl Spot {
 
     /// As the lists and stops name it: a physical address, or `lin:` and
     /// a linear one, which reads back as an address in the same address
-    /// space.
+    /// space, and for a Windows 9x process `@` and its id.
     pub fn name(&self) -> String {
         match *self {
             Spot::Phys(phys) => format!("{:05X}", phys),
             Spot::Lin { lin, .. } => format!("lin:{:08X}", lin),
+            Spot::Process { id, lin, .. } => format!("lin:{:08X}@{:08X}", lin, id),
         }
     }
 
@@ -261,7 +268,8 @@ impl Spot {
     /// address space's tables, whichever runs and one walk for each page,
     /// so a change the system makes there while another process runs
     /// shows at once, as it does at a physical spot. None for a linear
-    /// spot whose process has ended.
+    /// spot whose process has ended, and for a Windows 9x process's,
+    /// which no watchpoint uses.
     pub fn value(&self, cpu: &Cpu, len: u8) -> Option<u32> {
         let mut bytes = [0xFF; 4];
         let read = &mut bytes[..(len as usize).min(4)];
@@ -273,13 +281,15 @@ impl Spot {
             }
             Spot::Lin { cr3, .. } if !rust_dos::win32::tables_live(cpu, cr3) => return None,
             Spot::Lin { cr3, lin } => rust_dos::win32::read_in(cpu, cr3, lin, read),
+            Spot::Process { .. } => return None,
         }
         let value = read.iter().rev().fold(0, |v, &byte| v << 8 | byte as u32);
         Some(value)
     }
 
     /// Whether this is kept by linear address in an address space no
-    /// process has any more.
+    /// process has any more. The hook tells it for a Windows 9x
+    /// process's (`DebugHub::drop_ended_spots`).
     pub fn ended(&self, cpu: &Cpu) -> bool {
         matches!(*self, Spot::Lin { cr3, .. } if !rust_dos::win32::tables_live(cpu, cr3))
     }
@@ -319,7 +329,7 @@ fn register(cpu: &Cpu, name: &str) -> Option<u32> {
     })
 }
 
-fn seg_name(seg: Seg) -> &'static str {
+pub(super) fn seg_name(seg: Seg) -> &'static str {
     match seg {
         Seg::ES => "es",
         Seg::CS => "cs",

@@ -446,6 +446,8 @@ enum Storage {
         /// The sectors of the CD's file system (`IsoVolume::sectors`): 0
         /// for a disc without one, or without a disc.
         sectors: u32,
+        /// The disc has a Joliet tree (`IsoVolume::joliet`).
+        joliet: bool,
     },
     /// The FAT file system of a floppy or hard disk image.
     Fat(Rc<FatVolume>),
@@ -475,6 +477,10 @@ struct Drive {
     storage: Storage,
     current_dir: String, // DOS directory relative to root (e.g., "GAMES\DOOM")
     label: String,
+    /// The label SetVolumeLabelA gave the drive in place of `label`, ""
+    /// for none, until another disk goes in or the drive is mounted
+    /// again. A state keeps it in a section of its own (LABL).
+    set_label: Option<String>,
     read_only: bool,
     /// The mount as it was asked for.
     mount: Option<MountSpec>,
@@ -497,6 +503,12 @@ struct Drive {
 impl Drive {
     fn writable(&self) -> bool {
         !self.read_only
+    }
+
+    /// The label DOS and the built-in Windows give: the one
+    /// SetVolumeLabelA set, or the one the drive was mounted with.
+    fn shown_label(&self) -> &str {
+        self.set_label.as_deref().unwrap_or(&self.label)
     }
 
     /// The host directory behind the drive, if there is one.
@@ -549,6 +561,13 @@ impl Drive {
             } => Some(*sectors),
             _ => None,
         }
+    }
+
+    /// Whether the drive holds a CD image whose names are ISO 9660's
+    /// alone, with no Joliet tree: Windows 98's CDFS stores no Unicode
+    /// names for it.
+    fn image_without_joliet(&self) -> bool {
+        matches!(&self.storage, Storage::Tree { image: Some(_), joliet: false, .. })
     }
 
     /// The file system of a drive mounted from a disk image.
@@ -996,6 +1015,9 @@ pub struct DiskController {
     /// The folder drives the state being loaded takes as mounted from other
     /// host folders, by drive number (a debug server load's `folders`).
     pub folders_from_state: Vec<(u8, PathBuf)>,
+    /// The overlay folders of the drives the state being loaded mounts
+    /// with other ones, by drive number (savestate/overlays.rs).
+    pub overlays_from_state: Vec<(u8, PathBuf)>,
     /// The disks made of shared host directories that a state being loaded
     /// has, with their manifests, for once the drives are mounted as it
     /// has them (`restore_shared`).
@@ -1046,6 +1068,7 @@ impl DiskController {
             storage: Storage::Host(canonical),
             current_dir: String::new(),
             label: DEFAULT_LABEL.to_string(),
+            set_label: None,
             read_only: false,
             mount: Some(MountSpec { drive: DRIVE_C, path: root_path.clone(), opts: MountOptions::default() }),
             images: Vec::new(),
@@ -1068,6 +1091,7 @@ impl DiskController {
             reverts: Vec::new(),
             copies_from: None,
             folders_from_state: Vec::new(),
+            overlays_from_state: Vec::new(),
             shared_from_state: None,
             notes: Vec::new(),
             media: Cell::new(None),
@@ -1156,9 +1180,11 @@ impl DiskController {
                 files,
                 image: None,
                 sectors: 0,
+                joliet: false,
             },
             current_dir: String::new(),
             label: normalize_label(label),
+            set_label: None,
             read_only: true,
             mount: None,
             images: Vec::new(),

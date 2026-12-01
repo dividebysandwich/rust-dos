@@ -1277,6 +1277,7 @@ fn shift_down() -> InputEvent {
         action: super::KeyAction::Down,
         mods: Vec::new(),
         hold_ms: None,
+        extended: false,
     }
 }
 
@@ -1498,6 +1499,7 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("W32", "the built-in Windows runs Win32 programs, which the run doesn't start"),
     ("RTCA", "the clock's alarm, which the run's program never enables"),
     ("LOCK", "file region locks (INT 21h AH=5Ch), which the run's program never takes"),
+    ("LABL", "labels SetVolumeLabelA gave drives: the run starts no Win32 program"),
     ("ALIA", "host folders' aliases other than those made afresh: the run makes no long names"),
 ];
 

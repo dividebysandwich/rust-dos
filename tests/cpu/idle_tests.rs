@@ -2472,6 +2472,166 @@ fn a_win16_loop_that_waits_for_a_module_is_skipped() {
 }
 
 #[test]
+fn a_win16_loop_that_asks_for_its_task_is_skipped() {
+    // While the Moon's notebook is narrated, a message loop of The Magic
+    // School Bus Explores the Solar System calls PeekMessage and
+    // GetCurrentTask in every pass (#2436). Here PeekMessage finds
+    // nothing, the task is kept in memory, and the loop ends after 300 ms
+    // by timeGetTime. GetCurrentTask only reads the task list and which
+    // task runs, so the passes are skipped as the plain PeekMessage
+    // loop's are.
+    use win16::{CODE, Code, program};
+    let mut code = Code::new();
+    code.call("MMSYSTEM", 607).emit(&[0x8B, 0xF0]); // timeGetTime; mov si,ax
+    let top = code.here();
+    code.emit(&[0x1E]) // push ds
+        .push(0x10) // the MSG at DS:10h
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(1) // PM_REMOVE
+        .call("USER", 109) // PeekMessage
+        .call("KERNEL", 36) // GetCurrentTask
+        .emit(&[0xA3, 0x30, 0x00]) // mov [30h],ax
+        .emit(&[0x89, 0x16, 0x32, 0x00]) // mov [32h],dx
+        .call("MMSYSTEM", 607)
+        .emit(&[0x2B, 0xC6]) // sub ax,si
+        .emit(&[0x3D, 0x2C, 0x01]); // cmp ax,300
+    let back = top as i32 - (code.here() as i32 + 2);
+    code.emit(&[0x72, back as i8 as u8]) // jb top
+        .emit(&[0xB0, 0x01])
+        .exit_al();
+    let program = program(&code, CODE);
+    let test = "win16_current_task";
+    let mut a = win16_machine(test, "a", &program, CoreMode::Normal, false);
+    let mut b = win16_machine(test, "b", &program, CoreMode::Dynamic, true);
+    let host = |cpu: &Cpu| (cpu.bus.win32.calls, cpu.bus.win32.slice_start);
+    let mut first = None;
+    let each = |n: usize, cpu: &mut Cpu| match first.take() {
+        None => first = Some(host(cpu)),
+        Some(a) => assert_eq!(a, host(cpu), "{test}: calls, turn before batch {n}"),
+    };
+    if let Err(e) = lockstep(&mut a, &mut b, 600, 100_000, each) {
+        panic!("{}: {}\n  {:?}", test, e, b.bus.observe.stats);
+    }
+    assert_eq!(host(&a), host(&b), "{test}: calls, turn at the end");
+    let stats = b.bus.observe.stats;
+    println!("{}: {:?}", test, stats);
+    assert_eq!((a.errorlevel, b.errorlevel), (1, 1), "the loop ended");
+    assert!(stats.proofs >= 10 && stats.skipped > 200_000, "{:?}", stats);
+}
+
+#[test]
+fn two_win16_tasks_that_ask_for_their_task_each_get_their_own() {
+    // The program starts CHILD.EXE, and both call PeekMessage and
+    // GetCurrentTask in every pass: the child for 100 ms, the program for
+    // 300 ms. While both run, a PeekMessage that finds nothing lets the
+    // other task run, which a proof doesn't follow (`kernel::yield_turn`),
+    // so none proves the loop and each task gets its own handle in every
+    // pass. A task that gets another one ends with 2, and the program ends
+    // with 10h if the child doesn't start. Once the child has ended, the
+    // program's passes are skipped.
+    use std::sync::{Arc, Mutex};
+    use win16::{CODE, Code, program, program_named};
+    let wait = |code: &mut Code, ms: u16, exit: u8| {
+        code.call("MMSYSTEM", 607)
+            .emit(&[0x8B, 0xF0]) // timeGetTime; mov si,ax
+            .call("KERNEL", 36) // GetCurrentTask
+            .emit(&[0xA3, 0x30, 0x00]); // mov [30h],ax
+        let top = code.here();
+        code.emit(&[0x1E]) // push ds
+            .push(0x10) // the MSG at DS:10h
+            .push(0)
+            .push(0)
+            .push(0)
+            .push(1) // PM_REMOVE
+            .call("USER", 109) // PeekMessage
+            .call("KERNEL", 36)
+            .emit(&[0x3B, 0x06, 0x30, 0x00]) // cmp ax,[30h]
+            .emit(&[0x75, 0x00]); // jne other
+        let other = code.here();
+        let [lo, hi] = ms.to_le_bytes();
+        code.call("MMSYSTEM", 607)
+            .emit(&[0x2B, 0xC6]) // sub ax,si
+            .emit(&[0x3D, lo, hi]); // cmp ax,ms
+        let back = top as i32 - (code.here() as i32 + 2);
+        code.emit(&[0x72, back as i8 as u8]) // jb top
+            .emit(&[0xB0, exit])
+            .exit_al();
+        let at = code.here();
+        code.bytes[other as usize - 1] = (at - other) as u8;
+        code.emit(&[0xB0, 0x02]).exit_al();
+    };
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0)
+        .push(1)
+        .call("KERNEL", 166) // WinExec
+        .emit(&[0x3D, 0x20, 0x00]) // cmp ax,20h
+        .emit(&[0x73, 0x06]) // jae started
+        .emit(&[0xB0, 0x10])
+        .exit_al();
+    wait(&mut code, 300, 1);
+    let path = code.here();
+    code.emit(b"C:\\CHILD.EXE\0");
+    code.patch(path_at, path);
+    let mut child = Code::new();
+    child.push(0).call("KERNEL", 30); // WaitEvent
+    wait(&mut child, 100, 7);
+    let program = program(&code, CODE);
+    let child = program_named("CHILD", &child, CODE);
+    let test = "win16_two_tasks";
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let machine = |name: &str, core: CoreMode, skip: bool| {
+        let mut cpu = win16_machine(test, name, &program, core, skip);
+        let dir = Path::new("target/idle_tests").join(test).join(name);
+        fs::write(dir.join("CHILD.EXE"), &child).unwrap();
+        let (sink, name) = (log.clone(), name.to_string());
+        cpu.bus.log_hook = Some(Box::new(move |line: &str| {
+            if line.starts_with("[W16] Task ") && line.contains(" ended with ") {
+                let code = line.rsplit(' ').next().unwrap().to_string();
+                sink.lock().unwrap().push((name.clone(), code));
+            }
+        }));
+        cpu
+    };
+    let mut a = machine("a", CoreMode::Normal, false);
+    let mut b = machine("b", CoreMode::Dynamic, true);
+    let host = |cpu: &Cpu| (cpu.bus.win32.calls, cpu.bus.win32.slice_start);
+    let mut first = None;
+    // What the skipping machine (`b`, which comes second) had counted
+    // before the batch in which its child ends.
+    let mut both = IdleStats::default();
+    let each = |n: usize, cpu: &mut Cpu| match first.take() {
+        None => first = Some(host(cpu)),
+        Some(a) => {
+            assert_eq!(a, host(cpu), "{test}: calls, turn before batch {n}");
+            if !log.lock().unwrap().iter().any(|(name, _)| name == "b") {
+                both = cpu.bus.observe.stats;
+            }
+        }
+    };
+    if let Err(e) = lockstep(&mut a, &mut b, 600, 100_000, each) {
+        panic!("{}: {}\n  {:?}", test, e, b.bus.observe.stats);
+    }
+    assert_eq!(host(&a), host(&b), "{test}: calls, turn at the end");
+    let stats = b.bus.observe.stats;
+    println!("{}: {:?}", test, stats);
+    let log = log.lock().unwrap();
+    for name in ["a", "b"] {
+        let ended: Vec<&str> = log
+            .iter()
+            .filter(|(n, _)| n == name)
+            .map(|(_, code)| code.as_str())
+            .collect();
+        assert_eq!(ended, ["7", "1"], "{name}: the child ended, then T");
+    }
+    println!("{}: while both ran: {:?}", test, both);
+    assert_eq!(both.proofs, 0, "while both ran: {:?}", both);
+    assert!(stats.proofs >= 10 && stats.skipped > 200_000, "{:?}", stats);
+}
+
+#[test]
 fn a_loop_that_polls_a_key_and_the_cursor_is_skipped() {
     // The War of the Worlds' film player waits for each frame's time in
     // a loop of timeGetTime and GetAsyncKeyState(VK_ESCAPE), and Shadow

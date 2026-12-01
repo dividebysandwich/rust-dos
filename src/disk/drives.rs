@@ -45,7 +45,42 @@ impl DiskController {
     }
 
     pub fn volume_label(&self, drive: u8) -> Option<String> {
-        self.drive(drive).map(|d| d.label.clone())
+        self.drive(drive).map(|d| d.shown_label().to_string())
+    }
+
+    /// Give `drive` the label `label`, "" for none, until another disk
+    /// goes in or the drive is mounted again. A disk image's root
+    /// directory doesn't get it.
+    pub fn set_volume_label(&mut self, drive: u8, label: &str) {
+        if let Some(d) = self.drives.get_mut(drive as usize).and_then(|d| d.as_mut()) {
+            d.set_label = Some(label.to_string());
+        }
+    }
+
+    /// The labels `set_volume_label` gave the lettered drives, for a
+    /// state.
+    pub(crate) fn set_labels(&self) -> Vec<(u8, String)> {
+        (0..LASTDRIVE)
+            .filter_map(|d| Some((d, self.drive(d)?.set_label.clone()?)))
+            .collect()
+    }
+
+    /// Give the lettered drives the labels a state's `set_labels` has,
+    /// and the others back the ones they were mounted with.
+    pub(crate) fn restore_set_labels(&mut self, labels: &[(u8, String)]) {
+        for (d, slot) in self.drives[..LASTDRIVE as usize].iter_mut().enumerate() {
+            if let Some(drive) = slot.as_mut() {
+                let set = labels.iter().find(|(l, _)| *l as usize == d);
+                drive.set_label = set.map(|(_, label)| label.clone());
+            }
+        }
+    }
+
+    /// Whether `drive` holds a CD image without a Joliet tree, whose
+    /// names Windows 98's CDFS doesn't take as Unicode
+    /// (`Drive::image_without_joliet`).
+    pub fn cd_without_joliet(&self, drive: u8) -> bool {
+        self.drive(drive).is_some_and(|d| d.image_without_joliet())
     }
 
     /// The CD image a drive shows.
@@ -305,7 +340,7 @@ impl DiskController {
                 .map(|path| d.shown(path)),
             images: d.images.iter().map(|path| d.shown(path.clone())).collect(),
             image_index: d.image,
-            label: d.label.clone(),
+            label: d.shown_label().to_string(),
             read_only: !d.writable(),
             current_dir: d.current_dir.to_ascii_uppercase(),
             mount: d.mount.clone(),

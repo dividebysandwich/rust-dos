@@ -12,9 +12,9 @@
 //! a file of the same name on the drive wins over one, and writing to
 //! one makes such a file.
 //!
-//! MSVCRT20.DLL and MSVCRT40.DLL are there too, as files whose exports
-//! forward to MSVCRT.DLL (forwarders.rs), which the loader loads as
-//! any DLL file.
+//! CRTDLL.DLL, MSVCRT20.DLL and MSVCRT40.DLL are there too, as files
+//! whose exports forward to MSVCRT.DLL (forwarders.rs), which the loader
+//! loads as any DLL file.
 //!
 //! So are the 16-bit system modules (win16/builtin.rs), all of them in
 //! the system directory as on Windows 95 and 98: KRNL386.EXE, USER.EXE,

@@ -1,13 +1,14 @@
 //! DLLs of the built-in Windows whose every export forwards to another
-//! DLL. Windows 95 and 98 ship the C runtimes of older Visual C++
-//! versions in the system directory beside MSVCRT.DLL: MSVCRT20.DLL
-//! (Visual C++ 2), which Windows 95's own MFC30.DLL uses, and
-//! MSVCRT40.DLL (Visual C++ 4). Programs and DLLs built with those
-//! compilers import them: Microsoft's Reality Lab DLLs, which Warhammer:
-//! Shadow of the Horned Rat brings, import MSVCRT20.DLL.
+//! DLL. Windows 95 and 98 ship older C runtimes in the system directory
+//! beside MSVCRT.DLL: CRTDLL.DLL, the one Windows NT 3.1 and its tools
+//! came with, MSVCRT20.DLL (Visual C++ 2), which Windows 95's own
+//! MFC30.DLL uses, and MSVCRT40.DLL (Visual C++ 4). Programs and DLLs
+//! built with those compilers import them: Microsoft's Reality Lab DLLs,
+//! which Warhammer: Shadow of the Horned Rat brings, import
+//! MSVCRT20.DLL, and Diablo's STORM.DLL imports CRTDLL.DLL.
 //!
 //! Each is a file in the system directory (dll_files.rs) whose exports
-//! are forwarders to the built-in MSVCRT.DLL's. Windows' own two are C
+//! are forwarders to the built-in MSVCRT.DLL's. Windows' own three are C
 //! runtimes of their own, with their own heap and file table. The loader
 //! loads these as any DLL file, follows their forwarders and loads
 //! MSVCRT.DLL for them, so GetModuleHandle and GetModuleFileName know
@@ -15,11 +16,17 @@
 //! heap and its files, which a program only notices when it hands a FILE
 //! or a block from one runtime to the other and expects it refused.
 //!
-//! They export what MSVCRT.DLL exports by name. A program that imports a
-//! function MSVCRT.DLL doesn't have, such as the iostream classes Visual
-//! C++ 2 and 4 put in these DLLs, gets a stub for it that ends the
-//! program when called and names the function, as an import of a
-//! built-in DLL's missing function does (`loader::bind_imports`).
+//! They export what MSVCRT.DLL exports by name, but for the functions
+//! whose arguments the older runtime lays out otherwise (`except`):
+//! CRTDLL's `struct _stat` is 32 bytes, with a 16-bit st_dev and
+//! st_rdev, where MSVCRT's is 36, so MSVCRT's `_stat` and `_fstat` would
+//! write past a CRTDLL program's buffer and put st_rdev where it reads
+//! st_size. A program that imports one of those, or a function MSVCRT.DLL
+//! doesn't have, such as the iostream classes Visual C++ 2 and 4 put in
+//! these DLLs, or CRTDLL's own names for its variables (`_environ_dll`),
+//! gets a stub for it that ends the program when called and names the
+//! function, as an import of a built-in DLL's missing function does
+//! (`loader::bind_imports`).
 
 use super::loader::SYSTEM_DIR;
 use super::stubs::{DLLS, find_dll};
@@ -35,18 +42,29 @@ pub struct Forwarder {
     pub base: u32,
     /// The built-in DLL its exports go to.
     pub to: &'static str,
+    /// Functions of `to` it leaves out, because its own function of the
+    /// same name lays out its arguments otherwise.
+    pub except: &'static [&'static str],
 }
 
 pub static FORWARDERS: &[Forwarder] = &[
     Forwarder {
+        name: "CRTDLL.DLL",
+        base: 0xBF4C_0000,
+        to: "MSVCRT.DLL",
+        except: &["_fstat", "_stat"],
+    },
+    Forwarder {
         name: "MSVCRT20.DLL",
         base: 0xBF54_0000,
         to: "MSVCRT.DLL",
+        except: &[],
     },
     Forwarder {
         name: "MSVCRT40.DLL",
         base: 0xBF56_0000,
         to: "MSVCRT.DLL",
+        except: &[],
     },
 ];
 
@@ -69,8 +87,8 @@ const LANG_ENGLISH_US: u16 = 0x0409;
 
 /// The file of the forwarder `f` as `version` of Windows has it: every
 /// function and variable the built-in DLL it forwards to exports by name
-/// under that version, numbered from 1 in the order of their names, and
-/// its version resource.
+/// under that version, but for those of `f.except`, numbered from 1 in
+/// the order of their names, and its version resource.
 pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
     let target = DLLS[find_dll(f.to).expect("a forwarder's DLL is built in")];
     let module = f.to.strip_suffix(".DLL").unwrap_or(f.to);
@@ -84,7 +102,10 @@ pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
         .iter()
         .filter(|v| v.ordinal != 0)
         .map(|v| v.name);
-    let mut names: Vec<&str> = apis.chain(vars).collect();
+    let mut names: Vec<&str> = apis
+        .chain(vars)
+        .filter(|name| !f.except.contains(name))
+        .collect();
     names.sort_unstable();
     names.dedup();
     let mut b = pe::Builder::dll(f.base, f.name);
@@ -122,6 +143,46 @@ mod tests {
                     f.name
                 );
                 assert!(msvcrt.by_name(name).is_some(), "MSVCRT has no {name}");
+            }
+        }
+    }
+
+    /// CRTDLL.DLL forwards each of the twenty functions Diablo's
+    /// STORM.DLL imports from it, under Windows 95 and 98, and leaves out
+    /// the functions whose arguments it lays out otherwise.
+    #[test]
+    fn crtdll_has_storms_imports() {
+        const STORM: [&str; 20] = [
+            "_fullpath",
+            "strtoul",
+            "toupper",
+            "_vsnprintf",
+            "_CIpow",
+            "qsort",
+            "_ftol",
+            "memmove",
+            "_stricmp",
+            "strstr",
+            "strpbrk",
+            "strtol",
+            "_strnicmp",
+            "strncmp",
+            "_purecall",
+            "_strupr",
+            "wcslen",
+            "wcstombs",
+            "setlocale",
+            "vsprintf",
+        ];
+        let crtdll = FORWARDERS.iter().find(|f| f.name == "CRTDLL.DLL").unwrap();
+        for version in [WindowsVersion::Win95, WindowsVersion::Win98Se] {
+            let image = pe::Image::load(&file(crtdll, version)).unwrap();
+            let exports = image.exports().unwrap().unwrap();
+            for name in STORM {
+                assert!(exports.by_name(name).is_some(), "{name}, {version:?}");
+            }
+            for name in crtdll.except {
+                assert!(exports.by_name(name).is_none(), "{name}, {version:?}");
             }
         }
     }

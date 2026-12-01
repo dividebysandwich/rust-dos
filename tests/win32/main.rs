@@ -19,6 +19,7 @@ mod win32_com_server_tests;
 mod win32_comm_tests;
 mod win32_d3d8_tests;
 mod win32_d3d_tests;
+mod win32_dde_tests;
 mod win32_ddraw_tests;
 mod win32_dinput_tests;
 mod win32_dinput_unicode_tests;
