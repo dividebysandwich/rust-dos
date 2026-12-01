@@ -9073,7 +9073,7 @@ fn co_load_library_loads_a_dll_from_its_folder_and_co_free_library_frees_it() {
         a.push(1)?;
         a.push(l.at(PATH) as i32)?;
         a.call(o("CoLoadLibrary"))?;
-        a.mov(dword_ptr(l.at(MODULE) as u64), eax)?;
+        a.mov(dword_ptr(l.at(MODULE)), eax)?;
         a.test(eax, eax)?;
         check(a, true, 0)?;
         a.mov(eax, dword_ptr((A_COUNTS + 4) as u64))?;
@@ -9082,10 +9082,10 @@ fn co_load_library_loads_a_dll_from_its_folder_and_co_free_library_frees_it() {
         check(a, false, 1)?;
         a.push(l.at(0x130) as i32)?;
         a.call(k("GetModuleHandleA"))?;
-        a.cmp(eax, dword_ptr(l.at(MODULE) as u64))?;
+        a.cmp(eax, dword_ptr(l.at(MODULE)))?;
         check(a, false, 2)?;
         // Freed, both.
-        a.push(dword_ptr(l.at(MODULE) as u64))?;
+        a.push(dword_ptr(l.at(MODULE)))?;
         a.call(o("CoFreeLibrary"))?;
         a.mov(eax, dword_ptr(A_COUNTS as u64))?;
         a.add(eax, dword_ptr(B_COUNTS as u64))?;
@@ -9129,6 +9129,68 @@ fn co_load_library_loads_a_dll_from_its_folder_and_co_free_library_frees_it() {
     let (code, text) = (cpu.errorlevel, printed(&cpu));
     assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
     assert_eq!(text, "B detached\r\n");
+}
+
+/// RPCRT4's UuidCreate makes random UUIDs (version 4), a new one each
+/// call; UuidToStringA writes one as 36 small letters, digits and
+/// dashes in a block that RpcStringFreeA frees, clearing the pointer.
+/// InstallShield 7's setup engine names its folders so (#2678).
+#[test]
+fn uuid_create_makes_new_uuids_that_uuid_to_string_writes() {
+    let names: &[&str] = &["UuidCreate", "UuidToStringA", "RpcStringFreeA"];
+    let imports: &[(&str, &[&str])] = &[("RPCRT4.DLL", names)];
+    const FIRST: u32 = 0x40;
+    const SECOND: u32 = 0x50;
+    const TEXT: u32 = 0x60;
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        a.xor(ebx, ebx)?;
+        a.push(l.at(FIRST) as i32)?;
+        a.call(f("UuidCreate"))?;
+        a.mov(esi, eax)?;
+        a.push(l.at(SECOND) as i32)?;
+        a.call(f("UuidCreate"))?;
+        a.or(eax, esi)?;
+        check(a, false, 0)?;
+        // Version 4, and the two differ.
+        a.movzx(eax, byte_ptr(l.at(FIRST + 7)))?;
+        a.and(eax, 0xF0)?;
+        a.cmp(eax, 0x40)?;
+        check(a, false, 1)?;
+        a.mov(eax, dword_ptr(l.at(FIRST)))?;
+        a.cmp(eax, dword_ptr(l.at(SECOND)))?;
+        check(a, true, 2)?;
+        a.push(l.at(TEXT) as i32)?;
+        a.push(l.at(FIRST) as i32)?;
+        a.call(f("UuidToStringA"))?;
+        a.test(eax, eax)?;
+        check(a, false, 3)?;
+        // "xxxxxxxx-xxxx-4xxx-...", 36 characters.
+        a.mov(esi, dword_ptr(l.at(TEXT)))?;
+        a.movzx(eax, byte_ptr(esi + 8))?;
+        a.movzx(ecx, byte_ptr(esi + 14))?;
+        a.shl(ecx, 8)?;
+        a.or(eax, ecx)?;
+        a.movzx(ecx, byte_ptr(esi + 36))?;
+        a.shl(ecx, 16)?;
+        a.or(eax, ecx)?;
+        a.cmp(eax, 0x34_2D)?;
+        check(a, false, 4)?;
+        a.push(l.at(TEXT) as i32)?;
+        a.call(f("RpcStringFreeA"))?;
+        a.or(eax, dword_ptr(l.at(TEXT)))?;
+        check(a, false, 5)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(BASE, None, imports, &[0; 0x80], &[("", &main)], &[]);
+    let (code, text) = run_files("uuid_create", &[("T.EXE", exe)]);
+    assert_eq!(
+        code,
+        0x3F,
+        "the checks that failed: {:06b} {text}",
+        !code & 0x3F
+    );
 }
 
 /// GetThreadContext writes the parts of the CONTEXT its flags name and
