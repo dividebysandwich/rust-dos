@@ -850,7 +850,12 @@ mod tests {
     fn a_full_table_uses_the_ids_of_spent_then_taken_then_unposted_entries() {
         let mut t = table_of(LAST_ID as usize, Stage::Waiting);
         let (taken, spent, unposted) = (serial_of(&t, 1), serial_of(&t, 2), serial_of(&t, 3));
-        t.update(taken, |e| e.stage = Stage::Taken);
+        // Taken with its bytes still to unpack: one taken from another
+        // process with no bytes left is spent.
+        t.update(taken, |e| {
+            e.stage = Stage::Taken;
+            e.bytes = Some(vec![0; 4]);
+        });
         t.update(spent, |e| {
             e.stage = Stage::Taken;
             e.unpacked = true;
