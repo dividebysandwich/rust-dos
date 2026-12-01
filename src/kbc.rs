@@ -263,6 +263,12 @@ impl Kbc {
         self.queue.len() + (self.output.is_some() && !self.output_aux) as usize
     }
 
+    /// Whether the output buffer holds a byte from the keyboard, which the
+    /// next port 60h read takes.
+    pub fn holds_keyboard_byte(&self) -> bool {
+        self.output.is_some() && !self.output_aux
+    }
+
     /// Port 60h read.
     pub fn read_data(&mut self) -> u8 {
         let byte = match self.output.take() {

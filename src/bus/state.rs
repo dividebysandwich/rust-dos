@@ -188,7 +188,9 @@ const PIT2_VERSION: u16 = 1;
 /// read-back status gives, the status latches and channel 1.
 const PIT_8254_VERSION: u16 = 1;
 const TSC_VERSION: u16 = 1;
-const KEY_QUEUE_VERSION: u16 = 1;
+/// 2: each queued make code's scan code, and whether one was read and not
+/// handled yet. Version 1 still loads.
+const KEY_QUEUE_VERSION: u16 = 2;
 const RTC_ALARM_VERSION: u16 = 1;
 const TYPEMATIC_VERSION: u16 = 1;
 const FRAME_CAP_VERSION: u16 = 1;
@@ -865,7 +867,7 @@ impl Bus {
             clock.tsc.load(&mut r.section(b"TSC ", TSC_VERSION)?)?;
         }
         if r.next_is(b"KEYQ") {
-            kbd.load_queue(&mut r.section(b"KEYQ", KEY_QUEUE_VERSION)?)?;
+            kbd.load_queue(&mut r.section_of(b"KEYQ", &[1, KEY_QUEUE_VERSION])?)?;
         } else {
             kbd.forget_queue();
         }

@@ -30,7 +30,7 @@ pub fn deliver_key_down(bus: &mut Bus, code: u16, extended: bool) {
     // reads the keyboard itself never empties it) new ones are dropped.
     let keystroke = bios_keystroke(scan, code as u8, bus.read_8(0x0417));
     let queued = queue_keystroke(bus, keystroke);
-    made(bus, queued as usize);
+    made(bus, scan, queued as usize);
     send_scan(bus, scan, extended);
 }
 
@@ -141,9 +141,18 @@ pub struct KeyboardState {
     /// interrupt (INT 09h) hasn't run for since (`drop_unseen_keys`).
     unseen: usize,
     /// How many keystrokes each make code sent to the keyboard controller
-    /// queued, oldest first: the BIOS's keyboard interrupt moves them into
-    /// its buffer as it takes the make code (`bios_took_scan`).
-    made: std::collections::VecDeque<u8>,
+    /// queued, and the make code (0 when a state from before it was kept
+    /// didn't say), oldest first: the BIOS's keyboard interrupt moves them
+    /// into its buffer as it takes the make code (`bios_took_scan`).
+    made: std::collections::VecDeque<(u8, u8)>,
+    /// The CPU read the make code of `made`'s first entry from the keyboard
+    /// controller, and the BIOS's keyboard interrupt hasn't handled it yet.
+    /// Once IRQ 1 is out of service, a program's own handler took it
+    /// without passing it on, and its keystrokes go (`forget_taken_key`).
+    read: bool,
+    /// The next make code the CPU reads is the BIOS's keyboard interrupt's
+    /// under a V86 monitor, which reads it on the way out (`int09`).
+    bios_reads: bool,
     /// Windows' 386 enhanced mode runs (`bios::windows_keyboard`): its
     /// keyboard driver hands each virtual machine its keys through the
     /// keyboard controller, and the machine's BIOS makes its keystrokes
@@ -174,6 +183,8 @@ impl Default for KeyboardState {
             dead: None,
             unseen: 0,
             made: Default::default(),
+            read: false,
+            bios_reads: false,
             windows: false,
             repeat: None,
         }
@@ -187,7 +198,9 @@ impl Default for KeyboardState {
 /// keyboard interrupt takes their make code and moves them into its buffer
 /// (`bios_took_scan`), where programs that chain to it look for the
 /// keystroke it made (HX's Win32 console). INT 16h reads that buffer
-/// first, then the queue.
+/// first, then the queue. A make code that a program's own handler takes
+/// without passing it on has its keystrokes thrown away, as a PC's BIOS
+/// never makes them (`forget_taken_key`).
 pub fn bios_keystrokes(bus: &Bus) -> bool {
     bus.boot.is_some() || bus.kbd.windows
 }
@@ -211,21 +224,91 @@ pub fn queued_keystrokes(bus: &mut Bus) -> usize {
     if bios_keystrokes(bus) {
         return BiosBuffer::keys(bus).len();
     }
+    forget_taken_key(bus);
     BiosBuffer::keys(bus).len() + bus.keyboard_buffer.len()
 }
 
-/// A make code sent to the keyboard controller queued `count` keystrokes.
-fn made(bus: &mut Bus, count: usize) {
-    bus.kbd.made.push_back(count as u8);
+/// The make code `scan` sent to the keyboard controller queued `count`
+/// keystrokes.
+fn made(bus: &mut Bus, scan: u8, count: usize) {
+    bus.kbd.made.push_back((count as u8, scan));
     if bus.kbd.made.len() > MADE_KEPT {
-        bus.kbd.made.pop_front();
+        pop_made(bus);
     }
+}
+
+/// Take `made`'s first entry, which the BIOS's keyboard interrupt handled
+/// or which goes: how many keystrokes it queued.
+fn pop_made(bus: &mut Bus) -> Option<u8> {
+    bus.kbd.read = false;
+    bus.kbd.made.pop_front().map(|(count, _)| count)
+}
+
+/// The CPU read `byte` from the keyboard controller's output buffer (port
+/// 60h). A make code read while the one before it is still read and
+/// unhandled finds that one taken by a program's own handler: its
+/// keystrokes go. The make code read now is `made`'s first entry's, and
+/// the BIOS's keyboard interrupt handles it, or a program's handler takes
+/// it, before IRQ 1 goes out of service. Another byte (a break code, a
+/// prefix, the controller's or the keyboard's reply) changes nothing.
+pub fn keyboard_byte_read(bus: &mut Bus, byte: u8) {
+    if bios_keystrokes(bus) || byte == 0 || byte >= 0x80 {
+        return;
+    }
+    let next = bus.kbd.made.get(bus.kbd.read as usize).map(|&(_, scan)| scan);
+    if next != Some(byte) {
+        return;
+    }
+    if std::mem::take(&mut bus.kbd.bios_reads) {
+        // The BIOS's keyboard interrupt under a V86 monitor: its
+        // keystrokes stay queued for INT 16h.
+        pop_made(bus);
+        return;
+    }
+    if bus.kbd.read {
+        drop_first_made(bus);
+    }
+    bus.kbd.read = !bus.kbd.made.is_empty();
+}
+
+/// The BIOS's keyboard interrupt under a V86 monitor reads the make code
+/// on its way out (`interrupts::int09`): the next one read is its.
+pub fn bios_reads_next(bus: &mut Bus) {
+    bus.kbd.bios_reads = true;
+}
+
+/// A program's own keyboard handler took the make code read last and
+/// returned without passing it to the BIOS's: IRQ 1 is out of service, and
+/// the BIOS's keyboard interrupt never handled it. On a PC nothing made its
+/// keystrokes, so they go. Druid's installer reads the install path's Enter
+/// that way and then starts SETSOUND, which mustn't find the Enter. While
+/// IRQ 1 is in service, the make code may still be on its way to the BIOS
+/// (a handler that chains), and its keystrokes stay.
+fn forget_taken_key(bus: &mut Bus) {
+    if bus.kbd.read && bus.pic.master.isr & 1 << 1 == 0 {
+        drop_first_made(bus);
+    }
+}
+
+/// Throw away `made`'s first entry's keystrokes: the last ones the entries
+/// queued that are still in the queue are theirs, its first entry's at the
+/// front of those.
+fn drop_first_made(bus: &mut Bus) {
+    let queued: usize = bus.kbd.made.iter().map(|&(c, _)| c as usize).sum();
+    let Some(count) = pop_made(bus) else { return };
+    let len = bus.keyboard_buffer.len();
+    let start = len.saturating_sub(queued);
+    let end = (start + count as usize).min(len);
+    bus.keyboard_buffer.drain(start..end);
+    // Those among the last `unseen` aren't there to drop any more.
+    let unseen_from = len.saturating_sub(bus.kbd.unseen);
+    bus.kbd.unseen -= end.saturating_sub(start.max(unseen_from));
 }
 
 /// A queued keystroke was taken before the BIOS's keyboard interrupt
 /// moved it: its make code has one keystroke less to move.
 fn took_queued(bus: &mut Bus) {
-    if let Some(count) = bus.kbd.made.iter_mut().find(|c| **c > 0) {
+    if let Some((count, _)) = bus.kbd.made.iter_mut().find(|(c, _)| *c > 0) {
         *count -= 1;
     }
 }
@@ -242,7 +325,7 @@ pub fn bios_took_scan(bus: &mut Bus, scan: u8) {
         bus.guest_write_16(RESET_FLAG, 0x1234);
         bus.reset_requested = true;
     }
-    let Some(count) = bus.kbd.made.pop_front() else { return };
+    let Some(count) = pop_made(bus) else { return };
     for _ in 0..count {
         let Some(&key) = bus.keyboard_buffer.front() else { break };
         if !BiosBuffer::push(bus, key) {
@@ -264,6 +347,9 @@ pub fn bios_took_scan(bus: &mut Bus, scan: u8) {
 pub fn bios_intercepted(cpu: &mut Cpu) {
     bios_saw_keys(&mut cpu.bus);
     if cpu.guest_v86() {
+        // The BIOS handled the make code it read; its keystrokes stay
+        // queued.
+        pop_made(&mut cpu.bus);
         return;
     }
     let scan = cpu.get_al();
@@ -286,7 +372,7 @@ fn bios_dropped_scan(bus: &mut Bus, scan: u8) {
     if bios_keystrokes(bus) || scan == 0 || scan >= 0x80 {
         return;
     }
-    let Some(count) = bus.kbd.made.pop_front() else { return };
+    let Some(count) = pop_made(bus) else { return };
     for _ in 0..count {
         if bus.keyboard_buffer.pop_front().is_none() {
             break;
@@ -302,6 +388,7 @@ pub fn take_keystroke(bus: &mut Bus) -> Option<u16> {
     if bios_keystrokes(bus) {
         return None;
     }
+    forget_taken_key(bus);
     let key = bus.keyboard_buffer.pop_front()?;
     took_queued(bus);
     Some(key)
@@ -312,7 +399,10 @@ pub fn peek_keystroke(bus: &mut Bus) -> Option<u16> {
     match BiosBuffer::peek(bus) {
         Some(key) => Some(key),
         None if bios_keystrokes(bus) => None,
-        None => bus.keyboard_buffer.front().copied(),
+        None => {
+            forget_taken_key(bus);
+            bus.keyboard_buffer.front().copied()
+        }
     }
 }
 
@@ -336,6 +426,7 @@ pub fn take_keystroke_where(bus: &mut Bus, pick: impl Fn(u16) -> bool) -> Option
     if bios_keystrokes(bus) {
         return None;
     }
+    forget_taken_key(bus);
     let i = bus.keyboard_buffer.iter().position(|&k| pick(k))?;
     took_queued(bus);
     bus.keyboard_buffer.remove(i)
@@ -345,7 +436,7 @@ pub fn take_keystroke_where(bus: &mut Bus, pick: impl Fn(u16) -> bool) -> Option
 pub fn clear_keystrokes(bus: &mut Bus) {
     BiosBuffer::clear(bus);
     bus.keyboard_buffer.clear();
-    bus.kbd.made.iter_mut().for_each(|c| *c = 0);
+    bus.kbd.made.iter_mut().for_each(|(c, _)| *c = 0);
 }
 
 /// Start over with no keystrokes waiting and the BIOS's buffer where the
@@ -354,6 +445,8 @@ pub fn reset_keystrokes(bus: &mut Bus) {
     BiosBuffer::reset(bus);
     bus.keyboard_buffer.clear();
     bus.kbd.made.clear();
+    bus.kbd.read = false;
+    bus.kbd.bios_reads = false;
     bus.kbd.unseen = 0;
 }
 
@@ -549,7 +642,7 @@ fn key_change(bus: &mut Bus, scan: u8, extended: bool, down: bool, host_char: Op
         return;
     }
     if modifier {
-        made(bus, 0);
+        made(bus, scan, 0);
         send_scan(bus, scan, extended);
         return;
     }
@@ -603,7 +696,7 @@ fn key_change(bus: &mut Bus, scan: u8, extended: bool, down: bool, host_char: Op
             queued += 1;
         }
     }
-    made(bus, queued);
+    made(bus, scan, queued);
     send_scan(bus, scan, extended);
 }
 
@@ -623,6 +716,7 @@ pub fn drop_unseen_keys(bus: &mut Bus) {
     bus.keyboard_buffer.truncate(keep);
     bus.kbd.unseen = 0;
     bus.kbd.made.clear();
+    bus.kbd.read = false;
 }
 
 /// Let go of every key the machine holds, as the host takes the keyboard
@@ -925,19 +1019,35 @@ impl crate::savestate::State for KeyboardState {
 /// `Bus::keyboard_buffer` beyond the queue itself: how many the BIOS's
 /// keyboard interrupt hasn't run for (`drop_unseen_keys` throws those away
 /// when a program ends), and how many each make code queued
-/// (`bios_took_scan`). A state saves them in a section of their own, KEYQ,
-/// so states saved before it load.
+/// (`bios_took_scan`), with its make code, and whether a make code was
+/// read and not handled yet (`keyboard_byte_read`). A state saves them in a
+/// section of their own, KEYQ, so states saved before it load. Version 1
+/// had only the counts: its entries' make codes are unknown (0), so a
+/// program's handler that takes one of them leaves its keystrokes queued,
+/// as before.
 impl KeyboardState {
     pub fn save_queue(&self, w: &mut crate::savestate::Writer) {
         use crate::savestate::State;
         self.unseen.save(w);
         self.made.save(w);
+        self.read.save(w);
+        self.bios_reads.save(w);
     }
 
     pub fn load_queue(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
         use crate::savestate::State;
         self.unseen.load(r)?;
-        self.made.load(r)
+        if r.version() == Some(1) {
+            let mut counts = std::collections::VecDeque::<u8>::new();
+            counts.load(r)?;
+            self.made = counts.into_iter().map(|count| (count, 0)).collect();
+            self.read = false;
+            self.bios_reads = false;
+            return Ok(());
+        }
+        self.made.load(r)?;
+        self.read.load(r)?;
+        self.bios_reads.load(r)
     }
 
     /// The key repeating and the typematic byte, which a state saves in a
@@ -983,6 +1093,8 @@ impl KeyboardState {
     pub fn forget_queue(&mut self) {
         self.unseen = 0;
         self.made.clear();
+        self.read = false;
+        self.bios_reads = false;
     }
 }
 

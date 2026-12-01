@@ -244,6 +244,12 @@ fn a_key_a_program_s_own_keyboard_handler_took_types_nothing() {
     keyboard_irq_handled(&mut cpu, |_| {});
     key_event(&mut cpu.bus, 0x1C, false, false, None);
     keyboard_irq_handled(&mut cpu, |_| {});
+
+    // A state saved then knows the make code was read and not handled.
+    let (state, _) = rust_dos::savestate::machine::save_parts(&cpu);
+    let mut loaded = Cpu::new(PathBuf::from("."));
+    rust_dos::savestate::machine::load(&mut loaded, &state).unwrap();
+    assert_eq!(int16_peek(&mut loaded), None, "Enter never reached the BIOS");
     assert_eq!(int16_peek(&mut cpu), None, "Enter never reached the BIOS");
 
     // The next key goes through the BIOS's handler: its own keystroke goes
