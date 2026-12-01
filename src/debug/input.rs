@@ -50,14 +50,14 @@ pub(crate) fn keys_for_char(c: char, layout: &Layout, out: &mut Vec<LowInput>) -
 
 pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowInput>) -> Result<(), String> {
     match ev {
-        InputEvent::Key { key, scancode, ascii, action, mods, hold_ms } => {
+        InputEvent::Key { key, scancode, ascii, action, mods, hold_ms, extended } => {
             let mod_keys = mods.iter().map(|m| modifier_key(m)).collect::<Result<Vec<_>, _>>()?;
             let mod_bits = mod_keys.iter().fold(0u8, |a, k| a | k.modifier);
             let pc = match (key, scancode) {
                 (Some(name), _) => keys::lookup(name).ok_or_else(|| {
                     format!("unknown key '{}'; valid keys: {}", name, keys::names().join(", "))
                 })?,
-                (None, Some(sc)) => PcKey { scan: *sc, ascii: ascii.unwrap_or(0), shifted: ascii.unwrap_or(0), modifier: 0, extended: false },
+                (None, Some(sc)) => PcKey { scan: *sc, ascii: ascii.unwrap_or(0), shifted: ascii.unwrap_or(0), modifier: 0, extended: *extended },
                 (None, None) => return Err("key event needs 'key' or 'scancode'".into()),
             };
             let ch = match ascii {
@@ -95,7 +95,7 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
                 _ => return Err("mouse event needs both x and y".into()),
             }
             if dx.is_some() || dy.is_some() {
-                out.push(LowInput::MouseRel { dx: dx.unwrap_or(0), dy: dy.unwrap_or(0) });
+                out.push(LowInput::MouseRel { dx: dx.unwrap_or(0.0), dy: dy.unwrap_or(0.0) });
             }
             let idx = match button.as_deref().unwrap_or("left") {
                 "left" | "l" | "0" => 0,
@@ -115,6 +115,15 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
             }
         }
         InputEvent::Wait { ms } => out.push(LowInput::Wait(Duration::from_millis(*ms))),
+        InputEvent::WaitAddress { .. }
+        | InputEvent::WaitText { .. }
+        | InputEvent::WaitMode { .. }
+        | InputEvent::WaitFrame { .. }
+        | InputEvent::WaitPoll { .. } => {
+            if let Some(until) = super::wait::Until::of(ev)? {
+                out.push(LowInput::Until(Box::new(until)));
+            }
+        }
     }
     Ok(())
 }
@@ -140,6 +149,9 @@ impl DebugHub {
         mut at_ms: impl FnMut(&mut Cpu, &mut DebugHub, rust_dos::deterministic::Boundary),
     ) {
         while !self.paused && !self.time_stop(cpu) && cpu.bus.clock.icount < end {
+            // A `wait_address` started at an input point is looked for
+            // from the next instruction on.
+            let hot = hot || self.wants_address();
             let (reason, reached) = mode.step(cpu, self, hot, end);
             if let Some(boundary) = reached {
                 // Program starts and ends are told at the millisecond, so
@@ -167,6 +179,7 @@ impl DebugHub {
     pub(super) fn process_input(&mut self, cpu: &mut Cpu) {
         let now = Instant::now();
         let now_ns = cpu.bus.clock.now_ns();
+        self.record_point(now_ns);
         if let Some(t) = self.input_wait_until {
             if now < t {
                 return;
@@ -184,7 +197,18 @@ impl DebugHub {
             }
             self.input_wait_ns = None;
         }
-        while let Some(ev) = self.input.front() {
+        // A wait for an event holds the input after it, the settings
+        // window's too.
+        if self.event_wait_pending() && (self.divert || !self.wait_over(cpu, now_ns)) {
+            return;
+        }
+        while let Some(front) = self.input.front() {
+            // The window's input, recorded: it goes in as a script's does.
+            if let LowInput::Window(input) = *front {
+                let low = self.window_front(input, now_ns);
+                *self.input.front_mut().unwrap() = low;
+            }
+            let ev = self.input.front().unwrap();
             match ev {
                 LowInput::KeyDown { .. } | LowInput::KeyUp { .. } => {
                     // Let the program catch up with the keyboard controller's
@@ -201,11 +225,16 @@ impl DebugHub {
                         LowInput::KeyUp { key } => self.key_up(cpu, key),
                         _ => unreachable!(),
                     }
+                    self.front_delivered(now_ns);
                     // One scan code per frame.
                     return;
                 }
+                // A wait counts from the start of the millisecond, so that
+                // a wait of whole input points ends at an input point
+                // however far into its millisecond the last instruction
+                // went.
                 LowInput::Wait(d) if self.deterministic.is_some() && !self.divert => {
-                    self.input_wait_ns = Some(now_ns + d.as_nanos() as u64);
+                    self.input_wait_ns = Some((now_ns / 1_000_000 + d.as_millis() as u64) * 1_000_000);
                     self.input.pop_front();
                     return;
                 }
@@ -213,6 +242,17 @@ impl DebugHub {
                     self.input_wait_until = Some(now + *d);
                     self.input.pop_front();
                     return;
+                }
+                // Not while the settings window has the machine stopped.
+                LowInput::Until(_) if self.divert => return,
+                LowInput::Until(_) => {
+                    let Some(LowInput::Until(until)) = self.input.pop_front() else { unreachable!() };
+                    self.start_wait(cpu, *until, now_ns);
+                    // Text or a picture may be there already.
+                    if !self.wait_over(cpu, now_ns) {
+                        return;
+                    }
+                    continue;
                 }
                 _ => {}
             }
@@ -237,7 +277,7 @@ impl DebugHub {
                 }
                 // As a captured mouse moves: all of the motion counts, at
                 // the edges of the cursor's window too.
-                LowInput::MouseRel { dx, dy } => cpu.bus.mouse.move_by(dx as f64, dy as f64),
+                LowInput::MouseRel { dx, dy } => cpu.bus.mouse.move_by(dx, dy),
                 LowInput::Button { idx, down } => {
                     if down {
                         cpu.bus.mouse.button_down(idx);
@@ -250,8 +290,14 @@ impl DebugHub {
                         j.end_op(req, OpState::Done, Some(seq));
                     });
                 }
+                LowInput::ScriptEnd => {
+                    let message = format!("[INPUT] The input script ended at {} ms", now_ns / 1_000_000);
+                    cpu.bus.log_string(&message);
+                    eprintln!("{}", message);
+                }
                 _ => unreachable!(),
             }
+            self.front_delivered(now_ns);
         }
     }
 

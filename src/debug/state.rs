@@ -157,8 +157,7 @@ impl DebugHub {
         }
         cancelled.sort_unstable();
         cancelled.dedup();
-        self.input_wait_until = None;
-        self.input_wait_ns = None;
+        self.clear_waits();
         self.break_exceptions = 0;
         self.break_mode_switch = false;
         self.break_program_start = false;

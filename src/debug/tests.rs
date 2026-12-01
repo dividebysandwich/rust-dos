@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
 mod paging;
+mod waits;
 
 fn mouse_machine(mode: u16, max_x: u16, max_y: u16) -> (Box<Cpu>, DebugHub) {
     let mut cpu = Cpu::new(".".into());

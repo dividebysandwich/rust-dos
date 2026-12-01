@@ -1277,6 +1277,7 @@ fn shift_down() -> InputEvent {
         action: super::KeyAction::Down,
         mods: Vec::new(),
         hold_ms: None,
+        extended: false,
     }
 }
 

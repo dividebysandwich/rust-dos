@@ -167,6 +167,17 @@ impl DebugHub {
                 Reply::Json(json!({"ok": true, "shutting_down": true}))
             }
             Cmd::ScreenText => screen_text(cpu),
+            Cmd::FrameHash => {
+                let (hash, (width, height)) = rust_dos::scenario::frame_hash(&mut cpu.bus);
+                Reply::Json(json!({
+                    "hash": hash,
+                    "width": width,
+                    "height": height,
+                    "mode": format!("{:?}", cpu.bus.video_mode),
+                    "emu_ns": cpu.bus.clock.now_ns(),
+                    "icount": cpu.executed,
+                }))
+            }
             Cmd::TraceQuery(q) => self.trace_query(cpu, q),
             Cmd::TraceControl { enabled, clear, stream_max, count } => {
                 if let Some(e) = enabled {
@@ -245,9 +256,15 @@ impl DebugHub {
                     );
                 }
                 let mut low = Vec::new();
-                for ev in &events {
+                for (i, ev) in events.iter().enumerate() {
+                    let from = low.len();
                     if let Err(e) = expand_input(ev, cpu.bus.typing_layout(), &mut low) {
-                        return Reply::bad(e);
+                        return Reply::bad(if events.len() > 1 { format!("events[{}]: {}", i, e) } else { e });
+                    }
+                    for item in &mut low[from..] {
+                        if let LowInput::Until(until) = item {
+                            until.step = i;
+                        }
                     }
                 }
                 self.input.extend(low);
@@ -274,8 +291,7 @@ impl DebugHub {
                         cancelled.push(req);
                     }
                 }
-                self.input_wait_until = None;
-                self.input_wait_ns = None;
+                self.clear_waits();
                 let ids = cancelled.clone();
                 let cause = self.cur.as_ref().map(|c| c.req);
                 self.append_then(cpu, Kind::InputCleared, cause, json!({"cancelled": cancelled}), |j, seq| {

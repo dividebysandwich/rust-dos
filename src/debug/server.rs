@@ -96,6 +96,7 @@ fn router(state: AppState) -> Router {
         .route("/api/profile", get(profile_get).post(profile_post))
         .route("/api/screenshot", get(screenshot))
         .route("/api/screen/text", get(screen_text))
+        .route("/api/frame/hash", get(frame_hash))
         .route("/api/trace", get(trace_get).post(trace_post))
         .route("/api/log", get(log_get))
         .route("/api/ports", get(ports_get).post(ports_post))
@@ -642,7 +643,12 @@ async fn finish_op(s: &AppState, op: u64, seq: Option<u64>, timeout: Duration) -
         OpState::Done => Ok(json_response(StatusCode::OK, json!({"ok": true, "program": entry["program"]}), &meta)),
         OpState::Failed => {
             let (status, error) = end.op.error.clone().unwrap_or((500, "failed".into()));
-            refused(status_of(status), json!({"error": error}))
+            let mut body = json!({"error": error});
+            // An input script's wait that timed out.
+            if let Some(wait) = entry.get("wait") {
+                body["wait"] = wait.clone();
+            }
+            refused(status_of(status), body)
         }
         OpState::Cancelled => match entry["type"].as_str() {
             Some("input_cleared") => Ok(json_response(StatusCode::OK, json!({"ok": false, "cancelled": true}), &meta)),
@@ -817,6 +823,10 @@ async fn op_get(State(s): State<AppState>, Path(req): Path<u64>, Query(q): Query
 
 async fn status(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::Status, DEFAULT_TIMEOUT).await
+}
+
+async fn frame_hash(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::FrameHash, DEFAULT_TIMEOUT).await
 }
 
 async fn stats(State(s): State<AppState>) -> ApiResult {
@@ -2278,8 +2288,8 @@ REQUESTS AND THE JOURNAL
   registers_written, breakpoint_set, breakpoint_removed, watchpoint_set,
   watchpoint_removed, break_on, drive_mounted, drive_unmounted,
   images_swapped, shared_synced, state_saved, state_loaded, debugger_reset,
-  speed_changed, fps_cap_changed, settings_window, host_input, shutdown
-  (always last).
+  speed_changed, fps_cap_changed, settings_window, host_input, wait_met,
+  shutdown (always last).
 
 STATUS / SCREEN
   GET  /api/status                         emulator state, CS:IP, video mode, trace fill, fps, speed,
@@ -2324,6 +2334,9 @@ STATUS / SCREEN
                                            mono (MDA/Hercules attributes), and the cursor
                                            of the active display page
                                            (features has "screen_attrs")
+  GET  /api/frame/hash                     the picture's hash, as wait_frame compares it:
+                                           SHA-256 of the unscaled picture without cursors,
+                                           blinking text shown; with width, height, mode
   GET  /api/log[?since_ms=&limit=&grep=&format=text]   emulator log lines, each with its
                                            number n, the journal's last entry "at", and the
                                            request that wrote it ("cause"); the
@@ -2359,6 +2372,12 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
   POST /api/input/batch  [{"type":"type","text":"cd games\n"},{"type":"wait","ms":300},
                           {"type":"key","key":"f1"}]
                          A field an event doesn't have gets 400 and queues nothing.
+                         Waits for the machine, each with "timeout_ms" (60000) and "label":
+                         {"type":"wait_address","lin":"0001A2B0","code":"55 8B EC"}
+                         {"type":"wait_text","text":"Press any key","row":24}
+                         {"type":"wait_mode"}  {"type":"wait_frame","hash":"<24 hex>"}
+                         {"type":"wait_poll","device":"keyboard|mouse"}
+                         A timeout fails the request: "error":"wait_timeout: ..."
   DELETE /api/input      clear pending queued input ("cancelled": the input operations)
 
 EXECUTION CONTROL

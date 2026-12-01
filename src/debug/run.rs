@@ -168,6 +168,10 @@ impl DebugHub {
             || self.break_program_exit
             || self.start_once
             || self.start_breakpoint.is_some()
+            // Deterministic mode looks at this before each millisecond
+            // (`run_deterministic`), so that the hook's runs don't depend
+            // on where the host's frames end.
+            || (self.deterministic.is_none() && self.wants_address())
             // A `run`'s line waits: the hook runs while the shell's code
             // does, which is where the shell takes batch lines, and a batch
             // run without it ends before the shell takes any while the line
@@ -188,6 +192,10 @@ impl DebugHub {
                 || !rust_dos::win32::has_memory(cpu))
         {
             self.drop_ended_spots(cpu);
+        }
+        // An input script waits for this address.
+        if let Some(w) = &mut self.wait_address {
+            w.check(cpu);
         }
         // Memory the last instruction (or an interrupt handler of the
         // emulator's) changed.
@@ -726,10 +734,18 @@ impl DebugHub {
     /// An operation that already ended (a `run` another control request
     /// superseded, or a pause stopped) is left as it is.
     fn fail_op(&mut self, cpu: &Cpu, op: u64, status: u16, error: &str) {
+        self.fail_op_with(cpu, op, status, error, json!({}));
+    }
+
+    /// `fail_op`, with `extra`'s fields in the `op_failed` entry too.
+    pub(super) fn fail_op_with(&mut self, cpu: &Cpu, op: u64, status: u16, error: &str, extra: Value) {
         let pending = self.with_journal(|j| matches!(j.op(op), journal::OpLookup::Found(o) if o.state == OpState::Pending));
         if pending == Some(true) {
             let message = error.to_string();
-            let fields = json!({"status": status, "error": error});
+            let mut fields = json!({"status": status, "error": error});
+            if let Value::Object(extra) = extra {
+                fields.as_object_mut().unwrap().extend(extra);
+            }
             self.append_then(cpu, Kind::OpFailed, Some(op), fields, move |j, seq| j.fail_op(op, Some(seq), status, message));
         }
         if self.current_op == Some(op) {
