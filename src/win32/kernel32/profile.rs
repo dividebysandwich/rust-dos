@@ -171,8 +171,9 @@ fn load(cpu: &mut Cpu, file: Option<&[u8]>) -> Vec<Section> {
 /// file.
 fn read(cpu: &mut Cpu, file: Option<&[u8]>) -> Vec<Section> {
     let mut sections = load(cpu, file);
-    let win_ini = format!("{}\WIN.INI", WINDOWS_DIRECTORY);
-    if cpu.bus.windows_printer() && file != Some(b"") && path_of(file).eq_ignore_ascii_case(&win_ini) {
+    let win_ini = format!(r"{}\WIN.INI", WINDOWS_DIRECTORY);
+    let is_win_ini = file != Some(b"") && path_of(file).eq_ignore_ascii_case(&win_ini);
+    if cpu.bus.windows_printer() && is_win_ini {
         use crate::win32::gdi32::print::{DEVICE, DRIVER, PORT};
         let lines = [
             ("windows", "device".to_string(), format!("{},{},{}", DEVICE, DRIVER, PORT)),

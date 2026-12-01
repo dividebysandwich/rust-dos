@@ -60,10 +60,12 @@ fn string(cpu: &mut Cpu, at: u32, s: &str) -> u32 {
 }
 
 /// A machine whose printer prints at 200 dots an inch on Letter paper,
-/// into PNG pictures in the folder `dir` (emptied first).
+/// into PNG pictures in the folder `dir` (emptied first), with a process
+/// for the calls' last errors.
 fn machine(dir: &Path, output: PrinterOutput) -> Box<Cpu> {
     let _ = std::fs::remove_dir_all(dir);
     let mut cpu = Cpu::new(PathBuf::from("."));
+    cpu.bus.win32.processes.push(Default::default());
     let settings = PrinterSettings {
         output,
         dpi: 200,
@@ -110,13 +112,19 @@ fn a_printer_dc_has_a_page_of_paper() {
     assert_eq!(cap(&mut cpu, BITSPIXEL), 24);
     assert_eq!(cap(&mut cpu, NUMCOLORS), u32::MAX);
     let raster = cap(&mut cpu, RASTERCAPS);
-    assert_eq!(raster & (RC_BITBLT | RC_BANDING | RC_STRETCHDIB), RC_BITBLT | RC_BANDING | RC_STRETCHDIB);
+    assert_eq!(
+        raster & (RC_BITBLT | RC_BANDING | RC_STRETCHDIB),
+        RC_BITBLT | RC_BANDING | RC_STRETCHDIB
+    );
 
     // An information context reports the same.
     let ic = create(&mut cpu, PRINTER, true);
     assert_ne!(ic, 0, "CreateICA of the printer");
     assert_eq!(call(&mut cpu, "GetDeviceCaps", &[ic, HORZRES]), 1600);
-    assert_eq!(call(&mut cpu, "GetDeviceCaps", &[ic, TECHNOLOGY]), DT_RASPRINTER);
+    assert_eq!(
+        call(&mut cpu, "GetDeviceCaps", &[ic, TECHNOLOGY]),
+        DT_RASPRINTER
+    );
 
     // There is no other printer.
     assert_eq!(create(&mut cpu, "Another Printer", false), 0);
@@ -165,7 +173,10 @@ fn decode(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
     let mut buf = vec![0; reader.output_buffer_size()?];
     let info = reader.next_frame(&mut buf).ok()?;
     let rgb = match info.color_type {
-        png::ColorType::Grayscale => buf[..info.buffer_size()].iter().flat_map(|&g| [g, g, g]).collect(),
+        png::ColorType::Grayscale => buf[..info.buffer_size()]
+            .iter()
+            .flat_map(|&g| [g, g, g])
+            .collect(),
         png::ColorType::Rgb => buf[..info.buffer_size()].to_vec(),
         other => panic!("a page of {:?}", other),
     };
@@ -214,13 +225,27 @@ fn a_document_prints_its_pages() {
 
     let pages = pictures(&dir, 2);
     for page in &pages {
-        assert_eq!((page.0, page.1), (1700, 2200), "a page of Letter paper at 200 dpi");
+        assert_eq!(
+            (page.0, page.1),
+            (1700, 2200),
+            "a page of Letter paper at 200 dpi"
+        );
         // The margin stays white.
         assert!(white(page, 10, 10));
     }
-    let first = pages.iter().filter(|p| black(p, 60, 60) && white(p, 260, 60)).count();
-    let second = pages.iter().filter(|p| white(p, 60, 60) && black(p, 260, 60)).count();
-    assert_eq!((first, second), (1, 1), "each page has its own square, on white");
+    let first = pages
+        .iter()
+        .filter(|p| black(p, 60, 60) && white(p, 260, 60))
+        .count();
+    let second = pages
+        .iter()
+        .filter(|p| white(p, 60, 60) && black(p, 260, 60))
+        .count();
+    assert_eq!(
+        (first, second),
+        (1, 1),
+        "each page has its own square, on white"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -265,16 +290,27 @@ fn a_printer_answers_the_printing_escapes() {
         (PASSTHROUGH, 0),
     ] {
         cpu.bus.guest_write_32(inp, code);
-        assert_eq!(escape(&mut cpu, QUERYESCSUPPORT, 4, inp, 0), has, "escape {}", code);
+        assert_eq!(
+            escape(&mut cpu, QUERYESCSUPPORT, 4, inp, 0),
+            has,
+            "escape {}",
+            code
+        );
     }
     let name = string(&mut cpu, inp, "Banded");
     assert_eq!(escape(&mut cpu, STARTDOC, 6, name, 0), SP_ERROR);
     assert_eq!(escape(&mut cpu, NEWFRAME, 0, 0, 0), SP_ERROR);
     assert_eq!(escape(&mut cpu, ENDDOC, 0, 0, 0), SP_ERROR);
     assert!(escape(&mut cpu, GETPHYSPAGESIZE, 0, 0, out) as i32 > 0);
-    assert_eq!((cpu.bus.guest_read_32(out), cpu.bus.guest_read_32(out + 4)), (1700, 2200));
+    assert_eq!(
+        (cpu.bus.guest_read_32(out), cpu.bus.guest_read_32(out + 4)),
+        (1700, 2200)
+    );
     assert!(escape(&mut cpu, GETPRINTINGOFFSET, 0, 0, out) as i32 > 0);
-    assert_eq!((cpu.bus.guest_read_32(out), cpu.bus.guest_read_32(out + 4)), (50, 50));
+    assert_eq!(
+        (cpu.bus.guest_read_32(out), cpu.bus.guest_read_32(out + 4)),
+        (50, 50)
+    );
     // NEXTBAND without a document fails.
     assert_eq!(escape(&mut cpu, NEXTBAND, 0, 0, out), SP_ERROR);
 

@@ -1043,6 +1043,7 @@ fn escape(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return match print::escape(cpu, caller, args[0], code, len, input, args[4]) {
             print::Escaped::Value(v) => Some(v),
             print::Escaped::EndPage => go(cpu, "EndPage", &[args[0]]),
+            print::Escaped::EndDoc => go(cpu, "EndDoc", &[args[0]]),
         };
     }
     let (input, output) = (super::linear(cpu, args[3]), super::linear(cpu, args[4]));

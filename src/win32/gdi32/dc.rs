@@ -16,6 +16,7 @@ use super::{
     TRUE, add, gdi, init, set_error,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::user32::{read_words, write_words};
 
 /// What a DC is.
@@ -123,7 +124,7 @@ pub struct Dc {
     pub path: Vec<(i32, i32, u8)>,
     pub path_state: u32,
     /// A printer DC's printer, None for any other DC.
-    pub print: crate::savestate::Since<{ super::print::PRINT_SAVED }, Option<super::print::Printing>>,
+    pub print: Since<{ super::print::PRINT_SAVED }, Option<super::print::Printing>>,
 }
 
 impl Dc {

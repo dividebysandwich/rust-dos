@@ -25,7 +25,14 @@ impl Spool {
         if settings.output == PrinterOutput::File {
             settings.output = PrinterOutput::Pdf;
         }
-        Self { output: Output::new(&settings), job: None, pages: 0, jobs: 0, notices: Vec::new(), log: Vec::new() }
+        Self {
+            output: Output::new(&settings),
+            job: None,
+            pages: 0,
+            jobs: 0,
+            notices: Vec::new(),
+            log: Vec::new(),
+        }
     }
 
     /// A page of the document `name`, which starts a job if none is
@@ -33,7 +40,8 @@ impl Spool {
     pub fn page(&mut self, name: &str, picture: Picture) {
         if self.job.is_none() {
             self.jobs += 1;
-            self.log.push(format!("[PRINTER] Windows prints \"{}\"", name));
+            self.log
+                .push(format!("[PRINTER] Windows prints \"{}\"", name));
             self.job = Some(name.to_string());
         }
         self.pages += 1;
@@ -97,20 +105,37 @@ mod tests {
     fn output_file_makes_a_pdf_of_a_job() {
         let dir = crate::test_dir::path("printer-spool");
         let _ = std::fs::remove_dir_all(&dir);
-        let settings = PrinterSettings { output: PrinterOutput::File, dpi: 10, docpath: dir.clone(), ..Default::default() };
+        let settings = PrinterSettings {
+            output: PrinterOutput::File,
+            dpi: 10,
+            docpath: dir.clone(),
+            ..Default::default()
+        };
         let mut spool = Spool::new(&settings);
-        let white = Picture { width: 85, height: 110, dpi: 10, gray: true, pixels: vec![255; 85 * 110] };
+        let white = Picture {
+            width: 85,
+            height: 110,
+            dpi: 10,
+            gray: true,
+            pixels: vec![255; 85 * 110],
+        };
         spool.page("Test", white.clone());
         spool.page("Test", white);
         spool.end_job();
         spool.sync();
         assert_eq!((spool.jobs, spool.pages), (1, 2));
-        let files: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
+        let files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
         assert_eq!(files.len(), 1, "{:?}", files);
         assert!(files[0].extension().is_some_and(|e| e == "pdf"));
         let text = String::from_utf8_lossy(&std::fs::read(&files[0]).unwrap()).to_string();
         assert!(text.contains("/Count 2"));
-        assert_eq!(spool.take_notices(), vec![format!("Printed to {}", files[0].display())]);
+        assert_eq!(
+            spool.take_notices(),
+            vec![format!("Printed to {}", files[0].display())]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

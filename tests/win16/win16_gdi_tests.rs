@@ -453,6 +453,10 @@ const START_PAGE: u16 = 379;
 const END_PAGE: u16 = 380;
 const SET_ABORT_PROC: u16 = 381;
 
+/// Where the printing test's abort procedure counts its calls, in the
+/// program's data segment below its stack.
+const ABORT_CALLS: u16 = 0x10;
+
 /// Escape's codes.
 const NEWFRAME: u16 = 1;
 const STARTDOC: u16 = 10;
@@ -472,9 +476,11 @@ fn expect_positive(code: &mut Code, fail: u8) {
 /// size of its paper from Escape(GETPHYSPAGESIZE) in a POINT of 16-bit
 /// words, a document of one page with a black square at the corner of
 /// its printable area, one printed with Windows 3.0's escapes with the
-/// square further right, and one whose abort procedure returns FALSE
-/// at its first EndPage, which aborts it after that blank page. Exit
-/// code 1 when every call worked, the failing step's otherwise.
+/// square further right, a blank one whose abort procedure returns
+/// TRUE and counts its calls, one at EndPage and one at EndDoc as on
+/// Windows 98, and one whose abort procedure returns FALSE at its first
+/// EndPage, which aborts it after that blank page. Exit code 1 when
+/// every call worked, the failing step's otherwise.
 fn printing_program() -> Vec<u8> {
     let mut code = Code::new();
     let mut strings = Vec::new();
@@ -548,6 +554,29 @@ fn printing_program() -> Vec<u8> {
             .call("GDI", ESCAPE);
         expect_positive(&mut code, fail);
     }
+    // An abort procedure that counts its calls at SS:ABORT_CALLS, in
+    // the program's data segment, and says to go on.
+    code.emit(&[0x57]);
+    let count_proc_at = code.here() + 2;
+    code.push_far(0).call("GDI", SET_ABORT_PROC);
+    expect_positive(&mut code, 18);
+    code.push(0).push(0);
+    let name3_at = code.here() + 2;
+    code.push_far(0)
+        .push(10)
+        .emit(&[0x8B, 0xDC]) // mov bx,sp
+        .emit(&[0x57, 0x16, 0x53]) // push di; push ss; push bx
+        .call("GDI", START_DOC);
+    expect_positive(&mut code, 19);
+    code.emit(&[0x57]).call("GDI", START_PAGE);
+    expect_positive(&mut code, 20);
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_positive(&mut code, 21);
+    code.emit(&[0x57]).call("GDI", END_DOC);
+    expect_positive(&mut code, 22);
+    let [lo, hi] = ABORT_CALLS.to_le_bytes();
+    code.emit(&[0x36, 0xA1, lo, hi]); // mov ax,[ss:ABORT_CALLS]
+    expect_ax(&mut code, 2, 23);
     // An abort procedure that says to stop.
     code.emit(&[0x57]);
     let proc_at = code.here() + 2;
@@ -587,11 +616,17 @@ fn printing_program() -> Vec<u8> {
     }
     code.patch(name_at, texts[3]);
     code.patch(name2_at, texts[3]);
+    code.patch(name3_at, texts[3]);
     code.patch(escape_name_at, texts[4]);
     // The abort procedure: FALSE, its two words taken off.
     let abort_proc = code.here();
     code.emit(&[0x31, 0xC0, 0xCA, 0x04, 0x00]); // xor ax,ax; retf 4
     code.patch(proc_at, abort_proc);
+    // The counting one: TRUE, after one more call.
+    let count_proc = code.here();
+    code.emit(&[0x36, 0xFF, 0x06, lo, hi]) // inc word [ss:ABORT_CALLS]
+        .emit(&[0xB8, 0x01, 0x00, 0xCA, 0x04, 0x00]); // mov ax,1; retf 4
+    code.patch(count_proc_at, count_proc);
     program(&code, CODE)
 }
 
@@ -624,15 +659,16 @@ fn a_win16_program_prints_on_the_printer() {
             .iter()
             .filter(|p| p.extension().is_some_and(|e| e == "png"))
             .filter_map(|p| {
-                let decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(p).ok()?));
+                let file = std::fs::File::open(p).ok()?;
+                let decoder = png::Decoder::new(std::io::BufReader::new(file));
                 let mut reader = decoder.read_info().ok()?;
                 let mut buf = vec![0; reader.output_buffer_size()?];
                 let info = reader.next_frame(&mut buf).ok()?;
                 Some((info.width, info.height, info.color_type, buf))
             })
             .collect();
-        if decoded.len() >= 3 {
-            assert_eq!(decoded.len(), 3, "pages in {}", dir.display());
+        if decoded.len() >= 4 {
+            assert_eq!(decoded.len(), 4, "pages in {}", dir.display());
             break decoded;
         }
         assert!(start.elapsed().as_secs() < 30, "{} pages in {}", decoded.len(), dir.display());
@@ -648,7 +684,7 @@ fn a_win16_program_prints_on_the_printer() {
         .iter()
         .map(|p| (p.3[at(60, 60)] == 0, p.3[at(260, 60)] == 0))
         .collect();
-    for kind in [(true, false), (false, true), (false, false)] {
-        assert_eq!(kinds.iter().filter(|&&k| k == kind).count(), 1, "{:?}", kinds);
+    for (kind, n) in [((true, false), 1), ((false, true), 1), ((false, false), 2)] {
+        assert_eq!(kinds.iter().filter(|&&k| k == kind).count(), n, "{:?}", kinds);
     }
 }

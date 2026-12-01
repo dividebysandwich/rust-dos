@@ -13,8 +13,8 @@
 //! of Windows 3.0 too (STARTDOC, NEWFRAME, NEXTBAND, ENDDOC). A page goes
 //! out when it ends, as Windows 98's spooler starts printing after the
 //! first page: AbortDoc ends the document with the pages it has ended.
-//! EndPage calls the abort procedure (SetAbortProc), and one that
-//! returns FALSE aborts the document. What Windows 98 does here is in
+//! EndPage and EndDoc call the abort procedure (SetAbortProc), and one
+//! that returns FALSE aborts the document. What Windows 98 does here is in
 //! tests/win32/data/win98-printer.c and .txt (PRNPRB, on its HP
 //! LaserJet 4 driver).
 
@@ -75,7 +75,10 @@ crate::state_fields!(Printing {
 impl Printing {
     /// The size of the area the printer prints on, the DC's device.
     pub fn printable(&self) -> (i32, i32) {
-        (self.paper.0 - 2 * self.margin, self.paper.1 - 2 * self.margin)
+        (
+            self.paper.0 - 2 * self.margin,
+            self.paper.1 - 2 * self.margin,
+        )
     }
 }
 
@@ -127,7 +130,10 @@ fn printing(cpu: &Cpu, landscape: bool, info: bool) -> Printing {
     let mut dpi = settings.dpi.min(MAX_DPI);
     // Paper too big for a bitmap of GDI's at that resolution takes a
     // lower one.
-    while dpi > 60 && (w * dpi as f64).round() * (h * dpi as f64).round() * 4.0 > super::bitmap::MAX_BITS as f64 {
+    while dpi > 60
+        && (w * dpi as f64).round() * (h * dpi as f64).round() * 4.0
+            > super::bitmap::MAX_BITS as f64
+    {
         dpi -= 30;
     }
     let size = |inches: f64| (inches * dpi as f64).round() as i32;
@@ -306,7 +312,13 @@ fn picture(cpu: &Cpu, hdc: u32, p: &Printing) -> Option<Picture> {
             pixels[at..at + channels].copy_from_slice(&rgb[..channels]);
         }
     }
-    Some(Picture { width: pw, height: ph, dpi: p.dpi, gray, pixels })
+    Some(Picture {
+        width: pw,
+        height: ph,
+        dpi: p.dpi,
+        gray,
+        pixels,
+    })
 }
 
 /// The page is blank again.
@@ -414,20 +426,28 @@ pub fn abort_doc(cpu: &mut Cpu, hdc: u32) -> u32 {
     }
 }
 
-/// SetAbortProc: the procedure EndPage calls, a 32-bit one (a Win16
-/// program's has its 32-bit slot).
+/// SetAbortProc: the procedure EndPage and EndDoc call, a 32-bit one (a
+/// Win16 program's has its 32-bit slot).
 pub fn set_abort_proc(cpu: &mut Cpu, hdc: u32, proc_: u32) -> u32 {
     change(cpu, hdc, |p| p.abort_proc = proc_).map_or(SP_ERROR, |()| 1)
 }
 
-/// The abort procedure returned `value` after EndPage of `hdc`: FALSE
-/// aborts the document, and EndPage returns SP_APPABORT.
-pub fn abort_proc_returned(cpu: &mut Cpu, hdc: u32, value: u32) -> u32 {
-    if value != 0 {
-        return 1;
+/// The abort procedure returned `value` in EndPage of `hdc`, or in
+/// EndDoc if `ending`: FALSE aborts the document, and the call returns
+/// SP_APPABORT. Otherwise EndDoc ends the document.
+pub fn abort_proc_returned(cpu: &mut Cpu, hdc: u32, ending: bool, value: u32) -> u32 {
+    if value == 0 {
+        abort_doc(cpu, hdc);
+        return SP_APPABORT;
     }
-    abort_doc(cpu, hdc);
-    SP_APPABORT
+    if ending { end_doc(cpu, hdc) } else { 1 }
+}
+
+/// Call the abort procedure `proc_` with (hdc, 0), then go on as
+/// `abort_proc_returned` says.
+fn call_abort_proc(cpu: &mut Cpu, hdc: u32, proc_: u32, ending: bool) -> Option<u32> {
+    let vars = vec![super::CB_ABORT_PROC, proc_, hdc, 0, ending as u32];
+    crate::win32::task::start(cpu, super::TASK_CALLBACK, vars, 0)
 }
 
 /// The escapes.
@@ -530,17 +550,31 @@ pub enum Escaped {
     /// The page ends: Escape returns what EndPage does, the abort
     /// procedure called. The caller calls EndPage.
     EndPage,
+    /// The document ends: the caller calls EndDoc, as for EndPage.
+    EndDoc,
 }
 
 /// Escape(hdc, code, len, input, output) of a printer DC. A Win16
 /// program's SETABORTPROC gives its procedure's 32-bit slot as `input`.
-pub fn escape(cpu: &mut Cpu, caller: Caller, hdc: u32, code: u16, len: u32, input: u32, output: u32) -> Escaped {
+pub fn escape(
+    cpu: &mut Cpu,
+    caller: Caller,
+    hdc: u32,
+    code: u16,
+    len: u32,
+    input: u32,
+    output: u32,
+) -> Escaped {
     let Some(p) = printer_of(cpu, hdc) else {
         return Escaped::Value(0);
     };
     if code != QUERYESCSUPPORT && !caller.escapes().contains(&code) {
         // Windows 98's GDI32 fails the escapes of Windows 3.0's printing.
-        return Escaped::Value(if ESCAPES16.contains(&code) { SP_ERROR } else { 0 });
+        return Escaped::Value(if ESCAPES16.contains(&code) {
+            SP_ERROR
+        } else {
+            0
+        });
     }
     let value = match code {
         QUERYESCSUPPORT => {
@@ -580,7 +614,7 @@ pub fn escape(cpu: &mut Cpu, caller: Caller, hdc: u32, code: u16, len: u32, inpu
             let name = string_at(cpu, caller, input, len);
             start_doc(cpu, hdc, name, None)
         }
-        ENDDOC => end_doc(cpu, hdc),
+        ENDDOC => return Escaped::EndDoc,
         ABORTDOC => abort_doc(cpu, hdc),
         SETABORTPROC => set_abort_proc(cpu, hdc, input),
         GETPHYSPAGESIZE => {
@@ -614,7 +648,10 @@ pub fn start_doc_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (name, output) = if info != 0 && cpu.bus.guest_probe(info, 12, false) {
         let name = cpu.bus.guest_read_32(info + 4);
         let output = cpu.bus.guest_read_32(info + 8);
-        (string_at(cpu, Caller::Win32, name, 0), string_at(cpu, Caller::Win32, output, 0))
+        (
+            string_at(cpu, Caller::Win32, name, 0),
+            string_at(cpu, Caller::Win32, output, 0),
+        )
     } else {
         (None, None)
     };
@@ -624,11 +661,24 @@ pub fn start_doc_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// A printing function of GDI32 for `hdc`: `f` for a printer DC, 0 (as
 /// before there was a printer) for any other.
 fn for_printer(cpu: &mut Cpu, hdc: u32, f: fn(&mut Cpu, u32) -> u32) -> Option<u32> {
-    Some(if is_printer_dc(cpu, hdc) { f(cpu, hdc) } else { 0 })
+    Some(if is_printer_dc(cpu, hdc) {
+        f(cpu, hdc)
+    } else {
+        0
+    })
 }
 
+/// EndDoc(hdc): the abort procedure, if there is one, is called with
+/// (hdc, 0) as the spooler takes the job, as on Windows 98, and the
+/// document ends unless it returns FALSE.
 pub fn end_doc_api(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    for_printer(cpu, args[0], end_doc)
+    let hdc = args[0];
+    match printer_of(cpu, hdc) {
+        None => Some(0),
+        Some(p) if p.doc.is_none() => Some(SP_ERROR),
+        Some(p) if p.abort_proc == 0 => Some(end_doc(cpu, hdc)),
+        Some(p) => call_abort_proc(cpu, hdc, p.abort_proc, true),
+    }
 }
 
 pub fn start_page_api(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -645,10 +695,7 @@ pub fn end_page_api(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     match end_page(cpu, hdc) {
         None => Some(SP_ERROR),
         Some(0) => Some(1),
-        Some(proc_) => {
-            let vars = vec![super::CB_ABORT_PROC, proc_, hdc, 0];
-            crate::win32::task::start(cpu, super::TASK_CALLBACK, vars, 0)
-        }
+        Some(proc_) => call_abort_proc(cpu, hdc, proc_, false),
     }
 }
 
@@ -666,8 +713,17 @@ pub fn set_abort_proc_api(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Escape(hdc, code, len, input, output).
 pub fn escape_api(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    match escape(cpu, Caller::Win32, args[0], args[1] as u16, args[2], args[3], args[4]) {
+    match escape(
+        cpu,
+        Caller::Win32,
+        args[0],
+        args[1] as u16,
+        args[2],
+        args[3],
+        args[4],
+    ) {
         Escaped::Value(v) => Some(v),
         Escaped::EndPage => end_page_api(cpu, &[args[0]]),
+        Escaped::EndDoc => end_doc_api(cpu, &[args[0]]),
     }
 }

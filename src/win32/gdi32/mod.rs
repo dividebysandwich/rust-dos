@@ -1195,8 +1195,9 @@ pub const CB_LINE_DDA: u32 = 2;
 /// WM_PALETTECHANGED broadcast to the top-level windows after
 /// RealizePalette: the variables are its result and the window.
 pub const CB_PALETTE_CHANGED: u32 = 3;
-/// EndPage's call of the printer DC's abort procedure (print.rs): the
-/// procedure, then the DC as the parameter.
+/// EndPage's or EndDoc's call of the printer DC's abort procedure
+/// (print.rs): the procedure, the DC as the parameter, and 1 at
+/// `CB_LIST` for EndDoc.
 pub const CB_ABORT_PROC: u32 = 4;
 
 pub const TASK_CALLBACK: u16 = 14;
@@ -1246,7 +1247,8 @@ pub fn callback_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         CB_ABORT_PROC => {
             let hdc = t.var(CB_PARAM);
             if at != 0 {
-                return Next::Done(print::abort_proc_returned(cpu, hdc, value));
+                let ending = t.var(CB_LIST) != 0;
+                return Next::Done(print::abort_proc_returned(cpu, hdc, ending, value));
             }
             t.set(CB_AT, 1);
             t.step = 2;
