@@ -161,6 +161,31 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02X}", b)).collect()
 }
 
+/// A resume's `until_wait`: the stop it waits for.
+pub(crate) struct WaitStop {
+    label: String,
+    after_ms: u64,
+    /// Once the wait ended: the emulated time to pause at, and what the
+    /// stop tells of the wait.
+    at_ns: Option<u64>,
+    ended: Value,
+}
+
+impl WaitStop {
+    pub(super) fn new(label: String, after_ms: u64) -> WaitStop {
+        WaitStop {
+            label,
+            after_ms,
+            at_ns: None,
+            ended: Value::Null,
+        }
+    }
+
+    pub(super) fn label(&self) -> &str {
+        &self.label
+    }
+}
+
 /// What a wait under way started from.
 enum From {
     Nothing,
@@ -270,6 +295,7 @@ impl DebugHub {
             // Emulated time goes back while the window rewinds, until the
             // load at its end restarts the wait (`restart_wait`).
             fields["waited_ms"] = (now_ns.saturating_sub(w.started_ns) / MS).into();
+            self.wait_ended(&w.until, now_ns, true);
             let cause = self.queued_request();
             self.append(cpu, Kind::WaitMet, cause, fields);
             return true;
@@ -279,6 +305,48 @@ impl DebugHub {
             return false;
         }
         self.fail_wait(cpu, w);
+        true
+    }
+
+    /// A wait ended at `now_ns`: if a resume's `until_wait` names it, the
+    /// machine pauses `after_ms` after the start of this millisecond, or
+    /// at once if the wait timed out.
+    fn wait_ended(&mut self, until: &Until, now_ns: u64, met: bool) {
+        let Some(stop) = self.wait_stop.as_mut() else {
+            return;
+        };
+        if stop.at_ns.is_some() || until.label.as_deref() != Some(stop.label.as_str()) {
+            return;
+        }
+        let after_ms = if met { stop.after_ms } else { 0 };
+        stop.at_ns = Some((now_ns / MS).saturating_add(after_ms).saturating_mul(MS));
+        stop.ended = json!({
+            "label": stop.label,
+            "met": met,
+            "ended_ns": now_ns,
+            "after_ms": stop.after_ms,
+        });
+    }
+
+    /// Whether a wait with this label is queued or under way.
+    pub(super) fn wait_queued(&self, label: &str) -> bool {
+        let named = |u: &Until| u.label.as_deref() == Some(label);
+        self.waiting.as_ref().is_some_and(|w| named(&w.until))
+            || self
+                .input
+                .iter()
+                .any(|e| matches!(e, LowInput::Until(u) if named(u)))
+    }
+
+    /// Pause if the wait that `until_wait` names ended and its time came.
+    /// The deterministic front end asks at every emulated millisecond.
+    pub(super) fn wait_stop_due(&mut self, now_ns: u64) -> bool {
+        let due = self.wait_stop.as_ref().and_then(|s| s.at_ns);
+        if !due.is_some_and(|at| now_ns >= at) {
+            return false;
+        }
+        self.wait_stop_hit = self.wait_stop.take().map(|s| s.ended);
+        self.stop_at_ns = None;
         true
     }
 
@@ -292,6 +360,7 @@ impl DebugHub {
     }
 
     fn fail_wait(&mut self, cpu: &mut Cpu, w: Waiting) {
+        self.wait_ended(&w.until, cpu.bus.clock.now_ns(), false);
         let address = self.wait_address.take();
         // The window's input that came in behind the wait goes on.
         let end = match self.drop_request() {

@@ -76,6 +76,7 @@ impl DebugHub {
                 "emulated_ms": cpu.bus.clock.now_ns() / 1_000_000,
                 "input_tick_ms": rust_dos::deterministic::TICK_MS,
                 "until_ms": self.stop_at_ns.map(|ns| ns / 1_000_000),
+                "until_wait": self.wait_stop.as_ref().map(|s| s.label().to_string()),
             })),
             // What `cycles=auto` goes by, counted since start: emulated
             // time, the frames the program drew (at most one a retrace),

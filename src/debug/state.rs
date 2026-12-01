@@ -144,6 +144,7 @@ impl DebugHub {
             "held_keys": self.remote_held.len(),
             // Deterministic mode: a resume's stop at an emulated time.
             "until_ms": self.stop_at_ns.take().is_some(),
+            "until_wait": self.wait_stop.take().is_some(),
         });
         self.once.clear();
         // Keys held before the load are forgotten without a release: the

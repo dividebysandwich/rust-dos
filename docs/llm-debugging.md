@@ -403,6 +403,19 @@ curl -s $J -XPOST $H/api/input/batch -d '[
 - **Time waits:** `wait` stays. In deterministic mode it counts from the
   start of the millisecond it starts in, like the other waits, so a wait
   of whole input points ends exactly that many points later.
+- **Stopping after a wait:** in deterministic mode,
+  `resume {"until_wait":"title","after_ms":500,"until_ms":60000}`
+  pauses 500 ms (0 by default) after the start of the millisecond in
+  which the queued wait labelled `title` was met, with
+  `"reason":"wait"`. That is the stop a `resume {"until_ms":N}` at the
+  same time makes, so the run is the same as with that stop. If the wait
+  times out, it pauses at once. The stop has `wait` with the `label`,
+  `met` (false for a timeout), `ended_ns`, the emulated time at which it
+  was met or failed, and `after_ms`. `until_ms` stops it first if that
+  time comes first (`"reason":"time"`). A label that no queued wait or
+  wait under way has is refused with 400: a wait that has ended is in
+  the journal (`wait_met`, `op_failed`). `fixtures/run.py` stops a
+  plan's stop "after" a wait in this way.
 
 To learn the values to wait on, stop the machine where the script should
 wait (`resume {"until_ms":N}`, a breakpoint) and read them:
@@ -1116,17 +1129,17 @@ A strict-match save or load guarantees:
 - **A fresh debugger.** A load that goes through clears the breakpoints,
   watchpoints and `break_on` stops, the target of a step-over or of
   `resume {"until":...}`, and queued input, and drops a `resume`'s
-  `until_ms` in deterministic mode. The operations under way (a `run`
-  waiting for its program, queued input) are cancelled, and requests still
-  waiting on any of it (`/api/control/wait`, input sent with `wait`) get
-  409 with `{"error":"a save state was loaded"}`. The journal has
-  `state_loaded`, then `debugger_reset` with what was cleared and the
-  operations cancelled, then a `paused` entry with `"reason":"load"` and
-  the loaded machine's registers. Keys held down through
-  `/api/input` or the window are forgotten without a key-up, so the
-  machine keeps the keys and mouse buttons it was saved with. The machine
-  stays paused. The reply's `debugger_reset` says what was cleared; set
-  the breakpoints you need again before resuming:
+  `until_ms` and `until_wait` in deterministic mode. The operations under
+  way (a `run` waiting for its program, queued input) are cancelled, and
+  requests still waiting on any of it (`/api/control/wait`, input sent
+  with `wait`) get 409 with `{"error":"a save state was loaded"}`. The
+  journal has `state_loaded`, then `debugger_reset` with what was cleared
+  and the operations cancelled, then a `paused` entry with
+  `"reason":"load"` and the loaded machine's registers. Keys held down
+  through `/api/input` or the window are forgotten without a key-up, so
+  the machine keeps the keys and mouse buttons it was saved with. The
+  machine stays paused. The reply's `debugger_reset` says what was
+  cleared; set the breakpoints you need again before resuming:
 
   ```sh
   curl -s $J -XPOST -d '{"path":"/work/a.state","strict_match":true}' $H/api/state/load
@@ -1148,7 +1161,8 @@ A strict-match save or load guarantees:
       "run": false,
       "input": 0,
       "held_keys": 0,
-      "until_ms": false
+      "until_ms": false,
+      "until_wait": false
     }
   }
   ```
@@ -1356,12 +1370,13 @@ record of the files, `folders` after a load that took some, and
 - `unchecked`: a sentence for each writable drive whose files a
   `check_files` load couldn't compare, as the state doesn't record them.
 - `debugger_reset`: `breakpoints`, `watchpoints`, `input` (queued input
-  events) and `held_keys` count what was cleared; `break_on` lists the
-  stops that were on (`exceptions`, `mode_switch`, `program_start`,
+  events) and `held_keys` count what was cleared; `break_on` lists the stops
+  that were on (`exceptions`, `mode_switch`, `program_start`,
   `program_exit`); `run_to` (a step-over's or `resume until` target),
-  `until_ms` and `step` are true if one was set; `pause_waits` counts
-  `/api/control/wait` requests answered with 409. `step` and `run` are
-  always false, as a strict-match load is refused while either is pending.
+  `until_ms`, `until_wait` and `step` are true if one was set; `pause_waits`
+  counts `/api/control/wait` requests answered with 409. `step` and `run`
+  are always false, as a strict-match load is refused while either is
+  pending.
 
 Errors:
 

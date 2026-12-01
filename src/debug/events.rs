@@ -28,6 +28,7 @@ impl DebugHub {
         match reason {
             PauseReason::ProgramStart => stop["program"] = program_json(cpu),
             PauseReason::ProgramExit => stop["exit"] = exit_json(cpu),
+            PauseReason::Wait => stop["wait"] = self.wait_stop_hit.take().into(),
             _ => {}
         }
         if reason == PauseReason::Exception
@@ -114,8 +115,8 @@ impl DebugHub {
     }
 
     /// A control request takes over the machine: the step count, the
-    /// run-to target and the time stop (`until_ms`) of the operation it
-    /// supersedes stop nothing more.
+    /// run-to target and the time stops (`until_ms`, `until_wait`) of the
+    /// operation it supersedes stop nothing more.
     /// A `run` whose operation is superseded doesn't stop at its program's
     /// entry and no longer blocks another `run` or a strict-match save; the
     /// command line it queued still runs.
@@ -123,6 +124,8 @@ impl DebugHub {
         self.step_budget = None;
         self.temp_breakpoint = None;
         self.stop_at_ns = None;
+        self.wait_stop = None;
+        self.wait_stop_hit = None;
         if self.run_wait.as_ref().is_some_and(|r| self.current_op == Some(r.op)) {
             self.run_wait = None;
             self.start_once = false;

@@ -331,6 +331,11 @@ pub enum Cmd {
     /// `until_ms`: pause once emulated time reaches that many
     /// milliseconds since power-on (deterministic mode only).
     Resume { until: Option<String>, until_ms: Option<u64> },
+    /// Resume until the queued wait with this label ends: `after_ms`
+    /// after the millisecond it was met in, or at once if it timed out
+    /// (deterministic mode only). `until_ms` stops it first if it comes
+    /// first.
+    ResumeToWait { label: String, after_ms: u64, until_ms: Option<u64> },
     Step { count: u64 },
     /// Step, but run a call, interrupt, loop or repeated string instruction
     /// through to the instruction after it.
@@ -717,6 +722,8 @@ enum PauseReason {
     /// A save state was loaded while paused: the machine is stopped in
     /// another state.
     Load,
+    /// The wait that a resume's `until_wait` named ended, `after_ms` ago.
+    Wait,
 }
 
 impl PauseReason {
@@ -733,6 +740,7 @@ impl PauseReason {
             PauseReason::Startup => "startup",
             PauseReason::Time => "time",
             PauseReason::Load => "load",
+            PauseReason::Wait => "wait",
         }
     }
 }
@@ -877,6 +885,10 @@ pub struct DebugHub {
     window_pending: Option<record::WindowInput>,
     /// Pause once emulated time reaches this (`until_ms`).
     stop_at_ns: Option<u64>,
+    /// Pause once the wait with this label ends (`until_wait`), and what
+    /// the stop tells of it.
+    wait_stop: Option<wait::WaitStop>,
+    wait_stop_hit: Option<Value>,
     key_stall_frames: u32,
     /// While the settings window is open, remote input goes to it
     /// (`take_ui_input`) instead of to the machine.
@@ -1012,6 +1024,8 @@ impl DebugHub {
             recorder: None,
             window_pending: None,
             stop_at_ns: None,
+            wait_stop: None,
+            wait_stop_hit: None,
             key_stall_frames: 0,
             divert: false,
             rewinding: false,
