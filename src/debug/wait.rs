@@ -267,7 +267,9 @@ impl DebugHub {
         if met {
             self.wait_address = None;
             let mut fields = w.until.describe();
-            fields["waited_ms"] = ((now_ns - w.started_ns) / MS).into();
+            // Emulated time goes back while the window rewinds, until the
+            // load at its end restarts the wait (`restart_wait`).
+            fields["waited_ms"] = (now_ns.saturating_sub(w.started_ns) / MS).into();
             let cause = self.queued_request();
             self.append(cpu, Kind::WaitMet, cause, fields);
             return true;
@@ -291,17 +293,11 @@ impl DebugHub {
 
     fn fail_wait(&mut self, cpu: &mut Cpu, w: Waiting) {
         let address = self.wait_address.take();
-        let mut end = None;
-        while let Some(ev) = self.input.pop_front() {
-            match ev {
-                LowInput::End { req } => {
-                    end = Some(req);
-                    break;
-                }
-                LowInput::ScriptEnd => break,
-                _ => {}
-            }
-        }
+        // The window's input that came in behind the wait goes on.
+        let end = match self.drop_request() {
+            Some(LowInput::End { req }) => Some(req),
+            _ => None,
+        };
         let mut detail = w.until.describe();
         let mut why = String::new();
         if let Some(a) = address.filter(|a| a.other > 0) {
@@ -337,13 +333,21 @@ impl DebugHub {
         }
     }
 
+    /// The window loaded a state or rewound, which keeps the queued input:
+    /// the wait under way starts again from the loaded machine, its
+    /// timeout too.
+    pub(super) fn restart_wait(&mut self, cpu: &Cpu) {
+        if let Some(w) = self.waiting.take() {
+            self.start_wait(cpu, w.until, cpu.bus.clock.now_ns());
+        }
+    }
+
     /// Drop every wait: the input queue was cleared, or a state loaded.
     pub(super) fn clear_waits(&mut self) {
         self.input_wait_until = None;
         self.input_wait_ns = None;
         self.waiting = None;
         self.wait_address = None;
-        self.window_pending = None;
     }
 
     /// Whether a wait for an event is under way.

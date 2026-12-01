@@ -308,3 +308,59 @@ fn recorded_window_input_plays_back_as_the_same_run() {
     assert_eq!(recorded.0, replayed.0, "the same instructions");
     assert!(recorded.1 == replayed.1, "the same memory");
 }
+
+#[test]
+fn a_script_plays_without_the_debug_server() {
+    let (mut cpu, _) = mouse_machine(0x13, 639, 199);
+    let mut hub = DebugHub::disabled();
+    let script = r#"[{"type": "mouse", "x": 100, "y": 50, "coords": "virtual"}]"#;
+    let events = crate::debug::parse_script(script).unwrap();
+    hub.queue_script(&cpu, &events).unwrap();
+    hub.poll(&mut cpu);
+    cpu.set_ax(3);
+    rust_dos::interrupts::int33::handle(&mut cpu);
+    assert_eq!((cpu.cx(), cpu.dx()), (100, 50));
+}
+
+/// The window's key, recorded in deterministic mode: it waits in the
+/// queue for an input point.
+fn window_key(cpu: &mut Cpu, hub: &mut DebugHub, name: &str) {
+    let path = crate::test_dir::path(&format!("det-{name}")).join("recorded.json");
+    hub.record_input(path);
+    let key = WindowInput::Key {
+        scan: 0x1E,
+        extended: false,
+        down: true,
+    };
+    hub.window_input(cpu, key);
+}
+
+#[test]
+fn the_windows_input_outlives_a_wait_that_times_out() {
+    let (mut cpu, mut hub, _) = deterministic_machine("window-after-wait");
+    let script = json!([
+        {"type": "wait_text", "text": "NEVER SHOWN", "timeout_ms": 0},
+        {"type": "type", "text": "B"},
+    ]);
+    reply(&mut cpu, &mut hub, batch(script)).unwrap();
+    window_key(&mut cpu, &mut hub, "window-after-wait");
+    let before = cpu.bus.kbc.pending();
+    hub.process_input(&mut cpu);
+    assert!(entries_of(&hub, "op_failed").pop().is_some(), "the wait failed");
+    assert!(hub.input.is_empty());
+    assert_eq!(cpu.bus.kbc.pending(), before + 1, "the window's key went in");
+}
+
+#[test]
+fn clearing_the_queue_leaves_the_windows_input() {
+    let (mut cpu, mut hub, _) = deterministic_machine("window-after-clear");
+    let script = json!([{"type": "wait", "ms": 5000}, {"type": "type", "text": "B"}]);
+    reply(&mut cpu, &mut hub, batch(script)).unwrap();
+    window_key(&mut cpu, &mut hub, "window-after-clear");
+    reply(&mut cpu, &mut hub, Cmd::InputClear).unwrap();
+    assert_eq!(hub.input.len(), 1);
+    assert!(matches!(hub.input.front(), Some(LowInput::Window(_))));
+    // The settings window opening drops it with the keys it let go of.
+    hub.window_released(&cpu);
+    assert!(hub.input.is_empty());
+}

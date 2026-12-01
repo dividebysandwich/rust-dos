@@ -453,8 +453,17 @@ rust-dos --deterministic --cycles 10000 -d /path/to/game --input-script session.
   point and are held back while the program hasn't read the one before,
   in both runs alike. The replay needs the same configuration,
   `--cycles` and `--start-time`. Input given while the settings window
-  is open goes to the window and isn't recorded, and opening it during a
-  recording can move the events after it by a point.
+  is open goes to the window and isn't recorded.
+- **When the window lets go of the machine's keys:** as the settings
+  window opens, the machine is paused, the window loses the focus or a
+  state loads, the keys and buttons held are let go at once, and the
+  window's input still waiting for an input point is dropped. The
+  recorder writes the releases, so that the replay doesn't keep Ctrl
+  held after Ctrl+F12. In deterministic mode the recorded run let go
+  between input points and the replay does at the next one, a key a
+  point, so the replay is exact up to there and close after it. A
+  recording across a state load or a rewind doesn't replay: the script
+  has no load.
 - **Without `--deterministic`** the input goes to the machine at once,
   as it does without the recorder, and the waits are the emulated time
   between events. A replay in deterministic mode comes close, but its

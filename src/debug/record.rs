@@ -142,6 +142,10 @@ pub(crate) struct Recorder {
     seen_ms: Option<u64>,
     /// Without deterministic mode: when the last event went in.
     last_ms: u64,
+    /// The keys and mouse buttons the recorded events hold down, which
+    /// `released` lets go.
+    keys_down: Vec<(u8, bool)>,
+    buttons_down: u8,
     written: bool,
 }
 
@@ -153,7 +157,59 @@ impl Recorder {
             next_ms: None,
             seen_ms: None,
             last_ms: 0,
+            keys_down: Vec::new(),
+            buttons_down: 0,
             written: false,
+        }
+    }
+
+    /// Write the event for `input`, and note what it holds down.
+    fn push(&mut self, input: WindowInput) {
+        match input {
+            WindowInput::Key {
+                scan,
+                extended,
+                down,
+            } => {
+                self.keys_down.retain(|&k| k != (scan, extended));
+                if down {
+                    self.keys_down.push((scan, extended));
+                }
+            }
+            WindowInput::Button { idx, down: true } => self.buttons_down |= 1 << idx,
+            WindowInput::Button { idx, down: false } => self.buttons_down &= !(1 << idx),
+            _ => {}
+        }
+        self.events.push(input.event());
+    }
+
+    /// The window let go of the keys and buttons it held on the machine
+    /// at once: its settings window opened, or a state was loaded. The
+    /// releases are written as events, so that a replay doesn't keep them
+    /// held. In deterministic mode they went in between input points, so
+    /// a replay takes them at the next point, and its keys a point apart.
+    fn released(&mut self, deterministic: bool, now_ms: u64) {
+        let keys = std::mem::take(&mut self.keys_down);
+        let buttons = (0..3usize).filter(|&i| self.buttons_down & (1 << i) != 0);
+        let ups: Vec<WindowInput> = keys
+            .into_iter()
+            .map(|(scan, extended)| WindowInput::Key {
+                scan,
+                extended,
+                down: false,
+            })
+            .chain(buttons.map(|idx| WindowInput::Button { idx, down: false }))
+            .collect();
+        self.seen_ms = None;
+        for input in ups {
+            if deterministic {
+                let next = self.next_ms.unwrap_or(now_ms);
+                self.wait(now_ms.saturating_sub(next));
+                self.push(input);
+                self.next_ms = (!input.is_key()).then_some(now_ms);
+            } else {
+                self.went_in(input, now_ms);
+            }
         }
     }
 
@@ -180,7 +236,7 @@ impl Recorder {
         let seen = self.seen_ms.take().unwrap_or(now_ms);
         let next = self.next_ms.unwrap_or(seen);
         self.wait(seen.saturating_sub(next));
-        self.events.push(input.event());
+        self.push(input);
         self.next_ms = (!input.is_key()).then_some(now_ms);
     }
 
@@ -188,7 +244,7 @@ impl Recorder {
     fn went_in(&mut self, input: WindowInput, now_ms: u64) {
         self.wait(now_ms.saturating_sub(self.last_ms));
         self.last_ms = now_ms;
-        self.events.push(input.event());
+        self.push(input);
     }
 
     fn write(&mut self) -> Result<&Path, String> {
@@ -263,17 +319,8 @@ impl DebugHub {
     /// Queue the script from `--input-script`: it plays from the first
     /// input point, as a batch sent at the startup pause does.
     pub fn queue_script(&mut self, cpu: &Cpu, events: &[InputEvent]) -> Result<(), String> {
-        let mut low = Vec::new();
-        for (i, ev) in events.iter().enumerate() {
-            let from = low.len();
-            super::input::expand_input(ev, cpu.bus.typing_layout(), &mut low)
-                .map_err(|e| format!("events[{}]: {}", i, e))?;
-            for item in &mut low[from..] {
-                if let LowInput::Until(until) = item {
-                    until.step = i;
-                }
-            }
-        }
+        let low = super::input::expand_events(events, cpu.bus.typing_layout())
+            .map_err(|(i, e)| format!("events[{}]: {}", i, e))?;
         self.input.extend(low);
         self.input.push_back(LowInput::ScriptEnd);
         Ok(())
@@ -314,13 +361,54 @@ impl DebugHub {
         input.low()
     }
 
-    /// The front of the queue went to the machine.
+    /// The front of the queue was delivered: to the machine, or to the
+    /// settings window while it is open, which isn't recorded.
     pub(super) fn front_delivered(&mut self, now_ns: u64) {
         if let Some(input) = self.window_pending.take()
             && let Some(r) = &mut self.recorder
         {
-            r.delivered(input, now_ns / MS);
+            if self.divert {
+                r.seen_ms = None;
+            } else {
+                r.delivered(input, now_ns / MS);
+            }
         }
+    }
+
+    /// The window let go of the machine's keys and buttons at once, as its
+    /// settings window opens or a state loads. The window's input that
+    /// waits in the queue for an input point is dropped with them: its
+    /// key-ups would never come. The recorder writes the releases.
+    pub fn window_released(&mut self, cpu: &Cpu) {
+        if self.window_pending.take().is_some() {
+            self.input.pop_front();
+        }
+        self.input.retain(|e| !matches!(e, LowInput::Window(_)));
+        let deterministic = self.deterministic.is_some();
+        if let Some(r) = &mut self.recorder {
+            r.released(deterministic, cpu.bus.clock.now_ns() / MS);
+        }
+    }
+
+    /// Drop the queue's input from the front up to the end of its request
+    /// (`End` or `ScriptEnd`, which is returned), but for the window's,
+    /// which stays queued.
+    pub(super) fn drop_request(&mut self) -> Option<LowInput> {
+        let mut kept = std::collections::VecDeque::new();
+        let mut end = None;
+        while let Some(ev) = self.input.pop_front() {
+            match ev {
+                LowInput::End { .. } | LowInput::ScriptEnd => {
+                    end = Some(ev);
+                    break;
+                }
+                LowInput::Window(_) => kept.push_back(ev),
+                _ => {}
+            }
+        }
+        kept.append(&mut self.input);
+        self.input = kept;
+        end
     }
 }
 
@@ -416,5 +504,34 @@ mod tests {
                 Value::Null
             ]
         );
+    }
+
+    #[test]
+    fn what_the_window_lets_go_of_at_once_is_recorded_as_released() {
+        let mut r = Recorder::new(PathBuf::new());
+        r.written = true;
+        let ctrl = |down| WindowInput::Key {
+            scan: 0x1D,
+            extended: false,
+            down,
+        };
+        r.point(10);
+        r.seen(10);
+        r.delivered(ctrl(true), 10);
+        r.point(20);
+        r.seen(20);
+        r.delivered(WindowInput::Button { idx: 0, down: true }, 20);
+        // The settings window opens between points.
+        r.released(true, 23);
+        let ups = [
+            ctrl(true).event(),
+            WindowInput::Button { idx: 0, down: true }.event(),
+            json!({"type": "wait", "ms": 3}),
+            ctrl(false).event(),
+            WindowInput::Button { idx: 0, down: false }.event(),
+        ];
+        assert_eq!(r.events, ups);
+        r.released(true, 30);
+        assert_eq!(r.events.len(), ups.len(), "nothing is held any more");
     }
 }

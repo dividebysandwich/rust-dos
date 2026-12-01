@@ -158,6 +158,8 @@ impl DebugHub {
         cancelled.sort_unstable();
         cancelled.dedup();
         self.clear_waits();
+        // The window's event at the front went with the queue.
+        self.window_pending = None;
         self.break_exceptions = 0;
         self.break_mode_switch = false;
         self.break_program_start = false;

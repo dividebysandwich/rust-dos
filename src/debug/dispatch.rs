@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
 
-use super::input::expand_input;
+use super::input::expand_events;
 use super::journal::{Kind, OpKind, OpState};
 use super::status::{at_idle_prompt, bytes_record, drives_json, ivt_json, net_json, printer_json, screen_text, serial_json, set_regs, sound_json, stop_reply};
 use super::pm::Spot;
@@ -255,18 +255,11 @@ impl DebugHub {
                         format!("{} input requests are still being typed: wait for some (or DELETE /api/input)", pending),
                     );
                 }
-                let mut low = Vec::new();
-                for (i, ev) in events.iter().enumerate() {
-                    let from = low.len();
-                    if let Err(e) = expand_input(ev, cpu.bus.typing_layout(), &mut low) {
-                        return Reply::bad(if events.len() > 1 { format!("events[{}]: {}", i, e) } else { e });
-                    }
-                    for item in &mut low[from..] {
-                        if let LowInput::Until(until) = item {
-                            until.step = i;
-                        }
-                    }
-                }
+                let low = match expand_events(&events, cpu.bus.typing_layout()) {
+                    Ok(low) => low,
+                    Err((_, e)) if events.len() == 1 => return Reply::bad(e),
+                    Err((i, e)) => return Reply::bad(format!("events[{}]: {}", i, e)),
+                };
                 self.input.extend(low);
                 // Every input request is an operation, done once its last
                 // event is delivered (`input_delivered`).
@@ -286,11 +279,20 @@ impl DebugHub {
             }
             Cmd::InputClear => {
                 let mut cancelled = Vec::new();
-                for ev in self.input.drain(..) {
-                    if let LowInput::End { req } = ev {
-                        cancelled.push(req);
+                // The window's input, which `--record-input` queues, isn't
+                // the client's to clear: its key-ups would never come. Nor
+                // is the window's event at the front (`window_pending`).
+                let window_front = self.window_pending.is_some();
+                let mut kept = std::collections::VecDeque::new();
+                for (i, ev) in self.input.drain(..).enumerate() {
+                    match ev {
+                        LowInput::End { req } => cancelled.push(req),
+                        LowInput::Window(_) => kept.push_back(ev),
+                        _ if i == 0 && window_front => kept.push_back(ev),
+                        _ => {}
                     }
                 }
+                self.input = kept;
                 self.clear_waits();
                 let ids = cancelled.clone();
                 let cause = self.cur.as_ref().map(|c| c.req);

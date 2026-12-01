@@ -57,7 +57,13 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
                 (Some(name), _) => keys::lookup(name).ok_or_else(|| {
                     format!("unknown key '{}'; valid keys: {}", name, keys::names().join(", "))
                 })?,
-                (None, Some(sc)) => PcKey { scan: *sc, ascii: ascii.unwrap_or(0), shifted: ascii.unwrap_or(0), modifier: 0, extended: *extended },
+                (None, Some(sc)) => PcKey {
+                    scan: *sc,
+                    ascii: ascii.unwrap_or(0),
+                    shifted: ascii.unwrap_or(0),
+                    modifier: 0,
+                    extended: *extended,
+                },
                 (None, None) => return Err("key event needs 'key' or 'scancode'".into()),
             };
             let ch = match ascii {
@@ -126,6 +132,25 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
         }
     }
     Ok(())
+}
+
+/// The queued input for a request's or a script's events, each wait told
+/// its event's index; or the index of the event that is wrong, and why.
+pub(super) fn expand_events(
+    events: &[InputEvent],
+    layout: &Layout,
+) -> Result<Vec<LowInput>, (usize, String)> {
+    let mut low = Vec::new();
+    for (i, ev) in events.iter().enumerate() {
+        let from = low.len();
+        expand_input(ev, layout, &mut low).map_err(|e| (i, e))?;
+        for item in &mut low[from..] {
+            if let LowInput::Until(until) = item {
+                until.step = i;
+            }
+        }
+    }
+    Ok(low)
 }
 
 impl DebugHub {
@@ -234,7 +259,8 @@ impl DebugHub {
                 // however far into its millisecond the last instruction
                 // went.
                 LowInput::Wait(d) if self.deterministic.is_some() && !self.divert => {
-                    self.input_wait_ns = Some((now_ns / 1_000_000 + d.as_millis() as u64) * 1_000_000);
+                    let ms = now_ns / 1_000_000 + d.as_millis() as u64;
+                    self.input_wait_ns = Some(ms * 1_000_000);
                     self.input.pop_front();
                     return;
                 }
@@ -246,7 +272,9 @@ impl DebugHub {
                 // Not while the settings window has the machine stopped.
                 LowInput::Until(_) if self.divert => return,
                 LowInput::Until(_) => {
-                    let Some(LowInput::Until(until)) = self.input.pop_front() else { unreachable!() };
+                    let Some(LowInput::Until(until)) = self.input.pop_front() else {
+                        unreachable!()
+                    };
                     self.start_wait(cpu, *until, now_ns);
                     // Text or a picture may be there already.
                     if !self.wait_over(cpu, now_ns) {
@@ -291,7 +319,8 @@ impl DebugHub {
                     });
                 }
                 LowInput::ScriptEnd => {
-                    let message = format!("[INPUT] The input script ended at {} ms", now_ns / 1_000_000);
+                    let message =
+                        format!("[INPUT] The input script ended at {} ms", now_ns / 1_000_000);
                     cpu.bus.log_string(&message);
                     eprintln!("{}", message);
                 }

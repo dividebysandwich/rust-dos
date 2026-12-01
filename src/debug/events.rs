@@ -252,8 +252,13 @@ impl DebugHub {
     /// an input request whose last event is a wait isn't delivered until
     /// the wait ends.
     pub(super) fn input_pending(&self) -> usize {
-        let waiting = self.input_wait_until.is_some() || self.input_wait_ns.is_some() || self.event_wait_pending();
-        let events = self.input.iter().filter(|e| !matches!(e, LowInput::End { .. } | LowInput::ScriptEnd));
+        let waiting = self.input_wait_until.is_some()
+            || self.input_wait_ns.is_some()
+            || self.event_wait_pending();
+        let events = self
+            .input
+            .iter()
+            .filter(|e| !matches!(e, LowInput::End { .. } | LowInput::ScriptEnd));
         events.count() + waiting as usize
     }
 
@@ -342,6 +347,7 @@ impl DebugHub {
         // The loaded machine's processes, before a stop lists what is
         // kept.
         self.drop_ended_spots(cpu);
+        self.restart_wait(cpu);
         if self.paused {
             self.pause_hit = Some(PauseReason::Load);
             self.flush_stop(cpu);

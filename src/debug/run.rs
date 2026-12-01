@@ -101,7 +101,15 @@ impl DebugHub {
     pub fn poll(&mut self, cpu: &mut Cpu) {
         // (A profile from `--profile` runs without the server.)
         self.profile_poll(cpu);
-        let Some(rx) = self.rx.take() else { return };
+        let Some(rx) = self.rx.take() else {
+            // `--input-script` plays without the server too, at the host's
+            // frames unless deterministic mode feeds it (`feed_input`). It
+            // waits while the settings window is open.
+            if self.deterministic.is_none() && !self.divert {
+                self.process_input(cpu);
+            }
+            return;
+        };
         // A save state or speed request is carried out by the front end
         // after this, before any request behind it, so that requests take
         // effect in the order they came: those behind it wait a frame. After
@@ -738,7 +746,14 @@ impl DebugHub {
     }
 
     /// `fail_op`, with `extra`'s fields in the `op_failed` entry too.
-    pub(super) fn fail_op_with(&mut self, cpu: &Cpu, op: u64, status: u16, error: &str, extra: Value) {
+    pub(super) fn fail_op_with(
+        &mut self,
+        cpu: &Cpu,
+        op: u64,
+        status: u16,
+        error: &str,
+        extra: Value,
+    ) {
         let pending = self.with_journal(|j| matches!(j.op(op), journal::OpLookup::Found(o) if o.state == OpState::Pending));
         if pending == Some(true) {
             let message = error.to_string();

@@ -225,8 +225,10 @@ impl Machine {
     }
 }
 
-/// The hash the debug server's `/api/frame/hash` and `wait_frame` use,
-/// so a shot's hash can be waited on.
+/// The hash the debug server's `/api/frame/hash` and `wait_frame` use. A
+/// shot's hash can be waited on unless the screen has blinking text:
+/// their picture shows it in its visible phase, and `picture` in the
+/// phase the machine has.
 pub fn hash_frame(frame: &Frame) -> String {
     rust_dos::scenario::hash_frame(frame)
 }
