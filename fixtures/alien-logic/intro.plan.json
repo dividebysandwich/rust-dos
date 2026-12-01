@@ -1,0 +1,92 @@
+{
+ "cycles": 150000,
+ "start_time": "1995-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "svga": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "cpu_mode",
+     "video.vbe.mode",
+     "audio.cd"
+    ],
+    "/api/stats": [
+     "dynrec.calls.fallback_top",
+     "dynrec.calls.dev"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "s005"
+  },
+  {
+   "ms": 11000,
+   "shot": "s011"
+  },
+  {
+   "ms": 17000,
+   "shot": "s017",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 112,
+     "y": 459
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "s025"
+  },
+  {
+   "ms": 35000,
+   "shot": "s035"
+  },
+  {
+   "ms": 45000,
+   "shot": "s045"
+  },
+  {
+   "ms": 55000,
+   "shot": "s055"
+  },
+  {
+   "ms": 65000,
+   "shot": "s065"
+  },
+  {
+   "ms": 75000,
+   "shot": "s075"
+  },
+  {
+   "ms": 85000,
+   "shot": "s085"
+  },
+  {
+   "ms": 95000,
+   "shot": "s095"
+  }
+ ]
+}
