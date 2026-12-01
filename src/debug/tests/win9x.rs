@@ -467,3 +467,14 @@ fn a_search_that_fails_keeps_what_was_found() {
         Some(at.as_str())
     );
 }
+
+#[test]
+fn a_constant_near_4_gb_in_kernel32_is_passed_over() {
+    let (mut g, mut hub) = windows98();
+    // The scan for the module table tries every double word of the
+    // image, FFFFFFFCh (-4) before the table's among them.
+    g.d(DATA + 0x18, 0xFFFF_FFFC);
+    let v = reply(&mut g.cpu, &mut hub, Cmd::Win9x).unwrap();
+    assert_eq!(v["found"], true, "{}", v);
+    assert_eq!(v["processes"].as_array().unwrap().len(), 3);
+}

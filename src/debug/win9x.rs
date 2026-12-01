@@ -159,16 +159,16 @@ fn nt_headers(cpu: &Cpu, base: u32) -> Option<u32> {
 /// The address the export `name` of the image at `base` names.
 fn export(cpu: &Cpu, base: u32, name: &str) -> Option<u32> {
     let nt = nt_headers(cpu, base)?;
-    let dir = base.wrapping_add(r32(cpu, nt + 0x78)?);
-    let count = r32(cpu, dir + 0x18)?.min(0x4000);
-    let functions = base.wrapping_add(r32(cpu, dir + 0x1C)?);
-    let names = base.wrapping_add(r32(cpu, dir + 0x20)?);
-    let ordinals = base.wrapping_add(r32(cpu, dir + 0x24)?);
+    let dir = base.wrapping_add(r32(cpu, nt.wrapping_add(0x78))?);
+    let count = r32(cpu, dir.wrapping_add(0x18))?.min(0x4000);
+    let functions = base.wrapping_add(r32(cpu, dir.wrapping_add(0x1C))?);
+    let names = base.wrapping_add(r32(cpu, dir.wrapping_add(0x20))?);
+    let ordinals = base.wrapping_add(r32(cpu, dir.wrapping_add(0x24))?);
     for i in 0..count {
-        let at = base.wrapping_add(r32(cpu, names + 4 * i)?);
+        let at = base.wrapping_add(r32(cpu, names.wrapping_add(4 * i))?);
         if cstr(cpu, at, 64)? == name {
-            let ordinal = r16(cpu, ordinals + 2 * i)? as u32;
-            return Some(base.wrapping_add(r32(cpu, functions + 4 * ordinal)?));
+            let ordinal = r16(cpu, ordinals.wrapping_add(2 * i))? as u32;
+            return Some(base.wrapping_add(r32(cpu, functions.wrapping_add(4 * ordinal))?));
         }
     }
     None
@@ -179,8 +179,8 @@ fn export(cpu: &Cpu, base: u32, name: &str) -> Option<u32> {
 fn is_kernel32(cpu: &Cpu, base: u32) -> bool {
     let name = || {
         let nt = nt_headers(cpu, base)?;
-        let dir = base.wrapping_add(r32(cpu, nt + 0x78)?);
-        cstr(cpu, base.wrapping_add(r32(cpu, dir + 0x0C)?), 16)
+        let dir = base.wrapping_add(r32(cpu, nt.wrapping_add(0x78))?);
+        cstr(cpu, base.wrapping_add(r32(cpu, dir.wrapping_add(0x0C))?), 16)
     };
     name().is_some_and(|n| n.eq_ignore_ascii_case("KERNEL32.dll"))
 }
@@ -194,7 +194,7 @@ fn list(cpu: &Cpu, head: u32) -> Option<Vec<u32>> {
         if !shared(node) || items.len() >= MAX_ITEMS {
             return None;
         }
-        items.push(r32(cpu, node + 8)?);
+        items.push(r32(cpu, node.wrapping_add(8))?);
         node = r32(cpu, node)?;
     }
     Some(items)
@@ -230,12 +230,12 @@ impl Kernel {
             .find(|&b| is_kernel32(cpu, b))
             .ok_or("no KERNEL32 image in the shared arena")?;
         let size = nt_headers(cpu, base)
-            .and_then(|nt| r32(cpu, nt + 0x50))
+            .and_then(|nt| r32(cpu, nt.wrapping_add(0x50)))
             .unwrap_or(0)
             .min(0x20_0000);
         let code = export(cpu, base, "GetCurrentProcessId")
             .ok_or("KERNEL32 has no GetCurrentProcessId, or its page is out")?;
-        let bytes: Vec<u8> = (0..12).map_while(|i| r8(cpu, code + i)).collect();
+        let bytes: Vec<u8> = (0..12).map_while(|i| r8(cpu, code.wrapping_add(i))).collect();
         // mov eax,[ppCurrentProcess]; push dword ptr [eax]; call Obfuscate
         let [0xA1, a0, a1, a2, a3, 0xFF, 0x30, 0xE8, c0, c1, c2, c3] = bytes[..] else {
             return Err(format!(
@@ -244,9 +244,10 @@ impl Kernel {
             ));
         };
         let current = u32::from_le_bytes([a0, a1, a2, a3]);
-        let call = (code + 12).wrapping_add(u32::from_le_bytes([c0, c1, c2, c3]));
+        let call = code.wrapping_add(12).wrapping_add(u32::from_le_bytes([c0, c1, c2, c3]));
         // mov eax,[Obfuscator]
-        let obfuscator = match (0..5).map_while(|i| r8(cpu, call + i)).collect::<Vec<_>>()[..] {
+        let head: Vec<u8> = (0..5).map_while(|i| r8(cpu, call.wrapping_add(i))).collect();
+        let obfuscator = match head[..] {
             [0xA1, b0, b1, b2, b3] => u32::from_le_bytes([b0, b1, b2, b3]),
             _ => {
                 return Err(format!(
@@ -274,7 +275,7 @@ impl Kernel {
         // those that hold the current process and only PDBs to hold the
         // most of its parents.
         let mut family = vec![pdb];
-        while let Some(parent) = r32(cpu, family[family.len() - 1] + 0x48) {
+        while let Some(parent) = r32(cpu, family[family.len() - 1].wrapping_add(0x48)) {
             if parent == 0 || family.len() > 64 || !k.is_pdb(cpu, parent) {
                 break;
             }
@@ -297,8 +298,15 @@ impl Kernel {
         }
         k.processes = best.map(|(at, _)| at).ok_or("no process list in KERNEL32")?;
         let refs = k.modrefs(cpu, pdb);
-        let mte = |table: u32, i: u16| r32(cpu, table + 4 * i as u32).filter(|&m| shared(m));
-        let is_imte = |m: u32| r32(cpu, m + 4).is_some_and(|nt| r32(cpu, nt) == Some(0x4550));
+        // The scan tries every double word in the image as the table, so
+        // its arithmetic wraps: a constant such as FFFFFFFCh is one.
+        let mte = |table: u32, i: u16| {
+            r32(cpu, table.wrapping_add(4 * i as u32)).filter(|&m| shared(m))
+        };
+        let is_imte = |m: u32| {
+            r32(cpu, m.wrapping_add(4)).is_some_and(|nt| r32(cpu, nt) == Some(0x4550))
+        };
+        let base_of = |m: u32| r32(cpu, m.wrapping_add(0x24));
         k.modules = dwords
             .iter()
             .filter(|&&(_, v)| shared(v))
@@ -309,7 +317,7 @@ impl Kernel {
                         .all(|&(_, i)| mte(table, i).is_some_and(is_imte))
                     && refs
                         .iter()
-                        .any(|&(_, i)| mte(table, i).and_then(|m| r32(cpu, m + 0x24)) == Some(base))
+                        .any(|&(_, i)| mte(table, i).and_then(base_of) == Some(base))
             })
             .map(|&(at, _)| at)
             .ok_or("no module table in KERNEL32")?;
@@ -358,9 +366,9 @@ impl Kernel {
     /// The process's MODREFs, each with its MTE index.
     fn modrefs(&self, cpu: &Cpu, pdb: u32) -> Vec<(u32, u16)> {
         let mut out = Vec::new();
-        let mut r = r32(cpu, pdb + 0x4C).unwrap_or(0);
+        let mut r = r32(cpu, pdb.wrapping_add(0x4C)).unwrap_or(0);
         while r != 0 && shared(r) && out.len() < MAX_ITEMS {
-            let Some(i) = r16(cpu, r + 0x10) else { break };
+            let Some(i) = r16(cpu, r.wrapping_add(0x10)) else { break };
             out.push((r, i));
             r = r32(cpu, r).unwrap_or(0);
         }
@@ -370,23 +378,23 @@ impl Kernel {
     /// The IMTE with this index.
     fn imte(&self, cpu: &Cpu, i: u16) -> Option<u32> {
         let table = r32(cpu, self.modules)?;
-        r32(cpu, table + 4 * i as u32).filter(|&m| shared(m))
+        r32(cpu, table.wrapping_add(4 * i as u32)).filter(|&m| shared(m))
     }
 
     /// The module the IMTE with this index describes.
     fn module(&self, cpu: &Cpu, i: u16) -> Option<Module> {
         let m = self.imte(cpu, i)?;
-        let nt = r32(cpu, m + 4)?;
+        let nt = r32(cpu, m.wrapping_add(4))?;
         if r32(cpu, nt)? != 0x4550 {
             return None;
         }
-        let base = r32(cpu, m + 0x24)?;
-        let entry = r32(cpu, nt + 0x28)?;
+        let base = r32(cpu, m.wrapping_add(0x24))?;
+        let entry = r32(cpu, nt.wrapping_add(0x28))?;
         Some(Module {
-            name: cstr(cpu, r32(cpu, m + 0x10)?, 260)?,
-            path: cstr(cpu, r32(cpu, m + 0x0C)?, 260)?,
+            name: cstr(cpu, r32(cpu, m.wrapping_add(0x10))?, 260)?,
+            path: cstr(cpu, r32(cpu, m.wrapping_add(0x0C))?, 260)?,
             base,
-            size: r32(cpu, nt + 0x50)?,
+            size: r32(cpu, nt.wrapping_add(0x50))?,
             entry: if entry == 0 {
                 0
             } else {
@@ -405,11 +413,11 @@ impl Kernel {
 
     /// The process whose database is at `pdb`.
     pub fn process(&self, cpu: &Cpu, pdb: u32) -> Option<Process> {
-        let exe = self.module(cpu, r16(cpu, pdb + 0x2A)?);
-        let status = r32(cpu, pdb + 0x10)?;
-        let parent = r32(cpu, pdb + 0x48)?;
+        let exe = self.module(cpu, r16(cpu, pdb.wrapping_add(0x2A))?);
+        let status = r32(cpu, pdb.wrapping_add(0x10))?;
+        let parent = r32(cpu, pdb.wrapping_add(0x48))?;
         // The Win16 task database's selector, in the system's LDT.
-        let task = r16(cpu, pdb + 0x38)
+        let task = r16(cpu, pdb.wrapping_add(0x38))
             .filter(|&sel| sel & !3 != 0)
             .and_then(|sel| pm::peek_descriptor(cpu, sel))
             .filter(|d| d.present())
@@ -428,13 +436,13 @@ impl Kernel {
             name: exe.as_ref().map(|m| m.name.clone()).unwrap_or_default(),
             path: exe.map(|m| m.path).unwrap_or_default(),
             task,
-            memory_context: r32(cpu, pdb + 0x1C)?,
+            memory_context: r32(cpu, pdb.wrapping_add(0x1C))?,
             parent: if parent == 0 {
                 0
             } else {
                 self.id(cpu, parent)?
             },
-            threads: r16(cpu, pdb + 0x2C)?,
+            threads: r16(cpu, pdb.wrapping_add(0x2C))?,
             exit_code: (status != STILL_ACTIVE).then_some(status),
             modules: self.modules(cpu, pdb),
         })
@@ -504,7 +512,7 @@ pub fn module_at(cpu: &Cpu, k: &Kernel, pdb: u32, lin: u32) -> Option<(Module, u
         .into_iter()
         .find(|m| lin.wrapping_sub(m.base) < m.size)
         .map(|m| {
-            let offset = lin - m.base;
+            let offset = lin.wrapping_sub(m.base);
             (m, offset)
         })
 }
