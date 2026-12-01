@@ -199,6 +199,9 @@ plan yet: record one before using them.
 | | Myth III's Defense of Yursgrad, Myth II's Willow Creek (ToadForce, `cycles=max`), The Ultimate Doom, the start of E1M1 (#2365) | | as above | no |
 | KERNEL32's TIB: TLS and the last error | Rage Rally `goldstone-race` (#2250) | 84,794 `TlsGetValue` traps in the window on main | `/api/profile` `hle` calls of `TlsGetValue`, `GetLastError`, `SetLastError` | yes |
 | | Demolition Racer `race-a68d9c59` (#2250) | | as above | yes |
+| Win32's per-call path (`stubs::call`: arguments, trace, mapping sweep) | Oni `fixtures/oni/training.plan.json`, 200000 (#2666) | 238,102,311 calls with a file mapping open by 300 s, about 1.09 million a second in the level | `/api/stats` `win32_calls` (`with_mappings`, `mapping_sweeps`, `traced`, `caller_reads`) | yes |
+| | Myth III 1.3.1 `yursgrad-battle-450k` (#2666) | 1,008,905 traced calls in the fight (245 to 275 s), no file mappings | as above | yes |
+| | GLQuake `timedemo`, 100000; Rage Rally `goldstone-race`, 150000 (#2666) | 35.9 and 3.3 million traced calls, no file mappings | as above | yes |
 
 Doesn't reach:
 
