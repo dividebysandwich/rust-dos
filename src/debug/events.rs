@@ -28,6 +28,7 @@ impl DebugHub {
         match reason {
             PauseReason::ProgramStart => stop["program"] = program_json(cpu),
             PauseReason::ProgramExit => stop["exit"] = exit_json(cpu),
+            PauseReason::Wait => stop["wait"] = self.wait_stop_hit.take().into(),
             _ => {}
         }
         if reason == PauseReason::Exception
@@ -43,6 +44,12 @@ impl DebugHub {
                 "old": format!("{:0width$X}", old, width = digits),
                 "new": format!("{:0width$X}", new, width = digits),
             });
+        }
+        let extra = self.overrides.stop.take();
+        if let Some(Value::Object(extra)) = extra.filter(|_| matches!(reason, PauseReason::Override | PauseReason::CallReturn)) {
+            for (k, v) in extra {
+                stop[k] = v;
+            }
         }
         let by = self.pause_by.take();
         if reason == PauseReason::Request {
@@ -114,15 +121,18 @@ impl DebugHub {
     }
 
     /// A control request takes over the machine: the step count, the
-    /// run-to target and the time stop (`until_ms`) of the operation it
-    /// supersedes stop nothing more.
+    /// run-to target and the time stops (`until_ms`, `until_wait`) of the
+    /// operation it supersedes stop nothing more.
     /// A `run` whose operation is superseded doesn't stop at its program's
     /// entry and no longer blocks another `run` or a strict-match save; the
     /// command line it queued still runs.
     pub(super) fn take_over(&mut self) {
+        self.forget_unanswered();
         self.step_budget = None;
         self.temp_breakpoint = None;
         self.stop_at_ns = None;
+        self.wait_stop = None;
+        self.wait_stop_hit = None;
         if self.run_wait.as_ref().is_some_and(|r| self.current_op == Some(r.op)) {
             self.run_wait = None;
             self.start_once = false;
@@ -348,6 +358,7 @@ impl DebugHub {
         self.told_starts = cpu.programs.started;
         self.told_ends = cpu.programs.ended;
         self.append(cpu, Kind::StateLoaded, None, json!({"source": source}));
+        self.overrides.forget_frames();
         // The loaded machine's processes, before a stop lists what is
         // kept.
         self.drop_ended_spots(cpu);

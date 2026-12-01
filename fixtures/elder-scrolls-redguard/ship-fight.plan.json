@@ -1,0 +1,105 @@
+{
+ "cycles": 300000,
+ "start_time": "1998-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "game": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 15000,
+   "shot": "s015000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 440,
+     "y": 233
+    }
+   ]
+  },
+  {
+   "ms": 55000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 65000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 70000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 75000,
+   "shot": "s075000"
+  },
+  {
+   "ms": 80000,
+   "shot": "s080000"
+  },
+  {
+   "ms": 90000,
+   "shot": "s090000"
+  },
+  {
+   "ms": 100000,
+   "shot": "s100000"
+  },
+  {
+   "ms": 110000,
+   "shot": "s110000"
+  }
+ ]
+}

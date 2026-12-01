@@ -50,6 +50,30 @@ const PLAN: &str = r#"{
 }
 "#;
 
+/// Like PLAN, with the key sent 300 ms after the program asks for one.
+/// `STOP` stands for the second stop's time: after that wait, or a fixed
+/// time.
+const PLAN_WAITS: &str = r#"{
+ "cycles": 3000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {"C": {"arg": "program", "how": "overlay"}},
+ "setups": {
+  "svga": {
+   "window": "none", "toadforce_gl": false, "renderer": ["video.adapter", "svga"],
+   "answers": {"/api/status": ["video.width", "activity.polls"]}
+  }
+ },
+ "stops": [
+  {"ms": 1, "input": [
+   {"type": "wait_poll", "device": "keyboard", "label": "key", "timeout_ms": 5000},
+   {"type": "wait", "ms": 300},
+   {"type": "key", "key": "enter"}]},
+  {STOP, "shot": "after"},
+  {"ms": 6000}
+ ]
+}
+"#;
+
 /// Runs run.py with the arguments after the first two, the folder of the
 /// tools and the number of pictures. For each picture it also gets the raw
 /// one at the same stop, whose colours compare.py's decoder has to give.
@@ -108,16 +132,12 @@ fn expect(code: i32, output: &Output) {
     assert_eq!(output.status.code(), Some(code), "\n{out}\n{err}");
 }
 
-#[test]
-fn two_runs_of_a_plan_are_identical_and_their_pictures_decode() {
-    let Some(python) = python() else {
-        eprintln!("skipped: python has no Python 3.11 with the xxhash package");
-        return;
-    };
-    let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
-    let dir = std::env::temp_dir().join(format!("rust-dos-fixtures-{}", std::process::id()));
+/// A folder with the scene, the program and the work folder, removed when
+/// it is dropped.
+fn scene(python: &str, name: &str) -> (PathBuf, RemoveDir) {
+    let dir = std::env::temp_dir().join(format!("rust-dos-{name}-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
-    let _cleanup = RemoveDir(dir.clone());
+    let cleanup = RemoveDir(dir.clone());
     for name in ["scene", "program", "work"] {
         std::fs::create_dir(dir.join(name)).unwrap();
     }
@@ -125,7 +145,7 @@ fn two_runs_of_a_plan_are_identical_and_their_pictures_decode() {
     std::fs::write(&file, PROGRAM).unwrap();
     let hash =
         "import sys, xxhash; print(xxhash.xxh3_128(open(sys.argv[1], 'rb').read()).hexdigest())";
-    let hashed = Command::new(&python)
+    let hashed = Command::new(python)
         .args(["-c", hash])
         .arg(&file)
         .output()
@@ -136,10 +156,21 @@ fn two_runs_of_a_plan_are_identical_and_their_pictures_decode() {
         r#"{{"args": {{"program": {{"PROGRAM.COM": "{}"}}}}}}"#,
         hash.trim()
     );
-    let plan = dir.join("scene").join("program.plan.json");
-    std::fs::write(&plan, PLAN).unwrap();
     std::fs::write(dir.join("scene").join("svga.conf"), CONFIG).unwrap();
     std::fs::write(dir.join("scene").join("files.json"), files).unwrap();
+    (dir, cleanup)
+}
+
+#[test]
+fn two_runs_of_a_plan_are_identical_and_their_pictures_decode() {
+    let Some(python) = python() else {
+        eprintln!("skipped: python has no Python 3.11 with the xxhash package");
+        return;
+    };
+    let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+    let (dir, _cleanup) = scene(&python, "fixtures");
+    let plan = dir.join("scene").join("program.plan.json");
+    std::fs::write(&plan, PLAN).unwrap();
 
     let program = format!("program={}", dir.join("program").display());
     let play = |command: &mut Command, name: &str| {
@@ -183,4 +214,63 @@ fn two_runs_of_a_plan_are_identical_and_their_pictures_decode() {
     }
     // One program isn't two builds.
     expect(21, &compare(&[]));
+}
+
+/// Runs `plan` with run.py as `name`, and returns its result.json.
+fn play_plan(python: &str, dir: &Path, plan: &str, name: &str) -> serde_json::Value {
+    let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+    let path = dir.join("scene").join(format!("{name}.plan.json"));
+    std::fs::write(&path, plan).unwrap();
+    let program = format!("program={}", dir.join("program").display());
+    let output = Command::new(python)
+        .arg("-B")
+        .arg(tools.join("run.py"))
+        .arg(&path)
+        .args(["--setup", "svga", "--name", name, "--limit", "300"])
+        .args(["--exe", env!("CARGO_BIN_EXE_rust-dos"), "--arg", &program])
+        .arg("--work")
+        .arg(dir.join("work"))
+        .output()
+        .unwrap();
+    expect(0, &output);
+    let text = std::fs::read(dir.join("work").join(name).join("result.json")).unwrap();
+    serde_json::from_slice(&text).unwrap()
+}
+
+#[test]
+fn a_stop_after_a_wait_is_the_stop_at_its_time() {
+    let Some(python) = python() else {
+        eprintln!("skipped: python has no Python 3.11 with the xxhash package");
+        return;
+    };
+    let (dir, _cleanup) = scene(&python, "fixture-waits");
+    let after = r#""after": {"wait": "key", "ms": 700, "limit_ms": 5000}"#;
+    let waited = play_plan(&python, &dir, &PLAN_WAITS.replace("STOP", after), "waits");
+    let waits = waited["waits"].as_array().unwrap();
+    assert_eq!(waits.len(), 1, "{waited}");
+    assert_eq!(
+        (&waits[0]["label"], &waits[0]["event"]),
+        (&"key".into(), &"wait_poll".into())
+    );
+    let met_ms = waits[0]["ns"].as_u64().unwrap() / 1_000_000;
+    let stop = &waited["stops"][1];
+    assert_eq!(stop["target_ms"], met_ms + 700, "{stop}");
+
+    // The same stop at a fixed time: the same machine and picture.
+    let fixed = format!(r#""ms": {}"#, met_ms + 700);
+    let timed = play_plan(&python, &dir, &PLAN_WAITS.replace("STOP", &fixed), "timed");
+    assert_eq!(timed["waits"], waited["waits"]);
+    for number in 0..3 {
+        let (a, b) = (&waited["stops"][number], &timed["stops"][number]);
+        assert_eq!(
+            (&a["ns"], &a["icount"]),
+            (&b["ns"], &b["icount"]),
+            "stop {number}"
+        );
+    }
+    assert_eq!(waited["saved"]["after.png"], timed["saved"]["after.png"]);
+    assert_eq!(
+        waited["inputs"][0]["delivered_ns"],
+        timed["inputs"][0]["delivered_ns"]
+    );
 }

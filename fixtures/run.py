@@ -3,6 +3,7 @@
 
     python fixtures/run.py PLAN --setup NAME --exe FILE --work DIR --name NAME
                            [--arg KEY=PATH]... [--limit SECONDS]
+                           [--voodoo-workers 0|default]
 
 It starts the emulator FILE with --deterministic, plays PLAN from power-on
 and saves the pictures, answers and records in DIR/NAME. compare.py
@@ -58,15 +59,32 @@ NAME.conf. It has:
                              code bytes have to be HEX before the run
                              there. It has to be reached by emulated
                              time N ms and within host_s seconds.
+                  "after": {"wait": LABEL, "ms": N, "limit_ms": N}
+                             stop N ms (0 or more) after the start of
+                             the emulated millisecond in which the wait
+                             LABEL was met. That wait is in the input of
+                             an earlier stop. The wait has to be met, and
+                             the stop has to come, by limit_ms.
                 and optionally
                   "shot": NAME   save the picture as NAME.png
                   "input": [...] send these events (the events of
                              POST /api/input/batch) after the picture and
                              the answers. The last stop has none. A plan
                              presses Caps Lock and Num Lock each an even
-                             number of times, as plain key events, so
-                             that both are off at the end. It can't use
-                             "scancode" yet.
+                             number of times, as plain key events or as
+                             their scan codes (3Ah and 45h, "down" or
+                             "press"), so that both are off at the end.
+
+The input can wait for the machine: wait_address, wait_text, wait_mode,
+wait_frame and wait_poll (docs/llm-debugging.md, "Scripts that wait for
+the machine"). In a plan, each such wait has a "label" that is a name,
+used by no other wait of the plan. The events after a wait go in once it
+is met. In a plan with waits, the runner reads the journal's wait_met
+entries at every stop, and the result saves each wait's label, event,
+emulated time, instruction count and waited_ms. A wait that times out
+fails the run with the emulator's error, which names the wait. A stop
+"after" a wait is the same stop as one in "ms" at its time: the emulator
+pauses there itself (resume's until_wait), and not in between.
 
 "drives" are the drives the machine starts with. They aren't the
 "folders" in the rules for cached states: those are the ones a load of a
@@ -112,14 +130,14 @@ so look at each scene's first picture. A value with a slash or a
 backslash counts as a path outside [autoexec], and MOUNT and IMGMOUNT are
 refused there. The runner doesn't find other host paths.
 
-A timed stop can be late: one instruction or one call of the emulator's
-own code can take more emulated time than is left. The emulator gives no
-limit, so the runner has its own: a stop more than 200 ms (LATE_MS) late
-makes the run incomplete. An early stop, or one for another reason,
-always does. Every stop's planned time, exact emulated time and
-instruction count are saved, and so is the time at which each input was
-sent and delivered. Input at a late stop is sent late, so a late stop can
-change a scene's own timing.
+A timed stop, or one after a wait, can be late: one instruction or one
+call of the emulator's own code can take more emulated time than is left.
+The emulator gives no limit, so the runner has its own: a stop more than
+200 ms (LATE_MS) late makes the run incomplete. An early stop, or one for
+another reason, always does. Every stop's planned time, exact emulated
+time and instruction count are saved, and so is the time at which each
+input was sent and delivered. Input at a late stop is sent late, so a late
+stop can change a scene's own timing.
 
 At the startup pause the runner turns off Caps Lock and Num Lock, which
 the emulator takes from the host, and saves the emulated time. That pause
@@ -150,16 +168,22 @@ run compares only their names, sizes and times, which doesn't show that
 their contents are unchanged. The loaded SDL library is hashed on Windows
 and Linux, and is "unknown" on macOS.
 
-Every run sets RUST_DOS_VOODOO_THREADS=0, so the Voodoo cards' software
-renderer starts no workers and draws each job as it's submitted. With
-workers, a Banshee's or Voodoo3's triangle can read a texture that others
-are still drawing to, so a picture could depend on the host's threads
-(https://github.com/dividebysandwich/rust-dos/issues/2428). That comes
-from reading the code and hasn't been tested. Such a run can't catch a
-bug in how the workers share the drawing: a change to them needs tests of
-its own. It doesn't show that the rest of a run always repeats, and does
-nothing for OpenGL. result.json and manifest.json save what was set, but
-the emulator doesn't report its workers, so they don't confirm it.
+A run sets RUST_DOS_VOODOO_THREADS=0 unless --voodoo-workers says
+otherwise, so the Voodoo cards' software renderer starts no workers and
+draws each job as it's submitted. With workers, in builds without the fix
+of https://github.com/dividebysandwich/rust-dos/issues/2428, a Banshee's
+or Voodoo3's triangle can read a texture that others are still drawing
+to, so a picture could depend on the host's threads. Such a run can't
+catch a bug in how the workers share the drawing: a change to them needs
+tests of its own. It doesn't show that the rest of a run always repeats,
+and does nothing for OpenGL.
+
+--voodoo-workers default leaves the variable out of the emulator's
+environment, so the emulator chooses its usual number of workers. That
+depends on the host, and can be none. The runner's own environment never
+decides it. result.json and manifest.json save what was set: "0", or null
+where the variable was left out. The emulator doesn't report its workers,
+so they don't confirm it.
 
 --limit is how long the emulator can take, its wait for the run lock
 included (3600 seconds unless given). Hashing and copying aren't limited.
@@ -257,6 +281,33 @@ def fields(value, required, optional, where):
         need(key in required or key in optional, f"{where} has an unknown {key!r}")
 
 
+WAITS = ("wait_address", "wait_text", "wait_mode", "wait_frame", "wait_poll")
+# The lock keys' scan codes (src/keyboard.rs), and their names.
+LOCK_CODES = {0x3A: "capslock", 0x45: "numlock"}
+
+
+def lock_press(event):
+    """The lock key that the event presses, or None. Each press toggles
+    the lock once. The end of the run checks that both are off, so a plan
+    presses each an even number of times: as a whole press of a key
+    name, or a scan code that goes down (and up)."""
+    if not isinstance(event, dict) or event.get("type", "key") != "key":
+        return None
+    key, code, action = event.get("key"), event.get("scancode"), event.get("action", "press")
+    if isinstance(key, str) and key.lower() in LOCK_CODES.values():
+        name, presses, plain = key.lower(), True, action == "press"
+    elif type(code) is int and code in LOCK_CODES and not event.get("extended"):
+        name, presses = LOCK_CODES[code], action in ("press", "down")
+        plain = action in ("press", "down", "up")
+    else:
+        return None
+    need(
+        plain and not event.get("mods"),
+        "a plan presses Caps Lock or Num Lock only as a plain key event or scan code",
+    )
+    return name if presses else None
+
+
 def check_plan(plan, setup):
     need(
         not (isinstance(plan, dict) and "answers" in plan),
@@ -308,16 +359,32 @@ def check_plan(plan, setup):
             )
     need(isinstance(plan["stops"], list) and plan["stops"], "the plan has no stops")
     last, shots, toggles = 0, set(), {"capslock": 0, "numlock": 0}
+    labels, afters = set(), {}
     for stop in plan["stops"]:
-        fields(stop, (), ("ms", "break", "shot", "input"), "a stop")
-        need(("ms" in stop) != ("break" in stop), "a stop needs either ms or break")
+        fields(stop, (), ("ms", "break", "after", "shot", "input"), "a stop")
+        kinds = [kind for kind in ("ms", "break", "after") if kind in stop]
+        need(len(kinds) == 1, "a stop needs one of ms, break or after")
         if "break" in stop:
             spot = stop["break"]
             fields(spot, ("lin", "code", "limit_ms", "host_s"), (), "a break")
             need(is_text(spot["lin"], "[0-9A-F]{8}"), "lin isn't 8 upper case hex digits")
             need(is_text(spot["code"], "([0-9A-F]{2})+"), "code isn't upper case hex")
             need(is_number(spot["host_s"]), "host_s isn't a number above 0")
-        at = stop["break"]["limit_ms"] if "break" in stop else stop["ms"]
+        if "after" in stop:
+            after = stop["after"]
+            fields(after, ("wait", "ms", "limit_ms"), (), "an after")
+            label = after["wait"]
+            need(
+                is_text(label, NAME) and label in labels,
+                f"the stop after {label!r}: no earlier stop's input has that wait",
+            )
+            need(type(after["ms"]) is int and after["ms"] >= 0, "an after's ms isn't 0 or more")
+            # A stop after the same wait at the same time or earlier
+            # would always have passed.
+            earlier = afters.get(label, -1)
+            need(after["ms"] > earlier, f"the stop after {label!r} isn't after {earlier} ms")
+            afters[label] = after["ms"]
+        at = stop["ms"] if "ms" in stop else stop[kinds[0]]["limit_ms"]
         need(is_number(at) and at > last, f"stop {at!r} isn't a number after {last}")
         last = at
         if "shot" in stop:
@@ -331,20 +398,15 @@ def check_plan(plan, setup):
             "input isn't a list of events",
         )
         for event in stop.get("input", ()):
-            key = event.get("key") if isinstance(event, dict) else None
-            if isinstance(key, str) and key.lower() in toggles:
-                # Each press toggles the lock once. The end of the run
-                # checks that both are off, so a plan presses each an
-                # even number of times, and only as a whole press.
-                need(
-                    event.get("action", "press") == "press" and not event.get("mods"),
-                    "a plan presses Caps Lock or Num Lock only as a plain key event",
-                )
-                toggles[key.lower()] += 1
-            need(
-                not isinstance(event, dict) or "scancode" not in event,
-                "a plan can't use scancode yet",
-            )
+            lock = lock_press(event)
+            if lock:
+                toggles[lock] += 1
+            if isinstance(event, dict) and event.get("type") in WAITS:
+                label = event.get("label")
+                kind = event["type"]
+                need(is_text(label, NAME), f"a {kind} in a plan needs a label that is a name")
+                need(label not in labels, f"two waits have the label {label!r}")
+                labels.add(label)
     need("input" not in plan["stops"][-1], "the last stop has input")
     for key, count in toggles.items():
         name = {"capslock": "Caps Lock", "numlock": "Num Lock"}[key]
@@ -709,6 +771,15 @@ class Server:
         need(type(ns) is int and type(icount) is int, "the status has no time", Incomplete)
         return status, ns, icount
 
+    def waits_met(self, cursor):
+        """The journal's wait_met entries after `cursor`, and the next
+        cursor. A cursor whose entries are gone is refused (410)."""
+        reply = self.ask("GET", f"/api/journal?after={cursor}&type=wait_met&limit=1000")
+        entries, after = reply.get("entries"), reply.get("next")
+        good = isinstance(entries, list) and type(after) is int and len(entries) < 1000
+        need(good, f"the journal's wait_met entries: {str(reply)[:300]}", Incomplete)
+        return entries, after
+
     def locks(self):
         reply = self.ask("GET", "/api/memory?addr=phys:417&len=1&format=json")
         need(
@@ -785,10 +856,16 @@ def stop_at_code(server, spot, now_ns):
 
 
 def check_inputs(server, inputs, last):
-    """Save when the inputs were delivered. All are by the last stop."""
+    """Save when the inputs were delivered. All are by the last stop. An
+    input that failed (a wait that timed out) stops the run."""
     for entry in inputs:
         if entry["delivered_ns"] is None:
             op = server.ask("GET", f"/api/ops/{entry['op']}")
+            need(
+                op.get("state") != "failed",
+                f"the input of stop {entry['stop']} failed: {op.get('error')}",
+                Incomplete,
+            )
             if op.get("state") == "done":
                 need(
                     at_path(op, "end.type") == "input_delivered",
@@ -803,6 +880,65 @@ def check_inputs(server, inputs, last):
         )
 
 
+def stop_after_wait(server, after, now_ns, met, inputs):
+    """Stop `after` (a stop's "after") the wait it names. Returns what
+    stop_at_time does, and the stop's time in ms."""
+    label, plus, limit = after["wait"], after["ms"], after["limit_ms"]
+    where = f"the stop after {label!r}"
+    need(now_ns < limit * MS, f"{where}: its limit had passed at {now_ns} ns", Incomplete)
+    if label in met:
+        # It was met before the stop before this one.
+        target = met[label]["ns"] // MS + plus
+        need(target <= limit, f"{where}: {target} ms is after its limit", Incomplete)
+        return (*stop_at_time(server, target, now_ns), target)
+    body = {"until_wait": label, "after_ms": plus, "until_ms": limit}
+    op = at_path(server.ask("POST", "/api/control/resume", body), "op")
+    stop = server.wait(f"op={op}&")
+    reason = stop.get("reason")
+    if reason == "wait" and at_path(stop, "wait.met") is not True:
+        # Its input failed: check_inputs gives the emulator's error.
+        check_inputs(server, inputs, False)
+        raise Incomplete(f"the wait {label!r} timed out, or its input was dropped")
+    why = f"the wait wasn't met by then, or less than {plus} ms before"
+    need(reason != "time", f"{where} didn't come by {limit} ms: {why}", Incomplete)
+    need(reason == "wait", f"{where}: the machine stopped for {reason!r}", Incomplete)
+    ended = at_path(stop, "wait.ended_ns")
+    need(type(ended) is int, f"{where}: the stop has no time for the wait", Incomplete)
+    target = ended // MS + plus
+    status, ns, icount = server.now()
+    need(ns >= max(target * MS, ended), f"{where} was early: {ns} ns", Incomplete)
+    in_time = ns <= (target + LATE_MS) * MS
+    need(in_time, f"{where} was over {LATE_MS} ms late: {ns} ns", Incomplete)
+    return status, ns, icount, target
+
+
+def plan_waits(plan):
+    """{label: the number of the stop whose input has the wait}."""
+    return {
+        event["label"]: number
+        for number, stop in enumerate(plan["stops"])
+        for event in stop.get("input", ())
+        if isinstance(event, dict) and event.get("type") in WAITS
+    }
+
+
+def read_waits(server, waits, result, cursor):
+    """Save the waits met since `cursor`. Returns the next cursor."""
+    entries, cursor = server.waits_met(cursor)
+    for entry in entries:
+        label = entry.get("label")
+        need(label in waits, f"a wait that the plan hasn't: {label!r}", Incomplete)
+        twice = any(wait["label"] == label for wait in result["waits"])
+        need(not twice, f"the wait {label!r} was met twice", Incomplete)
+        saved = {"label": label, "stop": waits[label], "event": entry.get("event")}
+        saved |= {"ns": entry.get("emu_ns"), "icount": entry.get("icount")}
+        saved["waited_ms"] = entry.get("waited_ms")
+        good = all(type(saved[key]) is int for key in ("ns", "icount", "waited_ms"))
+        need(good, f"the wait_met entry of {label!r}: {entry}", Incomplete)
+        result["waits"].append(saved)
+    return cursor
+
+
 def play(server, plan, setup, files, folder, run, result, where="files.json"):
     """Play the plan's stops, and save each in `result`."""
     start = server.wait("")
@@ -812,15 +948,26 @@ def play(server, plan, setup, files, folder, run, result, where="files.json"):
     result["same"]["locks_cleared_ns"] = clear_locks(server)
     result["same"]["glide"] = check_glide(status, files, folder, where)
     path, value = plan["setups"][setup]["renderer"]
+    waits, cursor = plan_waits(plan), 0
     for number, stop in enumerate(plan["stops"]):
         last = number == len(plan["stops"]) - 1
+        target = None
         if "break" in stop:
             status, ns, icount = stop_at_code(server, stop["break"], ns)
+        elif "after" in stop:
+            met = {wait["label"]: wait for wait in result["waits"]}
+            after = stop["after"]
+            status, ns, icount, target = stop_after_wait(server, after, ns, met, result["inputs"])
         else:
             status, ns, icount = stop_at_time(server, stop["ms"], ns)
+        if waits:
+            cursor = read_waits(server, waits, result, cursor)
         got = at_path(status, path)
         need(got == value, f"stop {number}: {path} is {got!r}, not {value!r}", Incomplete)
         saved = {"planned_ms": stop.get("ms"), "ns": ns, "icount": icount}
+        if target is not None:
+            saved["after"] = {"wait": stop["after"]["wait"], "ms": stop["after"]["ms"]}
+            saved["target_ms"] = target
         if plan["setups"][setup].get("audio_peak"):
             # From the stop's first status: asking again would give 0.
             peak = saved["audio_peak"] = at_path(status, "audio.peak")
@@ -902,19 +1049,20 @@ def stop_child(child, server):
     return False
 
 
-def environment(setup):
-    """The emulator's environment, and what the setup added to it."""
+def environment(setup, workers):
+    """The emulator's environment, and what the run set in it, with None
+    for what it left out."""
     env = {
         key: value
         for key, value in os.environ.items()
         if key.upper() in KEPT_ENV or not key.upper().startswith(("RUST_DOS_", "SDL_"))
     }
-    added = {"RUST_DOS_VOODOO_THREADS": "0"}
+    added = {"RUST_DOS_VOODOO_THREADS": None if workers == "default" else "0"}
     if setup["window"] == "none":
         added["SDL_VIDEO_DRIVER"] = "dummy"
     if setup["toadforce_gl"]:
         added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"] = "1"
-    return {**env, **added}, added
+    return {**env, **{key: value for key, value in added.items() if value is not None}}, added
 
 
 def rename(run, target):
@@ -982,7 +1130,7 @@ def run_plan(options):
     hashes = {name: hash_file(path) for name, path in tools.items()}
     inputs, before = check_files(files, args, files_path.name), listing(args)
     lines, copies = drive_lines(plan["drives"], args, run)
-    env, added = environment(plan["setups"][options.setup])
+    env, added = environment(plan["setups"][options.setup], options.voodoo_workers)
     try:
         run.mkdir()
     except FileExistsError:
@@ -1024,6 +1172,7 @@ def run_plan(options):
         "answers": plan["setups"][options.setup]["answers"],
         "stops": [],
         "inputs": [],
+        "waits": [],
     }
     manifest = {"exe": str(exe), "hashes": hashes, "listing": before, "command": command}
     manifest["environment"] = added
@@ -1088,6 +1237,7 @@ def main(argv=None):
     parser.add_argument("--name", required=True)
     parser.add_argument("--arg", action="append", default=[], metavar="KEY=PATH")
     parser.add_argument("--limit", type=float, default=3600, metavar="SECONDS")
+    parser.add_argument("--voodoo-workers", choices=("0", "default"), default="0")
     options = parser.parse_args(argv)
     options.started = False
     try:

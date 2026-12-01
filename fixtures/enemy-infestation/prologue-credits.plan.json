@@ -49,11 +49,22 @@
     {
      "type": "key",
      "key": "esc"
+    },
+    {
+     "type": "wait_mode",
+     "width": 800,
+     "height": 600,
+     "label": "menu",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 42000,
+   "after": {
+    "wait": "menu",
+    "ms": 5500,
+    "limit_ms": 60000
+   },
    "shot": "menu",
    "input": [
     {
@@ -65,7 +76,11 @@
    ]
   },
   {
-   "ms": 45000,
+   "after": {
+    "wait": "menu",
+    "ms": 8500,
+    "limit_ms": 65000
+   },
    "input": [
     {
      "type": "mouse",
@@ -82,11 +97,21 @@
      "action": "click",
      "x": 640,
      "y": 524
+    },
+    {
+     "type": "wait_frame",
+     "hash": "73ffd8d4b10c9888684b0efe",
+     "label": "briefing",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 50000,
+   "after": {
+    "wait": "briefing",
+    "ms": 4000,
+    "limit_ms": 70000
+   },
    "shot": "briefing",
    "input": [
     {
@@ -98,7 +123,11 @@
    ]
   },
   {
-   "ms": 80000,
+   "after": {
+    "wait": "briefing",
+    "ms": 34000,
+    "limit_ms": 100000
+   },
    "shot": "prologue",
    "input": [
     {
@@ -166,11 +195,19 @@
    ]
   },
   {
-   "ms": 90000,
+   "after": {
+    "wait": "briefing",
+    "ms": 44000,
+    "limit_ms": 110000
+   },
    "shot": "fight"
   },
   {
-   "ms": 100000,
+   "after": {
+    "wait": "briefing",
+    "ms": 54000,
+    "limit_ms": 120000
+   },
    "shot": "fight2",
    "input": [
     {
@@ -188,11 +225,21 @@
      "action": "click",
      "x": 330,
      "y": 552
+    },
+    {
+     "type": "wait_frame",
+     "hash": "411311da09e8814be3c89e65",
+     "label": "quit",
+     "timeout_ms": 20000
     }
    ]
   },
   {
-   "ms": 106000,
+   "after": {
+    "wait": "quit",
+    "ms": 4500,
+    "limit_ms": 126000
+   },
    "shot": "menu-again",
    "input": [
     {
@@ -204,14 +251,26 @@
    ]
   },
   {
-   "ms": 112000
+   "after": {
+    "wait": "quit",
+    "ms": 10500,
+    "limit_ms": 132000
+   }
   },
   {
-   "ms": 120000,
+   "after": {
+    "wait": "quit",
+    "ms": 18500,
+    "limit_ms": 140000
+   },
    "shot": "credits"
   },
   {
-   "ms": 130000,
+   "after": {
+    "wait": "quit",
+    "ms": 28500,
+    "limit_ms": 150000
+   },
    "shot": "credits2"
   }
  ]

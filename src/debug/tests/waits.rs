@@ -364,3 +364,217 @@ fn clearing_the_queue_leaves_the_windows_input() {
     hub.window_released(&cpu);
     assert!(hub.input.is_empty());
 }
+/// Send `script` at the startup pause and resume until the wait labelled
+/// `label` ends, `after_ms` after it was met, or `until_ms`.
+fn to_wait(
+    name: &str,
+    script: Value,
+    label: &str,
+    after_ms: u64,
+    until_ms: u64,
+) -> (Box<Cpu>, DebugHub) {
+    let (mut cpu, mut hub, mut mode) = deterministic_machine(name);
+    reply(&mut cpu, &mut hub, batch(script)).unwrap();
+    let cmd = Cmd::ResumeToWait {
+        label: label.into(),
+        after_ms,
+        until_ms: Some(until_ms),
+    };
+    reply(&mut cpu, &mut hub, cmd).unwrap();
+    run_deterministic(&mut cpu, &mut hub, &mut mode, 2000, 16);
+    assert!(hub.paused, "stopped");
+    (cpu, hub)
+}
+
+/// Types PROBE once the prompt shows, and X once PROBE asks for a key.
+fn probe_script() -> Value {
+    json!([
+        {"type": "wait_text", "text": "C:\\>", "label": "prompt"},
+        {"type": "type", "text": "PROBE\n"},
+        {"type": "wait_poll", "device": "keyboard", "label": "probe"},
+        {"type": "type", "text": "X"},
+    ])
+}
+
+#[test]
+fn until_wait_pauses_the_given_time_after_the_wait_is_met() {
+    for after_ms in [0, 250] {
+        let name = format!("to-wait-{after_ms}");
+        let (cpu, hub) = to_wait(&name, probe_script(), "probe", after_ms, 5000);
+        let met = entries_of(&hub, "wait_met")
+            .into_iter()
+            .find(|e| e["label"] == "probe")
+            .expect("the wait was met");
+        let met_ns = met["emu_ns"].as_u64().unwrap();
+        let stop = entries_of(&hub, "paused").pop().unwrap();
+        assert_eq!(stop["reason"], "wait", "{}", stop);
+        assert_eq!(stop["wait"]["label"], "probe");
+        assert_eq!(stop["wait"]["met"], true);
+        assert_eq!(stop["wait"]["ended_ns"], met_ns);
+        assert_eq!(stop["wait"]["after_ms"], after_ms);
+        let now = cpu.bus.clock.now_ns();
+        if after_ms == 0 {
+            assert_eq!(now, met_ns, "at the input point where it was met");
+        } else {
+            let at = (met_ns / 1_000_000 + after_ms) * 1_000_000;
+            assert!((at..at + 1_000_000).contains(&now), "{} for {}", now, at);
+        }
+        assert!(hub.wait_stop.is_none());
+    }
+}
+
+#[test]
+fn a_stop_after_a_wait_is_the_stop_at_its_time() {
+    let (anchored, hub) = to_wait("to-wait-same", probe_script(), "probe", 250, 5000);
+    let until_ms = anchored.bus.clock.now_ns() / 1_000_000;
+    let (mut cpu, mut hub2, mut mode) = deterministic_machine("to-wait-fixed");
+    reply(&mut cpu, &mut hub2, batch(probe_script())).unwrap();
+    let cmd = Cmd::Resume {
+        until: None,
+        until_ms: Some(until_ms),
+    };
+    reply(&mut cpu, &mut hub2, cmd).unwrap();
+    run_deterministic(&mut cpu, &mut hub2, &mut mode, 2000, 16);
+    assert!(hub2.paused);
+    assert_eq!(
+        (anchored.executed, anchored.bus.clock.now_ns()),
+        (cpu.executed, cpu.bus.clock.now_ns())
+    );
+    assert!(anchored.bus.ram() == cpu.bus.ram(), "the same memory");
+    let met = |h: &DebugHub| entries_of(h, "wait_met");
+    let strip = |mut v: Vec<Value>| {
+        for e in &mut v {
+            e.as_object_mut().unwrap().remove("t_ms");
+        }
+        v
+    };
+    assert_eq!(strip(met(&hub)), strip(met(&hub2)));
+}
+
+#[test]
+fn until_wait_pauses_as_its_wait_times_out() {
+    let script = json!([
+        {"type": "wait_text", "text": "NEVER SHOWN", "timeout_ms": 300, "label": "title"},
+        {"type": "type", "text": "PROBE\n"},
+    ]);
+    let (cpu, hub) = to_wait("to-wait-timeout", script, "title", 1000, 5000);
+    let stop = entries_of(&hub, "paused").pop().unwrap();
+    assert_eq!(stop["reason"], "wait");
+    assert_eq!(stop["wait"]["met"], false);
+    let failed = entries_of(&hub, "op_failed")
+        .pop()
+        .expect("the request failed");
+    assert_eq!(stop["wait"]["ended_ns"], failed["emu_ns"]);
+    assert_eq!(cpu.bus.clock.now_ns(), failed["emu_ns"].as_u64().unwrap());
+}
+
+#[test]
+fn until_wait_pauses_when_an_earlier_wait_drops_its_wait() {
+    // "first" times out and drops the rest of the request, "title" too,
+    // which then can't end: the resume stops there, not at until_ms.
+    let script = json!([
+        {"type": "wait_text", "text": "NEVER SHOWN", "timeout_ms": 300, "label": "first"},
+        {"type": "wait_poll", "device": "keyboard", "label": "title"},
+    ]);
+    let (cpu, hub) = to_wait("to-wait-dropped", script, "title", 1000, 5000);
+    let stop = entries_of(&hub, "paused").pop().unwrap();
+    assert_eq!(stop["reason"], "wait", "{}", stop);
+    assert_eq!(stop["wait"]["label"], "title");
+    assert_eq!(stop["wait"]["met"], false);
+    let failed = entries_of(&hub, "op_failed")
+        .pop()
+        .expect("the request failed");
+    assert_eq!(stop["wait"]["ended_ns"], failed["emu_ns"]);
+    assert_eq!(cpu.bus.clock.now_ns(), failed["emu_ns"].as_u64().unwrap());
+}
+
+#[test]
+fn until_wait_pauses_when_the_queue_is_cleared() {
+    let (mut cpu, mut hub, mut mode) = deterministic_machine("to-wait-cleared");
+    let script = json!([{"type": "wait_text", "text": "NEVER SHOWN", "label": "title"}]);
+    reply(&mut cpu, &mut hub, batch(script)).unwrap();
+    let cmd = Cmd::ResumeToWait {
+        label: "title".into(),
+        after_ms: 0,
+        until_ms: Some(5000),
+    };
+    reply(&mut cpu, &mut hub, cmd).unwrap();
+    let cleared_ns = cpu.bus.clock.now_ns();
+    reply(&mut cpu, &mut hub, Cmd::InputClear).unwrap();
+    run_deterministic(&mut cpu, &mut hub, &mut mode, 2000, 16);
+    assert!(hub.paused, "stopped");
+    let stop = entries_of(&hub, "paused").pop().unwrap();
+    assert_eq!(stop["reason"], "wait", "{}", stop);
+    assert_eq!(stop["wait"]["met"], false);
+    assert_eq!(stop["wait"]["ended_ns"], cleared_ns);
+    assert_eq!(cpu.bus.clock.now_ns(), cleared_ns);
+}
+
+#[test]
+fn until_ms_stops_a_resume_to_a_wait_that_comes_later() {
+    let script = json!([{"type": "wait_text", "text": "NEVER SHOWN", "label": "title"}]);
+    let (cpu, hub) = to_wait("to-wait-limit", script, "title", 0, 400);
+    let stop = entries_of(&hub, "paused").pop().unwrap();
+    assert_eq!(stop["reason"], "time");
+    assert_eq!(cpu.bus.clock.now_ns() / 1_000_000, 400);
+    assert!(hub.wait_stop.is_some(), "until the next resume takes over");
+}
+
+#[test]
+fn until_wait_needs_a_queued_wait_with_its_label() {
+    let (mut cpu, mut hub, _) = deterministic_machine("to-wait-refused");
+    let cmd = |label: &str| Cmd::ResumeToWait {
+        label: label.into(),
+        after_ms: 0,
+        until_ms: None,
+    };
+    let refused = reply(&mut cpu, &mut hub, cmd("title")).unwrap_err();
+    assert_eq!(refused.0, 400);
+    assert!(
+        refused.1.contains("no wait labelled 'title'"),
+        "{}",
+        refused.1
+    );
+    reply(
+        &mut cpu,
+        &mut hub,
+        batch(json!([{"type": "wait_mode", "label": "title"}])),
+    )
+    .unwrap();
+    reply(&mut cpu, &mut hub, cmd("other")).unwrap_err();
+    reply(&mut cpu, &mut hub, cmd("title")).unwrap();
+    let mut live = DebugHub::for_tests(&cpu);
+    let refused = reply(&mut cpu, &mut live, cmd("title")).unwrap_err();
+    assert!(
+        refused.1.contains("needs deterministic mode"),
+        "{}",
+        refused.1
+    );
+}
+#[test]
+fn a_wait_for_a_size_ends_at_once_when_the_picture_has_it() {
+    // The prompt's text mode is 640 by 400 from the start.
+    let script = json!([
+        {"type": "wait_mode", "width": 640, "height": 400, "label": "text", "timeout_ms": 500},
+        {"type": "wait_mode", "width": 800, "height": 600, "label": "svga", "timeout_ms": 500},
+    ]);
+    let (_, hub) = to_wait("size", script, "svga", 0, 5000);
+    let met = entries_of(&hub, "wait_met")
+        .pop()
+        .expect("the text mode's size");
+    assert_eq!(
+        (&met["label"], &met["width"]),
+        (&json!("text"), &json!(640))
+    );
+    assert_eq!(met["waited_ms"], 0);
+    let failed = entries_of(&hub, "op_failed").pop().expect("no 800 by 600");
+    let error = failed["error"].as_str().unwrap();
+    assert!(
+        error.starts_with("wait_timeout: wait_mode 'svga'"),
+        "{}",
+        error
+    );
+    let half: InputEvent =
+        serde_json::from_value(json!({"type": "wait_mode", "width": 640})).unwrap();
+    assert!(crate::debug::wait::Until::of(&half).is_err());
+}

@@ -50,6 +50,9 @@ pub const FEATURES: &[&str] = &[
     "page_file",
     // `fps_cap` in /api/stats: what the frame rate cap did to the frames.
     "fps_cap_stats",
+    // /api/overrides: functions a client runs in the guest's place, calls
+    // back into the guest, and PUT /api/registers/fpu.
+    "overrides",
     // Input events that wait for the machine (`wait_address`, `wait_text`,
     // `wait_mode`, `wait_frame`, `wait_poll`), and /api/frame/hash.
     "input_waits",
@@ -107,6 +110,9 @@ kinds! {
     BreakpointRemoved = "breakpoint_removed", false;
     WatchpointSet = "watchpoint_set", false;
     WatchpointRemoved = "watchpoint_removed", false;
+    OverrideSet = "override_set", false;
+    OverrideRemoved = "override_removed", false;
+    OverrideCompleted = "override_completed", true;
     BreakOn = "break_on", false;
     DriveMounted = "drive_mounted", true;
     DriveUnmounted = "drive_unmounted", true;
@@ -173,6 +179,11 @@ pub enum OpKind {
     RebootShell,
     /// Queued input, done once its last event is delivered.
     Input,
+    /// An override's answer, which resumes the machine.
+    Complete,
+    /// A call back into the guest, which ends with the stop at its
+    /// return, or with an earlier one.
+    Call,
 }
 
 impl OpKind {
@@ -185,6 +196,8 @@ impl OpKind {
             OpKind::Reboot => "reboot",
             OpKind::RebootShell => "reboot_shell",
             OpKind::Input => "input",
+            OpKind::Complete => "complete",
+            OpKind::Call => "call",
         }
     }
 }

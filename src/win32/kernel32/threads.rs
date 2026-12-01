@@ -197,6 +197,10 @@ fn release(bus: &mut Bus, p: &mut Process, t: usize) {
                 && block != 0
             {
                 p.memory.release_region(bus, block);
+                // The program can write any address in its TLS array. If
+                // this one was a heap block's region (`Heap::adopt`), the
+                // block goes with it, as in VirtualFree.
+                p.heap.disown(block);
             }
         }
         p.memory.release_region(bus, tib);

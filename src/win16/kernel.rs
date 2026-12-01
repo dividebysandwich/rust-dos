@@ -328,8 +328,11 @@ static APIS: &[Api16] = &[
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
-/// coprocessor.
-const WIN_FLAGS: u32 = 0x0001 | 0x0008 | 0x0020 | 0x0400;
+/// coprocessor, and paging (WF_PAGING), which Windows 95 and 98 always
+/// have in enhanced mode. A setup that installs Win32s, such as
+/// Monopoly CD-ROM's, stops without it ("Win32s requires Virtual
+/// Memory").
+const WIN_FLAGS: u32 = 0x0001 | 0x0008 | 0x0020 | 0x0400 | 0x0800;
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)

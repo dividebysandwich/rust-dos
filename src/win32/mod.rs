@@ -63,6 +63,7 @@ pub(crate) mod ole32;
 pub(crate) mod oleaut32;
 mod oledlg;
 mod olepro32;
+mod olesvr32;
 mod opengl32;
 mod pace;
 mod pif;
@@ -344,6 +345,11 @@ pub struct Process {
         { shims::win31::gdi_heap::GDI_HEAP_SAVED },
         shims::win31::gdi_heap::GdiHeapView,
     >,
+    /// Its local atom table (AddAtomA and the others).
+    pub(crate) atoms:
+        crate::savestate::Since<{ kernel32::atom::LOCAL_SAVED }, kernel32::atom::Table>,
+    /// Its OLE 1 servers and their documents (OLESVR32.DLL).
+    pub(crate) olesvr: crate::savestate::Since<{ olesvr32::SAVED }, olesvr32::Servers>,
 }
 
 impl Process {
@@ -1918,6 +1924,8 @@ crate::state_fields!(Process {
     directories,
     shims,
     gdi_heap,
+    atoms,
+    olesvr,
 } skip {
     file_apis_oem,
     older_images,

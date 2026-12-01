@@ -319,6 +319,7 @@ impl DebugHub {
                 }
                 self.input = kept;
                 self.clear_waits();
+                self.wait_stop_dropped(cpu.bus.clock.now_ns());
                 let ids = cancelled.clone();
                 let cause = self.cur.as_ref().map(|c| c.req);
                 self.append_then(cpu, Kind::InputCleared, cause, json!({"cancelled": cancelled}), |j, seq| {
@@ -355,6 +356,32 @@ impl DebugHub {
                 self.start_op(cpu, OpKind::Resume, json!({"until": until, "until_ms": until_ms}));
                 Reply::Json(json!({"ok": true, "paused": false}))
             }
+            Cmd::ResumeToWait { .. } if self.deterministic.is_none() => {
+                Reply::bad("until_wait needs deterministic mode (--deterministic)")
+            }
+            Cmd::ResumeToWait {
+                until_ms: Some(ms), ..
+            } if ms.saturating_mul(1_000_000) <= cpu.bus.clock.now_ns() => {
+                let now_ms = cpu.bus.clock.now_ns() / 1_000_000;
+                Reply::bad(format!("until_ms {ms} has passed: emulated time is {now_ms} ms"))
+            }
+            // One that has ended is in the journal (wait_met, op_failed).
+            Cmd::ResumeToWait { label, .. } if !self.wait_queued(&label) => Reply::bad(format!(
+                "until_wait: no wait labelled '{label}' is queued or under way"
+            )),
+            Cmd::ResumeToWait {
+                label,
+                after_ms,
+                until_ms,
+            } => {
+                self.take_over();
+                self.wait_stop = Some(super::wait::WaitStop::new(label.clone(), after_ms));
+                self.stop_at_ns = until_ms.map(|ms| ms.saturating_mul(1_000_000));
+                let fields =
+                    json!({"until_wait": label, "after_ms": after_ms, "until_ms": until_ms});
+                self.start_op(cpu, OpKind::Resume, fields);
+                Reply::Json(json!({"ok": true, "paused": false}))
+            }
             Cmd::Step { count } => {
                 self.take_over();
                 self.step_budget = Some(count.max(1));
@@ -389,17 +416,32 @@ impl DebugHub {
                 cpu.close_program();
                 self.closed_program = true;
                 self.take_over();
+                self.overrides.forget_frames();
                 self.start_op(cpu, OpKind::RebootShell, json!({}));
                 Reply::Json(json!({"ok": true}))
             }
             Cmd::Reboot => {
                 cpu.bus.reset_requested = true;
                 self.take_over();
+                self.overrides.forget_frames();
                 self.start_op(cpu, OpKind::Reboot, json!({}));
                 Reply::Json(json!({"ok": true}))
             }
             Cmd::GetRegs => Reply::Json(regs_json(cpu)),
             Cmd::GetFpu => Reply::Json(super::status::fpu_json(cpu)),
+            Cmd::SetFpu(write) => {
+                write.apply(cpu);
+                self.record(cpu, Kind::RegistersWritten, json!({"changed": {}, "fpu": true}));
+                Reply::Json(super::status::fpu_json(cpu))
+            }
+            Cmd::ListOverrides => Reply::Json(self.overrides_json()),
+            Cmd::AddOverride { addr, ret, pop, code, name } => match spot_at(cpu, &addr) {
+                Ok(spot) => self.add_override(cpu, spot, ret, pop, code, name),
+                Err(e) => Reply::bad(e),
+            },
+            Cmd::RemoveOverride(addr) => self.remove_override(cpu, addr),
+            Cmd::CompleteOverride(complete) => self.complete(cpu, complete),
+            Cmd::Call(call) => self.call(cpu, call),
             Cmd::SetRegs(map) => match set_regs(cpu, &map) {
                 Ok(()) => {
                     let changed: Map<String, Value> = map.iter().map(|(k, v)| (k.to_ascii_lowercase(), v.clone())).collect();
@@ -724,6 +766,9 @@ fn changes_machine(cmd: &Cmd) -> bool {
             | Cmd::Run { .. }
             | Cmd::WriteMem { .. }
             | Cmd::SetRegs(_)
+            | Cmd::SetFpu(_)
+            | Cmd::CompleteOverride(_)
+            | Cmd::Call(_)
             | Cmd::Mount { .. }
             | Cmd::Unmount { .. }
             | Cmd::SwapImages

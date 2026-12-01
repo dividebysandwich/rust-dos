@@ -1,11 +1,11 @@
 # The run lock for agents
 
 How to install `rust-dos-lock`, what to do without it, which runs take
-the lock exclusive, where the lock is and how holds are inherited, and
-the reasons for the rules about ports and the dummy audio driver. The
-rules that always apply are in [AGENTS.md](../AGENTS.md),
-"Several agents on one machine". This page adds to them and replaces
-none of them. "The run lock" in
+the lock exclusive, where the lock is and how holds are inherited, how
+agents' poll loops keep out of timings, and the reasons for the rules
+about ports and the dummy audio driver. The rules that always apply
+are in [AGENTS.md](../AGENTS.md), "Several agents on one machine". This
+page adds to them and replaces none of them. "The run lock" in
 [CONFIGURATION.md](../CONFIGURATION.md#the-run-lock) describes the
 lock's options and commands.
 
@@ -71,6 +71,42 @@ check the running processes by command line.
 
 The protocol is in the module comment of
 [`crates/runlock`](../crates/runlock/src/lib.rs).
+
+## Poll loops
+
+Forgotten poll loops have stopped timing runs several times: a shell
+loop that starts `sleep`, `curl` or `gh` on each turn goes on starting
+processes after its agent has moved on. So every poll or retry loop
+that an agent starts, in a script or a tool such as a monitor:
+
+- has a deadline, after which it ends by itself;
+- checks the quiet flag with a shell builtin, which starts no process,
+  and ends when the file is there. The check comes after each wait and
+  before anything that starts a process, since a session watches for
+  new processes from the moment it creates the flag;
+- is stopped by the agent, by its process ID, before the agent reports.
+
+`RUST_DOS_QUIET_FLAG` names the flag. Set it for the whole machine, so
+that every agent's loops and every timing session name the same file,
+and give a full path with forward slashes, such as `C:/rust-dos/quiet`,
+which Git Bash and Python both read as that file. A `run` session of
+`tools/timing.py` creates it before its settle time and removes it at
+its end ("The quiet flag" in [timing-tool.md](timing-tool.md)). A
+coordinator that runs several sessions can create it before the first
+and remove it after the last. An agent whose loop ended on the flag
+takes the work up again once the file is gone.
+
+```sh
+end=$((SECONDS + 1800))
+while [ "$SECONDS" -lt "$end" ]; do
+  [ -n "$RUST_DOS_QUIET_FLAG" ] && [ -e "$RUST_DOS_QUIET_FLAG" ] && break
+  ...
+  sleep 30
+done
+```
+
+A timing session's settle check names any process that still starts
+("Other processes" in [comparing-builds.md](comparing-builds.md)).
 
 ## Ports
 

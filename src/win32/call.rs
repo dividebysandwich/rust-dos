@@ -50,6 +50,7 @@ pub static THENS: &[Then] = &[
     super::winmm::driver::returned,
     super::wnaspi32::posted,
     crate::win16::flat::ft_unwound,
+    super::olesvr32::released,
 ];
 
 /// The `THENS` places, by name.
@@ -65,6 +66,7 @@ pub const TASK: u16 = 8;
 pub const DRIVER: u16 = 9;
 pub const ASPI_POSTED: u16 = 10;
 pub const FT_UNWOUND: u16 = 11;
+pub const OLESVR: u16 = 12;
 
 /// How much of the stack `call` takes for a call with `args` arguments:
 /// those and the return address.

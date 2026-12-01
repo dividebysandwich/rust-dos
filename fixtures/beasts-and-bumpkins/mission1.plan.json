@@ -1,0 +1,138 @@
+{
+ "cycles": 200000,
+ "start_time": "1997-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "s3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips"
+    ],
+    "/api/win32/ddraw": [
+     "surfaces"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 8000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 14000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 26000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 32000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 205
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "shot": "s056000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 240
+    }
+   ]
+  },
+  {
+   "ms": 58000,
+   "shot": "s058000"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060000"
+  },
+  {
+   "ms": 64000,
+   "shot": "s064000"
+  },
+  {
+   "ms": 68000,
+   "shot": "s068000"
+  },
+  {
+   "ms": 72000,
+   "shot": "s072000"
+  },
+  {
+   "ms": 76000,
+   "shot": "s076000"
+  },
+  {
+   "ms": 80000,
+   "shot": "s080000"
+  },
+  {
+   "ms": 90000,
+   "shot": "s090000"
+  },
+  {
+   "ms": 100000,
+   "shot": "s100000"
+  },
+  {
+   "ms": 110000,
+   "shot": "s110000"
+  },
+  {
+   "ms": 120000,
+   "shot": "s120000"
+  }
+ ]
+}

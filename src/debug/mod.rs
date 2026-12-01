@@ -20,6 +20,7 @@ mod capture;
 mod dispatch;
 mod events;
 mod input;
+mod overrides;
 mod record;
 mod run;
 mod state;
@@ -331,6 +332,11 @@ pub enum Cmd {
     /// `until_ms`: pause once emulated time reaches that many
     /// milliseconds since power-on (deterministic mode only).
     Resume { until: Option<String>, until_ms: Option<u64> },
+    /// Resume until the queued wait with this label ends: `after_ms`
+    /// after the millisecond it was met in, or at once if it timed out or
+    /// was dropped from the queue (deterministic mode only). `until_ms`
+    /// stops it first if it comes first.
+    ResumeToWait { label: String, after_ms: u64, until_ms: Option<u64> },
     Step { count: u64 },
     /// Step, but run a call, interrupt, loop or repeated string instruction
     /// through to the instruction after it.
@@ -342,6 +348,8 @@ pub enum Cmd {
     /// The FPU, MMX and SSE registers.
     GetFpu,
     SetRegs(Map<String, Value>),
+    /// Change the x87 FPU's registers.
+    SetFpu(overrides::FpuWrite),
     ReadMem { addr: String, len: usize },
     /// Write `data` at an address; with `expect`, only if the bytes there
     /// match it.
@@ -358,6 +366,21 @@ pub enum Cmd {
     /// Pause when the 1, 2 or 4 bytes at an address change.
     AddWatchpoint { addr: String, len: u8 },
     RemoveWatchpoint(Option<String>),
+    ListOverrides,
+    /// Arm an override at an address: the machine stops there, before the
+    /// instruction, for a client to run the function in its place.
+    AddOverride {
+        addr: String,
+        ret: overrides::Ret,
+        pop: u32,
+        code: Option<Vec<u8>>,
+        name: Option<String>,
+    },
+    RemoveOverride(Option<String>),
+    /// Answer the override the machine is stopped at.
+    CompleteOverride(overrides::Complete),
+    /// Call a guest function from a stop, and stop when it returns.
+    Call(overrides::Call),
     /// Pause after the CPU raises one of these exceptions (bit n = vector
     /// n), or switches between real and protected mode.
     BreakOn {
@@ -605,8 +628,11 @@ pub enum InputEvent {
         timeout_ms: Option<u64>,
         label: Option<String>,
     },
-    /// Wait until the video mode or the picture's size changes.
+    /// Wait until the video mode or the picture's size changes, or with
+    /// `width` and `height`, until the picture has that size.
     WaitMode {
+        width: Option<u32>,
+        height: Option<u32>,
         timeout_ms: Option<u64>,
         label: Option<String>,
     },
@@ -717,6 +743,12 @@ enum PauseReason {
     /// A save state was loaded while paused: the machine is stopped in
     /// another state.
     Load,
+    /// At an armed override's entry.
+    Override,
+    /// A call back (`/api/overrides/call`) returned.
+    CallReturn,
+    /// The wait that a resume's `until_wait` named ended, `after_ms` ago.
+    Wait,
 }
 
 impl PauseReason {
@@ -733,6 +765,9 @@ impl PauseReason {
             PauseReason::Startup => "startup",
             PauseReason::Time => "time",
             PauseReason::Load => "load",
+            PauseReason::Override => "override",
+            PauseReason::CallReturn => "call_return",
+            PauseReason::Wait => "wait",
         }
     }
 }
@@ -788,6 +823,11 @@ pub struct DebugHub {
     /// Skip the breakpoint check for the first instruction after resuming,
     /// so continuing from a breakpoint doesn't immediately re-trigger it.
     skip_bp_once: bool,
+    /// Whether a breakpoint, the run-to target, an override or a call
+    /// back is set, as `begin_batch` found them: the per-instruction hook
+    /// looks for none of them otherwise. Only requests, which come between
+    /// batches, set them.
+    stops_armed: bool,
     pause_hit: Option<PauseReason>,
     /// The pause request that stopped the machine (reason `request`).
     pause_by: Option<u64>,
@@ -814,6 +854,8 @@ pub struct DebugHub {
     seen_exceptions: u64,
     seen_mode_switches: u64,
     watchpoints: Vec<Watch>,
+    /// Function overrides, and the calls back their clients make.
+    overrides: overrides::Overrides,
     /// The watchpoint that stopped the machine: where it is, its length,
     /// and the value before and after.
     watch_hit: Option<(Spot, u8, u32, u32)>,
@@ -877,6 +919,10 @@ pub struct DebugHub {
     window_pending: Option<record::WindowInput>,
     /// Pause once emulated time reaches this (`until_ms`).
     stop_at_ns: Option<u64>,
+    /// Pause once the wait with this label ends (`until_wait`), and what
+    /// the stop tells of it.
+    wait_stop: Option<wait::WaitStop>,
+    wait_stop_hit: Option<Value>,
     key_stall_frames: u32,
     /// While the settings window is open, remote input goes to it
     /// (`take_ui_input`) instead of to the machine.
@@ -967,6 +1013,7 @@ impl DebugHub {
             breakpoints: HashSet::new(),
             temp_breakpoint: None,
             skip_bp_once: false,
+            stops_armed: false,
             pause_hit: None,
             pause_by: None,
             breakpoint_hit: None,
@@ -983,6 +1030,7 @@ impl DebugHub {
             seen_exceptions: 0,
             seen_mode_switches: 0,
             watchpoints: Vec::new(),
+            overrides: overrides::Overrides::default(),
             watch_hit: None,
             lin_kept: false,
             process_lins: Vec::new(),
@@ -1012,6 +1060,8 @@ impl DebugHub {
             recorder: None,
             window_pending: None,
             stop_at_ns: None,
+            wait_stop: None,
+            wait_stop_hit: None,
             key_stall_frames: 0,
             divert: false,
             rewinding: false,
