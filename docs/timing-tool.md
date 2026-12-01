@@ -185,13 +185,45 @@ servicing or another process moved the figures.
 
 ### The settle time
 
-Before a `run` session's first pair, the tool watches the machine for
-120 s, or `--settle SECONDS` (`RUST_DOS_TIMING_SETTLE`; 0 skips it). A
-process that starts in that time stops the session before any pair. The
-message, and `settle.json` in the session's folder, name the new process
-and its parent, with the parent's command line. Forgotten poll loops,
-such as shell loops that start `sleep`, have spoiled timing runs, and
-this names them before a run is wasted.
+Before a `run` session's first pair, the tool waits for a quiet stretch
+of 120 s, or `--settle SECONDS` (`RUST_DOS_TIMING_SETTLE`; 0 skips it).
+It judges the stretch by processor time, as the pairs are judged, and
+looks at the process list four times a second. A stretch is disturbed
+when:
+
+- a process that started in it has used 1 s of processor time or more,
+  such as a build, a test or an emulator; or
+- the other processes together, those that were running before it
+  included, have used more than half the other processes' limit over
+  the stretch: 0.25 cores, 30 s of processor time in 120 s, with the
+  default `--other-cpu`. This sum is the machine's busy time less the
+  tool's own, so it counts processes that start and end between two
+  looks too.
+
+A process that starts and stays under 1 s doesn't disturb it, such as
+other agents' short commands, a poll loop's `sleep` and Windows' own
+small tasks (taskhostw, SoftLandingTask). Measured on Windows, `git
+status`, `node -e 1`, `bash -c 'sleep 1'`, `gh pr list` and a
+`pwsh` start took 0.02 to 0.2 s each. Under the default limit, a
+pair's window of 60 s allows the other processes 30 s, so a process
+under 1 s takes at most about 3 % of that. The half-limit sum leaves
+room for what a pair adds to the other processes' time, such as the
+sound and display work that the emulator causes: in the counted pairs
+of a session in a quiet night, other processes used 0.13 to 0.37
+cores.
+
+A disturbance starts the 120 s again. The tool prints a line for each
+one with the processes it names: each one's name, process ID, parent
+(name and process ID) and processor time in the stretch. For the sum, it
+names the five that used the most. If no quiet stretch comes within
+10 minutes more than the settle time, the session stops before any pair,
+naming the last disturbance and its parents' command lines. The quiet
+flag stays up while the tool waits. `settle.json` in the session's
+folder records the limits, whether a quiet stretch came, and each
+disturbance.
+
+The disk's load isn't judged, in the settle time or in the pairs
+(#2675).
 
 ### The quiet flag
 
