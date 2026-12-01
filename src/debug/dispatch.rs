@@ -613,7 +613,13 @@ impl DebugHub {
                 Reply::Json(json!({"messages": messages, "drives": drives_json(cpu)}))
             }
             Cmd::Mount { drive, path, kind, label, read_only, images, overlay } => {
-                match mount_drive(cpu, &drive, &path, kind.as_deref(), label, read_only, images, overlay) {
+                let options = mount_options(cpu, &drive, &path, kind.as_deref(), label, read_only);
+                let mounted = options.and_then(|(number, path, mut opts)| {
+                    opts.more_images = images.into_iter().map(PathBuf::from).collect();
+                    opts.overlay = overlay.map(PathBuf::from);
+                    cpu.bus.mount_drive(number, &path, opts, true)
+                });
+                match mounted {
                     Ok(root) => {
                         cpu.bus.log_string(&format!(
                             "[DEBUG] Drive {} mounted to {}",
@@ -713,18 +719,17 @@ fn not_found_at(cpu: &Cpu, a: &pm::DebugAddr) -> String {
     Spot::of(cpu, a).map_or_else(|_| "an unmapped page".to_string(), |s| s.name())
 }
 
-/// Mount (or replace) a drive from the debug API. Without explicit options
-/// a remount keeps the drive's current type, label and read-only flag.
-fn mount_drive(
-    cpu: &mut Cpu,
+/// The drive, path and options of a mount (or a replacement) from the
+/// debug API. Without explicit options a remount keeps the drive's current
+/// type, label and read-only flag.
+fn mount_options(
+    cpu: &Cpu,
     drive: &str,
     path: &str,
     kind: Option<&str>,
     label: Option<String>,
     read_only: bool,
-    images: Vec<String>,
-    overlay: Option<String>,
-) -> Result<PathBuf, String> {
+) -> Result<(u8, PathBuf, MountOptions), String> {
     let drive =
         parse_drive_name(drive).ok_or_else(|| format!("invalid drive letter '{}'", drive))?;
     let kind = match kind {
@@ -733,7 +738,7 @@ fn mount_drive(
     };
     let explicit = kind.is_some() || label.is_some() || read_only;
     let path = PathBuf::from(path);
-    let mut opts = match cpu.bus.disk.drive_info(drive) {
+    let opts = match cpu.bus.disk.drive_info(drive) {
         // An image brings its own type and label.
         Some(info) if !explicit && !path.is_file() => MountOptions {
             kind: info.kind,
@@ -748,7 +753,5 @@ fn mount_drive(
             ..Default::default()
         },
     };
-    opts.more_images = images.into_iter().map(PathBuf::from).collect();
-    opts.overlay = overlay.map(PathBuf::from);
-    cpu.bus.mount_drive(drive, &path, opts, true)
+    Ok((drive, path, opts))
 }

@@ -441,6 +441,8 @@ pub fn shown_files(below: &Path, side: &Path, state: &Path) -> Option<Vec<FileEn
         Box::new(crate::overlay::Folder(below.to_path_buf())),
         Some(side.to_path_buf()),
     );
+    // A layer is this thread's alone (hostfs.rs), as a drive's is.
+    #[allow(clippy::arc_with_non_send_sync)]
     let layer = crate::hostfs::add_layer(std::sync::Arc::new(overlay.ok()?));
     Some(media::files_of(layer.root(), &[below, side], state))
 }
