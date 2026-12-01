@@ -4,12 +4,11 @@
 
 The CD release by Microids, one data track, English. The game's own
 version is unknown: neither the game nor its files show one, and no
-patch is applied. The game was
-installed to C: in rust-dos, with the default machine, by the disc's
-own `D:\INSTALL.BAT` (Microids' installer, version 1.1), into
-`C:\DOMAIN\`. The installer asks only for the drive and the folder, and
-nothing about sound. The game itself runs from `C:\DOMAIN\DOMAIN.EXE`
-and reads the disc for its films and speech.
+patch is applied. The game was installed to C: in rust-dos, with the
+default machine, by the disc's own `D:\INSTALL.BAT` (Microids'
+installer, version 1.1), into `C:\DOMAIN\`. The installer asks only for
+the drive and the folder, and nothing about sound. The game itself runs
+from `C:\DOMAIN\DOMAIN.EXE` and reads the disc for its films and speech.
 
 `files.json` has the XXH3-128 of `DOMAIN.EXE`, `ULTIMATE.BAT`,
 `GENESIA.INI` and `SETUP.CFG` as the installer wrote them, and of the
@@ -54,14 +53,17 @@ disc's CUE sheet and image.
 - **Limits:** the game isn't played past the first few seasons, and
   nothing is built, fought, saved or loaded. The intro takes 153 s of
   emulated time, so a run takes several minutes. The `title` wait is an
-  address, which holds only while DOS loads `DOMAIN.EXE` at the same
-  segment: a change to the conventional memory's layout moves it, and the
-  wait then times out. Record the wait again for such a change. The wait's
-  hook keeps the machine on the interpreter until the title, which costs
-  nothing here: at 77c2c456 the recompiler took none of the game's code in
-  play (`dynrec.blocks` 0 with `core=auto`). Enter on the name page and
-  the hourglass clicks are at fixed times after their waits, which leave
-  the game seconds more than it needs at 50000 cycles.
+  address with no code bytes, which holds only while DOS loads
+  `DOMAIN.EXE` at the same segment. A change to the conventional
+  memory's layout moves the game's code: the wait then times out, or
+  ends early at whatever instruction lands at 29010h, and the input after
+  it reaches another screen, which the pictures and the later waits show.
+  Record the wait again for such a change. The wait's hook keeps the
+  machine on the interpreter until the title, which costs nothing here:
+  at 77c2c456 the recompiler took none of the game's code in play
+  (`dynrec.blocks` 0 with `core=auto`). Enter on the name page and the
+  hourglass clicks are at fixed times after their waits, which leave the
+  game seconds more than it needs at 50000 cycles.
 
 ### Results
 
@@ -71,8 +73,9 @@ title at `title`+3 s, the options at `options`+3 s, the name page at
 `map`+10 s, the island with the game's "no raw materials" message at
 `map`+16 s, and the island through the seasons from `map`+22 s to
 `map`+50 s. A run from a checkout of 5d8d84dc gave these results.
-Three earlier runs of the same build and plan, which saved fewer
-answers, gave the same times, instructions, pictures, peaks and waits.
+Three earlier runs of the same build, with the plan as it was before
+5d8d84dc, which saved fewer answers, gave the same times, instructions,
+pictures, peaks and waits.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|

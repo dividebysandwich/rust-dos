@@ -749,6 +749,7 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | Ultima VII: The Black Gate (1992) | GOG | DOS, 16 MB, `ems=false`, SB16 and GUS (`u7-profile-u7.conf`) | Trinsic; no plan yet | 14000 |
 | Ultima VII Part Two (1993) | GOG, unwrapped | DOS, mode 13h | `si.plan.json` | 14000 |
 | Ultima VIII: Pagan (1994) | GOG, unwrapped | DOS, SVGA, 16 MB, EMS, SB Pro | `second-run.plan.json`: a new game, quit, the game again, the quit dialog's yes clicked at 254 s | 100000, 1995-04-11 12:34:56 |
+| Ultimate Domain (1994) | CD, installed with the disc's INSTALL.BAT | DOS, the default machine, C: under an overlay | `new-game.plan.json`: the intro, the title, a new game with the default name, the map from 165 s, the island through a few seasons | 50000, 1994-10-01 12:00:00 |
 | War of the Worlds (1998) | installed | built-in 98 SE, ToadForce, `pentium_ii`, 128 MB | from power-on: intro film, Escape at 50 s | 150000 |
 | Wizardry 7 Gold (1996) | GOG, unwrapped | built-in 98 SE, `pentium_ii`, `win32_depth=8` | a walk in the forest, a fight with Bambiphoots; no plan yet | 112500 |
 | Witchaven (1995) | `EGWH1.EXE`, ETTiNGRiNDER's rebuild of the engine | DOS | level 1; no plan yet | 60000 |
