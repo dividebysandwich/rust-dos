@@ -4,7 +4,7 @@
 //! table after them, so a long print job never has to be in memory at
 //! once.
 
-use super::page::Page;
+use super::page::{Page, Picture};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use std::fs::File;
@@ -57,14 +57,18 @@ impl PdfWriter {
 
     /// Add `page` to the document.
     pub fn add_page(&mut self, page: &Page) -> Result<(), String> {
+        self.add_picture(&page.picture())
+    }
+
+    /// Add a page of the picture `page` to the document.
+    pub fn add_picture(&mut self, page: &Picture) -> Result<(), String> {
         self.write_page(page).map_err(|e| format!("{}: {}", self.path.display(), e))
     }
 
-    fn write_page(&mut self, page: &Page) -> std::io::Result<()> {
-        let gray = page.is_gray();
-        let pixels = if gray { page.to_gray() } else { page.to_rgb() };
+    fn write_page(&mut self, page: &Picture) -> std::io::Result<()> {
+        let gray = page.gray;
         let mut z = ZlibEncoder::new(Vec::new(), Compression::new(6));
-        z.write_all(&pixels)?;
+        z.write_all(&page.pixels)?;
         let data = z.finish()?;
         let (w_in, h_in) = page.inches();
         let (w_pt, h_pt) = (w_in * 72.0, h_in * 72.0);

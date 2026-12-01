@@ -5,19 +5,24 @@
 
 use crate::cdimage;
 use crate::dyndiff;
+use crate::pmrig;
 use crate::win16;
 
 use chrono::NaiveDate;
 use dyndiff::lockstep;
 use iced_x86::code_asm::*;
-use rust_dos::cpu::{CoreMode, Cpu};
-use rust_dos::idle::IdleStats;
+use rust_dos::cpu::{CoreMode, Cpu, CpuModel};
+use rust_dos::idle::{HeadStats, IdleStats};
 use rust_dos::keyboard::PcKey;
 use std::fs;
 use std::path::Path;
 
 /// Where the programs keep their data, past their code.
 const DATA: u64 = 0x0F00;
+
+/// Where `zeros_to_mark` puts its zeros, and the word after them.
+const TABLE: u64 = 0x1000;
+const MARK: u64 = 0x2800;
 
 /// Batches the programs run for, and the one before which a key is
 /// pressed, which ends the keyboard loops.
@@ -60,9 +65,19 @@ fn assemble(body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>) -> Vec<u
 /// that doesn't (on the interpreter), pressing a key before batch
 /// `KEY_AT`. Returns what the skipping one skipped.
 fn compare(test: &str, body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>) -> IdleStats {
+    compare_on(test, CoreMode::Dynamic, body).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// As `compare`, with the machine that skips on `core`, and where the two
+/// machines diverged as an error.
+fn compare_on(
+    test: &str,
+    core: CoreMode,
+    body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+) -> Result<IdleStats, String> {
     let code = assemble(body);
     let mut a = machine(test, "a", &code, CoreMode::Normal, false);
-    let mut b = machine(test, "b", &code, CoreMode::Dynamic, true);
+    let mut b = machine(test, "b", &code, core, true);
     let key = rust_dos::keyboard::lookup("a").unwrap();
     let press = |n: usize, cpu: &mut Cpu| {
         let k: PcKey = key;
@@ -73,10 +88,27 @@ fn compare(test: &str, body: impl Fn(&mut CodeAssembler) -> Result<(), IcedError
         }
     };
     if let Err(e) = lockstep(&mut a, &mut b, BATCHES, 100_000, press) {
-        panic!("{}: {}\n  {:?}", test, e, b.bus.observe.stats);
+        return Err(format!("{}: {}\n  {:?}", test, e, b.bus.observe.stats));
     }
     println!("{}: {:?}", test, b.bus.observe.stats);
-    b.bus.observe.stats
+    Ok(b.bus.observe.stats)
+}
+
+/// Run `run` with each core for the machine that skips, and fail with what
+/// went wrong on each of them, so that one core's failure doesn't hide the
+/// other's: an error of `run`, or what `wrong` says of its stats.
+fn on_each_core(
+    run: impl Fn(CoreMode) -> Result<IdleStats, String>,
+    wrong: impl Fn(&IdleStats) -> Option<&'static str>,
+) {
+    let failed: Vec<String> = [CoreMode::Dynamic, CoreMode::Normal]
+        .into_iter()
+        .filter_map(|core| match run(core) {
+            Ok(stats) => wrong(&stats).map(|why| format!("{core:?}: {why}: {stats:?}")),
+            Err(e) => Some(format!("{core:?}: {e}")),
+        })
+        .collect();
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
 /// Read the key the loop waited for, leave it in the program's data, and
@@ -350,6 +382,1265 @@ fn a_count_read_into_a_register_is_not_skipped() {
         finish(a)
     });
     assert_eq!(stats.proofs, 0, "{:?}", stats);
+}
+
+/// Zeros from `TABLE` to `MARK`, where a word of ones ends them, and a
+/// pointer to the first in `DATA + 2`.
+fn zeros_to_mark(a: &mut CodeAssembler) -> Result<(), IcedError> {
+    a.cld()?;
+    a.mov(di, TABLE as i32)?;
+    a.mov(cx, (MARK - TABLE) as i32)?;
+    a.mov(al, 0)?;
+    a.rep().stosb()?;
+    a.mov(word_ptr(MARK), 0xFFFFu32)?;
+    a.mov(word_ptr(DATA + 2), TABLE as u32)
+}
+
+/// A loop that polls the keyboard and moves the pointer in `DATA + 2` on
+/// in each pass. `look` clears ZF where the loop has come to its end:
+/// the loop then counts that in `DATA + 4` and starts again. What it
+/// leaves in AX, BX, CX and SI is cleared in each pass. It runs with the
+/// machine that skips on each core, and `wrong` says what is wrong with
+/// what each skipped.
+fn walk(
+    test: &str,
+    look: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+    wrong: impl Fn(&IdleStats) -> Option<&'static str>,
+) {
+    let body = |a: &mut CodeAssembler| {
+        let (mut wait, mut on) = (a.create_label(), a.create_label());
+        zeros_to_mark(a)?;
+        a.set_label(&mut wait)?;
+        a.inc(word_ptr(DATA + 2))?;
+        look(a)?;
+        a.jz(on)?;
+        a.inc(word_ptr(DATA + 4))?;
+        a.mov(word_ptr(DATA + 2), TABLE as u32)?;
+        a.set_label(&mut on)?;
+        a.xor(bx, bx)?;
+        a.xor(cx, cx)?;
+        a.xor(si, si)?;
+        a.xor(ax, ax)?;
+        a.mov(ah, 1)?;
+        a.int(0x16)?;
+        a.jz(wait)?;
+        finish(a)
+    };
+    on_each_core(
+        |core| compare_on(&format!("{test}_{core:?}"), core, body),
+        wrong,
+    );
+}
+
+/// `walk`, which must not be skipped on either core. A proof must fail for
+/// `why`, so that a loop that isn't watched, or that every event cuts
+/// short, doesn't pass.
+fn walk_runs(
+    test: &str,
+    why: &'static str,
+    look: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+) {
+    walk(test, look, |stats| refused(stats, why));
+}
+
+/// What is wrong with the stats of a loop that no proof may skip and one
+/// must refuse for `why`.
+fn refused(stats: &IdleStats, why: &str) -> Option<&'static str> {
+    if stats.proofs != 0 {
+        Some("skipped")
+    } else {
+        (!failed_for(stats, why)).then_some("not refused for what it should be")
+    }
+}
+
+/// `walk`, which must be skipped on both cores.
+fn walk_skips(test: &str, look: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>) {
+    walk(test, look, |stats| {
+        (stats.proofs == 0 || stats.skipped == 0).then_some("not skipped")
+    });
+}
+
+#[test]
+fn a_count_that_is_the_address_of_a_load_over_it_is_not_skipped() {
+    // As Civilization II finds the end of a string (#2446): the count is
+    // a pointer, and the load through it replaces the register it was in.
+    walk_runs("count_address", "counter", |a| {
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.movsx(bx, byte_ptr(bx))?;
+        a.test(bx, bx)
+    });
+}
+
+#[test]
+fn a_count_that_a_mov_replaces_with_what_it_points_at_is_not_skipped() {
+    // As above, with an instruction the model knows.
+    walk_runs("count_address_mov", "counter", |a| {
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.mov(bx, word_ptr(bx))?;
+        a.test(bx, bx)
+    });
+}
+
+#[test]
+fn a_count_in_part_of_an_address_is_not_skipped() {
+    // The count is in BL alone. The load replaces it and leaves BH.
+    walk_runs("count_address_low", "counter", |a| {
+        a.mov(bx, TABLE as u32)?;
+        a.mov(byte_ptr(TABLE + 0x80), 1u32)?;
+        a.mov(bl, byte_ptr(DATA + 2))?;
+        a.mov(bl, byte_ptr(bx))?;
+        a.test(bl, bl)
+    });
+}
+
+#[test]
+fn a_count_in_a_32_bit_address_is_not_skipped() {
+    walk_runs("count_address_32", "counter", |a| {
+        a.xor(eax, eax)?;
+        a.mov(ax, word_ptr(DATA + 2))?;
+        a.movzx(eax, byte_ptr(eax))?;
+        a.test(al, al)
+    });
+}
+
+#[test]
+fn a_count_that_an_lea_moves_on_over_itself_is_not_skipped() {
+    walk_runs("count_address_lea", "counter", |a| {
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.lea(bx, word_ptr(bx + 1))?;
+        a.mov(al, byte_ptr(bx))?;
+        a.test(al, al)
+    });
+}
+
+#[test]
+fn a_count_that_a_movzx_extends_over_itself_is_not_skipped() {
+    // The count is in BL, and BX is replaced with it. Bit 7 is set at
+    // every 128th count, which starts the count again.
+    walk_runs("count_movzx", "counter", |a| {
+        a.mov(bl, byte_ptr(DATA + 2))?;
+        a.movzx(bx, bl)?;
+        a.test(bx, 0x80)
+    });
+}
+
+#[test]
+fn a_count_compared_with_what_it_points_at_is_not_skipped() {
+    // BX is an operand of the CMP, which the model follows, and the
+    // address of the other one. Only the word of ones is above it.
+    walk_runs("count_operand_address", "counter", |a| {
+        let mut end = a.create_label();
+        a.mov(cx, 0)?;
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.cmp(bx, word_ptr(bx))?;
+        a.jae(end)?;
+        a.mov(cx, 1)?;
+        a.set_label(&mut end)?;
+        a.test(cx, cx)
+    });
+}
+
+#[test]
+fn a_count_that_xlat_looks_up_is_not_skipped() {
+    walk_runs("count_xlat", "counter", |a| {
+        a.mov(bx, TABLE as u32)?;
+        a.mov(byte_ptr(TABLE + 0x80), 1u32)?;
+        a.mov(al, byte_ptr(DATA + 2))?;
+        a.db(&[0xD7])?; // xlat
+        a.test(al, al)
+    });
+}
+
+#[test]
+fn a_count_a_string_load_reads_from_is_not_skipped() {
+    walk_runs("count_lods", "counter", |a| {
+        a.mov(si, word_ptr(DATA + 2))?;
+        a.lodsb()?;
+        a.test(al, al)
+    });
+}
+
+#[test]
+fn a_bit_test_that_reaches_a_count_past_its_operand_is_not_skipped() {
+    // Bit 26 from DATA is bit 10 of the count in DATA + 2, which is clear
+    // in TABLE's address.
+    walk_runs("count_bit", "count", |a| {
+        a.mov(cx, 26)?;
+        a.bt(word_ptr(DATA), cx)?;
+        a.mov(cx, 0)?;
+        a.rcl(cx, 1)?;
+        a.test(cx, cx)
+    });
+}
+
+#[test]
+fn a_count_that_is_the_constant_of_an_instruction_is_not_skipped() {
+    // A MOV AX whose constant the loop counts up, and a RET. The loop
+    // compares AX and clears it, so nothing at the end of a pass shows
+    // that the count was read. Proofs run on the interpreter with either
+    // core. Normal alone keeps the recompiler's handling of patched code
+    // out of this test.
+    const PATCHED: u64 = DATA + 0x20;
+    let body = |a: &mut CodeAssembler| {
+        let (mut wait, mut on) = (a.create_label(), a.create_label());
+        a.mov(byte_ptr(PATCHED), 0xB8u32)?;
+        a.mov(word_ptr(PATCHED + 1), 0u32)?;
+        a.mov(byte_ptr(PATCHED + 3), 0xC3u32)?;
+        a.set_label(&mut wait)?;
+        a.inc(word_ptr(PATCHED + 1))?;
+        a.mov(bx, PATCHED as u32)?;
+        a.call(bx)?;
+        a.cmp(ax, 0x1000)?;
+        a.jne(on)?;
+        a.inc(word_ptr(DATA + 4))?;
+        a.set_label(&mut on)?;
+        a.xor(ax, ax)?;
+        a.mov(ah, 1)?;
+        a.int(0x16)?;
+        a.jz(wait)?;
+        finish(a)
+    };
+    match compare_on("count_code", CoreMode::Normal, body) {
+        Ok(stats) => assert_eq!(refused(&stats, "count code"), None, "{stats:?}"),
+        Err(e) => panic!("{e}"),
+    }
+}
+
+#[test]
+fn a_count_compared_beside_a_load_it_does_not_address_is_skipped() {
+    // The load over its own address register reads the same byte in each
+    // pass.
+    walk_skips("count_beside_load", |a| {
+        a.mov(bx, TABLE as u32)?;
+        a.movsx(bx, byte_ptr(bx))?;
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.mov(cx, 0)?;
+        a.cmp(bx, MARK as i32)?;
+        a.rcl(cx, 1)?;
+        a.xor(cx, 1)?;
+        a.test(cx, cx)
+    });
+}
+
+#[test]
+fn a_count_masked_and_compared_is_skipped() {
+    walk_skips("count_masked", |a| {
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.and(bx, 0x0800)?;
+        a.test(bx, bx)
+    });
+}
+
+#[test]
+fn a_bit_test_of_its_own_operand_beside_a_count_is_skipped() {
+    walk_skips("count_beside_bit", |a| {
+        a.mov(cx, 3)?;
+        a.bt(word_ptr(TABLE), cx)?;
+        a.mov(bx, word_ptr(DATA + 2))?;
+        a.and(bx, 0x0800)?;
+        a.test(bx, bx)
+    });
+}
+
+/// Where the protected-mode loops count their passes, and the mark that
+/// ends them.
+const PM_COUNT: u32 = pmrig::DATA;
+const PM_MARK: u32 = pmrig::DATA + 4;
+
+/// Where they go once the mark is set: a jump to itself, away from the
+/// loops' own code, so that its proofs aren't taken for theirs.
+const PM_AFTER: u32 = pmrig::RING3 + 0x1000;
+
+/// Load the jump at `PM_AFTER`.
+fn load_pm_after(rig: &mut pmrig::Rig) {
+    let code = pmrig::asm32(PM_AFTER, |a| {
+        let mut stay = a.create_label();
+        a.set_label(&mut stay)?;
+        a.jmp(stay)
+    });
+    rig.load(PM_AFTER, &code);
+}
+
+/// Load a loop at level 3 that counts its passes in `PM_COUNT`, makes the
+/// far call `call` in each, and ends once `PM_MARK` isn't 0. `routine` is
+/// what the call reaches, at `HANDLERS`.
+///
+/// The loop polls nothing. 64 reads of the VGA's status right before it
+/// arm it (`STATUS_POLLS` in `idle`), so that a proof of it doesn't depend
+/// on where timer events find the CPU. Port reads at level 3 need IOPL 3.
+fn pm_wait(
+    rig: &mut pmrig::Rig,
+    call: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+    routine: impl Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+) {
+    let code = pmrig::asm32(pmrig::HANDLERS, routine);
+    rig.load(pmrig::HANDLERS, &code);
+    rig.ring3(|a| {
+        a.mov(ax, pmrig::DATA32_R3 as u32)?;
+        a.mov(ds, ax)?;
+        a.mov(es, ax)?;
+        a.mov(dx, 0x3DA)?;
+        for _ in 0..64 {
+            a.in_(al, dx)?;
+        }
+        let mut wait = a.create_label();
+        a.set_label(&mut wait)?;
+        a.inc(dword_ptr(PM_COUNT))?;
+        call(a)?;
+        a.cmp(dword_ptr(PM_MARK), 0)?;
+        a.je(wait)?;
+        a.mov(eax, PM_AFTER)?;
+        a.jmp(eax)
+    });
+    load_pm_after(rig);
+    load_to_ring3(rig);
+}
+
+/// Load the code that goes to level 3 (`to_ring3`).
+fn load_to_ring3(rig: &mut pmrig::Rig) {
+    let code = pmrig::asm32(pmrig::CODE, to_ring3);
+    rig.load(pmrig::CODE, &code);
+}
+
+/// Code that goes to level 3, as `pmrig::to_ring3` does, but with IOPL 3.
+fn to_ring3(a: &mut CodeAssembler) -> Result<(), IcedError> {
+    a.push(pmrig::DATA32_R3 as u32)?;
+    a.push(pmrig::STACK3_TOP)?;
+    a.pushfd()?;
+    a.or(dword_ptr(esp), 0x3000u32)?;
+    a.push(pmrig::CODE32_R3 as u32)?;
+    a.push(pmrig::RING3)?;
+    a.iretd()
+}
+
+/// Run the protected-mode program `setup` loads on a machine that skips,
+/// on `core`, and on one that doesn't, on the interpreter. It has to set
+/// the mark if `ends`, and not if not. Returns what the skipping one
+/// skipped, or what went wrong.
+fn compare_pm(
+    core: CoreMode,
+    ends: bool,
+    setup: impl Fn(&mut pmrig::Rig),
+) -> Result<IdleStats, String> {
+    let at = NaiveDate::from_ymd_opt(1995, 4, 11)
+        .unwrap()
+        .and_hms_opt(12, 34, 56)
+        .unwrap();
+    rust_dos::hosttime::fix(Some(at));
+    let machine = |core, skip| {
+        let mut rig = pmrig::Rig::new();
+        rig.cpu.core = core;
+        rig.cpu.bus.observe.enabled = skip;
+        setup(&mut rig);
+        rig.enter_pm();
+        rig
+    };
+    let mut a = machine(CoreMode::Normal, false);
+    let mut b = machine(core, true);
+    let run = lockstep(&mut a.cpu, &mut b.cpu, BATCHES, 100_000, |_, _| {});
+    let stats = b.cpu.bus.observe.stats;
+    if let Err(e) = run {
+        return Err(format!("{e}\n  {stats:?}"));
+    }
+    if (a.read32(PM_MARK) != 0) != ends {
+        return Err(format!(
+            "the loop should end: {ends}; passes: {}\n  {stats:?}",
+            a.read32(PM_COUNT)
+        ));
+    }
+    Ok(stats)
+}
+
+/// Whether a proof at a head in the loop of `pm_wait`, or in its routine,
+/// came to a result: it skipped passes, or it failed. (One that an event
+/// cut short did neither. `proofs` counts only those that skipped, so a
+/// loop that is rightly not skipped has none.)
+fn pm_wait_tried(stats: &IdleStats) -> bool {
+    stats
+        .heads
+        .iter()
+        .any(|h| h.pe && h.eip != PM_AFTER && h.proofs + h.failures > 0)
+}
+
+/// Whether a proof failed for `why`. A head keeps only its last failure,
+/// which can be another one.
+fn failed_for(stats: &IdleStats, why: &str) -> bool {
+    stats.failed_by.iter().any(|&(w, n)| w == why && n > 0)
+}
+
+#[test]
+fn a_count_passed_through_a_call_gate_is_not_skipped_past_its_limit() {
+    // The CPU copies the gate's parameter, the count, to the level 0
+    // stack. The routine takes it from there, writes over the copy, and
+    // sets the mark once the count is at the limit. Nothing at the end of
+    // a pass shows that the count was read, so skipping past the limit
+    // would set the mark too late.
+    //
+    // A pass has 13 instructions, so the limit comes after about a third
+    // of the instructions run.
+    const LIMIT: u32 = 1_000_000;
+    let setup = |rig: &mut pmrig::Rig| {
+        let gate = pmrig::gate_desc(pmrig::CODE32, pmrig::HANDLERS, pmrig::CALL_GATE32, 3, 1);
+        rig.set_gdt(pmrig::FREE, gate);
+        pm_wait(
+            rig,
+            |a| {
+                a.mov(eax, dword_ptr(PM_COUNT))?;
+                a.push(eax)?;
+                a.xor(eax, eax)?;
+                a.call_far(pmrig::FREE | 3, 0)
+            },
+            |a| {
+                let mut below = a.create_label();
+                // EIP and CS are below the parameter.
+                a.mov(ebx, dword_ptr(esp + 8))?;
+                a.mov(dword_ptr(esp + 8), 0u32)?;
+                a.cmp(ebx, LIMIT)?;
+                a.jb(below)?;
+                a.mov(dword_ptr(PM_MARK), 1u32)?;
+                a.set_label(&mut below)?;
+                a.xor(ebx, ebx)?;
+                a.retf_1(4)
+            },
+        );
+    };
+    on_each_core(
+        |core| compare_pm(core, true, setup),
+        |stats| {
+            if !pm_wait_tried(stats) {
+                Some("no proof came to a result")
+            } else {
+                (!failed_for(stats, "cpu read")).then_some("not refused for the parameter")
+            }
+        },
+    );
+}
+
+/// A loop of `pm_wait` whose call to `selector` passes nothing, which must
+/// be skipped on both cores.
+fn pm_wait_skips(selector: u16, offset: u32, setup: impl Fn(&mut pmrig::Rig)) {
+    let setup = |rig: &mut pmrig::Rig| {
+        setup(rig);
+        pm_wait(
+            rig,
+            |a| a.call_far(selector, offset),
+            |a| {
+                a.xor(ebx, ebx)?;
+                a.retf()
+            },
+        );
+    };
+    on_each_core(
+        |core| compare_pm(core, false, setup),
+        |stats| {
+            if !pm_wait_tried(stats) {
+                Some("no proof came to a result")
+            } else {
+                (stats.proofs == 0 || stats.skipped == 0).then_some("not skipped")
+            }
+        },
+    );
+}
+
+#[test]
+fn a_count_beside_a_far_call_within_a_level_is_skipped() {
+    pm_wait_skips(pmrig::CODE32_R3, pmrig::HANDLERS, |_| {});
+}
+
+#[test]
+fn a_count_beside_a_call_gate_without_parameters_is_skipped() {
+    pm_wait_skips(pmrig::FREE | 3, 0, |rig| {
+        let gate = pmrig::gate_desc(pmrig::CODE32, pmrig::HANDLERS, pmrig::CALL_GATE32, 3, 0);
+        rig.set_gdt(pmrig::FREE, gate);
+    });
+}
+
+/// The count at which the loops below set the mark, as in the test of the
+/// call gate's parameter.
+const PM_LIMIT: u32 = 1_000_000;
+
+/// Compare `program`, a loop that passes a value the CPU reads where the
+/// instruction doesn't name it, on both cores. With true it passes what
+/// changes from pass to pass, and sets the mark in the end: a proof must
+/// fail for `why`. With false it passes the same value in each pass, and
+/// must be skipped.
+fn leak_and_control(leaks: bool, why: &str, program: impl Fn(&mut pmrig::Rig, bool)) {
+    on_each_core(
+        |core| compare_pm(core, leaks, |rig| program(rig, leaks)),
+        |stats| leak_result(stats, leaks, why),
+    );
+}
+
+/// What in `stats` breaks the rules that `leak_and_control` gives.
+fn leak_result(stats: &IdleStats, leaks: bool, why: &str) -> Option<&'static str> {
+    if !pm_wait_tried(stats) {
+        Some("no proof came to a result")
+    } else if leaks {
+        (!failed_for(stats, why)).then_some("not refused for what the CPU reads")
+    } else {
+        (stats.proofs == 0 || stats.skipped == 0).then_some("not skipped")
+    }
+}
+
+/// The routine of a call gate without parameters puts the count (or 5)
+/// where its RETF to the outer level takes ESP from, beyond CS:EIP. The
+/// loop compares ESP with the limit and puts it back.
+fn count_in_an_outer_esp(rig: &mut pmrig::Rig, leaks: bool) {
+    let gate = pmrig::gate_desc(pmrig::CODE32, pmrig::HANDLERS, pmrig::CALL_GATE32, 3, 0);
+    rig.set_gdt(pmrig::FREE, gate);
+    pm_wait(
+        rig,
+        |a| {
+            let mut below = a.create_label();
+            a.call_far(pmrig::FREE | 3, 0)?;
+            a.mov(ebx, esp)?;
+            a.mov(esp, pmrig::STACK3_TOP)?;
+            a.cmp(ebx, PM_LIMIT)?;
+            a.jb(below)?;
+            a.mov(dword_ptr(PM_MARK), 1u32)?;
+            a.set_label(&mut below)?;
+            a.xor(ebx, ebx)
+        },
+        |a| {
+            if leaks {
+                a.mov(eax, dword_ptr(PM_COUNT))?;
+            } else {
+                a.mov(eax, 5u32)?;
+            }
+            // EIP and CS are below ESP.
+            a.mov(dword_ptr(esp + 8), eax)?;
+            a.xor(eax, eax)?;
+            a.retf()
+        },
+    );
+}
+
+#[test]
+fn a_count_returned_to_as_an_outer_esp_is_not_skipped_past_its_limit() {
+    leak_and_control(true, "cpu read", count_in_an_outer_esp);
+}
+
+#[test]
+fn a_count_beside_a_return_to_an_outer_level_is_skipped() {
+    leak_and_control(false, "cpu read", count_in_an_outer_esp);
+}
+
+/// A far call to another task saves EAX, the count (or 5), in the calling
+/// task's TSS. The other task takes it from there, writes over it, compares
+/// it with the limit, and goes back with IRET.
+fn count_in_a_task_state(rig: &mut pmrig::Rig, leaks: bool) {
+    use pmrig::{CODE32, DATA32, FREE, HANDLERS, TSS, TSS2};
+    // Where the calling task's EAX is saved.
+    const SAVED_EAX: u32 = TSS + 0x28;
+    rig.set_gdt(FREE, pmrig::sys_desc(TSS2, 0x67, pmrig::TSS32, 0));
+    rig.write32(TSS2 + 0x20, HANDLERS); // EIP
+    rig.write32(TSS2 + 0x24, 0x0002); // EFLAGS
+    rig.write32(TSS2 + 0x38, pmrig::STACK0_TOP - 0x1000); // ESP
+    let selectors = [DATA32, CODE32, DATA32, DATA32, DATA32, DATA32];
+    for (i, selector) in selectors.into_iter().enumerate() {
+        rig.write32(TSS2 + 0x48 + 4 * i as u32, selector as u32);
+    }
+    let code = pmrig::asm32(HANDLERS, |a| {
+        let (mut start, mut below) = (a.create_label(), a.create_label());
+        a.set_label(&mut start)?;
+        a.mov(ebx, dword_ptr(SAVED_EAX))?;
+        a.mov(dword_ptr(SAVED_EAX), 0u32)?;
+        a.cmp(ebx, PM_LIMIT)?;
+        a.jb(below)?;
+        a.mov(dword_ptr(PM_MARK), 1u32)?;
+        a.set_label(&mut below)?;
+        a.xor(eax, eax)?;
+        a.xor(ebx, ebx)?;
+        a.iretd()?;
+        // The next call goes on here.
+        a.jmp(start)
+    });
+    rig.load(HANDLERS, &code);
+    let code = pmrig::asm32(pmrig::CODE, |a| {
+        // Arms the loop, as in `pm_wait`.
+        a.mov(dx, 0x3DA)?;
+        for _ in 0..64 {
+            a.in_(al, dx)?;
+        }
+        let mut wait = a.create_label();
+        a.set_label(&mut wait)?;
+        a.inc(dword_ptr(PM_COUNT))?;
+        // The flags are saved too, so they can't come from the count.
+        a.xor(ecx, ecx)?;
+        if leaks {
+            a.mov(eax, dword_ptr(PM_COUNT))?;
+        } else {
+            a.mov(eax, 5u32)?;
+        }
+        a.call_far(FREE, 0)?;
+        a.cmp(dword_ptr(PM_MARK), 0)?;
+        a.je(wait)?;
+        a.mov(eax, PM_AFTER)?;
+        a.jmp(eax)
+    });
+    rig.load(pmrig::CODE, &code);
+    load_pm_after(rig);
+}
+
+/// Compare the loop above on both cores. A task switch ends every proof,
+/// whatever the switch saves, so none of its passes may be skipped.
+fn ends_at_a_task_switch(leaks: bool) {
+    on_each_core(
+        |core| compare_pm(core, leaks, |rig| count_in_a_task_state(rig, leaks)),
+        |stats| {
+            let skipped = |h: &HeadStats| h.pe && h.eip != PM_AFTER && h.proofs > 0;
+            if !pm_wait_tried(stats) {
+                Some("no proof came to a result")
+            } else if stats.heads.iter().any(skipped) || !leaks && stats.skipped > 0 {
+                // With the leak, the jump at `PM_AFTER` may be skipped.
+                Some("skipped")
+            } else {
+                (!failed_for(stats, "task switch")).then_some("not ended by the task switch")
+            }
+        },
+    );
+}
+
+#[test]
+fn a_count_saved_by_a_task_switch_is_not_skipped_past_its_limit() {
+    ends_at_a_task_switch(true);
+}
+
+#[test]
+fn a_count_beside_a_task_switch_is_not_skipped() {
+    ends_at_a_task_switch(false);
+}
+
+/// A loop that counts its passes in the low word of a segment's base in a
+/// second GDT (or, without the leak, in plain RAM). Each pass loads that
+/// GDT, loads FS from it, loads the first GDT again, reads a byte through
+/// FS, and gives FS its old segment back. Only one base finds a byte that
+/// isn't 0, which sets the mark. At the loop's head, the second GDT is
+/// never the one loaded.
+fn count_in_another_gdt(rig: &mut pmrig::Rig, leaks: bool) {
+    use pmrig::{DATA_R0, DATA32, FREE, G32, GDT};
+    const GDT2: u32 = 0x3000;
+    const BYTES: u32 = pmrig::DATA + 0x100;
+    // What LGDT loads: the second GDT, then the first.
+    const TABLES: u32 = pmrig::DATA + 0x10;
+    for (i, table) in [GDT2, GDT].into_iter().enumerate() {
+        let at = TABLES + 8 * i as u32;
+        rig.write16(at, 0x07FF);
+        rig.write32(at + 2, table);
+    }
+    let free = pmrig::seg_desc(0, 0xFFFFF, DATA_R0, G32);
+    rig.write32(GDT2 + FREE as u32, free as u32);
+    rig.write32(GDT2 + FREE as u32 + 4, (free >> 32) as u32);
+    rig.write32(BYTES + 0x8000, 1);
+    let kept = if leaks {
+        GDT2 + FREE as u32 + 2
+    } else {
+        pmrig::DATA + 8
+    };
+    let code = pmrig::asm32(pmrig::CODE, |a| {
+        let (mut wait, mut on) = (a.create_label(), a.create_label());
+        // Arms the loop, as in `pm_wait`.
+        a.mov(dx, 0x3DA)?;
+        for _ in 0..64 {
+            a.in_(al, dx)?;
+        }
+        a.set_label(&mut wait)?;
+        a.inc(word_ptr(kept))?;
+        a.lgdt(ptr(TABLES))?;
+        a.mov(cx, FREE as u32)?;
+        a.mov(fs, cx)?;
+        a.lgdt(ptr(TABLES + 8))?;
+        a.mov(bl, byte_ptr(BYTES).fs())?;
+        a.mov(cx, DATA32 as u32)?;
+        a.mov(fs, cx)?;
+        a.test(bl, bl)?;
+        a.jz(on)?;
+        a.mov(dword_ptr(PM_MARK), 1u32)?;
+        a.inc(dword_ptr(PM_COUNT))?;
+        a.set_label(&mut on)?;
+        a.xor(ebx, ebx)?;
+        a.jmp(wait)
+    });
+    rig.load(pmrig::CODE, &code);
+}
+
+/// Compare the loop above as `leak_and_control` does, but on Normal alone.
+/// On the recompiler, the loop can stay in translated code until its next
+/// block wouldn't fit before an event. The first proof can then start just
+/// before that event, which cuts it. Whether a later one starts depends on
+/// where events find the CPU.
+fn another_gdt_on_normal(leaks: bool) {
+    let setup = |rig: &mut pmrig::Rig| count_in_another_gdt(rig, leaks);
+    match compare_pm(CoreMode::Normal, leaks, setup) {
+        Ok(stats) => {
+            let wrong = leak_result(&stats, leaks, "count table");
+            assert_eq!(wrong, None, "{stats:?}");
+        }
+        Err(e) => panic!("{e}"),
+    }
+}
+
+#[test]
+fn a_count_in_a_descriptor_of_a_gdt_loaded_for_part_of_a_pass_is_not_skipped() {
+    // `PM_COUNT` counts the passes that find the byte, so any of them
+    // that is skipped shows.
+    another_gdt_on_normal(true);
+}
+
+#[test]
+fn a_count_beside_a_gdt_loaded_for_part_of_a_pass_is_skipped() {
+    another_gdt_on_normal(false);
+}
+
+/// A loop of `pm_wait` that compares its count with a limit in RAM, and
+/// sets the mark once the count reaches it. The limit is the same in each
+/// pass. It is in an unused descriptor of the GDT, after the gate's, or
+/// outside all the tables.
+///
+/// The loop must be skipped on both cores, and must end as on the machine
+/// that doesn't skip. The jump at `PM_AFTER` may be skipped too, so only a
+/// skip at another head counts.
+///
+/// Each pass also calls a gate to level 0, without parameters. On the
+/// recompiler, translated code stops at that change of level. The reads
+/// that arm the loop can then start a proof of it, wherever events find
+/// the CPU.
+fn limit_in_ram_skips(in_table: bool) {
+    let limit = if in_table {
+        pmrig::GDT + pmrig::FREE as u32 + 8
+    } else {
+        pmrig::DATA + 8
+    };
+    let setup = |rig: &mut pmrig::Rig| {
+        let gate = pmrig::gate_desc(pmrig::CODE32, pmrig::HANDLERS, pmrig::CALL_GATE32, 3, 0);
+        rig.set_gdt(pmrig::FREE, gate);
+        rig.write32(limit, PM_LIMIT);
+        pm_wait(
+            rig,
+            |a| {
+                let mut below = a.create_label();
+                // The flags at the call can't come from the count.
+                a.xor(eax, eax)?;
+                a.call_far(pmrig::FREE | 3, 0)?;
+                a.mov(eax, dword_ptr(PM_COUNT))?;
+                a.cmp(eax, dword_ptr(limit))?;
+                a.jb(below)?;
+                a.mov(dword_ptr(PM_MARK), 1u32)?;
+                a.set_label(&mut below)?;
+                a.xor(eax, eax)
+            },
+            |a| {
+                a.xor(ebx, ebx)?;
+                a.retf()
+            },
+        );
+    };
+    on_each_core(
+        |core| compare_pm(core, true, setup),
+        |stats| {
+            let skipped = |h: &HeadStats| h.pe && h.eip != PM_AFTER && h.proofs > 0;
+            if !pm_wait_tried(stats) {
+                Some("no proof came to a result")
+            } else {
+                (!stats.heads.iter().any(skipped)).then_some("not skipped")
+            }
+        },
+    );
+}
+
+#[test]
+fn a_count_compared_with_a_limit_in_a_table_is_skipped() {
+    // The limit is in the GDT. It isn't a value that the proof follows, so
+    // the CPU's reads of the table pass on nothing of the count. This
+    // shows nothing about followed values in a table.
+    limit_in_ram_skips(true);
+}
+
+#[test]
+fn a_count_compared_with_a_limit_in_plain_ram_is_skipped() {
+    // The control for the test above, with the limit outside all the
+    // tables. It shows that the rest of the loop can be skipped, and
+    // nothing about the check of the tables.
+    limit_in_ram_skips(false);
+}
+
+#[test]
+fn a_count_in_a_descriptor_for_part_of_a_pass_is_not_skipped() {
+    // Each pass puts the count's low word in the base of a level 3 data
+    // segment, loads FS with that segment, and puts 0 back before it reads
+    // a byte through FS. Only one base finds a byte that isn't 0, which
+    // sets the mark. In a pass from the loop's start, the count is gone
+    // from the descriptor by the end, so a check of only the bytes that
+    // still hold a count would miss it. A pass from after the first write
+    // and before FS is loaded ends with the count there, and such a check
+    // would refuse it for "count table" too. From the second write until
+    // FS gets its old segment back, FS has another base in each pass, so
+    // no pass from there is recorded. The reasons that proofs failed count
+    // for the whole run, so they don't show where a pass started. Of the
+    // protected-mode heads with a slot in the stats, only `PM_AFTER` may
+    // skip any pass.
+    //
+    // The gate to level 0 is called as in `limit_in_ram_skips`.
+    use pmrig::{CALL_GATE32, CODE32, DATA_R3, DATA32_R3, FREE, G32, GDT, HANDLERS};
+    const BYTES: u32 = pmrig::DATA + 0x100;
+    const BASE: u32 = GDT + FREE as u32 + 2;
+    const GATE: u16 = FREE + 8;
+    let setup = |rig: &mut pmrig::Rig| {
+        // Its accessed bit is set already.
+        rig.set_gdt(FREE, pmrig::seg_desc(0, 0xFFFFF, DATA_R3 | 1, G32));
+        rig.set_gdt(GATE, pmrig::gate_desc(CODE32, HANDLERS, CALL_GATE32, 3, 0));
+        rig.write32(BYTES + 0x8000, 1);
+        pm_wait(
+            rig,
+            |a| {
+                let mut on = a.create_label();
+                a.xor(eax, eax)?;
+                a.call_far(GATE | 3, 0)?;
+                a.mov(ax, word_ptr(PM_COUNT))?;
+                a.mov(word_ptr(BASE), ax)?;
+                a.mov(cx, (FREE | 3) as u32)?;
+                a.mov(fs, cx)?;
+                a.mov(word_ptr(BASE), 0u32)?;
+                a.mov(bl, byte_ptr(BYTES).fs())?;
+                a.mov(cx, DATA32_R3 as u32)?;
+                a.mov(fs, cx)?;
+                a.xor(eax, eax)?;
+                a.test(bl, bl)?;
+                a.jz(on)?;
+                a.mov(dword_ptr(PM_MARK), 1u32)?;
+                a.set_label(&mut on)?;
+                a.xor(ebx, ebx)
+            },
+            |a| {
+                a.xor(ebx, ebx)?;
+                a.retf()
+            },
+        );
+    };
+    on_each_core(
+        |core| compare_pm(core, true, setup),
+        |stats| {
+            let skipped = |h: &HeadStats| h.pe && h.eip != PM_AFTER && h.proofs > 0;
+            if stats.heads.iter().any(skipped) {
+                Some("skipped")
+            } else {
+                leak_result(stats, true, "count table")
+            }
+        },
+    );
+}
+
+#[test]
+fn a_loop_that_counts_in_an_xmm_register_is_not_skipped() {
+    // No general register, flag or byte of RAM shows the count, only
+    // XMM0. The loop adds 1 to it until it is at the limit.
+    const ONE: u32 = pmrig::DATA + 8;
+    const LIMIT: u32 = pmrig::DATA + 12;
+    let setup = |rig: &mut pmrig::Rig| {
+        rig.cpu.model = CpuModel::PentiumIII;
+        rig.write32(ONE, 1f32.to_bits());
+        rig.write32(LIMIT, 1_000_000f32.to_bits());
+        let code = pmrig::asm32(pmrig::CODE, |a| {
+            let mut wait = a.create_label();
+            a.mov(eax, cr4)?;
+            a.or(eax, 0x200)?; // OSFXSR
+            a.mov(cr4, eax)?;
+            a.xorps(xmm0, xmm0)?;
+            // Arms the loop, as in `pm_wait`.
+            a.mov(dx, 0x3DA)?;
+            for _ in 0..64 {
+                a.in_(al, dx)?;
+            }
+            a.set_label(&mut wait)?;
+            a.addss(xmm0, dword_ptr(ONE))?;
+            a.comiss(xmm0, dword_ptr(LIMIT))?;
+            a.jb(wait)?;
+            a.mov(dword_ptr(PM_MARK), 1u32)?;
+            a.mov(eax, PM_AFTER)?;
+            a.jmp(eax)
+        });
+        rig.load(pmrig::CODE, &code);
+        load_pm_after(rig);
+    };
+    on_each_core(
+        |core| compare_pm(core, true, setup),
+        |stats| {
+            let skipped = |h: &HeadStats| h.pe && h.eip != PM_AFTER && h.proofs > 0;
+            if !pm_wait_tried(stats) {
+                Some("no proof came to a result")
+            } else {
+                stats.heads.iter().any(skipped).then_some("skipped")
+            }
+        },
+    );
+}
+
+/// A loop that reads the PIT's count and keeps its high byte in the low
+/// byte of a segment's base in the GDT (or, without the leak, in plain
+/// RAM). It loads FS with that segment, reads a byte through it, and gives
+/// FS its old segment back. Only one base finds a byte that isn't 0, which
+/// sets the mark. The 64 latches that arm it are the loop's own.
+fn time_in_a_descriptor(rig: &mut pmrig::Rig, leaks: bool) {
+    use pmrig::{DATA_R0, DATA32, FREE, G32, GDT};
+    const BYTES: u32 = pmrig::DATA + 0x100;
+    rig.set_gdt(FREE, pmrig::seg_desc(0, 0xFFFFF, DATA_R0, G32));
+    rig.write32(BYTES + 0x80, 1);
+    let kept = if leaks {
+        GDT + FREE as u32 + 2
+    } else {
+        pmrig::DATA + 8
+    };
+    let code = pmrig::asm32(pmrig::CODE, |a| {
+        let (mut wait, mut on) = (a.create_label(), a.create_label());
+        pit(a, 0)?;
+        a.set_label(&mut wait)?;
+        a.xor(al, al)?;
+        a.out(0x43, al)?;
+        a.in_(al, 0x40)?;
+        a.in_(al, 0x40)?;
+        a.mov(byte_ptr(kept), al)?;
+        a.mov(cx, FREE as u32)?;
+        a.mov(fs, cx)?;
+        a.mov(bl, byte_ptr(BYTES).fs())?;
+        a.mov(cx, DATA32 as u32)?;
+        a.mov(fs, cx)?;
+        a.test(bl, bl)?;
+        a.jz(on)?;
+        a.mov(dword_ptr(PM_MARK), 1u32)?;
+        a.inc(dword_ptr(PM_COUNT))?;
+        a.set_label(&mut on)?;
+        a.xor(ebx, ebx)?;
+        a.jmp(wait)
+    });
+    rig.load(pmrig::CODE, &code);
+}
+
+#[test]
+fn a_pit_count_in_a_descriptor_is_not_skipped_past_what_it_finds() {
+    // `PM_COUNT` counts the passes that find the byte, so any of them
+    // that is skipped shows.
+    leak_and_control(true, "time table", time_in_a_descriptor);
+}
+
+#[test]
+fn a_pit_count_beside_a_segment_load_is_skipped() {
+    leak_and_control(false, "time table", time_in_a_descriptor);
+}
+
+/// The OUT that latches the PIT's count in the loop below, its first
+/// instruction.
+const PM_LATCH: u32 = pmrig::RING3 + 0x100;
+
+/// A loop at level 3 that reads the PIT's count, keeps its high byte in
+/// plain RAM, and passes that byte (or 5) through a call gate, which
+/// copies it to the level 0 stack. The routine takes it from there, writes
+/// over the copy, and compares it with 80h: if they are the same, it sets
+/// the mark and counts the pass. The 64 latches that arm the loop are its
+/// own.
+fn time_through_a_call_gate(rig: &mut pmrig::Rig, leaks: bool) {
+    use pmrig::{CALL_GATE32, CODE32, DATA32_R3, FREE, HANDLERS};
+    rig.set_gdt(FREE, pmrig::gate_desc(CODE32, HANDLERS, CALL_GATE32, 3, 1));
+    let code = pmrig::asm32(HANDLERS, |a| {
+        let mut on = a.create_label();
+        // EIP and CS are below the parameter.
+        a.mov(ebx, dword_ptr(esp + 8))?;
+        a.mov(dword_ptr(esp + 8), 0u32)?;
+        a.cmp(ebx, 0x80)?;
+        a.jne(on)?;
+        a.mov(dword_ptr(PM_MARK), 1u32)?;
+        a.inc(dword_ptr(PM_COUNT))?;
+        a.set_label(&mut on)?;
+        a.xor(ebx, ebx)?;
+        a.retf_1(4)
+    });
+    rig.load(HANDLERS, &code);
+    rig.ring3(|a| {
+        a.mov(ax, DATA32_R3 as u32)?;
+        a.mov(ds, ax)?;
+        a.mov(es, ax)?;
+        pit(a, 0)?;
+        a.mov(ecx, PM_LATCH)?;
+        a.xor(eax, eax)?;
+        a.jmp(ecx)
+    });
+    let code = pmrig::asm32(PM_LATCH, |a| {
+        let mut wait = a.create_label();
+        a.set_label(&mut wait)?;
+        a.out(0x43, al)?;
+        a.in_(al, 0x40)?;
+        a.in_(al, 0x40)?;
+        a.mov(byte_ptr(pmrig::DATA + 8), al)?;
+        if leaks {
+            a.push(eax)?;
+        } else {
+            a.push(5u32)?;
+        }
+        a.xor(eax, eax)?;
+        a.call_far(FREE | 3, 0)?;
+        a.jmp(wait)
+    });
+    rig.load(PM_LATCH, &code);
+    load_to_ring3(rig);
+}
+
+/// As `leak_and_control`, for the loop above, whose result has to be a
+/// time proof's. A time proof's head is the OUT that latches the count.
+/// Any other proof there becomes a time proof at that OUT, so only a time
+/// proof can come to a result at it.
+fn time_leak_and_control(leaks: bool) {
+    let latch = |h: &&HeadStats| {
+        h.pe && (h.cs, h.eip) == (pmrig::CODE32_R3, PM_LATCH) && h.proofs + h.failures > 0
+    };
+    on_each_core(
+        |core| compare_pm(core, leaks, |rig| time_through_a_call_gate(rig, leaks)),
+        |stats| match stats.heads.iter().find(latch) {
+            None => Some("no time proof came to a result"),
+            Some(_) if leaks => {
+                (!failed_for(stats, "time cpu read")).then_some("not refused for the parameter")
+            }
+            Some(h) => (h.proofs == 0 || stats.skipped == 0).then_some("not skipped"),
+        },
+    );
+}
+
+#[test]
+fn a_pit_count_passed_through_a_call_gate_is_not_skipped_past_what_it_finds() {
+    // `PM_COUNT` counts the passes that find the byte, so any of them
+    // that is skipped shows.
+    time_leak_and_control(true);
+}
+
+#[test]
+fn a_pit_count_beside_a_call_gate_with_a_parameter_is_skipped() {
+    time_leak_and_control(false);
+}
+
+/// Where `map_pages` puts its page directory, and its page table.
+const PAGE_DIRECTORY: u32 = 0x80000;
+const PAGE_TABLE: u32 = 0x81000;
+
+/// The low byte of a page table entry that level 3 may read and write,
+/// with its dirty bit set and its accessed bit clear.
+const NOT_ACCESSED: u32 = 0x47;
+
+/// Load page tables that map the first 4 MB to itself, open to level 3.
+/// Their accessed and dirty bits are set already, so the CPU changes only
+/// the entries whose bits a program clears.
+fn map_pages(rig: &mut pmrig::Rig) {
+    rig.write32(PAGE_DIRECTORY, PAGE_TABLE | 0x27);
+    for page in 0..1024 {
+        rig.write32(PAGE_TABLE + 4 * page, page << 12 | 0x67);
+    }
+}
+
+/// Code that turns paging on, with the tables of `map_pages`.
+fn enable_paging(a: &mut CodeAssembler) -> Result<(), IcedError> {
+    a.mov(eax, PAGE_DIRECTORY)?;
+    a.mov(cr3, eax)?;
+    a.mov(eax, cr0)?;
+    a.or(eax, 0x8000_0000u32)?;
+    a.mov(cr0, eax)
+}
+
+/// A loop of `pm_wait` with paging on, whose call gate's routine puts bits
+/// 17 to 19 of the count (or of a doubleword that stays 0) in the three
+/// bits of a page table entry that the CPU ignores. The entry is page 0's,
+/// where the GDT is (the IDT and the TSS are in other pages), and the
+/// routine clears its accessed bit first. It then flushes the TLB and
+/// loads FS. To read the descriptor, the CPU walks the page tables and
+/// sets that bit, which writes the whole entry back.
+///
+/// The routine copies the bits from the entry to RAM: to an unused
+/// descriptor of the GDT, after the gate's, or outside all the tables. It
+/// compares the copy with 0 that the proof follows (a byte of the count,
+/// ANDed with 0), sets the mark if they differ, and puts 0 back in the
+/// copy and in the entry's bits.
+///
+/// A pass has 25 instructions, so the bits come after about 3.3 million.
+fn count_in_a_page_entry(rig: &mut pmrig::Rig, in_table: bool, leaks: bool) {
+    use pmrig::{CALL_GATE32, CODE32, DATA, DATA32_R3, FREE, GDT, HANDLERS};
+    let copy = if in_table {
+        GDT + FREE as u32 + 8
+    } else {
+        DATA + 8
+    };
+    let bits = if leaks { PM_COUNT + 2 } else { DATA + 16 };
+    rig.set_gdt(FREE, pmrig::gate_desc(CODE32, HANDLERS, CALL_GATE32, 3, 0));
+    map_pages(rig);
+    pm_wait(
+        rig,
+        |a| {
+            // The flags at the call can't come from the count.
+            a.xor(eax, eax)?;
+            a.call_far(FREE | 3, 0)
+        },
+        |a| {
+            let mut same = a.create_label();
+            a.mov(byte_ptr(PAGE_TABLE), NOT_ACCESSED)?;
+            a.mov(al, byte_ptr(bits))?;
+            a.and(al, 0x0E)?;
+            a.mov(byte_ptr(PAGE_TABLE + 1), al)?;
+            a.mov(eax, cr3)?;
+            a.mov(cr3, eax)?;
+            // A level 3 segment, which FS keeps across the RETF.
+            a.mov(cx, DATA32_R3 as u32)?;
+            a.mov(fs, cx)?;
+            a.mov(al, byte_ptr(PAGE_TABLE + 1))?;
+            a.mov(byte_ptr(copy), al)?;
+            a.mov(bl, byte_ptr(PM_COUNT))?;
+            a.and(bl, 0)?;
+            a.cmp(bl, byte_ptr(copy))?;
+            a.je(same)?;
+            a.mov(dword_ptr(PM_MARK), 1u32)?;
+            a.set_label(&mut same)?;
+            a.mov(byte_ptr(copy), 0u32)?;
+            a.mov(byte_ptr(PAGE_TABLE + 1), 0u32)?;
+            a.xor(eax, eax)?;
+            a.xor(ebx, ebx)?;
+            a.xor(ecx, ecx)?;
+            a.retf()
+        },
+    );
+    // In place of `pm_wait`'s code there, which leaves paging off.
+    let code = pmrig::asm32(pmrig::CODE, |a| {
+        enable_paging(a)?;
+        to_ring3(a)
+    });
+    rig.load(pmrig::CODE, &code);
+}
+
+/// Compare the loop above on both cores. With the leak, the mark ends it, a
+/// proof must fail for "page walk", and no head of the loop may skip any
+/// pass. Without it, a head of the loop must skip, and the mark stays
+/// clear. The jump at `PM_AFTER` may be skipped, so it doesn't count, and
+/// only heads with a slot in the stats can be looked at.
+fn page_entry_leak_and_control(in_table: bool, leaks: bool) {
+    let setup = |rig: &mut pmrig::Rig| count_in_a_page_entry(rig, in_table, leaks);
+    on_each_core(
+        |core| compare_pm(core, leaks, setup),
+        |stats| {
+            let skipped = |h: &HeadStats| h.pe && h.eip != PM_AFTER && h.proofs > 0;
+            let skipped = stats.heads.iter().any(skipped);
+            if !pm_wait_tried(stats) {
+                Some("no proof came to a result")
+            } else if leaks && skipped {
+                Some("skipped")
+            } else if leaks {
+                (!failed_for(stats, "page walk")).then_some("not refused for the page walk")
+            } else {
+                (!skipped).then_some("not skipped")
+            }
+        },
+    );
+}
+
+#[test]
+fn a_count_in_a_page_entry_copied_to_a_table_is_not_skipped_past_its_limit() {
+    // Without the check in the walk, the proof would stop following the
+    // entry's bits there. The copy would then not be a value it follows,
+    // and the check of the tables would miss it.
+    page_entry_leak_and_control(true, true);
+}
+
+#[test]
+fn a_count_beside_a_page_walk_with_a_copy_in_a_table_is_skipped() {
+    page_entry_leak_and_control(true, false);
+}
+
+#[test]
+fn a_count_in_a_page_entry_copied_to_plain_ram_is_not_skipped_past_its_limit() {
+    // As above, but outside all the tables, where no check of the tables
+    // looks.
+    page_entry_leak_and_control(false, true);
+}
+
+#[test]
+fn a_count_beside_a_page_walk_with_a_copy_in_plain_ram_is_skipped() {
+    page_entry_leak_and_control(false, false);
+}
+
+/// A loop at level 0 with paging on that reads the PIT's count and puts its
+/// high byte in the second byte of a page table entry (or, without the
+/// leak, in plain RAM). The entry's accessed bit is clear. The loop flushes
+/// the TLB and reads a byte of the entry's page, so the CPU sets that bit,
+/// which writes the whole entry back. It then compares the entry's second
+/// byte with 8: if they are the same, it sets the mark and counts the pass.
+/// It puts the entry back, its accessed bit clear.
+///
+/// The PIT counts from F00h, so the high byte is 0Fh at most and changes
+/// only bits that the CPU ignores: the page stays where it is. The 64
+/// latches that arm the loop are its own, and the OUT that latches the
+/// count is its first instruction, at `PM_LATCH`.
+fn time_in_a_page_entry(rig: &mut pmrig::Rig, leaks: bool) {
+    const PAGE: u32 = 0x30000;
+    const ENTRY: u32 = PAGE_TABLE + (PAGE >> 10);
+    let kept = if leaks { ENTRY + 1 } else { pmrig::DATA + 8 };
+    map_pages(rig);
+    rig.write32(ENTRY, PAGE | NOT_ACCESSED);
+    let code = pmrig::asm32(pmrig::CODE, |a| {
+        enable_paging(a)?;
+        pit(a, 0x0F00)?;
+        a.mov(ecx, PM_LATCH)?;
+        a.xor(eax, eax)?;
+        a.jmp(ecx)
+    });
+    rig.load(pmrig::CODE, &code);
+    let code = pmrig::asm32(PM_LATCH, |a| {
+        let (mut wait, mut on) = (a.create_label(), a.create_label());
+        a.set_label(&mut wait)?;
+        a.out(0x43, al)?;
+        a.in_(al, 0x40)?;
+        a.in_(al, 0x40)?;
+        a.mov(byte_ptr(kept), al)?;
+        a.mov(eax, cr3)?;
+        a.mov(cr3, eax)?;
+        a.mov(dl, byte_ptr(PAGE))?;
+        a.mov(bl, byte_ptr(ENTRY + 1))?;
+        a.cmp(bl, 8)?;
+        a.jne(on)?;
+        a.mov(dword_ptr(PM_MARK), 1u32)?;
+        a.inc(dword_ptr(PM_COUNT))?;
+        a.set_label(&mut on)?;
+        a.mov(dword_ptr(ENTRY), PAGE | NOT_ACCESSED)?;
+        a.xor(eax, eax)?;
+        a.xor(ebx, ebx)?;
+        a.xor(edx, edx)?;
+        a.jmp(wait)
+    });
+    rig.load(PM_LATCH, &code);
+}
+
+/// Compare the loop above on both cores. As in `time_leak_and_control`,
+/// only a time proof can come to a result at the OUT. With the leak, one
+/// must fail for "time page walk", and nothing at all may be skipped.
+/// Without it, passes must be skipped from the OUT.
+fn time_page_entry_leak_and_control(leaks: bool) {
+    let latch = |h: &&HeadStats| {
+        h.pe && (h.cs, h.eip) == (pmrig::CODE32, PM_LATCH) && h.proofs + h.failures > 0
+    };
+    on_each_core(
+        |core| compare_pm(core, leaks, |rig| time_in_a_page_entry(rig, leaks)),
+        |stats| match stats.heads.iter().find(latch) {
+            None => Some("no time proof came to a result"),
+            Some(_) if leaks && stats.proofs > 0 => Some("skipped"),
+            Some(_) if leaks => {
+                (!failed_for(stats, "time page walk")).then_some("not refused for the page walk")
+            }
+            Some(h) => (h.proofs == 0 || stats.skipped == 0).then_some("not skipped"),
+        },
+    );
+}
+
+#[test]
+fn a_pit_count_in_a_page_entry_is_not_skipped_past_what_it_finds() {
+    // `PM_COUNT` counts the passes that find the byte, so any of them
+    // that is skipped shows.
+    time_page_entry_leak_and_control(true);
+}
+
+#[test]
+fn a_pit_count_beside_a_page_walk_is_skipped() {
+    time_page_entry_leak_and_control(false);
 }
 
 #[test]
@@ -790,6 +2081,44 @@ fn a_delay_on_the_pit_count_is_skipped() {
 }
 
 #[test]
+fn a_bit_test_that_reaches_a_pit_count_past_its_operand_is_not_skipped() {
+    // The delay above, until bit 13 of the counts gone is set: bit 29
+    // from DATA, where they are in DATA + 2.
+    let body = |a: &mut CodeAssembler| {
+        let (mut delay, mut wait) = (a.create_label(), a.create_label());
+        pit(a, 0)?;
+        a.mov(si, 29)?;
+        a.mov(cx, 100)?;
+        a.set_label(&mut delay)?;
+        a.xor(al, al)?;
+        a.out(0x43, al)?;
+        a.in_(al, 0x40)?;
+        a.mov(bl, al)?;
+        a.in_(al, 0x40)?;
+        a.mov(bh, al)?;
+        a.set_label(&mut wait)?;
+        a.xor(al, al)?;
+        a.out(0x43, al)?;
+        a.in_(al, 0x40)?;
+        a.mov(dl, al)?;
+        a.in_(al, 0x40)?;
+        a.mov(dh, al)?;
+        a.mov(ax, bx)?;
+        a.sub(ax, dx)?;
+        a.mov(word_ptr(DATA + 2), ax)?;
+        a.bt(word_ptr(DATA), si)?;
+        a.jnc(wait)?;
+        a.loop_(delay)?;
+        a.mov(ax, 0x4C00)?;
+        a.int(0x21)
+    };
+    on_each_core(
+        |core| compare_on(&format!("pit_bit_{core:?}"), core, body),
+        |stats| refused(stats, "time address"),
+    );
+}
+
+#[test]
 fn a_loop_that_adds_up_the_pit_count_is_not_skipped() {
     // Each pass adds the count it read to a sum: the machine after a pass
     // depends on every count read before, not on the last alone.
@@ -1139,6 +2468,166 @@ fn a_win16_loop_that_waits_for_a_module_is_skipped() {
     let stats = b.bus.observe.stats;
     println!("{}: {:?}", test, stats);
     assert_eq!((a.errorlevel, b.errorlevel), (1, 1), "the loop ended");
+    assert!(stats.proofs >= 10 && stats.skipped > 200_000, "{:?}", stats);
+}
+
+#[test]
+fn a_win16_loop_that_asks_for_its_task_is_skipped() {
+    // While the Moon's notebook is narrated, a message loop of The Magic
+    // School Bus Explores the Solar System calls PeekMessage and
+    // GetCurrentTask in every pass (#2436). Here PeekMessage finds
+    // nothing, the task is kept in memory, and the loop ends after 300 ms
+    // by timeGetTime. GetCurrentTask only reads the task list and which
+    // task runs, so the passes are skipped as the plain PeekMessage
+    // loop's are.
+    use win16::{CODE, Code, program};
+    let mut code = Code::new();
+    code.call("MMSYSTEM", 607).emit(&[0x8B, 0xF0]); // timeGetTime; mov si,ax
+    let top = code.here();
+    code.emit(&[0x1E]) // push ds
+        .push(0x10) // the MSG at DS:10h
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(1) // PM_REMOVE
+        .call("USER", 109) // PeekMessage
+        .call("KERNEL", 36) // GetCurrentTask
+        .emit(&[0xA3, 0x30, 0x00]) // mov [30h],ax
+        .emit(&[0x89, 0x16, 0x32, 0x00]) // mov [32h],dx
+        .call("MMSYSTEM", 607)
+        .emit(&[0x2B, 0xC6]) // sub ax,si
+        .emit(&[0x3D, 0x2C, 0x01]); // cmp ax,300
+    let back = top as i32 - (code.here() as i32 + 2);
+    code.emit(&[0x72, back as i8 as u8]) // jb top
+        .emit(&[0xB0, 0x01])
+        .exit_al();
+    let program = program(&code, CODE);
+    let test = "win16_current_task";
+    let mut a = win16_machine(test, "a", &program, CoreMode::Normal, false);
+    let mut b = win16_machine(test, "b", &program, CoreMode::Dynamic, true);
+    let host = |cpu: &Cpu| (cpu.bus.win32.calls, cpu.bus.win32.slice_start);
+    let mut first = None;
+    let each = |n: usize, cpu: &mut Cpu| match first.take() {
+        None => first = Some(host(cpu)),
+        Some(a) => assert_eq!(a, host(cpu), "{test}: calls, turn before batch {n}"),
+    };
+    if let Err(e) = lockstep(&mut a, &mut b, 600, 100_000, each) {
+        panic!("{}: {}\n  {:?}", test, e, b.bus.observe.stats);
+    }
+    assert_eq!(host(&a), host(&b), "{test}: calls, turn at the end");
+    let stats = b.bus.observe.stats;
+    println!("{}: {:?}", test, stats);
+    assert_eq!((a.errorlevel, b.errorlevel), (1, 1), "the loop ended");
+    assert!(stats.proofs >= 10 && stats.skipped > 200_000, "{:?}", stats);
+}
+
+#[test]
+fn two_win16_tasks_that_ask_for_their_task_each_get_their_own() {
+    // The program starts CHILD.EXE, and both call PeekMessage and
+    // GetCurrentTask in every pass: the child for 100 ms, the program for
+    // 300 ms. While both run, a PeekMessage that finds nothing lets the
+    // other task run, which a proof doesn't follow (`kernel::yield_turn`),
+    // so none proves the loop and each task gets its own handle in every
+    // pass. A task that gets another one ends with 2, and the program ends
+    // with 10h if the child doesn't start. Once the child has ended, the
+    // program's passes are skipped.
+    use std::sync::{Arc, Mutex};
+    use win16::{CODE, Code, program, program_named};
+    let wait = |code: &mut Code, ms: u16, exit: u8| {
+        code.call("MMSYSTEM", 607)
+            .emit(&[0x8B, 0xF0]) // timeGetTime; mov si,ax
+            .call("KERNEL", 36) // GetCurrentTask
+            .emit(&[0xA3, 0x30, 0x00]); // mov [30h],ax
+        let top = code.here();
+        code.emit(&[0x1E]) // push ds
+            .push(0x10) // the MSG at DS:10h
+            .push(0)
+            .push(0)
+            .push(0)
+            .push(1) // PM_REMOVE
+            .call("USER", 109) // PeekMessage
+            .call("KERNEL", 36)
+            .emit(&[0x3B, 0x06, 0x30, 0x00]) // cmp ax,[30h]
+            .emit(&[0x75, 0x00]); // jne other
+        let other = code.here();
+        let [lo, hi] = ms.to_le_bytes();
+        code.call("MMSYSTEM", 607)
+            .emit(&[0x2B, 0xC6]) // sub ax,si
+            .emit(&[0x3D, lo, hi]); // cmp ax,ms
+        let back = top as i32 - (code.here() as i32 + 2);
+        code.emit(&[0x72, back as i8 as u8]) // jb top
+            .emit(&[0xB0, exit])
+            .exit_al();
+        let at = code.here();
+        code.bytes[other as usize - 1] = (at - other) as u8;
+        code.emit(&[0xB0, 0x02]).exit_al();
+    };
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0)
+        .push(1)
+        .call("KERNEL", 166) // WinExec
+        .emit(&[0x3D, 0x20, 0x00]) // cmp ax,20h
+        .emit(&[0x73, 0x06]) // jae started
+        .emit(&[0xB0, 0x10])
+        .exit_al();
+    wait(&mut code, 300, 1);
+    let path = code.here();
+    code.emit(b"C:\\CHILD.EXE\0");
+    code.patch(path_at, path);
+    let mut child = Code::new();
+    child.push(0).call("KERNEL", 30); // WaitEvent
+    wait(&mut child, 100, 7);
+    let program = program(&code, CODE);
+    let child = program_named("CHILD", &child, CODE);
+    let test = "win16_two_tasks";
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let machine = |name: &str, core: CoreMode, skip: bool| {
+        let mut cpu = win16_machine(test, name, &program, core, skip);
+        let dir = Path::new("target/idle_tests").join(test).join(name);
+        fs::write(dir.join("CHILD.EXE"), &child).unwrap();
+        let (sink, name) = (log.clone(), name.to_string());
+        cpu.bus.log_hook = Some(Box::new(move |line: &str| {
+            if line.starts_with("[W16] Task ") && line.contains(" ended with ") {
+                let code = line.rsplit(' ').next().unwrap().to_string();
+                sink.lock().unwrap().push((name.clone(), code));
+            }
+        }));
+        cpu
+    };
+    let mut a = machine("a", CoreMode::Normal, false);
+    let mut b = machine("b", CoreMode::Dynamic, true);
+    let host = |cpu: &Cpu| (cpu.bus.win32.calls, cpu.bus.win32.slice_start);
+    let mut first = None;
+    // What the skipping machine (`b`, which comes second) had counted
+    // before the batch in which its child ends.
+    let mut both = IdleStats::default();
+    let each = |n: usize, cpu: &mut Cpu| match first.take() {
+        None => first = Some(host(cpu)),
+        Some(a) => {
+            assert_eq!(a, host(cpu), "{test}: calls, turn before batch {n}");
+            if !log.lock().unwrap().iter().any(|(name, _)| name == "b") {
+                both = cpu.bus.observe.stats;
+            }
+        }
+    };
+    if let Err(e) = lockstep(&mut a, &mut b, 600, 100_000, each) {
+        panic!("{}: {}\n  {:?}", test, e, b.bus.observe.stats);
+    }
+    assert_eq!(host(&a), host(&b), "{test}: calls, turn at the end");
+    let stats = b.bus.observe.stats;
+    println!("{}: {:?}", test, stats);
+    let log = log.lock().unwrap();
+    for name in ["a", "b"] {
+        let ended: Vec<&str> = log
+            .iter()
+            .filter(|(n, _)| n == name)
+            .map(|(_, code)| code.as_str())
+            .collect();
+        assert_eq!(ended, ["7", "1"], "{name}: the child ended, then T");
+    }
+    println!("{}: while both ran: {:?}", test, both);
+    assert_eq!(both.proofs, 0, "while both ran: {:?}", both);
     assert!(stats.proofs >= 10 && stats.skipped > 200_000, "{:?}", stats);
 }
 

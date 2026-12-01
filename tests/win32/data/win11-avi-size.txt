@@ -1,0 +1,105 @@
+avifil32 (10, 0, 26200) pointer 8
+== pcm8 mono, 0
+  info 00000000 scale 1 rate 22050 start 0 length 23520 sample size 1
+  AVIStreamLength 23520 TimeToSample(1000) 22050
+  read start      0 n     1 cb 65536 -> 00000000 bytes 1 samples 1 data at byte 0 of the sound
+  read start      0 n     3 cb 65536 -> 00000000 bytes 3 samples 3 data at byte 0 of the sound
+  read start      0 n    -1 cb 65536 -> 00000000 bytes 2940 samples 2940 data at byte 0 of the sound
+  read start      0 n     0 cb  2940 -> 00000000 bytes 2940 samples 2940 data at byte 0 of the sound
+  read start      1 n     1 cb 65536 -> 00000000 bytes 1 samples 1 data at byte 1 of the sound
+  read start      2 n     4 cb 65536 -> 00000000 bytes 4 samples 4 data at byte 2 of the sound
+  read start      7 n     1 cb 65536 -> 00000000 bytes 1 samples 1 data at byte 7 of the sound
+  read start      8 n     1 cb 65536 -> 00000000 bytes 1 samples 1 data at byte 8 of the sound
+  read start     20 n     1 cb 65536 -> 00000000 bytes 1 samples 1 data at byte 20 of the sound
+  read start  23520 n     1 cb 65536 -> 8004406D bytes 0 samples 0 
+== pcm16 stereo, 0
+  info 00000000 scale 1 rate 22050 start 0 length 5880 sample size 4
+  AVIStreamLength 5880 TimeToSample(1000) 5880
+  read start      0 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 0 of the sound
+  read start      0 n     3 cb 65536 -> 00000000 bytes 12 samples 3 data at byte 0 of the sound
+  read start      0 n    -1 cb 65536 -> 00000000 bytes 2940 samples 735 data at byte 0 of the sound
+  read start      0 n     0 cb  2940 -> 00000000 bytes 2940 samples 735 data at byte 0 of the sound
+  read start      1 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 4 of the sound
+  read start      2 n     4 cb 65536 -> 00000000 bytes 16 samples 4 data at byte 8 of the sound
+  read start      7 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 28 of the sound
+  read start      8 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 32 of the sound
+  read start     20 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 80 of the sound
+  read start   5880 n     1 cb 65536 -> 8004406D bytes 0 samples 0 
+== pcm16 mono, 0, one a chunk
+  info 00000000 scale 1 rate 15 start 0 length 8 sample size 2
+  AVIStreamLength 8 TimeToSample(1000) 8
+  read start      0 n     1 cb 65536 -> 00000000 bytes 2 samples 1 data at byte 0 of the sound
+  read start      0 n     3 cb 65536 -> 00000000 bytes 6 samples 3 data at byte 0 of the sound
+  read start      0 n    -1 cb 65536 -> 00000000 bytes 2940 samples 1470 data at byte 0 of the sound
+  read start      0 n     0 cb  2940 -> 00000000 bytes 2940 samples 1470 data at byte 0 of the sound
+  read start      1 n     1 cb 65536 -> 00000000 bytes 2 samples 1 data at byte 2 of the sound
+  read start      2 n     4 cb 65536 -> 00000000 bytes 8 samples 4 data at byte 4 of the sound
+  read start      7 n     1 cb 65536 -> 00000000 bytes 2 samples 1 data at byte 14 of the sound
+  read start      8 n     1 cb 65536 -> 00000000 bytes 2 samples 1 data at byte 16 of the sound
+  read start     20 n     1 cb 65536 -> 00000000 bytes 2 samples 1 data at byte 40 of the sound
+  read start      8 n     1 cb 65536 -> 00000000 bytes 2 samples 1 data at byte 16 of the sound
+== pcm16 mono, 4
+  info 00000000 scale 1 rate 22050 start 0 length 11760 sample size 2
+  AVIStreamLength 11760 TimeToSample(1000) 11760
+  read start      0 n     1 cb 65536 -> 00000000 bytes 2 samples 1 data at byte 0 of the sound
+  read start      0 n     3 cb 65536 -> 00000000 bytes 6 samples 3 data at byte 0 of the sound
+  read start      0 n    -1 cb 65536 -> 00000000 bytes 2940 samples 1470 data at byte 0 of the sound
+  read start      0 n     0 cb  2940 -> 00000000 bytes 2940 samples 1470 data at byte 0 of the sound
+  read start      1 n     1 cb 65536 -> 00000000 bytes 2 samples 1 data at byte 2 of the sound
+  read start      2 n     4 cb 65536 -> 00000000 bytes 8 samples 4 data at byte 4 of the sound
+  read start      7 n     1 cb 65536 -> 00000000 bytes 2 samples 1 data at byte 14 of the sound
+  read start      8 n     1 cb 65536 -> 00000000 bytes 2 samples 1 data at byte 16 of the sound
+  read start     20 n     1 cb 65536 -> 00000000 bytes 2 samples 1 data at byte 40 of the sound
+  read start  11760 n     1 cb 65536 -> 8004406D bytes 0 samples 0 
+== adpcm align 4, 0
+  info 00000000 scale 4 rate 11025 start 0 length 5880 sample size 4
+  AVIStreamLength 5880 TimeToSample(1000) 2757
+  read start      0 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 0 of the sound
+  read start      0 n     3 cb 65536 -> 00000000 bytes 12 samples 3 data at byte 0 of the sound
+  read start      0 n    -1 cb 65536 -> 00000000 bytes 2940 samples 735 data at byte 0 of the sound
+  read start      0 n     0 cb  2940 -> 00000000 bytes 2940 samples 735 data at byte 0 of the sound
+  read start      1 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 4 of the sound
+  read start      2 n     4 cb 65536 -> 00000000 bytes 16 samples 4 data at byte 8 of the sound
+  read start      7 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 28 of the sound
+  read start      8 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 32 of the sound
+  read start     20 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 80 of the sound
+  read start   5880 n     1 cb 65536 -> 8004406D bytes 0 samples 0 
+== adpcm align 4, 0, one a chunk
+  info 00000000 scale 1 rate 15 start 0 length 8 sample size 4
+  AVIStreamLength 8 TimeToSample(1000) 8
+  read start      0 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 0 of the sound
+  read start      0 n     3 cb 65536 -> 00000000 bytes 12 samples 3 data at byte 0 of the sound
+  read start      0 n    -1 cb 65536 -> 00000000 bytes 2940 samples 735 data at byte 0 of the sound
+  read start      0 n     0 cb  2940 -> 00000000 bytes 2940 samples 735 data at byte 0 of the sound
+  read start      1 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 4 of the sound
+  read start      2 n     4 cb 65536 -> 00000000 bytes 16 samples 4 data at byte 8 of the sound
+  read start      7 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 28 of the sound
+  read start      8 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 32 of the sound
+  read start     20 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 80 of the sound
+  read start      8 n     1 cb 65536 -> 00000000 bytes 4 samples 1 data at byte 32 of the sound
+== mp3 align 1, 0, one a chunk
+  info 00000000 scale 576 rate 22050 start 0 length 8 sample size 1
+  AVIStreamLength 8 TimeToSample(1000) 8
+  read start      0 n     1 cb 65536 -> 00000000 bytes 1 samples 1 data at byte 0 of the sound
+  read start      0 n     3 cb 65536 -> 00000000 bytes 3 samples 3 data at byte 0 of the sound
+  read start      0 n    -1 cb 65536 -> 00000000 bytes 2940 samples 2940 data at byte 0 of the sound
+  read start      0 n     0 cb  2940 -> 00000000 bytes 2940 samples 2940 data at byte 0 of the sound
+  read start      1 n     1 cb 65536 -> 00000000 bytes 1 samples 1 data at byte 1 of the sound
+  read start      2 n     4 cb 65536 -> 00000000 bytes 4 samples 4 data at byte 2 of the sound
+  read start      7 n     1 cb 65536 -> 00000000 bytes 1 samples 1 data at byte 7 of the sound
+  read start      8 n     1 cb 65536 -> 00000000 bytes 1 samples 1 data at byte 8 of the sound
+  read start     20 n     1 cb 65536 -> 00000000 bytes 1 samples 1 data at byte 20 of the sound
+  read start      8 n     1 cb 65536 -> 00000000 bytes 1 samples 1 data at byte 8 of the sound
+== mp3 align 1152, 0, one a chunk
+  info 00000000 scale 576 rate 22050 start 0 length 8 sample size 1152
+  AVIStreamLength 8 TimeToSample(1000) 8
+  read start      0 n     1 cb 65536 -> 00000000 bytes 1152 samples 1 data at byte 0 of the sound
+  read start      0 n     3 cb 65536 -> 00000000 bytes 3456 samples 3 data at byte 0 of the sound
+  read start      0 n    -1 cb 65536 -> 00000000 bytes 2304 samples 2 data at byte 0 of the sound
+  read start      0 n     0 cb  2940 -> 00000000 bytes 2304 samples 2 data at byte 0 of the sound
+  read start      1 n     1 cb 65536 -> 00000000 bytes 1152 samples 1 data at byte 1152 of the sound
+  read start      2 n     4 cb 65536 -> 00000000 bytes 4608 samples 4 data at byte 2940 of the sound
+  read start      7 n     1 cb 65536 -> 00000000 bytes 1152 samples 1 data at byte 9972 of the sound
+  read start      8 n     1 cb 65536 -> 00000000 bytes 1152 samples 1 data at byte 11760 of the sound
+  read start     20 n     1 cb 65536 -> 8004406D bytes 0 samples 0 
+  read start      8 n     1 cb 65536 -> 00000000 bytes 1152 samples 1 data at byte 11760 of the sound

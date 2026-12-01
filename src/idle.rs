@@ -20,9 +20,11 @@
 //! else to tell them apart:
 //!
 //! - no device runs between timer events, and none is reached: port I/O,
-//!   memory that isn't RAM or ROM, RDTSC, and every emulator service but the
-//!   BIOS keyboard's status calls and the built-in Windows's clock ends the
-//!   proof;
+//!   memory that isn't RAM or ROM, a read of the time stamp counter, a
+//!   write of a model-specific register, and every emulator service but
+//!   the BIOS keyboard's status calls and the built-in Windows's clock ends
+//!   the proof;
+//! - no task switch runs, which ends any proof;
 //! - no interrupt comes before the next event, which ends it too.
 //!
 //! The passes skipped all end by the next timer event, as they would have
@@ -162,6 +164,7 @@ pub struct CpuKey {
     pub tables: [crate::cpu::DescTable; 2],
     pub system: [crate::cpu::SegCache; 2],
     pub fpu: crate::cpu::FpuKey,
+    pub sse: crate::cpu::Sse,
     pub shadow: bool,
     /// The running Win16 task's switches between 16-bit and 32-bit code
     /// (`win16::frames_of_running`). A 16-bit call of a 32-bit function
@@ -678,6 +681,56 @@ impl Observe {
         self.opaque_because("time");
     }
 
+    /// The CPU switches tasks, which ends any proof. It saves and loads
+    /// registers that the instruction doesn't name, and none of the proofs
+    /// follows them: one that keeps a port's value in AL doesn't compare
+    /// AL, which the switch saves in RAM.
+    pub fn task_switch(&self) {
+        self.opaque_because("task switch");
+    }
+
+    /// A walk of the page tables is about to set bits in the entry at
+    /// physical address `addr`. `walk_tables` calls this right before each
+    /// of its writes. The write stores all four bytes of the entry, and no
+    /// operand names them, so `settle` would take them for bytes that don't
+    /// come from the counts or the time. A proof that follows a value in
+    /// them would lose it, though it is still there, so that proof fails.
+    ///
+    /// Bytes that the instruction running will have set from a followed
+    /// value count too, in case a walk comes after its write and changes
+    /// bits in them. This also ends proofs that are right, such as one
+    /// whose pass doesn't read the value again, whose instruction writes
+    /// another value over it, or whose walk comes before the instruction
+    /// writes a followed value there.
+    ///
+    /// It looks only at what a walk writes. An entry whose bits are
+    /// already set isn't written, and other code that writes entries
+    /// doesn't call this. It also misses bytes that a proof starts to
+    /// follow only after the walk. `count::after_service` adds those that
+    /// QueryPerformanceCounter wrote only once the service has written
+    /// them.
+    #[inline(always)]
+    pub fn entry_write(&self, addr: usize) {
+        if self.on {
+            self.check_entry(addr);
+        }
+    }
+
+    /// The check of `entry_write`, for when a proof runs.
+    #[cold]
+    fn check_entry(&self, addr: usize) {
+        let entry = Access {
+            start: addr,
+            len: 4,
+        };
+        let why = match &self.phase {
+            Phase::Count { pass, .. } if pass.follows_any(entry) => "page walk",
+            Phase::Time(t) if t.follows_any(entry) => "time page walk",
+            _ => return,
+        };
+        self.opaque_because(why);
+    }
+
     #[inline(always)]
     fn opaque_because(&self, why: &'static str) {
         if self.on && self.failed.get().is_none() {
@@ -894,11 +947,12 @@ impl Observe {
         }
         // A pass that used the time the clock read in a way the model
         // doesn't follow, as an instruction or a service the model doesn't
-        // follow reading it ("counter", "count service"): the next proofs
-        // at the head hold that time to the clock's next millisecond
-        // (`PlainClock`), and the next comes at the head's next chance.
-        // A failure for another reason backs off as any other does.
-        let clocked = matches!(why, "counter" | "count service")
+        // follow reading it ("counter", "cpu read", "count service"): the
+        // next proofs at the head hold that time to the clock's next
+        // millisecond (`PlainClock`), and the next comes at the head's
+        // next chance. A failure for another reason backs off as any other
+        // does.
+        let clocked = matches!(why, "counter" | "cpu read" | "count service")
             && matches!(&self.phase, Phase::Count { pass, .. } if pass.reads_clock());
         if let (true, Some(head)) = (clocked, head) {
             match self.plain_clock.iter_mut().find(|p| p.head == head) {
@@ -1245,6 +1299,32 @@ pub fn returned(cpu: &mut Cpu) {
 pub fn reads_also(cpu: &mut Cpu, lin: u32, len: u32) {
     if cpu.bus.observe.on {
         cpu.bus.observe.service_reads.push((lin, len));
+    }
+}
+
+/// The instruction running read the `len` bytes at the linear address
+/// `lin`, and its operands don't tell: the CPU calls this as it reads
+/// them, for the proofs over counts and over the PIT's count, which go
+/// by the operands (`count::record`, `time::look`). They look for what
+/// they followed before the instruction, and take in what it wrote
+/// after it (`settle`). So call it before the instruction changes the
+/// privilege level, by which the bytes are found, and before it writes
+/// anything that may come from a value they follow. For example, these
+/// writes may come before it:
+///
+/// - With paging on, an access may set accessed and dirty bits in the
+///   page table entries that find it. That includes this read. If that
+///   changes an entry in which a proof already knows of a followed value,
+///   the proof fails (`Observe::entry_write`).
+/// - A call gate may set the accessed bit of the new stack's descriptor
+///   before it reads its parameters. If the byte that holds it followed a
+///   value before the instruction, a parameter read from it still ends
+///   the proof. The checks of the tables are for the descriptor itself.
+#[inline(always)]
+pub fn cpu_reads(cpu: &mut Cpu, lin: u32, len: u32) {
+    if cpu.bus.observe.on {
+        count::cpu_read(cpu, lin, len);
+        time::cpu_read(cpu, lin, len);
     }
 }
 
@@ -2112,6 +2192,74 @@ fn pages(cpu: &Cpu, lin: u32, len: u64, write: bool) -> impl Iterator<Item = Opt
             len: run as usize,
         }))
     })
+}
+
+/// The RAM of the GDT, the IDT, the LDT and the task state segment in
+/// protected mode (none outside it), up to their limits. A load of a
+/// segment register, a far call, an interrupt and the like read it, and
+/// iced doesn't give the addresses. Limits that take in more than the
+/// tables may end proofs that needn't end.
+fn system_tables(cpu: &Cpu) -> impl Iterator<Item = Access> {
+    // (Selectors reach 64K of the GDT and the LDT, and the IDT has 256
+    // gates. The I/O bitmap starts in the TSS's first 64K, and its last
+    // two bytes read are those of port FFFFh. 80h is the present bit:
+    // without it there is no LDT or TSS.)
+    let system = [(&cpu.ldtr, 0xFFFF), (&cpu.tr, 0xFFFF + 0x2000)]
+        .into_iter()
+        .filter(|(s, _)| s.attr & 0x80 != 0)
+        .map(|(s, reach)| (s.base, s.limit.min(reach)));
+    let tables = [
+        (cpu.gdtr.base, cpu.gdtr.limit as u32),
+        (cpu.idtr.base, cpu.idtr.limit.min(0x7FF) as u32),
+    ];
+    tables
+        .into_iter()
+        .chain(system)
+        .filter(move |_| cpu.pe())
+        .flat_map(move |(base, limit)| present(cpu, base, limit as u64 + 1, false))
+}
+
+/// What `system_tables` finds the tables by: the mode, the translation of
+/// addresses (but for what the page tables hold), and the registers.
+type TablesKey = ([u32; 4], [crate::cpu::DescTable; 2], [crate::cpu::SegCache; 2]);
+
+/// The key of `system_tables` now.
+fn tables_key(cpu: &Cpu) -> TablesKey {
+    use crate::cpu::{CR0_PE, CR0_PG, CR4_PSE};
+    let mode = cpu.cr0 & (CR0_PE | CR0_PG);
+    (
+        [mode, cpu.cr3, cpu.cr4 & CR4_PSE, cpu.bus.a20_mask()],
+        [cpu.gdtr, cpu.idtr],
+        [cpu.ldtr, cpu.tr],
+    )
+}
+
+/// Whether `instr` may reach RAM elsewhere than at the addresses iced
+/// gives for it:
+///
+/// - a bit test of a bit past its operand in RAM, which the CPU finds by
+///   the offset in the register;
+/// - an instruction that uses the stack, in 16-bit code on a 32-bit stack
+///   or the other way round. The stack's size says whether the CPU takes
+///   SP and BP or ESP and EBP, and iced goes by the code's size. The two
+///   are the same where the address is within 64K and doesn't wrap there.
+fn reaches_elsewhere(cpu: &Cpu, instr: &iced_x86::Instruction) -> bool {
+    use iced_x86::{CodeSize, Mnemonic, OpKind, Register};
+    let mnemonic = instr.mnemonic();
+    if matches!(
+        mnemonic,
+        Mnemonic::Bt | Mnemonic::Bts | Mnemonic::Btr | Mnemonic::Btc
+    ) {
+        return instr.op0_kind() == OpKind::Memory
+            && instr.op1_kind() == OpKind::Register
+            && cpu.reg(instr.op1_register()) >= 8 * instr.memory_size().size() as u32;
+    }
+    if !instr.is_stack_instruction() || cpu.stack32() == (instr.code_size() == CodeSize::Code32) {
+        return false;
+    }
+    let within = 2 * STACK_REACH..0x1_0000 - 2 * STACK_REACH;
+    let frame = matches!(mnemonic, Mnemonic::Enter | Mnemonic::Leave);
+    !within.contains(&cpu.esp()) || frame && !within.contains(&cpu.reg(Register::EBP))
 }
 
 /// The arithmetic flags of iced's `RflagsBits`.

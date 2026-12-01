@@ -192,6 +192,10 @@ opcode, `win32_version=98se` when a message names the version, more
 `memsize` when it runs out. `win32_depth` and `win32_desktop` are in
 [`[emulator]`](../CONFIGURATION.md#emulator).
 
+* **Cyberswine**: at the display setting QUALITY=4 the film's player
+  runs out of texture descriptors in scene 95 and stops, on a real PC
+  too. The game fix `cyberswine-texture-leak` lets it play to the end
+  ([game fixes](../CONFIGURATION.md#game-fixes)).
 * **Enemy Infestation**: the profile in
   [a profile to start from](../CONFIGURATION.md#a-profile-to-start-from)
   installs it with its InstallShield 5 setup and runs it. For a CD

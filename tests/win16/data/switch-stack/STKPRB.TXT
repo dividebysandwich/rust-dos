@@ -1,0 +1,2236 @@
+== start, tick 166500, GetVersion 070A5F03
+== try C1 control, plain frame: pointer 2000, top 1000, tick 166630
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 0D0F A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 D0D0 2900 0960 0D0F A3A3 A2A2 A1A1
+writes done: 0
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+changed S1-S2: registers 7, old-head 0, old-stack 0, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+changed S0-S3: registers 7, old-head 0, old-stack 0, block 0
+SS:SP at the end as at the start: yes
+== try T1 plain frame, top below pointer: pointer 2000, top 1000, tick 166675
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=0000 BX=2000 CX=0000 DX=0E27 SI=5555 DI=6666 BP=2000 SP=1FF0 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=2000 SP=1FF0 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S3: AX=AAA1 BX=0D87 CX=288A DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0246 CS=0D0F DS=0D87 ES=0CF6 SS=0D87 GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 2000
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0E27
+reg S0-S1 BP: 289C -> 2000
+reg S0-S1 SP: 288C -> 1FF0
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0D9F -> 0CF6
+reg S0-S1 SS: 0D87 -> 0E27
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 0D0F
+word S0-S1 old-stack 2886: 72DC -> 1000
+word S0-S1 old-stack 2888: 72D2 -> 0D87
+word S0-S1 old-stack 288A: 72D0 -> 289C
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0D87
+word S0-S1 block 000A: A55F -> 1000
+word S0-S1 block 000C: A55C -> 2000
+word S0-S1 block 000E: A55D -> 2000
+word S0-S1 block 1FEC: AAAC -> 0A4D
+word S0-S1 block 1FEE: AAAD -> 0D0F
+word S0-S1 block 1FF0: AAA2 -> D0D7
+word S0-S1 block 1FF2: AAA3 -> D0D6
+word S0-S1 block 1FF4: AAA0 -> D0D5
+word S0-S1 block 1FF6: AAA1 -> D0D4
+word S0-S1 block 1FF8: AAA6 -> D0D3
+word S0-S1 block 1FFA: AAA7 -> D0D2
+word S0-S1 block 1FFC: AAA4 -> D0D1
+word S0-S1 block 1FFE: AAA5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 15
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 0D0F A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 0000 B55A B55B B558 B559 B55E B55F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 2000 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0E27 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0D87
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 2000 -> 289C
+reg S2-S3 SP: 1FF0 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0E27 -> 0D87
+word S2-S3 old-stack 2888: 0D87 -> 0AEE
+word S2-S3 old-stack 288A: 289C -> 0D0F
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0D87 -> 0000
+word S2-S3 block 1FEA: AAAF -> 0D87
+word S2-S3 block 1FEC: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0D87
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0D9F -> 0CF6
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 0D0F
+word S0-S3 old-stack 2886: 72DC -> 1000
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 0D0F
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 1000
+word S0-S3 block 000C: A55C -> 2000
+word S0-S3 block 000E: A55D -> 2000
+word S0-S3 block 1FEA: AAAF -> 0D87
+word S0-S3 block 1FEC: AAAC -> 0AEE
+word S0-S3 block 1FEE: AAAD -> 0D0F
+word S0-S3 block 1FF0: AAA2 -> D0D7
+word S0-S3 block 1FF2: AAA3 -> D0D6
+word S0-S3 block 1FF4: AAA0 -> D0D5
+word S0-S3 block 1FF6: AAA1 -> D0D4
+word S0-S3 block 1FF8: AAA6 -> D0D3
+word S0-S3 block 1FFA: AAA7 -> D0D2
+word S0-S3 block 1FFC: AAA4 -> D0D1
+word S0-S3 block 1FFE: AAA5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 16
+SS:SP at the end as at the start: yes
+== try T2 plain frame, top equal to pointer: pointer 2200, top 2200, tick 166725
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=0000 BX=2200 CX=0000 DX=0E27 SI=5555 DI=6666 BP=2200 SP=21F0 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=2200 SP=21F0 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S3: AX=AAA1 BX=0D87 CX=288A DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0246 CS=0D0F DS=0D87 ES=0CF6 SS=0D87 GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 2200
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0E27
+reg S0-S1 BP: 289C -> 2200
+reg S0-S1 SP: 288C -> 21F0
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0D9F -> 0CF6
+reg S0-S1 SS: 0D87 -> 0E27
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 0D0F
+word S0-S1 old-stack 2886: 72DC -> 2200
+word S0-S1 old-stack 2888: 72D2 -> 0D87
+word S0-S1 old-stack 288A: 72D0 -> 289C
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0D87
+word S0-S1 block 000A: A55F -> 2200
+word S0-S1 block 000C: A55C -> 2200
+word S0-S1 block 000E: A55D -> 2200
+word S0-S1 block 21EC: B5AC -> 0A4D
+word S0-S1 block 21EE: B5AD -> 0D0F
+word S0-S1 block 21F0: B5A2 -> D0D7
+word S0-S1 block 21F2: B5A3 -> D0D6
+word S0-S1 block 21F4: B5A0 -> D0D5
+word S0-S1 block 21F6: B5A1 -> D0D4
+word S0-S1 block 21F8: B5A6 -> D0D3
+word S0-S1 block 21FA: B5A7 -> D0D2
+word S0-S1 block 21FC: B5A4 -> D0D1
+word S0-S1 block 21FE: B5A5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 15
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 0D0F A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 0000 B45A B45B B458 B459 B45E B45F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 2200 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0E27 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0D87
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 2200 -> 289C
+reg S2-S3 SP: 21F0 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0E27 -> 0D87
+word S2-S3 old-stack 2888: 0D87 -> 0AEE
+word S2-S3 old-stack 288A: 289C -> 0D0F
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0D87 -> 0000
+word S2-S3 block 21EA: B5AF -> 0D87
+word S2-S3 block 21EC: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0D87
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0D9F -> 0CF6
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 0D0F
+word S0-S3 old-stack 2886: 72DC -> 2200
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 0D0F
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 2200
+word S0-S3 block 000C: A55C -> 2200
+word S0-S3 block 000E: A55D -> 2200
+word S0-S3 block 21EA: B5AF -> 0D87
+word S0-S3 block 21EC: B5AC -> 0AEE
+word S0-S3 block 21EE: B5AD -> 0D0F
+word S0-S3 block 21F0: B5A2 -> D0D7
+word S0-S3 block 21F2: B5A3 -> D0D6
+word S0-S3 block 21F4: B5A0 -> D0D5
+word S0-S3 block 21F6: B5A1 -> D0D4
+word S0-S3 block 21F8: B5A6 -> D0D3
+word S0-S3 block 21FA: B5A7 -> D0D2
+word S0-S3 block 21FC: B5A4 -> D0D1
+word S0-S3 block 21FE: B5A5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 16
+SS:SP at the end as at the start: yes
+== try T3 plain frame, top above pointer: pointer 1E00, top 3000, tick 166775
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=0000 BX=1E00 CX=0000 DX=0E27 SI=5555 DI=6666 BP=1E00 SP=1DF0 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=1E00 SP=1DF0 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S3: AX=AAA1 BX=0D87 CX=288A DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0246 CS=0D0F DS=0D87 ES=0CF6 SS=0D87 GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 1E00
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0E27
+reg S0-S1 BP: 289C -> 1E00
+reg S0-S1 SP: 288C -> 1DF0
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0D9F -> 0CF6
+reg S0-S1 SS: 0D87 -> 0E27
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 0D0F
+word S0-S1 old-stack 2886: 72DC -> 3000
+word S0-S1 old-stack 2888: 72D2 -> 0D87
+word S0-S1 old-stack 288A: 72D0 -> 289C
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0D87
+word S0-S1 block 000A: A55F -> 3000
+word S0-S1 block 000C: A55C -> 1E00
+word S0-S1 block 000E: A55D -> 1E00
+word S0-S1 block 1DEC: ABAC -> 0A4D
+word S0-S1 block 1DEE: ABAD -> 0D0F
+word S0-S1 block 1DF0: ABA2 -> D0D7
+word S0-S1 block 1DF2: ABA3 -> D0D6
+word S0-S1 block 1DF4: ABA0 -> D0D5
+word S0-S1 block 1DF6: ABA1 -> D0D4
+word S0-S1 block 1DF8: ABA6 -> D0D3
+word S0-S1 block 1DFA: ABA7 -> D0D2
+word S0-S1 block 1DFC: ABA4 -> D0D1
+word S0-S1 block 1DFE: ABA5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 15
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 0D0F A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 0000 AA5A AA5B AA58 AA59 AA5E AA5F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 1E00 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0E27 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0D87
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 1E00 -> 289C
+reg S2-S3 SP: 1DF0 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0E27 -> 0D87
+word S2-S3 old-stack 2888: 0D87 -> 0AEE
+word S2-S3 old-stack 288A: 289C -> 0D0F
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0D87 -> 0000
+word S2-S3 block 1DEA: ABAF -> 0D87
+word S2-S3 block 1DEC: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0D87
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0D9F -> 0CF6
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 0D0F
+word S0-S3 old-stack 2886: 72DC -> 3000
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 0D0F
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 3000
+word S0-S3 block 000C: A55C -> 1E00
+word S0-S3 block 000E: A55D -> 1E00
+word S0-S3 block 1DEA: ABAF -> 0D87
+word S0-S3 block 1DEC: ABAC -> 0AEE
+word S0-S3 block 1DEE: ABAD -> 0D0F
+word S0-S3 block 1DF0: ABA2 -> D0D7
+word S0-S3 block 1DF2: ABA3 -> D0D6
+word S0-S3 block 1DF4: ABA0 -> D0D5
+word S0-S3 block 1DF6: ABA1 -> D0D4
+word S0-S3 block 1DF8: ABA6 -> D0D3
+word S0-S3 block 1DFA: ABA7 -> D0D2
+word S0-S3 block 1DFC: ABA4 -> D0D1
+word S0-S3 block 1DFE: ABA5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 16
+SS:SP at the end as at the start: yes
+== try C2 control, plain frame: pointer 2000, top 1000, tick 166820
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 0D0F A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 D0D0 2900 0960 0D0F A3A3 A2A2 A1A1
+writes done: 0
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+changed S1-S2: registers 7, old-head 0, old-stack 0, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+changed S0-S3: registers 7, old-head 0, old-stack 0, block 0
+SS:SP at the end as at the start: yes
+== try C5 control, far frame: pointer 2000, top 1000, tick 166860
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288A, BP 289C, old-stack part 258A, 01D3 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288A FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288A FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288A FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288A FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: D0D1 D0D0 0D87 2901 0960 0D0F A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D1 D0D0 0D87 2901 0960 0D0F A3A3 A2A2 A1A1
+writes done: 0
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+changed S1-S2: registers 7, old-head 0, old-stack 0, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+changed S0-S3: registers 7, old-head 0, old-stack 0, block 0
+SS:SP at the end as at the start: yes
+== try T7 far frame: pointer 2000, top 1000, tick 166900
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288A, BP 289C, old-stack part 258A, 01D3 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288A FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=0000 BX=2000 CX=0000 DX=0E27 SI=5555 DI=6666 BP=2000 SP=1FEE FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=2000 SP=1FEE FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S3: AX=AAA1 BX=0D87 CX=2888 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288A FL=0246 CS=0D0F DS=0D87 ES=0CF6 SS=0D87 GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 2000
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0E27
+reg S0-S1 BP: 289C -> 2000
+reg S0-S1 SP: 288A -> 1FEE
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0D9F -> 0CF6
+reg S0-S1 SS: 0D87 -> 0E27
+word S0-S1 old-stack 2880: 72DA -> 0A4D
+word S0-S1 old-stack 2882: 72D8 -> 0D0F
+word S0-S1 old-stack 2884: 72DE -> 1000
+word S0-S1 old-stack 2886: 72DC -> 0D87
+word S0-S1 old-stack 2888: 72D2 -> 289C
+word S0-S1 block 0002: A55B -> 2888
+word S0-S1 block 0004: A558 -> 0D87
+word S0-S1 block 000A: A55F -> 1000
+word S0-S1 block 000C: A55C -> 2000
+word S0-S1 block 000E: A55D -> 2000
+word S0-S1 block 1FEA: AAAF -> 0A4D
+word S0-S1 block 1FEC: AAAC -> 0D0F
+word S0-S1 block 1FEE: AAAD -> D0D7
+word S0-S1 block 1FF0: AAA2 -> D0D6
+word S0-S1 block 1FF2: AAA3 -> D0D5
+word S0-S1 block 1FF4: AAA0 -> D0D4
+word S0-S1 block 1FF6: AAA1 -> D0D3
+word S0-S1 block 1FF8: AAA6 -> D0D2
+word S0-S1 block 1FFA: AAA7 -> D0D1
+word S0-S1 block 1FFC: AAA4 -> D0D0
+word S0-S1 block 1FFE: AAA5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 16
+BP-6..BP+10 before: D0D1 D0D0 0D87 2901 0960 0D0F A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D1 D0D0 0000 B55A B55B B558 B559 B55E B55F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 2000 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0E27 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0D87
+reg S2-S3 CX: 7373 -> 2888
+reg S2-S3 BP: 2000 -> 289C
+reg S2-S3 SP: 1FEE -> 288A
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0E27 -> 0D87
+word S2-S3 old-stack 2886: 0D87 -> 0AEE
+word S2-S3 old-stack 2888: 289C -> 0D0F
+word S2-S3 block 0002: 2888 -> 0000
+word S2-S3 block 0004: 0D87 -> 0000
+word S2-S3 block 1FE8: AAAE -> 0D87
+word S2-S3 block 1FEA: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0D87
+reg S0-S3 CX: 3333 -> 2888
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0D9F -> 0CF6
+word S0-S3 old-stack 2880: 72DA -> 0A4D
+word S0-S3 old-stack 2882: 72D8 -> 0D0F
+word S0-S3 old-stack 2884: 72DE -> 1000
+word S0-S3 old-stack 2886: 72DC -> 0AEE
+word S0-S3 old-stack 2888: 72D2 -> 0D0F
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 1000
+word S0-S3 block 000C: A55C -> 2000
+word S0-S3 block 000E: A55D -> 2000
+word S0-S3 block 1FE8: AAAE -> 0D87
+word S0-S3 block 1FEA: AAAF -> 0AEE
+word S0-S3 block 1FEC: AAAC -> 0D0F
+word S0-S3 block 1FEE: AAAD -> D0D7
+word S0-S3 block 1FF0: AAA2 -> D0D6
+word S0-S3 block 1FF2: AAA3 -> D0D5
+word S0-S3 block 1FF4: AAA0 -> D0D4
+word S0-S3 block 1FF6: AAA1 -> D0D3
+word S0-S3 block 1FF8: AAA6 -> D0D2
+word S0-S3 block 1FFA: AAA7 -> D0D1
+word S0-S3 block 1FFC: AAA4 -> D0D0
+word S0-S3 block 1FFE: AAA5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 17
+SS:SP at the end as at the start: yes
+== try C6 control, far frame: pointer 2000, top 1000, tick 166940
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288A, BP 289C, old-stack part 258A, 01D3 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288A FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288A FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288A FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288A FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: D0D1 D0D0 0D87 2901 0960 0D0F A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D1 D0D0 0D87 2901 0960 0D0F A3A3 A2A2 A1A1
+writes done: 0
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+changed S1-S2: registers 7, old-head 0, old-stack 0, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+changed S0-S3: registers 7, old-head 0, old-stack 0, block 0
+SS:SP at the end as at the start: yes
+== try C3 control, BP outside a frame: pointer 2000, top 1000, tick 166975
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 28C8, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+BP-6..BP+10 between the calls: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+writes done: 0
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+changed S1-S2: registers 7, old-head 0, old-stack 0, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+changed S0-S3: registers 7, old-head 0, old-stack 0, block 0
+SS:SP at the end as at the start: yes
+== try T4 BP outside, top below pointer: pointer 2000, top 1000, tick 167010
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 28C8, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=0000 BX=2000 CX=0000 DX=0E27 SI=5555 DI=6666 BP=2000 SP=1FC4 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=2000 SP=1FC4 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S3: AX=AAA1 BX=0D87 CX=288A DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0246 CS=0D0F DS=0D87 ES=0CF6 SS=0D87 GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 2000
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0E27
+reg S0-S1 BP: 28C8 -> 2000
+reg S0-S1 SP: 288C -> 1FC4
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0D9F -> 0CF6
+reg S0-S1 SS: 0D87 -> 0E27
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 0D0F
+word S0-S1 old-stack 2886: 72DC -> 1000
+word S0-S1 old-stack 2888: 72D2 -> 0D87
+word S0-S1 old-stack 288A: 72D0 -> 28C8
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0D87
+word S0-S1 block 000A: A55F -> 1000
+word S0-S1 block 000C: A55C -> 2000
+word S0-S1 block 000E: A55D -> 2000
+word S0-S1 block 1FC0: AABA -> 0A4D
+word S0-S1 block 1FC2: AABB -> 0D0F
+word S0-S1 block 1FC4: AAB8 -> D0D7
+word S0-S1 block 1FC6: AAB9 -> D0D6
+word S0-S1 block 1FC8: AABE -> D0D5
+word S0-S1 block 1FCA: AABF -> D0D4
+word S0-S1 block 1FCC: AABC -> D0D3
+word S0-S1 block 1FCE: AABD -> D0D2
+word S0-S1 block 1FD0: AAB2 -> D0D1
+word S0-S1 block 1FD2: AAB3 -> D0D0
+word S0-S1 block 1FD4: AAB0 -> 2900
+word S0-S1 block 1FD6: AAB1 -> 0960
+word S0-S1 block 1FD8: AAB6 -> 0D0F
+word S0-S1 block 1FDA: AAB7 -> A3A3
+word S0-S1 block 1FDC: AAB4 -> A2A2
+word S0-S1 block 1FDE: AAB5 -> A1A1
+word S0-S1 block 1FE0: AAAA -> C0DF
+word S0-S1 block 1FE2: AAAB -> C0DE
+word S0-S1 block 1FE4: AAA8 -> C0DD
+word S0-S1 block 1FE6: AAA9 -> C0DC
+word S0-S1 block 1FE8: AAAE -> C0DB
+word S0-S1 block 1FEA: AAAF -> C0DA
+word S0-S1 block 1FEC: AAAC -> C0D9
+word S0-S1 block 1FEE: AAAD -> C0D8
+word S0-S1 block 1FF0: AAA2 -> C0D7
+word S0-S1 block 1FF2: AAA3 -> C0D6
+word S0-S1 block 1FF4: AAA0 -> C0D5
+word S0-S1 block 1FF6: AAA1 -> C0D4
+word S0-S1 block 1FF8: AAA6 -> C0D3
+word S0-S1 block 1FFA: AAA7 -> C0D2
+word S0-S1 block 1FFC: AAA4 -> C0D1
+word S0-S1 block 1FFE: AAA5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 37
+BP-6..BP+10 before: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+BP-6..BP+10 between the calls: C0D2 C0D1 0000 B55A B55B B558 B559 B55E B55F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 2000 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0E27 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0D87
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 2000 -> 28C8
+reg S2-S3 SP: 1FC4 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0E27 -> 0D87
+word S2-S3 old-stack 2888: 0D87 -> 0AEE
+word S2-S3 old-stack 288A: 28C8 -> 0D0F
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0D87 -> 0000
+word S2-S3 block 1FBE: AA85 -> 0D87
+word S2-S3 block 1FC0: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0D87
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0D9F -> 0CF6
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 0D0F
+word S0-S3 old-stack 2886: 72DC -> 1000
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 0D0F
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 1000
+word S0-S3 block 000C: A55C -> 2000
+word S0-S3 block 000E: A55D -> 2000
+word S0-S3 block 1FBE: AA85 -> 0D87
+word S0-S3 block 1FC0: AABA -> 0AEE
+word S0-S3 block 1FC2: AABB -> 0D0F
+word S0-S3 block 1FC4: AAB8 -> D0D7
+word S0-S3 block 1FC6: AAB9 -> D0D6
+word S0-S3 block 1FC8: AABE -> D0D5
+word S0-S3 block 1FCA: AABF -> D0D4
+word S0-S3 block 1FCC: AABC -> D0D3
+word S0-S3 block 1FCE: AABD -> D0D2
+word S0-S3 block 1FD0: AAB2 -> D0D1
+word S0-S3 block 1FD2: AAB3 -> D0D0
+word S0-S3 block 1FD4: AAB0 -> 2900
+word S0-S3 block 1FD6: AAB1 -> 0960
+word S0-S3 block 1FD8: AAB6 -> 0D0F
+word S0-S3 block 1FDA: AAB7 -> A3A3
+word S0-S3 block 1FDC: AAB4 -> A2A2
+word S0-S3 block 1FDE: AAB5 -> A1A1
+word S0-S3 block 1FE0: AAAA -> C0DF
+word S0-S3 block 1FE2: AAAB -> C0DE
+word S0-S3 block 1FE4: AAA8 -> C0DD
+word S0-S3 block 1FE6: AAA9 -> C0DC
+word S0-S3 block 1FE8: AAAE -> C0DB
+word S0-S3 block 1FEA: AAAF -> C0DA
+word S0-S3 block 1FEC: AAAC -> C0D9
+word S0-S3 block 1FEE: AAAD -> C0D8
+word S0-S3 block 1FF0: AAA2 -> C0D7
+word S0-S3 block 1FF2: AAA3 -> C0D6
+word S0-S3 block 1FF4: AAA0 -> C0D5
+word S0-S3 block 1FF6: AAA1 -> C0D4
+word S0-S3 block 1FF8: AAA6 -> C0D3
+word S0-S3 block 1FFA: AAA7 -> C0D2
+word S0-S3 block 1FFC: AAA4 -> C0D1
+word S0-S3 block 1FFE: AAA5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 38
+SS:SP at the end as at the start: yes
+== try T5 BP outside, top equal to pointer: pointer 2200, top 2200, tick 167050
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 28C8, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=0000 BX=2200 CX=0000 DX=0E27 SI=5555 DI=6666 BP=2200 SP=21C4 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=2200 SP=21C4 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S3: AX=AAA1 BX=0D87 CX=288A DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0246 CS=0D0F DS=0D87 ES=0CF6 SS=0D87 GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 2200
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0E27
+reg S0-S1 BP: 28C8 -> 2200
+reg S0-S1 SP: 288C -> 21C4
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0D9F -> 0CF6
+reg S0-S1 SS: 0D87 -> 0E27
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 0D0F
+word S0-S1 old-stack 2886: 72DC -> 2200
+word S0-S1 old-stack 2888: 72D2 -> 0D87
+word S0-S1 old-stack 288A: 72D0 -> 28C8
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0D87
+word S0-S1 block 000A: A55F -> 2200
+word S0-S1 block 000C: A55C -> 2200
+word S0-S1 block 000E: A55D -> 2200
+word S0-S1 block 21C0: B5BA -> 0A4D
+word S0-S1 block 21C2: B5BB -> 0D0F
+word S0-S1 block 21C4: B5B8 -> D0D7
+word S0-S1 block 21C6: B5B9 -> D0D6
+word S0-S1 block 21C8: B5BE -> D0D5
+word S0-S1 block 21CA: B5BF -> D0D4
+word S0-S1 block 21CC: B5BC -> D0D3
+word S0-S1 block 21CE: B5BD -> D0D2
+word S0-S1 block 21D0: B5B2 -> D0D1
+word S0-S1 block 21D2: B5B3 -> D0D0
+word S0-S1 block 21D4: B5B0 -> 2900
+word S0-S1 block 21D6: B5B1 -> 0960
+word S0-S1 block 21D8: B5B6 -> 0D0F
+word S0-S1 block 21DA: B5B7 -> A3A3
+word S0-S1 block 21DC: B5B4 -> A2A2
+word S0-S1 block 21DE: B5B5 -> A1A1
+word S0-S1 block 21E0: B5AA -> C0DF
+word S0-S1 block 21E2: B5AB -> C0DE
+word S0-S1 block 21E4: B5A8 -> C0DD
+word S0-S1 block 21E6: B5A9 -> C0DC
+word S0-S1 block 21E8: B5AE -> C0DB
+word S0-S1 block 21EA: B5AF -> C0DA
+word S0-S1 block 21EC: B5AC -> C0D9
+word S0-S1 block 21EE: B5AD -> C0D8
+word S0-S1 block 21F0: B5A2 -> C0D7
+word S0-S1 block 21F2: B5A3 -> C0D6
+word S0-S1 block 21F4: B5A0 -> C0D5
+word S0-S1 block 21F6: B5A1 -> C0D4
+word S0-S1 block 21F8: B5A6 -> C0D3
+word S0-S1 block 21FA: B5A7 -> C0D2
+word S0-S1 block 21FC: B5A4 -> C0D1
+word S0-S1 block 21FE: B5A5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 37
+BP-6..BP+10 before: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+BP-6..BP+10 between the calls: C0D2 C0D1 0000 B45A B45B B458 B459 B45E B45F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 2200 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0E27 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0D87
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 2200 -> 28C8
+reg S2-S3 SP: 21C4 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0E27 -> 0D87
+word S2-S3 old-stack 2888: 0D87 -> 0AEE
+word S2-S3 old-stack 288A: 28C8 -> 0D0F
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0D87 -> 0000
+word S2-S3 block 21BE: B585 -> 0D87
+word S2-S3 block 21C0: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0D87
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0D9F -> 0CF6
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 0D0F
+word S0-S3 old-stack 2886: 72DC -> 2200
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 0D0F
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 2200
+word S0-S3 block 000C: A55C -> 2200
+word S0-S3 block 000E: A55D -> 2200
+word S0-S3 block 21BE: B585 -> 0D87
+word S0-S3 block 21C0: B5BA -> 0AEE
+word S0-S3 block 21C2: B5BB -> 0D0F
+word S0-S3 block 21C4: B5B8 -> D0D7
+word S0-S3 block 21C6: B5B9 -> D0D6
+word S0-S3 block 21C8: B5BE -> D0D5
+word S0-S3 block 21CA: B5BF -> D0D4
+word S0-S3 block 21CC: B5BC -> D0D3
+word S0-S3 block 21CE: B5BD -> D0D2
+word S0-S3 block 21D0: B5B2 -> D0D1
+word S0-S3 block 21D2: B5B3 -> D0D0
+word S0-S3 block 21D4: B5B0 -> 2900
+word S0-S3 block 21D6: B5B1 -> 0960
+word S0-S3 block 21D8: B5B6 -> 0D0F
+word S0-S3 block 21DA: B5B7 -> A3A3
+word S0-S3 block 21DC: B5B4 -> A2A2
+word S0-S3 block 21DE: B5B5 -> A1A1
+word S0-S3 block 21E0: B5AA -> C0DF
+word S0-S3 block 21E2: B5AB -> C0DE
+word S0-S3 block 21E4: B5A8 -> C0DD
+word S0-S3 block 21E6: B5A9 -> C0DC
+word S0-S3 block 21E8: B5AE -> C0DB
+word S0-S3 block 21EA: B5AF -> C0DA
+word S0-S3 block 21EC: B5AC -> C0D9
+word S0-S3 block 21EE: B5AD -> C0D8
+word S0-S3 block 21F0: B5A2 -> C0D7
+word S0-S3 block 21F2: B5A3 -> C0D6
+word S0-S3 block 21F4: B5A0 -> C0D5
+word S0-S3 block 21F6: B5A1 -> C0D4
+word S0-S3 block 21F8: B5A6 -> C0D3
+word S0-S3 block 21FA: B5A7 -> C0D2
+word S0-S3 block 21FC: B5A4 -> C0D1
+word S0-S3 block 21FE: B5A5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 38
+SS:SP at the end as at the start: yes
+== try T6 BP outside, top above pointer: pointer 1E00, top 3000, tick 167085
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 28C8, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=0000 BX=1E00 CX=0000 DX=0E27 SI=5555 DI=6666 BP=1E00 SP=1DC4 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=1E00 SP=1DC4 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S3: AX=AAA1 BX=0D87 CX=288A DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0246 CS=0D0F DS=0D87 ES=0CF6 SS=0D87 GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 1E00
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0E27
+reg S0-S1 BP: 28C8 -> 1E00
+reg S0-S1 SP: 288C -> 1DC4
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0D9F -> 0CF6
+reg S0-S1 SS: 0D87 -> 0E27
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 0D0F
+word S0-S1 old-stack 2886: 72DC -> 3000
+word S0-S1 old-stack 2888: 72D2 -> 0D87
+word S0-S1 old-stack 288A: 72D0 -> 28C8
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0D87
+word S0-S1 block 000A: A55F -> 3000
+word S0-S1 block 000C: A55C -> 1E00
+word S0-S1 block 000E: A55D -> 1E00
+word S0-S1 block 1DC0: ABBA -> 0A4D
+word S0-S1 block 1DC2: ABBB -> 0D0F
+word S0-S1 block 1DC4: ABB8 -> D0D7
+word S0-S1 block 1DC6: ABB9 -> D0D6
+word S0-S1 block 1DC8: ABBE -> D0D5
+word S0-S1 block 1DCA: ABBF -> D0D4
+word S0-S1 block 1DCC: ABBC -> D0D3
+word S0-S1 block 1DCE: ABBD -> D0D2
+word S0-S1 block 1DD0: ABB2 -> D0D1
+word S0-S1 block 1DD2: ABB3 -> D0D0
+word S0-S1 block 1DD4: ABB0 -> 2900
+word S0-S1 block 1DD6: ABB1 -> 0960
+word S0-S1 block 1DD8: ABB6 -> 0D0F
+word S0-S1 block 1DDA: ABB7 -> A3A3
+word S0-S1 block 1DDC: ABB4 -> A2A2
+word S0-S1 block 1DDE: ABB5 -> A1A1
+word S0-S1 block 1DE0: ABAA -> C0DF
+word S0-S1 block 1DE2: ABAB -> C0DE
+word S0-S1 block 1DE4: ABA8 -> C0DD
+word S0-S1 block 1DE6: ABA9 -> C0DC
+word S0-S1 block 1DE8: ABAE -> C0DB
+word S0-S1 block 1DEA: ABAF -> C0DA
+word S0-S1 block 1DEC: ABAC -> C0D9
+word S0-S1 block 1DEE: ABAD -> C0D8
+word S0-S1 block 1DF0: ABA2 -> C0D7
+word S0-S1 block 1DF2: ABA3 -> C0D6
+word S0-S1 block 1DF4: ABA0 -> C0D5
+word S0-S1 block 1DF6: ABA1 -> C0D4
+word S0-S1 block 1DF8: ABA6 -> C0D3
+word S0-S1 block 1DFA: ABA7 -> C0D2
+word S0-S1 block 1DFC: ABA4 -> C0D1
+word S0-S1 block 1DFE: ABA5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 37
+BP-6..BP+10 before: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+BP-6..BP+10 between the calls: C0D2 C0D1 0000 AA5A AA5B AA58 AA59 AA5E AA5F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 1E00 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0E27 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0D87
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 1E00 -> 28C8
+reg S2-S3 SP: 1DC4 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0E27 -> 0D87
+word S2-S3 old-stack 2888: 0D87 -> 0AEE
+word S2-S3 old-stack 288A: 28C8 -> 0D0F
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0D87 -> 0000
+word S2-S3 block 1DBE: AB85 -> 0D87
+word S2-S3 block 1DC0: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0D87
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0D9F -> 0CF6
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 0D0F
+word S0-S3 old-stack 2886: 72DC -> 3000
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 0D0F
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 3000
+word S0-S3 block 000C: A55C -> 1E00
+word S0-S3 block 000E: A55D -> 1E00
+word S0-S3 block 1DBE: AB85 -> 0D87
+word S0-S3 block 1DC0: ABBA -> 0AEE
+word S0-S3 block 1DC2: ABBB -> 0D0F
+word S0-S3 block 1DC4: ABB8 -> D0D7
+word S0-S3 block 1DC6: ABB9 -> D0D6
+word S0-S3 block 1DC8: ABBE -> D0D5
+word S0-S3 block 1DCA: ABBF -> D0D4
+word S0-S3 block 1DCC: ABBC -> D0D3
+word S0-S3 block 1DCE: ABBD -> D0D2
+word S0-S3 block 1DD0: ABB2 -> D0D1
+word S0-S3 block 1DD2: ABB3 -> D0D0
+word S0-S3 block 1DD4: ABB0 -> 2900
+word S0-S3 block 1DD6: ABB1 -> 0960
+word S0-S3 block 1DD8: ABB6 -> 0D0F
+word S0-S3 block 1DDA: ABB7 -> A3A3
+word S0-S3 block 1DDC: ABB4 -> A2A2
+word S0-S3 block 1DDE: ABB5 -> A1A1
+word S0-S3 block 1DE0: ABAA -> C0DF
+word S0-S3 block 1DE2: ABAB -> C0DE
+word S0-S3 block 1DE4: ABA8 -> C0DD
+word S0-S3 block 1DE6: ABA9 -> C0DC
+word S0-S3 block 1DE8: ABAE -> C0DB
+word S0-S3 block 1DEA: ABAF -> C0DA
+word S0-S3 block 1DEC: ABAC -> C0D9
+word S0-S3 block 1DEE: ABAD -> C0D8
+word S0-S3 block 1DF0: ABA2 -> C0D7
+word S0-S3 block 1DF2: ABA3 -> C0D6
+word S0-S3 block 1DF4: ABA0 -> C0D5
+word S0-S3 block 1DF6: ABA1 -> C0D4
+word S0-S3 block 1DF8: ABA6 -> C0D3
+word S0-S3 block 1DFA: ABA7 -> C0D2
+word S0-S3 block 1DFC: ABA4 -> C0D1
+word S0-S3 block 1DFE: ABA5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 38
+SS:SP at the end as at the start: yes
+== try C4 control, BP outside a frame: pointer 2000, top 1000, tick 167125
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 28C8, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+BP-6..BP+10 between the calls: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+writes done: 0
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+changed S1-S2: registers 7, old-head 0, old-stack 0, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+changed S0-S3: registers 7, old-head 0, old-stack 0, block 0
+SS:SP at the end as at the start: yes
+== try C7 control, writes: pointer 2000, top 1000, tick 167155
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 0D0F A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 D0D0 2900 0960 0D0F A3A3 A2A2 A1A1
+writes done: 1
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+word S1-S2 old-stack 2888: 72D2 -> EEE2
+word S1-S2 old-stack 288A: 72D0 -> EEE1
+word S1-S2 old-stack 2898: D0D1 -> EEE3
+word S1-S2 old-stack 28A2: A3A3 -> EEE4
+changed S1-S2: registers 7, old-head 0, old-stack 4, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+word S0-S3 old-stack 2888: 72D2 -> EEE2
+word S0-S3 old-stack 288A: 72D0 -> EEE1
+word S0-S3 old-stack 2898: D0D1 -> EEE3
+word S0-S3 old-stack 28A2: A3A3 -> EEE4
+changed S0-S3: registers 7, old-head 0, old-stack 4, block 0
+SS:SP at the end as at the start: yes
+== try T8 writes while switched: pointer 2000, top 1000, tick 167180
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=0000 BX=2000 CX=0000 DX=0E27 SI=5555 DI=6666 BP=2000 SP=1FF0 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=2000 SP=1FF0 FL=0202 CS=0D0F DS=0D87 ES=0CF6 SS=0E27 GS=0000
+regs S3: AX=AAA1 BX=0D87 CX=288A DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0246 CS=0D0F DS=0D87 ES=0CF6 SS=0D87 GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 2000
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0E27
+reg S0-S1 BP: 289C -> 2000
+reg S0-S1 SP: 288C -> 1FF0
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0D9F -> 0CF6
+reg S0-S1 SS: 0D87 -> 0E27
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 0D0F
+word S0-S1 old-stack 2886: 72DC -> 1000
+word S0-S1 old-stack 2888: 72D2 -> 0D87
+word S0-S1 old-stack 288A: 72D0 -> 289C
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0D87
+word S0-S1 block 000A: A55F -> 1000
+word S0-S1 block 000C: A55C -> 2000
+word S0-S1 block 000E: A55D -> 2000
+word S0-S1 block 1FEC: AAAC -> 0A4D
+word S0-S1 block 1FEE: AAAD -> 0D0F
+word S0-S1 block 1FF0: AAA2 -> D0D7
+word S0-S1 block 1FF2: AAA3 -> D0D6
+word S0-S1 block 1FF4: AAA0 -> D0D5
+word S0-S1 block 1FF6: AAA1 -> D0D4
+word S0-S1 block 1FF8: AAA6 -> D0D3
+word S0-S1 block 1FFA: AAA7 -> D0D2
+word S0-S1 block 1FFC: AAA4 -> D0D1
+word S0-S1 block 1FFE: AAA5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 15
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 0D0F A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 0000 B55A B55B B558 B559 B55E B55F
+writes done: 1
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 2000 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0E27 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+word S1-S2 block 1FEC: 0A4D -> EEE2
+word S1-S2 block 1FEE: 0D0F -> EEE1
+word S1-S2 block 1FFC: D0D1 -> EEE3
+word S1-S2 block 2006: B559 -> EEE4
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 4
+reg S2-S3 BX: 7272 -> 0D87
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 2000 -> 289C
+reg S2-S3 SP: 1FF0 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0E27 -> 0D87
+word S2-S3 old-stack 2888: 0D87 -> 0AEE
+word S2-S3 old-stack 288A: 289C -> 0D0F
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0D87 -> 0000
+word S2-S3 block 1FEA: AAAF -> 0D87
+word S2-S3 block 1FEC: EEE2 -> 0AEE
+word S2-S3 block 1FEE: EEE1 -> 0D0F
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 5
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0D87
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0D9F -> 0CF6
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 0D0F
+word S0-S3 old-stack 2886: 72DC -> 1000
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 0D0F
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 1000
+word S0-S3 block 000C: A55C -> 2000
+word S0-S3 block 000E: A55D -> 2000
+word S0-S3 block 1FEA: AAAF -> 0D87
+word S0-S3 block 1FEC: AAAC -> 0AEE
+word S0-S3 block 1FEE: AAAD -> 0D0F
+word S0-S3 block 1FF0: AAA2 -> D0D7
+word S0-S3 block 1FF2: AAA3 -> D0D6
+word S0-S3 block 1FF4: AAA0 -> D0D5
+word S0-S3 block 1FF6: AAA1 -> D0D4
+word S0-S3 block 1FF8: AAA6 -> D0D3
+word S0-S3 block 1FFA: AAA7 -> D0D2
+word S0-S3 block 1FFC: AAA4 -> EEE3
+word S0-S3 block 1FFE: AAA5 -> 0000
+word S0-S3 block 2006: B559 -> EEE4
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 17
+SS:SP at the end as at the start: yes
+== try C8 control, writes: pointer 2000, top 1000, tick 167210
+status 0, old segment 0D87, its 0Ah 09C6 and 0Eh 2930, block 0E27
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=0D0F DS=0D87 ES=0D9F SS=0D87 GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 0D0F A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 D0D0 2900 0960 0D0F A3A3 A2A2 A1A1
+writes done: 1
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+word S1-S2 old-stack 2888: 72D2 -> EEE2
+word S1-S2 old-stack 288A: 72D0 -> EEE1
+word S1-S2 old-stack 2898: D0D1 -> EEE3
+word S1-S2 old-stack 28A2: A3A3 -> EEE4
+changed S1-S2: registers 7, old-head 0, old-stack 4, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+word S0-S3 old-stack 2888: 72D2 -> EEE2
+word S0-S3 old-stack 288A: 72D0 -> EEE1
+word S0-S3 old-stack 2898: D0D1 -> EEE3
+word S0-S3 old-stack 28A2: A3A3 -> EEE4
+changed S0-S3: registers 7, old-head 0, old-stack 4, block 0
+SS:SP at the end as at the start: yes
+== end, memory ready, 16 of 16 cases complete, 1117 lines before this one, 0 log failures
+== start, tick 223961, GetVersion 070A5F03
+== try C1 control, plain frame: pointer 2000, top 1000, tick 223965
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 27BF A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 D0D0 2900 0960 27BF A3A3 A2A2 A1A1
+writes done: 0
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+changed S1-S2: registers 7, old-head 0, old-stack 0, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+changed S0-S3: registers 7, old-head 0, old-stack 0, block 0
+SS:SP at the end as at the start: yes
+== try T1 plain frame, top below pointer: pointer 2000, top 1000, tick 223995
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=0000 BX=2000 CX=0000 DX=0CD7 SI=5555 DI=6666 BP=2000 SP=1FF0 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=2000 SP=1FF0 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S3: AX=AAA1 BX=0E5F CX=288A DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0246 CS=27BF DS=0E5F ES=0D9E SS=0E5F GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 2000
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0CD7
+reg S0-S1 BP: 289C -> 2000
+reg S0-S1 SP: 288C -> 1FF0
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0E8F -> 0D9E
+reg S0-S1 SS: 0E5F -> 0CD7
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 27BF
+word S0-S1 old-stack 2886: 72DC -> 1000
+word S0-S1 old-stack 2888: 72D2 -> 0E5F
+word S0-S1 old-stack 288A: 72D0 -> 289C
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0E5F
+word S0-S1 block 000A: A55F -> 1000
+word S0-S1 block 000C: A55C -> 2000
+word S0-S1 block 000E: A55D -> 2000
+word S0-S1 block 1FEC: AAAC -> 0A4D
+word S0-S1 block 1FEE: AAAD -> 27BF
+word S0-S1 block 1FF0: AAA2 -> D0D7
+word S0-S1 block 1FF2: AAA3 -> D0D6
+word S0-S1 block 1FF4: AAA0 -> D0D5
+word S0-S1 block 1FF6: AAA1 -> D0D4
+word S0-S1 block 1FF8: AAA6 -> D0D3
+word S0-S1 block 1FFA: AAA7 -> D0D2
+word S0-S1 block 1FFC: AAA4 -> D0D1
+word S0-S1 block 1FFE: AAA5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 15
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 27BF A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 0000 B55A B55B B558 B559 B55E B55F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 2000 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0CD7 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0E5F
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 2000 -> 289C
+reg S2-S3 SP: 1FF0 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0CD7 -> 0E5F
+word S2-S3 old-stack 2888: 0E5F -> 0AEE
+word S2-S3 old-stack 288A: 289C -> 27BF
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0E5F -> 0000
+word S2-S3 block 1FEA: AAAF -> 0E5F
+word S2-S3 block 1FEC: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0E5F
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0E8F -> 0D9E
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 27BF
+word S0-S3 old-stack 2886: 72DC -> 1000
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 27BF
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 1000
+word S0-S3 block 000C: A55C -> 2000
+word S0-S3 block 000E: A55D -> 2000
+word S0-S3 block 1FEA: AAAF -> 0E5F
+word S0-S3 block 1FEC: AAAC -> 0AEE
+word S0-S3 block 1FEE: AAAD -> 27BF
+word S0-S3 block 1FF0: AAA2 -> D0D7
+word S0-S3 block 1FF2: AAA3 -> D0D6
+word S0-S3 block 1FF4: AAA0 -> D0D5
+word S0-S3 block 1FF6: AAA1 -> D0D4
+word S0-S3 block 1FF8: AAA6 -> D0D3
+word S0-S3 block 1FFA: AAA7 -> D0D2
+word S0-S3 block 1FFC: AAA4 -> D0D1
+word S0-S3 block 1FFE: AAA5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 16
+SS:SP at the end as at the start: yes
+== try T2 plain frame, top equal to pointer: pointer 2200, top 2200, tick 224035
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=0000 BX=2200 CX=0000 DX=0CD7 SI=5555 DI=6666 BP=2200 SP=21F0 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=2200 SP=21F0 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S3: AX=AAA1 BX=0E5F CX=288A DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0246 CS=27BF DS=0E5F ES=0D9E SS=0E5F GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 2200
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0CD7
+reg S0-S1 BP: 289C -> 2200
+reg S0-S1 SP: 288C -> 21F0
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0E8F -> 0D9E
+reg S0-S1 SS: 0E5F -> 0CD7
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 27BF
+word S0-S1 old-stack 2886: 72DC -> 2200
+word S0-S1 old-stack 2888: 72D2 -> 0E5F
+word S0-S1 old-stack 288A: 72D0 -> 289C
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0E5F
+word S0-S1 block 000A: A55F -> 2200
+word S0-S1 block 000C: A55C -> 2200
+word S0-S1 block 000E: A55D -> 2200
+word S0-S1 block 21EC: B5AC -> 0A4D
+word S0-S1 block 21EE: B5AD -> 27BF
+word S0-S1 block 21F0: B5A2 -> D0D7
+word S0-S1 block 21F2: B5A3 -> D0D6
+word S0-S1 block 21F4: B5A0 -> D0D5
+word S0-S1 block 21F6: B5A1 -> D0D4
+word S0-S1 block 21F8: B5A6 -> D0D3
+word S0-S1 block 21FA: B5A7 -> D0D2
+word S0-S1 block 21FC: B5A4 -> D0D1
+word S0-S1 block 21FE: B5A5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 15
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 27BF A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 0000 B45A B45B B458 B459 B45E B45F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 2200 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0CD7 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0E5F
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 2200 -> 289C
+reg S2-S3 SP: 21F0 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0CD7 -> 0E5F
+word S2-S3 old-stack 2888: 0E5F -> 0AEE
+word S2-S3 old-stack 288A: 289C -> 27BF
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0E5F -> 0000
+word S2-S3 block 21EA: B5AF -> 0E5F
+word S2-S3 block 21EC: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0E5F
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0E8F -> 0D9E
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 27BF
+word S0-S3 old-stack 2886: 72DC -> 2200
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 27BF
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 2200
+word S0-S3 block 000C: A55C -> 2200
+word S0-S3 block 000E: A55D -> 2200
+word S0-S3 block 21EA: B5AF -> 0E5F
+word S0-S3 block 21EC: B5AC -> 0AEE
+word S0-S3 block 21EE: B5AD -> 27BF
+word S0-S3 block 21F0: B5A2 -> D0D7
+word S0-S3 block 21F2: B5A3 -> D0D6
+word S0-S3 block 21F4: B5A0 -> D0D5
+word S0-S3 block 21F6: B5A1 -> D0D4
+word S0-S3 block 21F8: B5A6 -> D0D3
+word S0-S3 block 21FA: B5A7 -> D0D2
+word S0-S3 block 21FC: B5A4 -> D0D1
+word S0-S3 block 21FE: B5A5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 16
+SS:SP at the end as at the start: yes
+== try T3 plain frame, top above pointer: pointer 1E00, top 3000, tick 224065
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=0000 BX=1E00 CX=0000 DX=0CD7 SI=5555 DI=6666 BP=1E00 SP=1DF0 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=1E00 SP=1DF0 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S3: AX=AAA1 BX=0E5F CX=288A DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0246 CS=27BF DS=0E5F ES=0D9E SS=0E5F GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 1E00
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0CD7
+reg S0-S1 BP: 289C -> 1E00
+reg S0-S1 SP: 288C -> 1DF0
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0E8F -> 0D9E
+reg S0-S1 SS: 0E5F -> 0CD7
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 27BF
+word S0-S1 old-stack 2886: 72DC -> 3000
+word S0-S1 old-stack 2888: 72D2 -> 0E5F
+word S0-S1 old-stack 288A: 72D0 -> 289C
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0E5F
+word S0-S1 block 000A: A55F -> 3000
+word S0-S1 block 000C: A55C -> 1E00
+word S0-S1 block 000E: A55D -> 1E00
+word S0-S1 block 1DEC: ABAC -> 0A4D
+word S0-S1 block 1DEE: ABAD -> 27BF
+word S0-S1 block 1DF0: ABA2 -> D0D7
+word S0-S1 block 1DF2: ABA3 -> D0D6
+word S0-S1 block 1DF4: ABA0 -> D0D5
+word S0-S1 block 1DF6: ABA1 -> D0D4
+word S0-S1 block 1DF8: ABA6 -> D0D3
+word S0-S1 block 1DFA: ABA7 -> D0D2
+word S0-S1 block 1DFC: ABA4 -> D0D1
+word S0-S1 block 1DFE: ABA5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 15
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 27BF A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 0000 AA5A AA5B AA58 AA59 AA5E AA5F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 1E00 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0CD7 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0E5F
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 1E00 -> 289C
+reg S2-S3 SP: 1DF0 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0CD7 -> 0E5F
+word S2-S3 old-stack 2888: 0E5F -> 0AEE
+word S2-S3 old-stack 288A: 289C -> 27BF
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0E5F -> 0000
+word S2-S3 block 1DEA: ABAF -> 0E5F
+word S2-S3 block 1DEC: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0E5F
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0E8F -> 0D9E
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 27BF
+word S0-S3 old-stack 2886: 72DC -> 3000
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 27BF
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 3000
+word S0-S3 block 000C: A55C -> 1E00
+word S0-S3 block 000E: A55D -> 1E00
+word S0-S3 block 1DEA: ABAF -> 0E5F
+word S0-S3 block 1DEC: ABAC -> 0AEE
+word S0-S3 block 1DEE: ABAD -> 27BF
+word S0-S3 block 1DF0: ABA2 -> D0D7
+word S0-S3 block 1DF2: ABA3 -> D0D6
+word S0-S3 block 1DF4: ABA0 -> D0D5
+word S0-S3 block 1DF6: ABA1 -> D0D4
+word S0-S3 block 1DF8: ABA6 -> D0D3
+word S0-S3 block 1DFA: ABA7 -> D0D2
+word S0-S3 block 1DFC: ABA4 -> D0D1
+word S0-S3 block 1DFE: ABA5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 16
+SS:SP at the end as at the start: yes
+== try C2 control, plain frame: pointer 2000, top 1000, tick 224100
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 27BF A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 D0D0 2900 0960 27BF A3A3 A2A2 A1A1
+writes done: 0
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+changed S1-S2: registers 7, old-head 0, old-stack 0, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+changed S0-S3: registers 7, old-head 0, old-stack 0, block 0
+SS:SP at the end as at the start: yes
+== try C5 control, far frame: pointer 2000, top 1000, tick 224130
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288A, BP 289C, old-stack part 258A, 01D3 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288A FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288A FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288A FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288A FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: D0D1 D0D0 0E5F 2901 0960 27BF A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D1 D0D0 0E5F 2901 0960 27BF A3A3 A2A2 A1A1
+writes done: 0
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+changed S1-S2: registers 7, old-head 0, old-stack 0, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+changed S0-S3: registers 7, old-head 0, old-stack 0, block 0
+SS:SP at the end as at the start: yes
+== try T7 far frame: pointer 2000, top 1000, tick 224155
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288A, BP 289C, old-stack part 258A, 01D3 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288A FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=0000 BX=2000 CX=0000 DX=0CD7 SI=5555 DI=6666 BP=2000 SP=1FEE FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=2000 SP=1FEE FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S3: AX=AAA1 BX=0E5F CX=2888 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288A FL=0246 CS=27BF DS=0E5F ES=0D9E SS=0E5F GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 2000
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0CD7
+reg S0-S1 BP: 289C -> 2000
+reg S0-S1 SP: 288A -> 1FEE
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0E8F -> 0D9E
+reg S0-S1 SS: 0E5F -> 0CD7
+word S0-S1 old-stack 2880: 72DA -> 0A4D
+word S0-S1 old-stack 2882: 72D8 -> 27BF
+word S0-S1 old-stack 2884: 72DE -> 1000
+word S0-S1 old-stack 2886: 72DC -> 0E5F
+word S0-S1 old-stack 2888: 72D2 -> 289C
+word S0-S1 block 0002: A55B -> 2888
+word S0-S1 block 0004: A558 -> 0E5F
+word S0-S1 block 000A: A55F -> 1000
+word S0-S1 block 000C: A55C -> 2000
+word S0-S1 block 000E: A55D -> 2000
+word S0-S1 block 1FEA: AAAF -> 0A4D
+word S0-S1 block 1FEC: AAAC -> 27BF
+word S0-S1 block 1FEE: AAAD -> D0D7
+word S0-S1 block 1FF0: AAA2 -> D0D6
+word S0-S1 block 1FF2: AAA3 -> D0D5
+word S0-S1 block 1FF4: AAA0 -> D0D4
+word S0-S1 block 1FF6: AAA1 -> D0D3
+word S0-S1 block 1FF8: AAA6 -> D0D2
+word S0-S1 block 1FFA: AAA7 -> D0D1
+word S0-S1 block 1FFC: AAA4 -> D0D0
+word S0-S1 block 1FFE: AAA5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 16
+BP-6..BP+10 before: D0D1 D0D0 0E5F 2901 0960 27BF A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D1 D0D0 0000 B55A B55B B558 B559 B55E B55F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 2000 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0CD7 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0E5F
+reg S2-S3 CX: 7373 -> 2888
+reg S2-S3 BP: 2000 -> 289C
+reg S2-S3 SP: 1FEE -> 288A
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0CD7 -> 0E5F
+word S2-S3 old-stack 2886: 0E5F -> 0AEE
+word S2-S3 old-stack 2888: 289C -> 27BF
+word S2-S3 block 0002: 2888 -> 0000
+word S2-S3 block 0004: 0E5F -> 0000
+word S2-S3 block 1FE8: AAAE -> 0E5F
+word S2-S3 block 1FEA: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0E5F
+reg S0-S3 CX: 3333 -> 2888
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0E8F -> 0D9E
+word S0-S3 old-stack 2880: 72DA -> 0A4D
+word S0-S3 old-stack 2882: 72D8 -> 27BF
+word S0-S3 old-stack 2884: 72DE -> 1000
+word S0-S3 old-stack 2886: 72DC -> 0AEE
+word S0-S3 old-stack 2888: 72D2 -> 27BF
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 1000
+word S0-S3 block 000C: A55C -> 2000
+word S0-S3 block 000E: A55D -> 2000
+word S0-S3 block 1FE8: AAAE -> 0E5F
+word S0-S3 block 1FEA: AAAF -> 0AEE
+word S0-S3 block 1FEC: AAAC -> 27BF
+word S0-S3 block 1FEE: AAAD -> D0D7
+word S0-S3 block 1FF0: AAA2 -> D0D6
+word S0-S3 block 1FF2: AAA3 -> D0D5
+word S0-S3 block 1FF4: AAA0 -> D0D4
+word S0-S3 block 1FF6: AAA1 -> D0D3
+word S0-S3 block 1FF8: AAA6 -> D0D2
+word S0-S3 block 1FFA: AAA7 -> D0D1
+word S0-S3 block 1FFC: AAA4 -> D0D0
+word S0-S3 block 1FFE: AAA5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 17
+SS:SP at the end as at the start: yes
+== try C6 control, far frame: pointer 2000, top 1000, tick 224185
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288A, BP 289C, old-stack part 258A, 01D3 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288A FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288A FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288A FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288A FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: D0D1 D0D0 0E5F 2901 0960 27BF A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D1 D0D0 0E5F 2901 0960 27BF A3A3 A2A2 A1A1
+writes done: 0
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+changed S1-S2: registers 7, old-head 0, old-stack 0, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+changed S0-S3: registers 7, old-head 0, old-stack 0, block 0
+SS:SP at the end as at the start: yes
+== try C3 control, BP outside a frame: pointer 2000, top 1000, tick 224210
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 28C8, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+BP-6..BP+10 between the calls: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+writes done: 0
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+changed S1-S2: registers 7, old-head 0, old-stack 0, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+changed S0-S3: registers 7, old-head 0, old-stack 0, block 0
+SS:SP at the end as at the start: yes
+== try T4 BP outside, top below pointer: pointer 2000, top 1000, tick 224235
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 28C8, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=0000 BX=2000 CX=0000 DX=0CD7 SI=5555 DI=6666 BP=2000 SP=1FC4 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=2000 SP=1FC4 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S3: AX=AAA1 BX=0E5F CX=288A DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0246 CS=27BF DS=0E5F ES=0D9E SS=0E5F GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 2000
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0CD7
+reg S0-S1 BP: 28C8 -> 2000
+reg S0-S1 SP: 288C -> 1FC4
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0E8F -> 0D9E
+reg S0-S1 SS: 0E5F -> 0CD7
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 27BF
+word S0-S1 old-stack 2886: 72DC -> 1000
+word S0-S1 old-stack 2888: 72D2 -> 0E5F
+word S0-S1 old-stack 288A: 72D0 -> 28C8
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0E5F
+word S0-S1 block 000A: A55F -> 1000
+word S0-S1 block 000C: A55C -> 2000
+word S0-S1 block 000E: A55D -> 2000
+word S0-S1 block 1FC0: AABA -> 0A4D
+word S0-S1 block 1FC2: AABB -> 27BF
+word S0-S1 block 1FC4: AAB8 -> D0D7
+word S0-S1 block 1FC6: AAB9 -> D0D6
+word S0-S1 block 1FC8: AABE -> D0D5
+word S0-S1 block 1FCA: AABF -> D0D4
+word S0-S1 block 1FCC: AABC -> D0D3
+word S0-S1 block 1FCE: AABD -> D0D2
+word S0-S1 block 1FD0: AAB2 -> D0D1
+word S0-S1 block 1FD2: AAB3 -> D0D0
+word S0-S1 block 1FD4: AAB0 -> 2900
+word S0-S1 block 1FD6: AAB1 -> 0960
+word S0-S1 block 1FD8: AAB6 -> 27BF
+word S0-S1 block 1FDA: AAB7 -> A3A3
+word S0-S1 block 1FDC: AAB4 -> A2A2
+word S0-S1 block 1FDE: AAB5 -> A1A1
+word S0-S1 block 1FE0: AAAA -> C0DF
+word S0-S1 block 1FE2: AAAB -> C0DE
+word S0-S1 block 1FE4: AAA8 -> C0DD
+word S0-S1 block 1FE6: AAA9 -> C0DC
+word S0-S1 block 1FE8: AAAE -> C0DB
+word S0-S1 block 1FEA: AAAF -> C0DA
+word S0-S1 block 1FEC: AAAC -> C0D9
+word S0-S1 block 1FEE: AAAD -> C0D8
+word S0-S1 block 1FF0: AAA2 -> C0D7
+word S0-S1 block 1FF2: AAA3 -> C0D6
+word S0-S1 block 1FF4: AAA0 -> C0D5
+word S0-S1 block 1FF6: AAA1 -> C0D4
+word S0-S1 block 1FF8: AAA6 -> C0D3
+word S0-S1 block 1FFA: AAA7 -> C0D2
+word S0-S1 block 1FFC: AAA4 -> C0D1
+word S0-S1 block 1FFE: AAA5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 37
+BP-6..BP+10 before: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+BP-6..BP+10 between the calls: C0D2 C0D1 0000 B55A B55B B558 B559 B55E B55F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 2000 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0CD7 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0E5F
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 2000 -> 28C8
+reg S2-S3 SP: 1FC4 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0CD7 -> 0E5F
+word S2-S3 old-stack 2888: 0E5F -> 0AEE
+word S2-S3 old-stack 288A: 28C8 -> 27BF
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0E5F -> 0000
+word S2-S3 block 1FBE: AA85 -> 0E5F
+word S2-S3 block 1FC0: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0E5F
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0E8F -> 0D9E
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 27BF
+word S0-S3 old-stack 2886: 72DC -> 1000
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 27BF
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 1000
+word S0-S3 block 000C: A55C -> 2000
+word S0-S3 block 000E: A55D -> 2000
+word S0-S3 block 1FBE: AA85 -> 0E5F
+word S0-S3 block 1FC0: AABA -> 0AEE
+word S0-S3 block 1FC2: AABB -> 27BF
+word S0-S3 block 1FC4: AAB8 -> D0D7
+word S0-S3 block 1FC6: AAB9 -> D0D6
+word S0-S3 block 1FC8: AABE -> D0D5
+word S0-S3 block 1FCA: AABF -> D0D4
+word S0-S3 block 1FCC: AABC -> D0D3
+word S0-S3 block 1FCE: AABD -> D0D2
+word S0-S3 block 1FD0: AAB2 -> D0D1
+word S0-S3 block 1FD2: AAB3 -> D0D0
+word S0-S3 block 1FD4: AAB0 -> 2900
+word S0-S3 block 1FD6: AAB1 -> 0960
+word S0-S3 block 1FD8: AAB6 -> 27BF
+word S0-S3 block 1FDA: AAB7 -> A3A3
+word S0-S3 block 1FDC: AAB4 -> A2A2
+word S0-S3 block 1FDE: AAB5 -> A1A1
+word S0-S3 block 1FE0: AAAA -> C0DF
+word S0-S3 block 1FE2: AAAB -> C0DE
+word S0-S3 block 1FE4: AAA8 -> C0DD
+word S0-S3 block 1FE6: AAA9 -> C0DC
+word S0-S3 block 1FE8: AAAE -> C0DB
+word S0-S3 block 1FEA: AAAF -> C0DA
+word S0-S3 block 1FEC: AAAC -> C0D9
+word S0-S3 block 1FEE: AAAD -> C0D8
+word S0-S3 block 1FF0: AAA2 -> C0D7
+word S0-S3 block 1FF2: AAA3 -> C0D6
+word S0-S3 block 1FF4: AAA0 -> C0D5
+word S0-S3 block 1FF6: AAA1 -> C0D4
+word S0-S3 block 1FF8: AAA6 -> C0D3
+word S0-S3 block 1FFA: AAA7 -> C0D2
+word S0-S3 block 1FFC: AAA4 -> C0D1
+word S0-S3 block 1FFE: AAA5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 38
+SS:SP at the end as at the start: yes
+== try T5 BP outside, top equal to pointer: pointer 2200, top 2200, tick 224265
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 28C8, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=0000 BX=2200 CX=0000 DX=0CD7 SI=5555 DI=6666 BP=2200 SP=21C4 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=2200 SP=21C4 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S3: AX=AAA1 BX=0E5F CX=288A DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0246 CS=27BF DS=0E5F ES=0D9E SS=0E5F GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 2200
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0CD7
+reg S0-S1 BP: 28C8 -> 2200
+reg S0-S1 SP: 288C -> 21C4
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0E8F -> 0D9E
+reg S0-S1 SS: 0E5F -> 0CD7
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 27BF
+word S0-S1 old-stack 2886: 72DC -> 2200
+word S0-S1 old-stack 2888: 72D2 -> 0E5F
+word S0-S1 old-stack 288A: 72D0 -> 28C8
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0E5F
+word S0-S1 block 000A: A55F -> 2200
+word S0-S1 block 000C: A55C -> 2200
+word S0-S1 block 000E: A55D -> 2200
+word S0-S1 block 21C0: B5BA -> 0A4D
+word S0-S1 block 21C2: B5BB -> 27BF
+word S0-S1 block 21C4: B5B8 -> D0D7
+word S0-S1 block 21C6: B5B9 -> D0D6
+word S0-S1 block 21C8: B5BE -> D0D5
+word S0-S1 block 21CA: B5BF -> D0D4
+word S0-S1 block 21CC: B5BC -> D0D3
+word S0-S1 block 21CE: B5BD -> D0D2
+word S0-S1 block 21D0: B5B2 -> D0D1
+word S0-S1 block 21D2: B5B3 -> D0D0
+word S0-S1 block 21D4: B5B0 -> 2900
+word S0-S1 block 21D6: B5B1 -> 0960
+word S0-S1 block 21D8: B5B6 -> 27BF
+word S0-S1 block 21DA: B5B7 -> A3A3
+word S0-S1 block 21DC: B5B4 -> A2A2
+word S0-S1 block 21DE: B5B5 -> A1A1
+word S0-S1 block 21E0: B5AA -> C0DF
+word S0-S1 block 21E2: B5AB -> C0DE
+word S0-S1 block 21E4: B5A8 -> C0DD
+word S0-S1 block 21E6: B5A9 -> C0DC
+word S0-S1 block 21E8: B5AE -> C0DB
+word S0-S1 block 21EA: B5AF -> C0DA
+word S0-S1 block 21EC: B5AC -> C0D9
+word S0-S1 block 21EE: B5AD -> C0D8
+word S0-S1 block 21F0: B5A2 -> C0D7
+word S0-S1 block 21F2: B5A3 -> C0D6
+word S0-S1 block 21F4: B5A0 -> C0D5
+word S0-S1 block 21F6: B5A1 -> C0D4
+word S0-S1 block 21F8: B5A6 -> C0D3
+word S0-S1 block 21FA: B5A7 -> C0D2
+word S0-S1 block 21FC: B5A4 -> C0D1
+word S0-S1 block 21FE: B5A5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 37
+BP-6..BP+10 before: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+BP-6..BP+10 between the calls: C0D2 C0D1 0000 B45A B45B B458 B459 B45E B45F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 2200 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0CD7 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0E5F
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 2200 -> 28C8
+reg S2-S3 SP: 21C4 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0CD7 -> 0E5F
+word S2-S3 old-stack 2888: 0E5F -> 0AEE
+word S2-S3 old-stack 288A: 28C8 -> 27BF
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0E5F -> 0000
+word S2-S3 block 21BE: B585 -> 0E5F
+word S2-S3 block 21C0: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0E5F
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0E8F -> 0D9E
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 27BF
+word S0-S3 old-stack 2886: 72DC -> 2200
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 27BF
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 2200
+word S0-S3 block 000C: A55C -> 2200
+word S0-S3 block 000E: A55D -> 2200
+word S0-S3 block 21BE: B585 -> 0E5F
+word S0-S3 block 21C0: B5BA -> 0AEE
+word S0-S3 block 21C2: B5BB -> 27BF
+word S0-S3 block 21C4: B5B8 -> D0D7
+word S0-S3 block 21C6: B5B9 -> D0D6
+word S0-S3 block 21C8: B5BE -> D0D5
+word S0-S3 block 21CA: B5BF -> D0D4
+word S0-S3 block 21CC: B5BC -> D0D3
+word S0-S3 block 21CE: B5BD -> D0D2
+word S0-S3 block 21D0: B5B2 -> D0D1
+word S0-S3 block 21D2: B5B3 -> D0D0
+word S0-S3 block 21D4: B5B0 -> 2900
+word S0-S3 block 21D6: B5B1 -> 0960
+word S0-S3 block 21D8: B5B6 -> 27BF
+word S0-S3 block 21DA: B5B7 -> A3A3
+word S0-S3 block 21DC: B5B4 -> A2A2
+word S0-S3 block 21DE: B5B5 -> A1A1
+word S0-S3 block 21E0: B5AA -> C0DF
+word S0-S3 block 21E2: B5AB -> C0DE
+word S0-S3 block 21E4: B5A8 -> C0DD
+word S0-S3 block 21E6: B5A9 -> C0DC
+word S0-S3 block 21E8: B5AE -> C0DB
+word S0-S3 block 21EA: B5AF -> C0DA
+word S0-S3 block 21EC: B5AC -> C0D9
+word S0-S3 block 21EE: B5AD -> C0D8
+word S0-S3 block 21F0: B5A2 -> C0D7
+word S0-S3 block 21F2: B5A3 -> C0D6
+word S0-S3 block 21F4: B5A0 -> C0D5
+word S0-S3 block 21F6: B5A1 -> C0D4
+word S0-S3 block 21F8: B5A6 -> C0D3
+word S0-S3 block 21FA: B5A7 -> C0D2
+word S0-S3 block 21FC: B5A4 -> C0D1
+word S0-S3 block 21FE: B5A5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 38
+SS:SP at the end as at the start: yes
+== try T6 BP outside, top above pointer: pointer 1E00, top 3000, tick 224295
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 28C8, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=0000 BX=1E00 CX=0000 DX=0CD7 SI=5555 DI=6666 BP=1E00 SP=1DC4 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=1E00 SP=1DC4 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S3: AX=AAA1 BX=0E5F CX=288A DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0246 CS=27BF DS=0E5F ES=0D9E SS=0E5F GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 1E00
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0CD7
+reg S0-S1 BP: 28C8 -> 1E00
+reg S0-S1 SP: 288C -> 1DC4
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0E8F -> 0D9E
+reg S0-S1 SS: 0E5F -> 0CD7
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 27BF
+word S0-S1 old-stack 2886: 72DC -> 3000
+word S0-S1 old-stack 2888: 72D2 -> 0E5F
+word S0-S1 old-stack 288A: 72D0 -> 28C8
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0E5F
+word S0-S1 block 000A: A55F -> 3000
+word S0-S1 block 000C: A55C -> 1E00
+word S0-S1 block 000E: A55D -> 1E00
+word S0-S1 block 1DC0: ABBA -> 0A4D
+word S0-S1 block 1DC2: ABBB -> 27BF
+word S0-S1 block 1DC4: ABB8 -> D0D7
+word S0-S1 block 1DC6: ABB9 -> D0D6
+word S0-S1 block 1DC8: ABBE -> D0D5
+word S0-S1 block 1DCA: ABBF -> D0D4
+word S0-S1 block 1DCC: ABBC -> D0D3
+word S0-S1 block 1DCE: ABBD -> D0D2
+word S0-S1 block 1DD0: ABB2 -> D0D1
+word S0-S1 block 1DD2: ABB3 -> D0D0
+word S0-S1 block 1DD4: ABB0 -> 2900
+word S0-S1 block 1DD6: ABB1 -> 0960
+word S0-S1 block 1DD8: ABB6 -> 27BF
+word S0-S1 block 1DDA: ABB7 -> A3A3
+word S0-S1 block 1DDC: ABB4 -> A2A2
+word S0-S1 block 1DDE: ABB5 -> A1A1
+word S0-S1 block 1DE0: ABAA -> C0DF
+word S0-S1 block 1DE2: ABAB -> C0DE
+word S0-S1 block 1DE4: ABA8 -> C0DD
+word S0-S1 block 1DE6: ABA9 -> C0DC
+word S0-S1 block 1DE8: ABAE -> C0DB
+word S0-S1 block 1DEA: ABAF -> C0DA
+word S0-S1 block 1DEC: ABAC -> C0D9
+word S0-S1 block 1DEE: ABAD -> C0D8
+word S0-S1 block 1DF0: ABA2 -> C0D7
+word S0-S1 block 1DF2: ABA3 -> C0D6
+word S0-S1 block 1DF4: ABA0 -> C0D5
+word S0-S1 block 1DF6: ABA1 -> C0D4
+word S0-S1 block 1DF8: ABA6 -> C0D3
+word S0-S1 block 1DFA: ABA7 -> C0D2
+word S0-S1 block 1DFC: ABA4 -> C0D1
+word S0-S1 block 1DFE: ABA5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 37
+BP-6..BP+10 before: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+BP-6..BP+10 between the calls: C0D2 C0D1 0000 AA5A AA5B AA58 AA59 AA5E AA5F
+writes done: 0
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 1E00 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0CD7 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 0
+reg S2-S3 BX: 7272 -> 0E5F
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 1E00 -> 28C8
+reg S2-S3 SP: 1DC4 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0CD7 -> 0E5F
+word S2-S3 old-stack 2888: 0E5F -> 0AEE
+word S2-S3 old-stack 288A: 28C8 -> 27BF
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0E5F -> 0000
+word S2-S3 block 1DBE: AB85 -> 0E5F
+word S2-S3 block 1DC0: 0A4D -> 0AEE
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 4
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0E5F
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0E8F -> 0D9E
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 27BF
+word S0-S3 old-stack 2886: 72DC -> 3000
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 27BF
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 3000
+word S0-S3 block 000C: A55C -> 1E00
+word S0-S3 block 000E: A55D -> 1E00
+word S0-S3 block 1DBE: AB85 -> 0E5F
+word S0-S3 block 1DC0: ABBA -> 0AEE
+word S0-S3 block 1DC2: ABBB -> 27BF
+word S0-S3 block 1DC4: ABB8 -> D0D7
+word S0-S3 block 1DC6: ABB9 -> D0D6
+word S0-S3 block 1DC8: ABBE -> D0D5
+word S0-S3 block 1DCA: ABBF -> D0D4
+word S0-S3 block 1DCC: ABBC -> D0D3
+word S0-S3 block 1DCE: ABBD -> D0D2
+word S0-S3 block 1DD0: ABB2 -> D0D1
+word S0-S3 block 1DD2: ABB3 -> D0D0
+word S0-S3 block 1DD4: ABB0 -> 2900
+word S0-S3 block 1DD6: ABB1 -> 0960
+word S0-S3 block 1DD8: ABB6 -> 27BF
+word S0-S3 block 1DDA: ABB7 -> A3A3
+word S0-S3 block 1DDC: ABB4 -> A2A2
+word S0-S3 block 1DDE: ABB5 -> A1A1
+word S0-S3 block 1DE0: ABAA -> C0DF
+word S0-S3 block 1DE2: ABAB -> C0DE
+word S0-S3 block 1DE4: ABA8 -> C0DD
+word S0-S3 block 1DE6: ABA9 -> C0DC
+word S0-S3 block 1DE8: ABAE -> C0DB
+word S0-S3 block 1DEA: ABAF -> C0DA
+word S0-S3 block 1DEC: ABAC -> C0D9
+word S0-S3 block 1DEE: ABAD -> C0D8
+word S0-S3 block 1DF0: ABA2 -> C0D7
+word S0-S3 block 1DF2: ABA3 -> C0D6
+word S0-S3 block 1DF4: ABA0 -> C0D5
+word S0-S3 block 1DF6: ABA1 -> C0D4
+word S0-S3 block 1DF8: ABA6 -> C0D3
+word S0-S3 block 1DFA: ABA7 -> C0D2
+word S0-S3 block 1DFC: ABA4 -> C0D1
+word S0-S3 block 1DFE: ABA5 -> 0000
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 38
+SS:SP at the end as at the start: yes
+== try C4 control, BP outside a frame: pointer 2000, top 1000, tick 224320
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 28C8, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=28C8 SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=28C8 SP=288C FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+BP-6..BP+10 between the calls: C0D2 C0D1 C0D0 C0CF C0CE C0CD C0CC C0CB C0CA
+writes done: 0
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+changed S1-S2: registers 7, old-head 0, old-stack 0, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+changed S0-S3: registers 7, old-head 0, old-stack 0, block 0
+SS:SP at the end as at the start: yes
+== try C7 control, writes: pointer 2000, top 1000, tick 224345
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 27BF A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 D0D0 2900 0960 27BF A3A3 A2A2 A1A1
+writes done: 1
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+word S1-S2 old-stack 2888: 72D2 -> EEE2
+word S1-S2 old-stack 288A: 72D0 -> EEE1
+word S1-S2 old-stack 2898: D0D1 -> EEE3
+word S1-S2 old-stack 28A2: A3A3 -> EEE4
+changed S1-S2: registers 7, old-head 0, old-stack 4, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+word S0-S3 old-stack 2888: 72D2 -> EEE2
+word S0-S3 old-stack 288A: 72D0 -> EEE1
+word S0-S3 old-stack 2898: D0D1 -> EEE3
+word S0-S3 old-stack 28A2: A3A3 -> EEE4
+changed S0-S3: registers 7, old-head 0, old-stack 4, block 0
+SS:SP at the end as at the start: yes
+== try T8 writes while switched: pointer 2000, top 1000, tick 224365
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=0000 BX=2000 CX=0000 DX=0CD7 SI=5555 DI=6666 BP=2000 SP=1FF0 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=2000 SP=1FF0 FL=0202 CS=27BF DS=0E5F ES=0D9E SS=0CD7 GS=0000
+regs S3: AX=AAA1 BX=0E5F CX=288A DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0246 CS=27BF DS=0E5F ES=0D9E SS=0E5F GS=0000
+reg S0-S1 AX: 1111 -> 0000
+reg S0-S1 BX: 2222 -> 2000
+reg S0-S1 CX: 3333 -> 0000
+reg S0-S1 DX: 4444 -> 0CD7
+reg S0-S1 BP: 289C -> 2000
+reg S0-S1 SP: 288C -> 1FF0
+reg S0-S1 FL: 0247 -> 0202
+reg S0-S1 ES: 0E8F -> 0D9E
+reg S0-S1 SS: 0E5F -> 0CD7
+word S0-S1 old-stack 2882: 72D8 -> 0A4D
+word S0-S1 old-stack 2884: 72DE -> 27BF
+word S0-S1 old-stack 2886: 72DC -> 1000
+word S0-S1 old-stack 2888: 72D2 -> 0E5F
+word S0-S1 old-stack 288A: 72D0 -> 289C
+word S0-S1 block 0002: A55B -> 288A
+word S0-S1 block 0004: A558 -> 0E5F
+word S0-S1 block 000A: A55F -> 1000
+word S0-S1 block 000C: A55C -> 2000
+word S0-S1 block 000E: A55D -> 2000
+word S0-S1 block 1FEC: AAAC -> 0A4D
+word S0-S1 block 1FEE: AAAD -> 27BF
+word S0-S1 block 1FF0: AAA2 -> D0D7
+word S0-S1 block 1FF2: AAA3 -> D0D6
+word S0-S1 block 1FF4: AAA0 -> D0D5
+word S0-S1 block 1FF6: AAA1 -> D0D4
+word S0-S1 block 1FF8: AAA6 -> D0D3
+word S0-S1 block 1FFA: AAA7 -> D0D2
+word S0-S1 block 1FFC: AAA4 -> D0D1
+word S0-S1 block 1FFE: AAA5 -> 0000
+changed S0-S1: registers 9, old-head 0, old-stack 5, block 15
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 27BF A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 0000 B55A B55B B558 B559 B55E B55F
+writes done: 1
+reg S1-S2 AX: 0000 -> AAA1
+reg S1-S2 BX: 2000 -> 7272
+reg S1-S2 CX: 0000 -> 7373
+reg S1-S2 DX: 0CD7 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+word S1-S2 block 1FEC: 0A4D -> EEE2
+word S1-S2 block 1FEE: 27BF -> EEE1
+word S1-S2 block 1FFC: D0D1 -> EEE3
+word S1-S2 block 2006: B559 -> EEE4
+changed S1-S2: registers 6, old-head 0, old-stack 0, block 4
+reg S2-S3 BX: 7272 -> 0E5F
+reg S2-S3 CX: 7373 -> 288A
+reg S2-S3 BP: 2000 -> 289C
+reg S2-S3 SP: 1FF0 -> 288C
+reg S2-S3 FL: 0202 -> 0246
+reg S2-S3 SS: 0CD7 -> 0E5F
+word S2-S3 old-stack 2888: 0E5F -> 0AEE
+word S2-S3 old-stack 288A: 289C -> 27BF
+word S2-S3 block 0002: 288A -> 0000
+word S2-S3 block 0004: 0E5F -> 0000
+word S2-S3 block 1FEA: AAAF -> 0E5F
+word S2-S3 block 1FEC: EEE2 -> 0AEE
+word S2-S3 block 1FEE: EEE1 -> 27BF
+changed S2-S3: registers 6, old-head 0, old-stack 2, block 5
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 0E5F
+reg S0-S3 CX: 3333 -> 288A
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0246
+reg S0-S3 ES: 0E8F -> 0D9E
+word S0-S3 old-stack 2882: 72D8 -> 0A4D
+word S0-S3 old-stack 2884: 72DE -> 27BF
+word S0-S3 old-stack 2886: 72DC -> 1000
+word S0-S3 old-stack 2888: 72D2 -> 0AEE
+word S0-S3 old-stack 288A: 72D0 -> 27BF
+word S0-S3 block 0002: A55B -> 0000
+word S0-S3 block 0004: A558 -> 0000
+word S0-S3 block 000A: A55F -> 1000
+word S0-S3 block 000C: A55C -> 2000
+word S0-S3 block 000E: A55D -> 2000
+word S0-S3 block 1FEA: AAAF -> 0E5F
+word S0-S3 block 1FEC: AAAC -> 0AEE
+word S0-S3 block 1FEE: AAAD -> 27BF
+word S0-S3 block 1FF0: AAA2 -> D0D7
+word S0-S3 block 1FF2: AAA3 -> D0D6
+word S0-S3 block 1FF4: AAA0 -> D0D5
+word S0-S3 block 1FF6: AAA1 -> D0D4
+word S0-S3 block 1FF8: AAA6 -> D0D3
+word S0-S3 block 1FFA: AAA7 -> D0D2
+word S0-S3 block 1FFC: AAA4 -> EEE3
+word S0-S3 block 1FFE: AAA5 -> 0000
+word S0-S3 block 2006: B559 -> EEE4
+changed S0-S3: registers 8, old-head 0, old-stack 5, block 17
+SS:SP at the end as at the start: yes
+== try C8 control, writes: pointer 2000, top 1000, tick 224385
+status 0, old segment 0E5F, its 0Ah 09C6 and 0Eh 2930, block 0CD7
+case SP 288C, BP 289C, old-stack part 258C, 01D2 words
+regs S0: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S1: AX=1111 BX=2222 CX=3333 DX=4444 SI=5555 DI=6666 BP=289C SP=288C FL=0247 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S2: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+regs S3: AX=AAA1 BX=7272 CX=7373 DX=DDD2 SI=7575 DI=7676 BP=289C SP=288C FL=0202 CS=27BF DS=0E5F ES=0E8F SS=0E5F GS=0000
+changed S0-S1: registers 0, old-head 0, old-stack 0, block 0
+BP-6..BP+10 before: D0D2 D0D1 D0D0 2900 0960 27BF A3A3 A2A2 A1A1
+BP-6..BP+10 between the calls: D0D2 D0D1 D0D0 2900 0960 27BF A3A3 A2A2 A1A1
+writes done: 1
+reg S1-S2 AX: 1111 -> AAA1
+reg S1-S2 BX: 2222 -> 7272
+reg S1-S2 CX: 3333 -> 7373
+reg S1-S2 DX: 4444 -> DDD2
+reg S1-S2 SI: 5555 -> 7575
+reg S1-S2 DI: 6666 -> 7676
+reg S1-S2 FL: 0247 -> 0202
+word S1-S2 old-stack 2888: 72D2 -> EEE2
+word S1-S2 old-stack 288A: 72D0 -> EEE1
+word S1-S2 old-stack 2898: D0D1 -> EEE3
+word S1-S2 old-stack 28A2: A3A3 -> EEE4
+changed S1-S2: registers 7, old-head 0, old-stack 4, block 0
+changed S2-S3: registers 0, old-head 0, old-stack 0, block 0
+reg S0-S3 AX: 1111 -> AAA1
+reg S0-S3 BX: 2222 -> 7272
+reg S0-S3 CX: 3333 -> 7373
+reg S0-S3 DX: 4444 -> DDD2
+reg S0-S3 SI: 5555 -> 7575
+reg S0-S3 DI: 6666 -> 7676
+reg S0-S3 FL: 0247 -> 0202
+word S0-S3 old-stack 2888: 72D2 -> EEE2
+word S0-S3 old-stack 288A: 72D0 -> EEE1
+word S0-S3 old-stack 2898: D0D1 -> EEE3
+word S0-S3 old-stack 28A2: A3A3 -> EEE4
+changed S0-S3: registers 7, old-head 0, old-stack 4, block 0
+SS:SP at the end as at the start: yes
+== end, memory ready, 16 of 16 cases complete, 1117 lines before this one, 0 log failures

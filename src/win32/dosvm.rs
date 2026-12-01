@@ -196,6 +196,17 @@ pub struct State {
     running: Option<Session>,
 }
 
+#[cfg(test)]
+impl State {
+    /// A state in which a DOS program runs, with nothing to go back to.
+    pub fn test_running() -> State {
+        State {
+            pending: None,
+            running: Some(Session::default()),
+        }
+    }
+}
+
 /// Whether a DOS program a Windows program started is running: the
 /// Windows programs wait.
 pub fn running(win32: &super::Win32) -> bool {

@@ -1,0 +1,72 @@
+== start, tick 441777
+== 1 the system
+GetVersion C0000A04
+GetVersionExA 1, GetLastError 12345678: major 4, minor 10, build 040A08AE, platform 1, text " A "
+case done, 1 of 8
+== 2 LoadLibraryA(MSVFW32.DLL)
+handle 79630000, GetLastError 00000000
+case done, 2 of 8
+== 3 the DLL's file version
+the DLL's path: C:\WINDOWS\SYSTEM\MSVFW32.DLL
+GetFileVersionInfoSizeA 860, GetLastError 00000000
+signature FEEF04BD, file version 0004000A 000007CE, product version 0004000A 000007CE
+case done, 3 of 8
+== 4 controls that should be found
+ICClose by name: address 796323DB, GetLastError 12345678
+ordinal 22: address 796323DB, GetLastError 12345678
+same address: 1
+case done, 4 of 8
+== 5 controls that should not be found
+ordinal 999: address 00000000, GetLastError 0000007F
+NoFunctionHasThisName by name: address 00000000, GetLastError 0000007F
+case done, 5 of 8
+== 6 looking up ordinal 2 and its name
+ordinal 2: address 796310B4, GetLastError 12345678
+VideoForWindowsVersion by name: address 796310B4, GetLastError 12345678
+same address: 1
+case done, 6 of 8
+== 7 calling ordinal 2
+calling ordinal 2
+ordinal 2 returned 040307CE, ESP 0063FBCC before and 0063FBCC after
+case done, 7 of 8
+== 8 calling VideoForWindowsVersion by name
+calling VideoForWindowsVersion
+VideoForWindowsVersion returned 040307CE, ESP 0063FBCC before and 0063FBCC after
+case done, 8 of 8
+== end, 8 of 8 cases done, 0 log failures so far
+== start, tick 491620
+== 1 the system
+GetVersion C0000A04
+GetVersionExA 1, GetLastError 12345678: major 4, minor 10, build 040A08AE, platform 1, text " A "
+case done, 1 of 8
+== 2 LoadLibraryA(MSVFW32.DLL)
+handle 79630000, GetLastError 00000000
+case done, 2 of 8
+== 3 the DLL's file version
+the DLL's path: C:\WINDOWS\SYSTEM\MSVFW32.DLL
+GetFileVersionInfoSizeA 860, GetLastError 00000000
+signature FEEF04BD, file version 0004000A 000007CE, product version 0004000A 000007CE
+case done, 3 of 8
+== 4 controls that should be found
+ICClose by name: address 796323DB, GetLastError 12345678
+ordinal 22: address 796323DB, GetLastError 12345678
+same address: 1
+case done, 4 of 8
+== 5 controls that should not be found
+ordinal 999: address 00000000, GetLastError 0000007F
+NoFunctionHasThisName by name: address 00000000, GetLastError 0000007F
+case done, 5 of 8
+== 6 looking up ordinal 2 and its name
+ordinal 2: address 796310B4, GetLastError 12345678
+VideoForWindowsVersion by name: address 796310B4, GetLastError 12345678
+same address: 1
+case done, 6 of 8
+== 7 calling ordinal 2
+calling ordinal 2
+ordinal 2 returned 040307CE, ESP 0063FBCC before and 0063FBCC after
+case done, 7 of 8
+== 8 calling VideoForWindowsVersion by name
+calling VideoForWindowsVersion
+VideoForWindowsVersion returned 040307CE, ESP 0063FBCC before and 0063FBCC after
+case done, 8 of 8
+== end, 8 of 8 cases done, 0 log failures so far

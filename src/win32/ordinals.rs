@@ -27,9 +27,11 @@
 //! - Any other, a function Windows 98 doesn't have, goes after the last
 //!   of Windows' ordinals, where no program expects one of Windows'.
 //!
-//! The ordinals are the same under every `win32_version`. Programs import
-//! by ordinal only what has no name, and that is the same on Windows 95.
-//! The built-in DLLs Windows 98 SE doesn't have (GLIDE2X, GLIDE3X, D3D8,
+//! The ordinals are the same under every `win32_version`. Programs
+//! usually import by ordinal only what has no name, and that is the same
+//! on Windows 95. Some import a function that has one by its ordinal, as
+//! GeoSafari Animals does MSVFW32's VideoForWindowsVersion (#2523). The
+//! built-in DLLs Windows 98 SE doesn't have (GLIDE2X, GLIDE3X, D3D8,
 //! DINPUT8, DPNET, WING32) number their functions as the DLLs they stand
 //! for do.
 
@@ -75,6 +77,7 @@ static LISTS: &[(&str, &str)] = &[
     ("OLEPRO32.DLL", include_str!("ordinals/olepro32_dll.txt")),
     ("OPENGL32.DLL", include_str!("ordinals/opengl32_dll.txt")),
     ("QUARTZ.DLL", include_str!("ordinals/quartz_dll.txt")),
+    ("RICHED32.DLL", include_str!("ordinals/riched32_dll.txt")),
     ("RPCRT4.DLL", include_str!("ordinals/rpcrt4_dll.txt")),
     ("SHELL32.DLL", include_str!("ordinals/shell32_dll.txt")),
     ("TAPI32.DLL", include_str!("ordinals/tapi32_dll.txt")),

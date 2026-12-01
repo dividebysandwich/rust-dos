@@ -357,7 +357,7 @@ fn stage_states(mode: u32, t: &super::Texture) -> Vec<(u32, u32)> {
 /// The version of the W32 section whose waiting draws have the factor
 /// of their polygon offset apart from its units, and the units as an
 /// f32. An older one has their sum as the units, an i16.
-pub const OFFSET_SAVED: u16 = 123;
+pub const OFFSET_SAVED: u16 = 132;
 
 /// The units of a waiting draw's polygon offset, in steps, as
 /// `polygon_offset` gives them.
@@ -2733,8 +2733,8 @@ mod tests {
         saved.save(&mut all);
         // The factor is the last of what the draws' state saves, which
         // follows the context. The color mask and the planes are
-        // between the units and the factor. Version 122 has 2 bytes for
-        // the units in place of these 4, and not the factor's 4.
+        // between the units and the factor. An older version has 2 bytes
+        // for the units in place of these 4, and not the factor's 4.
         let end = length(&|w| saved.context.save(w)) + length(&|w| saved.applied.save(w));
         let factor = end - 4..end;
         let between = length(&|w| saved.applied.color_off.save(w))

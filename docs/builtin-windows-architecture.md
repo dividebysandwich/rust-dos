@@ -61,11 +61,14 @@ extended memory for the process's pages and tables, maps the built-in
 DLLs and the program where Windows 95 has them, and goes on in
 protected mode at level 3 at the program's entry point (`system.rs`).
 ExitProcess goes back to real mode and ends the DOS process with INT 21h
-AH=4Ch, so the shell or the program that started it goes on. An NE file
-starts as a Win16 task, or, if it is InstallShield's setup launcher, as
-the 32-bit engine it would have started (`launcher.rs`). Under a
-virtual-8086 monitor (EMM386, or a booted Windows' DOS box) the DOS stub
-runs.
+AH=4Ch, so the shell or the program that started it goes on. A Windows
+3.1 program (an NE file that the `crates/ne` parser can read and that
+isn't for OS/2) starts as a Win16 task, or, if it is InstallShield's
+setup launcher, as the 32-bit engine it would have started
+(`launcher.rs`). The DOS stub runs instead under a virtual-8086 monitor
+of the guest's own (EMM386, or a booted Windows' DOS box), in a DOS
+machine that a Windows program started (`dosvm.rs`), and when real-mode
+code that a Windows program called starts the program.
 
 The state is a `Bus` field, `win32`, kept in save states in a section of
 its own (`W32 `). The parts that need no CPU or bus are workspace crates
@@ -300,9 +303,16 @@ against that DLL's results in `undname_vc6.txt`).
   `C:\REGISTRY.REG`, a REGEDIT4 file. A program's first registry call
   reads the seed with the file's keys and values over it; changes are
   written back when a key is closed or flushed and when the last process
-  ends. Without a writable C: the registry lasts until then. A game's
-  profile brings its keys as a .reg file, which the same import puts in
-  (`[-key]` and `"name"=-` delete).
+  ends. Setting a value to what it holds is no change, except after a
+  failed save or the load of a save state, until the next save: the file
+  may have other data then. After a close's or a flush's save failed,
+  closing a key tries again only once a value is set, something else
+  changes or a save state is loaded; a flush and the end of the last
+  process always try. After an import or another change that is saved at
+  once failed to save while a process runs, the next close tries too.
+  Without a writable C: the registry lasts until the last process ends.
+  A game's profile brings its keys as a .reg file, which the same import
+  puts in (`[-key]` and `"name"=-` delete).
 - What a setup program leaves for the next boot runs at the start of a
   session, which is the built-in Windows' boot (`boot.rs`): first the
   `[rename]` section of `C:\WINDOWS\WININIT.INI`, whose `NUL=file` lines
@@ -364,11 +374,13 @@ against that DLL's results in `undname_vc6.txt`).
   the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a 3dfx card
   alone (`voodoo=true`, or a Banshee or Voodoo3 as the display adapter),
   `MSIMG32.DLL` from Windows 98 on, and a DLL that `win32_dlls_replace`
-  replaces with one of the folder's not at all. `MSVCRT20.DLL` and
-  `MSVCRT40.DLL` are files of another kind (`forwarders.rs`): no stubs,
-  only an export directory whose every entry forwards to `MSVCRT.DLL`'s
-  function of the same name. The loader loads them as DLL files and
-  follows the forwarders, so they are modules of their own names.
+  replaces with one of the folder's not at all. `CRTDLL.DLL`,
+  `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another kind
+  (`forwarders.rs`): no stubs, only an export directory whose every
+  entry forwards to `MSVCRT.DLL`'s function of the same name, but for
+  the few whose arguments the older runtime lays out otherwise. The
+  loader loads them as DLL files and follows the forwarders, so they are
+  modules of their own names.
 
   The files are writable, as Windows' own are, and show as
   FILE_ATTRIBUTE_ARCHIVE. A file of the same name on C: wins: a game
@@ -639,12 +651,28 @@ registry keys from the profile's `.reg` file.
 
 InstallShield's 16-bit `SETUP.EXE` (InstallShield 5, and InstallShield 3
 releases that ship the 32-bit engine) only unpacks its engine and starts
-it. An NE `SETUP.EXE` with `_INST32I.EX_` beside it is taken for that
-launcher (`launcher.rs`): the files of the archive (a list of PKWARE DCL
-members, read by the installshield crate's `EngineArchive`) go to
-`TEMP`, all but the 16-bit `BOOT16.EXE`, and the engine starts with the
-command line Windows 98 SE's launcher gives it, as a probe program read
-it from the running engine there:
+it. An NE program with `_INST32I.EX_` beside it is taken for that
+launcher (`launcher.rs`) when its module name is `ISSET_SE` and it holds
+the archive's name, as all the launchers checked for #2433 do, whatever
+their file is called. Any other Windows 3.1 program there, such as a
+publisher's own setup program, runs as a Win16 task. So does a launcher
+that a Windows 3.1 program starts (with WinExec, LoadModule or INT 21h
+AH=4Bh).
+
+An NE file that is for OS/2, or that the `crates/ne` parser can't read,
+is never taken for the launcher. It counts as a DOS program, so its DOS
+stub runs, in a DOS machine (`dosvm.rs`) when a Windows program starts
+it. A RunOnce command that names one doesn't start. A DOS program that
+runs in such a machine can't start a Windows program, and nor can
+real-mode code that a Windows program called: the launcher's stub runs
+there too, and nothing is unpacked.
+
+In place of a launcher that DOS, a Win32 program or a RunOnce command
+starts, the files of the archive (a list of PKWARE DCL members, read by
+the installshield crate's `EngineArchive`) go to `TEMP`, all but the
+16-bit `BOOT16.EXE`, and the engine starts with the command line Windows
+98 SE's launcher gives it, as a probe program read it from the running
+engine there:
 
 ```
 C:\WINDOWS\TEMP\_INS0432._MP -fD:\SETUP.INS  -z1 -cx -xC:\WINDOWS\TEMP\

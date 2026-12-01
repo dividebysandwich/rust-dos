@@ -77,6 +77,9 @@ pub(super) const NO_THREAD_CALLS: u32 = 0x20;
 /// (`guest_file`): the functions it imports that the built-in DLLs lack
 /// fail where it calls them, rather than ending the program.
 pub(super) const GUEST: u32 = 0x40;
+/// A DLL whose DLL_PROCESS_DETACH has started. It stays if a load takes
+/// it again meanwhile, and isn't attached again.
+pub(super) const DETACHED: u32 = 0x80;
 
 /// LoadLibraryExA's flags.
 pub(super) const DONT_RESOLVE_DLL_REFERENCES: u32 = 0x01;

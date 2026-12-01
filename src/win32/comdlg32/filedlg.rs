@@ -769,14 +769,19 @@ fn get_file_name_as(cpu: &mut Cpu, ofn: u32, save: bool, win16: bool) -> Option<
     o.run(cpu, 0, 0)
 }
 
-// The continuations: this file's, the Explorer-style dialog's and the
-// old dialog's.
+// The continuations: this file's, the Explorer-style dialog's, the
+// old dialog's and the Print dialog's, whose scripts run as this
+// module's.
 const T_END: u16 = 1;
 pub const EXPLORER_FIRST: u16 = 100;
 pub const OLD_FIRST: u16 = 200;
+pub const PRINT_FIRST: u16 = 300;
 
-/// The continuations of the file dialogs' scripts.
+/// The continuations of the common dialogs' scripts.
 pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
+    if id >= PRINT_FIRST {
+        return super::printdlg::then(cpu, id, c);
+    }
     if id >= OLD_FIRST {
         return super::old::then(cpu, id, c);
     }

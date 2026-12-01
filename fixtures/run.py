@@ -1,0 +1,1109 @@
+#!/usr/bin/env python3
+"""Play a scene's plan in rust-dos and save what it shows.
+
+    python fixtures/run.py PLAN --setup NAME --exe FILE --work DIR --name NAME
+                           [--arg KEY=PATH]... [--limit SECONDS]
+
+It starts the emulator FILE with --deterministic, plays PLAN from power-on
+and saves the pictures, answers and records in DIR/NAME. compare.py
+compares two such folders. docs/test-resources.md has the rules for plans
+and their files. It needs Python 3.11 and the xxhash package:
+
+    python -m pip install xxhash
+
+It only does deterministic runs. It doesn't do live runs (OpenGL's timing,
+cycles=max or auto) yet, and has no cache of save states yet: it neither
+loads nor saves a state.
+
+PLAN is a JSON file. Beside it are files.json and, for each setup,
+NAME.conf. It has:
+
+  "cycles"      the fixed --cycles, a number
+  "start_time"  the --start-time, such as "1999-06-01 12:00:00"
+  "drives"      {"C": {"arg": KEY, "how": HOW, "options": TEXT}}: the
+                drive's --arg, with HOW one of
+                  overlay    a folder, with -overlay to a folder of the run
+                  copy       a folder, which the run copies and writes to
+                  read-only  a folder, or an .iso or a CUE sheet (.cue)
+                             with "cdrom" in options
+                Optional "options": cdrom, and -label NAME. Disk images
+                and archives that a run could write to aren't supported.
+  "setups"      {NAME: {"window": "hidden" or "none", "toadforce_gl":
+                true or false, "renderer": [PATH, VALUE], "answers":
+                {REQUEST: [PATH, ...]}}}. "hidden" has
+                OpenGL without showing its window, and "none" takes SDL's
+                dummy video driver. "toadforce_gl" draws the ToadForce
+                with OpenGL in a deterministic run. The value at PATH in
+                /api/status ("video.toadforce.renderer") has to be VALUE
+                at every stop. "answers" are GET requests such as
+                "/api/status", made at every stop. All of each answer is
+                saved, and compare.py compares the values at the paths.
+                Each setup has its own, with the counters of its card:
+                a value that isn't there counts as a difference.
+                Optional "audio_peak": true saves the loudest sample of
+                the mixed sound (0 to 32768) at every stop: "audio.peak"
+                in the stop's first /api/status. Each /api/status sets
+                it back to 0, so it covers the time since the stop
+                before, or since the startup pause. 0 means silence,
+                and equal peaks don't show that the sound is the same.
+                In the "answers" it's always 0, because they come later
+                in the same pause. Leave monitor_effects off, as it is by
+                default: its sounds count too, and start at the host's
+                frames, so they could change a peak from run to run.
+  "stops"       the stops in order, each with one of
+                  "ms": N    emulated milliseconds since power-on
+                  "break": {"lin": ADDR, "code": HEX, "limit_ms": N,
+                            "host_s": N}
+                             run to the linear address ADDR, where the
+                             code bytes have to be HEX before the run
+                             there. It has to be reached by emulated
+                             time N ms and within host_s seconds.
+                and optionally
+                  "shot": NAME   save the picture as NAME.png
+                  "input": [...] send these events (the events of
+                             POST /api/input/batch) after the picture and
+                             the answers. The last stop has none. A plan
+                             presses Caps Lock and Num Lock each an even
+                             number of times, as plain key events, so
+                             that both are off at the end. It can't use
+                             "scancode" yet.
+
+"drives" are the drives the machine starts with. They aren't the
+"folders" in the rules for cached states: those are the ones a load of a
+state mounts, and only plain folder drives can be there.
+
+files.json lists the files that the scene depends on. A scene whose
+files differ from those of the program's other scenes, X.plan.json, has
+its own list, X.files.json, which the runner reads in place of
+files.json, and whose name its messages give. Both lists have this form:
+
+  {"args": {KEY: {PATH: XXH3-128 or null}},
+   "glide": {"GLIDE2X.OVL": XXH3-128 or null}}
+
+PATH is ASCII, and relative to the --arg folder, or "." for an --arg that
+is a file. For a CUE sheet, "." is the sheet, and each file it names is
+listed too, by that name. Those files are next to the sheet, and their
+names are ASCII, with no folders. A sheet with a line that the emulator
+could read differently is refused: each line that isn't blank starts with
+a usual word, such as FILE, TRACK, INDEX or REM, and a space or tab. An
+.iso that starts as a BlindWrite, Alcohol 120% or CloneCD image does is
+refused too. So is one of up to 64 KiB that could be a CUE sheet: its
+lines' first words, without their quotes, include FILE and TRACK. With an
+.iso or a CUE sheet, the run is refused if there is a subchannel file
+(.sub or .subcode) that the emulator would look for. In a drive's folder,
+the case of PATH doesn't matter, since the emulator's drives ignore it.
+If two names in a folder match one part of PATH, the run is refused. null
+means that there must be no such file. Other names that the emulator
+finds a file by, such as its 8.3 name, aren't checked. Each --arg that
+the plan uses has to be given and listed. The --args mt32roms, sc55roms
+and awe32rom can be given and listed too. They aren't drives, so a name
+in one that differs from PATH in case is refused. Without them, each is
+set to an empty folder.
+"glide" is for a Voodoo Graphics (GLIDE2X.OVL) or Voodoo2
+(GLIDE2X-VOODOO2.OVL): the overlay that the emulator takes from its own
+folder.
+
+The setup's configuration is UTF-8 without a byte order mark, and names
+no host path and no drives. It sets keyboard_layout (not auto), and its
+[autoexec] starts with CLS. The run uses a copy with the drives and these
+settings added before [autoexec]: save_history=false, capture_dir,
+mt32roms, sc55roms and awe32rom. The runner doesn't see whether CLS ran,
+so look at each scene's first picture. A value with a slash or a
+backslash counts as a path outside [autoexec], and MOUNT and IMGMOUNT are
+refused there. The runner doesn't find other host paths.
+
+A timed stop can be late: one instruction or one call of the emulator's
+own code can take more emulated time than is left. The emulator gives no
+limit, so the runner has its own: a stop more than 200 ms (LATE_MS) late
+makes the run incomplete. An early stop, or one for another reason,
+always does. Every stop's planned time, exact emulated time and
+instruction count are saved, and so is the time at which each input was
+sent and delivered. Input at a late stop is sent late, so a late stop can
+change a scene's own timing.
+
+At the startup pause the runner turns off Caps Lock and Num Lock, which
+the emulator takes from the host, and saves the emulated time. That pause
+isn't the start of emulated time: the emulator has already set up its
+hardware, which takes some. Whether code of the emulator read the locks
+before is unknown. Its window takes them again when it gets the focus and
+when the settings window closes, so don't touch a run's window. The
+runner reads them again at the end. It doesn't see a change that was
+undone in between.
+
+Every run works in DIR/run, so that the paths are the same in each run
+that shares DIR, and then renames that folder to DIR/NAME. Runs that are
+to be compared share DIR and run one after the other. DIR is outside any
+checkout. An incomplete run gets its name too. DIR/run stays if the folder
+can't be filled or the emulator can't be started (both exit with 20). It
+also stays if the runner is stopped, a saved file can't be hashed,
+result.json can't be written, or the rename fails. No later run changes,
+renames, reuses or deletes it, and none starts in DIR until its owner has
+dealt with it. A run only counts once DIR/NAME has finished.json. The
+records have host paths and the pictures are the program's: don't commit
+them.
+
+Pictures and answers are samples at the stops, and don't show everything
+that happened in between. An audio peak covers the time since the stop
+before, or, at the first stop, since the startup pause. Counters are
+saved as they are. Files that files.json doesn't list aren't hashed: the
+run compares only their names, sizes and times, which doesn't show that
+their contents are unchanged. The loaded SDL library is hashed on Windows
+and Linux, and is "unknown" on macOS.
+
+Every run sets RUST_DOS_VOODOO_THREADS=0, so the Voodoo cards' software
+renderer starts no workers and draws each job as it's submitted. With
+workers, a Banshee's or Voodoo3's triangle can read a texture that others
+are still drawing to, so a picture could depend on the host's threads
+(https://github.com/dividebysandwich/rust-dos/issues/2428). That comes
+from reading the code and hasn't been tested. Such a run can't catch a
+bug in how the workers share the drawing: a change to them needs tests of
+its own. It doesn't show that the rest of a run always repeats, and does
+nothing for OpenGL. result.json and manifest.json save what was set, but
+the emulator doesn't report its workers, so they don't confirm it.
+
+--limit is how long the emulator can take, its wait for the run lock
+included (3600 seconds unless given). Hashing and copying aren't limited.
+
+Exit codes:
+  0   complete: every stop and check passed
+  20  refused before the emulator started
+  21  incomplete: it started, and a stop or check failed, or finished.json
+      couldn't be written. Nothing in the run counts.
+Anything else is a failure of Python (1), of the run lock (3) and so on.
+"""
+
+import argparse
+import ctypes
+import http.client
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import time
+import traceback
+
+LATE_MS = 200  # Ours, not the emulator's: see the docstring.
+MS = 1_000_000
+LOCKS = 0x60  # Caps Lock and Num Lock in the byte at phys:417.
+NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+ROMS = ("mt32roms", "sc55roms", "awe32rom")
+GLIDE = {"voodoo1": "GLIDE2X.OVL", "voodoo2": "GLIDE2X-VOODOO2.OVL"}
+KEPT_ENV = ("RUST_DOS_RUN_LOCK_HELD", "RUST_DOS_RUN_LOCK_DIR")
+
+
+class Refused(Exception):
+    """The run can't start (exit code 20)."""
+
+
+class Incomplete(Exception):
+    """The run started and doesn't count (exit code 21)."""
+
+
+def need(ok, why, error=Refused):
+    if not ok:
+        raise error(why)
+
+
+def new_hash():
+    try:
+        import xxhash
+    except ImportError:
+        raise Refused("the xxhash package is missing: python -m pip install xxhash") from None
+    return xxhash.xxh3_128()
+
+
+def hash_file(path):
+    """The file's XXH3-128, read in parts, or None if there is no file."""
+    state = new_hash()
+    try:
+        with open(path, "rb") as file:
+            while part := file.read(1 << 20):
+                state.update(part)
+    except FileNotFoundError:
+        return None
+    return state.hexdigest()
+
+
+def write_json(path, value):
+    with open(path, "x", encoding="utf-8", newline="\n") as file:
+        json.dump(value, file, indent=1)
+        file.write("\n")
+
+
+def read_json(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise Refused(f"{path}: {error}") from None
+
+
+def is_text(value, pattern):
+    """Whether the value is a string that the whole pattern matches."""
+    return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+
+def is_number(value):
+    return type(value) is int and value > 0
+
+
+def fields(value, required, optional, where):
+    need(isinstance(value, dict), f"{where} isn't an object")
+    for key in required:
+        need(key in value, f"{where} has no {key!r}")
+    for key in value:
+        need(key in required or key in optional, f"{where} has an unknown {key!r}")
+
+
+def check_plan(plan, setup):
+    need(
+        not (isinstance(plan, dict) and "answers" in plan),
+        "the plan has answers: each setup has its own instead",
+    )
+    fields(plan, ("cycles", "start_time", "drives", "setups", "stops"), (), "the plan")
+    need(
+        is_number(plan["cycles"]),
+        "cycles isn't a fixed number: this runner doesn't do live runs (auto or max) yet",
+    )
+    need(
+        is_text(plan["start_time"], r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"),
+        "start_time isn't YYYY-MM-DD HH:MM:SS",
+    )
+    need(isinstance(plan["drives"], dict) and "C" in plan["drives"], "the plan has no drive C")
+    for letter, drive in plan["drives"].items():
+        need(is_text(letter, "[A-Y]"), f"drive {letter!r} isn't a letter from A to Y")
+        fields(drive, ("arg", "how"), ("options",), f"drive {letter}")
+        need(is_text(drive["arg"], NAME), f"drive {letter}'s arg isn't a name")
+        need(drive["arg"] not in ROMS, f"drive {letter}'s arg is a ROM's")
+        need(
+            drive["how"] in ("overlay", "copy", "read-only"),
+            f"drive {letter} isn't overlay, copy or read-only",
+        )
+        need(
+            is_text(drive.get("options", ""), r"(cdrom|(cdrom )?-label [A-Za-z0-9_]+)?"),
+            f"drive {letter}'s options aren't supported",
+        )
+    need(isinstance(plan["setups"], dict) and setup in plan["setups"], f"no setup {setup!r}")
+    for name, value in plan["setups"].items():
+        need(is_text(name, NAME), f"setup {name!r} isn't a name")
+        required = ("window", "toadforce_gl", "renderer", "answers")
+        fields(value, required, ("audio_peak",), f"setup {name}")
+        peak = value.get("audio_peak", False)
+        need(type(peak) is bool, f"setup {name}'s audio_peak isn't a bool")
+        need(value["window"] in ("hidden", "none"), f"setup {name}'s window isn't hidden or none")
+        need(type(value["toadforce_gl"]) is bool, f"setup {name}'s toadforce_gl isn't a bool")
+        renderer = value["renderer"]
+        need(
+            isinstance(renderer, list) and len(renderer) == 2 and isinstance(renderer[0], str),
+            f"setup {name}'s renderer isn't [PATH, VALUE]",
+        )
+        need(isinstance(value["answers"], dict), f"setup {name}'s answers isn't an object")
+        for request, paths in value["answers"].items():
+            need(is_text(request, r"/api/[a-z0-9_/?=&]+"), f"{request!r} isn't a request")
+            need(
+                isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths),
+                f"{request} has no paths to compare",
+            )
+    need(isinstance(plan["stops"], list) and plan["stops"], "the plan has no stops")
+    last, shots, toggles = 0, set(), {"capslock": 0, "numlock": 0}
+    for stop in plan["stops"]:
+        fields(stop, (), ("ms", "break", "shot", "input"), "a stop")
+        need(("ms" in stop) != ("break" in stop), "a stop needs either ms or break")
+        if "break" in stop:
+            spot = stop["break"]
+            fields(spot, ("lin", "code", "limit_ms", "host_s"), (), "a break")
+            need(is_text(spot["lin"], "[0-9A-F]{8}"), "lin isn't 8 upper case hex digits")
+            need(is_text(spot["code"], "([0-9A-F]{2})+"), "code isn't upper case hex")
+            need(is_number(spot["host_s"]), "host_s isn't a number above 0")
+        at = stop["break"]["limit_ms"] if "break" in stop else stop["ms"]
+        need(is_number(at) and at > last, f"stop {at!r} isn't a number after {last}")
+        last = at
+        if "shot" in stop:
+            need(
+                is_text(stop["shot"], NAME) and stop["shot"] not in shots,
+                f"shot {stop['shot']!r} isn't a new name",
+            )
+            shots.add(stop["shot"])
+        need(
+            "input" not in stop or (isinstance(stop["input"], list) and stop["input"]),
+            "input isn't a list of events",
+        )
+        for event in stop.get("input", ()):
+            key = event.get("key") if isinstance(event, dict) else None
+            if isinstance(key, str) and key.lower() in toggles:
+                # Each press toggles the lock once. The end of the run
+                # checks that both are off, so a plan presses each an
+                # even number of times, and only as a whole press.
+                need(
+                    event.get("action", "press") == "press" and not event.get("mods"),
+                    "a plan presses Caps Lock or Num Lock only as a plain key event",
+                )
+                toggles[key.lower()] += 1
+            need(
+                not isinstance(event, dict) or "scancode" not in event,
+                "a plan can't use scancode yet",
+            )
+    need("input" not in plan["stops"][-1], "the last stop has input")
+    for key, count in toggles.items():
+        name = {"capslock": "Caps Lock", "numlock": "Num Lock"}[key]
+        need(count % 2 == 0, f"the plan presses {name} an odd number of times")
+
+
+def section_name(line):
+    """The section that the line starts, or None (src/config/parse.rs)."""
+    line = line.strip()
+    return line[1:-1].strip().lower() if line[:1] == "[" and line[-1:] == "]" else None
+
+
+def check_config(text):
+    """Refuse a configuration that isn't as the docstring has it."""
+    need(not text.startswith(chr(0xFEFF)), "the configuration has a byte order mark")
+    section, layout, first = "", None, None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line[0] in "#;":
+            continue
+        if section_name(line) is not None:
+            section = section_name(line)
+            need(section != "drives", "the configuration has [drives]")
+            continue
+        if section == "autoexec":
+            command = line.lstrip("@").split(None, 1)[0].upper() if line.strip("@ ") else ""
+            first = first or line.lstrip("@").strip().upper()
+            need(command not in ("MOUNT", "IMGMOUNT"), f"[autoexec] has {command}")
+            continue
+        key, _, value = (part.strip() for part in line.partition("="))
+        key = key.lower()
+        need(
+            key not in ("save_history", "capture_dir", *ROMS), f"the runner sets {key} by itself"
+        )
+        need(not re.search(r"[\\/~]", value), f"{key} looks like a host path")
+        if section == "emulator" and key == "keyboard_layout":
+            layout = value.lower()
+    need(layout and layout != "auto", "keyboard_layout isn't set, or is auto")
+    need(first == "CLS", "[autoexec] doesn't start with CLS")
+
+
+def in_any_case(folder, name, where):
+    """The path in the folder with this name in any case, or None. The
+    emulator's drives ignore the case, and take the first match for each
+    part (walk_host in src/disk/paths.rs), so two of one are refused."""
+    path = folder
+    for part in pathlib.PurePosixPath(name).parts:
+        entries = path.iterdir() if path.is_dir() else ()
+        # PATH is ASCII, but lower() makes a "k" of U+212A (the Kelvin sign).
+        ascii_only = (entry for entry in entries if entry.name.isascii())
+        found = [entry for entry in ascii_only if entry.name.lower() == part.lower()]
+        need(len(found) < 2, f"{where}: {part} is there more than once, in other cases")
+        if not found:
+            return None
+        path = found[0]
+    return path
+
+
+def is_cue(path):
+    return path.suffix.lower() == ".cue" and path.is_file()
+
+
+CUE_WORDS = (
+    "CATALOG|FILE|FLAGS|INDEX|ISRC|PERFORMER|POSTGAP|PREGAP|REM|SONGWRITER|TITLE|TRACK"
+)
+
+
+def cue_files(sheet):
+    """The files that the CUE sheet names, as {name in lower case: path}.
+    The emulator reads more kinds of sheet (sheet and find_file in
+    src/cdrom/image.rs, parse_cue in src/cdrom/cue.rs). Its words can have
+    quotes anywhere, and what a file starts with can make it another kind
+    of image, with other files. So each line that isn't blank has to start
+    with a known word and a space or tab, and any other line is refused.
+    CDTEXTFILE isn't known, since it names a file that isn't checked."""
+    text = sheet.read_bytes().decode("utf-8", errors="replace").removeprefix("\ufeff")
+    found = {}
+    for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+        where = f"{sheet.name}, line {number}"
+        control = re.search(r"[\x00-\x08\x0a-\x1f\x7f]", line)
+        need(not control, f"{where}: {line!r} has a control character")
+        if not line.strip(" \t"):
+            continue
+        if re.match(r'[\s"]*FILE', line, re.IGNORECASE):
+            form = r'[ \t]*FILE[ \t]+(?:"([^"]+)"|([^\s"]+))[ \t]+[A-Z0-9]+[ \t]*'
+            match = re.fullmatch(form, line, re.IGNORECASE | re.ASCII)
+            need(match, f"{where}: {line.strip()!r} isn't a FILE line in the usual form")
+        else:
+            known = re.match(rf"[ \t]*(?:{CUE_WORDS})[ \t]", line, re.IGNORECASE | re.ASCII)
+            need(known, f"{where}: {line!r} doesn't start with a known word and a space or tab")
+            need(line.count('"') % 2 == 0, f"{where}: {line!r} has a quote that isn't closed")
+            continue
+        name = match[1] or match[2]
+        # Windows drops the dots and spaces at the end of a name.
+        plain = name.isascii() and name.isprintable() and not re.search(r"[\\/:]", name)
+        plain = plain and name == name.strip(" ").rstrip(".")
+        need(plain, f"{where}: {name!r} isn't a plain ASCII name")
+        path = in_any_case(sheet.parent, name, sheet.name)
+        need(path and path.is_file(), f"{where}: {name} is missing")
+        found[name.lower()] = path
+    need(found, f"{sheet.name} names no files")
+    no_subchannel_files(sheet, found)
+    return found
+
+
+def no_subchannel_files(image, names=()):
+    """Refuse the files that sub_file_paths (src/cdrom/image.rs) looks for
+    next to the image, by its name and these names: in any case, and as
+    the host finds them, which can match more than lower()."""
+    # On any host, it takes only what follows a name's last backslash.
+    # Its file_stem takes off the last part even in "..bin", unlike stem.
+    files = [name.rpartition("\\")[2] for name in (image.name, *names)]
+    stems = {name.rpartition(".")[0] or name for name in files}
+    subs = [f"{stem}.{extension}" for stem in stems for extension in ("sub", "subcode")]
+    lower = {name.lower() for name in subs}
+    there = {path.name for path in image.parent.iterdir() if path.name.lower() in lower}
+    there.update(name for name in subs if (image.parent / name).exists())
+    need(not there, f"{image.name}: subchannel files aren't supported: {sorted(there)}")
+
+
+def check_iso(image):
+    """Refuse an .iso that the emulator could open other files for. What
+    it starts with can make it a BlindWrite, Alcohol 120% or CloneCD image
+    (is_b6t, is_mds and sheet in src/cdrom/image.rs). The emulator looks
+    for CloneCD only in files of up to 64 KiB. It also takes a file that
+    small for a CUE sheet if parse_cue does, which needs a line whose
+    first word is FILE and one whose first word is TRACK. A file that
+    small with both is refused, whether or not the rest is a sheet."""
+    most = 64 * 1024
+    with open(image, "rb") as file:
+        start = file.read(most + 1)
+    text = start.decode("utf-8", errors="replace").lstrip(chr(0xFEFF)).lstrip()
+    other = start.startswith((b"BWT5 STREAM SIGN", b"MEDIA DESCRIPTOR"))
+    other = other or text[:9].lower() == "[clonecd]"
+    if len(start) <= most:
+        # A word can have quotes anywhere. Python has more white space
+        # than the emulator, and upper() makes A to Z of more letters, so
+        # this can find words that the emulator doesn't, but misses none.
+        lines = (line.replace('"', "").split(None, 1) for line in text.split("\n"))
+        other = other or {"FILE", "TRACK"} <= {words[0].upper() for words in lines if words}
+    need(not other, f"{image.name}: the emulator could read it as another kind of image")
+    no_subchannel_files(image)
+
+
+def check_files(files, args, where="files.json"):
+    """Check the files that `where` lists, and return {"KEY:PATH": hash or
+    None}."""
+    fields(files, ("args",), ("glide",), where)
+    need(isinstance(files["args"], dict), f"args in {where} isn't an object")
+    groups = {**files["args"], "glide": files.get("glide", {})}
+    for group, names in groups.items():
+        need(isinstance(names, dict), f"{group} in {where} isn't an object")
+        for name, value in names.items():
+            good = value is None or is_text(value, "[0-9a-f]{32}")
+            need(good, f"{group}:{name} isn't an XXH3-128 or null")
+    for key in args:
+        need(files["args"].get(key), f"{where} lists no files of --arg {key}")
+    for key in files["args"]:
+        need(key in args, f"--arg {key}=PATH is missing")
+    for name in files.get("glide", {}):
+        need(name in GLIDE.values(), f"{name!r} isn't a Glide overlay")
+    found = {}
+    for key, names in files["args"].items():
+        tracks = cue_files(args[key]) if is_cue(args[key]) else {}
+        if args[key].suffix.lower() == ".iso" and args[key].is_file():
+            check_iso(args[key])
+        if tracks:
+            listed = sorted(name.lower() for name in names)
+            why = f"{where} has to list {key}'s CUE sheet and the files it names, and no others"
+            need(listed == sorted([".", *tracks]), why)
+        for name, expected in names.items():
+            need(name.isascii(), f"{key}:{name!r} isn't ASCII")
+            if tracks and name != ".":
+                got = hash_file(tracks[name.lower()])
+                need(got == expected, f"{key}:{name} is {got}, not {expected}")
+                found[f"{key}:{name}"] = got
+                continue
+            parts = pathlib.PurePosixPath(name)
+            need(
+                not (parts.is_absolute() or ".." in parts.parts or re.search(r"[\\:]", name)),
+                f"{name!r} isn't a path in --arg {key}",
+            )
+            need(name == "." or args[key].is_dir(), f"--arg {key} isn't a folder")
+            path = args[key] if name == "." else in_any_case(args[key], name, f"{key}:{name}")
+            if path and key in ROMS:
+                # Each kind of ROM is found on the host in its own way.
+                same = path.relative_to(args[key]).as_posix() == parts.as_posix()
+                need(same, f"{key}:{name} is there in another case")
+            got = hash_file(path) if path else None
+            need(got == expected, f"{key}:{name} is {got}, not {expected}")
+            found[f"{key}:{name}"] = got
+    return found
+
+
+def listing(args):
+    """The name, size and time of every file in the --args, unhashed."""
+    out = {}
+    for key, path in args.items():
+        paths = sorted(p for p in path.rglob("*") if p.is_file()) if path.is_dir() else [path]
+        for file in paths:
+            stat = file.stat()
+            name = file.relative_to(path).as_posix()
+            out[f"{key}:{name}"] = [stat.st_size, stat.st_mtime_ns]
+        for name, file in cue_files(path).items() if is_cue(path) else ():
+            stat = file.stat()
+            out[f"{key}:{name}"] = [stat.st_size, stat.st_mtime_ns]
+    return out
+
+
+def quoted(path):
+    need('"' not in str(path) and "\n" not in str(path), f"{path} has a quote in it")
+    return f'"{path}"'
+
+
+def drive_lines(drives, args, run):
+    """The [drives] lines, and the folders to copy first."""
+    lines, copies = [], []
+    for letter, drive in sorted(drives.items()):
+        source, options = args[drive["arg"]], drive.get("options", "")
+        cdrom = options.startswith("cdrom")
+        if drive["how"] == "read-only" and source.is_file():
+            need(
+                cdrom and source.suffix.lower() in (".iso", ".cue"),
+                f"drive {letter}: only a folder, or an .iso or .cue with cdrom, is supported",
+            )
+            line = quoted(source)
+        else:
+            need(source.is_dir(), f"drive {letter}: {source.name} isn't a folder")
+            if drive["how"] == "overlay":
+                line = f"{quoted(source)} -overlay {quoted(run / f'overlay-{letter}')}"
+            elif drive["how"] == "copy":
+                copies.append((source, run / f"copy-{letter}"))
+                line = quoted(run / f"copy-{letter}")
+            else:
+                line = quoted(source) + ("" if cdrom else " -ro")
+        lines.append(f"{letter}={line} {options}".rstrip())
+    return lines, copies
+
+
+def write_config(text, lines, args, run):
+    """The run's configuration: what the runner sets, before [autoexec]."""
+    added = ["[drives]", *lines, "[shell]", "save_history=false", "[emulator]"]
+    added += [f"capture_dir={quoted(run / 'capture')}", "[sound]"]
+    added += [f"{rom}={quoted(args.get(rom, run / 'no-roms'))}" for rom in ROMS]
+    out, done = [], False
+    for line in text.splitlines():
+        if not done and section_name(line) == "autoexec":
+            out += added
+            done = True
+        out.append(line)
+    with open(run / "run.conf", "x", encoding="utf-8", newline="\n") as file:
+        file.write("\n".join(out) + "\n")
+
+
+def emulator_folder(exe):
+    """The emulator's own folder (crates/hostdirs/src/lib.rs)."""
+    if (exe.parent / "rust-dos.conf").is_file():
+        return exe.parent
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA")
+    elif sys.platform == "darwin":
+        base = pathlib.Path.home() / "Library/Application Support"
+    else:
+        # The emulator's `dirs` crate doesn't take a relative one.
+        base = os.environ.get("XDG_CONFIG_HOME", "")
+        base = base if os.path.isabs(base) else pathlib.Path.home() / ".config"
+    return pathlib.Path(base) / "rust-dos" if base else None
+
+
+def loaded_sdl(pid):
+    """The paths of the SDL libraries the process has loaded, or None if
+    they can't be listed here."""
+    if sys.platform.startswith("linux"):
+        maps = pathlib.Path(f"/proc/{pid}/maps").read_text().splitlines()
+        paths = {line.split(None, 5)[5] for line in maps if len(line.split(None, 5)) == 6}
+    elif sys.platform == "win32":
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        for name in ("K32EnumProcessModules", "K32GetModuleFileNameExW", "CloseHandle"):
+            getattr(kernel, name).argtypes = None
+        process = ctypes.c_void_p(kernel.OpenProcess(0x0410, False, pid))
+        if not process:
+            return None
+        modules, used = (ctypes.c_void_p * 1024)(), ctypes.c_ulong()
+        listed = kernel.K32EnumProcessModules(
+            process, modules, ctypes.sizeof(modules), ctypes.byref(used)
+        )
+        paths, buffer = set(), ctypes.create_unicode_buffer(32768)
+        for module in modules[: used.value // ctypes.sizeof(ctypes.c_void_p)] if listed else ():
+            if kernel.K32GetModuleFileNameExW(process, ctypes.c_void_p(module), buffer, 32768):
+                paths.add(buffer.value)
+        kernel.CloseHandle(process)
+    else:
+        return None
+    sdl = sorted(p for p in paths if re.match(r"(lib)?SDL3", os.path.basename(p), re.I))
+    return sdl or None
+
+
+def at_path(value, path):
+    for key in path.split("."):
+        need(isinstance(value, dict) and key in value, f"there is no {path}", Incomplete)
+        value = value[key]
+    return value
+
+
+class Server:
+    """The debug server of the emulator that this run started."""
+
+    def __init__(self, child, address, deadline):
+        self.child, self.address, self.deadline = child, address, deadline
+
+    def left(self, most=60.0):
+        need(self.child.poll() is None, "the emulator ended by itself", Incomplete)
+        left = self.deadline - time.monotonic()
+        need(left > 0, "the run took longer than --limit", Incomplete)
+        return min(left, most)
+
+    def ask(self, method, path, body=None, kind="application/json", late=False):
+        """A reply of the expected type. With `late`, None for a 504."""
+        data = None if body is None else json.dumps(body)
+        # The extra second lets left() say that --limit has passed.
+        link = http.client.HTTPConnection(self.address, timeout=self.left() + 1)
+        try:
+            link.request(method, path, data, {"Content-Type": "application/json"})
+            reply = link.getresponse()
+            content = reply.read()
+        except (OSError, http.client.HTTPException) as error:
+            self.left()
+            raise Incomplete(f"{method} {path}: {error!r}") from None
+        finally:
+            link.close()
+        if late and reply.status == 504:
+            return None
+        got = reply.headers.get_content_type()
+        need(
+            reply.status == 200 and got == kind,
+            f"{method} {path}: {reply.status} {got}: {content[:300]!r}",
+            Incomplete,
+        )
+        if kind != "application/json":
+            return content
+        try:
+            return json.loads(content)
+        except ValueError:
+            raise Incomplete(f"{method} {path}: the reply isn't JSON") from None
+
+    def wait(self, query, until=None):
+        """The stop that the query waits for."""
+        while True:
+            if until is not None:
+                need(time.monotonic() < until, "the breakpoint took longer than host_s", Incomplete)
+            stop = self.ask("GET", f"/api/control/wait?{query}timeout_ms=2000", late=True)
+            if stop is not None:
+                return stop
+
+    def now(self):
+        """The paused machine's status, its emulated ns and its count."""
+        status = self.ask("GET", "/api/status")
+        need(status.get("paused") is True, "the machine isn't paused", Incomplete)
+        need(status.get("deterministic"), "the run isn't deterministic", Incomplete)
+        ns, icount = at_path(status, "activity.emulated_ns"), at_path(status, "icount")
+        need(type(ns) is int and type(icount) is int, "the status has no time", Incomplete)
+        return status, ns, icount
+
+    def locks(self):
+        reply = self.ask("GET", "/api/memory?addr=phys:417&len=1&format=json")
+        need(
+            isinstance(reply.get("hex"), str) and re.fullmatch("[0-9A-F]{2}", reply["hex"]),
+            "the lock byte can't be read",
+            Incomplete,
+        )
+        return int(reply["hex"], 16)
+
+
+def clear_locks(server):
+    """Turn the locks off at the startup pause, and say when."""
+    _, before, _ = server.now()
+    byte = server.locks()
+    body = {"addr": "phys:417", "hex": f"{byte & ~LOCKS:02X}", "expect": f"{byte:02X}"}
+    server.ask("PUT", "/api/memory", body)
+    need(not server.locks() & LOCKS, "the locks are still on", Incomplete)
+    _, after, _ = server.now()
+    need(before == after, "emulated time passed at the startup pause", Incomplete)
+    return after
+
+
+def check_glide(status, files, folder, where="files.json"):
+    """The Glide overlay that the card would use, checked."""
+    card = at_path(status, "video.voodoo")
+    name = GLIDE.get(card["model"]) if card else None
+    if name is None:
+        return None
+    need(name in files.get("glide", {}), f"{where} has no glide {name}", Incomplete)
+    need(folder is not None, "the emulator's own folder is unknown", Incomplete)
+    got, expected = hash_file(folder / name), files["glide"][name]
+    need(got == expected, f"{name} is {got}, not {expected}", Incomplete)
+    return {name: got}
+
+
+def stop_at_time(server, ms, now_ns):
+    need(now_ns < ms * MS, f"stop {ms} had already passed at {now_ns} ns", Incomplete)
+    op = at_path(server.ask("POST", "/api/control/resume", {"until_ms": ms}), "op")
+    reason = server.wait(f"op={op}&").get("reason")
+    need(reason == "time", f"stop {ms}: the machine stopped for {reason!r}", Incomplete)
+    status, ns, icount = server.now()
+    need(ns >= ms * MS, f"stop {ms} was early: {ns} ns", Incomplete)
+    need(ns <= (ms + LATE_MS) * MS, f"stop {ms} was over {LATE_MS} ms late: {ns} ns", Incomplete)
+    return status, ns, icount
+
+
+def stop_at_code(server, spot, now_ns):
+    need(now_ns < spot["limit_ms"] * MS, "the breakpoint's limit has passed", Incomplete)
+    until = time.monotonic() + spot["host_s"]
+    addr = f"lin:{spot['lin']}"
+    size = len(spot["code"]) // 2
+    code = server.ask("GET", f"/api/memory?addr={addr}&len={size}&format=json").get("hex")
+    need(
+        isinstance(code, str) and code.replace(" ", "") == spot["code"],
+        f"the code at {addr} is {code}",
+        Incomplete,
+    )
+    before = server.ask("GET", "/api/breakpoints").get("breakpoints")
+    need(before == [], "there is another breakpoint", Incomplete)
+    server.ask("POST", "/api/breakpoints", {"addr": addr, "once": True})
+    reply = server.ask("POST", "/api/control/resume", {"until_ms": spot["limit_ms"]})
+    stop = server.wait(f"op={at_path(reply, 'op')}&", until)
+    if stop.get("reason") == "time":
+        server.ask("DELETE", f"/api/breakpoints?addr={addr}")
+    left = server.ask("GET", "/api/breakpoints").get("breakpoints")
+    reason = stop.get("reason")
+    need(reason == "breakpoint", f"{addr}: the machine stopped for {reason!r}", Incomplete)
+    need(left == [], "the breakpoint is still there after its hit", Incomplete)
+    registers = at_path(stop, "registers")
+    base = int(at_path(registers, "system.segments.cs.base"), 16)
+    at = (base + int(at_path(registers, "eip"), 16)) & 0xFFFF_FFFF
+    need(at == int(spot["lin"], 16), f"the machine stopped at {at:08X}, not {addr}", Incomplete)
+    return server.now()
+
+
+def check_inputs(server, inputs, last):
+    """Save when the inputs were delivered. All are by the last stop."""
+    for entry in inputs:
+        if entry["delivered_ns"] is None:
+            op = server.ask("GET", f"/api/ops/{entry['op']}")
+            if op.get("state") == "done":
+                need(
+                    at_path(op, "end.type") == "input_delivered",
+                    "the input's end isn't its delivery",
+                    Incomplete,
+                )
+                entry["delivered_ns"] = at_path(op, "end.emu_ns")
+        need(
+            entry["delivered_ns"] is not None or not last,
+            f"the input of stop {entry['stop']} wasn't delivered",
+            Incomplete,
+        )
+
+
+def play(server, plan, setup, files, folder, run, result, where="files.json"):
+    """Play the plan's stops, and save each in `result`."""
+    start = server.wait("")
+    need(start.get("reason") == "startup", "there was no startup pause", Incomplete)
+    status, ns, _ = server.now()
+    result["deterministic"] = True
+    result["same"]["locks_cleared_ns"] = clear_locks(server)
+    result["same"]["glide"] = check_glide(status, files, folder, where)
+    path, value = plan["setups"][setup]["renderer"]
+    for number, stop in enumerate(plan["stops"]):
+        last = number == len(plan["stops"]) - 1
+        if "break" in stop:
+            status, ns, icount = stop_at_code(server, stop["break"], ns)
+        else:
+            status, ns, icount = stop_at_time(server, stop["ms"], ns)
+        got = at_path(status, path)
+        need(got == value, f"stop {number}: {path} is {got!r}, not {value!r}", Incomplete)
+        saved = {"planned_ms": stop.get("ms"), "ns": ns, "icount": icount}
+        if plan["setups"][setup].get("audio_peak"):
+            # From the stop's first status: asking again would give 0.
+            peak = saved["audio_peak"] = at_path(status, "audio.peak")
+            good = type(peak) is int and 0 <= peak <= 32768
+            need(good, f"stop {number}: audio.peak is {peak!r}", Incomplete)
+        if "shot" in stop:
+            picture = server.ask("GET", "/api/screenshot", kind="image/png")
+            saved["shot"] = f"{stop['shot']}.png"
+            with open(run / saved["shot"], "xb") as file:
+                file.write(picture)
+        answers = {request: server.ask("GET", request) for request in result["answers"]}
+        saved["answers"] = f"answers-{number:03}.json"
+        write_json(run / saved["answers"], answers)
+        check_inputs(server, result["inputs"], last)
+        if "input" in stop:
+            body = {"events": stop["input"]}
+            reply = server.ask("POST", "/api/input/batch?wait=false", body)
+            need(reply.get("held") is True, f"stop {number}: the input wasn't held", Incomplete)
+            result["inputs"].append(
+                {"stop": number, "op": at_path(reply, "op"), "sent_ns": ns, "delivered_ns": None}
+            )
+        result["stops"].append(saved)
+    need(not server.locks() & LOCKS, "Caps Lock or Num Lock is on at the end", Incomplete)
+    check_glide(status, files, folder, where)
+    sdl = loaded_sdl(server.child.pid)
+    result["same"]["sdl"] = {os.path.basename(p): hash_file(p) for p in sdl} if sdl else "unknown"
+
+
+def spawn(command, env, run):
+    """Start the emulator. Its output goes to a new file of the run."""
+    with open(run / "output.txt", "xb") as out:
+        return subprocess.Popen(
+            command,
+            cwd=run,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+        )
+
+
+def find_server(child, run, deadline):
+    """Wait for the address that the emulator prints."""
+    server = Server(child, None, deadline)
+    while True:
+        server.left()
+        text = (run / "output.txt").read_text(encoding="utf-8", errors="replace")
+        found = re.search(r"listening on http://(127\.0\.0\.1:\d+)/", text)
+        if found:
+            need("[CONFIG] Warning" not in text, "the emulator warns: see output.txt", Incomplete)
+            server.address = found[1]
+            return server
+        time.sleep(0.05)
+
+
+def stop_child(child, server):
+    """Ask this run's emulator to quit, or end it through its handle.
+    Returns whether it was still running and quit when asked."""
+    if child.poll() is not None:
+        return False
+    asked = False
+    if server is not None:
+        try:
+            server.deadline = time.monotonic() + 30
+            asked = server.ask("POST", "/api/control/quit", {}).get("shutting_down") is True
+        except Exception:  # Whatever the reply is, end the emulator below.
+            pass
+    try:
+        if asked:
+            return child.wait(30) == 0
+    except subprocess.TimeoutExpired:
+        pass
+    child.terminate()
+    try:
+        child.wait(10)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+    return False
+
+
+def environment(setup):
+    """The emulator's environment, and what the setup added to it."""
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key.upper() in KEPT_ENV or not key.upper().startswith(("RUST_DOS_", "SDL_"))
+    }
+    added = {"RUST_DOS_VOODOO_THREADS": "0"}
+    if setup["window"] == "none":
+        added["SDL_VIDEO_DRIVER"] = "dummy"
+    if setup["toadforce_gl"]:
+        added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"] = "1"
+    return {**env, **added}, added
+
+
+def rename(run, target):
+    """Rename the run's folder. A virus scanner can hold it for a while."""
+    for attempt in range(20):
+        try:
+            need(not target.exists(), f"{target} exists", Incomplete)
+            run.rename(target)
+            return
+        except OSError as error:
+            if attempt == 19:
+                raise Incomplete(f"{run} can't be renamed to {target}: {error}") from None
+            time.sleep(0.5)
+
+
+def scene_files(plan_path):
+    """The list of the scene's files: X.files.json for X.plan.json (or
+    X.json) when there is one, and the folder's files.json otherwise."""
+    name = plan_path.name
+    scene = name.removesuffix(".plan.json") if name.endswith(".plan.json") else plan_path.stem
+    own = plan_path.parent / f"{scene}.files.json"
+    return own if own.is_file() else plan_path.parent / "files.json"
+
+
+def run_plan(options):
+    plan_path, exe = options.plan.resolve(), options.exe.resolve()
+    work = options.work.resolve()
+    need(NAME.fullmatch(options.name) and options.name != "run", "--name isn't a name")
+    need(options.limit > 0, "--limit isn't above 0")
+    need(exe.is_file(), f"--exe {exe} isn't a file")
+    need(work.is_dir(), f"--work {work} isn't a folder")
+    for folder in (work, *work.parents):
+        need(not (folder / ".git").exists(), f"--work is in the checkout {folder}")
+    run, target = work / "run", work / options.name
+    need(not target.exists(), f"{target} exists")
+    args = {}
+    for text in options.arg:
+        key, equals, path = text.partition("=")
+        need(equals and path and NAME.fullmatch(key), f"--arg {text} isn't KEY=PATH")
+        need(key not in args, f"--arg {key} is given twice")
+        args[key] = pathlib.Path(path).resolve()
+        need(args[key].exists(), f"--arg {key}: {args[key]} doesn't exist")
+        need(
+            work != args[key] and args[key] not in work.parents and work not in args[key].parents,
+            f"--work and --arg {key} are in each other",
+        )
+    plan = read_json(plan_path)
+    check_plan(plan, options.setup)
+    used = {drive["arg"] for drive in plan["drives"].values()}
+    for key in used:
+        need(key in args, f"--arg {key}=PATH is missing")
+    for key in args:
+        need(key in used or key in ROMS, f"the plan doesn't use --arg {key}")
+    conf_path = plan_path.parent / f"{options.setup}.conf"
+    files_path = scene_files(plan_path)
+    need(conf_path.is_file(), f"{conf_path} is missing")
+    try:
+        text = conf_path.read_text(encoding="utf-8")
+    except ValueError as error:
+        raise Refused(f"{conf_path}: {error}") from None
+    check_config(text)
+    files = read_json(files_path)
+    tools = {"exe": exe, "runner": pathlib.Path(__file__).resolve(), "plan": plan_path}
+    tools |= {"config": conf_path, "files": files_path}
+    hashes = {name: hash_file(path) for name, path in tools.items()}
+    inputs, before = check_files(files, args, files_path.name), listing(args)
+    lines, copies = drive_lines(plan["drives"], args, run)
+    env, added = environment(plan["setups"][options.setup])
+    try:
+        run.mkdir()
+    except FileExistsError:
+        raise Refused(
+            f"{run} exists: another run is using it, or one left it behind. "
+            "Its owner decides what happens to it. This runner doesn't touch it."
+        ) from None
+    for source, copy in copies:
+        shutil.copytree(source, copy)
+    for name in ("no-roms", "capture"):
+        (run / name).mkdir()
+    write_config(text, lines, args, run)
+    for name in ("plan", "config", "files"):
+        shutil.copyfile(tools[name], run / f"source-{tools[name].name}")
+    command = [str(exe), "--config", str(run / "run.conf"), "--log", str(run / "emulator.log")]
+    command += ["--debug-server", "127.0.0.1:0", "--deterministic"]
+    command += ["--cycles", str(plan["cycles"]), "--start-time", plan["start_time"]]
+    command += ["--hidden"] if plan["setups"][options.setup]["window"] == "hidden" else []
+    result = {
+        "name": options.name,
+        "status": "incomplete",
+        "why": None,
+        "deterministic": False,
+        "captures": "samples",
+        "other_files": "files not hashed",
+        "exe": hashes["exe"],
+        "same": {
+            **{name: hashes[name] for name in ("runner", "plan", "config", "files")},
+            "setup": options.setup,
+            "platform": sys.platform,
+            "arguments": {key: str(path) for key, path in sorted(args.items())},
+            "run": str(run),
+            "command": command[1:],
+            "environment": added,
+            "run_config": hash_file(run / "run.conf"),
+            "inputs": inputs,
+            "listing": before,
+        },
+        "answers": plan["setups"][options.setup]["answers"],
+        "stops": [],
+        "inputs": [],
+    }
+    manifest = {"exe": str(exe), "hashes": hashes, "listing": before, "command": command}
+    manifest["environment"] = added
+    write_json(run / "manifest.json", manifest)
+    deadline = time.monotonic() + options.limit
+    child = spawn([*command, "--exit-with-parent", str(os.getpid())], env, run)
+    options.started = True
+    server, quit_when_asked = None, False
+    try:
+        server = find_server(child, run, deadline)
+        play(server, plan, options.setup, files, emulator_folder(exe), run, result, files_path.name)
+        result["status"] = "complete"
+    except Incomplete as error:
+        result["why"] = str(error)
+    except Exception:
+        result["why"] = traceback.format_exc()
+    finally:
+        quit_when_asked = stop_child(child, server)
+    try:
+        need(result["why"] is None, result["why"], Incomplete)
+        need(quit_when_asked, "the emulator ended early, or didn't quit when asked", Incomplete)
+        # CONFIG -SET in [autoexec] can warn after the server has started.
+        output = (run / "output.txt").read_text(encoding="utf-8", errors="replace")
+        need("[CONFIG] Warning" not in output, "the emulator warned: see output.txt", Incomplete)
+        for name, path in tools.items():
+            need(hash_file(path) == hashes[name], f"{path} changed during the run", Incomplete)
+        try:
+            # listing() reads a CUE sheet again, and can refuse it too.
+            after, now = check_files(files, args, files_path.name), listing(args)
+        except Refused as error:
+            raise Incomplete(f"an input changed during the run: {error}") from None
+        need(after == inputs, "an input changed during the run", Incomplete)
+        changed = sorted(n for n in before.keys() | now.keys() if before.get(n) != now.get(n))
+        why = f"a file's name, size or time changed in the run ({len(changed)}): {changed[:5]}"
+        need(not changed, why, Incomplete)
+    except (Incomplete, OSError) as error:
+        result["status"], result["why"] = "incomplete", str(error)
+    names = [s[key] for s in result["stops"] for key in ("shot", "answers") if key in s]
+    result["saved"] = {name: hash_file(run / name) for name in names}
+    write_json(run / "result.json", result)
+    rename(run, target)
+    need(result["status"] == "complete", f"{result['why']} (see {target})", Incomplete)
+    try:
+        write_json(target / "finished.json", {"result": hash_file(target / "result.json")})
+    except OSError as error:
+        raise Incomplete(f"finished.json can't be written: {error}") from None
+    return target
+
+
+class Arguments(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(20, f"refused: {message}\n")
+
+
+def main(argv=None):
+    raw = argparse.RawDescriptionHelpFormatter
+    parser = Arguments(description=__doc__, formatter_class=raw, allow_abbrev=False)
+    parser.add_argument("plan", type=pathlib.Path)
+    parser.add_argument("--setup", required=True)
+    parser.add_argument("--exe", type=pathlib.Path, required=True)
+    parser.add_argument("--work", type=pathlib.Path, required=True)
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--arg", action="append", default=[], metavar="KEY=PATH")
+    parser.add_argument("--limit", type=float, default=3600, metavar="SECONDS")
+    options = parser.parse_args(argv)
+    options.started = False
+    try:
+        print(f"complete: {run_plan(options)}")
+        return 0
+    except Refused as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 20
+    except Incomplete as error:
+        print(f"incomplete: {error}", file=sys.stderr)
+        return 21
+    except OSError as error:
+        word, code = ("incomplete", 21) if options.started else ("refused", 20)
+        print(f"{word}: {error}", file=sys.stderr)
+        return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

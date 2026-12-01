@@ -1,0 +1,202 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": true,
+   "renderer": [
+    "video.toadforce.renderer",
+    "OpenGL"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
+  },
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 70000,
+   "shot": "s070",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 100000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 109000,
+   "shot": "s109"
+  },
+  {
+   "ms": 110000,
+   "input": [
+    {
+     "type": "type",
+     "text": "bench"
+    }
+   ]
+  },
+  {
+   "ms": 119000,
+   "shot": "s119"
+  },
+  {
+   "ms": 120000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 134000,
+   "shot": "s134",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 199000,
+   "shot": "s199"
+  },
+  {
+   "ms": 200000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 215000,
+   "shot": "s215"
+  },
+  {
+   "ms": 239000,
+   "shot": "s239"
+  },
+  {
+   "ms": 240000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 255000,
+   "shot": "s255"
+  },
+  {
+   "ms": 256000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 300,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 258000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 300,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 260000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 300,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 262000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 300,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 266000,
+   "shot": "s266"
+  },
+  {
+   "ms": 271000,
+   "shot": "s271"
+  },
+  {
+   "ms": 276000,
+   "shot": "s276",
+   "input": [
+    {
+     "type": "key",
+     "key": "w",
+     "hold_ms": 6000
+    }
+   ]
+  },
+  {
+   "ms": 280000,
+   "shot": "s280"
+  },
+  {
+   "ms": 284000,
+   "shot": "s284"
+  }
+ ]
+}

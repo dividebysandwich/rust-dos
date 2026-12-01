@@ -13,6 +13,7 @@ pub mod class;
 pub mod controls;
 pub mod cursor;
 pub mod ddeml;
+pub mod ddelparam;
 pub mod defwnd;
 pub mod dialog;
 pub mod dlgdir;
@@ -166,6 +167,8 @@ pub struct State {
     /// The step of the cascade the last overlapped window of
     /// CW_USEDEFAULT took (`window::next_default_place`).
     pub cascade: crate::savestate::Since<{ window::CASCADE_SAVED }, u32>,
+    /// The DLLs loaded into processes for other processes' hooks.
+    pub hook_modules: crate::savestate::Since<{ hook::MODULES_SAVED }, Vec<hook::HookModule>>,
 }
 
 impl State {
@@ -517,6 +520,9 @@ pub fn init(cpu: &mut Cpu) {
 /// icons and accelerator tables go. With no window left, the screen goes
 /// back to text.
 pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
+    // Also before any process has had USER32 make the desktop (`init`),
+    // which setting a hook doesn't need.
+    hook::process_ended(cpu, pid);
     if user(cpu).windows.is_empty() {
         return;
     }
@@ -529,7 +535,6 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
             *c = None;
         }
     }
-    state.hooks.retain(|h| h.pid != pid);
     for m in state.menus.iter_mut() {
         if m.as_ref().is_some_and(|m| m.pid == pid) {
             *m = None;
@@ -559,9 +564,10 @@ pub fn destroy_thread_windows(cpu: &mut Cpu, tid: u32) {
 }
 
 /// Drop the windows `gone` says, without the messages DestroyWindow
-/// sends, and the timers and queues of the threads `tids`. They leave
-/// the screen as `paint::windows_gone` says, CS_SAVEBITS windows giving
-/// back their saved bits, and what is left to paint is the result.
+/// sends, and the timers and queues of the threads `tids`. The senders
+/// that wait for those threads get their replies. The windows leave the
+/// screen as `paint::windows_gone` says, CS_SAVEBITS windows giving back
+/// their saved bits, and what is left to paint is the result.
 fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -> Region {
     let state = user(cpu);
     let gone: Vec<u32> = (1..state.windows.len())
@@ -589,7 +595,15 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
     }
     state.saved_bits.retain(|s| !gone.contains(&s.hwnd));
     state.timers.retain(|t| !tids.contains(&t.tid));
-    state.queues.retain(|q| !tids.contains(&q.tid));
+    // These threads' queues go, and the senders that wait for them get
+    // their replies. The thread of a Win16 task that ends by itself ends
+    // after this, unless it is the last task. The other threads, and the
+    // last task's, have already ended: one has a queue here only if
+    // something made it a new one, as a message posted to its window does.
+    for &tid in tids {
+        message::thread_ended(&mut cpu.bus.win32, tid);
+    }
+    let state = user(cpu);
     let windows = &state.windows;
     let alive = |hwnd: u32| slot(hwnd).is_some_and(|i| windows.get(i).is_some_and(|w| w.is_some()));
     let had_foreground = state.foreground_window() != 0;
@@ -1369,10 +1383,10 @@ static APIS: &[Api] = &[
     stdcall("GetKBCodePage", 265, 0, input::get_kb_code_page),
     stdcall("DrawCaption", 160, 4, paint::draw_caption),
     stdcall("DrawAnimatedRects", 159, 4, succeed),
-    stdcall("ReuseDDElParam", 493, 5, ddeml::reuse_dde_lparam),
-    stdcall("UnpackDDElParam", 613, 4, ddeml::unpack_dde_lparam),
-    stdcall("PackDDElParam", 458, 3, ddeml::pack_dde_lparam),
-    stdcall("FreeDDElParam", 218, 2, ddeml::free_dde_lparam),
+    stdcall("ReuseDDElParam", 493, 5, ddelparam::reuse_dde_lparam),
+    stdcall("UnpackDDElParam", 613, 4, ddelparam::unpack_dde_lparam),
+    stdcall("PackDDElParam", 458, 3, ddelparam::pack_dde_lparam),
+    stdcall("FreeDDElParam", 218, 2, ddelparam::free_dde_lparam),
     stdcall("ImpersonateDdeClientWindow", 358, 2, not_implemented),
     stdcall("DlgDirListA", 149, 5, dlgdir::dlg_dir_list),
     stdcall("DlgDirSelectExA", 155, 4, dlgdir::dlg_dir_select_ex),
@@ -1496,7 +1510,8 @@ crate::state_fields!(State {
     last_hook,
     saved_bits,
     palette_threads,
-    cascade
+    cascade,
+    hook_modules
 } skip {
     help,
     palette_exit

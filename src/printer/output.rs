@@ -4,7 +4,7 @@
 //! their own, as compressing a page takes a while; the machine hears back
 //! what became of them in `Event`s.
 
-use super::page::Page;
+use super::page::{Page, Picture};
 use super::pdf::PdfWriter;
 use super::{PrinterOutput, PrinterSettings};
 use std::fs::File;
@@ -25,6 +25,8 @@ enum Work {
     /// Bytes for the file of what the program sent (`output=file`).
     Raw(Vec<u8>),
     Page(Box<Page>),
+    /// A page the built-in Windows' printer drew.
+    Picture(Box<Picture>),
     /// The job ends: its document or file closes.
     EndJob,
     /// Everything before it is done.
@@ -96,6 +98,10 @@ impl Output {
         self.send(Work::Page(Box::new(page)));
     }
 
+    pub fn picture(&mut self, picture: Picture) {
+        self.send(Work::Picture(Box::new(picture)));
+    }
+
     pub fn end_job(&mut self) {
         self.send(Work::EndJob);
     }
@@ -165,7 +171,8 @@ impl Sink {
     fn take(&mut self, work: Work) -> Vec<Event> {
         let result = match work {
             Work::Raw(bytes) => self.raw(&bytes).map(|()| Vec::new()),
-            Work::Page(page) => self.page(&page),
+            Work::Page(page) => self.page(&page.picture()),
+            Work::Picture(picture) => self.page(&picture),
             Work::EndJob => self.end_job(),
             Work::Sync(done) => {
                 let _ = done.send(());
@@ -185,7 +192,7 @@ impl Sink {
         file.write_all(bytes).map_err(|e| format!("{}: {}", path.display(), e))
     }
 
-    fn page(&mut self, page: &Page) -> Result<Vec<Event>, String> {
+    fn page(&mut self, page: &Picture) -> Result<Vec<Event>, String> {
         match self.settings.output {
             PrinterOutput::Png => {
                 let path = crate::capture::capture_path(&self.settings.docpath, "print", "png")?;
@@ -202,7 +209,7 @@ impl Sink {
                     };
                     self.pdf = Some(PdfWriter::create(&path)?);
                 }
-                self.pdf.as_mut().unwrap().add_page(page)?;
+                self.pdf.as_mut().unwrap().add_picture(page)?;
                 // One page a document unless pages go on in one.
                 if self.settings.output == PrinterOutput::Pdf && !self.settings.multipage {
                     return self.end_job();
@@ -246,20 +253,19 @@ impl Sink {
     }
 }
 
-/// `page` as a PNG file at `path`, in gray if it has no colours.
-fn save_png(page: &Page, path: &Path) -> Result<(), String> {
+/// `page` as a PNG file at `path`.
+fn save_png(page: &Picture, path: &Path) -> Result<(), String> {
     let err = |e: &dyn std::fmt::Display| format!("{}: {}", path.display(), e);
     let file = File::create(path).map_err(|e| err(&e))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), page.width as u32, page.height as u32);
-    let gray = page.is_gray();
+    let gray = page.gray;
     encoder.set_color(if gray { png::ColorType::Grayscale } else { png::ColorType::Rgb });
     encoder.set_depth(png::BitDepth::Eight);
     // The resolution, so viewers and printers know the page's size.
     let per_metre = (page.dpi as f64 / 0.0254).round() as u32;
     encoder.set_pixel_dims(Some(png::PixelDimensions { xppu: per_metre, yppu: per_metre, unit: png::Unit::Meter }));
     let mut writer = encoder.write_header().map_err(|e| err(&e))?;
-    let pixels = if gray { page.to_gray() } else { page.to_rgb() };
-    writer.write_image_data(&pixels).map_err(|e| err(&e))?;
+    writer.write_image_data(&page.pixels).map_err(|e| err(&e))?;
     writer.finish().map_err(|e| err(&e))
 }
 
