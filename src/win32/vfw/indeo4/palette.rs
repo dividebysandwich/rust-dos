@@ -43,6 +43,8 @@
 //! later frames differ from IR41.DLL's in the decoded picture, which
 //! isn't the dither's doing.
 
+use std::cell::Cell;
+
 use super::Picture;
 
 /// The index of the codec's first colour.
@@ -238,7 +240,7 @@ fn each_pixel(
 ///
 /// How the codec picks the colour for a Y, U and V wasn't worked out.
 /// Here it is the colour nearest to them in studio-range YUV, with U and
-/// V weighed 0.7 against Y, looked up in a table made for the palette:
+/// V weighed 0.7 against Y, looked up in a table of the palette's cells:
 /// Y in steps of 2, U and V in steps of 4. Over the 429,517 keys (a Y,
 /// U, V and place) of 48 frames of the game's heralds' movies, that gives
 /// the codec's index for 69 % of the cube's keys, 68 % of the random
@@ -246,11 +248,26 @@ fn each_pixel(
 /// nearest colour without a dither; the colour it gives is off from the
 /// codec's by 6, 8 and 9 levels a channel on average, against 16, 16 and
 /// 18.
+///
+/// The codec's own cells of U and V are 16 wide, but where they start
+/// depends on the palette, in a way not worked out either. In a variant
+/// of this model, cells of 16 from 0 gave the codec's index for 47 % of
+/// the game's keys, and cells of 4 for 61 %.
 pub struct Dither {
     colours: Vec<u32>,
-    /// The index for each cell of Y, U and V, at `cell`.
-    table: Box<[u8]>,
+    /// The colours in studio-range YUV (`studio_yuv`).
+    yuv: Vec<[f32; 3]>,
+    /// The index for each cell of Y, U and V, at
+    /// `(cy * UV_CELLS + cu) * UV_CELLS + cv`, or `UNSET` for a cell no
+    /// pixel has reached yet. Each cell is found when a pixel first
+    /// reaches it (`index`): finding all 524,288 at once takes a sum for
+    /// each colour in each, about 134 million for 256 colours, on the
+    /// emulator's thread, and a film's frames reach a small part of them.
+    table: Box<[Cell<u16>]>,
 }
+
+/// A cell of `Dither::table` whose index isn't found yet.
+const UNSET: u16 = u16::MAX;
 
 /// What the codec adds to Y, by the pixel's row and column in the 4 by
 /// 4 matrix.
@@ -273,42 +290,28 @@ const UV_CELLS: usize = 64;
 impl Dither {
     /// The dither to `colours`, as COLORREFs: the palette's 256.
     pub fn new(colours: &[u32]) -> Dither {
-        let yuv: Vec<[f32; 3]> = colours.iter().map(|&c| studio_yuv(c)).collect();
-        let mut table = vec![0; Y_CELLS * UV_CELLS * UV_CELLS].into_boxed_slice();
-        // Each colour's distance in chroma from each cell's, then the
-        // nearest in all three for each cell.
-        let centre = |cell: usize, step: f32| cell as f32 * step + (step - 1.0) / 2.0;
-        let mut chroma = vec![0f32; UV_CELLS * UV_CELLS * yuv.len()];
-        for cu in 0..UV_CELLS {
-            for cv in 0..UV_CELLS {
-                let (u, v) = (centre(cu, 4.0), centre(cv, 4.0));
-                let at = (cu * UV_CELLS + cv) * yuv.len();
-                for (d, [_, pu, pv]) in chroma[at..].iter_mut().zip(&yuv) {
-                    *d = 0.7 * ((pu - u) * (pu - u) + (pv - v) * (pv - v));
-                }
-            }
-        }
-        for cy in 0..Y_CELLS {
-            let y = centre(cy, 2.0);
-            let luma: Vec<f32> = yuv.iter().map(|[l, ..]| (l - y) * (l - y)).collect();
-            for (uv, out) in table[cy * UV_CELLS * UV_CELLS..][..UV_CELLS * UV_CELLS]
-                .iter_mut()
-                .enumerate()
-            {
-                let chroma = &chroma[uv * yuv.len()..][..yuv.len()];
-                let mut best = (f32::INFINITY, 0);
-                for (i, (l, c)) in luma.iter().zip(chroma).enumerate() {
-                    if l + c < best.0 {
-                        best = (l + c, i);
-                    }
-                }
-                *out = best.1 as u8;
-            }
-        }
         Dither {
             colours: colours.to_vec(),
-            table,
+            yuv: colours.iter().map(|&c| studio_yuv(c)).collect(),
+            table: vec![Cell::new(UNSET); Y_CELLS * UV_CELLS * UV_CELLS].into_boxed_slice(),
         }
+    }
+
+    /// The index of the colour nearest to the centre of the cell `cy`,
+    /// `cu` and `cv`, with U and V weighed 0.7 against Y: the first of
+    /// the nearest, or 0 for no colours.
+    fn nearest(&self, cy: usize, cu: usize, cv: usize) -> u8 {
+        let centre = |cell: usize, step: f32| cell as f32 * step + (step - 1.0) / 2.0;
+        let (y, u, v) = (centre(cy, 2.0), centre(cu, 4.0), centre(cv, 4.0));
+        let mut best = (f32::INFINITY, 0);
+        for (i, [l, pu, pv]) in self.yuv.iter().enumerate() {
+            let chroma = 0.7 * ((pu - u) * (pu - u) + (pv - v) * (pv - v));
+            let distance = (l - y) * (l - y) + chroma;
+            if distance < best.0 {
+                best = (distance, i);
+            }
+        }
+        best.1 as u8
     }
 
     /// The palette's colours, as COLORREFs.
@@ -319,12 +322,18 @@ impl Dither {
     /// The index of the pixel of luma `y` and chroma `u` and `v` at
     /// `column` and `row` from the picture's top left.
     pub fn index(&self, y: u8, u: u8, v: u8, column: usize, row: usize) -> u8 {
+        // The codec adds 0 to 28 to Y (`LUMA_ADD`); this takes 14, the
+        // middle, back off, so that the offsets come to none on average.
         let luma = i16::from(y) + LUMA_ADD[row & 3][column & 3] - 14;
         let add = CHROMA_ADD[row & 1][column & 1];
         let chroma = |value: u8, add: i16| (2 * i16::from(value) + add).clamp(0, 511) as usize >> 3;
         let cy = luma.clamp(0, 255) as usize >> 1;
         let (cu, cv) = (chroma(u, add), chroma(v, -add));
-        self.table[(cy * UV_CELLS + cu) * UV_CELLS + cv]
+        let cell = &self.table[(cy * UV_CELLS + cu) * UV_CELLS + cv];
+        if cell.get() == UNSET {
+            cell.set(u16::from(self.nearest(cy, cu, cv)));
+        }
+        cell.get() as u8
     }
 }
 
@@ -455,7 +464,8 @@ mod tests {
     /// A grey halfway between two of the palette's comes out as both, by
     /// the places of the 4 by 4 matrix, half and half, as the codec
     /// dithers luma: the nearest colour alone would give one of them all
-    /// over.
+    /// over. Each place takes the lighter grey from a Y of its own up,
+    /// 140 less what the codec adds there, which pins the whole matrix.
     #[test]
     fn a_grey_between_two_of_the_palettes_takes_both() {
         let mut colours = [0x00FF_FFFF; 256];
@@ -467,16 +477,26 @@ mod tests {
         let out = dithered(&flat(126, 128, 128), 1, &dither);
         let count = |i: u8| out.iter().filter(|&&o| o == i).count();
         assert_eq!((count(1), count(2)), (8, 8), "{out:?}");
-        // The places that add the most to Y take the lighter grey.
-        for (at, &o) in out.iter().enumerate() {
-            let lighter = LUMA_ADD[at / 4][at % 4] >= 16;
-            assert_eq!(o, if lighter { 2 } else { 1 }, "at {at}");
+        // The Y from which each place takes the lighter grey.
+        let lighter_from: [[u8; 4]; 4] = [
+            [140, 124, 136, 120],
+            [116, 132, 112, 128],
+            [136, 120, 140, 124],
+            [112, 128, 116, 132],
+        ];
+        for y in 100..=150 {
+            let out = dithered(&flat(y, 128, 128), 1, &dither);
+            for (at, &o) in out.iter().enumerate() {
+                let lighter = y >= lighter_from[at / 4][at % 4];
+                assert_eq!(o, if lighter { 2 } else { 1 }, "Y {y} at {at}");
+            }
         }
     }
 
     /// A chroma halfway between two of the palette's colours of the same
     /// luma comes out as both, in a 2 by 2 pattern: the codec adds to U
-    /// by the place, most at the top right and least at the top left.
+    /// by the place, most at the top right and least at the top left,
+    /// and takes the same from V, so V's pattern is the other way round.
     #[test]
     fn a_chroma_between_two_of_the_palettes_takes_both() {
         let (less, more) = (colour(126, 116, 128), colour(126, 140, 128));
@@ -487,7 +507,17 @@ mod tests {
         for (at, &o) in out.iter().enumerate() {
             let (row, column) = (at / 4, at % 4);
             let expected = if (row & 1) != (column & 1) { 1 } else { 0 };
-            assert_eq!(o, expected, "at {at}: {out:?}");
+            assert_eq!(o, expected, "U at {at}: {out:?}");
+        }
+        let (less, more) = (colour(126, 128, 116), colour(126, 128, 140));
+        let mut colours = [less; 256];
+        colours[1] = more;
+        let dither = Dither::new(&colours);
+        let out = dithered(&flat(126, 128, 128), 1, &dither);
+        for (at, &o) in out.iter().enumerate() {
+            let (row, column) = (at / 4, at % 4);
+            let expected = if (row & 1) == (column & 1) { 1 } else { 0 };
+            assert_eq!(o, expected, "V at {at}: {out:?}");
         }
     }
 

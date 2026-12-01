@@ -967,9 +967,9 @@ const PC_NOCOLLAPSE: u8 = 4;
 /// `palette`, or its own for 0. Only Indeo 4 takes one. Its own palette
 /// given back, as Civilization II does, changes nothing: IR41.DLL
 /// writes the same indexes. Another is kept (`State::palettes`), and
-/// the frames are dithered to it (`indeo4::palette::Dither`), as
-/// IR41.DLL dithers to it. Microsoft Video 1's 8-bit frames are indexes
-/// that go out as they are, whatever the palette.
+/// the frames are dithered to it by a model of what ir41_32.dll does
+/// (`indeo4::palette::Dither`). Microsoft Video 1's 8-bit frames are
+/// indexes that go out as they are, whatever the palette.
 fn decompress_set_palette(cpu: &mut Cpu, hic: u32, fourcc: u32, palette: u32) -> u32 {
     if fourcc != IV41 {
         return ICERR_UNSUPPORTED;
@@ -1285,9 +1285,10 @@ thread_local! {
 }
 
 /// The dither of Indeo 4 to `colours`, a palette a program gave it. A
-/// film's frames all go to the palette, and a table takes the palette's
-/// colours times 524,288 sums to make (`Dither::new`), so the last one
-/// made is kept. A save state doesn't keep it.
+/// film's frames all go to the palette, and its table fills as they
+/// reach its cells (`Dither::index`), so the last one made is kept. A
+/// save state doesn't keep it: the cells are found again as the frames
+/// reach them.
 fn dither_to(colours: &[u32]) -> std::rc::Rc<Dither> {
     DITHER.with(|last| {
         let mut last = last.borrow_mut();
