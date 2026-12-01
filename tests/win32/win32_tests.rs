@@ -747,6 +747,188 @@ fn test_drive_4_s_race_camera_stays_put_on_the_track_without_an_intro() {
     assert_eq!(td4_intro_camera(false, 12, 0), 237);
 }
 
+/// A texture descriptor of Cyberswine's film player, as the search for a
+/// free one sees it.
+#[derive(Clone, Copy)]
+enum Descriptor {
+    /// In use (state 2).
+    Busy,
+    /// Free (state 0).
+    Free,
+    /// State 5 on no list, with no owner and nothing held: lost.
+    Lost,
+    /// State 5 and still owned by a texture, which loads it again.
+    Owned,
+    /// State 5 on the kept list.
+    Kept,
+    /// State 5 with no owner and on no list, but with its video memory
+    /// surface.
+    Holding,
+    /// The same, but with its system memory surface.
+    HoldingSystem,
+    /// The same, but with its texture interface.
+    HoldingInterface,
+}
+
+/// Run the search for a free texture descriptor of Cyberswine's film
+/// player, in a program made of the `cyberswine-texture-leak` fix's
+/// pieces at their RVAs in a file of the size the fix wants, with
+/// `game_fixes` at `fixes`. The cache's ring starts with `ring`, and the
+/// rest of its 4096 descriptors are in use. The descriptor the search
+/// takes goes to its setup, which ends the program with the
+/// descriptor's place in `ring` (from 1) times 16 plus the ring's
+/// position, or FFh if its state isn't 0. None if the search never ends,
+/// as the game's does when nothing is free.
+fn cyberswine_texture_search(fixes: bool, ring: &[Descriptor]) -> Option<u8> {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32 {
+        program,
+        size,
+        code,
+    } = by_name("cyberswine-texture-leak").unwrap().kind
+    else {
+        panic!("cyberswine-texture-leak patches a Win32 program");
+    };
+    const TEXT: u32 = 0x1000;
+    // The descriptors' method table and the setup, in the code.
+    const METHODS: u32 = 0x2000;
+    const SETUP: u32 = 0x2100;
+    // The data: the cache (with the ring's address at +400A0h), the
+    // ring, its table, the descriptors (the first one the busy one that
+    // fills the rest of the table) and the entry's stack pointer.
+    const DATA: u32 = 0x5D000;
+    const RING: u32 = 0x41000;
+    const TABLE: u32 = 0x42000;
+    const DESCRIPTORS: u32 = 0x47000;
+    const SAVED: u32 = 0x48000;
+    let va = |rva: u32| BASE + rva;
+    let data_va = |offset: u32| BASE + DATA + offset;
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(dword_ptr(u64::from(data_va(SAVED))), esp).unwrap();
+    a.mov(edi, data_va(0)).unwrap();
+    a.xor(edx, edx).unwrap();
+    // The search's frame: the setup takes two of its arguments, from
+    // above the entry's return address.
+    a.sub(esp, 0x40).unwrap();
+    a.jmp(u64::from(va(0x5B6BD))).unwrap();
+    let entry = a.assemble(u64::from(va(TEXT))).unwrap();
+
+    let mut s = CodeAssembler::new(32).unwrap();
+    let mut bad = s.create_label();
+    s.cmp(dword_ptr(ecx + 0xC), 0).unwrap();
+    s.jne(bad).unwrap();
+    s.mov(eax, dword_ptr(ecx + 0x54)).unwrap();
+    s.shl(eax, 4).unwrap();
+    s.add(eax, dword_ptr(u64::from(data_va(RING + 4)))).unwrap();
+    s.mov(esp, dword_ptr(u64::from(data_va(SAVED)))).unwrap();
+    s.ret().unwrap();
+    s.set_label(&mut bad).unwrap();
+    s.mov(eax, 0xFF).unwrap();
+    s.mov(esp, dword_ptr(u64::from(data_va(SAVED)))).unwrap();
+    s.ret().unwrap();
+    let setup = s.assemble(u64::from(va(SETUP))).unwrap();
+
+    let mut text = vec![0u8; 0x5B300];
+    let at = |rva: u32| (rva - TEXT) as usize;
+    text[..entry.len()].copy_from_slice(&entry);
+    text[at(SETUP)..][..setup.len()].copy_from_slice(&setup);
+    text[at(METHODS) + 0x18..][..4].copy_from_slice(&va(SETUP).to_le_bytes());
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT as usize..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+
+    let mut data = vec![0u8; SAVED as usize + 0x100];
+    let mut put = |offset: u32, value: u32| {
+        data[offset as usize..][..4].copy_from_slice(&value.to_le_bytes());
+    };
+    put(0x400A0, data_va(RING));
+    put(RING, data_va(TABLE));
+    let busy = std::iter::once(Descriptor::Busy);
+    for (id, d) in busy.chain(ring.iter().copied()).enumerate() {
+        let at = DESCRIPTORS + id as u32 * 0x60;
+        put(at, va(METHODS));
+        // State, owner, list, system and video memory surfaces, texture
+        // interface.
+        let (state, owner, list, system, video, interface) = match d {
+            Descriptor::Busy => (2, 0, 0, 0, 0, 0),
+            Descriptor::Free => (0, 0, 0, 0, 0, 0),
+            Descriptor::Lost => (5, 0, 0, 0, 0, 0),
+            Descriptor::Owned => (5, data_va(SAVED + 0x10), 0, 0, 0, 0),
+            Descriptor::Kept => (5, 0, data_va(SAVED + 0x20), 0, 0, 0),
+            Descriptor::Holding => (5, 0, 0, 0, data_va(SAVED + 0x30), 0),
+            Descriptor::HoldingSystem => (5, 0, 0, data_va(SAVED + 0x40), 0, 0),
+            Descriptor::HoldingInterface => (5, 0, 0, 0, 0, data_va(SAVED + 0x50)),
+        };
+        put(at + 0xC, state);
+        put(at + 0x20, owner);
+        put(at + 0x24, list);
+        put(at + 0x44, system);
+        put(at + 0x48, video);
+        put(at + 0x4C, interface);
+        put(at + 0x54, id as u32);
+    }
+    for i in 0..4096 {
+        let id = if i < ring.len() { i as u32 + 1 } else { 0 };
+        put(TABLE + i as u32 * 4, data_va(DESCRIPTORS + id * 0x60));
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    assert_eq!(code_rva, TEXT);
+    assert_eq!(b.next_rva(), DATA);
+    b.section(
+        ".data",
+        &data,
+        pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("cyberswine_texture_search_{fixes}_{}", ring.len());
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    run_to_exit(&mut cpu, 100).then_some(cpu.errorlevel)
+}
+
+#[test]
+fn cyberswine_s_player_takes_a_lost_texture_descriptor_again() {
+    use Descriptor::*;
+    // With nothing free the game's search never ends; the fix takes the
+    // lost descriptor, in state 0, and leaves the ring after it.
+    assert_eq!(cyberswine_texture_search(true, &[Lost]), Some(0x11));
+    assert_eq!(cyberswine_texture_search(false, &[Lost]), None);
+    // A descriptor in state 5 that a texture owns, that is kept or that
+    // holds a surface or a texture interface isn't lost.
+    let ring = [Owned, Kept, Holding, HoldingSystem, HoldingInterface, Lost];
+    assert_eq!(cyberswine_texture_search(true, &ring), Some(0x66));
+    assert_eq!(cyberswine_texture_search(false, &ring), None);
+}
+
+#[test]
+fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
+    use Descriptor::*;
+    assert_eq!(cyberswine_texture_search(true, &[Free, Lost]), Some(0x11));
+    assert_eq!(cyberswine_texture_search(false, &[Free, Lost]), Some(0x11));
+    assert_eq!(cyberswine_texture_search(true, &[Lost, Free]), Some(0x11));
+    assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
+}
+
 #[test]
 fn a_function_the_built_in_windows_lacks_ends_the_program() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "VirtualAllocEx"])];
@@ -13831,6 +14013,165 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
     run(test, exe).0
 }
 
+/// A window beneath a WS_EX_TRANSPARENT window draws there, so a window
+/// that shows, moves or goes down under a transparent one leaves the
+/// transparent one to paint again over it, which Windows paints after
+/// the siblings beneath. A popup shown under a transparent popup with
+/// SetWindowPos (bit 0), one lowered under it (bit 1), one moved under
+/// it (bit 2), a window under it raised in place above a popup that
+/// covered part of it (bit 3) and a child shown in a window under it
+/// (bit 4) each give the transparent popup an update region.
+#[test]
+fn a_window_under_a_transparent_one_leaves_it_to_paint() {
+    const WS_EX_TRANSPARENT: i32 = 0x20;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const HWND_BOTTOM: i32 = 1;
+    const SWP_NOSIZE: i32 = 0x1;
+    const SWP_NOMOVE: i32 = 0x2;
+    const SWP_NOZORDER: i32 = 0x4;
+    const SWP_NOACTIVATE: i32 = 0x10;
+    const SWP_SHOWWINDOW: i32 = 0x40;
+    let names: &[&str] = &[
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "ValidateRect",
+        "SetWindowPos",
+        "GetUpdateRect",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", names)];
+    let mut d = Data::default();
+    let name = d.text("UnderGlass");
+    let rect = d.add(&[0; 16]);
+    let window = d.add(&[0; 4]);
+    let mut wndclass = [0; 40];
+    wndclass[16..20].copy_from_slice(&BASE.to_le_bytes());
+    let class = d.add(&wndclass);
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(class + 4)), eax)?;
+        a.mov(dword_ptr(l.at(class + 36)), l.at(name) as i32)?;
+        a.push(l.at(class) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        // CreateWindowExA(ex, class, name, style, x, y, w, h, 0, 0, BASE,
+        // 0), the window in eax.
+        let create =
+            |a: &mut CodeAssembler, ex: i32, style: i32, at: [i32; 4]| -> Result<(), IcedError> {
+                for value in [0, BASE as i32, 0, 0, at[3], at[2], at[1], at[0], style] {
+                    a.push(value)?;
+                }
+                a.push(l.at(name) as i32)?;
+                a.push(l.at(name) as i32)?;
+                a.push(ex)?;
+                a.call(f("CreateWindowExA"))
+            };
+        // A window, then the glass over it and beyond it: esi.
+        create(a, 0, POPUP, [0, 0, 200, 200])?;
+        a.mov(dword_ptr(l.at(window)), eax)?;
+        create(a, WS_EX_TRANSPARENT, POPUP, [0, 0, 300, 300])?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        let validate = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(0)?;
+            a.push(esi)?;
+            a.call(f("ValidateRect"))
+        };
+        // Bit `bit` if the glass has an update region.
+        let glass_updates = |a: &mut CodeAssembler, bit: u32| -> Result<(), IcedError> {
+            a.push(0)?;
+            a.push(l.at(rect) as i32)?;
+            a.push(esi)?;
+            a.call(f("GetUpdateRect"))?;
+            a.test(eax, eax)?;
+            let mut skip = a.create_label();
+            a.je(skip)?;
+            a.or(ebx, 1 << bit)?;
+            a.set_label(&mut skip)?;
+            a.nop()
+        };
+        // SetWindowPos(edi, after, x, y, 0, 0, flags).
+        let set_pos = |a: &mut CodeAssembler,
+                       after: i32,
+                       xy: (i32, i32),
+                       flags: i32|
+         -> Result<(), IcedError> {
+            for value in [flags, 0, 0, xy.1, xy.0] {
+                a.push(value)?;
+            }
+            a.push(after)?;
+            a.push(edi)?;
+            a.call(f("SetWindowPos"))
+        };
+        // A hidden popup shown just under the glass.
+        create(a, 0, WS_POPUP, [50, 50, 40, 40])?;
+        a.mov(edi, eax)?;
+        validate(a)?;
+        a.push(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.call(f("SetWindowPos"))?;
+        glass_updates(a, 0)?;
+        let lower = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        // A popup over the glass beside the window, lowered to the
+        // bottom, where nothing but the glass covers it: it uncovers
+        // nothing, and only the glass going over it paints.
+        create(a, 0, POPUP, [220, 20, 40, 40])?;
+        a.mov(edi, eax)?;
+        validate(a)?;
+        set_pos(a, HWND_BOTTOM, (0, 0), lower)?;
+        glass_updates(a, 1)?;
+        // A popup over the window, lowered to the bottom, where the window
+        // hides it, then moved under the glass beside the window.
+        create(a, 0, POPUP, [120, 120, 40, 40])?;
+        a.mov(edi, eax)?;
+        set_pos(a, HWND_BOTTOM, (0, 0), lower)?;
+        validate(a)?;
+        set_pos(a, 0, (220, 220), SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
+        glass_updates(a, 2)?;
+        // The window, raised in place above the first popup, which
+        // covered part of it, and still under the glass: it paints
+        // where the popup was.
+        a.mov(edi, dword_ptr(l.at(window)))?;
+        validate(a)?;
+        a.push(lower)?;
+        for _ in 0..4 {
+            a.push(0)?;
+        }
+        a.push(esi)?;
+        a.push(edi)?;
+        a.call(f("SetWindowPos"))?;
+        glass_updates(a, 3)?;
+        // A hidden child of the window under the glass, shown.
+        for value in [0, BASE as i32, 0] {
+            a.push(value)?;
+        }
+        a.push(dword_ptr(l.at(window)))?;
+        for value in [40, 40, 20, 20, WS_CHILD] {
+            a.push(value)?;
+        }
+        a.push(l.at(name) as i32)?;
+        a.push(l.at(name) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        validate(a)?;
+        set_pos(a, 0, (0, 0), lower | SWP_NOZORDER | SWP_SHOWWINDOW)?;
+        glass_updates(a, 4)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(run("under_glass", exe).0, 0b1_1111);
+}
+
 /// The update region survives a shrink, as on Windows 98 and 11: a
 /// 100x100 window made 50x50 reports 50x50, but grown back without being
 /// validated it has all 100x100 still to paint. Validating is what ends
@@ -18938,6 +19279,87 @@ fn get_volume_information_names_the_file_system() {
     assert_eq!(text, "FAT");
 }
 
+/// SetVolumeLabelA, as Diablo's installer checks with it that a drive has
+/// a disk in it, the root directory as the label: on the CD in D: it
+/// fails with ERROR_ACCESS_DENIED, and on C:, a host folder, with
+/// ERROR_INVALID_NAME, since a label holds no "\" or ":". A good label
+/// on C: is kept upper-cased, as GetVolumeInformationA then gives it,
+/// and NULL takes it away. A bit each in the exit code.
+#[test]
+fn set_volume_label_fails_on_a_cd_and_labels_a_folder() {
+    let names: &[&str] = &["SetVolumeLabelA", "GetLastError", "GetVolumeInformationA"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0, b"C:\\\0");
+    put(&mut data, 8, b"D:\\\0");
+    put(&mut data, 0x10, b"games\0");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let set = |a: &mut CodeAssembler, root: u32, label: i32| -> Result<(), IcedError> {
+            a.push(label)?;
+            a.push(l.at(root) as i32)?;
+            a.call(l.import(0))
+        };
+        // Fails with the error `error`: bit `bit`.
+        let fails = |a: &mut CodeAssembler, error: i32, bit: u32| -> Result<(), IcedError> {
+            a.mov(esi, eax)?;
+            a.call(l.import(1))?;
+            a.cmp(eax, error)?;
+            a.sete(al)?;
+            a.cmp(esi, 0)?;
+            a.sete(cl)?;
+            a.and(al, cl)?;
+            a.cmp(al, 1)?;
+            bit_if_equal(a, bit)
+        };
+        // C:'s label into the 32 bytes at 0x40.
+        let label = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.mov(byte_ptr(l.at(0x40)), 0x7F)?;
+            push_args(a, &[l.at(0) as i32, l.at(0x40) as i32, 32, 0, 0, 0, 0, 0])?;
+            a.call(l.import(2))
+        };
+        a.xor(ebx, ebx)?;
+        set(a, 8, l.at(8) as i32)?;
+        fails(a, 5, 0)?;
+        set(a, 0, l.at(0) as i32)?;
+        fails(a, 123, 1)?;
+        set(a, 0, l.at(0x10) as i32)?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 2)?;
+        label(a)?;
+        // "GAMES" and its NUL.
+        a.mov(eax, dword_ptr(l.at(0x40)))?;
+        a.xor(eax, 0x454D_4147)?;
+        a.movzx(ecx, word_ptr(l.at(0x44)))?;
+        a.xor(ecx, 0x53)?;
+        a.or(eax, ecx)?;
+        bit_if_equal(a, 3)?;
+        set(a, 0, 0)?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 4)?;
+        label(a)?;
+        a.cmp(byte_ptr(l.at(0x40)), 0)?;
+        bit_if_equal(a, 5)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let dir = cdimage::scratch("set_volume_label_cd");
+    let image = cdimage::iso("TESTDISC", &[cdimage::file("HELLO.TXT", b"hello")]);
+    fs::write(dir.join("GAME.BIN"), cdimage::mode1_2352(&image)).unwrap();
+    let cue = dir.join("GAME.CUE");
+    let sheet = "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n";
+    fs::write(&cue, sheet).unwrap();
+    let mut cpu = Cpu::new(scratch("set_volume_label", &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.bus
+        .mount_drive(3, &cue, rust_dos::disk::MountOptions::default(), false)
+        .unwrap();
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x3F, "{:?}", printed(&cpu));
+}
+
 /// The global atom table, as Delphi's VCL uses it when a program
 /// starts. Bit 0 of the exit code: a name's atom is a string atom; bit
 /// 1: the name in other case gives the same atom; bit 2:
@@ -23600,7 +24022,7 @@ fn call_pushing(
 }
 
 /// WinG's WING32.DLL, which 32-bit games of 1995 import and their setups
-/// installed: WinGRecommendDIBFormat gives an 8-bit top-down format;
+/// installed: WinGRecommendDIBFormat gives an 8-bit bottom-up format;
 /// WinGCreateBitmap makes a DIB section of a BITMAPINFO and writes its
 /// bits' address, which WinGGetDIBPointer gives with the header;
 /// WinGBitBlt and WinGStretchBlt copy between two WinG DCs; the colour
@@ -23648,7 +24070,8 @@ fn wing32_makes_dib_bitmaps_and_blits_between_them() {
         keep(a)?;
         expect(a, 0x130, 1)?;
         expect(a, info, 40)?;
-        expect(a, info + 8, -1)?;
+        expect(a, info + 8, 1)?;
+        expect(a, info + 4, 1)?;
         expect(a, info + 12, 0x0008_0001)?;
         // 4 by 4 pixels, top-down, two colours.
         a.mov(dword_ptr(l.at(info + 4)), 4)?;

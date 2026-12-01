@@ -1879,6 +1879,10 @@ impl Cpu {
         // into memory the shell reuses.
         self.bus.mouse.remove_callback();
         crate::mouse::clear_callback_busy(&mut self.bus);
+        // IRQ 12 is masked again below, as at boot, so INT 74h goes back
+        // to the BIOS too, for the driver to take over again as it did
+        // for the program that ended.
+        crate::mouse::release_driver_vector(&mut self.bus);
         self.bus.mouse.ps2 = crate::mouse::Ps2Mouse::default();
         // With it go the bytes the mouse sent: one left unread in the
         // keyboard controller would block the keyboard, its IRQ 12 masked
