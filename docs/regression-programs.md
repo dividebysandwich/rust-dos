@@ -403,6 +403,7 @@ Doesn't reach:
 | | The Art of Magic's InstallShield 6 setup, 100000 (#2295) | | as above | yes |
 | | Chaos Overlords 1.1 (GOG, unwrapped), the map on turn 1 (#2229) | menu tracking | as above | yes |
 | | Anachronox's InstallShield 6 (#2143) | the only click that activates with a capture | as above | yes |
+| | Max Payne's InstallShield 6 setup, Install clicked at 121 s, welcome page; The Art of Magic's InstallShield 6 setup, welcome page; 100000 (#2299) | a transparent static waits for the one beneath it to paint | a probe build's count of the paint order that waits | yes |
 | Focus and activation | MechCommander's US CD setup (18 `SetForegroundWindow`), Delta Force's US CD autorun, DirectX and InstallShield setups (#2162) | | `[W32]` `SetForegroundWindow` and `ActivateInQueue` flags | yes |
 | Resources | Stratosphere's CD setup (InstallShield 5), The Art of Magic's CD setup (`FindResourceExA` for language 0009h), Stratosphere installed to its menu; 150000, `svga_voodoo3` (#2160) | | `[W32]` counts of `FindResourceA`, `LoadStringA`, `LoadBitmapA` | yes |
 | The desktop's depth (`win32_depth`) | Leadfoot `d3d-race` to 73.7 s, Memphis Math's `INSTALL.EXE`, Max Payne windowed (`-window`) (#2318) | | `/api/status` `video` mode | yes |
@@ -424,6 +425,12 @@ Doesn't reach:
 - USER: no fixture program creates a `WS_EX_TRANSPARENT` window but
   those setups (#2295). The Art of Magic, Stratosphere, MDK2 and Max
   Payne setups reach no click with a capture (#2143).
+- USER: a transparent window left in the visible region of the windows
+  beneath it, and repainted over a window shown, moved or raised under
+  it, is reached only by Diablo's Select Hero screen. The Max Payne and
+  Art of Magic InstallShield 6 welcome pages don't reach it, and nor do
+  Sorry!'s title and its PLAY screen, which reach no changed code at all
+  (#2299).
 - Resources: no program at hand calls `SendMessageTimeoutA` (#2160).
 - COMCTL32 wizards and edit controls: setups' paged licence boxes would
   reach Page Down (#2241); MFC's AddPage sends `PSM_ADDPAGE` only once
