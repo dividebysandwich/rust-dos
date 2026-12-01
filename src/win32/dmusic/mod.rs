@@ -37,6 +37,7 @@ mod segment;
 
 use super::com::{self, Guid};
 use super::stubs::{Api, Conv, Dll, Handler, Vtable};
+use super::task::{Next, Task};
 use crate::cpu::Cpu;
 use guids::*;
 
@@ -1660,8 +1661,9 @@ fn set_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The file at the position of the stream `stream`, which it reads past:
 /// a RIFF file's chunk, or a MIDI file's rest of the stream. Streams on
-/// global memory (OLE32's CreateStreamOnHGlobal) are read; a program's
-/// own IStream isn't, and gives E_NOTIMPL.
+/// global memory (OLE32's CreateStreamOnHGlobal) are read here; any other
+/// stream, such as a program's own IStream, gives E_NOTIMPL, and Load and
+/// ParseDescriptor read it through its Read (`read_program_stream`).
 pub fn stream_data(cpu: &mut Cpu, stream: u32) -> Result<Vec<u8>, u32> {
     let Some(mut data) = super::ole32::stream::rest_of(cpu, stream) else {
         return Err(E_NOTIMPL);
@@ -1691,16 +1693,25 @@ fn parse_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(at, DESC_MEM_LENGTH as usize, true) {
         return Some(E_POINTER);
     }
-    let class = class_of(&state(cpu).get(id)?.kind);
-    let data = match stream_data(cpu, stream) {
-        Ok(data) => data,
-        Err(e) => return Some(e),
-    };
-    if files::class_of(&data) != Some(class.0) {
-        return Some(DMUS_E_INVALIDFILE);
+    match stream_data(cpu, stream) {
+        Ok(data) => Some(describe(cpu, id, &data, at)),
+        Err(E_NOTIMPL) => read_program_stream(cpu, stream, READ_DESCRIBE, id, at),
+        Err(e) => Some(e),
     }
-    let Some((mut d, _)) = files::read(&data) else {
-        return Some(DMUS_E_INVALIDFILE);
+}
+
+/// ParseDescriptor's work on the file `data`: the description goes to
+/// `at`.
+fn describe(cpu: &mut Cpu, id: u32, data: &[u8], at: u32) -> u32 {
+    let Some(o) = state(cpu).get(id) else {
+        return E_INVALIDARG;
+    };
+    let class = class_of(&o.kind);
+    if files::class_of(data) != Some(class.0) {
+        return DMUS_E_INVALIDFILE;
+    }
+    let Some((mut d, _)) = files::read(data) else {
+        return DMUS_E_INVALIDFILE;
     };
     d.class = class.0;
     d.valid |= DMUS_OBJ_CLASS;
@@ -1708,7 +1719,7 @@ fn parse_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus.guest_fill(at + 4, DESC_MEM_LENGTH as usize - 4, 0);
     d.write(cpu, at);
     cpu.bus.guest_write_32(at, size);
-    Some(S_OK)
+    S_OK
 }
 
 /// IPersistStream::Load(this, stream): the object becomes what the file
@@ -1723,27 +1734,181 @@ fn persist_load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(id) = object_of(cpu, this) else {
         return Some(E_INVALIDARG);
     };
-    let class = class_of(&state(cpu).get(id)?.kind);
-    let data = match stream_data(cpu, stream) {
-        Ok(data) => data,
-        Err(e) => return Some(e),
-    };
-    if files::class_of(&data) != Some(class.0) {
-        return Some(DMUS_E_UNSUPPORTED_STREAM);
+    match stream_data(cpu, stream) {
+        Ok(data) => Some(load(cpu, id, &data)),
+        Err(E_NOTIMPL) => read_program_stream(cpu, stream, READ_LOAD, id, 0),
+        Err(e) => Some(e),
     }
-    let Some((desc, content)) = files::read(&data) else {
-        return Some(DMUS_E_UNSUPPORTED_STREAM);
+}
+
+/// Load's work on the file `data`.
+fn load(cpu: &mut Cpu, id: u32, data: &[u8]) -> u32 {
+    let Some(o) = state(cpu).get(id) else {
+        return E_INVALIDARG;
+    };
+    let class = class_of(&o.kind);
+    if files::class_of(data) != Some(class.0) {
+        return DMUS_E_UNSUPPORTED_STREAM;
+    }
+    let Some((desc, content)) = files::read(data) else {
+        return DMUS_E_UNSUPPORTED_STREAM;
     };
     // The content is made as a new object, whose state goes into this
     // one; the new object takes the old state with it as it goes.
     let made = loader::make(cpu, content);
     let s = state(cpu);
-    let mut kind = std::mem::take(&mut s.get_mut(made)?.kind);
-    std::mem::swap(&mut s.get_mut(id)?.kind, &mut kind);
-    s.get_mut(made)?.kind = kind;
-    s.get_mut(id)?.desc.merge(&desc);
+    let (Some(_), Some(_)) = (s.get(made), s.get(id)) else {
+        return E_INVALIDARG;
+    };
+    let mut kind = std::mem::take(&mut s.get_mut(made).unwrap().kind);
+    std::mem::swap(&mut s.get_mut(id).unwrap().kind, &mut kind);
+    s.get_mut(made).unwrap().kind = kind;
+    s.get_mut(id).unwrap().desc.merge(&desc);
     drop_ref(cpu, made);
-    Some(S_OK)
+    S_OK
+}
+
+/// What the task reading a program's stream does with the file.
+const READ_LOAD: u32 = 0;
+const READ_DESCRIBE: u32 = 1;
+/// The task's variables: the stream, what it does, the object, the
+/// description's address, the block read into, its size, and how much
+/// is in it.
+const V_STREAM: usize = 0;
+const V_ACTION: usize = 1;
+const V_OBJECT: usize = 2;
+const V_DESC: usize = 3;
+const V_BLOCK: usize = 4;
+const V_SIZE: usize = 5;
+const V_GOT: usize = 6;
+/// Its steps after the first: the header has been read, a part of the
+/// rest has.
+const STEP_HEADER: u16 = 1;
+const STEP_BODY: u16 = 2;
+/// What a MIDI file, whose length its header doesn't give, is read in.
+const MIDI_CHUNK: u32 = 64 << 10;
+/// The most the task reads, as the loader does of a file.
+const MAX_READ: u32 = 32 << 20;
+/// IStream::Read's place in its vtable.
+const ISTREAM_READ: u32 = 12;
+
+/// Read the file at the position of the program's own stream `stream`
+/// with its IStream::Read, as DirectMusic reads any stream, then load
+/// it into the object `id` or describe it at `desc`.
+fn read_program_stream(cpu: &mut Cpu, stream: u32, action: u32, id: u32, desc: u32) -> Option<u32> {
+    // Scratch: the header's 8 bytes and the count Read writes.
+    super::task::start(
+        cpu,
+        super::task::DMUSIC_STREAM,
+        vec![stream, action, id, desc],
+        12,
+    )
+}
+
+/// The task of `read_program_stream`: the header, then the rest of a
+/// RIFF file's chunk, or of a MIDI file the rest of the stream, which it
+/// reads in growing parts until a read gives nothing.
+pub fn stream_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let count_at = t.scratch + 8;
+    let failed = value != S_OK && value != S_FALSE;
+    match t.step {
+        0 => read_part(cpu, t, t.scratch, 8, STEP_HEADER),
+        STEP_HEADER => {
+            if failed || cpu.bus.guest_read_32(count_at) < 8 {
+                return Next::Done(DMUS_E_UNSUPPORTED_STREAM);
+            }
+            let mut head = [0u8; 8];
+            cpu.bus.guest_read_bytes(t.scratch, &mut head);
+            let size = if &head[..4] == b"RIFF" {
+                u32::from_le_bytes([head[4], head[5], head[6], head[7]])
+                    .saturating_add(8)
+                    .clamp(8, MAX_READ)
+            } else {
+                MIDI_CHUNK
+            };
+            let block = super::ole32::task_alloc(cpu, size);
+            if block == 0 {
+                return Next::Done(E_OUTOFMEMORY);
+            }
+            cpu.bus.guest_write_bytes(block, &head);
+            t.set(V_BLOCK, block);
+            t.set(V_SIZE, size);
+            t.set(V_GOT, 8);
+            more(cpu, t)
+        }
+        STEP_BODY => {
+            let (got, size) = (t.var(V_GOT), t.var(V_SIZE));
+            let n = cpu.bus.guest_read_32(count_at).min(size - got);
+            let got = got + n;
+            t.set(V_GOT, got);
+            if failed || n == 0 {
+                return finish(cpu, t);
+            }
+            if got < size {
+                return more(cpu, t);
+            }
+            if !is_riff(cpu, t) && size < MAX_READ && grow(cpu, t) {
+                return more(cpu, t);
+            }
+            finish(cpu, t)
+        }
+        _ => Next::Done(E_INVALIDARG),
+    }
+}
+
+/// Whether the block holds a RIFF file.
+fn is_riff(cpu: &mut Cpu, t: &Task) -> bool {
+    let mut head = [0u8; 4];
+    cpu.bus.guest_read_bytes(t.var(V_BLOCK), &mut head);
+    &head == b"RIFF"
+}
+
+/// Move what was read into a block twice the size: false when there is
+/// no memory for it.
+fn grow(cpu: &mut Cpu, t: &mut Task) -> bool {
+    let bigger = t.var(V_SIZE).saturating_mul(2).min(MAX_READ);
+    let new = super::ole32::task_alloc(cpu, bigger);
+    if new == 0 {
+        return false;
+    }
+    let mut bytes = vec![0; t.var(V_GOT) as usize];
+    cpu.bus.guest_read_bytes(t.var(V_BLOCK), &mut bytes);
+    cpu.bus.guest_write_bytes(new, &bytes);
+    super::ole32::task_free(cpu, t.var(V_BLOCK));
+    t.set(V_BLOCK, new);
+    t.set(V_SIZE, bigger);
+    true
+}
+
+/// Read the rest of the block.
+fn more(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let (block, got, size) = (t.var(V_BLOCK), t.var(V_GOT), t.var(V_SIZE));
+    if got >= size {
+        return finish(cpu, t);
+    }
+    read_part(cpu, t, block + got, size - got, STEP_BODY)
+}
+
+/// Load or describe what was read, and free the block.
+fn finish(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let mut data = vec![0; t.var(V_GOT) as usize];
+    cpu.bus.guest_read_bytes(t.var(V_BLOCK), &mut data);
+    super::ole32::task_free(cpu, t.var(V_BLOCK));
+    let id = t.var(V_OBJECT);
+    Next::Done(match t.var(V_ACTION) {
+        READ_DESCRIBE => describe(cpu, id, &data, t.var(V_DESC)),
+        _ => load(cpu, id, &data),
+    })
+}
+
+/// Call the stream's Read(this, to, bytes, &count), `step` going on.
+fn read_part(cpu: &mut Cpu, t: &mut Task, to: u32, bytes: u32, step: u16) -> Next {
+    let stream = t.var(V_STREAM);
+    let count_at = t.scratch + 8;
+    cpu.bus.guest_write_32(count_at, 0);
+    let vtable = cpu.bus.guest_read_32(stream);
+    let read = cpu.bus.guest_read_32(vtable.wrapping_add(ISTREAM_READ));
+    Next::call(read, &[stream, to, bytes, count_at], step)
 }
 
 /// IPersist::GetClassID(this, clsid).
