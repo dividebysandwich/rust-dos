@@ -249,6 +249,46 @@ mod tests {
         assert!(!text.contains("old run"), "{text}");
     }
 
+    /// Run `act` on `log` in a thread of its own while the file waits
+    /// for the disk (its lines are held, as a write that waits for a slow
+    /// or busy disk holds them): whether `act` came back within a few
+    /// seconds, and the log, once the file is free again.
+    fn act_while_the_disk_waits(log: LogFile, act: fn(&mut LogFile)) -> (bool, LogFile) {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let (done, came_back) = mpsc::channel();
+        let file = Arc::clone(&log.lines);
+        let held = lock(&file);
+        let emulation = std::thread::spawn(move || {
+            let mut log = log;
+            act(&mut log);
+            let _ = done.send(());
+            log
+        });
+        let returned = came_back.recv_timeout(Duration::from_secs(3)).is_ok();
+        drop(held);
+        (returned, emulation.join().unwrap())
+    }
+
+    #[test]
+    fn logging_does_not_wait_for_the_disk() {
+        let path = temp_path("busy-disk");
+        let log = LogFile::create(&path).unwrap();
+        // More than a buffer's worth, as a program whose calls are logged
+        // every second gives.
+        let (returned, log) = act_while_the_disk_waits(log, |log| {
+            for i in 0..2000 {
+                log.write_line(&format!("[W32] 0041E8D1: USER32.PeekMessageA x{i} more in 1.0 s"));
+            }
+        });
+        drop(log);
+        let text = fs::read_to_string(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert!(returned, "logging waited for the file");
+        assert!(text.ends_with("x1999 more in 1.0 s\n"), "{text}");
+        assert_eq!(text.lines().count(), 2001);
+    }
+
     #[test]
     fn a_full_log_keeps_its_head_and_its_latest_lines() {
         let path = temp_path("rolling");
