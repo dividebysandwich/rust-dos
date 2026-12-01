@@ -917,12 +917,14 @@ pub fn windows_gone(cpu: &mut Cpu, gone: &[u32]) -> Region {
 /// SetWindowPos took the top-level window `hwnd` down in the z-order in
 /// place, with a window it moves with there (its owner, or a window it
 /// owns). The windows that came above it show now where it showed
-/// before (`before`, from `shown_region`), and need painting there.
-pub fn lowered(cpu: &mut Cpu, hwnd: u32, before: &Region) {
+/// before (`before`, from `shown_region`), and need painting there. The
+/// WS_EX_TRANSPARENT windows it went under (those above it now and not
+/// in `above_before`, from `transparent_above`) paint over it again.
+pub fn lowered(cpu: &mut Cpu, hwnd: u32, before: &Region, above_before: &[u32]) {
     let state = user(cpu);
     let gone = before.diff(&shown_region(state, hwnd));
     if gone.is_empty() {
-        repaint_transparent_above(state, hwnd);
+        repaint_transparent_above(state, hwnd, Some(above_before));
         thread::wake(cpu);
         return;
     }
@@ -932,7 +934,7 @@ pub fn lowered(cpu: &mut Cpu, hwnd: u32, before: &Region) {
             invalidate_screen(state, top, &gone);
         }
     }
-    repaint_transparent_above(state, hwnd);
+    repaint_transparent_above(state, hwnd, Some(above_before));
     thread::wake(cpu);
 }
 
@@ -1028,35 +1030,78 @@ pub fn moved(
         let area = Region::from_rect(new);
         invalidate_screen(state, hwnd, &area);
     }
-    if now_visible && (!was_visible || old != new || flags & SWP_NOZORDER == 0) {
-        repaint_transparent_above(state, hwnd);
+    // A change of place among the siblings alone is `restacked`'s.
+    if now_visible && (!was_visible || old != new) {
+        repaint_transparent_above(state, hwnd, None);
     }
     thread::wake(cpu);
 }
 
-/// The window `hwnd` showed, moved or went down under siblings, and
-/// draws where it shows now, which a WS_EX_TRANSPARENT sibling above it
-/// doesn't cut out (`clips_out`): those siblings paint again there, over
-/// it, as Windows paints a transparent window after the ones beneath.
-fn repaint_transparent_above(state: &mut State, hwnd: u32) {
-    let siblings = state
+/// SetWindowPos changed the place of `hwnd` among its siblings and left
+/// it where it was on the screen: the WS_EX_TRANSPARENT siblings it went
+/// under (those above it now and not in `above_before`, from
+/// `transparent_above`) paint over it again. Those that were above it
+/// already drew over it, and its pixels haven't changed.
+pub fn restacked(cpu: &mut Cpu, hwnd: u32, above_before: &[u32]) {
+    let state = user(cpu);
+    repaint_transparent_above(state, hwnd, Some(above_before));
+    thread::wake(cpu);
+}
+
+/// Whether `hwnd` is a visible WS_EX_TRANSPARENT window.
+fn transparent(state: &State, hwnd: u32) -> bool {
+    state
+        .window(hwnd)
+        .is_some_and(|w| w.style & WS_VISIBLE != 0 && w.ex_style & WS_EX_TRANSPARENT != 0)
+}
+
+/// The visible WS_EX_TRANSPARENT siblings above `hwnd`: SetWindowPos
+/// takes them before a change of place among the siblings, for
+/// `restacked` and `lowered`.
+pub fn transparent_above(state: &State, hwnd: u32) -> Vec<u32> {
+    state
         .window(state.parent(hwnd))
-        .map(|p| p.children.clone())
-        .unwrap_or_default();
+        .map(|p| {
+            p.children
+                .iter()
+                .copied()
+                .take_while(|&s| s != hwnd)
+                .filter(|&s| transparent(state, s))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The window `hwnd` draws where it shows now, which a WS_EX_TRANSPARENT
+/// window above it doesn't cut out (`clips_out`): that window paints
+/// again there, over it, as Windows paints a transparent window after
+/// the ones beneath. With `above_before` it only changed its place among
+/// its siblings, and only the transparent siblings above it now that
+/// weren't before paint. Without, it showed or moved, and all those
+/// above it paint, and those above each of its parents too: Diablo's
+/// Select Hero dialog has its controls under STORM.DLL's transparent
+/// popup.
+fn repaint_transparent_above(state: &mut State, hwnd: u32, above_before: Option<&[u32]>) {
     let shown = shown_region(state, hwnd);
     if shown.is_empty() {
         return;
     }
-    for s in siblings.into_iter().take_while(|&s| s != hwnd) {
-        let transparent = state
-            .window(s)
-            .is_some_and(|w| w.style & WS_VISIBLE != 0 && w.ex_style & WS_EX_TRANSPARENT != 0);
-        if transparent {
+    let mut h = hwnd;
+    loop {
+        for s in transparent_above(state, h) {
+            if above_before.is_some_and(|b| b.contains(&s)) {
+                continue;
+            }
             let area = shown.and(&shape(state, s));
             if !area.is_empty() {
                 invalidate_screen(state, s, &area);
             }
         }
+        let parent = state.parent(h);
+        if above_before.is_some() || matches!(parent, DESKTOP | 0) {
+            break;
+        }
+        h = parent;
     }
 }
 

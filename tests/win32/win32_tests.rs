@@ -13835,11 +13835,15 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
 /// that shows, moves or goes down under a transparent one leaves the
 /// transparent one to paint again over it, which Windows paints after
 /// the siblings beneath. A popup shown under a transparent popup with
-/// SetWindowPos (bit 0), one lowered under it (bit 1) and one moved
-/// under it (bit 2) each give the transparent popup an update region.
+/// SetWindowPos (bit 0), one lowered under it (bit 1), one moved under
+/// it (bit 2) and a child shown in a window under it (bit 4) each give
+/// the transparent popup an update region. A popup that is under it
+/// already and is lowered again draws nothing new, and gives it none
+/// (bit 3).
 #[test]
 fn a_window_under_a_transparent_one_leaves_it_to_paint() {
     const WS_EX_TRANSPARENT: i32 = 0x20;
+    const WS_CHILD: i32 = 0x4000_0000;
     const HWND_BOTTOM: i32 = 1;
     const SWP_NOSIZE: i32 = 0x1;
     const SWP_NOMOVE: i32 = 0x2;
@@ -13858,6 +13862,7 @@ fn a_window_under_a_transparent_one_leaves_it_to_paint() {
     let mut d = Data::default();
     let name = d.text("UnderGlass");
     let rect = d.add(&[0; 16]);
+    let window = d.add(&[0; 4]);
     let mut wndclass = [0; 40];
     wndclass[16..20].copy_from_slice(&BASE.to_le_bytes());
     let class = d.add(&wndclass);
@@ -13886,6 +13891,7 @@ fn a_window_under_a_transparent_one_leaves_it_to_paint() {
             };
         // A window, then the glass over it and beyond it: esi.
         create(a, 0, POPUP, [0, 0, 200, 200])?;
+        a.mov(dword_ptr(l.at(window)), eax)?;
         create(a, WS_EX_TRANSPARENT, POPUP, [0, 0, 300, 300])?;
         a.mov(esi, eax)?;
         a.xor(ebx, ebx)?;
@@ -13933,26 +13939,47 @@ fn a_window_under_a_transparent_one_leaves_it_to_paint() {
         a.push(edi)?;
         a.call(f("SetWindowPos"))?;
         glass_updates(a, 0)?;
-        // A popup over the glass, lowered to the bottom.
-        create(a, 0, POPUP, [120, 120, 40, 40])?;
+        let lower = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        // A popup over the glass beside the window, lowered to the
+        // bottom, where nothing but the glass covers it: it uncovers
+        // nothing, and only the glass going over it paints.
+        create(a, 0, POPUP, [220, 20, 40, 40])?;
         a.mov(edi, eax)?;
         validate(a)?;
-        set_pos(
-            a,
-            HWND_BOTTOM,
-            (0, 0),
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        )?;
+        set_pos(a, HWND_BOTTOM, (0, 0), lower)?;
         glass_updates(a, 1)?;
-        // That popup, now at the bottom, moved under the glass beside the
-        // window under it.
+        // A popup over the window, lowered to the bottom, where the window
+        // hides it, then moved under the glass beside the window.
+        create(a, 0, POPUP, [120, 120, 40, 40])?;
+        a.mov(edi, eax)?;
+        set_pos(a, HWND_BOTTOM, (0, 0), lower)?;
         validate(a)?;
         set_pos(a, 0, (220, 220), SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
         glass_updates(a, 2)?;
+        // That popup, at the bottom already, lowered again.
+        validate(a)?;
+        set_pos(a, HWND_BOTTOM, (0, 0), lower)?;
+        glass_updates(a, 3)?;
+        // A hidden child of the window under the glass, shown.
+        for value in [0, BASE as i32, 0] {
+            a.push(value)?;
+        }
+        a.push(dword_ptr(l.at(window)))?;
+        for value in [40, 40, 20, 20, WS_CHILD] {
+            a.push(value)?;
+        }
+        a.push(l.at(name) as i32)?;
+        a.push(l.at(name) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        validate(a)?;
+        set_pos(a, 0, (0, 0), lower | SWP_NOZORDER | SWP_SHOWWINDOW)?;
+        glass_updates(a, 4)?;
         a.mov(eax, ebx)?;
         a.ret()
     });
-    assert_eq!(run("under_glass", exe).0, 7);
+    assert_eq!(run("under_glass", exe).0, 0b1_0111);
 }
 
 /// The update region survives a shrink, as on Windows 98 and 11: a
