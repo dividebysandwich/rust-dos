@@ -14013,6 +14013,165 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
     run(test, exe).0
 }
 
+/// A window beneath a WS_EX_TRANSPARENT window draws there, so a window
+/// that shows, moves or goes down under a transparent one leaves the
+/// transparent one to paint again over it, which Windows paints after
+/// the siblings beneath. A popup shown under a transparent popup with
+/// SetWindowPos (bit 0), one lowered under it (bit 1), one moved under
+/// it (bit 2), a window under it raised in place above a popup that
+/// covered part of it (bit 3) and a child shown in a window under it
+/// (bit 4) each give the transparent popup an update region.
+#[test]
+fn a_window_under_a_transparent_one_leaves_it_to_paint() {
+    const WS_EX_TRANSPARENT: i32 = 0x20;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const HWND_BOTTOM: i32 = 1;
+    const SWP_NOSIZE: i32 = 0x1;
+    const SWP_NOMOVE: i32 = 0x2;
+    const SWP_NOZORDER: i32 = 0x4;
+    const SWP_NOACTIVATE: i32 = 0x10;
+    const SWP_SHOWWINDOW: i32 = 0x40;
+    let names: &[&str] = &[
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "ValidateRect",
+        "SetWindowPos",
+        "GetUpdateRect",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", names)];
+    let mut d = Data::default();
+    let name = d.text("UnderGlass");
+    let rect = d.add(&[0; 16]);
+    let window = d.add(&[0; 4]);
+    let mut wndclass = [0; 40];
+    wndclass[16..20].copy_from_slice(&BASE.to_le_bytes());
+    let class = d.add(&wndclass);
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(class + 4)), eax)?;
+        a.mov(dword_ptr(l.at(class + 36)), l.at(name) as i32)?;
+        a.push(l.at(class) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        // CreateWindowExA(ex, class, name, style, x, y, w, h, 0, 0, BASE,
+        // 0), the window in eax.
+        let create =
+            |a: &mut CodeAssembler, ex: i32, style: i32, at: [i32; 4]| -> Result<(), IcedError> {
+                for value in [0, BASE as i32, 0, 0, at[3], at[2], at[1], at[0], style] {
+                    a.push(value)?;
+                }
+                a.push(l.at(name) as i32)?;
+                a.push(l.at(name) as i32)?;
+                a.push(ex)?;
+                a.call(f("CreateWindowExA"))
+            };
+        // A window, then the glass over it and beyond it: esi.
+        create(a, 0, POPUP, [0, 0, 200, 200])?;
+        a.mov(dword_ptr(l.at(window)), eax)?;
+        create(a, WS_EX_TRANSPARENT, POPUP, [0, 0, 300, 300])?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        let validate = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(0)?;
+            a.push(esi)?;
+            a.call(f("ValidateRect"))
+        };
+        // Bit `bit` if the glass has an update region.
+        let glass_updates = |a: &mut CodeAssembler, bit: u32| -> Result<(), IcedError> {
+            a.push(0)?;
+            a.push(l.at(rect) as i32)?;
+            a.push(esi)?;
+            a.call(f("GetUpdateRect"))?;
+            a.test(eax, eax)?;
+            let mut skip = a.create_label();
+            a.je(skip)?;
+            a.or(ebx, 1 << bit)?;
+            a.set_label(&mut skip)?;
+            a.nop()
+        };
+        // SetWindowPos(edi, after, x, y, 0, 0, flags).
+        let set_pos = |a: &mut CodeAssembler,
+                       after: i32,
+                       xy: (i32, i32),
+                       flags: i32|
+         -> Result<(), IcedError> {
+            for value in [flags, 0, 0, xy.1, xy.0] {
+                a.push(value)?;
+            }
+            a.push(after)?;
+            a.push(edi)?;
+            a.call(f("SetWindowPos"))
+        };
+        // A hidden popup shown just under the glass.
+        create(a, 0, WS_POPUP, [50, 50, 40, 40])?;
+        a.mov(edi, eax)?;
+        validate(a)?;
+        a.push(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.call(f("SetWindowPos"))?;
+        glass_updates(a, 0)?;
+        let lower = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        // A popup over the glass beside the window, lowered to the
+        // bottom, where nothing but the glass covers it: it uncovers
+        // nothing, and only the glass going over it paints.
+        create(a, 0, POPUP, [220, 20, 40, 40])?;
+        a.mov(edi, eax)?;
+        validate(a)?;
+        set_pos(a, HWND_BOTTOM, (0, 0), lower)?;
+        glass_updates(a, 1)?;
+        // A popup over the window, lowered to the bottom, where the window
+        // hides it, then moved under the glass beside the window.
+        create(a, 0, POPUP, [120, 120, 40, 40])?;
+        a.mov(edi, eax)?;
+        set_pos(a, HWND_BOTTOM, (0, 0), lower)?;
+        validate(a)?;
+        set_pos(a, 0, (220, 220), SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
+        glass_updates(a, 2)?;
+        // The window, raised in place above the first popup, which
+        // covered part of it, and still under the glass: it paints
+        // where the popup was.
+        a.mov(edi, dword_ptr(l.at(window)))?;
+        validate(a)?;
+        a.push(lower)?;
+        for _ in 0..4 {
+            a.push(0)?;
+        }
+        a.push(esi)?;
+        a.push(edi)?;
+        a.call(f("SetWindowPos"))?;
+        glass_updates(a, 3)?;
+        // A hidden child of the window under the glass, shown.
+        for value in [0, BASE as i32, 0] {
+            a.push(value)?;
+        }
+        a.push(dword_ptr(l.at(window)))?;
+        for value in [40, 40, 20, 20, WS_CHILD] {
+            a.push(value)?;
+        }
+        a.push(l.at(name) as i32)?;
+        a.push(l.at(name) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        validate(a)?;
+        set_pos(a, 0, (0, 0), lower | SWP_NOZORDER | SWP_SHOWWINDOW)?;
+        glass_updates(a, 4)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(run("under_glass", exe).0, 0b1_1111);
+}
+
 /// The update region survives a shrink, as on Windows 98 and 11: a
 /// 100x100 window made 50x50 reports 50x50, but grown back without being
 /// validated it has all 100x100 still to paint. Validating is what ends
