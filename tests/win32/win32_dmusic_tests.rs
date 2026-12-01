@@ -729,12 +729,15 @@ fn objects_load_from_a_programs_own_stream() {
     // IStream's and the others' methods, as vtable offsets.
     const QUERY_INTERFACE: i32 = 0;
     const PERSIST_LOAD: i32 = 20;
+    const OBJECT_PARSE_DESCRIPTOR: i32 = 20;
     const ISTREAM_READ: u32 = 12;
     // Places of this program's data, after data()'s: the stream object
     // (its vtable, position, data and length), its vtable, the files.
     const PERSIST: u32 = 0x128;
+    const OBJECT: u32 = 0x12C;
     const G_CLSID_SEGMENT: u32 = 0x90;
     const G_IID_PERSIST: u32 = 0xA0;
+    const G_IID_OBJECT: u32 = 0xB0;
     const STREAM: u32 = 0x800;
     const STREAM_OBJECT: u32 = 0x810;
     const VTABLE: u32 = 0x840;
@@ -752,10 +755,12 @@ fn objects_load_from_a_programs_own_stream() {
         G_IID_PERSIST,
         &guid(0x109, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]),
     );
+    put(G_IID_OBJECT, &dm(0xD2AC_28B5));
     put(SGT, &sgt);
-    // Bytes after the file, which Load leaves in the stream.
+    // Bytes after each file, which Load leaves in the stream.
     put(SGT + sgt.len() as u32, b"MORE");
     put(MIDI, &midi);
+    put(MIDI + midi.len() as u32, b"MORE");
     let exe = program(IMPORTS, &d, |a, l| {
         let mut fail = a.create_label();
         let mut read = a.create_label();
@@ -834,10 +839,10 @@ fn objects_load_from_a_programs_own_stream() {
         // The stream is left after the file.
         a.mov(eax, dword_ptr(l.at(STREAM_OBJECT + 4)))?;
         expect(a, fail, 7, sgt.len() as u32)?;
-        // A MIDI file is read to the end of the stream.
+        // A MIDI file is read to its last track.
         a.mov(dword_ptr(l.at(STREAM_OBJECT + 4)), 0)?;
         a.mov(dword_ptr(l.at(STREAM_OBJECT + 8)), l.at(MIDI) as u32)?;
-        a.mov(dword_ptr(l.at(STREAM_OBJECT + 12)), midi.len() as u32)?;
+        a.mov(dword_ptr(l.at(STREAM_OBJECT + 12)), midi.len() as u32 + 4)?;
         let args = [Val(STREAM)];
         method(a, l, fail, 8, (PERSIST, PERSIST_LOAD), &args, S_OK)?;
         method(
@@ -851,6 +856,30 @@ fn objects_load_from_a_programs_own_stream() {
         )?;
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         expect(a, fail, 10, 3072)?;
+        a.mov(eax, dword_ptr(l.at(STREAM_OBJECT + 4)))?;
+        expect(a, fail, 11, midi.len() as u32)?;
+        // ParseDescriptor reads the stream so too, and leaves it after
+        // the file.
+        let args = [Ptr(G_IID_OBJECT), Ptr(OBJECT)];
+        method(a, l, fail, 12, (SEG, QUERY_INTERFACE), &args, S_OK)?;
+        a.mov(dword_ptr(l.at(STREAM_OBJECT + 4)), 0)?;
+        a.mov(dword_ptr(l.at(STREAM_OBJECT + 8)), l.at(SGT) as u32)?;
+        a.mov(dword_ptr(l.at(STREAM_OBJECT + 12)), sgt.len() as u32 + 4)?;
+        let args = [Val(STREAM), Ptr(DESC)];
+        method(
+            a,
+            l,
+            fail,
+            13,
+            (OBJECT, OBJECT_PARSE_DESCRIPTOR),
+            &args,
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(DESC + 4)))?;
+        a.and(eax, 2)?;
+        expect(a, fail, 14, 2)?;
+        a.mov(eax, dword_ptr(l.at(STREAM_OBJECT + 4)))?;
+        expect(a, fail, 15, sgt.len() as u32)?;
         exit(a, l, &mut fail)
     });
     let mut cpu = machine("own_stream", exe, &[]);

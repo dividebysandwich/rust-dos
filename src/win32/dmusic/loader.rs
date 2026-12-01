@@ -26,8 +26,9 @@ pub const DMUS_E_LOADER_FAILEDOPEN: u32 = dmus_e(0x182);
 pub const DMUS_E_LOADER_FORMATNOTSUPPORTED: u32 = dmus_e(0x183);
 pub const DMUS_E_LOADER_OBJECTNOTFOUND: u32 = dmus_e(0x185);
 
-/// The most a file can have that the loader reads.
-const MAX_FILE: usize = 32 << 20;
+/// The most a file can have that the loader, or Load from a program's
+/// stream, reads.
+pub(super) const MAX_FILE: usize = 32 << 20;
 
 /// An object in the cache: its id, class, GUID, file (full path, upper
 /// case) and name.
@@ -228,8 +229,10 @@ pub fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     return Some(E_POINTER);
                 }
                 match super::stream_data(cpu, stream) {
-                    Ok(data) => data,
-                    Err(e) => return Some(e),
+                    Some(data) => data,
+                    // A program's own stream, which only Load and
+                    // ParseDescriptor read through its Read.
+                    None => return Some(super::E_NOTIMPL),
                 }
             } else if d.valid & DMUS_OBJ_MEMORY != 0 {
                 let len = read_u64(cpu, at + DESC_MEM_LENGTH).min(MAX_FILE as u64) as usize;
