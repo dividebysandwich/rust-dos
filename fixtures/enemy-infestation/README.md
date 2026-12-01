@@ -145,9 +145,9 @@ runner at 7e719b99.
 | quit | wait_frame | 100720000010 | 9025814554 | 690 |
 
 The menu is 800x600 by the time the Escape key before its wait has
-gone down and up, so that wait ends at once. The pictures after Exit
-Game and of the credits are the fixed-time plan's, below. The others
-are of the same screens at other moments.
+gone down and up, so that wait ends at once. The pictures of the
+briefing, after Exit Game and of the credits are the fixed-time plan's,
+below. The others are of the same screens at other moments.
 
 ### Results of the fixed-time plan
 

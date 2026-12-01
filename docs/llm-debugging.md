@@ -413,13 +413,15 @@ curl -s $J -XPOST $H/api/input/batch -d '[
   which the queued wait labelled `title` was met, with
   `"reason":"wait"`. That is the stop a `resume {"until_ms":N}` at the
   same time makes, so the run is the same as with that stop. If the wait
-  times out, it pauses at once. The stop has `wait` with the `label`,
-  `met` (false for a timeout), `ended_ns`, the emulated time at which it
-  was met or failed, and `after_ms`. `until_ms` stops it first if that
-  time comes first (`"reason":"time"`). A label that no queued wait or
-  wait under way has is refused with 400: a wait that has ended is in
-  the journal (`wait_met`, `op_failed`). `fixtures/run.py` stops a
-  plan's stop "after" a wait in this way.
+  times out, it pauses at once, and so it does if the wait is dropped before
+  it starts: a wait before it in its request timed out, or the queue was
+  cleared. The stop has `wait` with the `label`, `met` (false for a timeout
+  or a drop), `ended_ns`, the emulated time at which it was met, failed or
+  dropped, and `after_ms`. `until_ms` stops it first if that time comes
+  first (`"reason":"time"`). A label that no queued wait or wait under way
+  has is refused with 400: a wait that has ended is in the journal
+  (`wait_met`, `op_failed`). `fixtures/run.py` stops a plan's stop "after" a
+  wait in this way.
 
 To learn the values to wait on, stop the machine where the script should
 wait (`resume {"until_ms":N}`, a breakpoint) and read them:

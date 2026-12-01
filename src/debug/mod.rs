@@ -333,9 +333,9 @@ pub enum Cmd {
     /// milliseconds since power-on (deterministic mode only).
     Resume { until: Option<String>, until_ms: Option<u64> },
     /// Resume until the queued wait with this label ends: `after_ms`
-    /// after the millisecond it was met in, or at once if it timed out
-    /// (deterministic mode only). `until_ms` stops it first if it comes
-    /// first.
+    /// after the millisecond it was met in, or at once if it timed out or
+    /// was dropped from the queue (deterministic mode only). `until_ms`
+    /// stops it first if it comes first.
     ResumeToWait { label: String, after_ms: u64, until_ms: Option<u64> },
     Step { count: u64 },
     /// Step, but run a call, interrupt, loop or repeated string instruction

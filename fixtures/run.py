@@ -289,7 +289,7 @@ def lock_press(event):
     key, code, action = event.get("key"), event.get("scancode"), event.get("action", "press")
     if isinstance(key, str) and key.lower() in LOCK_CODES.values():
         name, presses, plain = key.lower(), True, action == "press"
-    elif code in LOCK_CODES and not event.get("extended"):
+    elif type(code) is int and code in LOCK_CODES and not event.get("extended"):
         name, presses = LOCK_CODES[code], action in ("press", "down")
         plain = action in ("press", "down", "up")
     else:
@@ -352,7 +352,7 @@ def check_plan(plan, setup):
             )
     need(isinstance(plan["stops"], list) and plan["stops"], "the plan has no stops")
     last, shots, toggles = 0, set(), {"capslock": 0, "numlock": 0}
-    labels = set()
+    labels, afters = set(), {}
     for stop in plan["stops"]:
         fields(stop, (), ("ms", "break", "after", "shot", "input"), "a stop")
         kinds = [kind for kind in ("ms", "break", "after") if kind in stop]
@@ -366,11 +366,17 @@ def check_plan(plan, setup):
         if "after" in stop:
             after = stop["after"]
             fields(after, ("wait", "ms", "limit_ms"), (), "an after")
+            label = after["wait"]
             need(
-                after["wait"] in labels,
-                f"the stop after {after['wait']!r}: no earlier stop's input has that wait",
+                is_text(label, NAME) and label in labels,
+                f"the stop after {label!r}: no earlier stop's input has that wait",
             )
             need(type(after["ms"]) is int and after["ms"] >= 0, "an after's ms isn't 0 or more")
+            # A stop after the same wait at the same time or earlier
+            # would always have passed.
+            earlier = afters.get(label, -1)
+            need(after["ms"] > earlier, f"the stop after {label!r} isn't after {earlier} ms")
+            afters[label] = after["ms"]
         at = stop["ms"] if "ms" in stop else stop[kinds[0]]["limit_ms"]
         need(is_number(at) and at > last, f"stop {at!r} isn't a number after {last}")
         last = at
@@ -885,7 +891,7 @@ def stop_after_wait(server, after, now_ns, met, inputs):
     if reason == "wait" and at_path(stop, "wait.met") is not True:
         # Its input failed: check_inputs gives the emulator's error.
         check_inputs(server, inputs, False)
-        raise Incomplete(f"the wait {label!r} timed out")
+        raise Incomplete(f"the wait {label!r} timed out, or its input was dropped")
     why = f"the wait wasn't met by then, or less than {plus} ms before"
     need(reason != "time", f"{where} didn't come by {limit} ms: {why}", Incomplete)
     need(reason == "wait", f"{where}: the machine stopped for {reason!r}", Incomplete)

@@ -1105,6 +1105,11 @@ class Run(Tools):
             (stops({"ms": 5, "after": after}), "one of ms, break or after"),
             (stops(*waited, {"after": {**after, "wait": "later"}}), "no earlier stop's input"),
             (stops({"after": after}), "no earlier stop's input"),
+            (stops(*waited, {"after": {**after, "wait": ["menu"]}}), "no earlier stop's input"),
+            (
+                stops(*waited, {"after": {**after, "ms": 5}}, {"after": {**after, "ms": 5}}),
+                "the stop after 'menu' isn't after 5 ms",
+            ),
             (stops(*waited, {"after": {**after, "ms": -1}}), "ms isn't 0 or more"),
             (stops(*waited, {"after": {**after, "ms": True}}), "ms isn't 0 or more"),
             (stops(*waited, {"after": {"wait": "menu", "ms": 0}}), "has no 'limit_ms'"),

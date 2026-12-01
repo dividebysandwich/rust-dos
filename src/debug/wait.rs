@@ -197,6 +197,19 @@ impl WaitStop {
     pub(super) fn label(&self) -> &str {
         &self.label
     }
+
+    /// Its wait ended at `now_ns`: pause `after_ms` after the start of
+    /// this millisecond if it was met, else at once.
+    fn end(&mut self, now_ns: u64, met: bool) {
+        let after_ms = if met { self.after_ms } else { 0 };
+        self.at_ns = Some((now_ns / MS).saturating_add(after_ms).saturating_mul(MS));
+        self.ended = json!({
+            "label": self.label,
+            "met": met,
+            "ended_ns": now_ns,
+            "after_ms": self.after_ms,
+        });
+    }
 }
 
 /// What a wait under way started from.
@@ -329,17 +342,24 @@ impl DebugHub {
         let Some(stop) = self.wait_stop.as_mut() else {
             return;
         };
-        if stop.at_ns.is_some() || until.label.as_deref() != Some(stop.label.as_str()) {
-            return;
+        if stop.at_ns.is_none() && until.label.as_deref() == Some(stop.label.as_str()) {
+            stop.end(now_ns, met);
         }
-        let after_ms = if met { stop.after_ms } else { 0 };
-        stop.at_ns = Some((now_ns / MS).saturating_add(after_ms).saturating_mul(MS));
-        stop.ended = json!({
-            "label": stop.label,
-            "met": met,
-            "ended_ns": now_ns,
-            "after_ms": stop.after_ms,
-        });
+    }
+
+    /// Queued input was dropped at `now_ns`: the rest of a request whose
+    /// wait timed out (`fail_wait`), or the whole queue (`InputClear`).
+    /// If the wait that a resume's `until_wait` names went with it, it
+    /// can't end any more, so the machine pauses at once, as for a wait
+    /// that timed out, instead of running on to `until_ms` or for ever.
+    pub(super) fn wait_stop_dropped(&mut self, now_ns: u64) {
+        let gone = self
+            .wait_stop
+            .as_ref()
+            .is_some_and(|s| s.at_ns.is_none() && !self.wait_queued(&s.label));
+        if let Some(stop) = self.wait_stop.as_mut().filter(|_| gone) {
+            stop.end(now_ns, false);
+        }
     }
 
     /// Whether a wait with this label is queued or under way.
@@ -381,6 +401,7 @@ impl DebugHub {
             Some(LowInput::End { req }) => Some(req),
             _ => None,
         };
+        self.wait_stop_dropped(cpu.bus.clock.now_ns());
         let mut detail = w.until.describe();
         let mut why = String::new();
         if let Some(a) = address.filter(|a| a.other > 0) {

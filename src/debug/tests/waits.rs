@@ -469,6 +469,48 @@ fn until_wait_pauses_as_its_wait_times_out() {
 }
 
 #[test]
+fn until_wait_pauses_when_an_earlier_wait_drops_its_wait() {
+    // "first" times out and drops the rest of the request, "title" too,
+    // which then can't end: the resume stops there, not at until_ms.
+    let script = json!([
+        {"type": "wait_text", "text": "NEVER SHOWN", "timeout_ms": 300, "label": "first"},
+        {"type": "wait_poll", "device": "keyboard", "label": "title"},
+    ]);
+    let (cpu, hub) = to_wait("to-wait-dropped", script, "title", 1000, 5000);
+    let stop = entries_of(&hub, "paused").pop().unwrap();
+    assert_eq!(stop["reason"], "wait", "{}", stop);
+    assert_eq!(stop["wait"]["label"], "title");
+    assert_eq!(stop["wait"]["met"], false);
+    let failed = entries_of(&hub, "op_failed")
+        .pop()
+        .expect("the request failed");
+    assert_eq!(stop["wait"]["ended_ns"], failed["emu_ns"]);
+    assert_eq!(cpu.bus.clock.now_ns(), failed["emu_ns"].as_u64().unwrap());
+}
+
+#[test]
+fn until_wait_pauses_when_the_queue_is_cleared() {
+    let (mut cpu, mut hub, mut mode) = deterministic_machine("to-wait-cleared");
+    let script = json!([{"type": "wait_text", "text": "NEVER SHOWN", "label": "title"}]);
+    reply(&mut cpu, &mut hub, batch(script)).unwrap();
+    let cmd = Cmd::ResumeToWait {
+        label: "title".into(),
+        after_ms: 0,
+        until_ms: Some(5000),
+    };
+    reply(&mut cpu, &mut hub, cmd).unwrap();
+    let cleared_ns = cpu.bus.clock.now_ns();
+    reply(&mut cpu, &mut hub, Cmd::InputClear).unwrap();
+    run_deterministic(&mut cpu, &mut hub, &mut mode, 2000, 16);
+    assert!(hub.paused, "stopped");
+    let stop = entries_of(&hub, "paused").pop().unwrap();
+    assert_eq!(stop["reason"], "wait", "{}", stop);
+    assert_eq!(stop["wait"]["met"], false);
+    assert_eq!(stop["wait"]["ended_ns"], cleared_ns);
+    assert_eq!(cpu.bus.clock.now_ns(), cleared_ns);
+}
+
+#[test]
 fn until_ms_stops_a_resume_to_a_wait_that_comes_later() {
     let script = json!([{"type": "wait_text", "text": "NEVER SHOWN", "label": "title"}]);
     let (cpu, hub) = to_wait("to-wait-limit", script, "title", 0, 400);

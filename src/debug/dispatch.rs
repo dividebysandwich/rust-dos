@@ -319,6 +319,7 @@ impl DebugHub {
                 }
                 self.input = kept;
                 self.clear_waits();
+                self.wait_stop_dropped(cpu.bus.clock.now_ns());
                 let ids = cancelled.clone();
                 let cause = self.cur.as_ref().map(|c| c.req);
                 self.append_then(cpu, Kind::InputCleared, cause, json!({"cancelled": cancelled}), |j, seq| {
