@@ -834,11 +834,14 @@ curl -s $J -XPOST -d '{"addr":"1A2B:0006","ret":"far","code":"B8 FD 43","name":"
   "depth"}` and `clock`, the clock's instruction count (see "Time"
   below). `depth` is the number of calls back under way. A breakpoint at
   the same entry doesn't stop the machine again: the override's stop is
-  that stop. An input script's `wait_address` for the entry is met as
-  the machine gets there, before this stop. An entry capture
-  (`/api/capture`) records the entry only when the guest's code runs
-  there: a call that runs the original is recorded as the machine goes
-  on from the stop, and one the client answers isn't recorded.
+  that stop. An input script's `wait_address` for the entry catches the
+  machine as it gets there, before this stop, and the wait ends at the
+  next input point, as any does (see [Scripts that wait for the
+  machine](#scripts-that-wait-for-the-machine)): with `--deterministic`,
+  after the machine goes on. An entry capture (`/api/capture`) records
+  the entry only when the guest's code runs there: a call that runs the
+  original is recorded as the machine goes on from the stop, and one the
+  client answers isn't recorded.
 - **The answer,** `POST /api/overrides/complete`, applies the function's
   effect as one change: `memory` (a list of `{"addr","hex"}` or
   `{"addr","base64"}`, as `PUT /api/memory` takes them), `registers`

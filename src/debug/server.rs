@@ -2617,7 +2617,8 @@ REQUESTS AND THE JOURNAL
   Entry types: started, resumed, paused, program_started, program_exited,
   op_failed, input_queued, input_delivered, input_cleared, memory_written,
   registers_written, breakpoint_set, breakpoint_removed, watchpoint_set,
-  watchpoint_removed, break_on, drive_mounted, drive_unmounted,
+  watchpoint_removed, override_set, override_removed, override_completed,
+  break_on, drive_mounted, drive_unmounted,
   images_swapped, shared_synced, state_saved, state_loaded, debugger_reset,
   speed_changed, fps_cap_changed, settings_window, host_input, wait_met,
   shutdown (always last).
@@ -2799,6 +2800,10 @@ EXECUTION CONTROL
                   Both are kept by physical address ("1F2A0"), and on a page of a Win32
                   program's own memory, which its page file moves, by linear address
                   in that address space ("lin:00A30100")
+                  {"addr":"lin:00401000","process":"FFFEE7A7"} or "lin:00401000@FFFEE7A7":
+                  a breakpoint in a booted Windows 9x's process (see /api/win9x), kept
+                  by linear address, that stops only while that process is current;
+                  the address can be MODULE+OFFSET ("NOTEPAD.EXE+10CC")
   GET/POST/DELETE /api/overrides   {"addr":"1234:0100","ret":"near","pop":4,
                   "code":"55 8B EC","name":"rand"}: stop at that entry, before its
                   instruction, with reason "override" ({"override":{addr,name,ret,
@@ -2820,10 +2825,6 @@ EXECUTION CONTROL
                   it ("call_return", {"call":{id,depth}}; ESP is put back as before
                   the call). Waits like step; a stop before the return (an override
                   inside, a breakpoint) answers first. Calls nest.
-                  {"addr":"lin:00401000","process":"FFFEE7A7"} or "lin:00401000@FFFEE7A7":
-                  a breakpoint in a booted Windows 9x's process (see /api/win9x), kept
-                  by linear address, that stops only while that process is current;
-                  the address can be MODULE+OFFSET ("NOTEPAD.EXE+10CC")
   GET  /api/ivt              interrupt vector table (real mode)
   Addresses: SEG:OFF (in protected mode SEL:OFF32 through the GDT/LDT; register
   names like CS:EIP, DS:ESI), lin:ADDR (through the page tables), phys:ADDR or ADDR.
