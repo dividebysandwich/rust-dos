@@ -105,9 +105,9 @@ same results, with the runner at 51554a18, which sets
 
 Build: main at f4c8e5f1, going by the commit that is built into the
 program. The log saved with the build shows all 22 of the workspace's
-packages compiled from one checkout of that commit, and none reused. Two
-runs gave the same results, with the runner at b2e721b8, which sets
-`RUST_DOS_VOODOO_THREADS` to `0`.
+packages compiled from one checkout of that commit, and none reused.
+Three runs gave the same results, two with the runner at b2e721b8 and
+one at f9a0b3d4. The runner sets `RUST_DOS_VOODOO_THREADS` to `0`.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
