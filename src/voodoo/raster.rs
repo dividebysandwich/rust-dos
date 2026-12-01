@@ -444,6 +444,26 @@ impl<'a> Row<'a> {
         self.depth.map(|d| self.get(d + self.st.aux_stride.col(x as usize)) as i32)
     }
 
+    /// A depth, or the W that looks up the fog table, with the depth
+    /// bias: with fbzMode bit 16, zaColor's low 16 bits, signed, are added
+    /// and the sum is clamped. The diagram in 3dfx's Voodoo2 and Voodoo3
+    /// specifications has an adder and a clamp for each, and sends this
+    /// bias to both adders. It has the signed add's steps and the clamp's
+    /// limits only beside the depth's adder, and the fog's are taken to be
+    /// the same. Only the depth's underflow is shown going to its adder.
+    /// For fog too, W outside 0 to 1 is taken as 0 before the bias.
+    /// Neither specification is for the first Voodoo, which is assumed to
+    /// do this too. `wfloat` has already added the fog adder's carry-in of
+    /// 1, except where the sum would be 0x10000, which it leaves at 0xFFFF.
+    #[inline(always)]
+    fn biased(&self, value: i32) -> i32 {
+        if bit(self.m.fbz, 16) {
+            (value + self.st.za_color as i16 as i32).clamp(0, 0xFFFF)
+        } else {
+            value
+        }
+    }
+
     /// Stippling, the depth value and the depth test
     /// (`PIXEL_PIPELINE_BEGIN`). The depth value, or None to skip the
     /// pixel.
@@ -467,7 +487,7 @@ impl<'a> Row<'a> {
             }
         }
 
-        let mut depthval = if !bit(fbz, 3) {
+        let depthval = if !bit(fbz, 3) {
             clamped_z(iterz, self.m.cp)
         } else if !bit(fbz, 21) {
             wfloat(iterw)
@@ -483,9 +503,7 @@ impl<'a> Row<'a> {
                 if v < 0xFFFF { v + 1 } else { v }
             }
         };
-        if bit(fbz, 16) {
-            depthval = (depthval + st.za_color as i16 as i32).clamp(0, 0xFFFF);
-        }
+        let depthval = self.biased(depthval);
 
         if bit(fbz, 4) {
             let source = if !bit(fbz, 20) { depthval } else { st.za_color as u16 as i32 };
@@ -557,7 +575,7 @@ impl<'a> Row<'a> {
                 }
                 let mut blend = match (fog >> 3) & 3 {
                     0 => {
-                        let w = wfloat(iterw);
+                        let w = self.biased(wfloat(iterw));
                         let delta = st.fogdelta[(w >> 10) as usize] as i32;
                         let mut deltaval = (delta & st.fogdelta_mask) * ((w >> 2) & 0xFF);
                         if bit(fog, 7) && delta & 2 != 0 {
@@ -1621,6 +1639,286 @@ pub(crate) mod tests {
         assert_eq!(combine(0, 0x80_40_20_10, 0, 0), (0x40, 0x20, 0x10, 0x80));
         // Zero other, add c_local: c_local.
         assert_eq!(combine(1 << 8 | 1 << 17 | 1 << 14 | 1 << 23, 0xFFFF_FFFF, 0x0112_2334, 0), (0x12, 0x23, 0x34, 0x01));
+    }
+
+    /// Depth biases to test: what 3dfx's Direct3D driver wrote for the
+    /// ZBIAS values measured (`bias_level` in the Voodoo HAL), and -1 and
+    /// 100.
+    pub(crate) const DEPTH_BIASES: [i16; 11] = [0, -1, -2, -4, -16, -32, -34, -64, -510, 4, 100];
+
+    /// The depths by Z and by W of `biased_depth(0)`.
+    pub(crate) const BIASED_GROUND: [i32; 2] = [0x8000, 0x800];
+
+    /// Z, and W, of the middle of the step `steps` behind
+    /// `BIASED_GROUND`. W's steps from 0.5 to 1 are 1/8192 each.
+    pub(crate) fn biased_depth(steps: i32) -> [f32; 2] {
+        let steps = steps as f32;
+        [32768.5 + steps, 0.75 + (0.5 - steps) / 8192.0]
+    }
+
+    /// zaColor's low 16 bits, signed, are added to the depth that is
+    /// compared and stored, by Z and by W: what is behind another is drawn
+    /// with a bias of as many steps, and isn't from a step further.
+    /// `a_depth_bias_is_added_to_the_compared_and_stored_depth` in
+    /// `gl.rs` is OpenGL's.
+    #[test]
+    fn the_depth_bias_is_added_to_the_compared_and_stored_depth() {
+        // LESSEQUAL, the color and depth writes, and the bias.
+        let fbz_mode = (1 << 4) | (3 << 5) | (1 << 9) | (1 << 10) | (1 << 16);
+        for (by_w, bias) in [false, true]
+            .into_iter()
+            .flat_map(|by_w| DEPTH_BIASES.map(|bias| (by_w, bias)))
+        {
+            for past in [0, 1] {
+                let w = if by_w { 1 << 3 } else { 0 };
+                let mut st = two_unit_state([fbz_mode | w, 0, 0, 0, 0, 0]);
+                let depth = st.aux.unwrap();
+                st.fb.set(depth, 0xFFFF);
+                let draw = |st: &RasterState, steps: i32, r: i32, g: i32| {
+                    let [z, w] = biased_depth(steps);
+                    let p = TriParams {
+                        startr: r << 12,
+                        startg: g << 12,
+                        startz: (z * 4096.0) as i32,
+                        startw: (w as f64 * 4_294_967_296.0) as i64,
+                        ..Default::default()
+                    };
+                    let (mut stipple, mut stats) = (0, Stats::default());
+                    scanline_as(None, 0, st, &p, 0, 0, 1, &mut stipple, &mut stats);
+                };
+                draw(&st, 0, 0, 255);
+                st.za_color = bias as u16 as u32;
+                draw(&st, past - bias as i32, 255, 0);
+                let what = format!("by_w={by_w}, bias={bias}, {past} past it");
+                let expected = if past == 0 { 0xF800 } else { 0x07E0 };
+                assert_eq!(st.fb.get(0), expected, "{what}");
+                // Drawn or not, the pixel's depth is the first one's.
+                let ground = BIASED_GROUND[by_w as usize];
+                assert_eq!(st.fb.get(depth) as i32, ground, "{what}: the depth");
+            }
+        }
+    }
+
+    /// W from 0 to 1, from the 32 bits of its fraction.
+    pub(crate) const fn w_fraction(bits: u32) -> f32 {
+        bits as f32 / 4_294_967_296.0
+    }
+
+    /// A pixel whose fog comes from `biased_fog_table`, with the expected
+    /// results worked out by hand from the diagram in 3dfx's Voodoo2 and
+    /// Voodoo3 specifications (`Row::biased`).
+    #[derive(Clone, Copy, Debug)]
+    pub(crate) struct FogCase {
+        /// W's fraction, in the middle of one of its 4.12 steps.
+        pub w: u32,
+        /// Whether fbzMode has the bias on, and zaColor's low 16 bits.
+        pub on: bool,
+        pub level: i16,
+        /// What white fog over black gives, and as 5-6-5.
+        pub color: u8,
+        pub pixel: u16,
+        /// The stored depth by Z, from 0x8000, and by W.
+        pub depth: [u16; 2],
+    }
+
+    impl FogCase {
+        const fn new(
+            w: u32,
+            on: bool,
+            level: i16,
+            (color, pixel): (u8, u16),
+            depth: [u16; 2],
+        ) -> Self {
+            Self {
+                w,
+                on,
+                level,
+                color,
+                pixel,
+                depth,
+            }
+        }
+
+        /// Z and W. The table's blend is 0 wherever a biased Z would look
+        /// it up, and no case has that colour.
+        pub fn zw(&self) -> [f32; 2] {
+            [32768.5, w_fraction(self.w)]
+        }
+
+        /// ALWAYS, the colour and depth writes, and the bias if it's on.
+        pub fn fbz_mode(&self, by_w: bool) -> u32 {
+            let bias = (self.on as u32) << 16;
+            (1 << 4) | (7 << 5) | (1 << 9) | (1 << 10) | (by_w as u32) << 3 | bias
+        }
+
+        /// The level, with bits above it that don't count.
+        pub fn za_color(&self) -> u32 {
+            0x5A00_0000 | self.level as u16 as u32
+        }
+    }
+
+    /// No bias, nearer by 32 and 510 steps within entry 3, farther by 4
+    /// from entry 4 into 5, the bias off, and sums of -1 and 0x10000,
+    /// which are one past the limits.
+    pub(crate) const FOG_CASES: [FogCase; 7] = [
+        FogCase::new(0x8004_0000, true, 0, (160, 0xA514), [0x8000, 0x1000]),
+        FogCase::new(0x8004_0000, true, -32, (158, 0x9CF3), [0x7FE0, 0x0FE0]),
+        FogCase::new(0x8004_0000, true, -510, (130, 0x8410), [0x7E02, 0x0E02]),
+        FogCase::new(0x7012_0000, true, 4, (220, 0xDEFB), [0x8004, 0x1400]),
+        FogCase::new(0x8004_0000, false, -510, (160, 0xA514), [0x8000, 0x1000]),
+        FogCase::new(0x8004_0000, true, -4097, (20, 0x10A2), [0x6FFF, 0]),
+        FogCase::new(0x0008_0040, true, 12288, (91, 0x5ACB), [0xB000, 0xFFFF]),
+    ];
+
+    /// The fog table of `FOG_CASES`: its blends and deltas. Entry 0's
+    /// delta doesn't change the clamped 0, but changes the colour if a
+    /// lookup below 0 gets that entry.
+    pub(crate) fn biased_fog_table() -> ([u8; 64], [u8; 64]) {
+        let (mut blends, mut deltas) = ([0; 64], [0; 64]);
+        for (entry, blend, delta) in [
+            (0, 20, 128),
+            (3, 100, 240),
+            (4, 160, 0),
+            (5, 220, 0),
+            (52, 200, 0),
+            (63, 60, 128),
+        ] {
+            (blends[entry], deltas[entry]) = (blend, delta);
+        }
+        (blends, deltas)
+    }
+
+    /// Whether depth is by W, Z and W, a bias that takes the sum past an
+    /// end of the depth buffer's range, and that end.
+    pub(crate) const CLAMPED_DEPTHS: [(bool, [f32; 2], i16, u16); 4] = [
+        (false, [16.5, 0.0], -0x20, 0),
+        (false, [65520.5, 0.0], 0x20, 0xFFFF),
+        (true, [0.0, w_fraction(0xFF84_0000)], -0x20, 0),
+        (true, [0.0, w_fraction(0x0008_0040)], 0x3010, 0xFFFF),
+    ];
+
+    /// The first pixel and its depth, after drawing it with Z and W `zw`
+    /// and a colour with only red.
+    fn draw_pixel(st: &RasterState, [z, w]: [f32; 2], red: i32) -> (u16, u16) {
+        let p = TriParams {
+            startr: red << 12,
+            startz: (z * 4096.0) as i32,
+            startw: (w as f64 * 4_294_967_296.0) as i64,
+            ..Default::default()
+        };
+        let (mut stipple, mut stats) = (0, Stats::default());
+        scanline_as(None, 0, st, &p, 0, 0, 1, &mut stipple, &mut stats);
+        (st.fb.get(0), st.fb.get(st.aux.unwrap()))
+    }
+
+    /// The W that looks up the fog table has the depth bias, with the
+    /// depth by Z and by W. `table_fog_looks_up_the_biased_w` in `gl.rs`
+    /// is OpenGL's.
+    #[test]
+    fn table_fog_looks_up_the_biased_w() {
+        // Each case's 5-6-5 pixel is its grey `color`, which `gl.rs`
+        // checks.
+        for case in FOG_CASES {
+            let c = u16::from(case.color);
+            let pixel = ((c >> 3) << 11) | ((c >> 2) << 5) | (c >> 3);
+            assert_eq!(case.pixel, pixel, "{case:X?}");
+        }
+        let mut wrong = Vec::new();
+        for by_w in [false, true] {
+            for case in FOG_CASES {
+                let mut st = two_unit_state([case.fbz_mode(by_w), 0, 0, 1, 0, 0]);
+                (st.fogblend, st.fogdelta) = biased_fog_table();
+                st.fog_color = 0xFF_FFFF;
+                st.za_color = case.za_color();
+                let drawn = draw_pixel(&st, case.zw(), 0);
+                if drawn != (case.pixel, case.depth[by_w as usize]) {
+                    wrong.push(format!("by_w={by_w}: {drawn:X?}, {case:X?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    }
+
+    /// The biased depth is clamped at both ends, by Z and by W, and the
+    /// clamped one is stored and compared: with ALWAYS over the other
+    /// end, and with EQUAL over the same one.
+    /// `the_biased_depth_is_clamped_at_both_ends` in `gl.rs` is OpenGL's.
+    #[test]
+    fn the_biased_depth_is_clamped_at_both_ends() {
+        let mut wrong = Vec::new();
+        for (by_w, zw, level, end) in CLAMPED_DEPTHS {
+            for (func, old) in [(7, !end), (2, end)] {
+                let fbz_mode = (1 << 4) | (func << 5) | (1 << 9) | (1 << 10) | (1 << 16);
+                let mut st = two_unit_state([fbz_mode | (by_w as u32) << 3, 0, 0, 0, 0, 0]);
+                st.fb.set(st.aux.unwrap(), old);
+                st.za_color = level as u16 as u32;
+                let drawn = draw_pixel(&st, zw, 255);
+                if drawn != (0xF800, end) {
+                    let what = format!("by_w={by_w}, level={level}, function {func}");
+                    wrong.push(format!("{what}: {drawn:X?}, the end is {end:X}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    }
+
+    /// The full variants that fix table fog and the bias draw as the
+    /// generic code. Both give the same colours with a biased W as with
+    /// the W that has the same lookup without a bias, and others without
+    /// either.
+    #[test]
+    fn specialised_pipelines_bias_the_w_of_table_fog() {
+        let mut wrong = Vec::new();
+        for (id, tmus) in [
+            (VariantId::V12, 2),
+            (VariantId::V13, 2),
+            (VariantId::V23, 1),
+        ] {
+            let index = id as usize;
+            let state = VARIANTS[index].1.map(|(_, value)| value);
+            // ALWAYS, with the colour and depth writes.
+            let regs = dynamic(state).next().unwrap();
+            let draw = |pipeline: Option<usize>, w: u32, level: i16| {
+                let mut st = two_unit_state(regs);
+                (st.fogblend, st.fogdelta) = biased_fog_table();
+                st.fog_color = 0xFF_FFFF;
+                st.za_color = level as u16 as u32;
+                assert_eq!(variant(&st, tmus), Some(index), "{regs:08X?}");
+                let p = TriParams {
+                    startw: w as i64,
+                    dwdx: 0,
+                    dwdy: 0,
+                    ..moving_parameters()
+                };
+                let (mut stipple, mut stats) = (0x1234_5678, Stats::default());
+                for y in 0..48 {
+                    scanline_as(pipeline, tmus, &st, &p, y, 0, 320, &mut stipple, &mut stats);
+                }
+                (st, stipple, stats)
+            };
+            let same_colors = |a: &RasterState, b: &RasterState| {
+                (0..a.aux.unwrap()).all(|i| a.fb.get(i) == b.fb.get(i))
+            };
+            let biased = [Some(index), None].map(|pipeline| {
+                let (st, stipple, stats) = draw(pipeline, 0x8004_0000, -510);
+                // 0xE02, the biased W's lookup, and 0x1000, its own.
+                let (same, _, _) = draw(pipeline, 0x8FF4_0000, 0);
+                if !same_colors(&st, &same) {
+                    wrong.push(format!("{index}, {pipeline:?}: not the biased W's colours"));
+                }
+                let (other, _, _) = draw(pipeline, 0x8004_0000, 0);
+                if same_colors(&st, &other) {
+                    wrong.push(format!("{index}, {pipeline:?}: the unbiased W's colours"));
+                }
+                assert!(stats.pixels_out > 0, "{regs:08X?} writes nothing");
+                (st, stipple, stats)
+            });
+            let [(selected, a, sa), (generic, b, sb)] = &biased;
+            if (a, sa) != (b, sb) || first_difference(selected, generic).is_some() {
+                wrong.push(format!("{index}: it isn't drawn as by the generic code"));
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
     }
 
     /// Two units with bilinear 256x256 textures of 16-bit texels, a

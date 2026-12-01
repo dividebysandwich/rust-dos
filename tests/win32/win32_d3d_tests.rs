@@ -2747,6 +2747,135 @@ fn a_quad_nearer_than_the_cleared_depth_passes_the_depth_test() {
     }
 }
 
+/// On the Voodoo3's HAL, a green ground with D3DRENDERSTATE_ZBIAS
+/// `ground` and then, with `mark`, a red quad `steps` steps of the
+/// 16-bit depth buffer behind it on the left and a blue one a step
+/// further on the right, by W or by Z with D3DCMP_LESSEQUAL: whether
+/// red and blue were drawn. The quads don't write the depth and are
+/// blended.
+fn marks_drawn(test: &str, by_w: bool, ground: u32, mark: u32, steps: i32) -> [bool; 2] {
+    const RS_ZWRITEENABLE: u32 = 14;
+    const RS_ZBIAS: u32 = 47;
+    // Each depth is the middle of its step. By W the steps from 0.5 to 1
+    // are 1/8192 of 1/w each, and the nearer has the larger 1/w.
+    let at = |x0: f32, x1: f32, steps: i32, color: u32| {
+        let z = (32768.5 + steps as f32) / 65535.0;
+        let rhw = 0.75 + (0.5 - steps as f32) / 8192.0;
+        let quad = quad(x0, 0.0, x1, 64.0, z, color);
+        Step::Draw(quad.into_iter().map(|v| Tl { rhw, ..v }).collect())
+    };
+    let scene = Scene {
+        api: Api::D3D7,
+        card: None,
+        clear: 0,
+        zbuffer: Some(1.0),
+        texture: None,
+        texture_alpha: false,
+        texture_system: false,
+        steps: vec![
+            Step::State(RS_ZENABLE, if by_w { 2 } else { 1 }),
+            Step::State(RS_ZFUNC, D3DCMP_LESSEQUAL),
+            Step::State(RS_ZBIAS, ground),
+            at(0.0, 64.0, 0, GREEN),
+            Step::State(RS_ZWRITEENABLE, 0),
+            Step::State(RS_ALPHABLENDENABLE, 1),
+            Step::State(RS_SRCBLEND, 5),
+            Step::State(RS_DESTBLEND, 6),
+            Step::State(RS_ZBIAS, mark),
+            at(0.0, 32.0, steps, RED),
+            at(32.0, 64.0, steps + 1, BLUE),
+        ],
+    };
+    let p = draw_scene(test, &scene);
+    let drawn = |x: usize, color: [u32; 3]| {
+        let got = rgb(&p, x, 30);
+        let drawn = near(got, color, 8);
+        assert!(drawn || near(got, [0, 255, 0], 8), "{test}: {got:?}");
+        drawn
+    };
+    [drawn(16, [255, 0, 0]), drawn(48, [0, 0, 255])]
+}
+
+/// D3DRENDERSTATE_ZBIAS 1, 2, 16 and 17 bring what is drawn twice as
+/// many steps of the depth buffer nearer, by Z and by W, and 0xFFFFFFFE
+/// takes it 4 steps further by Z. 3dfx's Direct3D driver for the Voodoo3
+/// set the card to the same levels (issue 2401).
+#[test]
+fn a_depth_bias_is_two_steps_of_the_voodoo3s_depth_buffer() {
+    for by_w in [false, true] {
+        let name = if by_w { "w" } else { "z" };
+        for (zbias, steps) in [(0, 0), (1, 2), (2, 4), (16, 32), (17, 34)] {
+            let test = format!("zbias_{name}_{zbias}");
+            let drawn = marks_drawn(&test, by_w, 0, zbias, steps);
+            assert_eq!(drawn, [true, false], "{name}, ZBIAS {zbias}");
+        }
+        // The depth stored is the biased one: a quad without a bias has
+        // to be as near as it to be drawn.
+        let drawn = marks_drawn(&format!("zbias_stored_{name}"), by_w, 2, 0, -4);
+        assert_eq!(drawn, [true, false], "{name}, the stored depth");
+    }
+    // The driver wrote 4 for this one, by Z.
+    let drawn = marks_drawn("zbias_z_far", false, 0, 0xFFFF_FFFE, -4);
+    assert_eq!(drawn, [true, false], "ZBIAS 0xFFFFFFFE");
+}
+
+/// D3DRENDERSTATE_ZBIAS also moves the W that looks up table fog on the
+/// Voodoo3's HAL, with depth by Z and by W. Only ZBIAS changes between
+/// the three quads. The pixels are worked out by hand from the diagram in
+/// 3dfx's Voodoo3 specification (`Row::biased` in `src/voodoo/raster.rs`)
+/// and the HAL's fog table.
+#[test]
+fn zbias_moves_the_w_that_looks_up_table_fog() {
+    const RS_DITHERENABLE: u32 = 26;
+    const RS_ZBIAS: u32 = 47;
+    const D3DCMP_ALWAYS: u32 = 8;
+    // The middle of W's step 0x1000, where entry 4 of the fog table
+    // starts. Entry 3 has a blend of 77 and entry 4 one of 128. ZBIAS 0,
+    // 16 and 255 give blends of 128, 126 and 102.
+    let rhw = 0.5 + 0.5 / 8192.0;
+    let cases = [(0, 0x8410), (16, 0x7BEF), (255, 0x632C)];
+    let mut wrong = Vec::new();
+    for by_w in [false, true] {
+        let mut steps = vec![
+            Step::State(RS_ZENABLE, if by_w { 2 } else { 1 }),
+            Step::State(RS_ZFUNC, D3DCMP_ALWAYS),
+            Step::State(RS_DITHERENABLE, 0),
+            Step::State(RS_FOGENABLE, 1),
+            Step::State(RS_FOGCOLOR, 0xFF_FFFF),
+            Step::State(RS_FOGTABLEMODE, 3),
+            Step::State(RS_FOGSTART, 0.9921875f32.to_bits()),
+            Step::State(RS_FOGEND, 2.9921875f32.to_bits()),
+        ];
+        for (i, (zbias, _)) in cases.into_iter().enumerate() {
+            let x = 20.0 * i as f32;
+            let quad = quad(x, 0.0, x + 20.0, 64.0, 0.5, 0xFF00_0000);
+            let quad = quad.into_iter().map(|v| Tl { rhw, ..v }).collect();
+            steps.push(Step::State(RS_ZBIAS, zbias));
+            steps.push(Step::Draw(quad));
+        }
+        let scene = Scene {
+            api: Api::D3D7,
+            card: None,
+            clear: 0,
+            zbuffer: Some(1.0),
+            texture: None,
+            texture_alpha: false,
+            texture_system: false,
+            steps,
+        };
+        let name = if by_w { "w" } else { "z" };
+        let p = draw_scene(&format!("zbias_table_fog_{name}"), &scene);
+        for (i, (zbias, expected)) in cases.into_iter().enumerate() {
+            let got = p[30 * 64 + 20 * i + 10];
+            if got != expected {
+                let what = format!("{name}, ZBIAS {zbias}");
+                wrong.push(format!("{what}: {got:04X}, not {expected:04X}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+}
+
 #[test]
 fn a_32_bit_target_keeps_its_clear_color_exactly_and_widens_drawn_pixels() {
     // The card draws at 16 bits into a shadow of the target and its
