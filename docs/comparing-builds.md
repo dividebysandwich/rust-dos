@@ -85,9 +85,9 @@ ready only when the change adds no work on a hot path:
 
 The description says why the change meets these conditions: what the
 counter counts, and where the change adds code and why that path isn't
-hot. A timing run then only puts a number on the gain. One run per build
-on one scene that shows it is enough, main first and at a fixed
-`--cycles`, and the description calls the figure indicative. On a busy
+hot. A timing then only puts a number on the gain: a `check` of
+`tools/timing.py` on one scene that shows it is enough, and the
+description calls the figure of its first pair indicative. On a busy
 machine, the figure joins the description once the machine is quiet, and
 the pull request doesn't wait for it.
 
@@ -97,64 +97,151 @@ check, a lookup or a larger table on a hot path.
 
 ## Timing runs
 
-`tools/timing.py` runs such timings ([timing-tool.md](timing-tool.md)).
+Time main and the branch with `tools/timing.py` on a quiet Windows
+machine. [timing-tool.md](timing-tool.md) describes its folders, a
+scene's files, its steps and the checks that each run makes. This
+section says how to use it for a pull request and what its answers
+mean.
 
-Time main and the branch on the same machine and scene, with the machine
-quiet. One run per build is enough for each program, main first. Later
-runs in a session tend to read slower whatever the build, so main first
-makes that drift count against the branch.
+### A scene
 
-A program that reads more than about 2 % slower on the branch gets pairs
-of runs with the order alternated until the means settle, at most three
-more pairs, and the description gives them and their spread. If they
-haven't settled by then, the result is unclear.
+A scene is a plan from power-on to the point where each build saves its
+state, and a window of emulated time, after a warm-up, that each timed
+run measures. Choose a place where the program runs the changed code,
+and name what shows that in `reaches`, with its counters in `work`. A
+program in the "Regression check" that doesn't reach the code isn't
+timed. Keep the window to a minute or so after a few seconds of
+warm-up, since each pair holds the lock exclusive.
 
-### Timing series
+Choose `measure` before any figure is seen:
 
-A series is several runs per build, with the order alternated and the
-spread given. It is for claims whose truth is the timing itself:
+- `speed`, emulated seconds per host second, where the host holds the
+  emulator below full speed at the scene's `cycles`. `frame_limit` says
+  how that is known. A run at full speed makes the verdict "can't tell".
+- `cpu`, the emulator's processor time per emulated second, where the
+  host keeps up: a program at its frame cap, or a `cycles` that the host
+  runs at full speed. A frame rate at the cap reads the same for both
+  builds, and so do the cap's own counts (`fps_cap` in `/api/stats`),
+  since the cap keeps emulated time.
+
+Each run turns the emulator's frame cap off. Turn the game's own limit
+off too, where it has one, such as with Quake's `timedemo demo1`, or a
+frame limit or vsync setting.
+
+### The steps
+
+1. `prepare` the state of main and of the branch. Each build plays the
+   plan from power-on and saves its own state, in a shared hold, so this
+   runs beside other agents' builds and tests.
+2. `pin` the scene once. After that, a change to any of its files, a
+   state or a program stops every step.
+3. `trial` the scene, and look at both runs' `end.png`. It makes every
+   check of a timed run but the other processes' limit. Fix what it
+   finds first: a timed session stops at the first failed check.
+4. `run` the session when the machine is quiet (AGENTS.md, "On a busy
+   machine"). Don't wrap it in the lock. It takes one exclusive hold for
+   each pair, with `--wait`, so other agents' jobs run between pairs. A
+   session can time several scenes, one after another.
+
+### Pairs, checks and series
+
+A pair is one timed run of each build from its own state, in one hold.
+Its figure is the branch's change against main in %, where a plus is
+better: more `speed`, or less `cpu`. The two builds' work counters have
+to agree within the scene's `work` limits, or the verdict is "can't
+tell: the work differs".
+
+Later runs in a session tend to read slower whatever the build, so the
+tool alternates the order of the builds. A scene's first pair runs main
+first, which makes that drift count against the branch. A check swaps
+the order for each pair after it, and a series every two pairs.
+
+A `check` asks whether the branch is over 2 % slower. It starts with
+one pair, and a pair at -2 % or better ends it: "not over 2% slower in
+one pair (indicative)". A worse one takes it to 4 pairs, then to 6 and
+8 while the 95 % interval of the mean still reaches below -2 %:
+
+- "over 2% slower": the whole interval is below -2 %.
+- "slower, but not over 2%": the interval lies between -2 % and 0.
+- "not over 2% slower, but the mean is slower" and "not over 2%
+  slower": the interval is above -2 % and reaches 0, with the mean
+  below 0 or not.
+- "can't tell": the interval still spans -2 % after 8 pairs.
+
+A `series` takes 12 pairs: 6 of main against the branch, and 6 of main
+against main, which show how far main reads from itself. The two kinds
+take turns, and every four pairs the one that goes first changes. It
+answers "faster" when the interval of the 6 real pairs lies above 0 and
+above the size of the control pairs' mean, and otherwise as a check
+does, or "can't tell". A series is for claims whose truth is the timing
+itself:
 
 - a change that does the same work faster, with no counter to show it;
 - a gain close to the spread of the runs;
-- a change to how `cycles=auto` picks its speed;
 - a figure that the description claims as a size.
 
-A change whose claim is the timing itself stays a draft until its series
-is run.
+A change whose claim is the timing itself stays a draft until its
+series is run.
 
-### The exclusive lock
+Either kind adds a flag when the measure that isn't judged is over 2 %
+worse on average. Explain that as a slower result.
 
-Keep timing short, a series included: a fixed window of a minute or so
-after a fixed warm-up. Prepare the builds and states under the shared
-lock first. Ask for the exclusive lock only when no emulator holds the
-lock, and with `--wait`, so that a long holder makes the run give up and
-retry. A waiting exclusive request already keeps new shared jobs out, so
-without `--wait` a measurement queued behind a long run holds up every
-build and test that comes after it.
+### The limits of one pair
 
-### Programs at their cap
+One pair is an indication. It runs in one order, main first, and has
+no spread to judge it by. That is why a check goes on when its first
+pair is worse than -2 %, and a claim of a gain's size takes a series.
 
-A frame rate at the program's cap is no result: both builds read 60. Nor
-is one at a fixed `--cycles` the host keeps up with (`emulated_speed`
-near 1 in `/api/stats`), where the emulated processor's speed sets the
-frame rate. Time scenes where the host is what holds the frame rate
-below the cap.
+In an idle scene, where the emulator uses a small share of a core, the
+figure is small, so the same disturbance from the host moves it by more
+in %. A pair there can rule out only a large change, and the
+description says so. Time a scene where the program works hard when the
+change allows a choice.
 
-For a capped program, turn the emulator's cap off (`--fps-cap off`),
-since it holds 3dfx swaps and the built-in Windows' presents whatever
-the game does. Turn off the game's own limit too, where it has one, such
-as with Quake's `timedemo demo1`, or a frame limit or vsync setting.
+### Other processes
 
-Otherwise measure what the cap can't hide:
+A pair is judged by the processor time that other processes used during
+it, whichever they were. A pair counts only if, in each run's window,
+the other processes used at most half a core (`--other-cpu`). No
+process stops a run by its name, Windows servicing included. A pair over
+the limit is run again in the same order, at most three times a scene,
+and a fourth stops the session: the machine isn't quiet, so try later.
 
-- the emulator process's CPU time a wall second in cores, from the OS
-  (#2347: 2.68 against 2.38 at 60 fps);
-- the main thread's busy share (`frame.cpu_use` in `/api/stats`);
-- or `mips` in `/api/stats` at `cycles=max` ("Measuring speed" in
-  [llm-debugging.md](llm-debugging.md)).
+Each run's result records which processes started and ended in its
+window, and the processor time of each that used 0.05 s or more. When
+two runs read apart, compare their `processes` and `other_cpu` in
+`results.json` to see whether another process moved the figures.
 
-The cap's own counts (`fps_cap` in `/api/stats`) don't serve: the cap
-keeps emulated time, so they read the same however fast the host runs.
+Before its first pair, a session watches the machine for 120 s, and a
+process that starts in that time stops it, named with its parent's
+command line. It is often a poll loop that an agent left running. Stop
+it, or ask its owner to, and start a new session. Every loop that
+agents start ends on the quiet flag that a session raises ("Poll loops"
+in [run-lock.md](run-lock.md)).
+
+### In the pull request
+
+The description gives each scene's verdict, the figure of each counted
+pair, the interval where there is one, the scene, `measure` and
+`cycles`, the builds' commits, the other processes' limit and the most
+they used, the pairs that weren't counted, and the limits that the tool
+prints. A slower result, a flag included, is explained or fixed, even
+when it isn't over 2 %. "Can't tell" and "not over 2% slower, but the
+mean is slower" are unclear results: they are reported, and AGENTS.md's
+"Checks in proportion to the change" says whether they hold the change
+back.
+
+### Timings the tool doesn't make
+
+The tool runs on Windows, at a fixed `cycles`, from save states. A
+timing it can't make, such as of how `cycles=auto` picks its speed, of a
+game's own benchmark score, or on another system, keeps its rules by
+hand: the same scene and settings for both builds, states each build
+saved itself or a plan from power-on, pairs with the order alternated
+and main first, one exclusive hold for each pair, taken with `--wait`
+and only when no emulator holds the lock, and the other processes'
+processor time in each run's window kept with the figures. The
+description says how it was measured.
 
 ## Regression check
 

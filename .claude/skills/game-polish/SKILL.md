@@ -108,9 +108,16 @@ needs approval for each commit" in `AGENTS.md` too.
      "$BIN" --no-config -d $W/c --log $W/rust-dos.log \
      --debug-server 127.0.0.1:0 > $W/rust-dos.out 2> $W/rust-dos.err &
    echo $! > $W/emu.pid
+   end=$((SECONDS + 120))
    until H=$(grep -om1 '127\.0\.0\.1:[0-9][0-9]*' $W/rust-dos.out); do
+     [ "$SECONDS" -lt "$end" ] || break
+     [ -n "$RUST_DOS_QUIET_FLAG" ] && [ -e "$RUST_DOS_QUIET_FLAG" ] && break
      sleep 0.2; done
    ```
+
+   Every poll or retry loop of a session, this one and any later one,
+   has a deadline, ends when the quiet flag is there, and is stopped by
+   the session before it reports ("Poll loops" in `docs/run-lock.md`).
 
    With no window the sound goes to the null output. Never add
    `SDL_AUDIO_DRIVER=dummy`: SDL's dummy audio driver doesn't keep real
@@ -369,15 +376,15 @@ paragraphs after this list say. For each one:
      itself or from power-on, with identical frames and a lower count
      of that work (`/api/stats`, or the card's and its renderer's
      counts under `video` in `/api/status`). Then put a number on it:
-     one timing run per build, main first, at a fixed `--cycles` on the
-     same scene and input (`/api/stats` over a fixed window, or a
-     30-second profile), and give both figures. A series of runs is for
-     a fix that makes the same work faster with no counter to show it,
-     a gain close to the runs' spread, or a fix that trades one cost
-     for another. `AGENTS.md`'s "Checks in proportion to the change"
-     says how much checking each kind of change needs, and its
-     "Comparing what two builds draw" says how to reach a renderer's
-     OpenGL path in the deterministic runs.
+     a `check` of `tools/timing.py` on a scene at that place, and give
+     its verdict and pairs ("Timing runs" in
+     `docs/comparing-builds.md`). A `series` is for a fix that makes
+     the same work faster with no counter to show it, a gain close to
+     the runs' spread, or a fix that trades one cost for another.
+     `AGENTS.md`'s "Checks in proportion to the change" says how much
+     checking each kind of change needs, and its "Comparing what two
+     builds draw" says how to reach a renderer's OpenGL path in the
+     deterministic runs.
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
    - Where the game's run is evidence and no test shows the same, commit
