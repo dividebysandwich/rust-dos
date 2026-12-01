@@ -4056,6 +4056,15 @@ impl Bus {
             log.flush();
         }
     }
+
+    /// Have the log file's own thread write the buffered lines, without
+    /// waiting for the disk: once a frame, so a slow write doesn't stop
+    /// the machine.
+    pub fn flush_log_soon(&mut self) {
+        if let Some(log) = &mut self.log_file {
+            log.flush_soon();
+        }
+    }
 }
 
 /// The picture on the monitor (`Bus::scanout`): the device that scans
