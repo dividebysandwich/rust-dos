@@ -85,6 +85,10 @@ pub struct Core {
     pub content: Option<PathBuf>,
     pub disk: DiskControl,
     pub memmap: Published,
+    /// Whether a card of the machine, or of the machine the game's
+    /// profile gives it, draws with the frontend's OpenGL
+    /// (`wants_opengl`).
+    pub opengl: bool,
     /// The save states' buffer size, once asked for.
     pub state_size: usize,
     stats: Stats,
@@ -102,6 +106,10 @@ pub struct Core {
     shown: Option<(u32, u32)>,
     /// Whether OpenGL drew the 3dfx card's picture last frame.
     voodoo_gl_shown: bool,
+    /// Whether `picture` is the one colour it is while the ToadForce's
+    /// picture comes from the GPU: the next frame drawn from card memory
+    /// draws all of it.
+    toadforce_blank: bool,
     /// The size and aspect the frontend was told, and the largest size.
     geometry: Option<retro_game_geometry>,
     max_size: (u32, u32),
@@ -127,6 +135,15 @@ pub struct Core {
     mouse_buttons: u8,
     pointer_down: bool,
     exit_sent: bool,
+}
+
+/// Whether `settings` give the machine a card that draws with the
+/// frontend's OpenGL: a 3dfx card with `renderer=opengl`, or a ToadForce
+/// unless `renderer=software`, as in the program's window.
+pub fn wants_opengl(settings: &rust_dos::config::Settings) -> bool {
+    settings.voodoo_renderer() == rust_dos::voodoo::Renderer::OpenGl
+        || (settings.machine.is_toadforce()
+            && settings.toadforce_renderer() != rust_dos::toadforce::Renderer::Software)
 }
 
 /// A directory the frontend names, if it does.
@@ -168,13 +185,14 @@ impl Core {
         let plan = content::plan(content.as_deref(), &dirs, options.boot(), options.boot_os())?;
         let (settings, mut warnings) = content::settings(&base, &options, plan.overlay.as_ref())?;
         let home = content::home();
-        let memory = match &plan.profile {
+        let (memory, opengl) = match &plan.profile {
             Some(p) => {
                 let prepared =
                     rust_dos::games::prepare(&p.id, &settings, &p.text, &p.dir, home.as_deref())?;
-                prepared.settings.memory()
+                let opengl = wants_opengl(&settings) || wants_opengl(&prepared.settings);
+                (prepared.settings.memory(), opengl)
             }
-            None => settings.memory(),
+            None => (settings.memory(), wants_opengl(&settings)),
         };
 
         let mut cpu = Cpu::with_memory(plan.c_root.clone(), memory.mb);
@@ -247,6 +265,7 @@ impl Core {
             content,
             disk: DiskControl { drive: plan.disk_drive, ..DiskControl::default() },
             memmap: Published::default(),
+            opengl,
             state_size: 0,
             stats: Stats::new(),
             last_frame: None,
@@ -256,6 +275,7 @@ impl Core {
             xrgb: Vec::new(),
             shown: None,
             voodoo_gl_shown: false,
+            toadforce_blank: false,
             geometry: None,
             max_size: MAX_SIZE,
             target_ticks: 0,
@@ -542,6 +562,18 @@ impl Core {
         if let Some(v) = &mut bus.voodoo {
             v.set_software_picture(voodoo_picture);
         }
+        // The GPU draws a ToadForce's triangles where the frontend has
+        // OpenGL, and shows its picture from its own copy unless
+        // something drawn over it mixes with it.
+        let toadforce_renderer = self.m.settings.toadforce_renderer();
+        let dir = Some(self.m.dirs.data.as_path());
+        crate::gl::with_screen(|s| s.run_toadforce(bus, toadforce_renderer, dir));
+        let toadforce_memory = self.ui.is_open()
+            || self.ui.overlay_shown()
+            || self.wheel_view.is_some()
+            || self.m.settings.monochrome.phosphor().is_some();
+        let toadforce =
+            crate::gl::with_screen(|s| s.show_toadforce(bus, !toadforce_memory)).flatten();
         // The CRTC picks up the Start Address the program flipped to at the
         // vertical retraces that passed.
         bus.sync_display();
@@ -558,12 +590,29 @@ impl Core {
         }
         self.voodoo_gl_shown = voodoo_gl;
         let (width, height) = video::frame_size(bus);
-        if self.picture.resize(width, height) {
+        let resized = self.picture.resize(width, height);
+        if resized {
             bus.vga.mark_dirty_full();
         }
-        if bus.vga.dirty {
-            video::render_screen(&mut self.picture, bus);
-            bus.vga.clear_dirty();
+        if toadforce.is_some() {
+            // Card memory isn't drawn, and what the card drew stays
+            // marked for the frame that is. The machine's picture is one
+            // colour meanwhile, so that the cursors and messages drawn
+            // over it are all that differs from it: those are what is
+            // drawn over the GPU's picture. No cursor has the colour.
+            if resized || !std::mem::replace(&mut self.toadforce_blank, true) {
+                for pixel in self.picture.rgba.as_chunks_mut::<4>().0 {
+                    *pixel = [1, 2, 3, 0];
+                }
+            }
+        } else {
+            if std::mem::take(&mut self.toadforce_blank) {
+                bus.vga.mark_dirty_full();
+            }
+            if bus.vga.dirty {
+                video::render_screen(&mut self.picture, bus);
+                bus.vga.clear_dirty();
+            }
         }
         self.screen.clone_from(&self.picture);
         video::overlay::draw_cursors(&mut self.screen, bus, self.cursor_visible);
@@ -587,8 +636,10 @@ impl Core {
         // With the frontend's OpenGL, the picture is drawn into its
         // framebuffer; before it made a context, the last one stays.
         if crate::gl::granted() {
-            let voodoo = voodoo_gl.then_some(&self.picture);
-            let Some((w, h)) = crate::gl::with_screen(|s| s.present(&self.screen, voodoo)) else {
+            let base = (voodoo_gl || toadforce.is_some()).then_some(&self.picture);
+            let presented =
+                crate::gl::with_screen(|s| s.present(&self.screen, base, toadforce.as_ref()));
+            let Some((w, h)) = presented else {
                 cb.video_dupe();
                 return;
             };
@@ -626,6 +677,17 @@ impl Core {
         }
         self.geometry = Some(geometry);
         if geometry.base_width > self.max_size.0 || geometry.base_height > self.max_size.1 {
+            // The frontend may make its video driver again for the larger
+            // picture, and take its context away within this call, while
+            // the machine is busy and `context_destroy` can't reach it. A
+            // ToadForce's pixels that only the GPU has are read back into
+            // card memory before that, and the next frame links the card
+            // to the renderer of the context there is then.
+            let bus = &mut self.m.cpu.bus;
+            if bus.toadforce_hosted() {
+                bus.toadforce_set_host(None);
+                bus.vga.mark_dirty_full();
+            }
             self.max_size = (self.max_size.0.max(geometry.base_width), self.max_size.1.max(geometry.base_height));
             let geometry = self.geometry_now();
             let mut av = retro_system_av_info {
@@ -1037,5 +1099,29 @@ impl Core {
         self.m.cpu.bus.mount_drive(drive, path, opts, true)?;
         self.disk.drive = Some(drive);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wants_opengl;
+    use rust_dos::config::{Renderer, Settings};
+    use rust_dos::video::adapter::Adapter;
+
+    /// A ToadForce draws with the frontend's OpenGL unless the renderer
+    /// is software, as in the program's window; a 3dfx card only with
+    /// `renderer=opengl`; other machines not at all.
+    #[test]
+    fn the_toadforce_asks_for_the_frontends_opengl() {
+        let with = |machine, renderer| {
+            let settings = Settings { machine, renderer, ..Settings::default() };
+            wants_opengl(&settings)
+        };
+        assert!(with(Adapter::ToadForce, Renderer::Auto));
+        assert!(with(Adapter::ToadForce, Renderer::OpenGl));
+        assert!(!with(Adapter::ToadForce, Renderer::Software));
+        assert!(with(Adapter::Vga, Renderer::OpenGl));
+        assert!(!with(Adapter::Vga, Renderer::Auto));
+        assert!(!with(Adapter::Vga, Renderer::Software));
     }
 }
