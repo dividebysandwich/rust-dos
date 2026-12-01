@@ -22,7 +22,9 @@
    ],
    "answers": {
     "/api/status": [
-     "video.name"
+     "video.name",
+     "activity.flips",
+     "activity.presents"
     ]
    },
    "audio_peak": true

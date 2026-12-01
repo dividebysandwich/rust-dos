@@ -688,8 +688,9 @@ README.
 ### Committed scenes
 
 Each README has its scene's release, setup, limits and results. In the
-tables above, figures marked 405c7409 are from these results. They are
-totals from power-on, so don't work out a rate from them.
+tables above, a figure marked with the commit of a README's results
+(405c7409, for one) is from these results. Such figures are totals from
+power-on, so don't work out a rate from them.
 
 | Program | README | Plan | Configurations | Hashes |
 |---|---|---|---|---|
