@@ -6,6 +6,17 @@ to read each section here, are in [AGENTS.md](../AGENTS.md), "Checks in
 proportion to the change" and "Comparing what two builds draw". This
 page adds to them and replaces none of them.
 
+## Builds of main
+
+A build of main made for a comparison is kept and shared by its commit.
+Another task that compares against the same commit, with the same
+profile and features, runs that build instead of building main again.
+The build is named by its full commit hash, and keeps its build log: the
+`-v` output that AGENTS.md's checks under "Several agents on one
+machine" read. That log traces it to the checkout it came from, and
+`tools/build_origin.py` ([cargo-targets.md](cargo-targets.md)) checks
+it. A build whose log is missing, or fails those checks, isn't shared.
+
 ## Deterministic comparisons
 
 To send input at a fixed emulated time, resume with `until_ms`, wait for
