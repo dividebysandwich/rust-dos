@@ -124,6 +124,10 @@ impl<'a> Bits<'a> {
         self.pos = (self.pos + 7) & !7;
     }
 
+    fn seek(&mut self, pos: usize) {
+        self.pos = pos;
+    }
+
     fn count(&self) -> usize {
         self.pos
     }
@@ -337,7 +341,8 @@ struct Layout {
 }
 
 /// A picture: the luma plane, and the two chroma planes of a quarter
-/// of its width and height (rounded up), each a byte a pixel.
+/// of its width and height (rounded up), each a byte a pixel, and the
+/// pixels that are transparent, for a frame with a transparency plane.
 #[derive(Clone, Debug, Default)]
 pub struct Picture {
     pub width: usize,
@@ -345,6 +350,16 @@ pub struct Picture {
     pub y: Vec<u8>,
     pub u: Vec<u8>,
     pub v: Vec<u8>,
+    pub transparency: Option<Transparency>,
+}
+
+/// A frame's transparency plane: for each pixel, from the top left row
+/// by row, whether it is transparent, and the colour (red, green and
+/// blue) the plane gives them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Transparency {
+    pub mask: Vec<bool>,
+    pub colour: Option<[u8; 3]>,
 }
 
 impl Picture {
@@ -360,6 +375,8 @@ pub struct Decoder {
     planes: [Plane; 3],
     frame_type: u32,
     prev_frame_type: u32,
+    /// Whether the frame has a transparency plane, after its others.
+    transparent: bool,
     in_q: bool,
     mb_vlc: Option<Arc<Vlc>>,
     blk_vlc: Option<Arc<Vlc>>,
@@ -388,6 +405,16 @@ impl Decoder {
     /// The picture the frames so far show.
     pub fn picture(&self) -> Option<&Picture> {
         self.picture.as_ref()
+    }
+
+    /// A decoder whose frames so far show `picture`, for tests of what
+    /// is made of a picture.
+    #[cfg(test)]
+    pub fn showing(picture: Picture) -> Decoder {
+        Decoder {
+            picture: Some(picture),
+            ..Decoder::new()
+        }
     }
 
     /// Decodes one frame.
@@ -442,7 +469,10 @@ impl Decoder {
         if !nonnull {
             return Ok((None, b.count()));
         }
-        let picture = self.output();
+        let mut picture = self.output();
+        if self.transparent {
+            picture.transparency = transparency(&mut b, picture.width, picture.height);
+        }
         if outer && self.frame_type == INTRA {
             // The version string, then padding to 64 bits; then maybe
             // the inter frame that goes with a bidirectional sequence,
@@ -475,7 +505,7 @@ impl Decoder {
         if self.frame_type == 7 {
             return bad("invalid frame type");
         }
-        let _transparency = b.bit();
+        self.transparent = b.bit();
         if b.bit() {
             return bad("sync bit set");
         }
@@ -1008,8 +1038,126 @@ impl Decoder {
             y,
             u,
             v,
+            transparency: None,
         }
     }
+}
+
+/// The transparency plane at `b`, of a picture of `width` by `height`, and
+/// `b` after it. This was worked out from the frames of Civilization II:
+/// Multiplayer Gold Edition's heralds, against the pixels that Intel's
+/// ir41_32.dll (4.11.15.86) leaves alone when it is told to (`msvfw32`'s
+/// ICM_SETSTATE): all 48 frames of four movies come out as the codec's.
+/// Those frames have only one form of the plane. A plane of another form
+/// gives None, as does one that doesn't decode, and then the picture has no
+/// transparent pixels.
+///
+/// The plane starts at a byte with its number, 3, in 2 bits, then 11 bits
+/// that are 8 in all of those frames, then a box around the pixels that
+/// aren't transparent (left, top, width and height, 16 bits each). Then a
+/// bit, set when the colour follows in 24 bits (red, green, blue), and a
+/// bit, set when a Huffman codebook follows, described as a header's custom
+/// one is (the number of rows in 4 bits, then each row's in 4). From the
+/// next byte comes a tile, as a band's: a bit, set for an empty tile, and a
+/// bit, set when the tile's size follows, in bytes from its first: 8 bits,
+/// or the 24 bits after them when those are 255. The frames have a size and
+/// no empty tile. From the next byte, a bit (0 in the frames), then the
+/// codes of that codebook, a byte each in the frames: each is the length
+/// of a run of pixels, transparent and opaque in turn and transparent
+/// first, or 0 for 255 more pixels of the run. The runs cover the rows
+/// from the top, each padded to a multiple of 32 pixels.
+///
+/// When the plane doesn't say where it ends, `b` goes back to its start,
+/// where it was before the plane was read, so what the frame has after it
+/// is looked for from there.
+fn transparency(b: &mut Bits, width: usize, height: usize) -> Option<Transparency> {
+    b.align();
+    let start = b.count();
+    let mut end = None;
+    let plane = transparency_plane(b, width, height, &mut end);
+    b.seek(end.unwrap_or(start));
+    plane.ok()
+}
+
+/// `transparency`'s reading, which sets `end` to where the plane ends
+/// once it knows.
+fn transparency_plane(
+    b: &mut Bits,
+    width: usize,
+    height: usize,
+    end: &mut Option<usize>,
+) -> Result<Transparency, Error> {
+    if b.read(2) != 3 {
+        return bad("a transparency plane without its number");
+    }
+    if b.read(11) != 8 {
+        return bad("a transparency plane of another form");
+    }
+    b.skip(64); // the box of the pixels that aren't transparent
+    let colour = b
+        .bit()
+        .then(|| [b.read(8), b.read(8), b.read(8)].map(|c| c as u8));
+    if !b.bit() {
+        return bad("a transparency plane without its own codebook");
+    }
+    let rows = b.read(4) as u8;
+    if rows == 0 {
+        return bad("an empty transparency codebook");
+    }
+    let mut desc = Desc {
+        rows,
+        xbits: [0; 16],
+    };
+    for x in &mut desc.xbits[..rows as usize] {
+        *x = b.read(4) as u8;
+    }
+    let vlc = Vlc::new(&desc).ok_or("an invalid transparency codebook")?;
+    b.align();
+    let tile = b.count();
+    if b.bit() {
+        return bad("an empty transparency tile");
+    }
+    if !b.bit() {
+        return bad("a transparency tile without its size");
+    }
+    let size = match b.read(8) {
+        255 => b.read(24),
+        size => size,
+    } as usize;
+    b.align();
+    let tile_end = tile + 8 * size;
+    if tile_end < b.count() {
+        return bad("a transparency tile shorter than its header");
+    }
+    *end = Some(tile_end);
+    if b.bit() {
+        return bad("a transparency tile of another form");
+    }
+    let pitch = width.next_multiple_of(32);
+    let mut padded = Vec::with_capacity(pitch * height);
+    let mut transparent = true;
+    while padded.len() < pitch * height {
+        let run = vlc.read(b)? as usize;
+        // Past the data, the reader gives zeros, which would be taken
+        // for runs of 255.
+        if b.count() > tile_end || b.left() < 0 {
+            return bad("transparency runs past their tile");
+        }
+        let n = if run == 0 { 255 } else { run };
+        padded.resize(padded.len() + n, transparent);
+        if run != 0 {
+            transparent = !transparent;
+        }
+    }
+    if padded.len() != pitch * height {
+        return bad("transparency runs past the picture");
+    }
+    let mask = padded
+        .chunks_exact(pitch)
+        .flat_map(|row| &row[..width])
+        .copied()
+        .collect();
+    Ok(Transparency { mask, colour })
 }
 
 /// The number of bands of a plane, by its subdivision code: 1, 4, or 0
@@ -1402,6 +1550,148 @@ mod tests {
     #[test]
     fn the_predefined_codebooks_build() {
         assert_eq!(static_vlcs().len(), 16);
+    }
+
+    /// A writer of bits, from the low bit of each byte up.
+    #[derive(Default)]
+    struct Writer {
+        bytes: Vec<u8>,
+        pos: usize,
+    }
+
+    impl Writer {
+        fn put(&mut self, n: u32, value: u32) {
+            for i in 0..n {
+                if self.pos.is_multiple_of(8) {
+                    self.bytes.push(0);
+                }
+                let bit = (value >> i & 1) as u8;
+                *self.bytes.last_mut().unwrap() |= bit << (self.pos % 8);
+                self.pos += 1;
+            }
+        }
+
+        fn align(&mut self) {
+            self.pos = self.pos.next_multiple_of(8);
+        }
+
+        /// A code of the codebook of one row of 8 bits: the symbol, from
+        /// its high bit.
+        fn code(&mut self, symbol: u8) {
+            for i in (0..8).rev() {
+                self.put(1, u32::from(symbol >> i & 1));
+            }
+        }
+    }
+
+    /// A transparency plane with the colour (255, 39, 251) and a
+    /// codebook of one row of 8 bits, whose tile holds `runs`, and then
+    /// a byte of 0xAA after it.
+    fn plane(runs: &[u8]) -> Vec<u8> {
+        let mut w = Writer::default();
+        w.put(2, 3);
+        w.put(11, 8);
+        w.put(32, 0);
+        w.put(32, 0);
+        w.put(1, 1);
+        for c in [255, 39, 251] {
+            w.put(8, c);
+        }
+        w.put(1, 1);
+        w.put(4, 1);
+        w.put(4, 8);
+        w.align();
+        let tile = w.bytes.len();
+        w.put(1, 0);
+        w.put(1, 1);
+        w.put(8, 0); // the size, set below
+        w.align();
+        w.put(1, 0);
+        for &r in runs {
+            w.code(r);
+        }
+        w.align();
+        let size = w.bytes.len() - tile;
+        let mut bytes = w.bytes;
+        bytes[tile] |= (size << 2) as u8;
+        bytes[tile + 1] |= (size >> 6) as u8;
+        bytes.push(0xAA);
+        bytes
+    }
+
+    #[test]
+    fn a_transparency_plane_gives_runs_of_transparent_and_opaque_pixels() {
+        // 4 by 2, so rows of 32: 2 transparent pixels, 1 opaque, then
+        // 255 + 6 transparent, which pass the picture.
+        let data = plane(&[2, 1, 0, 6]);
+        let mut b = Bits::new(&data);
+        assert_eq!(transparency(&mut b, 4, 2), None);
+        // Then 29 + 32: to the end of the picture.
+        let data = plane(&[2, 1, 61]);
+        let mut b = Bits::new(&data);
+        let t = transparency(&mut b, 4, 2).unwrap();
+        assert_eq!(t.colour, Some([255, 39, 251]));
+        let (t_, o_) = (true, false);
+        assert_eq!(t.mask, [t_, t_, o_, t_, t_, t_, t_, t_]);
+        // The reader is after the tile.
+        assert_eq!(b.read(8), 0xAA);
+    }
+
+    #[test]
+    fn a_code_of_0_is_255_more_pixels_of_the_run() {
+        // 32 by 32 (rows of 32, 1024 pixels): 3 transparent, 255 + 255
+        // + 2 opaque, then 509 transparent.
+        let data = plane(&[3, 0, 0, 2, 0, 254]);
+        let mut b = Bits::new(&data);
+        let t = transparency(&mut b, 32, 32).unwrap();
+        let opaque: Vec<usize> = (0..1024).filter(|&i| !t.mask[i]).collect();
+        assert_eq!(opaque, (3..515).collect::<Vec<_>>());
+        // Rows of 8 are padded to 32 too.
+        let data = plane(&[3, 0, 0, 2, 0, 254]);
+        let t = transparency(&mut Bits::new(&data), 8, 32).unwrap();
+        let opaque_at = |x: usize, y: usize| !t.mask[y * 8 + x];
+        assert!(!opaque_at(2, 0) && opaque_at(3, 0) && opaque_at(7, 0));
+        assert!(opaque_at(0, 15) && opaque_at(2, 16) && !opaque_at(3, 16));
+    }
+
+    #[test]
+    fn a_transparency_plane_of_another_form_gives_none() {
+        // Bits 2 to 12 other than 8. Where the plane ends isn't known,
+        // so the reader goes back to its start.
+        let mut data = plane(&[2, 1, 61]);
+        data[0] |= 0x10;
+        let mut b = Bits::new(&data);
+        assert_eq!(transparency(&mut b, 4, 2), None);
+        assert_eq!(b.count(), 0);
+        // A tile's size of 1 byte, less than its header's 2 (at bytes
+        // 14 and 15): that isn't where the plane ends either.
+        let mut data = plane(&[2, 1, 61]);
+        data[14] = 1 << 2 | 2;
+        data[15] = 0;
+        let mut b = Bits::new(&data);
+        assert_eq!(transparency(&mut b, 4, 2), None);
+        assert_eq!(b.count(), 0);
+        // A tile whose first bit after its size is 1 (at byte 16, after
+        // a header of 111 bits and the tile's 10). The tile has its
+        // size, so the reader goes past it.
+        let mut data = plane(&[2, 1, 61]);
+        data[16] |= 1;
+        let mut b = Bits::new(&data);
+        assert_eq!(transparency(&mut b, 4, 2), None);
+        assert_eq!(b.read(8), 0xAA);
+    }
+
+    #[test]
+    fn a_transparency_plane_cut_short_gives_none() {
+        // 32 by 8: 1 transparent pixel, then 255 opaque. Its codes are
+        // in bytes 16 to 18.
+        let data = plane(&[1, 0]);
+        let t = transparency(&mut Bits::new(&data), 32, 8).unwrap();
+        assert_eq!(t.mask, [vec![true], vec![false; 255]].concat());
+        // Without byte 18, the reader's zeros would make the same runs.
+        let mut data = plane(&[1, 0]);
+        data.truncate(18);
+        assert_eq!(transparency(&mut Bits::new(&data), 32, 8), None);
     }
 
     #[test]

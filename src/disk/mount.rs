@@ -115,6 +115,7 @@ impl DiskController {
                 storage,
                 current_dir: String::new(),
                 label: Self::label_for(&opts, &volume_label),
+                set_label: None,
                 read_only: opts.read_only || !writable,
                 mount: Some(spec),
                 images,
@@ -155,6 +156,7 @@ impl DiskController {
             storage: Storage::Host(root),
             current_dir: String::new(),
             label: Self::label_for(&opts, DEFAULT_LABEL),
+            set_label: None,
             read_only: opts.read_only || kind == DriveKind::CdRom || unwritable,
             mount: Some(spec),
             images: Vec::new(),
@@ -360,12 +362,12 @@ impl DiskController {
     /// `image` in it.
     fn cd_storage(image: CdImage) -> Result<(DriveKind, Storage, String, bool), String> {
         // A disc of only audio tracks has no file system.
-        let (files, volume_label, sectors) = match image.data_track() {
+        let (files, volume_label, sectors, joliet) = match image.data_track() {
             Some(_) => {
                 let volume = crate::cdrom::iso9660::read_volume(&image)?;
-                (volume.files, volume.label, volume.sectors)
+                (volume.files, volume.label, volume.sectors, volume.joliet)
             }
-            None => (MemFs::new(), "AUDIO_CD".to_string(), 0),
+            None => (MemFs::new(), "AUDIO_CD".to_string(), 0, false),
         };
         let volume_label = if volume_label.is_empty() { "CDROM".to_string() } else { volume_label };
         // Which subchannel file beside the image it reads, and whether it
@@ -377,6 +379,7 @@ impl DiskController {
             files,
             image: Some(Rc::new(image)),
             sectors,
+            joliet,
         };
         Ok((DriveKind::CdRom, storage, volume_label, false))
     }
@@ -471,6 +474,7 @@ impl DiskController {
             storage,
             current_dir: String::new(),
             label: Self::label_for(opts, volume_label),
+            set_label: None,
             read_only: opts.read_only || !writable,
             mount: None,
             images: Vec::new(),
@@ -518,6 +522,7 @@ impl DiskController {
         d.storage = storage;
         d.image = index;
         d.label = Self::label_for(&opts, &volume_label);
+        d.set_label = None;
         d.read_only = opts.read_only || !writable;
         d.media_changed = true;
         let count = d.images.len();

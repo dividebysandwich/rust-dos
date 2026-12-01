@@ -112,6 +112,7 @@ impl DebugHub {
         }
         self.rx = Some(rx);
         self.update_heat(cpu);
+        self.end_stopped_capture();
 
         // Deterministic mode delivers the machine's input at its ticks
         // (`feed_input`); the settings window's goes as it comes.
@@ -154,8 +155,10 @@ impl DebugHub {
         // Breakpoints and watchpoints are set between batches.
         let lin_kept = self.kept_spots().any(|s| matches!(s, Spot::Lin { .. }));
         self.lin_kept = lin_kept;
-        if self.lin_kept {
+        if self.lin_kept || self.breakpoints.iter().any(|s| matches!(s, Spot::Process { .. })) {
             self.drop_ended_spots(cpu);
+        } else {
+            self.process_lins.clear();
         }
         self.tracing_now
             || self.step_budget.is_some()
@@ -168,6 +171,7 @@ impl DebugHub {
             || self.break_program_exit
             || self.start_once
             || self.start_breakpoint.is_some()
+            || self.capture.as_ref().is_some_and(|c| c.active())
             // A `run`'s line waits: the hook runs while the shell's code
             // does, which is where the shell takes batch lines, and a batch
             // run without it ends before the shell takes any while the line
@@ -245,7 +249,11 @@ impl DebugHub {
             // The instruction's physical address, and where pages move
             // its linear one: a breakpoint on such a page is kept by that
             // (`Spot::Lin`), and hits wherever the page is by now.
-            let here = [Spot::running(cpu), Some(Spot::Phys(phys_ip))];
+            let here = [
+                Spot::running(cpu),
+                Some(Spot::Phys(phys_ip)),
+                self.running_process_spot(cpu),
+            ];
             let here = || here.into_iter().flatten();
             let user = here().find(|s| self.breakpoints.contains(s));
             let target = here().find(|s| self.temp_breakpoint == Some(*s));
@@ -271,6 +279,14 @@ impl DebugHub {
                 return true;
             }
             self.step_budget = Some(n - 1);
+        }
+
+        // After every stop: an instruction the machine stops at is
+        // recorded once, as it goes on.
+        if let Some(capture) = self.capture.as_deref_mut()
+            && capture.active()
+        {
+            capture.before_exec(cpu);
         }
 
         if self.tracing_now {
@@ -330,13 +346,22 @@ impl DebugHub {
     /// well: the loaded machine has the processes of the moment it was
     /// saved, so a spot in an address space none of them has goes the
     /// same way, and the others stay, as physical ones do.
+    ///
+    /// A breakpoint of a process of a booted Windows 9x goes when the
+    /// process list no longer has its process, while KERNEL32 is found.
     pub(super) fn drop_ended_spots(&mut self, cpu: &Cpu) {
         self.seen_processes_ended = cpu.programs.processes_ended;
+        let has_process = self.breakpoints.iter().any(|s| matches!(s, Spot::Process { .. }));
+        let live = if has_process { self.win9x_live(cpu) } else { None };
+        let process_ended = |s: &Spot| match (*s, &live) {
+            (Spot::Process { id, pdb, .. }, Some(live)) => !live.contains(&(pdb, id)),
+            _ => false,
+        };
         let ended: Vec<Spot> = self
             .breakpoints
             .iter()
             .copied()
-            .filter(|s| s.ended(cpu))
+            .filter(|s| s.ended(cpu) || process_ended(s))
             .collect();
         for spot in ended {
             self.breakpoints.remove(&spot);
@@ -357,6 +382,14 @@ impl DebugHub {
         }
         let lin_kept = self.kept_spots().any(|s| matches!(s, Spot::Lin { .. }));
         self.lin_kept = lin_kept;
+        self.process_lins = self
+            .breakpoints
+            .iter()
+            .filter_map(|s| match *s {
+                Spot::Process { lin, .. } => Some(lin),
+                _ => None,
+            })
+            .collect();
     }
 
     /// Call after the execution batch: delivers pause notifications and

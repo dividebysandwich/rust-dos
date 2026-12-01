@@ -1813,8 +1813,9 @@ order.
   whose bits it looks at only through a mask, and the PIT's count, and
   calls no service of the built-in Windows but the clocks, PeekMessage
   and others that change nothing but the program's memory and registers,
-  such as GetActiveWindow, GetModuleUsage or KERNEL's Catch), so programs
-  see the same as without it. `false` runs every pass.
+  such as GetActiveWindow, GetCurrentTask, GetModuleUsage or KERNEL's
+  Catch), so programs see the same as without it. `false` runs every
+  pass.
 * `idle_hint=true` lets Windows' own idle calls wait for the next timer
   event, as a halted CPU does: Windows 3.1's idle loop in 386 enhanced
   mode (its VMPOLL device calling out, and the kernel's idle call), which
@@ -2023,8 +2024,11 @@ order.
   `HKLM\Software\Microsoft\DirectX` gives `Version` 4.08.00.0400 or
   4.08.01.0881 and `InstalledVersion` 8.0 or 8.1, and the version
   resources of DDRAW, DSOUND, DINPUT, DPLAYX, DPNET, D3D8, DINPUT8 and
-  the DirectMusic DLLs, which GetFileVersionInfo reads, say the same. A
-  change takes effect for the next program that starts when none runs.
+  the DirectMusic DLLs, which GetFileVersionInfo reads, say the same.
+  MSVFW32's VideoForWindowsVersion returns its value only under `98se`.
+  The values of the other two versions aren't known, so under `95` and
+  `98` a program that calls it ends, and its message names the setting.
+  A change takes effect for the next program that starts when none runs.
 * `win32_locale` is the system locale of the built-in Windows, the
   language edition of Windows 98 it is. `en-US` is the default. The
   values, by the ANSI code page they read text in:
@@ -3518,6 +3522,7 @@ programs don't change.
 | `microprose-dswap` | F-117A, F-19, Gunship 2000, Covert Action | DSWAP.EXE wants the original install disk and waits for it | Skips DSWAP.EXE with exit code 1, as if the disk was there |
 | `microprose-player` | The same games | Their PLAYER.EXE, the title and cutscene player, loops forever without the copy protection's data | Skips PLAYER.EXE, when DSWAP.EXE is beside it, with exit code 0 |
 | `td4-intro-camera` | Test Drive 4 (version 1.2 only, on the built-in Windows) | At 60 frames a second the race is seen from just above the car, or at lower rates from too close or too far, for the whole race | Patches 3.EXE as it loads to move the intro's last camera shot by the game's ticks instead of its frames |
+| `cyberswine-texture-leak` | Cyberswine (on the built-in Windows) | At the display setting QUALITY=4 the film stops for good in scene 95, about an hour in, on its last picture with the music still playing; a real PC does the same | Patches PROJECTOR.EXE as it loads so that its search for a free texture descriptor also takes the ones it has lost, which hold nothing and belong to no texture |
 | `lunicus-win32s` | Lunicus (the CD's version, on the built-in Windows) | The game stops at once with "bad lock use count", on Windows 98 too, which lists it as incompatible | Runs LUNICUS.EXE with Win32s's behaviours: GlobalFlags without the lock count, Windows 3.1's GDI heap, where its LUNIFX.DLL finds the bitmap it draws its frames with, and UTLinearToSelectorOffset's tiled selectors, without which the last rows of the 3D view are noise |
 | `cyberflix-demo-win32s` | Lunicus's CD: the demo player of Cyberflix's games | The demos stop with "bad lock use count" in the same way | The same for PREVIEWS\JDEMO.EXE |
 | `whales-voyage-vesa-intro` | Whale's Voyage (the 1993 CD release) | The CD intro (the "CD-EDITION" title and the story screens) plays in its blocky 320x200 version instead of the sharp 640x400 Super VGA one the CD edition added, on a real PC with VESA in its video BIOS too: its VESA check gives the BIOS a 35-byte buffer for 256 bytes of mode information, which overwrite the intro's code | Patches INTRO.EXE, when WVD.EXE is beside it, as it loads to take the mode information into a 256-byte buffer it no longer needs by then, so the intro finds the 640x400 mode and plays in it. The game after the intro is 320x200 either way |

@@ -1051,7 +1051,10 @@ impl Cpu {
     }
 
     /// Everything of the CPU's an instruction can see, which `idle`
-    /// compares between passes of a loop.
+    /// compares between passes of a loop. Apart from the serial number's
+    /// switch (`sse.psn_off`), the model-specific registers aren't in it:
+    /// a write of one ends a proof, and so does a read of the time stamp
+    /// counter (`msr_at_level0`).
     pub fn idle_key(&self) -> crate::idle::CpuKey {
         crate::idle::CpuKey {
             regs: self.snapshot(),
@@ -1068,6 +1071,7 @@ impl Cpu {
                 status: self.fpu_flags.bits(),
                 tags: self.fpu_tags,
             },
+            sse: self.sse,
             shadow: self.irq_shadow,
             win16: crate::win16::frames_of_running(self),
             tainted: false,
@@ -1875,6 +1879,10 @@ impl Cpu {
         // into memory the shell reuses.
         self.bus.mouse.remove_callback();
         crate::mouse::clear_callback_busy(&mut self.bus);
+        // IRQ 12 is masked again below, as at boot, so INT 74h goes back
+        // to the BIOS too, for the driver to take over again as it did
+        // for the program that ended.
+        crate::mouse::release_driver_vector(&mut self.bus);
         self.bus.mouse.ps2 = crate::mouse::Ps2Mouse::default();
         // With it go the bytes the mouse sent: one left unread in the
         // keyboard controller would block the keyboard, its IRQ 12 masked

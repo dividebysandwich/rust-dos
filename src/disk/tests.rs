@@ -1256,6 +1256,27 @@ fn volume_label_comes_from_the_searched_drive() {
     assert_eq!(disk.volume_label(3).unwrap(), "GAMECD_DISK");
 }
 
+/// A label SetVolumeLabelA set stands in for the mount's, in DOS's
+/// search too, and a state's labels replace it: none gives back the
+/// mount's.
+#[test]
+fn a_set_label_is_shown_and_kept_by_a_state() {
+    let base = scratch("set_label");
+    fs::create_dir_all(base.join("c")).unwrap();
+    let mut disk = DiskController::new(base.join("c"));
+    disk.set_volume_label(DRIVE_C, "GAMES");
+    assert_eq!(disk.volume_label(DRIVE_C).unwrap(), "GAMES");
+    let c = disk.find_directory_entry("*.*", 0, 0x08).unwrap();
+    assert_eq!(c.filename, "GAMES");
+    let labels = disk.set_labels();
+    assert_eq!(labels, [(DRIVE_C, "GAMES".to_string())]);
+
+    disk.restore_set_labels(&[]);
+    assert_eq!(disk.volume_label(DRIVE_C).unwrap(), "RUSTDOS");
+    disk.restore_set_labels(&labels);
+    assert_eq!(disk.volume_label(DRIVE_C).unwrap(), "GAMES");
+}
+
 #[test]
 fn creating_a_file_that_exists_empties_it_once_the_handle_is_used() {
     let base = scratch("create_truncates");
@@ -1562,6 +1583,10 @@ fn a_joliet_cd_has_long_names() {
     let disc = crate::cdrom::iso9660::joliet_disc();
     disk.mount_memory_image(3, "JOLIET.ISO", disc.into(), cdrom())
         .unwrap();
+    // A CD image with Joliet names, which GetVolumeInformationA reports
+    // with FS_UNICODE_STORED_ON_DISK.
+    assert!(disk.cd_image(3).is_some());
+    assert!(!disk.cd_without_joliet(3));
 
     // DOS lists the primary tree's names.
     let listed: Vec<String> = disk

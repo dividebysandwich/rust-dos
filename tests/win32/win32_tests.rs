@@ -747,6 +747,188 @@ fn test_drive_4_s_race_camera_stays_put_on_the_track_without_an_intro() {
     assert_eq!(td4_intro_camera(false, 12, 0), 237);
 }
 
+/// A texture descriptor of Cyberswine's film player, as the search for a
+/// free one sees it.
+#[derive(Clone, Copy)]
+enum Descriptor {
+    /// In use (state 2).
+    Busy,
+    /// Free (state 0).
+    Free,
+    /// State 5 on no list, with no owner and nothing held: lost.
+    Lost,
+    /// State 5 and still owned by a texture, which loads it again.
+    Owned,
+    /// State 5 on the kept list.
+    Kept,
+    /// State 5 with no owner and on no list, but with its video memory
+    /// surface.
+    Holding,
+    /// The same, but with its system memory surface.
+    HoldingSystem,
+    /// The same, but with its texture interface.
+    HoldingInterface,
+}
+
+/// Run the search for a free texture descriptor of Cyberswine's film
+/// player, in a program made of the `cyberswine-texture-leak` fix's
+/// pieces at their RVAs in a file of the size the fix wants, with
+/// `game_fixes` at `fixes`. The cache's ring starts with `ring`, and the
+/// rest of its 4096 descriptors are in use. The descriptor the search
+/// takes goes to its setup, which ends the program with the
+/// descriptor's place in `ring` (from 1) times 16 plus the ring's
+/// position, or FFh if its state isn't 0. None if the search never ends,
+/// as the game's does when nothing is free.
+fn cyberswine_texture_search(fixes: bool, ring: &[Descriptor]) -> Option<u8> {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32 {
+        program,
+        size,
+        code,
+    } = by_name("cyberswine-texture-leak").unwrap().kind
+    else {
+        panic!("cyberswine-texture-leak patches a Win32 program");
+    };
+    const TEXT: u32 = 0x1000;
+    // The descriptors' method table and the setup, in the code.
+    const METHODS: u32 = 0x2000;
+    const SETUP: u32 = 0x2100;
+    // The data: the cache (with the ring's address at +400A0h), the
+    // ring, its table, the descriptors (the first one the busy one that
+    // fills the rest of the table) and the entry's stack pointer.
+    const DATA: u32 = 0x5D000;
+    const RING: u32 = 0x41000;
+    const TABLE: u32 = 0x42000;
+    const DESCRIPTORS: u32 = 0x47000;
+    const SAVED: u32 = 0x48000;
+    let va = |rva: u32| BASE + rva;
+    let data_va = |offset: u32| BASE + DATA + offset;
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(dword_ptr(u64::from(data_va(SAVED))), esp).unwrap();
+    a.mov(edi, data_va(0)).unwrap();
+    a.xor(edx, edx).unwrap();
+    // The search's frame: the setup takes two of its arguments, from
+    // above the entry's return address.
+    a.sub(esp, 0x40).unwrap();
+    a.jmp(u64::from(va(0x5B6BD))).unwrap();
+    let entry = a.assemble(u64::from(va(TEXT))).unwrap();
+
+    let mut s = CodeAssembler::new(32).unwrap();
+    let mut bad = s.create_label();
+    s.cmp(dword_ptr(ecx + 0xC), 0).unwrap();
+    s.jne(bad).unwrap();
+    s.mov(eax, dword_ptr(ecx + 0x54)).unwrap();
+    s.shl(eax, 4).unwrap();
+    s.add(eax, dword_ptr(u64::from(data_va(RING + 4)))).unwrap();
+    s.mov(esp, dword_ptr(u64::from(data_va(SAVED)))).unwrap();
+    s.ret().unwrap();
+    s.set_label(&mut bad).unwrap();
+    s.mov(eax, 0xFF).unwrap();
+    s.mov(esp, dword_ptr(u64::from(data_va(SAVED)))).unwrap();
+    s.ret().unwrap();
+    let setup = s.assemble(u64::from(va(SETUP))).unwrap();
+
+    let mut text = vec![0u8; 0x5B300];
+    let at = |rva: u32| (rva - TEXT) as usize;
+    text[..entry.len()].copy_from_slice(&entry);
+    text[at(SETUP)..][..setup.len()].copy_from_slice(&setup);
+    text[at(METHODS) + 0x18..][..4].copy_from_slice(&va(SETUP).to_le_bytes());
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT as usize..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+
+    let mut data = vec![0u8; SAVED as usize + 0x100];
+    let mut put = |offset: u32, value: u32| {
+        data[offset as usize..][..4].copy_from_slice(&value.to_le_bytes());
+    };
+    put(0x400A0, data_va(RING));
+    put(RING, data_va(TABLE));
+    let busy = std::iter::once(Descriptor::Busy);
+    for (id, d) in busy.chain(ring.iter().copied()).enumerate() {
+        let at = DESCRIPTORS + id as u32 * 0x60;
+        put(at, va(METHODS));
+        // State, owner, list, system and video memory surfaces, texture
+        // interface.
+        let (state, owner, list, system, video, interface) = match d {
+            Descriptor::Busy => (2, 0, 0, 0, 0, 0),
+            Descriptor::Free => (0, 0, 0, 0, 0, 0),
+            Descriptor::Lost => (5, 0, 0, 0, 0, 0),
+            Descriptor::Owned => (5, data_va(SAVED + 0x10), 0, 0, 0, 0),
+            Descriptor::Kept => (5, 0, data_va(SAVED + 0x20), 0, 0, 0),
+            Descriptor::Holding => (5, 0, 0, 0, data_va(SAVED + 0x30), 0),
+            Descriptor::HoldingSystem => (5, 0, 0, data_va(SAVED + 0x40), 0, 0),
+            Descriptor::HoldingInterface => (5, 0, 0, 0, 0, data_va(SAVED + 0x50)),
+        };
+        put(at + 0xC, state);
+        put(at + 0x20, owner);
+        put(at + 0x24, list);
+        put(at + 0x44, system);
+        put(at + 0x48, video);
+        put(at + 0x4C, interface);
+        put(at + 0x54, id as u32);
+    }
+    for i in 0..4096 {
+        let id = if i < ring.len() { i as u32 + 1 } else { 0 };
+        put(TABLE + i as u32 * 4, data_va(DESCRIPTORS + id * 0x60));
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    assert_eq!(code_rva, TEXT);
+    assert_eq!(b.next_rva(), DATA);
+    b.section(
+        ".data",
+        &data,
+        pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("cyberswine_texture_search_{fixes}_{}", ring.len());
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    run_to_exit(&mut cpu, 100).then_some(cpu.errorlevel)
+}
+
+#[test]
+fn cyberswine_s_player_takes_a_lost_texture_descriptor_again() {
+    use Descriptor::*;
+    // With nothing free the game's search never ends; the fix takes the
+    // lost descriptor, in state 0, and leaves the ring after it.
+    assert_eq!(cyberswine_texture_search(true, &[Lost]), Some(0x11));
+    assert_eq!(cyberswine_texture_search(false, &[Lost]), None);
+    // A descriptor in state 5 that a texture owns, that is kept or that
+    // holds a surface or a texture interface isn't lost.
+    let ring = [Owned, Kept, Holding, HoldingSystem, HoldingInterface, Lost];
+    assert_eq!(cyberswine_texture_search(true, &ring), Some(0x66));
+    assert_eq!(cyberswine_texture_search(false, &ring), None);
+}
+
+#[test]
+fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
+    use Descriptor::*;
+    assert_eq!(cyberswine_texture_search(true, &[Free, Lost]), Some(0x11));
+    assert_eq!(cyberswine_texture_search(false, &[Free, Lost]), Some(0x11));
+    assert_eq!(cyberswine_texture_search(true, &[Lost, Free]), Some(0x11));
+    assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
+}
+
 #[test]
 fn a_function_the_built_in_windows_lacks_ends_the_program() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "VirtualAllocEx"])];
@@ -12132,6 +12314,109 @@ fn load_image_takes_a_bitmap_files_bits_at_bf_off_bits() {
     assert_eq!(code, 0xF, "the checks that failed: {:04b} {text}", !code & 0xF);
 }
 
+/// LoadImageA of a bitmap with a cx and a cy stretches it to that size,
+/// from a file and from the module's resources, as a GDI bitmap and as a
+/// DIB section, as Windows does: Men in Black asks for a 38 by 36 icon
+/// at 36 by 38 and makes a DirectDraw surface the size GetObjectA gives.
+/// WIDE.BMP, and the resource 3 of the same DIB, are 2 by 1, magenta
+/// then green, and are asked for at 4 by 2. For each case, a bit for the
+/// width and the height, and one for magenta at (0, 1) and green at
+/// (3, 0).
+#[test]
+fn load_image_stretches_a_bitmap_to_the_size_asked_for() {
+    let names: &[&str] = &[
+        "GetModuleHandleA",
+        "LoadImageA",
+        "CreateCompatibleDC",
+        "SelectObject",
+        "GetPixel",
+        "GetObjectA",
+    ];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &names[..1]),
+        ("USER32.DLL", &names[1..2]),
+        ("GDI32.DLL", &names[2..]),
+    ];
+    const RT_BITMAP: u16 = 2;
+    const LR_LOADFROMFILE: u32 = 0x0010;
+    const LR_CREATEDIBSECTION: u32 = 0x2000;
+    const MAGENTA: u32 = 0xFF_00FF;
+    const GREEN: u32 = 0xFF00;
+    // A 2x1 bitmap of 8 bits, its table black, magenta and green.
+    let mut wide = b"BM".to_vec();
+    for w in [0u32, 0, 14 + 40 + 12] {
+        wide.extend_from_slice(&w.to_le_bytes());
+    }
+    for w in [40u32, 2, 1, 1 | 8 << 16, 0, 4, 0, 0, 3, 0, 0, 0xFF_00FF, 0xFF00] {
+        wide.extend_from_slice(&w.to_le_bytes());
+    }
+    wide.extend_from_slice(&[1, 2, 0, 0]);
+    // The resource: the file without its BITMAPFILEHEADER.
+    let dib = wide[14..].to_vec();
+    // The name, GetObjectA's BITMAP at 0x20, the two pixels at 0x38 and
+    // the module's handle at 0x40.
+    let mut data = vec![0u8; 0x48];
+    data[..9].copy_from_slice(b"WIDE.BMP\0");
+    // Whether from the file, and the flags.
+    let cases = [
+        (true, LR_LOADFROMFILE),
+        (true, LR_LOADFROMFILE | LR_CREATEDIBSECTION),
+        (false, 0),
+        (false, LR_CREATEDIBSECTION),
+    ];
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        let at = |offset: u32| l.at(offset) as u32;
+        a.xor(ebx, ebx)?;
+        call_with(a, l.import(0), &[Arg::I(0)])?;
+        a.mov(dword_ptr(l.at(0x40)), eax)?;
+        call_with(a, l.import(2), &[Arg::I(0)])?;
+        a.mov(esi, eax)?;
+        for (i, (file, flags)) in cases.into_iter().enumerate() {
+            let bit = 2 * i as u32;
+            // LoadImageA(module, name, IMAGE_BITMAP, 4, 2, flags).
+            for value in [flags, 2, 4, 0] {
+                a.push(value as i32)?;
+            }
+            if file {
+                a.push(at(0) as i32)?;
+                a.push(0)?;
+            } else {
+                a.push(3)?;
+                a.push(dword_ptr(l.at(0x40)))?;
+            }
+            a.call(l.import(1))?;
+            a.mov(edi, eax)?;
+            // GetObjectA(bitmap, 24, BITMAP).
+            a.push(at(0x20) as i32)?;
+            a.push(24)?;
+            a.push(edi)?;
+            a.call(l.import(5))?;
+            check_all(a, &[(at(0x24), 4), (at(0x28), 2)], bit)?;
+            a.push(edi)?;
+            a.push(esi)?;
+            a.call(l.import(3))?;
+            call_with(a, l.import(4), &[Arg::Esi, Arg::I(0), Arg::I(1)])?;
+            a.mov(dword_ptr(l.at(0x38)), eax)?;
+            call_with(a, l.import(4), &[Arg::Esi, Arg::I(3), Arg::I(0)])?;
+            a.mov(dword_ptr(l.at(0x3C)), eax)?;
+            check_all(a, &[(at(0x38), MAGENTA), (at(0x3C), GREEN)], bit + 1)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(
+        BASE,
+        None,
+        imports,
+        &data,
+        &[("", &main)],
+        &[(RT_BITMAP, 3, 0x409, &dib)],
+    );
+    let files = [("T.EXE", exe), ("WIDE.BMP", wide)];
+    let (code, text) = run_files("load_image_stretch", &files);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b} {text}", !code);
+}
+
 /// LoadLibraryA of files Windows 95 can't load: an empty one is in a bad
 /// format, and one whose PE header has no optional header gives
 /// ERROR_GEN_FAILURE, as Wine's loader test found on Windows 9x.
@@ -13726,6 +14011,265 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
         Ok(())
     });
     run(test, exe).0
+}
+
+/// An erase BeginPaint asked for and the window didn't do stays asked
+/// for, as Diablo's STORM.DLL needs: its menus' controls draw only when
+/// fErase is set, which it gets by taking the class brush away for
+/// BeginPaint, and their animations invalidate without an erase. A
+/// window of a class without a brush, whose WM_ERASEBKGND goes to
+/// DefWindowProcA and returns 0, reports fErase from its first
+/// BeginPaint (bit 0), and after InvalidateRect without an erase gets
+/// WM_ERASEBKGND again and reports fErase again (bits 1 and 2). A
+/// BeginPaint with nothing to paint doesn't end the erase: the next one
+/// sends WM_ERASEBKGND (bit 4) and reports fErase (bit 5). Validated
+/// with nothing left to paint, it no longer does (bit 3).
+#[test]
+fn begin_paint_keeps_an_erase_the_window_did_not_do() {
+    const WM_ERASEBKGND: i32 = 0x0014;
+    let names: &[&str] = &[
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "BeginPaint",
+        "EndPaint",
+        "InvalidateRect",
+        "ValidateRect",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", names)];
+    let mut d = Data::default();
+    let name = d.text("KeepErase");
+    let erases = d.add(&[0; 4]);
+    let ps = d.add(&[0; 64]);
+    let mut wndclass = [0; 40];
+    wndclass[16..20].copy_from_slice(&BASE.to_le_bytes());
+    let class = d.add(&wndclass);
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The window procedure: counts WM_ERASEBKGND, which
+        // DefWindowProcA answers with 0 for a class without a brush.
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_ERASEBKGND)?;
+        a.jne(other)?;
+        a.inc(dword_ptr(l.at(erases)))?;
+        a.set_label(&mut other)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(class + 4)), eax)?;
+        a.mov(dword_ptr(l.at(class + 36)), l.at(name) as i32)?;
+        a.push(l.at(class) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        for value in [0, BASE as i32, 0, 0, 100, 100, 0, 0, POPUP] {
+            a.push(value)?;
+        }
+        a.push(l.at(name) as i32)?;
+        a.push(l.at(name) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        // BeginPaint and EndPaint; bit `bit` if fErase is `erase`.
+        let paint = |a: &mut CodeAssembler, erase: i32, bit: u32| -> Result<(), IcedError> {
+            a.mov(dword_ptr(l.at(ps + 4)), 0x7F)?;
+            a.push(l.at(ps) as i32)?;
+            a.push(esi)?;
+            a.call(f("BeginPaint"))?;
+            a.push(l.at(ps) as i32)?;
+            a.push(esi)?;
+            a.call(f("EndPaint"))?;
+            a.cmp(dword_ptr(l.at(ps + 4)), erase)?;
+            bit_if_equal(a, bit)
+        };
+        let invalidate = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(0)?;
+            a.push(0)?;
+            a.push(esi)?;
+            a.call(f("InvalidateRect"))
+        };
+        paint(a, 1, 0)?;
+        a.mov(dword_ptr(l.at(erases)), 0)?;
+        invalidate(a)?;
+        paint(a, 1, 1)?;
+        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        bit_if_equal(a, 2)?;
+        // Nothing to paint: whether this one erases isn't checked.
+        paint(a, 0, 6)?;
+        a.mov(dword_ptr(l.at(erases)), 0)?;
+        invalidate(a)?;
+        paint(a, 1, 5)?;
+        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        bit_if_equal(a, 4)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("ValidateRect"))?;
+        invalidate(a)?;
+        paint(a, 0, 3)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(run("keep_erase", exe).0 & 0x3F, 0x3F);
+}
+
+/// A window beneath a WS_EX_TRANSPARENT window draws there, so a window
+/// that shows, moves or goes down under a transparent one leaves the
+/// transparent one to paint again over it, which Windows paints after
+/// the siblings beneath. A popup shown under a transparent popup with
+/// SetWindowPos (bit 0), one lowered under it (bit 1), one moved under
+/// it (bit 2), a window under it raised in place above a popup that
+/// covered part of it (bit 3) and a child shown in a window under it
+/// (bit 4) each give the transparent popup an update region.
+#[test]
+fn a_window_under_a_transparent_one_leaves_it_to_paint() {
+    const WS_EX_TRANSPARENT: i32 = 0x20;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const HWND_BOTTOM: i32 = 1;
+    const SWP_NOSIZE: i32 = 0x1;
+    const SWP_NOMOVE: i32 = 0x2;
+    const SWP_NOZORDER: i32 = 0x4;
+    const SWP_NOACTIVATE: i32 = 0x10;
+    const SWP_SHOWWINDOW: i32 = 0x40;
+    let names: &[&str] = &[
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "ValidateRect",
+        "SetWindowPos",
+        "GetUpdateRect",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", names)];
+    let mut d = Data::default();
+    let name = d.text("UnderGlass");
+    let rect = d.add(&[0; 16]);
+    let window = d.add(&[0; 4]);
+    let mut wndclass = [0; 40];
+    wndclass[16..20].copy_from_slice(&BASE.to_le_bytes());
+    let class = d.add(&wndclass);
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(class + 4)), eax)?;
+        a.mov(dword_ptr(l.at(class + 36)), l.at(name) as i32)?;
+        a.push(l.at(class) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        // CreateWindowExA(ex, class, name, style, x, y, w, h, 0, 0, BASE,
+        // 0), the window in eax.
+        let create =
+            |a: &mut CodeAssembler, ex: i32, style: i32, at: [i32; 4]| -> Result<(), IcedError> {
+                for value in [0, BASE as i32, 0, 0, at[3], at[2], at[1], at[0], style] {
+                    a.push(value)?;
+                }
+                a.push(l.at(name) as i32)?;
+                a.push(l.at(name) as i32)?;
+                a.push(ex)?;
+                a.call(f("CreateWindowExA"))
+            };
+        // A window, then the glass over it and beyond it: esi.
+        create(a, 0, POPUP, [0, 0, 200, 200])?;
+        a.mov(dword_ptr(l.at(window)), eax)?;
+        create(a, WS_EX_TRANSPARENT, POPUP, [0, 0, 300, 300])?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        let validate = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(0)?;
+            a.push(esi)?;
+            a.call(f("ValidateRect"))
+        };
+        // Bit `bit` if the glass has an update region.
+        let glass_updates = |a: &mut CodeAssembler, bit: u32| -> Result<(), IcedError> {
+            a.push(0)?;
+            a.push(l.at(rect) as i32)?;
+            a.push(esi)?;
+            a.call(f("GetUpdateRect"))?;
+            a.test(eax, eax)?;
+            let mut skip = a.create_label();
+            a.je(skip)?;
+            a.or(ebx, 1 << bit)?;
+            a.set_label(&mut skip)?;
+            a.nop()
+        };
+        // SetWindowPos(edi, after, x, y, 0, 0, flags).
+        let set_pos = |a: &mut CodeAssembler,
+                       after: i32,
+                       xy: (i32, i32),
+                       flags: i32|
+         -> Result<(), IcedError> {
+            for value in [flags, 0, 0, xy.1, xy.0] {
+                a.push(value)?;
+            }
+            a.push(after)?;
+            a.push(edi)?;
+            a.call(f("SetWindowPos"))
+        };
+        // A hidden popup shown just under the glass.
+        create(a, 0, WS_POPUP, [50, 50, 40, 40])?;
+        a.mov(edi, eax)?;
+        validate(a)?;
+        a.push(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.call(f("SetWindowPos"))?;
+        glass_updates(a, 0)?;
+        let lower = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        // A popup over the glass beside the window, lowered to the
+        // bottom, where nothing but the glass covers it: it uncovers
+        // nothing, and only the glass going over it paints.
+        create(a, 0, POPUP, [220, 20, 40, 40])?;
+        a.mov(edi, eax)?;
+        validate(a)?;
+        set_pos(a, HWND_BOTTOM, (0, 0), lower)?;
+        glass_updates(a, 1)?;
+        // A popup over the window, lowered to the bottom, where the window
+        // hides it, then moved under the glass beside the window.
+        create(a, 0, POPUP, [120, 120, 40, 40])?;
+        a.mov(edi, eax)?;
+        set_pos(a, HWND_BOTTOM, (0, 0), lower)?;
+        validate(a)?;
+        set_pos(a, 0, (220, 220), SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
+        glass_updates(a, 2)?;
+        // The window, raised in place above the first popup, which
+        // covered part of it, and still under the glass: it paints
+        // where the popup was.
+        a.mov(edi, dword_ptr(l.at(window)))?;
+        validate(a)?;
+        a.push(lower)?;
+        for _ in 0..4 {
+            a.push(0)?;
+        }
+        a.push(esi)?;
+        a.push(edi)?;
+        a.call(f("SetWindowPos"))?;
+        glass_updates(a, 3)?;
+        // A hidden child of the window under the glass, shown.
+        for value in [0, BASE as i32, 0] {
+            a.push(value)?;
+        }
+        a.push(dword_ptr(l.at(window)))?;
+        for value in [40, 40, 20, 20, WS_CHILD] {
+            a.push(value)?;
+        }
+        a.push(l.at(name) as i32)?;
+        a.push(l.at(name) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        validate(a)?;
+        set_pos(a, 0, (0, 0), lower | SWP_NOZORDER | SWP_SHOWWINDOW)?;
+        glass_updates(a, 4)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(run("under_glass", exe).0, 0b1_1111);
 }
 
 /// The update region survives a shrink, as on Windows 98 and 11: a
@@ -18835,6 +19379,162 @@ fn get_volume_information_names_the_file_system() {
     assert_eq!(text, "FAT");
 }
 
+/// GetVolumeInformationA's file system flags, which Storm's CD check in
+/// Diablo hashes: Windows 98's CDFS gives FS_UNICODE_STORED_ON_DISK (4)
+/// only for a disc with a Joliet tree, so a disc image with only ISO
+/// 9660 names in D: has no flags; a folder mounted as a CD in E:, whose
+/// long names are the host's, and C:, a host folder, keep theirs. Bit 0
+/// of the exit code: D:'s flags are 0; bit 1: its file system is
+/// "CDFS"; bit 2: E:'s flags are 4; bit 3: C:'s are 6.
+#[test]
+fn a_cd_without_joliet_names_has_no_unicode_flag() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVolumeInformationA"])];
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0, b"C:\\\0");
+    put(&mut data, 4, b"D:\\\0");
+    put(&mut data, 8, b"E:\\\0");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        // The flags of `root` into 0x34, its file system's name into the
+        // 16 bytes at 0x40; bit `bit` if the call worked and the flags
+        // are `want`.
+        let flags = |a: &mut CodeAssembler,
+                     root: u32,
+                     want: i32,
+                     bit: u32|
+         -> Result<(), IcedError> {
+            a.mov(dword_ptr(l.at(0x34)), 0x7F)?;
+            let (out, name) = (l.at(0x34) as i32, l.at(0x40) as i32);
+            push_args(a, &[l.at(root) as i32, 0, 0, 0, 0, out, name, 16])?;
+            a.call(l.import(0))?;
+            a.mov(esi, eax)?;
+            a.cmp(dword_ptr(l.at(0x34)), want)?;
+            a.sete(al)?;
+            a.cmp(esi, 0)?;
+            a.setne(cl)?;
+            a.and(al, cl)?;
+            a.cmp(al, 1)?;
+            bit_if_equal(a, bit)
+        };
+        a.xor(ebx, ebx)?;
+        flags(a, 4, 0, 0)?;
+        // "CDFS" and its NUL.
+        a.cmp(dword_ptr(l.at(0x40)), 0x5346_4443)?;
+        a.sete(al)?;
+        a.cmp(byte_ptr(l.at(0x44)), 0)?;
+        a.sete(cl)?;
+        a.and(al, cl)?;
+        a.cmp(al, 1)?;
+        bit_if_equal(a, 1)?;
+        flags(a, 8, 4, 2)?;
+        flags(a, 0, 6, 3)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let dir = cdimage::scratch("cd_flags_image");
+    let image = cdimage::iso("TESTDISC", &[cdimage::file("HELLO.TXT", b"hello")]);
+    fs::write(dir.join("GAME.BIN"), cdimage::mode1_2352(&image)).unwrap();
+    let cue = dir.join("GAME.CUE");
+    let sheet = "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n";
+    fs::write(&cue, sheet).unwrap();
+    let folder = cdimage::scratch("cd_flags_folder");
+    fs::write(folder.join("A LONG NAME.TXT"), b"hello").unwrap();
+    let mut cpu = Cpu::new(scratch("cd_flags", &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    let options = rust_dos::disk::MountOptions::default();
+    cpu.bus.mount_drive(3, &cue, options, false).unwrap();
+    let cd = rust_dos::disk::MountOptions {
+        kind: rust_dos::disk::DriveKind::CdRom,
+        ..Default::default()
+    };
+    cpu.bus.mount_drive(4, &folder, cd, false).unwrap();
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0xF, "{:?}", printed(&cpu));
+}
+
+/// SetVolumeLabelA, as Diablo's installer checks with it that a drive has
+/// a disk in it, the root directory as the label: on the CD in D: it
+/// fails with ERROR_ACCESS_DENIED, and on C:, a host folder, with
+/// ERROR_INVALID_NAME, since a label holds no "\" or ":". A good label
+/// on C: is kept upper-cased, as GetVolumeInformationA then gives it,
+/// and NULL takes it away. A bit each in the exit code.
+#[test]
+fn set_volume_label_fails_on_a_cd_and_labels_a_folder() {
+    let names: &[&str] = &["SetVolumeLabelA", "GetLastError", "GetVolumeInformationA"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0, b"C:\\\0");
+    put(&mut data, 8, b"D:\\\0");
+    put(&mut data, 0x10, b"games\0");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let set = |a: &mut CodeAssembler, root: u32, label: i32| -> Result<(), IcedError> {
+            a.push(label)?;
+            a.push(l.at(root) as i32)?;
+            a.call(l.import(0))
+        };
+        // Fails with the error `error`: bit `bit`.
+        let fails = |a: &mut CodeAssembler, error: i32, bit: u32| -> Result<(), IcedError> {
+            a.mov(esi, eax)?;
+            a.call(l.import(1))?;
+            a.cmp(eax, error)?;
+            a.sete(al)?;
+            a.cmp(esi, 0)?;
+            a.sete(cl)?;
+            a.and(al, cl)?;
+            a.cmp(al, 1)?;
+            bit_if_equal(a, bit)
+        };
+        // C:'s label into the 32 bytes at 0x40.
+        let label = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.mov(byte_ptr(l.at(0x40)), 0x7F)?;
+            push_args(a, &[l.at(0) as i32, l.at(0x40) as i32, 32, 0, 0, 0, 0, 0])?;
+            a.call(l.import(2))
+        };
+        a.xor(ebx, ebx)?;
+        set(a, 8, l.at(8) as i32)?;
+        fails(a, 5, 0)?;
+        set(a, 0, l.at(0) as i32)?;
+        fails(a, 123, 1)?;
+        set(a, 0, l.at(0x10) as i32)?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 2)?;
+        label(a)?;
+        // "GAMES" and its NUL.
+        a.mov(eax, dword_ptr(l.at(0x40)))?;
+        a.xor(eax, 0x454D_4147)?;
+        a.movzx(ecx, word_ptr(l.at(0x44)))?;
+        a.xor(ecx, 0x53)?;
+        a.or(eax, ecx)?;
+        bit_if_equal(a, 3)?;
+        set(a, 0, 0)?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 4)?;
+        label(a)?;
+        a.cmp(byte_ptr(l.at(0x40)), 0)?;
+        bit_if_equal(a, 5)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let dir = cdimage::scratch("set_volume_label_cd");
+    let image = cdimage::iso("TESTDISC", &[cdimage::file("HELLO.TXT", b"hello")]);
+    fs::write(dir.join("GAME.BIN"), cdimage::mode1_2352(&image)).unwrap();
+    let cue = dir.join("GAME.CUE");
+    let sheet = "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n";
+    fs::write(&cue, sheet).unwrap();
+    let mut cpu = Cpu::new(scratch("set_volume_label", &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.bus
+        .mount_drive(3, &cue, rust_dos::disk::MountOptions::default(), false)
+        .unwrap();
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x3F, "{:?}", printed(&cpu));
+}
+
 /// The global atom table, as Delphi's VCL uses it when a program
 /// starts. Bit 0 of the exit code: a name's atom is a string atom; bit
 /// 1: the name in other case gives the same atom; bit 2:
@@ -19184,6 +19884,434 @@ fn a_flat_thunk_calls_a_16_bit_dll_with_a_mapped_pointer() {
     // The Win16 process the thunks made ended with the program.
     assert!(!cpu.bus.win32.active());
     assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
+}
+
+/// The checksum both sides of the 16-bit to 32-bit thunk test have.
+const SL_CHECKSUM: u32 = 0x5678;
+
+/// A 16-bit DLL, TEST16.DLL, with thunk data for both directions, as
+/// the thunk compiler would make it: an LS01 block (THK_THUNKDATA16) for
+/// the 32-bit program's calls of its three functions, and an SL01 block
+/// (THK_SLDATA16) for its own call of the program's target 0. Its
+/// DllEntryPoint calls ThunkConnect16 for both. The LS01 targets:
+/// 0 is CALLSL(DWORD), which calls SL01 target 0 with that DWORD and
+/// returns what it returned; 1 is SELREAD(DWORD flat), which reads the
+/// DWORD at `flat` through a selector it bases there (AllocSelector and
+/// SetSelectorBase, as GeoSafari Animals' 16-bit add-on does); 2 is
+/// DSBASE(), its data segment's base.
+fn sl_thunk_dll16() -> Vec<u8> {
+    use rust_dos_ne as ne;
+    let mut b = ne::Builder::new("TEST16", ne::LIBMODULE | ne::SINGLEDATA | ne::PROTMODE);
+    b.expected_version(0x0400);
+    let kernel = b.import_module("KERNEL");
+    let farptr = |offset: usize, target: ne::Target| ne::Relocation {
+        source: ne::ADDR_FARPTR,
+        additive: false,
+        offset: offset as u16,
+        target,
+    };
+    let internal = |segment: u8, offset: u16| ne::Target::Internal { segment, offset };
+    let ordinal = |ordinal: u16| ne::Target::Ordinal {
+        module: kernel,
+        ordinal,
+    };
+    let mut code: Vec<u8> = Vec::new();
+    let mut relocs = Vec::new();
+    // A far address, fixed up when the DLL loads.
+    let far = |code: &mut Vec<u8>, relocs: &mut Vec<ne::Relocation>, target: ne::Target| {
+        relocs.push(farptr(code.len(), target));
+        code.extend_from_slice(&[0xFF, 0xFF, 0x00, 0x00]);
+    };
+    // DllEntryPoint at 0: ThunkConnect16 for each block, its results at
+    // E0h and E2h.
+    code.extend_from_slice(&[
+        0x55, // push bp
+        0x8B, 0xEC, // mov bp, sp
+        0x1E, // push ds
+        0x8B, 0x46, 0x0E, // mov ax, [bp+0Eh] (wDS)
+        0x8E, 0xD8, // mov ds, ax
+    ]);
+    for (block, name, result) in [(0x00u8, 0xB8u8, 0xE0u8), (0x50, 0xC8, 0xE2)] {
+        code.extend_from_slice(&[
+            0x1E, 0x68, 0xA0, 0x00, // push ds:00A0h, "TEST16.DLL"
+            0x1E, 0x68, 0xB0, 0x00, // push ds:00B0h, "T.EXE"
+            0xFF, 0x76, 0x10, // push word [bp+10h] (hInst)
+            0x66, 0xFF, 0x76, 0x12, // push dword [bp+12h] (dwReason)
+            0x1E, 0x68, block, 0x00, // push ds:block, the thunk data
+            0x1E, 0x68, name, 0x00, // push ds:name, the 32-bit side's
+            0x0E, // push cs
+            0x9A, // call far ThunkConnect16
+        ]);
+        far(&mut code, &mut relocs, ordinal(651));
+        code.extend_from_slice(&[0xA3, result, 0x00]); // mov [result], ax
+    }
+    code.extend_from_slice(&[
+        0xB8, 0x01, 0x00, // mov ax, 1
+        0x1F, // pop ds
+        0x5D, // pop bp
+        0xCA, 0x10, 0x00, // retf 10h
+    ]);
+    // CALLSL(v) at 60h: the SL01 call of target 0, which takes v off.
+    code.resize(0x60, 0x90);
+    code.extend_from_slice(&[
+        0x55, // push bp
+        0x8B, 0xEC, // mov bp, sp
+        0x66, 0xFF, 0x76, 0x06, // push dword [bp+6]
+        0x9A, // call far target 0's thunk
+    ]);
+    far(&mut code, &mut relocs, internal(1, 0x90));
+    code.extend_from_slice(&[
+        0x5D, // pop bp
+        0xCA, 0x04, 0x00, // retf 4
+    ]);
+    // Target 0's thunk at 90h, and the code that goes on to C16ThkSL01
+    // at A0h, which C16ThkSL01 may write over: EAX its own address, EDX
+    // the thunk data.
+    code.resize(0x90, 0x90);
+    code.extend_from_slice(&[
+        0xB9, 0x00, 0x00, // mov cx, 0 (target 0 times 4)
+        0xE9, 0x0A, 0x00, // jmp 00A0h
+    ]);
+    code.resize(0xA0, 0x90);
+    code.extend_from_slice(&[0x66, 0xB8]); // mov eax, 16:16 of 00A0h
+    far(&mut code, &mut relocs, internal(1, 0xA0));
+    code.extend_from_slice(&[0x66, 0xBA]); // mov edx, 16:16 of the SL01 block
+    far(&mut code, &mut relocs, internal(2, 0x50));
+    code.push(0xEA); // jmp far C16ThkSL01
+    far(&mut code, &mut relocs, ordinal(631));
+    // SELREAD(flat) at C0h.
+    code.resize(0xC0, 0x90);
+    code.extend_from_slice(&[
+        0x55, // push bp
+        0x8B, 0xEC, // mov bp, sp
+        0x1E, // push ds
+        0x8C, 0xD8, // mov ax, ds
+        0x50, // push ax
+        0x9A, // call far AllocSelector
+    ]);
+    far(&mut code, &mut relocs, ordinal(175));
+    code.extend_from_slice(&[
+        0x8B, 0xD8, // mov bx, ax
+        0x53, // push bx
+        0x66, 0xFF, 0x76, 0x06, // push dword [bp+6]
+        0x9A, // call far SetSelectorBase
+    ]);
+    far(&mut code, &mut relocs, ordinal(187));
+    code.extend_from_slice(&[
+        0x8E, 0xC3, // mov es, bx
+        0x26, 0x66, 0xA1, 0x00, 0x00, // mov eax, es:[0]
+        0x66, 0x8B, 0xD0, // mov edx, eax
+        0x66, 0xC1, 0xEA, 0x10, // shr edx, 16
+        0x50, // push ax
+        0x52, // push dx
+        0x6A, 0x00, // push 0
+        0x07, // pop es
+        0x53, // push bx
+        0x9A, // call far FreeSelector
+    ]);
+    far(&mut code, &mut relocs, ordinal(176));
+    code.extend_from_slice(&[
+        0x5A, // pop dx
+        0x58, // pop ax
+        0x1F, // pop ds
+        0x5D, // pop bp
+        0xCA, 0x04, 0x00, // retf 4
+    ]);
+    // DSBASE() at 100h.
+    code.resize(0x100, 0x90);
+    code.push(0xB8); // mov ax, the data segment's selector
+    let selector = code.len();
+    code.extend_from_slice(&[
+        0xFF, 0xFF, // (fixed up)
+        0x50, // push ax
+        0x9A, // call far GetSelectorBase
+    ]);
+    far(&mut code, &mut relocs, ordinal(186));
+    code.push(0xCB); // retf
+    relocs.push(ne::Relocation {
+        source: ne::ADDR_SELECTOR,
+        additive: false,
+        offset: selector as u16,
+        target: internal(2, 0),
+    });
+    b.segment(ne::SegmentSpec {
+        data: code,
+        flags: 0,
+        alloc: 0,
+        relocations: relocs,
+    });
+    let mut data = vec![0u8; 0x100];
+    data[..4].copy_from_slice(b"LS01");
+    data[4..8].copy_from_slice(&THUNK_CHECKSUM.to_le_bytes());
+    data[0x50..0x54].copy_from_slice(b"SL01");
+    data[0x54..0x58].copy_from_slice(&SL_CHECKSUM.to_le_bytes());
+    // Target 0's bytes of arguments and error value.
+    data[0x90..0x94].copy_from_slice(&4u32.to_le_bytes());
+    data[0x94..0x98].copy_from_slice(&0xE000_0001u32.to_le_bytes());
+    for at in [0x08, 0x40, 0x44, 0x48, 0x78] {
+        data[at..at + 2].copy_from_slice(&[0xFF, 0xFF]);
+    }
+    data[0xA0..0xAB].copy_from_slice(b"TEST16.DLL\0");
+    data[0xB0..0xB6].copy_from_slice(b"T.EXE\0");
+    data[0xB8..0xC8].copy_from_slice(b"THK_THUNKDATA32\0");
+    data[0xC8..0xD5].copy_from_slice(b"THK_SLDATA32\0");
+    b.segment(ne::SegmentSpec {
+        data,
+        flags: ne::SEG_DATA,
+        alloc: 0x100,
+        relocations: vec![
+            // The LS01 block's table of targets, and the table's three.
+            farptr(0x08, internal(2, 0x40)),
+            farptr(0x40, internal(1, 0x60)),
+            farptr(0x44, internal(1, 0xC0)),
+            farptr(0x48, internal(1, 0x100)),
+            // The SL01 block's API database.
+            farptr(0x78, internal(2, 0x90)),
+        ],
+    });
+    b.auto_data(2, 0, 0);
+    for (ordinal, name, segment, offset) in [
+        (1, "THK_THUNKDATA16", 2, 0),
+        (2, "DLLENTRYPOINT", 1, 0),
+        (3, "THK_SLDATA16", 2, 0x50),
+    ] {
+        b.entry(
+            ordinal,
+            ne::Entry::Code {
+                segment,
+                offset,
+                flags: ne::ENTRY_EXPORTED,
+                moveable: false,
+            },
+        );
+        b.export(name, ordinal, true);
+    }
+    b.build()
+}
+
+/// Target 0 of the 16-bit to 32-bit thunk test, as Windows 98 calls a
+/// 16-bit to 32-bit thunk's target: EBX at the copy of the 16-bit stack,
+/// its argument at +16h. It returns the argument plus 1, or, given 0,
+/// what SELREAD (`ls1`) reads at the program's value, a nested call. AX
+/// and DX go back as DX:AX. It counts down first, so that a state can be
+/// saved while it runs.
+fn target0(a: &mut CodeAssembler, l: &Layout, ls1: CodeLabel) -> Result<(), IcedError> {
+    let mut plain = a.create_label();
+    let mut back = a.create_label();
+    let mut count = a.create_label();
+    a.mov(ecx, 20_000)?;
+    a.set_label(&mut count)?;
+    a.dec(ecx)?;
+    a.jne(count)?;
+    a.mov(eax, dword_ptr(ebx + 0x16))?;
+    a.test(eax, eax)?;
+    a.jne(plain)?;
+    a.push(l.at(0xC0) as i32)?;
+    a.call(ls1)?;
+    a.jmp(back)?;
+    a.set_label(&mut plain)?;
+    a.inc(eax)?;
+    a.set_label(&mut back)?;
+    a.mov(edx, eax)?;
+    a.shr(edx, 16)?;
+    a.ret()
+}
+
+/// The 16-bit to 32-bit thunk test's machine, with its log, loaded with
+/// the Win32 side: it joins both of TEST16.DLL's blocks, then calls its
+/// three functions through the LS01 thunk, and exits with the number of
+/// the first check that failed, or 0.
+fn sl_thunk_machine(test: &str) -> (Box<Cpu>, std::rc::Rc<std::cell::RefCell<Vec<String>>>) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    // 0: the LS01 block, as in the LS01 test. 80h to C0h: the names and
+    // a value the 16-bit side reads through its own selector. 100h: the
+    // SL01 block, whose +20h leads from the name ThunkConnect32 gets
+    // (150h) back to the table of targets (140h), where Windows 98
+    // looks for them.
+    let mut data = vec![0u8; 0x200];
+    data[..4].copy_from_slice(b"LS01");
+    data[4..8].copy_from_slice(&THUNK_CHECKSUM.to_le_bytes());
+    data[0x0C..0x10].copy_from_slice(b"LB01");
+    data[0x1C..0x20].copy_from_slice(&0x24u32.to_le_bytes());
+    data[0x20..0x24].copy_from_slice(&0x44u32.to_le_bytes());
+    data[0x24..0x64].fill(0xCC);
+    data[0x80..0x90].copy_from_slice(b"THK_THUNKDATA16\0");
+    data[0xA0..0xAB].copy_from_slice(b"TEST16.DLL\0");
+    data[0xB0..0xB6].copy_from_slice(b"T.EXE\0");
+    data[0xC0..0xC4].copy_from_slice(&0x1122_3344u32.to_le_bytes());
+    data[0x100..0x104].copy_from_slice(b"SL01");
+    data[0x104..0x108].copy_from_slice(&SL_CHECKSUM.to_le_bytes());
+    data[0x110..0x114].copy_from_slice(b"LB01");
+    data[0x120..0x124].copy_from_slice(&(-0x10i32).to_le_bytes());
+    data[0x150..0x15D].copy_from_slice(b"THK_SLDATA16\0");
+    let imports: &[(&str, &[&str])] = &[(
+        "KERNEL32.DLL",
+        &["ThunkConnect32", "VirtualAlloc", "ExitProcess"],
+    )];
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let mut ls0 = a.create_label();
+        let mut ls1 = a.create_label();
+        let mut ls2 = a.create_label();
+        let mut fail = a.create_label();
+        let mut table = a.create_label();
+        let qt = l.at(0x24);
+        let connect = |a: &mut CodeAssembler, block: u32, name: u32| {
+            // ThunkConnect32(data, name, "TEST16.DLL", "T.EXE", module,
+            // DLL_PROCESS_ATTACH).
+            a.push(1)?;
+            a.push(0)?;
+            for at in [0xB0, 0xA0, name, block] {
+                a.push(l.at(at) as i32)?;
+            }
+            a.call(l.import(0))
+        };
+        connect(a, 0, 0x80)?;
+        a.mov(ebx, 1)?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        // Target 0's address, which the CALL past it pushes, goes in the
+        // table.
+        a.call(table)?;
+        target0(a, l, ls1)?;
+        a.set_label(&mut table)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(0x140)), eax)?;
+        connect(a, 0x100, 0x150)?;
+        a.mov(ebx, 2)?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        // A 16-bit to 32-bit call: the target adds 1 to its argument.
+        a.push(0x1122_3344)?;
+        a.call(ls0)?;
+        a.mov(ebx, 3)?;
+        a.cmp(eax, 0x1122_3345)?;
+        a.jne(fail)?;
+        // The 16-bit side reads the program's memory through a selector
+        // it bases there.
+        a.push(l.at(0xC0) as i32)?;
+        a.call(ls1)?;
+        a.mov(ebx, 4)?;
+        a.cmp(eax, 0x1122_3344)?;
+        a.jne(fail)?;
+        // Nested: the target, given 0, calls SELREAD itself.
+        a.push(0)?;
+        a.call(ls0)?;
+        a.mov(ebx, 5)?;
+        a.cmp(eax, 0x1122_3344)?;
+        a.jne(fail)?;
+        // An address that is both the Win16 side's and the program's:
+        // the 16-bit side reads its own data there (the LS01 block), and
+        // the emulator says that it chose it.
+        a.call(ls2)?;
+        a.mov(esi, eax)?;
+        a.push(4)?; // PAGE_READWRITE
+        a.push(0x3000)?; // MEM_COMMIT | MEM_RESERVE
+        a.push(0x1000)?;
+        a.mov(eax, esi)?;
+        a.and(eax, !0xFFF)?;
+        a.push(eax)?;
+        a.call(l.import(1))?;
+        a.mov(ebx, 6)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.mov(dword_ptr(esi), 0xDEAD_BEEFu32 as i32)?;
+        a.push(esi)?;
+        a.call(ls1)?;
+        a.mov(ebx, 7)?;
+        a.cmp(eax, 0x3130_534C)?;
+        a.jne(fail)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(2))?;
+        a.int3()?;
+        // The thunk compiler's thunks, as in the LS01 test.
+        for (label, n, args) in [(&mut ls0, 0u32, 4u32), (&mut ls1, 1, 4), (&mut ls2, 2, 0)] {
+            a.set_label(label)?;
+            a.mov(cl, n as i32)?;
+            a.push(ebp)?;
+            a.mov(ebp, esp)?;
+            a.push(ecx)?;
+            a.sub(esp, 0x3C)?;
+            if args != 0 {
+                a.push(dword_ptr(ebp + 8))?;
+            }
+            a.mov(eax, qt as u32)?;
+            a.call(eax)?;
+            a.shl(eax, 16)?;
+            a.shrd(eax, edx, 16)?;
+            a.leave()?;
+            if args != 0 {
+                a.ret_1(args)?;
+            } else {
+                a.ret()?;
+            }
+        }
+        Ok(())
+    });
+    let dir = scratch(test, &[("T.EXE", exe), ("TEST16.DLL", sl_thunk_dll16())]);
+    let mut cpu = Cpu::new(dir);
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let lines = log.clone();
+    cpu.bus.log_hook = Some(Box::new(move |line: &str| {
+        lines.borrow_mut().push(line.to_string())
+    }));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    (cpu, log)
+}
+
+/// Run the 16-bit to 32-bit thunk test: its exit code, log and output.
+fn run_sl_thunk_test(test: &str) -> (u8, Vec<String>, String) {
+    let (mut cpu, log) = sl_thunk_machine(test);
+    assert!(
+        run_to_exit(&mut cpu, 400),
+        "the program didn't end: {:?}",
+        printed(&cpu)
+    );
+    let lines = log.borrow().clone();
+    (cpu.errorlevel, lines, printed(&cpu))
+}
+
+#[test]
+fn a_state_saved_while_16_bit_code_calls_32_bit_code_goes_on() {
+    let (mut cpu, log) = sl_thunk_machine("flat_thunk_sl01_state");
+    // Run until the first 32-bit target runs, with the client task
+    // waiting for it.
+    let mut steps = 0;
+    while cpu.bus.win32.win16.backs.is_empty() {
+        steps += 1;
+        assert!(steps < 200_000, "{:#?}", log.borrow());
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100);
+        assert_ne!(
+            run_batch(&mut cpu, &mut NoHook, false),
+            StopReason::ShellReloaded,
+            "{:#?}",
+            log.borrow()
+        );
+    }
+    let state = rust_dos::savestate::machine::save(&cpu);
+    assert!(run_to_exit(&mut cpu, 400), "{:#?}", log.borrow());
+    assert_eq!(cpu.errorlevel, 0, "{:#?}", log.borrow());
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    assert_eq!(cpu.bus.win32.win16.backs.len(), 1);
+    assert!(run_to_exit(&mut cpu, 400), "{:#?}", log.borrow());
+    assert_eq!(cpu.errorlevel, 0, "{:#?}", log.borrow());
+}
+
+#[test]
+fn a_flat_thunk_calls_32_bit_code_from_a_16_bit_dll() {
+    let (exit, log, printed) = run_sl_thunk_test("flat_thunk_sl01");
+    assert_eq!(exit, 0, "{printed}\n{log:#?}");
+    // The address both sides have is read from the Win16 side, and the
+    // emulator says so.
+    assert!(
+        log.iter().any(|l| l.contains("both the Win16 process's")),
+        "{log:#?}"
+    );
 }
 
 #[test]
@@ -21583,6 +22711,188 @@ fn iclocate_finds_microsoft_video_1_for_cram_streams() {
     assert_eq!(vids, 0);
 }
 
+/// What Windows 98 SE's MSVFW32.DLL (4.10.0.1998) returned for ordinal 2,
+/// VideoForWindowsVersion, from the log of the probe
+/// `data/win98se-vfw-version.c`. It ran twice on Windows 98 SE in
+/// rust-dos, and each run called the function by its ordinal and by its
+/// name. The probe is built with Open Watcom: `wcl386 -q -wx -bt=nt
+/// -l=nt_win -s -fe=VFWPRB.EXE win98se-vfw-version.c version.lib`.
+fn vfw_version_98_se() -> u32 {
+    let log = include_str!("data/win98se-vfw-version.txt");
+    let values: Vec<u32> = log
+        .lines()
+        .filter_map(|line| line.split_once(" returned "))
+        .map(|(_, rest)| u32::from_str_radix(&rest[..8], 16).unwrap())
+        .collect();
+    assert_eq!(values.len(), 4, "two runs with two calls each");
+    assert!(values.iter().all(|v| *v == values[0]), "{values:08X?}");
+    values[0]
+}
+
+/// `machine`, as Windows 98 SE.
+fn machine_98_se(test: &str, program: Vec<u8>) -> Box<Cpu> {
+    let mut cpu = Cpu::new(scratch(test, &[("T.EXE", program)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    cpu
+}
+
+/// End the program through `exit`, ExitProcess's slot, with the number of
+/// the check, unless the flags say equal (`equal`) or not equal.
+fn require(
+    a: &mut CodeAssembler,
+    exit: AsmMemoryOperand,
+    equal: bool,
+    number: i32,
+) -> Result<(), IcedError> {
+    let mut held = a.create_label();
+    if equal {
+        a.je(held)?;
+    } else {
+        a.jne(held)?;
+    }
+    a.push(number)?;
+    a.call(exit)?;
+    a.set_label(&mut held)?;
+    a.nop()
+}
+
+/// A program that imports MSVFW32's VideoForWindowsVersion by its ordinal
+/// only, as GeoSafari Animals does (#2523), gets Windows 98 SE's version
+/// from each of two calls, and the calls leave ESP as it was. ICClose,
+/// imported by name and by ordinal, is one function. The program ends
+/// with the number of the first check that failed.
+#[test]
+fn video_for_windows_version_is_called_by_its_ordinal() {
+    let version = vfw_version_98_se();
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["ExitProcess"]),
+        ("MSVFW32.DLL", &["#2", "#22", "ICClose"]),
+    ];
+    let exe = program(BASE, false, imports, &[0], |a, l| {
+        let exit = l.import(0);
+        a.mov(eax, l.import(2))?;
+        a.cmp(eax, l.import(3))?;
+        require(a, exit, true, 1)?;
+        for call in 0..2 {
+            a.mov(esi, esp)?;
+            a.call(l.import(1))?;
+            a.cmp(esp, esi)?;
+            require(a, exit, true, 2 + 2 * call)?;
+            a.cmp(eax, version as i32)?;
+            require(a, exit, true, 3 + 2 * call)?;
+        }
+        a.push(0)?;
+        a.call(exit)?;
+        a.int3()
+    });
+    let mut cpu = machine_98_se("vfw_version_ordinal", exe);
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
+}
+
+/// GetProcAddress finds VideoForWindowsVersion by ordinal 2 and by its
+/// name at one address, and a call returns Windows 98 SE's version with
+/// ESP as it was, as the probe found (`vfw_version_98_se`). First come
+/// the probe's controls: ICClose is ordinal 22, and neither ordinal 999
+/// nor an invented name is found (ERROR_PROC_NOT_FOUND). The program ends
+/// with the number of the first check that failed.
+#[test]
+fn get_proc_address_finds_video_for_windows_version() {
+    const ERROR_PROC_NOT_FOUND: i32 = 127;
+    const VERSION: u32 = 0x10;
+    const CLOSE: u32 = 0x30;
+    const INVENTED: u32 = 0x40;
+    let version = vfw_version_98_se();
+    let names: &[&str] = &[
+        "ExitProcess",
+        "LoadLibraryA",
+        "GetProcAddress",
+        "SetLastError",
+        "GetLastError",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x60];
+    put(&mut data, 0, b"MSVFW32.DLL");
+    put(&mut data, VERSION as usize, b"VideoForWindowsVersion");
+    put(&mut data, CLOSE as usize, b"ICClose");
+    put(&mut data, INVENTED as usize, b"NoFunctionHasThisName");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let exit = l.import(0);
+        // GetProcAddress of `what` in the DLL at ESI.
+        let find = |a: &mut CodeAssembler, what: i32| {
+            a.push(what)?;
+            a.push(esi)?;
+            a.call(l.import(2))
+        };
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        require(a, exit, false, 1)?;
+        find(a, l.at(CLOSE) as i32)?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        require(a, exit, false, 2)?;
+        find(a, 22)?;
+        a.cmp(eax, edi)?;
+        require(a, exit, true, 3)?;
+        for (i, what) in [999, l.at(INVENTED) as i32].into_iter().enumerate() {
+            a.push(0x1234)?;
+            a.call(l.import(3))?;
+            find(a, what)?;
+            a.test(eax, eax)?;
+            require(a, exit, true, 4 + 2 * i as i32)?;
+            a.call(l.import(4))?;
+            a.cmp(eax, ERROR_PROC_NOT_FOUND)?;
+            require(a, exit, true, 5 + 2 * i as i32)?;
+        }
+        find(a, 2)?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        require(a, exit, false, 8)?;
+        find(a, l.at(VERSION) as i32)?;
+        a.cmp(eax, edi)?;
+        require(a, exit, true, 9)?;
+        a.mov(esi, esp)?;
+        a.call(edi)?;
+        a.cmp(esp, esi)?;
+        require(a, exit, true, 10)?;
+        a.cmp(eax, version as i32)?;
+        require(a, exit, true, 11)?;
+        a.push(0)?;
+        a.call(exit)?;
+        a.int3()
+    });
+    let mut cpu = machine_98_se("vfw_version_found", exe);
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
+}
+
+/// A call of an ordinal MSVFW32 doesn't have still ends the program, and
+/// the message has the ordinal.
+#[test]
+fn a_call_of_an_msvfw32_ordinal_that_is_missing_ends_the_program() {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["ExitProcess"]),
+        ("MSVFW32.DLL", &["#999"]),
+    ];
+    let exe = program(BASE, false, imports, &[0], |a, l| {
+        a.call(l.import(1))?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let mut cpu = machine_98_se("vfw_missing_ordinal", exe);
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    let text = printed(&cpu);
+    assert_eq!(cpu.errorlevel, 0xFF, "{text}");
+    assert!(text.contains("MSVFW32.DLL's function #999 "), "{text}");
+}
+
 /// ICDecompress decodes Microsoft Video 1 frames onto the program's
 /// buffer, as Biosys plays its films: the codec ICLocate found draws an
 /// 8-bit frame's palette indexes as they are, and the blocks a frame
@@ -21961,6 +23271,100 @@ fn icm_decompress_get_palette_gives_indeo_4s() {
         a.int3()
     });
     let code = run_family("icm_get_palette", &[("T.EXE", program)]);
+    assert_eq!(code, 0, "the first check that failed");
+}
+
+/// ICSendMessage's ICM_SETSTATE (5001h) to Indeo 4, with the two
+/// structures Civilization II: Multiplayer Gold Edition sends before its
+/// heralds' movies, answered as Intel's ir41_32.dll (4.11.15.86)
+/// answers them. Each starts with its size, `IV41`, 00010002h, a kind and
+/// 2. One of 2Ch bytes, of kind 4, with the flags 80000004h in its sixth
+/// dword, which leave transparent pixels alone, gets ICERR_OK, and with
+/// flags of 0 ICERR_BADFLAGS (-5). One of 70h bytes, of kind 2, with
+/// 80000008h there, gets ICERR_OK. A structure of another codec's, and
+/// Cinepak, get ICERR_UNSUPPORTED (-1). The program ends with the number
+/// of the first check that failed, or 0.
+#[test]
+fn icm_setstate_takes_indeo_4s_transparency_structure() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const LEAVE: usize = 0x00;
+    const ZERO: usize = 0x40;
+    const OTHER: usize = 0x80;
+    const LONG: usize = 0x100;
+    let state = |size: u32, fourcc: &[u8; 4], kind: u32, flags: u32| {
+        let fourcc = u32::from_le_bytes(*fourcc);
+        let mut words = vec![size, fourcc, 0x0001_0002, kind, 2, flags];
+        words.resize(size as usize / 4, 0);
+        words
+            .iter()
+            .flat_map(|w| w.to_le_bytes())
+            .collect::<Vec<u8>>()
+    };
+    let mut data = state(0x2C, b"IV41", 4, 0x8000_0004);
+    data.resize(ZERO, 0);
+    data.extend(state(0x2C, b"IV41", 4, 0));
+    data.resize(OTHER, 0);
+    data.extend(state(0x2C, b"IV50", 4, 0x8000_0004));
+    data.resize(LONG, 0);
+    data.extend(state(0x70, b"IV41", 2, 0x8000_0008));
+    const ICM_SETSTATE: i32 = 0x5001;
+    const ICERR_UNSUPPORTED: i32 = -1;
+    const ICERR_BADFLAGS: i32 = -5;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        let vidc = i32::from_le_bytes(*b"vidc");
+        let send = |a: &mut CodeAssembler, dw1: i32, dw2: i32| {
+            push_args(a, &[0, ICM_SETSTATE, dw1, dw2])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICSendMessage"))
+        };
+        // The number of the first check that failed, in ebx.
+        let check = |a: &mut CodeAssembler, n: i32| {
+            let mut held = a.create_label();
+            a.je(held)?;
+            a.test(ebx, ebx)?;
+            a.jnz(held)?;
+            a.mov(ebx, n)?;
+            a.set_label(&mut held)?;
+            a.nop()
+        };
+        a.xor(ebx, ebx)?;
+        push_args(a, &[vidc, i32::from_le_bytes(*b"iv41"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        send(a, at(LEAVE), 0x2C)?;
+        a.cmp(eax, 0)?;
+        check(a, 1)?;
+        send(a, at(ZERO), 0x2C)?;
+        a.cmp(eax, ICERR_BADFLAGS)?;
+        check(a, 2)?;
+        send(a, at(LONG), 0x70)?;
+        a.cmp(eax, 0)?;
+        check(a, 3)?;
+        send(a, at(OTHER), 0x2C)?;
+        a.cmp(eax, ICERR_UNSUPPORTED)?;
+        check(a, 4)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        push_args(a, &[vidc, i32::from_le_bytes(*b"cvid"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        send(a, at(LEAVE), 0x2C)?;
+        a.cmp(eax, ICERR_UNSUPPORTED)?;
+        check(a, 5)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_setstate", &[("T.EXE", program)]);
     assert_eq!(code, 0, "the first check that failed");
 }
 
@@ -22793,7 +24197,7 @@ fn call_pushing(
 }
 
 /// WinG's WING32.DLL, which 32-bit games of 1995 import and their setups
-/// installed: WinGRecommendDIBFormat gives an 8-bit top-down format;
+/// installed: WinGRecommendDIBFormat gives an 8-bit bottom-up format;
 /// WinGCreateBitmap makes a DIB section of a BITMAPINFO and writes its
 /// bits' address, which WinGGetDIBPointer gives with the header;
 /// WinGBitBlt and WinGStretchBlt copy between two WinG DCs; the colour
@@ -22841,7 +24245,8 @@ fn wing32_makes_dib_bitmaps_and_blits_between_them() {
         keep(a)?;
         expect(a, 0x130, 1)?;
         expect(a, info, 40)?;
-        expect(a, info + 8, -1)?;
+        expect(a, info + 8, 1)?;
+        expect(a, info + 4, 1)?;
         expect(a, info + 12, 0x0008_0001)?;
         // 4 by 4 pixels, top-down, two colours.
         a.mov(dword_ptr(l.at(info + 4)), 4)?;
@@ -23352,6 +24757,162 @@ fn load_twice(cpu: &mut Cpu, bases: &[u32]) {
     let mended = rust_dos::savestate::machine::save(cpu);
     rust_dos::savestate::machine::load(cpu, &mended).unwrap();
     assert!(first == stubs(cpu), "a second load changed the stubs");
+}
+
+/// A program with an MSVFW32 from before VideoForWindowsVersion went at
+/// the end of its table (#2523), loaded with LoadLibrary, doesn't find
+/// the function after a load of its state. It frees the DLL, whose pages
+/// stay mapped, and the state is saved and loaded again. When the program
+/// then loads the DLL, the image of now goes over the older one: the
+/// function is found by ordinal and by name and returns the version, and
+/// ICClose is where it was. Both images take three pages.
+///
+/// The older image is made from the one of now (`make_older`), so it
+/// keeps that one's export tables with the function's address set to 0.
+/// In a real one the first ordinal is 3, and the name isn't there. The
+/// program ends with the number of the first check that failed.
+#[test]
+fn a_freed_older_msvfw32_comes_back_with_video_for_windows_version() {
+    const MSVFW32_BASE: u32 = 0xBF6C_0000;
+    const IMAGE_SIZE: u32 = 0x3000;
+    const OLDER_LEN: usize = 21;
+    const FUNCTION: &str = "VideoForWindowsVersion";
+    const NAME: u32 = 0x10;
+    const CLOSE: u32 = 0x30;
+    // Which wait the program is in, and ICClose's address.
+    const WAIT: u32 = 0x40;
+    const CLOSE_AT: u32 = 0x44;
+    let version = vfw_version_98_se();
+    let names: &[&str] = &[
+        "ExitProcess",
+        "LoadLibraryA",
+        "FreeLibrary",
+        "GetProcAddress",
+        "GetTickCount",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x50];
+    put(&mut data, 0, b"MSVFW32.DLL");
+    put(&mut data, NAME as usize, FUNCTION.as_bytes());
+    put(&mut data, CLOSE as usize, b"ICClose");
+    let mut wait_at = 0;
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        wait_at = l.data + WAIT;
+        let exit = l.import(0);
+        let load = |a: &mut CodeAssembler, number: i32| {
+            a.push(l.at(0) as i32)?;
+            a.call(l.import(1))?;
+            a.mov(esi, eax)?;
+            a.cmp(esi, MSVFW32_BASE as i32)?;
+            require(a, exit, true, number)
+        };
+        // GetProcAddress of `what` in the DLL at ESI.
+        let find = |a: &mut CodeAssembler, what: i32| {
+            a.push(what)?;
+            a.push(esi)?;
+            a.call(l.import(3))
+        };
+        let wait = |a: &mut CodeAssembler, number: i32| {
+            let mut again = a.create_label();
+            a.mov(dword_ptr(l.at(WAIT)), number)?;
+            a.call(l.import(4))?;
+            a.lea(edi, dword_ptr(eax + 300))?;
+            a.set_label(&mut again)?;
+            a.call(l.import(4))?;
+            a.cmp(eax, edi)?;
+            a.jb(again)
+        };
+        load(a, 1)?;
+        find(a, 22)?;
+        a.mov(dword_ptr(l.at(CLOSE_AT)), eax)?;
+        wait(a, 1)?;
+        for (i, what) in [2, l.at(NAME) as i32].into_iter().enumerate() {
+            find(a, what)?;
+            a.test(eax, eax)?;
+            require(a, exit, true, 2 + i as i32)?;
+        }
+        for (i, what) in [22, l.at(CLOSE) as i32].into_iter().enumerate() {
+            find(a, what)?;
+            a.cmp(eax, dword_ptr(l.at(CLOSE_AT)))?;
+            require(a, exit, true, 4 + i as i32)?;
+        }
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        require(a, exit, false, 6)?;
+        wait(a, 2)?;
+        load(a, 7)?;
+        find(a, 22)?;
+        a.cmp(eax, dword_ptr(l.at(CLOSE_AT)))?;
+        require(a, exit, true, 8)?;
+        find(a, 2)?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        require(a, exit, false, 9)?;
+        find(a, l.at(NAME) as i32)?;
+        a.cmp(eax, edi)?;
+        require(a, exit, true, 10)?;
+        a.mov(esi, esp)?;
+        a.call(edi)?;
+        a.cmp(esp, esi)?;
+        require(a, exit, true, 11)?;
+        a.cmp(eax, version as i32)?;
+        require(a, exit, true, 12)?;
+        a.push(0)?;
+        a.call(exit)?;
+        a.int3()
+    });
+    let mut cpu = machine_98_se("vfw_version_older", exe);
+    let run_to_wait = |cpu: &mut Cpu, number: u32| {
+        for _ in 0..100_000 {
+            let at = rust_dos::win32::process_bytes(cpu, wait_at, 4);
+            if cpu.pe() && at.as_deref() == Some(&number.to_le_bytes()[..]) {
+                return;
+            }
+            cpu.bus.start_batch(cpu.bus.clock.icount + 1_000);
+            let stopped = run_batch(cpu, &mut NoHook, false);
+            assert!(stopped != StopReason::ShellReloaded, "{}", printed(cpu));
+        }
+        panic!("the program never came to wait {number}");
+    };
+    let size = |cpu: &Cpu| {
+        let modules = cpu.bus.win32.modules();
+        let module = modules.iter().find(|(name, ..)| name == "MSVFW32.DLL");
+        module.map(|&(_, _, size)| size)
+    };
+    let mapped = |cpu: &Cpu| {
+        (0..IMAGE_SIZE)
+            .step_by(0x1000)
+            .all(|at| rust_dos::win32::process_bytes(cpu, MSVFW32_BASE + at, 1).is_some())
+    };
+
+    run_to_wait(&mut cpu, 1);
+    assert_eq!(size(&cpu), Some(IMAGE_SIZE));
+    // A build without the function makes the older image itself.
+    let functions = rust_dos::win32::builtin_functions("MSVFW32.DLL").unwrap();
+    if functions.contains(&FUNCTION) {
+        make_older(
+            &mut cpu,
+            "MSVFW32.DLL",
+            MSVFW32_BASE,
+            &[FUNCTION],
+            OLDER_LEN,
+            &[],
+        );
+    }
+    let state = rust_dos::savestate::machine::save(&cpu);
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    assert_eq!(size(&cpu), Some(IMAGE_SIZE));
+
+    run_to_wait(&mut cpu, 2);
+    assert_eq!(size(&cpu), None, "the DLL is still loaded");
+    let state = rust_dos::savestate::machine::save(&cpu);
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    assert_eq!(size(&cpu), None, "the DLL came back with the state");
+    assert!(mapped(&cpu), "the freed image's pages are gone");
+
+    assert!(run_to_exit(&mut cpu, 2000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
 }
 
 /// A state saved by a build from before entries went into the middle of

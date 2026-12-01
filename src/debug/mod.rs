@@ -14,7 +14,9 @@ pub mod profile;
 pub mod server;
 pub mod trace;
 pub mod win32;
+pub mod win9x;
 
+mod capture;
 mod dispatch;
 mod events;
 mod input;
@@ -378,6 +380,11 @@ pub enum Cmd {
     Exceptions,
     /// The built-in Windows's processes, modules, threads and handles.
     Win32,
+    /// A booted Windows 95 or 98's processes and their modules.
+    Win9x,
+    /// The module of a booted Windows 9x process (the current one when
+    /// `process` is None) that holds a linear address.
+    Win9xResolve { addr: String, process: Option<String> },
     /// Set the level of the log's trace of its calls (`win32_trace`).
     Win32Trace(rust_dos::config::Win32Trace),
     /// DirectDraw's display mode and surfaces.
@@ -405,6 +412,8 @@ pub enum Cmd {
         label: Option<String>,
         read_only: bool,
         images: Vec<String>,
+        /// The folder for the drive's changes (`-overlay DIR`).
+        overlay: Option<String>,
     },
     Unmount { drive: String },
     SwapImages,
@@ -419,9 +428,17 @@ pub enum Cmd {
     /// A `check_files` save records the files on the writable drives,
     /// and a `check_files` load compares them (savestate/media.rs).
     /// A load's `folders` takes the state's folder drives it names (by
-    /// number, 2 for C:) as mounted from those host folders instead.
+    /// number, 2 for C:) as mounted from those host folders instead, and
+    /// its `overlays` puts their overlays in those folders
+    /// (savestate/overlays.rs).
     SaveState { path: String, strict_match: bool, check_files: bool },
-    LoadState { path: String, strict_match: bool, check_files: bool, folders: Vec<(u8, String)> },
+    LoadState {
+        path: String,
+        strict_match: bool,
+        check_files: bool,
+        folders: Vec<(u8, String)>,
+        overlays: Vec<(u8, String)>,
+    },
     /// Change the CPU speed (`cycles`) as the settings window does, which
     /// the front end does (`next_speed_request`).
     Speed { cycles: String },
@@ -437,6 +454,29 @@ pub enum Cmd {
     ProfileStatus,
     /// The profile's report.
     ProfileGet { query: rust_dos::profile::report::Query, format: profile::Format },
+    /// Write the running address space to `dir`, as `name.json` and
+    /// `name.bin`, only the pages in `ranges` if any are given.
+    DumpMemory { dir: String, name: String, ranges: Vec<String> },
+    /// Arm an entry capture (`capture.rs`).
+    CaptureArm(CapturePlan),
+    /// End the entry capture.
+    CaptureDisarm,
+    /// The entry capture's state.
+    CaptureStatus,
+}
+
+/// An entry capture as `POST /api/capture` asks for it, its addresses
+/// not yet resolved.
+#[derive(Debug)]
+pub struct CapturePlan {
+    pub dir: String,
+    /// Each entry's address and its own limit, if it has one.
+    pub entries: Vec<(String, Option<u32>)>,
+    pub cr3: Option<String>,
+    pub max_per_entry: u32,
+    pub max_total: u64,
+    pub stack_bytes: u32,
+    pub ranges: Vec<String>,
 }
 
 /// A save state to save or load, which the front end carries out
@@ -452,6 +492,9 @@ pub struct StateRequest {
     /// A load's folder drives to take as mounted from other host folders
     /// (see `Cmd::LoadState`).
     pub folders: Vec<(u8, PathBuf)>,
+    /// A load's drives whose overlays go in these folders (see
+    /// `Cmd::LoadState`).
+    pub overlays: Vec<(u8, PathBuf)>,
     ctx: Ctx,
     if_state: Option<u64>,
     reply: oneshot::Sender<Answer>,
@@ -721,6 +764,11 @@ pub struct DebugHub {
     /// process that ends go with it.
     lin_kept: bool,
     seen_processes_ended: u64,
+    /// The linear addresses of the breakpoints kept for a process of a
+    /// booted Windows 9x (`Spot::Process`), as the last batch began, and
+    /// where its KERNEL32 keeps what tells which process is current.
+    process_lins: Vec<u32>,
+    win9x: Option<win9x::Kernel>,
     /// Pause at the entry point of every program DOS starts, and after
     /// every program ends; `start_once` pauses at the next one's only.
     break_program_start: bool,
@@ -800,6 +848,10 @@ pub struct DebugHub {
     heat: Option<heat::Heat>,
     /// The last profile started (`/api/profile`), running or stopped.
     profile: Option<rust_dos::profile::session::Session>,
+    /// The entry capture while it is armed, and the last status of the
+    /// one before.
+    capture: Option<Box<capture::Capture>>,
+    capture_last: Option<Value>,
 }
 
 /// Execution speed, measured over windows of about a second of wall time.
@@ -865,6 +917,8 @@ impl DebugHub {
             watchpoints: Vec::new(),
             watch_hit: None,
             lin_kept: false,
+            process_lins: Vec::new(),
+            win9x: None,
             seen_processes_ended: 0,
             break_program_start: false,
             break_program_exit: false,
@@ -907,6 +961,8 @@ impl DebugHub {
             frame_stats: None,
             heat: None,
             profile: None,
+            capture: None,
+            capture_last: None,
             display: String::new(),
             addr: None,
         }

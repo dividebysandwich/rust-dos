@@ -43,6 +43,8 @@
 //! later frames differ from IR41.DLL's in the decoded picture, which
 //! isn't the dither's doing.
 
+use std::cell::Cell;
+
 use super::Picture;
 
 /// The index of the codec's first colour.
@@ -182,6 +184,25 @@ pub fn index(y: u8, u: u8, v: u8, column: usize, row: usize) -> u8 {
 /// 2,918,400 pixels of 19 frames at 640 by 240 all but 24 come out so,
 /// the 24 at the lattice points without a colour.
 pub fn indexes(picture: &Picture, zoom: usize) -> Vec<u8> {
+    each_pixel(picture, zoom, index)
+}
+
+/// The picture in 8 bits in a palette the program gave the codec,
+/// `zoom` times its size, as `indexes` makes it in the codec's own.
+pub fn dithered(picture: &Picture, zoom: usize, dither: &Dither) -> Vec<u8> {
+    each_pixel(picture, zoom, |y, u, v, column, row| {
+        dither.index(y, u, v, column, row)
+    })
+}
+
+/// Rows of what `pixel` gives for each pixel of `picture`, `zoom` times
+/// its size, from the top: its Y, U and V, and its column and row in the
+/// output.
+fn each_pixel(
+    picture: &Picture,
+    zoom: usize,
+    pixel: impl Fn(u8, u8, u8, usize, usize) -> u8,
+) -> Vec<u8> {
     let (w, h, z) = (picture.width, picture.height, zoom.max(1));
     let cw = picture.chroma_width();
     let mut out = vec![0; w * z * h * z];
@@ -192,10 +213,138 @@ pub fn indexes(picture: &Picture, zoom: usize) -> Vec<u8> {
         let vs = &picture.v[r / 4 * cw..][..cw];
         for (column, o) in line.iter_mut().enumerate() {
             let c = column / z;
-            *o = index(ys[c], us[c / 4], vs[c / 4], column, row);
+            *o = pixel(ys[c], us[c / 4], vs[c / 4], column, row);
         }
     }
     out
+}
+
+/// How the codec dithers to a palette a program gave it with
+/// ICM_DECOMPRESS_SET_PALETTE (#2354). This is a model, made from the
+/// output of Civilization II: Multiplayer Gold Edition's ir41_32.dll
+/// (4.11.15.86), driven by a probe of ours, with three palettes: a cube
+/// of 6 by 6 by 6 colours with 20 greys, 236 random colours, and the
+/// game's own. What the probe showed for all three:
+///
+/// - A pixel's index is a function of its Y, U and V and its place in a
+///   4 by 4 matrix.
+/// - The codec adds 0 to 28, in steps of 4, to Y by the place
+///   (`LUMA_ADD`), the same for each palette.
+/// - It adds a multiple of a step to U by the place in a 2 by 2 matrix,
+///   and takes it from V (`CHROMA_ADD`), and then U and V change the
+///   index only at steps of 16. The step is about 8.7 for the cube, 6.3
+///   for the random colours and 6.7 for the game's; how the codec gets it
+///   from the palette wasn't worked out, and this takes 7 for every
+///   palette.
+/// - It picks from all 256 colours, the static ones too.
+///
+/// How the codec picks the colour for a Y, U and V wasn't worked out.
+/// Here it is the colour nearest to them in studio-range YUV, with U and
+/// V weighed 0.7 against Y, looked up in a table of the palette's cells:
+/// Y in steps of 2, U and V in steps of 4. Over the 429,517 keys (a Y,
+/// U, V and place) of 48 frames of the game's heralds' movies, that gives
+/// the codec's index for 69 % of the cube's keys, 68 % of the random
+/// colours' and 59 % of the game's, against 25 %, 37 % and 18 % for the
+/// nearest colour without a dither; the colour it gives is off from the
+/// codec's by 6, 8 and 9 levels a channel on average, against 16, 16 and
+/// 18.
+///
+/// The codec's own cells of U and V are 16 wide, but where they start
+/// depends on the palette, in a way not worked out either. In a variant
+/// of this model, cells of 16 from 0 gave the codec's index for 47 % of
+/// the game's keys, and cells of 4 for 61 %.
+pub struct Dither {
+    colours: Vec<u32>,
+    /// The colours in studio-range YUV (`studio_yuv`).
+    yuv: Vec<[f32; 3]>,
+    /// The index for each cell of Y, U and V, at
+    /// `(cy * UV_CELLS + cu) * UV_CELLS + cv`, or `UNSET` for a cell no
+    /// pixel has reached yet. Each cell is found when a pixel first
+    /// reaches it (`index`): finding all 524,288 at once takes a sum for
+    /// each colour in each, about 134 million for 256 colours, on the
+    /// emulator's thread, and a film's frames reach a small part of them.
+    table: Box<[Cell<u16>]>,
+}
+
+/// A cell of `Dither::table` whose index isn't found yet.
+const UNSET: u16 = u16::MAX;
+
+/// What the codec adds to Y, by the pixel's row and column in the 4 by
+/// 4 matrix.
+const LUMA_ADD: [[i16; 4]; 4] = [
+    [0, 16, 4, 20],
+    [24, 8, 28, 12],
+    [4, 20, 0, 16],
+    [28, 12, 24, 8],
+];
+
+/// What the codec adds to U, and takes from V, in halves, by the
+/// pixel's row and column in the 2 by 2 matrix: -1.5, -0.5, 0.5 and 1.5
+/// steps of 7.
+const CHROMA_ADD: [[i16; 2]; 2] = [[-21, 21], [7, -7]];
+
+/// The cells of the table: Y in steps of 2, U and V in steps of 4.
+const Y_CELLS: usize = 128;
+const UV_CELLS: usize = 64;
+
+impl Dither {
+    /// The dither to `colours`, as COLORREFs: the palette's 256.
+    pub fn new(colours: &[u32]) -> Dither {
+        Dither {
+            colours: colours.to_vec(),
+            yuv: colours.iter().map(|&c| studio_yuv(c)).collect(),
+            table: vec![Cell::new(UNSET); Y_CELLS * UV_CELLS * UV_CELLS].into_boxed_slice(),
+        }
+    }
+
+    /// The index of the colour nearest to the centre of the cell `cy`,
+    /// `cu` and `cv`, with U and V weighed 0.7 against Y: the first of
+    /// the nearest, or 0 for no colours.
+    fn nearest(&self, cy: usize, cu: usize, cv: usize) -> u8 {
+        let centre = |cell: usize, step: f32| cell as f32 * step + (step - 1.0) / 2.0;
+        let (y, u, v) = (centre(cy, 2.0), centre(cu, 4.0), centre(cv, 4.0));
+        let mut best = (f32::INFINITY, 0);
+        for (i, [l, pu, pv]) in self.yuv.iter().enumerate() {
+            let chroma = 0.7 * ((pu - u) * (pu - u) + (pv - v) * (pv - v));
+            let distance = (l - y) * (l - y) + chroma;
+            if distance < best.0 {
+                best = (distance, i);
+            }
+        }
+        best.1 as u8
+    }
+
+    /// The palette's colours, as COLORREFs.
+    pub fn colours(&self) -> &[u32] {
+        &self.colours
+    }
+
+    /// The index of the pixel of luma `y` and chroma `u` and `v` at
+    /// `column` and `row` from the picture's top left.
+    pub fn index(&self, y: u8, u: u8, v: u8, column: usize, row: usize) -> u8 {
+        // The codec adds 0 to 28 to Y (`LUMA_ADD`); this takes 14, the
+        // middle, back off, so that the offsets come to none on average.
+        let luma = i16::from(y) + LUMA_ADD[row & 3][column & 3] - 14;
+        let add = CHROMA_ADD[row & 1][column & 1];
+        let chroma = |value: u8, add: i16| (2 * i16::from(value) + add).clamp(0, 511) as usize >> 3;
+        let cy = luma.clamp(0, 255) as usize >> 1;
+        let (cu, cv) = (chroma(u, add), chroma(v, -add));
+        let cell = &self.table[(cy * UV_CELLS + cu) * UV_CELLS + cv];
+        if cell.get() == UNSET {
+            cell.set(u16::from(self.nearest(cy, cu, cv)));
+        }
+        cell.get() as u8
+    }
+}
+
+/// A COLORREF's Y, U and V in BT.601's studio range.
+fn studio_yuv(colour: u32) -> [f32; 3] {
+    let [r, g, b, _] = colour.to_le_bytes().map(f32::from);
+    [
+        16.0 + (65.738 * r + 129.057 * g + 25.064 * b) / 256.0,
+        128.0 + (-37.945 * r - 74.494 * g + 112.439 * b) / 256.0,
+        128.0 + (112.439 * r - 94.154 * g - 18.285 * b) / 256.0,
+    ]
 }
 
 #[cfg(test)]
@@ -205,7 +354,7 @@ mod tests {
     /// Every chroma point's colours are 13 levels of luma, darkest first.
     #[test]
     fn each_points_colours_get_brighter() {
-        for point in COLOURS.chunks_exact(13) {
+        for point in COLOURS.as_chunks::<13>().0 {
             let luma = |c: u32| 299 * (c & 0xFF) + 587 * (c >> 8 & 0xFF) + 114 * (c >> 16);
             assert!(point.windows(2).all(|w| luma(w[0]) < luma(w[1])));
         }
@@ -258,6 +407,7 @@ mod tests {
             y: vec![47; 32],
             u: vec![128, 200],
             v: vec![128, 128],
+            transparency: None,
         };
         let out = indexes(&picture, 1);
         for row in 0..4 {
@@ -281,6 +431,7 @@ mod tests {
             y: vec![47; 16],
             u: vec![128],
             v: vec![128],
+            transparency: None,
         };
         let out = indexes(&picture, 2);
         assert_eq!(out.len(), 64);
@@ -290,5 +441,114 @@ mod tests {
             }
         }
         assert_eq!(&out[..8], [11, 10, 11, 10, 11, 10, 11, 10]);
+    }
+
+    /// A flat picture of `y`, `u` and `v`, 4 by 4.
+    fn flat(y: u8, u: u8, v: u8) -> Picture {
+        Picture {
+            width: 4,
+            height: 4,
+            y: vec![y; 16],
+            u: vec![u],
+            v: vec![v],
+            transparency: None,
+        }
+    }
+
+    /// The COLORREF of a Y, U and V.
+    fn colour(y: u8, u: u8, v: u8) -> u32 {
+        let [b, g, r] = crate::win32::vfw::codec::bgr(y, u, v);
+        u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16
+    }
+
+    /// A grey halfway between two of the palette's comes out as both, by
+    /// the places of the 4 by 4 matrix, half and half, as the codec
+    /// dithers luma: the nearest colour alone would give one of them all
+    /// over. Each place takes the lighter grey from a Y of its own up,
+    /// 140 less what the codec adds there, which pins the whole matrix.
+    #[test]
+    fn a_grey_between_two_of_the_palettes_takes_both() {
+        let mut colours = [0x00FF_FFFF; 256];
+        colours[0] = 0;
+        colours[1] = 0x0060_6060;
+        colours[2] = 0x00A0_A0A0;
+        let dither = Dither::new(&colours);
+        // Y 126 is (128, 128, 128), halfway between 96 and 160.
+        let out = dithered(&flat(126, 128, 128), 1, &dither);
+        let count = |i: u8| out.iter().filter(|&&o| o == i).count();
+        assert_eq!((count(1), count(2)), (8, 8), "{out:?}");
+        // The Y from which each place takes the lighter grey.
+        let lighter_from: [[u8; 4]; 4] = [
+            [140, 124, 136, 120],
+            [116, 132, 112, 128],
+            [136, 120, 140, 124],
+            [112, 128, 116, 132],
+        ];
+        for y in 100..=150 {
+            let out = dithered(&flat(y, 128, 128), 1, &dither);
+            for (at, &o) in out.iter().enumerate() {
+                let lighter = y >= lighter_from[at / 4][at % 4];
+                assert_eq!(o, if lighter { 2 } else { 1 }, "Y {y} at {at}");
+            }
+        }
+    }
+
+    /// A chroma halfway between two of the palette's colours of the same
+    /// luma comes out as both, in a 2 by 2 pattern: the codec adds to U
+    /// by the place, most at the top right and least at the top left,
+    /// and takes the same from V, so V's pattern is the other way round.
+    #[test]
+    fn a_chroma_between_two_of_the_palettes_takes_both() {
+        let (less, more) = (colour(126, 116, 128), colour(126, 140, 128));
+        let mut colours = [less; 256];
+        colours[1] = more;
+        let dither = Dither::new(&colours);
+        let out = dithered(&flat(126, 128, 128), 1, &dither);
+        for (at, &o) in out.iter().enumerate() {
+            let (row, column) = (at / 4, at % 4);
+            let expected = if (row & 1) != (column & 1) { 1 } else { 0 };
+            assert_eq!(o, expected, "U at {at}: {out:?}");
+        }
+        let (less, more) = (colour(126, 128, 116), colour(126, 128, 140));
+        let mut colours = [less; 256];
+        colours[1] = more;
+        let dither = Dither::new(&colours);
+        let out = dithered(&flat(126, 128, 128), 1, &dither);
+        for (at, &o) in out.iter().enumerate() {
+            let (row, column) = (at / 4, at % 4);
+            let expected = if (row & 1) == (column & 1) { 1 } else { 0 };
+            assert_eq!(o, expected, "V at {at}: {out:?}");
+        }
+    }
+
+    /// Every colour of the palette may be picked, the static ones'
+    /// places too.
+    #[test]
+    fn the_dither_picks_from_all_the_colours() {
+        let mut colours = [0; 256];
+        colours[250] = 0x0080_8080;
+        let dither = Dither::new(&colours);
+        let out = dithered(&flat(126, 128, 128), 1, &dither);
+        assert_eq!(out, [250; 16]);
+    }
+
+    /// At twice the size each of a pixel's four takes the dither of its
+    /// own place in the output.
+    #[test]
+    fn a_zoomed_picture_is_dithered_by_the_places_of_the_output() {
+        let mut colours = [0x00FF_FFFF; 256];
+        colours[0] = 0;
+        colours[1] = 0x0060_6060;
+        colours[2] = 0x00A0_A0A0;
+        let dither = Dither::new(&colours);
+        let out = dithered(&flat(126, 128, 128), 2, &dither);
+        assert_eq!(out.len(), 64);
+        for row in 0..8 {
+            for column in 0..8 {
+                let expected = dither.index(126, 128, 128, column, row);
+                assert_eq!(out[row * 8 + column], expected, "at {row}, {column}");
+            }
+        }
+        assert_ne!(out[0], out[1]);
     }
 }

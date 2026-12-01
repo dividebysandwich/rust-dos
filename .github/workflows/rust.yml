@@ -293,6 +293,10 @@ jobs:
           "$python" fixtures/test_tools.py -v
           echo "FIXTURE_PYTHON=$python" >> "$GITHUB_ENV"
 
+      # tools/build_origin.py, on made-up logs, with the Python above.
+      - name: Test the build origin checker
+        run: '"$FIXTURE_PYTHON" tools/test_build_origin.py -v'
+
       - name: Run tests
         if: matrix.full
         run: cargo nextest run --workspace --locked --profile ci

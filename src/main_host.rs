@@ -218,11 +218,19 @@ impl MainHost<'_, '_> {
     /// packs it and writes the file, and says on `state_done` when it has.
     pub(crate) fn save_slot(&mut self, slot: u8) -> Result<(), String> {
         let path = slots::slot_path(&self.slot_dir()?, slot);
-        let (header, picture, state) = self.capture_state();
+        let (mut header, picture, state) = self.capture_state();
+        savestate::overlays::check(self.cpu, &path, false)?;
         // A booted system's disks as they are, beside its state.
         savestate::disks::delete_copies(&path);
+        savestate::overlays::delete(&path);
         for note in savestate::disks::save_copies(self.cpu, &path)? {
             self.cpu.bus.log_string(&format!("[STATE] {}", note));
+        }
+        // An overlay that goes when the emulator ends, beside it too.
+        if let Some(media) = header.media.as_mut() {
+            for note in savestate::overlays::save(self.cpu, &path, media, false)? {
+                self.cpu.bus.log_string(&format!("[STATE] {}", note));
+            }
         }
         let done = self.state_done.clone();
         self.cpu.bus.log_string(&format!("[STATE] Saving to {}", path.display()));
@@ -237,11 +245,27 @@ impl MainHost<'_, '_> {
     /// Save the machine to the file `path`, now. Returns the state's header.
     /// `contents` records what is on the writable drives as well, which
     /// reads every file on them (a `check_files` save, media.rs).
-    pub(crate) fn save_file(&mut self, path: &std::path::Path, contents: bool) -> Result<slots::Header, String> {
+    /// `overlays` copies the folder drives' overlay folders beside the
+    /// state (a debug server's save, savestate/overlays.rs); without it
+    /// only those in new folders of the run's, which go when it ends.
+    pub(crate) fn save_file(
+        &mut self,
+        path: &std::path::Path,
+        contents: bool,
+        overlays: bool,
+    ) -> Result<slots::Header, String> {
         let (mut header, picture, state) = self.capture_state();
+        savestate::overlays::check(self.cpu, path, overlays)?;
         savestate::disks::delete_copies(path);
+        savestate::overlays::delete(path);
         for note in savestate::disks::save_copies(self.cpu, path)? {
             self.cpu.bus.log_string(&format!("[STATE] {}", note));
+        }
+        // A slot's save copies only those in new folders of the run's.
+        if let Some(media) = header.media.as_mut() {
+            for note in savestate::overlays::save(self.cpu, path, media, overlays)? {
+                self.cpu.bus.log_string(&format!("[STATE] {}", note));
+            }
         }
         // After the copies, which make the state's folder.
         if contents && let Some(media) = header.media.as_mut() {
@@ -255,8 +279,20 @@ impl MainHost<'_, '_> {
     /// Load the save state file `path`: the hardware it was saved with
     /// first, as the settings have it, then the machine.
     fn load_file(&mut self, path: &std::path::Path) -> Result<slots::Header, String> {
-        let (header, state) = self.read_state(path)?;
-        self.load_state(path, header, &state)
+        let (mut header, state) = self.read_state(path)?;
+        // A debug server's state with an overlay: in a new folder.
+        let recorded = header.media.clone();
+        let placements = savestate::overlays::plan(path, header.media.as_deref_mut(), &[])?;
+        savestate::overlays::put(&placements)?;
+        self.cpu.bus.disk.overlays_from_state = placements.iter().map(|p| (p.drive, p.folder.clone())).collect();
+        let loaded = self.load_state(path, header, &state);
+        self.cpu.bus.disk.overlays_from_state.clear();
+        if loaded.is_err() {
+            savestate::overlays::undo(&placements);
+        }
+        let mut header = loaded?;
+        header.media = recorded;
+        Ok(header)
     }
 
     /// Load the save state file `path` for the debug server. Returns the
@@ -273,8 +309,11 @@ impl MainHost<'_, '_> {
     /// file is read. `folders` takes the state's folder drives it names as
     /// mounted from other host folders: they are compared (and with
     /// `check_files` their files) as if the state had been saved with them,
-    /// and the load leaves the drives mounted from them. The header returned
-    /// has the folders the state records.
+    /// and the load leaves the drives mounted from them. A drive's overlay
+    /// that the state carries goes in the folder `overlays` names for it,
+    /// or a new folder of this run's (savestate/overlays.rs); the fourth
+    /// list says where each went. The header returned has the folders the
+    /// state records.
     #[allow(clippy::type_complexity)]
     pub(crate) fn load_for_debugger(
         &mut self,
@@ -282,18 +321,20 @@ impl MainHost<'_, '_> {
         strict_match: bool,
         check_files: bool,
         folders: &[(u8, PathBuf)],
-    ) -> Result<(slots::Header, Vec<String>, Vec<String>), (u16, serde_json::Value)> {
+        overlays: &[(u8, PathBuf)],
+    ) -> Result<(slots::Header, Vec<String>, Vec<String>, Vec<(u8, PathBuf)>), (u16, serde_json::Value)> {
         // Whatever failed, the machine, its settings and hardware are as they were.
         let failed = |e: String| (400, serde_json::json!({"error": e, "loaded": false, "unchanged": true}));
         let (mut header, state) = self.read_state(path).map_err(failed)?;
-        // A `check_files` state's media list every file: kept only when relocated.
-        let recorded = (!folders.is_empty()).then(|| header.media.clone());
+        // The media as the state records them, for the reply.
+        let recorded = header.media.clone();
         if !folders.is_empty() {
             let media = header.media.as_mut().ok_or_else(|| {
                 failed(format!("the state doesn't record its media (saved by rust-dos {}), so folders can't be taken", header.version))
             })?;
             savestate::media::relocate(media, folders).map_err(failed)?;
         }
+        let placements = savestate::overlays::plan(path, header.media.as_deref_mut(), overlays).map_err(failed)?;
         // Outside deterministic mode a load keeps the speed this machine
         // runs at (see `load_state`), so the state's isn't compared. In
         // the mode the load brings it, and it is.
@@ -316,11 +357,23 @@ impl MainHost<'_, '_> {
             Some(media) => {
                 let mut now = savestate::media::of(self.cpu);
                 if check_files {
-                    // What is on the drives the state has a record of.
+                    // What is on the drives the state has a record of, but
+                    // for those whose overlay it carries: what they show
+                    // once loaded comes next.
                     let recorded = |m: &savestate::media::Medium| {
                         media.iter().any(|saved| saved.drive == m.drive && savestate::media::has_contents(saved))
+                            && savestate::overlays::carried(path, media, &m.drive).is_none()
                     };
                     savestate::media::add_contents(self.cpu, &mut now, path, recorded);
+                    // A drive whose overlay the state carries shows, once
+                    // loaded, its folder with the copy's changes.
+                    for saved in media.iter().filter(|m| m.files.is_some()) {
+                        let side = savestate::overlays::carried(path, media, &saved.drive);
+                        let (Some(side), Some(below)) = (side, &saved.folder) else { continue };
+                        if let Some(medium) = now.iter_mut().find(|m| m.drive == saved.drive) {
+                            medium.files = savestate::overlays::shown_files(std::path::Path::new(below), &side, path);
+                        }
+                    }
                 }
                 // Without `check_files` the machine's media have no record of
                 // their files, so the state's isn't compared.
@@ -340,14 +393,19 @@ impl MainHost<'_, '_> {
             let error = format!("{} doesn't match this machine; nothing was loaded", path.display());
             return Err((409, serde_json::json!({"error": error, "loaded": false, "unchanged": true, "differences": differences})));
         }
+        savestate::overlays::put(&placements).map_err(failed)?;
         self.cpu.bus.disk.folders_from_state = folders.to_vec();
+        self.cpu.bus.disk.overlays_from_state = placements.iter().map(|p| (p.drive, p.folder.clone())).collect();
         let loaded = self.load_state(path, header, &state);
         self.cpu.bus.disk.folders_from_state.clear();
-        let mut header = loaded.map_err(failed)?;
-        if let Some(recorded) = recorded {
-            header.media = recorded;
+        self.cpu.bus.disk.overlays_from_state.clear();
+        if loaded.is_err() {
+            savestate::overlays::undo(&placements);
         }
-        Ok((header, differences, unchecked))
+        let mut header = loaded.map_err(failed)?;
+        header.media = recorded;
+        let placed = placements.into_iter().map(|p| (p.drive, p.folder)).collect();
+        Ok((header, differences, unchecked, placed))
     }
 
     /// The header and machine's state of the save state file `path`, if
@@ -965,7 +1023,7 @@ impl Host for MainHost<'_, '_> {
 
     fn save_state(&mut self, slot: u8) -> Result<String, String> {
         let path = slots::slot_path(&self.slot_dir()?, slot);
-        self.save_file(&path, false)?;
+        self.save_file(&path, false, false)?;
         *self.slot = slot;
         Ok(format!("Saved to slot {}", slot))
     }
@@ -979,6 +1037,7 @@ impl Host for MainHost<'_, '_> {
     fn delete_state(&mut self, slot: u8) -> Result<(), String> {
         let path = slots::slot_path(&self.slot_dir()?, slot);
         savestate::disks::delete_copies(&path);
+        savestate::overlays::delete(&path);
         std::fs::remove_file(&path).map_err(|e| format!("{}: {}", path.display(), e))
     }
 }

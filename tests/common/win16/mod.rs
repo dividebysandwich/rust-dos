@@ -249,7 +249,7 @@ pub fn library(name: &str, code: &Code, exports: &[(&str, u16)]) -> Vec<u8> {
     b.build()
 }
 
-fn scratch(name: &str, files: &[(&str, Vec<u8>)]) -> PathBuf {
+pub fn scratch(name: &str, files: &[(&str, Vec<u8>)]) -> PathBuf {
     let base = PathBuf::from("target/test_win16").join(name);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
@@ -311,6 +311,20 @@ pub fn run_with_prompts(
     run_prompts(test, program, "T.EXE", "", None, prompts, setup)
 }
 
+/// Turn on the built-in Windows in the new machine `cpu`, with a console
+/// and the prompt. Gives the machine's log, a line each.
+pub fn boot(cpu: &mut Cpu) -> Arc<Mutex<Vec<String>>> {
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let sink = lines.clone();
+    cpu.bus.log_hook = Some(Box::new(move |line: &str| {
+        sink.lock().unwrap().push(line.to_string())
+    }));
+    cpu.load_shell();
+    lines
+}
+
 fn run_prompts(
     test: &str,
     program: Vec<u8>,
@@ -326,14 +340,7 @@ fn run_prompts(
         None => Cpu::new(base.clone()),
     };
     setup(&mut cpu, &base);
-    cpu.bus.win32.enabled = true;
-    cpu.host_console = Some(HostConsole::default());
-    let lines = Arc::new(Mutex::new(Vec::new()));
-    let sink = lines.clone();
-    cpu.bus.log_hook = Some(Box::new(move |line: &str| {
-        sink.lock().unwrap().push(line.to_string())
-    }));
-    cpu.load_shell();
+    let lines = boot(&mut cpu);
     assert!(
         rust_dos::exec::run_program(&mut cpu, command, args, false),
         "{command} didn't start"
