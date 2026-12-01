@@ -74,9 +74,7 @@ it locally only when you can't use CI.
   at the runs each time you come back to the pull request and before you
   report, and fix on the branch what a failed one shows. A run still going
   then is left to whoever merges the pull request, who fixes a red run
-  first. A pull request can be marked ready before its runs end, unless its
-  evidence (step 4 of the lifecycle) is a test that has run only in those
-  runs: it goes ready once that test passes.
+  first. A pull request can be marked ready before its runs end.
 
 ## A pull request's lifecycle: draft until it is proven better than main
 
@@ -157,9 +155,8 @@ that it improves on main. Steps, in this order:
 If the evidence isn't there yet, improve the change and go through the steps
 again. A pull request stays a draft only when the next step needs a decision
 with no clearly better option, is far beyond the change's scope, is a timing
-that waits for a quiet machine, is the CI run of a test that is its evidence
-("Checking a change"), or is a run of outside code that waits for approval
-(below); say which in a comment on it. When several agents work together,
+that waits for a quiet machine, or is a run of outside code that waits for
+approval (below); say which in a comment on it. When several agents work together,
 the one coordinating them marks pull requests ready, not the agents doing
 the work.
 
