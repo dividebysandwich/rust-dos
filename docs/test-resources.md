@@ -359,7 +359,8 @@ in the same input go in once it is met:
 ```json
 {"ms": 36000, "input": [
   {"type": "key", "key": "esc"},
-  {"type": "wait_mode", "label": "menu", "timeout_ms": 20000}]}
+  {"type": "wait_mode", "width": 800, "height": 600, "label": "menu",
+   "timeout_ms": 20000}]}
 ```
 
 A stop can come a fixed time after a wait, in place of `ms` or `break`.
