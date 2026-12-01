@@ -1045,6 +1045,38 @@ pub(super) fn rpc_string_free_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(RPC_S_OK)
 }
 
+/// RPC_S_INVALID_STRING_UUID.
+const RPC_S_INVALID_STRING_UUID: u32 = 1705;
+
+/// RPCRT4's UuidFromStringA(string, uuid): the UUID a string such as
+/// UuidToStringA writes ("6ba57c31-..."), in either case and without
+/// braces, at `uuid`. A NULL string is the nil UUID.
+pub(super) fn uuid_from_string_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [string, uuid] = args[..] else {
+        return Some(RPC_S_INVALID_ARG);
+    };
+    let parsed = if string == 0 {
+        Some(Guid([0; 16]))
+    } else {
+        let mut bytes = [0u8; 37];
+        cpu.bus.guest_read_bytes(string, &mut bytes);
+        match bytes.iter().position(|&b| b == 0) {
+            Some(36) => std::str::from_utf8(&bytes[..36])
+                .ok()
+                .and_then(|s| Guid::parse(&format!("{{{s}}}"))),
+            _ => None,
+        }
+    };
+    let Some(parsed) = parsed else {
+        return Some(RPC_S_INVALID_STRING_UUID);
+    };
+    Some(if parsed.write(cpu, uuid) {
+        RPC_S_OK
+    } else {
+        RPC_S_INVALID_ARG
+    })
+}
+
 fn co_get_current_process(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(super::user32::current_pid(cpu))
 }
