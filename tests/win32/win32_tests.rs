@@ -13836,10 +13836,9 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
 /// transparent one to paint again over it, which Windows paints after
 /// the siblings beneath. A popup shown under a transparent popup with
 /// SetWindowPos (bit 0), one lowered under it (bit 1), one moved under
-/// it (bit 2) and a child shown in a window under it (bit 4) each give
-/// the transparent popup an update region. A popup that is under it
-/// already and is lowered again draws nothing new, and gives it none
-/// (bit 3).
+/// it (bit 2), a window under it raised in place above a popup that
+/// covered part of it (bit 3) and a child shown in a window under it
+/// (bit 4) each give the transparent popup an update region.
 #[test]
 fn a_window_under_a_transparent_one_leaves_it_to_paint() {
     const WS_EX_TRANSPARENT: i32 = 0x20;
@@ -13956,9 +13955,18 @@ fn a_window_under_a_transparent_one_leaves_it_to_paint() {
         validate(a)?;
         set_pos(a, 0, (220, 220), SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
         glass_updates(a, 2)?;
-        // That popup, at the bottom already, lowered again.
+        // The window, raised in place above the first popup, which
+        // covered part of it, and still under the glass: it paints
+        // where the popup was.
+        a.mov(edi, dword_ptr(l.at(window)))?;
         validate(a)?;
-        set_pos(a, HWND_BOTTOM, (0, 0), lower)?;
+        a.push(lower)?;
+        for _ in 0..4 {
+            a.push(0)?;
+        }
+        a.push(esi)?;
+        a.push(edi)?;
+        a.call(f("SetWindowPos"))?;
         glass_updates(a, 3)?;
         // A hidden child of the window under the glass, shown.
         for value in [0, BASE as i32, 0] {
@@ -13979,7 +13987,7 @@ fn a_window_under_a_transparent_one_leaves_it_to_paint() {
         a.mov(eax, ebx)?;
         a.ret()
     });
-    assert_eq!(run("under_glass", exe).0, 0b1_0111);
+    assert_eq!(run("under_glass", exe).0, 0b1_1111);
 }
 
 /// The update region survives a shrink, as on Windows 98 and 11: a

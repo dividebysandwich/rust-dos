@@ -2166,7 +2166,10 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 let was_covered = if was_visible && restacked {
                     super::paint::covered(state, hwnd)
                 } else {
-                    Region::new()
+                    super::paint::Cover {
+                        any: Region::new(),
+                        opaque: Region::new(),
+                    }
                 };
                 // The transparent siblings above it, which paint over it
                 // again if it goes under others (`paint::restacked`).
@@ -2178,7 +2181,7 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // The same for its owners and the windows they own, which
                 // may move with it, leaving out what it covers: its own
                 // move paints that.
-                let group_covered: Vec<(u32, Region)> = if restacked {
+                let group_covered: Vec<(u32, super::paint::Cover)> = if restacked {
                     owner_group(state, hwnd)
                         .into_iter()
                         .filter(|&h| h != hwnd && state.is_visible(h))
