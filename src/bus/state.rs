@@ -30,7 +30,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 126;
+const WIN32_VERSION: u16 = 130;
 /// The W32 versions this rust-dos loads: its own, and those an older one
 /// saved. 71's keeps only the names of the font files a program added
 /// (`gdi32::fnt::AddedFile`), 71's and 72's not the desktop's own size
@@ -106,11 +106,13 @@ const WIN32_VERSION: u16 = 126;
 /// MCI drivers (`winmm::mci::DRIVERS16_SAVED`), 71's to 121's not the
 /// palettes the codecs were given (`vfw::PALETTES_SAVED`), 71's to
 /// 122's not the DLLs of other processes' hooks
-/// (`user32::hook::MODULES_SAVED`), 71's to 123's not which codecs leave
-/// transparent pixels alone (`vfw::TRANSPARENT_SAVED`), and 71's to
-/// 125's no rich edit control's background
+/// (`user32::hook::MODULES_SAVED`), 71's to 123's not which codecs
+/// leave transparent pixels alone (`vfw::TRANSPARENT_SAVED`), 71's to
+/// 125's no calls of 32-bit code by 16-bit code under way and no
+/// selectors based at a Win32 process's memory (`win16::flat::SL_SAVED`),
+/// and 71's to 126's no rich edit control's background
 /// (`user32::controls::edit::BACK_SAVED`).
-const WIN32_LOADS: [u16; 55] = [
+const WIN32_LOADS: [u16; 56] = [
     71,
     72,
     73,
@@ -165,6 +167,7 @@ const WIN32_LOADS: [u16; 55] = [
     122,
     123,
     125,
+    126,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1338,7 +1341,8 @@ mod tests {
         (122, 0xAC79_2A5F_CE04_B040), // the palettes the codecs were given
         (123, 0xAD89_D46B_367C_EF87), // the DLLs of other processes' hooks
         (125, 0x3534_2400_17A3_0F52), // which codecs leave transparent pixels alone
-        (126, 0xBB7F_124D_F9B3_EC3B), // a rich edit control's background
+        (126, 0xA25B_8A65_8EDE_5A33), // 16-bit code's calls of 32-bit code, selectors' windows
+        (130, 0x41AD_3191_8622_5F38), // a rich edit control's background
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

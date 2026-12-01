@@ -191,7 +191,7 @@ const EF_CREATED: u32 = 0x4000;
 const EF_RICH: u32 = 0x8000;
 
 /// The W32 version that saves `Edit::back`.
-pub const BACK_SAVED: u16 = 126;
+pub const BACK_SAVED: u16 = 130;
 /// `Edit::back` holds a color of its own.
 const BACK_SET: u32 = 0x0100_0000;
 /// A rich edit control's text limit until EM_EXLIMITTEXT, as Rich Edit

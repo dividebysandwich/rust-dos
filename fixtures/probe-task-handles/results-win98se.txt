@@ -1,0 +1,15 @@
+== start, GetVersion 070A5F03, exe D:\HNDPRB.EXE
+at start: PDB 27E7 parent 00DF size 20 table 19B6:0018 jft 01 01 01 00 02 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+default: 15 opens, first handle 5, last 19, then error 4
+after the count: PDB 27E7 parent 00DF size 20 table 19B6:0018 jft 01 01 01 00 02 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+SetHandleCount(10) = 20
+after SetHandleCount(10): PDB 27E7 parent 00DF size 20 table 19B6:0018 jft 01 01 01 00 02 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+SetHandleCount(30) = 30
+after SetHandleCount(30): PDB 27E7 parent 00DF size 30 table 193C:0000 jft 67 28 01 00 02 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+after SetHandleCount(30): 25 opens, first handle 5, last 29, then error 4
+SetHandleCount(10) = 30
+after SetHandleCount(10): PDB 27E7 parent 00DF size 30 table 193C:0000 jft 67 28 01 00 02 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+SetHandleCount(300) = 255
+after SetHandleCount(300): PDB 27E7 parent 00DF size 255 table 19DA:0000 jft 07 25 01 00 02 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+after SetHandleCount(300): 120 opens, first handle 5, last 124, then error 4
+== end
