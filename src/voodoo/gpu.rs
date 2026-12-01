@@ -23,7 +23,7 @@ use super::mirror::{
 };
 use super::raster::RasterState;
 use super::tracker::{PAGE, Tracker};
-use super::workers::{Job, Word};
+use super::workers::{Buffer, Job, Word};
 use super::{NONE, Voodoo};
 
 /// The bytes of the memory a job left to the renderer draws into, a range
@@ -971,7 +971,15 @@ impl Voodoo {
             placed.push((dest, x, y, value));
             (low, high) = (low.min(at), high.max(at + 2));
         }
-        self.queue_words(&words);
+        // A job for each run of pixels of one buffer.
+        let mut rest = &words[..];
+        for run in placed.chunk_by(|a, b| a.0 == b.0) {
+            let (new, after) = rest.split_at(run.len());
+            let buffer = key.buffer(run[0].0);
+            let buffer = buffer.map(|b| Buffer::new(b.at as usize / 2, b.stride));
+            self.queue_words(new, [buffer, None]);
+            rest = after;
+        }
         // The texture units read the same memory.
         for tmu in &mut self.tmu {
             tmu.note_written(low, high);

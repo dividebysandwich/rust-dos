@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare two runs that run.py made, or print one run's results.
 
-    python fixtures/compare.py RUN_A RUN_B [--repeat]
+    python fixtures/compare.py RUN_A RUN_B [--repeat | --workers-differ]
     python fixtures/compare.py --table RUN
 
 RUN is a folder with a run's name, as run.py leaves it. It needs Python
@@ -18,7 +18,11 @@ be different programs, or with --repeat the same one. On macOS, and where
 SDL's libraries couldn't be listed, SDL is reported as not checked. Files
 that files.json doesn't list aren't hashed, so nothing shows that their
 contents were the same. Both records have to have the same
-RUST_DOS_VOODOO_THREADS (run.py says why). A run without it is refused.
+RUST_DOS_VOODOO_THREADS (run.py says why): 0, or null for the emulator's
+default. A run whose record doesn't have it is refused. With
+--workers-differ, the emulators have to be the same program, and one run
+has 0 and the other the default. Nothing else may differ. The report
+says what each run used.
 
 At every stop, a stop with only input included, it compares:
 
@@ -64,6 +68,9 @@ import pathlib
 import struct
 import sys
 import zlib
+
+
+WORKERS = "RUST_DOS_VOODOO_THREADS"
 
 
 class Missing:
@@ -207,8 +214,8 @@ class Run:
             f"{folder} has no time at which the lock keys were cleared",
         )
         need(
-            "RUST_DOS_VOODOO_THREADS" in self.result["same"].get("environment", {}),
-            f"{folder} has no RUST_DOS_VOODOO_THREADS",
+            WORKERS in self.result["same"].get("environment", {}),
+            f"{folder} has no {WORKERS}",
         )
         peaks = {"audio_peak" in stop for stop in self.result["stops"]}
         need(len(peaks) < 2, f"{folder}: only some stops have an audio peak")
@@ -252,13 +259,27 @@ def in_words(one, other):
     return f"{one!r} and {other!r}{more}"
 
 
-def compare_setups(a, b, repeat):
+def compare_setups(a, b, repeat, workers_differ):
     one, other = a.result["same"], b.result["same"]
+    values = [same["environment"][WORKERS] for same in (one, other)]
+    if workers_differ:
+        need(values[0] != values[1], f"--workers-differ needs two values of {WORKERS}")
+        one, other = (
+            {**same, "environment": {**same["environment"], WORKERS: "not compared"}}
+            for same in (one, other)
+        )
     for key in unequal(one, other):
         shown = in_words(one.get(key), other.get(key))
         raise NotComparable(f"the runs have different {key}: {shown}")
+    for value in values:
+        need(value in ("0", None), f"{WORKERS} is {value!r}, not '0' or null")
     same_exe = a.result["exe"] == b.result["exe"]
-    if repeat:
+    for run, value in zip((a, b), values):
+        used = "0 (no workers)" if value == "0" else "not set (the emulator's default)"
+        print(f"{run.folder.name}: {WORKERS} {used}")
+    if workers_differ:
+        need(same_exe, "--workers-differ needs two runs of the same program")
+    elif repeat:
         need(same_exe, "--repeat needs two runs of the same program")
     else:
         need(not same_exe, "both runs are of the same program (--repeat compares those)")
@@ -266,9 +287,9 @@ def compare_setups(a, b, repeat):
         print("SDL: not checked (unknown)")
 
 
-def compare(a, b, repeat):
+def compare(a, b, repeat, workers_differ):
     """Print what differs. Returns whether anything does."""
-    compare_setups(a, b, repeat)
+    compare_setups(a, b, repeat, workers_differ)
     print("Other files: names, sizes and times are the same. Files not hashed.")
     stops = a.result["stops"], b.result["stops"]
     planned = [[stop["planned_ms"] for stop in group] for group in stops]
@@ -338,10 +359,16 @@ def main(argv=None):
     raw = argparse.RawDescriptionHelpFormatter
     parser = Arguments(description=__doc__, formatter_class=raw, allow_abbrev=False)
     parser.add_argument("runs", nargs="+", type=pathlib.Path, metavar="RUN")
-    parser.add_argument("--repeat", action="store_true", help="both runs are of one program")
-    parser.add_argument("--table", action="store_true", help="print one run's results")
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument("--repeat", action="store_true", help="both runs are of one program")
+    kind.add_argument(
+        "--workers-differ",
+        action="store_true",
+        help="the same, one run with 0 Voodoo workers and the other with the default",
+    )
+    kind.add_argument("--table", action="store_true", help="print one run's results")
     options = parser.parse_args(argv)
-    if len(options.runs) != (1 if options.table else 2) or (options.table and options.repeat):
+    if len(options.runs) != (1 if options.table else 2):
         parser.error("give two runs, or one with --table")
     try:
         import xxhash  # noqa: F401
@@ -354,7 +381,7 @@ def main(argv=None):
         if options.table:
             table(*runs)
             return 0
-        differs = compare(*runs, options.repeat)
+        differs = compare(*runs, options.repeat, options.workers_differ)
     except NotComparable as error:
         print(f"not comparable: {error}", file=sys.stderr)
         return 21
