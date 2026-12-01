@@ -392,6 +392,16 @@ pub(crate) fn start_debug_hub(
     if args.profile.is_some() {
         dbg.profile_at_start(cpu, args.profile_hz).map_err(|e| format!("The profiler's thread can't start: {}", e))?;
     }
+    if let Some(path) = &args.input_script {
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| format!("Can't read the input script {}: {}", path.display(), e))?;
+        let wrong = |e| format!("The input script {}: {}", path.display(), e);
+        let events = debug::parse_script(&text).map_err(wrong)?;
+        dbg.queue_script(cpu, &events).map_err(wrong)?;
+    }
+    if let Some(path) = &args.record_input {
+        dbg.record_input(path.clone());
+    }
     if let Some(mode) = det {
         dbg.deterministic = Some(mode.start);
         // A client sends its input before anything runs.

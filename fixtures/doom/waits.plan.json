@@ -1,0 +1,91 @@
+{
+ "cycles": 20000,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "svga": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "cpu_mode"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1,
+   "input": [
+    {
+     "type": "wait_poll",
+     "device": "keyboard",
+     "label": "prompt"
+    },
+    {
+     "type": "type",
+     "text": "DOOM\n"
+    },
+    {
+     "type": "wait_mode",
+     "timeout_ms": 30000,
+     "label": "doom"
+    },
+    {
+     "type": "wait",
+     "ms": 4000
+    },
+    {
+     "type": "key",
+     "key": "escape"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 6000,
+   "shot": "s06000"
+  },
+  {
+   "ms": 10000,
+   "shot": "s10000"
+  },
+  {
+   "ms": 14000,
+   "shot": "s14000"
+  }
+ ]
+}

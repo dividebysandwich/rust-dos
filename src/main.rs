@@ -732,7 +732,7 @@ fn main() -> Result<ExitCode, String> {
                     ..
                 } => display.redraw(),
                 Event::Window { win_event: WindowEvent::FocusLost, .. } => {
-                    release_input(&mut cpu, &mut held);
+                    release_input(&mut cpu, &mut held, &mut dbg);
                     ctrl_alt.reset();
                     focused = false;
                     capture_mouse!(false);
@@ -947,7 +947,7 @@ fn main() -> Result<ExitCode, String> {
                         if !repeat {
                             paused = !paused;
                             if paused {
-                                release_input(&mut cpu, &mut held);
+                                release_input(&mut cpu, &mut held, &mut dbg);
                                 capture_mouse!(false);
                                 let key = hotkeys.key_text(Action::Pause).unwrap_or_default();
                                 osd.show_lasting(format!("Paused ({} resumes)", key));
@@ -975,7 +975,7 @@ fn main() -> Result<ExitCode, String> {
                             if achievements.hardcore_active() {
                                 osd.show("Hardcore mode: no rewind while RetroAchievements plays");
                             } else if settings.rewind {
-                                release_input(&mut cpu, &mut held);
+                                release_input(&mut cpu, &mut held, &mut dbg);
                                 let now = cpu.bus.clock.now_ns();
                                 rewinder.push(now, savestate::machine::save(&cpu));
                                 rewinding = Some((now, 0));
@@ -1139,7 +1139,10 @@ fn main() -> Result<ExitCode, String> {
                         if let Some(mut input) = autoinput.take() {
                             input.stop(&mut cpu);
                         }
-                        keyboard::key_event(&mut cpu.bus, scan, extended, true, None);
+                        dbg.window_input(
+                            &mut cpu,
+                            debug::WindowInput::Key { scan, extended, down: true },
+                        );
                         host_keys = true;
                         held.insert(scancode, (scan, extended));
                     }
@@ -1185,7 +1188,10 @@ fn main() -> Result<ExitCode, String> {
                     // Games that track held keys (arrow-key movement, etc.)
                     // need the break code to know when the key stops being
                     // pressed.
-                    keyboard::key_event(&mut cpu.bus, scan, extended, false, None);
+                    dbg.window_input(
+                        &mut cpu,
+                        debug::WindowInput::Key { scan, extended, down: false },
+                    );
                     host_keys = true;
                 }
 
@@ -1282,9 +1288,18 @@ fn main() -> Result<ExitCode, String> {
                             capture_message!(CAPTURED);
                         } else {
                             let (vx, vy) = video::overlay::frame_to_mouse(&cpu.bus, &cached_frame, display.to_frame(x, y));
-                            cpu.bus.mouse.set_position(vx, vy);
-                            cpu.bus.mouse.button_down(1);
-                            cpu.bus.mouse.button_up(1);
+                            dbg.window_input(
+                                &mut cpu,
+                                debug::WindowInput::MouseTo { x: vx, y: vy },
+                            );
+                            dbg.window_input(
+                                &mut cpu,
+                                debug::WindowInput::Button { idx: 1, down: true },
+                            );
+                            dbg.window_input(
+                                &mut cpu,
+                                debug::WindowInput::Button { idx: 1, down: false },
+                            );
                         }
                     }
                 }
@@ -1309,12 +1324,12 @@ fn main() -> Result<ExitCode, String> {
                         if follows_cursor!() && !settings.fullscreen && !cpu.bus.mouse.moves_by_motion(cpu.bus.clock.now_ns()) {
                             let (screen, cursor) = (cpu.bus.mouse.virtual_screen(&cpu.bus), (cpu.bus.mouse.x, cpu.bus.mouse.y));
                             if auto_capture.motion(cursor, screen, (dx, dy)).is_some() {
-                                cpu.bus.mouse.move_by(dx, dy);
+                                dbg.window_input(&mut cpu, debug::WindowInput::MouseBy { dx, dy });
                                 release_mouse_at_cursor!();
                                 continue;
                             }
                         }
-                        cpu.bus.mouse.move_by(dx, dy);
+                        dbg.window_input(&mut cpu, debug::WindowInput::MouseBy { dx, dy });
                         // Captured by itself, the mouse goes once the
                         // program no longer uses it.
                         if auto_capture.captured && !follows_cursor!() {
@@ -1322,7 +1337,7 @@ fn main() -> Result<ExitCode, String> {
                         }
                     } else {
                         let (vx, vy) = video::overlay::frame_to_mouse(&cpu.bus, &cached_frame, display.to_frame(x, y));
-                        cpu.bus.mouse.set_position(vx, vy);
+                        dbg.window_input(&mut cpu, debug::WindowInput::MouseTo { x: vx, y: vy });
                         // Moving over the window captures it for a program
                         // that uses the mouse, with its cursor where the
                         // host's pointer came in.
@@ -1349,10 +1364,13 @@ fn main() -> Result<ExitCode, String> {
                     }
                     if !mouse_captured {
                         let (vx, vy) = video::overlay::frame_to_mouse(&cpu.bus, &cached_frame, display.to_frame(x, y));
-                        cpu.bus.mouse.set_position(vx, vy);
+                        dbg.window_input(&mut cpu, debug::WindowInput::MouseTo { x: vx, y: vy });
                     }
                     if let Some(btn) = sdl_button_to_index(mouse_btn) {
-                        cpu.bus.mouse.button_down(btn);
+                        dbg.window_input(
+                            &mut cpu,
+                            debug::WindowInput::Button { idx: btn, down: true },
+                        );
                     }
                 }
 
@@ -1363,10 +1381,13 @@ fn main() -> Result<ExitCode, String> {
                     }
                     if !mouse_captured {
                         let (vx, vy) = video::overlay::frame_to_mouse(&cpu.bus, &cached_frame, display.to_frame(x, y));
-                        cpu.bus.mouse.set_position(vx, vy);
+                        dbg.window_input(&mut cpu, debug::WindowInput::MouseTo { x: vx, y: vy });
                     }
                     if let Some(btn) = sdl_button_to_index(mouse_btn) {
-                        cpu.bus.mouse.button_up(btn);
+                        dbg.window_input(
+                            &mut cpu,
+                            debug::WindowInput::Button { idx: btn, down: false },
+                        );
                     }
                 }
 
@@ -1613,9 +1634,12 @@ fn main() -> Result<ExitCode, String> {
             rewinder.clear();
             achievements.reset();
             if strict_match_loaded {
+                // The window's input queued for the machine goes with the
+                // keys it held, whose key-ups won't come.
+                dbg.window_released(&cpu);
                 held.clear();
             } else {
-                release_input(&mut cpu, &mut held);
+                release_input(&mut cpu, &mut held, &mut dbg);
                 dbg.release_keys(&mut cpu);
             }
             clipboard.stop_paste(&mut cpu);
@@ -1645,7 +1669,7 @@ fn main() -> Result<ExitCode, String> {
             ui_shown = ui.is_open();
             dbg.settings_window(&cpu, ui_shown);
             if ui_shown {
-                release_input(&mut cpu, &mut held);
+                release_input(&mut cpu, &mut held, &mut dbg);
                 clipboard.stop_paste(&mut cpu);
                 clipboard.clear();
                 capture_mouse!(false);
@@ -2564,8 +2588,9 @@ fn shut_down(
     rust_dos::win32::trace3d::flush(cpu);
     cpu.bus.flush_log();
 
-    // The journal ends, and the debug server's clients get what they
-    // waited for.
+    // The recorded input is written, then the journal ends, and the debug
+    // server's clients get what they waited for.
+    dbg.finish_recording(cpu);
     dbg.shutdown(cpu, shutdown);
 
     // The page in the printer comes out, and the job's files are written.

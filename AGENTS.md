@@ -43,15 +43,25 @@ tests need `SDL3.dll`, from the same folder, on `PATH`.
 
 Each of the seven folders in `tests/` with a `main.rs` is a test program
 that links the whole crate. `--all-targets` and a plain `cargo test`
-build them all. CI does that on every push, and runs the whole suite on
-Linux, so you don't need to before you push. Run the whole suite locally
-only when you can't use CI.
+build them all. CI does that on every push. Its Linux jobs run the whole
+suite, `tests/win32` included, but most tests marked `#[ignore]` don't
+run there. The conformance tests pass there without running, as those
+jobs have no MinGW: the Conformance workflow runs them, on changes to
+what they test. So you don't need to run the suite before you push. Run
+it locally only when you can't use CI.
 
-- Build with `cargo build`, and lint with `cargo clippy`.
-- Use `--release` for a program that a game check or a timing runs. Run
-  tests without it, unless they, their docs or their CI job use it, as
-  the conformance tests' do.
-- Run the tests that cover what you changed:
+- Always run `cargo clippy` on what you change, before you push: CI
+  runs it only in `libretro/`, and it is a check build, cheaper than a
+  test build.
+- Build locally only what CI can't give: the `--release` program that a
+  game check, a comparison or a timing runs, and a test build only for a
+  test that has to run before the push (a probe, a test CI doesn't run,
+  a failure to debug).
+- Run tests without `--release`, unless they, their docs or their CI job
+  use it, as the conformance tests' do.
+- The tests that cover what you changed can run in CI instead of
+  locally, in the Linux jobs or, for the conformance tests, the
+  Conformance workflow. Locally, run them with
   `cargo nextest run --test <folder> <file>::` (or
   `cargo test --test <folder> <file>::`) for a file in `tests/`, and
   `cargo test --lib <module>` for unit tests. When you change a test
@@ -60,7 +70,8 @@ only when you can't use CI.
   `mod <file>;` line in that folder's `main.rs`. Helpers that one folder
   uses live in it. Those that several use live in `tests/common/`, and
   each folder's `main.rs` declares them with `#[path]`.
-- Push, and fix the branch if CI fails.
+- Push, and fix the branch if CI fails. A pull request can be marked
+  ready once the tests that cover it have passed, locally or in CI.
 
 ## A pull request's lifecycle: draft until it is proven better than main
 
@@ -306,7 +317,8 @@ there before you choose or review a tier or a program.
 Compare builds, timed runs included, from states each build saved
 itself, or from a plan that replays from power-on. A state made by main
 can carry main's state of what the change moves. If CI's step times are
-enough for a claim, use them instead of a local timing.
+enough for a claim, use them instead of a local timing. Reuse a kept
+build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
 
 - **A change that removes work and keeps the output** is shown by a
   deterministic comparison (below) that runs the changed code: identical
@@ -381,9 +393,10 @@ whether a program that works on main can take the changed path:
 - A run counts only if a counter, a log or a probe build shows that it
   reached the changed code. When the programs the tier asks for reach
   the code and draw the same, stop.
-- Whatever the tier, run locally every test file that covers the changed
-  code. A pull request can be marked ready before CI ends, and CI's
-  Windows and macOS jobs run none of `tests/win32`.
+- Whatever the tier, every test file that covers the changed code
+  passes, locally or in CI ("Checking a change" says which CI jobs run
+  which tests), before the pull request is marked ready. CI's Windows
+  and macOS jobs run none of `tests/win32`.
 
 ## Comparing what two builds draw: deterministic runs
 

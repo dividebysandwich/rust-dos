@@ -20,9 +20,11 @@ mod capture;
 mod dispatch;
 mod events;
 mod input;
+mod record;
 mod run;
 mod state;
 mod status;
+mod wait;
 
 use std::collections::{HashSet, VecDeque};
 use std::net::SocketAddr;
@@ -45,6 +47,7 @@ use keys::PcKey;
 pub use pm::{parse_addr, parse_hex};
 use pm::Spot;
 pub(crate) use input::keys_for_char;
+pub use record::{WindowInput, parse_script};
 pub(crate) use status::stop_fields;
 pub use status::{folders_json, regs_json};
 use trace::{TraceEntry, TraceRing};
@@ -312,6 +315,8 @@ pub enum Cmd {
     Frames { after: u64 },
     Screenshot { shader: bool },
     ScreenText,
+    /// The picture's hash, as `wait_frame` compares it.
+    FrameHash,
     TraceQuery(TraceQuery),
     /// `count`: record that many more instructions, then stop.
     TraceControl { enabled: Option<bool>, clear: bool, stream_max: Option<usize>, count: Option<u64> },
@@ -561,6 +566,10 @@ pub enum InputEvent {
         #[serde(default)]
         mods: Vec<String>,
         hold_ms: Option<u64>,
+        /// With `scancode`: an extended key (E0h before its scan code),
+        /// as the window's right Ctrl or arrow keys are.
+        #[serde(default)]
+        extended: bool,
     },
     Type {
         text: String,
@@ -571,8 +580,8 @@ pub enum InputEvent {
         action: MouseAction,
         x: Option<i32>,
         y: Option<i32>,
-        dx: Option<i32>,
-        dy: Option<i32>,
+        dx: Option<f64>,
+        dy: Option<f64>,
         button: Option<String>,
         #[serde(default)]
         coords: Coords,
@@ -581,6 +590,48 @@ pub enum InputEvent {
     Wait {
         ms: u64,
     },
+    /// Wait until an instruction at linear address `lin` (CS base plus
+    /// EIP) is about to run, with `code`'s bytes there if given.
+    WaitAddress {
+        lin: String,
+        code: Option<String>,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+    /// Wait until the text screen shows `text`, in row `row` if given.
+    WaitText {
+        text: String,
+        row: Option<usize>,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+    /// Wait until the video mode or the picture's size changes.
+    WaitMode {
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+    /// Wait until the picture's hash (`/api/frame/hash`) is `hash`.
+    WaitFrame {
+        hash: String,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+    /// Wait until the program asks for the keyboard or the mouse.
+    WaitPoll {
+        device: PollDevice,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+}
+
+/// What `wait_poll` waits for the program to ask: the keyboard (INT 16h's
+/// read and status calls, or a read of port 60h) or the mouse (any INT
+/// 33h call).
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PollDevice {
+    Keyboard,
+    Mouse,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, Default, PartialEq)]
@@ -620,12 +671,20 @@ pub(crate) enum LowInput {
     Char(u8),
     KeyUp { key: PcKey },
     MouseTo { x: i32, y: i32, coords: Coords },
-    MouseRel { dx: i32, dy: i32 },
+    MouseRel { dx: f64, dy: f64 },
     Button { idx: usize, down: bool },
     Wait(Duration),
+    /// A wait for an event in the machine (`wait::Until`).
+    Until(Box<wait::Until>),
+    /// Input from the window while `--record-input` records it in
+    /// deterministic mode: it waits in the queue for the next input point,
+    /// as a script's input does.
+    Window(record::WindowInput),
     /// The end of input request `req`: its events before this one are
     /// delivered (`input_delivered`).
     End { req: u64 },
+    /// The end of the script `--input-script` names.
+    ScriptEnd,
 }
 
 const DEFAULT_HOLD_MS: u64 = 50;
@@ -807,6 +866,15 @@ pub struct DebugHub {
     /// The address the server listens on, port 0 resolved.
     addr: Option<SocketAddr>,
     input_wait_ns: Option<u64>,
+    /// The event an input script waits for (`wait_address` ...), and the
+    /// address of a `wait_address`, which the per-instruction hook looks
+    /// for.
+    waiting: Option<wait::Waiting>,
+    wait_address: Option<wait::AddressWait>,
+    /// `--record-input`: the window's input, written as a script.
+    recorder: Option<record::Recorder>,
+    /// The window's input at the front of the queue, until it goes in.
+    window_pending: Option<record::WindowInput>,
     /// Pause once emulated time reaches this (`until_ms`).
     stop_at_ns: Option<u64>,
     key_stall_frames: u32,
@@ -939,6 +1007,10 @@ impl DebugHub {
             input_wait_until: None,
             deterministic: None,
             input_wait_ns: None,
+            waiting: None,
+            wait_address: None,
+            recorder: None,
+            window_pending: None,
             stop_at_ns: None,
             key_stall_frames: 0,
             divert: false,

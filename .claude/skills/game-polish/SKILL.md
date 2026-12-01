@@ -63,25 +63,32 @@ needs approval for each commit" in `AGENTS.md` too.
      on the command line or with `--config $W/game.conf`.
 3. **Build** a release build of the default branch's latest commit,
    unless a shared build of that commit is already there; then use that
-   one. The build goes into a folder named after the commit, outside
-   every worktree and target directory (`$S` below, such as
-   `~/rust-dos-builds`), with its debug symbols and, on Windows,
-   `SDL3.dll` from the `lib\x64` folder the build links against (see
-   the README's build section; on Linux the build needs SDL3's and
-   ALSA's development files):
+   one. The build goes into a folder named after the full commit hash,
+   outside every worktree and target directory (`$S` below, such as
+   `~/rust-dos-builds`), with its debug symbols, its `-v` build log
+   checked by `tools/build_origin.py`, and, on Windows, `SDL3.dll` from
+   the `lib\x64` folder the build links against (see the README's build
+   section; on Linux the build needs SDL3's and ALSA's development
+   files). "Builds of main" in `docs/comparing-builds.md` gives the
+   rules:
 
    ```sh
    git fetch origin <default>
-   C=$(git rev-parse --short origin/<default>)
+   C=$(git rev-parse origin/<default>)
    D=$S/main-$C
+   M=../rust-dos-wt/main-${C:0:12}
    if [ ! -e "$D" ]; then
-     git worktree add --detach ../rust-dos-wt/main-$C origin/<default>
-     (cd ../rust-dos-wt/main-$C && cargo build --release)
+     git worktree add --detach $M origin/<default>
      mkdir -p "$D.part"
+     W=$(cd $M && { pwd -W 2>/dev/null || pwd; })
      # Windows: rust-dos.exe, rust_dos.pdb (an underscore) and SDL3.dll.
-     cp ../rust-dos-wt/main-$C/target/release/rust-dos "$D.part"/
-     mv "$D.part" "$D"   # appears whole, never half-copied
-     git worktree remove --force ../rust-dos-wt/main-$C
+     (cd $M && cargo build --release -v) > "$D.part/build.log" 2>&1 &&
+       python -I $M/tools/build_origin.py --worktree "$W" \
+         --target-dir "$W/target" --part rust_dos:src/lib.rs \
+         --part rust_dos:src/main.rs "$D.part/build.log" &&
+       cp $M/target/release/rust-dos "$D.part"/ &&
+       mv "$D.part" "$D"   # appears whole, never half-copied
+     git worktree remove --force $M
    fi
    BIN=$D/rust-dos
    ```
@@ -312,8 +319,10 @@ paragraphs after this list say. For each one:
    pull request.
 4. **Check the code** the way `AGENTS.md` asks: rustfmt's style for what
    you wrote, without reformatting other lines; `cargo clippy` clean for
-   your code; `cargo test`, without `--release`, for the tests that
-   cover the code you changed.
+   your code; the tests that cover the code you changed, which can pass
+   in CI after the push instead of in a local `cargo test` (without
+   `--release`). Seeing the new test fail without the fix (step 3) needs
+   a local run.
 5. **Open a draft pull request.** Commit in the repository's style, push
    the branch, and open the pull request as a draft. It follows
    `.github/pull_request_template.md`, with `Fixes #<N>` under related

@@ -1,0 +1,48 @@
+[
+ {
+  "type": "wait_poll",
+  "device": "keyboard",
+  "label": "prompt"
+ },
+ {
+  "type": "type",
+  "text": "DOOM\n"
+ },
+ {
+  "type": "wait_mode",
+  "timeout_ms": 30000,
+  "label": "doom"
+ },
+ {
+  "type": "wait",
+  "ms": 4000
+ },
+ {
+  "type": "key",
+  "key": "escape"
+ },
+ {
+  "type": "wait",
+  "ms": 500
+ },
+ {
+  "type": "key",
+  "key": "enter"
+ },
+ {
+  "type": "wait",
+  "ms": 500
+ },
+ {
+  "type": "key",
+  "key": "enter"
+ },
+ {
+  "type": "wait",
+  "ms": 500
+ },
+ {
+  "type": "key",
+  "key": "enter"
+ }
+]
