@@ -423,6 +423,11 @@ Doesn't reach:
 - USER: no fixture program creates a `WS_EX_TRANSPARENT` window but
   those setups (#2295). The Art of Magic, Stratosphere, MDK2 and Max
   Payne setups reach no click with a capture (#2143).
+- USER: BeginPaint keeping an erase the window didn't do (#2594).
+  Magic and Mayhem's menu, Enemy Infestation's and Aliens versus
+  Predator's setups to their Welcome page, and Carmen Sandiego's disc
+  menu call BeginPaint, but none of their windows answers
+  WM_ERASEBKGND with 0.
 - Resources: no program at hand calls `SendMessageTimeoutA` (#2160).
 - COMCTL32 wizards and edit controls: setups' paged licence boxes would
   reach Page Down (#2241); MFC's AddPage sends `PSM_ADDPAGE` only once
