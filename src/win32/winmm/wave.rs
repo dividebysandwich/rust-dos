@@ -767,7 +767,16 @@ pub fn wave_out_get_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if at == 0 || size < 8 || !cpu.bus.guest_probe(at, 8, true) {
         return Some(MMSYSERR_INVALPARAM);
     }
+    // Whether `tick` finished no block and ended no sound, which an idle
+    // proof can't follow. `due` can't tell: a block of no frames is done
+    // at the moment it is written, which `reschedule` leaves out of it.
+    let left = |w: &Wave| {
+        let blocks: usize = w.outs.iter().map(|o| o.segments.len()).sum();
+        (blocks, w.sounds.len())
+    };
+    let before = left(&cpu.bus.win32.winmm.wave);
     tick(cpu);
+    let settled = left(&cpu.bus.win32.winmm.wave) == before;
     let now = cpu.bus.clock.now_ticks();
     let o = &wave(cpu).outs[i];
     let frames = o.now(now) >> 32;
@@ -777,9 +786,46 @@ pub fn wave_out_get_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         TIME_MS => (TIME_MS, frames * 1000 / format.rate as u64),
         _ => (TIME_BYTES, frames * format.block() as u64),
     };
+    if settled && cpu.bus.observe.on {
+        // A loop that waits for the stream to reach a place polls it in
+        // every pass, with PeekMessage, as Civilization II's intro video
+        // does (#2440). The call changes nothing but the MMTIME, and its
+        // value stays until the stream reaches the next frame, or the
+        // next millisecond for TIME_MS: an idle proof goes through it up
+        // to then. It reads its arguments and the MMTIME's wType.
+        let next = next_change(&wave(cpu).outs[i], kind, frames);
+        let until = next.map(|tick| cpu.bus.clock.icount_at(tick));
+        crate::idle::pure_call(cpu, until);
+        crate::idle::reads_arguments(cpu);
+        crate::idle::reads_also(cpu, at, 4);
+    }
+    // A loop that polls the position waits for the stream, as one that
+    // peeks and finds nothing waits for a message: its place is armed for
+    // an idle proof once that happened enough times close together
+    // (`idle::message_peeked`), with or without a PeekMessage in it.
+    cpu.bus.observe.peeked = true;
     cpu.bus.guest_write_32(at, kind);
     cpu.bus.guest_write_32(at + 4, value as u32);
     Some(MMSYSERR_NOERROR)
+}
+
+/// The first PIT tick at which waveOutGetPosition of `o`, at `frames`
+/// now, gives another value of the kind `kind`; None if the stream stays
+/// where it is, paused or at the end of what was written, until a call
+/// moves it.
+fn next_change(o: &Out, kind: u32, frames: u64) -> Option<u64> {
+    let rate = o.format.rate as u64;
+    let target = if kind == TIME_MS {
+        // The first frame of the next millisecond.
+        let ms = frames * 1000 / rate;
+        ((ms + 1) * rate).div_ceil(1000)
+    } else {
+        frames + 1
+    };
+    if o.paused || target > o.end {
+        return None;
+    }
+    device::reaches(o.tick, o.anchor, o.format.rate, target << 32)
 }
 
 /// waveOutGetVolume(id or handle, out).

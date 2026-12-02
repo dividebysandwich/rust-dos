@@ -1552,8 +1552,18 @@ fn an_idle_loop_that_counts_its_passes_is_proven_without_modelling_each() {
 /// out the same after every batch, and the program must end with 2Ah.
 /// What the skipping one skipped, which ran with paging on.
 fn idle_lockstep(test: &str, image: Vec<u8>) -> rust_dos::idle::IdleStats {
+    idle_lockstep_with(test, &[("T.EXE", image)], (300, 10_000))
+}
+
+/// `idle_lockstep`, with T.EXE and the other files of `files` in the
+/// machines' folder, in `batches.0` batches of `batches.1` instructions.
+fn idle_lockstep_with(
+    test: &str,
+    files: &[(&str, Vec<u8>)],
+    batches: (usize, u64),
+) -> rust_dos::idle::IdleStats {
     let start = |name: &str, core: CoreMode, skip: bool| {
-        let mut cpu = machine(name, image.clone());
+        let mut cpu = machine_with(name, files);
         cpu.core = core;
         cpu.bus.observe.enabled = skip;
         cpu
@@ -1566,7 +1576,7 @@ fn idle_lockstep(test: &str, image: Vec<u8>) -> rust_dos::idle::IdleStats {
     let mut plain = start(&format!("{test}_plain"), CoreMode::Normal, false);
     let mut skipping = start(&format!("{test}_skipping"), CoreMode::Dynamic, true);
     let mut paged = false;
-    let run = dyndiff::lockstep(&mut plain, &mut skipping, 300, 10_000, |_, cpu| {
+    let run = dyndiff::lockstep(&mut plain, &mut skipping, batches.0, batches.1, |_, cpu| {
         paged |= cpu.cr0 & rust_dos::cpu::CR0_PG != 0;
     });
     if let Err(e) = run {
@@ -1668,6 +1678,236 @@ fn a_sleep_zero_loop_that_counts_while_it_waits_is_skipped() {
         a.ret()
     });
     let stats = idle_lockstep("sleep_zero_count_wait", image);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// The rate of the waves the position tests play, 8-bit mono, so that a
+/// frame is a byte.
+const WAVE_RATE: u16 = 11025;
+
+/// A loop that waits for a wave it plays to reach a place, polling
+/// waveOutGetPosition in every pass, as Civilization II's intro video
+/// waits for its next frame (#2440): in milliseconds, then in samples and
+/// in bytes, and last until the wave's block is done at its end, a fifth
+/// of a second in. Each pass also asks AVIStreamTimeToSample for the
+/// video's frame at the position's value, so a proof has to go through
+/// it as well. The calls change nothing but the MMTIME, and its value
+/// stays the same up to the next millisecond or frame, so the passes up to
+/// then are skipped, and come out the same as when they all run: none is
+/// skipped past the block's end.
+#[test]
+fn a_loop_that_polls_a_wave_s_position_is_skipped() {
+    let winmm: &[&str] = &[
+        "waveOutOpen",
+        "waveOutPrepareHeader",
+        "waveOutWrite",
+        "waveOutGetPosition",
+        "waveOutReset",
+        "waveOutClose",
+    ];
+    let avifil32: &[&str] = &[
+        "AVIFileInit",
+        "AVIFileOpenA",
+        "AVIFileGetStream",
+        "AVIStreamTimeToSample",
+    ];
+    let names: Vec<&str> = winmm.iter().chain(avifil32).copied().collect();
+    let imports: &[(&str, &[&str])] = &[("WINMM.DLL", winmm), ("AVIFIL32.DLL", avifil32)];
+    // The handle at 0, the AVI file and its stream at 4 and 8, the
+    // movie's frame at 0Ch, an MMTIME at 10h, a WAVEFORMATEX at 20h, a
+    // WAVEHDR at 40h, the AVI file's name at 60h and the wave at 80h.
+    const FILE: u32 = 0x4;
+    const STREAM: u32 = 0x8;
+    const FRAME: u32 = 0xC;
+    const NAME: u32 = 0x60;
+    const TIME: u32 = 0x10;
+    const FORMAT: u32 = 0x20;
+    const HEADER: u32 = 0x40;
+    const SAMPLES: u32 = 0x80;
+    let rate = WAVE_RATE as u32;
+    let frames = rate / 5;
+    let mut data = vec![0u8; SAMPLES as usize];
+    data.extend(std::iter::repeat_n(0x80, frames as usize));
+    let put = |data: &mut Vec<u8>, at: u32, value: u32| {
+        data[at as usize..at as usize + 4].copy_from_slice(&value.to_le_bytes());
+    };
+    put(&mut data, FORMAT, 1 | (1 << 16));
+    put(&mut data, FORMAT + 4, rate);
+    put(&mut data, FORMAT + 8, rate);
+    put(&mut data, FORMAT + 12, 1 | (8 << 16));
+    put(&mut data, HEADER + 4, frames);
+    data[NAME as usize..NAME as usize + 6].copy_from_slice(b"T.AVI ");
+    let image = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut fail = a.create_label();
+        a.mov(dword_ptr(l.at(HEADER)), l.at(SAMPLES) as i32)?;
+        // AVIFileOpenA(&file, name, OF_SHARE_DENY_WRITE, NULL), and its
+        // video stream.
+        a.call(f("AVIFileInit"))?;
+        push_args(a, &[l.at(FILE) as i32, l.at(NAME) as i32, 0x20, 0])?;
+        a.call(f("AVIFileOpenA"))?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        a.push(0)?;
+        a.push(0x7364_6976)?;
+        a.push(l.at(STREAM) as i32)?;
+        a.push(dword_ptr(l.at(FILE)))?;
+        a.call(f("AVIFileGetStream"))?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        // waveOutOpen(&handle, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL).
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(FORMAT) as i32)?;
+        a.push(-1)?;
+        a.push(l.at(0) as i32)?;
+        a.call(f("waveOutOpen"))?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        for name in ["waveOutPrepareHeader", "waveOutWrite"] {
+            a.push(32)?;
+            a.push(l.at(HEADER) as i32)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(f(name))?;
+            a.test(eax, eax)?;
+            a.jnz(fail)?;
+        }
+        // To 100 ms, then to the 1500th sample, then to the 2000th byte,
+        // then until the block is done (WHDR_DONE in its dwFlags).
+        let waits = [(1, Some(100)), (2, Some(1500)), (4, Some(2000)), (2, None)];
+        for (kind, place) in waits {
+            let mut poll = a.create_label();
+            a.set_label(&mut poll)?;
+            a.mov(dword_ptr(l.at(TIME)), kind)?;
+            a.push(12)?;
+            a.push(l.at(TIME) as i32)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(f("waveOutGetPosition"))?;
+            a.test(eax, eax)?;
+            a.jnz(fail)?;
+            a.push(dword_ptr(l.at(TIME + 4)))?;
+            a.push(dword_ptr(l.at(STREAM)))?;
+            a.call(f("AVIStreamTimeToSample"))?;
+            a.mov(dword_ptr(l.at(FRAME)), eax)?;
+            match place {
+                Some(place) => {
+                    a.cmp(dword_ptr(l.at(TIME + 4)), place)?;
+                    a.jb(poll)?;
+                }
+                None => {
+                    a.test(dword_ptr(l.at(HEADER + 16)), 1)?;
+                    a.jz(poll)?;
+                }
+            }
+        }
+        a.push(dword_ptr(l.at(0)))?;
+        a.call(f("waveOutReset"))?;
+        a.push(dword_ptr(l.at(0)))?;
+        a.call(f("waveOutClose"))?;
+        a.mov(eax, 0x2A)?;
+        a.ret()?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, 1)?;
+        a.ret()
+    });
+    let files = [("T.EXE", image), ("T.AVI", small_avi())];
+    let stats = idle_lockstep_with("wave_position_wait", &files, (60, 1_000_000));
+    assert!(stats.proofs > 0, "{stats:?}");
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// The same wait in a Windows 3.1 program, in milliseconds, through
+/// MMSYSTEM's waveOutGetPosition, which copies the program's MMTIME to a
+/// 32-bit one and back: Civilization II's own loop (#2440). The passes are
+/// skipped up to the next millisecond, and come out the same as when they
+/// all run.
+#[test]
+fn a_16_bit_loop_that_polls_a_wave_s_position_is_skipped() {
+    // In the data segment: the device's handle, an MMTIME, a
+    // PCMWAVEFORMAT and a WAVEHDR.
+    const HANDLE: u16 = 0x50;
+    const TIME: u16 = 0x40;
+    const FORMAT: u16 = 0x60;
+    const HEADER: u16 = 0xC0;
+    let mut code = win16::Code::new();
+    // mov word [at], value.
+    let set = |code: &mut win16::Code, at: u16, value: u16| {
+        let [a, b] = at.to_le_bytes();
+        let [c, d] = value.to_le_bytes();
+        code.emit(&[0xC7, 0x06, a, b, c, d]);
+    };
+    // push word [at].
+    let push_word = |code: &mut win16::Code, at: u16| {
+        let [a, b] = at.to_le_bytes();
+        code.emit(&[0xFF, 0x36, a, b]);
+    };
+    // or ax, ax; jz over the exit with 1.
+    let check = |code: &mut win16::Code| {
+        code.emit(&[0x0B, 0xC0, 0x74, 0x06, 0xB0, 0x01, 0xB4, 0x4C, 0xCD, 0x21]);
+    };
+    // PCM, mono, the rate, as many bytes a second, 1-byte blocks of 8 bits.
+    for (i, word) in [1, 1, WAVE_RATE, 0, WAVE_RATE, 0, 1, 8]
+        .into_iter()
+        .enumerate()
+    {
+        set(&mut code, FORMAT + 2 * i as u16, word);
+    }
+    // The wave: GlobalLock(GlobalAlloc(GMEM_ZEROINIT, rate)) at DX:AX.
+    code.push(0x40).push(0).push(WAVE_RATE).call("KERNEL", 15);
+    code.emit(&[0x50]).call("KERNEL", 18); // push ax
+    let [a, b] = HEADER.to_le_bytes();
+    code.emit(&[0xA3, a, b]); // mov [HEADER], ax
+    let [a, b] = (HEADER + 2).to_le_bytes();
+    code.emit(&[0x89, 0x16, a, b]); // mov [HEADER+2], dx
+    set(&mut code, HEADER + 4, WAVE_RATE);
+    for i in 3..16 {
+        set(&mut code, HEADER + 2 * i, 0);
+    }
+    // waveOutOpen(&handle, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL).
+    code.emit(&[0x1E]) // push ds
+        .push(HANDLE)
+        .push(0xFFFF)
+        .emit(&[0x1E])
+        .push(FORMAT)
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("MMSYSTEM", 404);
+    check(&mut code);
+    // waveOutPrepareHeader and waveOutWrite.
+    for ordinal in [406, 408] {
+        push_word(&mut code, HANDLE);
+        code.emit(&[0x1E])
+            .push(HEADER)
+            .push(32)
+            .call("MMSYSTEM", ordinal);
+        check(&mut code);
+    }
+    // Poll the position in milliseconds up to 100.
+    let poll = code.here();
+    set(&mut code, TIME, 1);
+    push_word(&mut code, HANDLE);
+    code.emit(&[0x1E]).push(TIME).push(8).call("MMSYSTEM", 412);
+    check(&mut code);
+    let [a, b] = (TIME + 2).to_le_bytes();
+    let [c, d] = 100u16.to_le_bytes();
+    code.emit(&[0x81, 0x3E, a, b, c, d]); // cmp word [TIME+2], 100
+    let back = poll as i32 - (code.here() as i32 + 4);
+    let [a, b] = (back as i16).to_le_bytes();
+    code.emit(&[0x0F, 0x82, a, b]); // jb poll
+    // waveOutReset and waveOutClose.
+    for ordinal in [411, 405] {
+        push_word(&mut code, HANDLE);
+        code.call("MMSYSTEM", ordinal);
+    }
+    code.emit(&[0xB0, 0x2A]).exit_al(); // mov al, 2Ah
+    let files = [("T.EXE", win16::program(&code, win16::CODE))];
+    let stats = idle_lockstep_with("wave_position_wait_16", &files, (60, 1_000_000));
+    assert!(stats.proofs > 0, "{stats:?}");
     assert!(stats.skipped > 100_000, "{stats:?}");
 }
 

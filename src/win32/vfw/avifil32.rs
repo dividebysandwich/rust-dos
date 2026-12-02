@@ -1028,8 +1028,18 @@ fn find_sample(s: &avi::Stream, position: i64, flags: u32) -> u32 {
     found.filter(|&p| p >= first).map_or(u32::MAX, |p| p as u32)
 }
 
-/// The stream's header fields for the functions that read them.
+/// The stream's header fields for the functions that read them. Those
+/// functions change nothing and read no RAM but their arguments and the
+/// interface block with the stream's number after it, and the header stays
+/// as it is while the file is open: an idle proof goes through them, as
+/// through the AVIStreamTimeToSample Civilization II's intro video calls
+/// in every pass of its wait (#2440).
 fn header(cpu: &mut Cpu, this: u32) -> Option<(u32, u32, u32, u32)> {
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
+    if this != 0 {
+        crate::idle::reads_also(cpu, this, com::HEADER + 4);
+    }
     let (slot, n) = stream(cpu, this)?;
     let s = &file(cpu, slot).avi.streams[n];
     Some((s.start(), s.length(), s.scale(), s.rate()))
