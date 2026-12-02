@@ -530,6 +530,7 @@ GetAtomNameA
 GetLargestConsoleWindowSize
 GetHandleInformation
 SetHandleInformation
+GetFileAttributesExW
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor

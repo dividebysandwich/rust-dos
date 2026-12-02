@@ -299,6 +299,7 @@ pub static ONLY_98: &[(&str, &[&str])] = &[
             "InterlockedExchangeAdd",
             "TryEnterCriticalSection",
             "GetFileAttributesExA",
+            "GetFileAttributesExW",
             "GetLongPathNameA",
         ],
     ),

@@ -884,6 +884,10 @@ static APIS: &[Api] = &[
     // unloads.
     stdcall("GetHandleInformation", 381, 2, not_implemented),
     stdcall("SetHandleInformation", 723, 3, not_implemented),
+    // Windows 98's Unicode stub, as its GetFileAttributesW is: it sets
+    // ERROR_CALL_NOT_IMPLEMENTED and returns FALSE. Windows 95 has no
+    // GetFileAttributesEx at all (`version::ONLY_98`).
+    stdcall("GetFileAttributesExW", 372, 3, not_implemented),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
