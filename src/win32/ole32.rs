@@ -1008,13 +1008,19 @@ pub(super) fn uuid_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// RPCRT4's UuidToStringA(uuid, out): the UUID as a string in small
 /// letters without braces ("6ba57c31-..."), in a block RpcStringFreeA
-/// frees, at `out`.
+/// frees, at `out`. A NULL `uuid` is the nil UUID, as in Wine, the
+/// way UuidFromStringA reads a NULL string.
 pub(super) fn uuid_to_string_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [uuid, out] = args[..] else {
         return Some(RPC_S_INVALID_ARG);
     };
-    let Some(uuid) = Guid::read(cpu, uuid) else {
-        return Some(RPC_S_INVALID_ARG);
+    let uuid = if uuid == 0 {
+        com::GUID_NULL
+    } else {
+        let Some(uuid) = Guid::read(cpu, uuid) else {
+            return Some(RPC_S_INVALID_ARG);
+        };
+        uuid
     };
     let text = uuid.to_string().to_ascii_lowercase();
     let text = text.trim_matches(['{', '}']);
@@ -1056,12 +1062,16 @@ pub(super) fn uuid_from_string_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(RPC_S_INVALID_ARG);
     };
     let parsed = if string == 0 {
-        Some(Guid([0; 16]))
+        Some(com::GUID_NULL)
     } else {
-        let mut bytes = [0u8; 37];
-        cpu.bus.guest_read_bytes(string, &mut bytes);
-        match bytes.iter().position(|&b| b == 0) {
-            Some(36) => std::str::from_utf8(&bytes[..36])
+        // Up to the string's NUL and no further, so that a short string
+        // at the end of the memory there doesn't fault.
+        let bytes = cpu.bus.guest_read_asciiz(string, 37);
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+        match bytes.len() {
+            36 => std::str::from_utf8(&bytes)
                 .ok()
                 .and_then(|s| Guid::parse(&format!("{{{s}}}"))),
             _ => None,
