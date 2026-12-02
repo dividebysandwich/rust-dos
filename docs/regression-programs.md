@@ -626,6 +626,7 @@ Doesn't reach:
 | | Enemy Infestation `fixtures/enemy-infestation/setup.plan.json`, 100000 (#2445) | another launcher file, in the disc's root folder; also started from the DOS prompt | as above | yes |
 | EXE files that DOS loads with the built-in Windows on (`win32::prepare`) | Serpent Isle `fixtures/serpent-isle/start.plan.json`, 14000 (#2445) | EXEC loads three plain DOS EXE files; starts no Windows program and loads no NE file | `EXEC AH=4B` (3), the name of each program | yes |
 | A CD's volume information (`GetVolumeInformationA`) | Where in the U.S.A. is Carmen Sandiego, the disc's menu, `fixtures/where-in-the-usa-is-carmen-sandiego/setup-menu.plan.json`, 100000 (#2589) | 18 calls for the CD's name length and flags, on a disc with Joliet names | `[W32]` `GetVolumeInformationA` | yes |
+| ATAPI READ TOC (booted Windows 98 SE) | Windows 98 SE's CD Player, a mixed-mode disc (a data track and two audio tracks) with its subchannel, 300000 (#2705) | CDFS reads the TOC when the disc is mounted, and CD Player times each track from it, the lead-out's address included | the track list and times CD Player shows | no |
 
 Doesn't reach:
 
