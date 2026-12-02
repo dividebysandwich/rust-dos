@@ -31,6 +31,7 @@ use crate::recorder::ScreenRecorder;
 use crate::timer::CpuSpeed;
 
 mod args;
+mod command_line;
 mod clipboard;
 mod config_file;
 mod crash_dialog;
@@ -104,7 +105,7 @@ impl Drop for FreshOverlays {
 }
 
 fn main() -> Result<ExitCode, String> {
-    let mut args = Args::parse();
+    let mut args = Args::parse_from(command_line::args());
     match args.command.take() {
         Some(Command::Run(run)) => {
             // An emulator run like any other, under the run lock; it reads

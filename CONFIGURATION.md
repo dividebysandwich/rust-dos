@@ -3003,6 +3003,12 @@ image](#booting-a-disk-image)).
   Explorer or a shortcut, with no console, Rust-DOS shows it in a
   message box. The box above the first DOS prompt names the folder or
   image that C: is.
+* On Windows a path may end in a backslash before its closing quote, as
+  in `-d "D:\games\doom\" --no-config`: where Windows' rules would read
+  `\"` as a quote inside the path and swallow the options after it,
+  Rust-DOS reads the command line again with backslashes as plain
+  characters. A quote inside an argument is then written `""` within
+  quotes, not `\"`.
 
 ### `[autoexec]`
 
