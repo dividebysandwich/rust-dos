@@ -890,8 +890,9 @@ fn device_state(cpu: &mut Cpu, args: &[u32]) -> Result<bool, u32> {
     }
     // The format is taken out while the values are read, which reads
     // the device too, and put back after: a copy of it for each call
-    // cost two allocations, in loops that call this tens of thousands of
-    // times a second (Actua Soccer 2's wait between frames, #2720).
+    // cost two allocations, in loops that call this about a million
+    // times a second of emulated time (Actua Soccer 2's wait between
+    // frames, #2720).
     let format = dev(cpu, id).format.take().expect("checked above");
     let mut data = vec![0u8; size as usize];
     for &pov in &format.povs {
