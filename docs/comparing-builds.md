@@ -156,6 +156,22 @@ ready on its counts, is timed first on the program it is for, with a
 Whoever times it reports that program's verdict, with its figures,
 before timing anything else.
 
+Before any timing, the change's deterministic counts and a profile of
+its program give the gain to expect: the share of the program's host
+CPU that the removed or cheaper work took on main. A gain under about
+2 % is within the noise of a session, so a timing can't show it. Such a
+change isn't timed for speed, and the pull request says whether it is
+worth keeping for another reason.
+
+The timing then fails fast. Its first session on the program is a
+`check`, which ends after one pair when that pair is at -2 % or better.
+If that pair doesn't show the branch ahead of main, the expected gain
+isn't there and something is wrong: the timing stops, and the change is
+looked into with counts and a profile before any more pairs run. A first
+pair over 2 % slower makes the check run on to its next look; let it
+end, and stop there in the same way. Only a first pair that shows the
+branch ahead goes on to the series.
+
 - A clear win is a series' verdict "faster" with no flag, and only that
   goes on to the regression programs. A `check` can't show one: it asks
   only whether the branch is over 2 % slower, and a first pair at -2 %
