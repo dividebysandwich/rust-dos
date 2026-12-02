@@ -963,6 +963,48 @@ mod tests {
         assert_eq!(by_target(&mut cpu, &only_type).0, MIXERR_INVALLINE);
     }
 
+    /// What a probe got from Windows 98 SE's Sound Blaster 16 mixer
+    /// (Creative's driver, 4.25), the source beside it.
+    const WIN98SE_SB16: &str = include_str!("../../../tests/win32/data/win98se-sb16-mixer.txt");
+
+    /// The result the probe's log has for a query by component type.
+    fn win98se_component_result(component: u32) -> u32 {
+        let start = format!("component {component:X}: result ");
+        let line = WIN98SE_SB16.lines().find(|l| l.starts_with(&start));
+        let rest = &line.expect("the log has the component")[start.len()..];
+        rest.split(' ').next().unwrap().parse().unwrap()
+    }
+
+    /// The result of mixerGetLineInfoA for `component`, and the line's
+    /// component type when it finds one.
+    fn by_component(cpu: &mut Cpu, component: u32) -> (u32, u32) {
+        let mut line = vec![0; MIXERLINEA_SIZE as usize];
+        line[..4].copy_from_slice(&MIXERLINEA_SIZE.to_le_bytes());
+        line[24..28].copy_from_slice(&component.to_le_bytes());
+        cpu.bus.guest_write_bytes(AT, &line);
+        let flags = MIXER_GETLINEINFOF_COMPONENTTYPE;
+        let result = mixer_get_line_info(cpu, &[0, AT, flags]).unwrap();
+        (result, cpu.bus.guest_read_32(AT + 24))
+    }
+
+    /// Magic and Mayhem asks for the CD, digital and auxiliary sources
+    /// by component type (#2753). Windows 98 SE's Sound Blaster 16 mixer
+    /// has the CD and neither of the others, and so has this one.
+    #[test]
+    fn the_component_types_magic_and_mayhem_asks_for_get_windows_98_ses_answers() {
+        let mut cpu = machine();
+        for component in [0x1005, 0x1001, 0x1009] {
+            let windows = win98se_component_result(component);
+            let (result, found) = by_component(&mut cpu, component);
+            assert_eq!(result, windows, "component {component:X}");
+            if result == MMSYSERR_NOERROR {
+                assert_eq!(found, component);
+            }
+        }
+        assert_eq!(win98se_component_result(0x1001), MIXERR_INVALLINE);
+        assert_eq!(win98se_component_result(0x1009), MIXERR_INVALLINE);
+    }
+
     /// The wave and MIDI synthesizer's aux devices have no mixer; the
     /// others have mixer 0. mixerGetID gives -1 for the two and for a
     /// bad id, as Windows 95 does.
