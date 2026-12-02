@@ -465,6 +465,20 @@ pub struct Cpu {
     /// Current privilege level: 0 in real mode, 3 in virtual-8086 mode,
     /// in protected mode that of the code segment.
     pub cpl: u8,
+    /// Set by STI, MOV SS and POP SS: hardware interrupts wait until the
+    /// next instruction has run. Stored before every instruction the
+    /// interpreter runs; it and the fields after it, which the execution
+    /// loop loads for each instruction, sit in the bytes after `cpl`, at
+    /// a place no change to the bus moves (`layout`, #2741).
+    pub irq_shadow: bool,
+    pub state: CpuState,
+    /// The core that runs instructions, see `dynamic_active`, which the
+    /// execution loop calls before each instruction.
+    pub core: CoreMode,
+    /// A program switched to protected mode since it started: `core=auto`
+    /// runs it on the dynamic recompiler and `cycles=auto` at max speed
+    /// until it ends.
+    pub pm_latched: bool,
     /// Instructions (including emulator service traps) run since start, not
     /// counting interrupt entries or time skipped while halted.
     pub executed: u64,
@@ -510,7 +524,6 @@ pub struct Cpu {
     pub tlb: paging::Tlb,
 
     pub bus: Bus,
-    pub state: CpuState,
     pub pending_command: Option<String>,
     /// The lines typed at the prompt, for Up and Down. They stay while
     /// programs run and the shell is loaded again.
@@ -604,9 +617,6 @@ pub struct Cpu {
     pub programs_loaded: u64,
     /// The programs started and ended, for the debugger.
     pub programs: ProgramEvents,
-    /// Set by STI, MOV SS and POP SS: hardware interrupts wait until the
-    /// next instruction has run.
-    pub irq_shadow: bool,
     /// Decoded instructions, see `instr_cache.rs`.
     pub decode_cache: InstrCache,
     /// Vectors that software interrupts found at 0000:0000, logged once each.
@@ -627,12 +637,6 @@ pub struct Cpu {
     /// Set by a BIOS or DOS service that has to wait (for a keystroke): the
     /// service trap runs again instead of returning to the caller.
     pub hle_retry: bool,
-    /// The core that runs instructions, see `dynamic_active`.
-    pub core: CoreMode,
-    /// A program switched to protected mode since it started: `core=auto`
-    /// runs it on the dynamic recompiler and `cycles=auto` at max speed
-    /// until it ends.
-    pub pm_latched: bool,
     /// The protected-mode system halted much of the time since the program
     /// switched (an idle loop, as Windows 9x's): `cycles=auto` then takes a
     /// program that keeps it from halting for one at work. Goes with
