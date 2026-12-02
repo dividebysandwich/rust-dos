@@ -2159,7 +2159,11 @@ pub fn get_async_key_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// arguments, and what it writes is noted as it writes it.
 fn read_quiet(cpu: &mut Cpu, read: impl FnOnce(&mut Cpu) -> bool) {
     let before = cpu.bus.observe.on.then(|| settled(cpu)).flatten();
-    poll(cpu);
+    cpu.bus.win32.call_counts.device_reads += 1;
+    if unread_input(cpu) {
+        cpu.bus.win32.call_counts.device_polls += 1;
+        poll(cpu);
+    }
     let kept = read(cpu);
     if let Some(before) = before
         && kept
@@ -2168,6 +2172,35 @@ fn read_quiet(cpu: &mut Cpu, read: impl FnOnce(&mut Cpu) -> bool) {
         crate::idle::pure_call(cpu, None);
         crate::idle::reads_arguments(cpu);
     }
+}
+
+/// Whether the devices may have something that `poll` hasn't read: a key
+/// that went down or up since, a keystroke waiting while the desktop
+/// takes them, or the mouse moved or clicked. When none has, a `poll`
+/// finds the devices as the last one left them and changes nothing but
+/// the note that the program steers with the mouse
+/// (`MouseState::note_steering`), which only the host's capture of the
+/// mouse looks at and the reads at every wake of the threads keep. So the
+/// asynchronous reads (GetAsyncKeyState, GetCursorPos) poll only when
+/// this holds, and find what the system already has, as on Windows 98,
+/// where they read the state that the keyboard's and the mouse's
+/// interrupts keep: Alien Earth calls GetAsyncKeyState 37 times in each
+/// pass of the loop its films wait in (#2730).
+fn unread_input(cpu: &mut Cpu) -> bool {
+    let input = &cpu.bus.win32.user.input;
+    let (kbd, mouse) = (&cpu.bus.kbd, &cpu.bus.mouse);
+    if kbd.held_keys() != input.held || kbd.has_pressed() {
+        return true;
+    }
+    if (mouse.x, mouse.y) != input.device_pos
+        || mouse.press_count != input.presses
+        || mouse.release_count != input.releases
+        || mouse.buttons != input.buttons
+    {
+        return true;
+    }
+    cpu.bus.win32.user.desktop
+        && crate::win32::dos(cpu, |cpu| crate::keyboard::keystroke_waiting(&mut cpu.bus))
 }
 
 /// What a read of the devices may change (`seen`), and the messages in
@@ -3056,6 +3089,27 @@ mod tests {
                 .expect("the loop ends");
             assert!(calls <= 32768, "{calls} calls from {start}");
         }
+    }
+
+    /// GetAsyncKeyState reads the devices only when they have something
+    /// it hasn't read: a key that goes down, and then up, is seen at the
+    /// next call after each, and the calls in between read the state the
+    /// system has.
+    #[test]
+    fn get_async_key_state_polls_only_for_new_input() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        user(&mut cpu).desktop = true;
+        let esc = |cpu: &mut Cpu| get_async_key_state(cpu, &[0x1B]);
+        assert_eq!(esc(&mut cpu), Some(0));
+        assert_eq!(cpu.bus.win32.call_counts.device_polls, 0);
+        crate::keyboard::key_event(&mut cpu.bus, 0x01, false, true, None);
+        assert_eq!(esc(&mut cpu), Some(0xFFFF_8001), "pressed and down");
+        assert_eq!(esc(&mut cpu), Some(0xFFFF_8000), "down");
+        crate::keyboard::key_event(&mut cpu.bus, 0x01, false, false, None);
+        assert_eq!(esc(&mut cpu), Some(0), "up");
+        assert_eq!(esc(&mut cpu), Some(0), "up");
+        let counts = cpu.bus.win32.call_counts;
+        assert_eq!((counts.device_reads, counts.device_polls), (5, 2));
     }
 
     /// A program that hid the cursor and took the capture steers with

@@ -451,6 +451,14 @@ pub fn take_keystroke(bus: &mut Bus) -> Option<u16> {
     Some(key)
 }
 
+/// Whether `take_keystroke` would do more than return None: a keystroke
+/// waits, or a make code read may have its keystrokes forgotten
+/// (`forget_taken_key`). It changes nothing.
+pub fn keystroke_waiting(bus: &mut Bus) -> bool {
+    BiosBuffer::peek(bus).is_some()
+        || !bios_keystrokes(bus) && (bus.kbd.read || !bus.keyboard_buffer.is_empty())
+}
+
 /// The next keystroke, left where it is.
 pub fn peek_keystroke(bus: &mut Bus) -> Option<u16> {
     match BiosBuffer::peek(bus) {

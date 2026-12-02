@@ -439,6 +439,11 @@ pub struct CallCounts {
     /// return address was read on its own, apart from their arguments.
     pub traced: u64,
     pub caller_reads: u64,
+    /// The asynchronous reads of the keyboard and the mouse
+    /// (GetAsyncKeyState, GetCursorPos), and those of them that read the
+    /// devices first (`user32::input::poll`).
+    pub device_reads: u64,
+    pub device_polls: u64,
 }
 
 /// The built-in Windows's state.
