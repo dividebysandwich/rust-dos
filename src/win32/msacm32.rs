@@ -14,10 +14,13 @@
 //! drivers with handles of their own. The PCM converter built into
 //! Windows' MSACM32 is here too (`pcm`): acmFormatSuggest suggests PCM
 //! for PCM, and a stream converts PCM to PCM of other channels, bits and
-//! rate. The rest answers as the code of MSACM32 4.03.1998 does with no
-//! drivers: there is no encoder and no other codec built in (issue
-//! 439). What it says of PCM without a driver and of bad arguments in
-//! other calls isn't here (issue 443).
+//! rate. acmFormatTagDetails tells of PCM and the two ADPCM formats, as
+//! Windows does with its codecs: Enemy Nations sizes its wave formats by
+//! the largest, and says it can't open the ADPCM driver without it. The
+//! rest answers as the code of MSACM32 4.03.1998 does with no drivers:
+//! there is no encoder and no other codec built in (issue 439). What it
+//! says of PCM without a driver and of bad arguments in other calls
+//! isn't here (issue 443).
 //!
 //! Wine's MSACM32.DLL and its codecs convert too, as guest code:
 //! `win32_dlls_replace=msacm32` puts them in place of this one.
@@ -266,8 +269,8 @@ static APIS: &[Api] = &[
     stdcall("acmFormatEnumA", 26, 5, not_possible),
     stdcall("acmFormatEnumW", 27, 5, not_possible),
     stdcall("acmFormatSuggest", 28, 5, format_suggest),
-    stdcall("acmFormatTagDetailsA", 29, 3, not_possible),
-    stdcall("acmFormatTagDetailsW", 30, 3, not_possible),
+    stdcall("acmFormatTagDetailsA", 29, 3, format_tag_details_a),
+    stdcall("acmFormatTagDetailsW", 30, 3, format_tag_details_w),
     stdcall("acmFormatTagEnumA", 31, 5, nothing_to_enumerate),
     stdcall("acmFormatTagEnumW", 32, 5, nothing_to_enumerate),
     stdcall("acmGetVersion", 33, 0, acm_get_version),
@@ -304,6 +307,123 @@ fn driver_details_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// drivers for their largest format first, and without one ends there.
 fn not_possible(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(ACMERR_NOTPOSSIBLE)
+}
+
+/// acmFormatTagDetails's ways to name the format tag.
+const ACM_FORMATTAGDETAILSF_INDEX: u32 = 0;
+const ACM_FORMATTAGDETAILSF_FORMATTAG: u32 = 1;
+const ACM_FORMATTAGDETAILSF_LARGESTSIZE: u32 = 2;
+/// The format tag of no format: with LARGESTSIZE, the largest of all.
+const WAVE_FORMAT_UNKNOWN: u32 = 0;
+/// An ACMFORMATTAGDETAILS's numbers, before the tag's name.
+const TAG_DETAILS_NUMBERS: u32 = 24;
+/// The characters of a format tag's name.
+const FORMATTAG_CHARS: u32 = 48;
+/// A driver that converts from one format tag to another.
+const ACMDRIVERDETAILS_SUPPORTF_CODEC: u32 = 1;
+
+/// A format tag a codec of Windows' offers: what
+/// `ACMDM_FORMATTAG_DETAILS` fills in. `index` is the tag's place in its
+/// codec's list, which has PCM first.
+struct FormatTag {
+    index: u32,
+    tag: u32,
+    size: u32,
+    standard_formats: u32,
+    name: &'static str,
+}
+
+/// PCM, as the PCM converter MSACM32 has built in gives it: 16 bytes,
+/// 4 rates of mono and stereo, 8 and 16 bits. Then the two ADPCM codecs
+/// Windows 95 and 98 install, whose decoders are here (`adpcm`), as the
+/// code of `msadp32.acm` and `imaadp32.acm` 4.03.1998 gives them: 4
+/// rates of mono and stereo each. MS ADPCM's 50 bytes are the largest
+/// (`MAX_SIZE_FORMAT`).
+const FORMAT_TAGS: [FormatTag; 3] = [
+    FormatTag {
+        index: 0,
+        tag: 1,
+        size: 16,
+        standard_formats: 16,
+        name: "PCM",
+    },
+    FormatTag {
+        index: 1,
+        tag: MS_ADPCM as u32,
+        size: MAX_SIZE_FORMAT,
+        standard_formats: 8,
+        name: "Microsoft ADPCM",
+    },
+    FormatTag {
+        index: 1,
+        tag: adpcm::IMA_ADPCM as u32,
+        size: 20,
+        standard_formats: 8,
+        name: "IMA ADPCM",
+    },
+];
+
+fn format_tag_details_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    format_tag_details(cpu, args, false)
+}
+
+fn format_tag_details_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    format_tag_details(cpu, args, true)
+}
+
+/// acmFormatTagDetails(driver, details, flags): the details of the
+/// format tag that `details` names, or of the largest one, from the
+/// codecs Windows installs (`FORMAT_TAGS`). The structure has to be
+/// whole, its name included; its cbStruct becomes its size. A tag no
+/// codec has is ACMERR_NOTPOSSIBLE. Without a driver's handle a tag
+/// can't be asked for by its index, as on Windows (issue 443); the
+/// drivers a program installed aren't asked.
+fn format_tag_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
+    let &[driver, details, flags] = args else {
+        unreachable!()
+    };
+    let size = TAG_DETAILS_NUMBERS + FORMATTAG_CHARS * if wide { 2 } else { 1 };
+    if !allows(cpu, details, 4, false) || cpu.bus.guest_read_32(details) < size {
+        return Some(MMSYSERR_INVALPARAM);
+    }
+    if !allows(cpu, details, size, true) {
+        return Some(MMSYSERR_INVALPARAM);
+    }
+    if driver != 0 {
+        return Some(ACMERR_NOTPOSSIBLE);
+    }
+    let wanted = cpu.bus.guest_read_32(details + 8);
+    let found = match flags {
+        ACM_FORMATTAGDETAILSF_INDEX => return Some(MMSYSERR_INVALHANDLE),
+        ACM_FORMATTAGDETAILSF_FORMATTAG => FORMAT_TAGS.iter().find(|t| t.tag == wanted),
+        ACM_FORMATTAGDETAILSF_LARGESTSIZE if wanted == WAVE_FORMAT_UNKNOWN => {
+            FORMAT_TAGS.iter().max_by_key(|t| t.size)
+        }
+        ACM_FORMATTAGDETAILSF_LARGESTSIZE => FORMAT_TAGS.iter().find(|t| t.tag == wanted),
+        _ => return Some(MMSYSERR_INVALFLAG),
+    };
+    let Some(found) = found else {
+        return Some(ACMERR_NOTPOSSIBLE);
+    };
+    let numbers = [
+        size,
+        found.index,
+        found.tag,
+        found.size,
+        ACMDRIVERDETAILS_SUPPORTF_CODEC,
+        found.standard_formats,
+    ];
+    let bytes: Vec<u8> = numbers.iter().flat_map(|n| n.to_le_bytes()).collect();
+    cpu.bus.guest_write_bytes(details, &bytes);
+    let name = details + TAG_DETAILS_NUMBERS;
+    if wide {
+        drivers::put_wide(cpu, name, found.name, FORMATTAG_CHARS as usize);
+    } else {
+        let mut text = found.name.as_bytes().to_vec();
+        text.push(0);
+        cpu.bus.guest_write_bytes(name, &text);
+    }
+    Some(MMSYSERR_NOERROR)
 }
 
 /// acmFormatDetails and acmFilterDetails: their answers are the drivers'.
