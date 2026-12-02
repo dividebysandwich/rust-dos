@@ -566,9 +566,13 @@ Doesn't reach:
 | Mixer volumes (`mixer*`, Win32) | Magic and Mayhem `fixtures/magic-and-mayhem/installed/music-volume.plan.json`, 150000 | the Music slider in Preferences sets a mixer volume with `mixerSetControlDetails`, 28 calls by 26.3 s, and the CD music's peak is 315 with the slider at its lowest and 5839 at its highest (278ca8ae) | `[W32]` `mixer*` calls; the audio peaks of the scene's stops | yes |
 | ACM | Demolition Racer's WMA music through `msaud32.acm` on `installed-wma` (#2178) | Windows 98 SE's seven stock codecs listed before it | `[W32]` `acmFormatSuggest`, `OpenDriver`; `audio.peak` | yes |
 
-Doesn't reach: ACM, no program that works on main gets past
-`acmFormatSuggest` to a driver for a format the built-in codecs don't
-take (#2178).
+Doesn't reach:
+
+- ACM, no program that works on main gets past `acmFormatSuggest` to a
+  driver for a format the built-in codecs don't take (#2178).
+- acmFormatTagDetails and acmFormatEnum: Demolition Racer's
+  `select-car-race` plan calls neither, and Test Drive 4 and Oni don't
+  import them. Only Enemy Nations is known to call them (#2772).
 
 ## Video playback
 
