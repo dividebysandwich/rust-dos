@@ -334,12 +334,12 @@ struct FormatTag {
     name: &'static str,
 }
 
-/// PCM, as the PCM converter MSACM32 has built in gives it: 16 bytes,
-/// 4 rates of mono and stereo, 8 and 16 bits. Then the two ADPCM codecs
-/// Windows 95 and 98 install, whose decoders are here (`adpcm`), as the
-/// code of `msadp32.acm` and `imaadp32.acm` 4.03.1998 gives them: 4
-/// rates of mono and stereo each. MS ADPCM's 50 bytes are the largest
-/// (`MAX_SIZE_FORMAT`).
+/// The format tags of the two ADPCM codecs Windows 95 and 98 install,
+/// whose decoders are here (`adpcm`), as the code of `msadp32.acm` and
+/// `imaadp32.acm` 4.03.1998 gives them. Each lists PCM first, a codec's
+/// tag (`ACMDRIVERDETAILS_SUPPORTF_CODEC`), 16 bytes, 4 rates of mono
+/// and stereo, 8 and 16 bits; then its own, 4 rates of mono and stereo.
+/// MS ADPCM's 50 bytes are the largest (`MAX_SIZE_FORMAT`).
 const FORMAT_TAGS: [FormatTag; 3] = [
     FormatTag {
         index: 0,
