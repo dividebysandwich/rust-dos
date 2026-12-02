@@ -132,7 +132,9 @@ $T run --first-pair x-first-1 NAME [NAME...]
    `files`. Every later step stops when one of them has changed. It is
    the only step to wrap in the lock yourself. Don't wrap the others:
    each takes its own holds, and a wrapped one stops. A scene is pinned
-   once: `pin` stops when it has `pins.json` already.
+   once: `pin` stops when it has `pins.json` already. A new build of
+   either side, or a changed file of the scene, is timed on a new scene:
+   a folder of its own, prepared and pinned. The old one is kept.
 3. `trial` loads both states and runs each build for 2 s of emulated
    time and a 3 s window, in one shared hold, with the checks of a timed
    run but the other processes' limit, and no figures. Look at both
@@ -167,7 +169,8 @@ pair: +3.10%" or "the branch isn't ahead in the first pair: -0.40%".
 `results.json` has the figure under `"first pair (%)"`, and both the
 verdict and `session.json` have `"first_pair": true`. "Can't tell: a
 run was at full speed" and "can't tell: the work differs" replace the
-figure's verdict as they do in a check or a series.
+figure's verdict, and a `flag` says that the measure that isn't judged
+is over 2 % worse, as in a check or a series.
 
 The option changes nothing of the scene, its states or its pins, so the
 scene, pinned once, takes `run --first-pair` and then a plain `run`, in

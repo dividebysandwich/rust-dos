@@ -17,9 +17,9 @@ DIR/scenes, the runs' folders in DIR/live and the sessions in DIR/out.
 --scenes, --live and --out (or RUST_DOS_TIMING_SCENES, _LIVE and _OUT)
 name one of them elsewhere. RUN OPTIONS are --other-cpu CORES (or
 RUST_DOS_TIMING_OTHER_CPU, by default 0.5), --settle SECONDS (or
-RUST_DOS_TIMING_SETTLE, by default 120) and --quiet-flag FILE (or
-RUST_DOS_QUIET_FLAG). docs/timing-tool.md describes the scenes, the
-steps and the rules.
+RUST_DOS_TIMING_SETTLE, by default 120), --quiet-flag FILE (or
+RUST_DOS_QUIET_FLAG) and --first-pair. docs/timing-tool.md describes
+the scenes, the steps and the rules.
 
 A failed check ends the session, nothing is moved after a failure, and
 no process is ended but this script's own children. A pair in which the
@@ -1171,7 +1171,8 @@ def main(argv):
         session("prepare", args.session, [args.scene], args.side)
     elif args.step == "pin":
         if os.path.lexists(home_of(args.scene) + "/pins.json"):
-            raise Stop("%s is pinned already: a scene is pinned once" % args.scene)
+            raise Stop("%s is pinned already: a scene is pinned once, and a new build or a "
+                       "changed file is timed on a new scene" % args.scene)
         save_new(home_of(args.scene) + "/pins.json", all_inputs(args.scene))
         print("pinned: %s" % sha(home_of(args.scene) + "/pins.json"))
     elif args.step == "trial":

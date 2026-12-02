@@ -174,10 +174,12 @@ whether the branch is ahead, which is a figure above 0. A first pair
 that doesn't show the branch ahead means that the expected gain isn't
 there and something is wrong: the series isn't run, and the change is
 looked into with counts and a profile. A cause that the look finds is
-fixed, and the program is timed again from a first pair. If it finds
-none, the change is treated as one whose series isn't a clear win
-(below). Only a first pair that shows the branch ahead goes on to the
-series, a `run` of the same scene.
+fixed, and the program is timed again from a first pair, on a new scene
+for the new build (a pinned scene keeps its builds: step 2 of "The
+steps" in [timing-tool.md](timing-tool.md)). If it finds none, the
+change is treated as one whose series isn't a clear win (below). Only a
+first pair that shows the branch ahead goes on to the series, a `run`
+of the same scene.
 
 - A clear win is a series' verdict "faster" with no flag, and only that
   goes on to the regression programs. A first pair can't show one, as
@@ -196,7 +198,8 @@ series, a `run` of the same scene.
   series, says the scene's `measure` or `cycles` is wrong, and "can't
   tell: the work differs" that the builds didn't do the same work. Fix
   the scene, or the change where it changed the work, and time the
-  program again from a first pair before reworking it for speed.
+  program again from a first pair, on a new scene, before reworking it
+  for speed.
 
 ### Pairs, checks and series
 
@@ -305,13 +308,14 @@ timing it can't make, such as of how `cycles=auto` picks its speed, of a
 game's own benchmark score, or on another system, keeps its rules by
 hand: the same scene and settings for both builds, states each build
 saved itself or a plan from power-on, pairs with the order alternated
-and main first, one exclusive hold for each pair, taken with `--wait`
-and only when no emulator holds the lock, and the other processes'
-processor time in each run's window kept with the figures. A pair whose
-other processes used over half a core is run again, as the tool does.
-The pairs are counted and judged as a check's or a series' are, and a
-change to how `cycles=auto` picks its speed takes a series. The
-description says how it was measured.
+and main first (the branch first in the first pair of a speed change's
+own program, as `run --first-pair` runs it), one exclusive hold for
+each pair, taken with `--wait` and only when no emulator holds the
+lock, and the other processes' processor time in each run's window kept
+with the figures. A pair whose other processes used over half a core
+is run again, as the tool does. The pairs are counted and judged as a
+check's or a series' are, and a change to how `cycles=auto` picks its
+speed takes a series. The description says how it was measured.
 
 ## Regression check
 
