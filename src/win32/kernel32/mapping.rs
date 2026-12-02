@@ -83,6 +83,7 @@ fn write_back(cpu: &mut Cpu, index: usize) {
 /// finding nothing takes no memory from the heap. The list ends at
 /// its last mapping, and is empty when there is none.
 pub(super) fn sweep(cpu: &mut Cpu) -> bool {
+    cpu.bus.win32.paging.mapping_sweeps += 1;
     let mut changed = false;
     for index in 0..cpu.bus.win32.sections.len() {
         let win32 = &mut cpu.bus.win32;

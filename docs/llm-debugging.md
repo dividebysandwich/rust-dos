@@ -2211,7 +2211,9 @@ With `win32` on, a Win32 console program runs on the built-in Windows
   searches of the views for pages to give back (`view_sweeps`), counted
   whether they found any or not; each gives back at most a batch, so
   many more searches than pages given back means the views have little
-  left to give. Null until the built-in Windows has its memory.
+  left to give. `mapping_sweeps` counts the looks over the file mappings
+  for those that no handle or view holds any more, which let them go.
+  Null until the built-in Windows has its memory.
 - `thread_times`: for each thread that has run (`id`, and `00000000`
   for the idle loop, when no thread could run), the emulated
   microseconds (`us`) and the instructions (`instructions`) it has had

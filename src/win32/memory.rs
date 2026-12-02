@@ -200,8 +200,9 @@ pub struct PageFile {
 /// the pages of zeros that got a physical page (on their first touch, or
 /// sent out holding zeros), the pages read back from it, and the pages
 /// written out to it. And the pages of views of files read from their
-/// files, those given back to the pool (`mapping::evict`), and the
-/// searches for those (its calls).
+/// files, those given back to the pool (`mapping::evict`), the searches
+/// for those (its calls), and the looks over the file mappings for those
+/// to let go (`kernel32::sweep_mappings`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PagingCounts {
     pub zero_ins: u64,
@@ -210,6 +211,7 @@ pub struct PagingCounts {
     pub reads: u64,
     pub evicted: u64,
     pub sweeps: u64,
+    pub mapping_sweeps: u64,
 }
 
 /// The page file now, for the debugger's status.

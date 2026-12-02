@@ -6635,6 +6635,62 @@ fn a_program_uses_heaps_global_memory_and_mappings() {
     );
 }
 
+/// A program with a file mapping open that calls the system many times,
+/// as Alien Earth's film player does with its 19 mappings: the mappings
+/// are looked over for those to let go only after a call that let go of
+/// an object or ended a process, not after every call. A bit each in the
+/// exit code.
+#[test]
+fn file_mappings_are_swept_only_after_an_object_goes() {
+    const CALLS: i32 = 5000;
+    const PAGE_READWRITE: i32 = 4;
+    const FILE_MAP_WRITE: i32 = 2;
+    let names: &[&str] = &[
+        "CreateFileMappingA",
+        "MapViewOfFile",
+        "UnmapViewOfFile",
+        "CloseHandle",
+        "GetTickCount",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let exe = program(BASE, false, imports, &[0; 0x10], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut again = a.create_label();
+        a.xor(ebx, ebx)?;
+        push_args(a, &[-1, 0, PAGE_READWRITE, 0, 0x1000, 0])?;
+        a.call(f("CreateFileMappingA"))?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        a.setne(bl)?;
+        push_args(a, &[FILE_MAP_WRITE, 0, 0, 0])?;
+        a.push(esi)?;
+        a.call(f("MapViewOfFile"))?;
+        a.mov(dword_ptr(eax), 7)?;
+        a.push(eax)?;
+        a.call(f("UnmapViewOfFile"))?;
+        a.mov(edi, CALLS)?;
+        a.set_label(&mut again)?;
+        a.call(f("GetTickCount"))?;
+        a.dec(edi)?;
+        a.jnz(again)?;
+        a.push(esi)?;
+        a.call(f("CloseHandle"))?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 1)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let test = "mapping_sweeps";
+    let (code, text, counts) = run_files_counted(test, &[("T.EXE", exe)], 16);
+    assert_eq!(code, 3, "the checks that failed: {:02b} {}", !code & 3, text);
+    assert!(
+        counts.mapping_sweeps < CALLS as u64 / 100,
+        "{} sweeps for {} calls",
+        counts.mapping_sweeps,
+        CALLS
+    );
+}
+
 /// Run T.EXE from a folder with `files` to its end, on a machine with
 /// `memory_mb` MB of RAM; its exit code and what it printed.
 fn run_files_in(test: &str, files: &[(&str, Vec<u8>)], memory_mb: usize) -> (u8, String) {
