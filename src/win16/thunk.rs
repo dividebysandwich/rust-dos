@@ -54,6 +54,9 @@ pub const KIND_IOPROC: u8 = 5;
 
 /// Bytes of a slot.
 const SLOT: u32 = 8;
+/// The bytes of a slot's trap, which a 16-bit slot's RETF follows.
+const TRAP_LEN: usize = crate::win32::TRAP_LEN as usize;
+const _: () = assert!(TRAP_LEN + 3 <= SLOT as usize);
 /// How many slots there are room for each way.
 const MAX_SLOTS: u32 = 0x1_0000 / SLOT;
 
@@ -509,13 +512,9 @@ pub fn proc32(cpu: &mut Cpu, target: u32, kind: u8, extra: u32) -> u32 {
         return 0;
     }
     let at = cpu.bus.win32.win16.thunk32_base + SLOT * i;
-    let id = crate::win32::kernel32::win16_thunk_id();
-    let [lo, hi] = id.to_le_bytes();
-    super::poke(
-        cpu,
-        at,
-        &[0xFE, crate::win32::TRAP, lo, hi, 0x90, 0x90, 0x90, 0x90],
-    );
+    let mut slot = [0x90; SLOT as usize];
+    slot[..TRAP_LEN].copy_from_slice(&crate::win32::trap(crate::win32::kernel32::win16_thunk_id()));
+    super::poke(cpu, at, &slot);
     cpu.bus.win32.win16.thunks32.push(Thunk {
         target,
         kind,
@@ -580,14 +579,11 @@ pub fn proc16(cpu: &mut Cpu, target: u32, kind: u8, extra: u32, arg_bytes: u16) 
     if i >= MAX_SLOTS || !commit_slot(cpu, base, i) {
         return 0;
     }
-    let id = super::builtin::thunk16_id();
-    let [lo, hi] = id.to_le_bytes();
     let [n_lo, n_hi] = arg_bytes.to_le_bytes();
-    super::poke(
-        cpu,
-        base + SLOT * i,
-        &[0xFE, crate::win32::TRAP, lo, hi, 0xCA, n_lo, n_hi, 0x90],
-    );
+    let mut slot = [0x90; SLOT as usize];
+    slot[..TRAP_LEN].copy_from_slice(&crate::win32::trap(super::builtin::thunk16_id().into()));
+    slot[TRAP_LEN..TRAP_LEN + 3].copy_from_slice(&[0xCA, n_lo, n_hi]);
+    super::poke(cpu, base + SLOT * i, &slot);
     cpu.bus.win32.win16.thunks16.push(Thunk {
         target,
         kind,
@@ -639,7 +635,7 @@ pub fn init(cpu: &mut Cpu) -> Option<()> {
 /// procedure it stands for runs, with the arguments translated as its
 /// kind says.
 pub fn thunk32_trap(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    let slot = cpu.eip().wrapping_sub(4);
+    let slot = cpu.eip().wrapping_sub(crate::win32::TRAP_LEN);
     let Some(thunk) = thunk32_of(cpu, slot) else {
         crate::win32::fatal(cpu, "a call of a thunk that isn't there", None);
         return None;
@@ -684,11 +680,12 @@ fn call_plain16(cpu: &mut Cpu, thunk: &Thunk) {
     );
 }
 
-/// KERNEL's `Thunk16`: 16-bit code called a 16-bit slot, at IP - 4. The
+/// KERNEL's `Thunk16`: 16-bit code called a 16-bit slot, at IP less the
+/// trap's length (`win32::TRAP_LEN`). The
 /// 32-bit procedure it stands for runs, with the arguments translated as
 /// its kind says.
 pub fn thunk16_trap(cpu: &mut Cpu) {
-    let slot = (cpu.cs() as u32) << 16 | cpu.ip().wrapping_sub(4) as u32;
+    let slot = (cpu.cs() as u32) << 16 | cpu.ip().wrapping_sub(TRAP_LEN as u16) as u32;
     let Some(thunk) = thunk16_of(cpu, slot) else {
         crate::win32::fatal(cpu, "a call of a 16-bit thunk that isn't there", None);
         return;

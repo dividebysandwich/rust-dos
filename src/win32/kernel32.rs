@@ -1094,7 +1094,7 @@ pub fn win16_return_address(cpu: &Cpu) -> u32 {
 
 /// The trap id of the 32-bit slots that call 16-bit procedures
 /// (Win16Thunk).
-pub fn win16_thunk_id() -> u16 {
+pub fn win16_thunk_id() -> u32 {
     let index = APIS
         .iter()
         .position(|a| a.name == "Win16Thunk")

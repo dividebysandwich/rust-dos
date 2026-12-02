@@ -1741,14 +1741,11 @@ pub(super) const IS_LOST_SLOTS: u32 = 1024;
 /// The id of `Surface_IsLost`, which its code traps with on a miss:
 /// DDRAW's place in `stubs::DLLS` and the function's in its table. A
 /// test checks it.
-pub(super) const IS_LOST_ID: u16 = 6 << 10 | 62;
+pub(super) const IS_LOST_ID: u32 = stubs::id(6, 62);
 
-const fn lo(id: u16) -> u8 {
-    id as u8
-}
-
-const fn hi(id: u16) -> u8 {
-    (id >> 8) as u8
+/// Byte `n` of the trap with id `id` (`win32::trap`).
+const fn t(id: u32, n: usize) -> u8 {
+    crate::win32::trap(id)[n]
 }
 
 /// IsLost(this) as x86 code. Some games call it for every sprite they
@@ -1782,8 +1779,8 @@ pub(super) const IS_LOST: &[u8] = &[
     0x81, 0xE1, 0xC2, 0x01, 0x76, 0x88, // 2C: and ecx, DDERR_SURFACELOST
     0x89, 0xC8, //                   32: mov eax, ecx
     0xC2, 0x04, 0x00, //             34: ret 4
-    0xFE, TRAP, lo(IS_LOST_ID), hi(IS_LOST_ID), // 37: trap IsLost
-    0xC2, 0x04, 0x00, //             3B: ret 4
+    0xFE, TRAP, t(IS_LOST_ID, 2), t(IS_LOST_ID, 3), t(IS_LOST_ID, 4), // 37: trap IsLost
+    0xC2, 0x04, 0x00, //             3C: ret 4
 ];
 
 /// The place in `IS_LOST` that holds the cache's address.
@@ -1830,7 +1827,7 @@ pub(super) fn forget_is_lost(cpu: &mut Cpu) {
 /// whose stub is a JMP to it. In a state saved when IsLost was a trap,
 /// the stub is the trap and the cache's address holds something else.
 fn has_is_lost_cache(cpu: &Cpu, memory: &Memory) -> bool {
-    let stub = stubs::stub_address(super::dll_index(), (IS_LOST_ID & 0x3FF) as usize);
+    let stub = stubs::stub_address(super::dll_index(), stubs::split(IS_LOST_ID).1);
     let mut first = [0u8; 1];
     memory.read(&cpu.bus, stub, &mut first).is_some() && first[0] == 0xE9
 }
@@ -2064,7 +2061,7 @@ fn still_to_show(cpu: &mut Cpu, until: u64, wait: bool) -> Option<u32> {
     if !wait && !display::flip_poll_failed(cpu) {
         return Some(super::DDERR_WASSTILLDRAWING);
     }
-    cpu.set_eip(cpu.eip().wrapping_sub(4));
+    cpu.set_eip(cpu.eip().wrapping_sub(crate::win32::TRAP_LEN));
     super::directdraw::wait_until(cpu, until, DD_OK)
 }
 
@@ -3367,8 +3364,7 @@ mod is_lost_tests {
         a.mov(eax, ecx).unwrap();
         a.ret_1(4).unwrap();
         a.set_label(&mut miss).unwrap();
-        let [lo, hi] = IS_LOST_ID.to_le_bytes();
-        a.db(&[0xFE, TRAP, lo, hi]).unwrap();
+        a.db(&crate::win32::trap(IS_LOST_ID)).unwrap();
         a.ret_1(4).unwrap();
         let mut listed = IS_LOST.to_vec();
         for fixup in IS_LOST_FIXUPS {

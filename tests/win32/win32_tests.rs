@@ -25323,12 +25323,12 @@ fn without_create_scalable_font_resource(cpu: &mut Cpu, iat: &[u32]) {
     }
     let n = stubs.len() as u32;
     let end = STUBS_RVA + 8 * n;
-    let dll = u16::from_le_bytes([stubs[0][2], stubs[0][3]]) >> 10;
+    let dll = u32::from_le_bytes([stubs[0][2], stubs[0][3], stubs[0][4], 0]) >> 12;
     for slot in 0..n {
         let mut stub = [0u8; 8];
         if slot + 1 < n {
             stub = stubs[(if slot < k { slot } else { slot + 1 }) as usize];
-            stub[2..4].copy_from_slice(&(dll << 10 | slot as u16).to_le_bytes());
+            stub[2..5].copy_from_slice(&(dll << 12 | slot).to_le_bytes()[..3]);
         }
         poke(cpu, GDI32_BASE + STUBS_RVA + 8 * slot, &stub);
     }
@@ -26336,7 +26336,7 @@ fn kernel16(cpu: &Cpu) -> (usize, u16, u32) {
 /// A stub for an import nothing has, with the trap id `id`.
 fn missing_stub16(id: u32) -> [u8; 8] {
     let [lo, hi] = (id as u16).to_le_bytes();
-    [0xFE, 0x3E, lo, hi, 0xCB, 0x90, 0x90, 0x90]
+    [0xFE, 0x3E, lo, hi, 0x00, 0xCB, 0x90, 0x90]
 }
 
 /// Turn the running Win16 process's KERNEL into what a build from before

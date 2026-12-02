@@ -573,8 +573,10 @@ pub(super) fn no_storage(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn log_not_implemented(cpu: &mut Cpu) {
-    // The stub's trap is 4 bytes before the return the processor is at.
-    let at = cpu.seg_cache(crate::cpu::Seg::CS).base + cpu.eip().wrapping_sub(4);
+    // The stub's trap is just before the return the processor is at, a
+    // 16-bit module's id in its third and fourth bytes.
+    let at = cpu.seg_cache(crate::cpu::Seg::CS).base
+        + cpu.eip().wrapping_sub(crate::win32::TRAP_LEN);
     let id = cpu.bus.guest_read_16(at + 2);
     let name = super::builtin::function_name(id).unwrap_or_default();
     cpu.bus

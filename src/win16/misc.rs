@@ -1799,7 +1799,7 @@ pub(super) fn then_calls16(cpu: &mut Cpu, _: u32, _: &[u32], ctx: &mut Context) 
 /// when there are none.
 pub fn call_queued16(cpu: &mut Cpu) -> bool {
     let mut resume = Context::of(cpu);
-    resume.eip = resume.eip.wrapping_sub(4);
+    resume.eip = resume.eip.wrapping_sub(crate::win32::TRAP_LEN);
     make_call16(cpu, resume)
 }
 

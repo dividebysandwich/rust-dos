@@ -524,7 +524,7 @@ pub fn read_fd(cpu: &mut Cpu, fd: u32, count: u32) -> FdRead {
 /// The function running waits for a key and runs again once it comes:
 /// its trap again, with the stack as it was.
 pub fn wait_for_console(cpu: &mut Cpu) -> Option<u32> {
-    cpu.set_eip(cpu.eip().wrapping_sub(4));
+    cpu.set_eip(cpu.eip().wrapping_sub(crate::win32::TRAP_LEN));
     cpu.key_wait();
     None
 }

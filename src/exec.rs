@@ -1417,9 +1417,9 @@ pub(crate) fn is_service_trap(ram: &[u8], phys_ip: usize) -> bool {
 ///   after it (the Plug and Play BIOS's and APM's entry points).
 /// * `FE 3B vv`: the DPMI host's entry points in the ROM (`dpmi::service`),
 ///   in the modes and at the privilege levels each is for.
-/// * `FE 3E nn nn`: the built-in Windows's (`win32::service`): its DLLs'
-///   functions, and its system's traps in the ROM, the function's id the
-///   word after it.
+/// * `FE 3E nn nn nn`: the built-in Windows's (`win32::service`): its
+///   DLLs' functions, and its system's traps in the ROM, the function's
+///   id the three bytes after it (`win32::trap`).
 ///
 /// Err with the page fault to raise when the trap's last bytes are on a
 /// page that isn't there (`trap_page_missing`).
@@ -1433,7 +1433,9 @@ fn service_trap(cpu: &mut Cpu, ram: &[u8], phys_ip: usize) -> Result<bool, Fault
     }
     if kind == crate::win32::TRAP {
         return match trap_bytes(cpu, ram, phys_ip) {
-            Ok([_, _, lo, hi]) => Ok(win32_trap(cpu, phys_ip, u16::from_le_bytes([lo, hi]))),
+            Ok([_, _, b0, b1, b2]) => {
+                Ok(win32_trap(cpu, phys_ip, crate::win32::trap_id([b0, b1, b2])))
+            }
             Err(missing) => trap_page_missing(cpu, ram, phys_ip, missing),
         };
     }
@@ -1644,7 +1646,7 @@ fn trap_bytes<const N: usize>(
 }
 
 /// The trap of the built-in Windows with id `id` (`service_trap`).
-fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u16) -> bool {
+fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     if !crate::win32::accepts(cpu, phys_ip, id) {
         return false;
     }
@@ -1664,7 +1666,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u16) -> bool {
         let win16 = crate::win16::in_16bit_code(cpu);
         if let Some(p) = &mut cpu.bus.profile {
             let calls = if win16 { &mut p.win16 } else { &mut p.win32 };
-            calls[id as usize] += 1;
+            calls[crate::win32::count_slot(id)] += 1;
         }
     }
     // The program's memory is reached through its page tables, as it
