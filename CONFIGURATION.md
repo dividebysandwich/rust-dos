@@ -3332,6 +3332,12 @@ finds what its setup would have written. A [package](GAME-PACKAGES.md)
 can't hold the `.reg` file: it goes beside the profile the package makes
 in the `games` folder.
 
+A configuration file has one the same way: `game.reg` beside
+`game.conf`, for a game folder started with `--config game.conf`, or
+`rust-dos.reg` beside the configuration file found without `--config`.
+Its keys are written into the registry when the program starts, with
+the configuration's drives mounted.
+
 To get the keys:
 
 - **From Windows 95 or 98:** in REGEDIT select the game's key, then

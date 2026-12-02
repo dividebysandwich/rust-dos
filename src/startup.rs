@@ -352,6 +352,13 @@ pub(crate) fn start_dos(
     // would run. Each line runs as if typed at the prompt. A reboot runs
     // them again.
     cpu.bus.config_dir = config_dir(config.source.as_deref());
+    // The registry keys in the .reg file beside the configuration file,
+    // with its drives mounted, as a game profile's go in when it starts.
+    if let (Some(source), Some(registry)) = (&config.source, &config.registry) {
+        for warning in games::start(cpu, &[], Some(registry)) {
+            config_warning(cpu, &format!("{}: {}", source.with_extension("reg").display(), warning));
+        }
+    }
     let mut commands = vec![StartupItem::Lines(config.autoexec.clone())];
     // A disk image that boots at startup boots after the [autoexec] lines,
     // which may mount more for it, in place of AUTOEXEC.BAT: the system on

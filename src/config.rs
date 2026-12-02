@@ -119,6 +119,11 @@ pub struct Config {
     pub source: Option<PathBuf>,
     /// True if `source` was just created from the template.
     pub created: bool,
+    /// The registry keys in the `.reg` file beside `source`, with the
+    /// same name (`game.reg` for `game.conf`), which the program puts in
+    /// the built-in Windows' registry when it starts, as a game
+    /// profile's are when the game starts (games.rs).
+    pub registry: Option<String>,
     pub scale: Option<u32>,
     /// Desktop fullscreen (`fullscreen`).
     pub fullscreen: Option<bool>,
@@ -670,8 +675,16 @@ pub fn load(
         .into_iter()
         .map(|w| format!("{}: {}", path.display(), w))
         .collect();
+    config.registry = registry_beside(&path);
     config.source = Some(path);
     Ok(config)
+}
+
+/// The text of the `.reg` file beside the configuration file `path`, with
+/// its name (`game.reg` for `game.conf`), if there is one.
+fn registry_beside(path: &Path) -> Option<String> {
+    let bytes = fs::read(path.with_extension("reg")).ok()?;
+    Some(crate::dosstr::from_bytes(&bytes))
 }
 
 #[cfg(test)]
