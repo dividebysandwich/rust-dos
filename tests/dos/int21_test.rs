@@ -427,6 +427,7 @@ fn console_output_goes_through_the_bios_outside_80_column_text() {
     fs::create_dir_all(&root_path).unwrap();
     let mut cpu = Cpu::new(root_path);
     cpu.load_shell();
+    cpu.host_console = Some(Default::default());
     let int10 = |cpu: &mut Cpu, ax: u16, bx: u16, cx: u16, dx: u16| {
         cpu.set_reg16(Register::AX, ax);
         cpu.set_reg16(Register::BX, bx);
@@ -469,6 +470,43 @@ fn console_output_goes_through_the_bios_outside_80_column_text() {
     write(&mut cpu, b"B");
     assert_eq!(cpu.bus.read_8(0xB8000 + 40 * 2), b'B');
     assert_eq!((cpu.bus.read_8(0x0450), cpu.bus.read_8(0x0451)), (1, 1));
+
+    // The host's terminal has each character once, though the teletype
+    // writes what it draws there too.
+    assert_eq!(cpu.host_console.as_ref().unwrap().stdout, b"AB");
+}
+
+/// In a graphics mode the shell's coloured output, as ANSI.SYS's, is drawn
+/// in its colour: the teletype that moves the cursor on draws the
+/// character in BL's colour. In the Hercules card's graphics mode the
+/// console writes 80-column cells, as its BIOS keeps mode 7.
+#[test]
+fn console_output_in_graphics_keeps_its_colour() {
+    let root_path = PathBuf::from("target/test_int21_console_colour");
+    let _ = fs::remove_dir_all(&root_path);
+    fs::create_dir_all(&root_path).unwrap();
+    let mut cpu = Cpu::new(root_path);
+    cpu.load_shell();
+    let int10 = |cpu: &mut Cpu, ax: u16, cx: u16, dx: u16| {
+        cpu.set_reg16(Register::AX, ax);
+        cpu.set_reg16(Register::BX, 0);
+        cpu.set_reg16(Register::CX, cx);
+        cpu.set_reg16(Register::DX, dx);
+        rust_dos::interrupts::int10::handle(cpu);
+        cpu.get_reg8(Register::AL)
+    };
+
+    // Mode 13h: the top row of 'C' is 00111100.
+    int10(&mut cpu, 0x0013, 0, 0);
+    rust_dos::video::print_cp437(&mut cpu, b"C", 0x0E);
+    assert_eq!(int10(&mut cpu, 0x0D00, 2, 0), 0x0E);
+    assert_eq!(int10(&mut cpu, 0x0D00, 1, 0), 0);
+
+    // Hercules graphics: the cell at the BIOS's cursor.
+    int10(&mut cpu, 0x0003, 0, 0);
+    cpu.bus.video_mode = rust_dos::video::VideoMode::HercGraphics;
+    rust_dos::video::print_cp437(&mut cpu, b"H", 0x07);
+    assert_eq!(cpu.bus.text_mem_mut()[0], b'H');
 }
 
 /// MS-DOS 7 fails IOCTL subfunctions past 11h with error 1. Windows 98

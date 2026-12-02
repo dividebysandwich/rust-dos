@@ -1560,12 +1560,18 @@ fn through_video_bios(cpu: &Cpu) -> bool {
 /// console driver writes through INT 10h AH=0Eh, which in a graphics mode
 /// draws the font's pixels at the BIOS's cursor and in a 40-column mode
 /// lays out 40 cells a row; the cells would land in the picture's memory
-/// as stray dots, or in the wrong places.
+/// as stray dots, or in the wrong places. The Hercules card's graphics
+/// mode takes the cells: its BIOS knows only mode 7, which the BIOS data
+/// area keeps, so the teletype writes 80-column cells into the memory the
+/// picture shows.
 fn console_by_bios(cpu: &Cpu) -> bool {
     through_video_bios(cpu)
         || !matches!(
             cpu.bus.video_mode,
-            VideoMode::Text80x25 | VideoMode::Text80x25Color | VideoMode::Mono80x25
+            VideoMode::Text80x25
+                | VideoMode::Text80x25Color
+                | VideoMode::Mono80x25
+                | VideoMode::HercGraphics
         )
 }
 
@@ -1576,9 +1582,9 @@ pub fn console_ready(cpu: &mut Cpu) -> bool {
 }
 
 /// Write DOS's console output at the cursor, or through the video BIOS
-/// where it draws the console (`console_by_bios`). The console takes ANSI.SYS's escape
-/// sequences, as DOSBox's does (`ansi`): the text in the colours they set
-/// and the cursor where they put it.
+/// where it draws the console (`console_by_bios`). The console takes
+/// ANSI.SYS's escape sequences, as DOSBox's does (`ansi`): the text in the
+/// colours they set and the cursor where they put it.
 pub fn console_write(cpu: &mut Cpu, text: &[u8]) {
     if !through_video_bios(cpu)
         && let Some(console) = cpu.host_console.as_mut()
@@ -1621,6 +1627,27 @@ fn console_text(cpu: &mut Cpu, bios: bool, text: &[u8], attr: u8) {
     }
     if !bios {
         draw_cells(cpu, text.iter().copied(), attr);
+    } else if through_video_bios(cpu) {
+        bios_text(cpu, text, attr);
+    } else {
+        // The caller has written the text to the host's terminal
+        // (`HostConsole`) already, and the teletype writes what it draws
+        // there too.
+        cpu.screen_only(|cpu| bios_text(cpu, text, attr));
+    }
+}
+
+/// Console output's characters in `attr`, drawn by the video BIOS at its
+/// cursor of the active page.
+fn bios_text(cpu: &mut Cpu, text: &[u8], attr: u8) {
+    if crate::interrupts::int10::char_graphics(cpu) {
+        // In a graphics mode the teletype draws the character in BL's
+        // colour, over what an AH=09h before it would draw, so `attr` goes
+        // in BL, as DOSBox's console writes it.
+        let page = cpu.bus.guest_read_8(0x0462) as u16;
+        for &c in text {
+            crate::interrupts::video_service(cpu, 0x0E00 | c as u16, page << 8 | attr as u16, 0, 0);
+        }
     } else if attr == 0x07 {
         // The BIOS's teletype keeps the attribute the cell has.
         crate::interrupts::teletype(cpu, text);
