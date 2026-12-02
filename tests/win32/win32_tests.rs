@@ -2778,6 +2778,7 @@ fn a_loop_that_reads_directinput_device_states_while_it_waits_is_skipped() {
 #[test]
 fn a_loop_that_polls_a_joystick_and_reads_its_state_is_skipped() {
     // IDirectInputA's CreateDevice, IDirectInputDevice2A's methods.
+    const QUERY_INTERFACE: u32 = 0;
     const CREATE_DEVICE: u32 = 3;
     const ACQUIRE: u32 = 7;
     const GET_DEVICE_STATE: u32 = 9;
@@ -2790,9 +2791,11 @@ fn a_loop_that_polls_a_joystick_and_reads_its_state_is_skipped() {
         ("KERNEL32.DLL", k32),
         ("DINPUT.DLL", &["DirectInputCreateA"]),
     ];
-    // The interfaces at 0 (DirectInput) and 4 (the joystick), the start
-    // at 8, GUID_Joystick at 0x10, the data format at 0x40 with its
-    // objects at 0x80, the state read at 0x100.
+    // The interfaces at 0 (DirectInput), 4 (the joystick's
+    // IDirectInputDeviceA) and 0xC (its IDirectInputDevice2A, which has
+    // Poll, as DirectX 5 programs ask for it), the start at 8,
+    // GUID_Joystick at 0x10, IID_IDirectInputDevice2A at 0x20, the data
+    // format at 0x40 with its objects at 0x80, the state read at 0x100.
     let mut data = vec![0u8; 0x200];
     let mut put = |at: usize, words: &[u32]| {
         for (i, w) in words.iter().enumerate() {
@@ -2800,6 +2803,7 @@ fn a_loop_that_polls_a_joystick_and_reads_its_state_is_skipped() {
         }
     };
     put(0x10, &[0x6F1D_2B70, 0x11CF_D5A0, 0x4544_C7BF, 0x0000_5453]);
+    put(0x20, &[0x5944_E682, 0x11CF_C92E, 0x4544_C7BF, 0x0000_5453]);
     // DIDF_ABSAXIS: the X and Y axes and two buttons, any instance of
     // each, in 12 bytes.
     put(0x40, &[24, 16, 1, 12, 4, 0]);
@@ -2833,11 +2837,12 @@ fn a_loop_that_polls_a_joystick_and_reads_its_state_is_skipped() {
         a.mov(ebx, 1)?;
         a.test(eax, eax)?;
         a.jnz(fail)?;
-        let setup: [(u32, u32, Vec<i32>); 4] = [
+        let setup: [(u32, u32, Vec<i32>); 5] = [
             (0, CREATE_DEVICE, vec![at(0x10), at(4), 0]),
-            (4, SET_DATA_FORMAT, vec![at(0x40)]),
-            (4, SET_COOPERATIVE_LEVEL, vec![0, DISCL_NONEXCLUSIVE_BACKGROUND]),
-            (4, ACQUIRE, vec![]),
+            (4, QUERY_INTERFACE, vec![at(0x20), at(0xC)]),
+            (0xC, SET_DATA_FORMAT, vec![at(0x40)]),
+            (0xC, SET_COOPERATIVE_LEVEL, vec![0, DISCL_NONEXCLUSIVE_BACKGROUND]),
+            (0xC, ACQUIRE, vec![]),
         ];
         for (object, index, args) in &setup {
             method(a, *object, *index, args)?;
@@ -2850,11 +2855,11 @@ fn a_loop_that_polls_a_joystick_and_reads_its_state_is_skipped() {
         // The loop: Poll, then the joystick's state, for 30 ms.
         a.set_label(&mut spin)?;
         a.mov(ebx, 10)?;
-        method(a, 4, POLL, &[])?;
+        method(a, 0xC, POLL, &[])?;
         a.test(eax, eax)?;
         a.jnz(fail)?;
         a.inc(ebx)?;
-        method(a, 4, GET_DEVICE_STATE, &[12, at(0x100)])?;
+        method(a, 0xC, GET_DEVICE_STATE, &[12, at(0x100)])?;
         a.test(eax, eax)?;
         a.jnz(fail)?;
         a.call(f("GetTickCount"))?;
