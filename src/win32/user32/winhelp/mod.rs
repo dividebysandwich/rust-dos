@@ -164,8 +164,9 @@ const K_REVEAL: u32 = 11;
 /// timer's message comes only when the queue has no other, and not
 /// before REVEAL_DELAY. The delay is a guess at how long WINHLP32 takes
 /// to start, not a measurement. A window another thread made is shown
-/// inside WinHelpA (`show_step`).
-const REVEAL_TIMER: u32 = 0x5248_0000;
+/// inside WinHelpA (`show_step`). The ids fit in 16 bits, since a Win16
+/// caller's message loop keeps only those of a WM_TIMER's wParam.
+const REVEAL_TIMER: u32 = 0x5200;
 const REVEAL_DELAY: u32 = 100;
 const WM_TIMER: u32 = 0x0113;
 
@@ -749,6 +750,11 @@ fn open_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         8 => {
             let frame = viewer(cpu).map_or(0, |v| v.frame);
+            // SetTimer with no window would start a timer of the
+            // thread's, which nothing kills.
+            if frame == 0 {
+                return Next::Done(1);
+            }
             let args = [frame, REVEAL_TIMER + SW_SHOWNORMAL, REVEAL_DELAY, 0];
             Next::call(address_of(cpu, "SetTimer"), &args, 9)
         }
@@ -833,9 +839,9 @@ fn show_step(cpu: &mut Cpu, t: &mut Task) -> Next {
                 .window(frame)
                 .map_or((false, 0), |w| (w.style & 0x2000_0000 != 0, w.tid));
             let show = if iconic { SW_RESTORE } else { SW_SHOWNORMAL };
-            // A window another thread made, another program's, is shown
-            // now: the caller may bring it to the front, and the thread
-            // that made it may be refused that.
+            // A window another thread made, such as WINHELP.EXE's, is
+            // shown now: the caller may bring it to the front, and the
+            // thread that made it may be refused that.
             if tid != current_tid(cpu) {
                 return Next::call(address_of(cpu, "ShowWindow"), &[frame, show], 6);
             }
