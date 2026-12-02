@@ -1508,18 +1508,7 @@ fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let at_path = name
-        .contains(['\\', '/', ':'])
-        .then(|| cpu.bus.disk.qualify_path(name.trim_end_matches(' ')))
-        .flatten()
-        .and_then(|path| {
-            let win32 = &cpu.bus.win32;
-            win32
-                .processes
-                .get(win32.running)?
-                .module_at(&cpu.bus.disk, &path)
-        });
-    match at_path.or_else(|| super::process(cpu).module(&name)) {
+    match super::running_module_named(cpu, &name) {
         Some(base) => Some(base),
         None => {
             set_error(cpu, ERROR_MOD_NOT_FOUND);

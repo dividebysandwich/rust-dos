@@ -385,14 +385,26 @@ impl Process {
             .map(|m| m.base)
     }
 
-    /// The base of the module loaded from the qualified DOS path `path`.
-    /// Modules mapped as data aren't found.
-    fn module_at(&self, disk: &crate::disk::DiskController, path: &str) -> Option<u32> {
-        self.modules
-            .iter()
-            .rev()
-            .find(|m| m.flags & loader::DATAFILE == 0 && loader::same_path(disk, path, &m.path))
-            .map(|m| m.base)
+    /// The base of the module `name` names, as GetModuleHandleA finds
+    /// it: for a path, the module loaded from that file, and otherwise,
+    /// or when no module was loaded from it, the module of that file
+    /// name (`module`). Modules mapped as data aren't found.
+    fn module_named(&self, disk: &crate::disk::DiskController, name: &str) -> Option<u32> {
+        let at_path = || {
+            let path = disk.qualify_path(name.trim_end_matches(' '))?;
+            let key = disk.file_key(&path);
+            self.modules
+                .iter()
+                .rev()
+                .filter(|m| m.flags & loader::DATAFILE == 0)
+                .find(|m| loader::same_file(disk, &path, key, &m.path))
+                .map(|m| m.base)
+        };
+        let has_path = name.contains(['\\', '/', ':']);
+        has_path
+            .then(at_path)
+            .flatten()
+            .or_else(|| self.module(name))
     }
 
     /// `size` bytes of the system's heap (`system_heap`), made the first
@@ -774,6 +786,16 @@ pub(crate) fn process(cpu: &mut Cpu) -> &mut Process {
         .processes
         .get_mut(win32.running)
         .expect("a Win32 process")
+}
+
+/// The base of the module `name` names in the running process, by its
+/// path or its file name (`Process::module_named`).
+fn running_module_named(cpu: &Cpu, name: &str) -> Option<u32> {
+    let win32 = &cpu.bus.win32;
+    win32
+        .processes
+        .get(win32.running)?
+        .module_named(&cpu.bus.disk, name)
 }
 
 /// The running thread's last error (GetLastError), which its TIB holds

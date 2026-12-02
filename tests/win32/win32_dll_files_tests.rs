@@ -1191,17 +1191,23 @@ fn regsvr32_has_a_version_resource() {
     assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
 
-/// X.DLL, whose Which returns `which`. Both copies prefer one base.
+/// X.DLL, whose Which returns `which`. Both copies prefer one base, and
+/// have a base relocation, so the second can be moved, as Windows 95
+/// moves it.
 fn which_dll(which: u32) -> Vec<u8> {
     const DLL_BASE: u32 = 0x1000_0000;
     let mut b = Builder::dll(DLL_BASE, "X.DLL");
     let rva = b.next_rva();
-    // DllMain returns TRUE; Which follows it.
-    let mut code = vec![0xB8, 1, 0, 0, 0, 0xC2, 12, 0, 0xB8];
+    // DllMain returns TRUE. Which, after it, reads `which` at +16 by its
+    // address (mov eax, [moffs32]), which the relocation at +9 moves: a
+    // copy moved without it would read the other copy's.
+    let mut code = vec![0xB8, 1, 0, 0, 0, 0xC2, 12, 0, 0xA1];
+    code.extend_from_slice(&(DLL_BASE + rva + 16).to_le_bytes());
+    code.extend_from_slice(&[0xC3, 0xCC, 0xCC]);
     code.extend_from_slice(&which.to_le_bytes());
-    code.push(0xC3);
     let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
     assert_eq!(b.section(".text", &code, flags), rva);
+    b.reloc(rva + 9);
     b.export(Some("Which"), 1, rva + 8);
     b.entry(rva);
     b.build()

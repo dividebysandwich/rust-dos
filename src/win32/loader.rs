@@ -476,14 +476,18 @@ pub(super) fn module_file_name(name: &str) -> String {
     file.to_ascii_uppercase()
 }
 
-/// Whether the qualified DOS paths `a` and `b` name the same file:
-/// spelled alike, or one file on the host (a long name and its 8.3
-/// alias).
-pub(super) fn same_path(disk: &crate::disk::DiskController, a: &str, b: &str) -> bool {
-    a.eq_ignore_ascii_case(b)
-        || disk
-            .resolve_path(a)
-            .is_some_and(|host| disk.resolve_path(b).is_some_and(|other| other == host))
+/// Whether a module loaded from the qualified DOS path `module` is the
+/// file at the qualified DOS path `path`, whose `file_key` is `key`:
+/// spelled alike, or one file by another of its names (a long name and
+/// its 8.3 alias), in a host folder or on a disk image, as VFAT finds
+/// one directory entry through each.
+pub(super) fn same_file(
+    disk: &crate::disk::DiskController,
+    path: &str,
+    key: u64,
+    module: &str,
+) -> bool {
+    path.eq_ignore_ascii_case(module) || disk.file_key(module) == key
 }
 
 /// The directory of the DOS path `path`, without a final backslash. DOS
@@ -742,12 +746,11 @@ pub(super) fn load_module(
     // C:\A\X.DLL is loaded (#2681), as InstallShield 7 does with the
     // ISRT.DLL of its engine and then the one of the setup's script.
     let disk = &l.bus.disk;
+    let wanted = qualified.as_deref().map(|p| (p, disk.file_key(p)));
     let loaded = l.process.modules.iter_mut().rev().find(|m| {
-        let same_file = qualified
-            .as_deref()
-            .is_some_and(|p| same_path(disk, p, &m.path));
+        let at_path = wanted.is_some_and(|(p, key)| same_file(disk, p, key, &m.path));
         let by_name = !has_path && m.name.eq_ignore_ascii_case(&file);
-        (same_file || by_name) && (datafile || m.flags & DATAFILE == 0)
+        (at_path || by_name) && (datafile || m.flags & DATAFILE == 0)
     });
     if let Some(m) = loaded {
         if m.flags & STATIC == 0 {
