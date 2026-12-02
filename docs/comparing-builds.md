@@ -150,22 +150,29 @@ frame limit or vsync setting.
 
 ### The program a speed change is for comes first
 
-A change made for speed is timed first on the program it is for, in a
-session of its own, before any regression program. Whoever times it
-reports that program's verdict, with its figures, before starting
-anything else.
+A change made for speed, other than one that "Removing work" lets go
+ready on its counts, is timed first on the program it is for, with a
+`series`, in a session of its own, before any regression program.
+Whoever times it reports that program's verdict, with its figures,
+before timing anything else.
 
-- A clear win goes on to the regression programs: a series' verdict
-  "faster", or a check whose interval, in `results.json`, lies wholly
-  above zero. A check's verdict alone never says that: it asks only
-  whether the branch is slower, so "not over 2% slower" can come with
-  a mean at or below main's.
-- Anything else ("can't tell", "not over 2% slower", or slower) stops
-  the timing there. The regression programs aren't timed: a change that
-  doesn't help its own program isn't worth their cost, whatever they
-  show. The pull request stays a draft, the result goes in it, and the
-  change is reworked until its program gains, or the pull request is
-  closed. A reworked change is timed on its program again first.
+- A clear win is a series' verdict "faster" with no flag, and only that
+  goes on to the regression programs. A `check` can't show one: it asks
+  only whether the branch is over 2 % slower, and a first pair at -2 %
+  or better ends it with no interval, so a gain of any size reads "not
+  over 2% slower in one pair (indicative)".
+- Anything else stops the timing there: "can't tell", "not over 2%
+  slower", a slower verdict, or "faster" with a flag. The regression
+  programs aren't timed: a change that doesn't help its own program
+  isn't worth their cost, whatever they show. The pull request stays a
+  draft, the result goes in it, and the change is reworked until its
+  program gains, or the pull request is closed. A reworked change is
+  timed on its program again first.
+- "Can't tell: a run was at full speed" says the scene's `measure` or
+  `cycles` is wrong, and "can't tell: the work differs" that the builds
+  didn't do the same work. Fix the scene, or the change where it
+  changed the work, and time the program again before reworking it for
+  speed.
 
 ### Pairs, checks and series
 
@@ -202,7 +209,9 @@ itself:
 
 - a change that does the same work faster, with no counter to show it;
 - a gain close to the spread of the runs;
-- a figure that the description claims as a size.
+- a figure that the description claims as a size;
+- the gain of a change made for speed on the program it is for ("The
+  program a speed change is for comes first").
 
 A change whose claim is the timing itself stays a draft until its
 series is run.

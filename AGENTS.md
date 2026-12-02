@@ -332,12 +332,14 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
 - **Any other change made for speed** shows its output unchanged in the
   same way, and stays a draft until it is timed. Time the program it is
   for first, alone, on a quiet machine, main against the branch on the
-  same machine and scene, with a `check` of `tools/timing.py`, unless
-  "Timing runs" asks for a series. Report its verdict before anything
-  else. Only a clear win for it ("Timing runs") goes on to the programs
-  in its "Regression check"; otherwise the change is reworked for that
-  program first. A regression program that stays slower is explained or
-  fixed before the pull request leaves draft.
+  same machine and scene, with a `series` of `tools/timing.py`. Report
+  its verdict before timing anything else. Only a clear win for it
+  ("The program a speed change is for comes first" in
+  `docs/comparing-builds.md`) goes on to timing the programs in its
+  "Regression check", each with a `check` unless "Timing runs" asks for
+  a series; otherwise the change is reworked for that program first. A
+  regression program that stays slower is explained or fixed before the
+  pull request leaves draft.
 - **A change not made for speed**, such as a fix, needs the evidence in
   step 4 of the lifecycle. It is timed too if it changes
   performance-sensitive code: code that runs for each instruction,
