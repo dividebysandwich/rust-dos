@@ -481,6 +481,21 @@ fn init(cpu: &mut Cpu, dlg: u32, id: u32) -> Option<u32> {
         o.user(cpu, "EnableWindow", &[h, 0]);
     }
     file_types(cpu, &mut d, &mut o);
+    // A file name with a wildcard is the filter, as when the user types
+    // it and presses Open: Streets of SimCity opens its cities with
+    // `cities\*.sc2` and a filter whose pattern is garbage (#2794).
+    let pattern = &name[name_offset(&name)..];
+    if d.flags & OFN_NOVALIDATE == 0 && pattern.contains(['*', '?']) {
+        d.filter = pattern.to_ascii_lowercase();
+        let found = d
+            .filters
+            .iter()
+            .position(|(_, p)| p.eq_ignore_ascii_case(pattern));
+        if let Some(i) = found {
+            let cmb1 = item(cpu, dlg, CMB1);
+            o.send(cpu, cmb1, CB_SETCURSEL, i as u32, 0);
+        }
+    }
 
     // The child dialog: the program's template, or an empty one for its
     // hook.
