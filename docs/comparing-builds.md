@@ -115,6 +115,11 @@ warm-up, since each pair holds the lock exclusive. The scene's `mode`
 is `check`, or `series` for the claims that "Pairs, checks and series"
 lists.
 
+A scene keeps its `mode` once it is pinned: `scene.json` is among the
+pinned files, and each build's state records its hash. To time one
+place both ways, make two scenes whose files differ only in `mode`, and
+prepare and pin each.
+
 Choose `measure` before any figure is seen:
 
 - `speed`, emulated seconds per host second, where the host holds the
@@ -152,37 +157,45 @@ frame limit or vsync setting.
 
 A change made for speed, other than one that "Removing work" lets go
 ready on its counts, is timed first on the program it is for, with a
-`series`, in a session of its own, before any regression program.
-Whoever times it reports that program's verdict, with its figures,
-before timing anything else.
+`check` and then a `series`, each in a session of its own, before any
+regression program. Whoever times it reports that program's verdicts,
+with their figures, before timing anything else.
 
 Before any timing, the change's deterministic counts and a profile of
 its program give the gain to expect: the share of the program's host
-CPU that the removed or cheaper work took on main. A gain under about
-2 % is within the noise of a session, so a timing can't show it. Such a
-change isn't timed for speed, and the pull request says whether it is
-worth keeping for another reason.
+CPU on main that the change saves, which is all that the removed work
+took, or the part of the cheaper work's time that goes. A gain under
+about 2 % is within the noise of a session, so a series is unlikely to
+tell it from main against itself. Such a change isn't timed for speed
+and can't go ready as one. The pull request says whether it is worth
+keeping for another reason. If it is, it is checked as a change not
+made for speed (AGENTS.md); if not, it is closed.
 
-The timing then fails fast. Its first session on the program is a
-`check`, which ends after one pair when that pair is at -2 % or better.
-If that pair doesn't show the branch ahead of main, the expected gain
-isn't there and something is wrong: the timing stops, and the change is
-looked into with counts and a profile before any more pairs run. A first
-pair over 2 % slower makes the check run on to its next look; let it
-end, and stop there in the same way. Only a first pair that shows the
-branch ahead goes on to the series.
+The timing then fails fast, on two scenes of the same place that differ
+only in `mode` ("A scene"). The check scene's first pair runs main
+first, and at -2 % or better it ends the check with the same verdict
+whatever its figure, so read the figure under the verdict's
+`"cpu, real pairs (%)"` or `"speed, real pairs (%)"`. A figure of 0 or
+below means the expected gain isn't there and something is wrong: the
+series isn't run, and the change is looked into with counts and a
+profile. A first pair below -2 % makes the check run on to 4 pairs or
+more, which the tool can't cut short; let it end, and stop there in the
+same way. Only a first pair above 0 goes on to the series. A cause that
+the look finds is fixed and the program timed again from the check. If
+it finds none, the change is treated as one whose series isn't a clear
+win (below).
 
 - A clear win is a series' verdict "faster" with no flag, and only that
   goes on to the regression programs. A `check` can't show one: it asks
   only whether the branch is over 2 % slower, and a first pair at -2 %
   or better ends it with no interval, so a gain of any size reads "not
   over 2% slower in one pair (indicative)".
-- Anything else stops the timing there: "can't tell", "not over 2%
-  slower", a slower verdict, or "faster" with a flag. The regression
-  programs aren't timed: a change that doesn't help its own program
-  isn't worth their cost, whatever they show. The pull request stays a
-  draft, the result goes in it, and the change is reworked until its
-  program gains, or the pull request is closed. A reworked change is
+- Any other verdict of the series stops the timing there: "can't tell",
+  "not over 2% slower", a slower verdict, or "faster" with a flag. The
+  regression programs aren't timed: a change that doesn't help its own
+  program isn't worth their cost, whatever they show. The pull request
+  stays a draft, the result goes in it, and the change is reworked until
+  its program gains, or the pull request is closed. A reworked change is
   timed on its program again first.
 - "Can't tell: a run was at full speed" says the scene's `measure` or
   `cycles` is wrong, and "can't tell: the work differs" that the builds

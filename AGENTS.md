@@ -330,13 +330,13 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   as "Removing work" in `docs/comparing-builds.md` defines it. Read that
   first: it also says what the description has to show.
 - **Any other change made for speed** shows its output unchanged in the
-  same way, and stays a draft until it is timed. Time the program it is
-  for first, alone, on a quiet machine, main against the branch on the
-  same machine and scene, with a `series` of `tools/timing.py`, after
-  counts and a profile predict a gain over the noise and a first pair
-  shows it (fail fast, same section). Report its verdict before timing
-  anything else. Only a clear win for it
-  ("The program a speed change is for comes first" in
+  same way, and stays a draft until it is timed. Counts and a profile
+  first have to predict a gain over the noise. Then time the program it
+  is for, alone, on a quiet machine, main against the branch on the
+  same machine and scene: a `check` of `tools/timing.py` whose first
+  pair has to show the branch ahead, then a `series` on a second scene.
+  Report its verdicts before timing anything else. Only a clear win for
+  it ("The program a speed change is for comes first" in
   `docs/comparing-builds.md`) goes on to timing the programs in its
   "Regression check", each with a `check` unless "Timing runs" asks for
   a series; otherwise the change is reworked for that program first. A
