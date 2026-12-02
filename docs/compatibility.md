@@ -73,6 +73,14 @@ What the almanac can't carry:
 Where an entry also names settings the almanac takes, they can be
 fetched from it or reported to it like any other.
 
+A patch, a sound setup or another program that an entry runs after the
+install runs from the game's profile: add its line to the profile's
+`[autoexec]`, before the line that starts the game, for one start. Once
+the game has ended, the drives and settings from before it are back
+([game profiles](../CONFIGURATION.md#game-profiles)), so at the prompt
+the game's C: is gone, and with `windows=builtin` so is the built-in
+Windows.
+
 Each entry says what to do and links to the section that explains it.
 Notes for a game on the built-in Windows don't apply to the same game
 on a Windows image, and the other way round. A game that isn't listed
@@ -230,7 +238,7 @@ that names the game, its settings and what happened.
 
   [autoexec]
   D:
-  IF NOT EXIST C:\CM\CM_HI.EXE INSTALL
+  IF NOT EXIST C:\CM\CM_HI.EXE CALL INSTALL
   C:
   CD \CM
   CM
@@ -310,7 +318,7 @@ that names the game, its settings and what happened.
 
   [autoexec]
   D:
-  IF NOT EXIST C:\DRUID\DRUID.EXE INSTALL
+  IF NOT EXIST C:\DRUID\DRUID.EXE CALL INSTALL
   C:
   CD \DRUID
   DRUID
@@ -374,8 +382,6 @@ that names the game, its settings and what happened.
   ```ini
   [game]
   name=Kingdom O' Magic
-
-  [emulator]
 
   [drives]
   C=~/games/kingdom-o-magic/c
@@ -554,11 +560,10 @@ that names the game, its settings and what happened.
   the CWSDPMI it brings), `cpu=pentium`, `memsize=32`, and `-nocdaudio`
   unless the CD is mounted
   ([Rendition Vérité](../CONFIGURATION.md#rendition-vérité)).
-* **Wolf** (the CD): the CD image on D: and an empty
-  folder as C:. The first start runs the CD's `INSTALL.BAT`, which
-  starts the installer in the CD's `WOLF` folder; install to
-  `C:\WOLF`, the folder the line below checks. Later starts run
-  `WOLF.EXE` there, with the CD in D:
+* **Wolf** (the CD): the CD image on D: and an empty folder as C:. The
+  first start runs the CD's `INSTALL.BAT`, which starts the installer
+  in the CD's `WOLF` folder; install to `C:\WOLF`, the folder the line
+  below checks. Later starts run `WOLF.EXE` there, with the CD in D:
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)):
 
@@ -577,6 +582,7 @@ that names the game, its settings and what happened.
   CD \WOLF
   WOLF
   ```
+
 * **Z** (the Bitmap Brothers' CD): the CD image on D: and an empty
   folder as C:. The first start runs the CD's DOS `INSTALL`: pick
   Install Z with the target `C:\Z`, which the profile expects. Its
@@ -668,7 +674,6 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   win32_version=98se
-  keyboard_layout=us
 
   [drives]
   C=~/games/age-of-empires-gold/c
@@ -873,7 +878,6 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  keyboard_layout=us
 
   [drives]
   C=~/games/civilization-2-mge/c
@@ -1569,7 +1573,6 @@ opcode, `win32_version=98se` when a message names the version, more
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  keyboard_layout=us
 
   [drives]
   C=~/games/men-in-black/c
@@ -1670,14 +1673,16 @@ opcode, `win32_version=98se` when a message names the version, more
 * **Myth II: Soulblighter**, updated to Project Magma's 1.8.5: the CD
   image on D: and an empty folder as C:. The first start runs the CD's
   `SETUP\SETUP.EXE` (InstallShield 5): Large Install into the default
-  folder, `C:\Program Files\Myth II`. Then, at the prompt, run Bungie's
-  1.3 patch (`patch 1.3.exe`) and Project Magma's 1.8.5 installer
-  (`Myth2_185.exe`), in that order, from a folder on C:; both run on the
+  folder, `C:\Program Files\Myth II`. Put Bungie's 1.3 patch
+  (`patch 1.3.exe`) and Project Magma's 1.8.5 installer
+  (`Myth2_185.exe`) in the folder that is C: before the first start:
+  the profile runs them by their DOS names, `PATCH1~1.EXE` and
+  `MYTH2_~1.EXE`, in that order, after the setup, and both run on the
   built-in Windows. The 1.8.5 installer keeps the old program as
   `Myth II old.exe`, and its `Myth II.exe` has the short name
-  `MYTHII~3.EXE`, which later starts run. The cutscenes stay on the CD,
-  so keep it on D:. The overhead map is drawn smaller with Direct3D or
-  OpenGL than with the software renderer
+  `MYTHII~3.EXE`, which the `IF` lines look for and later starts run.
+  The cutscenes stay on the CD, so keep it on D:. The overhead map is
+  drawn smaller with Direct3D or OpenGL than with the software renderer
   ([#1047](https://github.com/dividebysandwich/rust-dos/issues/1047))
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)):
@@ -1707,6 +1712,8 @@ opcode, `win32_version=98se` when a message names the version, more
   IF NOT EXIST C:\PROGRA~1\MYTHII~1\UNINST.ISU SETUP.EXE
   C:
   CD \PROGRA~1\MYTHII~1
+  IF NOT EXIST MYTHII~3.EXE C:\PATCH1~1.EXE
+  IF NOT EXIST MYTHII~3.EXE C:\MYTH2_~1.EXE
   MYTHII~3.EXE
   ```
 
@@ -1974,8 +1981,8 @@ opcode, `win32_version=98se` when a message names the version, more
   disc 1 first, and an empty folder as C:. The first start runs disc
   1's `SETUP\SETUP.EXE` (InstallShield 5) into its default folder,
   `C:\Program Files\neoSoftware\Rent-A-Hero`. Ctrl+F4 changes the disc
-  when disc 2 is asked for. Some of the game's Indeo
-  5 movies are black or garbled
+  when disc 2 is asked for. Some of the game's Indeo 5 movies are black
+  or garbled
   ([#751](https://github.com/dividebysandwich/rust-dos/issues/751)), and
   the intro's overlays show as grey and green boxes
   ([#1151](https://github.com/dividebysandwich/rust-dos/issues/1151))
@@ -2249,8 +2256,8 @@ opcode, `win32_version=98se` when a message names the version, more
   `TD4_3DFX.EXE`, there
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)). Copy
-  `TD42UP.EXE` into that folder and run it once from the prompt after
-  the install.
+  `TD42UP.EXE` into that folder after the install, and for one start
+  put a line `TD42UP.EXE` before `TD4_3DFX.EXE` in the profile.
 
   ```ini
   [game]
@@ -2351,9 +2358,10 @@ opcode, `win32_version=98se` when a message names the version, more
   install points the game's data path at D: (in
   `C:\WINDOWS\TribalRage.ini`), so keep the CD there. Then update the
   game to 1.02: quit it, copy the patch's `TR_102.EXE` into the C:
-  folder, and run it at the prompt from `C:\TRIBAL~1`
-  (`CD \TRIBAL~1`, then `\TR_102.EXE`). Later starts run the game on
-  the [ToadForce](../CONFIGURATION.md#toadforce)
+  folder, and for one start put a line `\TR_102.EXE` before
+  `TRIBAL~1.EXE` in the profile, which runs it from `C:\TRIBAL~1`.
+  Later starts run the game on the
+  [ToadForce](../CONFIGURATION.md#toadforce)
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
