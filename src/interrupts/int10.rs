@@ -67,7 +67,7 @@ fn text_behind_graphics(cpu: &Cpu) -> bool {
 }
 
 /// Whether the BIOS draws characters as pixels.
-fn char_graphics(cpu: &Cpu) -> bool {
+pub(crate) fn char_graphics(cpu: &Cpu) -> bool {
     pixels::graphics_mode(&cpu.bus) && !text_behind_graphics(cpu)
 }
 

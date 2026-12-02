@@ -1,0 +1,55 @@
+# Bilingual Adventure
+
+## Release and setup
+
+The SAM76 port of Colossal Cave Adventure, in English and French: the
+interpreter `S76M.EXE` (dated 1992-09-21) with the scripts `AD76.SAM`
+and `ADSTAR.SAM` and their data files. The release has no version
+number. `files.json` has the XXH3-128 of the interpreter, `AD.BAT`, the
+two scripts, and the English and French text files the scene reads.
+
+- `--arg game=DIR` is the folder with the release's files, unpacked as
+  they come, which is C:. Nothing is installed.
+
+## Scene: title
+
+    python fixtures/run.py fixtures/bilingual-adventure/title.plan.json \
+        --setup svga --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR
+
+- **What it runs:** `AD.BAT` from `[autoexec]`, which runs
+  `S76M AD76`. The interpreter sets the CGA's 640x200 mode (INT 10h
+  AX=0006h), draws an outline map with INT 10h AH=0Ch, and writes the
+  title text to the right of it with INT 21h AH=40h to handle 1, after
+  moving the cursor with INT 10h AH=02h. The title is whole by 5 s
+  (`title-5s`) and still there at 15 s (`title`). The plan then types
+  `e` for English, and the game switches to the 80x25 text mode and
+  asks for the page width (`width`). It types `80` (`welcome`) and
+  `onwards`, and the scene ends at the first room (`road`).
+- **Setup:** `svga.conf`, which sets the machine that `--no-config`
+  gives (`svga`, a 486, 16 MB), so a change of the defaults doesn't
+  change the scene. C: has an overlay. 20000 cycles, from 1992-09-08
+  12:00:00. The answers have the program and the video mode at every
+  stop.
+- **What it reaches:** DOS's console output in a graphics mode, the
+  title's text (#2790), and in the 80x25 text mode after it.
+- **Limits:** the stops are at fixed times, with waits for the game's
+  text after the title. The title's stops come before any input, so a
+  change of the loading time moves them only if the title isn't whole
+  by 5 s.
+
+## Results
+
+The pictures' XXH3-128, by build. Both builds meet the waits at the same
+emulated times and instruction counts, and the answers are the same.
+
+| Stop | main 19076c3d5e75 | branch of #2791, 14a6c0383869 |
+|---|---|---|
+| `title-5s`, `title` | `f728a627e89bb9cb1a088978086fdb12` | `0955c388dd68e627152a9cbd922d9635` |
+| `width` | `55d7f5a9224389e0fd6ae359f0bfa311` | the same |
+| `welcome` | `f0094010aae904965d24150ec9fec955` | the same |
+| `road` | `e1a22dddcc0fa180b27a93fa9d84a300` | the same |
+
+On main each line of the title is one row of dots across the map. On the
+branch the title's five lines are readable, in green, to the right of
+the map, from column 44.
