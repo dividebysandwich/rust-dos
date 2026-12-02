@@ -751,7 +751,7 @@ pub fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(TRUE);
     }
     if let Kind::Dc { .. } = &object.kind {
-        return dc::delete_dc(cpu, &[handle]);
+        return Some(dc::delete(cpu, handle, "DeleteObject"));
     }
     if dc::selected_anywhere(gdi(cpu), handle) {
         if let Some(o) = gdi(cpu).get_mut(handle) {

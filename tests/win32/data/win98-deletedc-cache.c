@@ -7,8 +7,9 @@
  * in the current folder.
  *
  * win98-deletedc-cache.txt has what it wrote on Windows 98 SE, booted
- * in rust-dos. Type 3 is OBJ_DC. Error 87 after a CreateCompatibleDC
- * that worked is the last error an earlier call left.
+ * in rust-dos. Type 3 is OBJ_DC. The error is cleared just before
+ * CreateCompatibleDC, so its error 87 is one Windows 98 SE's
+ * CreateCompatibleDC set although it worked.
  *
  * Built with MinGW: i686-w64-mingw32-gcc -O1 -o dcprobe.exe dcprobe.c
  * -lgdi32 -luser32 */

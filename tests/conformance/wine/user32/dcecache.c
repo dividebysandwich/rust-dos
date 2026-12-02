@@ -10,9 +10,9 @@
  * released at startup and makes its menus' memory DCs with
  * CreateCompatibleDC on it. DeleteDC and DeleteObject on a DC of the
  * cache, released or still out, return TRUE and leave it in the cache.
- * rust-dos's own test, written with Wine's test framework. The same
- * calls, in tests/win32/data/win98-deletedc-cache.c, gave these results
- * on Windows 98 SE.
+ * rust-dos's own test, written with Wine's test framework. test_delete's
+ * calls, in tests/win32/data/win98-deletedc-cache.c, gave its results on
+ * Windows 98 SE; the rest hasn't run on Windows 98 itself.
  *
  * Copyright the rust-dos authors
  *
@@ -113,6 +113,14 @@ static void test_delete(HWND hwnd)
     mem = CreateCompatibleDC(hdc);
     ok(mem != 0, "CreateCompatibleDC on a deleted cache DC failed, error %lu\n", GetLastError());
     if (mem) DeleteDC(mem);
+    again = GetDC(hwnd);
+    ok(again == hdc, "got %p, deleted %p\n", again, hdc);
+    ReleaseDC(hwnd, again);
+
+    hdc = GetDC(hwnd);
+    ReleaseDC(hwnd, hdc);
+    ok(DeleteObject(hdc), "DeleteObject on a released cache DC failed\n");
+    ok(GetObjectType(hdc) == OBJ_DC, "deleted cache DC has type %lu\n", GetObjectType(hdc));
     again = GetDC(hwnd);
     ok(again == hdc, "got %p, deleted %p\n", again, hdc);
     ReleaseDC(hwnd, again);
