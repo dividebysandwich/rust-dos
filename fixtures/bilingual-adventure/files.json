@@ -1,0 +1,16 @@
+{
+ "args": {
+  "game": {
+   "S76M.EXE": "e04943856fa52c2c77646b2d504e039f",
+   "AD.BAT": "6fcf4b9aa9836864c3a3b818db68faf9",
+   "AD76.SAM": "3ceac821da4ab709b0142eb450cd4f33",
+   "ADSTAR.SAM": "2e2089ab220b0d0d49b6fd2dcc6fdccf",
+   "ADV.ADV": "d486fb93b5c5afbe2e7436f6881324fa",
+   "ADV.AVE": "e864da09f711685b991f6ead56684b14",
+   "SPEC.ADV": "e626edf86de9da0c33d3c577a45f4304",
+   "SPEC.AVE": "d860648579411c32cfd8832664fd8807",
+   "HELP.ADV": "4bcdd52638d855e517f8bc3b8f5b7699",
+   "HELP.AVE": "74694b162f180fbe5e70766421204d77"
+  }
+ }
+}
