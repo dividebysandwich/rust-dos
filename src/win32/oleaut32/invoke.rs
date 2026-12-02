@@ -130,10 +130,14 @@ fn param_vt(
                 TKIND_ENUM => Some((VT_I4, false)),
                 TKIND_DISPATCH => Some((VT_DISPATCH, true)),
                 // An interface that derives from IDispatch, dual or not,
-                // is passed and returned as VT_DISPATCH, as Wine's
-                // userdefined_to_variantvt makes it: InstallShield 6's
-                // engine returns its objects through such interfaces,
-                // and its script asks VariantChangeType for VT_DISPATCH.
+                // is VT_DISPATCH: Windows returns it so
+                // (tests/win32/data/win11-invoke-dispatchable.c), and
+                // Wine's userdefined_to_variantvt types parameters so
+                // too. InstallShield 6's engine returns its objects
+                // through such interfaces, and its script asks
+                // VariantChangeType for VT_DISPATCH of them. A VT_UNKNOWN
+                // argument for such a parameter isn't queried for
+                // IDispatch yet, so it doesn't fit (#2803).
                 TKIND_INTERFACE if t.is_dual() || t.flags & TYPEFLAG_FDISPATCHABLE != 0 => {
                     Some((VT_DISPATCH, true))
                 }
