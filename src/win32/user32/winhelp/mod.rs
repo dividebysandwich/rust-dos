@@ -152,16 +152,22 @@ const K_ON_TOP: u32 = 9;
 const K_VERSION: u32 = 10;
 const K_REVEAL: u32 = 11;
 
-/// The viewer's own message to its window: show it, with the ShowWindow
-/// command in wParam, and bring it to the front. WinHelpA posts it, so
-/// that the window comes up once the caller is back in its message
-/// loop, as WINHLP32's does on Windows 98 SE. WINHLP32 is a program of
-/// its own, which shows the window after WinHelpA has handed it the
-/// request, so the window goes in front of the caller's even when the
-/// caller raises and activates its own right after the call, as
-/// Interstate '76's setup does. A window another thread made is shown
+/// The viewer's timer that shows its window and brings it to the front,
+/// with the ShowWindow command added to the id. WinHelpA sets it, so
+/// that the window comes up a while after the call, once the caller
+/// waits for its messages, as WINHLP32's does on Windows 98 SE.
+/// WINHLP32 is a program of its own, which has to start, or to take the
+/// request, before it shows the window, so the window goes in front of
+/// the caller's even when the caller raises and activates its own after
+/// the call. Interstate '76's setup does that once it is back from its
+/// Help button's handler, after one more pass of its message loop. A
+/// timer's message comes only when the queue has no other, and not
+/// before REVEAL_DELAY. The delay is a guess at how long WINHLP32 takes
+/// to start, not a measurement. A window another thread made is shown
 /// inside WinHelpA (`show_step`).
-const WM_REVEAL: u32 = 0x0400 + 0x100;
+const REVEAL_TIMER: u32 = 0x5248_0000;
+const REVEAL_DELAY: u32 = 100;
+const WM_TIMER: u32 = 0x0113;
 
 /// The scratch space of the task: strings, a PAINTSTRUCT, a SCROLLINFO.
 const SCRATCH: u32 = 256;
@@ -600,10 +606,15 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             0 => Next::call(address_of(cpu, "DestroyWindow"), &[t.var(1)], 1),
             _ => Next::Done(1),
         },
-        // WM_REVEAL: the window shown with `t.var(2)`, and in front.
+        // REVEAL_TIMER: the timer killed, the window shown with
+        // `t.var(2)`, and in front.
         K_REVEAL => match t.step {
-            0 => Next::call(address_of(cpu, "ShowWindow"), &[t.var(1), t.var(2)], 1),
-            1 => Next::call(address_of(cpu, "SetForegroundWindow"), &[t.var(1)], 2),
+            0 => {
+                let id = REVEAL_TIMER + t.var(2);
+                Next::call(address_of(cpu, "KillTimer"), &[t.var(1), id], 1)
+            }
+            1 => Next::call(address_of(cpu, "ShowWindow"), &[t.var(1), t.var(2)], 2),
+            2 => Next::call(address_of(cpu, "SetForegroundWindow"), &[t.var(1)], 3),
             _ => Next::Done(0),
         },
         K_FOCUS => match t.step {
@@ -663,8 +674,8 @@ fn write_str(cpu: &mut Cpu, at: u32, s: &str, max: usize) {
 }
 
 /// Open the viewer: its window, the topic window, the buttons; then
-/// show the topic. The window shows once the caller takes its messages
-/// (WM_REVEAL).
+/// show the topic. The window shows once the caller waits for its
+/// messages (REVEAL_TIMER).
 fn open_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let instance = DLL.base;
     let class = t.scratch;
@@ -738,8 +749,8 @@ fn open_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         8 => {
             let frame = viewer(cpu).map_or(0, |v| v.frame);
-            let args = [frame, WM_REVEAL, SW_SHOWNORMAL, 0];
-            Next::call(address_of(cpu, "PostMessageA"), &args, 9)
+            let args = [frame, REVEAL_TIMER + SW_SHOWNORMAL, REVEAL_DELAY, 0];
+            Next::call(address_of(cpu, "SetTimer"), &args, 9)
         }
         _ => Next::Done(1),
     }
@@ -798,8 +809,8 @@ fn menu_bar(cpu: &mut Cpu) -> u32 {
 /// viewer itself goes there, so its window is left as it is, and
 /// `t.var(2)` when the viewer has a file it didn't have, whose title its
 /// window then takes. Otherwise the window comes to the front once the
-/// caller takes its messages (WM_REVEAL), or at once if another thread
-/// made it.
+/// caller waits for its messages (REVEAL_TIMER), or at once if another
+/// thread made it.
 fn show_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let Some(v) = viewer(cpu) else {
         return Next::Done(0);
@@ -828,8 +839,8 @@ fn show_step(cpu: &mut Cpu, t: &mut Task) -> Next {
             if tid != current_tid(cpu) {
                 return Next::call(address_of(cpu, "ShowWindow"), &[frame, show], 6);
             }
-            let args = [frame, WM_REVEAL, show, 0];
-            Next::call(address_of(cpu, "PostMessageA"), &args, 3)
+            let args = [frame, REVEAL_TIMER + show, REVEAL_DELAY, 0];
+            Next::call(address_of(cpu, "SetTimer"), &args, 3)
         }
         2 => Next::call(address_of(cpu, "SetFocus"), &[topic], 5),
         3 if t.var(2) != 0 => {
@@ -1061,7 +1072,10 @@ pub fn frame_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         // Also for the empty window a loaded state leaves, which would
         // otherwise stay hidden if the state was saved before it showed.
-        WM_REVEAL => task::start(cpu, task::WINHELP, vec![K_REVEAL, hwnd, wp], 0),
+        WM_TIMER if wp == REVEAL_TIMER + SW_SHOWNORMAL || wp == REVEAL_TIMER + SW_RESTORE => {
+            let show = wp - REVEAL_TIMER;
+            task::start(cpu, task::WINHELP, vec![K_REVEAL, hwnd, show], 0)
+        }
         WM_SETFOCUS if ours => {
             let topic = viewer(cpu).map_or(0, |v| v.topic);
             task::start(cpu, task::WINHELP, vec![K_FOCUS, topic], 0)
