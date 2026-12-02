@@ -476,6 +476,16 @@ pub(super) fn module_file_name(name: &str) -> String {
     file.to_ascii_uppercase()
 }
 
+/// Whether the qualified DOS paths `a` and `b` name the same file:
+/// spelled alike, or one file on the host (a long name and its 8.3
+/// alias).
+pub(super) fn same_path(disk: &crate::disk::DiskController, a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+        || disk
+            .resolve_path(a)
+            .is_some_and(|host| disk.resolve_path(b).is_some_and(|other| other == host))
+}
+
 /// The directory of the DOS path `path`, without a final backslash. DOS
 /// and Windows take `/` for a backslash, as programs that build a path
 /// from parts may write it (Metal Marines' setup starts the game as
@@ -726,15 +736,17 @@ pub(super) fn load_module(
         return load_builtin(l, index).ok_or_else(|| out_of_memory(importer));
     }
 
-    // One loaded already, known by its file name as on Windows 95. A
-    // path elsewhere doesn't name a built-in DLL, and one to map as data
-    // names that file only.
-    let loaded = l.process.modules.iter_mut().find(|m| {
+    // One loaded already. A bare name is known by its file name, and
+    // names the module of that name loaded last. A path names that file
+    // alone: Windows 95 loads C:\B\X.DLL as a module of its own while
+    // C:\A\X.DLL is loaded (#2681), as InstallShield 7 does with the
+    // ISRT.DLL of its engine and then the one of the setup's script.
+    let disk = &l.bus.disk;
+    let loaded = l.process.modules.iter_mut().rev().find(|m| {
         let same_file = qualified
             .as_deref()
-            .is_some_and(|p| p.eq_ignore_ascii_case(&m.path));
-        let by_name = m.name.eq_ignore_ascii_case(&file)
-            && !(has_path && (datafile || m.flags & BUILTIN != 0));
+            .is_some_and(|p| same_path(disk, p, &m.path));
+        let by_name = !has_path && m.name.eq_ignore_ascii_case(&file);
         (same_file || by_name) && (datafile || m.flags & DATAFILE == 0)
     });
     if let Some(m) = loaded {

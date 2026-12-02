@@ -373,13 +373,25 @@ impl Process {
     }
 
     /// The base of the module `name`, ".DLL" added to a name without an
-    /// extension, known by its file name as on Windows 95. Modules mapped
-    /// as data aren't found.
+    /// extension, known by its file name: of two modules of that name
+    /// (loaded from two folders), the one loaded last, as on Windows 95.
+    /// Modules mapped as data aren't found.
     fn module(&self, name: &str) -> Option<u32> {
         let file = loader::module_file_name(name);
         self.modules
             .iter()
+            .rev()
             .find(|m| m.name.eq_ignore_ascii_case(&file) && m.flags & loader::DATAFILE == 0)
+            .map(|m| m.base)
+    }
+
+    /// The base of the module loaded from the qualified DOS path `path`.
+    /// Modules mapped as data aren't found.
+    fn module_at(&self, disk: &crate::disk::DiskController, path: &str) -> Option<u32> {
+        self.modules
+            .iter()
+            .rev()
+            .find(|m| m.flags & loader::DATAFILE == 0 && loader::same_path(disk, path, &m.path))
             .map(|m| m.base)
     }
 
