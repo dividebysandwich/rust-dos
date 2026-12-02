@@ -346,7 +346,7 @@ shell32/shlfileop: skipped shlfileop.c:2247
 shell32/string: string: 0 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/class: class: 4 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/dce: dce: 136 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/dcecache: dcecache: 13 tests executed (0 marked as todo, 0 failures), 0 skipped.
+user32/dcecache: dcecache: 34 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/dialog: dialog: 96 tests executed (0 marked as todo, 0 failures), 1 skipped.
 user32/dialog: skipped dialog.c:1152
 user32/input: input: 1308 tests executed (0 marked as todo, 0 failures), 5 skipped.

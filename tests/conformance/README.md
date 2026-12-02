@@ -25,9 +25,10 @@ changes listed below:
   `test_mono.bmp`, from `dlls/user32/tests/`. `dcecache.c` is
   rust-dos's own, written with Wine's framework: it checks that a DC
   of USER's cache stays a DC of the display after ReleaseDC, with its
-  attributes reset, that GetDC hands it out again, and that one still
-  out when its window goes stays a DC too, as Windows 9x's cache keeps
-  its DCs, which Interstate '76 relies on;
+  attributes reset, that GetDC hands it out again, that one still out
+  when its window goes stays a DC too, as Windows 9x's cache keeps its
+  DCs, which Interstate '76 relies on, and that DeleteDC and
+  DeleteObject leave a DC of the cache there, as on Windows 98 SE;
 - `gdi32/`: `bitmap.c`, `brush.c`, `clipping.c`, `dc.c`, `gdiobj.c`,
   `mapping.c`, `palette.c`, `pen.c` from `dlls/gdi32/tests/`;
 - `dinput/`: `device.c`, `joystick.c`, `keyboard.c`, `mouse.c` from
