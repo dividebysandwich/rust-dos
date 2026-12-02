@@ -445,21 +445,11 @@ fn start_on_c(imported: &mut Imported) -> Result<(), String> {
         .any(|l| l.starts_with("cd") || l.starts_with("chdir"));
     let mut programs: Vec<String> = Vec::new();
     if !moved {
-        programs = fs::read_dir(&root)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|e| fs::is_file(&e.path))
-            .map(|e| e.name.to_string_lossy().into_owned())
-            .filter(|n| {
-                [".exe", ".com", ".bat"]
-                    .iter()
-                    .any(|ext| n.to_ascii_lowercase().ends_with(ext))
-            })
-            .filter_map(|n| short_path(&root, &n))
-            .collect();
-        programs.sort();
-        if let [program] = programs.as_slice() {
-            imported.autoexec.push(program.clone());
+        programs = programs_in(&root);
+        // The game's program, as a package's is found: setup and install
+        // programs beside it don't count.
+        if let Some(program) = crate::archive::start_program(&programs) {
+            imported.autoexec.push(program);
             return Ok(());
         }
     }
@@ -482,6 +472,35 @@ fn start_on_c(imported: &mut Imported) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// The programs and batch files in the host folder `root`, by the DOS
+/// names the built-in DOS shows them by (`short_path`), sorted.
+fn programs_in(root: &Path) -> Vec<String> {
+    let mut entries: Vec<fs::DirEntry> = fs::read_dir(root)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|e| !e.name.to_string_lossy().starts_with('.'))
+        .collect();
+    entries.sort_by_key(|e| e.name.to_string_lossy().to_ascii_uppercase());
+    let names: Vec<String> = entries
+        .iter()
+        .map(|e| e.name.to_string_lossy().into_owned())
+        .collect();
+    let short = crate::disk::short_names(&names);
+    let mut programs: Vec<String> = entries
+        .iter()
+        .zip(short)
+        .filter(|(e, _)| fs::is_file(&e.path))
+        .map(|(_, short)| short)
+        .filter(|n| {
+            [".EXE", ".COM", ".BAT"]
+                .iter()
+                .any(|ext| n.to_ascii_uppercase().ends_with(ext))
+        })
+        .collect();
+    programs.sort();
+    programs
 }
 
 #[cfg(test)]
@@ -735,6 +754,14 @@ mod tests {
         assert_eq!(imported.drives[0].path, dir);
         assert_eq!(imported.autoexec, ["C:", "@echo off", "TOMMANOR.EXE"]);
         assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
+        // Its setup and install programs beside it don't count.
+        let dir = platform_folder(
+            "starts-one-of-setup",
+            conf,
+            &["TOMMANOR.EXE", "SETUP.EXE", "INSTALL.BAT"],
+        );
+        let imported = import(&dir, None).unwrap();
+        assert_eq!(imported.autoexec, ["C:", "@echo off", "TOMMANOR.EXE"]);
     }
 
     #[test]
