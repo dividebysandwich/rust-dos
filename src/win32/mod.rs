@@ -71,6 +71,7 @@ mod advpack;
 pub(crate) mod realmode;
 mod regedit;
 mod regsvr32;
+mod rundll32;
 pub(crate) mod registry;
 pub(crate) mod riched32;
 mod rpcrt4;
