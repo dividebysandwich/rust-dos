@@ -39,6 +39,12 @@ pub const DCX_INTERSECTRGN: u32 = 0x0080;
 pub const DCX_EXCLUDEUPDATE: u32 = 0x0100;
 pub const DCX_INTERSECTUPDATE: u32 = 0x0200;
 pub const DCX_USESTYLE: u32 = 0x0001_0000;
+/// rust-dos's own mark in a window DC's flags, which no GetDCEx flag
+/// uses: a DC of USER's cache that ReleaseDC gave back. Windows 9x keeps
+/// the DCs of its cache, so a released handle stays a DC of the display,
+/// on which Interstate '76 calls CreateCompatibleDC (#2714), and GetDC
+/// hands it out again. The flags are saved, so a state keeps the mark.
+pub const DCX_RELEASED: u32 = 0x8000_0000;
 
 /// The modes.
 pub const TRANSPARENT: u32 = 1;
@@ -419,23 +425,69 @@ pub fn free_window_dc(cpu: &mut Cpu, hdc: u32) {
     super::free(cpu, hdc);
 }
 
-/// The window `hwnd` went: the DCs of USER's for it go too, but class
-/// DCs, which other windows of its class use.
+/// The window `hwnd` went: the cache DCs still out for it go back to the
+/// cache, as ReleaseDC would put them. Class DCs stay for the other
+/// windows of the class.
 pub fn window_gone(cpu: &mut Cpu, hwnd: u32) {
     let list: Vec<u32> = gdi(cpu)
         .objects
         .iter()
         .enumerate()
         .filter_map(|(i, o)| match &o.as_ref()?.kind {
-            Kind::Dc { dc } if dc.kind == WINDOW && dc.hwnd == hwnd && !dc.own => {
+            Kind::Dc { dc }
+                if dc.kind == WINDOW
+                    && dc.hwnd == hwnd
+                    && !dc.own
+                    && dc.flags & DCX_RELEASED == 0 =>
+            {
                 Some(super::handle(i))
             }
             _ => None,
         })
         .collect();
     for hdc in list {
-        free_window_dc(cpu, hdc);
+        let region = park_window_dc(cpu, hdc);
+        if region != 0 {
+            super::delete_object_now(cpu, region);
+        }
     }
+}
+
+/// Give the cache DC `hdc` back to USER's cache: it keeps its handle and
+/// its window, and everything else goes back to what a new DC has, as
+/// Windows 9x resets a cache DC on ReleaseDC. Returns the region handle
+/// the DC owned, which the caller deletes.
+pub fn park_window_dc(cpu: &mut Cpu, hdc: u32) -> u32 {
+    release_objects(cpu, hdc);
+    with(cpu, hdc, |dc| {
+        let region = dc.extra_rgn;
+        let (hwnd, flags) = (dc.hwnd, dc.flags);
+        *dc = Dc::new(WINDOW);
+        dc.hwnd = hwnd;
+        dc.flags = flags | DCX_RELEASED;
+        region
+    })
+    .unwrap_or(0)
+}
+
+/// A DC of USER's cache that ReleaseDC gave back, for GetDC to hand out
+/// again: the one last used for `hwnd` if there is one, so a window that
+/// asks again gets the handle it released.
+pub fn parked_window_dc(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
+    let mut any = None;
+    for (i, o) in gdi(cpu).objects.iter().enumerate() {
+        let Some(Kind::Dc { dc }) = o.as_ref().map(|o| &o.kind) else {
+            continue;
+        };
+        if dc.kind != WINDOW || dc.own || dc.flags & DCX_RELEASED == 0 {
+            continue;
+        }
+        if dc.hwnd == hwnd {
+            return Some(super::handle(i));
+        }
+        any.get_or_insert(super::handle(i));
+    }
+    any
 }
 
 /// Free what a DC that goes held and DeleteObject deleted meanwhile.
