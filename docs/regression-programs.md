@@ -528,7 +528,6 @@ Doesn't reach:
 |---|---|---|---|---|
 | Sound Blaster, OPL, GUS, General MIDI (DOS) | The game suite | SB 2.0, SB Pro 2, SB16, Gravis Ultrasound, General MIDI, the PC speaker and the Disney Sound Source, with blessed sound hashes | `/api/status` `audio.peak`; a capture compared between builds; `/api/profile` zones `sb.dma`, `gus.advance`, `audio.synth` | yes |
 | | The Ultimate Doom (`ultdoom-game-*.conf`; the title on an SB16, E1M1 on a GUS) | one game on SB16 with OPL and General MIDI, GUS, SB Pro 2, SB 2.0, AdLib, PC speaker | as above | yes |
-| | Civilization 474.03 (CD) `fixtures/civilization/cd-save.plan.json`, 10000 | the game's Roland MT-32 driver (`RSOUND.CVL`) on the MPU-401, played on the Ultrasound patches with no MT-32 ROMs: 1 to 23 sounding voices at the opening's stops (a228473d) | `/api/status` `audio.midi_voices` | yes |
 | | Prehistorik 2 `title-music-start.plan.json` (#424, #1732) | SB DMA: the title music's first block at 2967.7 ms | as above | yes |
 | | Covert Action and Utopia, `--cycles 3000` (#1694, #1558, #1555) | OPL, synthesized while silent | as above | yes |
 | | Knights of Xentar `title-newgame.plan.json` | an SB16 driven as an SB Pro; voice playback gates Enter | as above | yes |
@@ -536,6 +535,7 @@ Doesn't reach:
 | | Dark Universe, the bridge | General MIDI | as above | yes |
 | | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 | Miles AIL 3.02 under DOS/4GW: SETSOUND detects the GUS and the SB16, then the game plays its MIDI music on the GUS (`ULTRA.MDI`) and its speech on the SB16 (`SB16.DIG`) | as above | yes |
 | | Elvira, `scripts\fix-1703\` (`sbtype=gb`) | the only CMS / Game Blaster scene | as above | yes |
+| | Civilization 474.03 (CD) `fixtures/civilization/cd-save.plan.json`, 10000 | the game's Roland MT-32 driver (`RSOUND.CVL`) on the MPU-401, played on the Ultrasound patches with no MT-32 ROMs: 1 to 23 sounding voices at the opening's stops (a228473d) | `/api/status` `audio.midi_voices` | yes |
 | DirectSound | Omikron's name entry, 200000 (#1225) | | an audio capture of both builds | yes |
 | | Rage Rally | | as above | yes |
 | | Deadlock II: Shrine Wars (CD), `fixtures/deadlock-2/tutorial-chat.plan.json`, 100000 (#2622) | Smacker's sound and the game's: 19 `CreateSoundBuffer` and 1,799 buffer locks in 200 s, with 256 `waveOutWrite` beside them (f4c8e5f1) | `[W32]` DSOUND and `waveOut*` calls; `audio.peak` | yes |
