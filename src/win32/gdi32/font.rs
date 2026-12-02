@@ -1972,10 +1972,11 @@ pub fn create_font(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         b[20 + i] = args[5 + i] as u8;
     }
     if args[13] != 0 {
-        let mut name = vec![0u8; 32];
-        cpu.bus.guest_read_bytes(args[13], &mut name);
-        let end = name.iter().position(|&c| c == 0).unwrap_or(31).min(31);
-        b[28..28 + end].copy_from_slice(&name[..end]);
+        // The name up to its zero, at most LF_FACESIZE - 1 characters.
+        // Windows reads no byte after the zero, which can be the last
+        // byte of the program's committed memory (#2793).
+        let name = cpu.bus.guest_read_asciiz(args[13], 31);
+        b[28..28 + name.len()].copy_from_slice(&name);
     }
     Some(add(
         cpu,
