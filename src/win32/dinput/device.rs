@@ -855,46 +855,61 @@ fn not_acquired(d: &mut Device) -> u32 {
 }
 
 /// GetDeviceState(size, data): the data format filled with the device's
-/// state.
+/// state. A call that found no relative motion to take changed nothing
+/// but the data, which it writes the same until an input comes, and an
+/// idle proof goes through it (`poll::quietly`), as through Acquire:
+/// Galapagos reads its keyboard's and its mouse's state in the loop that
+/// waits for each frame of its intro film (#2684).
 pub fn get_device_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (this, size, at) = (args[0], args[1], args[2]);
-    let r = (|| {
-        let id = ready(cpu, this)?;
-        poll::refresh(cpu);
-        let d = dev(cpu, id);
-        if !d.acquired {
-            return Err(not_acquired(d));
-        }
-        let Some(format) = d.format.clone() else {
-            return Err(DIERR_NOTACQUIRED);
-        };
-        if size != format.size {
-            return Err(DIERR_INVALIDPARAM);
-        }
-        if at == 0 || !cpu.bus.guest_probe(at, size as usize, true) {
-            return Err(E_POINTER);
-        }
-        let mut data = vec![0u8; size as usize];
-        for &pov in &format.povs {
-            data[pov as usize..pov as usize + 4].copy_from_slice(&u32::MAX.to_le_bytes());
-        }
-        let values = state_values(cpu, id);
-        for (k, &ofs) in format.offsets.iter().enumerate() {
-            if ofs == NONE {
-                continue;
-            }
-            let (value, wide) = values[k];
-            let ofs = ofs as usize;
-            if wide {
-                data[ofs..ofs + 4].copy_from_slice(&value.to_le_bytes());
-            } else {
-                data[ofs] = value as u8;
-            }
-        }
-        cpu.bus.guest_write_bytes(at, &data);
-        Ok(DI_OK)
-    })();
+    let r = poll::quietly(cpu, |cpu| {
+        let r = device_state(cpu, args);
+        (r.map(|_| DI_OK), r == Ok(true))
+    });
     result(r)
+}
+
+/// GetDeviceState's work: whether reading the state left the device's
+/// motion as it was, as when a relative mouse's or joystick's axes had
+/// none to take.
+fn device_state(cpu: &mut Cpu, args: &[u32]) -> Result<bool, u32> {
+    let (this, size, at) = (args[0], args[1], args[2]);
+    let id = ready(cpu, this)?;
+    poll::refresh(cpu);
+    let d = dev(cpu, id);
+    if !d.acquired {
+        return Err(not_acquired(d));
+    }
+    let Some(format) = d.format.clone() else {
+        return Err(DIERR_NOTACQUIRED);
+    };
+    if size != format.size {
+        return Err(DIERR_INVALIDPARAM);
+    }
+    if at == 0 || !cpu.bus.guest_probe(at, size as usize, true) {
+        return Err(E_POINTER);
+    }
+    let mut data = vec![0u8; size as usize];
+    for &pov in &format.povs {
+        data[pov as usize..pov as usize + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    }
+    let motion = |d: &mut Device| (d.moved, d.axes.iter().map(|a| a.base).collect::<Vec<_>>());
+    let before = motion(dev(cpu, id));
+    let values = state_values(cpu, id);
+    let kept = motion(dev(cpu, id)) == before;
+    for (k, &ofs) in format.offsets.iter().enumerate() {
+        if ofs == NONE {
+            continue;
+        }
+        let (value, wide) = values[k];
+        let ofs = ofs as usize;
+        if wide {
+            data[ofs..ofs + 4].copy_from_slice(&value.to_le_bytes());
+        } else {
+            data[ofs] = value as u8;
+        }
+    }
+    cpu.bus.guest_write_bytes(at, &data);
+    Ok(kept)
 }
 
 /// The value of each object of the device `id` as GetDeviceState gives
