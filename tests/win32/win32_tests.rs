@@ -23422,6 +23422,42 @@ fn tapi_has_no_line_device() {
     assert_eq!(tapi("tapi_caps", "lineGetTranslateCaps", &caps, false), 0x0E);
 }
 
+/// What Netbios gives for an NCB at byte `at` of the program's data
+/// whose command is `command`: its result, when the NCB's ncb_retcode
+/// and ncb_cmd_cplt hold the same, else FFh.
+fn netbios(test: &str, at: u32, command: u8) -> u8 {
+    let mut ncb = [0xCC; 128];
+    ncb[at as usize] = command;
+    let exe = program(BASE, false, &[("NETAPI32.DLL", &["Netbios"])], &ncb, |a, l| {
+        let mut differs = a.create_label();
+        a.push(l.at(at) as i32)?;
+        a.call(l.import(0))?;
+        a.movzx(eax, al)?;
+        a.cmp(al, byte_ptr(l.at(at + 0x01)))?;
+        a.jne(differs)?;
+        a.cmp(al, byte_ptr(l.at(at + 0x31)))?;
+        a.jne(differs)?;
+        a.ret()?;
+        a.set_label(&mut differs)?;
+        a.mov(eax, 0xFFu32)?;
+        a.ret()
+    });
+    run(test, exe).0
+}
+
+/// Windows 98 SE's Netbios, in NETBIOS.DLL, can't open the NetBIOS VxD
+/// on a machine with no network installed, so every command ends at once
+/// with NRC_OPENERR (3Fh), in the NCB and as the result: NCBENUM (37h)
+/// and NCBENUM with ASYNCH (B7h) alike. An NCB whose address isn't a
+/// multiple of 4 gets NRC_BADDR (07h). Enemy Nations' network library
+/// imports it.
+#[test]
+fn netbios_finds_no_network() {
+    assert_eq!(netbios("netbios_enum", 0, 0x37), 0x3F);
+    assert_eq!(netbios("netbios_async", 0, 0xB7), 0x3F);
+    assert_eq!(netbios("netbios_unaligned", 1, 0x37), 0x07);
+}
+
 /// IMM32 is Windows 98's outside East Asia, with no input method: no
 /// context, IMM_ERROR_GENERAL for a composition string and VK_PROCESSKEY
 /// for a virtual key, as its stub code returns.
