@@ -236,10 +236,10 @@ pub fn id(dll: usize, api: usize) -> u16 {
 }
 
 /// Whether the function of the id `id`, of a built-in DLL (16-bit modules
-/// have ids of their own), only reads the emulated clock in milliseconds:
-/// GetTickCount, timeGetTime, or the system's time (GetSystemTime,
-/// GetLocalTime, GetSystemTimeAsFileTime), which programs call in a loop
-/// to wait (`idle::clock_read`).
+/// have ids of their own), only reads the emulated clock: GetTickCount or
+/// timeGetTime in milliseconds, or the system's time (GetSystemTime,
+/// GetLocalTime, GetSystemTimeAsFileTime) at the BIOS timer's ticks,
+/// which programs call in a loop to wait (`idle::clock_read`).
 pub fn reads_clock(id: u16) -> bool {
     static IDS: std::sync::OnceLock<[Option<u16>; 5]> = std::sync::OnceLock::new();
     let find = |dll: &str, name: &str| {

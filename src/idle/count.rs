@@ -1793,7 +1793,7 @@ pub(super) fn after_service(cpu: &mut Cpu) {
     // `idle::clock_read` takes this after GetTickCount and timeGetTime
     // alone: a read of the performance counter would leave it for the
     // next of them.
-    o.clock_modelled |= in_eax;
+    o.clock_held |= in_eax;
     let Phase::Count { pass, .. } = &mut o.phase else {
         return;
     };

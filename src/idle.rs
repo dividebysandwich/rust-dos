@@ -474,10 +474,12 @@ pub struct Observe {
     /// The function running was Win16Return, which loaded the 16-bit
     /// context with DX:AX the value in EAX if true (`resumed16`).
     resumed16: Option<bool>,
-    /// The last service's read of the clock is one the pass `Phase::Count`
-    /// records follows (`count::after_service`), which `clock_read`
-    /// doesn't hold the proof to.
-    clock_modelled: bool,
+    /// The last service's read of the clock says itself how long what it
+    /// read holds, so `clock_read` doesn't hold the proof to the next
+    /// millisecond: the pass `Phase::Count` records follows it
+    /// (`count::after_service`), or it read the system's time, which
+    /// holds to the BIOS timer's next tick (`clock_held`).
+    clock_held: bool,
     /// Built-in functions a service calls from Rust that run (`nested`).
     nesting: u8,
     /// Since the base: the first instruction count at which what the
@@ -559,7 +561,7 @@ impl Default for Observe {
             service_returned: false,
             service_clock: None,
             resumed16: None,
-            clock_modelled: false,
+            clock_held: false,
             nesting: 0,
             holds_until: None,
             found_at: None,
@@ -855,7 +857,7 @@ impl Observe {
         self.latch_at = None;
         self.pit_read = false;
         self.clock_read = None;
-        self.clock_modelled = false;
+        self.clock_held = false;
         self.writes.clear();
         self.found = None;
         self.shaped = false;
@@ -1141,6 +1143,7 @@ pub fn before_service(cpu: &mut Cpu) {
     cpu.bus.observe.pure = false;
     cpu.bus.observe.wait_over = false;
     cpu.bus.observe.arguments = false;
+    cpu.bus.observe.clock_held = false;
     if matches!(cpu.bus.observe.phase, Phase::Count { .. }) {
         let ss = cpu.seg_cache(crate::cpu::Seg::SS);
         let flat = ss.attr & crate::cpu::ATTR_DB != 0;
@@ -1506,17 +1509,30 @@ pub fn message_peeked(cpu: &mut Cpu, cs: u16, eip: u32) {
     poll_at(cpu, head, true);
 }
 
+/// The service running read the system's time, which holds to the BIOS
+/// timer's next tick, the `until` it gave `pure_call`
+/// (`kernel32::time::now`): `clock_read` doesn't hold the proof to the
+/// next millisecond for it. A read from Rust inside another service
+/// (`nested`) isn't the call `clock_read` follows.
+pub fn clock_held(cpu: &mut Cpu) {
+    let o = &mut cpu.bus.observe;
+    if o.on && o.nesting == 0 {
+        o.clock_held = true;
+    }
+}
+
 /// The built-in Windows's clock was read, at the service trap at `cs:eip`.
-/// What it returns moves on once a millisecond, so a proof's passes hold
-/// up to the next one (`finish`), and the loop is proven again from there,
-/// as a game's frame limiter that reads it in every pass goes on. Reads
-/// further apart than a head stays armed are no such loop, and arm nothing:
-/// a program that reads the clock now and then doesn't go through the
-/// interpreter for it.
+/// What GetTickCount and timeGetTime return moves on once a millisecond,
+/// so a proof's passes hold up to the next one (`finish`), and the loop is
+/// proven again from there, as a game's frame limiter that reads it in
+/// every pass goes on. The system's time holds to the BIOS timer's next
+/// tick (`clock_held`). Reads further apart than a head stays armed are no
+/// such loop, and arm nothing: a program that reads the clock now and then
+/// doesn't go through the interpreter for it.
 pub fn clock_read(cpu: &mut Cpu, cs: u16, eip: u32) {
     let head = Head { cs, eip, pe: cpu.pe() };
     let o = &mut cpu.bus.observe;
-    if o.on && !std::mem::take(&mut o.clock_modelled) {
+    if o.on && !std::mem::take(&mut o.clock_held) {
         let ms = cpu.bus.clock.now_micros() / 1000;
         o.clock_read.get_or_insert(ms);
     }

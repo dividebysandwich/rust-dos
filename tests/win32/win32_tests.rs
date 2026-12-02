@@ -1098,9 +1098,9 @@ fn a_program_reads_its_static_tls() {
 /// A wait on the system's time, as Magic & Mayhem's between two lives:
 /// GetSystemTimeAsFileTime until 20 ms have gone. The time moves on with
 /// emulated time, at the BIOS timer's ticks, though the host's clock
-/// stands still, so the wait ends at the first tick; one machine skips
-/// the passes and the other runs them all, and they come out the same
-/// after every batch.
+/// stands still, so the wait ends at a tick; one machine skips the
+/// passes up to each tick and the other runs them all, and they come
+/// out the same after every batch.
 #[test]
 fn a_wait_on_the_system_time_moves_with_the_machine_and_is_skipped() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetSystemTimeAsFileTime"])];
@@ -1169,11 +1169,17 @@ fn the_system_time_steps_at_the_bios_timer_ticks() {
         a.mov(eax, dword_ptr(l.at(16)))?;
         a.cmp(eax, dword_ptr(l.at(8)))?;
         a.je(second)?;
-        // The second step, in 10 ms, as the exit code.
+        // The second step, in 10 ms, as the exit code, or 0 for a step
+        // that isn't whole hundredths of a second.
+        let mut whole = a.create_label();
         a.sub(eax, dword_ptr(l.at(8)))?;
         a.xor(edx, edx)?;
         a.mov(ecx, 100_000)?;
         a.div(ecx)?;
+        a.test(edx, edx)?;
+        a.jz(whole)?;
+        a.xor(eax, eax)?;
+        a.set_label(&mut whole)?;
         a.ret()
     });
     rust_dos::hosttime::fix(
@@ -1182,7 +1188,7 @@ fn the_system_time_steps_at_the_bios_timer_ticks() {
             .and_hms_opt(14, 3, 5),
     );
     let (code, _) = run("system_time_steps", image);
-    assert!(code == 5 || code == 6, "a step of 50 or 60 ms: {code}0 ms");
+    assert!(code == 5 || code == 6, "a step of 50 or 60 ms in whole hundredths: {code}0 ms");
 }
 
 /// SetSystemTime sets the system's time also when the machine's clock

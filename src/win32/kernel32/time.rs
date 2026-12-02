@@ -31,12 +31,14 @@ pub struct Anchor {
 /// does: GetSystemTime, GetLocalTime and GetSystemTimeAsFileTime step by
 /// 50 or 60 ms there, with or without timeBeginPeriod, while timeGetTime
 /// steps by 1 ms (`tests/win32/data/win98-time-steps.c`). Here the time
-/// is that of the last tick, cut to whole hundredths. Taking the ticks
-/// from emulated time alone makes the time a function of it in a
-/// deterministic run, where the machine's clock is set at each one: a
-/// loaded state reads what the run that saved it would have read. The
-/// start is taken again when DOS or SetSystemTime sets the clock
-/// (`Cmos::set_now`) and after a state is loaded.
+/// is the machine's clock at the last tick, cut to whole hundredths, and
+/// the clock at the start until a tick comes after it. In a
+/// deterministic run, where the machine's clock is set at each emulated
+/// millisecond, the clock at a tick is a function of emulated time, so
+/// from the first tick after the start a loaded state reads what the run
+/// that saved it would have read. The start is taken again when DOS or
+/// SetSystemTime sets the clock (`Cmos::set_now`) and after a state is
+/// loaded.
 pub(crate) fn now(cpu: &mut Cpu) -> NaiveDateTime {
     let micros = cpu.bus.clock.now_micros();
     let ms = micros / 1000;
@@ -55,8 +57,12 @@ pub(crate) fn now(cpu: &mut Cpu) -> NaiveDateTime {
         // The time reads the same until the next tick.
         let next = cpu.bus.clock.icount_at_micros(tick_micros(tick + 1));
         crate::idle::pure_call(cpu, Some(next));
+        crate::idle::clock_held(cpu);
     }
-    let since = tick_micros(tick).saturating_sub(tick_micros(bios_ticks(anchor.ms * 1000)));
+    // The anchor's time is the clock's at its whole millisecond, as a
+    // deterministic run sets it: the clock at the tick is that plus the
+    // time from there to the tick, once the tick comes after it.
+    let since = tick_micros(tick).saturating_sub(anchor.ms * 1000);
     let at = anchor.at + TimeDelta::microseconds(since as i64);
     // Whole hundredths of a second.
     let cut = at.and_utc().timestamp_subsec_micros() % 10_000;
