@@ -416,6 +416,61 @@ fn raw_console_output_keeps_tabs() {
     assert_eq!(cpu.bus.console_cursor().0, 9);
 }
 
+/// DOS's console writes through the video BIOS's teletype, so in a
+/// graphics mode its output is the font's pixels at the BIOS's cursor, and
+/// in a 40-column mode it takes 40 cells a row. Bilingual Adventure writes
+/// its title with AH=40h in the CGA's 640x200 mode (#2790).
+#[test]
+fn console_output_goes_through_the_bios_outside_80_column_text() {
+    let root_path = PathBuf::from("target/test_int21_console_graphics");
+    let _ = fs::remove_dir_all(&root_path);
+    fs::create_dir_all(&root_path).unwrap();
+    let mut cpu = Cpu::new(root_path);
+    cpu.load_shell();
+    let int10 = |cpu: &mut Cpu, ax: u16, bx: u16, cx: u16, dx: u16| {
+        cpu.set_reg16(Register::AX, ax);
+        cpu.set_reg16(Register::BX, bx);
+        cpu.set_reg16(Register::CX, cx);
+        cpu.set_reg16(Register::DX, dx);
+        rust_dos::interrupts::int10::handle(cpu);
+    };
+    let write = |cpu: &mut Cpu, text: &[u8]| {
+        cpu.set_ds(0x2000);
+        for (i, &b) in text.iter().enumerate() {
+            cpu.bus.write_8(0x20000 + i, b);
+        }
+        cpu.set_reg8(Register::AH, 0x40);
+        cpu.set_reg16(Register::BX, 1);
+        cpu.set_reg16(Register::CX, text.len() as u16);
+        cpu.set_reg16(Register::DX, 0);
+        rust_dos::interrupts::int21::handle(cpu);
+    };
+
+    // Mode 6, the cursor at row 7, column 44, as the game puts it.
+    int10(&mut cpu, 0x0006, 0, 0, 0);
+    int10(&mut cpu, 0x0200, 0, 0, 0x072C);
+    write(&mut cpu, b"A");
+    let pixel = |cpu: &mut Cpu, x: u16, y: u16| {
+        int10(cpu, 0x0D00, 0, x, y);
+        cpu.get_reg8(Register::AL)
+    };
+    // The top row of 'A' is 00110000: pixels 2 and 3 of the cell.
+    let (x, y) = (44 * 8, 7 * 8);
+    assert_eq!((pixel(&mut cpu, x + 2, y), pixel(&mut cpu, x + 3, y)), (1, 1));
+    assert_eq!(pixel(&mut cpu, x + 1, y), 0);
+    // Not a character and attribute pair where the 80-column cell would
+    // be, which is scanline 30 of the picture.
+    assert_eq!(cpu.bus.read_8(0xB8000 + (7 * 80 + 44) * 2), 0);
+    assert_eq!((cpu.bus.read_8(0x0450), cpu.bus.read_8(0x0451)), (45, 7));
+
+    // Mode 1, 40 columns: row 1 starts 40 cells in.
+    int10(&mut cpu, 0x0001, 0, 0, 0);
+    int10(&mut cpu, 0x0200, 0, 0, 0x0100);
+    write(&mut cpu, b"B");
+    assert_eq!(cpu.bus.read_8(0xB8000 + 40 * 2), b'B');
+    assert_eq!((cpu.bus.read_8(0x0450), cpu.bus.read_8(0x0451)), (1, 1));
+}
+
 /// MS-DOS 7 fails IOCTL subfunctions past 11h with error 1. Windows 98
 /// Setup's network detection takes a successful 44E0h for Sun PC-NFS and
 /// then asks for a PC-NFS network client (#318).
