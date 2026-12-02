@@ -37,7 +37,7 @@
 //! processes. The 16-bit system modules are mended the same way through
 //! their entry tables (`win16::builtin::mend_order`).
 
-use super::{Process, TRAP, loader, stubs};
+use super::{Process, TRAP, TRAP_LEN, loader, stubs};
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 use crate::savestate::{Result, StateError};
@@ -172,7 +172,7 @@ pub(crate) struct Image<'a> {
     pub stub: &'a dyn Fn(usize) -> Option<[u8; 8]>,
     /// The id of a place in the table now, which the stub there traps
     /// with.
-    pub id: &'a dyn Fn(usize) -> u16,
+    pub id: &'a dyn Fn(usize) -> u32,
     /// Whether the function at a place in the table now is code its stub
     /// jumps to (`stubs::Conv::Code`).
     pub code: &'a dyn Fn(usize) -> bool,
@@ -231,7 +231,7 @@ fn fits(image: &Image, order: &[usize]) -> bool {
 fn is_stub_of(image: &Image, p: usize, api: usize) -> bool {
     match (image.stub)(p) {
         Some(b) if b[0] == 0xFE && b[1] == TRAP => {
-            let id = u16::from_le_bytes([b[2], b[3]]);
+            let id = super::trap_id([b[2], b[3], b[4]]);
             id == (image.id)(p) || id == (image.id)(api)
         }
         Some(b) if b[0] == 0xE9 => (image.code)(api),
@@ -243,9 +243,8 @@ fn is_stub_of(image: &Image, p: usize, api: usize) -> bool {
 /// whose id is `then`, of a function whose id is `now`: a trap with the
 /// place's id that isn't the function's, as the build that made the image
 /// wrote it. One `mend` rewrote already traps with `now`.
-pub(crate) fn rewrites(bytes: &[u8], then: u16, now: u16) -> bool {
-    let then = then.to_le_bytes();
-    then != now.to_le_bytes() && bytes[..4] == [0xFE, TRAP, then[0], then[1]]
+pub(crate) fn rewrites(bytes: &[u8], then: u32, now: u32) -> bool {
+    then != now && bytes.get(..TRAP_LEN as usize) == Some(&super::trap(then)[..])
 }
 
 /// A process's image of a built-in DLL made from an older table, which
@@ -493,12 +492,11 @@ fn mend_image(bus: &mut Bus, process: &Process, d: usize, order: &[usize]) -> Ve
     let mut found = vec![None; dll.apis.len()];
     for (p, &api) in order.iter().enumerate() {
         let at = stubs::stub_address(d, p);
-        if let Some(bytes) = loader::peek(bus, &process.memory, at, 4)
+        if let Some(bytes) = loader::peek(bus, &process.memory, at, TRAP_LEN as usize)
             && rewrites(&bytes, stubs::id(d, p), stubs::id(d, api))
         {
-            process
-                .memory
-                .write(bus, at + 2, &stubs::id(d, api).to_le_bytes());
+            let trap = super::trap(stubs::id(d, api));
+            process.memory.write(bus, at + 2, &trap[2..]);
         }
         found[api] = Some(at);
     }

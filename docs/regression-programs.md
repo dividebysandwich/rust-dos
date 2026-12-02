@@ -203,6 +203,9 @@ plan yet: record one before using them.
 | Win32's per-call path (`stubs::call`: arguments, trace, mapping sweep) | Oni `fixtures/oni/training.plan.json`, 200000 (#2666) | 238,102,311 calls with a file mapping open by 300 s, about 1.09 million a second in the level | `/api/stats` `win32_calls` (`with_mappings`, `mapping_sweeps`, `traced`, `caller_reads`) | yes |
 | | Myth III 1.3.1 `yursgrad-battle-450k` (#2666) | 1,008,905 traced calls in the fight (245 to 275 s), no file mappings | as above | yes |
 | | GLQuake `timedemo`, 100000; Rage Rally `goldstone-race`, 150000 (#2666) | 35.9 and 3.3 million traced calls, no file mappings | as above | yes |
+| | Alien Earth `fixtures/alien-earth/films.plan.json`, 112500 (#2730) | 599,631,113 calls by 115 s, all but 773 with 19 file mappings open, in its films' loop | as above | yes |
+| USER32's asynchronous input reads (GetAsyncKeyState, GetCursorPos) | Alien Earth `fixtures/alien-earth/films.plan.json` and `keys.plan.json`, 112500 (#2730) | 492,901,272 reads by 115 s in its films, 37 GetAsyncKeyState calls a pass; `keys` presses Escape in three films and clicks New. The plans name only `calls` and `with_mappings`, so read the rest from both runs' saved answers | `/api/stats` `win32_calls` (`device_reads`, `device_polls`) | yes |
+| | Shadow of the Horned Rat `fixtures/warhammer-shadow-of-the-horned-rat/intro.plan.json`, 100000 (#2730) | GetAsyncKeyState(VK_LBUTTON) and (VK_RETURN) about 5,300 times a second each in its film: 196,891 reads by 20 s | as above | yes |
 
 Doesn't reach:
 
@@ -444,6 +447,8 @@ Doesn't reach:
 | Hooks on a program's own thread | Where in the U.S.A. is Carmen Sandiego?, the disc's menu, `fixtures/where-in-the-usa-is-carmen-sandiego/setup-menu.plan.json`, 100000 (#2442) | two hooks with module 0; sets no hook on another process's thread | `[W32]` `SetWindowsHookExA` (2) and `CallNextHookEx` (4) | yes |
 | `FreeLibrary` | Magic and Mayhem, the disc's menu, `fixtures/magic-and-mayhem/menu.plan.json`, 100000 (#2442) | frees three DLL files and the built-in COMCTL32; frees no hook's DLL | `[W32]` `FreeLibrary` calls (6, and a line for 2 more) | yes |
 | Matching a loaded DLL to a name or a path | Magic and Mayhem, the disc's menu, `fixtures/magic-and-mayhem/menu.plan.json`, 100000 (#2691) | InstallShield 5's engine loads DLLs by full path, and the menu loads and frees COMCTL32 by name; loads no two DLLs of one name | `[W32]` `LoadLibraryA`, `GetModuleHandleA` and `FreeLibrary` calls and results | yes |
+| | Star Trek Deep Space Nine: The Fallen, `DS9.EXE` to the intro, `svga_toadforce`, 512 MB (#2755); Rune Gold 1.07, `RUNE.EXE` to the title (#2755); no plan yet | Unreal's `Core.dll` binds its packages by a full path without `.DLL` (`...\SYSTEM\Window`) while the program's imports have loaded them | `[W32]` `LoadLibraryA` from `Core.dll`, and no second `_initterm` of the DLL it names | yes |
+| | Devastation's CD setup (InstallShield 7), its licence page (#2691) | the engine loads two files named `ISRT.DLL` by their full paths | the licence text, readable | yes |
 | KERNEL32 critical sections | Biosys (#1343) | 27 critical sections | `[W32]` critical section calls | yes |
 | KERNEL32 global atoms | Where in the U.S.A. is Carmen Sandiego? 3.5.3, Windows 95 version, `PROG\CSUSA.EXE` from the prompt with the CD, 100000 (#2591) | GlobalFindAtomA, GlobalAddAtomA and GlobalDeleteAtom as it starts | `[W32]` the three calls | yes |
 | Static etched frames | Galapagos `fixtures/galapagos/menu-open.plan.json`, the launcher; Glover's `config.exe`, `fixtures/glover/config.plan.json`, the Controller page; 150000 and 100000 (#2683) | controls before an etched frame, inside it | the controls' pixels | yes |

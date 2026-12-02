@@ -335,7 +335,7 @@ pub(super) fn wait_for_keys(cpu: &mut Cpu) {
 pub(super) fn retry_at(cpu: &mut Cpu, deadline: Option<u64>) {
     cpu.hle_retry = false;
     cpu.idle = false;
-    cpu.set_eip(cpu.eip().wrapping_sub(4));
+    cpu.set_eip(cpu.eip().wrapping_sub(crate::win32::TRAP_LEN));
     thread::block(
         cpu,
         Wait {

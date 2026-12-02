@@ -710,7 +710,7 @@ fn wait_event(cpu: &mut Cpu, id: u32, timeout: u32) -> Option<u32> {
         return Some(E_ABORT);
     }
     let event = g.event.1;
-    cpu.set_eip(cpu.eip().wrapping_sub(4));
+    cpu.set_eip(cpu.eip().wrapping_sub(crate::win32::TRAP_LEN));
     thread::block(
         cpu,
         Wait {

@@ -7004,6 +7004,75 @@ fn a_mapping_is_swept_after_a_call_only_when_something_went() {
     assert_eq!(counts.mapping_sweeps, 1, "{counts:?}");
 }
 
+/// An object of another kind that goes while a file mapping exists (an
+/// event, made and closed in a loop) can't let the mapping go, so the
+/// calls after it don't look for mappings to let go: the only sweep
+/// after a call is still the one after the close of the mapping's
+/// handle.
+#[test]
+fn an_event_that_goes_does_not_sweep_the_mappings() {
+    const GENERIC_READ: i32 = 0x8000_0000u32 as i32;
+    const OPEN_EXISTING: i32 = 3;
+    const PAGE_READONLY: i32 = 2;
+    const FILE_MAP_READ: i32 = 4;
+    const EVENTS: u64 = 20;
+    let names: &[&str] = &[
+        "CreateFileA",
+        "CreateFileMappingA",
+        "MapViewOfFile",
+        "UnmapViewOfFile",
+        "CloseHandle",
+        "CreateEventA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"RO.DAT ".to_vec();
+    data.resize(0x10, 0);
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        a.xor(ebx, ebx)?;
+        push_args(a, &[l.at(0) as i32, GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0])?;
+        a.call(f("CreateFileA"))?;
+        a.mov(edi, eax)?;
+        push_args(a, &[0, PAGE_READONLY, 0, 0, 0])?;
+        a.push(edi)?;
+        a.call(f("CreateFileMappingA"))?;
+        a.mov(ebp, eax)?;
+        push_args(a, &[FILE_MAP_READ, 0, 0, 0])?;
+        a.push(ebp)?;
+        a.call(f("MapViewOfFile"))?;
+        a.mov(esi, eax)?;
+        for _ in 0..EVENTS {
+            push_args(a, &[0, 0, 0, 0])?;
+            a.call(f("CreateEventA"))?;
+            a.push(eax)?;
+            a.call(f("CloseHandle"))?;
+        }
+        a.push(ebp)?;
+        a.call(f("CloseHandle"))?;
+        // The view still reads the file.
+        a.cmp(byte_ptr(esi + 0x1000), 2)?;
+        bit_if_equal(a, 0)?;
+        a.push(esi)?;
+        a.call(f("UnmapViewOfFile"))?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 1)?;
+        a.push(edi)?;
+        a.call(f("CloseHandle"))?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let file: Vec<u8> = (1..=2u8).flat_map(|b| [b; 0x1000]).collect();
+    let files = [("T.EXE", exe), ("RO.DAT", file)];
+    let (cpu, _) = run_files_machine("mapping_events_go", &files, 16);
+    let code = cpu.errorlevel;
+    assert_eq!(code, 3, "the checks that failed: {:02b} {}", !code & 3, printed(&cpu));
+    let counts = cpu.bus.win32.call_counts;
+    // CreateFileMappingA, MapViewOfFile, the events' calls and the
+    // mapping's CloseHandle.
+    assert_eq!(counts.with_mappings, 2 * EVENTS + 3, "{counts:?}");
+    assert_eq!(counts.mapping_sweeps, 1, "{counts:?}");
+}
+
 /// The data file of the mapping tests that write every page: `pages`
 /// pages, each starting with its number.
 fn numbered_pages(pages: u32) -> Vec<u8> {
@@ -8267,6 +8336,61 @@ fn win32_calls_name_files_by_long_names_on_a_disk_image() {
             named("SLOTON~1.SAV", Some("Slot one.sav")),
         ]
     );
+}
+
+/// Whether `folder` is a folder when a program starts on the built-in
+/// Windows, with the variables `env` set at the DOS prompt: the program
+/// asks GetFileAttributesA before anything else, and ends with 1 for a
+/// folder.
+fn folder_at_start(test: &str, env: &[(&str, &str)], folder: &str) -> u8 {
+    let mut data = folder.as_bytes().to_vec();
+    data.resize(0x40, 0);
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetFileAttributesA"])];
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, -1)?;
+        a.setne(cl)?;
+        // FILE_ATTRIBUTE_DIRECTORY.
+        a.shr(eax, 4)?;
+        a.and(al, cl)?;
+        a.and(eax, 1)?;
+        a.ret()
+    });
+    let mut cpu = Cpu::new(scratch(test, &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    for (name, value) in env {
+        assert!(cpu.set_env(name, value));
+    }
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "the program didn't end");
+    cpu.errorlevel
+}
+
+/// Windows 98 SE has C:\WINDOWS\TEMP from its install on, and TEMP and
+/// TMP name it, so a program that writes there with the folder's name
+/// from TEMP, without GetTempPathA, finds it: the InstallShield
+/// extractor of the Indeo setup on Enemy Nations' CD does (#2761), and
+/// Microsoft's C library's _tempnam takes TMP's. The built-in Windows
+/// makes the folders TEMP and TMP name, and C:\WINDOWS\TEMP, when its
+/// session starts.
+#[test]
+fn the_temporary_folder_is_there_when_windows_starts() {
+    let windows = r"C:\WINDOWS\TEMP";
+    assert_eq!(folder_at_start("temp_at_start", &[], windows), 1);
+    let temp = [("TEMP", r"C:\GAMETMP\ONE")];
+    assert_eq!(folder_at_start("temp_env_at_start", &temp, r"C:\GAMETMP\ONE"), 1);
+    let tmp = [("TMP", r"C:\TMPDIR")];
+    assert_eq!(folder_at_start("tmp_env_at_start", &tmp, r"C:\TMPDIR"), 1);
+    // Both set to different folders: each is made, and so is Windows'.
+    let both = [("TEMP", r"C:\GAMETMP"), ("TMP", r"C:\TMPDIR")];
+    assert_eq!(folder_at_start("both_tmp_at_start", &both, r"C:\TMPDIR"), 1);
+    assert_eq!(folder_at_start("both_windows_at_start", &both, windows), 1);
+    // TEMP set to blanks names no folder: TMP's is made.
+    let blank = [("TEMP", " "), ("TMP", r"C:\TMPDIR")];
+    assert_eq!(folder_at_start("blank_temp_at_start", &blank, r"C:\TMPDIR"), 1);
 }
 
 /// A file opened by its long name and by its 8.3 alias is one file, as
@@ -25235,12 +25359,12 @@ fn without_create_scalable_font_resource(cpu: &mut Cpu, iat: &[u32]) {
     }
     let n = stubs.len() as u32;
     let end = STUBS_RVA + 8 * n;
-    let dll = u16::from_le_bytes([stubs[0][2], stubs[0][3]]) >> 10;
+    let dll = u32::from_le_bytes([stubs[0][2], stubs[0][3], stubs[0][4], 0]) >> 12;
     for slot in 0..n {
         let mut stub = [0u8; 8];
         if slot + 1 < n {
             stub = stubs[(if slot < k { slot } else { slot + 1 }) as usize];
-            stub[2..4].copy_from_slice(&(dll << 10 | slot as u16).to_le_bytes());
+            stub[2..5].copy_from_slice(&(dll << 12 | slot).to_le_bytes()[..3]);
         }
         poke(cpu, GDI32_BASE + STUBS_RVA + 8 * slot, &stub);
     }
@@ -25520,8 +25644,8 @@ fn make_older(cpu: &mut Cpu, dll: &str, base: u32, lacking: &[&str], len: usize,
         stub.copy_from_slice(&now[8 * api..8 * api + 8]);
         match stub[0] {
             0xFE => {
-                let id = u16::from_le_bytes([stub[2], stub[3]]) & !0x3FF | q as u16;
-                stub[2..4].copy_from_slice(&id.to_le_bytes());
+                let id = u32::from_le_bytes([stub[2], stub[3], stub[4], 0]) & !0xFFF | q as u32;
+                stub[2..5].copy_from_slice(&id.to_le_bytes()[..3]);
             }
             0xE9 => {
                 let rel = i32::from_le_bytes(stub[1..5].try_into().unwrap());
@@ -26248,7 +26372,7 @@ fn kernel16(cpu: &Cpu) -> (usize, u16, u32) {
 /// A stub for an import nothing has, with the trap id `id`.
 fn missing_stub16(id: u32) -> [u8; 8] {
     let [lo, hi] = (id as u16).to_le_bytes();
-    [0xFE, 0x3E, lo, hi, 0xCB, 0x90, 0x90, 0x90]
+    [0xFE, 0x3E, lo, hi, 0x00, 0xCB, 0x90, 0x90]
 }
 
 /// Turn the running Win16 process's KERNEL into what a build from before

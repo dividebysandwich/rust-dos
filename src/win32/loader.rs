@@ -372,19 +372,44 @@ pub fn dos_command_line(cpu: &mut Cpu, path: &str) -> String {
 /// A stub for `function` of the built-in DLL `dll`, which it doesn't have
 /// yet: calling it ends the program, saying what it needed, or fails the
 /// call when guest code calls it (`super::missing`), the stub popping the
-/// `arg_bytes` of a stdcall function. Returns the stub's address.
+/// `arg_bytes` of a stdcall function. Returns the stub's address. Err
+/// when the process has all the stubs its ids have room for
+/// (`MAX_MISSING`), saying so, or there is no memory for the stub.
 fn missing_stub(
     bus: &mut Bus,
     memory: &mut Memory,
     process: &mut Process,
+    importer: &str,
+    dll: &str,
+    function: &str,
+    arg_bytes: u16,
+) -> Result<u32, LoadError> {
+    let index = process.missing.len() as u32;
+    if index >= MAX_MISSING {
+        return Err(LoadError {
+            code: ERROR_PROC_NOT_FOUND,
+            message: format!(
+                "{} needs {}.{}, which the built-in Windows doesn't have, and the \
+                 process has used all its {} stubs of such functions.",
+                importer, dll, function, MAX_MISSING
+            ),
+        });
+    }
+    missing_stub_at(bus, memory, process, index, dll, function, arg_bytes)
+        .ok_or_else(|| out_of_memory(importer))
+}
+
+/// `missing_stub`'s stub at its place `index` among the process's, which
+/// has room for it.
+fn missing_stub_at(
+    bus: &mut Bus,
+    memory: &mut Memory,
+    process: &mut Process,
+    index: u32,
     dll: &str,
     function: &str,
     arg_bytes: u16,
 ) -> Option<u32> {
-    let index = process.missing.len() as u32;
-    if index >= MAX_MISSING {
-        return None;
-    }
     let at = index * STUB;
     if at.is_multiple_of(PAGE) {
         if index == 0 {
@@ -395,7 +420,7 @@ fn missing_stub(
         process.stub_pages.push(page >> 12);
     }
     let address = process.missing_base + at;
-    let id = FIRST_MISSING + index as u16;
+    let id = FIRST_MISSING + index;
     let stub = match u8::try_from(arg_bytes / 4) {
         Ok(args) if args > 0 => stubs::stub(id, args, stubs::Conv::Stdcall),
         _ => stubs::stub(id, 0, stubs::Conv::Cdecl),
@@ -476,6 +501,15 @@ pub(super) fn module_file_name(name: &str) -> String {
     file.to_ascii_uppercase()
 }
 
+/// The file the path `name` names as a module: qualified, with its file
+/// name as `module_file_name` gives it, so ".DLL" is added when it has
+/// no extension. Windows adds it before it looks for a loaded module, so
+/// `C:\GAME\WINDOW` names the WINDOW.DLL loaded from there (#2755).
+pub(super) fn module_path(disk: &crate::disk::DiskController, name: &str) -> Option<String> {
+    let path = disk.qualify_path(name.trim_end_matches(' '))?;
+    Some(join(&directory_of(&path), &module_file_name(name)))
+}
+
 /// Whether a module loaded from the qualified DOS path `module` is the
 /// file at the qualified DOS path `path`, whose `file_key` is `key`:
 /// spelled alike, or one file by another of its names (a long name and
@@ -517,9 +551,9 @@ fn join(dir: &str, file: &str) -> String {
 fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
     let disk = &l.bus.disk;
     if name.contains(['\\', '/', ':']) {
-        let name = name.trim_end_matches(' ');
-        let path = disk.qualify_path(name)?;
-        let path = join(&directory_of(&path), file);
+        // The path `load_module` looks for a loaded module at, so the
+        // module is found again by the path it was loaded from.
+        let path = module_path(disk, name)?;
         return disk.is_file(&path).then_some(path);
     }
     let mut dirs = vec![l.first_dir.clone()];
@@ -746,7 +780,8 @@ pub(super) fn load_module(
     // C:\A\X.DLL is loaded (#2681), as InstallShield 7 does with the
     // ISRT.DLL of its engine and then the one of the setup's script.
     let disk = &l.bus.disk;
-    let wanted = qualified.as_deref().map(|p| (p, disk.file_key(p)));
+    let named = has_path.then(|| module_path(disk, name)).flatten();
+    let wanted = named.as_deref().map(|p| (p, disk.file_key(p)));
     let loaded = l.process.modules.iter_mut().rev().find(|m| {
         let at_path = wanted.is_some_and(|(p, key)| same_file(disk, p, key, &m.path));
         let by_name = !has_path && m.name.eq_ignore_ascii_case(&file);
@@ -1041,8 +1076,7 @@ fn bind_imports(
                         }
                         _ => 0,
                     };
-                    missing_stub(l.bus, l.memory, l.process, builtin, &what, arg_bytes)
-                        .ok_or_else(|| out_of_memory(importer))?
+                    missing_stub(l.bus, l.memory, l.process, importer, builtin, &what, arg_bytes)?
                 }
                 (None, _) => {
                     // Windows 95 says no more, but the setting that has

@@ -142,8 +142,10 @@ pub struct Objects {
     /// The DOS file table entries of files whose objects went, which
     /// `close_files` closes.
     pub closed: Vec<u16>,
-    /// Whether an object went since the file mappings were last swept
-    /// (`kernel32::sweep_mappings`): it may have been a mapping's.
+    /// Whether a mapping's object went since the file mappings were last
+    /// swept (`kernel32::sweep_mappings`). Another kind's can't let a
+    /// mapping go: the sweep keeps a mapping whose object slot holds
+    /// that mapping, and a slot is used again only once it is empty.
     pub(crate) went: bool,
 }
 
@@ -188,11 +190,12 @@ impl Objects {
         {
             object.refs = object.refs.saturating_sub(1);
             if object.refs == 0 {
-                if let Kind::File { sft, .. } = object.kind {
-                    self.closed.push(sft);
+                match object.kind {
+                    Kind::File { sft, .. } => self.closed.push(sft),
+                    Kind::Mapping { .. } => self.went = true,
+                    _ => {}
                 }
                 *slot = None;
-                self.went = true;
             }
         }
     }

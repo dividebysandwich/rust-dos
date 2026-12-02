@@ -927,7 +927,8 @@ fn vt_named(name: &str) -> Option<u16> {
 
 /// The name of the system function whose stub the processor is in.
 fn current_function(cpu: &mut Cpu) -> &'static str {
-    let at = cpu.seg_cache(crate::cpu::Seg::CS).base + cpu.eip().wrapping_sub(4);
+    let at = cpu.seg_cache(crate::cpu::Seg::CS).base
+        + cpu.eip().wrapping_sub(crate::win32::TRAP_LEN);
     let id = cpu.bus.guest_read_16(at + 2);
     super::builtin::api(id).map_or("", |(_, api)| api.name)
 }

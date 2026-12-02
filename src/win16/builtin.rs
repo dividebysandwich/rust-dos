@@ -5,10 +5,10 @@
 //! the function's arguments off the stack:
 //!
 //! ```text
-//! GetVersion:   FE 3E 03 00     service trap, function 0003h
-//!               CB 90 90 90     retf      (no arguments)
-//! IsWindow:     FE 3E 3E 04
-//!               CA 02 00 90     retf 2    (Pascal, one word)
+//! GetVersion:   FE 3E 03 00 00  service trap, function 0003h
+//!               CB 90 90        retf      (no arguments)
+//! IsWindow:     FE 3E 3E 04 00
+//!               CA 02 00        retf 2    (Pascal, one word)
 //! ```
 //!
 //! A function's id is its module's place in `MODULES` and its own in the
@@ -220,12 +220,21 @@ pub fn find(name: &str) -> Option<usize> {
         .position(|m| m.name.eq_ignore_ascii_case(base))
 }
 
+/// The trap id of function `api` of the module `module` (its place in
+/// `MODULES`): 6 bits of the module above 10 of the function.
 pub fn id(module: usize, api: usize) -> u16 {
+    assert!(module < 0x40 && api < 0x400, "no 16-bit trap id for {module}, {api}");
     (module << 10 | api) as u16
 }
 
 /// Bytes each function's stub takes.
 pub const STUB: u32 = 8;
+
+/// The bytes of a stub's trap.
+const TRAP_LEN: usize = crate::win32::TRAP_LEN as usize;
+
+// The trap and a RETF that takes the arguments off fit in a stub.
+const _: () = assert!(TRAP_LEN + 3 <= STUB as usize);
 
 /// The stubs at the end of KERNEL's code segment that imports nothing
 /// has go to: one for each such import, calls of which end the program.
@@ -245,15 +254,14 @@ pub const FIRST_MISSING: usize = 0x400 - MISSING;
 
 /// The stub of `api`, whose id is `id`.
 fn stub(id: u16, api: &Api16) -> [u8; STUB as usize] {
-    let [lo, hi] = id.to_le_bytes();
     let mut code = [0x90; STUB as usize];
-    code[..4].copy_from_slice(&[0xFE, crate::win32::TRAP, lo, hi]);
+    code[..TRAP_LEN].copy_from_slice(&crate::win32::trap(id.into()));
     let bytes = arg_bytes(api.args);
     if api.conv == Conv16::Pascal && bytes > 0 {
         let [lo, hi] = bytes.to_le_bytes();
-        code[4..7].copy_from_slice(&[0xCA, lo, hi]);
+        code[TRAP_LEN..TRAP_LEN + 3].copy_from_slice(&[0xCA, lo, hi]);
     } else {
-        code[4] = 0xCB;
+        code[TRAP_LEN] = 0xCB;
     }
     code
 }
@@ -261,8 +269,10 @@ fn stub(id: u16, api: &Api16) -> [u8; STUB as usize] {
 /// The stub with the trap id `id` (in KERNEL's) for an import nothing
 /// has.
 fn missing_stub(id: usize) -> [u8; STUB as usize] {
-    let [lo, hi] = (id as u16).to_le_bytes();
-    [0xFE, crate::win32::TRAP, lo, hi, 0xCB, 0x90, 0x90, 0x90]
+    let mut code = [0x90; STUB as usize];
+    code[..TRAP_LEN].copy_from_slice(&crate::win32::trap(id as u32));
+    code[TRAP_LEN] = 0xCB;
+    code
 }
 
 /// The bytes of arguments the signature `args` says.
@@ -434,7 +444,10 @@ pub fn function_name(id: u16) -> Option<String> {
 /// for the disassembler and the profiler: "Win16 USER.IsWindow". KERNEL's
 /// ids from `FIRST_MISSING` on are the stubs of functions the built-in
 /// Windows doesn't have (`missing_address`), which `call` numbers from 0.
-pub fn trap_name(id: u16) -> String {
+pub fn trap_name(id: u32) -> String {
+    let Ok(id) = u16::try_from(id) else {
+        return format!("Win16 {id:06X}h");
+    };
     if let Some(name) = function_name(id) {
         return format!("Win16 {name}");
     }
@@ -561,7 +574,7 @@ pub(crate) fn mend_order(bus: &mut crate::bus::Bus) -> crate::savestate::Result<
                 names: &names,
                 exported,
                 stub: &stub,
-                id: &|api| id(b, api),
+                id: &|api| id(b, api).into(),
                 code: &|_| false,
             })
         };
@@ -580,10 +593,12 @@ pub(crate) fn mend_order(bus: &mut crate::bus::Bus) -> crate::savestate::Result<
         for (slot, &api) in order.iter().enumerate() {
             let at = code + slot as u32 * STUB;
             let (then, now) = (id(b, slot), id(b, api));
-            if let Some(bytes) = crate::win32::loader::peek(bus, &process.memory, at, 4)
-                && tables::rewrites(&bytes, then, now)
+            let len = crate::win32::TRAP_LEN as usize;
+            if let Some(bytes) = crate::win32::loader::peek(bus, &process.memory, at, len)
+                && tables::rewrites(&bytes, then.into(), now.into())
             {
-                process.memory.write(bus, at + 2, &now.to_le_bytes());
+                let now = crate::win32::trap(now.into());
+                process.memory.write(bus, at + 2, &now[2..]);
             }
             offsets[api] = Some((slot as u32 * STUB) as u16);
         }
@@ -808,7 +823,7 @@ pub fn call(cpu: &mut Cpu, id: u16) {
         );
         return;
     };
-    cpu.set_eip(cpu.eip().wrapping_add(4));
+    cpu.set_eip(cpu.eip().wrapping_add(crate::win32::TRAP_LEN));
     if cpu.bus.observe.on {
         crate::idle::arguments16(cpu, arg_bytes(api.args) as u32);
     }
@@ -891,7 +906,7 @@ pub fn call(cpu: &mut Cpu, id: u16) {
     let call = crate::win32::trace::Call {
         kind: crate::win32::trace::Kind::W16,
         caller,
-        id,
+        id: id.into(),
         module: def.name,
         name: api.name,
     };

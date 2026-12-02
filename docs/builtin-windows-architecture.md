@@ -93,7 +93,7 @@ call.rs       calls from the system into the program
 task.rs       USER32 and GDI32 functions that call into the program
 seh.rs        structured exceptions
 registry.rs   the registry
-boot.rs       the session's start: WININIT.INI and RunOnce
+boot.rs       the session's start: temporary folders, WININIT.INI, RunOnce
 dll_files.rs  the built-in DLLs and NOTEPAD.EXE as files in C:\WINDOWS
 screen.rs     the display adapter as the built-in Windows drives it
 kernel32/ user32/ gdi32/ advapi32.rs ole32/ comctl32/ comdlg32/ shell32/
@@ -130,14 +130,26 @@ DOS header, PE header, sections, an export directory with names and
 ordinals, and a code section of stubs (`stubs.rs`):
 
 ```text
-GetTickCount:  FE 3E 04 00     service trap, function 0004h
+GetTickCount:  FE 3E 04 00 00  service trap, function 000004h
                C3              ret       (no arguments, or cdecl)
-Sleep:         FE 3E 05 00
+Sleep:         FE 3E 05 00 00
                C2 04 00        ret 4     (stdcall, one argument)
 ```
 
 The trap reads the arguments off the guest stack, runs the Rust
 function, sets EAX (and EDX), and execution continues with the `RET`.
+Its id is the three bytes after `FE 3E`, low byte first, in ranges set
+out in `src/win32/mod.rs`:
+
+| Ids | What traps with them |
+|---|---|
+| 000000h to 0FFFFFh | a built-in DLL's function: the DLL's place in `stubs::DLLS` (8 bits, 256 DLLs) above the function's place in its table (12 bits, 4096 functions); a 16-bit system module's functions in 16-bit code |
+| 100000h to 1FFFFFh | the stub of a function a built-in DLL doesn't have yet, by its place among the process's (at most 4096) |
+| F00000h on | the system's traps in the ROM: the kind in the second byte, the IDT's vector or the callback's slot in the low one |
+
+A DLL or a table past what its field holds stops the emulator at
+`stubs::id`, and a process that needs more stubs of missing functions
+than it has room for doesn't load, saying so.
 `FE 3E` is a trap kind of its own next to the DOS and DPMI ones
 (`FE 38` to `FE 3B`); `win32::accepts` takes it only from the stubs of a
 running process, and the system's traps only from the ROM. The places
@@ -719,8 +731,10 @@ checked with a probe program there:
   AllocateAndInitializeSid and the token functions). InstallShield's
   engine writes no registry key when InitializeSecurityDescriptor fails.
 - MPR.DLL with WNetGetConnectionA, which finds no drive redirected.
-- GetTempPathA makes the folder it names when it isn't there, as a
-  game's C: drive has no `C:\WINDOWS\TEMP` until something makes it.
+- The temporary folders are there when the session starts: the boot
+  makes the folders TEMP and TMP name and `C:\WINDOWS\TEMP`, as Windows
+  has them from its install on and a game's C: drive starts without
+  them. GetTempPathA makes its folder again when it isn't there.
 - GDI32 keeps metafiles (SetMetaFileBitsEx) and plays them
   (PlayMetaFile): Wise's dialogs draw their pictures from them.
 

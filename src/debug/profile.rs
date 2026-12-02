@@ -469,19 +469,19 @@ fn hle_json(c: &rust_dos::profile::Counters, top: usize, per_s: &dyn Fn(u64) -> 
     // The built-in Windows' calls, most first: its DLLs' functions and
     // the Win16 system modules', whose ids are numbered apart.
     let calls_of = |counts: &[u64], code16: bool| -> Vec<Value> {
-        let mut ids: Vec<(usize, u64)> = counts
+        let mut ids: Vec<(u32, u64)> = counts
             .iter()
-            .copied()
             .enumerate()
-            .filter(|&(_, n)| n > 0)
+            .filter(|&(_, &n)| n > 0)
+            .filter_map(|(slot, &n)| Some((rust_dos::win32::count_id(slot)?, n)))
             .collect();
         ids.sort_by_key(|&(id, n)| (std::cmp::Reverse(n), id));
         ids.iter()
             .take(top)
             .map(|&(id, n)| {
                 json!({
-                    "id": format!("{:04X}", id),
-                    "name": rust_dos::win32::trap_name(id as u16, code16),
+                    "id": format!("{:06X}", id),
+                    "name": rust_dos::win32::trap_name(id, code16),
                     "calls": n,
                     "per_s": per_s(n),
                 })

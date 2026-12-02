@@ -512,7 +512,7 @@ fn begin_end() -> (usize, usize) {
 
 /// The stub id of the export at `at`, as the built-in Windows numbers
 /// its functions.
-fn stub_id(at: usize) -> u16 {
+fn stub_id(at: usize) -> u32 {
     static DLL: OnceLock<usize> = OnceLock::new();
     let dll = *DLL.get_or_init(|| {
         let dlls = stubs::DLLS.iter();

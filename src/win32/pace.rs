@@ -44,7 +44,7 @@ pub fn turn(
 /// The thread waits until `until` (ns), and the call it is in runs again
 /// then; what the call returns now.
 pub fn wait(cpu: &mut Cpu, until: u64, result: u32) -> Option<u32> {
-    cpu.set_eip(cpu.eip().wrapping_sub(4));
+    cpu.set_eip(cpu.eip().wrapping_sub(crate::win32::TRAP_LEN));
     directdraw::wait_until(cpu, until, result)
 }
 

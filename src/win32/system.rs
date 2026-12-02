@@ -162,7 +162,7 @@ pub fn build_tables(cpu: &mut Cpu, memory: &mut Memory, phys: u32, tib: u32) -> 
     // level 3.
     for vector in 0..256u32 {
         let offset = SYSTEM + HANDLERS + HANDLER_SIZE * vector;
-        let trap = ROM_BASE as u32 + IDT_TRAPS as u32 + 4 * vector;
+        let trap = ROM_BASE as u32 + IDT_TRAPS as u32 + super::TRAP_LEN * vector;
         let mut handler = [0x90u8; HANDLER_SIZE as usize];
         handler[0] = 0xE9;
         handler[1..5].copy_from_slice(&trap.wrapping_sub(offset + 5).to_le_bytes());
@@ -1058,8 +1058,8 @@ fn reflect(cpu: &mut Cpu, vector: u8, ctx: Context) {
 }
 
 /// The trap ids of the IDT's vectors.
-pub fn idt_id(vector: u8) -> u16 {
-    ID_IDT | vector as u16
+pub fn idt_id(vector: u8) -> u32 {
+    ID_IDT | vector as u32
 }
 
 #[cfg(test)]

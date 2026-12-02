@@ -50,7 +50,7 @@ pub struct Call {
     /// for a 16-bit one.
     pub caller: u32,
     /// The function's id, its stub's trap number.
-    pub id: u16,
+    pub id: u32,
     /// The module's name, as the line shows it, and the function's.
     pub module: &'static str,
     pub name: &'static str,
@@ -58,7 +58,7 @@ pub struct Call {
 
 impl Call {
     fn key(&self) -> u64 {
-        (self.caller as u64) << 32 | ((self.kind == Kind::W16) as u64) << 16 | self.id as u64
+        (self.caller as u64) << 32 | ((self.kind == Kind::W16) as u64) << 24 | self.id as u64
     }
 
     /// `[W32] 004D72B6: WINMM.timeGetTime`, the start of its lines.
@@ -292,7 +292,7 @@ mod tests {
         Call {
             kind: Kind::W32,
             caller,
-            id: name.len() as u16,
+            id: name.len() as u32,
             module: "WINMM",
             name,
         }

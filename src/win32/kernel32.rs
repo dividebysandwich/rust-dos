@@ -923,9 +923,9 @@ pub fn has_environment_variable(cpu: &mut Cpu, name: &str) -> bool {
     variable(super::process(cpu), name).is_some()
 }
 
-/// Let go of the file mappings no handle or view holds any more, when an
-/// object went, a view was unmapped or a process ended since the last
-/// sweep. Whether that changed anything.
+/// Let go of the file mappings no handle or view holds any more, when a
+/// mapping's object went, a view was unmapped or a process ended since
+/// the last sweep. Whether that changed anything.
 pub fn sweep_mappings(cpu: &mut Cpu) -> bool {
     if !mapping::due(cpu) {
         return false;
@@ -1094,7 +1094,7 @@ pub fn win16_return_address(cpu: &Cpu) -> u32 {
 
 /// The trap id of the 32-bit slots that call 16-bit procedures
 /// (Win16Thunk).
-pub fn win16_thunk_id() -> u16 {
+pub fn win16_thunk_id() -> u32 {
     let index = APIS
         .iter()
         .position(|a| a.name == "Win16Thunk")
