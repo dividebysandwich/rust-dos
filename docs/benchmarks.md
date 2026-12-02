@@ -56,6 +56,80 @@ Linux runner:
 Shared runners are noisy: treat a difference of a few percent as noise,
 and confirm a large one on a quiet machine before relying on it.
 
+The same runs also count the instructions of `benches/icount.rs` on the
+base and on the PR, in a job of their own, and put the change of each
+benchmark in the summary ("Instruction counts", below).
+
+## Instruction counts
+
+`benches/icount.rs` runs scenarios of the Criterion benchmarks under
+Valgrind's Callgrind, through [gungraun](https://crates.io/crates/gungraun),
+and counts the host instructions each one executes, without its setup.
+The count repeats exactly from run to run on the same build, so a
+difference between two builds is the code's own, however small. It says
+how much work the code does, which is what a change contained in one
+function or one flow changes. It doesn't say how long that work takes
+(caches, branch prediction), nor how much of a program's time the code
+takes. It covers:
+
+- `cpu/slice`: one slice of `benches/cpu.rs`'s guest loop (200,000
+  guest instructions) on the interpreter and on the recompiler;
+- `memory`: XMS moves of 64 KB into conventional memory and of 1 MB
+  between blocks, and an EMS move of 64 KB;
+- `audio/awe32_frame`: one video frame of the AWE32's 32 voices, with
+  each filter preset of `benches/audio.rs`;
+- `video`: a sprite drawn a step on and the frame rendered, in modes
+  0Dh, 12h and 13h.
+
+Valgrind runs on Linux only. On Windows, `tools/icount.py` runs the
+benchmarks in WSL, and prints each benchmark's count on a base commit
+and on the working tree, uncommitted changes included, with the change:
+
+```sh
+python tools/icount.py                   # against the merge base with main
+python tools/icount.py --base main~3     # against another commit
+python tools/icount.py "icount::cpu::*"  # some of them (a gungraun pattern)
+```
+
+It copies both trees into `~/cargo-targets/icount` on the Linux side
+(`--work`), which keeps a target directory for each, so a later run
+builds only what changed. On Linux it runs the same without WSL. The
+benchmarks build without the default features, so they need neither
+SDL3 nor ALSA. Set up WSL once, in Ubuntu:
+
+```sh
+sudo apt install valgrind build-essential
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+Without sudo, unpack Ubuntu's valgrind package where you like and set
+`GUNGRAUN_VALGRIND_BIN` to a script that sets `VALGRIND_LIB` and starts
+it (pass it on with `WSLENV=GUNGRAUN_VALGRIND_BIN/u`). The script
+installs the `gungraun-runner` that `Cargo.lock` names into the work
+folder the first time.
+
+The Benchmarks workflow runs the same script on the base and on the PR
+when the `performance` label is on it, or on a branch against its merge
+base with main when run by hand, and puts the table in the job's
+summary. The local run comes first: it answers whether the change makes
+the code cheaper in minutes, and the workflow's run then shows the same
+counts on the pull request's commit, where a reviewer can see them.
+
+Callgrind counts the instructions of every thread in the process: a
+benchmark that starts worker threads (the Voodoo's, a mixer's) counts
+theirs too, in whatever order they ran, and its count can move from run
+to run. The ones here run on one thread.
+
+To add one, add a `#[library_benchmark]` function to `benches/icount.rs`
+whose argument is built by a setup call in its `#[bench::NAME(...)]`
+attribute, so the setup isn't counted, and add it to a group. It does
+the work once and returns what it used, so dropping that isn't counted
+either. Put a scenario that a Criterion benchmark also runs into
+`benches/common/` and call it from both. The file builds on Windows
+too, as a program that only says it runs on Linux, and `cargo bench`,
+`cargo test --benches` and `--all-targets` leave it out (`bench = false`
+in `Cargo.toml`): run it with `--bench icount`.
+
 ## What is there
 
 | File | Measures |
@@ -66,6 +140,7 @@ and confirm a large one on a quiet machine before relying on it.
 | `benches/xbrz.rs` | Native xBRZ preparation, isolated from unrelated video fixture setup |
 | `benches/memory.rs` | XMS block moves (function 0Bh) between extended and conventional memory and between blocks, and an EMS move (function 57h) into conventional memory |
 | `benches/cpu.rs` | A guest loop of arithmetic, memory accesses, calls and port writes on the interpreter and on the recompiler, each also with a profile running (`docs/profiling.md`) |
+| `benches/icount.rs` | Instruction counts, under Valgrind, of scenarios from `cpu.rs`, `memory.rs`, `audio.rs` and `video.rs` ("Instruction counts") |
 | `benches/host.rs` | Host-side work on the emulation thread: capturing a frame of a GIF animation, a 256-colour 640x400 picture and a high-colour 640x480 one |
 
 ## Mode 13h scenario
@@ -209,7 +284,9 @@ harness = false
 ```
 
 Shared helpers are in `benches/common/mod.rs` (scratch folders, a machine
-with C: mounted, INT 21h calls); a bench file takes them with `mod common;`.
+with C: mounted, INT 21h calls), and the scenarios that more than one
+bench file runs in its submodules; a bench file takes them with
+`mod common;`.
 Name benchmarks `subsystem/scenario[/size]` so a filter on the subsystem
 picks them all.
 

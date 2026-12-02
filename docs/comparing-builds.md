@@ -165,9 +165,26 @@ is within the noise of a session, so a series is unlikely to tell it
 from main against itself. Such a change isn't timed for speed. It is
 still worth having when its counts show that it removes work and adds no
 meaningful work of its own: if it meets "Removing work", it goes ready
-on those counts. Otherwise the pull request says whether it is worth
-keeping for another reason. If it is, it is checked as a change not made
-for speed (AGENTS.md); if not, it is closed.
+on those counts, and may give a benchmark's instruction counts (below)
+with them. Otherwise the pull request says whether it is worth keeping
+for another reason. If it is, it is checked as a change not made for
+speed (AGENTS.md); if not, it is closed.
+
+A change contained in a function or a flow (a renderer's row loop, a
+block move, a group of opcodes) adds a benchmark of that code to
+`benches/icount.rs`, or extends one, and its instruction counts have to
+drop ("Instruction counts" in [benchmarks.md](benchmarks.md)). They
+repeat exactly, so any drop is the change's. Run `tools/icount.py`
+locally first: it checks the idea in minutes, before any timing or CI.
+The Benchmarks workflow's run for the `performance` label then shows the
+counts on the pull request's commit, where a reviewer can see them. The
+description quotes the local counts and links that run once it has
+one, and the work never waits for it. The benchmark's drop, as a share
+of its count, times the share of the program's profile on main that the
+benchmarked code takes, is the gain to expect above. A smaller count
+shows that the code does less work. Whether the program runs faster is
+still for its first pair and series to show: the counts don't replace
+them, and a change whose counts don't drop isn't timed until they do.
 
 The timing then fails fast. The first session, `run --first-pair`,
 times one pair of the scene, the branch first, and stops ("A first

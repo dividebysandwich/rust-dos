@@ -331,9 +331,11 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   first: it also says what the description has to show.
 - **Any other change made for speed** shows its output unchanged in the
   same way, and stays a draft until it is timed. Counts and a profile
-  first have to predict a gain over the noise. Then time the program it
-  is for, alone, on a quiet machine, main against the branch on the
-  same machine and scene: a first pair of `tools/timing.py`
+  first have to predict a gain over the noise. A change contained in a
+  function or a flow adds a benchmark of it, whose instruction counts
+  (`tools/icount.py`) have to drop. Then time the program it is for,
+  alone, on a quiet machine, main against the branch on the same
+  machine and scene: a first pair of `tools/timing.py`
   (`run --first-pair`) that has to show the branch ahead, then a
   `series` of the same scene. Report its verdicts before timing anything
   else. Only a clear win for it ("The program a speed change is for
