@@ -1,13 +1,14 @@
 //! Reading the emulated devices for DirectInput, where USER32 reads them
 //! for its messages, so that both see every key and every move.
 //!
-//! USER32's `input::poll`, which runs when time passes and when the
-//! program looks at its messages, finds the keys that went down and up
-//! on the 8042 keyboard and hands each to `key`. When time passes,
-//! `poll` then reads the mouse (all its motion, which MouseState counts
-//! whatever its cursor's range, and how often each button went down and
-//! up) and the game port's joysticks. The changes become each acquired
-//! device's state and buffered data, and set its event.
+//! USER32's `input::poll`, which runs when time passes, and when the
+//! program looks at its messages and the devices have new input
+//! (`input::poll_new`), finds the keys that went down and up on the 8042
+//! keyboard and hands each to `key`. When time passes, `poll` then reads
+//! the mouse (all its motion, which MouseState counts whatever its
+//! cursor's range, and how often each button went down and up) and the
+//! game port's joysticks. The changes become each acquired device's
+//! state and buffered data, and set its event.
 //!
 //! A device acquired in the foreground loses acquisition when its window
 //! is no longer the foreground window. While a device has the mouse
@@ -86,7 +87,8 @@ pub fn poll(cpu: &mut Cpu) {
 }
 
 /// Read the devices now, for a device's method that returns their state:
-/// as when time passes, USER32's reading and DirectInput's.
+/// USER32's reading, when the keyboard or the mouse has input it didn't
+/// take (`input::poll_new`), and DirectInput's, as when time passes.
 pub fn refresh(cpu: &mut Cpu) {
     crate::win32::user32::input::poll_new(cpu);
     poll(cpu);

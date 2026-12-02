@@ -4,7 +4,8 @@
 //! clipboard.
 //!
 //! The devices are read when time passes (`poll`, from thread::wake)
-//! and when the program looks at its input, while the desktop is on the
+//! and when the program looks at its input and they have something the
+//! last read didn't take (`poll_new`), while the desktop is on the
 //! screen. A key that goes down or up is a WM_KEYDOWN or WM_KEYUP for
 //! the focus (WM_SYSKEYDOWN with Alt held, or for the active window when
 //! nothing has the focus); a keystroke the BIOS got for a key that was
@@ -371,12 +372,14 @@ fn char_of(vk: usize, keys: &dyn Fn(usize) -> u8) -> Option<u8> {
 /// read goes to the queues. DirectInput gets the keys that went down and
 /// up, also while the desktop isn't on the screen, when USER takes none.
 ///
-/// It runs when time passes (thread::wake) and whenever the program
-/// looks at its input: when it takes or peeks at a message, asks what
-/// its queue has or waits for it, and gets or sets the cursor or the
-/// asynchronous keys. Windows' own input thread puts the devices' input
-/// in the queues as it comes, so the program sees a move or a key before
-/// it next asks, not only after the next interrupt.
+/// It runs when time passes (thread::wake), and through `poll_new`
+/// whenever the program looks at its input and the devices have
+/// something this didn't take yet: when it takes or peeks at a message,
+/// asks what its queue has or waits for it, gets or sets the cursor or
+/// the asynchronous keys, or reads a DirectInput device. Windows' own
+/// input thread puts the devices' input in the queues as it comes, so
+/// the program sees a move or a key before it next asks, not only after
+/// the next interrupt.
 pub fn poll(cpu: &mut Cpu) {
     let desktop = cpu.bus.win32.user.desktop;
     let acquired = crate::win32::dinput::mouse_acquired(cpu);
@@ -3145,6 +3148,29 @@ mod tests {
         assert_eq!(cpu.bus.win32.call_counts.device_polls, 1, "the move, once");
         let mouse = (cpu.bus.mouse.x, cpu.bus.mouse.y);
         assert_eq!(user(&mut cpu).input.device_pos, mouse);
+    }
+
+    /// The message functions read the devices as the asynchronous reads
+    /// do (`poll_new`): GetInputState polls once after a key goes down
+    /// and once after it goes up, and the calls in between find what
+    /// USER already has.
+    #[test]
+    fn message_functions_poll_only_for_new_input() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        user(&mut cpu).desktop = true;
+        let ask = |cpu: &mut Cpu| message::get_input_state(cpu, &[]);
+        assert_eq!(ask(&mut cpu), Some(0));
+        assert_eq!(cpu.bus.win32.call_counts.device_polls, 0);
+        crate::keyboard::key_event(&mut cpu.bus, 0x01, false, true, None);
+        assert_eq!(ask(&mut cpu), Some(0));
+        assert_eq!(ask(&mut cpu), Some(0));
+        assert_ne!(user(&mut cpu).input.held, [0; 8], "the key went down");
+        crate::keyboard::key_event(&mut cpu.bus, 0x01, false, false, None);
+        assert_eq!(ask(&mut cpu), Some(0));
+        assert_eq!(ask(&mut cpu), Some(0));
+        assert_eq!(user(&mut cpu).input.held, [0; 8], "the key went up");
+        let counts = cpu.bus.win32.call_counts;
+        assert_eq!((counts.device_reads, counts.device_polls), (5, 2));
     }
 
     /// A program that hid the cursor and took the capture steers with
