@@ -23236,9 +23236,10 @@ fn security_checks_answer_as_windows_9x_stubs_do() {
 
 /// Windows 98 SE's SetFileSecurityA and SetFileSecurityW are stubs that
 /// return 0 with ERROR_CALL_NOT_IMPLEMENTED and leave the descriptor as
-/// it was. The InstallShield 7 launcher of Devastation's v390 patch
-/// imports SetFileSecurityW, and its UPX stub exits when GetProcAddress
-/// doesn't find it.
+/// it was, as a probe on Windows 98 SE showed
+/// (tests/win32/data/win98-set-file-security.c). The InstallShield 7
+/// launcher of Devastation's v390 patch imports SetFileSecurityW, and
+/// its UPX stub exits when GetProcAddress doesn't find it.
 #[test]
 fn set_file_security_fails_as_windows_98_stubs_do() {
     let args = [CALL_DATA, 4, CALL_DATA];
