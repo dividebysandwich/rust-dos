@@ -368,33 +368,6 @@ that names the game, its settings and what happened.
   KAISER
   ```
 
-* **Kingdom O' Magic** (the Russian release on two CDs): both images on
-  D:, disc 1 first, and an empty folder as C:. The first start runs
-  the CD's `INSTALL.BAT`. Install the game to `C:\GAMES\KOM`, the folder
-  the `IF` line checks, and pick the Sound Blaster 16 (220h, IRQ 7,
-  DMA 1) by hand: the installer's detection names a Sound Blaster Pro.
-  Later starts run the game's `KOM.BAT`. Press Ctrl+F4 when the game
-  asks for disc 2. The intro runs about three minutes, and Esc doesn't
-  skip it. Leave `cycles` at `auto`: at a fixed 900000 the game's timer
-  code divides by zero about a second in, as it would on a real PC that
-  fast ([CD images](../CONFIGURATION.md#cd-images)).
-
-  ```ini
-  [game]
-  name=Kingdom O' Magic
-
-  [drives]
-  C=~/games/kingdom-o-magic/c
-  D=~/games/kingdom-o-magic/disc1.iso ~/games/kingdom-o-magic/disc2.iso cdrom
-
-  [autoexec]
-  D:
-  IF NOT EXIST C:\GAMES\KOM\KOMCD.EXE CALL INSTALL
-  C:
-  CD \GAMES\KOM
-  KOM
-  ```
-
 * **Knights of Xentar** (CD): the CD image goes on D:, and C: is an empty
   folder before the first start. The CD's `INSTALL` installs the game
   into its default folder, `C:\GAMES\XENTAR`, which the `IF` line below
