@@ -154,6 +154,16 @@ impl Adapter {
         }
     }
 
+    /// The adapter's name as the built-in Windows gives it: DirectDraw's
+    /// GetDeviceIdentifier, Direct3D 8's GetAdapterIdentifier and the
+    /// DeviceDesc of its key under HKLM\Enum. That is the settings
+    /// window's name without its " (3D)". It is Latin-1 text, which
+    /// `dosstr::to_bytes` makes the ANSI code page's bytes.
+    pub fn windows_name(self) -> &'static str {
+        let name = self.describe();
+        name.strip_suffix(" (3D)").unwrap_or(name)
+    }
+
     /// Whether the BIOS has the VESA extensions (INT 10h AH=4Fh).
     pub fn has_vbe(self) -> bool {
         matches!(self, Adapter::Svga | Adapter::Et4000 | Adapter::Verite)

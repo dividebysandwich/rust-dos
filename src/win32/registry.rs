@@ -825,8 +825,7 @@ pub fn get(cpu: &mut Cpu) -> &mut Registry {
         });
         let mut registry = Registry::seeded(text.as_deref(), version);
         registry.import(&devices(cd));
-        let display = cpu.bus.vga.adapter.describe();
-        let display = display.strip_suffix(" (3D)").unwrap_or(display);
+        let display = cpu.bus.vga.adapter.windows_name();
         registry.import(&cards(display, cpu.bus.display_pci_ids()));
         registry.import(&super::nls::registry_values(cpu.bus.win32.os_locale));
         registry.import(&super::version::display_registry_values(&cpu.bus.win32));
@@ -953,9 +952,10 @@ const DISPLAY_DEVNODE: &str = "C29A4C40";
 /// Interstate '76's setup shows these on its System Requirements page:
 /// the DeviceDesc of the first MEDIA-class key under HKLM\Enum with
 /// "Sound" in it, and that of the first started device whose Driver
-/// has "DISPLAY" in it. The display keys that the registry file kept
-/// from an earlier run are deleted first, so that a machine with
-/// another card doesn't keep the old card's key.
+/// has "DISPLAY" in it. The registry file keeps the keys under
+/// HKLM\Enum from an earlier run, so all of Enum\PCI, which holds only
+/// the display adapter's key, and Enum\Root\*PNP0900 are deleted first:
+/// a machine with another card doesn't keep the old card's key.
 fn cards(display: &str, pci: Option<(u32, u32, u8)>) -> String {
     let (key, hardware_id) = match pci {
         Some((ids, subsys, rev)) => {
@@ -969,7 +969,9 @@ fn cards(display: &str, pci: Option<(u32, u32, u8)>) -> String {
                 format!("{dev}&CC_030000"),
                 format!("{dev}&CC_0300"),
             ];
-            (format!("{}\\BUS_00&DEV_01&FUNC_00", ids[0]), ids.join(","))
+            let place = crate::pci::DISPLAY_DEVICE;
+            let key = format!("{}\\BUS_00&DEV_{place:02X}&FUNC_00", ids[0]);
+            (key, ids.join(","))
         }
         None => (r"Root\*PNP0900\0000".to_string(), "*PNP0900".to_string()),
     };
@@ -1558,14 +1560,26 @@ mod tests {
                 .into_iter()
                 .find(|&key| has(key, "Driver", "DISPLAY"))
                 .unwrap_or_else(|| panic!("{adapter:?}: no display adapter"));
-            let name = adapter.describe();
-            let name = name.strip_suffix(" (3D)").unwrap_or(name);
+            let name = adapter.windows_name();
             assert_eq!(registry.value(display, "DeviceDesc").unwrap().text(), name);
             if let Some(pci) = pci {
                 let key = registry.find(LOCAL_MACHINE, &format!(r"Enum\{pci}"));
                 assert_eq!(key, Some(display), "{adapter:?}");
             }
         }
+        // A run with a card off the PCI bus deletes the S3's key that the
+        // registry file kept, and a run with the S3 after it the VGA's.
+        let s3_ids = Some((0x8811_5333, 0, 0));
+        let mut registry = Registry::seeded(None, Win98Se);
+        registry.import(&cards("S3 Trio64", s3_ids));
+        let mut later = Registry::seeded(Some(&registry.export()), Win98Se);
+        later.import(&cards("VGA", None));
+        assert!(later.find(LOCAL_MACHINE, r"Enum\PCI").is_none());
+        assert!(later.find(LOCAL_MACHINE, r"Enum\Root\*PNP0900\0000").is_some());
+        let mut again = Registry::seeded(Some(&later.export()), Win98Se);
+        again.import(&cards("S3 Trio64", s3_ids));
+        assert!(again.find(LOCAL_MACHINE, r"Enum\Root\*PNP0900").is_none());
+        assert!(again.find(LOCAL_MACHINE, &format!(r"Enum\{s3}")).is_some());
     }
 
     /// A registration file of Windows 3.1's REGEDIT, as Video for

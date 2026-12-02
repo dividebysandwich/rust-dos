@@ -4,7 +4,7 @@
 //! there knows them (BUS_00&DEV_00&FUNC_00 and BUS_00&DEV_01&FUNC_00):
 //!
 //! * device 0: the 3dfx Voodoo Graphics (`voodoo`), when there is one;
-//! * device 1 instead: the Rendition VÃ©ritÃ© V1000 of `svga_verite`, BAR0
+//! * device 1 instead: the Rendition Vérité V1000 of `svga_verite`, BAR0
 //!   its memory (the VESA linear frame buffer), BAR1 its ports;
 //! * device 1 instead: the ATI mach64 GT of `svga_ati_3drage` and
 //!   `svga_ati_3drage2`, BAR0 its 16 MB aperture, BAR1 its ports;
@@ -25,6 +25,9 @@ use iced_x86::Register;
 /// Where the cards are.
 const VOODOO_DEVICE: u32 = 0;
 const S3_DEVICE: u32 = 1;
+/// Where the display adapter is, when it is on the bus: the S3's place,
+/// which the other display cards take.
+pub const DISPLAY_DEVICE: u32 = S3_DEVICE;
 const POWERVR_DEVICE: u32 = 2;
 
 /// The configuration address latch (CF8h).
@@ -151,7 +154,7 @@ impl Bus {
     /// or Voodoo3 are): its vendor and device (register 0), its
     /// subsystem (2Ch) and its revision (8).
     pub fn display_pci_ids(&self) -> Option<(u32, u32, u8)> {
-        let address = 0x8000_0000 | S3_DEVICE << 11;
+        let address = 0x8000_0000 | DISPLAY_DEVICE << 11;
         let (target, _) = self.target_at(address)?;
         let dword = |reg: u8| {
             u32::from_le_bytes(std::array::from_fn(|i| self.config_byte(target, reg + i as u8)))
