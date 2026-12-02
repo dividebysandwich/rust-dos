@@ -9,7 +9,8 @@
   prepare  plays the scene's plan and saves SIDE's state (a shared hold)
   pin      fixes every input of the scene, once
   trial    both builds for a few seconds, with no figures (a shared hold)
-  run      the timing (one exclusive hold a pair)
+  run      the timing (one exclusive hold a pair); with --first-pair, one
+           pair of each scene, the branch first, whatever the scene's mode
 
 FOLDERS are --work DIR (or RUST_DOS_TIMING_DIR), with the scenes in
 DIR/scenes, the runs' folders in DIR/live and the sessions in DIR/out.
@@ -66,7 +67,12 @@ KEYS = {"builds", "cycles", "start_time", "mode", "measure", "warm_ms", "window_
 LIMITS = """Limits of these results:
 - One pair at -2% or better is only an indication.
 - "check" looks at its pairs up to three times, so a wrong answer is more likely than one 95% \
-interval suggests.
+interval suggests."""
+# A first pair's limits in place of the two above.
+FIRST_LIMITS = """Limits of these results:
+- A first pair is one pair, the branch first: only an indication, with the drift between its two \
+runs counting for the branch."""
+LIMITS_REST = """
 - A pair over the other processes' limit was run again. Leaving it out assumes that the other \
 processes' load doesn't depend on the build.
 - The record of other processes misses what starts and ends between two looks (1 s), though \
@@ -905,8 +911,14 @@ def lower_flag(path, folder):
         os.remove(path)
 
 
-def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE, flag=None):
+def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE, flag=None,
+            first_pair=False):
+    """`first_pair` times one pair of each scene and stops (next_job). It
+    changes nothing of the scene, so the same pinned scene then takes its
+    check or series."""
     folder = "%s/%s" % (DIRS["out"], name_ok(name))
+    if first_pair and kind != "run":
+        raise Stop("only a run has a first pair")
     for d in DIRS.values():
         if not os.path.isdir(d):
             raise Stop("no folder %s" % d)
@@ -934,7 +946,8 @@ def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE,
             "dirs": DIRS, "at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "other_cpu_limit": other_cpu if timed else None,
             "settle_s": settle_s if timed else None,
-            "quiet_flag": [flag, flagged] if timed else None})
+            "quiet_flag": [flag, flagged] if timed else None,
+            "first_pair": first_pair if timed else None})
         save_new(folder + "/results.json", {"complete": False, "jobs": [], "verdicts": {}})
         if timed and settle_s:
             print("settling for %d s" % settle_s, flush=True)
@@ -950,7 +963,7 @@ def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE,
                 if len(jobs) - len(counted) > MAX_RERUNS:
                     raise Stop("%s: the other processes were over %g cores in %d pairs"
                                % (scene, other_cpu, len(jobs) - len(counted)))
-                j = next_job(kind, scene, s, counted, side)
+                j = next_job(kind, scene, s, counted, side, first_pair)
                 if j is None:
                     break
                 if index:
@@ -965,7 +978,8 @@ def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE,
                           % (scene, index - 1, other_cpu, " and ".join(done["over"])), flush=True)
             if timed:
                 verdicts[scene] = verdict(s, counted, other_cpu,
-                                          [j for j in jobs if not j.get("counted", True)])
+                                          [j for j in jobs if not j.get("counted", True)],
+                                          first_pair)
         for scene in scenes:
             base_inputs(scene) if kind == "prepare" else check_pins(scene)
         check_clocks(first, last, clocks())
@@ -981,18 +995,27 @@ def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE,
             lower_flag(flag, folder)
     for scene, v in verdicts.items():
         print("%s: %s\n%s" % (scene, v["verdict"], json.dumps(v, indent=1)))
-    print(LIMITS if timed else "%s: every step passed. There are no figures." % kind)
+    print((FIRST_LIMITS if first_pair else LIMITS) + LIMITS_REST if timed else
+          "%s: every step passed. There are no figures." % kind)
 
 
 # ---- the rules: a plus is better --------------------------------------------
 
-def next_job(kind, scene, s, jobs, side):
+def next_job(kind, scene, s, jobs, side, first_pair=False):
     """The next hold's runs, or None when the scene is done. `jobs` are
     the counted ones, so a pair that isn't counted is run again in the
-    same order."""
+    same order.
+
+    A first pair is one real pair, whatever the scene's mode, with the
+    branch first. Later runs in a session tend to read slower, so that
+    drift counts for the branch: a branch that isn't ahead even so has
+    lost its gain, and stops the timing, while a pair that drift put
+    ahead goes on to a series, whose order and control pairs catch it."""
     if kind != "run":
         sides = [side] if kind == "prepare" else ["main", "branch"]
         return None if jobs else {"scene": scene, "sides": sides, "pair": kind}
+    if first_pair:
+        return None if jobs else {"scene": scene, "sides": ["branch", "main"], "pair": "real"}
     n = len(jobs)
     if s["mode"] == "series":
         if n == 2 * PAIRS:
@@ -1067,12 +1090,14 @@ def work_differs(s, jobs):
                    > limit})
 
 
-def verdict(s, jobs, other_cpu, dropped):
+def verdict(s, jobs, other_cpu, dropped, first_pair=False):
     """The answer from the counted pairs `jobs`. `dropped` are the pairs
-    over the other processes' limit, of which only that is reported."""
+    over the other processes' limit, of which only that is reported. A
+    first pair's answer is only whether its figure is above 0."""
     runs = [r for j in jobs for r in j["runs"]]
     out = {k: s[k] for k in ("mode", "measure", "cycles", "frame_limit", "warm_ms", "window_ms",
                              "env", "env_reason")}
+    out["first_pair"] = first_pair
     out["plan_cycles"] = runs[0]["plan_cycles"]
     out["other_cpu limit (cores)"] = other_cpu
     out["most other_cpu (cores)"] = max(r["other_cpu"] for r in runs)
@@ -1093,6 +1118,10 @@ def verdict(s, jobs, other_cpu, dropped):
         out["verdict"] = "can't tell: the work differs (%s)" % ", ".join(bad)
     elif full_speed(s, jobs):
         out["verdict"] = "can't tell: a run was at full speed"
+    elif first_pair:
+        out["first pair (%)"] = real[0]
+        out["verdict"] = "%s in the first pair: %+.2f%%" % (
+            "the branch is ahead" if real[0] > 0 else "the branch isn't ahead", real[0])
     elif s["mode"] == "series":
         out["verdict"] = judge_series(real, changes(jobs, s["measure"], "control"))
     else:
@@ -1133,6 +1162,7 @@ def main(argv):
     p.add_argument("--other-cpu", metavar="CORES")
     p.add_argument("--settle", metavar="SECONDS")
     p.add_argument("--quiet-flag", metavar="FILE")
+    p.add_argument("--first-pair", action="store_true")
     p.add_argument("session")
     p.add_argument("scenes", nargs="+")
     args = a.parse_args(argv)
@@ -1140,6 +1170,8 @@ def main(argv):
     if args.step == "prepare":
         session("prepare", args.session, [args.scene], args.side)
     elif args.step == "pin":
+        if os.path.lexists(home_of(args.scene) + "/pins.json"):
+            raise Stop("%s is pinned already: a scene is pinned once" % args.scene)
         save_new(home_of(args.scene) + "/pins.json", all_inputs(args.scene))
         print("pinned: %s" % sha(home_of(args.scene) + "/pins.json"))
     elif args.step == "trial":
@@ -1152,7 +1184,7 @@ def main(argv):
                           "--settle")
         flag = args.quiet_flag or env("RUST_DOS_QUIET_FLAG") or None
         session("run", args.session, args.scenes, other_cpu=other, settle_s=settle_s,
-                flag=flag and os.path.abspath(flag))
+                flag=flag and os.path.abspath(flag), first_pair=args.first_pair)
 
 
 if __name__ == "__main__":
