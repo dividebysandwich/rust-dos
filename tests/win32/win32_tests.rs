@@ -2105,6 +2105,12 @@ fn a_resumed_thread_of_the_same_priority_waits_for_its_turn() {
     assert_eq!(flag_after_resume("resume_same", 0), 0x01);
 }
 
+/// A resumed thread of a lower priority than the caller waits too.
+#[test]
+fn a_resumed_thread_of_a_lower_priority_waits_for_its_turn() {
+    assert_eq!(flag_after_resume("resume_lower", -1), 0x01);
+}
+
 /// A program whose one thread waits in a Sleep(0) loop for a flag that
 /// its multimedia timer's function sets 20 ms on: the loop leaves when
 /// the timer comes, skipped or run. The timer's thread keeps the process
