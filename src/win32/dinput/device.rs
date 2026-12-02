@@ -879,7 +879,7 @@ fn device_state(cpu: &mut Cpu, args: &[u32]) -> Result<bool, u32> {
     if !d.acquired {
         return Err(not_acquired(d));
     }
-    let Some(format) = d.format.clone() else {
+    let Some(format) = &d.format else {
         return Err(DIERR_NOTACQUIRED);
     };
     if size != format.size {
@@ -888,47 +888,60 @@ fn device_state(cpu: &mut Cpu, args: &[u32]) -> Result<bool, u32> {
     if at == 0 || !cpu.bus.guest_probe(at, size as usize, true) {
         return Err(E_POINTER);
     }
+    // The format is taken out while the values are read, which reads
+    // the device too, and put back after: a copy of it for each call
+    // cost two allocations, in loops that call this tens of thousands of
+    // times a second (Actua Soccer 2's wait between frames, #2720).
+    let format = dev(cpu, id).format.take().expect("checked above");
     let mut data = vec![0u8; size as usize];
     for &pov in &format.povs {
         data[pov as usize..pov as usize + 4].copy_from_slice(&u32::MAX.to_le_bytes());
     }
-    let (values, took) = state_values(cpu, id);
-    for (k, &ofs) in format.offsets.iter().enumerate() {
-        if ofs == NONE {
-            continue;
+    let took = if dev(cpu, id).kind == KEYBOARD {
+        // Each key's byte straight from the keyboard, whose objects are
+        // the keys in `objects::KEYS`'s order.
+        let held = cpu.bus.kbd.held_keys();
+        for (&ofs, &dik) in format.offsets.iter().zip(objects::KEYS) {
+            if ofs != NONE {
+                data[ofs as usize] = if key_held(&held, dik) { 0x80 } else { 0 };
+            }
         }
-        let (value, wide) = values[k];
-        let ofs = ofs as usize;
-        if wide {
-            data[ofs..ofs + 4].copy_from_slice(&value.to_le_bytes());
-        } else {
-            data[ofs] = value as u8;
+        false
+    } else {
+        let (values, took) = state_values(cpu, id);
+        for (k, &ofs) in format.offsets.iter().enumerate() {
+            if ofs == NONE {
+                continue;
+            }
+            let (value, wide) = values[k];
+            let ofs = ofs as usize;
+            if wide {
+                data[ofs..ofs + 4].copy_from_slice(&value.to_le_bytes());
+            } else {
+                data[ofs] = value as u8;
+            }
         }
-    }
+        took
+    };
+    dev(cpu, id).format = Some(format);
     cpu.bus.guest_write_bytes(at, &data);
     Ok(!took)
 }
 
-/// The value of each object of the device `id` as GetDeviceState gives
-/// it, and whether it takes four bytes; the relative axes' motion is
-/// taken. Also whether there was any to take: a relative axis that had
-/// moved since the last read, which the read then reset.
+/// Whether the key `dik` is held, by the keyboard's keys (`held_keys`).
+fn key_held(held: &[u64; 8], dik: u8) -> bool {
+    let key = (dik & 0x7F) as usize | ((dik & 0x80) as usize) << 1;
+    held[key / 64] >> (key % 64) & 1 != 0
+}
+
+/// The value of each object of the mouse or joystick `id` as
+/// GetDeviceState gives it, and whether it takes four bytes; the relative
+/// axes' motion is taken. Also whether there was any to take: a relative
+/// axis that had moved since the last read, which the read then reset.
+/// The keyboard's keys are read in `device_state`.
 fn state_values(cpu: &mut Cpu, id: u32) -> (Vec<(u32, bool)>, bool) {
     let kind = dev(cpu, id).kind;
     match kind {
-        KEYBOARD => {
-            let held = cpu.bus.kbd.held_keys();
-            let values: Vec<(u32, bool)> = dev(cpu, id)
-                .objects()
-                .iter()
-                .map(|o| {
-                    let key = (o.ofs & 0x7F) as usize | ((o.ofs & 0x80) as usize) << 1;
-                    let down = held[key / 64] >> (key % 64) & 1 != 0;
-                    (if down { 0x80 } else { 0 }, false)
-                })
-                .collect();
-            (values, false)
-        }
         MOUSE => {
             let buttons = cpu.bus.mouse.buttons;
             let d = dev(cpu, id);
