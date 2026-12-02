@@ -4,11 +4,10 @@
 //! through raw DDE messages, a file copied by SHFileOperationA,
 //! FindExecutableA following the registry's associations, Notepad
 //! showing the file WinExec gives it, WinHelp opening a help file and
-//! showing it over a caller that raises its own window, and
-//! ShellExecuteA starting a DOS program and a PIF in a working folder.
-//! Each runs on the interpreter and on the dynamic recompiler. The
-//! programs are PE files made with rust-dos-pe's builder, their code
-//! assembled with iced.
+//! showing it over a caller that raises its own window, and ShellExecuteA
+//! starting a DOS program and a PIF in a working folder. Each runs on the
+//! interpreter and on the dynamic recompiler. The programs are PE files
+//! made with rust-dos-pe's builder, their code assembled with iced.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};

@@ -29,7 +29,7 @@ use crate::cpu::Cpu;
 use crate::win32::gdi32::{self, Rect};
 use crate::win32::kernel32;
 use crate::win32::task::{self, Next, Task};
-use crate::win32::user32::{DLL, address_of, defwnd, paint, string_at, user};
+use crate::win32::user32::{DLL, address_of, current_tid, defwnd, paint, string_at, user};
 
 const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000;
 const WS_POPUP: u32 = 0x8000_0000;
@@ -159,7 +159,8 @@ const K_REVEAL: u32 = 11;
 /// its own, which shows the window after WinHelpA has handed it the
 /// request, so the window goes in front of the caller's even when the
 /// caller raises and activates its own right after the call, as
-/// Interstate '76's setup does.
+/// Interstate '76's setup does. A window another thread made is shown
+/// inside WinHelpA (`show_step`).
 const WM_REVEAL: u32 = 0x0400 + 0x100;
 
 /// The scratch space of the task: strings, a PAINTSTRUCT, a SCROLLINFO.
@@ -797,7 +798,8 @@ fn menu_bar(cpu: &mut Cpu) -> u32 {
 /// viewer itself goes there, so its window is left as it is, and
 /// `t.var(2)` when the viewer has a file it didn't have, whose title its
 /// window then takes. Otherwise the window comes to the front once the
-/// caller takes its messages (WM_REVEAL).
+/// caller takes its messages (WM_REVEAL), or at once if another thread
+/// made it.
 fn show_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let Some(v) = viewer(cpu) else {
         return Next::Done(0);
@@ -816,10 +818,16 @@ fn show_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         }
         1 => Next::call(address_of(cpu, "InvalidateRect"), &[topic, 0, 1], 2),
         2 if t.var(1) == 0 => {
-            let iconic = user(cpu)
+            let (iconic, tid) = user(cpu)
                 .window(frame)
-                .is_some_and(|w| w.style & 0x2000_0000 != 0);
+                .map_or((false, 0), |w| (w.style & 0x2000_0000 != 0, w.tid));
             let show = if iconic { SW_RESTORE } else { SW_SHOWNORMAL };
+            // A window another thread made, another program's, is shown
+            // now: the caller may bring it to the front, and the thread
+            // that made it may be refused that.
+            if tid != current_tid(cpu) {
+                return Next::call(address_of(cpu, "ShowWindow"), &[frame, show], 6);
+            }
             let args = [frame, WM_REVEAL, show, 0];
             Next::call(address_of(cpu, "PostMessageA"), &args, 3)
         }
@@ -830,6 +838,7 @@ fn show_step(cpu: &mut Cpu, t: &mut Task) -> Next {
             write_str(cpu, text, &title, 128);
             Next::call(address_of(cpu, "SetWindowTextA"), &[frame, text], 5)
         }
+        6 => Next::call(address_of(cpu, "SetForegroundWindow"), &[frame], 3),
         _ => Next::Done(1),
     }
 }
@@ -1050,7 +1059,9 @@ pub fn frame_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let (w, h) = (lp & 0xFFFF, lp >> 16);
             task::start(cpu, task::WINHELP, vec![K_SIZE, w, h], 0)
         }
-        WM_REVEAL if ours => task::start(cpu, task::WINHELP, vec![K_REVEAL, hwnd, wp], 0),
+        // Also for the empty window a loaded state leaves, which would
+        // otherwise stay hidden if the state was saved before it showed.
+        WM_REVEAL => task::start(cpu, task::WINHELP, vec![K_REVEAL, hwnd, wp], 0),
         WM_SETFOCUS if ours => {
             let topic = viewer(cpu).map_or(0, |v| v.topic);
             task::start(cpu, task::WINHELP, vec![K_FOCUS, topic], 0)
