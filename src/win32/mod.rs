@@ -427,6 +427,20 @@ impl Process {
     }
 }
 
+/// Counts of the work on the path of the calls of built-in functions
+/// (`stubs::call`) since the emulator started, for `/api/stats`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CallCounts {
+    /// The calls made while there were file mappings, and the sweeps of
+    /// the mappings after them (`kernel32::sweep_mappings`).
+    pub with_mappings: u64,
+    pub mapping_sweeps: u64,
+    /// The calls whose line the trace may write, and those of them whose
+    /// return address was read on its own, apart from their arguments.
+    pub traced: u64,
+    pub caller_reads: u64,
+}
+
 /// The built-in Windows's state.
 #[derive(Debug, Default)]
 pub struct Win32 {
@@ -553,6 +567,14 @@ pub struct Win32 {
 
     /// The file mappings' memory, by the index their objects keep.
     sections: Vec<Option<mapping::Section>>,
+    /// Whether a mapping may have lost its last view since the mappings
+    /// were last swept (`kernel32::sweep_mappings`): a view was unmapped
+    /// or a process ended. An object that went says so in `objects`.
+    pub(crate) mappings_due: bool,
+    /// Counts of the work on each call's path, for the debugger. Not kept
+    /// in a save state, and kept when a program ends or a state loads
+    /// (`reset`), so that they count from the emulator's start.
+    pub call_counts: CallCounts,
 
     /// The current directories SetCurrentDirectoryA was given with long
     /// names, as (the directory in short names, as DOS has it; as given),
@@ -632,6 +654,7 @@ impl Win32 {
             dll_files: self.dll_files.take(),
             trace: trace::Trace::new(self.trace.level()),
             trace3d: self.trace3d.take(),
+            call_counts: self.call_counts,
             ..Win32::default()
         };
     }
@@ -1544,6 +1567,8 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
         crate::win16::dos::free_pdbs(cpu);
     }
     let process = cpu.bus.win32.processes.remove(index);
+    // Its views of file mappings go with it.
+    cpu.bus.win32.mappings_due = true;
     process.memory.release(&mut cpu.bus);
     cpu.programs.processes_ended += 1;
     // Its locks go, those of a file another process still has open too.
@@ -2042,4 +2067,6 @@ crate::state_fields!(Win32 {
     tlb_stale,
     paging,
     older_images,
+    mappings_due,
+    call_counts,
 });

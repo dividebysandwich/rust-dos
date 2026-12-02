@@ -541,19 +541,31 @@ pub fn call(cpu: &mut Cpu, id: u16) {
             &mut many
         }
     };
+    // Where it was called from, for the log. With arguments on the
+    // return address's page, it is read with them, as that page is there
+    // if they are.
+    let traced = super::trace::on(cpu);
+    let with_caller =
+        traced && !args.is_empty() && (esp & 0xFFF) + 4 * (args.len() as u32 + 1) <= 0x1000;
+    let first = if with_caller { 0 } else { 4 };
     // Read in one piece: the page tables are walked once for each
     // page the arguments are on, which is one for nearly every call.
-    let mut raw = [0u8; 64];
+    let mut raw = [0u8; 68];
     let mut more = Vec::new();
-    let raw: &mut [u8] = match raw.get_mut(..4 * args.len()) {
+    let len = 4 * (args.len() + 1) - first;
+    let raw: &mut [u8] = match raw.get_mut(..len) {
         Some(raw) => raw,
         None => {
-            more.resize(4 * args.len(), 0);
+            more.resize(len, 0);
             &mut more
         }
     };
-    cpu.bus.guest_read_bytes(esp.wrapping_add(4), raw);
+    cpu.bus.guest_read_bytes(esp.wrapping_add(first as u32), raw);
     crate::idle::arguments_at(cpu, esp, api.args as u32);
+    let (caller, raw) = match with_caller {
+        true => raw.split_at(4),
+        false => (&[][..], &*raw),
+    };
     for (arg, word) in args.iter_mut().zip(raw.as_chunks::<4>().0) {
         *arg = u32::from_le_bytes(*word);
     }
@@ -562,11 +574,20 @@ pub fn call(cpu: &mut Cpu, id: u16) {
     if cpu.bus.guest_faulted() {
         return;
     }
-    // Where it was called from, for the log: read without a page fault,
-    // as a function the entry point returns to has no caller there.
-    let traced = super::trace::on(cpu);
-    let caller = traced.then(|| super::peek_32(cpu, esp));
-    let caller = caller.flatten().unwrap_or(0);
+    // Otherwise it is read without a page fault, as a function the entry
+    // point returns to has no caller there.
+    let caller = match caller.try_into() {
+        Ok(word) => Some(u32::from_le_bytes(word)),
+        Err(_) if traced => {
+            cpu.bus.win32.call_counts.caller_reads += 1;
+            super::peek_32(cpu, esp)
+        }
+        Err(_) => None,
+    };
+    let caller = caller.unwrap_or(0);
+    if traced {
+        cpu.bus.win32.call_counts.traced += 1;
+    }
     settle_before(cpu, id);
     // A Win32 call names files as Windows 9x's VFAT does, by long names
     // on disk images too (`DiskController::long_name_call`).
@@ -583,8 +604,11 @@ pub fn call(cpu: &mut Cpu, id: u16) {
     let _profile = crate::profile::zone(crate::profile::Zone::Win32After);
     // File mappings no handle or view holds go, then the files whose
     // last handle the function closed close in DOS.
-    if !cpu.bus.win32.sections.is_empty() && super::kernel32::sweep_mappings(cpu) {
-        crate::idle::not_pure(cpu);
+    if !cpu.bus.win32.sections.is_empty() {
+        cpu.bus.win32.call_counts.with_mappings += 1;
+        if super::kernel32::sweep_mappings(cpu) {
+            crate::idle::not_pure(cpu);
+        }
     }
     super::object::close_files(&mut cpu.bus);
     if cpu.bus.guest_faulted() {
