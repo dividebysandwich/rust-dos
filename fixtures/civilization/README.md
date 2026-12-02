@@ -110,3 +110,78 @@ Without the charge the instruction count comes out the same and the
 pictures do too, but the timer interrupts land at other points of the
 program, and the state at 26.6 s differs. That shows that the
 comparison can fail.
+
+## Scene: cd-save (the CD release)
+
+MicroProse also sold the game on a CD with the same 172 files and no
+installer: `CIV.EXE` is the same 474.03 as above, and only `READ.ME`
+differs. The game runs from the disc and asks for a drive when it saves.
+This scene runs it from the CD-ROM drive and saves there first, which
+the drive refuses, then on C:.
+
+    python fixtures/run.py fixtures/civilization/cd-save.plan.json \
+        --setup cd --exe RUST-DOS --work WORK --name NAME \
+        --arg disc=CUE --arg hd=EMPTY-DIR
+
+- `--arg disc=CUE` is the disc's CUE sheet, with its one data track
+  beside it, which is D:. `cd-save.files.json` has the XXH3-128 of
+  both.
+- `--arg hd=EMPTY-DIR` is a folder with no saved games in it, which the
+  run copies and mounts as C:. `cd-save.files.json` lists the ten save
+  slots, `CIVIL0.SVE` to `CIVIL9.SVE`, and `CIVIL0.MAP` as absent,
+  since the save dialog shows what each slot holds.
+- **What it runs:** `CIV.EXE` from D:, from `[autoexec]`. It waits for
+  each of the three text-mode prompts and answers 3 (EGA), 5 (Roland
+  MT-32) and 1 (mouse and keyboard). Every later stop comes a fixed
+  time after the third prompt (`controls`): E in the credits for EARTH,
+  Space twice to end the opening, Chieftain, 7 civilizations, the
+  Romans, Caesar, the notes, B to found Rome, one turn, then Save Game
+  on D:. The game can't make `CIVIL0.MAP` there (`Create File ... Error=05`
+  in the log), shows "Error writing map file." and "Game NOT saved.",
+  and goes on. Save Game on C: then writes `CIVIL0.SVE` and `CIVIL0.MAP`
+  and shows "Game has been saved." at the last stop, 119.82 s after the
+  prompt (120 s from power-on in the runs below).
+- **Setup:** `cd.conf`, the emulator's default machine (checked at every
+  stop to be `svga`), with the MT-32's MIDI played on the built-in
+  Ultrasound patches (`midisynth=gus`). The run has no MT-32 ROMs.
+  10000 cycles, from 1994-12-01 12:00:00.
+- **Named answers:** at every stop, the running program, the current
+  drive, the video mode and the MIDI synthesizer and its sounding
+  voices. The audio peak is saved too.
+
+### Results
+
+Build: the release build of a228473db, going by the commit that is built
+into the program. Two runs gave the same results (`compare.py
+--repeat`): the three prompts were met at 40, 110 and 180 ms, every stop
+came at its time, and the pictures, answers and peaks were the same.
+The mode is EGA (`Ega320x200`) from the first stop after the prompts,
+and the MIDI voices are 1, 2, 8 and 23 at the stops in the opening, 10
+at the leader's screen, and 0 on the map. The log has one
+`Create File 'd:CIVIL0.map' Failed, Error=05`.
+
+A third run, with `cd-save.files.json` as committed, gave the same
+table (`compare.py --table`). Each picture hash and answers hash is
+XXH3-128.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 20 | 22916350 | 13121 | none | `29ed03504d8d2cca2eee045d7ea790d7` | 0 |
+| controls+2820 | 3000000050 | 26046645 | `52d8067ad4311304799924e64109e0a4` | `b35071d368cea81e8be8368b505a2951` | 122 |
+| controls+14820 | 15000000050 | 143605782 | `f0f885161329308b65bbc040c103de24` | `9bdd4eea2e1c8ba1977253f8d7dc9a1c` | 170 |
+| controls+21820 | 22000000050 | 200207792 | `f180ae26f8f72c149b60b368a80b5d4e` | `ee758acef41d1c0d416826a5f02f6944` | 910 |
+| controls+39820 | 40000000050 | 343974705 | `43559053a4051441be0af3197bb19f44` | `94162efef52437f0442b6471ef93332d` | 2834 |
+| controls+49820 | 50000000050 | 440574699 | `ea8fe5c28f2127bf8ea0ca3102cdc574` | `ca693d31171cfbd7d56303dc782fc3fd` | 1353 |
+| controls+59820 | 60000000050 | 540230686 | `ea14fc77959108d635720e94caa4ddaa` | `c983cf43d037252dbe0ba7db0dda71a7` | 2773 |
+| controls+67820 | 68000000050 | 619773775 | `64efba444ec0c3dcfb8ca4304434a31d` | `ca693d31171cfbd7d56303dc782fc3fd` | 3090 |
+| controls+87820 | 88000000050 | 818531082 | `7d6492661b6a7cdf608d8a37e434d673` | `ca693d31171cfbd7d56303dc782fc3fd` | 0 |
+| controls+95820 | 96000000050 | 897933418 | `36ed6f1d249cf6c6d7d91f5edbfd0c57` | `ca693d31171cfbd7d56303dc782fc3fd` | 0 |
+| controls+104820 | 105000000050 | 970246187 | `d611316887d68dd8b8b38af88e7cb260` | `ca693d31171cfbd7d56303dc782fc3fd` | 0 |
+| controls+107820 | 108000000050 | 1000230644 | `9d57dda0befbcdf0ea008e935e581563` | `ca693d31171cfbd7d56303dc782fc3fd` | 0 |
+| controls+119820 | 120000000050 | 1098431525 | `c3299ddf65b6d0dffa7c26080cc6e534` | `ca693d31171cfbd7d56303dc782fc3fd` | 0 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| graphics | wait_text | 40000150 | 93450 | 10 |
+| sound | wait_text | 110000150 | 101441 | 0 |
+| controls | wait_text | 180000150 | 102541 | 0 |

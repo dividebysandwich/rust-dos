@@ -1,0 +1,439 @@
+{
+ "cycles": 10000,
+ "start_time": "1994-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "hd",
+   "how": "copy"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "cd": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "current_drive",
+     "video.name",
+     "audio.midi_synth",
+     "audio.midi_voices"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 20,
+   "input": [
+    {
+     "type": "wait_text",
+     "text": "Select graphics mode",
+     "label": "graphics"
+    },
+    {
+     "type": "key",
+     "key": "3"
+    },
+    {
+     "type": "wait_text",
+     "text": "Select sound mode",
+     "label": "sound"
+    },
+    {
+     "type": "key",
+     "key": "5"
+    },
+    {
+     "type": "wait_text",
+     "text": "Keyboard only",
+     "label": "controls"
+    },
+    {
+     "type": "key",
+     "key": "1"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "controls",
+    "ms": 2820,
+    "limit_ms": 22820
+   },
+   "shot": "intro"
+  },
+  {
+   "after": {
+    "wait": "controls",
+    "ms": 14820,
+    "limit_ms": 34820
+   },
+   "shot": "credits",
+   "input": [
+    {
+     "type": "key",
+     "key": "e"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "controls",
+    "ms": 21820,
+    "limit_ms": 41820
+   },
+   "shot": "in-the-beginning",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "controls",
+    "ms": 39820,
+    "limit_ms": 59820
+   },
+   "shot": "seas-parted",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "controls",
+    "ms": 49820,
+    "limit_ms": 69820
+   },
+   "shot": "difficulty",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "controls",
+    "ms": 59820,
+    "limit_ms": 79820
+   },
+   "shot": "leader",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 4000
+    },
+    {
+     "type": "key",
+     "key": "space"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "controls",
+    "ms": 67820,
+    "limit_ms": 87820
+   },
+   "shot": "map-4000bc",
+   "input": [
+    {
+     "type": "key",
+     "key": "b"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 4000
+    },
+    {
+     "type": "key",
+     "key": "space"
+    },
+    {
+     "type": "wait",
+     "ms": 5000
+    },
+    {
+     "type": "key",
+     "key": "space"
+    },
+    {
+     "type": "wait",
+     "ms": 4000
+    },
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "controls",
+    "ms": 87820,
+    "limit_ms": 107820
+   },
+   "shot": "rome",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "controls",
+    "ms": 95820,
+    "limit_ms": 115820
+   },
+   "shot": "map-3980bc",
+   "input": [
+    {
+     "type": "key",
+     "key": "g",
+     "mods": [
+      "alt"
+     ]
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "controls",
+    "ms": 104820,
+    "limit_ms": 124820
+   },
+   "shot": "error-writing-map",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "controls",
+    "ms": 107820,
+    "limit_ms": 127820
+   },
+   "shot": "not-saved",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    },
+    {
+     "type": "wait",
+     "ms": 3000
+    },
+    {
+     "type": "key",
+     "key": "g",
+     "mods": [
+      "alt"
+     ]
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "c"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "controls",
+    "ms": 119820,
+    "limit_ms": 139820
+   },
+   "shot": "saved-on-c"
+  }
+ ]
+}
