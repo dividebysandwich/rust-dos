@@ -203,6 +203,10 @@ plan yet: record one before using them.
 | Win32's per-call path (`stubs::call`: arguments, trace, mapping sweep) | Oni `fixtures/oni/training.plan.json`, 200000 (#2666) | 238,102,311 calls with a file mapping open by 300 s, about 1.09 million a second in the level | `/api/stats` `win32_calls` (`with_mappings`, `mapping_sweeps`, `traced`, `caller_reads`) | yes |
 | | Myth III 1.3.1 `yursgrad-battle-450k` (#2666) | 1,008,905 traced calls in the fight (245 to 275 s), no file mappings | as above | yes |
 | | GLQuake `timedemo`, 100000; Rage Rally `goldstone-race`, 150000 (#2666) | 35.9 and 3.3 million traced calls, no file mappings | as above | yes |
+| | Alien Earth `fixtures/alien-earth/films.plan.json`, 112500 (#2730) | 599,631,113 calls by 115 s, all but 773 with 19 file mappings open, in its films' loop | as above | yes |
+| USER32's reads of the devices for the functions that look at the input (`input::poll_new`: GetAsyncKeyState, GetCursorPos, SetCursorPos, the message functions, DirectInput's reads of a device) | Alien Earth `fixtures/alien-earth/films.plan.json` and `keys.plan.json`, 112500 (#2730) | 492,901,272 reads by 115 s in its films, 37 GetAsyncKeyState calls a pass, counted when `device_reads` counted only GetAsyncKeyState and GetCursorPos; `keys` presses Escape in three films and clicks New. The plans name only `calls` and `with_mappings`, so read the rest from both runs' saved answers | `/api/stats` `win32_calls` (`device_reads`, `device_polls`) | yes |
+| | Shadow of the Horned Rat `fixtures/warhammer-shadow-of-the-horned-rat/intro.plan.json`, 100000 (#2730) | GetAsyncKeyState(VK_LBUTTON) and (VK_RETURN) about 5,300 times a second each in its film: 196,891 reads by 20 s | as above | yes |
+| | Actua Soccer 2 `fixtures/actua-soccer-2/controllers.plan.json`, 300000 (#2720) | the Controllers screen's wait between frames, from about 65 s: PeekMessageA, GetMessageA, SetCursorPos, GetCursorPos and DirectInput's GetDeviceState and GetDeviceData in each pass, about 20 million Win32 calls a second | as above | yes |
 
 Doesn't reach:
 
@@ -268,7 +272,7 @@ the built-in DLLs.
 | | Myth: The Fallen Lords (Glide, Voodoo3), Crow's Bridge | the most texture downloads: about 2,800 `grTexDownloadMipMap` a second, palettized textures (`grTexDownloadTable`) (#404, #560); no plan yet | as above | yes |
 | | Unreal Gold's Glide renderer, flyby | `grDrawPolygonVertexList`, 75 Hz refresh (#1157); no fixture folder | as above | yes |
 | | Sub Culture `SC3DFX.EXE`, at the start | a linear frame buffer copy loop about 30% of busy time (#263); the only points (`grDrawPoint`); no plan yet | as above | yes |
-| | Actua Soccer 2 (`FOOTWIN.EXE`) | the only antialiased triangles (`grAADrawTriangle`, 720,000 in a run's log); no fixture folder | as above | yes |
+| | Actua Soccer 2 (`FOOTWIN.EXE`) | the only antialiased triangles (`grAADrawTriangle`, 720,000 in a run's log); no Glide scene: `fixtures/actua-soccer-2/` runs on the ToadForce | as above | yes |
 | Built-in GLIDE3X.DLL | Oni through 3dfx's Voodoo2 OpenGL driver (`3dfxVGL.dll` as `opengl32.dll`) to 210 s (#554) | the only Glide 3 user found: 1,082,951 triangles by 210 s | `[W32]` GLIDE3X lines | yes |
 | Voodoo2 2D blitter | Prince of Persia 3D, Direct3D through 3dfx's Voodoo2 driver, `svga_s3virge` with a Voodoo2, to the menu at 128.5 s (#2122) | 5 screen-to-screen copies | a log line in `blt_mirror_rect` or at every blitter command (probe build) | the blitter yes; the OpenGL recording no |
 | Voodoo OpenGL renderer | Rage of Mages (unwrapped), the river in mission 1, `voodoo_renderer=opengl`, `--hidden`, 450000 (#2274, #2255) | the desktop's 2D through `gpu_2d` | `/api/status` `video.voodoo.opengl`, `gpu_2d` (`direct_grants`, `pages_read_back`), `gpu_read_backs` | no |
@@ -609,6 +613,7 @@ Doesn't reach:
 | | Project IGI `m1-play-800` | the mouse by DirectInput, motion only | as above | yes |
 | | Shipwreckers! `fixtures/shipwreckers/harbour.plan.json`, 150000 | buffered input: two devices with `DIPROP_BUFFERSIZE`, read with 2,116 `GetDeviceData` calls to `menu`+30 s; the plan's keys drive the menus and the ship (a228473d) | as above | yes |
 | | Rage Rally `fixtures/rage-rally/goldstone-race.plan.json` | relative mouse, read with `GetDeviceData` only: 140 calls and no `GetDeviceState` in the scene (c6d431a4) | as above | yes |
+| | Actua Soccer 2 `fixtures/actua-soccer-2/controllers.plan.json`, 300000 (#2720) | `GetDeviceState` and `GetDeviceData` in each pass of the Controllers screen's wait between frames, about a million times a second of emulated time | as above | yes |
 | | Galapagos `fixtures/galapagos/menu-open.plan.json`, 150000 (#2684) | the intro film's frame wait calls `timeGetTime` and `GetDeviceState` on the keyboard and the relative mouse in every pass: to `level`+8 s, 3.57 billion instructions run and 0.33 billion skipped on main (c6d431a4), 1.14 billion run and 2.77 billion skipped once the idle skip goes through `GetDeviceState` | `/api/stats` `idle_skip` (`proofs`, `skipped`); `[W32]` DirectInput calls | yes |
 | | Men in Black `fixtures/men-in-black/hallway.plan.json` | doesn't fit: no DirectInput call in the scene (c6d431a4) | as above | yes |
 | DirectInput `Poll` | none found (#2712) | Rage Rally `goldstone-race`, Beetle Crazy Cup `urock-race`, Galapagos `menu-open` and Project IGI's `explore.plan.json` call no `Poll` (2dd834f2); deterministic runs have no joystick unless the setup sets `[joystick]` | `[W32]` `DID_Poll` lines | yes |
@@ -805,6 +810,7 @@ totals.
 | Program | README | Plan | Configurations | Hashes |
 |---|---|---|---|---|
 | ACM 1918 | [README](../fixtures/acm-1918/README.md) | [`intro.plan.json`](../fixtures/acm-1918/intro.plan.json) | [`voodoo3.conf`](../fixtures/acm-1918/voodoo3.conf) | [`files.json`](../fixtures/acm-1918/files.json) |
+| Actua Soccer 2 (CD) | [README](../fixtures/actua-soccer-2/README.md) | [`controllers.plan.json`](../fixtures/actua-soccer-2/controllers.plan.json) | [`toadforce.conf`](../fixtures/actua-soccer-2/toadforce.conf) | [`files.json`](../fixtures/actua-soccer-2/files.json) |
 | Alien Legacy 1.10 (CD) | [README](../fixtures/alien-legacy/README.md) | [`install-solar.plan.json`](../fixtures/alien-legacy/install-solar.plan.json) | [`sb16-gus.conf`](../fixtures/alien-legacy/sb16-gus.conf) | [`files.json`](../fixtures/alien-legacy/files.json) |
 | Alien Logic (CD) | [README](../fixtures/alien-logic/README.md) | [`intro.plan.json`](../fixtures/alien-logic/intro.plan.json) | [`svga.conf`](../fixtures/alien-logic/svga.conf) | [`files.json`](../fixtures/alien-logic/files.json) |
 | Aliens: A Comic Book Adventure 1.01 (CD) | [README](../fixtures/aliens-a-comic-book-adventure/README.md) | [`second-run.plan.json`](../fixtures/aliens-a-comic-book-adventure/second-run.plan.json) | [`sb16.conf`](../fixtures/aliens-a-comic-book-adventure/sb16.conf) | [`files.json`](../fixtures/aliens-a-comic-book-adventure/files.json) |

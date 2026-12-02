@@ -1359,7 +1359,7 @@ fn quiet(cpu: &mut Cpu) -> Option<Quiet> {
 
 /// WaitMessage: the thread waits for a message to come.
 pub fn wait_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    super::input::poll(cpu);
+    super::input::poll_new(cpu);
     input_idle(cpu);
     let tid = current_tid(cpu);
     let now = cpu.bus.clock.now_micros();
@@ -1397,7 +1397,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
     // What the devices did since they were last read comes first: a move
     // replaces the one SetCursorPos queued, which the program's next
     // SetCursorPos would otherwise undo before any poll saw it.
-    super::input::poll(cpu);
+    super::input::poll_new(cpu);
     let now = cpu.bus.clock.now_micros();
     let pid = super::current_pid(cpu);
     let state = user(cpu);
@@ -1838,7 +1838,7 @@ pub fn broadcast_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
 /// GetQueueStatus(flags): what is in the queue (the high word) and what
 /// came since it was last asked (the low word).
 pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    super::input::poll(cpu);
+    super::input::poll_new(cpu);
     let tid = current_tid(cpu);
     let now = cpu.bus.clock.now_micros();
     let mask = args[0];
@@ -1869,7 +1869,7 @@ pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetInputState: whether keyboard or mouse input waits.
 pub fn get_input_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    super::input::poll(cpu);
+    super::input::poll_new(cpu);
     let tid = current_tid(cpu);
     let any = user(cpu).queue(tid).is_some_and(|q| !q.input.is_empty());
     Some(any as u32)
@@ -1971,7 +1971,7 @@ fn msg_wait(
     timeout: u32,
     mask: u32,
 ) -> Option<u32> {
-    super::input::poll(cpu);
+    super::input::poll_new(cpu);
     input_idle(cpu);
     let tid = current_tid(cpu);
     let now = cpu.bus.clock.now_micros();

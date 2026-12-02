@@ -665,13 +665,16 @@ impl DebugHub {
             // (`win32::CallCounts`): the calls made while there were file
             // mappings and the sweeps of them after a call, and the calls
             // the log's trace saw and those whose return address it read
-            // apart from their arguments.
+            // apart from their arguments, and the functions' reads of the
+            // keyboard and the mouse and those that polled the devices.
             "win32_calls": {
                 "calls": cpu.bus.win32.calls,
                 "with_mappings": calls.with_mappings,
                 "mapping_sweeps": calls.mapping_sweeps,
                 "traced": calls.traced,
                 "caller_reads": calls.caller_reads,
+                "device_reads": calls.device_reads,
+                "device_polls": calls.device_polls,
             },
             // What the frame rate cap did to the frames that came to it
             // since the machine started (`frame_cap::Counters`).
