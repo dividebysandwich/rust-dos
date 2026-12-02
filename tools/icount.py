@@ -34,8 +34,11 @@ to FILE as Markdown (the Benchmarks workflow's summary).
 `program` builds rust-dos itself from both trees instead, with the sdl
 feature alone, and runs each under Callgrind from power-on to MS
 emulated milliseconds of a deterministic run (PROGRAM_ARGS are added to
-the arguments). It prints both totals and the TOP functions whose own
-counts changed most. The arguments are rust-dos's, with Linux paths.
+the arguments). Callgrind counts only inside the function that runs
+the machine for an emulated millisecond (COUNTED_FN): the front end's
+work per host frame follows the host's speed. It prints both totals and
+the TOP functions whose own counts changed most. The arguments are
+rust-dos's, with Linux paths.
 
 Exit codes: 0 done, 1 a build or a run failed, 2 a missing tool or a bad
 argument. It needs Valgrind 3.22 or later (valgrind_bin).
@@ -317,6 +320,14 @@ def inner_benches(args):
 PROGRAM_ARGS = ["--no-config", "--hidden", "--audio-output", "null", "--deterministic",
                 "--debug-server", "127.0.0.1:0", "--no-run-lock"]
 
+# Callgrind counts only inside the function that runs the machine for an
+# emulated millisecond, called the same number of times in every run.
+# What the front end does per host frame (drawing, presenting, pumping
+# the sound, the debug server) follows the host's speed, so counting it
+# would make two runs of one build differ.
+COUNTED_FN = "<rust_dos::deterministic::Deterministic>::step"
+COUNTED = ["--collect-atstart=no", f"--toggle-collect={COUNTED_FN}"]
+
 
 def build_program(tree, target, jobs, env):
     cmd = ["cargo", "build", "--release", "--locked", "--no-default-features",
@@ -346,7 +357,7 @@ def run_program(valgrind, exe, until_ms, rust_dos_args, out_file, env):
     quits it. Callgrind writes `out_file` as the program exits."""
     import threading
     cmd = [valgrind, "--tool=callgrind", f"--callgrind-out-file={out_file}",
-           str(exe), *PROGRAM_ARGS, *rust_dos_args]
+           *COUNTED, str(exe), *PROGRAM_ARGS, *rust_dos_args]
     print(f"icount: {' '.join(cmd)}", file=sys.stderr)
     proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, text=True)
     found = threading.Event()
@@ -462,6 +473,9 @@ def inner_program(args):
         out = work / f"{side}.callgrind.out"
         run_program(valgrind, exe, args.until_ms, args.rust_dos_args, out, run_env)
         results[side] = callgrind_costs(out)
+        if not results[side][0]:
+            fail(f"the {side}'s run counted nothing: its rust-dos has no function "
+                 f"{COUNTED_FN} (renamed, or inlined)", 1)
     print(program_report(args.base_sha, results["base"], results["head"], args.top))
 
 

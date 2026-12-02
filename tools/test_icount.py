@@ -147,6 +147,16 @@ class Program(unittest.TestCase):
         self.assertTrue(lines[3].endswith("helper"), lines[3])
         self.assertTrue(lines[4].endswith("other"), lines[4])
 
+    def test_counted_function_exists(self):
+        # Callgrind finds COUNTED_FN by its name: renaming it, or letting
+        # it be inlined, would leave a run with nothing counted.
+        self.assertIn("--collect-atstart=no", icount.COUNTED)
+        self.assertIn(f"--toggle-collect={icount.COUNTED_FN}", icount.COUNTED)
+        src = (HERE.parent / "src" / "deterministic.rs").read_text()
+        self.assertEqual(icount.COUNTED_FN, "<rust_dos::deterministic::Deterministic>::step")
+        self.assertIn("impl Deterministic {", src)
+        self.assertIn("    #[inline(never)]\n    pub fn step(", src)
+
     def test_report_unchanged(self):
         same = (5, {"main": 5})
         self.assertIn("No function's own count changed.",

@@ -134,6 +134,10 @@ impl Deterministic {
     /// retrace since latches, the sound is mixed at every tick, and the
     /// clock moves on. Returns why the run stopped and the millisecond it
     /// reached, if it did; on a tick the caller delivers input.
+    ///
+    /// `tools/icount.py program` counts instructions only inside this
+    /// function, found by its name, so it is never inlined.
+    #[inline(never)]
     pub fn step(&mut self, cpu: &mut Cpu, hook: &mut dyn ExecHook, hot: bool, end: u64) -> (StopReason, Option<Boundary>) {
         let boundary = (cpu.bus.clock.now_ns() / MS + 1) * MS;
         let step_end = cpu.bus.clock.icount_at_ns(boundary).min(end);

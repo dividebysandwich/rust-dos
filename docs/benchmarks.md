@@ -131,10 +131,11 @@ counts on the pull request's commit, where a reviewer can see them.
 
 ### A whole program
 
-`tools/icount.py program` counts a whole run of rust-dos the same way.
-It builds the program from the base and from the tree, with the `sdl`
-feature alone, runs each under Callgrind to the same emulated time, and
-prints both totals and the functions whose own counts changed most:
+`tools/icount.py program` counts the emulated machine's work over a run
+of rust-dos. It builds the program from the base and from the tree,
+with the `sdl` feature alone, runs each under Callgrind to the same
+emulated time, and prints both totals and the functions whose own
+counts changed most:
 
 ```sh
 python tools/icount.py program --until-ms 3000 -- --cycles 20000 \
@@ -152,21 +153,51 @@ runs on emulated time alone ("Deterministic comparisons" in
 number. It resumes the machine to `--until-ms` of emulated time through
 the debug server, then quits it. Input, such as the command that starts
 the program, comes from an `--input-script`: `doom.json` above holds
-`[{"type":"type","text":"DOOM\n"}]`. The count takes in start-up and
-shutdown too, which are the same in both builds unless the change is in
-them.
+`[{"type":"type","text":"DOOM\n"}]`.
+
+Callgrind counts only inside `Deterministic::step`
+(`src/deterministic.rs`), which runs the machine to the next emulated
+millisecond: the CPU, the devices it drives, the display's latch and the
+sound mixed at each tick. It runs once per emulated millisecond, so
+every run calls it the same number of times. What the front end does
+once per host frame (drawing and presenting the screen, pumping the
+sound, the debug server, the input delivered between steps) depends on
+how fast the host ran, and isn't counted: it made two builds of the same
+source differ by 0.1 % on DOOM. Work that the machine hands to other
+threads (the Voodoo's) isn't counted either, as Callgrind turns the
+count on for the thread that enters the function alone.
 
 The program needs SDL3 3.4.20 built in WSL (docs/building.md), with
 `libSDL3.so` in `~/sdl3/lib` or the folder `--sdl3-lib` names. Under
-Callgrind it runs about 50 times slower than on its own, so a few
-emulated seconds take minutes. The base's `rust-dos` is built in the
-base's target directory, beside its benchmarks.
+Callgrind it runs many times slower than on its own, so a few emulated
+seconds take minutes. The base's `rust-dos` is built in the base's
+target directory, beside its benchmarks.
+
+The count inside the machine still moves a little from run to run. On
+DOOM from power-on to 3000 ms at `--cycles 20000`, about 2,650 million
+instructions, two builds of the same source were 0.008 % and 0.011 %
+apart in two pairs of runs, and one build's two runs 0.005 %. Nearly
+all of it is in the C library's allocator (`malloc`, `calloc` and the
+unnamed functions of `libc.so.6` they call), whose cost depends on how
+the heap is laid out, which the front end's own allocations change. A
+few hundred instructions are in rust-dos's display timing and its host
+folder cache. That cache can move far more: it trusts a folder's
+listing for a second of the host's time (#2706), so a program that
+looks files up can read its folders a different number of times. In
+one pair it put 1.5 million instructions (0.06 %) between two builds of
+the same source, in `HostDirCache::reread`, `list_drive_directory` and
+the `hostfs` functions under them.
+
+So read a change of the total under about 0.02 % as noise, and read the
+functions: a change in rust-dos's functions that the change touches is
+the change's, and a change in the allocator's or the folder cache's
+alone isn't.
 
 A function's own count leaves out the functions it calls. Inlining
 moves instructions between functions from one build to the next, so
 read the changed functions together with the totals: fewer in total,
-with no function that the change didn't mean to touch counting more, is
-the exact sign that the change removes work.
+beyond the noise, with no function that the change didn't mean to touch
+counting more, is the sign that the change removes work.
 
 ### What the counts can't show
 
