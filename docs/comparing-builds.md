@@ -91,6 +91,16 @@ ends after its first pair, the description calls that pair's figure
 indicative. On a busy machine, the figure joins the description once the
 machine is quiet, and the pull request doesn't wait for it.
 
+A count of the host's instructions over the same deterministic scene is
+exact evidence of removed work, including a gain too small for a timing
+to see. `tools/icount.py program` runs main's build and the branch's
+under Valgrind's Callgrind to the same emulated time, and prints both
+totals and the functions whose own counts changed ("A whole program" in
+[benchmarks.md](benchmarks.md)). Fewer in total, with no function that
+the change didn't mean to touch counting more, backs the change's own
+counter. Instructions aren't time: a change that counts fewer but times
+slower still needs explaining.
+
 Any other change made for speed is timed (below). That includes one that
 moves work to cheaper code, trades one cost for another, or adds a
 check, a lookup or a larger table on a hot path.

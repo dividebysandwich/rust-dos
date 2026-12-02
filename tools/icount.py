@@ -4,6 +4,9 @@ commit and on the working tree, and the change for each benchmark.
 
     python tools/icount.py [--base REF] [--jobs N] [--work DIR]
                            [--distro NAME] [--markdown FILE] [FILTER]
+    python tools/icount.py program --until-ms MS [--top N] [--sdl3-lib DIR]
+                           [--base REF] [--jobs N] [--work DIR]
+                           [--distro NAME] -- RUST-DOS ARGUMENTS
 
 The benchmarks run under Valgrind, so on Windows the script runs them in
 WSL: it reads the base commit and the working tree's files with git on
@@ -26,8 +29,16 @@ is installed into the work folder on first use.
 The table gives each benchmark's instructions (Callgrind's Ir) on the
 base and on the tree, and the change. The counts repeat exactly from run
 to run, so any change is the code's. --markdown FILE appends the table
-to FILE as Markdown (the Benchmarks workflow's summary). Exit codes: 0
-done, 1 a build or a run failed, 2 a missing tool or a bad argument.
+to FILE as Markdown (the Benchmarks workflow's summary).
+
+`program` builds rust-dos itself from both trees instead, with the sdl
+feature alone, and runs each under Callgrind from power-on to MS
+emulated milliseconds of a deterministic run (PROGRAM_ARGS are added to
+the arguments). It prints both totals and the TOP functions whose own
+counts changed most. The arguments are rust-dos's, with Linux paths.
+
+Exit codes: 0 done, 1 a build or a run failed, 2 a missing tool or a bad
+argument. It needs Valgrind 3.22 or later (valgrind_bin).
 """
 
 import argparse
@@ -41,10 +52,10 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-SETUP_HINT = """\
-One-time setup in WSL Ubuntu (docs/benchmarks.md):
-  sudo apt install valgrind build-essential
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"""
+SETUP_HINT = """Valgrind 3.22 or later, and Rust, in WSL (docs/benchmarks.md): on Ubuntu
+24.04, `sudo apt install valgrind`; on 22.04, whose valgrind is 3.18,
+unpack 24.04's package into WORK/valgrind as the docs show.
+Rust: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"""
 
 
 def fail(message, code=2):
@@ -82,11 +93,24 @@ def gather(repo, base, staging):
 
 def to_wsl(path):
     """C:\\a\\b as /mnt/c/a/b, WSL's default mount."""
-    path = str(Path(path).resolve())
+    path = os.path.abspath(path)
     m = re.match(r"^([A-Za-z]):[\\/](.*)$", path)
     if not m:
         fail(f"can't name {path} in WSL")
     return f"/mnt/{m.group(1).lower()}/" + m.group(2).replace("\\", "/")
+
+
+def arg_to_wsl(arg):
+    """A rust-dos argument as WSL sees it: a Windows path (D:\\games) as
+    /mnt/d/games, and a WSL path that Git Bash turned into one under its
+    own folder (C:/Program Files/Git/mnt/d/games) back into /mnt/d/games.
+    Anything else stays as it is."""
+    m = re.match(r"^[A-Za-z]:[\\/].*?[\\/]Git[\\/](mnt[\\/][a-z](?:[\\/].*)?)$", arg)
+    if m:
+        return "/" + m.group(1).replace("\\", "/")
+    if re.match(r"^[A-Za-z]:[\\/]", arg):
+        return to_wsl(arg)
+    return arg
 
 
 def sync(files, dst):
@@ -230,18 +254,33 @@ def tools_env():
     return env
 
 
-def valgrind_bin():
-    # gungraun runs the Valgrind that GUNGRAUN_VALGRIND_BIN names, if set.
-    found = os.environ.get("GUNGRAUN_VALGRIND_BIN") or shutil.which("valgrind")
+def work_dir(args):
+    return Path(args.work or os.environ.get("RUST_DOS_ICOUNT_DIR")
+                or Path.home() / "cargo-targets" / "icount")
+
+
+def valgrind_bin(work):
+    """The Valgrind to run: GUNGRAUN_VALGRIND_BIN, else WORK/valgrind/vg.sh
+    (docs/benchmarks.md), else the one on PATH. It has to be 3.22 or
+    later: older ones (3.18, Ubuntu 22.04's) can't demangle Rust's v0
+    symbol names, so gungraun's toggle never starts the count."""
+    unpacked = work / "valgrind" / "vg.sh"
+    found = (os.environ.get("GUNGRAUN_VALGRIND_BIN")
+             or (str(unpacked) if unpacked.exists() else None)
+             or shutil.which("valgrind"))
     if not found:
         fail("valgrind isn't installed\n" + SETUP_HINT)
+    out = subprocess.run([found, "--version"], capture_output=True, text=True).stdout
+    m = re.search(r"valgrind-(\d+)\.(\d+)", out)
+    if not m or (int(m.group(1)), int(m.group(2))) < (3, 22):
+        fail(f"{found} is {out.strip() or 'not Valgrind'}; it has to be 3.22 or later\n"
+             + SETUP_HINT)
     return found
 
 
 def prepare_trees(args):
     """Copies the base and the tree into the work folder; returns it."""
-    work = Path(args.work or os.environ.get("RUST_DOS_ICOUNT_DIR")
-                or Path.home() / "cargo-targets" / "icount")
+    work = work_dir(args)
     work.mkdir(parents=True, exist_ok=True)
     repo, staging = Path(args.repo), Path(args.staging)
     names = [n for n in (staging / "files").read_bytes().decode().split("\0") if n]
@@ -259,8 +298,8 @@ def prepare_trees(args):
 
 
 def inner_benches(args):
-    valgrind_bin()
     env = tools_env()
+    env["GUNGRAUN_VALGRIND_BIN"] = valgrind_bin(work_dir(args))
     work = prepare_trees(args)
     base = count(work / "base", work / "base-target", work, args.jobs, args.filter, env)
     head = count(work / "head", work / "head-target", work, args.jobs, args.filter, env)
@@ -302,11 +341,11 @@ def api(address, method, path, body=None, timeout=3600):
     return json.loads(reply) if reply else {}
 
 
-def run_program(exe, until_ms, rust_dos_args, out_file, env):
+def run_program(valgrind, exe, until_ms, rust_dos_args, out_file, env):
     """Runs `exe` under Callgrind to `until_ms` of emulated time, then
     quits it. Callgrind writes `out_file` as the program exits."""
     import threading
-    cmd = [valgrind_bin(), "--tool=callgrind", f"--callgrind-out-file={out_file}",
+    cmd = [valgrind, "--tool=callgrind", f"--callgrind-out-file={out_file}",
            str(exe), *PROGRAM_ARGS, *rust_dos_args]
     print(f"icount: {' '.join(cmd)}", file=sys.stderr)
     proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, text=True)
@@ -327,10 +366,16 @@ def run_program(exe, until_ms, rust_dos_args, out_file, env):
         proc.kill()
         proc.wait()
         fail("rust-dos ended or stalled before its debug server started", 1)
-    op = api(address[0], "POST", "/api/control/resume", {"until_ms": until_ms})["op"]
-    while True:
-        stop = api(address[0], "GET", f"/api/control/wait?op={op}&timeout_ms=600000")
-        if stop.get("reason") != "timeout" and "error" not in stop:
+    reply = api(address[0], "POST", "/api/control/resume", {"until_ms": until_ms})
+    if "op" not in reply:
+        proc.kill()
+        proc.wait()
+        fail(f"rust-dos didn't resume: {json.dumps(reply)[:300]}", 1)
+    # Under Callgrind a run takes minutes; each wait gives up after ten,
+    # so wait again while the machine still runs (for up to three hours).
+    for _ in range(18):
+        stop = api(address[0], "GET", f"/api/control/wait?op={reply['op']}&timeout_ms=600000")
+        if not ("error" in stop and "timeout" in str(stop["error"])):
             break
     if stop.get("reason") != "time":
         print(f"icount: the run stopped early: {json.dumps(stop)[:300]}", file=sys.stderr)
@@ -405,6 +450,7 @@ def program_report(base_sha, base, head, top):
 
 def inner_program(args):
     env = tools_env()
+    valgrind = valgrind_bin(work_dir(args))
     work = prepare_trees(args)
     lib = args.sdl3_lib or os.environ.get("SDL3_LIB_DIR") or str(Path.home() / "sdl3" / "lib")
     for var in ("LIBRARY_PATH", "LD_LIBRARY_PATH"):
@@ -414,7 +460,7 @@ def inner_program(args):
     for side in ("base", "head"):
         exe = build_program(work / side, work / f"{side}-target", args.jobs, env)
         out = work / f"{side}.callgrind.out"
-        run_program(exe, args.until_ms, args.rust_dos_args, out, run_env)
+        run_program(valgrind, exe, args.until_ms, args.rust_dos_args, out, run_env)
         results[side] = callgrind_costs(out)
     print(program_report(args.base_sha, results["base"], results["head"], args.top))
 
@@ -480,7 +526,7 @@ def main():
             cmd = [sys.executable, __file__, *rest, "--inner", "--repo", str(repo),
                    "--staging", str(staging), "--base-sha", sha]
         if rust_dos_args:
-            cmd += ["--", *rust_dos_args]
+            cmd += ["--", *(map(arg_to_wsl, rust_dos_args) if windows else rust_dos_args)]
         sys.exit(subprocess.run(cmd).returncode)
 
 

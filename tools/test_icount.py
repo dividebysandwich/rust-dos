@@ -96,6 +96,62 @@ class Trees(unittest.TestCase):
             self.skipTest("Windows paths")
         self.assertEqual(icount.to_wsl(r"C:\src\rust-dos"), "/mnt/c/src/rust-dos")
 
+    def test_rust_dos_arguments(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows paths")
+        self.assertEqual(icount.arg_to_wsl(r"D:\games\DOOM (1993)"), "/mnt/d/games/DOOM (1993)")
+        self.assertEqual(icount.arg_to_wsl("C:/Program Files/Git/mnt/d/g"), "/mnt/d/g")
+        self.assertEqual(icount.arg_to_wsl("--cycles"), "--cycles")
+        self.assertEqual(icount.arg_to_wsl("/mnt/d/g"), "/mnt/d/g")
+
+
+CALLGRIND = """# callgrind format
+version: 1
+positions: line
+events: Ir
+summary: 1000
+
+fl=(1) a.rs
+fn=(1) main
+0 60
++2 40
+cfl=(1)
+cfn=(2) helper
+calls=1 0
+0 800
+fn=(2)
+0 790
+* 10
+fn=(3) other
+0 100
+totals: 1000
+"""
+
+
+class Program(unittest.TestCase):
+    def test_costs_leave_out_calls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "out"
+            path.write_text(CALLGRIND)
+            total, own = icount.callgrind_costs(path)
+        self.assertEqual(total, 1000)
+        self.assertEqual(own, {"main": 100, "helper": 800, "other": 100})
+
+    def test_report(self):
+        base = (1000, {"main": 100, "helper": 800, "other": 100})
+        head = (900, {"main": 100, "helper": 690, "other": 110})
+        out = icount.program_report("0123456789ab", base, head, 5)
+        self.assertIn("change -100 (-10.000%)", out)
+        self.assertIn("Functions with more: +10 in all; with fewer: -110 in all.", out)
+        lines = out.splitlines()
+        self.assertTrue(lines[3].endswith("helper"), lines[3])
+        self.assertTrue(lines[4].endswith("other"), lines[4])
+
+    def test_report_unchanged(self):
+        same = (5, {"main": 5})
+        self.assertIn("No function's own count changed.",
+                      icount.program_report("0123456789ab", same, same, 5))
+
 
 if __name__ == "__main__":
     unittest.main()

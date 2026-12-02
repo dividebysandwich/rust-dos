@@ -95,18 +95,32 @@ It copies both trees into `~/cargo-targets/icount` on the Linux side
 (`--work`), which keeps a target directory for each, so a later run
 builds only what changed. On Linux it runs the same without WSL. The
 benchmarks build without the default features, so they need neither
-SDL3 nor ALSA. Set up WSL once, in Ubuntu:
+SDL3 nor ALSA.
+
+It needs Valgrind 3.22 or later. Older ones, such as Ubuntu 22.04's
+3.18, can't demangle the v0 symbol names that stable Rust now writes,
+so the count never starts and every benchmark counts 0, which the
+script reports as an error. On Ubuntu 24.04, `sudo apt install
+valgrind` is enough. On 22.04, unpack 24.04's package into the work
+folder, where the script finds it (no sudo needed):
 
 ```sh
-sudo apt install valgrind build-essential
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+mkdir -p ~/cargo-targets/icount/valgrind && cd ~/cargo-targets/icount/valgrind
+curl -fsSLO https://archive.ubuntu.com/ubuntu/pool/main/v/valgrind/valgrind_3.22.0-0ubuntu3_amd64.deb
+dpkg -x valgrind_3.22.0-0ubuntu3_amd64.deb root
+cat > vg.sh <<EOF
+#!/bin/sh
+export VALGRIND_LIB=$PWD/root/usr/libexec/valgrind
+exec $PWD/root/usr/bin/valgrind "\$@"
+EOF
+chmod +x vg.sh
 ```
 
-Without sudo, unpack Ubuntu's valgrind package where you like and set
-`GUNGRAUN_VALGRIND_BIN` to a script that sets `VALGRIND_LIB` and starts
-it (pass it on with `WSLENV=GUNGRAUN_VALGRIND_BIN/u`). The script
-installs the `gungraun-runner` that `Cargo.lock` names into the work
-folder the first time.
+Rust goes in once with
+`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`, and a
+C compiler (`gcc`) has to be there. The script installs the
+`gungraun-runner` that `Cargo.lock` names into the work folder the first
+time.
 
 The Benchmarks workflow runs the same script on the base and on the PR
 when the `performance` label is on it, or on a branch against its merge
@@ -115,20 +129,71 @@ summary. The local run comes first: it answers whether the change makes
 the code cheaper in minutes, and the workflow's run then shows the same
 counts on the pull request's commit, where a reviewer can see them.
 
+### A whole program
+
+`tools/icount.py program` counts a whole run of rust-dos the same way.
+It builds the program from the base and from the tree, with the `sdl`
+feature alone, runs each under Callgrind to the same emulated time, and
+prints both totals and the functions whose own counts changed most:
+
+```sh
+python tools/icount.py program --until-ms 3000 -- --cycles 20000 \
+  -d 'D:\rust-dos-games\DOOM (1993)\installed\DOOM' \
+  --input-script 'C:\work\doom.json'
+```
+
+The arguments after `--` go to rust-dos. On Windows, one that starts
+with a drive letter becomes the path WSL sees (`D:\x` is `/mnt/d/x`).
+The script adds `--no-config --hidden --audio-output null
+--deterministic --debug-server 127.0.0.1:0 --no-run-lock` and
+`SDL_VIDEO_DRIVER=dummy`, so the run starts at power-on, paused, and
+runs on emulated time alone ("Deterministic comparisons" in
+[comparing-builds.md](comparing-builds.md)): `--cycles` has to be a
+number. It resumes the machine to `--until-ms` of emulated time through
+the debug server, then quits it. Input, such as the command that starts
+the program, comes from an `--input-script`: `doom.json` above holds
+`[{"type":"type","text":"DOOM\n"}]`. The count takes in start-up and
+shutdown too, which are the same in both builds unless the change is in
+them.
+
+The program needs SDL3 3.4.20 built in WSL (docs/building.md), with
+`libSDL3.so` in `~/sdl3/lib` or the folder `--sdl3-lib` names. Under
+Callgrind it runs about 50 times slower than on its own, so a few
+emulated seconds take minutes. The base's `rust-dos` is built in the
+base's target directory, beside its benchmarks.
+
+A function's own count leaves out the functions it calls. Inlining
+moves instructions between functions from one build to the next, so
+read the changed functions together with the totals: fewer in total,
+with no function that the change didn't mean to touch counting more, is
+the exact sign that the change removes work.
+
+### What the counts can't show
+
+An instruction count measures the work the host's CPU is given. Cache
+misses, branch mispredictions, the layout of the code and memory
+bandwidth all cost time that no count shows, and an instruction that
+waits on memory counts the same as one that doesn't. A change that
+counts fewer instructions but times slower still needs explaining, and a
+change that moves work to cheaper instructions (a table lookup for a
+branch, SIMD) can time faster while its count barely moves.
+
 Callgrind counts the instructions of every thread in the process: a
 benchmark that starts worker threads (the Voodoo's, a mixer's) counts
 theirs too, in whatever order they ran, and its count can move from run
 to run. The ones here run on one thread.
 
-To add one, add a `#[library_benchmark]` function to `benches/icount.rs`
-whose argument is built by a setup call in its `#[bench::NAME(...)]`
+### Adding one
+
+Add a `#[library_benchmark]` function to `benches/icount.rs` whose
+argument is built by a setup call in its `#[bench::NAME(...)]`
 attribute, so the setup isn't counted, and add it to a group. It does
 the work once and returns what it used, so dropping that isn't counted
 either. Put a scenario that a Criterion benchmark also runs into
-`benches/common/` and call it from both. The file builds on Windows
-too, as a program that only says it runs on Linux, and `cargo bench`,
-`cargo test --benches` and `--all-targets` leave it out (`bench = false`
-in `Cargo.toml`): run it with `--bench icount`.
+`benches/common/` and call it from both. The file builds on Windows too,
+as a program that only says it runs on Linux, and `cargo bench`, `cargo
+test --benches` and `--all-targets` leave it out (`bench = false` in
+`Cargo.toml`): run it with `--bench icount`.
 
 ## What is there
 
