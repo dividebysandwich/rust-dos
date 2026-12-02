@@ -411,8 +411,10 @@ fn runs_something(line: &str) -> bool {
 /// the user runs by hand has it: DOS goes to C:, the game's folder unless
 /// the configuration mounts another, and runs the program there when
 /// there is just one. Otherwise it waits there, and says that the
-/// configuration starts nothing and which programs the folder has. Only
-/// a configuration without commands or a folder on C: is refused.
+/// configuration starts nothing and which programs the folder has. A
+/// configuration that goes to another drive or into a folder waits
+/// there. Only a configuration without commands or a folder on C: is
+/// refused.
 fn start_on_c(imported: &mut Imported) -> Result<(), String> {
     let root = imported
         .drives
@@ -428,21 +430,27 @@ fn start_on_c(imported: &mut Imported) -> Result<(), String> {
     };
     let unprefixed = |line: &String| line.trim_start_matches('@').trim().to_ascii_lowercase();
     // The "C:" the importer gives a configuration without commands, or
-    // the configuration's own, is kept.
+    // the configuration's own, is kept. A configuration that goes to
+    // another drive (a CD's, say) or to a folder of its own is left there.
     let last_drive = imported
         .autoexec
         .iter()
         .map(unprefixed)
         .rfind(|l| l.len() == 2 && l.ends_with(':'));
-    if last_drive.as_deref() != Some("c:") {
-        imported.autoexec.push("C:".to_string());
-    }
-    // A configuration that goes to a folder of its own is left there.
-    let moved = imported
-        .autoexec
-        .iter()
-        .map(unprefixed)
-        .any(|l| l.starts_with("cd") || l.starts_with("chdir"));
+    let other_drive = match last_drive.as_deref() {
+        Some("c:") => false,
+        Some(_) => true,
+        None => {
+            imported.autoexec.push("C:".to_string());
+            false
+        }
+    };
+    let moved = other_drive
+        || imported
+            .autoexec
+            .iter()
+            .map(unprefixed)
+            .any(|l| l.starts_with("cd") || l.starts_with("chdir"));
     let mut programs: Vec<String> = Vec::new();
     if !moved {
         programs = programs_in(&root);
@@ -795,6 +803,16 @@ mod tests {
                 "ECHO Tommy's Manor (1989)'s configuration starts no program."
             ]
         );
+    }
+
+    #[test]
+    fn a_configuration_that_goes_to_another_drive_waits_there() {
+        let conf = "[autoexec]\nmount d .\nd:\n";
+        let dir = platform_folder("starts-on-d", conf, &["TOMMANOR.EXE"]);
+        let imported = import(&dir, None).unwrap();
+        assert_eq!(imported.autoexec.len(), 3, "{:?}", imported.autoexec);
+        assert_eq!(imported.autoexec[..2], ["C:", "d:"]);
+        assert!(imported.autoexec[2].starts_with("ECHO "), "{:?}", imported.autoexec);
     }
 
     #[test]
