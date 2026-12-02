@@ -2312,7 +2312,8 @@ fn an_etched_frame_leaves_its_inside_as_it_was() {
     let r = results(&cpu, at, calls.len());
     assert_ne!(r[1], 0, "the frame is made");
     assert_eq!(r[7], 0, "its inside stays black");
-    assert_ne!(r[8], 0, "its edge is drawn");
+    // GetPixel's CLR_INVALID would mean it read nothing there.
+    assert!(r[8] != 0 && r[8] != 0xFFFF_FFFF, "its edge is drawn");
 }
 
 /// A program's first window that saves bits (a message box of a program

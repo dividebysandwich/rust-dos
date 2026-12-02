@@ -441,11 +441,12 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-/// An etched control's WM_ERASEBKGND: its background in the
-/// WM_CTLCOLORSTATIC brush, with the DC clipped to it. An etched frame
-/// gets the message and fills nothing: its inside shows what is there,
-/// as dialogs that put controls inside one need (Galapagos' launcher,
-/// #2683), and as Wine's static.c, which draws only its edge, has it.
+/// An etched control's WM_ERASEBKGND: the parent's WM_CTLCOLORSTATIC,
+/// sent with the DC clipped to the control. An etched line fills its
+/// client area with the brush it returns. An etched frame fills nothing,
+/// so its inside shows what is there, as dialogs that put controls
+/// inside one need (Galapagos' launcher, #2683), and as Wine's static.c,
+/// which draws only the frame's edge, has it.
 fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let hwnd = t.var(P_HWND);
     match t.step {
