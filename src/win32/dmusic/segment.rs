@@ -836,16 +836,32 @@ pub fn set_param(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The events of a track from `start` to `end` (0: to its end), from
-/// `start` on.
+/// `start` on. The style, chord and groove level in effect at `start`
+/// hold from the clip's start, so its style plays as it did there.
 fn clip(events: &[Timed], start: i32, end: i32) -> Vec<Timed> {
-    events
-        .iter()
-        .filter(|e| e.mt >= start && (end == 0 || e.mt < end))
-        .map(|e| Timed {
-            mt: e.mt - start,
-            ev: e.ev.clone(),
-        })
-        .collect()
+    let mut held: Vec<Timed> = Vec::new();
+    for e in events.iter().filter(|e| e.mt < start) {
+        let ev = match &e.ev {
+            Ev::StyleRef { .. } | Ev::Chord { .. } => e.ev.clone(),
+            Ev::Command { groove, .. } if *groove != 0 => Ev::Command {
+                command: 0,
+                groove: *groove,
+            },
+            _ => continue,
+        };
+        held.retain(|h| std::mem::discriminant(&h.ev) != std::mem::discriminant(&ev));
+        held.push(Timed { mt: 0, ev });
+    }
+    held.extend(
+        events
+            .iter()
+            .filter(|e| e.mt >= start && (end == 0 || e.mt < end))
+            .map(|e| Timed {
+                mt: e.mt - start,
+                ev: e.ev.clone(),
+            }),
+    );
+    held
 }
 
 /// IDirectMusicSegment::Clone(this, start, end, segment): a segment of

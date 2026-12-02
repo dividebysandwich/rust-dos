@@ -10,9 +10,11 @@
 //! measure the engine picks the pattern whose groove range holds the
 //! groove level, for each of its parts a variation that fits the chord,
 //! and turns the part's notes into MIDI notes through the chord and its
-//! scale, as the part's play mode says. A motif is a pattern that a
-//! segment of its own (IDirectMusicStyle::GetMotif) plays once, over
-//! the chord the primary segment has where it starts.
+//! scale, as the part's play mode says. A command that asks for an
+//! embellishment or another groove level ends the pattern playing, and
+//! the next one starts there. A motif is a pattern that a segment of its
+//! own (IDirectMusicStyle::GetMotif) plays once, over the chord the
+//! primary segment has where it starts.
 //!
 //! What this leaves out of Windows' engine: the random ranges of a
 //! note's time, duration and velocity (bTimeRange and the others), which
@@ -464,14 +466,20 @@ const VAR_DISABLED: u32 = 0x8000_0000;
 /// scale, a semitone below one of its notes or above), and how many
 /// notes it has.
 fn chord_flags(c: &SubChord) -> u32 {
-    let classes: Vec<i32> = tones(c.scale, c.scale_root as i32)
+    // The scale's notes as pitch classes from its root, so that the
+    // degree counts from the key's tonic (I) in every key.
+    let scale_root = c.scale_root as i32;
+    let classes: Vec<i32> = tones(c.scale, scale_root)
         .iter()
-        .map(|t| t.rem_euclid(12))
+        .map(|t| (t - scale_root).rem_euclid(12))
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect();
-    let root = (c.chord_root as i32).rem_euclid(12);
-    let degree = |n: i32| classes.iter().position(|&x| x == n.rem_euclid(12));
+    let root = c.chord_root as i32;
+    let degree = |n: i32| {
+        let class = (n - scale_root).rem_euclid(12);
+        classes.iter().position(|&x| x == class)
+    };
     let (position, place) = if let Some(d) = degree(root) {
         (d, VAR_ROOT_SCALE)
     } else if let Some(d) = degree(root + 1) {
@@ -636,19 +644,36 @@ impl Score {
     }
 
     /// The groove level at `mt`, and the embellishment a command at
-    /// exactly `mt` asks for.
+    /// exactly `mt` asks for. A command that isn't a groove has groove
+    /// level 0 (DMUS_IO_COMMAND) and leaves the level as it was.
     fn command(&self, mt: i32) -> (u8, Option<u16>) {
         let at = self.commands.partition_point(|c| c.0 <= mt);
-        let groove = match at {
-            0 => self.commands.first().map_or(1, |c| c.2),
-            n => self.commands[n - 1].2,
-        };
+        let grooves = |c: &(i32, u8, u8)| (c.2 != 0).then_some(c.2);
+        let groove = self.commands[..at]
+            .iter()
+            .rev()
+            .find_map(grooves)
+            .or_else(|| self.commands.iter().find_map(grooves))
+            .unwrap_or(1);
         let emb = self
             .commands
             .iter()
-            .find(|c| c.0 == mt)
-            .and_then(|c| embellishment(c.1));
-        (groove.max(1), emb)
+            .filter(|c| c.0 == mt)
+            .find_map(|c| embellishment(c.1));
+        (groove, emb)
+    }
+
+    /// The time of the first command after `mt` that changes what plays
+    /// while the groove level is `groove`: one that asks for an
+    /// embellishment or sets another groove level. The pattern playing
+    /// ends there.
+    fn next_change(&self, mt: i32, groove: u8) -> Option<i32> {
+        self.commands
+            .iter()
+            .find(|c| {
+                c.0 > mt && (embellishment(c.1).is_some() || (c.2 != 0 && c.2 != groove))
+            })
+            .map(|c| c.0)
     }
 }
 
@@ -744,29 +769,40 @@ pub fn compose(
     let mut last: Vec<((usize, usize), u32)> = Vec::new();
     let mut mt = start;
     while mt < end {
-        let Some(p) = choose_pattern(patterns, score, mt, end - mt, rng) else {
+        // A command that changes what plays ends the pattern there.
+        let (groove, _) = score.command(mt);
+        let stop = score
+            .next_change(mt, groove)
+            .map_or(end, |next| next.min(end));
+        let Some(p) = choose_pattern(patterns, score, mt, stop - mt, rng) else {
             break;
         };
         let pattern_index = patterns
             .iter()
             .position(|q| std::ptr::eq(q, p))
             .unwrap_or(0);
-        let length = (p.measures as i32 * lengths(p.sig).0).max(1);
+        let length = (p.measures as i32 * lengths(p.sig).0).clamp(1, stop - mt);
+        // The lock ID's high bit marks the part whose variation the
+        // others of its lock take (DMUS_IO_PARTREF), so it picks first.
+        let mut order: Vec<usize> = (0..p.parts.len()).collect();
+        order.sort_by_key(|&i| p.parts[i].lock & 0x80 == 0);
         let mut locked: Vec<(u8, u32)> = Vec::new();
-        for (ri, r) in p.parts.iter().enumerate() {
+        for ri in order {
+            let r = &p.parts[ri];
             let Some(part) = parts.iter().find(|q| q.id == r.part) else {
                 continue;
             };
             let chord = score.chord(mt, r.level);
             let key = (pattern_index, ri);
             let previous = last.iter().find(|l| l.0 == key).map(|l| l.1);
-            let lock = locked.iter().find(|l| r.lock != 0 && l.0 == r.lock);
+            let lock_id = r.lock & 0x7F;
+            let lock = locked.iter().find(|l| lock_id != 0 && l.0 == lock_id);
             let variation = match lock {
                 Some(&(_, v)) => v,
                 None => choose_variation(part, r, &chord, previous, rng),
             };
-            if r.lock != 0 && lock.is_none() {
-                locked.push((r.lock, variation));
+            if lock_id != 0 && lock.is_none() {
+                locked.push((lock_id, variation));
             }
             match last.iter_mut().find(|l| l.0 == key) {
                 Some(l) => l.1 = variation,
@@ -1040,6 +1076,41 @@ mod tests {
         // for some chord.
         part.choices[3] = 0x2000_0000;
         assert_eq!(fitting(&part, &sub(0x91, 7)), [1, 2]);
+    }
+
+    #[test]
+    fn a_chords_degree_counts_from_the_keys_tonic() {
+        // D major in D major is the I chord, and E minor its II.
+        let d = SubChord {
+            scale_root: 2,
+            ..sub(0x91, 2)
+        };
+        assert_eq!(chord_flags(&d), 1 | VAR_ROOT_SCALE | VAR_TRIAD);
+        let e = SubChord {
+            scale_root: 2,
+            ..sub(0x89, 4)
+        };
+        assert_eq!(chord_flags(&e), (2 << 7) | VAR_ROOT_SCALE | VAR_TRIAD);
+    }
+
+    #[test]
+    fn commands_that_are_not_grooves_keep_the_groove_level() {
+        let measure = 4 * PPQ;
+        let score = Score {
+            chords: Vec::new(),
+            commands: vec![
+                (0, 0, 2),
+                (measure, COMMAND_FILL, 0),
+                (2 * measure, 0, 2),
+                (3 * measure, 0, 3),
+            ],
+        };
+        assert_eq!(score.command(measure), (2, Some(EMB_FILL)));
+        assert_eq!(score.command(2 * measure), (2, None));
+        // The fill and the new groove level end the pattern playing; the
+        // same groove level again doesn't.
+        assert_eq!(score.next_change(0, 2), Some(measure));
+        assert_eq!(score.next_change(measure, 2), Some(3 * measure));
     }
 
     /// A style of two patterns at groove levels 1 and 2, each playing one

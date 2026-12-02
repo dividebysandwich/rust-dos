@@ -326,8 +326,17 @@ fn find(cpu: &mut Cpu, id: u32, mut d: Desc, at: u32) -> Result<u32, u32> {
 /// to, as the loader `id` finds them, which the tracks hold.
 pub(super) fn find_styles(cpu: &mut Cpu, id: u32, obj: u32) {
     for (track, index, desc) in super::segment::unfound_styles(cpu, obj) {
-        if let Ok(style) = find(cpu, id, desc, 0) {
-            super::segment::found_style(cpu, track, index, style);
+        let Ok(found) = find(cpu, id, desc, 0) else {
+            continue;
+        };
+        // A reference whose class isn't a style's finds no style.
+        if matches!(
+            state(cpu).get(found).map(|o| &o.kind),
+            Some(Kind::Style { .. })
+        ) {
+            super::segment::found_style(cpu, track, index, found);
+        } else {
+            drop_ref(cpu, found);
         }
     }
 }
