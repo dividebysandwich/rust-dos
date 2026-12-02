@@ -320,8 +320,17 @@ pub fn close_of(cpu: &mut Cpu, pid: u32, handle: u32) -> bool {
     true
 }
 
-/// Close in DOS the files whose objects went.
+/// Close in DOS the files whose objects went. Inlined, as it runs after
+/// every call of a built-in function and nearly always has none to close.
+#[inline]
 pub fn close_files(bus: &mut crate::bus::Bus) {
+    if !bus.win32.objects.closed.is_empty() {
+        close_listed(bus);
+    }
+}
+
+#[inline(never)]
+fn close_listed(bus: &mut crate::bus::Bus) {
     for sft in std::mem::take(&mut bus.win32.objects.closed) {
         crate::win32::kernel32::comm::file_closed(bus, sft);
         bus.disk.close_file(sft);
