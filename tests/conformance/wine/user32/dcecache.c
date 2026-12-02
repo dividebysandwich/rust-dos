@@ -1,12 +1,15 @@
 /*
  * The DCs of USER's cache after ReleaseDC: a window without CS_OWNDC or
  * CS_CLASSDC draws through one of the cache's DCs, and ReleaseDC gives
- * it back to the cache. Windows 9x keeps the cache's DCs: the handle a
+ * it back to the cache. Windows keeps the cache's DCs: the handle a
  * program released stays a DC of the display, with its attributes back
- * at their defaults, and GetDC hands it out again. Interstate '76 keeps
- * the handle of a GetDC it released at startup and makes its menus'
- * memory DCs with CreateCompatibleDC on it. rust-dos's own test,
- * written with Wine's test framework.
+ * at their defaults, and GetDC hands it out again. Wine's dce.c, which
+ * Wine runs on Windows, shows the reset, the second ReleaseDC that
+ * fails and GetDCEx giving the released handle back. Interstate '76,
+ * a Windows 95 game, shows the rest: it keeps the handle of a GetDC it
+ * released at startup and makes its menus' memory DCs with
+ * CreateCompatibleDC on it. rust-dos's own test, written with Wine's
+ * test framework; not yet run on Windows 98 itself.
  *
  * Copyright the rust-dos authors
  *

@@ -142,6 +142,15 @@ impl Dc {
         }
     }
 
+    /// The window the DC draws in: 0 for none, as for a DC that isn't a
+    /// window's and one of the cache whose window went (NO_WINDOW).
+    pub fn window(&self) -> u32 {
+        match self.hwnd {
+            NO_WINDOW => 0,
+            hwnd => hwnd,
+        }
+    }
+
     /// The device point of the logical point (`x`, `y`).
     pub fn to_device(&self, x: i32, y: i32) -> (i32, i32) {
         let a = &self.attrs;
@@ -425,31 +434,52 @@ pub fn free_window_dc(cpu: &mut Cpu, hdc: u32) {
     super::free(cpu, hdc);
 }
 
+/// The window of a cache DC whose window went: none, so that the DC
+/// draws nowhere and WindowFromDC gives 0, even once a new window takes
+/// the old one's handle. Wine's USER clears the window of its cache's
+/// DCs when the window is destroyed too. 0 can't stand for none, as a
+/// window DC's 0 is the desktop, and no window ever has this handle.
+pub const NO_WINDOW: u32 = u32::MAX;
+
+/// Whether `dc` is one of USER's cache.
+pub fn is_cache_dc(dc: &Dc) -> bool {
+    dc.kind == WINDOW && !dc.own
+}
+
 /// The window `hwnd` went: the cache DCs still out for it go back to the
-/// cache, as ReleaseDC would put them. Class DCs stay for the other
-/// windows of the class.
+/// cache, as ReleaseDC would put them, and those of the cache for it
+/// lose it (NO_WINDOW). Class DCs stay for the other windows of the
+/// class.
 pub fn window_gone(cpu: &mut Cpu, hwnd: u32) {
     let list: Vec<u32> = gdi(cpu)
         .objects
         .iter()
         .enumerate()
         .filter_map(|(i, o)| match &o.as_ref()?.kind {
-            Kind::Dc { dc }
-                if dc.kind == WINDOW
-                    && dc.hwnd == hwnd
-                    && !dc.own
-                    && dc.flags & DCX_RELEASED == 0 =>
-            {
-                Some(super::handle(i))
-            }
+            Kind::Dc { dc } if is_cache_dc(dc) && dc.hwnd == hwnd => Some(super::handle(i)),
             _ => None,
         })
         .collect();
     for hdc in list {
-        let region = park_window_dc(cpu, hdc);
-        if region != 0 {
-            super::delete_object_now(cpu, region);
+        return_to_cache(cpu, hdc);
+        if let Some(dc) = gdi(cpu).dc_mut(hdc) {
+            dc.hwnd = NO_WINDOW;
         }
+    }
+}
+
+/// Give the cache DC `hdc` back to the cache if it is still out, and
+/// delete the region it owned.
+pub fn return_to_cache(cpu: &mut Cpu, hdc: u32) {
+    if !gdi(cpu)
+        .dc(hdc)
+        .is_some_and(|dc| is_cache_dc(dc) && dc.flags & DCX_RELEASED == 0)
+    {
+        return;
+    }
+    let region = park_window_dc(cpu, hdc);
+    if region != 0 {
+        super::delete_object_now(cpu, region);
     }
 }
 
@@ -470,16 +500,40 @@ pub fn park_window_dc(cpu: &mut Cpu, hdc: u32) -> u32 {
     .unwrap_or(0)
 }
 
+/// Hand the released cache DC `hdc` out again, for `hwnd`, with `flags`
+/// and the region `extra`, whose handle `handle` it then owns. The
+/// process that takes it holds it now, so that its end, and no other
+/// process's, gives it back to the cache (`super::process_ended`).
+pub fn take_parked(
+    cpu: &mut Cpu,
+    hdc: u32,
+    hwnd: u32,
+    flags: u32,
+    extra: Option<Region>,
+    handle: u32,
+) {
+    let pid = super::current_pid(cpu);
+    if let Some(o) = gdi(cpu).get_mut(hdc) {
+        o.pid = pid;
+    }
+    with(cpu, hdc, |dc| {
+        dc.hwnd = hwnd;
+        dc.flags = flags;
+        dc.extra = extra;
+        dc.extra_rgn = handle;
+    });
+}
+
 /// A DC of USER's cache that ReleaseDC gave back, for GetDC to hand out
-/// again: the one last used for `hwnd` if there is one, so a window that
-/// asks again gets the handle it released.
+/// again: one last used for `hwnd` if there is one, so a window that
+/// asks again gets a handle it released.
 pub fn parked_window_dc(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
     let mut any = None;
     for (i, o) in gdi(cpu).objects.iter().enumerate() {
         let Some(Kind::Dc { dc }) = o.as_ref().map(|o| &o.kind) else {
             continue;
         };
-        if dc.kind != WINDOW || dc.own || dc.flags & DCX_RELEASED == 0 {
+        if !is_cache_dc(dc) || dc.flags & DCX_RELEASED == 0 {
             continue;
         }
         if dc.hwnd == hwnd {

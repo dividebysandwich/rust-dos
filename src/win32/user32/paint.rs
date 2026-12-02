@@ -530,12 +530,7 @@ fn window_dc_rgn(cpu: &mut Cpu, hwnd: u32, flags: u32, extra: Option<Region>, ha
     // A DC of the cache: one that ReleaseDC gave back, if there is one,
     // as Windows 9x keeps the DCs of its cache and hands them out again.
     if let Some(hdc) = gdi32::dc::parked_window_dc(cpu, hwnd) {
-        gdi32::dc::with(cpu, hdc, |dc| {
-            dc.hwnd = hwnd;
-            dc.flags = flags;
-            dc.extra = extra;
-            dc.extra_rgn = handle;
-        });
+        gdi32::dc::take_parked(cpu, hdc, hwnd, flags, extra, handle);
         return hdc;
     }
     let hdc = gdi32::dc::new_window_dc(cpu, hwnd, flags, extra, false);
@@ -620,13 +615,11 @@ fn release(cpu: &mut Cpu, hdc: u32, end_paint: bool) -> u32 {
 /// WindowFromDC(hdc).
 pub fn window_from_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(match gdi32::gdi(cpu).dc(args[0]) {
-        Some(dc) if dc.kind == WINDOW => {
-            if dc.hwnd == 0 {
-                DESKTOP
-            } else {
-                dc.hwnd
-            }
-        }
+        Some(dc) if dc.kind == WINDOW => match dc.hwnd {
+            0 => DESKTOP,
+            gdi32::dc::NO_WINDOW => 0,
+            hwnd => hwnd,
+        },
         _ => 0,
     })
 }
