@@ -1496,8 +1496,10 @@ fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// The module named `name` (with ".DLL" when it has no extension), or
-/// with NULL the program's. Windows 95 knows modules by their file
-/// names: a directory in `name` doesn't matter.
+/// with NULL the program's. A bare name finds the module of that file
+/// name loaded last, and a path the module loaded from that file, as
+/// Windows 95 does with two X.DLL from two folders (#2681). A path that
+/// no module was loaded from finds the module by its file name.
 fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
         return Some(super::process(cpu).image_base);
@@ -1506,7 +1508,7 @@ fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    match super::process(cpu).module(&name) {
+    match super::running_module_named(cpu, &name) {
         Some(base) => Some(base),
         None => {
             set_error(cpu, ERROR_MOD_NOT_FOUND);

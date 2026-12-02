@@ -149,7 +149,8 @@ fn sym_get_module_base(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// SymLoadModule(process, file, image, module, base, size): the base of
 /// the module, which is loaded already: `base`, or else the base of the
-/// loaded module of that image's name. 0 for a module that isn't there.
+/// module loaded from the image's file, or of its name, as
+/// GetModuleHandleA finds it. 0 for a module that isn't there.
 fn sym_load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[_, _, image, _, base, _] = args else {
         unreachable!()
@@ -162,7 +163,7 @@ fn sym_load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         super::user32::string_at(cpu, image)?
     };
-    let found = process(cpu).module(&name);
+    let found = super::running_module_named(cpu, &name);
     if found.is_none() {
         super::set_last_error(cpu, ERROR_MOD_NOT_FOUND);
     }
