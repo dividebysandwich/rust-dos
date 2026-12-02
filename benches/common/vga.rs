@@ -50,7 +50,11 @@ pub fn sprite(cpu: &mut Cpu, column: usize, top: usize, colour: u8) {
     let bytes_per_row = cpu.bus.vga.graphics_size().0 / 8;
     for plane in 0..4u8 {
         map_mask(cpu, 1 << plane);
-        let fill = if colour & (1 << plane) != 0 { 0xFF } else { 0x00 };
+        let fill = if colour & (1 << plane) != 0 {
+            0xFF
+        } else {
+            0x00
+        };
         for y in top..top + 32 {
             for x in column..column + 4 {
                 cpu.bus.write_8(0xA0000 + y * bytes_per_row + x, fill);
@@ -90,6 +94,11 @@ pub fn mode_13h_sprite(cpu: &mut Cpu, frame: &mut Frame, step: usize) {
 pub fn planar_sprite_step(cpu: &mut Cpu, frame: &mut Frame, step: usize) {
     let (width, rows) = cpu.bus.vga.graphics_size();
     let (columns, tops) = (width / 8 - 4, rows - 32);
-    sprite(cpu, step % columns, (step * 3) % tops, (step % 15) as u8 + 1);
+    sprite(
+        cpu,
+        step % columns,
+        (step * 3) % tops,
+        (step % 15) as u8 + 1,
+    );
     render(cpu, frame);
 }

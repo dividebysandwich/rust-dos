@@ -69,13 +69,37 @@ pub struct Preset {
 
 pub const PRESETS: [Preset; 4] = [
     // Most of the ROM's General MIDI presets: the filter open, no Q.
-    Preset { name: "open", cutoff: 0xFF, q: 0, env_to_filter: 0, lfo_to_filter: 0 },
+    Preset {
+        name: "open",
+        cutoff: 0xFF,
+        q: 0,
+        env_to_filter: 0,
+        lfo_to_filter: 0,
+    },
     // A fixed low-pass: piano, strings.
-    Preset { name: "static", cutoff: 0x90, q: 4, env_to_filter: 0, lfo_to_filter: 0 },
+    Preset {
+        name: "static",
+        cutoff: 0x90,
+        q: 4,
+        env_to_filter: 0,
+        lfo_to_filter: 0,
+    },
     // A filter envelope sweeping the cutoff: brass, synth bass, plucks.
-    Preset { name: "filter_env", cutoff: 0x60, q: 6, env_to_filter: 0x50, lfo_to_filter: 0 },
+    Preset {
+        name: "filter_env",
+        cutoff: 0x60,
+        q: 6,
+        env_to_filter: 0x50,
+        lfo_to_filter: 0,
+    },
     // LFO1 wobbling the cutoff: pads and synth leads.
-    Preset { name: "filter_lfo", cutoff: 0x80, q: 6, env_to_filter: 0, lfo_to_filter: 0x30 },
+    Preset {
+        name: "filter_lfo",
+        cutoff: 0x80,
+        q: 6,
+        env_to_filter: 0,
+        lfo_to_filter: 0x30,
+    },
 ];
 
 /// A sawtooth in RAM and every voice set up from `preset`, its engine off.

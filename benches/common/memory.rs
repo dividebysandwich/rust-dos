@@ -16,7 +16,12 @@ pub fn xms_call(cpu: &mut Cpu, ah: u8, dx: u16) {
     cpu.set_reg8(Register::AH, ah);
     cpu.set_dx(dx);
     xms::call(cpu);
-    assert_eq!(cpu.ax(), 1, "XMS function {ah:02X}h failed with {:02X}h", cpu.bx() as u8);
+    assert_eq!(
+        cpu.ax(),
+        1,
+        "XMS function {ah:02X}h failed with {:02X}h",
+        cpu.bx() as u8
+    );
 }
 
 /// A new extended memory block of `kb` KB; returns its handle.
