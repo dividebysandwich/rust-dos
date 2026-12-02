@@ -72,6 +72,14 @@ pub const WATCHED_BLOCK: u8 = 2;
 /// recompiler's code.
 pub(crate) const A20_MASK_OFFSET: usize = std::mem::offset_of!(Bus, a20_mask);
 pub(crate) const IRQ_READY_OFFSET: usize = std::mem::offset_of!(Bus, irq_ready);
+/// Where `Bus` keeps the fields the interpreter and its accesses to RAM
+/// use each time, for `cpu::layout`'s checks: RAM, the blocks'
+/// generations, the reset line and whether `idle` observes (the first
+/// field of `Observe`).
+pub(crate) const RAM_OFFSET: usize = std::mem::offset_of!(Bus, ram);
+pub(crate) const PAGE_GEN_OFFSET: usize = std::mem::offset_of!(Bus, page_gen);
+pub(crate) const RESET_OFFSET: usize = std::mem::offset_of!(Bus, reset_requested);
+pub(crate) const OBSERVE_ON_OFFSET: usize = std::mem::offset_of!(Bus, observe.on);
 
 /// How long releasing the time slice lets pass at most, in PIT ticks:
 /// about 50 us, what the mode switches of a DOS extender's call to real
@@ -134,6 +142,22 @@ pub struct Bus {
     /// the frames it draws into video memory and flips, its polling.
     pub activity: crate::autospeed::Activity,
     ram: Vec<u8>, // System RAM, reallocated only by a state of another size
+    // The fields the interpreter and the bus's own accesses use for each
+    // instruction or each write to RAM come next, at a place no change
+    // further on moves (`cpu::layout`, #2741).
+    /// Generation counter for every block of RAM (`GEN_SHIFT`). Bumped on
+    /// every write inside the Bus write helpers. The decoded-instruction
+    /// cache stores the gen at decode time and invalidates a cached entry
+    /// when the gen for its blocks has changed — this is how we stay correct in the
+    /// face of self-modifying code (LZEXE, packers, etc.) without paying the
+    /// cost of verifying cached bytes on every fetch.
+    pub page_gen: Vec<u32>,
+    /// Something asked for a CPU reset (8042 or port 92h); the execution
+    /// loop carries it out.
+    pub reset_requested: bool,
+    /// What the CPU touches while `idle` proves a loop changes nothing:
+    /// the blocks of RAM it writes, and whether it did anything else.
+    pub observe: crate::idle::Observe,
     pub video_mode: VideoMode, // Current State
     pub disk: DiskController,
     /// The operating system booted from a disk image (BOOT), which has the
@@ -162,9 +186,6 @@ pub struct Bus {
     pub rtc_next: Option<u64>,
     /// When to look for the clock's alarm next, while it is enabled.
     pub rtc_alarm_next: Option<u64>,
-    /// Something asked for a CPU reset (8042 or port 92h); the execution
-    /// loop carries it out.
-    pub reset_requested: bool,
     /// The port accesses a BIOS service left for a V86 monitor to see,
     /// which the BIOS makes on its way out (`bios::PORT_ACCESSES`).
     pub port_accesses: VecDeque<crate::bios::PortAccess>,
@@ -474,16 +495,6 @@ pub struct Bus {
     /// left out of save states.
     limited_logs: std::collections::HashMap<u64, u8>,
 
-    /// Generation counter for every block of RAM (`GEN_SHIFT`). Bumped on
-    /// every write inside the Bus write helpers. The decoded-instruction
-    /// cache stores the gen at decode time and invalidates a cached entry
-    /// when the gen for its blocks has changed — this is how we stay correct in the
-    /// face of self-modifying code (LZEXE, packers, etc.) without paying the
-    /// cost of verifying cached bytes on every fetch.
-    pub page_gen: Vec<u32>,
-    /// What the CPU touches while `idle` proves a loop changes nothing:
-    /// the blocks of RAM it writes, and whether it did anything else.
-    pub observe: crate::idle::Observe,
     /// Per block of RAM (`GEN_SHIFT`), `CODE_BLOCK` if it or the next block
     /// holds code that was decoded (by the decoded-instruction cache) or
     /// translated (by the dynamic recompiler). A block stays marked, and

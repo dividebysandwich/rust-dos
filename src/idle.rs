@@ -347,7 +347,9 @@ pub struct HeadStats {
 }
 
 /// The prover's state. It is the bus's, whose memory and port accesses
-/// report to it while a proof runs.
+/// report to it while a proof runs. `repr(C)`, so that `on`, which every
+/// write to RAM loads, stays first (`cpu::layout`, #2741).
+#[repr(C)]
 pub struct Observe {
     /// A proof runs: the bus notes writes and anything else.
     pub on: bool,

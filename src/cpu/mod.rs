@@ -465,6 +465,13 @@ pub struct Cpu {
     /// Current privilege level: 0 in real mode, 3 in virtual-8086 mode,
     /// in protected mode that of the code segment.
     pub cpl: u8,
+    /// Set by STI, MOV SS and POP SS: hardware interrupts wait until the
+    /// next instruction has run. Stored before every instruction the
+    /// interpreter runs, and `state` is loaded after it: both sit in the
+    /// bytes after `cpl`, at a place no change to the bus moves
+    /// (`layout`, #2741).
+    pub irq_shadow: bool,
+    pub state: CpuState,
     /// Instructions (including emulator service traps) run since start, not
     /// counting interrupt entries or time skipped while halted.
     pub executed: u64,
@@ -510,7 +517,6 @@ pub struct Cpu {
     pub tlb: paging::Tlb,
 
     pub bus: Bus,
-    pub state: CpuState,
     pub pending_command: Option<String>,
     /// The lines typed at the prompt, for Up and Down. They stay while
     /// programs run and the shell is loaded again.
@@ -604,9 +610,6 @@ pub struct Cpu {
     pub programs_loaded: u64,
     /// The programs started and ended, for the debugger.
     pub programs: ProgramEvents,
-    /// Set by STI, MOV SS and POP SS: hardware interrupts wait until the
-    /// next instruction has run.
-    pub irq_shadow: bool,
     /// Decoded instructions, see `instr_cache.rs`.
     pub decode_cache: InstrCache,
     /// Vectors that software interrupts found at 0000:0000, logged once each.
