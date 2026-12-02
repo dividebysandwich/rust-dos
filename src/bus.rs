@@ -148,9 +148,9 @@ pub struct Bus {
     /// Generation counter for every block of RAM (`GEN_SHIFT`). Bumped on
     /// every write inside the Bus write helpers. The decoded-instruction
     /// cache stores the gen at decode time and invalidates a cached entry
-    /// when the gen for its blocks has changed — this is how we stay correct in the
-    /// face of self-modifying code (LZEXE, packers, etc.) without paying the
-    /// cost of verifying cached bytes on every fetch.
+    /// when the gen for its blocks has changed: this is how we stay
+    /// correct in the face of self-modifying code (LZEXE, packers, etc.)
+    /// without paying the cost of verifying cached bytes on every fetch.
     pub page_gen: Vec<u32>,
     /// Something asked for a CPU reset (8042 or port 92h); the execution
     /// loop carries it out.

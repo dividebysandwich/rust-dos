@@ -61,6 +61,14 @@ const OBSERVE_ON: usize = offset_of!(Cpu, bus) + crate::bus::OBSERVE_ON_OFFSET;
 const TLB_EPOCH: usize = offset_of!(Cpu, tlb.epoch);
 /// DR7, which `code_breakpoints` loads before each instruction.
 const DR7: usize = offset_of!(Cpu, dr) + 7 * 4;
+/// What the execution loop loads before each instruction besides: the
+/// bus's `hold`, whether `idle` watches (`Observe::watching`,
+/// `Observe::in_watch`), and the core setting and protected mode latch
+/// (`dynamic_active`).
+const HOLD: usize = offset_of!(Cpu, bus.hold);
+const OBSERVE: usize = offset_of!(Cpu, bus.observe);
+const CORE: usize = offset_of!(Cpu, core);
+const PM_LATCHED: usize = offset_of!(Cpu, pm_latched);
 /// The counts of `Activity::video_write`, and the gap after which a write
 /// starts a burst of its own (which translated code leaves to it).
 #[cfg_attr(not(dynrec), allow(dead_code))]
@@ -139,10 +147,13 @@ const _: () = {
 // block, memory access or video write, by the interpreter or translated
 // code, and `HOT_LOADS` the other fields loaded as often; each is
 // (offset, bytes). No stored field may share a 64-byte line modulo 4096
-// with another hot field in a different line of `Cpu`. Each also has a
-// fixed place, below, so that a change elsewhere can't move them. The
-// TLB's entries are left out: 64 KB of them cover every offset, so each
-// store matches the entries of 1 guest page in 128 (#2731).
+// with another hot field in a different line of `Cpu`. Those at the
+// heads of `Cpu` and the bus also have fixed places, below, so that a
+// change elsewhere can't move them; the others (`hold`, `core`,
+// `pm_latched`) lie among fields that change often, and the check alone
+// keeps them clear. The TLB's entries are left out: 64 KB of them cover
+// every offset, so each store matches the entries of 1 guest page in 128
+// (#2731).
 const HOT_STORES: [(usize, usize); 8] = [
     (GPR, SEG - GPR), // the registers, EIP and EFLAGS
     (SEG, 6 * SEG_SIZE),
@@ -153,7 +164,7 @@ const HOT_STORES: [(usize, usize); 8] = [
     (ICOUNT, 8),
     (VIDEO_BYTES, HIGH + 8 - VIDEO_BYTES),
 ];
-const HOT_LOADS: [(usize, usize); 13] = [
+const HOT_LOADS: [(usize, usize); 18] = [
     (CPL, 1),
     (DR7, 4),
     (STATE, 1),
@@ -163,10 +174,15 @@ const HOT_LOADS: [(usize, usize); 13] = [
     (A20_MASK, 4),
     (IRQ_READY, 1),
     (TLB_EPOCH, 4),
-    (RAM, 24),
-    (PAGE_GEN, 24),
+    (RAM, size_of::<Vec<u8>>()),
+    (PAGE_GEN, size_of::<Vec<u32>>()),
     (RESET, 1),
     (OBSERVE_ON, 1),
+    (OBSERVE + crate::idle::PHASE_AT.0, crate::idle::PHASE_AT.1),
+    (OBSERVE + crate::idle::WATCH_SINCE_AT.0, crate::idle::WATCH_SINCE_AT.1),
+    (HOLD, size_of::<Option<crate::bus::Hold>>()),
+    (CORE, 1),
+    (PM_LATCHED, 1),
 ];
 
 /// Whether a 64-byte line of `a` and a different line of `b` have the
