@@ -961,6 +961,15 @@ fn autoexec_line(imported: &mut Imported, line: &str, bases: &[PathBuf], home: O
                 imported.warnings.push(format!("[autoexec] {} isn't imported", line));
             }
         }
+        // rust-dos's DOS has no CHCP. Code page 437, which DOS starts
+        // in, needs none.
+        "chcp" => {
+            if tokens.get(1).is_some_and(|page| page != "437") {
+                imported
+                    .warnings
+                    .push(format!("[autoexec] {} isn't imported", line));
+            }
+        }
         "exit" | "rescan" | "serial" | "intro" => {
             if !matches!(verb.as_str(), "exit" | "rescan") {
                 imported.warnings.push(format!("[autoexec] {} isn't imported", line));
@@ -984,14 +993,43 @@ fn image_path(token: &str, bases: &[PathBuf], roots: &[(u8, PathBuf)]) -> PathBu
 /// A path relative to the first of `bases` it is found from, or else to the
 /// first of them that is there (GOG's DOSBOX folder only where the game
 /// has one).
+///
+/// A game moved out of its collection keeps its configuration, whose
+/// paths start at the collection's root (eXo's
+/// `.\eXoIF\Tommy's Manor (1989)\MS-DOS`, with the game now in
+/// `Tommy's Manor (1989)\MS-DOS`): when the whole path is found from none
+/// of `bases`, its end is, the longest end first, the folders it starts
+/// with left out.
 fn resolve(bases: &[PathBuf], rel: &str) -> PathBuf {
     let candidates = bases.iter().map(|base| host_path(base, rel));
     candidates
         .clone()
         .find(|p| crate::hostfs::exists(p))
+        .or_else(|| moved(bases, rel))
         .or_else(|| bases.iter().find(|base| crate::hostfs::exists(base)).map(|base| host_path(base, rel)))
         .or_else(|| candidates.clone().next())
         .unwrap_or_else(|| PathBuf::from(rel))
+}
+
+/// The relative path `rel` found from one of `bases` without the folders
+/// it starts with (`resolve`), keeping at least its last name.
+fn moved(bases: &[PathBuf], rel: &str) -> Option<PathBuf> {
+    let rel = rel.trim().trim_matches('"');
+    let path = rel.replace('\\', "/");
+    if Path::new(&path).is_absolute() || crate::hostfs::has_scheme(Path::new(&path)) {
+        return None;
+    }
+    let parts: Vec<&str> = path
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    if parts.contains(&"..") {
+        return None;
+    }
+    (1..parts.len())
+        .flat_map(|skip| bases.iter().map(move |base| (skip, base)))
+        .map(|(skip, base)| host_path(base, &parts[skip..].join("/")))
+        .find(|p| crate::hostfs::exists(p))
 }
 
 #[cfg(test)]
