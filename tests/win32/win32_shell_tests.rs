@@ -3,11 +3,11 @@
 //! Manager group made through DDEML as InstallShield makes one and
 //! through raw DDE messages, a file copied by SHFileOperationA,
 //! FindExecutableA following the registry's associations, Notepad
-//! showing the file WinExec gives it, WinHelp opening a help file, and
-//! ShellExecuteA starting a DOS program and a PIF in a working folder.
-//! Each runs on the interpreter and on the dynamic recompiler. The
-//! programs are PE files made with rust-dos-pe's builder, their code
-//! assembled with iced.
+//! showing the file WinExec gives it, WinHelp opening a help file and
+//! showing it over a caller that raises its own window, and ShellExecuteA
+//! starting a DOS program and a PIF in a working folder. Each runs on the
+//! interpreter and on the dynamic recompiler. The programs are PE files
+//! made with rust-dos-pe's builder, their code assembled with iced.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
@@ -1100,6 +1100,115 @@ fn winhelp_opens_the_help_file_its_command_line_names() {
     for core in CORES {
         let files = [("T.EXE", code.clone()), ("T.HLP", help_file("Test"))];
         let mut cpu = machine("winhelp", core, &files);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0x1F, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+/// WinHelpA's viewer comes up a while after the call, in front of a
+/// window its caller raised and activated after the call. Interstate
+/// '76's setup (InstallShield 3) does that on its System Requirements
+/// page: WinHelpA, one more pass of its message loop, then
+/// SetWindowPos(HWND_TOP) and SetForegroundWindow on its own dialog.
+/// On Windows 98 SE the help window still opens over the dialog and is
+/// the active one, as WINHLP32, another program, has to start before it
+/// shows it. The program does the same, takes its messages for a
+/// second, and checks that the viewer's window is the foreground window
+/// and the top one.
+#[test]
+fn winhelp_shows_its_window_over_a_caller_that_raises_itself() {
+    const WS_OVERLAPPEDWINDOW_VISIBLE: i32 = 0x10CF_0000;
+    const HELP_CONTENTS: i32 = 3;
+    const SWP_NOSIZE_NOMOVE: i32 = 3;
+    const PM_REMOVE: i32 = 1;
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0x00, b"C:\\T.HLP\0");
+    put(&mut data, 0x20, b"MS_WINHELP\0");
+    put(&mut data, 0x40, b"STATIC\0");
+    // The MSG is at 0x60.
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess", "Sleep"]),
+        (
+            "USER32.dll",
+            &[
+                "CreateWindowExA",
+                "WinHelpA",
+                "SetWindowPos",
+                "SetForegroundWindow",
+                "PeekMessageA",
+                "DispatchMessageA",
+                "FindWindowA",
+                "GetForegroundWindow",
+                "GetTopWindow",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        // Take the messages waiting, dispatching each.
+        let drain = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            let mut top = a.create_label();
+            let mut done = a.create_label();
+            a.set_label(&mut top)?;
+            call(a, l.import(6), &[l.at(0x60), 0, 0, 0, PM_REMOVE])?;
+            a.test(eax, eax)?;
+            a.je(done)?;
+            call(a, l.import(7), &[l.at(0x60)])?;
+            a.jmp(top)?;
+            a.set_label(&mut done)?;
+            a.nop()
+        };
+        a.xor(ebx, ebx)?;
+        let style = WS_OVERLAPPEDWINDOW_VISIBLE;
+        let window = [0, l.at(0x40), 0, style, 0, 0, 200, 100, 0, 0, 0, 0];
+        call(a, l.import(2), &window)?;
+        a.mov(esi, eax)?;
+        check_nonzero(a, 0)?;
+        for arg in [0, HELP_CONTENTS, l.at(0x00)] {
+            a.push(arg)?;
+        }
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        check_nonzero(a, 1)?;
+        // One pass of the message loop, as the setup makes before it
+        // raises its dialog.
+        drain(a)?;
+        // The caller raises and activates its window again.
+        for arg in [SWP_NOSIZE_NOMOVE, 0, 0, 0, 0, 0] {
+            a.push(arg)?;
+        }
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        a.push(esi)?;
+        a.call(l.import(5))?;
+        // Then it takes its messages for a second.
+        let mut wait = a.create_label();
+        a.mov(edi, 100)?;
+        a.set_label(&mut wait)?;
+        a.nop()?;
+        drain(a)?;
+        call(a, l.import(1), &[10])?;
+        a.dec(edi)?;
+        a.jnz(wait)?;
+        call(a, l.import(8), &[l.at(0x20), 0])?;
+        a.mov(edi, eax)?;
+        check_nonzero(a, 2)?;
+        let mut not_foreground = a.create_label();
+        a.call(l.import(9))?;
+        a.cmp(eax, edi)?;
+        a.jne(not_foreground)?;
+        a.or(ebx, 1 << 3)?;
+        a.set_label(&mut not_foreground)?;
+        let mut not_top = a.create_label();
+        call(a, l.import(10), &[0])?;
+        a.cmp(eax, edi)?;
+        a.jne(not_top)?;
+        a.or(ebx, 1 << 4)?;
+        a.set_label(&mut not_top)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let files = [("T.EXE", code.clone()), ("T.HLP", help_file("Test"))];
+        let mut cpu = machine("winhelp_over_caller", core, &files);
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 0x1F, "{core:?}: {}", printed(&cpu));
     }
