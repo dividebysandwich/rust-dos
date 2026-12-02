@@ -29,6 +29,7 @@
 
 use super::state;
 use crate::cpu::Cpu;
+use crate::voodoo::Now;
 use crate::voodoo::banshee::{self as b, render3d};
 use crate::voodoo::regs::*;
 use crate::win32::ddraw::display;
@@ -116,6 +117,13 @@ pub fn write(cpu: &mut Cpu, chips: u32, reg: usize, value: u32) {
 /// Write a float register.
 pub fn write_f(cpu: &mut Cpu, chips: u32, reg: usize, value: f32) {
     write(cpu, chips, reg, value.to_bits());
+}
+
+/// `write_f` at the time `now`, which writes with nothing between them
+/// that moves the clock can share (`Bus::voodoo_write_at`).
+pub fn write_f_at(cpu: &mut Cpu, chips: u32, reg: usize, value: f32, now: &mut Now) {
+    let offset = reg_offset(cpu, chips, reg);
+    cpu.bus.voodoo_write_at(offset, value.to_bits(), now);
 }
 
 /// Read the 3D register `reg`.

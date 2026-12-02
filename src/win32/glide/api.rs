@@ -1963,6 +1963,10 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
         }
     }
     let ooa = 1.0 / area;
+    // One time for all of the triangle's registers: nothing between
+    // their writes moves the clock, and a write that waits brings the
+    // time up to date.
+    let mut now = cpu.bus.voodoo_now();
     for (reg, v) in [
         (FVERTEX_AX, va.x),
         (FVERTEX_AY, va.y),
@@ -1971,7 +1975,7 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
         (FVERTEX_CX, vc.x),
         (FVERTEX_CY, vc.y),
     ] {
-        hw::write_f(cpu, ALL, reg, v);
+        hw::write_f_at(cpu, ALL, reg, v, &mut now);
     }
     let (dx_bc, dy_ab, dx_ab, dy_bc) = (dx_bc * ooa, dy_ab * ooa, dx_ab * ooa, dy_bc * ooa);
     let p = params(gc(cpu));
@@ -1979,11 +1983,12 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
         let (pa, pb, pc) = (va.param(param), vb.param(param), vc.param(param));
         let d_ab = pa - pb;
         let d_bc = pb - pc;
-        hw::write_f(cpu, chips, reg, pa);
-        hw::write_f(cpu, chips, reg + DX, d_ab * dy_bc - d_bc * dy_ab);
-        hw::write_f(cpu, chips, reg + DY, d_bc * dx_ab - d_ab * dx_bc);
+        hw::write_f_at(cpu, chips, reg, pa, &mut now);
+        let (dx, dy) = (d_ab * dy_bc - d_bc * dy_ab, d_bc * dx_ab - d_ab * dx_bc);
+        hw::write_f_at(cpu, chips, reg + DX, dx, &mut now);
+        hw::write_f_at(cpu, chips, reg + DY, dy, &mut now);
     }
-    hw::write_f(cpu, ALL, FTRIANGLE_CMD, area);
+    hw::write_f_at(cpu, ALL, FTRIANGLE_CMD, area, &mut now);
     gc(cpu).triangles[0] = gc(cpu).triangles[0].wrapping_add(1);
     true
 }
