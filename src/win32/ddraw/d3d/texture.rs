@@ -222,7 +222,7 @@ fn copy_rect(cpu: &mut Cpu, dest: u32, src: u32, point: (u32, u32), rect: [u32; 
     if packed {
         let per_byte = 8 / bits;
         let ends = w % per_byte == 0 || (left + w == s.width && point.0 + w == d.width);
-        if left % per_byte != 0 || point.0 % per_byte != 0 || !ends {
+        if !left.is_multiple_of(per_byte) || !point.0.is_multiple_of(per_byte) || !ends {
             unloaded(cpu, Unloaded::Packed, &d, &s, from);
             return;
         }
