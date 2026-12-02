@@ -111,10 +111,10 @@ pub type LogHook = Box<dyn FnMut(&str)>;
 pub type AudioHook = Box<dyn FnMut(&[i16])>;
 
 // `repr(C)`, with the fields translated code reaches through the CPU's
-// address first: they stay where they are whatever changes among the rest,
-// at the fixed place `Bus` has in `Cpu` (`cpu::layout`). Elsewhere, where
-// the compiler put them, a field added to `Win32` moved them by 32 bytes
-// and made Oni's translated code 12 % slower (#2707).
+// address first, so they stay at the same place in `Cpu` whatever changes
+// among the rest (`cpu::layout`). Where the compiler put them, 32 bytes
+// more in `Win32` moved them and made Oni's translated code 12 to 18 %
+// slower on a Ryzen 7 7700X (#2707).
 #[repr(C)]
 pub struct Bus {
     /// Emulated time, advanced by the main loop.
