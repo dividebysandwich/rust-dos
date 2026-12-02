@@ -196,7 +196,7 @@ kernel32/environ: skipped environ.c:387
 kernel32/environ: skipped environ.c:468
 kernel32/fiber: fiber: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
 kernel32/fiber: skipped fiber.c:190
-kernel32/file: file: 489794 tests executed (0 marked as todo, 0 failures), 16 skipped.
+kernel32/file: file: 489795 tests executed (0 marked as todo, 0 failures), 16 skipped.
 kernel32/file: skipped file.c:757
 kernel32/file: skipped file.c:924 (x2)
 kernel32/file: skipped file.c:926 (x3)
@@ -328,9 +328,8 @@ ole32/propvariant: skipped propvariant.c:167 (x52)
 ole32/propvariant: skipped propvariant.c:174
 shell32/progman_dde: progman_dde: 97 tests executed (0 marked as todo, 0 failures), 1 skipped.
 shell32/progman_dde: skipped progman_dde.c:119
-shell32/shelllink: shelllink: 276 tests executed (0 marked as todo, 1 failure), 3 skipped.
+shell32/shelllink: shelllink: 276 tests executed (0 marked as todo, 0 failures), 3 skipped.
 shell32/shelllink: skipped shelllink.c:172
-shell32/shelllink: failed shelllink.c:702
 shell32/shelllink: skipped shelllink.c:789
 shell32/shelllink: skipped shelllink.c:854
 shell32/shellpath: shellpath: 116 tests executed (0 marked as todo, 0 failures), 1 skipped.

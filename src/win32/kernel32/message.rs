@@ -291,8 +291,14 @@ fn format(
 
 /// The text of the system's message `id`, with its line end.
 fn system_message(id: u32) -> Option<Vec<u8>> {
-    let (_, text) = MESSAGES.iter().find(|&&(n, _)| n == id)?;
+    let text = system_text(id)?;
     Some([text.as_bytes(), b"\r\n"].concat())
+}
+
+/// The text of the system's message `id`, without a line end and with
+/// its inserts (`%1`) as they are.
+pub(crate) fn system_text(id: u32) -> Option<&'static str> {
+    MESSAGES.iter().find(|&&(n, _)| n == id).map(|&(_, text)| text)
 }
 
 /// FormatMessageA: the message from the string `args[1]`

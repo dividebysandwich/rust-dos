@@ -1488,6 +1488,8 @@ static APIS: &[Api] = &[
     // WinHelp, C:\WINDOWS\WINHELP.EXE and WINHLP32.EXE: its start
     // (winhelp/program.rs).
     stdcall("WinHelpMain", 0, 0, winhelp::program::main),
+    // C:\WINDOWS\RUNDLL32.EXE: its work (rundll32.rs).
+    stdcall("Rundll32Main", 0, 2, super::rundll32::main),
 ];
 
 crate::state_fields!(State {

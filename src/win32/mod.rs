@@ -74,6 +74,7 @@ mod regsvr32;
 pub(crate) mod registry;
 pub(crate) mod riched32;
 mod rpcrt4;
+mod rundll32;
 mod screen;
 pub(crate) mod seh;
 mod shell32;
