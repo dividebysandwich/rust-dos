@@ -148,6 +148,25 @@ frame limit or vsync setting.
    each pair, with `--wait`, so other agents' jobs run between pairs. A
    session can time several scenes, one after another.
 
+### The program a speed change is for comes first
+
+A change made for speed is timed first on the program it is for, in a
+session of its own, before any regression program. Whoever times it
+reports that program's verdict, with its figures, before starting
+anything else.
+
+- A clear win goes on to the regression programs: a series' verdict
+  "faster", or a check whose interval, in `results.json`, lies wholly
+  above zero. A check's verdict alone never says that: it asks only
+  whether the branch is slower, so "not over 2% slower" can come with
+  a mean at or below main's.
+- Anything else ("can't tell", "not over 2% slower", or slower) stops
+  the timing there. The regression programs aren't timed: a change that
+  doesn't help its own program isn't worth their cost, whatever they
+  show. The pull request stays a draft, the result goes in it, and the
+  change is reworked until its program gains, or the pull request is
+  closed. A reworked change is timed on its program again first.
+
 ### Pairs, checks and series
 
 A pair is one timed run of each build from its own state, in one hold.
