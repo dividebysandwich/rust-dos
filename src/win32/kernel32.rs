@@ -884,6 +884,11 @@ static APIS: &[Api] = &[
     // unloads.
     stdcall("GetHandleInformation", 381, 2, not_implemented),
     stdcall("SetHandleInformation", 723, 3, not_implemented),
+    // A Unicode stub of Windows 98, made as its GetFileAttributesW is
+    // (which returns -1): it sets ERROR_CALL_NOT_IMPLEMENTED and returns
+    // FALSE. Windows 95 has no GetFileAttributesEx at all
+    // (`version::ONLY_98`).
+    stdcall("GetFileAttributesExW", 372, 3, not_implemented),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -1437,9 +1442,9 @@ fn set_error(cpu: &mut Cpu, code: u32) {
     super::set_last_error(cpu, code);
 }
 
-/// A function Windows 95 has only as a stub that fails: most of the
-/// Unicode (W) ones. Programs check for this error to fall back to the
-/// ANSI functions.
+/// A function Windows 9x has only as a stub that fails: most of the
+/// Unicode (W) ones, Windows 98's GetFileAttributesExW among them.
+/// Programs check for this error to fall back to the ANSI functions.
 fn not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
     Some(FALSE)
