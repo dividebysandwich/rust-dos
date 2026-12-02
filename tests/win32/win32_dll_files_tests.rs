@@ -1480,3 +1480,67 @@ fn a_dll_loaded_by_its_path_is_its_own_module_beside_one_of_the_same_name() {
     let code = run("two_x_dlls", None, files, loads_two_x_dlls());
     assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
+
+/// Loads C:\ONE\X.DLL by its path, then asks for it by its path without
+/// the extension, which LoadLibraryA and GetModuleHandleA add (".DLL"),
+/// with C:\TWO\X.DLL loaded too: a bit for each answer that gives the
+/// module loaded from that file.
+fn loads_x_dlls_by_paths_without_extension() -> Vec<u8> {
+    let names: &[&'static str] = &["LoadLibraryA", "LoadLibraryExA", "GetModuleHandleA"];
+    const ONE: usize = 0x100;
+    const TWO: usize = 0x120;
+    const ONE_BARE: usize = 0x140;
+    const TWO_BARE: usize = 0x150;
+    const FIRST: u32 = 0x180;
+    const SECOND: u32 = 0x184;
+    let mut data = vec![0u8; 0x200];
+    put(&mut data, ONE, b"C:\\ONE\\X.DLL\0");
+    put(&mut data, TWO, b"C:\\TWO\\X.DLL\0");
+    put(&mut data, ONE_BARE, b"C:\\ONE\\X\0");
+    put(&mut data, TWO_BARE, b"C:\\TWO\\X\0");
+    program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let at = |offset: usize| l.at(offset as u32);
+        a.xor(ebx, ebx)?;
+        call(a, l.import("LoadLibraryA"), &[at(ONE)])?;
+        a.mov(dword_ptr(l.at(FIRST) as u64), eax)?;
+        a.test(eax, eax)?;
+        check(a, true, 0)?;
+        // The same file, its extension left out: the same module.
+        call(a, l.import("LoadLibraryA"), &[at(ONE_BARE)])?;
+        a.cmp(eax, dword_ptr(l.at(FIRST) as u64))?;
+        check(a, false, 1)?;
+        call(a, l.import("LoadLibraryExA"), &[at(ONE_BARE), 0, 0])?;
+        a.cmp(eax, dword_ptr(l.at(FIRST) as u64))?;
+        check(a, false, 2)?;
+        // Another file of that name, a module of its own.
+        call(a, l.import("LoadLibraryExA"), &[at(TWO), 0, 0])?;
+        a.mov(dword_ptr(l.at(SECOND) as u64), eax)?;
+        a.cmp(eax, dword_ptr(l.at(FIRST) as u64))?;
+        check(a, true, 3)?;
+        a.cmp(dword_ptr(l.at(SECOND) as u64), 0)?;
+        check(a, true, 6)?;
+        // Each path finds its own file, not the module loaded last.
+        call(a, l.import("GetModuleHandleA"), &[at(ONE_BARE)])?;
+        a.cmp(eax, dword_ptr(l.at(FIRST) as u64))?;
+        check(a, false, 4)?;
+        call(a, l.import("LoadLibraryA"), &[at(TWO_BARE)])?;
+        a.cmp(eax, dword_ptr(l.at(SECOND) as u64))?;
+        check(a, false, 5)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// LoadLibraryA adds ".DLL" to a file name without an extension, with a
+/// path too, before it looks for a loaded module: a path to a loaded
+/// DLL without its extension gives that module, and maps no second copy
+/// (#2755). Star Trek Deep Space Nine: The Fallen's Core.dll binds its
+/// packages as `C:\PROGRA~1\DS9THE~1\SYSTEM\Window`, and a second
+/// WINDOW.DLL ran its static constructors again and stopped the game.
+#[test]
+fn a_path_without_an_extension_names_the_loaded_dll() {
+    let (one, two) = (which_dll(1), which_dll(2));
+    let files: &[(&str, &[u8])] = &[("ONE/X.DLL", &one), ("TWO/X.DLL", &two)];
+    let code = run("x_dll_no_extension", None, files, loads_x_dlls_by_paths_without_extension());
+    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
+}
