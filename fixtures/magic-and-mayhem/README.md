@@ -4,8 +4,8 @@
 
 The menu scene runs the menu on the game's disc, and nothing has to be
 installed. The disc's release is unknown. Its data track's XXH3-128 is
-in `files.json`. The battle scene runs the installed game, and has its
-own setup in `installed/` (below).
+in `files.json`. The battle and music-volume scenes run the installed
+game, and have their own setup in `installed/` (below).
 
 - `--arg empty=DIR` is an empty folder, which is C: in the machine.
   `files.json` only checks that it has no `WINDOWS`, so look at the
@@ -67,7 +67,8 @@ The scene is in `installed/`, which has its own `files.json` and
 configuration, because it runs the installed game and the disc's CUE
 sheet, and the menu scene takes the disc's `.iso` and an empty folder.
 
-The version of `CHAOS.EXE` is unknown: it wasn't confirmed. Its
+`CHAOS.EXE` is version 1.100, with the publisher's 1.1 patch: the main
+menu shows "Version 1.100" in the music-volume scene's pictures. Its
 XXH3-128, and those of the disc image's sheet and tracks, are in
 `installed/files.json`.
 
@@ -146,3 +147,70 @@ system-memory surfaces. Between 77700 and 80200 ms, `CHAOS.EXE` reads
 the surface's last pixel at 005965F7 with a 4-byte read and has a page
 fault at 02136000 that it doesn't handle. From 80200 ms it isn't
 running. Two runs of main gave the same results.
+
+## Scene: installed/music-volume
+
+It runs the same install, disc and setup as the battle scene, with the
+same arguments:
+
+```
+python fixtures/run.py \
+    fixtures/magic-and-mayhem/installed/music-volume.plan.json \
+    --setup s3 --exe RUST-DOS --work WORK --name NAME \
+    --arg game=DIR --arg disc=FILE
+```
+
+- **What it runs:** `CHAOS.EXE` from power-on. Escape at 6 s skips the
+  opening film, and the plan waits for the main menu's picture
+  (`menu`). 500 ms after it, a click opens Preferences, and the plan
+  waits for that page's picture (`prefs`). 500 ms after that, eight
+  clicks on the Music slider's left arrow, 150 ms apart, take it to its
+  lowest. At 7 s after `prefs`, sixteen clicks on its right arrow take
+  it to its highest, and at 15 s a click on OK goes back to the menu.
+  Pictures at 6 s, at each wait plus 500 ms, at 4 and 12 s after
+  `prefs` (the slider at each end) and at 18 s (the menu again).
+- **Setup:** `s3.conf`, as in the battle scene, with the audio peak
+  saved at every stop. 150000 cycles, from 1998-11-01 12:00:00.
+- **What it reaches:** the built-in mixer's volumes (`mixer*` in
+  WINMM). The game opens the mixer twice as it starts. Each time it
+  asks `mixerGetLineInfoA` for a line by its component type three
+  times, and gets one: the other two queries return `MIXERR_INVALLINE`
+  (400h). It takes that line's controls with `mixerGetLineControlsA`,
+  and sets a volume with `mixerSetControlDetails`: 28 calls in the
+  emulator's log (15 lines and four `x N more` lines for the other 13).
+  Two are made as the game starts, 25 around the 24 clicks on the
+  slider, and one as OK saves the settings. Its music is the disc's
+  track 2, played as CD audio from the main menu to the end of the
+  scene: `audio.cd` in the named answers has it playing at every stop
+  from `menu`, and is absent at 6 s. The audio peak from 4 to 7 s after
+  `prefs`, with the slider at its lowest, is 315. From 12 to 15 s, at
+  its highest, it is 5839.
+- **Limits:** the peaks show that the slider changes how loud the CD
+  music is, and no more: they don't show the volume's steps or that
+  the sound is otherwise the same. The peaks of the stops whose time
+  had clicks in it also hold the game's click sounds. The Sound Effects
+  slider isn't moved.
+
+### Results
+
+Build: main at 278ca8ae (XXH3-128 of the program
+`6c1be50c6765f73dff2333180becb396`), with the runner at the same
+commit. The log saved with the build shows rust-dos compiled from one
+checkout. Two runs from power-on gave the same results
+(`compare.py --repeat`).
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 6000 | 6000000010 | 30725863 | `ff4fa33e0e78a6091d82ef4023dc8036` | `64d10aca6aa3e88196bb7023bb7110fe` | 20819 |
+| menu+500 | 7180000003 | 203357938 | `02a4045e06de8553f2b5a9e8ab9af2af` | `c0e70d5785e976f59807d43a286f5502` | 7140 |
+| prefs+500 | 8810000003 | 447354378 | `4b7ad465538d7334380b9f8533cd646c` | `c045ed5b01f95ecb04b49c1422c846c4` | 16527 |
+| prefs+4000 | 12310000003 | 972185794 | `da8e06bd7e84942791289d3d20b3198d` | `f9a1e27dd262e87c59fd6a370ad776bd` | 8347 |
+| prefs+7000 | 15310000003 | 1422041746 | none | `44e1f39604865ef5e800af0896c1c7f2` | 315 |
+| prefs+12000 | 20310000003 | 2171800722 | `01b490abc23f92c5a20a099e91be982c` | `8e1ed6db2bab4c95918f92085fd88f34` | 11423 |
+| prefs+15000 | 23310000003 | 2621656562 | none | `f3164edacd9cf490a72f4771a131f032` | 5839 |
+| prefs+18000 | 26310000003 | 3071152411 | `1c01e2e2a25d4f6a6390a709c62cbaf7` | `a45c5d0fb496d29b6a1b40da5702ed97` | 9209 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| menu | wait_frame | 6680000003 | 128365812 | 450 |
+| prefs | wait_frame | 8310000003 | 372378738 | 1070 |
