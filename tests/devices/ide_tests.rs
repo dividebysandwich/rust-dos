@@ -267,8 +267,8 @@ fn the_table_of_contents_and_capacity() {
     assert_eq!(&toc[4..12], &[0, 0x14, 1, 0, 0, 0, 0, 0]);
     assert_eq!(&toc[12..16], &[0, 0x10, 2, 0]);
     assert_eq!(u32::from_be_bytes(toc[16..20].try_into().unwrap()), data_sectors + 150);
-    // The lead-out.
-    assert_eq!(toc[21], 0x14);
+    // The lead-out, with the control bits of the last track, audio.
+    assert_eq!(toc[21], 0x10);
     assert_eq!(toc[22], 0xAA);
     let leadout = u32::from_be_bytes(toc[24..28].try_into().unwrap());
     assert_eq!(leadout, data_sectors + 160);
@@ -299,9 +299,16 @@ fn the_table_of_contents_and_capacity() {
         let toc = packet(&mut bus, [0x43, msf_bit, 2, 0, 0, 0, 0, 0x03, 0x24, 0, 0, 0], 0x324);
         assert_eq!(toc.unwrap(), full);
     }
-    // Cut to the allocation length at a whole descriptor.
-    let toc = packet(&mut bus, [0x43, 0, 2, 0, 0, 0, 1, 0, 30, 0, 0, 0], 0x324).unwrap();
-    assert_eq!(toc, [&[0, 24, 1, 1], &full[4..26]].concat());
+    // Cut to the allocation length, the header still counting every
+    // descriptor, so that a host can read it alone to learn the length.
+    for allocation in [4, 30] {
+        let cdb = [0x43, 0, 2, 0, 0, 0, 1, 0, allocation, 0, 0, 0];
+        let toc = packet(&mut bus, cdb, 0x324).unwrap();
+        assert_eq!(toc, full[..allocation as usize]);
+    }
+    // The format in the top bits of byte 9, where SFF-8020 put it.
+    let toc = packet(&mut bus, [0x43, 0, 0, 0, 0, 0, 0, 0x03, 0x24, 0x80, 0, 0], 0x324);
+    assert_eq!(toc.unwrap(), full);
     // READ CAPACITY: the last sector, and 2048 bytes a sector.
     let cap = packet(&mut bus, [0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 8).unwrap();
     assert_eq!(u32::from_be_bytes(cap[0..4].try_into().unwrap()), leadout - 1);
@@ -652,6 +659,10 @@ fn blindwrite_subchannel_sessions_and_catalog_number() {
     // From session 2 on.
     let toc = packet(&mut bus, [0x43, 0, 2, 0, 0, 0, 2, 0x03, 0x24, 0, 0, 0], 0x324).unwrap();
     assert_eq!(toc, [&[0, 46, 1, 2], &full[48..]].concat());
+    // A session the disc doesn't have: ILLEGAL REQUEST, INVALID FIELD IN
+    // CDB.
+    packet(&mut bus, [0x43, 0, 2, 0, 0, 0, 3, 0x03, 0x24, 0, 0, 0], 0x324).unwrap_err();
+    assert_eq!(sense(&mut bus), (0x05, 0x24, 0));
 
     // READ CD of sector 16 with each subchannel selection: the image's.
     // Any sector type, but Mode 1 for its user data alone.
