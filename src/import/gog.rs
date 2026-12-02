@@ -464,10 +464,11 @@ fn start_on_c(imported: &mut Imported) -> Result<(), String> {
             return Ok(());
         }
     }
-    imported.autoexec.push(format!(
-        "ECHO {}'s configuration starts no program.",
-        imported.name
-    ));
+    // The game's name stays out of the command: the shell would take a
+    // `%`, `>` or `|` in it as its own.
+    imported
+        .autoexec
+        .push("ECHO The game's configuration starts no program.".to_string());
     if programs.is_empty() {
         imported
             .warnings
@@ -476,7 +477,7 @@ fn start_on_c(imported: &mut Imported) -> Result<(), String> {
         let list = programs.join(" ");
         imported
             .autoexec
-            .push(format!("ECHO Type the name of the game's: {}", list));
+            .push(format!("ECHO Type the name of one of its programs: {}", list));
         imported.warnings.push(format!(
             "the configuration starts no program: C: has {}",
             list
@@ -791,8 +792,8 @@ mod tests {
             imported.autoexec,
             [
                 "C:",
-                "ECHO Tommy's Manor (1989)'s configuration starts no program.",
-                "ECHO Type the name of the game's: BUGS!.EXE TOMMANOR.EXE TOMMYS.EXE",
+                "ECHO The game's configuration starts no program.",
+                "ECHO Type the name of one of its programs: BUGS!.EXE TOMMANOR.EXE TOMMYS.EXE",
             ]
         );
         assert_eq!(imported.warnings.len(), 1);
@@ -801,10 +802,7 @@ mod tests {
         let imported = import(&empty, None).unwrap();
         assert_eq!(
             imported.autoexec,
-            [
-                "C:",
-                "ECHO Tommy's Manor (1989)'s configuration starts no program."
-            ]
+            ["C:", "ECHO The game's configuration starts no program."]
         );
     }
 
