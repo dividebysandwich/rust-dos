@@ -1,0 +1,12 @@
+{
+ "args": {
+  "installed": {
+   "Galapagos/Galapagos.exe": "2bf6c6d747a182e0710e836efa6ddfb1",
+   "Galapagos/Smackw32.dll": "61a390bc2b52e8815c16171892770ffd"
+  },
+  "disc": {
+   ".": "fe95620ed3961c9cbda66c25f8ff9f30",
+   "Galapagos.bin": "2fd81b615689ca3b3eb9c86199052eca"
+  }
+ }
+}
