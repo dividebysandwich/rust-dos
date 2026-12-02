@@ -12,8 +12,8 @@
 //!
 //! A function's id is its DLL's place in `DLLS` and its own in the DLL's
 //! table (`id`), in the range of ids `super::API_BITS` sets out. Saved
-//! states keep the stubs in memory, so tables are only
-//! added to at their ends, which `stub_tables.rs` holds them to.
+//! states keep the stubs in memory, so tables are only added to at their
+//! ends, which `stub_tables.rs` holds them to.
 //!
 //! A few functions are x86 code instead (`Conv::Code`), as Windows has
 //! them: the code goes after the stubs and vtables, the export points at

@@ -25608,8 +25608,8 @@ fn make_older(cpu: &mut Cpu, dll: &str, base: u32, lacking: &[&str], len: usize,
         stub.copy_from_slice(&now[8 * api..8 * api + 8]);
         match stub[0] {
             0xFE => {
-                let id = u16::from_le_bytes([stub[2], stub[3]]) & !0x3FF | q as u16;
-                stub[2..4].copy_from_slice(&id.to_le_bytes());
+                let id = u32::from_le_bytes([stub[2], stub[3], stub[4], 0]) & !0xFFF | q as u32;
+                stub[2..5].copy_from_slice(&id.to_le_bytes()[..3]);
             }
             0xE9 => {
                 let rel = i32::from_le_bytes(stub[1..5].try_into().unwrap());

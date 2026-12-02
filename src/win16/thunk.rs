@@ -681,9 +681,8 @@ fn call_plain16(cpu: &mut Cpu, thunk: &Thunk) {
 }
 
 /// KERNEL's `Thunk16`: 16-bit code called a 16-bit slot, at IP less the
-/// trap's length (`win32::TRAP_LEN`). The
-/// 32-bit procedure it stands for runs, with the arguments translated as
-/// its kind says.
+/// trap's length (`win32::TRAP_LEN`). The 32-bit procedure it stands for
+/// runs, with the arguments translated as its kind says.
 pub fn thunk16_trap(cpu: &mut Cpu) {
     let slot = (cpu.cs() as u32) << 16 | cpu.ip().wrapping_sub(TRAP_LEN as u16) as u32;
     let Some(thunk) = thunk16_of(cpu, slot) else {
