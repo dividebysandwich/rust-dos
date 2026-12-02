@@ -316,55 +316,10 @@ fn not_possible(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 const ACM_FORMATTAGDETAILSF_INDEX: u32 = 0;
 const ACM_FORMATTAGDETAILSF_FORMATTAG: u32 = 1;
 const ACM_FORMATTAGDETAILSF_LARGESTSIZE: u32 = 2;
-/// The format tag of no format: with LARGESTSIZE, the largest of all.
-const WAVE_FORMAT_UNKNOWN: u32 = 0;
 /// An ACMFORMATTAGDETAILS's numbers, before the tag's name.
 const TAG_DETAILS_NUMBERS: u32 = 24;
 /// The characters of a format tag's name.
 const FORMATTAG_CHARS: u32 = 48;
-/// A driver that converts from one format tag to another.
-const ACMDRIVERDETAILS_SUPPORTF_CODEC: u32 = 1;
-
-/// A format tag a codec of Windows' offers: what
-/// `ACMDM_FORMATTAG_DETAILS` fills in. `index` is the tag's place in its
-/// codec's list, which has PCM first.
-struct FormatTag {
-    index: u32,
-    tag: u32,
-    size: u32,
-    standard_formats: u32,
-    name: &'static str,
-}
-
-/// The format tags of the two ADPCM codecs Windows 95 and 98 install,
-/// whose decoders are here (`adpcm`), as the code of `msadp32.acm` and
-/// `imaadp32.acm` 4.03.1998 gives them. Each lists PCM first, a codec's
-/// tag (`ACMDRIVERDETAILS_SUPPORTF_CODEC`), 16 bytes, 4 rates of mono
-/// and stereo, 8 and 16 bits; then its own, 4 rates of mono and stereo.
-/// MS ADPCM's 50 bytes are the largest (`MAX_SIZE_FORMAT`).
-const FORMAT_TAGS: [FormatTag; 3] = [
-    FormatTag {
-        index: 0,
-        tag: 1,
-        size: 16,
-        standard_formats: 16,
-        name: "PCM",
-    },
-    FormatTag {
-        index: 1,
-        tag: MS_ADPCM as u32,
-        size: MAX_SIZE_FORMAT,
-        standard_formats: 8,
-        name: "Microsoft ADPCM",
-    },
-    FormatTag {
-        index: 1,
-        tag: adpcm::IMA_ADPCM as u32,
-        size: 20,
-        standard_formats: 8,
-        name: "IMA ADPCM",
-    },
-];
 
 fn format_tag_details_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     format_tag_details(cpu, args, false)
@@ -375,16 +330,17 @@ fn format_tag_details_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// acmFormatTagDetails(driver, details, flags): the details of the
-/// format tag that `details` names, or of the largest one, from the
-/// codecs Windows installs (`FORMAT_TAGS`). The structure has to be
-/// whole, its name included; its cbStruct becomes its size. As
-/// Windows does, it checks the structure, then the flags, then the
-/// handle, before it looks for a tag (issue 443): a handle that isn't
-/// an open driver's is MMSYSERR_INVALHANDLE. A tag no codec has is
-/// ACMERR_NOTPOSSIBLE. Without a driver's handle a tag can't be asked
-/// for by its index, as on Windows (issue 443). Neither a driver the
-/// program opened nor the drivers it installed are asked: an open
-/// driver's handle is ACMERR_NOTPOSSIBLE (issue 2773).
+/// format tag that `details` names, or of the largest one, from the PCM
+/// converter and the codecs Windows installs (`formats::tag_details`),
+/// so PCM is the converter's. The structure has to be whole, its name
+/// included; its cbStruct becomes its size. As Windows does, it checks
+/// the structure, then the flags, then the handle, before it looks for
+/// a tag (issue 443): a handle that isn't an open driver's is
+/// MMSYSERR_INVALHANDLE. A tag no codec has is ACMERR_NOTPOSSIBLE.
+/// Without a driver's handle a tag can't be asked for by its index, as
+/// on Windows (issue 443). Neither a driver the program opened nor the
+/// drivers it installed are asked: an open driver's handle is
+/// ACMERR_NOTPOSSIBLE (issue 2773).
 fn format_tag_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let &[driver, details, flags] = args else {
         unreachable!()
@@ -410,24 +366,23 @@ fn format_tag_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
             None => MMSYSERR_INVALHANDLE,
         });
     }
-    let wanted = cpu.bus.guest_read_32(details + 8);
-    let found = match flags {
-        ACM_FORMATTAGDETAILSF_INDEX => return Some(MMSYSERR_INVALHANDLE),
-        ACM_FORMATTAGDETAILSF_LARGESTSIZE if wanted == WAVE_FORMAT_UNKNOWN => {
-            FORMAT_TAGS.iter().max_by_key(|t| t.size)
-        }
-        // ACM_FORMATTAGDETAILSF_FORMATTAG, or the largest of one tag.
-        _ => FORMAT_TAGS.iter().find(|t| t.tag == wanted),
-    };
-    let Some(found) = found else {
+    if flags == ACM_FORMATTAGDETAILSF_INDEX {
+        return Some(MMSYSERR_INVALHANDLE);
+    }
+    // ACM_FORMATTAGDETAILSF_FORMATTAG, or the largest: of all tags with
+    // WAVE_FORMAT_UNKNOWN, else of the one. A tag of more than 16 bits
+    // is none a codec has.
+    let largest = flags == ACM_FORMATTAGDETAILSF_LARGESTSIZE;
+    let wanted = u16::try_from(cpu.bus.guest_read_32(details + 8)).ok();
+    let Some(found) = wanted.and_then(|tag| formats::tag_details(tag, largest)) else {
         return Some(ACMERR_NOTPOSSIBLE);
     };
     let numbers = [
         size,
         found.index,
-        found.tag,
+        found.tag as u32,
         found.size,
-        ACMDRIVERDETAILS_SUPPORTF_CODEC,
+        found.support,
         found.standard_formats,
     ];
     let bytes: Vec<u8> = numbers.iter().flat_map(|n| n.to_le_bytes()).collect();

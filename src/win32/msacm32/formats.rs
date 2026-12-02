@@ -114,6 +114,62 @@ fn formats(tag: u16) -> Vec<(&'static Codec, u16, u32)> {
     }
 }
 
+/// The size and name of each format tag here, as every codec that has
+/// it gives them in `ACMDM_FORMATTAG_DETAILS`: the code of MSACM32's PCM
+/// converter, `msadp32.acm` and `imaadp32.acm` 4.03.1998, and the
+/// codecs' string resources. MS ADPCM's 50 bytes are the largest
+/// (`MAX_SIZE_FORMAT`).
+const TAG_SIZES: [(u16, u32, &str); 3] = [
+    (WAVE_FORMAT_PCM, 16, "PCM"),
+    (IMA_ADPCM, 20, "IMA ADPCM"),
+    (MS_ADPCM, MAX_SIZE_FORMAT, "Microsoft ADPCM"),
+];
+
+/// What a codec's `ACMDM_FORMATTAG_DETAILS` fills in of an
+/// ACMFORMATTAGDETAILS: the tag's place in the codec's list, the tag,
+/// its size, what the codec supports, its standard formats and its name.
+pub(super) struct TagDetails {
+    pub index: u32,
+    pub tag: u16,
+    pub size: u32,
+    pub support: u32,
+    pub standard_formats: u32,
+    pub name: &'static str,
+}
+
+/// The format tags of every codec, in the order MSACM32 asks the codecs
+/// (`CODECS`).
+fn tags() -> impl Iterator<Item = TagDetails> {
+    CODECS.iter().flat_map(|codec| {
+        codec.tags.iter().zip(0..).map(|(&(tag, count), index)| {
+            let &(_, size, name) = TAG_SIZES.iter().find(|t| t.0 == tag).unwrap();
+            TagDetails {
+                index,
+                tag,
+                size,
+                support: codec.support,
+                standard_formats: count,
+                name,
+            }
+        })
+    })
+}
+
+/// The format tag of no format: acmFormatTagDetails's largest of all.
+const WAVE_FORMAT_UNKNOWN: u16 = 0;
+
+/// acmFormatTagDetails with no driver: MSACM32 asks the codecs in their
+/// order. For a tag, the first codec that has it answers, so PCM is the
+/// PCM converter's; for the largest tag (`largest` with
+/// WAVE_FORMAT_UNKNOWN), the largest answer wins, the first of those as
+/// large. None for a tag no codec here has.
+pub(super) fn tag_details(tag: u16, largest: bool) -> Option<TagDetails> {
+    if largest && tag == WAVE_FORMAT_UNKNOWN {
+        return tags().reduce(|most, t| if t.size > most.size { t } else { most });
+    }
+    tags().find(|t| t.tag == tag)
+}
+
 /// The bytes of an ADPCM block of `channels` at `rate`, as both ADPCM
 /// codecs size it: 256 a channel, and as many times that as 11,000 goes
 /// into a rate above 11,025.
@@ -399,5 +455,23 @@ mod tests {
         assert_eq!(rate, 22050);
         assert_eq!(name(22050, 4, 1), "22,050 Hz, 4 Bit, Mono");
         assert_eq!(name(8000, 16, 2), "8,000 Hz, 16 Bit, Stereo");
+    }
+
+    #[test]
+    fn the_format_tags_are_the_first_codecs() {
+        // The largest: MS ADPCM, the second tag of its codec.
+        let ms = tag_details(0, true).unwrap();
+        let ms = (ms.index, ms.tag, ms.size, ms.support, ms.standard_formats);
+        assert_eq!(ms, (1, MS_ADPCM, MAX_SIZE_FORMAT, SUPPORT_CODEC, 8));
+        // PCM is the converter's, which MSACM32 asks first.
+        let pcm = tag_details(WAVE_FORMAT_PCM, false).unwrap();
+        let pcm = (pcm.index, pcm.size, pcm.support, pcm.standard_formats);
+        assert_eq!(pcm, (0, 16, SUPPORT_CONVERTER, 16));
+        let largest_pcm = tag_details(WAVE_FORMAT_PCM, true).unwrap();
+        assert_eq!(largest_pcm.support, SUPPORT_CONVERTER);
+        let ima = tag_details(IMA_ADPCM, true).unwrap();
+        assert_eq!((ima.index, ima.size, ima.name), (1, 20, "IMA ADPCM"));
+        assert!(tag_details(0x55, false).is_none());
+        assert!(tag_details(0, false).is_none());
     }
 }

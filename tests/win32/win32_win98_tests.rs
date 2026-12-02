@@ -1283,7 +1283,9 @@ const STREAM_NO_FORMATS: &[i32] = &[OUT, 0, 0, 0, 0, 0, 0, 0];
 /// Windows 98 SE's 4.03.1998; MAX_SIZE_FORMAT is the size on a Windows
 /// with its codecs, so programs that size a buffer by it run. A PCM to
 /// PCM stream opens, as the PCM converter Windows installs with MSACM32
-/// opens it, and its handle is the output.
+/// opens it, and its handle is the output. acmFormatEnumA and
+/// acmFormatTagDetailsA answer as with the codecs Windows installs,
+/// which check the arguments first.
 const ACM_CALLS: &[AcmCall] = &[
     AcmCall("acmMetrics", &[0, 50, OUT], 0, Some(50)),
     AcmCall("acmMetrics", &[0, 51, OUT], 512, Some(0)),
