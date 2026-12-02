@@ -84,6 +84,11 @@ mod tests {
         fs::write(dir.join("GAME.EXE"), "MZ").unwrap();
         fs::write(dir.join("readme.txt"), "hello").unwrap();
         assert_eq!(drop_action(&dir.join("gog")), DropAction::ImportGame(dir.join("gog")));
+        // A game's files with a DOSBox-X configuration beside them.
+        let game = dir.join("Game (1989)/MS-DOS");
+        fs::create_dir_all(&game).unwrap();
+        fs::write(game.join("dosbox-x.conf"), "").unwrap();
+        assert_eq!(drop_action(&game), DropAction::ImportGame(game.clone()));
         assert_eq!(drop_action(&dir.join("plain")), DropAction::MountFolder(dir.join("plain")));
         fs::create_dir_all(dir.join("package")).unwrap();
         fs::write(dir.join("package/rust-dos.conf"), "").unwrap();

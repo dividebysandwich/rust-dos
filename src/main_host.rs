@@ -895,7 +895,8 @@ impl Host for MainHost<'_, '_> {
         }
         let message = match warnings.len() {
             0 => format!("{} is imported: Enter launches it", name),
-            n => format!("{} is imported; {} settings didn't come across (see the log)", name, n),
+            1 => format!("{} is imported, with a warning (see the log)", name),
+            n => format!("{} is imported, with {} warnings (see the log)", name, n),
         };
         Ok((id, message))
     }
