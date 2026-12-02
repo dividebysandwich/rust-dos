@@ -130,7 +130,7 @@ pub fn double_buffered(format: u32) -> bool {
 
 /// The window of the DC `hdc`, 0 for none.
 pub fn window_of(cpu: &mut Cpu, hdc: u32) -> u32 {
-    cpu.bus.win32.gdi.dc(hdc).map_or(0, |d| d.hwnd)
+    cpu.bus.win32.gdi.dc(hdc).map_or(0, |d| d.window())
 }
 
 /// The pixel format of the window `hwnd`, 0 for none.

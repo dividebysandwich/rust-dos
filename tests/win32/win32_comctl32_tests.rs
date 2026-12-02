@@ -2281,6 +2281,41 @@ fn a_popup_that_saves_bits_gives_them_back_as_it_hides() {
     }
 }
 
+/// An etched frame (SS_ETCHEDFRAME) draws its edge and leaves its inside
+/// as it was, as Wine's static.c paints it: dialogs put controls inside
+/// such frames, and Galapagos' launcher puts its device list in one that
+/// comes after the list and covers it (#2683). The inside of the frame,
+/// blacked out and then invalidated with an erase, stays black, and the
+/// edge is drawn.
+#[test]
+fn an_etched_frame_leaves_its_inside_as_it_was() {
+    use Arg::*;
+    const SS_ETCHEDFRAME: u32 = 0x12;
+    const BLACKNESS: u32 = 0x0000_0042;
+    let calls = [
+        parent(),
+        child(S_STATIC, SS_ETCHEDFRAME, 100, 100, 0, 1),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetDC", &[Res(1)]),
+        call(
+            "PatBlt",
+            &[Res(3), I(0), I(0), I(100), I(100), I(BLACKNESS)],
+        ),
+        call("InvalidateRect", &[Res(1), I(0), I(1)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetPixel", &[Res(3), I(50), I(50)]),
+        call("GetPixel", &[Res(3), I(0), I(50)]),
+    ];
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("etched_frame", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[1], 0, "the frame is made");
+    assert_eq!(r[7], 0, "its inside stays black");
+    // GetPixel's CLR_INVALID would mean it read nothing there.
+    assert!(r[8] != 0 && r[8] != 0xFFFF_FFFF, "its edge is drawn");
+}
+
 /// A program's first window that saves bits (a message box of a program
 /// with no window of its own) shows over the desktop's background,
 /// which Windows 98 painted as it started, and gives it back as it

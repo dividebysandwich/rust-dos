@@ -1,6 +1,7 @@
-//! A mark in rust-dos's directory while a host renderer is set up, so
-//! that a run after one the graphics driver crashed in that setup draws
-//! in software instead of crashing the same way at every start.
+//! A mark in rust-dos's directory (or the libretro core's save folder)
+//! while a host renderer is set up, so that a run after one the graphics
+//! driver crashed in that setup draws in software instead of crashing
+//! the same way at every start.
 //!
 //! The setup compiles shaders and draws a test on the driver: a driver
 //! that crashes there takes the whole program with it, and nothing in

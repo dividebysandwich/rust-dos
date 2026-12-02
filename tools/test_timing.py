@@ -145,6 +145,34 @@ class Rules(unittest.TestCase):
             self.assertEqual([x[0] == "main" for x in mine], [True, False] * 3)
         self.assertEqual([j["pair"][0] for j in jobs], list("rcrccrcrrcrc"))
 
+    def test_a_first_pair_is_one_real_pair_with_the_branch_first_in_either_mode(self):
+        for mode in ("check", "series"):
+            s = scene(mode=mode)
+            self.assertEqual(t.next_job("run", "a", s, [], None, True),
+                             {"scene": "a", "sides": ["branch", "main"], "pair": "real"})
+            # A pair that a check would run on from ends it too.
+            slow = pair({"cpu": 2.0}, {"cpu": 2.5}, swap=True)
+            self.assertIsNone(t.next_job("run", "a", s, [slow], None, True))
+            self.assertIsNotNone(t.next_job("run", "a", scene(), [slow], None))
+
+    def test_a_first_pairs_verdict_is_its_figure(self):
+        for mode in ("check", "series"):
+            s = scene(mode=mode)
+            ahead = t.verdict(s, [pair({"cpu": 2.0}, {"cpu": 1.9}, swap=True)], 0.5, [], True)
+            self.assertEqual(ahead["verdict"], "the branch is ahead in the first pair: +5.00%")
+            self.assertAlmostEqual(ahead["first pair (%)"], 5.0)
+            self.assertIs(ahead["first_pair"], True)
+            for other in (2.0, 2.1):  # 0 isn't ahead
+                v = t.verdict(s, [pair({"cpu": 2.0}, {"cpu": other})], 0.5, [], True)
+                self.assertTrue(v["verdict"].startswith("the branch isn't ahead"), v["verdict"])
+        self.assertIs(t.verdict(scene(), [pair({}, {})], 0.5, [])["first_pair"], False)
+        s = scene(measure="speed", frame_limit={"what": "60", "below": "it runs at 40"})
+        self.assertIn("full speed",
+                      t.verdict(s, [pair({"speed": 0.995}, {})], 0.5, [], True)["verdict"])
+        differs = [pair({"icount": 1000.0}, {"icount": 1010.1})]
+        self.assertIn("work differs", t.verdict(s, differs, 0.5, [], True)["verdict"])
+        self.assertNotIn("first pair (%)", t.verdict(s, differs, 0.5, [], True))
+
     def test_trial_and_prepare_have_one_job(self):
         self.assertEqual(t.next_job("trial", "a", scene(), [], None)["sides"], ["main", "branch"])
         self.assertEqual(t.next_job("prepare", "a", scene(), [], "branch")["sides"], ["branch"])
@@ -801,6 +829,53 @@ class Runs(unittest.TestCase):
         with self.assertRaises(t.Stop):
             self.session(self.good)  # the session exists
 
+    def test_a_first_pair_then_a_check_on_the_same_pinned_scene(self):
+        pins = self.read(self.home + "/pins.json")
+        loads = iter([0.7, 0.1])  # the first try is over 0.5 cores
+
+        def hold(folder, index, kind, j, limit_s):
+            self.good(folder, index, kind, j, limit_s, next(loads))
+
+        printed = self.session(hold, "first", first_pair=True)
+        results = t.read_json(self.folder + "/out/first/results.json")
+        self.assertIs(results["complete"], True)
+        self.assertEqual([(j["sides"], j["counted"]) for j in results["jobs"]],
+                         [(["branch", "main"], False), (["branch", "main"], True)])
+        v = results["verdicts"]["a"]
+        self.assertEqual((v["verdict"], v["first pair (%)"], v["first_pair"]),
+                         ("the branch isn't ahead in the first pair: +0.00%", 0.0, True))
+        self.assertIn("a: the branch isn't ahead in the first pair", printed)
+        self.assertIn("A first pair is one pair, the branch first", printed)
+        self.assertNotIn("looks at its pairs", printed)
+        self.assertIs(t.read_json(self.folder + "/out/first/session.json")["first_pair"], True)
+        # The scene and its pins are as they were, and its check runs.
+        self.assertEqual(self.read(self.home + "/pins.json"), pins)
+        t.check_pins("a")
+        printed = self.session(self.good, "check")
+        v = t.read_json(self.folder + "/out/check/results.json")["verdicts"]["a"]
+        self.assertEqual((v["verdict"], v["first_pair"]),
+                         ("not over 2% slower in one pair (indicative)", False))
+        self.assertIn("looks at its pairs", printed)
+        with self.assertRaisesRegex(t.Stop, "only a run"):
+            self.session(self.good, "trial", "trial", first_pair=True)
+
+    def test_the_command_line(self):
+        work = ["--work", self.folder]
+        with mock.patch.object(t, "session") as session:
+            t.main(work + ["run", "--first-pair", "--settle", "0", "x", "a"])
+            self.assertIs(session.call_args.kwargs["first_pair"], True)
+            t.main(work + ["run", "x", "a"])
+            self.assertIs(session.call_args.kwargs["first_pair"], False)
+        pins = self.read(self.home + "/pins.json")
+        with self.assertRaisesRegex(t.Stop, "a is pinned already"):
+            t.main(work + ["pin", "a"])
+        self.assertEqual(self.read(self.home + "/pins.json"), pins)
+        os.remove(self.home + "/pins.json")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            t.main(work + ["pin", "a"])
+        self.assertIn("pinned: ", out.getvalue())
+        self.assertEqual(self.read(self.home + "/pins.json"), pins)
+
     def test_no_process_stops_it_by_its_name(self):
         """Servicing, builds and other emulators are judged by the processor
         time that other processes use in the windows, and not by name."""
@@ -908,11 +983,13 @@ class Runs(unittest.TestCase):
 
     def test_the_settle_time_comes_before_the_first_pair(self):
         order = []
-        with mock.patch.object(t, "settle", lambda folder, s: order.append(("settle", s))):
-            self.session(lambda *a: order.append("hold") or self.good(*a), settle_s=120)
+        with mock.patch.object(t, "settle",
+                               lambda folder, s, cpu: order.append(("settle", s, cpu))):
+            self.session(lambda *a: order.append("hold") or self.good(*a), settle_s=120,
+                         other_cpu=0.4)
             self.session(lambda *a: order.append("trial") or self.good(*a), "s2", "trial")
             self.session(lambda *a: order.append("hold") or self.good(*a), "s3", settle_s=0)
-        self.assertEqual(order, [("settle", 120), "hold", "trial", "hold"])
+        self.assertEqual(order, [("settle", 120, 0.4), "hold", "trial", "hold"])
 
     def test_the_locks_exit_codes(self):
         j = {"sides": ["main", "branch"]}
@@ -1016,31 +1093,151 @@ class Processes(unittest.TestCase):
         with mock.patch.object(t, "powershell", return_value=("", 1)):
             self.assertEqual(t.command_lines([proc(8, "bash.exe")]), {})
 
-    def test_settle(self):
+    def settle(self, folder, look, seconds=120, lines=None):
+        """settle() on a made-up machine. `look(n)` gives the process list
+        and the other processes' busy time (s) of the nth look; what
+        settle printed and returned, and the looks, are returned. Only
+        the sleeps move the clock, which self.clock holds after it."""
+        n, out, self.clock = [-1], io.StringIO(), [1000.0]
+
+        def procs():
+            n[0] += 1
+            return look(n[0])[0]
+
+        def sleep(s):
+            self.clock[0] += s
+
+        with mock.patch.object(t, "processes", procs), \
+                mock.patch.object(t, "others_busy_s", lambda: look(n[0])[1]), \
+                mock.patch.object(t, "command_lines", lines or (lambda procs: {})) as cl, \
+                mock.patch.object(t.time, "sleep", sleep), \
+                mock.patch.object(t.time, "monotonic", lambda: self.clock[0]), \
+                contextlib.redirect_stdout(out):
+            found = t.settle(folder, seconds, 0.5)
+        return found, out.getvalue(), n[0] + 1, cl
+
+    def test_settle_passes_short_commands_and_a_loops_sleep(self):
+        """Other agents' one-second commands, a loop's `sleep` and
+        Windows' small tasks start in it, and it passes."""
+        me, host = proc(os.getpid(), "python.exe"), proc(5, "host.exe", start=DAY - 99)
+        loop = proc(8, "bash.exe", start=DAY - 9)
+
+        def look(n):
+            # A new short process every 10 looks, and host.exe busy
+            # at a fifth of a core.
+            short = [proc(100 * i + n, name, parent=parent, start=DAY + n, cpu=0.2)
+                     for i, (name, parent) in enumerate( (("sleep.exe", 8), ("git.exe", 5),
+                                          ("taskhostw.exe", 700), ("Defrag.exe", 701)), 1)
+                     if n % 10 == 3]
+            return ([me, dict(host, cpu=0.05 * n), loop] + short, 0.05 * n + 0.01 * n)
+
+        with tempfile.TemporaryDirectory() as folder:
+            found, printed, looks, _ = self.settle(folder, look)
+            record = t.read_json(folder + "/settle.json")
+        self.assertEqual((found, printed, looks), ([], "", 481))
+        self.assertEqual((record["quiet"], record["disturbances"], record["other_cpu_limit"]),
+                         (True, [], 0.25))
+
+    def test_a_process_over_its_budget_starts_the_settle_time_again(self):
         me, loop = proc(os.getpid(), "python.exe"), proc(8, "bash.exe", start=DAY - 9)
-        sleep = proc(30, "sleep.exe", parent=8, start=DAY + 1)
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(t.time, "sleep") as slept:
-            with mock.patch.object(t, "processes", return_value=[me, loop]) as listed:
-                t.settle(folder, 120)
-            self.assertEqual((listed.call_count, slept.call_count), (481, 480))
-            self.assertEqual(t.read_json(folder + "/settle.json")["new"], [])
-            os.remove(folder + "/settle.json")
-            lists = [[me, loop]] * 3 + [[me, loop, sleep]]
-            line = {(8, DAY - 9): "bash -c 'while :; do sleep 30; done'"}
-            with mock.patch.object(t, "processes", side_effect=lists), \
-                    mock.patch.object(t, "command_lines", return_value=line), \
-                    self.assertRaisesRegex(t.Stop, r"sleep.exe \(30\), started by bash.exe "
-                                                   r"\(8\): bash -c 'while"):
-                t.settle(folder, 120)
-            os.remove(folder + "/settle.json")
-            # The parent has ended, and a PowerShell that fails still names the process.
-            orphan = proc(31, "sleep.exe", parent=99, start=DAY + 1)
-            with mock.patch.object(t, "processes", side_effect=[[me], [me, orphan]]), \
-                    mock.patch.object(t, "command_lines", side_effect=t.Stop("failed")), \
-                    self.assertRaisesRegex(t.Stop, r"sleep.exe \(31\), started by a process "
-                                                   r"that has ended \(99\)"):
-                t.settle(folder, 120)
-            self.assertIn("sleep.exe", t.read_json(folder + "/settle.json")["new"][0])
+        build = proc(30, "cargo.exe", parent=8, start=DAY + 1)
+
+        def look(n):
+            # cargo appears in look 4 and uses 0.5 s a look until look 8.
+            # It reaches NEW_CPU in look 5, and the stretch starts again
+            # at look 6, where cargo is no longer new.
+            procs = [me, loop] + ([dict(build, cpu=0.5 * (n - 3))] if 4 <= n < 9 else [])
+            return procs, 0.5 * (min(n, 8) - 3) if n > 3 else 0
+
+        with tempfile.TemporaryDirectory() as folder:
+            found, printed, looks, _ = self.settle(folder, look)
+            record = t.read_json(folder + "/settle.json")
+        self.assertEqual(looks, 6 + 1 + 480)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["processes"], [
+            {"name": "cargo.exe", "pid": 30, "start": DAY + 1, "new": True,
+             "parent": ["bash.exe", 8], "cpu_s": 1.0}])
+        self.assertEqual(found[0]["after_s"], 1.25)
+        self.assertIn("cargo.exe (30) (new), started by bash.exe (8), used 1.00 s. Starting the "
+                      "120 s again.", printed)
+        self.assertIs(record["quiet"], True)
+
+    def test_the_others_total_starts_it_again(self):
+        """An existing process, here another agent's emulator, is judged
+        by the processor time that all of them use together."""
+        me, emu = proc(os.getpid(), "python.exe"), proc(40, "rust-dos.exe", start=DAY - 99)
+
+        def look(n):
+            # A whole core until look 200, when the emulator ends.
+            return ([me] + ([dict(emu, cpu=0.25 * n)] if n < 200 else []),
+                    0.25 * min(n, 200))
+
+        with tempfile.TemporaryDirectory() as folder:
+            found, printed, looks, _ = self.settle(folder, look)
+        # 30 s (a quarter core over 120 s) is passed in look 121.
+        self.assertEqual([d["after_s"] for d in found], [30.25])
+        self.assertEqual(found[0]["processes"][0]["name"], "rust-dos.exe")
+        self.assertIs(found[0]["processes"][0]["new"], False)
+        self.assertIn("the other processes used 30.2 s of processor time, over 30.0 s",
+                      printed)
+        self.assertEqual(looks, 122 + 1 + 480)
+
+    def test_with_no_quiet_stretch_it_stops_at_its_deadline(self):
+        me, loop = proc(os.getpid(), "python.exe"), proc(8, "bash.exe", start=DAY - 9)
+
+        def look(n):
+            # A new busy process every 4 looks, which passes NEW_CPU
+            # in its 4th.
+            busy = proc(1000 + n // 4, "node.exe", parent=8, start=DAY + n // 4,
+                        cpu=0.3 * (n % 4 + 1))
+            return [me, loop, busy], 0
+
+        line = {(8, DAY - 9): "bash -c 'while :; do node x.js; done'"}
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(
+                    t.Stop, r"no quiet 120 s in 720 s.*node.exe \(\d+\) \(new\), started by "
+                            r"bash.exe \(8\).*8: bash -c 'while"):
+                self.settle(folder, look, lines=lambda procs: line)
+            # It stops once a whole stretch can't end by the deadline,
+            # 720 s after the start, without waiting for it.
+            self.assertTrue(600 < self.clock[0] - 1000 <= 601, self.clock[0])
+            record = t.read_json(folder + "/settle.json")
+            self.assertIs(record["quiet"], False)
+            self.assertGreater(len(record["disturbances"]), 100)
+            # A PowerShell that fails still names the process.
+            with self.assertRaisesRegex(t.Stop, r"node.exe .*Parents' command lines: none"):
+                os.remove(folder + "/settle.json")
+                self.settle(folder, look, lines=mock.Mock(side_effect=t.Stop("failed")))
+
+    def test_a_disturbance_with_no_process_to_name(self):
+        """Processes that start and end between two looks are still
+        counted, by the machine's busy time."""
+        me = proc(os.getpid(), "python.exe")
+        d = t.disturbance({t.key(me): me}, {t.key(me): 0}, 31, 30)
+        self.assertEqual(d["processes"], [])
+        self.assertIn("no process is named", t.told(d))
+        self.assertIsNone(t.disturbance({t.key(me): me}, {t.key(me): 0}, 29, 30))
+
+    def test_a_disturbance_names_the_parent_under_a_reused_pid(self):
+        """The processes seen in a stretch include ended ones whose PIDs
+        Windows gave again: of those, the parent is the one that started
+        last before the child. A parent that isn't seen has ended."""
+        old, bash = proc(8, "git.exe", start=DAY - 50), proc(8, "bash.exe", start=DAY - 9)
+        cargo = proc(30, "cargo.exe", parent=8, start=DAY + 1, cpu=2)
+        orphan = proc(31, "node.exe", parent=9, start=DAY + 1, cpu=1.5)
+        seen = {t.key(p): p for p in (old, bash, cargo, orphan)}
+        d = t.disturbance(seen, {t.key(old): 0, t.key(bash): 0}, 4, 30)
+        self.assertEqual([p["parent"] for p in d["processes"]], [["bash.exe", 8], [None, 9]])
+        self.assertIn("node.exe (31) (new), started by a process that has ended (9)",
+                      t.told(d))
+        watch = t.Watch(99)
+        watch.see([old])
+        watch.see([bash, cargo])
+        self.assertEqual(watch.report()["started"][1], ["cargo.exe", 30, "bash.exe", 2])
+
+    @unittest.skipUnless(WINDOWS, "Windows' own call")
+    def test_others_busy_s(self):
+        self.assertGreaterEqual(t.others_busy_s(), 0)
 
     @unittest.skipUnless(WINDOWS, "Windows' own call")
     def test_clocks(self):

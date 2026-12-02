@@ -92,6 +92,32 @@ static APIS: &[Api] = &[
     stdcall("SetThreadToken", 296, 2, not_implemented),
     // C:\WINDOWS\SYSTEM\REGSVR32.EXE: its work (regsvr32.rs).
     stdcall("Regsvr32Main", 0, 2, super::regsvr32::main),
+    // Windows 98 has it only as a stub that says the text isn't Unicode:
+    // the DirectX 8.1 setup that Devastation's runs reads its INF files
+    // as ANSI then.
+    stdcall("IsTextUnicode", 163, 3, not_implemented),
+    // Windows 98 has no file security and no services: these are stubs
+    // there too. The setup library of DirectX 8.1 imports them, and
+    // calls GetFileSecurityA before it replaces a file.
+    stdcall("GetFileSecurityA", 115, 5, not_implemented),
+    stdcall("SetFileSecurityA", 278, 3, not_implemented),
+    stdcall("OpenServiceA", 202, 3, not_implemented),
+    stdcall("CreateServiceA", 48, 13, not_implemented),
+    stdcall("DeleteService", 90, 1, not_implemented),
+    stdcall("CloseServiceHandle", 36, 1, not_implemented),
+    stdcall("ChangeServiceConfigA", 31, 11, not_implemented),
+    stdcall("QueryServiceConfigA", 208, 4, not_implemented),
+    stdcall("LockServiceDatabase", 167, 1, not_implemented),
+    stdcall("UnlockServiceDatabase", 304, 1, not_implemented),
+    // Windows 9x's checks of security data, stubs as on Windows 95: the
+    // descriptor is valid whatever it holds, and the rest return 0, all
+    // with ERROR_CALL_NOT_IMPLEMENTED. Devastation's copy protection
+    // calls IsValidSecurityDescriptor as the game starts.
+    stdcall("IsValidSecurityDescriptor", 165, 1, succeeds_not_implemented),
+    stdcall("IsValidSid", 166, 1, not_implemented),
+    stdcall("IsValidAcl", 164, 1, not_implemented),
+    stdcall("GetSecurityDescriptorLength", 134, 1, not_implemented),
+    stdcall("GetLengthSid", 118, 1, not_implemented),
 ];
 
 /// The address of ADVAPI32's function `name` in the image a process
@@ -150,13 +176,14 @@ fn not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(FALSE)
 }
 
-/// A security descriptor's function, which Windows 98 SE has as a stub
-/// that does nothing to the descriptor, sets ERROR_CALL_NOT_IMPLEMENTED
-/// and returns TRUE: InitializeSecurityDescriptor,
-/// SetSecurityDescriptorDacl and SetSecurityDescriptorOwner. Setup
+/// A security descriptor's function, which Windows 9x has as a stub that
+/// does nothing to the descriptor, sets ERROR_CALL_NOT_IMPLEMENTED and
+/// returns TRUE. Windows 98 SE has InitializeSecurityDescriptor,
+/// SetSecurityDescriptorDacl and SetSecurityDescriptorOwner so: setup
 /// programs build a descriptor for RegCreateKeyExA, which ignores it,
 /// and give up on the key when the descriptor fails (InstallShield 5's
-/// engine).
+/// engine). A probe on Windows 95 showed IsValidSecurityDescriptor so
+/// too, for any descriptor and for NULL.
 fn succeeds_not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     super::set_last_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
     Some(TRUE)

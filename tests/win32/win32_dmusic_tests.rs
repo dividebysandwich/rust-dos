@@ -710,3 +710,267 @@ fn objects_load_from_streams_on_global_memory() {
     let mut cpu = machine("stream", exe, &[]);
     assert_eq!(run(&mut cpu, |_| {}), 0);
 }
+
+/// A segment file: its header only, a segment of `length` ticks.
+fn segment_file(length: u32) -> Vec<u8> {
+    let mut segh = vec![0u8; 24];
+    segh[4..8].copy_from_slice(&length.to_le_bytes());
+    let mut body = b"DMSGsegh".to_vec();
+    body.extend((segh.len() as u32).to_le_bytes());
+    body.extend(segh);
+    let mut out = b"RIFF".to_vec();
+    out.extend((body.len() as u32).to_le_bytes());
+    out.extend(body);
+    out
+}
+
+#[test]
+fn objects_load_from_a_programs_own_stream() {
+    // IStream's and the others' methods, as vtable offsets.
+    const QUERY_INTERFACE: i32 = 0;
+    const PERSIST_LOAD: i32 = 20;
+    const OBJECT_PARSE_DESCRIPTOR: i32 = 20;
+    const ISTREAM_READ: u32 = 12;
+    // Places of this program's data, after data()'s: the stream object
+    // (its vtable, position, data and length), its vtable, the files.
+    const PERSIST: u32 = 0x128;
+    const OBJECT: u32 = 0x12C;
+    const G_CLSID_SEGMENT: u32 = 0x90;
+    const G_IID_PERSIST: u32 = 0xA0;
+    const G_IID_OBJECT: u32 = 0xB0;
+    const STREAM: u32 = 0x800;
+    const STREAM_OBJECT: u32 = 0x810;
+    const VTABLE: u32 = 0x840;
+    const SGT: u32 = 0x900;
+    const MIDI: u32 = 0xC00;
+    let sgt = segment_file(0x2400);
+    let midi = test_mid();
+    let mut d = data();
+    d.resize(0x1000, 0);
+    let mut put = |at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    put(G_CLSID_SEGMENT, &CLSID_SEGMENT);
+    put(
+        G_IID_PERSIST,
+        &guid(0x109, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]),
+    );
+    put(G_IID_OBJECT, &dm(0xD2AC_28B5));
+    put(SGT, &sgt);
+    // Bytes after each file, which Load leaves in the stream.
+    put(SGT + sgt.len() as u32, b"MORE");
+    put(MIDI, &midi);
+    put(MIDI + midi.len() as u32, b"MORE");
+    let exe = program(IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        let mut got_read = a.create_label();
+        let mut got_other = a.create_label();
+        // A 32-bit program has no address relative to EIP, so each
+        // method's address comes from the call just before it, which
+        // pushes it.
+        a.call(got_read)?;
+        // Read(this, pv, cb, pcbRead): at most what is left after the
+        // position.
+        a.push(esi)?;
+        a.push(edi)?;
+        a.mov(edx, dword_ptr(esp + 12))?;
+        a.mov(ecx, dword_ptr(edx + 12))?;
+        a.sub(ecx, dword_ptr(edx + 4))?;
+        a.cmp(ecx, dword_ptr(esp + 20))?;
+        let mut fits = a.create_label();
+        a.jbe(fits)?;
+        a.mov(ecx, dword_ptr(esp + 20))?;
+        a.set_label(&mut fits)?;
+        a.mov(esi, dword_ptr(edx + 8))?;
+        a.add(esi, dword_ptr(edx + 4))?;
+        a.add(dword_ptr(edx + 4), ecx)?;
+        a.mov(edi, dword_ptr(esp + 16))?;
+        a.mov(eax, dword_ptr(esp + 24))?;
+        let mut no_count = a.create_label();
+        a.test(eax, eax)?;
+        a.jz(no_count)?;
+        a.mov(dword_ptr(eax), ecx)?;
+        a.set_label(&mut no_count)?;
+        a.cld()?;
+        a.rep().movsb()?;
+        a.pop(edi)?;
+        a.pop(esi)?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+        a.set_label(&mut got_read)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(VTABLE + ISTREAM_READ)), eax)?;
+        a.call(got_other)?;
+        // DirectMusic calls no other method of the stream.
+        a.push(99)?;
+        a.call(l.import(EXIT))?;
+        a.set_label(&mut got_other)?;
+        a.pop(eax)?;
+        for i in (0..14).filter(|&i| i * 4 != ISTREAM_READ) {
+            a.mov(dword_ptr(l.at(VTABLE + i * 4)), eax)?;
+        }
+        a.mov(dword_ptr(l.at(STREAM_OBJECT)), l.at(VTABLE) as u32)?;
+        a.mov(dword_ptr(l.at(STREAM_OBJECT + 8)), l.at(SGT) as u32)?;
+        a.mov(dword_ptr(l.at(STREAM_OBJECT + 12)), sgt.len() as u32 + 4)?;
+        a.mov(dword_ptr(l.at(STREAM)), l.at(STREAM_OBJECT) as u32)?;
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        // Sanity: Aiken's Artifact loads its styles and segments so.
+        let args = [
+            Ptr(G_CLSID_SEGMENT),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_SEGMENT),
+            Ptr(SEG),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(G_IID_PERSIST), Ptr(PERSIST)];
+        method(a, l, fail, 3, (SEG, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [Val(STREAM)];
+        method(a, l, fail, 4, (PERSIST, PERSIST_LOAD), &args, S_OK)?;
+        method(
+            a,
+            l,
+            fail,
+            5,
+            (SEG, SEGMENT_GET_LENGTH),
+            &[Ptr(VALUE)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 6, 0x2400)?;
+        // The stream is left after the file.
+        a.mov(eax, dword_ptr(l.at(STREAM_OBJECT + 4)))?;
+        expect(a, fail, 7, sgt.len() as u32)?;
+        // A MIDI file is read to its last track.
+        a.mov(dword_ptr(l.at(STREAM_OBJECT + 4)), 0)?;
+        a.mov(dword_ptr(l.at(STREAM_OBJECT + 8)), l.at(MIDI) as u32)?;
+        a.mov(dword_ptr(l.at(STREAM_OBJECT + 12)), midi.len() as u32 + 4)?;
+        let args = [Val(STREAM)];
+        method(a, l, fail, 8, (PERSIST, PERSIST_LOAD), &args, S_OK)?;
+        method(
+            a,
+            l,
+            fail,
+            9,
+            (SEG, SEGMENT_GET_LENGTH),
+            &[Ptr(VALUE)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 10, 3072)?;
+        a.mov(eax, dword_ptr(l.at(STREAM_OBJECT + 4)))?;
+        expect(a, fail, 11, midi.len() as u32)?;
+        // ParseDescriptor reads the stream so too, and leaves it after
+        // the file.
+        let args = [Ptr(G_IID_OBJECT), Ptr(OBJECT)];
+        method(a, l, fail, 12, (SEG, QUERY_INTERFACE), &args, S_OK)?;
+        a.mov(dword_ptr(l.at(STREAM_OBJECT + 4)), 0)?;
+        a.mov(dword_ptr(l.at(STREAM_OBJECT + 8)), l.at(SGT) as u32)?;
+        a.mov(dword_ptr(l.at(STREAM_OBJECT + 12)), sgt.len() as u32 + 4)?;
+        let args = [Val(STREAM), Ptr(DESC)];
+        method(
+            a,
+            l,
+            fail,
+            13,
+            (OBJECT, OBJECT_PARSE_DESCRIPTOR),
+            &args,
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(DESC + 4)))?;
+        a.and(eax, 2)?;
+        expect(a, fail, 14, 2)?;
+        a.mov(eax, dword_ptr(l.at(STREAM_OBJECT + 4)))?;
+        expect(a, fail, 15, sgt.len() as u32)?;
+        exit(a, l, &mut fail)
+    });
+    let mut cpu = machine("own_stream", exe, &[]);
+    assert_eq!(run(&mut cpu, |_| {}), 0);
+}
+
+#[test]
+fn directx_7s_interface_ids_give_the_performance_and_the_segment() {
+    const QUERY_INTERFACE: i32 = 0;
+    const G_IID_PERF2: u32 = 0x90;
+    const G_IID_SEGMENT2: u32 = 0xA0;
+    const OBJECT: u32 = 0x128;
+    let mut d = data();
+    let mut put = |at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    // IID_IDirectMusicPerformance2 and IID_IDirectMusicSegment2. Windows
+    // 98 SE's own DirectX 6.1a hasn't them; DirectX 7 and later, which
+    // the built-in Windows reports (8.0a), give the same objects.
+    put(
+        G_IID_PERF2,
+        &guid(
+            0x6FC2_CAE0,
+            0xBC78,
+            0x11D2,
+            [0xAF, 0xA6, 0x00, 0xAA, 0x00, 0x24, 0xD8, 0xB6],
+        ),
+    );
+    put(
+        G_IID_SEGMENT2,
+        &guid(
+            0xD388_94D1,
+            0xC052,
+            0x11D2,
+            [0x87, 0x2F, 0x00, 0x60, 0x08, 0x93, 0xB1, 0xBD],
+        ),
+    );
+    let exe = program(IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        // Sanity: Aiken's Artifact makes its performance this way.
+        let args = [
+            Ptr(G_CLSID_PERF),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_PERF2),
+            Ptr(PERF),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        // The same vtable as IDirectMusicPerformance's.
+        let args = [Ptr(MUSIC), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (PERF, PERF_INIT), &args, S_OK)?;
+        let args = [Ptr(G_IID_PERF), Ptr(OBJECT)];
+        method(a, l, fail, 4, (PERF, QUERY_INTERFACE), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(OBJECT)))?;
+        a.cmp(eax, dword_ptr(l.at(PERF)))?;
+        a.mov(ebx, 5)?;
+        a.jne(fail)?;
+        method(a, l, fail, 6, (PERF, PERF_CLOSE_DOWN), &[], S_OK)?;
+        // The loader gives a segment as IDirectMusicSegment2.
+        let args = [
+            Ptr(G_CLSID_LOADER),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_LOADER),
+            Ptr(LOADER),
+        ];
+        call(a, l, fail, 7, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(DESC), Ptr(G_IID_SEGMENT2), Ptr(SEG)];
+        method(a, l, fail, 8, (LOADER, LOADER_GET_OBJECT), &args, S_OK)?;
+        method(
+            a,
+            l,
+            fail,
+            9,
+            (SEG, SEGMENT_GET_LENGTH),
+            &[Ptr(VALUE)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 10, 3072)?;
+        let args = [Ptr(G_IID_SEGMENT), Ptr(OBJECT)];
+        method(a, l, fail, 11, (SEG, QUERY_INTERFACE), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(OBJECT)))?;
+        a.cmp(eax, dword_ptr(l.at(SEG)))?;
+        a.mov(ebx, 12)?;
+        a.jne(fail)?;
+        exit(a, l, &mut fail)
+    });
+    let mut cpu = machine("dx7_ids", exe, &[("TEST.MID", test_mid())]);
+    assert_eq!(run(&mut cpu, |_| {}), 0);
+}

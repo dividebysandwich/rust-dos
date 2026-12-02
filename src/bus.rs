@@ -110,7 +110,29 @@ pub type LogHook = Box<dyn FnMut(&str)>;
 /// An observer of the mixed audio (`Bus::audio_hook`).
 pub type AudioHook = Box<dyn FnMut(&[i16])>;
 
+// `repr(C)`, with the fields translated code reaches through the CPU's
+// address first, so they stay at the same place in `Cpu` whatever changes
+// among the rest (`cpu::layout`). Where the compiler put them, 32 bytes
+// more in `Win32` moved them and made Oni's translated code 12 to 18 %
+// slower on a Ryzen 7 7700X (#2707).
+#[repr(C)]
 pub struct Bus {
+    /// Emulated time, advanced by the main loop.
+    pub clock: crate::timer::Clock,
+    /// The A20 gate as a mask for physical addresses: with the gate
+    /// closed, address line 20 is forced to 0 and addresses wrap at 1 MB
+    /// as on an 8086. See `a20()` and `set_a20()`.
+    a20_mask: u32,
+    /// `interrupt_requested` as of the last change to the interrupt lines,
+    /// the PICs or the mouse event handler, so the CPU tests one flag
+    /// before each instruction. `refresh_irq` works it out again; it runs
+    /// after everything that can change it while instructions execute
+    /// (timer events, port I/O, interrupt delivery, emulator services) and
+    /// at the start of each batch, after the front end's input.
+    pub irq_ready: bool,
+    /// What the program does that tells `cycles=auto` the speed it needs:
+    /// the frames it draws into video memory and flips, its polling.
+    pub activity: crate::autospeed::Activity,
     ram: Vec<u8>, // System RAM, reallocated only by a state of another size
     pub video_mode: VideoMode, // Current State
     pub disk: DiskController,
@@ -140,10 +162,6 @@ pub struct Bus {
     pub rtc_next: Option<u64>,
     /// When to look for the clock's alarm next, while it is enabled.
     pub rtc_alarm_next: Option<u64>,
-    /// The A20 gate as a mask for physical addresses: with the gate
-    /// closed, address line 20 is forced to 0 and addresses wrap at 1 MB
-    /// as on an 8086. See `a20()` and `set_a20()`.
-    a20_mask: u32,
     /// Something asked for a CPU reset (8042 or port 92h); the execution
     /// loop carries it out.
     pub reset_requested: bool,
@@ -224,9 +242,6 @@ pub struct Bus {
     /// The frames the program drew: the retraces after which the picture
     /// had changed, or while it flips pages, the flips (see `sync_display`).
     pub frames_drawn: u64,
-    /// What the program does that tells `cycles=auto` the speed it needs:
-    /// the frames it draws into video memory and flips, its polling.
-    pub activity: crate::autospeed::Activity,
     /// Retraces counted, and the one of the last page flip.
     retraces: u64,
     last_flip: Option<u64>,
@@ -290,8 +305,6 @@ pub struct Bus {
     /// count on port 0x41.
     pub pit1: crate::timer::Pit0,
     pub pit1_port: crate::timer::PitPort,
-    /// Emulated time, advanced by the main loop.
-    pub clock: crate::timer::Clock,
     /// The two 8259 interrupt controllers.
     pub pic: crate::pic::Pic,
     /// How long the PC speaker's level was high in the eighth of the mix
@@ -440,13 +453,6 @@ pub struct Bus {
     /// The Sound Blaster's IRQ and whether its 8-bit and 16-bit interrupts
     /// wait for the driver, as `sync_sb_irq` last saw them.
     sb_irq: (Option<u8>, bool, bool),
-    /// `interrupt_requested` as of the last change to the interrupt lines,
-    /// the PICs or the mouse event handler, so the CPU tests one flag
-    /// before each instruction. `refresh_irq` works it out again; it runs
-    /// after everything that can change it while instructions execute
-    /// (timer events, port I/O, interrupt delivery, emulator services) and
-    /// at the start of each batch, after the front end's input.
-    pub irq_ready: bool,
     /// Output level and underruns, for the debugger: the peak sample since
     /// it was last read, and how often the output device ran dry.
     pub audio_peak: u16,
@@ -4054,6 +4060,15 @@ impl Bus {
     pub fn flush_log(&mut self) {
         if let Some(log) = &mut self.log_file {
             log.flush();
+        }
+    }
+
+    /// Have the log file's own thread write the buffered lines, without
+    /// waiting for the disk: once a frame, so a slow write doesn't stop
+    /// the machine.
+    pub fn flush_log_soon(&mut self) {
+        if let Some(log) = &mut self.log_file {
+            log.flush_soon();
         }
     }
 }

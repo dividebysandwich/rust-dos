@@ -5,6 +5,7 @@
 
 use super::guids::*;
 use super::riff::{self, Chunk, f64_at, i32_at, items, u16_at, u32_at};
+use super::style;
 use super::{DMUS_OBJ_CATEGORY, DMUS_OBJ_NAME, DMUS_OBJ_OBJECT, DMUS_OBJ_VERSION, Desc};
 
 /// Ticks of a quarter note in music time (DMUS_PPQ).
@@ -47,6 +48,27 @@ pub enum Ev {
     Band {
         inst: Vec<Inst>,
     },
+    /// A chord track's chord from here, its subchords by level.
+    Chord {
+        subs: Vec<style::SubChord>,
+    },
+    /// A command track's command (DMUS_COMMANDT_) and groove level.
+    Command {
+        command: u8,
+        groove: u8,
+    },
+    /// A style track's style from here: the reference to it, and the
+    /// style object once it is found (0 before), which the track holds.
+    StyleRef {
+        desc: Desc,
+        style: u32,
+    },
+    /// A motif track's motif: the style, which the track holds, and the
+    /// index of the motif's pattern in it.
+    Motif {
+        style: u32,
+        pattern: u32,
+    },
 }
 
 impl Default for Ev {
@@ -59,7 +81,13 @@ impl Ev {
     /// Its place among events at one time: settings before notes.
     pub fn order(&self) -> u8 {
         match self {
-            Ev::Tempo { .. } | Ev::TimeSig { .. } | Ev::Band { .. } => 0,
+            Ev::Tempo { .. }
+            | Ev::TimeSig { .. }
+            | Ev::Band { .. }
+            | Ev::Chord { .. }
+            | Ev::Command { .. }
+            | Ev::StyleRef { .. }
+            | Ev::Motif { .. } => 0,
             Ev::Midi { .. } | Ev::Note { .. } => 1,
         }
     }
@@ -130,11 +158,14 @@ pub enum Content {
     /// The instruments (patch, name) of a DLS collection.
     Collection(Vec<(u32, String)>),
     Band(Vec<Inst>),
-    /// A style's tempo, time signature, and bands with their names.
+    /// A style's tempo, time signature, bands with their names, parts
+    /// and patterns.
     Style {
         tempo: f64,
         sig: (u8, u8, u16),
         bands: Vec<(Desc, Vec<Inst>)>,
+        parts: Vec<style::Part>,
+        patterns: Vec<style::Pattern>,
     },
     ChordMap(u32),
 }
@@ -186,6 +217,39 @@ pub fn class_of(data: &[u8]) -> Option<[u8; 16]> {
         }
         .0,
     )
+}
+
+/// How long the file at the start of `head` is, as far as the bytes
+/// there tell: `Ok` with its length, or `Err` with how many bytes have
+/// to be there before more is known, always more than there are. A RIFF
+/// file is its chunk. A MIDI file is its header chunk and the track
+/// chunks that the header counts, as `midi_file` reads them. Anything
+/// else is its first 8 bytes, which show that it is neither.
+pub fn extent(head: &[u8]) -> Result<usize, usize> {
+    let Some(&[a, b, c, d]) = head.get(4..8) else {
+        return Err(8);
+    };
+    if head.starts_with(b"RIFF") {
+        return Ok((u32::from_le_bytes([a, b, c, d]) as usize).saturating_add(8));
+    }
+    if !head.starts_with(b"MThd") {
+        return Ok(8);
+    }
+    let mut at = (u32::from_be_bytes([a, b, c, d]) as usize).saturating_add(8);
+    let Some(&[hi, lo]) = head.get(10..12).filter(|_| head.len() >= at) else {
+        return Err(at.max(12));
+    };
+    for _ in 0..u16::from_be_bytes([hi, lo]) {
+        let Some(chunk) = head.get(at..at.saturating_add(8)) else {
+            return Err(at.saturating_add(8));
+        };
+        if !chunk.starts_with(b"MTrk") {
+            return Ok(at);
+        }
+        let len = u32::from_be_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]) as usize;
+        at = at.saturating_add(8).saturating_add(len);
+    }
+    Ok(at)
 }
 
 /// The description a DirectMusic file keeps: its GUID ("guid", "dlid"
@@ -290,6 +354,9 @@ fn track(dmtk: &Chunk) -> Option<TrackData> {
             .collect(),
         Some(b) if class == CLSID_SYSEX_TRACK.0 => sysex_track(b.data),
         Some(b) if class == CLSID_BAND_TRACK.0 => band_track(&b),
+        Some(b) if class == CLSID_CHORD_TRACK.0 => style::chord_track(&b),
+        Some(b) if class == CLSID_COMMAND_TRACK.0 => style::command_track(b.data),
+        Some(b) if class == CLSID_STYLE_TRACK.0 => style::style_track(&b),
         _ => Vec::new(),
     };
     Some(TrackData {
@@ -537,7 +604,14 @@ fn style(riff: &Chunk) -> Content {
         .filter(|c| c.is_list() && c.form == *b"DMBD")
         .map(|c| (description(&c), band(&c)))
         .collect();
-    Content::Style { tempo, sig, bands }
+    let (parts, patterns) = style::style_parts(riff);
+    Content::Style {
+        tempo,
+        sig,
+        bands,
+        parts,
+        patterns,
+    }
 }
 
 /// A Standard MIDI File as DirectMusic's loader makes a segment of it:
@@ -858,6 +932,10 @@ crate::win32::state_variants!(Ev {
     Tempo { tempo },
     TimeSig { beats, beat, grids },
     Band { inst },
+    Chord { subs },
+    Command { command, groove },
+    StyleRef { desc, style },
+    Motif { style, pattern },
 });
 
 #[cfg(test)]
@@ -909,6 +987,30 @@ mod tests {
         out.extend(track(meta));
         out.extend(track(notes));
         out
+    }
+
+    #[test]
+    fn a_files_extent_is_what_its_reader_reads() {
+        // A RIFF file is its chunk, whatever follows it.
+        let mut riff = b"RIFF".to_vec();
+        riff.extend(4u32.to_le_bytes());
+        riff.extend(b"DMSGMORE");
+        assert_eq!(extent(&riff[..4]), Err(8));
+        assert_eq!(extent(&riff), Ok(12));
+        // A MIDI file is its header chunk, then the tracks it counts,
+        // one chunk header after another.
+        let mid = test_mid();
+        assert_eq!(extent(&mid[..8]), Err(14));
+        assert_eq!(extent(&mid[..14]), Err(22));
+        let mut more = mid.clone();
+        more.extend(b"MTrk\0\0\0\0");
+        assert_eq!(extent(&more), Ok(mid.len()));
+        // Another chunk where a track should be ends it.
+        let mut cut = mid[..14].to_vec();
+        cut.extend(b"JUNK\0\0\0\0");
+        assert_eq!(extent(&cut), Ok(14));
+        // Anything else shows what it is in its first 8 bytes.
+        assert_eq!(extent(b"ABCDEFGHIJ"), Ok(8));
     }
 
     #[test]

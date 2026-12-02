@@ -120,6 +120,7 @@ $T prepare x-branch-1 NAME branch
 rust-dos-lock shared --name x-pin -- $T pin NAME
 $T trial x-trial-1 NAME
 $T run x-run-1 NAME [NAME...]
+$T run --first-pair x-first-1 NAME [NAME...]
 ```
 
 1. `prepare` plays the plan from power-on with `--deterministic` and
@@ -130,14 +131,18 @@ $T run x-run-1 NAME [NAME...]
    the scene, the states and both programs, with the sizes and times of
    `files`. Every later step stops when one of them has changed. It is
    the only step to wrap in the lock yourself. Don't wrap the others:
-   each takes its own holds, and a wrapped one stops.
+   each takes its own holds, and a wrapped one stops. A scene is pinned
+   once: `pin` stops when it has `pins.json` already. A new build of
+   either side, or a changed file of the scene, is timed on a new scene:
+   a folder of its own, prepared and pinned. The old one is kept.
 3. `trial` loads both states and runs each build for 2 s of emulated
    time and a 3 s window, in one shared hold, with the checks of a timed
    run but the other processes' limit, and no figures. Look at both
    `end.png`.
 4. `run` times the scenes, one exclusive hold for each pair. A `check`
    takes 1, 4, 6 or 8 counted pairs, and a `series` 12. It prints the
-   verdicts and their limits at the end.
+   verdicts and their limits at the end. `run --first-pair` times one
+   counted pair of each scene instead, whatever its `mode` (below).
 
 A session's folder in `out/` has `session.json`, `results.json`
 (`"complete": true` once every check passed), each hold's
@@ -146,6 +151,30 @@ A session's folder in `out/` has `session.json`, `results.json`
 stopped has `stopped.txt`. A failed check ends the session. Nothing is
 moved after a failure, and no process is ended but the tool's own
 emulators.
+
+### A first pair
+
+`run --first-pair` is the first session on the program a speed change
+is for ("The program a speed change is for comes first" in
+[comparing-builds.md](comparing-builds.md)). It runs one pair of each
+scene, the branch first, and stops. Later runs in a session tend to read
+slower, so this order makes the drift count for the branch: a branch
+that isn't ahead even so has lost its gain, while a pair that the drift
+put ahead goes on to the series, whose order and control pairs catch it.
+A pair over the other processes' limit is run again, as in any session.
+
+Its verdict is only the pair's figure and whether it shows the branch
+ahead, which is a figure above 0: "the branch is ahead in the first
+pair: +3.10%" or "the branch isn't ahead in the first pair: -0.40%".
+`results.json` has the figure under `"first pair (%)"`, and both the
+verdict and `session.json` have `"first_pair": true`. "Can't tell: a
+run was at full speed" and "can't tell: the work differs" replace the
+figure's verdict, and a `flag` says that the measure that isn't judged
+is over 2 % worse, as in a check or a series.
+
+The option changes nothing of the scene, its states or its pins, so the
+scene, pinned once, takes `run --first-pair` and then a plain `run`, in
+two sessions.
 
 ## What a run checks
 
@@ -185,13 +214,45 @@ servicing or another process moved the figures.
 
 ### The settle time
 
-Before a `run` session's first pair, the tool watches the machine for
-120 s, or `--settle SECONDS` (`RUST_DOS_TIMING_SETTLE`; 0 skips it). A
-process that starts in that time stops the session before any pair. The
-message, and `settle.json` in the session's folder, name the new process
-and its parent, with the parent's command line. Forgotten poll loops,
-such as shell loops that start `sleep`, have spoiled timing runs, and
-this names them before a run is wasted.
+Before a `run` session's first pair, the tool waits for a quiet stretch
+of 120 s, or `--settle SECONDS` (`RUST_DOS_TIMING_SETTLE`; 0 skips it).
+It judges the stretch by processor time, as the pairs are judged, and
+looks at the process list four times a second. A stretch is disturbed
+when:
+
+- a process that started in it has used 1 s of processor time or more,
+  such as a build, a test or an emulator; or
+- the other processes together, those that were running before it
+  included, have used more than half the other processes' limit over
+  the stretch: 0.25 cores, 30 s of processor time in 120 s, with the
+  default `--other-cpu`. This sum is the machine's busy time less the
+  tool's own, so it counts processes that start and end between two
+  looks too.
+
+A process that starts and stays under 1 s doesn't disturb it, such as
+other agents' short commands, a poll loop's `sleep` and Windows' own
+small tasks (taskhostw, SoftLandingTask). Measured on Windows,
+`git status`, `node -e 1`, `bash -c 'sleep 1'`, `gh pr list` and a
+`pwsh` start took 0.02 to 0.2 s each. Under the default limit, a pair
+whose window takes 60 s allows the other processes 30 s, so a process
+under 1 s takes at most about 3 % of that. The half-limit sum leaves
+room for what a pair adds to the other processes' time, such as the
+sound and display work that the emulator causes: in the counted pairs
+of a session in a quiet night, other processes used 0.13 to 0.37
+cores.
+
+A disturbance starts the 120 s again. The tool prints a line for each
+one with the processes it names: each one's name, process ID, parent
+(name and process ID) and processor time in the stretch. For the sum, it
+names the five that used the most. Once no quiet stretch can end within
+10 minutes more than the settle time, the session stops before any pair,
+naming the last disturbance and its parents' command lines. The quiet
+flag stays up while the tool waits. `settle.json` in the session's
+folder records the limits, whether a quiet stretch came, and each
+disturbance.
+
+The disk's load isn't judged, in the settle time or in the pairs
+(#2675).
 
 ### The quiet flag
 

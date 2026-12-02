@@ -9,16 +9,17 @@
   prepare  plays the scene's plan and saves SIDE's state (a shared hold)
   pin      fixes every input of the scene, once
   trial    both builds for a few seconds, with no figures (a shared hold)
-  run      the timing (one exclusive hold a pair)
+  run      the timing (one exclusive hold a pair); with --first-pair, one
+           pair of each scene, the branch first, whatever the scene's mode
 
 FOLDERS are --work DIR (or RUST_DOS_TIMING_DIR), with the scenes in
 DIR/scenes, the runs' folders in DIR/live and the sessions in DIR/out.
 --scenes, --live and --out (or RUST_DOS_TIMING_SCENES, _LIVE and _OUT)
 name one of them elsewhere. RUN OPTIONS are --other-cpu CORES (or
 RUST_DOS_TIMING_OTHER_CPU, by default 0.5), --settle SECONDS (or
-RUST_DOS_TIMING_SETTLE, by default 120) and --quiet-flag FILE (or
-RUST_DOS_QUIET_FLAG). docs/timing-tool.md describes the scenes, the
-steps and the rules.
+RUST_DOS_TIMING_SETTLE, by default 120), --quiet-flag FILE (or
+RUST_DOS_QUIET_FLAG) and --first-pair. docs/timing-tool.md describes
+the scenes, the steps and the rules.
 
 A failed check ends the session, nothing is moved after a failure, and
 no process is ended but this script's own children. A pair in which the
@@ -52,6 +53,11 @@ LOCKS = 0x60  # Caps Lock and Num Lock in the byte at phys:417
 LIMIT, FULL_SPEED, CLOCK = 2.0, 0.995, 0.5  # %, emulated s per host s, s
 OTHER_CPU, SETTLE, MAX_RERUNS = 0.5, 120, 3  # cores, s, pairs a scene
 SHOWN_CPU = 0.05  # s: a process that used less in a window is only summed
+# The settle time's limits (settle()): the share of --other-cpu that the
+# other processes may use in it, the processor time that one process
+# started in it may use, and how much longer than --settle it may wait
+# for a quiet stretch.
+SETTLE_SHARE, NEW_CPU, SETTLE_MORE = 0.5, 1.0, 600  # -, s, s
 THREADS = "RUST_DOS_VOODOO_THREADS"
 LOCK_ENV = {"RUST_DOS_RUN_LOCK_HELD", "RUST_DOS_RUN_LOCK_DIR"}
 PAIRS, T = 6, {4: 3.182, 6: 2.571, 8: 2.365}  # t of a 95% interval for n pairs
@@ -61,7 +67,12 @@ KEYS = {"builds", "cycles", "start_time", "mode", "measure", "warm_ms", "window_
 LIMITS = """Limits of these results:
 - One pair at -2% or better is only an indication.
 - "check" looks at its pairs up to three times, so a wrong answer is more likely than one 95% \
-interval suggests.
+interval suggests."""
+# A first pair's limits in place of the two above.
+FIRST_LIMITS = """Limits of these results:
+- A first pair is one pair, the branch first: only an indication, with the drift between its two \
+runs counting for the branch."""
+LIMITS_REST = """
 - A pair over the other processes' limit was run again. Leaving it out assumes that the other \
 processes' load doesn't depend on the build.
 - The record of other processes misses what starts and ends between two looks (1 s), though \
@@ -293,6 +304,14 @@ def busy_s():
     return kernel + user - idle  # the kernel time has the idle time in it
 
 
+def others_busy_s():
+    """The machine's busy time less this process's own. -1 is the handle
+    of the calling process."""
+    own = sum(times(ctypes.windll.kernel32.GetProcessTimes, [ctypes.c_void_p(-1)], 4,
+                    slice(2, 4)))
+    return busy_s() - own
+
+
 # The fields of SYSTEM_PROCESS_INFORMATION on 64-bit Windows that
 # processes() reads: the offset of the next entry, the creation time, the
 # user and kernel times, the image name's length and buffer, the process
@@ -390,36 +409,98 @@ def command_lines(procs):
     return out
 
 
-def settle(folder, seconds):
-    """Watch for new processes for `seconds` before the first pair. A new
-    one stops the session, with its parent's command line: a forgotten
-    loop that starts `sleep` or a build would spoil the pairs."""
-    first = processes()
-    known, polls = {key(p) for p in first}, max(1, math.ceil(seconds / POLL))
-    for _ in range(polls):
-        time.sleep(POLL)
-        procs = processes()
-        new = [p for p in procs if key(p) not in known]
-        if new:
-            by = {p["pid"]: p for p in procs + first}
-            parents = [by[p["parent"]] for p in new if p["parent"] in by
-                       and by[p["parent"]]["start"] <= p["start"]]
-            try:
-                lines = command_lines(new + parents)
-            except Stop as e:
-                lines = {"error": str(e)}
-            told = []
-            for p in new[:5]:
-                parent = next((q for q in parents if q["pid"] == p["parent"]), None)
-                told.append("%s (%d), started by %s: %s" % (
-                    p["name"], p["pid"],
-                    "%s (%d)" % (parent["name"], parent["pid"]) if parent else
-                    "a process that has ended (%d)" % p["parent"],
-                    lines.get(key(parent), "its command line can't be read")
-                    if parent else "no command line"))
-            save_new(folder + "/settle.json", {"seconds": seconds, "new": told})
-            raise Stop("a new process in the settle time: %s" % "; ".join(told))
-    save_new(folder + "/settle.json", {"seconds": seconds, "polls": polls, "new": []})
+def parent_of(p, seen):
+    """The parent of `p` among the processes `seen`, or None when it has
+    ended. A parent has to be older than its child. `seen` can hold
+    processes that have ended, and Windows reuses their PIDs: of those
+    with the parent's PID, the parent is the last to start before the
+    child, as the others had ended when it started."""
+    return max((q for q in seen.values() if q["pid"] == p["parent"]
+                and 0 < q["start"] <= p["start"]), key=lambda q: q["start"], default=None)
+
+
+def disturbance(seen, first, used, allowed):
+    """What disturbed a settle stretch, or None: a process that started in
+    it and used NEW_CPU or more, or the other processes together over the
+    stretch's allowance `allowed` (s). `first` has each process's
+    processor time at the stretch's start; `used` is the machine's busy
+    time since then, less the tool's own."""
+    cpu = {k: p["cpu"] - first.get(k, 0) for k, p in seen.items()}
+    heavy = [k for k in seen if k not in first and cpu[k] >= NEW_CPU]
+    if heavy:
+        why = "a process that started in it used %g s of processor time or more" % NEW_CPU
+    elif used > allowed:
+        why = "the other processes used %.1f s of processor time, over %.1f s" % (used, allowed)
+        heavy = [k for k in sorted(cpu, key=lambda k: -cpu[k]) if cpu[k] >= SHOWN_CPU][:5]
+    else:
+        return None
+    named = []
+    for k in sorted(heavy, key=lambda k: -cpu[k]):
+        p, up = seen[k], parent_of(seen[k], seen)
+        named.append({"name": p["name"], "pid": p["pid"], "start": p["start"],
+                      "new": k not in first,
+                      "parent": [up["name"], up["pid"]] if up else [None, p["parent"]],
+                      "cpu_s": round(cpu[k], 3)})
+    return {"why": why, "other_cpu_s": round(used, 3), "processes": named}
+
+
+def told(d):
+    return "; ".join("%s (%d)%s, started by %s, used %.2f s" % (
+        p["name"], p["pid"], " (new)" if p["new"] else "",
+        "%s (%d)" % tuple(p["parent"]) if p["parent"][0] else
+        "a process that has ended (%d)" % p["parent"][1], p["cpu_s"])
+        for p in d["processes"]) or "no process is named: the time was spent between two looks"
+
+
+def settle(folder, seconds, other_cpu):
+    """Wait for a quiet stretch of `seconds` before the first pair. It's
+    judged by processor time, not by which processes start: a stretch is
+    disturbed when a process that started in it uses NEW_CPU or more, or
+    when the other processes together use more than SETTLE_SHARE of
+    `other_cpu` over it. Short commands, a loop's `sleep` and Windows'
+    own small tasks pass. A disturbance starts the stretch again, and
+    once no quiet stretch can end within `seconds` + SETTLE_MORE the
+    session stops, naming the last disturbance with its parents' command
+    lines."""
+    # The stretch and the deadline are host time, not a count of looks, as
+    # each look takes time of its own on top of POLL.
+    allowed, most, deadline = SETTLE_SHARE * other_cpu * seconds, seconds + SETTLE_MORE, None
+    found, record = [], {
+        "seconds": seconds, "other_cpu_limit": SETTLE_SHARE * other_cpu,
+        "new_process_cpu_s": NEW_CPU, "most_s": most}
+    ever = {}  # every process seen, for the parents' command lines
+    while True:
+        procs, busy, began = processes(), others_busy_s(), time.monotonic()
+        deadline = began + most if deadline is None else deadline
+        if began + seconds > deadline:
+            break  # a whole stretch no longer fits before the deadline
+        seen, first = {key(p): p for p in procs}, {key(p): p["cpu"] for p in procs}
+        while True:
+            time.sleep(POLL)
+            procs, used, now = processes(), others_busy_s() - busy, time.monotonic()
+            seen.update((key(p), p) for p in procs)
+            ever.update(seen)
+            d = disturbance(seen, first, used, allowed)
+            if d:
+                found.append(dict(d, after_s=round(now - began, 2)))
+                print("settle: %s: %s. Starting the %d s again."
+                      % (d["why"], told(d), seconds), flush=True)
+                break
+            if now - began >= seconds:
+                save_new(folder + "/settle.json", dict(record, quiet=True, disturbances=found))
+                return found
+    last = found[-1] if found else {"why": "no stretch ended", "processes": []}
+    try:
+        ups = [parent_of(ever[(p["pid"], p["start"])], ever) for p in last["processes"]]
+        lines = command_lines([up for up in ups if up]) if any(ups) else {}
+    except Stop as e:
+        lines = {}
+        last["command_lines_error"] = str(e)
+    last["parent_command_lines"] = sorted({(k[0], v) for k, v in lines.items()})
+    save_new(folder + "/settle.json", dict(record, quiet=False, disturbances=found))
+    raise Stop("no quiet %d s in %d s. The last disturbance: %s: %s. Parents' command lines: %s"
+               % (seconds, most, last["why"], told(last),
+                  "; ".join("%d: %s" % x for x in last["parent_command_lines"]) or "none"))
 
 
 class Watch:
@@ -439,9 +520,9 @@ class Watch:
         self.last = set(now)
 
     def report(self):
-        def name_of(pid, before):
-            up = [p for p in self.seen.values() if p["pid"] == pid and p["start"] <= before]
-            return up[0]["name"] if up else None
+        def name_of(p):
+            up = parent_of(p, self.seen)
+            return up["name"] if up else None
 
         used, out = {}, {"started": [], "ended": [], "cpu": []}
         for k, p in self.seen.items():
@@ -449,7 +530,7 @@ class Watch:
                 continue
             used[k] = round(p["cpu"] - (self.first[k]["cpu"] if k in self.first else 0), 3)
             if k not in self.first:
-                out["started"].append([p["name"], p["pid"], name_of(p["parent"], p["start"]),
+                out["started"].append([p["name"], p["pid"], name_of(p),
                                        used[k]])
             if k not in self.last:
                 out["ended"].append([p["name"], p["pid"], used[k]])
@@ -830,8 +911,14 @@ def lower_flag(path, folder):
         os.remove(path)
 
 
-def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE, flag=None):
+def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE, flag=None,
+            first_pair=False):
+    """`first_pair` times one pair of each scene and stops (next_job). It
+    changes nothing of the scene, so the same pinned scene then takes its
+    check or series."""
     folder = "%s/%s" % (DIRS["out"], name_ok(name))
+    if first_pair and kind != "run":
+        raise Stop("only a run has a first pair")
     for d in DIRS.values():
         if not os.path.isdir(d):
             raise Stop("no folder %s" % d)
@@ -859,11 +946,12 @@ def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE,
             "dirs": DIRS, "at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "other_cpu_limit": other_cpu if timed else None,
             "settle_s": settle_s if timed else None,
-            "quiet_flag": [flag, flagged] if timed else None})
+            "quiet_flag": [flag, flagged] if timed else None,
+            "first_pair": first_pair if timed else None})
         save_new(folder + "/results.json", {"complete": False, "jobs": [], "verdicts": {}})
         if timed and settle_s:
             print("settling for %d s" % settle_s, flush=True)
-            settle(folder, settle_s)
+            settle(folder, settle_s, other_cpu)
         first = last = clocks()
         index, verdicts = 0, {}
         for scene in scenes:
@@ -875,7 +963,7 @@ def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE,
                 if len(jobs) - len(counted) > MAX_RERUNS:
                     raise Stop("%s: the other processes were over %g cores in %d pairs"
                                % (scene, other_cpu, len(jobs) - len(counted)))
-                j = next_job(kind, scene, s, counted, side)
+                j = next_job(kind, scene, s, counted, side, first_pair)
                 if j is None:
                     break
                 if index:
@@ -890,7 +978,8 @@ def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE,
                           % (scene, index - 1, other_cpu, " and ".join(done["over"])), flush=True)
             if timed:
                 verdicts[scene] = verdict(s, counted, other_cpu,
-                                          [j for j in jobs if not j.get("counted", True)])
+                                          [j for j in jobs if not j.get("counted", True)],
+                                          first_pair)
         for scene in scenes:
             base_inputs(scene) if kind == "prepare" else check_pins(scene)
         check_clocks(first, last, clocks())
@@ -906,18 +995,27 @@ def session(kind, name, scenes, side=None, other_cpu=OTHER_CPU, settle_s=SETTLE,
             lower_flag(flag, folder)
     for scene, v in verdicts.items():
         print("%s: %s\n%s" % (scene, v["verdict"], json.dumps(v, indent=1)))
-    print(LIMITS if timed else "%s: every step passed. There are no figures." % kind)
+    print((FIRST_LIMITS if first_pair else LIMITS) + LIMITS_REST if timed else
+          "%s: every step passed. There are no figures." % kind)
 
 
 # ---- the rules: a plus is better --------------------------------------------
 
-def next_job(kind, scene, s, jobs, side):
+def next_job(kind, scene, s, jobs, side, first_pair=False):
     """The next hold's runs, or None when the scene is done. `jobs` are
     the counted ones, so a pair that isn't counted is run again in the
-    same order."""
+    same order.
+
+    A first pair is one real pair, whatever the scene's mode, with the
+    branch first. Later runs in a session tend to read slower, so that
+    drift counts for the branch: a branch that isn't ahead even so has
+    lost its gain, and stops the timing, while a pair that drift put
+    ahead goes on to a series, whose order and control pairs catch it."""
     if kind != "run":
         sides = [side] if kind == "prepare" else ["main", "branch"]
         return None if jobs else {"scene": scene, "sides": sides, "pair": kind}
+    if first_pair:
+        return None if jobs else {"scene": scene, "sides": ["branch", "main"], "pair": "real"}
     n = len(jobs)
     if s["mode"] == "series":
         if n == 2 * PAIRS:
@@ -992,12 +1090,14 @@ def work_differs(s, jobs):
                    > limit})
 
 
-def verdict(s, jobs, other_cpu, dropped):
+def verdict(s, jobs, other_cpu, dropped, first_pair=False):
     """The answer from the counted pairs `jobs`. `dropped` are the pairs
-    over the other processes' limit, of which only that is reported."""
+    over the other processes' limit, of which only that is reported. A
+    first pair's answer is only whether its figure is above 0."""
     runs = [r for j in jobs for r in j["runs"]]
     out = {k: s[k] for k in ("mode", "measure", "cycles", "frame_limit", "warm_ms", "window_ms",
                              "env", "env_reason")}
+    out["first_pair"] = first_pair
     out["plan_cycles"] = runs[0]["plan_cycles"]
     out["other_cpu limit (cores)"] = other_cpu
     out["most other_cpu (cores)"] = max(r["other_cpu"] for r in runs)
@@ -1018,6 +1118,10 @@ def verdict(s, jobs, other_cpu, dropped):
         out["verdict"] = "can't tell: the work differs (%s)" % ", ".join(bad)
     elif full_speed(s, jobs):
         out["verdict"] = "can't tell: a run was at full speed"
+    elif first_pair:
+        out["first pair (%)"] = real[0]
+        out["verdict"] = "%s in the first pair: %+.2f%%" % (
+            "the branch is ahead" if real[0] > 0 else "the branch isn't ahead", real[0])
     elif s["mode"] == "series":
         out["verdict"] = judge_series(real, changes(jobs, s["measure"], "control"))
     else:
@@ -1058,6 +1162,7 @@ def main(argv):
     p.add_argument("--other-cpu", metavar="CORES")
     p.add_argument("--settle", metavar="SECONDS")
     p.add_argument("--quiet-flag", metavar="FILE")
+    p.add_argument("--first-pair", action="store_true")
     p.add_argument("session")
     p.add_argument("scenes", nargs="+")
     args = a.parse_args(argv)
@@ -1065,6 +1170,9 @@ def main(argv):
     if args.step == "prepare":
         session("prepare", args.session, [args.scene], args.side)
     elif args.step == "pin":
+        if os.path.lexists(home_of(args.scene) + "/pins.json"):
+            raise Stop("%s is pinned already: a scene is pinned once, and a new build or a "
+                       "changed file is timed on a new scene" % args.scene)
         save_new(home_of(args.scene) + "/pins.json", all_inputs(args.scene))
         print("pinned: %s" % sha(home_of(args.scene) + "/pins.json"))
     elif args.step == "trial":
@@ -1077,7 +1185,7 @@ def main(argv):
                           "--settle")
         flag = args.quiet_flag or env("RUST_DOS_QUIET_FLAG") or None
         session("run", args.session, args.scenes, other_cpu=other, settle_s=settle_s,
-                flag=flag and os.path.abspath(flag))
+                flag=flag and os.path.abspath(flag), first_pair=args.first_pair)
 
 
 if __name__ == "__main__":

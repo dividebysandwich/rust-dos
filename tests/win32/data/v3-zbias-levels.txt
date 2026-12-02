@@ -1,0 +1,45 @@
+The depth bias level that 3dfx's Voodoo3 driver 4.11.01.1151 wrote for
+each ZBIAS, with Windows 98 SE and DirectX 7 on rust-dos's emulated
+Voodoo3. The level is the low 16 bits of zaColor, signed. No real card
+was measured. fixtures/probe-voodoo3-zbias has the rules, the steps and
+the limits.
+
+program  depth  ZBIAS       level  draws  W
+v3z.c    Z      0               0     20  valid
+v3z.c    Z      1              -2      8  valid
+v3z.c    Z      2              -4      8  valid
+v3z.c    Z      8             -16      8  valid
+v3z.c    Z      16            -32      8  valid
+v3z.c    Z      17            -34      8  valid
+v3z.c    Z      32            -64      4  valid
+v3z.c    Z      255          -510      4  valid
+v3z.c    Z      0xFFFFFFFE      4      4  valid
+v3z.c    W      0               0     20  NaN
+v3z.c    W      1              -2      8  NaN
+v3z.c    W      2              -4      8  NaN
+v3z.c    W      8             -16      8  NaN
+v3z.c    W      16            -32      8  NaN
+v3z.c    W      17            -34      8  NaN
+v3z.c    W      32            -64      4  NaN
+v3z.c    W      255          -510      4  NaN
+v3z.c    W      0xFFFFFFFE      4      4  NaN
+v3w.c    Z      0               0      2  valid
+v3w.c    Z      1              -2      2  valid
+v3w.c    Z      2              -4      2  valid
+v3w.c    Z      16            -32      2  valid
+v3w.c    Z      17            -34      2  valid
+v3w.c    W      0               0      8  valid
+v3w.c    W      1              -2      8  valid
+v3w.c    W      2              -4      8  valid
+v3w.c    W      16            -32      8  valid
+v3w.c    W      17            -34      8  valid
+v3p.c    Z      0               0      3  valid
+v3p.c    Z      2              -4      3  valid
+v3p.c    W      0               0     27  valid
+v3p.c    W      2              -4     27  valid
+v3p.c    W      0               0      3  NaN
+v3p.c    W      2              -4      3  NaN
+
+"valid" means that no logged W of the draw's vertices is NaN. The test
+of the HAL has the levels of the draws with a valid W in its own code.
+No test reads this file.
