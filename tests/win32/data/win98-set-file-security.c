@@ -1,7 +1,7 @@
 /* Probe: what Windows 98 SE's ADVAPI32 does with SetFileSecurityA and
  * SetFileSecurityW (issue 2765): whether it exports them, what they
- * return and set as the last error, and whether they touch the
- * descriptor they are given (64 bytes of CCh).
+ * return and set as the last error, and whether they change the first
+ * byte of the descriptor they are given (64 bytes of CCh).
  *
  * Built with OpenWatcom:
  *   wcl386 -bt=nt -l=nt win98-set-file-security.c -fe=SFS.EXE
@@ -16,8 +16,9 @@
  *   SetFileSecurityW(file, NULL): 0 error 120 first 00
  *   done
  * Both are exported, return FALSE, set ERROR_CALL_NOT_IMPLEMENTED and
- * leave the descriptor as it was. The test set_file_security_fails_as_windows_98_stubs_do in
- * win32_tests.rs checks these answers.
+ * leave the descriptor's first byte as it was. The test
+ * set_file_security_fails_as_windows_98_stubs_do in win32_tests.rs
+ * checks these answers.
  */
 #include <windows.h>
 #include <stdio.h>
