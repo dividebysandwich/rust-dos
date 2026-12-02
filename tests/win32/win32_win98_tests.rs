@@ -1398,10 +1398,12 @@ fn msacm32_has_the_version_of_its_windows() {
 /// A program that asks acmFormatTagDetails about format tags as Enemy
 /// Nations does, for the largest (`WAVE_FORMAT_UNKNOWN` with
 /// `ACM_FORMATTAGDETAILSF_LARGESTSIZE`), then for IMA ADPCM's and an
-/// MPEG Layer 3 tag by their tags, and the largest again in Unicode. It
+/// MPEG Layer 3 tag by their tags, the largest again in Unicode, then
+/// by index with no driver and for PCM with a handle no driver has. It
 /// ends with a bit for each answer that is Windows' with its codecs:
 /// 1 for MS ADPCM's numbers, 2 for its name, 4 for IMA ADPCM's numbers,
-/// 8 for ACMERR_NOTPOSSIBLE for MPEG Layer 3, 16 for the Unicode name.
+/// 8 for ACMERR_NOTPOSSIBLE for MPEG Layer 3, 16 for the Unicode name,
+/// 32 and 64 for MMSYSERR_INVALHANDLE by index and for the bad handle.
 fn asks_format_tags() -> Vec<u8> {
     let names = ["acmFormatTagDetailsA", "acmFormatTagDetailsW"];
     let imports: &[(&str, &[&str])] = &[("MSACM32.DLL", &names)];
@@ -1468,6 +1470,25 @@ fn asks_format_tags() -> Vec<u8> {
         a.jne(not_wide)?;
         a.or(ebx, 16)?;
         a.set_label(&mut not_wide)?;
+        // By its index, which needs a driver's handle.
+        let mut not_index = a.create_label();
+        ask(a, 72, 0, 0, 0)?;
+        a.cmp(eax, 5)?;
+        a.jne(not_index)?;
+        a.or(ebx, 32)?;
+        a.set_label(&mut not_index)?;
+        // A handle that no open driver has, asked for PCM.
+        let mut not_handle = a.create_label();
+        a.mov(field(0), 72)?;
+        a.mov(field(8), 1)?;
+        a.push(1)?;
+        a.push(details)?;
+        a.push(0x1234)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, 5)?;
+        a.jne(not_handle)?;
+        a.or(ebx, 64)?;
+        a.set_label(&mut not_handle)?;
         a.mov(eax, ebx)?;
         a.ret()
     })
@@ -1475,8 +1496,8 @@ fn asks_format_tags() -> Vec<u8> {
 
 #[test]
 fn msacm32_tells_of_its_codecs_format_tags() {
-    assert_eq!(run(Win98Se, "format_tags", asks_format_tags()).0, 31);
-    assert_eq!(run(Win95, "format_tags", asks_format_tags()).0, 31);
+    assert_eq!(run(Win98Se, "format_tags", asks_format_tags()).0, 127);
+    assert_eq!(run(Win95, "format_tags", asks_format_tags()).0, 127);
 }
 
 /// A program that imports DCIMAN32.DLL as ActiveMovie's QUARTZ.DLL does,

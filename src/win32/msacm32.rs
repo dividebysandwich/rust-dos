@@ -303,8 +303,9 @@ fn driver_details_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     drivers::driver_details(cpu, args, true)
 }
 
-/// What no codec can do. acmFormatEnum is one of these: it asks the
-/// drivers for their largest format first, and without one ends there.
+/// What no codec can do. acmFormatEnum is one of these: Windows lists
+/// each driver's formats, and the built-in codecs have no handles to
+/// list them by (issue 578).
 fn not_possible(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(ACMERR_NOTPOSSIBLE)
 }
@@ -374,10 +375,14 @@ fn format_tag_details_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// acmFormatTagDetails(driver, details, flags): the details of the
 /// format tag that `details` names, or of the largest one, from the
 /// codecs Windows installs (`FORMAT_TAGS`). The structure has to be
-/// whole, its name included; its cbStruct becomes its size. A tag no
-/// codec has is ACMERR_NOTPOSSIBLE. Without a driver's handle a tag
-/// can't be asked for by its index, as on Windows (issue 443); the
-/// drivers a program installed aren't asked.
+/// whole, its name included; its cbStruct becomes its size. As
+/// Windows does, it checks the structure, then the flags, then the
+/// handle, before it looks for a tag (issue 443): a handle that isn't
+/// an open driver's is MMSYSERR_INVALHANDLE. A tag no codec has is
+/// ACMERR_NOTPOSSIBLE. Without a driver's handle a tag can't be asked
+/// for by its index, as on Windows (issue 443). Neither a driver the
+/// program opened nor the drivers it installed are asked: an open
+/// driver's handle is ACMERR_NOTPOSSIBLE (issue 2773).
 fn format_tag_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let &[driver, details, flags] = args else {
         unreachable!()
@@ -389,18 +394,28 @@ fn format_tag_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     if !allows(cpu, details, size, true) {
         return Some(MMSYSERR_INVALPARAM);
     }
+    if !matches!(
+        flags,
+        ACM_FORMATTAGDETAILSF_INDEX
+            | ACM_FORMATTAGDETAILSF_FORMATTAG
+            | ACM_FORMATTAGDETAILSF_LARGESTSIZE
+    ) {
+        return Some(MMSYSERR_INVALFLAG);
+    }
     if driver != 0 {
-        return Some(ACMERR_NOTPOSSIBLE);
+        return Some(match drivers::driver(cpu, driver) {
+            Some(_) => ACMERR_NOTPOSSIBLE,
+            None => MMSYSERR_INVALHANDLE,
+        });
     }
     let wanted = cpu.bus.guest_read_32(details + 8);
     let found = match flags {
         ACM_FORMATTAGDETAILSF_INDEX => return Some(MMSYSERR_INVALHANDLE),
-        ACM_FORMATTAGDETAILSF_FORMATTAG => FORMAT_TAGS.iter().find(|t| t.tag == wanted),
         ACM_FORMATTAGDETAILSF_LARGESTSIZE if wanted == WAVE_FORMAT_UNKNOWN => {
             FORMAT_TAGS.iter().max_by_key(|t| t.size)
         }
-        ACM_FORMATTAGDETAILSF_LARGESTSIZE => FORMAT_TAGS.iter().find(|t| t.tag == wanted),
-        _ => return Some(MMSYSERR_INVALFLAG),
+        // ACM_FORMATTAGDETAILSF_FORMATTAG, or the largest of one tag.
+        _ => FORMAT_TAGS.iter().find(|t| t.tag == wanted),
     };
     let Some(found) = found else {
         return Some(ACMERR_NOTPOSSIBLE);
