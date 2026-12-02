@@ -249,12 +249,12 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_WINDOWPOSCHANGING => {
             let style = style_of(user(cpu), hwnd);
             let flags = cpu.bus.guest_read_32(lp + 24);
-            // A window that is sized, with a sizing border or overlapped,
-            // asks WM_GETMINMAXINFO for its limits. With SWP_NOSIZE none
-            // asks: no sequence Wine's msg.c recorded from Windows has
-            // WM_GETMINMAXINFO after a WM_WINDOWPOSCHANGING with it
-            // (WmSWP_FrameChanged_clip, WmShowOverlappedSeq), and Wine's
-            // own DefWindowProc returns first then.
+            // A window that is sized and has a sizing border or is
+            // overlapped asks WM_GETMINMAXINFO for its limits. With
+            // SWP_NOSIZE none asks: no sequence Wine's msg.c recorded from
+            // Windows has WM_GETMINMAXINFO after a WM_WINDOWPOSCHANGING
+            // with it (WmSWP_FrameChanged_clip, WmShowOverlappedSeq), and
+            // Wine's own DefWindowProc returns first then.
             if flags & SWP_NOSIZE == 0
                 && (style & WS_THICKFRAME != 0 || style & (WS_POPUP | WS_CHILD) == 0)
             {
