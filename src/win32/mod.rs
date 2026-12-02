@@ -387,12 +387,13 @@ impl Process {
     }
 
     /// The base of the module `name` names, as GetModuleHandleA finds
-    /// it: for a path, the module loaded from that file, and otherwise,
-    /// or when no module was loaded from it, the module of that file
-    /// name (`module`). Modules mapped as data aren't found.
+    /// it: for a path, the module loaded from that file (".DLL" added to
+    /// a name without an extension, `loader::module_path`), and
+    /// otherwise, or when no module was loaded from it, the module of
+    /// that file name (`module`). Modules mapped as data aren't found.
     fn module_named(&self, disk: &crate::disk::DiskController, name: &str) -> Option<u32> {
         let at_path = || {
-            let path = disk.qualify_path(name.trim_end_matches(' '))?;
+            let path = loader::module_path(disk, name)?;
             let key = disk.file_key(&path);
             self.modules
                 .iter()
