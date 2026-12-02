@@ -44,6 +44,13 @@ const FOLDER_SIZE: u32 = 0x40;
 /// The folder list's id, and the message that gives an item's text.
 const LST2: u32 = 0x0461;
 const LB_GETTEXT: u32 = 0x0189;
+/// Where the timer procedure keeps the text of the Explorer-style file
+/// dialog's Look in box (`Arg::Press`), the ids of the box and of the
+/// messages that give its selection and an item's text.
+const LOOK_IN: u32 = 0x1B00;
+const CMB2: u32 = 0x0471;
+const CB_GETCURSEL: u32 = 0x0147;
+const CB_GETLBTEXT: u32 = 0x0148;
 /// Where the timer procedure keeps what EM_GETSEL of the control with
 /// the focus returned (`Arg::Press`).
 const SELECTION: u32 = 0x1BF0;
@@ -256,6 +263,18 @@ fn program_with(
         a.push(ebx).unwrap();
         a.call(import(&l, "SendDlgItemMessageA")).unwrap();
     }
+    a.push(l.at(LOOK_IN) as i32).unwrap();
+    a.push(0).unwrap();
+    a.push(0).unwrap();
+    a.push(CB_GETCURSEL as i32).unwrap();
+    a.push(CMB2 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(&l, "SendDlgItemMessageA")).unwrap();
+    a.push(eax).unwrap();
+    a.push(CB_GETLBTEXT as i32).unwrap();
+    a.push(CMB2 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(&l, "SendDlgItemMessageA")).unwrap();
     a.call(import(&l, "GetFocus")).unwrap();
     a.push(0).unwrap();
     a.push(0).unwrap();
@@ -1090,6 +1109,38 @@ fn the_old_style_folder_list_keeps_the_path_in_order() {
         .map(|i| peek_str(&cpu, at + FOLDERS + FOLDER_SIZE * i))
         .collect();
     assert_eq!(folders, ["c:\\", "1997", "moto", "data"]);
+}
+
+/// The Explorer-style dialog's Look in box shows a folder by its long
+/// name, as Windows 98's shows the shell's name for it, when the program
+/// names the folder by its short name: Enemy Nations runs from
+/// `C:\WINDWA~1\ENEMYN~1`.
+#[test]
+fn the_look_in_box_shows_a_folders_long_name() {
+    use Arg::*;
+    let ofn = FREE;
+    let file = FREE + 0x100;
+    let dir = FREE + 0x200;
+    let mut d = data();
+    put32(&mut d, ofn, 76);
+    put(&mut d, file, b"T.EXE\0");
+    put(&mut d, dir, b"C:\\ENEMYN~1\0");
+    put32(&mut d, ofn + 32, 260);
+    put32(&mut d, ofn + 52, OFN_EXPLORER);
+    let calls = [
+        call("SetTimer", &[I(0), I(0), I(100), Press]),
+        call("GetOpenFileNameA", &[At(ofn)]),
+    ];
+    // lpstrFile and lpstrInitialDir: the data is where it is in every
+    // program.
+    let (_, at) = program(&d, &calls);
+    put32(&mut d, ofn + 28, at + file);
+    put32(&mut d, ofn + 44, at + dir);
+    let (exe, at) = program(&d, &calls);
+    let cpu = machine("look_in_long", exe);
+    fs::create_dir_all(drive_c("look_in_long").join("Enemy Nations")).unwrap();
+    let (cpu, at) = run_machine(cpu, at);
+    assert_eq!(peek_str(&cpu, at + LOOK_IN), "Enemy Nations");
 }
 
 #[test]
