@@ -2,30 +2,51 @@
 //! a backslash before its closing quote keeps it (`windows_args`).
 
 /// The program's arguments, as clap parses them: the standard library's
-/// split of the command line, except on Windows where an argument has a
-/// quote in it (`windows_args`).
+/// split of the command line, except on Windows where an argument is a
+/// path that took its closing quote (`took_closing_quote`,
+/// `windows_args`).
 pub(crate) fn args() -> Vec<std::ffi::OsString> {
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     #[cfg(windows)]
     if args
         .iter()
         .skip(1)
-        .any(|a| a.as_encoded_bytes().contains(&b'"'))
+        .any(|a| took_closing_quote(a.as_encoded_bytes()))
     {
         return windows_args();
     }
     args
 }
 
+/// Whether `arg`, as Windows' C runtime rules split the command line, is
+/// a quoted path whose last backslash took its closing quote
+/// (`windows_args`): its first quote comes right after a character of
+/// the path, and ends the argument or comes before the space that the
+/// options after it would have been split at, as in
+/// `D:\games\doom" --no-config`. A quote put into an argument on purpose
+/// with `\"`, as scripts, Rust's and Python's process calls and
+/// PowerShell 7.3 and later pass one, starts a quoted word (`FIND
+/// "text"`, `say "hi"`) or sits inside a word (`x="y"`), so such a
+/// command line keeps the C runtime's split. Quotes and blanks are ASCII,
+/// which `arg`'s encoded bytes keep as they are.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn took_closing_quote(arg: &[u8]) -> bool {
+    let Some(at) = arg.iter().position(|&b| b == b'"') else {
+        return false;
+    };
+    at > 0
+        && !matches!(arg[at - 1], b' ' | b'\t')
+        && matches!(arg.get(at + 1), None | Some(b' ' | b'\t'))
+}
+
 /// The command line split again with backslashes as plain characters
 /// (`split_plain`). Windows' C runtime rules, which the standard library
 /// follows, take `\"` as a quote inside the argument, so cmd's or
-/// PowerShell's `-d "D:\games\doom\" --no-config` gives -d
-/// `D:\games\doom" --no-config`, and the options after it are lost. A
-/// quote in an argument almost always comes from that: a folder's path
-/// typed or pasted with its last backslash. Split this way, -d gets
-/// `D:\games\doom\` and the options stay options. A quote can't be put
-/// into an argument with `\"` then, only with `""` inside quotes.
+/// Windows PowerShell's `-d "D:\games\doom\" --no-config` gives -d
+/// `D:\games\doom" --no-config`, and the options after it are lost. Split
+/// this way, -d gets `D:\games\doom\` and the options stay options. On
+/// such a command line a quote is put into an argument with `""` inside
+/// quotes; `\"` keeps its backslash.
 #[cfg(windows)]
 fn windows_args() -> Vec<std::ffi::OsString> {
     use std::os::windows::ffi::OsStringExt;
@@ -90,7 +111,7 @@ fn split_plain(line: &[u16]) -> Vec<Vec<u16>> {
 
 #[cfg(test)]
 mod tests {
-    use super::split_plain;
+    use super::{split_plain, took_closing_quote};
 
     fn split(line: &str) -> Vec<String> {
         let wide: Vec<u16> = line.encode_utf16().collect();
@@ -98,6 +119,21 @@ mod tests {
             .iter()
             .map(|a| String::from_utf16(a).unwrap())
             .collect()
+    }
+
+    #[test]
+    fn only_a_path_that_took_its_closing_quote_is_split_again() {
+        // What the C runtime's rules make of `"D:\games\doom\"`, alone or
+        // with options after it, and of a drive's root.
+        assert!(took_closing_quote(br#"D:\games\doom" --no-config"#));
+        assert!(took_closing_quote(br#"D:\my games\doom""#));
+        assert!(took_closing_quote(br#"D:""#));
+        // Quotes passed on purpose as `\"`: a quoted word, a word with a
+        // quoted value, and no quote at all.
+        assert!(!took_closing_quote(br#""text""#));
+        assert!(!took_closing_quote(br#"say "hi" now"#));
+        assert!(!took_closing_quote(br#"x="y z""#));
+        assert!(!took_closing_quote(br"D:\games\doom\"));
     }
 
     #[test]

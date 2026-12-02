@@ -3007,8 +3007,10 @@ image](#booting-a-disk-image)).
   in `-d "D:\games\doom\" --no-config`: where Windows' rules would read
   `\"` as a quote inside the path and swallow the options after it,
   Rust-DOS reads the command line again with backslashes as plain
-  characters. A quote inside an argument is then written `""` within
-  quotes, not `\"`.
+  characters. On such a command line a quote inside an argument is
+  written `""` within quotes, as `\"` keeps its backslash there. A
+  command line with no path of that kind keeps Windows' rules, `\"`
+  included, so scripts can pass quotes as they always do.
 
 ### `[autoexec]`
 
