@@ -202,6 +202,28 @@ fn a_configuration_file_that_asks_for_two_renderers_does_not_load() {
 }
 
 #[test]
+fn a_configuration_file_has_the_reg_file_beside_it() {
+    let dir = scratch("config_reg");
+    let path = dir.join("game.conf");
+    fs::write(&path, "[emulator]\nwin32=true\n").unwrap();
+    let config = load(Some(&path), &dir, None, None, None).unwrap();
+    assert_eq!(config.registry, None);
+    let reg = "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Game]\r\n\"CD\"=\"C:\\\\GAME\"\r\n";
+    fs::write(dir.join("game.reg"), reg).unwrap();
+    let config = load(Some(&path), &dir, None, None, None).unwrap();
+    assert_eq!(config.registry.as_deref(), Some(reg));
+    // Another configuration in the folder has none.
+    fs::write(dir.join("other.conf"), "[emulator]\nwin32=true\n").unwrap();
+    let config = load(Some(&dir.join("other.conf")), &dir, None, None, None).unwrap();
+    assert_eq!(config.registry, None);
+    // One that is there but can't be read is a warning.
+    fs::create_dir(dir.join("other.reg")).unwrap();
+    let config = load(Some(&dir.join("other.conf")), &dir, None, None, None).unwrap();
+    assert_eq!(config.registry, None);
+    assert!(config.warnings.iter().any(|w| w.contains("other.reg")), "{:?}", config.warnings);
+}
+
+#[test]
 fn a_game_profile_s_renderer_replaces_the_base_one() {
     let dir = scratch("profile_renderer");
     let base = |renderer| Settings { renderer, ..Settings::default() };

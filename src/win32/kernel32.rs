@@ -37,6 +37,7 @@ mod vxd;
 pub(super) use vxd::call_returned as vxd_call_returned;
 
 pub(super) use locale::enum_returned;
+pub(super) use message::system_text;
 pub(crate) use path::{change_directory, current_directory, find_entries, full_path, matches};
 pub(crate) use process::{spawn, startup_show, startup_showing};
 pub(super) use process::{STARTUPINFO_SIZE, win_exec_step};
@@ -922,9 +923,14 @@ pub fn has_environment_variable(cpu: &mut Cpu, name: &str) -> bool {
     variable(super::process(cpu), name).is_some()
 }
 
-/// Let go of the file mappings no handle or view holds any more. Whether
-/// that changed anything.
+/// Let go of the file mappings no handle or view holds any more, when an
+/// object went, a view was unmapped or a process ended since the last
+/// sweep. Whether that changed anything.
 pub fn sweep_mappings(cpu: &mut Cpu) -> bool {
+    if !mapping::due(cpu) {
+        return false;
+    }
+    cpu.bus.win32.call_counts.mapping_sweeps += 1;
     mapping::sweep(cpu)
 }
 

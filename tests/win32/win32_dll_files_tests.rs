@@ -1191,6 +1191,186 @@ fn regsvr32_has_a_version_resource() {
     assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
 
+/// RUNME.DLL, whose Go is an entry point for RUNDLL32: Go(hwnd, hinst,
+/// cmdline, nCmdShow) ends the process with a bit of the exit code for
+/// each check that passes, and nCmdShow in its second byte. The checks:
+/// the window is a window, and hidden; the instance is RUNME.DLL's; the
+/// command line is `a b  c`. Its Back returns at once, without taking
+/// its arguments off the stack, as a function that isn't CALLBACK.
+fn rundll_entry_dll() -> Vec<u8> {
+    const DLL_BASE: u32 = 0x1000_0000;
+    let mut b = Builder::dll(DLL_BASE, "RUNME.DLL");
+    let kernel32 = [
+        Imp::Name("ExitProcess"),
+        Imp::Name("GetModuleHandleA"),
+        Imp::Name("lstrcmpA"),
+    ];
+    let user32 = [Imp::Name("IsWindow"), Imp::Name("IsWindowVisible")];
+    let iat = b.imports(&[("KERNEL32.DLL", &kernel32), ("USER32.DLL", &user32)]);
+    let slot = |dll: usize, i: usize| dword_ptr(iat[dll][i] as u64);
+    let (exit, module, compare) = (slot(0, 0), slot(0, 1), slot(0, 2));
+    let (is_window, is_visible) = (slot(1, 0), slot(1, 1));
+    // The DLL's name at 0 and the expected command line at 0x20.
+    let mut data = vec![0u8; 0x40];
+    put(&mut data, 0, b"RUNME.DLL\0");
+    put(&mut data, 0x20, b"a b  c\0");
+    let flags = pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE;
+    let data_at = DLL_BASE + b.section(".data", &data, flags);
+    let rva = b.next_rva();
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut go = a.create_label();
+    let mut back = a.create_label();
+    let mut asm = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+        // DllMain.
+        a.mov(eax, 1)?;
+        a.ret_1(12)?;
+        a.set_label(&mut go)?;
+        a.push(ebp)?;
+        a.mov(ebp, esp)?;
+        a.xor(ebx, ebx)?;
+        a.push(dword_ptr(ebp + 8))?;
+        a.call(is_window)?;
+        a.test(eax, eax)?;
+        check(a, true, 0)?;
+        a.push(dword_ptr(ebp + 8))?;
+        a.call(is_visible)?;
+        a.test(eax, eax)?;
+        check(a, false, 1)?;
+        a.push(data_at as i32)?;
+        a.call(module)?;
+        a.cmp(eax, dword_ptr(ebp + 12))?;
+        check(a, false, 2)?;
+        a.push((data_at + 0x20) as i32)?;
+        a.push(dword_ptr(ebp + 16))?;
+        a.call(compare)?;
+        a.test(eax, eax)?;
+        check(a, false, 3)?;
+        a.mov(eax, dword_ptr(ebp + 20))?;
+        a.shl(eax, 8)?;
+        a.or(ebx, eax)?;
+        a.push(ebx)?;
+        a.call(exit)?;
+        a.set_label(&mut back)?;
+        a.ret()
+    };
+    asm(&mut a).unwrap();
+    let ip = (DLL_BASE + rva) as u64;
+    let assembled = a
+        .assemble_options(
+            ip,
+            iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS,
+        )
+        .unwrap();
+    let go = (assembled.label_ip(&go).unwrap() - ip) as u32;
+    let back = (assembled.label_ip(&back).unwrap() - ip) as u32;
+    let code = assembled.inner.code_buffer;
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), rva);
+    b.export(Some("Go"), 1, rva + go);
+    b.export(Some("Back"), 2, rva + back);
+    b.entry(rva);
+    b.build()
+}
+
+/// SW_SHOWMINNOACTIVE, the show state the first run asks for, and
+/// SW_SHOWDEFAULT, which a program gets without one.
+const SW_SHOWMINNOACTIVE: u32 = 7;
+const SW_SHOWDEFAULT: u32 = 10;
+
+/// Looks for RUNDLL32.EXE by its name alone, as SearchPathA and a
+/// shortcut's SetPath look, then runs it twice with RUNME.DLL's Go: once
+/// asking for SW_SHOWMINNOACTIVE, once, with the DLL's name in quotes,
+/// asking for nothing. Then once with Back, after which RUNDLL32 ends
+/// with exit code 0. A bit of the exit code for each that passes.
+fn runs_rundll32() -> Vec<u8> {
+    // The command lines at 0, 0x60 and 0x300, the STARTUPINFOs at 0x100
+    // and 0x150 (their cb set, the first's STARTF_USESHOWWINDOW and
+    // wShowWindow), PROCESS_INFORMATION at 0x1A0, the exit code at
+    // 0x1B0, the name to look for at 0x1C0 and SearchPathA's buffer at
+    // 0x200.
+    let mut data = vec![0u8; 0x400];
+    put(
+        &mut data,
+        0,
+        b"C:\\WINDOWS\\RUNDLL32.EXE C:\\RUN\\RUNME.DLL,Go a b  c\0",
+    );
+    put(
+        &mut data,
+        0x60,
+        b"RUNDLL32.EXE \"C:\\RUN\\RUNME.DLL\",Go a b  c\0",
+    );
+    put(&mut data, 0x300, b"RUNDLL32.EXE C:\\RUN\\RUNME.DLL,Back\0");
+    for at in [0x100, 0x150] {
+        put(&mut data, at, &68u32.to_le_bytes());
+    }
+    put(&mut data, 0x100 + 44, &1u32.to_le_bytes());
+    let show = SW_SHOWMINNOACTIVE as u16;
+    put(&mut data, 0x100 + 48, &show.to_le_bytes());
+    put(&mut data, 0x1C0, b"RUNDLL32.EXE\0");
+    let imports: &[(&str, &[&'static str])] = &[(
+        "KERNEL32.DLL",
+        &[
+            "ExitProcess",
+            "CreateProcessA",
+            "WaitForSingleObject",
+            "GetExitCodeProcess",
+            "SearchPathA",
+        ],
+    )];
+    let runs = [
+        (0, 0x100, 0x0F | SW_SHOWMINNOACTIVE << 8),
+        (0x60, 0x150, 0x0F | SW_SHOWDEFAULT << 8),
+        (0x300, 0x150, 0),
+    ];
+    program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        let search = [0, l.at(0x1C0), 0, 0x100, l.at(0x200), 0];
+        call(a, l.import("SearchPathA"), &search)?;
+        a.test(eax, eax)?;
+        check(a, true, 0)?;
+        for (i, &(line, startup, exit)) in runs.iter().enumerate() {
+            let (line, startup, info) = (l.at(line), l.at(startup), l.at(0x1A0));
+            call(
+                a,
+                l.import("CreateProcessA"),
+                &[0, line, 0, 0, 0, 0, 0, 0, startup, info],
+            )?;
+            a.mov(dword_ptr(l.at(0x1B0) as u64), 0xFF)?;
+            a.mov(esi, dword_ptr(l.at(0x1A0) as u64))?;
+            a.push(-1)?;
+            a.push(esi)?;
+            a.call(l.import("WaitForSingleObject"))?;
+            a.push(l.at(0x1B0) as i32)?;
+            a.push(esi)?;
+            a.call(l.import("GetExitCodeProcess"))?;
+            a.cmp(dword_ptr(l.at(0x1B0) as u64), exit as i32)?;
+            check(a, false, i as u32 + 1)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import("ExitProcess"))
+    })
+}
+
+/// C:\WINDOWS\RUNDLL32.EXE is there, as on every Windows 95 and 98, and
+/// runs an entry point of a DLL as Windows' does (#2737): The Tone
+/// Rebellion's "View History" shortcut plays the intro with
+/// `RunDll32.exe amovie.ocx,RunDll D:\thing2\intro.avi`. SearchPathA
+/// finds it by its name alone, as the setup's IShellLinkA::SetPath looks
+/// for it. It loads the DLL named before the comma, in quotes or not,
+/// and calls the entry point named after it with a hidden window of its
+/// own, the DLL's instance, the rest of the command line after the
+/// blanks that follow the name, and the show state the process was
+/// started with, SW_SHOWDEFAULT without one. When the entry point
+/// returns, even without taking its arguments off the stack, RUNDLL32
+/// ends with exit code 0.
+#[test]
+fn rundll32_calls_a_dll_entry_point() {
+    let dll = rundll_entry_dll();
+    let files: &[(&str, &[u8])] = &[("RUN/RUNME.DLL", &dll)];
+    let code = run("rundll32", None, files, runs_rundll32());
+    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
+}
+
 /// X.DLL, whose Which returns `which`. Both copies prefer one base, and
 /// have a base relocation, so the second can be moved, as Windows 95
 /// moves it.
@@ -1298,5 +1478,69 @@ fn a_dll_loaded_by_its_path_is_its_own_module_beside_one_of_the_same_name() {
     let (one, two) = (which_dll(1), which_dll(2));
     let files: &[(&str, &[u8])] = &[("ONE/X.DLL", &one), ("TWO/X.DLL", &two)];
     let code = run("two_x_dlls", None, files, loads_two_x_dlls());
+    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
+}
+
+/// Loads C:\ONE\X.DLL by its path, then asks for it by its path without
+/// the extension, which LoadLibraryA and GetModuleHandleA add (".DLL"),
+/// with C:\TWO\X.DLL loaded too: a bit for each answer that gives the
+/// module loaded from that file.
+fn loads_x_dlls_by_paths_without_extension() -> Vec<u8> {
+    let names: &[&'static str] = &["LoadLibraryA", "LoadLibraryExA", "GetModuleHandleA"];
+    const ONE: usize = 0x100;
+    const TWO: usize = 0x120;
+    const ONE_BARE: usize = 0x140;
+    const TWO_BARE: usize = 0x150;
+    const FIRST: u32 = 0x180;
+    const SECOND: u32 = 0x184;
+    let mut data = vec![0u8; 0x200];
+    put(&mut data, ONE, b"C:\\ONE\\X.DLL\0");
+    put(&mut data, TWO, b"C:\\TWO\\X.DLL\0");
+    put(&mut data, ONE_BARE, b"C:\\ONE\\X\0");
+    put(&mut data, TWO_BARE, b"C:\\TWO\\X\0");
+    program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let at = |offset: usize| l.at(offset as u32);
+        a.xor(ebx, ebx)?;
+        call(a, l.import("LoadLibraryA"), &[at(ONE)])?;
+        a.mov(dword_ptr(l.at(FIRST) as u64), eax)?;
+        a.test(eax, eax)?;
+        check(a, true, 0)?;
+        // The same file, its extension left out: the same module.
+        call(a, l.import("LoadLibraryA"), &[at(ONE_BARE)])?;
+        a.cmp(eax, dword_ptr(l.at(FIRST) as u64))?;
+        check(a, false, 1)?;
+        call(a, l.import("LoadLibraryExA"), &[at(ONE_BARE), 0, 0])?;
+        a.cmp(eax, dword_ptr(l.at(FIRST) as u64))?;
+        check(a, false, 2)?;
+        // Another file of that name, a module of its own.
+        call(a, l.import("LoadLibraryExA"), &[at(TWO), 0, 0])?;
+        a.mov(dword_ptr(l.at(SECOND) as u64), eax)?;
+        a.cmp(eax, dword_ptr(l.at(FIRST) as u64))?;
+        check(a, true, 3)?;
+        a.cmp(dword_ptr(l.at(SECOND) as u64), 0)?;
+        check(a, true, 6)?;
+        // Each path finds its own file, not the module loaded last.
+        call(a, l.import("GetModuleHandleA"), &[at(ONE_BARE)])?;
+        a.cmp(eax, dword_ptr(l.at(FIRST) as u64))?;
+        check(a, false, 4)?;
+        call(a, l.import("LoadLibraryA"), &[at(TWO_BARE)])?;
+        a.cmp(eax, dword_ptr(l.at(SECOND) as u64))?;
+        check(a, false, 5)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// LoadLibraryA adds ".DLL" to a file name without an extension, with a
+/// path too, before it looks for a loaded module: a path to a loaded
+/// DLL without its extension gives that module, and maps no second copy
+/// (#2755). Star Trek Deep Space Nine: The Fallen's Core.dll binds its
+/// packages as `C:\PROGRA~1\DS9THE~1\SYSTEM\Window`, and a second
+/// WINDOW.DLL ran its static constructors again and stopped the game.
+#[test]
+fn a_path_without_an_extension_names_the_loaded_dll() {
+    let (one, two) = (which_dll(1), which_dll(2));
+    let files: &[(&str, &[u8])] = &[("ONE/X.DLL", &one), ("TWO/X.DLL", &two)];
+    let code = run("x_dll_no_extension", None, files, loads_x_dlls_by_paths_without_extension());
     assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }

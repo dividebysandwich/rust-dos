@@ -624,23 +624,38 @@ pub fn create_compatible_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(new_dc(cpu, MEMORY))
 }
 
-/// DeleteDC(hdc).
+/// DeleteDC(hdc). A window DC stays and DeleteDC returns TRUE: a
+/// window's own or class DC while the window does, and a DC of USER's
+/// cache in the cache, released or still out for its window or the
+/// screen. Windows 98 SE keeps the cache's DC a DC, ReleaseDC takes it
+/// back and GetDC hands it out again (DCPROBE,
+/// tests/win32/data/win98-deletedc-cache.c).
 pub fn delete_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let hdc = args[0];
+    Some(delete(cpu, args[0], "DeleteDC"))
+}
+
+/// Delete the DC `hdc` as DeleteDC does, for the API `call` (DeleteDC
+/// or DeleteObject), which the log names: the first few calls on a
+/// cache DC are logged.
+pub fn delete(cpu: &mut Cpu, hdc: u32, call: &str) -> u32 {
     let Some(dc) = get(cpu, hdc) else {
-        return Some(FALSE);
+        return FALSE;
     };
-    if dc.kind == WINDOW && dc.own {
-        // A window's own or class DC stays while the window does, and
-        // DeleteDC claims it went.
-        return Some(TRUE);
+    let (kind, own) = (dc.kind, dc.own);
+    if kind == WINDOW {
+        if !own {
+            cpu.bus.log_limited("cache DC deleted", || {
+                format!("[W32] {call}({hdc:08X}): a DC of USER's cache, which stays")
+            });
+        }
+        return TRUE;
     }
-    if dc.kind == PRINTER {
+    if kind == PRINTER {
         super::print::dc_deleted(cpu, hdc);
     }
     release_objects(cpu, hdc);
     super::free(cpu, hdc);
-    Some(TRUE)
+    TRUE
 }
 
 /// ResetDCA: a display DC stays as it is; a printer DC takes the

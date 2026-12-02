@@ -113,6 +113,11 @@ pub fn frame_ticks() -> u64 {
 /// Instruction counter and the mapping between instructions and emulated
 /// time. The main loop advances `icount` and calls `Bus::service_timers`
 /// whenever it reaches `deadline`.
+///
+/// Translated code adds to `icount` and compares it with `deadline` in
+/// every block, so the two start a cache line, which the rest of the clock
+/// fills, at the start of `Bus` (`cpu::layout`).
+#[repr(C, align(64))]
 pub struct Clock {
     /// Instructions executed since start (plus instructions skipped while
     /// the CPU waited for an interrupt).

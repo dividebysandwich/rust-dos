@@ -7,5 +7,6 @@
 # (docs/test-resources.md).
 /fixtures/** -text
 
-# A probe's log, kept as Windows wrote it.
+# Probes' logs, kept as Windows wrote them.
 /tests/win32/data/win98se-vfw-version.txt -text
+/tests/win32/data/win98se-sb16-mixer.txt -text

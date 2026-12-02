@@ -25,6 +25,9 @@ use iced_x86::Register;
 /// Where the cards are.
 const VOODOO_DEVICE: u32 = 0;
 const S3_DEVICE: u32 = 1;
+/// Where the display adapter is, when it is on the bus: the S3's place,
+/// which the other display cards take.
+pub const DISPLAY_DEVICE: u32 = S3_DEVICE;
 const POWERVR_DEVICE: u32 = 2;
 
 /// The configuration address latch (CF8h).
@@ -71,7 +74,12 @@ impl Bus {
     /// The card and register the address latch selects, if it is enabled
     /// and names one.
     fn pci_target(&self) -> Option<(Target, u8)> {
-        let a = self.pci.address;
+        self.target_at(self.pci.address)
+    }
+
+    /// The card and register the configuration address `a` names, if it
+    /// is enabled and names one.
+    fn target_at(&self, a: u32) -> Option<(Target, u8)> {
         let (enabled, bus, device, function) = (a & 0x8000_0000 != 0, a >> 16 & 0xFF, a >> 11 & 0x1F, a >> 8 & 7);
         if !enabled || bus != 0 || function != 0 {
             return None;
@@ -124,16 +132,34 @@ impl Bus {
     /// A configuration data port (CFCh-CFFh) read.
     pub(crate) fn pci_read(&self, port: u16) -> u8 {
         match self.pci_target() {
-            Some((Target::S3, reg)) => self.s3_config(reg + (port & 3) as u8),
-            Some((Target::Voodoo, reg)) => self.voodoo.as_ref().map_or(0xFF, |v| v.config_read(reg + (port & 3) as u8)),
-            Some((Target::PowerVr, reg)) => self.powervr.as_ref().map_or(0xFF, |p| p.config_read(reg + (port & 3) as u8)),
-            Some((Target::Verite, reg)) => self.verite.config_read(reg + (port & 3) as u8),
-            Some((Target::Mach64, reg)) => self.mach64.config_read(reg + (port & 3) as u8),
-            Some((Target::ToadForce, reg)) => {
-                self.toadforce.as_ref().map_or(0xFF, |c| c.pci.read(reg + (port & 3) as u8))
-            }
+            Some((target, reg)) => self.config_byte(target, reg + (port & 3) as u8),
             None => 0xFF,
         }
+    }
+
+    /// The byte `reg` of the configuration space of the card `target`.
+    fn config_byte(&self, target: Target, reg: u8) -> u8 {
+        match target {
+            Target::S3 => self.s3_config(reg),
+            Target::Voodoo => self.voodoo.as_ref().map_or(0xFF, |v| v.config_read(reg)),
+            Target::PowerVr => self.powervr.as_ref().map_or(0xFF, |p| p.config_read(reg)),
+            Target::Verite => self.verite.config_read(reg),
+            Target::Mach64 => self.mach64.config_read(reg),
+            Target::ToadForce => self.toadforce.as_ref().map_or(0xFF, |c| c.pci.read(reg)),
+        }
+    }
+
+    /// The display adapter's IDs, when it is on the PCI bus (device 1,
+    /// where the S3, the Vérité, the mach64, the ToadForce and a Banshee
+    /// or Voodoo3 are): its vendor and device (register 0), its
+    /// subsystem (2Ch) and its revision (8).
+    pub fn display_pci_ids(&self) -> Option<(u32, u32, u8)> {
+        let address = 0x8000_0000 | DISPLAY_DEVICE << 11;
+        let (target, _) = self.target_at(address)?;
+        let dword = |reg: u8| {
+            u32::from_le_bytes(std::array::from_fn(|i| self.config_byte(target, reg + i as u8)))
+        };
+        Some((dword(0x00), dword(0x2C), dword(0x08) as u8))
     }
 
     /// A configuration data port written: for the S3, the command

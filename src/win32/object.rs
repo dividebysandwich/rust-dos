@@ -142,6 +142,9 @@ pub struct Objects {
     /// The DOS file table entries of files whose objects went, which
     /// `close_files` closes.
     pub closed: Vec<u16>,
+    /// Whether an object went since the file mappings were last swept
+    /// (`kernel32::sweep_mappings`): it may have been a mapping's.
+    pub(crate) went: bool,
 }
 
 impl Objects {
@@ -189,6 +192,7 @@ impl Objects {
                     self.closed.push(sft);
                 }
                 *slot = None;
+                self.went = true;
             }
         }
     }
@@ -316,8 +320,17 @@ pub fn close_of(cpu: &mut Cpu, pid: u32, handle: u32) -> bool {
     true
 }
 
-/// Close in DOS the files whose objects went.
+/// Close in DOS the files whose objects went. Inlined, as it runs after
+/// every call of a built-in function and nearly always has none to close.
+#[inline]
 pub fn close_files(bus: &mut crate::bus::Bus) {
+    if !bus.win32.objects.closed.is_empty() {
+        close_listed(bus);
+    }
+}
+
+#[inline(never)]
+fn close_listed(bus: &mut crate::bus::Bus) {
     for sft in std::mem::take(&mut bus.win32.objects.closed) {
         crate::win32::kernel32::comm::file_closed(bus, sft);
         bus.disk.close_file(sft);
@@ -393,7 +406,7 @@ crate::state_fields!(FindEntry {
     short
 });
 crate::state_fields!(Object { kind, name, refs });
-crate::state_fields!(Objects { objects, closed });
+crate::state_fields!(Objects { objects, closed } skip { went });
 crate::state_fields!(Handles { handles });
 
 #[cfg(test)]

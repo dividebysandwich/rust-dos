@@ -476,6 +476,15 @@ pub(super) fn module_file_name(name: &str) -> String {
     file.to_ascii_uppercase()
 }
 
+/// The file the path `name` names as a module: qualified, with its file
+/// name as `module_file_name` gives it, so ".DLL" is added when it has
+/// no extension. Windows adds it before it looks for a loaded module, so
+/// `C:\GAME\WINDOW` names the WINDOW.DLL loaded from there (#2755).
+pub(super) fn module_path(disk: &crate::disk::DiskController, name: &str) -> Option<String> {
+    let path = disk.qualify_path(name.trim_end_matches(' '))?;
+    Some(join(&directory_of(&path), &module_file_name(name)))
+}
+
 /// Whether a module loaded from the qualified DOS path `module` is the
 /// file at the qualified DOS path `path`, whose `file_key` is `key`:
 /// spelled alike, or one file by another of its names (a long name and
@@ -517,9 +526,9 @@ fn join(dir: &str, file: &str) -> String {
 fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
     let disk = &l.bus.disk;
     if name.contains(['\\', '/', ':']) {
-        let name = name.trim_end_matches(' ');
-        let path = disk.qualify_path(name)?;
-        let path = join(&directory_of(&path), file);
+        // The path `load_module` looks for a loaded module at, so the
+        // module is found again by the path it was loaded from.
+        let path = module_path(disk, name)?;
         return disk.is_file(&path).then_some(path);
     }
     let mut dirs = vec![l.first_dir.clone()];
@@ -746,7 +755,8 @@ pub(super) fn load_module(
     // C:\A\X.DLL is loaded (#2681), as InstallShield 7 does with the
     // ISRT.DLL of its engine and then the one of the setup's script.
     let disk = &l.bus.disk;
-    let wanted = qualified.as_deref().map(|p| (p, disk.file_key(p)));
+    let named = has_path.then(|| module_path(disk, name)).flatten();
+    let wanted = named.as_deref().map(|p| (p, disk.file_key(p)));
     let loaded = l.process.modules.iter_mut().rev().find(|m| {
         let at_path = wanted.is_some_and(|(p, key)| same_file(disk, p, key, &m.path));
         let by_name = !has_path && m.name.eq_ignore_ascii_case(&file);
