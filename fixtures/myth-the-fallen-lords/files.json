@@ -1,0 +1,14 @@
+{
+ "args": {
+  "game": {
+   "PROGRAM FILES/MYTH_TFL/MYTH_TFL.EXE": "ac0bfc04d19005afceca170db3b5695d",
+   "PROGRAM FILES/MYTH_TFL/MCLIENT.DLL": "a9d27d3aca90513ef85ce3955b852d55",
+   "PROGRAM FILES/MYTH_TFL/SMACKW32.DLL": "a8647443666ef707774e936271a95d03",
+   "PROGRAM FILES/MYTH_TFL/UBER.DLL": "6f84a4d73998ac866d7ab5709db7e180"
+  },
+  "disc": {
+   ".": "127e9c6d8f29fcf23083908c89645556",
+   "Myth - The Fallen Lords.bin": "fa9daef68c25b03f3b26913bd16205e9"
+  }
+ }
+}
