@@ -565,7 +565,7 @@ impl DiskController {
             if !matches!(e.kind(), NotFound | NotADirectory) {
                 self.note_listing(format!(
                     "[DISK] Warning: the host folder {} can't be listed: {}",
-                    dir.display(),
+                    crate::mount::display_host_path(dir),
                     e
                 ));
             }

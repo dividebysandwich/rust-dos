@@ -936,7 +936,7 @@ impl DiskController {
                             "[DISK] Warning: {} in the host folder {} can't be read, \
                              and isn't listed: {}",
                             original_name,
-                            host_dir.display(),
+                            crate::mount::display_host_path(&host_dir),
                             e
                         ));
                     }
