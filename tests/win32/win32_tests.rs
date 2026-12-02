@@ -22761,6 +22761,54 @@ fn file_security_and_services_fail_as_on_windows_98() {
     assert_eq!(advapi("open_service", "OpenServiceA", &service), 0);
 }
 
+/// The answer of ADVAPI32's one-argument security function `function`
+/// for `arg`: bit 0 its result is nonzero, bit 1 the last error is
+/// ERROR_CALL_NOT_IMPLEMENTED (120).
+fn security_answer(test: &str, function: &str, arg: u32) -> u8 {
+    let imports: &[(&str, &[&str])] = &[
+        ("ADVAPI32.DLL", &[function]),
+        ("KERNEL32.DLL", &["SetLastError", "GetLastError"]),
+    ];
+    let exe = program(BASE, false, imports, &[0xCC; 64], |a, l| {
+        a.push(0x1234)?;
+        a.call(l.import(1))?;
+        match arg {
+            CALL_DATA => a.push(l.at(0) as i32)?,
+            _ => a.push(arg as i32)?,
+        }
+        a.call(l.import(0))?;
+        a.xor(ebx, ebx)?;
+        a.test(eax, eax)?;
+        a.setne(bl)?;
+        a.call(l.import(2))?;
+        a.cmp(eax, 120)?;
+        a.sete(al)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 1)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    });
+    run(test, exe).0
+}
+
+/// Windows 9x's IsValidSecurityDescriptor is a stub that sets
+/// ERROR_CALL_NOT_IMPLEMENTED and says every descriptor is valid, NULL
+/// included; IsValidSid, IsValidAcl, GetSecurityDescriptorLength and
+/// GetLengthSid set it and return 0, as a probe on Windows 95 showed
+/// (tests/win32/data/win95-security-stubs.c). Devastation's copy
+/// protection calls IsValidSecurityDescriptor as the game starts.
+#[test]
+fn security_checks_answer_as_windows_9x_stubs_do() {
+    let valid = |test, arg| security_answer(test, "IsValidSecurityDescriptor", arg);
+    assert_eq!(valid("valid_sd", CALL_DATA), 3);
+    assert_eq!(valid("valid_sd_null", 0), 3);
+    assert_eq!(security_answer("valid_sid", "IsValidSid", CALL_DATA), 2);
+    assert_eq!(security_answer("valid_acl", "IsValidAcl", CALL_DATA), 2);
+    let length = "GetSecurityDescriptorLength";
+    assert_eq!(security_answer("sd_length", length, CALL_DATA), 2);
+    assert_eq!(security_answer("sid_length", "GetLengthSid", CALL_DATA), 2);
+}
+
 #[test]
 fn tapi_has_no_line_device() {
     let init = [CALL_DATA, 0, 0x40_1000, 0, CALL_DATA];
