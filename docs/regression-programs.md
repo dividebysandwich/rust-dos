@@ -427,6 +427,8 @@ Doesn't reach:
 | | The Art of Magic's InstallShield 6 setup, 100000 (#2295) | | as above | yes |
 | | Chaos Overlords 1.1 (GOG, unwrapped), the map on turn 1 (#2229) | menu tracking | as above | yes |
 | | Anachronox's InstallShield 6 (#2143) | the only click that activates with a capture | as above | yes |
+| SetWindowPos frame changes in place (DrawMenuBar, scroll bars) | Galapagos `fixtures/galapagos/menu-open.plan.json`, 150000 (#2682) | DrawMenuBar in every WM_PAINT of a top-level window | the paused window's pictures and instructions | yes |
+| | ACM 1918 `fixtures/acm-1918/intro.plan.json`, 200000 (#2682) | SetScrollInfo of its driver dialog's list box, a child | `[W32]` `SetWindowPos` with flags 37h on the list box (1) | yes |
 | | Max Payne's InstallShield 6 setup, Install clicked at 121 s, welcome page; The Art of Magic's InstallShield 6 setup, welcome page; 100000 (#2299) | a transparent static waits for the one beneath it to paint | a probe build's count of the paint order that waits | yes |
 | Focus and activation | MechCommander's US CD setup (18 `SetForegroundWindow`), Delta Force's US CD autorun, DirectX and InstallShield setups (#2162) | | `[W32]` `SetForegroundWindow` and `ActivateInQueue` flags | yes |
 | Resources | Stratosphere's CD setup (InstallShield 5), The Art of Magic's CD setup (`FindResourceExA` for language 0009h), Stratosphere installed to its menu; 150000, `svga_voodoo3` (#2160) | | `[W32]` counts of `FindResourceA`, `LoadStringA`, `LoadBitmapA` | yes |

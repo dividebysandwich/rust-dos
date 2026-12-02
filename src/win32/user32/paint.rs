@@ -1067,7 +1067,15 @@ pub fn moved(
     }
     let state = user(cpu);
     if now_visible && (!was_visible || old != new || flags & super::window::SWP_FRAMECHANGED != 0) {
-        let area = Region::from_rect(new);
+        let mut area = Region::from_rect(new);
+        // A frame change that leaves the window and its client area where
+        // they were repaints the frame only: on Windows no WM_PAINT
+        // follows. DrawMenuBar is such a change, and a program that calls
+        // it while it paints would otherwise paint again forever
+        // (Galapagos, #2682).
+        if super::window::frame_changed_in_place(flags, was_visible, old, new) {
+            area = area.diff(&Region::from_rect(state.screen_client(hwnd)));
+        }
         invalidate_screen(state, hwnd, &area);
     }
     // A change of place among the siblings alone is `restacked`'s.

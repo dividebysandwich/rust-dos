@@ -13796,6 +13796,10 @@ enum Upd {
     Sent(i32, i32),
     /// The last `Pump` saw no endless WM_PAINT.
     NoLoop,
+    /// SetWindowPos with SWP_FRAMECHANGED, SWP_NOSIZE, SWP_NOMOVE,
+    /// SWP_NOZORDER and SWP_NOACTIVATE, as DrawMenuBar does, with the
+    /// counts of `Sent` from zero.
+    FrameChanged,
 }
 
 const RDW_INVALIDATE: i32 = 0x0001;
@@ -13833,6 +13837,7 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
     const PM_REMOVE: i32 = 1;
     const SWP_NOMOVE_NOZORDER_NOACTIVATE_NOREDRAW: i32 = 0x001E;
     const SWP_NOSIZE_NOZORDER_NOACTIVATE_NOREDRAW: i32 = 0x001D;
+    const SWP_FRAMECHANGED_IN_PLACE: i32 = 0x0037;
     const LOOP_CAP: i32 = 20;
     const NULLREGION: i32 = 1;
     let names: &[&str] = &[
@@ -14040,6 +14045,15 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
                     a.mov(eax, number)?;
                     a.cmp(dword_ptr(l.at(paints)), LOOP_CAP)?;
                     a.jge(done)?;
+                }
+                Upd::FrameChanged => {
+                    a.mov(dword_ptr(l.at(paints)), 0)?;
+                    a.mov(dword_ptr(l.at(ncpaints)), 0)?;
+                    for value in [SWP_FRAMECHANGED_IN_PLACE, 0, 0, 0, 0, 0] {
+                        a.push(value)?;
+                    }
+                    a.push(ebx)?;
+                    a.call(f("SetWindowPos"))?;
                 }
             }
         }
@@ -14576,6 +14590,34 @@ fn a_shrunk_child_has_nothing_left_after_validating() {
         };
         assert_eq!(update_script(test, window, &script), 0, "{test}");
     }
+}
+
+/// A top-level window's frame change that leaves the client area where it
+/// was repaints the frame and not the client area: the window gets
+/// WM_NCPAINT during SetWindowPos and no WM_PAINT after it. On Windows no
+/// WM_PAINT follows (msg.c's WmDrawMenuBarSeq and WmSWP_FrameChanged_clip,
+/// where WM_NCPAINT within the call is allowed and not required).
+/// DrawMenuBar is that SetWindowPos, and Galapagos calls it in every
+/// WM_PAINT: when the frame change invalidated the client area too, the
+/// window asked for WM_PAINT again forever, and the queue was never empty
+/// for a dialog to show (#2682).
+#[test]
+fn a_frame_change_in_place_leaves_the_client_area_painted() {
+    use Upd::*;
+    let window = UpdWindow {
+        style: POPUP_BORDER,
+        ..WINDOW_100
+    };
+    let script = [
+        Pump,
+        NoUpdate,
+        FrameChanged,
+        Sent(0, 1),
+        NoUpdate,
+        Pump,
+        Sent(0, 0),
+    ];
+    assert_eq!(update_script("upd_frame_changed", window, &script), 0);
 }
 
 /// A frame invalidated on purpose is out of ValidateRect's reach on
