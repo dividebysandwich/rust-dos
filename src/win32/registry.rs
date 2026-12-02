@@ -825,6 +825,9 @@ pub fn get(cpu: &mut Cpu) -> &mut Registry {
         });
         let mut registry = Registry::seeded(text.as_deref(), version);
         registry.import(&devices(cd));
+        let display = cpu.bus.vga.adapter.describe();
+        let display = display.strip_suffix(" (3D)").unwrap_or(display);
+        registry.import(&cards(display, cpu.bus.display_pci_ids()));
         registry.import(&super::nls::registry_values(cpu.bus.win32.os_locale));
         registry.import(&super::version::display_registry_values(&cpu.bus.win32));
         registry.read_or_saved();
@@ -927,6 +930,93 @@ fn devices(cd: Option<(u8, crate::ide::IdeSlot)>) -> String {
 /// the configuration manager's memory; these are two such addresses.
 const HDC_DEVNODE: &str = "C29FF000";
 const CD_DEVNODE: &str = "C2A01000";
+/// The sound card's node, Windows 98 SE's in rust-dos's svga_s3
+/// machine, and the display adapter's.
+const SOUND_DEVNODE: &str = "C29A61B0";
+const DISPLAY_DEVNODE: &str = "C29A4C40";
+
+/// The device keys of the sound card and of the display adapter named
+/// `display`, with its PCI IDs (vendor and device, subsystem, revision)
+/// when it is on the PCI bus, and their device nodes in
+/// HKEY_DYN_DATA\Config Manager\Enum.
+///
+/// The built-in WINMM always has its wave device, and its mixer has the
+/// Sound Blaster 16 driver's devices, so the sound card is the Sound
+/// Blaster 16, with the values Windows 98 SE has for it in rust-dos's
+/// machine: a card that setup detected, under Enum\Root\*PNPB003. A
+/// display adapter on the PCI bus has its key under Enum\PCI, named
+/// after its IDs and its place (device 1), with the hardware IDs that
+/// Windows 98 SE gives the S3 Trio64. Another has its key under
+/// Enum\Root\*PNP0900, the VGA's ID. Its DeviceDesc is the name that
+/// DirectDraw's GetDeviceIdentifier gives.
+///
+/// Interstate '76's setup shows these on its System Requirements page:
+/// the DeviceDesc of the first MEDIA-class key under HKLM\Enum with
+/// "Sound" in it, and that of the first started device whose Driver
+/// has "DISPLAY" in it. The display keys that the registry file kept
+/// from an earlier run are deleted first, so that a machine with
+/// another card doesn't keep the old card's key.
+fn cards(display: &str, pci: Option<(u32, u32, u8)>) -> String {
+    let (key, hardware_id) = match pci {
+        Some((ids, subsys, rev)) => {
+            let dev = format!("PCI\\VEN_{:04X}&DEV_{:04X}", ids & 0xFFFF, ids >> 16);
+            let ids = [
+                format!("{dev}&SUBSYS_{subsys:08X}&REV_{rev:02X}"),
+                format!("{dev}&SUBSYS_{subsys:08X}"),
+                format!("{dev}&REV_{rev:02X}"),
+                dev.clone(),
+                format!("{dev}&REV_{rev:02X}&CC_0300"),
+                format!("{dev}&CC_030000"),
+                format!("{dev}&CC_0300"),
+            ];
+            (format!("{}\\BUS_00&DEV_01&FUNC_00", ids[0]), ids.join(","))
+        }
+        None => (r"Root\*PNP0900\0000".to_string(), "*PNP0900".to_string()),
+    };
+    let escape = |s: &str| s.replace('\\', "\\\\");
+    let (key_value, hardware_id) = (escape(&key), escape(&hardware_id));
+    let display = escape(display);
+    format!(
+        r#"REGEDIT4
+
+[-HKEY_LOCAL_MACHINE\Enum\PCI]
+[-HKEY_LOCAL_MACHINE\Enum\Root\*PNP0900]
+
+[HKEY_LOCAL_MACHINE\Enum\Root\*PNPB003\0000]
+"InfName"="sb16awe.inf"
+"DeviceDesc"="Sound Blaster 16 or AWE-32 or compatible"
+"Class"="MEDIA"
+"HardwareID"="*PNPB003"
+"DetFunc"="*:DETECTSB"
+"NoSetupUI"="1"
+"Capabilities"=hex:14,00,00,00
+"ClassGUID"="{{4d36e96c-e325-11ce-bfc1-08002be10318}}"
+"Driver"="MEDIA\\0000"
+"Mfg"="Creative"
+"ConfigFlags"=hex:00,00,00,00
+
+[HKEY_LOCAL_MACHINE\Enum\{key}]
+"Capabilities"=hex:14,00,00,00
+"HardwareID"="{hardware_id}"
+"DeviceDesc"="{display}"
+"ClassGUID"="{{4d36e968-e325-11ce-bfc1-08002be10318}}"
+"Class"="Display"
+"Driver"="Display\\0000"
+"Mfg"="(Standard display types)"
+"ConfigFlags"=hex:00,00,00,00
+
+[HKEY_DYN_DATA\Config Manager\Enum\{SOUND_DEVNODE}]
+"HardWareKey"="Root\\*PNPB003\\0000"
+"Problem"=hex:00,00,00,00
+"Status"=hex:0a,60,00,00
+
+[HKEY_DYN_DATA\Config Manager\Enum\{DISPLAY_DEVNODE}]
+"HardWareKey"="{key_value}"
+"Problem"=hex:00,00,00,00
+"Status"=hex:0a,60,00,00
+"#
+    )
+}
 
 /// Write the registry to its file, whether it changed or not. If that
 /// fails, the registry is marked as changed, so the next close of a key
