@@ -108,46 +108,32 @@ static void test_delete(HWND hwnd)
 
     hdc = GetDC(hwnd);
     ReleaseDC(hwnd, hdc);
-    ok(DeleteDC(hdc), "DeleteDC on a released cache DC failed
-");
-    ok(GetObjectType(hdc) == OBJ_DC, "deleted cache DC has type %lu
-", GetObjectType(hdc));
+    ok(DeleteDC(hdc), "DeleteDC on a released cache DC failed\n");
+    ok(GetObjectType(hdc) == OBJ_DC, "deleted cache DC has type %lu\n", GetObjectType(hdc));
     mem = CreateCompatibleDC(hdc);
-    ok(mem != 0, "CreateCompatibleDC on a deleted cache DC failed, error %lu
-", GetLastError());
+    ok(mem != 0, "CreateCompatibleDC on a deleted cache DC failed, error %lu\n", GetLastError());
     if (mem) DeleteDC(mem);
     again = GetDC(hwnd);
-    ok(again == hdc, "got %p, deleted %p
-", again, hdc);
+    ok(again == hdc, "got %p, deleted %p\n", again, hdc);
     ReleaseDC(hwnd, again);
 
     hdc = GetDC(hwnd);
-    ok(DeleteDC(hdc), "DeleteDC on a cache DC still out failed
-");
-    ok(GetObjectType(hdc) == OBJ_DC, "deleted cache DC has type %lu
-", GetObjectType(hdc));
-    ok(ReleaseDC(hwnd, hdc), "ReleaseDC after DeleteDC failed
-");
+    ok(DeleteDC(hdc), "DeleteDC on a cache DC still out failed\n");
+    ok(GetObjectType(hdc) == OBJ_DC, "deleted cache DC has type %lu\n", GetObjectType(hdc));
+    ok(ReleaseDC(hwnd, hdc), "ReleaseDC after DeleteDC failed\n");
     again = GetDC(hwnd);
-    ok(again == hdc, "got %p, deleted %p
-", again, hdc);
+    ok(again == hdc, "got %p, deleted %p\n", again, hdc);
     ReleaseDC(hwnd, again);
 
     hdc = GetDC(hwnd);
-    ok(DeleteObject(hdc), "DeleteObject on a cache DC still out failed
-");
-    ok(GetObjectType(hdc) == OBJ_DC, "deleted cache DC has type %lu
-", GetObjectType(hdc));
-    ok(ReleaseDC(hwnd, hdc), "ReleaseDC after DeleteObject failed
-");
+    ok(DeleteObject(hdc), "DeleteObject on a cache DC still out failed\n");
+    ok(GetObjectType(hdc) == OBJ_DC, "deleted cache DC has type %lu\n", GetObjectType(hdc));
+    ok(ReleaseDC(hwnd, hdc), "ReleaseDC after DeleteObject failed\n");
 
     hdc = GetDC(0);
-    ok(DeleteDC(hdc), "DeleteDC on the screen's DC failed
-");
-    ok(GetObjectType(hdc) == OBJ_DC, "deleted screen DC has type %lu
-", GetObjectType(hdc));
-    ok(ReleaseDC(0, hdc), "ReleaseDC after DeleteDC on the screen's DC failed
-");
+    ok(DeleteDC(hdc), "DeleteDC on the screen's DC failed\n");
+    ok(GetObjectType(hdc) == OBJ_DC, "deleted screen DC has type %lu\n", GetObjectType(hdc));
+    ok(ReleaseDC(0, hdc), "ReleaseDC after DeleteDC on the screen's DC failed\n");
 }
 
 START_TEST(dcecache)
