@@ -22809,6 +22809,62 @@ fn security_checks_answer_as_windows_9x_stubs_do() {
     assert_eq!(security_answer("sid_length", "GetLengthSid", CALL_DATA), 2);
 }
 
+/// Windows 9x's GetHandleInformation and SetHandleInformation are stubs
+/// that fail with ERROR_CALL_NOT_IMPLEMENTED for any handle and leave
+/// the flags as they were, as a probe on Windows 95 showed
+/// (tests/win32/data/win95-handle-information.c). The answer: bit 0 the
+/// result is nonzero, bit 1 the last error is 120, bit 2 the flags'
+/// dword still holds CCCCCCCCh. Devastation's copy protection asks the
+/// first as it unloads.
+#[test]
+fn handle_information_fails_as_windows_9x_stubs_do() {
+    let answer = |test, function, args: &[u32]| {
+        let imports: &[(&str, &[&str])] = &[(
+            "KERNEL32.DLL",
+            &[function, "SetLastError", "GetLastError", "GetStdHandle"],
+        )];
+        let args = args.to_vec();
+        let exe = program(BASE, false, imports, &[0xCC; 64], move |a, l| {
+            a.push(0x1234)?;
+            a.call(l.import(1))?;
+            for &arg in args.iter().rev() {
+                match arg {
+                    CALL_DATA => a.push(l.at(0) as i32)?,
+                    // The handle of standard output.
+                    0x0F00 => {
+                        a.push(-11)?;
+                        a.call(l.import(3))?;
+                        a.push(eax)?;
+                    }
+                    _ => a.push(arg as i32)?,
+                }
+            }
+            a.call(l.import(0))?;
+            a.xor(ebx, ebx)?;
+            a.test(eax, eax)?;
+            a.setne(bl)?;
+            a.call(l.import(2))?;
+            a.cmp(eax, 120)?;
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.shl(eax, 1)?;
+            a.or(ebx, eax)?;
+            a.cmp(dword_ptr(l.at(0)), 0xCCCC_CCCCu32 as i32)?;
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.shl(eax, 2)?;
+            a.or(eax, ebx)?;
+            a.ret()
+        });
+        run(test, exe).0
+    };
+    let get = "GetHandleInformation";
+    assert_eq!(answer("handle_info_stdout", get, &[0x0F00, CALL_DATA]), 6);
+    assert_eq!(answer("handle_info_bad", get, &[0x5678, CALL_DATA]), 6);
+    let set = "SetHandleInformation";
+    assert_eq!(answer("set_handle_info", set, &[0x0F00, 1, 1]), 6);
+}
+
 #[test]
 fn tapi_has_no_line_device() {
     let init = [CALL_DATA, 0, 0x40_1000, 0, CALL_DATA];
