@@ -7004,6 +7004,75 @@ fn a_mapping_is_swept_after_a_call_only_when_something_went() {
     assert_eq!(counts.mapping_sweeps, 1, "{counts:?}");
 }
 
+/// An object of another kind that goes while a file mapping exists (an
+/// event, made and closed in a loop) can't let the mapping go, so the
+/// calls after it don't look for mappings to let go: the only sweep
+/// after a call is still the one after the close of the mapping's
+/// handle.
+#[test]
+fn an_event_that_goes_does_not_sweep_the_mappings() {
+    const GENERIC_READ: i32 = 0x8000_0000u32 as i32;
+    const OPEN_EXISTING: i32 = 3;
+    const PAGE_READONLY: i32 = 2;
+    const FILE_MAP_READ: i32 = 4;
+    const EVENTS: u64 = 20;
+    let names: &[&str] = &[
+        "CreateFileA",
+        "CreateFileMappingA",
+        "MapViewOfFile",
+        "UnmapViewOfFile",
+        "CloseHandle",
+        "CreateEventA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"RO.DAT ".to_vec();
+    data.resize(0x10, 0);
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        a.xor(ebx, ebx)?;
+        push_args(a, &[l.at(0) as i32, GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0])?;
+        a.call(f("CreateFileA"))?;
+        a.mov(edi, eax)?;
+        push_args(a, &[0, PAGE_READONLY, 0, 0, 0])?;
+        a.push(edi)?;
+        a.call(f("CreateFileMappingA"))?;
+        a.mov(ebp, eax)?;
+        push_args(a, &[FILE_MAP_READ, 0, 0, 0])?;
+        a.push(ebp)?;
+        a.call(f("MapViewOfFile"))?;
+        a.mov(esi, eax)?;
+        for _ in 0..EVENTS {
+            push_args(a, &[0, 0, 0, 0])?;
+            a.call(f("CreateEventA"))?;
+            a.push(eax)?;
+            a.call(f("CloseHandle"))?;
+        }
+        a.push(ebp)?;
+        a.call(f("CloseHandle"))?;
+        // The view still reads the file.
+        a.cmp(byte_ptr(esi + 0x1000), 2)?;
+        bit_if_equal(a, 0)?;
+        a.push(esi)?;
+        a.call(f("UnmapViewOfFile"))?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 1)?;
+        a.push(edi)?;
+        a.call(f("CloseHandle"))?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let file: Vec<u8> = (1..=2u8).flat_map(|b| [b; 0x1000]).collect();
+    let files = [("T.EXE", exe), ("RO.DAT", file)];
+    let (cpu, _) = run_files_machine("mapping_events_go", &files, 16);
+    let code = cpu.errorlevel;
+    assert_eq!(code, 3, "the checks that failed: {:02b} {}", !code & 3, printed(&cpu));
+    let counts = cpu.bus.win32.call_counts;
+    // CreateFileMappingA, MapViewOfFile, the events' calls and the
+    // mapping's CloseHandle.
+    assert_eq!(counts.with_mappings, 2 * EVENTS + 3, "{counts:?}");
+    assert_eq!(counts.mapping_sweeps, 1, "{counts:?}");
+}
+
 /// The data file of the mapping tests that write every page: `pages`
 /// pages, each starting with its number.
 fn numbered_pages(pages: u32) -> Vec<u8> {
