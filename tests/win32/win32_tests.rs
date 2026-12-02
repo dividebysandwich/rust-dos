@@ -1552,8 +1552,18 @@ fn an_idle_loop_that_counts_its_passes_is_proven_without_modelling_each() {
 /// out the same after every batch, and the program must end with 2Ah.
 /// What the skipping one skipped, which ran with paging on.
 fn idle_lockstep(test: &str, image: Vec<u8>) -> rust_dos::idle::IdleStats {
+    idle_lockstep_with(test, image, |_| {})
+}
+
+/// `idle_lockstep`, with `setup` done to both machines before they run.
+fn idle_lockstep_with(
+    test: &str,
+    image: Vec<u8>,
+    setup: impl Fn(&mut Cpu),
+) -> rust_dos::idle::IdleStats {
     let start = |name: &str, core: CoreMode, skip: bool| {
         let mut cpu = machine(name, image.clone());
+        setup(&mut cpu);
         cpu.core = core;
         cpu.bus.observe.enabled = skip;
         cpu
@@ -2754,6 +2764,122 @@ fn a_loop_that_reads_directinput_device_states_while_it_waits_is_skipped() {
         a.int3()
     });
     let stats = idle_lockstep("read_directinput_states", image);
+    assert!(stats.proofs > 0, "{stats:?}");
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// A loop that waits for the time by GetTickCount, polling a joystick
+/// with DirectInput's Poll and reading its state with GetDeviceState in
+/// each pass, as DirectX 5 and later programs read their joysticks
+/// (#2712). With the stick centred and no button down, Poll finds the
+/// devices as they were and each read writes the same state, so the
+/// passes are skipped to the time, coming out the same as when they all
+/// run.
+#[test]
+fn a_loop_that_polls_a_joystick_and_reads_its_state_is_skipped() {
+    // IDirectInputA's CreateDevice, IDirectInputDevice2A's methods.
+    const QUERY_INTERFACE: u32 = 0;
+    const CREATE_DEVICE: u32 = 3;
+    const ACQUIRE: u32 = 7;
+    const GET_DEVICE_STATE: u32 = 9;
+    const SET_DATA_FORMAT: u32 = 11;
+    const SET_COOPERATIVE_LEVEL: u32 = 13;
+    const POLL: u32 = 25;
+    const DISCL_NONEXCLUSIVE_BACKGROUND: i32 = 2 | 8;
+    let k32: &[&str] = &["GetModuleHandleA", "GetTickCount", "ExitProcess"];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", k32),
+        ("DINPUT.DLL", &["DirectInputCreateA"]),
+    ];
+    // The interfaces at 0 (DirectInput), 4 (the joystick's
+    // IDirectInputDeviceA) and 0xC (its IDirectInputDevice2A, which has
+    // Poll, as DirectX 5 programs ask for it), the start at 8,
+    // GUID_Joystick at 0x10, IID_IDirectInputDevice2A at 0x20, the data
+    // format at 0x40 with its objects at 0x80, the state read at 0x100.
+    let mut data = vec![0u8; 0x200];
+    let mut put = |at: usize, words: &[u32]| {
+        for (i, w) in words.iter().enumerate() {
+            data[at + 4 * i..at + 4 * i + 4].copy_from_slice(&w.to_le_bytes());
+        }
+    };
+    put(0x10, &[0x6F1D_2B70, 0x11CF_D5A0, 0x4544_C7BF, 0x0000_5453]);
+    put(0x20, &[0x5944_E682, 0x11CF_C92E, 0x4544_C7BF, 0x0000_5453]);
+    // DIDF_ABSAXIS: the X and Y axes and two buttons, any instance of
+    // each, in 12 bytes.
+    put(0x40, &[24, 16, 1, 12, 4, 0]);
+    let objects: [(u32, u32); 4] = [
+        (0, 0x00FF_FF03),
+        (4, 0x00FF_FF03),
+        (8, 0x00FF_FF0C),
+        (9, 0x00FF_FF0C),
+    ];
+    for (i, (ofs, kind)) in objects.iter().enumerate() {
+        put(0x80 + 16 * i, &[0, *ofs, *kind, 0]);
+    }
+    let image = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
+        let mut fail = a.create_label();
+        let mut spin = a.create_label();
+        let method = |a: &mut CodeAssembler, object: u32, index: u32, args: &[i32]| {
+            push_args(a, args)?;
+            a.mov(eax, dword_ptr(l.at(object)))?;
+            a.push(eax)?;
+            a.mov(ecx, dword_ptr(eax))?;
+            a.call(dword_ptr(ecx + 4 * index))
+        };
+        let at = |offset: u32| l.at(offset) as i32;
+        a.mov(dword_ptr(l.at(0x54)), at(0x80))?;
+        a.push(0)?;
+        a.call(f("GetModuleHandleA"))?;
+        push_args(a, &[0, 0x500, at(0), 0])?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(l.import(k32.len()))?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        let setup: [(u32, u32, Vec<i32>); 5] = [
+            (0, CREATE_DEVICE, vec![at(0x10), at(4), 0]),
+            (4, QUERY_INTERFACE, vec![at(0x20), at(0xC)]),
+            (0xC, SET_DATA_FORMAT, vec![at(0x40)]),
+            (0xC, SET_COOPERATIVE_LEVEL, vec![0, DISCL_NONEXCLUSIVE_BACKGROUND]),
+            (0xC, ACQUIRE, vec![]),
+        ];
+        for (object, index, args) in &setup {
+            method(a, *object, *index, args)?;
+            a.inc(ebx)?;
+            a.test(eax, eax)?;
+            a.jnz(fail)?;
+        }
+        a.call(f("GetTickCount"))?;
+        a.mov(dword_ptr(l.at(8)), eax)?;
+        // The loop: Poll, then the joystick's state, for 30 ms.
+        a.set_label(&mut spin)?;
+        a.mov(ebx, 10)?;
+        method(a, 0xC, POLL, &[])?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        a.inc(ebx)?;
+        method(a, 0xC, GET_DEVICE_STATE, &[12, at(0x100)])?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        a.call(f("GetTickCount"))?;
+        a.sub(eax, dword_ptr(l.at(8)))?;
+        a.cmp(eax, 30)?;
+        a.jb(spin)?;
+        a.mov(ebx, 0x2A)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    // A four-axis joystick on the game port, with no controller moving
+    // it.
+    let stats = idle_lockstep_with("poll_joystick", image, |cpu| {
+        cpu.bus.set_joystick(rust_dos::joystick::JoystickSettings {
+            kind: rust_dos::joystick::JoystickType::FourAxis,
+            deadzone: 0,
+        });
+    });
     assert!(stats.proofs > 0, "{stats:?}");
     assert!(stats.skipped > 100_000, "{stats:?}");
 }
