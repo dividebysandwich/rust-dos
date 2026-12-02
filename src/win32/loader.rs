@@ -526,9 +526,9 @@ fn join(dir: &str, file: &str) -> String {
 fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
     let disk = &l.bus.disk;
     if name.contains(['\\', '/', ':']) {
-        let name = name.trim_end_matches(' ');
-        let path = disk.qualify_path(name)?;
-        let path = join(&directory_of(&path), file);
+        // The path `load_module` looks for a loaded module at, so the
+        // module is found again by the path it was loaded from.
+        let path = module_path(disk, name)?;
         return disk.is_file(&path).then_some(path);
     }
     let mut dirs = vec![l.first_dir.clone()];

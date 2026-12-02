@@ -1517,6 +1517,8 @@ fn loads_x_dlls_by_paths_without_extension() -> Vec<u8> {
         a.mov(dword_ptr(l.at(SECOND) as u64), eax)?;
         a.cmp(eax, dword_ptr(l.at(FIRST) as u64))?;
         check(a, true, 3)?;
+        a.cmp(dword_ptr(l.at(SECOND) as u64), 0)?;
+        check(a, true, 6)?;
         // Each path finds its own file, not the module loaded last.
         call(a, l.import("GetModuleHandleA"), &[at(ONE_BARE)])?;
         a.cmp(eax, dword_ptr(l.at(FIRST) as u64))?;
@@ -1540,5 +1542,5 @@ fn a_path_without_an_extension_names_the_loaded_dll() {
     let (one, two) = (which_dll(1), which_dll(2));
     let files: &[(&str, &[u8])] = &[("ONE/X.DLL", &one), ("TWO/X.DLL", &two)];
     let code = run("x_dll_no_extension", None, files, loads_x_dlls_by_paths_without_extension());
-    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
+    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
