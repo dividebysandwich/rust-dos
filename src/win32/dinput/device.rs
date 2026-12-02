@@ -892,10 +892,7 @@ fn device_state(cpu: &mut Cpu, args: &[u32]) -> Result<bool, u32> {
     for &pov in &format.povs {
         data[pov as usize..pov as usize + 4].copy_from_slice(&u32::MAX.to_le_bytes());
     }
-    let motion = |d: &mut Device| (d.moved, d.axes.iter().map(|a| a.base).collect::<Vec<_>>());
-    let before = motion(dev(cpu, id));
-    let values = state_values(cpu, id);
-    let kept = motion(dev(cpu, id)) == before;
+    let (values, took) = state_values(cpu, id);
     for (k, &ofs) in format.offsets.iter().enumerate() {
         if ofs == NONE {
             continue;
@@ -909,18 +906,19 @@ fn device_state(cpu: &mut Cpu, args: &[u32]) -> Result<bool, u32> {
         }
     }
     cpu.bus.guest_write_bytes(at, &data);
-    Ok(kept)
+    Ok(!took)
 }
 
 /// The value of each object of the device `id` as GetDeviceState gives
 /// it, and whether it takes four bytes; the relative axes' motion is
-/// taken.
-fn state_values(cpu: &mut Cpu, id: u32) -> Vec<(u32, bool)> {
+/// taken. Also whether there was any to take: a relative axis that had
+/// moved since the last read, which the read then reset.
+fn state_values(cpu: &mut Cpu, id: u32) -> (Vec<(u32, bool)>, bool) {
     let kind = dev(cpu, id).kind;
     match kind {
         KEYBOARD => {
             let held = cpu.bus.kbd.held_keys();
-            dev(cpu, id)
+            let values: Vec<(u32, bool)> = dev(cpu, id)
                 .objects()
                 .iter()
                 .map(|o| {
@@ -928,35 +926,40 @@ fn state_values(cpu: &mut Cpu, id: u32) -> Vec<(u32, bool)> {
                     let down = held[key / 64] >> (key % 64) & 1 != 0;
                     (if down { 0x80 } else { 0 }, false)
                 })
-                .collect()
+                .collect();
+            (values, false)
         }
         MOUSE => {
             let buttons = cpu.bus.mouse.buttons;
             let d = dev(cpu, id);
-            let axes = if d.relative {
-                std::mem::take(&mut d.moved)
+            let (axes, took) = if d.relative {
+                let moved = std::mem::take(&mut d.moved);
+                (moved, moved != [0, 0])
             } else {
-                d.position
+                (d.position, false)
             };
             let mut values: Vec<(u32, bool)> = axes.iter().map(|&v| (v as u32, true)).collect();
             values.extend((0..3).map(|b| ((buttons >> b & 1) as u32 * 0x80, false)));
-            values
+            (values, took)
         }
         _ => {
             let (counts, buttons) = poll::joystick_raw(cpu, kind - JOYSTICK);
             let d = dev(cpu, id);
             let now = d.joystick_values(&counts);
             let mut values = Vec::new();
+            let mut took = false;
             for (a, v) in d.axes.iter_mut().zip(now) {
                 let value = if d.relative {
-                    v.wrapping_sub(std::mem::replace(&mut a.base, v))
+                    let moved = v.wrapping_sub(std::mem::replace(&mut a.base, v));
+                    took |= moved != 0;
+                    moved
                 } else {
                     v
                 };
                 values.push((value as u32, true));
             }
             values.extend((0..d.shape.1).map(|b| ((buttons >> b & 1) * 0x80, false)));
-            values
+            (values, took)
         }
     }
 }
