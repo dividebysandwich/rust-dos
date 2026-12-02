@@ -70,8 +70,11 @@ it locally only when you can't use CI.
   `mod <file>;` line in that folder's `main.rs`. Helpers that one folder
   uses live in it. Those that several use live in `tests/common/`, and
   each folder's `main.rs` declares them with `#[path]`.
-- Push, and fix the branch if CI fails. A pull request can be marked
-  ready once the tests that cover it have passed, locally or in CI.
+- Push, and never wait for CI: go on with the next step while it runs. Look
+  at the runs each time you come back to the pull request and before you
+  report, and fix on the branch what a failed one shows. A run still going
+  then is left to whoever merges the pull request, who fixes a red run
+  first. A pull request can be marked ready before its runs end.
 
 ## A pull request's lifecycle: draft until it is proven better than main
 
@@ -395,8 +398,8 @@ whether a program that works on main can take the changed path:
   the code and draw the same, stop.
 - Whatever the tier, every test file that covers the changed code
   passes, locally or in CI ("Checking a change" says which CI jobs run
-  which tests), before the pull request is marked ready. CI's Windows
-  and macOS jobs run none of `tests/win32`.
+  which tests), before the pull request is merged. CI's Windows and
+  macOS jobs run none of `tests/win32`.
 
 ## Comparing what two builds draw: deterministic runs
 

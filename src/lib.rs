@@ -120,6 +120,7 @@ pub mod game_fixes;
 pub use rust_dos_sc55 as sc55;
 pub mod scenario;
 pub mod serial;
+pub mod setup_guard;
 pub mod shell;
 pub mod shared_disk;
 pub use rust_dos_tandy as sn76489;

@@ -1,18 +1,27 @@
 //! The picture drawn with the frontend's OpenGL (libretro's hardware
-//! rendering), for the 3dfx card's OpenGL renderer (`renderer=opengl`):
-//! the card's picture at `voodoo_scale` times its resolution, as the
-//! rust-dos window draws it (`rust_dos::voodoo::gl`), and every other
-//! picture uploaded as a texture. The frontend makes the context when it
-//! likes (`context_reset`), and may take it away and make another
-//! (`context_destroy`); the card's recording then starts again from its
-//! memory.
+//! rendering), for the 3dfx card's OpenGL renderer (`renderer=opengl`)
+//! and the ToadForce's (`renderer` `auto` or `opengl`): the 3dfx card's
+//! picture at `voodoo_scale` times its resolution, as the rust-dos
+//! window draws it (`rust_dos::voodoo::gl`), the ToadForce's triangles
+//! drawn by the GPU and its picture shown from the GPU's copy
+//! (`rust_dos::toadforce::gl`), and every other picture uploaded as a
+//! texture. The frontend makes the context when it likes
+//! (`context_reset`), and may take it away and make another
+//! (`context_destroy`); the 3dfx card's recording then starts again from
+//! its memory, and the ToadForce's pixels are read back into its memory
+//! before the context goes.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::{CString, c_void};
 use std::num::NonZeroU32;
+use std::path::Path;
+use std::rc::Rc;
 
 use glow::HasContext;
 use rust_dos::bus::Bus;
+use rust_dos::setup_guard::{self, SetupGuard};
+use rust_dos::toadforce::format::Surface;
+use rust_dos::toadforce::gl::{HostSlot, SETUP_CRASHED, SETUP_MARK};
 use rust_dos::video::Frame;
 use rust_dos::video::shader::{self, Glsl, Shader};
 use rust_dos::voodoo::gl::{TextureBarrier, VoodooGl};
@@ -90,7 +99,7 @@ unsafe extern "C" fn context_reset() {
         let barrier = TextureBarrier::load(&gl, address);
         (gl, barrier)
     };
-    let screen = Screen::new(gl, framebuffer, barrier);
+    let screen = Screen::new(Rc::new(gl), framebuffer, barrier);
     if let Err(e) = &screen {
         crate::callbacks().log(RETRO_LOG_ERROR, &format!("The frontend's OpenGL can't draw: {}", e));
     }
@@ -102,8 +111,21 @@ unsafe extern "C" fn context_reset() {
 }
 
 /// The frontend takes its context away: what was made in it goes, while
-/// it is still current.
+/// it is still current. A ToadForce's pixels that only the GPU has are
+/// read back into card memory first, so the picture and the next frame's
+/// draws go on from them. A context taken away during a frame finds the
+/// machine busy, so the core reads them back before the one call that
+/// may do that (`Core::set_geometry`).
 unsafe extern "C" fn context_destroy() {
+    crate::CORE.with(|cell| {
+        if let Ok(mut core) = cell.try_borrow_mut()
+            && let Some(core) = core.as_mut()
+            && core.m.cpu.bus.toadforce_hosted()
+        {
+            core.m.cpu.bus.toadforce_set_host(None);
+            core.m.cpu.bus.vga.mark_dirty_full();
+        }
+    });
     SCREEN.with(|cell| {
         if let Some(screen) = cell.try_borrow_mut().ok().and_then(|mut s| s.take()) {
             screen.destroy();
@@ -112,7 +134,18 @@ unsafe extern "C" fn context_destroy() {
 }
 
 pub struct Screen {
-    gl: glow::Context,
+    /// The ToadForce's host renderer, made the first time a card asks
+    /// for one (`run_toadforce`). Before the functions, which it needs
+    /// to end.
+    toadforce: HostSlot,
+    /// Whether the log said why OpenGL doesn't draw the ToadForce.
+    toadforce_said: bool,
+    /// The mark that the ToadForce's renderer is being set up, kept to
+    /// the frame after (`setup_guard`).
+    toadforce_guard: Option<SetupGuard>,
+    /// The context's driver, which a setup's mark is kept by.
+    driver: String,
+    gl: Rc<glow::Context>,
     glsl: Glsl,
     framebuffer: retro_hw_get_current_framebuffer_t,
     /// The plain look: a texture over the whole viewport.
@@ -131,7 +164,7 @@ pub struct Screen {
 
 impl Screen {
     fn new(
-        gl: glow::Context,
+        gl: Rc<glow::Context>,
         framebuffer: retro_hw_get_current_framebuffer_t,
         texture_barrier: Option<TextureBarrier>,
     ) -> Result<Self, String> {
@@ -139,6 +172,12 @@ impl Screen {
         let glsl = Glsl::for_gl(version.major, version.minor, version.is_embedded)
             .ok_or_else(|| format!("OpenGL {}.{} is older than 3.0", version.major, version.minor))?;
         let program = compile(&gl, glsl)?;
+        // SAFETY: the context is current (`context_reset`).
+        let driver = unsafe {
+            let [version, renderer, vendor] =
+                [glow::VERSION, glow::RENDERER, glow::VENDOR].map(|p| gl.get_parameter_string(p));
+            format!("OpenGL {version} on {renderer} ({vendor}), {glsl:?}")
+        };
         // SAFETY: the context is current (`context_reset`).
         unsafe {
             let vao = gl.create_vertex_array()?;
@@ -154,6 +193,10 @@ impl Screen {
             }
             gl.bind_texture(glow::TEXTURE_2D, None);
             Ok(Screen {
+                toadforce: HostSlot::default(),
+                toadforce_said: false,
+                toadforce_guard: None,
+                driver,
                 gl,
                 glsl,
                 framebuffer,
@@ -170,6 +213,8 @@ impl Screen {
 
     fn destroy(mut self) {
         self.drop_voodoo();
+        // The ToadForce's renderer deletes what it made as it is dropped.
+        drop(std::mem::take(&mut self.toadforce));
         // SAFETY: the context is current (`context_destroy`).
         unsafe {
             self.gl.delete_program(self.program);
@@ -243,13 +288,122 @@ impl Screen {
         shown
     }
 
-    /// Draw the picture into the frontend's framebuffer: with `voodoo`,
-    /// the machine's picture without what is drawn over it, the 3dfx
-    /// card's picture `run_voodoo` drew with what `screen` has over it;
-    /// else `screen`. Returns the size drawn.
-    pub fn present(&mut self, screen: &Frame, voodoo: Option<&Frame>) -> (u32, u32) {
-        let Screen { gl, framebuffer, program, vao, texture: own, voodoo: card, .. } = self;
-        let composite = voodoo.and_then(|base| card.as_mut()?.composite(gl, screen, base));
+    /// Have the GPU draw a ToadForce's triangles (`toadforce::gl`), with
+    /// `renderer` `auto` or `opengl`, or the card's own rasteriser with
+    /// `software`. Called every frame: a new machine's card, or one whose
+    /// link is to a context that is gone, gets the renderer, and a
+    /// changed setting takes effect. The renderer's setup is marked in
+    /// `dir` (`setup_guard`), so that a driver that crashed in it is left
+    /// alone at the next start, unless `renderer` is `opengl`.
+    pub fn run_toadforce(
+        &mut self,
+        bus: &mut Bus,
+        renderer: rust_dos::toadforce::Renderer,
+        dir: Option<&Path>,
+    ) {
+        // A frame went by since the renderer was set up, whatever the
+        // card and the setting are now.
+        self.toadforce_guard = None;
+        if !bus.toadforce() {
+            return;
+        }
+        let log = |bus: &mut Bus, notes: Vec<String>| notes.iter().for_each(|n| bus.log_string(n));
+        if renderer != rust_dos::toadforce::Renderer::Software {
+            log(bus, self.toadforce.notes());
+            if bus.toadforce_hosted() && self.toadforce.linked() {
+                return;
+            }
+            // Making the renderer runs the graphics driver's compiler
+            // and draws a test, and a driver that crashes there ends the
+            // frontend. The log says where it was, and the next start on
+            // that driver draws in software.
+            if self.toadforce.unmade() {
+                let key = format!("{} {}", env!("CARGO_PKG_VERSION"), self.driver);
+                let force = renderer == rust_dos::toadforce::Renderer::OpenGl;
+                match setup_guard::begin(dir, SETUP_MARK, &key, force) {
+                    setup_guard::Begin::Go(guard) => self.toadforce_guard = guard,
+                    setup_guard::Begin::Crashed => {
+                        bus.log_string(&format!("[TOADFORCE] {SETUP_CRASHED}"));
+                        self.toadforce.refuse(SETUP_CRASHED.to_string());
+                    }
+                }
+                if self.toadforce.unmade() {
+                    bus.log_string("[TOADFORCE] Setting up the OpenGL renderer");
+                    bus.flush_log();
+                }
+            }
+            let linked = self.toadforce.link(&self.gl, self.glsl).map_err(str::to_string);
+            log(bus, self.toadforce.notes());
+            match linked {
+                Ok(link) => {
+                    bus.toadforce_set_host(Some(link));
+                    bus.log_string("[TOADFORCE] OpenGL draws the card's triangles");
+                }
+                Err(problem) => {
+                    self.toadforce_guard = None;
+                    // A link to a context that is gone draws nothing.
+                    if bus.toadforce_hosted() {
+                        bus.toadforce_set_host(None);
+                        bus.vga.mark_dirty_full();
+                    }
+                    // `auto` settles for the software renderer without
+                    // a word.
+                    if renderer == rust_dos::toadforce::Renderer::OpenGl
+                        && !std::mem::replace(&mut self.toadforce_said, true)
+                    {
+                        bus.log_string(&format!(
+                            "[TOADFORCE] renderer=opengl: {problem}; the software renderer draws"
+                        ));
+                    }
+                }
+            }
+            return;
+        }
+        if bus.toadforce_hosted() {
+            bus.toadforce_set_host(None);
+            bus.vga.mark_dirty_full();
+        }
+    }
+
+    /// The ToadForce's picture to show this frame from the renderer's
+    /// own copy of the surface on the screen, which is then not read
+    /// back into card memory, and the card's gamma ramp. Without
+    /// `wanted`, and where the renderer hasn't the surface, the picture
+    /// comes from card memory as ever (None). Called every frame, before
+    /// the display picks up the frame (`Bus::sync_display`).
+    pub fn show_toadforce(&mut self, bus: &mut Bus, wanted: bool) -> Option<ToadForcePicture> {
+        if !wanted || !self.toadforce.linked() || !bus.toadforce() {
+            return None;
+        }
+        let surface = bus.toadforce_host_picture()?;
+        Some(ToadForcePicture { surface, ramp: bus.toadforce_gamma() })
+    }
+
+    /// Draw the picture into the frontend's framebuffer: with `base`, the
+    /// machine's picture without what is drawn over it, the ToadForce's
+    /// picture `toadforce` (`show_toadforce`) or the 3dfx card's picture
+    /// `run_voodoo` drew, with what `screen` has over it; else `screen`.
+    /// Returns the size drawn.
+    pub fn present(
+        &mut self,
+        screen: &Frame,
+        base: Option<&Frame>,
+        toadforce: Option<&ToadForcePicture>,
+    ) -> (u32, u32) {
+        let Screen {
+            gl,
+            framebuffer,
+            program,
+            vao,
+            texture: own,
+            voodoo: card,
+            toadforce: host,
+            ..
+        } = self;
+        let composite = base.and_then(|base| match toadforce {
+            Some(picture) => host.composite(&picture.surface, picture.ramp.as_ref(), screen, base),
+            None => card.as_mut()?.composite(gl, screen, base),
+        });
         // SAFETY: the frontend's context is current while the core runs.
         unsafe {
             let (texture, (w, h)) = match composite {
@@ -293,6 +447,13 @@ impl Screen {
             (w, h)
         }
     }
+}
+
+/// A ToadForce's picture that the renderer shows from its own copy
+/// (`Screen::show_toadforce`).
+pub struct ToadForcePicture {
+    surface: Surface,
+    ramp: Option<[u32; 256]>,
 }
 
 /// The plain look's program (`shader::sources`), its texture on unit 0.

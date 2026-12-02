@@ -5,9 +5,9 @@
 mod present_tests;
 mod xbrz;
 
-use rust_dos::toadforce::format::{Rect, Surface};
-use rust_dos::toadforce::gl::ToadForceGl;
-use rust_dos::toadforce::gpu::{self, Host};
+use rust_dos::toadforce::format::Surface;
+use rust_dos::toadforce::gl::HostSlot;
+use rust_dos::toadforce::gpu::Host;
 use rust_dos::voodoo::gl::{SharedGl, TextureBarrier, VoodooGl};
 use rust_dos::voodoo::gpu::GpuLink;
 use std::cell::RefCell;
@@ -62,10 +62,9 @@ pub struct GlScreen {
     // until this ends, which ends the renderer.
     gl: Rc<glow::Context>,
     /// The ToadForce's host renderer, made the first time a card asks
-    /// for one (`toadforce_link`), and why there is none if it can't
-    /// be made. Before the context, which it needs to end.
-    toadforce: HostCell,
-    toadforce_failed: Option<String>,
+    /// for one (`toadforce_link`). Before the context, which it needs
+    /// to end.
+    toadforce: HostSlot,
     _context: GLContext,
     window: Window,
     glsl: Glsl,
@@ -125,133 +124,6 @@ pub struct GlScreen {
     /// The look drawn without the tube's curve: the scene's screen has
     /// its own shape.
     flat: bool,
-}
-
-/// The ToadForce's host renderer on the window's context. The window
-/// has it, and a card a link to it (`HostLink`): the renderer ends with
-/// the window, while the context is still there, whatever a card that
-/// lives longer still holds.
-#[derive(Default)]
-struct HostCell(Rc<RefCell<Option<ToadForceGl>>>);
-
-impl Drop for HostCell {
-    fn drop(&mut self) {
-        // The renderer's own `Drop` deletes what it made.
-        self.0.borrow_mut().take();
-    }
-}
-
-/// A card's link to the window's host renderer. Once the window is
-/// gone it takes nothing, so the card draws in software, and has
-/// nothing to read back: what the renderer had ahead of card memory
-/// went with the window.
-struct HostLink(Rc<RefCell<Option<ToadForceGl>>>);
-
-impl Host for HostLink {
-    fn name(&self) -> &str {
-        "OpenGL"
-    }
-
-    fn declines(
-        &self,
-        state: &rust_dos::toadforce::raster::pipeline::DrawState,
-    ) -> Option<rust_dos::toadforce::gpu::Decline> {
-        match &*self.0.borrow() {
-            Some(host) => host.declines(state),
-            None => Some(rust_dos::toadforce::gpu::Decline::NoHost),
-        }
-    }
-
-    fn transforms(&self, state: &rust_dos::toadforce::raster::pipeline::DrawState) -> bool {
-        let host = self.0.borrow();
-        host.as_ref().is_some_and(|host| host.transforms(state))
-    }
-
-    fn draw(&mut self, batch: &gpu::Batch, memory: &[u8], pages: &gpu::Pages) -> Vec<Surface> {
-        match &mut *self.0.borrow_mut() {
-            Some(host) => host.draw(batch, memory, pages),
-            None => Vec::new(),
-        }
-    }
-
-    fn clear(&mut self, clear: &gpu::Clear, memory: &[u8], pages: &gpu::Pages) -> Option<Surface> {
-        let mut host = self.0.borrow_mut();
-        host.as_mut()?.clear(clear, memory, pages)
-    }
-
-    fn fill(
-        &mut self,
-        dst: &Surface,
-        rect: &Rect,
-        value: u32,
-        memory: &[u8],
-        pages: &gpu::Pages,
-    ) -> Option<Surface> {
-        let mut host = self.0.borrow_mut();
-        host.as_mut()?.fill(dst, rect, value, memory, pages)
-    }
-
-    fn blt(
-        &mut self,
-        dst: &Surface,
-        dst_rect: &Rect,
-        src: &Surface,
-        src_rect: &Rect,
-        key: Option<u32>,
-        memory: &[u8],
-        pages: &gpu::Pages,
-    ) -> Option<Surface> {
-        let mut host = self.0.borrow_mut();
-        host.as_mut()?
-            .blt(dst, dst_rect, src, src_rect, key, memory, pages)
-    }
-
-    fn write(&mut self, surface: &Surface, rects: &[Rect], memory: &[u8]) -> bool {
-        let mut host = self.0.borrow_mut();
-        host.as_mut()
-            .is_some_and(|h| h.write(surface, rects, memory))
-    }
-
-    fn read_back(
-        &mut self,
-        surface: &Surface,
-        memory: &mut [u8],
-        pages: Option<&gpu::Pages>,
-    ) -> bool {
-        let mut host = self.0.borrow_mut();
-        host.as_mut()
-            .is_some_and(|h| h.read_back(surface, memory, pages))
-    }
-
-    fn read_back_rows(&mut self, surface: &Surface, rows: (u32, u32), memory: &mut [u8]) -> bool {
-        let mut host = self.0.borrow_mut();
-        host.as_mut()
-            .is_some_and(|h| h.read_back_rows(surface, rows, memory))
-    }
-
-    fn submit(&mut self) {
-        if let Some(host) = &mut *self.0.borrow_mut() {
-            host.submit();
-        }
-    }
-
-    fn shows(&mut self, surface: &Surface, pages: &gpu::Pages) -> bool {
-        let mut host = self.0.borrow_mut();
-        host.as_mut().is_some_and(|h| h.shows(surface, pages))
-    }
-
-    fn forget(&mut self) {
-        if let Some(host) = &mut *self.0.borrow_mut() {
-            host.forget();
-        }
-    }
-
-    fn status(&self) -> serde_json::Value {
-        match &*self.0.borrow() {
-            Some(host) => host.status(),
-            None => serde_json::Value::Null,
-        }
-    }
 }
 
 /// The scene goes first: the headset's thread draws with a context of the
@@ -394,8 +266,7 @@ impl GlScreen {
             scale_lines: true,
             filter: Filter::Sharp,
             renderer,
-            toadforce: HostCell::default(),
-            toadforce_failed: None,
+            toadforce: HostSlot::default(),
             voodoo: Rc::new(RefCell::new(None)),
             // The window asks for desktop OpenGL, so this is a driver that
             // gave ES anyway. With `gpu_2d` the window's renderer becomes
@@ -747,47 +618,31 @@ impl GlScreen {
 
     /// Whether a card has a link to this window's host renderer.
     pub fn toadforce_linked(&self) -> bool {
-        Rc::strong_count(&self.toadforce.0) > 1
+        self.toadforce.linked()
     }
 
     /// Whether `toadforce_link` has yet to make the host renderer, or
     /// to find that it can't.
     pub fn toadforce_unmade(&self) -> bool {
-        self.toadforce_failed.is_none() && self.toadforce.0.borrow().is_none()
+        self.toadforce.unmade()
     }
 
     /// Don't make the host renderer: `toadforce_link` gives `reason`.
     pub fn toadforce_refuse(&mut self, reason: String) {
-        self.toadforce_failed = Some(reason);
+        self.toadforce.refuse(reason);
     }
 
     /// What the host renderer has had to say for the log since the
     /// last call (`ToadForceGl::take_notes`).
     pub fn toadforce_notes(&self) -> Vec<String> {
-        match self.toadforce.0.try_borrow() {
-            Ok(host) => host
-                .as_ref()
-                .map(ToadForceGl::take_notes)
-                .unwrap_or_default(),
-            Err(_) => Vec::new(),
-        }
+        self.toadforce.notes()
     }
 
     /// A link to this window's host renderer for a ToadForce
-    /// (`Bus::toadforce_set_host`, which has the renderer drop the
-    /// copies it has once the card's pixels are in card memory). The
-    /// error says why OpenGL can't draw the card here.
+    /// (`HostSlot::link`). The error says why OpenGL can't draw the
+    /// card here.
     pub fn toadforce_link(&mut self) -> Result<Box<dyn Host>, &str> {
-        if self.toadforce_unmade() {
-            match ToadForceGl::new(self.gl.clone(), self.glsl) {
-                Ok(made) => *self.toadforce.0.borrow_mut() = Some(made),
-                Err(e) => self.toadforce_failed = Some(e),
-            }
-        }
-        match &self.toadforce_failed {
-            Some(problem) => Err(problem),
-            None => Ok(Box::new(HostLink(self.toadforce.0.clone()))),
-        }
+        self.toadforce.link(&self.gl, self.glsl)
     }
 
     /// Whether the 3dfx card can be drawn with OpenGL here, or why not.
@@ -918,10 +773,7 @@ impl GlScreen {
         base: &Frame,
         display: (u32, u32),
     ) -> bool {
-        let composed = match &mut *self.toadforce.0.borrow_mut() {
-            Some(host) => host.composite(surface, ramp, screen, base),
-            None => None,
-        };
+        let composed = self.toadforce.composite(surface, ramp, screen, base);
         let Some((texture, size)) = composed else {
             return false;
         };

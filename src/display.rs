@@ -12,7 +12,6 @@ mod gl;
 mod gl;
 pub mod audio_mix;
 pub mod room_sound;
-mod setup_guard;
 #[cfg(feature = "vr")]
 mod stage;
 
@@ -23,6 +22,8 @@ use crate::video::{self, Frame};
 use gl::{GlScreen, NoGl};
 use rust_dos::bus::Bus;
 use rust_dos::config_ui::Layer;
+use rust_dos::setup_guard;
+use rust_dos::toadforce::{SETUP_CRASHED, SETUP_MARK};
 use rust_dos::toadforce::Renderer as Renderer3d;
 use rust_dos::voodoo::{Renderer, VoodooSettings};
 use sdl3::VideoSubsystem;
@@ -125,16 +126,6 @@ pub struct Display<'a> {
     #[cfg(feature = "vr")]
     picked: std::cell::Cell<(i32, i32)>,
 }
-
-/// The file in rust-dos's directory that marks a setup of the
-/// ToadForce's OpenGL renderer (`setup_guard`).
-const SETUP_MARK: &str = "toadforce-opengl-setup";
-
-/// Why OpenGL doesn't draw the ToadForce after the last run on this
-/// graphics driver crashed while it set the renderer up.
-const SETUP_CRASHED: &str = "rust-dos ended while it set up the OpenGL renderer on this \
-    graphics driver last time, so the software renderer draws. A new graphics driver or a \
-    new rust-dos tries OpenGL again, as does a start with renderer=opengl";
 
 /// What draws the picture.
 enum Output<'a> {

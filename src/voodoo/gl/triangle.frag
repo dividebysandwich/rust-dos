@@ -249,6 +249,12 @@ int wfloat(float w) {
     return float412(uint(w * 4294967296.0));
 }
 
+// A depth, or the W that looks up the fog table, with the depth bias, as
+// `Row::biased` in src/voodoo/raster.rs has it.
+int biased(int d) {
+    return bit(u_fbz, 16) ? clamp(d + ((u_zacolor << 16) >> 16), 0, 0xFFFF) : d;
+}
+
 int depthValue() {
     int d;
     if (!bit(u_fbz, 3)) {
@@ -260,10 +266,7 @@ int depthValue() {
     } else {
         d = float412(uint(v_zw.x * 65536.0));
     }
-    if (bit(u_fbz, 16)) {
-        d = clamp(d + ((u_zacolor << 16) >> 16), 0, 0xFFFF);
-    }
-    return d;
+    return biased(d);
 }
 
 // The pixel's footprint in perspective (8.8) less 2 log2(1/W), as
@@ -551,7 +554,7 @@ ivec3 fog(ivec3 c, int itera, ivec2 pixel) {
         int blend;
         int source = (u_fog >> 3) & 3;
         if (source == 0) {
-            int w = wfloat(v_zw.y);
+            int w = biased(wfloat(v_zw.y));
             int i = w >> 10;
             // The delta comes masked and signed (`DrawState::fogdelta`).
             int deltaval = u_fogdelta[i] * ((w >> 2) & 0xFF);

@@ -2122,7 +2122,7 @@ fn main() -> Result<ExitCode, String> {
             cpu.bus.log_string(&format!("[MIDI] {} display: {}", module, message));
             osd.show(format!("{}: {}", module, message));
         }
-        cpu.bus.flush_log();
+        cpu.bus.flush_log_soon();
 
         // Update Cursor Blink
         if let Some(mode) = &det {
