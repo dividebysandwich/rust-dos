@@ -990,6 +990,50 @@ fn a_program_cannot_reach_the_first_megabyte() {
     );
 }
 
+/// CreateFontA reads the face name up to its zero and no further: a
+/// name that ends in the last bytes of the committed memory, before a
+/// page that is only reserved, makes a font (Streets of SimCity's
+/// menus, #2793). The program returns 1 for a font.
+#[test]
+fn create_font_reads_no_byte_after_the_face_name() {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["VirtualAlloc"]),
+        ("GDI32.DLL", &["CreateFontA"]),
+    ];
+    const MEM_COMMIT: i32 = 0x1000;
+    const MEM_RESERVE: i32 = 0x2000;
+    const PAGE_READWRITE: i32 = 4;
+    let exe = program(BASE, false, imports, &[0], |a, l| {
+        // Two pages reserved, the first committed.
+        a.push(PAGE_READWRITE)?;
+        a.push(MEM_RESERVE)?;
+        a.push(0x2000)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        a.push(PAGE_READWRITE)?;
+        a.push(MEM_COMMIT)?;
+        a.push(0x1000)?;
+        a.push(esi)?;
+        a.call(l.import(0))?;
+        // "Arial" and its zero in the first page's last 6 bytes.
+        a.lea(edi, dword_ptr(esi + 0xFFA))?;
+        a.mov(dword_ptr(edi), 0x6169_7241u32)?;
+        a.mov(word_ptr(edi + 4), 0x006Cu32)?;
+        a.push(edi)?;
+        for _ in 0..13 {
+            a.push(0)?;
+        }
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.setne(al)?;
+        a.movzx(eax, al)?;
+        a.ret()
+    });
+    let (code, text) = run("create_font_face_end", exe);
+    assert_eq!(code, 1, "{text}");
+}
+
 /// Writes its command line and the results of GetVersion and
 /// GetModuleHandleA(NULL) and ("kernel32") as hex, then returns.
 #[test]
