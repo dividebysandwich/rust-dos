@@ -1976,6 +1976,11 @@ pub fn create_font(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // Windows reads no byte after the zero, which can be the last
         // byte of the program's committed memory (#2793).
         let name = cpu.bus.guest_read_asciiz(args[13], 31);
+        // A page of the name that isn't there runs the call again once
+        // the system has brought it in: no font before then.
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
         b[28..28 + name.len()].copy_from_slice(&name);
     }
     Some(add(

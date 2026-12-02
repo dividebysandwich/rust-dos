@@ -993,12 +993,13 @@ fn a_program_cannot_reach_the_first_megabyte() {
 /// CreateFontA reads the face name up to its zero and no further: a
 /// name that ends in the last bytes of the committed memory, before a
 /// page that is only reserved, makes a font (Streets of SimCity's
-/// menus, #2793). The program returns 1 for a font.
+/// menus, #2793). The program returns 1 for a font whose LOGFONTA has
+/// the face "Arial", 2 for a font with another face, 0 for none.
 #[test]
 fn create_font_reads_no_byte_after_the_face_name() {
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.DLL", &["VirtualAlloc"]),
-        ("GDI32.DLL", &["CreateFontA"]),
+        ("GDI32.DLL", &["CreateFontA", "GetObjectA"]),
     ];
     const MEM_COMMIT: i32 = 0x1000;
     const MEM_RESERVE: i32 = 0x2000;
@@ -1025,9 +1026,29 @@ fn create_font_reads_no_byte_after_the_face_name() {
             a.push(0)?;
         }
         a.call(l.import(1))?;
+        let mut other = a.create_label();
+        let mut done = a.create_label();
         a.test(eax, eax)?;
-        a.setne(al)?;
-        a.movzx(eax, al)?;
+        a.jz(done)?;
+        // The font's LOGFONTA in 60 bytes of the stack: "Arial" and its
+        // zero at lfFaceName (28).
+        a.sub(esp, 60)?;
+        a.mov(ecx, esp)?;
+        a.push(ecx)?;
+        a.push(60)?;
+        a.push(eax)?;
+        a.call(l.import(2))?;
+        a.cmp(dword_ptr(esp + 28), 0x6169_7241)?;
+        a.jne(other)?;
+        a.cmp(word_ptr(esp + 32), 0x006C)?;
+        a.jne(other)?;
+        a.mov(eax, 1)?;
+        a.add(esp, 60)?;
+        a.jmp(done)?;
+        a.set_label(&mut other)?;
+        a.mov(eax, 2)?;
+        a.add(esp, 60)?;
+        a.set_label(&mut done)?;
         a.ret()
     });
     let (code, text) = run("create_font_face_end", exe);
