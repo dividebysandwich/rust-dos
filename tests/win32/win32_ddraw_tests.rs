@@ -4280,7 +4280,7 @@ fn load_copies_every_level_of_a_dxt_mipmap() {
 /// holds it.
 fn load_pattern(size: u32) -> Vec<u32> {
     (0..size * size)
-        .map(|i| 0x8000 | (i / size) << 5 | i % size)
+        .map(|i| 0x8000 | ((i / size) << 5) | (i % size))
         .collect()
 }
 
