@@ -278,6 +278,18 @@ line works as on Windows 98:
   The exit code is 0 when it worked, 3 when the DLL doesn't load, 4
   when the function isn't there and 5 when it fails.
 
+### Calling a DLL's function
+
+`C:\WINDOWS\RUNDLL32.EXE` is there, as on Windows 95 and 98, for
+shortcuts that call a function of a DLL, as The Tone Rebellion's "View
+History" shortcut runs
+`RunDll32.exe amovie.ocx,RunDll D:\thing2\intro.avi`.
+`rundll32 file.dll,Function text` loads the DLL and calls the function
+with a hidden window, the DLL's instance, the text after the function's
+name and the show state the program was started with. The DLL's code
+runs in RUNDLL32's process, as on Windows. A message box says so when
+the DLL doesn't load or has no such function.
+
 ### Text and dialogs
 
 MS Sans Serif 8, the font of menus, dialogs and buttons, has glyphs drawn in

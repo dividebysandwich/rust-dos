@@ -35,7 +35,7 @@
 //! (user32/winhelp/program.rs), which a shortcut runs to open a help
 //! file, and RUNDLL32.EXE (rundll32.rs), which a shortcut runs to call a
 //! function of a DLL. The system directory has REGSVR32.EXE
-//! (regsvr32.rs), which they run to register a DLL, and the files of
+//! (regsvr32.rs), which setups run to register a DLL, and the files of
 //! DirectX whose work the built-in DLLs do (directx_files.rs), which
 //! DirectX's setups compare with theirs.
 

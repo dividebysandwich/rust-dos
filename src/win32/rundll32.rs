@@ -13,9 +13,10 @@
 //! (SW_SHOWDEFAULT when its STARTUPINFO asks for none, as a C program's
 //! WinMain gets). Then it destroys the window, frees the DLL and ends
 //! with exit code 0. The DLL's name and the entry point's end at a
-//! blank or a comma, and a name in quotes can hold either, as Wine's
-//! RUNDLL32 reads them. A DLL that doesn't load, or an entry point that
-//! isn't there, gets a message box and the program ends.
+//! blank or a comma, and a name in quotes can hold either. Wine's
+//! RUNDLL32 reads the common forms the same way: the name, a comma or
+//! blanks, the entry point. A DLL that doesn't load, or an entry point
+//! that isn't there, gets a message box and the program ends.
 //!
 //! The file is a PE image the emulator builds (`file`), shown in the
 //! Windows folder with NOTEPAD.EXE (dll_files.rs). As REGSVR32.EXE's
@@ -64,11 +65,7 @@ const DATA_SIZE: u32 = D_TEXT + TEXT_SIZE;
 const CAPTION: &str = "RUNDLL";
 
 const MB_ICONERROR: u32 = 0x10;
-const STARTF_USESHOWWINDOW: u32 = 1;
 const SW_SHOWDEFAULT: u32 = 10;
-/// STARTUPINFO's dwFlags and wShowWindow.
-const SI_FLAGS: usize = 44;
-const SI_SHOW_WINDOW: usize = 48;
 
 /// What the program does next, as Rundll32Main returns it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,8 +186,9 @@ fn code(data: u32, main: u32, imp: Imports) -> Vec<u8> {
     // no menu, the program's instance, no parameter): not WS_VISIBLE.
     op(&mut s, &[0x6A, 0], None); // push 0: parameter
     op(&mut s, &[0x68], Some(BASE)); // push instance
+    // push 0, seven times: menu, parent, height, width, y, x, style.
     for _ in 0..7 {
-        op(&mut s, &[0x6A, 0], None); // push 0: menu, parent, size, place, style
+        op(&mut s, &[0x6A, 0], None);
     }
     op(&mut s, &[0x68], Some(data + D_CAPTION)); // push title
     op(&mut s, &[0x68], Some(data + D_CLASS)); // push class
@@ -331,15 +329,7 @@ fn command_line(cpu: &mut Cpu) -> String {
 /// wShowWindow with STARTF_USESHOWWINDOW, else SW_SHOWDEFAULT.
 fn show_state(cpu: &mut Cpu) -> u32 {
     let startup = &crate::win32::process(cpu).startup;
-    let read = |at: usize, len: usize| {
-        startup
-            .get(at..at + len)
-            .map(|b| b.iter().rev().fold(0u32, |v, &x| v << 8 | x as u32))
-    };
-    match (read(SI_FLAGS, 4), read(SI_SHOW_WINDOW, 2)) {
-        (Some(flags), Some(show)) if flags & STARTF_USESHOWWINDOW != 0 => show,
-        _ => SW_SHOWDEFAULT,
-    }
+    super::kernel32::startup_show(startup).map_or(SW_SHOWDEFAULT, u32::from)
 }
 
 /// Rundll32Main(data, result): the next step of RUNDLL32's work, given
@@ -351,9 +341,18 @@ pub fn main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         stage::LOADED => {
             if result == 0 {
                 let dll = d.text(cpu, D_DLL, DLL_SIZE);
-                cpu.bus
-                    .log_string(&format!("[W32] RUNDLL32: {} doesn't load", dll));
-                let text = format!("Error loading {dll}\nThe specified module could not be found.");
+                let error = crate::win32::last_error(cpu);
+                cpu.bus.log_string(&format!(
+                    "[W32] RUNDLL32: {} doesn't load (error {})",
+                    dll, error
+                ));
+                // Why, in the system's words for LoadLibraryA's error: a
+                // DLL that is there can fail too, as when its DllMain
+                // returns FALSE.
+                let text = match super::kernel32::system_text(error) {
+                    Some(why) => format!("Error loading {dll}\n{why}"),
+                    None => format!("Error loading {dll}"),
+                };
                 message(cpu, &d, &text)
             } else {
                 d.set(cpu, D_MODULE, result);
@@ -422,12 +421,12 @@ fn message(cpu: &mut Cpu, d: &Data, text: &str) -> Step {
 
 /// The DLL freed if it was loaded, then the exit.
 fn free(cpu: &mut Cpu, d: &Data) -> Step {
-    if d.get(cpu, D_MODULE) != 0 {
-        d.set(cpu, D_STEP, stage::FREED);
-        return Step::FreeLibrary;
-    }
     d.set(cpu, D_STEP, stage::FREED);
-    Step::Exit
+    if d.get(cpu, D_MODULE) != 0 {
+        Step::FreeLibrary
+    } else {
+        Step::Exit
+    }
 }
 
 #[cfg(test)]

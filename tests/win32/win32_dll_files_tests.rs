@@ -1195,7 +1195,8 @@ fn regsvr32_has_a_version_resource() {
 /// cmdline, nCmdShow) ends the process with a bit of the exit code for
 /// each check that passes, and nCmdShow in its second byte. The checks:
 /// the window is a window, and hidden; the instance is RUNME.DLL's; the
-/// command line is `a b  c`.
+/// command line is `a b  c`. Its Back returns at once, without taking
+/// its arguments off the stack, as a function that isn't CALLBACK.
 fn rundll_entry_dll() -> Vec<u8> {
     const DLL_BASE: u32 = 0x1000_0000;
     let mut b = Builder::dll(DLL_BASE, "RUNME.DLL");
@@ -1218,6 +1219,7 @@ fn rundll_entry_dll() -> Vec<u8> {
     let rva = b.next_rva();
     let mut a = CodeAssembler::new(32).unwrap();
     let mut go = a.create_label();
+    let mut back = a.create_label();
     let mut asm = |a: &mut CodeAssembler| -> Result<(), IcedError> {
         // DllMain.
         a.mov(eax, 1)?;
@@ -1247,7 +1249,9 @@ fn rundll_entry_dll() -> Vec<u8> {
         a.shl(eax, 8)?;
         a.or(ebx, eax)?;
         a.push(ebx)?;
-        a.call(exit)
+        a.call(exit)?;
+        a.set_label(&mut back)?;
+        a.ret()
     };
     asm(&mut a).unwrap();
     let ip = (DLL_BASE + rva) as u64;
@@ -1258,10 +1262,12 @@ fn rundll_entry_dll() -> Vec<u8> {
         )
         .unwrap();
     let go = (assembled.label_ip(&go).unwrap() - ip) as u32;
+    let back = (assembled.label_ip(&back).unwrap() - ip) as u32;
     let code = assembled.inner.code_buffer;
     let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
     assert_eq!(b.section(".text", &code, flags), rva);
     b.export(Some("Go"), 1, rva + go);
+    b.export(Some("Back"), 2, rva + back);
     b.entry(rva);
     b.build()
 }
@@ -1274,10 +1280,11 @@ const SW_SHOWDEFAULT: u32 = 10;
 /// Looks for RUNDLL32.EXE by its name alone, as SearchPathA and a
 /// shortcut's SetPath look, then runs it twice with RUNME.DLL's Go: once
 /// asking for SW_SHOWMINNOACTIVE, once, with the DLL's name in quotes,
-/// asking for nothing. A bit of the exit code for each that passes.
+/// asking for nothing. Then once with Back, after which RUNDLL32 ends
+/// with exit code 0. A bit of the exit code for each that passes.
 fn runs_rundll32() -> Vec<u8> {
-    // The command lines at 0 and 0x60, the STARTUPINFOs at 0x100 and
-    // 0x150 (their cb set, the first's STARTF_USESHOWWINDOW and
+    // The command lines at 0, 0x60 and 0x300, the STARTUPINFOs at 0x100
+    // and 0x150 (their cb set, the first's STARTF_USESHOWWINDOW and
     // wShowWindow), PROCESS_INFORMATION at 0x1A0, the exit code at
     // 0x1B0, the name to look for at 0x1C0 and SearchPathA's buffer at
     // 0x200.
@@ -1292,6 +1299,7 @@ fn runs_rundll32() -> Vec<u8> {
         0x60,
         b"RUNDLL32.EXE \"C:\\RUN\\RUNME.DLL\",Go a b  c\0",
     );
+    put(&mut data, 0x300, b"RUNDLL32.EXE C:\\RUN\\RUNME.DLL,Back\0");
     for at in [0x100, 0x150] {
         put(&mut data, at, &68u32.to_le_bytes());
     }
@@ -1312,6 +1320,7 @@ fn runs_rundll32() -> Vec<u8> {
     let runs = [
         (0, 0x100, 0x0F | SW_SHOWMINNOACTIVE << 8),
         (0x60, 0x150, 0x0F | SW_SHOWDEFAULT << 8),
+        (0x300, 0x150, 0),
     ];
     program(imports, &data, |a, l| {
         a.xor(ebx, ebx)?;
@@ -1351,13 +1360,15 @@ fn runs_rundll32() -> Vec<u8> {
 /// and calls the entry point named after it with a hidden window of its
 /// own, the DLL's instance, the rest of the command line after the
 /// blanks that follow the name, and the show state the process was
-/// started with, SW_SHOWDEFAULT without one.
+/// started with, SW_SHOWDEFAULT without one. When the entry point
+/// returns, even without taking its arguments off the stack, RUNDLL32
+/// ends with exit code 0.
 #[test]
 fn rundll32_calls_a_dll_entry_point() {
     let dll = rundll_entry_dll();
     let files: &[(&str, &[u8])] = &[("RUN/RUNME.DLL", &dll)];
     let code = run("rundll32", None, files, runs_rundll32());
-    assert_eq!(code, 7, "the checks that failed: {:03b}", !code & 7);
+    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
 }
 
 /// X.DLL, whose Which returns `which`. Both copies prefer one base, and
