@@ -281,8 +281,111 @@ fn depth_fill(cpu: &mut Cpu, id: u32, d: &Surface, rects: &[Rect], op: &Op) -> b
     super::d3d::hal::card_fill(cpu, d, id, &rects, op.fill as u16)
 }
 
-/// Do the blit `op` on the surface `dst_id`.
+/// How long a blit took on a period PC: the Pentium II 350 with a
+/// Voodoo3 under Windows 95, in 86Box, that GDI's blit times come from
+/// (`gdi32::draw::take_blit_time`). A probe counted Blt and BltFast
+/// calls with DDBLT_WAIT for a second each, in DirectDraw's exclusive
+/// 640x480 mode at 8 and 16 bits a pixel, by where the surfaces were:
+///
+/// - From system memory to system memory, the HEL's copy: 1x1 88,500 a
+///   second, 640x480 2,121 at 8 bits and 1,094 at 16, and color fills
+///   as many: about 11.3 us a call and 1.5 ns a byte. Through a source
+///   key 640x480 1,462 and 947: 2.2 and 1.7 ns a byte, 2.2 taken.
+/// - From system memory to video memory, the primary or not: 640x480
+///   122 to 136 a second at 8 bits and 84 to 86 at 16, 320x240 326 to
+///   559 and 336 to 337: 19 ns a byte at 16 bits, 22 to 27 at 8,
+///   through a source key or not, 20 taken. That is the bus, as GDI's
+///   18 ns a byte to the screen.
+/// - From the primary to system memory: 640x480 17 a second at 8 bits
+///   and 9 at 16, 64x64 1,186 and 599: about 185 ns a byte, read
+///   across the bus.
+///
+/// Every call that wrote video memory took about 100 us more (1x1
+/// 9,900 a second), and 86Box's times for the card's own work don't
+/// hold together: a fill of the primary ran 26,500 a second at 640x480
+/// and 300 at 1x1, BltFast from video memory 19,000 and 258 to 443,
+/// while Blt of the same copy followed its size (640x480 283 and 299,
+/// 1x1 9,866 and 9,929). That is how long 86Box's Voodoo3 reports its
+/// 2D engine busy, not the card's speed, whose blitter fills and copies
+/// hundreds of megabytes a second. Those calls take the call's time
+/// only, until the card's own times are measured (#2806).
+const CALL_NS: u64 = 11_300;
+const MEMORY_BYTE_PS: u64 = 1_500;
+const KEYED_MEMORY_BYTE_PS: u64 = 2_200;
+const BUS_WRITE_BYTE_PS: u64 = 20_000;
+const BUS_READ_BYTE_PS: u64 = 185_000;
+
+/// Whether a surface's pixels are on a card, across the bus from the
+/// CPU.
+fn on_card(s: &Surface) -> bool {
+    s.memory == surface::MEM_VIDEO || s.memory == surface::MEM_CARD
+}
+
+/// The bytes of `pixels` pixels of the surface `s`; of a DXT surface,
+/// the share of its blocks they cover.
+fn bytes_of(s: &Surface, pixels: u64) -> u64 {
+    if s.compressed() {
+        let area = (s.width as u64 * s.height as u64).max(1);
+        pixels * s.size() as u64 / area
+    } else {
+        pixels * s.bytes_per_pixel() as u64
+    }
+}
+
+/// The period PC's time in ns for the blit `op` of `pixels` pixels onto
+/// `d` from `src`. The display card's blitter does a fill of its memory
+/// and a copy within it, and the 3dfx device's card fills with its
+/// fastfill, so those take the call's time only. The HEL's copies and
+/// fills in system memory take the memory's time for each byte written,
+/// and those that cross the bus the bus's: a write to a card at its
+/// write rate, a read from one at its read rate. The 3dfx device's card
+/// has no blitter: its copies, and its fills through a destination key,
+/// which the fastfill can't test, go through its linear frame buffer.
+/// A destination key there has its pixels read across the bus too.
+fn blit_ns(d: &Surface, src: Option<&Surface>, op: &Op, pixels: u64) -> u64 {
+    let card_keyed = d.memory == surface::MEM_CARD && op.dst_key.is_some();
+    let by_card = match src {
+        None => on_card(d) && !card_keyed,
+        Some(s) => d.memory == surface::MEM_VIDEO && s.memory == surface::MEM_VIDEO,
+    };
+    if by_card || pixels == 0 {
+        return CALL_NS;
+    }
+    let keyed = op.src_key.is_some() || op.dst_key.is_some();
+    let read = src.is_some_and(on_card) || card_keyed;
+    let byte_ps = match (read, on_card(d)) {
+        (false, false) if keyed => KEYED_MEMORY_BYTE_PS,
+        (false, false) => MEMORY_BYTE_PS,
+        (read, write) => {
+            u64::from(read) * BUS_READ_BYTE_PS + u64::from(write) * BUS_WRITE_BYTE_PS
+        }
+    };
+    CALL_NS + bytes_of(d, pixels) * byte_ps / 1000
+}
+
+/// Do the blit `op` on the surface `dst_id`, and let the emulated time
+/// pass that it took on a period PC (`blit_ns`), scaled to the emulated
+/// CPU's speed as GDI's blits are (`gdi32::draw::stall_period`). The
+/// built-in DirectDraw's blits run outside the emulated CPU, so without
+/// it they take no time at all: a program that blits a frame and peeks
+/// for messages in a loop with no wait, as Streets of SimCity's menus
+/// do, then runs as many blits as the host can do, and emulated time
+/// crawls (#834).
 fn run(cpu: &mut Cpu, dst_id: u32, op: &Op) -> Result<(), u32> {
+    let pixels = draw(cpu, dst_id, op)?;
+    let st = state(cpu);
+    let Some(d) = st.surface(dst_id) else {
+        return Ok(());
+    };
+    let src = op.src.and_then(|(id, _)| st.surface(id));
+    let ns = blit_ns(d, src, op, pixels);
+    crate::win32::gdi32::draw::stall_period(cpu, ns);
+    Ok(())
+}
+
+/// Draw the blit `op` on the surface `dst_id`: the pixels it drew, 0
+/// where it drew none.
+fn draw(cpu: &mut Cpu, dst_id: u32, op: &Op) -> Result<u64, u32> {
     let Some(d) = state(cpu).surface(dst_id).cloned() else {
         return Err(DDERR_INVALIDOBJECT);
     };
@@ -294,10 +397,11 @@ fn run(cpu: &mut Cpu, dst_id: u32, op: &Op) -> Result<(), u32> {
     };
     let rects: Vec<Rect> = rects.into_iter().filter(|r| !r.is_empty()).collect();
     if rects.is_empty() {
-        return Ok(());
+        return Ok(0);
     }
+    let pixels = rects.iter().map(Rect::pixels).sum();
     match op.dxt {
-        Some(Plan::Nothing) => return Ok(()),
+        Some(Plan::Nothing) => return Ok(0),
         Some(plan @ (Plan::Copy | Plan::Compress)) => {
             let (src_id, sr) = op.src.ok_or(DDERR_INVALIDPARAMS)?;
             let s = state(cpu).surface(src_id).cloned();
@@ -320,7 +424,7 @@ fn run(cpu: &mut Cpu, dst_id: u32, op: &Op) -> Result<(), u32> {
                 dxt_blt::compress(cpu, &s, &sr, &d, &op.dst, &rects, mirror)?;
             }
             surface::changed(cpu, dst_id);
-            return Ok(());
+            return Ok(pixels);
         }
         _ => {}
     }
@@ -328,11 +432,11 @@ fn run(cpu: &mut Cpu, dst_id: u32, op: &Op) -> Result<(), u32> {
     if d.memory == surface::MEM_CARD && op.src.is_none() && op.dst_key.is_none() {
         super::voodoo::fill(cpu, &d, &rects, op.fill);
         surface::changed(cpu, dst_id);
-        return Ok(());
+        return Ok(pixels);
     }
     if depth_fill(cpu, dst_id, &d, &rects, op) {
         surface::changed(cpu, dst_id);
-        return Ok(());
+        return Ok(pixels);
     }
     // A ToadForce fills and copies in its own memory. The other adapters
     // don't come here, which would copy the source's description for
@@ -353,7 +457,7 @@ fn run(cpu: &mut Cpu, dst_id: u32, op: &Op) -> Result<(), u32> {
         };
         if done {
             surface::changed(cpu, dst_id);
-            return Ok(());
+            return Ok(pixels);
         }
     }
     let gpu = super::gpu_blt::Blit {
@@ -373,7 +477,7 @@ fn run(cpu: &mut Cpu, dst_id: u32, op: &Op) -> Result<(), u32> {
         let bytes = d.bytes_per_pixel();
         crate::win32::screen::drew_rects(cpu, d.bits, d.pitch, bytes, &rects);
         surface::changed(cpu, dst_id);
-        return Ok(());
+        return Ok(pixels);
     }
     let (dw, dh) = (op.dst.width() as i64, op.dst.height() as i64);
     let decode = op.dxt == Some(Plan::Decode);
@@ -549,7 +653,7 @@ fn run(cpu: &mut Cpu, dst_id: u32, op: &Op) -> Result<(), u32> {
         store(cpu, &d, r, &out);
     }
     surface::changed(cpu, dst_id);
-    Ok(())
+    Ok(pixels)
 }
 
 /// The surface `this` is, if a blit can draw on it or read it.
@@ -1156,5 +1260,115 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The emulated nanoseconds the blit `op` onto `dst` takes at
+    /// `cycles`.
+    fn blit_time(cpu: &mut Cpu, cycles: u64, dst: u32, op: &Op) -> u64 {
+        cpu.bus.clock.set_cycles_per_ms(cycles as u32);
+        let start = cpu.bus.clock.now_ns();
+        assert_eq!(run(cpu, dst, op), Ok(()));
+        cpu.bus.clock.now_ns() - start
+    }
+
+    /// Blits in system memory take the time the period PC's HEL took for
+    /// them: the call's 11.3 us and 1.5 ns a byte written, 2.2 through a
+    /// key, a copy or a fill. One that a clipper hides all of takes the
+    /// call's time, and on a CPU four times as fast a blit takes a
+    /// quarter of the time, as GDI's do.
+    #[test]
+    fn blits_in_system_memory_take_the_period_pcs_time() {
+        use crate::win32::gdi32::draw::PERIOD_CYCLES;
+        const SRC: u32 = 0x1_0000;
+        const DST: u32 = 0x3_0000;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let src = add(&mut cpu, surface(surface::MEM_SYSTEM, SRC, 64, 48));
+        let dst = add(&mut cpu, surface(surface::MEM_SYSTEM, DST, 64, 48));
+        let whole = Rect::new(0, 0, 64, 48);
+        let copy = Op {
+            dst: whole,
+            src: Some((src, whole)),
+            ..Default::default()
+        };
+        let keyed = Op {
+            dst: whole,
+            src: Some((src, whole)),
+            src_key: Some((KEY, KEY)),
+            ..Default::default()
+        };
+        let fill = Op {
+            dst: whole,
+            fill: 0x1234,
+            ..Default::default()
+        };
+        let hidden = Op {
+            dst: whole,
+            src: Some((src, whole)),
+            clip: Some(Region::from_rect(Rect::new(100, 100, 200, 200))),
+            ..Default::default()
+        };
+        let bytes = 64 * 48 * 2;
+        let cases = [
+            (&copy, 11_300 + bytes * 1_500 / 1000),
+            (&keyed, 11_300 + bytes * 2_200 / 1000),
+            (&fill, 11_300 + bytes * 1_500 / 1000),
+            (&hidden, 11_300),
+        ];
+        for (n, (op, want)) in cases.into_iter().enumerate() {
+            let ns = blit_time(&mut cpu, PERIOD_CYCLES, dst, op);
+            assert!(ns.abs_diff(want) < 20, "case {n}: {ns} ns, {want} wanted");
+            let ns = blit_time(&mut cpu, 4 * PERIOD_CYCLES, dst, op);
+            let want = want / 4;
+            assert!(ns.abs_diff(want) < 20, "case {n}, 4x: {ns} ns, {want} wanted");
+        }
+    }
+
+    /// A blit that crosses the bus takes its time for each byte: 20 ns a
+    /// byte written to a card's memory, 185 read from it, both through
+    /// the 3dfx device's linear frame buffer. The display card's blitter
+    /// fills and copies within its memory, and the 3dfx device's
+    /// fastfill fills its, in the call's time.
+    #[test]
+    fn blits_across_the_bus_take_its_time_and_the_cards_own_the_calls() {
+        let sys = surface(surface::MEM_SYSTEM, 0, 640, 480);
+        let vid = surface(surface::MEM_VIDEO, 0, 640, 480);
+        let card = surface(surface::MEM_CARD, 0, 640, 480);
+        let copy = Op::default();
+        let keyed = Op {
+            src_key: Some((KEY, KEY)),
+            ..Default::default()
+        };
+        let dst_keyed = Op {
+            dst_key: Some((KEY, KEY)),
+            ..Default::default()
+        };
+        let pixels = 640 * 480;
+        let bytes = pixels * 2;
+        let cases = [
+            (&vid, Some(&sys), &copy, 11_300 + bytes * 20),
+            (&vid, Some(&sys), &keyed, 11_300 + bytes * 20),
+            (&card, Some(&sys), &copy, 11_300 + bytes * 20),
+            (&sys, Some(&vid), &copy, 11_300 + bytes * 185),
+            (&card, Some(&card), &copy, 11_300 + bytes * 205),
+            (&card, Some(&vid), &copy, 11_300 + bytes * 205),
+            (&sys, Some(&sys), &copy, 11_300 + bytes * 3 / 2),
+            (&vid, Some(&vid), &copy, 11_300),
+            (&vid, Some(&vid), &keyed, 11_300),
+            (&vid, None, &copy, 11_300),
+            (&card, None, &copy, 11_300),
+            (&sys, None, &copy, 11_300 + bytes * 3 / 2),
+            // The fastfill can't test a destination key: the fill reads
+            // and writes the 3dfx card's buffer across the bus, and so
+            // does a copy onto it through one.
+            (&card, None, &dst_keyed, 11_300 + bytes * 205),
+            (&card, Some(&sys), &dst_keyed, 11_300 + bytes * 205),
+            (&vid, None, &dst_keyed, 11_300),
+            (&vid, Some(&sys), &dst_keyed, 11_300 + bytes * 20),
+        ];
+        for (n, (d, s, op, want)) in cases.into_iter().enumerate() {
+            assert_eq!(blit_ns(d, s, op, pixels), want, "case {n}");
+        }
+        // Nothing drawn: the call's time.
+        assert_eq!(blit_ns(&vid, Some(&sys), &copy, 0), 11_300);
     }
 }

@@ -2,7 +2,7 @@
 //! and fills of them, done by the OpenGL renderer in its copy of the
 //! card's memory (`voodoo::gpu`) while it draws the card's picture. What
 //! it can't do (a source in system memory, a texture as the destination,
-//! the add-on cards) stays in `blt::run`, which does the same pixel by
+//! the add-on cards) stays in `blt::draw`, which does the same pixel by
 //! pixel.
 
 use super::state;
@@ -11,7 +11,7 @@ use crate::cpu::Cpu;
 use crate::voodoo::mirror::{self, BlitSource, Convert, Key, Plane};
 use crate::win32::gdi32::Rect;
 
-/// A blit, as `blt::run` has it.
+/// A blit, as `blt::draw` has it.
 pub(super) struct Blit<'a> {
     pub dst_id: u32,
     pub dst: &'a Surface,
