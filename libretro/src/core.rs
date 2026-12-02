@@ -316,6 +316,7 @@ impl Core {
         if fs::is_file(&m.base.file) {
             notes.push(("Config file: ".to_string(), rust_dos::mount::display_host_path(&m.base.file)));
         }
+        notes.extend(rust_dos::boot::drive_c_note(&m.cpu.bus.disk));
         // A reboot runs the commands again, the game a profile starts not.
         let mut commands = vec![
             StartupItem::Lines(m.base.config().autoexec.clone()),

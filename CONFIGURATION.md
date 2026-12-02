@@ -2995,8 +2995,14 @@ image](#booting-a-disk-image)).
 * PATH is a directory, or a disk or CD image (see [Mounting drives](#mounting-drives)).
 * Relative paths are relative to the configuration file, and `~` is your
   home directory. Quote paths that contain spaces.
-* `-d/--dir` overrides C:. Without either, C: is the current working
-  directory.
+* `-d/--dir` overrides C:, with a folder or a disk image. Without
+  either, C: is the current working directory. A C: from either that is
+  neither a folder nor a file stops Rust-DOS before its window opens,
+  and nothing is created. The error shows the path as Rust-DOS got it,
+  between quotes, and which of its folders are there; started from
+  Explorer or a shortcut, with no console, Rust-DOS shows it in a
+  message box. The box above the first DOS prompt names the folder or
+  image that C: is.
 
 ### `[autoexec]`
 
@@ -4962,7 +4968,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 
 | Option | What it does |
 |---|---|
-| `-d, --dir DIR` | Make the host directory `DIR` drive C: (default: the configuration's C:, or the current directory) |
+| `-d, --dir DIR` | Make the host directory or disk image `DIR` drive C: (default: the configuration's C:, or the current directory); one that isn't there is an error |
 | `-c, --config FILE` | Use this configuration file (see [Configuration file](#configuration-file)) |
 | `--no-config` | Read and create no configuration file |
 | `--log FILE` | Write the [log](REFERENCE.md#log-file) to `FILE` instead of `rust-dos.log` in the configuration directory; stop if it cannot be created |

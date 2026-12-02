@@ -39,6 +39,16 @@ impl Bus {
         }
     }
 
+    /// Log the warnings of the searches since about host folders they
+    /// couldn't list (`DiskController::take_listing_notes`), each the
+    /// first few times: a program may repeat a failing search many times
+    /// a second.
+    pub fn log_listing_notes(&mut self) {
+        for note in self.disk.take_listing_notes() {
+            self.log_limited(&note, || note.clone());
+        }
+    }
+
     /// Mount a disk or CD image held in memory as a DOS drive, replacing
     /// what is there. See `DiskController::mount_memory_image`.
     pub fn mount_memory_image(

@@ -2245,11 +2245,9 @@ fn dispatch(cpu: &mut Cpu, ah: u8) {
             // It will handle splitting path and pattern.
             let search_pattern = raw_pattern;
 
-            match cpu
-                .bus
-                .disk
-                .find_entry_from(&search_pattern, index, search_attr)
-            {
+            let found = cpu.bus.disk.find_entry_from(&search_pattern, index, search_attr);
+            cpu.bus.log_listing_notes();
+            match found {
                 Ok((entry, next)) => {
                     // Drive the search runs on (1 = A:)
                     let search_drive = parse_drive_prefix(&search_pattern)

@@ -6,6 +6,9 @@ use std::ffi::{OsStr, OsString};
 use std::time::Duration;
 use web_time::Instant;
 
+/// A host folder's entries: each long name with its DOS name.
+type Entries = Rc<[(String, String)]>;
+
 /// The entries of host folders as last read, with their DOS names. Each
 /// component of a DOS path is looked up among the entries of its folder,
 /// so without this every open, attribute call and FindNext reads and sorts
@@ -409,12 +412,23 @@ impl HostDirCache {
     /// what was kept lacked a name the guest looked for. The folder's time
     /// is taken again first: a folder changed within `RECENT` is kept for
     /// `TRUST` from now. The missing names noted stay noted if the entries
-    /// came out the same.
-    pub(super) fn reread(&self, dir: &Path, read: impl Fn() -> Vec<(String, String)>) -> Rc<[(String, String)]> {
+    /// came out the same. A folder that can't be read is no longer kept,
+    /// and the read's error is returned.
+    pub(super) fn reread(
+        &self,
+        dir: &Path,
+        read: impl Fn() -> std::io::Result<Vec<(String, String)>>,
+    ) -> std::io::Result<Entries> {
         let settled = Self::settled(dir);
         #[cfg(test)]
         self.reads.set(self.reads.get() + 1);
-        let entries: Rc<[(String, String)]> = read().into();
+        let entries: Rc<[(String, String)]> = match read() {
+            Ok(entries) => entries.into(),
+            Err(e) => {
+                self.dirs.borrow_mut().remove(dir);
+                return Err(e);
+            }
+        };
         let mut dirs = self.dirs.borrow_mut();
         if settled == Settled::Unknown {
             dirs.remove(dir);
@@ -428,7 +442,7 @@ impl HostDirCache {
             kept.read = now;
             kept.entries = entries.clone();
         }
-        entries
+        Ok(entries)
     }
 
     /// Whether the name `upper` (uppercased) was looked up in the kept
@@ -466,8 +480,13 @@ impl HostDirCache {
     }
 
     /// The entries of `dir`, kept or from `read`, and whether they are the
-    /// kept ones.
-    pub(super) fn entries(&self, dir: &Path, read: impl Fn() -> Vec<(String, String)>) -> (Rc<[(String, String)]>, bool) {
+    /// kept ones. A folder that can't be read isn't kept, and the read's
+    /// error is returned.
+    pub(super) fn entries(
+        &self,
+        dir: &Path,
+        read: impl Fn() -> std::io::Result<Vec<(String, String)>>,
+    ) -> std::io::Result<(Entries, bool)> {
         let changes = self.changes.get();
         let trusted = self
             .dirs
@@ -476,14 +495,14 @@ impl HostDirCache {
             .filter(|k| k.changes == changes && self.since(k.checked) < Self::TRUST)
             .map(|k| k.entries.clone());
         if let Some(entries) = trusted {
-            return (entries, true);
+            return Ok((entries, true));
         }
         let settled = Self::settled(dir);
         if settled == Settled::Unknown {
             self.dirs.borrow_mut().remove(dir);
             #[cfg(test)]
             self.reads.set(self.reads.get() + 1);
-            return (read().into(), false);
+            return Ok((read()?.into(), false));
         }
         // A recent folder's time doesn't tell whether it changed since.
         let modified = settled.time();
@@ -493,14 +512,20 @@ impl HostDirCache {
             .filter(|k| modified.is_some() && k.modified == modified && k.changes == changes)
         {
             kept.checked = self.now();
-            return (kept.entries.clone(), true);
+            return Ok((kept.entries.clone(), true));
         }
         drop(dirs);
         // Read after the time was taken, so that a change made in between
         // shows as a newer time on the next call.
         #[cfg(test)]
         self.reads.set(self.reads.get() + 1);
-        let entries: Rc<[(String, String)]> = read().into();
+        let entries: Rc<[(String, String)]> = match read() {
+            Ok(entries) => entries.into(),
+            Err(e) => {
+                self.dirs.borrow_mut().remove(dir);
+                return Err(e);
+            }
+        };
         let mut dirs = self.dirs.borrow_mut();
         if dirs.len() >= Self::MAX_DIRS
             && !dirs.contains_key(dir)
@@ -518,7 +543,7 @@ impl HostDirCache {
             missing: VecDeque::new(),
         };
         dirs.insert(dir.to_path_buf(), kept);
-        (entries, false)
+        Ok((entries, false))
     }
 
     /// Moves the test clock on by `TRUST`: the next look at each folder

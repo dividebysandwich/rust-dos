@@ -74,7 +74,8 @@ pub(crate) struct Args {
     #[arg(long)]
     pub(crate) vr_probe: bool,
 
-    /// Root directory for Drive C: [default: the config file's C:, or "."]
+    /// The folder or disk image that is drive C:; one that isn't there is
+    /// an error [default: the config file's C:, or "."]
     #[arg(short, long)]
     pub(crate) dir: Option<String>,
 

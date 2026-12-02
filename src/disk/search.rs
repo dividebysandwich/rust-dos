@@ -437,7 +437,7 @@ impl DiskController {
     /// builds which kept the padding made, rather than make a second
     /// entry beside it that hides it from opens.
     pub(super) fn find_existing_child(&self, parent: &Path, name: &str) -> Option<std::ffi::OsString> {
-        if let (_, Some((host, _))) = self.find_host_entry(parent, name) {
+        if let Ok((_, Some((host, _)))) = self.find_host_entry(parent, name) {
             return Some(host.into());
         }
         let upper = name.to_uppercase();
@@ -896,31 +896,52 @@ impl DiskController {
         // one name looks it up as a path does: the folder is read again
         // when nothing kept has it, unless a recent read hadn't it either.
         let keep = |long: &str, dos: &str| wanted.is_none_or(|w| (w.keep)(long, dos));
-        let entries = if let Some(name) = wanted.and_then(|w| w.name) {
+        let listed = if let Some(name) = wanted.and_then(|w| w.name) {
             let find = |entries: &[(String, String)]| {
                 entries.iter().any(|(l, d)| keep(l, d)).then_some(())
             };
-            self.find_host_where(&host_dir, name, find).0
+            self.find_host_where(&host_dir, name, find).map(|(entries, _)| entries)
         } else if pattern.contains(['*', '?']) {
-            let (entries, kept) = self.host_entries(&host_dir);
-            if kept {
-                self.host_dirs.reread(&host_dir, || self.read_host_entries(&host_dir))
-            } else {
-                entries
+            match self.host_entries(&host_dir) {
+                Ok((_, true)) => {
+                    self.host_dirs.reread(&host_dir, || self.read_host_entries(&host_dir))
+                }
+                listed => listed.map(|(entries, _)| entries),
             }
         } else {
             let (name, ext) = Self::pattern_fields(pattern);
             let name = if ext.is_empty() { name } else { format!("{}.{}", name, ext) };
-            self.find_host_entry(&host_dir, &name).0
+            self.find_host_entry(&host_dir, &name).map(|(entries, _)| entries)
         };
+        // A folder the host can't list fails the call instead of listing
+        // as empty: path not found (03h) for a folder gone since, access
+        // denied (05h) where the host refuses it.
+        let entries = listed.map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => 0x03,
+            _ => 0x05,
+        })?;
         for (original_name, final_name) in entries.iter() {
             // The name decides first: a stat per entry is what a listing
             // costs, and a search for one name needs only its own.
             if !Self::matches_pattern(final_name, pattern) || !keep(original_name, final_name) {
                 continue;
             }
-            let Ok(metadata) = hostfs::metadata(host_dir.join(original_name)) else {
-                continue;
+            // An entry the host won't stat (gone since the folder was
+            // read, or its access denied) isn't listed.
+            let metadata = match hostfs::metadata(host_dir.join(original_name)) {
+                Ok(metadata) => metadata,
+                Err(e) => {
+                    if e.kind() != std::io::ErrorKind::NotFound {
+                        self.note_listing(format!(
+                            "[DISK] Warning: {} in the host folder {} can't be read, \
+                             and isn't listed: {}",
+                            original_name,
+                            host_dir.display(),
+                            e
+                        ));
+                    }
+                    continue;
+                }
             };
 
             let is_dir = metadata.is_dir;
