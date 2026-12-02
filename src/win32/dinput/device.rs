@@ -1325,22 +1325,33 @@ pub fn action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Poll: the devices are read; DI_NOEFFECT for those that don't need
-/// polling, the keyboard and the mouse.
+/// polling, the keyboard and the mouse. A call that succeeded changed
+/// nothing but what reading the devices changes, which `poll::quietly`
+/// compares, and an idle proof goes through it, as through
+/// GetDeviceState: a program that polls its joystick before each read
+/// of its state does it in every pass of its loops (#2712).
 pub fn poll_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let r = (|| {
-        let id = ready(cpu, args[0])?;
-        poll::refresh(cpu);
-        let d = dev(cpu, id);
-        if !d.acquired {
-            return Err(not_acquired(d));
-        }
-        Ok(if d.kind >= JOYSTICK {
-            DI_OK
-        } else {
-            DI_NOEFFECT
-        })
-    })();
+    let r = poll::quietly(cpu, |cpu| {
+        let r = poll_one(cpu, args[0]);
+        let kept = r.is_ok();
+        (r, kept)
+    });
     result(r)
+}
+
+/// Poll's work.
+fn poll_one(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
+    let id = ready(cpu, this)?;
+    poll::refresh(cpu);
+    let d = dev(cpu, id);
+    if !d.acquired {
+        return Err(not_acquired(d));
+    }
+    Ok(if d.kind >= JOYSTICK {
+        DI_OK
+    } else {
+        DI_NOEFFECT
+    })
 }
 
 /// SendDeviceData(size, data, count, flags): the devices have nothing

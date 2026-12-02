@@ -883,7 +883,7 @@ pub fn is_dc_current_palette(cpu: &mut Cpu, hdc: u32) -> bool {
 pub fn select_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hdc, handle, force_background) = (args[0], args[1], args[2] & 0xFFFF != 0);
     let own = palette_device(cpu) && handle != gdi(cpu).stock(DEFAULT_PALETTE);
-    if own && let Some(hwnd) = gdi(cpu).dc(hdc).map(|d| d.hwnd) {
+    if own && let Some(hwnd) = gdi(cpu).dc(hdc).map(|d| d.window()) {
         crate::win32::user32::palette::selected(cpu, hwnd);
     }
     let foreground = own && !force_background && in_foreground_window(cpu, hdc);
@@ -893,7 +893,7 @@ pub fn select_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Whether the DC `hdc` belongs to the foreground window or one of its
 /// children.
 fn in_foreground_window(cpu: &mut Cpu, hdc: u32) -> bool {
-    let hwnd = gdi(cpu).dc(hdc).map_or(0, |d| d.hwnd);
+    let hwnd = gdi(cpu).dc(hdc).map_or(0, |d| d.window());
     let user = &cpu.bus.win32.user;
     let foreground = user.foreground_window();
     hwnd != 0 && foreground != 0 && (foreground == hwnd || user.is_descendant(foreground, hwnd))
@@ -1225,7 +1225,7 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
 /// leaves the system palette as it is.
 pub fn realize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hdc = args[0];
-    let Some(hwnd) = gdi(cpu).dc(hdc).map(|d| d.hwnd) else {
+    let Some(hwnd) = gdi(cpu).dc(hdc).map(|d| d.window()) else {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0xFFFF_FFFF);
     };
@@ -1244,7 +1244,7 @@ pub fn realize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// call of the program's (as MCIAVI's drawing runs in a thread of its
 /// own): the top-level windows get WM_PALETTECHANGED in their queues.
 pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
-    let Some(hwnd) = gdi(cpu).dc(hdc).map(|d| d.hwnd) else {
+    let Some(hwnd) = gdi(cpu).dc(hdc).map(|d| d.window()) else {
         return;
     };
     if !palette_device(cpu) {
