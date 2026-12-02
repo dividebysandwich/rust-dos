@@ -145,6 +145,34 @@ class Rules(unittest.TestCase):
             self.assertEqual([x[0] == "main" for x in mine], [True, False] * 3)
         self.assertEqual([j["pair"][0] for j in jobs], list("rcrccrcrrcrc"))
 
+    def test_a_first_pair_is_one_real_pair_with_the_branch_first_in_either_mode(self):
+        for mode in ("check", "series"):
+            s = scene(mode=mode)
+            self.assertEqual(t.next_job("run", "a", s, [], None, True),
+                             {"scene": "a", "sides": ["branch", "main"], "pair": "real"})
+            # A pair that a check would run on from ends it too.
+            slow = pair({"cpu": 2.0}, {"cpu": 2.5}, swap=True)
+            self.assertIsNone(t.next_job("run", "a", s, [slow], None, True))
+            self.assertIsNotNone(t.next_job("run", "a", scene(), [slow], None))
+
+    def test_a_first_pairs_verdict_is_its_figure(self):
+        for mode in ("check", "series"):
+            s = scene(mode=mode)
+            ahead = t.verdict(s, [pair({"cpu": 2.0}, {"cpu": 1.9}, swap=True)], 0.5, [], True)
+            self.assertEqual(ahead["verdict"], "the branch is ahead in the first pair: +5.00%")
+            self.assertAlmostEqual(ahead["first pair (%)"], 5.0)
+            self.assertIs(ahead["first_pair"], True)
+            for other in (2.0, 2.1):  # 0 isn't ahead
+                v = t.verdict(s, [pair({"cpu": 2.0}, {"cpu": other})], 0.5, [], True)
+                self.assertTrue(v["verdict"].startswith("the branch isn't ahead"), v["verdict"])
+        self.assertIs(t.verdict(scene(), [pair({}, {})], 0.5, [])["first_pair"], False)
+        s = scene(measure="speed", frame_limit={"what": "60", "below": "it runs at 40"})
+        self.assertIn("full speed",
+                      t.verdict(s, [pair({"speed": 0.995}, {})], 0.5, [], True)["verdict"])
+        differs = [pair({"icount": 1000.0}, {"icount": 1010.1})]
+        self.assertIn("work differs", t.verdict(s, differs, 0.5, [], True)["verdict"])
+        self.assertNotIn("first pair (%)", t.verdict(s, differs, 0.5, [], True))
+
     def test_trial_and_prepare_have_one_job(self):
         self.assertEqual(t.next_job("trial", "a", scene(), [], None)["sides"], ["main", "branch"])
         self.assertEqual(t.next_job("prepare", "a", scene(), [], "branch")["sides"], ["branch"])
@@ -800,6 +828,53 @@ class Runs(unittest.TestCase):
                          (self.folder + "/live", 0.5))
         with self.assertRaises(t.Stop):
             self.session(self.good)  # the session exists
+
+    def test_a_first_pair_then_a_check_on_the_same_pinned_scene(self):
+        pins = self.read(self.home + "/pins.json")
+        loads = iter([0.7, 0.1])  # the first try is over 0.5 cores
+
+        def hold(folder, index, kind, j, limit_s):
+            self.good(folder, index, kind, j, limit_s, next(loads))
+
+        printed = self.session(hold, "first", first_pair=True)
+        results = t.read_json(self.folder + "/out/first/results.json")
+        self.assertIs(results["complete"], True)
+        self.assertEqual([(j["sides"], j["counted"]) for j in results["jobs"]],
+                         [(["branch", "main"], False), (["branch", "main"], True)])
+        v = results["verdicts"]["a"]
+        self.assertEqual((v["verdict"], v["first pair (%)"], v["first_pair"]),
+                         ("the branch isn't ahead in the first pair: +0.00%", 0.0, True))
+        self.assertIn("a: the branch isn't ahead in the first pair", printed)
+        self.assertIn("A first pair is one pair, the branch first", printed)
+        self.assertNotIn("looks at its pairs", printed)
+        self.assertIs(t.read_json(self.folder + "/out/first/session.json")["first_pair"], True)
+        # The scene and its pins are as they were, and its check runs.
+        self.assertEqual(self.read(self.home + "/pins.json"), pins)
+        t.check_pins("a")
+        printed = self.session(self.good, "check")
+        v = t.read_json(self.folder + "/out/check/results.json")["verdicts"]["a"]
+        self.assertEqual((v["verdict"], v["first_pair"]),
+                         ("not over 2% slower in one pair (indicative)", False))
+        self.assertIn("looks at its pairs", printed)
+        with self.assertRaisesRegex(t.Stop, "only a run"):
+            self.session(self.good, "trial", "trial", first_pair=True)
+
+    def test_the_command_line(self):
+        work = ["--work", self.folder]
+        with mock.patch.object(t, "session") as session:
+            t.main(work + ["run", "--first-pair", "--settle", "0", "x", "a"])
+            self.assertIs(session.call_args.kwargs["first_pair"], True)
+            t.main(work + ["run", "x", "a"])
+            self.assertIs(session.call_args.kwargs["first_pair"], False)
+        pins = self.read(self.home + "/pins.json")
+        with self.assertRaisesRegex(t.Stop, "a is pinned already"):
+            t.main(work + ["pin", "a"])
+        self.assertEqual(self.read(self.home + "/pins.json"), pins)
+        os.remove(self.home + "/pins.json")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            t.main(work + ["pin", "a"])
+        self.assertIn("pinned: ", out.getvalue())
+        self.assertEqual(self.read(self.home + "/pins.json"), pins)
 
     def test_no_process_stops_it_by_its_name(self):
         """Servicing, builds and other emulators are judged by the processor

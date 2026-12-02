@@ -102,3 +102,55 @@ jobs:
             echo
             python3 .github/scripts/bench_summary.py
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Instruction counts of benches/icount.rs under Valgrind, on the base
+  # commit and on the PR (tools/icount.py). They repeat exactly, so every
+  # change in the summary is the PR's own (docs/benchmarks.md). No SDL3:
+  # the benchmarks build without the default features.
+  icount:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (contains(github.event.pull_request.labels.*.name, 'performance') &&
+       (github.event.action != 'labeled' || github.event.label.name == 'performance'))
+    concurrency:
+      group: icount-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    timeout-minutes: 90
+    steps:
+      # On a PR, the merge of the PR into its base: HEAD^1 is the base.
+      # By hand, all of history, for the merge base with main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          persist-credentials: false
+
+      - name: Install Valgrind
+        uses: $/.github/actions/apt-install
+        with:
+          packages: valgrind
+          update: false
+
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+
+      # Each tree gets a target directory of its own in the work folder.
+      # They aren't cached: the job runs on demand only.
+      - name: Count instructions
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: |
+          python3 tools/icount.py ${BASE:+--base "$BASE"} \
+            --work "$RUNNER_TEMP/icount" --markdown "$RUNNER_TEMP/icount.md"
+
+      - name: Write the summary
+        if: always()
+        run: |
+          {
+            echo "## Instruction counts"
+            echo
+            echo "Host instructions (Callgrind's Ir) in each benchmark of benches/icount.rs, on the base and on this commit. The counts repeat exactly, so every change is the code's own (docs/benchmarks.md)."
+            echo
+            cat "$RUNNER_TEMP/icount.md" 2>/dev/null || echo "No counts: see the log of the step above."
+          } >> "$GITHUB_STEP_SUMMARY"

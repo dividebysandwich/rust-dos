@@ -289,6 +289,12 @@ tungstenite = "0.29"
 # features: no plots, no rayon.
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 
+# The instruction-count benchmarks (benches/icount.rs), which run under
+# Valgrind, on Linux only. The gungraun-runner program they start must be
+# the version Cargo.lock has (tools/icount.py installs it).
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gungraun = "0.20"
+
 # One benchmark file per subsystem, sharing benches/common. Criterion runs
 # them, in place of the built-in harness.
 [[bench]]
@@ -318,6 +324,15 @@ harness = false
 [[bench]]
 name = "cpu"
 harness = false
+
+# Instruction counts, under Valgrind and gungraun-runner (docs/benchmarks.md).
+# Only by name (`--bench icount`): `bench = false` keeps it out of a plain
+# `cargo bench`, `cargo test --benches` and `--all-targets`, which run
+# without them.
+[[bench]]
+name = "icount"
+harness = false
+bench = false
 
 # The tests in tests/, one program for each folder. Every file of a folder
 # is a module of its main.rs, so a group links the library once, where

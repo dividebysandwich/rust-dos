@@ -120,6 +120,7 @@ $T prepare x-branch-1 NAME branch
 rust-dos-lock shared --name x-pin -- $T pin NAME
 $T trial x-trial-1 NAME
 $T run x-run-1 NAME [NAME...]
+$T run --first-pair x-first-1 NAME [NAME...]
 ```
 
 1. `prepare` plays the plan from power-on with `--deterministic` and
@@ -130,14 +131,18 @@ $T run x-run-1 NAME [NAME...]
    the scene, the states and both programs, with the sizes and times of
    `files`. Every later step stops when one of them has changed. It is
    the only step to wrap in the lock yourself. Don't wrap the others:
-   each takes its own holds, and a wrapped one stops.
+   each takes its own holds, and a wrapped one stops. A scene is pinned
+   once: `pin` stops when it has `pins.json` already. A new build of
+   either side, or a changed file of the scene, is timed on a new scene:
+   a folder of its own, prepared and pinned. The old one is kept.
 3. `trial` loads both states and runs each build for 2 s of emulated
    time and a 3 s window, in one shared hold, with the checks of a timed
    run but the other processes' limit, and no figures. Look at both
    `end.png`.
 4. `run` times the scenes, one exclusive hold for each pair. A `check`
    takes 1, 4, 6 or 8 counted pairs, and a `series` 12. It prints the
-   verdicts and their limits at the end.
+   verdicts and their limits at the end. `run --first-pair` times one
+   counted pair of each scene instead, whatever its `mode` (below).
 
 A session's folder in `out/` has `session.json`, `results.json`
 (`"complete": true` once every check passed), each hold's
@@ -146,6 +151,30 @@ A session's folder in `out/` has `session.json`, `results.json`
 stopped has `stopped.txt`. A failed check ends the session. Nothing is
 moved after a failure, and no process is ended but the tool's own
 emulators.
+
+### A first pair
+
+`run --first-pair` is the first session on the program a speed change
+is for ("The program a speed change is for comes first" in
+[comparing-builds.md](comparing-builds.md)). It runs one pair of each
+scene, the branch first, and stops. Later runs in a session tend to read
+slower, so this order makes the drift count for the branch: a branch
+that isn't ahead even so has lost its gain, while a pair that the drift
+put ahead goes on to the series, whose order and control pairs catch it.
+A pair over the other processes' limit is run again, as in any session.
+
+Its verdict is only the pair's figure and whether it shows the branch
+ahead, which is a figure above 0: "the branch is ahead in the first
+pair: +3.10%" or "the branch isn't ahead in the first pair: -0.40%".
+`results.json` has the figure under `"first pair (%)"`, and both the
+verdict and `session.json` have `"first_pair": true`. "Can't tell: a
+run was at full speed" and "can't tell: the work differs" replace the
+figure's verdict, and a `flag` says that the measure that isn't judged
+is over 2 % worse, as in a check or a series.
+
+The option changes nothing of the scene, its states or its pins, so the
+scene, pinned once, takes `run --first-pair` and then a plain `run`, in
+two sessions.
 
 ## What a run checks
 
