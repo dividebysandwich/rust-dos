@@ -682,14 +682,22 @@ pub fn give_way_to_higher(cpu: &mut Cpu) -> bool {
     }
 }
 
-/// The first thread that is ready and of a priority higher than `mine`.
+/// The ready thread of the highest priority, if it is higher than `mine`,
+/// the first in the threads' order of those of that priority: Windows
+/// gives the processor to the highest one ready, so a thread of
+/// THREAD_PRIORITY_HIGHEST that ResumeThread makes ready doesn't wait
+/// behind one of THREAD_PRIORITY_ABOVE_NORMAL that comes before it.
 fn higher(win32: &Win32, mine: i32) -> Option<At> {
-    win32.processes.iter().enumerate().find_map(|(q, process)| {
-        let u = process.threads.iter().enumerate().position(|(u, th)| {
-            th.ready() && th.priority > mine && crate::win16::task::may_run(win32, q, u)
-        })?;
-        Some((q, u))
-    })
+    let mut best: Option<(i32, At)> = None;
+    for (q, process) in win32.processes.iter().enumerate() {
+        for (u, th) in process.threads.iter().enumerate() {
+            let floor = best.map_or(mine, |(priority, _)| priority);
+            if th.ready() && th.priority > floor && crate::win16::task::may_run(win32, q, u) {
+                best = Some((th.priority, (q, u)));
+            }
+        }
+    }
+    best.map(|(_, at)| at)
 }
 
 /// The thread `next` takes the processor from the running one `from`,

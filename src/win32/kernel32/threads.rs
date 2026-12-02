@@ -327,12 +327,13 @@ pub(super) fn suspend_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// ResumeThread(handle): its count before. Of a thread that ended,
-/// -1, as on Windows 9x. A thread it makes ready that is of a higher
-/// priority than the caller runs at once, and the call returns when the
-/// caller goes on (`thread::give_way_to_higher`): Enemy Nations resumes
-/// its sound streamer's worker, of the highest priority, and counts on it
-/// to have suspended itself again before it resumes it for the next
-/// block (#2783).
+/// -1, as on Windows 9x. When it makes a thread ready, the ready thread of
+/// the highest priority runs at once if that is higher than the caller's,
+/// and the call returns when the caller goes on
+/// (`thread::give_way_to_higher`): Enemy Nations resumes its sound
+/// streamer's worker, of the highest priority, and counts on it to have
+/// suspended itself again before it resumes it for the next block
+/// (#2783).
 pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = thread_of(cpu, args[0]) else {
         return Some(0xFFFF_FFFF);
