@@ -491,7 +491,8 @@ impl Memory {
 
     /// `count` zeroed physical pages in a row: from memory never used
     /// yet, or else a run of pages given back and pages of programs' own
-    /// memory, which go out to the page file (`free_run`).
+    /// memory and modules' images, which go out to the page file
+    /// (`free_run`).
     pub fn pages(&mut self, bus: &mut Bus, count: u32) -> Option<u32> {
         let pool = bus.win32.pool.as_mut()?;
         let len = count * PAGE;
@@ -1191,51 +1192,56 @@ fn take_page(bus: &mut Bus) -> Option<u32> {
 /// Take `count` pages in a row out of the pool once the memory never
 /// used is too short for them, as Windows 98's memory manager makes room
 /// for a new process's system pages by writing others to the swap file:
-/// the run with the fewest pages of programs' own memory, among the pages
-/// given back, those never used and those that can go out to the page
-/// file, whose pages of programs' memory go out (`send_out`). Its
-/// physical address; None when no run has room in the page file for its
-/// pages.
+/// the run with the fewest pages to go out, among the pages given back,
+/// those never used and those of programs' own memory and modules'
+/// images that can go out to the page file, which go out (`send_out`).
+/// Of runs with as many to go out, the one with the fewest touched since
+/// the last search for pages to write out (`page_out`), whose programs
+/// would fault them straight back in. Its physical address; None when
+/// no run has room in the page file for its pages.
 fn free_run(bus: &mut Bus, count: u32) -> Option<u32> {
     let pool = bus.win32.pool.as_ref()?;
     let file = &pool.page_file;
     let free: std::collections::HashSet<u32> = pool.free.iter().copied().collect();
     // What each page of the pool is to a run: given back or never used
-    // (0), to go out (1), or neither (None).
-    let cost = |phys: u32| -> Option<u32> {
+    // ((0, 0)), to go out ((1, 1) if touched lately, else (1, 0)), or
+    // neither (None).
+    let cost = |phys: u32| -> Option<(u32, u32)> {
         if phys >= pool.base + pool.next || free.contains(&phys) {
-            return Some(0);
+            return Some((0, 0));
         }
         if file.pinned.contains_key(&phys) || file.held.iter().any(|&(h, _)| h == phys) {
             return None;
         }
         let &at = file.pageable.get(&phys)?;
         let entry = bus.read_32(at as usize);
-        (entry != 0 && !is_paged(entry) && entry & !0xFFF == phys).then_some(1)
+        (entry != 0 && !is_paged(entry) && entry & !0xFFF == phys)
+            .then_some((1, u32::from(entry & ACCESSED != 0)))
     };
     let pages = pool.len / PAGE;
-    let mut best: Option<(u32, u32)> = None;
-    let (mut start, mut sum) = (0, 0);
+    let mut best: Option<(u32, (u32, u32))> = None;
+    let (mut start, mut sum) = (0, (0, 0));
     for i in 0..pages {
         match cost(pool.base + i * PAGE) {
-            Some(c) => sum += c,
+            Some((out, hot)) => sum = (sum.0 + out, sum.1 + hot),
             None => {
-                (start, sum) = (i + 1, 0);
+                (start, sum) = (i + 1, (0, 0));
                 continue;
             }
         }
         if i + 1 - start > count {
-            sum -= cost(pool.base + start * PAGE).unwrap_or(0);
+            let (out, hot) = cost(pool.base + start * PAGE).unwrap_or((0, 0));
+            sum = (sum.0 - out, sum.1 - hot);
             start += 1;
         }
         if i + 1 - start == count && best.is_none_or(|(_, b)| sum < b) {
             best = Some((start, sum));
-            if sum == 0 {
+            if sum.0 == 0 {
                 break;
             }
         }
     }
-    let (start, out) = best?;
+    let (start, (out, _)) = best?;
     if out > file.room() {
         return None;
     }
@@ -1900,6 +1906,42 @@ mod tests {
                 .iter()
                 .all(|p| !(first..first + 4 * PAGE).contains(p))
         );
+    }
+
+    /// No run of pages in a row for a system block crosses a page the
+    /// system pinned, and none is taken while the page file has no room
+    /// for its pages: nothing goes out then.
+    #[test]
+    fn pages_in_a_row_skip_pinned_pages_and_need_room_in_the_page_file() {
+        let (mut cpu, mut memory) = machine(8, 32);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 8 * PAGE, PAGE_READWRITE)
+            .expect("room in the page file");
+        // The programs' pages are the 7 after the new page table, above
+        // the system's own.
+        let pool = cpu.bus.win32.pool.as_ref().expect("a pool");
+        let low = pool.base + pool.next;
+        for n in 0..8 {
+            touch(&mut cpu, &memory, page(n), n as u8 + 1);
+        }
+        // A pinned page in the middle leaves runs of 3 on either side.
+        let middle = (0..8)
+            .find(|&n| memory.translate(&cpu.bus, page(n)) == Some(low + 3 * PAGE))
+            .expect("a page there");
+        pin(&mut cpu.bus, memory.cr3, page(middle));
+        let outs = cpu.bus.win32.paging.outs;
+        assert_eq!(memory.pages(&mut cpu.bus, 4), None, "pinned");
+        assert_eq!(cpu.bus.win32.paging.outs, outs, "nothing went out");
+        unpin(&mut cpu.bus, memory.cr3, page(middle));
+        // A full page file.
+        let file = &mut cpu.bus.win32.pool.as_mut().expect("a pool").page_file;
+        let size = file.size;
+        file.size = file.used;
+        assert_eq!(memory.pages(&mut cpu.bus, 4), None, "no room");
+        assert_eq!(cpu.bus.win32.paging.outs, outs, "nothing went out");
+        cpu.bus.win32.pool.as_mut().expect("a pool").page_file.size = size;
+        assert!(memory.pages(&mut cpu.bus, 4).is_some());
+        assert_eq!(cpu.bus.win32.paging.outs, outs + 4);
     }
 
     /// The system's write across a page in the pool and one in the page
