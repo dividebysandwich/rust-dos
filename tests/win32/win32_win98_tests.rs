@@ -1314,7 +1314,7 @@ const ACM_CALLS: &[AcmCall] = &[
     AcmCall("acmFilterEnumA", &[0, 0, 0, 0, 0], 0, None),
     AcmCall("acmFormatDetailsA", &[0, 0, 0], 6, None),
     AcmCall("acmFilterDetailsA", &[0, 0, 0], 6, None),
-    AcmCall("acmFormatTagDetailsA", &[0, 0, 1], 512, None),
+    AcmCall("acmFormatTagDetailsA", &[0, 0, 1], 11, None),
 ];
 
 /// A program that asks acmMetrics for the largest wave format as Test
@@ -1393,6 +1393,90 @@ fn msacm32_has_the_version_of_its_windows() {
     assert_eq!(run(Win95, "acm_version", asks_acm_version()).0, 0);
     assert_eq!(run(Win98, "acm_version", asks_acm_version()).0, 3);
     assert_eq!(run(Win98Se, "acm_version", asks_acm_version()).0, 3);
+}
+
+/// A program that asks acmFormatTagDetails about format tags as Enemy
+/// Nations does, for the largest (`WAVE_FORMAT_UNKNOWN` with
+/// `ACM_FORMATTAGDETAILSF_LARGESTSIZE`), then for IMA ADPCM's and an
+/// MPEG Layer 3 tag by their tags, and the largest again in Unicode. It
+/// ends with a bit for each answer that is Windows' with its codecs:
+/// 1 for MS ADPCM's numbers, 2 for its name, 4 for IMA ADPCM's numbers,
+/// 8 for ACMERR_NOTPOSSIBLE for MPEG Layer 3, 16 for the Unicode name.
+fn asks_format_tags() -> Vec<u8> {
+    let names = ["acmFormatTagDetailsA", "acmFormatTagDetailsW"];
+    let imports: &[(&str, &[&str])] = &[("MSACM32.DLL", &names)];
+    // An ACMFORMATTAGDETAILSW's room, which an A one fits in too.
+    program(imports, &[0u8; 120], |a, l| {
+        let details = l.at(0) as i32;
+        let field = |offset: u32| dword_ptr(l.at(offset));
+        let ask = |a: &mut CodeAssembler, cb: i32, tag: i32, flags: i32, w: usize| {
+            a.mov(field(0), cb)?;
+            a.mov(field(8), tag)?;
+            a.push(flags)?;
+            a.push(details)?;
+            a.push(0)?;
+            a.call(l.import(w))
+        };
+        a.xor(ebx, ebx)?;
+        // The largest: MS ADPCM, the second tag of its codec.
+        let mut not_ms = a.create_label();
+        ask(a, 72, 0, 2, 0)?;
+        a.test(eax, eax)?;
+        a.jnz(not_ms)?;
+        for (offset, value) in [(0, 72), (4, 1), (8, 2), (12, 50), (16, 1), (20, 8)] {
+            a.cmp(field(offset), value)?;
+            a.jne(not_ms)?;
+        }
+        a.or(ebx, 1)?;
+        a.set_label(&mut not_ms)?;
+        // "Microsoft ADPCM": its first and last four characters.
+        let mut not_named = a.create_label();
+        a.cmp(field(24), i32::from_le_bytes(*b"Micr"))?;
+        a.jne(not_named)?;
+        a.cmp(field(35), i32::from_le_bytes(*b"DPCM"))?;
+        a.jne(not_named)?;
+        a.cmp(byte_ptr(l.at(39)), 0)?;
+        a.jne(not_named)?;
+        a.or(ebx, 2)?;
+        a.set_label(&mut not_named)?;
+        // IMA ADPCM by its tag.
+        let mut not_ima = a.create_label();
+        ask(a, 72, 0x11, 1, 0)?;
+        a.test(eax, eax)?;
+        a.jnz(not_ima)?;
+        for (offset, value) in [(4, 1), (8, 0x11), (12, 20), (16, 1), (20, 8)] {
+            a.cmp(field(offset), value)?;
+            a.jne(not_ima)?;
+        }
+        a.or(ebx, 4)?;
+        a.set_label(&mut not_ima)?;
+        // MPEG Layer 3, which no codec of Windows 98 has.
+        let mut not_refused = a.create_label();
+        ask(a, 72, 0x55, 1, 0)?;
+        a.cmp(eax, 512)?;
+        a.jne(not_refused)?;
+        a.or(ebx, 8)?;
+        a.set_label(&mut not_refused)?;
+        // The largest in Unicode: "Mi" in its first four bytes.
+        let mut not_wide = a.create_label();
+        ask(a, 120, 0, 2, 1)?;
+        a.test(eax, eax)?;
+        a.jnz(not_wide)?;
+        a.cmp(field(0), 120)?;
+        a.jne(not_wide)?;
+        a.cmp(field(24), 0x0069_004D)?;
+        a.jne(not_wide)?;
+        a.or(ebx, 16)?;
+        a.set_label(&mut not_wide)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+#[test]
+fn msacm32_tells_of_its_codecs_format_tags() {
+    assert_eq!(run(Win98Se, "format_tags", asks_format_tags()).0, 31);
+    assert_eq!(run(Win95, "format_tags", asks_format_tags()).0, 31);
 }
 
 /// A program that imports DCIMAN32.DLL as ActiveMovie's QUARTZ.DLL does,
