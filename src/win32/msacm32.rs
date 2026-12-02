@@ -16,17 +16,20 @@
 //! for PCM, and a stream converts PCM to PCM of other channels, bits and
 //! rate. acmFormatTagDetails tells of PCM and the two ADPCM formats, as
 //! Windows does with its codecs: Enemy Nations sizes its wave formats by
-//! the largest, and says it can't open the ADPCM driver without it. The
-//! rest answers as the code of MSACM32 4.03.1998 does with no drivers:
-//! there is no encoder and no other codec built in (issue 439). What it
-//! says of PCM without a driver and of bad arguments in other calls
-//! isn't here (issue 443).
+//! the largest, and says it can't open the ADPCM driver without it.
+//! acmFormatEnum lists the standard formats of the PCM converter and of
+//! the two codecs (`formats`), where Enemy Nations then looks for MS
+//! ADPCM of its sounds' rate. The rest answers as the code of MSACM32
+//! 4.03.1998 does with no drivers: there is no encoder and no other
+//! codec built in (issue 439). What it says of PCM without a driver and
+//! of bad arguments in other calls isn't here (issue 443).
 //!
 //! Wine's MSACM32.DLL and its codecs convert too, as guest code:
 //! `win32_dlls_replace=msacm32` puts them in place of this one.
 
 pub mod adpcm;
 pub mod drivers;
+pub mod formats;
 pub mod pcm;
 
 use super::kernel32::virtual_memory::allows;
@@ -266,8 +269,8 @@ static APIS: &[Api] = &[
     stdcall("acmFormatChooseW", 23, 1, not_possible),
     stdcall("acmFormatDetailsA", 24, 3, no_driver),
     stdcall("acmFormatDetailsW", 25, 3, no_driver),
-    stdcall("acmFormatEnumA", 26, 5, not_possible),
-    stdcall("acmFormatEnumW", 27, 5, not_possible),
+    stdcall("acmFormatEnumA", 26, 5, formats::format_enum_a),
+    stdcall("acmFormatEnumW", 27, 5, formats::format_enum_w),
     stdcall("acmFormatSuggest", 28, 5, format_suggest),
     stdcall("acmFormatTagDetailsA", 29, 3, format_tag_details_a),
     stdcall("acmFormatTagDetailsW", 30, 3, format_tag_details_w),
@@ -303,9 +306,8 @@ fn driver_details_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     drivers::driver_details(cpu, args, true)
 }
 
-/// What no codec can do. acmFormatEnum is one of these: Windows lists
-/// each driver's formats, and the built-in codecs have no handles to
-/// list them by (issue 578).
+/// What no codec can do: choosing a format or a filter in a dialog, and
+/// the details of a filter tag, as no codec has filters.
 fn not_possible(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(ACMERR_NOTPOSSIBLE)
 }

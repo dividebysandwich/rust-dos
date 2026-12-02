@@ -169,6 +169,7 @@ const OP_SUGGEST: u32 = 5;
 const OP_STREAM_OPEN: u32 = 6;
 const OP_STREAM_CLOSE: u32 = 7;
 const OP_STREAM: u32 = 8;
+pub(super) const OP_FORMAT_ENUM: u32 = 9;
 
 /// The process's drivers, found the first time it asks: those of
 /// SYSTEM.INI's `[drivers32]`, then those of the registry that SYSTEM.INI
@@ -366,7 +367,8 @@ fn close(cpu: &mut Cpu, hdrvr: u32, step: u16) -> Next {
     Next::call(target, &[hdrvr, 0, 0], step)
 }
 
-/// The steps of MSACM32's functions that reach a driver.
+/// The steps of MSACM32's functions that reach a driver, and of
+/// acmFormatEnum, which calls the program back (`formats`).
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.var(V_OP) {
         OP_DRIVER_OPEN => driver_open_step(cpu, t, value),
@@ -378,6 +380,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         OP_STREAM_OPEN => stream_open_step(cpu, t, value),
         OP_STREAM_CLOSE => stream_close_step(cpu, t, value),
         OP_STREAM => stream_step(cpu, t, value),
+        OP_FORMAT_ENUM => super::formats::enum_step(cpu, t, value),
         _ => Next::Done(MMSYSERR_INVALHANDLE),
     }
 }

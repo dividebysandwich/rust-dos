@@ -1309,7 +1309,7 @@ const ACM_CALLS: &[AcmCall] = &[
     AcmCall("acmDriverPriority", &[0, 0, 0x2_0000], 0, None),
     AcmCall("acmDriverPriority", &[0, 0, 0], 10, None),
     AcmCall("acmDriverPriority", &[HANDLE, 0, 0], 5, None),
-    AcmCall("acmFormatEnumA", &[0, 0, 0, 0, 0], 512, None),
+    AcmCall("acmFormatEnumA", &[0, 0, 0, 0, 0], 11, None),
     AcmCall("acmFormatTagEnumA", &[0, 0, 0, 0, 0], 0, None),
     AcmCall("acmFilterEnumA", &[0, 0, 0, 0, 0], 0, None),
     AcmCall("acmFormatDetailsA", &[0, 0, 0], 6, None),
@@ -1498,6 +1498,103 @@ fn asks_format_tags() -> Vec<u8> {
 fn msacm32_tells_of_its_codecs_format_tags() {
     assert_eq!(run(Win98Se, "format_tags", asks_format_tags()).0, 127);
     assert_eq!(run(Win95, "format_tags", asks_format_tags()).0, 127);
+}
+
+/// A program that looks for a format as Enemy Nations does: it calls
+/// acmFormatEnumA with no driver, an ACMFORMATDETAILSA whose dwFormatTag
+/// is `tag` and whose pwfx, of `room` bytes, holds 4-bit mono at `rate`
+/// of that tag, and the flags that match the tag, the channels, the
+/// rate and the bits. Its callback counts its calls, sets the variable
+/// its instance points to and returns FALSE. It ends with a bit for
+/// each answer: 1 for MMSYSERR_NOERROR, 2 for one call, 4 for the
+/// variable set, 8 for the format's index (4, 22,050 Hz mono, of MS
+/// ADPCM), 16 for the tag, what the codec supports (a codec) and the
+/// ANSI size in the structure, 32 for the name's start, 64 for the
+/// block of 512 bytes in pwfx and the callback's driver and support
+/// (0, a codec), and 128 for no call.
+fn enums_formats(tag: u16, rate: u32, room: u32) -> Vec<u8> {
+    let imports: &[(&str, &[&str])] = &[("MSACM32.DLL", &["acmFormatEnumA"])];
+    // The ACMFORMATDETAILSA, pwfx at 0xB0, the variable at 0xF0 and the
+    // callback's calls and arguments after it.
+    let mut data = vec![0u8; 0x110];
+    data[0..4].copy_from_slice(&0x98u32.to_le_bytes());
+    data[8..12].copy_from_slice(&(tag as u32).to_le_bytes());
+    data[0x14..0x18].copy_from_slice(&room.to_le_bytes());
+    data[0xB0..0xB2].copy_from_slice(&tag.to_le_bytes());
+    data[0xB2..0xB4].copy_from_slice(&1u16.to_le_bytes());
+    data[0xB4..0xB8].copy_from_slice(&rate.to_le_bytes());
+    data[0xBE..0xC0].copy_from_slice(&4u16.to_le_bytes());
+    program(imports, &data, |a, l| {
+        let field = |offset: u32| dword_ptr(l.at(offset));
+        a.mov(field(0x10), l.at(0xB0) as i32)?;
+        // The callback(driver id, details, instance, support), which
+        // the call skips, its address pushed.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.inc(field(0xF4))?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(field(0xF8), eax)?;
+        a.mov(eax, dword_ptr(esp + 16))?;
+        a.mov(field(0xFC), eax)?;
+        a.mov(eax, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(eax), 1)?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.push(0x000F_0000)?;
+        a.push(l.at(0xF0) as i32)?;
+        a.push(eax)?;
+        a.push(l.at(0) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.xor(ebx, ebx)?;
+        let checks: &[(u32, &[(u32, i32)])] = &[
+            (2, &[(0xF4, 1)]),
+            (4, &[(0xF0, 1)]),
+            (8, &[(4, 4)]),
+            (16, &[(8, tag as i32), (0x0C, 1), (0, 0x98)]),
+            (32, &[(0x18, i32::from_le_bytes(*b"22,0"))]),
+            (64, &[(0xBC, 512), (0xF8, 0), (0xFC, 1)]),
+            (128, &[(0xF4, 0)]),
+        ];
+        let mut not_ok = a.create_label();
+        a.test(eax, eax)?;
+        a.jnz(not_ok)?;
+        a.or(ebx, 1)?;
+        a.set_label(&mut not_ok)?;
+        for &(bit, fields) in checks {
+            let mut not_this = a.create_label();
+            for &(offset, value) in fields {
+                if offset == 0xBC {
+                    a.cmp(word_ptr(l.at(offset)), value)?;
+                } else {
+                    a.cmp(field(offset), value)?;
+                }
+                a.jne(not_this)?;
+            }
+            a.or(ebx, bit as i32)?;
+            a.set_label(&mut not_this)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+#[test]
+fn msacm32_lists_its_codecs_formats() {
+    // Enemy Nations' sound, MS ADPCM at 22,050 Hz: found.
+    let found = enums_formats(2, 22050, 50);
+    assert_eq!(run(Win98Se, "format_enum", found).0, 127);
+    // No standard format has this rate, and no codec MPEG Layer 3:
+    // nothing to call back for, and no error.
+    let odd_rate = enums_formats(2, 12345, 50);
+    assert_eq!(run(Win98Se, "format_enum_rate", odd_rate).0, 129);
+    let mp3 = enums_formats(0x55, 22050, 50);
+    assert_eq!(run(Win98Se, "format_enum_mp3", mp3).0, 129);
+    // pwfx with no room for the largest format: MMSYSERR_INVALPARAM.
+    let small = enums_formats(2, 22050, 20);
+    assert_eq!(run(Win98Se, "format_enum_small", small).0, 128);
 }
 
 /// A program that imports DCIMAN32.DLL as ActiveMovie's QUARTZ.DLL does,
