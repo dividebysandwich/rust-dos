@@ -9,7 +9,7 @@
 //! built-in DLLs and the program where Windows 95 has them, and goes on in
 //! protected mode at level 3 at the program's entry point (system.rs).
 //! The DLLs' functions are stubs of a service trap (`FE 3E`, then the
-//! function's 16-bit id) that land in Rust (stubs.rs, kernel32.rs).
+//! function's 24-bit id) that land in Rust (stubs.rs, kernel32.rs).
 //! ExitProcess goes back to real mode and ends the DOS process with
 //! INT 21h AH=4Ch, so the shell or the program that started it goes on.
 
@@ -170,35 +170,158 @@ use crate::cpu::{Cpu, CpuState, Seg};
 use crate::dpmi::Context;
 use memory::Memory;
 
-/// The service trap's second byte: `FE 3E lo hi`.
+/// The service trap's second byte: `FE 3E b0 b1 b2`, the trap's id in
+/// the three bytes after it, low byte first.
 pub const TRAP: u8 = 0x3E;
+/// The bytes a trap takes.
+pub const TRAP_LEN: u32 = 5;
+
+/// The bytes of the trap with id `id`.
+pub const fn trap(id: u32) -> [u8; TRAP_LEN as usize] {
+    [0xFE, TRAP, id as u8, (id >> 8) as u8, (id >> 16) as u8]
+}
+
+/// The id in a trap's last three bytes.
+pub const fn trap_id(bytes: [u8; 3]) -> u32 {
+    u32::from_le_bytes([bytes[0], bytes[1], bytes[2], 0])
+}
 
 /// The ROM's part (offsets in segment F000): the start of a process, the
 /// return of real-mode code the system called (realmode.rs), the end of
 /// a process (INT 21h AH=4Ch), the Win16 tasks' real-mode callbacks
 /// (win16/dpmi.rs), DOS's EXEC of a DOS program a Windows program
-/// started (dosvm.rs) and the IDT's 256 traps.
+/// started (dosvm.rs) and the IDT's 256 traps, each a trap. They end
+/// where the virtual-8086 monitor's part of the ROM starts.
 pub(crate) const ROM_SEG: u16 = 0xF000;
 const ROM_BASE: usize = 0xF0000;
 const START: u16 = 0x3800;
-const REAL_RETURN: u16 = 0x3804;
-const EXIT: u16 = 0x3808;
-pub(crate) const CALLBACKS: u16 = 0x380C;
+const REAL_RETURN: u16 = 0x3808;
+const EXIT: u16 = 0x3810;
+pub(crate) const CALLBACKS: u16 = 0x3820;
 pub(crate) const CALLBACK_SLOTS: usize = 32;
-const DOS_EXEC: u16 = 0x3890;
-const IDT_TRAPS: u16 = 0x3C00;
+const DOS_EXEC: u16 = 0x38D0;
+const IDT_TRAPS: u16 = 0x3B00;
+const ROM_PART_END: u16 = 0x4000;
 
-/// The traps' ids: the built-in DLLs' functions below `FIRST_MISSING`
-/// (stubs.rs), then the stubs of functions they don't have yet, then the
-/// system's, in the ROM.
-const FIRST_MISSING: u16 = 0xE000;
+// Each part ends before the next starts.
+const _: () = {
+    let len = TRAP_LEN as u16;
+    assert!(START + len <= REAL_RETURN);
+    assert!(REAL_RETURN + len <= EXIT);
+    // INT 21h, JMP back to it.
+    assert!(EXIT + 4 <= CALLBACKS);
+    assert!(CALLBACKS + len * CALLBACK_SLOTS as u16 <= DOS_EXEC);
+    // INT 21h, then the trap.
+    assert!(DOS_EXEC + 2 + len <= IDT_TRAPS);
+    assert!(IDT_TRAPS + len * 256 <= ROM_PART_END);
+    assert!(ROM_BASE + ROM_PART_END as usize <= crate::v86mon::GDT as usize);
+};
+
+/// The traps' ids, 24 bits, each kind in a range of its own. The
+/// built-in DLLs' functions come first: the DLL's place in `stubs::DLLS`
+/// above `API_BITS` bits of the function's place in its table
+/// (`stubs::id`), for up to `MAX_DLLS` DLLs of `MAX_APIS` functions. The
+/// 16-bit system modules number their functions in this range too, apart
+/// from the DLLs' (`service`). Then the stubs of functions the DLLs don't
+/// have yet, from `FIRST_MISSING`, at most `MAX_MISSING` in a process.
+/// Then the system's, in the ROM, from `FIRST_SYSTEM`: the kind in the
+/// second byte, the IDT's vector or the callback's slot in the low one.
+pub(crate) const API_BITS: u32 = 12;
+pub(crate) const MAX_APIS: usize = 1 << API_BITS;
+pub(crate) const MAX_DLLS: usize = 256;
+const FIRST_MISSING: u32 = 0x10_0000;
+/// The ids from `FIRST_MISSING` on kept for the stubs of missing
+/// functions: more than a process takes (`MAX_MISSING`), so that it can
+/// take more without moving the system's.
+const MISSING_IDS: u32 = 0x10_0000;
 const MAX_MISSING: u32 = 0x1000;
-const FIRST_SYSTEM: u16 = 0xF000;
-const ID_IDT: u16 = 0xF100;
-const ID_REAL_RETURN: u16 = 0xF200;
-const ID_START: u16 = 0xF300;
+const FIRST_SYSTEM: u32 = 0xF0_0000;
+/// The bits of a system trap's id that say its kind.
+const SYSTEM_KIND: u32 = !0xFF;
+const ID_IDT: u32 = FIRST_SYSTEM | 0x100;
+const ID_REAL_RETURN: u32 = FIRST_SYSTEM | 0x200;
+const ID_START: u32 = FIRST_SYSTEM | 0x300;
 /// The callbacks' traps, the slot in the low byte.
-const ID_CALLBACK: u16 = 0xF400;
+const ID_CALLBACK: u32 = FIRST_SYSTEM | 0x400;
+/// The last of the system's ids there is now.
+const LAST_SYSTEM: u32 = ID_CALLBACK | 0xFF;
+/// The largest id a trap's three bytes hold.
+const MAX_ID: u32 = 0xFF_FFFF;
+
+// The ranges follow each other without overlapping, and every id fits
+// in a trap's three bytes.
+const _: () = {
+    assert!(((MAX_DLLS << API_BITS) as u32) <= FIRST_MISSING);
+    assert!(MAX_MISSING <= MISSING_IDS);
+    assert!(FIRST_MISSING + MISSING_IDS <= FIRST_SYSTEM);
+    assert!(ID_IDT > FIRST_SYSTEM && LAST_SYSTEM <= MAX_ID);
+    assert!(CALLBACK_SLOTS <= 0x100);
+};
+
+/// The range of ids the trap with id `id` is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum IdRange {
+    /// A built-in DLL's function, or a 16-bit system module's.
+    Function,
+    /// The stub of a function a built-in DLL doesn't have, by its place
+    /// among the process's.
+    Missing(u32),
+    /// The system's, in the ROM.
+    System,
+    /// None of them.
+    Unused,
+}
+
+/// The places of the ids that can trap, for counts of calls by id in an
+/// array (`profile::Counters::win32`): the built-in DLLs' functions and
+/// the 16-bit modules', then the missing functions' stubs, then the
+/// system's traps, then one place for every other id.
+fn count_places() -> [usize; 3] {
+    let functions = (stubs::DLLS.len() << API_BITS).max(1 << 16);
+    let missing = functions + MAX_MISSING as usize;
+    [functions, missing, missing + (LAST_SYSTEM - FIRST_SYSTEM) as usize + 1]
+}
+
+/// How many places `count_slot` gives.
+pub fn count_slots() -> usize {
+    count_places()[2] + 1
+}
+
+/// The place of the id `id` among `count_slots`.
+pub fn count_slot(id: u32) -> usize {
+    let [functions, missing, system] = count_places();
+    match id_range(id) {
+        IdRange::Function if (id as usize) < functions => id as usize,
+        IdRange::Missing(i) if i < MAX_MISSING => functions + i as usize,
+        IdRange::System if id <= LAST_SYSTEM => missing + (id - FIRST_SYSTEM) as usize,
+        _ => system,
+    }
+}
+
+/// The id whose place among `count_slots` is `slot`, or None for the
+/// place of the other ids.
+pub fn count_id(slot: usize) -> Option<u32> {
+    let [functions, missing, system] = count_places();
+    match slot {
+        _ if slot < functions => Some(slot as u32),
+        _ if slot < missing => Some(FIRST_MISSING + (slot - functions) as u32),
+        _ if slot < system => Some(FIRST_SYSTEM + (slot - missing) as u32),
+        _ => None,
+    }
+}
+
+/// The range of ids `id` is in.
+pub(crate) const fn id_range(id: u32) -> IdRange {
+    if id < FIRST_MISSING {
+        IdRange::Function
+    } else if id < FIRST_MISSING + MISSING_IDS {
+        IdRange::Missing(id - FIRST_MISSING)
+    } else if id >= FIRST_SYSTEM && id <= MAX_ID {
+        IdRange::System
+    } else {
+        IdRange::Unused
+    }
+}
 
 /// The indexes of the general registers in `Context::gpr`.
 const EAX: usize = 0;
@@ -888,14 +1011,10 @@ fn with_process<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Process, &mut crate::bus::
 
 /// Write the ROM's part: the traps, and INT 21h for the end of a process.
 pub fn install_rom(bus: &mut crate::bus::Bus) {
-    let trap = |id: u16| {
-        let [lo, hi] = id.to_le_bytes();
-        [0xFE, TRAP, lo, hi]
-    };
     let at = |offset: u16| ROM_BASE + offset as usize;
     bus.write_rom(at(START), &trap(ID_START));
     bus.write_rom(at(REAL_RETURN), &trap(ID_REAL_RETURN));
-    let callbacks: Vec<u8> = (0..CALLBACK_SLOTS as u16)
+    let callbacks: Vec<u8> = (0..CALLBACK_SLOTS as u32)
         .flat_map(|slot| trap(ID_CALLBACK | slot))
         .collect();
     bus.write_rom(at(CALLBACKS), &callbacks);
@@ -991,22 +1110,20 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
 /// Whether the trap with id `id` at the physical address `phys_ip` is one
 /// the built-in Windows runs, in the mode the processor is in; otherwise
 /// it is an invalid opcode.
-pub fn accepts(cpu: &Cpu, phys_ip: usize, id: u16) -> bool {
+pub fn accepts(cpu: &Cpu, phys_ip: usize, id: u32) -> bool {
     let win32 = &cpu.bus.win32;
-    if id >= FIRST_SYSTEM {
-        if !crate::bus::Bus::is_rom(phys_ip) {
-            return false;
-        }
-        return match id {
+    match id_range(id) {
+        IdRange::System if crate::bus::Bus::is_rom(phys_ip) => match id {
             ID_START => cpu.dos_mode() && win32.pending.is_some() && !win32.active(),
             ID_REAL_RETURN => cpu.dos_mode() && realmode::in_call(cpu),
-            _ if id & 0xFF00 == ID_CALLBACK => {
+            _ if id & SYSTEM_KIND == ID_CALLBACK => {
                 cpu.dos_mode() && crate::win16::dpmi::has_callback(cpu, id as u8 as usize)
             }
-            _ => id & 0xFF00 == ID_IDT && cpu.pm() && cpu.cpl == 0 && win32.active(),
-        };
+            _ => id & SYSTEM_KIND == ID_IDT && cpu.pm() && cpu.cpl == 0 && win32.active(),
+        },
+        IdRange::System | IdRange::Unused => false,
+        IdRange::Function | IdRange::Missing(_) => in_stub_page(cpu, phys_ip),
     }
-    in_stub_page(cpu, phys_ip)
 }
 
 /// Whether `phys_ip` is in one of the running process's pages of stubs,
@@ -1020,12 +1137,14 @@ pub(crate) fn in_stub_page(cpu: &Cpu, phys_ip: usize) -> bool {
 }
 
 /// Run the trap with id `id` (see `accepts`).
-pub fn service(cpu: &mut Cpu, id: u16) {
+pub fn service(cpu: &mut Cpu, id: u32) {
     match id {
         ID_START => start(cpu),
         ID_REAL_RETURN => realmode::returned(cpu),
-        _ if id & 0xFF00 == ID_CALLBACK => crate::win16::dpmi::callback(cpu, id as u8 as usize),
-        _ if id & 0xFF00 == ID_IDT => system::idt(cpu, id as u8),
+        _ if id & SYSTEM_KIND == ID_CALLBACK => {
+            crate::win16::dpmi::callback(cpu, id as u8 as usize)
+        }
+        _ if id & SYSTEM_KIND == ID_IDT => system::idt(cpu, id as u8),
         // The rest are calls: of built-in functions, or of functions the
         // built-in Windows doesn't have.
         _ => {
@@ -1035,8 +1154,8 @@ pub fn service(cpu: &mut Cpu, id: u16) {
             if cpu.bus.win32.opengl32.waiting.is_some() {
                 opengl32::flush_before(cpu, id);
             }
-            if id >= FIRST_MISSING {
-                missing(cpu, id - FIRST_MISSING);
+            if let IdRange::Missing(index) = id_range(id) {
+                missing(cpu, index);
             } else if crate::win16::in_16bit_code(cpu) {
                 // A system module's stub, called by 16-bit code.
                 crate::win16::call(cpu, id);
@@ -1753,7 +1872,7 @@ fn guest_caller(cpu: &Cpu) -> Option<String> {
 /// The program called a function a built-in DLL doesn't have yet. When
 /// guest code (`loader::GUEST`) calls it, the call fails: it returns 0
 /// with ERROR_CALL_NOT_IMPLEMENTED, and its stub pops the arguments.
-fn missing(cpu: &mut Cpu, index: u16) {
+fn missing(cpu: &mut Cpu, index: u32) {
     let (dll, function) = process(cpu)
         .missing
         .get(index as usize)
@@ -1761,7 +1880,7 @@ fn missing(cpu: &mut Cpu, index: u16) {
         .unwrap_or_default();
     if let Some(result) = not_written(cpu, &dll, &function, 0) {
         cpu.set_eax(result);
-        cpu.set_eip(cpu.eip().wrapping_add(4));
+        cpu.set_eip(cpu.eip().wrapping_add(TRAP_LEN));
     }
 }
 
@@ -1920,18 +2039,24 @@ pub fn import_registry(cpu: &mut Cpu, text: &str) -> Result<(), String> {
 /// profiler. `code16` says the trap is in 16-bit protected-mode code,
 /// where the stubs of the Win16 system modules are: their ids number
 /// the 16-bit functions apart from the built-in DLLs' (`service`).
-pub fn trap_name(id: u16, code16: bool) -> String {
-    match id {
-        _ if code16 && id < FIRST_MISSING => crate::win16::trap_name(id),
-        ID_START => "Win32 start".to_string(),
-        ID_REAL_RETURN => "Win32 real-mode return".to_string(),
-        _ if id & 0xFF00 == ID_CALLBACK => format!("Win16 real-mode callback {}", id as u8),
-        _ if id & 0xFF00 == ID_IDT => format!("Win32 IDT {:02X}h", id as u8),
-        _ if id >= FIRST_MISSING => format!("Win32 missing function {}", id - FIRST_MISSING),
-        _ => format!(
+pub fn trap_name(id: u32, code16: bool) -> String {
+    match id_range(id) {
+        IdRange::Function if code16 => crate::win16::trap_name(id),
+        IdRange::Function => format!(
             "Win32 {}",
-            function_name(id).unwrap_or_else(|| format!("{:04X}h", id))
+            function_name(id).unwrap_or_else(|| format!("{:06X}h", id))
         ),
+        IdRange::Missing(index) => format!("Win32 missing function {}", index),
+        IdRange::System => match id {
+            ID_START => "Win32 start".to_string(),
+            ID_REAL_RETURN => "Win32 real-mode return".to_string(),
+            _ if id & SYSTEM_KIND == ID_CALLBACK => {
+                format!("Win16 real-mode callback {}", id as u8)
+            }
+            _ if id & SYSTEM_KIND == ID_IDT => format!("Win32 IDT {:02X}h", id as u8),
+            _ => format!("Win32 system trap {:06X}h", id),
+        },
+        IdRange::Unused => format!("Win32 unused trap {:06X}h", id),
     }
 }
 

@@ -906,7 +906,7 @@ pub fn init_task(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if let Some(dll) = next_init(cpu, t) {
         let mut resume = Context::of(cpu);
         // Back to the trap, to go on.
-        resume.eip = resume.eip.wrapping_sub(4);
+        resume.eip = resume.eip.wrapping_sub(crate::win32::TRAP_LEN);
         call_lib_init(cpu, dll, resume, thunk::THEN_TASK, Vec::new());
         return None;
     }

@@ -14,6 +14,9 @@ use crate::win32::memory::{PAGE, PRIVATE, SHARED, USER, WRITABLE};
 use crate::win32::realmode::Frame;
 use crate::win32::{CALLBACK_SLOTS, CALLBACKS, ROM_SEG};
 
+/// The bytes of each callback's trap in the ROM, one after another.
+const CALLBACK_LEN: u16 = crate::win32::TRAP_LEN as u16;
+
 const CF: u32 = 0x0001;
 
 /// DPMI's errors.
@@ -376,7 +379,7 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
             let structure = (es as u32) << 16 | w(ctx, EDI) as u32;
             let slot = alloc_callback(cpu, procedure, structure)?;
             set_w(ctx, ECX, ROM_SEG);
-            set_w(ctx, EDX, CALLBACKS + 4 * slot as u16);
+            set_w(ctx, EDX, CALLBACKS + CALLBACK_LEN * slot as u16);
         }
         0x0304 => free_callback(cpu, w(ctx, ECX), w(ctx, EDX))?,
         0x0400 => {
@@ -592,8 +595,9 @@ fn alloc_callback(cpu: &mut Cpu, procedure: u32, structure: u32) -> Result<usize
 
 /// Function 0304h: free the callback at `seg`:`off`.
 fn free_callback(cpu: &mut Cpu, seg: u16, off: u16) -> Result<(), u16> {
-    let slot = off.wrapping_sub(CALLBACKS) / 4;
-    let valid = seg == ROM_SEG && off >= CALLBACKS && (off - CALLBACKS).is_multiple_of(4);
+    let slot = off.wrapping_sub(CALLBACKS) / CALLBACK_LEN;
+    let valid =
+        seg == ROM_SEG && off >= CALLBACKS && (off - CALLBACKS).is_multiple_of(CALLBACK_LEN);
     if !valid || !has_callback(cpu, slot as usize) {
         return Err(BAD_CALLBACK);
     }

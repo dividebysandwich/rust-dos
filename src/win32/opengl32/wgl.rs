@@ -1029,7 +1029,7 @@ fn swap_paced(cpu: &mut Cpu, hdc: u32) -> Option<u32> {
         && at.div_ceil(1000) > cpu.bus.clock.now_micros()
     {
         // The call runs again when the retrace comes.
-        cpu.set_eip(cpu.eip().wrapping_sub(4));
+        cpu.set_eip(cpu.eip().wrapping_sub(crate::win32::TRAP_LEN));
         return directdraw::wait_until(cpu, at, TRUE);
     }
     let frame = match pace(cpu, index) {

@@ -451,32 +451,31 @@ const STATUS_ACCESS_VIOLATION: u32 = 0xC000_0005;
 /// The ids of the functions the code below traps to: their places in
 /// KERNEL32's table (KERNEL32 is the first DLL, so its ids are its
 /// places). A test checks them.
-pub(super) const RAISE_EXCEPTION_ID: u16 = 87;
-pub(super) const CREATE_ID: u16 = 486;
-pub(super) const DELETE_ID: u16 = 487;
-pub(super) const WAIT_ID: u16 = 488;
-pub(super) const WAKE_ID: u16 = 489;
+pub(super) const RAISE_EXCEPTION_ID: u32 = 87;
+pub(super) const CREATE_ID: u32 = 486;
+pub(super) const DELETE_ID: u32 = 487;
+pub(super) const WAIT_ID: u32 = 488;
+pub(super) const WAKE_ID: u32 = 489;
 
-const fn lo(id: u16) -> u8 {
-    id as u8
-}
-
-const fn hi(id: u16) -> u8 {
-    (id >> 8) as u8
+/// Byte `n` of the trap with id `id` (`win32::trap`).
+const fn t(id: u32, n: usize) -> u8 {
+    crate::win32::trap(id)[n]
 }
 
 /// InitializeCriticalSection(section): `critical_section_create`.
 #[rustfmt::skip]
 pub(super) const INITIALIZE_CRITICAL_SECTION: &[u8] = &[
-    0xFE, TRAP, lo(CREATE_ID), hi(CREATE_ID), // trap CriticalSectionCreate
-    0xC2, 0x04, 0x00, //                          ret 4
+    // trap CriticalSectionCreate
+    0xFE, TRAP, t(CREATE_ID, 2), t(CREATE_ID, 3), t(CREATE_ID, 4),
+    0xC2, 0x04, 0x00, // ret 4
 ];
 
 /// DeleteCriticalSection(section): `critical_section_delete`.
 #[rustfmt::skip]
 pub(super) const DELETE_CRITICAL_SECTION: &[u8] = &[
-    0xFE, TRAP, lo(DELETE_ID), hi(DELETE_ID), // trap CriticalSectionDelete
-    0xC2, 0x04, 0x00, //                          ret 4
+    // trap CriticalSectionDelete
+    0xFE, TRAP, t(DELETE_ID, 2), t(DELETE_ID, 3), t(DELETE_ID, 4),
+    0xC2, 0x04, 0x00, // ret 4
 ];
 
 /// EnterCriticalSection(section): in at once when the section is free or
@@ -512,13 +511,14 @@ pub(super) const ENTER_CRITICAL_SECTION: &[u8] = &[
     0x6A, 0x00, //                   37: push 0
     0x6A, 0x00, //                   39: push 0
     0x68, 0x05, 0x00, 0x00, 0xC0, // 3B: push C0000005h
-    0xE8, 0x0A, 0x00, 0x00, 0x00, // 40: call 4Fh
+    0xE8, 0x0B, 0x00, 0x00, 0x00, // 40: call 50h
     0x59, //                         45: pop ecx
     0xEB, 0xC1, //                   46: jmp 09h
-    0xFE, TRAP, lo(WAIT_ID), hi(WAIT_ID), // 48: trap CriticalSectionWait
-    0xC2, 0x04, 0x00, //             4C: ret 4
-    0xFE, TRAP, lo(RAISE_EXCEPTION_ID), hi(RAISE_EXCEPTION_ID), // 4F: trap RaiseException
-    0xC2, 0x10, 0x00, //             53: ret 10h
+    0xFE, TRAP, t(WAIT_ID, 2), t(WAIT_ID, 3), t(WAIT_ID, 4), // 48: trap CriticalSectionWait
+    0xC2, 0x04, 0x00, //             4D: ret 4
+    // 50: trap RaiseException
+    0xFE, TRAP, t(RAISE_EXCEPTION_ID, 2), t(RAISE_EXCEPTION_ID, 3), t(RAISE_EXCEPTION_ID, 4),
+    0xC2, 0x10, 0x00, //             55: ret 10h
 ];
 
 /// LeaveCriticalSection(section): out once, and when the thread is out
@@ -542,8 +542,8 @@ pub(super) const LEAVE_CRITICAL_SECTION: &[u8] = &[
     0x52, //                         23: push edx
     0xE8, 0x03, 0x00, 0x00, 0x00, // 24: call 2Ch
     0xC2, 0x04, 0x00, //             29: ret 4
-    0xFE, TRAP, lo(WAKE_ID), hi(WAKE_ID), // 2C: trap CriticalSectionWake
-    0xC2, 0x04, 0x00, //             30: ret 4
+    0xFE, TRAP, t(WAKE_ID, 2), t(WAKE_ID, 3), t(WAKE_ID, 4), // 2C: trap CriticalSectionWake
+    0xC2, 0x04, 0x00, //             31: ret 4
 ];
 
 /// The running thread's TIB, which a section's object names its owner by
@@ -775,9 +775,8 @@ mod tests {
         }
     }
 
-    fn trap(a: &mut CodeAssembler, id: u16) {
-        let [lo, hi] = id.to_le_bytes();
-        a.db(&[0xFE, TRAP, lo, hi]).unwrap();
+    fn trap(a: &mut CodeAssembler, id: u32) {
+        a.db(&crate::win32::trap(id)).unwrap();
     }
 
     /// The bytes of EnterCriticalSection and LeaveCriticalSection are the

@@ -421,7 +421,7 @@ pub fn get_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(None) => {
             // Wait for a sample to come back, then try again.
             let freed = freed_event(cpu, id);
-            cpu.set_eip(cpu.eip().wrapping_sub(4));
+            cpu.set_eip(cpu.eip().wrapping_sub(crate::win32::TRAP_LEN));
             thread::block(
                 cpu,
                 Wait {

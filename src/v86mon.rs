@@ -40,7 +40,7 @@ use iced_x86::{Code, Decoder, DecoderOptions, Mnemonic, OpKind, Register};
 
 /// The monitor's part of the ROM, as linear (and physical) addresses.
 const ROM: u32 = 0xF0000;
-const GDT: u32 = 0xF4000;
+pub(crate) const GDT: u32 = 0xF4000;
 /// The VCPI's protected-mode entry point (vcpi.rs).
 pub const VCPI_ENTRY: u16 = 0x4040;
 /// Where the IDT's gates lead: an IRETD the processor never reaches, as
