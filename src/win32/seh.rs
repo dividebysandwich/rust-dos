@@ -428,6 +428,28 @@ fn simulated(cpu: &Cpu, error: Option<u32>, eip: u32) -> Option<u32> {
     }
 }
 
+/// A move from or to a debug register, or from a control register, at
+/// the faulting `ctx`'s EIP. Windows 98's VMM takes the #GP these raise in
+/// a program at level 3 and goes on after the instruction, with no
+/// exception for the program: a read of DR0-DR3 gives the register's
+/// value, and a read of DR6 or DR7 or of CR0, CR3 or CR4, or a write to a
+/// debug register, leaves the program's registers as they were
+/// (`tests/win32/data/win98-system-registers.c`). Whether it was one, with
+/// `ctx` moved past it.
+fn system_register_move(cpu: &Cpu, ctx: &mut Context) -> bool {
+    let Some([0x0F, op @ (0x20 | 0x21 | 0x23), modrm]) =
+        code_at(cpu, ctx.eip, 3).and_then(|b| <[u8; 3]>::try_from(b).ok())
+    else {
+        return false;
+    };
+    let reg = (modrm >> 3 & 7) as usize;
+    if op == 0x21 && reg < 4 {
+        ctx.gpr[(modrm & 7) as usize] = cpu.dr[reg];
+    }
+    ctx.eip = ctx.eip.wrapping_add(3);
+    true
+}
+
 /// The hash `memory::retry` tells the faults of one instruction apart by:
 /// the page tables and the registers it faulted with, which the
 /// instruction, or a service, has again each time it runs again from its
@@ -497,6 +519,10 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
     }
     // A write (error code bit 1) to a page that is there (bit 0).
     if vector == 14 && error.is_some_and(|e| e & 3 == 3) && write_resource(cpu, cpu.cr2) {
+        super::system::enter_user(cpu, &ctx);
+        return;
+    }
+    if vector == 13 && error == Some(0) && system_register_move(cpu, &mut ctx) {
         super::system::enter_user(cpu, &ctx);
         return;
     }

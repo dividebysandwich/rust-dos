@@ -9727,6 +9727,50 @@ fn cli_and_sti_go_on_as_on_windows_98() {
     assert_eq!(code, 1, "{}", text);
 }
 
+/// Moves from and to the debug registers, and from the control
+/// registers, at level 3 go on with no exception, as Windows 98's VMM
+/// takes their #GP (`tests/win32/data/win98-system-registers.c`): DR0
+/// reads 0 with no debugger, and the others leave EAX as it was. A
+/// handler would end the program with 2, and a wrong EAX with 3.
+#[test]
+fn system_register_moves_go_on_as_on_windows_98() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["ExitProcess"])];
+    let (code, text) = run(
+        "system_registers",
+        program(BASE, false, imports, &[0; 4], |a, l| {
+            let mut setup = a.create_label();
+            let mut wrong = a.create_label();
+            a.call(setup)?;
+            a.push(2)?;
+            a.call(l.import(0))?;
+            a.int3()?;
+            a.set_label(&mut wrong)?;
+            a.push(3)?;
+            a.call(l.import(0))?;
+            a.int3()?;
+            a.set_label(&mut setup)?;
+            a.push(dword_ptr(0u64).fs())?;
+            a.mov(dword_ptr(0u64).fs(), esp)?;
+            // mov ecx,dr0: 0.
+            a.mov(ecx, 0x1122_3344)?;
+            a.db(&[0x0F, 0x21, 0xC1])?;
+            a.test(ecx, ecx)?;
+            a.jnz(wrong)?;
+            // mov eax,dr7; mov dr7,eax; mov eax,cr0: EAX as it was.
+            a.mov(eax, 0x1122_3344)?;
+            a.db(&[0x0F, 0x21, 0xF8])?;
+            a.db(&[0x0F, 0x23, 0xF8])?;
+            a.db(&[0x0F, 0x20, 0xC0])?;
+            a.cmp(eax, 0x1122_3344)?;
+            a.jne(wrong)?;
+            a.push(1)?;
+            a.call(l.import(0))?;
+            a.int3()
+        }),
+    );
+    assert_eq!(code, 1, "{}", text);
+}
+
 /// The GDT has Windows 98's level 0 flat code segment at 28h. SafeDisc
 /// 2.30 writes a gate of its own into the IDT with that selector and
 /// raises its vector from level 3 (INT 5, through a gate of level 3) to
