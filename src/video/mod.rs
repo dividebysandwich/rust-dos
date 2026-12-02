@@ -1554,6 +1554,21 @@ fn through_video_bios(cpu: &Cpu) -> bool {
     cpu.v86() && cpu.bus.guest_paging.is_some()
 }
 
+/// Whether console output is drawn by the video BIOS's character services
+/// rather than into the text cells `draw_cells` writes: in a Windows
+/// virtual machine, and in every mode but the 80-column text ones. DOS's
+/// console driver writes through INT 10h AH=0Eh, which in a graphics mode
+/// draws the font's pixels at the BIOS's cursor and in a 40-column mode
+/// lays out 40 cells a row; the cells would land in the picture's memory
+/// as stray dots, or in the wrong places.
+fn console_by_bios(cpu: &Cpu) -> bool {
+    through_video_bios(cpu)
+        || !matches!(
+            cpu.bus.video_mode,
+            VideoMode::Text80x25 | VideoMode::Text80x25Color | VideoMode::Mono80x25
+        )
+}
+
 /// Whether console output in a Windows virtual machine can be written
 /// (`int10::output_ready`); always elsewhere.
 pub fn console_ready(cpu: &mut Cpu) -> bool {
@@ -1561,14 +1576,16 @@ pub fn console_ready(cpu: &mut Cpu) -> bool {
 }
 
 /// Write DOS's console output at the cursor, or through the video BIOS
-/// in a Windows virtual machine. The console takes ANSI.SYS's escape
+/// where it draws the console (`console_by_bios`). The console takes ANSI.SYS's escape
 /// sequences, as DOSBox's does (`ansi`): the text in the colours they set
 /// and the cursor where they put it.
 pub fn console_write(cpu: &mut Cpu, text: &[u8]) {
-    let bios = through_video_bios(cpu);
-    if !bios && let Some(console) = cpu.host_console.as_mut() {
+    if !through_video_bios(cpu)
+        && let Some(console) = cpu.host_console.as_mut()
+    {
         console.write(text);
     }
+    let bios = console_by_bios(cpu);
     if !cpu.bus.ansi_sys {
         // No ANSI.SYS (`ansi_sys`): ESC is a character like the others.
         return console_text(cpu, bios, text, 0x07);
@@ -1700,10 +1717,10 @@ fn fill_cells(cpu: &mut Cpu, at: usize, count: usize, attr: u8) {
 
 /// The column console output goes on at and the width of a line, as
 /// `console_write` and `print_cp437` place it: the BIOS's cursor of the
-/// active page in a Windows virtual machine, `print_char`'s 80 columns
-/// from page 0's elsewhere.
+/// active page where the BIOS draws it (`console_by_bios`), `print_char`'s
+/// 80 columns from page 0's elsewhere.
 pub fn console_column(cpu: &mut Cpu) -> (u16, u16) {
-    if through_video_bios(cpu) {
+    if console_by_bios(cpu) {
         let page = cpu.bus.guest_read_8(0x0462) as u32;
         let col = cpu.bus.guest_read_8(0x0450 + 2 * page) as u16;
         (col, cpu.bus.guest_read_16(0x044A).max(1))
@@ -1727,7 +1744,11 @@ fn print_cells(cpu: &mut Cpu, text: impl Iterator<Item = u8>, attr: u8) {
     if let Some(console) = cpu.host_console.as_mut() {
         console.write(&text);
     }
-    draw_cells(cpu, text.into_iter(), attr);
+    if console_by_bios(cpu) {
+        console_text(cpu, true, &text, attr);
+    } else {
+        draw_cells(cpu, text.into_iter(), attr);
+    }
 }
 
 /// Write `text` in `attr` at `print_char`'s cursor, which it moves on,
