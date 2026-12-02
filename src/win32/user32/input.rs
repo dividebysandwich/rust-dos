@@ -2175,15 +2175,18 @@ fn read_quiet(cpu: &mut Cpu, read: impl FnOnce(&mut Cpu) -> bool) {
 }
 
 /// Whether the devices may have something that `poll` hasn't read: a key
-/// that went down or up since, a keystroke waiting while the desktop
-/// takes them, or the mouse moved or clicked. When none has, a `poll`
-/// finds the devices as the last one left them and changes nothing but
-/// the note that the program steers with the mouse
-/// (`MouseState::note_steering`), which only the host's capture of the
-/// mouse looks at and the reads at every wake of the threads keep. So the
-/// asynchronous reads (GetAsyncKeyState, GetCursorPos) poll only when
-/// this holds, and find what the system already has, as on Windows 98,
-/// where they read the state that the keyboard's and the mouse's
+/// that went down or up since, and while the desktop is on the screen, a
+/// keystroke waiting or the mouse moved or clicked. Without the desktop
+/// `poll` takes no keystrokes and doesn't read the mouse, so the mouse's
+/// place there never catches up with it: a console program, or one that
+/// has shown no window yet, would poll at every read once the mouse
+/// moved. When none has, a `poll` finds the devices as the last one left
+/// them and changes nothing but the note that the program steers with
+/// the mouse (`MouseState::note_steering`), which only the host's capture
+/// of the mouse looks at and the reads at every wake of the threads keep.
+/// So the asynchronous reads (GetAsyncKeyState, GetCursorPos) poll only
+/// when this holds, and find what the system already has, as on Windows
+/// 98, where they read the state that the keyboard's and the mouse's
 /// interrupts keep: Alien Earth calls GetAsyncKeyState 37 times in each
 /// pass of the loop its films wait in (#2730).
 fn unread_input(cpu: &mut Cpu) -> bool {
@@ -2192,6 +2195,9 @@ fn unread_input(cpu: &mut Cpu) -> bool {
     if kbd.held_keys() != input.held || kbd.has_pressed() {
         return true;
     }
+    if !cpu.bus.win32.user.desktop {
+        return false;
+    }
     if (mouse.x, mouse.y) != input.device_pos
         || mouse.press_count != input.presses
         || mouse.release_count != input.releases
@@ -2199,8 +2205,7 @@ fn unread_input(cpu: &mut Cpu) -> bool {
     {
         return true;
     }
-    cpu.bus.win32.user.desktop
-        && crate::win32::dos(cpu, |cpu| crate::keyboard::keystroke_waiting(&mut cpu.bus))
+    crate::win32::dos(cpu, |cpu| crate::keyboard::keystroke_waiting(&mut cpu.bus))
 }
 
 /// What a read of the devices may change (`seen`), and the messages in
@@ -3110,6 +3115,26 @@ mod tests {
         assert_eq!(esc(&mut cpu), Some(0), "up");
         let counts = cpu.bus.win32.call_counts;
         assert_eq!((counts.device_reads, counts.device_polls), (5, 2));
+    }
+
+    /// The asynchronous reads poll for the mouse only while the desktop
+    /// is on the screen, where `poll` reads it, and then once for a move:
+    /// the read after it finds the mouse where USER last saw it.
+    #[test]
+    fn async_reads_poll_for_a_moved_mouse_only_on_the_desktop() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let left = |cpu: &mut Cpu| get_async_key_state(cpu, &[0x01]);
+        cpu.bus.mouse.move_by(10.0, 10.0);
+        assert_ne!((cpu.bus.mouse.x, cpu.bus.mouse.y), (0, 0));
+        assert_eq!(left(&mut cpu), Some(0));
+        assert_eq!(left(&mut cpu), Some(0));
+        assert_eq!(cpu.bus.win32.call_counts.device_polls, 0, "no desktop");
+        user(&mut cpu).desktop = true;
+        assert_eq!(left(&mut cpu), Some(0));
+        assert_eq!(left(&mut cpu), Some(0));
+        assert_eq!(cpu.bus.win32.call_counts.device_polls, 1, "the move, once");
+        let mouse = (cpu.bus.mouse.x, cpu.bus.mouse.y);
+        assert_eq!(user(&mut cpu).input.device_pos, mouse);
     }
 
     /// A program that hid the cursor and took the capture steers with
