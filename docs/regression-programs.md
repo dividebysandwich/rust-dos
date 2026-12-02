@@ -357,7 +357,7 @@ Doesn't reach:
 | | American McGee's Alice on the ToadForce, `garden1` from power-on (#2374); `fixtures/american-mcgees-alice/garden1.plan.json` isn't shown to draw from arrays | arrays: 138,951 of 141,000 draws counted (56b960b0 and f90306fb; deterministic, OpenGL renderer, temporary counters) | as above | GL env |
 | | Soldier of Fortune, Platinum 1.07f (the station) | immediate mode: mostly `glBegin`/`glEnd` (#2374); `glGenTextures` names (#1850) | as above | GL env |
 | | Oni (ToadForce), Myth II's OpenGL renderer | 16 million calls a trace; Myth: The Fallen Lords on the ToadForce 76.8 million | as above | GL env |
-| | Myth: The Fallen Lords 1.5 on the ToadForce, `fixtures/myth-the-fallen-lords/crows-bridge.plan.json` | Crow's Bridge from power-on: 472,027 transformed draws and 1,008 presents in the 40 s from 110 s after the campaign map (585597ae), `glTexSubImage2D` uploads | `video.toadforce.commands.draws` | GL env |
+| | Myth: The Fallen Lords 1.5 on the ToadForce, `fixtures/myth-the-fallen-lords/crows-bridge.plan.json` | Crow's Bridge from power-on: 472,027 transformed draws and 1,008 presents in the 40 s from 110 s after the campaign map (585597ae); draws from arrays (`glDrawArrays`), `glTexSubImage2D` uploads | as above; the counts here are `video.toadforce.commands.draws` and `activity.presents` | GL env |
 | | GLQuake with the built-in OPENGL32 on a Voodoo2 (#1527) | | as above | yes |
 
 Doesn't reach:

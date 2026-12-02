@@ -12,15 +12,20 @@ renderer this scene uses. The 1.5 installer keeps the 1.3 program as
 
 - `--arg game=DIR` is that install: the folder that was C: in the
   machine, with `PROGRAM FILES\MYTH_TFL`, `WINDOWS` and `REGISTRY.REG`.
-  It is C: with an overlay, so a run changes nothing in it. Loading a
-  level opens `TAGS\ARTSOUND.GOR` (about 320 MB) for writing, so the
-  first run copies it into the run's overlay: keep the work folder on a
-  disk with room.
+  No run of the game has written to it. It is C: with an overlay, so a
+  run changes nothing in it. The game opens `TAGS\ARTSOUND.GOR` (about
+  320 MB), `TAGS.GOR` and `SCRAP.GOR` for writing, so each run copies
+  them into its own overlay: keep the work folder on a disk with room.
 - `--arg disc=FILE` is the disc's cue sheet, with its bin file next to
   it. It is D:, a CD drive. The films are read from the disc.
 
 `files.json` gives the XXH3-128 of `MYTH_TFL.EXE`, `MCLIENT.DLL`,
-`SMACKW32.DLL` and `UBER.DLL`, and the disc's cue and bin.
+`SMACKW32.DLL`, `UBER.DLL`, `REGISTRY.REG`, the 17 tags that 1.3 and
+1.5 add under `TAGS\LOCAL` (`.256`, `BINA`, `MESH` and `STLI`), and the
+disc's cue and bin. It also checks that `TAGS` has none of the files
+that the game writes there on its first start: `LOCAL.GOR`,
+`PRIVATE.GOR`, and the preferences `LOCAL\PREF\PROGRESS` and
+`LOCAL\PREF\SOUND`.
 
 ## Scene: crows-bridge
 
@@ -45,15 +50,18 @@ renderer this scene uses. The 1.5 installer keeps the 1.3 program as
 - **What it reaches:** the game draws through the built-in OPENGL32,
   which the ToadForce takes as transformed draws: 472,027 draws and
   1,008 presents in the 40 s from 110 to 150 s after the map (about
-  11,800 draws a second at 25 frames a second). Textures go up with
-  `glTexImage2D` and `glTexSubImage2D`. The films and menus go through
-  DirectDraw (`Lock`, `BltFast`), the sound through DirectSound, and
-  the input through DirectInput.
+  11,800 draws a second at 25 frames a second). It draws from arrays
+  with `glDrawArrays`, and textures go up with `glTexImage2D` and
+  `glTexSubImage2D`. The films and menus go through DirectDraw (`Lock`,
+  `BltFast`), the sound through DirectSound, and the input through
+  DirectInput.
 - **Limits:** the units take no orders, so the scene has no explosions,
   spells or formations. At 112500 cycles the battle draws about 25
   frames a second; the game caps itself at 30.
 
-Results with main at 585597ae:
+Results with main at 585597ae. The card draws nothing before the
+`level` stop. From there on the host's GPU draws the pictures, so on
+another GPU or driver their hashes can differ:
 
 | Stop (ms) | Instructions | Picture | Audio peak |
 |---|---|---|---|
