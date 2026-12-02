@@ -110,3 +110,50 @@ Without the charge the instruction count comes out the same and the
 pictures do too, but the timer interrupts land at other points of the
 program, and the state at 26.6 s differs. That shows that the
 comparison can fail.
+
+## Scene: cd-save (the CD release)
+
+MicroProse also sold the game on a CD with the same 172 files and no
+installer: `CIV.EXE` is the same 474.03 as above, and only `READ.ME`
+differs. The game runs from the disc and asks for a drive when it saves.
+This scene runs it from the CD-ROM drive and saves there first, which
+the drive refuses, then on C:.
+
+    python fixtures/run.py fixtures/civilization/cd-save.plan.json \
+        --setup cd --exe RUST-DOS --work WORK --name NAME \
+        --arg disc=CUE --arg hd=EMPTY-DIR
+
+- `--arg disc=CUE` is the disc's CUE sheet, with its one data track
+  beside it, which is D:. `cd-save.files.json` has the XXH3-128 of
+  both.
+- `--arg hd=EMPTY-DIR` is a folder with no saved games in it, which the
+  run copies and mounts as C:.
+- **What it runs:** `CIV.EXE` from D:, from `[autoexec]`. It waits for
+  each of the three text-mode prompts and answers 3 (EGA), 5 (Roland
+  MT-32) and 1 (mouse and keyboard). Every later stop comes a fixed
+  time after the third prompt (`controls`): E in the credits for EARTH,
+  Space twice to end the opening, Chieftain, 7 civilizations, the
+  Romans, Caesar, the notes, B to found Rome, one turn, then Save Game
+  on D:. The game can't make `CIVIL0.MAP` there (`Create File ... Error=05`
+  in the log), shows "Error writing map file." and "Game NOT saved.",
+  and goes on. Save Game on C: then writes `CIVIL0.SVE` and `CIVIL0.MAP`
+  and shows "Game has been saved." at the last stop, 120 s after the
+  prompt.
+- **Setup:** `cd.conf`, the emulator's default machine (checked at every
+  stop to be `svga`), with the MT-32's MIDI played on the built-in
+  Ultrasound patches (`midisynth=gus`). The run has no MT-32 ROMs.
+  10000 cycles, from 1994-12-01 12:00:00.
+- **Named answers:** at every stop, the running program, the current
+  drive, the video mode and the MIDI synthesizer and its sounding
+  voices. The audio peak is saved too.
+
+### Results
+
+Build: the release build of a228473db, going by the commit that is built
+into the program. Two runs gave the same results (`compare.py
+--repeat`): the three prompts were met at 40, 110 and 180 ms, every stop
+came at its time, and the pictures, answers and peaks were the same.
+The mode is EGA (`Ega320x200`) from the first stop after the prompts,
+and the MIDI voices are 1, 2, 8 and 23 at the stops in the opening, 10
+at the leader's screen, and 0 on the map. The log has one
+`Create File 'd:CIVIL0.map' Failed, Error=05`.
