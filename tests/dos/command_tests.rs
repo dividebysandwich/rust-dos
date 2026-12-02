@@ -920,9 +920,31 @@ fn cls_clears_the_screen_of_graphics_and_40_column_modes() {
     }
 }
 
+/// CLS without ANSI.SYS in a VESA mode sets that mode again, as the S3
+/// BIOS's AH=00h does with the number its BIOS data area holds (69h for
+/// mode 101h), and the screen stays in that mode.
+#[test]
+fn cls_sets_a_vesa_mode_again() {
+    let base = scratch("cls_vesa", &["c"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.bus.ansi_sys = false;
+    cpu.set_bx(0x0101);
+    set_mode(&mut cpu, 0x4F02);
+    assert_eq!(cpu.ax(), 0x004F);
+    for i in 0..0x1000 {
+        cpu.bus.write_8(0xA0000 + i, 0x5A);
+    }
+    cls(&mut cpu);
+    assert_eq!(cpu.bus.video_mode, rust_dos::video::VideoMode::Vesa);
+    assert_eq!(cpu.bus.vbe.mode.map(|mode| mode.number), Some(0x0101));
+    let cleared: Vec<(u32, u32, u16)> = vec![(0x0000, 0x0FFF, 0x00)];
+    assert_eq!(runs(&cpu, 0xA0000, 0x1000, false), cleared);
+}
+
 /// CLS redirected to a file writes ANSI.SYS's ESC[2J there, as MS-DOS's
 /// COMMAND.COM does when its output isn't the console, and leaves the
-/// screen as it is.
+/// screen as it is. Redirected to CON, without ANSI.SYS too, it clears
+/// the screen, as CON is the console.
 #[test]
 fn cls_redirected_writes_the_escape_sequence() {
     let base = scratch("cls_redirected", &["c"]);
@@ -932,6 +954,10 @@ fn cls_redirected_writes_the_escape_sequence() {
     rust_dos::exec::run_command_line(&mut cpu, "CLS > OUT.TXT");
     assert_eq!(fs::read(base.join("c/OUT.TXT")).unwrap(), b"\x1B[2J");
     assert_eq!(screen(&cpu), "kept");
+    cpu.bus.ansi_sys = false;
+    rust_dos::exec::run_command_line(&mut cpu, "CLS > CON");
+    assert_eq!(&cpu.bus.vga.vram_text[..4], &[b' ', 0x07, b' ', 0x07]);
+    assert_eq!(cpu.bus.console_cursor(), (0, 0));
 }
 
 /// DOS's output goes on at the BIOS's cursor, wherever a program put it:

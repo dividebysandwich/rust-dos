@@ -246,15 +246,27 @@ pub fn video_service(cpu: &mut Cpu, ax: u16, bx: u16, cx: u16, dx: u16) {
 /// mode INT 10h AH=0Fh gives, 3 or below, or 7) it sets the border to
 /// black (AH=0Bh BX=0), blanks the rows and columns the BIOS data area
 /// gives in attribute 07h (AH=06h) and puts page 0's cursor home
-/// (AH=02h). In any other mode it sets the same mode again (AH=00h),
-/// which clears the picture's memory and puts back the mode's palette.
+/// (AH=02h). In any other mode it sets the same mode again (AH=00h, or
+/// VBE function 02h for a VESA mode), which clears the picture's memory
+/// and puts back the mode's palette.
 /// MS-DOS 4.0's COMMAND.COM source gives the reason: the IBM BIOS's
 /// scroll isn't right in a graphics mode. A probe of MS-DOS 6.22 on 86Box
 /// showed both (`tests/dos/data/cls-probe.txt`).
 pub fn clear_screen(cpu: &mut Cpu) {
     let mode = cpu.bus.guest_read_8(0x0449);
     if mode > 0x03 && mode != 0x07 {
-        video_service(cpu, mode as u16, 0, 0, 0);
+        // In a VESA mode the BIOS data area holds the S3 BIOS's own number
+        // for it (68h-80h, `vbe::set_mode`), which that BIOS's AH=00h sets
+        // as the same mode, and which this one's AH=00h doesn't know: the
+        // mode is set again through VBE function 02h.
+        let vesa = (cpu.bus.video_mode == crate::video::VideoMode::Vesa)
+            .then_some(cpu.bus.vbe.mode)
+            .flatten()
+            .map(|vesa| vesa.number | if cpu.bus.vbe.lfb { 0x4000 } else { 0 });
+        match vesa {
+            Some(number) => video_service(cpu, 0x4F02, number, 0, 0),
+            None => video_service(cpu, mode as u16, 0, 0, 0),
+        }
         return;
     }
     let rows = cpu.bus.guest_read_8(0x0484).max(24) as u16;
