@@ -1143,6 +1143,47 @@ fn a_wait_on_the_system_time_moves_with_the_machine_and_is_skipped() {
     assert!(stats.skipped > 0, "{stats:?}");
 }
 
+/// Windows 98 moves the system's time on at the BIOS timer's ticks, in
+/// whole hundredths of a second: GetSystemTimeAsFileTime, read until it
+/// changes twice, steps by 50 or 60 ms there (probe in the pull request
+/// that added this), where GetTickCount steps by 1 ms.
+#[test]
+fn the_system_time_steps_at_the_bios_timer_ticks() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetSystemTimeAsFileTime"])];
+    // Three FILETIMEs: the first read, the first change, the second.
+    let image = program(BASE, false, imports, &[0; 24], |a, l| {
+        let mut first = a.create_label();
+        let mut second = a.create_label();
+        a.push(l.data)?;
+        a.call(l.import(0))?;
+        a.set_label(&mut first)?;
+        a.push(l.data + 8)?;
+        a.call(l.import(0))?;
+        a.mov(eax, dword_ptr(l.at(8)))?;
+        a.cmp(eax, dword_ptr(l.data))?;
+        a.je(first)?;
+        a.set_label(&mut second)?;
+        a.push(l.data + 16)?;
+        a.call(l.import(0))?;
+        a.mov(eax, dword_ptr(l.at(16)))?;
+        a.cmp(eax, dword_ptr(l.at(8)))?;
+        a.je(second)?;
+        // The second step, in 10 ms, as the exit code.
+        a.sub(eax, dword_ptr(l.at(8)))?;
+        a.xor(edx, edx)?;
+        a.mov(ecx, 100_000)?;
+        a.div(ecx)?;
+        a.ret()
+    });
+    rust_dos::hosttime::fix(
+        chrono::NaiveDate::from_ymd_opt(2026, 9, 25)
+            .unwrap()
+            .and_hms_opt(14, 3, 5),
+    );
+    let (code, _) = run("system_time_steps", image);
+    assert!(code == 5 || code == 6, "a step of 50 or 60 ms: {code}0 ms");
+}
+
 /// SetSystemTime sets the system's time also when the machine's clock
 /// is already at the time set: the host's clock stands still, the
 /// system's time moves 5 ms on from it, and the program sets it back to
