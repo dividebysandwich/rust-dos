@@ -39,6 +39,13 @@ pub const XMM: usize = offset_of!(Cpu, sse.xmm);
 pub const MXCSR: usize = offset_of!(Cpu, sse.mxcsr);
 pub const CPL: usize = offset_of!(Cpu, cpl);
 pub const EXECUTED: usize = offset_of!(Cpu, executed);
+/// Where the bus starts. Its fields that translated code reaches lead it
+/// (`Bus` is `repr(C)`): the clock's count and deadline in a cache line of
+/// their own, then the A20 mask, `irq_ready` and the video write counts.
+/// So they lie in `HOT` bytes from here, at the same place whatever
+/// changes in the rest of the bus (#2707).
+pub const BUS: usize = offset_of!(Cpu, bus);
+pub const HOT: usize = 256;
 pub const ICOUNT: usize = offset_of!(Cpu, bus.clock.icount);
 pub const DEADLINE: usize = offset_of!(Cpu, bus.clock.deadline);
 pub const A20_MASK: usize = offset_of!(Cpu, bus) + crate::bus::A20_MASK_OFFSET;
@@ -104,6 +111,15 @@ pub mod fpu {
 }
 
 const _: () = assert!(size_of::<CpuFlags>() == 4);
+const _: () = assert!(BUS % 64 == 0 && ICOUNT == BUS && DEADLINE == BUS + 8);
+const _: () = {
+    let fields = [A20_MASK, IRQ_READY, VIDEO_BYTES, BURST, LAST_WRITE, SHOWN_BYTES, LOW, HIGH];
+    let mut i = 0;
+    while i < fields.len() {
+        assert!(fields[i] >= BUS + 16 && fields[i] + 8 <= BUS + HOT);
+        i += 1;
+    }
+};
 // The fields translated code uses most lie within reach of a 12-bit offset
 // from the CPU (`Cpu` is `repr(C)` for it, see `dynrec::a64`), on every
 // target, so a field moved out of reach shows here too.

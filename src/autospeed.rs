@@ -616,8 +616,26 @@ const AHEAD: [f64; 8] = {
 
 /// What the running program does that tells the speed it needs, counted
 /// as it runs.
+//
+// `repr(C)`, with the fields translated code counts video writes in first
+// (`cpu::layout`): it lies near the start of `Bus`, and these stay at the
+// same place whatever changes among the rest.
 #[derive(Clone, Debug, Default)]
+#[repr(C)]
 pub struct Activity {
+    /// Bytes written to video memory, and moved on drives.
+    pub video_bytes: u64,
+    pub io_bytes: u64,
+    /// The burst going on: its bytes, and the instruction of its last write.
+    burst: u64,
+    last_write: u64,
+    /// Of the bytes it wrote in the picture shown (`picture`), how many,
+    /// and the lowest and highest place in video memory they are at, past
+    /// the last. (The recompiler's own writes to the VGA's planes, which
+    /// go on a burst without coming here, leave them out.)
+    shown_bytes: u64,
+    low: u64,
+    high: u64,
     /// Bursts of writes to video memory big enough to be a frame copied
     /// there, and page flips: changes of the display start, and the 3dfx
     /// card's buffer swaps.
@@ -662,9 +680,6 @@ pub struct Activity {
     /// (`flip_interval`).
     pub follows: f64,
     pub spread: f64,
-    /// Bytes written to video memory, and moved on drives.
-    pub video_bytes: u64,
-    pub io_bytes: u64,
     /// While `AutoSpeed` gives a protected-mode program all the host has
     /// for its reads and writes, the speed it goes back to after them
     /// (`AutoSpeed::work_return`), for `Bus::end_work_boost`.
@@ -673,16 +688,6 @@ pub struct Activity {
     /// it had all the host has for its reads and writes, which ended that
     /// at once (`Bus::end_work_boost`).
     pub work_cuts: u64,
-    /// The burst going on: its bytes, and the instruction of its last write.
-    burst: u64,
-    last_write: u64,
-    /// Of the bytes it wrote in the picture shown (`picture`), how many,
-    /// and the lowest and highest place in video memory they are at, past
-    /// the last. (The recompiler's own writes to the VGA's planes, which
-    /// go on a burst without coming here, leave them out.)
-    shown_bytes: u64,
-    low: u64,
-    high: u64,
     /// A burst's bytes to count as a frame, and its reach and bytes to
     /// count as a copy.
     burst_min: u64,
