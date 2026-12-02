@@ -92,6 +92,23 @@ static APIS: &[Api] = &[
     stdcall("SetThreadToken", 296, 2, not_implemented),
     // C:\WINDOWS\SYSTEM\REGSVR32.EXE: its work (regsvr32.rs).
     stdcall("Regsvr32Main", 0, 2, super::regsvr32::main),
+    // Windows 98 has it only as a stub that says the text isn't Unicode:
+    // the DirectX 8.1 setup that Devastation's runs reads its INF files
+    // as ANSI then.
+    stdcall("IsTextUnicode", 163, 3, not_implemented),
+    // Windows 98 has no file security and no services: these are stubs
+    // there too. The setup library of DirectX 8.1 imports them, and
+    // calls GetFileSecurityA before it replaces a file.
+    stdcall("GetFileSecurityA", 115, 5, not_implemented),
+    stdcall("SetFileSecurityA", 278, 3, not_implemented),
+    stdcall("OpenServiceA", 202, 3, not_implemented),
+    stdcall("CreateServiceA", 48, 13, not_implemented),
+    stdcall("DeleteService", 90, 1, not_implemented),
+    stdcall("CloseServiceHandle", 36, 1, not_implemented),
+    stdcall("ChangeServiceConfigA", 31, 11, not_implemented),
+    stdcall("QueryServiceConfigA", 208, 4, not_implemented),
+    stdcall("LockServiceDatabase", 167, 1, not_implemented),
+    stdcall("UnlockServiceDatabase", 304, 1, not_implemented),
 ];
 
 /// The address of ADVAPI32's function `name` in the image a process

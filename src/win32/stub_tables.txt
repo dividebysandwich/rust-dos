@@ -580,6 +580,17 @@ OpenThreadToken
 RegeditMain
 SetThreadToken
 Regsvr32Main
+IsTextUnicode
+GetFileSecurityA
+SetFileSecurityA
+OpenServiceA
+CreateServiceA
+DeleteService
+CloseServiceHandle
+ChangeServiceConfigA
+QueryServiceConfigA
+LockServiceDatabase
+UnlockServiceDatabase
 
 DLL MSVCRT.DLL
 __getmainargs
@@ -2109,6 +2120,8 @@ IRunningObjectTable_NoteChangeTime
 IRunningObjectTable_GetTimeOfLastChange
 IRunningObjectTable_EnumRunning
 CoDisconnectObject
+CoLoadLibrary
+CoFreeLibrary
 
 DLL DDRAW.DLL
 DllCanUnloadNow
@@ -5372,6 +5385,10 @@ IPSFactoryBuffer_AddRef
 IPSFactoryBuffer_Release
 IPSFactoryBuffer_CreateProxy
 IPSFactoryBuffer_CreateStub
+UuidCreate
+UuidToStringA
+RpcStringFreeA
+UuidFromStringA
 
 DLL D3DRM.DLL
 D3DRMColorGetAlpha
