@@ -5474,6 +5474,9 @@ OleSavedServerDoc
 OleRevokeObject
 OleQueryServerVersion
 
+DLL NETAPI32.DLL
+Netbios
+
 MODULE KERNEL
 CallReturn16
 Thunk16

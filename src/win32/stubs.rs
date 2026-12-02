@@ -208,6 +208,7 @@ pub static DLLS: &[&Dll] = &[
     &super::d3drm::DLL,
     &super::riched32::DLL,
     &super::olesvr32::DLL,
+    &super::netapi32::DLL,
 ];
 
 /// Bytes each function's stub takes.
@@ -732,6 +733,7 @@ mod tests {
         "D3DRM.DLL",
         "RICHED32.DLL",
         "OLESVR32.DLL",
+        "NETAPI32.DLL",
     ];
 
     #[test]

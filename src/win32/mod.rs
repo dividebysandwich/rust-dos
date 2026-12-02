@@ -54,6 +54,7 @@ mod mpr;
 mod msacm32;
 mod msimg32;
 mod msvcrt;
+mod netapi32;
 pub mod nls;
 mod ntdll;
 pub(crate) mod object;
