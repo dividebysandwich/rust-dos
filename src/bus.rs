@@ -155,6 +155,9 @@ pub struct Bus {
     /// Something asked for a CPU reset (8042 or port 92h); the execution
     /// loop carries it out.
     pub reset_requested: bool,
+    /// The program waits for a swap the frame rate cap holds back
+    /// (`exec::held`).
+    pub hold: Option<Hold>,
     /// What the CPU touches while `idle` proves a loop changes nothing:
     /// the blocks of RAM it writes, and whether it did anything else.
     pub observe: crate::idle::Observe,
@@ -377,9 +380,6 @@ pub struct Bus {
     pub powervr: Option<crate::powervr::PowerVr>,
     /// The interrupt request the PowerVR card has up.
     powervr_line: Option<u8>,
-    /// The program waits for a swap the frame rate cap holds back
-    /// (`exec::held`).
-    pub hold: Option<Hold>,
     /// The frame rate cap (`fps_cap`), which every card's and API's
     /// present goes through, the 3dfx card's sharing it.
     pub frame_cap: crate::frame_cap::Shared,

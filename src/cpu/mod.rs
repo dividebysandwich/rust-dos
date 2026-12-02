@@ -472,6 +472,13 @@ pub struct Cpu {
     /// (`layout`, #2741).
     pub irq_shadow: bool,
     pub state: CpuState,
+    /// The core that runs instructions, see `dynamic_active`, which the
+    /// execution loop calls before each instruction.
+    pub core: CoreMode,
+    /// A program switched to protected mode since it started: `core=auto`
+    /// runs it on the dynamic recompiler and `cycles=auto` at max speed
+    /// until it ends.
+    pub pm_latched: bool,
     /// Instructions (including emulator service traps) run since start, not
     /// counting interrupt entries or time skipped while halted.
     pub executed: u64,
@@ -630,12 +637,6 @@ pub struct Cpu {
     /// Set by a BIOS or DOS service that has to wait (for a keystroke): the
     /// service trap runs again instead of returning to the caller.
     pub hle_retry: bool,
-    /// The core that runs instructions, see `dynamic_active`.
-    pub core: CoreMode,
-    /// A program switched to protected mode since it started: `core=auto`
-    /// runs it on the dynamic recompiler and `cycles=auto` at max speed
-    /// until it ends.
-    pub pm_latched: bool,
     /// The protected-mode system halted much of the time since the program
     /// switched (an idle loop, as Windows 9x's): `cycles=auto` then takes a
     /// program that keeps it from halting for one at work. Goes with

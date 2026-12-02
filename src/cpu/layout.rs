@@ -147,11 +147,11 @@ const _: () = {
 // block, memory access or video write, by the interpreter or translated
 // code, and `HOT_LOADS` the other fields loaded as often; each is
 // (offset, bytes). No stored field may share a 64-byte line modulo 4096
-// with another hot field in a different line of `Cpu`. Those at the
-// heads of `Cpu` and the bus also have fixed places, below, so that a
-// change elsewhere can't move them; the others (`hold`, `core`,
-// `pm_latched`) lie among fields that change often, and the check alone
-// keeps them clear. The TLB's entries are left out: 64 KB of them cover
+// with another hot field in a different line of `Cpu`. All of them lie
+// at the heads of `Cpu` and the bus, at fixed places, below, so that a
+// change elsewhere can't move them: the fields after those heads have
+// other sizes on other targets, which moved a field there onto a stored
+// line on Linux only. The TLB's entries are left out: 64 KB of them cover
 // every offset, so each store matches the entries of 1 guest page in 128
 // (#2731).
 const HOT_STORES: [(usize, usize); 8] = [
@@ -219,12 +219,12 @@ const _: () = {
     }
 };
 
-// And their places, as #2741 measured them. `irq_shadow` and `state` fill
-// the bytes after `cpl`: they used to follow the bus, where `state`
-// matched `executed` in bits 0-11. The bus's fields after `activity` are
-// its first ones that translated code doesn't use. A change that moves
-// any of these has to pass the check above, and show with a profile that
-// the new place isn't slower.
+// And their places, as #2741 measured them. `irq_shadow`, `state`,
+// `core` and `pm_latched` fill the bytes after `cpl`: they used to follow
+// the bus, where `state` matched `executed` in bits 0-11. The bus's
+// fields after `activity` are its first ones that translated code doesn't
+// use. A change that moves any of these has to pass the check above, and
+// show with a profile that the new place isn't slower.
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(
     GPR == 0
@@ -232,6 +232,8 @@ const _: () = assert!(
         && CPL == 0xB8
         && IRQ_SHADOW == 0xB9
         && STATE == 0xBA
+        && CORE == 0xBB
+        && PM_LATCHED == 0xBC
         && EXECUTED == 0xC0
         && fpu::X80 == 0xD0
         && XMM == 0x200
@@ -242,7 +244,8 @@ const _: () = assert!(
         && RAM == 0x10850
         && PAGE_GEN == 0x10868
         && RESET == 0x10880
-        && OBSERVE_ON == 0x10888
+        && HOLD == 0x10888
+        && OBSERVE_ON == 0x108A0
 );
 
 // The fields translated code uses most lie within reach of a 12-bit offset
