@@ -20,10 +20,11 @@ renderer this scene uses. The 1.5 installer keeps the 1.3 program as
   it. It is D:, a CD drive. The films are read from the disc.
 
 `files.json` gives the XXH3-128 of `MYTH_TFL.EXE`, `MCLIENT.DLL`,
-`SMACKW32.DLL`, `UBER.DLL`, `REGISTRY.REG`, the 17 tags that 1.3 and
-1.5 add under `TAGS\LOCAL` (`.256`, `BINA`, `MESH` and `STLI`), and the
-disc's cue and bin. It also checks that `TAGS` has none of the files
-that the game writes there on its first start: `LOCAL.GOR`,
+`SMACKW32.DLL`, `UBER.DLL`, `MODULES\TCPIP.DLL`, `REGISTRY.REG`, the
+game's data (`TAGS\TAGS.GOR`, `SCRAP.GOR` and `ARTSOUND.GOR`), the 17
+tags that 1.3 and 1.5 add under `TAGS\LOCAL` (`.256`, `BINA`, `MESH` and
+`STLI`), and the disc's cue and bin. It also checks that `TAGS` has none
+of the files that the game writes there on its first start: `LOCAL.GOR`,
 `PRIVATE.GOR`, and the preferences `LOCAL\PREF\PROGRESS` and
 `LOCAL\PREF\SOUND`.
 
@@ -50,8 +51,10 @@ that the game writes there on its first start: `LOCAL.GOR`,
 - **What it reaches:** the game draws through the built-in OPENGL32,
   which the ToadForce takes as transformed draws: 472,027 draws and
   1,008 presents in the 40 s from 110 to 150 s after the map (about
-  11,800 draws a second at 25 frames a second). It draws from arrays
-  with `glDrawArrays`, and textures go up with `glTexImage2D` and
+  11,800 draws a second at 25 frames a second). Nearly all of them come
+  from arrays: the log (`win32_trace=collapsed`) counts 769,773
+  `glDrawArrays` calls in the whole run against about 2,500 `glBegin`,
+  `glVertex` and `glEnd` calls. Textures go up with `glTexImage2D` and
   `glTexSubImage2D`. The films and menus go through DirectDraw (`Lock`,
   `BltFast`), the sound through DirectSound, and the input through
   DirectInput.
@@ -59,9 +62,9 @@ that the game writes there on its first start: `LOCAL.GOR`,
   spells or formations. At 112500 cycles the battle draws about 25
   frames a second; the game caps itself at 30.
 
-Results with main at 585597ae. The card draws nothing before the
-`level` stop. From there on the host's GPU draws the pictures, so on
-another GPU or driver their hashes can differ:
+Results with main at 585597ae. Up to the map+95000 stop (`level`) the
+pictures come from DirectDraw. From there on the host's GPU draws them
+through OpenGL, so their hashes can differ on another GPU or driver:
 
 | Stop (ms) | Instructions | Picture | Audio peak |
 |---|---|---|---|
