@@ -826,7 +826,8 @@ pub fn get(cpu: &mut Cpu) -> &mut Registry {
         let mut registry = Registry::seeded(text.as_deref(), version);
         registry.import(&devices(cd));
         let display = cpu.bus.vga.adapter.windows_name();
-        registry.import(&cards(display, cpu.bus.display_pci_ids()));
+        let memory = super::screen::memory_size(cpu);
+        registry.import(&cards(display, cpu.bus.display_pci_ids(), memory));
         registry.import(&super::nls::registry_values(cpu.bus.win32.os_locale));
         registry.import(&super::version::display_registry_values(&cpu.bus.win32));
         registry.read_or_saved();
@@ -947,16 +948,20 @@ const DISPLAY_DEVNODE: &str = "C29A4C40";
 /// after its IDs and its place (device 1), with the hardware IDs that
 /// Windows 98 SE gives the S3 Trio64. Another has its key under
 /// Enum\Root\*PNP0900, the VGA's ID. Its DeviceDesc is the name that
-/// DirectDraw's GetDeviceIdentifier gives.
+/// DirectDraw's GetDeviceIdentifier gives. Its driver's key,
+/// Class\Display\0000, has the same name and, under INFO, the bytes of
+/// video memory `memory`, where Windows 98 SE's S3 driver puts them.
 ///
 /// Interstate '76's setup shows these on its System Requirements page:
 /// the DeviceDesc of the first MEDIA-class key under HKLM\Enum with
-/// "Sound" in it, and that of the first started device whose Driver
-/// has "DISPLAY" in it. The registry file keeps the keys under
-/// HKLM\Enum from an earlier run, so all of Enum\PCI, which holds only
-/// the display adapter's key, and Enum\Root\*PNP0900 are deleted first:
-/// a machine with another card doesn't keep the old card's key.
-fn cards(display: &str, pci: Option<(u32, u32, u8)>) -> String {
+/// "Sound" in it, that of the first started device whose Driver has
+/// "DISPLAY" in it, and the first VideoMemory value under the Display
+/// class's keys, which its "OK" for the video card needs. The registry
+/// file keeps the keys under HKLM\Enum from an earlier run, so all of
+/// Enum\PCI, which holds only the display adapter's key, and
+/// Enum\Root\*PNP0900 are deleted first: a machine with another card
+/// doesn't keep the old card's key.
+fn cards(display: &str, pci: Option<(u32, u32, u8)>, memory: u32) -> String {
     let (key, hardware_id) = match pci {
         Some((ids, subsys, rev)) => {
             let dev = format!("PCI\\VEN_{:04X}&DEV_{:04X}", ids & 0xFFFF, ids >> 16);
@@ -1006,6 +1011,12 @@ fn cards(display: &str, pci: Option<(u32, u32, u8)>) -> String {
 "Driver"="Display\\0000"
 "Mfg"="(Standard display types)"
 "ConfigFlags"=hex:00,00,00,00
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Class\Display\0000]
+"DriverDesc"="{display}"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Class\Display\0000\INFO]
+"VideoMemory"=dword:{memory:08x}
 
 [HKEY_DYN_DATA\Config Manager\Enum\{SOUND_DEVNODE}]
 "HardWareKey"="Root\\*PNPB003\\0000"
@@ -1566,18 +1577,24 @@ mod tests {
                 let key = registry.find(LOCAL_MACHINE, &format!(r"Enum\{pci}"));
                 assert_eq!(key, Some(display), "{adapter:?}");
             }
+            // The video memory, the VESA BIOS's 4 MB, where the S3's
+            // driver has it.
+            let info = r"System\CurrentControlSet\Services\Class\Display\0000\INFO";
+            let info = registry.find(LOCAL_MACHINE, info).unwrap();
+            let memory = &registry.value(info, "VideoMemory").unwrap().data;
+            assert_eq!(memory[..], (4u32 << 20).to_le_bytes(), "{adapter:?}");
         }
         // A run with a card off the PCI bus deletes the S3's key that the
         // registry file kept, and a run with the S3 after it the VGA's.
         let s3_ids = Some((0x8811_5333, 0, 0));
         let mut registry = Registry::seeded(None, Win98Se);
-        registry.import(&cards("S3 Trio64", s3_ids));
+        registry.import(&cards("S3 Trio64", s3_ids, 4 << 20));
         let mut later = Registry::seeded(Some(&registry.export()), Win98Se);
-        later.import(&cards("VGA", None));
+        later.import(&cards("VGA", None, 256 << 10));
         assert!(later.find(LOCAL_MACHINE, r"Enum\PCI").is_none());
         assert!(later.find(LOCAL_MACHINE, r"Enum\Root\*PNP0900\0000").is_some());
         let mut again = Registry::seeded(Some(&later.export()), Win98Se);
-        again.import(&cards("S3 Trio64", s3_ids));
+        again.import(&cards("S3 Trio64", s3_ids, 4 << 20));
         assert!(again.find(LOCAL_MACHINE, r"Enum\Root\*PNP0900").is_none());
         assert!(again.find(LOCAL_MACHINE, &format!(r"Enum\{s3}")).is_some());
     }
