@@ -749,18 +749,25 @@ fn browse(cpu: &mut Cpu, d: &mut FileDlg, dir: &str, o: &mut Ops) {
     let cmb2 = item(cpu, d.hwnd, CMB2);
     o.send(cpu, cmb2, CB_RESETCONTENT, 0, 0);
     for (path, depth) in &d.look_in {
-        o.send_text(cpu, cmb2, CB_ADDSTRING, 0, &look_in_label(path, *depth));
+        o.send_text(cpu, cmb2, CB_ADDSTRING, 0, &look_in_label(cpu, path, *depth));
     }
     o.send(cpu, cmb2, CB_SETCURSEL, current as u32, 0);
 }
 
 /// What the Look in box shows for a folder: a drive's root, or the
-/// folder's name.
-fn look_in_label(path: &str, depth: u32) -> String {
+/// folder's long name, as the shell names it, whatever name the path
+/// gave it (Enemy Nations runs from its folders' short names).
+fn look_in_label(cpu: &Cpu, path: &str, depth: u32) -> String {
     if depth == 0 {
-        format!("({})", &path[..2])
-    } else {
-        path.rsplit('\\').next().unwrap_or(path).to_string()
+        return format!("({})", &path[..2]);
+    }
+    match path.rsplit_once('\\') {
+        // A folder of the root: the parent is the root, with its slash.
+        Some((parent, name)) if parent.len() == 2 => {
+            kernel32::long_name(cpu, &path[..3], name)
+        }
+        Some((parent, name)) => kernel32::long_name(cpu, parent, name),
+        None => path.to_string(),
     }
 }
 
@@ -1213,7 +1220,7 @@ fn draw(cpu: &mut Cpu, dlg: u32, lp: u32) -> Option<u32> {
                 *depth
             };
             let kind = if *depth == 0 { 2 } else { 1 };
-            (look_in_label(path, *depth), kind, indent)
+            (look_in_label(cpu, path, *depth), kind, indent)
         }),
         _ => return Some(0),
     };

@@ -128,7 +128,7 @@ pub(super) fn get_file_attributes_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
 
 /// The long name of the entry `name` of the directory `dir` (a full
 /// path): its own where the drive has no long names.
-fn long_name(cpu: &Cpu, dir: &str, name: &str) -> String {
+pub(crate) fn long_name(cpu: &Cpu, dir: &str, name: &str) -> String {
     let names = cpu.bus.disk.long_names(dir).unwrap_or_default();
     names
         .iter()
