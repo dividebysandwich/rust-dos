@@ -1799,6 +1799,40 @@ mod tests {
         }
     }
 
+    /// Pages in a row for a new process's system block, once a program
+    /// has touched every page the pool never used: its pages in the run
+    /// go out to the page file and keep their bytes.
+    #[test]
+    fn pages_in_a_row_come_from_programs_pages_once_none_are_new() {
+        let (mut cpu, mut memory) = machine(8, 32);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 8 * PAGE, PAGE_READWRITE)
+            .expect("room in the page file");
+        for n in 0..8 {
+            touch(&mut cpu, &memory, page(n), n as u8 + 1);
+        }
+        let pool = cpu.bus.win32.pool.as_ref().expect("a pool");
+        assert_eq!(pool.next, pool.len, "no page is new");
+        let first = memory.pages(&mut cpu.bus, 4).expect("a run");
+        let pool = cpu.bus.win32.pool.as_ref().expect("a pool");
+        assert!(first >= pool.base && first + 4 * PAGE <= pool.base + pool.len);
+        assert!((0..4 * PAGE).all(|i| cpu.bus.read_8((first + i) as usize) == 0));
+        for n in 0..8 {
+            if let Some(phys) = memory.translate(&cpu.bus, page(n)) {
+                assert!(!(first..first + 4 * PAGE).contains(&phys), "page {n}");
+            }
+            let all = bytes(&cpu, &memory, page(n), PAGE as usize);
+            assert!(all.iter().all(|&b| b == n as u8 + 1), "page {n}");
+        }
+        // The pool doesn't give the run's pages again.
+        let pool = cpu.bus.win32.pool.as_ref().expect("a pool");
+        assert!(
+            pool.free
+                .iter()
+                .all(|p| !(first..first + 4 * PAGE).contains(p))
+        );
+    }
+
     /// The system's write across a page in the pool and one in the page
     /// file that was never touched: the first part goes to the physical
     /// page, the second to the page file, which takes no physical page
