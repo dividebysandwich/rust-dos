@@ -665,9 +665,8 @@ impl DebugHub {
             // (`win32::CallCounts`): the calls made while there were file
             // mappings and the sweeps of them after a call, and the calls
             // the log's trace saw and those whose return address it read
-            // apart from their arguments, and the asynchronous reads of
-            // the keyboard and the mouse and those that polled the
-            // devices.
+            // apart from their arguments, and the functions' reads of the
+            // keyboard and the mouse and those that polled the devices.
             "win32_calls": {
                 "calls": cpu.bus.win32.calls,
                 "with_mappings": calls.with_mappings,

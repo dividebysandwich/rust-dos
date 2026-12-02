@@ -2659,9 +2659,10 @@ STATUS / SCREEN
                                            ones made with file mappings and the sweeps of them
                                            after a call, those the log's trace saw and those whose
                                            return address it read apart from their arguments,
-                                           and the asynchronous reads of the keyboard and the
-                                           mouse (device_reads) and those that read the devices
-                                           first (device_polls) (features has "win32_call_stats")
+                                           and the functions' reads of the keyboard and the
+                                           mouse (device_reads) and those that found input and
+                                           polled the devices (device_polls) (features has
+                                           "win32_call_stats")
   GET  /api/underruns                      the sound device's underruns: audio_driver (what played:
                                            never measure on dummy), events (stretches of dry
                                            checks), dry_checks, and the last 32 with the time since

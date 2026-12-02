@@ -117,7 +117,7 @@ pub fn tick(cpu: &mut Cpu) {
     }
     // Input the devices have that USER hasn't read yet counts: Windows
     // reads it as it comes, and the program may not have asked lately.
-    super::input::poll(cpu);
+    super::input::poll_new(cpu);
     let input = &mut user(cpu).input;
     match end_of_timeout(input) {
         // Input came since the timer was set: count again from it.

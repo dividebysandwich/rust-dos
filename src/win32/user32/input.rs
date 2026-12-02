@@ -397,6 +397,28 @@ pub fn poll(cpu: &mut Cpu) {
     }
 }
 
+/// Read the devices (`poll`) if they have something the last read didn't
+/// take (`unread_input`). When they have nothing, a `poll` finds them as
+/// the last one left them and changes nothing but the note that the
+/// program steers with the mouse (`MouseState::note_steering`), which
+/// only the host's capture of the mouse looks at and the `poll` at every
+/// wake of the threads (`thread::wake`) keeps. So the functions that look
+/// at the input (the asynchronous reads, the message functions,
+/// SetCursorPos, DirectInput's reads of a device) read it this way, and
+/// find what the system already has, as on Windows 98, where the
+/// keyboard's and the mouse's interrupts put their input in the system
+/// as it comes. Alien Earth calls GetAsyncKeyState 37 times in each pass
+/// of the loop its films wait in (#2730), and Actua Soccer 2 PeekMessageA
+/// twice, GetMessageA, SetCursorPos and DirectInput's GetDeviceState and
+/// GetDeviceData once in each pass of its wait between frames (#2720).
+pub fn poll_new(cpu: &mut Cpu) {
+    cpu.bus.win32.call_counts.device_reads += 1;
+    if unread_input(cpu) {
+        cpu.bus.win32.call_counts.device_polls += 1;
+        poll(cpu);
+    }
+}
+
 /// What reading the devices (`poll`) may change, compared before and
 /// after a look at the queue that is to have changed nothing, as an idle
 /// proof's PeekMessage (message.rs). None when a key went down, which a
@@ -2159,11 +2181,7 @@ pub fn get_async_key_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// arguments, and what it writes is noted as it writes it.
 fn read_quiet(cpu: &mut Cpu, read: impl FnOnce(&mut Cpu) -> bool) {
     let before = cpu.bus.observe.on.then(|| settled(cpu)).flatten();
-    cpu.bus.win32.call_counts.device_reads += 1;
-    if unread_input(cpu) {
-        cpu.bus.win32.call_counts.device_polls += 1;
-        poll(cpu);
-    }
+    poll_new(cpu);
     let kept = read(cpu);
     if let Some(before) = before
         && kept
@@ -2180,15 +2198,7 @@ fn read_quiet(cpu: &mut Cpu, read: impl FnOnce(&mut Cpu) -> bool) {
 /// `poll` takes no keystrokes and doesn't read the mouse, so the mouse's
 /// place there never catches up with it: a console program, or one that
 /// has shown no window yet, would poll at every read once the mouse
-/// moved. When none has, a `poll` finds the devices as the last one left
-/// them and changes nothing but the note that the program steers with
-/// the mouse (`MouseState::note_steering`), which only the host's capture
-/// of the mouse looks at and the reads at every wake of the threads keep.
-/// So the asynchronous reads (GetAsyncKeyState, GetCursorPos) poll only
-/// when this holds, and find what the system already has, as on Windows
-/// 98, where they read the state that the keyboard's and the mouse's
-/// interrupts keep: Alien Earth calls GetAsyncKeyState 37 times in each
-/// pass of the loop its films wait in (#2730).
+/// moved.
 fn unread_input(cpu: &mut Cpu) -> bool {
     let input = &cpu.bus.win32.user.input;
     let (kbd, mouse) = (&cpu.bus.kbd, &cpu.bus.mouse);
@@ -2610,7 +2620,7 @@ pub fn set_cursor_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // The system starts first, so the place it starts the cursor at
     // doesn't replace this one.
     super::init(cpu);
-    poll(cpu);
+    poll_new(cpu);
     let screen = screen_size(cpu);
     let input = &mut user(cpu).input;
     let (x, y) = clipped(input, screen, args[0] as i32, args[1] as i32);

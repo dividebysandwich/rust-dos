@@ -88,7 +88,7 @@ pub fn poll(cpu: &mut Cpu) {
 /// Read the devices now, for a device's method that returns their state:
 /// as when time passes, USER32's reading and DirectInput's.
 pub fn refresh(cpu: &mut Cpu) {
-    crate::win32::user32::input::poll(cpu);
+    crate::win32::user32::input::poll_new(cpu);
     poll(cpu);
 }
 
