@@ -18,7 +18,8 @@
 
 use super::{BSY, DRDY, DRQ, DSC, ERR, Env, ticks};
 use crate::cdrom::audio::PlayState;
-use crate::cdrom::image::QPosition;
+use crate::cdrom::cue::TrackMode;
+use crate::cdrom::image::{CdImage, QPosition};
 use crate::cdrom::timing::{Geometry, Head};
 use crate::cdrom::{DATA_SECTOR, LBA_OFFSET, RAW_SECTOR, lba_to_msf};
 
@@ -206,6 +207,51 @@ fn subchannel_bytes(selection: u8) -> Option<u32> {
         2 => Some(16),
         _ => None,
     }
+}
+
+/// The descriptors of READ TOC's full TOC (format 2) from session
+/// `first_session` on (0 as 1), as the Q subchannel of each session's
+/// lead-in has them: point A0 with the session's first track and the
+/// disc's type, A1 with its last track, A2 with where its lead-out
+/// starts, then a point for each track with where it starts. Their
+/// addresses are minutes, seconds and frames in binary, whatever the
+/// packet's MSF bit says. The lead-in's own time in each is 0, as drives
+/// commonly report it.
+fn full_toc(image: &CdImage, first_session: u8) -> Vec<[u8; 11]> {
+    let tracks = image.tracks();
+    let mut out = Vec::new();
+    let last_session = tracks.last().map_or(1, |t| t.session);
+    for session in first_session.max(1)..=last_session {
+        let ours: Vec<_> = tracks.iter().filter(|t| t.session == session).collect();
+        let (Some(first), Some(last)) = (ours.first(), ours.last()) else {
+            continue;
+        };
+        let entry = |control: u8, point: u8, p: [u8; 3]| {
+            [session, 0x10 | control, 0, point, 0, 0, 0, 0, p[0], p[1], p[2]]
+        };
+        let msf = |lba: u32| {
+            let (m, s, f) = lba_to_msf(lba);
+            [m, s, f]
+        };
+        // CD-ROM XA when the session has a Mode 2 track, else CD-DA or
+        // CD-ROM.
+        let xa = ours
+            .iter()
+            .any(|t| matches!(t.mode, TrackMode::Mode2_2336 | TrackMode::Mode2_2352));
+        let disc_type = if xa { 0x20 } else { 0 };
+        let leadout = if session == last_session {
+            image.leadout()
+        } else {
+            last.end
+        };
+        out.push(entry(first.control, 0xA0, [first.number, disc_type, 0]));
+        out.push(entry(last.control, 0xA1, [last.number, 0, 0]));
+        out.push(entry(last.control, 0xA2, msf(leadout)));
+        for t in &ours {
+            out.push(entry(t.control, t.number, msf(t.start)));
+        }
+    }
+    out
 }
 
 impl Atapi {
@@ -848,7 +894,11 @@ impl Atapi {
                 }
             }
             0x42 => self.read_subchannel(env),
-            0x43 => self.read_toc(env),
+            0x43 => {
+                if !self.read_toc(env) {
+                    return;
+                }
+            }
             0x5A => self.mode_sense(),
             0xBD => {
                 self.buf[..8].fill(0);
@@ -1156,18 +1206,24 @@ impl Atapi {
         self.prepare_read(len.min(self.max_bytes as usize));
     }
 
-    /// READ TOC: the tracks (format 0), or the first session (format 1),
-    /// no longer than the host allows (OAKCDROM.SYS rejects more).
-    fn read_toc(&mut self, env: &mut Env) {
+    /// READ TOC: the tracks (format 0), the first session (format 1) or the
+    /// full TOC (format 2), no longer than the host allows (OAKCDROM.SYS
+    /// rejects more). False when the command ends in an error.
+    fn read_toc(&mut self, env: &mut Env) -> bool {
         let cdb = self.cdb;
         let allocation = be16(&cdb[7..9]) as usize;
-        let format = cdb[2] & 0xF;
+        // Byte 2's format, or the top two bits of byte 9 when that is 0:
+        // drives built to SFF-8020 take it from there, and MMC keeps it.
+        let format = match cdb[2] & 0xF {
+            0 => cdb[9] >> 6,
+            format => format,
+        };
         let first_track = cdb[6];
         let msf = cdb[1] & 2 != 0;
         self.buf[..8].fill(0);
         let Some(image) = env.cd(self.drive) else {
             self.prepare_read(8.min(self.max_bytes as usize));
-            return;
+            return true;
         };
         let tracks = image.tracks();
         let address = |lba: u32| -> [u8; 4] {
@@ -1191,7 +1247,10 @@ impl Atapi {
                     out.extend(address(t.start));
                 }
                 if out.len() + 8 <= allocation {
-                    out.extend([0, 0x14, 0xAA, 0]);
+                    // The lead-out has the last track's control bits, as
+                    // a drive reports them.
+                    let control = tracks.last().map_or(4, |t| t.control);
+                    out.extend([0, 0x10 | control, 0xAA, 0]);
                     out.extend(address(image.leadout()));
                 }
             }
@@ -1203,10 +1262,29 @@ impl Atapi {
                 out.extend([0, t.map_or(0x14, |t| 0x10 | t.control), t.map_or(1, |t| t.number), 0]);
                 out.extend(address(t.map_or(0, |t| t.start)));
             }
+            // Every descriptor from the session byte 6 names. The length
+            // in the header counts them all, as MMC has it, when the
+            // allocation length cuts the reply short: a host may read the
+            // header alone first to learn how much to ask for.
+            2 => {
+                let last = tracks.last().map_or(1, |t| t.session);
+                if first_track > last {
+                    // ILLEGAL REQUEST, INVALID FIELD IN CDB: a session
+                    // the disc doesn't have.
+                    self.set_sense(0x05, 0x24, 0);
+                    self.buf_len = 0;
+                    self.lba[1] = 0;
+                    self.lba[2] = 0;
+                    self.sense_error();
+                    return false;
+                }
+                out.extend([tracks.first().map_or(1, |t| t.session), last]);
+                out.extend(full_toc(&image, first_track).concat());
+            }
             _ => {
                 self.log.push(format!("[IDE] READ TOC format {} isn't supported", format));
                 self.prepare_read(8.min(self.max_bytes as usize));
-                return;
+                return true;
             }
         }
         let len = out.len() - 2;
@@ -1214,6 +1292,7 @@ impl Atapi {
         out[1] = len as u8;
         self.buf[..out.len()].copy_from_slice(&out);
         self.prepare_read(out.len().min(self.max_bytes as usize).min(allocation));
+        true
     }
 
     /// MODE SENSE(10): the error recovery, audio control and capabilities

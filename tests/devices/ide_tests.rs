@@ -267,8 +267,8 @@ fn the_table_of_contents_and_capacity() {
     assert_eq!(&toc[4..12], &[0, 0x14, 1, 0, 0, 0, 0, 0]);
     assert_eq!(&toc[12..16], &[0, 0x10, 2, 0]);
     assert_eq!(u32::from_be_bytes(toc[16..20].try_into().unwrap()), data_sectors + 150);
-    // The lead-out.
-    assert_eq!(toc[21], 0x14);
+    // The lead-out, with the control bits of the last track, audio.
+    assert_eq!(toc[21], 0x10);
     assert_eq!(toc[22], 0xAA);
     let leadout = u32::from_be_bytes(toc[24..28].try_into().unwrap());
     assert_eq!(leadout, data_sectors + 160);
@@ -278,6 +278,37 @@ fn the_table_of_contents_and_capacity() {
     // Cut to the allocation length: the header and one entry.
     let toc = packet(&mut bus, [0x43, 0, 0, 0, 0, 0, 1, 0, 12, 0, 0, 0], 0x324).unwrap();
     assert_eq!(toc.len(), 12);
+    // The full TOC (format 2), as the lead-in's Q subchannel has it: one
+    // session, then points A0 (first track, CD-ROM), A1 (last track) and
+    // A2 (the lead-out), then each track, in minutes, seconds and frames
+    // whether the MSF bit is set or not.
+    let msf = |lba: u32| {
+        let frames = lba + 150;
+        [(frames / 75 / 60) as u8, (frames / 75 % 60) as u8, (frames % 75) as u8]
+    };
+    let entry = |control: u8, point: u8, p: [u8; 3]| {
+        vec![1, 0x10 | control, 0, point, 0, 0, 0, 0, p[0], p[1], p[2]]
+    };
+    let mut full = vec![0, 57, 1, 1];
+    full.extend(entry(4, 0xA0, [1, 0, 0]));
+    full.extend(entry(0, 0xA1, [2, 0, 0]));
+    full.extend(entry(0, 0xA2, msf(leadout)));
+    full.extend(entry(4, 1, [0, 2, 0]));
+    full.extend(entry(0, 2, msf(data_sectors + 150)));
+    for msf_bit in [0, 2] {
+        let toc = packet(&mut bus, [0x43, msf_bit, 2, 0, 0, 0, 0, 0x03, 0x24, 0, 0, 0], 0x324);
+        assert_eq!(toc.unwrap(), full);
+    }
+    // Cut to the allocation length, the header still counting every
+    // descriptor, so that a host can read it alone to learn the length.
+    for allocation in [4, 30] {
+        let cdb = [0x43, 0, 2, 0, 0, 0, 1, 0, allocation, 0, 0, 0];
+        let toc = packet(&mut bus, cdb, 0x324).unwrap();
+        assert_eq!(toc, full[..allocation as usize]);
+    }
+    // The format in the top bits of byte 9, where SFF-8020 put it.
+    let toc = packet(&mut bus, [0x43, 0, 0, 0, 0, 0, 0, 0x03, 0x24, 0x80, 0, 0], 0x324);
+    assert_eq!(toc.unwrap(), full);
     // READ CAPACITY: the last sector, and 2048 bytes a sector.
     let cap = packet(&mut bus, [0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 8).unwrap();
     assert_eq!(u32::from_be_bytes(cap[0..4].try_into().unwrap()), leadout - 1);
@@ -601,6 +632,37 @@ fn blindwrite_subchannel_sessions_and_catalog_number() {
     let toc = packet(&mut bus, [0x43, 0, 1, 0, 0, 0, 0, 0, 12, 0, 0, 0], 12).unwrap();
     assert_eq!((toc[2], toc[3], toc[6]), (1, 2, 2));
     assert_eq!(u32::from_be_bytes(toc[8..12].try_into().unwrap()), second);
+    // The full TOC: sessions 1 and 2, each with its points A0, A1 and A2
+    // and its track. Session 1's lead-out starts before session 2.
+    let msf = |lba: u32| {
+        let frames = lba + 150;
+        [(frames / 75 / 60) as u8, (frames / 75 % 60) as u8, (frames % 75) as u8]
+    };
+    let full = packet(&mut bus, [0x43, 0, 2, 0, 0, 0, 0, 0x03, 0x24, 0, 0, 0], 0x324).unwrap();
+    assert_eq!(full[..4], [0, 90, 1, 2]);
+    let entries: Vec<&[u8]> = full[4..].chunks(11).collect();
+    let points: Vec<(u8, u8)> = entries.iter().map(|e| (e[0], e[3])).collect();
+    assert_eq!(
+        points,
+        [(1, 0xA0), (1, 0xA1), (1, 0xA2), (1, 1), (2, 0xA0), (2, 0xA1), (2, 0xA2), (2, 2)]
+    );
+    assert!(entries.iter().all(|e| e[1] == 0x14), "data tracks, ADR 1");
+    // A0 and A1 name the session's track.
+    for (e, track) in [(0, 1), (1, 1), (4, 2), (5, 2)] {
+        assert_eq!(entries[e][8], track);
+    }
+    let lba = |e: &[u8]| (e[8] as u32 * 60 + e[9] as u32) * 75 + e[10] as u32 - 150;
+    assert_eq!(entries[3][8..], [0, 2, 0], "track 1 at 00:02:00");
+    assert!(lba(entries[2]) < second, "session 1's lead-out");
+    assert_eq!(entries[7][8..], msf(second));
+    assert!(lba(entries[6]) > second, "session 2's lead-out");
+    // From session 2 on.
+    let toc = packet(&mut bus, [0x43, 0, 2, 0, 0, 0, 2, 0x03, 0x24, 0, 0, 0], 0x324).unwrap();
+    assert_eq!(toc, [&[0, 46, 1, 2], &full[48..]].concat());
+    // A session the disc doesn't have: ILLEGAL REQUEST, INVALID FIELD IN
+    // CDB.
+    packet(&mut bus, [0x43, 0, 2, 0, 0, 0, 3, 0x03, 0x24, 0, 0, 0], 0x324).unwrap_err();
+    assert_eq!(sense(&mut bus), (0x05, 0x24, 0));
 
     // READ CD of sector 16 with each subchannel selection: the image's.
     // Any sector type, but Mode 1 for its user data alone.
