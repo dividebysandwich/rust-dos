@@ -4,8 +4,9 @@
 //! state TEXTUREHANDLE and in execute buffers.
 //!
 //! Load copies a texture's pixels, palette and color keys into another,
-//! level by level of their mipmaps, and between cube maps face by
-//! face. IDirect3DDevice7's Load is ported from Wine's device.c.
+//! level by level of their mipmaps, stretching a level of another size,
+//! and between cube maps face by face. IDirect3DDevice7's Load is
+//! ported from Wine's device.c.
 
 use super::super::dxt_blt::{self, Plan};
 use super::super::surface::{
@@ -15,7 +16,7 @@ use super::super::surface::{
 };
 use super::super::{
     DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, DDERR_NOPALETTEATTACHED,
-    state,
+    DDERR_NOTFOUND, state,
 };
 use super::device::{self, HANDLE_TEXTURE};
 use super::{D3D_OK, D3DERR_TEXTURE_LOAD_FAILED, probe, read_dwords};
@@ -216,6 +217,34 @@ fn copy_rect(cpu: &mut Cpu, dest: u32, src: u32, point: (u32, u32), rect: [u32; 
     surface::changed(cpu, dest);
 }
 
+/// Stretch the level `s` over all of the level `dest`, described by `d`,
+/// of another size: each of `dest`'s pixels takes the pixel of `s`
+/// under its middle, as Load does on Windows 98 SE
+/// (`tests/win32/data/win98-texture-load.md`). Both have as many bits a
+/// pixel, and neither is DXT.
+fn stretch_level(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface::Surface) {
+    let bpp = s.bytes_per_pixel() as usize;
+    let row_len = s.width as usize * bpp;
+    let mut source = vec![0; row_len * s.height as usize];
+    surface::will_read_rows(cpu, s, 0, s.pitch, s.height, row_len);
+    for (y, row) in source.chunks_exact_mut(row_len).enumerate() {
+        surface::read_bytes(cpu, s, y as u32 * s.pitch, row);
+    }
+    // The source's pixel under the middle of the destination's `x`th of
+    // `to`, of `from`.
+    let under = |x: u32, from: u32, to: u32| ((2 * x + 1) * from / (2 * to)) as usize;
+    let columns: Vec<usize> = (0..d.width).map(|x| under(x, s.width, d.width) * bpp).collect();
+    let mut row = vec![0; d.width as usize * bpp];
+    for y in 0..d.height {
+        let from = &source[under(y, s.height, d.height) * row_len..][..row_len];
+        for (out, &at) in row.chunks_exact_mut(bpp).zip(&columns) {
+            out.copy_from_slice(&from[at..at + bpp]);
+        }
+        surface::write_bytes(cpu, d, y * d.pitch, &row);
+    }
+    surface::changed(cpu, dest);
+}
+
 /// Load(this, source) of IDirect3DTexture and 2: the source's pixels,
 /// level by level, its palette's entries and its source color key.
 pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -233,7 +262,8 @@ pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Load the texture `src` into `dest`, as IDirect3DTexture's Load and
-/// an execute buffer's TEXTURELOAD do.
+/// an execute buffer's TEXTURELOAD do: level by level, each level of
+/// another size than the source's stretched over it.
 pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
     if dest == src {
         return Ok(());
@@ -254,7 +284,11 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
         ) else {
             return Err(D3DERR_TEXTURE_LOAD_FAILED);
         };
-        if (a.width, a.height) != (b.width, b.height) {
+        let stretch = (a.width, a.height) != (b.width, b.height);
+        // The probe measured stretches of RGB levels only. One of DXT
+        // levels would have to decode and compress the blocks again, and
+        // fails as it did before.
+        if stretch && (a.compressed() || b.compressed()) {
             return Err(D3DERR_TEXTURE_LOAD_FAILED);
         }
         if b.key_set & 1 << KEY_SRC_BLT != 0
@@ -263,11 +297,23 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
             t.keys[KEY_SRC_BLT] = b.keys[KEY_SRC_BLT];
             t.key_set |= 1 << KEY_SRC_BLT;
         }
-        copy_rect(cpu, dl, sl, (0, 0), [0, 0, b.width, b.height]);
+        if !stretch {
+            copy_rect(cpu, dl, sl, (0, 0), [0, 0, b.width, b.height]);
+        } else if a.format.bits == b.format.bits {
+            stretch_level(cpu, dl, &a, &b);
+        } else {
+            let whole = Rect::new(0, 0, b.width as i32, b.height as i32);
+            unloaded(cpu, Unloaded::Formats, &a, &b, whole);
+        }
         d = next_level(cpu, dl);
         s = next_level(cpu, sl);
     }
-    Ok(())
+    // A source of more levels than the destination has its other levels
+    // left out, and Load fails, as on Windows 98 SE.
+    match s {
+        Some(_) => Err(DDERR_NOTFOUND),
+        None => Ok(()),
+    }
 }
 
 /// Whether the levels of the mipmap `dest` are some of `src`'s: at least
