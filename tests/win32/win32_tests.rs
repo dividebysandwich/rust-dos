@@ -1097,9 +1097,10 @@ fn a_program_reads_its_static_tls() {
 
 /// A wait on the system's time, as Magic & Mayhem's between two lives:
 /// GetSystemTimeAsFileTime until 20 ms have gone. The time moves on with
-/// emulated time, as GetTickCount's count does, though the host's clock
-/// stands still, so the wait ends; one machine skips the passes and the
-/// other runs them all, and they come out the same after every batch.
+/// emulated time, at the BIOS timer's ticks, though the host's clock
+/// stands still, so the wait ends at the first tick; one machine skips
+/// the passes and the other runs them all, and they come out the same
+/// after every batch.
 #[test]
 fn a_wait_on_the_system_time_moves_with_the_machine_and_is_skipped() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetSystemTimeAsFileTime"])];
@@ -1132,21 +1133,21 @@ fn a_wait_on_the_system_time_moves_with_the_machine_and_is_skipped() {
     );
     let mut plain = start("system_time_wait_plain", CoreMode::Normal, false);
     let mut skipping = start("system_time_wait_skipping", CoreMode::Dynamic, true);
-    let run = dyndiff::lockstep(&mut plain, &mut skipping, 300, 10_000, |_, _| {});
+    let run = dyndiff::lockstep(&mut plain, &mut skipping, 1000, 10_000, |_, _| {});
     if let Err(e) = run {
         panic!("{e}\n  {:?}", skipping.bus.observe.stats);
     }
     assert_eq!(plain.errorlevel, 0x2A, "the wait ended");
     assert_eq!(skipping.errorlevel, 0x2A, "{:?}", skipping.bus.observe.stats);
     let stats = &skipping.bus.observe.stats;
-    assert!(stats.proofs >= 10, "a proof for most milliseconds: {stats:?}");
+    assert!(stats.proofs >= 1, "a proof for the wait to the tick: {stats:?}");
     assert!(stats.skipped > 0, "{stats:?}");
 }
 
 /// Windows 98 moves the system's time on at the BIOS timer's ticks, in
 /// whole hundredths of a second: GetSystemTimeAsFileTime, read until it
-/// changes twice, steps by 50 or 60 ms there (probe in the pull request
-/// that added this), where GetTickCount steps by 1 ms.
+/// changes twice, steps by 50 or 60 ms there
+/// (`tests/win32/data/win98-time-steps.c`).
 #[test]
 fn the_system_time_steps_at_the_bios_timer_ticks() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetSystemTimeAsFileTime"])];

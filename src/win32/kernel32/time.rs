@@ -18,21 +18,28 @@ pub struct Anchor {
 
 /// The system's time, as GetSystemTime and the C library's time() read
 /// it. Windows reads the real-time clock once and moves the time on with
-/// its timer, as GetTickCount's count, so this is the machine's clock
-/// when it was first read, plus the emulated milliseconds since. The
-/// host's clock, which the real-time clock follows, goes on whether the
-/// machine runs or not, and a program that waits for this time to move
-/// in a loop would wait in host time, calling the system all along. Here
-/// what it reads moves on with the instructions run, at the same whole
-/// milliseconds as GetTickCount's count, so the idle detection skips the
-/// passes that see the same time (`idle::pure_call`). Starting at a whole
-/// millisecond also makes the time a function of emulated time alone in
-/// a deterministic run, where the machine's clock is set at each one:
-/// a loaded state reads what the run that saved it would have read. The
+/// its timer, so this is the machine's clock when it was first read, plus
+/// the emulated time since. The host's clock, which the real-time clock
+/// follows, goes on whether the machine runs or not, and a program that
+/// waits for this time to move in a loop would wait in host time, calling
+/// the system all along. Here what it reads moves on with the
+/// instructions run, so the idle detection skips the passes that see the
+/// same time (`idle::pure_call`).
+///
+/// Windows 98 moves this time on at each tick of the BIOS timer (65536
+/// PIT periods, 54.9 ms) and keeps it in hundredths of a second, as DOS
+/// does: GetSystemTime, GetLocalTime and GetSystemTimeAsFileTime step by
+/// 50 or 60 ms there, with or without timeBeginPeriod, while timeGetTime
+/// steps by 1 ms (`tests/win32/data/win98-time-steps.c`). Here the time
+/// is that of the last tick, cut to whole hundredths. Taking the ticks
+/// from emulated time alone makes the time a function of it in a
+/// deterministic run, where the machine's clock is set at each one: a
+/// loaded state reads what the run that saved it would have read. The
 /// start is taken again when DOS or SetSystemTime sets the clock
 /// (`Cmos::set_now`) and after a state is loaded.
 pub(crate) fn now(cpu: &mut Cpu) -> NaiveDateTime {
-    let ms = cpu.bus.clock.now_micros() / 1000;
+    let micros = cpu.bus.clock.now_micros();
+    let ms = micros / 1000;
     let offset = cpu.bus.cmos.offset();
     let anchor = match cpu.bus.win32.system_clock {
         Some(a) if a.offset == offset && a.ms <= ms => a,
@@ -43,11 +50,32 @@ pub(crate) fn now(cpu: &mut Cpu) -> NaiveDateTime {
             a
         }
     };
+    let tick = bios_ticks(micros);
     if cpu.bus.observe.on {
-        let next = cpu.bus.clock.icount_at_ms(ms + 1);
+        // The time reads the same until the next tick.
+        let next = cpu.bus.clock.icount_at_micros(tick_micros(tick + 1));
         crate::idle::pure_call(cpu, Some(next));
     }
-    anchor.at + TimeDelta::milliseconds((ms - anchor.ms) as i64)
+    let since = tick_micros(tick).saturating_sub(tick_micros(bios_ticks(anchor.ms * 1000)));
+    let at = anchor.at + TimeDelta::microseconds(since as i64);
+    // Whole hundredths of a second.
+    let cut = at.and_utc().timestamp_subsec_micros() % 10_000;
+    at - TimeDelta::microseconds(cut as i64)
+}
+
+/// The BIOS timer's period in PIT periods: one tick of its count.
+const BIOS_TICK_PERIODS: u128 = 65_536;
+
+/// BIOS timer ticks by `micros` microseconds of the machine's clock.
+fn bios_ticks(micros: u64) -> u64 {
+    (micros as u128 * crate::timer::PIT_HZ as u128 / (BIOS_TICK_PERIODS * 1_000_000)) as u64
+}
+
+/// When BIOS timer tick `tick` comes, in microseconds of the machine's
+/// clock, rounded up.
+fn tick_micros(tick: u64) -> u64 {
+    let pit = tick as u128 * BIOS_TICK_PERIODS * 1_000_000;
+    pit.div_ceil(crate::timer::PIT_HZ as u128) as u64
 }
 
 /// TIME_ZONE_INFORMATION's size, and GetTimeZoneInformation's answer when
