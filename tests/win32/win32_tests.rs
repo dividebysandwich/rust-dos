@@ -8338,6 +8338,61 @@ fn win32_calls_name_files_by_long_names_on_a_disk_image() {
     );
 }
 
+/// Whether `folder` is a folder when a program starts on the built-in
+/// Windows, with the variables `env` set at the DOS prompt: the program
+/// asks GetFileAttributesA before anything else, and ends with 1 for a
+/// folder.
+fn folder_at_start(test: &str, env: &[(&str, &str)], folder: &str) -> u8 {
+    let mut data = folder.as_bytes().to_vec();
+    data.resize(0x40, 0);
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetFileAttributesA"])];
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, -1)?;
+        a.setne(cl)?;
+        // FILE_ATTRIBUTE_DIRECTORY.
+        a.shr(eax, 4)?;
+        a.and(al, cl)?;
+        a.and(eax, 1)?;
+        a.ret()
+    });
+    let mut cpu = Cpu::new(scratch(test, &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    for (name, value) in env {
+        assert!(cpu.set_env(name, value));
+    }
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "the program didn't end");
+    cpu.errorlevel
+}
+
+/// Windows 98 SE has C:\WINDOWS\TEMP from its install on, and TEMP and
+/// TMP name it, so a program that writes there with the folder's name
+/// from TEMP, without GetTempPathA, finds it: the InstallShield
+/// extractor of the Indeo setup on Enemy Nations' CD does (#2761), and
+/// Microsoft's C library's _tempnam takes TMP's. The built-in Windows
+/// makes the folders TEMP and TMP name, and C:\WINDOWS\TEMP, when its
+/// session starts.
+#[test]
+fn the_temporary_folder_is_there_when_windows_starts() {
+    let windows = r"C:\WINDOWS\TEMP";
+    assert_eq!(folder_at_start("temp_at_start", &[], windows), 1);
+    let temp = [("TEMP", r"C:\GAMETMP\ONE")];
+    assert_eq!(folder_at_start("temp_env_at_start", &temp, r"C:\GAMETMP\ONE"), 1);
+    let tmp = [("TMP", r"C:\TMPDIR")];
+    assert_eq!(folder_at_start("tmp_env_at_start", &tmp, r"C:\TMPDIR"), 1);
+    // Both set to different folders: each is made, and so is Windows'.
+    let both = [("TEMP", r"C:\GAMETMP"), ("TMP", r"C:\TMPDIR")];
+    assert_eq!(folder_at_start("both_tmp_at_start", &both, r"C:\TMPDIR"), 1);
+    assert_eq!(folder_at_start("both_windows_at_start", &both, windows), 1);
+    // TEMP set to blanks names no folder: TMP's is made.
+    let blank = [("TEMP", " "), ("TMP", r"C:\TMPDIR")];
+    assert_eq!(folder_at_start("blank_temp_at_start", &blank, r"C:\TMPDIR"), 1);
+}
+
 /// A file opened by its long name and by its 8.3 alias is one file, as
 /// on Windows 98, where VFAT finds the same directory entry through both
 /// names: on drive `drive` the program writes "Saved game one.dat",
