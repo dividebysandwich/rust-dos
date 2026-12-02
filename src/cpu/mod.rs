@@ -467,9 +467,9 @@ pub struct Cpu {
     pub cpl: u8,
     /// Set by STI, MOV SS and POP SS: hardware interrupts wait until the
     /// next instruction has run. Stored before every instruction the
-    /// interpreter runs, and `state` is loaded after it: both sit in the
-    /// bytes after `cpl`, at a place no change to the bus moves
-    /// (`layout`, #2741).
+    /// interpreter runs; it and the fields after it, which the execution
+    /// loop loads for each instruction, sit in the bytes after `cpl`, at
+    /// a place no change to the bus moves (`layout`, #2741).
     pub irq_shadow: bool,
     pub state: CpuState,
     /// The core that runs instructions, see `dynamic_active`, which the
