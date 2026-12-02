@@ -18,7 +18,8 @@
 
 use super::{BSY, DRDY, DRQ, DSC, ERR, Env, ticks};
 use crate::cdrom::audio::PlayState;
-use crate::cdrom::image::QPosition;
+use crate::cdrom::cue::TrackMode;
+use crate::cdrom::image::{CdImage, QPosition};
 use crate::cdrom::timing::{Geometry, Head};
 use crate::cdrom::{DATA_SECTOR, LBA_OFFSET, RAW_SECTOR, lba_to_msf};
 
@@ -206,6 +207,51 @@ fn subchannel_bytes(selection: u8) -> Option<u32> {
         2 => Some(16),
         _ => None,
     }
+}
+
+/// The descriptors of READ TOC's full TOC (format 2) from session
+/// `first_session` on (0 as 1), as the Q subchannel of each session's
+/// lead-in has them: point A0 with the session's first track and the
+/// disc's type, A1 with its last track, A2 with where its lead-out
+/// starts, then a point for each track with where it starts. Their
+/// addresses are minutes, seconds and frames in binary, whatever the
+/// packet's MSF bit says. The lead-in's own time in each is 0, as drives
+/// commonly report it.
+fn full_toc(image: &CdImage, first_session: u8) -> Vec<[u8; 11]> {
+    let tracks = image.tracks();
+    let mut out = Vec::new();
+    let last_session = tracks.last().map_or(1, |t| t.session);
+    for session in first_session.max(1)..=last_session {
+        let ours: Vec<_> = tracks.iter().filter(|t| t.session == session).collect();
+        let (Some(first), Some(last)) = (ours.first(), ours.last()) else {
+            continue;
+        };
+        let entry = |control: u8, point: u8, p: [u8; 3]| {
+            [session, 0x10 | control, 0, point, 0, 0, 0, 0, p[0], p[1], p[2]]
+        };
+        let msf = |lba: u32| {
+            let (m, s, f) = lba_to_msf(lba);
+            [m, s, f]
+        };
+        // CD-ROM XA when the session has a Mode 2 track, else CD-DA or
+        // CD-ROM.
+        let xa = ours
+            .iter()
+            .any(|t| matches!(t.mode, TrackMode::Mode2_2336 | TrackMode::Mode2_2352));
+        let disc_type = if xa { 0x20 } else { 0 };
+        let leadout = if session == last_session {
+            image.leadout()
+        } else {
+            last.end
+        };
+        out.push(entry(first.control, 0xA0, [first.number, disc_type, 0]));
+        out.push(entry(last.control, 0xA1, [last.number, 0, 0]));
+        out.push(entry(last.control, 0xA2, msf(leadout)));
+        for t in &ours {
+            out.push(entry(t.control, t.number, msf(t.start)));
+        }
+    }
+    out
 }
 
 impl Atapi {
@@ -1156,8 +1202,9 @@ impl Atapi {
         self.prepare_read(len.min(self.max_bytes as usize));
     }
 
-    /// READ TOC: the tracks (format 0), or the first session (format 1),
-    /// no longer than the host allows (OAKCDROM.SYS rejects more).
+    /// READ TOC: the tracks (format 0), the first session (format 1) or
+    /// the full TOC (format 2), no longer than the host allows
+    /// (OAKCDROM.SYS rejects more).
     fn read_toc(&mut self, env: &mut Env) {
         let cdb = self.cdb;
         let allocation = be16(&cdb[7..9]) as usize;
@@ -1202,6 +1249,16 @@ impl Atapi {
                 let t = tracks.iter().find(|t| t.session == last);
                 out.extend([0, t.map_or(0x14, |t| 0x10 | t.control), t.map_or(1, |t| t.number), 0]);
                 out.extend(address(t.map_or(0, |t| t.start)));
+            }
+            2 => {
+                let last = tracks.last().map_or(1, |t| t.session);
+                out.extend([tracks.first().map_or(1, |t| t.session), last]);
+                for entry in full_toc(&image, first_track) {
+                    if out.len() + entry.len() > allocation {
+                        break;
+                    }
+                    out.extend(entry);
+                }
             }
             _ => {
                 self.log.push(format!("[IDE] READ TOC format {} isn't supported", format));
