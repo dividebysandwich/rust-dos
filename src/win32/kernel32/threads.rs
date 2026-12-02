@@ -327,7 +327,12 @@ pub(super) fn suspend_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// ResumeThread(handle): its count before. Of a thread that ended,
-/// -1, as on Windows 9x.
+/// -1, as on Windows 9x. A thread it makes ready that is of a higher
+/// priority than the caller runs at once, and the call returns when the
+/// caller goes on (`thread::give_way_to_higher`): Enemy Nations resumes
+/// its sound streamer's worker, of the highest priority, and counts on it
+/// to have suspended itself again before it resumes it for the next
+/// block (#2783).
 pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = thread_of(cpu, args[0]) else {
         return Some(0xFFFF_FFFF);
@@ -339,6 +344,12 @@ pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let thread = thread_at(cpu, at);
     let before = thread.suspended;
     thread.suspended = before.saturating_sub(1);
+    if before == 1 {
+        cpu.set_eax(before);
+        if thread::give_way_to_higher(cpu) {
+            return None;
+        }
+    }
     Some(before)
 }
 
@@ -350,10 +361,10 @@ pub(super) fn get_thread_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// SetThreadPriority(handle, priority): kept. A thread of a higher
-/// priority preempts at a timer event (`thread::preempt`) and Sleep(0)
-/// gives way only to the same priority or a higher one
-/// (`thread::yield_turn`); at the end of a turn, threads take turns
-/// whatever their priority.
+/// priority preempts at a timer event (`thread::preempt`) and when
+/// ResumeThread makes it ready, and Sleep(0) gives way only to the same
+/// priority or a higher one (`thread::yield_turn`); at the end of a turn,
+/// threads take turns whatever their priority.
 pub(super) fn set_thread_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = thread_of(cpu, args[0]) else {
         return Some(FALSE);

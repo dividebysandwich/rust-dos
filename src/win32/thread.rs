@@ -648,12 +648,6 @@ pub fn preempt(cpu: &mut Cpu) {
         return;
     };
     let mine = win32.processes[p].threads[t].priority;
-    let higher = win32.processes.iter().enumerate().find_map(|(q, process)| {
-        let u = process.threads.iter().enumerate().position(|(u, th)| {
-            th.ready() && th.priority > mine && crate::win16::task::may_run(win32, q, u)
-        })?;
-        Some((q, u))
-    });
     // A thread whose wait timed out is boosted over the others of its
     // priority, as Windows boosts a thread whose wait ends.
     let boosted = || {
@@ -662,17 +656,53 @@ pub fn preempt(cpu: &mut Cpu) {
             th.ready() && th.priority >= mine && crate::win16::task::may_run(win32, q, u)
         })
     };
-    if let Some(next) = higher.or_else(boosted).filter(|&n| n != (p, t)) {
-        // The thread taken from goes on when the other stops, or before
-        // the one taken from earlier if the other is preempted in turn.
-        let now = cpu.bus.clock.now_micros();
-        let win32 = &mut cpu.bus.win32;
-        let used = now.saturating_sub(win32.slice_start);
-        let id = win32.processes[p].threads[t].id;
-        win32.preempted.push((id, used));
-        save(cpu, Context::of(cpu));
-        enter(cpu, next);
+    if let Some(next) = higher(win32, mine).or_else(boosted).filter(|&n| n != (p, t)) {
+        take_over(cpu, (p, t), next);
     }
+}
+
+/// A call made a thread ready (ResumeThread): if one of a higher priority
+/// than the running thread is ready, it runs at once, as Windows gives
+/// the processor to the ready thread of the highest priority whenever one
+/// becomes ready, and true. The caller has set its result in EAX: the
+/// call returns when the running thread goes on, with the rest of its
+/// turn.
+pub fn give_way_to_higher(cpu: &mut Cpu) -> bool {
+    let win32 = &cpu.bus.win32;
+    let Some((p, t)) = current(win32) else {
+        return false;
+    };
+    let mine = win32.processes[p].threads[t].priority;
+    match higher(win32, mine).filter(|&n| n != (p, t)) {
+        Some(next) => {
+            take_over(cpu, (p, t), next);
+            true
+        }
+        None => false,
+    }
+}
+
+/// The first thread that is ready and of a priority higher than `mine`.
+fn higher(win32: &Win32, mine: i32) -> Option<At> {
+    win32.processes.iter().enumerate().find_map(|(q, process)| {
+        let u = process.threads.iter().enumerate().position(|(u, th)| {
+            th.ready() && th.priority > mine && crate::win16::task::may_run(win32, q, u)
+        })?;
+        Some((q, u))
+    })
+}
+
+/// The thread `next` takes the processor from the running one `from`,
+/// which goes on when the other stops, or before the one taken from
+/// earlier if the other is preempted in turn.
+fn take_over(cpu: &mut Cpu, from: At, next: At) {
+    let now = cpu.bus.clock.now_micros();
+    let win32 = &mut cpu.bus.win32;
+    let used = now.saturating_sub(win32.slice_start);
+    let id = win32.processes[from.0].threads[from.1].id;
+    win32.preempted.push((id, used));
+    save(cpu, Context::of(cpu));
+    enter(cpu, next);
 }
 
 /// Whether the object `id` is signaled for the thread `tid`.
