@@ -158,14 +158,16 @@ Whoever times it reports that program's verdicts, with their figures,
 before timing anything else.
 
 Before any timing, the change's deterministic counts and a profile of
-its program give the gain to expect: the share of the program's host
-CPU on main that the change saves, which is all that the removed work
-took, or the part of the cheaper work's time that goes. A gain under
-about 2 % is within the noise of a session, so a series is unlikely to
-tell it from main against itself. Such a change isn't timed for speed
-and can't go ready as one. The pull request says whether it is worth
-keeping for another reason. If it is, it is checked as a change not
-made for speed (AGENTS.md); if not, it is closed.
+its program give the gain to expect: the share of the program's host CPU
+on main that the change saves, which is all that the removed work took,
+or the part of the cheaper work's time that goes. A gain under about 2 %
+is within the noise of a session, so a series is unlikely to tell it
+from main against itself. Such a change isn't timed for speed. It is
+still worth having when its counts show that it removes work and adds no
+meaningful work of its own: if it meets "Removing work", it goes ready
+on those counts. Otherwise the pull request says whether it is worth
+keeping for another reason. If it is, it is checked as a change not made
+for speed (AGENTS.md); if not, it is closed.
 
 The timing then fails fast. The first session, `run --first-pair`,
 times one pair of the scene, the branch first, and stops ("A first
@@ -181,6 +183,10 @@ change is treated as one whose series isn't a clear win (below). Only a
 first pair that shows the branch ahead goes on to the series, a `run`
 of the same scene.
 
+- With `measure` `cpu` at fixed `cycles`, "faster" means less host CPU
+  for the same emulated work. A change that lowers the program's CPU
+  use without moving its frame rate either way is a win as much as one
+  that raises the frame rate.
 - A clear win is a series' verdict "faster" with no flag, and only that
   goes on to the regression programs. A first pair can't show one, as
   it has no spread, and nor can a `check`: it asks only whether the
