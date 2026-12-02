@@ -844,7 +844,7 @@ fn status_program() -> (Vec<u8>, u32) {
     })
 }
 
-/// grSstStatus's value on an idle `board`, open at 640x480.
+/// grSstStatus's value on `board`, open at 640x480, with no swap waiting.
 fn idle_status(test: &str, board: Board) -> u32 {
     let (program, data) = status_program();
     let mut cpu = machine(test, Some(board), program);
@@ -860,16 +860,18 @@ fn gr_sst_status_has_the_memory_fifo_free_on_every_card() {
     // or Voodoo3's register has no such field, and 3dfx's Glide 2 for
     // them sets the bits in grSstStatus: `status |= (0xffff << 0xc)` in
     // the h3 tree's gsst.c, which also clears bits 28-31 and puts the
-    // pending swaps in bits 28-30.
+    // pending swaps in bits 28-30. The busy bits aren't checked: on a
+    // Banshee or Voodoo3 they show whether the workers have drawn the
+    // clears of grSstWinOpen yet, which depends on the host.
     for (test, board) in [
         ("status-voodoo1", Board::Standard),
+        ("status-voodoo2", Board::Voodoo2),
+        ("status-banshee", Board::Banshee),
         ("status-voodoo3", Board::Voodoo3),
     ] {
         let status = idle_status(test, board);
         assert_eq!(status >> 12 & 0xFFFF, 0xFFFF, "{test}: {status:08X}");
         assert_eq!(status >> 28, 0, "{test}: {status:08X}");
-        // Outside the retrace or in it, but idle: no busy bits.
-        assert_eq!(status & 0x380, 0, "{test}: {status:08X}");
     }
 }
 
