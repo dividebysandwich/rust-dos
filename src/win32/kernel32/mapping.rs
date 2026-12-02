@@ -120,8 +120,8 @@ pub(super) fn sweep(cpu: &mut Cpu) -> bool {
         sections.pop();
     }
     // Every mapping left has its object or a view of a running process:
-    // only an object that goes, a view unmapped or a process that ends
-    // can change that (`due`).
+    // only a mapping's object that goes, a view unmapped or a process
+    // that ends can change that (`due`).
     cpu.bus.win32.objects.went = false;
     cpu.bus.win32.mappings_due = false;
     changed
