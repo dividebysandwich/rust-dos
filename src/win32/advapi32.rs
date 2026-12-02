@@ -118,6 +118,10 @@ static APIS: &[Api] = &[
     stdcall("IsValidAcl", 164, 1, not_implemented),
     stdcall("GetSecurityDescriptorLength", 134, 1, not_implemented),
     stdcall("GetLengthSid", 118, 1, not_implemented),
+    // A stub on Windows 98 SE, as SetFileSecurityA is. The InstallShield
+    // 7 launcher of Devastation's v390 patch imports it, and its UPX stub
+    // exits when GetProcAddress doesn't find it.
+    stdcall("SetFileSecurityW", 279, 3, not_implemented),
 ];
 
 /// The address of ADVAPI32's function `name` in the image a process

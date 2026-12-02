@@ -23289,6 +23289,21 @@ fn security_checks_answer_as_windows_9x_stubs_do() {
     assert_eq!(advapi("sid_length", "GetLengthSid", CALL_DATA), 2);
 }
 
+/// Windows 98 SE's SetFileSecurityA and SetFileSecurityW are stubs that
+/// return 0 with ERROR_CALL_NOT_IMPLEMENTED and leave the descriptor's
+/// first byte as it was, as a probe on Windows 98 SE showed (source and
+/// results in tests/win32/data/win98-set-file-security.c). The test
+/// reads back the first four bytes (bit 2). The InstallShield 7 launcher
+/// of Devastation's v390 patch imports SetFileSecurityW, and its UPX
+/// stub exits when GetProcAddress doesn't find it.
+#[test]
+fn set_file_security_fails_as_windows_98_stubs_do() {
+    let args = [CALL_DATA, 4, CALL_DATA];
+    let advapi = |test, function| stub_answer(test, "ADVAPI32.DLL", function, &args);
+    assert_eq!(advapi("set_file_security_a", "SetFileSecurityA"), 6);
+    assert_eq!(advapi("set_file_security_w", "SetFileSecurityW"), 6);
+}
+
 /// Windows 9x's GetHandleInformation and SetHandleInformation are stubs
 /// that fail with ERROR_CALL_NOT_IMPLEMENTED for any handle and leave
 /// the flags as they were, as a probe on Windows 95 showed

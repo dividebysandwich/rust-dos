@@ -32,6 +32,7 @@ pub(crate) mod time;
 mod toolhelp;
 mod win98;
 pub use win98::is_directory;
+pub(crate) use win98::long_name;
 pub(crate) mod virtual_memory;
 mod vxd;
 pub(super) use vxd::call_returned as vxd_call_returned;

@@ -3914,8 +3914,9 @@ fn the_3d_trace_changes_nothing_and_without_it_no_file_is_written() {
     assert!(r_off[1..].iter().all(|&hr| hr == 0), "results: {r_off:X?}");
     assert_eq!(r_on, r_off);
     assert_eq!(pixels_on, pixels_off);
-    assert_eq!(files_off, ["T.EXE"]);
-    assert_eq!(files_on, ["T.EXE", "t.trace", "t.trace.counts"]);
+    // WINDOWS holds the temporary folder the session makes at its start.
+    assert_eq!(files_off, ["T.EXE", "WINDOWS"]);
+    assert_eq!(files_on, ["T.EXE", "WINDOWS", "t.trace", "t.trace.counts"]);
 }
 
 #[test]

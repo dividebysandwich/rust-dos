@@ -599,6 +599,7 @@ IsValidSid
 IsValidAcl
 GetSecurityDescriptorLength
 GetLengthSid
+SetFileSecurityW
 
 DLL MSVCRT.DLL
 __getmainargs
