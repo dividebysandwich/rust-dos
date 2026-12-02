@@ -935,6 +935,116 @@ fn type_info_invoke_calls_a_method_by_its_description() {
     }
 }
 
+/// IMaker of the test library derives from IDispatch but isn't dual.
+/// Windows' ITypeInfo::Invoke gives its Make's [retval], an IMaker*, as
+/// VT_DISPATCH (tests/win32/data/win11-invoke-dispatchable.c), which
+/// InstallShield 6's script needs: it asks VariantChangeType for
+/// VT_DISPATCH of what the engine's objects return.
+#[test]
+fn type_info_invoke_returns_a_dispatchable_interface_as_vt_dispatch() {
+    const VT_DISPATCH: i32 = 9;
+    // 0x00: IMaker's IID, 0x10: the library's file, 0x40: the library,
+    // 0x44: IMaker's ITypeInfo, 0x50: the object, 0x60: its vtable,
+    // 0x90: the DISPPARAMS, with no arguments; the result at 0xE0, the
+    // EXCEPINFO at 0xF0.
+    let mut data = vec![0u8; 0x140];
+    let mut iid = 0x1111_1111_u32.to_le_bytes().to_vec();
+    iid.extend([0x22, 0x22, 0x33, 0x33, 0x44, 0x44, 0, 0, 0, 0, 0, 6]);
+    put(&mut data, 0x00, &iid);
+    put(&mut data, 0x10, &wide("C:\\RDMSFT.TLB"));
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("OLEAUT32.dll", &["LoadTypeLib"]),
+    ];
+    let code = program(imports, &data.clone(), |a, l| {
+        // The vtable needs the methods' addresses: the code is assembled
+        // once to learn them, then again with them.
+        let code = |a: &mut CodeAssembler, at: [u32; 4]| -> Result<[CodeLabel; 4], IcedError> {
+            let mut query = a.create_label();
+            let mut add_ref = a.create_label();
+            let mut not_impl = a.create_label();
+            let mut make = a.create_label();
+
+            a.xor(ebx, ebx)?;
+            call(a, l.import(1), &[l.at(0x10), l.at(0x40)])?;
+            a.mov(esi, eax)?;
+            call_method(a, l.at(0x40), 6, &[l.at(0), l.at(0x44)])?;
+            a.or(eax, esi)?;
+            check_eax(a, 0, 0)?;
+            // IUnknown's, IDispatch's (never called), then Make.
+            for (i, m) in [0, 1, 1, 2, 2, 2, 2, 3].into_iter().enumerate() {
+                a.mov(l.var(0x60 + 4 * i as u32), at[m] as i32)?;
+            }
+            a.mov(l.var(0x50), l.at(0x60))?;
+            // Make as a method, then as InstallShield's script calls it,
+            // a method or a property's get.
+            for (flags, bit) in [(1, 1), (3, 4)] {
+                a.mov(l.var(0xE0), 0)?;
+                a.mov(l.var(0xE8), 0)?;
+                call_method(
+                    a,
+                    l.at(0x44),
+                    11,
+                    &[
+                        l.at(0x50),
+                        1,
+                        flags,
+                        l.at(0x90),
+                        l.at(0xE0),
+                        l.at(0xF0),
+                        l.at(0x110),
+                    ],
+                )?;
+                check_eax(a, 0, bit)?;
+                check_var(a, l.var(0xE0), VT_DISPATCH, bit + 1)?;
+                check_var(a, l.var(0xE8), l.at(0x50), bit + 2)?;
+            }
+            exit(a, l.import(0))?;
+
+            // QueryInterface(this, iid, out).
+            a.set_label(&mut query)?;
+            a.mov(eax, dword_ptr(esp + 12))?;
+            a.mov(ecx, dword_ptr(esp + 4))?;
+            a.mov(dword_ptr(eax), ecx)?;
+            method_returning(a, 0, 12)?;
+            // AddRef(this) and Release(this).
+            a.set_label(&mut add_ref)?;
+            method_returning(a, 1, 4)?;
+            // IDispatch's methods.
+            a.set_label(&mut not_impl)?;
+            method_returning(a, E_NOTIMPL, 4)?;
+            // Make(this, out): the object itself.
+            a.set_label(&mut make)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(eax, dword_ptr(esp + 4))?;
+            a.mov(dword_ptr(ecx), eax)?;
+            method_returning(a, 0, 8)?;
+            Ok([query, add_ref, not_impl, make])
+        };
+        let labels = code(a, [0; 4])?;
+        let ip = (l.data + data.len() as u32).next_multiple_of(0x1000) as u64;
+        let options = iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS;
+        let result = a.assemble_options(ip, options)?;
+        let mut at = [0; 4];
+        for (i, label) in labels.iter().enumerate() {
+            at[i] = result.label_ip(label)? as u32;
+        }
+        a.reset();
+        code(a, at)?;
+        Ok(())
+    });
+    for core in CORES {
+        let mut cpu = machine("invoke_dispatchable", core, &code);
+        fs::write(
+            "target/test_win32_com_server/invoke_dispatchable/RDMSFT.TLB",
+            include_bytes!("../../src/win32/oleaut32/testdata/rdtest-msft.tlb"),
+        )
+        .unwrap();
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0x7F, "{core:?}: {}", printed(&cpu));
+    }
+}
+
 #[test]
 fn an_empty_safearray_grown_by_redim_holds_its_elements() {
     const VT_VARIANT: i32 = 12;

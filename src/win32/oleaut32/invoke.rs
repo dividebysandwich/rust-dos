@@ -129,7 +129,14 @@ fn param_vt(
             let found = match t.kind {
                 TKIND_ENUM => Some((VT_I4, false)),
                 TKIND_DISPATCH => Some((VT_DISPATCH, true)),
-                TKIND_INTERFACE if t.is_dual() => Some((VT_DISPATCH, true)),
+                // An interface that derives from IDispatch, dual or not,
+                // is passed and returned as VT_DISPATCH, as Wine's
+                // userdefined_to_variantvt makes it: InstallShield 6's
+                // engine returns its objects through such interfaces,
+                // and its script asks VariantChangeType for VT_DISPATCH.
+                TKIND_INTERFACE if t.is_dual() || t.flags & TYPEFLAG_FDISPATCHABLE != 0 => {
+                    Some((VT_DISPATCH, true))
+                }
                 TKIND_INTERFACE | TKIND_COCLASS => Some((VT_UNKNOWN, true)),
                 TKIND_ALIAS => match t.alias.clone() {
                     Some(alias) => param_vt(cpu, l, i, &alias, depth + 1),
