@@ -111,7 +111,7 @@ pub mod fpu {
 }
 
 const _: () = assert!(size_of::<CpuFlags>() == 4);
-const _: () = assert!(BUS % 64 == 0 && ICOUNT == BUS && DEADLINE == BUS + 8);
+const _: () = assert!(BUS.is_multiple_of(64) && ICOUNT == BUS && DEADLINE == BUS + 8);
 const _: () = {
     let fields = [A20_MASK, IRQ_READY, VIDEO_BYTES, BURST, LAST_WRITE, SHOWN_BYTES, LOW, HIGH];
     let mut i = 0;
