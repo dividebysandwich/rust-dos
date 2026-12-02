@@ -4288,7 +4288,7 @@ fn load_pattern(size: u32) -> Vec<u32> {
 /// a mipmap of `levels` levels if `levels` is above 1, its top level
 /// filled with `load_pattern`, loaded (IDirect3DTexture2's Load) into
 /// one of `dest` pixels, which is then locked. Load's result is the
-/// 13th.
+/// 10th.
 fn pattern_load_program(source: u32, levels: u32, dest: (u32, u32)) -> (Vec<u8>, u32) {
     let mut d = data();
     d.resize(DXT_DATA_SIZE, 0);
@@ -4326,9 +4326,10 @@ fn run_pattern_load(test: &str, source: u32, levels: u32, dest: (u32, u32)) -> (
     let (program, data) = pattern_load_program(source, levels, dest);
     let mut cpu = machine(test, program);
     run_until_done(&mut cpu, data);
-    let r = results(&mut cpu, data, 15);
-    assert_eq!(r[1..12], [0; 11], "{r:X?}");
-    (r[12], locked_pixels(&cpu, data, DESC3, dest, 2))
+    let r = results(&mut cpu, data, 12);
+    assert_eq!(r[1..9], [0; 8], "{r:X?}");
+    assert_eq!(r[10..12], [0; 2], "{r:X?}");
+    (r[9], locked_pixels(&cpu, data, DESC3, dest, 2))
 }
 
 /// What Windows 98 SE's Load puts at each pixel of a `dest` texture
