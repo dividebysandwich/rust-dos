@@ -720,6 +720,40 @@ fn get_file_attributes_ex_gives_the_size() {
     assert_eq!(run_with(Win98Se, "attributes_ex", exe, &[file]).0, 77);
 }
 
+/// Windows 98's KERNEL32 exports GetFileAttributesExW as one of its
+/// Unicode stubs: it fails with ERROR_CALL_NOT_IMPLEMENTED (120) and
+/// returns FALSE. A program that imports it loads there; Windows 95 has
+/// no such export.
+#[test]
+fn get_file_attributes_ex_w_is_a_stub_of_windows_98() {
+    let imports: &[(&str, &[&str])] =
+        &[("KERNEL32.DLL", &["GetFileAttributesExW", "GetLastError"])];
+    let mut data = b"a\0b\0\0\0".to_vec();
+    data.resize(0x20, 0);
+    data.resize(0x60, 0xCC);
+    let exe = || {
+        program(imports, &data, |a, l| {
+            let mut succeeded = a.create_label();
+            a.push(l.at(0x20) as i32)?;
+            a.push(0)?;
+            a.push(l.at(0) as i32)?;
+            a.call(l.import(0))?;
+            a.test(eax, eax)?;
+            a.jne(succeeded)?;
+            a.call(l.import(1))?;
+            a.ret()?;
+            a.set_label(&mut succeeded)?;
+            a.mov(eax, 0xFF)?;
+            a.ret()
+        })
+    };
+    assert_eq!(run(Win98Se, "attributes_ex_w", exe()).0, 120);
+    assert_eq!(run(Win98, "attributes_ex_w", exe()).0, 120);
+    let (code, text) = run(Win95, "attributes_ex_w", exe());
+    assert_ne!(code, 120);
+    assert!(text.contains("GetFileAttributesExW"), "{text}");
+}
+
 #[test]
 fn get_long_path_name_gives_the_long_names() {
     let imports: &[(&str, &[&str])] =
