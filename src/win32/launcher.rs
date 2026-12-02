@@ -197,7 +197,7 @@ pub fn engine(cpu: &mut Cpu, path: &str, bytes: &[u8]) -> Option<(String, String
         .files()
         .iter()
         .find(|f| f.name.eq_ignore_ascii_case(ENGINE))?;
-    let temp = temp_directory(cpu)?;
+    let temp = super::boot::temp_directory(cpu)?;
     for file in archive.files() {
         if file.name.eq_ignore_ascii_case(BOOT16) {
             continue;
@@ -229,35 +229,6 @@ pub fn engine(cpu: &mut Cpu, path: &str, bytes: &[u8]) -> Option<(String, String
     let engine = format!("{}\\{}", temp, engine.extract_as.to_ascii_uppercase());
     let later = LaterArguments::of(cpu, bytes, &setup_dir);
     Some((engine, engine_arguments(&setup_dir, &temp, later)))
-}
-
-/// The temporary folder, as the launcher finds it: TEMP's value, or TMP's,
-/// or the Windows folder's TEMP, made when it isn't there. None when it
-/// can't be made.
-fn temp_directory(cpu: &mut Cpu) -> Option<String> {
-    let environment = super::dos_environment(cpu, cpu.current_psp);
-    let variable =
-        |name: &str| super::variable_value(&environment, name).map(|v| v.trim().to_string());
-    let wanted = variable("TEMP")
-        .or_else(|| variable("TMP"))
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| format!("{}\\TEMP", super::loader::WINDOWS_DIR));
-    let disk = &mut cpu.bus.disk;
-    let temp = disk.qualify_path(&wanted)?;
-    let temp = temp.trim_end_matches('\\').to_string();
-    if !disk.is_directory(&temp) {
-        // Each folder on the way, from the root.
-        let mut at = 0;
-        while let Some(next) = temp[at..].find('\\').map(|i| at + i + 1) {
-            let folder = &temp[..next - 1];
-            if folder.len() > 2 && !disk.is_directory(folder) {
-                disk.create_directory(folder).ok()?;
-            }
-            at = next;
-        }
-        disk.create_directory(&temp).ok()?;
-    }
-    Some(temp)
 }
 
 #[cfg(test)]

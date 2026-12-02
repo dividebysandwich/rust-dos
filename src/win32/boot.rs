@@ -206,9 +206,13 @@ pub fn dos_process_ended(cpu: &mut Cpu) {
     cpu.bus.win32.boot = Boot::default();
 }
 
-/// The boot: WININIT.INI's work, and the RunOnce keys' commands as they
-/// are now, which run after it.
+/// The boot: the temporary folder, which Windows has from its install
+/// on, WININIT.INI's work, and the RunOnce keys' commands as they are
+/// now, which run after it. Programs write to the folder TEMP names
+/// without asking GetTempPathA, such as the InstallShield extractor of
+/// Enemy Nations' Indeo setup, so it is there before the first starts.
 fn boot(cpu: &mut Cpu) {
+    temp_directory(cpu);
     wininit(cpu);
     let keys = KEYS.map(|(hkey, path, _)| (hkey, path));
     let mut commands = Vec::new();
@@ -221,6 +225,34 @@ fn boot(cpu: &mut Cpu) {
         }
     }
     cpu.bus.win32.boot.commands = commands;
+}
+
+/// The temporary folder: TEMP's value, or TMP's, or the Windows folder's
+/// TEMP, made when it isn't there. None when it can't be made.
+pub(super) fn temp_directory(cpu: &mut Cpu) -> Option<String> {
+    let environment = super::dos_environment(cpu, cpu.current_psp);
+    let variable =
+        |name: &str| super::variable_value(&environment, name).map(|v| v.trim().to_string());
+    let wanted = variable("TEMP")
+        .or_else(|| variable("TMP"))
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| format!("{}\\TEMP", super::loader::WINDOWS_DIR));
+    let disk = &mut cpu.bus.disk;
+    let temp = disk.qualify_path(&wanted)?;
+    let temp = temp.trim_end_matches('\\').to_string();
+    if !disk.is_directory(&temp) {
+        // Each folder on the way, from the root.
+        let mut at = 0;
+        while let Some(next) = temp[at..].find('\\').map(|i| at + i + 1) {
+            let folder = &temp[..next - 1];
+            if folder.len() > 2 && !disk.is_directory(folder) {
+                disk.create_directory(folder).ok()?;
+            }
+            at = next;
+        }
+        disk.create_directory(&temp).ok()?;
+    }
+    Some(temp)
 }
 
 /// The program the command line `line` names first, as it starts: found

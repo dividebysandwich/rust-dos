@@ -719,8 +719,10 @@ checked with a probe program there:
   AllocateAndInitializeSid and the token functions). InstallShield's
   engine writes no registry key when InitializeSecurityDescriptor fails.
 - MPR.DLL with WNetGetConnectionA, which finds no drive redirected.
-- GetTempPathA makes the folder it names when it isn't there, as a
-  game's C: drive has no `C:\WINDOWS\TEMP` until something makes it.
+- The temporary folder is there when the session starts: the boot
+  makes the folder TEMP names, or TMP, or else `C:\WINDOWS\TEMP`, as
+  Windows has it from its install on and a game's C: drive starts
+  without it. GetTempPathA makes its folder again when it isn't there.
 - GDI32 keeps metafiles (SetMetaFileBitsEx) and plays them
   (PlayMetaFile): Wise's dialogs draw their pictures from them.
 
