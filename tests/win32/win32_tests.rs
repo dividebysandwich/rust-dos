@@ -1097,9 +1097,10 @@ fn a_program_reads_its_static_tls() {
 
 /// A wait on the system's time, as Magic & Mayhem's between two lives:
 /// GetSystemTimeAsFileTime until 20 ms have gone. The time moves on with
-/// emulated time, as GetTickCount's count does, though the host's clock
-/// stands still, so the wait ends; one machine skips the passes and the
-/// other runs them all, and they come out the same after every batch.
+/// emulated time, at the BIOS timer's ticks, though the host's clock
+/// stands still, so the wait ends at a tick; one machine skips the
+/// passes up to each tick and the other runs them all, and they come
+/// out the same after every batch.
 #[test]
 fn a_wait_on_the_system_time_moves_with_the_machine_and_is_skipped() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetSystemTimeAsFileTime"])];
@@ -1132,15 +1133,62 @@ fn a_wait_on_the_system_time_moves_with_the_machine_and_is_skipped() {
     );
     let mut plain = start("system_time_wait_plain", CoreMode::Normal, false);
     let mut skipping = start("system_time_wait_skipping", CoreMode::Dynamic, true);
-    let run = dyndiff::lockstep(&mut plain, &mut skipping, 300, 10_000, |_, _| {});
+    let run = dyndiff::lockstep(&mut plain, &mut skipping, 1000, 10_000, |_, _| {});
     if let Err(e) = run {
         panic!("{e}\n  {:?}", skipping.bus.observe.stats);
     }
     assert_eq!(plain.errorlevel, 0x2A, "the wait ended");
     assert_eq!(skipping.errorlevel, 0x2A, "{:?}", skipping.bus.observe.stats);
     let stats = &skipping.bus.observe.stats;
-    assert!(stats.proofs >= 10, "a proof for most milliseconds: {stats:?}");
+    assert!(stats.proofs >= 1, "a proof for the wait to the tick: {stats:?}");
     assert!(stats.skipped > 0, "{stats:?}");
+}
+
+/// Windows 98 moves the system's time on at the BIOS timer's ticks, in
+/// whole hundredths of a second: GetSystemTimeAsFileTime, read until it
+/// changes twice, steps by 50 or 60 ms there
+/// (`tests/win32/data/win98-time-steps.c`).
+#[test]
+fn the_system_time_steps_at_the_bios_timer_ticks() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetSystemTimeAsFileTime"])];
+    // Three FILETIMEs: the first read, the first change, the second.
+    let image = program(BASE, false, imports, &[0; 24], |a, l| {
+        let mut first = a.create_label();
+        let mut second = a.create_label();
+        a.push(l.data)?;
+        a.call(l.import(0))?;
+        a.set_label(&mut first)?;
+        a.push(l.data + 8)?;
+        a.call(l.import(0))?;
+        a.mov(eax, dword_ptr(l.at(8)))?;
+        a.cmp(eax, dword_ptr(l.data))?;
+        a.je(first)?;
+        a.set_label(&mut second)?;
+        a.push(l.data + 16)?;
+        a.call(l.import(0))?;
+        a.mov(eax, dword_ptr(l.at(16)))?;
+        a.cmp(eax, dword_ptr(l.at(8)))?;
+        a.je(second)?;
+        // The second step, in 10 ms, as the exit code, or 0 for a step
+        // that isn't whole hundredths of a second.
+        let mut whole = a.create_label();
+        a.sub(eax, dword_ptr(l.at(8)))?;
+        a.xor(edx, edx)?;
+        a.mov(ecx, 100_000)?;
+        a.div(ecx)?;
+        a.test(edx, edx)?;
+        a.jz(whole)?;
+        a.xor(eax, eax)?;
+        a.set_label(&mut whole)?;
+        a.ret()
+    });
+    rust_dos::hosttime::fix(
+        chrono::NaiveDate::from_ymd_opt(2026, 9, 25)
+            .unwrap()
+            .and_hms_opt(14, 3, 5),
+    );
+    let (code, _) = run("system_time_steps", image);
+    assert!(code == 5 || code == 6, "a step of 50 or 60 ms in whole hundredths: {code}0 ms");
 }
 
 /// SetSystemTime sets the system's time also when the machine's clock

@@ -1791,9 +1791,9 @@ pub(super) fn after_service(cpu: &mut Cpu) {
     let thunked = stub16 && !crate::win16::in_16bit_code(cpu);
     let o = &mut cpu.bus.observe;
     // `idle::clock_read` takes this after GetTickCount and timeGetTime
-    // alone: a read of the performance counter would leave it for the
-    // next of them.
-    o.clock_modelled |= in_eax;
+    // alone. `idle::before_service` clears it, so a read of the
+    // performance counter doesn't leave it for the next of them.
+    o.clock_held |= in_eax;
     let Phase::Count { pass, .. } = &mut o.phase else {
         return;
     };
