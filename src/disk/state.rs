@@ -70,6 +70,8 @@ impl DiskController {
             aliases_from_state: _,
             // Told as the drive was mounted.
             notes: _,
+            // Told after the call that couldn't list a folder.
+            listing_notes: _,
             // Made again from the drives as they are mounted.
             media: _,
             // Read again from the host folders.
@@ -132,7 +134,8 @@ impl DiskController {
     /// The aliases of host folders a save state keeps, in a section of
     /// their own (`HostAliases::saved`).
     pub(crate) fn saved_aliases(&self) -> Vec<super::SavedFolder> {
-        self.host_aliases.saved(&self.host_roots(), Self::host_names)
+        // A folder that can't be listed has no names to keep aliases of.
+        self.host_aliases.saved(&self.host_roots(), |dir| Self::host_names(dir).unwrap_or_default())
     }
 
     /// The host drives, by number, and their roots.

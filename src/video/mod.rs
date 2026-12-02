@@ -1447,12 +1447,8 @@ pub fn print_banner(cpu: &mut Cpu, notes: &[(String, String)], update: Option<&s
     let description = format!(" - {}", env!("CARGO_PKG_DESCRIPTION"));
     let mut lines: Vec<Vec<(String, u8)>> = vec![vec![(title, HIGHLIGHT), (description, TEXT)], vec![]];
     lines.extend(notes.iter().map(|(label, value)| {
-        // A value too long for the box keeps its end.
         let room = MAX_WIDTH.saturating_sub(label.chars().count());
-        let value = match value.chars().count() {
-            n if n > room => format!("...{}", value.chars().skip(n - room + 3).collect::<String>()),
-            _ => value.clone(),
-        };
+        let value = shorten_note(value, room);
         vec![(label.chars().take(MAX_WIDTH).collect(), TEXT), (value, HIGHLIGHT)]
     }));
     // The settings window's key, as `[hotkeys]` has it.
@@ -1500,6 +1496,55 @@ pub fn print_banner(cpu: &mut Cpu, notes: &[(String, String)], update: Option<&s
         print_string(cpu, "\r\n");
     }
     print_string(cpu, "\r\n");
+}
+
+/// `value` in at most `room` characters, for a line of the box above the
+/// first prompt: a longer one keeps its end after "...", and a path its
+/// root before it too, cut at a separator where one is near
+/// ("E:\...\drives\c").
+fn shorten_note(value: &str, room: usize) -> String {
+    const CUT: &str = "...";
+    let chars: Vec<char> = value.chars().collect();
+    if chars.len() <= room {
+        return value.to_string();
+    }
+    let is_sep = |c: char| c == '\\' || c == '/';
+    // A drive's root ("E:\"), the host's ("/"), or the home folder ("~/").
+    let head = match chars.as_slice() {
+        [d, ':', s, ..] if d.is_ascii_alphabetic() && is_sep(*s) => 3,
+        ['~', s, ..] if is_sep(*s) => 2,
+        [s, ..] if is_sep(*s) && chars.get(1).is_none_or(|c| !is_sep(*c)) => 1,
+        _ => 0,
+    };
+    let head = if head + CUT.len() < room { head } else { 0 };
+    let budget = room.saturating_sub(head + CUT.len());
+    let tail = &chars[chars.len() - budget..];
+    // The tail from a separator, where that leaves a folder's name whole
+    // and keeps more than the separator.
+    let tail = match tail.iter().position(|&c| is_sep(c)) {
+        Some(at) if at + 1 < tail.len() => &tail[at..],
+        _ => tail,
+    };
+    let mut shortened: String = chars[..head].iter().collect();
+    shortened.push_str(CUT);
+    shortened.extend(tail);
+    shortened
+}
+
+#[cfg(test)]
+mod shorten_tests {
+    use super::shorten_note;
+
+    #[test]
+    fn a_long_path_keeps_its_root_and_its_last_folders() {
+        let path = r"E:\Games\eXoDOS\eXo\eXoDOS\Bilingual Adventure (1979)\drives\c";
+        assert_eq!(shorten_note(path, 200), path);
+        assert_eq!(shorten_note(path, 20), r"E:\...\drives\c");
+        assert!(shorten_note(path, 20).chars().count() <= 20);
+        assert_eq!(shorten_note("/home/user/games/some/deep/folder", 16), "/.../deep/folder");
+        // No separator to cut at: the end, after the dots.
+        assert_eq!(shorten_note("abcdefghij", 6), "...hij");
+    }
 }
 
 /// Print the shell's output, `s` a code page 437 string as `dosstr` has

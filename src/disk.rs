@@ -1025,6 +1025,9 @@ pub struct DiskController {
     /// What mounting found to tell the user (a .dosc's patch that can't
     /// be used), for the bus's log (`Bus::mount_drive`).
     pub notes: Vec<String>,
+    /// Warnings about host folders a call couldn't list, for the bus's log
+    /// (`note_listing`).
+    listing_notes: RefCell<Vec<String>>,
     /// The record of the drives' media a state's header has, kept with
     /// the mounts it was made of (savestate/media.rs).
     pub(crate) media: Cell<Option<crate::savestate::media::Kept>>,
@@ -1046,16 +1049,10 @@ pub struct DiskController {
 impl DiskController {
     /// Creates the controller with C: backed by `root_path` and the virtual
     /// Z: drive. C: and Z: are always present; everything else is mounted.
+    /// The folder isn't created: a C: that isn't there lists as a path
+    /// that isn't found, and a caller that wants the folder makes it
+    /// first, as the start checks `-d` and `[drives] C=` (startup.rs).
     pub fn new(root_path: PathBuf) -> Self {
-        // Ensure root path exists
-        if !hostfs::exists(&root_path) {
-            println!(
-                "[DISK] Warning: Root path {:?} does not exist. Creating it.",
-                root_path
-            );
-            let _ = hostfs::create_dir_all(&root_path);
-        }
-
         let canonical = hostfs::canonicalize(&root_path).unwrap_or_else(|_| root_path.clone());
 
         // COMMAND.COM on Z:, which programs run to shell out.
@@ -1094,6 +1091,7 @@ impl DiskController {
             overlays_from_state: Vec::new(),
             shared_from_state: None,
             notes: Vec::new(),
+            listing_notes: RefCell::default(),
             media: Cell::new(None),
             host_dirs: HostDirCache::default(),
             host_aliases: HostAliases::default(),

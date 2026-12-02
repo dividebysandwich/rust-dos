@@ -591,6 +591,10 @@ pub fn handle(cpu: &mut Cpu) {
         save_caller(cpu);
     }
     dispatch(cpu, ah);
+    // The warnings about host folders the call couldn't list: a search's,
+    // and those of an open, an FCB search or a long name call that looked
+    // a path up through one.
+    cpu.bus.log_listing_notes();
     // Remember the error of a failed handle or file call for AH=59h. The
     // calls in this range that don't report through CF leave it as the
     // caller had it.

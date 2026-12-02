@@ -259,10 +259,15 @@ impl ShellCommand for DirCommand {
         let continuing = (!switches.bare).then_some(directory);
 
         // Directories + hidden + system
-        let entries = match cpu.bus.disk.list_directory(&spec, 0x16) {
+        let listed = cpu.bus.disk.list_directory(&spec, 0x16);
+        cpu.bus.log_listing_notes();
+        let entries = match listed {
             Ok(entries) if !entries.is_empty() => entries,
-            _ => {
-                lines.push("File not found".to_string());
+            failed => {
+                // A host folder the host won't list (`list_directory`).
+                let message =
+                    if matches!(failed, Err(0x05)) { "Access denied" } else { "File not found" };
+                lines.push(message.to_string());
                 show_dir(cpu, lines, switches.pause, continuing);
                 return;
             }

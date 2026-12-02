@@ -155,8 +155,8 @@ impl DiskController {
         // Below a name the entries can't rule out, the folders read may
         // not be the ones the host has there, so they rule out nothing.
         // Nor does a folder that reads as empty: one the host can't list
-        // reads so too (`read_host_entries`), though it may open names in
-        // it.
+        // is taken as empty here (`read_host_entries` logs why), though
+        // the host may open names in it.
         let mut sure = true;
         let mut matched = true;
         let mut dirs_matched = true;
@@ -179,7 +179,9 @@ impl DiskController {
                     self.host_entry_named(entries, &cut)
                 })
             };
-            let (entries, found) = self.find_host_where(&full_path, part, find);
+            let (entries, found) = self
+                .find_host_where(&full_path, part, find)
+                .unwrap_or_else(|_| (Rc::from([]), None));
             if found.is_none() && Self::host_alias_hidden(&full_path, part, &entries) {
                 return None;
             }
@@ -317,8 +319,7 @@ impl DiskController {
         if !hostfs::is_dir(&dir) {
             return None;
         }
-        let (entries, _) = self.host_entries(&dir);
-        Some(entries)
+        self.host_entries(&dir).ok().map(|(entries, _)| entries)
     }
 
     /// Fully qualified DOS directory for the directory part of a search spec,
@@ -547,30 +548,59 @@ impl DiskController {
     /// (`host_private`).
     /// Every component of a path is looked up here, so the entries are
     /// kept while the folder doesn't change (`HostDirCache`).
-    /// The flag says whether they are the kept ones.
-    pub(super) fn host_entries(&self, dir: &Path) -> (Rc<[(String, String)]>, bool) {
+    /// The flag says whether they are the kept ones. The error where the
+    /// host can't list the folder (`read_host_entries`).
+    pub(super) fn host_entries(&self, dir: &Path) -> std::io::Result<(HostEntries, bool)> {
         self.host_dirs.entries(dir, || self.read_host_entries(dir))
     }
 
     /// The entries of the host folder `dir` as they are now, with the
-    /// aliases they keep (`HostAliases`).
-    pub(super) fn read_host_entries(&self, dir: &Path) -> Vec<(String, String)> {
-        let names = Self::host_names(dir);
+    /// aliases they keep (`HostAliases`). A folder the host can't list
+    /// gives its error, and a warning for the log (`note_listing`) unless
+    /// it isn't a folder there: programs ask about paths through folders
+    /// that don't exist all the time.
+    pub(super) fn read_host_entries(&self, dir: &Path) -> std::io::Result<Vec<(String, String)>> {
+        use std::io::ErrorKind::{NotADirectory, NotFound};
+        let names = Self::host_names(dir).inspect_err(|e| {
+            if !matches!(e.kind(), NotFound | NotADirectory) {
+                self.note_listing(format!(
+                    "[DISK] Warning: the host folder {} can't be listed: {}",
+                    crate::mount::display_host_path(dir),
+                    e
+                ));
+            }
+        })?;
         let short = self.host_aliases.assign(dir, &names);
-        names.into_iter().zip(short).collect()
+        Ok(names.into_iter().zip(short).collect())
     }
 
     /// The names of the entries the host folder `dir` has now, without the
     /// host's own files (`host_private`), sorted as they are numbered.
-    pub(super) fn host_names(dir: &Path) -> Vec<String> {
-        let mut names: Vec<String> = hostfs::read_dir(dir)
+    pub(super) fn host_names(dir: &Path) -> std::io::Result<Vec<String>> {
+        let mut names: Vec<String> = hostfs::read_dir(dir)?
             .into_iter()
-            .flatten()
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .filter(|name| !host_private(name))
             .collect();
         names.sort_by_key(|name| name.to_ascii_uppercase());
-        names
+        Ok(names)
+    }
+
+    /// Keep `line`, a warning about a host folder a call couldn't list or
+    /// an entry of it, for the bus's log (`Bus::log_listing_notes`). A call
+    /// that fails this way may be repeated many times a second, so a line
+    /// already waiting isn't kept twice, and only the first few are.
+    pub(super) fn note_listing(&self, line: String) {
+        const MOST: usize = 16;
+        let mut notes = self.listing_notes.borrow_mut();
+        if notes.len() < MOST && !notes.contains(&line) {
+            notes.push(line);
+        }
+    }
+
+    /// The warnings `note_listing` kept since this was last called.
+    pub fn take_listing_notes(&self) -> Vec<String> {
+        self.listing_notes.take()
     }
 
     /// The entries of the host folder `dir`, and the one named `name`
@@ -580,7 +610,7 @@ impl DiskController {
         &self,
         dir: &Path,
         name: &str,
-    ) -> (HostEntries, Option<(String, String)>) {
+    ) -> std::io::Result<(HostEntries, Option<(String, String)>)> {
         self.find_host_where(dir, name, |entries| self.host_entry_named(entries, name))
     }
 
@@ -618,36 +648,38 @@ impl DiskController {
     /// and fails, where a create opens it (`walk_host`).
     pub(super) fn cut_name_taken(&self, dir: &Path, name: &str) -> bool {
         self.cut_name(name)
-            .is_some_and(|cut| self.find_host_entry(dir, &cut).1.is_some())
+            .is_some_and(|cut| {
+                self.find_host_entry(dir, &cut).is_ok_and(|(_, found)| found.is_some())
+            })
     }
 
     /// The entries of the host folder `dir`, and what `find` finds among
     /// them when it looks for the name `name`: in the kept entries, then in
     /// a fresh read, unless a recent read lacked `name` too
-    /// (`HostDirCache`).
+    /// (`HostDirCache`). The error where the host can't list the folder.
     pub(super) fn find_host_where<T>(
         &self,
         dir: &Path,
         name: &str,
         find: impl Fn(&[(String, String)]) -> Option<T>,
-    ) -> (HostEntries, Option<T>) {
+    ) -> std::io::Result<(HostEntries, Option<T>)> {
         let upper = name.to_ascii_uppercase();
-        let (mut entries, kept) = self.host_entries(dir);
+        let (mut entries, kept) = self.host_entries(dir)?;
         if let Some(found) = find(&entries) {
-            return (entries, Some(found));
+            return Ok((entries, Some(found)));
         }
         if kept {
             if self.host_dirs.known_missing(dir, &upper) {
-                return (entries, None);
+                return Ok((entries, None));
             }
-            entries = self.host_dirs.reread(dir, || self.read_host_entries(dir));
+            entries = self.host_dirs.reread(dir, || self.read_host_entries(dir))?;
             if let Some(found) = find(&entries) {
-                return (entries, Some(found));
+                return Ok((entries, Some(found)));
             }
         }
         // The entries were just read.
         self.host_dirs.note_missing(dir, &upper);
-        (entries, None)
+        Ok((entries, None))
     }
 
     // ========================================================================
