@@ -301,11 +301,14 @@ fn depth_fill(cpu: &mut Cpu, id: u32, d: &Surface, rects: &[Rect], op: &Op) -> b
 ///   across the bus.
 ///
 /// Every call that wrote video memory took about 100 us more (1x1
-/// 9,900 a second), and the card's own fills and copies didn't follow
-/// their size (a fill of the primary 640x480 26,500 a second, 1x1
-/// 300): that is how long 86Box's Voodoo3 reports its 2D engine busy,
-/// not the card's speed, whose blitter fills and copies hundreds of
-/// megabytes a second. Those calls take the call's time only.
+/// 9,900 a second), and 86Box's times for the card's own work don't
+/// hold together: a fill of the primary ran 26,500 a second at 640x480
+/// and 300 at 1x1, BltFast from video memory 19,000 and 258 to 443,
+/// while Blt of the same copy followed its size (640x480 283 and 299,
+/// 1x1 9,866 and 9,929). That is how long 86Box's Voodoo3 reports its
+/// 2D engine busy, not the card's speed, whose blitter fills and copies
+/// hundreds of megabytes a second. Those calls take the call's time
+/// only, until the card's own times are measured (#2806).
 const CALL_NS: u64 = 11_300;
 const MEMORY_BYTE_PS: u64 = 1_500;
 const KEYED_MEMORY_BYTE_PS: u64 = 2_200;
@@ -336,18 +339,21 @@ fn bytes_of(s: &Surface, pixels: u64) -> u64 {
 /// fills in system memory take the memory's time for each byte written,
 /// and those that cross the bus the bus's: a write to a card at its
 /// write rate, a read from one at its read rate. The 3dfx device's card
-/// has no blitter: its copies go through its linear frame buffer, read
-/// and written.
+/// has no blitter: its copies, and its fills through a destination key,
+/// which the fastfill can't test, go through its linear frame buffer.
+/// A destination key there has its pixels read across the bus too.
 fn blit_ns(d: &Surface, src: Option<&Surface>, op: &Op, pixels: u64) -> u64 {
+    let card_keyed = d.memory == surface::MEM_CARD && op.dst_key.is_some();
     let by_card = match src {
-        None => on_card(d),
+        None => on_card(d) && !card_keyed,
         Some(s) => d.memory == surface::MEM_VIDEO && s.memory == surface::MEM_VIDEO,
     };
     if by_card || pixels == 0 {
         return CALL_NS;
     }
     let keyed = op.src_key.is_some() || op.dst_key.is_some();
-    let byte_ps = match (src.is_some_and(on_card), on_card(d)) {
+    let read = src.is_some_and(on_card) || card_keyed;
+    let byte_ps = match (read, on_card(d)) {
         (false, false) if keyed => KEYED_MEMORY_BYTE_PS,
         (false, false) => MEMORY_BYTE_PS,
         (read, write) => {
@@ -1332,6 +1338,10 @@ mod tests {
             src_key: Some((KEY, KEY)),
             ..Default::default()
         };
+        let dst_keyed = Op {
+            dst_key: Some((KEY, KEY)),
+            ..Default::default()
+        };
         let pixels = 640 * 480;
         let bytes = pixels * 2;
         let cases = [
@@ -1347,6 +1357,13 @@ mod tests {
             (&vid, None, &copy, 11_300),
             (&card, None, &copy, 11_300),
             (&sys, None, &copy, 11_300 + bytes * 3 / 2),
+            // The fastfill can't test a destination key: the fill reads
+            // and writes the 3dfx card's buffer across the bus, and so
+            // does a copy onto it through one.
+            (&card, None, &dst_keyed, 11_300 + bytes * 205),
+            (&card, Some(&sys), &dst_keyed, 11_300 + bytes * 205),
+            (&vid, None, &dst_keyed, 11_300),
+            (&vid, Some(&sys), &dst_keyed, 11_300 + bytes * 20),
         ];
         for (n, (d, s, op, want)) in cases.into_iter().enumerate() {
             assert_eq!(blit_ns(d, s, op, pixels), want, "case {n}");

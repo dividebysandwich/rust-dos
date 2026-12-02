@@ -45,12 +45,13 @@ What it shows, at the period PC's speed:
 - **The primary to system memory:** 640x480 17 a second at 8 bits and
   9 at 16: about 185 ns a byte, read across the bus.
 - **Calls that write video memory** took about 100 us more (1x1 about
-  9,900 a second), and the card's own work didn't follow its size: a
-  fill of the primary at 640x480 26,500 a second and at 1x1 300, a
-  BltFast from video memory at 640x480 19,000 a second and at 1x1 258
-  to 443. That follows how long 86Box's Voodoo3 shows its 2D engine
-  busy, not the size of the work, so the emulator doesn't take those
-  times.
+  9,900 a second), and the times of the card's own work don't hold
+  together: a fill of the primary at 640x480 26,500 a second and at 1x1
+  300, a BltFast from video memory at 640x480 19,000 a second and at
+  1x1 258 to 443, while a Blt of the same copy followed its size
+  (640x480 283 and 299 a second, 1x1 9,866 and 9,929). That follows how
+  long 86Box's Voodoo3 shows its 2D engine busy, not the size of the
+  work, so the emulator doesn't take those times (#2806).
 - Three counts of 1 (BltFast and the keyed Blt from system memory to
   the primary, at 640x480) each come first after a run of the card's
   own fills or copies on the primary, and are left out for the same
@@ -84,7 +85,7 @@ Against 86Box, at 640x480 and 320x240: the copies and fills in system
 memory, except the keyed ones at 16 bits, are within 5 % of its counts,
 the reads from the primary within 10 %, and the copies to the card at
 16 bits within 5 %.
-At 8 bits rust-dos runs 16 to 34 % more copies to the card at 640x480,
+At 8 bits rust-dos runs 20 to 34 % more copies to the card at 640x480,
 since it takes 20 ns a byte where 86Box took 22 to 27, and 647 at
 320x240 against 86Box's 559 to video memory and 326 to the primary. A
 keyed copy in system memory at 16 bits runs 22 % fewer (735 against
