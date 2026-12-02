@@ -176,14 +176,14 @@ fn not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(FALSE)
 }
 
-/// A security descriptor's function, which Windows 98 SE has as a stub
-/// that does nothing to the descriptor, sets ERROR_CALL_NOT_IMPLEMENTED
-/// and returns TRUE: InitializeSecurityDescriptor,
-/// SetSecurityDescriptorDacl and SetSecurityDescriptorOwner, and
-/// IsValidSecurityDescriptor, as a probe showed on Windows 95. Setup
+/// A security descriptor's function, which Windows 9x has as a stub that
+/// does nothing to the descriptor, sets ERROR_CALL_NOT_IMPLEMENTED and
+/// returns TRUE. Windows 98 SE has InitializeSecurityDescriptor,
+/// SetSecurityDescriptorDacl and SetSecurityDescriptorOwner so: setup
 /// programs build a descriptor for RegCreateKeyExA, which ignores it,
 /// and give up on the key when the descriptor fails (InstallShield 5's
-/// engine).
+/// engine). A probe on Windows 95 showed IsValidSecurityDescriptor so
+/// too, for any descriptor and for NULL.
 fn succeeds_not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     super::set_last_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
     Some(TRUE)

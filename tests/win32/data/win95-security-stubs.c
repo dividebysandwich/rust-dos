@@ -1,6 +1,8 @@
 /* Probe: what Windows 9x's ADVAPI32 returns from its one-argument
  * security functions (issue 2696): for a buffer of 0xCC bytes, a zeroed
- * buffer, and NULL (last, in case it faults).
+ * buffer, and NULL (last, in case it faults), and from
+ * IsValidSecurityDescriptor for a descriptor that
+ * InitializeSecurityDescriptor set up.
  *
  * Built with OpenWatcom:
  *   wcl386 -bt=nt -l=nt win95-security-stubs.c -fe=SEC.EXE
