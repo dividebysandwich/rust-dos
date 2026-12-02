@@ -198,6 +198,11 @@ benchmarked code takes, is the gain to expect above. A smaller count
 shows that the code does less work. Whether the program runs faster is
 still for its first pair and series to show: the counts don't replace
 them, and a change whose counts don't drop isn't timed until they do.
+The exception is a change that saves time no count shows, such as a
+layout with fewer cache misses or fewer mispredicted branches ("What
+the counts can't show" in [benchmarks.md](benchmarks.md)): its
+description names that cost, which a profile of the program on main
+shows, and gives the counts it has. It goes on to its first pair.
 
 The timing then fails fast. The first session, `run --first-pair`,
 times one pair of the scene, the branch first, and stops ("A first

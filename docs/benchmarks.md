@@ -164,8 +164,9 @@ once per host frame (drawing and presenting the screen, pumping the
 sound, the debug server, the input delivered between steps) depends on
 how fast the host ran, and isn't counted: it made two builds of the same
 source differ by 0.1 % on DOOM. Work that the machine hands to other
-threads (the Voodoo's) isn't counted either, as Callgrind turns the
-count on for the thread that enters the function alone.
+threads (the Voodoo's workers, PowerVR's renderer) isn't counted
+either, as Callgrind turns the count on for the thread that enters the
+function alone.
 
 The program needs SDL3 3.4.20 built in WSL (docs/building.md), with
 `libSDL3.so` in `~/sdl3/lib` or the folder `--sdl3-lib` names. Under
@@ -209,10 +210,13 @@ counts fewer instructions but times slower still needs explaining, and a
 change that moves work to cheaper instructions (a table lookup for a
 branch, SIMD) can time faster while its count barely moves.
 
-Callgrind counts the instructions of every thread in the process: a
-benchmark that starts worker threads (the Voodoo's, a mixer's) counts
-theirs too, in whatever order they ran, and its count can move from run
-to run. The ones here run on one thread.
+Gungraun turns the count on as the benchmark's function starts, and
+Callgrind does that for the thread that runs it alone. A thread the
+benchmark starts (the Voodoo's workers, the scoped threads of PowerVR's
+renderer) counts 0, so a change to its work doesn't show. The ones here
+run on one thread. Counting another thread takes a `--toggle-collect`
+of its function in the benchmark's `Callgrind` arguments, and its count
+can then move with the order the threads ran in.
 
 ### Adding one
 
