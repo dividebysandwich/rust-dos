@@ -569,8 +569,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join(format!("rust-dos-drive-c-{}-{}", name, std::process::id()));
+        let dir = crate::test_dir::path(&format!("drive-c-{}", name));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -606,10 +605,13 @@ mod tests {
     fn the_error_shows_the_path_as_received() {
         let base = scratch("shown");
         // A quote and options that Windows' rules put into the path, a
-        // tab and a space at the end: all show between the quotes.
-        let typed = format!(r#"{}\c" --no-config {}"#, base.display(), "\t ");
-        let error = super::missing_c(Path::new(&typed), "-d on the command line");
-        let shown = format!(r#""{}\c\" --no-config \u{{9}} ""#, base.display());
+        // tab and a space at the end: all show between the quotes. The
+        // host's own separator before them, so that the scratch folder is
+        // the path's parent on every host.
+        let typed = base.join("c\" --no-config \t ");
+        let error = super::missing_c(&typed, "-d on the command line");
+        let sep = std::path::MAIN_SEPARATOR;
+        let shown = format!(r#""{}{}c\" --no-config \u{{9}} ""#, base.display(), sep);
         assert!(error.contains(&format!("gives {}, which", shown)), "{error}");
         let parent = format!("The folder it would be in, {}, is there", base.display());
         assert!(error.contains(&parent), "{error}");
