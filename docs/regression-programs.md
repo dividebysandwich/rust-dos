@@ -360,6 +360,7 @@ Doesn't reach:
 | | American McGee's Alice on the ToadForce, `garden1` from power-on (#2374); `fixtures/american-mcgees-alice/garden1.plan.json` isn't shown to draw from arrays | arrays: 138,951 of 141,000 draws counted (56b960b0 and f90306fb; deterministic, OpenGL renderer, temporary counters) | as above | GL env |
 | | Soldier of Fortune, Platinum 1.07f (the station) | immediate mode: mostly `glBegin`/`glEnd` (#2374); `glGenTextures` names (#1850) | as above | GL env |
 | | Oni (ToadForce), Myth II's OpenGL renderer | 16 million calls a trace; Myth: The Fallen Lords on the ToadForce 76.8 million | as above | GL env |
+| | Myth: The Fallen Lords 1.5 on the ToadForce, `fixtures/myth-the-fallen-lords/crows-bridge.plan.json` | Crow's Bridge from power-on: 472,027 transformed draws and 1,008 presents in the 40 s from 110 s after the campaign map (585597ae); arrays: 769,773 `glDrawArrays` calls in the run against about 2,500 `glBegin`/`glVertex`/`glEnd` (the log's collapsed counts), `glTexSubImage2D` uploads | as above; the counts here are `video.toadforce.commands.draws` and `activity.presents` | GL env |
 | | GLQuake with the built-in OPENGL32 on a Voodoo2 (#1527) | | as above | yes |
 
 Doesn't reach:
@@ -695,9 +696,9 @@ Voodoo3 scanout; MMX (Nocturne; Delta Force has no plan yet), with no
 (Stratosphere); a windowed primary's palette (Bedlam); COMCTL32 property
 sheets (Outlaw Racers); TLS (Rage Rally, Demolition Racer).
 
-Heavy programs with no plan yet: Omikron, Soldier of Fortune, Myth: The
-Fallen Lords, Unreal Gold. Soldier of Fortune II's plan plays its
-opening cut scenes and doesn't reach the helicopter ride.
+Heavy programs with no plan yet: Omikron, Soldier of Fortune, Unreal
+Gold. Soldier of Fortune II's plan plays its opening cut scenes and
+doesn't reach the helicopter ride.
 
 ## Tiers
 
@@ -753,6 +754,7 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | Men in Black: The Game (1997) | CD, installed with its SETUP.EXE (Maximum) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB, C: under an overlay | `hallway.plan.json`: New Game at 34 s, the New York hallway from 85 s, the inventory, a shot | 30000, 1999-06-01 12:00:00 |
 | Memphis Math (1994) | CD | built-in 98 SE, `win32_depth=8` | `login-objective.plan.json`, `install-dialog.plan.json`, `play-and-exit.steps.json` | 20000 to 100000, 1995-04-11 12:34:56 |
 | Metal Marines (1995) | CD, Win16 | built-in 98 SE, S3, `win32_depth=8`, `cpu=pentium` | the title; no plan yet | 30000 to 100000 |
+| Myth: The Fallen Lords (1997) | CD, 1.3 with Project Magma 1.5 (`installed-patched-1.5`) | built-in 98 SE, ToadForce OpenGL, `pentium_ii`, 128 MB (`toadforce.conf`) | `crows-bridge.plan.json`: the intro, New Game, the briefing and film, Crow's Bridge to 150 s after the campaign map | 112500, 1995-04-11 12:34:56 |
 | Myth II (2000) | 1.3 with Project Magma 1.8.5 (`installed-patched-1.8.5`) | ToadForce, OpenGL (`myth2-185.conf`) | `willow-creek-play.plan.json`: Willow Creek on Normal, 15 s into the mission | 112500, 1995-04-11 12:34:56 |
 | Myth III (2001) | 1.3.1 | ToadForce, OpenGL (`myth3-131.conf`) | `yursgrad-play.plan.json`: Defense of Yursgrad, 50 s in | 112500, 1995-04-11 12:34:56 |
 | Nocturne (1999) | installed | ToadForce, OpenGL | `volume1-hq.plan.json`: Escape at 35 s, Start, Volume 1, the HQ in 3D from 105 s | 150000, 1999-06-01 12:00:00 |

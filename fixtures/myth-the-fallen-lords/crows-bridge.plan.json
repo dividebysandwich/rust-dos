@@ -1,0 +1,151 @@
+{
+ "cycles": 112500,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": true,
+   "renderer": [
+    "video.toadforce.renderer",
+    "OpenGL"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.toadforce.commands",
+     "activity.flips",
+     "activity.presents"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "shot": "intro"
+  },
+  {
+   "ms": 60000,
+   "shot": "intro2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 4,
+     "y": 4
+    },
+    {
+     "type": "wait_frame",
+     "hash": "432a08e5e2e849e1d2aad03c",
+     "label": "menu",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 2000,
+    "limit_ms": 110000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 310,
+     "y": 258
+    },
+    {
+     "type": "wait_frame",
+     "hash": "753c0979a728326f6af864bb",
+     "label": "map",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 55000,
+    "limit_ms": 200000
+   },
+   "shot": "briefing",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 240
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 70000,
+    "limit_ms": 230000
+   },
+   "shot": "film"
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 95000,
+    "limit_ms": 255000
+   },
+   "shot": "level"
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 110000,
+    "limit_ms": 270000
+   },
+   "shot": "battle-110"
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 120000,
+    "limit_ms": 280000
+   },
+   "shot": "battle-120"
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 130000,
+    "limit_ms": 290000
+   },
+   "shot": "battle-130"
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 140000,
+    "limit_ms": 300000
+   },
+   "shot": "battle-140"
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 150000,
+    "limit_ms": 310000
+   },
+   "shot": "battle-150"
+  }
+ ]
+}
