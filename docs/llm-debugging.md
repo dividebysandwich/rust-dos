@@ -2071,24 +2071,24 @@ they read from their drives), `flips` (display start changes), `presents`
 the primary surface and GDI's drawing, in bursts that are a frame, a copy or
 a window by the same rules, in what they changed of the picture), `repeats`
 (bursts of such blits and drawing that changed too little to be a present,
-mostly nothing, and in all they wrote are a frame or a copy: the same
-picture shown again, which `auto` counts as frames only where no present
-came), `shown_windows` (the presents that were only a window's), `polls`
-(key checks that found nothing, idle calls), `status_reads` (port 3DAh) and
-`missed_retraces` (vertical retraces that began and ended between two reads
-of 3DAh less than a quarter of a frame apart: the program polled for one and
-an interrupt covered it), with `emulated_ns` to make rates of them. Sample
-it twice and divide: a game's frame rate at a few fixed speeds shows where
-it stops growing. `presents` count only what lands in the picture shown, not
-the copies to surfaces out of sight, and where there are any, they are the
-frames instead of the program's own bursts and copies, which may be the same
-frames drawn in video memory before they were shown. Start the emulator with
-`RUST_DOS_AUTO_TRACE=1` to have every measurement and the speed it chose
-printed to stderr, with `longest_frame`, the longest host frame during the
-measurement (`none` in a frontend that doesn't time its frames), and each
-frame of a step up's watch (`[auto] watch from`): how far behind the wall
-clock it left the host, the late frames in a row, whether the pacer dropped
-a backlog, and the frames on time in a row.
+mostly nothing, and in all they wrote are a frame, a copy or a window: the
+same picture shown again, which `auto` counts as frames only where no
+present came), `shown_windows` (the presents that were only a window's),
+`polls` (key checks that found nothing, idle calls), `status_reads` (port
+3DAh) and `missed_retraces` (vertical retraces that began and ended between
+two reads of 3DAh less than a quarter of a frame apart: the program polled
+for one and an interrupt covered it), with `emulated_ns` to make rates of
+them. Sample it twice and divide: a game's frame rate at a few fixed speeds
+shows where it stops growing. `presents` count only what lands in the
+picture shown, not the copies to surfaces out of sight, and where there are
+any, they are the frames instead of the program's own bursts and copies,
+which may be the same frames drawn in video memory before they were shown.
+Start the emulator with `RUST_DOS_AUTO_TRACE=1` to have every measurement
+and the speed it chose printed to stderr, with `longest_frame`, the longest
+host frame during the measurement (`none` in a frontend that doesn't time
+its frames), and each frame of a step up's watch (`[auto] watch from`): how
+far behind the wall clock it left the host, the late frames in a row,
+whether the pacer dropped a backlog, and the frames on time in a row.
 
 ### Where the emulator's time goes (profiling)
 

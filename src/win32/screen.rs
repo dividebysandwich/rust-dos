@@ -676,7 +676,11 @@ fn write_at(cpu: &mut Cpu, offset: u32, data: &[u8], taken: bool) {
     }
     cpu.bus.toadforce_wrote(start, end - start);
     let banshee = cpu.bus.banshee().is_some();
-    let drawn = if banshee { Drawn::Changed } else { Drawn::Writes(data) };
+    let drawn = if banshee {
+        Drawn::Changed
+    } else {
+        Drawn::Writes(data)
+    };
     drew(cpu, start as u32, end as u32, data.len() as u64, drawn);
     if banshee && let Some(v) = &mut cpu.bus.voodoo {
         v.banshee_memory_write(start as u32, data);
@@ -726,7 +730,13 @@ pub fn write_runs(cpu: &mut Cpu, runs: &[(u32, usize)], data: &[u8]) {
         }
         cpu.bus.toadforce_writing(start, end - start);
         cpu.bus.toadforce_wrote(start, end - start);
-        drew(cpu, start as u32, end as u32, (end - start) as u64, Drawn::Changed);
+        drew(
+            cpu,
+            start as u32,
+            end as u32,
+            (end - start) as u64,
+            Drawn::Changed,
+        );
         kept.push((start as u32, end - start));
     }
     let data = cut.as_deref().unwrap_or(data);
@@ -809,7 +819,13 @@ pub fn drew_rects(cpu: &mut Cpu, at: u32, pitch: u32, bytes: u32, rects: &[Rect]
     for r in rects.iter().filter(|r| !r.is_empty()) {
         let row = |y: i32, x: i32| at + y as u32 * pitch + x as u32 * bytes;
         let len = r.width() as u64 * bytes as u64 * r.height() as u64;
-        drew(cpu, row(r.top, r.left), row(r.bottom - 1, r.right), len, drawn);
+        drew(
+            cpu,
+            row(r.top, r.left),
+            row(r.bottom - 1, r.right),
+            len,
+            drawn,
+        );
     }
 }
 
@@ -880,8 +896,18 @@ pub fn colors(cpu: &Cpu) -> Vec<u32> {
 
 /// Set the colors from `first` on to `colors` (COLORREFs): in the DAC,
 /// through the card's dacAddr and dacData into its lookup table, or in
-/// a ToadForce's `PALETTE`.
+/// a ToadForce's `PALETTE`. Where that changes them, the picture shown
+/// changes with them, whatever bytes the next blit to it writes there
+/// (`Activity::recolored`).
 pub fn set_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
+    let before = self::colors(cpu);
+    put_colors(cpu, first, colors);
+    if self::colors(cpu) != before {
+        cpu.bus.activity.recolored();
+    }
+}
+
+fn put_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
     let colors = &colors[..colors.len().min(256usize.saturating_sub(first))];
     if is_toadforce(cpu) {
         for (i, &c) in colors.iter().enumerate() {
@@ -1019,7 +1045,13 @@ fn rewrote(cpu: &mut Cpu, offset: u32, len: usize) {
     let start = (offset as usize).min(size);
     let end = (start + len).min(size);
     if start < end {
-        drew(cpu, start as u32, end as u32, (end - start) as u64, Drawn::Same);
+        drew(
+            cpu,
+            start as u32,
+            end as u32,
+            (end - start) as u64,
+            Drawn::Same,
+        );
     }
 }
 

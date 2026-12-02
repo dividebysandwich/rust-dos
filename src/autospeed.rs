@@ -663,8 +663,8 @@ pub struct Activity {
     pub presents: u64,
     /// The bursts of the built-in Windows' writes into the picture shown
     /// that changed too little of it to be a present, mostly nothing, and
-    /// in all they wrote are a frame or a copy: the same picture shown
-    /// again (`shown_write`).
+    /// in all they wrote are a frame, a copy or a window: the same
+    /// picture shown again (`shown_write`).
     pub repeats: u64,
     /// The presents that were only a window's pictures: neither a frame
     /// nor a copy.
@@ -708,10 +708,12 @@ pub struct Activity {
     window_span: u64,
     window_min: u64,
     window_slack: u64,
-    /// The windows the program's own bursts redraw, and those the built-in
-    /// Windows' bursts redraw for it.
+    /// The windows the program's own bursts redraw, those the built-in
+    /// Windows' bursts redraw for it in what they changed, and those its
+    /// bursts redraw in all they wrote, changed or not (`repeats`).
     window: Windows,
     shown_window: Windows,
+    shown_again: Windows,
     /// Where the picture shown lies among the offsets writes come with,
     /// from its first byte to past its last (`picture`), and whether that
     /// is known.
@@ -738,6 +740,12 @@ pub struct Activity {
     /// of them that changed the picture.
     shown: Burst,
     shown_changed: Burst,
+    /// Whether the built-in Windows set other colours for the screen
+    /// since the last of its writes (`recolored`), and whether it did
+    /// before or during the burst going on: all of that burst's writes
+    /// then change the picture.
+    recolor: bool,
+    shown_recolored: bool,
 }
 
 /// A burst of writes to video memory: its bytes, the instruction of its
@@ -985,7 +993,14 @@ impl Activity {
     /// its least for frames nobody sees (#2796). A burst that changed
     /// too little to be a present but wrote a frame or a copy in all is
     /// a `repeat`, which `AutoSpeed::update` counts where nothing
-    /// changed.
+    /// changed. So is one that redrew a window in all it wrote, which
+    /// `shown_again` follows apart from `shown_window`: a program in a
+    /// small window of the desktop that blits its still picture there
+    /// keeps its frames as one on the whole screen does.
+    ///
+    /// After other colours were set for the screen (`recolored`), the
+    /// next burst changes the picture whatever bytes it writes: a fade
+    /// or a palette's animation blits the same bytes in new colours.
     pub fn shown_write(&mut self, at: u64, low: u64, high: u64, bytes: u64, changed: bool) {
         let (s, c) = (self.shown, self.shown_changed);
         if at.saturating_sub(s.last) > BURST_GAP {
@@ -994,18 +1009,26 @@ impl Activity {
                 self.presents += 1;
             } else {
                 let redrew = self.shown_window.redrew(c.bytes, c.low, c.high, sizes);
+                let again = s.bytes < self.burst_min
+                    && self.shown_again.redrew(s.bytes, s.low, s.high, sizes);
                 if self.is_copy(c.bytes, c.low, c.high) {
                     self.presents += 1;
                 } else if redrew {
                     self.presents += 1;
                     self.shown_windows += 1;
-                } else if s.bytes >= self.burst_min || self.is_copy(s.bytes, s.low, s.high) {
+                } else if s.bytes >= self.burst_min
+                    || self.is_copy(s.bytes, s.low, s.high)
+                    || again
+                {
                     self.repeats += 1;
                 }
             }
             self.shown = Burst::default();
             self.shown_changed = Burst::default();
+            self.shown_recolored = false;
         }
+        self.shown_recolored |= std::mem::take(&mut self.recolor);
+        let changed = changed || self.shown_recolored;
         let add = |s: &mut Burst| {
             s.bytes += bytes;
             s.low = s.low.min(low);
@@ -1016,6 +1039,13 @@ impl Activity {
         if changed {
             add(&mut self.shown_changed);
         }
+    }
+
+    /// The built-in Windows set other colours for the screen: the bursts
+    /// of its writes into the picture shown change it from the next on
+    /// (`shown_write`).
+    pub fn recolored(&mut self) {
+        self.recolor = true;
     }
 
     /// The display start is `start` at instruction `at`, emulated time
@@ -1193,9 +1223,11 @@ impl Activity {
             (self.window_span, self.window_min, self.window_slack) = window;
             self.window = Windows::default();
             self.shown_window = Windows::default();
+            self.shown_again = Windows::default();
         }
         self.window.retrace();
         self.shown_window.retrace();
+        self.shown_again.retrace();
     }
 
     /// Where the picture shown lies among the offsets `video_write` gets,
@@ -2595,15 +2627,16 @@ impl AutoSpeed {
         // at 22,000. Only for a window's pictures: a game's own frames
         // after its load are left as they were (#1223). Under the built-in
         // Windows, the presents are the frames, and a movie shown in a
-        // small window is most of them (#529).
+        // small window is most of them (#529). The same picture shown
+        // again (`repeats`) is no movie's.
         let shown_windows = now.shown_windows - mark.shown_windows;
         let movie = working.is_some()
             && measured.fps.is_some()
             && flips == 0
-            && if presents == 0 {
+            && if shown == 0 {
                 windows > bursts
             } else {
-                shown_windows > presents - shown_windows
+                shown_windows > shown - shown_windows
             };
         if self.working.is_some() || over || movie {
             self.working = working.or(self.working);
@@ -7519,6 +7552,43 @@ mod tests {
         assert_eq!((a.presents, a.repeats), (5, 16));
     }
 
+    #[test]
+    fn a_still_picture_blitted_to_a_window_is_shown_again() {
+        // A program in a window of 400x300 pixels of the desktop blits
+        // the same picture there: too small for a frame or a copy, and
+        // the window's (found by the first blit) as on main.
+        let mut a = Activity::new();
+        let screen = 1024 * 768;
+        a.set_screen(screen, true);
+        let (low, high) = (100 * 1024 + 300, 399 * 1024 + 700);
+        let mut at = 0;
+        for _ in 0..6 {
+            at += 100_000;
+            a.shown_write(at, low, high, 400 * 300, false);
+        }
+        a.shown_write(at + 100_000, 0, 4, 4, false);
+        assert_eq!((a.presents, a.repeats), (0, 5));
+    }
+
+    #[test]
+    fn the_same_bytes_in_other_colours_are_a_picture() {
+        // A fade blits the same bytes in new colours: the blit after the
+        // colours changed is a picture, the others are repeats.
+        let mut a = Activity::new();
+        let screen = 640 * 480;
+        a.set_screen(screen, true);
+        let mut at = 0;
+        for blit in 0..4 {
+            if blit == 2 {
+                a.recolored();
+            }
+            at += 100_000;
+            a.shown_write(at, 0, screen, screen, false);
+        }
+        a.shown_write(at + 100_000, 0, 4, 4, false);
+        assert_eq!((a.presents, a.repeats), (1, 3));
+    }
+
     /// The frame rate `AutoSpeed` measures for a program that shows
     /// `pictures` pictures a second, each blitted to the screen `blits`
     /// times, of which the first `changed` change it.
@@ -7535,7 +7605,8 @@ mod tests {
             for blit in 0..blits {
                 bus.clock.icount += gap;
                 let at = bus.clock.icount;
-                bus.activity.shown_write(at, 0, screen, screen, blit < changed);
+                bus.activity
+                    .shown_write(at, 0, screen, screen, blit < changed);
             }
         }
         let Step::Raised { fps, .. } = auto.step else {

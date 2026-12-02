@@ -196,31 +196,62 @@ pub(super) fn copy(
     }
     // A copy with a key writes only some pixels, so comparing the two
     // rectangles says nothing of what it changes.
-    let changed = key.is_some() || !same_pixels(cpu, &dst, &source, &pairs);
+    let rows = if key.is_some() {
+        None
+    } else {
+        changed_rows(cpu, &dst, &source, &pairs)
+    };
     let mut words = Vec::new();
     for (d, s) in &pairs {
         encode::blt(&mut words, &dst, d, &source, s, key);
     }
     cpu.bus.toadforce_submit(&words);
     let d = blit.dst;
-    screen::drew_rects(cpu, d.bits, d.pitch, d.bytes_per_pixel(), blit.rects, changed);
+    let bytes = d.bytes_per_pixel();
+    let Some(rows) = rows else {
+        screen::drew_rects(cpu, d.bits, d.pitch, bytes, blit.rects, true);
+        give_back(cpu);
+        return true;
+    };
+    // The rows of each rectangle that change, and those that the copy
+    // writes as they were, as `screen::write` tells them apart for the
+    // rows the processor copies. `pairs` has a pair for each of
+    // `blit.rects`, in their order.
+    let (mut same, mut changed) = (Vec::new(), Vec::new());
+    for (r, rows) in blit.rects.iter().zip(rows) {
+        let mut top = r.top;
+        for run in rows.chunk_by(|a, b| a == b) {
+            let bottom = top + run.len() as i32;
+            let band = Rect::new(r.left, top, r.right, bottom);
+            if run[0] {
+                changed.push(band);
+            } else {
+                same.push(band);
+            }
+            top = bottom;
+        }
+    }
+    screen::drew_rects(cpu, d.bits, d.pitch, bytes, &same, false);
+    screen::drew_rects(cpu, d.bits, d.pitch, bytes, &changed, true);
     give_back(cpu);
     true
 }
 
-/// Whether each pair of rectangles, of `dst` and of `src`, holds the
-/// same pixels in card memory, where `dst` is in the picture shown: a
-/// copy of them changes nothing there, and `cycles=auto` doesn't take
-/// it for a frame (`screen::drew`). False where that can't be told:
-/// the host renderer may have newer pixels of either than card memory.
-/// The commands queued run first, as they would before the copy, so
-/// that card memory has what they draw.
-fn same_pixels(
+/// For each pair of rectangles, of `dst` and of `src`, where `dst` is
+/// in the picture shown: whether each row of `dst`'s holds other pixels
+/// in card memory than `src`'s. A copy of a row that holds the same
+/// changes nothing there, and `cycles=auto` doesn't take it for a
+/// frame (`screen::drew`). None where that can't be told: the host
+/// renderer may have newer pixels of either than card memory. The
+/// commands queued run first, as they would before the copy, so that
+/// card memory has what they draw; where the host has newer pixels
+/// already, they stay queued.
+fn changed_rows(
     cpu: &mut Cpu,
     dst: &format::Surface,
     src: &format::Surface,
     pairs: &[(format::Rect, format::Rect)],
-) -> bool {
+) -> Option<Vec<Vec<bool>>> {
     let shown = screen::shown_bytes(cpu);
     let in_picture = |(start, end): (u32, u32)| {
         shown
@@ -228,26 +259,38 @@ fn same_pixels(
             .is_some_and(|r| start < r.end && r.start < end)
     };
     if pairs.is_empty() || !pairs.iter().all(|(d, _)| in_picture(dst.span(d))) {
-        return false;
+        return None;
+    }
+    let ahead = |bus: &crate::bus::Bus| {
+        pairs.iter().any(|(d, s)| {
+            [dst.span(d), src.span(s)].into_iter().any(|(start, end)| {
+                bus.toadforce_ahead_over(start as usize, end.saturating_sub(start) as usize)
+            })
+        })
+    };
+    // Where the host has newer pixels already, nothing can be told, and
+    // the commands stay queued: the copy's own join them.
+    if ahead(&cpu.bus) {
+        return None;
     }
     cpu.bus.toadforce_flush();
     let bus = &cpu.bus;
-    let ahead = |(start, end): (u32, u32)| {
-        bus.toadforce_ahead_over(start as usize, end.saturating_sub(start) as usize)
-    };
-    pairs.iter().all(|(d, s)| {
-        if ahead(dst.span(d)) || ahead(src.span(s)) {
-            return false;
-        }
+    if ahead(bus) {
+        return None;
+    }
+    let vram = &bus.vbe.vram;
+    let rows = pairs.iter().map(|(d, s)| {
         let row = d.width as usize * dst.format.bytes() as usize;
-        (0..d.height).all(|y| {
+        let differs = |y: u32| {
             let (a, b) = (dst.at(d.left, d.top + y), src.at(s.left, s.top + y));
-            match (bus.vbe.vram.get(a..a + row), bus.vbe.vram.get(b..b + row)) {
-                (Some(a), Some(b)) => a == b,
-                _ => false,
+            match (vram.get(a..a + row), vram.get(b..b + row)) {
+                (Some(a), Some(b)) => a != b,
+                _ => true,
             }
-        })
-    })
+        };
+        (0..d.height).map(differs).collect()
+    });
+    Some(rows.collect())
 }
 
 /// A window's back buffer `back` put on the screen: its rectangle
