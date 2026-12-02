@@ -2351,10 +2351,11 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // the one hidden, as a tab control's pages are, keeps what
                 // it drew. Only the parent erases: the siblings wait for
                 // their BeginPaint. A move, a resize or a frame change
-                // erases nothing here: Windows sends no WM_NCPAINT or
-                // WM_ERASEBKGND within SetWindowPos then (msg.c's
-                // SetScrollRange sequence, updown.c's buddy resized), and
-                // Windows 98 keeps a pending frame through a resize.
+                // that moves the client area erases nothing here: Windows
+                // sends no WM_NCPAINT or WM_ERASEBKGND within SetWindowPos
+                // then (msg.c's SetScrollRange sequence, updown.c's buddy
+                // resized), and Windows 98 keeps a pending frame through a
+                // resize. A frame change in place is step 7's.
                 let flags = cpu.bus.guest_read_32(winpos + 24);
                 t.step = 7;
                 let parent = user(cpu).parent(hwnd);
@@ -2385,6 +2386,22 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 if flags & SWP_SHOWWINDOW != 0
                     && flags & SWP_DEFERERASE == 0
                     && !child
+                    && user(cpu).is_visible(hwnd)
+                {
+                    let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
+                    return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
+                }
+                // A frame change that left the client area where it was
+                // paints the frame now (WM_NCPAINT within the call, as in
+                // msg.c's WmSWP_FrameChanged_* sequences) and leaves the
+                // window nothing to paint. DrawMenuBar is such a change:
+                // Galapagos calls it in every WM_PAINT, and a frame left
+                // for later gave it another WM_PAINT each time, so its
+                // queue was never empty and its dialogs never showed
+                // (#2682).
+                let in_place = SWP_FRAMECHANGED | SWP_NOCLIENTSIZE | SWP_NOCLIENTMOVE;
+                if flags & in_place == in_place
+                    && flags & (SWP_DEFERERASE | SWP_SHOWWINDOW) == 0
                     && user(cpu).is_visible(hwnd)
                 {
                     let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
