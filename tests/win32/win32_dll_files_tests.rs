@@ -1190,3 +1190,113 @@ fn regsvr32_has_a_version_resource() {
     let code = run("regsvr32_version", None, &[], reads_regsvr32_version());
     assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
+
+/// X.DLL, whose Which returns `which`. Both copies prefer one base, and
+/// have a base relocation, so the second can be moved, as Windows 95
+/// moves it.
+fn which_dll(which: u32) -> Vec<u8> {
+    const DLL_BASE: u32 = 0x1000_0000;
+    let mut b = Builder::dll(DLL_BASE, "X.DLL");
+    let rva = b.next_rva();
+    // DllMain returns TRUE. Which, after it, reads `which` at +16 by its
+    // address (mov eax, [moffs32]), which the relocation at +9 moves: a
+    // copy moved without it would read the other copy's.
+    let mut code = vec![0xB8, 1, 0, 0, 0, 0xC2, 12, 0, 0xA1];
+    code.extend_from_slice(&(DLL_BASE + rva + 16).to_le_bytes());
+    code.extend_from_slice(&[0xC3, 0xCC, 0xCC]);
+    code.extend_from_slice(&which.to_le_bytes());
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), rva);
+    b.reloc(rva + 9);
+    b.export(Some("Which"), 1, rva + 8);
+    b.entry(rva);
+    b.build()
+}
+
+/// Loads C:\ONE\X.DLL, then C:\TWO\X.DLL by its path, and asks for X.DLL
+/// by its name and both by their paths: a bit for each answer that
+/// matches Windows 95's.
+fn loads_two_x_dlls() -> Vec<u8> {
+    let names: &[&'static str] = &[
+        "LoadLibraryA",
+        "LoadLibraryExA",
+        "GetModuleHandleA",
+        "GetProcAddress",
+    ];
+    const ONE: usize = 0x100;
+    const TWO: usize = 0x120;
+    const BARE: usize = 0x140;
+    const WHICH: usize = 0x150;
+    const FIRST: u32 = 0x180;
+    const SECOND: u32 = 0x184;
+    let mut data = vec![0u8; 0x200];
+    put(&mut data, ONE, b"C:\\ONE\\X.DLL\0");
+    put(&mut data, TWO, b"C:\\TWO\\X.DLL\0");
+    put(&mut data, BARE, b"X.DLL\0");
+    put(&mut data, WHICH, b"Which\0");
+    program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let at = |offset: usize| l.at(offset as u32);
+        // Which of the module in EAX, or 0 for none.
+        let which = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            let mut none = a.create_label();
+            let mut done = a.create_label();
+            a.test(eax, eax)?;
+            a.je(none)?;
+            a.push(at(WHICH) as i32)?;
+            a.push(eax)?;
+            a.call(l.import("GetProcAddress"))?;
+            a.test(eax, eax)?;
+            a.je(none)?;
+            a.call(eax)?;
+            a.jmp(done)?;
+            a.set_label(&mut none)?;
+            a.xor(eax, eax)?;
+            a.set_label(&mut done)?;
+            Ok(())
+        };
+        a.xor(ebx, ebx)?;
+        call(a, l.import("LoadLibraryA"), &[at(ONE)])?;
+        a.mov(dword_ptr(l.at(FIRST) as u64), eax)?;
+        which(a)?;
+        a.cmp(eax, 1)?;
+        check(a, false, 0)?;
+        // The second file, a module of its own.
+        call(a, l.import("LoadLibraryExA"), &[at(TWO), 0, 0])?;
+        a.mov(dword_ptr(l.at(SECOND) as u64), eax)?;
+        a.cmp(eax, dword_ptr(l.at(FIRST) as u64))?;
+        check(a, true, 1)?;
+        a.mov(eax, dword_ptr(l.at(SECOND) as u64))?;
+        which(a)?;
+        a.cmp(eax, 2)?;
+        check(a, false, 2)?;
+        // The bare name: the module loaded last.
+        call(a, l.import("LoadLibraryA"), &[at(BARE)])?;
+        a.cmp(eax, dword_ptr(l.at(SECOND) as u64))?;
+        check(a, false, 3)?;
+        call(a, l.import("GetModuleHandleA"), &[at(BARE)])?;
+        a.cmp(eax, dword_ptr(l.at(SECOND) as u64))?;
+        check(a, false, 4)?;
+        // A path: the module loaded from that file.
+        call(a, l.import("GetModuleHandleA"), &[at(ONE)])?;
+        a.cmp(eax, dword_ptr(l.at(FIRST) as u64))?;
+        check(a, false, 5)?;
+        call(a, l.import("GetModuleHandleA"), &[at(TWO)])?;
+        a.cmp(eax, dword_ptr(l.at(SECOND) as u64))?;
+        check(a, false, 6)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// Windows 95 loads a DLL by its path as a module of its own while
+/// another file of the same name is loaded, and a bare name then finds
+/// the one loaded last (#2681; a probe on Windows 95 gives these
+/// answers). InstallShield 7 loads its engine's ISRT.DLL, then the one
+/// that came with the setup's script, and calls the second's functions.
+#[test]
+fn a_dll_loaded_by_its_path_is_its_own_module_beside_one_of_the_same_name() {
+    let (one, two) = (which_dll(1), which_dll(2));
+    let files: &[(&str, &[u8])] = &[("ONE/X.DLL", &one), ("TWO/X.DLL", &two)];
+    let code = run("two_x_dlls", None, files, loads_two_x_dlls());
+    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
+}
