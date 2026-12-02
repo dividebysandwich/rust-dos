@@ -194,13 +194,60 @@ pub(super) fn copy(
         give_back(cpu);
         return false;
     }
+    // A copy with a key writes only some pixels, so comparing the two
+    // rectangles says nothing of what it changes.
+    let changed = key.is_some() || !same_pixels(cpu, &dst, &source, &pairs);
     let mut words = Vec::new();
     for (d, s) in &pairs {
         encode::blt(&mut words, &dst, d, &source, s, key);
     }
-    submit(cpu, blit, &words);
+    cpu.bus.toadforce_submit(&words);
+    let d = blit.dst;
+    screen::drew_rects(cpu, d.bits, d.pitch, d.bytes_per_pixel(), blit.rects, changed);
     give_back(cpu);
     true
+}
+
+/// Whether each pair of rectangles, of `dst` and of `src`, holds the
+/// same pixels in card memory, where `dst` is in the picture shown: a
+/// copy of them changes nothing there, and `cycles=auto` doesn't take
+/// it for a frame (`screen::drew`). False where that can't be told:
+/// the host renderer may have newer pixels of either than card memory.
+/// The commands queued run first, as they would before the copy, so
+/// that card memory has what they draw.
+fn same_pixels(
+    cpu: &mut Cpu,
+    dst: &format::Surface,
+    src: &format::Surface,
+    pairs: &[(format::Rect, format::Rect)],
+) -> bool {
+    let shown = screen::shown_bytes(cpu);
+    let in_picture = |(start, end): (u32, u32)| {
+        shown
+            .as_ref()
+            .is_some_and(|r| start < r.end && r.start < end)
+    };
+    if pairs.is_empty() || !pairs.iter().all(|(d, _)| in_picture(dst.span(d))) {
+        return false;
+    }
+    cpu.bus.toadforce_flush();
+    let bus = &cpu.bus;
+    let ahead = |(start, end): (u32, u32)| {
+        bus.toadforce_ahead_over(start as usize, end.saturating_sub(start) as usize)
+    };
+    pairs.iter().all(|(d, s)| {
+        if ahead(dst.span(d)) || ahead(src.span(s)) {
+            return false;
+        }
+        let row = d.width as usize * dst.format.bytes() as usize;
+        (0..d.height).all(|y| {
+            let (a, b) = (dst.at(d.left, d.top + y), src.at(s.left, s.top + y));
+            match (bus.vbe.vram.get(a..a + row), bus.vbe.vram.get(b..b + row)) {
+                (Some(a), Some(b)) => a == b,
+                _ => false,
+            }
+        })
+    })
 }
 
 /// A window's back buffer `back` put on the screen: its rectangle
@@ -292,5 +339,5 @@ fn stage(cpu: &mut Cpu, src: &Surface, from: &Rect, format: Format) -> Option<fo
 fn submit(cpu: &mut Cpu, blit: &Blit, words: &[u32]) {
     cpu.bus.toadforce_submit(words);
     let d = blit.dst;
-    screen::drew_rects(cpu, d.bits, d.pitch, d.bytes_per_pixel(), blit.rects);
+    screen::drew_rects(cpu, d.bits, d.pitch, d.bytes_per_pixel(), blit.rects, true);
 }

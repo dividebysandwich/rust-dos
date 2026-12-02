@@ -354,6 +354,13 @@ impl ToadForce {
         self.gpu.ahead()
     }
 
+    /// Whether the host renderer may have pixels card memory hasn't
+    /// among the `len` bytes at `offset` (`gpu::Gpu::ahead_over`).
+    #[inline]
+    pub fn ahead_over(&self, offset: u32, len: u32) -> bool {
+        self.gpu.ahead_over(offset, len)
+    }
+
     /// What translated code needs to write card memory by itself as
     /// `writing` and `wrote` see the writes (`Bus::lfb_direct`): where
     /// the host's copies count the writes to each page
