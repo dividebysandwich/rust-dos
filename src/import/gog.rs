@@ -391,20 +391,23 @@ fn import_confs(
 }
 
 /// Whether an `[autoexec]` line does more than set the scene: a line
-/// other than a drive change, CD, CLS, ECHO or REM.
+/// other than a drive change, CD, CLS, ECHO, REM, SET, PATH or PROMPT.
 fn runs_something(line: &str) -> bool {
     let command = line.trim_start_matches('@').trim();
     let first = command.split_whitespace().next().unwrap_or("");
     let drive = first.len() == 2 && first.ends_with(':');
-    // `CD..`, `ECHO.` and `CD\GAME` are CD and ECHO.
+    // `CD..`, `ECHO.`, `CD\GAME` and `PATH=C:\` are CD, ECHO and PATH.
     let verb = first
-        .split(['.', '\\'])
+        .split(['.', '\\', '='])
         .next()
         .unwrap_or("")
         .to_ascii_lowercase();
     !(command.is_empty()
         || drive
-        || matches!(verb.as_str(), "cd" | "chdir" | "cls" | "echo" | "rem"))
+        || matches!(
+            verb.as_str(),
+            "cd" | "chdir" | "cls" | "echo" | "rem" | "set" | "path" | "prompt"
+        ))
 }
 
 /// A configuration that starts no program, as one written for a DOSBox
@@ -827,6 +830,9 @@ mod tests {
             "@echo off",
             "ECHO.",
             "rem x",
+            "SET BLASTER=A220 I7 D1 T6",
+            "path=c:\\;z:\\",
+            "PROMPT $p$g",
             "",
         ] {
             assert!(!runs_something(line), "{}", line);
@@ -837,6 +843,7 @@ mod tests {
             "C:\\GAME\\GO.EXE",
             "call go.bat",
             "cdplayer",
+            "SETUP.EXE",
         ] {
             assert!(runs_something(line), "{}", line);
         }
