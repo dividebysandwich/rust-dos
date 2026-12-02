@@ -696,7 +696,8 @@ pub fn registry_path(path: &Path) -> PathBuf {
 /// read is a warning in `warnings`, so the keys aren't left out unsaid.
 pub fn registry_beside(path: &Path, warnings: &mut Vec<String>) -> Option<String> {
     let file = registry_path(path);
-    match fs::read(&file) {
+    // Through a frontend's file system too, where the core's content is.
+    match crate::hostfs::read(&file) {
         Ok(bytes) => Some(crate::dosstr::from_bytes(&bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => {

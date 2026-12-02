@@ -117,22 +117,26 @@ impl Machine {
         }
         self.cpu.bus.config_dir = fs::absolute(dir).ok();
         // A .conf loaded as content, or a folder's rust-dos.conf, has its
-        // keys in the .reg beside it with its own name, where `prepare`
-        // looked for one named after the profile's id.
-        let beside = match prepared.registry {
-            Some(_) => None,
-            None => {
+        // keys in the .reg beside it with its own name, which comes before
+        // the one named after the profile's id that `prepare` read.
+        let own = match &self.profile {
+            Some(profile) if profile.id == id => {
+                let file = config::registry_path(&profile.file);
                 let mut warnings = Vec::new();
-                let registry = config::registry_beside(&self.profile_file(id), &mut warnings);
+                let text = config::registry_beside(&profile.file, &mut warnings);
                 for warning in warnings {
                     self.warn(&warning);
                 }
-                registry
+                text.map(|text| (file, text))
             }
+            _ => None,
         };
-        let registry = prepared.registry.as_deref().or(beside.as_deref());
+        let (label, registry) = match &own {
+            Some((file, text)) => (file.display().to_string(), Some(text.as_str())),
+            None => (format!("{}.conf", id), prepared.registry.as_deref()),
+        };
         for warning in games::start(&mut self.cpu, &prepared.install, registry) {
-            self.warn(&format!("{}.conf: {}", id, warning));
+            self.warn(&format!("{}: {}", label, warning));
         }
         self.cpu.queue_batch_lines(&prepared.autoexec);
         self.cpu.bus.log_string(&format!("[CONFIG] Launching the game {} ({}.conf)", prepared.name, id));
