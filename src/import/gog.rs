@@ -866,12 +866,30 @@ mod tests {
             imported.autoexec,
             ["@echo off", "c:", "cls", "tommanor.exe"]
         );
-        assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
-        // In the collection, the whole path is found.
+        // The log says that the path the line gives isn't where the game
+        // is: the whole paths tried, the folder used and the end that
+        // found it.
+        let [warning] = imported.warnings.as_slice() else {
+            panic!("{:?}", imported.warnings)
+        };
+        let written = dir.join("Collection").join("Tommy's Manor (1989)").join("MS-DOS");
+        assert!(warning.starts_with("[autoexec] mount c "), "{}", warning);
+        assert!(warning.contains(&written.display().to_string()), "{}", warning);
+        assert!(
+            warning.contains(&format!(
+                "; {} is used, found by the path's end Tommy's Manor (1989)\\MS-DOS",
+                dir.display()
+            )),
+            "{}",
+            warning
+        );
+        // In the collection, the whole path is found, and nothing is said.
         let root = dir.parent().unwrap().parent().unwrap();
         let kept = root.join("Collection/Tommy's Manor (1989)/MS-DOS");
         fs::create_dir_all(&kept).unwrap();
-        assert_eq!(import(&dir, None).unwrap().drives[0].path, kept);
+        let imported = import(&dir, None).unwrap();
+        assert_eq!(imported.drives[0].path, kept);
+        assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
     }
 
     #[test]
