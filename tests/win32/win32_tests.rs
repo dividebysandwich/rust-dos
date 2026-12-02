@@ -2629,6 +2629,135 @@ fn a_loop_that_polls_directinput_while_it_waits_is_skipped() {
     assert!(stats.skipped > 100_000, "{stats:?}");
 }
 
+/// A loop that waits for the time by GetTickCount, reading the state of
+/// the keyboard and of the mouse with DirectInput's GetDeviceState in
+/// each pass, as Galapagos waits for each frame of its intro film
+/// (#2684). With no key down and the mouse still, each read writes the
+/// same state and leaves the devices as it found them, so the passes are
+/// skipped to the time, coming out the same as when they all run.
+#[test]
+fn a_loop_that_reads_directinput_device_states_while_it_waits_is_skipped() {
+    // IDirectInputA's CreateDevice, IDirectInputDeviceA's methods.
+    const CREATE_DEVICE: u32 = 3;
+    const ACQUIRE: u32 = 7;
+    const GET_DEVICE_STATE: u32 = 9;
+    const SET_DATA_FORMAT: u32 = 11;
+    const SET_COOPERATIVE_LEVEL: u32 = 13;
+    const DISCL_NONEXCLUSIVE_BACKGROUND: i32 = 2 | 8;
+    let k32: &[&str] = &["GetModuleHandleA", "GetTickCount", "ExitProcess"];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", k32),
+        ("DINPUT.DLL", &["DirectInputCreateA"]),
+    ];
+    // The interfaces at 0 (DirectInput), 4 (the keyboard) and 8 (the
+    // mouse), the start at 0xC, GUID_SysKeyboard at 0x10 and
+    // GUID_SysMouse at 0x20, the keyboard's data format at 0x40 with its
+    // keys at 0x400, the mouse's at 0x60 with its objects at 0x80, the
+    // keyboard's state read at 0x100 and the mouse's at 0x200.
+    let mut data = vec![0u8; 0x1400];
+    let mut put = |at: usize, words: &[u32]| {
+        for (i, w) in words.iter().enumerate() {
+            data[at + 4 * i..at + 4 * i + 4].copy_from_slice(&w.to_le_bytes());
+        }
+    };
+    put(0x10, &[0x6F1D_2B61, 0x11CF_D5A0, 0x4544_C7BF, 0x0000_5453]);
+    put(0x20, &[0x6F1D_2B60, 0x11CF_D5A0, 0x4544_C7BF, 0x0000_5453]);
+    put(0x40, &[24, 16, 0, 256, 256, 0]);
+    for key in 0..256 {
+        // DIDFT_OPTIONAL | DIDFT_BUTTON, a key a byte, as c_dfDIKeyboard.
+        put(
+            0x400 + 16 * key as usize,
+            &[0, key, 0x8000_000C | key << 8, 0],
+        );
+    }
+    // DIDF_RELAXIS, as c_dfDIMouse: the X, Y and (optional) Z axes, and
+    // four buttons, the last two optional, any instance of each.
+    put(0x60, &[24, 16, 2, 16, 7, 0]);
+    let mouse: [(u32, u32); 7] = [
+        (0, 0x00FF_FF03),
+        (4, 0x00FF_FF03),
+        (8, 0x80FF_FF03),
+        (12, 0x00FF_FF0C),
+        (13, 0x00FF_FF0C),
+        (14, 0x80FF_FF0C),
+        (15, 0x80FF_FF0C),
+    ];
+    for (i, (ofs, kind)) in mouse.iter().enumerate() {
+        put(0x80 + 16 * i, &[0, *ofs, *kind, 0]);
+    }
+    let image = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
+        let mut fail = a.create_label();
+        let mut spin = a.create_label();
+        let method = |a: &mut CodeAssembler, object: u32, index: u32, args: &[i32]| {
+            push_args(a, args)?;
+            a.mov(eax, dword_ptr(l.at(object)))?;
+            a.push(eax)?;
+            a.mov(ecx, dword_ptr(eax))?;
+            a.call(dword_ptr(ecx + 4 * index))
+        };
+        let at = |offset: u32| l.at(offset) as i32;
+        a.mov(dword_ptr(l.at(0x54)), at(0x400))?;
+        a.mov(dword_ptr(l.at(0x74)), at(0x80))?;
+        a.push(0)?;
+        a.call(f("GetModuleHandleA"))?;
+        push_args(a, &[0, 0x500, at(0), 0])?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(l.import(k32.len()))?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        for (object, guid, format) in [(4, 0x10, 0x40), (8, 0x20, 0x60)] {
+            method(a, 0, CREATE_DEVICE, &[at(guid), at(object), 0])?;
+            a.inc(ebx)?;
+            a.test(eax, eax)?;
+            a.jnz(fail)?;
+            let setup: [(u32, Vec<i32>); 3] = [
+                (SET_DATA_FORMAT, vec![at(format)]),
+                (
+                    SET_COOPERATIVE_LEVEL,
+                    vec![0, DISCL_NONEXCLUSIVE_BACKGROUND],
+                ),
+                (ACQUIRE, vec![]),
+            ];
+            for (index, args) in &setup {
+                method(a, object, *index, args)?;
+                a.inc(ebx)?;
+                a.test(eax, eax)?;
+                a.jnz(fail)?;
+            }
+        }
+        a.call(f("GetTickCount"))?;
+        a.mov(dword_ptr(l.at(0xC)), eax)?;
+        // The loop: the keyboard's state and the mouse's, with no key
+        // down and no motion, for 30 ms.
+        a.set_label(&mut spin)?;
+        a.mov(ebx, 20)?;
+        method(a, 4, GET_DEVICE_STATE, &[256, at(0x100)])?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        a.inc(ebx)?;
+        method(a, 8, GET_DEVICE_STATE, &[16, at(0x200)])?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        a.inc(ebx)?;
+        a.cmp(dword_ptr(l.at(0x200)), 0)?;
+        a.jne(fail)?;
+        a.call(f("GetTickCount"))?;
+        a.sub(eax, dword_ptr(l.at(0xC)))?;
+        a.cmp(eax, 30)?;
+        a.jb(spin)?;
+        a.mov(ebx, 0x2A)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let stats = idle_lockstep("read_directinput_states", image);
+    assert!(stats.proofs > 0, "{stats:?}");
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
 /// The number of proofs that failed for `why`.
 fn failed_by(stats: &rust_dos::idle::IdleStats, why: &str) -> u64 {
     stats
