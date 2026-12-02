@@ -14592,10 +14592,11 @@ fn a_shrunk_child_has_nothing_left_after_validating() {
     }
 }
 
-/// A frame change that leaves the client area where it was repaints the
-/// frame and not the client area: the window gets WM_NCPAINT during
-/// SetWindowPos and no WM_PAINT after it, as msg.c's
-/// WmSWP_FrameChanged_clip and _noclip sequences have on Windows.
+/// A top-level window's frame change that leaves the client area where it
+/// was repaints the frame and not the client area: the window gets
+/// WM_NCPAINT during SetWindowPos and no WM_PAINT after it. On Windows no
+/// WM_PAINT follows (msg.c's WmDrawMenuBarSeq and WmSWP_FrameChanged_clip,
+/// where WM_NCPAINT within the call is allowed and not required).
 /// DrawMenuBar is that SetWindowPos, and Galapagos calls it in every
 /// WM_PAINT: when the frame change invalidated the client area too, the
 /// window asked for WM_PAINT again forever, and the queue was never empty
