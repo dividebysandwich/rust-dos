@@ -878,6 +878,12 @@ static APIS: &[Api] = &[
     stdcall("DeleteAtom", 213, 1, atom::delete_atom),
     stdcall("GetAtomNameA", 313, 3, atom::get_atom_name),
     stdcall("GetLargestConsoleWindowSize", 384, 1, console::get_largest_console_window_size),
+    // Windows 9x's stubs: they fail with ERROR_CALL_NOT_IMPLEMENTED and
+    // leave the flags as they were, for any handle, as a probe showed on
+    // Windows 95. Devastation's copy protection asks the first as it
+    // unloads.
+    stdcall("GetHandleInformation", 381, 2, not_implemented),
+    stdcall("SetHandleInformation", 723, 3, not_implemented),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

@@ -528,6 +528,8 @@ FindAtomA
 DeleteAtom
 GetAtomNameA
 GetLargestConsoleWindowSize
+GetHandleInformation
+SetHandleInformation
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -591,6 +593,11 @@ ChangeServiceConfigA
 QueryServiceConfigA
 LockServiceDatabase
 UnlockServiceDatabase
+IsValidSecurityDescriptor
+IsValidSid
+IsValidAcl
+GetSecurityDescriptorLength
+GetLengthSid
 
 DLL MSVCRT.DLL
 __getmainargs
