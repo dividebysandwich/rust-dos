@@ -367,10 +367,10 @@ which image each protection needs and how to make it.
 
 ### What isn't there
 
-- **DirectMusic's composition.** Segments, MIDI files, DLS instruments
-  and bands play. Styles' patterns, chord and command tracks and the
-  composer need the composition engine, which isn't there: they load and
-  play nothing.
+- **DirectMusic's composer.** Segments, MIDI files, DLS instruments,
+  bands, styles and their motifs play. The composer makes no segments,
+  and a note's random ranges of time, duration and velocity play at
+  their middle.
 - **DirectInput's action maps** and device images (#378).
 - **GLU's quadrics, NURBS and tessellator.** GLU32.DLL scales images,
   builds mipmaps, sets up matrices and gives its texts. gluSphere,

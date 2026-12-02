@@ -5,6 +5,7 @@
 
 use super::guids::*;
 use super::riff::{self, Chunk, f64_at, i32_at, items, u16_at, u32_at};
+use super::style;
 use super::{DMUS_OBJ_CATEGORY, DMUS_OBJ_NAME, DMUS_OBJ_OBJECT, DMUS_OBJ_VERSION, Desc};
 
 /// Ticks of a quarter note in music time (DMUS_PPQ).
@@ -47,6 +48,27 @@ pub enum Ev {
     Band {
         inst: Vec<Inst>,
     },
+    /// A chord track's chord from here, its subchords by level.
+    Chord {
+        subs: Vec<style::SubChord>,
+    },
+    /// A command track's command (DMUS_COMMANDT_) and groove level.
+    Command {
+        command: u8,
+        groove: u8,
+    },
+    /// A style track's style from here: the reference to it, and the
+    /// style object once it is found (0 before), which the track holds.
+    StyleRef {
+        desc: Desc,
+        style: u32,
+    },
+    /// A motif track's motif: the style, which the track holds, and the
+    /// index of the motif's pattern in it.
+    Motif {
+        style: u32,
+        pattern: u32,
+    },
 }
 
 impl Default for Ev {
@@ -59,7 +81,13 @@ impl Ev {
     /// Its place among events at one time: settings before notes.
     pub fn order(&self) -> u8 {
         match self {
-            Ev::Tempo { .. } | Ev::TimeSig { .. } | Ev::Band { .. } => 0,
+            Ev::Tempo { .. }
+            | Ev::TimeSig { .. }
+            | Ev::Band { .. }
+            | Ev::Chord { .. }
+            | Ev::Command { .. }
+            | Ev::StyleRef { .. }
+            | Ev::Motif { .. } => 0,
             Ev::Midi { .. } | Ev::Note { .. } => 1,
         }
     }
@@ -130,11 +158,14 @@ pub enum Content {
     /// The instruments (patch, name) of a DLS collection.
     Collection(Vec<(u32, String)>),
     Band(Vec<Inst>),
-    /// A style's tempo, time signature, and bands with their names.
+    /// A style's tempo, time signature, bands with their names, parts
+    /// and patterns.
     Style {
         tempo: f64,
         sig: (u8, u8, u16),
         bands: Vec<(Desc, Vec<Inst>)>,
+        parts: Vec<style::Part>,
+        patterns: Vec<style::Pattern>,
     },
     ChordMap(u32),
 }
@@ -323,6 +354,9 @@ fn track(dmtk: &Chunk) -> Option<TrackData> {
             .collect(),
         Some(b) if class == CLSID_SYSEX_TRACK.0 => sysex_track(b.data),
         Some(b) if class == CLSID_BAND_TRACK.0 => band_track(&b),
+        Some(b) if class == CLSID_CHORD_TRACK.0 => style::chord_track(&b),
+        Some(b) if class == CLSID_COMMAND_TRACK.0 => style::command_track(b.data),
+        Some(b) if class == CLSID_STYLE_TRACK.0 => style::style_track(&b),
         _ => Vec::new(),
     };
     Some(TrackData {
@@ -570,7 +604,14 @@ fn style(riff: &Chunk) -> Content {
         .filter(|c| c.is_list() && c.form == *b"DMBD")
         .map(|c| (description(&c), band(&c)))
         .collect();
-    Content::Style { tempo, sig, bands }
+    let (parts, patterns) = style::style_parts(riff);
+    Content::Style {
+        tempo,
+        sig,
+        bands,
+        parts,
+        patterns,
+    }
 }
 
 /// A Standard MIDI File as DirectMusic's loader makes a segment of it:
@@ -891,6 +932,10 @@ crate::win32::state_variants!(Ev {
     Tempo { tempo },
     TimeSig { beats, beat, grids },
     Band { inst },
+    Chord { subs },
+    Command { command, groove },
+    StyleRef { desc, style },
+    Motif { style, pattern },
 });
 
 #[cfg(test)]

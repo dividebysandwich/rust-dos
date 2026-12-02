@@ -31,7 +31,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 133;
+const WIN32_VERSION: u16 = 135;
 /// The W32 versions this rust-dos loads: its own, and those an older one
 /// saved. 71's keeps only the names of the font files a program added
 /// (`gdi32::fnt::AddedFile`), 71's and 72's not the desktop's own size
@@ -116,10 +116,12 @@ const WIN32_VERSION: u16 = 133;
 /// (`user32::controls::edit::BACK_SAVED`), 71's to 130's no entries of
 /// raw DDE messages' lParams (`user32::ddelparam::LPARAMS_SAVED`), 71's
 /// to 131's no heap ranges of one block each, which DirectDraw's
-/// surfaces have (`heap::ALONE_SAVED`), and 71's to 132's no local atoms
+/// surfaces have (`heap::ALONE_SAVED`), 71's to 132's no local atoms
 /// (`kernel32::atom::LOCAL_SAVED`) and no OLE 1 servers
-/// (`olesvr32::SAVED`).
-const WIN32_LOADS: [u16; 60] = [
+/// (`olesvr32::SAVED`), and 71's to 133's no DirectMusic styles' parts
+/// and patterns and no segments' chord, command, style and motif tracks
+/// (`dmusic::style::STYLES_SAVED`).
+const WIN32_LOADS: [u16; 61] = [
     71,
     72,
     73,
@@ -179,6 +181,7 @@ const WIN32_LOADS: [u16; 60] = [
     130,
     131,
     132,
+    133,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1375,6 +1378,7 @@ mod tests {
         (131, 0x60FB_043A_1EF2_BECC), // raw DDE messages' lParams
         (132, 0x2E4F_7140_95CA_9B57), // heap ranges of one block each
         (133, 0x2A0F_E4F3_7203_C27E), // each process's local atoms and OLE 1 servers
+        (135, 0xE499_F261_A865_838A), // DirectMusic styles, chords, commands and motifs
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

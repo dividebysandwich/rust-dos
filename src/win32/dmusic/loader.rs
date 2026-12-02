@@ -14,9 +14,10 @@ use super::{
     DESC_MEM_DATA, DESC_MEM_LENGTH, DESC_SIZE, DESC_STREAM, DMUS_OBJ_CLASS, DMUS_OBJ_FILENAME,
     DMUS_OBJ_FULLPATH, DMUS_OBJ_LOADED, DMUS_OBJ_MEMORY, DMUS_OBJ_NAME, DMUS_OBJ_OBJECT,
     DMUS_OBJ_STREAM, Desc, E_INVALIDARG, E_POINTER, Kind, LOADER, S_FALSE, S_OK, add, dmus_e,
-    drop_ref, give, give_new, hold, object_of, read_u64, read_wide, state, this_of,
+    drop_ref, give_new, hold, object_of, read_u64, read_wide, state, this_of,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com::{self, Guid};
 
 pub const DMUS_E_UNSUPPORTED_STREAM: u32 = dmus_e(0x150);
@@ -127,7 +128,13 @@ pub(super) fn make(cpu: &mut Cpu, c: Content) -> u32 {
         Content::Segment(data) => super::segment::new_segment(cpu, data),
         Content::Collection(list) => super::core::new_collection(cpu, list),
         Content::Band(inst) => super::content::new_band(cpu, inst),
-        Content::Style { tempo, sig, bands } => {
+        Content::Style {
+            tempo,
+            sig,
+            bands,
+            parts,
+            patterns,
+        } => {
             let mut list = Vec::new();
             for (desc, inst) in bands {
                 let band = super::content::new_band(cpu, inst);
@@ -143,6 +150,8 @@ pub(super) fn make(cpu: &mut Cpu, c: Content) -> u32 {
                         tempo,
                         sig,
                         bands: list,
+                        parts: Since(parts),
+                        patterns: Since(patterns),
                     },
                 },
             )
@@ -169,12 +178,27 @@ pub fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     }
     let iid = Guid::read(cpu, iid)?;
-    let mut d = Desc::read(cpu, at);
+    let d = Desc::read(cpu, at);
     if d.valid & DMUS_OBJ_CLASS == 0 {
         return Some(DMUS_E_LOADER_NOCLASSID);
     }
+    Some(match find(cpu, id, d, at) {
+        Ok(obj) => give_new(cpu, obj, &iid, out),
+        Err(e) => e,
+    })
+}
+
+/// The object the loader `id` has or reads for the description `d`, at
+/// `at` in the program's memory where it reads streams and memory (0 for
+/// neither), with a reference for the caller: its id, or the error.
+fn find(cpu: &mut Cpu, id: u32, mut d: Desc, at: u32) -> Result<u32, u32> {
     // What SetObject said of the object adds to what the program gives.
-    let known = loader(cpu, id)?.known.iter().find(|k| same(k, &d)).cloned();
+    let known = loader(cpu, id)
+        .ok_or(E_INVALIDARG)?
+        .known
+        .iter()
+        .find(|k| same(k, &d))
+        .cloned();
     if let Some(k) = known {
         let mut merged = k;
         merged.merge(&d);
@@ -198,7 +222,8 @@ pub fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .to_ascii_uppercase()
     });
     // The cache, by GUID, file or name.
-    let cached = loader(cpu, id)?
+    let cached = loader(cpu, id)
+        .ok_or(E_INVALIDARG)?
         .cache
         .iter()
         .find(|c| {
@@ -212,7 +237,8 @@ pub fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         })
         .map(|c| c.id);
     if let Some(obj) = cached {
-        return Some(give(cpu, obj, &iid, out));
+        hold(cpu, obj);
+        return Ok(obj);
     }
     let (fdesc, content) =
         if d.valid & DMUS_OBJ_OBJECT != 0 && d.object == GUID_DEFAULT_GM_COLLECTION.0 {
@@ -221,42 +247,50 @@ pub fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let data = if let Some(p) = &path {
                 match read_file(cpu, p) {
                     Some(data) => data,
-                    None => return Some(DMUS_E_LOADER_FAILEDOPEN),
+                    None => return Err(DMUS_E_LOADER_FAILEDOPEN),
                 }
             } else if d.valid & DMUS_OBJ_STREAM != 0 {
-                let stream = cpu.bus.guest_read_32(at + DESC_STREAM);
+                let stream = if at == 0 {
+                    0
+                } else {
+                    cpu.bus.guest_read_32(at + DESC_STREAM)
+                };
                 if stream == 0 {
-                    return Some(E_POINTER);
+                    return Err(E_POINTER);
                 }
                 match super::stream_data(cpu, stream) {
                     Some(data) => data,
                     // A program's own stream, which only Load and
                     // ParseDescriptor read through its Read.
-                    None => return Some(super::E_NOTIMPL),
+                    None => return Err(super::E_NOTIMPL),
                 }
             } else if d.valid & DMUS_OBJ_MEMORY != 0 {
+                if at == 0 {
+                    return Err(E_POINTER);
+                }
                 let len = read_u64(cpu, at + DESC_MEM_LENGTH).min(MAX_FILE as u64) as usize;
                 let from = cpu.bus.guest_read_32(at + DESC_MEM_DATA);
                 if from == 0 || !cpu.bus.guest_probe(from, len, false) {
-                    return Some(E_POINTER);
+                    return Err(E_POINTER);
                 }
                 let mut data = vec![0; len];
                 cpu.bus.guest_read_bytes(from, &mut data);
                 data
             } else {
-                return Some(DMUS_E_LOADER_OBJECTNOTFOUND);
+                return Err(DMUS_E_LOADER_OBJECTNOTFOUND);
             };
             match files::class_of(&data) {
                 Some(class) if all(&d.class) || class == d.class => {}
-                Some(_) => return Some(DMUS_E_UNSUPPORTED_STREAM),
-                None => return Some(DMUS_E_LOADER_FORMATNOTSUPPORTED),
+                Some(_) => return Err(DMUS_E_UNSUPPORTED_STREAM),
+                None => return Err(DMUS_E_LOADER_FORMATNOTSUPPORTED),
             }
             match files::read(&data) {
                 Some(r) => r,
-                None => return Some(DMUS_E_UNSUPPORTED_STREAM),
+                None => return Err(DMUS_E_UNSUPPORTED_STREAM),
             }
         };
     let obj = make(cpu, content);
+    find_styles(cpu, id, obj);
     // Its description: what the file says, the class, and the file's
     // name as the program gave it.
     let mut desc = fdesc;
@@ -273,17 +307,29 @@ pub fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         o.desc = desc.clone();
     }
     let class = files_class(cpu, obj);
-    if loader(cpu, id)?.caches(&class) {
-        hold(cpu, obj);
-        loader(cpu, id)?.cache.push(Cached {
+    if let Some(l) = loader(cpu, id)
+        && l.caches(&class)
+    {
+        l.cache.push(Cached {
             id: obj,
             class,
             object: desc.object,
             file: path.unwrap_or_default(),
             name: desc.name.clone(),
         });
+        hold(cpu, obj);
     }
-    Some(give_new(cpu, obj, &iid, out))
+    Ok(obj)
+}
+
+/// The styles the style tracks of the object `obj` (a segment) refer
+/// to, as the loader `id` finds them, which the tracks hold.
+pub(super) fn find_styles(cpu: &mut Cpu, id: u32, obj: u32) {
+    for (track, index, desc) in super::segment::unfound_styles(cpu, obj) {
+        if let Ok(style) = find(cpu, id, desc, 0) {
+            super::segment::found_style(cpu, track, index, style);
+        }
+    }
 }
 
 /// The class of the object `id`, as its description has it.
