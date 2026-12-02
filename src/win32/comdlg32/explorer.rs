@@ -763,9 +763,7 @@ fn look_in_label(cpu: &Cpu, path: &str, depth: u32) -> String {
     }
     match path.rsplit_once('\\') {
         // A folder of the root: the parent is the root, with its slash.
-        Some((parent, name)) if parent.len() == 2 => {
-            kernel32::long_name(cpu, &path[..3], name)
-        }
+        Some((parent, name)) if parent.len() == 2 => kernel32::long_name(cpu, &path[..3], name),
         Some((parent, name)) => kernel32::long_name(cpu, parent, name),
         None => path.to_string(),
     }
@@ -1213,15 +1211,24 @@ fn draw(cpu: &mut Cpu, dlg: u32, lp: u32) -> Option<u32> {
             .entries
             .get(item_id as usize)
             .map(|(name, dir)| (name.clone(), if *dir { 1 } else { 0 }, 0)),
-        CMB2 => d.look_in.get(item_id as usize).map(|(path, depth)| {
-            let indent = if item_state & ODS_COMBOBOXEDIT != 0 {
-                0
-            } else {
-                *depth
-            };
-            let kind = if *depth == 0 { 2 } else { 1 };
-            (look_in_label(cpu, path, *depth), kind, indent)
-        }),
+        CMB2 => {
+            // The label `browse` gave the box, as CB_GETLBTEXT returns
+            // it, so the folders aren't read from the disk again on each
+            // paint, and what is drawn is what the box holds.
+            let (list, _, _) = user32::controls::combobox::state_of(cpu, w[5]);
+            let text = user32::controls::listbox::item(cpu, list, item_id as i32)
+                .map(|(t, _)| crate::dosstr::from_bytes(&t));
+            let depth = d.look_in.get(item_id as usize).map(|&(_, depth)| depth);
+            depth.zip(text).map(|(depth, text)| {
+                let indent = if item_state & ODS_COMBOBOXEDIT != 0 {
+                    0
+                } else {
+                    depth
+                };
+                let kind = if depth == 0 { 2 } else { 1 };
+                (text, kind, indent)
+            })
+        }
         _ => return Some(0),
     };
     let (text, kind, indent) = match &entry {
