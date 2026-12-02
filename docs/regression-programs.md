@@ -394,6 +394,8 @@ Doesn't reach:
 | Indexed draws | Project IGI `m1-play-800` (#2085) | 76,784 draws and 66 million vertices in 18 s; 4,275 sparse draws | probe or `--trace-3d` counts | yes |
 | | Black & White's prologue on a Voodoo3 (#2085) | 43,361 sparse draws; no plan on this card yet | as above | yes |
 | Depth fills on a Voodoo3 | Omikron's dialogue (#835) | `DDBLT_DEPTHFILL` every frame | `[W32]` `Surface_Blt` with the flag | yes |
+| Blit time (Blt and BltFast take emulated time) | Streets of SimCity `fixtures/streets-of-simcity/menu.plan.json`, 150000 (#834) | the menu blits a keyed picture onto its 640x480 8-bit back buffer in system memory and the back buffer onto the primary in a loop with no wait: 141,777 of each a second on main, 157 with #834 | `[W32]` `Surface_Blt` counts a second | yes |
+| | Biosys `fixtures/biosys/game.plan.json`, 200000 (#834) | in play about 61 `BltFast` and 62 `Blt` a second at 120 flips a second; it keeps up on both builds | `[W32]` `Surface_BltFast`, `Surface_Blt` and `Surface_Flip` counts | yes |
 | Blits with a clipper | Stratosphere: Conquest of the Skies, the build mode and flying, 200000 (#2126) | 1260 and 550 clipped blits | `/api/win32/ddraw` (a surface with a clipper); `Surface_Blt` in the log | yes |
 | Keyed blits and GDI onto a 3D back buffer | Adrenix, the start of mission 1, 150000 (#923, #1345) | two keyed `Surface_Blt` a frame, seven SRCCOPY blits of the HUD | `[W32]` `Surface_Blt`, GDI blits | yes |
 | DXT surfaces | No One Lives Forever to its main menu, 200000 (#2154, #882) | character textures through the shared path, 397 Blt and BltFast; 92 failed BltFast on main before #882 | `[W32]` Blt and BltFast counts | yes |

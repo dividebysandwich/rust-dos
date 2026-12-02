@@ -1,0 +1,9 @@
+mode 8
+pri ok caps 1000c200
+vid ok caps 10004040
+sys1 ok caps 00000840
+sys2 ok caps 00000840
+blt sys>pri 640x480 6158230 hr 00000000
+blt sys>pri 320x240 6158231 hr 00000000
+blt sys>pri 64x64 6158231 hr 00000000
+blt sys>pri 1x1 6158225 hr 00000000
