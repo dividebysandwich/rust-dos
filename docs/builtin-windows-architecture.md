@@ -93,7 +93,7 @@ call.rs       calls from the system into the program
 task.rs       USER32 and GDI32 functions that call into the program
 seh.rs        structured exceptions
 registry.rs   the registry
-boot.rs       the session's start: WININIT.INI and RunOnce
+boot.rs       the session's start: temporary folders, WININIT.INI, RunOnce
 dll_files.rs  the built-in DLLs and NOTEPAD.EXE as files in C:\WINDOWS
 screen.rs     the display adapter as the built-in Windows drives it
 kernel32/ user32/ gdi32/ advapi32.rs ole32/ comctl32/ comdlg32/ shell32/
@@ -719,10 +719,10 @@ checked with a probe program there:
   AllocateAndInitializeSid and the token functions). InstallShield's
   engine writes no registry key when InitializeSecurityDescriptor fails.
 - MPR.DLL with WNetGetConnectionA, which finds no drive redirected.
-- The temporary folder is there when the session starts: the boot
-  makes the folder TEMP names, or TMP, or else `C:\WINDOWS\TEMP`, as
-  Windows has it from its install on and a game's C: drive starts
-  without it. GetTempPathA makes its folder again when it isn't there.
+- The temporary folders are there when the session starts: the boot
+  makes the folders TEMP and TMP name and `C:\WINDOWS\TEMP`, as Windows
+  has them from its install on and a game's C: drive starts without
+  them. GetTempPathA makes its folder again when it isn't there.
 - GDI32 keeps metafiles (SetMetaFileBitsEx) and plays them
   (PlayMetaFile): Wise's dialogs draw their pictures from them.
 

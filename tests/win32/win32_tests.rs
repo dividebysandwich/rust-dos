@@ -8303,9 +8303,10 @@ fn folder_at_start(test: &str, env: &[(&str, &str)], folder: &str) -> u8 {
 /// Windows 98 SE has C:\WINDOWS\TEMP from its install on, and TEMP and
 /// TMP name it, so a program that writes there with the folder's name
 /// from TEMP, without GetTempPathA, finds it: the InstallShield
-/// extractor of the Indeo setup on Enemy Nations' CD does (#2761). The
-/// built-in Windows makes the folder TEMP names, or TMP, or else
-/// C:\WINDOWS\TEMP, when its session starts.
+/// extractor of the Indeo setup on Enemy Nations' CD does (#2761), and
+/// Microsoft's C library's _tempnam takes TMP's. The built-in Windows
+/// makes the folders TEMP and TMP name, and C:\WINDOWS\TEMP, when its
+/// session starts.
 #[test]
 fn the_temporary_folder_is_there_when_windows_starts() {
     let windows = r"C:\WINDOWS\TEMP";
@@ -8314,6 +8315,13 @@ fn the_temporary_folder_is_there_when_windows_starts() {
     assert_eq!(folder_at_start("temp_env_at_start", &temp, r"C:\GAMETMP\ONE"), 1);
     let tmp = [("TMP", r"C:\TMPDIR")];
     assert_eq!(folder_at_start("tmp_env_at_start", &tmp, r"C:\TMPDIR"), 1);
+    // Both set to different folders: each is made, and so is Windows'.
+    let both = [("TEMP", r"C:\GAMETMP"), ("TMP", r"C:\TMPDIR")];
+    assert_eq!(folder_at_start("both_tmp_at_start", &both, r"C:\TMPDIR"), 1);
+    assert_eq!(folder_at_start("both_windows_at_start", &both, windows), 1);
+    // TEMP set to blanks names no folder: TMP's is made.
+    let blank = [("TEMP", " "), ("TMP", r"C:\TMPDIR")];
+    assert_eq!(folder_at_start("blank_temp_at_start", &blank, r"C:\TMPDIR"), 1);
 }
 
 /// A file opened by its long name and by its 8.3 alias is one file, as
