@@ -1,18 +1,13 @@
 /* Probe: two DLLs of one file name from two folders (issue 2681).
  *
- * C:\PROBE\A\X.DLL and C:\PROBE\B\X.DLL are this file built with
- * X_DLL and WHICH=1 or 2, both linked at base 0x10000000. PROBE.EXE,
- * this file without X_DLL, loads A by its path, then B by its path,
- * then X.DLL by its bare name, asks GetModuleHandleA for the bare name
- * and both paths, and writes each answer to C:\PROBE\OUT.TXT.
+ * C:\PROBE\A\X.DLL and C:\PROBE\B\X.DLL are win95-same-name-dlls-x.c
+ * built with WHICH=1 and WHICH=2, both linked at base 0x10000000.
+ * PROBE.EXE, this file, loads A by its path, then B by its path, then
+ * X.DLL by its bare name, asks GetModuleHandleA for the bare name and
+ * both paths, and writes each answer to C:\PROBE\OUT.TXT.
  *
  * Built with OpenWatcom:
- *   wcc386 -bt=nt -bd -DX_DLL -DWHICH=1 win95-same-name-dlls.c
- *   wlink system nt_dll op offset=0x10000000 file win95-same-name-dlls
- *         name A\X.DLL  (and the same with WHICH=2 for B\X.DLL)
  *   wcl386 -bt=nt -l=nt win95-same-name-dlls.c -fe=PROBE.EXE
- * (The run had the DLL's part in a file of its own, and kept the two
- * handles in variables; the calls were these.)
  *
  * Windows 95 OSR 2.5 (in 86Box) wrote:
  *   GetVersion C0000004
@@ -29,21 +24,6 @@
  * in win32_dll_files_tests.rs checks these answers.
  */
 #include <windows.h>
-
-#ifdef X_DLL
-
-__declspec(dllexport) int __stdcall Which(void)
-{
-    return WHICH;
-}
-
-BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID reserved)
-{
-    return TRUE;
-}
-
-#else
-
 #include <stdio.h>
 
 typedef int(__stdcall *WF)(void);
@@ -56,7 +36,6 @@ static void show(const char *what, HMODULE h)
     DWORD err = GetLastError();
     if (h) {
         GetModuleFileNameA(h, path, MAX_PATH);
-        /* OpenWatcom exports Which with its stdcall decoration. */
         f = (WF)GetProcAddress(h, "_Which@0");
     }
     fprintf(o, "%s: handle %08lX file %s Which %d error %lu\n", what,
@@ -65,10 +44,13 @@ static void show(const char *what, HMODULE h)
 
 int main(void)
 {
+    HMODULE a, b;
     o = fopen("C:\\PROBE\\OUT.TXT", "w");
     fprintf(o, "GetVersion %08lX\n", GetVersion());
-    show("LoadLibraryA A", LoadLibraryA("C:\\PROBE\\A\\X.DLL"));
-    show("LoadLibraryExA B", LoadLibraryExA("C:\\PROBE\\B\\X.DLL", NULL, 0));
+    a = LoadLibraryA("C:\\PROBE\\A\\X.DLL");
+    show("LoadLibraryA A", a);
+    b = LoadLibraryExA("C:\\PROBE\\B\\X.DLL", NULL, 0);
+    show("LoadLibraryExA B", b);
     show("LoadLibraryA bare X.DLL", LoadLibraryA("X.DLL"));
     show("GetModuleHandleA bare X.DLL", GetModuleHandleA("X.DLL"));
     show("GetModuleHandleA path B", GetModuleHandleA("C:\\PROBE\\B\\X.DLL"));
@@ -76,5 +58,3 @@ int main(void)
     fclose(o);
     return 0;
 }
-
-#endif
