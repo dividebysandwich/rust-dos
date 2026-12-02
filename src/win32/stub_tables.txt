@@ -591,6 +591,11 @@ ChangeServiceConfigA
 QueryServiceConfigA
 LockServiceDatabase
 UnlockServiceDatabase
+IsValidSecurityDescriptor
+IsValidSid
+IsValidAcl
+GetSecurityDescriptorLength
+GetLengthSid
 
 DLL MSVCRT.DLL
 __getmainargs
