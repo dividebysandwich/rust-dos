@@ -1,18 +1,18 @@
 /* DCPROBE: what DeleteDC and DeleteObject do to a DC of USER's cache,
  * one GetDC gives for a window of a class without CS_OWNDC or
- * CS_CLASSDC: after ReleaseDC gave it back, and while it is still out;
- * and DeleteDC on the screen's DC, GetDC(0). After each, the DC's
- * object type, whether CreateCompatibleDC takes it, and whether the
- * next GetDC hands out the same handle. The results go to dcprobe.txt
- * in the current folder.
+ * CS_CLASSDC: after ReleaseDC gave it back, while it is still out, and
+ * when it is never given back; and DeleteDC on the screen's DC,
+ * GetDC(0). After each, the DC's object type, whether
+ * CreateCompatibleDC takes it, and whether the next GetDC hands out the
+ * same handle. The results go to dcprobe.txt in the current folder.
  *
  * win98-deletedc-cache.txt has what it wrote on Windows 98 SE, booted
  * in rust-dos. Type 3 is OBJ_DC. The error is cleared just before
  * CreateCompatibleDC, so its error 87 is one Windows 98 SE's
  * CreateCompatibleDC set although it worked.
  *
- * Built with MinGW: i686-w64-mingw32-gcc -O1 -o dcprobe.exe dcprobe.c
- * -lgdi32 -luser32 */
+ * Built with OpenWatcom: wcl386 -bt=nt -l=nt -fe=dcprobe.exe dcprobe.c
+ * user32.lib gdi32.lib (MinGW builds it too). */
 #include <windows.h>
 #include <stdio.h>
 
@@ -63,6 +63,19 @@ static void delete_out(const char *name, BOOL (WINAPI *del)(HDC), HWND hwnd)
     state(name, hwnd, hdc);
 }
 
+/* DeleteDC on a cache DC that is never given back: whether the next
+ * GetDC, with the deleted one still out, hands out the same DC. */
+static void delete_unreleased(HWND hwnd)
+{
+    HDC hdc = GetDC(hwnd), next;
+    BOOL r = DeleteDC(hdc);
+    next = GetDC(hwnd);
+    fprintf(out, "DeleteDC on a cache DC never released: %d, next GetDC %s the handle\n", r,
+            next == hdc ? "gives" : "doesn't give");
+    fprintf(out, "  ReleaseDC of the next: %d\n", ReleaseDC(hwnd, next));
+    if (next != hdc) fprintf(out, "  ReleaseDC of the deleted: %d\n", ReleaseDC(hwnd, hdc));
+}
+
 static BOOL WINAPI delete_object(HDC hdc) { return DeleteObject(hdc); }
 static BOOL WINAPI delete_dc(HDC hdc) { return DeleteDC(hdc); }
 
@@ -92,6 +105,7 @@ int main(void)
     delete_released("DeleteDC", delete_dc, hwnd);
     delete_out("DeleteObject", delete_object, hwnd);
     delete_out("DeleteDC", delete_dc, hwnd);
+    delete_unreleased(hwnd);
     {
         HDC screen = GetDC(0);
         BOOL r;

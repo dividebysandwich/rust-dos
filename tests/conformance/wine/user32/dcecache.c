@@ -138,6 +138,14 @@ static void test_delete(HWND hwnd)
     ok(GetObjectType(hdc) == OBJ_DC, "deleted cache DC has type %lu\n", GetObjectType(hdc));
     ok(ReleaseDC(hwnd, hdc), "ReleaseDC after DeleteObject failed\n");
 
+    /* Deleted and not given back, the DC stays out. */
+    hdc = GetDC(hwnd);
+    ok(DeleteDC(hdc), "DeleteDC on a cache DC never released failed\n");
+    again = GetDC(hwnd);
+    ok(again != hdc, "GetDC gave the deleted DC %p, still out\n", hdc);
+    ok(ReleaseDC(hwnd, again), "ReleaseDC of the next DC failed\n");
+    ok(ReleaseDC(hwnd, hdc), "ReleaseDC of the deleted DC failed\n");
+
     hdc = GetDC(0);
     ok(DeleteDC(hdc), "DeleteDC on the screen's DC failed\n");
     ok(GetObjectType(hdc) == OBJ_DC, "deleted screen DC has type %lu\n", GetObjectType(hdc));

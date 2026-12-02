@@ -15,6 +15,9 @@ DeleteDC on a cache DC still out: 1, error 0
   ReleaseDC after: 1
   DeleteDC: type 3, CreateCompatibleDC ok (error 87)
   DeleteDC: next GetDC gives the handle
+DeleteDC on a cache DC never released: 1, next GetDC doesn't give the handle
+  ReleaseDC of the next: 1
+  ReleaseDC of the deleted: 1
 DeleteDC on GetDC(0) still out: 1, error 0, type after 3
   ReleaseDC after: 1
 done
