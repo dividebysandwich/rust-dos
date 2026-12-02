@@ -2,18 +2,20 @@
 //! (DMCOMPOS.DLL).
 //!
 //! A band sets up instruments: it plays as a band track's event of a
-//! segment. A style keeps its tempo, time signature and bands; its
-//! patterns and motifs aren't read, since the composition engine that
-//! plays them isn't there. A chord map keeps its scale, and the composer
-//! makes nothing.
+//! segment. A style keeps its tempo, time signature, bands, parts and
+//! patterns, which a segment's style track plays (style.rs); its motifs
+//! aren't made into segments. A chord map keeps its scale, and the
+//! composer makes nothing.
 
 use super::files::{Ev, Inst, SegmentData, Timed, TrackData};
 use super::guids::*;
+use super::style::{EMB_MOTIF, Part, Pattern, STYLES_SAVED, lengths};
 use super::{
     BAND, CHORD_MAP, DMUS_E_NOT_FOUND, E_INVALIDARG, E_POINTER, Kind, S_FALSE, S_OK, STYLE, add,
     give, give_new, read_wide, state, this_of, write_wide,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com::{self, Guid};
 
 /// A band's instruments.
@@ -23,12 +25,14 @@ pub struct Band {
 }
 
 /// A style: its tempo, time signature (beats a measure, the beat's
-/// note, grids a beat), and bands (name, band object).
+/// note, grids a beat), bands (name, band object), parts and patterns.
 #[derive(Clone, Debug, Default)]
 pub struct Style {
     pub tempo: f64,
     pub sig: (u8, u8, u16),
     pub bands: Vec<(String, u32)>,
+    pub parts: Since<STYLES_SAVED, Vec<Part>>,
+    pub patterns: Since<STYLES_SAVED, Vec<Pattern>>,
 }
 
 /// CoCreateInstance of a band: no instruments.
@@ -46,6 +50,7 @@ pub fn create_style(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
                 tempo: 120.0,
                 sig: (4, 4, 4),
                 bands: Vec::new(),
+                ..Style::default()
             },
         },
     );
@@ -112,6 +117,71 @@ pub fn style_get_band(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DMUS_E_NOT_FOUND);
     };
     Some(give(cpu, band, &IID_IDIRECTMUSIC_BAND, args[2]))
+}
+
+/// The patterns of the style that are motifs: (index, name).
+fn motifs(s: &Style) -> impl Iterator<Item = (usize, &str)> {
+    s.patterns
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.embellishment & EMB_MOTIF != 0)
+        .map(|(i, p)| (i, p.name.as_str()))
+}
+
+/// IDirectMusicStyle::EnumMotif(this, index, name): S_FALSE past the
+/// last.
+pub fn style_enum_motif(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(s) = style_of(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    if args[2] == 0 {
+        return Some(E_POINTER);
+    }
+    let Some((_, name)) = motifs(&s).nth(args[1] as usize) else {
+        return Some(S_FALSE);
+    };
+    write_wide(cpu, args[2], name, MAX_NAME);
+    Some(S_OK)
+}
+
+/// IDirectMusicStyle::GetMotif(this, name, segment): a segment of one
+/// motif track that plays the motif, as long as its pattern, over the
+/// chord of the primary segment it plays with. S_FALSE without one of
+/// that name.
+pub fn style_get_motif(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(id) = this_of(cpu, args[0], STYLE) else {
+        return Some(E_INVALIDARG);
+    };
+    let Some(s) = style_of(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    if args[1] == 0 || args[2] == 0 {
+        return Some(E_POINTER);
+    }
+    let name = read_wide(cpu, args[1], MAX_NAME);
+    let Some((index, _)) = motifs(&s).find(|(_, n)| n.eq_ignore_ascii_case(&name)) else {
+        com::write_out(cpu, args[2], 0);
+        return Some(S_FALSE);
+    };
+    let p = &s.patterns[index];
+    let length = (p.measures.max(1) as i32 * lengths(p.sig).0).max(1);
+    let data = SegmentData {
+        length,
+        tracks: vec![TrackData {
+            class: CLSID_MOTIF_TRACK.0,
+            group: 1,
+            events: vec![Timed {
+                mt: 0,
+                ev: Ev::Motif {
+                    style: id,
+                    pattern: index as u32,
+                },
+            }],
+        }],
+        ..SegmentData::default()
+    };
+    let seg = super::segment::new_segment(cpu, data);
+    Some(give_new(cpu, seg, &IID_IDIRECTMUSIC_SEGMENT, args[2]))
 }
 
 /// IDirectMusicStyle::EnumBand(this, index, name): S_FALSE past the
@@ -227,4 +297,10 @@ pub fn chord_map_get_scale(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 crate::state_fields!(Band { inst });
-crate::state_fields!(Style { tempo, sig, bands });
+crate::state_fields!(Style {
+    tempo,
+    sig,
+    bands,
+    parts,
+    patterns
+});

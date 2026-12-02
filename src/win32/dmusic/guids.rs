@@ -101,6 +101,14 @@ pub const IID_IDIRECTMUSIC_STYLE: Guid = dm(0xD2AC_28BD);
 pub const IID_IDIRECTMUSIC_CHORD_MAP: Guid = dm(0xD2AC_28BE);
 pub const IID_IDIRECTMUSIC_COMPOSER: Guid = dm(0xD2AC_28BF);
 pub const IID_IDIRECTMUSIC_BAND: Guid = dm(0xD2AC_28C0);
+/// What a stream that a loader made gives the loader by
+/// (IDirectMusicGetLoader).
+pub const IID_IDIRECTMUSIC_GET_LOADER: Guid = Guid::new(
+    0x68A0_4844,
+    0xD13D,
+    0x11D1,
+    [0xAF, 0xA6, 0x00, 0xAA, 0x00, 0x24, 0xD8, 0xB6],
+);
 pub const IID_IDIRECTMUSIC_GRAPH: Guid = Guid::new(
     0x2BEF_C277,
     0x5497,
