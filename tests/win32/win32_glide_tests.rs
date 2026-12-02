@@ -214,6 +214,7 @@ const GLIDE: &[&str] = &[
     "_grDitherMode@4",
     "_grSstControl@4",
     "_grSstWinClose@0",
+    "_grSstStatus@0",
 ];
 
 /// The functions' values the programs use.
@@ -830,6 +831,46 @@ fn without_a_3dfx_card_there_is_no_glide() {
     run_to_exit(&mut cpu);
     assert_eq!(cpu.errorlevel, 1);
     assert!(printed(&cpu).contains("GLIDE2X.DLL"), "{}", printed(&cpu));
+}
+
+/// A program that opens the card and reads its status (grSstStatus).
+fn status_program() -> (Vec<u8>, u32) {
+    let d = vec![0u8; DATA_SIZE];
+    program(&d, |a, l| {
+        let mut c = Calls { next: 0 };
+        open_card(&mut c, a, l, GR_RESOLUTION_640X480)?;
+        c.call(a, l, "_grSstStatus@0", &[])?;
+        finish(a, l)
+    })
+}
+
+/// grSstStatus's value on an idle `board`, open at 640x480.
+fn idle_status(test: &str, board: Board) -> u32 {
+    let (program, data) = status_program();
+    let mut cpu = machine(test, Some(board), program);
+    run_until_done(&mut cpu, data);
+    result(&cpu, data, 3)
+}
+
+#[test]
+fn gr_sst_status_has_the_memory_fifo_free_on_every_card() {
+    // A Voodoo Graphics' status register has the free entries of its
+    // memory FIFO in bits 12-27, and games made for it wait on them
+    // (Hardcore 4x4 loops until at most 4000h are in use). A Banshee's
+    // or Voodoo3's register has no such field, and 3dfx's Glide 2 for
+    // them sets the bits in grSstStatus: `status |= (0xffff << 0xc)` in
+    // the h3 tree's gsst.c, which also clears bits 28-31 and puts the
+    // pending swaps in bits 28-30.
+    for (test, board) in [
+        ("status-voodoo1", Board::Standard),
+        ("status-voodoo3", Board::Voodoo3),
+    ] {
+        let status = idle_status(test, board);
+        assert_eq!(status >> 12 & 0xFFFF, 0xFFFF, "{test}: {status:08X}");
+        assert_eq!(status >> 28, 0, "{test}: {status:08X}");
+        // Outside the retrace or in it, but idle: no busy bits.
+        assert_eq!(status & 0x380, 0, "{test}: {status:08X}");
+    }
 }
 
 /// A program that opens the card, clears and swaps, and ends without
