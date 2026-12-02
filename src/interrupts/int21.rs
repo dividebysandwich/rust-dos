@@ -591,6 +591,10 @@ pub fn handle(cpu: &mut Cpu) {
         save_caller(cpu);
     }
     dispatch(cpu, ah);
+    // The warnings about host folders the call couldn't list: a search's,
+    // and those of an open, an FCB search or a long name call that looked
+    // a path up through one.
+    cpu.bus.log_listing_notes();
     // Remember the error of a failed handle or file call for AH=59h. The
     // calls in this range that don't report through CF leave it as the
     // caller had it.
@@ -2245,9 +2249,11 @@ fn dispatch(cpu: &mut Cpu, ah: u8) {
             // It will handle splitting path and pattern.
             let search_pattern = raw_pattern;
 
-            let found = cpu.bus.disk.find_entry_from(&search_pattern, index, search_attr);
-            cpu.bus.log_listing_notes();
-            match found {
+            match cpu
+                .bus
+                .disk
+                .find_entry_from(&search_pattern, index, search_attr)
+            {
                 Ok((entry, next)) => {
                     // Drive the search runs on (1 = A:)
                     let search_drive = parse_drive_prefix(&search_pattern)
