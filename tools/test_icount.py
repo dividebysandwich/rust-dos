@@ -10,6 +10,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
@@ -156,6 +157,35 @@ class Program(unittest.TestCase):
         self.assertEqual(icount.COUNTED_FN, "<rust_dos::deterministic::Deterministic>::step")
         self.assertIn("impl Deterministic {", src)
         self.assertIn("    #[inline(never)]\n    pub fn step(", src)
+
+    def test_a_run_waits_again_while_the_server_times_out(self):
+        # The debug server ends a wait after ten minutes at most, with
+        # "timed out waiting for the stop"; a run under Callgrind takes
+        # longer, so the script waits again.
+        class Proc:
+            stdout = iter(["[DEBUG] Debug server listening on http://127.0.0.1:4321/\n"])
+            returncode = 0
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout=None):
+                return self.returncode
+
+        timed_out = {"error": "timed out waiting for the stop", "op": 7}
+        replies = iter([{"op": 7}, timed_out, timed_out, {"reason": "time"}, {}])
+        calls = []
+
+        def api(address, method, path, body=None, timeout=3600):
+            calls.append((method, path.split("?")[0]))
+            return next(replies)
+
+        with mock.patch.object(icount.subprocess, "Popen", return_value=Proc()), \
+                mock.patch.object(icount, "api", api):
+            icount.run_program("vg", "rust-dos", 3000, [], "out", {})
+        self.assertEqual(calls, [("POST", "/api/control/resume")]
+                         + [("GET", "/api/control/wait")] * 3
+                         + [("POST", "/api/control/quit")])
 
     def test_report_unchanged(self):
         same = (5, {"main": 5})

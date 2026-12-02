@@ -308,6 +308,11 @@ def inner_benches(args):
     head = count(work / "head", work / "head-target", work, args.jobs, args.filter, env)
     if head is None:
         fail("this tree has no instruction-count benchmarks (benches/icount.rs)")
+    # The base may lack a benchmark that the tree adds, but a tree that
+    # ran none has nothing to compare: say so instead of an empty table.
+    if not head:
+        fail("no benchmark ran in this tree"
+             + (f": FILTER {args.filter} matches none" if args.filter else ""), 1)
     print(table(args.base_sha, base, head, markdown=False))
     if args.markdown:
         with open(args.markdown, "a") as out:
@@ -372,32 +377,37 @@ def run_program(valgrind, exe, until_ms, rust_dos_args, out_file, env):
         found.set()
 
     threading.Thread(target=read, daemon=True).start()
-    found.wait(1800)
-    if not address:
-        proc.kill()
-        proc.wait()
-        fail("rust-dos ended or stalled before its debug server started", 1)
-    reply = api(address[0], "POST", "/api/control/resume", {"until_ms": until_ms})
-    if "op" not in reply:
-        proc.kill()
-        proc.wait()
-        fail(f"rust-dos didn't resume: {json.dumps(reply)[:300]}", 1)
-    # Under Callgrind a run takes minutes; each wait gives up after ten,
-    # so wait again while the machine still runs (for up to three hours).
-    for _ in range(18):
-        stop = api(address[0], "GET", f"/api/control/wait?op={reply['op']}&timeout_ms=600000")
-        if not ("error" in stop and "timeout" in str(stop["error"])):
-            break
-    if stop.get("reason") != "time":
-        print(f"icount: the run stopped early: {json.dumps(stop)[:300]}", file=sys.stderr)
     try:
-        api(address[0], "POST", "/api/control/quit", {})
-    except OSError:
-        pass
-    if proc.wait(1800) not in (0, 4):
-        print(f"icount: rust-dos exited with {proc.returncode}", file=sys.stderr)
-    if stop.get("reason") != "time":
-        fail("the run didn't reach --until-ms", 1)
+        found.wait(1800)
+        if not address:
+            fail("rust-dos ended or stalled before its debug server started", 1)
+        reply = api(address[0], "POST", "/api/control/resume", {"until_ms": until_ms})
+        if "op" not in reply:
+            fail(f"rust-dos didn't resume: {json.dumps(reply)[:300]}", 1)
+        # Under Callgrind a run takes minutes; the server ends each wait
+        # after ten at most, with "timed out waiting for the stop", so wait
+        # again while the machine still runs (for up to three hours).
+        for _ in range(18):
+            stop = api(address[0], "GET",
+                       f"/api/control/wait?op={reply['op']}&timeout_ms=600000")
+            if not str(stop.get("error", "")).startswith("timed out"):
+                break
+        if stop.get("reason") != "time":
+            print(f"icount: the run stopped early: {json.dumps(stop)[:300]}", file=sys.stderr)
+        try:
+            api(address[0], "POST", "/api/control/quit", {})
+        except OSError:
+            pass
+        if proc.wait(1800) not in (0, 4):
+            print(f"icount: rust-dos exited with {proc.returncode}", file=sys.stderr)
+        if stop.get("reason") != "time":
+            fail("the run didn't reach --until-ms", 1)
+    finally:
+        # A failure above, or a quit that didn't end it, leaves no
+        # Valgrind running.
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
 
 
 def callgrind_costs(path):
