@@ -755,7 +755,7 @@ fn task_size(cpu: &mut Cpu, at: u32) -> Option<u32> {
 /// The block `at` made `size` bytes long, moved if it has to be: its
 /// address, or 0 with `at` left as it was. One with a range of its own
 /// (`Heap::adopt`), as a DirectDraw surface's, can't be resized.
-fn task_realloc(cpu: &mut Cpu, at: u32, size: u32) -> u32 {
+pub(crate) fn task_realloc(cpu: &mut Cpu, at: u32, size: u32) -> u32 {
     if at == 0 {
         return task_alloc(cpu, size);
     }

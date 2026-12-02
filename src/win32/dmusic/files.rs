@@ -188,6 +188,39 @@ pub fn class_of(data: &[u8]) -> Option<[u8; 16]> {
     )
 }
 
+/// How long the file at the start of `head` is, as far as the bytes
+/// there tell: `Ok` with its length, or `Err` with how many bytes have
+/// to be there before more is known, always more than there are. A RIFF
+/// file is its chunk. A MIDI file is its header chunk and the track
+/// chunks that the header counts, as `midi_file` reads them. Anything
+/// else is its first 8 bytes, which show that it is neither.
+pub fn extent(head: &[u8]) -> Result<usize, usize> {
+    let Some(&[a, b, c, d]) = head.get(4..8) else {
+        return Err(8);
+    };
+    if head.starts_with(b"RIFF") {
+        return Ok((u32::from_le_bytes([a, b, c, d]) as usize).saturating_add(8));
+    }
+    if !head.starts_with(b"MThd") {
+        return Ok(8);
+    }
+    let mut at = (u32::from_be_bytes([a, b, c, d]) as usize).saturating_add(8);
+    let Some(&[hi, lo]) = head.get(10..12).filter(|_| head.len() >= at) else {
+        return Err(at.max(12));
+    };
+    for _ in 0..u16::from_be_bytes([hi, lo]) {
+        let Some(chunk) = head.get(at..at.saturating_add(8)) else {
+            return Err(at.saturating_add(8));
+        };
+        if !chunk.starts_with(b"MTrk") {
+            return Ok(at);
+        }
+        let len = u32::from_be_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]) as usize;
+        at = at.saturating_add(8).saturating_add(len);
+    }
+    Ok(at)
+}
+
 /// The description a DirectMusic file keeps: its GUID ("guid", "dlid"
 /// in a DLS file), version ("vers") and name and category (an "UNFO"
 /// list, an "INFO" list in a DLS file).
@@ -909,6 +942,30 @@ mod tests {
         out.extend(track(meta));
         out.extend(track(notes));
         out
+    }
+
+    #[test]
+    fn a_files_extent_is_what_its_reader_reads() {
+        // A RIFF file is its chunk, whatever follows it.
+        let mut riff = b"RIFF".to_vec();
+        riff.extend(4u32.to_le_bytes());
+        riff.extend(b"DMSGMORE");
+        assert_eq!(extent(&riff[..4]), Err(8));
+        assert_eq!(extent(&riff), Ok(12));
+        // A MIDI file is its header chunk, then the tracks it counts,
+        // one chunk header after another.
+        let mid = test_mid();
+        assert_eq!(extent(&mid[..8]), Err(14));
+        assert_eq!(extent(&mid[..14]), Err(22));
+        let mut more = mid.clone();
+        more.extend(b"MTrk\0\0\0\0");
+        assert_eq!(extent(&more), Ok(mid.len()));
+        // Another chunk where a track should be ends it.
+        let mut cut = mid[..14].to_vec();
+        cut.extend(b"JUNK\0\0\0\0");
+        assert_eq!(extent(&cut), Ok(14));
+        // Anything else shows what it is in its first 8 bytes.
+        assert_eq!(extent(b"ABCDEFGHIJ"), Ok(8));
     }
 
     #[test]
