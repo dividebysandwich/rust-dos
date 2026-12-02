@@ -116,7 +116,21 @@ impl Machine {
             }
         }
         self.cpu.bus.config_dir = fs::absolute(dir).ok();
-        let registry = prepared.registry.as_deref();
+        // A .conf loaded as content, or a folder's rust-dos.conf, has its
+        // keys in the .reg beside it with its own name, where `prepare`
+        // looked for one named after the profile's id.
+        let beside = match prepared.registry {
+            Some(_) => None,
+            None => {
+                let mut warnings = Vec::new();
+                let registry = config::registry_beside(&self.profile_file(id), &mut warnings);
+                for warning in warnings {
+                    self.warn(&warning);
+                }
+                registry
+            }
+        };
+        let registry = prepared.registry.as_deref().or(beside.as_deref());
         for warning in games::start(&mut self.cpu, &prepared.install, registry) {
             self.warn(&format!("{}.conf: {}", id, warning));
         }

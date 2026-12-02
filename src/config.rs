@@ -634,11 +634,16 @@ pub fn load(
             default: Some(path),
         } => {
             return Ok(match write_template(&path) {
-                Ok(()) => Config {
-                    source: Some(path),
-                    created: true,
-                    ..parse(TEMPLATE, cwd, home)
-                },
+                Ok(()) => {
+                    let mut config = Config {
+                        created: true,
+                        ..parse(TEMPLATE, cwd, home)
+                    };
+                    // A rust-dos.reg may be there before the file is.
+                    config.registry = registry_beside(&path, &mut config.warnings);
+                    config.source = Some(path);
+                    config
+                }
                 Err(e) => Config {
                     warnings: vec![format!("could not create {}: {}", path.display(), e)],
                     ..Config::default()
@@ -675,16 +680,30 @@ pub fn load(
         .into_iter()
         .map(|w| format!("{}: {}", path.display(), w))
         .collect();
-    config.registry = registry_beside(&path);
+    config.registry = registry_beside(&path, &mut config.warnings);
     config.source = Some(path);
     Ok(config)
 }
 
-/// The text of the `.reg` file beside the configuration file `path`, with
-/// its name (`game.reg` for `game.conf`), if there is one.
-fn registry_beside(path: &Path) -> Option<String> {
-    let bytes = fs::read(path.with_extension("reg")).ok()?;
-    Some(crate::dosstr::from_bytes(&bytes))
+/// The `.reg` file beside the configuration file `path`, with its name
+/// (`game.reg` for `game.conf`).
+pub fn registry_path(path: &Path) -> PathBuf {
+    path.with_extension("reg")
+}
+
+/// The text of the `.reg` file beside the configuration file `path`
+/// (`registry_path`), if there is one. One that is there but can't be
+/// read is a warning in `warnings`, so the keys aren't left out unsaid.
+pub fn registry_beside(path: &Path, warnings: &mut Vec<String>) -> Option<String> {
+    let file = registry_path(path);
+    match fs::read(&file) {
+        Ok(bytes) => Some(crate::dosstr::from_bytes(&bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            warnings.push(format!("cannot read {}: {}", file.display(), e));
+            None
+        }
+    }
 }
 
 #[cfg(test)]

@@ -216,6 +216,11 @@ fn a_configuration_file_has_the_reg_file_beside_it() {
     fs::write(dir.join("other.conf"), "[emulator]\nwin32=true\n").unwrap();
     let config = load(Some(&dir.join("other.conf")), &dir, None, None, None).unwrap();
     assert_eq!(config.registry, None);
+    // One that is there but can't be read is a warning.
+    fs::create_dir(dir.join("other.reg")).unwrap();
+    let config = load(Some(&dir.join("other.conf")), &dir, None, None, None).unwrap();
+    assert_eq!(config.registry, None);
+    assert!(config.warnings.iter().any(|w| w.contains("other.reg")), "{:?}", config.warnings);
 }
 
 #[test]

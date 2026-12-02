@@ -354,9 +354,12 @@ pub(crate) fn start_dos(
     cpu.bus.config_dir = config_dir(config.source.as_deref());
     // The registry keys in the .reg file beside the configuration file,
     // with its drives mounted, as a game profile's go in when it starts.
+    // They go into the C: that [drives] or -d gives: a C: that [autoexec]
+    // mounts comes after them.
     if let (Some(source), Some(registry)) = (&config.source, &config.registry) {
+        let file = config::registry_path(source);
         for warning in games::start(cpu, &[], Some(registry)) {
-            config_warning(cpu, &format!("{}: {}", source.with_extension("reg").display(), warning));
+            config_warning(cpu, &format!("{}: {}", file.display(), warning));
         }
     }
     let mut commands = vec![StartupItem::Lines(config.autoexec.clone())];
