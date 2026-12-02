@@ -65,8 +65,8 @@ pub fn get_adapter_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus.guest_fill(at, 1068, 0);
     cpu.bus.guest_write_bytes(at, b"display.drv");
     let adapter = cpu.bus.vga.adapter;
-    let name = adapter.describe();
-    let name = name.strip_suffix(" (3D)").unwrap_or(name).as_bytes();
+    // In the ANSI code page, as DirectDraw gives it.
+    let name = crate::dosstr::to_bytes(adapter.windows_name());
     cpu.bus
         .guest_write_bytes(at + 512, &name[..name.len().min(511)]);
     // The driver's version: 4.10.0.1998, Windows 98's.
