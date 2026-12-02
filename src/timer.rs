@@ -115,8 +115,8 @@ pub fn frame_ticks() -> u64 {
 /// whenever it reaches `deadline`.
 ///
 /// Translated code adds to `icount` and compares it with `deadline` in
-/// every block, so the two lead a cache line of their own, at the start of
-/// `Bus` (`cpu::layout`).
+/// every block, so the two start a cache line, which the rest of the clock
+/// fills, at the start of `Bus` (`cpu::layout`).
 #[repr(C, align(64))]
 pub struct Clock {
     /// Instructions executed since start (plus instructions skipped while

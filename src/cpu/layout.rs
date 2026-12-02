@@ -40,8 +40,8 @@ pub const MXCSR: usize = offset_of!(Cpu, sse.mxcsr);
 pub const CPL: usize = offset_of!(Cpu, cpl);
 pub const EXECUTED: usize = offset_of!(Cpu, executed);
 /// Where the bus starts. Its fields that translated code reaches lead it
-/// (`Bus` is `repr(C)`): the clock's count and deadline in a cache line of
-/// their own, then the A20 mask, `irq_ready` and the video write counts.
+/// (`Bus` is `repr(C)`): the clock's count and deadline at the start of a
+/// cache line, then the A20 mask, `irq_ready` and the video write counts.
 /// So they lie in `HOT` bytes from here, at the same place whatever
 /// changes in the rest of the bus (#2707).
 pub const BUS: usize = offset_of!(Cpu, bus);
