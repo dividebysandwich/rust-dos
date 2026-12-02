@@ -2042,6 +2042,75 @@ fn a_sleep_zero_loop_waits_for_a_thread_of_a_lower_priority() {
     assert!(stats.skipped > 0, "{stats:?}");
 }
 
+/// The exit code of a program that makes a thread suspended, sets its
+/// priority to `priority` and resumes it, then reads the flag the thread
+/// sets: (the flag << 4) | ResumeThread's result.
+fn flag_after_resume(test: &str, priority: i32) -> u8 {
+    let names: &[&str] = &[
+        "CreateThread",
+        "SetThreadPriority",
+        "ResumeThread",
+        "WaitForSingleObject",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The flag at 0.
+    let image = program(BASE, false, imports, &[0; 8], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        a.push(0)?;
+        a.push(4)?; // CREATE_SUSPENDED
+        a.push(0)?;
+        a.call(over)?;
+        // The thread sets the flag and ends.
+        a.mov(dword_ptr(l.data), 1)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(esi, eax)?;
+        a.push(priority)?;
+        a.push(esi)?;
+        a.call(f("SetThreadPriority"))?;
+        a.push(esi)?;
+        a.call(f("ResumeThread"))?;
+        a.mov(ebx, eax)?;
+        a.mov(edi, dword_ptr(l.data))?;
+        a.push(-1)?;
+        a.push(esi)?;
+        a.call(f("WaitForSingleObject"))?;
+        a.mov(eax, edi)?;
+        a.shl(eax, 4)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    });
+    run(test, image).0
+}
+
+/// ResumeThread that makes a thread of a higher priority than the caller
+/// ready gives it the processor at once, as Windows does: it has set its
+/// flag when the call returns. Enemy Nations' sound streamer resumes its
+/// worker of the highest priority and counts on it to have suspended
+/// itself again before the next ResumeThread (#2783).
+#[test]
+fn a_resumed_thread_of_a_higher_priority_runs_at_once() {
+    assert_eq!(flag_after_resume("resume_higher", 2), 0x11);
+}
+
+/// A resumed thread of the caller's priority waits for its turn: the flag
+/// isn't set yet when ResumeThread returns.
+#[test]
+fn a_resumed_thread_of_the_same_priority_waits_for_its_turn() {
+    assert_eq!(flag_after_resume("resume_same", 0), 0x01);
+}
+
+/// A resumed thread of a lower priority than the caller waits too.
+#[test]
+fn a_resumed_thread_of_a_lower_priority_waits_for_its_turn() {
+    assert_eq!(flag_after_resume("resume_lower", -1), 0x01);
+}
+
 /// A program whose one thread waits in a Sleep(0) loop for a flag that
 /// its multimedia timer's function sets 20 ms on: the loop leaves when
 /// the timer comes, skipped or run. The timer's thread keeps the process
