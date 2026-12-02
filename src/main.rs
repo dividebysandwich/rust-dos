@@ -31,8 +31,8 @@ use crate::recorder::ScreenRecorder;
 use crate::timer::CpuSpeed;
 
 mod args;
-mod command_line;
 mod clipboard;
+mod command_line;
 mod config_file;
 mod crash_dialog;
 mod debug;
@@ -198,8 +198,10 @@ fn main() -> Result<ExitCode, String> {
     // Drive C: is checked before the window opens: one that isn't there
     // stops the start, told in a message box too where there is no
     // console to read it in.
-    let drive_c = startup::drive_c(&args, &config)
-        .inspect_err(|e| startup::show_start_error(&args, e))?;
+    let drive_c = match startup::drive_c(&args, &config) {
+        Ok(drive_c) => drive_c,
+        Err(e) => return Ok(startup::start_failed(&args, &e)),
+    };
     // The machine-wide run lock, held until rust-dos ends; a run that
     // gives up waiting, or whose watched parent ends meanwhile, exits
     // before any window or device opens.
@@ -302,7 +304,12 @@ fn main() -> Result<ExitCode, String> {
     let mut det = args
         .deterministic
         .then(|| rust_dos::deterministic::Deterministic::new(args.start_time.unwrap_or_else(rust_dos::deterministic::default_start)));
-    let mut cpu = create_cpu(&args, &config, &memory, &drive_c)?;
+    // A C: that can't be mounted (a file that is no disk image) or a --log
+    // file that can't be made stops the start as a missing C: does.
+    let mut cpu = match create_cpu(&args, &config, &memory, &drive_c) {
+        Ok(cpu) => cpu,
+        Err(e) => return Ok(startup::start_failed(&args, &e)),
+    };
     if let Some(path) = &args.trace_3d {
         rust_dos::win32::trace3d::start(&mut cpu, path)
             .map_err(|e| format!("The 3D trace can't be written to {}: {}", path.display(), e))?;

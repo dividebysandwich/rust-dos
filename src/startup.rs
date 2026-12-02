@@ -321,12 +321,23 @@ fn escape_visible(text: &str) -> String {
     shown
 }
 
+/// End the start with `error`: print it on stderr as it is written, show
+/// it in a box where nobody would read that (`show_start_error`), and
+/// give the exit code of a failed start. An `Err` returned from `main`
+/// prints Rust's debug form instead, which doubles every backslash of a
+/// path, escapes the quotes around it and puts the lines on one.
+pub(crate) fn start_failed(args: &Args, error: &str) -> std::process::ExitCode {
+    eprintln!("{}", error);
+    show_start_error(args, error);
+    std::process::ExitCode::FAILURE
+}
+
 /// Show an error that stops the start where a user would otherwise not
 /// see it: in a message box, when rust-dos has no console to print it in
 /// (started from Explorer, a shortcut or a desktop's menu). Not in runs
 /// nobody watches (`crash_dialog::wanted`), where a box would keep the
 /// process waiting.
-pub(crate) fn show_start_error(args: &Args, error: &str) {
+fn show_start_error(args: &Args, error: &str) {
     let driver = std::env::var("SDL_VIDEO_DRIVER").unwrap_or_default();
     let watched = crate::crash_dialog::wanted(args.hidden, &driver, args.debug_server.is_some());
     if !watched || has_console() {
