@@ -131,6 +131,9 @@ enum Unloaded {
     Formats,
     /// The rectangle of a DXT level doesn't lie on whole blocks.
     Blocks,
+    /// The rectangle of a level of less than a byte a pixel doesn't
+    /// start and end on whole bytes.
+    Packed,
 }
 
 /// The format of a surface, for the log.
@@ -160,6 +163,11 @@ fn unloaded(cpu: &mut Cpu, why: Unloaded, d: &surface::Surface, s: &surface::Sur
         Unloaded::Blocks => format!(
             "of ({}, {})-({}, {}) of a {}x{} {from} level: only whole blocks are \
              copied between DXT levels",
+            r.left, r.top, r.right, r.bottom, s.width, s.height
+        ),
+        Unloaded::Packed => format!(
+            "of ({}, {})-({}, {}) of a {}x{} {from} level: pixels of less than a \
+             byte are copied in whole bytes only",
             r.left, r.top, r.right, r.bottom, s.width, s.height
         ),
     };
@@ -206,13 +214,33 @@ fn copy_rect(cpu: &mut Cpu, dest: u32, src: u32, point: (u32, u32), rect: [u32; 
         unloaded(cpu, Unloaded::Formats, &d, &s, from);
         return;
     }
+    // Pixels of less than a byte are copied as whole bytes: the rectangle
+    // starts on a byte in both levels, and ends on one or at the end of
+    // both rows, where the rest of the byte is padding.
+    let bits = s.format.bits;
+    let packed = (1..8).contains(&bits);
+    if packed {
+        let per_byte = 8 / bits;
+        let ends = w % per_byte == 0 || (left + w == s.width && point.0 + w == d.width);
+        if left % per_byte != 0 || point.0 % per_byte != 0 || !ends {
+            unloaded(cpu, Unloaded::Packed, &d, &s, from);
+            return;
+        }
+    }
     let bpp = s.bytes_per_pixel();
-    let mut row = vec![0; (w * bpp) as usize];
-    let first = top * s.pitch + left * bpp;
+    let bytes = |pixels: u32| {
+        if packed {
+            (pixels * bits).div_ceil(8)
+        } else {
+            pixels * bpp
+        }
+    };
+    let mut row = vec![0; bytes(w) as usize];
+    let first = top * s.pitch + bytes(left);
     surface::will_read_rows(cpu, &s, first, s.pitch, h, row.len());
     for y in 0..h {
-        surface::read_bytes(cpu, &s, (top + y) * s.pitch + left * bpp, &mut row);
-        surface::write_bytes(cpu, &d, (point.1 + y) * d.pitch + point.0 * bpp, &row);
+        surface::read_bytes(cpu, &s, (top + y) * s.pitch + bytes(left), &mut row);
+        surface::write_bytes(cpu, &d, (point.1 + y) * d.pitch + bytes(point.0), &row);
     }
     surface::changed(cpu, dest);
 }
@@ -221,7 +249,7 @@ fn copy_rect(cpu: &mut Cpu, dest: u32, src: u32, point: (u32, u32), rect: [u32; 
 /// of another size: each of `dest`'s pixels takes the pixel of `s`
 /// under its middle, as Load does on Windows 98 SE
 /// (`tests/win32/data/win98-texture-load.md`). Both have as many bits a
-/// pixel, and neither is DXT.
+/// pixel, a whole number of bytes, and neither is DXT.
 fn stretch_level(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface::Surface) {
     let bpp = s.bytes_per_pixel() as usize;
     let row_len = s.width as usize * bpp;
@@ -285,10 +313,12 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
             return Err(D3DERR_TEXTURE_LOAD_FAILED);
         };
         let stretch = (a.width, a.height) != (b.width, b.height);
-        // The probe measured stretches of RGB levels only. One of DXT
+        // The probe measured stretches of 16-bit levels only. One of DXT
         // levels would have to decode and compress the blocks again, and
-        // fails as it did before.
-        if stretch && (a.compressed() || b.compressed()) {
+        // one of levels of less than a byte a pixel would have to take
+        // the bytes apart: both fail as they did before.
+        let packed = |l: &surface::Surface| l.compressed() || l.format.bits < 8;
+        if stretch && (packed(&a) || packed(&b)) {
             return Err(D3DERR_TEXTURE_LOAD_FAILED);
         }
         if b.key_set & 1 << KEY_SRC_BLT != 0

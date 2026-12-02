@@ -4353,6 +4353,9 @@ fn stretched_pattern(source: u32, dest: (u32, u32)) -> Vec<u32> {
 fn load_stretches_a_smaller_texture_over_a_larger_one() {
     let (hr, pixels) = run_pattern_load("load_stretch_up", 4, 1, (8, 8));
     assert_eq!(hr, 0);
+    // As the probe read them: (0, 0), (1, 0) and (2, 2) of a doubled
+    // texture.
+    assert_eq!([pixels[0], pixels[1], pixels[2 * 8 + 2]], [0x8000, 0x8000, 0x8021]);
     assert_eq!(pixels, stretched_pattern(4, (8, 8)));
     let (hr, pixels) = run_pattern_load("load_stretch_wide", 4, 1, (8, 4));
     assert_eq!(hr, 0);
@@ -4365,12 +4368,16 @@ fn load_stretches_a_smaller_texture_over_a_larger_one() {
 fn load_shrinks_a_larger_texture_into_a_smaller_one() {
     let (hr, pixels) = run_pattern_load("load_stretch_down", 8, 1, (4, 4));
     assert_eq!(hr, 0);
+    // As the probe read them: (0, 0), (1, 0) and (0, 1) of a halved
+    // texture are the source's (1, 1), (3, 1) and (1, 3).
+    assert_eq!([pixels[0], pixels[1], pixels[4]], [0x8021, 0x8023, 0x8061]);
     assert_eq!(pixels, stretched_pattern(8, (4, 4)));
 }
 
 /// Load of a mipmap into a texture of fewer levels copies the levels
 /// the destination has and fails with DDERR_NOTFOUND, as on Windows 98
-/// SE.
+/// SE. The probe's destination was a mipmap of one level; this one is a
+/// texture with no mipmap, which has no level after its first either.
 #[test]
 fn load_into_fewer_levels_copies_them_and_fails() {
     let (hr, pixels) = run_pattern_load("load_fewer_levels", 8, 2, (8, 8));

@@ -22,8 +22,9 @@ What the results show:
 - Between mipmaps it goes level by level, each level stretched: a 64x64
   mipmap of two levels into a 128x128 one of two leaves both levels
   stretched.
-- A mipmap of two levels into a texture of one copies the top level and
-  returns DDERR_NOTFOUND (887600FF).
+- A mipmap of two levels into a mipmap of one level copies the top
+  level and returns DDERR_NOTFOUND (887600FF). No case loads a mipmap
+  into a texture made without DDSCAPS_MIPMAP.
 - Both interfaces behave the same.
 
 `win98-texture-load-expected.md` has what was expected, as it was
