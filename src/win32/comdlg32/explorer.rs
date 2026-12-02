@@ -483,8 +483,10 @@ fn init(cpu: &mut Cpu, dlg: u32, id: u32) -> Option<u32> {
     file_types(cpu, &mut d, &mut o);
     // A file name with a wildcard is the filter, as when the user types
     // it and presses Open: Streets of SimCity opens its cities with
-    // `cities\*.sc2` and a filter whose pattern is garbage (#2794).
-    let pattern = &name[name_offset(&name)..];
+    // `cities\*.sc2` and a filter whose pattern is garbage (#2794). The
+    // name is the program's own when the dialog starts in lpstrInitialDir,
+    // so `/` may end its folder.
+    let pattern = name.rsplit(['\\', '/', ':']).next().unwrap_or("");
     if d.flags & OFN_NOVALIDATE == 0 && pattern.contains(['*', '?']) {
         d.filter = pattern.to_ascii_lowercase();
         let found = d
