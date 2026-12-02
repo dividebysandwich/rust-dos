@@ -1397,6 +1397,87 @@ mod tests {
         assert!(later.find(DYN_DATA, r"Config Manager\Enum").is_none());
     }
 
+    /// The HKLM\Enum keys that Config Manager's device nodes name, for
+    /// the nodes with no problem, in the nodes' order.
+    fn device_keys(registry: &Registry) -> Vec<u32> {
+        let Some(nodes) = registry.find(DYN_DATA, r"Config Manager\Enum") else {
+            return Vec::new();
+        };
+        registry
+            .key(nodes)
+            .children
+            .iter()
+            .filter(|&&node| registry.value(node, "Problem").is_some_and(|v| v.data == [0; 4]))
+            .filter(|&&node| registry.value(node, "HardWareKey").is_some())
+            .map(|&node| text(registry, node, "HardWareKey"))
+            .filter_map(|path| registry.find(LOCAL_MACHINE, &format!(r"Enum\{path}")))
+            .collect()
+    }
+
+    /// The sound card and the display adapter, as Interstate '76's setup
+    /// (InstallShield 3, its GETINFO.DLL) looks for them on its System
+    /// Requirements page: the first MEDIA-class key under HKLM\Enum whose
+    /// DeviceDesc has "Sound" in it, and the DeviceDesc of the first
+    /// started device in Config Manager whose Driver has "DISPLAY" in
+    /// it, in any case. Windows 98 SE in rust-dos's svga_s3 machine has
+    /// the Sound Blaster 16's key under Enum\Root\*PNPB003 and the S3's
+    /// under Enum\PCI, named after its PCI IDs, and the setup shows both.
+    #[test]
+    fn the_sound_card_and_display_adapter_are_found_as_setups_look() {
+        use crate::video::adapter::Adapter;
+        let s3 = r"PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00";
+        for (adapter, pci) in [(Adapter::S3, Some(s3)), (Adapter::Svga, None)] {
+            let dir = std::env::temp_dir().join(format!(
+                "rust-dos-registry-devices-{}-{adapter:?}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut cpu = Cpu::new(dir.clone());
+            cpu.bus.vga.adapter = adapter;
+            let registry = get(&mut cpu).clone();
+            let _ = std::fs::remove_dir_all(&dir);
+            // HKLM\Enum's keys, depth first, as RegEnumKey walks them.
+            let mut media = Vec::new();
+            let mut stack = vec![registry.find(LOCAL_MACHINE, "Enum").unwrap()];
+            while let Some(key) = stack.pop() {
+                let class = registry.value(key, "Class").map(|v| v.text());
+                if class.is_some_and(|c| c.to_ascii_uppercase().starts_with("MEDIA")) {
+                    media.push(key);
+                }
+                stack.extend(registry.key(key).children.iter().rev());
+            }
+            let has = |key: u32, name: &str, part: &str| {
+                registry
+                    .value(key, name)
+                    .is_some_and(|v| v.text().to_ascii_uppercase().contains(part))
+            };
+            // The setup's search for "Sound" heeds the case.
+            let sound = media
+                .into_iter()
+                .find(|&key| {
+                    let desc = registry.value(key, "DeviceDesc");
+                    desc.is_some_and(|v| v.text().contains("Sound"))
+                })
+                .unwrap_or_else(|| panic!("{adapter:?}: no sound card"));
+            assert_eq!(
+                text(&registry, sound, "DeviceDesc"),
+                "Sound Blaster 16 or AWE-32 or compatible"
+            );
+            let display = device_keys(&registry)
+                .into_iter()
+                .find(|&key| has(key, "Driver", "DISPLAY"))
+                .unwrap_or_else(|| panic!("{adapter:?}: no display adapter"));
+            let name = adapter.describe();
+            let name = name.strip_suffix(" (3D)").unwrap_or(name);
+            assert_eq!(registry.value(display, "DeviceDesc").unwrap().text(), name);
+            if let Some(pci) = pci {
+                let key = registry.find(LOCAL_MACHINE, &format!(r"Enum\{pci}"));
+                assert_eq!(key, Some(display), "{adapter:?}");
+            }
+        }
+    }
+
     /// A registration file of Windows 3.1's REGEDIT, as Video for
     /// Windows 1.1's MPLAYER.REG has it: each line sets a key's default
     /// value, `= ` with nothing after it the empty string; comment lines
