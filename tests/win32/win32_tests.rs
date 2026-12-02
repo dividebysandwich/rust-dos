@@ -9045,6 +9045,171 @@ fn a_program_loads_and_frees_dlls() {
     assert_eq!(text, "B detached\r\n");
 }
 
+/// OLE32's CoLoadLibrary loads a DLL by its wide path, with the DLLs it
+/// imports looked for in its own folder first, as
+/// LoadLibraryEx(name, NULL, LOAD_WITH_ALTERED_SEARCH_PATH) does, and
+/// CoFreeLibrary frees it as FreeLibrary does. InstallShield's setup
+/// engine loads its DLLs so (#2678).
+#[test]
+fn co_load_library_loads_a_dll_from_its_folder_and_co_free_library_frees_it() {
+    let names: &[&str] = &["GetModuleHandleA", "GetLastError"];
+    let ole: &[&str] = &["CoLoadLibrary", "CoFreeLibrary"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names), ("OLE32.DLL", ole)];
+    const MODULE: u32 = 0x180;
+    const PATH: u32 = 0x1C0;
+    const MISSING: u32 = 0x200;
+    let mut data = vec![0u8; 0x240];
+    data[0x130..0x136].copy_from_slice(b"A.DLL\0");
+    let path = wide("C:\\SUB\\A.DLL");
+    data[PATH as usize..PATH as usize + path.len()].copy_from_slice(&path);
+    let missing = wide("C:\\SUB\\NOPE.DLL");
+    data[MISSING as usize..MISSING as usize + missing.len()].copy_from_slice(&missing);
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        assert_eq!(l.data, PROGRAM_DATA);
+        let k = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let o = |name: &str| l.import(names.len() + ole.iter().position(|n| *n == name).unwrap());
+        a.xor(ebx, ebx)?;
+        // A.DLL from C:\SUB, and B.DLL, which it imports, from there too.
+        a.push(1)?;
+        a.push(l.at(PATH) as i32)?;
+        a.call(o("CoLoadLibrary"))?;
+        a.mov(dword_ptr(l.at(MODULE)), eax)?;
+        a.test(eax, eax)?;
+        check(a, true, 0)?;
+        a.mov(eax, dword_ptr((A_COUNTS + 4) as u64))?;
+        a.add(eax, dword_ptr((B_COUNTS + 4) as u64))?;
+        a.cmp(eax, 2)?;
+        check(a, false, 1)?;
+        a.push(l.at(0x130) as i32)?;
+        a.call(k("GetModuleHandleA"))?;
+        a.cmp(eax, dword_ptr(l.at(MODULE)))?;
+        check(a, false, 2)?;
+        // Freed, both.
+        a.push(dword_ptr(l.at(MODULE)))?;
+        a.call(o("CoFreeLibrary"))?;
+        a.mov(eax, dword_ptr(A_COUNTS as u64))?;
+        a.add(eax, dword_ptr(B_COUNTS as u64))?;
+        a.cmp(eax, 2)?;
+        check(a, false, 3)?;
+        a.push(l.at(0x130) as i32)?;
+        a.call(k("GetModuleHandleA"))?;
+        a.test(eax, eax)?;
+        check(a, false, 4)?;
+        // A DLL that isn't there: NULL, and Windows 95's
+        // ERROR_DLL_NOT_FOUND.
+        a.push(0)?;
+        a.push(l.at(MISSING) as i32)?;
+        a.call(o("CoLoadLibrary"))?;
+        a.mov(esi, eax)?;
+        a.call(k("GetLastError"))?;
+        let mut wrong = a.create_label();
+        a.cmp(eax, 1157)?;
+        a.jne(wrong)?;
+        a.test(esi, esi)?;
+        a.set_label(&mut wrong)?;
+        check(a, false, 5)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(BASE, None, imports, &data, &[("", &main)], &[]);
+    let dir = scratch("co_load_library", &[("T.EXE", exe)]);
+    fs::create_dir_all(dir.join("SUB")).unwrap();
+    fs::write(dir.join("SUB").join("A.DLL"), dll_a()).unwrap();
+    fs::write(dir.join("SUB").join("B.DLL"), dll_b()).unwrap();
+    let mut cpu = Cpu::new(dir);
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(
+        run_to_exit(&mut cpu, 400),
+        "the program didn't end: {:?}",
+        printed(&cpu)
+    );
+    let (code, text) = (cpu.errorlevel, printed(&cpu));
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
+    assert_eq!(text, "B detached\r\n");
+}
+
+/// RPCRT4's UuidCreate makes random UUIDs (version 4), a new one each
+/// call; UuidToStringA writes one as 36 small letters, digits and
+/// dashes in a block that RpcStringFreeA frees, clearing the pointer,
+/// and UuidFromStringA reads it back.
+/// InstallShield 7's setup engine names its folders so (#2678).
+#[test]
+fn uuid_create_makes_new_uuids_that_uuid_to_string_writes() {
+    let names: &[&str] = &[
+        "UuidCreate",
+        "UuidToStringA",
+        "RpcStringFreeA",
+        "UuidFromStringA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("RPCRT4.DLL", names)];
+    const FIRST: u32 = 0x40;
+    const SECOND: u32 = 0x50;
+    const TEXT: u32 = 0x60;
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        a.xor(ebx, ebx)?;
+        a.push(l.at(FIRST) as i32)?;
+        a.call(f("UuidCreate"))?;
+        a.mov(esi, eax)?;
+        a.push(l.at(SECOND) as i32)?;
+        a.call(f("UuidCreate"))?;
+        a.or(eax, esi)?;
+        check(a, false, 0)?;
+        // Version 4, and the two differ.
+        a.movzx(eax, byte_ptr(l.at(FIRST + 7)))?;
+        a.and(eax, 0xF0)?;
+        a.cmp(eax, 0x40)?;
+        check(a, false, 1)?;
+        a.mov(eax, dword_ptr(l.at(FIRST)))?;
+        a.cmp(eax, dword_ptr(l.at(SECOND)))?;
+        check(a, true, 2)?;
+        a.push(l.at(TEXT) as i32)?;
+        a.push(l.at(FIRST) as i32)?;
+        a.call(f("UuidToStringA"))?;
+        a.test(eax, eax)?;
+        check(a, false, 3)?;
+        // "xxxxxxxx-xxxx-4xxx-...", 36 characters.
+        a.mov(esi, dword_ptr(l.at(TEXT)))?;
+        a.movzx(eax, byte_ptr(esi + 8))?;
+        a.movzx(ecx, byte_ptr(esi + 14))?;
+        a.shl(ecx, 8)?;
+        a.or(eax, ecx)?;
+        a.movzx(ecx, byte_ptr(esi + 36))?;
+        a.shl(ecx, 16)?;
+        a.or(eax, ecx)?;
+        a.cmp(eax, 0x34_2D)?;
+        check(a, false, 4)?;
+        // UuidFromStringA reads the string back over the second.
+        a.push(l.at(SECOND) as i32)?;
+        a.push(esi)?;
+        a.call(f("UuidFromStringA"))?;
+        a.mov(ecx, dword_ptr(l.at(FIRST)))?;
+        a.xor(ecx, dword_ptr(l.at(SECOND)))?;
+        a.or(eax, ecx)?;
+        a.mov(ecx, dword_ptr(l.at(FIRST + 12)))?;
+        a.xor(ecx, dword_ptr(l.at(SECOND + 12)))?;
+        a.or(eax, ecx)?;
+        check(a, false, 6)?;
+        a.push(l.at(TEXT) as i32)?;
+        a.call(f("RpcStringFreeA"))?;
+        a.or(eax, dword_ptr(l.at(TEXT)))?;
+        check(a, false, 5)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(BASE, None, imports, &[0; 0x80], &[("", &main)], &[]);
+    let (code, text) = run_files("uuid_create", &[("T.EXE", exe)]);
+    assert_eq!(
+        code,
+        0x7F,
+        "the checks that failed: {:07b} {text}",
+        !code & 0x7F
+    );
+}
+
 /// GetThreadContext writes the parts of the CONTEXT its flags name and
 /// nothing else. SafeDisc 1's loader keeps a CONTEXT of Windows 98's
 /// headers, 0CCh bytes, with its own pointers after it, and asks for the
@@ -22567,6 +22732,33 @@ fn call_byte(test: &str, dll: &str, function: &str, args: &[u32], byte: Option<u
 /// when `byte` is set.
 fn tapi(test: &str, function: &str, args: &[u32], byte: bool) -> u8 {
     call_byte(test, "TAPI32.DLL", function, args, byte.then_some(0))
+}
+
+/// IsTextUnicode is a stub on Windows 98: it says no text is Unicode.
+#[test]
+fn is_text_unicode_says_no_as_windows_98_does() {
+    let args = [CALL_DATA, 4, 0];
+    let answer = call_byte(
+        "is_text_unicode",
+        "ADVAPI32.DLL",
+        "IsTextUnicode",
+        &args,
+        None,
+    );
+    assert_eq!(answer, 0);
+}
+
+/// Windows 98 has the file security and service functions only as stubs
+/// that fail with ERROR_CALL_NOT_IMPLEMENTED. The setup library of
+/// DirectX 8.1 calls GetFileSecurityA before it replaces a file.
+#[test]
+fn file_security_and_services_fail_as_on_windows_98() {
+    let advapi =
+        |test, function, args: &[u32]| call_byte(test, "ADVAPI32.DLL", function, args, None);
+    let file = [CALL_DATA, 4, CALL_DATA, 64, CALL_DATA];
+    assert_eq!(advapi("file_security", "GetFileSecurityA", &file), 0);
+    let service = [0x1234, CALL_DATA, 0xF01FF];
+    assert_eq!(advapi("open_service", "OpenServiceA", &service), 0);
 }
 
 #[test]
