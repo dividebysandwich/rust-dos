@@ -303,7 +303,8 @@ pub fn prompt(cpu: &mut Cpu) {
 pub fn prompt_break(cpu: &mut Cpu) {
     let ran = std::mem::take(&mut cpu.batch.crlf.command_ran);
     // The shell reads a line: the empty batch line before doesn't count
-    // for the echo of the next, and its transient part is in place.
+    // for the echo of the next, and a reload of its transient part no
+    // longer changes the end of a batch file.
     cpu.batch.crlf.null_line = false;
     *cpu.batch.crlf.reloaded = false;
     if ran && cpu.batch.echo && !cpu.batch.is_active() {

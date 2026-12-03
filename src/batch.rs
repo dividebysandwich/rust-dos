@@ -355,8 +355,9 @@ impl Batch {
             if kind != FrameKind::Pipe {
                 self.crlf.command_ran = false;
             }
-            // A line read, a label too: COMMAND.COM's transient part is
-            // as it was again (`CrLf::reloaded`).
+            // A line read, a label too, ends what a reload of COMMAND.COM's
+            // transient part does to the end of a batch file
+            // (`CrLf::reloaded`).
             if !end_of_file {
                 *self.crlf.reloaded = false;
             }
