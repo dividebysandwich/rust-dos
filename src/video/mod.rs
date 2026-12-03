@@ -892,6 +892,14 @@ fn vbe_overlaid(bus: &Bus) -> bool {
     virge_overlay || ati || bus.verite.native || s3_cursor
 }
 
+/// The VESA rows `render_vbe_rows` converted since the program started.
+/// `/api/status` gives them as `video.vesa_rows.converted`.
+pub static VESA_ROWS_CONVERTED: AtomicU64 = AtomicU64::new(0);
+/// The VESA rows `render_vbe_rows` kept since the program started, as
+/// their pixels were the ones they were drawn from. `/api/status` gives
+/// them as `video.vesa_rows.kept`.
+pub static VESA_ROWS_KEPT: AtomicU64 = AtomicU64::new(0);
+
 /// A VESA mode with nothing drawn over its pixels (`vbe_overlaid`): the
 /// rows of the picture that show the canvas rows `candidates`, each
 /// converted only where its pixels differ from those it was drawn from
@@ -899,13 +907,6 @@ fn vbe_overlaid(bus: &Bus) -> bool {
 /// flips between pages that differ in a few rows, or marks the whole
 /// screen for a small change, has those rows converted, not the whole
 /// picture. Canvas rows below the picture are black.
-/// The VESA rows `render_vbe_rows` looked at since the program started:
-/// those it converted, and those it kept because their pixels were the
-/// ones they were drawn from. `/api/status` gives them as
-/// `video.vesa_rows`.
-pub static VESA_ROWS_CONVERTED: AtomicU64 = AtomicU64::new(0);
-pub static VESA_ROWS_KEPT: AtomicU64 = AtomicU64::new(0);
-
 fn render_vbe_rows(
     canvas: &mut [u8],
     canvas_w: usize,
