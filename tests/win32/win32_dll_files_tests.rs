@@ -1563,7 +1563,7 @@ RegisterOCXs=NoServer
 RunPostSetupCommands=Post
 
 [NoCommand]
-RunPreSetupCommands=Missing
+RunPreSetupCommands=Missing,Later
 CopyFiles=Never
 
 [Again]
@@ -1609,6 +1609,10 @@ HKLM,"Software\Test","Where",,"%49001%"
 
 [Missing]
 C:\NONE.EXE
+C:\OTHER.EXE
+
+[Later]
+C:\LATER.EXE
 "#;
 
 /// The command lines of `calls_launch_inf_section`, by the function
@@ -1660,8 +1664,9 @@ fn calls_launch_inf_section() -> Vec<u8> {
 /// DLL just copied, which loads with the DLL it imports from its own
 /// folder; RunPostSetupCommands runs last. A DLL without
 /// DllRegisterServer, or a command that doesn't start, fails the
-/// install, and what comes after it isn't done. LaunchINFSectionEx wants
-/// the INF by its full path, else E_INVALIDARG.
+/// install: the rest of the command's list runs, and what comes after
+/// the list isn't done. LaunchINFSectionEx wants the INF by its full
+/// path, else E_INVALIDARG.
 #[test]
 fn launch_inf_section_installs() {
     let (dll, dep) = (registered_dll(), dependency_dll());
@@ -1700,4 +1705,7 @@ fn launch_inf_section_installs() {
     assert!(pre < copied && copied < registered && registered < post);
     find(r"C:\SETUP\DEP.DLL has no DllRegisterServer");
     find(r"C:\NONE.EXE doesn't start");
+    find(r"C:\OTHER.EXE doesn't start");
+    let later = lines.iter().any(|l| l.contains("LATER.EXE"));
+    assert!(!later, "the list after a failed one ran: {lines:#?}");
 }
