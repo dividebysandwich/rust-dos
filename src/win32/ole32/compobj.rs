@@ -986,10 +986,8 @@ fn write_record(cpu: &mut Cpu, t: &mut Task) -> Next {
     cpu.bus.guest_write_bytes(s + R_IID, &iid.0);
     cpu.bus.guest_write_32(s + R_POINTER, id);
     cpu.bus.guest_write_32(s + R_FLAGS, t.var(M_FLAGS));
-    if release {
-        if let Some(method) = super::method(cpu, pointer, RELEASE) {
-            return Next::call(method, &[pointer], 8);
-        }
+    if release && let Some(method) = super::method(cpu, pointer, RELEASE) {
+        return Next::call(method, &[pointer], 8);
     }
     write_stream(cpu, t)
 }
@@ -1041,8 +1039,22 @@ pub fn co_unmarshal_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !initialized(cpu) {
         return Some(CO_E_NOTINITIALIZED);
     }
+    if let Some(loading) = load_proxy_stub(cpu, iid) {
+        return loading;
+    }
     let vars = vec![calls::UNMARSHAL, stream, iid, out, MODE_UNMARSHAL, 0];
     calls::start(cpu, vars, MARSHAL_SCRATCH)
+}
+
+/// Load the program's proxy/stub DLL for the interface at `iid`, if it
+/// has one this process hasn't loaded yet; the function then runs
+/// again. Without it, another thread's object of a single-threaded
+/// apartment would get no proxy and be called in the wrong thread. The
+/// interface asked for is the one marshalled, as a rule: one marshalled
+/// as another still gets a proxy only if its DLL is loaded.
+fn load_proxy_stub(cpu: &mut Cpu, iid: u32) -> Option<Option<u32>> {
+    let iid = Guid::read(cpu, iid)?;
+    super::rpc::ndr::load(cpu, &[iid])
 }
 
 /// CoGetInterfaceAndReleaseStream(stream, iid, out).
@@ -1052,6 +1064,9 @@ pub fn co_get_interface_and_release_stream(cpu: &mut Cpu, args: &[u32]) -> Optio
     };
     if stream == 0 || out == 0 {
         return Some(E_INVALIDARG);
+    }
+    if let Some(loading) = load_proxy_stub(cpu, iid) {
+        return loading;
     }
     let vars = vec![calls::UNMARSHAL, stream, iid, out, MODE_UNMARSHAL, 1];
     calls::start(cpu, vars, MARSHAL_SCRATCH)
@@ -1076,13 +1091,22 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         Some(method) => Next::call(method, &[object], step),
         None => Next::call(0, &[], step),
     };
+    // A failure returns `result`. CoGetInterfaceAndReleaseStream
+    // releases the stream then too, as Windows does.
+    let fail = |cpu: &mut Cpu, t: &mut Task, result: u32| {
+        t.set(U_RESULT, result);
+        if t.var(U_RELEASE_STREAM) != 0 {
+            return release(cpu, stream, 4);
+        }
+        Next::Done(result)
+    };
     match t.step {
         0 => {
             if t.var(U_OUT) != 0 {
                 com::write_out(cpu, t.var(U_OUT), 0);
             }
             let Some(read) = super::method(cpu, stream, STREAM_READ) else {
-                return Next::Done(E_INVALIDARG);
+                return fail(cpu, t, E_INVALIDARG);
             };
             cpu.bus.guest_write_32(s + S_READ, 0);
             Next::call(read, &[stream, s, RECORD, s + S_READ], 1)
@@ -1090,10 +1114,10 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         1 => {
             let read = cpu.bus.guest_read_32(s + S_READ);
             if value & 0x8000_0000 != 0 || read < RECORD {
-                return Next::Done(STG_E_READFAULT);
+                return fail(cpu, t, STG_E_READFAULT);
             }
             if cpu.bus.guest_read_32(s) != SIGNATURE {
-                return Next::Done(E_INVALIDARG);
+                return fail(cpu, t, E_INVALIDARG);
             }
             let version = cpu.bus.guest_read_32(s + R_VERSION);
             let normal = cpu.bus.guest_read_32(s + R_FLAGS) == MSHLFLAGS_NORMAL;
@@ -1112,12 +1136,12 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // The object itself in its own apartment, else a proxy
                 // whose calls go to its thread.
                 (pointer, drop) = match super::rpc::unmarshal(cpu, pointer, !normal) {
-                    super::rpc::Unmarshalled::Gone => return Next::Done(CO_E_OBJNOTCONNECTED),
+                    super::rpc::Unmarshalled::Gone => return fail(cpu, t, CO_E_OBJNOTCONNECTED),
                     super::rpc::Unmarshalled::Object(object, drop) => (object, drop),
                     super::rpc::Unmarshalled::Proxy(proxy) => (proxy, true),
                 };
             } else if version != VERSION_POINTER {
-                return Next::Done(E_INVALIDARG);
+                return fail(cpu, t, E_INVALIDARG);
             }
             t.set(U_POINTER, pointer);
             t.set(U_DROP, drop as u32);
@@ -1126,7 +1150,7 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return release(cpu, pointer, 4);
             }
             let Some(qi) = super::method(cpu, pointer, QUERY_INTERFACE) else {
-                return Next::Done(E_INVALIDARG);
+                return fail(cpu, t, E_INVALIDARG);
             };
             Next::call(qi, &[pointer, t.var(U_IID), t.var(U_OUT)], 2)
         }

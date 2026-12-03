@@ -432,7 +432,8 @@ pub fn marshal(cpu: &mut Cpu, p: u32, iid: &Guid) -> (u32, bool) {
 
 /// What `unmarshal` gives.
 pub enum Unmarshalled {
-    /// The export is gone.
+    /// The export is gone, or is another process's and can't have a
+    /// proxy.
     Gone,
     /// The object itself, and whether the caller holds a reference to
     /// it that it releases.
@@ -462,8 +463,13 @@ pub fn unmarshal(cpu: &mut Cpu, id: u32, keep: bool) -> Unmarshalled {
         // proxy, and Windows fails to marshal it. A thread of the
         // object's process gets the object itself instead and calls it
         // in its own thread, which keeps the built-in DLLs' objects,
-        // which have no type libraries, usable from any thread.
+        // which have no type libraries, usable from any thread. Another
+        // process's object can't be had, and normal data's reference
+        // goes as `get_iface` lets it go.
         if e.pid != current_pid(cpu) {
+            if !keep {
+                release_export(cpu, id, 1);
+            }
             return Unmarshalled::Gone;
         }
     }
