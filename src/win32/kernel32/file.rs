@@ -191,7 +191,8 @@ pub(crate) fn open_file(
     // Its files can take entries past DOS's FILES=, as on Windows 9x.
     let result = cpu.bus.disk.win32_open_call(|disk| {
         if create {
-            // A new file's name keeps the case it is given, as on Windows 9x.
+            // A new file's name keeps the case it is given, as on
+            // Windows 9x.
             return disk.long_name_call(|disk| disk.create_file(&name, psp));
         }
         let sft = disk.open_file(&name, mode, psp)?;
