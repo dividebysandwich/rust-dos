@@ -1079,7 +1079,9 @@ impl Atapi {
             let image = env.cd(self.drive).unwrap();
             let selection = self.cdb[10] & 7;
             for i in 0..self.xfer as usize {
-                let lba = self.lba_next + i as u32;
+                // A read from the first track's pregap, below sector 0,
+                // goes on to sector 0 and up.
+                let lba = self.lba_next.wrapping_add(i as u32);
                 let at = i * size;
                 let read = match main {
                     Some(RAW_SECTOR) => {
@@ -1126,7 +1128,7 @@ impl Atapi {
                     }
                     // The head stays at the sector that failed, for READ
                     // SUB-CHANNEL.
-                    self.lba_next = lba.saturating_add(1);
+                    self.lba_next = lba.wrapping_add(1);
                     ok = false;
                     break;
                 }
@@ -1160,7 +1162,7 @@ impl Atapi {
             return false;
         }
         self.prepare_read((self.xfer as usize * size).min(self.max_bytes as usize));
-        self.lba_next += self.xfer;
+        self.lba_next = self.lba_next.wrapping_add(self.xfer);
         self.count = 0x02;
         true
     }

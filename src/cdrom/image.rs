@@ -950,10 +950,14 @@ impl CdImage {
     /// (or only Q), P and Q as the disc's layout makes them, with R-W
     /// zero.
     pub fn read_subchannel(&self, lba: u32, out: &mut [u8; 96]) -> io::Result<()> {
-        let track = self.track_at(lba).ok_or_else(out_of_range)?;
+        let track = self
+            .track_at(lba)
+            .or_else(|| self.lead_pregap(lba))
+            .ok_or_else(out_of_range)?;
         out.fill(0);
-        // P marks the pause before a track.
-        if lba < track.start {
+        // P marks the pause before a track, the first track's below
+        // sector 0 (`lead_pregap`) included.
+        if before_start(track, lba) {
             out[..12].fill(0xFF);
         }
         out[12..24].copy_from_slice(&made_q(track, lba));
@@ -1175,9 +1179,11 @@ impl SubFile {
         format!("{}, sectors {} to {}", layout, self.first, self.end() - 1)
     }
 
-    /// Where sector `lba`'s entry is in the file, if it has one.
+    /// Where sector `lba`'s entry is in the file, if it has one. A sector
+    /// below 0, in the first track's pregap, has wrapped (`lead_pregap`):
+    /// a file from the lead-in on has it.
     fn entry(&self, lba: u32) -> Option<u64> {
-        let entry = u64::try_from(lba as i64 - self.first).ok()?;
+        let entry = u64::try_from(lba as i32 as i64 - self.first).ok()?;
         (entry < self.backing.len / 96).then_some(entry * 96)
     }
 
@@ -1327,8 +1333,8 @@ fn q_crc(q: &[u8]) -> u16 {
 /// the position (ADR 1) and its CRC. In a pregap the relative time counts
 /// down to 0 at its last sector.
 fn made_q(track: &Track, lba: u32) -> [u8; 12] {
-    let (index, relative) = match lba < track.start {
-        true => (0, track.start - lba - 1),
+    let (index, relative) = match before_start(track, lba) {
+        true => (0, track.start.wrapping_sub(lba) - 1),
         false => (1, lba - track.start),
     };
     let msf = |frames: u32| {
@@ -1343,10 +1349,18 @@ fn made_q(track: &Track, lba: u32) -> [u8; 12] {
     q[1] = bcd(track.number as u32);
     q[2] = index;
     q[3..6].copy_from_slice(&msf(relative));
-    q[7..10].copy_from_slice(&msf(lba + super::LBA_OFFSET));
+    q[7..10].copy_from_slice(&msf(lba.wrapping_add(super::LBA_OFFSET)));
     let crc = q_crc(&q);
     q[10..12].copy_from_slice(&crc.to_be_bytes());
     q
+}
+
+/// Whether sector `lba` is in the pregap of `track`, before its start. A
+/// sector of the first track's pregap below sector 0 (`lead_pregap`) has
+/// wrapped round to the top of the range, and counts as the negative
+/// number it is.
+fn before_start(track: &Track, lba: u32) -> bool {
+    (lba.wrapping_sub(track.start) as i32) < 0
 }
 
 /// The position a Q subchannel of ADR 1 gives, if its CRC is good.

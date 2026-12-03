@@ -286,6 +286,16 @@ fn sectors_whose_edc_fails_are_read_errors() {
     let edc = u32::from_le_bytes(raw[2064..2068].try_into().unwrap());
     assert_eq!(edc, rust_dos::cdrom::edc(&raw[..2064]));
     assert_eq!(raw[16..2064], [0; 2048]);
+    // A read from the pregap goes on into sector 0, and each sector's
+    // formatted Q says where it is: track 1's index 0 at 00:01:74, then
+    // its index 1 at 00:02:00.
+    let across = [0xB9, 0, 0, 0, 1, 74, 0, 2, 1, 0x10, 0, 2];
+    let data = packet(&mut bus, across, 0xFFFE).unwrap();
+    assert_eq!(data.len(), 2 * (2048 + 16));
+    assert_eq!(data[..2048], [0; 2048]);
+    assert_eq!(data[2048..2058], [0x41, 1, 0, 0, 0, 0, 0, 0, 1, 0x74]);
+    assert_eq!(data[2064..2064 + 2048], image[..2048]);
+    assert_eq!(data[4112..4122], [0x41, 1, 1, 0, 0, 0, 0, 0, 2, 0]);
 }
 
 #[test]
