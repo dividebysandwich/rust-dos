@@ -5690,6 +5690,12 @@ Query9_GetData
 StateBlock9_Capture
 StateBlock9_Apply
 Shader9_GetFunction
+Validator9_QueryInterface
+Validator9_AddRef
+Validator9_Release
+Validator9_Begin
+Validator9_Instruction
+Validator9_End
 
 MODULE KERNEL
 CallReturn16

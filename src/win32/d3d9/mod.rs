@@ -16,9 +16,11 @@
 //! The device is the one Direct3D 8 has (`d3d8::caps`), with a few
 //! things more: the scissor test, vertex declarations of Direct3D 9's
 //! types, offsets into vertex buffers, StretchRect and ColorFill, and
-//! event queries. Its caps say so. There are no vertex shaders (the
-//! caps give version 0, and CreateVertexShader fails), no pixel shaders,
-//! no multiple render targets and no instancing, which needs vs_3_0.
+//! event queries, and vs_1_0 and vs_1_1 vertex shaders, which Direct3D
+//! 8's machine runs on the processor (`d3d8::shader`), their inputs
+//! taken from the declaration by the usages their DCL instructions give.
+//! Its caps say so. There are no pixel shaders, no multiple render
+//! targets and no instancing, which needs vs_3_0.
 //!
 //! Parts of this follow Wine 1.2.3's d3d9 (device.c, directx.c,
 //! vertexdeclaration.c and others), which is under the GNU Lesser
@@ -383,8 +385,8 @@ static APIS: &[Api] = &[
         3,
         objects::create_vertex_shader,
     ),
-    method("Device9_SetVertexShader", 2, objects::set_shader),
-    method("Device9_GetVertexShader", 2, objects::get_shader),
+    method("Device9_SetVertexShader", 2, objects::set_vertex_shader),
+    method("Device9_GetVertexShader", 2, objects::get_vertex_shader),
     method(
         "Device9_SetVertexShaderConstantF",
         4,
@@ -563,6 +565,12 @@ static APIS: &[Api] = &[
     method("StateBlock9_Capture", 1, objects::state_block_capture),
     method("StateBlock9_Apply", 1, objects::state_block_apply),
     method("Shader9_GetFunction", 3, objects::shader_get_function),
+    method("Validator9_QueryInterface", 3, validator_query_interface),
+    method("Validator9_AddRef", 1, validator_add_ref),
+    method("Validator9_Release", 1, validator_release),
+    method("Validator9_Begin", 4, validator_ok),
+    method("Validator9_Instruction", 5, validator_ok),
+    method("Validator9_End", 1, validator_ok),
 ];
 
 const IUNKNOWN: [&str; 3] = ["D3D9_QueryInterface", "D3D9_AddRef", "D3D9_Release"];
@@ -836,6 +844,14 @@ const STATEBLOCK9: [&str; 6] = concat(
 );
 
 const SHADER9: [&str; 5] = concat(IUNKNOWN, ["Object9_GetDevice", "Shader9_GetFunction"]);
+const VALIDATOR9: [&str; 6] = [
+    "Validator9_QueryInterface",
+    "Validator9_AddRef",
+    "Validator9_Release",
+    "Validator9_Begin",
+    "Validator9_Instruction",
+    "Validator9_End",
+];
 
 /// The vtables, by their places in this list: the first eight of the
 /// kinds D3D8's have in the same places. Append only.
@@ -892,6 +908,10 @@ static VTABLES: &[Vtable] = &[
         name: "IDirect3DPixelShader9",
         methods: &SHADER9,
     },
+    Vtable {
+        name: "IDirect3DShaderValidator9",
+        methods: &VALIDATOR9,
+    },
 ];
 
 pub const V_DIRECT3D9: usize = d3d8::V_DIRECT3D8;
@@ -907,6 +927,7 @@ pub const V_QUERY9: usize = 9;
 pub const V_STATEBLOCK9: usize = 10;
 pub const V_VERTEXSHADER9: usize = 11;
 pub const V_PIXELSHADER9: usize = 12;
+const V_VALIDATOR9: usize = 13;
 
 pub use d3d8::{D3D_OK, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE};
 
@@ -1067,10 +1088,71 @@ fn nothing(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// Direct3DShaderValidatorCreate9(): the debug runtime's validator,
-/// which there is none of.
-fn shader_validator_create(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(0)
+/// Direct3DShaderValidatorCreate9(): an IDirect3DShaderValidator9,
+/// with one reference, or NULL if the heap is full. D3DX asks for one
+/// before it assembles or compiles a shader, and fails without it.
+/// This one passes every shader, as Wine's does: the shaders the
+/// device takes are checked when they are created.
+fn shader_validator_create(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let Some(at) = com::new_interface(cpu, dll_index(), V_VALIDATOR9, 0, 4) else {
+        return Some(0);
+    };
+    cpu.bus.guest_write_32(at + com::HEADER, 1);
+    Some(at)
+}
+
+/// The validator `this`, if it is one: the address of its count.
+fn validator_count(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    let (vtable, _) = com::interface_of(cpu, dll_index(), this)?;
+    (vtable == V_VALIDATOR9 && cpu.bus.guest_probe(this, 12, true)).then_some(this + com::HEADER)
+}
+
+/// QueryInterface(this, iid, out): IUnknown, which every COM object
+/// gives, is the validator itself with another reference, as in Wine.
+/// It gives no other interface: the SDK's headers don't declare
+/// IDirect3DShaderValidator9, so programs have no IID to ask for it by.
+fn validator_query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, iid, out] = args[..] else {
+        return Some(com::E_INVALIDARG);
+    };
+    if !com::write_out(cpu, out, 0) {
+        return Some(com::E_POINTER);
+    }
+    if Guid::read(cpu, iid) != Some(com::IID_IUNKNOWN) || validator_count(cpu, this).is_none() {
+        return Some(com::E_NOINTERFACE);
+    }
+    validator_add_ref(cpu, &[this]);
+    com::write_out(cpu, out, this);
+    Some(com::S_OK)
+}
+
+/// AddRef(this): the new count.
+fn validator_add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(at) = validator_count(cpu, args[0]) else {
+        return Some(0);
+    };
+    let refs = cpu.bus.guest_read_32(at).wrapping_add(1);
+    cpu.bus.guest_write_32(at, refs);
+    Some(refs)
+}
+
+/// Release(this): the new count; the validator goes at 0.
+fn validator_release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(at) = validator_count(cpu, args[0]) else {
+        return Some(0);
+    };
+    let refs = cpu.bus.guest_read_32(at).saturating_sub(1);
+    cpu.bus.guest_write_32(at, refs);
+    if refs == 0 {
+        com::free_interface(cpu, args[0]);
+    }
+    Some(refs)
+}
+
+/// Begin(this, callback, context, flags), Instruction(this, file, line,
+/// tokens, count) and End(this): every shader passes.
+fn validator_ok(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(D3D_OK)
 }
 
 /// D3DPERF_BeginEvent(color, name): the events begun and not ended
