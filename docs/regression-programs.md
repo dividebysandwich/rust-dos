@@ -250,6 +250,8 @@ the built-in DLLs.
 | | HWiNFO for DOS (#2062) | text with a loaded font | as above | yes |
 | | Hercules and Tandy: Xenon 2, the menu on each; 4x4 Off-Road Racing, a race on each; Demon Stalkers, level 1 on the Tandy | the only scenes on those machines | as above | yes |
 | | The game suite's CGA, EGA and VGA scenarios | blessed hashes | as above | yes |
+| DOS console output in CGA graphics modes (`console_by_bios`), the shell's CLS | Bilingual Adventure `fixtures/bilingual-adventure/title.plan.json`, 20000 (#2810) | prints its title through DOS (INT 21h AH=40h to handle 1) in the CGA's 640x200 mode; `[autoexec]` types CLS in the 80-column text mode | `/api/status` `video` mode; `[MAIN] Processing Command: CLS` | yes |
+| | Civilization `fixtures/civilization/new-game.plan.json`, `svga.conf` (#2810) | `[autoexec]` types CLS in the 80-column text mode before the game | `[MAIN] Processing Command: CLS` | yes |
 | VESA modes | Quake's software renderer, E4M1 at 1024x768 and E2M1 at 800x600, and Terminator: SkyNET, a start at 640x480 (#2346) | linear frame buffer at 1024x768, 800x600, 640x480 | `/api/status` `video`; `mapped_memory.device` | yes |
 | | Ascendancy, Perfect Assassin (#2095, #1287); Z in 640x400 | the bank window | `mapped_memory.video` | yes |
 | | Amok (DOS), `fixtures/amok/level1-dos.plan.json`, 150000 | VESA 110h (640x480, 15 bits) through the bank window, with no linear frame buffer, flipping pages by the VBE display start: 2882 flips by 82 s (f4c8e5f1) | `/api/status` `video.vbe`, `activity.flips` | yes |
@@ -757,6 +759,7 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | Aliens: A Comic Book Adventure (1995) | CD, installed with the first disc's INSTALL.BAT, SB16 in SETUP | DOS, the default machine, C: under an overlay | `second-run.plan.json`: the menu, QUIT, the game again, LOAD ADVENTURE at 98 s | 100000, 1995-04-11 12:34:56 |
 | Amok (1996) | CD; C: holds the `DIG.INI` of the disc's sound setup (Sound Blaster 16) | DOS, `svga`, `cpu=pentium`, 16 MB, SB16 (`dos.conf`); built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB (`voodoo3.conf`) | `level1-dos.plan.json`, `level1-win.plan.json`: the intro, a new game, a stretch of level 1 | 150000, 1996-12-01 12:00:00 |
 | Beetle Crazy Cup (2000) | CD, installed with its SETUP.EXE, VideoSetup 640x480x16 | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB, C: under an overlay | `urock-race.plan.json`: Escape through the intro, Game, Quick Race, the race at U-Rock from 84 s, shots to 90 s | 150000, 2000-06-01 12:00:00 |
+| Bilingual Adventure (1979) | the SAM76 release, unpacked as it comes (no install) | DOS, `svga.conf` (`svga`, 486, 16 MB), C: under an overlay | `title.plan.json`: the CGA title, `e` for English, width 80, `onwards`, the first room | 20000, 1992-09-08 12:00:00 |
 | Black & White (2001) | installed | ToadForce (`pr2066-toadforce.conf`) | `prologue.plan.json`: Escape through the intro, name `abc` at 90 s, the in-engine prologue from 150 s | 150000, 1999-06-01 12:00:00 |
 | Biosys (1999) | installed | built-in 98 SE, `svga_voodoo3` | the menu, the stream, no plan yet; the game in play, `game.plan.json` (committed) | 100000 to 200000 |
 | Chaos Overlords (1996) | 1.1, GOG, unwrapped | Voodoo3 | the title, the map on turn 1; no plan yet | 200000 |

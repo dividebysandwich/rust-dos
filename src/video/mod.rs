@@ -1620,6 +1620,22 @@ fn console_by_bios(cpu: &Cpu) -> bool {
         )
 }
 
+/// Clear the screen as CLS does on the console. With ANSI.SYS
+/// (`ansi_sys`), MS-DOS's COMMAND.COM writes ESC[2J, which ANSI.SYS
+/// carries out (`console_command`): blank in its colours, the cursor home.
+/// Without it, COMMAND.COM clears through the video BIOS
+/// (`interrupts::clear_screen`).
+pub fn console_clear(cpu: &mut Cpu) {
+    if !cpu.bus.ansi_sys {
+        crate::interrupts::clear_screen(cpu);
+        return;
+    }
+    let bios = console_by_bios(cpu);
+    let mut ansi = std::mem::take(&mut cpu.ansi);
+    console_command(cpu, bios, &mut ansi, ansi::Command::EraseScreen);
+    cpu.ansi = ansi;
+}
+
 /// Whether console output in a Windows virtual machine can be written
 /// (`int10::output_ready`); always elsewhere.
 pub fn console_ready(cpu: &mut Cpu) -> bool {
@@ -1742,7 +1758,10 @@ fn console_command(cpu: &mut Cpu, bios: bool, ansi: &mut ansi::Ansi, command: an
         Restore => Some((ansi.saved.0 as u16, ansi.saved.1 as u16)),
         EraseScreen => {
             if bios {
-                let bh = (ansi.attr as u16) << 8;
+                // MS-DOS 4.0's ANSI.SYS blanks a graphics mode in colour 0
+                // (its source), a text mode in its attribute.
+                let graphics = crate::interrupts::int10::char_graphics(cpu);
+                let bh = (if graphics { 0 } else { ansi.attr } as u16) << 8;
                 crate::interrupts::video_service(cpu, 0x0600, bh, 0, (rows - 1) << 8 | (cols - 1));
             } else {
                 fill_cells(cpu, 0, rows as usize * 80, ansi.attr);

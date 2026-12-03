@@ -809,6 +809,157 @@ fn output_after_cls_starts_on_the_top_row() {
     assert_eq!(cpu.bus.console_cursor(), (6, 1));
 }
 
+fn set_mode(cpu: &mut Cpu, mode: u16) {
+    cpu.set_ax(mode);
+    rust_dos::interrupts::int10::handle(cpu);
+}
+
+fn cls(cpu: &mut Cpu) {
+    let (command, args) = split_command("CLS");
+    assert!(CommandDispatcher::new().dispatch(cpu, command, args));
+}
+
+/// The runs of equal bytes (or of equal cells, two bytes) in `len` bytes
+/// of memory from `at`, as `cls-probe.c` gives them: (first byte, last
+/// byte, value).
+fn runs(cpu: &Cpu, at: u32, len: u32, cells: bool) -> Vec<(u32, u32, u16)> {
+    let step = if cells { 2 } else { 1 };
+    let value = |i: u32| {
+        let low = cpu.bus.read_8((at + i) as usize) as u16;
+        if cells {
+            low | (cpu.bus.read_8((at + i + 1) as usize) as u16) << 8
+        } else {
+            low
+        }
+    };
+    let mut out: Vec<(u32, u32, u16)> = Vec::new();
+    for i in (0..len).step_by(step) {
+        match out.last_mut() {
+            Some(run) if run.2 == value(i) => run.1 = i + step as u32 - 1,
+            _ => out.push((i, i + step as u32 - 1, value(i))),
+        }
+    }
+    out
+}
+
+/// CLS in a graphics mode and in a 40-column one, as MS-DOS 6.22's
+/// COMMAND.COM clears them (the probe `data/cls-probe.c`, and what it
+/// gave on 86Box in `data/cls-probe.txt`). Without ANSI.SYS, it sets a
+/// graphics mode again, which clears all of its memory, and in a text mode
+/// it blanks the screen the BIOS describes in 07h. With ANSI.SYS, its
+/// ESC[2J blanks a graphics mode's screen in colour 0 (MS-DOS 4.0's
+/// ANSI.SYS source). Each time the cursor goes home.
+#[test]
+fn cls_clears_the_screen_of_graphics_and_40_column_modes() {
+    let base = scratch("cls_modes", &["c"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    let fill = |cpu: &mut Cpu, at: usize, len: usize, cells: bool| {
+        for i in 0..len {
+            let byte = if !cells {
+                0x5A
+            } else if i % 2 == 0 {
+                b'X'
+            } else {
+                0x1E
+            };
+            cpu.bus.write_8(at + i, byte);
+        }
+        cpu.bus.write_8(0x0450, 10);
+        cpu.bus.write_8(0x0451, 5);
+    };
+    let home = |cpu: &Cpu| (cpu.bus.read_8(0x0450), cpu.bus.read_8(0x0451));
+    for ansi in [false, true] {
+        cpu.bus.ansi_sys = ansi;
+        set_mode(&mut cpu, 0x06);
+        fill(&mut cpu, 0xB8000, 0x4000, false);
+        cls(&mut cpu);
+        let mode6 = if ansi {
+            // 100 lines of 80 bytes in each half, the 192 bytes after
+            // each left as they were.
+            vec![
+                (0x0000, 0x1F3F, 0x00),
+                (0x1F40, 0x1FFF, 0x5A),
+                (0x2000, 0x3F3F, 0x00),
+                (0x3F40, 0x3FFF, 0x5A),
+            ]
+        } else {
+            vec![(0x0000, 0x3FFF, 0x00)]
+        };
+        assert_eq!(
+            runs(&cpu, 0xB8000, 0x4000, false),
+            mode6,
+            "mode 6, ansi_sys {ansi}"
+        );
+        assert_eq!(home(&cpu), (0, 0));
+
+        set_mode(&mut cpu, 0x13);
+        fill(&mut cpu, 0xA0000, 0x10000, false);
+        cls(&mut cpu);
+        let mode13 = if ansi {
+            vec![(0x0000, 0xF9FF, 0x00), (0xFA00, 0xFFFF, 0x5A)]
+        } else {
+            vec![(0x0000, 0xFFFF, 0x00)]
+        };
+        assert_eq!(
+            runs(&cpu, 0xA0000, 0x10000, false),
+            mode13,
+            "mode 13h, ansi_sys {ansi}"
+        );
+        assert_eq!(home(&cpu), (0, 0));
+
+        set_mode(&mut cpu, 0x01);
+        fill(&mut cpu, 0xB8000, 0x4000, true);
+        cls(&mut cpu);
+        let mode1 = vec![(0x0000, 0x07CF, 0x0720), (0x07D0, 0x3FFF, 0x1E58)];
+        assert_eq!(
+            runs(&cpu, 0xB8000, 0x4000, true),
+            mode1,
+            "mode 1, ansi_sys {ansi}"
+        );
+        assert_eq!(home(&cpu), (0, 0));
+    }
+}
+
+/// CLS without ANSI.SYS in a VESA mode sets that mode again, as the S3
+/// BIOS's AH=00h does with the number its BIOS data area holds (69h for
+/// mode 101h), and the screen stays in that mode.
+#[test]
+fn cls_sets_a_vesa_mode_again() {
+    let base = scratch("cls_vesa", &["c"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.bus.ansi_sys = false;
+    cpu.set_bx(0x0101);
+    set_mode(&mut cpu, 0x4F02);
+    assert_eq!(cpu.ax(), 0x004F);
+    for i in 0..0x1000 {
+        cpu.bus.write_8(0xA0000 + i, 0x5A);
+    }
+    cls(&mut cpu);
+    assert_eq!(cpu.bus.video_mode, rust_dos::video::VideoMode::Vesa);
+    assert_eq!(cpu.bus.vbe.mode.map(|mode| mode.number), Some(0x0101));
+    let cleared: Vec<(u32, u32, u16)> = vec![(0x0000, 0x0FFF, 0x00)];
+    assert_eq!(runs(&cpu, 0xA0000, 0x1000, false), cleared);
+}
+
+/// CLS redirected to a file writes ANSI.SYS's ESC[2J there, as MS-DOS's
+/// COMMAND.COM does when its output isn't the console, and leaves the
+/// screen as it is. Redirected to CON, without ANSI.SYS too, it clears
+/// the screen, as CON is the console.
+#[test]
+fn cls_redirected_writes_the_escape_sequence() {
+    let base = scratch("cls_redirected", &["c"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    clear_screen(&mut cpu);
+    rust_dos::video::print_string(&mut cpu, "kept");
+    rust_dos::exec::run_command_line(&mut cpu, "CLS > OUT.TXT");
+    assert_eq!(fs::read(base.join("c/OUT.TXT")).unwrap(), b"\x1B[2J");
+    assert_eq!(screen(&cpu), "kept");
+    cpu.bus.ansi_sys = false;
+    rust_dos::exec::run_command_line(&mut cpu, "CLS > CON");
+    assert_eq!(&cpu.bus.vga.vram_text[..4], &[b' ', 0x07, b' ', 0x07]);
+    assert_eq!(cpu.bus.console_cursor(), (0, 0));
+}
+
 /// DOS's output goes on at the BIOS's cursor, wherever a program put it:
 /// through INT 10h or by writing the BIOS data (BDA 0450h) itself.
 #[test]
