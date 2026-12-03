@@ -58,6 +58,27 @@ Results of 42a4fca8 (the fix of #2787) on Windows:
 Main at 32519d46 gives the same first two stops. From 48 s on it is at
 the prompt, after the glenzcube part's end went to the shell.
 
+Results of b939a63e (#2894, video memory at the card's bus speed) on
+Windows. The named answers are the same as above at every stop: the
+same program at each, and the demo ended with code 0 by 232 s. The
+pictures differ where the demo's parts are at other frames, since each
+frame's copy to video memory now takes the VLB's time, and the end
+picture at 220 s and 232 s is the same. The same emulated time holds up
+to 12% fewer instructions.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 10000 | 10000000230 | 165033686 | `1227229a17601ae675cf5fc164f4f1ab` | `5d07c815378a093e9421664849daf8e7` | 32767 |
+| 38000 | 38000000030 | 457837705 | `a6989070fc9b1ee50bc808b284fb4443` | `5d07c815378a093e9421664849daf8e7` | 32767 |
+| 48000 | 48000000030 | 616028577 | `b66193e1373729efebf232011daa0aab` | `aab8972bfd5de1f3d6ba828ddadc397e` | 32767 |
+| 75000 | 75000000030 | 1054846100 | `a1952ee1da4a6b48c3d5bcf353782b58` | `2540de3950c2a77bc405aded0bf8b43d` | 29917 |
+| 100000 | 100000000190 | 1384561506 | `36839fd1db922a1bf9d2010eb6c37ae1` | `2540de3950c2a77bc405aded0bf8b43d` | 32767 |
+| 130000 | 130000000030 | 1866617087 | `abc66326863fd03f5ba5e99b67135296` | `2540de3950c2a77bc405aded0bf8b43d` | 32767 |
+| 160000 | 160000000030 | 2254093205 | `2f7e63a8ad9de3a9e3a440364398d532` | `2540de3950c2a77bc405aded0bf8b43d` | 32767 |
+| 190000 | 190000001030 | 2564713102 | `8d1c349401c681682edc78759f3c5ce1` | `8a57a50fe2552c8594e785b63c7ff9e0` | 32767 |
+| 220000 | 220000000950 | 2889978190 | `a8f83e5f1ec75c7c0db2490313c5f582` | `876c17fda88f05c74304ccf66f688ed0` | 32767 |
+| 232000 | 232000000070 | 2901998352 | `648221fd8fee1f02ae81cf16f81b7339` | `1692da1d1949142ba06b2ac6c6754568` | 8914 |
+
 ## Probe: the morph fade (`probe-fadeprb/`)
 
 `fadeprb.asm` is a resident probe of ours for the fade after the
