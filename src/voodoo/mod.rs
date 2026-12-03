@@ -727,7 +727,8 @@ pub struct Voodoo {
     counters_read: Cell<bool>,
     catch_ups: Cell<u64>,
     /// Writes that came from the bus one at a time (`Bus::voodoo_write`),
-    /// and runs of writes that came together (`write_run`) with the
+    /// and runs of writes that came together (calls of `write_run`, more
+    /// than one for a triangle that writes with effects split) with the
     /// writes in them: what the bus's work for each write is done for.
     pub(crate) bus_writes: u64,
     runs: u64,
@@ -1088,12 +1089,13 @@ impl Voodoo {
     pub fn write_run(&mut self, writes: &[(u32, u32)], now: Now) -> (usize, Effect) {
         self.runs += 1;
         for (n, &(offset, data)) in writes.iter().enumerate() {
-            self.run_writes += 1;
             let effect = self.write(offset, data, u32::MAX, now);
             if effect != Effect::default() {
+                self.run_writes += n as u64 + 1;
                 return (n + 1, effect);
             }
         }
+        self.run_writes += writes.len() as u64;
         (writes.len(), Effect::default())
     }
 

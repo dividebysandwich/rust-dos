@@ -1864,9 +1864,18 @@ fn params(g: &Context) -> u32 {
     p
 }
 
+/// The most parameter registers a triangle writes, when every one of
+/// `params` is on.
+const MAX_PARAMS: usize = 12;
+
 /// The parameter registers a triangle writes (`param_list`), kept in
-/// place: 12 at most, when every one of `params` is on.
-type ParamList = FixedVec<(Param, usize, u32), 12>;
+/// place.
+type ParamList = FixedVec<(Param, usize, u32), MAX_PARAMS>;
+
+/// The register writes of a triangle (`draw_triangle`): its six vertex
+/// coordinates, a start and two gradients for each parameter, and
+/// `ftriangleCMD`.
+const TRIANGLE_WRITES: usize = 6 + 3 * MAX_PARAMS + 1;
 
 /// The parameter registers a triangle writes, each with the chips it
 /// goes to: (parameter, start register, chips).
@@ -1967,7 +1976,7 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
     let list = param_list(p);
     // The writes go to the card together: one call into the bus for the
     // triangle instead of one for each register.
-    let mut writes = FixedVec::<_, { 7 + 3 * 12 }>::new((ALL, 0, 0.0));
+    let mut writes = FixedVec::<_, TRIANGLE_WRITES>::new((ALL, 0, 0.0));
     for (reg, v) in [
         (FVERTEX_AX, va.x),
         (FVERTEX_AY, va.y),

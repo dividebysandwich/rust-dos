@@ -415,26 +415,39 @@ pub(crate) mod tests {
 
     /// A flat-shaded rectangle of two triangles, `x0..x1` by `y0..y1`, in
     /// colour `rgb`, the iterated colour.
-    pub(crate) fn rectangle(
-        v: &mut Voodoo,
+    pub(crate) fn rectangle(v: &mut Voodoo, corners: (f32, f32, f32, f32), rgb: (f32, f32, f32)) {
+        for (offset, data) in rectangle_writes(corners, rgb) {
+            v.write(offset, data, 0xFFFF_FFFF, Now::default());
+        }
+    }
+
+    /// The writes `rectangle` makes, each `(offset, value)` as `reg3d`
+    /// writes it.
+    fn rectangle_writes(
         (x0, y0, x1, y1): (f32, f32, f32, f32),
         rgb: (f32, f32, f32),
-    ) {
+    ) -> Vec<(u32, u32)> {
+        let mut out = Vec::new();
         for (a, b, c) in [
             ((x0, y0), (x1, y0), (x1, y1)),
             ((x0, y0), (x1, y1), (x0, y1)),
         ] {
-            float(v, FVERTEX_AX, a.0);
-            float(v, FVERTEX_AY, a.1);
-            float(v, FVERTEX_BX, b.0);
-            float(v, FVERTEX_BY, b.1);
-            float(v, FVERTEX_CX, c.0);
-            float(v, FVERTEX_CY, c.1);
-            float(v, FSTART_R, rgb.0);
-            float(v, FSTART_G, rgb.1);
-            float(v, FSTART_B, rgb.2);
-            reg3d(v, FTRIANGLE_CMD, 0);
+            for (reg, value) in [
+                (FVERTEX_AX, a.0),
+                (FVERTEX_AY, a.1),
+                (FVERTEX_BX, b.0),
+                (FVERTEX_BY, b.1),
+                (FVERTEX_CX, c.0),
+                (FVERTEX_CY, c.1),
+                (FSTART_R, rgb.0),
+                (FSTART_G, rgb.1),
+                (FSTART_B, rgb.2),
+            ] {
+                out.push((0x20_0000 + 4 * reg as u32, value.to_bits()));
+            }
+            out.push((0x20_0000 + 4 * FTRIANGLE_CMD as u32, 0));
         }
+        out
     }
 
     /// A gate the next frame's job waits at (`Job::Hold`).
@@ -912,35 +925,6 @@ pub(crate) mod tests {
         reg3d(&mut v, FBZ_MODE, 1 << 9);
         v.set_mirror(recording);
         v
-    }
-
-    /// The writes `rectangle` makes, each `(offset, value)` as `reg3d`
-    /// writes it.
-    fn rectangle_writes(
-        (x0, y0, x1, y1): (f32, f32, f32, f32),
-        rgb: (f32, f32, f32),
-    ) -> Vec<(u32, u32)> {
-        let mut out = Vec::new();
-        for (a, b, c) in [
-            ((x0, y0), (x1, y0), (x1, y1)),
-            ((x0, y0), (x1, y1), (x0, y1)),
-        ] {
-            for (reg, value) in [
-                (FVERTEX_AX, a.0),
-                (FVERTEX_AY, a.1),
-                (FVERTEX_BX, b.0),
-                (FVERTEX_BY, b.1),
-                (FVERTEX_CX, c.0),
-                (FVERTEX_CY, c.1),
-                (FSTART_R, rgb.0),
-                (FSTART_G, rgb.1),
-                (FSTART_B, rgb.2),
-            ] {
-                out.push((0x20_0000 + 4 * reg as u32, value.to_bits()));
-            }
-            out.push((0x20_0000 + 4 * FTRIANGLE_CMD as u32, 0));
-        }
-        out
     }
 
     /// Writes that come in a run (`write_run`, Glide's triangles) leave

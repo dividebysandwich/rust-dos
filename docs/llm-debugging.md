@@ -1946,6 +1946,13 @@ the software rasterizer's. A game that detects no card usually left
 `fbiInit` at their power-on values (`00000410 00201102 80000040 001E4000
 00000001`); one that drew nothing has `triangles` 0.
 
+- **Register writes:** `bus_writes` counts the writes that reached the
+  card through the bus one at a time, `write_runs` the runs of writes
+  that came in one call, and `run_writes` the writes in those runs. Each
+  triangle the built-in Glide draws is a run, split after each write
+  that the machine has to act on first, such as one that waits for a
+  full FIFO. The bus reads the held swap and the emulated time once for
+  a run.
 - **Read-backs:** with `voodoo_readback=gpu`, `gpu_read_backs` counts the
   times the card's memory was brought up to OpenGL's pictures, and
   `gpu_only_jobs` the triangles and fills left to OpenGL alone. What the

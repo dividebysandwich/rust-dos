@@ -17,6 +17,12 @@ enum RunSource<'a> {
     Bytes(&'a [u8]),
 }
 
+/// Whether a write at `offset` of the window is a Banshee's desktop
+/// start, its init register in BAR0 (`Bus::voodoo_write`).
+fn desktop_start(offset: u32) -> bool {
+    offset < 0x8_0000 && offset & 0xFC == crate::voodoo::banshee::VID_DESKTOP_START_ADDR
+}
+
 impl Bus {
     /// Put in the 3dfx card `board` (None: take it out). A card already
     /// there of the same kind stays as it is.
@@ -427,6 +433,10 @@ impl Bus {
     /// for, isn't among them.
     pub(crate) fn voodoo_write_run(&mut self, writes: &[(u32, u32)]) {
         let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        debug_assert!(
+            self.banshee().is_none() || !writes.iter().any(|&(offset, _)| desktop_start(offset)),
+            "a Banshee's desktop start goes through `voodoo_write`"
+        );
         let mut rest = writes;
         while !rest.is_empty() {
             self.voodoo_swap_wait();
@@ -450,10 +460,7 @@ impl Bus {
         // the I/O BAR, which comes here), while the video processor shows
         // the desktop: a guest driver's page flip. A mode set writes it
         // with the video processor off, which shows nothing new.
-        if offset < 0x8_0000
-            && offset & 0xFC == crate::voodoo::banshee::VID_DESKTOP_START_ADDR
-            && self.banshee().is_some_and(|b| b.extended())
-        {
+        if desktop_start(offset) && self.banshee().is_some_and(|b| b.extended()) {
             self.note_display_start();
         }
     }

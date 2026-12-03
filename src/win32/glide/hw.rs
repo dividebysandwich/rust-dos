@@ -29,6 +29,7 @@
 
 use super::state;
 use crate::cpu::Cpu;
+use crate::fixed_vec::FixedVec;
 use crate::voodoo::banshee::{self as b, render3d};
 use crate::voodoo::regs::*;
 use crate::win32::ddraw::display;
@@ -122,15 +123,13 @@ pub fn write_f(cpu: &mut Cpu, chips: u32, reg: usize, value: f32) {
 /// Float registers written one after another, `(chips, reg, value)` each
 /// as `write_f` writes it, in one call into the bus
 /// (`Bus::voodoo_write_run`): a triangle's parameters and its command.
-pub fn write_f_run(cpu: &mut Cpu, writes: &[(u32, usize, f32)]) {
+pub fn write_f_run<const N: usize>(cpu: &mut Cpu, writes: &FixedVec<(u32, usize, f32), N>) {
     let banshee = banshee(cpu);
-    for chunk in writes.chunks(64) {
-        let mut run = crate::fixed_vec::FixedVec::<(u32, u32), 64>::new((0, 0));
-        for &(chips, reg, value) in chunk {
-            run.push((offset_on(banshee, chips, reg), value.to_bits()));
-        }
-        cpu.bus.voodoo_write_run(&run);
+    let mut run = FixedVec::<(u32, u32), N>::new((0, 0));
+    for &(chips, reg, value) in writes.iter() {
+        run.push((offset_on(banshee, chips, reg), value.to_bits()));
     }
+    cpu.bus.voodoo_write_run(&run);
 }
 
 /// Read the 3D register `reg`.
