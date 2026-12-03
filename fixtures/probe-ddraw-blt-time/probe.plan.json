@@ -1,0 +1,35 @@
+{
+ "cycles": 141500,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "probe",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/win32/ddraw": [
+     "mode"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  },
+  {
+   "ms": 120000,
+   "shot": "s120000"
+  }
+ ]
+}

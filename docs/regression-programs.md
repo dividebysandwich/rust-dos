@@ -395,6 +395,8 @@ Doesn't reach:
 | Indexed draws | Project IGI `m1-play-800` (#2085) | 76,784 draws and 66 million vertices in 18 s; 4,275 sparse draws | probe or `--trace-3d` counts | yes |
 | | Black & White's prologue on a Voodoo3 (#2085) | 43,361 sparse draws; no plan on this card yet | as above | yes |
 | Depth fills on a Voodoo3 | Omikron's dialogue (#835) | `DDBLT_DEPTHFILL` every frame | `[W32]` `Surface_Blt` with the flag | yes |
+| Blit time (Blt and BltFast take emulated time) | Streets of SimCity `fixtures/streets-of-simcity/menu.plan.json`, 150000 (#834) | the menu blits a keyed picture onto its 640x480 8-bit back buffer in system memory and the back buffer onto the primary in a loop with no wait: 141,777 of each a second on main, 157 with #834 | `[W32]` `Surface_Blt` counts a second | yes |
+| | Biosys `fixtures/biosys/game.plan.json`, 200000 (#834) | in play about 61 `BltFast` and 62 `Blt` a second at 120 flips a second; it keeps up on both builds | `[W32]` `Surface_BltFast`, `Surface_Blt` and `Surface_Flip` counts | yes |
 | Blits with a clipper | Stratosphere: Conquest of the Skies, the build mode and flying, 200000 (#2126) | 1260 and 550 clipped blits | `/api/win32/ddraw` (a surface with a clipper); `Surface_Blt` in the log | yes |
 | Keyed blits and GDI onto a 3D back buffer | Adrenix, the start of mission 1, 150000 (#923, #1345) | two keyed `Surface_Blt` a frame, seven SRCCOPY blits of the HUD | `[W32]` `Surface_Blt`, GDI blits | yes |
 | DXT surfaces | No One Lives Forever to its main menu, 200000 (#2154, #882) | character textures through the shared path, 397 Blt and BltFast; 92 failed BltFast on main before #882 | `[W32]` Blt and BltFast counts | yes |
@@ -645,6 +647,9 @@ Doesn't reach:
 | COM and OLE (Win32) | The Art of Magic's CD setup (InstallShield, a local server) (#2176) | 2212 OLE32 calls, 86 through proxies | `[W32]` OLE32 call counts | yes |
 | | Black & White `prologue` (#2176) | 25 in-process | as above | yes |
 | | Outlaw Racers' Visual Basic 5 front end (#2208) | OLEAUT32 | as above | yes |
+| `ITypeInfo::Invoke`'s types of interface pointers | The Art of Magic's CD setup (InstallShield 6), Next on each page through to its Finish page (#2801) | its script gets the engine's `ISetupWindowBillBoards`, a non-dual interface on IDispatch, through Invoke once, as copying starts | a probe build's log line where a non-dual IDispatch interface is typed | yes |
+| | Star Wars Galactic Battlegrounds' CD setup (InstallShield 6), Install (#2801) | the same kind of getter, before the first page; main stops there | as above | yes |
+| | Max Payne's CD setup (InstallShield 6), `DISK1\SETUP.EXE` to the copy (#2801) | doesn't reach it | as above | yes |
 | Setups (SETUPX, ADVPACK, InstallShield) | Amok's "Install Direct X" (DirectX 3), Drakan's InstallShield with DirectPlay 6.1a, Sub Culture's DXSETUP (#2157). MechCommander's and Delta Force's US CD setups (#2162) | | `[W32]` SETUPX calls; the setup's end | yes |
 | InstallShield's 16-bit launchers | Wages of War `fixtures/wages-of-war/setup.plan.json`, 100000 (#2445) | the launcher is in the disc's `SETUP` folder; started from the DOS prompt, so it doesn't reach one that a Win32 program, a RunOnce command or a Windows 3.1 program starts | `[W32]` "is InstallShield's setup launcher" | yes |
 | | Enemy Infestation `fixtures/enemy-infestation/setup.plan.json`, 100000 (#2445) | another launcher file, in the disc's root folder; also started from the DOS prompt | as above | yes |

@@ -331,6 +331,16 @@ pub enum StartupItem {
     BatchFile(String),
 }
 
+/// The line of the box above the first prompt (`Startup::notes`) that
+/// names what drive C: is on the host: its folder, or its disk image.
+/// None for a C: in memory.
+pub fn drive_c_note(disk: &crate::disk::DiskController) -> Option<(String, String)> {
+    let info = disk.drive_info(DRIVE_C)?;
+    let path = info.image.or(info.root)?;
+    let path = std::path::absolute(&path).unwrap_or(path);
+    Some(("Drive C: ".to_string(), crate::mount::display_host_path(&path)))
+}
+
 /// Run the boot sector `sector` of `unit`: at 0000:7C00 with the unit in
 /// DL, as a BIOS's INT 19h leaves it.
 fn start(cpu: &mut Cpu, unit: u8, sector: &[u8; SECTOR_SIZE]) {

@@ -76,6 +76,37 @@ fn bases(dir: &Path) -> Vec<PathBuf> {
     bases
 }
 
+/// The name of the game whose DOSBox configuration is in `dir`: the
+/// folder's, or its parent's for a folder named after the platform
+/// (`Tommy's Manor (1989)\MS-DOS`), as collections sorted by game and
+/// then by platform keep the game's files.
+fn game_name(dir: &Path) -> String {
+    let own = |dir: &Path| dir.file_name().map(|n| n.to_string_lossy().into_owned());
+    match own(dir) {
+        Some(name) if is_platform_name(&name) => dir.parent().and_then(own).unwrap_or(name),
+        Some(name) => name,
+        None => "Game".to_string(),
+    }
+}
+
+/// Whether a folder's name is that of a platform, which collections put
+/// each game's files for under the game's own folder.
+fn is_platform_name(name: &str) -> bool {
+    const PLATFORMS: &[&str] = &[
+        "ms-dos",
+        "msdos",
+        "dos",
+        "pc",
+        "pc-dos",
+        "ibm pc",
+        "dosbox",
+        "windows",
+        "win3x",
+        "windows 3.x",
+    ];
+    PLATFORMS.iter().any(|p| name.eq_ignore_ascii_case(p))
+}
+
 /// Import the game in `dir`: a GOG install, or a folder with DOSBox
 /// configuration files.
 pub fn import(dir: &Path, home: Option<&Path>) -> Result<Imported, String> {
@@ -86,8 +117,7 @@ pub fn import(dir: &Path, home: Option<&Path>) -> Result<Imported, String> {
             if confs.is_empty() {
                 return Err(format!("{}: no GOG game or DOSBox configuration to start it with", dir.display()));
             }
-            let name = dir.file_name().map_or("Game".to_string(), |n| n.to_string_lossy().into_owned());
-            import_confs(&confs, &bases(dir), &name, &[], home, dir)
+            import_confs(&confs, &bases(dir), &game_name(dir), &[], home, dir)
         }
     }
 }
@@ -315,8 +345,8 @@ pub fn import_conf(conf: &Path, home: Option<&Path>) -> Result<Imported, String>
     let dir = conf.parent().unwrap_or(Path::new("."));
     let stem = conf.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let name = match stem.to_ascii_lowercase().strip_prefix("dosbox") {
-        Some(_) => dir.file_name().map_or(stem.clone(), |n| n.to_string_lossy().into_owned()),
-        None => stem,
+        Some(_) if dir.file_name().is_some() => game_name(dir),
+        _ => stem,
     };
     import_confs(&with_base(conf), &bases(dir), &name, &[], home, dir)
 }
@@ -341,10 +371,148 @@ fn import_confs(
     let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
     let mut imported = dosbox::import_in(&texts, bases, name, home, Some(c_root));
     imported.autoexec.extend(commands.iter().cloned());
-    if imported.autoexec.is_empty() {
-        return Err(format!("{}: the configuration starts no program", name));
+    // The game can't start without its C:.
+    if let Some(c) = imported
+        .drives
+        .iter()
+        .find(|d| d.drive == crate::disk::DRIVE_C)
+        && !fs::exists(&c.path)
+    {
+        return Err(format!(
+            "{}: the configuration mounts C: from {}, which isn't there",
+            name,
+            c.path.display()
+        ));
+    }
+    if !imported.autoexec.iter().any(|line| runs_something(line)) {
+        start_on_c(&mut imported).map_err(|e| format!("{}: {}", name, e))?;
     }
     Ok(imported)
+}
+
+/// Whether an `[autoexec]` line does more than set the scene: a line
+/// other than a drive change, CD, CLS, ECHO, REM, SET, PATH or PROMPT.
+fn runs_something(line: &str) -> bool {
+    let command = line.trim_start_matches('@').trim();
+    let first = command.split_whitespace().next().unwrap_or("");
+    let drive = first.len() == 2 && first.ends_with(':');
+    // `CD..`, `ECHO.`, `CD\GAME` and `PATH=C:\` are CD, ECHO and PATH.
+    let verb = first
+        .split(['.', '\\', '='])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    !(command.is_empty()
+        || drive
+        || matches!(
+            verb.as_str(),
+            "cd" | "chdir" | "cls" | "echo" | "rem" | "set" | "path" | "prompt"
+        ))
+}
+
+/// A configuration that starts no program, as one written for a DOSBox
+/// the user runs by hand has it: DOS goes to C:, the game's folder unless
+/// the configuration mounts another, and runs the program there when
+/// there is just one. Otherwise it waits there, and says that the
+/// configuration starts nothing and which programs the folder has. A
+/// configuration that goes to another drive or into a folder waits
+/// there. Only a configuration without commands or a folder on C: is
+/// refused.
+fn start_on_c(imported: &mut Imported) -> Result<(), String> {
+    let root = imported
+        .drives
+        .iter()
+        .find(|d| d.drive == crate::disk::DRIVE_C)
+        .map(|d| d.path.clone())
+        .filter(|p| fs::is_dir(p));
+    let Some(root) = root else {
+        if imported.autoexec.is_empty() {
+            return Err("the configuration starts no program".to_string());
+        }
+        return Ok(());
+    };
+    let unprefixed = |line: &String| line.trim_start_matches('@').trim().to_ascii_lowercase();
+    // The "C:" the importer gives a configuration without commands, or
+    // the configuration's own, is kept. A configuration that goes to
+    // another drive (a CD's, say) or to a folder of its own is left there.
+    let last_drive = imported
+        .autoexec
+        .iter()
+        .map(unprefixed)
+        .rfind(|l| l.len() == 2 && l.ends_with(':'));
+    let other_drive = match last_drive.as_deref() {
+        Some("c:") => false,
+        Some(_) => true,
+        None => {
+            imported.autoexec.push("C:".to_string());
+            false
+        }
+    };
+    let moved = other_drive
+        || imported
+            .autoexec
+            .iter()
+            .map(unprefixed)
+            .any(|l| l.starts_with("cd") || l.starts_with("chdir"));
+    let mut programs: Vec<String> = Vec::new();
+    if !moved {
+        programs = programs_in(&root);
+        // The game's program, as a package's is found: setup and install
+        // programs beside it don't count.
+        if let Some(program) = crate::archive::start_program(&programs) {
+            imported.autoexec.push(program);
+            return Ok(());
+        }
+    }
+    // The game's name stays out of the command: the shell would take a
+    // `%`, `>` or `|` in it as its own.
+    imported
+        .autoexec
+        .push("ECHO The game's configuration starts no program.".to_string());
+    if programs.is_empty() {
+        imported
+            .warnings
+            .push("the configuration starts no program".to_string());
+    } else {
+        let list = programs.join(" ");
+        imported
+            .autoexec
+            .push(format!("ECHO Type the name of one of its programs: {}", list));
+        imported.warnings.push(format!(
+            "the configuration starts no program: C: has {}",
+            list
+        ));
+    }
+    Ok(())
+}
+
+/// The programs and batch files in the host folder `root`, by the DOS
+/// names the built-in DOS shows them by (`short_path`), sorted.
+fn programs_in(root: &Path) -> Vec<String> {
+    let mut entries: Vec<fs::DirEntry> = fs::read_dir(root)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|e| !e.name.to_string_lossy().starts_with('.'))
+        .collect();
+    entries.sort_by_key(|e| e.name.to_string_lossy().to_ascii_uppercase());
+    let names: Vec<String> = entries
+        .iter()
+        .map(|e| e.name.to_string_lossy().into_owned())
+        .collect();
+    let short = crate::disk::short_names(&names);
+    let mut programs: Vec<String> = entries
+        .iter()
+        .zip(short)
+        .filter(|(e, _)| fs::is_file(&e.path))
+        .map(|(_, short)| short)
+        .filter(|n| {
+            [".EXE", ".COM", ".BAT"]
+                .iter()
+                .any(|ext| n.to_ascii_uppercase().ends_with(ext))
+        })
+        .collect();
+    programs.sort();
+    programs
 }
 
 #[cfg(test)]
@@ -555,5 +723,186 @@ mod tests {
                 .unwrap_err()
                 .contains("neither DOSBox nor a Windows program")
         );
+    }
+
+    /// A game's files in a folder named after the platform, under one
+    /// named after the game, with a DOSBox-X configuration beside them, as
+    /// a collection sorted by game and then by platform keeps them.
+    fn platform_folder(name: &str, conf: &str, programs: &[&str]) -> PathBuf {
+        let dir = scratch(name).join("Tommy's Manor (1989)").join("MS-DOS");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("dosbox-x.conf"), conf).unwrap();
+        fs::write(dir.join("TOMMANOR.DOC"), "").unwrap();
+        for program in programs {
+            fs::write(dir.join(program), "MZ").unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn a_platform_folder_is_named_after_the_game() {
+        let conf = "[sdl]\noutput=opengl\n[autoexec]\nmount c .\nc:\nTOMMANOR\n";
+        let dir = platform_folder("platform-named", conf, &["TOMMANOR.EXE", "TOMMYS.EXE"]);
+        let imported = import(&dir, None).unwrap();
+        assert_eq!(imported.name, "Tommy's Manor (1989)");
+        assert_eq!(imported.drives.len(), 1);
+        assert_eq!(imported.drives[0].path, dir);
+        assert_eq!(imported.autoexec, ["c:", "TOMMANOR"]);
+        // The same from the configuration file itself.
+        let imported = import_conf(&dir.join("dosbox-x.conf"), None).unwrap();
+        assert_eq!(imported.name, "Tommy's Manor (1989)");
+        // A game's own folder keeps its name.
+        let plain = scratch("platform-named-plain").join("TOMMANOR");
+        fs::create_dir_all(&plain).unwrap();
+        fs::write(plain.join("dosbox.conf"), conf).unwrap();
+        assert_eq!(import(&plain, None).unwrap().name, "TOMMANOR");
+    }
+
+    #[test]
+    fn a_configuration_that_starts_nothing_starts_the_one_program() {
+        let conf = "[cpu]\ncycles=3000\n[autoexec]\n@echo off\n";
+        let dir = platform_folder("starts-one", conf, &["TOMMANOR.EXE"]);
+        let imported = import(&dir, None).unwrap();
+        assert_eq!(imported.drives[0].path, dir);
+        assert_eq!(imported.autoexec, ["C:", "@echo off", "TOMMANOR.EXE"]);
+        assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
+        // Its setup and install programs beside it don't count.
+        let dir = platform_folder(
+            "starts-one-of-setup",
+            conf,
+            &["TOMMANOR.EXE", "SETUP.EXE", "INSTALL.BAT"],
+        );
+        let imported = import(&dir, None).unwrap();
+        assert_eq!(imported.autoexec, ["C:", "@echo off", "TOMMANOR.EXE"]);
+    }
+
+    #[test]
+    fn a_configuration_that_starts_nothing_waits_among_several_programs() {
+        // No [autoexec] at all, and a folder of several programs: DOS
+        // waits in it and names them, rather than guess.
+        let dir = platform_folder(
+            "starts-none",
+            "[cpu]\ncycles=3000\n",
+            &["TOMMANOR.EXE", "TOMMYS.EXE", "BUGS!.EXE"],
+        );
+        let imported = import(&dir, None).unwrap();
+        assert_eq!(imported.name, "Tommy's Manor (1989)");
+        assert_eq!(imported.drives[0].path, dir);
+        assert_eq!(
+            imported.autoexec,
+            [
+                "C:",
+                "ECHO The game's configuration starts no program.",
+                "ECHO Type the name of one of its programs: BUGS!.EXE TOMMANOR.EXE TOMMYS.EXE",
+            ]
+        );
+        assert_eq!(imported.warnings.len(), 1);
+        // A folder without programs: DOS waits in it all the same.
+        let empty = platform_folder("starts-none-empty", "[cpu]\ncycles=3000\n", &[]);
+        let imported = import(&empty, None).unwrap();
+        assert_eq!(
+            imported.autoexec,
+            ["C:", "ECHO The game's configuration starts no program."]
+        );
+    }
+
+    #[test]
+    fn a_configuration_that_goes_to_another_drive_waits_there() {
+        let conf = "[autoexec]\nmount d .\nd:\n";
+        let dir = platform_folder("starts-on-d", conf, &["TOMMANOR.EXE"]);
+        let imported = import(&dir, None).unwrap();
+        assert_eq!(imported.autoexec.len(), 3, "{:?}", imported.autoexec);
+        assert_eq!(imported.autoexec[..2], ["C:", "d:"]);
+        assert!(imported.autoexec[2].starts_with("ECHO "), "{:?}", imported.autoexec);
+    }
+
+    #[test]
+    fn only_some_autoexec_lines_start_nothing() {
+        for line in [
+            "c:",
+            "@C:",
+            "cd tommano",
+            "CD..",
+            "cd\\game",
+            "cls",
+            "@echo off",
+            "ECHO.",
+            "rem x",
+            "SET BLASTER=A220 I7 D1 T6",
+            "path=c:\\;z:\\",
+            "PROMPT $p$g",
+            "",
+        ] {
+            assert!(!runs_something(line), "{}", line);
+        }
+        for line in [
+            "TOMMANOR",
+            "@TOMMANOR",
+            "C:\\GAME\\GO.EXE",
+            "call go.bat",
+            "cdplayer",
+            "SETUP.EXE",
+        ] {
+            assert!(runs_something(line), "{}", line);
+        }
+    }
+
+    #[test]
+    fn a_game_moved_out_of_its_collection_finds_its_folder() {
+        // A collection's configuration, whose MOUNT starts at the
+        // collection's root, beside the game's files in a folder of their
+        // own: what the end of that path names is C:.
+        let conf = concat!(
+            "[autoexec]\n@echo off\n",
+            "mount c \".\\Collection\\Tommy's Manor (1989)\\MS-DOS\"\n",
+            "c:\nchcp 437\ncls\ntommanor.exe\nexit\n",
+        );
+        let dir = platform_folder("moved", conf, &["TOMMANOR.EXE", "TOMMYS.EXE"]);
+        let imported = import(&dir, None).unwrap();
+        assert_eq!(imported.name, "Tommy's Manor (1989)");
+        assert_eq!(imported.drives.len(), 1);
+        assert_eq!(imported.drives[0].path, dir);
+        assert_eq!(
+            imported.autoexec,
+            ["@echo off", "c:", "cls", "tommanor.exe"]
+        );
+        // The log says that the path the line gives isn't where the game
+        // is: the whole paths tried, the folder used and the end that
+        // found it.
+        let [warning] = imported.warnings.as_slice() else {
+            panic!("{:?}", imported.warnings)
+        };
+        let written = dir.join("Collection").join("Tommy's Manor (1989)").join("MS-DOS");
+        assert!(warning.starts_with("[autoexec] mount c "), "{}", warning);
+        assert!(warning.contains(&written.display().to_string()), "{}", warning);
+        assert!(
+            warning.contains(&format!(
+                "; {} is used, found by the path's end Tommy's Manor (1989)\\MS-DOS",
+                dir.display()
+            )),
+            "{}",
+            warning
+        );
+        // In the collection, the whole path is found, and nothing is said.
+        let root = dir.parent().unwrap().parent().unwrap();
+        let kept = root.join("Collection/Tommy's Manor (1989)/MS-DOS");
+        fs::create_dir_all(&kept).unwrap();
+        let imported = import(&dir, None).unwrap();
+        assert_eq!(imported.drives[0].path, kept);
+        assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
+    }
+
+    #[test]
+    fn a_c_drive_that_isnt_there_is_refused() {
+        let conf =
+            "[autoexec]\nmount c \".\\Collection\\Another Game (1990)\\MS-DOS\\GAME\"\nc:\ngame\n";
+        let dir = platform_folder("not-there", conf, &["TOMMANOR.EXE"]);
+        let e = import(&dir, None).unwrap_err();
+        assert!(
+            e.starts_with("Tommy's Manor (1989): the configuration mounts C: from "),
+            "{}",
+            e
+        );
+        assert!(e.ends_with("GAME, which isn't there"), "{}", e);
     }
 }

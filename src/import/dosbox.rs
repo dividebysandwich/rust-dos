@@ -6,6 +6,7 @@
 use super::{Imported, host_path};
 use crate::keylayout::LayoutSetting;
 use crate::mount::{MountCmd, PathContext, parse_drive_letter, parse_mount_tokens, tokenize};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 /// A configuration file: its settings (section and key in lower case) and
@@ -304,7 +305,11 @@ fn import_from(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Path
     }
     // A SoundFont of the game's, found where its other files are.
     if let Some(i) = imported.settings.iter().position(|(_, k, _)| *k == "soundfont") {
-        let font = resolve(bases, &imported.settings[i].2);
+        let notes = RefCell::new(Vec::new());
+        let font = resolve(bases, &imported.settings[i].2, &notes);
+        for note in notes.into_inner() {
+            imported.warnings.push(format!("[fluidsynth] soundfont: {}", note));
+        }
         if crate::hostfs::is_file(&font) {
             imported.settings[i].2 = font.display().to_string();
         } else {
@@ -860,11 +865,13 @@ fn autoexec_line(imported: &mut Imported, line: &str, bases: &[PathBuf], home: O
     let command = line.trim_start_matches('@').trim();
     let tokens = tokenize(command).unwrap_or_default();
     let verb = tokens.first().map_or_else(String::new, |t| command_verb(t));
+    // Paths found somewhere else than the line says (`resolve`).
+    let notes = RefCell::new(Vec::new());
     match verb.as_str() {
         // DOSBox Staging's MOUNT took in IMGMOUNT; both take images, by
         // their host paths or their DOS paths on drives mounted before.
         "mount" | "imgmount" => {
-            let locate = |path: &str| Some(image_path(path, bases, roots));
+            let locate = |path: &str| Some(image_path(path, bases, roots, &notes));
             let paths = PathContext { base: working_dir, config_dir: None, home, locate: &locate };
             match parse_mount_tokens(&tokens[1..], &paths) {
                 Ok(MountCmd::Mount(spec)) => {
@@ -929,7 +936,7 @@ fn autoexec_line(imported: &mut Imported, line: &str, bases: &[PathBuf], home: O
                     // DOSBox's BOOT C: boots the drive mounted there.
                     line.extend(["-l".to_string(), crate::disk::drive_key(drive)]);
                 } else {
-                    let path = image_path(arg, bases, roots);
+                    let path = image_path(arg, bases, roots, &notes);
                     let path = match crate::os_images::find(arg) {
                         Some(os) if !crate::hostfs::exists(&path) => os,
                         _ => path,
@@ -961,6 +968,15 @@ fn autoexec_line(imported: &mut Imported, line: &str, bases: &[PathBuf], home: O
                 imported.warnings.push(format!("[autoexec] {} isn't imported", line));
             }
         }
+        // rust-dos's DOS has no CHCP. Code page 437, which DOS starts
+        // in, needs none.
+        "chcp" => {
+            if tokens.get(1).is_some_and(|page| page != "437") {
+                imported
+                    .warnings
+                    .push(format!("[autoexec] {} isn't imported", line));
+            }
+        }
         "exit" | "rescan" | "serial" | "intro" => {
             if !matches!(verb.as_str(), "exit" | "rescan") {
                 imported.warnings.push(format!("[autoexec] {} isn't imported", line));
@@ -968,30 +984,87 @@ fn autoexec_line(imported: &mut Imported, line: &str, bases: &[PathBuf], home: O
         }
         _ => imported.autoexec.push(line.to_string()),
     }
+    for note in notes.into_inner() {
+        imported.warnings.push(format!("[autoexec] {}: {}", line, note));
+    }
 }
 
 /// A path MOUNT names: a DOS path on a drive the lines before mounted
 /// ("C:\GAME\CD.CUE"), or a host path from the working directory.
-fn image_path(token: &str, bases: &[PathBuf], roots: &[(u8, PathBuf)]) -> PathBuf {
+fn image_path(
+    token: &str,
+    bases: &[PathBuf],
+    roots: &[(u8, PathBuf)],
+    notes: &RefCell<Vec<String>>,
+) -> PathBuf {
     if let (Some(drive), Some(rest)) = (token.get(..2).and_then(parse_drive_letter), token.get(2..))
         && let Some((_, root)) = roots.iter().rev().find(|(d, _)| *d == drive)
     {
         return host_path(root, rest.trim_start_matches(['\\', '/']));
     }
-    resolve(bases, token)
+    resolve(bases, token, notes)
 }
 
 /// A path relative to the first of `bases` it is found from, or else to the
 /// first of them that is there (GOG's DOSBOX folder only where the game
 /// has one).
-fn resolve(bases: &[PathBuf], rel: &str) -> PathBuf {
+///
+/// A game moved out of its collection keeps its configuration, whose
+/// paths start at the collection's root (eXo's
+/// `.\eXoIF\Tommy's Manor (1989)\MS-DOS`, with the game now in
+/// `Tommy's Manor (1989)\MS-DOS`): when the whole path is found from none
+/// of `bases`, its end is, the longest end first, the folders it starts
+/// with left out. That guess goes in `notes`, with every whole path that
+/// was tried and the end that was found, so the log shows that the
+/// configuration's starting point isn't where the game is.
+fn resolve(bases: &[PathBuf], rel: &str, notes: &RefCell<Vec<String>>) -> PathBuf {
     let candidates = bases.iter().map(|base| host_path(base, rel));
-    candidates
-        .clone()
-        .find(|p| crate::hostfs::exists(p))
-        .or_else(|| bases.iter().find(|base| crate::hostfs::exists(base)).map(|base| host_path(base, rel)))
+    if let Some(found) = candidates.clone().find(|p| crate::hostfs::exists(p)) {
+        return found;
+    }
+    if let Some((found, end)) = moved(bases, rel) {
+        let tried: Vec<String> = candidates.clone().map(|p| p.display().to_string()).collect();
+        notes.borrow_mut().push(format!(
+            "{} isn't there from any folder it was looked for from ({}); {} is used, \
+             found by the path's end {}",
+            rel.trim(),
+            tried.join("; "),
+            found.display(),
+            end
+        ));
+        return found;
+    }
+    bases
+        .iter()
+        .find(|base| crate::hostfs::exists(base))
+        .map(|base| host_path(base, rel))
         .or_else(|| candidates.clone().next())
         .unwrap_or_else(|| PathBuf::from(rel))
+}
+
+/// The relative path `rel` found from one of `bases` without the folders
+/// it starts with (`resolve`), keeping at least its last name, and the end
+/// of `rel` that found it.
+fn moved(bases: &[PathBuf], rel: &str) -> Option<(PathBuf, String)> {
+    let rel = rel.trim().trim_matches('"');
+    let path = rel.replace('\\', "/");
+    if Path::new(&path).is_absolute() || crate::hostfs::has_scheme(Path::new(&path)) {
+        return None;
+    }
+    let parts: Vec<&str> = path
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    if parts.contains(&"..") {
+        return None;
+    }
+    (1..parts.len())
+        .flat_map(|skip| bases.iter().map(move |base| (skip, base)))
+        .map(|(skip, base)| {
+            let end = &parts[skip..];
+            (host_path(base, &end.join("/")), end.join("\\"))
+        })
+        .find(|(p, _)| crate::hostfs::exists(p))
 }
 
 #[cfg(test)]

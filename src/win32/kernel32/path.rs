@@ -982,7 +982,9 @@ pub(super) fn find_first_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(path) = path_arg(cpu, args[0])? else {
         return Some(INVALID_HANDLE_VALUE);
     };
-    let mut entries = match find_path(cpu, &path) {
+    let found = find_path(cpu, &path);
+    cpu.bus.log_listing_notes();
+    let mut entries = match found {
         Ok(entries) => entries,
         Err(code) => {
             set_error(cpu, code);
