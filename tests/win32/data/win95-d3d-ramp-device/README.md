@@ -15,6 +15,11 @@ IDirect3D2, IDirect3D3 and IDirect3D7, and writes what it got to
 It was written for #2862: The Sims (2000) lists the devices through
 IDirect3D and asks IDirect3D3 for each one's depth formats.
 
+The tests `direct3d_6_lists_the_ramp_devices_depth_formats_but_doesnt_make_it`
+and `find_device_gives_the_rgb_device_for_any_software_device` in
+`tests/win32/win32_d3d_tests.rs` check the emulator against these
+results.
+
 ## Build
 
 ```
