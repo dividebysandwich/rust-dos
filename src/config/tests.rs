@@ -430,6 +430,27 @@ fn toadforce_gamma_is_off_or_a_glide_gamma() {
 }
 
 #[test]
+fn toadforce_identity_is_the_cards_own_or_a_preset() {
+    use crate::win32::identity::ToadForceIdentity;
+    let get = |value: &str| {
+        let text = format!("[emulator]
+toadforce_identity={}
+", value);
+        parse(&text, Path::new("/cfg"), None)
+    };
+    assert_eq!(get("toadforce").toadforce_identity, Some(ToadForceIdentity::Own));
+    assert_eq!(get("GeForce4_MX").toadforce_identity, Some(ToadForceIdentity::GeForce4Mx));
+    for value in ["", "own", "geforce4", "radeon"] {
+        let config = get(value);
+        assert_eq!(config.toadforce_identity, None, "{value}");
+        let warned = |w: &String| w.contains("invalid toadforce_identity");
+        assert!(config.warnings.iter().any(warned), "{value}");
+    }
+    let settings = Settings::from_config(&parse("", Path::new("/cfg"), None));
+    assert_eq!(settings.toadforce_identity, ToadForceIdentity::Own);
+}
+
+#[test]
 fn toadforce_memory_is_one_of_the_cards_sizes() {
     let get = |value: &str| {
         let text = format!("[emulator]\ntoadforce_memory={}\n", value);
@@ -1291,6 +1312,7 @@ fn changed_settings() -> Settings {
         },
         toadforce_memory: 128,
         toadforce_gamma: Some(1.5),
+        toadforce_identity: crate::win32::identity::ToadForceIdentity::GeForce4Mx,
         capture_dir: PathBuf::from("/home/u/dos captures"),
         record_ui: true,
         record_shader: true,
