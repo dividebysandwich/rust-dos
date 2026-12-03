@@ -17,7 +17,7 @@ use super::{D3D_OK, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, Object, V_DIRECT3D8
 use crate::cpu::Cpu;
 
 /// The IDirect3D8 `this` is.
-fn d3d_of(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
+pub fn d3d_of(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     match of(cpu, this) {
         Some((V_DIRECT3D8, id)) => Ok(id),
         _ => Err(D3DERR_INVALIDCALL),
@@ -72,7 +72,7 @@ pub fn get_adapter_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The modes Direct3D offers: the adapter's of 16 and 32 bits, by size.
-fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
+pub fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
     super::super::ddraw::display::modes(cpu)
         .into_iter()
         .filter(|m| m.2 == 16 || m.2 == 32)
@@ -121,7 +121,7 @@ pub fn get_adapter_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Whether the adapter `adapter` has the device type `devtype`: an
 /// error if it hasn't.
-fn check_device(cpu: &mut Cpu, adapter: u32, devtype: u32) -> Result<(), u32> {
+pub fn check_device(cpu: &mut Cpu, adapter: u32, devtype: u32) -> Result<(), u32> {
     if adapter != 0 {
         return Err(D3DERR_INVALIDCALL);
     }
@@ -133,7 +133,7 @@ fn check_device(cpu: &mut Cpu, adapter: u32, devtype: u32) -> Result<(), u32> {
 }
 
 /// A display mode's format's bits a pixel.
-fn display_bits(format: u32) -> Option<u32> {
+pub fn display_bits(format: u32) -> Option<u32> {
     match format {
         FMT_R5G6B5 => Some(16),
         FMT_X8R8G8B8 => Some(32),
