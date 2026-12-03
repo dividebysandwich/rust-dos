@@ -105,14 +105,14 @@ ended, at about 170 s at 52,800 cycles; 300 s is enough:
     ACME-BUG
     FADEPRB
 
-Per pass of the fade, at 52,800 cycles (averages in ms; 86Box's from
-#2879):
+Per pass of the fade, at 52,800 cycles (averages in ms over the passes
+between the first and the last; 86Box's from #2879):
 
 | Build | Counter reads | Passes | Fade's length | Frame's drawing | Copy to video memory |
 |---|---|---|---|---|---|
 | 86Box 6.0, 486DX2-66, GD5428 on the VLB | 1 or 2 | 9 | 0.34 s | 27.0 | 9.0 |
-| main at 4fb6dfc2 | 1, and a 0 every 5 passes | 19 | 12.2 s | 10.4 | none counted |
-| b939a63e (#2894) | 1, and 2 twice | 14 | 0.37 s | 10.9 | 7.5 |
+| main at 4fb6dfc2 | 1, and 0 three times | 19 | 12.2 s | 10.1 | none counted |
+| 509a7b2d (#2894) | 1, and 2 twice | 14 | 0.37 s | 10.7 | 7.9 |
 
 On main the copy takes 0.3 ms, the reads that find no tick of the
 counter make the fade wait 3.9 s each, and the fade takes 12.2 s. With
