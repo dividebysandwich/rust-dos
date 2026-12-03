@@ -40,7 +40,9 @@ two scripts, and the English and French text files the scene reads.
 
 ## Scene: quit
 
-    python fixtures/run.py fixtures/bilingual-adventure/quit.plan.json         --setup svga --exe RUST-DOS --work WORK --name NAME         --arg game=DIR
+    python fixtures/run.py fixtures/bilingual-adventure/quit.plan.json \
+        --setup svga --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR
 
 - **What it runs:** the title scene's stops, and at `road` it types
   `quit`. The game prints the score and ends, and `AD.BAT` ends after
