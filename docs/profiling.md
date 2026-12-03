@@ -38,7 +38,7 @@ starts.
 From the command line, with no debug server:
 
 ```sh
-rust-dos --profile run.json -d ~/games/my-game/game
+rust-dos --profile run.json -d ~/game-files/my-game/c
 ```
 
 profiles from startup until the emulator exits, then writes `run.json`

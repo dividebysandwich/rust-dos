@@ -128,14 +128,13 @@ Mount the descriptor or CUE sheet, not the data file:
 
 ```ini
 [drives]
-D=~/games/my-game/disc.mds cdrom
+D=~/game-files/my-game/disc.mds cdrom
 ```
 
-At the DOS prompt, `MOUNT D ~/games/my-game/disc.mds` does the same. For a game on
-the built-in Windows, that drive line goes in the game's profile
-([Windows games](../CONFIGURATION.md#windows-games)). A booted Windows
-image gets the CD in its IDE CD-ROM drive
-([booting a disk image](../CONFIGURATION.md#booting-a-disk-image)).
+At the DOS prompt, `MOUNT D ~/game-files/my-game/disc.mds` does the
+same. For a game on the built-in Windows, that drive line goes in the
+game's profile ([Windows games](../CONFIGURATION.md#windows-games)). A
+booted Windows image gets the CD in its IDE CD-ROM drive ([booting a disk image](../CONFIGURATION.md#booting-a-disk-image)).
 
 Keep the CD on the drive letter it had when the game was installed: the
 game looks for its disc there ([the CD's drive letter and

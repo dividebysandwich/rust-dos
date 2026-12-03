@@ -989,7 +989,7 @@ here in an [`-overlay`](#mounting-drives) folder for the game:
 # stays as it is: what is written to it goes into the folder overlays/oni
 # (made if it isn't there), as overlays/oni/win98.img.rdelta.
 C=~/images/win98.img -overlay overlays/oni -boot
-D=~/games/oni/disc.cue cdrom
+D=~/game-files/oni/disc.cue cdrom
 
 [autoexec]
 # Runs in the built-in DOS before the image boots.
@@ -3046,11 +3046,16 @@ devices and the resident programs start over, and the screen is cleared.
 ## Game profiles
 
 A game can have settings of its own, and the commands that start it, in a
-profile: a file in the `games` folder beside the configuration file (or,
-in the browser, in the page's storage). It is a configuration file with a
-`[game]` section for the game's name, the settings that differ from
-`rust-dos.conf`'s, the drives it needs, and `[autoexec]` with the commands
-that start it:
+profile: a file in the `games` folder beside the configuration file in
+use (or, in the browser, in the page's storage), such as
+`~/.config/rust-dos/games/keen4.conf` on Linux. It is a configuration
+file with a `[game]` section for the game's name, the settings that
+differ from `rust-dos.conf`'s, the drives it needs, and `[autoexec]`
+with the commands that start it. The game's own files, its folder and
+its disc images, stay where you keep them, and the profile's
+`[drives]` names them by path. `rust-dos --game keen4` starts this one
+([where the files go](TUTORIALS.md#where-the-files-go) shows a whole
+layout):
 
 ```ini
 [game]
@@ -3060,7 +3065,7 @@ name=Commander Keen 4
 cycles=10000
 
 [drives]
-C=~/games/commander-keen-4/game
+C=~/game-files/commander-keen-4/c
 
 [autoexec]
 C:
@@ -3190,8 +3195,8 @@ cpu=pentium_ii
 win32_version=98se
 
 [drives]
-C=~/games/enemy-infestation/game
-D=~/games/enemy-infestation/disc.iso cdrom
+C=~/game-files/enemy-infestation/c
+D=~/game-files/enemy-infestation/disc.iso cdrom
 
 [autoexec]
 SET TEMP=C:\WINDOWS\TEMP
@@ -3250,8 +3255,8 @@ cpu=pentium_ii
 win32_version=98se
 
 [drives]
-C=~/games/enemy-infestation/game
-D=~/games/enemy-infestation/disc.iso cdrom
+C=~/game-files/enemy-infestation/c
+D=~/game-files/enemy-infestation/disc.iso cdrom
 
 [autoexec]
 SET TEMP=C:\WINDOWS\TEMP
@@ -3398,9 +3403,9 @@ registry keys or its own files, and often by the disc's label too.
 - Keep the CD on the letter it had when the setup ran. With keys from
   another machine, change the letter in the `.reg` file to the
   profile's.
-- A CD image carries the disc's label. A folder copied from the CD needs the
-  label given with `-label` (`D=~/games/enemy-infestation/disc cdrom -label
-  EI`).
+- A CD image carries the disc's label. A folder copied from the CD needs
+  the label given with `-label`
+  (`D=~/game-files/enemy-infestation/disc cdrom -label EI`).
 
 #### When a game doesn't run
 
@@ -3698,7 +3703,7 @@ the prompt:
 MOUNT                                     list drives
 MOUNT A ~/dos/floppy                      mount a host directory
 MOUNT D ~/dos/cd -t cdrom -label GAMECD   same, with -t for the type
-MOUNT D ~/games/my-game/disc.cue          mount a CD image
+MOUNT D ~/game-files/my-game/disc.cue          mount a CD image
 MOUNT D C:\GAME\CD\GAME.CUE               the same, by its DOS path
 MOUNT A disk1.img disk2.img               floppy images; Ctrl+F4 changes disks
 MOUNT A disk*.img                         the same, with a wildcard
@@ -4086,9 +4091,10 @@ its slave. A system's own IDE driver (Windows 9x's 32-bit disk access,
 Linux, a DOS ATA driver) finds them there, by LBA or by cylinder, head and
 sector with no more than 16 heads (1024/64/63 for INT 13h is 4096/16/63),
 and the CMOS lists them as the user-defined type 47. A CD image or folder mounted
-as a CD-ROM drive (`MOUNT D ~/games/my-game/disc.cue`) is an ATAPI CD-ROM drive on the
-secondary channel's master (ports 170h-177h and 376h, IRQ 15), and without
-one there is an empty drive (see below). Windows 95
+as a CD-ROM drive (`MOUNT D ~/game-files/my-game/disc.cue`) is an
+ATAPI CD-ROM drive on the secondary channel's master (ports 170h-177h
+and 376h, IRQ 15), and without one there is an empty drive (see below).
+Windows 95
 finds the channels through the Plug and Play BIOS with its own driver,
 reads the disc and plays its CD audio; Ctrl+F4 or another `MOUNT` changes
 the disc, and Windows notices. With more than one CD-ROM drive, the first
@@ -4995,7 +5001,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 
 | Option | What it does |
 |---|---|
-| `-d, --dir DIR` | Make the host directory or disk image `DIR` drive C: (default: the configuration's C:, or the current directory); one that isn't there is an error |
+| `-d, --dir DIR` | Make the host directory or disk image `DIR` drive C: (default: the configuration's C:, or the current directory); one that isn't there is an error. It reads no game profile: start a profile, with its CD images and commands, with `--game` |
 | `-c, --config FILE` | Use this configuration file (see [Configuration file](#configuration-file)) |
 | `--no-config` | Read and create no configuration file |
 | `--log FILE` | Write the [log](REFERENCE.md#log-file) to `FILE` instead of `rust-dos.log` in the configuration directory; stop if it cannot be created |
@@ -5015,7 +5021,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `--vr-probe` | Write what the OpenXR runtime and OpenGL offer a headset to `vr-probe.log` and quit (with `--vr`, start after) |
 | `--cycles N\|max\|auto` | The CPU speed (`cycles`) |
 | `--core auto\|dynamic\|normal` | What runs the instructions (`core`) |
-| `--game NAME` | Launch a [game profile](#game-profiles) at startup, by its file name or its name |
+| `--game NAME` | Launch a [game profile](#game-profiles) at startup, by its file name without `.conf` or its name; profiles are in the `games` folder beside the configuration file in use ([where the files go](TUTORIALS.md#where-the-files-go)) |
 | `--import PATH` | Import a game set up for DOSBox as a game profile, and launch it |
 | `--debug-server [ADDR]` | Start the [debug server](REFERENCE.md#debug--remote-control-server) (default `127.0.0.1:8086`; port 0 takes a free port, printed on stdout) |
 | `--exit-with-parent [PID]` | Quit when the process that started rust-dos ends, or the process `PID`, as `POST /api/control/quit` does, with exit code 4. A process that has ended already ends rust-dos at once (see [docs/llm-debugging.md](docs/llm-debugging.md#the-journal-what-happened-in-order)) |
@@ -5131,7 +5137,7 @@ path is left out unless `--group` names a group that places it.
 
 ```sh
 rust-dos unpack --list /cdrom/SETUP/DATA1.HDR
-rust-dos unpack --to ~/games/oni/game --group "Files (Data)" /cdrom/DATA1.HDR
+rust-dos unpack --to ~/game-files/oni/c --group "Files (Data)" /cdrom/DATA1.HDR
 rust-dos unpack --old-compression --to out /cdrom/DATA1.CAB
 ```
 

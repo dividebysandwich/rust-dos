@@ -56,7 +56,7 @@ starts with `rust-dos`. The options stay the same:
 
 ```sh
 chmod +x rust-dos-*-x86_64.AppImage
-./rust-dos-*-x86_64.AppImage -d ~/games/doom/game
+./rust-dos-*-x86_64.AppImage -d ~/game-files/doom/c
 ```
 
 It mounts itself with FUSE, and where there is none, as in most
@@ -90,7 +90,7 @@ takes, its options, the keyboard and gamepad, and save states.
 Start Rust-DOS with the game's folder as drive C:
 
 ```sh
-rust-dos -d ~/games/doom/game
+rust-dos -d ~/game-files/doom/c
 ```
 
 and type the game's program at the prompt, `DOOM` here. The box above
@@ -103,9 +103,16 @@ the program. A zip of the game or a GOG install dropped there becomes a
 game and starts. Leave the speed at its default, `auto`: it finds the
 speed the game needs.
 
+`-d` only sets drive C:. A game on a CD image needs a game profile
+(below), which mounts the image on a `[drives]` line that ends in
+`cdrom` and gives the game a C: folder to install to.
+
 To start the game with one command next time, with its saves kept apart
 from its files, give it a [game
-profile](TUTORIALS.md#a-dos-game-in-a-profile). `rust-dos --help` lists
+profile](TUTORIALS.md#a-dos-game-in-a-profile): a file in the `games`
+folder beside your `rust-dos.conf`, started with `rust-dos --game NAME`.
+[Where the files go](TUTORIALS.md#where-the-files-go) shows where the
+profile, the CD image and the C: folder go. `rust-dos --help` lists
 the command-line options, and
 [CONFIGURATION.md](CONFIGURATION.md#command-line-options) describes
 them, with `rust-dos run` for DOS tools and `rust-dos unpack` for
@@ -136,9 +143,10 @@ beside the program makes a portable install, which keeps everything in
 the program's folder instead ([where Rust-DOS
 looks](CONFIGURATION.md#configuration-file)). The settings window
 (Ctrl+F12) changes them while a game runs, and F2 there saves them to
-the file. A game's own settings go in a game profile beside it, so they
-don't change the others'. The [tutorials](TUTORIALS.md) have
-whole configurations to copy.
+the file. A game's own settings go in a game profile, a file in the
+`games` folder beside it, so they don't change the others' ([where the
+files go](TUTORIALS.md#where-the-files-go)). The
+[tutorials](TUTORIALS.md) have whole configurations to copy.
 
 ### When a game doesn't run
 
