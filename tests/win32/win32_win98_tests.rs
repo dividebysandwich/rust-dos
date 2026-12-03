@@ -1706,6 +1706,17 @@ fn msimg32_dll_comes_with_windows_98() {
     assert_eq!(run(Win98Se, "msimg32", finds()).0, 7);
 }
 
+/// SHLWAPI.DLL is part of Windows 98, and of Windows 95 only once
+/// Internet Explorer 4 is installed, which the built-in Windows 95 has
+/// not.
+#[test]
+fn shlwapi_dll_comes_with_windows_98() {
+    let finds = || finds_system_dll("SHLWAPI.DLL", "PathFindFileNameA");
+    assert_eq!(run(Win95, "shlwapi", finds()).0, 0);
+    assert_eq!(run(Win98, "shlwapi", finds()).0, 7);
+    assert_eq!(run(Win98Se, "shlwapi", finds()).0, 7);
+}
+
 /// Windows 95 and 98 both have an NTDLL.DLL with RtlUnwind, which
 /// Microsoft's D3DRM.DLL imports (Submarine Titans ships it beside the
 /// game), as does DirectX 6.1a's ADVPACK.DLL.

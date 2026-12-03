@@ -123,13 +123,15 @@ fn remove_file_spec(path: &[u8]) -> Option<usize> {
     while i < path.len() {
         match path[i] {
             b'\\' => cut = i,
+            // A drive's ':' keeps the '\' after it, and the scan goes on
+            // past that character, so the '\' of "C:\" isn't taken for
+            // the one before a last part.
             b':' => {
-                i += 1;
-                cut = i;
-                if path.get(i) == Some(&b'\\') {
+                cut = i + 1;
+                if path.get(i + 1) == Some(&b'\\') {
                     cut += 1;
                 }
-                continue;
+                i += 1;
             }
             _ => {}
         }
@@ -207,18 +209,28 @@ fn path_strip_to_root_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if at == 0 {
         return Some(FALSE);
     }
-    let mut path = path_at(cpu, at)?;
-    let rooted = loop {
-        if is_root(&path) {
-            break true;
-        }
-        match remove_file_spec(&path) {
-            Some(cut) => path.truncate(cut),
-            None => break false,
-        }
-    };
-    cpu.bus.guest_write_bytes(at + path.len() as u32, &[0]);
+    let path = path_at(cpu, at)?;
+    let (rooted, len) = strip_to_root(&path);
+    // A path that is a root already isn't written to, as in Windows.
+    if len < path.len() {
+        cpu.bus.guest_write_bytes(at + len as u32, &[0]);
+    }
     Some(if rooted { TRUE } else { FALSE })
+}
+
+/// What PathStripToRootA leaves of `path`: whether a root is left, and
+/// the length it is cut to.
+fn strip_to_root(path: &[u8]) -> (bool, usize) {
+    let mut len = path.len();
+    loop {
+        if is_root(&path[..len]) {
+            return (true, len);
+        }
+        match remove_file_spec(&path[..len]) {
+            Some(cut) => len = cut,
+            None => return (false, len),
+        }
+    }
 }
 
 /// SHDeleteKeyA(key, subkey): delete the subkey with every key under it.
@@ -235,17 +247,9 @@ mod tests {
         remove_file_spec(path.as_bytes()).map(|n| &path[..n])
     }
 
-    fn strip(path: &str) -> (bool, String) {
-        let mut p = path.as_bytes().to_vec();
-        loop {
-            if is_root(&p) {
-                return (true, String::from_utf8(p).unwrap());
-            }
-            match remove_file_spec(&p) {
-                Some(n) => p.truncate(n),
-                None => return (false, String::from_utf8(p).unwrap()),
-            }
-        }
+    fn strip(path: &str) -> (bool, &str) {
+        let (rooted, len) = strip_to_root(path.as_bytes());
+        (rooted, &path[..len])
     }
 
     #[test]
@@ -293,6 +297,7 @@ mod tests {
     fn removing_the_file_spec_keeps_the_root() {
         assert_eq!(cut("C:\\GAMES\\SETUP.EXE"), Some("C:\\GAMES"));
         assert_eq!(cut("C:\\SETUP.EXE"), Some("C:\\"));
+        assert_eq!(cut("C:\\GAMES\\"), Some("C:\\GAMES"));
         assert_eq!(cut("C:SETUP.EXE"), Some("C:"));
         assert_eq!(cut("\\SETUP.EXE"), Some("\\"));
         assert_eq!(cut("\\\\server\\share"), Some("\\\\server"));
@@ -305,13 +310,15 @@ mod tests {
 
     #[test]
     fn stripping_to_the_root() {
-        assert_eq!(strip("C:\\GAMES\\SIMS2\\SETUP.EXE"), (true, "C:\\".into()));
+        assert_eq!(strip("C:\\GAMES\\SIMS2\\SETUP.EXE"), (true, "C:\\"));
+        assert_eq!(strip("C:\\GAMES"), (true, "C:\\"));
         assert_eq!(
             strip("\\\\server\\share\\dir\\f"),
-            (true, "\\\\server\\share".into())
+            (true, "\\\\server\\share")
         );
-        assert_eq!(strip("\\dir\\f"), (true, "\\".into()));
-        assert_eq!(strip("C:\\"), (true, "C:\\".into()));
-        assert_eq!(strip("GAMES\\X"), (false, "".into()));
+        assert_eq!(strip("\\dir\\f"), (true, "\\"));
+        assert_eq!(strip("C:\\"), (true, "C:\\"));
+        assert_eq!(strip("C:"), (false, "C:"));
+        assert_eq!(strip("GAMES\\X"), (false, ""));
     }
 }
