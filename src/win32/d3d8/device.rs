@@ -72,12 +72,19 @@ pub const DEVTYPE_REF: u32 = 2;
 /// shaders nothing reads the others, and every call copies the device
 /// (`this_device`), which 128 KB of them would slow.
 pub fn vs_constants(d: &Device) -> usize {
-    let software = CREATE_SOFTWARE_VERTEXPROCESSING | CREATE_MIXED_VERTEXPROCESSING;
-    if d.nine.is_some() && d.behavior & software != 0 {
+    if software_vs(d) {
         SOFTWARE_VS_CONSTANTS
     } else {
         VS_CONSTANTS
     }
+}
+
+/// Whether `d` is a Direct3D 9 device of software or mixed vertex
+/// processing, which takes the vertex shader constants of vs_2_sw and
+/// vs_3_sw.
+pub fn software_vs(d: &Device) -> bool {
+    let software = CREATE_SOFTWARE_VERTEXPROCESSING | CREATE_MIXED_VERTEXPROCESSING;
+    d.nine.is_some() && d.behavior & software != 0
 }
 
 /// A device of Direct3D 8's.

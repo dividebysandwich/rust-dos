@@ -67,6 +67,11 @@ const STAGES: usize = d8device::STAGES;
 /// The integer and boolean constants of vs_2_0 and ps_2_0.
 const INT_CONSTANTS: usize = 16;
 const BOOL_CONSTANTS: usize = 16;
+/// The integer and boolean vertex shader constants of vs_2_sw and
+/// vs_3_sw, which a device of software or mixed vertex processing takes
+/// (`d8device::software_vs`). The device keeps the first 16 of each, as
+/// it does for the float ones (`d8device::vs_constants`).
+const SOFTWARE_INT_BOOL_CONSTANTS: usize = 2048;
 /// The sampler states Direct3D 8 hasn't: SRGBTEXTURE, ELEMENTINDEX and
 /// DMAPOFFSET.
 const SAMP_EXTRA: [u32; 3] = [11, 12, 13];
@@ -610,11 +615,16 @@ fn int_bool(cpu: &mut Cpu, args: &[u32], which: u32, write: bool) -> Option<u32>
     };
     let id = hr!(device_id(cpu, this));
     let ints = matches!(which, X_VS_INT | X_PS_INT);
-    let (most, words) = if ints {
+    // The registers the call takes, and those the device keeps: those
+    // past the kept ones are taken and read as 0.
+    let (kept, words) = if ints {
         (INT_CONSTANTS, 4)
     } else {
         (BOOL_CONSTANTS, 1)
     };
+    let vertex = matches!(which, X_VS_INT | X_VS_BOOL);
+    let software = vertex && d8device::get(cpu, id).is_some_and(|d| d8device::software_vs(d));
+    let most = if software { SOFTWARE_INT_BOOL_CONSTANTS } else { kept };
     if first as u64 + count as u64 > most as u64 {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -628,7 +638,13 @@ fn int_bool(cpu: &mut Cpu, args: &[u32], which: u32, write: bool) -> Option<u32>
     for r in 0..count {
         let reg = first + r;
         let base = at + r * words as u32 * 4;
-        if write {
+        if reg as usize >= kept {
+            if !write {
+                for k in 0..words as u32 {
+                    cpu.bus.guest_write_32(base + 4 * k, 0);
+                }
+            }
+        } else if write {
             let mut v: Vec<u32> = (0..words as u32)
                 .map(|k| cpu.bus.guest_read_32(base + 4 * k))
                 .collect();

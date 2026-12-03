@@ -5,8 +5,8 @@
 //! no FVF code says, in hardware. It reads the back buffer, asks an
 //! event query, records the scissor rectangle in a state block, and
 //! sets 512 vertex shader constants, which a mixed device takes in
-//! hardware too. The program is made as in win32_d3d_tests.rs, whose
-//! helpers it uses.
+//! hardware too, and 256 integer ones. The program is made as in
+//! win32_d3d_tests.rs, whose helpers it uses.
 
 use super::win32_d3d_tests::{
     Arg, Calls, DONE, RESULTS, finish, machine_toadforce, peek, program, put_f32s, put32, results,
@@ -71,6 +71,8 @@ const DEV_SET_FVF: u32 = 89;
 const DEV_GET_FVF: u32 = 90;
 const DEV_SET_VERTEX_SHADER_CONSTANT_F: u32 = 94;
 const DEV_GET_VERTEX_SHADER_CONSTANT_F: u32 = 95;
+const DEV_SET_VERTEX_SHADER_CONSTANT_I: u32 = 96;
+const DEV_SET_PIXEL_SHADER_CONSTANT_I: u32 = 111;
 const DEV_CREATE_QUERY: u32 = 118;
 const SURF_LOCK_RECT: u32 = 13;
 const SURF_UNLOCK_RECT: u32 = 14;
@@ -311,6 +313,12 @@ fn device_program() -> (Vec<u8>, u32) {
         c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER_CONSTANT_F, &past)?;
         let get = [Arg::I(95), Arg::At(CONSTANT_OUT), Arg::I(1)];
         c.com(a, l, DEVICE, DEV_GET_VERTEX_SHADER_CONSTANT_F, &get)?;
+        // And vs_2_sw's 2048 integer constants, where the pixel shader
+        // keeps ps_2_0's 16.
+        let ints = [Arg::I(0), Arg::At(CONSTANTS), Arg::I(256)];
+        c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER_CONSTANT_I, &ints)?;
+        let pixel_ints = [Arg::I(0), Arg::At(CONSTANTS), Arg::I(17)];
+        c.com(a, l, DEVICE, DEV_SET_PIXEL_SHADER_CONSTANT_I, &pixel_ints)?;
         a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
         finish(a, l)
     })
@@ -327,9 +335,10 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     // CreateWindowExA and Direct3DCreate9 give a handle and a pointer,
     // GetAdapterModeCount a number of modes. CheckDeviceFormat says that
     // the card makes no mipmaps, and filters A8R8G8B8. The occlusion
-    // query is refused, and so are vertex shader constants past 8192.
-    // Every other call succeeds.
-    assert_eq!(r.len(), 41, "results: {r:X?}");
+    // query is refused, and so are vertex shader constants past 8192
+    // and pixel shader integer constants past 16. Every other call
+    // succeeds.
+    assert_eq!(r.len(), 43, "results: {r:X?}");
     assert!(r[0] != 0 && r[1] != 0, "results: {r:X?}");
     assert!(r[3] > 0, "no R5G6B5 modes: {r:X?}");
     assert_eq!(r[4..6], [D3DOK_NOAUTOGEN, 0], "results: {r:X?}");
@@ -337,8 +346,10 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     assert_eq!(r[refused], D3DERR_NOTAVAILABLE, "results: {r:X?}");
     let past = 39;
     assert_eq!(r[past], D3DERR_INVALIDCALL, "results: {r:X?}");
+    let pixel_ints = 42;
+    assert_eq!(r[pixel_ints], D3DERR_INVALIDCALL, "results: {r:X?}");
     for (i, &hr) in r.iter().enumerate() {
-        if ![0, 1, 3, 4, refused, past].contains(&i) {
+        if ![0, 1, 3, 4, refused, past, pixel_ints].contains(&i) {
             assert_eq!(hr, 0, "call {i}: {r:X?}");
         }
     }
