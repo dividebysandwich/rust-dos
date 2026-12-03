@@ -298,6 +298,26 @@ mod tests {
     }
 
     #[test]
+    fn a_dword_read_through_a_vesa_window_is_one_access() {
+        // A Trio64 on the local bus reads a dword in 40 clocks (1200 ns),
+        // and a byte in 25 (750 ns), as 86Box charges a packed mode.
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        let mode = crate::video::vbe::find_mode(0x101, false).unwrap();
+        bus.vbe.set_mode(&mode, false, false);
+        bus.video_mode = crate::video::VideoMode::Vesa;
+        bus.set_cycles_per_ms(100_000);
+        bus.set_video_timings(Timings::of(Adapter::S3, CpuModel::I486));
+        bus.vbe.vram[..4].copy_from_slice(&[1, 2, 3, 4]);
+        let before = bus.clock.icount;
+        assert_eq!(bus.read_32(0xA0000), 0x0403_0201);
+        bus.charge_video_reads();
+        assert_eq!(bus.clock.icount - before, 120);
+        assert_eq!(bus.read_8(0xA0003), 4);
+        bus.charge_video_reads();
+        assert_eq!(bus.clock.icount - before, 195);
+    }
+
+    #[test]
     fn speed_changes_change_the_charge() {
         let mut bus = Bus::new(std::path::PathBuf::from("."));
         bus.set_video_timings(Timings::of(Adapter::Vga, CpuModel::I386));
