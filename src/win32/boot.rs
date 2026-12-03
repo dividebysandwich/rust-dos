@@ -321,7 +321,7 @@ fn program_of(cpu: &mut Cpu, line: &str) -> Result<Program, String> {
             ..Default::default()
         });
     }
-    if let Some((engine, arguments)) = launcher::engine(cpu, &path, &file, &args) {
+    if let Some((engine, arguments)) = launcher::engine(cpu, &path, &file, args) {
         return Ok(Program {
             line: Some(format!("{} {}", engine, arguments)),
             path: engine,
