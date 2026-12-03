@@ -46,15 +46,15 @@ on Linux are:
 
 ```
 ~/.config/rust-dos/            the configuration folder
-├── rust-dos.conf              settings for every game, made on first start
-├── games/                     the profiles: make this folder yourself
+├── rust-dos.conf              settings for every game, created on first start
+├── games/                     the profiles: create this folder yourself
 │   └── descent2.conf          the game's profile, the file in the tutorial
 └── saves/
-    └── descent2/              what the game writes (overlay=true), made by Rust-DOS
+    └── descent2/              what the game writes (overlay=true), created by Rust-DOS
 
 ~/game-files/descent-2/        the game's own files: any folder works
 ├── disc.cue, disc.bin         the CD image
-└── installed/                 the game's drive C:: make it yourself, empty
+└── installed/                 the game's drive C:: create it yourself, empty
 ```
 
 and the game starts with:
@@ -80,11 +80,11 @@ the game's files can be in `D:\Games\Descent 2`, say.
   either kind of slash works: `C=D:\Games\Doom` or
   `C="D:/My Games/Doom"`.
 - **The `installed` folder** is the game's hard disk: the game sees it
-  as drive C:, and its installer copies the game into it. Make it
+  as drive C:, and its installer copies the game into it. Create it
   yourself before the first start, as an empty folder, in your file
   manager or with `mkdir -p ~/game-files/descent-2/installed`
   (`mkdir "D:\Games\Descent 2\installed"` on Windows). Rust-DOS doesn't
-  make it. For a game that is installed already, such as one copied from
+  create it. For a game that is installed already, such as one copied from
   a PC, its files go in this folder instead. Any name works for it, as
   long as the profile's `C=` line names the same folder.
 - **A CD image** goes in the profile, on a `[drives]` line that ends in
@@ -271,14 +271,14 @@ rust-dos --game descent2
 
 [Where the files go](#where-the-files-go) shows where each file of this
 game is. The game's files have a folder of their own,
-`~/game-files/descent-2` here: `installed` in it is drive C:, and the
-disc image sits beside it, so it doesn't show up on C:. Make `installed`
+`~/game-files/descent-2` here: `installed` in it is drive C:, and the disc
+image sits beside it, so it doesn't show up on C:. Create `installed`
 yourself, as an empty folder, before the first start
-(`mkdir -p ~/game-files/descent-2/installed`): Rust-DOS doesn't make it.
+(`mkdir -p ~/game-files/descent-2/installed`): Rust-DOS doesn't create it.
 The first start runs the installer from the CD, which installs the game
-into it; the `IF NOT EXIST` line skips the installer on later starts. Install to
-`C:\DESCENT2` so the line finds the game. CD audio tracks play from the
-image.
+into it; the `IF NOT EXIST` line skips the installer on later starts.
+Install to `C:\DESCENT2` so the line finds the game. CD audio tracks play
+from the image.
 
 Images that work: a CUE sheet with its BIN files (or with WAV, MP3, OGG or
 FLAC tracks), an ISO, a CHD, a CloneCD `.ccd`, an Alcohol 120% `.mds`, a
@@ -311,7 +311,7 @@ INSTALL
 rust-dos --game monkey
 ```
 
-Make the `installed` folder yourself, empty, before the first start
+Create the `installed` folder yourself, empty, before the first start
 (`mkdir -p ~/game-files/monkey-island/installed`): it is drive C:, and the
 installer copies the game into it. The images go in A: one after the
 other: Ctrl+F4 puts the next one in when the installer asks for it. After
@@ -449,15 +449,15 @@ rust-dos --game ei
 
 The files go as [where the files go](#where-the-files-go) shows for the
 DOS game: the profile is `games/ei.conf` in the configuration folder
-(`~/.config/rust-dos/games/ei.conf` on Linux), and the game's files are
-in `~/game-files/enemy-infestation`. Make its `installed` folder
-yourself, empty, before the first start
-(`mkdir -p ~/game-files/enemy-infestation/installed`): it is drive C:,
-and the setup installs the game into it. The CD image
-is mounted by the profile's `D=` line, not by `-d`. The `[emulator]`
-lines are the ones every Windows game wants: a Voodoo3 for Direct3D,
-OpenGL and Glide, a Pentium II for the instructions games of the time
-use, and Windows 98 SE. Add `memsize=128` for a 3D game from 1998 on.
+(`~/.config/rust-dos/games/ei.conf` on Linux), and the game's files are in
+`~/game-files/enemy-infestation`. Create its `installed` folder yourself,
+empty, before the first start
+(`mkdir -p ~/game-files/enemy-infestation/installed`): it is drive C:, and
+the setup installs the game into it. The CD image is mounted by the
+profile's `D=` line, not by `-d`. The `[emulator]` lines are the ones
+every Windows game wants: a Voodoo3 for Direct3D, OpenGL and Glide, a
+Pentium II for the instructions games of the time use, and Windows 98 SE.
+Add `memsize=128` for a 3D game from 1998 on.
 
 The `[autoexec]` lines run at the DOS prompt, so they use 8.3 names
 (`PROGRA~1` for `Program Files`). After the first install, `DIR C:\` at
