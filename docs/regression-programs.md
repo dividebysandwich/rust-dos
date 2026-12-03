@@ -304,6 +304,9 @@ the built-in DLLs.
 | | Giants `fixtures/giants-citizen-kabuto/beach-inland.plan.json` (setup `voodoo3`); Project IGI `m1-play-800` (Voodoo3), 150000; Zanzarah `first-room-play` with `machine=svga_voodoo3`, 112500 (#2421) | ZBIAS: of 124 `--trace-3d` count files only these three set one. Giants: ZBIAS 2, with a W buffer and table fog (171,671 draws to 311 s in a live run with the Voodoo OpenGL renderer, past the plan's last stop at 284 s). Project IGI: ZBIAS 3, vertex fog (2,866,205 draws to 215 s). Zanzarah: ZBIAS 16, Z buffer (2,817 draws to 165 s) | `--trace-3d` counts with `zbias=` | the software renderer yes; the OpenGL renderer no |
 | OPENGL32 on a 3dfx card | Soldier of Fortune `sof-v3.conf`, the New York cut scene (Voodoo3) | a Quake II engine game through the HAL and `glide::api` | `/api/win32/ddraw` `gl_draws`; `video.voodoo.triangles` | yes |
 | | GLQuake with the built-in OPENGL32 (`quake-gl.conf`), Voodoo2 (#1527) | | as above | yes |
+| | Quake II 3.20 `fixtures/quake-ii/demo1.plan.json` from #2917 (Voodoo3, software renderer) (#2901) | every `wglSwapBuffers` a window's copy to the desktop in the card's memory: 5,091 by 90 s | `video.voodoo` `card_copies` | yes |
+| | Alice `garden1` with `machine=svga_voodoo3` and the software renderer, 100000 (#2901) | the same copy: 1,619 by 120 s | as above | yes |
+| | GLQuake `fixtures/glquake/timedemo.plan.json` with `machine=svga_voodoo3` and the software renderer, 100000 (#2901) | the same copy: 1,538 by 30 s | as above | yes |
 | PowerVR PCX1 and PCX2 | Tomb Raider's PCX1 build (`TOMBPCX1.EXE`, `powervr=pcx1`) and Unfinished Business for the PCX2 (`TUBPCX2.EXE`), the same plan to 80 s (#2128) | the only PowerVR programs; no fixture folder | `/api/status` `video.powervr.renders` | yes |
 
 Doesn't reach:
