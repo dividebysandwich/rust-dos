@@ -2420,3 +2420,507 @@ fn desktops_are_windows_98s_stubs() {
     let (code, text) = run(Win98Se, "desktops", exe);
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
+
+// IsProcessorFeaturePresent, SetThreadExecutionState, QueueUserAPC and
+// PeekNamedPipe, as a probe found them on Windows 98 SE with a Pentium
+// III and with a K6-2 (fixtures/probe-kernel32-win98).
+
+/// Where the APC routine of `apc_routine` keeps what it saw.
+const APC_COUNT: u32 = 0x00;
+const APC_PARAM: u32 = 0x04;
+const APC_THREAD: u32 = 0x08;
+const APC_ADDRESS: u32 = 0x0C;
+
+/// An APC routine, whose address goes to `APC_ADDRESS`: it counts its
+/// calls and keeps its argument and the id of the thread it runs on. The
+/// CALL over it pushes its address. `thread_id` is the import of
+/// GetCurrentThreadId.
+fn apc_routine(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    thread_id: AsmMemoryOperand,
+) -> Result<(), IcedError> {
+    let mut over = a.create_label();
+    a.call(over)?;
+    a.inc(dword_ptr(l.at(APC_COUNT)))?;
+    a.mov(eax, dword_ptr(esp + 4))?;
+    a.mov(dword_ptr(l.at(APC_PARAM)), eax)?;
+    a.call(thread_id)?;
+    a.mov(dword_ptr(l.at(APC_THREAD)), eax)?;
+    a.ret_1(4)?;
+    a.set_label(&mut over)?;
+    a.pop(dword_ptr(l.at(APC_ADDRESS)))
+}
+
+/// Check `n`: the program ends with `n` unless EAX is `value`.
+fn expect_eax(a: &mut CodeAssembler, fail: CodeLabel, n: i32, value: u32) -> Result<(), IcedError> {
+    a.mov(ebx, n)?;
+    a.cmp(eax, value as i32)?;
+    a.jne(fail)
+}
+
+/// Check `n`: the program ends with `n` unless the dword at `at` is
+/// `value`.
+fn expect_dword(
+    a: &mut CodeAssembler,
+    fail: CodeLabel,
+    n: i32,
+    at: u64,
+    value: u32,
+) -> Result<(), IcedError> {
+    a.mov(ebx, n)?;
+    a.cmp(dword_ptr(at), value as i32)?;
+    a.jne(fail)
+}
+
+/// The end of a program of checks: 0 if it gets here, or the number of
+/// the check that failed, in EBX.
+fn end_checks(a: &mut CodeAssembler, mut fail: CodeLabel) -> Result<(), IcedError> {
+    a.xor(ebx, ebx)?;
+    a.set_label(&mut fail)?;
+    a.mov(eax, ebx)?;
+    a.ret()
+}
+
+/// Windows 98 SE has IsProcessorFeaturePresent as a stub: FALSE and
+/// ERROR_CALL_NOT_IMPLEMENTED for every feature, on a Pentium III with
+/// SSE too. The MSVC 7.1 runtime asks it for the Pentium's FDIV bug (0)
+/// and for SSE2 (10).
+#[test]
+fn is_processor_feature_present_is_a_stub_of_windows_98() {
+    let names: &[&str] = &["IsProcessorFeaturePresent", "SetLastError", "GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let exe = program(imports, &[0; 4], |a, l| {
+        let fail = a.create_label();
+        for (n, feature) in [(1, 0), (3, 3), (5, 6), (7, 10), (9, 0xFFFF_FFFFu32)] {
+            a.push(0)?;
+            a.call(l.import(1))?;
+            a.push(feature)?;
+            a.call(l.import(0))?;
+            expect_eax(a, fail, n, 0)?;
+            a.call(l.import(2))?;
+            expect_eax(a, fail, n + 1, 120)?;
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "processor_feature", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// SetThreadExecutionState returns the thread's flags as they were, with
+/// ES_CONTINUOUS. A call with ES_CONTINUOUS keeps ES_SYSTEM_REQUIRED and
+/// ES_DISPLAY_REQUIRED of its flags, one without it keeps nothing, and
+/// none fails or sets the last error: the probe's calls and results, in
+/// its order. A new thread starts with ES_CONTINUOUS alone, and its calls
+/// leave the first thread's flags.
+#[test]
+fn set_thread_execution_state_keeps_each_threads_continuous_flags() {
+    let names: &[&str] = &[
+        "SetThreadExecutionState",
+        "SetLastError",
+        "GetLastError",
+        "CreateThread",
+        "WaitForSingleObject",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let calls: &[(u32, u32)] = &[
+        (0x0000_0001, 0x8000_0000),
+        (0x0000_0002, 0x8000_0000),
+        (0x0000_0004, 0x8000_0000),
+        (0x8000_0000, 0x8000_0000),
+        (0x8000_0001, 0x8000_0000),
+        (0x0000_0001, 0x8000_0001),
+        (0x0000_0000, 0x8000_0001),
+        (0x8000_0002, 0x8000_0001),
+        (0x8000_0004, 0x8000_0002),
+        (0x8000_0000, 0x8000_0000),
+        (0x0000_0008, 0x8000_0000),
+        (0x4000_0000, 0x8000_0000),
+        (0xC000_0000, 0x8000_0000),
+        (0x8000_0003, 0x8000_0000),
+        (0xFFFF_FFFF, 0x8000_0003),
+        (0x0000_0000, 0x8000_0003),
+        (0x8000_0000, 0x8000_0003),
+        (0x8000_0003, 0x8000_0000),
+    ];
+    // The thread's result at 0, its id at 4, the calls from 100h.
+    let mut data = vec![0u8; 0x100];
+    for (flags, old) in calls {
+        data.extend_from_slice(&flags.to_le_bytes());
+        data.extend_from_slice(&old.to_le_bytes());
+    }
+    let end = 0x100 + 8 * calls.len() as u32;
+    let exe = program(imports, &data, |a, l| {
+        let fail = a.create_label();
+        // The thread: its first call, whose result it keeps.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(0x8000_0000u32)?;
+        a.call(l.import(0))?;
+        a.mov(dword_ptr(l.at(0)), eax)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        a.push(0x1234)?;
+        a.call(l.import(1))?;
+        a.mov(esi, l.at(0x100) as u32)?;
+        a.mov(ebx, 1)?;
+        let mut next = a.create_label();
+        a.set_label(&mut next)?;
+        a.push(dword_ptr(esi))?;
+        a.call(l.import(0))?;
+        a.cmp(eax, dword_ptr(esi + 4))?;
+        a.jne(fail)?;
+        a.add(esi, 8)?;
+        a.inc(ebx)?;
+        a.cmp(esi, l.at(end) as u32)?;
+        a.jb(next)?;
+        a.call(l.import(2))?;
+        expect_eax(a, fail, 50, 0x1234)?;
+        a.push(l.at(4) as u32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(edi)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(3))?;
+        a.push(-1)?;
+        a.push(eax)?;
+        a.call(l.import(4))?;
+        expect_dword(a, fail, 51, l.at(0), 0x8000_0000)?;
+        a.push(0x8000_0000u32)?;
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 52, 0x8000_0003)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "execution_state", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// An APC that QueueUserAPC queues for the running thread runs at its
+/// next alertable wait, on that thread, which returns WAIT_IO_COMPLETION
+/// (C0h): SleepEx, WaitForSingleObjectEx and WaitForMultipleObjectsEx
+/// with their alertable flag, even with the object signaled. Waits that
+/// aren't alertable leave it queued, and all the APCs queued run in one
+/// wait, in their order.
+#[test]
+fn queue_user_apc_runs_at_the_next_alertable_wait() {
+    let names: &[&str] = &[
+        "QueueUserAPC",
+        "GetCurrentThread",
+        "SleepEx",
+        "WaitForSingleObject",
+        "WaitForSingleObjectEx",
+        "WaitForMultipleObjectsEx",
+        "CreateEventA",
+        "SetEvent",
+        "GetCurrentThreadId",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    const EVENT: u32 = 0x10;
+    let exe = program(imports, &[0; 0x20], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        apc_routine(a, l, f("GetCurrentThreadId"))?;
+        let queue = |a: &mut CodeAssembler, argument: u32| {
+            a.push(argument)?;
+            a.push(esi)?;
+            a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+            a.call(f("QueueUserAPC"))
+        };
+        // A manual-reset event, not signaled.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(0)?;
+        a.call(f("CreateEventA"))?;
+        a.mov(dword_ptr(l.at(EVENT)), eax)?;
+        a.call(f("GetCurrentThread"))?;
+        a.mov(esi, eax)?;
+        queue(a, 11)?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("SleepEx"))?;
+        expect_eax(a, fail, 2, 0)?;
+        expect_dword(a, fail, 3, l.at(APC_COUNT), 0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 4, 0x102)?;
+        expect_dword(a, fail, 5, l.at(APC_COUNT), 0)?;
+        a.push(1)?;
+        a.push(10)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObjectEx"))?;
+        expect_eax(a, fail, 6, 0xC0)?;
+        expect_dword(a, fail, 7, l.at(APC_COUNT), 1)?;
+        expect_dword(a, fail, 8, l.at(APC_PARAM), 11)?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.mov(ebx, 9)?;
+        a.cmp(eax, dword_ptr(l.at(APC_THREAD)))?;
+        a.jne(fail)?;
+        // With none queued, an alertable sleep sleeps.
+        a.push(1)?;
+        a.push(10)?;
+        a.call(f("SleepEx"))?;
+        expect_eax(a, fail, 10, 0)?;
+        expect_dword(a, fail, 11, l.at(APC_COUNT), 1)?;
+        queue(a, 21)?;
+        queue(a, 22)?;
+        a.push(1)?;
+        a.push(-1)?;
+        a.call(f("SleepEx"))?;
+        expect_eax(a, fail, 12, 0xC0)?;
+        expect_dword(a, fail, 13, l.at(APC_COUNT), 3)?;
+        expect_dword(a, fail, 14, l.at(APC_PARAM), 22)?;
+        // The APC comes before the signaled event, which stays signaled.
+        queue(a, 31)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("SetEvent"))?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObjectEx"))?;
+        expect_eax(a, fail, 15, 0xC0)?;
+        expect_dword(a, fail, 16, l.at(APC_COUNT), 4)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 17, 0)?;
+        queue(a, 41)?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(EVENT) as u32)?;
+        a.push(1)?;
+        a.call(f("WaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 18, 0xC0)?;
+        expect_dword(a, fail, 19, l.at(APC_COUNT), 5)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "apc_waits", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// An APC queued for a thread that sleeps alertably wakes it: the APC
+/// runs on that thread, and its SleepEx(INFINITE, TRUE) returns
+/// WAIT_IO_COMPLETION. Once the thread ended, QueueUserAPC returns 0 and
+/// leaves the last error as it was.
+#[test]
+fn queue_user_apc_wakes_a_thread_that_sleeps_alertably() {
+    let names: &[&str] = &[
+        "QueueUserAPC",
+        "CreateThread",
+        "Sleep",
+        "SleepEx",
+        "WaitForSingleObject",
+        "GetCurrentThreadId",
+        "SetLastError",
+        "GetLastError",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    const RESULT: u32 = 0x10;
+    const THREAD_ID: u32 = 0x14;
+    let exe = program(imports, &[0; 0x20], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        apc_routine(a, l, f("GetCurrentThreadId"))?;
+        // The thread, whose address the CALL over it pushes.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.mov(dword_ptr(l.at(THREAD_ID)), eax)?;
+        a.push(1)?;
+        a.push(-1)?;
+        a.call(f("SleepEx"))?;
+        a.mov(dword_ptr(l.at(RESULT)), eax)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(esi, eax)?;
+        // Once the thread sleeps, the APC wakes it.
+        a.push(20)?;
+        a.call(f("Sleep"))?;
+        expect_dword(a, fail, 1, l.at(RESULT), 0)?;
+        a.push(61)?;
+        a.push(esi)?;
+        a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+        a.call(f("QueueUserAPC"))?;
+        a.mov(ebx, 2)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push(1000)?;
+        a.push(esi)?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 3, 0)?;
+        expect_dword(a, fail, 4, l.at(RESULT), 0xC0)?;
+        expect_dword(a, fail, 5, l.at(APC_COUNT), 1)?;
+        expect_dword(a, fail, 6, l.at(APC_PARAM), 61)?;
+        a.mov(ebx, 7)?;
+        a.mov(eax, dword_ptr(l.at(APC_THREAD)))?;
+        a.cmp(eax, dword_ptr(l.at(THREAD_ID)))?;
+        a.jne(fail)?;
+        a.push(0x1234)?;
+        a.call(f("SetLastError"))?;
+        a.push(71)?;
+        a.push(esi)?;
+        a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+        a.call(f("QueueUserAPC"))?;
+        expect_eax(a, fail, 8, 0)?;
+        a.call(f("GetLastError"))?;
+        expect_eax(a, fail, 9, 0x1234)?;
+        expect_dword(a, fail, 10, l.at(APC_COUNT), 1)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "apc_thread", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// Windows 98 SE's QueueUserAPC faults inside KERNEL32, reading at 54h,
+/// for a handle that isn't a thread's: an event's, NULL. The program gets
+/// the access violation, and nothing is queued.
+#[test]
+fn queue_user_apc_faults_for_a_handle_that_isnt_a_threads() {
+    let names: &[&str] = &[
+        "QueueUserAPC",
+        "CreateEventA",
+        "SleepEx",
+        "GetCurrentThreadId",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    const FAULTS: u32 = 0x10;
+    const CODE: u32 = 0x14;
+    const ADDRESS: u32 = 0x18;
+    let exe = program(imports, &[0; 0x20], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        apc_routine(a, l, f("GetCurrentThreadId"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateEventA"))?;
+        a.mov(edi, eax)?;
+        // A handler that counts the faults, keeps the code and the
+        // address read, and goes on after the call.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.inc(dword_ptr(l.at(FAULTS)))?;
+        a.mov(ecx, dword_ptr(eax))?;
+        a.mov(dword_ptr(l.at(CODE)), ecx)?;
+        a.mov(ecx, dword_ptr(eax + 0x18))?;
+        a.mov(dword_ptr(l.at(ADDRESS)), ecx)?;
+        a.xor(eax, eax)?;
+        a.ret()?;
+        a.set_label(&mut over)?;
+        a.push(dword_ptr(0).fs())?;
+        a.mov(dword_ptr(0).fs(), esp)?;
+        for (n, handle) in [(1, Some(edi)), (4, None)] {
+            a.push(1)?;
+            match handle {
+                Some(r) => a.push(r)?,
+                None => a.push(0)?,
+            }
+            a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+            a.call(f("QueueUserAPC"))?;
+            expect_dword(a, fail, n, l.at(FAULTS), if n == 1 { 1 } else { 2 })?;
+            expect_dword(a, fail, n + 1, l.at(CODE), 0xC000_0005)?;
+            expect_dword(a, fail, n + 2, l.at(ADDRESS), 0x54)?;
+        }
+        a.pop(dword_ptr(0).fs())?;
+        a.add(esp, 4)?;
+        a.push(1)?;
+        a.push(0)?;
+        a.call(f("SleepEx"))?;
+        expect_eax(a, fail, 7, 0)?;
+        expect_dword(a, fail, 8, l.at(APC_COUNT), 0)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "apc_fault", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// There are no pipes, and PeekNamedPipe fails for the handles that
+/// aren't, writing nothing, as Windows 98 SE does: ERROR_INVALID_HANDLE
+/// for a file, NULL, a handle that isn't open, INVALID_HANDLE_VALUE and
+/// the pseudo-handles of the thread and the process, and
+/// ERROR_ACCESS_DENIED for an event.
+#[test]
+fn peek_named_pipe_fails_for_handles_that_arent_pipes() {
+    let names: &[&str] = &[
+        "PeekNamedPipe",
+        "CreateFileA",
+        "CreateEventA",
+        "GetLastError",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The counts at 0, the buffer at 10h, the name at 20h.
+    let mut data = vec![0xCC; 0x20];
+    data.extend_from_slice(b"T.EXE\0");
+    let exe = program(imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(3)?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(0x8000_0000u32)?;
+        a.push(l.at(0x20) as u32)?;
+        a.call(f("CreateFileA"))?;
+        a.mov(esi, eax)?;
+        a.mov(ebx, 1)?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateEventA"))?;
+        a.mov(edi, eax)?;
+        let handles: [(Option<AsmRegister32>, u32, u32); 7] = [
+            (Some(esi), 0, 6),
+            (Some(edi), 0, 5),
+            (None, 0, 6),
+            (None, 0x1234, 6),
+            (None, 0xFFFF_FFFF, 6),
+            (None, 0xFFFF_FFFE, 6),
+            (None, 0x7FFF_FFFF, 6),
+        ];
+        for (i, (register, handle, error)) in handles.into_iter().enumerate() {
+            let n = 10 * (i as i32 + 1);
+            a.push(l.at(8) as u32)?;
+            a.push(l.at(4) as u32)?;
+            a.push(l.at(0) as u32)?;
+            a.push(16)?;
+            a.push(l.at(0x10) as u32)?;
+            match register {
+                Some(r) => a.push(r)?,
+                None => a.push(handle)?,
+            }
+            a.call(f("PeekNamedPipe"))?;
+            expect_eax(a, fail, n, 0)?;
+            a.call(f("GetLastError"))?;
+            expect_eax(a, fail, n + 1, error)?;
+            for (k, at) in [0, 4, 8, 0x10].into_iter().enumerate() {
+                expect_dword(a, fail, n + 2 + k as i32, l.at(at), 0xCCCC_CCCC)?;
+            }
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "peek_named_pipe", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}

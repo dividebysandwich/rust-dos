@@ -20,7 +20,7 @@ use crate::win32::com;
 
 /// The W32 version whose states have a device's vertex shader of
 /// Direct3D 9's.
-pub const VS_SAVED: u16 = 139;
+pub const VS_SAVED: u16 = 140;
 
 /// What a device of Direct3D 9's has that Direct3D 8's hasn't.
 #[derive(Clone, Debug, Default)]

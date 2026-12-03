@@ -377,8 +377,17 @@ pub fn now_ms(cpu: &Cpu) -> u32 {
 /// `now`.
 pub fn wait_ready(win32: &crate::win32::Win32, tid: u32, wait: &QueueWait, now: u64) -> bool {
     let state = &win32.user;
-    let Some(q) = state.queue(tid) else {
-        return false;
+    // A thread whose queue hasn't been made yet, because nothing was
+    // posted or sent to it and it hasn't looked for messages, still has
+    // its windows to paint and its timers, which another thread may have
+    // set on its window.
+    let empty;
+    let q = match state.queue(tid) {
+        Some(q) => q,
+        None => {
+            empty = Queue::default();
+            &empty
+        }
     };
     if wait.reply != 0 && q.replies.iter().any(|&(id, _)| id == wait.reply) {
         return true;
@@ -2208,18 +2217,27 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
         unreachable!()
     };
     let tid = current_tid(cpu);
+    let pid = super::current_pid(cpu);
     let now = cpu.bus.clock.now_micros();
     let state = user(cpu);
-    if hwnd != 0 {
+    // The thread whose queue gets the timer's messages: the window's. A
+    // window of another thread of the process takes a timer, as Age of
+    // Empires II's setup sets one on its main window from the thread that
+    // copies the files (#2832). Wine's set_win_timer refuses only a
+    // window of another process.
+    let owner = if hwnd != 0 {
         let Some(w) = state.window(hwnd) else {
             set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
             return Some(0);
         };
-        if w.tid != tid {
+        if w.pid != pid {
             set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
             return Some(0);
         }
-    }
+        w.tid
+    } else {
+        tid
+    };
     let elapse = elapse.clamp(MIN_ELAPSE, 0x7FFF_FFFF);
     let mine = |t: &Timer| t.hwnd == 0 && t.id == id && t.tid == tid && t.system == system;
     let id = if hwnd == 0 && (id == 0 || !state.timers.iter().any(mine)) {
@@ -2233,12 +2251,13 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
     } else {
         id
     };
+    let due = now + elapse as u64 * 1000;
     let timer = Timer {
         hwnd,
         id,
-        tid,
+        tid: owner,
         elapse,
-        due: now + elapse as u64 * 1000,
+        due,
         proc,
         system,
     };
@@ -2250,10 +2269,63 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
         Some(t) => *t = timer,
         None => state.timers.push(timer),
     }
+    if owner != tid {
+        wake_for_timer(cpu, owner, hwnd, system, due);
+    }
     // A wait for messages wakes in time for it.
     thread::wake(cpu);
     // With a window, a timer whose id is 0 still returns nonzero.
     Some(if hwnd == 0 || id != 0 { id } else { 1 })
+}
+
+/// A timer that another thread set for a window of `owner` is due at
+/// `due`. `owner` blocked in GetMessageA, a waiting PeekMessageA or
+/// WaitMessage took its deadline from its own timers then
+/// (`next_timer`), so such a wait that takes this timer's message gets
+/// the earlier deadline, and the system wakes it then. Those waits look
+/// at the queue again when their deadline passes, so one whose timer was
+/// set again or killed meanwhile only looks early. A wait of
+/// MsgWaitForMultipleObjects keeps its deadline: that is its time-out,
+/// which returns WAIT_TIMEOUT when the queue has nothing, so an earlier
+/// one would end even an INFINITE wait if the timer went or moved. As
+/// with the thread's own timers, it sees this one at the next interrupt
+/// after the timer is due.
+fn wake_for_timer(cpu: &mut Cpu, owner: u32, hwnd: u32, system: bool, due: u64) {
+    let probe = Timer {
+        hwnd,
+        id: 0,
+        tid: owner,
+        elapse: 0,
+        due,
+        proc: 0,
+        system,
+    };
+    let win32 = &mut cpu.bus.win32;
+    let Some(queue) = win32
+        .processes
+        .iter()
+        .flat_map(|p| &p.threads)
+        .find(|t| t.id == owner)
+        .and_then(|t| t.wait.as_ref())
+        .filter(|w| w.timeout_result != thread::WAIT_TIMEOUT)
+        .and_then(|w| w.queue.clone())
+    else {
+        return;
+    };
+    if queue.mask & QS_TIMER == 0 || !timer_wanted(&win32.user, &probe, &queue.filter) {
+        return;
+    }
+    let Some(wait) = win32
+        .processes
+        .iter_mut()
+        .flat_map(|p| &mut p.threads)
+        .find(|t| t.id == owner)
+        .and_then(|t| t.wait.as_mut())
+    else {
+        return;
+    };
+    wait.deadline = Some(wait.deadline.map_or(due, |d| d.min(due)));
+    thread::schedule_waits(&mut cpu.bus);
 }
 
 /// KillTimer(hwnd, id).

@@ -120,9 +120,13 @@ pub(crate) fn find_game(config: Option<&std::path::Path>, query: &str) -> Result
     let dir = games_dir(config).ok_or("--game needs a configuration file, beside which the games folder is")?;
     let games = games::list(&dir);
     let entries: Vec<GameEntry> = games.iter().map(|(e, _)| e.clone()).collect();
-    let entry = games::find(&entries, query)
-        .ok_or_else(|| format!("No game called {} in {}", query, dir.display()))?
-        .clone();
+    let entry = match games::find(&entries, query) {
+        Some(entry) => entry.clone(),
+        None => {
+            let ids: Vec<String> = entries.iter().map(|e| e.id.clone()).collect();
+            return Err(crate::path_errors::game_not_found(query, &dir, config, &ids));
+        }
+    };
     let text = games.into_iter().find(|(e, _)| e.id == entry.id).map(|(_, t)| t).unwrap_or_default();
     Ok((entry, text, dir))
 }

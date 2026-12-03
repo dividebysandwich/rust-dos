@@ -82,7 +82,7 @@ core, with no SDL needed:
 
 ```sh
 cd libretro && cargo build --release
-retroarch -L target/release/librust_dos_libretro.so ~/games/keen.zip
+retroarch -L target/release/librust_dos_libretro.so ~/game-files/keen.zip
 ```
 
 [libretro/README.md](../libretro/README.md) has the details.

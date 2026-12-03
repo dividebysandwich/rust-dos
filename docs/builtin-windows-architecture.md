@@ -268,6 +268,14 @@ timer ticks after it began, an event of the machine's clock of its own,
 as the BIOS's timer interrupt comes only every 55 ms. There are no host
 threads, so the web build works, and runs stay deterministic.
 
+An APC that `QueueUserAPC` queues waits in its thread's list until the
+thread waits alertably (`SleepEx`, `WaitForSingleObjectEx` or
+`WaitForMultipleObjectsEx` with the flag). That wait calls the APCs as
+calls into the program (above), then returns `WAIT_IO_COMPLETION`. A
+thread that already waits alertably stops waiting, and its context goes
+back to the trap of the function it waits in, which runs again and finds
+the APC.
+
 ## Exceptions
 
 A fault at CPL 3 (#GP, #PF on an uncommitted page, #DE, INT 3) reaches
@@ -430,7 +438,7 @@ against that DLL's results in `undname_vc6.txt`).
   channel: `Atapi::run_packet` runs each packet through its task file
   and data port at once, and its delays pass at once. So the disc
   answers as it does to a booted Windows 98, with the same data and the
-  same sense data, MEDIUM ERROR for a sector whose EDC doesn't match.
+  same sense data, MEDIUM ERROR for a sector the drive can't read.
   ASPI shows one host adapter. Its target 0 is the CD-ROM drive a booted
   system's IDE channel would show: the one it shows stays while it has a
   disc, and it moves to a disc in another CD-ROM drive only when its own
