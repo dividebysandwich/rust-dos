@@ -197,6 +197,35 @@ impl<'a> Shape<'a> {
         None
     }
 
+    /// Whether the word that starts with `start` (as `rules` says) is the
+    /// next positional argument's value though it starts with `-`: as
+    /// clap takes it when that argument allows hyphen values, as `run`'s
+    /// command does, and the word names an option that this (sub)command
+    /// doesn't have (`-x`, or `-dC:\x`, whose `C` isn't a short option).
+    fn hyphen_value(&self, start: &str, whole: bool) -> bool {
+        let Some(flags) = start.strip_prefix('-') else {
+            return false;
+        };
+        // `-` alone is a positional argument, and `--` ends the options.
+        if whole && (flags.is_empty() || flags == "-") {
+            return false;
+        }
+        if !self
+            .next_positional()
+            .is_some_and(|a| a.is_allow_hyphen_values_set() && !a.is_last_set())
+        {
+            return false;
+        }
+        // A backslash is no option's name and no short option.
+        match flags.strip_prefix('-') {
+            Some(long) => match long.split_once('=') {
+                Some((name, _)) => self.long(name).is_none(),
+                None => !whole || self.long(long).is_none(),
+            },
+            None => !whole || flags.chars().any(|c| self.short(c).is_none()),
+        }
+    }
+
     /// The rules for the next argument, from `start`: its characters up
     /// to its first backslash, without quotes, where `whole` says that
     /// it has no backslash. An option's or a subcommand's name has none,
@@ -217,7 +246,7 @@ impl<'a> Shape<'a> {
             // rust-dos-lock's path, --dir's, comes as a word of its own.
             return Rules::Runtime;
         }
-        if !self.positionals_only {
+        if !self.positionals_only && !self.hyphen_value(start, whole) {
             if let Some(option) = start.strip_prefix("--") {
                 return match option.split_once('=') {
                     Some((name, _)) => self.long(name).map_or(Rules::Runtime, rules_of),
@@ -262,7 +291,10 @@ impl<'a> Shape<'a> {
             }
             return;
         }
-        if !self.positionals_only {
+        let (start, whole) = arg
+            .split_once('\\')
+            .map_or((arg, true), |(s, _)| (s, false));
+        if !self.positionals_only && !self.hyphen_value(start, whole) {
             if arg == "--" {
                 self.positionals_only = true;
                 return;
@@ -596,6 +628,17 @@ mod tests {
         assert_eq!(
             split(r#"rust-dos report --notes "in C:\GAMES\" G"#),
             ["rust-dos", "report", "--notes", r"in C:\GAMES\", "G"]
+        );
+    }
+
+    #[test]
+    fn an_option_that_run_has_not_starts_its_command() {
+        // clap takes `-x` as the first word of run's command, which
+        // allows hyphen values, so the -d after it is a word of the
+        // command and keeps the C runtime's rules.
+        assert_eq!(
+            split(r#"rust-dos run -x -d "a\"b""#),
+            ["rust-dos", "run", "-x", "-d", r#"a"b"#]
         );
     }
 
