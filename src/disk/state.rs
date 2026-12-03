@@ -80,6 +80,8 @@ impl DiskController {
             system_files: _,
             // Set only while a call runs (`long_name_call`).
             long_call: _,
+            // Set only while a call runs (`win32_open_call`).
+            win32_open: _,
         } = self;
         current_drive.save(w);
         for drive in &drives[..LASTDRIVE as usize] {
@@ -195,10 +197,15 @@ impl DiskController {
                     let (drive, owner) = (file.drive, file.owner);
                     Some(self.opened(data, drive, owner, FileId::Device, &file.path, file.mode))
                 }
-                None => match self.open_or_create(&file.path, file.mode, file.owner, false) {
-                    Ok(at) => self.open_files.remove(&at),
-                    Err(_) => None,
-                },
+                // Opened in any free entry, then moved to its own: as a
+                // Win32 open, so that a file past DOS's FILES= still finds
+                // one once the table's entries are open again.
+                None => {
+                    let (path, mode, owner) = (&file.path, file.mode, file.owner);
+                    self.win32_open_call(|disk| disk.open_or_create(path, mode, owner, false))
+                        .ok()
+                        .and_then(|at| self.open_files.remove(&at))
+                }
             };
             let Some(mut open) = reopened else {
                 lost.push(file.path.clone());

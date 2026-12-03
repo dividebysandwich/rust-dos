@@ -38,7 +38,7 @@ macro_rules! hr {
     };
 }
 
-mod blt;
+pub(crate) mod blt;
 mod dxt_blt;
 mod clipper;
 pub mod d3d;

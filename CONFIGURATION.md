@@ -506,7 +506,11 @@ What sets the two Windows-era cards apart, for a game that runs on both:
 | Sharper than the game's resolution | Yes, with `voodoo_renderer=opengl` and `voodoo_scale` | No |
 
 Neither card, nor any other `machine`, has pixel shaders. A game that needs
-them doesn't draw its 3D in Rust-DOS.
+them doesn't draw its 3D in Rust-DOS. Vertex shaders 1.0 and 1.1 run on the
+processor, in Direct3D 8 and 9, for a game that asks for software or mixed
+vertex processing. Direct3D 9's vs_2_0 and vs_3_0, which Windows runs in
+software vertex processing, aren't there yet
+([#2926](https://github.com/dividebysandwich/rust-dos/issues/2926)).
 
 ### The window and the picture
 
@@ -1271,8 +1275,10 @@ draws it elsewhere.
 What the card doesn't do, and what to choose instead:
 
 * Games that need pixel shaders: the card has none, and neither has
-  any other `machine`. Vertex shaders run on the processor, for a game
-  that asks Direct3D 8 for software or mixed vertex processing.
+  any other `machine`. Vertex shaders 1.0 and 1.1 run on the processor,
+  for a game that asks Direct3D 8 or 9 for software or mixed vertex
+  processing; Direct3D 9's vs_2_0 and vs_3_0 don't yet
+  ([#2926](https://github.com/dividebysandwich/rust-dos/issues/2926)).
 * OpenGL games that need more than the built-in OpenGL 1.1 has: a
   stencil buffer, more than two textures at once, compressed textures
   or cube maps. Where the game also has a Direct3D renderer, pick that
@@ -2030,15 +2036,18 @@ order.
   GetWindowInfo, which earlier releases of rust-dos had under Windows 95
   too, so a program that imports them needs `98`. COMCTL32's
   _TrackMouseEvent is there under every setting. The built-in DirectX
-  is the same under every setting (DirectDraw 7, D3D8 and DINPUT8), so
-  it answers QueryInterface for IDirectDrawSurface7 and IDirectDraw7.
-  What a program reads of its version is that of DirectX 8 as each
-  Windows could have it: 8.0a under `95`, which 8.1 doesn't support, and
-  8.1 under `98` and `98se`. The registry's
-  `HKLM\Software\Microsoft\DirectX` gives `Version` 4.08.00.0400 or
-  4.08.01.0881 and `InstalledVersion` 8.0 or 8.1, and the version
-  resources of DDRAW, DSOUND, DINPUT, DPLAYX, DPNET, D3D8, DINPUT8 and
-  the DirectMusic DLLs, which GetFileVersionInfo reads, say the same.
+  is the same under every setting (DirectDraw 7, D3D8, D3D9 and
+  DINPUT8), so it answers QueryInterface for IDirectDrawSurface7 and
+  IDirectDraw7. What a program reads of its version is that of the
+  newest DirectX each Windows could have: 8.0a under `95`, which 8.1
+  and 9 don't support, and 9.0c under `98` and `98se`. The registry's
+  `HKLM\Software\Microsoft\DirectX` gives `Version` 4.08.00.0400 and
+  `InstalledVersion` 8.0 under `95`, and `Version` 4.09.00.0904 and no
+  `InstalledVersion` under `98` and `98se`, as 9.0c's setup writes
+  them, with `RC` and `Debug` 0 under every setting. The version
+  resources of DDRAW, DSOUND, DINPUT, DPLAYX, DPNET, D3D8, D3D9, DINPUT8
+  and the DirectMusic DLLs, which GetFileVersionInfo reads, say the
+  same.
   MSVFW32's VideoForWindowsVersion returns its value only under `98se`.
   The values of the other two versions aren't known, so under `95` and
   `98` a program that calls it ends, and its message names the setting.

@@ -43,6 +43,46 @@ pub fn to_argb(f: &Format, raw: u32) -> u32 {
     a << 24 | channel(raw, f.r) << 16 | channel(raw, f.g) << 8 | channel(raw, f.b)
 }
 
+/// An ARGB pixel in the format `f`: each channel's top bits.
+pub fn from_argb(f: &Format, argb: u32) -> u32 {
+    let put = |v: u32, mask: u32| {
+        if mask == 0 {
+            return 0;
+        }
+        let bits = mask.count_ones();
+        let v = if bits >= 8 { v << (bits - 8) } else { v >> (8 - bits) };
+        (v << mask.trailing_zeros()) & mask
+    };
+    put(argb >> 24, f.a) | put(argb >> 16 & 0xFF, f.r) | put(argb >> 8 & 0xFF, f.g)
+        | put(argb & 0xFF, f.b)
+}
+
+/// Fill the rectangle `r` of the surface `id` of Direct3D's with the
+/// ARGB color `argb`, in the surface's format: false if that isn't one
+/// of RGB (DDPF_RGB) pixels.
+pub fn fill_rect(cpu: &mut Cpu, id: u32, r: &Rect, argb: u32) -> bool {
+    let Some((dd_id, s)) = dd(cpu, id) else {
+        return false;
+    };
+    if s.format.flags & 0x40 == 0 {
+        return false;
+    }
+    let bpp = s.bytes_per_pixel();
+    if !(2..=4).contains(&bpp) {
+        return false;
+    }
+    shadow::expose(cpu, dd_id);
+    let raw = from_argb(&s.format, argb).to_le_bytes();
+    let w = (r.right - r.left).max(0) as usize;
+    let row: Vec<u8> = (0..w).flat_map(|_| raw[..bpp as usize].to_vec()).collect();
+    for y in r.top..r.bottom {
+        let at = y as u32 * s.pitch + r.left as u32 * bpp;
+        dd_surface::write_bytes(cpu, &s, at, &row);
+    }
+    changed(cpu, id);
+    true
+}
+
 /// The pixels of the rectangle `r` of the surface `s`, as ARGB.
 fn read_argb(cpu: &mut Cpu, s: &DdSurface, r: &Rect) -> Vec<u32> {
     let bpp = s.bytes_per_pixel();
@@ -65,14 +105,14 @@ fn read_argb(cpu: &mut Cpu, s: &DdSurface, r: &Rect) -> Vec<u32> {
 }
 
 /// The DirectDraw surface of the surface `id` of Direct3D 8's.
-fn dd(cpu: &mut Cpu, id: u32) -> Option<(u32, DdSurface)> {
+pub fn dd(cpu: &mut Cpu, id: u32) -> Option<(u32, DdSurface)> {
     let dd = dd_surface_of(cpu, id);
     let s = ddraw::state(cpu).surface(dd)?.clone();
     Some((dd, s))
 }
 
 /// The surface `id` of Direct3D 8's changed: its texture with it.
-fn changed(cpu: &mut Cpu, id: u32) {
+pub fn changed(cpu: &mut Cpu, id: u32) {
     let dd = dd_surface_of(cpu, id);
     dd_surface::changed(cpu, dd);
     let container = state(cpu).object(id).map_or(0, |o| o.container);
@@ -357,7 +397,7 @@ pub fn present_window(cpu: &mut Cpu, back: u32, src: Option<Rect>, dst: Option<R
         // The renderer, or the ToadForce, drew the desktop in the
         // card's memory itself, not through `screen::write`, which
         // counts it.
-        screen::drew_rects(cpu, 0, pitch, bytes, &rects);
+        screen::drew_rects(cpu, 0, pitch, bytes, &rects, true);
         return;
     }
     let pixels = read_argb(cpu, &s, &src);

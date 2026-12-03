@@ -1973,7 +1973,7 @@ fn drew(cpu: &mut Cpu, card: &Card) {
         right: right as i32,
         bottom: bottom as i32,
     };
-    screen::drew_rects(cpu, at, pitch, bytes, &[rect]);
+    screen::drew_rects(cpu, at, pitch, bytes, &[rect], true);
 }
 
 // Vertices the card transforms and lights.
@@ -2544,7 +2544,7 @@ pub fn clear(cpu: &mut Cpu, d: &Device, rects: &[[i32; 4]], fill: Fill) {
             })
             .collect();
         let drawn = if drawn.is_empty() { &whole[..] } else { &drawn };
-        screen::drew_rects(cpu, c.offset, c.pitch, c.format.bytes(), drawn);
+        screen::drew_rects(cpu, c.offset, c.pitch, c.format.bytes(), drawn, true);
         surface::changed(cpu, d.target);
     }
     if flags & (level1::CLEAR_DEPTH | level1::CLEAR_STENCIL) != 0

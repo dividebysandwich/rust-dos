@@ -79,7 +79,8 @@ takes. It covers:
 - `audio/awe32_frame`: one video frame of the AWE32's 32 voices, with
   each filter preset of `benches/audio.rs`;
 - `video`: a sprite drawn a step on and the frame rendered, in modes
-  0Dh, 12h and 13h.
+  0Dh, 12h and 13h, and the Voodoo 3's 800x600 desktop drawn into the
+  display's picture at 8 and 16 bits a pixel.
 
 Valgrind runs on Linux only. On Windows, `tools/icount.py` runs the
 benchmarks in WSL, and prints each benchmark's count on a base commit
@@ -236,7 +237,7 @@ test --benches` and `--all-targets` leave it out (`bench = false` in
 |---|---|
 | `benches/dos.rs` | The built-in DOS's file calls on a host folder: DIR's listing, FindFirst/FindNext over a whole folder, a pattern search, and opening a file three folders deep |
 | `benches/audio.rs` | One video frame of sound: the AWE32 playing 32 voices with the filter open, fixed, swept by the modulation envelope and wobbled by LFO1 |
-| `benches/video.rs` | VGA planar sprites and scrolling, a DOS mode 12h row-stress pattern and box animation, CGA composite and Voodoo triangles: identical generic/variant pipelines and 64-triangle frames with 0 or 4 workers in software or GL-backlog mode |
+| `benches/video.rs` | VGA planar sprites and scrolling, a DOS mode 12h row-stress pattern and box animation, CGA composite, the Voodoo 3's desktop at 8 and 16 bits a pixel, and Voodoo triangles: identical generic/variant pipelines and 64-triangle frames with 0 or 4 workers in software or GL-backlog mode |
 | `benches/xbrz.rs` | Native xBRZ preparation, isolated from unrelated video fixture setup |
 | `benches/memory.rs` | XMS block moves (function 0Bh) between extended and conventional memory and between blocks, and an EMS move (function 57h) into conventional memory |
 | `benches/cpu.rs` | A guest loop of arithmetic, memory accesses, calls and port writes on the interpreter and on the recompiler, each also with a profile running (`docs/profiling.md`) |

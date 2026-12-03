@@ -375,6 +375,8 @@ pub enum Role {
     Target,
     Depth,
     Image,
+    /// Direct3D 9's offscreen plain surface, in the pool it is made in.
+    Offscreen,
     Texture(u32),
     /// A cube texture: its six faces, each with this many levels.
     Cube(u32),
@@ -418,6 +420,7 @@ pub fn make_dd(
         Role::Target => desc.caps[0] = DDSCAPS_3DDEVICE | DDSCAPS_OFFSCREENPLAIN | memory,
         Role::Depth => desc.caps[0] = DDSCAPS_ZBUFFER | memory,
         Role::Image => desc.caps[0] = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY,
+        Role::Offscreen => desc.caps[0] = DDSCAPS_OFFSCREENPLAIN | memory,
         Role::Texture(levels) | Role::Cube(levels) => {
             desc.caps[0] = DDSCAPS_TEXTURE | memory;
             if pool == POOL_MANAGED {
@@ -805,7 +808,7 @@ pub fn create_index_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// A standalone surface of `role`, given at `out`.
 #[allow(clippy::too_many_arguments)]
-fn create_surface(
+pub fn create_surface(
     cpu: &mut Cpu,
     this: u32,
     role: Role,
@@ -1101,22 +1104,38 @@ pub fn get_container(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(super::query(cpu, container, &g, out))
 }
 
-/// Write D3DSURFACE_DESC at `at`.
-fn write_surface_desc(cpu: &mut Cpu, at: u32, s: &Surface) -> bool {
+/// Write D3DSURFACE_DESC at `at` for the surface `id`: Direct3D 9's,
+/// which has MultiSampleQuality where Direct3D 8's has Size, for one of
+/// Direct3D 9's.
+fn write_surface_desc(cpu: &mut Cpu, at: u32, id: u32, s: &Surface) -> bool {
     if !cpu.bus.guest_probe(at, 32, true) {
         return false;
     }
+    let nine = state(cpu).object(id).is_some_and(|o| *o.nine);
     let size = ddraw::state(cpu).surface(s.dd).map_or(0, |d| d.size());
-    let words = [
-        s.format,
-        RTYPE_SURFACE,
-        s.usage,
-        s.pool,
-        size,
-        s.multisample,
-        s.width,
-        s.height,
-    ];
+    let words = if nine {
+        [
+            s.format,
+            RTYPE_SURFACE,
+            s.usage,
+            s.pool,
+            s.multisample,
+            0,
+            s.width,
+            s.height,
+        ]
+    } else {
+        [
+            s.format,
+            RTYPE_SURFACE,
+            s.usage,
+            s.pool,
+            size,
+            s.multisample,
+            s.width,
+            s.height,
+        ]
+    };
     for (i, w) in words.iter().enumerate() {
         cpu.bus.guest_write_32(at + 4 * i as u32, *w);
     }
@@ -1128,8 +1147,8 @@ pub fn surface_get_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, s) = hr!(surface_of(cpu, this));
-    if !write_surface_desc(cpu, at, &s) {
+    let (id, s) = hr!(surface_of(cpu, this));
+    if !write_surface_desc(cpu, at, id, &s) {
         return Some(D3DERR_INVALIDCALL);
     }
     Some(D3D_OK)
@@ -1289,7 +1308,7 @@ pub fn get_level_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(s) = state(cpu).object(id).and_then(|o| o.surface.clone()) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    if !write_surface_desc(cpu, at, &s) {
+    if !write_surface_desc(cpu, at, id, &s) {
         return Some(D3DERR_INVALIDCALL);
     }
     Some(D3D_OK)

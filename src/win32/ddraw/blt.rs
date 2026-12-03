@@ -475,7 +475,7 @@ fn draw(cpu: &mut Cpu, dst_id: u32, op: &Op) -> Result<u64, u32> {
         // The renderer copied the pixels in its own copy of the card's
         // memory, not through `screen::write`, which counts them.
         let bytes = d.bytes_per_pixel();
-        crate::win32::screen::drew_rects(cpu, d.bits, d.pitch, bytes, &rects);
+        crate::win32::screen::drew_rects(cpu, d.bits, d.pitch, bytes, &rects, true);
         surface::changed(cpu, dst_id);
         return Ok(pixels);
     }

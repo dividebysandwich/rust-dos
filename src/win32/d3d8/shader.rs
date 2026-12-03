@@ -25,8 +25,13 @@ pub struct Shader {
 
 crate::state_fields!(Shader { decl, function });
 
-/// The first handle of a shader's: handles at or below it are FVF codes.
+/// The first handle of a shader's: handles below it are FVF codes.
 const HANDLE_BASE: u32 = 0xF000_0000;
+
+/// What a device of Direct3D 9's has for its vertex shader when it
+/// draws with a vertex declaration that no FVF code says
+/// (`d3d9::Nine::declaration`): neither an FVF code nor a handle.
+pub const DECLARATION9: u32 = HANDLE_BASE;
 
 /// Whether `h` is a vertex shader's handle (or an FVF code).
 pub fn is_handle(h: u32) -> bool {
@@ -45,6 +50,28 @@ pub fn get_pixel(_: &Device, _: u32) -> Option<()> {
 }
 
 // Declarations.
+
+/// The size in bytes of an input of a D3DVSDT_ type, or of one of the
+/// D3DDECLTYPEs Direct3D 9 adds after them: UBYTE4N, SHORT2N, SHORT4N,
+/// USHORT2N, USHORT4N, UDEC3, DEC3N, FLOAT16_2 and FLOAT16_4.
+pub fn input_size(t: u32) -> Option<u32> {
+    match t {
+        8 | 9 | 11 | 13 | 14 | 15 => Some(4),
+        10 | 12 | 16 => Some(8),
+        _ => type_size(t),
+    }
+}
+
+/// How many values an input of the type `t` loads (`input_size`): the
+/// others of its register's four are 0, 0 and 1.
+pub fn values(t: u32) -> usize {
+    match t {
+        0 => 1,
+        1 | 6 | 9 | 11 | 15 => 2,
+        2 | 13 | 14 => 3,
+        _ => 4,
+    }
+}
 
 /// D3DVSDT_ types: their sizes in bytes.
 pub fn type_size(t: u32) -> Option<u32> {
@@ -179,7 +206,7 @@ pub const REG_NORMAL2: u32 = 16;
 pub const REGISTERS: usize = 17;
 
 /// The input registers a function reads.
-const FUNCTION_INPUTS: u32 = 16;
+pub const FUNCTION_INPUTS: u32 = 16;
 
 /// Whether a declaration can be drawn by the fixed-function pipeline:
 /// normals of three floats, colors of D3DCOLOR.
@@ -202,6 +229,21 @@ pub fn fetch(kind: u32, b: &[u8]) -> [f32; 4] {
             .map_or(0.0, |x| i16::from_le_bytes([x[0], x[1]]) as f32)
     };
     let u = |k: usize| b.get(k).copied().unwrap_or(0) as f32;
+    let us = |k: usize| {
+        b.get(2 * k..2 * k + 2)
+            .map_or(0.0, |x| u16::from_le_bytes([x[0], x[1]]) as f32)
+    };
+    let h = |k: usize| {
+        b.get(2 * k..2 * k + 2)
+            .map_or(0.0, |x| half(u16::from_le_bytes([x[0], x[1]])))
+    };
+    // A signed short as a fraction of 32767, down to -1.
+    let sn = |v: f32| (v / 32767.0).max(-1.0);
+    let dw = || {
+        b.get(0..4)
+            .map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
+    };
+    let field = |w: u32, at: u32| ((w >> at) & 0x3FF) as f32;
     match kind {
         0 => [f(0), 0.0, 0.0, 1.0],
         1 => [f(0), f(1), 0.0, 1.0],
@@ -212,7 +254,43 @@ pub fn fetch(kind: u32, b: &[u8]) -> [f32; 4] {
         5 => [u(0), u(1), u(2), u(3)],
         6 => [s(0), s(1), 0.0, 1.0],
         7 => [s(0), s(1), s(2), s(3)],
+        // Direct3D 9's: bytes and shorts as fractions of their largest,
+        // signed ones down to -1; 10-bit fields; half floats.
+        8 => [u(0) / 255.0, u(1) / 255.0, u(2) / 255.0, u(3) / 255.0],
+        9 => [sn(s(0)), sn(s(1)), 0.0, 1.0],
+        10 => [sn(s(0)), sn(s(1)), sn(s(2)), sn(s(3))],
+        11 => [us(0) / 65535.0, us(1) / 65535.0, 0.0, 1.0],
+        12 => [
+            us(0) / 65535.0,
+            us(1) / 65535.0,
+            us(2) / 65535.0,
+            us(3) / 65535.0,
+        ],
+        13 => {
+            let w = dw();
+            [field(w, 0), field(w, 10), field(w, 20), 1.0]
+        }
+        14 => {
+            let w = dw();
+            let n = |at: u32| (((w >> at) as i32) << 22 >> 22).max(-511) as f32 / 511.0;
+            [n(0), n(10), n(20), 1.0]
+        }
+        15 => [h(0), h(1), 0.0, 1.0],
+        16 => [h(0), h(1), h(2), h(3)],
         _ => [0.0, 0.0, 0.0, 1.0],
+    }
+}
+
+/// A half float's value.
+fn half(bits: u16) -> f32 {
+    let sign = if bits & 0x8000 != 0 { -1.0 } else { 1.0 };
+    let exp = (bits >> 10) & 0x1F;
+    let man = (bits & 0x3FF) as f32;
+    sign * match exp {
+        0 => man * 2f32.powi(-24),
+        0x1F if man == 0.0 => f32::INFINITY,
+        0x1F => f32::NAN,
+        e => (1.0 + man / 1024.0) * 2f32.powi(e as i32 - 15),
     }
 }
 
@@ -222,6 +300,9 @@ const VS_1_0: u32 = 0xFFFE_0100;
 const VS_1_1: u32 = 0xFFFE_0101;
 const END: u32 = 0x0000_FFFF;
 const COMMENT: u32 = 0xFFFE;
+/// D3DSIO_DCL, which Direct3D 9's vs_1_x functions start with: which
+/// usage of the vertex declaration's an input register loads.
+const DCL: u32 = 31;
 
 /// The operands each opcode has, the destination's with them.
 fn operands(op: u32) -> Option<usize> {
@@ -230,14 +311,17 @@ fn operands(op: u32) -> Option<usize> {
         1 | 6 | 7 | 14 | 15 | 16 | 19 | 78 | 79 => 2,
         2 | 3 | 5 | 8..=13 | 17 | 20..=24 => 3,
         4 | 18 => 4,
+        // DCL: the usage, then the register.
+        31 => 2,
         81 => 5,
         _ => return None,
     })
 }
 
 /// The tokens of a function at `at`, up to and with its end: None if it
-/// isn't a vs.1.0 or 1.1 one.
-fn read_function(cpu: &mut Cpu, at: u32) -> Option<Vec<u32>> {
+/// isn't a vs.1.0 or 1.1 one. Direct3D 9's (`nine`) have DCL
+/// instructions too, which Direct3D 8's haven't.
+pub fn read_function(cpu: &mut Cpu, at: u32, nine: bool) -> Option<Vec<u32>> {
     if !cpu.bus.guest_probe(at, 4, false) {
         return None;
     }
@@ -259,6 +343,8 @@ fn read_function(cpu: &mut Cpu, at: u32) -> Option<Vec<u32>> {
         }
         let extra = if t & 0xFFFF == COMMENT {
             (t >> 16) & 0x7FFF
+        } else if t & 0xFFFF == DCL && !nine {
+            return None;
         } else {
             operands(t & 0xFFFF)? as u32
         };
@@ -270,6 +356,39 @@ fn read_function(cpu: &mut Cpu, at: u32) -> Option<Vec<u32>> {
             p = p.checked_add(4)?;
         }
     }
+}
+
+/// The input registers a Direct3D 9 function's DCL instructions
+/// declare: for each, the usage (D3DDECLUSAGE), its index and the
+/// register.
+pub fn declared_inputs(f: &[u32]) -> Vec<(u32, u32, u32)> {
+    let mut out = Vec::new();
+    let mut i = 1;
+    while i < f.len() {
+        let t = f[i];
+        i += 1;
+        if t == END {
+            break;
+        }
+        let op = t & 0xFFFF;
+        if op == COMMENT {
+            i += ((t >> 16) & 0x7FFF) as usize;
+            continue;
+        }
+        let Some(n) = operands(op) else {
+            break;
+        };
+        if op == DCL && i + 1 < f.len() {
+            let (usage, reg) = (f[i], f[i + 1]);
+            // An input register: D3DSPR_INPUT, 1.
+            let kind = (reg >> 28) & 7 | (reg >> 8) & 0x18;
+            if kind == 1 {
+                out.push((usage & 0x1F, (usage >> 16) & 0xF, reg & 0x7FF));
+            }
+        }
+        i += n;
+    }
+    out
 }
 
 /// What a function wrote for a vertex.
@@ -551,7 +670,7 @@ pub fn create_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DERR_INVALIDCALL);
     };
     let function = if function_at != 0 {
-        let Some(f) = read_function(cpu, function_at) else {
+        let Some(f) = read_function(cpu, function_at, false) else {
             return Some(D3DERR_INVALIDCALL);
         };
         if parsed.inputs.iter().any(|i| i.reg >= FUNCTION_INPUTS) {
@@ -603,8 +722,9 @@ pub fn delete_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Give a shader's tokens: their size at `size_at`, and the tokens at
-/// `at` if it has room for them.
-fn give_tokens(cpu: &mut Cpu, tokens: &[u32], at: u32, size_at: u32) -> u32 {
+/// `at` if it has room for them. Direct3D 9's GetFunction gives them so
+/// too.
+pub fn give_tokens(cpu: &mut Cpu, tokens: &[u32], at: u32, size_at: u32) -> u32 {
     if size_at == 0 || !cpu.bus.guest_probe(size_at, 4, true) {
         return D3DERR_INVALIDCALL;
     }
