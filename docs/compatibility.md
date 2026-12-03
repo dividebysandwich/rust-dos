@@ -1007,11 +1007,11 @@ opcode, `win32_version=98se` when a message names the version, more
   empty folder as C:. The first start runs the CD's `SETUP.EXE`:
   Typical, into the default folder, and No when it offers DirectX 7.0a.
   It also installs the Windows Media Audio runtime, which the game needs
-  to start. At 1024x768 the default software 3dfx renderer holds races
-  at 8 to 28 frames a second
-  ([#2766](https://github.com/dividebysandwich/rust-dos/issues/2766));
-  `voodoo_renderer=opengl` gives 41 to 60 there
-  ([running the setup on first
+  to start. At 1024x768 the default renderer, OpenGL where the window
+  has it, holds races at 41 to 60 frames a second, and
+  `voodoo_renderer=software` at 8 to 28
+  ([#2766](https://github.com/dividebysandwich/rust-dos/issues/2766);
+  [running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)):
 
   ```ini

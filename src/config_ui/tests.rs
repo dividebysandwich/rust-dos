@@ -1634,18 +1634,19 @@ fn the_3dfx_rows_follow_the_card_the_machine_has() {
     assert_eq!(shown(&s, &every_card), [false; 2]);
     assert_eq!(shown(&s, &opengl), [false; 4]);
 
-    // The add-on card: its own rows, and the OpenGL ones with OpenGL.
+    // The add-on card: its own rows, and the OpenGL ones with auto (the
+    // default) and OpenGL, which draw it with OpenGL where the window
+    // has it.
     s.voodoo.enabled = true;
     assert_eq!(shown(&s, &add_on_only), [true; 2]);
     assert_eq!(shown(&s, &every_card), [true; 2]);
-    assert_eq!(shown(&s, &opengl), [false; 4]);
-    s.renderer = Renderer::OpenGl;
-    assert_eq!(shown(&s, &opengl), [true; 4]);
-    // Auto and software draw the 3dfx cards on the processor.
-    for renderer in [Renderer::Auto, Renderer::Software] {
+    for renderer in [Renderer::Auto, Renderer::OpenGl] {
         s.renderer = renderer;
-        assert_eq!(shown(&s, &opengl), [false; 4], "{renderer:?}");
+        assert_eq!(shown(&s, &opengl), [true; 4], "{renderer:?}");
     }
+    // Software draws the 3dfx cards on the processor.
+    s.renderer = Renderer::Software;
+    assert_eq!(shown(&s, &opengl), [false; 4]);
 
     // A Voodoo3 or Banshee as the display adapter: the renderer and its
     // settings, whether `voodoo` is on or not, and none of the add-on's.
@@ -1660,6 +1661,8 @@ fn the_3dfx_rows_follow_the_card_the_machine_has() {
             assert_eq!(shown(&s, &add_on_only), [false; 2], "{machine:?}");
             assert!(!Item::VoodooOverlay.shown(&s), "{machine:?}");
             assert_eq!(shown(&s, &every_card), [true; 2], "{machine:?}");
+            assert_eq!(shown(&s, &opengl), [true; 4], "{machine:?}");
+            s.renderer = Renderer::Software;
             assert_eq!(shown(&s, &opengl), [false; 4], "{machine:?}");
             s.renderer = Renderer::OpenGl;
             assert_eq!(shown(&s, &opengl), [true; 4], "{machine:?}");

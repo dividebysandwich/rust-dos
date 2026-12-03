@@ -255,8 +255,8 @@ renderer](#choosing-a-renderer).
 | A DOS game's 3dfx version | `voodoo=true` and `cpu=pentium`, and `voodoo_model=voodoo2` for a game made for the Voodoo2 |
 | A Windows 95 or 98 game | `machine=svga_voodoo3` and `cpu=pentium_ii`, with the other settings in [Windows games](#a-profile-to-start-from) |
 | A Windows game that needs hardware transform and lighting or 32-bit colour | `machine=svga_toadforce` |
-| A sharper 3dfx picture | `voodoo_renderer=opengl`, with `voodoo_scale=3` or `4` and `voodoo_msaa=4` |
-| A 3dfx game that runs slowly on a laptop | `voodoo_renderer=software` (the default), or `opengl` with `voodoo_scale=1`; compare them on the Stats page |
+| A sharper 3dfx picture | `voodoo_scale=3` or `4` and `voodoo_msaa=4`, with `voodoo_renderer=auto` (the default) or `opengl` |
+| A 3dfx game that runs slowly on a laptop | `voodoo_scale=1`, or `voodoo_renderer=software`; compare them on the Stats page |
 | Crisp, even pixels | `filter=sharp` (the default) and `aspect=4:3` |
 | The look of a monitor of the time | `shader=crt`, `aperture` or `scanlines`, at `scale=3` or more |
 | Smoothed pixel art | `shader=xbrz` |
@@ -333,14 +333,15 @@ Windows](#windows-games) with `machine=svga_voodoo3`:
   OpenGL driver did on a real card. As far as GLQuake can tell, it draws
   with OpenGL on a 3dfx card.
 * Rust-DOS then makes the Voodoo3's picture from those triangles. With
-  `voodoo_renderer=software`, the default, its own rasterizer draws every
-  triangle on your CPU, pixel for pixel as the card would. Your graphics
-  card takes no part in the game's 3D: GLQuake's OpenGL picture is made
-  entirely by the CPU, and it runs on a computer whose graphics driver has
-  no OpenGL at all.
-* With `voodoo_renderer=opengl`, Rust-DOS draws the same triangles again
-  with your graphics card, through your computer's OpenGL, at `voodoo_scale`
-  times the card's resolution.
+  `voodoo_renderer=auto`, the default, or `opengl`, it draws them with your
+  graphics card, through your computer's OpenGL, at `voodoo_scale` times
+  the card's resolution.
+* With `voodoo_renderer=software`, and with `auto` on a computer whose
+  window has no OpenGL 3.2, its own rasterizer draws every triangle on your
+  CPU, pixel for pixel as the card would. Your graphics card then takes no
+  part in the game's 3D: GLQuake's OpenGL picture is made entirely by the
+  CPU, and it runs on a computer whose graphics driver has no OpenGL at
+  all.
 
 "OpenGL" thus names two unrelated things here. One is the interface a game
 draws with, which the game and the emulated card decide: Glide, Direct3D or
@@ -380,17 +381,37 @@ How the two renderers compare:
 
 | | CPU (`software`) | Graphics card (`opengl`) |
 |---|---|---|
-| Default for | The 3dfx cards (`voodoo_renderer=software`) | The ToadForce (`toadforce_renderer=auto` uses OpenGL where the window has it) |
+| Default for | Runs whose window has no OpenGL 3.2, and `--deterministic` runs | Every card where the window has OpenGL 3.2 (`voodoo_renderer=auto` and `toadforce_renderer=auto`, the defaults) |
 | Resolution | The card's own, such as 640x480 | 3dfx: `voodoo_scale` times the card's resolution, 2x by default, up to 4x. ToadForce: the resolution the game sets |
 | What it adds | Nothing: the card's picture as it was | 3dfx: antialiasing (`voodoo_msaa`), sharper textures at an angle (`voodoo_anisotropy`) and smooth colour without the card's dither pattern (`voodoo_dither=false`) |
 | Exactness | Pixel for pixel as the card drew | Within a step or two of a colour channel. What a game reads back from the card differs in small ways, unless `voodoo_readback=exact` |
 | Needs | Nothing | OpenGL 3.2 from your graphics driver. Without it the CPU draws, and the log says why |
 | Load on your computer | CPU time: the 3dfx cards draw on up to four threads of their own, beside the thread that runs the game | Graphics card time, and waits for it each time something reads the picture back |
 
-Start with the default. Then compare the two on the game you play: the
-settings window's **Stats** page, or the overlay **Ctrl+Shift+F12** shows,
-has the frames a second (**FPS**) and how much of a host core the emulator
-takes (**CPU**). Both renderers change at once, while the game runs.
+Start with the default, which draws with your graphics card where the
+window has OpenGL 3.2 and on the CPU where it hasn't. In Quake II on a
+Voodoo3 it held 59 to 60 frames a second with OpenGL, where the CPU drew
+17 to 56. Then compare the two on the game you play: the settings window's
+**Stats** page, or the overlay **Ctrl+Shift+F12** shows, has the frames a
+second (**FPS**) and how much of a host core the emulator takes (**CPU**).
+Both renderers change at once, while the game runs.
+
+Set `voodoo_renderer=software` for a 3dfx game when:
+
+* it runs slower with OpenGL, as below: on a weak graphics chip, or in a
+  game that reads the card's memory back often;
+* you want the card's exact pixels, which OpenGL matches only within a step
+  or two of a colour channel, and what the game reads back from the card
+  differs in small ways from what the card gave (`voodoo_readback=exact`
+  keeps that exact with OpenGL, at the cost of drawing in software too);
+* the picture is wrong with OpenGL (report that game).
+
+An earlier settings window wrote `voodoo_renderer=software` with
+`toadforce_renderer=auto` in every file it saved, whether or not you chose
+software. Rust-DOS reads that pair as `auto`, which now draws the 3dfx
+cards with OpenGL. To keep them on the CPU, replace the pair with
+`voodoo_renderer=software` on its own. That line draws a ToadForce on the
+CPU too, as one setting draws both kinds of card.
 
 The graphics card is often the faster choice, but not always, because the
 OpenGL renderer does more work than the card it draws for:
@@ -435,19 +456,19 @@ help.
 > or `opengl` for nearly everything. Keep `software` for a game whose
 > picture is wrong with OpenGL, and report that game.
 >
-> This doesn't apply to the 3dfx cards (the add-on Voodoo, a Voodoo3 or
-> a Banshee). Their software renderer draws on threads of its own, and
-> depending on the game, your CPU and your graphics card it can be
+> This doesn't apply in the same way to the 3dfx cards (the add-on Voodoo, a
+> Voodoo3 or a Banshee). Their software renderer draws on threads of its
+> own, and depending on the game, your CPU and your graphics card it can be
 > faster than their OpenGL renderer.
 
 The ToadForce's games draw more than the 3dfx cards' do. If you have to use
 `toadforce_renderer=software`, choose a lower resolution in the game.
 
-A run with `--deterministic` always draws on the CPU, whatever the settings,
-so that its pictures are the same on every computer. The libretro core draws
-a Banshee or Voodoo3 on the CPU whatever `voodoo_renderer` says. It draws a
-Voodoo Graphics or Voodoo2 with the frontend's OpenGL when
-`voodoo_renderer=opengl` and the frontend has OpenGL 3, and on the CPU
+A run with `--deterministic` draws on the CPU with the default settings, so
+that its pictures are the same on every computer. The libretro core draws a
+Banshee or Voodoo3 on the CPU whatever `voodoo_renderer` says. It draws a
+Voodoo Graphics or Voodoo2 with the frontend's OpenGL when `voodoo_renderer`
+is `auto` or `opengl` and the frontend has OpenGL 3, and on the CPU
 otherwise ([its README](libretro/README.md#the-3dfx-voodoo-with-opengl)).
 
 ### What each card can draw
@@ -597,14 +618,15 @@ with them. The settings window has them on its **Display** page.
 These go in `[emulator]`. The first three and `voodoo_gamma` set up the
 add-on card (`voodoo=true`) and do nothing on a Voodoo3 or Banshee, which
 always has 16 MB. The others work on every 3dfx card. The OpenGL ones matter
-only with `voodoo_renderer=opengl`.
+only while OpenGL draws the card: with `voodoo_renderer=auto` (the default)
+where the window has OpenGL 3.2, or with `opengl`.
 
 | Setting | Values (default first) | What it does |
 |---|---|---|
 | `voodoo` | `false`, `true` | Adds a Voodoo Graphics or Voodoo2 beside the display adapter, for games that draw with Glide ([3dfx Voodoo Graphics](#3dfx-voodoo-graphics)). With `machine=svga_voodoo3` or `svga_banshee` there is no room for it, and the machine has the Voodoo3 or Banshee alone |
 | `voodoo_model` | `voodoo1`, `voodoo2` | The add-on card: the Voodoo Graphics, or the Voodoo2 ([3dfx Voodoo2](#3dfx-voodoo2)) |
 | `voodoo_memory` | `12`, `8`, `4` | The add-on card's memory in MB. `12` is 4 MB of frame buffer and two texture units with 4 MB each, as DOSBox-X's card has. `8` is a Voodoo2 board, 4 MB and two texture units with 2 MB each; it picks `voodoo2` when `voodoo_model` is unset. `4` is a retail Voodoo Graphics, 2 MB and one texture unit with 2 MB; a Voodoo2 takes it as `8` |
-| `voodoo_renderer` | `software`, `opengl` | What draws the card's picture on your computer: Rust-DOS's own rasterizer on the CPU, or your graphics card through OpenGL ([choosing a renderer](#choosing-a-renderer)). `opengl` needs OpenGL 3.2 from the graphics driver; without it (a generic or old driver, the browser, SDL's dummy video driver) the software picture shows at the card's resolution, and a `[DISPLAY]` line at startup says why |
+| `voodoo_renderer` | `auto`, `opengl`, `software` | What draws the card's picture on your computer: your graphics card through OpenGL, or Rust-DOS's own rasterizer on the CPU ([choosing a renderer](#choosing-a-renderer)). OpenGL needs OpenGL 3.2 from the graphics driver; without it (a generic or old driver, the browser, SDL's dummy video driver) the software picture shows at the card's resolution, a `[DISPLAY]` line at startup says why, and a `[3DFX]` line says that the software renderer draws. `auto` uses OpenGL where the window has it, and the CPU without it and in `--deterministic` runs. `opengl` also draws with OpenGL in a deterministic run, while the debug server's pictures come from the CPU. `software` always draws on the CPU |
 | `voodoo_scale` | `2`, `1` to `4` | OpenGL: how many times the card's resolution it draws at |
 | `voodoo_msaa` | `off`, `2`, `4`, `8` | OpenGL: samples a pixel of multisampled antialiasing, which smooths the triangles' edges |
 | `voodoo_anisotropy` | `off`, `2`, `4`, `8`, `16` | OpenGL: anisotropic filtering, which sharpens textures seen at an angle |
@@ -1076,22 +1098,22 @@ draw wrongly with 1.07.00 and need the earlier 4.11.01.1151, from 3dfx's
 runs on 6.1 too; [docs/compatibility.md](docs/compatibility.md) names
 them.
 
-With `voodoo_renderer=opengl` the window's OpenGL draws the card's 3D at
-`voodoo_scale` times its resolution, as for the Voodoo Graphics (see [the
-3dfx OpenGL renderer](#the-3dfx-opengl-renderer)), and puts the picture
-together as the card's video processor does: the desktop, the overlay (the
-window or screen a game shows its 3D through, scaled and in YUV too) and the
-cursor. A desktop or overlay that is a 16-bit buffer the 3D draws into, laid
-out as the 3D draws it, comes from the bigger picture; anything else (the
-Windows desktop, 8, 24 and 32-bit modes, YUV video) comes from the card's
-memory at its own resolution, with the drawing still queued for it done
-first. With `voodoo_readback=gpu`, the default, OpenGL alone draws the 3D,
-and what reads the card's memory reads back OpenGL's picture, as on the
-Voodoo2; with `voodoo_readback=exact` the software rasterizer keeps the
-memory as well, so programs read back what they would on the card.
-Screenshots and recordings show the software picture, which reads everything
-back. The libretro core draws a Banshee or Voodoo3 in software whatever
-`voodoo_renderer` says.
+With `voodoo_renderer=auto` (the default) or `opengl`, the window's OpenGL
+draws the card's 3D at `voodoo_scale` times its resolution where the window
+has OpenGL 3.2, as for the Voodoo Graphics (see [the 3dfx OpenGL
+renderer](#the-3dfx-opengl-renderer)), and puts the picture together as the
+card's video processor does: the desktop, the overlay (the window or screen
+a game shows its 3D through, scaled and in YUV too) and the cursor. A
+desktop or overlay that is a 16-bit buffer the 3D draws into, laid out as
+the 3D draws it, comes from the bigger picture; anything else (the Windows
+desktop, 8, 24 and 32-bit modes, YUV video) comes from the card's memory at
+its own resolution, with the drawing still queued for it done first. With
+`voodoo_readback=gpu`, the default, OpenGL alone draws the 3D, and what
+reads the card's memory reads back OpenGL's picture, as on the Voodoo2; with
+`voodoo_readback=exact` the software rasterizer keeps the memory as well, so
+programs read back what they would on the card. Screenshots and recordings
+show the software picture, which reads everything back. The libretro core
+draws a Banshee or Voodoo3 in software whatever `voodoo_renderer` says.
 
 The card is a port of 86Box's Banshee and Voodoo3 emulation
 (`vid_voodoo_banshee.c` and its 2D engine, by Sarah Walker, GPLv2, and
@@ -1100,48 +1122,46 @@ against 3dfx's Voodoo3 specification.
 
 ### The 3dfx OpenGL renderer
 
-With `voodoo_renderer=opengl` the window shows the card's picture drawn
-again with OpenGL, at `voodoo_scale` times the card's resolution: the same
-triangles through the same pixel pipeline (textures, fog, blending, the
-depth buffer and the gamma table), with sharper edges and textures, and
-with the card's dithering unless `voodoo_dither=false` (see below).
-`voodoo_msaa` smooths the triangles' edges with multisampling (as many
-samples as the graphics card has, at most); antialiasing forced in the
+With `voodoo_renderer=auto` (the default) or `opengl`, the window shows the
+card's picture drawn again with OpenGL, at `voodoo_scale` times the card's
+resolution: the same triangles through the same pixel pipeline (textures,
+fog, blending, the depth buffer and the gamma table), with sharper edges and
+textures, and with the card's dithering unless `voodoo_dither=false` (see
+below). `voodoo_msaa` smooths the triangles' edges with multisampling (as
+many samples as the graphics card has, at most); antialiasing forced in the
 graphics driver's control panel doesn't reach the framebuffer objects it
 draws into. What games write into the frame buffer themselves (menus,
 movies) stays at the card's resolution. `voodoo_anisotropy` sharpens
-textures viewed at an angle, where the OpenGL driver supports
-anisotropic filtering.
-With `voodoo_readback=gpu`, the default, OpenGL's picture is the card's:
-the software rasterizer draws none of the triangles, and where something
-reads the card's memory (a game reading the frame buffer or blitting
-from it, a Banshee's or Voodoo3's 2D engine or GDI, a save state, a
-screenshot, the debugger) the rows it reads are read back from OpenGL,
-at the card's resolution and in its 16 bits a pixel. A read waits for
-the GPU, so the triangles into a buffer a game read back in the last
-second or so are drawn in software instead, where the next read waits
-only for the worker threads (on a Banshee or Voodoo3 the rows the 2D
-engine reads or draws into, and those the card shows from outside its
-3D buffers, count as read), and a triangle that takes its texture from
-a buffer the 3D drew reads that buffer back first, so that it draws
-with OpenGL's picture at the card's resolution. The pixels a game reads
-differ in small ways from the card's: OpenGL draws a triangle's edges by
-its own rules and keeps more depth precision, and where nothing dithers
-(see below) a blended triangle blends with 8 bits a colour. What a game
-writes itself, its frame buffer writes and the blitter's copies, reads
-back as it wrote it. A save state keeps OpenGL's pixels too, so states
-of the same scene saved on two GPUs differ slightly in the card's
-memory, and in what the game did with pixels it read back. Such a state
-loads on any machine. A game that needs the card's exact pixels, or
-states that match byte for byte, can have `voodoo_readback=exact`.
-Deterministic runs always get the exact pixels, as do the pixel
-counters: drawing left to OpenGL isn't counted, and once a game reads the
-counters everything after is drawn in software and counted. OpenGL keeps
-the alpha planes in the alpha of the colour buffer drawn into, so a game
-that blends by the alpha it wrote into the same buffer (Lands of Lore 2)
-stays on the GPU. Once a game blends by alpha written with another
-colour buffer, by the CPU or by the blitter, or tests depth against the
-alpha planes, everything after is drawn in software too.
+textures viewed at an angle, where the OpenGL driver supports anisotropic
+filtering. With `voodoo_readback=gpu`, the default, OpenGL's picture is the
+card's: the software rasterizer draws none of the triangles, and where
+something reads the card's memory (a game reading the frame buffer or
+blitting from it, a Banshee's or Voodoo3's 2D engine or GDI, a save state, a
+screenshot, the debugger) the rows it reads are read back from OpenGL, at
+the card's resolution and in its 16 bits a pixel. A read waits for the GPU,
+so the triangles into a buffer a game read back in the last second or so are
+drawn in software instead, where the next read waits only for the worker
+threads (on a Banshee or Voodoo3 the rows the 2D engine reads or draws into,
+and those the card shows from outside its 3D buffers, count as read), and a
+triangle that takes its texture from a buffer the 3D drew reads that buffer
+back first, so that it draws with OpenGL's picture at the card's resolution.
+The pixels a game reads differ in small ways from the card's: OpenGL draws a
+triangle's edges by its own rules and keeps more depth precision, and where
+nothing dithers (see below) a blended triangle blends with 8 bits a colour.
+What a game writes itself, its frame buffer writes and the blitter's copies,
+reads back as it wrote it. A save state keeps OpenGL's pixels too, so states
+of the same scene saved on two GPUs differ slightly in the card's memory,
+and in what the game did with pixels it read back. Such a state loads on any
+machine. A game that needs the card's exact pixels, or states that match
+byte for byte, can have `voodoo_readback=exact`. Deterministic runs always
+get the exact pixels, as do the pixel counters: drawing left to OpenGL isn't
+counted, and once a game reads the counters everything after is drawn in
+software and counted. OpenGL keeps the alpha planes in the alpha of the
+colour buffer drawn into, so a game that blends by the alpha it wrote into
+the same buffer (Lands of Lore 2) stays on the GPU. Once a game blends by
+alpha written with another colour buffer, by the CPU or by the blitter, or
+tests depth against the alpha planes, everything after is drawn in software
+too.
 
 With `voodoo_readback=exact` the software rasterizer keeps the card's
 memory, which games read back and save states keep, but it only draws
@@ -5029,7 +5049,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `--vrr` | Show frames at the machine's refresh rate, for a VRR display (`vrr`) |
 | `--fps-cap FPS` | The most frames a second a program may show, `auto`, `off` or 10 to 240 (`fps_cap`, see [Frame rate cap](#frame-rate-cap)) |
 | `--toadforce-identity NAME` | The card a ToadForce tells Windows programs it is, `geforce4_mx` (default) or `toadforce` (`toadforce_identity`, see [ToadForce](#toadforce)) |
-| `--hidden` | Keep the window hidden; the picture is still drawn with OpenGL, `voodoo_renderer=opengl` included, for runs driven through the debug server (on a host without OpenGL 3, SDL's renderer and the software rasterizer draw it, as with a visible window) |
+| `--hidden` | Keep the window hidden; the picture is still drawn with OpenGL, the 3dfx card's with `voodoo_renderer=auto` or `opengl` included, for runs driven through the debug server (on a host without OpenGL 3, SDL's renderer and the software rasterizer draw it, as with a visible window) |
 | `--audio-output OUTPUT` | What plays the sound: `auto`, `sdl` or `null` (`audio_output` in [`[mixer]`](#mixer)) |
 | `--mute` | Start with the sound off, as Ctrl+F8 does: the sound device plays silence, and the debug server's stream and recordings keep the sound |
 | `--vr` | Show the picture in a 3D scene in a VR headset ([`[vr]`](#vr) `mode=headset`) |
