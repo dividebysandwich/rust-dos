@@ -888,8 +888,9 @@ fn vbe_overlaid(bus: &Bus) -> bool {
     let ati = bus.mach64.native
         && (crate::mach64::overlay::Overlay::of(&bus.mach64).is_some()
             || bus.mach64.cursor().is_some());
+    let verite_cursor = bus.verite.native && bus.verite.dac.cursor_size().is_some();
     let s3_cursor = bus.vga.adapter.is_s3() && bus.vga.s3.cursor().is_some();
-    virge_overlay || ati || bus.verite.native || s3_cursor
+    virge_overlay || ati || verite_cursor || s3_cursor
 }
 
 /// The VESA rows `render_vbe_rows` converted since the program started.
