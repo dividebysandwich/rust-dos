@@ -1786,6 +1786,9 @@ impl Cpu {
 
     pub fn load_shell(&mut self) {
         let aborted = self.note_abort();
+        // The shell's program has ended: COMMAND.COM reloads its
+        // transient part if the program wrote over it.
+        crate::shell::transient_ended(self);
         // A shell reload always starts outside any DOS process. Normally
         // termination restored this to the shell's PSP; frontends that
         // explicitly close a running process have no parent context to do so.
@@ -2596,6 +2599,11 @@ impl Cpu {
             crate::dos_files::write_table(&mut self.bus);
             crate::dos_data::write(&mut self.bus);
             crate::dos_data::write_driver_code(&mut self.bus);
+            // COMMAND.COM's transient part stays at the end of the memory
+            // in MS-DOS, which clears none of it: its stand-in goes back,
+            // and only what the loader writes below, such as the image,
+            // can still reach it.
+            crate::shell::restore_transient(self);
         }
 
         // Re-install the HLE Interrupt Vectors — only for the top-level load.
