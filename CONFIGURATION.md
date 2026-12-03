@@ -3006,11 +3006,16 @@ image](#booting-a-disk-image)).
 * On Windows a path may end in a backslash before its closing quote, as
   in `-d "D:\games\doom\" --no-config`: where Windows' rules would read
   `\"` as a quote inside the path and swallow the options after it,
-  Rust-DOS reads the command line again with backslashes as plain
-  characters. On such a command line a quote inside an argument is
-  written `""` within quotes, as `\"` keeps its backslash there. A
-  command line with no path of that kind keeps Windows' rules, `\"`
-  included, so scripts can pass quotes as they always do.
+  Rust-DOS reads the command line again. A path can't hold a quote, so
+  in the value of an option that takes a host path (`-d`, `--config`,
+  `--log` and the others, and the paths that `run`, `report`, `commit`,
+  `unpack` and `lock` take), backslashes are plain characters and `\"`
+  ends the path. Every other argument keeps Windows' rules, so in
+  `-d "C:\dir\" run PROG "say \"hi\""` the program gets `say "hi"`,
+  unless they would end it in the same way, with a quote right after a
+  character and before a blank or the end, as `run DIR "C:\"` would:
+  that argument is read as a path too, and DIR gets `C:\`. A command
+  line with no path of that kind is read by Windows' rules alone.
 
 ### `[autoexec]`
 

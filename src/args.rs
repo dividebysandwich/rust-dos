@@ -76,7 +76,7 @@ pub(crate) struct Args {
 
     /// The folder or disk image that is drive C:; one that isn't there is
     /// an error [default: the config file's C:, or "."]
-    #[arg(short, long)]
+    #[arg(short, long, value_hint = clap::ValueHint::AnyPath)]
     pub(crate) dir: Option<String>,
 
     /// Configuration file to use instead of ./rust-dos.conf, the one next
