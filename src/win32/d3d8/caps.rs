@@ -171,8 +171,9 @@ pub fn words(cpu: &Cpu, whose: Whose) -> [u32; 53] {
     w[47] = 16;
     w[48] = 256;
     // vs.1.1 with 96 constants where Direct3D runs vertex shaders,
-    // which is on the processor: every device of a card that doesn't
-    // transform, and the adapter's caps of one. No pixel shaders.
+    // which is on the processor: a device with software or mixed vertex
+    // processing, and every device and the adapter's caps of a card that
+    // doesn't transform. No pixel shaders.
     if software || !hal::transforms(kind) {
         w[49] = 0xFFFE_0101;
         w[50] = 96;

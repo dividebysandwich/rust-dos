@@ -506,7 +506,11 @@ What sets the two Windows-era cards apart, for a game that runs on both:
 | Sharper than the game's resolution | Yes, with `voodoo_renderer=opengl` and `voodoo_scale` | No |
 
 Neither card, nor any other `machine`, has pixel shaders. A game that needs
-them doesn't draw its 3D in Rust-DOS.
+them doesn't draw its 3D in Rust-DOS. Vertex shaders 1.0 and 1.1 run on the
+processor, in Direct3D 8 and 9, for a game that asks for software or mixed
+vertex processing. Direct3D 9's vs_2_0 and vs_3_0, which Windows runs in
+software vertex processing, aren't there yet
+([#2926](https://github.com/dividebysandwich/rust-dos/issues/2926)).
 
 ### The window and the picture
 
@@ -1271,8 +1275,10 @@ draws it elsewhere.
 What the card doesn't do, and what to choose instead:
 
 * Games that need pixel shaders: the card has none, and neither has
-  any other `machine`. Vertex shaders run on the processor, for a game
-  that asks Direct3D 8 for software or mixed vertex processing.
+  any other `machine`. Vertex shaders 1.0 and 1.1 run on the processor,
+  for a game that asks Direct3D 8 or 9 for software or mixed vertex
+  processing; Direct3D 9's vs_2_0 and vs_3_0 don't yet
+  ([#2926](https://github.com/dividebysandwich/rust-dos/issues/2926)).
 * OpenGL games that need more than the built-in OpenGL 1.1 has: a
   stencil buffer, more than two textures at once, compressed textures
   or cube maps. Where the game also has a Direct3D renderer, pick that
