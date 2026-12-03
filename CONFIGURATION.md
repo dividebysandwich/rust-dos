@@ -1321,8 +1321,7 @@ the IDs a Windows booted from a disk image sees.
 
 A change of `toadforce_memory` or `toadforce_identity` takes effect at
 the DOS prompt, and one of `toadforce_renderer` or `toadforce_gamma` at
-once. The card's
-registers and commands are specified in
+once. The card's registers and commands are specified in
 [docs/toadforce-spec.md](docs/toadforce-spec.md).
 
 If Rust-DOS crashes while it sets up the OpenGL renderer, which happens

@@ -433,9 +433,7 @@ fn toadforce_gamma_is_off_or_a_glide_gamma() {
 fn toadforce_identity_is_the_cards_own_or_a_preset() {
     use crate::win32::identity::ToadForceIdentity;
     let get = |value: &str| {
-        let text = format!("[emulator]
-toadforce_identity={}
-", value);
+        let text = format!("[emulator]\ntoadforce_identity={}\n", value);
         parse(&text, Path::new("/cfg"), None)
     };
     assert_eq!(get("toadforce").toadforce_identity, Some(ToadForceIdentity::Own));

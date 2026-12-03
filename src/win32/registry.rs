@@ -1612,10 +1612,7 @@ mod tests {
     fn a_toadforce_preset_names_its_card_in_the_device_keys() {
         use crate::video::adapter::Adapter;
         use crate::win32::identity::ToadForceIdentity;
-        let dir = std::env::temp_dir().join(format!(
-            "rust-dos-registry-identity-{}",
-            std::process::id()
-        ));
+        let dir = crate::test_dir::path("registry-identity");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut cpu = Cpu::new(dir.clone());
