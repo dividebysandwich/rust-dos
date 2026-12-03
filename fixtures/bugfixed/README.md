@@ -68,9 +68,9 @@ routine's drawing, retrace wait, 64,000-byte copy to video memory and
 clear. It records a line for each pass of the fade: the steps left and
 the counter the fade read. Run a second time, it writes them to
 `FADE.BIN`, which `parse.py FADE.BIN` prints. It finds the demo's code
-by its bytes, and changes none of the demo's files. Build it with
-OpenWatcom: `wasm fadeprb.asm`, then `wlink format dos com file
-fadeprb.obj`.
+by a hash of 10 of its bytes, and changes none of the demo's files.
+Build it with OpenWatcom: `wasm fadeprb.asm`, then `wlink format dos
+com file fadeprb.obj`.
 
 To run it, put `FADEPRB.COM` beside `ACME-BUG.EXE` on C: and start the
 machine of `dos.conf` with this `[autoexec]`, `--deterministic`, a fixed

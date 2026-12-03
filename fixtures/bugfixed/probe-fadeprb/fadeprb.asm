@@ -6,9 +6,10 @@
 ; FADE.BIN in the current folder and frees the resident copy.
 ;
 ; Each sample looks at the code the interrupt stopped. When that code's
-; segment holds the fade's counter read (offset 1B43h: mov ecx,fs:[DB7Bh])
-; and the frame routine's clear (offset 036Ch: mov dword [DB7Bh],0), the
-; sample is sorted by its offset into one of these regions:
+; segment holds the fade's counter read at offset 1B43h and the frame
+; routine's clear at offset 036Ch, which it knows by a hash of their 10
+; bytes (SIGHASH), the sample is sorted by its offset into one of these
+; regions:
 ;   0 the fade's add loop (1B5A-1B6E), the 65,536-pass loop when CX is 0
 ;   1 the fade's wait for the retrace (1B6F-1B7B)
 ;   2 the fade's palette write (1B7C-1B92)
@@ -33,6 +34,10 @@ assume cs:_TEXT, ds:_TEXT, es:_TEXT, ss:_TEXT
 org 100h
 
 MAXE    equ 900
+; The hash of the bytes at 1B43h-1B48h and 036Ch-036Fh: each step
+; multiplies by SIGMUL and takes in the next dword (word at 1B47h) by XOR.
+SIGMUL  equ 9E3779B1h
+SIGHASH equ 583DCC1Bh
 ENTSZ   equ 32
 
 start:
@@ -70,11 +75,15 @@ h70:
         mov     si, [bp+18]             ; interrupted IP
         mov     es, [bp+20]             ; interrupted CS
         mov     bx, 8
-        cmp     dword ptr es:[1B43h], 0E8B6466h
-        jne     count
-        cmp     word ptr es:[1B47h], 0DB7Bh
-        jne     count
-        cmp     dword ptr es:[036Ch], 7B06C766h
+        push    eax                     ; the program's upper half too
+        mov     eax, es:[1B43h]
+        imul    eax, eax, SIGMUL
+        xor     ax, es:[1B47h]
+        imul    eax, eax, SIGMUL
+        xor     eax, es:[036Ch]
+        imul    eax, eax, SIGMUL
+        cmp     eax, SIGHASH
+        pop     eax
         jne     count
         mov     bx, 7
         cmp     si, 1B37h

@@ -236,6 +236,26 @@ impl Bus {
         }
     }
 
+    /// How many elements of `size` bytes a string instruction can move
+    /// or store through video memory before its charges pass the timer
+    /// deadline, at most: each at the dearer path's write, and a read
+    /// too with `read`, so the element that passes the deadline is the
+    /// last of a run that long, as one at a time it would be the one the
+    /// instruction stops after. At least 1; None where accesses aren't
+    /// charged.
+    pub(crate) fn video_elements_to_deadline(&self, size: usize, read: bool) -> Option<u32> {
+        let fp = &self.video_cost.fp;
+        let dearer = |write| fp[slot(Path::Vga, write, size)].max(fp[slot(Path::Packed, write, size)]);
+        let each = dearer(true) + if read { dearer(false) } else { 0 };
+        if each == 0 {
+            return None;
+        }
+        let left = self.clock.deadline.saturating_sub(self.clock.icount).min(u64::MAX >> 17) << 16;
+        let charged = self.clock.video_frac as u64 + self.video_cost.reads.get();
+        let n = left.saturating_sub(charged).div_ceil(each);
+        Some(n.clamp(1, u32::MAX as u64) as u32)
+    }
+
     /// Let `fp` (instruction counts with 16 bits of fraction) pass
     /// without executing anything, with the fraction left of the last
     /// charge. The program's bursts of writes to video memory are counted

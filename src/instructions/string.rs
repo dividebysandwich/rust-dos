@@ -116,8 +116,19 @@ enum Bulk {
 /// nothing). In plain RAM, the elements are moved together, and so are
 /// moves from plain RAM and stores into the VGA's planes, the linear
 /// frame buffer or a VESA mode's window at A0000h; elsewhere one by one
-/// through the bus, as each iteration would.
-fn bulk(cpu: &mut Cpu, op: StrOp, size: u8, a: &Addr, count: u32) -> CpuResult<Bulk> {
+/// through the bus, as each iteration would. With `to_deadline`, a run
+/// through video memory ends at the element whose bus time passes the
+/// timer deadline at the latest (`Bus::video_elements_to_deadline`), so
+/// the instruction stops after the element it would stop after one at a
+/// time (`repeated`).
+fn bulk(
+    cpu: &mut Cpu,
+    op: StrOp,
+    size: u8,
+    a: &Addr,
+    count: u32,
+    to_deadline: bool,
+) -> CpuResult<Bulk> {
     let backward = a.delta != size as u32;
     let bytes = size as u32;
     let di = a.get(cpu, Register::EDI);
@@ -128,6 +139,12 @@ fn bulk(cpu: &mut Cpu, op: StrOp, size: u8, a: &Addr, count: u32) -> CpuResult<B
     }
     if n < 2 {
         return Ok(Bulk::One);
+    }
+    if to_deadline {
+        n = n.min(video_run(cpu, op, size, a, n)?);
+        if n < 2 {
+            return Ok(Bulk::One);
+        }
     }
     let len = (n * bytes) as usize;
     // The range from the first element's (up, or down).
@@ -186,6 +203,30 @@ fn bulk(cpu: &mut Cpu, op: StrOp, size: u8, a: &Addr, count: u32) -> CpuResult<B
     }
     a.skip(cpu, Register::EDI, n);
     Ok(Bulk::Done(n))
+}
+
+/// The most of `n` elements a run of `bulk` from here on takes before the
+/// timer deadline: all of them in plain RAM, which takes no bus time.
+fn video_run(cpu: &mut Cpu, op: StrOp, size: u8, a: &Addr, n: u32) -> CpuResult<u32> {
+    let len = (n * size as u32) as usize;
+    let plain = |cpu: &Cpu, m: MemRef| {
+        let first = if a.delta != size as u32 { m.phys as usize + size as usize - len } else { m.phys as usize };
+        cpu.bus.is_plain_ram(first, len)
+    };
+    // The checks in the order `bulk` makes them, which an iteration
+    // makes again.
+    let src_ram = if op == StrOp::Movs {
+        let si = a.get(cpu, Register::ESI);
+        let src = cpu.mem_ref(a.src_seg, si, size, Access::Read)?;
+        plain(cpu, src)
+    } else {
+        true
+    };
+    let dst = cpu.mem_ref(Seg::ES, a.get(cpu, Register::EDI), size, Access::Write)?;
+    if src_ram && plain(cpu, dst) {
+        return Ok(n);
+    }
+    Ok(cpu.bus.video_elements_to_deadline(size as usize, !src_ram).unwrap_or(n))
 }
 
 /// How many of the iterations of a REPE or REPNE CMPS or SCAS from here
@@ -421,22 +462,35 @@ fn repeated(cpu: &mut Cpu, instr: &Instruction, op: StrOp, size: u8) -> CpuResul
     // between two iterations, where the real CPU takes an interrupt, and
     // the execution loop comes back to it for the rest (#2885). Without a
     // charge, nothing changes: the iterations go on as one instruction.
-    let yields = matches!(op, StrOp::Movs | StrOp::Stos);
+    // Only a REP that the recompiler leaves to this handler stops, one of
+    // more than `REP_ONE_INSTRUCTION` elements: it runs shorter ones to
+    // the end (`dynrec::translate`). The reads of a MOVS from video
+    // memory are charged as they go, not with the next write.
+    let yields = matches!(op, StrOp::Movs | StrOp::Stos) && cpu.reg(counter) > REP_ONE_INSTRUCTION;
+    if yields {
+        cpu.bus.charge_video_reads();
+    }
     let stalled = cpu.bus.clock.stalled;
     loop {
         let mut count = cpu.reg(counter);
         if count == 0 {
             return Ok(());
         }
-        if yields
-            && cpu.bus.clock.stalled != stalled
-            && cpu.bus.clock.icount >= cpu.bus.clock.deadline
-        {
-            cpu.set_eip(cpu.eip().wrapping_sub(instr.len() as u32));
-            return Ok(());
+        if yields {
+            cpu.bus.charge_video_reads();
+            if cpu.bus.clock.stalled != stalled && cpu.bus.clock.icount >= cpu.bus.clock.deadline {
+                cpu.set_eip(cpu.eip().wrapping_sub(instr.len() as u32));
+                // As an interrupt between two iterations leaves it in the
+                // flags it saves: the instruction breakpoints at the REP
+                // don't stop it again when it goes on.
+                if cpu.code_breakpoints() {
+                    cpu.set_cpu_flag(CpuFlags::RF, true);
+                }
+                return Ok(());
+            }
         }
         if bulky {
-            match bulk(cpu, op, size, &addr, count)? {
+            match bulk(cpu, op, size, &addr, count, yields)? {
                 Bulk::Done(n) => {
                     cpu.set_reg(counter, count - n);
                     continue;
