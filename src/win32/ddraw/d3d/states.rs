@@ -671,7 +671,9 @@ pub fn set_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetClipStatus(this, status): the status and extents the draws since
 /// the last SetClipStatus left, with the flags of what the device
-/// keeps (`KEPT`), which it keeps from now on.
+/// keeps (`KEPT`), which it keeps from now on. A device that kept
+/// nothing until this call starts from an empty rectangle, so that the
+/// draws after it don't grow one that holds the origin.
 pub fn get_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -681,8 +683,14 @@ pub fn get_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_INVALIDPARAMS);
     }
     let s = get(cpu, id).map_or([0; 8], |d| {
+        let first = !d.keeps_clip_status();
         d.clip_status[0] = KEPT;
-        d.clip_status
+        let s = d.clip_status;
+        if first {
+            let (low, high) = (f32::MAX.to_bits(), f32::MIN.to_bits());
+            d.clip_status[2..6].copy_from_slice(&[low, high, low, high]);
+        }
+        s
     });
     write_dwords(cpu, at, &s);
     Some(D3D_OK)

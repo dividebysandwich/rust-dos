@@ -5444,35 +5444,37 @@ fn a_draw_grows_the_extents_whatever_the_flags_of_the_clip_status() {
         w.extend([BIG, -BIG, BIG, -BIG, 0.0, 0.0].map(f32::to_bits));
         w
     };
-    for (test, scene) in [
-        ("clip_extents_rgb", rgb_scene as fn(Vec<Step>) -> Scene),
-        ("clip_extents_hal", toadforce_scene),
+    let read = || Step::Call(DEV7_GET_CLIP_STATUS, vec![], vec![2, 0, 0, 0, 0, 0, 0, 0]);
+    let draw = || Step::Draw(quad(8.0, 16.0, 24.0, 40.0, 0.5, RED));
+    for (device, scene) in [
+        ("rgb", rgb_scene as fn(Vec<Step>) -> Scene),
+        ("hal", toadforce_scene),
     ] {
-        // As The Sims: a read, a reset with flags 0, a draw, a read.
-        let steps = vec![
-            Step::Call(DEV7_GET_CLIP_STATUS, vec![], vec![2, 0, 0, 0, 0, 0, 0, 0]),
-            Step::Call(DEV7_SET_CLIP_STATUS, vec![], empty(0)),
-            Step::Draw(quad(8.0, 16.0, 24.0, 40.0, 0.5, RED)),
-            Step::Call(DEV7_GET_CLIP_STATUS, vec![], vec![2, 0, 0, 0, 0, 0, 0, 0]),
-        ];
-        let (exe, data) = scene_program(&scene(steps));
-        let mut cpu = machine_with(test, None, exe);
-        run_until_done(&mut cpu, data);
-        let n = peek(&cpu, data + CALLS);
-        let r = results(&cpu, data, n);
-        assert!(r[1..].iter().all(|&hr| hr == 0), "{test}: results: {r:X?}");
-        // The second read's structure: after the first's and the reset's
-        // 32 bytes each, and the quad's six vertices of 32.
-        let at = data + SCENE + 32 + 32 + 6 * 32;
-        let w: Vec<u32> = (0..8).map(|i| peek(&cpu, at + 4 * i)).collect();
-        let f = |i: usize| f32::from_bits(w[i]);
-        // D3DCLIPSTATUS_STATUS and D3DCLIPSTATUS_EXTENTS2.
-        assert_eq!(w[0], 3, "{test}: {w:X?}");
-        assert_eq!(
-            [f(2), f(3), f(4), f(5)],
-            [8.0, 24.0, 16.0, 40.0],
-            "{test}: {w:X?}"
-        );
+        // As The Sims on main: a read, a reset with flags 0, a draw, a
+        // read. And a draw between two reads alone, whose extents don't
+        // reach the origin either.
+        let reset = Step::Call(DEV7_SET_CLIP_STATUS, vec![], empty(0));
+        for (name, steps, at) in [
+            ("reset", vec![read(), reset, draw(), read()], 32 + 32 + 6 * 32),
+            ("read", vec![read(), draw(), read()], 32 + 6 * 32),
+        ] {
+            let test = format!("clip_extents_{device}_{name}");
+            let (exe, data) = scene_program(&scene(steps));
+            let mut cpu = machine_with(&test, None, exe);
+            run_until_done(&mut cpu, data);
+            let n = peek(&cpu, data + CALLS);
+            let r = results(&cpu, data, n);
+            assert!(r[1..].iter().all(|&hr| hr == 0), "{test}: results: {r:X?}");
+            // The last read's structure, after the steps' words and the
+            // quad's six vertices of 32 bytes.
+            let at = data + SCENE + at;
+            let w: Vec<u32> = (0..8).map(|i| peek(&cpu, at + 4 * i)).collect();
+            let f = |i: usize| f32::from_bits(w[i]);
+            // D3DCLIPSTATUS_STATUS and D3DCLIPSTATUS_EXTENTS2.
+            assert_eq!(w[0], 3, "{test}: {w:X?}");
+            let extents = [f(2), f(3), f(4), f(5)];
+            assert_eq!(extents, [8.0, 24.0, 16.0, 40.0], "{test}: {w:X?}");
+        }
     }
 }
 
