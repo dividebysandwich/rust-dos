@@ -1,11 +1,11 @@
 //! MSIMG32.DLL: the GDI extensions Windows 98 added, AlphaBlend,
 //! GradientFill and TransparentBlt, on top of GDI32's DCs, bitmaps and
 //! clipping. Windows 95 has no such DLL, so it is there only under
-//! Windows 98 (`present`). The functions do what Windows 98 SE's
-//! MSIMG32 5.00.1693.1 does, which differs from Windows 2000's in the
-//! errors it sets and in how per-pixel alpha adds up (see each one).
-//! Windows 98 also exports vSetDdrawflag and DllInitialize, its entry
-//! point.
+//! Windows 98 (`loader::from_windows_98`). The functions do what Windows
+//! 98 SE's MSIMG32 5.00.1693.1 does, which differs from Windows 2000's
+//! in the errors it sets and in how per-pixel alpha adds up (see each
+//! one). Windows 98 also exports vSetDdrawflag and DllInitialize, its
+//! entry point.
 
 use super::gdi32::dc::{self, Dc};
 use super::gdi32::draw::{self, Canvas, Translate};
@@ -49,11 +49,6 @@ static APIS: &[Api] = &[
     stdcall("GradientFill", 4, 6, gradient_fill),
     stdcall("TransparentBlt", 5, 11, transparent_blt),
 ];
-
-/// Whether the DLL is there: Windows 98 brought it.
-pub fn present(version: super::version::WindowsVersion) -> bool {
-    version.is_98()
-}
 
 /// vSetDdrawflag(): sets a flag of the DLL's own and returns nothing.
 fn v_set_ddrawflag(_: &mut Cpu, _: &[u32]) -> Option<u32> {

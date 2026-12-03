@@ -80,6 +80,7 @@ mod screen;
 pub(crate) mod seh;
 mod shell32;
 pub mod shims;
+mod shlwapi;
 pub mod snapshot;
 pub(crate) mod stub_tables;
 pub(crate) mod stubs;

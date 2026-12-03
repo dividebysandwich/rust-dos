@@ -487,6 +487,8 @@ fn builtin_node(
         "GLIDE3X" => [3, 3, 0, 667],
         // Windows 98 SE's.
         "MSIMG32" => [5, 0, 1693, 1],
+        // Windows 98 SE's, from Internet Explorer 5.
+        "SHLWAPI" => [5, 0, 2614, 3500],
         "MSACM32" | "DCIMAN32" if windows.is_98() => [4, 3, 0, 1998],
         // The 16-bit AVIFILE.DLL and MSVIDEO.DLL (win16/vfw.rs).
         "AVIFILE" | "MSVIDEO" if windows.is_98() => [4, 3, 0, 1998],
@@ -633,7 +635,7 @@ fn file_resource(cpu: &mut Cpu, name: &str) -> Result<Resource, u32> {
             let system = dir.is_empty()
                 || dir.eq_ignore_ascii_case(super::loader::SYSTEM_DIR)
                 || dir.eq_ignore_ascii_case(super::loader::WINDOWS_DIR);
-            // As LoadLibrary finds it (MSIMG32.DLL from Windows 98 on).
+            // As LoadLibrary finds it (MSIMG32 and SHLWAPI from Windows 98 on).
             let file_name = super::loader::module_file_name(file);
             match super::loader::builtin_for(&cpu.bus, &file_name) {
                 Some(i) if system && !file.is_empty() => {
