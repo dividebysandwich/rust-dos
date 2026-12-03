@@ -57,3 +57,45 @@ Results of 42a4fca8 (the fix of #2787) on Windows:
 
 Main at 32519d46 gives the same first two stops. From 48 s on it is at
 the prompt, after the glenzcube part's end went to the shell.
+
+## Probe: the morph fade (`probe-fadeprb/`)
+
+`fadeprb.asm` is a resident probe of ours for the fade after the
+morphing object (#2879). It takes the RTC's periodic interrupt at
+1024 Hz and sorts each sample by the demo's code it stopped in: the
+fade's loop, its retrace wait and palette write, and the frame
+routine's drawing, retrace wait, 64,000-byte copy to video memory and
+clear. It records a line for each pass of the fade: the steps left and
+the counter the fade read. Run a second time, it writes them to
+`FADE.BIN`, which `parse.py FADE.BIN` prints. It finds the demo's code
+by its bytes, and changes none of the demo's files. Build it with
+OpenWatcom: `wasm fadeprb.asm`, then `wlink format dos com file
+fadeprb.obj`.
+
+To run it, put `FADEPRB.COM` beside `ACME-BUG.EXE` on C: and start the
+machine of `dos.conf` with this `[autoexec]`, `--deterministic`, a fixed
+`--cycles` and `--start-time 1994-12-28 12:00:00`. The fade comes at
+about 90 s, and the second `FADEPRB` writes the file once the demo has
+ended, at about 170 s at 52,800 cycles; 300 s is enough:
+
+    CLS
+    C:
+    FADEPRB
+    ACME-BUG
+    FADEPRB
+
+Per pass of the fade, at 52,800 cycles (averages in ms; 86Box's from
+#2879):
+
+| Build | Counter reads | Passes | Fade's length | Frame's drawing | Copy to video memory |
+|---|---|---|---|---|---|
+| 86Box 6.0, 486DX2-66, GD5428 on the VLB | 1 or 2 | 9 | 0.34 s | 27.0 | 9.0 |
+| main at 4fb6dfc2 | 1, and a 0 every 5 passes | 19 | 12.2 s | 10.4 | none counted |
+| b939a63e (#2894) | 1, and 2 twice | 14 | 0.37 s | 10.9 | 7.5 |
+
+On main the copy takes 0.3 ms, the reads that find no tick of the
+counter make the fade wait 3.9 s each, and the fade takes 12.2 s. With
+the copy at the card's bus speed (#2885), each pass takes two refreshes
+and every read finds a tick, as in 86Box. The drawing still takes less
+than half of 86Box's time: rust-dos charges an instruction alike
+whatever it is (#2879).
