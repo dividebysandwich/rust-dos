@@ -1087,7 +1087,8 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     let engine = if pe {
         None
     } else {
-        launcher::engine(cpu, &path, bytes)
+        let tail = loader::dos_command_tail(cpu);
+        launcher::engine(cpu, &path, bytes, &tail)
     };
     let (path, line, win16) = match engine {
         Some((engine, arguments)) => {

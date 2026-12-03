@@ -311,7 +311,7 @@ fn program_of(cpu: &mut Cpu, line: &str) -> Result<Program, String> {
             win16: false,
         });
     }
-    if let Some((engine, arguments)) = launcher::engine(cpu, &path, &file) {
+    if let Some((engine, arguments)) = launcher::engine(cpu, &path, &file, &args) {
         return Ok(Program {
             line: Some(format!("{} {}", engine, arguments)),
             path: engine,
