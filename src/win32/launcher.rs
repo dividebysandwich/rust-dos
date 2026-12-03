@@ -36,7 +36,7 @@
 //! launcher, run as a Win16 task from a copy of the setup in
 //! `C:\WINDOWS\TEMP\X`, gave the engine this, in `_INS0432.INI` in the
 //! temporary folder, which the engine reads and deletes; the engine takes
-//! the same arguments on its command line alike:
+//! the same arguments on its command line too:
 //!
 //! ```text
 //!  1 -fC:\WINDOWS\TEMP\X\SETUP.INS  -z1 -cx -xC:\WINDOWS\TEMP\ -x1C:\WINDOWS\TEMP\X\ -q10009
@@ -247,12 +247,19 @@ pub fn engine(
     );
     let engine = format!("{}\\{}", temp, engine.extract_as.to_ascii_uppercase());
     let later = LaterArguments::of(cpu, bytes, &setup_dir);
-    let mut arguments = engine_arguments(&setup_dir, &temp, later);
-    let own = own_arguments.trim();
-    if !own.is_empty() {
-        arguments = format!("{} {}", own, arguments);
+    let arguments = engine_arguments(&setup_dir, &temp, later);
+    Some((engine, own_first(own_arguments, arguments)))
+}
+
+/// The engine's `arguments` with the launcher's own, `own`, before them,
+/// as the launcher gives them. Blanks alone are no arguments.
+pub fn own_first(own: &str, arguments: String) -> String {
+    let own = own.trim();
+    if own.is_empty() {
+        arguments
+    } else {
+        format!("{} {}", own, arguments)
     }
-    Some((engine, arguments))
 }
 
 #[cfg(test)]
@@ -472,6 +479,19 @@ mod tests {
             arguments,
             "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\"
         );
+        // From DOS, the command tail is in the PSP only after `prepare`,
+        // once the launcher has loaded: the engine gets it as it starts.
+        cpu.bus.win32.enabled = true;
+        cpu.current_psp = 0x1000;
+        cpu.set_command_tail(0x1000, "");
+        assert!(prepare(&mut cpu, path, &launcher()));
+        let program = cpu.bus.win32.pending.take().unwrap();
+        cpu.set_command_tail(0x1000, "1");
+        let line = crate::win32::command_line(&mut cpu, &program);
+        assert_eq!(line, format!("C:\\WINDOWS\\TEMP\\_INS5176._MP 1 {arguments}"));
+        cpu.set_command_tail(0x1000, "");
+        let line = crate::win32::command_line(&mut cpu, &program);
+        assert_eq!(line, format!("C:\\WINDOWS\\TEMP\\_INS5176._MP {arguments}"));
     }
 
     #[test]
