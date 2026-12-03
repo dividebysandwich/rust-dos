@@ -306,7 +306,10 @@ mod tests {
     #[test]
     fn stripping_to_the_root() {
         assert_eq!(strip("C:\\GAMES\\SIMS2\\SETUP.EXE"), (true, "C:\\".into()));
-        assert_eq!(strip("\\\\server\\share\\dir\\f"), (true, "\\\\server\\share".into()));
+        assert_eq!(
+            strip("\\\\server\\share\\dir\\f"),
+            (true, "\\\\server\\share".into())
+        );
         assert_eq!(strip("\\dir\\f"), (true, "\\".into()));
         assert_eq!(strip("C:\\"), (true, "C:\\".into()));
         assert_eq!(strip("GAMES\\X"), (false, "".into()));
