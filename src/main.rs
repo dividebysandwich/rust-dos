@@ -2239,9 +2239,7 @@ fn main() -> Result<ExitCode, String> {
             // picture. No cursor has the colour, so its black pixels
             // differ too.
             if resized || !std::mem::replace(&mut toadforce_blank, true) {
-                for pixel in cached_frame.rgba.as_chunks_mut::<4>().0 {
-                    *pixel = [1, 2, 3, 0];
-                }
+                cached_frame.fill([1, 2, 3, 0]);
                 0..cached_frame.height as usize
             } else {
                 0..0

@@ -602,9 +602,7 @@ impl Core {
             // over it are all that differs from it: those are what is
             // drawn over the GPU's picture. No cursor has the colour.
             if resized || !std::mem::replace(&mut self.toadforce_blank, true) {
-                for pixel in self.picture.rgba.as_chunks_mut::<4>().0 {
-                    *pixel = [1, 2, 3, 0];
-                }
+                self.picture.fill([1, 2, 3, 0]);
             }
         } else {
             if std::mem::take(&mut self.toadforce_blank) {
