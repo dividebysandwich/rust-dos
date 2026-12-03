@@ -379,6 +379,63 @@ pub(super) fn set_thread_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+/// SetThreadExecutionState's flags.
+const ES_SYSTEM_REQUIRED: u32 = 1;
+const ES_DISPLAY_REQUIRED: u32 = 2;
+const ES_CONTINUOUS: u32 = 0x8000_0000;
+
+/// SetThreadExecutionState(flags): the running thread's flags before the
+/// call, which ES_CONTINUOUS keeps. Windows 98 SE keeps them for each
+/// thread, ES_SYSTEM_REQUIRED and ES_DISPLAY_REQUIRED alone, and returns
+/// them with ES_CONTINUOUS, which a new thread's are; without
+/// ES_CONTINUOUS a call changes nothing. No flags are refused, and the
+/// last error stays (fixtures/probe-kernel32-win98). Nothing here sleeps
+/// or turns the screen off, so the flags change nothing else.
+pub(super) fn set_thread_execution_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let flags = args[0];
+    let thread = process(cpu).current_thread_mut()?;
+    let old = ES_CONTINUOUS | *thread.execution_state;
+    if flags & ES_CONTINUOUS != 0 {
+        *thread.execution_state = flags & (ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
+    }
+    Some(old)
+}
+
+/// Where Windows 98 SE's QueueUserAPC reads, at 54h, when the handle
+/// isn't a thread's: from the null pointer it has for the thread.
+const QUEUE_FAULT_ADDRESS: u32 = 0x54;
+
+/// QueueUserAPC(function, thread, argument): `function(argument)` runs on
+/// the thread at its next alertable wait (`thread::queue_apc`), which
+/// returns WAIT_IO_COMPLETION; one that waits alertably now stops waiting
+/// for it. Windows 98 SE returns a pointer of its own, which isn't 0, and
+/// leaves the last error. For a thread that ended it returns 0, and still
+/// leaves the last error. A handle that isn't a thread's (NULL, one that
+/// isn't open, an event's) faults reading at 54h inside KERNEL32
+/// (fixtures/probe-kernel32-win98): the program gets an access violation.
+pub(super) fn queue_user_apc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[function, handle, argument] = args else {
+        unreachable!()
+    };
+    let id = match object::kind_of(cpu, handle) {
+        Some(Kind::Thread {
+            id,
+            exit_code: None,
+        }) => id,
+        Some(Kind::Thread { .. }) => return Some(FALSE),
+        _ => {
+            let params = [0, QUEUE_FAULT_ADDRESS];
+            return seh::raise_from_call(cpu, 3, seh::ACCESS_VIOLATION, 0, &params);
+        }
+    };
+    let Some(at) = thread::find(&cpu.bus.win32, id) else {
+        return Some(FALSE);
+    };
+    thread::queue_apc(&mut cpu.bus.win32, at, function, argument);
+    thread::schedule_waits(&mut cpu.bus);
+    Some(TRUE)
+}
+
 /// GetThreadContext(handle, context): the thread's registers, as it was
 /// when it last stopped, or for the running thread, as it calls. Only the
 /// parts the context's flags name are written: programs built with

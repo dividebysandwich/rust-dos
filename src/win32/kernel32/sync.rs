@@ -6,7 +6,8 @@
 use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error, string_at};
 use crate::cpu::Cpu;
 use crate::win32::object::{self, Kind};
-use crate::win32::thread::{self, WAIT_TIMEOUT, Wait};
+use crate::win32::call::{self, Call};
+use crate::win32::thread::{self, WAIT_IO_COMPLETION, WAIT_TIMEOUT, Wait};
 use crate::win32::{TRAP, process, with_process};
 
 const INFINITE: u32 = 0xFFFF_FFFF;
@@ -257,8 +258,10 @@ pub(super) fn release_semaphore(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Wait for the objects of `handles` (all, or one), for at most `ms`. A
 /// wait that ends at once, and one with no time to wait that times out at
-/// once, as the polls of a loop that waits do, allocate nothing.
-fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32) -> Option<u32> {
+/// once, as the polls of a loop that waits do, allocate nothing. An
+/// alertable one runs the thread's APCs instead, if it has any, even with
+/// an object signaled, as Windows 98 SE does.
+fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32, alertable: bool) -> Option<u32> {
     debug_assert!(handles.len() <= MAXIMUM_WAIT_OBJECTS as usize);
     let mut ids = [0; MAXIMUM_WAIT_OBJECTS as usize];
     for (id, &handle) in ids.iter_mut().zip(handles) {
@@ -271,6 +274,9 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32) -> Option<u32> {
         }
     }
     let objects = &ids[..handles.len()];
+    if alertable && run_apcs(cpu) {
+        return None;
+    }
     // A wait that ends at once took what it waited for: an idle proof
     // follows it as long as every pass leaves the objects as it found
     // them (`idle::changes_object`).
@@ -298,6 +304,7 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32) -> Option<u32> {
         timeout_result: WAIT_TIMEOUT,
         section: 0,
         queue: None,
+        alertable: crate::savestate::Since(alertable),
     };
     thread::block(cpu, wait);
     None
@@ -353,13 +360,20 @@ fn looks_at_host(cpu: &Cpu, objects: &[u32]) -> bool {
     })
 }
 
-/// WaitForSingleObject(handle, ms), and WaitForSingleObjectEx with its
-/// alertable flag, which nothing alerts yet.
-pub(super) fn wait_for_single_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    wait(cpu, &[args[0]], false, args[1])
+/// Whether the call is alertable: the Ex function's flag, `args[at]`, is
+/// set. The function without Ex has one argument fewer.
+fn alertable(args: &[u32], at: usize) -> bool {
+    args.get(at).is_some_and(|&flag| flag != 0)
 }
 
-/// WaitForMultipleObjects(count, handles, all, ms), and the Ex one.
+/// WaitForSingleObject(handle, ms), and WaitForSingleObjectEx with its
+/// alertable flag.
+pub(super) fn wait_for_single_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    wait(cpu, &[args[0]], false, args[1], alertable(args, 2))
+}
+
+/// WaitForMultipleObjects(count, handles, all, ms), and the Ex one with
+/// its alertable flag.
 pub(super) fn wait_for_multiple_objects(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[count, at, all, ms, ..] = args else {
         unreachable!()
@@ -378,15 +392,21 @@ pub(super) fn wait_for_multiple_objects(cpu: &mut Cpu, args: &[u32]) -> Option<u
     }
     // A pass that counts sees whether a count is among the handles.
     crate::idle::reads_also(cpu, at, 4 * count);
-    wait(cpu, handles, all != 0, ms)
+    wait(cpu, handles, all != 0, ms, alertable(args, 4))
 }
 
 /// Sleep(ms), and SleepEx(ms, alertable), which returns 0: other threads
 /// run meanwhile. Sleep(0) gives the rest of the turn to another thread
 /// of the same priority or a higher one that is ready, and with none,
-/// returns at once (`thread::yield_turn`).
+/// returns at once (`thread::yield_turn`). An alertable SleepEx runs the
+/// thread's APCs, if it has any, and returns WAIT_IO_COMPLETION, at once
+/// or when QueueUserAPC queues one while it sleeps.
 pub(super) fn sleep(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let ms = args[0];
+    let alertable = alertable(args, 1);
+    if alertable && run_apcs(cpu) {
+        return None;
+    }
     cpu.set_eax(0);
     if ms == 0 {
         // A call that switched threads returns when the thread runs again.
@@ -398,10 +418,44 @@ pub(super) fn sleep(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu,
         Wait {
             deadline,
+            alertable: crate::savestate::Since(alertable),
             ..Wait::default()
         },
     );
     None
+}
+
+/// An alertable wait of the running thread runs its APCs, the first now,
+/// the others as each returns (`apc_returned`), and then returns
+/// WAIT_IO_COMPLETION. Whether it has any.
+fn run_apcs(cpu: &mut Cpu) -> bool {
+    let resume = call::here(cpu);
+    next_apc(cpu, resume)
+}
+
+/// Call the running thread's next APC, which returns to `apc_returned`.
+/// Whether there was one.
+fn next_apc(cpu: &mut Cpu, resume: (u32, u32)) -> bool {
+    let Some(thread) = process(cpu).current_thread_mut() else {
+        return false;
+    };
+    if thread.apcs.is_empty() {
+        return false;
+    }
+    let (function, argument) = thread.apcs.remove(0);
+    if !call::call(cpu, function, &[argument], call::APC, resume, Vec::new()) {
+        crate::win32::fatal(cpu, "the stack of a thread that runs an APC isn't there", None);
+    }
+    true
+}
+
+/// An APC returned: the next one runs, or with none left, the wait that
+/// ran them returns WAIT_IO_COMPLETION. One queued while they run, as an
+/// APC that queues another does, runs in the same wait.
+pub fn apc_returned(cpu: &mut Cpu, _: u32, call: Call) {
+    if !next_apc(cpu, call.resume) {
+        call::finish(cpu, call.resume, WAIT_IO_COMPLETION);
+    }
 }
 
 // Critical sections, as Windows 98 SE's KERNEL32 has them. The program's

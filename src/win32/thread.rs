@@ -30,6 +30,7 @@ use super::seh;
 use super::{Context, EAX, EBX, ESP, Win32, process};
 use crate::bus::Bus;
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::instructions::fpu::control;
 use crate::instructions::sse::float::MXCSR_DEFAULT;
 
@@ -60,6 +61,13 @@ const OLDER_TLS_ARRAY: u32 = 0x100;
 pub const WAIT_OBJECT_0: u32 = 0;
 pub const WAIT_ABANDONED_0: u32 = 0x80;
 pub const WAIT_TIMEOUT: u32 = 0x102;
+/// What an alertable wait returns once it has run the thread's APCs.
+pub const WAIT_IO_COMPLETION: u32 = 0xC0;
+
+/// The W32 section's version from which threads keep their APCs and
+/// their SetThreadExecutionState flags, and waits whether they are
+/// alertable.
+pub const APCS: u16 = 138;
 
 /// DllMain's reason for a thread that starts.
 const DLL_THREAD_ATTACH: u32 = 2;
@@ -111,6 +119,11 @@ pub struct Wait {
     /// What its message queue must have to end it (MsgWaitForMultipleObjects,
     /// GetMessageA): it then returns the number of objects.
     pub queue: Option<super::user32::message::QueueWait>,
+    /// Whether an APC queued for the thread ends it (SleepEx,
+    /// WaitForSingleObjectEx and WaitForMultipleObjectsEx with their
+    /// alertable flag): the thread then calls the function it waits in
+    /// again, which runs the APCs (`queue_apc`).
+    pub alertable: Since<APCS, bool>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -149,6 +162,12 @@ pub struct Thread {
     /// What the fault its exception came from was, for the message if
     /// nothing handles it.
     pub fault: String,
+    /// The APCs QueueUserAPC queued for it, in their order: each one's
+    /// function and argument. Its next alertable wait runs them.
+    pub apcs: Since<APCS, Vec<(u32, u32)>>,
+    /// The flags SetThreadExecutionState last kept for it with
+    /// ES_CONTINUOUS: ES_SYSTEM_REQUIRED and ES_DISPLAY_REQUIRED.
+    pub execution_state: Since<APCS, u32>,
 }
 
 impl Thread {
@@ -853,6 +872,23 @@ pub(crate) fn schedule_waits(bus: &mut Bus) {
     bus.reschedule_timers();
 }
 
+/// Queue the APC `function(argument)` for the thread `at`. A thread that
+/// waits alertably stops waiting and calls the function it waits in
+/// again, which runs the APC and returns WAIT_IO_COMPLETION: its context
+/// is still just past that function's trap, which it goes back to. It
+/// doesn't wait again, as the APCs it finds are run first.
+pub fn queue_apc(win32: &mut Win32, at: At, function: u32, argument: u32) {
+    let (p, t) = at;
+    let running = current(win32) == Some(at);
+    let thread = &mut win32.processes[p].threads[t];
+    thread.apcs.push((function, argument));
+    if running || !thread.wait.as_ref().is_some_and(|w| *w.alertable) {
+        return;
+    }
+    thread.ctx.eip = thread.ctx.eip.wrapping_sub(super::TRAP_LEN);
+    end_wait(win32, at, 0);
+}
+
 /// End the wait of the thread `at`, which returns `result`.
 pub fn end_wait(win32: &mut Win32, (p, t): At, result: u32) {
     let thread = &mut win32.processes[p].threads[t];
@@ -1044,6 +1080,7 @@ pub fn end(win32: &mut Win32, p: usize, t: usize, code: u32) {
     }
     thread.exit_code = Some(code);
     thread.calls.clear();
+    thread.apcs.clear();
     let (tid, own) = (thread.id, thread.object);
     let wait = thread.wait.take();
     super::user32::message::thread_ended(win32, tid);
@@ -1080,7 +1117,8 @@ crate::state_fields!(Wait {
     deadline,
     timeout_result,
     section,
-    queue
+    queue,
+    alertable
 });
 
 /// Move the TIB fields of a state saved before `TIB_98` to where the TIB
@@ -1138,7 +1176,9 @@ crate::state_fields!(Thread {
     exit_code,
     wait,
     calls,
-    fault
+    fault,
+    apcs,
+    execution_state
 });
 
 #[cfg(test)]

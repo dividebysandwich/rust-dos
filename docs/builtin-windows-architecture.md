@@ -268,6 +268,14 @@ timer ticks after it began, an event of the machine's clock of its own,
 as the BIOS's timer interrupt comes only every 55 ms. There are no host
 threads, so the web build works, and runs stay deterministic.
 
+An APC that `QueueUserAPC` queues waits in its thread's list until the
+thread waits alertably (`SleepEx`, `WaitForSingleObjectEx` or
+`WaitForMultipleObjectsEx` with the flag). That wait calls the APCs as
+calls into the program (above), then returns `WAIT_IO_COMPLETION`. A
+thread that already waits alertably stops waiting, and its context goes
+back to the trap of the function it waits in, which runs again and finds
+the APC.
+
 ## Exceptions
 
 A fault at CPL 3 (#GP, #PF on an uncommitted page, #DE, INT 3) reaches

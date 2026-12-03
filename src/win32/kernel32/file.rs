@@ -651,6 +651,29 @@ pub(super) fn get_file_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
+/// PeekNamedPipe(handle, buffer, size, read, available, left): what a
+/// pipe holds, without taking it. There are no pipes here, so it fails
+/// and writes nothing, with the errors Windows 98 SE gives for handles
+/// that aren't pipes (fixtures/probe-kernel32-win98): ERROR_INVALID_HANDLE
+/// for a file, the console, the pseudo-handles of GetCurrentThread and
+/// GetCurrentProcess and a handle that isn't open; ERROR_ACCESS_DENIED for
+/// the other kernel objects, as for an event, a mutex, a semaphore and a
+/// file mapping (the probe didn't try a thread's or a process's own
+/// handle). Windows 98 SE gives it too for an anonymous pipe's write end.
+pub(super) fn peek_named_pipe(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[0];
+    let pseudo = handle == object::CURRENT_PROCESS || handle == object::CURRENT_THREAD;
+    let error = match object::kind_of(cpu, handle) {
+        _ if pseudo => ERROR_INVALID_HANDLE,
+        None | Some(Kind::Dos { .. } | Kind::File { .. } | Kind::Vxd { .. }) => {
+            ERROR_INVALID_HANDLE
+        }
+        Some(_) => ERROR_ACCESS_DENIED,
+    };
+    set_error(cpu, error);
+    Some(FALSE)
+}
+
 /// Nothing is kept from the disk: there is nothing to write.
 pub(super) fn flush_file_buffers(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(match open_or_fail(cpu, args[0]) {
