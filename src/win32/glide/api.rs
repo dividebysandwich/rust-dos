@@ -2150,12 +2150,24 @@ pub fn buffer_num_pending(cpu: &Cpu) -> u32 {
     (sst_status(cpu) >> 28) & 7
 }
 
-/// The card's status register (grSstStatus).
+/// The card's status register (grSstStatus). A Voodoo Graphics or
+/// Voodoo2 gives it as it is, with the memory FIFO's free entries in bits
+/// 12-27. A Banshee's or Voodoo3's register has no such field, and 3dfx's
+/// Glide 2 for them (`gsst.c` of the h3 tree) sets those bits, clears
+/// bits 28-31 and puts the pending swaps in bits 28-30, so games that
+/// wait on the FIFO, as Hardcore 4x4 does before each frame, go on.
 pub fn sst_status(cpu: &Cpu) -> u32 {
     if cpu.bus.voodoo.is_none() {
         return 0;
     }
-    hw::read(cpu, STATUS)
+    let status = hw::read(cpu, STATUS);
+    if !hw::banshee(cpu) {
+        return status;
+    }
+    // The card's own bits 28-30 already count the swaps waiting for
+    // their retrace, which is what grBufferNumPending gives: they stay,
+    // and bit 31 (its PCI interrupt) goes.
+    (status | (0xFFFF << 12)) & 0x7FFF_FFFF
 }
 
 /// Whether the card is busy (grSstIsBusy).
