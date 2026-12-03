@@ -41,7 +41,7 @@ What each image keeps:
   error-detection code, and rust-dos reads a sector whose code doesn't
   match as an error, as the drive did. redumper keeps the sectors it
   couldn't read that way.
-- Other dumpers write 2352 zeros where the drive failed to read a
+- Some other dumpers write 2352 zeros where the drive failed to read a
   sector. A sector of a data track has its sync pattern on the disc, so
   rust-dos reads such a sector as the drive's read error too, in the
   track proper (from its INDEX 01). The image works if the dumper
@@ -57,11 +57,11 @@ What each image keeps:
 
 ## DOS games
 
-On the built-in DOS, games read their CDs through MSCDEX. A sector whose
-error-detection code doesn't match reads as a CRC error there, and a file
-read over it as a data error, as on a real drive. MSCDEX's reads aren't
-timed, so a DOS protection that times the drive doesn't see a real
-drive's times.
+On the built-in DOS, games read their CDs through MSCDEX. A sector the
+image keeps as unreadable (one of the two kinds above) reads as a CRC
+error there, and a file read over it as a data error, as on a real
+drive. MSCDEX's reads aren't timed, so a DOS protection that times the
+drive doesn't see a real drive's times.
 
 Floppy protections need an 86Box `.86f` image, which keeps sectors with
 bad CRCs and missing sectors. The built-in DOS has no floppy controller,
