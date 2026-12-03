@@ -204,6 +204,10 @@ Animator player `AAPLAY.DLL` does, finds it. Loading one by its name,
 by its path in the system folder or as a copy of the file under another
 name gives the built-in module.
 
+`C:\WINDOWS\FONTS` is there too, empty until a setup copies its fonts
+into it, as Age of Empires II's does. The folder is made on the drive
+when the first file or folder is made in it.
+
 ### DOS programs started from Windows
 
 A Windows program can start a DOS program, as setups do to run a DOS
