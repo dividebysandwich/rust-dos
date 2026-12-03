@@ -818,6 +818,41 @@ impl DiskController {
         self.open_standard_devices();
     }
 
+    /// Read `len` bytes of the open file `sft` from `offset` into the
+    /// host's file cache, on a thread of its own (read_ahead.rs), for a
+    /// view of a file mapping (`MapViewOfFile`). The guest reads such a
+    /// view a page at a time, as it first touches each page, and each read
+    /// stops the emulation until the host's disk gives the page: on a hard
+    /// disk a seek for each, which Age of Empires II's resource files turn
+    /// into stalls of 40 to 100 ms (#2871). Read ahead in order, the pages
+    /// are in the cache by the time the guest asks.
+    ///
+    /// Nothing the guest sees changes: the pages still come through
+    /// `read_file`, with the drive charged as before, and the thread only
+    /// reads. Each megabyte of a host file is read ahead once per run, by
+    /// the first view that has it, so later views read what the earlier
+    /// ones left out. A file in an overlay is read from the host file its
+    /// reads go to (`hostfs::host_file`). A file on a disk image, a CD
+    /// image, in memory, in an archive or behind a frontend's file system
+    /// is left alone.
+    pub fn warm_host_file(&mut self, sft: u16, offset: u64, len: u64) {
+        /// The most that one view reads ahead.
+        const MOST: u64 = 256 << 20;
+        let Some(open) = self.open_files.get(&sft) else {
+            return;
+        };
+        let (OpenData::Host(..), FileId::Host(path)) = (&open.data, &open.id) else {
+            return;
+        };
+        let parts = self.read_ahead.take(path, offset, len.min(MOST));
+        if parts.is_empty() {
+            return;
+        }
+        if let Some(host) = hostfs::host_file(path) {
+            read_ahead::read(host, parts);
+        }
+    }
+
     // INT 21h, AH=3Fh: Read from File
     pub fn read_file(&mut self, handle: u16, count: usize) -> Result<Vec<u8>, u16> {
         self.settle(handle);

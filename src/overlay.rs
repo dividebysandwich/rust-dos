@@ -37,6 +37,12 @@ pub trait Lower {
     fn folder_time(&self, _path: &str) -> Option<SystemTime> {
         None
     }
+    /// The file in a host folder that reading the file `path` reads
+    /// (`hostfs::host_file`); None where there is none, as the default
+    /// says.
+    fn host_file(&self, _path: &str) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// `path` (`A/B`) under the host folder `root`.
@@ -77,6 +83,10 @@ impl Lower for Folder {
 
     fn folder_time(&self, path: &str) -> Option<SystemTime> {
         hostfs::folder_time(join(&self.0, path))
+    }
+
+    fn host_file(&self, path: &str) -> Option<PathBuf> {
+        Some(join(&self.0, path))
     }
 }
 
@@ -452,6 +462,17 @@ impl Backend for Overlay {
         above.max(below)
     }
 
+    /// The upper folder's copy if there is one, else the file below, as
+    /// `open` reads them.
+    fn host_file(&self, path: &Path) -> Option<PathBuf> {
+        let path = hostfs::layer_path(path);
+        if let Some(upper) = self.upper_path(&path).filter(|p| hostfs::is_file(p)) {
+            return Some(upper);
+        }
+        self.lower_meta(&path).filter(|meta| !meta.is_dir)?;
+        self.lower.host_file(&path)
+    }
+
     fn create_dir(&self, path: &Path) -> io::Result<()> {
         let path = hostfs::layer_path(path);
         if self.meta(&path).is_ok() {
@@ -561,6 +582,23 @@ mod tests {
         assert_eq!(names(root.join("SAVES")), ["SLOT1.SAV", "SLOT2.SAV"]);
         assert_eq!(names(root.clone()), ["GAME.EXE", "SAVES"]);
         assert_eq!(hostfs::metadata(root.join("GAME.EXE")).unwrap().len, 4);
+    }
+
+    /// Another thread reads a file the way the layer's reads go: from
+    /// above once it is there, from below before, and not once deleted.
+    #[test]
+    fn host_file_is_the_file_reads_go_to() {
+        let dir = scratch("host-file");
+        let layer = layer(&dir);
+        let root = layer.root().to_path_buf();
+        let host = |name: &str| hostfs::host_file(&root.join(name));
+        assert_eq!(host("SAVES/SLOT1.SAV"), Some(dir.join("lower/SAVES/SLOT1.SAV")));
+        hostfs::write(root.join("SAVES/SLOT1.SAV"), b"ONE").unwrap();
+        assert_eq!(host("SAVES/SLOT1.SAV"), Some(dir.join("upper/SAVES/SLOT1.SAV")));
+        hostfs::remove_file(root.join("GAME.EXE")).unwrap();
+        assert_eq!(host("GAME.EXE"), None);
+        assert_eq!(host("SAVES"), None);
+        assert_eq!(hostfs::host_file(&dir.join("lower/GAME.EXE")), Some(dir.join("lower/GAME.EXE")));
     }
 
     #[test]
