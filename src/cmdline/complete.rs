@@ -1,9 +1,10 @@
 //! Tab and Shift+Tab at the prompt, as in DOSBox: the name being typed
 //! completed to each name that fits in turn. The command a line begins
-//! with completes to the built-in commands, the programs on the PATH and
-//! the files and directories; the words after it to the files and
-//! directories (only the directories after CD, MD and RD), the variables
-//! after SET, and a variable after a '%'.
+//! with completes to the programs here first, then the built-in
+//! commands, the programs on the PATH and the other files and
+//! directories; the words after it to the files and directories (only
+//! the directories after CD, MD and RD), the variables after SET, and a
+//! variable after a '%'.
 
 use crate::cpu::Cpu;
 use crate::dosstr;
@@ -66,14 +67,20 @@ pub fn candidates(cpu: &Cpu, typed: &[u8]) -> (usize, Vec<String>) {
     let is = |names: &[&str]| command.is_some_and(|c| names.iter().any(|n| c.eq_ignore_ascii_case(n.as_bytes())));
     let names = match command {
         // The command itself, unless it has a path.
-        // The built-ins, the programs here and on the PATH, then the
-        // directories and other files here.
+        // As in DOSBox, the programs here first, so Tab on an empty line
+        // gives a game's own program; then the built-ins, the programs on
+        // the PATH, and the directories and other files here.
         None if start == word => {
-            let mut names: Vec<String> = crate::command::names().filter(|n| starts_with(n, &name)).map(str::to_string).collect();
-            let (programs, others): (Vec<String>, Vec<String>) = files(cpu, &name, false).into_iter().partition(|n| is_program(n));
+            let (mut names, others): (Vec<String>, Vec<String>) = files(cpu, &name, false)
+                .into_iter()
+                .partition(|n| is_program(n));
             // A program here again on the PATH (C:\ is on it) only once.
-            let stems: Vec<String> = programs.iter().map(|p| stem(p).to_ascii_uppercase()).collect();
-            names.extend(programs);
+            let stems: Vec<String> = names.iter().map(|p| stem(p).to_ascii_uppercase()).collect();
+            names.extend(
+                crate::command::names()
+                    .filter(|n| starts_with(n, &name))
+                    .map(str::to_string),
+            );
             names.extend(path_programs(cpu, &name).into_iter().filter(|p| !stems.contains(&p.to_ascii_uppercase())));
             names.extend(others);
             dedup(names)
