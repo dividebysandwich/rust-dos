@@ -212,6 +212,11 @@ pub fn from_fvf(fvf: u32) -> Option<Vec<u32>> {
         // weights is the indices.
         let indices = fvf & (0x1000 | 0x8000);
         let floats = if indices != 0 { weights - 1 } else { weights };
+        // FLOAT1 to FLOAT4: XYZB5 without a LASTBETA has five weights,
+        // which no declaration type holds.
+        if floats > 4 {
+            return None;
+        }
         if floats > 0 {
             push(floats - 1, BLENDWEIGHT, 0);
         }
@@ -433,6 +438,17 @@ mod tests {
         // Transformed vertices, as the 2D parts of a game draw them.
         let tl = 0x4 | 0x40 | 1 << 8;
         assert_eq!(to_fvf(&from_fvf(tl).unwrap()), Some(tl));
+    }
+
+    #[test]
+    fn blend_weights_are_float1_to_float4() {
+        let kinds = |fvf: u32| -> Option<Vec<u32>> {
+            Some(elements(&from_fvf(fvf)?).map(|e| e.kind).collect())
+        };
+        // XYZB5 with LASTBETA_UBYTE4: four weights and the indices.
+        assert_eq!(kinds(0xE | 0x1000), Some(vec![FLOAT3, FLOAT4, UBYTE4]));
+        // XYZB5 without a LASTBETA: five weights, which no type holds.
+        assert_eq!(kinds(0xE), None);
     }
 
     #[test]
