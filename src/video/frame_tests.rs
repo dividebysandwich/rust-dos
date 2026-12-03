@@ -186,6 +186,26 @@ fn a_vesa_page_flip_converts_only_the_rows_that_differ() {
 }
 
 #[test]
+fn a_vesa_row_cache_reads_a_verites_swizzled_bytes() {
+    let (mut cpu, mut frame, page) = vbe_two_pages(0x114);
+    let pitch = cpu.bus.vbe.pitch as usize;
+    // The bytes come in the RISC's order now: each row reads otherwise.
+    cpu.bus.vbe.scan_xor = 3;
+    cpu.bus.vga.mark_dirty_full();
+    render_screen_rows(&mut frame, &cpu.bus);
+    cpu.bus.vga.clear_dirty();
+    assert_eq!(frame, drawn_whole(&mut cpu, &frame));
+
+    // A flip to a page that differs in row 300: that row alone.
+    cpu.bus.vbe.vram[page + 300 * pitch + 40] ^= 0xFF;
+    cpu.bus.vbe.latched_start = page as u32;
+    cpu.bus.vga.mark_dirty_full();
+    assert_eq!(render_screen_rows(&mut frame, &cpu.bus), 300..301);
+    cpu.bus.vga.clear_dirty();
+    assert_eq!(frame, drawn_whole(&mut cpu, &frame));
+}
+
+#[test]
 fn a_vesa_palette_change_draws_every_row_again() {
     let (mut cpu, mut frame, _) = vbe_two_pages(0x103);
     let before = frame.clone();
