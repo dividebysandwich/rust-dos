@@ -657,20 +657,20 @@ pub struct Cpu {
     /// runs it on the dynamic recompiler and `cycles=auto` at max speed
     /// until it ends.
     pub pm_latched: bool,
-    /// The running program ran 16-bit code with an operand-size or
-    /// address-size prefix (66h, 67h) since it started: it was written
-    /// for a 386 or better, as a protected-mode one was, and `cycles=auto`
-    /// gives it the least speed of those (`AutoSpeed::set_code386`).
-    /// Noted where an instruction is decoded (`exec::decode_cached`, and
-    /// the recompiler's `translate` and `jit_revalidate`), so the
+    /// How many instructions of 16-bit code with an operand-size or
+    /// address-size prefix (66h, 67h) the running program has run since
+    /// it started, counted where they are decoded (`exec::decode_cached`,
+    /// and the recompiler's `translate` and `jit_revalidate`), so the
     /// instructions that run from the caches pay nothing for it, and only
-    /// outside the ROMs (`program_386_code`). A program EXEC starts
-    /// begins without it, and its parent's comes back when it ends
+    /// outside the ROMs (`program_386_code`). A program with many was
+    /// written for a 386 or better, as a protected-mode one was, and
+    /// `cycles=auto` gives it the least speed of those
+    /// (`AutoSpeed::set_code386`). A program EXEC starts begins at 0, and
+    /// its parent's count comes back when it ends
     /// (`ProcessContext::code386`): the parent's code, decoded before,
     /// may not be decoded again. Not in save states: the caches are
-    /// emptied after a load, and the next decode of such an instruction
-    /// sets it again.
-    pub code386: bool,
+    /// emptied after a load, and the decodes after it count again.
+    pub code386: u32,
     /// The protected-mode system halted much of the time since the program
     /// switched (an idle loop, as Windows 9x's): `cycles=auto` then takes a
     /// program that keeps it from halting for one at work. Goes with
@@ -797,10 +797,10 @@ pub struct ProcessContext {
     pub dta: (u16, u16),
     /// The parent's name (`Cpu::program`).
     pub program: String,
-    /// Whether the parent ran 32-bit code (`Cpu::code386`). Not in save
+    /// The parent's count of 32-bit code (`Cpu::code386`). Not in save
     /// states, as that isn't either: after a load the parent's code is
     /// decoded again when it runs.
-    pub code386: bool,
+    pub code386: u32,
 }
 
 use std::path::PathBuf;
@@ -920,7 +920,7 @@ impl Cpu {
             hle_retry: false,
             core: CoreMode::initial(),
             pm_latched: false,
-            code386: false,
+            code386: 0,
             os_idles: false,
             string_bulk: true,
             // (`RUST_DOS_FPU=fast` from the environment, as `RUST_DOS_CORE`:
@@ -1869,7 +1869,7 @@ impl Cpu {
         // No program runs: `core=auto` is back on the interpreter, and the
         // dynamic recompiler's code for the last program goes.
         self.pm_latched = false;
-        self.code386 = false;
+        self.code386 = 0;
         self.os_idles = false;
         self.dynrec.flush();
         self.program.clear();

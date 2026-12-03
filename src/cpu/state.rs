@@ -52,7 +52,7 @@ impl Default for ProcessContext {
             heap_pointer: 0,
             dta: (0, 0),
             program: String::new(),
-            code386: false,
+            code386: 0,
         }
     }
 }

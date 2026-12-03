@@ -1216,16 +1216,16 @@ jit_fn! {
     /// The generations of the block's chunks changed: if its bytes are
     /// still as translated (something else in the chunks was written),
     /// note the new generations and return 0 to run it, else 1. A block
-    /// of 386 code (`BlockData::sized386`) notes it again for the program
-    /// that runs it: one that EXEC started again over the same bytes
-    /// begins without the note (`Cpu::code386`).
+    /// of 386 code (`BlockData::sized386`) counts it again for the
+    /// program that runs it: one that EXEC started again over the same
+    /// bytes begins at 0 (`Cpu::code386`).
     fn jit_revalidate(cpu: *mut Cpu, ctx: *mut JitCtx, data: *mut BlockData) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
         ctx.calls.revalidate += 1;
         if data.unchanged_from(cpu.bus.ram(), 0) {
             data.note_gens(&cpu.bus.page_gen);
-            cpu.code386 |= data.sized386;
+            cpu.code386 = cpu.code386.saturating_add(data.sized386);
             0
         } else {
             1

@@ -34,16 +34,16 @@ fn sixteen_bit_code_with_32_bit_operands_is_noted_as_386_code() {
         cpu.core = core;
         // B8 34 12 -> MOV AX, 1234h; 2E 8B 07 -> MOV AX, CS:[BX]
         run_cpu_code(&mut cpu, &[0xB8, 0x34, 0x12, 0x2E, 0x8B, 0x07]);
-        assert!(!cpu.code386, "{:?}: 16-bit operands only", core);
+        assert_eq!(cpu.code386, 0, "{:?}: 16-bit operands only", core);
         // 2E 66 8B 07 -> MOV EAX, CS:[BX]
         run_cpu_code(&mut cpu, &[0x2E, 0x66, 0x8B, 0x07]);
-        assert!(cpu.code386, "{:?}: a 32-bit operand", core);
+        assert!(cpu.code386 >= 1, "{:?}: a 32-bit operand", core);
     }
     // An address-size prefix alone counts too.
     let mut cpu = cpu();
     // 67 8B 03 -> MOV AX, [EBX]
     run_cpu_code(&mut cpu, &[0x67, 0x8B, 0x03]);
-    assert!(cpu.code386);
+    assert_eq!(cpu.code386, 1);
 }
 
 #[test]

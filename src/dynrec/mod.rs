@@ -680,16 +680,20 @@ mod engine {
             let mut data =
                 BlockData::build(at, ram, page_gen, max, pokes, backend::TAIL, next, side)?;
             // 16-bit code with 32-bit operands or addresses was written
-            // for a 386 (`Cpu::code386`), as the interpreter notes where it
-            // decodes. The block keeps the note for when it is found
+            // for a 386 (`Cpu::code386`), as the interpreter counts where
+            // it decodes. The block keeps its count for when it is found
             // unchanged after its bytes were written (`jit_revalidate`): a
             // program EXEC starts again at the same address runs it again
             // without a translation.
-            data.sized386 = !at.code32
-                && (0..data.count()).any(|ix| {
-                    crate::cpu::program_386_code(data.phys_of(ix), &data.bytes[data.offset(ix)..])
-                });
-            cpu.code386 |= data.sized386;
+            if !at.code32 {
+                data.sized386 = (0..data.count())
+                    .filter(|&ix| {
+                        let bytes = &data.bytes[data.offset(ix)..];
+                        crate::cpu::program_386_code(data.phys_of(ix), bytes)
+                    })
+                    .count() as u32;
+            }
+            cpu.code386 = cpu.code386.saturating_add(data.sized386);
             cpu.bus.mark_code(data.phys as usize, (data.phys + data.len) as usize);
             if data.next_len != 0 {
                 cpu.bus.mark_code(data.next as usize, (data.next + data.next_len) as usize);

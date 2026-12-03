@@ -1324,8 +1324,8 @@ fn dispatch(cpu: &mut Cpu, ah: u8) {
                     }
 
                     // The child starts, without what decodes of the
-                    // parent's code noted (`Cpu::code386`).
-                    cpu.code386 = false;
+                    // parent's code counted (`Cpu::code386`).
+                    cpu.code386 = 0;
 
                     // Set up the child's register state per DOS convention.
                     // DS/ES already point to the PSP from load_executable.

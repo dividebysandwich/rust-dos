@@ -1260,21 +1260,21 @@ fn note_instruction(cpu: &Cpu, eip: u32, code32: bool) {
 }
 
 /// Decode the instruction at `phys_ip` into the decoded-instruction
-/// cache, on a miss, and note in `code386` 16-bit code that uses 32-bit
-/// operands or addresses (`Cpu::code386`).
+/// cache, on a miss, and count in `code386` 16-bit code that uses
+/// 32-bit operands or addresses (`Cpu::code386`).
 #[cold]
 #[inline(never)]
 fn decode_cached<'a>(
     fetch: &'a mut Fetch,
     code_blocks: &mut [u8],
-    code386: &mut bool,
+    code386: &mut u32,
     phys_ip: usize,
     eip: u32,
     code32: bool,
     page_gen: u32,
 ) -> crate::instr_cache::Decoded<'a> {
-    if !code32 && !*code386 {
-        *code386 = crate::cpu::program_386_code(phys_ip, &fetch.ram[phys_ip..phys_ip + 15]);
+    if !code32 && crate::cpu::program_386_code(phys_ip, &fetch.ram[phys_ip..phys_ip + 15]) {
+        *code386 = code386.saturating_add(1);
     }
     let (decoder16, decoder32) = (&mut fetch.decoder16, &mut fetch.decoder32);
     fetch.cache.decode(phys_ip, eip, code32, page_gen, fetch.ram, |slot| {

@@ -166,10 +166,11 @@ pub struct BlockData {
     /// behind while it runs: the translated code brings it up to date
     /// only before handlers and where the block ends.
     pub lag: Box<[u8]>,
-    /// The block is 16-bit code of a program's with 32-bit operands or
-    /// addresses (`cpu::program_386_code`): its translation notes that in
+    /// How many of the block's instructions are 16-bit code of a
+    /// program's with 32-bit operands or addresses
+    /// (`cpu::program_386_code`): its translation counts them in
     /// `Cpu::code386`, and so does `jit_revalidate`.
-    pub sized386: bool,
+    pub sized386: u32,
 }
 
 impl BlockData {
@@ -326,7 +327,7 @@ impl BlockData {
             .into(),
             watched: watched.into_boxed_slice(),
             live_imms: Box::new([]),
-            sized386: false,
+            sized386: 0,
         };
         data.note_gens(page_gen);
         Some(data)
