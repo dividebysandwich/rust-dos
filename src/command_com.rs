@@ -179,6 +179,11 @@ pub fn service(cpu: &mut Cpu) {
                 return;
             }
             let shell = SecondaryShell { at, ..SecondaryShell::new(psp, &crate::dosstr::from_bytes(&tail)) };
+            // MS-DOS's secondary COMMAND.COM puts its transient part where
+            // the first one's is, at the end of conventional memory, and
+            // the first reloads its own when the program that ran this
+            // one ends (`CrLf::reloaded`).
+            *cpu.batch.crlf.reloaded = true;
             // The program keeps the memory it needs; the rest is for the
             // programs it runs.
             let _ = crate::mcb::resize(&mut cpu.bus, psp, PARAGRAPHS);

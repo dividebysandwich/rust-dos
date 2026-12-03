@@ -1760,6 +1760,9 @@ impl Cpu {
 
     pub fn load_shell(&mut self) {
         let aborted = self.note_abort();
+        // The shell's program has ended: COMMAND.COM reloads its
+        // transient part if the program wrote over it.
+        crate::shell::transient_ended(self);
         // A shell reload always starts outside any DOS process. Normally
         // termination restored this to the shell's PSP; frontends that
         // explicitly close a running process have no parent context to do so.

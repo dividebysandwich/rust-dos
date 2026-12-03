@@ -303,8 +303,9 @@ pub fn prompt(cpu: &mut Cpu) {
 pub fn prompt_break(cpu: &mut Cpu) {
     let ran = std::mem::take(&mut cpu.batch.crlf.command_ran);
     // The shell reads a line: the empty batch line before doesn't count
-    // for the echo of the next.
+    // for the echo of the next, and its transient part is in place.
     cpu.batch.crlf.null_line = false;
+    *cpu.batch.crlf.reloaded = false;
     if ran && cpu.batch.echo && !cpu.batch.is_active() {
         teletype(cpu, b"\r\n");
     }
@@ -312,7 +313,7 @@ pub fn prompt_break(cpu: &mut Cpu) {
 
 /// Show a batch line as COMMAND.COM does before it runs it: the CR LFs
 /// before it (`BatchLine::breaks`), and with ECHO on the prompt and the
-/// line, and CR LF.
+/// line, and CR LF (two with `BatchLine::break_after`).
 pub fn echo_batch_line(cpu: &mut Cpu, line: &crate::batch::BatchLine) {
     for _ in 0..line.breaks {
         video::print_string(cpu, "\r\n");
@@ -320,6 +321,61 @@ pub fn echo_batch_line(cpu: &mut Cpu, line: &crate::batch::BatchLine) {
     if line.echo {
         show_prompt(cpu);
         video::print_string(cpu, &format!("{}\r\n", line.text));
+    }
+    if line.break_after {
+        video::print_string(cpu, "\r\n");
+    }
+}
+
+/// The paragraphs of MS-DOS 6.22's COMMAND.COM's transient part, which it
+/// keeps at the end of conventional memory's free block while a program
+/// runs: 94C6h to 9FC0h on a 639 KB machine, as a probe that read that
+/// memory on MS-DOS 6.22 found.
+pub const TRANSIENT_PARAGRAPHS: u16 = 0x0AFA;
+
+/// What the shell writes where COMMAND.COM's transient part would be,
+/// over and over.
+const TRANSIENT_FILL: &[u8; 16] = b"rust-dos COMMAND";
+
+/// Before the shell starts a program: put a stand-in for COMMAND.COM's
+/// transient part at the end of the free block the program gets, where
+/// MS-DOS keeps it (`CrLf::transient`). When the program has ended,
+/// `transient_ended` sees whether the program wrote over it, as
+/// COMMAND.COM's checksum of the part does. Nothing goes there when that
+/// memory isn't free.
+pub fn plant_transient(cpu: &mut Cpu) {
+    *cpu.batch.crlf.transient = None;
+    let end = crate::mcb::low_end(&cpu.bus);
+    let Some(start) = end.checked_sub(TRANSIENT_PARAGRAPHS) else {
+        return;
+    };
+    let free = crate::mcb::walk(&mut cpu.bus).into_iter().any(|(seg, mcb)| {
+        mcb.is_free() && seg < start && seg as u32 + 1 + mcb.size as u32 >= end as u32
+    });
+    if !free {
+        return;
+    }
+    let len = TRANSIENT_PARAGRAPHS as usize * 16;
+    let bytes: Vec<u8> = TRANSIENT_FILL.iter().copied().cycle().take(len).collect();
+    cpu.bus.load_bytes(start as usize * 16, &bytes);
+    *cpu.batch.crlf.transient = Some(start);
+    cpu.bus.log_string(&format!("[MAIN] COMMAND.COM's transient part stands in at {:04X}", start));
+}
+
+/// The program the shell started has ended: COMMAND.COM reloads its
+/// transient part if the program wrote over it (`plant_transient`).
+pub fn transient_ended(cpu: &mut Cpu) {
+    let Some(start) = cpu.batch.crlf.transient.take() else {
+        return;
+    };
+    let at = start as usize * 16;
+    let len = TRANSIENT_PARAGRAPHS as usize * 16;
+    let kept = cpu.bus.ram().get(at..at + len).is_some_and(|bytes| {
+        bytes.chunks(16).all(|chunk| chunk == TRANSIENT_FILL)
+    });
+    if !kept {
+        *cpu.batch.crlf.reloaded = true;
+        cpu.bus.log_string("[MAIN] The program wrote over COMMAND.COM's transient part: reloaded");
     }
 }
 
