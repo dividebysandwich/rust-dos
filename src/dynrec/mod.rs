@@ -678,6 +678,13 @@ mod engine {
             let ram = cpu.bus.ram();
             let page_gen = &cpu.bus.page_gen;
             let data = BlockData::build(at, ram, page_gen, max, pokes, backend::TAIL, next, side)?;
+            // 16-bit code with 32-bit operands or addresses was written
+            // for a 386 (`Cpu::code386`), as the interpreter notes where it
+            // decodes.
+            if !at.code32 && !cpu.code386 {
+                cpu.code386 = (0..data.count())
+                    .any(|ix| crate::cpu::sized_for_386(&data.bytes[data.offset(ix)..]));
+            }
             cpu.bus.mark_code(data.phys as usize, (data.phys + data.len) as usize);
             if data.next_len != 0 {
                 cpu.bus.mark_code(data.next as usize, (data.next + data.next_len) as usize);
