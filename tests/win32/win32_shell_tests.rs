@@ -802,9 +802,9 @@ fn findexecutable_follows_the_registry_association() {
 }
 
 /// The program that FindExecutableA finds for `file`, a file of that name
-/// in C:, under each core: what `T.EXE` prints, after it checks that the
-/// call returned more than 32.
-fn found_program(test: &str, file: &str) -> Vec<(String, u8)> {
+/// in C:, under each core: the core, what `T.EXE` prints, and its exit
+/// code, 1 when the call returned 33.
+fn found_program(test: &str, file: &str) -> Vec<(CoreMode, String, u8)> {
     let mut data = vec![0u8; 0x200];
     put(&mut data, 0x00, format!("C:\\{file}\0").as_bytes());
     // 0x100: the program FindExecutableA finds; 0x1F0: bytes written.
@@ -836,7 +836,7 @@ fn found_program(test: &str, file: &str) -> Vec<(String, u8)> {
             let files = [("T.EXE", code.clone()), (file, b"x".to_vec())];
             let mut cpu = machine(test, core, &files);
             run_to_exit(&mut cpu);
-            (printed(&cpu), cpu.errorlevel)
+            (core, printed(&cpu), cpu.errorlevel)
         })
         .collect()
 }
@@ -845,9 +845,9 @@ fn found_program(test: &str, file: &str) -> Vec<(String, u8)> {
 /// has it, so a setup that ShellExecutes its readme starts Notepad.
 #[test]
 fn a_text_file_opens_in_notepad() {
-    for (shown, errorlevel) in found_program("txtfile", "README.TXT") {
-        assert_eq!(errorlevel, 1, "{shown}");
-        assert_eq!(shown, "C:\\WINDOWS\\NOTEPAD.EXE");
+    for (core, shown, errorlevel) in found_program("txtfile", "README.TXT") {
+        assert_eq!(errorlevel, 1, "{core:?}: {shown}");
+        assert_eq!(shown, "C:\\WINDOWS\\NOTEPAD.EXE", "{core:?}");
     }
 }
 
@@ -857,9 +857,9 @@ fn a_text_file_opens_in_notepad() {
 /// Technical Help, a `.hlp` file on the disc (#2822).
 #[test]
 fn a_help_file_opens_in_winhelp() {
-    for (shown, errorlevel) in found_program("hlpfile", "HELP.HLP") {
-        assert_eq!(errorlevel, 1, "{shown}");
-        assert_eq!(shown, "C:\\WINDOWS\\winhlp32.exe");
+    for (core, shown, errorlevel) in found_program("hlpfile", "HELP.HLP") {
+        assert_eq!(errorlevel, 1, "{core:?}: {shown}");
+        assert_eq!(shown, "C:\\WINDOWS\\winhlp32.exe", "{core:?}");
     }
 }
 
