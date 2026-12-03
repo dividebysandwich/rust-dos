@@ -582,29 +582,163 @@ fn draw_gray(cpu: &mut Cpu, hdc: u32, (x, y): (i32, i32), text: &[u8], prefix: b
 const GRAY_STRING: u32 = 0;
 const DRAW_STATE: u32 = 1;
 
+// The variables of a GrayStringA task with an output function.
+const GS_PROC: usize = 1;
+const GS_MEM: usize = 2;
+const GS_DATA: usize = 3;
+const GS_COUNT: usize = 4;
+const GS_HDC: usize = 5;
+const GS_BRUSH: usize = 6;
+const GS_X: usize = 7;
+const GS_Y: usize = 8;
+const GS_CX: usize = 9;
+const GS_CY: usize = 10;
+const GS_BITMAP: usize = 11;
+const GS_OLD_BITMAP: usize = 12;
+const GS_OLD_FONT: usize = 13;
+
+// The variables of a DrawStateA task for DST_COMPLEX.
+const DS_X: usize = 7;
+const DS_Y: usize = 8;
+
+const WHITENESS: u32 = 0x00FF_0062;
+/// D | P: a pattern's white pixels made white.
+const DPO: u32 = 0x00FA_0089;
+/// ((D ^ P) & S) ^ D: the pattern where the source is set, the
+/// destination elsewhere.
+const DSPDXAX: u32 = 0x00E2_0746;
+
 /// GrayStringA(hdc, brush, proc, data, count, x, y, cx, cy).
+///
+/// With an output function, as Windows and Wine's TEXT_GrayString do: the
+/// function draws on a memory DC with a monochrome bitmap of `cx` by
+/// `cy`, black on white in the DC's font, from (0, 0); every other pixel
+/// of what it drew is taken out, and the rest is painted at (`x`, `y`)
+/// on the DC with `brush`, or the DC's brush for 0. Age of Empires II's
+/// setup draws its disabled buttons' labels this way (#2839).
 pub fn gray_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [hdc, _brush, proc, data, count, x, y, _cx, _cy] = args.try_into().unwrap();
-    if proc != 0 {
-        // The callback draws, on the DC itself.
-        return task::start(cpu, TASK_TEXT, vec![GRAY_STRING, proc, hdc, data, count], 0);
+    let [hdc, brush, proc, data, count, x, y, cx, cy] = args.try_into().unwrap();
+    if proc == 0 {
+        let Some(text) = text_arg(cpu, data, if count == 0 { -1 } else { count as i32 })? else {
+            return Some(FALSE);
+        };
+        draw_gray(cpu, hdc, (x as i32, y as i32), &text, false);
+        return Some(TRUE);
     }
-    let Some(text) = text_arg(cpu, data, if count == 0 { -1 } else { count as i32 })? else {
+    if gdi32::gdi(cpu).dc(hdc).is_none() {
+        return Some(FALSE);
+    }
+    let (mut cx, mut cy) = (cx as i32, cy as i32);
+    if cx <= 0 || cy <= 0 {
+        // The size of the text `data` holds, as Wine measures it.
+        let len = if count == 0 { -1 } else { count as i32 };
+        let size = text_arg(cpu, data, len)?.and_then(|t| font::text_extent(cpu, hdc, &t));
+        let Some((w, h)) = size else {
+            return Some(FALSE);
+        };
+        if cx <= 0 {
+            cx = w;
+        }
+        if cy <= 0 {
+            cy = h;
+        }
+    }
+    if cx <= 0 || cy <= 0 {
+        return Some(FALSE);
+    }
+    let Some(mem) = gdi32::dc::create_compatible_dc(cpu, &[hdc]).filter(|&m| m != 0) else {
         return Some(FALSE);
     };
-    draw_gray(cpu, hdc, (x as i32, y as i32), &text, false);
-    Some(TRUE)
+    let bitmap = gdi32::bitmap::new_ddb_with(cpu, cx, cy, 1, &[]);
+    let old_bitmap = gdi32::dc::select_object(cpu, &[mem, bitmap]).unwrap_or(0);
+    gdi32::draw::pat_blt(cpu, &[mem, 0, 0, cx as u32, cy as u32, WHITENESS]);
+    gdi32::dc::set_text_color(cpu, &[mem, 0x00_0000]);
+    gdi32::dc::set_bk_color(cpu, &[mem, 0xFF_FFFF]);
+    let font = gdi32::get_current_object(cpu, &[hdc, gdi32::OBJ_FONT]).unwrap_or(0);
+    let old_font = gdi32::dc::select_object(cpu, &[mem, font]).unwrap_or(0);
+    let mut vars = vec![0; GS_OLD_FONT + 1];
+    vars[0] = GRAY_STRING;
+    vars[GS_PROC] = proc;
+    vars[GS_MEM] = mem;
+    vars[GS_DATA] = data;
+    vars[GS_COUNT] = count;
+    vars[GS_HDC] = hdc;
+    vars[GS_BRUSH] = brush;
+    vars[GS_X] = x;
+    vars[GS_Y] = y;
+    vars[GS_CX] = cx as u32;
+    vars[GS_CY] = cy as u32;
+    vars[GS_BITMAP] = bitmap;
+    vars[GS_OLD_BITMAP] = old_bitmap;
+    vars[GS_OLD_FONT] = old_font;
+    task::start(cpu, TASK_TEXT, vars, 0)
+}
+
+/// The output function of GrayStringA has drawn on the memory DC: gray
+/// what it drew, paint it on the DC and let the memory DC go. What the
+/// function returned.
+fn gray_string_done(cpu: &mut Cpu, t: &Task, value: u32) -> u32 {
+    let [mem, hdc, brush] = [t.var(GS_MEM), t.var(GS_HDC), t.var(GS_BRUSH)];
+    let [x, y, cx, cy] = [t.var(GS_X), t.var(GS_Y), t.var(GS_CX), t.var(GS_CY)];
+    gdi32::dc::select_object(cpu, &[mem, t.var(GS_OLD_FONT)]);
+    // Every other pixel white, in a checkerboard: the 50% gray.
+    let checker = halftone_brush(cpu);
+    let old = gdi32::dc::select_object(cpu, &[mem, checker]).unwrap_or(0);
+    gdi32::draw::pat_blt(cpu, &[mem, 0, 0, cx, cy, DPO]);
+    gdi32::dc::select_object(cpu, &[mem, old]);
+    gdi32::delete_object_now(cpu, checker);
+    // The black pixels, the text, become the source's set bits.
+    let old_brush = (brush != 0).then(|| gdi32::dc::select_object(cpu, &[hdc, brush]));
+    let fg = gdi32::dc::set_text_color(cpu, &[hdc, 0xFF_FFFF]).unwrap_or(0);
+    let bg = gdi32::dc::set_bk_color(cpu, &[hdc, 0x00_0000]).unwrap_or(0);
+    gdi32::draw::bit_blt(cpu, &[hdc, x, y, cx, cy, mem, 0, 0, DSPDXAX]);
+    gdi32::dc::set_text_color(cpu, &[hdc, fg]);
+    gdi32::dc::set_bk_color(cpu, &[hdc, bg]);
+    if let Some(Some(old)) = old_brush {
+        gdi32::dc::select_object(cpu, &[hdc, old]);
+    }
+    gdi32::dc::select_object(cpu, &[mem, t.var(GS_OLD_BITMAP)]);
+    gdi32::delete_object_now(cpu, t.var(GS_BITMAP));
+    gdi32::dc::delete_dc(cpu, &[mem]);
+    (value != 0) as u32
+}
+
+/// A pattern brush of an 8 by 8 monochrome checkerboard, rows of 55h
+/// and AAh: Windows' halftone brush for graying.
+fn halftone_brush(cpu: &mut Cpu) -> u32 {
+    // Each row of a monochrome bitmap takes a word.
+    let rows: Vec<u8> = (0..8).flat_map(|y| [[0x55, 0], [0xAA, 0]][y % 2]).collect();
+    let bitmap = gdi32::bitmap::new_ddb_with(cpu, 8, 8, 1, &rows);
+    let brush = gdi32::create_pattern_brush(cpu, &[bitmap]).unwrap_or(0);
+    gdi32::delete_object_now(cpu, bitmap);
+    brush
 }
 
 /// The text tasks' steps: a callback that draws.
-pub fn step(_cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match (t.var(0), t.step) {
-        (GRAY_STRING, 0) => Next::call(t.var(1), &[t.var(2), t.var(3), t.var(4)], 1),
-        (DRAW_STATE, 0) => Next::call(
-            t.var(1),
-            &[t.var(2), t.var(3), t.var(4), t.var(5), t.var(6)],
+        (GRAY_STRING, 0) => Next::call(
+            t.var(GS_PROC),
+            &[t.var(GS_MEM), t.var(GS_DATA), t.var(GS_COUNT)],
             1,
         ),
+        (GRAY_STRING, _) => Next::Done(gray_string_done(cpu, t, value)),
+        (DRAW_STATE, 0) => {
+            // The function draws from (0, 0): the DC's origin moves to
+            // (x, y) while it runs, as Wine's UITOOLS_DrawStateJam does.
+            let (x, y) = (t.var(DS_X), t.var(DS_Y));
+            gdi32::dc::offset_viewport_org_ex(cpu, &[t.var(2), x, y, 0]);
+            Next::call(
+                t.var(1),
+                &[t.var(2), t.var(3), t.var(4), t.var(5), t.var(6)],
+                1,
+            )
+        }
+        (DRAW_STATE, _) => {
+            let (x, y) = (t.var(DS_X) as i32, t.var(DS_Y) as i32);
+            gdi32::dc::offset_viewport_org_ex(cpu, &[t.var(2), (-x) as u32, (-y) as u32, 0]);
+            Next::Done((value != 0) as u32)
+        }
         _ => Next::Done((value != 0) as u32),
     }
 }
@@ -652,7 +786,7 @@ pub fn draw_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         DST_COMPLEX if proc != 0 => task::start(
             cpu,
             TASK_TEXT,
-            vec![DRAW_STATE, proc, hdc, lp, wp, cx, cy],
+            vec![DRAW_STATE, proc, hdc, lp, wp, cx, cy, x as u32, y as u32],
             0,
         ),
         _ => Some(FALSE),
