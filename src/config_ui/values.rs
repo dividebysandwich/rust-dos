@@ -338,6 +338,10 @@ impl Item {
                 each(s, sizes, |s, megabytes| s.toadforce_memory = megabytes)
             }
             ToadForceGamma => each(s, gammas(), |s, gamma| s.toadforce_gamma = gamma),
+            ToadForceIdentity => {
+                use crate::win32::identity::ToadForceIdentity;
+                each(s, ToadForceIdentity::ALL, |s, identity| s.toadforce_identity = identity)
+            }
             PowerVrFilter => {
                 use crate::powervr::tsp::Filter;
                 each(s, [Filter::Auto, Filter::Point, Filter::Bilinear], |s, filter| s.powervr_filter = filter)

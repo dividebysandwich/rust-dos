@@ -586,7 +586,13 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
         return;
     }
 
-    if redirect.output.is_some() {
+    // A built-in's output redirected to CON is still the console, as
+    // COMMAND.COM finds with IOCTL: CLS clears it, and DIR /P waits at each
+    // screenful.
+    let to_console = redirect.output.as_ref().is_some_and(|(path, _)| {
+        crate::disk::char_device(path) == Some(crate::disk::CharDevice::Con)
+    });
+    if redirect.output.is_some() && !to_console {
         cpu.stdout_capture = Some(Vec::new());
     }
     // What a built-in reads (the command line of an IF or FOR passes it
@@ -885,7 +891,12 @@ fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Op
         dispatch.exec = Some((path, args.to_string()));
         return Some(Started::Program);
     }
-    load_program(cpu, &path, args, high).then_some(Started::Program)
+    crate::shell::plant_transient(cpu);
+    let started = load_program(cpu, &path, args, high);
+    if !started {
+        *cpu.batch.crlf.transient = None;
+    }
+    started.then_some(Started::Program)
 }
 
 /// Where the program or batch file `command` is, as COMMAND.COM looks for

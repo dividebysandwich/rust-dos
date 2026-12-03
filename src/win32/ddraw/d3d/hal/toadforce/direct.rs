@@ -299,7 +299,7 @@ pub fn draw(
         && setup.shade != SHADE_FLAT
         // The pipeline wraps texture coordinates before it clips.
         && setup.wrap == [0; 8]
-        && d.clip_status[0] & 3 == 0;
+        && !d.keeps_clip_status();
     let count = from.count as usize;
     let triangles = triangles(kind, from.indices.map_or(count, |(_, n)| n as usize));
     if !whole || triangles == 0 || from.count > level1::DRAW_VERTICES {

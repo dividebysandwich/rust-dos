@@ -164,6 +164,8 @@ pub(super) enum Item {
     ToadForceMemory,
     /// The gamma a ToadForce's picture is shown with.
     ToadForceGamma,
+    /// The identity the built-in Windows reports for a ToadForce.
+    ToadForceIdentity,
     Memsize,
     /// Expanded memory and upper memory blocks.
     Ems,
@@ -401,6 +403,7 @@ impl Item {
             VeriteIrq => "  Vérité IRQ",
             ToadForceMemory => "  ToadForce memory",
             ToadForceGamma => "  ToadForce gamma",
+            ToadForceIdentity => "  ToadForce identity",
             Ems => "Expanded memory (EMS)",
             Umb => "Upper memory (UMB)",
             DosHigh => "DOS high",
@@ -642,7 +645,9 @@ impl Item {
             Item::VoodooTextureSampling => s.voodoo_board().is_some(),
             Item::PowerVrFilter => s.powervr.is_some(),
             Item::VeriteRisc | Item::VeriteIrq => s.machine.is_verite(),
-            Item::ToadForceMemory | Item::ToadForceGamma => s.machine.is_toadforce(),
+            Item::ToadForceMemory | Item::ToadForceGamma | Item::ToadForceIdentity => {
+                s.machine.is_toadforce()
+            }
             Item::VeriteMhz | Item::VeriteRom => {
                 s.machine.is_verite() && s.verite.risc == crate::verite::Risc::Lle
             }
@@ -892,6 +897,7 @@ impl Item {
             },
             VeriteIrq => s.verite.irq.to_string(),
             ToadForceMemory => format!("{} MB", s.toadforce_memory),
+            ToadForceIdentity => s.toadforce_identity.describe().to_string(),
             ToadForceGamma => match s.toadforce_gamma {
                 None => "Off".to_string(),
                 Some(g) => format!("{}", g),

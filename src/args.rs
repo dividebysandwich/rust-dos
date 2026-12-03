@@ -25,6 +25,12 @@ pub(crate) struct Args {
     #[arg(long, value_name = "FPS", value_parser = parse_fps_cap)]
     pub(crate) fps_cap: Option<FpsCap>,
 
+    /// The card a ToadForce tells Windows programs it is: toadforce (its
+    /// own identity) or geforce4_mx [default: the config file's
+    /// toadforce_identity]
+    #[arg(long, value_name = "NAME", value_parser = parse_toadforce_identity)]
+    pub(crate) toadforce_identity: Option<rust_dos::win32::identity::ToadForceIdentity>,
+
     /// Keep the window hidden, for runs driven through the debug server:
     /// the 3dfx card is still drawn with OpenGL (renderer=opengl), on the
     /// host's GPU, where SDL_VIDEO_DRIVER=dummy has no OpenGL. A host
@@ -74,8 +80,9 @@ pub(crate) struct Args {
     #[arg(long)]
     pub(crate) vr_probe: bool,
 
-    /// Root directory for Drive C: [default: the config file's C:, or "."]
-    #[arg(short, long)]
+    /// The folder or disk image that is drive C:; one that isn't there is
+    /// an error [default: the config file's C:, or "."]
+    #[arg(short, long, value_hint = clap::ValueHint::AnyPath)]
     pub(crate) dir: Option<String>,
 
     /// Configuration file to use instead of ./rust-dos.conf, the one next
@@ -385,6 +392,15 @@ fn parse_fps_cap(value: &str) -> Result<FpsCap, String> {
     rust_dos::frame_cap::parse(value)
         .map(FpsCap)
         .ok_or_else(|| "auto, off, or 10 to 240".to_string())
+}
+
+/// `--toadforce-identity`'s value.
+fn parse_toadforce_identity(
+    value: &str,
+) -> Result<rust_dos::win32::identity::ToadForceIdentity, String> {
+    use rust_dos::win32::identity::ToadForceIdentity;
+    ToadForceIdentity::parse(value)
+        .ok_or_else(|| ToadForceIdentity::ALL.map(|i| i.name()).join(" or "))
 }
 
 /// `--vr-graphics`'s value.

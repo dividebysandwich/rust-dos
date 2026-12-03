@@ -989,7 +989,7 @@ here in an [`-overlay`](#mounting-drives) folder for the game:
 # stays as it is: what is written to it goes into the folder overlays/oni
 # (made if it isn't there), as overlays/oni/win98.img.rdelta.
 C=~/images/win98.img -overlay overlays/oni -boot
-D=~/games/oni/disc.cue cdrom
+D=~/game-files/oni/disc.cue cdrom
 
 [autoexec]
 # Runs in the built-in DOS before the image boots.
@@ -1302,15 +1302,28 @@ III unless `cpu` says otherwise (see `cpu` in
 | `toadforce_memory` | 32, 64 (default), 128 | The megabytes of video memory the card has |
 | `toadforce_renderer` | `auto` (default), `opengl`, `software` | What draws the card's 3D: your graphics card through OpenGL, or Rust-DOS on the processor |
 | `toadforce_gamma` | `off` (default), 0.1 to 2 | A gamma the card's 16- and 32-bit pictures are shown with, after the game's own |
+| `toadforce_identity` | `geforce4_mx` (default), `toadforce` | The card Windows programs are told they have (below) |
 
 > [!WARNING]
 > `toadforce_renderer=software` is much slower than OpenGL in almost
 > every game. Keep `auto` or `opengl` unless a game's picture is wrong
 > with OpenGL ([choosing a renderer](#choosing-a-renderer)).
 
-A change of `toadforce_memory` takes effect at the DOS prompt, and one
-of `toadforce_renderer` or `toadforce_gamma` at once. The card's
-registers and commands are specified in
+Some games choose their renderer by the maker of the card, and give a
+card they don't know a slow software renderer or none. So by default
+the ToadForce tells Windows programs that it is an NVIDIA GeForce4 MX
+440 on NVIDIA's last driver for Windows 98 (ForceWare 81.98), a card of
+2002 with what the ToadForce has: transform and lighting in hardware,
+no shaders, and 64 MB. Programs read it from DirectDraw, Direct3D,
+OpenGL's vendor and renderer names, EnumDisplayDevices and the
+registry. Everything else stays the ToadForce's: its features, its
+OpenGL extensions, its memory, and the IDs a Windows booted from a disk
+image sees. `toadforce_identity=toadforce` gives the card's own name
+and IDs instead.
+
+A change of `toadforce_memory` or `toadforce_identity` takes effect at
+the DOS prompt, and one of `toadforce_renderer` or `toadforce_gamma` at
+once. The card's registers and commands are specified in
 [docs/toadforce-spec.md](docs/toadforce-spec.md).
 
 If Rust-DOS crashes while it sets up the OpenGL renderer, which happens
@@ -1939,9 +1952,10 @@ order.
   It takes effect at the DOS prompt. `powervr_filter` is how it filters
   textures: `auto` (the default, as the game sets the card), `point` or
   `bilinear`; it changes at once.
-* `toadforce_memory`, `toadforce_renderer` and `toadforce_gamma` set up the
-  [ToadForce](#toadforce), and `verite_risc`, `verite_mhz`, `verite_rom` and
-  `verite_irq` the [Rendition Vérité](#rendition-vérité).
+* `toadforce_memory`, `toadforce_renderer`, `toadforce_gamma` and
+  `toadforce_identity` set up the [ToadForce](#toadforce), and
+  `verite_risc`, `verite_mhz`, `verite_rom` and `verite_irq` the
+  [Rendition Vérité](#rendition-vérité).
 
 #### The built-in Windows
 
@@ -2995,8 +3009,27 @@ image](#booting-a-disk-image)).
 * PATH is a directory, or a disk or CD image (see [Mounting drives](#mounting-drives)).
 * Relative paths are relative to the configuration file, and `~` is your
   home directory. Quote paths that contain spaces.
-* `-d/--dir` overrides C:. Without either, C: is the current working
-  directory.
+* `-d/--dir` overrides C:, with a folder or a disk image. Without
+  either, C: is the current working directory. A C: from either that is
+  neither a folder nor a file stops Rust-DOS before its window opens,
+  and nothing is created. The error shows the path as Rust-DOS got it,
+  between quotes, and which of its folders are there; started from
+  Explorer or a shortcut, with no console, Rust-DOS shows it in a
+  message box. The box above the first DOS prompt names the folder or
+  image that C: is.
+* On Windows a path may end in a backslash before its closing quote, as
+  in `-d "D:\games\doom\" --no-config`: where Windows' rules would read
+  `\"` as a quote inside the path and swallow the options after it,
+  Rust-DOS reads the command line again. A path can't hold a quote, so
+  in the value of an option that takes a host path (`-d`, `--config`,
+  `--log` and the others, and the paths that `run`, `report`, `commit`,
+  `unpack` and `lock` take), backslashes are plain characters and `\"`
+  ends the path. Every other argument keeps Windows' rules, so in
+  `-d "C:\dir\" run PROG "say \"hi\""` the program gets `say "hi"`,
+  unless they would end it in the same way, with a quote right after a
+  character and before a blank or the end, as `run DIR "C:\"` would:
+  that argument is read as a path too, and DIR gets `C:\`. A command
+  line with no path of that kind is read by Windows' rules alone.
 
 ### `[autoexec]`
 
@@ -3013,11 +3046,16 @@ devices and the resident programs start over, and the screen is cleared.
 ## Game profiles
 
 A game can have settings of its own, and the commands that start it, in a
-profile: a file in the `games` folder beside the configuration file (or,
-in the browser, in the page's storage). It is a configuration file with a
-`[game]` section for the game's name, the settings that differ from
-`rust-dos.conf`'s, the drives it needs, and `[autoexec]` with the commands
-that start it:
+profile: a file in the `games` folder beside the configuration file in
+use (or, in the browser, in the page's storage), such as
+`~/.config/rust-dos/games/keen4.conf` on Linux. It is a configuration
+file with a `[game]` section for the game's name, the settings that
+differ from `rust-dos.conf`'s, the drives it needs, and `[autoexec]`
+with the commands that start it. The game's own files, its folder and
+its disc images, stay where you keep them, and the profile's
+`[drives]` names them by path. `rust-dos --game keen4` starts this one
+([where the files go](TUTORIALS.md#where-the-files-go) shows a whole
+layout):
 
 ```ini
 [game]
@@ -3027,7 +3065,7 @@ name=Commander Keen 4
 cycles=10000
 
 [drives]
-C=~/games/commander-keen-4/game
+C=~/game-files/commander-keen-4/installed
 
 [autoexec]
 C:
@@ -3157,8 +3195,8 @@ cpu=pentium_ii
 win32_version=98se
 
 [drives]
-C=~/games/enemy-infestation/game
-D=~/games/enemy-infestation/disc.iso cdrom
+C=~/game-files/enemy-infestation/installed
+D=~/game-files/enemy-infestation/disc.iso cdrom
 
 [autoexec]
 SET TEMP=C:\WINDOWS\TEMP
@@ -3217,8 +3255,8 @@ cpu=pentium_ii
 win32_version=98se
 
 [drives]
-C=~/games/enemy-infestation/game
-D=~/games/enemy-infestation/disc.iso cdrom
+C=~/game-files/enemy-infestation/installed
+D=~/game-files/enemy-infestation/disc.iso cdrom
 
 [autoexec]
 SET TEMP=C:\WINDOWS\TEMP
@@ -3365,9 +3403,9 @@ registry keys or its own files, and often by the disc's label too.
 - Keep the CD on the letter it had when the setup ran. With keys from
   another machine, change the letter in the `.reg` file to the
   profile's.
-- A CD image carries the disc's label. A folder copied from the CD needs the
-  label given with `-label` (`D=~/games/enemy-infestation/disc cdrom -label
-  EI`).
+- A CD image carries the disc's label. A folder copied from the CD needs
+  the label given with `-label`
+  (`D=~/game-files/enemy-infestation/disc cdrom -label EI`).
 
 #### When a game doesn't run
 
@@ -3665,7 +3703,7 @@ the prompt:
 MOUNT                                     list drives
 MOUNT A ~/dos/floppy                      mount a host directory
 MOUNT D ~/dos/cd -t cdrom -label GAMECD   same, with -t for the type
-MOUNT D ~/games/my-game/disc.cue          mount a CD image
+MOUNT D ~/game-files/my-game/disc.cue     mount a CD image
 MOUNT D C:\GAME\CD\GAME.CUE               the same, by its DOS path
 MOUNT A disk1.img disk2.img               floppy images; Ctrl+F4 changes disks
 MOUNT A disk*.img                         the same, with a wildcard
@@ -3798,6 +3836,13 @@ EDC fails and they read as errors. Opening an image of a CopyLok disc
 says so in the log, from the mark the protection leaves in the primary
 volume descriptor, and warns when the image keeps only 2048 bytes of
 each sector (an ISO), which can't pass the check.
+
+A stored sector of a data track that is all zeros, its sync included,
+reads as the same error as a sector whose EDC doesn't match, from the
+track's INDEX 01 on. Every data sector on a disc starts with the sync,
+and dumpers that don't keep a sector they couldn't read as redumper does
+write zeros in its place. The pregap before INDEX 01, and the sectors of
+a gap that the image doesn't store, still read as zeros.
 
 The IDE drive also reads each sector's subchannel: READ CD returns it after
 the sector (raw P-W, formatted Q, or R-W), and READ SUB-CHANNEL reports the
@@ -4050,15 +4095,16 @@ The hard disks are ATA disks on the IDE channels of the booted machine as
 well, the same images INT 13h reads and writes: the first (80h) the
 primary channel's master (ports 1F0h-1F7h and 3F6h, IRQ 14), the second
 its slave. A system's own IDE driver (Windows 9x's 32-bit disk access,
-Linux, a DOS ATA driver) finds them there, by LBA or by cylinder, head and
-sector with no more than 16 heads (1024/64/63 for INT 13h is 4096/16/63),
-and the CMOS lists them as the user-defined type 47. A CD image or folder mounted
-as a CD-ROM drive (`MOUNT D ~/games/my-game/disc.cue`) is an ATAPI CD-ROM drive on the
-secondary channel's master (ports 170h-177h and 376h, IRQ 15), and without
-one there is an empty drive (see below). Windows 95
-finds the channels through the Plug and Play BIOS with its own driver,
-reads the disc and plays its CD audio; Ctrl+F4 or another `MOUNT` changes
-the disc, and Windows notices. With more than one CD-ROM drive, the first
+Linux, a DOS ATA driver) finds them there, by LBA or by cylinder, head
+and sector with no more than 16 heads (1024/64/63 for INT 13h is
+4096/16/63), and the CMOS lists them as the user-defined type 47. A CD
+image or folder mounted as a CD-ROM drive
+(`MOUNT D ~/game-files/my-game/disc.cue`) is an ATAPI CD-ROM drive on
+the secondary channel's master (ports 170h-177h and 376h, IRQ 15), and
+without one there is an empty drive (see below). Windows 95 finds the
+channels through the Plug and Play BIOS with its own driver, reads the
+disc and plays its CD audio; Ctrl+F4 or another `MOUNT` changes the
+disc, and Windows notices. With more than one CD-ROM drive, the first
 drive letter with a disc is the one.
 
 MOUNT's (and IMGMOUNT's) `-ide 1m`, `1s`, `2m` or `2s` puts the disk or CD-ROM
@@ -4962,7 +5008,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 
 | Option | What it does |
 |---|---|
-| `-d, --dir DIR` | Make the host directory `DIR` drive C: (default: the configuration's C:, or the current directory) |
+| `-d, --dir DIR` | Make the host directory or disk image `DIR` drive C: (default: the configuration's C:, or the current directory); one that isn't there is an error. It reads no game profile: start a profile, with its CD images and commands, with `--game` |
 | `-c, --config FILE` | Use this configuration file (see [Configuration file](#configuration-file)) |
 | `--no-config` | Read and create no configuration file |
 | `--log FILE` | Write the [log](REFERENCE.md#log-file) to `FILE` instead of `rust-dos.log` in the configuration directory; stop if it cannot be created |
@@ -4970,6 +5016,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `-s, --scale N` | The window scale factor, 1 to 16 |
 | `--vrr` | Show frames at the machine's refresh rate, for a VRR display (`vrr`) |
 | `--fps-cap FPS` | The most frames a second a program may show, `auto`, `off` or 10 to 240 (`fps_cap`, see [Frame rate cap](#frame-rate-cap)) |
+| `--toadforce-identity NAME` | The card a ToadForce tells Windows programs it is, `geforce4_mx` (default) or `toadforce` (`toadforce_identity`, see [ToadForce](#toadforce)) |
 | `--hidden` | Keep the window hidden; the picture is still drawn with OpenGL, `voodoo_renderer=opengl` included, for runs driven through the debug server (on a host without OpenGL 3, SDL's renderer and the software rasterizer draw it, as with a visible window) |
 | `--audio-output OUTPUT` | What plays the sound: `auto`, `sdl` or `null` (`audio_output` in [`[mixer]`](#mixer)) |
 | `--mute` | Start with the sound off, as Ctrl+F8 does: the sound device plays silence, and the debug server's stream and recordings keep the sound |
@@ -4981,7 +5028,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `--vr-probe` | Write what the OpenXR runtime and OpenGL offer a headset to `vr-probe.log` and quit (with `--vr`, start after) |
 | `--cycles N\|max\|auto` | The CPU speed (`cycles`) |
 | `--core auto\|dynamic\|normal` | What runs the instructions (`core`) |
-| `--game NAME` | Launch a [game profile](#game-profiles) at startup, by its file name or its name |
+| `--game NAME` | Launch a [game profile](#game-profiles) at startup, by its file name without `.conf` or its name; profiles are in the `games` folder beside the configuration file in use ([where the files go](TUTORIALS.md#where-the-files-go)) |
 | `--import PATH` | Import a game set up for DOSBox as a game profile, and launch it |
 | `--debug-server [ADDR]` | Start the [debug server](REFERENCE.md#debug--remote-control-server) (default `127.0.0.1:8086`; port 0 takes a free port, printed on stdout) |
 | `--exit-with-parent [PID]` | Quit when the process that started rust-dos ends, or the process `PID`, as `POST /api/control/quit` does, with exit code 4. A process that has ended already ends rust-dos at once (see [docs/llm-debugging.md](docs/llm-debugging.md#the-journal-what-happened-in-order)) |
@@ -5097,7 +5144,7 @@ path is left out unless `--group` names a group that places it.
 
 ```sh
 rust-dos unpack --list /cdrom/SETUP/DATA1.HDR
-rust-dos unpack --to ~/games/oni/game --group "Files (Data)" /cdrom/DATA1.HDR
+rust-dos unpack --to ~/game-files/oni/installed --group "Files (Data)" /cdrom/DATA1.HDR
 rust-dos unpack --old-compression --to out /cdrom/DATA1.CAB
 ```
 

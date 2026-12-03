@@ -3734,6 +3734,8 @@ DLL ADVPACK.DLL
 IsNTAdmin
 NeedReboot
 NeedRebootInit
+LaunchINFSection
+LaunchINFSectionEx
 
 DLL WINSPOOL.DRV
 EnumPortsA
@@ -5474,6 +5476,18 @@ OleRevertServerDoc
 OleSavedServerDoc
 OleRevokeObject
 OleQueryServerVersion
+
+DLL NETAPI32.DLL
+Netbios
+
+DLL SHLWAPI.DLL
+PathFindExtensionA
+PathFindFileNameA
+PathIsRootA
+PathIsUNCA
+PathRemoveFileSpecA
+PathStripToRootA
+SHDeleteKeyA
 
 MODULE KERNEL
 CallReturn16

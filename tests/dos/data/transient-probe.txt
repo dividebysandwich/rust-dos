@@ -1,0 +1,96 @@
+Transient probes on MS-DOS 6.22 (issue 2819)
+
+Machine: 86Box 6.0, ax6bc board, Pentium II 350, 64 MB, Voodoo 3 3000
+PCI (its VGA BIOS), booted from MS-DOS 6.22's boot floppy with an empty
+CONFIG.SYS. AUTOEXEC.BAT holds A: alone. On A:, BIGMEM.EXE, SUBCMD.EXE,
+NOP.EXE and TOPDUMP.EXE (transient-*.c) and these batch files, each
+line ending with CR LF unless said:
+
+  N.BAT  nop
+  M.BAT  bigmem
+  E.BAT  subcmd
+  C.BAT  command /c rem
+  F.BAT  subcmd / nop
+  G.BAT  bigmem / rem
+  H.BAT  bigmem / (an empty line)
+  I.BAT  bigmem / :end
+  J.BAT  @echo off / bigmem
+  K.BAT  bigmem (no CR LF after it)
+  L.BAT  call m
+  O.BAT  bigmem / nop
+
+Each was typed at the prompt after CLS. The screens, with _ for the
+cursor and the empty lines kept:
+
+N, and O, F, G and I in the same way after their last program line:
+  A:\>n
+
+  A:\>nop
+
+  A:\>
+  A:\>
+
+M, and E and C in the same way:
+  A:\>m
+
+  A:\>bigmem
+
+  A:\>
+
+  A:\>
+
+H:
+  A:\>h
+
+  A:\>bigmem
+
+  A:\>
+  A:\>
+  A:\>_
+
+J:
+  A:\>j
+  A:\>
+
+K:
+  A:\>k
+
+  A:\>bigmem
+
+  A:\>
+
+L:
+  A:\>l
+
+  A:\>call m
+
+  A:\>bigmem
+
+  A:\>
+
+  A:\>
+
+  A:\>_
+
+SUBCMD typed at the prompt:
+  A:\>subcmd
+
+  A:\>_
+
+E, then NOP typed at the prompt:
+  A:\>e
+
+  A:\>subcmd
+
+  A:\>
+
+  A:\>nop
+
+  A:\>
+
+TOPDUMP typed at the prompt: the largest free block is 231Bh to 9FC0h.
+Compared with A:\COMMAND.COM (54,645 bytes), the dump holds the file's
+bytes from offset 25E0h at 94C60h, nearly all of them equal up to the
+file's end, which would be at 9FBF5h, and the bytes before 94C50h are
+not from that part of the file. So the transient part is the 0AFAh
+paragraphs from 94C6h to 9FC0h, at the end of the free block.

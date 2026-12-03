@@ -1191,6 +1191,7 @@ fn disks_mounted_by_number_are_the_bioses_alone() {
     fs::write(base.join("booter1.img"), vec![0u8; 368_640]).unwrap();
     fs::write(base.join("booter2.img"), vec![0u8; 368_640]).unwrap();
     fs::create_dir_all(base.join("dir")).unwrap();
+    fs::create_dir_all(base.join("c")).unwrap();
     let mut disk = DiskController::new(base.join("c"));
     let image = |name: &str| base.join(name);
     let list = MountOptions { more_images: vec![image("booter2.img")], ..MountOptions::default() };
@@ -2557,6 +2558,54 @@ fn system_files_show_in_two_directories() {
     assert!(!base.join("WINDOWS").exists());
 }
 
+/// A directory shown with no files, as C:\WINDOWS\FONTS is: it is there,
+/// listed in its parent and empty, until a setup copies a font into it,
+/// which makes it on the drive (#2835). Taken away, it goes.
+#[test]
+fn a_system_directory_shows_with_no_files() {
+    let base = scratch("system-dir-empty");
+    let mut disk = DiskController::new(base.clone());
+    let exe = vec![("NOTEPAD.EXE".to_string(), Bytes::from(&b"MZnotepad"[..]))];
+    disk.set_system_files("C:\\WINDOWS", exe);
+    disk.show_system_dir("C:\\WINDOWS\\FONTS", true);
+    let names = |disk: &DiskController, spec: &str| -> Vec<String> {
+        disk.list_directory(spec, 0x10)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.filename)
+            .collect()
+    };
+    assert!(disk.is_directory("C:\\WINDOWS\\FONTS"));
+    assert_eq!(disk.get_file_attribute("C:\\WINDOWS\\FONTS"), Ok(0x10));
+    assert_eq!(
+        names(&disk, "C:\\WINDOWS\\*.*"),
+        ["..", ".", "NOTEPAD.EXE", "FONTS"]
+    );
+    assert_eq!(names(&disk, "C:\\WINDOWS\\FONTS\\*.*"), ["..", "."]);
+    assert!(!base.join("WINDOWS").exists());
+    let h = disk
+        .create_file("C:\\WINDOWS\\FONTS\\ARIALN.TTF", PSP)
+        .unwrap();
+    assert_eq!(disk.write_file(h, b"ttf"), Ok(3));
+    disk.close_file(h);
+    assert_eq!(
+        fs::read(base.join("WINDOWS").join("FONTS").join("ARIALN.TTF")).unwrap(),
+        b"ttf"
+    );
+    // Taken away, one the drive hasn't goes; one it has stays.
+    disk.show_system_dir("C:\\WINDOWS\\FONTS", false);
+    assert!(disk.is_directory("C:\\WINDOWS\\FONTS"));
+    disk.show_system_dir("C:\\WINDOWS\\HELP", true);
+    assert!(disk.is_directory("C:\\WINDOWS\\HELP"));
+    // Files shown there and taken away again leave it shown.
+    let help = vec![("A.HLP".to_string(), Bytes::from(&b"?_"[..]))];
+    disk.set_system_files("C:\\WINDOWS\\HELP", help);
+    disk.set_system_files("C:\\WINDOWS\\HELP", Vec::new());
+    assert!(disk.is_directory("C:\\WINDOWS\\HELP"));
+    disk.show_system_dir("C:\\WINDOWS\\HELP", false);
+    assert!(!disk.is_directory("C:\\WINDOWS\\HELP"));
+}
+
 #[test]
 fn system_files_on_a_disk_image() {
     let base = scratch("system-files-fat");
@@ -3717,4 +3766,56 @@ fn a_long_name_call_finds_and_makes_long_names_on_a_disk_image() {
             named("NEWFOL~1", Some("New Folder")),
         ]
     );
+}
+
+#[test]
+fn a_missing_c_folder_is_not_made_and_lists_as_path_not_found() {
+    let base = scratch("missing_c");
+    let missing = base.join("drives").join("c");
+    let disk = DiskController::new(missing.clone());
+    assert!(!base.join("drives").exists(), "nothing is created");
+    assert_eq!(disk.find_directory_entry(r"C:\*.*", 0, 0x16).err(), Some(0x03));
+}
+
+/// A host whose folders can't be listed: its root is a folder, and
+/// listing any folder is refused, as Windows refuses a folder whose ACL
+/// denies the user.
+struct Unlistable;
+
+impl hostfs::Backend for Unlistable {
+    fn open(&self, _path: &Path, _mode: hostfs::Mode) -> std::io::Result<Box<dyn hostfs::Handle>> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+    fn metadata(&self, _path: &Path) -> std::io::Result<hostfs::Meta> {
+        Ok(hostfs::Meta { is_dir: true, len: 0, modified: None, readonly: false })
+    }
+    fn read_dir(&self, _path: &Path) -> std::io::Result<Vec<(std::ffi::OsString, bool)>> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+    fn create_dir(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+    fn remove_file(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+    fn remove_dir(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+    fn rename(&self, _from: &Path, _to: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+}
+
+#[test]
+fn a_host_folder_that_cannot_be_listed_is_access_denied_with_a_warning() {
+    let layer = hostfs::add_layer(std::sync::Arc::new(Unlistable));
+    let disk = DiskController::new(layer.root().to_path_buf());
+    // A wildcard search and a search for one name both fail, rather than
+    // find an empty folder.
+    assert_eq!(disk.find_directory_entry(r"C:\*.*", 0, 0x16).err(), Some(0x05));
+    assert_eq!(disk.find_directory_entry(r"C:\GAME.EXE", 0, 0x16).err(), Some(0x05));
+    let notes = disk.take_listing_notes();
+    assert_eq!(notes.len(), 1, "one warning for the folder: {:?}", notes);
+    assert!(notes[0].contains("can't be listed"), "{:?}", notes);
+    assert!(disk.take_listing_notes().is_empty());
 }

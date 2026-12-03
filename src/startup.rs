@@ -155,38 +155,18 @@ pub(crate) fn create_cpu(
     args: &Args,
     config: &config::Config,
     memory: &config::Memory,
+    drive_c: &DriveC,
 ) -> Result<Box<Cpu>, String> {
     use crate::disk::DRIVE_C;
 
     let mut warnings = config.warnings.clone();
+    warnings.extend(drive_c.warnings.iter().cloned());
     let mut warn = |msg: String| {
         eprintln!("[CONFIG] Warning: {}", msg);
         warnings.push(msg);
     };
 
-    let config_c = config.drive(DRIVE_C);
-    let c_spec = match (&args.dir, config_c) {
-        (Some(_), Some(_)) => {
-            warn("-d/--dir overrides drive C: from the config file".to_string());
-            None
-        }
-        (None, Some(spec)) if !spec.path.is_dir() && !spec.path.is_file() => {
-            warn(format!(
-                "C: {} is not a directory or a disk image, using the current directory",
-                spec.path.display()
-            ));
-            None
-        }
-        (_, spec) => spec,
-    };
-    // A disk image goes in once C: is there.
-    let root_path = match (&args.dir, c_spec) {
-        (Some(dir), _) => std::path::PathBuf::from(dir),
-        (None, Some(spec)) if spec.path.is_dir() => spec.path.clone(),
-        _ => std::path::PathBuf::from("."),
-    };
-
-    let mut cpu = Cpu::with_memory(root_path.clone(), memory.mb);
+    let mut cpu = Cpu::with_memory(drive_c.root.clone(), memory.mb);
     cpu.bus.log_file = open_log_file(args.log.as_deref())?;
     if let Some(log) = &cpu.bus.log_file {
         log.report_crashes();
@@ -197,12 +177,14 @@ pub(crate) fn create_cpu(
     }
     cpu.shell_history.set_home(rust_dos::cmdline::default_history_file());
     rust_dos::cmdline::configure(&mut cpu, &config.shell);
-    if let Some(spec) = c_spec {
+    if let Some(spec) = &drive_c.spec {
         // Remount C: to apply the config's drive type, label and -ro, or
-        // with its disk image.
-        if let Err(e) = cpu.bus.mount_drive(DRIVE_C, &spec.path, spec.opts.clone(), true) {
-            warn(format!("cannot set up drive C: {}", e));
-        }
+        // with its disk image. One that can't be is the start's error, as
+        // a C: that isn't there is (`drive_c`): the machine would
+        // otherwise run with the current folder as C:.
+        cpu.bus
+            .mount_drive(DRIVE_C, &spec.path, spec.opts.clone(), true)
+            .map_err(|e| format!("Drive C: can't be set up from {}: {}", spec.path.display(), e))?;
     }
     for spec in config.drives.iter().filter(|s| s.drive != DRIVE_C) {
         if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), false) {
@@ -232,6 +214,119 @@ pub(crate) fn create_cpu(
     }
     memory.tell(&mut cpu.bus);
     Ok(cpu)
+}
+
+/// Drive C: as the command line or the configuration file gives it, to
+/// make the machine with (`create_cpu`).
+pub(crate) struct DriveC {
+    /// The folder the machine is made with: C:'s own, or the current one
+    /// where C: is a disk image that `spec` mounts over it.
+    root: PathBuf,
+    /// The mount that sets C: up once the machine is made: a disk image,
+    /// or the configuration's folder with its options (type, label, -ro).
+    spec: Option<rust_dos::mount::MountSpec>,
+    /// What the start warns about.
+    warnings: Vec<String>,
+}
+
+/// Drive C:: `-d/--dir`'s folder or disk image, else `[drives] C=`'s, else
+/// the current folder. A path that is neither a folder nor a file stops
+/// the start, as a missing `--config` file does, naming the path: a
+/// typing error would otherwise give an empty C: or the current folder,
+/// with nothing on the emulated screen to say why. Nothing is created.
+pub(crate) fn drive_c(args: &Args, config: &config::Config) -> Result<DriveC, String> {
+    use crate::disk::DRIVE_C;
+    use rust_dos::disk::MountOptions;
+    use rust_dos::mount::MountSpec;
+
+    let mut warnings = Vec::new();
+    let (path, from, spec) = match (&args.dir, config.drive(DRIVE_C)) {
+        (Some(dir), config_c) => {
+            if config_c.is_some() {
+                warnings.push("-d/--dir overrides drive C: from the config file".to_string());
+            }
+            let path = PathBuf::from(dir);
+            let spec =
+                MountSpec { drive: DRIVE_C, path: path.clone(), opts: MountOptions::default() };
+            (path, "-d on the command line".to_string(), spec)
+        }
+        (None, Some(spec)) => {
+            let from = match &config.source {
+                Some(file) => format!("C= in [drives] of {}", file.display()),
+                None => "C= in [drives]".to_string(),
+            };
+            (spec.path.clone(), from, spec.clone())
+        }
+        (None, None) => {
+            return Ok(DriveC { root: PathBuf::from("."), spec: None, warnings });
+        }
+    };
+    if path.is_dir() {
+        // -d's folder needs no remount; the configuration's may have
+        // options.
+        let spec = config.drive(DRIVE_C).filter(|_| args.dir.is_none()).map(|_| spec);
+        Ok(DriveC { root: path, spec, warnings })
+    } else if path.is_file() && crate::path_errors::is_cd_image_name(&path) {
+        // C: can't be a CD-ROM drive: said here, with what to do instead,
+        // rather than as the mount's bare refusal.
+        Err(crate::path_errors::cd_image_as_c(&path, &from))
+    } else if path.is_file() {
+        Ok(DriveC { root: PathBuf::from("."), spec: Some(spec), warnings })
+    } else {
+        Err(missing_c(&path, &from))
+    }
+}
+
+/// The error for a C: that is neither a folder nor a file
+/// (`path_errors::missing_path`).
+fn missing_c(path: &std::path::Path, from: &str) -> String {
+    crate::path_errors::missing_path(path, "Drive C:", from)
+}
+
+/// End the start with `error`: print it on stderr as it is written, show
+/// it in a box where nobody would read that (`show_start_error`), and
+/// give the exit code of a failed start. An `Err` returned from `main`
+/// prints Rust's debug form instead, which doubles every backslash of a
+/// path, escapes the quotes around it and puts the lines on one.
+pub(crate) fn start_failed(args: &Args, error: &str) -> std::process::ExitCode {
+    eprintln!("{}", error);
+    show_start_error(args, error);
+    std::process::ExitCode::FAILURE
+}
+
+/// Show an error that stops the start where a user would otherwise not
+/// see it: in a message box, when rust-dos has no console to print it in
+/// (started from Explorer, a shortcut or a desktop's menu). Not in runs
+/// nobody watches (`crash_dialog::wanted`), where a box would keep the
+/// process waiting.
+fn show_start_error(args: &Args, error: &str) {
+    let driver = std::env::var("SDL_VIDEO_DRIVER").unwrap_or_default();
+    let watched = crate::crash_dialog::wanted(args.hidden, &driver, args.debug_server.is_some());
+    if !watched || has_console() {
+        return;
+    }
+    let _ = sdl3::messagebox::show_simple_message_box(
+        sdl3::messagebox::MessageBoxFlag::ERROR,
+        "rust-dos can't start",
+        error,
+        None::<&sdl3::video::Window>,
+    );
+}
+
+/// Whether the error printed on stderr has somewhere to be read: on
+/// Windows a console (`leave_explorer_console` let go of the one Explorer
+/// opened), elsewhere a terminal.
+fn has_console() -> bool {
+    #[cfg(windows)]
+    {
+        // SAFETY: GetConsoleWindow takes nothing and only returns a handle.
+        !unsafe { windows_sys::Win32::System::Console::GetConsoleWindow() }.is_null()
+    }
+    #[cfg(not(windows))]
+    {
+        use std::io::IsTerminal;
+        std::io::stderr().is_terminal()
+    }
 }
 
 /// Create the log file at `path` (`--log`), or in rust-dos's own directory
@@ -288,7 +383,12 @@ pub(crate) fn game_to_launch(
     let memory = match &startup_game {
         Some((entry, text, dir)) => {
             let home = rust_dos::hostdirs::home_dir();
-            games::prepare(&entry.id, settings, text, dir, home.as_deref())?.settings.memory()
+            let prepared = games::prepare(&entry.id, settings, text, dir, home.as_deref())?;
+            // A missing folder or image stops the start here, before the
+            // window opens, naming the line to change.
+            let file = dir.join(format!("{}.conf", entry.id));
+            crate::path_errors::check_profile_drives(&file, &prepared.drives).map_err(|e| e.text)?;
+            prepared.settings.memory()
         }
         None => settings.memory(),
     };
@@ -335,6 +435,9 @@ pub(crate) fn apply_args(settings: &mut Settings, args: &Args) -> Result<(), Str
     if let Some(core) = args.core {
         settings.core = core;
     }
+    if let Some(identity) = args.toadforce_identity {
+        settings.toadforce_identity = identity;
+    }
     Ok(())
 }
 
@@ -378,8 +481,10 @@ pub(crate) fn start_dos(
     });
     let update = update.as_deref().map(rust_dos::version_check::console_line);
     let settings_key = config.hotkeys.table().key_text(rust_dos::hotkeys::Action::SettingsWindow);
+    let mut notes = banner_notes(config, args.no_config);
+    notes.extend(rust_dos::boot::drive_c_note(&cpu.bus.disk));
     cpu.startup = Startup {
-        notes: banner_notes(config, args.no_config),
+        notes,
         update,
         commands,
         settings_key,
@@ -425,4 +530,127 @@ pub(crate) fn start_debug_hub(
         ));
     }
     Ok(dbg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Args, drive_c};
+    use clap::Parser;
+    use std::path::{Path, PathBuf};
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = crate::test_dir::path(&format!("drive-c-{}", name));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn args(extra: &[&str]) -> Args {
+        let mut argv = vec!["rust-dos", "--no-config"];
+        argv.extend_from_slice(extra);
+        Args::try_parse_from(argv).unwrap()
+    }
+
+    fn config_with_c(base: &Path, c: &Path) -> crate::config::Config {
+        crate::config::parse(&format!("[drives]\nC=\"{}\"\n", c.display()), base, None)
+    }
+
+    #[test]
+    fn a_missing_dir_folder_stops_the_start_and_is_not_made() {
+        let base = scratch("missing-dir");
+        let missing = base.join("drives").join("c");
+        let error = drive_c(&args(&["-d", missing.to_str().unwrap()]), &Default::default())
+            .err()
+            .expect("an error");
+        assert!(error.contains(&format!("\"{}\"", missing.display())), "{error}");
+        assert!(error.contains("-d on the command line"), "{error}");
+        // Its folder isn't there either; the scratch folder is.
+        let nearest = format!("on its path that is there is {}.", base.display());
+        assert!(error.contains(&nearest), "{error}");
+        assert!(!base.join("drives").exists(), "nothing is created");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn the_error_shows_the_path_as_received() {
+        let base = scratch("shown");
+        // A quote and options that Windows' rules put into the path, a
+        // tab and a space at the end: all show between the quotes. The
+        // host's own separator before them, so that the scratch folder is
+        // the path's parent on every host.
+        let typed = base.join("c\" --no-config \t ");
+        let error = super::missing_c(&typed, "-d on the command line");
+        let sep = std::path::MAIN_SEPARATOR;
+        let shown = format!(r#""{}{}c\" --no-config \u{{9}} ""#, base.display(), sep);
+        assert!(error.contains(&format!("gives {}, which", shown)), "{error}");
+        let parent = format!("The folder it would be in, {}, is there", base.display());
+        assert!(error.contains(&parent), "{error}");
+        // A relative path shows in full too.
+        let error = super::missing_c(Path::new("no-such-folder-2789"), "-d on the command line");
+        let full = std::path::absolute("no-such-folder-2789").unwrap();
+        assert!(error.contains(&format!("\"{}\" in full", full.display())), "{error}");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_cd_image_as_c_stops_the_start_and_says_what_to_do() {
+        let base = scratch("cd-as-c");
+        let iso = base.join("Sorry.iso");
+        std::fs::write(&iso, b"").unwrap();
+        let error = drive_c(&args(&["-d", iso.to_str().unwrap()]), &Default::default())
+            .err()
+            .expect("an error");
+        assert!(error.contains("-d on the command line"), "{error}");
+        assert!(error.contains("cdrom") && error.contains("--game"), "{error}");
+        let config = config_with_c(&base, &iso);
+        let error = drive_c(&args(&[]), &config).err().expect("an error");
+        assert!(error.contains("C= in [drives]"), "{error}");
+        // A hard disk image is no CD.
+        let image = base.join("c.img");
+        std::fs::write(&image, [0u8; 512]).unwrap();
+        let c = drive_c(&args(&["-d", image.to_str().unwrap()]), &Default::default()).unwrap();
+        assert!(c.warnings.is_empty(), "{:?}", c.warnings);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_missing_config_c_stops_the_start() {
+        let base = scratch("missing-config-c");
+        let missing = base.join("nowhere");
+        let config = config_with_c(&base, &missing);
+        let error = drive_c(&args(&[]), &config).err().expect("an error");
+        assert!(error.contains(&missing.display().to_string()), "{error}");
+        assert!(error.contains("C= in [drives]"), "{error}");
+        assert!(!missing.exists());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_dir_folder_or_image_is_c() {
+        let base = scratch("dir-folder");
+        let folder = base.join("c");
+        std::fs::create_dir_all(&folder).unwrap();
+        let c = drive_c(&args(&["-d", folder.to_str().unwrap()]), &Default::default()).unwrap();
+        assert_eq!(c.root, folder);
+        assert!(c.spec.is_none());
+        // A disk image is mounted over the current folder.
+        let image = base.join("c.img");
+        std::fs::write(&image, [0u8; 512]).unwrap();
+        let c = drive_c(&args(&["-d", image.to_str().unwrap()]), &Default::default()).unwrap();
+        assert_eq!(c.root, PathBuf::from("."));
+        assert_eq!(c.spec.map(|s| s.path), Some(image));
+        // -d wins over the configuration's C:, with a warning.
+        let config = config_with_c(&base, &base.join("nowhere"));
+        let c = drive_c(&args(&["-d", folder.to_str().unwrap()]), &config).unwrap();
+        assert_eq!(c.root, folder);
+        assert_eq!(c.warnings.len(), 1, "{:?}", c.warnings);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn without_a_c_the_current_folder_is_c() {
+        let c = drive_c(&args(&[]), &Default::default()).unwrap();
+        assert_eq!(c.root, PathBuf::from("."));
+        assert!(c.spec.is_none());
+    }
 }

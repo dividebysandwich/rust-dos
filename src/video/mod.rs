@@ -1447,12 +1447,8 @@ pub fn print_banner(cpu: &mut Cpu, notes: &[(String, String)], update: Option<&s
     let description = format!(" - {}", env!("CARGO_PKG_DESCRIPTION"));
     let mut lines: Vec<Vec<(String, u8)>> = vec![vec![(title, HIGHLIGHT), (description, TEXT)], vec![]];
     lines.extend(notes.iter().map(|(label, value)| {
-        // A value too long for the box keeps its end.
         let room = MAX_WIDTH.saturating_sub(label.chars().count());
-        let value = match value.chars().count() {
-            n if n > room => format!("...{}", value.chars().skip(n - room + 3).collect::<String>()),
-            _ => value.clone(),
-        };
+        let value = shorten_note(value, room);
         vec![(label.chars().take(MAX_WIDTH).collect(), TEXT), (value, HIGHLIGHT)]
     }));
     // The settings window's key, as `[hotkeys]` has it.
@@ -1500,6 +1496,55 @@ pub fn print_banner(cpu: &mut Cpu, notes: &[(String, String)], update: Option<&s
         print_string(cpu, "\r\n");
     }
     print_string(cpu, "\r\n");
+}
+
+/// `value` in at most `room` characters, for a line of the box above the
+/// first prompt: a longer one keeps its end after "...", and a path its
+/// root before it too, cut at a separator where one is near
+/// ("E:\...\drives\c").
+fn shorten_note(value: &str, room: usize) -> String {
+    const CUT: &str = "...";
+    let chars: Vec<char> = value.chars().collect();
+    if chars.len() <= room {
+        return value.to_string();
+    }
+    let is_sep = |c: char| c == '\\' || c == '/';
+    // A drive's root ("E:\"), the host's ("/"), or the home folder ("~/").
+    let head = match chars.as_slice() {
+        [d, ':', s, ..] if d.is_ascii_alphabetic() && is_sep(*s) => 3,
+        ['~', s, ..] if is_sep(*s) => 2,
+        [s, ..] if is_sep(*s) && chars.get(1).is_none_or(|c| !is_sep(*c)) => 1,
+        _ => 0,
+    };
+    let head = if head + CUT.len() < room { head } else { 0 };
+    let budget = room.saturating_sub(head + CUT.len());
+    let tail = &chars[chars.len() - budget..];
+    // The tail from a separator, where that leaves a folder's name whole
+    // and keeps more than the separator.
+    let tail = match tail.iter().position(|&c| is_sep(c)) {
+        Some(at) if at + 1 < tail.len() => &tail[at..],
+        _ => tail,
+    };
+    let mut shortened: String = chars[..head].iter().collect();
+    shortened.push_str(CUT);
+    shortened.extend(tail);
+    shortened
+}
+
+#[cfg(test)]
+mod shorten_tests {
+    use super::shorten_note;
+
+    #[test]
+    fn a_long_path_keeps_its_root_and_its_last_folders() {
+        let path = r"E:\Games\eXoDOS\eXo\eXoDOS\Bilingual Adventure (1979)\drives\c";
+        assert_eq!(shorten_note(path, 200), path);
+        assert_eq!(shorten_note(path, 20), r"E:\...\drives\c");
+        assert!(shorten_note(path, 20).chars().count() <= 20);
+        assert_eq!(shorten_note("/home/user/games/some/deep/folder", 16), "/.../deep/folder");
+        // No separator to cut at: the end, after the dots.
+        assert_eq!(shorten_note("abcdefghij", 6), "...hij");
+    }
 }
 
 /// Print the shell's output, `s` a code page 437 string as `dosstr` has
@@ -1554,6 +1599,43 @@ fn through_video_bios(cpu: &Cpu) -> bool {
     cpu.v86() && cpu.bus.guest_paging.is_some()
 }
 
+/// Whether console output is drawn by the video BIOS's character services
+/// rather than into the text cells `draw_cells` writes: in a Windows
+/// virtual machine, and in every mode but the 80-column text ones. DOS's
+/// console driver writes through INT 10h AH=0Eh, which in a graphics mode
+/// draws the font's pixels at the BIOS's cursor and in a 40-column mode
+/// lays out 40 cells a row; the cells would land in the picture's memory
+/// as stray dots, or in the wrong places. The Hercules card's graphics
+/// mode takes the cells: its BIOS knows only mode 7, which the BIOS data
+/// area keeps, so the teletype writes 80-column cells into the memory the
+/// picture shows.
+fn console_by_bios(cpu: &Cpu) -> bool {
+    through_video_bios(cpu)
+        || !matches!(
+            cpu.bus.video_mode,
+            VideoMode::Text80x25
+                | VideoMode::Text80x25Color
+                | VideoMode::Mono80x25
+                | VideoMode::HercGraphics
+        )
+}
+
+/// Clear the screen as CLS does on the console. With ANSI.SYS
+/// (`ansi_sys`), MS-DOS's COMMAND.COM writes ESC[2J, which ANSI.SYS
+/// carries out (`console_command`): blank in its colours, the cursor home.
+/// Without it, COMMAND.COM clears through the video BIOS
+/// (`interrupts::clear_screen`).
+pub fn console_clear(cpu: &mut Cpu) {
+    if !cpu.bus.ansi_sys {
+        crate::interrupts::clear_screen(cpu);
+        return;
+    }
+    let bios = console_by_bios(cpu);
+    let mut ansi = std::mem::take(&mut cpu.ansi);
+    console_command(cpu, bios, &mut ansi, ansi::Command::EraseScreen);
+    cpu.ansi = ansi;
+}
+
 /// Whether console output in a Windows virtual machine can be written
 /// (`int10::output_ready`); always elsewhere.
 pub fn console_ready(cpu: &mut Cpu) -> bool {
@@ -1561,14 +1643,16 @@ pub fn console_ready(cpu: &mut Cpu) -> bool {
 }
 
 /// Write DOS's console output at the cursor, or through the video BIOS
-/// in a Windows virtual machine. The console takes ANSI.SYS's escape
-/// sequences, as DOSBox's does (`ansi`): the text in the colours they set
-/// and the cursor where they put it.
+/// where it draws the console (`console_by_bios`). The console takes
+/// ANSI.SYS's escape sequences, as DOSBox's does (`ansi`): the text in the
+/// colours they set and the cursor where they put it.
 pub fn console_write(cpu: &mut Cpu, text: &[u8]) {
-    let bios = through_video_bios(cpu);
-    if !bios && let Some(console) = cpu.host_console.as_mut() {
+    if !through_video_bios(cpu)
+        && let Some(console) = cpu.host_console.as_mut()
+    {
         console.write(text);
     }
+    let bios = console_by_bios(cpu);
     if !cpu.bus.ansi_sys {
         // No ANSI.SYS (`ansi_sys`): ESC is a character like the others.
         return console_text(cpu, bios, text, 0x07);
@@ -1604,6 +1688,27 @@ fn console_text(cpu: &mut Cpu, bios: bool, text: &[u8], attr: u8) {
     }
     if !bios {
         draw_cells(cpu, text.iter().copied(), attr);
+    } else if through_video_bios(cpu) {
+        bios_text(cpu, text, attr);
+    } else {
+        // The caller has written the text to the host's terminal
+        // (`HostConsole`) already, and the teletype writes what it draws
+        // there too.
+        cpu.screen_only(|cpu| bios_text(cpu, text, attr));
+    }
+}
+
+/// Console output's characters in `attr`, drawn by the video BIOS at its
+/// cursor of the active page.
+fn bios_text(cpu: &mut Cpu, text: &[u8], attr: u8) {
+    if crate::interrupts::int10::char_graphics(cpu) {
+        // In a graphics mode the teletype draws the character in BL's
+        // colour, over what an AH=09h before it would draw, so `attr` goes
+        // in BL, as DOSBox's console writes it.
+        let page = cpu.bus.guest_read_8(0x0462) as u16;
+        for &c in text {
+            crate::interrupts::video_service(cpu, 0x0E00 | c as u16, page << 8 | attr as u16, 0, 0);
+        }
     } else if attr == 0x07 {
         // The BIOS's teletype keeps the attribute the cell has.
         crate::interrupts::teletype(cpu, text);
@@ -1653,7 +1758,10 @@ fn console_command(cpu: &mut Cpu, bios: bool, ansi: &mut ansi::Ansi, command: an
         Restore => Some((ansi.saved.0 as u16, ansi.saved.1 as u16)),
         EraseScreen => {
             if bios {
-                let bh = (ansi.attr as u16) << 8;
+                // MS-DOS 4.0's ANSI.SYS blanks a graphics mode in colour 0
+                // (its source), a text mode in its attribute.
+                let graphics = crate::interrupts::int10::char_graphics(cpu);
+                let bh = (if graphics { 0 } else { ansi.attr } as u16) << 8;
                 crate::interrupts::video_service(cpu, 0x0600, bh, 0, (rows - 1) << 8 | (cols - 1));
             } else {
                 fill_cells(cpu, 0, rows as usize * 80, ansi.attr);
@@ -1700,10 +1808,10 @@ fn fill_cells(cpu: &mut Cpu, at: usize, count: usize, attr: u8) {
 
 /// The column console output goes on at and the width of a line, as
 /// `console_write` and `print_cp437` place it: the BIOS's cursor of the
-/// active page in a Windows virtual machine, `print_char`'s 80 columns
-/// from page 0's elsewhere.
+/// active page where the BIOS draws it (`console_by_bios`), `print_char`'s
+/// 80 columns from page 0's elsewhere.
 pub fn console_column(cpu: &mut Cpu) -> (u16, u16) {
-    if through_video_bios(cpu) {
+    if console_by_bios(cpu) {
         let page = cpu.bus.guest_read_8(0x0462) as u32;
         let col = cpu.bus.guest_read_8(0x0450 + 2 * page) as u16;
         (col, cpu.bus.guest_read_16(0x044A).max(1))
@@ -1727,7 +1835,11 @@ fn print_cells(cpu: &mut Cpu, text: impl Iterator<Item = u8>, attr: u8) {
     if let Some(console) = cpu.host_console.as_mut() {
         console.write(&text);
     }
-    draw_cells(cpu, text.into_iter(), attr);
+    if console_by_bios(cpu) {
+        console_text(cpu, true, &text, attr);
+    } else {
+        draw_cells(cpu, text.into_iter(), attr);
+    }
 }
 
 /// Write `text` in `attr` at `print_char`'s cursor, which it moves on,

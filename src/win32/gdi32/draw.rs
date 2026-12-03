@@ -1537,7 +1537,9 @@ pub const PERIOD_CYCLES: u64 = 141_500;
 /// rose with later PCs (AGP, write combining) but not in step with the
 /// CPU's. Scaling them with the CPU too is a simplification, kept until
 /// a faster period machine is measured (#832).
-fn stall_period(cpu: &mut Cpu, ns: u64) {
+///
+/// DirectDraw's blits (`ddraw::blt`) take their time through this too.
+pub fn stall_period(cpu: &mut Cpu, ns: u64) {
     let cycles = cpu.bus.clock.cycles_per_ms() as u64;
     let ns = if cycles > PERIOD_CYCLES {
         ns * PERIOD_CYCLES / cycles

@@ -17,6 +17,7 @@ use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, run_batch};
 use rust_dos::video::adapter::{Adapter, VideoSetup};
 use rust_dos::voodoo::Board;
+use rust_dos::win32::identity::ToadForceIdentity;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
 use std::path::PathBuf;
@@ -359,7 +360,7 @@ fn boot(test: &str, adapter: Option<Adapter>, voodoo: Option<Board>, program: Ve
 }
 
 /// The display adapter that draws a test's scene.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Draws {
     Voodoo3,
     ToadForce,
@@ -670,15 +671,22 @@ fn pixel(cpu: &Cpu, data: u32, x: u32, y: u32) -> [u8; 3] {
 
 #[test]
 fn a_context_draws_a_shaded_triangle_and_reads_it_back() {
-    shaded_triangle(Draws::Voodoo3);
+    shaded_triangle(Draws::Voodoo3, Default::default());
 }
 
 #[test]
 fn a_context_on_a_toadforce_draws_a_shaded_triangle_and_reads_it_back() {
-    shaded_triangle(Draws::ToadForce);
+    shaded_triangle(Draws::ToadForce, Default::default());
 }
 
-fn shaded_triangle(card: Draws) {
+/// With `toadforce_identity=toadforce`, the ToadForce's driver names the
+/// card itself.
+#[test]
+fn a_toadforce_with_its_own_identity_names_itself() {
+    shaded_triangle(Draws::ToadForce, ToadForceIdentity::Own);
+}
+
+fn shaded_triangle(card: Draws, identity: ToadForceIdentity) {
     let (exe, data) = program(&data(), |a, l| {
         let mut c = Calls { next: 0 };
         start(a, l, &mut c)?;
@@ -704,7 +712,9 @@ fn shaded_triangle(card: Draws) {
         read_back(a, l, &mut c)?;
         finish(a, l)
     });
-    let mut cpu = machine_on("triangle", card, exe);
+    let test = format!("triangle_{card:?}_{}", identity.name());
+    let mut cpu = machine_on(&test, card, exe);
+    cpu.bus.toadforce_identity = identity;
     run_until_done(&mut cpu, data);
     let r: Vec<u32> = (0..21)
         .map(|i| peek(&cpu, data + RESULTS + 4 * i))
@@ -720,9 +730,15 @@ fn shaded_triangle(card: Draws) {
     if card == Draws::Voodoo3 {
         assert_eq!(peek_string(&cpu, r[6]), "3Dfx Interactive Inc.");
         assert!(peek_string(&cpu, r[7]).starts_with("3Dfx/Voodoo3"));
-    } else {
+    } else if identity == ToadForceIdentity::Own {
         assert_eq!(peek_string(&cpu, r[6]), "Rust-DOS");
         assert_eq!(peek_string(&cpu, r[7]), "ToadForce/64 MB");
+    } else {
+        // The default identity's names (`toadforce_identity`), with the
+        // processor's extensions the driver uses.
+        assert_eq!(peek_string(&cpu, r[6]), "NVIDIA Corporation");
+        let sse = if cpu.model.has_sse() { "/SSE" } else { "" };
+        assert_eq!(peek_string(&cpu, r[7]), format!("GeForce4 MX 440/PCI{sse}"));
     }
     card_drew(&cpu, card);
     let extensions = peek_string(&cpu, r[8]);

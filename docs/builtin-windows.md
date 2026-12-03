@@ -87,22 +87,19 @@ Windows lacks:
   6.1's DirectShow, and the registry gives that version at every start.
   The setup of an older DirectX that checks the version, as the DirectX
   6.1 on Prince of Persia 3D's CD does, ends at once and copies nothing.
-  DirectX Media's DirectAnimation isn't built in, and the package of
-  Media Player 6 that brings it doesn't install (below).
+  DirectX Media's DirectAnimation isn't built in, and Media Player
+  6.4's package (below) doesn't bring it.
 - **QuickTime:** install it when the game has QuickTime movies (`.mov`
   files). It isn't part of Windows, and Prince of Persia 3D, for one,
   skips its movies without it. QuickTime 4's and 5's installers run.
   QuickTime 5's shows its licence in Dutch at first (#1478): pick
   English in the language list at its bottom left.
-- **Windows Media Player 6 (`MPFULL.EXE`):** skip it. Its setup stops
-  at each of its parts with "Missing entry:LaunchINFSection", as the
-  built-in ADVPACK.DLL doesn't install INF sections yet (#2271), and
-  copies nothing into the system folder. Movies a game plays through
-  DirectShow or Video for Windows don't need it.
-- **Internet Explorer 4 or 5:** skip it. Its setup installs through the
-  same ADVPACK functions as Media Player's. A game that loads
-  `WININET.DLL` while it runs, as Myth III does, goes on without it
-  (#1491).
+- **Windows Media Player 6.4 (`MPFULL.EXE`):** it installs. Its setup
+  copies the player into `C:\Program Files\Windows Media Player` and
+  its codecs into the system folder, and registers them. Movies a game
+  plays through DirectShow or Video for Windows don't need it.
+- **Internet Explorer 4 or 5:** skip it. A game that loads `WININET.DLL`
+  while it runs, as Myth III does, goes on without it (#1491).
 - **Indeo codecs and Video for Windows 1.1e:** skip them for a 32-bit
   game. The built-in Video for Windows (MSVFW32 and AVIFIL32), which
   DirectShow plays through too, decodes Indeo 3, 4 and 5, Cinepak and
@@ -204,6 +201,10 @@ Animator player `AAPLAY.DLL` does, finds it. Loading one by its name,
 by its path in the system folder or as a copy of the file under another
 name gives the built-in module.
 
+`C:\WINDOWS\FONTS` is there too, empty until a setup copies its fonts
+into it, as Age of Empires II's does. The folder is made on the drive
+when the first file or folder is made in it.
+
 ### DOS programs started from Windows
 
 A Windows program can start a DOS program, as setups do to run a DOS
@@ -234,11 +235,12 @@ asking whether to make it.
 
 `C:\WINDOWS\WINHELP.EXE` and `WINHLP32.EXE` are there, as on Windows
 98, and open a Windows 3.1 help file (`.HLP`) in the same viewer a
-game's Help menu opens: `C:\WINDOWS\WINHELP C:\GAME\README.HLP` at
-the DOS prompt, or a shortcut a setup made for it. The DOS prompt comes
-back once the viewer is closed. The command line's options (`-k`, `-n` and the
-others) aren't read, and WINHELP without a file ends at once instead of
-showing an empty window.
+game's Help menu opens: `C:\WINDOWS\WINHELP C:\GAME\README.HLP` at the
+DOS prompt, a shortcut a setup made for it, or a launcher that opens
+the file, as the registry opens help files with `WINHLP32.EXE`. The
+DOS prompt comes back once the viewer is closed. The command line's
+options (`-k`, `-n` and the others) aren't read, and WINHELP without a
+file ends at once instead of showing an empty window.
 
 ### Registry Editor
 
@@ -362,11 +364,14 @@ games use, has no network either: none of its connections can start, so
 such a game finds no connection for network play and plays alone. TAPI32
 is there as on a machine with no modem installed: lineInitialize fails
 with LINEERR_NODEVICE, so a game that imports it starts, and its modem
-play says no modem is there. IMM32 is there as Windows 95 and 98 have it
-outside their Chinese, Japanese and Korean editions, with no input
-methods: every function returns 0, but ImmGetCompositionString, which
-returns -1, and ImmGetVirtualKey, which returns VK_PROCESSKEY, so a game
-that turns the IME off for its window, such as Age of Empires, starts.
+play says no modem is there. NETAPI32's Netbios answers as on a machine
+with no network installed: every command ends with NRC_OPENERR, so a
+game that links a NetBIOS transport, such as Enemy Nations, starts.
+IMM32 is there as Windows 95 and 98 have it outside their Chinese,
+Japanese and Korean editions, with no input methods: every function
+returns 0, but ImmGetCompositionString, which returns -1, and
+ImmGetVirtualKey, which returns VK_PROCESSKEY, so a game that turns the
+IME off for its window, such as Age of Empires, starts.
 
 ### Copy protection
 

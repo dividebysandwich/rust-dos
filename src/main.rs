@@ -32,6 +32,7 @@ use crate::timer::CpuSpeed;
 
 mod args;
 mod clipboard;
+mod command_line;
 mod config_file;
 mod crash_dialog;
 mod debug;
@@ -42,6 +43,7 @@ mod main_host;
 mod main_report;
 mod monitor_power;
 mod parent_watch;
+mod path_errors;
 mod run_lock;
 mod sdl_audio;
 mod sdl_keys;
@@ -104,7 +106,7 @@ impl Drop for FreshOverlays {
 }
 
 fn main() -> Result<ExitCode, String> {
-    let mut args = Args::parse();
+    let mut args = Args::parse_from(command_line::args());
     match args.command.take() {
         Some(Command::Run(run)) => {
             // An emulator run like any other, under the run lock; it reads
@@ -194,6 +196,14 @@ fn main() -> Result<ExitCode, String> {
     let config = load_config(&args)?;
     let mut settings = Settings::from_config(&config);
     apply_args(&mut settings, &args)?;
+    // Drive C: is checked before the window opens: one that isn't there
+    // stops the start, told in a message box too where there is no
+    // console to read it in.
+    let drive_c = match startup::drive_c(&args, &config) {
+        Ok(drive_c) => drive_c,
+        Err(e) => return Ok(startup::start_failed(&args, &e)),
+    };
+    sdl_audio::quiet_pipewire();
     // The machine-wide run lock, held until rust-dos ends; a run that
     // gives up waiting, or whose watched parent ends meanwhile, exits
     // before any window or device opens.
@@ -210,7 +220,10 @@ fn main() -> Result<ExitCode, String> {
             .then(rust_dos::version_check::Check::start);
     // A game to launch: its profile, read now so its memory size is the
     // machine's.
-    let (startup_game, memory) = game_to_launch(&args, &config, &settings)?;
+    let (startup_game, memory) = match game_to_launch(&args, &config, &settings) {
+        Ok(found) => found,
+        Err(e) => return Ok(startup::start_failed(&args, &e)),
+    };
 
     let mut cursor_visible = true;
     let mut last_blink = std::time::Instant::now();
@@ -296,7 +309,12 @@ fn main() -> Result<ExitCode, String> {
     let mut det = args
         .deterministic
         .then(|| rust_dos::deterministic::Deterministic::new(args.start_time.unwrap_or_else(rust_dos::deterministic::default_start)));
-    let mut cpu = create_cpu(&args, &config, &memory)?;
+    // A C: that can't be mounted (a file that is no disk image) or a --log
+    // file that can't be made stops the start as a missing C: does.
+    let mut cpu = match create_cpu(&args, &config, &memory, &drive_c) {
+        Ok(cpu) => cpu,
+        Err(e) => return Ok(startup::start_failed(&args, &e)),
+    };
     if let Some(path) = &args.trace_3d {
         rust_dos::win32::trace3d::start(&mut cpu, path)
             .map_err(|e| format!("The 3D trace can't be written to {}: {}", path.display(), e))?;

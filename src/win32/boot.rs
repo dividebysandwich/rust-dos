@@ -94,6 +94,10 @@ pub struct Command {
     line: String,
 }
 
+/// The W32 section's version that added the arguments of an engine DOS
+/// started in its launcher's place.
+pub const ENGINE_ARGUMENTS: u16 = 137;
+
 /// A program that starts at `START` (mod.rs): its DOS path, its command
 /// line if it isn't the PSP's, and whether it is a Windows 3.1 program.
 #[derive(Clone, Debug, Default)]
@@ -101,6 +105,11 @@ pub struct Program {
     pub path: String,
     pub line: Option<String>,
     pub win16: bool,
+    /// The arguments of InstallShield's engine, which DOS started in its
+    /// launcher's place (`launcher`), with no `line`: the launcher's
+    /// command tail, which DOS writes to the PSP after `prepare`, goes
+    /// before them. A state saved by an older rust-dos has none.
+    pub engine_arguments: crate::savestate::Since<ENGINE_ARGUMENTS, Option<String>>,
 }
 
 /// A session starts the program pending: if it is the session's first,
@@ -309,13 +318,15 @@ fn program_of(cpu: &mut Cpu, line: &str) -> Result<Program, String> {
             path,
             line: Some(command_line),
             win16: false,
+            ..Default::default()
         });
     }
-    if let Some((engine, arguments)) = launcher::engine(cpu, &path, &file) {
+    if let Some((engine, arguments)) = launcher::engine(cpu, &path, &file, args) {
         return Ok(Program {
             line: Some(format!("{} {}", engine, arguments)),
             path: engine,
             win16: false,
+            ..Default::default()
         });
     }
     if launcher::is_win16(&file) {
@@ -325,6 +336,7 @@ fn program_of(cpu: &mut Cpu, line: &str) -> Result<Program, String> {
             path,
             line,
             win16: true,
+            ..Default::default()
         });
     }
     Err("it isn't a Windows program".to_string())
@@ -422,7 +434,12 @@ pub fn renames(text: &[u8]) -> Vec<(String, String)> {
 }
 
 crate::state_fields!(Command { key, name, line });
-crate::state_fields!(Program { path, line, win16 });
+crate::state_fields!(Program {
+    path,
+    line,
+    win16,
+    engine_arguments
+});
 crate::state_fields!(Boot {
     booted,
     restart,

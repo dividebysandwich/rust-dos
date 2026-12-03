@@ -1283,7 +1283,9 @@ const STREAM_NO_FORMATS: &[i32] = &[OUT, 0, 0, 0, 0, 0, 0, 0];
 /// Windows 98 SE's 4.03.1998; MAX_SIZE_FORMAT is the size on a Windows
 /// with its codecs, so programs that size a buffer by it run. A PCM to
 /// PCM stream opens, as the PCM converter Windows installs with MSACM32
-/// opens it, and its handle is the output.
+/// opens it, and its handle is the output. acmFormatEnumA and
+/// acmFormatTagDetailsA answer as with the codecs Windows installs,
+/// which check the arguments first.
 const ACM_CALLS: &[AcmCall] = &[
     AcmCall("acmMetrics", &[0, 50, OUT], 0, Some(50)),
     AcmCall("acmMetrics", &[0, 51, OUT], 512, Some(0)),
@@ -1309,12 +1311,12 @@ const ACM_CALLS: &[AcmCall] = &[
     AcmCall("acmDriverPriority", &[0, 0, 0x2_0000], 0, None),
     AcmCall("acmDriverPriority", &[0, 0, 0], 10, None),
     AcmCall("acmDriverPriority", &[HANDLE, 0, 0], 5, None),
-    AcmCall("acmFormatEnumA", &[0, 0, 0, 0, 0], 512, None),
+    AcmCall("acmFormatEnumA", &[0, 0, 0, 0, 0], 11, None),
     AcmCall("acmFormatTagEnumA", &[0, 0, 0, 0, 0], 0, None),
     AcmCall("acmFilterEnumA", &[0, 0, 0, 0, 0], 0, None),
     AcmCall("acmFormatDetailsA", &[0, 0, 0], 6, None),
     AcmCall("acmFilterDetailsA", &[0, 0, 0], 6, None),
-    AcmCall("acmFormatTagDetailsA", &[0, 0, 1], 512, None),
+    AcmCall("acmFormatTagDetailsA", &[0, 0, 1], 11, None),
 ];
 
 /// A program that asks acmMetrics for the largest wave format as Test
@@ -1393,6 +1395,208 @@ fn msacm32_has_the_version_of_its_windows() {
     assert_eq!(run(Win95, "acm_version", asks_acm_version()).0, 0);
     assert_eq!(run(Win98, "acm_version", asks_acm_version()).0, 3);
     assert_eq!(run(Win98Se, "acm_version", asks_acm_version()).0, 3);
+}
+
+/// A program that asks acmFormatTagDetails about format tags as Enemy
+/// Nations does, for the largest (`WAVE_FORMAT_UNKNOWN` with
+/// `ACM_FORMATTAGDETAILSF_LARGESTSIZE`), then for IMA ADPCM's and an
+/// MPEG Layer 3 tag by their tags, the largest again in Unicode, then
+/// by index with no driver and for PCM with a handle no driver has. It
+/// ends with a bit for each answer that is Windows' with its codecs:
+/// 1 for MS ADPCM's numbers, 2 for its name, 4 for IMA ADPCM's numbers,
+/// 8 for ACMERR_NOTPOSSIBLE for MPEG Layer 3, 16 for the Unicode name,
+/// 32 and 64 for MMSYSERR_INVALHANDLE by index and for the bad handle.
+fn asks_format_tags() -> Vec<u8> {
+    let names = ["acmFormatTagDetailsA", "acmFormatTagDetailsW"];
+    let imports: &[(&str, &[&str])] = &[("MSACM32.DLL", &names)];
+    // An ACMFORMATTAGDETAILSW's room, which an A one fits in too.
+    program(imports, &[0u8; 120], |a, l| {
+        let details = l.at(0) as i32;
+        let field = |offset: u32| dword_ptr(l.at(offset));
+        let ask = |a: &mut CodeAssembler, cb: i32, tag: i32, flags: i32, w: usize| {
+            a.mov(field(0), cb)?;
+            a.mov(field(8), tag)?;
+            a.push(flags)?;
+            a.push(details)?;
+            a.push(0)?;
+            a.call(l.import(w))
+        };
+        a.xor(ebx, ebx)?;
+        // The largest: MS ADPCM, the second tag of its codec.
+        let mut not_ms = a.create_label();
+        ask(a, 72, 0, 2, 0)?;
+        a.test(eax, eax)?;
+        a.jnz(not_ms)?;
+        for (offset, value) in [(0, 72), (4, 1), (8, 2), (12, 50), (16, 1), (20, 8)] {
+            a.cmp(field(offset), value)?;
+            a.jne(not_ms)?;
+        }
+        a.or(ebx, 1)?;
+        a.set_label(&mut not_ms)?;
+        // "Microsoft ADPCM": its first and last four characters.
+        let mut not_named = a.create_label();
+        a.cmp(field(24), i32::from_le_bytes(*b"Micr"))?;
+        a.jne(not_named)?;
+        a.cmp(field(35), i32::from_le_bytes(*b"DPCM"))?;
+        a.jne(not_named)?;
+        a.cmp(byte_ptr(l.at(39)), 0)?;
+        a.jne(not_named)?;
+        a.or(ebx, 2)?;
+        a.set_label(&mut not_named)?;
+        // IMA ADPCM by its tag.
+        let mut not_ima = a.create_label();
+        ask(a, 72, 0x11, 1, 0)?;
+        a.test(eax, eax)?;
+        a.jnz(not_ima)?;
+        for (offset, value) in [(4, 1), (8, 0x11), (12, 20), (16, 1), (20, 8)] {
+            a.cmp(field(offset), value)?;
+            a.jne(not_ima)?;
+        }
+        a.or(ebx, 4)?;
+        a.set_label(&mut not_ima)?;
+        // MPEG Layer 3, which no codec of Windows 98 has.
+        let mut not_refused = a.create_label();
+        ask(a, 72, 0x55, 1, 0)?;
+        a.cmp(eax, 512)?;
+        a.jne(not_refused)?;
+        a.or(ebx, 8)?;
+        a.set_label(&mut not_refused)?;
+        // The largest in Unicode: "Mi" in its first four bytes.
+        let mut not_wide = a.create_label();
+        ask(a, 120, 0, 2, 1)?;
+        a.test(eax, eax)?;
+        a.jnz(not_wide)?;
+        a.cmp(field(0), 120)?;
+        a.jne(not_wide)?;
+        a.cmp(field(24), 0x0069_004D)?;
+        a.jne(not_wide)?;
+        a.or(ebx, 16)?;
+        a.set_label(&mut not_wide)?;
+        // By its index, which needs a driver's handle.
+        let mut not_index = a.create_label();
+        ask(a, 72, 0, 0, 0)?;
+        a.cmp(eax, 5)?;
+        a.jne(not_index)?;
+        a.or(ebx, 32)?;
+        a.set_label(&mut not_index)?;
+        // A handle that no open driver has, asked for PCM.
+        let mut not_handle = a.create_label();
+        a.mov(field(0), 72)?;
+        a.mov(field(8), 1)?;
+        a.push(1)?;
+        a.push(details)?;
+        a.push(0x1234)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, 5)?;
+        a.jne(not_handle)?;
+        a.or(ebx, 64)?;
+        a.set_label(&mut not_handle)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+#[test]
+fn msacm32_tells_of_its_codecs_format_tags() {
+    assert_eq!(run(Win98Se, "format_tags", asks_format_tags()).0, 127);
+    assert_eq!(run(Win95, "format_tags", asks_format_tags()).0, 127);
+}
+
+/// A program that looks for a format as Enemy Nations does: it calls
+/// acmFormatEnumA with no driver, an ACMFORMATDETAILSA whose dwFormatTag
+/// is `tag` and whose pwfx, of `room` bytes, holds 4-bit mono at `rate`
+/// of that tag, and the flags that match the tag, the channels, the
+/// rate and the bits. Its callback counts its calls, sets the variable
+/// its instance points to and returns FALSE. It ends with a bit for
+/// each answer: 1 for MMSYSERR_NOERROR, 2 for one call, 4 for the
+/// variable set, 8 for the format's index (4, 22,050 Hz mono, of MS
+/// ADPCM), 16 for the tag, what the codec supports (a codec) and the
+/// ANSI size in the structure, 32 for the name's start, 64 for the
+/// block of 512 bytes in pwfx and the callback's driver and support
+/// (0, a codec), and 128 for no call.
+fn enums_formats(tag: u16, rate: u32, room: u32) -> Vec<u8> {
+    let imports: &[(&str, &[&str])] = &[("MSACM32.DLL", &["acmFormatEnumA"])];
+    // The ACMFORMATDETAILSA, pwfx at 0xB0, the variable at 0xF0 and the
+    // callback's calls and arguments after it.
+    let mut data = vec![0u8; 0x110];
+    data[0..4].copy_from_slice(&0x98u32.to_le_bytes());
+    data[8..12].copy_from_slice(&(tag as u32).to_le_bytes());
+    data[0x14..0x18].copy_from_slice(&room.to_le_bytes());
+    data[0xB0..0xB2].copy_from_slice(&tag.to_le_bytes());
+    data[0xB2..0xB4].copy_from_slice(&1u16.to_le_bytes());
+    data[0xB4..0xB8].copy_from_slice(&rate.to_le_bytes());
+    data[0xBE..0xC0].copy_from_slice(&4u16.to_le_bytes());
+    program(imports, &data, |a, l| {
+        let field = |offset: u32| dword_ptr(l.at(offset));
+        a.mov(field(0x10), l.at(0xB0) as i32)?;
+        // The callback(driver id, details, instance, support), which
+        // the call skips, its address pushed.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.inc(field(0xF4))?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(field(0xF8), eax)?;
+        a.mov(eax, dword_ptr(esp + 16))?;
+        a.mov(field(0xFC), eax)?;
+        a.mov(eax, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(eax), 1)?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.push(0x000F_0000)?;
+        a.push(l.at(0xF0) as i32)?;
+        a.push(eax)?;
+        a.push(l.at(0) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.xor(ebx, ebx)?;
+        let checks: &[(u32, &[(u32, i32)])] = &[
+            (2, &[(0xF4, 1)]),
+            (4, &[(0xF0, 1)]),
+            (8, &[(4, 4)]),
+            (16, &[(8, tag as i32), (0x0C, 1), (0, 0x98)]),
+            (32, &[(0x18, i32::from_le_bytes(*b"22,0"))]),
+            (64, &[(0xBC, 512), (0xF8, 0), (0xFC, 1)]),
+            (128, &[(0xF4, 0)]),
+        ];
+        let mut not_ok = a.create_label();
+        a.test(eax, eax)?;
+        a.jnz(not_ok)?;
+        a.or(ebx, 1)?;
+        a.set_label(&mut not_ok)?;
+        for &(bit, fields) in checks {
+            let mut not_this = a.create_label();
+            for &(offset, value) in fields {
+                if offset == 0xBC {
+                    a.cmp(word_ptr(l.at(offset)), value)?;
+                } else {
+                    a.cmp(field(offset), value)?;
+                }
+                a.jne(not_this)?;
+            }
+            a.or(ebx, bit as i32)?;
+            a.set_label(&mut not_this)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+#[test]
+fn msacm32_lists_its_codecs_formats() {
+    // Enemy Nations' sound, MS ADPCM at 22,050 Hz: found.
+    let found = enums_formats(2, 22050, 50);
+    assert_eq!(run(Win98Se, "format_enum", found).0, 127);
+    // No standard format has this rate, and no codec MPEG Layer 3:
+    // nothing to call back for, and no error.
+    let odd_rate = enums_formats(2, 12345, 50);
+    assert_eq!(run(Win98Se, "format_enum_rate", odd_rate).0, 129);
+    let mp3 = enums_formats(0x55, 22050, 50);
+    assert_eq!(run(Win98Se, "format_enum_mp3", mp3).0, 129);
+    // pwfx with no room for the largest format: MMSYSERR_INVALPARAM.
+    let small = enums_formats(2, 22050, 20);
+    assert_eq!(run(Win98Se, "format_enum_small", small).0, 128);
 }
 
 /// A program that imports DCIMAN32.DLL as ActiveMovie's QUARTZ.DLL does,
@@ -1500,6 +1704,17 @@ fn msimg32_dll_comes_with_windows_98() {
     assert_eq!(run(Win95, "msimg32", finds()).0, 0);
     assert_eq!(run(Win98, "msimg32", finds()).0, 7);
     assert_eq!(run(Win98Se, "msimg32", finds()).0, 7);
+}
+
+/// SHLWAPI.DLL is part of Windows 98, and of Windows 95 only once
+/// Internet Explorer 4 is installed, which the built-in Windows 95 has
+/// not.
+#[test]
+fn shlwapi_dll_comes_with_windows_98() {
+    let finds = || finds_system_dll("SHLWAPI.DLL", "PathFindFileNameA");
+    assert_eq!(run(Win95, "shlwapi", finds()).0, 0);
+    assert_eq!(run(Win98, "shlwapi", finds()).0, 7);
+    assert_eq!(run(Win98Se, "shlwapi", finds()).0, 7);
 }
 
 /// Windows 95 and 98 both have an NTDLL.DLL with RtlUnwind, which

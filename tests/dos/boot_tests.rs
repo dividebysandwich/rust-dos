@@ -324,6 +324,7 @@ fn a_booted_systems_state_writes_only_the_image_this_machine_mounts() {
 
     // A run with no disk image in C: (a folder) refuses the load, and
     // the original stays as it is.
+    std::fs::create_dir_all(dir.join("folder")).unwrap();
     let mut cpu = Cpu::new(dir.join("folder"));
     cpu.load_shell();
     disks::offer_copies(&mut cpu, &file);
@@ -516,6 +517,7 @@ fn a_booted_systems_state_keeps_only_the_changes_over_its_image() {
 
     // The image gone: a machine with no image in C: can't mount it.
     std::fs::remove_file(&base).unwrap();
+    std::fs::create_dir_all(dir.join("folder")).unwrap();
     let mut cpu = Cpu::new(dir.join("folder"));
     cpu.load_shell();
     let error = refused(&mut cpu);

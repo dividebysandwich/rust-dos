@@ -4,7 +4,7 @@
 //! MODE's messages.
 
 use rust_dos::command::{CommandDispatcher, split_command};
-use rust_dos::cpu::Cpu;
+use rust_dos::cpu::{Cpu, HostConsole};
 use std::fs;
 use std::path::PathBuf;
 
@@ -22,31 +22,22 @@ fn set_mode(cpu: &mut Cpu, mode: u8) {
     rust_dos::interrupts::int10::handle(cpu);
 }
 
-/// Run a MODE command line and return what it printed.
+/// Run a MODE command line and return what it printed. The text is
+/// taken from the host's terminal (`HostConsole`), which gets DOS's
+/// console output in every video mode: in a graphics mode the console
+/// draws through the video BIOS, and the text cells stay empty.
 fn mode(cpu: &mut Cpu, line: &str) -> String {
-    for b in cpu.bus.vga.vram_text.iter_mut() {
-        *b = 0;
-    }
-    cpu.bus.set_console_cursor(0, 0);
+    cpu.host_console = Some(HostConsole::default());
     let (command, args) = split_command(line);
     assert!(
         CommandDispatcher::new().dispatch(cpu, command, args),
         "{} runs",
         line
     );
-    cpu.bus
-        .vga
-        .vram_text
-        .chunks(160)
-        .take(25)
-        .map(|row| {
-            row.iter()
-                .step_by(2)
-                .map(|&b| if b == 0 { ' ' } else { b as char })
-                .collect::<String>()
-                .trim_end()
-                .to_string()
-        })
+    let printed = cpu.host_console.take().unwrap().stdout;
+    String::from_utf8_lossy(&printed)
+        .lines()
+        .map(str::trim_end)
         .collect::<Vec<_>>()
         .join("\n")
         .trim()

@@ -1,0 +1,103 @@
+mode 8
+pri ok caps 1000c200
+vid ok caps 10004040
+sys1 ok caps 00000840
+sys2 ok caps 00000840
+blt sys>pri 640x480 122 hr 00000000
+blt sys>pri 320x240 326 hr 00000000
+blt sys>pri 64x64 2928 hr 00000000
+blt sys>pri 1x1 6908 hr 00000000
+blt sys>vid 640x480 136 hr 00000000
+blt sys>vid 320x240 559 hr 00000000
+blt sys>vid 64x64 3893 hr 00000000
+blt sys>vid 1x1 9458 hr 00000000
+blt sys>sys 640x480 2121 hr 00000000
+blt sys>sys 320x240 7787 hr 00000000
+blt sys>sys 64x64 52682 hr 00000000
+blt sys>sys 1x1 88497 hr 00000000
+blt vid>pri 640x480 283 hr 00000000
+blt vid>pri 320x240 714 hr 00000000
+blt vid>pri 64x64 5099 hr 00000000
+blt vid>pri 1x1 9866 hr 00000000
+blt pri>sys 640x480 17 hr 00000000
+blt pri>sys 320x240 65 hr 00000000
+blt pri>sys 64x64 1186 hr 00000000
+blt pri>sys 1x1 70207 hr 00000000
+fill pri 640x480 26523 hr 00000000
+fill pri 320x240 374 hr 00000000
+fill pri 64x64 320 hr 00000000
+fill pri 1x1 298 hr 00000000
+fill sys 640x480 2171 hr 00000000
+fill sys 320x240 7968 hr 00000000
+fill sys 64x64 56156 hr 00000000
+fill sys 1x1 93119 hr 00000000
+fast sys>pri 640x480 1 hr 00000000
+fast sys>pri 320x240 650 hr 00000000
+fast sys>pri 64x64 7434 hr 00000000
+fast sys>pri 1x1 9951 hr 00000000
+fast sys>sys 640x480 2149 hr 00000000
+fast sys>sys 320x240 7810 hr 00000000
+fast sys>sys 64x64 53756 hr 00000000
+fast sys>sys 1x1 91535 hr 00000000
+fast vid>pri 640x480 19009 hr 00000000
+fast vid>pri 320x240 302 hr 00000000
+fast vid>pri 64x64 304 hr 00000000
+fast vid>pri 1x1 258 hr 00000000
+key sys>pri 640x480 1 hr 00000000
+key sys>pri 320x240 569 hr 00000000
+key sys>sys 640x480 1462 hr 00000000
+key sys>sys 320x240 5301 hr 00000000
+key vid>pri 640x480 279 hr 00000000
+key vid>pri 320x240 655 hr 00000000
+mode 16
+pri ok caps 1000c200
+vid ok caps 10004040
+sys1 ok caps 00000840
+sys2 ok caps 00000840
+blt sys>pri 640x480 84 hr 00000000
+blt sys>pri 320x240 337 hr 00000000
+blt sys>pri 64x64 4255 hr 00000000
+blt sys>pri 1x1 9875 hr 00000000
+blt sys>vid 640x480 86 hr 00000000
+blt sys>vid 320x240 336 hr 00000000
+blt sys>vid 64x64 4151 hr 00000000
+blt sys>vid 1x1 9928 hr 00000000
+blt sys>sys 640x480 1094 hr 00000000
+blt sys>sys 320x240 4142 hr 00000000
+blt sys>sys 64x64 38956 hr 00000000
+blt sys>sys 1x1 88103 hr 00000000
+blt vid>pri 640x480 299 hr 00000000
+blt vid>pri 320x240 645 hr 00000000
+blt vid>pri 64x64 4684 hr 00000000
+blt vid>pri 1x1 9929 hr 00000000
+blt pri>sys 640x480 9 hr 00000000
+blt pri>sys 320x240 33 hr 00000000
+blt pri>sys 64x64 599 hr 00000000
+blt pri>sys 1x1 69904 hr 00000000
+fill pri 640x480 26558 hr 00000000
+fill pri 320x240 354 hr 00000000
+fill pri 64x64 346 hr 00000000
+fill pri 1x1 354 hr 00000000
+fill sys 640x480 1105 hr 00000000
+fill sys 320x240 4210 hr 00000000
+fill sys 64x64 41311 hr 00000000
+fill sys 1x1 92972 hr 00000000
+fast sys>pri 640x480 1 hr 00000000
+fast sys>pri 320x240 340 hr 00000000
+fast sys>pri 64x64 4874 hr 00000000
+fast sys>pri 1x1 9969 hr 00000000
+fast sys>sys 640x480 1097 hr 00000000
+fast sys>sys 320x240 4148 hr 00000000
+fast sys>sys 64x64 39553 hr 00000000
+fast sys>sys 1x1 91125 hr 00000000
+fast vid>pri 640x480 19152 hr 00000000
+fast vid>pri 320x240 458 hr 00000000
+fast vid>pri 64x64 440 hr 00000000
+fast vid>pri 1x1 443 hr 00000000
+key sys>pri 640x480 1 hr 00000000
+key sys>pri 320x240 335 hr 00000000
+key sys>sys 640x480 947 hr 00000000
+key sys>sys 320x240 970 hr 00000000
+key vid>pri 640x480 277 hr 00000000
+key vid>pri 320x240 583 hr 00000000
+done

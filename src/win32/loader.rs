@@ -60,6 +60,8 @@ const PROCESS_HEAP: u32 = 0x18;
 /// which the search for a DLL goes through.
 pub(crate) const WINDOWS_DIR: &str = "C:\\WINDOWS";
 pub(crate) const SYSTEM_DIR: &str = "C:\\WINDOWS\\SYSTEM";
+/// The fonts folder, which shows while the built-in Windows is on.
+pub(crate) const FONTS_DIR: &str = "C:\\WINDOWS\\FONTS";
 
 /// What a module is (`Module::flags`): a built-in DLL, a DLL that stays
 /// while the program runs (it came with the program, or for a built-in
@@ -363,10 +365,16 @@ fn map_image(
 /// The command line of a program DOS started: its path and the PSP's
 /// command tail.
 pub fn dos_command_line(cpu: &mut Cpu, path: &str) -> String {
+    format!("{}{}", path, dos_command_tail(cpu))
+}
+
+/// The command tail in the current PSP, as DOS gave it to the program:
+/// the arguments, with the blank before them.
+pub fn dos_command_tail(cpu: &mut Cpu) -> String {
     let psp = cpu.current_psp as usize * 16;
     let len = (cpu.bus.read_8(psp + 0x80) as usize).min(0x7E);
     let tail: Vec<u8> = (0..len).map(|i| cpu.bus.read_8(psp + 0x81 + i)).collect();
-    format!("{}{}", path, crate::dosstr::from_bytes(&tail))
+    crate::dosstr::from_bytes(&tail)
 }
 
 /// A stub for `function` of the built-in DLL `dll`, which it doesn't have
@@ -751,7 +759,7 @@ pub(super) fn load_module(
                  alone (the voodoo setting).",
                 importer, name
             )
-        } else if file == super::msimg32::DLL.name {
+        } else if from_windows_98(&file) {
             format!(
                 "{} needs {}, a DLL of Windows 98: win32_version=98 has it.",
                 importer, name
@@ -1117,8 +1125,8 @@ fn bind_imports(
 /// replaces OPENGL32.DLL: the built-in GLU32 draws through the built-in
 /// OPENGL32's contexts, which a program on another OpenGL32 doesn't have.
 /// GLIDE2X.DLL and GLIDE3X.DLL are there with a 3dfx card alone, as 3dfx's
-/// driver brings them, and MSIMG32.DLL from Windows 98 on. The system
-/// directory shows the same DLLs as files (dll_files.rs).
+/// driver brings them, and MSIMG32.DLL and SHLWAPI.DLL from Windows 98
+/// on. The system directory shows the same DLLs as files (dll_files.rs).
 pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
     let index = stubs::find_dll(file);
     let win32 = &bus.win32;
@@ -1139,13 +1147,17 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
             _ => index,
         }
     };
-    // MSIMG32.DLL came with Windows 98.
     let version = super::version::shown(win32);
     found
         .filter(|&i| !super::glide::is_glide(stubs::DLLS[i].name) || bus.voodoo.is_some())
-        .filter(|&i| {
-            stubs::DLLS[i].name != super::msimg32::DLL.name || super::msimg32::present(version)
-        })
+        .filter(|&i| !from_windows_98(stubs::DLLS[i].name) || version.is_98())
+}
+
+/// Whether the built-in DLL `file` came with Windows 98, so that
+/// Windows 95 doesn't have it: MSIMG32.DLL, and SHLWAPI.DLL, which a
+/// Windows 95 machine has only with Internet Explorer 4 or later.
+fn from_windows_98(file: &str) -> bool {
+    file == super::msimg32::DLL.name || file == super::shlwapi::DLL.name
 }
 
 /// The DLL `file` in the host folder the `win32_dlls` setting names,
