@@ -215,16 +215,16 @@ The preset changes what `src/win32/identity.rs` reports: both
 identifiers, the adapter's name that EnumDisplayDevicesA gives, the
 device's keys under `HKLM\Enum\PCI` and `Class\Display`, and OpenGL's
 GL_VENDOR and GL_RENDERER ("NVIDIA Corporation", "GeForce4 MX
-440/PCI/SSE" on a Pentium III). OpenGL's version and extensions stay
-the card's: none of NVIDIA's own (`NV_`) extensions is there, so a
-game that looks for them takes its generic path. A save state's header
-records the setting, and loading the state brings it back; a state
-saved before the setting existed is of a card that reported its own
-identity, and loads with it. The configuration space keeps
-1234h:7F01h. A Windows booted from a disk
-image matches its drivers on those IDs, and with an NVIDIA card's it
-would load NVIDIA's driver, which can't drive this card. A program that
-reads configuration space itself sees the card as it is.
+440/PCI/SSE" on a Pentium III). OpenGL's version and extensions stay the
+card's: none of NVIDIA's own (`NV_`) extensions is there, so a game that
+looks for them takes its generic path. A save state of a ToadForce
+records the setting, and loading the state brings it back; one saved
+before the setting existed is of a card that reported its own identity,
+and loads with it. The configuration space keeps 1234h:7F01h. A Windows
+booted from a disk image matches its drivers on those IDs, and with an
+NVIDIA card's it would load NVIDIA's driver, which can't drive this
+card. A program that reads configuration space itself sees the card as
+it is.
 
 ### Registers (BAR 0)
 

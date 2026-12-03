@@ -109,20 +109,25 @@ pub fn decode(data: &[u8]) -> Result<(Header, Vec<u8>), String> {
 /// the processor, the memory, the sound, the display adapter, its
 /// monitor and the identity a ToadForce reports, the network card, and
 /// the speed. What differs from the defaults is written, and whether
-/// there is a network card, the ToadForce's identity and the processor
+/// there is a network card, a ToadForce's identity and the processor
 /// always: the model the machine has, set or derived
 /// (`Settings::cpu_model`), as the default depends on the display
-/// adapter and on the rust-dos that saved the state.
+/// adapter and on the rust-dos that saved the state. Another adapter
+/// reports no ToadForce identity, so its state has none.
 pub fn machine_text(settings: &Settings) -> String {
     use crate::win32::identity::ToadForceIdentity;
-    let hardware =
+    let mut hardware =
         Settings { cpu: Some(settings.cpu_model()), ..with_machine(&Settings::default(), settings) };
     let mut baseline = Settings::default();
     baseline.network.ne2000 = !hardware.network.ne2000;
-    baseline.toadforce_identity = match hardware.toadforce_identity {
-        ToadForceIdentity::Own => ToadForceIdentity::GeForce4Mx,
-        _ => ToadForceIdentity::Own,
-    };
+    if hardware.machine.is_toadforce() {
+        baseline.toadforce_identity = match hardware.toadforce_identity {
+            ToadForceIdentity::Own => ToadForceIdentity::GeForce4Mx,
+            _ => ToadForceIdentity::Own,
+        };
+    } else {
+        hardware.toadforce_identity = baseline.toadforce_identity;
+    }
     crate::config::update_text("", &baseline, &hardware, &[], None)
 }
 
@@ -130,8 +135,10 @@ pub fn machine_text(settings: &Settings) -> String {
 /// A state saved before they recorded the network card keeps the card
 /// `settings` have. One saved before they always recorded the processor
 /// has no `cpu` for the 486, the default then whatever the display
-/// adapter. One saved before they recorded the ToadForce's identity is
-/// of a ToadForce that reported its own, the only identity then.
+/// adapter. A ToadForce state saved before they recorded its identity is
+/// of a ToadForce that reported its own, the only identity then. A state
+/// of another adapter keeps the identity `settings` have, which its
+/// program never saw.
 pub fn machine_settings(text: &str, settings: &Settings) -> Settings {
     let config = crate::config::parse(text, Path::new("."), None);
     let mut from = Settings::from_config(&config);
@@ -139,7 +146,9 @@ pub fn machine_settings(text: &str, settings: &Settings) -> Settings {
         from.cpu = Some(crate::cpu::CpuModel::I486);
     }
     let recorded = entries(text);
-    if !recorded.contains_key("emulator.toadforce_identity") {
+    if !from.machine.is_toadforce() {
+        from.toadforce_identity = settings.toadforce_identity;
+    } else if !recorded.contains_key("emulator.toadforce_identity") {
         from.toadforce_identity = crate::win32::identity::ToadForceIdentity::Own;
     }
     if !recorded.contains_key("network.ne2000") {
@@ -415,28 +424,71 @@ mod tests {
         let mut settings = Settings { machine: Adapter::Cga, cpu: Some(CpuModel::I386), memsize: Some(8), ems: false, ..Default::default() };
         settings.sound.gus.enabled = false;
         settings.scale = 3;
-        settings.toadforce_identity = crate::win32::identity::ToadForceIdentity::GeForce4Mx;
         let text = machine_text(&settings);
         let current = Settings { scale: 2, ..Default::default() };
         let loaded = machine_settings(&text, &current);
         assert_eq!((loaded.machine, loaded.cpu, loaded.memsize, loaded.ems), (Adapter::Cga, Some(CpuModel::I386), Some(8), false));
         assert_eq!(loaded.sound, settings.sound);
-        assert_eq!(loaded.toadforce_identity, settings.toadforce_identity);
         assert_eq!(loaded.scale, 2, "the display's settings stay");
-        // The card's own identity, which isn't the default, comes back,
-        // and a header from before the setting is of a card that
-        // reported its own.
+        // A ToadForce's identity is always written and comes back, and a
+        // header from before the setting is of a card that reported its
+        // own.
         use crate::win32::identity::ToadForceIdentity;
-        settings.toadforce_identity = ToadForceIdentity::Own;
-        let text = machine_text(&settings);
-        assert!(text.contains("toadforce_identity=toadforce"), "{text}");
-        assert_eq!(machine_settings(&text, &current).toadforce_identity, ToadForceIdentity::Own);
-        let default = machine_text(&Settings::default());
-        assert!(default.contains("toadforce_identity=geforce4_mx"), "always written: {default}");
+        for identity in ToadForceIdentity::ALL {
+            let toadforce = Settings {
+                machine: Adapter::ToadForce,
+                toadforce_identity: identity,
+                ..Default::default()
+            };
+            let text = machine_text(&toadforce);
+            let line = format!("toadforce_identity={}", identity.name());
+            assert!(text.contains(&line), "{text}");
+            let other = ToadForceIdentity::ALL
+                .into_iter()
+                .find(|&i| i != identity)
+                .unwrap();
+            let current = Settings {
+                toadforce_identity: other,
+                ..current.clone()
+            };
+            assert_eq!(
+                machine_settings(&text, &current).toadforce_identity,
+                identity
+            );
+        }
         let old = "[emulator]
 machine=svga_toadforce
 ";
-        assert_eq!(machine_settings(old, &current).toadforce_identity, ToadForceIdentity::Own);
+        assert_eq!(
+            machine_settings(old, &current).toadforce_identity,
+            ToadForceIdentity::Own
+        );
+        // Another adapter's state, old or new, has no identity, and keeps
+        // the machine's: its program was told of no ToadForce.
+        let own = Settings {
+            toadforce_identity: ToadForceIdentity::Own,
+            ..settings.clone()
+        };
+        assert!(!machine_text(&own).contains("toadforce_identity"));
+        assert!(!machine_text(&Settings::default()).contains("toadforce_identity"));
+        let identity = machine_settings(&text, &current).toadforce_identity;
+        assert_eq!(identity, current.toadforce_identity);
+        let kept = Settings {
+            toadforce_identity: ToadForceIdentity::Own,
+            ..current.clone()
+        };
+        assert_eq!(
+            machine_settings(&text, &kept).toadforce_identity,
+            ToadForceIdentity::Own
+        );
+        let s3 = Settings {
+            machine: Adapter::S3,
+            ..Default::default()
+        };
+        let old = "[emulator]
+machine=svga_s3
+";
+        assert_eq!(machine_differences(old, &s3), Vec::<String>::new());
     }
 
     /// A state's memory is its own: the default for its CPU and card,
