@@ -5395,7 +5395,7 @@ fn direct3d_5_lists_the_rgb_device_before_the_hal_and_no_ramp_device() {
     let r = results(&cpu, data, peek(&cpu, data + CALLS));
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
 
-    // Without a 3D card, the software devices alone.
+    // Without a 3D card, the RGB device alone.
     let (cpu, data) = ramp_device_program("ramp_device_svga", machine_without_3d);
     assert_eq!(seen_devices(&cpu, data), [[RGB, 0, 2]]);
     let r = results(&cpu, data, peek(&cpu, data + CALLS));

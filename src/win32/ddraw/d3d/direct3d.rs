@@ -121,10 +121,11 @@ impl Listed {
 }
 
 /// The devices IDirect3D of `version` has with the card `card`, in the
-/// order it lists them: the software devices first (the Ramp device up
-/// to Direct3D 5's IDirect3D2, then the RGB one) and the card's HAL
-/// device last, after which Direct3D 7 has the T&L HAL device on a card
-/// that transforms and lights.
+/// order Windows 98 SE's DirectX 6.1 lists them: the software devices
+/// first (the Ramp device up to Direct3D 5's IDirect3D2, then the RGB
+/// one) and the card's HAL device last, after which Direct3D 7 has the
+/// T&L HAL device on a card that transforms and lights. EnumDevices
+/// lists them without the Ramp device (`listed`).
 fn devices(card: Option<Kind>, version: u32) -> Vec<Listed> {
     let mut list = Vec::new();
     if version <= 2 {
@@ -142,14 +143,15 @@ fn devices(card: Option<Kind>, version: u32) -> Vec<Listed> {
 
 /// The devices EnumDevices lists, in its order: those IDirect3D of
 /// `version` has (`devices`) but the Ramp device. The DirectX the
-/// built-in Windows reports (8.1, `version::directx`) has no Ramp
-/// rasterizer since DirectX 7 and lists none, as Wine's EnumDevices
-/// doesn't, while a program that names the Ramp device's GUID still
-/// finds and makes it (Wine's d3d.c finds it on Windows, and Warhammer:
-/// Dark Omen makes it without looking for it). The Sims lists the
-/// devices through IDirect3D, asks IDirect3D3's EnumZBufferFormats for
-/// the first one's depth formats, and ends at start when that is the
-/// Ramp device, which IDirect3D3 hasn't got (#2862).
+/// built-in Windows reports (8.1, or 8.0a as Windows 95,
+/// `version::directx`) has had no Ramp rasterizer since DirectX 7 and
+/// lists none, as Wine's EnumDevices doesn't, while a program that
+/// names the Ramp device's GUID still finds and makes it (Wine's d3d.c
+/// finds it on Windows, and Warhammer: Dark Omen makes it without
+/// looking for it). The Sims lists the devices through IDirect3D, asks
+/// IDirect3D3's EnumZBufferFormats for the first one's depth formats,
+/// and ends at start when that is the Ramp device, which IDirect3D3
+/// hasn't got (#2862).
 fn listed(card: Option<Kind>, version: u32) -> Vec<Listed> {
     let mut list = devices(card, version);
     list.retain(|&l| l != Listed::Ramp);
@@ -459,14 +461,18 @@ const D3DFDS_GUID: u32 = 0x2;
 const D3DFDS_HARDWARE: u32 = 0x4;
 
 /// FindDevice(this, search, result): the first device that matches the
-/// search, the HAL before the software devices, with its descriptions
-/// of the size the result has room for. The search may ask for a GUID,
-/// for hardware or software, and for color models: D3DCOLOR_MONO (1)
-/// and D3DCOLOR_RGB (2) are bits, and a device matches a search that
-/// has its model's bit. Wine's d3d.c finds a device on Windows for the
+/// search, the HAL before the RGB device and the Ramp device, which
+/// EnumDevices doesn't list (`listed`), last, with its descriptions of
+/// the size the result has room for. The search may ask for a GUID, for
+/// hardware or software, and for color models: D3DCOLOR_MONO (1) and
+/// D3DCOLOR_RGB (2) are bits, and a device matches a search that has
+/// its model's bit. Wine's d3d.c finds a device on Windows for the
 /// model 0xDEADBEEF, which has both bits; a program that asks for RGB
-/// gets the HAL or the RGB device, and one that asks for MONO the Ramp
-/// device.
+/// gets the HAL or the RGB device, and one that asks for MONO alone or
+/// for the Ramp device's GUID the Ramp device. A search for any
+/// software device gets the RGB one, so a program doesn't come by the
+/// Ramp device's GUID without naming it and pass it to IDirect3D3,
+/// which hasn't got it (#2862).
 pub fn find_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, search, result] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -492,7 +498,7 @@ pub fn find_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let card = super::hal::card(cpu, dd);
     let mut list = devices(card.map(|c| c.kind), d3d_version(vtable));
     list.retain(|&l| l != Listed::TnlHal);
-    list.sort_by_key(|l| l.model() != 0);
+    list.sort_by_key(|&l| (l == Listed::Ramp, l.model() != 0));
     let found = list.into_iter().find(|&l| {
         (flags & D3DFDS_GUID == 0 || guid == Some(l.guid()))
             && (flags & D3DFDS_HARDWARE == 0 || hardware == (l.model() == 0))
