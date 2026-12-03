@@ -209,7 +209,8 @@ shaders, and 32 to 128 MB. `geforce4_mx` is an NVIDIA GeForce4 MX 440
 
 The preset changes what `src/win32/identity.rs` reports: both
 identifiers, the adapter's name that EnumDisplayDevicesA gives, and the
-device's keys under `HKLM\Enum\PCI` and `Class\Display`. The
+device's keys under `HKLM\Enum\PCI` and `Class\Display`. A save state's
+header records the setting, and loading the state brings it back. The
 configuration space keeps 1234h:7F01h. A Windows booted from a disk
 image matches its drivers on those IDs, and with an NVIDIA card's it
 would load NVIDIA's driver, which can't drive this card. A program that

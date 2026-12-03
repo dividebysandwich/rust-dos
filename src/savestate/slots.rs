@@ -106,12 +106,13 @@ pub fn decode(data: &[u8]) -> Result<(Header, Vec<u8>), String> {
 }
 
 /// The settings of the hardware a state is of, as configuration text:
-/// the processor, the memory, the sound, the display adapter and its
-/// monitor, the network card, and the speed. What differs from the
-/// defaults is written, and whether there is a network card and the
-/// processor always: the model the machine has, set or derived
-/// (`Settings::cpu_model`), as the default depends on the display adapter
-/// and on the rust-dos that saved the state.
+/// the processor, the memory, the sound, the display adapter, its
+/// monitor and the identity a ToadForce reports, the network card, and
+/// the speed. What differs from the defaults is written, and whether
+/// there is a network card and the processor always: the model the
+/// machine has, set or derived (`Settings::cpu_model`), as the default
+/// depends on the display adapter and on the rust-dos that saved the
+/// state.
 pub fn machine_text(settings: &Settings) -> String {
     let hardware =
         Settings { cpu: Some(settings.cpu_model()), ..with_machine(&Settings::default(), settings) };
@@ -219,6 +220,9 @@ fn with_machine(base: &Settings, from: &Settings) -> Settings {
         voodoo: crate::voodoo::VoodooSettings { enabled: from.voodoo.enabled, board: from.voodoo.board, ..base.voodoo },
         powervr: from.powervr,
         monochrome: from.monochrome,
+        // What the built-in Windows reported to the state's program, which
+        // the bus doesn't save (`Bus::toadforce_identity`).
+        toadforce_identity: from.toadforce_identity,
         cycles: from.cycles,
         cpu: from.cpu,
         memsize: from.memsize,
@@ -401,11 +405,13 @@ mod tests {
         let mut settings = Settings { machine: Adapter::Cga, cpu: Some(CpuModel::I386), memsize: Some(8), ems: false, ..Default::default() };
         settings.sound.gus.enabled = false;
         settings.scale = 3;
+        settings.toadforce_identity = crate::win32::identity::ToadForceIdentity::GeForce4Mx;
         let text = machine_text(&settings);
         let current = Settings { scale: 2, ..Default::default() };
         let loaded = machine_settings(&text, &current);
         assert_eq!((loaded.machine, loaded.cpu, loaded.memsize, loaded.ems), (Adapter::Cga, Some(CpuModel::I386), Some(8), false));
         assert_eq!(loaded.sound, settings.sound);
+        assert_eq!(loaded.toadforce_identity, settings.toadforce_identity);
         assert_eq!(loaded.scale, 2, "the display's settings stay");
     }
 
