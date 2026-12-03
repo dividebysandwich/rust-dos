@@ -3703,7 +3703,7 @@ the prompt:
 MOUNT                                     list drives
 MOUNT A ~/dos/floppy                      mount a host directory
 MOUNT D ~/dos/cd -t cdrom -label GAMECD   same, with -t for the type
-MOUNT D ~/game-files/my-game/disc.cue          mount a CD image
+MOUNT D ~/game-files/my-game/disc.cue     mount a CD image
 MOUNT D C:\GAME\CD\GAME.CUE               the same, by its DOS path
 MOUNT A disk1.img disk2.img               floppy images; Ctrl+F4 changes disks
 MOUNT A disk*.img                         the same, with a wildcard
@@ -4088,16 +4088,16 @@ The hard disks are ATA disks on the IDE channels of the booted machine as
 well, the same images INT 13h reads and writes: the first (80h) the
 primary channel's master (ports 1F0h-1F7h and 3F6h, IRQ 14), the second
 its slave. A system's own IDE driver (Windows 9x's 32-bit disk access,
-Linux, a DOS ATA driver) finds them there, by LBA or by cylinder, head and
-sector with no more than 16 heads (1024/64/63 for INT 13h is 4096/16/63),
-and the CMOS lists them as the user-defined type 47. A CD image or folder mounted
-as a CD-ROM drive (`MOUNT D ~/game-files/my-game/disc.cue`) is an
-ATAPI CD-ROM drive on the secondary channel's master (ports 170h-177h
-and 376h, IRQ 15), and without one there is an empty drive (see below).
-Windows 95
-finds the channels through the Plug and Play BIOS with its own driver,
-reads the disc and plays its CD audio; Ctrl+F4 or another `MOUNT` changes
-the disc, and Windows notices. With more than one CD-ROM drive, the first
+Linux, a DOS ATA driver) finds them there, by LBA or by cylinder, head
+and sector with no more than 16 heads (1024/64/63 for INT 13h is
+4096/16/63), and the CMOS lists them as the user-defined type 47. A CD
+image or folder mounted as a CD-ROM drive
+(`MOUNT D ~/game-files/my-game/disc.cue`) is an ATAPI CD-ROM drive on
+the secondary channel's master (ports 170h-177h and 376h, IRQ 15), and
+without one there is an empty drive (see below). Windows 95 finds the
+channels through the Plug and Play BIOS with its own driver, reads the
+disc and plays its CD audio; Ctrl+F4 or another `MOUNT` changes the
+disc, and Windows notices. With more than one CD-ROM drive, the first
 drive letter with a disc is the one.
 
 MOUNT's (and IMGMOUNT's) `-ide 1m`, `1s`, `2m` or `2s` puts the disk or CD-ROM

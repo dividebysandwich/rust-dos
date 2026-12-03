@@ -103,9 +103,10 @@ the program. A zip of the game or a GOG install dropped there becomes a
 game and starts. Leave the speed at its default, `auto`: it finds the
 speed the game needs.
 
-`-d` only sets drive C:. A game on a CD image needs a game profile
-(below), which mounts the image on a `[drives]` line that ends in
-`cdrom` and gives the game a C: folder to install to.
+`-d` only sets drive C:. Drop a game's CD image onto the window to put
+it in the CD-ROM drive, or give the game a profile (below) that mounts
+the image on a `[drives]` line that ends in `cdrom` each time it starts,
+with a C: folder to install to.
 
 To start the game with one command next time, with its saves kept apart
 from its files, give it a [game

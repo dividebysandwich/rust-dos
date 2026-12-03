@@ -58,8 +58,8 @@ What the almanac can't carry:
 * the drives and commands of a game installed from its CD images: a
   [game profile](../CONFIGURATION.md#game-profiles) that mounts the
   images, runs the game's setup on the first start and starts the game
-  on every start after it. The paths under `~/games` are examples: put
-  your own. A game started from its profile runs with the profile's
+  on every start after it. The paths under `~/game-files` are examples:
+  put your own. A game started from its profile runs with the profile's
   settings, so these profiles carry them too;
 * settings outside its list, such as `win32_dlls` and `win32_trace`;
 * limits that are known;
@@ -122,8 +122,8 @@ that names the game, its settings and what happened.
   hdma=5
 
   [drives]
-  C=~/games/down-under-dan/c
-  D=~/games/down-under-dan/disc.iso cdrom
+  C=~/game-files/down-under-dan/c
+  D=~/game-files/down-under-dan/disc.iso cdrom
 
   [autoexec]
   D:
@@ -147,8 +147,8 @@ that names the game, its settings and what happened.
   name=Alien Legacy
 
   [drives]
-  C=~/games/alien-legacy/c
-  D=~/games/alien-legacy/disc.cue cdrom
+  C=~/game-files/alien-legacy/c
+  D=~/game-files/alien-legacy/disc.cue cdrom
 
   [autoexec]
   D:
@@ -174,8 +174,8 @@ that names the game, its settings and what happened.
   name=Alien Odyssey
 
   [drives]
-  C=~/games/alien-odyssey/c
-  D=~/games/alien-odyssey/alien-odyssey.cue cdrom
+  C=~/game-files/alien-odyssey/c
+  D=~/game-files/alien-odyssey/alien-odyssey.cue cdrom
 
   [autoexec]
   D:
@@ -205,8 +205,8 @@ that names the game, its settings and what happened.
   cpu=pentium
 
   [drives]
-  C=~/games/birthright/game
-  D=~/games/birthright/birthright.cue cdrom
+  C=~/game-files/birthright/c
+  D=~/game-files/birthright/birthright.cue cdrom
 
   [autoexec]
   D:
@@ -233,8 +233,8 @@ that names the game, its settings and what happened.
   name=CyberMage: Darklight Awakening
 
   [drives]
-  C=~/games/cybermage/c
-  D=~/games/cybermage/cybermage.cue cdrom
+  C=~/game-files/cybermage/c
+  D=~/game-files/cybermage/cybermage.cue cdrom
 
   [autoexec]
   D:
@@ -282,8 +282,8 @@ that names the game, its settings and what happened.
   opl=opl3
 
   [drives]
-  C=~/games/dominus/game
-  D=~/games/dominus/Dominus.cue cdrom
+  C=~/game-files/dominus/c
+  D=~/game-files/dominus/Dominus.cue cdrom
 
   [autoexec]
   D:
@@ -313,8 +313,8 @@ that names the game, its settings and what happened.
   name=Druid: Daemons of the Mind
 
   [drives]
-  C=~/games/druid/c
-  D=~/games/druid/druid.cue cdrom
+  C=~/game-files/druid/c
+  D=~/game-files/druid/druid.cue cdrom
 
   [autoexec]
   D:
@@ -357,8 +357,8 @@ that names the game, its settings and what happened.
   opl=opl3
 
   [drives]
-  C=~/games/kaiser-deluxe/game
-  D=~/games/kaiser-deluxe/disc.iso cdrom
+  C=~/game-files/kaiser-deluxe/c
+  D=~/game-files/kaiser-deluxe/disc.iso cdrom
 
   [autoexec]
   D:
@@ -381,8 +381,8 @@ that names the game, its settings and what happened.
   name=Knights of Xentar
 
   [drives]
-  C=~/games/knights-of-xentar/c
-  D=~/games/knights-of-xentar/xentar.iso cdrom
+  C=~/game-files/knights-of-xentar/c
+  D=~/game-files/knights-of-xentar/xentar.iso cdrom
 
   [autoexec]
   D:
@@ -479,8 +479,8 @@ that names the game, its settings and what happened.
   name=Ultimate Domain
 
   [drives]
-  C=~/games/ultimate-domain/game
-  D="~/games/ultimate-domain/Ultimate Domain.cue" cdrom
+  C=~/game-files/ultimate-domain/c
+  D="~/game-files/ultimate-domain/Ultimate Domain.cue" cdrom
 
   [autoexec]
   D:
@@ -517,8 +517,8 @@ that names the game, its settings and what happened.
   opl=opl3
 
   [drives]
-  C=~/games/utopia/c
-  D=~/games/utopia/disc.cue cdrom
+  C=~/game-files/utopia/c
+  D=~/game-files/utopia/disc.cue cdrom
 
   [autoexec]
   D:
@@ -545,8 +545,8 @@ that names the game, its settings and what happened.
   name=Wolf
 
   [drives]
-  C=~/games/wolf/game
-  D="~/games/wolf/Wolf (USA).cue" cdrom
+  C=~/game-files/wolf/c
+  D="~/game-files/wolf/Wolf (USA).cue" cdrom
 
   [autoexec]
   D:
@@ -573,8 +573,8 @@ that names the game, its settings and what happened.
   name=Z
 
   [drives]
-  C=~/games/z/game
-  D=~/games/z/z.cue cdrom
+  C=~/game-files/z/c
+  D=~/game-files/z/z.cue cdrom
 
   [autoexec]
   D:
@@ -616,8 +616,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/adrenix/c
-  D=~/games/adrenix/disc.cue cdrom
+  C=~/game-files/adrenix/c
+  D=~/game-files/adrenix/disc.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -649,8 +649,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/age-of-empires-gold/c
-  D=~/games/age-of-empires-gold/aoe.cue cdrom
+  C=~/game-files/age-of-empires-gold/c
+  D=~/game-files/age-of-empires-gold/aoe.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -684,15 +684,15 @@ opcode, `win32_version=98se` when a message names the version, more
   memsize=128
 
   [drives]
-  C=~/games/aliens-versus-predator/c
-  D=~/games/aliens-versus-predator/avp1.cue cdrom
+  C=~/game-files/aliens-versus-predator/c
+  D=~/game-files/aliens-versus-predator/avp1.cue cdrom
 
   [autoexec]
   SET TEMP=C:\
   D:
   IF NOT EXIST C:\PROGRA~1\FOX\ALIENS~1\AVP.EXE SETUP.EXE
   MOUNT -u D
-  MOUNT D ~/games/aliens-versus-predator/avp2.cue
+  MOUNT D ~/game-files/aliens-versus-predator/avp2.cue
   C:
   CD \PROGRA~1\FOX\ALIENS~1
   AVP.EXE
@@ -718,8 +718,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/beasts-and-bumpkins/c
-  D=~/games/beasts-and-bumpkins/beasts-and-bumpkins.cue cdrom
+  C=~/game-files/beasts-and-bumpkins/c
+  D=~/game-files/beasts-and-bumpkins/beasts-and-bumpkins.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -750,8 +750,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/beetle-crazy-cup/game
-  D=~/games/beetle-crazy-cup/Beetle.cue cdrom
+  C=~/game-files/beetle-crazy-cup/c
+  D=~/game-files/beetle-crazy-cup/Beetle.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -786,8 +786,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/biosys/game
-  D=~/games/biosys/disc1/Biosys.cue ~/games/biosys/disc2/Biosys.cue cdrom
+  C=~/game-files/biosys/c
+  D=~/game-files/biosys/disc1/Biosys.cue ~/game-files/biosys/disc2/Biosys.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -819,8 +819,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/civilization-2/game
-  D=~/games/civilization-2/civ2.cue cdrom
+  C=~/game-files/civilization-2/c
+  D=~/game-files/civilization-2/civ2.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -853,8 +853,8 @@ opcode, `win32_version=98se` when a message names the version, more
   memsize=64
 
   [drives]
-  C=~/games/civilization-2-mge/c
-  D=~/games/civilization-2-mge/civ2-mge.cue cdrom
+  C=~/game-files/civilization-2-mge/c
+  D=~/game-files/civilization-2-mge/civ2-mge.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -887,8 +887,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/cyberstorm-2/c
-  D=~/games/cyberstorm-2/cyberstorm-2.cue cdrom
+  C=~/game-files/cyberstorm-2/c
+  D=~/game-files/cyberstorm-2/cyberstorm-2.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -925,8 +925,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/cyberswine/game
-  D=~/games/cyberswine/Cyberswine.cue cdrom
+  C=~/game-files/cyberswine/c
+  D=~/game-files/cyberswine/Cyberswine.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -956,8 +956,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/deadlock-2/game
-  D=~/games/deadlock-2/deadlock2.cue cdrom
+  C=~/game-files/deadlock-2/c
+  D=~/game-files/deadlock-2/deadlock2.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -990,8 +990,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/delta-force/game
-  D="~/games/delta-force/Delta Force (USA).cue" cdrom
+  C=~/game-files/delta-force/c
+  D="~/game-files/delta-force/Delta Force (USA).cue" cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1026,8 +1026,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/demolition-racer/game
-  D=~/games/demolition-racer/demolition-racer.cue cdrom
+  C=~/game-files/demolition-racer/c
+  D=~/game-files/demolition-racer/demolition-racer.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1060,8 +1060,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/diablo/c
-  D=~/games/diablo/disc.cue cdrom
+  C=~/game-files/diablo/c
+  D=~/game-files/diablo/disc.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1094,8 +1094,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/drakan/game
-  D=~/games/drakan/drakan.cue cdrom
+  C=~/game-files/drakan/c
+  D=~/game-files/drakan/drakan.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1134,15 +1134,15 @@ opcode, `win32_version=98se` when a message names the version, more
   memsize=32
 
   [drives]
-  C=~/games/redguard/c
-  D=~/games/redguard/disc1.cue cdrom
+  C=~/game-files/redguard/c
+  D=~/game-files/redguard/disc1.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
   D:
   IF NOT EXIST C:\PROGRA~1\REDGUARD\REDGUARD.EXE SETUP.EXE
   MOUNT -u D
-  MOUNT D ~/games/redguard/disc2.cue
+  MOUNT D ~/game-files/redguard/disc2.cue
   C:
   CD \PROGRA~1\REDGUARD
   REDGUARD.EXE
@@ -1186,8 +1186,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_desktop=800x600
 
   [drives]
-  C=~/games/fields-of-fire/c
-  D=~/games/fields-of-fire/fields-of-fire.cue cdrom
+  C=~/game-files/fields-of-fire/c
+  D=~/game-files/fields-of-fire/fields-of-fire.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1220,8 +1220,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/galapagos/game
-  D=~/games/galapagos/galapagos.cue cdrom
+  C=~/game-files/galapagos/c
+  D=~/game-files/galapagos/galapagos.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1260,8 +1260,8 @@ opcode, `win32_version=98se` when a message names the version, more
   output=pdf
 
   [drives]
-  C=~/games/geosafari-animals/game
-  D=~/games/geosafari-animals/GSA.ISO cdrom
+  C=~/game-files/geosafari-animals/c
+  D=~/game-files/geosafari-animals/GSA.ISO cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1294,8 +1294,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/glover/game
-  D=~/games/glover/GLOVER.iso cdrom
+  C=~/game-files/glover/c
+  D=~/game-files/glover/GLOVER.iso cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1341,8 +1341,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/interstate-76/c
-  D=~/games/interstate-76/disc1.cue ~/games/interstate-76/disc2.cue cdrom
+  C=~/game-files/interstate-76/c
+  D=~/game-files/interstate-76/disc1.cue ~/game-files/interstate-76/disc2.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1378,8 +1378,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/war-of-the-worlds/game
-  D=~/games/war-of-the-worlds/disc1.cue ~/games/war-of-the-worlds/disc2.cue cdrom
+  C=~/game-files/war-of-the-worlds/c
+  D=~/game-files/war-of-the-worlds/disc1.cue ~/game-files/war-of-the-worlds/disc2.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1412,8 +1412,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/leadfoot/c
-  D=~/games/leadfoot/disc.iso cdrom
+  C=~/game-files/leadfoot/c
+  D=~/game-files/leadfoot/disc.iso cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1446,8 +1446,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/mageslayer/c
-  D=~/games/mageslayer/disc.cue cdrom
+  C=~/game-files/mageslayer/c
+  D=~/game-files/mageslayer/disc.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1477,8 +1477,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_depth=8
 
   [drives]
-  C=~/games/magic-school-bus-solar-system/game
-  D=~/games/magic-school-bus-solar-system/MSBSOLAR.cue cdrom
+  C=~/game-files/magic-school-bus-solar-system/c
+  D=~/game-files/magic-school-bus-solar-system/MSBSOLAR.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1514,8 +1514,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/mechcommander/c
-  D=~/games/mechcommander/disc.cue cdrom
+  C=~/game-files/mechcommander/c
+  D=~/game-files/mechcommander/disc.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1548,8 +1548,8 @@ opcode, `win32_version=98se` when a message names the version, more
   memsize=64
 
   [drives]
-  C=~/games/men-in-black/c
-  D=~/games/men-in-black/men-in-black.cue cdrom
+  C=~/game-files/men-in-black/c
+  D=~/game-files/men-in-black/men-in-black.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1583,8 +1583,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/monopoly/c
-  D=~/games/monopoly/monopoly.cue cdrom
+  C=~/game-files/monopoly/c
+  D=~/game-files/monopoly/monopoly.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1630,8 +1630,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/myth-the-fallen-lords/game
-  D="~/games/myth-the-fallen-lords/Myth - The Fallen Lords.cue" cdrom
+  C=~/game-files/myth-the-fallen-lords/c
+  D="~/game-files/myth-the-fallen-lords/Myth - The Fallen Lords.cue" cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1674,8 +1674,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/myth-2/game
-  D=~/games/myth-2/myth2.cue cdrom
+  C=~/game-files/myth-2/c
+  D=~/game-files/myth-2/myth2.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1719,8 +1719,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/myth-3/c
-  D=~/games/myth-3/myth-3.cue cdrom
+  C=~/game-files/myth-3/c
+  D=~/game-files/myth-3/myth-3.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1759,8 +1759,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/nocturne/c
-  D=~/games/nocturne/disc1.cue ~/games/nocturne/disc2.cue cdrom
+  C=~/game-files/nocturne/c
+  D=~/game-files/nocturne/disc1.cue ~/game-files/nocturne/disc2.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1804,8 +1804,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/outlaw-racers/c
-  D=~/games/outlaw-racers/disc.cue cdrom
+  C=~/game-files/outlaw-racers/c
+  D=~/game-files/outlaw-racers/disc.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1841,8 +1841,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/phoenix/c
-  D=~/games/phoenix/disc1.cue ~/games/phoenix/disc2.cue cdrom
+  C=~/game-files/phoenix/c
+  D=~/game-files/phoenix/disc1.cue ~/game-files/phoenix/disc2.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1880,8 +1880,8 @@ opcode, `win32_version=98se` when a message names the version, more
   memsize=128
 
   [drives]
-  C=~/games/project-igi/c
-  D=~/games/project-igi/project-igi.cue cdrom
+  C=~/game-files/project-igi/c
+  D=~/game-files/project-igi/project-igi.cue cdrom
 
   [autoexec]
   SET TEMP=C:\
@@ -1937,8 +1937,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/rage-rally/game
-  D="~/games/rage-rally/Rage Rally.iso" cdrom
+  C=~/game-files/rage-rally/c
+  D="~/game-files/rage-rally/Rage Rally.iso" cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -1974,8 +1974,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/rent-a-hero/game
-  D=~/games/rent-a-hero/disc1.cue ~/games/rent-a-hero/disc2.cue cdrom
+  C=~/game-files/rent-a-hero/c
+  D=~/game-files/rent-a-hero/disc1.cue ~/game-files/rent-a-hero/disc2.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2011,8 +2011,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/sanity/game
-  D="~/games/sanity/Sanity - Aiken's Artifact.cue" cdrom
+  C=~/game-files/sanity/c
+  D="~/game-files/sanity/Sanity - Aiken's Artifact.cue" cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2044,8 +2044,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/shipwreckers/game
-  D=~/games/shipwreckers/shipwreckers.cue cdrom
+  C=~/game-files/shipwreckers/c
+  D=~/game-files/shipwreckers/shipwreckers.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2087,8 +2087,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/sorry/c
-  D=~/games/sorry/disc.iso cdrom
+  C=~/game-files/sorry/c
+  D=~/game-files/sorry/disc.iso cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2130,8 +2130,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_desktop=1024x768
 
   [drives]
-  C=~/games/ds9-the-fallen/game
-  D=~/games/ds9-the-fallen/StarTrekDeepSpaceNine-TheFallen-Win95-Eng.iso cdrom
+  C=~/game-files/ds9-the-fallen/c
+  D=~/game-files/ds9-the-fallen/StarTrekDeepSpaceNine-TheFallen-Win95-Eng.iso cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2162,8 +2162,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/stratosphere/c
-  D=~/games/stratosphere/disc.cue cdrom
+  C=~/game-files/stratosphere/c
+  D=~/game-files/stratosphere/disc.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2202,8 +2202,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/sub-culture/c
-  D=~/games/sub-culture/sub-culture.cue cdrom
+  C=~/game-files/sub-culture/c
+  D=~/game-files/sub-culture/sub-culture.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2245,8 +2245,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/test-drive-4/game
-  D=~/games/test-drive-4/TestDrive4.cue cdrom
+  C=~/game-files/test-drive-4/c
+  D=~/game-files/test-drive-4/TestDrive4.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2276,8 +2276,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_depth=8
 
   [drives]
-  C=~/games/timon-and-pumbaa/game
-  D=~/games/timon-and-pumbaa/jungle.cue cdrom
+  C=~/game-files/timon-and-pumbaa/c
+  D=~/game-files/timon-and-pumbaa/jungle.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2311,8 +2311,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/tone-rebellion/game
-  D=~/games/tone-rebellion/tone-rebellion.cue cdrom
+  C=~/game-files/tone-rebellion/c
+  D=~/game-files/tone-rebellion/tone-rebellion.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2351,8 +2351,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/tribal-rage/c
-  D=~/games/tribal-rage/disc.cue cdrom
+  C=~/game-files/tribal-rage/c
+  D=~/game-files/tribal-rage/disc.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2388,8 +2388,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_depth=8
 
   [drives]
-  C=~/games/wages-of-war/game
-  D=~/games/wages-of-war/WagesOfWar.iso cdrom
+  C=~/game-files/wages-of-war/c
+  D=~/game-files/wages-of-war/WagesOfWar.iso cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2422,8 +2422,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/wargames/c
-  D=~/games/wargames/wargames.cue cdrom
+  C=~/game-files/wargames/c
+  D=~/game-files/wargames/wargames.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
@@ -2475,8 +2475,8 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/games/zax/game
-  D=~/games/zax/zax.cue cdrom
+  C=~/game-files/zax/c
+  D=~/game-files/zax/zax.cue cdrom
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP

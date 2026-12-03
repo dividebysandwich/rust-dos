@@ -76,8 +76,8 @@ the game's files can be in `D:\Games\Descent 2`, say.
   paths or paths from `~`, your home folder. A relative path is taken
   from the `games` folder, not from the folder you start Rust-DOS in.
   On Linux the case of each letter counts (`Sorry.iso` and `sorry.iso`
-  are two files). A path with spaces goes in quotes, and on
-  Windows either kind of slash works: `C=D:\Games\Doom` or
+  are two files). A path with spaces goes in quotes, and on Windows
+  either kind of slash works: `C=D:\Games\Doom` or
   `C="D:/My Games/Doom"`.
 - **The folder for drive C:** has to be there before the first start,
   even when it is empty because the game's installer fills it.
@@ -304,9 +304,9 @@ rust-dos --game monkey
 ```
 
 Make the `c` folder, empty, before the first start. The images go in A:
-one after the other: Ctrl+F4 puts the next one in
-when the installer asks for it. After the install, change the
-`[autoexec]` to start the game from C:.
+one after the other: Ctrl+F4 puts the next one in when the installer
+asks for it. After the install, change the `[autoexec]` to start the
+game from C:.
 
 See: [mounting drives](CONFIGURATION.md#mounting-drives),
 [disk images](CONFIGURATION.md#disk-images).
@@ -438,16 +438,15 @@ EI.EXE
 rust-dos --game ei
 ```
 
-The files are where [the CD game above](#where-the-files-go) has them:
-the profile is `games/ei.conf` in the configuration folder
+The files go as [where the files go](#where-the-files-go) shows for the
+DOS game: the profile is `games/ei.conf` in the configuration folder
 (`~/.config/rust-dos/games/ei.conf` on Linux), and the game's files are
 in `~/game-files/enemy-infestation`. Its `c` folder has to be there,
 empty, before the first start: the setup installs into it. The CD image
 is mounted by the profile's `D=` line, not by `-d`. The `[emulator]`
-lines are the ones every Windows game
-wants: a Voodoo3 for Direct3D, OpenGL and Glide, a Pentium II for the
-instructions games of the time use, and Windows 98 SE. Add `memsize=128` for
-a 3D game from 1998 on.
+lines are the ones every Windows game wants: a Voodoo3 for Direct3D,
+OpenGL and Glide, a Pentium II for the instructions games of the time
+use, and Windows 98 SE. Add `memsize=128` for a 3D game from 1998 on.
 
 The `[autoexec]` lines run at the DOS prompt, so they use 8.3 names
 (`PROGRA~1` for `Program Files`). After the first install, `DIR C:\` at
