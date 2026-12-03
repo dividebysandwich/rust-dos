@@ -228,7 +228,17 @@ fn sectors_whose_edc_fails_are_read_errors() {
         let l = lba.to_be_bytes();
         [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, 0xF8, 0, 0]
     };
-    for cdb in [read_cd(bad), read10(bad, 1), read10(bad - 1, 3)] {
+    // READ CD MSF: the same fields, from one MSF address up to another,
+    // in which sector 0 is at 00:02:00.
+    let read_cd_msf = |lba: u32, count: u32| {
+        let msf = |l: u32| {
+            let f = l + 150;
+            [(f / 75 / 60) as u8, (f / 75 % 60) as u8, (f % 75) as u8]
+        };
+        let (s, e) = (msf(lba), msf(lba + count));
+        [0xB9, 0, 0, s[0], s[1], s[2], e[0], e[1], e[2], 0xF8, 0, 0]
+    };
+    for cdb in [read_cd(bad), read_cd_msf(bad, 1), read10(bad, 1), read10(bad - 1, 3)] {
         assert_eq!(
             packet(&mut bus, cdb, 0xFFFE),
             Err(0x34),
@@ -242,10 +252,12 @@ fn sectors_whose_edc_fails_are_read_errors() {
         );
     }
     // The information field names the sector that failed.
-    packet(&mut bus, read10(bad - 1, 3), 0xFFFE).unwrap_err();
-    let s = packet(&mut bus, [0x03, 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0], 18).unwrap();
-    assert_eq!(s[0], 0xF0, "valid, current error");
-    assert_eq!(s[3..7], bad.to_be_bytes());
+    for cdb in [read10(bad - 1, 3), read_cd_msf(bad - 1, 3)] {
+        packet(&mut bus, cdb, 0xFFFE).unwrap_err();
+        let s = packet(&mut bus, [0x03, 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0], 18).unwrap();
+        assert_eq!(s[0], 0xF0, "valid, current error");
+        assert_eq!(s[3..7], bad.to_be_bytes(), "{:02X?}", cdb);
+    }
     // The sectors around it read.
     for lba in [bad - 1, bad + 1] {
         assert_eq!(
@@ -254,7 +266,103 @@ fn sectors_whose_edc_fails_are_read_errors() {
         );
         assert_eq!(packet(&mut bus, read_cd(lba), 2352).unwrap().len(), 2352);
         assert_eq!(sense(&mut bus), (0, 0, 0));
+        let raw = packet(&mut bus, read_cd_msf(lba, 1), 2352).unwrap();
+        assert_eq!(raw, packet(&mut bus, read_cd(lba), 2352).unwrap());
     }
+    // An ending address that is the starting one reads nothing.
+    let none = read_cd_msf(bad + 1, 0);
+    assert_eq!(packet(&mut bus, none, 2352).unwrap(), Vec::<u8>::new());
+    // One before the starting one is an invalid field (MMC).
+    let mut backwards = read_cd_msf(bad + 1, 0);
+    backwards[3..6].copy_from_slice(&read_cd_msf(bad + 2, 0)[3..6]);
+    assert_eq!(packet(&mut bus, backwards, 2352), Err(0x54), "illegal request, aborted");
+    assert_eq!(sense(&mut bus), (0x05, 0x24, 0x00), "invalid field in CDB");
+    // Any sector type (byte 1 of 0) with only the user data reads the
+    // sector's own: 2048 bytes of a Mode 1 sector, as READ(10) does.
+    let l = (bad + 1).to_be_bytes();
+    let user = [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, 0x10, 0, 0];
+    let data = packet(&mut bus, user, 0xFFFE).unwrap();
+    assert_eq!(data, packet(&mut bus, read10(bad + 1, 1), 2048).unwrap());
+    // The first track's pregap, before 00:02:00, isn't in the image but
+    // is on the disc: Mode 1 sectors of zeros, which drives read.
+    let pregap = [0xB9, 0, 0, 0, 1, 2, 0, 1, 3, 0x10, 0, 0];
+    assert_eq!(packet(&mut bus, pregap, 2048).unwrap(), vec![0; 2048]);
+    let raw = packet(&mut bus, read_cd(u32::MAX), 2352).unwrap();
+    assert_eq!(raw[12..16], [0, 1, 0x74, 1], "header of 00:01:74, Mode 1");
+    let edc = u32::from_le_bytes(raw[2064..2068].try_into().unwrap());
+    assert_eq!(edc, rust_dos::cdrom::edc(&raw[..2064]));
+    assert_eq!(raw[16..2064], [0; 2048]);
+    // A read from the pregap goes on into sector 0, and each sector's
+    // formatted Q says where it is: track 1's index 0 at 00:01:74, then
+    // its index 1 at 00:02:00.
+    let across = [0xB9, 0, 0, 0, 1, 74, 0, 2, 1, 0x10, 2, 0];
+    let data = packet(&mut bus, across, 0xFFFE).unwrap();
+    assert_eq!(data.len(), 2 * (2048 + 16));
+    assert_eq!(data[..2048], [0; 2048]);
+    assert_eq!(data[2048..2058], [0x41, 1, 0, 0, 0, 0, 0, 0, 1, 0x74]);
+    assert_eq!(data[2064..2064 + 2048], image[..2048]);
+    assert_eq!(data[4112..4122], [0x41, 1, 1, 0, 0, 0, 0, 0, 2, 0]);
+}
+
+#[test]
+fn read_cd_of_any_type_reads_each_mode_2_sector_s_own_fields() {
+    let dir = cdimage::scratch("ide_mode2_fields");
+    fs::create_dir_all(dir.join("c")).unwrap();
+    // A Mode 2 track as a 2336-byte image keeps it: the file system in
+    // XA Form 1 sectors (submode 08h), then two Form 2 ones (20h).
+    let image = iso("TESTDISC", &[file("HELLO.TXT", b"hello")]);
+    let form1 = image.len() / 2048;
+    let mut stored = Vec::new();
+    for data in image.chunks(2048) {
+        stored.extend([0, 0, 0x08, 0, 0, 0, 0x08, 0]);
+        stored.extend(data);
+        stored.extend([0; 280]);
+    }
+    for _ in 0..2 {
+        stored.extend([0, 0, 0x20, 0, 0, 0, 0x20, 0]);
+        stored.extend([0x77; 2328]);
+    }
+    fs::write(dir.join("GAME.BIN"), &stored).unwrap();
+    let cue = dir.join("GAME.CUE");
+    fs::write(
+        &cue,
+        "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE2/2336\r\n    INDEX 01 00:00:00\r\n",
+    )
+    .unwrap();
+    let mut bus = Bus::new(dir.join("c"));
+    bus.mount_drive(3, &cue, MountOptions::default(), false)
+        .unwrap();
+    bus.set_cycles_per_ms(1000);
+    bus.attach_ide();
+    let read_cd = |lba: usize, count: u8, fields: u8| {
+        let l = (lba as u32).to_be_bytes();
+        [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, count, fields, 0, 0]
+    };
+    let form2 = |i: usize| &stored[(form1 + i) * 2336..(form1 + i + 1) * 2336];
+
+    // User data: 2048 bytes of a Form 1 sector, and of a Form 2 one the
+    // 2328 after its subheader (MMC's Form 2 user data and its EDC).
+    let data = packet(&mut bus, read_cd(16, 1, 0x10), 0xFFFE).unwrap();
+    assert_eq!(data, image[16 * 2048..17 * 2048]);
+    let data = packet(&mut bus, read_cd(form1, 2, 0x10), 0xFFFE).unwrap();
+    assert_eq!(data[..2328], form2(0)[8..]);
+    assert_eq!(data[2328..], form2(1)[8..]);
+    // Subheader and user data: the 2336 bytes the image holds.
+    let data = packet(&mut bus, read_cd(form1 + 1, 1, 0x50), 0xFFFE).unwrap();
+    assert_eq!(data, form2(1));
+    // Header, subheader and user data of Form 1, then zeros for C2
+    // error flags.
+    let data = packet(&mut bus, read_cd(16, 1, 0x72), 0xFFFE).unwrap();
+    assert_eq!(data.len(), 4 + 8 + 2048 + 294);
+    assert_eq!(data[3], 2, "mode 2");
+    assert_eq!(data[4..12], [0, 0, 0x08, 0, 0, 0, 0x08, 0]);
+    assert_eq!(data[12..2060], image[16 * 2048..17 * 2048]);
+    assert!(data[2060..].iter().all(|&b| b == 0));
+    // A read that goes on from Form 1 sectors to Form 2 ones has fields
+    // of another size there: illegal mode for this track.
+    let across = read_cd(form1 - 1, 2, 0x10);
+    assert_eq!(packet(&mut bus, across, 0xFFFE), Err(0x54));
+    assert_eq!(sense(&mut bus), (0x05, 0x64, 0x00));
 }
 
 #[test]

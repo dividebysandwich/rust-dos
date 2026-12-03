@@ -95,7 +95,8 @@ pub struct QPosition {
     /// it starts: the pregap's last sector has 0, as its first sector
     /// after the track's start does (ECMA-130, 22.3.3.3).
     pub relative: u32,
-    /// The sector.
+    /// The sector: one of the first track's pregap, before 00:02:00, has
+    /// wrapped below 0 (`CdImage::lead_pregap`).
     pub absolute: u32,
 }
 
@@ -790,6 +791,52 @@ impl CdImage {
         self.tracks.iter().find(|t| (t.pregap_start..t.end).contains(&lba))
     }
 
+    /// The first track, if it holds data and `lba` is in the two
+    /// seconds before sector 0 (00:00:00 to 00:01:74), where `lba` has
+    /// wrapped below 0. Images start at 00:02:00 and don't keep that
+    /// pregap, but it is on the disc, as sectors of the track's mode with
+    /// zero data, and drives read it there. A cue sheet that stores it
+    /// (INDEX 00 00:00:00, INDEX 01 00:02:00) has its stored sectors
+    /// skipped when the image opens, so these stand for them too; a
+    /// PREGAP of more than two seconds puts the rest of it from sector 0
+    /// on, before the track's start.
+    fn lead_pregap(&self, lba: u32) -> Option<&Track> {
+        let first = self.tracks.first().filter(|t| !t.is_audio() && t.pregap_start == 0)?;
+        let back = lba.wrapping_neg();
+        (1..=super::LBA_OFFSET).contains(&back).then_some(first)
+    }
+
+    /// The type of sector `lba` as READ CD's expected sector type
+    /// numbers them (1 CD-DA, 2 Mode 1, 3 Mode 2 formless, 4 Mode 2
+    /// Form 1, 5 Mode 2 Form 2): what a drive reads there when the
+    /// command asks for any type. None for a sector not on the disc.
+    pub fn sector_type(&self, lba: u32) -> Option<u8> {
+        let track = self.track_at(lba).or_else(|| self.lead_pregap(lba))?;
+        Some(match track.mode {
+            TrackMode::Audio => 1,
+            TrackMode::Mode1_2048 | TrackMode::Mode1_2352 => 2,
+            TrackMode::Mode2_2336 | TrackMode::Mode2_2352 => {
+                // The submode of an XA sector's subheader says its form
+                // (bit 5), whatever else it holds; one of Form 1 with none
+                // of video, audio or data (bits 1 to 3) is formless. The
+                // subheader is read as the image stores it, of a sector
+                // whose EDC fails too: the read itself then reports that
+                // sector as one the drive can't read.
+                let mut raw = [0u8; RAW_SECTOR];
+                let at = if track.mode == TrackMode::Mode2_2336 { 16 } else { 0 };
+                let submode = match self.read_stored(track, lba, 0, &mut raw[at..]) {
+                    Ok(()) => raw[18],
+                    Err(_) => 0,
+                };
+                match submode {
+                    s if s & 0x20 != 0 => 5,
+                    s if s & 0x0E == 0 => 3,
+                    _ => 4,
+                }
+            }
+        })
+    }
+
     /// The first data track of the last session that has one, where the
     /// file system is: a disc written in several sessions has its latest
     /// volume descriptors there, and a CD Extra its audio tracks before.
@@ -830,6 +877,10 @@ impl CdImage {
     /// The 2048 bytes of user data of data sector `lba`. Fails with
     /// `UnreadableSector` on a sector a drive can't read.
     pub fn read_data(&self, lba: u32, buf: &mut [u8; DATA_SECTOR]) -> io::Result<()> {
+        if self.lead_pregap(lba).is_some() {
+            buf.fill(0);
+            return Ok(());
+        }
         let track = self.track_at(lba).filter(|t| !t.is_audio()).ok_or_else(out_of_range)?;
         if let TrackMode::Mode1_2352 | TrackMode::Mode2_2352 = track.mode {
             let mut raw = [0u8; RAW_SECTOR];
@@ -869,6 +920,21 @@ impl CdImage {
     /// (the error correction codes stay zero). Fails with `UnreadableSector`
     /// on a data sector a drive can't read.
     pub fn read_raw(&self, lba: u32, buf: &mut [u8; RAW_SECTOR]) -> io::Result<()> {
+        if let Some(track) = self.lead_pregap(lba) {
+            buf.fill(0);
+            buf[..12].copy_from_slice(&SYNC);
+            // Its header's address, in BCD: minute 0, second 0 or 1.
+            let frames = lba.wrapping_add(super::LBA_OFFSET) as u8;
+            let bcd = |v: u8| ((v / 10) << 4) | (v % 10);
+            buf[12..16].copy_from_slice(&[0, frames / 75, bcd(frames % 75), 1]);
+            if track.mode == TrackMode::Mode1_2048 || track.mode == TrackMode::Mode1_2352 {
+                let edc = super::edc(&buf[..2064]);
+                buf[2064..2068].copy_from_slice(&edc.to_le_bytes());
+            } else {
+                buf[15] = 2;
+            }
+            return Ok(());
+        }
         let track = self.track_at(lba).ok_or_else(out_of_range)?;
         match track.mode {
             TrackMode::Audio => {
@@ -919,10 +985,14 @@ impl CdImage {
     /// (or only Q), P and Q as the disc's layout makes them, with R-W
     /// zero.
     pub fn read_subchannel(&self, lba: u32, out: &mut [u8; 96]) -> io::Result<()> {
-        let track = self.track_at(lba).ok_or_else(out_of_range)?;
+        let track = self
+            .track_at(lba)
+            .or_else(|| self.lead_pregap(lba))
+            .ok_or_else(out_of_range)?;
         out.fill(0);
-        // P marks the pause before a track.
-        if lba < track.start {
+        // P marks the pause before a track, the first track's below
+        // sector 0 (`lead_pregap`) included.
+        if before_start(track, lba) {
             out[..12].fill(0xFF);
         }
         out[12..24].copy_from_slice(&made_q(track, lba));
@@ -952,7 +1022,7 @@ impl CdImage {
     /// that reads a Q it can't use reports the last good one, where the
     /// disc's layout has the sector.
     pub fn q_position(&self, lba: u32) -> Option<QPosition> {
-        let track = self.track_at(lba)?;
+        let track = self.track_at(lba).or_else(|| self.lead_pregap(lba))?;
         let mut sub = [0u8; 96];
         let stored = self
             .read_subchannel(lba, &mut sub)
@@ -1110,7 +1180,9 @@ impl SubFile {
                     continue;
                 };
                 decoded += 1;
-                let layout = (q.absolute as i64 - entry as i64, interleaved);
+                // A sector of the first track's pregap has wrapped below
+                // 0, and is the negative number it is.
+                let layout = (q.absolute as i32 as i64 - entry as i64, interleaved);
                 match votes.iter_mut().find(|(l, _)| *l == layout) {
                     Some((_, n)) => *n += 1,
                     None => votes.push((layout, 1)),
@@ -1144,9 +1216,11 @@ impl SubFile {
         format!("{}, sectors {} to {}", layout, self.first, self.end() - 1)
     }
 
-    /// Where sector `lba`'s entry is in the file, if it has one.
+    /// Where sector `lba`'s entry is in the file, if it has one. A sector
+    /// below 0, in the first track's pregap, has wrapped (`lead_pregap`):
+    /// a file from the lead-in on has it.
     fn entry(&self, lba: u32) -> Option<u64> {
-        let entry = u64::try_from(lba as i64 - self.first).ok()?;
+        let entry = u64::try_from(lba as i32 as i64 - self.first).ok()?;
         (entry < self.backing.len / 96).then_some(entry * 96)
     }
 
@@ -1296,8 +1370,8 @@ fn q_crc(q: &[u8]) -> u16 {
 /// the position (ADR 1) and its CRC. In a pregap the relative time counts
 /// down to 0 at its last sector.
 fn made_q(track: &Track, lba: u32) -> [u8; 12] {
-    let (index, relative) = match lba < track.start {
-        true => (0, track.start - lba - 1),
+    let (index, relative) = match before_start(track, lba) {
+        true => (0, track.start.wrapping_sub(lba) - 1),
         false => (1, lba - track.start),
     };
     let msf = |frames: u32| {
@@ -1312,10 +1386,18 @@ fn made_q(track: &Track, lba: u32) -> [u8; 12] {
     q[1] = bcd(track.number as u32);
     q[2] = index;
     q[3..6].copy_from_slice(&msf(relative));
-    q[7..10].copy_from_slice(&msf(lba + super::LBA_OFFSET));
+    q[7..10].copy_from_slice(&msf(lba.wrapping_add(super::LBA_OFFSET)));
     let crc = q_crc(&q);
     q[10..12].copy_from_slice(&crc.to_be_bytes());
     q
+}
+
+/// Whether sector `lba` is in the pregap of `track`, before its start. A
+/// sector of the first track's pregap below sector 0 (`lead_pregap`) has
+/// wrapped round to the top of the range, and counts as the negative
+/// number it is.
+fn before_start(track: &Track, lba: u32) -> bool {
+    (lba.wrapping_sub(track.start) as i32) < 0
 }
 
 /// The position a Q subchannel of ADR 1 gives, if its CRC is good.
@@ -1331,7 +1413,7 @@ fn decode_q(q: &[u8]) -> Option<QPosition> {
         track: from_bcd(q[1])? as u8,
         index: from_bcd(q[2])? as u8,
         relative: frames(&q[3..6])?,
-        absolute: frames(&q[7..10])?.checked_sub(super::LBA_OFFSET)?,
+        absolute: frames(&q[7..10])?.wrapping_sub(super::LBA_OFFSET),
     })
 }
 

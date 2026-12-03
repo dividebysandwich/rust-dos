@@ -209,6 +209,36 @@ fn subchannel_bytes(selection: u8) -> Option<u32> {
     }
 }
 
+/// Where in a raw sector of type `kind` (READ CD's 1 to 5) the fields
+/// that byte 9 of READ CD's packet asks for lie, in the order a drive
+/// returns them: sync (bit 7), header (bit 5), subheader (bit 6), user
+/// data (bit 4) and EDC and ECC (bit 3). A field the sector type hasn't
+/// is empty: a formless Mode 2 sector's user data runs to its end, and
+/// so does a Form 2 one's, its EDC included, as `READ_CD_SIZE` counts
+/// them. Audio has no fields, and any of them is the whole sector.
+fn read_cd_fields(kind: u8, flags: u8) -> Vec<std::ops::Range<usize>> {
+    if kind == 1 {
+        return if flags & 0xF8 != 0 { std::iter::once(0..RAW_SECTOR).collect() } else { vec![] };
+    }
+    let (subheader, user, edc) = match kind {
+        2 => (16..16, 16..2064, 2064..RAW_SECTOR),
+        3 => (16..16, 16..RAW_SECTOR, RAW_SECTOR..RAW_SECTOR),
+        4 => (16..24, 24..2072, 2072..RAW_SECTOR),
+        _ => (16..24, 24..RAW_SECTOR, RAW_SECTOR..RAW_SECTOR),
+    };
+    [(0x80, 0..12), (0x20, 12..16), (0x40, subheader), (0x10, user), (0x08, edc)]
+        .into_iter()
+        .filter(|(bit, r)| flags & bit != 0 && !r.is_empty())
+        .map(|(_, r)| r)
+        .collect()
+}
+
+/// Frames from address 00:00:00 to the minute, second and frame in the
+/// three bytes `b`, as READ CD MSF gives its addresses.
+fn msf_frames(b: &[u8]) -> u32 {
+    (b[0] as u32 * 60 + b[1] as u32) * 75 + b[2] as u32
+}
+
 /// The descriptors of READ TOC's full TOC (format 2) from session
 /// `first_session` on (0 as 1), as the Q subchannel of each session's
 /// lead-in has them: point A0 with the session's first track and the
@@ -652,9 +682,13 @@ impl Atapi {
             self.count = 0x03;
             return;
         }
-        if self.count != 0x03 && matches!(self.cdb[0], 0x28 | 0xA8 | 0xBE) {
+        if self.count != 0x03 && matches!(self.cdb[0], 0x28 | 0xA8 | 0xBE | 0xB9) {
             // A read goes on with the next block, as large as the last.
-            let size = if self.cdb[0] == 0xBE { self.sector_size.max(1) } else { DATA_SECTOR as u32 };
+            let size = if matches!(self.cdb[0], 0xBE | 0xB9) {
+                self.sector_size.max(1)
+            } else {
+                DATA_SECTOR as u32
+            };
             let last = (self.lba[1] as u32 | (self.lba[2] as u32) << 8) / size;
             self.xfer = self.remaining.min(SECTORS_PER_BLOCK).min(BUFFER as u32 / size).min(last);
             self.remaining -= self.xfer;
@@ -747,15 +781,23 @@ impl Atapi {
                 self.sense_error();
             }
             // Commands that need the disc, spun up.
-            0x28 | 0xA8 | 0xBE | 0x2B | 0x42 | 0x43 | 0x45 | 0x47 | 0x4B | 0x4E | 0xA5 => {
+            0x28 | 0xA8 | 0xBE | 0xB9 | 0x2B | 0x42 | 0x43 | 0x45 | 0x47 | 0x4B | 0x4E | 0xA5 => {
                 if !self.disc_ready(true, true, env) {
                     self.sense_error();
                     return;
                 }
                 self.set_sense(0, 0, 0);
+                // MMC: a READ CD MSF whose starting address is after its
+                // ending one fails with ILLEGAL REQUEST, INVALID FIELD IN
+                // CDB. An equal one is no error and reads nothing.
+                if op == 0xB9 && msf_frames(&self.cdb[3..6]) > msf_frames(&self.cdb[6..9]) {
+                    self.set_sense(0x05, 0x24, 0);
+                    self.sense_error();
+                    return;
+                }
                 let delay = match op {
-                    0x28 | 0xA8 | 0xBE => {
-                        self.start_read();
+                    0x28 | 0xA8 | 0xBE | 0xB9 => {
+                        self.start_read(env);
                         self.read_ms(env)
                     }
                     0x2B => self.seek_ms(env),
@@ -784,17 +826,33 @@ impl Atapi {
         }
     }
 
-    /// READ(10), READ(12) and READ CD: the sectors, and the first data
-    /// block's, as large as the byte count the host allows.
-    fn start_read(&mut self) {
+    /// READ(10), READ(12), READ CD and READ CD MSF: the sectors, and the
+    /// first data block's, as large as the byte count the host allows.
+    fn start_read(&mut self, env: &mut Env) {
         let cdb = self.cdb;
         let limit = self.lba[1] as u32 | (self.lba[2] as u32) << 8;
         self.lba_next = be32(&cdb[2..6]);
+        // READ CD MSF has READ CD's fields, but addresses its sectors
+        // from a starting MSF up to, and without, an ending one (not
+        // before it: `packet` refuses that). Its addresses count the
+        // first track's two-second pregap, which READ CD's logical ones
+        // start after: MSF 00:02:00 is sector 0.
+        let msf_count = (cdb[0] == 0xB9).then(|| {
+            let (start, end) = (msf_frames(&cdb[3..6]), msf_frames(&cdb[6..9]));
+            self.lba_next = start.wrapping_sub(LBA_OFFSET);
+            end.saturating_sub(start)
+        });
         let (count, size) = match cdb[0] {
             0x28 => (be16(&cdb[7..9]), DATA_SECTOR as u32),
             0xA8 => (be32(&cdb[6..10]), DATA_SECTOR as u32),
             _ => {
-                let kind = ((cdb[1] >> 2) & 7) as usize;
+                // An expected sector type of 0 is any: the sector's
+                // own, which sets the bytes each of its fields has.
+                let kind = match (cdb[1] >> 2) & 7 {
+                    0 => env.cd(self.drive).and_then(|i| i.sector_type(self.lba_next)),
+                    k => Some(k),
+                };
+                let kind = kind.unwrap_or(1) as usize;
                 let mut size =
                     if kind <= 5 { READ_CD_SIZE[kind.max(1) - 1][(cdb[9] >> 3) as usize] as u32 } else { 0 };
                 if size > 0 {
@@ -806,7 +864,8 @@ impl Atapi {
                 }
                 size += subchannel_bytes(cdb[10]).unwrap_or(0);
                 self.sector_size = size;
-                ((cdb[6] as u32) << 16 | (cdb[7] as u32) << 8 | cdb[8] as u32, size)
+                let count = (cdb[6] as u32) << 16 | (cdb[7] as u32) << 8 | cdb[8] as u32;
+                (msf_count.unwrap_or(count), size)
             }
         };
         self.remaining = if size == 0 { 0 } else { count };
@@ -822,7 +881,11 @@ impl Atapi {
         if self.xfer == 0 {
             return COMMAND_DELAY;
         }
-        let (lba, count) = (self.lba_next as i64, self.xfer);
+        // A sector before sector 0, in the first track's pregap, which
+        // READ CD MSF's addresses before 00:02:00 reach, wraps round to
+        // the top of `lba_next`'s range. Taken as signed, it is where it
+        // is on the disc, near its start, and the head moves there.
+        let (lba, count) = (self.lba_next as i32 as i64, self.xfer);
         self.head_ms(env, |head, disc, at| head.read(disc, at, lba, count))
     }
 
@@ -836,7 +899,9 @@ impl Atapi {
 
     /// How long, in ms, SEEK takes to move the head to its sector.
     fn seek_ms(&mut self, env: &Env) -> f64 {
-        let lba = be32(&self.cdb[2..6]) as i64;
+        // A sector of the first track's pregap is below 0, as in
+        // `read_ms`.
+        let lba = be32(&self.cdb[2..6]) as i32 as i64;
         self.head_ms(env, |head, disc, at| head.seek(disc, at, lba))
     }
 
@@ -888,7 +953,7 @@ impl Atapi {
                 self.buf[4..8].copy_from_slice(&(DATA_SECTOR as u32).to_be_bytes());
                 self.prepare_read(8.min(self.max_bytes as usize));
             }
-            0x28 | 0xA8 | 0xBE => {
+            0x28 | 0xA8 | 0xBE | 0xB9 => {
                 if !self.read_sectors(env) {
                     return;
                 }
@@ -953,7 +1018,7 @@ impl Atapi {
                 if env.player.state() == PlayState::Playing {
                     env.player.reset();
                 }
-                self.lba_next = be32(&cdb[2..6]).saturating_add(1);
+                self.lba_next = be32(&cdb[2..6]).wrapping_add(1);
             }
             0x45 | 0xA5 | 0x47 => {
                 let (start, end) = match cdb[0] {
@@ -1027,41 +1092,91 @@ impl Atapi {
             return false;
         }
         // The bytes of each sector and of its subchannel: READ CD reads
-        // whole sectors, their user data or neither, with subchannel or
-        // without.
-        let (main, sub) = match self.cdb[0] {
-            0xBE => match subchannel_bytes(self.cdb[10]) {
-                Some(sub) => match self.sector_size.checked_sub(sub).map(|m| m as usize) {
-                    Some(main @ (0 | DATA_SECTOR | RAW_SECTOR)) => (Some(main), sub as usize),
-                    _ => (None, 0),
+        // the fields of each sector that byte 9 asks for, then C2 error
+        // flags (bits 2:1), which are zeros as this drive finds no
+        // errors, then subchannel or none.
+        let read_cd = matches!(self.cdb[0], 0xBE | 0xB9);
+        let c2 = match self.cdb[9] & 6 {
+            _ if !read_cd => 0,
+            0 => 0,
+            f if f & 4 != 0 => 296,
+            _ => 294,
+        };
+        let (main, sub) = match read_cd {
+            true => match subchannel_bytes(self.cdb[10]) {
+                Some(sub) => match self.sector_size.checked_sub(sub + c2) {
+                    Some(main) => (Some(main as usize), sub as usize),
+                    None => (None, 0),
                 },
                 None => (None, 0),
             },
-            _ => (Some(DATA_SECTOR), 0),
+            false => (Some(DATA_SECTOR), 0),
         };
-        let size = main.unwrap_or(0) + sub;
+        let c2 = c2 as usize;
+        let size = main.map_or(0, |m| m + c2) + sub;
         let mut ok = main.is_some() && env.cd(self.drive).is_some();
         let mut unreadable = None;
+        let mut wrong_type = false;
+        let mut no_layout = false;
         if ok {
             let image = env.cd(self.drive).unwrap();
             let selection = self.cdb[10] & 7;
+            let expected = (self.cdb[1] >> 2) & 7;
+            let main = main.unwrap();
             for i in 0..self.xfer as usize {
-                let lba = self.lba_next + i as u32;
+                // A read from the first track's pregap, below sector 0,
+                // goes on to sector 0 and up.
+                let lba = self.lba_next.wrapping_add(i as u32);
                 let at = i * size;
-                let read = match main {
-                    Some(RAW_SECTOR) => {
-                        let mut sector = [0u8; RAW_SECTOR];
-                        let read = image.read_raw(lba, &mut sector);
-                        read.map(|()| self.buf[at..at + RAW_SECTOR].copy_from_slice(&sector))
+                // With an expected type of 0, each sector's fields are
+                // those of its own type. One whose fields don't make
+                // the size the first sector set ends the read, as when
+                // it goes on from Form 1 sectors to Form 2 ones.
+                let fields = match (read_cd, main) {
+                    (false, _) => std::iter::once(16..16 + DATA_SECTOR).collect(),
+                    (true, 0) => vec![],
+                    (true, _) => {
+                        let kind = match expected {
+                            0 => image.sector_type(lba).unwrap_or(1),
+                            k => k,
+                        };
+                        read_cd_fields(kind, self.cdb[9])
                     }
-                    Some(DATA_SECTOR) => {
+                };
+                if fields.iter().map(|r| r.len()).sum::<usize>() != main {
+                    // On the first sector, a combination of fields whose
+                    // layout this drive doesn't make.
+                    wrong_type = i > 0;
+                    no_layout = i == 0;
+                    ok = false;
+                    break;
+                }
+                let user = (fields.len() == 1 && fields[0].len() == DATA_SECTOR)
+                    .then(|| fields[0].start)
+                    .filter(|&s| s == 16 || s == 24);
+                let read = match (main, user) {
+                    (0, _) => Ok(()),
+                    // Form 1 or Mode 1 user data alone: what an image
+                    // of 2048-byte sectors holds.
+                    (_, Some(_)) => {
                         let mut sector = [0u8; DATA_SECTOR];
                         let read = image.read_data(lba, &mut sector);
                         read.map(|()| self.buf[at..at + DATA_SECTOR].copy_from_slice(&sector))
                     }
-                    _ => Ok(()),
+                    _ => {
+                        let mut sector = [0u8; RAW_SECTOR];
+                        image.read_raw(lba, &mut sector).map(|()| {
+                            let mut to = at;
+                            for r in fields {
+                                let len = r.len();
+                                self.buf[to..to + len].copy_from_slice(&sector[r]);
+                                to += len;
+                            }
+                        })
+                    }
                 };
-                let at = at + main.unwrap_or(0);
+                self.buf[at + main..at + main + c2].fill(0);
+                let at = at + main + c2;
                 let read = read.and_then(|()| match sub {
                     0 => Ok(()),
                     _ => {
@@ -1093,7 +1208,7 @@ impl Atapi {
                     }
                     // The head stays at the sector that failed, for READ
                     // SUB-CHANNEL.
-                    self.lba_next = lba.saturating_add(1);
+                    self.lba_next = lba.wrapping_add(1);
                     ok = false;
                     break;
                 }
@@ -1102,7 +1217,12 @@ impl Atapi {
         if !ok {
             if env.cd(self.drive).is_none() {
                 self.set_sense(0x02, 0x3A, 0);
-            } else if main.is_none() {
+            } else if wrong_type {
+                // ILLEGAL REQUEST, ILLEGAL MODE FOR THIS TRACK: a read of
+                // any type reached a sector of another type than its
+                // first one's.
+                self.set_sense(0x05, 0x64, 0);
+            } else if main.is_none() || no_layout {
                 // ILLEGAL REQUEST, INVALID FIELD IN CDB: a subchannel
                 // selection MMC reserves, or fields of READ CD whose
                 // layout this drive doesn't make. The disc isn't at fault,
@@ -1127,7 +1247,7 @@ impl Atapi {
             return false;
         }
         self.prepare_read((self.xfer as usize * size).min(self.max_bytes as usize));
-        self.lba_next += self.xfer;
+        self.lba_next = self.lba_next.wrapping_add(self.xfer);
         self.count = 0x02;
         true
     }
@@ -1489,5 +1609,29 @@ mod tests {
     fn read_cd_sector_sizes() {
         assert_eq!(READ_CD_SIZE[1][0x10 >> 3], 2048);
         assert_eq!(READ_CD_SIZE[0][0xF8 >> 3], 2352);
+    }
+
+    /// The fields READ CD copies out of a raw sector make the size the
+    /// table gives, for each sector type and each combination it allows.
+    /// The two of a formless sector's header, subheader and user data
+    /// that the table gives 12 bytes have no layout here, and fail.
+    #[test]
+    fn read_cd_fields_fill_the_sizes_of_the_table() {
+        for kind in 1..=5u8 {
+            for index in 0..32u8 {
+                let size = READ_CD_SIZE[kind as usize - 1][index as usize] as usize;
+                let fields = read_cd_fields(kind, index << 3);
+                let made: usize = fields.iter().map(|r| r.len()).sum();
+                if size == 0 || (kind == 3 && (14..=15).contains(&index)) {
+                    continue;
+                }
+                assert_eq!(made, size, "type {kind}, fields {:02X}", index << 3);
+            }
+        }
+        // Form 2 user data runs to the sector's end; Form 1's EDC and ECC
+        // follow its 2048 bytes.
+        assert_eq!(read_cd_fields(5, 0x10), [24..RAW_SECTOR]);
+        assert_eq!(read_cd_fields(4, 0x58), [16..24, 24..2072, 2072..RAW_SECTOR]);
+        assert_eq!(read_cd_fields(2, 0xA0), [0..12, 12..16]);
     }
 }
