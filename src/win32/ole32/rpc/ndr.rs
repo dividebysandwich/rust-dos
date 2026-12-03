@@ -396,6 +396,18 @@ fn raise(cpu: &mut Cpu, args: u32, code: u32) -> Option<u32> {
 /// arguments.
 fn finish(cpu: &mut Cpu, args: u32, result: Result<(), u32>, side: Side) -> Option<u32> {
     if let Err(code) = result {
+        // The exception skips the calls left, but a proxy let go of
+        // before the error, such as the old interface of a proxy's
+        // [in, out] pointer whose new one failed to unmarshal, still
+        // loses its reference: its pointer is overwritten. Its export's
+        // last reference is then released with a posted message.
+        for pair in side.guest.chunks(2) {
+            if let [RELEASE, p] = *pair
+                && let Some(i) = proxy_at(cpu, p)
+            {
+                super::release_proxy(cpu, i);
+            }
+        }
         return raise(cpu, args, code);
     }
     let mut calls = Vec::new();

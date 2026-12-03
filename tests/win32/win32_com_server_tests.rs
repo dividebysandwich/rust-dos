@@ -541,9 +541,12 @@ fn a_method_of_another_apartments_object_runs_in_its_thread() {
             call_method(a, l.at(0xC4), 2, &[])?;
             // Every reference COM took went again, and the proxy's had
             // when its Release returned: 1 each.
+            let mut late = a.create_label();
             a.mov(eax, l.var(0xCC))?;
-            a.add(l.var(0xC8), eax)?;
-            check_var(a, l.var(0xC8), 2, 7)?;
+            a.cmp(eax, 1)?;
+            a.jne(late)?;
+            check_var(a, l.var(0xC8), 1, 7)?;
+            a.set_label(&mut late)?;
             call(a, l.import(7), &[])?;
             exit(a, l.import(0))?;
 

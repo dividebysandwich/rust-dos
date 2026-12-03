@@ -26,9 +26,10 @@
 //! What goes between the processes are bytes (`Wire`): integers, BSTRs,
 //! VARIANTs, SAFEARRAYs, structures without pointers and interfaces,
 //! which go as the ids of their exports. AddRef and Release of a proxy
-//! stay in its process; when the last reference of the last proxy of an
-//! export goes, the object's thread is told to release it with a posted
-//! message.
+//! stay in its process until the last reference of the last proxy of an
+//! export goes: that Release sends the object's thread the Release of
+//! COM's reference and waits for it, as COM's RemRelease call waits on
+//! Windows.
 //!
 //! A class whose registry key has LocalServer32 and no class object
 //! registered for it in another process starts its server: the command
@@ -352,6 +353,13 @@ pub fn apartment_ended(cpu: &mut Cpu) -> Vec<u32> {
     released
 }
 
+/// Whether the export `id` is still there: CoDisconnectObject and the
+/// end of its thread's apartment take it, and COM's reference to its
+/// object, away.
+pub fn exported(cpu: &mut Cpu, id: u32) -> bool {
+    export(cpu, id).is_some()
+}
+
 /// The export of the running process's `object` as `iid`, made if
 /// there is none, with a reference more: its id, and whether it is new.
 /// A new one is of the running thread, or of `tid` with `hwnd`.
@@ -660,8 +668,8 @@ const THUNK: u32 = 16;
 /// Meanwhile the object's thread can handle what the caller's thread is
 /// sent, such as the Release of an object the caller passed to it, which
 /// then goes while the caller still waits for the call it passed it in:
-/// InstallShield 6's engine passes its user interface object objects on
-/// its stack.
+/// InstallShield 6's engine passes objects on its stack to the methods
+/// of its user interface object.
 fn release_call(cpu: &mut Cpu, index: usize) -> Option<u32> {
     let p = &mut rpc(cpu).proxies[index];
     if p.refs > 1 {
