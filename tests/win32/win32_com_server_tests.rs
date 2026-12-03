@@ -1,11 +1,12 @@
 //! COM between processes, as InstallShield 6's setup uses it: a class
 //! the registry names a local server for, started with "-Embedding" when
 //! a client asks for it, whose class object and objects the client calls
-//! through proxies; CoTreatAsClass writing the registry's TreatAs key;
-//! the SAFEARRAY functions its engine imports; and a docfile written
-//! and read back. Each runs on the interpreter and on the dynamic
-//! recompiler. The programs are PE files made with rust-dos-pe's
-//! builder, their code assembled with iced.
+//! through proxies; an object of one thread's apartment that another
+//! thread calls through a proxy; CoTreatAsClass writing the registry's
+//! TreatAs key; the SAFEARRAY functions its engine imports; and a
+//! docfile written and read back. Each runs on the interpreter and on
+//! the dynamic recompiler. The programs are PE files made with
+//! rust-dos-pe's builder, their code assembled with iced.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
@@ -411,6 +412,207 @@ fn a_local_server_is_started_and_called_from_another_process() {
     });
     for core in CORES {
         let mut cpu = machine("local_server", core, &code);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+/// An object of a thread's single-threaded apartment, marshalled with
+/// CoMarshalInterThreadInterfaceInStream and unmarshalled in another
+/// thread, is called through a proxy and its method runs in its own
+/// thread; the thread that made it gets the object itself back. Windows
+/// 98 SE does both (`data/win98-sta-marshal.c` and its `.txt`), and
+/// InstallShield 6's engine relies on the first: its user interface
+/// object makes its windows in the thread that runs its methods, which
+/// gets their messages while the main thread copies files (#1477).
+#[test]
+fn a_method_of_another_apartments_object_runs_in_its_thread() {
+    const WM_QUIT: i32 = 0x12;
+    // 0x00: IID_IDispatch, 0x40: the object's vtable, 0x60: the object,
+    // 0x70: the stream, 0x74: what the main thread unmarshals, 0x78: the
+    // thread GetTypeInfoCount ran in, 0x7C: the main thread, 0x80: the
+    // object's thread, 0x84: the event the object's thread sets when it
+    // has marshalled the object, 0x88: its id, 0x8C: its handle, 0x90: a
+    // MSG, 0xC0: the main thread's own stream, 0xC4: what it unmarshals
+    // from it, 0xC8: the object's references, 0xCC: those it had when
+    // the proxy's Release returned.
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0x00, &guid(0x0002_0400));
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &[
+                "ExitProcess",
+                "GetCurrentThreadId",
+                "CreateEventA",
+                "CreateThread",
+                "WaitForSingleObject",
+                "SetEvent",
+            ],
+        ),
+        (
+            "OLE32.dll",
+            &[
+                "CoInitialize",
+                "CoUninitialize",
+                "CoMarshalInterThreadInterfaceInStream",
+                "CoGetInterfaceAndReleaseStream",
+            ],
+        ),
+        (
+            "USER32.dll",
+            &["GetMessageA", "DispatchMessageA", "PostThreadMessageA"],
+        ),
+    ];
+    let code = program(imports, &data.clone(), |a, l| {
+        let tid = l.import(1);
+        let (marshal, unmarshal) = (l.import(8), l.import(9));
+        // The vtable and the thread need the code's addresses: it is
+        // assembled once to learn them, then again with them.
+        let code = |a: &mut CodeAssembler, at: [u32; 6]| -> Result<[CodeLabel; 6], IcedError> {
+            let mut thread = a.create_label();
+            let mut query = a.create_label();
+            let mut add_ref = a.create_label();
+            let mut release = a.create_label();
+            let mut count = a.create_label();
+            let mut not_impl = a.create_label();
+
+            a.xor(ebx, ebx)?;
+            for (i, m) in [1, 2, 3, 4, 5, 5, 5].into_iter().enumerate() {
+                a.mov(l.var(0x40 + 4 * i as u32), at[m] as i32)?;
+            }
+            a.mov(l.var(0x60), l.at(0x40))?;
+            a.mov(l.var(0xC8), 1)?;
+            call(a, l.import(6), &[0])?;
+            a.call(tid)?;
+            a.mov(l.var(0x7C), eax)?;
+            call(a, l.import(2), &[0, 0, 0, 0])?;
+            a.mov(l.var(0x84), eax)?;
+            call(a, l.import(3), &[0, 0, at[0] as i32, 0, 0, l.at(0x88)])?;
+            a.mov(l.var(0x8C), eax)?;
+            a.push(-1)?;
+            a.push(l.var(0x84))?;
+            a.call(l.import(4))?;
+            // Another thread's object: a proxy, whose method runs in the
+            // object's thread.
+            a.push(l.at(0x74))?;
+            a.push(l.at(0))?;
+            a.push(l.var(0x70))?;
+            a.call(unmarshal)?;
+            check_eax(a, 0, 0)?;
+            let mut same = a.create_label();
+            a.mov(eax, l.var(0x74))?;
+            a.cmp(eax, l.at(0x60))?;
+            a.je(same)?;
+            a.test(eax, eax)?;
+            a.je(same)?;
+            a.or(ebx, 1 << 1)?;
+            a.set_label(&mut same)?;
+            call_method(a, l.at(0x74), 3, &[l.at(0x78)])?;
+            check_eax(a, 0, 2)?;
+            let mut elsewhere = a.create_label();
+            a.mov(eax, l.var(0x78))?;
+            a.cmp(eax, l.var(0x80))?;
+            a.jne(elsewhere)?;
+            a.or(ebx, 1 << 3)?;
+            a.set_label(&mut elsewhere)?;
+            // The proxy's last Release waits for the object's thread to
+            // release COM's reference.
+            call_method(a, l.at(0x74), 2, &[])?;
+            a.mov(eax, l.var(0xC8))?;
+            a.mov(l.var(0xCC), eax)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(WM_QUIT)?;
+            a.push(l.var(0x88))?;
+            a.call(l.import(12))?;
+            a.push(-1)?;
+            a.push(l.var(0x8C))?;
+            a.call(l.import(4))?;
+            // The thread's own object: the object itself.
+            call(a, marshal, &[l.at(0), l.at(0x60), l.at(0xC0)])?;
+            check_eax(a, 0, 4)?;
+            a.push(l.at(0xC4))?;
+            a.push(l.at(0))?;
+            a.push(l.var(0xC0))?;
+            a.call(unmarshal)?;
+            check_eax(a, 0, 5)?;
+            check_var(a, l.var(0xC4), l.at(0x60), 6)?;
+            call_method(a, l.at(0xC4), 2, &[])?;
+            // Every reference COM took went again, and the proxy's had
+            // when its Release returned: 1 each.
+            let mut late = a.create_label();
+            a.mov(eax, l.var(0xCC))?;
+            a.cmp(eax, 1)?;
+            a.jne(late)?;
+            check_var(a, l.var(0xC8), 1, 7)?;
+            a.set_label(&mut late)?;
+            call(a, l.import(7), &[])?;
+            exit(a, l.import(0))?;
+
+            // The object's thread: its apartment, the object marshalled
+            // for the main thread, then messages until WM_QUIT.
+            a.set_label(&mut thread)?;
+            call(a, l.import(6), &[0])?;
+            a.call(tid)?;
+            a.mov(l.var(0x80), eax)?;
+            call(a, marshal, &[l.at(0), l.at(0x60), l.at(0x70)])?;
+            a.push(l.var(0x84))?;
+            a.call(l.import(5))?;
+            let mut pump = a.create_label();
+            let mut done = a.create_label();
+            a.set_label(&mut pump)?;
+            call(a, l.import(10), &[l.at(0x90), 0, 0, 0])?;
+            a.test(eax, eax)?;
+            a.je(done)?;
+            call(a, l.import(11), &[l.at(0x90)])?;
+            a.jmp(pump)?;
+            a.set_label(&mut done)?;
+            call(a, l.import(7), &[])?;
+            a.xor(eax, eax)?;
+            a.ret_1(4)?;
+
+            // QueryInterface(this, iid, out): this, for IDispatch.
+            a.set_label(&mut query)?;
+            a.mov(eax, dword_ptr(esp + 12))?;
+            a.mov(ecx, dword_ptr(esp + 4))?;
+            a.mov(dword_ptr(eax), ecx)?;
+            a.inc(l.var(0xC8))?;
+            method_returning(a, 0, 12)?;
+            // AddRef(this) and Release(this).
+            a.set_label(&mut add_ref)?;
+            a.inc(l.var(0xC8))?;
+            a.mov(eax, l.var(0xC8))?;
+            a.ret_1(4)?;
+            a.set_label(&mut release)?;
+            a.dec(l.var(0xC8))?;
+            a.mov(eax, l.var(0xC8))?;
+            a.ret_1(4)?;
+            // GetTypeInfoCount(this, out): the thread it runs in.
+            a.set_label(&mut count)?;
+            a.call(tid)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(dword_ptr(ecx), eax)?;
+            method_returning(a, 0, 8)?;
+            // GetTypeInfo, GetIDsOfNames and Invoke, which aren't called.
+            a.set_label(&mut not_impl)?;
+            a.int3()?;
+            Ok([thread, query, add_ref, release, count, not_impl])
+        };
+        let labels = code(a, [0; 6])?;
+        let ip = (l.data + data.len() as u32).next_multiple_of(0x1000) as u64;
+        let options = iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS;
+        let result = a.assemble_options(ip, options)?;
+        let mut at = [0; 6];
+        for (i, label) in labels.iter().enumerate() {
+            at[i] = result.label_ip(label)? as u32;
+        }
+        a.reset();
+        code(a, at)?;
+        Ok(())
+    });
+    for core in CORES {
+        let mut cpu = machine("apartment_thread", core, &code);
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {}", printed(&cpu));
     }

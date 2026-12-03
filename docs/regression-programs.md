@@ -652,6 +652,8 @@ Doesn't reach:
 | COM and OLE (Win32) | The Art of Magic's CD setup (InstallShield, a local server) (#2176) | 2212 OLE32 calls, 86 through proxies | `[W32]` OLE32 call counts | yes |
 | | Black & White `prologue` (#2176) | 25 in-process | as above | yes |
 | | Outlaw Racers' Visual Basic 5 front end (#2208) | OLEAUT32 | as above | yes |
+| Calls to another thread's single-threaded apartment, a proxy's last Release, CoUninitialize | Myth III's CD setup (InstallShield 6), `D:\INSTALL\SETUP.EXE`, Typical, to its end, `svga_toadforce`, 112500 (#2869) | the engine's user interface object lives in a thread of its own and is called from the copying thread, which pumps no messages: about 29,600 calls in another apartment, with objects passed in on the caller's stack | `[W32]` "OLE32: method ... in another apartment" lines | yes |
+| | The Art of Magic's CD setup (InstallShield 6), to its Finish page, 112500 (#2869) | the same object in a thread of its own, beside the engine's local server in another process: about 66,400 calls in another apartment | as above | yes |
 | `ITypeInfo::Invoke`'s types of interface pointers | The Art of Magic's CD setup (InstallShield 6), Next on each page through to its Finish page (#2801) | its script gets the engine's `ISetupWindowBillBoards`, a non-dual interface on IDispatch, through Invoke once, as copying starts | a probe build's log line where a non-dual IDispatch interface is typed | yes |
 | | Star Wars Galactic Battlegrounds' CD setup (InstallShield 6), Install (#2801) | the same kind of getter, before the first page; main stops there | as above | yes |
 | | Max Payne's CD setup (InstallShield 6), `DISK1\SETUP.EXE` to the copy (#2801) | doesn't reach it | as above | yes |
