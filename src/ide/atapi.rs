@@ -652,9 +652,13 @@ impl Atapi {
             self.count = 0x03;
             return;
         }
-        if self.count != 0x03 && matches!(self.cdb[0], 0x28 | 0xA8 | 0xBE) {
+        if self.count != 0x03 && matches!(self.cdb[0], 0x28 | 0xA8 | 0xBE | 0xB9) {
             // A read goes on with the next block, as large as the last.
-            let size = if self.cdb[0] == 0xBE { self.sector_size.max(1) } else { DATA_SECTOR as u32 };
+            let size = if matches!(self.cdb[0], 0xBE | 0xB9) {
+                self.sector_size.max(1)
+            } else {
+                DATA_SECTOR as u32
+            };
             let last = (self.lba[1] as u32 | (self.lba[2] as u32) << 8) / size;
             self.xfer = self.remaining.min(SECTORS_PER_BLOCK).min(BUFFER as u32 / size).min(last);
             self.remaining -= self.xfer;
@@ -747,14 +751,14 @@ impl Atapi {
                 self.sense_error();
             }
             // Commands that need the disc, spun up.
-            0x28 | 0xA8 | 0xBE | 0x2B | 0x42 | 0x43 | 0x45 | 0x47 | 0x4B | 0x4E | 0xA5 => {
+            0x28 | 0xA8 | 0xBE | 0xB9 | 0x2B | 0x42 | 0x43 | 0x45 | 0x47 | 0x4B | 0x4E | 0xA5 => {
                 if !self.disc_ready(true, true, env) {
                     self.sense_error();
                     return;
                 }
                 self.set_sense(0, 0, 0);
                 let delay = match op {
-                    0x28 | 0xA8 | 0xBE => {
+                    0x28 | 0xA8 | 0xBE | 0xB9 => {
                         self.start_read();
                         self.read_ms(env)
                     }
@@ -784,12 +788,22 @@ impl Atapi {
         }
     }
 
-    /// READ(10), READ(12) and READ CD: the sectors, and the first data
-    /// block's, as large as the byte count the host allows.
+    /// READ(10), READ(12), READ CD and READ CD MSF: the sectors, and the
+    /// first data block's, as large as the byte count the host allows.
     fn start_read(&mut self) {
         let cdb = self.cdb;
         let limit = self.lba[1] as u32 | (self.lba[2] as u32) << 8;
         self.lba_next = be32(&cdb[2..6]);
+        // READ CD MSF has READ CD's fields, but addresses its sectors
+        // from a starting MSF up to, and without, an ending one. Its
+        // addresses count the first track's two-second pregap, which
+        // READ CD's logical ones start after: MSF 00:02:00 is sector 0.
+        let msf_count = (cdb[0] == 0xB9).then(|| {
+            let msf = |b: &[u8]| (b[0] as u32 * 60 + b[1] as u32) * 75 + b[2] as u32;
+            let (start, end) = (msf(&cdb[3..6]), msf(&cdb[6..9]));
+            self.lba_next = start.wrapping_sub(LBA_OFFSET);
+            end.saturating_sub(start)
+        });
         let (count, size) = match cdb[0] {
             0x28 => (be16(&cdb[7..9]), DATA_SECTOR as u32),
             0xA8 => (be32(&cdb[6..10]), DATA_SECTOR as u32),
@@ -806,7 +820,8 @@ impl Atapi {
                 }
                 size += subchannel_bytes(cdb[10]).unwrap_or(0);
                 self.sector_size = size;
-                ((cdb[6] as u32) << 16 | (cdb[7] as u32) << 8 | cdb[8] as u32, size)
+                let count = (cdb[6] as u32) << 16 | (cdb[7] as u32) << 8 | cdb[8] as u32;
+                (msf_count.unwrap_or(count), size)
             }
         };
         self.remaining = if size == 0 { 0 } else { count };
@@ -888,7 +903,7 @@ impl Atapi {
                 self.buf[4..8].copy_from_slice(&(DATA_SECTOR as u32).to_be_bytes());
                 self.prepare_read(8.min(self.max_bytes as usize));
             }
-            0x28 | 0xA8 | 0xBE => {
+            0x28 | 0xA8 | 0xBE | 0xB9 => {
                 if !self.read_sectors(env) {
                     return;
                 }
@@ -1030,7 +1045,7 @@ impl Atapi {
         // whole sectors, their user data or neither, with subchannel or
         // without.
         let (main, sub) = match self.cdb[0] {
-            0xBE => match subchannel_bytes(self.cdb[10]) {
+            0xBE | 0xB9 => match subchannel_bytes(self.cdb[10]) {
                 Some(sub) => match self.sector_size.checked_sub(sub).map(|m| m as usize) {
                     Some(main @ (0 | DATA_SECTOR | RAW_SECTOR)) => (Some(main), sub as usize),
                     _ => (None, 0),

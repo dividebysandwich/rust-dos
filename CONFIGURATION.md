@@ -3844,6 +3844,9 @@ and dumpers that don't keep a sector they couldn't read as redumper does
 write zeros in its place. The pregap before INDEX 01, and the sectors of
 a gap that the image doesn't store, still read as zeros.
 
+READ CD MSF reads as READ CD does, from a starting minute, second and
+frame up to, and without, an ending one, where sector 0 is at 00:02:00.
+
 The IDE drive also reads each sector's subchannel: READ CD returns it after
 the sector (raw P-W, formatted Q, or R-W), and READ SUB-CHANNEL reports the
 Q at the head (where audio plays, or else the last sector read or sought)

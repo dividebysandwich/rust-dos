@@ -228,7 +228,17 @@ fn sectors_whose_edc_fails_are_read_errors() {
         let l = lba.to_be_bytes();
         [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, 0xF8, 0, 0]
     };
-    for cdb in [read_cd(bad), read10(bad, 1), read10(bad - 1, 3)] {
+    // READ CD MSF: the same fields, from one MSF address up to another,
+    // in which sector 0 is at 00:02:00.
+    let read_cd_msf = |lba: u32, count: u32| {
+        let msf = |l: u32| {
+            let f = l + 150;
+            [(f / 75 / 60) as u8, (f / 75 % 60) as u8, (f % 75) as u8]
+        };
+        let (s, e) = (msf(lba), msf(lba + count));
+        [0xB9, 0, 0, s[0], s[1], s[2], e[0], e[1], e[2], 0xF8, 0, 0]
+    };
+    for cdb in [read_cd(bad), read_cd_msf(bad, 1), read10(bad, 1), read10(bad - 1, 3)] {
         assert_eq!(
             packet(&mut bus, cdb, 0xFFFE),
             Err(0x34),
@@ -254,7 +264,12 @@ fn sectors_whose_edc_fails_are_read_errors() {
         );
         assert_eq!(packet(&mut bus, read_cd(lba), 2352).unwrap().len(), 2352);
         assert_eq!(sense(&mut bus), (0, 0, 0));
+        let raw = packet(&mut bus, read_cd_msf(lba, 1), 2352).unwrap();
+        assert_eq!(raw, packet(&mut bus, read_cd(lba), 2352).unwrap());
     }
+    // An ending address that is the starting one reads nothing.
+    let none = read_cd_msf(bad + 1, 0);
+    assert_eq!(packet(&mut bus, none, 2352).unwrap(), Vec::<u8>::new());
 }
 
 #[test]
