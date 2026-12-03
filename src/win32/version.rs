@@ -154,9 +154,19 @@ pub struct Info {
 /// told programs that check it, such as Black & White, that they can't
 /// run, and one with 8.1 told The Sims 2's setup, which needs 9.0c, the
 /// same.
+///
+/// DirectX 9.0c's redistributable (its DXVER.INF) writes Version
+/// "4.09.00.0904", RC "0" and Debug "0", and nothing in it writes
+/// InstalledVersion, which Windows 98 SE's own registry doesn't have
+/// either (it has Version "4.06.03.0518" and RC "0"). Wine's
+/// loader/wine.inf.in (commit 77360558) writes InstalledVersion
+/// 00 00 00 09 00 00 00 00 with the same Version, which no 9.0c install
+/// on Windows 98 does, so under 98 the value is deleted.
 pub struct DirectX {
     /// The DLLs' file version, and the registry's Version from it.
     pub file: [u16; 4],
+    /// Whether the registry has InstalledVersion.
+    pub has_installed_version: bool,
 }
 
 impl DirectX {
@@ -175,9 +185,11 @@ impl DirectX {
 
 static DIRECTX_8_0A: DirectX = DirectX {
     file: [4, 8, 0, 400],
+    has_installed_version: true,
 };
 static DIRECTX_9_0C: DirectX = DirectX {
     file: [4, 9, 0, 904],
+    has_installed_version: false,
 };
 
 /// The DirectX installed under `version`.
@@ -241,13 +253,19 @@ pub fn info(version: WindowsVersion) -> &'static Info {
 pub fn registry_values(version: WindowsVersion) -> String {
     let i = info(version);
     let dx = directx(version);
-    let installed: Vec<String> = dx.installed().iter().map(|b| format!("{:02x}", b)).collect();
-    let installed = installed.join(",");
+    let installed = if dx.has_installed_version {
+        let bytes: Vec<String> = dx.installed().iter().map(|b| format!("{:02x}", b)).collect();
+        format!("hex:{}", bytes.join(","))
+    } else {
+        "-".to_string()
+    };
     format!(
         "REGEDIT4\r\n\r\n\
          [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\DirectX]\r\n\
          \"Version\"=\"{}\"\r\n\
-         \"InstalledVersion\"=hex:{}\r\n\r\n\
+         \"InstalledVersion\"={}\r\n\
+         \"RC\"=\"0\"\r\n\
+         \"Debug\"=\"0\"\r\n\r\n\
          [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion]\r\n\
          \"VersionNumber\"=\"{}\"\r\n\
          \"Version\"=\"{}\"\r\n\
