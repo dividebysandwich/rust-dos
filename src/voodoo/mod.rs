@@ -258,18 +258,36 @@ impl Board {
     }
 }
 
+/// The file that marks a setup of the card's OpenGL renderer
+/// (`crate::setup_guard`), in rust-dos's directory, or in the libretro
+/// core's save folder.
+pub const SETUP_MARK: &str = "voodoo-opengl-setup";
+
+/// Why OpenGL doesn't draw the 3dfx card after the last run on this
+/// graphics driver crashed while it set the renderer up.
+pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the 3dfx card's OpenGL \
+    renderer on this graphics driver last time (a new graphics driver or a new rust-dos \
+    tries OpenGL again, as does a start with renderer=opengl)";
+
 /// What draws the card's triangles: the emulator's own rasterizer, or
 /// the host's OpenGL.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Renderer {
+    /// The host's OpenGL where the window has it, outside deterministic
+    /// runs, and the card's own rasterizer elsewhere (`resolve`).
     #[default]
-    Software,
+    Auto,
+    /// The host's OpenGL; where there is none, the log says so and the
+    /// card's own rasterizer draws.
     OpenGl,
+    /// The card's own rasterizer, on the processor.
+    Software,
 }
 
 impl Renderer {
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => Some(Renderer::Auto),
             "software" => Some(Renderer::Software),
             "opengl" => Some(Renderer::OpenGl),
             _ => None,
@@ -278,8 +296,33 @@ impl Renderer {
 
     pub fn name(self) -> &'static str {
         match self {
+            Renderer::Auto => "auto",
             Renderer::Software => "software",
             Renderer::OpenGl => "opengl",
+        }
+    }
+
+    /// Whether OpenGL is asked to draw the card in a run that is
+    /// `deterministic` or not. `auto` leaves a deterministic run to the
+    /// rasterizer, whose pictures don't depend on the host's GPU;
+    /// `opengl` draws the window's picture with OpenGL there too, while
+    /// the debugger's pictures come from the rasterizer.
+    pub fn wants_opengl(self, deterministic: bool) -> bool {
+        match self {
+            Renderer::Auto => !deterministic,
+            Renderer::OpenGl => true,
+            Renderer::Software => false,
+        }
+    }
+
+    /// What draws the card, `OpenGl` or `Software`, where the window
+    /// has OpenGL 3.2 (`window_gl`) or hasn't, in a run that is
+    /// `deterministic` or not.
+    pub fn resolve(self, window_gl: bool, deterministic: bool) -> Renderer {
+        if window_gl && self.wants_opengl(deterministic) {
+            Renderer::OpenGl
+        } else {
+            Renderer::Software
         }
     }
 }
@@ -2376,6 +2419,12 @@ impl Voodoo {
         self.recording()
     }
 
+    /// What draws the card's 3D now: OpenGL while the card records its
+    /// drawing for it, the card's own rasterizer otherwise.
+    pub fn renderer(&self) -> Renderer {
+        if self.recording() { Renderer::OpenGl } else { Renderer::Software }
+    }
+
     /// Whether the card records its drawing for the OpenGL renderer.
     pub(crate) fn recording(&self) -> bool {
         self.mirror.borrow().is_some()
@@ -2661,6 +2710,9 @@ impl Voodoo {
                 "holes": self.cmdfifo.holes,
             })),
         });
+        // What draws the card's 3D now (`renderer`), as the ToadForce's
+        // status names its own.
+        v["renderer"] = self.renderer().name().into();
         v["held_copies"] = self.held_copies.into();
         v["held_keeps"] = self.held_keeps.into();
         v["held_conversions"] = self.held_conversions.get().into();

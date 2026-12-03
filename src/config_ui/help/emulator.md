@@ -135,14 +135,16 @@ Takes effect at the DOS prompt.
 What draws the pictures of the 3D cards in the window: a 3dfx card (the
 add-on, or a Voodoo3 or Banshee as the *Video card*) and the ToadForce.
 
-- **Auto**: each card as it draws best by default. A 3dfx card is drawn
-  by Rust-DOS, the ToadForce by your graphics card, through OpenGL,
-  where the window has it.
-- **OpenGL**: your graphics card draws every card. A 3dfx card is drawn
-  at a higher resolution (*3dfx OpenGL size*), with sharper edges and
-  textures; the ToadForce is faster in most games.
+- **Auto**: your graphics card draws every card, through OpenGL, where
+  the window has it, and Rust-DOS on the processor where it hasn't. A
+  3dfx card is drawn at a higher resolution (*3dfx OpenGL size*), with
+  sharper edges and textures; the ToadForce is faster in most games.
+- **OpenGL**: as **Auto**, and the log says why when the window has no
+  OpenGL.
 - **Software**: Rust-DOS draws every card on the processor, at the
-  card's own resolution, with the card's exact pixels.
+  card's own resolution, with the card's exact pixels. A 3dfx game can
+  run faster this way on a weak graphics chip, or when it reads its
+  picture back often; compare the two on the *Stats* page.
 
 # 3dfx Voodoo Graphics {#voodoo}
 

@@ -2207,7 +2207,7 @@ fn main() -> Result<ExitCode, String> {
             &mut cpu.bus,
             settings.voodoo_renderer(),
             &settings.voodoo,
-            det.is_none(),
+            det.is_some(),
         );
         if !voodoo_gl
             && !voodoo_picture

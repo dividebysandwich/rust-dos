@@ -2647,7 +2647,9 @@ STATUS / SCREEN
                                            frame, per 1/4 s: the Stats page's numbers and emulated_speed
                                            (emulated s per wall s, full speed while near 1); fps the
                                            program draws; cpu_use is the percent of one host core the
-                                           main thread is busy; audio_driver; frame_times: longest
+                                           main thread is busy; audio_driver; voodoo_renderer
+                                           (opengl or software, what draws the 3dfx card now);
+                                           frame_times: longest
                                            frame and percentiles over the last 1024 frames, in ms;
                                            fps_cap: the frames through the frame rate cap (shown),
                                            those it held, those late for their turn, the times its
