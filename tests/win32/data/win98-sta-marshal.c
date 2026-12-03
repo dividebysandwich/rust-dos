@@ -3,9 +3,12 @@
  * CoMarshalInterThreadInterfaceInStream and
  * CoGetInterfaceAndReleaseStream, as InstallShield 6's engine calls its
  * user interface object, and what the same thread gets back when it
- * unmarshals its own object. The object's IDispatch::GetTypeInfoCount
- * gives the id of the thread it runs in; IDispatch's calls go through
- * OLE Automation's proxy, which Windows has without a type library.
+ * unmarshals its own object. Also when the object is released after
+ * a proxy's last Release, and what a proxy gives once the object's
+ * thread has called CoUninitialize. The object's
+ * IDispatch::GetTypeInfoCount gives the id of the thread it runs in;
+ * IDispatch's calls go through OLE Automation's proxy, which Windows
+ * has without a type library.
  * The results go to staprobe.txt in the current folder.
  *
  * win98-sta-marshal.txt has what it wrote on Windows 98 SE, booted in
@@ -21,7 +24,7 @@
 static FILE *out;
 static DWORD main_tid, object_tid;
 static IStream *stream;
-static HANDLE marshalled;
+static HANDLE marshalled, ended, go_on;
 static LONG refs = 1;
 
 static HRESULT WINAPI query(IDispatch *this, REFIID iid, void **p)
@@ -73,8 +76,9 @@ static const char *who(DWORD tid)
 }
 
 /* The object's thread: its apartment, the object marshalled for the
- * main thread, then messages until WM_QUIT. */
-static DWORD WINAPI object_thread(void *unused)
+ * main thread, then messages until WM_QUIT. With `stay`, it then tells
+ * the main thread its apartment has ended and waits to be let go. */
+static DWORD WINAPI object_thread(void *stay)
 {
     MSG msg;
     HRESULT hr;
@@ -85,6 +89,10 @@ static DWORD WINAPI object_thread(void *unused)
     SetEvent(marshalled);
     while (GetMessageA(&msg, NULL, 0, 0)) DispatchMessageA(&msg);
     CoUninitialize();
+    if (stay) {
+        SetEvent(ended);
+        WaitForSingleObject(go_on, INFINITE);
+    }
     return 0;
 }
 
@@ -103,6 +111,8 @@ int main(void)
 
     /* Another thread's object. */
     marshalled = CreateEventA(NULL, FALSE, FALSE, NULL);
+    ended = CreateEventA(NULL, FALSE, FALSE, NULL);
+    go_on = CreateEventA(NULL, FALSE, FALSE, NULL);
     thread = CreateThread(NULL, 0, object_thread, NULL, 0, &id);
     WaitForSingleObject(marshalled, INFINITE);
     hr = CoGetInterfaceAndReleaseStream(stream, &IID_IDispatch, (void **)&p);
@@ -112,8 +122,26 @@ int main(void)
         hr = p->lpVtbl->GetTypeInfoCount(p, &tid);
         fprintf(out, "GetTypeInfoCount from the main thread: %08lx, ran in %s\n", hr, who(tid));
         p->lpVtbl->Release(p);
+        fprintf(out, "references when the proxy's Release returned: %ld\n", refs);
     }
     PostThreadMessageA(id, WM_QUIT, 0, 0);
+    WaitForSingleObject(thread, INFINITE);
+
+    /* An object whose thread has left COM, and lives on. */
+    p = NULL;
+    thread = CreateThread(NULL, 0, object_thread, (void *)1, 0, &id);
+    WaitForSingleObject(marshalled, INFINITE);
+    hr = CoGetInterfaceAndReleaseStream(stream, &IID_IDispatch, (void **)&p);
+    fprintf(out, "unmarshalled again: %08lx\n", hr);
+    PostThreadMessageA(id, WM_QUIT, 0, 0);
+    WaitForSingleObject(ended, INFINITE);
+    fprintf(out, "references after its CoUninitialize: %ld\n", refs);
+    if (p) {
+        hr = p->lpVtbl->GetTypeInfoCount(p, &tid);
+        fprintf(out, "GetTypeInfoCount through the proxy then: %08lx\n", hr);
+        p->lpVtbl->Release(p);
+    }
+    SetEvent(go_on);
     WaitForSingleObject(thread, INFINITE);
 
     /* The thread's own object. */

@@ -309,16 +309,7 @@ fn export(cpu: &mut Cpu, id: u32) -> Option<&mut Export> {
 /// Let go of `n` references to the export `id`: with the last, the
 /// object's thread releases COM's reference to it.
 fn release_export(cpu: &mut Cpu, id: u32, n: u32) {
-    let Some(e) = export(cpu, id) else {
-        return;
-    };
-    e.refs = e.refs.saturating_sub(n);
-    if e.refs > 0 {
-        return;
-    }
-    let (owned, tid, hwnd, object) = (e.owned, e.tid, e.hwnd, e.object);
-    rpc(cpu).exports.retain(|e| e.id != id);
-    if owned {
+    if let Some((tid, hwnd, object)) = drop_export(cpu, id, n) {
         let msg = user32::Msg {
             hwnd,
             message: WM_OLE_RELEASE,
@@ -327,6 +318,38 @@ fn release_export(cpu: &mut Cpu, id: u32, n: u32) {
         };
         user32::message::post(cpu, tid, msg);
     }
+}
+
+/// Take `n` references from the export `id`. With the last, the export
+/// goes, and when COM held a reference to its object, the thread that
+/// has to release it, its apartment window and the object come back.
+fn drop_export(cpu: &mut Cpu, id: u32, n: u32) -> Option<(u32, u32, u32)> {
+    let e = export(cpu, id)?;
+    e.refs = e.refs.saturating_sub(n);
+    if e.refs > 0 {
+        return None;
+    }
+    let (owned, tid, hwnd, object) = (e.owned, e.tid, e.hwnd, e.object);
+    rpc(cpu).exports.retain(|e| e.id != id);
+    owned.then_some((tid, hwnd, object))
+}
+
+/// CoUninitialize ended the single-threaded apartment of the running
+/// thread: its exports go, as Windows disconnects them, so calls through
+/// proxies to them fail with RPC_E_DISCONNECTED. The objects COM held a
+/// reference to for them come back, for the caller to Release now, in
+/// their own thread and before the program can unload their DLL.
+pub fn apartment_ended(cpu: &mut Cpu) -> Vec<u32> {
+    let (pid, tid) = (current_pid(cpu), current_tid(cpu));
+    let mut released = Vec::new();
+    rpc(cpu).exports.retain(|e| {
+        let gone = e.pid == pid && e.tid == tid;
+        if gone && e.owned {
+            released.push(e.object);
+        }
+        !gone
+    });
+    released
 }
 
 /// The export of the running process's `object` as `iid`, made if
@@ -630,6 +653,43 @@ fn proxy_vtable(cpu: &mut Cpu, iid: &Guid) -> Option<u32> {
 /// The bytes of each entry's code in a proxy vtable.
 const THUNK: u32 = 16;
 
+/// A program's Release of the proxy at `index`. With its last
+/// reference, the proxy lets go of its export, and with the export's
+/// last, the object's thread is sent the Release of COM's reference and
+/// the caller waits for it, as COM's RemRelease call waits on Windows.
+/// Meanwhile the object's thread can handle what the caller's thread is
+/// sent, such as the Release of an object the caller passed to it, which
+/// then goes while the caller still waits for the call it passed it in:
+/// InstallShield 6's engine passes its user interface object objects on
+/// its stack.
+fn release_call(cpu: &mut Cpu, index: usize) -> Option<u32> {
+    let p = &mut rpc(cpu).proxies[index];
+    if p.refs > 1 {
+        p.refs -= 1;
+        return Some(p.refs);
+    }
+    let p = rpc(cpu).proxies.remove(index);
+    if cpu.bus.guest_probe(p.this, 4, true) {
+        cpu.bus.guest_write_32(p.this, 0);
+    }
+    super::task_free(cpu, p.this);
+    let Some((_, hwnd, object)) = drop_export(cpu, p.export, 1) else {
+        return Some(0);
+    };
+    calls::start(cpu, vec![calls::RELEASE, hwnd, object], 0)
+}
+
+/// `release_call`'s task: variables 1 and 2 the apartment window and the
+/// object. SendMessageA waits for the object's thread, or returns at
+/// once when that thread has ended; Release then returns 0.
+pub fn release_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    if t.step == 0 {
+        let send = user32::address_of(cpu, "SendMessageA");
+        return Next::call(send, &[t.var(1), WM_OLE_RELEASE, t.var(2), 0], 1);
+    }
+    Next::Done(0)
+}
+
 /// A reference to the proxy at `index` goes: with the last, the proxy
 /// lets go of its export.
 fn release_proxy(cpu: &mut Cpu, index: usize) -> u32 {
@@ -874,17 +934,13 @@ fn get_iface(cpu: &mut Cpu, r: &mut Reader, side: &mut Side) -> u32 {
     object
 }
 
-/// Let go of the interface pointer `p` its holder has.
-fn drop_iface(cpu: &mut Cpu, p: u32, side: &mut Side) {
-    if p == 0 {
-        return;
-    }
-    match proxy_at(cpu, p) {
-        Some(i) => {
-            release_proxy(cpu, i);
-        }
-        None => side.call(RELEASE, p),
-    }
+/// Let go of the interface pointer `p` its holder has. A proxy's
+/// Release is called as the program's is (`release_call`), so that with
+/// the last reference the side waits for the object's thread to release
+/// it: a stub lets go of the proxies of the objects passed in before its
+/// caller gets the reply, while that caller can still take the Release.
+fn drop_iface(_: &mut Cpu, p: u32, side: &mut Side) {
+    side.call(RELEASE, p);
 }
 
 // VARIANTs: the type at 0, the value at 8, or with VT_BYREF a pointer to
@@ -1463,7 +1519,7 @@ fn proxy_call(cpu: &mut Cpu, this: u32, index: u32, args: u32) -> Option<u32> {
             p.refs += 1;
             return Some(p.refs);
         }
-        RELEASE => return Some(release_proxy(cpu, i)),
+        RELEASE => return release_call(cpu, i),
         QUERY_INTERFACE => {
             let out = read32(cpu, args + 4);
             let wanted_at = read32(cpu, args);

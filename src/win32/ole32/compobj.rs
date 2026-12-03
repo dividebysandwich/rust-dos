@@ -202,7 +202,8 @@ pub fn ole_initialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// CoUninitialize: the last one ends the thread's apartment, revoking
-/// the class objects registered in it.
+/// the class objects registered in it and, for a single-threaded one,
+/// disconnecting the objects it exported (rpc.rs).
 pub fn co_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let tid = current_tid(cpu);
     let com = com_state(cpu);
@@ -213,13 +214,17 @@ pub fn co_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if com.apartments[i].count > 0 {
         return Some(0);
     }
-    com.apartments.remove(i);
+    let apartment = com.apartments.remove(i);
     com.ps_classes.retain(|p| p.tid != tid);
-    let (revoked, kept) = std::mem::take(&mut com.registered)
+    let (revoked, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut com.registered)
         .into_iter()
         .partition(|r| r.tid == tid);
     com.registered = kept;
-    release_all(cpu, 0, revoked.iter().map(|r| r.object))
+    let mut objects: Vec<u32> = revoked.iter().map(|r| r.object).collect();
+    if !apartment.multithreaded {
+        objects.extend(super::rpc::apartment_ended(cpu));
+    }
+    release_all(cpu, 0, objects.into_iter())
 }
 
 /// OleUninitialize.

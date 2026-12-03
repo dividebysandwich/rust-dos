@@ -434,7 +434,8 @@ fn a_method_of_another_apartments_object_runs_in_its_thread() {
     // object's thread, 0x84: the event the object's thread sets when it
     // has marshalled the object, 0x88: its id, 0x8C: its handle, 0x90: a
     // MSG, 0xC0: the main thread's own stream, 0xC4: what it unmarshals
-    // from it, 0xC8: the object's references.
+    // from it, 0xC8: the object's references, 0xCC: those it had when
+    // the proxy's Release returned.
     let mut data = vec![0u8; 0x100];
     put(&mut data, 0x00, &guid(0x0002_0400));
     let imports: &[(&str, &[&str])] = &[
@@ -515,7 +516,11 @@ fn a_method_of_another_apartments_object_runs_in_its_thread() {
             a.jne(elsewhere)?;
             a.or(ebx, 1 << 3)?;
             a.set_label(&mut elsewhere)?;
+            // The proxy's last Release waits for the object's thread to
+            // release COM's reference.
             call_method(a, l.at(0x74), 2, &[])?;
+            a.mov(eax, l.var(0xC8))?;
+            a.mov(l.var(0xCC), eax)?;
             a.push(0)?;
             a.push(0)?;
             a.push(WM_QUIT)?;
@@ -534,8 +539,11 @@ fn a_method_of_another_apartments_object_runs_in_its_thread() {
             check_eax(a, 0, 5)?;
             check_var(a, l.var(0xC4), l.at(0x60), 6)?;
             call_method(a, l.at(0xC4), 2, &[])?;
-            // Every reference COM took went again.
-            check_var(a, l.var(0xC8), 1, 7)?;
+            // Every reference COM took went again, and the proxy's had
+            // when its Release returned: 1 each.
+            a.mov(eax, l.var(0xCC))?;
+            a.add(l.var(0xC8), eax)?;
+            check_var(a, l.var(0xC8), 2, 7)?;
             call(a, l.import(7), &[])?;
             exit(a, l.import(0))?;
 
