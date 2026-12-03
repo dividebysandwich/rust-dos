@@ -2030,15 +2030,17 @@ order.
   GetWindowInfo, which earlier releases of rust-dos had under Windows 95
   too, so a program that imports them needs `98`. COMCTL32's
   _TrackMouseEvent is there under every setting. The built-in DirectX
-  is the same under every setting (DirectDraw 7, D3D8 and DINPUT8), so
-  it answers QueryInterface for IDirectDrawSurface7 and IDirectDraw7.
-  What a program reads of its version is that of DirectX 8 as each
-  Windows could have it: 8.0a under `95`, which 8.1 doesn't support, and
-  8.1 under `98` and `98se`. The registry's
-  `HKLM\Software\Microsoft\DirectX` gives `Version` 4.08.00.0400 or
-  4.08.01.0881 and `InstalledVersion` 8.0 or 8.1, and the version
-  resources of DDRAW, DSOUND, DINPUT, DPLAYX, DPNET, D3D8, DINPUT8 and
-  the DirectMusic DLLs, which GetFileVersionInfo reads, say the same.
+  is the same under every setting (DirectDraw 7, D3D8, D3D9 and
+  DINPUT8), so it answers QueryInterface for IDirectDrawSurface7 and
+  IDirectDraw7. What a program reads of its version is that of the
+  newest DirectX each Windows could have: 8.0a under `95`, which 8.1
+  and 9 don't support, and 9.0c under `98` and `98se`. The registry's
+  `HKLM\Software\Microsoft\DirectX` gives `Version` 4.08.00.0400 and
+  `InstalledVersion` 8.0 under `95`, and `Version` 4.09.00.0904, `RC`
+  and `Debug` 0 and no `InstalledVersion` under `98` and `98se`, as
+  9.0c's setup writes them. The version resources of DDRAW, DSOUND,
+  DINPUT, DPLAYX, DPNET, D3D8, D3D9, DINPUT8 and the DirectMusic DLLs,
+  which GetFileVersionInfo reads, say the same.
   MSVFW32's VideoForWindowsVersion returns its value only under `98se`.
   The values of the other two versions aren't known, so under `95` and
   `98` a program that calls it ends, and its message names the setting.
