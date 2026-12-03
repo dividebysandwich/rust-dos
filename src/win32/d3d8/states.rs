@@ -1110,8 +1110,14 @@ fn constants(cpu: &mut Cpu, args: &[u32], pixel: bool, write: bool) -> Option<u3
         return Some(D3DERR_INVALIDCALL);
     };
     let (id, d) = hr!(this_device(cpu, this));
-    let most = if pixel { PS_CONSTANTS } else { super::device::vs_constants_now(&d) } as u64;
-    if first as u64 + count as u64 > most {
+    // The registers the call takes, and those the device keeps: those
+    // past the kept ones are taken and read as 0.
+    let (most, kept) = if pixel {
+        (PS_CONSTANTS, d.ps_constants.len())
+    } else {
+        (super::device::vs_constants(&d), d.constants.len())
+    };
+    if first as u64 + count as u64 > most as u64 {
         return Some(D3DERR_INVALIDCALL);
     }
     if count == 0 {
@@ -1120,11 +1126,9 @@ fn constants(cpu: &mut Cpu, args: &[u32], pixel: bool, write: bool) -> Option<u3
     if at == 0 || !cpu.bus.guest_probe(at, count as usize * 16, !write) {
         return Some(D3DERR_INVALIDCALL);
     }
-    // Registers past those the device keeps are taken and read as 0.
-    let kept = if pixel { d.ps_constants.len() } else { d.constants.len() } as u32;
     for r in 0..count {
         let reg = first + r;
-        if reg >= kept {
+        if reg as usize >= kept {
             if !write {
                 for k in 0..4 {
                     cpu.bus.guest_write_32(at + 16 * r + 4 * k, 0);

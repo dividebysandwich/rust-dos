@@ -4,9 +4,9 @@
 //! draws a quad with an FVF code and one with a vertex declaration that
 //! no FVF code says, in hardware. It reads the back buffer, asks an
 //! event query, records the scissor rectangle in a state block, and
-//! sets 512 vertex shader constants, which only software vertex
-//! processing takes. The program is made as in win32_d3d_tests.rs,
-//! whose helpers it uses.
+//! sets 512 vertex shader constants, which a mixed device takes in
+//! hardware too. The program is made as in win32_d3d_tests.rs, whose
+//! helpers it uses.
 
 use super::win32_d3d_tests::{
     Arg, Calls, DONE, RESULTS, finish, machine_toadforce, peek, program, put_f32s, put32, results,
@@ -40,7 +40,7 @@ const QUAD_DECL: u32 = 0x300;
 const IDENTIFIER: u32 = 0x400;
 const CAPS: u32 = 0x900;
 /// 512 vertex shader constants, register 95 of them 1, 2, 3, 4: the
-/// last that hardware vertex processing has.
+/// last that the device keeps.
 const CONSTANTS: u32 = 0x2000;
 const CONSTANT_COUNT: u32 = 512;
 /// An index into RESULTS: how many calls the program made.
@@ -62,8 +62,8 @@ const DEV_SET_RENDER_STATE: u32 = 57;
 const DEV_BEGIN_STATE_BLOCK: u32 = 60;
 const DEV_END_STATE_BLOCK: u32 = 61;
 const DEV_SET_SCISSOR_RECT: u32 = 75;
-const DEV_SET_SOFTWARE_VERTEX_PROCESSING: u32 = 77;
 const DEV_GET_SCISSOR_RECT: u32 = 76;
+const DEV_SET_SOFTWARE_VERTEX_PROCESSING: u32 = 77;
 const DEV_DRAW_PRIMITIVE_UP: u32 = 83;
 const DEV_CREATE_VERTEX_DECLARATION: u32 = 86;
 const DEV_SET_VERTEX_DECLARATION: u32 = 87;
@@ -299,13 +299,16 @@ fn device_program() -> (Vec<u8>, u32) {
         c.com(a, l, DEVICE, DEV_SET_SCISSOR_RECT, &[Arg::At(SCISSOR)])?;
         c.com(a, l, BLOCK, BLOCK_APPLY, &[])?;
         c.com(a, l, DEVICE, DEV_GET_SCISSOR_RECT, &[Arg::At(BLOCK_OUT)])?;
-        // 512 vertex shader constants: refused in hardware, which has 96,
-        // and taken in software, which has 8192.
+        // A mixed device has software vertex processing's 8192 vertex
+        // shader constants whichever way it processes vertices: 512 are
+        // taken in hardware, and registers 8191 and 8192 are refused in
+        // software.
         let set = [Arg::I(0), Arg::At(CONSTANTS), Arg::I(CONSTANT_COUNT)];
         c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER_CONSTANT_F, &set)?;
         let software = [Arg::I(1)];
         c.com(a, l, DEVICE, DEV_SET_SOFTWARE_VERTEX_PROCESSING, &software)?;
-        c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER_CONSTANT_F, &set)?;
+        let past = [Arg::I(8191), Arg::At(CONSTANTS), Arg::I(2)];
+        c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER_CONSTANT_F, &past)?;
         let get = [Arg::I(95), Arg::At(CONSTANT_OUT), Arg::I(1)];
         c.com(a, l, DEVICE, DEV_GET_VERTEX_SHADER_CONSTANT_F, &get)?;
         a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
@@ -324,18 +327,18 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     // CreateWindowExA and Direct3DCreate9 give a handle and a pointer,
     // GetAdapterModeCount a number of modes. CheckDeviceFormat says that
     // the card makes no mipmaps, and filters A8R8G8B8. The occlusion
-    // query is refused, and so are 512 vertex shader constants in
-    // hardware. Every other call succeeds.
+    // query is refused, and so are vertex shader constants past 8192.
+    // Every other call succeeds.
     assert_eq!(r.len(), 41, "results: {r:X?}");
     assert!(r[0] != 0 && r[1] != 0, "results: {r:X?}");
     assert!(r[3] > 0, "no R5G6B5 modes: {r:X?}");
     assert_eq!(r[4..6], [D3DOK_NOAUTOGEN, 0], "results: {r:X?}");
     let refused = 29;
     assert_eq!(r[refused], D3DERR_NOTAVAILABLE, "results: {r:X?}");
-    let hardware = 37;
-    assert_eq!(r[hardware], D3DERR_INVALIDCALL, "results: {r:X?}");
+    let past = 39;
+    assert_eq!(r[past], D3DERR_INVALIDCALL, "results: {r:X?}");
     for (i, &hr) in r.iter().enumerate() {
-        if ![0, 1, 3, 4, refused, hardware].contains(&i) {
+        if ![0, 1, 3, 4, refused, past].contains(&i) {
             assert_eq!(hr, 0, "call {i}: {r:X?}");
         }
     }
