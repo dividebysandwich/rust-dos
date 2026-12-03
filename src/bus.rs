@@ -940,6 +940,19 @@ impl Bus {
     /// mach64's 32 KB pages. None where a byte would go elsewhere (memory
     /// mapped registers) or the bank wraps around the end of the memory.
     fn vesa_window_run(&self, dst: usize, len: usize) -> Option<usize> {
+        self.vesa_run(dst, len, true)
+    }
+
+    /// `vesa_window_run` for `len` bytes read at `src`, through the page
+    /// the window reads (the mach64 has one for reads and one for
+    /// writes): one access of the card's, as a write of them is
+    /// (`video_bus`).
+    fn vesa_window_read_run(&self, src: usize, len: usize) -> Option<usize> {
+        self.vesa_run(src, len, false)
+    }
+
+    /// `vesa_window_run` and `vesa_window_read_run`.
+    fn vesa_run(&self, dst: usize, len: usize, write: bool) -> Option<usize> {
         let last = dst + len - 1;
         if dst < ADDR_VGA_GRAPHICS
             || last >= ADDR_VGA_GRAPHICS + SIZE_GRAPHICS
@@ -950,8 +963,8 @@ impl Bus {
         {
             return None;
         }
-        let first = self.vesa_window(dst - ADDR_VGA_GRAPHICS, true);
-        let end = self.vesa_window(last - ADDR_VGA_GRAPHICS, true);
+        let first = self.vesa_window(dst - ADDR_VGA_GRAPHICS, write);
+        let end = self.vesa_window(last - ADDR_VGA_GRAPHICS, write);
         // The Vérité's byte swapping (`host_xor`) scatters a run's bytes.
         let swapped = !self.mach64() && self.vbe.host_xor != 0;
         (!swapped && end == first + len - 1 && end < self.vbe.vram.len()).then_some(first)
@@ -1701,6 +1714,15 @@ impl Bus {
         {
             return self.powervr_read(at, 2) as u16;
         }
+        // Both bytes from one place of a VESA mode's window, as the two
+        // `read_8` calls would read them: one word on the card's bus.
+        if let Some(offset) = self.vesa_window_read_run(addr, 2) {
+            self.charge_video_read(Path::Packed, 2, 1);
+            if let Some(value) = self.toadforce_reads(offset, 2) {
+                return value as u16;
+            }
+            return u16::from_le_bytes([self.vbe.vram[offset], self.vbe.vram[offset + 1]]);
+        }
         let low = self.read_8(addr) as u16;
         let high = self.read_8(addr + 1) as u16;
         (high << 8) | low
@@ -1747,6 +1769,16 @@ impl Bus {
             && let Some(at) = self.powervr_at(addr)
         {
             return self.powervr_read(at, 4);
+        }
+        // All four bytes from one place of a VESA mode's window, as the
+        // `read_8` calls would read them: one dword on the card's bus.
+        if let Some(offset) = self.vesa_window_read_run(addr, 4) {
+            self.charge_video_read(Path::Packed, 4, 1);
+            if let Some(value) = self.toadforce_reads(offset, 4) {
+                return value;
+            }
+            let v = &self.vbe.vram[offset..offset + 4];
+            return u32::from_le_bytes([v[0], v[1], v[2], v[3]]);
         }
         let low = self.read_16(addr) as u32;
         let high = self.read_16(addr + 2) as u32;

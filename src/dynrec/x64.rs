@@ -202,9 +202,10 @@ enum Thunk {
     /// buffer or the 3dfx card's memory in one call.
     StoreRun8,
     StoreRun16,
-    /// A store hit the block's later bytes (`JitCtx::smc`): clear that
-    /// note, and EAX = `jit_smc_check` of block RDX and its instruction
-    /// ECX, 0 for the block to go on.
+    /// A store hit the block's later bytes, or took bus time near the
+    /// timer deadline (`JitCtx::smc`): clear that note, and EAX =
+    /// `jit_smc_check` of block RDX and its instruction ECX, 0 for the
+    /// block to go on.
     SmcCheck,
 }
 

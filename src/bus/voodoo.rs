@@ -512,9 +512,14 @@ impl Bus {
     }
 
     /// For the debugger: a dword of the card's window without the effects
-    /// of a read by the CPU (which has none but the status's timing).
+    /// of a read by the CPU (which has none but the status's timing, and
+    /// the bus time of a Banshee's memory, which this leaves uncharged:
+    /// `video_bus`).
     pub fn voodoo_peek_32(&self, addr: usize) -> Option<u32> {
         let offset = self.voodoo_at(addr)?;
-        Some(self.voodoo_read_32(offset & !3) >> (8 * (offset & 3)))
+        let reads = self.video_cost.pending_reads();
+        let value = self.voodoo_read_32(offset & !3) >> (8 * (offset & 3));
+        self.video_cost.set_pending_reads(reads);
+        Some(value)
     }
 }

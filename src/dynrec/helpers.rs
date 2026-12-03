@@ -88,8 +88,9 @@ pub struct JitCtx {
     /// `x64::Thunk`): early in the context, where the code reaches them
     /// with a byte's displacement.
     pub thunks: [usize; THUNKS],
-    /// Set where a store hit the running block's later bytes (x86-64):
-    /// within a byte's displacement too, for the check after each store.
+    /// Set where a store hit the running block's later bytes, or took bus
+    /// time near the timer deadline (`NEAR_DEADLINE`) (x86-64): within a
+    /// byte's displacement too, for the check after each store.
     pub smc: u8,
     /// `jit_revalidate`.
     pub revalidate: usize,
@@ -1355,13 +1356,16 @@ jit_fn! {
 
 jit_fn! {
     /// Write the operand checked into `slot`. Returns 1 if the write hit
-    /// the running block's later bytes (`smc_lo..smc_hi`), else 0.
+    /// the running block's later bytes (`smc_lo..smc_hi`), or took bus
+    /// time near the timer deadline (`NEAR_DEADLINE`, an operand in two
+    /// pages of video memory), else 0.
     fn jit_write(cpu: *mut Cpu, ctx: *mut JitCtx, slot: u32, value: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
         ctx.calls.slow += 1;
         let _profile = crate::profile::zone(crate::profile::Zone::JitSlowMem);
         let r = ctx.refs[slot as usize & 3];
+        let stalled = cpu.bus.clock.stalled;
         guard(ctx, (), || cpu.mem_write(r, value));
         // (An operand in two pages may be a card's registers.)
         card_state(cpu, ctx);
@@ -1370,7 +1374,8 @@ jit_fn! {
             let p = if i < in_first { r.phys + i } else { r.phys2 + i - in_first };
             (ctx.smc_lo..ctx.smc_hi).contains(&p)
         });
-        hit as u32
+        // The time it took, as `jit_dev_write` returns it.
+        (hit || charged_near_deadline(cpu, stalled)) as u32
     }
 }
 

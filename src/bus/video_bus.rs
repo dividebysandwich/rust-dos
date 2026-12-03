@@ -161,7 +161,8 @@ impl VideoCost {
             self.fp = [0; 12];
             return;
         };
-        let per_ps = |clocks: u64| clocks * t.bus.clock_ps() * cycles_per_ms as u64 * 65536 / 1_000_000_000;
+        let per_ps =
+            |clocks: u64| clocks * t.bus.clock_ps() * cycles_per_ms as u64 * 65536 / 1_000_000_000;
         for (write, clocks) in [(true, t.write), (false, t.read)] {
             // The VGA's memory logic: a byte at a time.
             let byte = per_ps(clocks[0] as u64);

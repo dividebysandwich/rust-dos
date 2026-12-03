@@ -2,8 +2,9 @@
 //!
 //! Registers while translated code runs: X19 the CPU, X20 the context
 //! (`JitCtx`), X21 RAM, X22 RAM's code generations, W23 set when a store
-//! hit the block's later bytes, X27 the CPU plus `HI` and X29 the CPU plus
-//! `REGS` (the CPU's fields past X19's offsets' reach), W28 the guest's
+//! hit the block's later bytes or took bus time near the timer deadline
+//! (`NEAR_DEADLINE`), X27 the CPU plus `HI` and X29 the CPU plus `REGS`
+//! (the CPU's fields past X19's offsets' reach), W28 the guest's
 //! arithmetic flags where the code has changed them (see `Gen::dirty`);
 //! W24-W26 hold the operations' temporaries (`uop::T`), which calls keep,
 //! D8 and D9 the FPU instructions' doubles (`uop::X`), which calls keep
