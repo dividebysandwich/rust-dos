@@ -17495,7 +17495,8 @@ fn draw_dib_draws_what_get_frame_gives_with_no_bits() {
 /// GrayStringA's output function draws from (0, 0) on a memory DC, black
 /// on white, and every other pixel of what it drew reaches the DC at
 /// (x, y) in the brush given, as on Windows (Wine's TEXT_GrayString).
-/// DrawStateA's DST_COMPLEX function also draws from (0, 0), with the
+/// With no count, the function gets the length of the string. The
+/// DST_COMPLEX function of DrawStateA also draws from (0, 0), with the
 /// DC's origin moved to (x, y). Age of Empires II's setup draws its
 /// disabled buttons' labels with GrayStringA (#2839).
 #[test]
@@ -17512,11 +17513,14 @@ fn gray_string_and_draw_state_functions_draw_at_x_y() {
     let names: Vec<&str> = imports.iter().flat_map(|(_, n)| n.iter().copied()).collect();
     const PIXELS: u32 = 0x40;
     const RESULT: u32 = 0x44;
+    const TEXT: u32 = 0x48;
+    const COUNT: u32 = 0x4C;
     const RED: i32 = 0x00FF_0000;
     const WHITE: i32 = 0x00FF_FFFF;
     // A 32 by 8 DIB, bottom-up, its pixels black.
     let mut data = bitmap_info(32, 8, 32, &[0; 4]);
     data.resize(0x50, 0);
+    data[TEXT as usize..][..4].copy_from_slice(b"abc\0");
     let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
         let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
         a.push(0)?;
@@ -17531,12 +17535,15 @@ fn gray_string_and_draw_state_functions_draw_at_x_y() {
         a.push(0x0000_00FF)?;
         a.call(f("CreateSolidBrush"))?;
         a.mov(edi, eax)?;
-        // GrayStringA(dc, red, function, 0, 0, 16, 2, 4, 4); the call
-        // pushes the function's address, the code after it.
-        push_args(a, &[0, 0, 16, 2, 4, 4])?;
+        // GrayStringA(dc, red, function, "abc", 0, 16, 2, 4, 4); the
+        // call pushes the function's address, the code after it.
+        push_args(a, &[l.at(TEXT) as i32, 0, 16, 2, 4, 4])?;
         let mut gray = a.create_label();
         a.call(gray)?;
-        // The function: a black 4 by 4 square at (0, 0) of its DC.
+        // The function: it keeps its count, and draws a black 4 by 4
+        // square at (0, 0) of its DC.
+        a.mov(eax, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(l.at(COUNT)), eax)?;
         push_args(a, &[0, 0, 4, 4, 0x0000_0042])?;
         a.push(dword_ptr(esp + 24))?;
         a.call(f("PatBlt"))?;
@@ -17603,11 +17610,13 @@ fn gray_string_and_draw_state_functions_draw_at_x_y() {
         a.and(ecx, 0x00FF_FFFF)?;
         a.cmp(ecx, WHITE)?;
         bit_if_equal(a, 4)?;
+        a.cmp(dword_ptr(l.at(COUNT)), 3)?;
+        bit_if_equal(a, 5)?;
         a.mov(eax, ebx)?;
         a.ret()
     });
     let (code, _) = run("gray_string_x_y", image);
-    assert_eq!(code, 0x1F, "the checks that failed: {:05b}", !code & 0x1F);
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
 }
 
 const WS_VISIBLE: i32 = 0x1000_0000;

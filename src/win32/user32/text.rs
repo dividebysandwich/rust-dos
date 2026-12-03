@@ -628,6 +628,13 @@ pub fn gray_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if gdi32::gdi(cpu).dc(hdc).is_none() {
         return Some(FALSE);
     }
+    // With no count, the function gets the length of the string `data`
+    // points to, as Wine's GrayStringA works it out.
+    let count = if count == 0 {
+        string_length(cpu, data)
+    } else {
+        count
+    };
     let (mut cx, mut cy) = (cx as i32, cy as i32);
     if cx <= 0 || cy <= 0 {
         // The size of the text `data` holds, as Wine measures it.
@@ -672,6 +679,21 @@ pub fn gray_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     vars[GS_OLD_BITMAP] = old_bitmap;
     vars[GS_OLD_FONT] = old_font;
     task::start(cpu, TASK_TEXT, vars, 0)
+}
+
+/// The length of the string at `at`, or 0 where there is none: `data`
+/// may be the program's own value, which GrayStringA passes on.
+fn string_length(cpu: &mut Cpu, at: u32) -> u32 {
+    if at == 0 {
+        return 0;
+    }
+    match bytes_at(cpu, at) {
+        Some(bytes) => bytes.len() as u32,
+        None => {
+            cpu.bus.guest_fault = None;
+            0
+        }
+    }
 }
 
 /// The output function of GrayStringA has drawn on the memory DC: gray
