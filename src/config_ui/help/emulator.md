@@ -139,8 +139,9 @@ add-on, or a Voodoo3 or Banshee as the *Video card*) and the ToadForce.
   the window has it, and Rust-DOS on the processor where it hasn't. A
   3dfx card is drawn at a higher resolution (*3dfx OpenGL size*), with
   sharper edges and textures; the ToadForce is faster in most games.
-- **OpenGL**: as **Auto**, and the log says why when the window has no
-  OpenGL.
+- **OpenGL**: as **Auto**, but OpenGL is tried again on a graphics driver
+  that ended an earlier start while it set OpenGL up, which **Auto**
+  leaves alone. The log says why when the window has no OpenGL.
 - **Software**: Rust-DOS draws every card on the processor, at the
   card's own resolution, with the card's exact pixels. A 3dfx game can
   run faster this way on a weak graphics chip, or when it reads its

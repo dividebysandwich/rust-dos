@@ -409,9 +409,9 @@ Set `voodoo_renderer=software` for a 3dfx game when:
 An earlier settings window wrote `voodoo_renderer=software` with
 `toadforce_renderer=auto` in every file it saved, whether or not you chose
 software. Rust-DOS reads that pair as `auto`, which now draws the 3dfx
-cards with OpenGL. To keep them on the CPU, write
-`voodoo_renderer=software` on its own, or `toadforce_renderer=software`
-with it to draw every card on the CPU.
+cards with OpenGL. To keep them on the CPU, replace the pair with
+`voodoo_renderer=software` on its own. That line draws a ToadForce on the
+CPU too, as one setting draws both kinds of card.
 
 The graphics card is often the faster choice, but not always, because the
 OpenGL renderer does more work than the card it draws for:

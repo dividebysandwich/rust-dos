@@ -2649,8 +2649,8 @@ STATUS / SCREEN
                                            program draws; cpu_use is the percent of one host core the
                                            main thread is busy; audio_driver; voodoo_renderer
                                            (opengl or software, what draws the 3dfx card now);
-                                           frame_times: longest
-                                           frame and percentiles over the last 1024 frames, in ms;
+                                           frame_times: longest frame and percentiles over the last
+                                           1024 frames, in ms;
                                            fps_cap: the frames through the frame rate cap (shown),
                                            those it held, those late for their turn, the times its
                                            turns started again from a late one (reanchors), and
