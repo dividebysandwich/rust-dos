@@ -95,7 +95,8 @@ pub struct QPosition {
     /// it starts: the pregap's last sector has 0, as its first sector
     /// after the track's start does (ECMA-130, 22.3.3.3).
     pub relative: u32,
-    /// The sector.
+    /// The sector: one of the first track's pregap, before 00:02:00, has
+    /// wrapped below 0 (`CdImage::lead_pregap`).
     pub absolute: u32,
 }
 
@@ -791,13 +792,16 @@ impl CdImage {
     }
 
     /// The first track, if it holds data and `lba` is in the two
-    /// seconds before its sector 0 (00:00:00 to 00:01:74), where `lba`
-    /// has wrapped below 0. Images start at 00:02:00 and don't keep that
+    /// seconds before sector 0 (00:00:00 to 00:01:74), where `lba` has
+    /// wrapped below 0. Images start at 00:02:00 and don't keep that
     /// pregap, but it is on the disc, as sectors of the track's mode with
-    /// zero data, and drives read it there. Images that keep a pregap of
-    /// their own before track 1 (an INDEX 00) are left as they are.
+    /// zero data, and drives read it there. A cue sheet that stores it
+    /// (INDEX 00 00:00:00, INDEX 01 00:02:00) has its stored sectors
+    /// skipped when the image opens, so these stand for them too; a
+    /// PREGAP of more than two seconds puts the rest of it from sector 0
+    /// on, before the track's start.
     fn lead_pregap(&self, lba: u32) -> Option<&Track> {
-        let first = self.tracks.first().filter(|t| !t.is_audio() && t.start == 0)?;
+        let first = self.tracks.first().filter(|t| !t.is_audio() && t.pregap_start == 0)?;
         let back = lba.wrapping_neg();
         (1..=super::LBA_OFFSET).contains(&back).then_some(first)
     }
@@ -813,16 +817,20 @@ impl CdImage {
             TrackMode::Mode1_2048 | TrackMode::Mode1_2352 => 2,
             TrackMode::Mode2_2336 | TrackMode::Mode2_2352 => {
                 // The submode of an XA sector's subheader says its form
-                // (bit 5); one with none of video, audio or data (bits
-                // 1 to 3) is formless.
+                // (bit 5), whatever else it holds; one of Form 1 with none
+                // of video, audio or data (bits 1 to 3) is formless. The
+                // subheader is read as the image stores it, of a sector
+                // whose EDC fails too: the read itself then reports that
+                // sector as one the drive can't read.
                 let mut raw = [0u8; RAW_SECTOR];
-                let submode = match self.read_raw(lba, &mut raw) {
+                let at = if track.mode == TrackMode::Mode2_2336 { 16 } else { 0 };
+                let submode = match self.read_stored(track, lba, 0, &mut raw[at..]) {
                     Ok(()) => raw[18],
                     Err(_) => 0,
                 };
                 match submode {
-                    s if s & 0x0E == 0 => 3,
                     s if s & 0x20 != 0 => 5,
+                    s if s & 0x0E == 0 => 3,
                     _ => 4,
                 }
             }
@@ -1014,7 +1022,7 @@ impl CdImage {
     /// that reads a Q it can't use reports the last good one, where the
     /// disc's layout has the sector.
     pub fn q_position(&self, lba: u32) -> Option<QPosition> {
-        let track = self.track_at(lba)?;
+        let track = self.track_at(lba).or_else(|| self.lead_pregap(lba))?;
         let mut sub = [0u8; 96];
         let stored = self
             .read_subchannel(lba, &mut sub)
@@ -1172,7 +1180,9 @@ impl SubFile {
                     continue;
                 };
                 decoded += 1;
-                let layout = (q.absolute as i64 - entry as i64, interleaved);
+                // A sector of the first track's pregap has wrapped below
+                // 0, and is the negative number it is.
+                let layout = (q.absolute as i32 as i64 - entry as i64, interleaved);
                 match votes.iter_mut().find(|(l, _)| *l == layout) {
                     Some((_, n)) => *n += 1,
                     None => votes.push((layout, 1)),
@@ -1403,7 +1413,7 @@ fn decode_q(q: &[u8]) -> Option<QPosition> {
         track: from_bcd(q[1])? as u8,
         index: from_bcd(q[2])? as u8,
         relative: frames(&q[3..6])?,
-        absolute: frames(&q[7..10])?.checked_sub(super::LBA_OFFSET)?,
+        absolute: frames(&q[7..10])?.wrapping_sub(super::LBA_OFFSET),
     })
 }
 

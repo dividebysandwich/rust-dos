@@ -127,9 +127,10 @@ pub fn deinterleave_subchannel(raw: &[u8; 96]) -> [u8; 96] {
     linear
 }
 
-/// Minute, second and frame of a sector.
+/// Minute, second and frame of a sector. One of the first track's pregap,
+/// before 00:02:00, has wrapped below 0 and is at 00:00:00 to 00:01:74.
 pub fn lba_to_msf(lba: u32) -> (u8, u8, u8) {
-    let frames = lba + LBA_OFFSET;
+    let frames = lba.wrapping_add(LBA_OFFSET);
     let seconds = frames / FRAMES_PER_SECOND;
     ((seconds / 60) as u8, (seconds % 60) as u8, (frames % FRAMES_PER_SECOND) as u8)
 }

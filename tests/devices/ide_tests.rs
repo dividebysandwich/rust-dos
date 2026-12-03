@@ -295,7 +295,7 @@ fn sectors_whose_edc_fails_are_read_errors() {
     // A read from the pregap goes on into sector 0, and each sector's
     // formatted Q says where it is: track 1's index 0 at 00:01:74, then
     // its index 1 at 00:02:00.
-    let across = [0xB9, 0, 0, 0, 1, 74, 0, 2, 1, 0x10, 0, 2];
+    let across = [0xB9, 0, 0, 0, 1, 74, 0, 2, 1, 0x10, 2, 0];
     let data = packet(&mut bus, across, 0xFFFE).unwrap();
     assert_eq!(data.len(), 2 * (2048 + 16));
     assert_eq!(data[..2048], [0; 2048]);

@@ -875,7 +875,9 @@ impl Atapi {
 
     /// How long, in ms, SEEK takes to move the head to its sector.
     fn seek_ms(&mut self, env: &Env) -> f64 {
-        let lba = be32(&self.cdb[2..6]) as i64;
+        // A sector of the first track's pregap is below 0, as in
+        // `read_ms`.
+        let lba = be32(&self.cdb[2..6]) as i32 as i64;
         self.head_ms(env, |head, disc, at| head.seek(disc, at, lba))
     }
 
@@ -992,7 +994,7 @@ impl Atapi {
                 if env.player.state() == PlayState::Playing {
                     env.player.reset();
                 }
-                self.lba_next = be32(&cdb[2..6]).saturating_add(1);
+                self.lba_next = be32(&cdb[2..6]).wrapping_add(1);
             }
             0x45 | 0xA5 | 0x47 => {
                 let (start, end) = match cdb[0] {
