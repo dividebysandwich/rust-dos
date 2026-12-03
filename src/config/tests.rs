@@ -93,8 +93,10 @@ fn auto_draws_the_3dfx_cards_with_opengl_where_the_window_has_it() {
         assert_eq!(drawn(text, true, true), V::OpenGl, "{text}");
         assert_eq!(drawn(text, false, false), V::Software, "{text}");
     }
-    // `software` named in the file keeps the rasterizer.
-    for text in ["renderer=software", "voodoo_renderer=software"] {
+    // `software` named in the file keeps the rasterizer, also with a
+    // `toadforce_renderer=auto` line after `renderer=software`.
+    let software = ["renderer=software", "voodoo_renderer=software"];
+    for text in software.into_iter().chain(["renderer=software\ntoadforce_renderer=auto"]) {
         for (window_gl, deterministic) in [(true, false), (true, true), (false, false)] {
             assert_eq!(drawn(text, window_gl, deterministic), V::Software, "{text}");
         }
@@ -216,7 +218,9 @@ fn a_later_renderer_line_wins_over_old_lines_and_the_other_way() {
     assert_eq!(get("renderer=auto\nvoodoo_renderer=software\n"), Renderer::Software);
     assert_eq!(get("renderer=auto\ntoadforce_renderer=software\n"), Renderer::Software);
     assert_eq!(get("renderer=opengl\ntoadforce_renderer=auto\n"), Renderer::OpenGl);
-    assert_eq!(get("renderer=software\ntoadforce_renderer=auto\n"), Renderer::Auto);
+    // `auto` agrees with `software`, which keeps the 3dfx cards on the
+    // processor (`Config::renderer`).
+    assert_eq!(get("renderer=software\ntoadforce_renderer=auto\n"), Renderer::Software);
     let config = emulator("renderer=opengl\ntoadforce_renderer=software\n");
     let lines = ["line 2 (renderer=opengl)", "line 3 (toadforce_renderer=software)"];
     assert!(names_two_renderers(&config.errors, &lines), "{:?}", config.errors);
