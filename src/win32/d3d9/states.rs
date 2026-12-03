@@ -73,6 +73,15 @@ const SAMP_EXTRA: [u32; 3] = [11, 12, 13];
 /// D3DDMAPSAMPLER and the vertex shader's samplers, which the device
 /// hasn't.
 const OTHER_SAMPLERS: std::ops::RangeInclusive<u32> = 256..=260;
+/// The pixel shader's samplers, 0 to 15, of which the device has the
+/// first `STAGES`: the others take states and no texture, and draw
+/// nothing, as there are no pixel shaders.
+const PIXEL_SAMPLERS: u32 = 16;
+
+/// Whether `sampler` is one the runtime takes and the device hasn't.
+fn unused_sampler(sampler: u32) -> bool {
+    OTHER_SAMPLERS.contains(&sampler) || (STAGES as u32..PIXEL_SAMPLERS).contains(&sampler)
+}
 
 impl Nine {
     /// Whether the device keeps the object `id`: its declaration.
@@ -377,7 +386,7 @@ pub fn set_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, sampler, tex] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    if OTHER_SAMPLERS.contains(&sampler) {
+    if unused_sampler(sampler) {
         hr!(device_id(cpu, this));
         return Some(if tex == 0 { D3D_OK } else { D3DERR_INVALIDCALL });
     }
@@ -389,7 +398,7 @@ pub fn get_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, sampler, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    if OTHER_SAMPLERS.contains(&sampler) {
+    if unused_sampler(sampler) {
         hr!(device_id(cpu, this));
         if !com::write_out(cpu, out, 0) {
             return Some(D3DERR_INVALIDCALL);
@@ -461,7 +470,7 @@ pub fn set_sampler_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DERR_INVALIDCALL);
     };
     let id = hr!(device_id(cpu, this));
-    if OTHER_SAMPLERS.contains(&sampler) {
+    if unused_sampler(sampler) {
         return Some(D3D_OK);
     }
     if sampler as usize >= STAGES {
@@ -495,7 +504,7 @@ pub fn get_sampler_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(n) = d.nine.as_ref() else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let value = if OTHER_SAMPLERS.contains(&sampler) {
+    let value = if unused_sampler(sampler) {
         // ADDRESSU to ADDRESSW wrap, MAGFILTER and MINFILTER point,
         // MAXANISOTROPY 1.
         match kind {
