@@ -241,6 +241,10 @@ mod kind {
     pub const SECTION: u8 = b'S';
     /// An LDID's folder, "ldid=folder", from CustomDestination.
     pub const LDID: u8 = b'L';
+    /// The start of a list of RunPreSetupCommands or
+    /// RunPostSetupCommands, with no text: after a command of the list
+    /// before it failed, the install stops here.
+    pub const LIST: u8 = b'-';
     /// A command of RunPreSetupCommands.
     pub const PRE: u8 = b'P';
     /// A DLL of UnRegisterOCXs.
@@ -311,12 +315,13 @@ const V_MODULE: usize = 5;
 /// ADVPACK imports it: loaded before the first command, 0 if it didn't
 /// load.
 const V_USER: usize = 6;
-/// 1 once USER32 was loaded (or failed to), 2 once it was freed.
+/// 1 once USER32 was loaded (or failed to).
 const V_USER_STATE: usize = 7;
 /// The plan's length in bytes.
 const V_PLAN: usize = 8;
 
-/// `V_OLE_STATE`: OLE32 isn't loaded yet; it is, or failed to load; its
+/// `V_OLE_STATE`: OLE32 isn't loaded (UnRegisterOCXs and RegisterOCXs
+/// each load it and let it go); it is, or failed to load; its
 /// OleInitialize succeeded; OleUninitialize was called.
 mod ole {
     pub const NONE: u32 = 0;
@@ -402,12 +407,17 @@ fn plan(cpu: &mut Cpu, name: &str, section: &str, source: Option<&str>) -> Optio
     }
     let ldids = custom_destinations(cpu, &file, section, &dir);
     let dirs = dirs_of(&dir, &ldids);
-    let lines = |key: &str| -> Vec<String> {
+    // The lines of each list the key names, a list to a vector.
+    let lists = |key: &str| -> Vec<Vec<String>> {
         names(&file, section, key, &dirs)
             .iter()
-            .flat_map(|list| file.lines(list).iter())
-            .map(|line| line_text(&file, line, &dirs))
-            .filter(|text| !text.is_empty())
+            .map(|list| {
+                file.lines(list)
+                    .iter()
+                    .map(|line| line_text(&file, line, &dirs))
+                    .filter(|text| !text.is_empty())
+                    .collect()
+            })
             .collect()
     };
     let mut steps: Vec<(u8, String)> = vec![
@@ -418,8 +428,9 @@ fn plan(cpu: &mut Cpu, name: &str, section: &str, source: Option<&str>) -> Optio
     for (ldid, folder) in &ldids {
         steps.push((kind::LDID, format!("{ldid}={folder}")));
     }
-    for command in lines("RunPreSetupCommands") {
-        steps.push((kind::PRE, command));
+    for list in lists("RunPreSetupCommands") {
+        steps.push((kind::LIST, String::new()));
+        steps.extend(list.into_iter().map(|command| (kind::PRE, command)));
     }
     for dll in ocxs(cpu, &file, section, "UnRegisterOCXs", &dirs) {
         steps.push((kind::UNREGISTER, dll));
@@ -428,10 +439,11 @@ fn plan(cpu: &mut Cpu, name: &str, section: &str, source: Option<&str>) -> Optio
     for dll in ocxs(cpu, &file, section, "RegisterOCXs", &dirs) {
         steps.push((kind::REGISTER, dll));
     }
-    for command in lines("RunPostSetupCommands") {
-        steps.push((kind::POST, command));
+    for list in lists("RunPostSetupCommands") {
+        steps.push((kind::LIST, String::new()));
+        steps.extend(list.into_iter().map(|command| (kind::POST, command)));
     }
-    for folder in lines("DelDirs") {
+    for folder in lists("DelDirs").into_iter().flatten() {
         steps.push((kind::DEL_DIR, folder));
     }
     log_left_out(cpu, &file, section);
@@ -766,9 +778,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let current = planned(cpu, t, t.var(V_CURSOR));
             run(cpu, t, &current)
         }
-        step::UNINIT_FOUND | step::UNINITIALIZED | step::OLE_FREED | step::USER_FREED => {
-            finish(cpu, t)
-        }
+        step::UNINIT_FOUND | step::UNINITIALIZED | step::OLE_FREED => ole_released(cpu, t),
+        step::USER_FREED => finish(cpu, t),
         _ => Next::Done(ADV_FAILURE),
     }
 }
@@ -808,7 +819,8 @@ fn next(cpu: &mut Cpu, t: &mut Task) -> Next {
         let current = planned(cpu, t, t.var(V_CURSOR));
         match current.kind {
             kind::END => return finish(cpu, t),
-            kind::DIR | kind::FILE | kind::SECTION | kind::LDID => {
+            kind::LIST if t.var(V_FAILED) != 0 => return finish(cpu, t),
+            kind::DIR | kind::FILE | kind::SECTION | kind::LDID | kind::LIST => {
                 advance(cpu, t);
                 continue;
             }
@@ -816,6 +828,11 @@ fn next(cpu: &mut Cpu, t: &mut Task) -> Next {
         }
         if t.var(V_FAILED) != 0 && t.var(V_GROUP) != current.kind as u32 {
             return finish(cpu, t);
+        }
+        if !matches!(current.kind, kind::REGISTER | kind::UNREGISTER)
+            && let Some(release) = release_ole(cpu, t)
+        {
+            return release;
         }
         t.set(V_GROUP, current.kind as u32);
         match current.kind {
@@ -978,18 +995,41 @@ fn free(cpu: &mut Cpu, t: &mut Task) -> Next {
     Next::call(free, &[t.var(V_MODULE)], step::FREED)
 }
 
-/// The install is done, or stopped: OLE32 is let go if the
-/// registrations had it, and the function returns.
-fn finish(cpu: &mut Cpu, t: &mut Task) -> Next {
+/// Let OLE32 go once the registrations are done, as Wine's ADVPACK
+/// calls OleUninitialize right after RegisterOCXs, before
+/// PerUserInstall and RunPostSetupCommands: OleUninitialize if
+/// OleInitialize succeeded, then FreeLibrary. The call to make, or None
+/// once OLE32 is gone; the steps of those calls go on in `ole_released`.
+fn release_ole(cpu: &mut Cpu, t: &mut Task) -> Option<Next> {
     let ole = t.var(V_OLE);
     if t.var(V_OLE_STATE) == ole::INITIALIZED {
         t.set(V_OLE_STATE, ole::UNINITIALIZED);
-        return find(cpu, t, ole, N_OLE_UNINITIALIZE, step::UNINIT_FOUND);
+        return Some(find(cpu, t, ole, N_OLE_UNINITIALIZE, step::UNINIT_FOUND));
     }
     if ole != 0 {
         t.set(V_OLE, 0);
         let free = kernel32::address_of(cpu, "FreeLibrary");
-        return Next::call(free, &[ole], step::OLE_FREED);
+        return Some(Next::call(free, &[ole], step::OLE_FREED));
+    }
+    t.set(V_OLE_STATE, ole::NONE);
+    None
+}
+
+/// A call of `release_ole` returned: the install goes on, or ends if it
+/// failed.
+fn ole_released(cpu: &mut Cpu, t: &mut Task) -> Next {
+    if t.var(V_FAILED) != 0 {
+        return finish(cpu, t);
+    }
+    next(cpu, t)
+}
+
+/// The install is done, or stopped: OLE32 is let go if the
+/// registrations had it, then USER32 if the task loaded it, and the
+/// function returns.
+fn finish(cpu: &mut Cpu, t: &mut Task) -> Next {
+    if let Some(release) = release_ole(cpu, t) {
+        return release;
     }
     let user = t.var(V_USER);
     if user != 0 {
