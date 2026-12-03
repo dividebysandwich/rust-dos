@@ -1992,12 +1992,15 @@ pub fn clip_union(verts: &[Processed]) -> (u32, u32) {
 pub const EXTENTS_MARGIN: f32 = 1.0;
 
 /// The bounding rectangle of the vertices on the screen: x from, to, y
-/// from, to. Vertices that Direct3D transformed widen it by
-/// `EXTENTS_MARGIN` on each side, and transformed ones (`tl`) don't, as
-/// DirectX 7's GetClipStatus reports them on Windows 95 (the probe of
-/// #2889 in `fixtures/probe-d3d-clip-extents/`). So the rectangle takes
-/// in the pixels a triangle fills at its edges: The Sims rounds it to
-/// whole pixels to know what to restore under a Sim.
+/// from, to. Vertices that Direct3D transforms widen it by
+/// `EXTENTS_MARGIN` on each side, and those the program gives
+/// transformed (`tl`) don't. That is what DirectX 7's GetClipStatus
+/// reports on Windows 95 after DrawPrimitive and DrawIndexedPrimitive
+/// of triangles: `tests/win32/data/win95-d3d-clip-extents/` has the
+/// probe (#2889). So the rectangle takes in the pixels a triangle fills
+/// at its edges: The Sims rounds it to whole pixels to know what to
+/// restore under a Sim. ProcessVertices, execute buffers, points and
+/// lines get the same margin, which the probe didn't try.
 pub fn extents(setup: &Setup, verts: &[Processed]) -> Option<[f32; 4]> {
     let mut e: Option<[f32; 4]> = None;
     for v in verts
@@ -2187,9 +2190,10 @@ mod tests {
     /// The extents of a triangle Direct3D transforms reach a pixel past
     /// its vertices on each side, and those of a transformed one don't:
     /// what DirectX 7's GetClipStatus reported for the same triangle in
-    /// a 64x64 viewport (the probe of #2889, case f=0.40).
+    /// a 64x64 viewport (`tests/win32/data/win95-d3d-clip-extents/`,
+    /// case f=0.40).
     #[test]
-    fn transformed_vertices_extents_reach_a_pixel_further() {
+    fn untransformed_vertices_extents_reach_a_pixel_further() {
         let setup = Setup {
             view_map: ViewMap::dx7(0, 0, 64, 64, 0.0, 1.0),
             ..Setup::default()

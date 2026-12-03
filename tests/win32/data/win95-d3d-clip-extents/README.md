@@ -4,7 +4,9 @@
 extents after each draw, rounds them to whole pixels and redraws only
 that rectangle under a Sim the next frame. The probe shows how the
 extents that DirectX reports relate to the triangle's vertices and to
-the pixels it fills.
+the pixels it fills. The unit test
+`untransformed_vertices_extents_reach_a_pixel_further` in
+`src/win32/ddraw/d3d/pipeline.rs` checks its case f=0.40.
 
 For each case it clears a 64x64 16-bit target in system memory, resets
 the extents with `SetClipStatus` (D3DCLIPSTATUS_EXTENTS2 and an empty
