@@ -531,6 +531,10 @@ GetLargestConsoleWindowSize
 GetHandleInformation
 SetHandleInformation
 GetFileAttributesExW
+IsProcessorFeaturePresent
+SetThreadExecutionState
+QueueUserAPC
+PeekNamedPipe
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -3734,6 +3738,8 @@ DLL ADVPACK.DLL
 IsNTAdmin
 NeedReboot
 NeedRebootInit
+LaunchINFSection
+LaunchINFSectionEx
 
 DLL WINSPOOL.DRV
 EnumPortsA

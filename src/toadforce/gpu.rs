@@ -1102,6 +1102,16 @@ impl Gpu {
         !self.ahead.is_empty()
     }
 
+    /// Whether the host may have pixels card memory hasn't among the
+    /// `len` bytes at `offset`: a surface that is ahead has some of them.
+    #[inline]
+    pub fn ahead_over(&self, offset: u32, len: u32) -> bool {
+        let end = offset.saturating_add(len);
+        self.ahead
+            .iter()
+            .any(|a| overlap((offset, end), range(&a.surface)))
+    }
+
     /// The surfaces that are ahead, as translated code notes its writes
     /// into them itself (`Bus::lfb_direct`, the first `lfb::NOTES` of
     /// them), in the order `writing` goes through them.

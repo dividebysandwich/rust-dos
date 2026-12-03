@@ -593,6 +593,14 @@ impl Device {
         Stamped::stamp(&self.drawn)
     }
 
+    /// Whether a program has set or read the clip status, so that each
+    /// draw adds its vertices' clip codes and extents to it
+    /// (`states::KEPT`). Its draws then go through the pipeline, which
+    /// works those out.
+    pub fn keeps_clip_status(&self) -> bool {
+        self.clip_status[0] != 0
+    }
+
     pub fn stage(&self, stage: u32, kind: u32) -> u32 {
         self.stages
             .get((stage * 32 + kind) as usize)

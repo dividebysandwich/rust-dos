@@ -88,6 +88,18 @@ pub fn edc_fails(raw: &[u8; RAW_SECTOR]) -> bool {
     }
 }
 
+/// Whether this sector of a data track is one a dumper couldn't read:
+/// all 2352 bytes zero, the sync included. Every sector of a data track
+/// on a disc starts with the sync, so a drive that reads one never
+/// returns this. Dumpers that don't keep unreadable sectors as redumper
+/// does (`edc_fails`) write zeros where the drive gave a read error, so
+/// such a sector of a raw image stands for that error. Copy protections
+/// such as SafeDisc master sectors that fail to read and check that they
+/// do.
+pub fn zero_filled(raw: &[u8; RAW_SECTOR]) -> bool {
+    raw.iter().all(|&b| b == 0)
+}
+
 /// Subchannel as a drive reads it raw, from `linear`, which has each of
 /// P to W's 12 bytes after the one before: byte i holds bit i of every
 /// channel, P's in bit 7.
@@ -244,6 +256,16 @@ mod tests {
         raw[15] = 2;
         raw[16..24].fill(0);
         assert!(!edc_fails(&raw), "formless Mode 2");
+    }
+
+    #[test]
+    fn sectors_a_dumper_filled_with_zeros() {
+        assert!(zero_filled(&[0; RAW_SECTOR]));
+        // A sector of zero data still has its sync and header.
+        assert!(!zero_filled(&mode1(0)));
+        let mut raw = [0u8; RAW_SECTOR];
+        raw[RAW_SECTOR - 1] = 1;
+        assert!(!zero_filled(&raw));
     }
 
     /// A sector as redumper writes one it couldn't read into a dump

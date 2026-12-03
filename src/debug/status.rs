@@ -107,6 +107,7 @@ impl DebugHub {
                 "windows": cpu.bus.activity.windows,
                 "flips": cpu.bus.activity.flips,
                 "presents": cpu.bus.activity.presents,
+                "repeats": cpu.bus.activity.repeats,
                 "shown_windows": cpu.bus.activity.shown_windows,
                 "polls": cpu.bus.activity.polls,
                 "status_reads": cpu.bus.activity.status_reads,

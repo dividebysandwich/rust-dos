@@ -37,6 +37,7 @@ mod win32_keyboard_tests;
 mod win32_local_atom_tests;
 mod win32_locale_tests;
 mod win32_olesvr_tests;
+mod win32_open_files_tests;
 mod win32_opengl_tests;
 mod win32_palette_tests;
 mod win32_screen_tests;

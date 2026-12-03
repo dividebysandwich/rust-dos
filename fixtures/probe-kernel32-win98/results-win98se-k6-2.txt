@@ -1,0 +1,116 @@
+== K32PRB0.TXT
+K32PRB: GetVersion C0000A04
+[IsProcessorFeaturePresent] CPUID 1: eax 00000580 edx 00800139 ecx 00000000
+CPUID 80000000h: eax 80000005
+CPUID 80000001h: edx 80800939
+GetSystemInfo: type 586 level 5 revision 0800
+feature  0: 0 err 120
+feature  1: 0 err 120
+feature  2: 0 err 120
+feature  3: 0 err 120
+feature  4: 0 err 120
+feature  5: 0 err 120
+feature  6: 0 err 120
+feature  7: 0 err 120
+feature  8: 0 err 120
+feature  9: 0 err 120
+feature 10: 0 err 120
+feature 11: 0 err 120
+feature 12: 0 err 120
+feature 13: 0 err 120
+feature 14: 0 err 120
+feature 15: 0 err 120
+feature 16: 0 err 120
+feature 17: 0 err 120
+feature 18: 0 err 120
+feature 19: 0 err 120
+feature 20: 0 err 120
+feature 21: 0 err 120
+feature 22: 0 err 120
+feature 23: 0 err 120
+feature 24: 0 err 120
+feature 25: 0 err 120
+feature 26: 0 err 120
+feature 27: 0 err 120
+feature 28: 0 err 120
+feature 29: 0 err 120
+feature 30: 0 err 120
+feature 31: 0 err 120
+feature 64: 0 err 120
+feature FFFFFFFFh: 0 err 120
+[SetThreadExecutionState]
+flags 00000001: ret 80000000 err 4660
+flags 00000002: ret 80000000 err 4660
+flags 00000004: ret 80000000 err 4660
+flags 80000000: ret 80000000 err 4660
+flags 80000001: ret 80000000 err 4660
+flags 00000001: ret 80000001 err 4660
+flags 00000000: ret 80000001 err 4660
+flags 80000002: ret 80000001 err 4660
+flags 80000004: ret 80000002 err 4660
+flags 80000000: ret 80000000 err 4660
+flags 00000008: ret 80000000 err 4660
+flags 40000000: ret 80000000 err 4660
+flags C0000000: ret 80000000 err 4660
+flags 80000003: ret 80000000 err 4660
+flags FFFFFFFF: ret 80000003 err 4660
+flags 00000000: ret 80000003 err 4660
+flags 80000000: ret 80000003 err 4660
+flags 80000003: ret 80000000 err 4660
+[PeekNamedPipe]
+CreatePipe: ret 1 err 4660 read 00000018 write 0000001C type 3
+empty, 16: ret 1 err 4660 read 00000000 avail 00000000 left 00000000 buf "................"
+empty, 0: ret 1 err 4660 read 00000000 avail 00000000 left 00000000 buf "................"
+wrote 5
+HELLO, 16: ret 1 err 4660 read 00000005 avail 00000005 left 00000000 buf "HELLO..........."
+HELLO, 2: ret 1 err 4660 read 00000002 avail 00000005 left 00000000 buf "HE.............."
+HELLO, 0: ret 1 err 4660 read 00000000 avail 00000005 left 00000000 buf "................"
+HELLO, 16, NULL counts: ret 1 err 4660 read CCCCCCCC avail 00000005 left CCCCCCCC buf "HELLO..........."
+HELLO, NULL buffer: ret 1 err 4660 read CCCCCCCC avail 00000005 left CCCCCCCC buf "................"
+read 2
+LLO, 16: ret 1 err 4660 read 00000003 avail 00000003 left 00000000 buf "LLO............."
+LLO AB CDE, 16: ret 1 err 4660 read 00000008 avail 00000008 left 00000000 buf "LLOABCDE........"
+write end, 16: ret 0 err 5 read CCCCCCCC avail CCCCCCCC left CCCCCCCC buf "................"
+writer closed, data left, 16: ret 1 err 4660 read 00000008 avail 00000008 left 00000000 buf "LLOABCDE........"
+read 8
+writer closed, empty, 16: ret 1 err 4660 read 00000000 avail 00000000 left 00000000 buf "................"
+a disk file, 16: ret 0 err 6 read CCCCCCCC avail CCCCCCCC left CCCCCCCC buf "................"
+std input 00000008 type 2
+std input, 16: ret 0 err 6 read CCCCCCCC avail CCCCCCCC left CCCCCCCC buf "................"
+an event, 16: ret 0 err 5 read CCCCCCCC avail CCCCCCCC left CCCCCCCC buf "................"
+a mutex, 16: ret 0 err 5 read CCCCCCCC avail CCCCCCCC left CCCCCCCC buf "................"
+a semaphore, 16: ret 0 err 5 read CCCCCCCC avail CCCCCCCC left CCCCCCCC buf "................"
+a file mapping, 16: ret 0 err 5 read CCCCCCCC avail CCCCCCCC left CCCCCCCC buf "................"
+GetCurrentThread(), 16: ret 0 err 6 read CCCCCCCC avail CCCCCCCC left CCCCCCCC buf "................"
+GetCurrentProcess(), 16: ret 0 err 6 read CCCCCCCC avail CCCCCCCC left CCCCCCCC buf "................"
+handle 1234h, 16: ret 0 err 6 read CCCCCCCC avail CCCCCCCC left CCCCCCCC buf "................"
+NULL, 16: ret 0 err 6 read CCCCCCCC avail CCCCCCCC left CCCCCCCC buf "................"
+INVALID_HANDLE_VALUE, 16: ret 0 err 6 read CCCCCCCC avail CCCCCCCC left CCCCCCCC buf "................"
+[QueueUserAPC] main thread id FFFED6A3
+queue to GetCurrentThread(): ret 3242276724 err 4660 count 0
+SleepEx(50, FALSE): ret 0 count 0
+WaitForSingleObject(event, 50): ret 102 count 0
+WaitForSingleObjectEx(event, 50, TRUE): ret C0 count 1 param 11 thread FFFED6A3
+SleepEx(50, TRUE) with none queued: ret 0 count 1
+two queued, SleepEx(0, TRUE): ret C0 count 2 last param 22
+one queued, SleepEx(INFINITE, TRUE): ret C0 count 1
+one queued, signalled event, WaitForSingleObjectEx(TRUE): ret C0 count 1
+then SleepEx(0, TRUE): ret 0 count 1
+one queued, WaitForMultipleObjectsEx(TRUE): ret C0 count 1
+queue to a thread in SleepEx(5000, TRUE): ret 3242515956 err 4660
+thread: SleepEx ret C0, count then 1, param 61, ran on that thread
+thread: first SetThreadExecutionState(ES_CONTINUOUS) ret 80000000 err 4660
+queue to the ended thread: ret 0 err 4660
+main: SetThreadExecutionState(ES_CONTINUOUS) after the thread: ret 80000003 err 4660
+queue to a busy thread: ret nonzero
+busy thread: SleepEx(100, FALSE) ret 0 count 0, then SleepEx(0, TRUE) ret C0 count 1
+end
+== K32PRB3.TXT
+K32PRB: GetVersion C0000A04
+[QueueUserAPC to bad handle 00000018] calling
+== K32PRB1.TXT
+K32PRB: GetVersion C0000A04
+[QueueUserAPC to bad handle 00000000] calling
+== K32PRB2.TXT
+K32PRB: GetVersion C0000A04
+[QueueUserAPC to bad handle 00001234] calling

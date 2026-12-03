@@ -282,7 +282,9 @@ pub fn registry_values(version: WindowsVersion) -> String {
 
 /// The functions of the built-in DLLs that Windows 98 has and Windows
 /// 95 doesn't, by DLL. Microsoft's documentation of each names Windows
-/// 98 as the first of the 9x line to have it.
+/// 98 as the first of the 9x line to have it, or Windows 95 OSR2.5's
+/// KERNEL32 doesn't export it and Windows 98 SE's does
+/// (IsProcessorFeaturePresent, SetThreadExecutionState).
 pub static ONLY_98: &[(&str, &[&str])] = &[
     (
         "USER32.DLL",
@@ -319,6 +321,8 @@ pub static ONLY_98: &[(&str, &[&str])] = &[
             "GetFileAttributesExA",
             "GetFileAttributesExW",
             "GetLongPathNameA",
+            "IsProcessorFeaturePresent",
+            "SetThreadExecutionState",
         ],
     ),
 ];
@@ -345,6 +349,20 @@ mod tests {
         assert!(exports(Win98, "USER32.DLL", "TrackMouseEvent"));
         for version in [Win95, Win98, Win98Se] {
             assert!(exports(version, "COMCTL32.DLL", "_TrackMouseEvent"));
+        }
+    }
+
+    /// Windows 95 OSR2.5's KERNEL32 exports neither of these, and
+    /// Windows 98 SE's does. Both have QueueUserAPC and PeekNamedPipe.
+    #[test]
+    fn processor_features_and_execution_state_are_windows_98s() {
+        use WindowsVersion::*;
+        for name in ["IsProcessorFeaturePresent", "SetThreadExecutionState"] {
+            assert!(!exports(Win95, "KERNEL32.DLL", name));
+            assert!(exports(Win98Se, "KERNEL32.DLL", name));
+        }
+        for name in ["QueueUserAPC", "PeekNamedPipe"] {
+            assert!(exports(Win95, "KERNEL32.DLL", name));
         }
     }
 

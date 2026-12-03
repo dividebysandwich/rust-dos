@@ -2558,6 +2558,54 @@ fn system_files_show_in_two_directories() {
     assert!(!base.join("WINDOWS").exists());
 }
 
+/// A directory shown with no files, as C:\WINDOWS\FONTS is: it is there,
+/// listed in its parent and empty, until a setup copies a font into it,
+/// which makes it on the drive (#2835). Taken away, it goes.
+#[test]
+fn a_system_directory_shows_with_no_files() {
+    let base = scratch("system-dir-empty");
+    let mut disk = DiskController::new(base.clone());
+    let exe = vec![("NOTEPAD.EXE".to_string(), Bytes::from(&b"MZnotepad"[..]))];
+    disk.set_system_files("C:\\WINDOWS", exe);
+    disk.show_system_dir("C:\\WINDOWS\\FONTS", true);
+    let names = |disk: &DiskController, spec: &str| -> Vec<String> {
+        disk.list_directory(spec, 0x10)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.filename)
+            .collect()
+    };
+    assert!(disk.is_directory("C:\\WINDOWS\\FONTS"));
+    assert_eq!(disk.get_file_attribute("C:\\WINDOWS\\FONTS"), Ok(0x10));
+    assert_eq!(
+        names(&disk, "C:\\WINDOWS\\*.*"),
+        ["..", ".", "NOTEPAD.EXE", "FONTS"]
+    );
+    assert_eq!(names(&disk, "C:\\WINDOWS\\FONTS\\*.*"), ["..", "."]);
+    assert!(!base.join("WINDOWS").exists());
+    let h = disk
+        .create_file("C:\\WINDOWS\\FONTS\\ARIALN.TTF", PSP)
+        .unwrap();
+    assert_eq!(disk.write_file(h, b"ttf"), Ok(3));
+    disk.close_file(h);
+    assert_eq!(
+        fs::read(base.join("WINDOWS").join("FONTS").join("ARIALN.TTF")).unwrap(),
+        b"ttf"
+    );
+    // Taken away, one the drive hasn't goes; one it has stays.
+    disk.show_system_dir("C:\\WINDOWS\\FONTS", false);
+    assert!(disk.is_directory("C:\\WINDOWS\\FONTS"));
+    disk.show_system_dir("C:\\WINDOWS\\HELP", true);
+    assert!(disk.is_directory("C:\\WINDOWS\\HELP"));
+    // Files shown there and taken away again leave it shown.
+    let help = vec![("A.HLP".to_string(), Bytes::from(&b"?_"[..]))];
+    disk.set_system_files("C:\\WINDOWS\\HELP", help);
+    disk.set_system_files("C:\\WINDOWS\\HELP", Vec::new());
+    assert!(disk.is_directory("C:\\WINDOWS\\HELP"));
+    disk.show_system_dir("C:\\WINDOWS\\HELP", false);
+    assert!(!disk.is_directory("C:\\WINDOWS\\HELP"));
+}
+
 #[test]
 fn system_files_on_a_disk_image() {
     let base = scratch("system-files-fat");
@@ -3770,4 +3818,49 @@ fn a_host_folder_that_cannot_be_listed_is_access_denied_with_a_warning() {
     assert_eq!(notes.len(), 1, "one warning for the folder: {:?}", notes);
     assert!(notes[0].contains("can't be listed"), "{:?}", notes);
     assert!(disk.take_listing_notes().is_empty());
+}
+
+/// DOS's opens stop when its table of `FILES` entries is full, and a
+/// Win32 open then takes an entry past it, which has no copy in DOS
+/// memory to bring up to date.
+#[test]
+fn a_win32_open_goes_past_dos_s_full_table() {
+    let base = scratch("win32_files");
+    fs::write(base.join("DATA.BIN"), b"data").unwrap();
+    let mut disk = DiskController::new(base);
+    for _ in FIRST_FILE..FILES {
+        disk.open_file("DATA.BIN", 0x40, PSP).unwrap();
+    }
+    assert_eq!(disk.open_file("DATA.BIN", 0x40, PSP), Err(0x04));
+    disk.take_dirty();
+    let sft = disk.win32_open_call(|disk| disk.open_file("DATA.BIN", 0x40, PSP));
+    assert_eq!(sft, Ok(FILES));
+    disk.seek_file(FILES, 2, 0).unwrap();
+    assert_eq!(disk.take_dirty(), (0, 0));
+    disk.close_file(FILES);
+    assert_eq!(disk.take_dirty(), (0, 0));
+    // The call ended, and DOS's opens keep to the table.
+    assert_eq!(disk.open_file("DATA.BIN", 0x40, PSP), Err(0x04));
+}
+
+/// A save state keeps a Win32 open past DOS's full table: loaded, the
+/// file is open again in the same entry.
+#[test]
+fn a_save_state_keeps_a_win32_open_past_dos_s_table() {
+    let base = scratch("win32_files_state");
+    fs::write(base.join("DATA.BIN"), b"data").unwrap();
+    let mut disk = DiskController::new(base.clone());
+    for _ in FIRST_FILE..FILES {
+        disk.open_file("DATA.BIN", 0x40, PSP).unwrap();
+    }
+    let sft = disk.win32_open_call(|disk| disk.open_file("DATA.BIN", 0x40, PSP));
+    assert_eq!(sft, Ok(FILES));
+    disk.seek_file(FILES, 2, 0).unwrap();
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+    let mut loaded = DiskController::new(base);
+    let lost = loaded.load_state(&mut crate::savestate::Reader::new(&w.buf)).unwrap();
+    assert!(lost.is_empty(), "{:?}", lost);
+    assert_eq!(loaded.position(FILES), Some(2));
+    assert_eq!(loaded.read_file(FILES, 4).unwrap(), b"ta");
 }

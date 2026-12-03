@@ -397,7 +397,7 @@ pub fn present_window(cpu: &mut Cpu, back: u32, src: Option<Rect>, dst: Option<R
         // The renderer, or the ToadForce, drew the desktop in the
         // card's memory itself, not through `screen::write`, which
         // counts it.
-        screen::drew_rects(cpu, 0, pitch, bytes, &rects);
+        screen::drew_rects(cpu, 0, pitch, bytes, &rects, true);
         return;
     }
     let pixels = read_argb(cpu, &s, &src);

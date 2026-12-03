@@ -43,6 +43,9 @@
 //! code (Magic & Mayhem blits each frame from system memory): the bursts
 //! of what they write into the picture shown are frames by the same rules,
 //! counted apart from the program's own writes, which they come before.
+//! Only what they change of the picture counts: a blit of the picture
+//! the screen shows already is the same picture again, which counts only
+//! where nothing changed (Star Wars: Galactic Battlegrounds, #2796).
 //! A program that checks for keystrokes that aren't there, calls DOS's
 //! idle interrupts or polls for the retrace in a loop is waiting, and has
 //! speed to spare.
@@ -68,6 +71,13 @@
 //! emulator's own DPMI host runs has no such system under it: what halts it
 //! is its own wait for the timer (Alien Odyssey's intro, whose waits the
 //! idle skip skips), and the menu it spins in after that is still a menu.
+//! A real-mode program that runs much 32-bit code (`CODE386`
+//! instructions) was written for a 386 too, and is none of the 1980s
+//! games: it goes down to a protected-mode program's least speed instead
+//! of the real-mode one, within what its CPU model ran (a fade in
+//! Bugfixed runs for seconds without drawing, #2836). The CPU counts such
+//! code where it decodes it (`Cpu::code386`), and the instructions it
+//! runs from its caches pay nothing for that.
 //! Once a program stops reading and writing (a real-mode one, its drives),
 //! it goes back to the speed it had at once, not a measurement later:
 //! programs time their delay loops right after loading, and a loop timed at
@@ -490,6 +500,15 @@ const POLLS_PER_SECOND: f64 = 300.0;
 /// 386 or better and paces itself: about a 486 at 25 MHz. Less, a game's
 /// menus take seconds to draw.
 const PROTECTED_LEAST: u32 = 20_000;
+/// A real-mode program that has run this many instructions with 32-bit
+/// operands or addresses (`Cpu::code386`, counted as they are decoded)
+/// was written for a 386. A 1980s or 286-era game that checks for a 486
+/// or a Pentium runs about ten (PUSHFD, POPFD, CPUID and their moves),
+/// and the emulated CPU always passes the check. A program written for
+/// a 386 has hundreds or thousands, decoded again as its code changes:
+/// Bugfixed (#2836) has 50 in its loader, 231 a few seconds in and 7
+/// million by its morph part.
+const CODE386: u32 = 64;
 /// A protected-mode program halted this share of a measurement: an
 /// operating system's idle loop, which halts while nothing runs.
 const IDLES: f64 = 0.5;
@@ -655,8 +674,12 @@ pub struct Activity {
     pub window_copies: u64,
     /// Frames the built-in Windows showed for the program: bursts of what
     /// it wrote into the picture shown (`shown_write`) that are a frame,
-    /// a copy or a window's picture by the rules above.
+    /// a copy or a window's picture by the rules above, and changed it.
     pub presents: u64,
+    /// The bursts of the built-in Windows' writes into the picture shown
+    /// that are a frame, a copy or a window's picture but changed
+    /// nothing: the same picture shown again (`shown_write`).
+    pub repeats: u64,
     /// The presents that were only a window's pictures: neither a frame
     /// nor a copy.
     pub shown_windows: u64,
@@ -725,8 +748,14 @@ pub struct Activity {
     outside_retrace: Option<(u64, u64)>,
     /// Whether the program read the status register since its last flip.
     read_since_flip: bool,
-    /// The burst of the built-in Windows' writes going on.
+    /// The burst of the built-in Windows' writes going on, and whether
+    /// it changed the picture.
     shown: Burst,
+    shown_changed: bool,
+    /// Whether the built-in Windows set other colours for the screen
+    /// since the last of its writes (`recolored`): the burst they join
+    /// changes the picture.
+    recolor: bool,
 }
 
 /// A burst of writes to video memory: its bytes, the instruction of its
@@ -962,28 +991,60 @@ impl Activity {
     /// without frames that only has small things drawn for it (Johnny
     /// Castaway's sprites, through GDI) waits, as on main, and isn't
     /// taken for a program at work and run flat out.
-    pub fn shown_write(&mut self, at: u64, low: u64, high: u64, bytes: u64) {
+    ///
+    /// Only a burst that `changed` the picture is a present: a write of
+    /// the bytes the picture already shows draws nothing.
+    /// Star Wars: Galactic Battlegrounds blits its whole screen to the
+    /// primary surface on each pass of its main loop, and in a battle
+    /// most of them show the picture before them again: from 150,000 to
+    /// 500,000 cycles a ms, 18 to 170 blits a second showed 13 to 14
+    /// pictures. Counted as frames, the blits followed the speed past
+    /// the display's refresh rate, and `cycles=auto` held the speed at
+    /// its least for frames nobody sees (#2796). Whether a burst is a
+    /// frame, a copy or a window's picture goes by all it wrote, as on
+    /// main, and any change in it makes it a present: a picture that
+    /// changes in a few rows (a battle's units, a pointer) is a new
+    /// picture. One that changed nothing is a `repeat`, which
+    /// `AutoSpeed::update` counts where nothing changed: a program that
+    /// shows its still picture over and over keeps its frames.
+    ///
+    /// After other colours were set for the screen (`recolored`), the
+    /// next burst changes the picture whatever bytes it writes: a fade
+    /// or a palette's animation blits the same bytes in new colours.
+    pub fn shown_write(&mut self, at: u64, low: u64, high: u64, bytes: u64, changed: bool) {
         let s = self.shown;
         if at.saturating_sub(s.last) > BURST_GAP {
             let sizes = self.window_sizes();
-            if s.bytes >= self.burst_min {
-                self.presents += 1;
+            // A frame or a copy, a window's picture, or neither.
+            let (shown, window) = if s.bytes >= self.burst_min {
+                (true, false)
             } else {
                 let redrew = self.shown_window.redrew(s.bytes, s.low, s.high, sizes);
-                if self.is_copy(s.bytes, s.low, s.high) {
-                    self.presents += 1;
-                } else if redrew {
-                    self.presents += 1;
-                    self.shown_windows += 1;
-                }
+                let copy = self.is_copy(s.bytes, s.low, s.high);
+                (copy || redrew, !copy && redrew)
+            };
+            if shown && self.shown_changed {
+                self.presents += 1;
+                self.shown_windows += u64::from(window);
+            } else if shown {
+                self.repeats += 1;
             }
             self.shown = Burst::default();
+            self.shown_changed = false;
         }
+        self.shown_changed |= changed || std::mem::take(&mut self.recolor);
         let s = &mut self.shown;
         s.bytes += bytes;
         s.low = s.low.min(low);
         s.high = s.high.max(high);
         s.last = at;
+    }
+
+    /// The built-in Windows set other colours for the screen: the bursts
+    /// of its writes into the picture shown change it from the next on
+    /// (`shown_write`).
+    pub fn recolored(&mut self) {
+        self.recolor = true;
     }
 
     /// The display start is `start` at instruction `at`, emulated time
@@ -1271,6 +1332,7 @@ struct Mark {
     window_copies: u64,
     flips: u64,
     presents: u64,
+    repeats: u64,
     shown_windows: u64,
     polls: u64,
     status_reads: u64,
@@ -1307,6 +1369,7 @@ impl Mark {
             window_copies: a.window_copies,
             flips: a.flips,
             presents: a.presents,
+            repeats: a.repeats,
             shown_windows: a.shown_windows,
             polls: a.polls,
             status_reads: a.status_reads,
@@ -1951,6 +2014,26 @@ pub struct AutoSpeed {
     /// The most a real-mode program gets for its frames on the CPU model
     /// (`CpuModel::auto_real_most`), if it has one.
     real_most: Option<u32>,
+    /// How many instructions of 32-bit code the real-mode program has
+    /// run (`Cpu::code386`). With `CODE386` or more (`runs_386`) it was
+    /// written for a 386 or better, as a protected-mode program was, and
+    /// none of the speed-sensitive games of the 1980s that the real-mode
+    /// speed is for. It goes no slower than a protected-mode program
+    /// (`least`), within its CPU model's most (`real_most`), and without
+    /// frames it is treated as a protected-mode program that neither
+    /// loads nor idles: it steps down to that least speed, by
+    /// `WAITING_STEP` a measurement, instead of going to the real-mode
+    /// speed at once. Bugfixed (ACME, 1994) runs in real mode with 32-bit
+    /// operands throughout. Its morph part's fade steps by the timer ticks
+    /// a frame took, and at the 486's 52,800 one frame in three takes
+    /// none: the fade then runs 65,536 empty passes, 185 million
+    /// instructions without a frame. At the real-mode speed of 3000 that
+    /// took a minute, and the parts after it were cut short to keep up
+    /// with the music (#2836). Stepping down, it ends in about 8 s, and
+    /// at the lower speed each frame after it takes a tick. Keeping
+    /// 52,800 ends each stall in 4 s, but the next one comes a few frames
+    /// later.
+    code386: u32,
     /// The protected-mode system halted at least `IDLES` of a measurement
     /// since it started: it has an idle loop. Kept until the machine goes
     /// back to real mode (a reboot, the program's end), and in save states
@@ -2016,6 +2099,7 @@ impl AutoSpeed {
             loading: false,
             protected_least: PROTECTED_LEAST,
             real_most: None,
+            code386: 0,
             idles: false,
             busy_os: true,
             dpmi_client: false,
@@ -2029,6 +2113,7 @@ impl AutoSpeed {
         Self {
             protected_least: self.protected_least,
             real_most: self.real_most,
+            code386: self.code386,
             idles: self.idles,
             busy_os: self.busy_os,
             dpmi_client: self.dpmi_client,
@@ -2101,6 +2186,17 @@ impl AutoSpeed {
     /// or `None` for all the host has.
     pub fn set_real_most(&mut self, most: Option<u32>) {
         self.real_most = most;
+    }
+
+    /// How many instructions of 32-bit code the real-mode program has run
+    /// (`code386`).
+    pub fn set_code386(&mut self, count: u32) {
+        self.code386 = count;
+    }
+
+    /// Whether the real-mode program was written for a 386 (`code386`).
+    fn runs_386(&self) -> bool {
+        self.code386 >= CODE386
     }
 
     /// The machine left protected mode: whatever runs next hasn't shown
@@ -2391,13 +2487,23 @@ impl AutoSpeed {
         // writes: a frame it draws in video memory out of sight and then
         // blits to the screen would count twice.
         let presents = now.presents - mark.presents;
+        // The same picture shown again is no frame, where others came
+        // (`Activity::shown_write`). A program that only shows one still
+        // picture again and again, as a menu or a pause screen may, keeps
+        // its frames: without them it would be a program at work with
+        // nothing to show, and get all the host has.
+        let shown = if presents > 0 {
+            presents
+        } else {
+            now.repeats - mark.repeats
+        };
         // A window's pictures among frames are pictures too, not parts of
         // them: Dune's videos draw 12 pictures a second in their window and
         // redraw the whole screen once every second or two.
-        let frames = match (flips, presents, bursts) {
+        let frames = match (flips, shown, bursts) {
             (0, 0, 0) => copies + windows,
             (0, 0, bursts) => bursts.max(windows),
-            (0, presents, _) => presents,
+            (0, shown, _) => shown,
             (flips, _, _) => flips,
         };
         if frames > 0 && self.first_frame.is_none_or(|first| first.of != mark.ns) {
@@ -2551,15 +2657,16 @@ impl AutoSpeed {
         // at 22,000. Only for a window's pictures: a game's own frames
         // after its load are left as they were (#1223). Under the built-in
         // Windows, the presents are the frames, and a movie shown in a
-        // small window is most of them (#529).
+        // small window is most of them (#529). The same picture shown
+        // again (`repeats`) is no movie's.
         let shown_windows = now.shown_windows - mark.shown_windows;
         let movie = working.is_some()
             && measured.fps.is_some()
             && flips == 0
-            && if presents == 0 {
+            && if shown == 0 {
                 windows > bursts
             } else {
-                shown_windows > presents - shown_windows
+                shown_windows > shown - shown_windows
             };
         if self.working.is_some() || over || movie {
             self.working = working.or(self.working);
@@ -2571,7 +2678,7 @@ impl AutoSpeed {
             });
             eprintln!(
                 "[auto] {} -> {} (host {}): {:?} {:?} floor={:?} fell={:?} idles={} \
-                 longest_frame={} windows={}",
+                 code386={} longest_frame={} windows={}",
                 current,
                 next,
                 host_max,
@@ -2580,6 +2687,7 @@ impl AutoSpeed {
                 self.floor,
                 self.fell,
                 self.idles,
+                self.code386,
                 longest,
                 windows
             );
@@ -2786,12 +2894,20 @@ impl AutoSpeed {
     }
 
     /// The least speed there is: a faster model's, and the one a try for
-    /// evenness found (`even_at`), only up to what the host has.
+    /// evenness found (`even_at`), only up to what the host has. A
+    /// real-mode program written for a 386 (`runs_386`) has a
+    /// protected-mode program's, within what its CPU model ran
+    /// (`real_most`): 16,000 on a 386.
     fn least(&self, protected: bool, host_max: u32) -> u32 {
-        let least = if protected {
-            self.base
+        let least = if protected || self.runs_386() {
+            let least = self
+                .base
                 .max(PROTECTED_LEAST)
-                .max(self.protected_least.min(host_max))
+                .max(self.protected_least.min(host_max));
+            match self.real_most {
+                Some(most) if !protected => least.min(most.max(self.base)),
+                _ => least,
+            }
         } else {
             self.base
         };
@@ -3031,7 +3147,10 @@ impl AutoSpeed {
             // (`loading`) and runs enough that it wouldn't sit halted for
             // `LOADING_HALTED` of it at the real-mode speed; its writes to
             // video memory are the 1980s games' piecemeal drawing, which
-            // keeps the real-mode speed.
+            // keeps the real-mode speed. One written for a 386
+            // (`runs_386`) is none of those, and goes on as a protected-mode
+            // program that neither loads nor idles: in a demo's loop
+            // without frames, it steps down to its least speed.
             let works = if protected {
                 m.halted < IDLES && m.output >= WORKING
             } else {
@@ -3043,7 +3162,7 @@ impl AutoSpeed {
                 self.working = Some(clamp(judged));
                 self.flat_out = true;
                 top
-            } else if !protected {
+            } else if !protected && !self.runs_386() {
                 base
             } else if m.halted >= IDLES {
                 clamp(judged)
@@ -5011,6 +5130,39 @@ mod tests {
         // Spinning without doing anything, it gets less.
         let mut auto = AutoSpeed::new(3000, None);
         assert_eq!(auto.decide(100_000, &nothing(0.0, 100.0)(0), true, HOST), 80_000);
+    }
+
+    #[test]
+    fn a_real_mode_program_with_32_bit_code_steps_down_to_a_386s_least() {
+        // A fade in Bugfixed runs without frames after drawing at 43,000
+        // (#2836): it steps down to the protected-mode least speed, and
+        // stays there, where 16-bit code goes to 3000 at once.
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.set_real_most(crate::cpu::CpuModel::I486.auto_real_most());
+        assert_eq!(auto.decide(43_000, &STILL, false, HOST), 3000);
+        // A CPU check's few instructions don't make it 386 code.
+        auto.set_code386(CODE386 - 1);
+        assert_eq!(auto.decide(43_000, &STILL, false, HOST), 3000);
+        auto.set_code386(CODE386);
+        let mut speed = 43_000;
+        let mut speeds = Vec::new();
+        for _ in 0..6 {
+            speed = auto.decide(speed, &STILL, false, HOST);
+            speeds.push(speed);
+        }
+        assert_eq!(speeds, [34_400, 27_520, 22_016, 20_000, 20_000, 20_000]);
+        // Its frames still go no faster than its CPU ran, and no slower
+        // than that least.
+        let speeds = (0..20).fold(vec![3000], |mut speeds, _| {
+            let speed = *speeds.last().unwrap();
+            speeds.push(auto.decide(speed, &game(1e-4, f64::INFINITY)(speed), false, HOST));
+            speeds
+        });
+        assert!(speeds[1..].iter().all(|&s| (20_000..=52_800).contains(&s)), "{:?}", speeds);
+        // On a 386, its least is what the 386 ran.
+        auto.set_real_most(crate::cpu::CpuModel::I386.auto_real_most());
+        assert_eq!(auto.decide(43_000, &STILL, false, HOST), 34_400);
+        assert_eq!(auto.decide(17_000, &STILL, false, HOST), 16_000);
     }
 
     #[test]
@@ -7442,7 +7594,7 @@ mod tests {
             bus.activity.video_write(at, screen, screen);
             bus.clock.icount += half_frame;
             let at = bus.clock.icount;
-            bus.activity.shown_write(at, 0, screen, screen);
+            bus.activity.shown_write(at, 0, screen, screen, true);
         }
         // Both count, and the frame rate goes by the frames shown: about
         // 30 (a burst ends with the next, so a measurement's edges are a
@@ -7451,6 +7603,107 @@ mod tests {
         let Step::Raised { fps, .. } = auto.step else {
             panic!("{:?}", auto.step);
         };
+        assert!((27.0..=32.0).contains(&fps), "{fps}");
+    }
+
+    #[test]
+    fn the_same_picture_shown_again_is_no_frame() {
+        let mut a = Activity::new();
+        let screen = 1024 * 768;
+        a.set_screen(screen, true);
+        let mut at = 0;
+        // Four blits of the whole screen for each picture, as Star Wars:
+        // Galactic Battlegrounds makes them (#2796): the first changes it.
+        for blit in 0..20 {
+            at += 100_000;
+            a.shown_write(at, 0, screen, screen, blit % 4 == 0);
+        }
+        // A blit that changes only a few rows (a battle's units, a
+        // pointer) shows a new picture.
+        at += 100_000;
+        a.shown_write(at, 0, 700 * 1024, 700 * 1024, false);
+        a.shown_write(at + 10, 700 * 1024, 732 * 1024, 32 * 1024, true);
+        a.shown_write(at + 20, 732 * 1024, screen, 36 * 1024, false);
+        a.shown_write(at + 100_000, 0, 4, 4, true);
+        assert_eq!((a.presents, a.repeats), (6, 15));
+    }
+
+    #[test]
+    fn a_still_picture_blitted_to_a_window_is_shown_again() {
+        // A program in a window of 400x300 pixels of the desktop blits
+        // the same picture there: too small for a frame or a copy, and
+        // the window's (found by the first blit) as on main.
+        let mut a = Activity::new();
+        let screen = 1024 * 768;
+        a.set_screen(screen, true);
+        let (low, high) = (100 * 1024 + 300, 399 * 1024 + 700);
+        let mut at = 0;
+        for _ in 0..6 {
+            at += 100_000;
+            a.shown_write(at, low, high, 400 * 300, false);
+        }
+        a.shown_write(at + 100_000, 0, 4, 4, false);
+        assert_eq!((a.presents, a.repeats), (0, 5));
+    }
+
+    #[test]
+    fn the_same_bytes_in_other_colours_are_a_picture() {
+        // A fade blits the same bytes in new colours: the blit after the
+        // colours changed is a picture, the others are repeats.
+        let mut a = Activity::new();
+        let screen = 640 * 480;
+        a.set_screen(screen, true);
+        let mut at = 0;
+        for blit in 0..4 {
+            if blit == 2 {
+                a.recolored();
+            }
+            at += 100_000;
+            a.shown_write(at, 0, screen, screen, false);
+        }
+        a.shown_write(at + 100_000, 0, 4, 4, false);
+        assert_eq!((a.presents, a.repeats), (1, 3));
+    }
+
+    /// The frame rate `AutoSpeed` measures for a program that shows
+    /// `pictures` pictures a second, each blitted to the screen `blits`
+    /// times, of which the first `changed` change it.
+    fn measured_blitting(pictures: u64, blits: u64, changed: u64) -> f64 {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        bus.set_cycles_per_ms(100_000);
+        let screen = 1024 * 768;
+        bus.activity.set_screen(screen, true);
+        let mut auto = AutoSpeed::new(3000, None);
+        assert_eq!(auto.update(bus, true, HOST, 0), None);
+        let gap = 100_000_000 / pictures / blits;
+        while auto.update(bus, true, HOST, 0).is_none() {
+            for blit in 0..blits {
+                bus.clock.icount += gap;
+                let at = bus.clock.icount;
+                bus.activity
+                    .shown_write(at, 0, screen, screen, blit < changed);
+            }
+        }
+        let Step::Raised { fps, .. } = auto.step else {
+            panic!("{:?}", auto.step);
+        };
+        fps
+    }
+
+    #[test]
+    fn a_picture_blitted_again_counts_once() {
+        // 15 pictures a second in 60 blits: the frame rate is 15, far
+        // from the display's, and the search climbs from it. Counted as
+        // frames, the blits would be at the refresh rate already.
+        let fps = measured_blitting(15, 4, 1);
+        assert!((13.0..=16.5).contains(&fps), "{fps}");
+    }
+
+    #[test]
+    fn a_still_picture_shown_again_keeps_its_frames() {
+        // Nothing changes: the blits are what the program shows, as before.
+        let fps = measured_blitting(10, 3, 0);
         assert!((27.0..=32.0).contains(&fps), "{fps}");
     }
 
@@ -7554,7 +7807,8 @@ mod tests {
         let speed = loop {
             bus.clock.icount += step;
             let at = bus.clock.icount;
-            bus.activity.shown_write(at, 100_000, 100_000 + 640 * 2 * 32, sprite);
+            bus.activity
+                .shown_write(at, 100_000, 100_000 + 640 * 2 * 32, sprite, true);
             if let Some(speed) = auto.update(bus, true, HOST, 0) {
                 break speed;
             }
@@ -8928,9 +9182,9 @@ mod tests {
         let mut at = 0;
         for _ in 0..6 {
             at += 100_000;
-            a.shown_write(at, low, high, 320 * 200 * 4);
+            a.shown_write(at, low, high, 320 * 200 * 4, true);
         }
-        a.shown_write(at + 100_000, 0, 4, 4);
+        a.shown_write(at + 100_000, 0, 4, 4, true);
         assert_eq!((a.presents, a.shown_windows), (5, 5));
     }
 

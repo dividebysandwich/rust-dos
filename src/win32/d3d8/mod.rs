@@ -793,7 +793,7 @@ pub struct State {
 /// The W32 version whose states have what Direct3D 9 added: the flag
 /// of an object of Direct3D 9's and what it holds, a device's state of
 /// Direct3D 9's, and D3DPERF's events.
-pub const D3D9_SAVED: u16 = 138;
+pub const D3D9_SAVED: u16 = 139;
 
 pub fn state(cpu: &mut Cpu) -> &mut State {
     &mut cpu.bus.win32.d3d8

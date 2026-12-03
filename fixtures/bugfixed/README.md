@@ -26,8 +26,8 @@ or better, and names a Pentium and a Gravis Ultrasound as the best.
 - **Setup:** `dos.conf`, the machine that `--no-config` gives (`svga`,
   a 486, 16 MB, an SB16 and a GUS), so a change of the defaults doesn't
   change the scene. The demo plays its music on the GUS. 25000 cycles,
-  about what `cycles=auto` settles at in the demo's 3D parts, from
-  1994-12-28 12:00:00.
+  at which every frame of the morphing object's fade takes a timer
+  tick, from 1994-12-28 12:00:00.
 - **What it reaches:** the text intro (10 s), the glenzcube (38 s), and
   the parts after it, which build without input: the globe, a morphing
   object, pictures, a torus, a Mandelbrot zoom, a landscape, a
@@ -35,10 +35,12 @@ or better, and names a Pentium and a Gravis Ultrasound as the best.
   `program`, `current_psp` and `last_exit` at every stop: from 48 s the
   demo is still running, and at 232 s it has ended with code 0 and the
   machine is at the prompt.
-- **Limits:** a fixed speed. With `cycles=auto` the demo's work after
-  the morphing object runs at the real-mode speed (3000) for about 30 s,
-  and the parts after it are cut short (#2836); this scene doesn't show
-  that. `audio.peak` shows that there was sound, and no more.
+- **Limits:** a fixed speed, so the scene doesn't show what
+  `cycles=auto` does. The fade at the end of the morphing object steps
+  by the timer ticks each frame took, and a frame that took none makes
+  it run for seconds without drawing, which happens at the speeds
+  `cycles=auto` gives the demo's 3D parts (#2836). `audio.peak` shows
+  that there was sound, and no more.
 
 Results of 42a4fca8 (the fix of #2787) on Windows:
 

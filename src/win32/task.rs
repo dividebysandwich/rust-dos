@@ -165,6 +165,7 @@ pub static TASKS: &[Step] = &[
     super::oleaut32::objects_step,
     super::riched32::stream_step,
     super::dmusic::stream_step,
+    super::advpack::step,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -199,6 +200,7 @@ pub const MSACM32: u16 = 48;
 pub const OLEAUT32_OBJECTS: u16 = 49;
 pub const RICHED32_STREAM: u16 = 50;
 pub const DMUSIC_STREAM: u16 = 51;
+pub const ADVPACK: u16 = 52;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's
