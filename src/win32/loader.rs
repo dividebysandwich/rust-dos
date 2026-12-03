@@ -363,10 +363,16 @@ fn map_image(
 /// The command line of a program DOS started: its path and the PSP's
 /// command tail.
 pub fn dos_command_line(cpu: &mut Cpu, path: &str) -> String {
+    format!("{}{}", path, dos_command_tail(cpu))
+}
+
+/// The command tail in the current PSP, as DOS gave it to the program:
+/// the arguments, with the blank before them.
+pub fn dos_command_tail(cpu: &mut Cpu) -> String {
     let psp = cpu.current_psp as usize * 16;
     let len = (cpu.bus.read_8(psp + 0x80) as usize).min(0x7E);
     let tail: Vec<u8> = (0..len).map(|i| cpu.bus.read_8(psp + 0x81 + i)).collect();
-    format!("{}{}", path, crate::dosstr::from_bytes(&tail))
+    crate::dosstr::from_bytes(&tail)
 }
 
 /// A stub for `function` of the built-in DLL `dll`, which it doesn't have
