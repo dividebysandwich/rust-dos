@@ -178,7 +178,9 @@ pub struct CdImage {
 }
 
 /// The error of reading a sector a drive can't read: one whose EDC
-/// doesn't match its data (`super::edc_fails`).
+/// doesn't match its data (`super::edc_fails`), or one that a dumper
+/// filled with zeros where the drive failed to read it
+/// (`super::zero_filled`).
 #[derive(Debug)]
 pub struct UnreadableSector(pub u32);
 
@@ -186,7 +188,7 @@ impl std::fmt::Display for UnreadableSector {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(
             f,
-            "sector {} can't be read: its EDC doesn't match its data",
+            "sector {} can't be read: the image keeps it as a sector the drive failed to read",
             self.0
         )
     }
@@ -200,9 +202,13 @@ pub fn is_unreadable(error: &io::Error) -> bool {
     error.get_ref().is_some_and(|e| e.is::<UnreadableSector>())
 }
 
-/// Fail reading `raw`, sector `lba`, if a drive couldn't read it.
-fn check_readable(lba: u32, raw: &[u8; RAW_SECTOR]) -> io::Result<()> {
-    match super::edc_fails(raw) {
+/// Fail reading `raw`, sector `lba` of data track `track` as the image
+/// stores it, if a drive couldn't read it: its EDC fails, or it is all
+/// zeros in the track proper. The pregap before INDEX 01 is left out, as
+/// some dumps keep a data track's pregap without its sync.
+fn check_readable(track: &Track, lba: u32, raw: &[u8; RAW_SECTOR]) -> io::Result<()> {
+    let zeroed = lba >= track.start && track.span(lba).is_some() && super::zero_filled(raw);
+    match zeroed || super::edc_fails(raw) {
         true => Err(io::Error::new(
             io::ErrorKind::InvalidData,
             UnreadableSector(lba),
@@ -810,7 +816,7 @@ impl CdImage {
         if let TrackMode::Mode1_2352 | TrackMode::Mode2_2352 = track.mode {
             let mut raw = [0u8; RAW_SECTOR];
             self.read_stored(track, lba, 0, &mut raw)?;
-            check_readable(lba, &raw)?;
+            check_readable(track, lba, &raw)?;
             let at = track.mode.data_offset() as usize;
             buf.copy_from_slice(&raw[at..at + DATA_SECTOR]);
             return Ok(());
@@ -856,7 +862,7 @@ impl CdImage {
             }
             TrackMode::Mode1_2352 | TrackMode::Mode2_2352 => {
                 self.read_stored(track, lba, 0, buf)?;
-                check_readable(lba, buf)
+                check_readable(track, lba, buf)
             }
             TrackMode::Mode1_2048 | TrackMode::Mode2_2336 => {
                 buf.fill(0);
@@ -2060,6 +2066,60 @@ mod tests {
         );
         // Past the disc is another error.
         assert!(!is_unreadable(&image.read_data(10, &mut data).unwrap_err()));
+    }
+
+    #[test]
+    fn zero_filled_sectors_of_a_data_track_cant_be_read() {
+        let dir = scratch("zero_filled");
+        // Track 1: Mode 1, sectors 0 to 9, with sector 5 all zeros, as a
+        // dumper writes a sector the drive failed to read. Track 2: Mode 1
+        // again, after a pregap of 2 sectors of zeros. Track 3: audio, of
+        // zeros.
+        let mut data: Vec<u8> = (0..10)
+            .flat_map(|lba| crate::cdrom::mode1_sector(lba, lba as u8))
+            .collect();
+        data[5 * RAW_SECTOR..6 * RAW_SECTOR].fill(0);
+        data.extend(sectors(2, 0));
+        data.extend((12..15).flat_map(|lba| crate::cdrom::mode1_sector(lba, 7)));
+        data.extend(sectors(3, 0));
+        fs::write(dir.join("disc.bin"), data).unwrap();
+        fs::write(
+            dir.join("disc.cue"),
+            "FILE \"disc.bin\" BINARY
+ TRACK 01 MODE1/2352
+  INDEX 01 00:00:00
+              TRACK 02 MODE1/2352
+  INDEX 00 00:00:10
+  INDEX 01 00:00:12
+              TRACK 03 AUDIO
+  INDEX 01 00:00:15
+",
+        )
+        .unwrap();
+        let image = CdImage::open(&dir.join("disc.cue")).unwrap();
+
+        let mut data = [0u8; DATA_SECTOR];
+        let mut raw = [0u8; RAW_SECTOR];
+        let error = image.read_data(5, &mut data).unwrap_err();
+        assert!(is_unreadable(&error), "{}", error);
+        assert!(is_unreadable(&image.read_raw(5, &mut raw).unwrap_err()));
+        for lba in [4, 6, 12] {
+            image.read_data(lba, &mut data).unwrap();
+            image.read_raw(lba, &mut raw).unwrap();
+        }
+        // A data track's pregap of zeros reads, as does silence.
+        image.read_raw(10, &mut raw).unwrap();
+        image.read_raw(15, &mut raw).unwrap();
+        assert!(raw.iter().all(|&b| b == 0));
+
+        // An image of 2048-byte sectors keeps no sync, so zeros there are
+        // data.
+        let mut iso = vec![0u8; 20 * DATA_SECTOR];
+        iso[16 * DATA_SECTOR..][..6].copy_from_slice(b"CD001");
+        fs::write(dir.join("disc.iso"), iso).unwrap();
+        let image = CdImage::open(&dir.join("disc.iso")).unwrap();
+        image.read_data(5, &mut data).unwrap();
+        image.read_raw(5, &mut raw).unwrap();
     }
 
     /// A disc of 40 Mode 1 sectors whose volume descriptor carries

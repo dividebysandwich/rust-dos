@@ -28,7 +28,7 @@ beyond this, such as which of their discs to mount.
 
 | Protection | The image it needs |
 |---|---|
-| SafeDisc 1 and 2 | Whole 2352-byte sectors: redumper's BIN and CUE, CHD, or Alcohol 120% in raw mode. An ISO fails. |
+| SafeDisc 1 and 2 | Whole 2352-byte sectors: redumper's BIN and CUE, CHD, Alcohol 120% in raw mode, or another dumper's BIN and CUE that wrote zeros where the drive failed to read. An ISO fails. |
 | SecuROM 4.8, and any other disc protection | Alcohol 120% with the subchannel and DPM data, or disc-archiver's `.mds` with redumper's `.subcode` beside it |
 | Code wheels, manual lookups | The manual or wheel as a PDF or picture (see [Manuals and code wheels](#manuals-and-code-wheels)) |
 
@@ -39,7 +39,14 @@ What each image keeps:
   an ISO as good ones, so the check fails, as it would on a real PC.
 - An image of whole 2352-byte sectors keeps each sector's
   error-detection code, and rust-dos reads a sector whose code doesn't
-  match as an error, as the drive did.
+  match as an error, as the drive did. redumper keeps the sectors it
+  couldn't read that way.
+- Other dumpers write 2352 zeros where the drive failed to read a
+  sector. A sector of a data track has its sync pattern on the disc, so
+  rust-dos reads such a sector as the drive's read error too, in the
+  track proper (from its INDEX 01). The image works if the dumper
+  wrote zeros there and didn't make the sector up: one that rebuilds
+  each sector's sync, header and error-detection code fails the check.
 - SecuROM 4.8 also reads the subchannel and times reads to find where
   sectors lie on the disc. A CUE sheet keeps the subchannel only with a
   `.sub` or `.subcode` file beside it, and never the sectors' positions.
@@ -144,7 +151,9 @@ label](../CONFIGURATION.md#the-cds-drive-letter-and-label)).
 ## When the check fails
 
 1. **An ISO, or an image made from one:** dump the disc again in one of
-   the formats the table names for its protection.
+   the formats the table names for its protection. A BIN made from an
+   ISO, or one whose dumper rebuilt the sectors it couldn't read, fails
+   in the same way.
 2. **The wrong disc:** a game on several CDs may check only one of them.
    Its readme or [compatibility.md](compatibility.md) says which.
 3. **A file missing beside the image:** a `.sub` or `.subcode` file has to
