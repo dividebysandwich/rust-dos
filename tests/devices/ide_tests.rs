@@ -305,6 +305,67 @@ fn sectors_whose_edc_fails_are_read_errors() {
 }
 
 #[test]
+fn read_cd_of_any_type_reads_each_mode_2_sector_s_own_fields() {
+    let dir = cdimage::scratch("ide_mode2_fields");
+    fs::create_dir_all(dir.join("c")).unwrap();
+    // A Mode 2 track as a 2336-byte image keeps it: the file system in
+    // XA Form 1 sectors (submode 08h), then two Form 2 ones (20h).
+    let image = iso("TESTDISC", &[file("HELLO.TXT", b"hello")]);
+    let form1 = image.len() / 2048;
+    let mut stored = Vec::new();
+    for data in image.chunks(2048) {
+        stored.extend([0, 0, 0x08, 0, 0, 0, 0x08, 0]);
+        stored.extend(data);
+        stored.extend([0; 280]);
+    }
+    for _ in 0..2 {
+        stored.extend([0, 0, 0x20, 0, 0, 0, 0x20, 0]);
+        stored.extend([0x77; 2328]);
+    }
+    fs::write(dir.join("GAME.BIN"), &stored).unwrap();
+    let cue = dir.join("GAME.CUE");
+    fs::write(
+        &cue,
+        "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE2/2336\r\n    INDEX 01 00:00:00\r\n",
+    )
+    .unwrap();
+    let mut bus = Bus::new(dir.join("c"));
+    bus.mount_drive(3, &cue, MountOptions::default(), false)
+        .unwrap();
+    bus.set_cycles_per_ms(1000);
+    bus.attach_ide();
+    let read_cd = |lba: usize, count: u8, fields: u8| {
+        let l = (lba as u32).to_be_bytes();
+        [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, count, fields, 0, 0]
+    };
+    let form2 = |i: usize| &stored[(form1 + i) * 2336..(form1 + i + 1) * 2336];
+
+    // User data: 2048 bytes of a Form 1 sector, and of a Form 2 one the
+    // 2328 after its subheader (MMC's Form 2 user data and its EDC).
+    let data = packet(&mut bus, read_cd(16, 1, 0x10), 0xFFFE).unwrap();
+    assert_eq!(data, image[16 * 2048..17 * 2048]);
+    let data = packet(&mut bus, read_cd(form1, 2, 0x10), 0xFFFE).unwrap();
+    assert_eq!(data[..2328], form2(0)[8..]);
+    assert_eq!(data[2328..], form2(1)[8..]);
+    // Subheader and user data: the 2336 bytes the image holds.
+    let data = packet(&mut bus, read_cd(form1 + 1, 1, 0x50), 0xFFFE).unwrap();
+    assert_eq!(data, form2(1));
+    // Header, subheader and user data of Form 1, then zeros for C2
+    // error flags.
+    let data = packet(&mut bus, read_cd(16, 1, 0x72), 0xFFFE).unwrap();
+    assert_eq!(data.len(), 4 + 8 + 2048 + 294);
+    assert_eq!(data[3], 2, "mode 2");
+    assert_eq!(data[4..12], [0, 0, 0x08, 0, 0, 0, 0x08, 0]);
+    assert_eq!(data[12..2060], image[16 * 2048..17 * 2048]);
+    assert!(data[2060..].iter().all(|&b| b == 0));
+    // A read that goes on from Form 1 sectors to Form 2 ones has fields
+    // of another size there: illegal mode for this track.
+    let across = read_cd(form1 - 1, 2, 0x10);
+    assert_eq!(packet(&mut bus, across, 0xFFFE), Err(0x54));
+    assert_eq!(sense(&mut bus), (0x05, 0x64, 0x00));
+}
+
+#[test]
 fn the_table_of_contents_and_capacity() {
     let (mut bus, image) = drive("toc");
     let data_sectors = (image.len() / 2048) as u32;
