@@ -790,6 +790,18 @@ impl CdImage {
         self.tracks.iter().find(|t| (t.pregap_start..t.end).contains(&lba))
     }
 
+    /// The first track, if it holds data and `lba` is in the two
+    /// seconds before its sector 0 (00:00:00 to 00:01:74), where `lba`
+    /// has wrapped below 0. Images start at 00:02:00 and don't keep that
+    /// pregap, but it is on the disc, as sectors of the track's mode with
+    /// zero data, and drives read it there. Images that keep a pregap of
+    /// their own before track 1 (an INDEX 00) are left as they are.
+    fn lead_pregap(&self, lba: u32) -> Option<&Track> {
+        let first = self.tracks.first().filter(|t| !t.is_audio() && t.start == 0)?;
+        let back = lba.wrapping_neg();
+        (1..=super::LBA_OFFSET).contains(&back).then_some(first)
+    }
+
     /// The first data track of the last session that has one, where the
     /// file system is: a disc written in several sessions has its latest
     /// volume descriptors there, and a CD Extra its audio tracks before.
@@ -830,6 +842,10 @@ impl CdImage {
     /// The 2048 bytes of user data of data sector `lba`. Fails with
     /// `UnreadableSector` on a sector a drive can't read.
     pub fn read_data(&self, lba: u32, buf: &mut [u8; DATA_SECTOR]) -> io::Result<()> {
+        if self.lead_pregap(lba).is_some() {
+            buf.fill(0);
+            return Ok(());
+        }
         let track = self.track_at(lba).filter(|t| !t.is_audio()).ok_or_else(out_of_range)?;
         if let TrackMode::Mode1_2352 | TrackMode::Mode2_2352 = track.mode {
             let mut raw = [0u8; RAW_SECTOR];
@@ -869,6 +885,21 @@ impl CdImage {
     /// (the error correction codes stay zero). Fails with `UnreadableSector`
     /// on a data sector a drive can't read.
     pub fn read_raw(&self, lba: u32, buf: &mut [u8; RAW_SECTOR]) -> io::Result<()> {
+        if let Some(track) = self.lead_pregap(lba) {
+            buf.fill(0);
+            buf[..12].copy_from_slice(&SYNC);
+            // Its header's address, in BCD: minute 0, second 0 or 1.
+            let frames = lba.wrapping_add(super::LBA_OFFSET) as u8;
+            let bcd = |v: u8| ((v / 10) << 4) | (v % 10);
+            buf[12..16].copy_from_slice(&[0, frames / 75, bcd(frames % 75), 1]);
+            if track.mode == TrackMode::Mode1_2048 || track.mode == TrackMode::Mode1_2352 {
+                let edc = super::edc(&buf[..2064]);
+                buf[2064..2068].copy_from_slice(&edc.to_le_bytes());
+            } else {
+                buf[15] = 2;
+            }
+            return Ok(());
+        }
         let track = self.track_at(lba).ok_or_else(out_of_range)?;
         match track.mode {
             TrackMode::Audio => {

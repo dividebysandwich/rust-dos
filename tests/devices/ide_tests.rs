@@ -277,6 +277,15 @@ fn sectors_whose_edc_fails_are_read_errors() {
     backwards[3..6].copy_from_slice(&read_cd_msf(bad + 2, 0)[3..6]);
     assert_eq!(packet(&mut bus, backwards, 2352), Err(0x54), "illegal request, aborted");
     assert_eq!(sense(&mut bus), (0x05, 0x24, 0x00), "invalid field in CDB");
+    // The first track's pregap, before 00:02:00, isn't in the image but
+    // is on the disc: Mode 1 sectors of zeros, which drives read.
+    let pregap = [0xB9, 0, 0, 0, 1, 2, 0, 1, 3, 0x10, 0, 0];
+    assert_eq!(packet(&mut bus, pregap, 2048).unwrap(), vec![0; 2048]);
+    let raw = packet(&mut bus, read_cd(u32::MAX), 2352).unwrap();
+    assert_eq!(raw[12..16], [0, 1, 0x74, 1], "header of 00:01:74, Mode 1");
+    let edc = u32::from_le_bytes(raw[2064..2068].try_into().unwrap());
+    assert_eq!(edc, rust_dos::cdrom::edc(&raw[..2064]));
+    assert_eq!(raw[16..2064], [0; 2048]);
 }
 
 #[test]
