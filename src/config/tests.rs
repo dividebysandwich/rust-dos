@@ -430,7 +430,7 @@ fn toadforce_gamma_is_off_or_a_glide_gamma() {
 }
 
 #[test]
-fn toadforce_identity_is_the_cards_own_or_a_preset() {
+fn toadforce_identity_is_a_preset_or_the_cards_own() {
     use crate::win32::identity::ToadForceIdentity;
     let get = |value: &str| {
         let text = format!("[emulator]\ntoadforce_identity={}\n", value);
@@ -445,7 +445,7 @@ fn toadforce_identity_is_the_cards_own_or_a_preset() {
         assert!(config.warnings.iter().any(warned), "{value}");
     }
     let settings = Settings::from_config(&parse("", Path::new("/cfg"), None));
-    assert_eq!(settings.toadforce_identity, ToadForceIdentity::Own);
+    assert_eq!(settings.toadforce_identity, ToadForceIdentity::GeForce4Mx, "the default");
 }
 
 #[test]

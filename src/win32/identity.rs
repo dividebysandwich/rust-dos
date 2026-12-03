@@ -3,16 +3,19 @@
 //! which DirectDraw's GetDeviceIdentifier, Direct3D 8's
 //! GetAdapterIdentifier and the display adapter's keys in the registry
 //! give. EnumDisplayDevicesA names the adapter after a preset's card, and
-//! otherwise as Windows 98's standard driver does.
+//! otherwise as Windows 98's standard driver does, and OpenGL's
+//! GL_VENDOR and GL_RENDERER name a preset's card.
 //!
-//! A ToadForce reports its own identity unless `toadforce_identity`
-//! names a preset: the identity of a real card of its time that has what
-//! the ToadForce has (hardware transform and lighting, no shaders). Some
-//! games choose their renderer by the vendor and device IDs and give an
-//! unknown vendor, such as the ToadForce's 1234h, their software
-//! renderer. A preset changes only what the built-in Windows says. The
-//! card's PCI configuration space keeps its own IDs, which a booted
-//! Windows matches a driver on, and the capabilities stay the card's.
+//! A ToadForce reports a preset by default: the identity of a real card
+//! of its time that has what the ToadForce has (hardware transform and
+//! lighting, no shaders, 64 MB). Many games choose their renderer by the
+//! vendor and device IDs, and give an unknown vendor, such as the
+//! ToadForce's 1234h, their software renderer or none. With
+//! `toadforce_identity=toadforce` it reports its own. A preset changes
+//! only the names and IDs the built-in Windows gives. The card's PCI
+//! configuration space keeps its own IDs, which a booted Windows matches
+//! a driver on, and the capabilities and OpenGL extensions stay the
+//! card's.
 
 use crate::cpu::Cpu;
 
@@ -20,10 +23,11 @@ use crate::cpu::Cpu;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToadForceIdentity {
     /// The card's own: vendor 1234h, device 7F01h.
-    #[default]
     Own,
     /// An NVIDIA GeForce4 MX 440 (NV17) on NVIDIA's last driver for
-    /// Windows 98 and Me.
+    /// Windows 98 and Me: the default, as games of 1998 to 2005 know
+    /// NVIDIA's cards and give this class its hardware renderer.
+    #[default]
     GeForce4Mx,
 }
 
@@ -136,6 +140,26 @@ impl Identity {
 /// the built-in Windows gives an adapter with no preset.
 const OWN_DRIVER: &str = "display.drv";
 const OWN_VERSION: [u16; 4] = [4, 10, 0, 1998];
+
+/// OpenGL's GL_VENDOR and GL_RENDERER for a ToadForce with a preset, as
+/// the preset card's driver gives them: the chip, the bus and the
+/// processor's extensions the driver uses. None for the card's own.
+pub fn gl_names(cpu: &Cpu) -> Option<(&'static str, String)> {
+    let preset = preset(cpu)?;
+    let chip = preset
+        .description
+        .strip_prefix("NVIDIA ")
+        .unwrap_or(preset.description);
+    // The ToadForce is on the PCI bus.
+    let mut renderer = format!("{chip}/PCI");
+    if cpu.model.has_sse() {
+        renderer.push_str("/SSE");
+    }
+    if cpu.model.has_3dnow() {
+        renderer.push_str("/3DNOW!");
+    }
+    Some(("NVIDIA Corporation", renderer))
+}
 
 /// The display adapter's identity: a ToadForce's preset, or the
 /// adapter's own name and IDs.

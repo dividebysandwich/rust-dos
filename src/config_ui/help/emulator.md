@@ -312,13 +312,13 @@ screenshots and recordings show the setting. Takes effect immediately.
 
 # ToadForce identity {#toadforce-identity}
 
-The card the Windows programs Rust-DOS runs are told they have.
-**ToadForce** is the card's own name and IDs. Some games pick their
-renderer from the card's maker, and give a card they don't know their
-slow software renderer or none. **GeForce4 MX 440** gives them NVIDIA's
-card of 2002, which has what the ToadForce has. The card's features and
-memory stay the ToadForce's, and a Windows booted from a disk image
-still sees the ToadForce. Takes effect at the DOS prompt.
+The card the Windows programs Rust-DOS runs are told they have. Some
+games pick their renderer from the card's maker, and give a card they
+don't know their slow software renderer or none. **GeForce4 MX 440**,
+the default, gives them NVIDIA's card of 2002, which has what the
+ToadForce has. **ToadForce** is the card's own name and IDs. The card's
+features and memory stay the ToadForce's, and a Windows booted from a
+disk image still sees the ToadForce. Takes effect at the DOS prompt.
 
 # Memory {#memsize}
 
