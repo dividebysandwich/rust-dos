@@ -6,7 +6,7 @@
 use super::super::ddraw::d3d::shadow;
 use super::super::ddraw::surface::{self as dd_surface, Surface as DdSurface};
 use super::super::ddraw::{self, Format};
-use super::device::{dd_surface_of, this_device};
+use super::device::{dd_surface_of, this_device, this_id};
 use super::resource::{self, FMT_A8R8G8B8};
 use super::{D3D_OK, D3DERR_INVALIDCALL, state};
 use crate::cpu::Cpu;
@@ -188,7 +188,7 @@ pub fn copy_rects(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, src, rects_at, count, dst, points_at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(this_device(cpu, this));
+    hr!(this_id(cpu, this));
     let (src_id, s8) = hr!(resource::surface_of(cpu, src));
     let (dst_id, d8) = hr!(resource::surface_of(cpu, dst));
     if src_id == dst_id || s8.format != d8.format || s8.locked || d8.locked {
@@ -258,7 +258,7 @@ pub fn update_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, src, dst] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(this_device(cpu, this));
+    hr!(this_id(cpu, this));
     let (_, st) = hr!(resource::texture_of(cpu, src));
     let (_, dt) = hr!(resource::texture_of(cpu, dst));
     if st.pool != resource::POOL_SYSTEMMEM || dt.pool != resource::POOL_DEFAULT {

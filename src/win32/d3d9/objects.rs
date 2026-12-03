@@ -172,7 +172,7 @@ pub fn create_query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, kind, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(d8device::this_device(cpu, this));
+    let id = hr!(d8device::this_id(cpu, this));
     if out != 0 && !com::write_out(cpu, out, 0) {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -355,7 +355,7 @@ pub fn create_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(d8device::this_device(cpu, this));
+    let id = hr!(d8device::this_id(cpu, this));
     if !com::write_out(cpu, out, 0) || at == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -381,7 +381,7 @@ pub fn create_pixel_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, _, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(d8device::this_device(cpu, this));
+    hr!(d8device::this_id(cpu, this));
     com::write_out(cpu, out, 0);
     Some(D3DERR_INVALIDCALL)
 }
@@ -392,7 +392,7 @@ pub fn set_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, shader] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(d8device::this_device(cpu, this));
+    let id = hr!(d8device::this_id(cpu, this));
     let object = match shader {
         0 => 0,
         _ => match d3d8::of(cpu, shader) {
@@ -426,7 +426,7 @@ pub fn set_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, shader] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(d8device::this_device(cpu, this));
+    hr!(d8device::this_id(cpu, this));
     Some(if shader == 0 {
         D3D_OK
     } else {
@@ -439,7 +439,7 @@ pub fn get_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(d8device::this_device(cpu, this));
+    hr!(d8device::this_id(cpu, this));
     if !com::write_out(cpu, out, 0) {
         return Some(D3DERR_INVALIDCALL);
     }

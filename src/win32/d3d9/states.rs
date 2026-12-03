@@ -455,7 +455,7 @@ pub fn sync_scissor(cpu: &mut Cpu, id: u32) {
 
 /// The device `this` is.
 fn device_id(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
-    d8device::this_device(cpu, this).map(|(id, _)| id)
+    d8device::this_id(cpu, this)
 }
 
 /// SetTexture(this, sampler, texture): of a stage, or NULL for one of

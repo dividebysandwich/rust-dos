@@ -223,12 +223,23 @@ pub fn device_of(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     Ok(device)
 }
 
-/// The device `this` is, with what it has.
-pub fn this_device(cpu: &mut Cpu, this: u32) -> Result<(u32, Device), u32> {
+/// The device `this` is: its id, an error if it is no device. A method
+/// that reads the device's fields borrows them with `get`, or takes a
+/// copy of it with `this_device`.
+pub fn this_id(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     let (vtable, id) = of(cpu, this).ok_or(D3DERR_INVALIDCALL)?;
     if vtable != V_DEVICE8 {
         return Err(D3DERR_INVALIDCALL);
     }
+    get(cpu, id).ok_or(D3DERR_INVALIDCALL)?;
+    Ok(id)
+}
+
+/// The device `this` is, with a copy of what it has: all its `Vec`s
+/// copied, which a method called once a draw or more often should
+/// spare (`this_id`).
+pub fn this_device(cpu: &mut Cpu, this: u32) -> Result<(u32, Device), u32> {
+    let id = this_id(cpu, this)?;
     let d = get(cpu, id).cloned().ok_or(D3DERR_INVALIDCALL)?;
     Ok((id, d))
 }
@@ -776,14 +787,14 @@ pub fn create(
 
 /// TestCooperativeLevel(this).
 pub fn test_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3D_OK)
 }
 
 /// GetAvailableTextureMem(this): the video memory free, as a driver
 /// says it, rounded down to a megabyte.
 pub fn get_available_texture_mem(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if this_device(cpu, args[0]).is_err() {
+    if this_id(cpu, args[0]).is_err() {
         return Some(0);
     }
     let (_, free) = ddraw::d3d::hal::voodoo::video_memory(cpu);
@@ -793,7 +804,7 @@ pub fn get_available_texture_mem(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// ResourceManagerDiscardBytes(this, bytes): managed textures are in
 /// system memory, copied to the card as they are drawn with.
 pub fn discard_bytes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3D_OK)
 }
 
@@ -841,7 +852,7 @@ pub fn get_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(this_device(cpu, this));
+    hr!(this_id(cpu, this));
     Some(if write_display_mode(cpu, at) {
         D3D_OK
     } else {
@@ -870,7 +881,7 @@ pub fn set_cursor_properties(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, _, _, surface] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if surface == 0 || resource::surface_of(cpu, surface).is_err() {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -1172,7 +1183,7 @@ pub fn set_gamma_ramp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, _, at] = args[..] else {
         return Some(0);
     };
-    let Ok((id, _)) = this_device(cpu, this) else {
+    let Ok(id) = this_id(cpu, this) else {
         return Some(0);
     };
     if at == 0 || !cpu.bus.guest_probe(at, 1536, false) {
@@ -1452,7 +1463,7 @@ pub fn validate_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetInfo(this, id, info, size): the driver has none of the queries.
 pub fn get_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(com::S_FALSE)
 }
 
