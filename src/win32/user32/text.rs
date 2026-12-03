@@ -746,6 +746,9 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             &[t.var(GS_MEM), t.var(GS_DATA), t.var(GS_COUNT)],
             1,
         ),
+        // A call from a state saved by a build whose function drew on
+        // the DC itself: nothing to paint or let go.
+        (GRAY_STRING, _) if t.vars.len() <= GS_OLD_FONT => Next::Done((value != 0) as u32),
         (GRAY_STRING, _) => Next::Done(gray_string_done(cpu, t, value)),
         (DRAW_STATE, 0) => {
             // The function draws from (0, 0): the DC's origin moves to
