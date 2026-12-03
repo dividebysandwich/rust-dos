@@ -119,11 +119,12 @@ pub struct Wait {
     /// What its message queue must have to end it (MsgWaitForMultipleObjects,
     /// GetMessageA): it then returns the number of objects.
     pub queue: Option<super::user32::message::QueueWait>,
-    /// Whether an APC queued for the thread ends it (SleepEx,
+    /// For a wait an APC queued for the thread ends (SleepEx,
     /// WaitForSingleObjectEx and WaitForMultipleObjectsEx with their
-    /// alertable flag): the thread then calls the function it waits in
-    /// again, which runs the APCs (`queue_apc`).
-    pub alertable: Since<APCS, bool>,
+    /// alertable flag), the address just past the trap of the function
+    /// it waits in, which the thread calls again to run the APCs
+    /// (`queue_apc`); 0 for any other wait.
+    pub alertable: Since<APCS, u32>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -876,17 +877,25 @@ pub(crate) fn schedule_waits(bus: &mut Bus) {
 /// waits alertably stops waiting and calls the function it waits in
 /// again, which runs the APC and returns WAIT_IO_COMPLETION: its context
 /// is still just past that function's trap, which it goes back to. It
-/// doesn't wait again, as the APCs it finds are run first.
+/// doesn't wait again, as the APCs it finds are run first. A thread whose
+/// context SetThreadContext replaced while it waited goes on where that
+/// context says, with WAIT_IO_COMPLETION in EAX, and its APCs stay queued
+/// for its next alertable wait.
 pub fn queue_apc(win32: &mut Win32, at: At, function: u32, argument: u32) {
     let (p, t) = at;
     let running = current(win32) == Some(at);
     let thread = &mut win32.processes[p].threads[t];
     thread.apcs.push((function, argument));
-    if running || !thread.wait.as_ref().is_some_and(|w| *w.alertable) {
+    let Some(past_trap) = thread.wait.as_ref().map(|w| *w.alertable).filter(|&a| a != 0) else {
+        return;
+    };
+    if running {
         return;
     }
-    thread.ctx.eip = thread.ctx.eip.wrapping_sub(super::TRAP_LEN);
-    end_wait(win32, at, 0);
+    if thread.ctx.eip == past_trap {
+        thread.ctx.eip = past_trap.wrapping_sub(super::TRAP_LEN);
+    }
+    end_wait(win32, at, WAIT_IO_COMPLETION);
 }
 
 /// End the wait of the thread `at`, which returns `result`.

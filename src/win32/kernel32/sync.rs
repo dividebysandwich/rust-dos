@@ -304,7 +304,7 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32, alertable: bool) -> 
         timeout_result: WAIT_TIMEOUT,
         section: 0,
         queue: None,
-        alertable: crate::savestate::Since(alertable),
+        alertable: crate::savestate::Since(past_trap(cpu, alertable)),
     };
     thread::block(cpu, wait);
     None
@@ -366,6 +366,13 @@ fn alertable(args: &[u32], at: usize) -> bool {
     args.get(at).is_some_and(|&flag| flag != 0)
 }
 
+/// What an alertable wait keeps in `Wait::alertable`: where the running
+/// function's trap ends, which EIP is at while it runs, or 0 for a wait
+/// that isn't alertable.
+fn past_trap(cpu: &Cpu, alertable: bool) -> u32 {
+    if alertable { cpu.eip() } else { 0 }
+}
+
 /// WaitForSingleObject(handle, ms), and WaitForSingleObjectEx with its
 /// alertable flag.
 pub(super) fn wait_for_single_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -418,7 +425,7 @@ pub(super) fn sleep(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu,
         Wait {
             deadline,
-            alertable: crate::savestate::Since(alertable),
+            alertable: crate::savestate::Since(past_trap(cpu, alertable)),
             ..Wait::default()
         },
     );
