@@ -249,14 +249,19 @@ impl<J: Work> Pool<J> {
         queue.jobs += batch.len();
         queue.bytes += bytes_of(&batch);
         queue.batches.push_back((number, Arc::new(batch)));
+        if !queue.full() {
+            // The workers woken take the lock at once: let go of it
+            // first, so they don't wait for it.
+            drop(queue);
+            self.shared.work.notify_all();
+            return number;
+        }
         self.shared.work.notify_all();
         // The memory ends up the same however long this takes, and the
         // emulated clock doesn't see it.
-        if queue.full() {
-            queue.full += 1;
-            while queue.full() {
-                queue = self.shared.idle.wait(queue).unwrap();
-            }
+        queue.full += 1;
+        while queue.full() {
+            queue = self.shared.idle.wait(queue).unwrap();
         }
         number
     }
@@ -423,7 +428,10 @@ fn worker<J: Work>(shared: Arc<Shared<J>>, k: usize) {
                 }
             }
         }
+        // As in `publish`: the threads woken take the lock at once.
+        drop(queue);
         shared.idle.notify_all();
+        queue = shared.queue.lock().unwrap();
     }
 }
 
