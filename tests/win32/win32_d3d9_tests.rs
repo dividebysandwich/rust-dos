@@ -1,10 +1,12 @@
 //! The built-in Windows' Direct3D 9 (D3D9.DLL): a Win32 program on a
 //! ToadForce asks IDirect3D9 about the adapter, makes a device with
-//! hardware vertex processing, clears through a scissor rectangle, and
+//! mixed vertex processing, clears through a scissor rectangle, and
 //! draws a quad with an FVF code and one with a vertex declaration that
-//! no FVF code says. It reads the back buffer, asks an event query, and
-//! records the scissor rectangle in a state block. The program is made
-//! as in win32_d3d_tests.rs, whose helpers it uses.
+//! no FVF code says, in hardware. It reads the back buffer, asks an
+//! event query, records the scissor rectangle in a state block, and
+//! sets 512 vertex shader constants, which only software vertex
+//! processing takes. The program is made as in win32_d3d_tests.rs,
+//! whose helpers it uses.
 
 use super::win32_d3d_tests::{
     Arg, Calls, DONE, RESULTS, finish, machine_toadforce, peek, program, put_f32s, put32, results,
@@ -27,6 +29,7 @@ const NO_QUERY: u32 = 0x2C;
 const SCISSOR_OUT: u32 = 0x30;
 const BLOCK_OUT: u32 = 0x40;
 const PIXELS: u32 = 0x50;
+const CONSTANT_OUT: u32 = 0x70;
 const CLASS: u32 = 0x100;
 const PRESENT: u32 = 0x120;
 const SCISSOR: u32 = 0x160;
@@ -36,9 +39,13 @@ const QUAD_FVF: u32 = 0x200;
 const QUAD_DECL: u32 = 0x300;
 const IDENTIFIER: u32 = 0x400;
 const CAPS: u32 = 0x900;
+/// 512 vertex shader constants, register 95 of them 1, 2, 3, 4: the
+/// last that hardware vertex processing has.
+const CONSTANTS: u32 = 0x2000;
+const CONSTANT_COUNT: u32 = 512;
 /// An index into RESULTS: how many calls the program made.
 const CALLS: u32 = 0x3F0;
-const DATA_SIZE: usize = 0x2000;
+const DATA_SIZE: usize = 0x4000;
 
 // Methods' places in their vtables.
 const D3D9_GET_ADAPTER_IDENTIFIER: u32 = 5;
@@ -55,12 +62,15 @@ const DEV_SET_RENDER_STATE: u32 = 57;
 const DEV_BEGIN_STATE_BLOCK: u32 = 60;
 const DEV_END_STATE_BLOCK: u32 = 61;
 const DEV_SET_SCISSOR_RECT: u32 = 75;
+const DEV_SET_SOFTWARE_VERTEX_PROCESSING: u32 = 77;
 const DEV_GET_SCISSOR_RECT: u32 = 76;
 const DEV_DRAW_PRIMITIVE_UP: u32 = 83;
 const DEV_CREATE_VERTEX_DECLARATION: u32 = 86;
 const DEV_SET_VERTEX_DECLARATION: u32 = 87;
 const DEV_SET_FVF: u32 = 89;
 const DEV_GET_FVF: u32 = 90;
+const DEV_SET_VERTEX_SHADER_CONSTANT_F: u32 = 94;
+const DEV_GET_VERTEX_SHADER_CONSTANT_F: u32 = 95;
 const DEV_CREATE_QUERY: u32 = 118;
 const SURF_LOCK_RECT: u32 = 13;
 const SURF_UNLOCK_RECT: u32 = 14;
@@ -70,7 +80,7 @@ const BLOCK_APPLY: u32 = 5;
 
 const D3D_SDK_VERSION: u32 = 32;
 const D3DDEVTYPE_HAL: u32 = 1;
-const D3DCREATE_HARDWARE_VERTEXPROCESSING: u32 = 0x40;
+const D3DCREATE_MIXED_VERTEXPROCESSING: u32 = 0x80;
 const D3DFMT_R5G6B5: u32 = 23;
 const D3DFMT_A8R8G8B8: u32 = 21;
 const D3DFMT_D24S8: u32 = 75;
@@ -89,6 +99,7 @@ const D3DISSUE_END: u32 = 1;
 const D3DGETDATA_FLUSH: u32 = 1;
 const D3DOK_NOAUTOGEN: u32 = 0x0876_086F;
 const D3DERR_NOTAVAILABLE: u32 = 0x8876_086A;
+const D3DERR_INVALIDCALL: u32 = 0x8876_086C;
 /// XYZRHW with a diffuse colour.
 const FVF_SCREEN: u32 = 0x44;
 const WS_POPUP: u32 = 0x8000_0000;
@@ -160,6 +171,7 @@ fn device_program() -> (Vec<u8>, u32) {
     element(&mut d, ELEMENTS, (0, 0, 4, 0, 10, 0));
     element(&mut d, ELEMENTS + 8, (0, 4, 2, 0, 0, 0));
     element(&mut d, ELEMENTS + 16, (0xFF, 0, 17, 0, 0, 0));
+    put_f32s(&mut d, CONSTANTS + 16 * 95, &[1.0, 2.0, 3.0, 4.0]);
     program(&[USER32, D3D9], &d, |a, l| {
         let mut c = Calls { next: 0 };
         c.api(
@@ -211,7 +223,7 @@ fn device_program() -> (Vec<u8>, u32) {
                 Arg::I(0),
                 Arg::I(D3DDEVTYPE_HAL),
                 Arg::Val(HWND),
-                Arg::I(D3DCREATE_HARDWARE_VERTEXPROCESSING),
+                Arg::I(D3DCREATE_MIXED_VERTEXPROCESSING),
                 Arg::At(PRESENT),
                 Arg::At(DEVICE),
             ],
@@ -287,6 +299,15 @@ fn device_program() -> (Vec<u8>, u32) {
         c.com(a, l, DEVICE, DEV_SET_SCISSOR_RECT, &[Arg::At(SCISSOR)])?;
         c.com(a, l, BLOCK, BLOCK_APPLY, &[])?;
         c.com(a, l, DEVICE, DEV_GET_SCISSOR_RECT, &[Arg::At(BLOCK_OUT)])?;
+        // 512 vertex shader constants: refused in hardware, which has 96,
+        // and taken in software, which has 8192.
+        let set = [Arg::I(0), Arg::At(CONSTANTS), Arg::I(CONSTANT_COUNT)];
+        c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER_CONSTANT_F, &set)?;
+        let software = [Arg::I(1)];
+        c.com(a, l, DEVICE, DEV_SET_SOFTWARE_VERTEX_PROCESSING, &software)?;
+        c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER_CONSTANT_F, &set)?;
+        let get = [Arg::I(95), Arg::At(CONSTANT_OUT), Arg::I(1)];
+        c.com(a, l, DEVICE, DEV_GET_VERTEX_SHADER_CONSTANT_F, &get)?;
         a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
         finish(a, l)
     })
@@ -303,15 +324,18 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     // CreateWindowExA and Direct3DCreate9 give a handle and a pointer,
     // GetAdapterModeCount a number of modes. CheckDeviceFormat says that
     // the card makes no mipmaps, and filters A8R8G8B8. The occlusion
-    // query is refused. Every other call succeeds.
-    assert_eq!(r.len(), 37, "results: {r:X?}");
+    // query is refused, and so are 512 vertex shader constants in
+    // hardware. Every other call succeeds.
+    assert_eq!(r.len(), 41, "results: {r:X?}");
     assert!(r[0] != 0 && r[1] != 0, "results: {r:X?}");
     assert!(r[3] > 0, "no R5G6B5 modes: {r:X?}");
     assert_eq!(r[4..6], [D3DOK_NOAUTOGEN, 0], "results: {r:X?}");
     let refused = 29;
     assert_eq!(r[refused], D3DERR_NOTAVAILABLE, "results: {r:X?}");
+    let hardware = 37;
+    assert_eq!(r[hardware], D3DERR_INVALIDCALL, "results: {r:X?}");
     for (i, &hr) in r.iter().enumerate() {
-        if ![0, 1, 3, 4, refused].contains(&i) {
+        if ![0, 1, 3, 4, refused, hardware].contains(&i) {
             assert_eq!(hr, 0, "call {i}: {r:X?}");
         }
     }
@@ -338,6 +362,8 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     assert_eq!(rect(BLOCK_OUT), [8, 4, 300, 200]);
     assert_eq!(peek(&cpu, data + FVF_OUT), FVF_SCREEN);
     assert_eq!(peek(&cpu, data + EVENT), 1);
+    let constant = [0, 4, 8, 12].map(|o| f32::from_bits(peek(&cpu, data + CONSTANT_OUT + o)));
+    assert_eq!(constant, [1.0, 2.0, 3.0, 4.0]);
 
     let pixel = |i: u32| peek(&cpu, data + PIXELS + 4 * i);
     // Red in the scissor rectangle and blue outside it, the white quad

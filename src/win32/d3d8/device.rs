@@ -53,13 +53,26 @@ const SWAPEFFECT_COPY_VSYNC: u32 = 4;
 const PRESENT_INTERVAL_IMMEDIATE: u32 = 0x8000_0000;
 
 // D3DCREATE_ flags.
-const CREATE_SOFTWARE_VERTEXPROCESSING: u32 = 0x20;
+pub const CREATE_SOFTWARE_VERTEXPROCESSING: u32 = 0x20;
 pub const CREATE_HARDWARE_VERTEXPROCESSING: u32 = 0x40;
-const CREATE_MIXED_VERTEXPROCESSING: u32 = 0x80;
+pub const CREATE_MIXED_VERTEXPROCESSING: u32 = 0x80;
 
 /// D3DDEVTYPE_HAL.
 pub const DEVTYPE_HAL: u32 = 1;
 pub const DEVTYPE_REF: u32 = 2;
+
+/// How many vertex shader float constants SetVertexShaderConstantF takes
+/// on the device `d` now: `SOFTWARE_VS_CONSTANTS` while a Direct3D 9
+/// device processes vertices in software (a software device, or a mixed
+/// one after SetSoftwareVertexProcessing(TRUE)), else `VS_CONSTANTS`.
+/// The device keeps the first `VS_CONSTANTS` only: with no vertex
+/// shaders nothing reads the others, and every call copies the device
+/// (`this_device`), which 128 KB of them would slow.
+pub fn vs_constants_now(d: &Device) -> usize {
+    let software = d.behavior & CREATE_SOFTWARE_VERTEXPROCESSING != 0
+        || d.nine.as_ref().is_some_and(|n| n.software);
+    if software && d.nine.is_some() { SOFTWARE_VS_CONSTANTS } else { VS_CONSTANTS }
+}
 
 /// A device of Direct3D 8's.
 #[derive(Clone, Debug, Default)]
@@ -173,6 +186,10 @@ crate::state_fields!(Device {
 pub const STAGES: usize = 8;
 pub const STREAMS: usize = 16;
 pub const VS_CONSTANTS: usize = 96;
+/// The vertex shader float constants a Direct3D 9 device takes while it
+/// processes vertices in software, as the runtime's software vertex
+/// processing (vs_2_sw and vs_3_sw) has them.
+pub const SOFTWARE_VS_CONSTANTS: usize = 8192;
 pub const PS_CONSTANTS: usize = 8;
 
 /// The device `id`.
