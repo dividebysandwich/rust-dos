@@ -108,27 +108,43 @@ Any other change made for speed is timed (below). That includes one that
 moves work to cheaper code, trades one cost for another, or adds a
 check, a lookup or a larger table on a hot path.
 
-### Counts come first
+## Counts come first
 
-Take the counts before any timing, on whatever machine is at hand: they
-don't change with the other work the machine runs, and a quiet machine
-is scarce. A change made for speed, and a change to
-performance-sensitive code that is meant to keep the work the same (a
-refactor, code shared between two cards), each show:
+Take instruction counts before any timing. A quiet machine is scarce,
+and the counts barely move with the other work the machine runs: by
+the noise that "A whole program" in [benchmarks.md](benchmarks.md)
+gives, the host folder cache's included. `tools/icount.py` builds and
+runs rust-dos in WSL without the run lock, and that load counts against
+another agent's timed pair, so run it under a shared hold:
+`rust-dos-lock shared --name NAME -- python tools/icount.py ...`.
 
-- `tools/icount.py program` on the program the change is for, main
-  against the branch, over the deterministic scene of its comparison;
+A change made for speed, other than one that "Removing work" lets go
+ready on its counter, and a change to performance-sensitive code that
+is meant to keep the work the same (a refactor, code shared between two
+cards), each show:
+
+- `tools/icount.py program`, main against the branch, from power-on to
+  a point in the scene of its deterministic comparison (`--until-ms`,
+  with an `--input-script` for the input that gets there), on the
+  program a speed change is for, or on each program that AGENTS.md
+  would time for a refactor;
 - for a change contained in a function or a flow, a benchmark of it in
-  `benches/icount.rs`, written before the change, so that
-  `tools/icount.py --base` compares the old code with the new.
+  `benches/icount.rs`, committed before the change, so that
+  `tools/icount.py --base` with that commit compares the old code with
+  the new. The default base, the merge base with main, doesn't have the
+  benchmark, so the script counts the branch's side alone.
 
-A change that removes work goes ready on these and the conditions
-above. A refactor goes ready on them when no count rises beyond the
-noise, and the threads it changes are counted ("What the counts can't
-show" in [benchmarks.md](benchmarks.md) says which aren't). Everything
-else waits for a timing, which then only has to settle what the counts
-can't see: cache misses, waits between threads, the GPU's time, and
-work moved to cheaper instructions.
+A change that removes work goes ready as "Removing work" says, where a
+program's count backs its counter. A refactor isn't timed when no count
+rises beyond the noise and the threads it changes are counted ("What
+the counts can't show" in [benchmarks.md](benchmarks.md) says which
+aren't). It still needs the evidence of step 4 of AGENTS.md's
+lifecycle. Everything else waits for a timing, and the counts don't
+replace it: a speed change's own program still shows its gain in a
+first pair and a series ("The program a speed change is for comes
+first"), and a refactor's timing looks for what the counts can't see:
+cache misses, waits between threads, the GPU's time, and work moved to
+cheaper instructions.
 
 ## Timing runs
 

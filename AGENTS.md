@@ -333,7 +333,7 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   same way. Its instruction counts come next, since they need no quiet
   machine ("Counts come first" in `docs/comparing-builds.md`):
   `tools/icount.py program` on the program it is for, and for a change
-  contained in a function or a flow a benchmark of it, whose counts
+  contained in a function or a flow, a benchmark of it, whose counts
   have to drop, unless it saves time that no count shows. The counts and
   a profile then predict its gain. One under the noise isn't timed for
   speed: "The program a speed change is for comes first" there says
@@ -359,11 +359,11 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   work is for, except in tier 3. A slowdown that those runs confirm is
   explained or fixed. One that stays unclear is reported and doesn't
   hold the change back. A change there that keeps the work the same, a
-  refactor such as sharing code between two cards, shows that with the
-  counts above before any timing, and is timed only where they rise or
-  can't see its cost. If such a change isn't in performance-sensitive
-  code, it isn't timed, and its description makes no claim about how
-  fast the host runs it.
+  refactor such as sharing code between two cards, shows that first
+  with the counts above, taken on the programs it would be timed on,
+  and is timed only where they rise or can't see its cost. A change not
+  made for speed that isn't in performance-sensitive code isn't timed,
+  and its description makes no claim about how fast the host runs it.
 - **On a busy machine** (the user says so, or `rust-dos-lock status`
   shows others' emulators running for long), take no timings, and go on
   with the deterministic evidence. A change that needs timings stays a
