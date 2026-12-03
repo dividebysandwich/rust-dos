@@ -71,3 +71,19 @@ emulated times and instruction counts, and the answers are the same.
 On main each line of the title is one row of dots across the map. On the
 branch the title's five lines are readable, in green, to the right of
 the map, from column 44.
+
+## Results: quit
+
+The pictures' XXH3-128, by build. Both builds meet the waits at the same
+emulated times and instruction counts, and the answers are the same.
+
+| Stop | main 32519d4608a9 | branch of #2840, 52e303f25f5d |
+|---|---|---|
+| `title-5s`, `title` | `0955c388dd68e627152a9cbd922d9635` | the same |
+| `width` | `55d7f5a9224389e0fd6ae359f0bfa311` | the same |
+| `welcome` | `f0094010aae904965d24150ec9fec955` | the same |
+| `road` | `e1a22dddcc0fa180b27a93fa9d84a300` | the same |
+| `prompt` | `618ea8868ebd3eaf60635d4d987ad3f4` | `4f739b8c9054dd5244ef942253fd1081` |
+
+On main the prompt after `AD.BAT` follows its empty prompt on the next
+line. On the branch an empty line comes between them, as on MS-DOS 6.22.
