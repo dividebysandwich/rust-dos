@@ -280,9 +280,15 @@ pub fn enum_display_devices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let mut data = vec![0u8; DISPLAY_DEVICE as usize];
     data[..4].copy_from_slice(&size.to_le_bytes());
+    // A ToadForce with a preset identity is named as the preset card's
+    // driver names it, as the registry's DriverDesc has it.
+    let string = match crate::win32::identity::preset(cpu) {
+        Some(preset) if device == 0 => crate::dosstr::to_bytes(preset.description),
+        _ => found.string.as_bytes().to_vec(),
+    };
     let mut put = |at: usize, s: &[u8]| data[at..at + s.len()].copy_from_slice(s);
     put(4, &name);
-    put(36, found.string.as_bytes());
+    put(36, &string[..string.len().min(127)]);
     put(168, found.id.as_bytes());
     put(296, found.key.as_bytes());
     data[164..168].copy_from_slice(&found.flags.to_le_bytes());

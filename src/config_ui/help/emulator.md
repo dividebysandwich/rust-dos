@@ -310,6 +310,16 @@ screens; below **1** they go down. **Off** shows the game's colours as
 they are. The game's own pictures and saved states don't change, but
 screenshots and recordings show the setting. Takes effect immediately.
 
+# ToadForce identity {#toadforce-identity}
+
+The card the Windows programs Rust-DOS runs are told they have. Some
+games pick their renderer from the card's maker, and give a card they
+don't know their slow software renderer or none. **GeForce4 MX 440**,
+the default, gives them NVIDIA's card of 2002, which has what the
+ToadForce has. **ToadForce** is the card's own name and IDs. The card's
+features and memory stay the ToadForce's, and a Windows booted from a
+disk image still sees the ToadForce. Takes effect at the DOS prompt.
+
 # Memory {#memsize}
 
 The PC's RAM. **16 MB** runs nearly every DOS game. Windows 95 and a few
@@ -521,7 +531,7 @@ Commands that run each time Rust-DOS starts, before you get the prompt,
 as in a DOS `AUTOEXEC.BAT`. For example, to mount a CD and start a game:
 
 ```
-MOUNT D ~/games/my-game/disc.cue
+MOUNT D ~/game-files/my-game/disc.cue
 C:
 CD GAME
 GAME.EXE

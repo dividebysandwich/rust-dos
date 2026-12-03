@@ -202,6 +202,7 @@ impl Page {
                 VoodooDither,
                 VoodooAnisotropy, VoodooTextureSampling, VoodooGamma, VoodooOverlay, PowerVr, PowerVrFilter,
                 VeriteRisc, VeriteMhz, VeriteRom, VeriteIrq, ToadForceMemory, ToadForceGamma,
+                ToadForceIdentity,
                 Memsize, Ems, Umb, DosHigh, Dpmi,
                 DosVersion, AnsiSys, IdeHardDisks, BootCdrom, FloppyController, HardDiskSpeed, FloppyDiskSpeed, Joystick,
                 Deadzone, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,

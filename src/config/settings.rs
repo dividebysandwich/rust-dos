@@ -53,6 +53,8 @@ pub struct Settings {
     /// The gamma a ToadForce's picture is shown with, after the card's
     /// own ramp, or None for none.
     pub toadforce_gamma: Option<f32>,
+    /// The identity the built-in Windows reports for a ToadForce.
+    pub toadforce_identity: crate::win32::identity::ToadForceIdentity,
     /// Where screenshots and recordings go; relative to the working
     /// directory.
     pub capture_dir: PathBuf,
@@ -207,6 +209,7 @@ impl Default for Settings {
             verite: Default::default(),
             toadforce_memory: crate::toadforce::regs::DEFAULT_MEMORY >> 20,
             toadforce_gamma: None,
+            toadforce_identity: Default::default(),
             capture_dir: PathBuf::from("capture"),
             record_ui: false,
             record_shader: false,
@@ -372,6 +375,7 @@ impl Settings {
             },
             toadforce_memory: config.toadforce_memory.unwrap_or(default.toadforce_memory),
             toadforce_gamma: config.toadforce_gamma.unwrap_or(default.toadforce_gamma),
+            toadforce_identity: config.toadforce_identity.unwrap_or(default.toadforce_identity),
             capture_dir: config.capture_dir.clone().unwrap_or(default.capture_dir),
             record_ui: config.record_ui.unwrap_or(default.record_ui),
             record_shader: config.record_shader.unwrap_or(default.record_shader),
@@ -613,6 +617,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
                     .map_or("off".to_string(), |g| g.to_string()),
             ),
         ),
+        (Emulator, "toadforce_identity", Some(settings.toadforce_identity.name().to_string())),
         (Emulator, "capture_dir", Some(contract_home(&settings.capture_dir, home))),
         (Emulator, "record_ui", yes_no(settings.record_ui)),
         (Emulator, "record_shader", yes_no(settings.record_shader)),

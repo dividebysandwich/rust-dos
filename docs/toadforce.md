@@ -193,6 +193,39 @@ is the emulator's own with VBE, whose linear frame buffer is the start
 of BAR 1. DOS programs and a Windows without the driver therefore see a
 VESA card.
 
+#### The identity the built-in Windows reports
+
+Games read the adapter's vendor and device IDs through DirectDraw's
+GetDeviceIdentifier and Direct3D's GetAdapterIdentifier, and some choose
+their renderer by them. The Sims 2 gives a hardware device only to ATI,
+NVIDIA and Intel cards, and its software rasteriser to any other vendor,
+1234h included. So the built-in Windows reports a real card of the
+time in place of the card's own identity, by default: a preset, set by
+`toadforce_identity`. A preset is a card with what the ToadForce has, so
+that the capabilities, which stay the card's, don't contradict it:
+hardware transform and lighting, no shaders, and 32 to 128 MB.
+`geforce4_mx`, the default, is an NVIDIA GeForce4 MX 440 (10DEh:0171h,
+revision A3) on ForceWare 81.98 (`nvdisp.drv`, 4.14.10.8198), NVIDIA's
+last driver for Windows 98 and Me. Games of 1998 to 2005 know NVIDIA's
+cards, and give this class their hardware renderer: The Sims 2 lists
+the GeForce4 MX 440 by its device ID. `toadforce` reports the card's
+own identity.
+
+The preset changes what `src/win32/identity.rs` reports: both
+identifiers, the adapter's name that EnumDisplayDevicesA gives, the
+device's keys under `HKLM\Enum\PCI` and `Class\Display`, and OpenGL's
+GL_VENDOR and GL_RENDERER ("NVIDIA Corporation", "GeForce4 MX
+440/PCI/SSE" on a Pentium III). OpenGL's version and extensions stay the
+card's: none of NVIDIA's own (`NV_`) extensions is there, so a game that
+looks for them takes its generic path. A save state of a ToadForce
+records the setting, and loading the state brings it back; one saved
+before the setting existed is of a card that reported its own identity,
+and loads with it. The configuration space keeps 1234h:7F01h. A Windows
+booted from a disk image matches its drivers on those IDs, and with an
+NVIDIA card's it would load NVIDIA's driver, which can't drive this
+card. A program that reads configuration space itself sees the card as
+it is.
+
 ### Registers (BAR 0)
 
 All are 32 bits, little-endian.
@@ -1531,6 +1564,7 @@ users.
 | `toadforce_memory` | `32`, `64`, `128` | `64` |
 | `toadforce_renderer` | `auto`, `opengl`, `software` | `auto`: OpenGL where the window has a desktop OpenGL 3.2 context |
 | `toadforce_gamma` | `off`, 0.1 to 2 | `off`: the picture through the card's ramp alone |
+| `toadforce_identity` | `geforce4_mx`, `toadforce` | `geforce4_mx` |
 
 The card has one level of 3D, so no key chooses one.
 

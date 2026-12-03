@@ -150,18 +150,20 @@ pub fn detect_memory(name: &str, data: &MemoryImage, requested: DriveKind) -> Re
     Err(format!("{} is not a floppy, hard disk or CD image", name))
 }
 
+/// The extensions of CD images, in lower case. GOG's CD images are .gog
+/// (the sectors) and .ins (the CUE sheet); Steam's releases of GOG's games
+/// name the CUE sheet .inst. BloodNet from GOG names its sheet .bdn.
+/// BlindWrite's descriptors are .b5t and .b6t, CloneCD's .ccd, Alcohol
+/// 120%'s .mds.
+pub const CD_EXTENSIONS: &[&str] = &[
+    "iso", "cue", "bin", "gog", "ins", "inst", "bdn", "chd", "b5t", "b6t", "ccd", "mds",
+];
+
 /// The kind of image the drive type asked for or the file name's extension
 /// says, if they do.
 fn kind_by_name(path: &Path, requested: DriveKind) -> Option<ImageKind> {
     let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    // GOG's CD images are .gog (the sectors) and .ins (the CUE sheet);
-    // Steam's releases of GOG's games name the CUE sheet .inst.
-    // BloodNet from GOG names its sheet .bdn. BlindWrite's descriptors
-    // are .b5t and .b6t, CloneCD's .ccd, Alcohol 120%'s .mds.
-    let cd = [
-        "iso", "cue", "bin", "gog", "ins", "inst", "bdn", "chd", "b5t", "b6t", "ccd", "mds",
-    ];
-    if requested == DriveKind::CdRom || cd.contains(&ext.as_str()) {
+    if requested == DriveKind::CdRom || CD_EXTENSIONS.contains(&ext.as_str()) {
         return Some(ImageKind::Cd);
     }
     if requested == DriveKind::Floppy || matches!(ext.as_str(), "vfd" | "flp" | "360" | "720" | "1200" | "1440" | "86f") {

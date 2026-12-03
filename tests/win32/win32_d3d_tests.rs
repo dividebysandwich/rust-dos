@@ -115,6 +115,15 @@ fn machine_with(test: &str, card: Option<Board>, program: Vec<u8>) -> Box<Cpu> {
 /// A machine with a ToadForce as its display adapter, the built-in
 /// Windows on and `program` loaded from the shell as T.EXE.
 pub(super) fn machine_toadforce(test: &str, program: Vec<u8>) -> Box<Cpu> {
+    machine_toadforce_on(test, program, Default::default())
+}
+
+/// `machine_toadforce`, with the built-in Windows being `version`.
+pub(super) fn machine_toadforce_on(
+    test: &str,
+    program: Vec<u8>,
+    version: rust_dos::config::WindowsVersion,
+) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_d3d").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
@@ -126,6 +135,7 @@ pub(super) fn machine_toadforce(test: &str, program: Vec<u8>) -> Box<Cpu> {
     };
     rust_dos::video::bios::install(&mut cpu.bus, setup);
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = version;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));

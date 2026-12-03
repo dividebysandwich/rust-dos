@@ -60,6 +60,8 @@ const PROCESS_HEAP: u32 = 0x18;
 /// which the search for a DLL goes through.
 pub(crate) const WINDOWS_DIR: &str = "C:\\WINDOWS";
 pub(crate) const SYSTEM_DIR: &str = "C:\\WINDOWS\\SYSTEM";
+/// The fonts folder, which shows while the built-in Windows is on.
+pub(crate) const FONTS_DIR: &str = "C:\\WINDOWS\\FONTS";
 
 /// What a module is (`Module::flags`): a built-in DLL, a DLL that stays
 /// while the program runs (it came with the program, or for a built-in
