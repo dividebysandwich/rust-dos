@@ -75,11 +75,15 @@ impl MainHost<'_, '_> {
     /// its settings over these, its drives over theirs, and the commands
     /// that start it.
     pub(crate) fn start_game(&mut self, id: &str, text: &str, dir: &std::path::Path) -> Result<String, String> {
+        let base = self.saved.settings.clone();
+        let mut prepared = games::prepare(id, &base, text, dir, rust_dos::hostdirs::home_dir().as_deref())?;
+        // A missing folder or image is told before anything changes, with
+        // the line to change, instead of the game's commands failing at the
+        // prompt.
+        crate::path_errors::check_profile_drives(&dir.join(format!("{}.conf", id)), &prepared.drives)?;
         if let Some(previous) = self.game.take() {
             self.end_game(previous);
         }
-        let base = self.saved.settings.clone();
-        let mut prepared = games::prepare(id, &base, text, dir, rust_dos::hostdirs::home_dir().as_deref())?;
         for warning in &prepared.warnings {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
         }
