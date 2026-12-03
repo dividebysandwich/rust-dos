@@ -1007,6 +1007,35 @@ pub(crate) mod tests {
         assert_ne!(effect, Effect::default());
     }
 
+    /// Behind a swap that waits for its retrace, a run's triangle
+    /// parameters go through the FIFO as the same writes one at a time
+    /// do: each counts there, and the one that fills it ends the run with
+    /// the stall.
+    #[test]
+    fn a_run_behind_a_pending_swap_fills_the_fifo() {
+        let due = 1000;
+        let waiting = || {
+            let mut v = drawing_card(false);
+            v.swaps.push_back(PendingSwap { retrace: 1, due });
+            v
+        };
+        let (mut one, mut run) = (waiting(), waiting());
+        // 160 writes, more than the FIFO's 64.
+        let quad = rectangle_writes((2.0, 3.0, 20.0, 17.0), (255.0, 128.0, 0.0));
+        let writes = quad.repeat(8);
+        let mut first = (writes.len(), Effect::default());
+        for (n, &(offset, data)) in writes.iter().enumerate() {
+            let effect = one.write(offset, data, u32::MAX, Now::default());
+            if effect != Effect::default() {
+                first = (n + 1, effect);
+                break;
+            }
+        }
+        assert_eq!(first.1.stall_to, Some(due));
+        assert_eq!(run.write_run(&writes, Now::default()), first);
+        assert_eq!(run.fifo_writes, one.fifo_writes);
+    }
+
     /// Triangles held back for the OpenGL renderer go out in a batch not
     /// known as they come. Drawn into the buffer shown after a swap from
     /// before the recording, and given out when it stops, they hold the

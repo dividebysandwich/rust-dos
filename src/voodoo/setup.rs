@@ -293,7 +293,14 @@ impl Voodoo {
         }
         let access = self.access(|layout| backlog::fastfill(layout, &st, (sx, ex, sy, ey)));
         let spills = backlog::fill_spills(&st, ex, sy, ey, self.fbi.height);
-        let job = Job::Fastfill { st: Box::new(st), dither, x0: sx, x1: ex, y0: sy, y1: ey };
+        let job = Job::Fastfill {
+            st: Box::new(st),
+            dither,
+            x0: sx,
+            x1: ex,
+            y0: sy,
+            y1: ey,
+        };
         if spills {
             // Into the next rows' memory, which other workers draw.
             self.flush();

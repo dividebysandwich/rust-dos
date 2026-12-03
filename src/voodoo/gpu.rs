@@ -461,7 +461,9 @@ impl Voodoo {
         let all = (0, key.height);
         match job {
             Job::Triangle(_) | Job::Fastfill { .. } => {
-                let st = job.raster_state().expect("a triangle's or a fastfill's state");
+                let st = job
+                    .raster_state()
+                    .expect("a triangle's or a fastfill's state");
                 let rows = if whole {
                     all
                 } else {

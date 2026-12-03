@@ -51,10 +51,18 @@ pub struct Triangle {
 /// was copied whole each time it moved, from its making through the
 /// queues (#2904). One allocation a triangle costs less.
 pub enum Job {
+    /// A triangle (`Triangle`).
     Triangle(Box<Triangle>),
     /// A fastfill of rows `y0..y1`, columns `x0..x1`, with the dither
     /// pattern of its colour.
-    Fastfill { st: Box<RasterState>, dither: [u16; 16], x0: i32, x1: i32, y0: i32, y1: i32 },
+    Fastfill {
+        st: Box<RasterState>,
+        dither: [u16; 16],
+        x0: i32,
+        x1: i32,
+        y0: i32,
+        y1: i32,
+    },
     /// Words frame buffer writes left, in order. They are in `buffers`,
     /// each on the row it has there: with one that isn't, or with no
     /// buffers given, one worker draws them all.

@@ -15,7 +15,6 @@ use super::super::banshee::render3d::{
 };
 use super::super::raster::{Stride, TmuRaster};
 use super::super::regs::*;
-use super::super::workers::Triangle;
 use super::super::{Board, Now};
 use super::order::{Range, Recorded};
 use super::*;

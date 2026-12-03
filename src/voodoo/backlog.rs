@@ -628,7 +628,9 @@ impl Footprint {
     pub fn add_writes(&mut self, job: &Job) {
         match job {
             Job::Triangle(_) | Job::Fastfill { .. } => {
-                let st = job.raster_state().expect("a triangle's or a fastfill's state");
+                let st = job
+                    .raster_state()
+                    .expect("a triangle's or a fastfill's state");
                 for base in std::iter::once(st.dest).chain(st.aux) {
                     self.writes_from = self.writes_from.min(2 * base as u64);
                 }
