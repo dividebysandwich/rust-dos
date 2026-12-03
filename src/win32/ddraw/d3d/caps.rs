@@ -23,7 +23,7 @@ pub const DESCRIPTION: &[u8] = b"Microsoft Direct3D Hardware acceleration throug
 pub const NAME: &[u8] = b"Direct3D HAL\0";
 
 /// The same of the software devices: the Ramp device, which Direct3D
-/// 5 and earlier have but don't list, and the RGB one.
+/// 5 and earlier list, and the RGB one.
 pub const RAMP_DESCRIPTION: &[u8] = b"Microsoft Direct3D Mono(Ramp) Software Emulation\0";
 pub const RAMP_NAME: &[u8] = b"Ramp Emulation\0";
 pub const RGB_DESCRIPTION: &[u8] = b"Microsoft Direct3D RGB Software Emulation\0";

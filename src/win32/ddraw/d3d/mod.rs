@@ -10,11 +10,10 @@
 //! buffers and vertex buffers are objects of their own in DirectDraw's
 //! table, each with a single count for all its interfaces.
 //!
-//! The devices (`direct3d::devices`) are the software Ramp and RGB
+//! The devices (`direct3d::listed`) are the software Ramp and RGB
 //! devices, which draw on the processor (`hal::software`), the card's
 //! HAL ("Direct3D HAL") with a 3D card (`hal`), and the T&L HAL on a
-//! card that transforms. EnumDevices lists them without the Ramp device
-//! (`direct3d::listed`). The MMX device and the reference rasterizer
+//! card that transforms. The MMX device and the reference rasterizer
 //! aren't there. Transform, lighting, clipping and fog are done on the
 //! processor (`pipeline.rs`), as Windows' Direct3D did them for a card
 //! without transform and lighting; what comes out goes to the device's

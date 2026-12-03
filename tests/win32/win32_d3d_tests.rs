@@ -5313,10 +5313,9 @@ fn machine_without_3d(test: &str, program: Vec<u8>) -> Box<Cpu> {
 }
 
 /// A program that lists IDirect3D2's devices, noting what each says
-/// (`SEEN`), then makes the Ramp device, which isn't among them, on a
-/// 64x64 target in video memory with a 16-bit depth buffer in system
-/// memory, as Warhammer: Dark Omen does: the machine after it, and its
-/// data.
+/// (`SEEN`), then makes the Ramp device on a 64x64 target in video
+/// memory with a 16-bit depth buffer in system memory, as Warhammer:
+/// Dark Omen does: the machine after it, and its data.
 fn ramp_device_program(test: &str, machine: fn(&str, Vec<u8>) -> Box<Cpu>) -> (Box<Cpu>, u32) {
     let mut d = data();
     target_desc(&mut d, DESC, 108, 64, 64);
@@ -5385,31 +5384,94 @@ fn seen_devices(cpu: &Cpu, data: u32) -> Vec<[u32; 3]> {
         .collect()
 }
 
+const RAMP: u32 = 0xF208_6B20;
 const RGB: u32 = 0xA466_5C60;
 const HAL: u32 = 0x84E6_3DE0;
 
-/// Direct3D 5 lists the RGB device before the HAL, and no Ramp device:
-/// the DirectX the built-in Windows reports (8.1) has had no Ramp
-/// rasterizer since DirectX 7. The Sims ends at start when the first
-/// device it is given is the Ramp one (#2862). The Ramp device is made
-/// all the same when a program names it, as Warhammer: Dark Omen does.
 #[test]
-fn direct3d_5_lists_the_rgb_device_before_the_hal_and_no_ramp_device() {
-    // D3DCOLOR_RGB: a software device's description is its HEL one, the
-    // HAL's its HAL one.
+fn direct3d_5_lists_the_ramp_and_rgb_devices_before_the_hal() {
+    // D3DCOLOR_MONO and D3DCOLOR_RGB: a software device's description
+    // is its HEL one, the HAL's its HAL one.
     let (cpu, data) = ramp_device_program("ramp_device_toadforce", machine_toadforce);
-    let want = [[RGB, 0, 2], [HAL, 2, 2]];
+    let want = [[RAMP, 0, 1], [RGB, 0, 2], [HAL, 2, 2]];
     assert_eq!(seen_devices(&cpu, data), want);
     // The Ramp device is made on a target in video memory with a depth
     // buffer in system memory.
     let r = results(&cpu, data, peek(&cpu, data + CALLS));
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
 
-    // Without a 3D card, the RGB device alone.
+    // Without a 3D card, the software devices alone.
     let (cpu, data) = ramp_device_program("ramp_device_svga", machine_without_3d);
-    assert_eq!(seen_devices(&cpu, data), [[RGB, 0, 2]]);
+    assert_eq!(seen_devices(&cpu, data), [[RAMP, 0, 1], [RGB, 0, 2]]);
     let r = results(&cpu, data, peek(&cpu, data + CALLS));
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+}
+
+const D3D3_ENUM_ZBUFFER_FORMATS: u32 = 10;
+/// How many depth formats the list for the Ramp device gave.
+const SEEN_RAMP: u32 = 0xE4;
+
+/// IDirect3D3 lists the Ramp device's depth formats, the 16-bit one
+/// alone, but doesn't make the device, as DirectX 7 on Windows 95 does
+/// (the probe of #2862). The Sims asks IDirect3D3 for the depth formats
+/// of each device IDirect3D lists, Ramp first, and stops the list at
+/// the first call that fails.
+#[test]
+fn direct3d_6_lists_the_ramp_devices_depth_formats_but_doesnt_make_it() {
+    let mut d = data();
+    target_desc(&mut d, DESC, 108, 64, 64);
+    ramp_guid(&mut d, IID_HAL);
+    rgb_guid(&mut d, CARD_GUID);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        // The callback (format, context), which notes the format's
+        // depth and goes on.
+        let mut after = a.create_label();
+        a.call(after)?;
+        a.mov(ecx, dword_ptr(l.at(SEEN)))?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(eax, dword_ptr(eax + 12))?;
+        a.mov(dword_ptr(ecx * 4 + l.at(SEEN_GUIDS)), eax)?;
+        a.inc(dword_ptr(l.at(SEEN)))?;
+        a.mov(eax, 1)?;
+        a.ret_1(8)?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(l.at(ENUM_OK)))?;
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(IID_D3D3), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::Val(ENUM_OK), Arg::I(0)];
+        c.com(a, l, D3D, D3D3_ENUM_ZBUFFER_FORMATS, &args)?;
+        a.mov(eax, dword_ptr(l.at(SEEN)))?;
+        a.mov(dword_ptr(l.at(SEEN_RAMP)), eax)?;
+        let args = [Arg::At(CARD_GUID), Arg::Val(ENUM_OK), Arg::I(0)];
+        c.com(a, l, D3D, D3D3_ENUM_ZBUFFER_FORMATS, &args)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [
+            Arg::At(IID_HAL),
+            Arg::Val(TARGET),
+            Arg::At(DEVICE),
+            Arg::I(0),
+        ];
+        c.com(a, l, D3D, D3D3_CREATE_DEVICE, &args)?;
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_toadforce("ramp_z_formats", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, peek(&cpu, data + CALLS));
+    let (last, rest) = r.split_last().unwrap();
+    assert!(rest[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+    // E_INVALIDARG, the value of DDERR_INVALIDPARAMS.
+    assert_eq!(*last, 0x8007_0057, "results: {r:X?}");
+    let depths: Vec<u32> = (0..peek(&cpu, data + SEEN))
+        .map(|i| peek(&cpu, data + SEEN_GUIDS + 4 * i))
+        .collect();
+    // The Ramp device's 16-bit format, then the RGB device's formats.
+    assert_eq!(peek(&cpu, data + SEEN_RAMP), 1, "{depths:?}");
+    assert_eq!(depths[0], 16);
+    assert!(depths.len() > 1, "{depths:?}");
 }
 
 /// The Voodoo3's HAL description, as Direct3D 5's device list gives it,

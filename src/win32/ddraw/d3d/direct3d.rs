@@ -59,7 +59,7 @@ const Z_FORMATS: u32 = 4;
 
 /// The task's variables: the kind, the callback, its context, where the
 /// list is, and the kind's parameter (the size of the device
-/// descriptions, or the texture units).
+/// descriptions, or for depth formats `RAMP_Z` or 0).
 const KIND: usize = 0;
 const CALLBACK: usize = 1;
 const CONTEXT: usize = 2;
@@ -120,13 +120,12 @@ impl Listed {
     }
 }
 
-/// The devices IDirect3D of `version` has with the card `card`, in the
-/// order Windows 98 SE's DirectX 6.1 lists them: the software devices
-/// first (the Ramp device up to Direct3D 5's IDirect3D2, then the RGB
-/// one) and the card's HAL device last, after which Direct3D 7 has the
-/// T&L HAL device on a card that transforms and lights. EnumDevices
-/// lists them without the Ramp device (`listed`).
-fn devices(card: Option<Kind>, version: u32) -> Vec<Listed> {
+/// The devices IDirect3D of `version` lists, in its order, with the
+/// card `card`, as Windows 98's DirectX 6.1 has them: the software
+/// devices first (the Ramp device up to Direct3D 5's IDirect3D2, then
+/// the RGB one) and the card's HAL device last, after which Direct3D 7
+/// lists the T&L HAL device on a card that transforms and lights.
+fn listed(card: Option<Kind>, version: u32) -> Vec<Listed> {
     let mut list = Vec::new();
     if version <= 2 {
         list.push(Listed::Ramp);
@@ -141,27 +140,10 @@ fn devices(card: Option<Kind>, version: u32) -> Vec<Listed> {
     list
 }
 
-/// The devices EnumDevices lists, in its order: those IDirect3D of
-/// `version` has (`devices`) but the Ramp device. The DirectX the
-/// built-in Windows reports (8.1, or 8.0a as Windows 95,
-/// `version::directx`) has had no Ramp rasterizer since DirectX 7 and
-/// lists none, as Wine's EnumDevices doesn't, while a program that
-/// names the Ramp device's GUID still finds and makes it (Wine's d3d.c
-/// finds it on Windows, and Warhammer: Dark Omen makes it without
-/// looking for it). The Sims lists the devices through IDirect3D, asks
-/// IDirect3D3's EnumZBufferFormats for the first one's depth formats,
-/// and ends at start when that is the Ramp device, which IDirect3D3
-/// hasn't got (#2862).
-fn listed(card: Option<Kind>, version: u32) -> Vec<Listed> {
-    let mut list = devices(card, version);
-    list.retain(|&l| l != Listed::Ramp);
-    list
-}
-
 /// The device of `guid` that IDirect3D of `version` has with the card
-/// `card` (`devices`), listed or not.
+/// `card`, if it lists one.
 fn device_of_guid(card: Option<Kind>, guid: &Guid, version: u32) -> Option<Listed> {
-    devices(card, version)
+    listed(card, version)
         .into_iter()
         .find(|l| l.guid() == *guid)
 }
@@ -249,7 +231,17 @@ pub fn enum_texture_formats(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     start(cpu, kind, callback, context, 0, offer)
 }
 
-/// EnumZBufferFormats(this, device, callback, context).
+/// The parameter of a list of depth formats for the Ramp device: its
+/// 16-bit depth formats alone.
+const RAMP_Z: u32 = 1;
+
+/// EnumZBufferFormats(this, device, callback, context). IDirect3D3
+/// lists the depth formats of the Ramp device too, though it doesn't
+/// list or make the device: DirectX 7 on Windows 95 lists the 16-bit
+/// format alone for it, and fails CreateDevice with its GUID with
+/// E_INVALIDARG (the probe of #2862). The Sims lists the devices
+/// through IDirect3D, asks IDirect3D3 for the depth formats of each,
+/// and stops the list at the first device whose call fails.
 pub fn enum_z_buffer_formats(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, device, callback, context] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -260,12 +252,16 @@ pub fn enum_z_buffer_formats(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let version = d3d_version(vtable);
     let card = super::hal::card(cpu, dd);
-    let Some(offer) =
-        device_of_guid(card.map(|c| c.kind), &guid, version).and_then(|device| device.offer(card))
-    else {
+    let device = if version == 3 && guid == IID_RAMP {
+        Some(Listed::Ramp)
+    } else {
+        device_of_guid(card.map(|c| c.kind), &guid, version)
+    };
+    let Some((device, offer)) = device.and_then(|d| Some((d, d.offer(card)?))) else {
         return Some(DDERR_INVALIDPARAMS);
     };
-    start(cpu, Z_FORMATS, callback, context, 0, offer)
+    let param = if device == Listed::Ramp { RAMP_Z } else { 0 };
+    start(cpu, Z_FORMATS, callback, context, param, offer)
 }
 
 /// The task's step: the next item to the callback, until the list ends
@@ -351,6 +347,11 @@ fn items(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         kind => {
             let description = hal::description(hal::Kind::from_code(t.var(CARD)));
             let list = match kind {
+                Z_FORMATS if t.var(PARAM) == RAMP_Z => description
+                    .z_formats
+                    .into_iter()
+                    .filter(|f| f.bits == 16)
+                    .collect(),
                 Z_FORMATS => description.z_formats,
                 TEXTURES_DESC => description
                     .textures
@@ -461,18 +462,16 @@ const D3DFDS_GUID: u32 = 0x2;
 const D3DFDS_HARDWARE: u32 = 0x4;
 
 /// FindDevice(this, search, result): the first device that matches the
-/// search, the HAL before the RGB device and the Ramp device, which
-/// EnumDevices doesn't list (`listed`), last, with its descriptions of
-/// the size the result has room for. The search may ask for a GUID, for
-/// hardware or software, and for color models: D3DCOLOR_MONO (1) and
-/// D3DCOLOR_RGB (2) are bits, and a device matches a search that has
-/// its model's bit. Wine's d3d.c finds a device on Windows for the
-/// model 0xDEADBEEF, which has both bits; a program that asks for RGB
-/// gets the HAL or the RGB device, and one that asks for MONO alone or
-/// for the Ramp device's GUID the Ramp device. A search for any
-/// software device gets the RGB one, so a program doesn't come by the
-/// Ramp device's GUID without naming it and pass it to IDirect3D3,
-/// which hasn't got it (#2862).
+/// search, the HAL first and the Ramp device last, with its
+/// descriptions of the size the result has room for. The search may
+/// ask for a GUID, for hardware or software, and for color models:
+/// D3DCOLOR_MONO (1) and D3DCOLOR_RGB (2) are bits, and a device
+/// matches a search that has its model's bit. Wine's d3d.c finds a
+/// device on Windows for the model 0xDEADBEEF, which has both bits; a
+/// program that asks for RGB gets the HAL or the RGB device, and one
+/// that asks for MONO the Ramp device. DirectX 7 on Windows 95 gives
+/// IDirect3D's search for any software device the RGB device, not the
+/// Ramp device it lists first (the probe of #2862).
 pub fn find_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, search, result] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -496,7 +495,7 @@ pub fn find_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let model = cpu.bus.guest_read_32(search + 12);
     let guid = Guid::read(cpu, search + 16);
     let card = super::hal::card(cpu, dd);
-    let mut list = devices(card.map(|c| c.kind), d3d_version(vtable));
+    let mut list = listed(card.map(|c| c.kind), d3d_version(vtable));
     list.retain(|&l| l != Listed::TnlHal);
     list.sort_by_key(|&l| (l == Listed::Ramp, l.model() != 0));
     let found = list.into_iter().find(|&l| {
@@ -522,8 +521,8 @@ pub fn find_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// CreateDevice(this, guid, surface, out[, outer]) of IDirect3D2, 3 and
-/// 7. A device GUID the interface doesn't have with this card
-/// (`devices`), the HAL's with no card among them, makes it fail as a
+/// 7. A device GUID the interface doesn't list with this card
+/// (`listed`), the HAL's with no card among them, makes it fail as a
 /// device that can't be made.
 pub fn create_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, guid, target, out) = (args[0], args[1], args[2], args[3]);
