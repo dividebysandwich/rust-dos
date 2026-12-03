@@ -640,15 +640,15 @@ pub fn get_clip_plane(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// What the device keeps in its clip status (its first word) once a
 /// program has set it or read it: D3DCLIPSTATUS_STATUS and
 /// D3DCLIPSTATUS_EXTENTS2. Each draw after that takes its vertices'
-/// clip codes and 2D extents in, unless it passes
-/// D3DDP_DONOTUPDATEEXTENTS (`draw::account`), as DirectX's
-/// documentation has it, whatever flags the program's structure had.
-/// The Sims reads the extents of each Sim it draws, then resets them
-/// with the structure GetClipStatus filled, whose flags were 0 when
-/// the flags of the last SetClipStatus decided what a draw kept: the
-/// extents never grew and the game left pieces of its Sims on the
-/// screen (#2882). A device that no program asked keeps nothing, so
-/// its draws don't work the codes and extents out.
+/// clip codes and 2D extents in, unless it passes D3DDP_DONOTUPDATEEXTENTS
+/// (`draw::account`), as DirectX's documentation has it, whatever flags
+/// the program's structure had. The Sims reads the extents of each Sim
+/// it draws, then resets them with the structure GetClipStatus filled,
+/// whose flags were 0 when the flags of the last SetClipStatus decided
+/// what a draw kept: the extents never grew and the game left pieces of
+/// its Sims on the screen (#2882). A device that no program asked keeps
+/// nothing (`Device::keeps_clip_status`), so its draws don't work the
+/// codes and extents out.
 pub const KEPT: u32 = 3;
 
 /// SetClipStatus(this, status): the status and the extents, which the

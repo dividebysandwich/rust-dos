@@ -434,9 +434,7 @@ fn account_with(
     d.stats[1] = d.stats[1].wrapping_add(drawn.lines);
     d.stats[2] = d.stats[2].wrapping_add(drawn.points);
     d.stats[4] = d.stats[4].wrapping_add(count as u32);
-    // Only a device whose clip status a program set or read keeps it
-    // (`states::KEPT`).
-    if d.clip_status[0] == 0 {
+    if !d.keeps_clip_status() {
         return;
     }
     let want_extents = flags & D3DDP_DONOTUPDATEEXTENTS == 0;
