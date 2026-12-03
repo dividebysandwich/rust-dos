@@ -12,6 +12,8 @@
 //! its attributes changes nothing, and renaming one copies it. The
 //! directories on the way to the files show while the drive hasn't them,
 //! and are made on the drive when a file or directory is made in them.
+//! So does a directory shown with no files, C:\WINDOWS\FONTS, which
+//! every Windows has and setups copy their fonts into.
 
 use super::*;
 use std::collections::BTreeMap;
@@ -20,14 +22,15 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(super) struct SystemFiles {
     /// The files of each directory by their names in capitals, the
-    /// directories fully qualified in capitals ("C:\WINDOWS\SYSTEM"). No
-    /// directory is here with no files.
+    /// directories fully qualified in capitals ("C:\WINDOWS\SYSTEM"). A
+    /// directory with no files is here only when it is shown on its own
+    /// (`show_system_dir`).
     dirs: BTreeMap<String, BTreeMap<String, Bytes>>,
 }
 
 impl SystemFiles {
     /// Whether `path`, fully qualified in capitals with no backslash at
-    /// its end, is a directory with files or one on the way to one.
+    /// its end, is a directory shown, or one on the way to one.
     fn leads_to_files(&self, path: &str) -> bool {
         path.len() > 2
             && self
@@ -40,7 +43,7 @@ impl SystemFiles {
 /// What a DOS path names of the system files.
 enum Shown<'a> {
     File(&'a Bytes),
-    /// A directory with files, or one on its way to one.
+    /// A directory shown, or one on its way to one.
     Dir,
 }
 
@@ -91,6 +94,23 @@ impl DiskController {
             self.mark_dirty(sft);
         }
         // Searches kept from before listed the files as they were.
+        self.host_dirs.forget();
+    }
+
+    /// Show the directory `dir`, fully qualified, while `shown`, with no
+    /// files of its own: a folder every Windows has, which setups copy
+    /// into without making it, as Age of Empires II's copies its fonts to
+    /// C:\WINDOWS\FONTS (#2835). It is made on the drive when a file or
+    /// directory is made in it. Files `set_system_files` shows there stay
+    /// whatever `shown` says.
+    pub fn show_system_dir(&mut self, dir: &str, shown: bool) {
+        let dir = dir.trim_end_matches('\\').to_ascii_uppercase();
+        let dirs = &mut self.system_files.dirs;
+        if shown {
+            dirs.entry(dir).or_default();
+        } else if dirs.get(&dir).is_some_and(|files| files.is_empty()) {
+            dirs.remove(&dir);
+        }
         self.host_dirs.forget();
     }
 

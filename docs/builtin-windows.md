@@ -170,6 +170,10 @@ a DLL there before it loads it finds the ones the built-in Windows has.
 (`voodoo=true`, or `machine=svga_voodoo3` or `svga_banshee`), so a game
 that checks for Glide by its file sees none without one.
 
+`C:\WINDOWS\FONTS` is there too, empty until a setup copies its fonts
+into it, as Age of Empires II's does. The folder is made on the drive
+with the first file.
+
 A file of the same name that a game copies to C: takes the shown file's
 place, as a copy over Windows' own file does: setups that copy their own
 `COMMDLG.DLL` or `VER.DLL` there succeed. So does a file moved to that
