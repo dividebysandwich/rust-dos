@@ -359,7 +359,7 @@ fn join(dir: &str, name: &str) -> String {
 
 /// A number in an INF field: decimal, or hexadecimal after 0x; 0 for
 /// none.
-fn number(text: &str) -> u32 {
+pub fn number(text: &str) -> u32 {
     let text = text.trim();
     match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
         Some(hex) => u32::from_str_radix(hex, 16).unwrap_or(0),
