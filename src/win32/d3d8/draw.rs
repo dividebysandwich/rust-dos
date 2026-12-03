@@ -94,6 +94,11 @@ enum Shading {
 
 fn shading(d: &Device) -> Option<Shading> {
     let h = d.vertex_shader;
+    // Direct3D 9's vertex shader, which a declaration or an FVF code
+    // feeds.
+    if let Some((decl, function)) = d.nine.as_ref().and_then(|n| n.shader(h)) {
+        return Some(Shading::Decl(decl, function));
+    }
     if h == shader::DECLARATION9 {
         // Direct3D 9's vertex declaration, drawn by the fixed-function
         // pipeline.

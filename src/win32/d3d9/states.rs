@@ -10,9 +10,17 @@
 //! as changes of the kind `d3d8::states::EXTRA`.
 
 use super::super::ddraw::d3d::device::Change;
-use super::{D3D_OK, D3DERR_INVALIDCALL, V_DECLARATION9, d3d8, d8device, d8shader, d8states};
+use super::{
+    D3D_OK, D3DERR_INVALIDCALL, V_DECLARATION9, V_VERTEXSHADER9, d3d8, d8device, d8shader,
+    d8states,
+};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com;
+
+/// The W32 version whose states have a device's vertex shader of
+/// Direct3D 9's.
+pub const VS_SAVED: u16 = 139;
 
 /// What a device of Direct3D 9's has that Direct3D 8's hasn't.
 #[derive(Clone, Debug, Default)]
@@ -42,6 +50,10 @@ pub struct Nine {
     /// The device's swap chain as an object, once one was asked for
     /// (`device::swap_chain`).
     pub chain: u32,
+    /// The vertex shader (an object of Direct3D 9's, 0 for none), and
+    /// its function's tokens.
+    pub vs: Since<VS_SAVED, u32>,
+    pub vs_function: Since<VS_SAVED, Vec<u32>>,
 }
 
 crate::state_fields!(Nine {
@@ -58,7 +70,9 @@ crate::state_fields!(Nine {
     ps_bool,
     software,
     npatch,
-    chain
+    chain,
+    vs,
+    vs_function
 });
 
 /// Direct3D 9's streams, stages and samplers, as Direct3D 8's.
@@ -89,15 +103,20 @@ fn unused_sampler(sampler: u32) -> bool {
 }
 
 impl Nine {
-    /// Whether the device keeps the object `id`: its declaration.
+    /// Whether the device keeps the object `id`: its declaration or
+    /// its vertex shader.
     pub fn uses(&self, id: u32) -> bool {
-        self.decl == id
+        self.decl == id || *self.vs == id
     }
 
     /// The object `id` went.
     pub fn forget(&mut self, id: u32) {
         if self.decl == id {
             self.decl = 0;
+        }
+        if *self.vs == id {
+            self.vs = Since(0);
+            self.vs_function.0.clear();
         }
     }
 
@@ -112,6 +131,27 @@ impl Nine {
     pub fn declaration(&self) -> Option<d8shader::Decl> {
         super::decl::inputs(&self.elements)
     }
+
+    /// The registers the vertex shader's function reads and the
+    /// function, while the device has a vertex shader: the elements of
+    /// the declaration, or of the FVF code `fvf` the device draws with
+    /// if it has none, go to the registers the function declares.
+    pub fn shader(&self, fvf: u32) -> Option<(d8shader::Decl, Vec<u32>)> {
+        if *self.vs == 0 || self.vs_function.is_empty() {
+            return None;
+        }
+        let of_fvf;
+        let elements = if self.decl != 0 {
+            &self.elements
+        } else {
+            let code = !d8shader::is_handle(fvf) && fvf != d8shader::DECLARATION9;
+            of_fvf = code.then(|| super::decl::from_fvf(fvf)).flatten()?;
+            &of_fvf
+        };
+        let declared = d8shader::declared_inputs(&self.vs_function);
+        let decl = super::decl::shader_inputs(elements, &declared);
+        Some((decl, self.vs_function.0.clone()))
+    }
 }
 
 // Which EXTRA change: its `a`.
@@ -124,15 +164,16 @@ const X_VS_INT: u32 = 6;
 const X_VS_BOOL: u32 = 7;
 const X_PS_INT: u32 = 8;
 const X_PS_BOOL: u32 = 9;
+pub const X_VS: u32 = 10;
 
 fn extra(a: u32, b: u32, data: Vec<u32>) -> Change {
     d8states::change(d8states::EXTRA, a, b, data)
 }
 
 /// Whether the change `c` (of the kind EXTRA) has an object at its
-/// first word: the declaration.
+/// first word: the declaration or the vertex shader.
 pub fn holds_object(c: &Change) -> bool {
-    c.a == X_DECL
+    c.a == X_DECL || c.a == X_VS
 }
 
 /// The device `id`'s state of Direct3D 9's.
@@ -147,6 +188,10 @@ pub fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
     let b = c.b as usize;
     if c.a == X_DECL {
         set_decl_now(cpu, id, value);
+        return;
+    }
+    if c.a == X_VS {
+        set_vs_now(cpu, id, value);
         return;
     }
     let Some(n) = nine(cpu, id) else {
@@ -210,6 +255,7 @@ pub fn current(d: &d3d8::Device, c: &Change) -> Change {
         X_CONSTANT => one(&n.constant),
         X_SCISSOR => n.scissor.to_vec(),
         X_DECL => vec![n.decl],
+        X_VS => vec![*n.vs],
         X_FREQ => one(&n.freq),
         X_VS_INT => n.vs_int.get(b).map_or_else(Vec::new, |v| v.to_vec()),
         X_PS_INT => n.ps_int.get(b).map_or_else(Vec::new, |v| v.to_vec()),
@@ -247,6 +293,7 @@ pub fn block_extras(list: &mut Vec<Change>, pixel: bool, vertex: bool) {
     if vertex {
         list.extend((178..=184).map(render));
         list.push(extra(X_DECL, 0, Vec::new()));
+        list.push(extra(X_VS, 0, Vec::new()));
         for s in 0..STREAMS as u32 {
             list.push(extra(X_FREQ, s, Vec::new()));
         }
@@ -317,6 +364,7 @@ pub fn defaults(cpu: &mut Cpu, id: u32) {
     };
     let chain = n.chain;
     let old = std::mem::take(&mut n.decl);
+    let old_vs = std::mem::take(&mut n.vs.0);
     *n = Nine {
         chain,
         offsets: vec![0; STREAMS],
@@ -336,7 +384,27 @@ pub fn defaults(cpu: &mut Cpu, id: u32) {
         }
         i.scissor = None;
     }
-    if old != 0 {
+    for o in [old, old_vs] {
+        if o != 0 {
+            d3d8::let_go(cpu, o);
+        }
+    }
+}
+
+/// Set the device's vertex shader to the object `vs` (0 for none): the
+/// one before goes if nothing has it.
+pub fn set_vs_now(cpu: &mut Cpu, id: u32, vs: u32) {
+    let function = d3d8::state(cpu)
+        .object(vs)
+        .filter(|o| o.vtable as usize == V_VERTEXSHADER9)
+        .map(|o| o.extra.0.clone());
+    let vs = if function.is_some() { vs } else { 0 };
+    let Some(n) = nine(cpu, id) else {
+        return;
+    };
+    let old = std::mem::replace(&mut n.vs.0, vs);
+    n.vs_function = Since(function.unwrap_or_default());
+    if old != 0 && old != vs {
         d3d8::let_go(cpu, old);
     }
 }

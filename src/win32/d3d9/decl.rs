@@ -111,6 +111,34 @@ pub fn inputs(words: &[u32]) -> Option<d8shader::Decl> {
     Some(decl)
 }
 
+/// The elements as the input registers of a vertex shader whose DCL
+/// instructions are `declared` (`d8shader::declared_inputs`): each
+/// element goes to the register declared with its usage and index.
+/// Those no register is declared for aren't read; a register that no
+/// element loads keeps 0, 0, 0, 1.
+pub fn shader_inputs(words: &[u32], declared: &[(u32, u32, u32)]) -> d8shader::Decl {
+    let mut decl = d8shader::Decl::default();
+    for e in elements(words) {
+        let reg = declared
+            .iter()
+            .find(|&&(usage, index, _)| usage == e.usage && index == e.index)
+            .map(|&(_, _, reg)| reg);
+        let Some(reg) = reg.filter(|&r| r < d8shader::FUNCTION_INPUTS) else {
+            continue;
+        };
+        if e.method != 0 {
+            continue;
+        }
+        decl.inputs.push(d8shader::Input {
+            stream: e.stream,
+            offset: e.offset,
+            kind: e.kind,
+            reg,
+        });
+    }
+    decl
+}
+
 /// The FVF code that lays out a vertex as the elements do, if one does:
 /// all of them in stream 0, one after the other in an FVF vertex's
 /// order, from offset 0.

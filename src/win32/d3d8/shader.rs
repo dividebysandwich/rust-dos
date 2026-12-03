@@ -206,7 +206,7 @@ pub const REG_NORMAL2: u32 = 16;
 pub const REGISTERS: usize = 17;
 
 /// The input registers a function reads.
-const FUNCTION_INPUTS: u32 = 16;
+pub const FUNCTION_INPUTS: u32 = 16;
 
 /// Whether a declaration can be drawn by the fixed-function pipeline:
 /// normals of three floats, colors of D3DCOLOR.
@@ -300,6 +300,9 @@ const VS_1_0: u32 = 0xFFFE_0100;
 const VS_1_1: u32 = 0xFFFE_0101;
 const END: u32 = 0x0000_FFFF;
 const COMMENT: u32 = 0xFFFE;
+/// D3DSIO_DCL, which Direct3D 9's vs_1_x functions start with: which
+/// usage of the vertex declaration's an input register loads.
+const DCL: u32 = 31;
 
 /// The operands each opcode has, the destination's with them.
 fn operands(op: u32) -> Option<usize> {
@@ -308,14 +311,17 @@ fn operands(op: u32) -> Option<usize> {
         1 | 6 | 7 | 14 | 15 | 16 | 19 | 78 | 79 => 2,
         2 | 3 | 5 | 8..=13 | 17 | 20..=24 => 3,
         4 | 18 => 4,
+        // DCL: the usage, then the register.
+        31 => 2,
         81 => 5,
         _ => return None,
     })
 }
 
 /// The tokens of a function at `at`, up to and with its end: None if it
-/// isn't a vs.1.0 or 1.1 one.
-fn read_function(cpu: &mut Cpu, at: u32) -> Option<Vec<u32>> {
+/// isn't a vs.1.0 or 1.1 one. Direct3D 9's (`nine`) have DCL
+/// instructions too, which Direct3D 8's haven't.
+pub fn read_function(cpu: &mut Cpu, at: u32, nine: bool) -> Option<Vec<u32>> {
     if !cpu.bus.guest_probe(at, 4, false) {
         return None;
     }
@@ -337,6 +343,8 @@ fn read_function(cpu: &mut Cpu, at: u32) -> Option<Vec<u32>> {
         }
         let extra = if t & 0xFFFF == COMMENT {
             (t >> 16) & 0x7FFF
+        } else if t & 0xFFFF == DCL && !nine {
+            return None;
         } else {
             operands(t & 0xFFFF)? as u32
         };
@@ -348,6 +356,39 @@ fn read_function(cpu: &mut Cpu, at: u32) -> Option<Vec<u32>> {
             p = p.checked_add(4)?;
         }
     }
+}
+
+/// The input registers a Direct3D 9 function's DCL instructions
+/// declare: for each, the usage (D3DDECLUSAGE), its index and the
+/// register.
+pub fn declared_inputs(f: &[u32]) -> Vec<(u32, u32, u32)> {
+    let mut out = Vec::new();
+    let mut i = 1;
+    while i < f.len() {
+        let t = f[i];
+        i += 1;
+        if t == END {
+            break;
+        }
+        let op = t & 0xFFFF;
+        if op == COMMENT {
+            i += ((t >> 16) & 0x7FFF) as usize;
+            continue;
+        }
+        let Some(n) = operands(op) else {
+            break;
+        };
+        if op == DCL && i + 1 < f.len() {
+            let (usage, reg) = (f[i], f[i + 1]);
+            // An input register: D3DSPR_INPUT, 1.
+            let kind = (reg >> 28) & 7 | (reg >> 8) & 0x18;
+            if kind == 1 {
+                out.push((usage & 0x1F, (usage >> 16) & 0xF, reg & 0x7FF));
+            }
+        }
+        i += n;
+    }
+    out
 }
 
 /// What a function wrote for a vertex.
@@ -629,7 +670,7 @@ pub fn create_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DERR_INVALIDCALL);
     };
     let function = if function_at != 0 {
-        let Some(f) = read_function(cpu, function_at) else {
+        let Some(f) = read_function(cpu, function_at, false) else {
             return Some(D3DERR_INVALIDCALL);
         };
         if parsed.inputs.iter().any(|i| i.reg >= FUNCTION_INPUTS) {

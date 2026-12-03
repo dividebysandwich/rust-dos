@@ -3,8 +3,8 @@
 //! automatic mipmaps, queries, state blocks and shaders.
 
 use super::{
-    D3D_OK, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, V_QUERY9, V_STATEBLOCK9, V_SWAPCHAIN9, d3d8,
-    d8copy, d8device, d8resource, d8states,
+    D3D_OK, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, V_QUERY9, V_STATEBLOCK9, V_SWAPCHAIN9,
+    V_VERTEXSHADER9, d3d8, d8copy, d8device, d8resource, d8shader, d8states,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -346,10 +346,38 @@ pub fn state_block_apply(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-// Shaders, which the device has none of: its caps give version 0.
+// Shaders: vs_1_0 and vs_1_1 vertex shaders, which Direct3D 8's
+// machine runs (`d3d8::shader`), and no pixel shaders: the caps say so.
 
-/// CreateVertexShader(this, function, out).
+/// CreateVertexShader(this, function, out): a vs_1_0 or vs_1_1
+/// function, with its DCL instructions.
 pub fn create_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, at, out] = args[..] else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let (id, _) = hr!(d8device::this_device(cpu, this));
+    if !com::write_out(cpu, out, 0) || at == 0 {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let Some(function) = d8shader::read_function(cpu, at, true) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let o = d3d8::Object {
+        device: id,
+        extra: Since(function),
+        ..d3d8::Object::default()
+    };
+    let shader = d3d8::add(cpu, o, V_VERTEXSHADER9, 1);
+    if shader == 0 {
+        return Some(com::E_OUTOFMEMORY);
+    }
+    let iface = d3d8::iface(cpu, shader);
+    com::write_out(cpu, out, iface);
+    Some(D3D_OK)
+}
+
+/// CreatePixelShader(this, function, out): there are none.
+pub fn create_pixel_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, _, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -358,13 +386,42 @@ pub fn create_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3DERR_INVALIDCALL)
 }
 
-/// CreatePixelShader(this, function, out).
-pub fn create_pixel_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    create_vertex_shader(cpu, args)
+/// SetVertexShader(this, shader): NULL for none, the fixed-function
+/// pipeline.
+pub fn set_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, shader] = args[..] else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let (id, _) = hr!(d8device::this_device(cpu, this));
+    let object = match shader {
+        0 => 0,
+        _ => match d3d8::of(cpu, shader) {
+            Some((V_VERTEXSHADER9, o)) => o,
+            _ => return Some(D3DERR_INVALIDCALL),
+        },
+    };
+    let c = d8states::change(d8states::EXTRA, super::states::X_VS, 0, vec![object]);
+    d8states::set(cpu, id, c);
+    Some(D3D_OK)
 }
 
-/// SetVertexShader(this, shader) and SetPixelShader: only none, the
-/// fixed-function pipeline.
+/// GetVertexShader(this, out): the shader, with a reference, or NULL.
+pub fn get_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, out] = args[..] else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let (_, d) = hr!(d8device::this_device(cpu, this));
+    if !com::write_out(cpu, out, 0) {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let vs = d.nine.as_ref().map_or(0, |n| *n.vs);
+    if vs != 0 {
+        d3d8::give(cpu, vs, out);
+    }
+    Some(D3D_OK)
+}
+
+/// SetPixelShader(this, shader): only none.
 pub fn set_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, shader] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
@@ -377,7 +434,7 @@ pub fn set_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// GetVertexShader(this, out) and GetPixelShader: none.
+/// GetPixelShader(this, out): none.
 pub fn get_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
@@ -389,7 +446,32 @@ pub fn get_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// GetFunction(this, data, size) of a shader, which there are none of.
-pub fn shader_get_function(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(D3DERR_INVALIDCALL)
+/// GetFunction(this, data, size) of a vertex shader: the function's
+/// size in bytes at `size`, and its tokens at `data` if it isn't NULL
+/// and the size there has room for them.
+pub fn shader_get_function(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, at, size_at] = args[..] else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let tokens = match d3d8::of(cpu, this) {
+        Some((V_VERTEXSHADER9, id)) => d3d8::state(cpu).object(id).map(|o| o.extra.0.clone()),
+        _ => None,
+    };
+    let Some(tokens) = tokens else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    if size_at == 0 || !cpu.bus.guest_probe(size_at, 4, true) {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let size = tokens.len() as u32 * 4;
+    if at != 0 {
+        if cpu.bus.guest_read_32(size_at) < size || !cpu.bus.guest_probe(at, size as usize, true) {
+            return Some(D3DERR_INVALIDCALL);
+        }
+        for (i, t) in tokens.iter().enumerate() {
+            cpu.bus.guest_write_32(at + 4 * i as u32, *t);
+        }
+    }
+    cpu.bus.guest_write_32(size_at, size);
+    Some(D3D_OK)
 }

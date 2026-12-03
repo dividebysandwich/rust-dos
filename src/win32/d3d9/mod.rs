@@ -16,9 +16,11 @@
 //! The device is the one Direct3D 8 has (`d3d8::caps`), with a few
 //! things more: the scissor test, vertex declarations of Direct3D 9's
 //! types, offsets into vertex buffers, StretchRect and ColorFill, and
-//! event queries. Its caps say so. There are no vertex shaders (the
-//! caps give version 0, and CreateVertexShader fails), no pixel shaders,
-//! no multiple render targets and no instancing, which needs vs_3_0.
+//! event queries, and vs_1_0 and vs_1_1 vertex shaders, which Direct3D
+//! 8's machine runs on the processor (`d3d8::shader`), their inputs
+//! taken from the declaration by the usages their DCL instructions give.
+//! Its caps say so. There are no pixel shaders, no multiple render
+//! targets and no instancing, which needs vs_3_0.
 //!
 //! Parts of this follow Wine 1.2.3's d3d9 (device.c, directx.c,
 //! vertexdeclaration.c and others), which is under the GNU Lesser
@@ -383,8 +385,8 @@ static APIS: &[Api] = &[
         3,
         objects::create_vertex_shader,
     ),
-    method("Device9_SetVertexShader", 2, objects::set_shader),
-    method("Device9_GetVertexShader", 2, objects::get_shader),
+    method("Device9_SetVertexShader", 2, objects::set_vertex_shader),
+    method("Device9_GetVertexShader", 2, objects::get_vertex_shader),
     method(
         "Device9_SetVertexShaderConstantF",
         4,

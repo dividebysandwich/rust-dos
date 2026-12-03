@@ -1,12 +1,13 @@
 //! The built-in Windows' Direct3D 9 (D3D9.DLL): a Win32 program on a
 //! ToadForce asks IDirect3D9 about the adapter, makes a device with
 //! mixed vertex processing, clears through a scissor rectangle, and
-//! draws a quad with an FVF code and one with a vertex declaration that
-//! no FVF code says, in hardware. It reads the back buffer, asks an
-//! event query, records the scissor rectangle in a state block, and
-//! sets 512 vertex shader constants, which a mixed device takes in
-//! hardware too, and 256 integer ones. The program is made as in
-//! win32_d3d_tests.rs, whose helpers it uses.
+//! draws a quad with an FVF code, one with a vertex declaration that no
+//! FVF code says, in hardware, and the same quad again through a vs_1_1
+//! vertex shader that moves it and colours it. It reads the back
+//! buffer, asks an event query, records the scissor rectangle in a
+//! state block, and sets 512 vertex shader constants, which a mixed
+//! device takes in hardware too, and 256 integer ones. The program is
+//! made as in win32_d3d_tests.rs, whose helpers it uses.
 
 use super::win32_d3d_tests::{
     Arg, Calls, DONE, RESULTS, finish, machine_toadforce, peek, program, put_f32s, put32, results,
@@ -30,6 +31,8 @@ const SCISSOR_OUT: u32 = 0x30;
 const BLOCK_OUT: u32 = 0x40;
 const PIXELS: u32 = 0x50;
 const CONSTANT_OUT: u32 = 0x70;
+const VS: u32 = 0x80;
+const VS_OUT: u32 = 0x84;
 const CLASS: u32 = 0x100;
 const PRESENT: u32 = 0x120;
 const SCISSOR: u32 = 0x160;
@@ -39,6 +42,9 @@ const QUAD_FVF: u32 = 0x200;
 const QUAD_DECL: u32 = 0x300;
 const IDENTIFIER: u32 = 0x400;
 const CAPS: u32 = 0x900;
+/// The vertex shader's function, and its constants c0 and c1.
+const SHADER: u32 = 0x1000;
+const SHADER_CONSTANTS: u32 = 0x1100;
 /// 512 vertex shader constants, register 95 of them 1, 2, 3, 4: the
 /// last that the device keeps.
 const CONSTANTS: u32 = 0x2000;
@@ -69,6 +75,9 @@ const DEV_CREATE_VERTEX_DECLARATION: u32 = 86;
 const DEV_SET_VERTEX_DECLARATION: u32 = 87;
 const DEV_SET_FVF: u32 = 89;
 const DEV_GET_FVF: u32 = 90;
+const DEV_CREATE_VERTEX_SHADER: u32 = 91;
+const DEV_SET_VERTEX_SHADER: u32 = 92;
+const DEV_GET_VERTEX_SHADER: u32 = 93;
 const DEV_SET_VERTEX_SHADER_CONSTANT_F: u32 = 94;
 const DEV_GET_VERTEX_SHADER_CONSTANT_F: u32 = 95;
 const DEV_SET_VERTEX_SHADER_CONSTANT_I: u32 = 96;
@@ -174,6 +183,31 @@ fn device_program() -> (Vec<u8>, u32) {
     element(&mut d, ELEMENTS + 8, (0, 4, 2, 0, 0, 0));
     element(&mut d, ELEMENTS + 16, (0xFF, 0, 17, 0, 0, 0));
     put_f32s(&mut d, CONSTANTS + 16 * 95, &[1.0, 2.0, 3.0, 4.0]);
+    // vs_1_1: dcl_color v0, dcl_position v1, add oPos, v1, c0, and
+    // mov oD0, c1. The inputs are in the other order from the
+    // fixed-function registers', so the DCLs decide where they go. c0
+    // moves the quad to the bottom left quarter, c1 makes it magenta.
+    let function = [
+        0xFFFE_0101,
+        0x1F,
+        0x8000_000A,
+        0x900F_0000,
+        0x1F,
+        0x8000_0000,
+        0x900F_0001,
+        0x02,
+        0xC00F_0000,
+        0x90E4_0001,
+        0xA0E4_0000,
+        0x01,
+        0xD00F_0000,
+        0xA0E4_0001,
+        0xFFFF,
+    ];
+    for (i, w) in function.into_iter().enumerate() {
+        put32(&mut d, SHADER + 4 * i as u32, w);
+    }
+    put_f32s(&mut d, SHADER_CONSTANTS, &[-1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0]);
     program(&[USER32, D3D9], &d, |a, l| {
         let mut c = Calls { next: 0 };
         c.api(
@@ -270,6 +304,14 @@ fn device_program() -> (Vec<u8>, u32) {
         c.com(a, l, DEVICE, DEV_CREATE_VERTEX_DECLARATION, &create)?;
         c.com(a, l, DEVICE, DEV_SET_VERTEX_DECLARATION, &[Arg::Val(DECL)])?;
         draw(a, &mut c, QUAD_DECL, 16)?;
+        let create = [Arg::At(SHADER), Arg::At(VS)];
+        c.com(a, l, DEVICE, DEV_CREATE_VERTEX_SHADER, &create)?;
+        let constants = [Arg::I(0), Arg::At(SHADER_CONSTANTS), Arg::I(2)];
+        c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER_CONSTANT_F, &constants)?;
+        c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER, &[Arg::Val(VS)])?;
+        c.com(a, l, DEVICE, DEV_GET_VERTEX_SHADER, &[Arg::At(VS_OUT)])?;
+        draw(a, &mut c, QUAD_DECL, 16)?;
+        c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER, &[Arg::I(0)])?;
         c.com(a, l, DEVICE, DEV_END_SCENE, &[])?;
         let back = [Arg::I(0), Arg::I(0), Arg::I(0), Arg::At(BACK)];
         c.com(a, l, DEVICE, DEV_GET_BACK_BUFFER, &back)?;
@@ -338,15 +380,15 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     // query is refused, and so are vertex shader constants past 8192
     // and pixel shader integer constants past 16. Every other call
     // succeeds.
-    assert_eq!(r.len(), 43, "results: {r:X?}");
+    assert_eq!(r.len(), 49, "results: {r:X?}");
     assert!(r[0] != 0 && r[1] != 0, "results: {r:X?}");
     assert!(r[3] > 0, "no R5G6B5 modes: {r:X?}");
     assert_eq!(r[4..6], [D3DOK_NOAUTOGEN, 0], "results: {r:X?}");
-    let refused = 29;
+    let refused = 35;
     assert_eq!(r[refused], D3DERR_NOTAVAILABLE, "results: {r:X?}");
-    let past = 39;
+    let past = 45;
     assert_eq!(r[past], D3DERR_INVALIDCALL, "results: {r:X?}");
-    let pixel_ints = 42;
+    let pixel_ints = 48;
     assert_eq!(r[pixel_ints], D3DERR_INVALIDCALL, "results: {r:X?}");
     for (i, &hr) in r.iter().enumerate() {
         if ![0, 1, 3, 4, refused, past, pixel_ints].contains(&i) {
@@ -363,11 +405,12 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     assert_eq!(at(1096), 1);
 
     let caps = |word: u32| peek(&cpu, data + CAPS + 4 * word);
-    // D3DPRASTERCAPS_SCISSORTEST, no shaders, DevCaps2's stream offsets,
+    // D3DPRASTERCAPS_SCISSORTEST, vs_1_1 and no pixel shaders, DevCaps2's
+    // stream offsets,
     // one adapter in its group, the declaration types and one render
     // target at a time.
     assert_eq!(caps(9) & 0x100_0000, 0x100_0000);
-    assert_eq!((caps(49), caps(51)), (0, 0));
+    assert_eq!((caps(49), caps(50), caps(51)), (0xFFFE_0101, 96, 0));
     assert_eq!(caps(53) & 1, 1);
     assert_eq!((caps(58), caps(59), caps(60)), (1, 0x3FF, 1));
 
@@ -375,19 +418,21 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     assert_eq!(rect(SCISSOR_OUT), [0, 0, 32, 32]);
     assert_eq!(rect(BLOCK_OUT), [8, 4, 300, 200]);
     assert_eq!(peek(&cpu, data + FVF_OUT), FVF_SCREEN);
+    let vs = peek(&cpu, data + VS);
+    assert!(vs != 0 && peek(&cpu, data + VS_OUT) == vs);
     assert_eq!(peek(&cpu, data + EVENT), 1);
     let constant = [0, 4, 8, 12].map(|o| f32::from_bits(peek(&cpu, data + CONSTANT_OUT + o)));
     assert_eq!(constant, [1.0, 2.0, 3.0, 4.0]);
 
     let pixel = |i: u32| peek(&cpu, data + PIXELS + 4 * i);
     // Red in the scissor rectangle and blue outside it, the white quad
-    // of the FVF code, the green one of the declaration, and blue where
-    // nothing drew.
+    // of the FVF code, the green one of the declaration, and the
+    // magenta one of the vertex shader.
     assert_eq!(
         [pixel(0), pixel(1), pixel(2), pixel(3), pixel(4)],
-        [0xF800, 0x001F, 0xFFFF, 0x07E0, 0x001F]
+        [0xF800, 0x001F, 0xFFFF, 0x07E0, 0xF81F]
     );
     let counts = cpu.bus.toadforce.as_ref().expect("a ToadForce").counts();
     assert_eq!(counts.rejected, 0);
-    assert_eq!(counts.draws, 2);
+    assert_eq!(counts.draws, 3);
 }
