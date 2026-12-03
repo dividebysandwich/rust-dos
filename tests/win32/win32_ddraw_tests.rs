@@ -3170,19 +3170,20 @@ fn run_displayed_until_done(cpu: &mut Cpu, layout_data: u32) {
 }
 
 /// The frames `cycles=auto` counted: those the built-in Windows showed,
-/// and the program's own bursts and copies.
-fn activity(cpu: &Cpu) -> [u64; 3] {
+/// and the program's own bursts and copies. Then the pictures it showed
+/// again unchanged, which are no frames.
+fn activity(cpu: &Cpu) -> [u64; 4] {
     let a = &cpu.bus.activity;
-    [a.presents, a.bursts, a.copies]
+    [a.presents, a.bursts, a.copies, a.repeats]
 }
 
 const SHOWN_FRAMES: u32 = 5;
 
 /// Full screen in a 320x200 8-bit mode, as Magic & Mayhem draws: each
-/// frame made in system memory, copied to a surface in video memory out
-/// of sight and then blitted to the primary surface, `SHOWN_FRAMES`
-/// times. Then a pixel filled on the primary surface ends the last
-/// frame's burst of writes.
+/// frame made in system memory (filled with a colour of its own),
+/// copied to a surface in video memory out of sight and then blitted to
+/// the primary surface, `SHOWN_FRAMES` times. Then a pixel filled on the
+/// primary surface ends the last frame's burst of writes.
 fn blitting_program() -> (Vec<u8>, u32) {
     let mut d = data();
     desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
@@ -3207,7 +3208,16 @@ fn blitting_program() -> (Vec<u8>, u32) {
             let args = [Arg::At(desc), Arg::At(at), Arg::I(0)];
             c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
         }
-        for _ in 0..SHOWN_FRAMES {
+        for frame in 0..SHOWN_FRAMES {
+            a.mov(dword_ptr(l.at(FX + 0x50)), frame as i32 + 1)?;
+            let fill = [
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(DDBLT_COLORFILL | DDBLT_WAIT),
+                Arg::At(FX),
+            ];
+            c.com(a, l, SOURCE, S_BLT, &fill)?;
             for to in [OFFSCREEN, FRONT] {
                 let args = [
                     Arg::I(0),
@@ -3238,7 +3248,7 @@ fn a_frame_blitted_to_the_primary_surface_counts_and_one_out_of_sight_doesnt() {
     let mut cpu = machine("blitted_frames", program);
     let before = activity(&cpu);
     run_displayed_until_done(&mut cpu, data);
-    let calls = 8 + 2 * SHOWN_FRAMES as usize;
+    let calls = 8 + 3 * SHOWN_FRAMES as usize;
     assert_eq!(
         results(&mut cpu, data, calls as u32)[1..],
         vec![0; calls - 1]
@@ -3249,19 +3259,22 @@ fn a_frame_blitted_to_the_primary_surface_counts_and_one_out_of_sight_doesnt() {
     // nothing to video memory.
     let after = activity(&cpu);
     let counted: Vec<u64> = after.iter().zip(before).map(|(a, b)| a - b).collect();
-    assert_eq!(counted, [SHOWN_FRAMES as u64, 0, 0]);
+    assert_eq!(counted, [SHOWN_FRAMES as u64, 0, 0, 0]);
 }
 
 const GDI_FRAMES: u32 = 3;
 
+const WHITENESS: u32 = 0x00FF_0062;
+const BLACKNESS: u32 = 0x0000_0042;
+
 /// GDI's drawing on the screen's DC, after some work: `GDI_FRAMES`
-/// rectangles as big as the desktop, then as many of 8x8 pixels, and a
-/// last one of those to end the bursts.
-fn gdi_program() -> (Vec<u8>, u32) {
+/// rectangles as big as the desktop, in the raster operations given,
+/// then as many of 8x8 pixels, and a last one of those to end the
+/// bursts.
+fn gdi_program(rops: [u32; GDI_FRAMES as usize]) -> (Vec<u8>, u32) {
     let imports: &[(&str, &[&str])] = &[("USER32.DLL", &["GetDC"]), ("GDI32.DLL", &["PatBlt"])];
     const GET_DC: usize = 0;
     const PAT_BLT: usize = 1;
-    const WHITENESS: u32 = 0x00FF_0062;
     program(imports, &data(), |a, l| {
         let mut c = Calls { next: 0 };
         c.api(a, l, GET_DC, &[Arg::I(0)])?;
@@ -3271,14 +3284,14 @@ fn gdi_program() -> (Vec<u8>, u32) {
         work_for(a, 200_000)?;
         let (w, h) = (640, 480);
         for size in [(w, h), (8, 8)] {
-            for _ in 0..GDI_FRAMES {
+            for rop in rops {
                 let args = [
                     Arg::Val(HWND),
                     Arg::I(0),
                     Arg::I(0),
                     Arg::I(size.0),
                     Arg::I(size.1),
-                    Arg::I(WHITENESS),
+                    Arg::I(rop),
                 ];
                 c.api(a, l, PAT_BLT, &args)?;
                 work(a)?;
@@ -3299,16 +3312,29 @@ fn gdi_program() -> (Vec<u8>, u32) {
 
 #[test]
 fn gdis_drawing_of_the_whole_screen_counts_as_frames_and_small_drawing_doesnt() {
-    let (program, data) = gdi_program();
-    let mut cpu = machine("gdi_frames", program);
+    let counted = gdi_frames("gdi_frames", [WHITENESS, BLACKNESS, WHITENESS]);
+    assert_eq!(counted, [GDI_FRAMES as u64, 0, 0, 0]);
+}
+
+#[test]
+fn the_screen_drawn_again_unchanged_is_a_repeat_and_no_frame() {
+    // The first rectangle turns the desktop white; the next two change
+    // nothing on the screen (#2796).
+    let counted = gdi_frames("gdi_repeats", [WHITENESS; 3]);
+    assert_eq!(counted, [1, 0, 0, GDI_FRAMES as u64 - 1]);
+}
+
+/// Runs `gdi_program` with `rops` and answers what `activity` counted.
+fn gdi_frames(name: &str, rops: [u32; GDI_FRAMES as usize]) -> Vec<u64> {
+    let (program, data) = gdi_program(rops);
+    let mut cpu = machine(name, program);
     let before = activity(&cpu);
     run_displayed_until_done(&mut cpu, data);
     let calls = 2 + 2 * GDI_FRAMES as usize;
     let results = results(&mut cpu, data, calls as u32);
     assert!(results[1..].iter().all(|&r| r == 1), "{results:X?}");
     let after = activity(&cpu);
-    let counted: Vec<u64> = after.iter().zip(before).map(|(a, b)| a - b).collect();
-    assert_eq!(counted, [GDI_FRAMES as u64, 0, 0]);
+    after.iter().zip(before).map(|(a, b)| a - b).collect()
 }
 
 const DD_ENUM_SURFACES: u32 = 9;

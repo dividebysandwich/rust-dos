@@ -161,7 +161,7 @@ pub(crate) fn open_file(
         let sft = cpu
             .bus
             .disk
-            .open_file(&name, mode, psp)
+            .win32_open_call(|disk| disk.open_file(&name, mode, psp))
             .map_err(|e| e as u32)?;
         if let Some(n) = port
             && !super::comm::open(cpu, sft, n)
@@ -181,23 +181,29 @@ pub(crate) fn open_file(
     if exists && sharing_violation(cpu, &name, access, share) {
         return Err(ERROR_SHARING_VIOLATION);
     }
-    let disk = &mut cpu.bus.disk;
-    let result = match disposition {
+    let create = match disposition {
         CREATE_NEW if exists => return Err(ERROR_FILE_EXISTS),
-        // A new file's name keeps the case it is given, as on Windows 9x.
-        CREATE_NEW | CREATE_ALWAYS => disk.long_name_call(|disk| disk.create_file(&name, psp)),
-        OPEN_ALWAYS if !exists => disk.long_name_call(|disk| disk.create_file(&name, psp)),
-        OPEN_EXISTING | OPEN_ALWAYS => disk.open_file(&name, mode, psp),
-        TRUNCATE_EXISTING => {
-            let sft = disk.open_file(&name, mode, psp).map_err(|e| e as u32)?;
-            if let Err(e) = disk.set_file_size(sft, 0) {
-                disk.close_file(sft);
-                return Err(e as u32);
-            }
-            Ok(sft)
-        }
+        CREATE_NEW | CREATE_ALWAYS => true,
+        OPEN_ALWAYS => !exists,
+        OPEN_EXISTING | TRUNCATE_EXISTING => false,
         _ => return Err(ERROR_INVALID_PARAMETER),
     };
+    // Its files can take entries past DOS's FILES=, as on Windows 9x.
+    let result = cpu.bus.disk.win32_open_call(|disk| {
+        if create {
+            // A new file's name keeps the case it is given, as on
+            // Windows 9x.
+            return disk.long_name_call(|disk| disk.create_file(&name, psp));
+        }
+        let sft = disk.open_file(&name, mode, psp)?;
+        if disposition == TRUNCATE_EXISTING
+            && let Err(e) = disk.set_file_size(sft, 0)
+        {
+            disk.close_file(sft);
+            return Err(e);
+        }
+        Ok(sft)
+    });
     result.map(|sft| (sft, exists)).map_err(|e| e as u32)
 }
 
@@ -649,6 +655,32 @@ pub(super) fn get_file_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(_) => FILE_TYPE_CHAR,
         None => FILE_TYPE_DISK,
     })
+}
+
+/// PeekNamedPipe(handle, buffer, size, read, available, left): what a
+/// pipe holds, without taking it. There are no pipes here, so it fails
+/// and writes nothing, with the errors Windows 98 SE gives for handles
+/// that aren't pipes (fixtures/probe-kernel32-win98): ERROR_INVALID_HANDLE
+/// for a file, the console, the pseudo-handles of GetCurrentThread and
+/// GetCurrentProcess and a handle that isn't open; ERROR_ACCESS_DENIED for
+/// the other kernel objects, as for an event, a mutex, a semaphore and a
+/// file mapping. Windows 98 SE gives it too for an anonymous pipe's write
+/// end. The probe didn't try a thread's or a process's own handle, a
+/// search's, a change notification's, a snapshot's or a VxD's: a VxD's
+/// gets ERROR_INVALID_HANDLE, as CreateFileA opens it as it does a file,
+/// and the others ERROR_ACCESS_DENIED.
+pub(super) fn peek_named_pipe(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[0];
+    let pseudo = handle == object::CURRENT_PROCESS || handle == object::CURRENT_THREAD;
+    let error = match object::kind_of(cpu, handle) {
+        _ if pseudo => ERROR_INVALID_HANDLE,
+        None | Some(Kind::Dos { .. } | Kind::File { .. } | Kind::Vxd { .. }) => {
+            ERROR_INVALID_HANDLE
+        }
+        Some(_) => ERROR_ACCESS_DENIED,
+    };
+    set_error(cpu, error);
+    Some(FALSE)
 }
 
 /// Nothing is kept from the disk: there is nothing to write.

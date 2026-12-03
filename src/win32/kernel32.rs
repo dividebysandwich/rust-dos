@@ -25,7 +25,7 @@ pub(in crate::win32) use profile::{
 };
 pub(crate) use profile::{profile_value, update_profile};
 mod sort;
-mod sync;
+pub(super) mod sync;
 mod text;
 mod threads;
 pub(crate) mod time;
@@ -891,6 +891,14 @@ static APIS: &[Api] = &[
     // FALSE. Windows 95 has no GetFileAttributesEx at all
     // (`version::ONLY_98`).
     stdcall("GetFileAttributesExW", 372, 3, not_implemented),
+    // The Sims 2's: its MSVC 7.1 runtime asks IsProcessorFeaturePresent
+    // at start-up. Windows 98 SE has it as a stub that fails for every
+    // feature and processor (fixtures/probe-kernel32-win98); Windows 95
+    // has neither it nor SetThreadExecutionState (`version::ONLY_98`).
+    stdcall("IsProcessorFeaturePresent", 541, 1, not_implemented),
+    stdcall("SetThreadExecutionState", 744, 1, threads::set_thread_execution_state),
+    stdcall("QueueUserAPC", 626, 3, threads::queue_user_apc),
+    stdcall("PeekNamedPipe", 614, 6, file::peek_named_pipe),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

@@ -38,14 +38,21 @@ struct Source {
     stride: u32,
 }
 
-/// The streams of the device `d`, as its vertex buffers have them.
+/// The streams of the device `d`, as its vertex buffers have them: from
+/// Direct3D 9's offset into each, past which a buffer has to have
+/// something.
 fn sources(cpu: &mut Cpu, d: &Device) -> Vec<Option<Source>> {
     d.streams
         .iter()
-        .map(|&(vb, stride)| {
+        .enumerate()
+        .map(|(k, &(vb, stride))| {
             let b = state(cpu).object(vb)?.buffer.clone()?;
+            let offset = d.nine.as_ref().map_or(0, |n| n.offset(k));
+            if offset >= b.size {
+                return None;
+            }
             Some(Source {
-                at: b.memory,
+                at: b.memory + offset,
                 stride,
             })
         })
@@ -87,6 +94,17 @@ enum Shading {
 
 fn shading(d: &Device) -> Option<Shading> {
     let h = d.vertex_shader;
+    // Direct3D 9's vertex shader, which a declaration or an FVF code
+    // feeds.
+    if let Some((decl, function)) = d.nine.as_ref().and_then(|n| n.shader(h)) {
+        return Some(Shading::Decl(decl, function));
+    }
+    if h == shader::DECLARATION9 {
+        // Direct3D 9's vertex declaration, drawn by the fixed-function
+        // pipeline.
+        let decl = d.nine.as_ref()?.declaration()?;
+        return Some(Shading::Decl(decl, Vec::new()));
+    }
     if shader::is_handle(h) {
         let s = shader::get_shader(d, h)?;
         let decl = shader::parse_decl(&s.decl)?;
@@ -116,7 +134,7 @@ fn registers(
         let inputs: Vec<_> = decl.inputs.iter().filter(|i| i.stream == stream).collect();
         let len = inputs
             .iter()
-            .map(|i| i.offset + shader::type_size(i.kind).unwrap_or(4))
+            .map(|i| i.offset + shader::input_size(i.kind).unwrap_or(4))
             .max()
             .unwrap_or(4);
         let bytes = stream_bytes(cpu, src, first, count, len)?;
@@ -137,12 +155,7 @@ fn decl_vertices(decl: &Decl, regs: &[[[f32; 4]; REGISTERS]]) -> (Layout, Vec<Ve
     let input = |r: u32| decl.inputs.iter().find(|i| i.reg == r);
     let has = |r: u32| input(r).is_some();
     // How many values a register of the type `kind` loads.
-    let values = |kind: u32| match kind {
-        0 => 1,
-        1 | 6 => 2,
-        2 => 3,
-        _ => 4,
-    };
+    let values = |kind: u32| shader::values(kind) as u32;
     let mut layout = Layout {
         normal: has(REG_NORMAL).then_some(0),
         diffuse: has(REG_DIFFUSE).then_some(0),
