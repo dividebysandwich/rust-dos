@@ -151,6 +151,8 @@ impl Bus {
             mach64,
             toadforce,
             toadforce_memory,
+            // A setting, which the state's header brings.
+            toadforce_identity: _,
             retraces,
             last_flip,
             last_present: _,
@@ -564,6 +566,8 @@ impl Bus {
             mach64,
             toadforce,
             toadforce_memory,
+            // A setting, which the state's header brings.
+            toadforce_identity: _,
             retraces,
             last_flip,
             last_present,

@@ -3738,6 +3738,8 @@ DLL ADVPACK.DLL
 IsNTAdmin
 NeedReboot
 NeedRebootInit
+LaunchINFSection
+LaunchINFSectionEx
 
 DLL WINSPOOL.DRV
 EnumPortsA

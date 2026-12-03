@@ -789,7 +789,13 @@ fn screen_after(name: &str, lines: &[&str]) -> String {
             ("T9.BAT", b"@echo off\r\ncls\r\necho on\r\necho a\r\n"),
         ],
     );
-    let mut cpu = machine(&dir);
+    screen_after_typing(&dir, lines)
+}
+
+/// The screen after typing `lines` at the prompt of a new machine whose C:
+/// is `dir`.
+fn screen_after_typing(dir: &Path, lines: &[&str]) -> String {
+    let mut cpu = machine(dir);
     for line in lines {
         type_line(&mut cpu, format!("{}\r", line).as_bytes());
         let idle = run_until(&mut cpu, 2000, |cpu| {
@@ -868,6 +874,130 @@ fn batch_lines_are_echoed_between_cr_lfs_as_command_com_does() {
     assert_eq!(
         screen_after("crlf_t9", &["t9"]),
         "C:\\>echo a\na\n\nC:\\>\nC:\\>"
+    );
+}
+
+/// A .COM program that writes a byte 16 paragraphs below the end of its
+/// memory, where COMMAND.COM's transient part is, and exits.
+fn writes_at_the_top() -> Vec<u8> {
+    #[rustfmt::skip]
+    let program = vec![
+        0xA1, 0x02, 0x00,                   // MOV AX, [0002h]: its end
+        0x2D, 0x10, 0x00,                   // SUB AX, 16
+        0x8E, 0xC0,                         // MOV ES, AX
+        0x26, 0xC6, 0x06, 0x00, 0x00, 0x00, // MOV BYTE PTR ES:[0], 0
+        0xB8, 0x00, 0x4C, 0xCD, 0x21,       // MOV AX, 4C00h; INT 21h
+    ];
+    program
+}
+
+/// An .EXE program that asks for all the memory there is and exits, as the
+/// probe's NOP.EXE does.
+fn exe_that_exits() -> Vec<u8> {
+    let code = [0xB8, 0x00, 0x4C, 0xCD, 0x21]; // MOV AX, 4C00h; INT 21h
+    let mut exe = vec![0u8; 0x20];
+    exe[0..2].copy_from_slice(b"MZ");
+    exe[2..4].copy_from_slice(&(0x20 + code.len() as u16).to_le_bytes()); // last page
+    exe[4..6].copy_from_slice(&1u16.to_le_bytes()); // pages
+    exe[8..10].copy_from_slice(&2u16.to_le_bytes()); // header paragraphs
+    exe[10..12].copy_from_slice(&0x10u16.to_le_bytes()); // minimum allocation
+    exe[12..14].copy_from_slice(&0xFFFFu16.to_le_bytes()); // maximum
+    exe[16..18].copy_from_slice(&0x100u16.to_le_bytes()); // SP
+    exe.extend_from_slice(&code);
+    exe
+}
+
+/// The screen after typing `lines` at the prompt of a new machine whose C:
+/// holds the programs TOP.COM (`writes_at_the_top`), SUBCMD.COM (which runs
+/// COMMAND /C REM), NOP.COM and NOPX.EXE (which write nothing there) and
+/// batch files that run them.
+fn screen_after_reload(name: &str, lines: &[&str]) -> String {
+    let dir = scratch(
+        name,
+        &[
+            ("TOP.COM", &writes_at_the_top()),
+            ("SUBCMD.COM", &shell_out(" /C REM")),
+            ("NOP.COM", &exits_with(0)),
+            ("NOPX.EXE", &exe_that_exits()),
+            ("X.BAT", b"nopx\r\n"),
+            ("E.BAT", b"subcmd\r\n"),
+            ("M.BAT", b"top\r\n"),
+            ("N.BAT", b"nop\r\n"),
+            ("C.BAT", b"command /c rem\r\n"),
+            ("F.BAT", b"subcmd\r\nnop\r\n"),
+            ("G.BAT", b"top\r\nrem\r\n"),
+            ("H.BAT", b"top\r\n\r\n"),
+            ("I.BAT", b"top\r\n:end\r\n"),
+            ("J.BAT", b"@echo off\r\ntop\r\n"),
+            ("K.BAT", b"top"),
+            ("L.BAT", b"call m\r\n"),
+        ],
+    );
+    screen_after_typing(&dir, lines)
+}
+
+// MS-DOS 6.22's screens, from the same programs and batch files: its
+// COMMAND.COM reloads its transient part after a program that wrote over
+// it or ran another COMMAND.COM, and then echoes the empty line at the end
+// of a batch file with one more CR LF after it, until it reads a line.
+
+#[test]
+fn the_end_of_a_batch_file_after_a_reload_gets_one_more_cr_lf() {
+    // A program that leaves the transient part alone: no CR LF more.
+    assert_eq!(
+        screen_after_reload("reload_none", &["n"]),
+        "C:\\>n\n\nC:\\>nop\n\nC:\\>\nC:\\>"
+    );
+    // Nor does an .EXE program's, whose memory the loader clears.
+    assert_eq!(
+        screen_after_reload("reload_exe", &["x"]),
+        "C:\\>x\n\nC:\\>nopx\n\nC:\\>\nC:\\>"
+    );
+    // One that wrote over it, one that ran COMMAND /C (Bilingual
+    // Adventure's interpreter), and COMMAND /C run from the batch file.
+    assert_eq!(
+        screen_after_reload("reload_top", &["m"]),
+        "C:\\>m\n\nC:\\>top\n\nC:\\>\n\nC:\\>"
+    );
+    assert_eq!(
+        screen_after_reload("reload_subcmd", &["e", "nop"]),
+        "C:\\>e\n\nC:\\>subcmd\n\nC:\\>\n\nC:\\>nop\n\nC:\\>"
+    );
+    assert_eq!(
+        screen_after_reload("reload_command", &["c"]),
+        "C:\\>c\n\nC:\\>command /c rem\n\nC:\\>\n\nC:\\>"
+    );
+    // At the prompt, a line typed after the program.
+    assert_eq!(screen_after_reload("reload_typed", &["subcmd"]), "C:\\>subcmd\n\nC:\\>");
+    // A line read after the program: another program, a built-in, an
+    // empty line, a label.
+    assert_eq!(
+        screen_after_reload("reload_then_nop", &["f"]),
+        "C:\\>f\n\nC:\\>subcmd\n\nC:\\>nop\n\nC:\\>\nC:\\>"
+    );
+    assert_eq!(
+        screen_after_reload("reload_then_rem", &["g"]),
+        "C:\\>g\n\nC:\\>top\n\nC:\\>rem\n\nC:\\>\nC:\\>"
+    );
+    assert_eq!(
+        screen_after_reload("reload_then_empty", &["h"]),
+        "C:\\>h\n\nC:\\>top\n\nC:\\>\nC:\\>\nC:\\>"
+    );
+    assert_eq!(
+        screen_after_reload("reload_then_label", &["i"]),
+        "C:\\>i\n\nC:\\>top\n\nC:\\>\nC:\\>"
+    );
+    // With ECHO off the end isn't echoed, and gets none.
+    assert_eq!(screen_after_reload("reload_echo_off", &["j"]), "C:\\>j\nC:\\>");
+    // A file without CR LF after its last line has no empty line to end.
+    assert_eq!(
+        screen_after_reload("reload_no_end", &["k"]),
+        "C:\\>k\n\nC:\\>top\n\nC:\\>"
+    );
+    // A CALLed file's end and its caller's, with no line read between.
+    assert_eq!(
+        screen_after_reload("reload_call", &["l"]),
+        "C:\\>l\n\nC:\\>call m\n\nC:\\>top\n\nC:\\>\n\nC:\\>\n\nC:\\>"
     );
 }
 

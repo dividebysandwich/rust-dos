@@ -9,8 +9,8 @@
 //! compressed texture and the stencil test.
 
 use super::win32_d3d_tests::{
-    Arg, Calls, DONE, Layout, RESULTS, copy, finish, machine, machine_toadforce, peek, peek_f32,
-    program, put_f32s, put32, results, run_until_done,
+    Arg, Calls, DONE, Layout, RESULTS, copy, finish, machine, machine_toadforce,
+    machine_toadforce_on, peek, peek_f32, program, put_f32s, put32, results, run_until_done,
 };
 use iced_x86::code_asm::*;
 
@@ -1535,4 +1535,108 @@ fn the_focus_window_filter_ends_with_its_thread() {
         1,
         "WM_USER after the thread ended"
     );
+}
+
+// The adapter's identity, through Direct3D 8 and DirectDraw 7.
+
+/// Where the identity program keeps its identifiers.
+const ID_D3D8: u32 = 0x1100;
+const ID_DD7: u32 = 0x1600;
+const ID_DD: u32 = 0x40;
+const IID_DD7: u32 = 0x50;
+const D3D8_GET_ADAPTER_IDENTIFIER: u32 = 5;
+const DD7_GET_DEVICE_IDENTIFIER: u32 = 27;
+/// Where the identity program keeps the adapter's DISPLAY_DEVICEA, and
+/// the structure's size.
+const DISPLAY_DEVICE: u32 = 0x1B00;
+const DISPLAY_DEVICE_SIZE: u32 = 424;
+
+/// A program that asks Direct3D 8 for the adapter's identifier,
+/// DirectDraw 7 for the device's and EnumDisplayDevicesA for the
+/// adapter.
+fn identity_program() -> (Vec<u8>, u32) {
+    let mut d = vec![0u8; DATA_SIZE];
+    // IID_IDirectDraw7: 15E65EC0-3B9C-11D2-B92F-00609797EA5B.
+    put32(&mut d, IID_DD7, 0x15E6_5EC0);
+    put32(&mut d, IID_DD7 + 4, 0x11D2_3B9C);
+    put32(&mut d, IID_DD7 + 8, 0x6000_2FB9);
+    put32(&mut d, IID_DD7 + 12, 0x5BEA_9797);
+    put32(&mut d, DISPLAY_DEVICE, DISPLAY_DEVICE_SIZE);
+    let ddraw = ("DDRAW.DLL", &["DirectDrawCreateEx"][..]);
+    let user32 = ("USER32.DLL", &["EnumDisplayDevicesA"][..]);
+    program(&[D3D8, ddraw, user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        c.api(a, l, 0, &[Arg::I(D3D_SDK_VERSION)])?;
+        a.mov(dword_ptr(l.at(D3D)), eax)?;
+        let args = [Arg::I(0), Arg::I(0), Arg::At(ID_D3D8)];
+        c.com(a, l, D3D, D3D8_GET_ADAPTER_IDENTIFIER, &args)?;
+        let args = [Arg::I(0), Arg::At(ID_DD), Arg::At(IID_DD7), Arg::I(0)];
+        c.api(a, l, 1, &args)?;
+        c.com(a, l, ID_DD, DD7_GET_DEVICE_IDENTIFIER, &[Arg::At(ID_DD7), Arg::I(0)])?;
+        let args = [Arg::I(0), Arg::I(0), Arg::At(DISPLAY_DEVICE), Arg::I(0)];
+        c.api(a, l, 2, &args)?;
+        a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
+        finish(a, l)
+    })
+}
+
+/// The text at `at`, up to its zero.
+fn text_at(cpu: &rust_dos::cpu::Cpu, at: u32) -> String {
+    let bytes: Vec<u8> = (0..128).flat_map(|i| peek(cpu, at + 4 * i).to_le_bytes()).collect();
+    let end = bytes.iter().position(|&b| b == 0).unwrap();
+    String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
+
+/// The identifiers' driver, description, version (low and high part),
+/// vendor, device, subsystem and revision.
+fn identifier(cpu: &rust_dos::cpu::Cpu, at: u32) -> (String, String, [u32; 6]) {
+    let words = std::array::from_fn(|i| peek(cpu, at + 1024 + 4 * i as u32));
+    (text_at(cpu, at), text_at(cpu, at + 512), words)
+}
+
+/// A ToadForce gives its own identity, the same through Direct3D 8 and
+/// DirectDraw, and with `toadforce_identity=geforce4_mx` an NVIDIA
+/// GeForce4 MX 440's on NVIDIA's driver 4.14.10.8198, whose name
+/// EnumDisplayDevicesA (Windows 98's) gives too.
+#[test]
+fn a_toadforce_reports_its_own_identity_or_its_preset() {
+    use rust_dos::win32::identity::ToadForceIdentity;
+    for identity in ToadForceIdentity::ALL {
+        let (exe, data) = identity_program();
+        let test = format!("d3d8_identity_{}", identity.name());
+        let win98 = rust_dos::config::WindowsVersion::Win98Se;
+        let mut cpu = machine_toadforce_on(&test, exe, win98);
+        cpu.bus.toadforce_identity = identity;
+        run_until_done(&mut cpu, data);
+        let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
+        let r = results(&cpu, data, calls);
+        assert_eq!(r[1..], [0, 0, 0, 1], "{identity:?}: {r:X?}");
+        let d3d8 = identifier(&cpu, data + ID_D3D8);
+        let expected = match identity {
+            ToadForceIdentity::Own => (
+                "display.drv",
+                "ToadForce",
+                [1998, 4 << 16 | 10, 0x1234, 0x7F01, 0x5446_1234, 0],
+            ),
+            ToadForceIdentity::GeForce4Mx => (
+                "nvdisp.drv",
+                "NVIDIA GeForce4 MX 440",
+                [10 << 16 | 8198, 4 << 16 | 14, 0x10DE, 0x0171, 0, 0xA3],
+            ),
+        };
+        assert_eq!((d3d8.0.as_str(), d3d8.1.as_str(), d3d8.2), expected, "{identity:?}");
+        assert_eq!(identifier(&cpu, data + ID_DD7), d3d8, "{identity:?}");
+        // The device identifier GUID, which has the device ID in it.
+        let guid = |at: u32| peek(&cpu, data + at + 1052);
+        assert_eq!(guid(ID_D3D8), 0x11CF_4A29 ^ expected.2[3], "{identity:?}");
+        assert_eq!(guid(ID_DD7), guid(ID_D3D8), "{identity:?}");
+        // DeviceString, at 36: Windows 98's standard driver's name for
+        // the card's own identity, the preset card's otherwise.
+        let string = text_at(&cpu, data + DISPLAY_DEVICE + 36);
+        let expected = match identity {
+            ToadForceIdentity::Own => "Standard PCI Graphics Adapter (VGA)",
+            ToadForceIdentity::GeForce4Mx => "NVIDIA GeForce4 MX 440",
+        };
+        assert_eq!(string, expected, "{identity:?}");
+    }
 }

@@ -891,7 +891,12 @@ fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Op
         dispatch.exec = Some((path, args.to_string()));
         return Some(Started::Program);
     }
-    load_program(cpu, &path, args, high).then_some(Started::Program)
+    crate::shell::plant_transient(cpu);
+    let started = load_program(cpu, &path, args, high);
+    if !started {
+        *cpu.batch.crlf.transient = None;
+    }
+    started.then_some(Started::Program)
 }
 
 /// Where the program or batch file `command` is, as COMMAND.COM looks for

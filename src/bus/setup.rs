@@ -110,6 +110,7 @@ impl Bus {
             mach64: Default::default(),
             toadforce: None,
             toadforce_memory: crate::toadforce::regs::DEFAULT_MEMORY,
+            toadforce_identity: Default::default(),
             attribute_reset: Default::default(),
             pci: crate::pci::Pci::default(),
             voodoo: None,

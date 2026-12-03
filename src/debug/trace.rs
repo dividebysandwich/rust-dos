@@ -377,14 +377,17 @@ mod tests {
             trap_name(&start, None, true, false).as_deref(),
             Some("Win32 start")
         );
-        // A built-in DLL's function and a missing one's stub, by all
-        // three bytes of their ids.
-        let dll57 = TraceEntry {
+        // An id of DLL index FFh, which no built-in DLL has, and a
+        // missing function's stub are named by all three bytes of their
+        // ids. A new built-in DLL takes the next free index, and FFh is
+        // the last the ids have room for (`win32::MAX_DLLS`), so it stays
+        // free until there are 256 built-in DLLs.
+        let no_dll = TraceEntry {
             pm: true,
             code32: true,
-            ..code(&[0xFE, 0x3E, 0x03, 0x90, 0x03])
+            ..code(&[0xFE, 0x3E, 0x03, 0xF0, 0x0F])
         };
-        assert_eq!(dll57.disasm(), (5, "Win32 039003h".to_string()));
+        assert_eq!(no_dll.disasm(), (5, "Win32 0FF003h".to_string()));
         assert_eq!(
             trap_name(&[0xFE, 0x3E, 0x02, 0x00, 0x10], None, true, true).as_deref(),
             Some("Win32 missing function 2")
