@@ -415,9 +415,24 @@ fn repeated(cpu: &mut Cpu, instr: &Instruction, op: StrOp, size: u8) -> CpuResul
     let ins_ide = (!traced && cpu.string_bulk && op == StrOp::Ins && size > 1 && forward)
         .then(|| cpu.bus.ide_data_port(cpu.dx()))
         .flatten();
+    // A long REP MOVS or STOS into video memory takes the card's bus time
+    // (`bus::video_bus`), 7.7 ms for 64,000 bytes into mode 13h on a VLB
+    // card. Once that time passes the deadline, the instruction stops
+    // between two iterations, where the real CPU takes an interrupt, and
+    // the execution loop comes back to it for the rest (#2885). Without a
+    // charge, nothing changes: the iterations go on as one instruction.
+    let yields = matches!(op, StrOp::Movs | StrOp::Stos);
+    let stalled = cpu.bus.clock.stalled;
     loop {
         let mut count = cpu.reg(counter);
         if count == 0 {
+            return Ok(());
+        }
+        if yields
+            && cpu.bus.clock.stalled != stalled
+            && cpu.bus.clock.icount >= cpu.bus.clock.deadline
+        {
+            cpu.set_eip(cpu.eip().wrapping_sub(instr.len() as u32));
             return Ok(());
         }
         if bulky {

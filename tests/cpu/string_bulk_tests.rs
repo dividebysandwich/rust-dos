@@ -275,6 +275,51 @@ fn moves_and_stores_into_the_linear_frame_buffer_are_the_iterations_one_at_a_tim
 }
 
 #[test]
+fn a_long_store_into_video_memory_stops_at_the_deadline_and_goes_on() {
+    // Mode 13h's 64,000 bytes by REP STOSD on a GD5428 on the VLB at
+    // 52,800 cycles take 7.68 ms of bus time (`bus::video_bus`), about
+    // 405,500 counts. A batch of 10,000 ends with the store part of the
+    // way, at the REP for the execution loop to come back to, where the
+    // real CPU takes an interrupt; the batches after it finish it.
+    use rust_dos::bus::video_bus::Timings;
+    use rust_dos::cpu::CpuModel;
+    use rust_dos::exec::{NoHook, run_batch};
+    use rust_dos::video::adapter::Adapter;
+    let mut rig = Rig::new();
+    rig.cpu.core = CoreMode::Normal;
+    rig.cpu.set_ax(0x0013);
+    rust_dos::interrupts::int10::handle(&mut rig.cpu);
+    rig.cpu.bus.set_cycles_per_ms(52_800);
+    rig.cpu.bus.set_video_timings(Timings::of(Adapter::Svga, CpuModel::I486));
+    let code = asm32(CODE, |a| {
+        a.cld()?;
+        a.mov(edi, 0xA0000u32)?;
+        a.mov(eax, 0x0102_0304u32)?;
+        a.mov(ecx, 16_000u32)?;
+        a.rep().stosd()?;
+        a.hlt()
+    });
+    rig.load(CODE, &code);
+    rig.enter_pm();
+    let stalled = rig.cpu.bus.clock.stalled;
+    let end = rig.cpu.bus.clock.icount + 10_000;
+    rig.cpu.bus.start_batch(end);
+    run_batch(&mut rig.cpu, &mut NoHook, true);
+    let left = rig.cpu.ecx();
+    assert!(left > 0 && left < 16_000, "{left} dwords left");
+    let code_base = rig.cpu.seg_cache(rust_dos::cpu::Seg::CS).base;
+    let at = code_base.wrapping_add(rig.cpu.eip()) as usize;
+    assert_eq!(rig.cpu.bus.read_8(at), 0xF3, "not at the REP");
+    // It stops within a page's charge of the deadline (4 KB, 0.5 ms).
+    assert!(rig.cpu.bus.clock.icount < end + 30_000);
+    rig.run_batched_to_halt();
+    assert_eq!(rig.cpu.ecx(), 0);
+    assert_eq!(rig.cpu.edi(), 0xA0000 + 64_000);
+    let charged = rig.cpu.bus.clock.stalled - stalled;
+    assert!((405_000..406_000).contains(&charged), "{charged}");
+}
+
+#[test]
 fn moves_and_stores_into_a_banked_vesa_window_are_the_iterations_one_at_a_time() {
     // A full-screen blit of a 640x480 256-colour VESA mode without a
     // linear frame buffer, through the 64 KB window at A0000h on bank 3
