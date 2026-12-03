@@ -130,7 +130,7 @@ fn the_vga_screen_off_bit_blanks_the_picture_until_it_clears() {
 
 /// A machine in VESA mode `number`, its first two pages of video memory
 /// the same noise, and a frame rendered from the first.
-fn vbe_two_pages(number: u16) -> (Cpu, Frame, usize) {
+fn vbe_two_pages(number: u16) -> (Box<Cpu>, Frame, usize) {
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
     let mode = vbe::find_mode(number, false).unwrap();
     crate::interrupts::vbe::enter_mode(&mut cpu.bus, &mode, true, false);
