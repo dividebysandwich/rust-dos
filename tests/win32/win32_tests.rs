@@ -1792,6 +1792,82 @@ fn a_peek_message_loop_that_waits_for_a_timer_is_skipped() {
     assert!(stats.skipped > 80 * ms, "{stats:?}");
 }
 
+/// A thread sets a timer on a window of the program's main thread, as Age
+/// of Empires II's setup does from the thread that copies its files
+/// (#2832), while the main thread waits in GetMessageA with no timer of
+/// its own: SetTimer returns the id, and the main thread gets the
+/// timer's WM_TIMER for its window.
+#[test]
+fn a_timer_set_on_another_thread_s_window_goes_to_that_thread() {
+    let user32: &[&str] = &["CreateWindowExA", "SetTimer", "GetMessageA"];
+    let imports: &[(&str, &[&str])] =
+        &[("USER32.DLL", user32), ("KERNEL32.DLL", &["CreateThread"])];
+    const MSG: u32 = 0x00;
+    const HWND: u32 = 0x20;
+    const RESULT: u32 = 0x24;
+    const CLASS: u32 = 0x30;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(user32.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP, 0, 0, 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x8000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut create = a.create_label();
+        a.call(create)?;
+        // The thread: SetTimer(hwnd, 7, 20, NULL).
+        a.push(0)?;
+        a.push(20)?;
+        a.push(7)?;
+        a.push(dword_ptr(l.at(HWND)))?;
+        a.call(f("SetTimer"))?;
+        a.mov(dword_ptr(l.at(RESULT)), eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut create)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(user32.len()))?;
+        // The main thread waits for messages until WM_TIMER.
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        for value in [0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("GetMessageA"))?;
+        a.cmp(dword_ptr(l.at(MSG + 4)), 0x113)?;
+        a.jne(again)?;
+        // The exit code: SetTimer's result, 0x10 for the window and 0x20
+        // for the id in the message.
+        a.mov(eax, dword_ptr(l.at(RESULT)))?;
+        a.mov(ecx, dword_ptr(l.at(MSG)))?;
+        let mut window = a.create_label();
+        a.cmp(ecx, dword_ptr(l.at(HWND)))?;
+        a.jne(window)?;
+        a.or(eax, 0x10)?;
+        a.set_label(&mut window)?;
+        let mut id = a.create_label();
+        a.cmp(dword_ptr(l.at(MSG + 8)), 7)?;
+        a.jne(id)?;
+        a.or(eax, 0x20)?;
+        a.set_label(&mut id)?;
+        a.ret()
+    });
+    let (code, _) = run("timer_other_thread", image);
+    assert_eq!(code, 0x37);
+}
+
 /// A loop that draws a frame between its PeekMessageAs (PM_NOREMOVE)
 /// until the timer's WM_TIMER comes, as a game's main loop does: its
 /// passes peek close enough together to arm the place, but each writes
