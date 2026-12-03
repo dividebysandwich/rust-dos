@@ -16,7 +16,10 @@ const SSE_VERSION: u16 = 1;
 const K6_VERSION: u16 = 1;
 const IDLE_VERSION: u16 = 1;
 const RC_VERSION: u16 = 1;
-const CRLF_VERSION: u16 = 1;
+const CRLF_VERSION: u16 = crate::batch::TRANSIENT_SAVED;
+/// The CRLF versions this rust-dos loads: its own, and 1, without
+/// COMMAND.COM's transient part (`batch::CrLf::reloaded`).
+const CRLF_LOADS: [u16; 2] = [1, CRLF_VERSION];
 const ANSI_VERSION: u16 = 1;
 
 /// The machine's state, between batches.
@@ -144,7 +147,7 @@ fn load_sections(cpu: &mut Cpu, data: &[u8]) -> Result<Vec<String>> {
     if r.next_is(b"CRLF") {
         cpu.batch
             .crlf
-            .load(&mut r.section(b"CRLF", CRLF_VERSION)?)?;
+            .load(&mut r.section_of(b"CRLF", &CRLF_LOADS)?)?;
     } else {
         cpu.batch.crlf = Default::default();
     }
@@ -284,10 +287,14 @@ mod tests {
     fn a_state_keeps_whether_the_prompt_comes_after_a_cr_lf() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         cpu.batch.crlf.command_ran = true;
+        *cpu.batch.crlf.reloaded = true;
+        *cpu.batch.crlf.transient = Some(0x94C6);
         let (state, parts) = save_parts(&cpu);
-        cpu.batch.crlf.command_ran = false;
+        cpu.batch.crlf = Default::default();
         load(&mut cpu, &state).unwrap();
         assert!(cpu.batch.crlf.command_ran);
+        assert!(*cpu.batch.crlf.reloaded);
+        assert_eq!(*cpu.batch.crlf.transient, Some(0x94C6));
         // A state from before the section (the last then) has none.
         let section = |name: &str| {
             let found = parts.iter().find(|(n, _)| n == name);

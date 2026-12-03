@@ -645,6 +645,51 @@ fn exec_points_int_22h_at_the_return_address_and_the_end_restores_the_vectors() 
 }
 
 #[test]
+fn a_psp_made_from_the_vector_exec_set_ends_at_the_shell_however_deep() {
+    // A child that EXEC started makes a PSP with AH=55h and gives it no
+    // terminate address: the PSP has the INT 22h vector, which EXEC
+    // pointed at the parent's return address. A PSP made under that one
+    // takes the same vector over. Neither address leads back into the
+    // PSP's maker, so the last one made ends at the shell, as the first
+    // would, and doesn't go back into the parent with its maker current.
+    #[rustfmt::skip]
+    let parent = [
+        0xB4, 0x4A,             // MOV AH,4Ah: shrink to 1000h paragraphs
+        0xBB, 0x00, 0x10,       // MOV BX,1000h
+        0xCD, 0x21,             // INT 21h
+        0xB8, 0x00, 0x4B,       // MOV AX,4B00h
+        0xBB, 0x00, 0x02,       // MOV BX,0200h
+        0xBA, 0x00, 0x03,       // MOV DX,0300h
+        0xCD, 0x21,             // INT 21h
+        0xF4,                   // HLT
+    ];
+    for depth in [1u8, 2] {
+        let mut child = Vec::new();
+        for i in 0..depth {
+            #[rustfmt::skip]
+            let make = [
+                0x8C, 0xC8,             // MOV AX,CS
+                0x05, 0x00, 0x10 + i,   // ADD AX,1000h (1100h)
+                0x89, 0xC2,             // MOV DX,AX
+                0x89, 0xC6,             // MOV SI,AX
+                0x81, 0xC6, 0x00, 0x01, // ADD SI,0100h
+                0xB4, 0x55,             // MOV AH,55h: a PSP at DX, current
+                0xCD, 0x21,             // INT 21h
+            ];
+            child.extend_from_slice(&make);
+        }
+        child.extend_from_slice(&[0xB8, 0x00, 0x4C, 0xCD, 0x21]); // MOV AX,4C00h; INT 21h
+        let name = format!("exec_made_psp_{depth}");
+        let dir = scratch(&name, &[("PARENT.COM", &parent), ("CHILD.COM", &child)]);
+        let mut cpu = Cpu::new(dir);
+        assert!(cpu.load_executable("PARENT.COM", None));
+        let psp = cpu.current_psp;
+        exec_child_com(&mut cpu, psp);
+        run_to_shell(&mut cpu, 200);
+    }
+}
+
+#[test]
 fn int_20h_frees_the_memory_of_a_child_program() {
     #[rustfmt::skip]
     let parent = [

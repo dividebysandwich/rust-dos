@@ -536,6 +536,50 @@ fn a_psp_a_program_made_ends_back_in_its_parent_at_its_terminate_address() {
 }
 
 #[test]
+fn a_psp_made_under_a_made_psp_ends_in_it_at_the_loaders_terminate_address() {
+    // As ACME's Bugfixed runs its parts: its loader makes a PSP with
+    // AH=55h for its first program and sets the PSP's terminate address
+    // to its own code. That program has the loader make a PSP for each
+    // part in the same way, so a part's PSP has the same address as its
+    // maker's. Each ends back there, in its maker.
+    let mut cpu = machine("made_psp_nested");
+    let loader = cpu.current_psp;
+    let terminate = |cpu: &mut Cpu, psp: u16| {
+        let base = psp as usize * 16;
+        cpu.bus.write_16(base + 0x0A, 0x0300);
+        cpu.bus.write_16(base + 0x0C, 0x5000);
+    };
+    cpu.set_sp(0xF000);
+    let first = loader + 0x100;
+    cpu.set_si(first + 0x10);
+    dos(&mut cpu, 0x5500, 0, 0, first).unwrap();
+    terminate(&mut cpu, first);
+    assert_eq!(cpu.current_psp, first);
+    let (ss, sp) = (cpu.ss(), cpu.sp() - 0x40);
+    cpu.set_sp(sp);
+    let second = first + 0x100;
+    cpu.set_si(second + 0x10);
+    cpu.set_bp(0x1234);
+    dos(&mut cpu, 0x5500, 0xABCD, 0, second).unwrap();
+    terminate(&mut cpu, second);
+
+    cpu.set_sp(sp - 0x40);
+    cpu.set_bp(0);
+    let _ = dos(&mut cpu, 0x4C00, 0, 0, 0);
+    assert_ne!(cpu.state, CpuState::RebootShell, "the second part ended at the shell");
+    assert_eq!(cpu.current_psp, first);
+    assert_eq!((cpu.bx(), cpu.dx(), cpu.bp()), (0xABCD, second, 0x1234), "the first part's registers");
+    assert_eq!((cpu.ss(), cpu.sp()), (ss, sp), "on the first part's stack");
+    let frame = ss as usize * 16 + sp as usize;
+    assert_eq!((cpu.bus.read_16(frame), cpu.bus.read_16(frame + 2)), (0x0300, 0x5000), "returning to the loader");
+
+    // The first part ends too, back in the loader.
+    let _ = dos(&mut cpu, 0x4C00, 0, 0, 0);
+    assert_ne!(cpu.state, CpuState::RebootShell, "the first part ended at the shell");
+    assert_eq!(cpu.current_psp, loader);
+}
+
+#[test]
 fn a_psp_a_program_made_stays_resident_and_its_maker_goes_on() {
     // As Drakkhen's loader runs its driver: a block of free memory, a PSP
     // in it with AH=26h and the terminate address set by hand, then the
