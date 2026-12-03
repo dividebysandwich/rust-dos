@@ -834,9 +834,13 @@ pub fn get(cpu: &mut Cpu) -> &mut Registry {
         });
         let mut registry = Registry::seeded(text.as_deref(), version);
         registry.import(&devices(cd));
-        let display = cpu.bus.vga.adapter.windows_name();
+        let identity = super::identity::of(cpu);
         let memory = super::screen::memory_size(cpu);
-        registry.import(&cards(display, cpu.bus.display_pci_ids(), memory));
+        // The Vérité and the mach64 have their keys under Enum\PCI,
+        // though DirectDraw gives none of their IDs.
+        let pci = identity.pci.map(|p| p.registers()).or(cpu.bus.display_pci_ids());
+        let display = (identity.description, identity.manufacturer);
+        registry.import(&cards(display, pci, memory));
         registry.import(&super::nls::registry_values(cpu.bus.win32.os_locale));
         registry.import(&super::version::display_registry_values(&cpu.bus.win32));
         registry.read_or_saved();
@@ -945,9 +949,9 @@ const SOUND_DEVNODE: &str = "C29A61B0";
 const DISPLAY_DEVNODE: &str = "C29A4C40";
 
 /// The device keys of the sound card and of the display adapter named
-/// `display`, with its PCI IDs (vendor and device, subsystem, revision)
-/// when it is on the PCI bus, and their device nodes in
-/// HKEY_DYN_DATA\Config Manager\Enum.
+/// `display` (its name and manufacturer), with its PCI IDs (vendor and
+/// device, subsystem, revision) when it is on the PCI bus, and their
+/// device nodes in HKEY_DYN_DATA\Config Manager\Enum.
 ///
 /// The built-in WINMM always has its wave device, and its mixer has the
 /// Sound Blaster 16 driver's devices, so the sound card is the Sound
@@ -970,7 +974,8 @@ const DISPLAY_DEVNODE: &str = "C29A4C40";
 /// Enum\PCI, which holds only the display adapter's key, and
 /// Enum\Root\*PNP0900 are deleted first: a machine with another card
 /// doesn't keep the old card's key.
-fn cards(display: &str, pci: Option<(u32, u32, u8)>, memory: u32) -> String {
+fn cards(display: (&str, &str), pci: Option<(u32, u32, u8)>, memory: u32) -> String {
+    let (display, manufacturer) = display;
     let (key, hardware_id) = match pci {
         Some((ids, subsys, rev)) => {
             let dev = format!("PCI\\VEN_{:04X}&DEV_{:04X}", ids & 0xFFFF, ids >> 16);
@@ -991,7 +996,7 @@ fn cards(display: &str, pci: Option<(u32, u32, u8)>, memory: u32) -> String {
     };
     let escape = |s: &str| s.replace('\\', "\\\\");
     let (key_value, hardware_id) = (escape(&key), escape(&hardware_id));
-    let display = escape(display);
+    let (display, manufacturer) = (escape(display), escape(manufacturer));
     format!(
         r#"REGEDIT4
 
@@ -1018,7 +1023,7 @@ fn cards(display: &str, pci: Option<(u32, u32, u8)>, memory: u32) -> String {
 "ClassGUID"="{{4d36e968-e325-11ce-bfc1-08002be10318}}"
 "Class"="Display"
 "Driver"="Display\\0000"
-"Mfg"="(Standard display types)"
+"Mfg"="{manufacturer}"
 "ConfigFlags"=hex:00,00,00,00
 
 [HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Class\Display\0000]
@@ -1595,17 +1600,42 @@ mod tests {
         }
         // A run with a card off the PCI bus deletes the S3's key that the
         // registry file kept, and a run with the S3 after it the VGA's.
+        const STANDARD: &str = "(Standard display types)";
         let s3_ids = Some((0x8811_5333, 0, 0));
         let mut registry = Registry::seeded(None, Win98Se);
-        registry.import(&cards("S3 Trio64", s3_ids, 4 << 20));
+        registry.import(&cards(("S3 Trio64", STANDARD), s3_ids, 4 << 20));
         let mut later = Registry::seeded(Some(&registry.export()), Win98Se);
-        later.import(&cards("VGA", None, 256 << 10));
+        later.import(&cards(("VGA", STANDARD), None, 256 << 10));
         assert!(later.find(LOCAL_MACHINE, r"Enum\PCI").is_none());
         assert!(later.find(LOCAL_MACHINE, r"Enum\Root\*PNP0900\0000").is_some());
         let mut again = Registry::seeded(Some(&later.export()), Win98Se);
-        again.import(&cards("S3 Trio64", s3_ids, 4 << 20));
+        again.import(&cards(("S3 Trio64", STANDARD), s3_ids, 4 << 20));
         assert!(again.find(LOCAL_MACHINE, r"Enum\Root\*PNP0900").is_none());
         assert!(again.find(LOCAL_MACHINE, &format!(r"Enum\{s3}")).is_some());
+    }
+
+    /// A ToadForce with a preset identity has the preset card's key under
+    /// Enum\PCI, named after its IDs, with its name and maker, and its
+    /// name in the driver's key.
+    #[test]
+    fn a_toadforce_preset_names_its_card_in_the_device_keys() {
+        use crate::video::adapter::Adapter;
+        use crate::win32::identity::ToadForceIdentity;
+        let dir = crate::test_dir::path("registry-identity");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cpu = Cpu::new(dir.clone());
+        cpu.bus.vga.adapter = Adapter::ToadForce;
+        cpu.bus.toadforce_identity = ToadForceIdentity::GeForce4Mx;
+        let registry = get(&mut cpu).clone();
+        let _ = std::fs::remove_dir_all(&dir);
+        let key = r"Enum\PCI\VEN_10DE&DEV_0171&SUBSYS_00000000&REV_A3\BUS_00&DEV_01&FUNC_00";
+        let key = registry.find(LOCAL_MACHINE, key).expect("the GeForce4 MX's key");
+        assert_eq!(text(&registry, key, "DeviceDesc"), "NVIDIA GeForce4 MX 440");
+        assert_eq!(text(&registry, key, "Mfg"), "NVIDIA");
+        let driver = r"System\CurrentControlSet\Services\Class\Display\0000";
+        let driver = registry.find(LOCAL_MACHINE, driver).unwrap();
+        assert_eq!(text(&registry, driver, "DriverDesc"), "NVIDIA GeForce4 MX 440");
     }
 
     /// A registration file of Windows 3.1's REGEDIT, as Video for

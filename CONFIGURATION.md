@@ -1302,15 +1302,28 @@ III unless `cpu` says otherwise (see `cpu` in
 | `toadforce_memory` | 32, 64 (default), 128 | The megabytes of video memory the card has |
 | `toadforce_renderer` | `auto` (default), `opengl`, `software` | What draws the card's 3D: your graphics card through OpenGL, or Rust-DOS on the processor |
 | `toadforce_gamma` | `off` (default), 0.1 to 2 | A gamma the card's 16- and 32-bit pictures are shown with, after the game's own |
+| `toadforce_identity` | `geforce4_mx` (default), `toadforce` | The card Windows programs are told they have (below) |
 
 > [!WARNING]
 > `toadforce_renderer=software` is much slower than OpenGL in almost
 > every game. Keep `auto` or `opengl` unless a game's picture is wrong
 > with OpenGL ([choosing a renderer](#choosing-a-renderer)).
 
-A change of `toadforce_memory` takes effect at the DOS prompt, and one
-of `toadforce_renderer` or `toadforce_gamma` at once. The card's
-registers and commands are specified in
+Some games choose their renderer by the maker of the card, and give a
+card they don't know a slow software renderer or none. So by default
+the ToadForce tells Windows programs that it is an NVIDIA GeForce4 MX
+440 on NVIDIA's last driver for Windows 98 (ForceWare 81.98), a card of
+2002 with what the ToadForce has: transform and lighting in hardware,
+no shaders, and 64 MB. Programs read it from DirectDraw, Direct3D,
+OpenGL's vendor and renderer names, EnumDisplayDevices and the
+registry. Everything else stays the ToadForce's: its features, its
+OpenGL extensions, its memory, and the IDs a Windows booted from a disk
+image sees. `toadforce_identity=toadforce` gives the card's own name
+and IDs instead.
+
+A change of `toadforce_memory` or `toadforce_identity` takes effect at
+the DOS prompt, and one of `toadforce_renderer` or `toadforce_gamma` at
+once. The card's registers and commands are specified in
 [docs/toadforce-spec.md](docs/toadforce-spec.md).
 
 If Rust-DOS crashes while it sets up the OpenGL renderer, which happens
@@ -1939,9 +1952,10 @@ order.
   It takes effect at the DOS prompt. `powervr_filter` is how it filters
   textures: `auto` (the default, as the game sets the card), `point` or
   `bilinear`; it changes at once.
-* `toadforce_memory`, `toadforce_renderer` and `toadforce_gamma` set up the
-  [ToadForce](#toadforce), and `verite_risc`, `verite_mhz`, `verite_rom` and
-  `verite_irq` the [Rendition Vérité](#rendition-vérité).
+* `toadforce_memory`, `toadforce_renderer`, `toadforce_gamma` and
+  `toadforce_identity` set up the [ToadForce](#toadforce), and
+  `verite_risc`, `verite_mhz`, `verite_rom` and `verite_irq` the
+  [Rendition Vérité](#rendition-vérité).
 
 #### The built-in Windows
 
@@ -4989,6 +5003,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `-s, --scale N` | The window scale factor, 1 to 16 |
 | `--vrr` | Show frames at the machine's refresh rate, for a VRR display (`vrr`) |
 | `--fps-cap FPS` | The most frames a second a program may show, `auto`, `off` or 10 to 240 (`fps_cap`, see [Frame rate cap](#frame-rate-cap)) |
+| `--toadforce-identity NAME` | The card a ToadForce tells Windows programs it is, `geforce4_mx` (default) or `toadforce` (`toadforce_identity`, see [ToadForce](#toadforce)) |
 | `--hidden` | Keep the window hidden; the picture is still drawn with OpenGL, `voodoo_renderer=opengl` included, for runs driven through the debug server (on a host without OpenGL 3, SDL's renderer and the software rasterizer draw it, as with a visible window) |
 | `--audio-output OUTPUT` | What plays the sound: `auto`, `sdl` or `null` (`audio_output` in [`[mixer]`](#mixer)) |
 | `--mute` | Start with the sound off, as Ctrl+F8 does: the sound device plays silence, and the debug server's stream and recordings keep the sound |

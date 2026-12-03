@@ -1,0 +1,74 @@
+{
+ "cycles": 25000,
+ "start_time": "1994-12-28 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "demo",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "dos": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "current_psp",
+     "last_exit",
+     "cpu_mode",
+     "cpu.model",
+     "memory.mb",
+     "video.name"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "s010"
+  },
+  {
+   "ms": 38000,
+   "shot": "s038"
+  },
+  {
+   "ms": 48000,
+   "shot": "s048"
+  },
+  {
+   "ms": 75000,
+   "shot": "s075"
+  },
+  {
+   "ms": 100000,
+   "shot": "s100"
+  },
+  {
+   "ms": 130000,
+   "shot": "s130"
+  },
+  {
+   "ms": 160000,
+   "shot": "s160"
+  },
+  {
+   "ms": 190000,
+   "shot": "s190"
+  },
+  {
+   "ms": 220000,
+   "shot": "s220"
+  },
+  {
+   "ms": 232000,
+   "shot": "s232"
+  }
+ ]
+}

@@ -30,9 +30,9 @@ pub fn direct3d_create9(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 const IDENTIFIER9: usize = 1100;
 
 /// GetAdapterIdentifier(this, adapter, flags, identifier):
-/// D3DADAPTER_IDENTIFIER9, with what Direct3D 8 says of the adapter
-/// (`d3d8::direct3d::identity`), the device's name, and a WHQL level
-/// when D3DENUM_WHQL_LEVEL asks for one.
+/// D3DADAPTER_IDENTIFIER9, with the adapter's identity as Direct3D 8
+/// and DirectDraw give it (`identity::of`), the device's name, and a
+/// WHQL level when D3DENUM_WHQL_LEVEL asks for one.
 pub fn get_adapter_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, adapter, flags, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
@@ -42,8 +42,7 @@ pub fn get_adapter_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DERR_INVALIDCALL);
     }
     cpu.bus.guest_fill(at, IDENTIFIER9, 0);
-    let id = d8direct3d::identity(cpu);
-    d8direct3d::write_identity(cpu, at, &id, 1056);
+    crate::win32::identity::write_with_numbers_at(cpu, at, 1056);
     cpu.bus.guest_write_bytes(at + 1024, b"\\\\.\\DISPLAY1");
     // D3DENUM_WHQL_LEVEL: certified.
     if flags & 2 != 0 {
