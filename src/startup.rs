@@ -387,7 +387,7 @@ pub(crate) fn game_to_launch(
             // A missing folder or image stops the start here, before the
             // window opens, naming the line to change.
             let file = dir.join(format!("{}.conf", entry.id));
-            crate::path_errors::check_profile_drives(&file, &prepared.drives)?;
+            crate::path_errors::check_profile_drives(&file, &prepared.drives).map_err(|e| e.text)?;
             prepared.settings.memory()
         }
         None => settings.memory(),

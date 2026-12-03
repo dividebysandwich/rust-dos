@@ -85,16 +85,24 @@ pub(crate) fn escape_visible(text: &str) -> String {
 /// Check that the folders and images a game profile's `[drives]` names are
 /// there, before the game starts: a missing one would otherwise leave the
 /// game's commands failing at the DOS prompt ("Invalid drive", "File not
-/// found") with no word of which line is wrong. `file` is the profile.
-/// The error names each missing path and says what to change.
-pub(crate) fn check_profile_drives(file: &Path, drives: &[MountSpec]) -> Result<(), String> {
+/// found") with no word of which line is wrong, or running on the drives
+/// from before it. `file` is the profile. The error names each missing
+/// path and says what to change.
+pub(crate) fn check_profile_drives(file: &Path, drives: &[MountSpec]) -> Result<(), MissingDrives> {
     let mut problems = Vec::new();
+    let mut missing = Vec::new();
     for spec in drives {
         let key = disk::drive_key(spec.drive);
         let from = format!("{}= in [drives] of {}", key, file.display());
         for path in std::iter::once(&spec.path).chain(&spec.opts.more_images) {
-            if rust_dos::hostfs::exists(path) {
+            // A path into an archive (`game.dosz/automount/d.cue`, as a
+            // package's profile has) is no host file: the archive being
+            // there is enough here, and the mount says what it lacks.
+            if rust_dos::hostfs::exists(path) || rust_dos::archive::split(path).is_some() {
                 continue;
+            }
+            if !missing.contains(&key) {
+                missing.push(key.clone());
             }
             let what = match spec.opts.kind {
                 DriveKind::CdRom => format!("The CD-ROM drive {}:", key),
@@ -112,7 +120,35 @@ pub(crate) fn check_profile_drives(file: &Path, drives: &[MountSpec]) -> Result<
         "{} shows where each file of a game goes.",
         LAYOUT_DOC
     ));
-    Err(problems.join("\n\n"))
+    Err(MissingDrives {
+        drives: missing,
+        text: problems.join("\n\n"),
+    })
+}
+
+/// The drives of a game profile whose folder or image isn't there
+/// (`check_profile_drives`).
+#[derive(Debug)]
+pub(crate) struct MissingDrives {
+    /// Their keys in `[drives]`, as `C`.
+    drives: Vec<String>,
+    /// Each missing path, where it came from and what to change, in
+    /// paragraphs: for the terminal, the log and the start's message box.
+    pub(crate) text: String,
+}
+
+impl MissingDrives {
+    /// One line for where `text` has no room (the Games page's status
+    /// line, the notice on the screen): which drives of `profile` are
+    /// missing, and where the rest is told.
+    pub(crate) fn summary(&self, profile: &str) -> String {
+        let drives: Vec<String> = self.drives.iter().map(|key| format!("{}=", key)).collect();
+        format!(
+            "{}: the folder or image of {} in [drives] isn't there (see the log)",
+            profile,
+            drives.join(", ")
+        )
+    }
 }
 
 /// What to change for a missing path of `spec`.
@@ -250,7 +286,12 @@ mod tests {
             spec(2, c.clone(), DriveKind::HardDisk),
             spec(3, iso.clone(), DriveKind::CdRom),
         ];
-        let error = check_profile_drives(&file, &drives).expect_err("an error");
+        let missing = check_profile_drives(&file, &drives).expect_err("an error");
+        assert_eq!(
+            missing.summary("games/sorry.conf"),
+            "games/sorry.conf: the folder or image of C=, D= in [drives] isn't there (see the log)"
+        );
+        let error = missing.text;
         assert!(
             error.contains(&format!("C= in [drives] of {}", file.display())),
             "{error}"
@@ -266,6 +307,25 @@ mod tests {
         // With both there, the check passes.
         std::fs::create_dir_all(&c).unwrap();
         std::fs::write(&iso, b"").unwrap();
+        check_profile_drives(&file, &drives).unwrap();
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn paths_into_an_archive_that_is_there_pass() {
+        let base = scratch("archive");
+        let file = base.join("games").join("pool.conf");
+        let package = base.join("Pool.dosz");
+        let drives = [
+            spec(2, package.clone(), DriveKind::HardDisk),
+            spec(3, package.join("automount").join("d.cue"), DriveKind::CdRom),
+        ];
+        let missing = check_profile_drives(&file, &drives).expect_err("no archive yet");
+        assert!(missing.text.contains("C= in [drives]"), "{}", missing.text);
+        assert!(missing.text.contains("D= in [drives]"), "{}", missing.text);
+        // The mount reads what is in the archive; its file being there is
+        // what the check asks.
+        std::fs::write(&package, b"").unwrap();
         check_profile_drives(&file, &drives).unwrap();
         std::fs::remove_dir_all(&base).unwrap();
     }

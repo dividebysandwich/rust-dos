@@ -79,8 +79,15 @@ impl MainHost<'_, '_> {
         let mut prepared = games::prepare(id, &base, text, dir, rust_dos::hostdirs::home_dir().as_deref())?;
         // A missing folder or image is told before anything changes, with
         // the line to change, instead of the game's commands failing at the
-        // prompt.
-        crate::path_errors::check_profile_drives(&dir.join(format!("{}.conf", id)), &prepared.drives)?;
+        // prompt or running on the drives from before. The Games page's
+        // status line and the notice have room for one line, so the whole
+        // of it goes to the terminal and the log.
+        let file = dir.join(format!("{}.conf", id));
+        if let Err(missing) = crate::path_errors::check_profile_drives(&file, &prepared.drives) {
+            eprintln!("{}", missing.text);
+            self.cpu.bus.log_string(&format!("[CONFIG] {}", missing.text));
+            return Err(missing.summary(&format!("games/{}.conf", id)));
+        }
         if let Some(previous) = self.game.take() {
             self.end_game(previous);
         }
@@ -145,7 +152,8 @@ impl MainHost<'_, '_> {
         let name = |path: &std::path::Path| path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
         let result = match drop_action(path) {
             DropAction::ImportGame(source) => {
-                self.import_game(&source).map(|(id, imported)| self.launch_game(&id).unwrap_or(imported))
+                // A game that is imported but can't start says why.
+                self.import_game(&source).map(|(id, _)| self.launch_game(&id).unwrap_or_else(|e| e))
             }
             DropAction::MountFolder(dir) => {
                 mount(self, free(self.cpu), &dir, DriveKind::HardDisk).map(|d| format!("{}: is {}", disk::drive_letter(d), name(&dir)))
