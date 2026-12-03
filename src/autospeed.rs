@@ -71,6 +71,13 @@
 //! emulator's own DPMI host runs has no such system under it: what halts it
 //! is its own wait for the timer (Alien Odyssey's intro, whose waits the
 //! idle skip skips), and the menu it spins in after that is still a menu.
+//! A real-mode program that runs much 32-bit code (`CODE386`
+//! instructions) was written for a 386 too, and is none of the 1980s
+//! games: it goes down to a protected-mode program's least speed instead
+//! of the real-mode one, within what its CPU model ran (a fade in
+//! Bugfixed runs for seconds without drawing, #2836). The CPU counts such
+//! code where it decodes it (`Cpu::code386`), and the instructions it
+//! runs from its caches pay nothing for that.
 //! Once a program stops reading and writing (a real-mode one, its drives),
 //! it goes back to the speed it had at once, not a measurement later:
 //! programs time their delay loops right after loading, and a loop timed at
@@ -493,6 +500,15 @@ const POLLS_PER_SECOND: f64 = 300.0;
 /// 386 or better and paces itself: about a 486 at 25 MHz. Less, a game's
 /// menus take seconds to draw.
 const PROTECTED_LEAST: u32 = 20_000;
+/// A real-mode program that has run this many instructions with 32-bit
+/// operands or addresses (`Cpu::code386`, counted as they are decoded)
+/// was written for a 386. A 1980s or 286-era game that checks for a 486
+/// or a Pentium runs about ten (PUSHFD, POPFD, CPUID and their moves),
+/// and the emulated CPU always passes the check. A program written for
+/// a 386 has hundreds or thousands, decoded again as its code changes:
+/// Bugfixed (#2836) has 50 in its loader, 231 a few seconds in and 7
+/// million by its morph part.
+const CODE386: u32 = 64;
 /// A protected-mode program halted this share of a measurement: an
 /// operating system's idle loop, which halts while nothing runs.
 const IDLES: f64 = 0.5;
@@ -1998,6 +2014,26 @@ pub struct AutoSpeed {
     /// The most a real-mode program gets for its frames on the CPU model
     /// (`CpuModel::auto_real_most`), if it has one.
     real_most: Option<u32>,
+    /// How many instructions of 32-bit code the real-mode program has
+    /// run (`Cpu::code386`). With `CODE386` or more (`runs_386`) it was
+    /// written for a 386 or better, as a protected-mode program was, and
+    /// none of the speed-sensitive games of the 1980s that the real-mode
+    /// speed is for. It goes no slower than a protected-mode program
+    /// (`least`), within its CPU model's most (`real_most`), and without
+    /// frames it is treated as a protected-mode program that neither
+    /// loads nor idles: it steps down to that least speed, by
+    /// `WAITING_STEP` a measurement, instead of going to the real-mode
+    /// speed at once. Bugfixed (ACME, 1994) runs in real mode with 32-bit
+    /// operands throughout. Its morph part's fade steps by the timer ticks
+    /// a frame took, and at the 486's 52,800 one frame in three takes
+    /// none: the fade then runs 65,536 empty passes, 185 million
+    /// instructions without a frame. At the real-mode speed of 3000 that
+    /// took a minute, and the parts after it were cut short to keep up
+    /// with the music (#2836). Stepping down, it ends in about 8 s, and
+    /// at the lower speed each frame after it takes a tick. Keeping
+    /// 52,800 ends each stall in 4 s, but the next one comes a few frames
+    /// later.
+    code386: u32,
     /// The protected-mode system halted at least `IDLES` of a measurement
     /// since it started: it has an idle loop. Kept until the machine goes
     /// back to real mode (a reboot, the program's end), and in save states
@@ -2063,6 +2099,7 @@ impl AutoSpeed {
             loading: false,
             protected_least: PROTECTED_LEAST,
             real_most: None,
+            code386: 0,
             idles: false,
             busy_os: true,
             dpmi_client: false,
@@ -2076,6 +2113,7 @@ impl AutoSpeed {
         Self {
             protected_least: self.protected_least,
             real_most: self.real_most,
+            code386: self.code386,
             idles: self.idles,
             busy_os: self.busy_os,
             dpmi_client: self.dpmi_client,
@@ -2148,6 +2186,17 @@ impl AutoSpeed {
     /// or `None` for all the host has.
     pub fn set_real_most(&mut self, most: Option<u32>) {
         self.real_most = most;
+    }
+
+    /// How many instructions of 32-bit code the real-mode program has run
+    /// (`code386`).
+    pub fn set_code386(&mut self, count: u32) {
+        self.code386 = count;
+    }
+
+    /// Whether the real-mode program was written for a 386 (`code386`).
+    fn runs_386(&self) -> bool {
+        self.code386 >= CODE386
     }
 
     /// The machine left protected mode: whatever runs next hasn't shown
@@ -2629,7 +2678,7 @@ impl AutoSpeed {
             });
             eprintln!(
                 "[auto] {} -> {} (host {}): {:?} {:?} floor={:?} fell={:?} idles={} \
-                 longest_frame={} windows={}",
+                 code386={} longest_frame={} windows={}",
                 current,
                 next,
                 host_max,
@@ -2638,6 +2687,7 @@ impl AutoSpeed {
                 self.floor,
                 self.fell,
                 self.idles,
+                self.code386,
                 longest,
                 windows
             );
@@ -2844,12 +2894,20 @@ impl AutoSpeed {
     }
 
     /// The least speed there is: a faster model's, and the one a try for
-    /// evenness found (`even_at`), only up to what the host has.
+    /// evenness found (`even_at`), only up to what the host has. A
+    /// real-mode program written for a 386 (`runs_386`) has a
+    /// protected-mode program's, within what its CPU model ran
+    /// (`real_most`): 16,000 on a 386.
     fn least(&self, protected: bool, host_max: u32) -> u32 {
-        let least = if protected {
-            self.base
+        let least = if protected || self.runs_386() {
+            let least = self
+                .base
                 .max(PROTECTED_LEAST)
-                .max(self.protected_least.min(host_max))
+                .max(self.protected_least.min(host_max));
+            match self.real_most {
+                Some(most) if !protected => least.min(most.max(self.base)),
+                _ => least,
+            }
         } else {
             self.base
         };
@@ -3089,7 +3147,10 @@ impl AutoSpeed {
             // (`loading`) and runs enough that it wouldn't sit halted for
             // `LOADING_HALTED` of it at the real-mode speed; its writes to
             // video memory are the 1980s games' piecemeal drawing, which
-            // keeps the real-mode speed.
+            // keeps the real-mode speed. One written for a 386
+            // (`runs_386`) is none of those, and goes on as a protected-mode
+            // program that neither loads nor idles: in a demo's loop
+            // without frames, it steps down to its least speed.
             let works = if protected {
                 m.halted < IDLES && m.output >= WORKING
             } else {
@@ -3101,7 +3162,7 @@ impl AutoSpeed {
                 self.working = Some(clamp(judged));
                 self.flat_out = true;
                 top
-            } else if !protected {
+            } else if !protected && !self.runs_386() {
                 base
             } else if m.halted >= IDLES {
                 clamp(judged)
@@ -5069,6 +5130,39 @@ mod tests {
         // Spinning without doing anything, it gets less.
         let mut auto = AutoSpeed::new(3000, None);
         assert_eq!(auto.decide(100_000, &nothing(0.0, 100.0)(0), true, HOST), 80_000);
+    }
+
+    #[test]
+    fn a_real_mode_program_with_32_bit_code_steps_down_to_a_386s_least() {
+        // A fade in Bugfixed runs without frames after drawing at 43,000
+        // (#2836): it steps down to the protected-mode least speed, and
+        // stays there, where 16-bit code goes to 3000 at once.
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.set_real_most(crate::cpu::CpuModel::I486.auto_real_most());
+        assert_eq!(auto.decide(43_000, &STILL, false, HOST), 3000);
+        // A CPU check's few instructions don't make it 386 code.
+        auto.set_code386(CODE386 - 1);
+        assert_eq!(auto.decide(43_000, &STILL, false, HOST), 3000);
+        auto.set_code386(CODE386);
+        let mut speed = 43_000;
+        let mut speeds = Vec::new();
+        for _ in 0..6 {
+            speed = auto.decide(speed, &STILL, false, HOST);
+            speeds.push(speed);
+        }
+        assert_eq!(speeds, [34_400, 27_520, 22_016, 20_000, 20_000, 20_000]);
+        // Its frames still go no faster than its CPU ran, and no slower
+        // than that least.
+        let speeds = (0..20).fold(vec![3000], |mut speeds, _| {
+            let speed = *speeds.last().unwrap();
+            speeds.push(auto.decide(speed, &game(1e-4, f64::INFINITY)(speed), false, HOST));
+            speeds
+        });
+        assert!(speeds[1..].iter().all(|&s| (20_000..=52_800).contains(&s)), "{:?}", speeds);
+        // On a 386, its least is what the 386 ran.
+        auto.set_real_most(crate::cpu::CpuModel::I386.auto_real_most());
+        assert_eq!(auto.decide(43_000, &STILL, false, HOST), 34_400);
+        assert_eq!(auto.decide(17_000, &STILL, false, HOST), 16_000);
     }
 
     #[test]
