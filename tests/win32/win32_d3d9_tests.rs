@@ -7,8 +7,9 @@
 //! buffer, asks an event query, records the scissor rectangle in a
 //! state block, and sets 512 vertex shader constants, which a mixed
 //! device takes in hardware too, and 256 integer ones. Last it makes
-//! the shader validator D3DX uses, which passes a shader. The program
-//! is made as in win32_d3d_tests.rs, whose helpers it uses.
+//! the shader validator D3DX uses, asks it for IUnknown, and has it
+//! pass a shader's version token. The program is made as in
+//! win32_d3d_tests.rs, whose helpers it uses.
 
 use super::win32_d3d_tests::{
     Arg, Calls, DONE, RESULTS, finish, machine_toadforce, peek, program, put_f32s, put32, results,
@@ -35,6 +36,9 @@ const CONSTANT_OUT: u32 = 0x70;
 const VS: u32 = 0x80;
 const VS_OUT: u32 = 0x84;
 const VALIDATOR: u32 = 0x88;
+const VALIDATOR_OUT: u32 = 0x8C;
+/// IID_IUnknown.
+const IUNKNOWN: u32 = 0x90;
 const CLASS: u32 = 0x100;
 const PRESENT: u32 = 0x120;
 const SCISSOR: u32 = 0x160;
@@ -127,6 +131,7 @@ const D3D9: (&str, &[&str]) = (
 const CREATE_WINDOW: usize = 0;
 const DIRECT3D_CREATE9: usize = 1;
 const SHADER_VALIDATOR_CREATE9: usize = 2;
+const VALIDATOR_QUERY_INTERFACE: u32 = 0;
 const VALIDATOR_RELEASE: u32 = 2;
 const VALIDATOR_BEGIN: u32 = 3;
 const VALIDATOR_INSTRUCTION: u32 = 4;
@@ -194,6 +199,8 @@ fn device_program() -> (Vec<u8>, u32) {
     element(&mut d, ELEMENTS + 8, (0, 4, 2, 0, 0, 0));
     element(&mut d, ELEMENTS + 16, (0xFF, 0, 17, 0, 0, 0));
     put_f32s(&mut d, CONSTANTS + 16 * 95, &[1.0, 2.0, 3.0, 4.0]);
+    d[IUNKNOWN as usize + 8] = 0xC0;
+    d[IUNKNOWN as usize + 15] = 0x46;
     // vs_1_1: dcl_color v0, dcl_position v1, add oPos, v1, c0, and
     // mov oD0, c1. The inputs are in the other order from the
     // fixed-function registers', so the DCLs decide where they go. c0
@@ -372,9 +379,14 @@ fn device_program() -> (Vec<u8>, u32) {
         c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER_CONSTANT_I, &ints)?;
         let pixel_ints = [Arg::I(0), Arg::At(CONSTANTS), Arg::I(17)];
         c.com(a, l, DEVICE, DEV_SET_PIXEL_SHADER_CONSTANT_I, &pixel_ints)?;
-        // D3DX's shader validator, which passes the shader's tokens.
+        // D3DX's shader validator. Its IUnknown is itself, with a
+        // second reference, which Release gives back. It passes the
+        // shader's version token.
         c.api(a, l, SHADER_VALIDATOR_CREATE9, &[])?;
         a.mov(dword_ptr(l.at(VALIDATOR)), eax)?;
+        let unknown = [Arg::At(IUNKNOWN), Arg::At(VALIDATOR_OUT)];
+        c.com(a, l, VALIDATOR, VALIDATOR_QUERY_INTERFACE, &unknown)?;
+        c.com(a, l, VALIDATOR, VALIDATOR_RELEASE, &[])?;
         let begin = [Arg::I(0), Arg::I(0), Arg::I(0)];
         c.com(a, l, VALIDATOR, VALIDATOR_BEGIN, &begin)?;
         let tokens = [Arg::I(0), Arg::I(0), Arg::At(SHADER), Arg::I(1)];
@@ -398,10 +410,11 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     // GetAdapterModeCount a number of modes. CheckDeviceFormat says that
     // the card makes no mipmaps, and filters A8R8G8B8. The occlusion
     // query is refused, and so are vertex shader constants past 8192
-    // and pixel shader integer constants past 16. Every other call
-    // succeeds.
-    assert_eq!(r.len(), 54, "results: {r:X?}");
-    assert!(r[0] != 0 && r[1] != 0 && r[49] != 0, "results: {r:X?}");
+    // and pixel shader integer constants past 16. The shader validator
+    // is a pointer, and Release gives its count: 1 after the reference
+    // QueryInterface added, then 0. Every other call succeeds.
+    assert_eq!(r.len(), 56, "results: {r:X?}");
+    assert!(r[0] != 0 && r[1] != 0, "results: {r:X?}");
     assert!(r[3] > 0, "no R5G6B5 modes: {r:X?}");
     assert_eq!(r[4..6], [D3DOK_NOAUTOGEN, 0], "results: {r:X?}");
     let refused = 35;
@@ -410,8 +423,13 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     assert_eq!(r[past], D3DERR_INVALIDCALL, "results: {r:X?}");
     let pixel_ints = 48;
     assert_eq!(r[pixel_ints], D3DERR_INVALIDCALL, "results: {r:X?}");
+    let (validator, released_once) = (49, 51);
+    assert_ne!(r[validator], 0, "results: {r:X?}");
+    assert_eq!(peek(&cpu, data + VALIDATOR_OUT), r[validator]);
+    assert_eq!(r[released_once], 1, "results: {r:X?}");
+    let not_hrs = [0, 1, 3, 4, refused, past, pixel_ints, validator];
     for (i, &hr) in r.iter().enumerate() {
-        if ![0, 1, 3, 4, refused, past, pixel_ints, 49].contains(&i) {
+        if !not_hrs.contains(&i) && i != released_once {
             assert_eq!(hr, 0, "call {i}: {r:X?}");
         }
     }

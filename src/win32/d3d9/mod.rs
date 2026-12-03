@@ -1107,10 +1107,23 @@ fn validator_count(cpu: &mut Cpu, this: u32) -> Option<u32> {
     (vtable == V_VALIDATOR9 && cpu.bus.guest_probe(this, 12, true)).then_some(this + com::HEADER)
 }
 
-/// QueryInterface(this, iid, out): the validator has no other interface.
+/// QueryInterface(this, iid, out): IUnknown, which every COM object
+/// gives, is the validator itself with another reference, as in Wine.
+/// It gives no other interface: the SDK's headers don't declare
+/// IDirect3DShaderValidator9, so programs have no IID to ask for it by.
 fn validator_query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    com::write_out(cpu, args[2], 0);
-    Some(com::E_NOINTERFACE)
+    let [this, iid, out] = args[..] else {
+        return Some(com::E_INVALIDARG);
+    };
+    if !com::write_out(cpu, out, 0) {
+        return Some(com::E_POINTER);
+    }
+    if Guid::read(cpu, iid) != Some(com::IID_IUNKNOWN) || validator_count(cpu, this).is_none() {
+        return Some(com::E_NOINTERFACE);
+    }
+    validator_add_ref(cpu, &[this]);
+    com::write_out(cpu, out, this);
+    Some(com::S_OK)
 }
 
 /// AddRef(this): the new count.
