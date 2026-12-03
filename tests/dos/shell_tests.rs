@@ -673,7 +673,8 @@ fn ctrl_r_searches_the_history_as_text_is_typed() {
 
 #[test]
 fn tab_on_an_empty_line_starts_at_the_first_program() {
-    // A game's folder: two directories and its batch file.
+    // C: with two directories and AUTOEXEC.BAT, as in the Duke Nukem 3D
+    // shareware folder.
     let base = scratch("tab_empty", &["c/DUKE3D", "c/GOODIES"]);
     fs::write(base.join("c/AUTOEXEC.BAT"), b"").unwrap();
     let mut cpu = Cpu::new(base.join("c"));
@@ -708,6 +709,30 @@ fn first_word_candidates_come_in_dosbox_order() {
         names,
         ["GAME.BAT", "GO.EXE", "GOTO", "GAMMA", "GAMES", "GRAPH.TXT"]
     );
+}
+
+#[test]
+fn a_built_in_typed_in_full_stays_first() {
+    let base = scratch("tab_built_in", &["c"]);
+    for file in ["c/CDPLAYER.EXE", "c/DIRT.EXE"] {
+        fs::write(base.join(file), b"").unwrap();
+    }
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.load_shell();
+
+    // Tab on a built-in's whole name keeps it; the program comes next.
+    type_keys(&mut cpu, "cd\t\r");
+    assert_eq!(run_until_command(&mut cpu).as_deref(), Some("CD"));
+    type_keys(&mut cpu, "cd\t\t\r");
+    assert_eq!(run_until_command(&mut cpu).as_deref(), Some("CDPLAYER.EXE"));
+
+    // No grey rest of a program after it, so Right leaves the line as is.
+    type_keys(&mut cpu, "dir");
+    run_keys(&mut cpu);
+    assert_eq!(last_row_with(&cpu, "C:\\>dir").as_deref(), Some("C:\\>dir"));
+    extended_key(&mut cpu, RIGHT);
+    type_keys(&mut cpu, "\r");
+    assert_eq!(run_until_command(&mut cpu).as_deref(), Some("dir"));
 }
 
 #[test]

@@ -2,9 +2,9 @@
 //! completed to each name that fits in turn. The command a line begins
 //! with completes to the programs here first, then the built-in
 //! commands, the programs on the PATH and the other files and
-//! directories; the words after it to the files and directories (only
-//! the directories after CD, MD and RD), the variables after SET, and a
-//! variable after a '%'.
+//! directories, but to a built-in typed in full first of all; the words
+//! after it to the files and directories (only the directories after
+//! CD, MD and RD), the variables after SET, and a variable after a '%'.
 
 use crate::cpu::Cpu;
 use crate::dosstr;
@@ -83,6 +83,14 @@ pub fn candidates(cpu: &Cpu, typed: &[u8]) -> (usize, Vec<String>) {
             );
             names.extend(path_programs(cpu, &name).into_iter().filter(|p| !stems.contains(&p.to_ascii_uppercase())));
             names.extend(others);
+            // A built-in typed in full stays first, so Tab keeps it and no
+            // program here is suggested after it.
+            if let Some(i) = names.iter().position(|n| {
+                n.eq_ignore_ascii_case(&name) && crate::command::names().any(|c| c == n)
+            }) {
+                let exact = names.remove(i);
+                names.insert(0, exact);
+            }
             dedup(names)
         }
         None => files(cpu, &name, false),
