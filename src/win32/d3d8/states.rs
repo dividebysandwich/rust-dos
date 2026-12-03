@@ -1389,7 +1389,10 @@ pub fn capture_new_block(cpu: &mut Cpu, id: u32, kind: u32) -> Result<u32, u32> 
             list.push(change(LIGHT_ENABLE, l.index, 0, Vec::new()));
         }
         list.push(change(VSHADER, 0, 0, Vec::new()));
-        for r in 0..VS_CONSTANTS as u32 {
+        // Every constant the device takes: software vertex processing's
+        // 8192 on a Direct3D 9 device that has them.
+        let constants = get(cpu, id).map_or(VS_CONSTANTS, |d| super::device::vs_constants(d));
+        for r in 0..constants as u32 {
             list.push(change(VCONST, r, 0, Vec::new()));
         }
     }

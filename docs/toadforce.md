@@ -530,16 +530,17 @@ section covers names that section.
   shaders 1.0 and 1.1 on the processor, as it did on a GeForce2, and
   Direct3D 9 runs them up to vs_3_0, as its software vertex processing
   does on a real system whatever the card. Each shader is translated
-  once, when it is made or first drawn with, into a list of operations
-  on a flat register file (`src/win32/d3d8/program.rs`), which runs for
-  each vertex. Direct3D 8's device capabilities report vs_1_1 with 96
-  constants. Direct3D 9's report vs_3_0 with 8192 constants while the
-  device processes vertices in software (a software device, or a mixed
-  one after `SetSoftwareVertexProcessing(TRUE)`), and the card's none
-  while a mixed device processes them in hardware, as Windows does. The
-  adapter's capabilities and a hardware device report none. A vs_3_0
-  shader reads no textures (`VertexTextureFilterCaps` is 0), and
-  `texldl` gives (0, 0, 0, 1). `CreatePixelShader` fails in both.
+  when it is made, and again after a state loads, into a list of
+  operations on a flat register file (`src/win32/d3d8/program.rs`),
+  which runs for each vertex. Direct3D 8's device capabilities report
+  vs_1_1 with 96 constants. Direct3D 9's report vs_3_0 with 8192
+  constants while the device processes vertices in software (a software
+  device, or a mixed one after `SetSoftwareVertexProcessing(TRUE)`), and
+  the card's none while a mixed device processes them in hardware, as
+  Windows does. The adapter's capabilities and a hardware device report
+  none. A vs_3_0 shader reads no textures (`VertexTextureFilterCaps` is
+  0), and `texldl` gives (0, 0, 0, 1). `CreatePixelShader` fails in
+  both.
 - **Points.** Direct3D draws points one pixel wide (Direct3D 8's
   `MaxPointSize` is 1.0): the HAL leaves the card's point size states
   at their reset values, so the point sizes, point sprites and distance

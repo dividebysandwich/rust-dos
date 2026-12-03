@@ -115,17 +115,6 @@ fn shading(d: &Device) -> Option<Shading> {
     Some(Shading::Fixed(Layout::of_d3d8(h)?))
 }
 
-/// Make the program of the device's vertex shader again where a state
-/// left it out (`shader::Shader::program`).
-fn ready_programs(d: &mut Device) {
-    if let Some(n) = d.nine.as_mut() {
-        n.program();
-    }
-    if let Some(s) = shader::get_shader_mut(d, d.vertex_shader) {
-        s.program();
-    }
-}
-
 /// The registers of `count` vertices from `first`, as a declaration
 /// loads them.
 fn registers(
@@ -302,11 +291,9 @@ fn draw_vertices(
     if count > MAX_VERTICES {
         return D3DERR_INVALIDCALL;
     }
-    let Some(d) = get(cpu, id) else {
+    let Some(d) = get(cpu, id).cloned() else {
         return D3DERR_INVALIDCALL;
     };
-    ready_programs(d);
-    let d = d.clone();
     let Some(shading) = shading(&d) else {
         return D3DERR_INVALIDCALL;
     };

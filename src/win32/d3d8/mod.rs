@@ -780,7 +780,8 @@ pub struct Object {
     /// whether it was issued, a state block's handle.
     pub extra: Since<D3D9_SAVED, Vec<u32>>,
     /// A vertex shader's program, made of its function (`extra`) when
-    /// it is made; a state doesn't keep it (`d3d9::states::Nine`).
+    /// it is made, and again after a load, as a state doesn't keep it
+    /// (`State::after_load`).
     pub program: Option<std::sync::Arc<program::Program>>,
 }
 
@@ -827,6 +828,40 @@ impl State {
             .filter(|(_, o)| o.as_ref().is_some_and(&f))
             .map(|(i, _)| i as u32 + 1)
             .collect()
+    }
+
+    /// Make the vertex shaders' programs again after a load, as a state
+    /// doesn't keep them: Direct3D 9's shader objects', each device's
+    /// Direct3D 8 shaders', and a Direct3D 9 device's current one, which
+    /// is its shader object's. A draw then finds them as it did before
+    /// the state was saved.
+    pub fn after_load(&mut self) {
+        use std::sync::Arc;
+        let compile = |f: &[u32]| program::Program::compile(f).map(Arc::new);
+        let shader9 = crate::win32::d3d9::V_VERTEXSHADER9 as u32;
+        for o in self.objects.iter_mut().flatten() {
+            if o.vtable == shader9 {
+                o.program = compile(&o.extra.0[..]);
+            }
+            if let Some(d) = o.dev.as_mut() {
+                for s in d.shaders.iter_mut().flatten() {
+                    s.program = compile(&s.function[..]);
+                }
+            }
+        }
+        let programs: Vec<_> = self
+            .objects
+            .iter()
+            .map(|o| o.as_ref().and_then(|o| o.program.clone()))
+            .collect();
+        for o in self.objects.iter_mut().flatten() {
+            if let Some(n) = o.dev.as_mut().and_then(|d| d.nine.as_mut()) {
+                let at = (*n.vs).checked_sub(1).map(|i| i as usize);
+                n.vs_program = at
+                    .and_then(|i| programs.get(i).cloned().flatten())
+                    .or_else(|| compile(&n.vs_function.0[..]));
+            }
+        }
     }
 }
 

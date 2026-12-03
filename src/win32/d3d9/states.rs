@@ -16,9 +16,9 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
+use crate::win32::com;
 use crate::win32::d3d8::program::Program;
 use std::sync::Arc;
-use crate::win32::com;
 
 /// The W32 version whose states have a device's vertex shader of
 /// Direct3D 9's.
@@ -53,8 +53,8 @@ pub struct Nine {
     /// (`device::swap_chain`).
     pub chain: u32,
     /// The vertex shader (an object of Direct3D 9's, 0 for none), its
-    /// function's tokens, and the program made of them, which a state
-    /// doesn't keep.
+    /// function's tokens, and the object's program made of them, which a
+    /// state doesn't keep: a load gives it back (`d3d8::State::after_load`).
     pub vs: Since<VS_SAVED, u32>,
     pub vs_function: Since<VS_SAVED, Vec<u32>>,
     pub vs_program: Option<Arc<Program>>,
@@ -121,6 +121,7 @@ impl Nine {
         if *self.vs == id {
             self.vs = Since(0);
             self.vs_function.0.clear();
+            self.vs_program = None;
         }
     }
 
@@ -157,14 +158,6 @@ impl Nine {
         }
         let decl = super::decl::shader_inputs(elements, &program.inputs);
         Some((decl, program.clone()))
-    }
-
-    /// The program of the vertex shader's function, made again if a
-    /// state left it out.
-    pub fn program(&mut self) {
-        if self.vs_program.is_none() && *self.vs != 0 && !self.vs_function.is_empty() {
-            self.vs_program = Program::compile(&self.vs_function).map(Arc::new);
-        }
     }
 }
 

@@ -364,12 +364,15 @@ enum Op {
 }
 
 /// Where vs_3_0's output register components go once the vertex is
-/// done: the register, its mask, and the place in the file.
+/// done: the register, its mask, and the place in the file. A scalar
+/// output (fog, point size) is the first component the mask names, which
+/// goes to x, where the draw reads it.
 #[derive(Clone, Copy, Debug)]
 struct OutMap {
     from: u8,
     mask: u8,
     to: u16,
+    scalar: bool,
 }
 
 /// A function made ready to run.
@@ -1010,6 +1013,7 @@ impl Builder {
                                 from: r.num as u8,
                                 mask: r.mask,
                                 to: to as u16,
+                                scalar: matches!(u, USAGE_FOG | USAGE_PSIZE),
                             });
                         }
                     }
@@ -1517,8 +1521,10 @@ impl Machine<'_> {
     fn run(&mut self) {
         let ops = &self.p.ops;
         let mut pc = 0usize;
-        // A bound on the operations a vertex runs, past which a broken
-        // function stops: loops of 255 at most, nested four deep.
+        // A bound on the operations a vertex runs, past which it stops:
+        // about 256 times the 65535 instructions the caps let a function
+        // run (MaxVShaderInstructionsExecuted), which only a broken one
+        // passes.
         let mut budget: u32 = 1 << 24;
         while let Some(op) = ops.get(pc) {
             pc += 1;
@@ -1761,6 +1767,10 @@ impl Program {
                 for o in &self.outputs {
                     let from = m.r[O0 + o.from as usize];
                     let to = &mut m.r[o.to as usize];
+                    if o.scalar {
+                        to[0] = from[o.mask.trailing_zeros() as usize & 3];
+                        continue;
+                    }
                     // The components the DCL names, in their places, as
                     // a pixel shader's DCL of the same mask reads them.
                     for (c, v) in from.iter().enumerate() {

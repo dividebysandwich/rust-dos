@@ -8,10 +8,10 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
-use crate::win32::d3d8::program::Program;
-use std::sync::Arc;
 use crate::win32::com;
+use crate::win32::d3d8::program::Program;
 use crate::win32::ddraw;
+use std::sync::Arc;
 
 // IDirect3DSwapChain9.
 
@@ -348,8 +348,9 @@ pub fn state_block_apply(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-// Shaders: vs_1_0 and vs_1_1 vertex shaders, which Direct3D 8's
-// machine runs (`d3d8::shader`), and no pixel shaders: the caps say so.
+// Shaders: vertex shaders up to vs_3_0, which run on the processor as
+// Direct3D 8's do (`d3d8::program`), and no pixel shaders: the caps say
+// so.
 
 /// CreateVertexShader(this, function, out): a function with its DCL
 /// instructions, vs_1_0 or vs_1_1 on any device, and up to vs_3_0 (the

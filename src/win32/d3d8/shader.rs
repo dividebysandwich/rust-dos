@@ -20,8 +20,9 @@ use super::{D3D_OK, D3DERR_INVALIDCALL};
 use crate::cpu::Cpu;
 
 /// A vertex shader: its declaration's tokens and its function's (none
-/// for a fixed-function one), and the program made of the function,
-/// which a state doesn't keep (`program`).
+/// for a fixed-function one), and the program made of the function
+/// (None for a fixed-function one), which a state doesn't keep: a load
+/// makes it again (`d3d8::State::after_load`).
 #[derive(Clone, Debug, Default)]
 pub struct Shader {
     pub decl: Vec<u32>,
@@ -30,17 +31,6 @@ pub struct Shader {
 }
 
 crate::state_fields!(Shader { decl, function } skip { program });
-
-impl Shader {
-    /// The program of its function, made again if a state left it out:
-    /// None for a fixed-function shader.
-    pub fn program(&mut self) -> Option<Arc<Program>> {
-        if self.program.is_none() && !self.function.is_empty() {
-            self.program = Program::compile(&self.function).map(Arc::new);
-        }
-        self.program.clone()
-    }
-}
 
 /// The first handle of a shader's: handles below it are FVF codes.
 const HANDLE_BASE: u32 = 0xF000_0000;
@@ -59,12 +49,6 @@ pub fn is_handle(h: u32) -> bool {
 pub fn get_shader(d: &Device, h: u32) -> Option<&Shader> {
     let i = h.checked_sub(HANDLE_BASE + 1)? as usize;
     d.shaders.get(i)?.as_ref()
-}
-
-/// The shader of the handle `h`, to change.
-pub fn get_shader_mut(d: &mut Device, h: u32) -> Option<&mut Shader> {
-    let i = h.checked_sub(HANDLE_BASE + 1)? as usize;
-    d.shaders.get_mut(i)?.as_mut()
 }
 
 /// The pixel shader of the handle `h`: there are none.

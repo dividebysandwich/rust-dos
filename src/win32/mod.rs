@@ -798,6 +798,12 @@ impl Win32 {
         wnaspi32::media_changed(&mut self.wnaspi32, drive, has_disc, now);
     }
 
+    /// Make again what a state doesn't keep and the section's code
+    /// needs: the programs of Direct3D's vertex shaders.
+    pub fn after_load(&mut self) {
+        self.d3d8.after_load();
+    }
+
     /// Whether a Win32 program is running.
     pub fn active(&self) -> bool {
         !self.processes.is_empty()
