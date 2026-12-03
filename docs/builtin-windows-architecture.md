@@ -374,25 +374,24 @@ against that DLL's results in `undname_vc6.txt`).
   and explicit conversions work for any of them. As with the version,
   the setting is read when the first process starts and kept in save
   states.
-- The built-in DLLs are files in the system directory,
-  `C:\WINDOWS\SYSTEM`, as Windows has its DLLs there: programs and
-  setups that look for a DLL by its file (`CreateFile` or `fopen` for
-  reading, `OpenFile` with `OF_EXIST`, `GetFileAttributes`,
-  `FindFirstFile`) find the ones `LoadLibrary` loads (`dll_files.rs`).
-  Each file is the DLL's PE image: its headers, sections and export
-  directory as it is mapped in a process, with the functions the version
-  of Windows has, and the version resource `GetFileVersionInfo` gives
-  for it. They are there while the built-in Windows is on, and follow
-  the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a 3dfx card
-  alone (`voodoo=true`, or a Banshee or Voodoo3 as the display adapter),
-  `MSIMG32.DLL` from Windows 98 on, and a DLL that `win32_dlls_replace`
-  replaces with one of the folder's not at all. `CRTDLL.DLL`,
-  `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another kind
-  (`forwarders.rs`): no stubs, only an export directory whose every
-  entry forwards to `MSVCRT.DLL`'s function of the same name, but for
-  the few whose arguments the older runtime lays out otherwise. The
-  loader loads them as DLL files and follows the forwarders, so they are
-  modules of their own names.
+- The built-in DLLs are files in the system directory, `C:\WINDOWS\SYSTEM`,
+  as Windows has its DLLs there: programs and setups that look for a DLL by
+  its file (`CreateFile` or `fopen` for reading, `OpenFile` with `OF_EXIST`,
+  `GetFileAttributes`, `FindFirstFile`) find the ones `LoadLibrary` loads
+  (`dll_files.rs`). Each file is the DLL's PE image: its headers, sections
+  and export directory as it is mapped in a process, with the functions the
+  version of Windows has, and the version resource `GetFileVersionInfo`
+  gives for it. They are there while the built-in Windows is on, and follow
+  the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a 3dfx card alone
+  (`voodoo=true`, or a Banshee or Voodoo3 as the display adapter),
+  `MSIMG32.DLL` and `SHLWAPI.DLL` from Windows 98 on, and a DLL that
+  `win32_dlls_replace` replaces with one of the folder's not at all.
+  `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another kind
+  (`forwarders.rs`): no stubs, only an export directory whose every entry
+  forwards to `MSVCRT.DLL`'s function of the same name, but for the few
+  whose arguments the older runtime lays out otherwise. The loader loads
+  them as DLL files and follows the forwarders, so they are modules of their
+  own names.
 
   The files are writable, as Windows' own are, and show as
   FILE_ATTRIBUTE_ARCHIVE. A file of the same name on C: wins: a game
