@@ -108,6 +108,12 @@ pub trait Backend {
     fn folder_time(&self, _path: &Path) -> Option<SystemTime> {
         None
     }
+    /// The file in a host folder that reading the file `path` reads, for
+    /// `std::fs` to read on another thread (`host_file`); None where there
+    /// is none, as the default says.
+    fn host_file(&self, _path: &Path) -> Option<PathBuf> {
+        None
+    }
 }
 
 thread_local! {
@@ -223,6 +229,18 @@ pub fn is_layer(path: &Path) -> bool {
 /// Whether `path` is the backend's.
 pub fn is_foreign(path: &Path) -> bool {
     backend(path).is_some()
+}
+
+/// The file in a host folder that reading `path` reads, for `std::fs` to
+/// read on another thread, which has neither this thread's layers nor its
+/// backend: `path` itself without a scheme, what a layer gives for it (an
+/// overlay's file in its upper folder or in the host folder below), or
+/// None (a file in an archive or a frontend's).
+pub fn host_file(path: &Path) -> Option<PathBuf> {
+    if !has_scheme(path) {
+        return Some(path.to_path_buf());
+    }
+    backend(path)?.host_file(path).filter(|file| !has_scheme(file))
 }
 
 /// An open file. As with `std::fs::File`, a `&File` reads, writes and

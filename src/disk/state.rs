@@ -77,7 +77,7 @@ impl DiskController {
             // Read again from the host folders.
             host_dirs: _,
             // The host's file cache: nothing the guest sees.
-            warmed: _,
+            read_ahead: _,
             // The built-in Windows's, which shows them as configured.
             system_files: _,
             // Set only while a call runs (`long_name_call`).

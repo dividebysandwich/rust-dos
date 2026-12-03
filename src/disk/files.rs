@@ -819,20 +819,22 @@ impl DiskController {
     }
 
     /// Read `len` bytes of the open file `sft` from `offset` into the
-    /// host's file cache, on a thread of their own, for a view of a file
-    /// mapping (`MapViewOfFile`). The guest reads such a view a page at a
-    /// time, as it first touches each page, and each read stops the
-    /// emulation until the host's disk gives the page: on a hard disk a
-    /// seek for each, which Age of Empires II's resource files turn into
-    /// stalls of 40 to 100 ms (#2871). Read ahead in order, the pages are
-    /// in the cache by the time the guest asks.
+    /// host's file cache, on a thread of its own (read_ahead.rs), for a
+    /// view of a file mapping (`MapViewOfFile`). The guest reads such a
+    /// view a page at a time, as it first touches each page, and each read
+    /// stops the emulation until the host's disk gives the page: on a hard
+    /// disk a seek for each, which Age of Empires II's resource files turn
+    /// into stalls of 40 to 100 ms (#2871). Read ahead in order, the pages
+    /// are in the cache by the time the guest asks.
     ///
     /// Nothing the guest sees changes: the pages still come through
     /// `read_file`, with the drive charged as before, and the thread only
-    /// reads. Each host file is read ahead once per run, from the first
-    /// view of it. A file on a disk image, a CD image, in memory, or
-    /// behind a frontend's file system (`hostfs::is_foreign`) is left
-    /// alone.
+    /// reads. Each megabyte of a host file is read ahead once per run, by
+    /// the first view that has it, so later views read what the earlier
+    /// ones left out. A file in an overlay is read from the host file its
+    /// reads go to (`hostfs::host_file`). A file on a disk image, a CD
+    /// image, in memory, in an archive or behind a frontend's file system
+    /// is left alone.
     pub fn warm_host_file(&mut self, sft: u16, offset: u64, len: u64) {
         /// The most that one view reads ahead.
         const MOST: u64 = 256 << 20;
@@ -842,33 +844,13 @@ impl DiskController {
         let (OpenData::Host(..), FileId::Host(path)) = (&open.data, &open.id) else {
             return;
         };
-        if len == 0 || hostfs::is_foreign(path) || !self.warmed.insert(path.clone()) {
+        let parts = self.read_ahead.take(path, offset, len.min(MOST));
+        if parts.is_empty() {
             return;
         }
-        let path = path.clone();
-        let len = len.min(MOST);
-        #[cfg(target_arch = "wasm32")]
-        let _ = (path, offset, len);
-        #[cfg(not(target_arch = "wasm32"))]
-        let _ = std::thread::Builder::new()
-            .name("view read-ahead".into())
-            .spawn(move || {
-                let Ok(mut file) = std::fs::File::open(&path) else {
-                    return;
-                };
-                if file.seek(SeekFrom::Start(offset)).is_err() {
-                    return;
-                }
-                let mut buffer = vec![0u8; 1 << 20];
-                let mut left = len;
-                while left > 0 {
-                    let want = left.min(buffer.len() as u64) as usize;
-                    match file.read(&mut buffer[..want]) {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => left -= n as u64,
-                    }
-                }
-            });
+        if let Some(host) = hostfs::host_file(path) {
+            read_ahead::read(host, parts);
+        }
     }
 
     // INT 21h, AH=3Fh: Read from File

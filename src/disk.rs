@@ -24,6 +24,7 @@ mod layout;
 mod locks;
 mod mount;
 mod paths;
+mod read_ahead;
 mod search;
 mod state;
 mod system_files;
@@ -1033,9 +1034,9 @@ pub struct DiskController {
     pub(crate) media: Cell<Option<crate::savestate::media::Kept>>,
     /// The entries of host folders as last read (`host_entries`).
     host_dirs: HostDirCache,
-    /// The host files that a view of a file mapping had read ahead into
-    /// the host's file cache (`warm_host_file`).
-    warmed: std::collections::HashSet<PathBuf>,
+    /// The parts of host files that views of file mappings had read
+    /// ahead into the host's file cache (`warm_host_file`).
+    read_ahead: read_ahead::ReadAhead,
     /// The aliases the entries of host folders keep (`read_host_entries`).
     host_aliases: HostAliases,
     /// The aliases a state being loaded keeps, for once its drives are
@@ -1097,7 +1098,7 @@ impl DiskController {
             listing_notes: RefCell::default(),
             media: Cell::new(None),
             host_dirs: HostDirCache::default(),
-            warmed: Default::default(),
+            read_ahead: Default::default(),
             host_aliases: HostAliases::default(),
             aliases_from_state: None,
             system_files: Default::default(),
