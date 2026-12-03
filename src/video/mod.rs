@@ -553,7 +553,13 @@ pub fn render_screen_rows(frame: &mut Frame, bus: &Bus) -> std::ops::Range<usize
     // And a VESA mode with nothing drawn over its pixels.
     if bus.video_mode == VideoMode::Vesa && bus.vbe.mode.is_some() && !vbe_overlaid(bus) {
         frame.doubled = false;
-        render_vbe_rows(&mut frame.rgba, width, y_min..y_max, bus, &mut frame.drawn_from);
+        render_vbe_rows(
+            &mut frame.rgba,
+            width,
+            y_min..y_max,
+            bus,
+            &mut frame.drawn_from,
+        );
         return frame.drawn_from.changed.clone();
     }
     frame.drawn_from = DrawnFrom::default();
@@ -717,7 +723,13 @@ fn render_vbe(canvas: &mut [u8], canvas_w: usize, y_min: usize, y_max: usize, bu
                 swizzled.extend((row..row + src_len).map(|i| vram[(i ^ swizzle) & wrap]));
                 src = &swizzled;
             }
-            vbe_convert(src, &mut canvas[dst..dst + out_len], mode.bpp, scale, &colors);
+            vbe_convert(
+                src,
+                &mut canvas[dst..dst + out_len],
+                mode.bpp,
+                scale,
+                &colors,
+            );
         } else {
             for x in 0..mode.width as usize {
                 let rgb = if overlaid {
@@ -933,7 +945,15 @@ fn render_vbe_rows(
     // The rows drawn before are still there if the format, the shape, the
     // colours of 8-bit pixels and the gamma ramp are the same.
     let mut key = Vec::with_capacity(32 + 2 * 768);
-    for value in [mode.bpp as usize, bytes, width, height, scale, canvas_w, canvas_h] {
+    for value in [
+        mode.bpp as usize,
+        bytes,
+        width,
+        height,
+        scale,
+        canvas_w,
+        canvas_h,
+    ] {
         key.extend_from_slice(&(value as u32).to_le_bytes());
     }
     if mode.bpp == 8 {
@@ -971,7 +991,12 @@ fn render_vbe_rows(
     // A Vérité's pixels are in its RISC's byte order.
     let swizzle = vbe.scan_xor;
     let start = vbe_start(bus);
-    let DrawnFrom { rows: cached_rows, line, changed, .. } = drawn_from;
+    let DrawnFrom {
+        rows: cached_rows,
+        line,
+        changed,
+        ..
+    } = drawn_from;
     let (mut converted, mut kept) = (0, 0);
     for my in source_rows {
         // The canvas rows showing row my.
@@ -1007,8 +1032,17 @@ fn render_vbe_rows(
         converted += 1;
         drawn.copy_from_slice(src);
         let dst = first * row_bytes;
-        vbe_convert(src, &mut canvas[dst..dst + out_len], mode.bpp, scale, &colors);
-        canvas[dst + out_len..dst + row_bytes].as_chunks_mut::<4>().0.fill([0, 0, 0, 255]);
+        vbe_convert(
+            src,
+            &mut canvas[dst..dst + out_len],
+            mode.bpp,
+            scale,
+            &colors,
+        );
+        canvas[dst + out_len..dst + row_bytes]
+            .as_chunks_mut::<4>()
+            .0
+            .fill([0, 0, 0, 255]);
         if let Some([r, g, b]) = &ramp {
             for pixel in canvas[dst..dst + out_len].as_chunks_mut::<4>().0 {
                 pixel[0] = r[pixel[0] as usize];
@@ -1033,13 +1067,7 @@ fn render_vbe_rows(
 
 /// A row of VESA pixels of `bpp` bits in `src` as RGBA into `out`, each
 /// `scale` times; 8-bit ones through `colors`.
-fn vbe_convert(
-    src: &[u8],
-    out: &mut [u8],
-    bpp: u8,
-    scale: usize,
-    colors: &[(u8, u8, u8); 256],
-) {
+fn vbe_convert(src: &[u8], out: &mut [u8], bpp: u8, scale: usize, colors: &[(u8, u8, u8); 256]) {
     let five = |v: u16| ((v << 3) | (v >> 2)) as u8;
     match bpp {
         8 => vbe_row::<1>(src, out, scale, |p| colors[p[0] as usize]),

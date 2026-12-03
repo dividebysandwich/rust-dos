@@ -139,7 +139,11 @@ fn vesa_page(cpu: &Cpu) -> usize {
 pub fn vesa_flip(cpu: &mut Cpu, frame: &mut Frame, step: usize) {
     let page = vesa_page(cpu);
     let pitch = cpu.bus.vbe.pitch as usize;
-    let hidden = if cpu.bus.vbe.latched_start == 0 { page } else { 0 };
+    let hidden = if cpu.bus.vbe.latched_start == 0 {
+        page
+    } else {
+        0
+    };
     let (left, top) = (step * 7 % 760, step * 3 % 560);
     let sprite = |cpu: &mut Cpu, base: usize| {
         for y in top..top + 32 {
