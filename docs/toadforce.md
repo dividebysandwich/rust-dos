@@ -450,7 +450,7 @@ OpenGL 1.3 with the extensions listed below.
 | Points | size to 64, point sprites, distance scaling |
 | Dithering | 4x4 ordered, on 16-bit targets when the state is on, applied before the blend |
 | Indices | 16-bit; 65535 primitives a draw |
-| Vertex and pixel shaders | none (version 0.0) |
+| Vertex and pixel shaders | none in the card (version 0.0); Direct3D 8 and 9 run vertex shaders 1.1 on the processor |
 
 Reasons for the values a game can see:
 
@@ -525,11 +525,16 @@ section covers names that section.
 
 ### Direct3D
 
-- **Shaders.** The card has no vertex or pixel shaders. Direct3D 8 runs
-  vertex shaders 1.1 on the processor (`src/win32/d3d8/shader.rs`), as
-  it did on a GeForce2, on a device made with software or mixed vertex
-  processing. The adapter's capabilities and a device with hardware
-  vertex processing alone report none. `CreatePixelShader` fails.
+- **Shaders.** The card has no vertex or pixel shaders. Direct3D 8 and
+  Direct3D 9 run vertex shaders 1.0 and 1.1 (Direct3D 9's vs_1_0 and
+  vs_1_1) on the processor (`src/win32/d3d8/shader.rs`), as they did on
+  a GeForce2, on a device made with software or mixed vertex
+  processing. Such a device's capabilities report vs_1_1 with 96
+  constants; the adapter's capabilities and a device with hardware
+  vertex processing alone report none. `CreatePixelShader` fails in
+  both. Direct3D 9 runs vertex shaders up to vs_3_0 in software vertex
+  processing on a real system, whatever the card; here vs_2_0 and
+  vs_3_0 shaders are refused (#2926).
 - **Points.** Direct3D draws points one pixel wide (Direct3D 8's
   `MaxPointSize` is 1.0): the HAL leaves the card's point size states
   at their reset values, so the point sizes, point sprites and distance
