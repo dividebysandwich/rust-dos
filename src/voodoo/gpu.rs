@@ -293,7 +293,7 @@ impl Voodoo {
         if !self.gpu.borrow().tracker.any_hot() {
             return false;
         }
-        let Some(st) = job.raster_state() else {
+        let (Job::Triangle { st, .. } | Job::Fastfill { st, .. }) = job else {
             return false;
         };
         let Some(at) = self.color_buffer((st.fbz_mode >> 14) & 3) else {
@@ -460,10 +460,7 @@ impl Voodoo {
         };
         let all = (0, key.height);
         match job {
-            Job::Triangle(_) | Job::Fastfill { .. } => {
-                let st = job
-                    .raster_state()
-                    .expect("a triangle's or a fastfill's state");
+            Job::Triangle { st, .. } | Job::Fastfill { st, .. } => {
                 let rows = if whole {
                     all
                 } else {
@@ -618,8 +615,7 @@ impl Voodoo {
             (clamp(y0), clamp(y1))
         };
         match job {
-            Job::Triangle(t) => {
-                let (st, verts) = (&t.st, &t.verts);
+            Job::Triangle { st, verts, .. } => {
                 let ys = verts.iter().map(|v| v.1);
                 let low = ys.clone().fold(f32::INFINITY, f32::min);
                 let high = ys.fold(f32::NEG_INFINITY, f32::max);
@@ -1353,7 +1349,7 @@ impl Model {
 /// write, within `0..height`: all of them if they could wrap around.
 fn job_rows(job: &Job, height: u32) -> (u32, u32) {
     let rows = match job {
-        Job::Triangle(t) => backlog::triangle_rows(&t.st, &t.verts),
+        Job::Triangle { st, verts, .. } => backlog::triangle_rows(st, verts),
         Job::Fastfill { st, y0, y1, .. } => backlog::fill_rows(st, *y0, *y1),
         _ => None,
     };

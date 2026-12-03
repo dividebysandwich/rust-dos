@@ -37,32 +37,15 @@ use std::sync::{Arc, Condvar, Mutex};
 mod order;
 pub use order::Buffer;
 
-/// A triangle with `texcount` texture units: its vertices in pixels and
-/// its parameters.
-pub struct Triangle {
-    pub st: RasterState,
-    pub p: TriParams,
-    pub verts: [(f32, f32); 3],
-    pub texcount: usize,
-}
-
-/// Something drawn. A triangle's state and parameters are boxed: about
-/// 850 bytes inline, they made every job that big, and a triangle's job
-/// was copied whole each time it moved, from its making through the
-/// queues (#2904). One allocation a triangle costs less.
+/// Something drawn. Not boxed: a job is made for every triangle.
+#[allow(clippy::large_enum_variant)]
 pub enum Job {
-    /// A triangle (`Triangle`).
-    Triangle(Box<Triangle>),
+    /// A triangle with `texcount` texture units: its vertices in pixels
+    /// and its parameters.
+    Triangle { st: RasterState, p: TriParams, verts: [(f32, f32); 3], texcount: usize },
     /// A fastfill of rows `y0..y1`, columns `x0..x1`, with the dither
     /// pattern of its colour.
-    Fastfill {
-        st: Box<RasterState>,
-        dither: [u16; 16],
-        x0: i32,
-        x1: i32,
-        y0: i32,
-        y1: i32,
-    },
+    Fastfill { st: RasterState, dither: [u16; 16], x0: i32, x1: i32, y0: i32, y1: i32 },
     /// Words frame buffer writes left, in order. They are in `buffers`,
     /// each on the row it has there: with one that isn't, or with no
     /// buffers given, one worker draws them all.
@@ -120,20 +103,6 @@ pub struct Word {
 }
 
 impl Job {
-    /// A triangle's job.
-    pub fn triangle(st: RasterState, p: TriParams, verts: [(f32, f32); 3], texcount: usize) -> Job {
-        Job::Triangle(Box::new(Triangle { st, p, verts, texcount }))
-    }
-
-    /// The state a triangle or a fastfill draws with.
-    pub fn raster_state(&self) -> Option<&RasterState> {
-        match self {
-            Job::Triangle(t) => Some(&t.st),
-            Job::Fastfill { st, .. } => Some(st),
-            _ => None,
-        }
-    }
-
     /// `bytes` put into the memory from byte `at` on (`Job::Bytes`).
     #[cfg(test)]
     pub fn bytes(fb: Vram, at: usize, bytes: Vec<u8>) -> Job {
@@ -165,8 +134,7 @@ impl Job {
     /// which only a triangle drawn whole changes.
     fn run(&self, owns: impl Fn(i32) -> bool, stipple: &mut u32, stats: &mut Stats) {
         match self {
-            Job::Triangle(t) => {
-                let Triangle { st, p, verts, texcount } = &**t;
+            Job::Triangle { st, p, verts, texcount } => {
                 let flip = st.fbz_mode & (1 << 17) != 0;
                 let draw = raster::pipeline(raster::variant(st, *texcount), *texcount);
                 let mut row = |y: i32, x0: i32, x1: i32| {

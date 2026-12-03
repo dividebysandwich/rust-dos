@@ -20,7 +20,7 @@ use super::mem::Vram;
 use super::mirror::{pixel_at, span};
 use super::raster::{RasterState, Stride, screen_y};
 use super::setup::render_triangle;
-use super::workers::{Buffer, Job, Triangle, Word};
+use super::workers::{Buffer, Job, Word};
 use std::collections::{HashMap, VecDeque};
 
 /// Tiles per buffer side.
@@ -606,8 +606,8 @@ impl Footprint {
     pub fn add(&mut self, job: &Job) {
         self.add_writes(job);
         match job {
-            Job::Triangle(t) => {
-                for range in frame_buffer_texels(&t.st) {
+            Job::Triangle { st, .. } => {
+                for range in frame_buffer_texels(st) {
                     self.texture(range);
                 }
             }
@@ -627,10 +627,7 @@ impl Footprint {
     /// What `job` may write.
     pub fn add_writes(&mut self, job: &Job) {
         match job {
-            Job::Triangle(_) | Job::Fastfill { .. } => {
-                let st = job
-                    .raster_state()
-                    .expect("a triangle's or a fastfill's state");
+            Job::Triangle { st, .. } | Job::Fastfill { st, .. } => {
                 for base in std::iter::once(st.dest).chain(st.aux) {
                     self.writes_from = self.writes_from.min(2 * base as u64);
                 }
@@ -829,10 +826,10 @@ impl Readers {
     /// The texture units of triangle `job`, numbered `n`, that read the
     /// frame buffer's memory.
     fn add(&mut self, job: &Job, n: u64) {
-        let Job::Triangle(t) = job else {
+        let Job::Triangle { st, .. } = job else {
             return;
         };
-        for (unit, range) in frame_buffer_units(&t.st) {
+        for (unit, range) in frame_buffer_units(st) {
             if range.0 >= range.1 {
                 continue;
             }
@@ -1086,12 +1083,12 @@ impl Backlog {
             if !drop
                 && !a.kept
                 && a.writes[AUX].is_empty()
-                && let Job::Triangle(t) = job
-                && let Some(slot) = self.layout.slot(t.st.dest)
+                && let Job::Triangle { st, verts, .. } = job
+                && let Some(slot) = self.layout.slot(st.dest)
                 && (0..AUX).all(|r| r == slot || a.writes[r].is_empty())
                 && !over[slot].is_empty()
             {
-                drop = covered_by(&self.layout, &t.st, &t.verts, &over[slot], row);
+                drop = covered_by(&self.layout, st, verts, &over[slot], row);
             }
             // A triangle kept that takes texels from a buffer may read
             // any pixel drawn before it.
@@ -1220,10 +1217,9 @@ impl Backlog {
             let mut copy: Option<Vram> = None;
             for (n, unit) in readers {
                 let Some(i) = self.held(n) else { continue };
-                let (Job::Triangle(t), access, _) = &mut self.jobs[i] else {
+                let (Job::Triangle { st, .. }, access, _) = &mut self.jobs[i] else {
                     continue;
                 };
-                let st = &mut t.st;
                 let fb = st.fb.clone();
                 let Some(t) = st.tmu[unit].as_mut().filter(|t| t.ram.same(&fb)) else {
                     continue;
@@ -1262,7 +1258,7 @@ impl Backlog {
             }
             let right = match job {
                 _ if access.pinned => width,
-                Job::Triangle(t) if t.st.fbz_mode & 1 != 0 => t.st.clip().1,
+                Job::Triangle { st, .. } if st.fbz_mode & 1 != 0 => st.clip().1,
                 Job::Fastfill { x1, .. } => *x1,
                 _ => width,
             };
@@ -1283,9 +1279,8 @@ impl Backlog {
             // Drawing with a colour buffer's pixels as its texture, it
             // reads what was there before wherever no triangle has drawn
             // over it yet.
-            Job::Triangle(_) if access.textured() => {}
-            Job::Triangle(t) if !access.pinned => {
-                let Triangle { st, verts, .. } = &**t;
+            Job::Triangle { .. } if access.textured() => {}
+            Job::Triangle { st, verts, .. } if !access.pinned => {
                 let (numbered, layout) = (self.numbered, &self.layout);
                 let cleared = self
                     .cleared
@@ -1652,7 +1647,12 @@ mod tests {
         st.tmu = [None, None];
         let verts = [(2.0, 2.0), (10.0, 2.0), (2.0, 10.0)];
         let l = layout();
-        let triangle = || Job::triangle(st.clone(), Default::default(), verts, 0);
+        let triangle = || Job::Triangle {
+            st: st.clone(),
+            p: Default::default(),
+            verts,
+            texcount: 0,
+        };
         let row = 640usize.div_ceil(64);
         let mut pixels = vec![0u64; row * 480];
         for y in 0..12 {
@@ -1935,7 +1935,12 @@ mod tests {
         (st.dest, st.aux) = (0x1C_0000, Some(0x1E_0000));
         let fb = st.fb.clone();
         let p = Default::default();
-        let job = Job::triangle(st, p, [(0.0, 0.0); 3], 1);
+        let job = Job::Triangle {
+            st,
+            p,
+            verts: [(0.0, 0.0); 3],
+            texcount: 1,
+        };
         let mut b = Backlog {
             layout: layout(),
             ..Default::default()
@@ -1975,10 +1980,9 @@ mod tests {
         for a in DOWNLOAD.0..DOWNLOAD.1 {
             fb.set_byte(a as usize, 0xEE);
         }
-        let Job::Triangle(t) = &b.jobs[0].0 else {
+        let Job::Triangle { st, .. } = &b.jobs[0].0 else {
             panic!("a triangle")
         };
-        let st = &t.st;
         let t = st.tmu[0].as_ref().expect("unit 0");
         assert!(!t.ram.same(&fb));
         for (level, (&now, &was)) in t.lodoffset.iter().zip(&old).enumerate() {
@@ -2009,10 +2013,9 @@ mod tests {
         let mut given_out = Footprint::default();
         given_out.add(&word_at(&fb, 0x19_0000));
         assert!(!b.spare(DOWNLOAD, &given_out, |_, _| {}));
-        let Job::Triangle(t) = &b.jobs[0].0 else {
+        let Job::Triangle { st, .. } = &b.jobs[0].0 else {
             panic!("a triangle")
         };
-        let st = &t.st;
         assert!(st.tmu[0].as_ref().expect("unit 0").ram.same(&fb));
     }
 

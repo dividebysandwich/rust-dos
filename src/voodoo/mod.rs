@@ -1090,7 +1090,8 @@ impl Voodoo {
     /// A Banshee's triangle parameters and triangleCMD go straight to the
     /// register (`banshee_parameter`) while its FIFO has nothing to do at
     /// `now`, which doesn't move within the run: `write` would find the
-    /// same, at about twice the cost a write (#2904).
+    /// same, after decoding the offset three times and servicing the FIFO
+    /// for each write (#2904).
     pub fn write_run(&mut self, writes: &[(u32, u32)], now: Now) -> (usize, Effect) {
         self.runs += 1;
         let mut quiet = self.banshee_fifo_quiet(now);
@@ -1273,8 +1274,8 @@ impl Voodoo {
         }
         // Drawn here, over the memory as the renderer has it.
         self.gpu_draws_here(&job);
-        if let Job::Triangle(t) = &job {
-            self.tmu_in_use.set(self.tmu_in_use.get() | ((1u8 << t.texcount) - 1));
+        if let Job::Triangle { texcount, .. } = &job {
+            self.tmu_in_use.set(self.tmu_in_use.get() | ((1u8 << texcount) - 1));
         }
         // A job into memory the program reads back every frame (hot) goes
         // to the workers at once, after those held: the read comes before
