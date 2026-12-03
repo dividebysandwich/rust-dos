@@ -377,10 +377,11 @@ mod tests {
             trap_name(&start, None, true, false).as_deref(),
             Some("Win32 start")
         );
-        // An id of DLL index FFh, the last below the missing functions'
-        // ids, which no built-in DLL has, and a missing function's stub,
-        // are named by all three bytes of their ids. A new built-in DLL
-        // takes the next free index, so the first id stays unused.
+        // An id of DLL index FFh, which no built-in DLL has, and a
+        // missing function's stub are named by all three bytes of their
+        // ids. A new built-in DLL takes the next free index, and FFh is
+        // the last the ids have room for (`win32::MAX_DLLS`), so it stays
+        // free until there are 256 built-in DLLs.
         let no_dll = TraceEntry {
             pm: true,
             code32: true,
