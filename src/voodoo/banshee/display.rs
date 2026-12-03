@@ -112,6 +112,29 @@ fn surface_row(ram: &Vram, start: u32, stride: u32, tiled: bool, line: u32, out:
     }
 }
 
+/// The first `out.len()` bytes of row `line` of a surface at `start`,
+/// into `out`: as `surface_row` reads words, a run (a row, or a tile's
+/// 128 bytes) at a time from its first byte's address, and byte by byte
+/// only where the run wraps around the memory.
+fn surface_bytes(ram: &Vram, start: u32, stride: u32, tiled: bool, line: u32, out: &mut [u8]) {
+    let mask = (ram.bytes() - 1) as u32;
+    let mut x = 0;
+    while x < out.len() {
+        let run = if tiled { 128 - (x & 127) } else { out.len() - x };
+        let end = (x + run).min(out.len());
+        let a = (surface_addr(start, x as u32, line, stride, tiled) & mask) as usize;
+        let run = &mut out[x..end];
+        if a + run.len() <= mask as usize + 1 {
+            ram.read_bytes(a, run);
+        } else {
+            for (i, o) in run.iter_mut().enumerate() {
+                *o = ram.byte((a + i) & mask as usize);
+            }
+        }
+        x = end;
+    }
+}
+
 /// The colours of 5-6-5 pixels, through a colour lookup table or not
 /// (`rgb565`): each field's part of the RGBA8 pixel, as the pixel's
 /// bytes read little-endian, so that a pixel is three lookups ORed.
@@ -419,6 +442,19 @@ impl Banshee {
         // a row's words, then their colours.
         let colours = (format == 1).then(|| Rgb565::new((!bypass).then_some(desktop_clut)));
         let mut words = vec![0; if format == 1 { f.width.min(pitch) } else { 0 }];
+        // 8 bits a pixel, as many Windows games' desktops are: a row's
+        // bytes, then their colours from a table of whole RGBA8 pixels.
+        let indexed = (format == 0).then(|| {
+            std::array::from_fn::<[u8; 4], 256, _>(|i| {
+                let [r, g, b] = if bypass {
+                    [i as u8; 3]
+                } else {
+                    rgb(desktop_clut[i])
+                };
+                [r, g, b, 255]
+            })
+        });
+        let mut bytes = vec![0; if format == 0 { f.width.min(pitch) } else { 0 }];
         for y in 0..f.height {
             let Some(row) = out.get_mut(y * pitch * 4..(y * pitch + f.width.min(pitch)) * 4) else {
                 break;
@@ -432,34 +468,30 @@ impl Banshee {
                 colours.row(words, pixels);
                 continue;
             }
+            if let Some(table) = &indexed {
+                let pixels = row.as_chunks_mut::<4>().0;
+                let bytes = &mut bytes[..pixels.len()];
+                surface_bytes(ram, f.start, f.stride, f.tiled, line, bytes);
+                for (px, &i) in pixels.iter_mut().zip(bytes.iter()) {
+                    *px = table[i as usize];
+                }
+                continue;
+            }
             for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let x = x as u32;
-                let [r, g, b] = match format {
-                    0 => {
-                        let i = byte(ram, at(x), mask) as usize;
-                        if bypass {
-                            [i as u8; 3]
-                        } else {
-                            rgb(desktop_clut[i])
-                        }
-                    }
-                    _ => {
-                        // 24 or 32 bits a pixel (the reserved formats
-                        // 4-7 as 32): blue, green and red, each through
-                        // its own component of the table unless the
-                        // desktop bypasses it, as in 5-6-5.
-                        let a = if format == 2 { 3 * x } else { 4 * x };
-                        let [r, g, b] = [2, 1, 0].map(|i| byte(ram, at(a + i), mask));
-                        if bypass {
-                            [r, g, b]
-                        } else {
-                            [
-                                (desktop_clut[r as usize] >> 16) as u8,
-                                (desktop_clut[g as usize] >> 8) as u8,
-                                desktop_clut[b as usize] as u8,
-                            ]
-                        }
-                    }
+                // 24 or 32 bits a pixel (the reserved formats 4-7 as 32):
+                // blue, green and red, each through its own component of
+                // the table unless the desktop bypasses it, as in 5-6-5.
+                let a = if format == 2 { 3 * x } else { 4 * x };
+                let [r, g, b] = [2, 1, 0].map(|i| byte(ram, at(a + i), mask));
+                let [r, g, b] = if bypass {
+                    [r, g, b]
+                } else {
+                    [
+                        (desktop_clut[r as usize] >> 16) as u8,
+                        (desktop_clut[g as usize] >> 8) as u8,
+                        desktop_clut[b as usize] as u8,
+                    ]
                 };
                 *px = [r, g, b, 255];
             }
@@ -897,6 +929,55 @@ mod tests {
                 let at = (2 * 1024 + 3) * 4;
                 let what = format!("format {format}, bypass {bypass:X}");
                 assert_eq!(out[at..at + 4], expected, "{what}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_8_bit_desktop_shows_each_byte_through_the_lookup_table() {
+        // Every pixel's byte through the table half `select` picks, or as
+        // grey with the table bypassed: read a byte at a time at its own
+        // address, the picture has to match the one drawn a run at a time.
+        let clut: Vec<u32> = (0..512u32).map(|i| i.wrapping_mul(0x9E37_79B9)).collect();
+        let ram = Vram::new(MEMORY);
+        for i in 0..MEMORY {
+            ram.set_byte(i, (i as u32).wrapping_mul(2_654_435_761).rotate_right(13) as u8);
+        }
+        let mask = MEMORY as u32 - 1;
+        // Linear at an odd address and with an odd stride; tiled; and both
+        // with row 0 starting 3 bytes before the end of the memory, so
+        // that its first run wraps around to the memory's first byte.
+        let layouts = [
+            (0, 0x1001, 1027),
+            (VIDPROC_DESKTOP_TILED, 0x2000, 8),
+            (0, MEMORY as u32 - 3, 1024),
+            (VIDPROC_DESKTOP_TILED, MEMORY as u32 - 3, 8),
+        ];
+        let tables = [0, VIDPROC_DESKTOP_CLUT_SEL, VIDPROC_DESKTOP_CLUT_BYPASS];
+        for (tiled, start, stride) in layouts {
+            for table in tables {
+                let mut b = card_1024x768(tiled | table);
+                b.clut.copy_from_slice(&clut);
+                b.ext_write(VID_DESKTOP_START_ADDR, start);
+                b.ext_write(VID_DESKTOP_OVERLAY_STRIDE, stride);
+                let f = b.frame();
+                let mut out = vec![0; 1024 * 768 * 4];
+                b.render(&ram, &mut out, 1024);
+                let half = if table == VIDPROC_DESKTOP_CLUT_SEL { 256 } else { 0 };
+                for y in 0..768u32 {
+                    for x in 0..1024u32 {
+                        let a = surface_addr(f.start, x, y, f.stride, f.tiled);
+                        let i = byte(&ram, a, mask) as usize;
+                        let [r, g, b] = if table == VIDPROC_DESKTOP_CLUT_BYPASS {
+                            [i as u8; 3]
+                        } else {
+                            rgb(clut[half + i])
+                        };
+                        let at = (y as usize * 1024 + x as usize) * 4;
+                        let px = &out[at..at + 4];
+                        assert_eq!(px, [r, g, b, 255], "({x}, {y}), tiled {tiled:X}, {table:X}");
+                    }
+                }
             }
         }
     }
