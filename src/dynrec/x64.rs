@@ -2289,13 +2289,12 @@ impl Gen<'_> {
                         ; test eax, eax
                         ; jz =>back
                         ; mov DWORD [rbx + EIP], next as i32
-                        // EXIT_AFTER where only the time is up.
-                        ; cmp eax, EXIT_AFTER as i32
-                        ; mov eax, (EXIT_SMC | if dirty { EXIT_FLAGS } else { 0 }) as i32
-                        ; jne >smc
-                        ; mov eax, (EXIT_AFTER | if dirty { EXIT_FLAGS } else { 0 }) as i32
-                        ; smc:
                     );
+                    // The call returned EXIT_SMC, or EXIT_AFTER where only
+                    // the time is up.
+                    if dirty {
+                        dynasm!(self.ops ; .arch x64 ; or eax, EXIT_FLAGS as i32);
+                    }
                     if lazy {
                         // The flags after the instruction are a recorded
                         // operation's.

@@ -2063,16 +2063,11 @@ impl Gen<'_> {
                     dynasm!(self.ops ; .arch aarch64 ; =>at ; movz w23, 0);
                     self.call_for(CTX_SMC_CHECK, ix as u32);
                     dynasm!(self.ops ; .arch aarch64 ; cbz w0, =>back);
-                    // EXIT_AFTER where only the time is up. The call
-                    // changed X2 and X3.
-                    let flags = if dirty { EXIT_FLAGS } else { 0 };
-                    self.mov32(2, EXIT_SMC | flags);
-                    self.mov32(3, EXIT_AFTER | flags);
-                    dynasm!(self.ops
-                        ; .arch aarch64
-                        ; cmp w0, EXIT_AFTER
-                        ; csel w0, w3, w2, eq
-                    );
+                    // The call returned EXIT_SMC, or EXIT_AFTER where
+                    // only the time is up.
+                    if dirty {
+                        dynasm!(self.ops ; .arch aarch64 ; orr w0, w0, EXIT_FLAGS);
+                    }
                     self.mov32(2, next);
                     self.field(Access::Str32, 2, layout::EIP);
                     if lazy {
