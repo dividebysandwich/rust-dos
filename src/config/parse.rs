@@ -236,6 +236,16 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 )),
                             },
                         },
+                        "toadforce_identity" => {
+                            use crate::win32::identity::ToadForceIdentity;
+                            match ToadForceIdentity::parse(value) {
+                                Some(identity) => config.toadforce_identity = Some(identity),
+                                None => warn(format!(
+                                    "invalid toadforce_identity '{value}' ({})",
+                                    ToadForceIdentity::ALL.map(|i| i.name()).join(" or ")
+                                )),
+                            }
+                        }
                         "verite_rom" => {
                             let value = value.trim_matches('"');
                             let path = match (value.strip_prefix("~/"), home) {

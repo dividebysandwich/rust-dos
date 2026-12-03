@@ -2558,6 +2558,54 @@ fn system_files_show_in_two_directories() {
     assert!(!base.join("WINDOWS").exists());
 }
 
+/// A directory shown with no files, as C:\WINDOWS\FONTS is: it is there,
+/// listed in its parent and empty, until a setup copies a font into it,
+/// which makes it on the drive (#2835). Taken away, it goes.
+#[test]
+fn a_system_directory_shows_with_no_files() {
+    let base = scratch("system-dir-empty");
+    let mut disk = DiskController::new(base.clone());
+    let exe = vec![("NOTEPAD.EXE".to_string(), Bytes::from(&b"MZnotepad"[..]))];
+    disk.set_system_files("C:\\WINDOWS", exe);
+    disk.show_system_dir("C:\\WINDOWS\\FONTS", true);
+    let names = |disk: &DiskController, spec: &str| -> Vec<String> {
+        disk.list_directory(spec, 0x10)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.filename)
+            .collect()
+    };
+    assert!(disk.is_directory("C:\\WINDOWS\\FONTS"));
+    assert_eq!(disk.get_file_attribute("C:\\WINDOWS\\FONTS"), Ok(0x10));
+    assert_eq!(
+        names(&disk, "C:\\WINDOWS\\*.*"),
+        ["..", ".", "NOTEPAD.EXE", "FONTS"]
+    );
+    assert_eq!(names(&disk, "C:\\WINDOWS\\FONTS\\*.*"), ["..", "."]);
+    assert!(!base.join("WINDOWS").exists());
+    let h = disk
+        .create_file("C:\\WINDOWS\\FONTS\\ARIALN.TTF", PSP)
+        .unwrap();
+    assert_eq!(disk.write_file(h, b"ttf"), Ok(3));
+    disk.close_file(h);
+    assert_eq!(
+        fs::read(base.join("WINDOWS").join("FONTS").join("ARIALN.TTF")).unwrap(),
+        b"ttf"
+    );
+    // Taken away, one the drive hasn't goes; one it has stays.
+    disk.show_system_dir("C:\\WINDOWS\\FONTS", false);
+    assert!(disk.is_directory("C:\\WINDOWS\\FONTS"));
+    disk.show_system_dir("C:\\WINDOWS\\HELP", true);
+    assert!(disk.is_directory("C:\\WINDOWS\\HELP"));
+    // Files shown there and taken away again leave it shown.
+    let help = vec![("A.HLP".to_string(), Bytes::from(&b"?_"[..]))];
+    disk.set_system_files("C:\\WINDOWS\\HELP", help);
+    disk.set_system_files("C:\\WINDOWS\\HELP", Vec::new());
+    assert!(disk.is_directory("C:\\WINDOWS\\HELP"));
+    disk.show_system_dir("C:\\WINDOWS\\HELP", false);
+    assert!(!disk.is_directory("C:\\WINDOWS\\HELP"));
+}
+
 #[test]
 fn system_files_on_a_disk_image() {
     let base = scratch("system-files-fat");

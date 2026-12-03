@@ -266,6 +266,10 @@ pub(crate) fn drive_c(args: &Args, config: &config::Config) -> Result<DriveC, St
         // options.
         let spec = config.drive(DRIVE_C).filter(|_| args.dir.is_none()).map(|_| spec);
         Ok(DriveC { root: path, spec, warnings })
+    } else if path.is_file() && crate::path_errors::is_cd_image_name(&path) {
+        // C: can't be a CD-ROM drive: said here, with what to do instead,
+        // rather than as the mount's bare refusal.
+        Err(crate::path_errors::cd_image_as_c(&path, &from))
     } else if path.is_file() {
         Ok(DriveC { root: PathBuf::from("."), spec: Some(spec), warnings })
     } else {
@@ -273,52 +277,10 @@ pub(crate) fn drive_c(args: &Args, config: &config::Config) -> Result<DriveC, St
     }
 }
 
-/// The error for a C: that is neither a folder nor a file: the path as
-/// rust-dos got it, between quotes with what can't be seen escaped, so
-/// that the user can compare it with what they typed; where it came
-/// from; the absolute path, where that is another; and how much of the
-/// path is there.
+/// The error for a C: that is neither a folder nor a file
+/// (`path_errors::missing_path`).
 fn missing_c(path: &std::path::Path, from: &str) -> String {
-    let mut text = format!(
-        "Drive C: can't be set up: {} gives \"{}\", which is not a folder or a disk image.",
-        from,
-        escape_visible(&path.to_string_lossy())
-    );
-    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    if absolute != path {
-        let full = escape_visible(&absolute.to_string_lossy());
-        text.push_str(&format!("\nIt is \"{}\" in full.", full));
-    }
-    match absolute.parent() {
-        Some(parent) if parent.is_dir() => text.push_str(&format!(
-            "\nThe folder it would be in, {}, is there, but has nothing of that name.",
-            parent.display()
-        )),
-        _ => match absolute.ancestors().skip(2).find(|a| a.is_dir()) {
-            Some(nearest) => text.push_str(&format!(
-                "\nThe folder it would be in isn't there either. The nearest folder on its \
-                 path that is there is {}.",
-                nearest.display()
-            )),
-            None => text.push_str("\nNone of the folders on its path is there."),
-        },
-    }
-    text
-}
-
-/// `text` with the characters that don't show, or that would end the
-/// quotes around it, escaped: `\"` for a quote and `\u{..}` for a control
-/// character. Backslashes stay as they are, as Windows paths have them.
-fn escape_visible(text: &str) -> String {
-    let mut shown = String::new();
-    for c in text.chars() {
-        match c {
-            '"' => shown.push_str("\\\""),
-            c if c.is_control() => shown.push_str(&format!("\\u{{{:x}}}", c as u32)),
-            c => shown.push(c),
-        }
-    }
-    shown
+    crate::path_errors::missing_path(path, "Drive C:", from)
 }
 
 /// End the start with `error`: print it on stderr as it is written, show
@@ -421,7 +383,12 @@ pub(crate) fn game_to_launch(
     let memory = match &startup_game {
         Some((entry, text, dir)) => {
             let home = rust_dos::hostdirs::home_dir();
-            games::prepare(&entry.id, settings, text, dir, home.as_deref())?.settings.memory()
+            let prepared = games::prepare(&entry.id, settings, text, dir, home.as_deref())?;
+            // A missing folder or image stops the start here, before the
+            // window opens, naming the line to change.
+            let file = dir.join(format!("{}.conf", entry.id));
+            crate::path_errors::check_profile_drives(&file, &prepared.drives).map_err(|e| e.text)?;
+            prepared.settings.memory()
         }
         None => settings.memory(),
     };
@@ -467,6 +434,9 @@ pub(crate) fn apply_args(settings: &mut Settings, args: &Args) -> Result<(), Str
     }
     if let Some(core) = args.core {
         settings.core = core;
+    }
+    if let Some(identity) = args.toadforce_identity {
+        settings.toadforce_identity = identity;
     }
     Ok(())
 }
@@ -619,6 +589,27 @@ mod tests {
         let error = super::missing_c(Path::new("no-such-folder-2789"), "-d on the command line");
         let full = std::path::absolute("no-such-folder-2789").unwrap();
         assert!(error.contains(&format!("\"{}\" in full", full.display())), "{error}");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_cd_image_as_c_stops_the_start_and_says_what_to_do() {
+        let base = scratch("cd-as-c");
+        let iso = base.join("Sorry.iso");
+        std::fs::write(&iso, b"").unwrap();
+        let error = drive_c(&args(&["-d", iso.to_str().unwrap()]), &Default::default())
+            .err()
+            .expect("an error");
+        assert!(error.contains("-d on the command line"), "{error}");
+        assert!(error.contains("cdrom") && error.contains("--game"), "{error}");
+        let config = config_with_c(&base, &iso);
+        let error = drive_c(&args(&[]), &config).err().expect("an error");
+        assert!(error.contains("C= in [drives]"), "{error}");
+        // A hard disk image is no CD.
+        let image = base.join("c.img");
+        std::fs::write(&image, [0u8; 512]).unwrap();
+        let c = drive_c(&args(&["-d", image.to_str().unwrap()]), &Default::default()).unwrap();
+        assert!(c.warnings.is_empty(), "{:?}", c.warnings);
         std::fs::remove_dir_all(&base).unwrap();
     }
 

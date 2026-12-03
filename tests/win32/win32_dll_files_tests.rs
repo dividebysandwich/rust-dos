@@ -1544,3 +1544,168 @@ fn a_path_without_an_extension_names_the_loaded_dll() {
     let code = run("x_dll_no_extension", None, files, loads_x_dlls_by_paths_without_extension());
     assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
+
+/// The INF file ADVPACK installs in `launch_inf_section_installs`.
+const ADVANCED_INF: &str = r#"[Version]
+Signature="$Chicago$"
+AdvancedINF=2.5
+
+[Good]
+CustomDestination=Dest
+RunPreSetupCommands=Pre
+CopyFiles=Files
+AddReg=Reg
+RegisterOCXs=Ocx
+RunPostSetupCommands=Post
+
+[NoRegistration]
+RegisterOCXs=NoServer
+RunPostSetupCommands=Post
+
+[NoCommand]
+RunPreSetupCommands=Missing,Later
+CopyFiles=Never
+
+[Again]
+CustomDestination=Dest
+CopyFiles=More
+
+[Dest]
+49000,49001=AppDir,5
+
+[AppDir]
+HKLM,"Software\Test","Folder",,"%24%\APP"
+
+[DestinationDirs]
+Files=49000
+More=49001
+Never=49000
+
+[Files]
+A.TXT
+TESTREG.DLL
+DEP.DLL
+
+[More]
+B.TXT
+
+[Never]
+C.TXT
+
+[Reg]
+HKLM,"Software\Test","Where",,"%49001%"
+
+[Ocx]
+%49000%\TESTREG.DLL
+
+[NoServer]
+%1%\DEP.DLL
+
+[Pre]
+"""%11%\REGSVR32.EXE""" /s C:\NONE.DLL
+
+[Post]
+%11%\REGSVR32.EXE /s C:\NONE.DLL
+
+[Missing]
+C:\NONE.EXE
+C:\OTHER.EXE
+
+[Later]
+C:\LATER.EXE
+"#;
+
+/// The command lines of `calls_launch_inf_section`, by the function
+/// that gets each (Ex or not), and what it returns.
+const LAUNCHES: &[(bool, &str, u32)] = &[
+    (false, r"C:\SETUP\TEST.INF,Good,1,N", 0),
+    (false, r"C:\SETUP\TEST.INF,NoRegistration,1,N", 1),
+    (false, r"C:\SETUP\TEST.INF,NoCommand,1,N", 1),
+    (false, r"C:\SETUP\TEST.INF,Nowhere", 1),
+    (true, r"TEST.INF,Again,,44", 0x8007_0057),
+    (true, r#""C:\SETUP\TEST.INF",Again,,44"#, 0),
+];
+
+/// Calls ADVPACK's LaunchINFSection or LaunchINFSectionEx with each
+/// command line of `LAUNCHES`; a bit of the exit code for each that
+/// returns what Windows' ADVPACK does.
+fn calls_launch_inf_section() -> Vec<u8> {
+    let mut data = vec![0u8; LAUNCHES.len() * 0x60];
+    for (i, (_, line, _)) in LAUNCHES.iter().enumerate() {
+        put(&mut data, i * 0x60, format!("{line}\0").as_bytes());
+    }
+    let imports: &[(&str, &[&'static str])] = &[
+        ("KERNEL32.DLL", &["ExitProcess"]),
+        ("ADVPACK.DLL", &["LaunchINFSection", "LaunchINFSectionEx"]),
+    ];
+    program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for (i, &(ex, _, result)) in LAUNCHES.iter().enumerate() {
+            let function = if ex {
+                "LaunchINFSectionEx"
+            } else {
+                "LaunchINFSection"
+            };
+            call(a, l.import(function), &[0, 0, l.at(i as u32 * 0x60), 1])?;
+            a.cmp(eax, result as i32)?;
+            check(a, false, i as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import("ExitProcess"))
+    })
+}
+
+/// ADVPACK's LaunchINFSection installs a section of an advanced INF, as
+/// Windows Media Player 6.4's setup runs it for its INF files through
+/// RUNDLL32 (#2271): the LDIDs of CustomDestination get the folder from
+/// the registry or the line's default; RunPreSetupCommands runs its
+/// command and waits for it; the files are copied from the INF's folder
+/// and the registry written; RegisterOCXs calls DllRegisterServer of the
+/// DLL just copied, which loads with the DLL it imports from its own
+/// folder; RunPostSetupCommands runs last. A DLL without
+/// DllRegisterServer, or a command that doesn't start, fails the
+/// install: the rest of the command's list runs, and what comes after
+/// the list isn't done. LaunchINFSectionEx wants the INF by its full
+/// path, else E_INVALIDARG.
+#[test]
+fn launch_inf_section_installs() {
+    let (dll, dep) = (registered_dll(), dependency_dll());
+    let files: &[(&str, &[u8])] = &[
+        ("SETUP/TEST.INF", ADVANCED_INF.as_bytes()),
+        ("SETUP/A.TXT", b"a"),
+        ("SETUP/B.TXT", b"b"),
+        ("SETUP/C.TXT", b"c"),
+        ("SETUP/TESTREG.DLL", &dll),
+        ("SETUP/DEP.DLL", &dep),
+    ];
+    let test = "advpack_launch";
+    let (code, lines) = run_logged(test, None, files, calls_launch_inf_section());
+    assert_eq!(code, 0x3F, "the calls that failed: {:06b}", !code & 0x3F);
+    let base = PathBuf::from("target/test_win32_dll_files").join(test);
+    for (file, there) in [
+        ("APP/A.TXT", true),
+        ("APP/TESTREG.DLL", true),
+        ("APP/B.TXT", true),
+        ("APP/C.TXT", false),
+    ] {
+        assert_eq!(base.join(file).exists(), there, "{file}");
+    }
+    let find = |text: &str| {
+        lines
+            .iter()
+            .position(|l| l.contains(text))
+            .unwrap_or_else(|| panic!("no line with {text:?}: {lines:#?}"))
+    };
+    find("[W32] ADVPACK: LDID 49001 is C:\\APP");
+    find("[INF] Set HKLM\\Software\\Test \"Where\"");
+    let pre = find(r#"runs "C:\WINDOWS\SYSTEM\REGSVR32.EXE" /s C:\NONE.DLL"#);
+    let copied = find(r"to C:\APP\A.TXT");
+    let registered = find(r"DllRegisterServer of C:\APP\TESTREG.DLL returned 0x0");
+    let post = find(r"runs C:\WINDOWS\SYSTEM\REGSVR32.EXE /s C:\NONE.DLL");
+    assert!(pre < copied && copied < registered && registered < post);
+    find(r"C:\SETUP\DEP.DLL has no DllRegisterServer");
+    find(r"C:\NONE.EXE doesn't start");
+    find(r"C:\OTHER.EXE doesn't start");
+    let later = lines.iter().any(|l| l.contains("LATER.EXE"));
+    assert!(!later, "the list after a failed one ran: {lines:#?}");
+}

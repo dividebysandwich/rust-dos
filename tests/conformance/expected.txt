@@ -196,7 +196,7 @@ kernel32/environ: skipped environ.c:387
 kernel32/environ: skipped environ.c:468
 kernel32/fiber: fiber: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
 kernel32/fiber: skipped fiber.c:190
-kernel32/file: file: 489796 tests executed (0 marked as todo, 0 failures), 16 skipped.
+kernel32/file: file: 489797 tests executed (0 marked as todo, 0 failures), 16 skipped.
 kernel32/file: skipped file.c:757
 kernel32/file: skipped file.c:924 (x2)
 kernel32/file: skipped file.c:926 (x3)
@@ -376,7 +376,7 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 12274 tests executed (0 marked as todo, 434 failures), 6 skipped.
+user32/msg: msg: 12274 tests executed (0 marked as todo, 431 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
 user32/msg: failed msg.c:8462
 user32/msg: skipped msg.c:12177
@@ -510,9 +510,6 @@ user32/msg: failed msg.c:7286 (x3)
 user32/msg: failed msg.c:7292
 user32/msg: failed msg.c:7300
 user32/msg: failed msg.c:7310
-user32/msg: failed msg.c:8059
-user32/msg: failed msg.c:8060
-user32/msg: failed msg.c:8090
 user32/msg: skipped msg.c:8103
 user32/msg: failed msg.c:8928 (x10)
 user32/msg: failed msg.c:9028 (x3)

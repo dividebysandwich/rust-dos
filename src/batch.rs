@@ -89,6 +89,10 @@ pub struct BatchLine {
     /// before an echoed line unless the line before it was empty or CLS
     /// ran (`CrLf::null_line`).
     pub breaks: usize,
+    /// One more CR LF after the line's echo: it is the empty line at the
+    /// end of a batch file, and COMMAND.COM has reloaded its transient
+    /// part since it last read a line (`CrLf::reloaded`).
+    pub break_after: bool,
 }
 
 /// The batch files running, and COMMAND.COM's ECHO.
@@ -114,6 +118,10 @@ pub struct Batch {
     pub crlf: CrLf,
 }
 
+/// The version of the CRLF section (savestate/machine.rs) that first
+/// saved `CrLf::transient` and `CrLf::reloaded`.
+pub const TRANSIENT_SAVED: u16 = 2;
+
 /// What decides whether COMMAND.COM prints CR LF before its prompt or a
 /// batch line it echoes. Saved in a section of its own (savestate/
 /// machine.rs), which older states lack.
@@ -129,11 +137,25 @@ pub struct CrLf {
     /// out the CR LF before the next line it echoes. Echoing a line, or
     /// the shell reading one at the prompt, clears it.
     pub null_line: bool,
+    /// Where the shell put the stand-in for COMMAND.COM's transient part
+    /// (`shell::TRANSIENT_PARAGRAPHS` up to the end of conventional
+    /// memory's blocks) when it started the program that runs: its
+    /// segment. The program ending checks it.
+    pub transient: crate::savestate::Since<TRANSIENT_SAVED, Option<u16>>,
+    /// COMMAND.COM has reloaded its transient part, which the last
+    /// program wrote over or a secondary COMMAND.COM took the place of,
+    /// since it last read a line. MS-DOS 6.22 then echoes the empty line
+    /// at the end of a batch file with one more CR LF after it, until it
+    /// reads another line: one of a batch file other than such an empty
+    /// one, a label included, or one typed at the prompt.
+    pub reloaded: crate::savestate::Since<TRANSIENT_SAVED, bool>,
 }
 
 crate::state_fields!(CrLf {
     command_ran,
-    null_line
+    null_line,
+    transient,
+    reloaded
 });
 
 impl Default for Batch {
@@ -291,6 +313,7 @@ impl Batch {
                         text: String::new(),
                         echo: false,
                         breaks,
+                        break_after: false,
                     });
                 }
                 // COMMAND.COM prints CR LF when a FOR ends in a batch file
@@ -301,6 +324,12 @@ impl Batch {
                 }
                 continue;
             };
+            // The empty line after a batch file's last CR LF: COMMAND.COM
+            // reads on to the end of the file and finds nothing. (A file
+            // that ends with an empty line and a CR alone ends the same
+            // way here, where COMMAND.COM reads that line.)
+            let end_of_file =
+                kind == FrameKind::File && frame.pc + 1 == frame.lines.len() && raw.is_empty();
             frame.pc += 1;
             // A batch file ends as COMMAND.COM reads its last line: it
             // echoes it only if ECHO is on in the file and also where it
@@ -325,6 +354,12 @@ impl Batch {
             // no CR LF before the prompt after the line before it.
             if kind != FrameKind::Pipe {
                 self.crlf.command_ran = false;
+            }
+            // A line read, a label too, ends what a reload of COMMAND.COM's
+            // transient part does to the end of a batch file
+            // (`CrLf::reloaded`).
+            if !end_of_file {
+                *self.crlf.reloaded = false;
             }
             // A marked line that comes out blank or as a label has still
             // been taken, and runs nothing.
@@ -353,6 +388,7 @@ impl Batch {
                 text: text.to_string(),
                 echo,
                 breaks,
+                break_after: echo && end_of_file && *self.crlf.reloaded,
             });
         }
     }
@@ -692,7 +728,8 @@ mod tests {
             Some(BatchLine {
                 text: "echo off".into(),
                 echo: false,
-                breaks: 0
+                breaks: 0,
+                break_after: false
             })
         );
         batch.echo = false;
@@ -701,7 +738,8 @@ mod tests {
             Some(BatchLine {
                 text: "dir".into(),
                 echo: false,
-                breaks: 0
+                breaks: 0,
+                break_after: false
             })
         );
         assert_eq!(batch.next_line(&[]), None);

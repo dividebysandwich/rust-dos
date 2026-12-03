@@ -41,6 +41,7 @@ pub mod gdi32;
 mod glu32;
 mod glide;
 pub(crate) mod heap;
+pub mod identity;
 mod imagehlp;
 mod imm32;
 pub(crate) mod inf;

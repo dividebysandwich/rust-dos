@@ -70,7 +70,7 @@ pub(crate) const IMAGE_EXTENSIONS: &[&str] = &[
 ];
 
 /// Whether a path is a disk or CD image's, by its extension.
-pub(crate) fn is_image_name(path: &Path) -> bool {
+pub fn is_image_name(path: &Path) -> bool {
     path.extension()
         .is_some_and(|e| IMAGE_EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
