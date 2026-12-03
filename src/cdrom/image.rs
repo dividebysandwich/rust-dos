@@ -177,20 +177,35 @@ pub struct CdImage {
     notes: Vec<String>,
 }
 
-/// The error of reading a sector a drive can't read: one whose EDC
-/// doesn't match its data (`super::edc_fails`), or one that a dumper
-/// filled with zeros where the drive failed to read it
-/// (`super::zero_filled`).
+/// The error of reading sector `lba`, which a drive can't read, as the
+/// image keeps it (`kind`).
 #[derive(Debug)]
-pub struct UnreadableSector(pub u32);
+pub struct UnreadableSector {
+    pub lba: u32,
+    pub kind: Unreadable,
+}
+
+/// How an image keeps a sector that a drive can't read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unreadable {
+    /// Its EDC doesn't match its data (`super::edc_fails`): copy
+    /// protections master such sectors, and redumper keeps a sector it
+    /// couldn't read that way.
+    EdcFails,
+    /// All zeros (`super::zero_filled`), as other dumpers write a sector
+    /// the drive failed to read.
+    ZeroFilled,
+}
 
 impl std::fmt::Display for UnreadableSector {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(
-            f,
-            "sector {} can't be read: the image keeps it as a sector the drive failed to read",
-            self.0
-        )
+        let why = match self.kind {
+            Unreadable::EdcFails => "its EDC doesn't match its data",
+            Unreadable::ZeroFilled => {
+                "the image keeps it as zeros, as a dumper writes a sector the drive failed to read"
+            }
+        };
+        write!(f, "sector {} can't be read: {}", self.lba, why)
     }
 }
 
@@ -203,18 +218,20 @@ pub fn is_unreadable(error: &io::Error) -> bool {
 }
 
 /// Fail reading `raw`, sector `lba` of data track `track` as the image
-/// stores it, if a drive couldn't read it: its EDC fails, or it is all
-/// zeros in the track proper. The pregap before INDEX 01 is left out, as
-/// some dumps keep a data track's pregap without its sync.
+/// stores it, if a drive couldn't read it: its EDC fails, or the image
+/// stores it as all zeros in the track proper. The pregap before INDEX 01
+/// is left out, as some dumps keep a data track's pregap without its
+/// sync, and so are the sectors of a gap that the image doesn't store,
+/// which read as zeros.
 fn check_readable(track: &Track, lba: u32, raw: &[u8; RAW_SECTOR]) -> io::Result<()> {
-    let zeroed = lba >= track.start && track.span(lba).is_some() && super::zero_filled(raw);
-    match zeroed || super::edc_fails(raw) {
-        true => Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            UnreadableSector(lba),
-        )),
-        false => Ok(()),
-    }
+    let kind = if lba >= track.start && track.span(lba).is_some() && super::zero_filled(raw) {
+        Unreadable::ZeroFilled
+    } else if super::edc_fails(raw) {
+        Unreadable::EdcFails
+    } else {
+        return Ok(());
+    };
+    Err(io::Error::new(io::ErrorKind::InvalidData, UnreadableSector { lba, kind }))
 }
 
 impl CdImage {
@@ -241,7 +258,8 @@ impl CdImage {
     /// Note a disc that CopyLok protects (`super::copylok`), and whether
     /// the image can pass its check: the band of sectors the check expects
     /// to fail is there only in an image of whole 2352-byte sectors, where
-    /// the EDC of each says whether a drive reads it.
+    /// each sector's EDC, or its being all zeros, says whether a drive
+    /// reads it (`check_readable`).
     fn note_copylok(&mut self) {
         let Some(track) = self.data_track() else {
             return;
@@ -257,10 +275,10 @@ impl CdImage {
         let shown = crate::mount::display_host_path(&self.path);
         self.notes.push(if raw {
             format!(
-                "{} is a CopyLok disc ({}): its sectors whose EDC doesn't match their data \
-                 read as errors, so the protection's check passes if the image keeps the \
-                 band of unreadable sectors, as Redump's dumps do. A BIN made from an ISO \
-                 doesn't keep it",
+                "{} is a CopyLok disc ({}): its sectors whose EDC doesn't match their data, \
+                 and those a dumper filled with zeros, read as errors, so the protection's \
+                 check passes if the image keeps the band of unreadable sectors, as Redump's \
+                 dumps do. A BIN made from an ISO doesn't keep it",
                 shown,
                 variant.describe()
             )
@@ -2016,6 +2034,13 @@ mod tests {
         assert_eq!(raw[0], 3);
     }
 
+    /// The sector a read failed on as one a drive can't read, and how the
+    /// image keeps it.
+    fn unreadable(error: &io::Error) -> Option<(u32, Unreadable)> {
+        let sector = error.get_ref()?.downcast_ref::<UnreadableSector>()?;
+        Some((sector.lba, sector.kind))
+    }
+
     #[test]
     fn sectors_whose_edc_fails_cant_be_read() {
         let dir = scratch("unreadable");
@@ -2037,6 +2062,7 @@ mod tests {
         let mut raw = [0u8; RAW_SECTOR];
         let error = image.read_data(5, &mut data).unwrap_err();
         assert!(is_unreadable(&error), "{}", error);
+        assert_eq!(unreadable(&error), Some((5, Unreadable::EdcFails)));
         assert!(is_unreadable(&image.read_raw(5, &mut raw).unwrap_err()));
         for lba in [4, 6] {
             image.read_data(lba, &mut data).unwrap();
@@ -2073,8 +2099,9 @@ mod tests {
         let dir = scratch("zero_filled");
         // Track 1: Mode 1, sectors 0 to 9, with sector 5 all zeros, as a
         // dumper writes a sector the drive failed to read. Track 2: Mode 1
-        // again, after a pregap of 2 sectors of zeros. Track 3: audio, of
-        // zeros.
+        // again, sectors 12 to 14 after a pregap of 2 sectors of zeros,
+        // then a postgap of 2 sectors that the file doesn't store. Track 3:
+        // audio, of zeros, from sector 17.
         let mut data: Vec<u8> = (0..10)
             .flat_map(|lba| crate::cdrom::mode1_sector(lba, lba as u8))
             .collect();
@@ -2091,6 +2118,7 @@ mod tests {
               TRACK 02 MODE1/2352
   INDEX 00 00:00:10
   INDEX 01 00:00:12
+  POSTGAP 00:00:02
               TRACK 03 AUDIO
   INDEX 01 00:00:15
 ",
@@ -2102,15 +2130,27 @@ mod tests {
         let mut raw = [0u8; RAW_SECTOR];
         let error = image.read_data(5, &mut data).unwrap_err();
         assert!(is_unreadable(&error), "{}", error);
-        assert!(is_unreadable(&image.read_raw(5, &mut raw).unwrap_err()));
+        assert_eq!(unreadable(&error), Some((5, Unreadable::ZeroFilled)));
+        let error = image.read_raw(5, &mut raw).unwrap_err();
+        assert_eq!(unreadable(&error), Some((5, Unreadable::ZeroFilled)));
         for lba in [4, 6, 12] {
             image.read_data(lba, &mut data).unwrap();
             image.read_raw(lba, &mut raw).unwrap();
         }
-        // A data track's pregap of zeros reads, as does silence.
-        image.read_raw(10, &mut raw).unwrap();
-        image.read_raw(15, &mut raw).unwrap();
-        assert!(raw.iter().all(|&b| b == 0));
+        // A data track's pregap of zeros reads, as do the sectors of a gap
+        // that the image doesn't store, and silence.
+        assert_eq!(image.tracks()[1].start, 12);
+        assert_eq!(image.tracks()[2].start, 17);
+        for lba in [10, 15, 16, 17] {
+            raw.fill(1);
+            image.read_raw(lba, &mut raw).unwrap();
+            assert!(raw.iter().all(|&b| b == 0), "sector {}", lba);
+        }
+        for lba in [10, 15] {
+            data.fill(1);
+            image.read_data(lba, &mut data).unwrap();
+            assert!(data.iter().all(|&b| b == 0), "sector {}", lba);
+        }
 
         // An image of 2048-byte sectors keeps no sync, so zeros there are
         // data.
