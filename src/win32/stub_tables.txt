@@ -531,6 +531,10 @@ GetLargestConsoleWindowSize
 GetHandleInformation
 SetHandleInformation
 GetFileAttributesExW
+IsProcessorFeaturePresent
+SetThreadExecutionState
+QueueUserAPC
+PeekNamedPipe
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
