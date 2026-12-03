@@ -313,6 +313,22 @@ fn cga_composite(c: &mut Criterion) {
     });
 }
 
+/// The Voodoo 3's desktop at 800x600 drawn into the display's picture, as
+/// every frame of a Windows game on the card is: at 8 bits a pixel, as Age
+/// of Empires II shows it, and at 16.
+fn banshee_desktop(c: &mut Criterion) {
+    for bytes in [1, 2] {
+        let mut card = banshee::desktop(bytes);
+        let name = format!("video/banshee_desktop/{}_bit", bytes * 8);
+        c.bench_function(&name, |b| {
+            b.iter(|| {
+                banshee::render(&mut card);
+                black_box(card.2[0]);
+            })
+        });
+    }
+}
+
 criterion_group!(
     benches,
     planar_sprite,
@@ -321,6 +337,7 @@ criterion_group!(
     planar_program,
     planar_dos_rows,
     cga_composite,
+    banshee_desktop,
     voodoo::pipelines,
     voodoo::frames,
     voodoo_dispatch::lookup
