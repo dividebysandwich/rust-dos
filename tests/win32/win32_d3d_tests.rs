@@ -5495,7 +5495,8 @@ const D3DCOLOR_MONO: u32 = 1;
 /// Ramp device that IDirect3D and IDirect3D2 list first, and a search
 /// for D3DCOLOR_MONO gives the Ramp device through IDirect3D2 and fails
 /// with DDERR_NOTFOUND through IDirect3D3, as DirectX 7 on Windows 95
-/// does (the probe of #2862).
+/// does (the probe of #2862). Its IDirect3D2 gives the MMX device for
+/// the software search, which the emulator hasn't got.
 #[test]
 fn find_device_gives_the_rgb_device_for_any_software_device() {
     let mut d = data();
