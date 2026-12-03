@@ -135,7 +135,9 @@ impl Nine {
     /// The registers the vertex shader's function reads and the
     /// function, while the device has a vertex shader: the elements of
     /// the declaration, or of the FVF code `fvf` the device draws with
-    /// if it has none, go to the registers the function declares.
+    /// if it has none, go to the registers the function declares. None
+    /// for transformed vertices too (`decl::transformed`), which the
+    /// device draws as it does with no shader.
     pub fn shader(&self, fvf: u32) -> Option<(d8shader::Decl, Vec<u32>)> {
         if *self.vs == 0 || self.vs_function.is_empty() {
             return None;
@@ -148,6 +150,9 @@ impl Nine {
             of_fvf = code.then(|| super::decl::from_fvf(fvf)).flatten()?;
             &of_fvf
         };
+        if super::decl::transformed(elements) {
+            return None;
+        }
         let declared = d8shader::declared_inputs(&self.vs_function);
         let decl = super::decl::shader_inputs(elements, &declared);
         Some((decl, self.vs_function.0.clone()))

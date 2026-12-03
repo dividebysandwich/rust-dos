@@ -111,6 +111,13 @@ pub fn inputs(words: &[u32]) -> Option<d8shader::Decl> {
     Some(decl)
 }
 
+/// Whether the elements have a transformed position
+/// (D3DDECLUSAGE_POSITIONT): the vertices are drawn as they are then,
+/// and no vertex shader runs on them, as Wine's `use_vs` has it.
+pub fn transformed(words: &[u32]) -> bool {
+    elements(words).any(|e| e.usage == POSITIONT)
+}
+
 /// The elements as the input registers of a vertex shader whose DCL
 /// instructions are `declared` (`d8shader::declared_inputs`): each
 /// element goes to the register declared with its usage and index.
@@ -466,6 +473,13 @@ mod tests {
         // Transformed vertices, as the 2D parts of a game draw them.
         let tl = 0x4 | 0x40 | 1 << 8;
         assert_eq!(to_fvf(&from_fvf(tl).unwrap()), Some(tl));
+    }
+
+    #[test]
+    fn transformed_vertices_bypass_a_vertex_shader() {
+        let tl = 0x4 | 0x40 | 1 << 8;
+        assert!(transformed(&from_fvf(tl).unwrap()));
+        assert!(!transformed(&from_fvf(0x2 | 0x40).unwrap()));
     }
 
     #[test]

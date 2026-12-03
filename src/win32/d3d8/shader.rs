@@ -722,8 +722,9 @@ pub fn delete_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Give a shader's tokens: their size at `size_at`, and the tokens at
-/// `at` if it has room for them.
-fn give_tokens(cpu: &mut Cpu, tokens: &[u32], at: u32, size_at: u32) -> u32 {
+/// `at` if it has room for them. Direct3D 9's GetFunction gives them so
+/// too.
+pub fn give_tokens(cpu: &mut Cpu, tokens: &[u32], at: u32, size_at: u32) -> u32 {
     if size_at == 0 || !cpu.bus.guest_probe(size_at, 4, true) {
         return D3DERR_INVALIDCALL;
     }

@@ -448,7 +448,7 @@ pub fn get_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetFunction(this, data, size) of a vertex shader: the function's
 /// size in bytes at `size`, and its tokens at `data` if it isn't NULL
-/// and the size there has room for them.
+/// and the size there has room for them (`d3d8::shader::give_tokens`).
 pub fn shader_get_function(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at, size_at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
@@ -460,18 +460,5 @@ pub fn shader_get_function(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(tokens) = tokens else {
         return Some(D3DERR_INVALIDCALL);
     };
-    if size_at == 0 || !cpu.bus.guest_probe(size_at, 4, true) {
-        return Some(D3DERR_INVALIDCALL);
-    }
-    let size = tokens.len() as u32 * 4;
-    if at != 0 {
-        if cpu.bus.guest_read_32(size_at) < size || !cpu.bus.guest_probe(at, size as usize, true) {
-            return Some(D3DERR_INVALIDCALL);
-        }
-        for (i, t) in tokens.iter().enumerate() {
-            cpu.bus.guest_write_32(at + 4 * i as u32, *t);
-        }
-    }
-    cpu.bus.guest_write_32(size_at, size);
-    Some(D3D_OK)
+    Some(d8shader::give_tokens(cpu, &tokens, at, size_at))
 }

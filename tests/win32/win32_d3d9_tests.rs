@@ -406,9 +406,8 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
 
     let caps = |word: u32| peek(&cpu, data + CAPS + 4 * word);
     // D3DPRASTERCAPS_SCISSORTEST, vs_1_1 and no pixel shaders, DevCaps2's
-    // stream offsets,
-    // one adapter in its group, the declaration types and one render
-    // target at a time.
+    // stream offsets, one adapter in its group, the declaration types
+    // and one render target at a time.
     assert_eq!(caps(9) & 0x100_0000, 0x100_0000);
     assert_eq!((caps(49), caps(50), caps(51)), (0xFFFE_0101, 96, 0));
     assert_eq!(caps(53) & 1, 1);
