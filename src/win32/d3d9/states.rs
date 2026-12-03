@@ -580,14 +580,16 @@ pub fn set_npatch_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// GetNPatchMode(this): the segments, as the float's bits. A float is
-/// returned on the FPU's stack, which this leaves as it is: it gives
-/// what the caller had there.
+/// GetNPatchMode(this): the segments, a float, which the method returns
+/// in ST(0) as a function returning a float does. A `this` that isn't a
+/// device's gives 0.
 pub fn get_npatch_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Ok(id) = device_id(cpu, args[0]) else {
-        return Some(0);
-    };
-    Some(nine(cpu, id).map_or(0, |n| n.npatch))
+    let bits = device_id(cpu, args[0])
+        .ok()
+        .and_then(|id| nine(cpu, id).map(|n| n.npatch))
+        .unwrap_or(0);
+    cpu.fpu_push_f64(f32::from_bits(bits).into());
+    Some(0)
 }
 
 /// Set or get integer or boolean constants: `count` registers from
