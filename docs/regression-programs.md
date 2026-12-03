@@ -179,6 +179,10 @@ plan yet: record one before using them.
 | | Nocturne, No One Lives Forever, Grom, Black & White's name entry, Quake `timedemo demo1` (#1408) | | as above | no |
 | | Prehistorik 2 `prehistorik2-game.conf`, `pace.py` (#1604, #1733) | polls the retrace: too few cycles miss it | as above | no |
 | | Wizardry 7 Gold, Prehistorik (#1677, #1688) | mostly halted programs `auto` once stepped up | as above | no |
+| | Star Wars Galactic Battlegrounds, a skirmish battle and the first campaign at 1280x1024, ToadForce (#2805) | blits the whole screen to the primary surface on each pass of its main loop, most of them unchanged: 18 blits a second at 150000 and 170 at 500000 for 13 to 14 pictures | `/api/status` `activity` `presents` and `repeats` | at a fixed speed; `auto` no |
+| | Magic and Mayhem `fixtures/magic-and-mayhem/installed/battle.plan.json` (patch 1.1), setup `s3`, 150000 (#2805) | CPU blits of its frames to the primary surface: 10 a second in the battle, 441 unchanged ones before it | as above | yes |
+| | Galapagos `fixtures/galapagos/menu-open.plan.json`, setup `svga`, 150000 (#2805) | GDI's repaints of the shown picture: 196 by 44 s, 4 of which change nothing | as above | yes |
+| | Alien Earth `fixtures/alien-earth/films.plan.json`, setup `toadforce` (#2805) | doesn't reach the shown picture's writes: it flips (`presents` 0) | as above | yes |
 | | Dark Omen intro and campaign film, Prehistorik 2, Johnny Castaway, G-Police, Iron Assault, Encarta 97's Cheetah AVI, Doom's attract demos (#1982); real-mode loads of Alley Cat, Prince of Persia, Stunts, Commander Keen 4, Quest for Glory I, Wing Commander, Ultima VI, Lemmings, Loom, Indiana Jones 4, Civilization (#770) | films and loads | as above | no |
 | `cycles=max` pacing | Soldier of Fortune II, the start of Colombia 1's helicopter ride, `sof2-play-max.conf` | 47.6 fps since #2365 (44, p10 38, before it), below the cap | `/api/profile` Win32 calls in busy time, halted share | no |
 | | Zanzarah `first-room-play`, Myth II 1.8.5 Willow Creek, Railroad Tycoon II's Smacker intro, Max Payne's intro and 3D menu (#2121) | films, menus and a battle | as above | no |

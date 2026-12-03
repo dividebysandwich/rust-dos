@@ -675,10 +675,14 @@ fn write_at(cpu: &mut Cpu, offset: u32, data: &[u8], taken: bool) {
         cpu.bus.toadforce_writing(start, end - start);
     }
     cpu.bus.toadforce_wrote(start, end - start);
-    drew(cpu, start as u32, end as u32, data.len() as u64);
-    if let Some(v) = &mut cpu.bus.voodoo
-        && v.banshee().is_some()
-    {
+    let banshee = cpu.bus.banshee().is_some();
+    let drawn = if banshee {
+        Drawn::Changed
+    } else {
+        Drawn::Writes(data)
+    };
+    drew(cpu, start as u32, end as u32, data.len() as u64, drawn);
+    if banshee && let Some(v) = &mut cpu.bus.voodoo {
         v.banshee_memory_write(start as u32, data);
         return;
     }
@@ -726,7 +730,13 @@ pub fn write_runs(cpu: &mut Cpu, runs: &[(u32, usize)], data: &[u8]) {
         }
         cpu.bus.toadforce_writing(start, end - start);
         cpu.bus.toadforce_wrote(start, end - start);
-        drew(cpu, start as u32, end as u32, (end - start) as u64);
+        drew(
+            cpu,
+            start as u32,
+            end as u32,
+            (end - start) as u64,
+            Drawn::Changed,
+        );
         kept.push((start as u32, end - start));
     }
     let data = cut.as_deref().unwrap_or(data);
@@ -738,7 +748,7 @@ pub fn write_runs(cpu: &mut Cpu, runs: &[(u32, usize)], data: &[u8]) {
 /// The bytes of video memory the picture the display shows takes: from
 /// the display start, the mode's rows. None while the adapter shows
 /// none of its own modes.
-fn shown_bytes(cpu: &Cpu) -> Option<std::ops::Range<u32>> {
+pub fn shown_bytes(cpu: &Cpu) -> Option<std::ops::Range<u32>> {
     let m = mode(cpu)?;
     let start = match cpu.bus.banshee() {
         Some(b) => b.reg(card::VID_DESKTOP_START_ADDR),
@@ -747,36 +757,75 @@ fn shown_bytes(cpu: &Cpu) -> Option<std::ops::Range<u32>> {
     Some(start..start + m.pitch * m.height)
 }
 
+/// What a write `drew` counts did to the picture shown.
+#[derive(Clone, Copy)]
+enum Drawn<'a> {
+    /// It is about to write these bytes, which video memory doesn't
+    /// hold yet: compare them with what it holds.
+    Writes(&'a [u8]),
+    /// It changed the picture, or may have: no comparison can tell.
+    Changed,
+    /// It wrote what the picture already showed.
+    Same,
+}
+
 /// The built-in Windows wrote `bytes` bytes of video memory from byte
 /// `low` to before byte `high`, for the program: count those in the
 /// picture shown as its writes to video memory (`Activity`), which is
 /// how `cycles=auto` sees its frames. A blit to the primary surface or
 /// GDI's drawing on the screen shows the frame; the copies into
 /// surfaces out of sight that make it don't, as a flip of them does.
-fn drew(cpu: &mut Cpu, low: u32, high: u32, bytes: u64) {
+///
+/// A write of what the picture already shows changes nothing in it,
+/// and is no frame (`Activity::shown_write`): Star Wars: Galactic
+/// Battlegrounds blits the same picture to the screen again on each
+/// pass of its main loop, a few times for each picture that changed,
+/// and more often the more speed it has (#2796). Card memory isn't
+/// compared where a ToadForce's host renderer may have newer pixels
+/// than it, and a Banshee's memory, the card's own, isn't compared:
+/// those writes count as changes.
+fn drew(cpu: &mut Cpu, low: u32, high: u32, bytes: u64, drawn: Drawn) {
     let Some(shown) = shown_bytes(cpu) else {
         return;
     };
-    let (low, high) = (low.max(shown.start), high.min(shown.end));
-    if low >= high {
+    let (from, to) = (low.max(shown.start), high.min(shown.end));
+    if from >= to {
         return;
     }
-    let bytes = bytes.min((high - low) as u64);
+    let bytes = bytes.min((to - from) as u64);
+    let changed = match drawn {
+        Drawn::Writes(data) => {
+            let (start, len) = (from as usize, (to - from) as usize);
+            let at = (from - low) as usize;
+            cpu.bus.toadforce_ahead_over(start, len)
+                || cpu.bus.vbe.vram.get(start..start + len) != data.get(at..at + len)
+        }
+        Drawn::Changed => true,
+        Drawn::Same => false,
+    };
     let at = cpu.bus.clock.icount;
     cpu.bus
         .activity
-        .shown_write(at, low as u64, high as u64, bytes);
+        .shown_write(at, from as u64, to as u64, bytes, changed);
 }
 
 /// `drew` for the rectangles `rects` of a picture from byte `at` of
-/// video memory, `pitch` bytes a row and `bytes` a pixel: what the
-/// OpenGL renderer copied in its own copy of the card's memory, which
-/// doesn't come through `write`.
-pub fn drew_rects(cpu: &mut Cpu, at: u32, pitch: u32, bytes: u32, rects: &[Rect]) {
+/// video memory, `pitch` bytes a row and `bytes` a pixel: what a card,
+/// or the OpenGL renderer in its own copy of the card's memory, drew
+/// there past `write`. `changed` is false where the caller knows the
+/// pixels were there already.
+pub fn drew_rects(cpu: &mut Cpu, at: u32, pitch: u32, bytes: u32, rects: &[Rect], changed: bool) {
+    let drawn = if changed { Drawn::Changed } else { Drawn::Same };
     for r in rects.iter().filter(|r| !r.is_empty()) {
         let row = |y: i32, x: i32| at + y as u32 * pitch + x as u32 * bytes;
         let len = r.width() as u64 * bytes as u64 * r.height() as u64;
-        drew(cpu, row(r.top, r.left), row(r.bottom - 1, r.right), len);
+        drew(
+            cpu,
+            row(r.top, r.left),
+            row(r.bottom - 1, r.right),
+            len,
+            drawn,
+        );
     }
 }
 
@@ -847,8 +896,18 @@ pub fn colors(cpu: &Cpu) -> Vec<u32> {
 
 /// Set the colors from `first` on to `colors` (COLORREFs): in the DAC,
 /// through the card's dacAddr and dacData into its lookup table, or in
-/// a ToadForce's `PALETTE`.
+/// a ToadForce's `PALETTE`. Where that changes them, the picture shown
+/// changes with them, whatever bytes the next blit to it writes there
+/// (`Activity::recolored`).
 pub fn set_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
+    let before = self::colors(cpu);
+    put_colors(cpu, first, colors);
+    if self::colors(cpu) != before {
+        cpu.bus.activity.recolored();
+    }
+}
+
+fn put_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
     let colors = &colors[..colors.len().min(256usize.saturating_sub(first))];
     if is_toadforce(cpu) {
         for (i, &c) in colors.iter().enumerate() {
@@ -947,9 +1006,10 @@ pub fn load_area(cpu: &mut Cpu, mode: &Mode, top: u32, rows: u32, left: u32, col
 ///
 /// A row that is already there isn't written again, so a repaint that
 /// changes nothing marks nothing for the display to draw anew and
-/// counts as no frame (`Bus::frames_drawn`). `cycles=auto` still sees
-/// its bytes (`drew`), as it did before rows were compared: a program
-/// that repaints its window at its frame rate is at work.
+/// counts as no frame (`Bus::frames_drawn`). `cycles=auto` sees its
+/// bytes as the same picture shown again (`drew`), which count where
+/// nothing else changed: a program that repaints its still window at
+/// its frame rate is at work.
 pub fn store_area(cpu: &mut Cpu, mode: &Mode, top: u32, left: u32, cols: u32, data: &[u8]) {
     let bytes = if mode.bpp == 8 { 1 } else { 4 };
     let row_len = (cols * bytes) as usize;
@@ -985,7 +1045,13 @@ fn rewrote(cpu: &mut Cpu, offset: u32, len: usize) {
     let start = (offset as usize).min(size);
     let end = (start + len).min(size);
     if start < end {
-        drew(cpu, start as u32, end as u32, (end - start) as u64);
+        drew(
+            cpu,
+            start as u32,
+            end as u32,
+            (end - start) as u64,
+            Drawn::Same,
+        );
     }
 }
 

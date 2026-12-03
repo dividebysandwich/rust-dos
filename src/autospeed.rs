@@ -43,6 +43,9 @@
 //! code (Magic & Mayhem blits each frame from system memory): the bursts
 //! of what they write into the picture shown are frames by the same rules,
 //! counted apart from the program's own writes, which they come before.
+//! Only what they change of the picture counts: a blit of the picture
+//! the screen shows already is the same picture again, which counts only
+//! where nothing changed (Star Wars: Galactic Battlegrounds, #2796).
 //! A program that checks for keystrokes that aren't there, calls DOS's
 //! idle interrupts or polls for the retrace in a loop is waiting, and has
 //! speed to spare.
@@ -655,8 +658,12 @@ pub struct Activity {
     pub window_copies: u64,
     /// Frames the built-in Windows showed for the program: bursts of what
     /// it wrote into the picture shown (`shown_write`) that are a frame,
-    /// a copy or a window's picture by the rules above.
+    /// a copy or a window's picture by the rules above, and changed it.
     pub presents: u64,
+    /// The bursts of the built-in Windows' writes into the picture shown
+    /// that are a frame, a copy or a window's picture but changed
+    /// nothing: the same picture shown again (`shown_write`).
+    pub repeats: u64,
     /// The presents that were only a window's pictures: neither a frame
     /// nor a copy.
     pub shown_windows: u64,
@@ -725,8 +732,14 @@ pub struct Activity {
     outside_retrace: Option<(u64, u64)>,
     /// Whether the program read the status register since its last flip.
     read_since_flip: bool,
-    /// The burst of the built-in Windows' writes going on.
+    /// The burst of the built-in Windows' writes going on, and whether
+    /// it changed the picture.
     shown: Burst,
+    shown_changed: bool,
+    /// Whether the built-in Windows set other colours for the screen
+    /// since the last of its writes (`recolored`): the burst they join
+    /// changes the picture.
+    recolor: bool,
 }
 
 /// A burst of writes to video memory: its bytes, the instruction of its
@@ -962,28 +975,60 @@ impl Activity {
     /// without frames that only has small things drawn for it (Johnny
     /// Castaway's sprites, through GDI) waits, as on main, and isn't
     /// taken for a program at work and run flat out.
-    pub fn shown_write(&mut self, at: u64, low: u64, high: u64, bytes: u64) {
+    ///
+    /// Only a burst that `changed` the picture is a present: a write of
+    /// the bytes the picture already shows draws nothing.
+    /// Star Wars: Galactic Battlegrounds blits its whole screen to the
+    /// primary surface on each pass of its main loop, and in a battle
+    /// most of them show the picture before them again: from 150,000 to
+    /// 500,000 cycles a ms, 18 to 170 blits a second showed 13 to 14
+    /// pictures. Counted as frames, the blits followed the speed past
+    /// the display's refresh rate, and `cycles=auto` held the speed at
+    /// its least for frames nobody sees (#2796). Whether a burst is a
+    /// frame, a copy or a window's picture goes by all it wrote, as on
+    /// main, and any change in it makes it a present: a picture that
+    /// changes in a few rows (a battle's units, a pointer) is a new
+    /// picture. One that changed nothing is a `repeat`, which
+    /// `AutoSpeed::update` counts where nothing changed: a program that
+    /// shows its still picture over and over keeps its frames.
+    ///
+    /// After other colours were set for the screen (`recolored`), the
+    /// next burst changes the picture whatever bytes it writes: a fade
+    /// or a palette's animation blits the same bytes in new colours.
+    pub fn shown_write(&mut self, at: u64, low: u64, high: u64, bytes: u64, changed: bool) {
         let s = self.shown;
         if at.saturating_sub(s.last) > BURST_GAP {
             let sizes = self.window_sizes();
-            if s.bytes >= self.burst_min {
-                self.presents += 1;
+            // A frame or a copy, a window's picture, or neither.
+            let (shown, window) = if s.bytes >= self.burst_min {
+                (true, false)
             } else {
                 let redrew = self.shown_window.redrew(s.bytes, s.low, s.high, sizes);
-                if self.is_copy(s.bytes, s.low, s.high) {
-                    self.presents += 1;
-                } else if redrew {
-                    self.presents += 1;
-                    self.shown_windows += 1;
-                }
+                let copy = self.is_copy(s.bytes, s.low, s.high);
+                (copy || redrew, !copy && redrew)
+            };
+            if shown && self.shown_changed {
+                self.presents += 1;
+                self.shown_windows += u64::from(window);
+            } else if shown {
+                self.repeats += 1;
             }
             self.shown = Burst::default();
+            self.shown_changed = false;
         }
+        self.shown_changed |= changed || std::mem::take(&mut self.recolor);
         let s = &mut self.shown;
         s.bytes += bytes;
         s.low = s.low.min(low);
         s.high = s.high.max(high);
         s.last = at;
+    }
+
+    /// The built-in Windows set other colours for the screen: the bursts
+    /// of its writes into the picture shown change it from the next on
+    /// (`shown_write`).
+    pub fn recolored(&mut self) {
+        self.recolor = true;
     }
 
     /// The display start is `start` at instruction `at`, emulated time
@@ -1271,6 +1316,7 @@ struct Mark {
     window_copies: u64,
     flips: u64,
     presents: u64,
+    repeats: u64,
     shown_windows: u64,
     polls: u64,
     status_reads: u64,
@@ -1307,6 +1353,7 @@ impl Mark {
             window_copies: a.window_copies,
             flips: a.flips,
             presents: a.presents,
+            repeats: a.repeats,
             shown_windows: a.shown_windows,
             polls: a.polls,
             status_reads: a.status_reads,
@@ -2391,13 +2438,23 @@ impl AutoSpeed {
         // writes: a frame it draws in video memory out of sight and then
         // blits to the screen would count twice.
         let presents = now.presents - mark.presents;
+        // The same picture shown again is no frame, where others came
+        // (`Activity::shown_write`). A program that only shows one still
+        // picture again and again, as a menu or a pause screen may, keeps
+        // its frames: without them it would be a program at work with
+        // nothing to show, and get all the host has.
+        let shown = if presents > 0 {
+            presents
+        } else {
+            now.repeats - mark.repeats
+        };
         // A window's pictures among frames are pictures too, not parts of
         // them: Dune's videos draw 12 pictures a second in their window and
         // redraw the whole screen once every second or two.
-        let frames = match (flips, presents, bursts) {
+        let frames = match (flips, shown, bursts) {
             (0, 0, 0) => copies + windows,
             (0, 0, bursts) => bursts.max(windows),
-            (0, presents, _) => presents,
+            (0, shown, _) => shown,
             (flips, _, _) => flips,
         };
         if frames > 0 && self.first_frame.is_none_or(|first| first.of != mark.ns) {
@@ -2551,15 +2608,16 @@ impl AutoSpeed {
         // at 22,000. Only for a window's pictures: a game's own frames
         // after its load are left as they were (#1223). Under the built-in
         // Windows, the presents are the frames, and a movie shown in a
-        // small window is most of them (#529).
+        // small window is most of them (#529). The same picture shown
+        // again (`repeats`) is no movie's.
         let shown_windows = now.shown_windows - mark.shown_windows;
         let movie = working.is_some()
             && measured.fps.is_some()
             && flips == 0
-            && if presents == 0 {
+            && if shown == 0 {
                 windows > bursts
             } else {
-                shown_windows > presents - shown_windows
+                shown_windows > shown - shown_windows
             };
         if self.working.is_some() || over || movie {
             self.working = working.or(self.working);
@@ -7442,7 +7500,7 @@ mod tests {
             bus.activity.video_write(at, screen, screen);
             bus.clock.icount += half_frame;
             let at = bus.clock.icount;
-            bus.activity.shown_write(at, 0, screen, screen);
+            bus.activity.shown_write(at, 0, screen, screen, true);
         }
         // Both count, and the frame rate goes by the frames shown: about
         // 30 (a burst ends with the next, so a measurement's edges are a
@@ -7451,6 +7509,107 @@ mod tests {
         let Step::Raised { fps, .. } = auto.step else {
             panic!("{:?}", auto.step);
         };
+        assert!((27.0..=32.0).contains(&fps), "{fps}");
+    }
+
+    #[test]
+    fn the_same_picture_shown_again_is_no_frame() {
+        let mut a = Activity::new();
+        let screen = 1024 * 768;
+        a.set_screen(screen, true);
+        let mut at = 0;
+        // Four blits of the whole screen for each picture, as Star Wars:
+        // Galactic Battlegrounds makes them (#2796): the first changes it.
+        for blit in 0..20 {
+            at += 100_000;
+            a.shown_write(at, 0, screen, screen, blit % 4 == 0);
+        }
+        // A blit that changes only a few rows (a battle's units, a
+        // pointer) shows a new picture.
+        at += 100_000;
+        a.shown_write(at, 0, 700 * 1024, 700 * 1024, false);
+        a.shown_write(at + 10, 700 * 1024, 732 * 1024, 32 * 1024, true);
+        a.shown_write(at + 20, 732 * 1024, screen, 36 * 1024, false);
+        a.shown_write(at + 100_000, 0, 4, 4, true);
+        assert_eq!((a.presents, a.repeats), (6, 15));
+    }
+
+    #[test]
+    fn a_still_picture_blitted_to_a_window_is_shown_again() {
+        // A program in a window of 400x300 pixels of the desktop blits
+        // the same picture there: too small for a frame or a copy, and
+        // the window's (found by the first blit) as on main.
+        let mut a = Activity::new();
+        let screen = 1024 * 768;
+        a.set_screen(screen, true);
+        let (low, high) = (100 * 1024 + 300, 399 * 1024 + 700);
+        let mut at = 0;
+        for _ in 0..6 {
+            at += 100_000;
+            a.shown_write(at, low, high, 400 * 300, false);
+        }
+        a.shown_write(at + 100_000, 0, 4, 4, false);
+        assert_eq!((a.presents, a.repeats), (0, 5));
+    }
+
+    #[test]
+    fn the_same_bytes_in_other_colours_are_a_picture() {
+        // A fade blits the same bytes in new colours: the blit after the
+        // colours changed is a picture, the others are repeats.
+        let mut a = Activity::new();
+        let screen = 640 * 480;
+        a.set_screen(screen, true);
+        let mut at = 0;
+        for blit in 0..4 {
+            if blit == 2 {
+                a.recolored();
+            }
+            at += 100_000;
+            a.shown_write(at, 0, screen, screen, false);
+        }
+        a.shown_write(at + 100_000, 0, 4, 4, false);
+        assert_eq!((a.presents, a.repeats), (1, 3));
+    }
+
+    /// The frame rate `AutoSpeed` measures for a program that shows
+    /// `pictures` pictures a second, each blitted to the screen `blits`
+    /// times, of which the first `changed` change it.
+    fn measured_blitting(pictures: u64, blits: u64, changed: u64) -> f64 {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        bus.set_cycles_per_ms(100_000);
+        let screen = 1024 * 768;
+        bus.activity.set_screen(screen, true);
+        let mut auto = AutoSpeed::new(3000, None);
+        assert_eq!(auto.update(bus, true, HOST, 0), None);
+        let gap = 100_000_000 / pictures / blits;
+        while auto.update(bus, true, HOST, 0).is_none() {
+            for blit in 0..blits {
+                bus.clock.icount += gap;
+                let at = bus.clock.icount;
+                bus.activity
+                    .shown_write(at, 0, screen, screen, blit < changed);
+            }
+        }
+        let Step::Raised { fps, .. } = auto.step else {
+            panic!("{:?}", auto.step);
+        };
+        fps
+    }
+
+    #[test]
+    fn a_picture_blitted_again_counts_once() {
+        // 15 pictures a second in 60 blits: the frame rate is 15, far
+        // from the display's, and the search climbs from it. Counted as
+        // frames, the blits would be at the refresh rate already.
+        let fps = measured_blitting(15, 4, 1);
+        assert!((13.0..=16.5).contains(&fps), "{fps}");
+    }
+
+    #[test]
+    fn a_still_picture_shown_again_keeps_its_frames() {
+        // Nothing changes: the blits are what the program shows, as before.
+        let fps = measured_blitting(10, 3, 0);
         assert!((27.0..=32.0).contains(&fps), "{fps}");
     }
 
@@ -7554,7 +7713,8 @@ mod tests {
         let speed = loop {
             bus.clock.icount += step;
             let at = bus.clock.icount;
-            bus.activity.shown_write(at, 100_000, 100_000 + 640 * 2 * 32, sprite);
+            bus.activity
+                .shown_write(at, 100_000, 100_000 + 640 * 2 * 32, sprite, true);
             if let Some(speed) = auto.update(bus, true, HOST, 0) {
                 break speed;
             }
@@ -8928,9 +9088,9 @@ mod tests {
         let mut at = 0;
         for _ in 0..6 {
             at += 100_000;
-            a.shown_write(at, low, high, 320 * 200 * 4);
+            a.shown_write(at, low, high, 320 * 200 * 4, true);
         }
-        a.shown_write(at + 100_000, 0, 4, 4);
+        a.shown_write(at + 100_000, 0, 4, 4, true);
         assert_eq!((a.presents, a.shown_windows), (5, 5));
     }
 
