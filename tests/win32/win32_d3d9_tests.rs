@@ -44,16 +44,17 @@ const QUAD_FVF: u32 = 0x200;
 const QUAD_DECL: u32 = 0x300;
 const IDENTIFIER: u32 = 0x400;
 const CAPS: u32 = 0x900;
-/// The vertex shader's function, and its constants c0 and c1.
-const SHADER: u32 = 0x1000;
-const SHADER_CONSTANTS: u32 = 0x1100;
 /// 512 vertex shader constants, register 95 of them 1, 2, 3, 4: the
 /// last that the device keeps.
 const CONSTANTS: u32 = 0x2000;
 const CONSTANT_COUNT: u32 = 512;
 /// An index into RESULTS: how many calls the program made.
 const CALLS: u32 = 0x3F0;
-const DATA_SIZE: usize = 0x4000;
+/// The vertex shader's function, and its constants c0 and c1, after
+/// the helpers' RESULTS and the constants.
+const SHADER: u32 = 0x4000;
+const SHADER_CONSTANTS: u32 = 0x4100;
+const DATA_SIZE: usize = 0x5000;
 
 // Methods' places in their vtables.
 const D3D9_GET_ADAPTER_IDENTIFIER: u32 = 5;
