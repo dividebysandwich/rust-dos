@@ -208,6 +208,9 @@ pub struct Config {
     /// The gamma a ToadForce's picture is shown with (`toadforce_gamma`):
     /// Some(None) for off.
     pub toadforce_gamma: Option<Option<f32>>,
+    /// The identity the built-in Windows reports for a ToadForce
+    /// (`toadforce_identity`).
+    pub toadforce_identity: Option<crate::win32::identity::ToadForceIdentity>,
     /// Where screenshots and recordings go (`capture_dir`), and whether
     /// they show the settings window and the performance overlay
     /// (`record_ui`) and the CRT shader (`record_shader`).

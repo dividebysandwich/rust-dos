@@ -343,6 +343,10 @@ pub struct Bus {
     pub toadforce: Option<Box<crate::toadforce::ToadForce>>,
     /// The bytes of card memory a ToadForce has (`toadforce_memory`).
     pub toadforce_memory: u32,
+    /// The identity the built-in Windows reports for a ToadForce
+    /// (`toadforce_identity`). Not kept in a save state: its header's
+    /// settings bring it.
+    pub toadforce_identity: crate::win32::identity::ToadForceIdentity,
     /// A memory-mapped read of Input Status 1 (a ViRGE's 83DAh) happened,
     /// whose reset of the attribute flip-flop is done at the next port
     /// access, as memory reads can't change the machine.

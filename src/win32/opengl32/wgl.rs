@@ -389,12 +389,15 @@ fn icd_extensions(tmus: u32) -> &'static str {
 /// Write the strings into a new page of the process: its address.
 fn write_strings(cpu: &mut Cpu) -> Option<u32> {
     if hal::toadforce::there(cpu) {
-        // The card's own names. The version and the extensions are
-        // what the driver does on the Direct3D device today.
+        // The card's own names, or its preset card's
+        // (`toadforce_identity`). The version and the extensions are
+        // what the driver does on the Direct3D device today, whatever
+        // the names.
         let memory = cpu.bus.toadforce.as_ref().map_or(0, |card| card.memory());
-        let renderer = format!("ToadForce/{} MB", memory >> 20);
+        let (vendor, renderer) = crate::win32::identity::gl_names(cpu)
+            .unwrap_or_else(|| ("Rust-DOS", format!("ToadForce/{} MB", memory >> 20)));
         let strings = [
-            (VENDOR_AT, "Rust-DOS"),
+            (VENDOR_AT, vendor),
             (RENDERER_AT, renderer.as_str()),
             (VERSION_AT, "1.1.0"),
             (EXTENSIONS_AT, EXTENSIONS),

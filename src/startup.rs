@@ -468,6 +468,9 @@ pub(crate) fn apply_args(settings: &mut Settings, args: &Args) -> Result<(), Str
     if let Some(core) = args.core {
         settings.core = core;
     }
+    if let Some(identity) = args.toadforce_identity {
+        settings.toadforce_identity = identity;
+    }
     Ok(())
 }
 
