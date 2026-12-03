@@ -621,11 +621,17 @@ impl Footprint {
                 }
             }
             // Later data over the bytes it reads or writes comes after it.
+            // The runs are a rectangle's rows, hundreds of them, so the
+            // bytes read and those written go in as a range each: a range
+            // a row would fill the ranges kept (`FOOTPRINT_TEXTURES`) and
+            // then be merged into them one by one.
             Job::Copy { runs, .. } => {
-                for &(from, to, len) in runs {
-                    for at in [from, to] {
-                        let (start, end) = (at as u64, (at + len) as u64);
-                        self.texture((start & !1, end.next_multiple_of(2)));
+                for side in [0, 1] {
+                    let at = |r: &(usize, usize, usize)| if side == 0 { r.0 } else { r.1 };
+                    let start = runs.iter().map(at).min();
+                    let end = runs.iter().map(|r| at(r) + r.2).max();
+                    if let (Some(start), Some(end)) = (start, end) {
+                        self.texture((start as u64 & !1, (end as u64).next_multiple_of(2)));
                     }
                 }
             }

@@ -988,15 +988,16 @@ impl Voodoo {
 
     /// Bytes moved within the card's memory: run `(from, to, len)` moves
     /// `len` bytes from byte `from` to byte `to`, the runs one after
-    /// another. For the built-in OPENGL32's swap of a window's buffers,
-    /// which on the card is a screen-to-screen blit of its 2D engine: it
-    /// runs in its turn after the 3D drawing queued before it, and the
-    /// CPU goes on. So while the render threads still draw, the move is a
-    /// job of their own in that order (`Job::Copy`), not a wait for all
-    /// of the frame's triangles followed by a copy here. Where it lands in
-    /// what the card shows, the picture is then what the jobs up to it
-    /// drew, as after a page flip (`shown_up_to`): the next frame's
-    /// triangles, drawn into the back buffer, go on beside the program.
+    /// another. For a swap of a window's buffers (the built-in OPENGL32's,
+    /// and Direct3D 8's windowed Present, through `present_window`), which
+    /// on the card is a screen-to-screen blit of its 2D engine: it runs in
+    /// its turn after the 3D drawing queued before it, and the CPU goes
+    /// on. So while the render threads still draw, the move is a job of
+    /// their own in that order (`Job::Copy`), not a wait for all of the
+    /// frame's triangles followed by a copy here. Where it lands in what
+    /// the card shows, the picture is then what the jobs up to it drew, as
+    /// after a page flip (`shown_up_to`): the next frame's triangles,
+    /// drawn into the back buffer, go on beside the program.
     ///
     /// False, with nothing moved, while the OpenGL renderer draws the
     /// card's 3D, whose copy of the memory this doesn't move, and for a

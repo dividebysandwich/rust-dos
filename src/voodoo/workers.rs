@@ -17,15 +17,17 @@
 //! they land in their turn without waiting, and so do texture data Glide
 //! downloads over a texture queued triangles read, the built-in
 //! DirectDraw's blits into a Banshee's or Voodoo3's memory and the
-//! built-in OPENGL32's copies of a window's buffer to its screen: their
-//! bytes are a batch of their own, which one worker writes once every
-//! worker has finished what came before and before any draws what comes
-//! after. The emulator waits for the workers (`flush`) before anything
-//! that reads what they draw: frame buffer reads, other texture writes the
-//! queued triangles may read, the pixel counters, and a save state. The
-//! queue has limits (`MAX_JOBS`, `MAX_BATCHES`, `MAX_BYTES`): past one the
-//! emulator waits for a batch to finish, so what such a read waits for has
-//! a bound. With no workers (the browser, a single core) jobs run at once.
+//! copies of a window's back buffer to the screen there (the built-in
+//! OPENGL32's swaps, Direct3D 8's windowed Present): their bytes are a
+//! batch of their own, which one worker writes once every worker has
+//! finished what came before and before any draws what comes after. The
+//! emulator waits for the workers (`flush`) before anything that reads
+//! what they draw: frame buffer reads, other texture writes the queued
+//! triangles may read, the pixel counters, and a save state. The queue
+//! has limits (`MAX_JOBS`, `MAX_BATCHES`, `MAX_BYTES`): past one the
+//! emulator waits for a batch to finish, so what such a read waits for
+//! has a bound. With no workers (the browser, a single core) jobs run at
+//! once.
 
 use super::Voodoo;
 use super::mem::Vram;
@@ -447,8 +449,9 @@ impl Pool {
             drop(pending);
             self.publish(batch);
             if turn == Turn::Alone {
+                // Bytes and moves meet by themselves (`Job::meets`).
                 self.publish(vec![match job {
-                    Job::Bytes { .. } => job,
+                    Job::Bytes { .. } | Job::Copy { .. } => job,
                     job => Job::Whole(Box::new(job)),
                 }]);
                 return;
@@ -547,8 +550,8 @@ impl Pool {
     }
 
     /// The batch a job submitted now goes out in, unless it goes out on
-    /// its own (`Job::Bytes`, `Job::Whole`) or after a meeting: the one
-    /// after the last given out.
+    /// its own (`Job::Bytes`, `Job::Copy`, `Job::Whole`) or after a
+    /// meeting: the one after the last given out.
     pub fn next_batch(&self) -> u64 {
         self.given_out.load(std::sync::atomic::Ordering::Relaxed) + 1
     }
