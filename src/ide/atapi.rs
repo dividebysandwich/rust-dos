@@ -773,7 +773,7 @@ impl Atapi {
                 }
                 let delay = match op {
                     0x28 | 0xA8 | 0xBE | 0xB9 => {
-                        self.start_read();
+                        self.start_read(env);
                         self.read_ms(env)
                     }
                     0x2B => self.seek_ms(env),
@@ -804,7 +804,7 @@ impl Atapi {
 
     /// READ(10), READ(12), READ CD and READ CD MSF: the sectors, and the
     /// first data block's, as large as the byte count the host allows.
-    fn start_read(&mut self) {
+    fn start_read(&mut self, env: &mut Env) {
         let cdb = self.cdb;
         let limit = self.lba[1] as u32 | (self.lba[2] as u32) << 8;
         self.lba_next = be32(&cdb[2..6]);
@@ -822,7 +822,13 @@ impl Atapi {
             0x28 => (be16(&cdb[7..9]), DATA_SECTOR as u32),
             0xA8 => (be32(&cdb[6..10]), DATA_SECTOR as u32),
             _ => {
-                let kind = ((cdb[1] >> 2) & 7) as usize;
+                // An expected sector type of 0 is any: the sector's
+                // own, which sets the bytes each of its fields has.
+                let kind = match (cdb[1] >> 2) & 7 {
+                    0 => env.cd(self.drive).and_then(|i| i.sector_type(self.lba_next)),
+                    k => Some(k),
+                };
+                let kind = kind.unwrap_or(1) as usize;
                 let mut size =
                     if kind <= 5 { READ_CD_SIZE[kind.max(1) - 1][(cdb[9] >> 3) as usize] as u32 } else { 0 };
                 if size > 0 {

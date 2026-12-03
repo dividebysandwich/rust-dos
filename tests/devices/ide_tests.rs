@@ -277,6 +277,12 @@ fn sectors_whose_edc_fails_are_read_errors() {
     backwards[3..6].copy_from_slice(&read_cd_msf(bad + 2, 0)[3..6]);
     assert_eq!(packet(&mut bus, backwards, 2352), Err(0x54), "illegal request, aborted");
     assert_eq!(sense(&mut bus), (0x05, 0x24, 0x00), "invalid field in CDB");
+    // Any sector type (byte 1 of 0) with only the user data reads the
+    // sector's own: 2048 bytes of a Mode 1 sector, as READ(10) does.
+    let l = (bad + 1).to_be_bytes();
+    let user = [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, 0x10, 0, 0];
+    let data = packet(&mut bus, user, 0xFFFE).unwrap();
+    assert_eq!(data, packet(&mut bus, read10(bad + 1, 1), 2048).unwrap());
     // The first track's pregap, before 00:02:00, isn't in the image but
     // is on the disc: Mode 1 sectors of zeros, which drives read.
     let pregap = [0xB9, 0, 0, 0, 1, 2, 0, 1, 3, 0x10, 0, 0];

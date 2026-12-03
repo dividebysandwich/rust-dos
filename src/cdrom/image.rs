@@ -802,6 +802,33 @@ impl CdImage {
         (1..=super::LBA_OFFSET).contains(&back).then_some(first)
     }
 
+    /// The type of sector `lba` as READ CD's expected sector type
+    /// numbers them (1 CD-DA, 2 Mode 1, 3 Mode 2 formless, 4 Mode 2
+    /// Form 1, 5 Mode 2 Form 2): what a drive reads there when the
+    /// command asks for any type. None for a sector not on the disc.
+    pub fn sector_type(&self, lba: u32) -> Option<u8> {
+        let track = self.track_at(lba).or_else(|| self.lead_pregap(lba))?;
+        Some(match track.mode {
+            TrackMode::Audio => 1,
+            TrackMode::Mode1_2048 | TrackMode::Mode1_2352 => 2,
+            TrackMode::Mode2_2336 | TrackMode::Mode2_2352 => {
+                // The submode of an XA sector's subheader says its form
+                // (bit 5); one with none of video, audio or data (bits
+                // 1 to 3) is formless.
+                let mut raw = [0u8; RAW_SECTOR];
+                let submode = match self.read_raw(lba, &mut raw) {
+                    Ok(()) => raw[18],
+                    Err(_) => 0,
+                };
+                match submode {
+                    s if s & 0x0E == 0 => 3,
+                    s if s & 0x20 != 0 => 5,
+                    _ => 4,
+                }
+            }
+        })
+    }
+
     /// The first data track of the last session that has one, where the
     /// file system is: a disc written in several sessions has its latest
     /// volume descriptors there, and a CD Extra its audio tracks before.
