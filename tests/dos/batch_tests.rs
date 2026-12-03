@@ -877,13 +877,13 @@ fn batch_lines_are_echoed_between_cr_lfs_as_command_com_does() {
     );
 }
 
-/// A .COM program that writes a byte in the last paragraph of its memory,
-/// where COMMAND.COM's transient part is, and exits.
+/// A .COM program that writes a byte 16 paragraphs below the end of its
+/// memory, where COMMAND.COM's transient part is, and exits.
 fn writes_at_the_top() -> Vec<u8> {
     #[rustfmt::skip]
     let program = vec![
         0xA1, 0x02, 0x00,                   // MOV AX, [0002h]: its end
-        0x48,                               // DEC AX
+        0x2D, 0x10, 0x00,                   // SUB AX, 16
         0x8E, 0xC0,                         // MOV ES, AX
         0x26, 0xC6, 0x06, 0x00, 0x00, 0x00, // MOV BYTE PTR ES:[0], 0
         0xB8, 0x00, 0x4C, 0xCD, 0x21,       // MOV AX, 4C00h; INT 21h

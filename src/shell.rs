@@ -344,10 +344,16 @@ const TRANSIENT_FILL: &[u8; 16] = b"rust-dos COMMAND";
 /// `transient_ended` sees whether the program wrote over it, as
 /// COMMAND.COM's checksum of the part does. Nothing goes there when that
 /// memory isn't free.
+///
+/// The stand-in ends a paragraph before the free block does: the EXE
+/// loader gives a program that asks for all the memory all but the last
+/// paragraph, which holds the MCB of an empty block (`load_exe`), where
+/// MS-DOS gives it the whole block. That header is DOS's, not the
+/// program's.
 pub fn plant_transient(cpu: &mut Cpu) {
     *cpu.batch.crlf.transient = None;
     let end = crate::mcb::low_end(&cpu.bus);
-    let Some(start) = end.checked_sub(TRANSIENT_PARAGRAPHS) else {
+    let Some(start) = end.checked_sub(TRANSIENT_PARAGRAPHS + 1) else {
         return;
     };
     let free = crate::mcb::walk(&mut cpu.bus).into_iter().any(|(seg, mcb)| {
