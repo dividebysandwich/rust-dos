@@ -165,7 +165,7 @@ fn program() -> (Vec<u8>, u32) {
     let code_rva = b.next_rva();
     let assemble = || -> Result<Vec<u8>, IcedError> {
         let mut a = CodeAssembler::new(32)?;
-        let mut call = |a: &mut CodeAssembler, name: &str, args: &[u32]| {
+        let call = |a: &mut CodeAssembler, name: &str, args: &[u32]| {
             for &arg in args.iter().rev() {
                 a.push(arg as i32)?;
             }
