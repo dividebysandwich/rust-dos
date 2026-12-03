@@ -356,11 +356,23 @@ pub fn plant_transient(cpu: &mut Cpu) {
     if !free {
         return;
     }
+    *cpu.batch.crlf.transient = Some(start);
+    restore_transient(cpu);
+    cpu.bus.log_string(&format!("[MAIN] COMMAND.COM's transient part stands in at {:04X}", start));
+}
+
+/// Write the stand-in for COMMAND.COM's transient part where
+/// `plant_transient` put it, if it put one. The EXE loader calls this
+/// after it has cleared the memory of a program the shell starts, which
+/// MS-DOS's loader doesn't: there the part stays where it is, and only
+/// what the loader writes over it, such as the program's image, counts.
+pub fn restore_transient(cpu: &mut Cpu) {
+    let Some(start) = *cpu.batch.crlf.transient else {
+        return;
+    };
     let len = TRANSIENT_PARAGRAPHS as usize * 16;
     let bytes: Vec<u8> = TRANSIENT_FILL.iter().copied().cycle().take(len).collect();
     cpu.bus.load_bytes(start as usize * 16, &bytes);
-    *cpu.batch.crlf.transient = Some(start);
-    cpu.bus.log_string(&format!("[MAIN] COMMAND.COM's transient part stands in at {:04X}", start));
 }
 
 /// The program the shell started has ended: COMMAND.COM reloads its

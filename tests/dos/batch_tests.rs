@@ -891,10 +891,26 @@ fn writes_at_the_top() -> Vec<u8> {
     program
 }
 
+/// An .EXE program that asks for all the memory there is and exits, as the
+/// probe's NOP.EXE does.
+fn exe_that_exits() -> Vec<u8> {
+    let code = [0xB8, 0x00, 0x4C, 0xCD, 0x21]; // MOV AX, 4C00h; INT 21h
+    let mut exe = vec![0u8; 0x20];
+    exe[0..2].copy_from_slice(b"MZ");
+    exe[2..4].copy_from_slice(&(0x20 + code.len() as u16).to_le_bytes()); // last page
+    exe[4..6].copy_from_slice(&1u16.to_le_bytes()); // pages
+    exe[8..10].copy_from_slice(&2u16.to_le_bytes()); // header paragraphs
+    exe[10..12].copy_from_slice(&0x10u16.to_le_bytes()); // minimum allocation
+    exe[12..14].copy_from_slice(&0xFFFFu16.to_le_bytes()); // maximum
+    exe[16..18].copy_from_slice(&0x100u16.to_le_bytes()); // SP
+    exe.extend_from_slice(&code);
+    exe
+}
+
 /// The screen after typing `lines` at the prompt of a new machine whose C:
 /// holds the programs TOP.COM (`writes_at_the_top`), SUBCMD.COM (which runs
-/// COMMAND /C REM), NOP.COM (which writes nothing there) and batch files
-/// that run them.
+/// COMMAND /C REM), NOP.COM and NOPX.EXE (which write nothing there) and
+/// batch files that run them.
 fn screen_after_reload(name: &str, lines: &[&str]) -> String {
     let dir = scratch(
         name,
@@ -902,6 +918,8 @@ fn screen_after_reload(name: &str, lines: &[&str]) -> String {
             ("TOP.COM", &writes_at_the_top()),
             ("SUBCMD.COM", &shell_out(" /C REM")),
             ("NOP.COM", &exits_with(0)),
+            ("NOPX.EXE", &exe_that_exits()),
+            ("X.BAT", b"nopx\r\n"),
             ("E.BAT", b"subcmd\r\n"),
             ("M.BAT", b"top\r\n"),
             ("N.BAT", b"nop\r\n"),
@@ -929,6 +947,11 @@ fn the_end_of_a_batch_file_after_a_reload_gets_one_more_cr_lf() {
     assert_eq!(
         screen_after_reload("reload_none", &["n"]),
         "C:\\>n\n\nC:\\>nop\n\nC:\\>\nC:\\>"
+    );
+    // Nor does an .EXE program's, whose memory the loader clears.
+    assert_eq!(
+        screen_after_reload("reload_exe", &["x"]),
+        "C:\\>x\n\nC:\\>nopx\n\nC:\\>\nC:\\>"
     );
     // One that wrote over it, one that ran COMMAND /C (Bilingual
     // Adventure's interpreter), and COMMAND /C run from the batch file.

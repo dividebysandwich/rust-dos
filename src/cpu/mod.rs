@@ -2573,6 +2573,11 @@ impl Cpu {
             crate::dos_files::write_table(&mut self.bus);
             crate::dos_data::write(&mut self.bus);
             crate::dos_data::write_driver_code(&mut self.bus);
+            // COMMAND.COM's transient part stays at the end of the memory
+            // in MS-DOS, which clears none of it: its stand-in goes back,
+            // and only what the loader writes below, such as the image,
+            // can still reach it.
+            crate::shell::restore_transient(self);
         }
 
         // Re-install the HLE Interrupt Vectors — only for the top-level load.
