@@ -1310,7 +1310,7 @@ fn changed_settings() -> Settings {
         },
         toadforce_memory: 128,
         toadforce_gamma: Some(1.5),
-        toadforce_identity: crate::win32::identity::ToadForceIdentity::GeForce4Mx,
+        toadforce_identity: crate::win32::identity::ToadForceIdentity::Own,
         capture_dir: PathBuf::from("/home/u/dos captures"),
         record_ui: true,
         record_shader: true,
