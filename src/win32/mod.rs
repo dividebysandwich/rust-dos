@@ -998,6 +998,45 @@ pub fn write_process_bytes(cpu: &mut Cpu, lin: u32, data: &[u8]) -> Option<()> {
     memory.write(&mut cpu.bus, lin, data)
 }
 
+/// A vertex shader's function and the vertices to run it on, made
+/// ready as a draw finds them: for the instruction-count benchmark of
+/// software vertex processing (`benches/icount.rs`).
+#[doc(hidden)]
+pub struct VertexShaderBench {
+    function: Vec<u32>,
+    regs: Vec<[[f32; 4]; d3d8::shader::REGISTERS]>,
+}
+
+/// Make the function `tokens` (from its version token to its end) ready
+/// to run on the vertices `inputs`, each with its registers v0 to v15:
+/// what CreateVertexShader and a draw's fetch of the vertices do.
+#[doc(hidden)]
+pub fn vertex_shader_bench(tokens: &[u32], inputs: &[[[f32; 4]; 16]]) -> VertexShaderBench {
+    let regs = inputs
+        .iter()
+        .map(|v| {
+            let mut r = [[0.0, 0.0, 0.0, 1.0]; d3d8::shader::REGISTERS];
+            r[..16].copy_from_slice(v);
+            r
+        })
+        .collect();
+    VertexShaderBench {
+        function: tokens.to_vec(),
+        regs,
+    }
+}
+
+/// Run the function on each vertex with the float constants
+/// `constants` (as their bits, as a device keeps them), as a draw does:
+/// each vertex's clip position.
+#[doc(hidden)]
+pub fn vertex_shader_bench_run(b: &VertexShaderBench, constants: &[[u32; 4]]) -> Vec<[f32; 4]> {
+    d3d8::shader::run_all(&b.function, &b.regs, constants)
+        .iter()
+        .map(|o| o.position)
+        .collect()
+}
+
 /// The running process, if there is one, for what only reads it.
 pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
     cpu.bus.win32.processes.get(cpu.bus.win32.running)

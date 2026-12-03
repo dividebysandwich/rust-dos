@@ -652,6 +652,14 @@ pub fn run(f: &[u32], v: &[[f32; 4]], c: &[[f32; 4]]) -> Output {
     m.out
 }
 
+/// Run the function `f` on each vertex of `regs` with the device's
+/// constants `constants` (as their bits): what a draw does with a
+/// shader's function before it draws.
+pub fn run_all(f: &[u32], regs: &[[[f32; 4]; REGISTERS]], constants: &[[u32; 4]]) -> Vec<Output> {
+    let constants: Vec<[f32; 4]> = constants.iter().map(|c| c.map(f32::from_bits)).collect();
+    regs.iter().map(|r| run(f, r, &constants)).collect()
+}
+
 // The methods.
 
 /// CreateVertexShader(this, declaration, function, out, usage).

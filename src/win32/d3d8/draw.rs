@@ -343,12 +343,10 @@ fn run_function(
     let Some(setup) = inner_draw::setup(cpu, Pass::Draw, d.inner, 8, &layout, 0) else {
         return;
     };
-    let constants: Vec<[f32; 4]> = d.constants.iter().map(|c| c.map(f32::from_bits)).collect();
     let clamp = |c: [f32; 4]| c.map(|x| x.clamp(0.0, 1.0));
-    let verts: Vec<Processed> = regs
-        .iter()
-        .map(|r| {
-            let o = shader::run(function, r, &constants);
+    let verts: Vec<Processed> = shader::run_all(function, regs, &d.constants)
+        .into_iter()
+        .map(|o| {
             let mut specular = clamp(o.colors[1]);
             specular[3] = o.fog.clamp(0.0, 1.0);
             let mut p = Processed {
