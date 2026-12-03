@@ -102,3 +102,54 @@ pub fn planar_sprite_step(cpu: &mut Cpu, frame: &mut Frame, step: usize) {
     );
     render(cpu, frame);
 }
+
+/// A machine in VESA mode 114h (800x600, 16 bits a pixel), as The Sims
+/// runs on a ToadForce, its first two pages of video memory the same
+/// noise, and a frame rendered from the first.
+pub fn vesa_pages_machine(name: &str) -> (Box<Cpu>, Frame) {
+    let mut cpu = machine(&scratch(name));
+    let mode = rust_dos::video::vbe::find_mode(0x114, false).unwrap();
+    rust_dos::interrupts::vbe::enter_mode(&mut cpu.bus, &mode, true, false);
+    let page = vesa_page(&cpu);
+    let mut seed = 0x2545_F491u32;
+    for at in 0..page {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        cpu.bus.vbe.vram[at] = seed as u8;
+        cpu.bus.vbe.vram[page + at] = seed as u8;
+    }
+    let (width, height) = video::frame_size(&cpu.bus);
+    let mut frame = Frame::new(width, height);
+    render(&mut cpu, &mut frame);
+    (cpu, frame)
+}
+
+/// The bytes of a page of the VESA mode set.
+fn vesa_page(cpu: &Cpu) -> usize {
+    let height = cpu.bus.vbe.mode.map_or(0, |m| m.height as usize);
+    cpu.bus.vbe.pitch as usize * height
+}
+
+/// Step `step` of a game that page flips at 800x600: a 32x32 sprite drawn
+/// into the page out of sight, that page shown (the start address moves,
+/// which marks the whole screen), the frame rendered, and the sprite drawn
+/// into the other page too, so that the two pages differ only while it
+/// moves.
+pub fn vesa_flip(cpu: &mut Cpu, frame: &mut Frame, step: usize) {
+    let page = vesa_page(cpu);
+    let pitch = cpu.bus.vbe.pitch as usize;
+    let hidden = if cpu.bus.vbe.latched_start == 0 { page } else { 0 };
+    let (left, top) = (step * 7 % 760, step * 3 % 560);
+    let sprite = |cpu: &mut Cpu, base: usize| {
+        for y in top..top + 32 {
+            let at = base + y * pitch + left * 2;
+            cpu.bus.vbe.vram[at..at + 64].fill(step as u8);
+        }
+    };
+    sprite(cpu, hidden);
+    cpu.bus.vbe.latched_start = hidden as u32;
+    cpu.bus.vga.mark_dirty_full();
+    render(cpu, frame);
+    sprite(cpu, page - hidden);
+}
