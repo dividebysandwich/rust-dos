@@ -15,16 +15,17 @@
 //!
 //! Frame buffer writes that come while jobs are queued are jobs too, so
 //! they land in their turn without waiting, and so do texture data Glide
-//! downloads over a texture queued triangles read and the built-in
-//! DirectDraw's blits into a Banshee's or Voodoo3's memory: their bytes are
-//! a batch of their own, which one worker writes once every worker has
-//! finished what came before and before any draws what comes after. The
-//! emulator waits for the workers (`flush`) before anything that reads what
-//! they draw: frame buffer reads, other texture writes the queued triangles
-//! may read, the pixel counters, and a save state. The queue has limits
-//! (`MAX_JOBS`, `MAX_BATCHES`, `MAX_BYTES`): past one the emulator waits
-//! for a batch to finish, so what such a read waits for has a bound.
-//! With no workers (the browser, a single core) jobs run at once.
+//! downloads over a texture queued triangles read, the built-in
+//! DirectDraw's blits into a Banshee's or Voodoo3's memory and the
+//! built-in OPENGL32's copies of a window's buffer to its screen: their
+//! bytes are a batch of their own, which one worker writes once every
+//! worker has finished what came before and before any draws what comes
+//! after. The emulator waits for the workers (`flush`) before anything
+//! that reads what they draw: frame buffer reads, other texture writes the
+//! queued triangles may read, the pixel counters, and a save state. The
+//! queue has limits (`MAX_JOBS`, `MAX_BATCHES`, `MAX_BYTES`): past one the
+//! emulator waits for a batch to finish, so what such a read waits for has
+//! a bound. With no workers (the browser, a single core) jobs run at once.
 
 use super::Voodoo;
 use super::mem::Vram;
@@ -75,6 +76,14 @@ pub enum Job {
         runs: Vec<(usize, usize)>,
         bytes: Vec<u8>,
     },
+    /// Bytes moved within the memory between the jobs before them and
+    /// those after, in runs: run `(from, to, len)` moves `len` bytes from
+    /// byte `from` to byte `to`, as a Banshee's screen-to-screen blit. The
+    /// worker that owns row 0 moves them, as for `Bytes`.
+    Copy {
+        fb: Vram,
+        runs: Vec<(usize, usize, usize)>,
+    },
     /// Nothing to draw: every worker finishes the jobs before it, and
     /// only then does any draw those after it.
     Meet,
@@ -114,7 +123,10 @@ impl Job {
     /// own.
     #[cfg(not(target_arch = "wasm32"))]
     fn meets(&self) -> bool {
-        matches!(self, Job::Bytes { .. } | Job::Meet | Job::Whole(_))
+        matches!(
+            self,
+            Job::Bytes { .. } | Job::Copy { .. } | Job::Meet | Job::Whole(_)
+        )
     }
 
     /// Draw all of it, here.
@@ -182,6 +194,16 @@ impl Job {
                     for &(at, len) in runs {
                         fb.write_bytes(at, &bytes[from..from + len]);
                         from += len;
+                    }
+                }
+            }
+            Job::Copy { fb, runs } => {
+                if owns(0) {
+                    let mut moved = Vec::new();
+                    for &(from, to, len) in runs {
+                        moved.resize(len, 0);
+                        fb.read_bytes(from, &mut moved);
+                        fb.write_bytes(to, &moved);
                     }
                 }
             }

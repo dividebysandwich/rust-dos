@@ -726,6 +726,11 @@ pub struct Voodoo {
     prune: bool,
     counters_read: Cell<bool>,
     catch_ups: Cell<u64>,
+    /// How many reads of a Banshee's memory (`banshee_memory_read`) found
+    /// jobs queued and waited for the workers to draw them, and how many
+    /// moves within it were made (`banshee_memory_copy`).
+    read_waits: Cell<u64>,
+    card_copies: Cell<u64>,
     /// Whether the display wants the card's picture from its memory,
     /// which it doesn't while the OpenGL renderer draws it.
     software_picture: bool,
@@ -856,6 +861,8 @@ impl Voodoo {
             prune: std::env::var("RUST_DOS_VOODOO_PRUNE").map_or(true, |v| v != "0"),
             counters_read: Cell::new(false),
             catch_ups: Cell::new(0),
+            read_waits: Cell::new(0),
+            card_copies: Cell::new(0),
             software_picture: true,
             mirror: RefCell::new(None),
             gpu_reads: false,
@@ -2664,6 +2671,8 @@ impl Voodoo {
         v["held_copies"] = self.held_copies.into();
         v["held_keeps"] = self.held_keeps.into();
         v["held_conversions"] = self.held_conversions.get().into();
+        v["read_waits"] = self.read_waits.get().into();
+        v["card_copies"] = self.card_copies.get().into();
         v
     }
 }

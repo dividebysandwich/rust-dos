@@ -518,6 +518,59 @@ pub(crate) mod tests {
         v.flush();
     }
 
+    /// The built-in OPENGL32's swap of a window's buffers, a move of the
+    /// back buffer's rows to the desktop (`banshee_memory_copy`): it goes
+    /// to the workers after the frame's jobs, without waiting for them,
+    /// and lands in its turn. The picture of the desktop then waits for
+    /// the move, and not for the next frame's jobs after it.
+    #[test]
+    fn a_copy_to_the_desktop_waits_for_nothing_and_the_picture_only_for_it() {
+        use super::super::super::workers::Job;
+        use super::super::{VID_PROC_CFG, VIDPROC_ENABLE};
+
+        let back = 0x10_0000usize;
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 2);
+        v.write(VID_PROC_CFG, VIDPROC_ENABLE, u32::MAX, Now::default());
+        v.fbi.ram.write_bytes(back, &[1, 2, 3, 4, 5, 6]);
+        // The workers are still drawing the frame.
+        let frame = Gate::default();
+        v.submit_outside(Job::Hold(frame.clone()), None);
+        let runs = [(back as u32, 0, 4), (back as u32 + 4, 1280, 2)];
+        assert!(v.banshee_memory_copy(&runs));
+        assert_eq!(v.card_copies.get(), 1);
+        assert_eq!(v.read_waits.get(), 0);
+        let mut shown = [0u8; 4];
+        v.fbi.ram.read_bytes(0, &mut shown);
+        assert_eq!(shown, [0; 4], "the move comes after the frame's jobs");
+        // The next frame's job, into the back buffer.
+        let next = Gate::default();
+        v.submit_outside(Job::Hold(next.clone()), None);
+        open(&frame);
+        picture_comes_before(&mut v, &next, "a copy to the desktop");
+        v.fbi.ram.read_bytes(0, &mut shown);
+        assert_eq!(shown, [1, 2, 3, 4]);
+        let mut row = [0u8; 2];
+        v.fbi.ram.read_bytes(1280, &mut row);
+        assert_eq!(row, [5, 6]);
+        open(&next);
+        v.flush();
+    }
+
+    /// Without workers, or with none drawing, the move is made at once;
+    /// one past the end of the memory isn't made at all.
+    #[test]
+    fn a_copy_without_workers_drawing_is_made_at_once() {
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
+        v.fbi.ram.write_bytes(0x10_0000, &[7, 8]);
+        assert!(v.banshee_memory_copy(&[(0x10_0000, 0x40, 2)]));
+        let mut moved = [0u8; 2];
+        v.fbi.ram.read_bytes(0x40, &mut moved);
+        assert_eq!(moved, [7, 8]);
+        let end = v.fbi.ram.bytes() as u32;
+        assert!(!v.banshee_memory_copy(&[(end - 1, 0, 2)]));
+        assert_eq!(v.card_copies.get(), 1);
+    }
+
     /// A card double buffering as Test Drive 4 does: a swap to B waits for
     /// the retrace, and the program clears and draws its next frame into
     /// A, which is still shown. On the card those commands wait in the

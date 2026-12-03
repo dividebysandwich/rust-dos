@@ -352,11 +352,12 @@ pub fn present_window(cpu: &mut Cpu, back: u32, src: Option<Rect>, dst: Option<R
         return;
     }
     if present_on_gpu(cpu, back, &src, &dst, &rects, pitch, bytes)
+        || present_on_card(cpu, &s, back, &src, &dst, &rects, pitch, bytes)
         || ddraw::toadforce::present(cpu, &s, &src, &dst, &rects)
     {
-        // The renderer, or the ToadForce, drew the desktop in the
-        // card's memory itself, not through `screen::write`, which
-        // counts it.
+        // The renderer, the Banshee's render threads or the ToadForce
+        // drew the desktop in the card's memory itself, not through
+        // `screen::write`, which counts it.
         screen::drew_rects(cpu, 0, pitch, bytes, &rects);
         return;
     }
@@ -391,6 +392,52 @@ pub fn present_window(cpu: &mut Cpu, back: u32, src: Option<Rect>, dst: Option<R
             screen::write(cpu, y as u32 * pitch + r.left as u32 * bytes, &row);
         }
     }
+}
+
+/// `present_window` in a Banshee's or Voodoo3's memory, without the CPU:
+/// the rows of the rectangle `src` of the back buffer `back` (the surface
+/// `s`) moved onto `dst` of the desktop, `pitch` bytes a row and `bytes` a
+/// pixel, where `rects` are, as the card's screen-to-screen blit moves
+/// them (`Voodoo::banshee_memory_copy`). The move goes to the render
+/// threads after the frame's triangles, so the program goes on with the
+/// next frame while they finish this one. False, with nothing done,
+/// where the copy isn't a move of bytes: a stretch, or a back buffer of
+/// another format than the desktop's 5-6-5, or one outside the card's
+/// memory.
+#[allow(clippy::too_many_arguments)]
+fn present_on_card(
+    cpu: &mut Cpu,
+    s: &DdSurface,
+    back: u32,
+    src: &Rect,
+    dst: &Rect,
+    rects: &[Rect],
+    pitch: u32,
+    bytes: u32,
+) -> bool {
+    let f = &s.format;
+    let rgb565 = (f.bits, f.r, f.g, f.b, f.a) == (16, 0xF800, 0x07E0, 0x001F, 0);
+    let same_size = src.right - src.left == dst.right - dst.left
+        && src.bottom - src.top == dst.bottom - dst.top;
+    if bytes != 2 || !rgb565 || !same_size {
+        return false;
+    }
+    let Some((at, stride)) = dd_surface::card_memory(cpu, back) else {
+        return false;
+    };
+    let mut runs = Vec::new();
+    for r in rects {
+        let len = (r.right - r.left) as usize * 2;
+        for y in r.top..r.bottom {
+            let (sx, sy) = (r.left - dst.left + src.left, y - dst.top + src.top);
+            let from = at + sy as u32 * stride + sx as u32 * 2;
+            runs.push((from, y as u32 * pitch + r.left as u32 * 2, len));
+        }
+    }
+    cpu.bus
+        .voodoo
+        .as_mut()
+        .is_some_and(|v| v.banshee_memory_copy(&runs))
 }
 
 /// `present_window` on the GPU, when the OpenGL renderer has the card's

@@ -620,6 +620,15 @@ impl Footprint {
                     self.texture((start & !1, end.next_multiple_of(2)));
                 }
             }
+            // Later data over the bytes it reads or writes comes after it.
+            Job::Copy { runs, .. } => {
+                for &(from, to, len) in runs {
+                    for at in [from, to] {
+                        let (start, end) = (at as u64, (at + len) as u64);
+                        self.texture((start & !1, end.next_multiple_of(2)));
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -635,7 +644,7 @@ impl Footprint {
             Job::Pixels { words, .. } => self.words(words),
             Job::Rows { base, .. } => self.writes_from = self.writes_from.min(2 * *base as u64),
             // They don't reach to the end of the memory: see `add`.
-            Job::Bytes { .. } => {}
+            Job::Bytes { .. } | Job::Copy { .. } => {}
             // The pool makes these from jobs already added.
             Job::Meet | Job::Whole(_) => {}
             #[cfg(test)]
