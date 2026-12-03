@@ -1,6 +1,7 @@
 //! Status and JSON views of the machine for replies.
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering::Relaxed;
 
 use serde_json::{Map, Value, json};
 
@@ -132,6 +133,14 @@ impl DebugHub {
                 "width": w, "height": h,
                 // The picture as screenshots have it.
                 "frame": {"width": frame_w, "height": frame_h},
+                // The rows of VESA modes the renderer converted, and those
+                // it kept as their pixels hadn't changed, since the program
+                // started. The front end draws them, so the counts can
+                // depend on how many pictures the host drew.
+                "vesa_rows": {
+                    "converted": video::VESA_ROWS_CONVERTED.load(Relaxed),
+                    "kept": video::VESA_ROWS_KEPT.load(Relaxed),
+                },
                 // Page flipping: the Start Address the program set and the
                 // one latched for display, plus the registers that decide
                 // the memory layout.

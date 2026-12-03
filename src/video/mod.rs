@@ -1,5 +1,6 @@
 use crate::bus::Bus;
 use crate::cpu::Cpu;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod adapter;
 pub mod ansi;
@@ -898,6 +899,13 @@ fn vbe_overlaid(bus: &Bus) -> bool {
 /// flips between pages that differ in a few rows, or marks the whole
 /// screen for a small change, has those rows converted, not the whole
 /// picture. Canvas rows below the picture are black.
+/// The VESA rows `render_vbe_rows` looked at since the program started:
+/// those it converted, and those it kept because their pixels were the
+/// ones they were drawn from. `/api/status` gives them as
+/// `video.vesa_rows`.
+pub static VESA_ROWS_CONVERTED: AtomicU64 = AtomicU64::new(0);
+pub static VESA_ROWS_KEPT: AtomicU64 = AtomicU64::new(0);
+
 fn render_vbe_rows(
     canvas: &mut [u8],
     canvas_w: usize,
@@ -962,6 +970,7 @@ fn render_vbe_rows(
     let swizzle = vbe.scan_xor;
     let start = vbe_start(bus);
     let DrawnFrom { rows: cached_rows, line, changed, .. } = drawn_from;
+    let (mut converted, mut kept) = (0, 0);
     for my in source_rows {
         // The canvas rows showing row my.
         let (first, end) = (my * scale, ((my + 1) * scale).min(canvas_h));
@@ -990,8 +999,10 @@ fn render_vbe_rows(
         };
         let drawn = &mut cached_rows[my * src_len..(my + 1) * src_len];
         if known && *drawn == *src {
+            kept += 1;
             continue;
         }
+        converted += 1;
         drawn.copy_from_slice(src);
         let dst = first * row_bytes;
         vbe_convert(src, &mut canvas[dst..dst + out_len], mode.bpp, scale, &colors);
@@ -1014,6 +1025,8 @@ fn render_vbe_rows(
         }
     }
     *changed = changed_rows;
+    VESA_ROWS_CONVERTED.fetch_add(converted, Ordering::Relaxed);
+    VESA_ROWS_KEPT.fetch_add(kept, Ordering::Relaxed);
 }
 
 /// A row of VESA pixels of `bpp` bits in `src` as RGBA into `out`, each
