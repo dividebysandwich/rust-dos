@@ -373,6 +373,15 @@ pub fn sized_for_386(bytes: &[u8]) -> bool {
     false
 }
 
+/// Whether the 16-bit instruction at `phys`, whose bytes start `bytes`,
+/// is a program's 386 code (`sized_for_386`). The ROMs' code isn't: it
+/// is the emulator's or a card's, which runs for any program, as the
+/// mouse driver's event handler stub (`mouse::CALLBACK_STUB`) does with
+/// its PUSHAD for any game that installs a handler.
+pub fn program_386_code(phys: usize, bytes: &[u8]) -> bool {
+    !crate::bus::Bus::is_rom(phys) && sized_for_386(bytes)
+}
+
 /// CR0 bits.
 pub const CR0_PE: u32 = 0x0000_0001;
 pub const CR0_MP: u32 = 0x0000_0002;
@@ -653,9 +662,10 @@ pub struct Cpu {
     /// for a 386 or better, as a protected-mode one was, and `cycles=auto`
     /// gives it the least speed of those (`AutoSpeed::set_code386`).
     /// Noted where an instruction is decoded (`exec::decode_cached`, and
-    /// the recompiler's `translate`), so the instructions that run from
-    /// the caches pay nothing for it. A program EXEC starts begins without
-    /// it, and its parent's comes back when it ends
+    /// the recompiler's `translate` and `jit_revalidate`), so the
+    /// instructions that run from the caches pay nothing for it, and only
+    /// outside the ROMs (`program_386_code`). A program EXEC starts
+    /// begins without it, and its parent's comes back when it ends
     /// (`ProcessContext::code386`): the parent's code, decoded before,
     /// may not be decoded again. Not in save states: the caches are
     /// emptied after a load, and the next decode of such an instruction

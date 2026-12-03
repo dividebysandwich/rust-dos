@@ -1274,7 +1274,7 @@ fn decode_cached<'a>(
     page_gen: u32,
 ) -> crate::instr_cache::Decoded<'a> {
     if !code32 && !*code386 {
-        *code386 = crate::cpu::sized_for_386(&fetch.ram[phys_ip..phys_ip + 15]);
+        *code386 = crate::cpu::program_386_code(phys_ip, &fetch.ram[phys_ip..phys_ip + 15]);
     }
     let (decoder16, decoder32) = (&mut fetch.decoder16, &mut fetch.decoder32);
     fetch.cache.decode(phys_ip, eip, code32, page_gen, fetch.ram, |slot| {

@@ -47,6 +47,17 @@ fn sixteen_bit_code_with_32_bit_operands_is_noted_as_386_code() {
 }
 
 #[test]
+fn the_roms_32_bit_code_is_not_the_programs() {
+    // The mouse driver's event handler stub at F000:F200 saves the
+    // 32-bit registers (66 60 -> PUSHAD) for any program, a 1980s game's
+    // too: it doesn't make the game 386 code. Nor does the video BIOS's.
+    let pushad = [0x66, 0x60];
+    assert!(rust_dos::cpu::program_386_code(0x10000, &pushad));
+    assert!(!rust_dos::cpu::program_386_code(0xFF200, &pushad));
+    assert!(!rust_dos::cpu::program_386_code(0xC0000, &pushad));
+}
+
+#[test]
 fn sixteen_bit_writes_keep_the_upper_half() {
     let mut cpu = cpu();
     cpu.set_eax(0xAAAA_0000);
