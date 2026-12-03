@@ -2208,18 +2208,27 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
         unreachable!()
     };
     let tid = current_tid(cpu);
+    let pid = super::current_pid(cpu);
     let now = cpu.bus.clock.now_micros();
     let state = user(cpu);
-    if hwnd != 0 {
+    // The thread whose queue gets the timer's messages: the window's. A
+    // window of another thread of the process takes a timer, as Age of
+    // Empires II's setup sets one on its main window from the thread that
+    // copies the files (#2832). Wine's set_win_timer refuses only a
+    // window of another process.
+    let owner = if hwnd != 0 {
         let Some(w) = state.window(hwnd) else {
             set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
             return Some(0);
         };
-        if w.tid != tid {
+        if w.pid != pid {
             set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
             return Some(0);
         }
-    }
+        w.tid
+    } else {
+        tid
+    };
     let elapse = elapse.clamp(MIN_ELAPSE, 0x7FFF_FFFF);
     let mine = |t: &Timer| t.hwnd == 0 && t.id == id && t.tid == tid && t.system == system;
     let id = if hwnd == 0 && (id == 0 || !state.timers.iter().any(mine)) {
@@ -2233,12 +2242,13 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
     } else {
         id
     };
+    let due = now + elapse as u64 * 1000;
     let timer = Timer {
         hwnd,
         id,
-        tid,
+        tid: owner,
         elapse,
-        due: now + elapse as u64 * 1000,
+        due,
         proc,
         system,
     };
@@ -2250,10 +2260,53 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
         Some(t) => *t = timer,
         None => state.timers.push(timer),
     }
+    if owner != tid {
+        wake_for_timer(cpu, owner, hwnd, system, due);
+    }
     // A wait for messages wakes in time for it.
     thread::wake(cpu);
     // With a window, a timer whose id is 0 still returns nonzero.
     Some(if hwnd == 0 || id != 0 { id } else { 1 })
+}
+
+/// A timer that another thread set for a window of `owner` is due at
+/// `due`. `owner` blocked in a wait for messages took its deadline from
+/// its own timers then (`next_timer`), so a wait that takes this timer's
+/// message gets the earlier deadline, and the system wakes it then.
+fn wake_for_timer(cpu: &mut Cpu, owner: u32, hwnd: u32, system: bool, due: u64) {
+    let probe = Timer {
+        hwnd,
+        id: 0,
+        tid: owner,
+        elapse: 0,
+        due,
+        proc: 0,
+        system,
+    };
+    let win32 = &mut cpu.bus.win32;
+    let Some(queue) = win32
+        .processes
+        .iter()
+        .flat_map(|p| &p.threads)
+        .find(|t| t.id == owner)
+        .and_then(|t| t.wait.as_ref()?.queue.clone())
+    else {
+        return;
+    };
+    if queue.mask & QS_TIMER == 0 || !timer_wanted(&win32.user, &probe, &queue.filter) {
+        return;
+    }
+    let Some(wait) = win32
+        .processes
+        .iter_mut()
+        .flat_map(|p| &mut p.threads)
+        .find(|t| t.id == owner)
+        .and_then(|t| t.wait.as_mut())
+    else {
+        return;
+    };
+    wait.deadline = Some(wait.deadline.map_or(due, |d| d.min(due)));
+    thread::schedule_waits(&mut cpu.bus);
 }
 
 /// KillTimer(hwnd, id).
