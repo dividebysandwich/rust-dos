@@ -8,6 +8,7 @@
 #![allow(dead_code)]
 
 pub mod awe32;
+pub mod banshee;
 pub mod glide;
 pub mod guest;
 pub mod memory;

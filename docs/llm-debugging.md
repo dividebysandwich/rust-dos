@@ -2076,8 +2076,10 @@ protected-mode programs, and with `window_copies` for real-mode ones while
 they read from their drives), `flips` (display start changes), `presents`
 (what the built-in Windows drew on the screen for the program, its blits to
 the primary surface and GDI's drawing, in bursts that are a frame, a copy or
-a window by the same rules), `shown_windows` (the presents that were only a
-window's), `polls` (key checks that found nothing, idle calls),
+a window by the same rules and changed the picture), `repeats` (such bursts
+that changed nothing: the same picture shown again, which `auto` counts as
+frames only where no present came), `shown_windows` (the presents that were
+only a window's), `polls` (key checks that found nothing, idle calls),
 `status_reads` (port 3DAh) and `missed_retraces` (vertical retraces that
 began and ended between two reads of 3DAh less than a quarter of a frame
 apart: the program polled for one and an interrupt covered it), with
@@ -2091,8 +2093,8 @@ memory before they were shown. Start the emulator with
 printed to stderr, with `longest_frame`, the longest host frame during the
 measurement (`none` in a frontend that doesn't time its frames), and each
 frame of a step up's watch (`[auto] watch from`): how far behind the wall
-clock it left the host, the late frames in a row, whether the pacer
-dropped a backlog, and the frames on time in a row.
+clock it left the host, the late frames in a row, whether the pacer dropped
+a backlog, and the frames on time in a row.
 
 ### Where the emulator's time goes (profiling)
 

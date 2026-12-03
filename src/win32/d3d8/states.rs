@@ -26,33 +26,39 @@ use super::{
 use crate::cpu::Cpu;
 
 // What a change is.
-const RENDER: u32 = 1;
-const STAGE: u32 = 2;
-const TRANSFORM: u32 = 3;
-const VIEWPORT: u32 = 4;
-const MATERIAL: u32 = 5;
-const LIGHT: u32 = 6;
-const LIGHT_ENABLE: u32 = 7;
-const TEXTURE: u32 = 8;
-const PLANE: u32 = 9;
-const STREAM: u32 = 10;
-const INDICES: u32 = 11;
-const VSHADER: u32 = 12;
-const PSHADER: u32 = 13;
-const VCONST: u32 = 14;
-const PCONST: u32 = 15;
+pub const RENDER: u32 = 1;
+pub const STAGE: u32 = 2;
+pub const TRANSFORM: u32 = 3;
+pub const VIEWPORT: u32 = 4;
+pub const MATERIAL: u32 = 5;
+pub const LIGHT: u32 = 6;
+pub const LIGHT_ENABLE: u32 = 7;
+pub const TEXTURE: u32 = 8;
+pub const PLANE: u32 = 9;
+pub const STREAM: u32 = 10;
+pub const INDICES: u32 = 11;
+pub const VSHADER: u32 = 12;
+pub const PSHADER: u32 = 13;
+pub const VCONST: u32 = 14;
+pub const PCONST: u32 = 15;
+/// A state of Direct3D 9's that Direct3D 8 hasn't (`d3d9::states`):
+/// `a` says which, `b` its index.
+pub const EXTRA: u32 = 16;
 
-fn change(kind: u32, a: u32, b: u32, data: Vec<u32>) -> Change {
+pub fn change(kind: u32, a: u32, b: u32, data: Vec<u32>) -> Change {
     Change { kind, a, b, data }
 }
 
 /// Make the change, or record it if a state block is being recorded.
-fn set(cpu: &mut Cpu, id: u32, c: Change) {
+pub fn set(cpu: &mut Cpu, id: u32, c: Change) {
     let Some(d) = get(cpu, id) else {
         return;
     };
     if let Some(block) = d.recording.as_mut() {
-        let key = |c: &Change| (c.kind, c.a, if c.kind == STAGE { c.b } else { 0 });
+        let key = |c: &Change| {
+            let b = if matches!(c.kind, STAGE | EXTRA) { c.b } else { 0 };
+            (c.kind, c.a, b)
+        };
         block.retain(|o| key(o) != key(&c));
         block.push(c);
         return;
@@ -103,7 +109,7 @@ fn is_kind(cpu: &mut Cpu, id: u32, vtable: usize) -> bool {
 /// Make the change. The inner device's states are written only when
 /// the value differs: a write gives it a new stamp, and the next draw
 /// then binds the card's state anew (`ddraw::d3d::device::Device`).
-fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
+pub fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
     let value = c.data.first().copied().unwrap_or(0);
     let words = |n: usize| (c.data.len() == n).then_some(&c.data[..]);
     match c.kind {
@@ -203,6 +209,12 @@ fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
             };
             let old = s.0;
             *s = (value, if value != 0 { stride } else { s.1 });
+            // Direct3D 9's offset into the buffer.
+            if let Some(n) = d.nine.as_mut()
+                && let Some(o) = n.offsets.get_mut(c.a as usize)
+            {
+                *o = c.data.get(2).copied().unwrap_or(0);
+            }
             if old != 0 && old != value {
                 super::let_go(cpu, old);
             }
@@ -248,6 +260,7 @@ fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
                 }
             }
         }
+        EXTRA => crate::win32::d3d9::states::apply(cpu, id, c),
         _ => {}
     }
 }
@@ -278,14 +291,16 @@ fn set_texture_now(cpu: &mut Cpu, id: u32, stage: u32, tex: u32) {
 pub fn forget_in_blocks(d: &mut Device, id: u32) {
     let blocks = d.blocks.iter_mut().flatten().chain(d.recording.as_mut());
     for c in blocks.flatten() {
-        if matches!(c.kind, TEXTURE | STREAM | INDICES) && c.data.first() == Some(&id) {
+        let object = matches!(c.kind, TEXTURE | STREAM | INDICES)
+            || c.kind == EXTRA && crate::win32::d3d9::states::holds_object(c);
+        if object && c.data.first() == Some(&id) {
             c.data[0] = 0;
         }
     }
 }
 
 /// The changes `list` as they are on the device `id` now.
-fn current_all(cpu: &mut Cpu, id: u32, list: &[Change]) -> Vec<Change> {
+pub fn current_all(cpu: &mut Cpu, id: u32, list: &[Change]) -> Vec<Change> {
     let d = get(cpu, id).cloned().unwrap_or_default();
     let i = inner(cpu, id).cloned().unwrap_or_default();
     list.iter().map(|c| current(&d, &i, c)).collect()
@@ -334,7 +349,10 @@ fn current(d: &Device, i: &super::super::ddraw::d3d::device::Device, c: &Change)
             .unwrap_or_default(),
         STREAM => {
             let s = d.streams.get(c.a as usize).copied().unwrap_or_default();
-            vec![s.0, s.1]
+            match d.nine.as_ref() {
+                Some(n) => vec![s.0, s.1, n.offsets.get(c.a as usize).copied().unwrap_or(0)],
+                None => vec![s.0, s.1],
+            }
         }
         INDICES => vec![d.indices.0, d.indices.1],
         VSHADER => vec![d.vertex_shader],
@@ -347,6 +365,7 @@ fn current(d: &Device, i: &super::super::ddraw::d3d::device::Device, c: &Change)
             .ps_constants
             .get(c.a as usize)
             .map_or_else(|| c.data.clone(), |v| v.to_vec()),
+        EXTRA => return crate::win32::d3d9::states::current(d, c),
         _ => c.data.clone(),
     };
     change(c.kind, c.a, b, data)
@@ -521,6 +540,7 @@ pub fn defaults(cpu: &mut Cpu, id: u32) {
     d.clip_status = [0, 0xFFFF_FFFF];
     d.palette = 0xFFFF;
     let stages = d.stages.clone();
+    let nine = d.nine.is_some();
     let Some(i) = inner(cpu, id) else {
         return;
     };
@@ -533,6 +553,9 @@ pub fn defaults(cpu: &mut Cpu, id: u32) {
     i.lights.clear();
     i.planes = vec![[0.0; 4]; 6];
     i.in_scene = false;
+    if nine {
+        crate::win32::d3d9::states::defaults(cpu, id);
+    }
 }
 
 // The methods.
@@ -1087,8 +1110,14 @@ fn constants(cpu: &mut Cpu, args: &[u32], pixel: bool, write: bool) -> Option<u3
         return Some(D3DERR_INVALIDCALL);
     };
     let (id, d) = hr!(this_device(cpu, this));
-    let most = if pixel { PS_CONSTANTS } else { VS_CONSTANTS } as u64;
-    if first as u64 + count as u64 > most {
+    // The registers the call takes, and those the device keeps: those
+    // past the kept ones are taken and read as 0.
+    let (most, kept) = if pixel {
+        (PS_CONSTANTS, d.ps_constants.len())
+    } else {
+        (super::device::vs_constants(&d), d.constants.len())
+    };
+    if first as u64 + count as u64 > most as u64 {
         return Some(D3DERR_INVALIDCALL);
     }
     if count == 0 {
@@ -1099,7 +1128,13 @@ fn constants(cpu: &mut Cpu, args: &[u32], pixel: bool, write: bool) -> Option<u3
     }
     for r in 0..count {
         let reg = first + r;
-        if write {
+        if reg as usize >= kept {
+            if !write {
+                for k in 0..4 {
+                    cpu.bus.guest_write_32(at + 16 * r + 4 * k, 0);
+                }
+            }
+        } else if write {
             let v: Vec<u32> = (0..4)
                 .map(|k| cpu.bus.guest_read_32(at + 16 * r + 4 * k))
                 .collect();
@@ -1177,7 +1212,7 @@ pub fn begin_state_block(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Put a block in the device's list: its handle.
-fn new_block(d: &mut Device, block: Vec<Change>) -> u32 {
+pub fn new_block(d: &mut Device, block: Vec<Change>) -> u32 {
     match d.blocks.iter().position(Option::is_none) {
         Some(i) => {
             d.blocks[i] = Some(block);
@@ -1209,7 +1244,7 @@ pub fn end_state_block(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The block `handle` of the device `d`.
-fn block(d: &Device, handle: u32) -> Option<Vec<Change>> {
+pub fn block(d: &Device, handle: u32) -> Option<Vec<Change>> {
     d.blocks.get(handle.checked_sub(1)? as usize)?.clone()
 }
 
@@ -1296,11 +1331,27 @@ pub fn create_state_block(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out == 0 || !cpu.bus.guest_probe(out, 4, true) {
         return Some(D3DERR_INVALIDCALL);
     }
+    let handle = hr!(capture_new_block(cpu, id, kind));
+    cpu.bus.guest_write_32(out, handle);
+    Some(D3D_OK)
+}
+
+/// A new block of the device `id`'s state as it is now, all of it or
+/// the part the D3DSTATEBLOCKTYPE `kind` says: its handle.
+pub fn capture_new_block(cpu: &mut Cpu, id: u32, kind: u32) -> Result<u32, u32> {
+    if !(SBT_ALL..=SBT_VERTEXSTATE).contains(&kind) {
+        return Err(D3DERR_INVALIDCALL);
+    }
+    let nine = get(cpu, id).is_some_and(|d| d.nine.is_some());
     let all = kind == SBT_ALL;
     let pixel = all || kind == SBT_PIXELSTATE;
     let vertex = all || kind == SBT_VERTEXSTATE;
     let mut list = Vec::new();
-    let renders: Vec<u32> = if all {
+    let renders: Vec<u32> = if all && nine {
+        (1..256)
+            .filter(|&s| crate::win32::d3d9::states::render_state_valid(s))
+            .collect()
+    } else if all {
         (1..256).filter(|&s| render_state_valid(s)).collect()
     } else if pixel {
         PIXEL_RENDER.to_vec()
@@ -1352,11 +1403,10 @@ pub fn create_state_block(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         list.push(change(INDICES, 0, 0, Vec::new()));
     }
+    if nine {
+        crate::win32::d3d9::states::block_extras(&mut list, pixel, vertex);
+    }
     let captured = current_all(cpu, id, &list);
-    let Some(d) = get(cpu, id) else {
-        return Some(D3DERR_INVALIDCALL);
-    };
-    let handle = new_block(d, captured);
-    cpu.bus.guest_write_32(out, handle);
-    Some(D3D_OK)
+    let d = get(cpu, id).ok_or(D3DERR_INVALIDCALL)?;
+    Ok(new_block(d, captured))
 }

@@ -1,6 +1,6 @@
 //! 386/486 instructions and prefixes in real-mode (16-bit) code.
 
-use rust_dos::cpu::{Cpu, CpuFlags, CpuModel};
+use rust_dos::cpu::{CoreMode, Cpu, CpuFlags, CpuModel};
 use crate::testrunners;
 use testrunners::run_cpu_code;
 
@@ -23,6 +23,38 @@ fn operand_size_prefix_gives_32_bit_registers_and_immediates() {
     // 66 83 C0 FF -> ADD EAX, -1 (sign-extended imm8)
     run_cpu_code(&mut cpu, &[0x66, 0x83, 0xC0, 0xFF]);
     assert_eq!(cpu.eax(), 0xFFFF_FFFF);
+}
+
+#[test]
+fn sixteen_bit_code_with_32_bit_operands_is_noted_as_386_code() {
+    // `cycles=auto` keeps a real-mode program that runs such code at the
+    // least speed of a protected-mode one (#2836), whichever core runs it.
+    for core in [CoreMode::Normal, CoreMode::Dynamic] {
+        let mut cpu = cpu();
+        cpu.core = core;
+        // B8 34 12 -> MOV AX, 1234h; 2E 8B 07 -> MOV AX, CS:[BX]
+        run_cpu_code(&mut cpu, &[0xB8, 0x34, 0x12, 0x2E, 0x8B, 0x07]);
+        assert_eq!(cpu.code386, 0, "{:?}: 16-bit operands only", core);
+        // 2E 66 8B 07 -> MOV EAX, CS:[BX]
+        run_cpu_code(&mut cpu, &[0x2E, 0x66, 0x8B, 0x07]);
+        assert!(cpu.code386 >= 1, "{:?}: a 32-bit operand", core);
+    }
+    // An address-size prefix alone counts too.
+    let mut cpu = cpu();
+    // 67 8B 03 -> MOV AX, [EBX]
+    run_cpu_code(&mut cpu, &[0x67, 0x8B, 0x03]);
+    assert_eq!(cpu.code386, 1);
+}
+
+#[test]
+fn the_roms_32_bit_code_is_not_the_programs() {
+    // The mouse driver's event handler stub at F000:F200 saves the
+    // 32-bit registers (66 60 -> PUSHAD) for any program, a 1980s game's
+    // too: it doesn't make the game 386 code. Nor does the video BIOS's.
+    let pushad = [0x66, 0x60];
+    assert!(rust_dos::cpu::program_386_code(0x10000, &pushad));
+    assert!(!rust_dos::cpu::program_386_code(0xFF200, &pushad));
+    assert!(!rust_dos::cpu::program_386_code(0xC0000, &pushad));
 }
 
 #[test]

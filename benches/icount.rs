@@ -1,8 +1,8 @@
 //! Instruction counts of hot paths, from the scenarios the Criterion
 //! benchmarks time: one slice of the guest loop on each engine, XMS and EMS
 //! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
-//! rendered in three VGA modes, and triangles drawn through the built-in
-//! Glide on a Voodoo3.
+//! rendered in three VGA modes, the Voodoo 3's desktop drawn, and
+//! triangles drawn through the built-in Glide on a Voodoo3.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -16,11 +16,13 @@ mod common;
 
 #[cfg(target_os = "linux")]
 mod counted {
-    use crate::common::{awe32, glide, guest, memory as mem, vga};
+    use crate::common::{awe32, banshee, glide, guest, memory as mem, vga};
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
     use rust_dos::cpu::{CoreMode, Cpu};
     use rust_dos::video::Frame;
+    use rust_dos::voodoo::banshee::Banshee;
+    use rust_dos::voodoo::mem::Vram;
     use std::hint::black_box;
 
     // The comments on the benchmarks are plain ones, as
@@ -105,7 +107,20 @@ mod counted {
         (cpu, frame)
     }
 
-    library_benchmark_group!(name = video; benchmarks = planar_sprite, sprite_256);
+    // The Voodoo 3's 800x600 desktop drawn into the display's picture, at
+    // 8 and 16 bits a pixel.
+    #[library_benchmark]
+    #[bench::bits_8(banshee::desktop(1))]
+    #[bench::bits_16(banshee::desktop(2))]
+    fn banshee_desktop(mut card: (Banshee, Vram, Vec<u8>)) -> (Banshee, Vram, Vec<u8>) {
+        banshee::render(&mut card);
+        card
+    }
+
+    library_benchmark_group!(
+        name = video;
+        benchmarks = planar_sprite, sprite_256, banshee_desktop
+    );
 
     // A slice (20,000 guest instructions) of a Win32 program that draws
     // a small Gouraud-shaded, depth-tested triangle through the built-in

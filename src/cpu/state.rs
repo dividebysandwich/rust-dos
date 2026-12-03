@@ -12,7 +12,11 @@ crate::state_enum!(CpuState { CpuState::Running, CpuState::Halted, CpuState::Reb
 crate::state_fields!(CpuSnapshot { gpr, eip, flags, seg });
 crate::state_fields!(Sse { xmm, mxcsr, psn_off });
 crate::state_fields!(K6Msrs { mcar, mctr, tr12, efer, star, whcr });
-crate::state_fields!(ProcessContext { regs, psp, child, child_at, heap_pointer, dta, program });
+crate::state_fields!(ProcessContext {
+    regs, psp, child, child_at, heap_pointer, dta, program,
+} skip {
+    code386,
+});
 
 impl State for CpuFlags {
     fn save(&self, w: &mut Writer) {
@@ -48,6 +52,7 @@ impl Default for ProcessContext {
             heap_pointer: 0,
             dta: (0, 0),
             program: String::new(),
+            code386: 0,
         }
     }
 }
@@ -68,8 +73,8 @@ crate::state_fields!(Cpu {
     sysenter, sse, k6, os_idles, rc_resume, ansi,
     // Set from the configuration, which a state carries in its header.
     model, core, string_bulk, fpu_fast,
-    // Caches, emptied after a load.
-    tlb, decode_cache, dynrec, seg_loads,
+    // Caches, emptied after a load, and what their decodes note.
+    tlb, decode_cache, dynrec, seg_loads, code386,
     // The host's: the lines typed at the prompt stay the user's, and the
     // counts and logs are the debugger's.
     shell_history, shell_completion, null_interrupts,

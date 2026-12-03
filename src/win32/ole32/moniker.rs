@@ -677,6 +677,12 @@ pub fn rot_get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(MK_E_UNAVAILABLE);
     };
     if e.pid == current_pid(cpu) {
+        // The object was disconnected, or the apartment that registered
+        // it ended: the table's reference went with its export, and the
+        // object may be gone. Another process gets no proxy of it either.
+        if !rpc::exported(cpu, e.export) {
+            return Some(MK_E_UNAVAILABLE);
+        }
         com::write_out(cpu, out, e.object);
         return call_each(cpu, S_OK, ADD_REF, [e.object].into_iter());
     }

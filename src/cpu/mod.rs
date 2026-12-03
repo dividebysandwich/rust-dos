@@ -358,6 +358,30 @@ pub struct DescTable {
     pub limit: u16,
 }
 
+/// Whether the instruction that starts `bytes`, decoded as 16-bit code,
+/// has an operand-size or address-size prefix (66h, 67h) among its
+/// prefixes: it uses 32-bit operands or addresses, which only a 386 or
+/// better has (`Cpu::code386`).
+pub fn sized_for_386(bytes: &[u8]) -> bool {
+    for &byte in bytes {
+        match byte {
+            0x66 | 0x67 => return true,
+            0x26 | 0x2E | 0x36 | 0x3E | 0x64 | 0x65 | 0xF0 | 0xF2 | 0xF3 => {}
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// Whether the 16-bit instruction at `phys`, whose bytes start `bytes`,
+/// is a program's 386 code (`sized_for_386`). The ROMs' code isn't: it
+/// is the emulator's or a card's, which runs for any program, as the
+/// mouse driver's event handler stub (`mouse::CALLBACK_STUB`) does with
+/// its PUSHAD for any game that installs a handler.
+pub fn program_386_code(phys: usize, bytes: &[u8]) -> bool {
+    !crate::bus::Bus::is_rom(phys) && sized_for_386(bytes)
+}
+
 /// CR0 bits.
 pub const CR0_PE: u32 = 0x0000_0001;
 pub const CR0_MP: u32 = 0x0000_0002;
@@ -633,6 +657,20 @@ pub struct Cpu {
     /// runs it on the dynamic recompiler and `cycles=auto` at max speed
     /// until it ends.
     pub pm_latched: bool,
+    /// How many instructions of 16-bit code with an operand-size or
+    /// address-size prefix (66h, 67h) the running program has run since
+    /// it started, counted where they are decoded (`exec::decode_cached`,
+    /// and the recompiler's `translate` and `jit_revalidate`), so the
+    /// instructions that run from the caches pay nothing for it, and only
+    /// outside the ROMs (`program_386_code`). A program with many was
+    /// written for a 386 or better, as a protected-mode one was, and
+    /// `cycles=auto` gives it the least speed of those
+    /// (`AutoSpeed::set_code386`). A program EXEC starts begins at 0, and
+    /// its parent's count comes back when it ends
+    /// (`ProcessContext::code386`): the parent's code, decoded before,
+    /// may not be decoded again. Not in save states: the caches are
+    /// emptied after a load, and the decodes after it count again.
+    pub code386: u32,
     /// The protected-mode system halted much of the time since the program
     /// switched (an idle loop, as Windows 9x's): `cycles=auto` then takes a
     /// program that keeps it from halting for one at work. Goes with
@@ -759,6 +797,10 @@ pub struct ProcessContext {
     pub dta: (u16, u16),
     /// The parent's name (`Cpu::program`).
     pub program: String,
+    /// The parent's count of 32-bit code (`Cpu::code386`). Not in save
+    /// states, as that isn't either: after a load the parent's code is
+    /// decoded again when it runs.
+    pub code386: u32,
 }
 
 use std::path::PathBuf;
@@ -878,6 +920,7 @@ impl Cpu {
             hle_retry: false,
             core: CoreMode::initial(),
             pm_latched: false,
+            code386: 0,
             os_idles: false,
             string_bulk: true,
             // (`RUST_DOS_FPU=fast` from the environment, as `RUST_DOS_CORE`:
@@ -1095,6 +1138,7 @@ impl Cpu {
             heap_pointer: self.heap_pointer,
             dta: (self.bus.dta_segment, self.bus.dta_offset),
             program: self.program.clone(),
+            code386: self.code386,
         };
         self.process_stack.push(context);
         self.bus.log_string(&format!(
@@ -1351,6 +1395,7 @@ impl Cpu {
         // The program ended: `core=auto` goes back to the interpreter and
         // `cycles=auto` to the real-mode speed.
         self.pm_latched = false;
+        self.code386 = context.code386;
         self.os_idles = false;
         let caches = self.seg;
         self.restore(&context.regs);
@@ -1827,6 +1872,7 @@ impl Cpu {
         // No program runs: `core=auto` is back on the interpreter, and the
         // dynamic recompiler's code for the last program goes.
         self.pm_latched = false;
+        self.code386 = 0;
         self.os_idles = false;
         self.dynrec.flush();
         self.program.clear();
