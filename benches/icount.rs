@@ -141,9 +141,10 @@ mod counted {
 
     // The raster threads handing out a 640x480 frame's rows and the
     // wait for them, on the 3dfx cards' pool and on the ToadForce's
-    // (`common::pool`): the whole frame at once and in 64 bands. Only
-    // the calling thread counts: the dispatch, the wait and, on the
-    // ToadForce, the caller's own share of the rows.
+    // (`common::pool`): the whole frame at once and in 64 bands of 7
+    // rows (448 of the 480). Only the calling thread counts: the
+    // dispatch, the wait and, on the ToadForce, the caller's own share
+    // of the rows.
     #[library_benchmark]
     #[bench::frame(pool::voodoo())]
     fn pool_voodoo_frame(p: (VoodooPool, Vram)) -> (VoodooPool, Vram) {

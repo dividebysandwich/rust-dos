@@ -70,8 +70,8 @@ pub enum Job {
     /// Bytes put into the memory between the jobs before them and those
     /// after, in runs: run `(at, len)` puts the next `len` of `bytes`
     /// from byte `at` on. Rows are no use here, as every worker's
-    /// triangles read the textures (see `worker`). The worker that owns
-    /// row 0 writes them.
+    /// triangles read the textures (see `Work::meets` below). The worker
+    /// that owns row 0 writes them.
     Bytes {
         fb: Vram,
         runs: Vec<(usize, usize)>,
@@ -262,6 +262,7 @@ const SHOWN_SHARE: usize = 2;
 /// about 20 game frames of Myth's. Against a program that downloads a
 /// card's memory many times over while triangles use it.
 const MAX_BYTES: usize = 4 << 20;
+
 impl pool::Work for Job {
     type Stats = Stats;
     const BATCH: usize = BATCH;
@@ -463,7 +464,6 @@ impl Pool {
         (self.meetings.load(Relaxed), self.wholes.load(Relaxed))
     }
 }
-
 
 impl Voodoo {
     /// Put texture data, which queued jobs may read or draw into, into a

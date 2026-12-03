@@ -1,10 +1,11 @@
 //! The raster threads of the 3D cards handing out rows of a frame: what
 //! `benches/render.rs` times and `benches/icount.rs` counts. Each
-//! scenario fills a 640x480 frame of 16-bit words, row by row, on
-//! `WORKERS` threads, through the 3dfx cards' pool (`voodoo::workers`)
-//! and the ToadForce's (`toadforce::raster::pool`), and returns once
-//! every row is filled. The fill is a few stores a pixel: what is
-//! measured is handing the rows out and waiting for them.
+//! scenario fills rows of a 640x480 frame of 16-bit words on `WORKERS`
+//! threads, through the 3dfx cards' pool (`voodoo::workers`) and the
+//! ToadForce's (`toadforce::raster::pool`), and returns once they are
+//! filled: all 480 rows at once, or the 448 rows of `RUNS` bands of
+//! `HEIGHT / RUNS` (7) rows each. The fill is a few stores a pixel:
+//! what is measured is handing the rows out and waiting for them.
 
 use rust_dos::toadforce::raster::pool::Pool as ToadPool;
 use rust_dos::voodoo::mem::Vram;
@@ -17,8 +18,9 @@ pub const HEIGHT: usize = 480;
 /// The threads beside the caller's, as many as a 4-core host has.
 pub const WORKERS: usize = 3;
 
-/// Runs of the ToadForce's pool, and one-row jobs of the 3dfx pool, in
-/// the scenarios of many small pieces of work.
+/// Runs of the ToadForce's pool, and jobs of the 3dfx pool, in the
+/// scenarios of many small pieces of work: a band of `HEIGHT / RUNS`
+/// rows each, 448 of the 480 rows in all.
 pub const RUNS: usize = 64;
 
 fn frame() -> Vram {
@@ -54,8 +56,7 @@ pub fn voodoo_frame((pool, fb): &(VoodooPool, Vram), value: u16) {
     pool.flush();
 }
 
-/// The frame as `RUNS` jobs of a band of rows each, and the wait for
-/// them.
+/// `RUNS` jobs of a band of rows each, and the wait for them.
 pub fn voodoo_bands((pool, fb): &(VoodooPool, Vram), value: u16) {
     let band = (HEIGHT / RUNS) as u32;
     for k in 0..RUNS as u32 {
@@ -77,7 +78,7 @@ pub fn toadforce_frame((pool, fb): &(ToadPool, Vram), value: u16) {
     pool.run(&|share| fill_share(fb, share, shares, value));
 }
 
-/// The frame in `RUNS` runs of a band of rows each.
+/// `RUNS` runs of a band of rows each.
 pub fn toadforce_bands((pool, fb): &(ToadPool, Vram), value: u16) {
     let shares = pool.shares();
     let band = HEIGHT / RUNS;

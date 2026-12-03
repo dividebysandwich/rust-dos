@@ -491,8 +491,10 @@ impl Pool<Scoped> {
             unsafe { std::mem::transmute(work as *const (dyn Fn(usize) + Sync)) };
         let number = self.publish_one(Scoped(erased));
 
-        /// On a panic of share 0, waits for the workers, and lets a
-        /// panic of theirs go, as one is already on its way.
+        /// On a panic, of share 0 or out of `wait_until`, waits for the
+        /// workers, and lets a panic of theirs go, as one is already on
+        /// its way. It stays until `wait_until` has returned, so no
+        /// panic ends the call while a worker may still run `work`.
         struct Wait<'a>(&'a Pool<Scoped>, u64);
         impl Drop for Wait<'_> {
             fn drop(&mut self) {
@@ -506,8 +508,8 @@ impl Pool<Scoped> {
         }
         let wait = Wait(self, number);
         work(0);
-        std::mem::forget(wait);
         self.wait_until(number, None);
+        std::mem::forget(wait);
     }
 }
 
