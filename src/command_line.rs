@@ -688,13 +688,19 @@ mod tests {
         // The arguments read as paths, from args.rs's definitions: a
         // PathBuf, or a String with a path's value_hint, is one with
         // nothing else to change. An argument whose value is named FILE,
-        // DIR or PATH has to be one.
+        // DIR, FOLDER or PATH, or ends in one of them as clap's default
+        // name for a field such as `save_dir` (SAVE_DIR) does, has to be
+        // one.
         fn walk(command: &clap::Command, prefix: &str, out: &mut Vec<String>) {
             for arg in command.get_arguments() {
                 let named = arg
                     .get_value_names()
                     .and_then(|n| n.first())
-                    .is_some_and(|n| matches!(n.as_str(), "FILE" | "DIR" | "PATH"));
+                    .is_some_and(|n| {
+                        ["FILE", "DIR", "FOLDER", "PATH"]
+                            .iter()
+                            .any(|p| n.as_str() == *p || n.ends_with(&format!("_{p}")))
+                    });
                 assert!(
                     !named || takes_path(arg),
                     "{prefix}{} is named as a path but isn't read as one: make it a \
