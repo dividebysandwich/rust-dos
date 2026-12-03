@@ -35,10 +35,10 @@ or better, and names a Pentium and a Gravis Ultrasound as the best.
   `program`, `current_psp` and `last_exit` at every stop: from 48 s the
   demo is still running, and at 232 s it has ended with code 0 and the
   machine is at the prompt.
-- **Limits:** a fixed speed. With `cycles=auto` the demo's work between
-  parts runs at the real-mode speed (3000), and parts are cut short;
-  this scene doesn't show that. `audio.peak` shows that there was
-  sound, and no more.
+- **Limits:** a fixed speed. With `cycles=auto` the demo's work after
+  the morphing object runs at the real-mode speed (3000) for about 30 s,
+  and the parts after it are cut short (#2836); this scene doesn't show
+  that. `audio.peak` shows that there was sound, and no more.
 
 Results of e1fa981c (the fix of #2787) on Windows:
 
