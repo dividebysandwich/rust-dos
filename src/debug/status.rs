@@ -49,6 +49,14 @@ impl DebugHub {
         let crtc = &cpu.bus.vga.crtc_regs;
         let timing = cpu.bus.vga.peek_timing();
         let shown = cpu.bus.scanout();
+        // The rows of VESA modes the renderer converted, and those it kept
+        // as their pixels hadn't changed, since the program started. The
+        // front end draws them, so the counts can depend on how many
+        // pictures the host drew.
+        let vesa_rows = json!({
+            "converted": video::VESA_ROWS_CONVERTED.load(Relaxed),
+            "kept": video::VESA_ROWS_KEPT.load(Relaxed),
+        });
         let mut status = json!({
             "paused": self.paused,
             "settings_window": self.divert,
@@ -133,14 +141,7 @@ impl DebugHub {
                 "width": w, "height": h,
                 // The picture as screenshots have it.
                 "frame": {"width": frame_w, "height": frame_h},
-                // The rows of VESA modes the renderer converted, and those
-                // it kept as their pixels hadn't changed, since the program
-                // started. The front end draws them, so the counts can
-                // depend on how many pictures the host drew.
-                "vesa_rows": {
-                    "converted": video::VESA_ROWS_CONVERTED.load(Relaxed),
-                    "kept": video::VESA_ROWS_KEPT.load(Relaxed),
-                },
+                "vesa_rows": vesa_rows,
                 // Page flipping: the Start Address the program set and the
                 // one latched for display, plus the registers that decide
                 // the memory layout.
