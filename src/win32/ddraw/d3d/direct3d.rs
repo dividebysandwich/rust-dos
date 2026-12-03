@@ -523,7 +523,9 @@ pub fn find_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CreateDevice(this, guid, surface, out[, outer]) of IDirect3D2, 3 and
 /// 7. A device GUID the interface doesn't list with this card
 /// (`listed`), the HAL's with no card among them, makes it fail as a
-/// device that can't be made.
+/// device that can't be made. IDirect3D3 fails with the Ramp device's
+/// GUID with E_INVALIDARG, as DirectX 7 on Windows 95 does (the probe
+/// of #2862).
 pub fn create_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, guid, target, out) = (args[0], args[1], args[2], args[3]);
     let (vtable, dd) = hr!(d3d_of(cpu, this));
@@ -537,7 +539,7 @@ pub fn create_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(guid) = Guid::read(cpu, guid) else {
         return Some(DDERR_INVALIDPARAMS);
     };
-    if !is_device_guid(&guid) {
+    if !is_device_guid(&guid) || (version == 3 && guid == IID_RAMP) {
         return Some(DDERR_INVALIDPARAMS);
     }
     let card = super::hal::card(cpu, dd).map(|o| o.kind);
