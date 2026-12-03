@@ -1219,12 +1219,18 @@ impl Cpu {
     /// context kept, back at the shell. Once a child the maker started
     /// through EXEC has ended, the vector holds the address that EXEC
     /// returned to in the maker, as on DOS, and a PSP made from it then
-    /// ends there.
+    /// ends there. A maker that is itself a PSP a program made has the
+    /// terminate address that program gave it, which leads back into that
+    /// program: a loader that points INT 22h at its own code and makes a
+    /// PSP for each part it runs, with a part that runs the next one
+    /// (ACME's Bugfixed), gets each part back there, the nested ones too.
     pub fn ends_in_its_maker(&mut self, psp: u16) -> bool {
         let base = psp as u32 * 16;
         let terminate = self.bus.guest_read_32(base + 0x0A);
         let maker = self.bus.guest_read_16(base + 0x16);
-        let inherited = maker != 0 && terminate == self.bus.guest_read_32(maker as u32 * 16 + 0x0A);
+        let inherited = maker != 0
+            && terminate == self.bus.guest_read_32(maker as u32 * 16 + 0x0A)
+            && self.started_by_exec(maker);
         !self.started_by_exec(psp) && terminate != crate::bios::default_ivt()[0x22] && !inherited
     }
 
