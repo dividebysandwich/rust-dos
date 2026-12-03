@@ -146,28 +146,28 @@ pub struct Info {
 /// The DirectX installed: what the registry gives in
 /// HKLM\Software\Microsoft\DirectX and the version resources of
 /// DirectX's DLLs (verdll.rs) have, both from `file`. The built-in DLLs
-/// are the same under every version of Windows and include DirectX 8's
-/// D3D8.DLL and DINPUT8.DLL, so the DirectX is the 8 a real machine of
-/// that version could have: 8.1 for Windows 98 (its release for the
-/// earlier systems, 4.08.01.0881), and 8.0a for Windows 95, which 8.1
-/// doesn't support (4.08.00.0400, as 8.0's). A registry with the DirectX
-/// Windows came with (6.0 or 6.1) told programs that check it, such as
-/// Black & White, that they can't run, and one with 7 tells those that
-/// need 8 the same, while D3D8 is there.
+/// are the same under every version of Windows and include D3D8.DLL,
+/// DINPUT8.DLL and D3D9.DLL, so the DirectX is the newest a real machine
+/// of that version could have: 9.0c for Windows 98 (4.09.00.0904), and
+/// 8.0a for Windows 95, which 8.1 and 9 don't support (4.08.00.0400, as
+/// 8.0's). A registry with the DirectX Windows came with (6.0 or 6.1)
+/// told programs that check it, such as Black & White, that they can't
+/// run, and one with 8.1 told The Sims 2's setup, which needs 9.0c, the
+/// same.
 pub struct DirectX {
     /// The DLLs' file version, and the registry's Version from it.
     pub file: [u16; 4],
 }
 
 impl DirectX {
-    /// The registry's Version: "4.08.01.0881".
+    /// The registry's Version: "4.09.00.0904".
     pub fn version(&self) -> String {
         let [a, b, c, d] = self.file;
         format!("{}.{:02}.{:02}.{:04}", a, b, c, d)
     }
 
     /// The registry's InstalledVersion: the major and minor version as
-    /// two big-endian double words, 8 and 1 for 8.1.
+    /// two big-endian double words, 8 and 1 for 8.1, 9 and 0 for 9.0c.
     pub fn installed(&self) -> [u8; 8] {
         [0, 0, 0, self.file[1] as u8, 0, 0, 0, self.file[2] as u8]
     }
@@ -176,15 +176,15 @@ impl DirectX {
 static DIRECTX_8_0A: DirectX = DirectX {
     file: [4, 8, 0, 400],
 };
-static DIRECTX_8_1: DirectX = DirectX {
-    file: [4, 8, 1, 881],
+static DIRECTX_9_0C: DirectX = DirectX {
+    file: [4, 9, 0, 904],
 };
 
 /// The DirectX installed under `version`.
 pub fn directx(version: WindowsVersion) -> &'static DirectX {
     match version {
         WindowsVersion::Win95 => &DIRECTX_8_0A,
-        WindowsVersion::Win98 | WindowsVersion::Win98Se => &DIRECTX_8_1,
+        WindowsVersion::Win98 | WindowsVersion::Win98Se => &DIRECTX_9_0C,
     }
 }
 

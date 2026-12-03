@@ -83,7 +83,7 @@ so a runtime is worth installing when it brings what the built-in
 Windows lacks:
 
 - **DirectX and DirectX Media:** skip them. The built-in Windows has
-  DirectX 8.0a, or 8.1 with `win32_version=98` or `98se`, and DirectX
+  DirectX 8.0a, or 9.0c with `win32_version=98` or `98se`, and DirectX
   6.1's DirectShow, and the registry gives that version at every start.
   The setup of an older DirectX that checks the version, as the DirectX
   6.1 on Prince of Persia 3D's CD does, ends at once and copies nothing.

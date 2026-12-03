@@ -607,6 +607,11 @@ pub fn api_settles(dll: &str, name: &str) -> bool {
             const DRAWING: [&str; 4] = ["Device8_", "Buffer8_", "VertexBuffer8_", "IndexBuffer8_"];
             !DRAWING.iter().any(|prefix| name.starts_with(prefix)) || frame_end
         }
+        "D3D9.DLL" => {
+            // As D3D8's.
+            const DRAWING: [&str; 4] = ["Device9_", "Buffer9_", "VertexBuffer9_", "IndexBuffer9_"];
+            !DRAWING.iter().any(|prefix| name.starts_with(prefix)) || frame_end
+        }
         "OPENGL32.DLL" => {
             // The pixel transfers to and from the frame buffer, and the
             // two calls that ask for the drawing to be done.
@@ -1387,6 +1392,9 @@ mod tests {
             ("D3D8.DLL", "SwapChain8_Present", true),
             ("D3D8.DLL", "Surface8_LockRect", true),
             ("D3D8.DLL", "Texture8_LockRect", true),
+            ("D3D9.DLL", "Device9_DrawPrimitive", false),
+            ("D3D9.DLL", "Device9_Present", true),
+            ("D3D9.DLL", "SwapChain9_Present", true),
             ("OPENGL32.DLL", "glVertex3f", false),
             ("OPENGL32.DLL", "glReadPixels", true),
             ("OPENGL32.DLL", "glFlush", true),

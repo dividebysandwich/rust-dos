@@ -191,13 +191,14 @@ fn no_two_exports_of_a_dll_share_an_ordinal() {
 #[test]
 fn every_built_in_dll_windows_98_has_has_its_list() {
     // GLIDE2X and GLIDE3X are 3dfx's, D3D8, DINPUT8 and DPNET DirectX
-    // 8's and WING32 WinG's, which games installed: none of them Windows
-    // 98 SE's. A DLL added to the built-in ones needs a list made by
+    // 8's, D3D9 DirectX 9's and WING32 WinG's, which games installed:
+    // none of them Windows 98 SE's. A DLL added to the built-in ones needs a list made by
     // tools/win98_ordinals.py.
     let others = [
         "GLIDE2X.DLL",
         "GLIDE3X.DLL",
         "D3D8.DLL",
+        "D3D9.DLL",
         "DINPUT8.DLL",
         "DPNET.DLL",
         "WING32.DLL",

@@ -17,7 +17,7 @@ use super::{D3D_OK, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, Object, V_DIRECT3D8
 use crate::cpu::Cpu;
 
 /// The IDirect3D8 `this` is.
-fn d3d_of(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
+pub fn d3d_of(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     match of(cpu, this) {
         Some((V_DIRECT3D8, id)) => Ok(id),
         _ => Err(D3DERR_INVALIDCALL),
@@ -50,6 +50,75 @@ pub fn get_adapter_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(d3d_of(cpu, args[0]).map_or(0, |_| 1))
 }
 
+/// What D3DADAPTER_IDENTIFIER8 and 9 say of the display adapter, as
+/// DirectDraw's DDDEVICEIDENTIFIER2 has it.
+pub struct Identity {
+    /// The driver's file and the adapter's name, in the ANSI code page.
+    pub driver: Vec<u8>,
+    pub description: Vec<u8>,
+    /// The driver's version: its high and low dwords.
+    pub version: [u32; 2],
+    /// The PCI vendor and device (0 for an adapter that isn't a card's),
+    /// the subsystem and the revision.
+    pub vendor: u32,
+    pub device: u32,
+    pub subsystem: u32,
+    pub revision: u32,
+    /// The device identifier, which is the driver's and the chip's.
+    pub guid: [u32; 4],
+}
+
+/// The display adapter's identity, which both Direct3Ds give.
+pub fn identity(cpu: &mut Cpu) -> Identity {
+    let adapter = cpu.bus.vga.adapter;
+    let ids = match cpu.bus.voodoo.as_ref() {
+        Some(v) if crate::win32::screen::is_card(cpu) => {
+            Some(u32::from_le_bytes(std::array::from_fn(|i| {
+                v.config_read(i as u8)
+            })))
+        }
+        _ => None,
+    };
+    Identity {
+        driver: b"display.drv".to_vec(),
+        description: crate::dosstr::to_bytes(adapter.windows_name()),
+        // 4.10.0.1998, Windows 98's.
+        version: [4 << 16 | 10, 1998],
+        vendor: ids.map_or(0, |ids| ids & 0xFFFF),
+        device: ids.map_or(0, |ids| ids >> 16),
+        subsystem: 0,
+        revision: 0,
+        guid: [
+            0xD7B7_1E3E,
+            0x11CF_4A29 ^ ids.unwrap_or(0) >> 16,
+            0xA000_9A8E,
+            0x35C9_FB0B,
+        ],
+    }
+}
+
+/// Write the strings and numbers of `id` at `at`, as D3DADAPTER_IDENTIFIER8
+/// and 9 have them: the driver's file and the description, 512 bytes
+/// each, then `numbers` bytes on, the version and the rest.
+pub fn write_identity(cpu: &mut Cpu, at: u32, id: &Identity, numbers: u32) {
+    cpu.bus
+        .guest_write_bytes(at, &id.driver[..id.driver.len().min(511)]);
+    cpu.bus
+        .guest_write_bytes(at + 512, &id.description[..id.description.len().min(511)]);
+    let at = at + numbers;
+    let words = [
+        id.version[1],
+        id.version[0],
+        id.vendor,
+        id.device,
+        id.subsystem,
+        id.revision,
+    ];
+    for (i, w) in words.iter().chain(&id.guid).enumerate() {
+        cpu.bus.guest_write_32(at + 4 * i as u32, *w);
+    }
+}
+
 /// GetAdapterIdentifier(this, adapter, flags, identifier):
 /// D3DADAPTER_IDENTIFIER8, as DirectDraw's DDDEVICEIDENTIFIER2 has the
 /// adapter.
@@ -63,38 +132,8 @@ pub fn get_adapter_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DERR_INVALIDCALL);
     }
     cpu.bus.guest_fill(at, 1068, 0);
-    cpu.bus.guest_write_bytes(at, b"display.drv");
-    let adapter = cpu.bus.vga.adapter;
-    // In the ANSI code page, as DirectDraw gives it.
-    let name = crate::dosstr::to_bytes(adapter.windows_name());
-    cpu.bus
-        .guest_write_bytes(at + 512, &name[..name.len().min(511)]);
-    // The driver's version: 4.10.0.1998, Windows 98's.
-    cpu.bus.guest_write_32(at + 1024, 1998);
-    cpu.bus.guest_write_32(at + 1028, 4 << 16 | 10);
-    // The PCI vendor and device.
-    let ids = match cpu.bus.voodoo.as_ref() {
-        Some(v) if crate::win32::screen::is_card(cpu) => {
-            Some(u32::from_le_bytes(std::array::from_fn(|i| {
-                v.config_read(i as u8)
-            })))
-        }
-        _ => None,
-    };
-    if let Some(ids) = ids {
-        cpu.bus.guest_write_32(at + 1032, ids & 0xFFFF);
-        cpu.bus.guest_write_32(at + 1036, ids >> 16);
-    }
-    // The device identifier, which is the driver's and the chip's.
-    let guid = [
-        0xD7B7_1E3E,
-        0x11CF_4A29 ^ ids.unwrap_or(0) >> 16,
-        0xA000_9A8E,
-        0x35C9_FB0B,
-    ];
-    for (i, w) in guid.iter().enumerate() {
-        cpu.bus.guest_write_32(at + 1048 + 4 * i as u32, *w);
-    }
+    let id = identity(cpu);
+    write_identity(cpu, at, &id, 1024);
     // WHQL: certified.
     if flags & 2 == 0 {
         cpu.bus.guest_write_32(at + 1064, 1);
@@ -103,7 +142,7 @@ pub fn get_adapter_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The modes Direct3D offers: the adapter's of 16 and 32 bits, by size.
-fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
+pub fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
     super::super::ddraw::display::modes(cpu)
         .into_iter()
         .filter(|m| m.2 == 16 || m.2 == 32)
@@ -152,7 +191,7 @@ pub fn get_adapter_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Whether the adapter `adapter` has the device type `devtype`: an
 /// error if it hasn't.
-fn check_device(cpu: &mut Cpu, adapter: u32, devtype: u32) -> Result<(), u32> {
+pub fn check_device(cpu: &mut Cpu, adapter: u32, devtype: u32) -> Result<(), u32> {
     if adapter != 0 {
         return Err(D3DERR_INVALIDCALL);
     }
@@ -164,7 +203,7 @@ fn check_device(cpu: &mut Cpu, adapter: u32, devtype: u32) -> Result<(), u32> {
 }
 
 /// A display mode's format's bits a pixel.
-fn display_bits(format: u32) -> Option<u32> {
+pub fn display_bits(format: u32) -> Option<u32> {
     match format {
         FMT_R5G6B5 => Some(16),
         FMT_X8R8G8B8 => Some(32),

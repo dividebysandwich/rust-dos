@@ -125,6 +125,9 @@ pub struct Device {
     /// The palettes, 256 PALETTEENTRYs each, and the current one.
     pub palettes: Vec<Vec<u8>>,
     pub palette: u32,
+    /// What a device of Direct3D 9's has that one of Direct3D 8's
+    /// hasn't (`d3d9`); None for a device of Direct3D 8's.
+    pub nine: crate::savestate::Since<{ super::D3D9_SAVED }, Option<crate::win32::d3d9::Nine>>,
 }
 
 crate::state_fields!(Device {
@@ -163,7 +166,8 @@ crate::state_fields!(Device {
     gamma,
     clip_status,
     palettes,
-    palette
+    palette,
+    nine
 });
 
 pub const STAGES: usize = 8;
@@ -233,6 +237,7 @@ pub fn uses(cpu: &mut Cpu, device: u32, id: u32) -> bool {
         || d.textures.contains(&id)
         || d.streams.iter().any(|s| s.0 == id)
         || d.indices.0 == id
+        || d.nine.as_ref().is_some_and(|n| n.uses(id))
 }
 
 /// The object `id` of the device `device` goes: the device forgets it.
@@ -258,6 +263,9 @@ pub fn forget(cpu: &mut Cpu, device: u32, id: u32) {
     }
     if d.depth == id {
         d.depth = 0;
+    }
+    if let Some(n) = d.nine.as_mut() {
+        n.forget(id);
     }
     super::states::forget_in_blocks(d, id);
 }
@@ -316,20 +324,43 @@ fn display_bpp(format: u32) -> Option<u32> {
     }
 }
 
-/// Read D3DPRESENT_PARAMETERS at `at`.
-fn read_params(cpu: &mut Cpu, at: u32) -> Option<Vec<u32>> {
-    if at == 0 || !cpu.bus.guest_probe(at, PARAMS * 4, true) {
+/// Direct3D 9's D3DPRESENT_PARAMETERS has MultiSampleQuality after
+/// MultiSampleType, and its other fields in Direct3D 8's order.
+const PP9_QUALITY: usize = 5;
+
+/// Read D3DPRESENT_PARAMETERS at `at`, Direct3D 9's (`nine`) as Direct3D
+/// 8's: an error if it can't be read, or if Direct3D 8 has nothing of
+/// it. Direct3D 9 has no D3DSWAPEFFECT_COPY_VSYNC, takes a quality of
+/// 0 only with no multisampling here, and gives a windowed device whose
+/// back buffer format is D3DFMT_UNKNOWN the display's.
+pub fn read_params(cpu: &mut Cpu, at: u32, nine: bool) -> Option<Vec<u32>> {
+    let words = PARAMS + nine as usize;
+    if at == 0 || !cpu.bus.guest_probe(at, words * 4, true) {
         return None;
     }
-    Some(
-        (0..PARAMS as u32)
-            .map(|i| cpu.bus.guest_read_32(at + 4 * i))
-            .collect(),
-    )
+    let mut p: Vec<u32> = (0..words as u32)
+        .map(|i| cpu.bus.guest_read_32(at + 4 * i))
+        .collect();
+    if nine {
+        if p.remove(PP9_QUALITY) != 0 || p[PP_SWAPEFFECT] == SWAPEFFECT_COPY_VSYNC {
+            return None;
+        }
+        if p[PP_WINDOWED] != 0 && p[PP_FORMAT] == resource::FMT_UNKNOWN {
+            let (_, _, bpp, _) = ddraw::display::current(cpu);
+            p[PP_FORMAT] = resource::display_format(bpp);
+        }
+    }
+    Some(p)
 }
 
-fn write_params(cpu: &mut Cpu, at: u32, params: &[u32]) {
-    for (i, w) in params.iter().enumerate() {
+/// Write D3DPRESENT_PARAMETERS at `at`: Direct3D 9's (`nine`) with a
+/// MultiSampleQuality of 0.
+pub fn write_params(cpu: &mut Cpu, at: u32, params: &[u32], nine: bool) {
+    let mut p = params.to_vec();
+    if nine {
+        p.insert(PP9_QUALITY, 0);
+    }
+    for (i, w) in p.iter().enumerate() {
         cpu.bus.guest_write_32(at + 4 * i as u32, *w);
     }
 }
@@ -605,7 +636,8 @@ pub fn create(
     if adapter != 0 {
         return Some(D3DERR_INVALIDCALL);
     }
-    let Some(mut p) = read_params(cpu, params_at) else {
+    let nine = state(cpu).object(d3d).is_some_and(|o| *o.nine);
+    let Some(mut p) = read_params(cpu, params_at, nine) else {
         return Some(D3DERR_INVALIDCALL);
     };
     let vp = flags
@@ -660,6 +692,7 @@ pub fn create(
         behavior: flags,
         devtype,
         params: p.clone(),
+        nine: crate::savestate::Since(nine.then(crate::win32::d3d9::Nine::default)),
         ..Device::default()
     };
     let o = Object {
@@ -703,7 +736,7 @@ pub fn create(
     hal::created(cpu, dd);
     use_chain(cpu, id, chain, p.clone());
     super::states::defaults(cpu, id);
-    write_params(cpu, params_at, &p);
+    write_params(cpu, params_at, &p, nine);
     let iface = super::iface(cpu, id);
     com::write_out(cpu, out, iface);
     cover_screen(cpu, id, true)
@@ -843,7 +876,8 @@ pub fn create_additional_swap_chain(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     if !com::write_out(cpu, out, 0) {
         return Some(D3DERR_INVALIDCALL);
     }
-    let Some(mut p) = read_params(cpu, at) else {
+    let nine = d.nine.is_some();
+    let Some(mut p) = read_params(cpu, at, nine) else {
         return Some(D3DERR_INVALIDCALL);
     };
     if p[PP_WINDOWED] == 0 || d.params.get(PP_WINDOWED) == Some(&0) {
@@ -894,7 +928,7 @@ pub fn create_additional_swap_chain(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
             c.backbuffers.push(s);
         }
     }
-    write_params(cpu, at, &p);
+    write_params(cpu, at, &p, nine);
     let iface = super::iface(cpu, chain_id);
     com::write_out(cpu, out, iface);
     Some(D3D_OK)
@@ -908,7 +942,8 @@ pub fn reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DERR_INVALIDCALL);
     };
     let (id, d) = hr!(this_device(cpu, this));
-    let Some(mut p) = read_params(cpu, at) else {
+    let nine = d.nine.is_some();
+    let Some(mut p) = read_params(cpu, at, nine) else {
         return Some(D3DERR_INVALIDCALL);
     };
     let window = if p[PP_WINDOW] != 0 {
@@ -952,7 +987,7 @@ pub fn reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     use_chain(cpu, id, chain, p.clone());
     super::states::defaults(cpu, id);
-    write_params(cpu, at, &p);
+    write_params(cpu, at, &p, nine);
     cover_screen(cpu, id, false)
 }
 
@@ -971,7 +1006,7 @@ fn cover_screen(cpu: &mut Cpu, id: u32, created: bool) -> Option<u32> {
 }
 
 /// The rectangle (left, top, right, bottom) at `at`, if there is one.
-fn read_rect(cpu: &mut Cpu, at: u32) -> Option<Rect> {
+pub fn read_rect(cpu: &mut Cpu, at: u32) -> Option<Rect> {
     if at == 0 || !cpu.bus.guest_probe(at, 16, false) {
         return None;
     }
@@ -981,7 +1016,7 @@ fn read_rect(cpu: &mut Cpu, at: u32) -> Option<Rect> {
 /// Present (or a swap chain's Present) of the back buffer `back` (a
 /// surface of Direct3D 8's) with the parameters `p`.
 #[allow(clippy::too_many_arguments)]
-fn present_buffer(
+pub fn present_buffer(
     cpu: &mut Cpu,
     d: &Device,
     back: u32,
@@ -1052,7 +1087,7 @@ pub fn present(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The back buffer `index` of the device's swap chain or of an
 /// additional one, given at `out` with a reference.
-fn give_back_buffer(cpu: &mut Cpu, list: &[u32], index: u32, kind: u32, out: u32) -> u32 {
+pub fn give_back_buffer(cpu: &mut Cpu, list: &[u32], index: u32, kind: u32, out: u32) -> u32 {
     if out == 0 || !cpu.bus.guest_probe(out, 4, true) {
         return D3DERR_INVALIDCALL;
     }
@@ -1282,12 +1317,26 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DERR_INVALIDCALL);
     };
     let v = dev.viewport;
-    let view = [
+    let mut view = [
         v.x as i32,
         v.y as i32,
         (v.x + v.width) as i32,
         (v.y + v.height) as i32,
     ];
+    // Direct3D 9's scissor test cuts a clear down too
+    // (`d3d9::states::sync_scissor`).
+    if let Some(s) = dev.scissor {
+        let s = s.map(|v| v as i32);
+        view = [
+            view[0].max(s[0]),
+            view[1].max(s[1]),
+            view[2].min(s[2]),
+            view[3].min(s[3]),
+        ];
+        if view[0] >= view[2] || view[1] >= view[3] {
+            return Some(D3D_OK);
+        }
+    }
     let mut rects = Vec::new();
     if count > 0 && rects_at != 0 {
         if count > 0x1_0000 || !cpu.bus.guest_probe(rects_at, count as usize * 16, false) {
