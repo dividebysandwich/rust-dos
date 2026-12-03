@@ -305,6 +305,7 @@ the built-in DLLs.
 | OPENGL32 on a 3dfx card | Soldier of Fortune `sof-v3.conf`, the New York cut scene (Voodoo3) | a Quake II engine game through the HAL and `glide::api` | `/api/win32/ddraw` `gl_draws`; `video.voodoo.triangles` | yes |
 | | GLQuake with the built-in OPENGL32 (`quake-gl.conf`), Voodoo2 (#1527) | | as above | yes |
 | PowerVR PCX1 and PCX2 | Tomb Raider's PCX1 build (`TOMBPCX1.EXE`, `powervr=pcx1`) and Unfinished Business for the PCX2 (`TUBPCX2.EXE`), the same plan to 80 s (#2128) | the only PowerVR programs; no fixture folder | `/api/status` `video.powervr.renders` | yes |
+| Direct3D's device list: IDirect3D's `FindDevice`, IDirect3D3's `EnumZBufferFormats` and `CreateDevice` (`ddraw::d3d::direct3d`) | Beetle Crazy Cup on `svga_voodoo3`, through the intro to the main menu (#2863) | calls `FindDevice`, then IDirect3D3's `EnumZBufferFormats` and `CreateDevice` for the HAL | `--trace-3d` | yes |
 
 Doesn't reach:
 
@@ -334,6 +335,9 @@ Doesn't reach:
   Voodoo3 run on a 16-bit desktop (#2231).
 - Voodoo3 HAL extents path: Rage Rally, Beetle Crazy Cup, Leadfoot
   `d3d-race`, Outlaw Racers (#2378, probe build).
+- Direct3D's device list: Actua Soccer 2 (`FOOTWIN.EXE`) lists the
+  devices through IDirect3D and makes them through IDirect3D2, with
+  neither `FindDevice` nor IDirect3D3 (#2863).
 
 ## ToadForce
 
