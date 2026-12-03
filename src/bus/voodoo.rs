@@ -416,11 +416,34 @@ impl Bus {
         }
     }
 
+    /// Dwords written to the card's registers one after another, each
+    /// `(offset, value)` as `voodoo_write` writes it with every byte: a
+    /// triangle that Glide sends, in one call instead of one for each
+    /// register. The emulated time doesn't move between them, so the swap
+    /// held back and the time are read once, and again after a write
+    /// whose effect (a stall, a hold) the machine carries out before the
+    /// next one, as it would between separate writes. Only for the 3D
+    /// registers: a Banshee's desktop start, which `voodoo_write` looks
+    /// for, isn't among them.
+    pub(crate) fn voodoo_write_run(&mut self, writes: &[(u32, u32)]) {
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        let mut rest = writes;
+        while !rest.is_empty() {
+            self.voodoo_swap_wait();
+            let now = self.voodoo_now();
+            let Some(v) = &mut self.voodoo else { return };
+            let (done, effect) = v.write_run(rest, now);
+            rest = &rest[done..];
+            self.voodoo_effect(effect);
+        }
+    }
+
     pub(crate) fn voodoo_write(&mut self, offset: u32, value: u32, mask: u32) {
         let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
         self.voodoo_swap_wait();
         let now = self.voodoo_now();
         let Some(v) = &mut self.voodoo else { return };
+        v.bus_writes += 1;
         let effect = v.write(offset, value, mask, now);
         self.voodoo_effect(effect);
         // A Banshee's desktop start, its init register in BAR0 (and in
