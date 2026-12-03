@@ -29,6 +29,7 @@ use crate::bus::UPPER_RAM;
 use crate::cpu::Seg;
 use crate::cpu::alu::ShiftOp;
 use crate::cpu::layout;
+use crate::bus::video_bus;
 
 type Asm = VecAssembler<Aarch64Relocation>;
 
@@ -1349,7 +1350,39 @@ impl Gen<'_> {
                 _ => dynasm!(self.ops ; .arch aarch64 ; str W(r(src)), [x7, x1]),
             }
         }
+        self.bus_time(video_bus::slot(video_bus::Path::Vga, true, size as usize));
         dynasm!(self.ops ; .arch aarch64 ; b =>back ; slow:);
+    }
+
+    /// What the bus charges for a write at `slot` of video memory's
+    /// charges, as `x64::bus_time` does it: the bus time and the reads'
+    /// not charged yet, with the fraction the last charge left, and W23
+    /// (the check after the store) set where the count comes within
+    /// `NEAR_DEADLINE` of the timer deadline. It changes X3 to X6.
+    fn bus_time(&mut self, slot: usize) {
+        self.field(Access::Ldr32, 3, layout::VIDEO_FRAC);
+        self.field(Access::Ldr64, 4, layout::VIDEO_COST + slot * 8);
+        dynasm!(self.ops ; .arch aarch64 ; add x3, x3, x4);
+        self.field(Access::Ldr64, 4, layout::VIDEO_READS);
+        dynasm!(self.ops ; .arch aarch64 ; add x3, x3, x4 ; movz x4, 0);
+        self.field(Access::Str64, 4, layout::VIDEO_READS);
+        dynasm!(self.ops ; .arch aarch64 ; lsr x5, x3, 16 ; and w3, w3, 0xFFFF);
+        self.field(Access::Str32, 3, layout::VIDEO_FRAC);
+        for off in [layout::STALLED, layout::LAST_WRITE, layout::ICOUNT] {
+            self.field(Access::Ldr64, 4, off);
+            dynasm!(self.ops ; .arch aarch64 ; add x4, x4, x5);
+            self.field(Access::Str64, 4, off);
+        }
+        // X4 is the count now.
+        self.field(Access::Ldr64, 6, layout::DEADLINE);
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; add x4, x4, NEAR_DEADLINE as u32
+            ; cmp x4, x6
+            ; b.ls >fits
+            ; movz w23, 1
+            ; fits:
+        );
     }
 
     /// Store the `size` bytes of `src` into RAM at handle `m`.
@@ -2030,9 +2063,18 @@ impl Gen<'_> {
                     dynasm!(self.ops ; .arch aarch64 ; =>at ; movz w23, 0);
                     self.call_for(CTX_SMC_CHECK, ix as u32);
                     dynasm!(self.ops ; .arch aarch64 ; cbz w0, =>back);
-                    self.mov32(0, next);
-                    self.field(Access::Str32, 0, layout::EIP);
-                    self.mov32(0, EXIT_SMC | if dirty { EXIT_FLAGS } else { 0 });
+                    // EXIT_AFTER where only the time is up. The call
+                    // changed X2 and X3.
+                    let flags = if dirty { EXIT_FLAGS } else { 0 };
+                    self.mov32(2, EXIT_SMC | flags);
+                    self.mov32(3, EXIT_AFTER | flags);
+                    dynasm!(self.ops
+                        ; .arch aarch64
+                        ; cmp w0, EXIT_AFTER
+                        ; csel w0, w3, w2, eq
+                    );
+                    self.mov32(2, next);
+                    self.field(Access::Str32, 2, layout::EIP);
                     if lazy {
                         // The flags after the instruction are a recorded
                         // operation's.

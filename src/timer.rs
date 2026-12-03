@@ -151,6 +151,10 @@ pub struct Clock {
     pub handed_over: u64,
     batch_end: u64,
     cycles_per_ms: u32,
+    /// The fraction of an instruction count, in 1/65536ths, that the
+    /// charges for video memory's bus time left over
+    /// (`bus::video_bus`). It fills the padding after `cycles_per_ms`.
+    pub video_frac: u32,
     base_icount: u64,
     base_ticks: u64,
     /// `base_ticks` in nanoseconds, for events finer than a PIT tick
@@ -199,6 +203,7 @@ impl Clock {
             handed_over: 0,
             batch_end: u64::MAX,
             cycles_per_ms: cycles_per_ms.clamp(MIN_CYCLES, MAX_CYCLES),
+            video_frac: 0,
             base_icount: 0,
             base_ticks: 0,
             base_ns: 0,
@@ -2085,7 +2090,7 @@ crate::state_fields!(PitPort {
     latched,
     status
 });
-crate::state_fields!(Clock { icount, deadline, stalled, idle, batch_end, cycles_per_ms, base_icount, base_ticks, base_ns } skip { tsc, offloaded, disk_wait, handed_over });
+crate::state_fields!(Clock { icount, deadline, stalled, idle, batch_end, cycles_per_ms, base_icount, base_ticks, base_ns } skip { tsc, offloaded, disk_wait, handed_over, video_frac });
 crate::state_fields!(Tsc { base, icount, hz });
 
 #[cfg(test)]

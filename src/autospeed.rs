@@ -945,6 +945,16 @@ impl Activity {
         bytes >= self.copy_min && high.saturating_sub(low) >= self.span_min
     }
 
+    /// `n` instruction counts passed on the bus for video memory's
+    /// accesses (`bus::video_bus`), which aren't instructions: the gap
+    /// that ends a burst leaves them out, so that a frame copied a row at
+    /// a time to a slow card stays one burst. Translated code does the
+    /// same (`dynrec::x64`'s `bus_time`).
+    #[inline]
+    pub fn bus_time(&mut self, n: u64) {
+        self.last_write += n;
+    }
+
     /// What `Window::redrew` judges a burst by.
     #[inline]
     fn window_sizes(&self) -> (u64, u64, u64) {

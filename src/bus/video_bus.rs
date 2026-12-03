@@ -1,0 +1,320 @@
+//! The bus time of the CPU's accesses to video memory (#2885).
+//!
+//! A write or read of a display card's memory takes the card's time on
+//! the bus it sits on, which an instruction count alone doesn't charge: on
+//! a 486DX2-66 with a Cirrus Logic GD5428 on the VESA local bus, a copy of
+//! 64,000 bytes into mode 13h's memory takes about 9 ms (#2879). The bus
+//! charges that time as stalled instruction counts (`Clock::stalled`), as
+//! it charges a port's (`IO_WRITE_NS`): the emulated time a program needs
+//! to draw a frame then doesn't fall below what the card lets it.
+//!
+//! Each card has its time per access in its bus's clocks, for a byte, a
+//! word and a dword written and read, as 86Box's `video_timings_t` tables
+//! have them (86Box's `vid_cl54xx.c`, `vid_s3.c` and the others; the table
+//! below names each one), and the bus's clock: an ISA bus's 8.33 MHz, the
+//! VESA local bus's and PCI's 33 MHz, AGP's 66 MHz. 86Box charges a write
+//! through the VGA's memory logic (its planes, chain 4, odd/even: modes
+//! 13h, X, the EGA's and the text modes) byte by byte, whatever the
+//! instruction's width (`svga_writel_common` when `svga->fast` is off),
+//! and an access to a packed mode's memory (a VESA mode's window, the
+//! linear frame buffer, a Banshee's memory) by its width. So does this,
+//! and 86Box's GD5428 on the VLB comes out at the 9 ms measured in it.
+//!
+//! The charges are fixed point, 16 bits of fraction of an instruction
+//! count (`VideoCost::fp`), worked out for the speed whenever it changes,
+//! and their fractions add up in `Clock::video_frac`: a byte that takes
+//! 0.36 counts at 3000 cycles still costs that much on average. Reads
+//! take a `&Bus`, so they add to `VideoCost::reads`, which the next write,
+//! port access or batch charges (`Bus::charge_video_reads`).
+//! Translated code charges its own accesses the same way, from the same
+//! table (`dynrec::x64`'s `bus_time`).
+
+use super::Bus;
+use crate::cpu::CpuModel;
+use crate::video::adapter::Adapter;
+
+/// The bus a card sits on, and the length of its clock in picoseconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardBus {
+    /// The AT bus, 8.33 MHz (86Box's `ISA_CYCLES`, a 486DX2-66's clock
+    /// divided by 8).
+    Isa,
+    /// The VESA local bus, the 486's own bus at 33 MHz.
+    Vlb,
+    Pci,
+    /// AGP's 66 MHz.
+    Agp,
+}
+
+impl CardBus {
+    fn clock_ps(self) -> u64 {
+        match self {
+            CardBus::Isa => 120_000,
+            CardBus::Vlb | CardBus::Pci => 30_000,
+            CardBus::Agp => 15_000,
+        }
+    }
+}
+
+/// A card's time per access, in its bus's clocks: a byte, a word and a
+/// dword written, and read (86Box's `video_timings_t`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Timings {
+    pub bus: CardBus,
+    pub write: [u8; 3],
+    pub read: [u8; 3],
+}
+
+const fn timings(bus: CardBus, write: [u8; 3], read: [u8; 3]) -> Timings {
+    Timings { bus, write, read }
+}
+
+/// 86Box's `timing_gd54xx_isa`, `_vlb` and `_pci`: the Super VGA's, as
+/// #2879 measured a GD5428 in it.
+const GD54XX_ISA: [[u8; 3]; 2] = [[3, 3, 6], [8, 8, 12]];
+const GD54XX_LOCAL: [[u8; 3]; 2] = [[4, 4, 8], [10, 10, 20]];
+
+impl Timings {
+    /// The card `adapter` is, on the bus a machine with a `model` gives
+    /// it, or None for a card in system memory (the Tandy's and PCjr's).
+    pub fn of(adapter: Adapter, model: CpuModel) -> Option<Timings> {
+        use CardBus::*;
+        // A card made for the VESA local bus and PCI sits on the 486's
+        // local bus, and on a Pentium's or later PCI bus (a 386's too had
+        // local bus boards).
+        let local = if matches!(model, CpuModel::I386 | CpuModel::I486) { Vlb } else { Pci };
+        Some(match adapter {
+            // A Super VGA on a 386 is an ISA card.
+            Adapter::Svga if model == CpuModel::I386 => {
+                timings(Isa, GD54XX_ISA[0], GD54XX_ISA[1])
+            }
+            Adapter::Svga => timings(local, GD54XX_LOCAL[0], GD54XX_LOCAL[1]),
+            // `timing_s3_trio64_vlb` and `_pci`.
+            Adapter::S3 => timings(local, [3, 2, 4], [25, 25, 40]),
+            // `timing_virge_dx_pci`. 86Box has no Vérité: the ViRGE's.
+            Adapter::S3Virge | Adapter::S3VirgeVx | Adapter::Verite => {
+                timings(Pci, [2, 2, 3], [28, 28, 45])
+            }
+            // `timing_et4000_isa`.
+            Adapter::Et4000 => timings(Isa, [3, 3, 6], [5, 5, 10]),
+            // `timing_banshee_agp` and `timing_banshee` (PCI). The
+            // ToadForce, a card of rust-dos's own, takes the Voodoo3's.
+            Adapter::Voodoo3 | Adapter::ToadForce => timings(Agp, [2, 2, 1], [20, 20, 21]),
+            Adapter::Banshee => timings(Pci, [2, 2, 1], [20, 20, 21]),
+            // `timing_mach64_pci`.
+            Adapter::AtiRage | Adapter::AtiRage2 => timings(Pci, [2, 2, 1], [20, 20, 21]),
+            // `timing_vga`, `timing_ega`, `timing_cga` and the MDA's and
+            // Hercules': 8 ISA clocks a byte.
+            Adapter::Vga | Adapter::Ega | Adapter::Cga | Adapter::Hercules => {
+                timings(Isa, [8, 16, 32], [8, 16, 32])
+            }
+            Adapter::Tandy | Adapter::Pcjr => return None,
+        })
+    }
+}
+
+/// How an access reaches the card's memory: through the VGA's memory
+/// logic, a byte at a time, or into packed memory at its width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Path {
+    Vga,
+    Packed,
+}
+
+/// Indexes into `VideoCost::fp`: a path's writes, then its reads, each a
+/// byte's, a word's and a dword's.
+pub const fn slot(path: Path, write: bool, size: usize) -> usize {
+    let base = match (path, write) {
+        (Path::Vga, true) => 0,
+        (Path::Vga, false) => 3,
+        (Path::Packed, true) => 6,
+        (Path::Packed, false) => 9,
+    };
+    base + match size {
+        1 => 0,
+        2 => 1,
+        _ => 2,
+    }
+}
+
+/// The card's charges at the current speed. Translated code reads `fp`
+/// (`cpu::layout::VIDEO_COST`).
+#[derive(Debug, Default)]
+#[repr(C)]
+pub struct VideoCost {
+    /// What an access costs, in instruction counts with 16 bits of
+    /// fraction, at `slot`'s index: 0 for none.
+    pub fp: [u64; 12],
+    /// The card's timings, None for none.
+    timings: Option<Timings>,
+    /// The speed `fp` is for.
+    cycles_per_ms: u32,
+    /// What reads cost that isn't charged yet, as `fp`.
+    pub(crate) reads: std::cell::Cell<u64>,
+}
+
+impl VideoCost {
+    /// Work `fp` out for `cycles_per_ms` instructions a millisecond.
+    fn refresh(&mut self, cycles_per_ms: u32) {
+        self.cycles_per_ms = cycles_per_ms;
+        let Some(t) = self.timings else {
+            self.fp = [0; 12];
+            return;
+        };
+        let per_ps = |clocks: u64| clocks * t.bus.clock_ps() * cycles_per_ms as u64 * 65536 / 1_000_000_000;
+        for (write, clocks) in [(true, t.write), (false, t.read)] {
+            // The VGA's memory logic: a byte at a time.
+            let byte = per_ps(clocks[0] as u64);
+            for (i, size) in [1, 2, 4].into_iter().enumerate() {
+                self.fp[slot(Path::Vga, write, size)] = byte * size as u64;
+                self.fp[slot(Path::Packed, write, size)] = per_ps(clocks[i] as u64);
+            }
+        }
+    }
+
+    /// The card's timings.
+    pub fn timings(&self) -> Option<Timings> {
+        self.timings
+    }
+
+    /// What reads cost that isn't charged yet, for a save state.
+    pub(crate) fn pending_reads(&self) -> u64 {
+        self.reads.get()
+    }
+
+    pub(crate) fn set_pending_reads(&self, fp: u64) {
+        self.reads.set(fp);
+    }
+}
+
+impl Bus {
+    /// Charge the CPU's accesses to video memory with the time on the bus
+    /// of `timings`' card from now on (None: none).
+    pub fn set_video_timings(&mut self, timings: Option<Timings>) {
+        self.video_cost.timings = timings;
+        self.video_cost.refresh(self.clock.cycles_per_ms());
+    }
+
+    /// Charge the bus time of the card installed (`vga.adapter`) on the
+    /// bus a machine with a `model` gives it.
+    pub fn set_video_card(&mut self, model: CpuModel) {
+        self.set_video_timings(Timings::of(self.vga.adapter, model));
+    }
+
+    /// Work the charges out again where the speed changed.
+    #[inline]
+    pub(crate) fn refresh_video_cost(&mut self) {
+        let speed = self.clock.cycles_per_ms();
+        if self.video_cost.cycles_per_ms != speed {
+            self.video_cost.refresh(speed);
+        }
+    }
+
+    /// Charge `count` accesses of `size` bytes on `path`, written.
+    #[inline]
+    pub(crate) fn charge_video_writes(&mut self, path: Path, size: usize, count: u64) {
+        let fp = self.video_cost.fp[slot(path, true, size)] * count;
+        self.charge_video(fp + self.video_cost.reads.take());
+    }
+
+    /// Note `count` reads of `size` bytes on `path`, charged with the next
+    /// write, port access or batch (`charge_video_reads`).
+    #[inline]
+    pub(crate) fn charge_video_read(&self, path: Path, size: usize, count: u64) {
+        let fp = self.video_cost.fp[slot(path, false, size)] * count;
+        let reads = &self.video_cost.reads;
+        reads.set(reads.get() + fp);
+    }
+
+    /// Charge what reads of video memory cost since the last charge.
+    #[inline]
+    pub(crate) fn charge_video_reads(&mut self) {
+        let fp = self.video_cost.reads.take();
+        if fp != 0 {
+            self.charge_video(fp);
+        }
+    }
+
+    /// Let `fp` (instruction counts with 16 bits of fraction) pass
+    /// without executing anything, with the fraction left of the last
+    /// charge. The program's bursts of writes to video memory are counted
+    /// in instructions (`autospeed::BURST_GAP`), so the time doesn't
+    /// count between two writes either.
+    #[inline]
+    fn charge_video(&mut self, fp: u64) {
+        let total = self.clock.video_frac as u64 + fp;
+        let n = total >> 16;
+        self.clock.video_frac = (total & 0xFFFF) as u32;
+        self.clock.icount += n;
+        self.clock.stalled += n;
+        self.activity.bus_time(n);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gd5428_on_the_local_bus_copies_mode_13h_in_9_ms() {
+        // #2879: 64,000 bytes in 16,000 dwords into mode 13h's memory
+        // take 7.7 ms of bus time (and about 1 ms of instructions) on a
+        // 486DX2-66 in 86Box.
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        bus.set_cycles_per_ms(52_800);
+        bus.set_video_timings(Timings::of(Adapter::Svga, CpuModel::I486));
+        let before = bus.clock.icount;
+        bus.charge_video_writes(Path::Vga, 4, 16_000);
+        let ms = (bus.clock.icount - before) as f64 / 52_800.0;
+        assert!((ms - 7.68).abs() < 0.01, "{ms} ms");
+        assert_eq!(bus.clock.stalled, bus.clock.icount - before);
+    }
+
+    #[test]
+    fn fractions_add_up() {
+        // 120 ns at 3000 cycles is 0.36 counts a byte.
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        bus.set_cycles_per_ms(3000);
+        bus.set_video_timings(Timings::of(Adapter::Svga, CpuModel::I486));
+        let before = bus.clock.icount;
+        for _ in 0..1000 {
+            bus.charge_video_writes(Path::Vga, 1, 1);
+        }
+        assert_eq!(bus.clock.icount - before, 359);
+    }
+
+    #[test]
+    fn reads_wait_for_the_next_charge() {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        bus.set_cycles_per_ms(100_000);
+        bus.set_video_timings(Timings::of(Adapter::Et4000, CpuModel::I486));
+        let before = bus.clock.icount;
+        // 5 ISA clocks, 600 ns: 60 counts.
+        bus.charge_video_read(Path::Packed, 1, 1);
+        assert_eq!(bus.clock.icount, before);
+        bus.charge_video_reads();
+        assert_eq!(bus.clock.icount - before, 60);
+    }
+
+    #[test]
+    fn speed_changes_change_the_charge() {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        bus.set_video_timings(Timings::of(Adapter::Vga, CpuModel::I386));
+        bus.set_cycles_per_ms(10_000);
+        let a = bus.video_cost.fp[slot(Path::Vga, true, 1)];
+        bus.set_cycles_per_ms(20_000);
+        // (Each rounded down on its own.)
+        assert_eq!(bus.video_cost.fp[slot(Path::Vga, true, 1)], 2 * a + 1);
+        // 960 ns at 10,000 cycles: 9.6 counts.
+        assert_eq!(a, 9 * 65536 + 39321);
+    }
+
+    #[test]
+    fn no_card_no_charge() {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        bus.set_video_timings(Timings::of(Adapter::Tandy, CpuModel::I386));
+        let before = bus.clock.icount;
+        bus.charge_video_writes(Path::Vga, 4, 1000);
+        assert_eq!(bus.clock.icount, before);
+    }
+}

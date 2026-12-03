@@ -61,6 +61,11 @@ pub const EXIT_FAR_ENV: u32 = 15;
 /// guest's arithmetic flags are in the context's `flags`, not yet in the
 /// CPU.
 pub const EXIT_FLAGS: u32 = 1 << 16;
+/// How far from the timer deadline the instruction count may be after a
+/// store the bus charged time for (video memory's, `bus::video_bus`)
+/// before the code asks `jit_smc_check` whether the rest of the block
+/// still fits: a block's most instructions.
+pub const NEAR_DEADLINE: u64 = super::MAX_BLOCK as u64;
 
 /// A memory operand handle at or above this is `SLOW + slot`: the operand
 /// isn't plain RAM in one page, and loads and stores go through
@@ -794,6 +799,7 @@ jit_fn! {
         let writes = data.writes[ix] || port;
         let before = if writes { data.gens_now(&cpu.bus.page_gen) } else { 0 };
         let time = (cpu.bus.clock.deadline, cpu.bus.a20_mask());
+        let stalled = cpu.bus.clock.stalled;
         match catch_unwind(AssertUnwindSafe(|| handler(cpu, instr))) {
             Ok(Ok(())) => {
                 // Only port writes change the VGA's registers, and writes
@@ -808,6 +814,8 @@ jit_fn! {
                         return code;
                     }
                 }
+                // So does an access to video memory (`bus::video_bus`).
+                let timed = timed || cpu.bus.clock.stalled != stalled;
                 if timed && loop_would_act(cpu, time, (data.count() - ix) as u64) {
                     return EXIT_AFTER;
                 }
@@ -1200,15 +1208,26 @@ fn written(cpu: &Cpu, data: &mut BlockData, ix: usize) -> u32 {
 
 jit_fn! {
     /// A store of instruction `ix` hit the block's later bytes
-    /// (`smc_lo..smc_hi`): 0 if they are still as translated but for the
-    /// watched ones, which their instructions read or check as they run
-    /// (a program that pokes the immediates of its loop just ahead of
-    /// them, as texture mappers do), so the block goes on; else EXIT_SMC.
+    /// (`smc_lo..smc_hi`), or took bus time near the timer deadline
+    /// (`NEAR_DEADLINE`): 0 if the bytes are still as translated but for
+    /// the watched ones, which their instructions read or check as they
+    /// run (a program that pokes the immediates of its loop just ahead of
+    /// them, as texture mappers do), and the rest of the block still ends
+    /// before the deadline, so the block goes on; else EXIT_SMC, or
+    /// EXIT_AFTER where only the time is up. The execution loop then
+    /// takes the deadline at the instruction the interpreter would.
     fn jit_smc_check(cpu: *mut Cpu, ctx: *mut JitCtx, data: *mut BlockData, ix: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx, data) = unsafe { (&*cpu, &mut *ctx, &mut *data) };
         ctx.calls.smc_check += 1;
-        written(cpu, data, ix as usize)
+        let ix = ix as usize;
+        let code = written(cpu, data, ix);
+        if code != 0 {
+            return code;
+        }
+        // The count is `lag` behind while the instruction runs.
+        let left = (data.count() - ix) as u64 + data.lag.get(ix).copied().unwrap_or(0) as u64;
+        if cpu.bus.clock.icount + left > cpu.bus.clock.deadline { EXIT_AFTER } else { 0 }
     }
 }
 
@@ -1490,56 +1509,73 @@ jit_fn! {
 jit_fn! {
     /// Write such an operand, as `Cpu::mem_write` writes it. Returns 1 if
     /// the write hit the running block's later bytes (`smc_lo..smc_hi`),
-    /// else 0.
+    /// or took bus time near the timer deadline (`NEAR_DEADLINE`), else
+    /// 0.
     fn jit_dev_write(cpu: *mut Cpu, ctx: *mut JitCtx, phys: u32, value: u32, size: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
         ctx.calls.dev += 1;
-        let p = phys as usize;
-        // Dwords into a Voodoo Graphics' or Voodoo2's window, which
-        // Glide's triangle setup writes tens of thousands of a frame: they
-        // change neither the VGA's planes nor what the code may do with a
-        // frame buffer, and aren't in RAM. (A panic in it is the store's,
-        // which isn't made again below.)
-        if size == 4 && guard(ctx, true, || cpu.bus.dword_to_voodoo(p, value)) {
-            return 0;
-        }
-        // Pixels into the linear frame buffer, which DirectDraw's own copy
-        // loops write a dword at a time: nothing the VGA's state has, and
-        // nothing in RAM. (A panic in it is the store's, as above.)
-        if guard(ctx, true, || cpu.bus.write_lfb(p, value, size as usize)) {
-            // A ToadForce ran its queued commands, or noted the first
-            // bytes written into a surface its host drew into: what the
-            // code may do with the frame buffer changed.
-            if ctx.card_retry || card_page(ctx, phys) & PAGE_RETRY != 0 {
-                card_state(cpu, ctx);
-            }
-            return 0;
-        }
-        // Pixels into the VGA's planes, which mode X programs write one or
-        // two at a time. (They can't be in the block's bytes, which are in
-        // RAM.)
-        if cpu.bus.write_planes_plainly(p, value, size as usize) {
-            return 0;
-        }
-        // Pixels into a Banshee's or Voodoo3's memory, which the same
-        // loops and a software renderer's write a byte, word or dword at
-        // a time: without what a write to its registers would need. (A
-        // panic in it is the store's, as above.)
-        if guard(ctx, true, || cpu.bus.write_banshee_linear(p, value, size as usize)) {
-            // The card may let the code write the page itself now.
-            card_granted(cpu, ctx, phys);
-            return 0;
-        }
-        // Dwords into a Banshee's or Voodoo3's memory that the way above
-        // doesn't take, its 3D engine's frame buffer among them: what they
-        // queue changes what the code may do with the memory.
-        if size == 4 && guard(ctx, true, || cpu.bus.write_to_voodoo(p, &value.to_le_bytes())) {
-            card_state(cpu, ctx);
-            return 0;
-        }
-        dev_write(cpu, ctx, phys, value, size)
+        let stalled = cpu.bus.clock.stalled;
+        dev_write_any(cpu, ctx, phys, value, size) | charged_near_deadline(cpu, stalled) as u32
     }
+}
+
+/// `jit_dev_write` without the check of the time it took.
+#[inline(always)]
+fn dev_write_any(cpu: &mut Cpu, ctx: &mut JitCtx, phys: u32, value: u32, size: u32) -> u32 {
+    let p = phys as usize;
+    // Dwords into a Voodoo Graphics' or Voodoo2's window, which
+    // Glide's triangle setup writes tens of thousands of a frame: they
+    // change neither the VGA's planes nor what the code may do with a
+    // frame buffer, and aren't in RAM. (A panic in it is the store's,
+    // which isn't made again below.)
+    if size == 4 && guard(ctx, true, || cpu.bus.dword_to_voodoo(p, value)) {
+        return 0;
+    }
+    // Pixels into the linear frame buffer, which DirectDraw's own copy
+    // loops write a dword at a time: nothing the VGA's state has, and
+    // nothing in RAM. (A panic in it is the store's, as above.)
+    if guard(ctx, true, || cpu.bus.write_lfb(p, value, size as usize)) {
+        // A ToadForce ran its queued commands, or noted the first
+        // bytes written into a surface its host drew into: what the
+        // code may do with the frame buffer changed.
+        if ctx.card_retry || card_page(ctx, phys) & PAGE_RETRY != 0 {
+            card_state(cpu, ctx);
+        }
+        return 0;
+    }
+    // Pixels into the VGA's planes, which mode X programs write one or
+    // two at a time. (They can't be in the block's bytes, which are in
+    // RAM.)
+    if cpu.bus.write_planes_plainly(p, value, size as usize) {
+        return 0;
+    }
+    // Pixels into a Banshee's or Voodoo3's memory, which the same
+    // loops and a software renderer's write a byte, word or dword at
+    // a time: without what a write to its registers would need. (A
+    // panic in it is the store's, as above.)
+    if guard(ctx, true, || cpu.bus.write_banshee_linear(p, value, size as usize)) {
+        // The card may let the code write the page itself now.
+        card_granted(cpu, ctx, phys);
+        return 0;
+    }
+    // Dwords into a Banshee's or Voodoo3's memory that the way above
+    // doesn't take, its 3D engine's frame buffer among them: what they
+    // queue changes what the code may do with the memory.
+    if size == 4 && guard(ctx, true, || cpu.bus.write_to_voodoo(p, &value.to_le_bytes())) {
+        card_state(cpu, ctx);
+        return 0;
+    }
+    dev_write(cpu, ctx, phys, value, size)
+}
+
+/// Whether the bus charged time (`Clock::stalled`) since `stalled` and the
+/// count is within `NEAR_DEADLINE` of the timer deadline: then the code
+/// asks `jit_smc_check` whether the rest of the block still fits.
+#[inline]
+fn charged_near_deadline(cpu: &Cpu, stalled: u64) -> bool {
+    let clock = &cpu.bus.clock;
+    clock.stalled != stalled && clock.icount + NEAR_DEADLINE > clock.deadline
 }
 
 jit_fn! {
@@ -1565,18 +1601,25 @@ jit_fn! {
         // (A panic in it is the store's, which the dwords don't make
         // again.)
         let p = phys as usize;
-        if guard(ctx, true, || cpu.bus.write_to_lfb(p, bytes)) {
+        let stalled = cpu.bus.clock.stalled;
+        let wrote = if guard(ctx, true, || cpu.bus.write_to_lfb(p, bytes)) {
             // As in `jit_dev_write`.
             if ctx.card_retry || card_page(ctx, phys) & PAGE_RETRY != 0 {
                 card_state(cpu, ctx);
             }
-            return 1;
-        }
-        let wrote = guard(ctx, true, || cpu.bus.write_to_voodoo(p, bytes));
-        // (Dwords through a card's 3D engine queue drawing.)
-        card_state(cpu, ctx);
-        if wrote {
-            card_granted(cpu, ctx, phys);
+            true
+        } else {
+            let wrote = guard(ctx, true, || cpu.bus.write_to_voodoo(p, bytes));
+            // (Dwords through a card's 3D engine queue drawing.)
+            card_state(cpu, ctx);
+            if wrote {
+                card_granted(cpu, ctx, phys);
+            }
+            wrote
+        };
+        // The time it took, as `jit_dev_write` returns it.
+        if charged_near_deadline(cpu, stalled) {
+            ctx.smc = 1;
         }
         wrote as u32
     }

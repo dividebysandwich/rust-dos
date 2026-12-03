@@ -23,6 +23,7 @@ use crate::bus::UPPER_RAM;
 use crate::cpu::Seg;
 use crate::cpu::alu::ShiftOp;
 use crate::cpu::layout;
+use crate::bus::video_bus;
 
 type Asm = VecAssembler<X64Relocation>;
 
@@ -326,12 +327,24 @@ fn load_thunk(ops: &mut Asm) {
         ; je >two
         ; ja >four
         ; movzx eax, BYTE [rax]
+    );
+    bus_read_time(ops, 1, RCX);
+    dynasm!(ops
+        ; .arch x64
         ; ret
         ; two:
         ; movzx eax, WORD [rax]
+    );
+    bus_read_time(ops, 2, RCX);
+    dynasm!(ops
+        ; .arch x64
         ; ret
         ; four:
         ; mov eax, DWORD [rax]
+    );
+    bus_read_time(ops, 4, RCX);
+    dynasm!(ops
+        ; .arch x64
         ; ret
         ; helper:
     );
@@ -349,6 +362,55 @@ fn load_thunk(ops: &mut Asm) {
     );
     thunk_restore(ops);
     dynasm!(ops ; .arch x64 ; ret);
+}
+
+/// What the bus charges for `times` writes at `slot` of video memory's
+/// charges (`bus::video_bus`, `Bus::charge_video_writes`): their bus time
+/// and the reads' not charged yet, with the fraction the last charge left,
+/// as instruction counts that pass without executing anything, which the
+/// gap that ends a burst of writes leaves out. Where the count comes
+/// within `NEAR_DEADLINE` of the timer deadline it sets `JitCtx::smc`, for
+/// the check after the store to ask whether the rest of the block still
+/// fits (`jit_smc_check`). `a` and `b` are registers it may change.
+fn bus_time(ops: &mut Asm, slot: usize, times: i32, a: u8, b: u8) {
+    let cost = (layout::VIDEO_COST + slot * 8) as i32;
+    dynasm!(ops
+        ; .arch x64
+        ; mov Rd(a), DWORD [rbx + layout::VIDEO_FRAC as i32]
+    );
+    for _ in 0..times {
+        dynasm!(ops ; .arch x64 ; add Rq(a), QWORD [rbx + cost]);
+    }
+    dynasm!(ops
+        ; .arch x64
+        ; add Rq(a), QWORD [rbx + layout::VIDEO_READS as i32]
+        ; mov QWORD [rbx + layout::VIDEO_READS as i32], 0
+        ; mov Rq(b), Rq(a)
+        ; shr Rq(b), 16
+        ; and Rd(a), 0xFFFF
+        ; mov DWORD [rbx + layout::VIDEO_FRAC as i32], Rd(a)
+        ; add QWORD [rbx + layout::STALLED as i32], Rq(b)
+        ; add QWORD [rbx + layout::LAST_WRITE as i32], Rq(b)
+        ; add Rq(b), QWORD [rbx + ICOUNT]
+        ; mov QWORD [rbx + ICOUNT], Rq(b)
+        ; add Rq(b), NEAR_DEADLINE as i32
+        ; cmp Rq(b), QWORD [rbx + DEADLINE]
+        ; jbe >fits
+        ; mov BYTE [r12 + CTX_SMC], 1
+        ; fits:
+    );
+}
+
+/// What the bus notes for a read of `s` bytes of a card's packed memory
+/// (`Bus::charge_video_read`): its bus time, charged with the next write,
+/// port access or batch. `a` is a register it may change.
+fn bus_read_time(ops: &mut Asm, s: usize, a: u8) {
+    let cost = (layout::VIDEO_COST + video_bus::slot(video_bus::Path::Packed, false, s) * 8) as i32;
+    dynasm!(ops
+        ; .arch x64
+        ; mov Rq(a), QWORD [rbx + cost]
+        ; add QWORD [rbx + layout::VIDEO_READS as i32], Rq(a)
+    );
 }
 
 /// What the bus does for a write of `s` bytes into the VESA frame
@@ -487,6 +549,8 @@ fn store_run_thunk(ops: &mut Asm, size: i32) {
             ; mov QWORD [r8 + at], r9
         );
     }
+    // Charged as the bus charges the run: as its dwords.
+    bus_time(ops, video_bus::slot(video_bus::Path::Packed, true, 4), size / 4, R8, R9);
     dynasm!(ops
         ; .arch x64
         ; mov BYTE [r12 + CTX_CARD_WROTE], 1
@@ -557,6 +621,7 @@ fn store_thunk(ops: &mut Asm, size: u8, code: DynamicLabel) {
         2 => dynasm!(ops ; .arch x64 ; mov WORD [r8], cx),
         _ => dynasm!(ops ; .arch x64 ; mov DWORD [r8], ecx),
     }
+    bus_time(ops, video_bus::slot(video_bus::Path::Packed, true, s as usize), 1, R8, R9);
     dynasm!(ops
         ; .arch x64
         ; mov BYTE [r12 + CTX_CARD_WROTE], 1
@@ -596,6 +661,7 @@ fn store_thunk(ops: &mut Asm, size: u8, code: DynamicLabel) {
             _ => dynasm!(ops ; .arch x64 ; mov DWORD [r8 + rax], ecx),
         }
     }
+    bus_time(ops, video_bus::slot(video_bus::Path::Vga, true, s as usize), 1, R8, R9);
     dynasm!(ops
         ; .arch x64
         ; pop r9
@@ -674,6 +740,7 @@ fn lean_card_store(ops: &mut Asm, s: i32) {
         2 => dynasm!(ops ; .arch x64 ; mov WORD [rax], cx),
         _ => dynasm!(ops ; .arch x64 ; mov DWORD [rax], ecx),
     }
+    bus_time(ops, video_bus::slot(video_bus::Path::Packed, true, s as usize), 1, RAX, RCX);
     dynasm!(ops
         ; .arch x64
         ; mov BYTE [r12 + CTX_CARD_WROTE], 1
@@ -1347,6 +1414,9 @@ const CACHE_HOSTS: [u8; 4] = [11, 6, 7, 15];
 const RAX: u8 = 0;
 const RCX: u8 = 1;
 const RDX: u8 = 2;
+/// Scratch registers the thunks push and pop around their own paths.
+const R8: u8 = 8;
+const R9: u8 = 9;
 /// The guest's arithmetic flags within a block (`Gen::dirty`).
 const RBP: u8 = 5;
 
@@ -2219,7 +2289,12 @@ impl Gen<'_> {
                         ; test eax, eax
                         ; jz =>back
                         ; mov DWORD [rbx + EIP], next as i32
+                        // EXIT_AFTER where only the time is up.
+                        ; cmp eax, EXIT_AFTER as i32
                         ; mov eax, (EXIT_SMC | if dirty { EXIT_FLAGS } else { 0 }) as i32
+                        ; jne >smc
+                        ; mov eax, (EXIT_AFTER | if dirty { EXIT_FLAGS } else { 0 }) as i32
+                        ; smc:
                     );
                     if lazy {
                         // The flags after the instruction are a recorded

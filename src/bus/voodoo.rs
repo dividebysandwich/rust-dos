@@ -302,6 +302,7 @@ impl Bus {
             MemoryRun::Linear(addr) => {
                 v.banshee_memory_write(addr, data);
                 self.note_banshee_memory_write(addr, len as u32);
+                self.charge_video_writes(super::Path::Packed, 4, len as u64 / 4);
             }
             MemoryRun::Fifo => {}
         }
