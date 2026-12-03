@@ -2597,6 +2597,11 @@ fn a_system_directory_shows_with_no_files() {
     assert!(disk.is_directory("C:\\WINDOWS\\FONTS"));
     disk.show_system_dir("C:\\WINDOWS\\HELP", true);
     assert!(disk.is_directory("C:\\WINDOWS\\HELP"));
+    // Files shown there and taken away again leave it shown.
+    let help = vec![("A.HLP".to_string(), Bytes::from(&b"?_"[..]))];
+    disk.set_system_files("C:\\WINDOWS\\HELP", help);
+    disk.set_system_files("C:\\WINDOWS\\HELP", Vec::new());
+    assert!(disk.is_directory("C:\\WINDOWS\\HELP"));
     disk.show_system_dir("C:\\WINDOWS\\HELP", false);
     assert!(!disk.is_directory("C:\\WINDOWS\\HELP"));
 }
