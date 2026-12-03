@@ -32,9 +32,9 @@ const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
 const WIN32_VERSION: u16 = 138;
-/// The W32 versions this rust-dos loads: 136, 137 and its own. A state saved
-/// before 136 holds the built-in Windows' stubs in RAM with traps of
-/// 16-bit ids (`FE 3E lo hi`), which this one reads as 24-bit ones
+/// The W32 versions this rust-dos loads: 136, 137 and its own. A state
+/// saved before 136 holds the built-in Windows' stubs in RAM with traps
+/// of 16-bit ids (`FE 3E lo hi`), which this one reads as 24-bit ones
 /// (`win32::trap`): the program would call other functions than its own,
 /// so the state doesn't load. States without a Windows program running
 /// have no W32 section and load as they did.

@@ -30,9 +30,9 @@ use super::seh;
 use super::{Context, EAX, EBX, ESP, Win32, process};
 use crate::bus::Bus;
 use crate::cpu::Cpu;
-use crate::savestate::Since;
 use crate::instructions::fpu::control;
 use crate::instructions::sse::float::MXCSR_DEFAULT;
+use crate::savestate::Since;
 
 /// How long a thread runs before another that is ready gets its turn, in
 /// microseconds: four of Windows 98's ticks (`TICK`).

@@ -658,8 +658,11 @@ pub(super) fn get_file_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// for a file, the console, the pseudo-handles of GetCurrentThread and
 /// GetCurrentProcess and a handle that isn't open; ERROR_ACCESS_DENIED for
 /// the other kernel objects, as for an event, a mutex, a semaphore and a
-/// file mapping (the probe didn't try a thread's or a process's own
-/// handle). Windows 98 SE gives it too for an anonymous pipe's write end.
+/// file mapping. Windows 98 SE gives it too for an anonymous pipe's write
+/// end. The probe didn't try a thread's or a process's own handle, a
+/// search's, a change notification's, a snapshot's or a VxD's: a VxD's
+/// gets ERROR_INVALID_HANDLE, as CreateFileA opens it as it does a file,
+/// and the others ERROR_ACCESS_DENIED.
 pub(super) fn peek_named_pipe(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
     let pseudo = handle == object::CURRENT_PROCESS || handle == object::CURRENT_THREAD;

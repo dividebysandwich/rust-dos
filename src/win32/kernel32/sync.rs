@@ -5,8 +5,8 @@
 
 use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error, string_at};
 use crate::cpu::Cpu;
-use crate::win32::object::{self, Kind};
 use crate::win32::call::{self, Call};
+use crate::win32::object::{self, Kind};
 use crate::win32::thread::{self, WAIT_IO_COMPLETION, WAIT_TIMEOUT, Wait};
 use crate::win32::{TRAP, process, with_process};
 
@@ -444,7 +444,11 @@ fn next_apc(cpu: &mut Cpu, resume: (u32, u32)) -> bool {
     }
     let (function, argument) = thread.apcs.remove(0);
     if !call::call(cpu, function, &[argument], call::APC, resume, Vec::new()) {
-        crate::win32::fatal(cpu, "the stack of a thread that runs an APC isn't there", None);
+        crate::win32::fatal(
+            cpu,
+            "the stack of a thread that runs an APC isn't there",
+            None,
+        );
     }
     true
 }
