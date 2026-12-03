@@ -1987,8 +1987,17 @@ pub fn clip_union(verts: &[Processed]) -> (u32, u32) {
     (intersection, union)
 }
 
+/// How far the extents of vertices that Direct3D transforms reach past
+/// them on each side, in pixels.
+pub const EXTENTS_MARGIN: f32 = 1.0;
+
 /// The bounding rectangle of the vertices on the screen: x from, to, y
-/// from, to.
+/// from, to. Vertices that Direct3D transformed widen it by
+/// `EXTENTS_MARGIN` on each side, and transformed ones (`tl`) don't, as
+/// DirectX 7's GetClipStatus reports them on Windows 95 (the probe of
+/// #2889 in `fixtures/probe-d3d-clip-extents/`). So the rectangle takes
+/// in the pixels a triangle fills at its edges: The Sims rounds it to
+/// whole pixels to know what to restore under a Sim.
 pub fn extents(setup: &Setup, verts: &[Processed]) -> Option<[f32; 4]> {
     let mut e: Option<[f32; 4]> = None;
     for v in verts
@@ -1996,14 +2005,16 @@ pub fn extents(setup: &Setup, verts: &[Processed]) -> Option<[f32; 4]> {
         .filter(|v| finite(v) && (v.tl || v.clip[3] > 0.0))
     {
         // Where `screen` puts it, without its colors and coordinates.
-        let [x, y, ..] = if v.tl {
-            v.clip
+        let (x, y, m) = if v.tl {
+            (v.clip[0], v.clip[1], 0.0)
         } else {
-            setup.view_map.screen(v.clip)
+            let [x, y, ..] = setup.view_map.screen(v.clip);
+            (x, y, EXTENTS_MARGIN)
         };
+        let r = [x - m, x + m, y - m, y + m];
         e = Some(match e {
-            None => [x, x, y, y],
-            Some(e) => [e[0].min(x), e[1].max(x), e[2].min(y), e[3].max(y)],
+            None => r,
+            Some(e) => [e[0].min(r[0]), e[1].max(r[1]), e[2].min(r[2]), e[3].max(r[3])],
         });
     }
     e
@@ -2171,6 +2182,31 @@ mod tests {
         assert!(near(s[0], 256.0) && near(s[1], 5.0) && near(s[2], 4.0) && near(s[3], 1.0));
         let s = setup.view_map.screen(out[1].clip);
         assert!(near(s[0], 133.0) && near(s[1], 70.0) && near(s[2], -2.0));
+    }
+
+    /// The extents of a triangle Direct3D transforms reach a pixel past
+    /// its vertices on each side, and those of a transformed one don't:
+    /// what DirectX 7's GetClipStatus reported for the same triangle in
+    /// a 64x64 viewport (the probe of #2889, case f=0.40).
+    #[test]
+    fn transformed_vertices_extents_reach_a_pixel_further() {
+        let setup = Setup {
+            view_map: ViewMap::dx7(0, 0, 64, 64, 0.0, 1.0),
+            ..Setup::default()
+        };
+        let screen = [[10.4, 10.4], [40.4, 14.4], [20.4, 41.4]];
+        let input: Vec<Vertex> = screen
+            .iter()
+            .map(|&[x, y]| vertex(x / 32.0 - 1.0, 1.0 - y / 32.0, 0.5))
+            .collect();
+        let verts = process(&setup, &input, &Layout::of(FVF_XYZ).unwrap());
+        let e = extents(&setup, &verts).unwrap();
+        let want = [9.4, 41.4, 9.4, 42.4];
+        assert!((0..4).all(|i| near(e[i], want[i])), "{e:?}");
+
+        let positions = screen.map(|[x, y]| [x, y, 0.5]);
+        let (_, _, e) = transformed_clip_of(positions, true).unwrap();
+        assert_eq!(e, Some([10.4, 40.4, 10.4, 41.4]));
     }
 
     #[test]
