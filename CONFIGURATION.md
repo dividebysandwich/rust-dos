@@ -1315,9 +1315,9 @@ or none. `toadforce_identity=geforce4_mx` tells Windows programs that
 the card is an NVIDIA GeForce4 MX 440 on NVIDIA's last driver for
 Windows 98 (ForceWare 81.98), a card of 2002 with what the ToadForce
 has: transform and lighting in hardware and no shaders. Programs read
-it from DirectDraw, Direct3D and the registry. Everything else stays
-the ToadForce's: its features, its memory, and the IDs a Windows booted
-from a disk image sees.
+it from DirectDraw, Direct3D, EnumDisplayDevices and the registry.
+Everything else stays the ToadForce's: its features, its memory, and
+the IDs a Windows booted from a disk image sees.
 
 A change of `toadforce_memory` or `toadforce_identity` takes effect at
 the DOS prompt, and one of `toadforce_renderer` or `toadforce_gamma` at

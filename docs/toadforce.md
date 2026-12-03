@@ -208,12 +208,12 @@ shaders, and 32 to 128 MB. `geforce4_mx` is an NVIDIA GeForce4 MX 440
 4.14.10.8198), NVIDIA's last driver for Windows 98 and Me.
 
 The preset changes what `src/win32/identity.rs` reports: both
-identifiers, and the device's keys under `HKLM\Enum\PCI` and
-`Class\Display`. The configuration space keeps 1234h:7F01h. A Windows
-booted from a disk image matches its drivers on those IDs, and with an
-NVIDIA card's it would load NVIDIA's driver, which can't drive this
-card. A program that reads configuration space itself sees the card as
-it is.
+identifiers, the adapter's name that EnumDisplayDevicesA gives, and the
+device's keys under `HKLM\Enum\PCI` and `Class\Display`. The
+configuration space keeps 1234h:7F01h. A Windows booted from a disk
+image matches its drivers on those IDs, and with an NVIDIA card's it
+would load NVIDIA's driver, which can't drive this card. A program that
+reads configuration space itself sees the card as it is.
 
 ### Registers (BAR 0)
 

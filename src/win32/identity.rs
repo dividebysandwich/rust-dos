@@ -2,7 +2,8 @@
 //! the driver's name and version, the adapter's name and its PCI IDs,
 //! which DirectDraw's GetDeviceIdentifier, Direct3D 8's
 //! GetAdapterIdentifier and the display adapter's keys in the registry
-//! give.
+//! give. EnumDisplayDevicesA names the adapter after a preset's card, and
+//! otherwise as Windows 98's standard driver does.
 //!
 //! A ToadForce reports its own identity unless `toadforce_identity`
 //! names a preset: the identity of a real card of its time that has what
@@ -139,19 +140,22 @@ const OWN_VERSION: [u16; 4] = [4, 10, 0, 1998];
 /// The display adapter's identity: a ToadForce's preset, or the
 /// adapter's own name and IDs.
 pub fn of(cpu: &Cpu) -> Identity {
-    let adapter = cpu.bus.vga.adapter;
-    if adapter.is_toadforce()
-        && let Some(preset) = cpu.bus.toadforce_identity.preset()
-    {
-        return preset;
-    }
-    Identity {
+    preset(cpu).unwrap_or_else(|| Identity {
         driver: OWN_DRIVER,
-        description: adapter.windows_name(),
+        description: cpu.bus.vga.adapter.windows_name(),
         manufacturer: "(Standard display types)",
         version: OWN_VERSION,
         pci: own_pci(cpu),
+    })
+}
+
+/// The preset identity the display adapter reports, if it is a ToadForce
+/// with one.
+pub fn preset(cpu: &Cpu) -> Option<Identity> {
+    if !cpu.bus.vga.adapter.is_toadforce() {
+        return None;
     }
+    cpu.bus.toadforce_identity.preset()
 }
 
 /// The display adapter's own PCI IDs, from its configuration space,
