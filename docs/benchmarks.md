@@ -80,7 +80,10 @@ takes. It covers:
   each filter preset of `benches/audio.rs`;
 - `video`: a sprite drawn a step on and the frame rendered, in modes
   0Dh, 12h and 13h, and the Voodoo 3's 800x600 desktop drawn into the
-  display's picture at 8 and 16 bits a pixel.
+  display's picture at 8 and 16 bits a pixel;
+- `voodoo/glide_triangles`: a slice of a Win32 program drawing small
+  Gouraud-shaded, depth-tested triangles through the built-in Glide on
+  a Voodoo3, without the card's worker threads.
 
 Valgrind runs on Linux only. On Windows, `tools/icount.py` runs the
 benchmarks in WSL, and prints each benchmark's count on a base commit

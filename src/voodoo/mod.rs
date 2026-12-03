@@ -726,6 +726,13 @@ pub struct Voodoo {
     prune: bool,
     counters_read: Cell<bool>,
     catch_ups: Cell<u64>,
+    /// Writes that came from the bus one at a time (`Bus::voodoo_write`),
+    /// and runs of writes that came together (calls of `write_run`, more
+    /// than one for a triangle that writes with effects split) with the
+    /// writes in them: what the bus's work for each write is done for.
+    pub(crate) bus_writes: u64,
+    runs: u64,
+    run_writes: u64,
     /// Whether the display wants the card's picture from its memory,
     /// which it doesn't while the OpenGL renderer draws it.
     software_picture: bool,
@@ -856,6 +863,9 @@ impl Voodoo {
             prune: std::env::var("RUST_DOS_VOODOO_PRUNE").map_or(true, |v| v != "0"),
             counters_read: Cell::new(false),
             catch_ups: Cell::new(0),
+            bus_writes: 0,
+            runs: 0,
+            run_writes: 0,
             software_picture: true,
             mirror: RefCell::new(None),
             gpu_reads: false,
@@ -1070,6 +1080,23 @@ impl Voodoo {
         *self.recorder.borrow_mut() = Some(std::io::BufWriter::new(std::fs::File::create(path)?));
         self.record(b'B', [self.board.index(), 0, 0]);
         Ok(())
+    }
+
+    /// Dwords of the window written one after another, each `(offset,
+    /// data)` as `write` writes it with every byte, until a write has an
+    /// effect the machine has to carry out before the next one: how many
+    /// were written, and that effect (the default after all of them).
+    pub fn write_run(&mut self, writes: &[(u32, u32)], now: Now) -> (usize, Effect) {
+        self.runs += 1;
+        for (n, &(offset, data)) in writes.iter().enumerate() {
+            let effect = self.write(offset, data, u32::MAX, now);
+            if effect != Effect::default() {
+                self.run_writes += n as u64 + 1;
+                return (n + 1, effect);
+            }
+        }
+        self.run_writes += writes.len() as u64;
+        (writes.len(), Effect::default())
     }
 
     /// A dword of the window written, or the half `mask` selects
@@ -2664,6 +2691,9 @@ impl Voodoo {
         v["held_copies"] = self.held_copies.into();
         v["held_keeps"] = self.held_keeps.into();
         v["held_conversions"] = self.held_conversions.get().into();
+        v["bus_writes"] = self.bus_writes.into();
+        v["write_runs"] = self.runs.into();
+        v["run_writes"] = self.run_writes.into();
         v
     }
 }
