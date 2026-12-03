@@ -5303,9 +5303,10 @@ fn machine_without_3d(test: &str, program: Vec<u8>) -> Box<Cpu> {
 }
 
 /// A program that lists IDirect3D2's devices, noting what each says
-/// (`SEEN`), then makes the Ramp device on a 64x64 target in video
-/// memory with a 16-bit depth buffer in system memory, as Warhammer:
-/// Dark Omen does: the machine after it, and its data.
+/// (`SEEN`), then makes the Ramp device, which isn't among them, on a
+/// 64x64 target in video memory with a 16-bit depth buffer in system
+/// memory, as Warhammer: Dark Omen does: the machine after it, and its
+/// data.
 fn ramp_device_program(test: &str, machine: fn(&str, Vec<u8>) -> Box<Cpu>) -> (Box<Cpu>, u32) {
     let mut d = data();
     target_desc(&mut d, DESC, 108, 64, 64);
@@ -5374,16 +5375,20 @@ fn seen_devices(cpu: &Cpu, data: u32) -> Vec<[u32; 3]> {
         .collect()
 }
 
-const RAMP: u32 = 0xF208_6B20;
 const RGB: u32 = 0xA466_5C60;
 const HAL: u32 = 0x84E6_3DE0;
 
+/// Direct3D 5 lists the RGB device before the HAL, and no Ramp device:
+/// the DirectX the built-in Windows reports (8.1) has had no Ramp
+/// rasterizer since DirectX 7. The Sims ends at start when the first
+/// device it is given is the Ramp one (#2862). The Ramp device is made
+/// all the same when a program names it, as Warhammer: Dark Omen does.
 #[test]
-fn direct3d_5_lists_the_ramp_and_rgb_devices_before_the_hal() {
-    // D3DCOLOR_MONO and D3DCOLOR_RGB: a software device's description
-    // is its HEL one, the HAL's its HAL one.
+fn direct3d_5_lists_the_rgb_device_before_the_hal_and_no_ramp_device() {
+    // D3DCOLOR_RGB: a software device's description is its HEL one, the
+    // HAL's its HAL one.
     let (cpu, data) = ramp_device_program("ramp_device_toadforce", machine_toadforce);
-    let want = [[RAMP, 0, 1], [RGB, 0, 2], [HAL, 2, 2]];
+    let want = [[RGB, 0, 2], [HAL, 2, 2]];
     assert_eq!(seen_devices(&cpu, data), want);
     // The Ramp device is made on a target in video memory with a depth
     // buffer in system memory.
@@ -5392,7 +5397,7 @@ fn direct3d_5_lists_the_ramp_and_rgb_devices_before_the_hal() {
 
     // Without a 3D card, the software devices alone.
     let (cpu, data) = ramp_device_program("ramp_device_svga", machine_without_3d);
-    assert_eq!(seen_devices(&cpu, data), [[RAMP, 0, 1], [RGB, 0, 2]]);
+    assert_eq!(seen_devices(&cpu, data), [[RGB, 0, 2]]);
     let r = results(&cpu, data, peek(&cpu, data + CALLS));
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
 }

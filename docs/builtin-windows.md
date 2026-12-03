@@ -325,14 +325,18 @@ see these differences:
 
 ### Direct3D's devices
 
-Direct3D lists the devices Windows 98 SE's DirectX 6.1 lists: the
-software devices first, Ramp (through IDirect3D and IDirect3D2) and RGB,
-then the HAL device where the card has one (a Banshee, a Voodoo3 or a
-ToadForce as the display adapter, or a Voodoo Graphics or Voodoo2
-add-on card in full screen), and Direct3D 7's T&L HAL device on a card
-that transforms and lights. The software devices draw on the processor
-into render targets and depth buffers in system or video memory, with
-any card. They differ from Windows 98's in a few ways:
+Direct3D lists the devices of the DirectX the built-in Windows
+reports, 8.1: the RGB software device first, then the HAL device where
+the card has one (a Banshee, a Voodoo3 or a ToadForce as the display
+adapter, or a Voodoo Graphics or Voodoo2 add-on card in full screen),
+and Direct3D 7's T&L HAL device on a card that transforms and lights.
+DirectX has had no Ramp rasterizer since 7, so the Ramp device isn't
+listed, but IDirect3D and IDirect3D2 still find and make it for a
+program that names its GUID, as Warhammer: Dark Omen does. Windows 98
+SE's own DirectX 6.1 listed it first, and The Sims, which needs
+DirectX 7, ends at start when given it. The software devices draw on
+the processor into render targets and depth buffers in system or video
+memory, with any card. They differ from Windows 98's in a few ways:
 
 - The Ramp device reports its mono color model but lights, shades,
   blends and takes textures as the RGB device does, and its description

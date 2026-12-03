@@ -120,12 +120,12 @@ impl Listed {
     }
 }
 
-/// The devices IDirect3D of `version` lists, in its order, with the
-/// card `card`, as Windows 98's DirectX 6.1 has them: the software
-/// devices first (the Ramp device up to Direct3D 5's IDirect3D2, then
-/// the RGB one) and the card's HAL device last, after which Direct3D 7
-/// lists the T&L HAL device on a card that transforms and lights.
-fn listed(card: Option<Kind>, version: u32) -> Vec<Listed> {
+/// The devices IDirect3D of `version` has with the card `card`, in the
+/// order it lists them: the software devices first (the Ramp device up
+/// to Direct3D 5's IDirect3D2, then the RGB one) and the card's HAL
+/// device last, after which Direct3D 7 has the T&L HAL device on a card
+/// that transforms and lights.
+fn devices(card: Option<Kind>, version: u32) -> Vec<Listed> {
     let mut list = Vec::new();
     if version <= 2 {
         list.push(Listed::Ramp);
@@ -140,10 +140,26 @@ fn listed(card: Option<Kind>, version: u32) -> Vec<Listed> {
     list
 }
 
+/// The devices EnumDevices lists, in its order: those IDirect3D of
+/// `version` has (`devices`) but the Ramp device. The DirectX the
+/// built-in Windows reports (8.1, `version::directx`) has no Ramp
+/// rasterizer since DirectX 7 and lists none, as Wine's EnumDevices
+/// doesn't, while a program that names the Ramp device's GUID still
+/// finds and makes it (Wine's d3d.c finds it on Windows, and Warhammer:
+/// Dark Omen makes it without looking for it). The Sims lists the
+/// devices through IDirect3D, asks IDirect3D3's EnumZBufferFormats for
+/// the first one's depth formats, and ends at start when that is the
+/// Ramp device, which IDirect3D3 hasn't got (#2862).
+fn listed(card: Option<Kind>, version: u32) -> Vec<Listed> {
+    let mut list = devices(card, version);
+    list.retain(|&l| l != Listed::Ramp);
+    list
+}
+
 /// The device of `guid` that IDirect3D of `version` has with the card
-/// `card`, if it lists one.
+/// `card` (`devices`), listed or not.
 fn device_of_guid(card: Option<Kind>, guid: &Guid, version: u32) -> Option<Listed> {
-    listed(card, version)
+    devices(card, version)
         .into_iter()
         .find(|l| l.guid() == *guid)
 }
@@ -474,7 +490,7 @@ pub fn find_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let model = cpu.bus.guest_read_32(search + 12);
     let guid = Guid::read(cpu, search + 16);
     let card = super::hal::card(cpu, dd);
-    let mut list = listed(card.map(|c| c.kind), d3d_version(vtable));
+    let mut list = devices(card.map(|c| c.kind), d3d_version(vtable));
     list.retain(|&l| l != Listed::TnlHal);
     list.sort_by_key(|l| l.model() != 0);
     let found = list.into_iter().find(|&l| {
@@ -500,8 +516,8 @@ pub fn find_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// CreateDevice(this, guid, surface, out[, outer]) of IDirect3D2, 3 and
-/// 7. A device GUID the interface doesn't list with this card
-/// (`listed`), the HAL's with no card among them, makes it fail as a
+/// 7. A device GUID the interface doesn't have with this card
+/// (`devices`), the HAL's with no card among them, makes it fail as a
 /// device that can't be made.
 pub fn create_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, guid, target, out) = (args[0], args[1], args[2], args[3]);
