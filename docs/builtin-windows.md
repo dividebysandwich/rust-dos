@@ -87,22 +87,19 @@ Windows lacks:
   6.1's DirectShow, and the registry gives that version at every start.
   The setup of an older DirectX that checks the version, as the DirectX
   6.1 on Prince of Persia 3D's CD does, ends at once and copies nothing.
-  DirectX Media's DirectAnimation isn't built in, and the package of
-  Media Player 6 that brings it doesn't install (below).
+  DirectX Media's DirectAnimation isn't built in, and Media Player
+  6.4's package (below) doesn't bring it.
 - **QuickTime:** install it when the game has QuickTime movies (`.mov`
   files). It isn't part of Windows, and Prince of Persia 3D, for one,
   skips its movies without it. QuickTime 4's and 5's installers run.
   QuickTime 5's shows its licence in Dutch at first (#1478): pick
   English in the language list at its bottom left.
-- **Windows Media Player 6 (`MPFULL.EXE`):** skip it. Its setup stops
-  at each of its parts with "Missing entry:LaunchINFSection", as the
-  built-in ADVPACK.DLL doesn't install INF sections yet (#2271), and
-  copies nothing into the system folder. Movies a game plays through
-  DirectShow or Video for Windows don't need it.
-- **Internet Explorer 4 or 5:** skip it. Its setup installs through the
-  same ADVPACK functions as Media Player's. A game that loads
-  `WININET.DLL` while it runs, as Myth III does, goes on without it
-  (#1491).
+- **Windows Media Player 6.4 (`MPFULL.EXE`):** it installs. Its setup
+  copies the player into `C:\Program Files\Windows Media Player` and
+  its codecs into the system folder, and registers them. Movies a game
+  plays through DirectShow or Video for Windows don't need it.
+- **Internet Explorer 4 or 5:** skip it. A game that loads `WININET.DLL`
+  while it runs, as Myth III does, goes on without it (#1491).
 - **Indeo codecs and Video for Windows 1.1e:** skip them for a 32-bit
   game. The built-in Video for Windows (MSVFW32 and AVIFIL32), which
   DirectShow plays through too, decodes Indeo 3, 4 and 5, Cinepak and
