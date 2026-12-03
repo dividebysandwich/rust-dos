@@ -59,9 +59,9 @@ pub mod shader;
 pub mod states;
 
 use super::com::{self, Guid};
-use crate::savestate::Since;
 use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 
 pub use device::Device;
 pub use resource::{Buffer, Private, Surface, SwapChain, Texture};
