@@ -19,8 +19,10 @@
 //! event queries, and vs_1_0 and vs_1_1 vertex shaders, which Direct3D
 //! 8's machine runs on the processor (`d3d8::shader`), their inputs
 //! taken from the declaration by the usages their DCL instructions give.
-//! Its caps say so. There are no pixel shaders, no multiple render
-//! targets and no instancing, which needs vs_3_0.
+//! The caps of a device that runs them there say so, as Direct3D 8's
+//! do: one with software or mixed vertex processing, or any of a card
+//! that doesn't transform. There are no pixel shaders, no multiple
+//! render targets and no instancing, which needs vs_3_0.
 //!
 //! Parts of this follow Wine 1.2.3's d3d9 (device.c, directx.c,
 //! vertexdeclaration.c and others), which is under the GNU Lesser

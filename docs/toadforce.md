@@ -450,7 +450,7 @@ OpenGL 1.3 with the extensions listed below.
 | Points | size to 64, point sprites, distance scaling |
 | Dithering | 4x4 ordered, on 16-bit targets when the state is on, applied before the blend |
 | Indices | 16-bit; 65535 primitives a draw |
-| Vertex and pixel shaders | none in the card (version 0.0); Direct3D 8 and 9 run vertex shaders 1.1 on the processor |
+| Vertex and pixel shaders | none in the card (version 0.0); Direct3D 8 and 9 run vertex shaders 1.0 and 1.1 on the processor, with software or mixed vertex processing |
 
 Reasons for the values a game can see:
 
