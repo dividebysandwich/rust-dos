@@ -38,7 +38,23 @@ two scripts, and the English and French text files the scene reads.
   change of the loading time moves them only if the title isn't whole
   by 5 s.
 
-## Results
+## Scene: quit
+
+    python fixtures/run.py fixtures/bilingual-adventure/quit.plan.json         --setup svga --exe RUST-DOS --work WORK --name NAME         --arg game=DIR
+
+- **What it runs:** the title scene's stops, and at `road` it types
+  `quit`. The game prints the score and ends, and `AD.BAT` ends after
+  it. The last stop (`prompt`) is 2 s after the game's goodbye ("That's
+  fair but you could do a lot better."), at the prompt.
+- **Setup:** as the title scene's.
+- **What it reaches:** the end of a batch file after a program that ran
+  COMMAND /C: the interpreter runs `COMMAND.COM /C C:` as it starts
+  (#2819). MS-DOS 6.22 shows an empty line between the empty prompt
+  that ends `AD.BAT` and the prompt after it.
+- **Limits:** as the title scene's. The `prompt` stop comes at a fixed
+  time after the goodbye.
+
+## Results: title
 
 The pictures' XXH3-128, by build. Both builds meet the waits at the same
 emulated times and instruction counts, and the answers are the same.
