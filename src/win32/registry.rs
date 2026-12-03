@@ -74,6 +74,15 @@ const SEED: &str = r#"REGEDIT4
 [HKEY_LOCAL_MACHINE\Software\Classes\txtfile\shell\open\command]
 @="C:\\WINDOWS\\NOTEPAD.EXE %1"
 
+[HKEY_LOCAL_MACHINE\Software\Classes\.hlp]
+@="hlpfile"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\hlpfile]
+@="Help File"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\hlpfile\shell\open\command]
+@="C:\\WINDOWS\\winhlp32.exe %1"
+
 [HKEY_LOCAL_MACHINE\Software\Microsoft\DirectX]
 "Version"="4.08.00.0400"
 "InstalledVersion"=hex:00,00,00,08,00,00,00,00

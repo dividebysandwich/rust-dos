@@ -801,12 +801,12 @@ fn findexecutable_follows_the_registry_association() {
     }
 }
 
-/// A text file opens in Notepad, as the registry of a fresh Windows 98
-/// has it, so a setup that ShellExecutes its readme starts Notepad.
-#[test]
-fn a_text_file_opens_in_notepad() {
+/// The program that FindExecutableA finds for `file`, a file of that name
+/// in C:, under each core: the core, what `T.EXE` prints, and its exit
+/// code, 1 when the call returned 33.
+fn found_program(test: &str, file: &str) -> Vec<(CoreMode, String, u8)> {
     let mut data = vec![0u8; 0x200];
-    put(&mut data, 0x00, b"C:\\README.TXT\0");
+    put(&mut data, 0x00, format!("C:\\{file}\0").as_bytes());
     // 0x100: the program FindExecutableA finds; 0x1F0: bytes written.
     let imports: &[(&str, &[&str])] = &[
         (
@@ -830,12 +830,36 @@ fn a_text_file_opens_in_notepad() {
         a.call(l.import(2))?;
         exit(a, l.import(0))
     });
-    for core in CORES {
-        let files = [("T.EXE", code.clone()), ("README.TXT", b"x".to_vec())];
-        let mut cpu = machine("txtfile", core, &files);
-        run_to_exit(&mut cpu);
-        assert_eq!(cpu.errorlevel, 1, "{core:?}: {}", printed(&cpu));
-        assert_eq!(printed(&cpu), "C:\\WINDOWS\\NOTEPAD.EXE", "{core:?}");
+    CORES
+        .into_iter()
+        .map(|core| {
+            let files = [("T.EXE", code.clone()), (file, b"x".to_vec())];
+            let mut cpu = machine(test, core, &files);
+            run_to_exit(&mut cpu);
+            (core, printed(&cpu), cpu.errorlevel)
+        })
+        .collect()
+}
+
+/// A text file opens in Notepad, as the registry of a fresh Windows 98
+/// has it, so a setup that ShellExecutes its readme starts Notepad.
+#[test]
+fn a_text_file_opens_in_notepad() {
+    for (core, shown, errorlevel) in found_program("txtfile", "README.TXT") {
+        assert_eq!(errorlevel, 1, "{core:?}: {shown}");
+        assert_eq!(shown, "C:\\WINDOWS\\NOTEPAD.EXE", "{core:?}");
+    }
+}
+
+/// A help file opens in WinHelp: a fresh Windows 98 SE's registry has
+/// `.hlp` as `hlpfile`, whose open command is
+/// `C:\WINDOWS\winhlp32.exe %1`. The Sims' CD launcher ShellExecutes its
+/// Technical Help, a `.hlp` file on the disc (#2822).
+#[test]
+fn a_help_file_opens_in_winhelp() {
+    for (core, shown, errorlevel) in found_program("hlpfile", "HELP.HLP") {
+        assert_eq!(errorlevel, 1, "{core:?}: {shown}");
+        assert_eq!(shown, "C:\\WINDOWS\\winhlp32.exe", "{core:?}");
     }
 }
 
