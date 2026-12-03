@@ -9,11 +9,17 @@
 //! didn't initialize COM may use it while another thread of its process
 //! is in the multithreaded apartment.
 //!
-//! Marshalling stays in the process: CoMarshalInterface writes the
-//! interface pointer itself to the stream, holding a reference, and
-//! CoUnmarshalInterface reads it back and queries it for the interface
-//! asked for. The threads share the object directly, with no proxy, so
-//! calls aren't moved to the object's apartment.
+//! CoMarshalInterface exports the interface (rpc.rs) and writes the
+//! export's id to the stream. CoUnmarshalInterface gives a thread of the
+//! object's apartment the object itself. Another thread gets a proxy
+//! when the object is of a single-threaded apartment, as InstallShield
+//! 6's engine has its user interface object made in a thread of its own
+//! and calls it from the thread that copies the files: the methods run
+//! in the object's thread when it next gets messages, as on Windows, so
+//! the windows they make are that thread's and are painted while the
+//! other works. An object of the multithreaded apartment, or of an
+//! interface with no type library or proxy/stub DLL to copy its calls,
+//! is called directly by any thread of its process.
 
 use super::{CLSCTX_INPROC, calls, state};
 use crate::cpu::Cpu;
@@ -124,6 +130,15 @@ pub fn initialized(cpu: &mut Cpu) -> bool {
     let apartments = &com_state(cpu).apartments;
     apartments.iter().any(|a| a.tid == tid)
         || apartments.iter().any(|a| a.pid == pid && a.multithreaded)
+}
+
+/// Whether the thread `tid` is in a single-threaded apartment, which
+/// the calls other threads make to its objects have to go to.
+pub fn single_threaded(cpu: &mut Cpu, tid: u32) -> bool {
+    com_state(cpu)
+        .apartments
+        .iter()
+        .any(|a| a.tid == tid && !a.multithreaded)
 }
 
 /// Whether the running thread is in its process's multithreaded
@@ -788,13 +803,20 @@ pub fn class_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 }
 
 // Marshalling. The data in the stream: "MEOW" (an OBJREF's signature),
-// 1, the IID, the interface pointer and the marshalling flags.
+// the record's version, the IID, the object and the marshalling flags.
+// The object is the id of its export (rpc.rs) in a record of version 2,
+// which CoMarshalInterface writes, and the interface pointer itself in
+// one of version 1, which a save state can hold.
 const RECORD: u32 = 32;
 const SIGNATURE: u32 = 0x574F_454D;
+const R_VERSION: u32 = 4;
 const R_IID: u32 = 8;
 const R_POINTER: u32 = 24;
 const R_FLAGS: u32 = 28;
+const VERSION_POINTER: u32 = 1;
+const VERSION_EXPORT: u32 = 2;
 const MSHLFLAGS_NORMAL: u32 = 0;
+const CO_E_OBJNOTCONNECTED: u32 = 0x8004_01FD;
 
 const M_STREAM: usize = 1;
 const M_IID: usize = 2;
@@ -804,6 +826,8 @@ const M_FLAGS: usize = 4;
 /// CoMarshalInterThreadInterfaceInStream).
 const M_REWIND: usize = 5;
 const M_RESULT: usize = 6;
+/// The export the record names.
+const M_EXPORT: usize = 7;
 /// The scratch space: the record, the pointer QueryInterface gives, the
 /// proxy/stub factory, the stub it makes and IID_IPSFactoryBuffer.
 const S_POINTER: u32 = RECORD;
@@ -930,8 +954,12 @@ pub fn marshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             result if result & 0x8000_0000 != 0 => Next::Done(result),
             _ => write_record(cpu, t),
         },
+        8 => write_stream(cpu, t),
         2 => {
-            if value & 0x8000_0000 != 0 || t.var(M_REWIND) == 0 {
+            if value & 0x8000_0000 != 0 {
+                return unexport(cpu, t, value);
+            }
+            if t.var(M_REWIND) == 0 {
                 return Next::Done(value);
             }
             let Some(seek) = super::method(cpu, stream, STREAM_SEEK) else {
@@ -940,25 +968,50 @@ pub fn marshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             // Seek(this, 0 as a LARGE_INTEGER, STREAM_SEEK_SET, NULL).
             Next::call(seek, &[stream, 0, 0, 0, 0], 3)
         }
+        9 => Next::Done(t.var(M_RESULT)),
         _ => Next::Done(S_OK),
     }
 }
 
-/// Write the marshalling record to the stream, the task's step 2 next.
+/// Make the marshalling record, which names the export of the pointer
+/// QueryInterface gave, then write it to the stream (step 2 next).
 fn write_record(cpu: &mut Cpu, t: &mut Task) -> Next {
     let s = t.scratch;
-    let stream = t.var(M_STREAM);
     let iid = Guid::read(cpu, t.var(M_IID)).unwrap_or_default();
     let pointer = cpu.bus.guest_read_32(s + S_POINTER);
+    let (id, release) = super::rpc::marshal(cpu, pointer, &iid);
+    t.set(M_EXPORT, id);
     cpu.bus.guest_write_32(s, SIGNATURE);
-    cpu.bus.guest_write_32(s + 4, 1);
+    cpu.bus.guest_write_32(s + R_VERSION, VERSION_EXPORT);
     cpu.bus.guest_write_bytes(s + R_IID, &iid.0);
-    cpu.bus.guest_write_32(s + R_POINTER, pointer);
+    cpu.bus.guest_write_32(s + R_POINTER, id);
     cpu.bus.guest_write_32(s + R_FLAGS, t.var(M_FLAGS));
+    if release {
+        if let Some(method) = super::method(cpu, pointer, RELEASE) {
+            return Next::call(method, &[pointer], 8);
+        }
+    }
+    write_stream(cpu, t)
+}
+
+/// Write the record made in the scratch space to the stream.
+fn write_stream(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let stream = t.var(M_STREAM);
     let Some(write) = super::method(cpu, stream, STREAM_WRITE) else {
-        return Next::Done(E_INVALIDARG);
+        return unexport(cpu, t, E_INVALIDARG);
     };
-    Next::call(write, &[stream, s, RECORD, 0], 2)
+    Next::call(write, &[stream, t.scratch, RECORD, 0], 2)
+}
+
+/// The record couldn't be written: the export it names lets go of its
+/// reference, and the marshalling fails with `result`.
+fn unexport(cpu: &mut Cpu, t: &mut Task, result: u32) -> Next {
+    t.set(M_RESULT, result);
+    let object = super::rpc::release_marshal(cpu, t.var(M_EXPORT));
+    match object.and_then(|o| super::method(cpu, o, RELEASE).map(|m| (m, o))) {
+        Some((method, object)) => Next::call(method, &[object], 9),
+        None => Next::Done(result),
+    }
 }
 
 const U_STREAM: usize = 1;
@@ -970,6 +1023,9 @@ const U_MODE: usize = 4;
 const U_RELEASE_STREAM: usize = 5;
 const U_POINTER: usize = 6;
 const U_RESULT: usize = 7;
+/// Whether the caller's reference to the pointer goes once it has been
+/// queried.
+const U_DROP: usize = 8;
 const MODE_UNMARSHAL: u32 = 0;
 const MODE_RELEASE: u32 = 1;
 const S_READ: u32 = RECORD;
@@ -1039,8 +1095,32 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if cpu.bus.guest_read_32(s) != SIGNATURE {
                 return Next::Done(E_INVALIDARG);
             }
-            let pointer = cpu.bus.guest_read_32(s + R_POINTER);
+            let version = cpu.bus.guest_read_32(s + R_VERSION);
+            let normal = cpu.bus.guest_read_32(s + R_FLAGS) == MSHLFLAGS_NORMAL;
+            let mut pointer = cpu.bus.guest_read_32(s + R_POINTER);
+            // Normal marshalling is for one unmarshal, which takes the
+            // data's reference.
+            let mut drop = normal;
+            if version == VERSION_EXPORT {
+                if t.var(U_MODE) == MODE_RELEASE {
+                    t.set(U_RESULT, S_OK);
+                    return match super::rpc::release_marshal(cpu, pointer) {
+                        Some(object) => release(cpu, object, 4),
+                        None => Next::Done(S_OK),
+                    };
+                }
+                // The object itself in its own apartment, else a proxy
+                // whose calls go to its thread.
+                (pointer, drop) = match super::rpc::unmarshal(cpu, pointer, !normal) {
+                    super::rpc::Unmarshalled::Gone => return Next::Done(CO_E_OBJNOTCONNECTED),
+                    super::rpc::Unmarshalled::Object(object, drop) => (object, drop),
+                    super::rpc::Unmarshalled::Proxy(proxy) => (proxy, true),
+                };
+            } else if version != VERSION_POINTER {
+                return Next::Done(E_INVALIDARG);
+            }
             t.set(U_POINTER, pointer);
+            t.set(U_DROP, drop as u32);
             if t.var(U_MODE) == MODE_RELEASE {
                 t.set(U_RESULT, S_OK);
                 return release(cpu, pointer, 4);
@@ -1052,9 +1132,7 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         2 => {
             t.set(U_RESULT, value);
-            // Normal marshalling is for one unmarshal, which takes the
-            // data's reference.
-            if cpu.bus.guest_read_32(s + R_FLAGS) == MSHLFLAGS_NORMAL {
+            if t.var(U_DROP) != 0 {
                 return release(cpu, t.var(U_POINTER), 3);
             }
             Next::call(0, &[], 3)

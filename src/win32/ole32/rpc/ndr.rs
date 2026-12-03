@@ -774,7 +774,7 @@ pub fn proxy_step(cpu: &mut Cpu, t: &mut Task, _: u32) -> Next {
             let method = r.u32() & !NDR_CALL;
             let result = Reader::new(&call.reply).u32();
             cpu.bus.log_string(&format!(
-                "[W32] OLE32: method {} of {} in another process = {:08X}, {} bytes back",
+                "[W32] OLE32: method {} of {} in another apartment = {:08X}, {} bytes back",
                 method,
                 guid_of(&call.iid),
                 result,
