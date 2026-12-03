@@ -331,9 +331,11 @@ software devices first, Ramp (through IDirect3D and IDirect3D2) and RGB,
 then the HAL device where the card has one (a Banshee, a Voodoo3 or a
 ToadForce as the display adapter, or a Voodoo Graphics or Voodoo2
 add-on card in full screen), and Direct3D 7's T&L HAL device on a card
-that transforms and lights. The software devices draw on the processor
-into render targets and depth buffers in system or video memory, with
-any card. They differ from Windows 98's in a few ways:
+that transforms and lights. IDirect3D3 doesn't list or make the Ramp
+device, but lists its depth formats (the 16-bit one), as DirectX 7
+does: The Sims asks it for them. The software devices draw on the
+processor into render targets and depth buffers in system or video
+memory, with any card. They differ from Windows 98's in a few ways:
 
 - The Ramp device reports its mono color model but lights, shades,
   blends and takes textures as the RGB device does, and its description
