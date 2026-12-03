@@ -111,9 +111,7 @@ mod counted {
     #[library_benchmark]
     #[bench::bits_8(banshee::desktop(1))]
     #[bench::bits_16(banshee::desktop(2))]
-    fn banshee_desktop(
-        mut card: (Banshee, Vram, Vec<u8>),
-    ) -> (Banshee, Vram, Vec<u8>) {
+    fn banshee_desktop(mut card: (Banshee, Vram, Vec<u8>)) -> (Banshee, Vram, Vec<u8>) {
         banshee::render(&mut card);
         card
     }

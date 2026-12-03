@@ -120,7 +120,11 @@ fn surface_bytes(ram: &Vram, start: u32, stride: u32, tiled: bool, line: u32, ou
     let mask = (ram.bytes() - 1) as u32;
     let mut x = 0;
     while x < out.len() {
-        let run = if tiled { 128 - (x & 127) } else { out.len() - x };
+        let run = if tiled {
+            128 - (x & 127)
+        } else {
+            out.len() - x
+        };
         let end = (x + run).min(out.len());
         let a = (surface_addr(start, x as u32, line, stride, tiled) & mask) as usize;
         let run = &mut out[x..end];
@@ -941,7 +945,10 @@ mod tests {
         let clut: Vec<u32> = (0..512u32).map(|i| i.wrapping_mul(0x9E37_79B9)).collect();
         let ram = Vram::new(MEMORY);
         for i in 0..MEMORY {
-            ram.set_byte(i, (i as u32).wrapping_mul(2_654_435_761).rotate_right(13) as u8);
+            ram.set_byte(
+                i,
+                (i as u32).wrapping_mul(2_654_435_761).rotate_right(13) as u8,
+            );
         }
         let mask = MEMORY as u32 - 1;
         // Linear at an odd address and with an odd stride; tiled; and both
@@ -963,7 +970,11 @@ mod tests {
                 let f = b.frame();
                 let mut out = vec![0; 1024 * 768 * 4];
                 b.render(&ram, &mut out, 1024);
-                let half = if table == VIDPROC_DESKTOP_CLUT_SEL { 256 } else { 0 };
+                let half = if table == VIDPROC_DESKTOP_CLUT_SEL {
+                    256
+                } else {
+                    0
+                };
                 for y in 0..768u32 {
                     for x in 0..1024u32 {
                         let a = surface_addr(f.start, x, y, f.stride, f.tiled);
