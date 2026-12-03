@@ -229,6 +229,40 @@ pub(crate) struct DriveC {
     warnings: Vec<String>,
 }
 
+/// The paths given on the command line, as dropping files or folders onto
+/// the program's icon gives them. The first plain folder is drive C:, as
+/// DOSBox makes it, unless -d gives C:; like -d, it takes the place of the
+/// configuration's `[drives] C=`, and the messages about C: name it. The
+/// others are returned to be dropped onto the window once DOS is up
+/// (`Host::dropped`), one at a time: the disc, floppy and disk images and
+/// the other folders first, then what starts a program or a game, each
+/// in the order given. Explorer orders several dropped files by its own
+/// rules, and a program that starts first would look for its CD before
+/// the CD is in, and keep the drive busy until it ends.
+pub(crate) fn take_dropped(args: &mut Args) -> Vec<PathBuf> {
+    use rust_dos::import::drop::{DropAction, drop_action};
+    let mut c_given = args.dir.is_some();
+    let (mut media, mut starters) = (Vec::new(), Vec::new());
+    for path in std::mem::take(&mut args.paths) {
+        match drop_action(&path) {
+            // -d's value is text: a folder whose name isn't Unicode is
+            // mounted as a drop onto the window mounts it, which keeps
+            // the host's name.
+            DropAction::MountFolder(_) if !c_given && path.to_str().is_some() => {
+                args.dir = path.to_str().map(str::to_owned);
+                args.dir_dropped = true;
+                c_given = true;
+            }
+            DropAction::ImportGame(_) | DropAction::Run(_) | DropAction::Package(_) => {
+                starters.push(path)
+            }
+            _ => media.push(path),
+        }
+    }
+    media.extend(starters);
+    media
+}
+
 /// Drive C:: `-d/--dir`'s folder or disk image, else `[drives] C=`'s, else
 /// the current folder. A path that is neither a folder nor a file stops
 /// the start, as a missing `--config` file does, naming the path: a
@@ -242,13 +276,21 @@ pub(crate) fn drive_c(args: &Args, config: &config::Config) -> Result<DriveC, St
     let mut warnings = Vec::new();
     let (path, from, spec) = match (&args.dir, config.drive(DRIVE_C)) {
         (Some(dir), config_c) => {
+            let from = match args.dir_dropped {
+                true => "the folder dropped onto the program",
+                false => "-d on the command line",
+            };
             if config_c.is_some() {
-                warnings.push("-d/--dir overrides drive C: from the config file".to_string());
+                let what = match args.dir_dropped {
+                    true => "The folder dropped onto the program",
+                    false => "-d/--dir",
+                };
+                warnings.push(format!("{what} overrides drive C: from the config file"));
             }
             let path = PathBuf::from(dir);
             let spec =
                 MountSpec { drive: DRIVE_C, path: path.clone(), opts: MountOptions::default() };
-            (path, "-d on the command line".to_string(), spec)
+            (path, from.to_string(), spec)
         }
         (None, Some(spec)) => {
             let from = match &config.source {
@@ -534,7 +576,7 @@ pub(crate) fn start_debug_hub(
 
 #[cfg(test)]
 mod tests {
-    use super::{Args, drive_c};
+    use super::{Args, drive_c, take_dropped};
     use clap::Parser;
     use std::path::{Path, PathBuf};
 
@@ -553,6 +595,114 @@ mod tests {
 
     fn config_with_c(base: &Path, c: &Path) -> crate::config::Config {
         crate::config::parse(&format!("[drives]\nC=\"{}\"\n", c.display()), base, None)
+    }
+
+    #[test]
+    fn a_folder_dropped_onto_the_program_is_drive_c() {
+        let base = scratch("dropped-folder");
+        let game = base.join("GAME");
+        std::fs::create_dir_all(&game).unwrap();
+        let mut args = args(&[game.to_str().unwrap()]);
+        assert_eq!(take_dropped(&mut args), Vec::<PathBuf>::new());
+        assert_eq!(args.dir.as_deref(), game.to_str());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn with_dir_given_a_dropped_folder_is_dropped_as_onto_the_window() {
+        let base = scratch("dropped-folder-dir");
+        let (c, game) = (base.join("C"), base.join("GAME"));
+        std::fs::create_dir_all(&c).unwrap();
+        std::fs::create_dir_all(&game).unwrap();
+        let mut args = args(&["-d", c.to_str().unwrap(), game.to_str().unwrap()]);
+        assert_eq!(take_dropped(&mut args), [game]);
+        assert_eq!(args.dir.as_deref(), c.to_str());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_dropped_folder_is_c_over_the_config_and_the_warning_names_it() {
+        // As -d does, the folder takes the place of the configuration's
+        // C:, and the warning names the drop, not a -d that wasn't given.
+        let base = scratch("dropped-folder-config-c");
+        let (c, game) = (base.join("C"), base.join("GAME"));
+        std::fs::create_dir_all(&c).unwrap();
+        std::fs::create_dir_all(&game).unwrap();
+        let config = config_with_c(&base, &c);
+        let mut args = args(&[game.to_str().unwrap()]);
+        assert_eq!(take_dropped(&mut args), Vec::<PathBuf>::new());
+        let drive_c = drive_c(&args, &config).unwrap();
+        assert_eq!(drive_c.root, game);
+        assert_eq!(
+            drive_c.warnings,
+            ["The folder dropped onto the program overrides drive C: from the config file"]
+        );
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn other_dropped_things_wait_images_and_folders_first() {
+        let base = scratch("dropped-others");
+        let (game, more) = (base.join("GAME"), base.join("MORE"));
+        let (zip, bat) = (base.join("PACK.ZIP"), base.join("GO.BAT"));
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::create_dir_all(&more).unwrap();
+        std::fs::write(&zip, b"").unwrap();
+        std::fs::write(&bat, b"").unwrap();
+        // The first folder is C:. The second is mounted before the package
+        // and the program start, which keep their order.
+        let paths = [&zip, &game, &bat, &more].map(|p| p.to_str().unwrap());
+        let mut args = args(&paths);
+        assert_eq!(take_dropped(&mut args), [more, zip, bat]);
+        assert_eq!(args.dir.as_deref(), game.to_str());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_folder_set_up_for_dosbox_is_imported_not_drive_c() {
+        let base = scratch("dropped-dosbox");
+        let game = base.join("GAME");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("dosbox.conf"), b"[autoexec]\n").unwrap();
+        let mut args = args(&[game.to_str().unwrap()]);
+        assert_eq!(take_dropped(&mut args), [game]);
+        assert_eq!(args.dir, None);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn subcommands_still_come_before_dropped_paths() {
+        let args = Args::try_parse_from(["rust-dos", "run", "DIR"]).unwrap();
+        assert!(matches!(args.command, Some(crate::args::Command::Run(_))));
+        assert!(args.paths.is_empty());
+        // A path that is there, with --game, --import or --relay, is
+        // refused for the conflict, not as a missing path: one game at a
+        // time, and the relay starts no emulator.
+        let base = scratch("dropped-conflicts");
+        let game = base.join("GAME");
+        std::fs::create_dir_all(&game).unwrap();
+        let game = game.to_str().unwrap();
+        for options in [&["--game", "doom"][..], &["--import", game], &["--relay", "21213"]] {
+            let mut argv = vec!["rust-dos"];
+            argv.extend_from_slice(options);
+            argv.push(game);
+            let error = Args::try_parse_from(&argv).expect_err("an error");
+            assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict, "{argv:?}");
+        }
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_mistyped_subcommand_or_missing_path_stops_the_start() {
+        // As on main: a word that is neither a subcommand nor there is an
+        // error, not an emulator started with a message.
+        let error = Args::try_parse_from(["rust-dos", "rnu", "game"]).expect_err("an error");
+        assert_eq!(error.kind(), clap::error::ErrorKind::ValueValidation);
+        assert!(error.to_string().contains("rnu"), "{error}");
+        let base = scratch("missing-path");
+        let missing = base.join("nope.zip");
+        assert!(Args::try_parse_from(["rust-dos".as_ref(), missing.as_os_str()]).is_err());
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

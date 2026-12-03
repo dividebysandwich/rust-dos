@@ -138,7 +138,8 @@ drive C:
 rust-dos -d ~/game-files/doom/installed
 ```
 
-and type the game's program at the prompt (`DOOM`). Or start Rust-DOS
+and type the game's program at the prompt (`DOOM`). Dropping the folder
+onto the program's icon does the same: it becomes C:. Or start Rust-DOS
 with no options and drop the folder onto its window: it is mounted on
 the first free drive from D:, which the message names, so type `D:`
 first. `DIR` lists the files, and the program to start is usually the

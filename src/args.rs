@@ -85,6 +85,12 @@ pub(crate) struct Args {
     #[arg(short, long, value_hint = clap::ValueHint::AnyPath)]
     pub(crate) dir: Option<String>,
 
+    /// Whether `dir` is a folder dropped onto the program's icon
+    /// (`startup::take_dropped`), which the messages about drive C: name
+    /// in place of -d.
+    #[arg(skip)]
+    pub(crate) dir_dropped: bool,
+
     /// Configuration file to use instead of ./rust-dos.conf, the one next
     /// to the executable or the per-user default
     #[arg(short, long, value_name = "FILE", conflicts_with = "no_config")]
@@ -224,6 +230,22 @@ pub(crate) struct Args {
     /// before opening a window [default: 0, no limit]
     #[arg(long, value_name = "SECONDS")]
     pub(crate) run_lock_wait: Option<u64>,
+
+    /// Files or folders to open as if dropped onto the window, as dropping
+    /// them onto the program's icon gives: a folder is drive C: (unless -d
+    /// gives one), and a game set up for DOSBox, a package, a CD, floppy
+    /// or hard disk image or a program does what a drop onto the window
+    /// does (images and folders first)
+    #[arg(
+        value_name = "PATH",
+        value_hint = clap::ValueHint::AnyPath,
+        value_parser = clap::builder::TypedValueParser::try_map(
+            clap::builder::PathBufValueParser::new(),
+            existing_path
+        ),
+        conflicts_with_all = ["game", "import", "relay", "vr_probe"]
+    )]
+    pub(crate) paths: Vec<std::path::PathBuf>,
 
     #[command(subcommand)]
     pub(crate) command: Option<Command>,
@@ -406,4 +428,17 @@ fn parse_toadforce_identity(
 /// `--vr-graphics`'s value.
 fn parse_vr_graphics(value: &str) -> Result<rust_dos::vr::VrGraphics, String> {
     rust_dos::vr::VrGraphics::parse(value).ok_or_else(|| "auto, gl, egl or vulkan".to_string())
+}
+
+/// A path given without an option: refused unless it is there, so a
+/// mistyped subcommand stops the start with an error, as it did before
+/// paths could be given, rather than being opened as a missing file. The
+/// path is taken as the host gives it, so a name that isn't Unicode is
+/// accepted as the window's drop accepts it.
+fn existing_path(path: std::path::PathBuf) -> Result<std::path::PathBuf, String> {
+    if path.exists() {
+        Ok(path)
+    } else {
+        Err("no such file or folder, and no subcommand of that name (see --help)".into())
+    }
 }

@@ -194,6 +194,9 @@ fn main() -> Result<ExitCode, String> {
     #[cfg(windows)]
     leave_explorer_console();
     let config = load_config(&args)?;
+    // Files or folders dropped onto the program's icon: a folder is C:,
+    // the rest are dropped onto the window once DOS is up.
+    let mut dropped_at_start = startup::take_dropped(&mut args);
     let mut settings = Settings::from_config(&config);
     apply_args(&mut settings, &args)?;
     // Drive C: is checked before the window opens: one that isn't there
@@ -556,6 +559,22 @@ fn main() -> Result<ExitCode, String> {
                 let current = settings.clone();
                 ui.open(&current, file, &host!());
             }
+        };
+    }
+    // A file or folder dropped onto the window, or onto the program's icon.
+    macro_rules! drop_path {
+        ($path:expr) => {
+            let message = host!().dropped($path);
+            if let Some(id) = confirm_launch.take() {
+                if !ui.is_open() {
+                    toggle_ui!();
+                }
+                ui.confirm_game_launch(&id);
+            }
+            if ui.is_open() {
+                ui.drives_changed(&host!(), &message);
+            }
+            osd.show(message);
         };
     }
     if let Some((entry, text, dir)) = &startup_game {
@@ -1217,17 +1236,7 @@ fn main() -> Result<ExitCode, String> {
 
                 // A file or folder dropped onto the window.
                 Event::DropFile { filename, .. } => {
-                    let message = host!().dropped(std::path::Path::new(&filename));
-                    if let Some(id) = confirm_launch.take() {
-                        if !ui.is_open() {
-                            toggle_ui!();
-                        }
-                        ui.confirm_game_launch(&id);
-                    }
-                    if ui.is_open() {
-                        ui.drives_changed(&host!(), &message);
-                    }
-                    osd.show(message);
+                    drop_path!(std::path::Path::new(&filename));
                 }
 
                 // Game controllers come and go; the first two are the
@@ -2115,6 +2124,21 @@ fn main() -> Result<ExitCode, String> {
                     osd.show(format!("The state can't be saved: {}", e));
                 }
             }
+        }
+        // What was dropped onto the program's icon, one at a time while
+        // the DOS prompt waits with no batch file running, as a program
+        // dropped onto the window needs, and the window is closed: the
+        // program, game or launch choice one starts is waited for before
+        // the next. A system booted from a disk has no such prompt until
+        // the machine restarts: there each goes as a drop onto the window
+        // goes then, a disk image into its drive.
+        if !dropped_at_start.is_empty()
+            && !ui.is_open()
+            && (cpu.bus.boot.is_some()
+                || (cpu.shell_idle() && !cpu.batch.is_active() && cpu.shell_wait.is_none()))
+        {
+            let path = dropped_at_start.remove(0);
+            drop_path!(&path);
         }
         // Processor and sound changes wait for the running program to end.
         if !ui.is_open() && cpu.shell_idle() && machine.differs(&settings) {

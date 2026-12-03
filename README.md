@@ -96,12 +96,15 @@ rust-dos -d ~/game-files/doom/installed
 and type the game's program at the prompt, `DOOM` here. The box above
 the prompt names the folder that is C:, and a folder that isn't there
 stops Rust-DOS with an error. `DIR` lists the files, and the program to
-start is usually the `.EXE` or `.BAT` named after the game. Or start
-Rust-DOS on its own and drop the folder onto its window: it becomes the
-first free drive from D:, which the message names, so type `D:` before
-the program. A zip of the game or a GOG install dropped there becomes a
-game and starts. Leave the speed at its default, `auto`: it finds the
-speed the game needs.
+start is usually the `.EXE` or `.BAT` named after the game. Dropping the
+folder onto the program's icon (`rust-dos ~/game-files/doom/installed`)
+makes it C: the same way. Or start Rust-DOS on its own and drop the
+folder onto its window: it becomes the first free drive from D:, which
+the message names, so type `D:` before the program. A zip of the game or
+a GOG install dropped there becomes a game and starts. Anything else
+dropped onto the icon (a zip, a GOG install, a disc image, a program)
+does what it does dropped onto the window. Leave the speed at its
+default, `auto`: it finds the speed the game needs.
 
 `-d` only sets drive C:. Drop a game's CD image onto the window to put
 it in the CD-ROM drive, or give the game a profile (below) that mounts
