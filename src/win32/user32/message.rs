@@ -377,8 +377,17 @@ pub fn now_ms(cpu: &Cpu) -> u32 {
 /// `now`.
 pub fn wait_ready(win32: &crate::win32::Win32, tid: u32, wait: &QueueWait, now: u64) -> bool {
     let state = &win32.user;
-    let Some(q) = state.queue(tid) else {
-        return false;
+    // A thread whose queue hasn't been made yet, because nothing was
+    // posted or sent to it and it hasn't looked for messages, still has
+    // its windows to paint and its timers, which another thread may have
+    // set on its window.
+    let empty;
+    let q = match state.queue(tid) {
+        Some(q) => q,
+        None => {
+            empty = Queue::default();
+            &empty
+        }
     };
     if wait.reply != 0 && q.replies.iter().any(|&(id, _)| id == wait.reply) {
         return true;
@@ -2270,9 +2279,17 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
 }
 
 /// A timer that another thread set for a window of `owner` is due at
-/// `due`. `owner` blocked in a wait for messages took its deadline from
-/// its own timers then (`next_timer`), so a wait that takes this timer's
-/// message gets the earlier deadline, and the system wakes it then.
+/// `due`. `owner` blocked in GetMessageA, a waiting PeekMessageA or
+/// WaitMessage took its deadline from its own timers then
+/// (`next_timer`), so such a wait that takes this timer's message gets
+/// the earlier deadline, and the system wakes it then. Those waits look
+/// at the queue again when their deadline passes, so one whose timer was
+/// set again or killed meanwhile only looks early. A wait of
+/// MsgWaitForMultipleObjects keeps its deadline: that is its time-out,
+/// which returns WAIT_TIMEOUT when the queue has nothing, so an earlier
+/// one would end even an INFINITE wait if the timer went or moved. As
+/// with the thread's own timers, it sees this one at the next interrupt
+/// after the timer is due.
 fn wake_for_timer(cpu: &mut Cpu, owner: u32, hwnd: u32, system: bool, due: u64) {
     let probe = Timer {
         hwnd,
@@ -2289,7 +2306,9 @@ fn wake_for_timer(cpu: &mut Cpu, owner: u32, hwnd: u32, system: bool, due: u64) 
         .iter()
         .flat_map(|p| &p.threads)
         .find(|t| t.id == owner)
-        .and_then(|t| t.wait.as_ref()?.queue.clone())
+        .and_then(|t| t.wait.as_ref())
+        .filter(|w| w.timeout_result != thread::WAIT_TIMEOUT)
+        .and_then(|w| w.queue.clone())
     else {
         return;
     };
