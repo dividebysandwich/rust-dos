@@ -70,11 +70,11 @@
 //! idle skip skips), and the menu it spins in after that is still a menu.
 //! A real-mode program that runs much 32-bit code (`CODE386`
 //! instructions) was written for a 386 too, and is none of the 1980s
-//! games: without frames it keeps the speed it had, and goes no slower
-//! than a protected-mode program, within what its CPU model ran (Bugfixed
-//! computes its next part for seconds without drawing, #2836). The CPU
-//! counts such code where it decodes it (`Cpu::code386`), and the
-//! instructions it runs from its caches pay nothing for that.
+//! games: it goes down to a protected-mode program's least speed instead
+//! of the real-mode one, within what its CPU model ran (a fade in
+//! Bugfixed runs for seconds without drawing, #2836). The CPU counts such
+//! code where it decodes it (`Cpu::code386`), and the instructions it
+//! runs from its caches pay nothing for that.
 //! Once a program stops reading and writing (a real-mode one, its drives),
 //! it goes back to the speed it had at once, not a measurement later:
 //! programs time their delay loops right after loading, and a loop timed at
@@ -1973,14 +1973,19 @@ pub struct AutoSpeed {
     /// none of the speed-sensitive games of the 1980s that the real-mode
     /// speed is for. It goes no slower than a protected-mode program
     /// (`least`), within its CPU model's most (`real_most`), and without
-    /// frames it keeps the speed it had, as the CPU its frames were
-    /// measured on would run its work between them. Bugfixed (ACME, 1994)
-    /// runs in real mode with 32-bit operands throughout, and computes its
-    /// next parts for seconds without drawing: at the real-mode speed of
-    /// 3000 that took 30 to 60 s, and the parts after it were cut short to
-    /// keep up with the music; stepping down to the least speed, as a
-    /// protected-mode program that spins in a menu does, still took 14 s
-    /// and cut the next two parts by a few seconds each (#2836).
+    /// frames it is treated as a protected-mode program that neither
+    /// loads nor idles: it steps down to that least speed, by
+    /// `WAITING_STEP` a measurement, instead of going to the real-mode
+    /// speed at once. Bugfixed (ACME, 1994) runs in real mode with 32-bit
+    /// operands throughout. Its morph part's fade steps by the timer ticks
+    /// a frame took, and at the 486's 52,800 one frame in three takes
+    /// none: the fade then runs 65,536 empty passes, 185 million
+    /// instructions without a frame. At the real-mode speed of 3000 that
+    /// took a minute, and the parts after it were cut short to keep up
+    /// with the music (#2836). Stepping down, it ends in about 8 s, and
+    /// at the lower speed each frame after it takes a tick. Keeping
+    /// 52,800 ends each stall in 4 s, but the next one comes a few frames
+    /// later.
     code386: u32,
     /// The protected-mode system halted at least `IDLES` of a measurement
     /// since it started: it has an idle loop. Kept until the machine goes
@@ -3085,10 +3090,9 @@ impl AutoSpeed {
             // `LOADING_HALTED` of it at the real-mode speed; its writes to
             // video memory are the 1980s games' piecemeal drawing, which
             // keeps the real-mode speed. One written for a 386
-            // (`runs_386`) is none of those: it keeps its speed, as it
-            // would on the CPU its frames ran on. A real-mode program has
-            // no system's idle loop, and its menus poll for keys, which
-            // `WAITING` takes down.
+            // (`runs_386`) is none of those, and goes on as a protected-mode
+            // program that neither loads nor idles: in a demo's loop
+            // without frames, it steps down to its least speed.
             let works = if protected {
                 m.halted < IDLES && m.output >= WORKING
             } else {
@@ -3102,7 +3106,7 @@ impl AutoSpeed {
                 top
             } else if !protected && !self.runs_386() {
                 base
-            } else if !protected || m.halted >= IDLES {
+            } else if m.halted >= IDLES {
                 clamp(judged)
             } else if self.busy_os && self.idles && !self.dpmi_client && m.halted < BUSY {
                 self.flat_out = true;
@@ -5071,11 +5075,10 @@ mod tests {
     }
 
     #[test]
-    fn a_real_mode_program_with_32_bit_code_keeps_its_speed_to_compute() {
-        // Bugfixed computes its next part without frames after drawing
-        // at 43,000 (#2836): it keeps that speed, where 16-bit code goes
-        // to 3000 at once, and goes no slower than the protected-mode
-        // least speed.
+    fn a_real_mode_program_with_32_bit_code_steps_down_to_a_386s_least() {
+        // A fade in Bugfixed runs without frames after drawing at 43,000
+        // (#2836): it steps down to the protected-mode least speed, and
+        // stays there, where 16-bit code goes to 3000 at once.
         let mut auto = AutoSpeed::new(3000, None);
         auto.set_real_most(crate::cpu::CpuModel::I486.auto_real_most());
         assert_eq!(auto.decide(43_000, &STILL, false, HOST), 3000);
@@ -5085,12 +5088,11 @@ mod tests {
         auto.set_code386(CODE386);
         let mut speed = 43_000;
         let mut speeds = Vec::new();
-        for _ in 0..3 {
+        for _ in 0..6 {
             speed = auto.decide(speed, &STILL, false, HOST);
             speeds.push(speed);
         }
-        assert_eq!(speeds, [43_000, 43_000, 43_000]);
-        assert_eq!(auto.decide(10_000, &STILL, false, HOST), 20_000);
+        assert_eq!(speeds, [34_400, 27_520, 22_016, 20_000, 20_000, 20_000]);
         // Its frames still go no faster than its CPU ran, and no slower
         // than that least.
         let speeds = (0..20).fold(vec![3000], |mut speeds, _| {
@@ -5101,7 +5103,8 @@ mod tests {
         assert!(speeds[1..].iter().all(|&s| (20_000..=52_800).contains(&s)), "{:?}", speeds);
         // On a 386, its least is what the 386 ran.
         auto.set_real_most(crate::cpu::CpuModel::I386.auto_real_most());
-        assert_eq!(auto.decide(15_000, &STILL, false, HOST), 16_000);
+        assert_eq!(auto.decide(43_000, &STILL, false, HOST), 34_400);
+        assert_eq!(auto.decide(17_000, &STILL, false, HOST), 16_000);
     }
 
     #[test]
