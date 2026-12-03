@@ -84,6 +84,10 @@ takes. It covers:
 - `voodoo/glide_triangles`: a slice of a Win32 program drawing small
   Gouraud-shaded, depth-tested triangles through the built-in Glide on
   a Voodoo3, without the card's worker threads.
+- `render`: a 640x480 frame's rows handed out to three raster threads
+  and waited for, whole and in 64 bands, on the 3dfx cards' pool and on
+  the ToadForce's. Only the calling thread counts: the dispatch, the
+  wait and, on the ToadForce, the caller's own share of the rows.
 
 Valgrind runs on Linux only. On Windows, `tools/icount.py` runs the
 benchmarks in WSL, and prints each benchmark's count on a base commit
@@ -245,6 +249,7 @@ test --benches` and `--all-targets` leave it out (`bench = false` in
 | `benches/memory.rs` | XMS block moves (function 0Bh) between extended and conventional memory and between blocks, and an EMS move (function 57h) into conventional memory |
 | `benches/cpu.rs` | A guest loop of arithmetic, memory accesses, calls and port writes on the interpreter and on the recompiler, each also with a profile running (`docs/profiling.md`) |
 | `benches/icount.rs` | Instruction counts, under Valgrind, of scenarios from `cpu.rs`, `memory.rs`, `audio.rs` and `video.rs` ("Instruction counts") |
+| `benches/render.rs` | Host-side work the 3D cards share: the raster threads handing out a 640x480 frame's rows, whole and in 64 bands, on the 3dfx cards' pool and the ToadForce's |
 | `benches/host.rs` | Host-side work on the emulation thread: capturing a frame of a GIF animation, a 256-colour 640x400 picture and a high-colour 640x480 one |
 
 ## Mode 13h scenario

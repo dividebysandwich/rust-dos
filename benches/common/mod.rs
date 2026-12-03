@@ -12,6 +12,7 @@ pub mod banshee;
 pub mod glide;
 pub mod guest;
 pub mod memory;
+pub mod pool;
 pub mod vga;
 
 use iced_x86::Register;
