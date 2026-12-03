@@ -79,7 +79,10 @@ takes. It covers:
 - `audio/awe32_frame`: one video frame of the AWE32's 32 voices, with
   each filter preset of `benches/audio.rs`;
 - `video`: a sprite drawn a step on and the frame rendered, in modes
-  0Dh, 12h and 13h.
+  0Dh, 12h and 13h;
+- `voodoo/glide_triangles`: a slice of a Win32 program drawing small
+  Gouraud-shaded, depth-tested triangles through the built-in Glide on
+  a Voodoo3, without the card's worker threads.
 
 Valgrind runs on Linux only. On Windows, `tools/icount.py` runs the
 benchmarks in WSL, and prints each benchmark's count on a base commit

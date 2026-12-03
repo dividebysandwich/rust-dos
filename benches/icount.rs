@@ -1,7 +1,8 @@
 //! Instruction counts of hot paths, from the scenarios the Criterion
 //! benchmarks time: one slice of the guest loop on each engine, XMS and EMS
-//! block moves, a frame of the AWE32's 32 voices and a sprite drawn and
-//! rendered in three VGA modes.
+//! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
+//! rendered in three VGA modes, and triangles drawn through the built-in
+//! Glide on a Voodoo3.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -15,7 +16,7 @@ mod common;
 
 #[cfg(target_os = "linux")]
 mod counted {
-    use crate::common::{awe32, guest, memory as mem, vga};
+    use crate::common::{awe32, glide, guest, memory as mem, vga};
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
     use rust_dos::cpu::{CoreMode, Cpu};
@@ -105,13 +106,27 @@ mod counted {
     }
 
     library_benchmark_group!(name = video; benchmarks = planar_sprite, sprite_256);
+
+    // A slice (20,000 guest instructions) of a Win32 program that draws
+    // a small Gouraud-shaded, depth-tested triangle through the built-in
+    // Glide over and over, on a Voodoo3 drawing on this thread: each
+    // triangle's trap, its register writes and the card's setup and
+    // rasterizing of it.
+    #[library_benchmark]
+    #[bench::gouraud(glide::drawing("icount_glide_triangles"))]
+    fn glide_triangles(mut cpu: Box<Cpu>) -> Box<Cpu> {
+        glide::slice(&mut cpu);
+        cpu
+    }
+
+    library_benchmark_group!(name = voodoo; benchmarks = glide_triangles);
 }
 
 #[cfg(target_os = "linux")]
-use counted::{audio, cpu, memory, video};
+use counted::{audio, cpu, memory, video, voodoo};
 
 #[cfg(target_os = "linux")]
-gungraun::main!(library_benchmark_groups = cpu, memory, audio, video);
+gungraun::main!(library_benchmark_groups = cpu, memory, audio, video, voodoo);
 
 #[cfg(not(target_os = "linux"))]
 fn main() {
