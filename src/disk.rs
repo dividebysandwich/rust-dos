@@ -48,6 +48,12 @@ pub const FIRST_FILE: u16 = 3;
 /// The number of entries in the System File Table (FILES=), as DOSBox
 /// has them. At most 128, for `DiskController::sft_dirty`.
 pub const FILES: u16 = 127;
+/// The number of entries a Win32 call can open files in
+/// (`win32_open_call`). Windows 9x's IFSMgr gives Win32 programs file
+/// handles as they need them, and FILES= limits only DOS's opens, so the
+/// entries past `FILES` take a Win32 open once DOS's table is full. They
+/// have no copy in DOS memory, which has room for `FILES` only.
+pub const WIN32_FILES: u16 = 4096;
 
 // Drive numbers are 0-based (0=A:, 2=C:, 25=Z:).
 pub const DRIVE_C: u8 = 2;
@@ -1044,6 +1050,8 @@ pub struct DiskController {
     /// Whether the call running now is a long-name call
     /// (`long_name_call`).
     long_call: bool,
+    /// Whether the call running now is a Win32 open (`win32_open_call`).
+    win32_open: bool,
 }
 
 impl DiskController {
@@ -1098,6 +1106,7 @@ impl DiskController {
             aliases_from_state: None,
             system_files: Default::default(),
             long_call: false,
+            win32_open: false,
         };
         disk.open_standard_devices();
         disk
@@ -1115,6 +1124,17 @@ impl DiskController {
         let was = self.set_long_name_call(true);
         let result = call(self);
         self.set_long_name_call(was);
+        result
+    }
+
+    /// Run `call` as a Win32 open: the files it opens take entries past
+    /// `FILES` once DOS's table is full, up to `WIN32_FILES`. Only the
+    /// built-in Windows's KERNEL32 opens that way, as no DOS handle
+    /// refers to its files.
+    pub fn win32_open_call<R>(&mut self, call: impl FnOnce(&mut Self) -> R) -> R {
+        let was = std::mem::replace(&mut self.win32_open, true);
+        let result = call(self);
+        self.win32_open = was;
         result
     }
 

@@ -161,7 +161,7 @@ pub(crate) fn open_file(
         let sft = cpu
             .bus
             .disk
-            .open_file(&name, mode, psp)
+            .win32_open_call(|disk| disk.open_file(&name, mode, psp))
             .map_err(|e| e as u32)?;
         if let Some(n) = port
             && !super::comm::open(cpu, sft, n)
@@ -181,23 +181,28 @@ pub(crate) fn open_file(
     if exists && sharing_violation(cpu, &name, access, share) {
         return Err(ERROR_SHARING_VIOLATION);
     }
-    let disk = &mut cpu.bus.disk;
-    let result = match disposition {
+    let create = match disposition {
         CREATE_NEW if exists => return Err(ERROR_FILE_EXISTS),
-        // A new file's name keeps the case it is given, as on Windows 9x.
-        CREATE_NEW | CREATE_ALWAYS => disk.long_name_call(|disk| disk.create_file(&name, psp)),
-        OPEN_ALWAYS if !exists => disk.long_name_call(|disk| disk.create_file(&name, psp)),
-        OPEN_EXISTING | OPEN_ALWAYS => disk.open_file(&name, mode, psp),
-        TRUNCATE_EXISTING => {
-            let sft = disk.open_file(&name, mode, psp).map_err(|e| e as u32)?;
-            if let Err(e) = disk.set_file_size(sft, 0) {
-                disk.close_file(sft);
-                return Err(e as u32);
-            }
-            Ok(sft)
-        }
+        CREATE_NEW | CREATE_ALWAYS => true,
+        OPEN_ALWAYS => !exists,
+        OPEN_EXISTING | TRUNCATE_EXISTING => false,
         _ => return Err(ERROR_INVALID_PARAMETER),
     };
+    // Its files can take entries past DOS's FILES=, as on Windows 9x.
+    let result = cpu.bus.disk.win32_open_call(|disk| {
+        if create {
+            // A new file's name keeps the case it is given, as on Windows 9x.
+            return disk.long_name_call(|disk| disk.create_file(&name, psp));
+        }
+        let sft = disk.open_file(&name, mode, psp)?;
+        if disposition == TRUNCATE_EXISTING
+            && let Err(e) = disk.set_file_size(sft, 0)
+        {
+            disk.close_file(sft);
+            return Err(e);
+        }
+        Ok(sft)
+    });
     result.map(|sft| (sft, exists)).map_err(|e| e as u32)
 }
 

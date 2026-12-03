@@ -80,6 +80,8 @@ impl DiskController {
             system_files: _,
             // Set only while a call runs (`long_name_call`).
             long_call: _,
+            // Set only while a call runs (`win32_open_call`).
+            win32_open: _,
         } = self;
         current_drive.save(w);
         for drive in &drives[..LASTDRIVE as usize] {
