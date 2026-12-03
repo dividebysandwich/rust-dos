@@ -38,7 +38,25 @@ two scripts, and the English and French text files the scene reads.
   change of the loading time moves them only if the title isn't whole
   by 5 s.
 
-## Results
+## Scene: quit
+
+    python fixtures/run.py fixtures/bilingual-adventure/quit.plan.json \
+        --setup svga --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR
+
+- **What it runs:** the title scene's stops, and at `road` it types
+  `quit`. The game prints the score and ends, and `AD.BAT` ends after
+  it. The last stop (`prompt`) is 2 s after the game's goodbye ("That's
+  fair but you could do a lot better."), at the prompt.
+- **Setup:** as the title scene's.
+- **What it reaches:** the end of a batch file after a program that ran
+  COMMAND /C: the interpreter runs `COMMAND.COM /C C:` as it starts
+  (#2819). MS-DOS 6.22 shows an empty line between the empty prompt
+  that ends `AD.BAT` and the prompt after it.
+- **Limits:** as the title scene's. The `prompt` stop comes at a fixed
+  time after the goodbye.
+
+## Results: title
 
 The pictures' XXH3-128, by build. Both builds meet the waits at the same
 emulated times and instruction counts, and the answers are the same.
@@ -53,3 +71,19 @@ emulated times and instruction counts, and the answers are the same.
 On main each line of the title is one row of dots across the map. On the
 branch the title's five lines are readable, in green, to the right of
 the map, from column 44.
+
+## Results: quit
+
+The pictures' XXH3-128, by build. Both builds meet the waits at the same
+emulated times and instruction counts, and the answers are the same.
+
+| Stop | main 32519d4608a9 | branch of #2840, 52e303f25f5d |
+|---|---|---|
+| `title-5s`, `title` | `0955c388dd68e627152a9cbd922d9635` | the same |
+| `width` | `55d7f5a9224389e0fd6ae359f0bfa311` | the same |
+| `welcome` | `f0094010aae904965d24150ec9fec955` | the same |
+| `road` | `e1a22dddcc0fa180b27a93fa9d84a300` | the same |
+| `prompt` | `618ea8868ebd3eaf60635d4d987ad3f4` | `4f739b8c9054dd5244ef942253fd1081` |
+
+On main the prompt after `AD.BAT` follows its empty prompt on the next
+line. On the branch an empty line comes between them, as on MS-DOS 6.22.

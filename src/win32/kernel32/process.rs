@@ -327,7 +327,7 @@ fn spawn_windows(
         // place, as from the DOS prompt (`launcher`). Windows 98's waits
         // for the engine before it ends, so what waits for the launcher
         // waits for the engine here.
-        if let Some((engine, engine_arguments)) = launcher::engine(cpu, &path, file) {
+        if let Some((engine, engine_arguments)) = launcher::engine(cpu, &path, file, arguments) {
             let line = format!("{} {}", engine, engine_arguments);
             let environment = Some(environment);
             let spawned = spawn(

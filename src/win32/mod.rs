@@ -80,6 +80,7 @@ mod screen;
 pub(crate) mod seh;
 mod shell32;
 pub mod shims;
+mod shlwapi;
 pub mod snapshot;
 pub(crate) mod stub_tables;
 pub(crate) mod stubs;
@@ -1087,22 +1088,29 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     let engine = if pe {
         None
     } else {
-        launcher::engine(cpu, &path, bytes)
+        launcher::engine(cpu, &path, bytes, "")
     };
-    let (path, line, win16) = match engine {
-        Some((engine, arguments)) => {
-            let line = format!("{} {}", engine, arguments);
-            (engine, Some(line), false)
-        }
-        None => (path, None, !pe),
+    // DOS writes the launcher's command tail to the PSP only once the
+    // launcher has loaded, after this: the engine gets it before its own
+    // arguments at START (`start_program`).
+    let program = match engine {
+        Some((engine, arguments)) => boot::Program {
+            path: engine,
+            engine_arguments: crate::savestate::Since(Some(arguments)),
+            ..Default::default()
+        },
+        None => boot::Program {
+            path,
+            win16: !pe,
+            ..Default::default()
+        },
     };
     install_rom(&mut cpu.bus);
     // Keys typed before it started aren't its to read (`take_pressed`).
     cpu.bus.kbd.take_pressed();
-    let kind = if win16 { "Windows 3.1" } else { "Win32" };
-    cpu.bus
-        .log_string(&format!("[W32] {} is a {} program", path, kind));
-    cpu.bus.win32.pending = Some(boot::Program { path, line, win16 });
+    let kind = if program.win16 { "Windows 3.1" } else { "Win32" };
+    cpu.bus.log_string(&format!("[W32] {} is a {} program", program.path, kind));
+    cpu.bus.win32.pending = Some(program);
     cpu.set_cs(ROM_SEG);
     cpu.set_ip(START);
     true
@@ -1240,15 +1248,28 @@ fn start(cpu: &mut Cpu) {
     }
 }
 
+/// The command line `program` starts with: its own, or the PSP's, which
+/// DOS has written by now. An InstallShield engine that DOS started in
+/// its launcher's place gets the launcher's command tail before its own
+/// arguments (`launcher`).
+fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
+    match (&program.line, &*program.engine_arguments) {
+        (Some(line), _) => line.clone(),
+        (None, Some(arguments)) => {
+            let tail = loader::dos_command_tail(cpu);
+            let arguments = launcher::own_first(&tail, arguments.clone());
+            format!("{} {}", program.path, arguments)
+        }
+        (None, None) => loader::dos_command_line(cpu, &program.path),
+    }
+}
+
 /// Start `program` as the session's process, with DOS's environment: its
 /// process id, or a message for the user.
 fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
     let environment = dos_environment(cpu, cpu.current_psp);
+    let line = command_line(cpu, &program);
     let path = program.path;
-    let line = match program.line {
-        Some(line) => line,
-        None => loader::dos_command_line(cpu, &path),
-    };
     if program.win16 {
         crate::win16::task::start(cpu, &path, &line, environment)?;
         return Ok(cpu.bus.win32.win16.pid);

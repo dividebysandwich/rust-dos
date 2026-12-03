@@ -29,6 +29,19 @@
 //! there. A launcher's arguments are in a table of strings in it, each
 //! ending in a zero: those with `-x1` and `-q1%04x` give these too.
 //!
+//! The launcher's own command line goes first, and the setup script finds
+//! what isn't a switch of the engine's in `CMDLINE`. The Sims' CD
+//! launcher starts `_s327.exe 1`, and its script ends with "Please use
+//! the launcher to install" when the engine isn't given the `1`. Its
+//! launcher, run as a Win16 task from a copy of the setup in
+//! `C:\WINDOWS\TEMP\X`, gave the engine this, in `_INS0432.INI` in the
+//! temporary folder, which the engine reads and deletes; the engine takes
+//! the same arguments on its command line too:
+//!
+//! ```text
+//!  1 -fC:\WINDOWS\TEMP\X\SETUP.INS  -z1 -cx -xC:\WINDOWS\TEMP\ -x1C:\WINDOWS\TEMP\X\ -q10009
+//! ```
+//!
 //! A launcher can have any file name, and other 16-bit programs, such as
 //! a publisher's own setup program, can be beside its archive. The
 //! launchers checked for #2433 are all the module `ISSET_SE`, whatever
@@ -166,8 +179,14 @@ fn language(cpu: &mut Cpu, setup_dir: &str) -> Option<u16> {
 /// setup launcher (`is_launcher`) with its engine archive beside it:
 /// unpack the engine into the temporary folder, and return the engine's
 /// DOS path and its arguments, which the built-in Windows starts it with
-/// in the launcher's place.
-pub fn engine(cpu: &mut Cpu, path: &str, bytes: &[u8]) -> Option<(String, String)> {
+/// in the launcher's place. `own_arguments` are the launcher's own, which
+/// go first.
+pub fn engine(
+    cpu: &mut Cpu,
+    path: &str,
+    bytes: &[u8],
+    own_arguments: &str,
+) -> Option<(String, String)> {
     if !is_launcher(bytes) {
         return None;
     }
@@ -228,7 +247,19 @@ pub fn engine(cpu: &mut Cpu, path: &str, bytes: &[u8]) -> Option<(String, String
     );
     let engine = format!("{}\\{}", temp, engine.extract_as.to_ascii_uppercase());
     let later = LaterArguments::of(cpu, bytes, &setup_dir);
-    Some((engine, engine_arguments(&setup_dir, &temp, later)))
+    let arguments = engine_arguments(&setup_dir, &temp, later);
+    Some((engine, own_first(own_arguments, arguments)))
+}
+
+/// The engine's `arguments` with the launcher's own, `own`, before them,
+/// as the launcher gives them. Blanks alone are no arguments.
+pub fn own_first(own: &str, arguments: String) -> String {
+    let own = own.trim();
+    if own.is_empty() {
+        arguments
+    } else {
+        format!("{} {}", own, arguments)
+    }
 }
 
 #[cfg(test)]
@@ -302,7 +333,8 @@ mod tests {
         ]);
         std::fs::write(root.join("SETUP").join("_INST32I.EX_"), &archive).unwrap();
         let mut cpu = Cpu::new(root.clone());
-        let (started, arguments) = engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &launcher()).unwrap();
+        let (started, arguments) =
+            engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &launcher(), "").unwrap();
         assert_eq!(started, "C:\\WINDOWS\\TEMP\\_INS0432._MP");
         assert_eq!(
             arguments,
@@ -318,8 +350,8 @@ mod tests {
         // A PE program, or a launcher without its archive, isn't one.
         let mut pe = launcher();
         pe[0x80..0x82].copy_from_slice(b"PE");
-        assert_eq!(engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &pe), None);
-        assert_eq!(engine(&mut cpu, "C:\\SETUP.EXE", &launcher()), None);
+        assert_eq!(engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &pe, ""), None);
+        assert_eq!(engine(&mut cpu, "C:\\SETUP.EXE", &launcher(), ""), None);
     }
 
     /// Another Windows 3.1 program beside the engine archive, such as the
@@ -347,13 +379,13 @@ mod tests {
             module("SETUP16", b"_INST32I.EX_\0"),
             module("ISSET_SE", b"_INST16.EX_\0"),
         ] {
-            assert_eq!(engine(&mut cpu, other, &windows), None);
+            assert_eq!(engine(&mut cpu, other, &windows, ""), None);
             assert!(prepare(&mut cpu, other, &windows));
             let program = cpu.bus.win32.pending.take().unwrap();
             assert_eq!((program.path.as_str(), program.win16), (other, true));
         }
         for stub in [ne_program(), os2_launcher(), cut_launcher()] {
-            assert_eq!(engine(&mut cpu, other, &stub), None);
+            assert_eq!(engine(&mut cpu, other, &stub, ""), None);
             assert!(!prepare(&mut cpu, other, &stub));
             assert!(cpu.bus.win32.pending.is_none());
         }
@@ -367,7 +399,7 @@ mod tests {
         assert!(unpacked.exists());
         // DOS opens the archive by its name in any case.
         let lower_case = module("ISSET_SE", b"_inst32i.ex_\0");
-        assert!(engine(&mut cpu, path, &lower_case).is_some());
+        assert!(engine(&mut cpu, path, &lower_case, "").is_some());
     }
 
     /// A launcher that a DOS program of a Windows program starts runs its
@@ -419,6 +451,47 @@ mod tests {
         cpu.bus.win32.processes.clear();
         assert!(prepare(&mut cpu, "C:\\SETUP.EXE", &launcher()));
         assert!(unpacked.exists());
+    }
+
+    /// The launcher's own command line goes to the engine before its
+    /// arguments: The Sims' CD launcher starts `_s327.exe 1`, and the
+    /// setup script stops unless its CMDLINE has the `1`.
+    #[test]
+    fn the_launchers_own_arguments_go_first() {
+        let root = crate::test_dir::path("is-launcher-own-arguments");
+        std::fs::create_dir_all(root.join("SETUP")).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS5176._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(root.join("SETUP").join("_INST32I.EX_"), &archive).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        let path = "C:\\SETUP\\_S327.EXE";
+        let (_, arguments) = engine(&mut cpu, path, &launcher(), " 1").unwrap();
+        assert_eq!(
+            arguments,
+            "1 -fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\"
+        );
+        // Blanks alone are no arguments.
+        let (_, arguments) = engine(&mut cpu, path, &launcher(), "  ").unwrap();
+        assert_eq!(
+            arguments,
+            "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\"
+        );
+        // From DOS, the command tail is in the PSP only after `prepare`,
+        // once the launcher has loaded: the engine gets it as it starts.
+        cpu.bus.win32.enabled = true;
+        cpu.current_psp = 0x1000;
+        cpu.set_command_tail(0x1000, "");
+        assert!(prepare(&mut cpu, path, &launcher()));
+        let program = cpu.bus.win32.pending.take().unwrap();
+        cpu.set_command_tail(0x1000, "1");
+        let line = crate::win32::command_line(&mut cpu, &program);
+        assert_eq!(line, format!("C:\\WINDOWS\\TEMP\\_INS5176._MP 1 {arguments}"));
+        cpu.set_command_tail(0x1000, "");
+        let line = crate::win32::command_line(&mut cpu, &program);
+        assert_eq!(line, format!("C:\\WINDOWS\\TEMP\\_INS5176._MP {arguments}"));
     }
 
     #[test]
@@ -485,7 +558,7 @@ mod tests {
         let later = launcher_with(&[" -x1", " -q1%04x", " -m"]);
         let path = "C:\\SETUP\\SETUP.EXE";
         // Without SETUP.LID there is no language to give.
-        let (_, arguments) = engine(&mut cpu, path, &later).unwrap();
+        let (_, arguments) = engine(&mut cpu, path, &later, "").unwrap();
         assert_eq!(
             arguments,
             "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1C:\\SETUP\\"
@@ -495,7 +568,7 @@ mod tests {
             "[Languages]\r\nkey0=0007\r\nkey1=0009\r\nDefault=0009\r\ncount=2\r\n",
         )
         .unwrap();
-        let (_, arguments) = engine(&mut cpu, path, &later).unwrap();
+        let (_, arguments) = engine(&mut cpu, path, &later, "").unwrap();
         assert_eq!(
             arguments,
             "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1C:\\SETUP\\ -q10009"
@@ -503,7 +576,7 @@ mod tests {
         // An earlier launcher gives neither, SETUP.LID or not, and only a
         // whole entry counts.
         for earlier in [&[" -m"][..], &[" -x10", " -q1%04xx"]] {
-            let (_, arguments) = engine(&mut cpu, path, &launcher_with(earlier)).unwrap();
+            let (_, arguments) = engine(&mut cpu, path, &launcher_with(earlier), "").unwrap();
             assert_eq!(
                 arguments,
                 "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\"
@@ -515,7 +588,7 @@ mod tests {
             "[Languages]\r\nkey0=0009\r\nDefault=English\r\ncount=1\r\n",
         )
         .unwrap();
-        let (_, arguments) = engine(&mut cpu, path, &later).unwrap();
+        let (_, arguments) = engine(&mut cpu, path, &later, "").unwrap();
         assert_eq!(
             arguments,
             "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1C:\\SETUP\\"

@@ -5478,6 +5478,15 @@ OleQueryServerVersion
 DLL NETAPI32.DLL
 Netbios
 
+DLL SHLWAPI.DLL
+PathFindExtensionA
+PathFindFileNameA
+PathIsRootA
+PathIsUNCA
+PathRemoveFileSpecA
+PathStripToRootA
+SHDeleteKeyA
+
 MODULE KERNEL
 CallReturn16
 Thunk16

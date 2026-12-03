@@ -1,0 +1,117 @@
+{
+ "cycles": 20000,
+ "start_time": "1992-09-08 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "svga": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name",
+     "video.mode"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "title-5s"
+  },
+  {
+   "ms": 15000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "type",
+     "text": "e\n"
+    },
+    {
+     "type": "wait_text",
+     "text": "Width of your page",
+     "label": "width",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "width",
+    "ms": 500,
+    "limit_ms": 90000
+   },
+   "shot": "width",
+   "input": [
+    {
+     "type": "type",
+     "text": "80\n"
+    },
+    {
+     "type": "wait_text",
+     "text": "Welcome to Adventure",
+     "label": "welcome",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "welcome",
+    "ms": 500,
+    "limit_ms": 120000
+   },
+   "shot": "welcome",
+   "input": [
+    {
+     "type": "type",
+     "text": "onwards\n"
+    },
+    {
+     "type": "wait_text",
+     "text": "end of a road",
+     "label": "road",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "road",
+    "ms": 500,
+    "limit_ms": 150000
+   },
+   "shot": "road",
+   "input": [
+    {
+     "type": "type",
+     "text": "quit\n"
+    },
+    {
+     "type": "wait_text",
+     "text": "could do a lot better",
+     "label": "quit",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "quit",
+    "ms": 2000,
+    "limit_ms": 180000
+   },
+   "shot": "prompt"
+  }
+ ]
+}
