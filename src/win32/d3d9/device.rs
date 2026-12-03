@@ -40,15 +40,29 @@ pub fn evict_managed_resources(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// GetDeviceCaps(this, caps): D3DCAPS9 of the device.
+/// GetDeviceCaps(this, caps): D3DCAPS9 of the device, of its software
+/// vertex processing while it processes vertices in software: always
+/// with D3DCREATE_SOFTWARE_VERTEXPROCESSING, and with
+/// D3DCREATE_MIXED_VERTEXPROCESSING after SetSoftwareVertexProcessing
+/// (TRUE). A mixed device in hardware has the card's caps, as Windows
+/// gives them (the method's documentation; Wine's
+/// test_vertex_shader_constant on Windows).
 pub fn get_device_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
     let (_, d) = hr!(this_device(cpu, this));
-    let whose = d3d8::caps::Whose::Device {
-        behavior: d.behavior,
+    let mixed = d.behavior & d8device::CREATE_MIXED_VERTEXPROCESSING != 0;
+    let behavior = if !mixed {
+        d.behavior
+    } else if d.nine.as_ref().is_some_and(|n| n.software) {
+        d.behavior & !d8device::CREATE_MIXED_VERTEXPROCESSING
+            | d8device::CREATE_SOFTWARE_VERTEXPROCESSING
+    } else {
+        d.behavior & !d8device::CREATE_MIXED_VERTEXPROCESSING
+            | d8device::CREATE_HARDWARE_VERTEXPROCESSING
     };
+    let whose = d3d8::caps::Whose::Device { behavior };
     Some(super::direct3d::write_caps(cpu, at, whose))
 }
 

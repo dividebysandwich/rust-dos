@@ -455,13 +455,17 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     assert_eq!((caps(49), caps(50), caps(51)), (0, 0, 0));
     assert_eq!(caps(53) & 1, 1);
     assert_eq!((caps(58), caps(59), caps(60)), (1, 0x3FF, 1));
-    // The mixed device runs vertex shaders on the processor: vs_1_1 with
-    // 96 constants, and still no pixel shaders.
+    // The mixed device, asked after SetSoftwareVertexProcessing(TRUE),
+    // gives the caps of software vertex processing: vs_3_0 with 8192
+    // constants, predication and vs_3_0's depths, and still no pixel
+    // shaders.
     let device_caps = |word: u32| peek(&cpu, data + DEVICE_CAPS + 4 * word);
     assert_eq!(
         (device_caps(49), device_caps(50), device_caps(51)),
-        (0xFFFE_0101, 96, 0)
+        (0xFFFE_0300, 8192, 0)
     );
+    assert_eq!((62..66).map(device_caps).collect::<Vec<_>>(), [1, 24, 32, 4]);
+    assert_eq!(device_caps(74), 512);
 
     let rect = |at: u32| [0, 4, 8, 12].map(|o| peek(&cpu, data + at + o));
     assert_eq!(rect(SCISSOR_OUT), [0, 0, 32, 32]);

@@ -1003,7 +1003,7 @@ pub fn write_process_bytes(cpu: &mut Cpu, lin: u32, data: &[u8]) -> Option<()> {
 /// software vertex processing (`benches/icount.rs`).
 #[doc(hidden)]
 pub struct VertexShaderBench {
-    function: Vec<u32>,
+    program: d3d8::program::Program,
     regs: Vec<[[f32; 4]; d3d8::shader::REGISTERS]>,
 }
 
@@ -1021,7 +1021,7 @@ pub fn vertex_shader_bench(tokens: &[u32], inputs: &[[[f32; 4]; 16]]) -> VertexS
         })
         .collect();
     VertexShaderBench {
-        function: tokens.to_vec(),
+        program: d3d8::program::Program::compile(tokens).expect("a function it runs"),
         regs,
     }
 }
@@ -1031,7 +1031,9 @@ pub fn vertex_shader_bench(tokens: &[u32], inputs: &[[[f32; 4]; 16]]) -> VertexS
 /// each vertex's clip position.
 #[doc(hidden)]
 pub fn vertex_shader_bench_run(b: &VertexShaderBench, constants: &[[u32; 4]]) -> Vec<[f32; 4]> {
-    d3d8::shader::run_all(&b.function, &b.regs, constants)
+    let bindings = b.program.bindings(constants, &[], &[]);
+    b.program
+        .run(&bindings, &b.regs)
         .iter()
         .map(|o| o.position)
         .collect()

@@ -54,6 +54,7 @@ pub mod copy;
 pub mod device;
 pub mod direct3d;
 pub mod draw;
+pub mod program;
 pub mod resource;
 pub mod shader;
 pub mod states;
@@ -778,6 +779,9 @@ pub struct Object {
     /// (`d3d9`): a vertex declaration's elements, a query's type and
     /// whether it was issued, a state block's handle.
     pub extra: Since<D3D9_SAVED, Vec<u32>>,
+    /// A vertex shader's program, made of its function (`extra`) when
+    /// it is made; a state doesn't keep it (`d3d9::states::Nine`).
+    pub program: Option<std::sync::Arc<program::Program>>,
 }
 
 /// Direct3D 8's state, and Direct3D 9's, which shares it: the system's.
@@ -1156,7 +1160,7 @@ crate::state_fields!(Object {
     chain,
     nine,
     extra
-});
+} skip { program });
 crate::state_fields!(State {
     objects,
     perf_events

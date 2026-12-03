@@ -10,6 +10,7 @@
 use super::super::ddraw::d3d::draw as inner_draw;
 use super::super::ddraw::d3d::pipeline::{self, Blend, Layout, Processed, Vertex};
 use super::device::{Device, get, inner, this_device};
+use super::program::Program;
 use super::shader::{
     self, Decl, REG_BLENDINDICES, REG_BLENDWEIGHT, REG_DIFFUSE, REG_NORMAL, REG_NORMAL2,
     REG_POSITION, REG_POSITION2, REG_SPECULAR, REG_TEXCOORD0, REGISTERS,
@@ -18,6 +19,7 @@ use super::states::{index_size, world_matrices};
 use super::{D3D_OK, D3DERR_INVALIDCALL, state};
 use crate::cpu::Cpu;
 use crate::win32::trace3d::Pass;
+use std::sync::Arc;
 
 /// The vertices `count` primitives of `kind` take.
 fn vertex_count(kind: u32, count: u32) -> Option<u32> {
@@ -88,29 +90,40 @@ fn vertex_bytes(bytes: &[u8], stride: u32, k: u32, len: u32) -> &[u8] {
 enum Shading {
     Fixed(Layout),
     /// A declaration's registers, drawn by the fixed-function pipeline,
-    /// or run through a function.
-    Decl(Decl, Vec<u32>),
+    /// or run through a function's program.
+    Decl(Decl, Option<Arc<Program>>),
 }
 
 fn shading(d: &Device) -> Option<Shading> {
     let h = d.vertex_shader;
     // Direct3D 9's vertex shader, which a declaration or an FVF code
     // feeds.
-    if let Some((decl, function)) = d.nine.as_ref().and_then(|n| n.shader(h)) {
-        return Some(Shading::Decl(decl, function));
+    if let Some((decl, program)) = d.nine.as_ref().and_then(|n| n.shader(h)) {
+        return Some(Shading::Decl(decl, Some(program)));
     }
     if h == shader::DECLARATION9 {
         // Direct3D 9's vertex declaration, drawn by the fixed-function
         // pipeline.
         let decl = d.nine.as_ref()?.declaration()?;
-        return Some(Shading::Decl(decl, Vec::new()));
+        return Some(Shading::Decl(decl, None));
     }
     if shader::is_handle(h) {
         let s = shader::get_shader(d, h)?;
         let decl = shader::parse_decl(&s.decl)?;
-        return Some(Shading::Decl(decl, s.function.clone()));
+        return Some(Shading::Decl(decl, s.program.clone()));
     }
     Some(Shading::Fixed(Layout::of_d3d8(h)?))
+}
+
+/// Make the program of the device's vertex shader again where a state
+/// left it out (`shader::Shader::program`).
+fn ready_programs(d: &mut Device) {
+    if let Some(n) = d.nine.as_mut() {
+        n.program();
+    }
+    if let Some(s) = shader::get_shader_mut(d, d.vertex_shader) {
+        s.program();
+    }
 }
 
 /// The registers of `count` vertices from `first`, as a declaration
@@ -289,9 +302,11 @@ fn draw_vertices(
     if count > MAX_VERTICES {
         return D3DERR_INVALIDCALL;
     }
-    let Some(d) = get(cpu, id).cloned() else {
+    let Some(d) = get(cpu, id) else {
         return D3DERR_INVALIDCALL;
     };
+    ready_programs(d);
+    let d = d.clone();
     let Some(shading) = shading(&d) else {
         return D3DERR_INVALIDCALL;
     };
@@ -311,31 +326,31 @@ fn draw_vertices(
             let _ =
                 inner_draw::draw_blended(cpu, d.inner, 8, &layout, kind, &vertices, order, 0, b);
         }
-        Shading::Decl(decl, function) => {
+        Shading::Decl(decl, program) => {
             let Some(regs) = registers(cpu, &decl, sources, first, count) else {
                 return D3DERR_INVALIDCALL;
             };
-            if function.is_empty() {
+            if let Some(program) = program {
+                run_function(cpu, &d, kind, &program, &regs, order);
+            } else {
                 let (layout, vertices) = decl_vertices(&decl, &regs);
                 let b = blend(cpu, id, &d, &layout);
                 let _ = inner_draw::draw_blended(
                     cpu, d.inner, 8, &layout, kind, &vertices, order, 0, b,
                 );
-            } else {
-                run_function(cpu, &d, kind, &function, &regs, order);
             }
         }
     }
     D3D_OK
 }
 
-/// Run the vertices' registers through a shader's function and draw
+/// Run the vertices' registers through a shader's program and draw
 /// what comes out.
 fn run_function(
     cpu: &mut Cpu,
     d: &Device,
     kind: u32,
-    function: &[u32],
+    program: &Program,
     regs: &[[[f32; 4]; REGISTERS]],
     order: Option<&[u32]>,
 ) {
@@ -344,7 +359,12 @@ fn run_function(
         return;
     };
     let clamp = |c: [f32; 4]| c.map(|x| x.clamp(0.0, 1.0));
-    let verts: Vec<Processed> = shader::run_all(function, regs, &d.constants)
+    let bindings = match d.nine.as_ref() {
+        Some(n) => program.bindings(&d.constants, &n.vs_int, &n.vs_bool),
+        None => program.bindings(&d.constants, &[], &[]),
+    };
+    let verts: Vec<Processed> = program
+        .run(&bindings, regs)
         .into_iter()
         .map(|o| {
             let mut specular = clamp(o.colors[1]);
