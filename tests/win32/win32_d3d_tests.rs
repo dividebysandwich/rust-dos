@@ -5426,6 +5426,56 @@ fn the_voodoo3s_hal_says_it_blends_and_fogs_flat_shading() {
     assert_eq!(triangles, 0xC_53CA, "triangles: {triangles:#X}");
 }
 
+const DEV7_SET_CLIP_STATUS: u32 = 27;
+const DEV7_GET_CLIP_STATUS: u32 = 28;
+
+/// A draw grows the clip status's 2D extents once the program has read
+/// the clip status, whatever flags its structures had: The Sims reads
+/// them with D3DCLIPSTATUS_EXTENTS2 in dwFlags, then resets them with the
+/// structure GetClipStatus filled. The emulator kept them only for the
+/// flags of the last SetClipStatus, which were then 0, so they never
+/// grew and the game left pieces of its Sims behind (#2882). On the RGB
+/// device and on the Voodoo3's HAL.
+#[test]
+fn a_draw_grows_the_extents_whatever_the_flags_of_the_clip_status() {
+    const BIG: f32 = 2_147_483_648.0;
+    let empty = |flags: u32| {
+        let mut w = vec![flags, 0];
+        w.extend([BIG, -BIG, BIG, -BIG, 0.0, 0.0].map(f32::to_bits));
+        w
+    };
+    for (test, scene) in [
+        ("clip_extents_rgb", rgb_scene as fn(Vec<Step>) -> Scene),
+        ("clip_extents_hal", toadforce_scene),
+    ] {
+        // As The Sims: a read, a reset with flags 0, a draw, a read.
+        let steps = vec![
+            Step::Call(DEV7_GET_CLIP_STATUS, vec![], vec![2, 0, 0, 0, 0, 0, 0, 0]),
+            Step::Call(DEV7_SET_CLIP_STATUS, vec![], empty(0)),
+            Step::Draw(quad(8.0, 16.0, 24.0, 40.0, 0.5, RED)),
+            Step::Call(DEV7_GET_CLIP_STATUS, vec![], vec![2, 0, 0, 0, 0, 0, 0, 0]),
+        ];
+        let (exe, data) = scene_program(&scene(steps));
+        let mut cpu = machine_with(test, None, exe);
+        run_until_done(&mut cpu, data);
+        let n = peek(&cpu, data + CALLS);
+        let r = results(&cpu, data, n);
+        assert!(r[1..].iter().all(|&hr| hr == 0), "{test}: results: {r:X?}");
+        // The second read's structure: after the first's and the reset's
+        // 32 bytes each, and the quad's six vertices of 32.
+        let at = data + SCENE + 32 + 32 + 6 * 32;
+        let w: Vec<u32> = (0..8).map(|i| peek(&cpu, at + 4 * i)).collect();
+        let f = |i: usize| f32::from_bits(w[i]);
+        // D3DCLIPSTATUS_STATUS and D3DCLIPSTATUS_EXTENTS2.
+        assert_eq!(w[0], 3, "{test}: {w:X?}");
+        assert_eq!(
+            [f(2), f(3), f(4), f(5)],
+            [8.0, 24.0, 16.0, 40.0],
+            "{test}: {w:X?}"
+        );
+    }
+}
+
 #[test]
 fn the_rgb_device_draws_without_a_3d_card() {
     let scene = rgb_scene(vec![Step::Draw(quad(0.0, 0.0, 32.0, 64.0, 0.5, RED))]);

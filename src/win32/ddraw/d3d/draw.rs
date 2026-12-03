@@ -434,19 +434,18 @@ fn account_with(
     d.stats[1] = d.stats[1].wrapping_add(drawn.lines);
     d.stats[2] = d.stats[2].wrapping_add(drawn.points);
     d.stats[4] = d.stats[4].wrapping_add(count as u32);
-    let asked = d.clip_status[0];
-    if asked & 3 == 0 {
+    // Only a device whose clip status a program set or read keeps it
+    // (`states::KEPT`).
+    if d.clip_status[0] == 0 {
         return;
     }
-    let want_extents = asked & 2 != 0 && flags & D3DDP_DONOTUPDATEEXTENTS == 0;
+    let want_extents = flags & D3DDP_DONOTUPDATEEXTENTS == 0;
     let ((intersection, union), extents) = clip_codes(setup, verts, unused, want_extents);
     let cs = &mut d.clip_status;
-    // D3DCLIPSTATUS_STATUS, and the union and intersection of the codes.
-    if cs[0] & 1 != 0 {
-        cs[1] |= union | intersection << 12;
-    }
-    // D3DCLIPSTATUS_EXTENTS2: the rectangle grows to take them in.
-    if let (true, Some(e)) = (cs[0] & 2 != 0, extents) {
+    // The status: the union and intersection of the codes.
+    cs[1] |= union | intersection << 12;
+    // The 2D extents: the rectangle grows to take them in.
+    if let Some(e) = extents {
         let f = |w: u32| f32::from_bits(w);
         cs[2] = f(cs[2]).min(e[0]).to_bits();
         cs[3] = f(cs[3]).max(e[1]).to_bits();
@@ -623,7 +622,7 @@ fn draw_on_card(
     let drawn = super::device::lend(cpu, id, |cpu, d| {
         // A program that asks for the clip status or the extents gets
         // them from the pipeline's vertices.
-        d.clip_status[0] & 3 == 0
+        d.clip_status[0] == 0
             && super::hal::draw_geometry(cpu, d, setup, layout, vertices, kind, order)
     });
     if drawn != Some(true) {
