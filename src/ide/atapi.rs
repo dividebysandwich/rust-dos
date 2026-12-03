@@ -209,6 +209,12 @@ fn subchannel_bytes(selection: u8) -> Option<u32> {
     }
 }
 
+/// Frames from address 00:00:00 to the minute, second and frame in the
+/// three bytes `b`, as READ CD MSF gives its addresses.
+fn msf_frames(b: &[u8]) -> u32 {
+    (b[0] as u32 * 60 + b[1] as u32) * 75 + b[2] as u32
+}
+
 /// The descriptors of READ TOC's full TOC (format 2) from session
 /// `first_session` on (0 as 1), as the Q subchannel of each session's
 /// lead-in has them: point A0 with the session's first track and the
@@ -757,6 +763,14 @@ impl Atapi {
                     return;
                 }
                 self.set_sense(0, 0, 0);
+                // MMC: a READ CD MSF whose starting address is after its
+                // ending one fails with ILLEGAL REQUEST, INVALID FIELD IN
+                // CDB. An equal one is no error and reads nothing.
+                if op == 0xB9 && msf_frames(&self.cdb[3..6]) > msf_frames(&self.cdb[6..9]) {
+                    self.set_sense(0x05, 0x24, 0);
+                    self.sense_error();
+                    return;
+                }
                 let delay = match op {
                     0x28 | 0xA8 | 0xBE | 0xB9 => {
                         self.start_read();
@@ -795,12 +809,12 @@ impl Atapi {
         let limit = self.lba[1] as u32 | (self.lba[2] as u32) << 8;
         self.lba_next = be32(&cdb[2..6]);
         // READ CD MSF has READ CD's fields, but addresses its sectors
-        // from a starting MSF up to, and without, an ending one. Its
-        // addresses count the first track's two-second pregap, which
-        // READ CD's logical ones start after: MSF 00:02:00 is sector 0.
+        // from a starting MSF up to, and without, an ending one (not
+        // before it: `packet` refuses that). Its addresses count the
+        // first track's two-second pregap, which READ CD's logical ones
+        // start after: MSF 00:02:00 is sector 0.
         let msf_count = (cdb[0] == 0xB9).then(|| {
-            let msf = |b: &[u8]| (b[0] as u32 * 60 + b[1] as u32) * 75 + b[2] as u32;
-            let (start, end) = (msf(&cdb[3..6]), msf(&cdb[6..9]));
+            let (start, end) = (msf_frames(&cdb[3..6]), msf_frames(&cdb[6..9]));
             self.lba_next = start.wrapping_sub(LBA_OFFSET);
             end.saturating_sub(start)
         });
@@ -837,7 +851,11 @@ impl Atapi {
         if self.xfer == 0 {
             return COMMAND_DELAY;
         }
-        let (lba, count) = (self.lba_next as i64, self.xfer);
+        // A sector before sector 0, in the first track's pregap, which
+        // READ CD MSF's addresses before 00:02:00 reach, wraps round to
+        // the top of `lba_next`'s range. Taken as signed, it is where it
+        // is on the disc, near its start, and the head moves there.
+        let (lba, count) = (self.lba_next as i32 as i64, self.xfer);
         self.head_ms(env, |head, disc, at| head.read(disc, at, lba, count))
     }
 

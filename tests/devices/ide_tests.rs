@@ -252,10 +252,12 @@ fn sectors_whose_edc_fails_are_read_errors() {
         );
     }
     // The information field names the sector that failed.
-    packet(&mut bus, read10(bad - 1, 3), 0xFFFE).unwrap_err();
-    let s = packet(&mut bus, [0x03, 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0], 18).unwrap();
-    assert_eq!(s[0], 0xF0, "valid, current error");
-    assert_eq!(s[3..7], bad.to_be_bytes());
+    for cdb in [read10(bad - 1, 3), read_cd_msf(bad - 1, 3)] {
+        packet(&mut bus, cdb, 0xFFFE).unwrap_err();
+        let s = packet(&mut bus, [0x03, 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0], 18).unwrap();
+        assert_eq!(s[0], 0xF0, "valid, current error");
+        assert_eq!(s[3..7], bad.to_be_bytes(), "{:02X?}", cdb);
+    }
     // The sectors around it read.
     for lba in [bad - 1, bad + 1] {
         assert_eq!(
@@ -270,6 +272,11 @@ fn sectors_whose_edc_fails_are_read_errors() {
     // An ending address that is the starting one reads nothing.
     let none = read_cd_msf(bad + 1, 0);
     assert_eq!(packet(&mut bus, none, 2352).unwrap(), Vec::<u8>::new());
+    // One before the starting one is an invalid field (MMC).
+    let mut backwards = read_cd_msf(bad + 1, 0);
+    backwards[3..6].copy_from_slice(&read_cd_msf(bad + 2, 0)[3..6]);
+    assert_eq!(packet(&mut bus, backwards, 2352), Err(0x54), "illegal request, aborted");
+    assert_eq!(sense(&mut bus), (0x05, 0x24, 0x00), "invalid field in CDB");
 }
 
 #[test]
