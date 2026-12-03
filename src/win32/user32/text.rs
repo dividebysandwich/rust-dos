@@ -686,7 +686,7 @@ fn gray_string_done(cpu: &mut Cpu, t: &Task, value: u32) -> u32 {
     let old = gdi32::dc::select_object(cpu, &[mem, checker]).unwrap_or(0);
     gdi32::draw::pat_blt(cpu, &[mem, 0, 0, cx, cy, DPO]);
     gdi32::dc::select_object(cpu, &[mem, old]);
-    gdi32::delete_object_now(cpu, checker);
+    gdi32::delete_object(cpu, &[checker]);
     // The black pixels, the text, become the source's set bits.
     let old_brush = (brush != 0).then(|| gdi32::dc::select_object(cpu, &[hdc, brush]));
     let fg = gdi32::dc::set_text_color(cpu, &[hdc, 0xFF_FFFF]).unwrap_or(0);
@@ -698,7 +698,9 @@ fn gray_string_done(cpu: &mut Cpu, t: &Task, value: u32) -> u32 {
         gdi32::dc::select_object(cpu, &[hdc, old]);
     }
     gdi32::dc::select_object(cpu, &[mem, t.var(GS_OLD_BITMAP)]);
-    gdi32::delete_object_now(cpu, t.var(GS_BITMAP));
+    // DeleteObject, which also takes a bitmap out of Windows 3.1's GDI
+    // heap for a Win16 program (`gdi32::free`).
+    gdi32::delete_object(cpu, &[t.var(GS_BITMAP)]);
     gdi32::dc::delete_dc(cpu, &[mem]);
     (value != 0) as u32
 }
@@ -710,7 +712,7 @@ fn halftone_brush(cpu: &mut Cpu) -> u32 {
     let rows: Vec<u8> = (0..8).flat_map(|y| [[0x55, 0], [0xAA, 0]][y % 2]).collect();
     let bitmap = gdi32::bitmap::new_ddb_with(cpu, 8, 8, 1, &rows);
     let brush = gdi32::create_pattern_brush(cpu, &[bitmap]).unwrap_or(0);
-    gdi32::delete_object_now(cpu, bitmap);
+    gdi32::delete_object(cpu, &[bitmap]);
     brush
 }
 
