@@ -17656,6 +17656,133 @@ fn draw_dib_draws_what_get_frame_gives_with_no_bits() {
     assert_eq!(code, 3, "the checks that failed: {:02b}", !code & 3);
 }
 
+/// GrayStringA's output function draws from (0, 0) on a memory DC, black
+/// on white, and every other pixel of what it drew reaches the DC at
+/// (x, y) in the brush given, as on Windows (Wine's TEXT_GrayString).
+/// With no count, the function gets the length of the string. The
+/// DST_COMPLEX function of DrawStateA also draws from (0, 0), with the
+/// DC's origin moved to (x, y). Age of Empires II's setup draws its
+/// disabled buttons' labels with GrayStringA (#2839).
+#[test]
+fn gray_string_and_draw_state_functions_draw_at_x_y() {
+    let gdi32: &[&str] = &[
+        "CreateCompatibleDC",
+        "CreateDIBSection",
+        "SelectObject",
+        "CreateSolidBrush",
+        "PatBlt",
+    ];
+    let user32: &[&str] = &["GrayStringA", "DrawStateA"];
+    let imports: &[(&str, &[&str])] = &[("GDI32.DLL", gdi32), ("USER32.DLL", user32)];
+    let names: Vec<&str> = imports.iter().flat_map(|(_, n)| n.iter().copied()).collect();
+    const PIXELS: u32 = 0x40;
+    const RESULT: u32 = 0x44;
+    const TEXT: u32 = 0x48;
+    const COUNT: u32 = 0x4C;
+    const RED: i32 = 0x00FF_0000;
+    const WHITE: i32 = 0x00FF_FFFF;
+    // A 32 by 8 DIB, bottom-up, its pixels black.
+    let mut data = bitmap_info(32, 8, 32, &[0; 4]);
+    data.resize(0x50, 0);
+    data[TEXT as usize..][..4].copy_from_slice(b"abc\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        a.push(0)?;
+        a.call(f("CreateCompatibleDC"))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[l.at(0) as i32, 0, l.at(PIXELS) as i32, 0, 0])?;
+        a.push(esi)?;
+        a.call(f("CreateDIBSection"))?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("SelectObject"))?;
+        a.push(0x0000_00FF)?;
+        a.call(f("CreateSolidBrush"))?;
+        a.mov(edi, eax)?;
+        // GrayStringA(dc, red, function, "abc", 0, 16, 2, 4, 4); the
+        // call pushes the function's address, the code after it.
+        push_args(a, &[l.at(TEXT) as i32, 0, 16, 2, 4, 4])?;
+        let mut gray = a.create_label();
+        a.call(gray)?;
+        // The function: it keeps its count, and draws a black 4 by 4
+        // square at (0, 0) of its DC.
+        a.mov(eax, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(l.at(COUNT)), eax)?;
+        push_args(a, &[0, 0, 4, 4, 0x0000_0042])?;
+        a.push(dword_ptr(esp + 24))?;
+        a.call(f("PatBlt"))?;
+        a.mov(eax, 1)?;
+        a.ret_1(12)?;
+        a.set_label(&mut gray)?;
+        a.push(edi)?;
+        a.push(esi)?;
+        a.call(f("GrayStringA"))?;
+        a.mov(dword_ptr(l.at(RESULT)), eax)?;
+        // DrawStateA(dc, 0, function, 0, 0, 24, 1, 2, 2, DST_COMPLEX).
+        push_args(a, &[0, 0, 24, 1, 2, 2, 0])?;
+        let mut state = a.create_label();
+        a.call(state)?;
+        // The function: a white 2 by 2 square at (0, 0).
+        push_args(a, &[0, 0, 2, 2, 0x00FF_0062])?;
+        a.push(dword_ptr(esp + 24))?;
+        a.call(f("PatBlt"))?;
+        a.mov(eax, 1)?;
+        a.ret_1(20)?;
+        a.set_label(&mut state)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("DrawStateA"))?;
+        // Count the pixels of a colour in the columns given, in ecx. A
+        // pixel's top byte isn't the colour's.
+        let count = |a: &mut CodeAssembler, color: i32, columns: std::ops::Range<i32>| {
+            a.xor(ecx, ecx)?;
+            a.mov(eax, dword_ptr(l.at(PIXELS)))?;
+            for row in 0..8 {
+                for column in columns.clone() {
+                    let mut other = a.create_label();
+                    a.mov(edx, dword_ptr(eax + (row * 32 + column) * 4))?;
+                    a.and(edx, 0x00FF_FFFF)?;
+                    a.cmp(edx, color)?;
+                    a.jne(other)?;
+                    a.inc(ecx)?;
+                    a.set_label(&mut other)?;
+                }
+            }
+            Ok::<(), IcedError>(())
+        };
+        // The exit code: a bit for each check that passed.
+        a.xor(ebx, ebx)?;
+        a.cmp(dword_ptr(l.at(RESULT)), 1)?;
+        bit_if_equal(a, 0)?;
+        // Half of the square is red, all of it at x 16 to 19.
+        count(a, RED, 0..32)?;
+        a.cmp(ecx, 8)?;
+        bit_if_equal(a, 1)?;
+        count(a, RED, 16..20)?;
+        a.cmp(ecx, 8)?;
+        bit_if_equal(a, 2)?;
+        // The white square is the only white, at (24, 1) to (25, 2):
+        // rows 1 and 2 from the top are the DIB's rows 6 and 5.
+        count(a, WHITE, 0..32)?;
+        a.cmp(ecx, 4)?;
+        bit_if_equal(a, 3)?;
+        a.mov(eax, dword_ptr(l.at(PIXELS)))?;
+        a.mov(ecx, dword_ptr(eax + (6 * 32 + 24) * 4))?;
+        a.and(ecx, dword_ptr(eax + (6 * 32 + 25) * 4))?;
+        a.and(ecx, dword_ptr(eax + (5 * 32 + 24) * 4))?;
+        a.and(ecx, dword_ptr(eax + (5 * 32 + 25) * 4))?;
+        a.and(ecx, 0x00FF_FFFF)?;
+        a.cmp(ecx, WHITE)?;
+        bit_if_equal(a, 4)?;
+        a.cmp(dword_ptr(l.at(COUNT)), 3)?;
+        bit_if_equal(a, 5)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, _) = run("gray_string_x_y", image);
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
+}
+
 const WS_VISIBLE: i32 = 0x1000_0000;
 const PM_REMOVE: i32 = 1;
 
