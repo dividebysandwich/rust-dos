@@ -330,13 +330,15 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   as "Removing work" in `docs/comparing-builds.md` defines it. Read that
   first: it also says what the description has to show.
 - **Any other change made for speed** shows its output unchanged in the
-  same way. Counts and a profile then predict its gain. One under the
-  noise isn't timed for speed: "The program a speed change is for comes
-  first" in `docs/comparing-builds.md` says what becomes of it. One over
-  the noise stays a draft until it is timed. A change contained in a
-  function or a flow adds a benchmark of it, whose instruction counts
-  (`tools/icount.py`) have to drop, unless it saves time that no count
-  shows. Then time the program it is for, alone, on a quiet machine,
+  same way. Its instruction counts come next, since they need no quiet
+  machine ("Counts come first" in `docs/comparing-builds.md`):
+  `tools/icount.py program` on the program it is for, and for a change
+  contained in a function or a flow a benchmark of it, whose counts
+  have to drop, unless it saves time that no count shows. The counts and
+  a profile then predict its gain. One under the noise isn't timed for
+  speed: "The program a speed change is for comes first" there says
+  what becomes of it. One over the noise stays a draft until it is
+  timed. Then time the program it is for, alone, on a quiet machine,
   main against the branch on the same machine and scene: a first pair of
   `tools/timing.py` (`run --first-pair`) that has to show the branch
   ahead, then a `series` of the same scene. Report its verdicts before
@@ -356,7 +358,10 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   that code, as "Timing runs" says. If none does, time the program the
   work is for, except in tier 3. A slowdown that those runs confirm is
   explained or fixed. One that stays unclear is reported and doesn't
-  hold the change back. If such a change isn't in performance-sensitive
+  hold the change back. A change there that keeps the work the same, a
+  refactor such as sharing code between two cards, shows that with the
+  counts above before any timing, and is timed only where they rise or
+  can't see its cost. If such a change isn't in performance-sensitive
   code, it isn't timed, and its description makes no claim about how
   fast the host runs it.
 - **On a busy machine** (the user says so, or `rust-dos-lock status`

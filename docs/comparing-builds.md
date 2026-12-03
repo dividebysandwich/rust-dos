@@ -108,6 +108,28 @@ Any other change made for speed is timed (below). That includes one that
 moves work to cheaper code, trades one cost for another, or adds a
 check, a lookup or a larger table on a hot path.
 
+### Counts come first
+
+Take the counts before any timing, on whatever machine is at hand: they
+don't change with the other work the machine runs, and a quiet machine
+is scarce. A change made for speed, and a change to
+performance-sensitive code that is meant to keep the work the same (a
+refactor, code shared between two cards), each show:
+
+- `tools/icount.py program` on the program the change is for, main
+  against the branch, over the deterministic scene of its comparison;
+- for a change contained in a function or a flow, a benchmark of it in
+  `benches/icount.rs`, written before the change, so that
+  `tools/icount.py --base` compares the old code with the new.
+
+A change that removes work goes ready on these and the conditions
+above. A refactor goes ready on them when no count rises beyond the
+noise, and the threads it changes are counted ("What the counts can't
+show" in [benchmarks.md](benchmarks.md) says which aren't). Everything
+else waits for a timing, which then only has to settle what the counts
+can't see: cache misses, waits between threads, the GPU's time, and
+work moved to cheaper instructions.
+
 ## Timing runs
 
 Time main and the branch with `tools/timing.py` on a quiet Windows
