@@ -314,6 +314,36 @@ impl Voodoo {
         }
     }
 
+    /// Whether a Banshee's FIFO has nothing to do for a write at `now`:
+    /// no swap waits for its retrace and none the frame rate cap holds
+    /// back is due. `fifo_write` then neither makes a swap, retires one,
+    /// runs a command FIFO nor counts the write.
+    pub(crate) fn banshee_fifo_quiet(&self, now: Now) -> bool {
+        self.banshee.is_some()
+            && self.swaps.is_empty()
+            && self.deferred.is_none_or(|(_, due)| due > now.ticks)
+    }
+
+    /// The register and chips of a Banshee's triangle parameter or
+    /// triangleCMD written at dword `offset` of BAR0 (vertexAx to
+    /// ftriangleCMD, 008h-100h), which `banshee_3d_register` hands to
+    /// `register_to` with nothing else to do: None for any other offset,
+    /// or a register the chip doesn't take.
+    pub(crate) fn banshee_parameter(&self, offset: u32) -> Option<(usize, u32)> {
+        if !(0x20_0000..0x60_0000).contains(&offset) {
+            return None;
+        }
+        let regnum = ((offset >> 2) & 0xFF) as usize;
+        if !(VERTEX_AX..=FTRIANGLE_CMD).contains(&regnum) || self.chip.access[regnum] & WRITE == 0 {
+            return None;
+        }
+        let chips = match (offset >> 10) & 0xF {
+            0 => 0xF,
+            chips => chips,
+        };
+        Some((regnum, chips & self.chipmask))
+    }
+
     /// Whether the command FIFOs wait for a swap: one waiting for its
     /// retrace, or one the frame rate cap holds back. The packets after
     /// that one set the next frame's leftOverlayBuf, which the held swap

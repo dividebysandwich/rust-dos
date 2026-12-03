@@ -193,7 +193,7 @@ impl Voodoo {
         let access = self.access(|layout| backlog::triangle(layout, &st, &verts));
         let rotate = self.reg[FBZ_MODE] & (1 << 2 | 1 << 12) == 1 << 2;
         let spills = backlog::spills(&st, &verts, self.fbi.height);
-        let job = Job::Triangle { st, p, verts, texcount };
+        let job = Job::triangle(st, p, verts, texcount);
         if rotate || spills {
             // Stippling in rotate mode goes on from pixel to pixel across
             // the triangle, and pixels right of the rows land in the next
@@ -293,7 +293,7 @@ impl Voodoo {
         }
         let access = self.access(|layout| backlog::fastfill(layout, &st, (sx, ex, sy, ey)));
         let spills = backlog::fill_spills(&st, ex, sy, ey, self.fbi.height);
-        let job = Job::Fastfill { st, dither, x0: sx, x1: ex, y0: sy, y1: ey };
+        let job = Job::Fastfill { st: Box::new(st), dither, x0: sx, x1: ex, y0: sy, y1: ey };
         if spills {
             // Into the next rows' memory, which other workers draw.
             self.flush();

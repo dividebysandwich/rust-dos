@@ -90,23 +90,12 @@ fn worker_dispatch_matches_whole_triangle_drawing() {
         let p = parameters();
         let verts = [(0.0, 0.0), (0.0, 16.0), (32.0, 16.0)];
         let mut expected = Stats::default();
-        Job::Triangle {
-            st: reference,
-            p,
-            verts,
-            texcount: 2,
-        }
-        .run_all(&mut 0, &mut expected);
+        Job::triangle(reference, p, verts, 2).run_all(&mut 0, &mut expected);
         for workers in [0, 1, 4] {
             let st = two_unit_state(regs);
             let output = st.fb.clone();
             let pool = Pool::new(workers);
-            pool.submit(Job::Triangle {
-                st,
-                p,
-                verts,
-                texcount: 2,
-            });
+            pool.submit(Job::triangle(st, p, verts, 2));
             pool.flush();
             assert_eq!(pool.stats(), expected, "workers={workers}");
             assert!(

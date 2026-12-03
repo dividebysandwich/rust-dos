@@ -15,6 +15,7 @@ use super::super::banshee::render3d::{
 };
 use super::super::raster::{Stride, TmuRaster};
 use super::super::regs::*;
+use super::super::workers::Triangle;
 use super::super::{Board, Now};
 use super::order::{Range, Recorded};
 use super::*;
@@ -947,12 +948,7 @@ fn job(v: &mut Voodoo, y: u32, c: u16, units: usize) -> Job {
     let st = v.raster_state(v.fbi.rgboffs[0] as usize / 2, units);
     let y = y as f32;
     let verts = [(0.0, y), (16.0, y), (0.0, y + 1.0)];
-    Job::Triangle {
-        st,
-        p,
-        verts,
-        texcount: units,
-    }
+    Job::triangle(st, p, verts, units)
 }
 
 /// The jobs of `a_texel_read_waits_for_an_earlier_draw`.
@@ -986,21 +982,17 @@ fn a_full_record_joins_the_closest_textures() {
     let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
     set(&mut v, FBZ_COLOR_PATH, TEXTURED);
     let fb = v.fbi.ram.clone();
-    let Job::Triangle { st, p, verts, .. } = job(&mut v, 0, 0, 1) else {
+    let Job::Triangle(t) = job(&mut v, 0, 0, 1) else {
         unreachable!()
     };
+    let Triangle { st, p, verts, .. } = *t;
     // 64x64 texels of a byte each, and no buffers.
     let read = |at: u32| {
         let mut st = st.clone();
         let t = st.tmu[0].as_mut().unwrap();
         (t.mode, t.wmask, t.hmask) = (1 << 27, 63, 63);
         t.lodoffset[0] = at;
-        Job::Triangle {
-            st,
-            p,
-            verts,
-            texcount: 1,
-        }
+        Job::triangle(st, p, verts, 1)
     };
     let mut record = Record::default();
     for i in 0..64 {
@@ -1123,9 +1115,10 @@ fn texels(t_lod: u32, base: u32, change: impl Fn(&mut TmuRaster)) -> Vec<Range> 
     let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
     voodoo3(&mut v, base);
     set(&mut v, T_LOD, t_lod);
-    let Job::Triangle { mut st, .. } = job(&mut v, 0, 0, 1) else {
+    let Job::Triangle(t) = job(&mut v, 0, 0, 1) else {
         unreachable!()
     };
+    let mut st = t.st;
     let t = st.tmu[0].as_mut().unwrap();
     change(t);
     let mut ranges = Vec::new();
@@ -1161,7 +1154,8 @@ fn texel_ranges_are_never_smaller() {
     voodoo3(&mut v, A);
     set(&mut v, COL_BUFFER_ADDR, B);
     let mut job = job(&mut v, 0, 0, 2);
-    if let Job::Triangle { st, .. } = &mut job {
+    if let Job::Triangle(t) = &mut job {
+        let st = &mut t.st;
         st.tmu[0].as_mut().unwrap().ram = Vram::new(16);
         st.tmu[1].as_mut().unwrap().lodoffset[0] = APART;
     }
@@ -1178,7 +1172,8 @@ fn two_units(change: impl Fn(&mut RasterState)) -> (Turn, Vec<Range>) {
     voodoo3(&mut v, A);
     set(&mut v, COL_BUFFER_ADDR, A);
     let mut job = job(&mut v, 0, 0, 2);
-    if let Job::Triangle { st, .. } = &mut job {
+    if let Job::Triangle(t) = &mut job {
+        let st = &mut t.st;
         st.tmu[1].as_mut().unwrap().lodoffset[0] = APART;
         change(st);
     }
@@ -1212,7 +1207,8 @@ fn untextured(setup: impl Fn(&mut Voodoo), change: impl Fn(&mut RasterState)) ->
     set(&mut v, COL_BUFFER_ADDR, A);
     setup(&mut v);
     let mut job = job(&mut v, 0, GREEN, 0);
-    if let Job::Triangle { st, .. } = &mut job {
+    if let Job::Triangle(t) = &mut job {
+        let st = &mut t.st;
         change(st);
     }
     job
@@ -1257,9 +1253,10 @@ fn written_ranges_are_never_smaller() {
         },
         keep,
     );
-    let Job::Triangle { st, .. } = &narrow else {
+    let Job::Triangle(t) = &narrow else {
         unreachable!()
     };
+    let st = &t.st;
     let (rows, columns) = (Some((0, 2)), (0, 300));
     let size = st.fb.bytes() as u64;
     let uses = order::uses(order::buffers(st, true), rows, columns, size);
@@ -1281,8 +1278,8 @@ fn written_ranges_are_never_smaller() {
     // Without clipping: its own rows, or all of the memory where they
     // may wrap around.
     let mut two_rows = untextured(|_| (), keep);
-    if let Job::Triangle { verts, .. } = &mut two_rows {
-        *verts = [(0.0, 0.0), (16.0, 0.0), (0.0, 2.0)];
+    if let Job::Triangle(t) = &mut two_rows {
+        t.verts = [(0.0, 0.0), (16.0, 0.0), (0.0, 2.0)];
     }
     let buffers = recorded(&two_rows);
     let first = (a, a + 1280 + 2 * 12);
@@ -1346,9 +1343,10 @@ fn a_depth_buffer_counts_only_where_it_is_used() {
             |v| set(v, AUX_BUFFER_ADDR, APART),
             |st| (st.fbz_mode, st.alpha_mode) = (COLOR | fbz, alpha),
         );
-        let Job::Triangle { st, .. } = &job else {
+        let Job::Triangle(t) = &job else {
             unreachable!()
         };
+        let st = &t.st;
         order::buffers(st, true)[1]
     };
     let used = |written| Some((linear(APART, 640), written));
@@ -1389,18 +1387,14 @@ fn a_changed_state_is_looked_at() {
     set(&mut v, FBZ_MODE, CLIP | COLOR | DEPTH);
     set(&mut v, FBZ_COLOR_PATH, TEXTURED);
     clip(&mut v, (4, 8), (1, 2));
-    let Job::Triangle { st, p, verts, .. } = job(&mut v, 1, 0, 1) else {
+    let Job::Triangle(t) = job(&mut v, 1, 0, 1) else {
         unreachable!()
     };
+    let Triangle { st, p, verts, .. } = *t;
     let turn = |record: &mut Record, change: &dyn Fn(&mut RasterState)| {
         let mut st = st.clone();
         change(&mut st);
-        let job = Job::Triangle {
-            st,
-            p,
-            verts,
-            texcount: 1,
-        };
+        let job = Job::triangle(st, p, verts, 1);
         assert_eq!(record.turn(&job), Turn::Queued);
     };
     // Whether the second triangle's texels were looked at, and whether
@@ -1462,19 +1456,15 @@ fn a_new_texture_in_the_same_buffers_is_looked_at_alone() {
     set(&mut v, FBZ_MODE, CLIP | COLOR);
     set(&mut v, FBZ_COLOR_PATH, TEXTURED);
     clip(&mut v, (0, 4), (0, 2));
-    let Job::Triangle { st, p, verts, .. } = job(&mut v, 0, 0, 1) else {
+    let Job::Triangle(t) = job(&mut v, 0, 0, 1) else {
         unreachable!()
     };
+    let Triangle { st, p, verts, .. } = *t;
     // 256x256 texels of two bytes each, at `at`.
     let read = |at: u32| {
         let mut st = st.clone();
         st.tmu[0].as_mut().unwrap().lodoffset[0] = at;
-        Job::Triangle {
-            st,
-            p,
-            verts,
-            texcount: 1,
-        }
+        Job::triangle(st, p, verts, 1)
     };
     let mut record = Record::default();
     // Row 0 of A, written.

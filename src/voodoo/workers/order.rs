@@ -302,7 +302,8 @@ impl Record {
     /// to the record.
     pub fn turn(&mut self, job: &Job) -> Turn {
         let fb = match job {
-            Job::Triangle { st, .. } | Job::Fastfill { st, .. } => &st.fb,
+            Job::Triangle(t) => &t.st.fb,
+            Job::Fastfill { st, .. } => &st.fb,
             Job::Pixels { fb, .. } | Job::Rows { fb, .. } => fb,
             Job::Bytes { .. } | Job::Meet | Job::Whole(_) => {
                 self.clear();
@@ -330,8 +331,8 @@ impl Record {
     /// `turn` for a job in the record's memory, `fb`.
     fn turn_in(&mut self, job: &Job, fb: &Vram) -> Turn {
         let size = fb.bytes() as u64;
-        if let Job::Triangle { st, verts, .. } = job {
-            return self.triangle(st, verts, size);
+        if let Job::Triangle(t) = job {
+            return self.triangle(&t.st, &t.verts, size);
         }
         self.last = None;
         self.texels.clear();
