@@ -47,7 +47,9 @@ fn took_closing_quote(arg: &[u8]) -> bool {
 /// value of an option that takes a host path is split with backslashes
 /// as plain characters: -d gets `D:\games\doom\` and the options stay
 /// options. Every other argument keeps the C runtime's rules, so `run
-/// PROG "say \"hi\""` on the same line still passes `say "hi"`.
+/// PROG "say \"hi\""` on the same line still passes `say "hi"`, unless
+/// they end it as a path that took its closing quote, as in `run DIR
+/// "C:\"`: then it is split as a path too.
 #[cfg(windows)]
 fn windows_args() -> Vec<std::ffi::OsString> {
     use std::os::windows::ffi::OsStringExt;
@@ -305,15 +307,14 @@ impl<'a> Shape<'a> {
 
 /// Split the UTF-16 command line `line` into arguments as Windows' C
 /// runtime does, except that the arguments that `shape` says are host
-/// paths take backslashes as plain characters. Spaces and tabs outside
-/// quotes end an argument, a quote starts or ends a quoted part, and
-/// `""` inside a quoted part is a quote in the argument. In the other
-/// arguments, backslashes before a quote are halved, and an odd one out
-/// makes the quote part of the argument.
+/// paths, and those that the C runtime's rules would end as such a path
+/// (`took_closing_quote`), take backslashes as plain characters. Spaces
+/// and tabs outside quotes end an argument, a quote starts or ends a
+/// quoted part, and `""` inside a quoted part is a quote in the
+/// argument. In the other arguments, backslashes before a quote are
+/// halved, and an odd one out makes the quote part of the argument.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn split(line: &[u16], shape: &mut Shape) -> Vec<Vec<u16>> {
-    const QUOTE: u16 = b'"' as u16;
-    const BACKSLASH: u16 = b'\\' as u16;
     let blank = |c: u16| c == 0x20 || c == 0x09;
     let mut args = Vec::new();
     let mut at = 0;
@@ -326,41 +327,61 @@ fn split(line: &[u16], shape: &mut Shape) -> Vec<Vec<u16>> {
         }
         let (start, whole) = start_of(&line[at..]);
         let rules = shape.rules(&start, whole);
-        let mut arg = Vec::new();
-        let mut quoted = false;
-        while at < line.len() {
-            let c = line[at];
-            at += 1;
-            match c {
-                BACKSLASH if rules == Rules::Runtime => {
-                    let mut count = 1;
-                    while line.get(at) == Some(&BACKSLASH) {
-                        count += 1;
-                        at += 1;
-                    }
-                    if line.get(at) == Some(&QUOTE) {
-                        arg.extend(std::iter::repeat_n(BACKSLASH, count / 2));
-                        if count % 2 == 1 {
-                            arg.push(QUOTE);
-                            at += 1;
-                        }
-                    } else {
-                        arg.extend(std::iter::repeat_n(BACKSLASH, count));
-                    }
-                }
-                QUOTE if quoted && line.get(at) == Some(&QUOTE) => {
-                    arg.push(QUOTE);
-                    at += 1;
-                }
-                QUOTE => quoted = !quoted,
-                c if blank(c) && !quoted => break,
-                c => arg.push(c),
-            }
+        let (mut arg, mut end) = split_one(line, at, rules);
+        let mut text = String::from_utf16_lossy(&arg);
+        // An argument that the C runtime's rules end as a path that took
+        // its closing quote, as `run DIR "C:\"` gives `C:"`, is split as
+        // a path: the same test as the one that sent the whole line here
+        // (`took_closing_quote`), which a `\"` put in on purpose fails.
+        if rules == Rules::Runtime && took_closing_quote(text.as_bytes()) {
+            (arg, end) = split_one(line, at, Rules::Path);
+            text = String::from_utf16_lossy(&arg);
         }
-        shape.take(&String::from_utf16_lossy(&arg));
+        at = end;
+        shape.take(&text);
         args.push(arg);
     }
     args
+}
+
+/// The argument that starts at `line[at]`, which isn't a blank, split by
+/// `rules` as `split` says, and where the line goes on after it.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn split_one(line: &[u16], mut at: usize, rules: Rules) -> (Vec<u16>, usize) {
+    const QUOTE: u16 = b'"' as u16;
+    const BACKSLASH: u16 = b'\\' as u16;
+    let mut arg = Vec::new();
+    let mut quoted = false;
+    while at < line.len() {
+        let c = line[at];
+        at += 1;
+        match c {
+            BACKSLASH if rules == Rules::Runtime => {
+                let mut count = 1;
+                while line.get(at) == Some(&BACKSLASH) {
+                    count += 1;
+                    at += 1;
+                }
+                if line.get(at) == Some(&QUOTE) {
+                    arg.extend(std::iter::repeat_n(BACKSLASH, count / 2));
+                    if count % 2 == 1 {
+                        arg.push(QUOTE);
+                        at += 1;
+                    }
+                } else {
+                    arg.extend(std::iter::repeat_n(BACKSLASH, count));
+                }
+            }
+            QUOTE if quoted && line.get(at) == Some(&QUOTE) => {
+                arg.push(QUOTE);
+                at += 1;
+            }
+            QUOTE => quoted = !quoted,
+            0x20 | 0x09 if !quoted => break,
+            c => arg.push(c),
+        }
+    }
+    (arg, at)
 }
 
 /// The start of the argument at the front of `line`, for `Shape::rules`:
@@ -501,7 +522,8 @@ mod tests {
     #[test]
     fn paths_of_subcommands_and_their_positional_arguments() {
         // report's program, run's -d, unpack's archive and -t, commit's
-        // image after `--`; run's command keeps the C runtime's rules.
+        // image after `--`; run's command keeps the C runtime's rules,
+        // except for a word that they end as a path that took its quote.
         assert_eq!(
             split(r#"rust-dos --log "D:\logs\" report "D:\game\" --name "x \"y\"""#),
             [
@@ -517,7 +539,7 @@ mod tests {
         assert_eq!(
             split(r#"rust-dos run -d "C:\a b\" --cycles 5 FIND "\"x\"" "C:\y\""#),
             [
-                "rust-dos", "run", "-d", r"C:\a b\", "--cycles", "5", "FIND", r#""x""#, r#"C:\y""#
+                "rust-dos", "run", "-d", r"C:\a b\", "--cycles", "5", "FIND", r#""x""#, r"C:\y\"
             ]
         );
         assert_eq!(
@@ -546,6 +568,34 @@ mod tests {
                 "cmd",
                 r#"a "b""#
             ]
+        );
+    }
+
+    #[test]
+    fn an_argument_that_took_its_closing_quote_is_split_as_a_path() {
+        // The C runtime's rules give `C:"` and `C:\A B" /S`, as on a line
+        // that splits cleanly; the test that sends the line here sends
+        // the argument too. A `\"` put in on purpose stays a quote.
+        assert_eq!(
+            split(r#"rust-dos run DIR "C:\""#),
+            ["rust-dos", "run", "DIR", r"C:\"]
+        );
+        assert_eq!(
+            split(r#"rust-dos -d "C:\d\" run XCOPY "C:\A B\" /S "say \"hi\"""#),
+            [
+                "rust-dos",
+                "-d",
+                r"C:\d\",
+                "run",
+                "XCOPY",
+                r"C:\A B\",
+                "/S",
+                r#"say "hi""#
+            ]
+        );
+        assert_eq!(
+            split(r#"rust-dos report --notes "in C:\GAMES\" G"#),
+            ["rust-dos", "report", "--notes", r"in C:\GAMES\", "G"]
         );
     }
 
