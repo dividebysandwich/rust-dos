@@ -658,13 +658,11 @@ pub struct Activity {
     pub window_copies: u64,
     /// Frames the built-in Windows showed for the program: bursts of what
     /// it wrote into the picture shown (`shown_write`) that are a frame,
-    /// a copy or a window's picture by the rules above, in what they
-    /// changed of it.
+    /// a copy or a window's picture by the rules above, and changed it.
     pub presents: u64,
     /// The bursts of the built-in Windows' writes into the picture shown
-    /// that changed too little of it to be a present, mostly nothing, and
-    /// in all they wrote are a frame, a copy or a window: the same
-    /// picture shown again (`shown_write`).
+    /// that are a frame, a copy or a window's picture but changed
+    /// nothing: the same picture shown again (`shown_write`).
     pub repeats: u64,
     /// The presents that were only a window's pictures: neither a frame
     /// nor a copy.
@@ -708,12 +706,10 @@ pub struct Activity {
     window_span: u64,
     window_min: u64,
     window_slack: u64,
-    /// The windows the program's own bursts redraw, those the built-in
-    /// Windows' bursts redraw for it in what they changed, and those its
-    /// bursts redraw in all they wrote, changed or not (`repeats`).
+    /// The windows the program's own bursts redraw, and those the built-in
+    /// Windows' bursts redraw for it.
     window: Windows,
     shown_window: Windows,
-    shown_again: Windows,
     /// Where the picture shown lies among the offsets writes come with,
     /// from its first byte to past its last (`picture`), and whether that
     /// is known.
@@ -736,16 +732,14 @@ pub struct Activity {
     outside_retrace: Option<(u64, u64)>,
     /// Whether the program read the status register since its last flip.
     read_since_flip: bool,
-    /// The burst of the built-in Windows' writes going on, and of those
-    /// of them that changed the picture.
+    /// The burst of the built-in Windows' writes going on, and whether
+    /// it changed the picture.
     shown: Burst,
-    shown_changed: Burst,
+    shown_changed: bool,
     /// Whether the built-in Windows set other colours for the screen
-    /// since the last of its writes (`recolored`), and whether it did
-    /// before or during the burst going on: all of that burst's writes
-    /// then change the picture.
+    /// since the last of its writes (`recolored`): the burst they join
+    /// changes the picture.
     recolor: bool,
-    shown_recolored: bool,
 }
 
 /// A burst of writes to video memory: its bytes, the instruction of its
@@ -982,63 +976,52 @@ impl Activity {
     /// Castaway's sprites, through GDI) waits, as on main, and isn't
     /// taken for a program at work and run flat out.
     ///
-    /// Only the writes that `changed` the picture make a present: a
-    /// write of the bytes the picture already shows draws nothing.
+    /// Only a burst that `changed` the picture is a present: a write of
+    /// the bytes the picture already shows draws nothing.
     /// Star Wars: Galactic Battlegrounds blits its whole screen to the
     /// primary surface on each pass of its main loop, and in a battle
     /// most of them show the picture before them again: from 150,000 to
     /// 500,000 cycles a ms, 18 to 170 blits a second showed 13 to 14
     /// pictures. Counted as frames, the blits followed the speed past
     /// the display's refresh rate, and `cycles=auto` held the speed at
-    /// its least for frames nobody sees (#2796). A burst that changed
-    /// too little to be a present but wrote a frame or a copy in all is
-    /// a `repeat`, which `AutoSpeed::update` counts where nothing
-    /// changed. So is one that redrew a window in all it wrote, which
-    /// `shown_again` follows apart from `shown_window`: a program in a
-    /// small window of the desktop that blits its still picture there
-    /// keeps its frames as one on the whole screen does.
+    /// its least for frames nobody sees (#2796). Whether a burst is a
+    /// frame, a copy or a window's picture goes by all it wrote, as on
+    /// main, and any change in it makes it a present: a picture that
+    /// changes in a few rows (a battle's units, a pointer) is a new
+    /// picture. One that changed nothing is a `repeat`, which
+    /// `AutoSpeed::update` counts where nothing changed: a program that
+    /// shows its still picture over and over keeps its frames.
     ///
     /// After other colours were set for the screen (`recolored`), the
     /// next burst changes the picture whatever bytes it writes: a fade
     /// or a palette's animation blits the same bytes in new colours.
     pub fn shown_write(&mut self, at: u64, low: u64, high: u64, bytes: u64, changed: bool) {
-        let (s, c) = (self.shown, self.shown_changed);
+        let s = self.shown;
         if at.saturating_sub(s.last) > BURST_GAP {
             let sizes = self.window_sizes();
-            if c.bytes >= self.burst_min {
-                self.presents += 1;
+            // A frame or a copy, a window's picture, or neither.
+            let (shown, window) = if s.bytes >= self.burst_min {
+                (true, false)
             } else {
-                let redrew = self.shown_window.redrew(c.bytes, c.low, c.high, sizes);
-                let again = s.bytes < self.burst_min
-                    && self.shown_again.redrew(s.bytes, s.low, s.high, sizes);
-                if self.is_copy(c.bytes, c.low, c.high) {
-                    self.presents += 1;
-                } else if redrew {
-                    self.presents += 1;
-                    self.shown_windows += 1;
-                } else if s.bytes >= self.burst_min
-                    || self.is_copy(s.bytes, s.low, s.high)
-                    || again
-                {
-                    self.repeats += 1;
-                }
+                let redrew = self.shown_window.redrew(s.bytes, s.low, s.high, sizes);
+                let copy = self.is_copy(s.bytes, s.low, s.high);
+                (copy || redrew, !copy && redrew)
+            };
+            if shown && self.shown_changed {
+                self.presents += 1;
+                self.shown_windows += u64::from(window);
+            } else if shown {
+                self.repeats += 1;
             }
             self.shown = Burst::default();
-            self.shown_changed = Burst::default();
-            self.shown_recolored = false;
+            self.shown_changed = false;
         }
-        self.shown_recolored |= std::mem::take(&mut self.recolor);
-        let changed = changed || self.shown_recolored;
-        let add = |s: &mut Burst| {
-            s.bytes += bytes;
-            s.low = s.low.min(low);
-            s.high = s.high.max(high);
-            s.last = at;
-        };
-        add(&mut self.shown);
-        if changed {
-            add(&mut self.shown_changed);
-        }
+        self.shown_changed |= changed || std::mem::take(&mut self.recolor);
+        let s = &mut self.shown;
+        s.bytes += bytes;
+        s.low = s.low.min(low);
+        s.high = s.high.max(high);
+        s.last = at;
     }
 
     /// The built-in Windows set other colours for the screen: the bursts
@@ -1223,11 +1206,9 @@ impl Activity {
             (self.window_span, self.window_min, self.window_slack) = window;
             self.window = Windows::default();
             self.shown_window = Windows::default();
-            self.shown_again = Windows::default();
         }
         self.window.retrace();
         self.shown_window.retrace();
-        self.shown_again.retrace();
     }
 
     /// Where the picture shown lies among the offsets `video_write` gets,
@@ -7543,13 +7524,14 @@ mod tests {
             at += 100_000;
             a.shown_write(at, 0, screen, screen, blit % 4 == 0);
         }
-        // A blit that changes only a pointer's rows shows the picture
-        // again too.
+        // A blit that changes only a few rows (a battle's units, a
+        // pointer) shows a new picture.
         at += 100_000;
-        a.shown_write(at, 0, 1000 * 1024, 1000 * 1024, false);
-        a.shown_write(at + 10, 1000 * 1024, 1032 * 1024, 32 * 1024, true);
+        a.shown_write(at, 0, 700 * 1024, 700 * 1024, false);
+        a.shown_write(at + 10, 700 * 1024, 732 * 1024, 32 * 1024, true);
+        a.shown_write(at + 20, 732 * 1024, screen, 36 * 1024, false);
         a.shown_write(at + 100_000, 0, 4, 4, true);
-        assert_eq!((a.presents, a.repeats), (5, 16));
+        assert_eq!((a.presents, a.repeats), (6, 15));
     }
 
     #[test]
@@ -7731,7 +7713,8 @@ mod tests {
         let speed = loop {
             bus.clock.icount += step;
             let at = bus.clock.icount;
-            bus.activity.shown_write(at, 100_000, 100_000 + 640 * 2 * 32, sprite, true);
+            bus.activity
+                .shown_write(at, 100_000, 100_000 + 640 * 2 * 32, sprite, true);
             if let Some(speed) = auto.update(bus, true, HOST, 0) {
                 break speed;
             }
