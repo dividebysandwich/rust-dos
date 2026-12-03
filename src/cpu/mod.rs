@@ -1213,25 +1213,45 @@ impl Cpu {
     /// Whether the process `psp` is a PSP a program made that has a
     /// terminate address to end at. A PSP made from the INT 22h vector and
     /// never given an address of its own holds the BIOS's IRET (under a
-    /// program the shell started) or the address its maker returns to when
-    /// it ends (under one EXEC started, which set the vector). Neither
-    /// leads back into the maker: such a process ends as one with no
-    /// context kept, back at the shell. Once a child the maker started
+    /// program the shell started) or the address that a process EXEC
+    /// started returns to when it ends (under that process, or under a PSP
+    /// made under it that took the vector over too, as EXEC set it).
+    /// Neither leads back into the maker: such a process ends as one with
+    /// no context kept, back at the shell. Once a child the maker started
     /// through EXEC has ended, the vector holds the address that EXEC
     /// returned to in the maker, as on DOS, and a PSP made from it then
-    /// ends there. A maker that is itself a PSP a program made has the
-    /// terminate address that program gave it, which leads back into that
-    /// program: a loader that points INT 22h at its own code and makes a
-    /// PSP for each part it runs, with a part that runs the next one
-    /// (ACME's Bugfixed), gets each part back there, the nested ones too.
+    /// ends there. A loader that gives the PSP it makes an address in its
+    /// own code, and has the program it runs make each next PSP with the
+    /// same address (ACME's Bugfixed), gets each part back there, the
+    /// nested ones too (`exec_return_inherited`).
     pub fn ends_in_its_maker(&mut self, psp: u16) -> bool {
         let base = psp as u32 * 16;
         let terminate = self.bus.guest_read_32(base + 0x0A);
         let maker = self.bus.guest_read_16(base + 0x16);
-        let inherited = maker != 0
-            && terminate == self.bus.guest_read_32(maker as u32 * 16 + 0x0A)
-            && self.started_by_exec(maker);
-        !self.started_by_exec(psp) && terminate != crate::bios::default_ivt()[0x22] && !inherited
+        !self.started_by_exec(psp)
+            && terminate != crate::bios::default_ivt()[0x22]
+            && !self.exec_return_inherited(maker, terminate)
+    }
+
+    /// Whether `terminate`, the terminate address of a PSP made under
+    /// `maker`, is the one that a process EXEC or the shell started has,
+    /// taken over from the INT 22h vector by each PSP made below it: the
+    /// makers up to that process all have the same address. A maker on
+    /// the way with the address and no such process above it got the
+    /// address from a program that set it, which it leads back into. The
+    /// walk stops after 64 makers, as a program can leave a loop of
+    /// parents.
+    fn exec_return_inherited(&mut self, mut maker: u16, terminate: u32) -> bool {
+        for _ in 0..64 {
+            if maker == 0 || self.bus.guest_read_32(maker as u32 * 16 + 0x0A) != terminate {
+                return false;
+            }
+            if self.started_by_exec(maker) {
+                return true;
+            }
+            maker = self.bus.guest_read_16(maker as u32 * 16 + 0x16);
+        }
+        false
     }
 
     /// Hand the process `psp`, a PSP a program made and whose files and
