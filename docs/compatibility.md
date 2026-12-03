@@ -122,7 +122,7 @@ that names the game, its settings and what happened.
   hdma=5
 
   [drives]
-  C=~/game-files/down-under-dan/c
+  C=~/game-files/down-under-dan/installed
   D=~/game-files/down-under-dan/disc.iso cdrom
 
   [autoexec]
@@ -147,7 +147,7 @@ that names the game, its settings and what happened.
   name=Alien Legacy
 
   [drives]
-  C=~/game-files/alien-legacy/c
+  C=~/game-files/alien-legacy/installed
   D=~/game-files/alien-legacy/disc.cue cdrom
 
   [autoexec]
@@ -174,7 +174,7 @@ that names the game, its settings and what happened.
   name=Alien Odyssey
 
   [drives]
-  C=~/game-files/alien-odyssey/c
+  C=~/game-files/alien-odyssey/installed
   D=~/game-files/alien-odyssey/alien-odyssey.cue cdrom
 
   [autoexec]
@@ -205,7 +205,7 @@ that names the game, its settings and what happened.
   cpu=pentium
 
   [drives]
-  C=~/game-files/birthright/c
+  C=~/game-files/birthright/installed
   D=~/game-files/birthright/birthright.cue cdrom
 
   [autoexec]
@@ -233,7 +233,7 @@ that names the game, its settings and what happened.
   name=CyberMage: Darklight Awakening
 
   [drives]
-  C=~/game-files/cybermage/c
+  C=~/game-files/cybermage/installed
   D=~/game-files/cybermage/cybermage.cue cdrom
 
   [autoexec]
@@ -282,7 +282,7 @@ that names the game, its settings and what happened.
   opl=opl3
 
   [drives]
-  C=~/game-files/dominus/c
+  C=~/game-files/dominus/installed
   D=~/game-files/dominus/Dominus.cue cdrom
 
   [autoexec]
@@ -313,7 +313,7 @@ that names the game, its settings and what happened.
   name=Druid: Daemons of the Mind
 
   [drives]
-  C=~/game-files/druid/c
+  C=~/game-files/druid/installed
   D=~/game-files/druid/druid.cue cdrom
 
   [autoexec]
@@ -357,7 +357,7 @@ that names the game, its settings and what happened.
   opl=opl3
 
   [drives]
-  C=~/game-files/kaiser-deluxe/c
+  C=~/game-files/kaiser-deluxe/installed
   D=~/game-files/kaiser-deluxe/disc.iso cdrom
 
   [autoexec]
@@ -381,7 +381,7 @@ that names the game, its settings and what happened.
   name=Knights of Xentar
 
   [drives]
-  C=~/game-files/knights-of-xentar/c
+  C=~/game-files/knights-of-xentar/installed
   D=~/game-files/knights-of-xentar/xentar.iso cdrom
 
   [autoexec]
@@ -479,7 +479,7 @@ that names the game, its settings and what happened.
   name=Ultimate Domain
 
   [drives]
-  C=~/game-files/ultimate-domain/c
+  C=~/game-files/ultimate-domain/installed
   D="~/game-files/ultimate-domain/Ultimate Domain.cue" cdrom
 
   [autoexec]
@@ -517,7 +517,7 @@ that names the game, its settings and what happened.
   opl=opl3
 
   [drives]
-  C=~/game-files/utopia/c
+  C=~/game-files/utopia/installed
   D=~/game-files/utopia/disc.cue cdrom
 
   [autoexec]
@@ -545,7 +545,7 @@ that names the game, its settings and what happened.
   name=Wolf
 
   [drives]
-  C=~/game-files/wolf/c
+  C=~/game-files/wolf/installed
   D="~/game-files/wolf/Wolf (USA).cue" cdrom
 
   [autoexec]
@@ -573,7 +573,7 @@ that names the game, its settings and what happened.
   name=Z
 
   [drives]
-  C=~/game-files/z/c
+  C=~/game-files/z/installed
   D=~/game-files/z/z.cue cdrom
 
   [autoexec]
@@ -616,7 +616,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/adrenix/c
+  C=~/game-files/adrenix/installed
   D=~/game-files/adrenix/disc.cue cdrom
 
   [autoexec]
@@ -649,7 +649,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/age-of-empires-gold/c
+  C=~/game-files/age-of-empires-gold/installed
   D=~/game-files/age-of-empires-gold/aoe.cue cdrom
 
   [autoexec]
@@ -684,7 +684,7 @@ opcode, `win32_version=98se` when a message names the version, more
   memsize=128
 
   [drives]
-  C=~/game-files/aliens-versus-predator/c
+  C=~/game-files/aliens-versus-predator/installed
   D=~/game-files/aliens-versus-predator/avp1.cue cdrom
 
   [autoexec]
@@ -718,7 +718,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/beasts-and-bumpkins/c
+  C=~/game-files/beasts-and-bumpkins/installed
   D=~/game-files/beasts-and-bumpkins/beasts-and-bumpkins.cue cdrom
 
   [autoexec]
@@ -750,7 +750,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/beetle-crazy-cup/c
+  C=~/game-files/beetle-crazy-cup/installed
   D=~/game-files/beetle-crazy-cup/Beetle.cue cdrom
 
   [autoexec]
@@ -786,7 +786,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/biosys/c
+  C=~/game-files/biosys/installed
   D=~/game-files/biosys/disc1/Biosys.cue ~/game-files/biosys/disc2/Biosys.cue cdrom
 
   [autoexec]
@@ -819,7 +819,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/civilization-2/c
+  C=~/game-files/civilization-2/installed
   D=~/game-files/civilization-2/civ2.cue cdrom
 
   [autoexec]
@@ -853,7 +853,7 @@ opcode, `win32_version=98se` when a message names the version, more
   memsize=64
 
   [drives]
-  C=~/game-files/civilization-2-mge/c
+  C=~/game-files/civilization-2-mge/installed
   D=~/game-files/civilization-2-mge/civ2-mge.cue cdrom
 
   [autoexec]
@@ -887,7 +887,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/cyberstorm-2/c
+  C=~/game-files/cyberstorm-2/installed
   D=~/game-files/cyberstorm-2/cyberstorm-2.cue cdrom
 
   [autoexec]
@@ -925,7 +925,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/cyberswine/c
+  C=~/game-files/cyberswine/installed
   D=~/game-files/cyberswine/Cyberswine.cue cdrom
 
   [autoexec]
@@ -956,7 +956,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/deadlock-2/c
+  C=~/game-files/deadlock-2/installed
   D=~/game-files/deadlock-2/deadlock2.cue cdrom
 
   [autoexec]
@@ -990,7 +990,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/delta-force/c
+  C=~/game-files/delta-force/installed
   D="~/game-files/delta-force/Delta Force (USA).cue" cdrom
 
   [autoexec]
@@ -1026,7 +1026,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/demolition-racer/c
+  C=~/game-files/demolition-racer/installed
   D=~/game-files/demolition-racer/demolition-racer.cue cdrom
 
   [autoexec]
@@ -1060,7 +1060,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/diablo/c
+  C=~/game-files/diablo/installed
   D=~/game-files/diablo/disc.cue cdrom
 
   [autoexec]
@@ -1094,7 +1094,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/drakan/c
+  C=~/game-files/drakan/installed
   D=~/game-files/drakan/drakan.cue cdrom
 
   [autoexec]
@@ -1134,7 +1134,7 @@ opcode, `win32_version=98se` when a message names the version, more
   memsize=32
 
   [drives]
-  C=~/game-files/redguard/c
+  C=~/game-files/redguard/installed
   D=~/game-files/redguard/disc1.cue cdrom
 
   [autoexec]
@@ -1186,7 +1186,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_desktop=800x600
 
   [drives]
-  C=~/game-files/fields-of-fire/c
+  C=~/game-files/fields-of-fire/installed
   D=~/game-files/fields-of-fire/fields-of-fire.cue cdrom
 
   [autoexec]
@@ -1220,7 +1220,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/galapagos/c
+  C=~/game-files/galapagos/installed
   D=~/game-files/galapagos/galapagos.cue cdrom
 
   [autoexec]
@@ -1260,7 +1260,7 @@ opcode, `win32_version=98se` when a message names the version, more
   output=pdf
 
   [drives]
-  C=~/game-files/geosafari-animals/c
+  C=~/game-files/geosafari-animals/installed
   D=~/game-files/geosafari-animals/GSA.ISO cdrom
 
   [autoexec]
@@ -1294,7 +1294,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/glover/c
+  C=~/game-files/glover/installed
   D=~/game-files/glover/GLOVER.iso cdrom
 
   [autoexec]
@@ -1341,7 +1341,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/interstate-76/c
+  C=~/game-files/interstate-76/installed
   D=~/game-files/interstate-76/disc1.cue ~/game-files/interstate-76/disc2.cue cdrom
 
   [autoexec]
@@ -1378,7 +1378,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/war-of-the-worlds/c
+  C=~/game-files/war-of-the-worlds/installed
   D=~/game-files/war-of-the-worlds/disc1.cue ~/game-files/war-of-the-worlds/disc2.cue cdrom
 
   [autoexec]
@@ -1412,7 +1412,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/leadfoot/c
+  C=~/game-files/leadfoot/installed
   D=~/game-files/leadfoot/disc.iso cdrom
 
   [autoexec]
@@ -1446,7 +1446,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/mageslayer/c
+  C=~/game-files/mageslayer/installed
   D=~/game-files/mageslayer/disc.cue cdrom
 
   [autoexec]
@@ -1477,7 +1477,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_depth=8
 
   [drives]
-  C=~/game-files/magic-school-bus-solar-system/c
+  C=~/game-files/magic-school-bus-solar-system/installed
   D=~/game-files/magic-school-bus-solar-system/MSBSOLAR.cue cdrom
 
   [autoexec]
@@ -1514,7 +1514,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/mechcommander/c
+  C=~/game-files/mechcommander/installed
   D=~/game-files/mechcommander/disc.cue cdrom
 
   [autoexec]
@@ -1548,7 +1548,7 @@ opcode, `win32_version=98se` when a message names the version, more
   memsize=64
 
   [drives]
-  C=~/game-files/men-in-black/c
+  C=~/game-files/men-in-black/installed
   D=~/game-files/men-in-black/men-in-black.cue cdrom
 
   [autoexec]
@@ -1583,7 +1583,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/monopoly/c
+  C=~/game-files/monopoly/installed
   D=~/game-files/monopoly/monopoly.cue cdrom
 
   [autoexec]
@@ -1630,7 +1630,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/myth-the-fallen-lords/c
+  C=~/game-files/myth-the-fallen-lords/installed
   D="~/game-files/myth-the-fallen-lords/Myth - The Fallen Lords.cue" cdrom
 
   [autoexec]
@@ -1674,7 +1674,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/myth-2/c
+  C=~/game-files/myth-2/installed
   D=~/game-files/myth-2/myth2.cue cdrom
 
   [autoexec]
@@ -1719,7 +1719,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/myth-3/c
+  C=~/game-files/myth-3/installed
   D=~/game-files/myth-3/myth-3.cue cdrom
 
   [autoexec]
@@ -1759,7 +1759,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/nocturne/c
+  C=~/game-files/nocturne/installed
   D=~/game-files/nocturne/disc1.cue ~/game-files/nocturne/disc2.cue cdrom
 
   [autoexec]
@@ -1804,7 +1804,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/outlaw-racers/c
+  C=~/game-files/outlaw-racers/installed
   D=~/game-files/outlaw-racers/disc.cue cdrom
 
   [autoexec]
@@ -1841,7 +1841,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/phoenix/c
+  C=~/game-files/phoenix/installed
   D=~/game-files/phoenix/disc1.cue ~/game-files/phoenix/disc2.cue cdrom
 
   [autoexec]
@@ -1880,7 +1880,7 @@ opcode, `win32_version=98se` when a message names the version, more
   memsize=128
 
   [drives]
-  C=~/game-files/project-igi/c
+  C=~/game-files/project-igi/installed
   D=~/game-files/project-igi/project-igi.cue cdrom
 
   [autoexec]
@@ -1937,7 +1937,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/rage-rally/c
+  C=~/game-files/rage-rally/installed
   D="~/game-files/rage-rally/Rage Rally.iso" cdrom
 
   [autoexec]
@@ -1974,7 +1974,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/rent-a-hero/c
+  C=~/game-files/rent-a-hero/installed
   D=~/game-files/rent-a-hero/disc1.cue ~/game-files/rent-a-hero/disc2.cue cdrom
 
   [autoexec]
@@ -2011,7 +2011,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/sanity/c
+  C=~/game-files/sanity/installed
   D="~/game-files/sanity/Sanity - Aiken's Artifact.cue" cdrom
 
   [autoexec]
@@ -2044,7 +2044,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/shipwreckers/c
+  C=~/game-files/shipwreckers/installed
   D=~/game-files/shipwreckers/shipwreckers.cue cdrom
 
   [autoexec]
@@ -2087,7 +2087,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/sorry/c
+  C=~/game-files/sorry/installed
   D=~/game-files/sorry/disc.iso cdrom
 
   [autoexec]
@@ -2130,7 +2130,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_desktop=1024x768
 
   [drives]
-  C=~/game-files/ds9-the-fallen/c
+  C=~/game-files/ds9-the-fallen/installed
   D=~/game-files/ds9-the-fallen/StarTrekDeepSpaceNine-TheFallen-Win95-Eng.iso cdrom
 
   [autoexec]
@@ -2162,7 +2162,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/stratosphere/c
+  C=~/game-files/stratosphere/installed
   D=~/game-files/stratosphere/disc.cue cdrom
 
   [autoexec]
@@ -2202,7 +2202,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/sub-culture/c
+  C=~/game-files/sub-culture/installed
   D=~/game-files/sub-culture/sub-culture.cue cdrom
 
   [autoexec]
@@ -2245,7 +2245,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/test-drive-4/c
+  C=~/game-files/test-drive-4/installed
   D=~/game-files/test-drive-4/TestDrive4.cue cdrom
 
   [autoexec]
@@ -2276,7 +2276,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_depth=8
 
   [drives]
-  C=~/game-files/timon-and-pumbaa/c
+  C=~/game-files/timon-and-pumbaa/installed
   D=~/game-files/timon-and-pumbaa/jungle.cue cdrom
 
   [autoexec]
@@ -2311,7 +2311,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/tone-rebellion/c
+  C=~/game-files/tone-rebellion/installed
   D=~/game-files/tone-rebellion/tone-rebellion.cue cdrom
 
   [autoexec]
@@ -2351,7 +2351,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/tribal-rage/c
+  C=~/game-files/tribal-rage/installed
   D=~/game-files/tribal-rage/disc.cue cdrom
 
   [autoexec]
@@ -2388,7 +2388,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_depth=8
 
   [drives]
-  C=~/game-files/wages-of-war/c
+  C=~/game-files/wages-of-war/installed
   D=~/game-files/wages-of-war/WagesOfWar.iso cdrom
 
   [autoexec]
@@ -2422,7 +2422,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/wargames/c
+  C=~/game-files/wargames/installed
   D=~/game-files/wargames/wargames.cue cdrom
 
   [autoexec]
@@ -2475,7 +2475,7 @@ opcode, `win32_version=98se` when a message names the version, more
   win32_version=98se
 
   [drives]
-  C=~/game-files/zax/c
+  C=~/game-files/zax/installed
   D=~/game-files/zax/zax.cue cdrom
 
   [autoexec]

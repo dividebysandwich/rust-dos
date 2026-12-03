@@ -56,7 +56,7 @@ starts with `rust-dos`. The options stay the same:
 
 ```sh
 chmod +x rust-dos-*-x86_64.AppImage
-./rust-dos-*-x86_64.AppImage -d ~/game-files/doom/c
+./rust-dos-*-x86_64.AppImage -d ~/game-files/doom/installed
 ```
 
 It mounts itself with FUSE, and where there is none, as in most
@@ -90,7 +90,7 @@ takes, its options, the keyboard and gamepad, and save states.
 Start Rust-DOS with the game's folder as drive C:
 
 ```sh
-rust-dos -d ~/game-files/doom/c
+rust-dos -d ~/game-files/doom/installed
 ```
 
 and type the game's program at the prompt, `DOOM` here. The box above

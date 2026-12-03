@@ -3065,7 +3065,7 @@ name=Commander Keen 4
 cycles=10000
 
 [drives]
-C=~/game-files/commander-keen-4/c
+C=~/game-files/commander-keen-4/installed
 
 [autoexec]
 C:
@@ -3195,7 +3195,7 @@ cpu=pentium_ii
 win32_version=98se
 
 [drives]
-C=~/game-files/enemy-infestation/c
+C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
 
 [autoexec]
@@ -3255,7 +3255,7 @@ cpu=pentium_ii
 win32_version=98se
 
 [drives]
-C=~/game-files/enemy-infestation/c
+C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
 
 [autoexec]
@@ -5137,7 +5137,7 @@ path is left out unless `--group` names a group that places it.
 
 ```sh
 rust-dos unpack --list /cdrom/SETUP/DATA1.HDR
-rust-dos unpack --to ~/game-files/oni/c --group "Files (Data)" /cdrom/DATA1.HDR
+rust-dos unpack --to ~/game-files/oni/installed --group "Files (Data)" /cdrom/DATA1.HDR
 rust-dos unpack --old-compression --to out /cdrom/DATA1.CAB
 ```
 
