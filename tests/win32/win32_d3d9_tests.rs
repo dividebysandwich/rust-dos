@@ -6,8 +6,9 @@
 //! vertex shader that moves it and colours it. It reads the back
 //! buffer, asks an event query, records the scissor rectangle in a
 //! state block, and sets 512 vertex shader constants, which a mixed
-//! device takes in hardware too, and 256 integer ones. The program is
-//! made as in win32_d3d_tests.rs, whose helpers it uses.
+//! device takes in hardware too, and 256 integer ones. Last it makes
+//! the shader validator D3DX uses, which passes a shader. The program
+//! is made as in win32_d3d_tests.rs, whose helpers it uses.
 
 use super::win32_d3d_tests::{
     Arg, Calls, DONE, RESULTS, finish, machine_toadforce, peek, program, put_f32s, put32, results,
@@ -33,6 +34,7 @@ const PIXELS: u32 = 0x50;
 const CONSTANT_OUT: u32 = 0x70;
 const VS: u32 = 0x80;
 const VS_OUT: u32 = 0x84;
+const VALIDATOR: u32 = 0x88;
 const CLASS: u32 = 0x100;
 const PRESENT: u32 = 0x120;
 const SCISSOR: u32 = 0x160;
@@ -117,9 +119,17 @@ const WS_POPUP: u32 = 0x8000_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
 
 const USER32: (&str, &[&str]) = ("USER32.DLL", &["CreateWindowExA"]);
-const D3D9: (&str, &[&str]) = ("D3D9.DLL", &["Direct3DCreate9"]);
+const D3D9: (&str, &[&str]) = (
+    "D3D9.DLL",
+    &["Direct3DCreate9", "Direct3DShaderValidatorCreate9"],
+);
 const CREATE_WINDOW: usize = 0;
 const DIRECT3D_CREATE9: usize = 1;
+const SHADER_VALIDATOR_CREATE9: usize = 2;
+const VALIDATOR_RELEASE: u32 = 2;
+const VALIDATOR_BEGIN: u32 = 3;
+const VALIDATOR_INSTRUCTION: u32 = 4;
+const VALIDATOR_END: u32 = 5;
 
 /// The pixels the program reads: x and y in the back buffer.
 const READ: [(u32, u32); 5] = [(16, 16), (100, 16), (220, 30), (480, 360), (100, 400)];
@@ -361,6 +371,15 @@ fn device_program() -> (Vec<u8>, u32) {
         c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER_CONSTANT_I, &ints)?;
         let pixel_ints = [Arg::I(0), Arg::At(CONSTANTS), Arg::I(17)];
         c.com(a, l, DEVICE, DEV_SET_PIXEL_SHADER_CONSTANT_I, &pixel_ints)?;
+        // D3DX's shader validator, which passes the shader's tokens.
+        c.api(a, l, SHADER_VALIDATOR_CREATE9, &[])?;
+        a.mov(dword_ptr(l.at(VALIDATOR)), eax)?;
+        let begin = [Arg::I(0), Arg::I(0), Arg::I(0)];
+        c.com(a, l, VALIDATOR, VALIDATOR_BEGIN, &begin)?;
+        let tokens = [Arg::I(0), Arg::I(0), Arg::At(SHADER), Arg::I(1)];
+        c.com(a, l, VALIDATOR, VALIDATOR_INSTRUCTION, &tokens)?;
+        c.com(a, l, VALIDATOR, VALIDATOR_END, &[])?;
+        c.com(a, l, VALIDATOR, VALIDATOR_RELEASE, &[])?;
         a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
         finish(a, l)
     })
@@ -380,8 +399,8 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     // query is refused, and so are vertex shader constants past 8192
     // and pixel shader integer constants past 16. Every other call
     // succeeds.
-    assert_eq!(r.len(), 49, "results: {r:X?}");
-    assert!(r[0] != 0 && r[1] != 0, "results: {r:X?}");
+    assert_eq!(r.len(), 54, "results: {r:X?}");
+    assert!(r[0] != 0 && r[1] != 0 && r[49] != 0, "results: {r:X?}");
     assert!(r[3] > 0, "no R5G6B5 modes: {r:X?}");
     assert_eq!(r[4..6], [D3DOK_NOAUTOGEN, 0], "results: {r:X?}");
     let refused = 35;
@@ -391,7 +410,7 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     let pixel_ints = 48;
     assert_eq!(r[pixel_ints], D3DERR_INVALIDCALL, "results: {r:X?}");
     for (i, &hr) in r.iter().enumerate() {
-        if ![0, 1, 3, 4, refused, past, pixel_ints].contains(&i) {
+        if ![0, 1, 3, 4, refused, past, pixel_ints, 49].contains(&i) {
             assert_eq!(hr, 0, "call {i}: {r:X?}");
         }
     }
