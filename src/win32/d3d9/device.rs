@@ -159,33 +159,41 @@ pub fn get_gamma_ramp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // Making resources.
 
+/// The levels of a texture of the usage `usage` asked for with
+/// `levels`: one of D3DUSAGE_AUTOGENMIPMAP has one, as the device makes
+/// no mipmaps (`direct3d::check_device_format`), and can't be asked
+/// for with more. An error clears `out`.
+fn texture_levels(cpu: &mut Cpu, usage: u32, levels: u32, out: u32) -> Result<u32, u32> {
+    if usage & 0x400 == 0 {
+        return Ok(levels);
+    }
+    if levels > 1 {
+        com::write_out(cpu, out, 0);
+        return Err(D3DERR_INVALIDCALL);
+    }
+    Ok(1)
+}
+
 /// CreateTexture(this, width, height, levels, usage, format, pool, out,
-/// shared). One of D3DUSAGE_AUTOGENMIPMAP has a level: the device
-/// makes no mipmaps (`direct3d::check_device_format`).
+/// shared).
 pub fn create_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, w, h, levels, usage, format, pool, out, shared] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
     hr!(not_shared(shared));
-    let mut levels = levels;
-    if usage & 0x400 != 0 {
-        if levels > 1 {
-            com::write_out(cpu, out, 0);
-            return Some(D3DERR_INVALIDCALL);
-        }
-        levels = 1;
-    }
+    let levels = hr!(texture_levels(cpu, usage, levels, out));
     d8resource::create_texture(cpu, &[this, w, h, levels, usage, format, pool, out])
 }
 
 /// CreateCubeTexture(this, edge, levels, usage, format, pool, out,
 /// shared).
 pub fn create_cube_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(not_shared(args[7]));
-    let levels = if args[3] & 0x400 != 0 { 1 } else { args[2] };
-    let mut a = args[..7].to_vec();
-    a[2] = levels;
-    d8resource::create_cube_texture(cpu, &a)
+    let [this, edge, levels, usage, format, pool, out, shared] = args[..] else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    hr!(not_shared(shared));
+    let levels = hr!(texture_levels(cpu, usage, levels, out));
+    d8resource::create_cube_texture(cpu, &[this, edge, levels, usage, format, pool, out])
 }
 
 /// CreateVertexBuffer(this, length, usage, fvf, pool, out, shared).
