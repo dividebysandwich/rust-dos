@@ -684,9 +684,11 @@ impl OutLayout {
 /// what it writes goes into `dest` from the dest index. `out` is the
 /// layout of the declaration the call gives, None if it gives none,
 /// for the buffer's FVF code, or Err if it gives one that isn't a
-/// declaration or lays out what no shader writes, which fails the call.
-/// None if the device has no vertex shader, for the fixed-function
-/// path, which doesn't read the declaration.
+/// declaration or has an element that `decl::out_layout` can't lay
+/// out, which fails the call, as does an element of a usage that the
+/// shader declares no output register for. None if the device has no
+/// vertex shader, for the fixed-function path, which doesn't read the
+/// declaration.
 pub fn process_vertices_shader(
     cpu: &mut Cpu,
     args: &[u32],
@@ -708,20 +710,22 @@ pub fn process_vertices_shader(
     let Some(out) = out.or_else(|| OutLayout::of_fvf(buffer.format)) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    // The output register of each element of a usage that only a
-    // vs_3_0 DCL names; a shader that declares none fails the call.
+    // The output register and mask of each element of a usage that
+    // only a vs_3_0 DCL names; a shader that declares none fails the
+    // call.
     let mut declared = Vec::with_capacity(out.elements.len());
     for e in &out.elements {
-        let reg = match e.what {
+        let slot = match e.what {
             Written::Declared(usage, index) => {
-                match program.declared_output(usage as u32, index as u32) {
-                    Some(r) => r,
-                    None => return Some(D3DERR_INVALIDCALL),
+                let found = program.declared_output(usage as u32, index as u32);
+                if found.is_none() {
+                    return Some(D3DERR_INVALIDCALL);
                 }
+                found
             }
-            _ => 0,
+            _ => None,
         };
-        declared.push(reg);
+        declared.push(slot);
     }
     let end = (dest_index as u64 + count as u64) * out.size as u64;
     if buffer.index || out.size == 0 || end > buffer.size as u64 || count > MAX_VERTICES {
@@ -745,7 +749,7 @@ pub fn process_vertices_shader(
     let ran = program.run_registers(&bindings, &regs);
     for (k, (o, registers)) in ran.iter().enumerate() {
         let at = buffer.memory + (dest_index + k as u32) * out.size;
-        for (e, &reg) in out.elements.iter().zip(&declared) {
+        for (e, &slot) in out.elements.iter().zip(&declared) {
             let value = match e.what {
                 Written::Position => setup.view_map.screen(o.position),
                 Written::ShaderPosition => o.position,
@@ -759,7 +763,7 @@ pub fn process_vertices_shader(
                 Written::Tex(t) => o.tex[t as usize],
                 Written::Fog => [o.fog, 0.0, 0.0, 1.0],
                 Written::PointSize => [o.point_size, 0.0, 0.0, 1.0],
-                Written::Declared(..) => registers[reg],
+                Written::Declared(..) => slot.map_or([0.0, 0.0, 0.0, 1.0], |d| d.value(registers)),
             };
             if e.floats == 0 {
                 cpu.bus

@@ -375,6 +375,36 @@ struct OutMap {
     scalar: bool,
 }
 
+/// A vs_3_0 output register as one DCL declares it: the register and
+/// the components the DCL names (its write mask). HLSL packs several
+/// outputs into one register, so the other components can hold another
+/// output's values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Declared {
+    pub register: u8,
+    pub mask: u8,
+}
+
+impl Declared {
+    /// Its value among a vertex's output registers (`run_registers`):
+    /// the components the DCL names in their places, as `OutMap` puts a
+    /// fixed-function output's, and in the others a texture
+    /// coordinate's default, (0, 0, 0, 1), whatever another output
+    /// packed into the register left there.
+    pub fn value(self, registers: &[[f32; 4]; OUTPUTS3]) -> [f32; 4] {
+        let from = registers[self.register as usize];
+        std::array::from_fn(|c| {
+            if self.mask & 1 << c != 0 {
+                from[c]
+            } else if c == 3 {
+                1.0
+            } else {
+                0.0
+            }
+        })
+    }
+}
+
 /// A function made ready to run.
 #[derive(Debug)]
 pub struct Program {
@@ -397,8 +427,8 @@ pub struct Program {
     /// its index and the register.
     pub inputs: Vec<(u32, u32, u32)>,
     /// vs_3_0's output registers its DCLs declare, of every usage: the
-    /// usage, its index and the register.
-    declared_outputs: Vec<(u32, u32, u8)>,
+    /// usage, its index and the register with its mask.
+    declared_outputs: Vec<(u32, u32, Declared)>,
 }
 
 /// The constants a draw runs a program with: the device's float
@@ -495,7 +525,7 @@ struct Builder {
     temps: usize,
     outputs: Vec<OutMap>,
     inputs: Vec<(u32, u32, u32)>,
-    declared_outputs: Vec<(u32, u32, u8)>,
+    declared_outputs: Vec<(u32, u32, Declared)>,
     open: Vec<Open>,
     labels: Vec<(u32, usize)>,
     /// Calls to patch with their label's place: the op and the label.
@@ -1006,7 +1036,11 @@ impl Builder {
                 match r.kind {
                     R_INPUT if r.num < INPUTS as u32 => self.inputs.push((u, index, r.num)),
                     R_OUTPUT if self.version.major >= 3 && r.num < OUTPUTS3 as u32 => {
-                        self.declared_outputs.push((u, index, r.num as u8));
+                        let declared = Declared {
+                            register: r.num as u8,
+                            mask: r.mask,
+                        };
+                        self.declared_outputs.push((u, index, declared));
                         let to = match (u, index) {
                             (USAGE_POSITION, 0) => Some(OPOS),
                             (USAGE_COLOR, 0 | 1) => Some(OD0 + index as usize),
@@ -1740,12 +1774,13 @@ impl Program {
     }
 
     /// The output register a vs_3_0 function declares with the usage
-    /// (D3DDECLUSAGE) and index, which `run_registers` gives.
-    pub fn declared_output(&self, usage: u32, index: u32) -> Option<usize> {
+    /// (D3DDECLUSAGE) and index, and its mask, whose value
+    /// `Declared::value` takes from what `run_registers` gives.
+    pub fn declared_output(&self, usage: u32, index: u32) -> Option<Declared> {
         self.declared_outputs
             .iter()
             .find(|&&(u, i, _)| u == usage && i == index)
-            .map(|&(_, _, r)| r as usize)
+            .map(|&(_, _, d)| d)
     }
 
     /// Run the program on each vertex of `regs` (its input registers
@@ -1941,24 +1976,34 @@ mod tests {
     }
 
     /// vs_3_0: an output declared as a normal, which no fixed-function
-    /// output has, is found by its usage and given as its register.
+    /// output has, is found by its usage and given as the components of
+    /// its register that its DCL names; fog packed into the register's
+    /// w stays out of it.
     #[test]
     fn a_vs_3_0_gives_an_output_of_any_usage() {
         let mut t = vec![0xFFFE_0300];
         op(&mut t, 0x1F, &[0x8000_0000, dst(INPUT, 0)]);
         op(&mut t, 0x1F, &[0x8000_0000, dst(OUTPUT, 0)]);
-        op(&mut t, 0x1F, &[0x8000_0003, dst(OUTPUT, 2)]);
+        // dcl_normal o2.xyz and dcl_fog o2.w.
+        op(&mut t, 0x1F, &[0x8000_0003, reg(OUTPUT, 2) | 0x7 << 16]);
+        op(&mut t, 0x1F, &[0x8000_000B, reg(OUTPUT, 2) | 0x8 << 16]);
         op(&mut t, 0x01, &[dst(OUTPUT, 0), src(INPUT, 0)]);
         op(&mut t, 0x01, &[dst(OUTPUT, 2), src(INPUT, 0)]);
         t.push(0xFFFF);
         let p = Program::compile(&t).expect("the shader compiles");
-        assert_eq!(p.declared_output(3, 0), Some(2));
+        let normal = Declared {
+            register: 2,
+            mask: 0x7,
+        };
+        assert_eq!(p.declared_output(3, 0), Some(normal));
         assert_eq!(p.declared_output(3, 1), None);
         let b = p.bindings(&[], &[], &[]);
         let mut regs = [[[0.0; 4]; REGISTERS]];
-        regs[0][0] = [1.0, 2.0, 3.0, 1.0];
+        regs[0][0] = [1.0, 2.0, 3.0, 4.0];
         let (out, registers) = p.run_registers(&b, &regs).remove(0);
-        assert_eq!(out.position, [1.0, 2.0, 3.0, 1.0]);
-        assert_eq!(registers[2], [1.0, 2.0, 3.0, 1.0]);
+        assert_eq!(out.position, [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(out.fog, 4.0);
+        assert_eq!(registers[2], [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(normal.value(&registers), [1.0, 2.0, 3.0, 1.0]);
     }
 }
