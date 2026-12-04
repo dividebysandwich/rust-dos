@@ -790,18 +790,34 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             {
                 return defwnd::def_window_proc(cpu, args);
             }
+            // The bar's client area takes the parent's width and the
+            // bar's height at the parent's bottom, and a frame of the
+            // bar's own (WS_DLGFRAME, which Chaos Gate's Mission
+            // Builder gives it) goes around that, past the parent's
+            // edges. Windows 98 SE places a 640-wide bar with a dialog
+            // frame at (-3, 457), 646 by 26, with a 640 by 20 client
+            // area (`tests/win32/data/win98-statusbar-frame.txt`).
             let parent = super::client(cpu, s.notify);
-            let y = parent.bottom - s.height;
+            let area = Rect::new(
+                parent.left,
+                parent.bottom - s.height,
+                parent.right,
+                parent.bottom,
+            );
+            let (style, ex) = user32::user(cpu)
+                .window(hwnd)
+                .map_or((0, 0), |w| (w.style, w.ex_style));
+            let r = user32::window::adjust(area, style, ex, false);
             let mut sc = Script::new(hwnd);
             sc.user(
                 cpu,
                 "MoveWindow",
                 &[
                     hwnd,
-                    parent.left as u32,
-                    y as u32,
-                    parent.width() as u32,
-                    s.height as u32,
+                    r.left as u32,
+                    r.top as u32,
+                    r.width() as u32,
+                    r.height() as u32,
                     1,
                 ],
             )
