@@ -4,11 +4,11 @@ Windows 4.10.2222  A
   read faults
   write faults
 00000400: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00000000 size 00400000
-  IsBadReadPtr 1 IsBadWritePtr 1
+  IsBadReadPtr 0 IsBadWritePtr 0
   read faults
   write faults
 00001000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00001000 size 003FF000
-  IsBadReadPtr 1 IsBadWritePtr 1
+  IsBadReadPtr 0 IsBadWritePtr 0
   read faults
   write faults
 000B0000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 000B0000 size 00350000
