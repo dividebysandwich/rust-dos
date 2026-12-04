@@ -4,8 +4,74 @@
 //! a card draws stays in its own module (#2937).
 //!
 //! - `pool`: the raster threads, which draw the rows of a frame in turn.
+//! - `program`: compiling and linking the cards' shaders.
 //! - `readback`: reading a buffer back from the host's OpenGL.
+//! - `Renderer`: what draws the cards' pictures, the setting's
+//!   values.
 
 pub mod pool;
 #[cfg(feature = "voodoo-gl")]
+pub mod program;
+#[cfg(feature = "voodoo-gl")]
 pub mod readback;
+
+/// What draws the 3D cards' pictures on the host, the 3dfx cards' and
+/// the ToadForce's (`renderer`, and the old `voodoo_renderer` and
+/// `toadforce_renderer` lines).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Renderer {
+    /// The host's OpenGL where the window has it, outside deterministic
+    /// runs, and the card's own rasterizer elsewhere (`resolve`).
+    #[default]
+    Auto,
+    /// The host's OpenGL; where there is none, the log says so and the
+    /// card's own rasterizer draws.
+    OpenGl,
+    /// The card's own rasterizer, on the processor.
+    Software,
+}
+
+impl Renderer {
+    pub const ALL: [Self; 3] = [Self::Auto, Self::OpenGl, Self::Software];
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => Some(Self::Auto),
+            "opengl" => Some(Self::OpenGl),
+            "software" => Some(Self::Software),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::OpenGl => "opengl",
+            Self::Software => "software",
+        }
+    }
+
+    /// Whether OpenGL is asked to draw the card in a run that is
+    /// `deterministic` or not. `auto` leaves a deterministic run to the
+    /// rasterizer, whose pictures don't depend on the host's GPU;
+    /// `opengl` draws the window's picture with OpenGL there too, while
+    /// the debugger's pictures come from the rasterizer.
+    pub fn wants_opengl(self, deterministic: bool) -> bool {
+        match self {
+            Self::Auto => !deterministic,
+            Self::OpenGl => true,
+            Self::Software => false,
+        }
+    }
+
+    /// What draws the card, `OpenGl` or `Software`, where the window
+    /// has OpenGL 3.2 (`window_gl`) or hasn't, in a run that is
+    /// `deterministic` or not.
+    pub fn resolve(self, window_gl: bool, deterministic: bool) -> Self {
+        if window_gl && self.wants_opengl(deterministic) {
+            Self::OpenGl
+        } else {
+            Self::Software
+        }
+    }
+}

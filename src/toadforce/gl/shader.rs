@@ -29,7 +29,7 @@ use crate::toadforce::level1::states::STAGES;
 use crate::toadforce::raster::combine::{DITHER, Op};
 use crate::toadforce::raster::pipeline::{Arg, DrawState, Fog, Reg, SLOTS, Step};
 use crate::toadforce::raster::sample::Tex;
-use crate::voodoo::gl::Locations;
+use crate::render::program::Locations;
 use glow::HasContext;
 use std::fmt::Write;
 

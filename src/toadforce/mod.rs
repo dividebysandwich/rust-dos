@@ -54,41 +54,7 @@ pub use display::{Change, Live};
 use pci::Bar;
 use regs::Error;
 
-/// What draws the card's triangles (`renderer`, `toadforce_renderer`
-/// before it).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Renderer {
-    /// The host's OpenGL where the window has it, and the card's own
-    /// rasteriser elsewhere.
-    #[default]
-    Auto,
-    /// The host's OpenGL; where there is none, the log says so and the
-    /// card's own rasteriser draws.
-    OpenGl,
-    /// The card's own rasteriser, on the processor.
-    Software,
-}
-
-impl Renderer {
-    pub const ALL: [Renderer; 3] = [Renderer::Auto, Renderer::OpenGl, Renderer::Software];
-
-    pub fn parse(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "auto" => Some(Renderer::Auto),
-            "opengl" => Some(Renderer::OpenGl),
-            "software" => Some(Renderer::Software),
-            _ => None,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Renderer::Auto => "auto",
-            Renderer::OpenGl => "opengl",
-            Renderer::Software => "software",
-        }
-    }
-}
+pub use crate::render::Renderer;
 
 /// What an access changed outside the card, for the bus to carry out.
 #[derive(Debug, Default, PartialEq, Eq)]

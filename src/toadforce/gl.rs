@@ -61,7 +61,7 @@ use super::raster::vertex::ScreenVertex;
 use crate::render::readback;
 use crate::video::Frame;
 use crate::video::shader::Glsl;
-use crate::voodoo::gl::{Locations, Program, compile};
+use crate::render::program::{Locations, Program, compile};
 use glow::HasContext;
 use shader::Uniforms;
 use std::cell::{Cell, RefCell};
@@ -681,7 +681,7 @@ impl ToadForceGl {
             }
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             let plain = gl.create_vertex_array()?;
-            let convert = compile::<Convert>(&gl, glsl, CONVERT_VERTEX, CONVERT, &[])?;
+            let convert = compile::<Convert>(&gl, glsl, "ToadForce", CONVERT_VERTEX, CONVERT, &[])?;
             gl.use_program(None);
             let array = gl.create_vertex_array()?;
             let buffer = gl.create_buffer()?;
@@ -1495,6 +1495,7 @@ impl ToadForceGl {
         let made = compile::<Uniforms>(
             &self.gl,
             self.glsl,
+            "ToadForce",
             shader::VERTEX,
             &fragment,
             &shader::ATTRIBUTES,
@@ -1505,7 +1506,6 @@ impl ToadForceGl {
         let made = match made {
             Ok(program) => Some(program),
             Err(e) => {
-                let e = e.replacen("a 3dfx shader", "a ToadForce shader", 1);
                 self.note(format!(
                     "[TOADFORCE] {e}: the software renderer draws this state"
                 ));
@@ -1535,6 +1535,7 @@ impl ToadForceGl {
         let made = compile::<Uniforms>(
             &self.gl,
             self.glsl,
+            "ToadForce",
             shader::VERTEX_TNL,
             &fragment,
             &shader::ATTRIBUTES_TNL,
@@ -1545,7 +1546,6 @@ impl ToadForceGl {
         let made = match made {
             Ok(program) => Some(program),
             Err(e) => {
-                let e = e.replacen("a 3dfx shader", "a ToadForce shader", 1);
                 self.note(format!(
                     "[TOADFORCE] {e}: the card transforms the vertices of this state"
                 ));

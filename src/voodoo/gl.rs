@@ -14,6 +14,7 @@
 //! see (`super::backlog`).
 
 use glow::HasContext;
+use crate::render::program::{Program, compile};
 use crate::render::readback::{self, Scratch};
 use crate::video::Frame;
 use crate::video::shader::Glsl;
@@ -39,7 +40,6 @@ const BLIT_FRAG: &str = include_str!("gl/blit.frag");
 const COPY_FRAG: &str = include_str!("gl/copy.frag");
 
 mod uniforms;
-pub(crate) use uniforms::Locations;
 use uniforms::{Banshee, Blit2d, CopyQuad, FillQuad, Quad, Triangle};
 
 /// Bytes a row of the textures of the card's memory (`CardMemory`) at
@@ -77,12 +77,6 @@ const DEPTH_FUNCS: [u32; 8] =
     [glow::NEVER, glow::LESS, glow::EQUAL, glow::LEQUAL, glow::GREATER, glow::NOTEQUAL, glow::GEQUAL, glow::ALWAYS];
 const TEXTURE_MAX_ANISOTROPY: u32 = 0x84FE;
 const MAX_TEXTURE_MAX_ANISOTROPY: u32 = 0x84FF;
-
-/// A linked program and its uniforms.
-pub(crate) struct Program<U> {
-    pub(crate) program: glow::Program,
-    pub(crate) uniforms: U,
-}
 
 /// glTextureBarrier, which glow doesn't offer: what draws wrote before it,
 /// texture fetches of the same texture after it see. Between two of them a
@@ -553,11 +547,11 @@ impl BansheeGl {
         };
         // All of the card's memory has to fit, not only what it has now.
         MemoryLayout::new(super::banshee::MEMORY as u32, side, layers)?;
-        let program: Program<Banshee> = compile(gl, glsl, QUAD_VERT, BANSHEE_FRAG, &[])?;
+        let program: Program<Banshee> = compile(gl, glsl, "3dfx", QUAD_VERT, BANSHEE_FRAG, &[])?;
         let blit: Result<Program<Blit2d>, String> = if limits.no_blit {
             Err("RUST_DOS_GL_NO_BLIT is set".to_string())
         } else {
-            compile(gl, glsl, QUAD_VERT, BLIT_FRAG, &[])
+            compile(gl, glsl, "3dfx", QUAD_VERT, BLIT_FRAG, &[])
         };
         // SAFETY: see `VoodooGl`.
         unsafe {
@@ -792,12 +786,12 @@ impl VoodooGl {
             (9, "a_dy1"),
         ];
         let triangle: Program<Triangle> =
-            compile(gl, glsl, TRIANGLE_VERT, TRIANGLE_FRAG, &attributes)?;
-        let fill_program: Program<FillQuad> = compile(gl, glsl, QUAD_VERT, FILL_FRAG, &[])?;
-        let pixels: Program<Quad> = compile(gl, glsl, QUAD_VERT, PIXELS_FRAG, &[])?;
-        let depth_program: Program<Quad> = compile(gl, glsl, QUAD_VERT, DEPTH_FRAG, &[])?;
-        let clut_program: Program<Quad> = compile(gl, glsl, QUAD_VERT, CLUT_FRAG, &[])?;
-        let copy_program: Program<CopyQuad> = compile(gl, glsl, QUAD_VERT, COPY_FRAG, &[])?;
+            compile(gl, glsl, "3dfx", TRIANGLE_VERT, TRIANGLE_FRAG, &attributes)?;
+        let fill_program: Program<FillQuad> = compile(gl, glsl, "3dfx", QUAD_VERT, FILL_FRAG, &[])?;
+        let pixels: Program<Quad> = compile(gl, glsl, "3dfx", QUAD_VERT, PIXELS_FRAG, &[])?;
+        let depth_program: Program<Quad> = compile(gl, glsl, "3dfx", QUAD_VERT, DEPTH_FRAG, &[])?;
+        let clut_program: Program<Quad> = compile(gl, glsl, "3dfx", QUAD_VERT, CLUT_FRAG, &[])?;
+        let copy_program: Program<CopyQuad> = compile(gl, glsl, "3dfx", QUAD_VERT, COPY_FRAG, &[])?;
         // SAFETY: see `VoodooGl`.
         let most = unsafe { gl.get_parameter_i32(glow::MAX_SAMPLES) };
         let samples = samples.clamp(1, most.max(1) as u32);
@@ -826,7 +820,7 @@ impl VoodooGl {
                     let defines =
                         "#extension GL_ARB_sample_shading : require\n#define PER_SAMPLE\n";
                     let fragment = format!("{defines}{TRIANGLE_FRAG}");
-                    compile::<Triangle>(gl, glsl, TRIANGLE_VERT, &fragment, &attributes)
+                    compile::<Triangle>(gl, glsl, "3dfx", TRIANGLE_VERT, &fragment, &attributes)
                 }
             };
             program
@@ -2827,70 +2821,6 @@ fn target(gl: &glow::Context, (w, h): (i32, i32), samples: u32, depth: Option<De
     }
 }
 
-/// The first lines of a shader `compile` makes: the version's
-/// (`Glsl::preamble`), and on OpenGL ES samplers of high precision. A
-/// fragment shader's samplers are of low precision there by default, whose
-/// values need only reach from -2 to 2, and the shaders scale what they
-/// read by 255.
-fn preamble(glsl: Glsl) -> String {
-    match glsl {
-        Glsl::Es300 => format!("{}precision highp sampler2D;\n", glsl.preamble()),
-        Glsl::Gl130 | Glsl::Gl150 => glsl.preamble().to_string(),
-    }
-}
-
-/// Compile and link a program with its attributes at their locations, and
-/// find its uniforms. The ToadForce's renderer makes its programs with it
-/// too (`toadforce::gl`).
-pub(crate) fn compile<U: Locations>(
-    gl: &glow::Context,
-    glsl: Glsl,
-    vertex: &str,
-    fragment: &str,
-    attributes: &[(u32, &str)],
-) -> Result<Program<U>, String> {
-    // SAFETY: see `VoodooGl`.
-    unsafe {
-        let program = gl.create_program()?;
-        let mut stages = Vec::new();
-        let mut problem = None;
-        for (kind, source) in [(glow::VERTEX_SHADER, vertex), (glow::FRAGMENT_SHADER, fragment)] {
-            let stage = gl.create_shader(kind)?;
-            gl.shader_source(stage, &format!("{}{}", preamble(glsl), source));
-            gl.compile_shader(stage);
-            gl.attach_shader(program, stage);
-            stages.push(stage);
-            if !gl.get_shader_compile_status(stage) {
-                problem = Some(format!("a 3dfx shader doesn't compile: {}", gl.get_shader_info_log(stage)));
-                break;
-            }
-        }
-        if problem.is_none() {
-            for &(index, name) in attributes {
-                gl.bind_attrib_location(program, index, name);
-            }
-            // OpenGL ES has no glBindFragDataLocation: a shader's one
-            // output is at location 0 there.
-            if glsl != Glsl::Es300 {
-                gl.bind_frag_data_location(program, 0, "o_color");
-            }
-            gl.link_program(program);
-            if !gl.get_program_link_status(program) {
-                problem = Some(format!("a 3dfx shader doesn't link: {}", gl.get_program_info_log(program)));
-            }
-        }
-        for stage in stages {
-            gl.detach_shader(program, stage);
-            gl.delete_shader(stage);
-        }
-        if let Some(problem) = problem {
-            gl.delete_program(program);
-            return Err(problem);
-        }
-        Ok(Program { program, uniforms: U::resolve(gl, program) })
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::{Catch, RUN_TRIANGLES, Unread, Vertex, buffer_rect, sampling_filters};
@@ -2943,7 +2873,7 @@ pub(crate) mod tests {
                         .spawn()
                         .unwrap();
                     // As `compile` puts them together.
-                    let source = format!("{}{}", preamble(glsl), source);
+                    let source = format!("{}{}", crate::render::program::preamble(glsl), source);
                     child.stdin.take().unwrap().write_all(source.as_bytes()).unwrap();
                     let output = child.wait_with_output().unwrap();
                     assert!(

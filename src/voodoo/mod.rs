@@ -269,63 +269,7 @@ pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the 3dfx card's 
     renderer on this graphics driver last time (a new graphics driver or a new rust-dos \
     tries OpenGL again, as does a start with renderer=opengl)";
 
-/// What draws the card's triangles: the emulator's own rasterizer, or
-/// the host's OpenGL.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Renderer {
-    /// The host's OpenGL where the window has it, outside deterministic
-    /// runs, and the card's own rasterizer elsewhere (`resolve`).
-    #[default]
-    Auto,
-    /// The host's OpenGL; where there is none, the log says so and the
-    /// card's own rasterizer draws.
-    OpenGl,
-    /// The card's own rasterizer, on the processor.
-    Software,
-}
-
-impl Renderer {
-    pub fn parse(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "auto" => Some(Renderer::Auto),
-            "software" => Some(Renderer::Software),
-            "opengl" => Some(Renderer::OpenGl),
-            _ => None,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Renderer::Auto => "auto",
-            Renderer::Software => "software",
-            Renderer::OpenGl => "opengl",
-        }
-    }
-
-    /// Whether OpenGL is asked to draw the card in a run that is
-    /// `deterministic` or not. `auto` leaves a deterministic run to the
-    /// rasterizer, whose pictures don't depend on the host's GPU;
-    /// `opengl` draws the window's picture with OpenGL there too, while
-    /// the debugger's pictures come from the rasterizer.
-    pub fn wants_opengl(self, deterministic: bool) -> bool {
-        match self {
-            Renderer::Auto => !deterministic,
-            Renderer::OpenGl => true,
-            Renderer::Software => false,
-        }
-    }
-
-    /// What draws the card, `OpenGl` or `Software`, where the window
-    /// has OpenGL 3.2 (`window_gl`) or hasn't, in a run that is
-    /// `deterministic` or not.
-    pub fn resolve(self, window_gl: bool, deterministic: bool) -> Renderer {
-        if window_gl && self.wants_opengl(deterministic) {
-            Renderer::OpenGl
-        } else {
-            Renderer::Software
-        }
-    }
-}
+pub use crate::render::Renderer;
 
 /// Whether textures use the game's filters or always fetch one texel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
