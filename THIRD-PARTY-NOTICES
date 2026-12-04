@@ -430,6 +430,11 @@ FreeDOS's CPIDOS 3.0a (https://gitlab.com/FreeDOS/base/cpidos),
 copyright Henrique Peron: the code page glyphs of
 src/video/assets/CPIDOS_glyphs.bin.
 
+fDisBull's native Inno Setup reader (native_inno.py), copyright TiGa:
+crates/inno is a Rust port, published under GPL-2.0-or-later with the
+rights holder's authorization on December 4, 2026. No CHimpREC code
+is included.
+
 
 ========================================================================
 4. LIBRARIES SHIPPED BESIDE THE PROGRAMS

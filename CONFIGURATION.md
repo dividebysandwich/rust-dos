@@ -5231,10 +5231,12 @@ The host command also accepts a GOG Inno Setup 5.6.0 to 5.6.2 Unicode
 setup executable. It reads the installer without running it, reconstructs
 direct files and GOG Galaxy multipart files, and checks the format's
 CRC32, SHA1 and MD5 values. The reader tries the 5.6.x header layouts
-and accepts one only when its file and data tables agree. Other Inno
-versions, encrypted data, external slices and unfamiliar scripts are
-refused. This does not add Inno support to a game profile's
-`[install]` section.
+and accepts one only when its file and data tables agree. It extracts
+payload rows without evaluating installer selection conditions such as
+Components, Tasks, Languages or Check. Other Inno versions, encrypted
+data, external slices and unfamiliar BeforeInstall/AfterInstall
+transformations are refused. This does not add Inno support to a game
+profile's `[install]` section.
 
 ```sh
 rust-dos unpack --list setup_game.exe

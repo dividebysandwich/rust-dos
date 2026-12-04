@@ -53,8 +53,8 @@ fn fixture(version: Version, files: &[FixtureFile]) -> Vec<u8> {
                 &mut main,
                 match field {
                     1 => &member.destination,
-                    8 => &member.before,
-                    9 => &member.after,
+                    8 => &member.after,
+                    9 => &member.before,
                     _ => "",
                 },
             );
@@ -282,6 +282,10 @@ fn refuses_unsafe_paths_and_cross_block_call_filter() {
         "a//b",
         "app/NUL.txt",
         "app/COM1",
+        "app/COM¹.txt",
+        "app/LPT².dat",
+        "app/NUL .txt",
+        "app/COM1 .dat",
         "app/trailing.",
         "app/evil|name",
     ] {
@@ -308,6 +312,19 @@ fn refuses_large_chunks_and_file_directory_collisions() {
         flags: 0,
     };
     let files = ["{app}/A", "{app}/A/B"]
+        .iter()
+        .enumerate()
+        .map(|(index, name)| FileRecord {
+            destination: (*name).into(),
+            before: String::new(),
+            after: String::new(),
+            location: index,
+            kind: 0,
+        })
+        .collect::<Vec<_>>();
+    assert!(inventory(&files, &[location.clone(), location.clone()]).is_err());
+
+    let files = ["{app}/VALID.TXT", "{sys}/OTHER.TXT"]
         .iter()
         .enumerate()
         .map(|(index, name)| FileRecord {

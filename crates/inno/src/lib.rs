@@ -352,8 +352,8 @@ fn primary(raw: &[u8], version: Version, flag_bytes: usize) -> Result<(usize, Ve
         )?;
         files.push(FileRecord {
             destination: fields[1].clone(),
-            before: fields[8].clone(),
-            after: fields[9].clone(),
+            after: fields[8].clone(),
+            before: fields[9].clone(),
             location,
             kind,
         });
@@ -492,14 +492,24 @@ fn safe_path(name: &str) -> Result<String> {
 }
 
 fn windows_device(part: &str) -> bool {
-    let stem = part.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let stem = part
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches([' ', '.'])
+        .to_ascii_uppercase();
     matches!(
         stem.as_str(),
         "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || (stem.len() == 4
-        && (stem.starts_with("COM") || stem.starts_with("LPT"))
-        && stem.as_bytes()[3].is_ascii_digit()
-        && stem.as_bytes()[3] != b'0')
+    ) || stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"))
+        .is_some_and(|port| {
+            matches!(
+                port,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
 }
 
 #[derive(Clone, Debug)]
@@ -605,29 +615,30 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
             "interrupted GOG multipart file",
         )?;
         let name = row.destination.replace('\\', "/");
-        let Some((prefix, rest)) = name.split_once('/') else {
-            continue;
-        };
-        if ["{app}", "{tmp}", "{commonappdata}"]
-            .iter()
-            .any(|valid| prefix.eq_ignore_ascii_case(valid))
-        {
-            members.push(Member {
-                path: safe_path(&format!(
-                    "{}/{}",
-                    prefix[1..prefix.len() - 1].to_lowercase(),
-                    rest
-                ))?,
-                size: locations[row.location].size,
-                parts: 1,
-                galaxy: false,
-                md5: None,
-                locations: vec![Part {
-                    location: row.location,
-                    expanded_size: locations[row.location].size,
-                }],
-            });
-        }
+        let (prefix, rest) = name
+            .split_once('/')
+            .ok_or_else(|| Error::Unsupported("unsupported Inno file destination".into()))?;
+        require(
+            ["{app}", "{tmp}", "{commonappdata}"]
+                .iter()
+                .any(|valid| prefix.eq_ignore_ascii_case(valid)),
+            "unsupported Inno file destination",
+        )?;
+        members.push(Member {
+            path: safe_path(&format!(
+                "{}/{}",
+                prefix[1..prefix.len() - 1].to_lowercase(),
+                rest
+            ))?,
+            size: locations[row.location].size,
+            parts: 1,
+            galaxy: false,
+            md5: None,
+            locations: vec![Part {
+                location: row.location,
+                expanded_size: locations[row.location].size,
+            }],
+        });
     }
     require(
         pending.is_none() && !members.is_empty(),
@@ -663,6 +674,9 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
 }
 
 /// An opened, structurally checked Inno Setup installer.
+///
+/// The inventory includes payload rows without evaluating installer selection
+/// fields such as Components, Tasks, Languages, or Check.
 pub struct Installer {
     path: PathBuf,
     source_size: u64,
