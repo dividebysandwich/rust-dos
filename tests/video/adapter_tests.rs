@@ -269,7 +269,8 @@ fn the_cga_modes_draw_characters_80h_ffh_from_int_1fh_s_table() {
     // Glyphs 80h, 81h and 82h: the left half, the right half, and every
     // other pixel, on all 8 rows. The ROM's glyphs differ from all three.
     let glyphs = [0xF0u8, 0x0F, 0xAA];
-    let adapters = [Adapter::Cga, Adapter::Ega, Adapter::Vga, Adapter::Svga, Adapter::S3, Adapter::Voodoo3];
+    let adapters =
+        [Adapter::Cga, Adapter::Ega, Adapter::Vga, Adapter::Svga, Adapter::S3, Adapter::Voodoo3];
     for adapter in adapters {
         for mode in [0x04u8, 0x05, 0x06] {
             let mut cpu = machine(adapter);
@@ -293,20 +294,67 @@ fn the_cga_modes_draw_characters_80h_ffh_from_int_1fh_s_table() {
                 }
                 cpu.step();
             }
-            assert_eq!(cpu.ip() as usize, code.len() - 1, "{adapter:?} mode {mode:X}: the program ran");
+            assert_eq!(
+                cpu.ip() as usize,
+                code.len() - 1,
+                "{adapter:?} mode {mode:X}: the program ran"
+            );
             for (cell, &row) in glyphs.iter().enumerate() {
                 for y in 0..8u16 {
                     let drawn = (0..8u16).fold(0u8, |bits, x| {
                         int10(&mut cpu, 0x0D00, 0, cell as u16 * 8 + x, y);
                         bits << 1 | (cpu.get_al() != 0) as u8
                     });
-                    assert_eq!(drawn, row, "{adapter:?} mode {mode:X}: glyph {:X}h row {y}", 0x80 + cell);
+                    let glyph = 0x80 + cell;
+                    assert_eq!(drawn, row, "{adapter:?} mode {mode:X}: glyph {glyph:X}h row {y}");
                 }
             }
             // AH=08h reads them back with the same table.
             int10(&mut cpu, 0x0200, 0, 0, 0);
             int10(&mut cpu, 0x0800, 0, 0, 0);
             assert_eq!(cpu.get_al(), 0x80, "{adapter:?} mode {mode:X}: AH=08h");
+        }
+    }
+}
+
+#[test]
+fn the_other_graphics_fonts_draw_characters_80h_ffh_from_int_43h() {
+    // Outside modes 4, 5 and 6, and in them with a graphics font that
+    // isn't 8 lines high, the EGA's and VGA's BIOS takes all 256 glyphs
+    // from the font INT 43h points to. INT 1Fh's table, whose glyph 80h
+    // here is the left half on every row, isn't read.
+    let cases = [
+        (Adapter::Ega, 0x0Du8, None),
+        (Adapter::Ega, 0x10, None),
+        (Adapter::Vga, 0x12, None),
+        (Adapter::Vga, 0x13, None),
+        (Adapter::Vga, 0x04, Some(0x1122u16)),
+        (Adapter::Vga, 0x06, Some(0x1124)),
+    ];
+    for (adapter, mode, font) in cases {
+        let mut cpu = machine(adapter);
+        int10::set_mode(&mut cpu, mode);
+        if let Some(ax) = font {
+            // AH=11h AL=22h or 24h, the ROM's 8x14 or 8x16 font; BL=1:
+            // 14 rows.
+            int10(&mut cpu, ax, 0x0001, 0, 0);
+        }
+        cpu.bus.write_16(0x7C, 0x0100);
+        cpu.bus.write_16(0x7E, 0x2000);
+        for y in 0..16 {
+            cpu.bus.write_8(0x20100 + y, 0xF0);
+        }
+        int10(&mut cpu, 0x0200, 0, 0, 0);
+        int10(&mut cpu, 0x0980, 0x0001, 1, 0);
+        let height = cpu.bus.read_16(0x0485) as usize;
+        let int43 = cpu.bus.read_16(0x10C) as usize + ((cpu.bus.read_16(0x10E) as usize) << 4);
+        for y in 0..height {
+            let drawn = (0..8u16).fold(0u8, |bits, x| {
+                int10(&mut cpu, 0x0D00, 0, x, y as u16);
+                bits << 1 | (cpu.get_al() != 0) as u8
+            });
+            let glyph = cpu.bus.read_8(int43 + 0x80 * height + y);
+            assert_eq!(drawn, glyph, "{adapter:?} mode {mode:X}, {height} lines: row {y}");
         }
     }
 }

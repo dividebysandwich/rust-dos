@@ -203,21 +203,30 @@ fn vector_address(bus: &Bus, vector: usize) -> usize {
     bus.read_16(vector * 4) as usize + ((bus.read_16(vector * 4 + 2) as usize) << 4)
 }
 
-/// Row `row` of the glyph of `ch`: from the graphics font INT 43h points
-/// to, `char_height` bytes a glyph. A CGA's BIOS has the first 128 glyphs
-/// of its 8x8 font at F000:FA6E, and INT 1Fh points to the rest. The EGA,
-/// MCGA and VGA BIOSes keep INT 1Fh for characters 80h-FFh in the CGA's
-/// modes 4, 5 and 6, and take only 00h-7Fh from INT 43h there.
-fn glyph_row(bus: &Bus, ch: u8, row: usize) -> u8 {
-    let ega = bus.vga.adapter.ega_bios();
-    let cga_mode = matches!(layout(bus), Some((Layout::Cga4 | Layout::Cga2, ..)));
-    match ch {
-        0x80.. if !ega || cga_mode => {
-            bus.read_8(vector_address(bus, 0x1F) + (ch as usize - 0x80) * 8 + row)
-        }
-        _ if !ega => bus.read_8(super::bios::PC_FONT_8X8 + ch as usize * 8 + row),
-        _ => bus.read_8(vector_address(bus, 0x43) + ch as usize * char_height(bus) + row),
+/// Where the glyph of `ch` starts, a byte for each of its rows. A CGA's
+/// BIOS has the first 128 glyphs of its 8x8 font at F000:FA6E, and INT 1Fh
+/// points to the rest. The EGA, MCGA and VGA BIOSes take the glyphs from
+/// the graphics font INT 43h points to, `char_height` bytes a glyph, but
+/// keep INT 1Fh for characters 80h-FFh in the CGA's modes 4, 5 and 6.
+/// INT 1Fh's table has 8 bytes a glyph, so where a program has put a
+/// graphics font of another height in those modes (AH=11h AL=21h, 22h or
+/// 24h), all 256 come from INT 43h: a taller cell's rows past the eighth
+/// would be the next glyph's in INT 1Fh's table. No probe has shown what
+/// a real BIOS does there.
+fn glyph_address(bus: &Bus, ch: u8) -> usize {
+    let ch = ch as usize;
+    if !bus.vga.adapter.ega_bios() {
+        return match ch {
+            0..=0x7F => super::bios::PC_FONT_8X8 + ch * 8,
+            _ => vector_address(bus, 0x1F) + (ch - 0x80) * 8,
+        };
     }
+    let height = char_height(bus);
+    let cga_mode = matches!(layout(bus), Some((Layout::Cga4 | Layout::Cga2, ..)));
+    if ch >= 0x80 && cga_mode && height == 8 {
+        return vector_address(bus, 0x1F) + (ch - 0x80) * 8;
+    }
+    vector_address(bus, 0x43) + ch * height
 }
 
 /// Draw `ch` in the character cell at (`col`, `row`): the glyph's pixels
@@ -227,8 +236,9 @@ pub fn draw_char(bus: &mut Bus, col: usize, row: usize, ch: u8, color: u8) {
     let height = char_height(bus);
     let (x0, y0) = (col * 8, row * height);
     let xor = xors(bus, color);
+    let glyph = glyph_address(bus, ch);
     for y in 0..height {
-        let bits = glyph_row(bus, ch, y);
+        let bits = bus.read_8(glyph + y);
         for x in 0..8 {
             if bits & (0x80 >> x) != 0 {
                 put_pixel(bus, x0 + x, y0 + y, color);
@@ -247,7 +257,12 @@ pub fn read_char(bus: &Bus, col: usize, row: usize) -> u8 {
     let rows: Vec<u8> = (0..height)
         .map(|y| (0..8).fold(0u8, |bits, x| bits << 1 | (get_pixel(bus, x0 + x, y0 + y) != 0) as u8))
         .collect();
-    (0..=255u8).find(|&ch| (0..height).all(|y| glyph_row(bus, ch, y) == rows[y])).unwrap_or(0)
+    (0..=255u8)
+        .find(|&ch| {
+            let glyph = glyph_address(bus, ch);
+            rows.iter().enumerate().all(|(y, &bits)| bus.read_8(glyph + y) == bits)
+        })
+        .unwrap_or(0)
 }
 
 /// Scroll the character cells from (`left`, `top`) to (`right`, `bottom`)
