@@ -7,12 +7,12 @@ use crate::video::shader::Glsl;
 use glow::HasContext;
 
 /// A program's uniform locations, found once it is linked.
-pub trait Locations {
+pub(crate) trait Locations {
     fn resolve(gl: &glow::Context, program: glow::Program) -> Self;
 }
 
 /// A linked program and its uniforms.
-pub struct Program<U> {
+pub(crate) struct Program<U> {
     pub program: glow::Program,
     pub uniforms: U,
 }
@@ -22,7 +22,7 @@ pub struct Program<U> {
 /// fragment shader's samplers are of low precision there by default, whose
 /// values need only reach from -2 to 2, and the shaders scale what they
 /// read by 255.
-pub fn preamble(glsl: Glsl) -> String {
+pub(crate) fn preamble(glsl: Glsl) -> String {
     match glsl {
         Glsl::Es300 => format!("{}precision highp sampler2D;\n", glsl.preamble()),
         Glsl::Gl130 | Glsl::Gl150 => glsl.preamble().to_string(),
@@ -32,7 +32,7 @@ pub fn preamble(glsl: Glsl) -> String {
 /// Compile and link a program with its attributes at their locations, and
 /// find its uniforms. `card` names the card in the errors ("a 3dfx
 /// shader doesn't compile: ...").
-pub fn compile<U: Locations>(
+pub(crate) fn compile<U: Locations>(
     gl: &glow::Context,
     glsl: Glsl,
     card: &str,
