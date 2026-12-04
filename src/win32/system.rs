@@ -544,6 +544,17 @@ const LIST_DEALLOCATE: u32 = 0x0001_00A2;
 const LIST_GET_FIRST: u32 = 0x0001_00A3;
 const LIST_GET_NEXT: u32 = 0x0001_00A4;
 const LIST_REMOVE_FIRST: u32 = 0x0001_00A5;
+const VWIN32_GET_CURRENT_PROCESS_HANDLE: u32 = 0x002A_000D;
+
+/// What VWIN32_GetCurrentProcessHandle's handle is XORed with to give
+/// the process's id, which GetCurrentProcessId returns. On Windows 98 SE
+/// the handle is the address of the process's database, above 2 GB, and
+/// the XOR of the two is the same for every process of a boot, as a
+/// level 0 probe showed (tests/win32/data/vmm-heap-lists-win98.txt).
+/// This one makes the built-in Windows' ids (`Win32::new_id`) handles
+/// at 817F0000h and up, multiples of 4 as an address is. The handle is
+/// only a value to programs here: there is no database at it.
+const PROCESS_OBFUSCATOR: u32 = 0x7E8F_0000;
 
 /// The VMM services of those `vxd_service` runs, which VMM's service
 /// table has a stub for in VMM's code (`vmm`). A VMM service added to
@@ -607,6 +618,9 @@ const DDB_LIST_LIMIT: usize = 1024;
 /// (`vmmheap`): _HeapAllocate(size, flags), _HeapReAllocate(block,
 /// size, flags), _HeapFree(block, flags) and _HeapGetSize(block, flags).
 /// The list services take and return registers (`vmmheap`).
+///
+/// VWIN32_GetCurrentProcessHandle returns in EAX the running process's
+/// level 0 handle: its id XORed with `PROCESS_OBFUSCATOR`.
 ///
 /// VXDLDR_GetDeviceList returns in EAX the first of the DeviceInfo
 /// blocks of the VxDs loaded since the start (dynamically loaded), each
@@ -679,6 +693,10 @@ fn vxd_service(cpu: &mut Cpu, service: u32, ctx: &mut Context) -> bool {
                 HEAP_FREE => vmmheap::free(cpu, a),
                 _ => vmmheap::get_size(cpu, a),
             };
+            true
+        }
+        VWIN32_GET_CURRENT_PROCESS_HANDLE => {
+            ctx.gpr[EAX] = super::process(cpu).id ^ PROCESS_OBFUSCATOR;
             true
         }
         LIST_CREATE => {

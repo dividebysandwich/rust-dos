@@ -11399,6 +11399,28 @@ fn vmm_list_services_behave_as_windows_98s() {
     assert_eq!(code, 1, "{}", text);
 }
 
+/// VWIN32_GetCurrentProcessHandle from level 0, as The Sims 2's level 0
+/// code calls it: as on Windows 98 SE, the same handle each time, above
+/// 2 GB and a multiple of 4, as the address of the process's database
+/// there is (tests/win32/data/vmm-heap-lists-win98.txt).
+#[test]
+fn vwin32_get_current_process_handle_is_one_handle_above_2_gb() {
+    let code = level0_checks(|a, passed, failed| {
+        a.db(&[0xCD, 0x20, 0x0D, 0x00, 0x2A, 0x00])?;
+        a.mov(edi, eax)?;
+        a.db(&[0xCD, 0x20, 0x0D, 0x00, 0x2A, 0x00])?;
+        a.cmp(eax, edi)?;
+        a.jne(failed)?;
+        a.cmp(eax, 0x8000_0000u32 as i32)?;
+        a.jb(failed)?;
+        a.test(eax, 3)?;
+        a.jnz(failed)?;
+        a.jmp(passed)
+    });
+    let (code, text) = run_through_gate_28h("vwin32_process", &code);
+    assert_eq!(code, 1, "{}", text);
+}
+
 /// Level 0 code assembled by `f`, which may jump only within itself.
 fn level0_code(f: impl FnOnce(&mut CodeAssembler) -> Result<(), IcedError>) -> Vec<u8> {
     let mut a = CodeAssembler::new(32).unwrap();
