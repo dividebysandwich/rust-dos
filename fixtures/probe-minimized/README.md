@@ -51,3 +51,11 @@ The built-in Windows gave HTCAPTION for every point of a minimized
 window, so its restore button couldn't be clicked, and it restored the
 window from an HTCLIENT double click and not from a caption one, as the
 window has no maximize box.
+
+With this change (0377b0ec3: main 174f08ca2, which has #3040, with
+#3046, #3052, #3104 at 33cc97278 and #3107 merged in), the built-in
+Windows gives every hit test code and both double clicks' results that
+Windows 98 SE gives. Only the minimized windows' places differ: the
+built-in Windows puts the top-level one at the bottom left of the
+screen, as it has no taskbar, and the MDI child's icon at another
+height.
