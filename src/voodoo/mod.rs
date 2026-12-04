@@ -769,6 +769,8 @@ pub struct Voodoo {
     prune: bool,
     counters_read: Cell<bool>,
     catch_ups: Cell<u64>,
+    /// Waits for the workers while they had jobs, for the debugger.
+    drains: Cell<u64>,
     /// Writes that came from the bus one at a time (`Bus::voodoo_write`),
     /// and runs of writes that came together (calls of `write_run`, more
     /// than one for a triangle that writes with effects split) with the
@@ -906,6 +908,7 @@ impl Voodoo {
             prune: std::env::var("RUST_DOS_VOODOO_PRUNE").map_or(true, |v| v != "0"),
             counters_read: Cell::new(false),
             catch_ups: Cell::new(0),
+            drains: Cell::new(0),
             bus_writes: 0,
             runs: 0,
             run_writes: 0,
@@ -1227,6 +1230,9 @@ impl Voodoo {
 
     /// Draw the jobs held back and queued in software, and wait for them.
     fn catch_up_workers(&self) {
+        if self.workers_queue() {
+            self.drains.set(self.drains.get() + 1);
+        }
         if !self.backlog.borrow().is_empty() {
             self.catch_ups.set(self.catch_ups.get() + 1);
         }
@@ -2744,6 +2750,7 @@ impl Voodoo {
         v["held_keeps"] = self.held_keeps.into();
         v["held_conversions"] = self.held_conversions.get().into();
         v["bus_writes"] = self.bus_writes.into();
+        v["drains"] = self.drains.get().into();
         v["write_runs"] = self.runs.into();
         v["run_writes"] = self.run_writes.into();
         v
