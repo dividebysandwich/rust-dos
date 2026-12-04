@@ -8,12 +8,14 @@
 
 use crate::video::Frame;
 
-/// The rows of `screen` that differ from `base`, both of `size`, as a
-/// band from the first such row to the last: in `pixels`, row after
-/// row, each pixel `screen`'s colour, opaque where its colour differs
-/// from `base`'s and clear (alpha 0) where it doesn't. The band's first
-/// row and its number of rows, or None where the frames aren't of
-/// `size` or nothing differs, `pixels` then left as it was.
+/// The rows of `screen` where a pixel's colour differs from `base`'s,
+/// both of `size`, as a band from the first such row to the last: in
+/// `pixels`, row after row, each pixel `screen`'s colour, opaque where
+/// its colour differs from `base`'s and clear (alpha 0) where it
+/// doesn't. A row whose pixels differ in alpha alone would draw nothing
+/// and doesn't count. The band's first row and its number of rows, or
+/// None where the frames aren't of `size` or no colour differs,
+/// `pixels` then left as it was.
 pub fn band(
     screen: &Frame,
     base: &Frame,
@@ -27,7 +29,7 @@ pub fn band(
     let row = size.0 as usize * 4;
     let differs = |y: &usize| {
         let at = y * row..(y + 1) * row;
-        screen.rgba[at.clone()] != base.rgba[at]
+        colours_differ(&screen.rgba[at.clone()], &base.rgba[at])
     };
     let rows = 0..size.1 as usize;
     let first = rows.clone().find(differs)?;
@@ -40,6 +42,16 @@ pub fn band(
         pixel[3] = if pixel[..3] == under[..3] { 0 } else { 0xFF };
     }
     Some((first as u32, (last + 1 - first) as u32))
+}
+
+/// Whether a pixel of `a` has another colour than the same pixel of
+/// `b`, alpha aside. Equal rows, the usual case, take one comparison.
+fn colours_differ(a: &[u8], b: &[u8]) -> bool {
+    if a == b {
+        return false;
+    }
+    let mut pairs = a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0);
+    pairs.any(|(ours, under)| ours[..3] != under[..3])
 }
 
 #[cfg(test)]
@@ -76,12 +88,19 @@ mod tests {
 
     #[test]
     fn an_alpha_alone_draws_nothing_over_the_picture() {
-        let base = frame(2, 2, 10);
+        let base = frame(2, 3, 10);
         let mut screen = base.clone();
+        // Row 0's first pixel differs in alpha alone.
         screen.rgba[3] = 0;
-        let mut pixels = Vec::new();
-        assert_eq!(band(&screen, &base, (2, 2), &mut pixels), Some((0, 1)));
-        assert!(pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 0));
+        let mut pixels = vec![1, 2, 3];
+        assert_eq!(band(&screen, &base, (2, 3), &mut pixels), None);
+        assert_eq!(pixels, [1, 2, 3]);
+        // With row 2's second pixel in another colour, the band is
+        // row 2 alone, and row 0 doesn't widen it.
+        screen.rgba[(2 * 2 + 1) * 4..(2 * 2 + 1) * 4 + 3].copy_from_slice(&[4, 5, 6]);
+        assert_eq!(band(&screen, &base, (2, 3), &mut pixels), Some((2, 1)));
+        let alpha: Vec<u8> = pixels.as_chunks::<4>().0.iter().map(|p| p[3]).collect();
+        assert_eq!(alpha, [0, 0xFF]);
     }
 
     #[test]
