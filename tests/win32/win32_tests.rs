@@ -929,6 +929,87 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
     assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
 }
 
+/// Call Hardcore 4x4's palette fade with `count` frames to go and 200
+/// time units left, in a program made of the `hardcore-4x4-quit-fade`
+/// fix's pieces at their RVAs in a file of the size the fix wants, with
+/// `game_fixes` at `fixes`. The fade returns after its `div`, with the
+/// quotient, which the program ends with. Also what the program printed.
+fn hardcore_4x4_quit_fade(fixes: bool, count: u32) -> (u8, String) {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32 {
+        program,
+        size,
+        code,
+    } = by_name("hardcore-4x4-quit-fade").unwrap().kind
+    else {
+        panic!("hardcore-4x4-quit-fade patches a Win32 program");
+    };
+    const TEXT: usize = 0x1000;
+    let mut a = CodeAssembler::new(32).unwrap();
+    // No palette to copy, the count, the time now and the fade's end.
+    a.push(0).unwrap();
+    a.mov(ecx, count).unwrap();
+    a.xor(edx, edx).unwrap();
+    a.mov(ebx, 200).unwrap();
+    a.call(0x42_0CE0).unwrap();
+    a.ret().unwrap();
+    let entry = a.assemble((BASE as usize + TEXT) as u64).unwrap();
+
+    let mut text = vec![0u8; 0x2_0000];
+    text[..entry.len()].copy_from_slice(&entry);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    // After the div: the fade's end, add esp,1Ch / pop ebp, edi, esi /
+    // ret 4, with the quotient in EAX.
+    text[0x2_0D49 - TEXT..][..9]
+        .copy_from_slice(&[0x83, 0xC4, 0x1C, 0x5D, 0x5F, 0x5E, 0xC2, 0x04, 0x00]);
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    assert_eq!(code_rva as usize, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("hardcore_4x4_quit_fade_{fixes}_{count}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "{:?}", printed(&cpu));
+    (cpu.errorlevel, printed(&cpu))
+}
+
+#[test]
+fn hardcore_4x4_s_quit_fade_divides_by_1_where_the_game_divides_by_0() {
+    // The quit's count after a frame shorter than 20 ms: the game stops
+    // with a divide error, and the fix divides by 1.
+    let (code, text) = hardcore_4x4_quit_fade(false, 0);
+    assert!(text.contains("divide error"), "{code}: {text}");
+    assert_eq!(hardcore_4x4_quit_fade(true, 0).0, 200);
+}
+
+#[test]
+fn hardcore_4x4_s_fade_divides_as_before_by_a_count_above_0() {
+    for (count, quotient) in [(1, 200), (4, 50), (7, 28)] {
+        assert_eq!(hardcore_4x4_quit_fade(true, count).0, quotient);
+        assert_eq!(hardcore_4x4_quit_fade(false, count).0, quotient);
+    }
+}
+
 #[test]
 fn a_function_the_built_in_windows_lacks_ends_the_program() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "VirtualAllocEx"])];
