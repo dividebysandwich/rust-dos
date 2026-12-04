@@ -2360,7 +2360,7 @@ pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             [logical(a) as u32, logical(b) as u32, logical(c) as u32]
         })
         .collect();
-    if !cpu.bus.guest_probe(at, 4 * words.len() as u32, true) {
+    if !cpu.bus.guest_probe(at, 4 * words.len(), true) {
         return None;
     }
     write_words(cpu, at, &words);
