@@ -1,0 +1,26 @@
+name: community label
+
+# Puts the community-reported label on each new issue opened by someone
+# other than the maintainers, kibertoad and dividebysandwich. It reads only
+# the event's author and never checks out or runs the repository's code.
+on:
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  label:
+    if: >-
+      github.event.issue.user.login != 'kibertoad' &&
+      github.event.issue.user.login != 'dividebysandwich'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Add the label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: gh issue edit "$ISSUE" --add-label community-reported
