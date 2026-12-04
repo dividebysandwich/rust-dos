@@ -427,7 +427,7 @@ pub fn triangle(layout: &TileLayout, st: &RasterState, verts: &[(f32, f32); 3]) 
         return Access::PINNED;
     }
     let Some(slot) = layout.slot(st.dest) else { return Access::PINNED };
-    if elsewhere(layout, st) {
+    if elsewhere(layout, st, USES_AUX) {
         return Access::PINNED;
     }
     // The pixels the scan conversion can reach: its rows and columns are
@@ -459,7 +459,9 @@ pub fn triangle(layout: &TileLayout, st: &RasterState, verts: &[(f32, f32); 3]) 
     }
     if st.alpha_mode & (1 << 4) != 0 {
         access.reads[slot] = touched;
-        if st.aux.is_some() {
+        // Blending takes the destination alpha from the alpha planes,
+        // and without them takes FFh (`raster`).
+        if fbz & (1 << 18) != 0 && st.aux.is_some() {
             access.reads[AUX] = touched;
         }
     }
@@ -535,12 +537,28 @@ pub fn fill_rows(st: &RasterState, y0: i32, y1: i32) -> Option<(i32, i32)> {
 /// every card.
 pub(crate) const USES_AUX: u32 = 1 << 4 | 1 << 10 | 1 << 18;
 
+/// The fbzMode bit with which a fastfill writes the auxiliary buffer:
+/// the depth or alpha write. A fastfill tests nothing
+/// (`raster::fastfill_row`), so the other bits of `USES_AUX` don't make
+/// it touch the buffer.
+pub(crate) const FILLS_AUX: u32 = 1 << 10;
+
+/// The fbzMode bits with which `job`, a triangle or a fastfill, touches
+/// the auxiliary buffer.
+pub(crate) fn aux_bits(job: &Job) -> u32 {
+    match job {
+        Job::Fastfill { .. } => FILLS_AUX,
+        _ => USES_AUX,
+    }
+}
+
 /// Whether `st` draws with rows or an auxiliary buffer other than the
 /// layout's, so that its pixels aren't where the tiles say. An auxiliary
-/// buffer it doesn't touch doesn't count.
-fn elsewhere(layout: &TileLayout, st: &RasterState) -> bool {
+/// buffer it doesn't touch, with none of the fbzMode bits `uses`
+/// (`USES_AUX` or `FILLS_AUX`), doesn't count.
+fn elsewhere(layout: &TileLayout, st: &RasterState, uses: u32) -> bool {
     let aux = st.aux.is_some()
-        && st.fbz_mode & USES_AUX != 0
+        && st.fbz_mode & uses != 0
         && (st.aux != layout.bases[AUX] || st.aux_stride != layout.aux_stride);
     st.stride != layout.stride || aux
 }
@@ -646,7 +664,11 @@ impl Footprint {
     pub fn add_writes(&mut self, job: &Job) {
         match job {
             Job::Triangle { st, .. } | Job::Fastfill { st, .. } => {
-                for base in std::iter::once(st.dest).chain(st.aux) {
+                // The auxiliary buffer only if the job touches it: a
+                // program that draws without a depth buffer may leave its
+                // address at 0, below every texture.
+                let aux = st.aux.filter(|_| st.fbz_mode & aux_bits(job) != 0);
+                for base in std::iter::once(st.dest).chain(aux) {
                     self.writes_from = self.writes_from.min(2 * base as u64);
                 }
             }
@@ -718,7 +740,7 @@ pub fn fastfill(layout: &TileLayout, st: &RasterState, (x0, x1, y0, y1): (i32, i
         None if !rgb => AUX,
         None => return Access::PINNED,
     };
-    if elsewhere(layout, st) {
+    if elsewhere(layout, st, FILLS_AUX) {
         return Access::PINNED;
     }
     let Some((r0, r1)) = buffer_rows(st, y0, y1) else { return Access::PINNED };
@@ -1784,6 +1806,34 @@ mod tests {
         assert!(!access.pinned, "{access:?}");
         st.fbz_mode |= 1 << 10;
         assert!(triangle(&l, &st, &verts).pinned);
+        // A colour fill with the depth test on doesn't touch it either: a
+        // fastfill tests nothing. One that fills the depth too does.
+        st.fbz_mode = 1 << 9 | 1 << 4;
+        assert!(!fastfill(&l, &st, (0, 640, 0, 480)).pinned);
+        st.fbz_mode |= 1 << 10;
+        assert!(fastfill(&l, &st, (0, 640, 0, 480)).pinned);
+    }
+
+    #[test]
+    fn a_footprint_leaves_out_an_auxiliary_buffer_the_job_doesnt_touch() {
+        // A program that draws without a depth buffer leaves
+        // auxBufferAddr at 0, below its textures (#2992): a triangle
+        // that doesn't touch it writes from its colour buffer up.
+        let mut st = flipped_state();
+        st.dest = 0x1C_0000;
+        st.aux = Some(0);
+        let job = |st: &RasterState| Job::Triangle {
+            st: st.clone(),
+            p: Default::default(),
+            verts: [(0.0, 0.0); 3],
+            texcount: 0,
+        };
+        let mut f = Footprint::default();
+        f.add_writes(&job(&st));
+        assert!(!f.writes(0x38_0000) && f.writes(0x38_0001));
+        st.fbz_mode |= 1 << 10;
+        f.add_writes(&job(&st));
+        assert!(f.writes(1), "a depth write reaches the auxiliary buffer");
     }
 
     #[test]
