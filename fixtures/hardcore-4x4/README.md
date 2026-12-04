@@ -107,9 +107,9 @@ Main: 49a44836 (XXH3-128 of the program
 (`8f27eb26bb1605e9370812cebc820df6`). Both runs have the same
 pictures, times and answers up to the first quit's breakpoint.
 
-In every race on the branch the truck drives: lap 1 of 2, the
-speedometer above 0 and the view moving between the two pictures. At
-the quits:
+In every race on the branch the truck drives: lap 1 of 2, the race
+clock running, the rev counter up and the view moving between the two
+pictures. At the quits:
 
 | Quit | Breakpoint (ns) | ECX | Main, 6 s later | Branch, 6 s later |
 |---|---|---|---|---|
