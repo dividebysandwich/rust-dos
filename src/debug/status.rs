@@ -49,14 +49,6 @@ impl DebugHub {
         let crtc = &cpu.bus.vga.crtc_regs;
         let timing = cpu.bus.vga.peek_timing();
         let shown = cpu.bus.scanout();
-        // The rows of VESA modes the renderer converted, and those it kept
-        // as their pixels hadn't changed, since the program started. The
-        // front end draws them, so the counts can depend on how many
-        // pictures the host drew.
-        let vesa_rows = json!({
-            "converted": video::VESA_ROWS_CONVERTED.load(Relaxed),
-            "kept": video::VESA_ROWS_KEPT.load(Relaxed),
-        });
         let mut status = json!({
             "paused": self.paused,
             "settings_window": self.divert,
@@ -141,7 +133,6 @@ impl DebugHub {
                 "width": w, "height": h,
                 // The picture as screenshots have it.
                 "frame": {"width": frame_w, "height": frame_h},
-                "vesa_rows": vesa_rows,
                 // Page flipping: the Start Address the program set and the
                 // one latched for display, plus the registers that decide
                 // the memory layout.
@@ -280,6 +271,14 @@ impl DebugHub {
         // Which device scans the picture out, and the bits of its pixels
         // (`Bus::scanout`). Set apart for the same reason.
         status["video"]["scanout"] = json!({"device": shown.device, "bpp": shown.bpp});
+        // The rows of VESA modes the renderer converted, and those it kept
+        // as their pixels hadn't changed, since the program started. The
+        // front end draws them, so the counts can depend on how many
+        // pictures the host drew.
+        status["video"]["vesa_rows"] = json!({
+            "converted": video::VESA_ROWS_CONVERTED.load(Relaxed),
+            "kept": video::VESA_ROWS_KEPT.load(Relaxed),
+        });
         // The frame rate cap in force (`fps_cap`: "auto", a rate, or null
         // for off), which a frame rate measured through the run can't
         // pass, and when the last frame it let through showed. Set apart
