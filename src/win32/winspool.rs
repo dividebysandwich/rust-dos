@@ -122,10 +122,12 @@ fn enum_ports_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// EnumPrintersA's flags: the default printer (Windows 95 and 98 only),
-/// the local ones, and those of the server `name` names.
+/// the local ones, those of the server `name` names, and of those only
+/// the shared ones.
 const PRINTER_ENUM_DEFAULT: u32 = 0x1;
 const PRINTER_ENUM_LOCAL: u32 = 0x2;
 const PRINTER_ENUM_NAME: u32 = 0x8;
+const PRINTER_ENUM_SHARED: u32 = 0x20;
 /// PRINTER_INFO_1's flags: a printer, drawn with the printer's icon.
 const PRINTER_ENUM_ICON8: u32 = 0x0080_0000;
 /// The printer's attributes: the default printer, and a local one.
@@ -145,11 +147,12 @@ enum Field {
 /// default printer, the local ones, or those of the local machine (a
 /// null or empty `name`), as PRINTER_INFO_1, 2 or 5, the levels Windows
 /// 98 has. Other flags find no printer, as on a machine without a
-/// network. The structures come first in the buffer, then the DEVMODEA
+/// network, and so does PRINTER_ENUM_SHARED, since the printer isn't
+/// shared. The structures come first in the buffer, then the DEVMODEA
 /// of PRINTER_INFO_2, then the strings. A buffer too small for them gets
 /// nothing, and the size needed is in `needed`.
 fn enum_printers_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    use super::gdi32::print::{DEVICE, DRIVER, PORT};
+    use super::gdi32::print::{self, DEVICE, DRIVER, PORT};
     let &[flags, name, level, buffer, size, needed, returned] = args else {
         unreachable!()
     };
@@ -157,8 +160,10 @@ fn enum_printers_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return fail(cpu, ERROR_INVALID_LEVEL);
     }
     let local = name == 0 || cpu.bus.guest_read_8(name) == 0;
+    let shared_only = flags & PRINTER_ENUM_SHARED != 0;
     let asked = flags & (PRINTER_ENUM_DEFAULT | PRINTER_ENUM_LOCAL) != 0
         || (flags & PRINTER_ENUM_NAME != 0 && local);
+    let asked = asked && !shared_only;
     let attributes = PRINTER_ATTRIBUTE_DEFAULT | PRINTER_ATTRIBUTE_LOCAL;
     let s = |v: &str| Field::Str(Some(v.to_string()));
     let fields: Vec<Field> = if !(asked && cpu.bus.windows_printer()) {
@@ -207,7 +212,7 @@ fn enum_printers_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let count = !fields.is_empty() as u32;
     let devmode = if fields.iter().any(|f| matches!(f, Field::DevMode)) {
-        super::comdlg32::printdlg::devmode(cpu, false)
+        print::devmode(cpu, false)
     } else {
         Vec::new()
     };

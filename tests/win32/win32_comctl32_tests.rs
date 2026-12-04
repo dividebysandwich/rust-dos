@@ -942,22 +942,28 @@ fn print_dlg_without_a_printer_says_so() {
     assert_eq!(peek(&cpu, at + FREE + PD_DC), 0);
 }
 
-/// EnumPrintersA's flags: the local printers, and those of a network.
+/// EnumPrintersA's flags: the local printers, the shared ones of those,
+/// and those of a network.
 const PRINTER_ENUM_LOCAL: u32 = 0x2;
+const PRINTER_ENUM_SHARED: u32 = 0x20;
 const PRINTER_ENUM_NETWORK: u32 = 0x40;
 const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
 const ERROR_INVALID_LEVEL: u32 = 124;
 
 /// EnumPrintersA lists the built-in Windows' printer as the local one:
-/// the size a buffer needs first, then PRINTER_INFO_2 with its name,
-/// port, driver and DEVMODEA, and PRINTER_INFO_1 and 5. A network has no
-/// printers, and Windows 98 has no PRINTER_INFO_4. Motocross Madness's
-/// licence screen asks for the local printers before it shows.
+/// the size a buffer needs first, then PRINTER_INFO_1, 5 and 2, the
+/// last with its name, port, driver and DEVMODEA. A network has no
+/// printers, the printer isn't shared, and Windows 98 has no
+/// PRINTER_INFO_4. Each call has its own count of printers. Motocross
+/// Madness's licence screen asks for the local printers before it
+/// shows.
 #[test]
 fn enum_printers_lists_the_printer() {
     use Arg::*;
-    let (needed, returned, buf) = (FREE, FREE + 4, FREE + 0x10);
-    let enum_printers = |flags: u32, level: u32, buf: Arg, size: u32| {
+    let needed = FREE;
+    let returned = |n: u32| FREE + 0x10 + 4 * n;
+    let (info1, info5, info2) = (FREE + 0x40, FREE + 0x140, FREE + 0x240);
+    let enum_printers = |flags: u32, level: u32, buf: Arg, size: u32, n: u32| {
         let args = [
             I(flags),
             I(0),
@@ -965,42 +971,52 @@ fn enum_printers_lists_the_printer() {
             buf,
             I(size),
             At(needed),
-            At(returned),
+            At(returned(n)),
         ];
         call("EnumPrintersA", &args)
     };
+    let shared = PRINTER_ENUM_LOCAL | PRINTER_ENUM_SHARED;
     let calls = [
-        enum_printers(PRINTER_ENUM_LOCAL, 2, I(0), 0),
+        enum_printers(PRINTER_ENUM_LOCAL, 2, I(0), 0, 0),
         call("GetLastError", &[]),
-        enum_printers(PRINTER_ENUM_NETWORK, 2, At(buf), 0x800),
-        enum_printers(PRINTER_ENUM_LOCAL, 4, At(buf), 0x800),
+        enum_printers(PRINTER_ENUM_NETWORK, 2, At(info2), 0x800, 1),
+        enum_printers(shared, 2, At(info2), 0x800, 2),
+        enum_printers(PRINTER_ENUM_LOCAL, 4, At(info2), 0x800, 3),
         call("GetLastError", &[]),
-        enum_printers(PRINTER_ENUM_LOCAL, 1, At(buf), 0x800),
-        enum_printers(PRINTER_ENUM_LOCAL, 5, At(buf), 0x800),
-        enum_printers(PRINTER_ENUM_LOCAL, 2, At(buf), 0x800),
+        enum_printers(PRINTER_ENUM_LOCAL, 1, At(info1), 0x100, 4),
+        enum_printers(PRINTER_ENUM_LOCAL, 5, At(info5), 0x100, 5),
+        enum_printers(PRINTER_ENUM_LOCAL, 2, At(info2), 0x800, 6),
     ];
     let (exe, at) = program(&data(), &calls);
     let png = rust_dos::printer::PrinterOutput::Png;
     let cpu = printer_machine("enum_printers", exe, png);
     let (cpu, at) = run_machine(cpu, at);
     let r = results(&cpu, at, calls.len());
+    let count = |n: u32| peek(&cpu, at + returned(n));
     assert_eq!((r[0], r[1]), (0, ERROR_INSUFFICIENT_BUFFER));
-    assert_eq!(r[2], 1, "a network's printers");
-    assert_eq!((r[3], r[4]), (0, ERROR_INVALID_LEVEL));
-    assert_eq!((r[5], r[6], r[7]), (1, 1, 1));
-    assert_eq!(peek(&cpu, at + returned), 1, "one printer");
-    let b = at + buf;
-    let field = |i: u32| peek(&cpu, b + 4 * i);
-    let text = |i: u32| peek_str(&cpu, field(i));
-    assert_eq!(field(0), 0, "pServerName");
-    assert_eq!(text(1), "rust-dos Printer");
-    assert_eq!(text(3), "LPT1:");
-    assert_eq!(text(4), "RUSTDOS");
-    let mode = field(7);
+    assert_eq!((r[2], count(1)), (1, 0), "a network's printers");
+    assert_eq!((r[3], count(2)), (1, 0), "the shared printers");
+    assert_eq!((r[4], r[5]), (0, ERROR_INVALID_LEVEL));
+    assert_eq!((r[6], r[7], r[8]), (1, 1, 1));
+    assert_eq!((count(4), count(5), count(6)), (1, 1, 1), "one printer");
+    let field = |b: u32, i: u32| peek(&cpu, at + b + 4 * i);
+    let text = |b: u32, i: u32| peek_str(&cpu, field(b, i));
+    assert_eq!(field(info1, 0), 0x0080_0000, "PRINTER_ENUM_ICON8");
+    assert_eq!(text(info1, 1), "rust-dos Printer,RUSTDOS,LPT1:");
+    assert_eq!(text(info1, 2), "rust-dos Printer");
+    assert_eq!(text(info5, 0), "rust-dos Printer");
+    assert_eq!(text(info5, 1), "LPT1:");
+    assert_eq!(field(info5, 2), 0x44, "PRINTER_ATTRIBUTE_DEFAULT | LOCAL");
+    assert_eq!((field(info5, 3), field(info5, 4)), (15_000, 45_000));
+    assert_eq!(field(info2, 0), 0, "pServerName");
+    assert_eq!(text(info2, 1), "rust-dos Printer");
+    assert_eq!(text(info2, 3), "LPT1:");
+    assert_eq!(text(info2, 4), "RUSTDOS");
+    let mode = field(info2, 7);
     assert_eq!(peek_str(&cpu, mode), "rust-dos Printer", "pDevMode");
     assert_eq!(peek16(&cpu, mode + 36), 148, "dmSize");
-    assert_eq!(text(10), "RAW");
-    assert_eq!(field(13), 0x44, "PRINTER_ATTRIBUTE_DEFAULT | LOCAL");
+    assert_eq!(text(info2, 10), "RAW");
+    assert_eq!(field(info2, 13), 0x44, "PRINTER_ATTRIBUTE_DEFAULT | LOCAL");
 }
 
 /// Without a printer (`output=none`), EnumPrintersA finds none: it
