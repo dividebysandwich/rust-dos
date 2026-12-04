@@ -5,6 +5,7 @@
 //! programs and icon files are made into USER's icons (extract.rs).
 
 pub(crate) mod browse;
+pub(crate) mod desk;
 mod exec;
 mod extract;
 mod fileop;
@@ -215,6 +216,8 @@ static APIS: &[Api] = &[
     stdcall("ExtractIconExA", 231, 5, extract::extract_icon_ex_a),
     stdcall("ExtractIconEx", 230, 5, extract::extract_icon_ex_a),
     stdcall("ExtractIconExW", 232, 5, extract::extract_icon_ex_w),
+    stdcall("Control_RunDLL", 148, 4, desk::control_run_dll),
+    stdcall("DisplayDialogProc", 0, 4, desk::dialog_proc),
 ];
 
 /// The vtables, by their places in this list (link.rs's and folder.rs's
