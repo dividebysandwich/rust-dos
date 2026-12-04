@@ -1228,10 +1228,13 @@ impl Activity {
     /// A program that polled until it found itself in a retrace, and read
     /// the register next after the following retrace began, `MISS_GAP` of
     /// a frame or more later, worked through that retrace: its frame took
-    /// longer than one (`overran_retraces`). Jungle Jack finds the retrace
-    /// and draws for 13 to 14 ms of a frame of 16.75 at 20,000, and its
-    /// slowest frames take 17.8: those come a retrace late. At 40,000 its
-    /// frames take 10 ms at most (#3115).
+    /// longer than one (`overran_retraces`). A next read after the retrace
+    /// past that one doesn't count: it comes from a program that stopped
+    /// polling for a while, or waits for something else, as for missed
+    /// retraces. Jungle Jack finds the retrace and draws for 13 to 14 ms of
+    /// a frame of 16.75 at 20,000, and its slowest frames take 17.8: those
+    /// come a retrace late. At 40,000 its frames take 10 ms at most
+    /// (#3115).
     ///
     /// Either counts only where the program ran instructions for half the
     /// time between the two reads or more (`StatusRead::ran`): more speed
@@ -1244,17 +1247,17 @@ impl Activity {
         self.read_since_flip = true;
         let gap = frame_ns as f64 * MISS_GAP;
         let last = self.last_read.replace(read);
-        let apart = |from: &StatusRead| (read.ns.saturating_sub(from.ns) as f64) < gap;
+        let near = |from: &StatusRead| (read.ns.saturating_sub(from.ns) as f64) < gap;
         if let (Some(at), Some(last)) = (self.found, last)
             && read.retraces > at
         {
             self.found = None;
-            if last.retraces == at && !apart(&last) && last.ran(&read) {
+            if last.retraces == at && read.retraces == at + 1 && !near(&last) && last.ran(&read) {
                 self.overran_retraces += 1;
             }
         }
         if in_retrace {
-            if last.is_some_and(|last| apart(&last)) {
+            if last.is_some_and(|last| near(&last)) {
                 self.found = Some(read.retraces);
             }
             self.outside_retrace = None;
@@ -1262,7 +1265,7 @@ impl Activity {
         }
         if let Some(before) = self.outside_retrace
             && read.retraces == before.retraces + 1
-            && apart(&before)
+            && near(&before)
             && before.ran(&read)
         {
             self.missed_retraces += 1;
@@ -1546,7 +1549,8 @@ pub struct Measurement {
     /// them (`Activity::status_read`).
     pub missed: u64,
     /// Vertical retraces that began while the program, having found the
-    /// one before, was still at work on its frame (`Activity::status_read`).
+    /// one before, was still at work on its frame
+    /// (`Activity::status_read`).
     pub overran: u64,
     /// Frames shown a retrace longer than the program's cadence asks for,
     /// an estimate, and the intervals between page flips that were judged
@@ -8271,6 +8275,25 @@ mod tests {
         a.status_read(read(pulse(7) + 10_000, 8, 10_000_000), false, frame);
         assert_eq!(a.overran_retraces, 1);
         assert_eq!(a.missed_retraces, 0);
+    }
+
+    #[test]
+    fn a_read_two_retraces_after_the_one_found_overran_nothing() {
+        // Polling into the retrace, then no read until after the retrace
+        // past the next, instructions all the while: a program that went
+        // on to work that doesn't poll, or waits for its timer.
+        let frame = 16_747_000;
+        let pulse = |n: u64| n * frame + 15_000_000;
+        let mut a = Activity::new();
+        a.status_read(read(pulse(0) - 5000, 0, 0), false, frame);
+        a.status_read(read(pulse(0) + 10, 1, 0), true, frame);
+        a.status_read(read(pulse(2) + 1_000_000, 3, 0), false, frame);
+        assert_eq!(a.overran_retraces, 0);
+        // The retrace after it is found again and overrun: one.
+        a.status_read(read(pulse(3) - 5000, 3, 0), false, frame);
+        a.status_read(read(pulse(3) + 10, 4, 0), true, frame);
+        a.status_read(read(pulse(3) + 17_800_000, 5, 0), false, frame);
+        assert_eq!(a.overran_retraces, 1);
     }
 
     #[test]
