@@ -117,9 +117,13 @@ fn long_path(cpu: &Cpu, path: &str) -> String {
             .disk
             .long_names(&format!("{out}\\"))
             .unwrap_or_default();
+        // By its 8.3 name or its long one in any case: the entry's own
+        // long name, as it is on the drive.
         let long = names
             .iter()
-            .find(|(_, short)| short.eq_ignore_ascii_case(part))
+            .find(|(long, short)| {
+                short.eq_ignore_ascii_case(part) || long.eq_ignore_ascii_case(part)
+            })
             .map_or(part, |(long, _)| long.as_str());
         out.push('\\');
         out.push_str(long);
@@ -131,11 +135,17 @@ fn long_path(cpu: &Cpu, path: &str) -> String {
 }
 
 /// 713Bh: change to the directory DS:DX, by its long or its short name,
-/// as SetCurrentDirectoryA does.
+/// as SetCurrentDirectoryA does. As AH=3Bh, it changes the directory of
+/// the drive the name is on, and the current drive stays: "D:\SAVES"
+/// from C: leaves C: current, where SetCurrentDirectoryA would go to D:.
 fn change_directory(cpu: &mut Cpu) {
     let name = name_at(cpu, cpu.ds(), cpu.dx());
+    let drive = cpu.bus.disk.get_current_drive();
     match path::change_directory(cpu, &name) {
-        Ok(()) => succeed(cpu),
+        Ok(()) => {
+            cpu.bus.disk.set_current_drive(drive);
+            succeed(cpu)
+        }
         Err(code) => fail(cpu, code),
     }
 }
@@ -147,13 +157,13 @@ fn delete(cpu: &mut Cpu) {
     if cpu.si() == 0 {
         return as_dos(cpu, 0x41, 0);
     }
-    let name = name_at(cpu, cpu.ds(), cpu.dx());
+    let name = path::dos_path(&name_at(cpu, cpu.ds(), cpu.dx()));
     let (allowed, required) = (cpu.cx() as u32 & 0xFF, cpu.cx() as u32 >> 8);
     let entries = match path::find_path(cpu, &name) {
         Ok(entries) => entries,
         Err(code) => return fail(cpu, code),
     };
-    let full = path::full_path(cpu, &path::dos_path(&name));
+    let full = path::full_path(cpu, &name);
     let dir = full
         .rsplit_once('\\')
         .map_or("", |(dir, _)| dir)
@@ -285,7 +295,8 @@ fn put_find_data(cpu: &mut Cpu, entry: &FindEntry) {
 /// AX the search's handle for 714Fh and 71A1h, CX 0 (every name came
 /// over from Unicode).
 fn find_first(cpu: &mut Cpu) {
-    let name = name_at(cpu, cpu.ds(), cpu.dx());
+    // As FindFirstFileA takes it (`path_arg`), as the other calls here do.
+    let name = path::dos_path(&name_at(cpu, cpu.ds(), cpu.dx()));
     let (allowed, required) = (cpu.cx() as u32 & 0xFF, cpu.cx() as u32 >> 8);
     let found = path::find_path(cpu, &name);
     cpu.bus.log_listing_notes();

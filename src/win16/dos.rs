@@ -614,7 +614,8 @@ fn string_to_tb(cpu: &mut Cpu, from: u32, to: u32, end: u8) {
     string_to_tb_upto(cpu, from, to, end, NAME_MAX);
 }
 
-/// `string_to_tb`, at most `max` bytes.
+/// `string_to_tb`, at most `max` bytes. A longer string is cut to end
+/// there, so DOS doesn't read on into what an earlier call left after it.
 fn string_to_tb_upto(cpu: &mut Cpu, from: u32, to: u32, end: u8, max: u32) {
     let mut bytes = Vec::new();
     for i in 0..max {
@@ -623,6 +624,9 @@ fn string_to_tb_upto(cpu: &mut Cpu, from: u32, to: u32, end: u8, max: u32) {
         if b == end {
             break;
         }
+    }
+    if let Some(last) = bytes.last_mut() {
+        *last = end;
     }
     let (_, base) = tb(cpu);
     for (i, b) in bytes.into_iter().enumerate() {
@@ -1022,7 +1026,14 @@ fn long_name(cpu: &mut Cpu, ctx: &mut Context, al: u8) {
             None => {}
         }
     }
-    *ctx = returned(out, &regs, ctx);
+    let mut kept = returned(out, &regs, ctx);
+    // 7143h BL=02h gives the size's high word in DX, which is LONG1, the
+    // offset passed, for a file under 64 KB: `returned` would take it for
+    // that offset and give the task its own DX back.
+    if al == 0x43 && w(ctx, EBX) as u8 == 2 && out.eflags & CF == 0 {
+        set_w(&mut kept, EDX, w(&out, EDX));
+    }
+    *ctx = kept;
 }
 
 /// DOS's DTA, as segment:offset.
