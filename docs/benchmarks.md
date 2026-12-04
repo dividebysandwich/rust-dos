@@ -85,7 +85,10 @@ takes. It covers:
   Gouraud-shaded, depth-tested triangles through the built-in Glide on
   a Voodoo3, without the card's worker threads, drawn in software
   (`gouraud`) and recorded for an OpenGL renderer that takes every
-  triangle (`recorded`).
+  triangle (`recorded`);
+- `voodoo/voodoo_scanlines`: the scanlines of one triangle, about 38,000
+  pixels, through the pipeline the Voodoo software rasterizer picks for
+  Hardcore 4x4's registers, as a raster worker draws them;
 - `render`: a 640x480 frame's rows handed out to three raster threads
   and waited for, all 480 at once and in 64 bands of 7 (448 rows), on
   the 3dfx cards' pool and on the ToadForce's. Only the calling thread

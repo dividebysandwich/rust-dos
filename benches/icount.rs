@@ -3,9 +3,10 @@
 //! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
 //! rendered in three VGA modes, a VESA page flip rendered, the Voodoo 3's
 //! desktop drawn, triangles drawn through the built-in Glide on a
-//! Voodoo3, a skinned mesh run through a vertex shader on the
-//! processor, and the 3D cards' raster threads handing out a
-//! frame's rows.
+//! Voodoo3, a triangle's scanlines through the Voodoo software
+//! rasterizer, a skinned mesh run through a vertex shader on the
+//! processor, and the 3D cards' raster threads handing out a frame's
+//! rows.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -19,7 +20,7 @@ mod common;
 
 #[cfg(target_os = "linux")]
 mod counted {
-    use crate::common::{awe32, banshee, glide, guest, memory as mem, pool, vga, vshader};
+    use crate::common::{awe32, banshee, glide, guest, memory as mem, pool, raster, vga, vshader};
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
     use rust_dos::cpu::{CoreMode, Cpu};
@@ -27,6 +28,7 @@ mod counted {
     use rust_dos::video::Frame;
     use rust_dos::voodoo::banshee::Banshee;
     use rust_dos::voodoo::mem::Vram;
+    use rust_dos::voodoo::raster::{RasterState, TriParams};
     use rust_dos::voodoo::workers::Pool as VoodooPool;
     use std::hint::black_box;
 
@@ -153,7 +155,18 @@ mod counted {
         cpu
     }
 
-    library_benchmark_group!(name = voodoo; benchmarks = glide_triangles);
+    // The scanlines of a triangle about 38,000 pixels big, with the
+    // registers Hardcore 4x4 draws a race with and one texture unit,
+    // through the pipeline the rasterizer picks for them: the pixel work
+    // of a Voodoo card's raster workers.
+    #[library_benchmark]
+    #[bench::hardcore_4x4(raster::triangle(raster::HARDCORE_4X4))]
+    fn voodoo_scanlines(triangle: (RasterState, TriParams)) -> (RasterState, TriParams) {
+        black_box(raster::draw(&triangle, 1));
+        triangle
+    }
+
+    library_benchmark_group!(name = voodoo; benchmarks = glide_triangles, voodoo_scanlines);
 
     // The raster threads handing out a 640x480 frame's rows and the
     // wait for them, on the 3dfx cards' pool and on the ToadForce's
