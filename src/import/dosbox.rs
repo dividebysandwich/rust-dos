@@ -281,8 +281,8 @@ fn import_from(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Path
         let protected = cpu_cycles_protected.unwrap_or_else(|| "60000".to_string());
         let fixed = |n: &str| n.parse::<u32>().ok().map(|n| n.clamp(100, 2_000_000));
         // A real-mode speed and a faster one for protected mode is what
-        // rust-dos's `auto N` does.
-        // DOSBox Staging's `max` is our `auto`, as `cycles=max` is.
+        // rust-dos's `auto N` does, and DOSBox Staging's `max` is our
+        // `auto`, as DOSBox's `cycles=max` is (`setting`).
         let speed = match (real.as_str(), protected.as_str()) {
             ("max", _) => Some("auto".to_string()),
             (n, "auto") => fixed(n).map(|n| n.to_string()),
@@ -491,11 +491,12 @@ fn setting(imported: &mut Imported, section: &str, key: &str, value: &str) {
             let cycles = |n: &str| n.parse::<u32>().ok().map(|n| n.clamp(100, 2_000_000));
             // `auto` may be followed by the real-mode speed, and like
             // `max`, by a share of the host (90%) and a limit, which
-            // aren't imported. DOSBox's `max` asks for a speed the game
-            // runs well at, and eXoDOS sets it for many games. That is
-            // our `auto`: our `max` runs real-mode code many times faster
-            // than a 486, and games that time their loop by the timer
-            // run too fast at it.
+            // aren't imported. eXoDOS sets DOSBox's `max`, as many cycles
+            // as the host can run, for many games. Our `auto` finds the
+            // speed a game needs from its frames, and our `max` runs code
+            // in either mode as fast as the host can, often several times
+            // a 486's speed, too fast for games that time their loop by
+            // the timer. A batch file's CONFIG -SET takes this path too.
             let speed = match words.as_slice() {
                 ["fixed", n, ..] | [n] if cycles(n).is_some() => cycles(n).map(|n| n.to_string()),
                 ["auto", n, ..] if cycles(n).is_some() => cycles(n).map(|n| format!("auto {}", n)),
@@ -1515,6 +1516,9 @@ sbtype=sb16vibra
         let entry = |k: &str, v: &str| ("emulator".to_string(), k.to_string(), v.to_string());
         assert_eq!(settings, [entry("cycles", "175000")]);
         assert!(warnings.is_empty());
+        // A launcher's `max` is `auto` at run time too, as in an import.
+        let (settings, _) = config_set("-set \"cpu cycles=max\"").unwrap();
+        assert_eq!(settings, [entry("cycles", "auto")]);
         let (settings, _) = config_set("-SET composite=off").unwrap();
         assert_eq!(settings, [entry("composite", "off")]);
         // A value rust-dos has no equivalent for is a warning.
