@@ -2085,9 +2085,12 @@ a window by the same rules and changed the picture), `repeats` (such bursts
 that changed nothing: the same picture shown again, which `auto` counts as
 frames only where no present came), `shown_windows` (the presents that were
 only a window's), `polls` (key checks that found nothing, idle calls),
-`status_reads` (port 3DAh) and `missed_retraces` (vertical retraces that
-began and ended between two reads of 3DAh less than a quarter of a frame
-apart: the program polled for one and an interrupt covered it), with
+`status_reads` (port 3DAh), `missed_retraces` (vertical retraces that began
+and ended between two reads of 3DAh less than a quarter of a frame apart:
+the program polled for one and an interrupt covered it) and
+`overran_retraces` (retraces that began while a program that had polled its
+way into the one before was still drawing its frame), both counted only
+where instructions ran for half the time between the reads or more, with
 `emulated_ns` to make rates of them. Sample it twice and divide: a game's
 frame rate at a few fixed speeds shows where it stops growing. `presents`
 count only what lands in the picture shown, not the copies to surfaces out
