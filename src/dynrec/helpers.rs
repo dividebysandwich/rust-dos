@@ -1795,4 +1795,41 @@ mod tests {
         assert_eq!(pages(&ctx), (0..0x400).collect::<Vec<_>>());
         assert!(ctx.card_map.iter().all(|&f| f & PAGE_RETRY == 0));
     }
+
+    /// A Voodoo3's answer stays while the count of changes does, and a
+    /// change to a field of the bus's that `Bus::banshee_direct` reads
+    /// takes it away at the next entry (`voodoo::watch`).
+    #[test]
+    fn a_kept_banshee_answer_goes_when_the_bus_changes() {
+        if !cfg!(target_arch = "x86_64") {
+            return;
+        }
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut ctx = JitCtx::new(0);
+        cpu.bus.configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+        let banshee = |ctx: &JitCtx| matches!(ctx.card_key, Some(CardKey::Banshee(..)));
+        card_state(&mut cpu, &mut ctx);
+        assert!(banshee(&ctx));
+        // Asking moves nothing, so the next entry keeps the answer.
+        let epoch = crate::voodoo::watch::epoch();
+        assert_eq!(ctx.banshee_epoch, Some(epoch));
+        card_state(&mut cpu, &mut ctx);
+        assert_eq!(crate::voodoo::watch::epoch(), epoch);
+        assert!(banshee(&ctx));
+        // A proof of an idle loop follows every access (`idle`).
+        *cpu.bus.observe.on = true;
+        card_state(&mut cpu, &mut ctx);
+        assert!(!banshee(&ctx));
+        assert_eq!(ctx.banshee_epoch, None);
+        *cpu.bus.observe.on = false;
+        card_state(&mut cpu, &mut ctx);
+        assert!(banshee(&ctx));
+        // The VESA frame buffer comes before the card on the bus.
+        let lfb = cpu.bus.vbe.lfb_base.replace(INITIAL_BAR1 + 0x1000);
+        card_state(&mut cpu, &mut ctx);
+        assert!(!banshee(&ctx));
+        *cpu.bus.vbe.lfb_base = lfb;
+        card_state(&mut cpu, &mut ctx);
+        assert!(banshee(&ctx));
+    }
 }
