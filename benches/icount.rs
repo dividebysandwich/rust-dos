@@ -1,8 +1,9 @@
 //! Instruction counts of hot paths, from the scenarios the Criterion
 //! benchmarks time: one slice of the guest loop on each engine, XMS and EMS
 //! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
-//! rendered in three VGA modes, the Voodoo 3's desktop drawn, and
-//! triangles drawn through the built-in Glide on a Voodoo3.
+//! rendered in three VGA modes, the Voodoo 3's desktop drawn,
+//! triangles drawn through the built-in Glide on a Voodoo3, and a
+//! triangle's scanlines through the Voodoo software rasterizer.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -16,13 +17,14 @@ mod common;
 
 #[cfg(target_os = "linux")]
 mod counted {
-    use crate::common::{awe32, banshee, glide, guest, memory as mem, vga};
+    use crate::common::{awe32, banshee, glide, guest, memory as mem, raster, vga};
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
     use rust_dos::cpu::{CoreMode, Cpu};
     use rust_dos::video::Frame;
     use rust_dos::voodoo::banshee::Banshee;
     use rust_dos::voodoo::mem::Vram;
+    use rust_dos::voodoo::raster::{RasterState, TriParams};
     use std::hint::black_box;
 
     // The comments on the benchmarks are plain ones, as
@@ -134,7 +136,18 @@ mod counted {
         cpu
     }
 
-    library_benchmark_group!(name = voodoo; benchmarks = glide_triangles);
+    // The scanlines of a triangle about 38,000 pixels big, with the
+    // registers Hardcore 4x4 draws a race with and one texture unit,
+    // through the pipeline the rasterizer picks for them: the pixel work
+    // of a Voodoo card's raster workers.
+    #[library_benchmark]
+    #[bench::hardcore_4x4(raster::triangle(raster::HARDCORE_4X4))]
+    fn voodoo_scanlines(triangle: (RasterState, TriParams)) -> (RasterState, TriParams) {
+        black_box(raster::draw(&triangle, 1));
+        triangle
+    }
+
+    library_benchmark_group!(name = voodoo; benchmarks = glide_triangles, voodoo_scanlines);
 }
 
 #[cfg(target_os = "linux")]

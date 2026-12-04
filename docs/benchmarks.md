@@ -83,7 +83,10 @@ takes. It covers:
   display's picture at 8 and 16 bits a pixel;
 - `voodoo/glide_triangles`: a slice of a Win32 program drawing small
   Gouraud-shaded, depth-tested triangles through the built-in Glide on
-  a Voodoo3, without the card's worker threads.
+  a Voodoo3, without the card's worker threads;
+- `voodoo/voodoo_scanlines`: the scanlines of one triangle, about 38,000
+  pixels, through the pipeline the Voodoo software rasterizer picks for
+  Hardcore 4x4's registers, as a raster worker draws them.
 
 Valgrind runs on Linux only. On Windows, `tools/icount.py` runs the
 benchmarks in WSL, and prints each benchmark's count on a base commit
