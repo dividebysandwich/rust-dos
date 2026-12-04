@@ -424,6 +424,56 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_buffer_stored_into_a_32_bit_surface_goes_to_the_gpu() {
+        // Direct3D's store of a shadow into its 32-bit surface
+        // (`ddraw::d3d::shadow`), from the renderer's picture of the
+        // buffer: a pixel of the surface whose top 5-6-5 bits are the
+        // buffer's keeps its own, and the others get the buffer's,
+        // widened, under the surface's top byte. Nothing is read back for
+        // it. With `voodoo_readback=exact` the program gets the buffer
+        // drawn in software, and the CPU stores that.
+        let model = Rc::default();
+        let mut v = model_card(&model, false);
+        frame(&mut v, &model, A);
+        let widen = |p: u16| {
+            let p = u32::from(p);
+            let (r, g, b) = (p >> 11, p >> 5 & 63, p & 31);
+            (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2)
+        };
+        let drawn = |x: u32, y: u32| widen(model.borrow().pixel(Some(A / 2), x, y));
+        // Even columns hold the buffer's pixels with more bits below
+        // them, odd ones other pixels.
+        let surface = |x: u32, y: u32| match x % 2 {
+            0 => 0x5A00_0000 | drawn(x, y) | 0x07_0307,
+            _ => 0x5A00_0000 | !drawn(x, y) & 0xFF_FFFF,
+        };
+        let rows: Vec<u8> = (0..64)
+            .flat_map(|y| (0..640).flat_map(move |x| surface(x, y).to_le_bytes()))
+            .collect();
+        v.banshee_memory_write(WIDE, &rows);
+        let plane = Plane {
+            start: WIDE,
+            stride: 2560,
+            bpp: 4,
+            tiled: false,
+        };
+        assert!(v.gpu_store_buffer(plane, A, 640, 64));
+        assert_eq!(status(&v)["gpu_read_backs"], 0);
+        let memory = v.frame_buffer().to_bytes();
+        for (x, y) in [(0, 0), (1, 0), (6, 9), (5, 9), (638, 63), (639, 63)] {
+            let at = (WIDE + y * 2560 + x * 4) as usize;
+            let got = u32::from_le_bytes(memory[at..at + 4].try_into().unwrap());
+            let want = match x % 2 {
+                0 => surface(x, y),
+                _ => 0x5A00_0000 | drawn(x, y),
+            };
+            assert_eq!(got, want, "{x} {y}");
+        }
+        v.set_gpu_reads(false);
+        assert!(!v.gpu_store_buffer(plane, A, 640, 64));
+    }
+
+    #[test]
     fn a_buffer_read_once_and_filled_every_frame_goes_back_to_the_gpu() {
         // A game that clears its buffers with the 2D engine reads a pixel
         // of one once: the buffer turns hot, its frames are drawn in
