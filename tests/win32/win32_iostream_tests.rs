@@ -104,7 +104,8 @@ fn program(
 }
 
 /// Run `program` as T.EXE, with `files` beside it, to its end: what it
-/// printed, and its folder.
+/// printed, and its folder. printf writes to stdout in text mode, so
+/// each line it prints ends in CR LF.
 fn run(test: &str, program: Vec<u8>, files: &[(&str, &[u8])]) -> (String, PathBuf) {
     let base = PathBuf::from("target/test_win32_iostream").join(test);
     let _ = fs::remove_dir_all(&base);
@@ -235,7 +236,7 @@ fn an_ostrstream_writes_into_the_programs_array() {
         a.ret()
     });
     let (text, _) = run("ostrstream_array", exe, &[]);
-    assert_eq!(text, "n=42fffffe-5!|0|1\nagain|0|0\n");
+    assert_eq!(text, "n=42fffffe-5!|0|1\r\nagain|0|0\r\n");
 }
 
 /// A full array fails the stream: the bad and fail bits, and the text
@@ -271,7 +272,7 @@ fn a_full_array_fails_the_stream() {
         a.ret()
     });
     let (text, _) = run("ostrstream_full", exe, &[]);
-    assert_eq!(text, "01234567|6\n");
+    assert_eq!(text, "01234567|6\r\n");
 }
 
 /// An ostrstream of its own grows its array as text comes, 3000 bytes of
@@ -328,7 +329,7 @@ fn an_ostrstream_of_its_own_grows() {
         a.ret()
     });
     let (text, _) = run("ostrstream_grows", exe, &[]);
-    assert_eq!(text, "3000|x|0\n");
+    assert_eq!(text, "3000|x|0\r\n");
 }
 
 /// A class derived from ofstream, as DUKDLL95.DLL has: its own table of
@@ -409,7 +410,7 @@ fn file_streams_write_and_read_a_file() {
         a.ret()
     });
     let (text, folder) = run("file_streams", exe, &[]);
-    assert_eq!(text, "0 0 4 2 3 [line\n7]\n");
+    assert_eq!(text, "0 0 4 2 3 [line\r\n7]\r\n");
     assert_eq!(fs::read(folder.join("OUT.TXT")).unwrap(), b"line\r\n7");
 }
 
@@ -458,7 +459,7 @@ fn an_fstream_reads_and_writes() {
         a.ret()
     });
     let (text, folder) = run("fstream", exe, &[]);
-    assert_eq!(text, "0 0 2\n");
+    assert_eq!(text, "0 0 2\r\n");
     assert_eq!(fs::read(folder.join("DATA.BIN")).unwrap(), b"a\nb");
 }
 
@@ -507,5 +508,5 @@ fn a_stdiobuf_reads_its_file_into_a_stream() {
         a.ret()
     });
     let (text, _) = run("stdiobuf", exe, &[("IN.TXT", b"abc")]);
-    assert_eq!(text, "[abc0x00001234]\n");
+    assert_eq!(text, "[abc0x00001234]\r\n");
 }
