@@ -423,6 +423,11 @@ impl CardMemory {
     /// Copy rows `first..last` into the copy the 2D operations read.
     fn copy_rows(&self, gl: &glow::Context, first: u32, last: u32) {
         let w = self.layout.width() as i32;
+        // A blit between framebuffers keeps to the scissor box, which
+        // the draw before may have left on: with it, the rows outside
+        // the box would keep what an earlier copy saw of them (#3128).
+        // SAFETY: see `VoodooGl`.
+        unsafe { gl.disable(glow::SCISSOR_TEST) };
         for (layer, top, bottom) in self.layout.spans(first, last) {
             let (top, bottom) = (top as i32, bottom as i32);
             let layer = layer as usize;

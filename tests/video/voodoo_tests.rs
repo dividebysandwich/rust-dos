@@ -2068,12 +2068,16 @@ fn gpu_blits_in_small_textures_leave_the_memory_as_software_does() {
 /// GPU (`Voodoo::gpu_load_buffer`, `gl/load.frag`): the OpenGL
 /// renderer's picture of the colour buffer, at twice the card's size,
 /// gets the surface's pixels cut to 5-6-5, which a read back of the
-/// buffer gives, row 0 at the top. Needs OpenGL 3.2:
+/// buffer gives, row 0 at the top. Then a fill with a clip draws into
+/// part of the buffer, and the store (`Voodoo::gpu_store_buffer`) puts
+/// it back: the filled pixels change, and the others keep all their
+/// bits, though the fill left OpenGL's scissor on before the store
+/// copied the surface's rows. Needs OpenGL 3.2:
 /// `cargo test --test video voodoo_tests::a_gpu_load -- --ignored`.
 #[cfg(feature = "gl")]
 #[test]
 #[ignore]
-fn a_gpu_load_leaves_the_buffer_as_software_does() {
+fn a_gpu_load_and_store_leave_the_memory_as_software_does() {
     use rust_dos::voodoo::gl::{Limits, SharedGl, VoodooGl};
     use rust_dos::voodoo::mirror::Plane;
     use std::cell::RefCell;
@@ -2133,8 +2137,44 @@ fn a_gpu_load_leaves_the_buffer_as_software_does() {
             assert_eq!(u32::from(value), want, "pixel {x}, {y}");
         }
     }
+
+    let narrow = |p: u32| (p >> 19 & 31) << 11 | (p >> 10 & 63) << 5 | (p >> 3 & 31);
+    let widen = |c: u32| {
+        let (r, g, b) = (c >> 11 & 31, c >> 5 & 63, c & 31);
+        (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2)
+    };
+    const COLOR: u32 = 0x00AB_CDEF;
+    let (left, right, top, bottom) = (100, 200, 10, 30);
+    for (reg, value) in [
+        (CLIP_LEFT_RIGHT, left << 16 | right),
+        (CLIP_LOW_Y_HIGH_Y, top << 16 | bottom),
+        (COLOR1, COLOR),
+        (FASTFILL_CMD, 0),
+    ] {
+        bus.write_32(D3 + reg as usize, value);
+    }
+    let card = bus.voodoo.as_mut().unwrap();
+    assert!(card.gpu_store_buffer(plane, BUFFER, 640, 64));
+    let mut got = vec![0u8; 2560 * 64];
+    card.banshee_memory_read(SURFACE, &mut got);
+    for y in 0..64 {
+        for x in 0..640 {
+            let p = pixel(x, y);
+            let filled = (left..right).contains(&x) && (top..bottom).contains(&y);
+            let card = narrow(COLOR);
+            let want = if filled && narrow(p) != card {
+                p & 0xFF00_0000 | widen(card)
+            } else {
+                p
+            };
+            let at = (y * 2560 + x * 4) as usize;
+            let value = u32::from_le_bytes(got[at..at + 4].try_into().unwrap());
+            assert_eq!(value, want, "surface pixel {x}, {y}");
+        }
+    }
     let status = card.describe(rust_dos::voodoo::Now::default());
     assert!(status["gpu_read_backs"].as_u64().unwrap() > 0, "{status}");
+    assert_eq!(status["gpu_2d"]["blits"], 1, "{status}");
     card.set_mirror(false);
     if let Some(r) = renderer.borrow_mut().take() {
         r.destroy(&gl);
