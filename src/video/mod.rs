@@ -1,5 +1,6 @@
 use crate::bus::Bus;
 use crate::cpu::Cpu;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod adapter;
 pub mod ansi;
@@ -221,13 +222,15 @@ impl PartialEq for Frame {
 
 impl Eq for Frame {}
 
-/// What the 256-color, the 16-color or the CGA's composite renderer drew a
-/// frame's rows from: the colors and the shape (`key`), and each row's
-/// source as the CRTC scanned it out (the 256-color renderer's color
-/// indices, the 16-color one's plane bytes, the composite one's 80 bytes
-/// of video memory a line). Rows it would draw the same again are left as
-/// they are, which spares converting a picture a program keeps writing
-/// without changing what shows, as DOSBox's renderer compares its lines.
+/// What the 256-color, the 16-color, the CGA's composite or the VESA
+/// renderer drew a frame's rows from: the colors and the shape (`key`),
+/// and each row's source as the CRTC scanned it out (the 256-color
+/// renderer's color indices, the 16-color one's plane bytes, the
+/// composite one's 80 bytes of video memory a line, the VESA one's
+/// pixels). Rows it would draw the same again are left as they are, which
+/// spares converting a picture a program keeps writing, or flips to a
+/// page that looks the same, without changing what shows, as DOSBox's
+/// renderer compares its lines.
 /// Empty where the frame holds anything else.
 #[derive(Clone, Debug, Default)]
 struct DrawnFrom {
@@ -295,10 +298,17 @@ impl Frame {
 
     /// Paint the whole picture an opaque colour.
     pub fn clear(&mut self, [r, g, b]: [u8; 3]) {
-        self.rgba.as_chunks_mut::<4>().0.fill([r, g, b, 255]);
+        self.fill([r, g, b, 255]);
         if let Some(mask) = &mut self.overlay {
             mask.fill(0);
         }
+    }
+
+    /// Paint every pixel `pixel`, its alpha too. The renderers that keep
+    /// what they drew rows from (`DrawnFrom`) draw every row again after
+    /// it, as the rows they kept are gone.
+    pub fn fill(&mut self, pixel: [u8; 4]) {
+        self.rgba.as_chunks_mut::<4>().0.fill(pixel);
         self.drawn_from = DrawnFrom::default();
     }
 
@@ -540,6 +550,18 @@ pub fn render_screen_rows(frame: &mut Frame, bus: &Bus) -> std::ops::Range<usize
         }
         return frame.drawn_from.changed.clone();
     }
+    // And a VESA mode with nothing drawn over its pixels.
+    if bus.video_mode == VideoMode::Vesa && bus.vbe.mode.is_some() && !vbe_overlaid(bus) {
+        frame.doubled = false;
+        render_vbe_rows(
+            &mut frame.rgba,
+            width,
+            y_min..y_max,
+            bus,
+            &mut frame.drawn_from,
+        );
+        return frame.drawn_from.changed.clone();
+    }
     frame.drawn_from = DrawnFrom::default();
     frame.doubled = false;
 
@@ -607,21 +629,8 @@ fn render_vbe(canvas: &mut [u8], canvas_w: usize, y_min: usize, y_max: usize, bu
     let Some(mode) = vbe.mode else {
         return;
     };
-    // A ToadForce's own mode has the card's palette, the others the
-    // VGA's DAC.
-    let colors: [(u8, u8, u8); 256] = match bus.toadforce_palette() {
-        Some(palette) => palette.map(|c| ((c >> 16) as u8, (c >> 8) as u8, c as u8)),
-        None => std::array::from_fn(|i| bus.vga.get_rgb(i as u8 & bus.vga.dac_mask)),
-    };
-    // A ToadForce's gamma ramp and the screen's own gamma
-    // (`toadforce_gamma`), which its modes of direct colour go through.
-    let ramp = bus.toadforce_gamma().map(|ramp| {
-        let [mut r, mut g, mut b] = [[0u8; 256]; 3];
-        for (i, &c) in ramp.iter().enumerate() {
-            [r[i], g[i], b[i]] = [(c >> 16) as u8, (c >> 8) as u8, c as u8];
-        }
-        [r, g, b]
-    });
+    let colors = vbe_colors(bus);
+    let ramp = vbe_ramp(bus);
     let vram = &vbe.vram;
     let wrap = vram.len() - 1;
     // A Vérité's pixels are in its RISC's byte order.
@@ -648,13 +657,9 @@ fn render_vbe(canvas: &mut [u8], canvas_w: usize, y_min: usize, y_max: usize, bu
     let scale = vbe.scale() as usize;
     let bytes = mode.bytes_per_pixel();
     let row_bytes = canvas_w * 4;
-    // A ViRGE's streams processor: in full streams mode the primary stream
-    // is shown from its own frame buffer address (S3D Toolkit programs flip
-    // pages with it), and the secondary stream goes over it.
     let virge = bus.vga.adapter.is_virge();
     let streams = &bus.virge.streams;
-    let full = bus.virge_full_streams();
-    let start = if full { streams.primary_address() as usize } else { vbe.latched_start as usize };
+    let start = vbe_start(bus);
     let overlay = virge
         .then(|| streams.overlay(bus.vga.adapter == adapter::Adapter::S3VirgeVx))
         .flatten()
@@ -718,23 +723,13 @@ fn render_vbe(canvas: &mut [u8], canvas_w: usize, y_min: usize, y_max: usize, bu
                 swizzled.extend((row..row + src_len).map(|i| vram[(i ^ swizzle) & wrap]));
                 src = &swizzled;
             }
-            let out = &mut canvas[dst..dst + out_len];
-            match mode.bpp {
-                8 => vbe_row::<1>(src, out, scale, |p| colors[p[0] as usize]),
-                15 => vbe_row::<2>(src, out, scale, |p| {
-                    let v = u16::from_le_bytes([p[0], p[1]]);
-                    let five = |v: u16| ((v << 3) | (v >> 2)) as u8;
-                    (five(v >> 10 & 31), five(v >> 5 & 31), five(v & 31))
-                }),
-                16 => vbe_row::<2>(src, out, scale, |p| {
-                    let v = u16::from_le_bytes([p[0], p[1]]);
-                    let five = |v: u16| ((v << 3) | (v >> 2)) as u8;
-                    let g = v >> 5 & 63;
-                    (five(v >> 11), ((g << 2) | (g >> 4)) as u8, five(v & 31))
-                }),
-                _ if bytes == 4 => vbe_row::<4>(src, out, scale, |p| (p[2], p[1], p[0])),
-                _ => vbe_row::<3>(src, out, scale, |p| (p[2], p[1], p[0])),
-            }
+            vbe_convert(
+                src,
+                &mut canvas[dst..dst + out_len],
+                mode.bpp,
+                scale,
+                &colors,
+            );
         } else {
             for x in 0..mode.width as usize {
                 let rgb = if overlaid {
@@ -855,6 +850,238 @@ fn render_vbe(canvas: &mut [u8], canvas_w: usize, y_min: usize, y_max: usize, bu
                 canvas[i + 2] = rgb.2;
             }
         }
+    }
+}
+
+/// The colours of a VESA mode's 8-bit pixels: a ToadForce's own mode
+/// has the card's palette, the others the VGA's DAC.
+fn vbe_colors(bus: &Bus) -> [(u8, u8, u8); 256] {
+    match bus.toadforce_palette() {
+        Some(palette) => palette.map(|c| ((c >> 16) as u8, (c >> 8) as u8, c as u8)),
+        None => std::array::from_fn(|i| bus.vga.get_rgb(i as u8 & bus.vga.dac_mask)),
+    }
+}
+
+/// A ToadForce's gamma ramp and the screen's own gamma
+/// (`toadforce_gamma`), which its modes of direct colour go through: a
+/// table for red, green and blue.
+fn vbe_ramp(bus: &Bus) -> Option<[[u8; 256]; 3]> {
+    bus.toadforce_gamma().map(|ramp| {
+        let [mut r, mut g, mut b] = [[0u8; 256]; 3];
+        for (i, &c) in ramp.iter().enumerate() {
+            [r[i], g[i], b[i]] = [(c >> 16) as u8, (c >> 8) as u8, c as u8];
+        }
+        [r, g, b]
+    })
+}
+
+/// Where a VESA mode's picture starts in video memory. A ViRGE's
+/// streams processor in full streams mode shows the primary stream from
+/// its own frame buffer address (S3D Toolkit programs flip pages with
+/// it), and the secondary stream goes over it.
+fn vbe_start(bus: &Bus) -> usize {
+    if bus.virge_full_streams() {
+        bus.virge.streams.primary_address() as usize
+    } else {
+        bus.vbe.latched_start as usize
+    }
+}
+
+/// Whether anything is drawn over a VESA mode's pixels on their way to
+/// the picture: a ViRGE's or a mach64's video overlay, or a Vérité's,
+/// a mach64's or an S3's hardware cursor (`render_vbe`).
+fn vbe_overlaid(bus: &Bus) -> bool {
+    let virge_overlay = bus.vga.adapter.is_virge()
+        && bus
+            .virge
+            .streams
+            .overlay(bus.vga.adapter == adapter::Adapter::S3VirgeVx)
+            .is_some();
+    let ati = bus.mach64.native
+        && (crate::mach64::overlay::Overlay::of(&bus.mach64).is_some()
+            || bus.mach64.cursor().is_some());
+    let verite_cursor = bus.verite.native && bus.verite.dac.cursor_size().is_some();
+    let s3_cursor = bus.vga.adapter.is_s3() && bus.vga.s3.cursor().is_some();
+    virge_overlay || ati || verite_cursor || s3_cursor
+}
+
+/// The VESA rows `render_vbe_rows` converted since the program started.
+/// `/api/status` gives them as `video.vesa_rows.converted`.
+pub static VESA_ROWS_CONVERTED: AtomicU64 = AtomicU64::new(0);
+/// The VESA rows `render_vbe_rows` kept since the program started, as
+/// their pixels were the ones they were drawn from. `/api/status` gives
+/// them as `video.vesa_rows.kept`.
+pub static VESA_ROWS_KEPT: AtomicU64 = AtomicU64::new(0);
+
+/// A VESA mode with nothing drawn over its pixels (`vbe_overlaid`): the
+/// rows of the picture that show the canvas rows `candidates`, each
+/// converted only where its pixels differ from those it was drawn from
+/// last (`DrawnFrom`), as the 256-colour renderer does. A program that
+/// flips between pages that differ in a few rows, or marks the whole
+/// screen for a small change, has those rows converted, not the whole
+/// picture. Canvas rows below the picture are black.
+fn render_vbe_rows(
+    canvas: &mut [u8],
+    canvas_w: usize,
+    candidates: std::ops::Range<usize>,
+    bus: &Bus,
+    drawn_from: &mut DrawnFrom,
+) {
+    let vbe = &bus.vbe;
+    let Some(mode) = vbe.mode else {
+        drawn_from.changed = 0..0;
+        return;
+    };
+    let colors = vbe_colors(bus);
+    let ramp = vbe_ramp(bus);
+    let (width, height) = (mode.width as usize, mode.height as usize);
+    let scale = vbe.scale() as usize;
+    let bytes = mode.bytes_per_pixel();
+    let src_len = width * bytes;
+    let row_bytes = canvas_w * 4;
+    let canvas_h = canvas.len().checked_div(row_bytes).unwrap_or(0);
+    let out_len = (width * scale * 4).min(row_bytes);
+
+    // The rows drawn before are still there if the format, the shape, the
+    // colours of 8-bit pixels and the gamma ramp are the same.
+    let mut key = Vec::with_capacity(32 + 2 * 768);
+    for value in [
+        mode.bpp as usize,
+        bytes,
+        width,
+        height,
+        scale,
+        canvas_w,
+        canvas_h,
+    ] {
+        key.extend_from_slice(&(value as u32).to_le_bytes());
+    }
+    if mode.bpp == 8 {
+        key.extend(colors.iter().flat_map(|&(r, g, b)| [r, g, b]));
+    }
+    if let Some(ramp) = &ramp {
+        key.push(1);
+        key.extend(ramp.iter().flatten());
+    }
+    let known = drawn_from.reuse(&key, height * src_len);
+
+    // Canvas rows below the picture, black.
+    let shown = (height * scale).min(canvas_h);
+    let below = if known {
+        candidates.start.max(shown)..candidates.end.min(canvas_h)
+    } else {
+        shown..canvas_h
+    };
+    let mut changed_rows = 0..0;
+    if !below.is_empty() {
+        canvas[below.start * row_bytes..below.end * row_bytes]
+            .as_chunks_mut::<4>()
+            .0
+            .fill([0, 0, 0, 255]);
+        changed_rows = below;
+    }
+
+    let source_rows = if known {
+        candidates.start / scale..candidates.end.div_ceil(scale).min(height)
+    } else {
+        0..height
+    };
+    let vram = &vbe.vram;
+    let wrap = vram.len() - 1;
+    // A Vérité's pixels are in its RISC's byte order.
+    let swizzle = vbe.scan_xor;
+    let start = vbe_start(bus);
+    let DrawnFrom {
+        rows: cached_rows,
+        line,
+        changed,
+        ..
+    } = drawn_from;
+    let (mut converted, mut kept) = (0, 0);
+    for my in source_rows {
+        // The canvas rows showing row my.
+        let (first, end) = (my * scale, ((my + 1) * scale).min(canvas_h));
+        if first >= end {
+            break;
+        }
+        let row = start + my * vbe.pitch as usize;
+        // The row's bytes as `render_vbe` reads them: a row that doesn't
+        // wrap around the memory with each byte's address swizzled, one
+        // that does with each pixel's.
+        let src: &[u8] = if row + src_len <= wrap + 1 {
+            if swizzle == 0 {
+                &vram[row..row + src_len]
+            } else {
+                line.clear();
+                line.extend((row..row + src_len).map(|i| vram[(i ^ swizzle) & wrap]));
+                &line[..]
+            }
+        } else {
+            line.clear();
+            for x in 0..width {
+                let off = (row + x * bytes) ^ swizzle;
+                line.extend((0..bytes).map(|i| vram[(off + i) & wrap]));
+            }
+            &line[..]
+        };
+        let drawn = &mut cached_rows[my * src_len..(my + 1) * src_len];
+        if known && *drawn == *src {
+            kept += 1;
+            continue;
+        }
+        converted += 1;
+        drawn.copy_from_slice(src);
+        let dst = first * row_bytes;
+        vbe_convert(
+            src,
+            &mut canvas[dst..dst + out_len],
+            mode.bpp,
+            scale,
+            &colors,
+        );
+        canvas[dst + out_len..dst + row_bytes]
+            .as_chunks_mut::<4>()
+            .0
+            .fill([0, 0, 0, 255]);
+        if let Some([r, g, b]) = &ramp {
+            for pixel in canvas[dst..dst + out_len].as_chunks_mut::<4>().0 {
+                pixel[0] = r[pixel[0] as usize];
+                pixel[1] = g[pixel[1] as usize];
+                pixel[2] = b[pixel[2] as usize];
+            }
+        }
+        for ty in first + 1..end {
+            canvas.copy_within(dst..dst + row_bytes, ty * row_bytes);
+        }
+        if changed_rows.is_empty() {
+            changed_rows = first..end;
+        } else {
+            changed_rows.start = changed_rows.start.min(first);
+            changed_rows.end = changed_rows.end.max(end);
+        }
+    }
+    *changed = changed_rows;
+    VESA_ROWS_CONVERTED.fetch_add(converted, Ordering::Relaxed);
+    VESA_ROWS_KEPT.fetch_add(kept, Ordering::Relaxed);
+}
+
+/// A row of VESA pixels of `bpp` bits in `src` as RGBA into `out`, each
+/// `scale` times; 8-bit ones through `colors`.
+fn vbe_convert(src: &[u8], out: &mut [u8], bpp: u8, scale: usize, colors: &[(u8, u8, u8); 256]) {
+    let five = |v: u16| ((v << 3) | (v >> 2)) as u8;
+    match bpp {
+        8 => vbe_row::<1>(src, out, scale, |p| colors[p[0] as usize]),
+        15 => vbe_row::<2>(src, out, scale, |p| {
+            let v = u16::from_le_bytes([p[0], p[1]]);
+            (five(v >> 10 & 31), five(v >> 5 & 31), five(v & 31))
+        }),
+        16 => vbe_row::<2>(src, out, scale, |p| {
+            let v = u16::from_le_bytes([p[0], p[1]]);
+            let g = v >> 5 & 63;
+            (five(v >> 11), ((g << 2) | (g >> 4)) as u8, five(v & 31))
+        }),
+        _ if bpp.div_ceil(8) == 4 => vbe_row::<4>(src, out, scale, |p| (p[2], p[1], p[0])),
+        _ => vbe_row::<3>(src, out, scale, |p| (p[2], p[1], p[0])),
     }
 }
 

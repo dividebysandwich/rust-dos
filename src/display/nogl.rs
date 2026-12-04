@@ -84,6 +84,14 @@ impl GlScreen {
         match *self {}
     }
 
+    pub fn voodoo_unmade(&self) -> bool {
+        match *self {}
+    }
+
+    pub fn voodoo_refuse(&mut self, _reason: String) {
+        match *self {}
+    }
+
     pub fn drop_voodoo(&mut self) {
         match *self {}
     }

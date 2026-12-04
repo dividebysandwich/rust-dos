@@ -281,7 +281,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 config.renderer_lines[0] = Some((index + 1, line.to_string()));
                                 config.renderer_old_lines.push((index + 1, line.to_string()));
                             }
-                            None => warn(format!("invalid voodoo_renderer '{}' (software or opengl)", value)),
+                            None => warn(format!("invalid voodoo_renderer '{}' (auto, software or opengl)", value)),
                         },
                         "voodoo_texture_sampling" => match crate::voodoo::TextureSampling::parse(value) {
                             Some(sampling) => config.voodoo_texture_sampling = Some(sampling),

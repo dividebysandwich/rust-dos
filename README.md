@@ -77,11 +77,10 @@ On Android, Rust-DOS runs as a libretro core in
 phones and tablets), copy `rust_dos_libretro_android.so` to the device and
 install it in RetroArch with *Load Core → Install or Restore a Core*. The
 same core runs in RetroArch on Windows, macOS and Linux. It starts games
-from folders, zips, CD and floppy images and game profiles, and its
-settings are RetroArch's core options. With the core option *3dfx
-renderer* set to OpenGL and RetroArch's `gl` or `glcore` video driver
-(`gl` is OpenGL ES 3 on Android), it draws the 3dfx card with OpenGL;
-otherwise the software renderer draws it.
+from folders, zips, CD and floppy images and game profiles, and its settings
+are RetroArch's core options. With RetroArch's `gl` or `glcore` video driver
+(`gl` is OpenGL ES 3 on Android), it draws the 3dfx card with OpenGL, unless
+the core option *3dfx renderer* is set to Software.
 [libretro/README.md](libretro/README.md) has the details: which content it
 takes, its options, the keyboard and gamepad, and save states.
 
@@ -96,11 +95,17 @@ rust-dos -d ~/game-files/doom/installed
 and type the game's program at the prompt, `DOOM` here. The box above
 the prompt names the folder that is C:, and a folder that isn't there
 stops Rust-DOS with an error. `DIR` lists the files, and the program to
-start is usually the `.EXE` or `.BAT` named after the game. Or start
-Rust-DOS on its own and drop the folder onto its window: it becomes the
-first free drive from D:, which the message names, so type `D:` before
-the program. A zip of the game or a GOG install dropped there becomes a
-game and starts. Leave the speed at its default, `auto`: it finds the
+start is usually the `.EXE` or `.BAT` named after the game. On Windows
+and Linux, dropping the folder onto the program's icon or launcher
+(`rust-dos ~/game-files/doom/installed`) makes it C: the same way,
+unless the configuration's C: is a disk image or a drive boots: then it
+is mounted as on the window. On macOS, drop it onto the window. Or
+start Rust-DOS on its own and drop the folder onto its window: it
+becomes the first free drive from D:, which the message names, so type
+`D:` before the program. A zip of the game or a GOG install dropped
+there becomes a game and starts. Anything else dropped onto the icon (a
+zip, a GOG install, a disc image, a program) does what it does dropped
+onto the window. Leave the speed at its default, `auto`: it finds the
 speed the game needs.
 
 `-d` only sets drive C:. Drop a game's CD image onto the window to put

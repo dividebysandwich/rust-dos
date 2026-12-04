@@ -138,10 +138,16 @@ pub struct Core {
 }
 
 /// Whether `settings` give the machine a card that draws with the
-/// frontend's OpenGL: a 3dfx card with `renderer=opengl`, or a ToadForce
-/// unless `renderer=software`, as in the program's window.
+/// frontend's OpenGL: a 3dfx card with `renderer=opengl`, a Voodoo
+/// Graphics or Voodoo2 with `renderer=auto` too, or a ToadForce unless
+/// `renderer=software`, as in the program's window. The core draws a
+/// Banshee or Voodoo3 in software whatever the setting
+/// (`Screen::run_voodoo`), so `auto` asks for no context for one.
 pub fn wants_opengl(settings: &rust_dos::config::Settings) -> bool {
-    settings.voodoo_renderer() == rust_dos::voodoo::Renderer::OpenGl
+    let voodoo = settings.voodoo_renderer();
+    let add_on = settings.voodoo_board().is_some_and(|board| board.banshee().is_none());
+    voodoo == rust_dos::voodoo::Renderer::OpenGl
+        || (add_on && voodoo.wants_opengl(false))
         || (settings.machine.is_toadforce()
             && settings.toadforce_renderer() != rust_dos::toadforce::Renderer::Software)
 }
@@ -580,8 +586,10 @@ impl Core {
         bus.sync_display();
         let voodoo_settings = self.m.settings.voodoo;
         let renderer = self.m.settings.voodoo_renderer();
-        let voodoo_gl = crate::gl::with_screen(|s| s.run_voodoo(bus, renderer, &voodoo_settings))
-            .unwrap_or(false);
+        let dir = Some(self.m.dirs.data.as_path());
+        let voodoo_gl =
+            crate::gl::with_screen(|s| s.run_voodoo(bus, renderer, &voodoo_settings, dir))
+                .unwrap_or(false);
         if !voodoo_gl
             && !voodoo_picture
             && let Some(v) = &mut bus.voodoo
@@ -602,9 +610,7 @@ impl Core {
             // over it are all that differs from it: those are what is
             // drawn over the GPU's picture. No cursor has the colour.
             if resized || !std::mem::replace(&mut self.toadforce_blank, true) {
-                for pixel in self.picture.rgba.as_chunks_mut::<4>().0 {
-                    *pixel = [1, 2, 3, 0];
-                }
+                self.picture.fill([1, 2, 3, 0]);
             }
         } else {
             if std::mem::take(&mut self.toadforce_blank) {
@@ -1110,19 +1116,27 @@ mod tests {
     use rust_dos::video::adapter::Adapter;
 
     /// A ToadForce draws with the frontend's OpenGL unless the renderer
-    /// is software, as in the program's window; a 3dfx card only with
-    /// `renderer=opengl`; other machines not at all.
+    /// is software, as in the program's window; an add-on 3dfx card too;
+    /// a Voodoo3 or Banshee, which the core draws in software, only with
+    /// `renderer=opengl`; other machines with `renderer=opengl` alone.
     #[test]
     fn the_toadforce_asks_for_the_frontends_opengl() {
-        let with = |machine, renderer| {
-            let settings = Settings { machine, renderer, ..Settings::default() };
+        let with = |machine, add_on, renderer| {
+            let mut settings = Settings { machine, renderer, ..Settings::default() };
+            settings.voodoo.enabled = add_on;
             wants_opengl(&settings)
         };
-        assert!(with(Adapter::ToadForce, Renderer::Auto));
-        assert!(with(Adapter::ToadForce, Renderer::OpenGl));
-        assert!(!with(Adapter::ToadForce, Renderer::Software));
-        assert!(with(Adapter::Vga, Renderer::OpenGl));
-        assert!(!with(Adapter::Vga, Renderer::Auto));
-        assert!(!with(Adapter::Vga, Renderer::Software));
+        assert!(with(Adapter::ToadForce, false, Renderer::Auto));
+        assert!(with(Adapter::ToadForce, false, Renderer::OpenGl));
+        assert!(!with(Adapter::ToadForce, false, Renderer::Software));
+        assert!(with(Adapter::Vga, false, Renderer::OpenGl));
+        assert!(!with(Adapter::Vga, false, Renderer::Auto));
+        assert!(!with(Adapter::Vga, false, Renderer::Software));
+        assert!(with(Adapter::Vga, true, Renderer::Auto));
+        assert!(with(Adapter::Vga, true, Renderer::OpenGl));
+        assert!(!with(Adapter::Vga, true, Renderer::Software));
+        assert!(!with(Adapter::Voodoo3, false, Renderer::Auto));
+        assert!(!with(Adapter::Banshee, false, Renderer::Auto));
+        assert!(with(Adapter::Voodoo3, false, Renderer::OpenGl));
     }
 }

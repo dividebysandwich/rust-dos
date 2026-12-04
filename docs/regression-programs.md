@@ -197,6 +197,8 @@ plan yet: record one before using them.
 | | Ultimate Domain `fixtures/ultimate-domain/new-game.plan.json`, 50000 | a real-mode game with EMS, in v86 mode under the built-in monitor: 8,341 proofs and 345,967,277 instructions skipped on the map, from `map`+5 s to `map`+50 s (77c2c456) | as above | yes |
 | | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 | DOS/4GW programs' loops in protected mode: 20,195 proofs and 918,177,240 instructions skipped by 200 s, in SETSOUND and the game's intro, and 22,670 and 1,017,376,216 by 246 s, after the menu, the welcome and the bridge (f4c8e5f1). The plan names only `proofs` and `skipped`, so read the rest from both runs' saved answers | as above | yes |
 | | Black & White `prologue` to 175 s, 100000 (#2253); Wizardry Gold's `PeekMessage` loop (#1711) | | as above | yes |
+| | Warhammer 40,000: Chaos Gate `fixtures/chaos-gate/intro-menu.plan.json`, 200000 (#2953) | its logos' and film's frame wait calls `PeekMessageA`, `SetCursor(NULL)` and `timeGetTime`: by 90 s, 11.76 billion instructions run on main (df6d0243), 1.49 billion once `SetCursor` of the cursor that is set ends no proof | as above | yes |
+| | Shadow of the Horned Rat `fixtures/warhammer-shadow-of-the-horned-rat/intro.plan.json`, 100000 (#2953) | five `SetCursor` calls in the plan, the last with the cursor that is set | `[W32]` `SetCursor` lines | yes |
 | | The Magic School Bus Explores the Solar System, `fixtures/magic-school-bus-solar-system/moon-notebook.plan.json` (setup `win98se`), 20000 | Win16: 3,733 proofs and 72,600,992 instructions skipped up to 120 s from power-on, and the same totals at 355 and 365 s (bed989ed). From 355 to 365 s, in the Moon's notebook, 16 more proofs fail, all at a service | as above | yes |
 | Win32 heap | Beetle Crazy Cup `urock-race`, 150000; Demolition Racer's car select and race start, 60000; Max Payne `intro-menu` (ToadForce GL env), 150000 (#2191) | growable heaps, 37 to 122 heap calls | `[W32]` log: `HeapCreate` with no maximum, heap calls and addresses | yes |
 | | Leadfoot's races (#2185) | the heap fault #2191 fixed | as above | yes |
@@ -230,6 +232,9 @@ Doesn't reach:
 - Idle skip: Outlaw Racers `intro-film`, MechCommander's intro and
   menu, Max Payne `intro-menu` and MDK2 `demo` show no count proof
   (#2253).
+- `SetCursor` of the cursor that is set: Galapagos `menu-open` calls
+  only `SetCursorPos`, and Sorry! `four-computers` calls `SetCursor`
+  once, with another cursor (#2953).
 - TLS: Beetle Crazy Cup `urock-race`, no TLS calls and one
   `GetLastError` (#2250).
 
@@ -255,6 +260,10 @@ the built-in DLLs.
 | | HWiNFO for DOS (#2062) | text with a loaded font | as above | yes |
 | | Hercules and Tandy: Xenon 2, the menu on each; 4x4 Off-Road Racing, a race on each; Demon Stalkers, level 1 on the Tandy | the only scenes on those machines | as above | yes |
 | | The game suite's CGA, EGA and VGA scenarios | blessed hashes | as above | yes |
+| Video memory's bus time (`bus::video_bus`) | Bugfixed, the demo with `fixtures/bugfixed/probe-fadeprb/`, 52800 (#2894) | a REP MOVSD of 64,000 bytes into mode 13h each frame, which the fade after the morph times with the RTC's counter: on main 19 passes and 12.2 s, on the branch 14 passes and 0.37 s (b939a63e) | the probe's samples in the copy and its passes (`parse.py`) | yes |
+| | Serpent Isle `fixtures/serpent-isle/start.plan.json`, 14000 (#2894) | mode 13h on the Voodoo3 on AGP: 820,590,958 instructions to 70 s on main (4fb6dfc2), 789,035,571 on the branch (b939a63e) | `icount` at equal emulated times | yes |
+| | Ultimate Domain `fixtures/ultimate-domain/new-game.plan.json`, 50000 (#2894) | EGA planar mode 0Eh: from `map` to `map`+10 s, 447,845,395 instructions on main (4fb6dfc2), 327,950,480 on the branch (b939a63e) | as above | yes |
+| | Alien Logic `fixtures/alien-logic/intro.plan.json`, 150000 (#2894) | VESA 101h through the A0000h window: 13,093,208,483 instructions to 95 s on main (4fb6dfc2), 12,459,083,461 on the branch (b939a63e) | as above | yes |
 | DOS console output in CGA graphics modes (`console_by_bios`), the shell's CLS | Bilingual Adventure `fixtures/bilingual-adventure/title.plan.json`, 20000 (#2810) | prints its title through DOS (INT 21h AH=40h to handle 1) in the CGA's 640x200 mode; `[autoexec]` types CLS in the 80-column text mode | `/api/status` `video` mode; `[MAIN] Processing Command: CLS` | yes |
 | | Civilization `fixtures/civilization/new-game.plan.json`, `svga.conf` (#2810) | `[autoexec]` types CLS in the 80-column text mode before the game | `[MAIN] Processing Command: CLS` | yes |
 | The shell's start of a program, COMMAND.COM's transient part, the CR LF at a batch file's end | Bilingual Adventure `fixtures/bilingual-adventure/quit.plan.json`, 20000 (#2840) | `S76M.EXE` runs `COMMAND.COM /C C:` as it starts, from `AD.BAT`, and the `prompt` stop shows the end of the batch file | `[MAIN] COMMAND.COM's transient part stands in at`; `[DOS] Loading Z:\COMMAND.COM` | yes |
@@ -262,6 +271,8 @@ the built-in DLLs.
 | VESA modes | Quake's software renderer, E4M1 at 1024x768 and E2M1 at 800x600, and Terminator: SkyNET, a start at 640x480 (#2346) | linear frame buffer at 1024x768, 800x600, 640x480 | `/api/status` `video`; `mapped_memory.device` | yes |
 | | Ascendancy, Perfect Assassin (#2095, #1287); Z in 640x400 | the bank window | `mapped_memory.video` | yes |
 | | Amok (DOS), `fixtures/amok/level1-dos.plan.json`, 150000 | VESA 110h (640x480, 15 bits) through the bank window, with no linear frame buffer, flipping pages by the VBE display start: 2882 flips by 82 s (f4c8e5f1) | `/api/status` `video.vbe`, `activity.flips` | yes |
+| | The Sims `fixtures/the-sims/live.plan.json`, 200000 (#2947) | VESA 114h (800x600, 16 bits) on the ToadForce with its software renderer, flipping pages once a frame: 12,236 flips by 315 s | `/api/status` `video.vesa_rows`, `activity.flips` | yes |
+| | Alien Logic `fixtures/alien-logic/intro.plan.json`, 150000 (#2947) | VESA 101h (640x480, 256 colours) through the bank window | `/api/status` `video.vbe.mode`, `video.vesa_rows` | yes |
 | Voodoo Graphics and Voodoo2, the card's rasterizer | Redguard `ship-fight.plan.json`, 300000 (#2294, #2347) | the heaviest DOS Glide load: 2,946,909 triangles by 110 s on a Voodoo Graphics with two texture units, 52 to 58 fps at `cycles=max` (#2347) | `/api/status` `video.voodoo.triangles`; a probe build's counts of the variant or setup changed | yes |
 | | GLQuake through 3dfx's MiniGL on a Voodoo2, attract demo from power-on, 150000 (#2356) | 4,440,707 triangles to 70 s; the Voodoo2's two units | as above | yes |
 | | Leadfoot `glide-race.plan.json` on the Voodoo3 | 7,369,021 triangles to 168.65 s | as above | yes |
@@ -289,6 +300,8 @@ the built-in DLLs.
 | | Test Drive 4, a race, Voodoo2 and Voodoo3 (#848, #1169) | 438 barriers a frame on main, a read-back of two pixels every frame | as above | no |
 | | GLQuake MiniGL, E1M1 (#1545) | 15,044 to 17,038 GPU read-backs on main | as above | no |
 | | Biosys, the stream (#2255) | | as above | no |
+| | Quake II 3.20, `+map demo1.dm2`, `vid_ref gl` through the built-in OPENGL32 on a Voodoo3, `cycles=auto`, default renderer (#2935) | 10.1 million triangles to 70 s; 46 to 60 fps with OpenGL, 34 to 60 with software | `/api/status` `video.voodoo.renderer`, `video.voodoo.triangles` | no |
+| | Demolition Racer, a race through the Voodoo3 HAL at 800x600, `cycles=auto`, default renderer (#2935) | 2.9 million triangles and 484 GPU read-backs to 190 s. The weather is random and sets the load: clear 41 to 60 fps with OpenGL, 26 to 58 with software; heavy rain 11 to 23 with either | as above; `gpu_read_backs` | no |
 | Banshee and Voodoo3 2D engine | Glover on a Windows 98 SE image with 3dfx's Voodoo3 driver 4.11.01.1151, 50000; Moto Racer on a Windows 95 OSR2.5 image with the Voodoo3 driver, 60000 (#2268) | the desktop's and the launch's copies | `/api/status` `video.voodoo.banshee.plain_copy_pixels` | yes |
 | Banshee and Voodoo3 scanout at 24 and 32 bits | Windows 98 SE with 3dfx's Voodoo3 driver 4.11.01.1151 at 640x480 True Color (#2231) | `vidProcCfg` `080C0081` | `/api/status` `video.name`, the Banshee's `vidProcCfg` | yes |
 | | Max Payne `intro-menu` on `machine=svga_voodoo3` (#1263, #2231) | asks for 640x480x32: `vidProcCfg` `000C0001` and a gamma ramp | as above | yes |
@@ -866,6 +879,7 @@ totals.
 | Memphis Math: Treasure of the Tombs | [README](../fixtures/memphis-math/README.md) | [`install-dialog.plan.json`](../fixtures/memphis-math/install-dialog.plan.json) | [`svga.conf`](../fixtures/memphis-math/svga.conf) | [`files.json`](../fixtures/memphis-math/files.json) |
 | Rage Rally (2000) | [README](../fixtures/rage-rally/README.md) | [`goldstone-race.plan.json`](../fixtures/rage-rally/goldstone-race.plan.json) | [`game.conf`](../fixtures/rage-rally/game.conf) | [`files.json`](../fixtures/rage-rally/files.json) |
 | Shipwreckers! (CD) | [README](../fixtures/shipwreckers/README.md) | [`harbour.plan.json`](../fixtures/shipwreckers/harbour.plan.json) | [`voodoo3.conf`](../fixtures/shipwreckers/voodoo3.conf) | [`files.json`](../fixtures/shipwreckers/files.json) |
+| The Sims (CD) | [README](../fixtures/the-sims/README.md) | [`live.plan.json`](../fixtures/the-sims/live.plan.json) | [`toadforce.conf`](../fixtures/the-sims/toadforce.conf) | [`files.json`](../fixtures/the-sims/files.json) |
 | SimTower demo | [README](../fixtures/simtower-demo/README.md) | [`setup.plan.json`](../fixtures/simtower-demo/setup.plan.json) | [`svga.conf`](../fixtures/simtower-demo/svga.conf) | [`files.json`](../fixtures/simtower-demo/files.json) |
 | Sorry! (CD, 1998) | [README](../fixtures/sorry/README.md) | [`four-computers.plan.json`](../fixtures/sorry/four-computers.plan.json) | [`voodoo3.conf`](../fixtures/sorry/voodoo3.conf) | [`files.json`](../fixtures/sorry/files.json) |
 | The Tone Rebellion 1.31E | [README](../fixtures/the-tone-rebellion/README.md) | [`menu.plan.json`](../fixtures/the-tone-rebellion/menu.plan.json), [`islands.plan.json`](../fixtures/the-tone-rebellion/islands.plan.json) | [`voodoo3.conf`](../fixtures/the-tone-rebellion/voodoo3.conf) | [`files.json`](../fixtures/the-tone-rebellion/files.json) |

@@ -172,9 +172,10 @@ pub(super) fn add_on_overlay(s: &Settings) -> Option<&'static crate::voodoo::ove
 }
 
 /// Whether the machine's 3dfx card, the add-on or the display adapter,
-/// is drawn again with OpenGL.
+/// is drawn again with OpenGL where the window has it (`auto` or
+/// `opengl`), so that the OpenGL renderer's settings matter.
 pub(super) fn voodoo_opengl(s: &Settings) -> bool {
-    s.voodoo_board().is_some() && s.voodoo_renderer() == crate::voodoo::Renderer::OpenGl
+    s.voodoo_board().is_some() && s.voodoo_renderer() != crate::voodoo::Renderer::Software
 }
 
 /// A memory size in KB, as the settings show it.

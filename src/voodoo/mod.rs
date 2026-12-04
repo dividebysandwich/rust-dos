@@ -258,18 +258,36 @@ impl Board {
     }
 }
 
+/// The file that marks a setup of the card's OpenGL renderer
+/// (`crate::setup_guard`), in rust-dos's directory, or in the libretro
+/// core's save folder.
+pub const SETUP_MARK: &str = "voodoo-opengl-setup";
+
+/// Why OpenGL doesn't draw the 3dfx card after the last run on this
+/// graphics driver crashed while it set the renderer up.
+pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the 3dfx card's OpenGL \
+    renderer on this graphics driver last time (a new graphics driver or a new rust-dos \
+    tries OpenGL again, as does a start with renderer=opengl)";
+
 /// What draws the card's triangles: the emulator's own rasterizer, or
 /// the host's OpenGL.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Renderer {
+    /// The host's OpenGL where the window has it, outside deterministic
+    /// runs, and the card's own rasterizer elsewhere (`resolve`).
     #[default]
-    Software,
+    Auto,
+    /// The host's OpenGL; where there is none, the log says so and the
+    /// card's own rasterizer draws.
     OpenGl,
+    /// The card's own rasterizer, on the processor.
+    Software,
 }
 
 impl Renderer {
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => Some(Renderer::Auto),
             "software" => Some(Renderer::Software),
             "opengl" => Some(Renderer::OpenGl),
             _ => None,
@@ -278,8 +296,33 @@ impl Renderer {
 
     pub fn name(self) -> &'static str {
         match self {
+            Renderer::Auto => "auto",
             Renderer::Software => "software",
             Renderer::OpenGl => "opengl",
+        }
+    }
+
+    /// Whether OpenGL is asked to draw the card in a run that is
+    /// `deterministic` or not. `auto` leaves a deterministic run to the
+    /// rasterizer, whose pictures don't depend on the host's GPU;
+    /// `opengl` draws the window's picture with OpenGL there too, while
+    /// the debugger's pictures come from the rasterizer.
+    pub fn wants_opengl(self, deterministic: bool) -> bool {
+        match self {
+            Renderer::Auto => !deterministic,
+            Renderer::OpenGl => true,
+            Renderer::Software => false,
+        }
+    }
+
+    /// What draws the card, `OpenGl` or `Software`, where the window
+    /// has OpenGL 3.2 (`window_gl`) or hasn't, in a run that is
+    /// `deterministic` or not.
+    pub fn resolve(self, window_gl: bool, deterministic: bool) -> Renderer {
+        if window_gl && self.wants_opengl(deterministic) {
+            Renderer::OpenGl
+        } else {
+            Renderer::Software
         }
     }
 }
@@ -731,6 +774,13 @@ pub struct Voodoo {
     /// moves within it were made (`banshee_memory_copy`).
     read_waits: Cell<u64>,
     card_copies: Cell<u64>,
+    /// Writes that came from the bus one at a time (`Bus::voodoo_write`),
+    /// and runs of writes that came together (calls of `write_run`, more
+    /// than one for a triangle that writes with effects split) with the
+    /// writes in them: what the bus's work for each write is done for.
+    pub(crate) bus_writes: u64,
+    runs: u64,
+    run_writes: u64,
     /// Whether the display wants the card's picture from its memory,
     /// which it doesn't while the OpenGL renderer draws it.
     software_picture: bool,
@@ -863,6 +913,9 @@ impl Voodoo {
             catch_ups: Cell::new(0),
             read_waits: Cell::new(0),
             card_copies: Cell::new(0),
+            bus_writes: 0,
+            runs: 0,
+            run_writes: 0,
             software_picture: true,
             mirror: RefCell::new(None),
             gpu_reads: false,
@@ -1077,6 +1130,38 @@ impl Voodoo {
         *self.recorder.borrow_mut() = Some(std::io::BufWriter::new(std::fs::File::create(path)?));
         self.record(b'B', [self.board.index(), 0, 0]);
         Ok(())
+    }
+
+    /// Dwords of the window written one after another, each `(offset,
+    /// data)` as `write` writes it with every byte, until a write has an
+    /// effect the machine has to carry out before the next one: how many
+    /// were written, and that effect (the default after all of them).
+    ///
+    /// A Banshee's triangle parameters and triangleCMD go straight to the
+    /// register (`banshee_parameter`) while its FIFO has nothing to do at
+    /// `now`, which doesn't move within the run: `write` would find the
+    /// same, after decoding the offset three times and servicing the FIFO
+    /// for each write (#2904).
+    pub fn write_run(&mut self, writes: &[(u32, u32)], now: Now) -> (usize, Effect) {
+        self.runs += 1;
+        let mut quiet = self.banshee_fifo_quiet(now);
+        for (n, &(offset, data)) in writes.iter().enumerate() {
+            if quiet && let Some((regnum, chips)) = self.banshee_parameter(offset) {
+                // No swap or packet comes of these: the FIFO stays quiet.
+                let mut effect = Effect::default();
+                self.register_to(regnum, chips, data, now, &mut effect);
+                debug_assert!(effect == Effect::default());
+                continue;
+            }
+            let effect = self.write(offset, data, u32::MAX, now);
+            quiet = self.banshee_fifo_quiet(now);
+            if effect != Effect::default() {
+                self.run_writes += n as u64 + 1;
+                return (n + 1, effect);
+            }
+        }
+        self.run_writes += writes.len() as u64;
+        (writes.len(), Effect::default())
     }
 
     /// A dword of the window written, or the half `mask` selects
@@ -2383,6 +2468,12 @@ impl Voodoo {
         self.recording()
     }
 
+    /// What draws the card's 3D now: OpenGL while the card records its
+    /// drawing for it, the card's own rasterizer otherwise.
+    pub fn renderer(&self) -> Renderer {
+        if self.recording() { Renderer::OpenGl } else { Renderer::Software }
+    }
+
     /// Whether the card records its drawing for the OpenGL renderer.
     pub(crate) fn recording(&self) -> bool {
         self.mirror.borrow().is_some()
@@ -2668,11 +2759,17 @@ impl Voodoo {
                 "holes": self.cmdfifo.holes,
             })),
         });
+        // What draws the card's 3D now (`renderer`), as the ToadForce's
+        // status names its own.
+        v["renderer"] = self.renderer().name().into();
         v["held_copies"] = self.held_copies.into();
         v["held_keeps"] = self.held_keeps.into();
         v["held_conversions"] = self.held_conversions.get().into();
         v["read_waits"] = self.read_waits.get().into();
         v["card_copies"] = self.card_copies.get().into();
+        v["bus_writes"] = self.bus_writes.into();
+        v["write_runs"] = self.runs.into();
+        v["run_writes"] = self.run_writes.into();
         v
     }
 }
