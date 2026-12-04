@@ -118,15 +118,52 @@ pub fn make_directories(cpu: &mut Cpu, path: &str) {
     }
 }
 
+/// Make the special folder at `path`, and the special folders inside it,
+/// such as StartUp in Programs: Explorer has made them all on Windows,
+/// so a setup that lists the folders in Programs finds StartUp there
+/// (#3042). They are those the current user's Shell Folders key names,
+/// and those `key` names, the Shell Folders key a program read `path`
+/// from: the one under HKEY_LOCAL_MACHINE has the folders that all
+/// users share. Neither key is made: one that isn't there names none.
+pub fn make_folder(cpu: &mut Cpu, key: Option<u32>, path: &str) {
+    make_directories(cpu, path);
+    let prefix = format!("{}\\", path.trim_end_matches('\\'));
+    let user = {
+        let registry = registry::get(cpu);
+        match registry.open(HKEY_CURRENT_USER, 0) {
+            Open::Key(user) => registry.find(user, SHELL_FOLDERS),
+            _ => None,
+        }
+    };
+    let keys = [user, key.filter(|&k| Some(k) != user)];
+    let registry = &*registry::get(cpu);
+    let inside: Vec<String> = keys
+        .into_iter()
+        .flatten()
+        .flat_map(|k| registry.key(k).values.iter())
+        .filter(|v| v.kind == REG_SZ)
+        .map(|v| v.text())
+        .filter(|p| {
+            p.len() > prefix.len()
+                && p.is_char_boundary(prefix.len())
+                && p[..prefix.len()].eq_ignore_ascii_case(&prefix)
+        })
+        .collect();
+    for folder in inside {
+        make_directories(cpu, &folder);
+    }
+}
+
 /// The path of the special folder `csidl` on disk, made if it isn't
-/// there; None for folders that aren't on disk or aren't known.
+/// there, with the special folders inside it (`make_folder`); None for
+/// folders that aren't on disk or aren't known.
 pub fn path(cpu: &mut Cpu, csidl: u32) -> Option<String> {
     let path = match folder(csidl)? {
         Folder::Desktop => disk_path(cpu, Some("Desktop"), "C:\\WINDOWS\\Desktop"),
         Folder::Disk(value, default) => disk_path(cpu, value, default),
         Folder::Virtual(_) => return None,
     };
-    make_directories(cpu, &path);
+    make_folder(cpu, None, &path);
     Some(path)
 }
 
