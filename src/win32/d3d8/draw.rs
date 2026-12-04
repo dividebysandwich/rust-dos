@@ -386,7 +386,7 @@ fn run_function(
         }
     };
     if let Some(prims) = pipeline::assemble(kind, order) {
-        inner_draw::draw_processed(cpu, d.inner, &setup, &verts, &prims);
+        inner_draw::draw_processed(cpu, inner, &setup, &verts, &prims);
     }
 }
 
