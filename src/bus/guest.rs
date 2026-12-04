@@ -25,23 +25,30 @@ impl Bus {
         // physical page now, and a page of a view of a file the built-in
         // Windows hasn't read yet is read (error code bit 0 clear: no page
         // there). One that needs a page the pool doesn't have faults, and
-        // the system's handler makes room.
+        // the system's handler makes room. So does one of the thread's
+        // stack below what is committed, and the handler grows the stack.
         let mut waits = false;
         if let Err(error) = walk
             && error & 1 == 0
         {
-            use crate::win32::{mapping, memory};
+            use crate::win32::{mapping, memory, seh};
             let done = match memory::page_in(self, paging.cr3, lin) {
                 memory::PageIn::Done => true,
                 memory::PageIn::Full => {
                     waits = true;
                     false
                 }
-                memory::PageIn::No => {
-                    let read = mapping::page_in(self, paging.cr3, lin);
-                    waits = read == mapping::PageIn::Full;
-                    read == mapping::PageIn::Done
-                }
+                memory::PageIn::No => match mapping::page_in(self, paging.cr3, lin) {
+                    mapping::PageIn::Done => true,
+                    mapping::PageIn::Full => {
+                        waits = true;
+                        false
+                    }
+                    mapping::PageIn::No => {
+                        waits = seh::grows_stack(self, paging.cr3, lin);
+                        false
+                    }
+                },
             };
             if done {
                 walk = walk_tables(self, paging, lin, write);
@@ -58,12 +65,12 @@ impl Bus {
     }
 
     /// Whether a service's access found a page that the program can't
-    /// reach, rather than one the system's handler puts there once it has
-    /// made room in the pool. If so, the fault is dropped, so the service
-    /// can fail the call as Windows 9x's KERNEL32 does when it checks a
-    /// pointer it was given, where the processor would raise an access
-    /// violation in the program. A fault the system resolves stays, and
-    /// the service runs again after it.
+    /// reach, rather than one the system's handler puts there: once it has
+    /// made room in the pool, or by growing the thread's stack. If so, the
+    /// fault is dropped, so the service can fail the call as Windows 9x's
+    /// KERNEL32 does when it checks a pointer it was given, where the
+    /// processor would raise an access violation in the program. A fault
+    /// the system resolves stays, and the service runs again after it.
     pub fn take_access_violation(&mut self) -> bool {
         if self.guest_fault.is_none() || self.guest_fault_waits {
             return false;
