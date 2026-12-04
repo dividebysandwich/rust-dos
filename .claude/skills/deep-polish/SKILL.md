@@ -118,7 +118,8 @@ A cost is fixed when its fix can show a gain by the rules in
 gain over the noise ("The program a speed change is for comes first").
 A cost whose fix would save under about 2 % of the game's host CPU and
 removes no counted work is filed, listed in the report with its share,
-and not fixed, since such a pull request would be closed.
+and not fixed: that doc closes such a pull request unless it has
+another reason to be kept.
 
 What the real machine does too isn't a finding: check with a probe on
 real Windows or on 86Box when you're unsure, as `AGENTS.md` says. A
