@@ -220,6 +220,7 @@ impl Bus {
             video_cost,
             guest_paging: _,
             guest_fault: _,
+            guest_fault_waits: _,
             // Requests to the front end, which it carries out before a
             // state can be saved.
             reset_requested: _,
@@ -637,6 +638,7 @@ impl Bus {
             video_cost,
             guest_paging: _,
             guest_fault: _,
+            guest_fault_waits: _,
             config_ui_requested: _,
             exit_requested: _,
             mixer_changed: _,

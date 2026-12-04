@@ -100,6 +100,25 @@ pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
     DISP_CHANGE_SUCCESSFUL
 }
 
+/// Make `depth` the desktop's depth, as Display Properties does when the
+/// user picks other colors: for the programs that run now, and as the
+/// `win32_depth` setting for those that start later in this run (the
+/// configuration file doesn't change). The windows are told and the
+/// desktop is set and painted again, as by `set_display_mode`.
+pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
+    let old = display_mode(cpu);
+    let before = screen::desktop(cpu);
+    cpu.bus.win32.depth = depth;
+    cpu.bus.win32.desktop_depth = depth;
+    display_changed(cpu, old);
+    if screen::desktop(cpu) != before {
+        crate::win32::ddraw::display::desktop_changed(cpu);
+        if user(cpu).desktop && !crate::win32::ddraw::owns_display(cpu) {
+            super::paint::restore_desktop(cpu);
+        }
+    }
+}
+
 /// The display's mode may have changed from `old` (`display_mode`). If
 /// it has, the desktop window takes the new size, the cursor stays on
 /// the screen and ClipCursor's rectangle goes (`input::screen_changed`),

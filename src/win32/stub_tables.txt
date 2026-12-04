@@ -3092,6 +3092,8 @@ IEnumIDList_Clone
 ExtractIconExA
 ExtractIconEx
 ExtractIconExW
+Control_RunDLL
+DisplayDialogProc
 
 DLL COMCTL32.DLL
 InitCommonControls

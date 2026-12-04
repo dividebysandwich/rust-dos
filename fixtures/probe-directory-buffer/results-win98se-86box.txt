@@ -1,0 +1,16 @@
+GetVersion C0000A04
+GetCurrentDirectoryA(MAX_PATH, buf): 0000000A error 4660 exception 00000000
+  buf "C:\YODAPRB"
+GetCurrentDirectoryA(10006DC0, 104): 00000000 error 87 exception 00000000
+GetCurrentDirectoryA(MAX_PATH, 104): 00000000 error 87 exception 00000000
+GetCurrentDirectoryA(MAX_PATH, NULL): (no answer: the process faulted)
+GetCurrentDirectoryA(0, NULL): 0000000B error 111 exception 00000000
+GetWindowsDirectoryA(104, MAX_PATH): 00000000 error 87 exception 00000000
+GetWindowsDirectoryA(NULL, MAX_PATH): 00000000 error 87 exception 00000000
+GetSystemDirectoryA(104, MAX_PATH): 00000000 error 87 exception 00000000
+GetSystemDirectoryA(NULL, MAX_PATH): 00000000 error 87 exception 00000000
+read 0: 00000000 error 4660 exception 00000000
+read 104: 00000000 error 4660 exception 00000000
+read 1000: 00000000 error 4660 exception 00000000
+write 104: CCCCCCCC error 4660 exception C0000005
+done

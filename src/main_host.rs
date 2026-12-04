@@ -652,7 +652,13 @@ impl Host for MainHost<'_, '_> {
         self.cpu.bus.win32.guest_dlls = new.win32_dlls.clone();
         self.cpu.bus.win32.guest_replace = new.win32_dlls_replace.clone();
         self.cpu.bus.win32.version = new.win32_version;
-        self.cpu.bus.win32.depth = new.win32_depth;
+        // Display Properties may have picked the depth of the programs
+        // that start later (`sysparams::set_desktop_depth`): only a
+        // change of the setting itself replaces it, not the other
+        // settings' or a game's profile that keeps it.
+        if new.win32_depth != old.win32_depth {
+            self.cpu.bus.win32.depth = new.win32_depth;
+        }
         self.cpu.bus.win32.desktop = new.win32_desktop;
         self.cpu.bus.win32.locale = new.win32_locale;
         self.cpu.bus.win32.shims = new.win32_shims;
