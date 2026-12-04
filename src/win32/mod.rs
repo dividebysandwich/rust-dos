@@ -1051,6 +1051,83 @@ pub fn vertex_shader_bench_run(b: &VertexShaderBench, constants: &[[u32; 4]]) ->
         .collect()
 }
 
+/// A draw for Direct3D's pipeline as OPENGL32 makes it on a card with
+/// two texture units: vertices with a position, a color and two sets of
+/// texture coordinates, a perspective projection, and the triangles of
+/// a grid. For the instruction-count benchmark of the pipeline
+/// (`benches/icount.rs`).
+#[doc(hidden)]
+pub struct PipelineBench {
+    setup: ddraw::d3d::pipeline::Setup,
+    layout: ddraw::d3d::pipeline::Layout,
+    vertices: Vec<ddraw::d3d::pipeline::Vertex>,
+    prims: Vec<ddraw::d3d::pipeline::Prim>,
+}
+
+/// A `PipelineBench` of a grid of `side` by `side` vertices in front of
+/// the eye, all of it on the screen.
+#[doc(hidden)]
+pub fn pipeline_bench(side: usize) -> PipelineBench {
+    use ddraw::d3d::pipeline::{self, Layout, Setup, Vertex, ViewMap};
+    let (near, far) = (1.0f32, 100.0f32);
+    let q = far / (far - near);
+    // A perspective projection with a field of view of 90 degrees and
+    // a 4:3 aspect, as D3DX makes it.
+    #[rustfmt::skip]
+    let projection = [
+        0.75, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, q, 1.0,
+        0.0, 0.0, -q * near, 0.0,
+    ];
+    let setup = Setup {
+        projection,
+        view_map: ViewMap::dx7(0, 0, 640, 480, 0.0, 1.0),
+        screen_stages: 2,
+        ..Setup::default()
+    };
+    let layout =
+        Layout::of(pipeline::FVF_XYZ | pipeline::FVF_DIFFUSE | 2 << 8).expect("a valid FVF");
+    let at = |i: usize| i as f32 / (side - 1) as f32;
+    let vertices = (0..side * side)
+        .map(|k| {
+            let (u, v) = (at(k % side), at(k / side));
+            let mut vertex = Vertex {
+                position: [u * 4.0 - 2.0, v * 3.0 - 1.5, 3.0 + u, 1.0],
+                diffuse: Some(0xFF80_4000 | (k as u32 & 0xFF)),
+                ..Vertex::default()
+            };
+            vertex.tex[0] = [u, v, 0.0, 1.0];
+            vertex.tex[1] = [u * 0.5, v * 0.5, 0.0, 1.0];
+            vertex
+        })
+        .collect();
+    let s = side as u32;
+    let mut order = Vec::new();
+    for k in (0..s * (s - 1)).filter(|k| k % s != s - 1) {
+        order.extend([k, k + 1, k + s, k + 1, k + s + 1, k + s]);
+    }
+    let prims = pipeline::assemble(pipeline::TRIANGLELIST, &order).expect("triangles");
+    PipelineBench {
+        setup,
+        layout,
+        vertices,
+        prims,
+    }
+}
+
+/// Run the draw through the pipeline as `d3d::draw` does: its vertices
+/// transformed, then its triangles clipped and made screen vertices for
+/// a rasterizer that counts them. Gives the count of triangles drawn.
+#[doc(hidden)]
+pub fn pipeline_bench_run(b: &PipelineBench) -> u32 {
+    use ddraw::d3d::pipeline;
+    let processed = pipeline::process(&b.setup, &b.vertices, &b.layout);
+    let mut counter = pipeline::Counter::default();
+    pipeline::draw(&b.setup, &processed, &b.prims, &mut counter);
+    counter.triangles
+}
+
 /// The running process, if there is one, for what only reads it.
 pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
     cpu.bus.win32.processes.get(cpu.bus.win32.running)

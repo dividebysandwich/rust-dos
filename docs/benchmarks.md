@@ -93,7 +93,12 @@ takes. It covers:
   and waited for, all 480 at once and in 64 bands of 7 (448 rows), on
   the 3dfx cards' pool and on the ToadForce's. Only the calling thread
   counts: the dispatch, the wait and, on the ToadForce, the caller's
-  own share of the rows.
+  own share of the rows;
+- `direct3d/pipeline_draw`: a draw of OPENGL32's on a card with two
+  texture units through Direct3D's pipeline, 1024 vertices with a
+  color and two sets of texture coordinates transformed and 1922
+  triangles made screen vertices, for a rasterizer that only counts
+  them.
 
 Valgrind runs on Linux only. On Windows, `tools/icount.py` runs the
 benchmarks in WSL, and prints each benchmark's count on a base commit
