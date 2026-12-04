@@ -49,10 +49,21 @@ the frames of the walk the check counted:
 |---|---|---|---|---|---|
 | main 67a9c8ffc | `cycles=max` | 257, 257, 269 | 23, 23, 25 | 0.82 | 175000 to 242000 |
 | 8a5c88db9 | `cycles=auto` | 271, 267, 265 | 12, 8, 9 | 0.63 to 0.65 | 20000 to 26449 |
+| main 31ee1115e | `cycles=auto` | 258, 264, 262 | 6, 7, 11 | 0.61 to 0.66 | 20000 to 30416 |
+| c235da32c (#3132) | `cycles=auto` | 268, 254, 262 | 0, 1, 2 | 0.54 to 0.55 | 20000 to 30416 |
 
 At `max` the jumps come every five to eight frames for as long as the
 player walks, and the player sees a stutter. At `auto` they come in
 the first second of the walk and in one stretch of some runs, and the
 rest of the walk scrolls in steps of 0, 1 and 2 pixels. The speeds are
 `/api/status`'s `cycles_per_ms`, read every quarter of a second (of the
-third run).
+third run, and of all runs from main 31ee1115e on).
+
+Until #3132, nearly all of the jumps were a step of 3 pixels back
+followed by one of 4 or 5 forward: the game writes the next frame's
+pixel panning and Start Address during the display, and rust-dos drew
+the new panning with the Start Address the last retrace latched. With
+the panning latched at the end of the retrace, as on the VGA, one run
+in three still had one such pair, and another had two steps of 3,
+each after two frames in which the game drew nothing new. The mean
+step falls because the steps back no longer count as 0.
