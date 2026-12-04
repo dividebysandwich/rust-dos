@@ -3117,21 +3117,27 @@ downloader Heroic uses) leaves them there, and a file the install's
 folder lacks is read from there. The profile gets the CPU, memory, video,
 sound, joystick and keyboard settings the configuration has, the drives
 its `[autoexec]` mounts (CD images included), and its commands but EXIT;
-what doesn't come across goes to the log. DOSBox Staging's
-`cpu_cycles` and `cpu_cycles_protected` become `cycles` (a real-mode speed
-with a faster protected mode is `auto` with that speed), `CONFIG -SET`
-lines become the profile's settings, and `LOADFIX` runs the program it
-names (programs load above 64 KB anyway). A value rust-dos can't have,
-such as a Sound Blaster on IRQ 4, is left out for the default. A
-configuration that mounts no C: gets its own folder as C:, and paths it
-doesn't find from its folder are looked for in the folders up to four
-levels above, as collections such as eXoDOS run DOSBox from their root.
-[Packages](GAME-PACKAGES.md#packages-made-for-dosbox) made for DOSBox
-are imported the same way. A GOG install whose launcher starts a Windows
+what doesn't come across goes to the log. DOSBox's `cycles=max`, with or
+without a share of the host and a limit, becomes `cycles=auto`, as does
+DOSBox Staging's `cpu_cycles=max`: DOSBox's max asks for a speed the game
+runs well at, which eXoDOS sets for many games, and rust-dos's `max` runs
+real-mode code many times faster than a 486, too fast for games that time
+their loop by the timer. A fixed speed, and `auto` with a real-mode speed,
+stay as they are. DOSBox Staging's `cpu_cycles` and
+`cpu_cycles_protected` become `cycles` (a real-mode speed with a faster
+protected mode is `auto` with that speed), `CONFIG -SET` lines become the
+profile's settings, and `LOADFIX` runs the program it names (programs
+load above 64 KB anyway). A value rust-dos can't have, such as a Sound
+Blaster on IRQ 4, is left out for the default. A configuration that
+mounts no C: gets its own folder as C:, and paths it doesn't find from
+its folder are looked for in the folders up to four levels above, as
+collections such as eXoDOS run DOSBox from their root.
+[Packages](GAME-PACKAGES.md#packages-made-for-dosbox) made for DOSBox are
+imported the same way. A GOG install whose launcher starts a Windows
 program instead of DOSBox becomes a profile for the [built-in
 Windows](#windows-games): its folder is C:, and the commands change to
-the task's working folder and run the program by its DOS names, with
-its arguments.
+the task's working folder and run the program by its DOS names, with its
+arguments.
 
 The settings window's **Games** page lists the profiles. Enter launches a
 game at the DOS prompt: its settings apply on top of the configuration's,
