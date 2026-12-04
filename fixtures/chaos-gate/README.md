@@ -40,19 +40,21 @@ and the game doesn't ask for one.
   `idle_skip.skipped` those the idle detector skipped. The table's
   Instructions column is the runner's own count.
 - **Audio peaks:** each covers the time since the stop before. They show
-  sound from 10 s on: the logos and the film, then the menu's music.
-  Equal peaks don't show that the sound is the same.
+  sound at every stop from 10 s on: the logos and the film, then the
+  menu's music. Equal peaks don't show that the sound is the same.
 - **Sound:** the game's effects and music are MS ADPCM. At start it
-  looks for an ACM driver whose long name has "Microsoft ADPCM" in it,
-  finds the built-in MSACM32's MS ADPCM codec (#2952), and converts its
-  sounds with it. With the codec found, it creates 18 DirectSound
-  buffers of its own before the logos, and the logos and the film run a
-  little later than without it: the 5 s stop shows an earlier frame of
-  the logos, and no sound yet.
+  looks for an ACM driver whose long name has "Microsoft ADPCM" in it
+  and finds the built-in MSACM32's MS ADPCM codec (#2952). With the
+  codec found, it creates 18 DirectSound buffers of its own before the
+  logos, and the logos and the film run a little later than without it:
+  the 5 s stop shows an earlier frame of the logos, and no sound yet.
+  Once the Escape at 60 s ends the film, it opens the codec and converts
+  its sounds with it: 69 streams, with 207 `acmStreamConvert` calls in
+  the log by 90 s.
 
 ### Results
 
-Builds: main at 2ec1064b4, and 0fffe3e05, the merge of #2954 (the
+Builds: main at 2ec1064b, and 0fffe3e0, the merge of #2954 (the
 built-in codecs as ACM drivers). One run of each. `compare.py` finds the
 two runs identical at all 18 stops: the machine's results, pictures,
 named answers and audio peaks.
@@ -89,5 +91,6 @@ Instructions run (`/api/stats` `instructions`), the rest skipped:
 | 90000 | 2,028,552,567 |
 
 The logos, the film and the menu's loop are skipped for the most part.
-From 60 to 65 s the menu loads, and the machine runs about 515 million
-instructions. In the menu it runs about 16.5 million a second.
+From 60 to 65 s the menu loads and the game starts to convert its
+sounds, and the machine runs about 515 million instructions. In the
+menu it runs about 16.5 million a second.
