@@ -5621,6 +5621,96 @@ fn fpu_sines_of_empty_registers_and_after_80_bit_loads_are_the_handlers() {
     assert_ne!(b.cpu.ebx(), 0);
 }
 
+#[test]
+fn fpu_logarithms_and_constants_run_in_translated_code() {
+    for fast in [false, true] {
+        let (_, b, _) = fpu_loop_in(fast, |a| {
+            // FYL2X of every pair of singles, both ways round: zeros,
+            // negative and infinite x and NaNs included. The status words
+            // go into EBX, the results to EDI.
+            a.fld(dword_ptr(esi + 4))?;
+            a.fld(dword_ptr(esi))?;
+            a.fyl2x()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(qword_ptr(edi))?;
+            a.fld(dword_ptr(esi))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fyl2x()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(qword_ptr(edi + 8))?;
+            // ln 2 times the logarithm, as programs take a natural one,
+            // and of a sum whose 80 bits hold more than its double.
+            a.fldln2()?;
+            a.fld(dword_ptr(esi))?;
+            a.fyl2x()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(tword_ptr(edi + 16))?;
+            a.fld(dword_ptr(esi))?;
+            a.fild(dword_ptr(esi + 8))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.faddp(st1, st0)?;
+            a.fyl2x()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(tword_ptr(edi + 26))?;
+            // The other constants, into a logarithm each.
+            a.fldl2t()?;
+            a.fldlg2()?;
+            a.fyl2x()?;
+            a.fldpi()?;
+            a.fldl2e()?;
+            a.fyl2x()?;
+            a.faddp(st1, st0)?;
+            a.fstp(tword_ptr(edi + 36))?;
+            // Eight registers in use, so FLDLN2's push wraps onto the
+            // first: the stack as the handler leaves it.
+            a.fninit()?;
+            for _ in 0..8 {
+                a.fld(dword_ptr(esi + 4))?;
+            }
+            a.fldln2()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(tword_ptr(edi + 46))?;
+            a.fstp(qword_ptr(edi + 56))?;
+            a.fninit()
+        });
+        assert_ne!(b.cpu.ebx(), 0);
+        if AVAILABLE {
+            use iced_x86::Mnemonic::{Fldl2e, Fldl2t, Fldlg2, Fldln2, Fldpi, Fyl2x};
+            for m in [Fyl2x, Fldpi, Fldl2e, Fldl2t, Fldlg2, Fldln2] {
+                assert_eq!(handled(&b, m), 0, "{m:?} (fast {fast})");
+            }
+        }
+    }
+}
+
+#[test]
+fn fpu_logarithms_of_empty_registers_are_the_handlers() {
+    // FYL2X with an empty ST(1), then with an empty ST(0): the handler
+    // reads the real indefinite for it.
+    let (_, b, _) = fpu_loop(|a| {
+        a.fld(dword_ptr(esi))?;
+        a.fyl2x()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi + 4))?;
+        a.fld(dword_ptr(esi))?;
+        a.ffree(st0)?;
+        a.fyl2x()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 8))?;
+        a.fninit()
+    });
+    assert_ne!(b.cpu.ebx(), 0);
+}
+
 /// FCOM, FNSTSW AX, SAHF and a branch on the flags, as MSVC compiles a
 /// float compare, with OF set or clear before the SAHF (it stays), and a
 /// FILD of a qword: of `fpu_loop`'s second single and integer, or with

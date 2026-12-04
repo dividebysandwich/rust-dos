@@ -3114,6 +3114,14 @@ impl Gen<'_> {
                     self.fpu_known &= self.fpu_known << 1 | 1;
                 }
             }
+            Uop::FYl2x => {
+                self.fpu_known >>= 1;
+                self.fpu_op(FYL2X_REG_OP << 13, None);
+            }
+            Uop::FLoadConst { c } => {
+                self.fpu_known = self.fpu_known << 1 | 1;
+                self.fpu_op(c.reg_op() << 13, None);
+            }
             Uop::FSqrt => {
                 const C1: u32 = 0x200;
                 // The root inline where the double is above 0, else (a

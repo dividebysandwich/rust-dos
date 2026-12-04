@@ -252,6 +252,25 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
             guard(u, 1);
             u.push(Uop::FTrig { op });
         }
+        // The handler takes the doubles of the 80 bits, and sees to a NaN,
+        // a zero and a negative x, and an infinity times 0.
+        Fyl2x => {
+            guard(u, 0b11);
+            u.push(Uop::FYl2x);
+        }
+        // The handlers push the constants' 80 bits, which hold more than
+        // their doubles.
+        Fldpi | Fldl2e | Fldl2t | Fldlg2 | Fldln2 => {
+            let c = match instr.code() {
+                Fldpi => FConst::Pi,
+                Fldl2e => FConst::L2e,
+                Fldl2t => FConst::L2t,
+                Fldlg2 => FConst::Lg2,
+                _ => FConst::Ln2,
+            };
+            guard(u, 0);
+            u.push(Uop::FLoadConst { c });
+        }
         // (The integer comes to the same 80 bits as the double of it.)
         Fiadd_m16int | Fiadd_m32int | Fisub_m16int | Fisub_m32int | Fisubr_m16int | Fisubr_m32int => {
             let kind = match instr.code() {
