@@ -275,29 +275,38 @@ pub fn brush(cpu: &mut Cpu, index: u32) -> u32 {
 
 /// Windows' 50% gray brush: an 8 by 8 monochrome checkerboard, rows of
 /// 55h and AAh, that draws in the DC's text and background colors.
-/// Windows 98 paints a scroll bar's track with it (`control_color`). It
-/// is GDI's own, as the colors' brushes are, and follows them in
-/// `color_brushes`, made at its first use.
+/// Windows 98 paints a scroll bar's track with it (`control_color`),
+/// and GrayString grays with it. It is GDI's own, as the colors'
+/// brushes are, and follows them in `color_brushes`, made at its first
+/// use. 0 while GDI's table is full, and the next call tries again.
 pub fn gray_brush(cpu: &mut Cpu) -> u32 {
     let at = user(cpu).colors.len();
     if let Some(&brush) = user(cpu).color_brushes.get(at) {
         return brush;
     }
-    // Each row of a monochrome bitmap takes a word.
-    let rows: Vec<u8> = (0..8).flat_map(|y| [[0x55, 0], [0xAA, 0]][y % 2]).collect();
-    let bitmap = gdi32::bitmap::new_ddb_with(cpu, 8, 8, 1, &rows);
-    let pattern = gdi32::bitmap::pattern_of(cpu, bitmap);
-    gdi32::delete_object(cpu, &[bitmap]);
+    // The pattern is made here, with no bitmap of the running program's
+    // to make it from: a 0 bit draws the text color, a 1 the background.
+    // Row 0 is 55h, so its first pixel is 0, and each row is the one
+    // above it shifted by a pixel.
+    let pattern = gdi32::Pattern {
+        width: 8,
+        height: 8,
+        pixels: (0..64u32).map(|i| (i % 8 + i / 8) & 1).collect(),
+        mono: true,
+    };
     let brush = gdi32::add_stock(
         cpu,
         Kind::Brush {
             brush: Brush {
                 style: gdi32::BS_PATTERN,
-                pattern,
+                pattern: Some(pattern),
                 ..Brush::default()
             },
         },
     );
+    if brush == 0 {
+        return 0;
+    }
     let state = user(cpu);
     state.color_brushes.truncate(at);
     state.color_brushes.push(brush);
@@ -779,7 +788,12 @@ mod tests {
         assert_eq!(control(&mut cpu), gray);
         let b = brush_of(&mut cpu, gray);
         assert_eq!(b.style, gdi32::BS_PATTERN);
-        assert!(b.pattern.is_some());
+        // A monochrome checkerboard whose first row is 55h.
+        let p = b.pattern.expect("the gray brush has a pattern");
+        assert!(p.mono);
+        assert_eq!((p.width, p.height), (8, 8));
+        assert_eq!(&p.pixels[..2], &[0, 1]);
+        assert_eq!(&p.pixels[8..10], &[1, 0]);
         let solid = brush(&mut cpu, COLOR_SCROLLBAR);
         assert_eq!(brush_of(&mut cpu, solid).style, gdi32::BS_SOLID);
         assert_eq!(brush(&mut cpu, COLORS.len() as u32), 0);

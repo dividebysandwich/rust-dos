@@ -93,8 +93,8 @@ void start(void)
                                                            (WPARAM)dc, (LPARAM)top));
     ReleaseDC(top, dc);
 
-    /* The window's scroll bar: 8 pixels left of the client area's right
-       edge plus the bar's width, two thirds of the way down. */
+    /* The window's scroll bar: 4 pixels right of the client area's right
+       edge, inside the bar, two thirds of the way down. */
     GetClientRect(top, &r);
     MapWindowPoints(top, 0, (POINT *)&r, 2);
     pixels("window bar track", r.right + 4, r.top + (r.bottom - r.top) * 2 / 3);
