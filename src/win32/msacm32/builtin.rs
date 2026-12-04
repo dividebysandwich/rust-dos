@@ -170,11 +170,14 @@ pub(super) fn is_alias(alias: &str) -> bool {
         .any(|b| !b.alias.is_empty() && b.alias.eq_ignore_ascii_case(alias))
 }
 
-/// The codec that decodes `tag` to PCM.
+/// The codec that decodes `tag` to PCM; none for PCM, which every codec
+/// has as its other side.
 pub(super) fn decoder_of(tag: u16) -> Option<&'static Builtin> {
+    let decodes = |b: &&Builtin| b.support == SUPPORT_CODEC && b.tags.iter().any(|t| t.tag == tag);
     BUILTINS
         .iter()
-        .find(|b| b.support == SUPPORT_CODEC && b.tags.iter().any(|t| t.tag == tag))
+        .filter(|_| tag != WAVE_FORMAT_PCM)
+        .find(decodes)
 }
 
 impl Builtin {

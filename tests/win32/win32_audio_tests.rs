@@ -1702,8 +1702,10 @@ fn acm_built_in_drivers(core: CoreMode) {
         ];
         call(a, 6, &args, 62, 512)?;
         call(a, 7, &[Arg::At(BI_HAD), Arg::N(0)], 63, 0)?;
-        // acmFormatTagEnumA(0, tag, callback, 0, 0): the callback keeps
-        // the tags and the last one's driver.
+        // acmFormatTagEnumA(0, tag, callback, 0, 0), fdwSupport 0 as it
+        // has to be: the callback keeps the tags and the last one's
+        // driver.
+        a.mov(mem(BI_TAG + 0x10), 0)?;
         let mut after = a.create_label();
         let mut skip = a.create_label();
         a.call(after)?;
