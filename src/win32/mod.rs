@@ -1065,10 +1065,11 @@ pub struct PipelineBench {
 }
 
 /// A `PipelineBench` of a grid of `side` by `side` vertices in front of
-/// the eye, all of it on the screen.
+/// the eye, all of it on the screen. A side is 2 at least.
 #[doc(hidden)]
 pub fn pipeline_bench(side: usize) -> PipelineBench {
     use ddraw::d3d::pipeline::{self, Layout, Setup, Vertex, ViewMap};
+    assert!(side >= 2, "a grid of one square at least");
     let (near, far) = (1.0f32, 100.0f32);
     let q = far / (far - near);
     // A perspective projection with a field of view of 90 degrees and
@@ -1104,8 +1105,11 @@ pub fn pipeline_bench(side: usize) -> PipelineBench {
         .collect();
     let s = side as u32;
     let mut order = Vec::new();
+    // Each square's two triangles clockwise on the screen, where the
+    // next row is higher up, so that the default culling of
+    // counterclockwise ones keeps them all.
     for k in (0..s * (s - 1)).filter(|k| k % s != s - 1) {
-        order.extend([k, k + 1, k + s, k + 1, k + s + 1, k + s]);
+        order.extend([k, k + s, k + 1, k + 1, k + s, k + s + 1]);
     }
     let prims = pipeline::assemble(pipeline::TRIANGLELIST, &order).expect("triangles");
     PipelineBench {
