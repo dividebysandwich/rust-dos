@@ -433,8 +433,12 @@ fn worker<J: Work>(shared: Arc<Shared<J>>, k: usize) {
             if let Some((_, mut batch)) = queue.batches.pop_front() {
                 queue.jobs -= batch.len();
                 queue.bytes -= bytes_of(&batch);
-                // Every worker has let go of its clone, under the lock.
-                let Some(jobs) = Arc::get_mut(&mut batch) else { continue };
+                // Every worker has let go of its clone, under the lock,
+                // but a clone held outside the workers (a test's) keeps
+                // the batch from coming back: it goes as it is.
+                let Some(jobs) = Arc::get_mut(&mut batch) else {
+                    continue;
+                };
                 let mut jobs = std::mem::take(jobs);
                 if jobs.capacity() >= J::BATCH && queue.spare.len() < SPARE_BATCHES {
                     jobs.clear();
