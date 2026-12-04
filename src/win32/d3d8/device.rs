@@ -1233,7 +1233,7 @@ pub fn set_render_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, target, depth] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let new_target = if target != 0 {
         let (t, s) = hr!(resource::surface_of(cpu, target));
         if s.usage & USAGE_RENDERTARGET == 0 {
@@ -1241,7 +1241,7 @@ pub fn set_render_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         t
     } else {
-        d.target
+        get(cpu, id).map_or(0, |d| d.target)
     };
     let new_depth = if depth != 0 {
         let (z, s) = hr!(resource::surface_of(cpu, depth));
@@ -1342,16 +1342,17 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, count, rects_at, flags, color, z, stencil] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if flags & !(CLEAR_TARGET | CLEAR_ZBUFFER | CLEAR_STENCIL) != 0 || flags == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
-    if flags & (CLEAR_ZBUFFER | CLEAR_STENCIL) != 0 && d.depth == 0 {
+    let depth = get(cpu, id).map_or(0, |d| d.depth);
+    if flags & (CLEAR_ZBUFFER | CLEAR_STENCIL) != 0 && depth == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
     // A stencil is cleared where the depth buffer has one.
     let has_stencil = state(cpu)
-        .object(d.depth)
+        .object(depth)
         .and_then(|o| o.surface.as_ref())
         .is_some_and(|s| s.format == resource::FMT_D24S8);
     if flags & CLEAR_STENCIL != 0 && !has_stencil {
