@@ -61,6 +61,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.toadforce_memory = settings.toadforce_memory << 20;
     cpu.bus.toadforce_identity = settings.toadforce_identity;
     crate::video::bios::install(&mut cpu.bus, settings.video_setup());
+    cpu.bus.set_video_card(cpu.model);
     cpu.bus.set_toadforce_gamma(settings.toadforce_gamma);
     cpu.bus.configure_voodoo(settings.voodoo_board());
     cpu.bus.set_voodoo_texture_sampling(settings.voodoo.texture_sampling);
@@ -275,6 +276,8 @@ impl Hardware {
             cpu.bus.log_string("[CONFIG] The VFX1 changed");
             cpu.bus.configure_vfx1(&settings.vfx1);
         }
+        // The card's bus time, for another card or processor.
+        cpu.bus.set_video_card(cpu.model);
         *self = Self::of(settings);
         warnings
     }

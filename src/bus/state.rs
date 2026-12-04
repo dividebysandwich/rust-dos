@@ -62,6 +62,8 @@ const PIT2_VERSION: u16 = 1;
 /// read-back status gives, the status latches and channel 1.
 const PIT_8254_VERSION: u16 = 1;
 const TSC_VERSION: u16 = 1;
+/// What is left of video memory's bus time to charge (`bus::video_bus`).
+const VIDEO_BUS_VERSION: u16 = 1;
 /// 2: each queued make code's scan code, and whether one was read and not
 /// handled yet. Version 1 still loads.
 const KEY_QUEUE_VERSION: u16 = 2;
@@ -212,6 +214,9 @@ impl Bus {
             faked_io: _,
             port_log: _,
             profile: _,
+            // Its timings come from the settings, its charges from the
+            // speed; what is left of them goes in the VBUS section.
+            video_cost,
             guest_paging: _,
             guest_fault: _,
             // Requests to the front end, which it carries out before a
@@ -295,6 +300,11 @@ impl Bus {
         // The time stamp counter's clock, in a section of its own so states
         // saved before it load (counting instructions, as it did then).
         w.section(b"TSC ", TSC_VERSION, |w| clock.tsc.save(w));
+        // What is left of video memory's bus time to charge, likewise.
+        w.section(b"VBUS", VIDEO_BUS_VERSION, |w| {
+            clock.video_frac.save(w);
+            video_cost.pending_reads().save(w);
+        });
         // Which queued keystrokes the BIOS never saw, in a section of its
         // own so states saved before it load.
         w.section(b"KEYQ", KEY_QUEUE_VERSION, |w| kbd.save_queue(w));
@@ -623,6 +633,7 @@ impl Bus {
             faked_io: _,
             port_log: _,
             profile: _,
+            video_cost,
             guest_paging: _,
             guest_fault: _,
             config_ui_requested: _,
@@ -751,6 +762,16 @@ impl Bus {
         clock.tsc = Default::default();
         if r.next_is(b"TSC ") {
             clock.tsc.load(&mut r.section(b"TSC ", TSC_VERSION)?)?;
+        }
+        // States saved before video memory's bus time had none left.
+        clock.video_frac = 0;
+        video_cost.set_pending_reads(0);
+        if r.next_is(b"VBUS") {
+            let mut section = r.section(b"VBUS", VIDEO_BUS_VERSION)?;
+            clock.video_frac.load(&mut section)?;
+            let mut reads = 0u64;
+            reads.load(&mut section)?;
+            video_cost.set_pending_reads(reads);
         }
         if r.next_is(b"KEYQ") {
             kbd.load_queue(&mut r.section_of(b"KEYQ", &[1, KEY_QUEUE_VERSION])?)?;

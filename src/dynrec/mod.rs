@@ -64,7 +64,7 @@ pub fn usable() -> bool {
 
 /// Most instructions in a block.
 #[cfg(dynrec)]
-const MAX_BLOCK: usize = 64;
+pub(crate) const MAX_BLOCK: usize = 64;
 /// Bytes of host code for translated blocks: room for games like the
 /// Doom engine's, whose unrolled drawing loops are entered at every row
 /// and column they can start at, a chain of blocks from each (Heretic's
