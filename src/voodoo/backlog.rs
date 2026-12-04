@@ -671,7 +671,7 @@ impl Footprint {
                 // reads its colour buffer to blend, and a fastfill doesn't
                 // read it (`raster::fastfill_row`).
                 let reads = matches!(job, Job::Triangle { .. }) && st.alpha_mode & (1 << 4) != 0;
-                let colour = Some(st.dest).filter(|_| st.fbz_mode & (1 << 9) != 0 || reads);
+                let colour = (st.fbz_mode & (1 << 9) != 0 || reads).then_some(st.dest);
                 let aux = st.aux.filter(|_| st.fbz_mode & aux_bits(job) != 0);
                 for base in colour.into_iter().chain(aux) {
                     self.writes_from = self.writes_from.min(2 * base as u64);
@@ -2055,8 +2055,10 @@ mod tests {
         }
         let old = t.lodoffset;
         st.tmu[1] = None;
-        // The buffers above the texture, as Glide puts them.
+        // The buffers above the texture, as Glide puts them. It draws
+        // into the colour buffer (fbzMode bit 9).
         (st.dest, st.aux) = (0x1C_0000, Some(0x1E_0000));
+        st.fbz_mode |= 1 << 9;
         let fb = st.fb.clone();
         let p = Default::default();
         let job = Job::Triangle {
