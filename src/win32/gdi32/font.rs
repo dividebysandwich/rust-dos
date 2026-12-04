@@ -1225,6 +1225,10 @@ pub struct Realized {
     /// Drawn from a TrueType file's outlines: TEXTMETRIC's
     /// tmPitchAndFamily has TMPF_VECTOR and TMPF_TRUETYPE.
     truetype: bool,
+    /// A TrueType font on Windows 98, which GetCharABCWidthsA gives the
+    /// spacing of: an added file's, or Arial, Times New Roman or Courier
+    /// New, whose TEXTMETRIC doesn't say TrueType (`truetype`) here.
+    truetype_face: bool,
     pub underline: bool,
     pub strike: bool,
     pub charset: u8,
@@ -1385,6 +1389,7 @@ fn realize_with(
         italic: log.italic,
         lean: log.italic,
         truetype: false,
+        truetype_face: false,
         underline: log.underline,
         strike: log.strike,
         charset,
@@ -1474,6 +1479,7 @@ fn realize_truetype(
         // The italic fonts' outlines lean already; the ROM glyphs don't.
         lean: log.italic && !glyphs.outlined,
         truetype: false,
+        truetype_face: true,
         underline: log.underline,
         strike: log.strike,
         charset,
@@ -1572,6 +1578,7 @@ fn realize_file(
         italic: log.italic,
         lean: log.italic,
         truetype: false,
+        truetype_face: false,
         underline: log.underline || f.underline,
         strike: log.strike || f.strike,
         charset: f.charset,
@@ -1724,6 +1731,7 @@ fn realize_added_truetype(
         italic: log.italic || t.italic,
         lean: log.italic && !t.italic,
         truetype: true,
+        truetype_face: true,
         underline: log.underline,
         strike: log.strike,
         charset,
@@ -2335,11 +2343,12 @@ fn char_widths(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     Some(TRUE)
 }
 
-/// GetCharABCWidthsA(hdc, first, last, abc): for a TrueType font, each
-/// byte's ABC in logical units, from its glyph as TextOut draws it
-/// (`Realized::abc`). A raster font has none, and the call fails, as on
-/// Windows 98. Magic: The Gathering lays out Shandalar's text with them,
-/// in fonts of its own TrueType files.
+/// GetCharABCWidthsA(hdc, first, last, abc): for a TrueType font (an
+/// added file's, Arial, Times New Roman or Courier New), each byte's ABC
+/// in logical units, from its glyph as TextOut draws it (`Realized::abc`).
+/// A raster font has none, and the call fails, as on Windows 98. Magic:
+/// The Gathering lays out Shandalar's text with them, in fonts of its own
+/// TrueType files.
 pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, first, last, at] = args else {
         unreachable!()
@@ -2347,7 +2356,7 @@ pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((dc, f)) = font_of(cpu, hdc) else {
         return Some(FALSE);
     };
-    if !f.truetype || last < first || last > 0xFF || at == 0 {
+    if !f.truetype_face || last < first || last > 0xFF || at == 0 {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
@@ -2355,8 +2364,8 @@ pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // than 0.
     let logical = |w: i32| w.signum() * to_logical_width(&dc, w.abs());
     let words: Vec<u32> = (first..=last)
-        .flat_map(|c| {
-            let (a, b, c) = f.abc(c as u8);
+        .flat_map(|ch| {
+            let (a, b, c) = f.abc(ch as u8);
             [logical(a) as u32, logical(b) as u32, logical(c) as u32]
         })
         .collect();
@@ -2522,9 +2531,7 @@ impl Realized {
         };
         glyph_bitmap(self, b.unwrap_or(self.chars[2]))
     }
-}
 
-impl Realized {
     /// The ABC of the byte `b`, in device units: where its ink starts
     /// from the pen (A), how wide the ink is (B) and the rest of its
     /// advance (C), A + B + C being the advance. A glyph without ink, as
@@ -2535,8 +2542,8 @@ impl Realized {
         if g.width == 0 {
             return (0, 1, g.advance - 1);
         }
-        let (a, b) = (g.origin.0, g.width as i32);
-        (a, b, g.advance - a - b)
+        let (a, ink) = (g.origin.0, g.width as i32);
+        (a, ink, g.advance - a - ink)
     }
 }
 
@@ -3195,6 +3202,20 @@ mod tests {
         let (_, m, _) = f.abc(b'M');
         assert!(i < m, "i {i}, M {m}");
         assert_eq!(f.abc(b' '), (0, 1, f.advance(b' ') - 1));
+    }
+
+    /// GetCharABCWidthsA gives the spacing of Windows 98's TrueType faces,
+    /// Arial, Times New Roman and Courier New among them, and fails for
+    /// its raster fonts.
+    #[test]
+    fn abc_widths_are_for_truetype_faces() {
+        let face = |name: &str| realize(&Log::of(&logfont(-16, 0, 400, 0, 0, name)), -16, 0);
+        for name in ["Arial", "Times New Roman", "Courier New"] {
+            assert!(face(name).truetype_face, "{name}");
+        }
+        for name in ["System", "MS Sans Serif", "Courier"] {
+            assert!(!face(name).truetype_face, "{name}");
+        }
     }
 
     /// Arial is drawn from Liberation Sans's outlines (#1337): a "t" has
