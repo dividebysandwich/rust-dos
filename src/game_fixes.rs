@@ -9,16 +9,16 @@
 //! - [`Kind::Code`]: code bytes in conventional memory, patched in place.
 //!   The check runs when a program starts a reset of the Sound Blaster's
 //!   DSP (a write of 1 to base + 6), which a sound driver does before it
-//!   sets anything up, and when it resets the FM chip's timer flags (80h
-//!   to register 4), with which an FM music driver looks for the chip
-//!   before it plays. It looks for each fix's first piece of code, and
-//!   patches every copy where every piece is there as the game shipped
-//!   it. A fix that changes what the driver builds as it sets up also
-//!   needs the driver's IRQ handler to be out of the interrupt table. A
-//!   driver that is already set up, as in a save state from a run without
-//!   the fix, has built its tables the old way, and patching the rest
-//!   could make things worse; it stays as it is until the game starts
-//!   again.
+//!   sets anything up, and when it resets the FM chip's timer flags (80h to
+//!   register 4) with both timers masked and stopped, as an FM music driver
+//!   does when it looks for the chip before it plays. It looks for each
+//!   fix's first piece of code, and patches every copy where every piece is
+//!   there as the game shipped it. A fix that changes what the driver
+//!   builds as it sets up also needs the driver's IRQ handler to be out of
+//!   the interrupt table. A driver that is already set up, as in a save
+//!   state from a run without the fix, has built its tables the old way,
+//!   and patching the rest could make things worse; it stays as it is until
+//!   the game starts again.
 //! - [`Kind::SkipAtExec`]: a program by name, which DOS's EXEC doesn't run
 //!   but answers as if it had, with an exit code.
 //! - [`Kind::AtLoad`]: programs by name whose files are patched as DOS
@@ -874,10 +874,14 @@ const WHALES_VOYAGE_VESA_INTRO: CodePatch = CodePatch {
 /// for 1 to 3.6 ms, and the game, which polls 3DAh for the vertical
 /// retrace's 64 microseconds, misses the retrace whenever they cover it
 /// and shows a frame twice: a stutter in the scrolling a few times a
-/// second, on a real PC and in DOSBox too (#3115). rust-dos's OPL takes a
-/// write at once, so the fix takes both waits out. The writes, and so
-/// the music, are the same. The driver's search for the chip reads the
-/// status through another routine, which stays as it is.
+/// second, in DOSBox too, and by the same timing on a real PC (#3115).
+/// rust-dos's OPL takes a write at once, so the fix takes both waits
+/// out. Each write keeps its register and value, but with less time in
+/// the interrupt the game's own loop can change songs a few milliseconds
+/// apart from the shipped driver's. The driver's search for the chip
+/// reads the status through another routine, which stays as it is. The
+/// checks are the driver's, not the game's: another game that loads this
+/// build of the driver loses the same waits.
 const JUNGLE_JACK_OPL_DELAY: CodePatch = CodePatch {
     checks: &[
         // mov dx,[0CF9h] (the OPL's port) / mov al,bl / out dx,al: the
