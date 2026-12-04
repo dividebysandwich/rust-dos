@@ -899,7 +899,16 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
     }
     let (style, ex) = (w.style, w.ex_style);
     if style & WS_MINIMIZE != 0 {
-        return HTCAPTION;
+        // Windows 98 draws a minimized window as its caption, its buttons
+        // 4 pixels in from the right whatever its frame, and hit-tests
+        // them; the rest of it, the frame included, is the caption
+        // (fixtures/probe-minimized). Yoda Stories' Hide Me! leaves its
+        // window minimized for its restore button to bring back (#3102).
+        let m = metric;
+        return match caption_hit(style, ex, r.inflate(-m(32), -m(33)), x) {
+            HTSYSMENU if x < r.left + m(32) => HTCAPTION,
+            hit => hit,
+        };
     }
     if state.screen_client(hwnd).contains(x, y) {
         return HTCLIENT;
@@ -966,26 +975,7 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
         let tool = ex & WS_EX_TOOLWINDOW != 0;
         let height = if tool { m(51) } else { m(4) };
         if y < r.top + height {
-            let button = if tool { m(52) } else { m(30) };
-            if style & WS_SYSMENU != 0 {
-                if !tool && x < r.left + m(31) {
-                    return HTSYSMENU;
-                }
-                let mut right = r.right;
-                if x >= right - button {
-                    return HTCLOSE;
-                }
-                right -= button;
-                if !tool && style & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX) != 0 {
-                    if x >= right - button {
-                        return HTMAXBUTTON;
-                    }
-                    if x >= right - 2 * button {
-                        return HTMINBUTTON;
-                    }
-                }
-            }
-            return HTCAPTION;
+            return caption_hit(style, ex, r, x);
         }
         r.top += height;
     }
@@ -1008,6 +998,34 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
         return HTHSCROLL;
     }
     HTNOWHERE
+}
+
+/// What part of a caption the screen column `x` is in: the system menu,
+/// a button or the rest of the caption. `r` is the window's rectangle
+/// inside its frame.
+fn caption_hit(style: u32, ex: u32, r: Rect, x: i32) -> u32 {
+    let m = metric;
+    let tool = ex & WS_EX_TOOLWINDOW != 0;
+    let button = if tool { m(52) } else { m(30) };
+    if style & WS_SYSMENU != 0 {
+        if !tool && x < r.left + m(31) {
+            return HTSYSMENU;
+        }
+        let mut right = r.right;
+        if x >= right - button && x < right {
+            return HTCLOSE;
+        }
+        right -= button;
+        if !tool && style & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX) != 0 {
+            if x >= right - button && x < right {
+                return HTMAXBUTTON;
+            }
+            if x >= right - 2 * button && x < right - button {
+                return HTMINBUTTON;
+            }
+        }
+    }
+    HTCAPTION
 }
 
 /// Whether `message` is a mouse message that a hit test places: from

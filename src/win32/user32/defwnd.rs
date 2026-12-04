@@ -909,6 +909,9 @@ fn nc_double_click(cpu: &mut Cpu, hwnd: u32, hit: u32, lp: u32) -> Option<u32> {
     let command = |sc: u32| send_call_to(send, hwnd, WM_SYSCOMMAND, sc, lp);
     match hit {
         HTCLIENT if style & WS_MINIMIZE != 0 => script(cpu, R_FIXED, 0, &[command(SC_RESTORE)]),
+        // Windows 98 restores a minimized window from its caption whether
+        // or not it has a maximize box (fixtures/probe-minimized, #3102).
+        HTCAPTION if style & WS_MINIMIZE != 0 => script(cpu, R_FIXED, 0, &[command(SC_RESTORE)]),
         HTCAPTION if style & WS_MAXIMIZEBOX != 0 => {
             let sc = if style & (WS_MAXIMIZE | WS_MINIMIZE) != 0 {
                 SC_RESTORE
