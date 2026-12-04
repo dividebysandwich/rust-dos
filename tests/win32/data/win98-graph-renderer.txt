@@ -1,0 +1,91 @@
+HKCR\CLSID\{70e102b0-...}: 0 "Video Renderer"
+CoCreateInstance(FilterGraph) 00000000
+QueryInterface(IFilterMapper) 00000000
+QueryInterface(IFilterMapper2) 00000000
+  the mapper's IUnknown is the graph's: yes
+RenderFile(C:\S3\PROBE.AVI) 00000000
+EnumFilters 00000000
+  filter "Video Renderer" {70E102B0-5556-11CE-97C0-00AA0055595A}
+    pin "" input, of "Video Renderer", ConnectedTo 00000000 ""
+  filter "Color Space Converter" {1643E180-90F5-11CE-97D5-00AA0055595A}
+    pin "" input, of "Color Space Converter", ConnectedTo 00000000 ""
+    pin "" output, of "Color Space Converter", ConnectedTo 00000000 ""
+  filter "AVI Splitter" {1B544C20-FD0B-11CE-8C63-00AA0044B51E}
+    pin "" output, of "AVI Splitter", ConnectedTo 00000000 ""
+    pin "" input, of "AVI Splitter", ConnectedTo 00000000 ""
+  filter "C:\S3\PROBE.AVI" {E436EBB5-524F-11CE-9F53-0020AF0BA770}
+    pin "" output, of "C:\S3\PROBE.AVI", ConnectedTo 00000000 ""
+FindFilterByName(LG Video Renderer) 80040216
+FindFilterByName(Video Renderer) 00000000
+EnumMatchingFilters(merit 400000, input) 00000000
+  {FEB50740-7BEF-11CE-9BD9-0000E202599C} "MPEG Video Decoder"
+  {4A2286E0-7BEF-11CE-9BD9-0000E202599C} "MPEG Audio Decoder"
+  {73F7A062-8829-11D1-B550-006097242D8D} "Voxware MetaSound Audio Decoder"
+  {46E32B01-A465-11D1-B550-006097242D8D} "Voxware MetaVoice Audio Decoder"
+  {38BE3000-DBF4-11D0-860E-00A024CFEF6D} "MPEG Layer-3 Decoder"
+  {86D0F280-2510-11D1-9B67-006097BA977C} "VIVO Audio Decoder Filter"
+  {48025243-2D39-11CE-875D-00608CB78066} "Internal Script Command Renderer"
+  {3C89D121-6F65-11D1-A520-000000000000} "Internal LMRT Renderer"
+  {4009F700-AEBA-11D1-8344-00C04FB92EB7} "ACELP.net Sipro Lab Audio Decoder"
+  {70E102B0-5556-11CE-97C0-00AA0055595A} "Video Renderer"
+  {79376820-07D0-11CF-A24D-0020AFD79767} "Default DirectSound Device"
+  {07B65360-C445-11CE-AFDE-00AA006C14F4} "Default MidiOut Device"
+  {B1B77C00-C3E4-11CF-AF79-00AA00B67A42} "DV Video Decoder"
+  {82CCD3E0-F71A-11D0-9FE5-00609778EA66} "Microsoft MPEG-4 Video Decompressor"
+  {B7F23F20-3260-11D0-8F5A-0000C05FA17A} "ClearVideo® Decompression Filter"
+  {31345649-0000-0010-8000-00AA00389B71} "Indeo® video 4.3 Decompression Filter"
+  {30355649-0000-0010-8000-00AA00389B71} "Indeo® video 5.04 Decompression Filter"
+  {A888DF60-1E90-11CF-AC98-00AA004C0FA9} "AVI Draw"
+  {E4206432-01A1-4BEE-B3E1-3702C8EDC574} "Line 21 Decoder 2"
+  {4CB63E61-C611-11D0-83AA-000092900184} "TrueMotion 2.0 Decompressor"
+  {B9F77840-2DC7-11D1-9B67-006097BA977C} "VIVO Video Decoder Filter"
+  {640999A1-A946-11D0-A520-000000000000} "ASX v.2 file Parser"
+  {A98C8400-4181-11D1-A520-00A0D10129C0} ".RAM file Parser"
+  {FC772AB0-0C7F-11D3-8FF2-00A0C9224CF4} "BDA MPEG2 Transport Information Filter"
+  {C666E115-BB62-4027-A113-82D643FE2D99} "MPEG-2 Sections and Tables"
+  {BF0B4B00-8C6C-11D1-ADE9-0000F8754B99} "URL StreamRenderer"
+  {B9D1F320-C401-11D0-A520-000000000000} "ASF DIB Handler"
+  {B9D1F321-C401-11D0-A520-000000000000} "ASF ACM Handler"
+  {B9D1F322-C401-11D0-A520-000000000000} "ASF ICM Handler"
+  {B9D1F323-C401-11D0-A520-000000000000} "ASF URL Handler"
+  {B9D1F324-C401-11D0-A520-000000000000} "ASF JPEG Handler"
+  {B9D1F325-C401-11D0-A520-000000000000} "ASF DJPEG Handler"
+  {B9D1F32E-C401-11D0-A520-000000000000} "ASF embedded stuff Handler"
+  {640999A0-A946-11D0-A520-000000000000} "ASX file Parser"
+  {640999A2-A946-11D0-A520-000000000000} "NSC file Parser"
+  {63F8AA94-E2B9-11D0-ADF6-00C04FB66DAD} "Windows Media Multiplexer"
+  {6E8D4A20-310C-11D0-B79A-00AA003767A7} "Line 21 Decoder"
+  {CF49D4E0-1115-11CE-B03A-0020AF0BA770} "AVI Decompressor"
+  {D51BD5A0-7548-11CF-A520-0080C77EF58A} "QuickTime Movie Parser"
+  {FDFE9681-74A3-11D0-AFA7-00AA00B67A42} "QT Decompressor"
+  65 filters
+  EnumPins Next(2) 00000001, 1 pins
+renderer pin ConnectedTo 00000000
+Disconnect(upstream) 00000000
+Disconnect(renderer pin) 00000000
+RemoveFilter(renderer) 00000000
+EnumFilters 00000000
+  filter "Color Space Converter" {1643E180-90F5-11CE-97D5-00AA0055595A}
+    pin "" input, of "Color Space Converter", ConnectedTo 00000000 ""
+    pin "" output, of "Color Space Converter", ConnectedTo 80040209
+  filter "AVI Splitter" {1B544C20-FD0B-11CE-8C63-00AA0044B51E}
+    pin "" output, of "AVI Splitter", ConnectedTo 00000000 ""
+    pin "" input, of "AVI Splitter", ConnectedTo 00000000 ""
+  filter "C:\S3\PROBE.AVI" {E436EBB5-524F-11CE-9F53-0020AF0BA770}
+    pin "" output, of "C:\S3\PROBE.AVI", ConnectedTo 00000000 ""
+CoCreateInstance(VideoRenderer) 00000000
+AddFilter 00000000
+  EnumPins Next(2) 00000001, 1 pins
+Connect(upstream, new renderer) 00000000
+EnumFilters 00000000
+  filter "Second Renderer" {70E102B0-5556-11CE-97C0-00AA0055595A}
+    pin "" input, of "Second Renderer", ConnectedTo 00000000 ""
+  filter "Color Space Converter" {1643E180-90F5-11CE-97D5-00AA0055595A}
+    pin "" input, of "Color Space Converter", ConnectedTo 00000000 ""
+    pin "" output, of "Color Space Converter", ConnectedTo 00000000 ""
+  filter "AVI Splitter" {1B544C20-FD0B-11CE-8C63-00AA0044B51E}
+    pin "" output, of "AVI Splitter", ConnectedTo 00000000 ""
+    pin "" input, of "AVI Splitter", ConnectedTo 00000000 ""
+  filter "C:\S3\PROBE.AVI" {E436EBB5-524F-11CE-9F53-0020AF0BA770}
+    pin "" output, of "C:\S3\PROBE.AVI", ConnectedTo 00000000 ""
+done
