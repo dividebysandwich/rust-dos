@@ -15,6 +15,7 @@ const CORE_VERSION: u16 = 11;
 /// it in the eighth of the frame being made (`Bus::speaker_high`).
 const CORE_LOADS: [u16; 3] = [9, 10, CORE_VERSION];
 const VIDEO_VERSION: u16 = 2;
+const PANNING_VERSION: u16 = 1;
 const SOUND_VERSION: u16 = 5;
 /// The SOUN versions this rust-dos loads: its own, and 4, which has no
 /// right OPL2 of a dual OPL2 (`Opl::save_right`): on a machine with one,
@@ -331,6 +332,9 @@ impl Bus {
             }
             save_all!(w; s3_engine, retraces, last_flip, gate_array_shadow, gate_array_shadow_at);
         });
+        // The panning the display latched, in a section of its own so
+        // states saved before it load.
+        w.section(b"PANL", PANNING_VERSION, |w| vga.save_panning(w));
         // That plane 2 holds the text modes' font, in a section only when
         // it does, so states saved before it load with the ROM's fonts.
         if vga.font_loaded {
@@ -794,6 +798,11 @@ impl Bus {
         }
         let mut section = r.section(b"VIDE", VIDEO_VERSION)?;
         load_all!(&mut section; video_mode, vga, vbe, s3_engine, retraces, last_flip, gate_array_shadow, gate_array_shadow_at);
+        if r.next_is(b"PANL") {
+            vga.load_panning(&mut r.section(b"PANL", PANNING_VERSION)?)?;
+        } else {
+            vga.panning_from_register();
+        }
         vga.font_loaded = r.next_is(b"FONT");
         if vga.font_loaded {
             r.section(b"FONT", FONT_VERSION)?;
