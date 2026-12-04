@@ -342,9 +342,9 @@ fn cursor_hotspot(id: u32) -> (i32, i32) {
 }
 
 /// The question mark of IDI_QUESTION, which `icon_pixel` puts at
-/// (10, 7) in the icon: . white, as in the cursors. Its sides, stem and
-/// dot are 3 pixels wide, as the "i" of IDI_ASTERISK is, and the top of
-/// its hook and the gap above the dot are 2 pixels high.
+/// (10, 3) in the icon's balloon, in blue. Its sides, stem and dot are 3
+/// pixels wide, as the "i" of IDI_ASTERISK is, and the top of its hook
+/// and the gap above the dot are 2 pixels high.
 const QUESTION_MARK: [&str; 16] = [
     "   .....",
     " .........",
@@ -363,6 +363,37 @@ const QUESTION_MARK: [&str; 16] = [
     "    ...",
     "    ...",
 ];
+
+/// Whether (`x`, `y`) is in the speech balloon of IDI_QUESTION and
+/// IDI_ASTERISK: an oval over the top of the icon, with a tail that
+/// points down from the middle of its bottom.
+fn in_balloon(x: i32, y: i32) -> bool {
+    // An oval 29 pixels wide and 23 high, centred on (15, 11).
+    let (dx, dy) = (2 * x - 30, 2 * y - 22);
+    let body = dx * dx * 23 * 23 + dy * dy * 29 * 29 < 29 * 29 * 23 * 23;
+    let tail = (20..=28).contains(&y) && (12 + (y - 20) / 2..=20 - (y - 20) / 2).contains(&x);
+    body || tail
+}
+
+/// The pixel of the speech balloon at (`x`, `y`), as Windows 95 and 98
+/// draw their question and information icons: white, with a black edge
+/// and a grey shadow below and to the right. `mark` gives the pixels of
+/// the blue mark in it.
+fn balloon(x: i32, y: i32, mark: bool) -> Option<u32> {
+    if !in_balloon(x, y) {
+        return in_balloon(x - 2, y - 2).then_some(0x80_8080);
+    }
+    let edge = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        .iter()
+        .any(|(dx, dy)| !in_balloon(x + dx, y + dy));
+    Some(if edge {
+        0
+    } else if mark {
+        0xFF_0000
+    } else {
+        0xFF_FFFF
+    })
+}
 
 /// The pixel of the system's icon `id` at (`x`, `y`).
 fn icon_pixel(id: u32, x: i32, y: i32) -> Option<u32> {
@@ -386,16 +417,12 @@ fn icon_pixel(id: u32, x: i32, y: i32) -> Option<u32> {
                 disc(0x00_00FF)
             }
         }
-        // IDI_QUESTION: a dark blue disc with a question mark.
-        32514 => art(&QUESTION_MARK, x - 10, y - 7).or_else(|| disc(0x80_0000)),
-        // IDI_ASTERISK: a blue disc with an "i".
+        // IDI_QUESTION: a speech balloon with a question mark.
+        32514 => balloon(x, y, art(&QUESTION_MARK, x - 10, y - 3).is_some()),
+        // IDI_ASTERISK: a speech balloon with an "i".
         32516 => {
-            let mark = (14..=16).contains(&x) && (y == 8 || y == 9 || (12..23).contains(&y));
-            if mark {
-                Some(0xFF_FFFF)
-            } else {
-                disc(0xFF_0000)
-            }
+            let mark = (14..=16).contains(&x) && ((3..6).contains(&y) || (8..19).contains(&y));
+            balloon(x, y, mark)
         }
         // IDI_EXCLAMATION: a yellow triangle with a mark.
         32515 => {
@@ -1901,19 +1928,32 @@ mod tests {
     }
 
     /// IDI_QUESTION and IDI_ASTERISK, which MB_ICONQUESTION and
-    /// MB_ICONINFORMATION show, have different marks: the question
-    /// mark's hook has white where the "i" has the disc, and the "i"'s
-    /// stem has white where the question mark has a gap.
+    /// MB_ICONINFORMATION show, are white speech balloons with different
+    /// blue marks: the question mark's hook is blue where the "i" has
+    /// the balloon's white, and the "i"'s stem is blue where the question
+    /// mark has a gap.
     #[test]
     fn the_question_icon_has_a_question_mark() {
-        let white = Some(0xFF_FFFF);
+        let (white, blue) = (Some(0xFF_FFFF), Some(0xFF_0000));
         // The hook's left end, and the gap between the "?" and its dot.
-        assert_eq!(icon_pixel(32514, 11, 10), white);
-        assert_eq!(icon_pixel(32516, 11, 10), Some(0xFF_0000));
-        assert_eq!(icon_pixel(32514, 15, 19), Some(0x80_0000));
-        assert_eq!(icon_pixel(32516, 15, 19), white);
+        assert_eq!(icon_pixel(32514, 11, 6), blue);
+        assert_eq!(icon_pixel(32516, 11, 6), white);
+        assert_eq!(icon_pixel(32514, 15, 14), white);
+        assert_eq!(icon_pixel(32516, 15, 14), blue);
         // Both have a dot at the bottom.
-        assert_eq!(icon_pixel(32514, 15, 21), white);
-        assert_eq!(icon_pixel(32516, 15, 21), white);
+        assert_eq!(icon_pixel(32514, 15, 17), blue);
+        assert_eq!(icon_pixel(32516, 15, 17), blue);
+    }
+
+    /// The balloon has a black edge, a grey shadow to its lower right,
+    /// and nothing outside them.
+    #[test]
+    fn the_balloon_icons_have_an_edge_and_a_shadow() {
+        for id in [32514, 32516] {
+            assert_eq!(icon_pixel(id, 1, 11), Some(0));
+            assert_eq!(icon_pixel(id, 31, 13), Some(0x80_8080));
+            assert_eq!(icon_pixel(id, 0, 0), None);
+            assert_eq!(icon_pixel(id, 16, 28), Some(0));
+        }
     }
 }
