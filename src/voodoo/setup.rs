@@ -190,7 +190,11 @@ impl Voodoo {
         }
         #[cfg(all(test, feature = "sdl"))]
         super::raster::scene_profile::record(&st, texcount, verts);
-        let access = self.access(|layout| backlog::triangle(layout, &st, &verts));
+        // Where the backlog would hold it, which tells whether it is pinned:
+        // all the renderer asks before it takes the triangle. The tiles it
+        // touches and the textures it reads are counted only for one the
+        // renderer leaves (`backlog::triangle_access`).
+        let spot = self.access(|layout| backlog::triangle_spot(layout, &st, &verts));
         let rotate = self.reg[FBZ_MODE] & (1 << 2 | 1 << 12) == 1 << 2;
         let spills = backlog::spills(&st, &verts, self.fbi.height);
         let job = Job::Triangle { st, p, verts, texcount };
@@ -207,8 +211,16 @@ impl Voodoo {
                 self.reg[STIPPLE] = stipple;
             }
             self.stats = stats;
+        } else if let Some(bytes) = spot.and_then(|s| self.gpu_takes_held(&job, s.pinned(), false)) {
+            self.gpu_left(&job, bytes);
         } else {
-            self.submit(job, access);
+            let access = match (&job, spot) {
+                (Job::Triangle { st, .. }, Some(spot)) => {
+                    Some(backlog::triangle_access(&self.backlog.borrow().layout, st, spot))
+                }
+                _ => None,
+            };
+            self.submit_drawn(job, access);
         }
         self.reg[FBI_TRIANGLES_OUT] = self.reg[FBI_TRIANGLES_OUT].wrapping_add(1);
         self.mark_drawn(dest);
