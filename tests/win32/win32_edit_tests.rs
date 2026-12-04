@@ -48,7 +48,6 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "SetWindowTextA",
             "SetFocus",
             "ShowWindow",
-            "ValidateRect",
             "GetUpdateRect",
         ],
     ),
@@ -661,6 +660,8 @@ const SW_SHOW: u32 = 5;
 /// multiline edit, sends WM_SETREDRAW FALSE, sets the text, sends
 /// WM_SETREDRAW TRUE, which makes it visible again, and shows it, which
 /// then changes nothing: only the invalidation paints the text (#3049).
+/// Hiding the edit dropped what it had to paint, and nothing invalidates
+/// a hidden window, so only WM_SETREDRAW TRUE can make it invalid here.
 #[test]
 fn setredraw_true_makes_a_multiline_edit_paint() {
     use Arg::*;
@@ -718,7 +719,6 @@ fn setredraw_true_makes_a_multiline_edit_paint() {
             call("ShowWindow", &[Res(e), I(SW_HIDE)]),
             send(WM_SETREDRAW, 0),
             call("SetWindowTextA", &[Res(e), At(TEXT)]),
-            call("ValidateRect", &[Res(e), I(0)]),
             send(WM_SETREDRAW, 1),
             call("GetUpdateRect", &[Res(e), I(0), I(0)]),
             call("ShowWindow", &[Res(e), I(SW_SHOW)]),
@@ -726,11 +726,11 @@ fn setredraw_true_makes_a_multiline_edit_paint() {
         ]);
     }
     let (r, _, _) = run("setredraw", &d, &calls);
-    let (ml, one) = (&r[first..first + 8], &r[first + 8..first + 16]);
-    assert_eq!(ml[5], 1, "a multiline edit is invalid after WM_SETREDRAW TRUE");
-    assert_ne!(ml[6], 0, "it was visible before ShowWindow");
-    assert_eq!(ml[7], 1, "and is still to paint");
-    assert_eq!(one[5], 0, "a one-line edit isn't invalidated");
-    assert_ne!(one[6], 0, "it was visible before ShowWindow");
-    assert_eq!(one[7], 0, "and has nothing to paint");
+    let (ml, one) = (&r[first..first + 7], &r[first + 7..first + 14]);
+    assert_eq!(ml[4], 1, "a multiline edit is invalid after WM_SETREDRAW TRUE");
+    assert_ne!(ml[5], 0, "it was visible before ShowWindow");
+    assert_eq!(ml[6], 1, "and is still to paint");
+    assert_eq!(one[4], 0, "a one-line edit isn't invalidated");
+    assert_ne!(one[5], 0, "it was visible before ShowWindow");
+    assert_eq!(one[6], 0, "and has nothing to paint");
 }
