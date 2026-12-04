@@ -2230,13 +2230,12 @@ fn normal_with_exclusive_program() -> (Vec<u8>, u32) {
     )
 }
 
-/// Wine's ddrawmodes test (testcooperativelevels_normal) of releases
-/// after 1.2.3 finds this on Windows (the copy in `tests/conformance` is
-/// 1.2.3's, which doesn't check these levels): DDSCL_NORMAL with
-/// DDSCL_EXCLUSIVE fails without DDSCL_FULLSCREEN or a window, and with
-/// both sets exclusive mode; DDSCL_FULLSCREEN with DDSCL_NORMAL sets
-/// normal mode. Need for Speed: Porsche Unleashed's DirectX 7 driver sets
-/// all three flags.
+/// Current Wine's ddrawmodes test (testcooperativelevels_normal) checks
+/// this on Windows (the 1.2.3 copy in `tests/conformance` predates those
+/// checks): DDSCL_NORMAL with DDSCL_EXCLUSIVE fails without
+/// DDSCL_FULLSCREEN or a window, and with both sets exclusive mode;
+/// DDSCL_FULLSCREEN with DDSCL_NORMAL sets normal mode. Need for Speed:
+/// Porsche Unleashed's DirectX 7 driver sets all three flags.
 #[test]
 fn normal_with_fullscreen_and_exclusive_sets_exclusive_mode() {
     let (program, data) = normal_with_exclusive_program();
