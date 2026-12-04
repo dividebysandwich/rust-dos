@@ -499,6 +499,12 @@ fn arena_start() -> u32 {
     (SYSTEM + system::SYSTEM_BLOCK_PAGES * PAGE).next_multiple_of(GRANULARITY)
 }
 
+/// The part of the system arena that level 0 code's memory comes from:
+/// the loaded VxDs and VMM's heap (`vmmheap`).
+pub(super) fn arena() -> (u32, u32) {
+    (arena_start(), ARENA_END)
+}
+
 /// Put `image` in the system arena and link it in, for the module named
 /// `module`: its region, DDB and DeviceInfo.
 fn load(cpu: &mut Cpu, image: &Image, module: &str) -> Option<(u32, u32, u32)> {
