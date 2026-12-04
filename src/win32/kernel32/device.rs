@@ -25,7 +25,11 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::disk::{DriveKind, FLOPPY_DRIVES, LASTDRIVE};
+use crate::savestate::Since;
 use crate::win32::object::{self, Kind};
+use crate::win32::vxdldr::{self, Opened};
+
+const FILE_FLAG_DELETE_ON_CLOSE: u32 = 0x0400_0000;
 
 const ERROR_FILE_NOT_FOUND: u32 = super::path::ERROR_FILE_NOT_FOUND;
 const ERROR_NOT_SUPPORTED: u32 = 50;
@@ -72,20 +76,35 @@ const PROT_MODE_EJECT: u8 = 0x08;
 /// dmiInt13Unit of a drive with no BIOS unit.
 const NO_UNIT: u8 = 0xFF;
 
-/// CreateFileA of `name`, if it is a VxD's ("\\.\NAME"): the handle, or
-/// the error. On Windows 98 the open of VWIN32 succeeds whatever the
-/// access, sharing and disposition, and leaves the last error of the
-/// file open it tried first: ERROR_INVALID_PARAMETER for a disposition
-/// that isn't one, ERROR_FILE_NOT_FOUND for the others. A VxD that isn't
-/// there, a name with an extension or a drive (`\\.\C:`) fail with
+/// CreateFileA of `name`, if it is a VxD's ("\\.\NAME"): the handle or
+/// the error, or the VxD's code runs and the call ends when it returns.
+/// On Windows 98 the open of VWIN32 succeeds whatever the access,
+/// sharing and disposition, and leaves the last error of the file open
+/// it tried first: ERROR_INVALID_PARAMETER for a disposition that isn't
+/// one, ERROR_FILE_NOT_FOUND for the others. A name with an extension
+/// or a path loads the VxD in that file, and a name without one opens a
+/// VxD a program loaded (vxdldr.rs), the open of either going through
+/// the VxD's code; `flags` has FILE_FLAG_DELETE_ON_CLOSE, which unloads
+/// it with its last handle. Another VxD and a drive (`\\.\C:`) fail with
 /// ERROR_FILE_NOT_FOUND.
-pub(super) fn open(cpu: &mut Cpu, name: &str, disposition: u32) -> Option<Result<u32, u32>> {
+pub(super) fn open(cpu: &mut Cpu, name: &str, disposition: u32, flags: u32) -> Option<Opened> {
     let vxd = name.strip_prefix(r"\\.\")?;
+    let unload = flags & FILE_FLAG_DELETE_ON_CLOSE != 0;
+    if is_drive(vxd) {
+        return Some(Opened::Done(Err(ERROR_FILE_NOT_FOUND)));
+    }
+    if vxd.contains(['.', '\\', '/', ':']) {
+        return Some(vxdldr::open_file(cpu, vxd, unload));
+    }
     if !vxd.eq_ignore_ascii_case(VWIN32) {
-        return Some(Err(ERROR_FILE_NOT_FOUND));
+        return Some(
+            vxdldr::open_named(cpu, vxd, unload)
+                .unwrap_or(Opened::Done(Err(ERROR_FILE_NOT_FOUND))),
+        );
     }
     let kind = Kind::Vxd {
         name: VWIN32.to_string(),
+        unload: Since(false),
     };
     let handle = object::create(cpu, kind, None);
     let valid = (super::file::CREATE_NEW..=super::file::TRUNCATE_EXISTING).contains(&disposition);
@@ -97,7 +116,33 @@ pub(super) fn open(cpu: &mut Cpu, name: &str, disposition: u32) -> Option<Result
             ERROR_INVALID_PARAMETER
         },
     );
-    Some(Ok(handle))
+    Some(Opened::Done(Ok(handle)))
+}
+
+/// Whether `vxd` names a drive, as `C:` does.
+fn is_drive(vxd: &str) -> bool {
+    let b = vxd.as_bytes();
+    b.len() == 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
+}
+
+/// CloseHandle of a VxD's handle: for a VxD a program loaded, the last
+/// handle of its open sends it DIOC_CLOSEHANDLE (vxdldr.rs), and None
+/// while its code runs. Else None from the start: not such a handle.
+pub(super) fn close(cpu: &mut Cpu, handle: u32) -> Option<Option<u32>> {
+    let id = object::resolve(cpu, handle)?;
+    let o = object::objects(cpu).get(id)?;
+    let (name, unload, last) = match &o.kind {
+        Kind::Vxd { name, unload } => (name.clone(), **unload, o.refs == 1),
+        _ => return None,
+    };
+    if !vxdldr::is_loaded(cpu, &name) {
+        return None;
+    }
+    object::close(cpu, handle);
+    if !last {
+        return Some(Some(TRUE));
+    }
+    Some(vxdldr::close(cpu, handle, &name, unload))
 }
 
 /// DeviceIoControl(handle, code, in, in size, out, out size, returned,
@@ -108,7 +153,14 @@ pub(super) fn device_io_control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[handle, code, input, in_size, output, out_size, returned, _] = args else {
         unreachable!()
     };
-    let error = match object::kind_of(cpu, handle) {
+    let kind = object::kind_of(cpu, handle);
+    if let Some(Kind::Vxd { name, .. }) = &kind
+        && !name.eq_ignore_ascii_case(VWIN32)
+    {
+        let buffers = [input, in_size, output, out_size];
+        return vxdldr::request_of(cpu, handle, name, code, buffers, returned);
+    }
+    let error = match kind {
         None => ERROR_INVALID_HANDLE,
         Some(Kind::Vxd { .. }) if DIOC_INVALID.contains(&code) => ERROR_INVALID_PARAMETER,
         Some(Kind::Vxd { .. }) if !DIOC_DOS_CALLS.contains(&code) => ERROR_NOT_SUPPORTED,

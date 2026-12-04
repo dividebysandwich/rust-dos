@@ -154,7 +154,14 @@ pub fn pipelines(c: &mut Criterion) {
 }
 
 fn pipeline(c: &mut Criterion, name: &str, texcount: usize, regs: [u32; 6]) {
-    let st = two_unit_state(regs);
+    let mut st = two_unit_state(regs);
+    // As the card's triangle command does (`Voodoo::triangle`): the
+    // software rasterizer leaves out the units the triangle doesn't read,
+    // and the one-unit variants take it with TMU 0 alone.
+    let texcount = raster::units(&st, texcount);
+    for t in &mut st.tmu[texcount..] {
+        *t = None;
+    }
     let tp = TmuParams {
         starts: 10 << 32,
         startt: 20 << 32,

@@ -197,6 +197,8 @@ plan yet: record one before using them.
 | | Ultimate Domain `fixtures/ultimate-domain/new-game.plan.json`, 50000 | a real-mode game with EMS, in v86 mode under the built-in monitor: 8,341 proofs and 345,967,277 instructions skipped on the map, from `map`+5 s to `map`+50 s (77c2c456) | as above | yes |
 | | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 | DOS/4GW programs' loops in protected mode: 20,195 proofs and 918,177,240 instructions skipped by 200 s, in SETSOUND and the game's intro, and 22,670 and 1,017,376,216 by 246 s, after the menu, the welcome and the bridge (f4c8e5f1). The plan names only `proofs` and `skipped`, so read the rest from both runs' saved answers | as above | yes |
 | | Black & White `prologue` to 175 s, 100000 (#2253); Wizardry Gold's `PeekMessage` loop (#1711) | | as above | yes |
+| | Warhammer 40,000: Chaos Gate `fixtures/chaos-gate/intro-menu.plan.json`, 200000 (#2953) | its logos' and film's frame wait calls `PeekMessageA`, `SetCursor(NULL)` and `timeGetTime`: by 90 s, 11.76 billion instructions run on main (df6d0243), 1.49 billion once `SetCursor` of the cursor that is set ends no proof | as above | yes |
+| | Shadow of the Horned Rat `fixtures/warhammer-shadow-of-the-horned-rat/intro.plan.json`, 100000 (#2953) | five `SetCursor` calls in the plan, the last with the cursor that is set | `[W32]` `SetCursor` lines | yes |
 | | The Magic School Bus Explores the Solar System, `fixtures/magic-school-bus-solar-system/moon-notebook.plan.json` (setup `win98se`), 20000 | Win16: 3,733 proofs and 72,600,992 instructions skipped up to 120 s from power-on, and the same totals at 355 and 365 s (bed989ed). From 355 to 365 s, in the Moon's notebook, 16 more proofs fail, all at a service | as above | yes |
 | Win32 heap | Beetle Crazy Cup `urock-race`, 150000; Demolition Racer's car select and race start, 60000; Max Payne `intro-menu` (ToadForce GL env), 150000 (#2191) | growable heaps, 37 to 122 heap calls | `[W32]` log: `HeapCreate` with no maximum, heap calls and addresses | yes |
 | | Leadfoot's races (#2185) | the heap fault #2191 fixed | as above | yes |
@@ -230,6 +232,9 @@ Doesn't reach:
 - Idle skip: Outlaw Racers `intro-film`, MechCommander's intro and
   menu, Max Payne `intro-menu` and MDK2 `demo` show no count proof
   (#2253).
+- `SetCursor` of the cursor that is set: Galapagos `menu-open` calls
+  only `SetCursorPos`, and Sorry! `four-computers` calls `SetCursor`
+  once, with another cursor (#2953).
 - TLS: Beetle Crazy Cup `urock-race`, no TLS calls and one
   `GetLastError` (#2250).
 
@@ -266,6 +271,8 @@ the built-in DLLs.
 | VESA modes | Quake's software renderer, E4M1 at 1024x768 and E2M1 at 800x600, and Terminator: SkyNET, a start at 640x480 (#2346) | linear frame buffer at 1024x768, 800x600, 640x480 | `/api/status` `video`; `mapped_memory.device` | yes |
 | | Ascendancy, Perfect Assassin (#2095, #1287); Z in 640x400 | the bank window | `mapped_memory.video` | yes |
 | | Amok (DOS), `fixtures/amok/level1-dos.plan.json`, 150000 | VESA 110h (640x480, 15 bits) through the bank window, with no linear frame buffer, flipping pages by the VBE display start: 2882 flips by 82 s (f4c8e5f1) | `/api/status` `video.vbe`, `activity.flips` | yes |
+| | The Sims `fixtures/the-sims/live.plan.json`, 200000 (#2947) | VESA 114h (800x600, 16 bits) on the ToadForce with its software renderer, flipping pages once a frame: 12,236 flips by 315 s | `/api/status` `video.vesa_rows`, `activity.flips` | yes |
+| | Alien Logic `fixtures/alien-logic/intro.plan.json`, 150000 (#2947) | VESA 101h (640x480, 256 colours) through the bank window | `/api/status` `video.vbe.mode`, `video.vesa_rows` | yes |
 | Voodoo Graphics and Voodoo2, the card's rasterizer | Redguard `ship-fight.plan.json`, 300000 (#2294, #2347) | the heaviest DOS Glide load: 2,946,909 triangles by 110 s on a Voodoo Graphics with two texture units, 52 to 58 fps at `cycles=max` (#2347) | `/api/status` `video.voodoo.triangles`; a probe build's counts of the variant or setup changed | yes |
 | | GLQuake through 3dfx's MiniGL on a Voodoo2, attract demo from power-on, 150000 (#2356) | 4,440,707 triangles to 70 s; the Voodoo2's two units | as above | yes |
 | | Leadfoot `glide-race.plan.json` on the Voodoo3 | 7,369,021 triangles to 168.65 s | as above | yes |
@@ -315,6 +322,9 @@ the built-in DLLs.
 | | Giants `fixtures/giants-citizen-kabuto/beach-inland.plan.json` (setup `voodoo3`); Project IGI `m1-play-800` (Voodoo3), 150000; Zanzarah `first-room-play` with `machine=svga_voodoo3`, 112500 (#2421) | ZBIAS: of 124 `--trace-3d` count files only these three set one. Giants: ZBIAS 2, with a W buffer and table fog (171,671 draws to 311 s in a live run with the Voodoo OpenGL renderer, past the plan's last stop at 284 s). Project IGI: ZBIAS 3, vertex fog (2,866,205 draws to 215 s). Zanzarah: ZBIAS 16, Z buffer (2,817 draws to 165 s) | `--trace-3d` counts with `zbias=` | the software renderer yes; the OpenGL renderer no |
 | OPENGL32 on a 3dfx card | Soldier of Fortune `sof-v3.conf`, the New York cut scene (Voodoo3) | a Quake II engine game through the HAL and `glide::api` | `/api/win32/ddraw` `gl_draws`; `video.voodoo.triangles` | yes |
 | | GLQuake with the built-in OPENGL32 (`quake-gl.conf`), Voodoo2 (#1527) | | as above | yes |
+| | Quake II 3.20 `fixtures/quake-ii/demo1.plan.json` from #2917 (Voodoo3, software renderer) (#2901) | every `wglSwapBuffers` a window's copy to the desktop in the card's memory: 5,091 by 90 s | `video.voodoo` `card_copies` | yes |
+| | Alice `garden1` with `machine=svga_voodoo3` and the software renderer, 100000 (#2901) | the same copy: 1,619 by 120 s | as above | yes |
+| | GLQuake `fixtures/glquake/timedemo.plan.json` with `machine=svga_voodoo3` and the software renderer, 100000 (#2901) | the same copy: 1,538 by 30 s | as above | yes |
 | PowerVR PCX1 and PCX2 | Tomb Raider's PCX1 build (`TOMBPCX1.EXE`, `powervr=pcx1`) and Unfinished Business for the PCX2 (`TUBPCX2.EXE`), the same plan to 80 s (#2128) | the only PowerVR programs; no fixture folder | `/api/status` `video.powervr.renders` | yes |
 | Direct3D's device list: IDirect3D's `FindDevice`, IDirect3D3's `EnumZBufferFormats` and `CreateDevice` (`ddraw::d3d::direct3d`) | Beetle Crazy Cup on `svga_voodoo3`, through the intro to the main menu (#2863) | calls `FindDevice`, then IDirect3D3's `EnumZBufferFormats` and `CreateDevice` for the HAL | `--trace-3d` | yes |
 
@@ -869,6 +879,7 @@ totals.
 | Memphis Math: Treasure of the Tombs | [README](../fixtures/memphis-math/README.md) | [`install-dialog.plan.json`](../fixtures/memphis-math/install-dialog.plan.json) | [`svga.conf`](../fixtures/memphis-math/svga.conf) | [`files.json`](../fixtures/memphis-math/files.json) |
 | Rage Rally (2000) | [README](../fixtures/rage-rally/README.md) | [`goldstone-race.plan.json`](../fixtures/rage-rally/goldstone-race.plan.json) | [`game.conf`](../fixtures/rage-rally/game.conf) | [`files.json`](../fixtures/rage-rally/files.json) |
 | Shipwreckers! (CD) | [README](../fixtures/shipwreckers/README.md) | [`harbour.plan.json`](../fixtures/shipwreckers/harbour.plan.json) | [`voodoo3.conf`](../fixtures/shipwreckers/voodoo3.conf) | [`files.json`](../fixtures/shipwreckers/files.json) |
+| The Sims (CD) | [README](../fixtures/the-sims/README.md) | [`live.plan.json`](../fixtures/the-sims/live.plan.json) | [`toadforce.conf`](../fixtures/the-sims/toadforce.conf) | [`files.json`](../fixtures/the-sims/files.json) |
 | SimTower demo | [README](../fixtures/simtower-demo/README.md) | [`setup.plan.json`](../fixtures/simtower-demo/setup.plan.json) | [`svga.conf`](../fixtures/simtower-demo/svga.conf) | [`files.json`](../fixtures/simtower-demo/files.json) |
 | Sorry! (CD, 1998) | [README](../fixtures/sorry/README.md) | [`four-computers.plan.json`](../fixtures/sorry/four-computers.plan.json) | [`voodoo3.conf`](../fixtures/sorry/voodoo3.conf) | [`files.json`](../fixtures/sorry/files.json) |
 | The Tone Rebellion 1.31E | [README](../fixtures/the-tone-rebellion/README.md) | [`menu.plan.json`](../fixtures/the-tone-rebellion/menu.plan.json), [`islands.plan.json`](../fixtures/the-tone-rebellion/islands.plan.json) | [`voodoo3.conf`](../fixtures/the-tone-rebellion/voodoo3.conf) | [`files.json`](../fixtures/the-tone-rebellion/files.json) |

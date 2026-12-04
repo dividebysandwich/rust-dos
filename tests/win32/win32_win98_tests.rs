@@ -1279,17 +1279,17 @@ const STREAM_NO_OUT: &[i32] = &[0, 0, FORMAT, FORMAT, 0, 0, 0, 0];
 const STREAM_BAD_OUT: &[i32] = &[UNMAPPED, 0, FORMAT, FORMAT, 0, 0, 0, 0];
 const STREAM_NO_FORMATS: &[i32] = &[OUT, 0, 0, 0, 0, 0, 0, 0];
 
-/// What MSACM32's code answers without drivers, read from the code of
-/// Windows 98 SE's 4.03.1998; MAX_SIZE_FORMAT is the size on a Windows
-/// with its codecs, so programs that size a buffer by it run. A PCM to
-/// PCM stream opens, as the PCM converter Windows installs with MSACM32
-/// opens it, and its handle is the output. acmFormatEnumA and
-/// acmFormatTagDetailsA answer as with the codecs Windows installs,
-/// which check the arguments first.
+/// What MSACM32's code answers with no drivers but the PCM converter and
+/// the two ADPCM codecs Windows installs, read from the code of Windows
+/// 98 SE's 4.03.1998: acmMetrics counts those three drivers, and
+/// MAX_SIZE_FORMAT is MS ADPCM's size, so programs that size a buffer by
+/// it run. A PCM to PCM stream opens, as the PCM converter opens it, and
+/// its handle is the output. acmFormatEnumA, acmFormatTagEnumA and
+/// acmFormatTagDetailsA check the arguments first.
 const ACM_CALLS: &[AcmCall] = &[
     AcmCall("acmMetrics", &[0, 50, OUT], 0, Some(50)),
     AcmCall("acmMetrics", &[0, 51, OUT], 512, Some(0)),
-    AcmCall("acmMetrics", &[0, 1, OUT], 0, Some(0)),
+    AcmCall("acmMetrics", &[0, 1, OUT], 0, Some(3)),
     AcmCall("acmMetrics", &[0, 24, OUT], 0, Some(0)),
     AcmCall("acmMetrics", &[0, 30, OUT], 5, Some(-1)),
     AcmCall("acmMetrics", &[0, 100, OUT], 5, Some(0)),
@@ -1312,7 +1312,7 @@ const ACM_CALLS: &[AcmCall] = &[
     AcmCall("acmDriverPriority", &[0, 0, 0], 10, None),
     AcmCall("acmDriverPriority", &[HANDLE, 0, 0], 5, None),
     AcmCall("acmFormatEnumA", &[0, 0, 0, 0, 0], 11, None),
-    AcmCall("acmFormatTagEnumA", &[0, 0, 0, 0, 0], 0, None),
+    AcmCall("acmFormatTagEnumA", &[0, 0, 0, 0, 0], 11, None),
     AcmCall("acmFilterEnumA", &[0, 0, 0, 0, 0], 0, None),
     AcmCall("acmFormatDetailsA", &[0, 0, 0], 6, None),
     AcmCall("acmFilterDetailsA", &[0, 0, 0], 6, None),
@@ -1512,9 +1512,11 @@ fn msacm32_tells_of_its_codecs_format_tags() {
 /// variable set, 8 for the format's index (4, 22,050 Hz mono, of MS
 /// ADPCM), 16 for the tag, what the codec supports (a codec) and the
 /// ANSI size in the structure, 32 for the name's start, 64 for the
-/// block of 512 bytes in pwfx and the callback's driver and support
-/// (0, a codec), and 128 for no call.
+/// block of 512 bytes in pwfx, the callback's driver (a codec's handle,
+/// which isn't 0) and support (a codec), and 128 for no call.
 fn enums_formats(tag: u16, rate: u32, room: u32) -> Vec<u8> {
+    // A field's check that passes for any value but 0.
+    const NOT_ZERO: i32 = i32::MIN;
     let imports: &[(&str, &[&str])] = &[("MSACM32.DLL", &["acmFormatEnumA"])];
     // The ACMFORMATDETAILSA, pwfx at 0xB0, the variable at 0xF0 and the
     // callback's calls and arguments after it.
@@ -1557,7 +1559,7 @@ fn enums_formats(tag: u16, rate: u32, room: u32) -> Vec<u8> {
             (8, &[(4, 4)]),
             (16, &[(8, tag as i32), (0x0C, 1), (0, 0x98)]),
             (32, &[(0x18, i32::from_le_bytes(*b"22,0"))]),
-            (64, &[(0xBC, 512), (0xF8, 0), (0xFC, 1)]),
+            (64, &[(0xBC, 512), (0xF8, NOT_ZERO), (0xFC, 1)]),
             (128, &[(0xF4, 0)]),
         ];
         let mut not_ok = a.create_label();
@@ -1568,6 +1570,11 @@ fn enums_formats(tag: u16, rate: u32, room: u32) -> Vec<u8> {
         for &(bit, fields) in checks {
             let mut not_this = a.create_label();
             for &(offset, value) in fields {
+                if value == NOT_ZERO {
+                    a.cmp(field(offset), 0)?;
+                    a.je(not_this)?;
+                    continue;
+                }
                 if offset == 0xBC {
                     a.cmp(word_ptr(l.at(offset)), value)?;
                 } else {

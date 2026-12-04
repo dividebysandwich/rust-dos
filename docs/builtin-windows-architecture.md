@@ -257,6 +257,20 @@ and the step that goes on when it returns, or the value the function
 returns (`task.rs`). The state between steps is on the guest stack and
 in Rust tables of plain data, which the save state covers.
 
+A VxD that a program loads from its file (CreateFileA of
+`\\.\NAME.VXD`) is guest code too, which runs at level 0 (`vxdldr.rs`).
+The loader reads the LE file, puts its objects in the system arena with
+their fixups applied, and links its DDB into VMM's list and a DeviceInfo
+into VXDLDR's. Sys_Dynamic_Device_Init, DIOC_OPEN, each DeviceIoControl,
+DIOC_CLOSEHANDLE and Sys_Dynamic_Device_Exit call its control procedure
+(`system::enter_vxd`), which returns to an `INT 20h` at the start of
+VMM's code. The program's thread waits in the function meanwhile, and
+the step that goes on when the procedure returns is kept in the thread
+(`Thread::vxd_call`), so a state saved while it runs goes on. The VxD's
+calls of VMM's services come through `INT 20h` as from any level 0 code;
+those the built-in Windows has in Rust are listed in
+`RUST_VMM_SERVICES`.
+
 ## Threads
 
 Guest threads are saved CPU contexts, switched on one host thread

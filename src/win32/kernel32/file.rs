@@ -290,11 +290,16 @@ pub(super) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let name = string_at(cpu, name)?;
     // A VxD's name opens it whatever the other arguments say.
-    if let Some(vxd) = super::device::open(cpu, &name, disposition) {
-        return Some(vxd.unwrap_or_else(|code| {
-            set_error(cpu, code);
-            INVALID_HANDLE_VALUE
-        }));
+    match super::device::open(cpu, &name, disposition, flags) {
+        Some(crate::win32::vxdldr::Opened::Done(vxd)) => {
+            return Some(vxd.unwrap_or_else(|code| {
+                set_error(cpu, code);
+                INVALID_HANDLE_VALUE
+            }));
+        }
+        // The VxD's code runs; the open returns when it does.
+        Some(crate::win32::vxdldr::Opened::Running) => return None,
+        None => {}
     }
     if !(CREATE_NEW..=TRUNCATE_EXISTING).contains(&disposition)
         || (disposition == TRUNCATE_EXISTING && access & GENERIC_WRITE == 0)
