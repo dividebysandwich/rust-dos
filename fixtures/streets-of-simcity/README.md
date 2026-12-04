@@ -87,8 +87,8 @@ blits of the game's start take about 12.5 ms on the branch),
 
 ### Results
 
-Build: #2932's branch at ac99c21b (XXH3-128 of the program
-`fb6f9cbc29ad1c544211ead70a3b3d88`), with the same runner. One run
+Build: #2932's branch at 7562d791 (XXH3-128 of the program
+`c85590fbdffa8d53de05e8d2573d8616`), with the same runner. One run
 from power-on.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
