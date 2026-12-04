@@ -340,6 +340,7 @@ criterion_group!(
     banshee_desktop,
     voodoo::pipelines,
     voodoo::frames,
+    voodoo::lfb_runs,
     voodoo_dispatch::lookup
 );
 criterion_main!(benches);

@@ -627,7 +627,7 @@ impl Footprint {
     /// What `job` may write.
     pub fn add_writes(&mut self, job: &Job) {
         match job {
-            Job::Triangle { st, .. } | Job::Fastfill { st, .. } => {
+            Job::Triangle { st, .. } | Job::Fastfill { st, .. } | Job::Lfb { st, .. } => {
                 for base in std::iter::once(st.dest).chain(st.aux) {
                     self.writes_from = self.writes_from.min(2 * base as u64);
                 }

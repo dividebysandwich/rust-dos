@@ -1,10 +1,11 @@
 //! Voodoo triangle pipelines and whole-frame software/backlog work.
 
+use crate::common::voodoo::{WORKERS, card, lfb_card, lfb_frame, triangle, write};
 use criterion::{BenchmarkId, Criterion, Throughput};
 use rust_dos::voodoo::mem::Vram;
 use rust_dos::voodoo::raster::{self, RasterState, Stats, Stride, TmuParams, TmuRaster, TriParams};
 use rust_dos::voodoo::regs::*;
-use rust_dos::voodoo::{Board, Now, Voodoo};
+use rust_dos::voodoo::{Now, Voodoo};
 use std::hint::black_box;
 use std::sync::Arc;
 
@@ -218,57 +219,12 @@ fn pipeline(c: &mut Criterion, name: &str, texcount: usize, regs: [u32; 6]) {
     group.finish();
 }
 
-fn write(v: &mut Voodoo, reg: usize, data: u32) {
-    v.write((reg * 4) as u32, data, u32::MAX, Now::default());
-}
-
-/// A 640x480 card with double buffering, as initialized by Glide.
-fn card(workers: usize, mirror: bool) -> Voodoo {
-    let mut v = Voodoo::with_workers(Board::Max, workers);
-    v.config_write(0x40, 1);
-    write(&mut v, FBI_INIT1, 10 << 4);
-    write(&mut v, FBI_INIT2, 150 << 11);
-    write(&mut v, FBI_INIT3, 0);
-    // The size only takes with the sync registers set.
-    write(&mut v, BACK_PORCH, 2 << 16 | 40);
-    write(&mut v, H_SYNC, ((800 - 96 - 2) << 16) | (96 - 1));
-    write(&mut v, V_SYNC, (525 - 2) << 16 | 2);
-    write(&mut v, VIDEO_DIMENSIONS, 479 << 16 | 639);
-    v.config_write(0xC0, 0);
-    write(&mut v, FBI_INIT0, 1);
-    v.config_write(0x40, 0);
-    write(&mut v, CLIP_LEFT_RIGHT, 640);
-    write(&mut v, CLIP_LOW_Y_HIGH_Y, 480);
-    write(&mut v, FBZ_MODE, 1 << 9 | 1);
-    write(&mut v, FBZ_COLOR_PATH, 0);
-    write(&mut v, START_R, 180 << 12);
-    write(&mut v, START_G, 90 << 12);
-    write(&mut v, START_B, 40 << 12);
-    write(&mut v, START_A, 255 << 12);
-    v.set_mirror(mirror);
-    v.set_software_picture(false);
-    v.take_mirror();
-    v
-}
-
 fn frame(v: &mut Voodoo) {
     // Full-screen opaque clears let the backlog discard older frames.
     write(v, COLOR1, 0);
     write(v, FASTFILL_CMD, 0);
     for i in 0..64 {
-        let x = (i % 8) * 72;
-        let y = (i / 8) * 52;
-        for (reg, value) in [
-            (VERTEX_AX, x),
-            (VERTEX_AY, y),
-            (VERTEX_BX, x + 64),
-            (VERTEX_BY, y),
-            (VERTEX_CX, x),
-            (VERTEX_CY, y + 48),
-        ] {
-            write(v, reg, value * 16);
-        }
-        write(v, TRIANGLE_CMD, 0);
+        triangle(v, i);
     }
     v.prepare_display();
     if v.mirror_attached() {
@@ -303,6 +259,29 @@ pub fn frames(c: &mut Criterion) {
             });
             v.flush();
         }
+    }
+    group.finish();
+}
+
+/// Frames of pixels written through the pixel pipeline between
+/// triangles (`common::voodoo::lfb_frame`), drawn on this thread and with
+/// raster threads, whose frames have to come out the same.
+pub fn lfb_runs(c: &mut Criterion) {
+    let mut group = c.benchmark_group("video/voodoo/lfb_run");
+    group.throughput(Throughput::Elements(64));
+    let mut here = lfb_card(0);
+    lfb_frame(&mut here, 0x07E0_F800);
+    for workers in [0, WORKERS] {
+        let mut v = lfb_card(workers);
+        lfb_frame(&mut v, 0x07E0_F800);
+        let (fb, expected) = (v.frame_buffer(), here.frame_buffer());
+        assert!((0..fb.len()).all(|i| fb.get(i) == expected.get(i)));
+        group.bench_function(BenchmarkId::new("pipeline", workers), |b| {
+            b.iter(|| {
+                lfb_frame(&mut v, 0x07E0_F800);
+                black_box(v.frame_buffer().get(0));
+            });
+        });
     }
     group.finish();
 }

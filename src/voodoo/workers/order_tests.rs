@@ -673,6 +673,52 @@ fn pixels_in_an_overlapping_buffer_wait() {
     });
 }
 
+/// Two pixels from pixel `x` of row `y` of the buffer at `base`, both
+/// `c`, written through the linear frame buffer with the pixel pipeline
+/// on (`Job::Lfb`), which draws them as they are.
+fn lfb(v: &mut Voodoo, base: u32, (x, y): (u32, u32), c: u16) {
+    set(v, COL_BUFFER_ADDR, base);
+    set(v, FBZ_COLOR_PATH, 0);
+    set(v, LFB_MODE, 1 << 8);
+    let at = 0x100_0000 + 2 * (y * 2048 + x);
+    v.write(at, (c as u32) << 16 | c as u32, !0, Now::default());
+}
+
+/// Pixels written through the pipeline on a row the held worker doesn't
+/// draw go on, behind the draw before them on its row.
+#[test]
+fn pipeline_writes_on_another_row_do_not_wait() {
+    check(&Scene {
+        board: Board::Voodoo3,
+        held: 0,
+        setup: &|v| voodoo3(v, APART),
+        jobs: &|v| {
+            draw(v, A, (0, 0), GREEN);
+            lfb(v, A, (0, 1), BLUE);
+        },
+        expect: Event::Finished,
+        wholes: 0,
+        shut: &[(A, 0), (A + 1280, BLUE), (A + 1282, BLUE)],
+        end: &[(A, GREEN), (A + 1280, BLUE), (A + 1282, BLUE)],
+    });
+}
+
+/// Pixels 640 and 641 of row 0 are past the row's 640 pixels, on pixels
+/// 0 and 1 of row 1, which the other worker draws.
+#[test]
+fn pipeline_writes_past_the_row_are_drawn_whole() {
+    check(&Scene {
+        board: Board::Voodoo3,
+        held: 0,
+        setup: &|v| voodoo3(v, APART),
+        jobs: &|v| lfb(v, A, (640, 0), BLUE),
+        expect: Event::Waits,
+        wholes: 1,
+        shut: &[(A + 1280, 0)],
+        end: &[(A + 1280, BLUE), (A + 1282, BLUE)],
+    });
+}
+
 /// Two writes to one word, one of them on another row than the word's.
 #[test]
 fn pixels_out_of_step_are_drawn_whole() {

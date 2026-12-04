@@ -6,7 +6,7 @@
 use super::raster;
 use super::regs::*;
 use super::tables::{extract_1555, extract_555x, extract_565, extract_5551, extract_x555};
-use super::workers::{Buffer, Word};
+use super::workers::{Buffer, Job, LfbPixel, Word};
 use super::{LOG_RESERVED, NONE, Voodoo};
 
 /// What a write carries for each of its (up to) two pixels, four bits a
@@ -29,6 +29,15 @@ pub enum MemoryRun {
     Lfb(u32),
     /// A Banshee's memory through BAR1, from this address (`linear_run`).
     Linear(u32),
+}
+
+/// What the writes of a run through the pixel pipeline share: the
+/// pipeline's state, read at the first of them, as nothing between them
+/// changes it, and the pixels for the workers, if they draw them.
+struct PipelineRun {
+    st: raster::RasterState,
+    /// None where each write is drawn here as it comes.
+    queued: Option<Vec<LfbPixel>>,
 }
 
 /// The rows of a buffer `height` rows high that a read of row `row`
@@ -86,31 +95,81 @@ impl Voodoo {
     /// A write to the frame buffer at dword `offset` of the window: `data`,
     /// of which `mem_mask` selects the halves written (`lfb_w`).
     pub(crate) fn lfb_write(&mut self, offset: u32, data: u32, mem_mask: u32) {
-        self.lfb_write_with(offset, data, mem_mask, &mut None);
+        let mut run = None;
+        let drawn = self.lfb_write_with(offset, data, mem_mask, true, &mut run);
+        self.end_lfb_run(run, drawn);
     }
 
     /// Whole dwords written to the frame buffer from dword `offset` of
     /// the window on, one after the other, as `lfb_write` writes them:
     /// a string move into the linear frame buffer. Through the pixel
-    /// pipeline, the drawing queued before is done and the pipeline's
-    /// state read once for all of them, as nothing between the writes
-    /// changes either.
-    pub(crate) fn lfb_write_run(&mut self, offset: u32, data: impl IntoIterator<Item = u32>) {
-        let mut pipeline = None;
+    /// pipeline, the pipeline's state is read once for all of them, as
+    /// nothing between the writes changes it, and the workers get them
+    /// as one job.
+    pub fn lfb_write_run(&mut self, offset: u32, data: impl IntoIterator<Item = u32>) {
+        let (mut run, mut drawn) = (None, None);
         for (i, value) in (0..).zip(data) {
-            self.lfb_write_with(offset.wrapping_add(i), value, u32::MAX, &mut pipeline);
+            let to = self.lfb_write_with(offset.wrapping_add(i), value, u32::MAX, false, &mut run);
+            drawn = to.or(drawn);
+        }
+        self.end_lfb_run(run, drawn);
+    }
+
+    /// The end of a run of frame buffer writes: the pixels queued for the
+    /// workers go to them, and colour buffer `drawn` (a word offset), if
+    /// any write reached it, is marked drawn. Marked after the job is
+    /// submitted, the buffer's batch (`note_drawn`) is the one the job
+    /// goes out in, which a swap waits for. Marked at the end of the run
+    /// rather than at each write, as nothing between the writes looks.
+    fn end_lfb_run(&mut self, run: Option<PipelineRun>, drawn: Option<usize>) {
+        if let Some(PipelineRun { st, queued: Some(pixels) }) = run
+            && !pixels.is_empty()
+        {
+            self.submit_outside(Job::Lfb { st, pixels }, None);
+            self.lfb_jobs += 1;
+        }
+        if let Some(dest) = drawn {
+            self.mark_drawn(dest);
         }
     }
 
-    /// `lfb_write`, with the pipeline's state from an earlier write of
-    /// the same run in `pipeline`, or put there.
+    /// Where a run's writes through the pixel pipeline into colour buffer
+    /// `dest` (a word offset) are drawn. The card draws them after the
+    /// commands before them (DOSBox-X's `lfb_w` waits for those), which
+    /// matters only where both reach the same pixels. Queued behind the
+    /// jobs as a job of their own, each worker draws them on its rows
+    /// after the triangles there, which keeps that order without waiting
+    /// for the workers. Drawn here, after the jobs: with no workers,
+    /// which would draw the job at once, with stippling in rotate mode,
+    /// which goes on from pixel to pixel across them, and for the OpenGL
+    /// renderer's recording, which reads each result back
+    /// (`mirror_written`). A `single` write (a FIFO's frame buffer packet,
+    /// a lone `mov`) is drawn here too when nothing is queued: then there
+    /// is nothing to wait for, and its one or two pixels cost less than a
+    /// job.
+    fn pipeline_run(&mut self, dest: usize, single: bool) -> PipelineRun {
+        let rotate = self.reg[FBZ_MODE] & (1 << 2 | 1 << 12) == 1 << 2;
+        let workers = self.pool.workers() > 0;
+        let queue = workers && !rotate && !self.recording() && (!single || self.writes_queue());
+        let queued = queue.then(Vec::new);
+        if queued.is_none() {
+            self.flush();
+        }
+        PipelineRun { st: self.raster_state(dest, 0), queued }
+    }
+
+    /// `lfb_write`, with the state of the run of writes it is in, made
+    /// at the run's first write through the pixel pipeline (`single` if
+    /// the write is the run). The colour buffer written, for
+    /// `end_lfb_run`.
     fn lfb_write_with(
         &mut self,
         offset: u32,
         mut data: u32,
         mut mem_mask: u32,
-        pipeline: &mut Option<raster::RasterState>,
-    ) {
+        single: bool,
+        run: &mut Option<PipelineRun>,
+    ) -> Option<usize> {
         self.mirror_sync();
         let lfb_mode = self.reg[LFB_MODE];
         if lfb_mode & (1 << 12) != 0 {
@@ -210,7 +269,7 @@ impl Voodoo {
                 offset <<= 1;
                 DEPTH | DEPTH << 4
             }
-            _ => return,
+            _ => return None,
         };
 
         // A Banshee's rows are 2048 pixels apart, a Voodoo2's 1024.
@@ -234,12 +293,12 @@ impl Voodoo {
             1 => self.fbi.backbuf,
             _ => {
                 self.log_once(LOG_RESERVED, "[3DFX] A frame buffer write to a reserved buffer is ignored");
-                return;
+                return None;
             }
         };
         let offs = self.fbi.rgboffs[buffer as usize];
         if offs == NONE {
-            return;
+            return None;
         }
         let dest = offs as usize / 2;
         self.hold_shown(dest);
@@ -253,7 +312,7 @@ impl Voodoo {
                 y
             };
             if scry < 0 {
-                return;
+                return None;
             }
             // Right of the row or below the buffer, in other rows' memory,
             // which other workers draw: after them.
@@ -331,17 +390,27 @@ impl Voodoo {
             }
         } else {
             // Through the pixel pipeline, which reads the buffers.
-            let st = match pipeline {
-                Some(st) => st,
-                None => {
-                    self.flush();
-                    pipeline.insert(self.raster_state(dest, 0))
-                }
+            let run = match run {
+                Some(run) => run,
+                None => run.insert(self.pipeline_run(dest, single)),
             };
+            let st = &run.st;
+            let scry = raster::screen_y(st, y, fbz & (1 << 17) != 0);
+            let mut pix = 0;
+            if let Some(pixels) = &mut run.queued {
+                while mask != 0 {
+                    if mask & 0x0F != 0 {
+                        let color = sa[pix] << 24 | sr[pix] << 16 | sg[pix] << 8 | sb[pix];
+                        pixels.push(LfbPixel { x, y, color, depth: sw[pix] });
+                    }
+                    x += 1;
+                    mask >>= 4;
+                    pix += 1;
+                }
+                return Some(dest);
+            }
             let mut stipple = self.reg[STIPPLE];
             let mut stats = self.stats;
-            let mut pix = 0;
-            let scry = raster::screen_y(st, y, fbz & (1 << 17) != 0);
             let mut written = [0i32; 2];
             let mut count = 0;
             while mask != 0 {
@@ -362,7 +431,7 @@ impl Voodoo {
                 self.mirror_written(dest, x, scry, fbz & (1 << 10) != 0);
             }
         }
-        self.mark_drawn(dest);
+        Some(dest)
     }
 
     /// A read of the frame buffer at dword `offset` of the window: two

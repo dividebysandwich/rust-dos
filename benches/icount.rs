@@ -2,7 +2,8 @@
 //! benchmarks time: one slice of the guest loop on each engine, XMS and EMS
 //! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
 //! rendered in three VGA modes, the Voodoo 3's desktop drawn,
-//! triangles drawn through the built-in Glide on a Voodoo3, and the 3D
+//! triangles drawn through the built-in Glide on a Voodoo3, a Voodoo2's
+//! frame of triangles and pixels written through its pipeline, and the 3D
 //! cards' raster threads handing out a frame's rows.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
@@ -17,12 +18,13 @@ mod common;
 
 #[cfg(target_os = "linux")]
 mod counted {
-    use crate::common::{awe32, banshee, glide, guest, memory as mem, pool, vga};
+    use crate::common::{awe32, banshee, glide, guest, memory as mem, pool, vga, voodoo as card3d};
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
     use rust_dos::cpu::{CoreMode, Cpu};
     use rust_dos::toadforce::raster::pool::Pool as ToadPool;
     use rust_dos::video::Frame;
+    use rust_dos::voodoo::Voodoo;
     use rust_dos::voodoo::banshee::Banshee;
     use rust_dos::voodoo::mem::Vram;
     use rust_dos::voodoo::workers::Pool as VoodooPool;
@@ -137,7 +139,20 @@ mod counted {
         cpu
     }
 
-    library_benchmark_group!(name = voodoo; benchmarks = glide_triangles);
+    // A frame of a Voodoo2's: 64 triangles, each followed by a run of 128
+    // pixels written through the linear frame buffer with the pixel
+    // pipeline on, and the wait for it all (`common::voodoo::lfb_frame`,
+    // #2932). On this thread alone and with three raster threads, of which
+    // only the calling thread counts.
+    #[library_benchmark]
+    #[bench::here(card3d::lfb_card(0))]
+    #[bench::workers(card3d::lfb_card(card3d::WORKERS))]
+    fn lfb_runs(mut v: Voodoo) -> Voodoo {
+        card3d::lfb_frame(&mut v, 0x07E0_F800);
+        v
+    }
+
+    library_benchmark_group!(name = voodoo; benchmarks = glide_triangles, lfb_runs);
 
     // The raster threads handing out a 640x480 frame's rows and the
     // wait for them, on the 3dfx cards' pool and on the ToadForce's

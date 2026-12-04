@@ -14,16 +14,18 @@
 //! by one worker (`Job::Whole`), between two meetings.
 //!
 //! Frame buffer writes that come while jobs are queued are jobs too, so
-//! they land in their turn without waiting, and so do texture data Glide
-//! downloads over a texture queued triangles read and the built-in
-//! DirectDraw's blits into a Banshee's or Voodoo3's memory: their bytes are
-//! a batch of their own, which one worker writes once every worker has
-//! finished what came before and before any draws what comes after. The
-//! emulator waits for the workers (`flush`) before anything that reads what
-//! they draw: frame buffer reads, other texture writes the queued triangles
-//! may read, the pixel counters, and a save state. The queue has limits
-//! (`MAX_JOBS`, `MAX_BATCHES`, `MAX_BYTES`): past one the emulator waits
-//! for a batch to finish, so what such a read waits for has a bound.
+//! they land in their turn without waiting, those through the pixel
+//! pipeline included, which read what was drawn before them (`Job::Lfb`).
+//! So do texture data Glide downloads over a texture queued triangles
+//! read and the built-in DirectDraw's blits into a Banshee's or Voodoo3's
+//! memory: their bytes are a batch of their own, which one worker writes
+//! once every worker has finished what came before and before any draws
+//! what comes after. The emulator waits for the workers (`flush`) before
+//! anything that reads what they draw: frame buffer reads, other texture
+//! writes the queued triangles may read, the pixel counters, and a save
+//! state. The queue has limits (`MAX_JOBS`, `MAX_BATCHES`, `MAX_BYTES`):
+//! past one the emulator waits for a batch to finish, so what such a read
+//! waits for has a bound.
 //! With no workers (the browser, a single core) jobs run at once.
 
 use super::Voodoo;
@@ -48,6 +50,11 @@ pub enum Job {
     /// A fastfill of rows `y0..y1`, columns `x0..x1`, with the dither
     /// pattern of its colour.
     Fastfill { st: RasterState, dither: [u16; 16], x0: i32, x1: i32, y0: i32, y1: i32 },
+    /// Pixels written through the frame buffer with the pixel pipeline
+    /// on (`raster::lfb_pixel`), in order, with the pipeline's state of
+    /// the run of writes they came in. Each worker draws those on its
+    /// rows, as for a triangle.
+    Lfb { st: RasterState, pixels: Vec<LfbPixel> },
     /// Words frame buffer writes left, in order. They are in `buffers`,
     /// each on the row it has there: with one that isn't, or with no
     /// buffers given, one worker draws them all.
@@ -104,6 +111,16 @@ pub struct Word {
     pub value: u16,
 }
 
+/// A pixel written through the frame buffer with the pixel pipeline on:
+/// its X and Y (before the Y origin), its colour as ARGB and its depth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LfbPixel {
+    pub x: i32,
+    pub y: i32,
+    pub color: u32,
+    pub depth: i32,
+}
+
 impl Job {
     /// `bytes` put into the memory from byte `at` on (`Job::Bytes`).
     #[cfg(test)]
@@ -145,6 +162,17 @@ impl Job {
                 for y in *y0..*y1 {
                     if owns(raster::screen_y(st, y, flip)) {
                         raster::fastfill_row(st, dither, y, *x0, *x1, stats);
+                    }
+                }
+            }
+            Job::Lfb { st, pixels } => {
+                let flip = st.fbz_mode & (1 << 17) != 0;
+                for px in pixels {
+                    // A pixel above row 0 draws nothing, but the clip test
+                    // may count it: the worker that owns row 0 does.
+                    let row = raster::screen_y(st, px.y, flip).max(0);
+                    if owns(row) {
+                        raster::lfb_pixel(st, px.x, px.y, px.color, px.depth, stipple, stats);
                     }
                 }
             }

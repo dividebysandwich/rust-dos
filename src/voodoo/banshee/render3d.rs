@@ -2802,6 +2802,97 @@ pub(crate) mod tests {
         assert_ne!(run.fbi.ram.get(next_tile), 0x1234, "pixel 64");
     }
 
+    /// The same run with a job queued before it: it goes behind the job
+    /// for the workers (`Job::Lfb`) without waiting for it, and writes
+    /// what it writes with nothing queued.
+    #[test]
+    fn a_run_through_the_pipeline_goes_behind_the_jobs_queued() {
+        let setup = |v: &mut Voodoo| {
+            reg3d(v, COL_BUFFER_ADDR, 0x40_0000);
+            reg3d(v, COL_BUFFER_STRIDE, 1 << 15 | 8);
+            reg3d(v, LFB_MODE, 2 | 1 << 8);
+            reg3d(v, FBZ_MODE, 1 << 1 | 1 << 9);
+            reg3d(v, CHROMA_KEY, 0);
+            for i in 0..2 * 2048 {
+                v.fbi.ram.set(0x40_0000 / 2 + i, 0x1234);
+            }
+        };
+        let data: Vec<u32> = (0..40u32)
+            .map(|i| {
+                if i % 5 == 0 {
+                    0
+                } else {
+                    i.wrapping_mul(0x9E37_79B9) | 0x8000_8000
+                }
+            })
+            .collect();
+        let (mut here, mut queued) = (card(), Voodoo::with_workers(Board::Voodoo3, 2));
+        setup(&mut here);
+        setup(&mut queued);
+        let gate = Gate::default();
+        queued.submit_outside(Job::Hold(gate.clone()), None);
+        let offset = 0x100_0000 + 3 * 4096 + 6 * 2;
+        let index = here
+            .lfb_run(offset, 4 * data.len() as u32)
+            .expect("in the LFB");
+        here.lfb_write_run(index, data.iter().copied());
+        // If the run waits for the job after all, the gate opens after a
+        // while and the test fails, instead of waiting for ever.
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        let held = &gate;
+        std::thread::scope(|s| {
+            let watchdog = s.spawn(move || {
+                let late = wait
+                    .recv_timeout(std::time::Duration::from_secs(10))
+                    .is_err();
+                if late {
+                    open(held);
+                }
+                late
+            });
+            queued.lfb_write_run(index, data.iter().copied());
+            let _ = done.send(());
+            assert!(!watchdog.join().unwrap(), "the run waited for the job");
+        });
+        let base = 0x40_0000 / 2;
+        let row = base + 3 * 64;
+        assert_eq!(queued.drains.get(), 0, "waited for the workers");
+        assert_eq!(queued.fbi.ram.get(row + 8), 0x1234, "drawn before the job");
+        open(&gate);
+        queued.flush();
+        for i in 0..2 * 2048 {
+            assert_eq!(
+                queued.fbi.ram.get(base + i),
+                here.fbi.ram.get(base + i),
+                "word {i}"
+            );
+        }
+        assert_ne!(queued.fbi.ram.get(row + 8), 0x1234);
+    }
+
+    /// A lone write through the pipeline with nothing queued is drawn at
+    /// once, as a job would cost more than its two pixels; with a job
+    /// queued it goes behind it.
+    #[test]
+    fn a_lone_pipeline_write_is_queued_only_behind_jobs() {
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 2);
+        reg3d(&mut v, COL_BUFFER_ADDR, 0x10_0000);
+        reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
+        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        reg3d(&mut v, LFB_MODE, 1 << 8);
+        let offset = 0x100_0000 + 2 * 2048 * 2;
+        v.write(offset, 0xF800_F800, u32::MAX, Now::default());
+        assert_eq!(v.lfb_jobs, 0);
+        assert_eq!(v.fbi.ram.get(0x10_0000 / 2 + 2 * 640), 0xF800);
+        let gate = Gate::default();
+        v.submit_outside(Job::Hold(gate.clone()), None);
+        v.write(offset + 4, 0x001F_001F, u32::MAX, Now::default());
+        assert_eq!(v.lfb_jobs, 1);
+        open(&gate);
+        v.flush();
+        assert_eq!(v.fbi.ram.get(0x10_0000 / 2 + 2 * 640 + 2), 0x001F);
+    }
+
     #[test]
     fn pipeline_writes_are_recorded_from_a_tiled_buffer() {
         let mut v = mirrored();
