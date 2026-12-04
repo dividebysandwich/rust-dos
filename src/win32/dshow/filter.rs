@@ -562,6 +562,10 @@ pub fn add_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn remove_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(graph_of(cpu, args[0]));
     let filter = args[1];
+    let own = super::object_of(cpu, filter);
+    if super::renderer::remove(cpu, id, own) {
+        return Some(S_OK);
+    }
     let Some(g) = graph(cpu, id) else {
         return Some(E_POINTER);
     };
@@ -599,6 +603,13 @@ pub fn find_filter_by_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     let name = crate::win32::dmusic::read_wide(cpu, name, 128);
+    if name == super::renderer::NAME {
+        let at = super::renderer::find(cpu, id);
+        if at != 0 {
+            cpu.bus.guest_write_32(out, at);
+            return Some(S_OK);
+        }
+    }
     let found = graph(cpu, id)
         .and_then(|g| g.filters.iter().find(|f| f.name == name))
         .map(|f| f.iface);
@@ -609,6 +620,78 @@ pub fn find_filter_by_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut list = List::new(S_OK, THEN_DONE, id, 0, 0);
     list.call(cpu, filter, ADD_REF, &[], 0);
     list.start(cpu, 0)
+}
+
+/// IFilterGraph::Disconnect(this, pin): the pin disconnects, alone, as
+/// on Windows, where the graph calls its IPin::Disconnect. The ends of
+/// the graph's renderer (renderer.rs) disconnect themselves.
+pub fn graph_disconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, pin] = args[..] else {
+        return Some(super::E_INVALIDARG);
+    };
+    let id = hr!(graph_of(cpu, this));
+    if pin == 0 {
+        return Some(E_POINTER);
+    }
+    let own = super::object_of(cpu, pin);
+    if let Some(result) = super::renderer::disconnect(cpu, id, own) {
+        return Some(result);
+    }
+    let mut list = List::new(S_OK, THEN_DONE, id, 0, 0);
+    list.call(cpu, pin, PIN_DISCONNECT, &[], TAKE_RESULT);
+    list.start(cpu, 0)
+}
+
+/// What IGraphBuilder::Connect returns when it can't connect two pins.
+const VFW_E_CANNOT_CONNECT: u32 = 0x8004_0217;
+
+/// IGraphBuilder::Connect(this, out, in). The upstream pin of the
+/// graph's renderer, once it is free, connects to the program's input
+/// pin as RenderFile connects the decoder (`connect_pin`), and the
+/// graph's device opens again without a window. Other pins connect
+/// directly, with the output pin's IPin::Connect, the first thing
+/// Windows' graph tries; it doesn't put filters between them.
+pub fn graph_connect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, out, input] = args[..] else {
+        return Some(super::E_INVALIDARG);
+    };
+    let id = hr!(graph_of(cpu, this));
+    if out == 0 || input == 0 {
+        return Some(E_POINTER);
+    }
+    let upstream = super::renderer::upstream(cpu, id);
+    if upstream == 0 || super::object_of(cpu, out) != Some(upstream) {
+        let mut list = List::new(S_OK, THEN_DONE, id, 0, 0);
+        list.call(cpu, out, PIN_CONNECT, &[input, 0], TAKE_RESULT);
+        return list.start(cpu, 0);
+    }
+    let Some(g) = graph(cpu, id) else {
+        return Some(E_POINTER);
+    };
+    let (tried, state, path) = (g.connect_tried, g.state, g.file.clone());
+    let linked = linked(cpu, id);
+    if tried {
+        // The connection's calls are done: the device opens without its
+        // window, as RenderFile's does after them.
+        let done = if linked {
+            super::graph::with_calls(cpu, |cpu| super::graph::render_path(cpu, id, path))
+        } else {
+            Some(VFW_E_CANNOT_CONNECT)
+        };
+        if done.is_some()
+            && let Some(g) = graph(cpu, id)
+        {
+            g.connect_tried = false;
+        }
+        return done;
+    }
+    if state != STATE_STOPPED {
+        return Some(VFW_E_NOT_STOPPED);
+    }
+    if linked || super::renderer::upstream_connected(cpu, id, upstream) {
+        return Some(VFW_E_ALREADY_CONNECTED);
+    }
+    connect_pin(cpu, id, upstream, input)
 }
 
 /// The calls that undo the graph `id`'s link: its stream stops, the
@@ -1704,7 +1787,12 @@ const V_TARGET_FILTER: usize = 22;
 /// tries it; for Reconnect, the program's allocator the link had, until
 /// it is let go of.
 const V_GIVEN: usize = 23;
-const V_QUEUE: usize = 24;
+/// For IGraphBuilder::Connect, the program's input pin to connect to,
+/// the only one tried, and the graph's upstream pin (renderer.rs), the
+/// decoder's output pin the program holds; 0 for RenderFile.
+const V_ONLY: usize = 24;
+const V_UPSTREAM: usize = 25;
+const V_QUEUE: usize = 26;
 
 /// The connection's steps.
 const S_START: u16 = 0;
@@ -1767,6 +1855,19 @@ pub fn connect(cpu: &mut Cpu, id: u32, file: u32) -> Option<u32> {
     vars[0] = JOB_CONNECT;
     vars[V_GRAPH] = id;
     vars[V_FILE] = file;
+    task::start(cpu, task::DSHOW, vars, C_SCRATCH)
+}
+
+/// Connect the decoder of the graph `id`'s file, through its output pin
+/// `upstream` (an object), to the program's input pin `pin` alone, as
+/// connect does: None while the calls are made, after which
+/// IGraphBuilder::Connect runs again with `connect_tried` set.
+fn connect_pin(cpu: &mut Cpu, id: u32, upstream: u32, pin: u32) -> Option<u32> {
+    let mut vars = vec![0u32; V_QUEUE];
+    vars[0] = JOB_CONNECT;
+    vars[V_GRAPH] = id;
+    vars[V_ONLY] = pin;
+    vars[V_UPSTREAM] = upstream;
     task::start(cpu, task::DSHOW, vars, C_SCRATCH)
 }
 
@@ -1834,7 +1935,10 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             call_method(cpu, pin, PIN_DISCONNECT, &[], S_AGAIN_DISCONNECTED)
         }
         S_START => {
-            let path = crate::win32::dmusic::read_wide(cpu, t.var(V_FILE), 260);
+            let path = match t.var(V_FILE) {
+                0 => graph(cpu, id).map_or_else(String::new, |g| g.file.clone()),
+                file => crate::win32::dmusic::read_wide(cpu, file, 260),
+            };
             let Some(m) = read_media(cpu, &path).filter(|m| m.frames > 0) else {
                 return goto(S_FINISH);
             };
@@ -1844,12 +1948,19 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     d: Decoder { graph: id },
                 },
             );
-            let out_pin = super::add(
-                cpu,
-                Kind::Pin {
-                    p: Pin { graph: id },
-                },
-            );
+            // Connect's output pin is the one the program holds.
+            let out_pin = match t.var(V_UPSTREAM) {
+                0 => super::add(
+                    cpu,
+                    Kind::Pin {
+                        p: Pin { graph: id },
+                    },
+                ),
+                pin => {
+                    super::hold(cpu, pin);
+                    pin
+                }
+            };
             let Some(g) = graph(cpu, id) else {
                 return goto(S_FINISH);
             };
@@ -1897,6 +2008,10 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return release_then(t, e, S_NEXT_FILTER);
             }
             t.set(V_PIN, pin);
+            let only = t.var(V_ONLY);
+            if only != 0 && pin != only {
+                return goto(S_SKIP_PIN);
+            }
             cpu.bus.guest_write_32(s + C_DIR, 0xFFFF_FFFF);
             call_method(cpu, pin, PIN_QUERY_DIRECTION, &[s + C_DIR], S_DIRECTION)
         }
@@ -2608,6 +2723,11 @@ pub fn pin_connect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn pin_disconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (id, l) = hr!(pin_link(cpu, args[0]));
     let Some(l) = l else {
+        // The graph's renderer's upstream pin disconnects from it.
+        let pin = super::object_of(cpu, args[0]);
+        if pin.is_some_and(|p| super::renderer::upstream_connected(cpu, id, p)) {
+            return Some(super::renderer::disconnect(cpu, id, pin).unwrap_or(S_FALSE));
+        }
         return Some(S_FALSE);
     };
     if graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED) {
@@ -2632,6 +2752,13 @@ pub fn pin_connected_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (id, l) = hr!(pin_link(cpu, args[0]));
     hr!(put32(cpu, args[1], 0));
     let Some(l) = l else {
+        // The graph's renderer's upstream pin is connected to its pin.
+        let pin = super::object_of(cpu, args[0]).unwrap_or(0);
+        if super::renderer::upstream_connected(cpu, id, pin) {
+            let at = super::renderer::pin_pointer(cpu, id);
+            cpu.bus.guest_write_32(args[1], at);
+            return Some(if at == 0 { E_OUTOFMEMORY } else { S_OK });
+        }
         return Some(VFW_E_NOT_CONNECTED);
     };
     cpu.bus.guest_write_32(args[1], l.pin);

@@ -789,7 +789,7 @@ fn check(
 fn a_programs_renderer_filter_gets_the_movies_pictures() {
     let mut cpu = machine(
         "renderer",
-        renderer_program(false),
+        renderer_program(false, false),
         &[("CLIP.MPG", super::win32_winmm_tests::clip())],
     );
     let code = run(&mut cpu);
@@ -813,17 +813,46 @@ fn a_programs_renderer_filter_gets_the_movies_pictures() {
 fn a_renderer_with_its_own_allocator_gets_the_pictures_in_its_samples() {
     let mut cpu = machine(
         "renderer_allocator",
-        renderer_program(true),
+        renderer_program(true, false),
         &[("CLIP.MPG", super::win32_winmm_tests::clip())],
     );
     let code = run(&mut cpu);
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
 
+/// Thief Gold's film player (#2913): the program renders the file
+/// first, then takes the graph's video renderer out, adds its own
+/// renderer and connects the pin the graph's renderer was connected to
+/// with IGraphBuilder::Connect. The pictures go to its renderer as they
+/// do when it is in the graph before RenderFile.
+#[test]
+fn connect_gives_the_pictures_to_a_renderer_put_in_place_of_the_graphs() {
+    let mut cpu = machine(
+        "renderer_replaced",
+        renderer_program(false, true),
+        &[("CLIP.MPG", super::win32_winmm_tests::clip())],
+    );
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+// The places in the data of the renderer program that replaces the
+// graph's renderer: the graph's renderer, its pin and the pin connected
+// to it, the pins' enumerator, and the renderer's name.
+const X_VR: u32 = 0x174;
+const X_VR_PIN: u32 = 0x178;
+const X_UP: u32 = 0x17C;
+const X_VR_NAME: u32 = 0x1A0;
+const X_VR_ENUM: u32 = 0x1D4;
+
 /// The program of the renderer tests: with its own allocator when
-/// `given` says so.
-fn renderer_program(given: bool) -> Vec<u8> {
-    program(IMPORTS, &renderer_data(), |a, l| {
+/// `given` says so, and putting its renderer in place of the graph's
+/// after RenderFile when `replace` does.
+fn renderer_program(given: bool, replace: bool) -> Vec<u8> {
+    let mut data = renderer_data();
+    let name = wide("Video Renderer");
+    data[X_VR_NAME as usize..X_VR_NAME as usize + name.len()].copy_from_slice(&name);
+    program(IMPORTS, &data, |a, l| {
         let mut fail = a.create_label();
         let mut start = a.create_label();
         a.jmp(start)?;
@@ -1239,19 +1268,54 @@ fn renderer_program(given: bool) -> Vec<u8> {
             Ptr(GRAPH),
         ];
         call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
-        let args = [Ptr(R_FILTER), Ptr(R_NAME)];
-        method(a, l, fail, 3, (GRAPH, GRAPH_ADD_FILTER), &args, S_OK)?;
-        // It joined the graph as the graph's IFilterGraph.
-        a.mov(ebx, 4)?;
-        a.mov(eax, dword_ptr(l.at(R_JOINED)))?;
-        a.cmp(eax, dword_ptr(l.at(GRAPH)))?;
-        a.jne(fail)?;
+        let add = |a: &mut CodeAssembler, step| -> Result<(), IcedError> {
+            let args = [Ptr(R_FILTER), Ptr(R_NAME)];
+            method(a, l, fail, step, (GRAPH, GRAPH_ADD_FILTER), &args, S_OK)?;
+            // It joined the graph as the graph's IFilterGraph.
+            a.mov(ebx, step + 1)?;
+            a.mov(eax, dword_ptr(l.at(R_JOINED)))?;
+            a.cmp(eax, dword_ptr(l.at(GRAPH)))?;
+            a.jne(fail)
+        };
+        if !replace {
+            add(a, 3)?;
+        }
         let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
         method(a, l, fail, 5, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
         let args = [Ptr(G_IID_EVENT), Ptr(EVENT)];
         method(a, l, fail, 6, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
         let args = [Ptr(R_FILE), Imm(0)];
         method(a, l, fail, 7, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
+        if replace {
+            // Steps 60 on: Thief's calls, as in
+            // `the_graphs_video_renderer_can_be_found_and_taken_out`.
+            let args = [Ptr(X_VR_NAME), Ptr(X_VR)];
+            let find = (GRAPH, GRAPH_FIND_FILTER_BY_NAME);
+            method(a, l, fail, 60, find, &args, S_OK)?;
+            let args = [Ptr(X_VR_ENUM)];
+            method(a, l, fail, 61, (X_VR, FILTER_ENUM_PINS), &args, S_OK)?;
+            let args = [Imm(1), Ptr(X_VR_PIN), Imm(0)];
+            method(a, l, fail, 62, (X_VR_ENUM, ENUM_NEXT), &args, S_OK)?;
+            method(a, l, fail, 63, (X_VR_ENUM, RELEASE), &[], 0)?;
+            let args = [Ptr(X_UP)];
+            method(a, l, fail, 64, (X_VR_PIN, PIN_CONNECTED_TO), &args, S_OK)?;
+            for (step, pin) in [(65, X_UP), (66, X_VR_PIN)] {
+                let args = [Val(pin)];
+                method(a, l, fail, step, (GRAPH, GRAPH_DISCONNECT), &args, S_OK)?;
+            }
+            let args = [Val(X_VR)];
+            method(a, l, fail, 67, (GRAPH, GRAPH_REMOVE_FILTER), &args, S_OK)?;
+            method(a, l, fail, 68, (X_VR, RELEASE), &[], 0)?;
+            method(a, l, fail, 69, (X_VR_PIN, RELEASE), &[], 0)?;
+            add(a, 70)?;
+            let args = [Val(X_UP), Ptr(R_PIN)];
+            method(a, l, fail, 72, (GRAPH, GRAPH_CONNECT), &args, S_OK)?;
+            // The upstream pin is the one connected to the program's.
+            a.mov(ebx, 73)?;
+            a.mov(eax, dword_ptr(l.at(R_CONNECTOR)))?;
+            a.cmp(eax, dword_ptr(l.at(X_UP)))?;
+            a.jne(fail)?;
+        }
         // The decoder's types in order, RGB565 the sixth.
         check(a, l, fail, 8, R_ATTEMPTS, 6)?;
         check(a, l, fail, 9, R_TYPE, 0x7364_6976)?;
@@ -1324,6 +1388,10 @@ fn renderer_program(given: bool) -> Vec<u8> {
             check(a, l, fail, 52, A_DECOMMITS, 2)?;
             check(a, l, fail, 53, A_REFS, 1)?;
             check(a, l, fail, 54, R_ALLOCATOR, l.at(A_ALLOC) as u32)?;
+        }
+        if replace {
+            // The graph's reference and the connection's.
+            method(a, l, fail, 74, (X_UP, RELEASE), &[], 2)?;
         }
         method(a, l, fail, 35, (EVENT, RELEASE), &[], 2)?;
         method(a, l, fail, 36, (CONTROL, RELEASE), &[], 1)?;
@@ -2543,4 +2611,254 @@ fn the_filter_mapper_registers_a_filter_in_its_category() {
     assert_eq!(value("FriendlyName").as_deref(), Some("\"Test Decoder\""));
     assert_eq!(value("FilterData"), Some(want));
     assert_eq!(value("FccHandler").as_deref(), Some("dword:30355649"));
+}
+
+// IGraphBuilder's, IBaseFilter's, IEnumPins' and IPin's methods for the
+// graph's video renderer, as vtable offsets.
+const GRAPH_REMOVE_FILTER: i32 = 16;
+const GRAPH_FIND_FILTER_BY_NAME: i32 = 24;
+const GRAPH_DISCONNECT: i32 = 36;
+const GRAPH_CONNECT: i32 = 44;
+const FILTER_ENUM_PINS: i32 = 40;
+const ENUM_NEXT: i32 = 12;
+const ENUM_RESET: i32 = 20;
+const PIN_CONNECTED_TO: i32 = 24;
+const VFW_E_NOT_FOUND: u32 = 0x8004_0216;
+
+// The places in the renderer test's data, after `data`'s.
+const V_IID_MAPPER: u32 = 0x300;
+const V_VIDEO_RENDERER: u32 = 0x310;
+const V_LG_RENDERER: u32 = 0x330;
+const V_MAPPER: u32 = 0x360;
+const V_FILTER: u32 = 0x364;
+const V_ENUM: u32 = 0x368;
+const V_PINS: u32 = 0x36C;
+const V_FETCHED: u32 = 0x374;
+const V_UPSTREAM: u32 = 0x378;
+const V_PEER: u32 = 0x37C;
+
+fn wide(text: &str) -> Vec<u8> {
+    text.encode_utf16()
+        .chain([0])
+        .flat_map(u16::to_le_bytes)
+        .collect()
+}
+
+/// Thief finds the renderer RenderFile put in the graph by its name,
+/// frees the output pin connected to its one pin, and takes it out, to
+/// connect that pin to its own renderer (#2913). Each call's result is
+/// the one a probe got from Windows 98 SE's QUARTZ.DLL
+/// (`tests/win32/data/win98-graph-renderer.txt`), and the graph is the
+/// filter mapper too, as there.
+#[test]
+fn the_graphs_video_renderer_can_be_found_and_taken_out() {
+    let mut d = data();
+    let mut put = |at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    put(V_IID_MAPPER, &IID_IFILTER_MAPPER);
+    put(V_VIDEO_RENDERER, &wide("Video Renderer"));
+    put(V_LG_RENDERER, &wide("LG Video Renderer"));
+    let exe = program(IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [
+            Ptr(G_CLSID_GRAPH),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_GRAPH),
+            Ptr(GRAPH),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 3, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
+        let args = [Ptr(V_IID_MAPPER), Ptr(V_MAPPER)];
+        method(a, l, fail, 4, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 5, (V_MAPPER, RELEASE), &[], 1)?;
+        let find = GRAPH_FIND_FILTER_BY_NAME;
+        let args = [Ptr(V_LG_RENDERER), Ptr(V_FILTER)];
+        method(a, l, fail, 6, (GRAPH, find), &args, VFW_E_NOT_FOUND)?;
+        let args = [Ptr(V_VIDEO_RENDERER), Ptr(V_FILTER)];
+        method(a, l, fail, 7, (GRAPH, find), &args, S_OK)?;
+        let args = [Ptr(V_ENUM)];
+        method(a, l, fail, 8, (V_FILTER, FILTER_ENUM_PINS), &args, S_OK)?;
+        // One pin of the two asked for.
+        let args = [Imm(2), Ptr(V_PINS), Ptr(V_FETCHED)];
+        method(a, l, fail, 9, (V_ENUM, ENUM_NEXT), &args, S_FALSE)?;
+        a.mov(eax, dword_ptr(l.at(V_FETCHED)))?;
+        expect(a, fail, 10, 1)?;
+        method(a, l, fail, 11, (V_ENUM, RELEASE), &[], 0)?;
+        let args = [Ptr(V_UPSTREAM)];
+        method(a, l, fail, 12, (V_PINS, PIN_CONNECTED_TO), &args, S_OK)?;
+        let args = [Val(V_UPSTREAM)];
+        method(a, l, fail, 13, (GRAPH, GRAPH_DISCONNECT), &args, S_OK)?;
+        let args = [Val(V_PINS)];
+        method(a, l, fail, 14, (GRAPH, GRAPH_DISCONNECT), &args, S_OK)?;
+        let args = [Ptr(V_PEER)];
+        let want = VFW_E_NOT_CONNECTED;
+        method(a, l, fail, 15, (V_PINS, PIN_CONNECTED_TO), &args, want)?;
+        let args = [Val(V_FILTER)];
+        method(a, l, fail, 16, (GRAPH, GRAPH_REMOVE_FILTER), &args, S_OK)?;
+        let args = [Ptr(V_VIDEO_RENDERER), Ptr(V_PEER)];
+        method(a, l, fail, 17, (GRAPH, find), &args, VFW_E_NOT_FOUND)?;
+        // The program's references are the last ones on the filter and
+        // its pin; the graph keeps the upstream pin.
+        method(a, l, fail, 18, (V_FILTER, RELEASE), &[], 0)?;
+        method(a, l, fail, 19, (V_PINS, RELEASE), &[], 0)?;
+        method(a, l, fail, 20, (V_UPSTREAM, RELEASE), &[], 1)?;
+        method(a, l, fail, 21, (GRAPH, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("graph-renderer", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+const MAPPER_IMPORTS: &[(&str, &[&str])] = &[
+    (
+        "KERNEL32.dll",
+        &["ExitProcess", "WaitForSingleObject", "Sleep"],
+    ),
+    (
+        "OLE32.dll",
+        &["CoInitialize", "CoCreateInstance", "CoTaskMemFree"],
+    ),
+];
+const CO_TASK_MEM_FREE: usize = 5;
+
+const MAPPER1_ENUM_MATCHING_FILTERS: i32 = 40;
+
+// The places in the enumeration test's data.
+const E_CLSID_GRAPH: u32 = 0x00;
+const E_IID_GRAPH: u32 = 0x10;
+const E_FILTER: u32 = 0x20;
+const E_MAJOR: u32 = 0x30;
+const E_LOW: u32 = 0x40;
+const E_OUT_ONLY: u32 = 0x50;
+const E_NONE: u32 = 0x60;
+const E_IID_MAPPER: u32 = 0x70;
+const E_NAME: u32 = 0x80;
+const E_IN: u32 = 0xA0;
+const E_OUT: u32 = 0xA8;
+const E_OTHER_MAJOR: u32 = 0xB0;
+const E_GRAPH: u32 = 0x100;
+const E_MAPPER: u32 = 0x104;
+const E_ENUM: u32 = 0x108;
+const E_REGS: u32 = 0x10C;
+const E_FETCHED: u32 = 0x114;
+
+/// IFilterMapper::EnumMatchingFilters, through a graph, as Thief finds
+/// the video renderer it registered (#2913): the filters of at least
+/// the merit asked for with an input pin of the type asked for, each in
+/// a REGFILTER whose name is in the same block of the task heap.
+#[test]
+fn the_first_filter_mapper_enumerates_the_matching_filters() {
+    let mut d = vec![0u8; 0x200];
+    let mut put = |at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    put(E_CLSID_GRAPH, &CLSID_FILTER_GRAPH);
+    put(E_IID_GRAPH, &IID_IGRAPH_BUILDER);
+    put(E_FILTER, &FILTER);
+    put(E_MAJOR, &MAJOR);
+    put(E_LOW, &[0x33; 16]);
+    put(E_OUT_ONLY, &[0x44; 16]);
+    put(E_IID_MAPPER, &IID_IFILTER_MAPPER);
+    put(E_NAME, &wide("Probe filter"));
+    put(E_IN, &wide("In"));
+    put(E_OUT, &wide("Out"));
+    put(E_OTHER_MAJOR, &[0x55; 16]);
+    let exe = program(MAPPER_IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [
+            Ptr(E_CLSID_GRAPH),
+            Imm(0),
+            Imm(1),
+            Ptr(E_IID_GRAPH),
+            Ptr(E_GRAPH),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(E_IID_MAPPER), Ptr(E_MAPPER)];
+        method(a, l, fail, 3, (E_GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+
+        let mut step = 10;
+        let mut mapper = |a: &mut CodeAssembler, offset, parts: &[Result<u32, Arg>], want| {
+            step += 1;
+            method(a, l, fail, step, (E_MAPPER, offset), &by_value(parts), want)
+        };
+        let none = Ok(E_NONE);
+        let (zero, one) = (Err(Imm(0)), Err(Imm(1)));
+        let name = Err(Ptr(E_NAME));
+        // The filter that matches, one of too low a merit, and one with
+        // no input pin.
+        let filters = [
+            (E_FILTER, 0x0040_0000, E_IN, zero),
+            (E_LOW, 0x003F_FFFF, E_IN, zero),
+            (E_OUT_ONLY, 0x0080_0000, E_OUT, one),
+        ];
+        for (filter, merit, pin, output) in filters {
+            let args = [Ok(filter), name, Err(Imm(merit))];
+            mapper(a, MAPPER1_REGISTER_FILTER, &args, S_OK)?;
+            let pin = Err(Ptr(pin));
+            let args = [Ok(filter), pin, zero, output, zero, zero, none, zero];
+            mapper(a, MAPPER1_REGISTER_PIN, &args, S_OK)?;
+            let args = [Ok(filter), pin, Ok(E_MAJOR), none];
+            mapper(a, MAPPER1_REGISTER_PIN_TYPE, &args, S_OK)?;
+        }
+        let enumerate = |major| {
+            [
+                Err(Ptr(E_ENUM)),
+                Err(Imm(0x0040_0000)),
+                one,
+                Ok(major),
+                none,
+                zero,
+                zero,
+                none,
+                none,
+            ]
+        };
+        mapper(a, MAPPER1_ENUM_MATCHING_FILTERS, &enumerate(E_NONE), S_OK)?;
+
+        // Steps 30 on: one filter of the two asked for, then none.
+        let args = [Imm(2), Ptr(E_REGS), Ptr(E_FETCHED)];
+        method(a, l, fail, 30, (E_ENUM, ENUM_NEXT), &args, S_FALSE)?;
+        a.mov(eax, dword_ptr(l.at(E_FETCHED)))?;
+        expect(a, fail, 31, 1)?;
+        a.mov(ecx, dword_ptr(l.at(E_REGS)))?;
+        a.mov(eax, dword_ptr(ecx))?;
+        expect(a, fail, 32, 0x1234_5678)?;
+        a.mov(eax, dword_ptr(ecx + 16))?;
+        a.sub(eax, ecx)?;
+        expect(a, fail, 33, 20)?;
+        a.movzx(eax, word_ptr(ecx + 20))?;
+        expect(a, fail, 34, 'P' as u32)?;
+        push(a, l, &[Val(E_REGS)])?;
+        a.call(l.import(CO_TASK_MEM_FREE))?;
+        let args = [Imm(1), Ptr(E_REGS), Ptr(E_FETCHED)];
+        method(a, l, fail, 36, (E_ENUM, ENUM_NEXT), &args, S_FALSE)?;
+        a.mov(eax, dword_ptr(l.at(E_FETCHED)))?;
+        expect(a, fail, 37, 0)?;
+        method(a, l, fail, 38, (E_ENUM, ENUM_RESET), &[], S_OK)?;
+        let args = [Imm(1), Ptr(E_REGS), Imm(0)];
+        method(a, l, fail, 39, (E_ENUM, ENUM_NEXT), &args, S_OK)?;
+        push(a, l, &[Val(E_REGS)])?;
+        a.call(l.import(CO_TASK_MEM_FREE))?;
+        method(a, l, fail, 41, (E_ENUM, RELEASE), &[], 0)?;
+
+        // 42 on: an input type no filter has.
+        let args = by_value(&enumerate(E_OTHER_MAJOR));
+        let enum_matching = (E_MAPPER, MAPPER1_ENUM_MATCHING_FILTERS);
+        method(a, l, fail, 42, enum_matching, &args, S_OK)?;
+        let args = [Imm(1), Ptr(E_REGS), Ptr(E_FETCHED)];
+        method(a, l, fail, 43, (E_ENUM, ENUM_NEXT), &args, S_FALSE)?;
+        method(a, l, fail, 44, (E_ENUM, RELEASE), &[], 0)?;
+        method(a, l, fail, 45, (E_MAPPER, RELEASE), &[], 1)?;
+        method(a, l, fail, 46, (E_GRAPH, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("filter-mapper-enum", exe, &[]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
 }

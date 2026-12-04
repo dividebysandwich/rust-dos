@@ -264,7 +264,11 @@ pub fn let_go(cpu: &mut Cpu, kind: &Kind) {
         | Kind::Clock { .. }
         | Kind::Mapper {}
         | Kind::Device { .. }
-        | Kind::Bag { .. } => {}
+        | Kind::Bag { .. }
+        | Kind::Renderer { .. }
+        | Kind::RendererPin { .. }
+        | Kind::PinEnum { .. }
+        | Kind::RegEnum { .. } => {}
     }
 }
 

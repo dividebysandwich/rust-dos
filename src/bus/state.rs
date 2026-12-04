@@ -31,17 +31,18 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 141;
-/// The W32 versions this rust-dos loads: 136 to 140 and its own (138's
+const WIN32_VERSION: u16 = 142;
+/// The W32 versions this rust-dos loads: 136 to 141 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
-/// Direct3D 9's, `d3d9::states::VS_SAVED`, and 140's no VxDs loaded
-/// from files, `vxdldr::VXD_SAVED`). A state saved before 136
+/// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
+/// files, `vxdldr::VXD_SAVED`, and 141's no graph's video renderer,
+/// `dshow::renderer::SAVED`). A state saved before 136
 /// holds the built-in Windows' stubs in RAM with traps of 16-bit ids
 /// (`FE 3E lo hi`), which this one reads as 24-bit ones (`win32::trap`):
 /// the program would call other functions than its own, so the state
 /// doesn't load. States without a Windows program running have no W32
 /// section and load as they did.
-const WIN32_LOADS: [u16; 6] = [136, 137, 138, 139, 140, WIN32_VERSION];
+const WIN32_LOADS: [u16; 7] = [136, 137, 138, 139, 140, 141, WIN32_VERSION];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;
 const VFX1_VERSION: u16 = 1;
@@ -1276,6 +1277,7 @@ mod tests {
         (139, 0x0ACE_48F4_0AB5_5831), // D3D9.DLL
         (140, 0x4501_1CF6_0E5C_2850), // D3D9's vertex shaders
         (141, 0xDA85_10B0_234F_662B), // VxDs loaded from files, threads' run times
+        (142, 0x8B7A_0D1B_905C_189D), // DirectShow's graph video renderer and IEnumRegFilters
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
