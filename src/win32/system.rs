@@ -987,9 +987,10 @@ pub fn idt(cpu: &mut Cpu, vector: u8) {
         // them, from the stubs that are their entries in the table, or
         // when the table has no entry for them (a state saved before VMM
         // had code), and the code goes on after the dword, or for a
-        // VxDJmp at the return address on the stack. For any other, there
-        // being no VxDs, it ends the program, naming the service, as for
-        // VxDCall from level 3, and the INT, 2 bytes before the dword.
+        // VxDJmp at the return address on the stack. For any other, a
+        // service of a VxD a program loaded (`vxdldr`) included, it ends
+        // the program, naming the service, as for VxDCall from level 3,
+        // and the INT, 2 bytes before the dword.
         // A VxD's control procedure that the built-in Windows called
         // (`enter_vxd`) returned to the start of VMM's code.
         Some(Entry::System(ctx)) if vector == 0x20 && ctx.eip == SYSTEM + VMM_CODE + 2 => {
@@ -1113,14 +1114,22 @@ const CONTROL_DATA_ROOM: u32 = 0x40;
 /// its registers to `vxdldr::returned`. `data` (at most 40h bytes) is
 /// copied onto the stack above the return address, and ESI points at
 /// it if it isn't empty: a DIOCParams. The client register structure
-/// gets `client`, the program's context as the call found it.
+/// gets `client`, the program's context as the call found it, and EBP
+/// points at it, as VMM has it whenever it calls a VxD for a VM: VxDs
+/// read the caller's registers through EBP.
 ///
 /// Level 0 code runs to its end without another thread running
 /// (`thread::after_interrupt`), as on Windows 98, so the stack is the
 /// level 0 stack all threads enter by. False, with nothing changed,
 /// when VMM's code doesn't start with the return: the process of a
 /// state saved before it did.
-pub fn enter_vxd(cpu: &mut Cpu, control: u32, regs: ControlRegs, data: &[u32], client: &Context) -> bool {
+pub fn enter_vxd(
+    cpu: &mut Cpu,
+    control: u32,
+    regs: ControlRegs,
+    data: &[u32],
+    client: &Context,
+) -> bool {
     let mut start = [0u8; 6];
     cpu.bus.guest_read_bytes(SYSTEM + VMM_CODE, &mut start);
     if start != vmm::VXD_RETURN || 4 * data.len() as u32 > CONTROL_DATA_ROOM {
@@ -1162,7 +1171,16 @@ pub fn enter_vxd(cpu: &mut Cpu, control: u32, regs: ControlRegs, data: &[u32], c
     let esp = block - 4;
     cpu.bus.guest_write_32(esp, SYSTEM + VMM_CODE);
     let mut ctx = Context {
-        gpr: [regs.eax, regs.ecx, regs.edx, regs.ebx, esp, 0, regs.esi, regs.edi],
+        gpr: [
+            regs.eax,
+            regs.ecx,
+            regs.edx,
+            regs.ebx,
+            esp,
+            SYSTEM + CLIENT_REGS,
+            regs.esi,
+            regs.edi,
+        ],
         eip: control,
         // IF, and the bit that is always set.
         eflags: 0x0202,
