@@ -6,14 +6,16 @@
 //! vertex shader that moves it and colours it. It reads the back
 //! buffer, asks an event query, records the scissor rectangle in a
 //! state block, and sets 512 vertex shader constants, which a mixed
-//! device takes in hardware too, and 256 integer ones. Last it makes
-//! the shader validator D3DX uses, asks it for IUnknown, and has it
-//! pass a shader's version token. The program is made as in
-//! win32_d3d_tests.rs, whose helpers it uses.
+//! device takes in hardware too, and 256 integer ones. It makes the
+//! shader validator D3DX uses, asks it for IUnknown, and has it pass a
+//! shader's version token. Last, in software vertex processing,
+//! ProcessVertices runs the vertex shader on the quad into a buffer of
+//! screen vertices. The program is made as in win32_d3d_tests.rs, whose
+//! helpers it uses.
 
 use super::win32_d3d_tests::{
-    Arg, Calls, DONE, RESULTS, finish, machine_toadforce, peek, program, put_f32s, put32, results,
-    run_until_done,
+    Arg, Calls, DONE, RESULTS, copy, finish, machine_toadforce, peek, program, put_f32s, put32,
+    results, run_until_done,
 };
 use iced_x86::code_asm::*;
 
@@ -39,6 +41,11 @@ const VALIDATOR: u32 = 0x88;
 const VALIDATOR_OUT: u32 = 0x8C;
 /// IID_IUnknown.
 const IUNKNOWN: u32 = 0x90;
+/// The vertex buffers ProcessVertices reads and writes, and the first
+/// two vertices it wrote.
+const SOURCE: u32 = 0xA0;
+const DEST: u32 = 0xA4;
+const PROCESSED: u32 = 0xD0;
 const CLASS: u32 = 0x100;
 const PRESENT: u32 = 0x120;
 const SCISSOR: u32 = 0x160;
@@ -74,6 +81,7 @@ const DEV_GET_DEVICE_CAPS: u32 = 7;
 const DEV_BEGIN_SCENE: u32 = 41;
 const DEV_END_SCENE: u32 = 42;
 const DEV_CLEAR: u32 = 43;
+const DEV_CREATE_VERTEX_BUFFER: u32 = 26;
 const DEV_SET_RENDER_STATE: u32 = 57;
 const DEV_BEGIN_STATE_BLOCK: u32 = 60;
 const DEV_END_STATE_BLOCK: u32 = 61;
@@ -81,6 +89,7 @@ const DEV_SET_SCISSOR_RECT: u32 = 75;
 const DEV_GET_SCISSOR_RECT: u32 = 76;
 const DEV_SET_SOFTWARE_VERTEX_PROCESSING: u32 = 77;
 const DEV_DRAW_PRIMITIVE_UP: u32 = 83;
+const DEV_PROCESS_VERTICES: u32 = 85;
 const DEV_CREATE_VERTEX_DECLARATION: u32 = 86;
 const DEV_SET_VERTEX_DECLARATION: u32 = 87;
 const DEV_SET_FVF: u32 = 89;
@@ -91,6 +100,7 @@ const DEV_GET_VERTEX_SHADER: u32 = 93;
 const DEV_SET_VERTEX_SHADER_CONSTANT_F: u32 = 94;
 const DEV_GET_VERTEX_SHADER_CONSTANT_F: u32 = 95;
 const DEV_SET_VERTEX_SHADER_CONSTANT_I: u32 = 96;
+const DEV_SET_STREAM_SOURCE: u32 = 100;
 const DEV_SET_PIXEL_SHADER_CONSTANT_I: u32 = 111;
 const DEV_CREATE_QUERY: u32 = 118;
 const SURF_LOCK_RECT: u32 = 13;
@@ -98,6 +108,8 @@ const SURF_UNLOCK_RECT: u32 = 14;
 const QUERY_ISSUE: u32 = 6;
 const QUERY_GET_DATA: u32 = 7;
 const BLOCK_APPLY: u32 = 5;
+const VB_LOCK: u32 = 11;
+const VB_UNLOCK: u32 = 12;
 
 const D3D_SDK_VERSION: u32 = 32;
 const D3DDEVTYPE_HAL: u32 = 1;
@@ -106,6 +118,7 @@ const D3DFMT_R5G6B5: u32 = 23;
 const D3DFMT_A8R8G8B8: u32 = 21;
 const D3DFMT_D24S8: u32 = 75;
 const D3DSWAPEFFECT_DISCARD: u32 = 1;
+const D3DPOOL_SYSTEMMEM: u32 = 2;
 const D3DPRESENTFLAG_LOCKABLE_BACKBUFFER: u32 = 1;
 const D3DUSAGE_AUTOGENMIPMAP: u32 = 0x400;
 const D3DUSAGE_QUERY_FILTER: u32 = 0x2_0000;
@@ -398,6 +411,44 @@ fn device_program() -> (Vec<u8>, u32) {
         c.com(a, l, VALIDATOR, VALIDATOR_RELEASE, &[])?;
         let device_caps = [Arg::At(DEVICE_CAPS)];
         c.com(a, l, DEVICE, DEV_GET_DEVICE_CAPS, &device_caps)?;
+        // ProcessVertices runs the vertex shader on the declaration's
+        // quad, in software, into screen vertices.
+        for (size, fvf, buffer) in [(96, 0, SOURCE), (120, FVF_SCREEN, DEST)] {
+            let args = [
+                Arg::I(size),
+                Arg::I(0),
+                Arg::I(fvf),
+                Arg::I(D3DPOOL_SYSTEMMEM),
+                Arg::At(buffer),
+                Arg::I(0),
+            ];
+            c.com(a, l, DEVICE, DEV_CREATE_VERTEX_BUFFER, &args)?;
+        }
+        let lock = [Arg::I(0), Arg::I(0), Arg::At(LOCKED), Arg::I(0)];
+        c.com(a, l, SOURCE, VB_LOCK, &lock)?;
+        copy(a, l, QUAD_DECL, LOCKED, 96)?;
+        c.com(a, l, SOURCE, VB_UNLOCK, &[])?;
+        let stream = [Arg::I(0), Arg::Val(SOURCE), Arg::I(0), Arg::I(16)];
+        c.com(a, l, DEVICE, DEV_SET_STREAM_SOURCE, &stream)?;
+        let constants = [Arg::I(0), Arg::At(SHADER_CONSTANTS), Arg::I(2)];
+        c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER_CONSTANT_F, &constants)?;
+        c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER, &[Arg::Val(VS)])?;
+        let process = [
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(6),
+            Arg::Val(DEST),
+            Arg::I(0),
+            Arg::I(0),
+        ];
+        c.com(a, l, DEVICE, DEV_PROCESS_VERTICES, &process)?;
+        c.com(a, l, DEST, VB_LOCK, &lock)?;
+        a.mov(esi, dword_ptr(l.at(LOCKED)))?;
+        a.mov(edi, l.at(PROCESSED) as u32)?;
+        a.mov(ecx, 40u32)?;
+        a.cld()?;
+        a.rep().movsb()?;
+        c.com(a, l, DEST, VB_UNLOCK, &[])?;
         a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
         finish(a, l)
     })
@@ -418,7 +469,7 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     // and pixel shader integer constants past 16. The shader validator
     // is a pointer, and Release gives its count: 1 after the reference
     // QueryInterface added, then 0. Every other call succeeds.
-    assert_eq!(r.len(), 57, "results: {r:X?}");
+    assert_eq!(r.len(), 67, "results: {r:X?}");
     assert!(r[0] != 0 && r[1] != 0, "results: {r:X?}");
     assert!(r[3] > 0, "no R5G6B5 modes: {r:X?}");
     assert_eq!(r[4..6], [D3DOK_NOAUTOGEN, 0], "results: {r:X?}");
@@ -488,4 +539,15 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     let counts = cpu.bus.toadforce.as_ref().expect("a ToadForce").counts();
     assert_eq!(counts.rejected, 0);
     assert_eq!(counts.draws, 3);
+
+    // ProcessVertices wrote what the shader made of the quad's first
+    // two corners, (0, 0) and (1, 0) moved left by one, on the 640x480
+    // viewport: x, y, z and 1/w, and magenta.
+    let word = |i: u32| peek(&cpu, data + PROCESSED + 4 * i);
+    let vertex = |v: u32| {
+        let f = |i: u32| f32::from_bits(word(5 * v + i));
+        ([f(0), f(1), f(2), f(3)], word(5 * v + 4))
+    };
+    assert_eq!(vertex(0), ([0.0, 240.0, 0.5, 1.0], 0xFFFF_00FF));
+    assert_eq!(vertex(1), ([320.0, 240.0, 0.5, 1.0], 0xFFFF_00FF));
 }
