@@ -322,6 +322,8 @@ the built-in DLLs.
 | | GLQuake with the built-in OPENGL32 (`quake-gl.conf`), Voodoo2 (#1527) | | as above | yes |
 | PowerVR PCX1 and PCX2 | Tomb Raider's PCX1 build (`TOMBPCX1.EXE`, `powervr=pcx1`) and Unfinished Business for the PCX2 (`TUBPCX2.EXE`), the same plan to 80 s (#2128) | the only PowerVR programs; no fixture folder | `/api/status` `video.powervr.renders` | yes |
 | Direct3D's device list: IDirect3D's `FindDevice`, IDirect3D3's `EnumZBufferFormats` and `CreateDevice` (`ddraw::d3d::direct3d`) | Beetle Crazy Cup on `svga_voodoo3`, through the intro to the main menu (#2863) | calls `FindDevice`, then IDirect3D3's `EnumZBufferFormats` and `CreateDevice` for the HAL | `--trace-3d` | yes |
+| The Direct3D pipeline's clipper, a crossing cut from the vertex outside the plane (`d3d::pipeline::clip_polygon`) | Quake II 3.20 `fixtures/quake-ii/demo1.plan.json` (setup `voodoo3`), stops every 200 ms from 20 to 78 s (#3112) | OPENGL32 on the Voodoo3: 60,000 such crossings by 40 s, and the damage flash, a quad far past the guard band | a probe build's count of the crossings | yes |
+| | Giants `fixtures/giants-citizen-kabuto/beach-inland.plan.json` (setup `voodoo3`); GLQuake 0.95 `fixtures/glquake/timedemo.plan.json` with a `voodoo3` setup (#3112) | Giants: Direct3D 7 on the Voodoo3 HAL, 420,000 such crossings by 284 s, mostly the ground near the player; GLQuake: more than 16,000 by 60 s | as above | yes |
 
 Doesn't reach:
 
@@ -354,6 +356,9 @@ Doesn't reach:
 - Direct3D's device list: Actua Soccer 2 (`FOOTWIN.EXE`) lists the
   devices through IDirect3D and makes them through IDirect3D2, with
   neither `FindDevice` nor IDirect3D3 (#2863).
+- The Direct3D pipeline's clipper, a crossing cut from the vertex
+  outside the plane: MageSlayer `demos` and Shipwreckers! `harbour`
+  (#3112, probe build).
 
 ## ToadForce
 
