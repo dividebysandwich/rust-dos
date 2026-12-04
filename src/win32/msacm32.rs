@@ -645,14 +645,14 @@ fn stream(cpu: &mut Cpu, handle: u32) -> Option<Stream> {
 
 /// acmStreamOpen(out, driver, source, destination, filter, callback,
 /// instance, flags). A query needs no `out`. The stream decodes ADPCM to
-/// PCM of the same rate and channels, or converts PCM to PCM
-/// (`pcm_stream_open`), with no filter; what else is asked goes to the
-/// installed drivers (`drivers`). A driver the program opened takes
-/// every stream asked of it: one built in only those it converts (its
-/// stream keeps the driver's handle), an installed one what it says. A
-/// stream that calls back as it converts (ACM_STREAMOPENF_ASYNC) isn't
-/// here: Windows' ADPCM codecs convert while the call waits, and the
-/// ACM's own queue for them isn't written.
+/// PCM of the same rate and channels, or converts PCM to PCM (`pcm`),
+/// with no filter; what else is asked goes to the installed drivers
+/// (`drivers`). A driver the program opened takes every stream asked of
+/// it: one built in only those it converts (its stream keeps the
+/// driver's handle), an installed one what it says. A stream that calls
+/// back as it converts (ACM_STREAMOPENF_ASYNC) isn't here: Windows'
+/// ADPCM codecs convert while the call waits, and the ACM's own queue
+/// for them isn't written.
 fn stream_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[out, driver, source, destination, filter, _, _, flags] = args else {
         unreachable!()

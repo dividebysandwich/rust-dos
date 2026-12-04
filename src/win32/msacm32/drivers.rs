@@ -23,7 +23,9 @@
 //! The drivers built in (`builtin`) come first in the list, as Windows
 //! 98 SE lists them, and answer here without a DLL: a function given one
 //! of their handles answers for that driver itself. An installed driver
-//! with the alias of a codec built in isn't listed, as the codec is.
+//! with the alias of a codec built in isn't listed, as the codec is, but
+//! a function given no driver still asks it for what the codec here
+//! can't do, such as encoding.
 
 use super::builtin::{self, Builtin, DETAILS_HEAD, DETAILS_STRINGS, DETAILS_W_SIZE};
 use super::{
@@ -209,7 +211,7 @@ fn register(cpu: &mut Cpu) {
         // What follows the file's name is the driver's, not the DLL's.
         let file = file.split(' ').next().unwrap_or_default().to_string();
         let known = ids.iter().any(|d| d.alias.eq_ignore_ascii_case(&alias));
-        if !acm || file.is_empty() || known || builtin::is_alias(&alias) {
+        if !acm || file.is_empty() || known {
             continue;
         }
         cpu.bus
@@ -279,9 +281,12 @@ enum Listed {
 }
 
 /// The driver after `after` in the list, the first for 0: the drivers
-/// built in, then those the running process installed.
+/// built in, then those the running process installed. An installed
+/// driver with the alias of a codec built in isn't listed, as the codec
+/// is listed in its place; it stays among the drivers that a function
+/// given no driver asks (`next_id`).
 fn next_listed(cpu: &mut Cpu, after: u32) -> Option<Listed> {
-    let installed = match builtin::BUILTINS.iter().position(|b| b.id == after) {
+    let mut installed = match builtin::BUILTINS.iter().position(|b| b.id == after) {
         Some(i) if i + 1 < builtin::BUILTINS.len() => {
             return Some(Listed::Builtin(&builtin::BUILTINS[i + 1]));
         }
@@ -289,7 +294,22 @@ fn next_listed(cpu: &mut Cpu, after: u32) -> Option<Listed> {
         None if after == 0 => return Some(Listed::Builtin(&builtin::BUILTINS[0])),
         None => after,
     };
-    next_id(cpu, installed).map(Listed::Installed)
+    loop {
+        let d = next_id(cpu, installed)?;
+        if builtin::of_alias(&d.alias).is_none() {
+            return Some(Listed::Installed(d));
+        }
+        installed = d.handle;
+    }
+}
+
+/// The driver (HACMDRIVERID) that acmDriverEnum lists for the driver
+/// `handle`: the codec built in for an installed driver with its alias.
+fn listed_id(cpu: &mut Cpu, handle: u32) -> u32 {
+    match id(cpu, handle).and_then(|d| builtin::of_alias(&d.alias)) {
+        Some(b) => b.id,
+        None => handle,
+    }
 }
 
 /// Whether `handle` is a driver's (HACMDRIVERID) the running process
@@ -551,7 +571,8 @@ fn driver_message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// acmDriverID(object, out, flags): the driver an open driver or a
 /// stream is of, or a driver's own handle. A stream opened with no
 /// driver's handle is of the driver built in that converts it, or of the
-/// driver the ACM opened for it.
+/// driver the ACM opened for it, as acmDriverEnum lists it
+/// (`listed_id`).
 pub(super) fn driver_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[object, out, flags] = args else {
         unreachable!()
@@ -566,7 +587,7 @@ pub(super) fn driver_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .filter(|s| s.pid == pid)
         .cloned();
     let found = match of_stream {
-        Some(s) if *s.driver != 0 => driver(cpu, *s.driver).map(|d| d.id),
+        Some(s) if *s.driver != 0 => driver(cpu, *s.driver).map(|d| listed_id(cpu, d.id)),
         Some(s) => Some(s.builtin()).filter(|&b| b != 0),
         None => match driver(cpu, object) {
             Some(d) => Some(d.id),

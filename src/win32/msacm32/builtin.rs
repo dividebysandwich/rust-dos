@@ -11,7 +11,10 @@
 //! drivers it finds, then the codecs in the order setup writes them into
 //! SYSTEM.INI's `[drivers32]` (`imaadpcm` before `msadpcm`). The drivers
 //! a program installed come after them (`drivers`), but not one of the
-//! codecs' aliases: those are the ones here.
+//! codecs' aliases: the codec here is listed in its place. Such a DLL,
+//! Windows' own or Wine's, still converts what the codec here can't,
+//! such as encoding, when a function given no driver asks the installed
+//! drivers.
 
 use super::adpcm::{IMA_ADPCM, MS_ADPCM};
 use super::{MAX_SIZE_FORMAT, WAVE_FORMAT_PCM};
@@ -58,11 +61,12 @@ pub(super) struct Tag {
     pub name: &'static str,
 }
 
-/// The handles of the drivers built in. They are below those of the
-/// drivers a program installed (`drivers::FIRST_ID`).
-pub(super) const PCM_ID: u32 = 0x0ACF_FF00;
-pub(super) const IMA_ID: u32 = 0x0ACF_FF01;
-pub(super) const MS_ID: u32 = 0x0ACF_FF02;
+/// The handles of the drivers built in. They are below the first
+/// stream's (`FIRST_STREAM`), so no handle that MSACM32 hands out
+/// later, counting up from there, can be one of them.
+pub(super) const PCM_ID: u32 = 0x0ABF_FF00;
+pub(super) const IMA_ID: u32 = 0x0ABF_FF01;
+pub(super) const MS_ID: u32 = 0x0ABF_FF02;
 
 /// Microsoft's id (wMid) and the products' (wPid), from mmreg.h.
 const MM_MICROSOFT: u16 = 1;
@@ -162,12 +166,12 @@ pub(super) fn get(id: u32) -> Option<&'static Builtin> {
     BUILTINS.iter().find(|b| b.id == id)
 }
 
-/// Whether `alias`, a driver's in SYSTEM.INI or the registry, is one of
-/// the codecs built in.
-pub(super) fn is_alias(alias: &str) -> bool {
+/// The codec built in whose alias is `alias`, a driver's in SYSTEM.INI
+/// or the registry.
+pub(super) fn of_alias(alias: &str) -> Option<&'static Builtin> {
     BUILTINS
         .iter()
-        .any(|b| !b.alias.is_empty() && b.alias.eq_ignore_ascii_case(alias))
+        .find(|b| !b.alias.is_empty() && b.alias.eq_ignore_ascii_case(alias))
 }
 
 /// The codec that decodes `tag` to PCM; none for PCM, which every codec
@@ -226,9 +230,9 @@ mod tests {
         assert_eq!(decoder_of(MS_ADPCM).unwrap().id, MS_ID);
         assert_eq!(decoder_of(IMA_ADPCM).unwrap().id, IMA_ID);
         assert!(decoder_of(WAVE_FORMAT_PCM).is_none());
-        assert!(is_alias("MSACM.msadpcm"));
-        assert!(!is_alias("msacm.msgsm610"));
-        assert!(!is_alias(""));
+        assert_eq!(of_alias("MSACM.msadpcm").unwrap().id, MS_ID);
+        assert!(of_alias("msacm.msgsm610").is_none());
+        assert!(of_alias("").is_none());
         let d = get(MS_ID).unwrap().details_w();
         assert_eq!(&d[0x0C..0x10], &[1, 0, 33, 0]);
         assert_eq!(&d[0x18..0x20], &[1, 0, 0, 0, 2, 0, 0, 0]);
