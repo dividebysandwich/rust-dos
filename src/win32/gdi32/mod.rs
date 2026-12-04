@@ -923,13 +923,18 @@ fn get_object_as(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
             if let Some(dib) = &bitmap.dib
                 && (size as usize) >= 84
             {
-                // DIBSECTION: the BITMAP, the header, the masks, the
-                // section and its offset.
+                // DIBSECTION: the BITMAP, the header, the masks, then
+                // dshSection and dsOffset, which Windows 95 and 98 leave
+                // 0 even for a DIB section made in a file mapping
+                // (fixtures/probe-dibsection-handle). A program that
+                // closes dshSection after DeleteObject, as Magic: The
+                // Gathering does, would otherwise close a handle it had
+                // closed, which by then may be another of its own.
                 let mut header = dib.header.clone();
                 header.resize(40, 0);
                 b.extend(header);
                 b.extend(le(&dib.masks));
-                b.extend(le(&[dib.section, dib.offset]));
+                b.extend(le(&[0, 0]));
             }
             b
         }
