@@ -2810,3 +2810,79 @@ fn mciwnd_plays_an_avi_file_in_a_child_window() {
         assert_eq!(cpu.errorlevel, 0x7F, "{core:?}: {:?}", printed(&cpu));
     }
 }
+
+/// Magic: The Gathering's intro (MTGSHELL) plays a movie in its window
+/// and waits for it in a loop that asks mciSendStringA("status m mode")
+/// and compares the answer with "stopped", with no message pump. The
+/// mode stays "playing" until the multimedia thread finds the play's end
+/// at its time. One machine skips the passes and the other runs them all;
+/// they come out the same after every batch, and leave the loop with the
+/// same answer: "stopped" ('s', 73h). An open or a play that fails ends
+/// the program with 1 or 2.
+#[test]
+fn a_loop_that_polls_a_movies_mode_by_string_is_skipped_until_the_play_ends() {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
+    const ANSWER: u32 = 0x80;
+    const OPEN: u32 = 0xC0;
+    let mut data = vec![0u8; 0x100];
+    put(
+        &mut data,
+        0x00,
+        b"open C:\\M.AVI alias m style child parent %d\0",
+    );
+    put(&mut data, 0x40, b"play m\0");
+    put(&mut data, 0x60, b"status m mode\0");
+    put(&mut data, 0xA0, b"Static\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("WINMM.dll", &["mciSendStringA"]),
+        ("USER32.dll", &["CreateWindowExA", "wsprintfA"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        let answer = l.at(ANSWER) as i32;
+        let class = l.at(0xA0) as i32;
+        let window = [0, class, 0, WS_POPUP_VISIBLE, 0, 0, 64, 64, 0, 0, 0, 0];
+        call(a, l.import(2), &window)?;
+        // wsprintfA(OPEN, the command, the window), which is cdecl: the
+        // caller takes its arguments back.
+        a.push(eax)?;
+        call(a, l.import(3), &[l.at(OPEN) as i32, l.at(0x00) as i32])?;
+        a.add(esp, 12)?;
+        let mut failed = a.create_label();
+        a.mov(ebx, 1)?;
+        call(a, l.import(1), &[l.at(OPEN) as i32, 0, 0, 0])?;
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        a.mov(ebx, 2)?;
+        call(a, l.import(1), &[l.at(0x40) as i32, 0, 0, 0])?;
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        let mut top = a.create_label();
+        a.set_label(&mut top)?;
+        call(a, l.import(1), &[l.at(0x60) as i32, answer, 32, 0])?;
+        a.cmp(byte_ptr(l.at(ANSWER)), b'p' as i32)?;
+        a.je(top)?;
+        a.movzx(ebx, byte_ptr(l.at(ANSWER)))?;
+        a.set_label(&mut failed)?;
+        a.push(ebx)?;
+        a.call(l.import(0))
+    });
+    let files = [("T.EXE", exe), ("M.AVI", avi_clip())];
+    let start = |name: &str, core: CoreMode, skip: bool| {
+        machine(name, core, &files, |cpu| cpu.bus.observe.enabled = skip)
+    };
+    let mut plain = start("movie_mode_plain", CoreMode::Normal, false);
+    let mut skipping = start("movie_mode_skipping", CoreMode::Dynamic, true);
+    let run = crate::dyndiff::lockstep(&mut plain, &mut skipping, 3000, 100_000, |_, _| {});
+    if let Err(e) = run {
+        panic!("{e}\n  {:?}", skipping.bus.observe.stats);
+    }
+    let stats = skipping.bus.observe.stats;
+    println!("movie_mode: {stats:?}");
+    assert_eq!(
+        (plain.errorlevel, skipping.errorlevel),
+        (b's', b's'),
+        "the play ended"
+    );
+    assert!(stats.proofs >= 10 && stats.skipped > 200_000, "{stats:?}");
+}

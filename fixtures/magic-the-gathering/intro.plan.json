@@ -1,0 +1,87 @@
+{
+ "cycles": 150000,
+ "start_time": "1997-11-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "svga": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "answers": {
+    "/api/stats": [
+     "instructions",
+     "idle_skip.skipped",
+     "idle_skip.proofs"
+    ],
+    "/api/status": [
+     "video.width",
+     "video.height"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 40000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 378,
+     "y": 290
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "intro-045"
+  },
+  {
+   "ms": 55000,
+   "shot": "intro-055"
+  },
+  {
+   "ms": 65000,
+   "shot": "intro-065"
+  },
+  {
+   "ms": 75000,
+   "shot": "intro-075"
+  },
+  {
+   "ms": 85000,
+   "shot": "intro-085"
+  },
+  {
+   "ms": 95000,
+   "shot": "intro-095"
+  },
+  {
+   "ms": 105000,
+   "shot": "intro-105"
+  },
+  {
+   "ms": 115000,
+   "shot": "intro-115"
+  },
+  {
+   "ms": 125000,
+   "shot": "intro-125"
+  }
+ ]
+}

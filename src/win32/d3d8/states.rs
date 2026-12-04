@@ -250,13 +250,20 @@ pub fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
             };
             let v: [u32; 4] = v.try_into().unwrap_or([0; 4]);
             if let Some(d) = get(cpu, id) {
-                let list = if c.kind == VCONST {
-                    &mut d.constants
-                } else {
-                    &mut d.ps_constants
-                };
-                if let Some(r) = list.get_mut(c.a as usize) {
-                    *r = v;
+                let r = c.a as usize;
+                if c.kind == VCONST {
+                    // A state of an older build kept fewer than the
+                    // device takes.
+                    let most = super::device::vs_constants(d);
+                    let list = d.constants.make_mut();
+                    if r < most && r >= list.len() {
+                        list.resize(most, [0; 4]);
+                    }
+                    if let Some(x) = list.get_mut(r) {
+                        *x = v;
+                    }
+                } else if let Some(x) = d.ps_constants.get_mut(r) {
+                    *x = v;
                 }
             }
         }
@@ -533,7 +540,7 @@ pub fn defaults(cpu: &mut Cpu, id: u32) {
     d.streams = vec![(0, 0); STREAMS];
     d.vertex_shader = 0;
     d.pixel_shader = 0;
-    d.constants = vec![[0; 4]; VS_CONSTANTS];
+    d.constants = super::device::Constants::new(super::device::vs_constants(d));
     d.ps_constants = vec![[0; 4]; PS_CONSTANTS];
     d.worlds.clear();
     d.recording = None;
@@ -1111,12 +1118,16 @@ fn constants(cpu: &mut Cpu, args: &[u32], pixel: bool, write: bool) -> Option<u3
     };
     let (id, d) = hr!(this_device(cpu, this));
     // The registers the call takes, and those the device keeps: those
-    // past the kept ones are taken and read as 0.
+    // past the kept ones (in a state of an older build) are taken and
+    // read as 0.
     let (most, kept) = if pixel {
         (PS_CONSTANTS, d.ps_constants.len())
     } else {
         (super::device::vs_constants(&d), d.constants.len())
     };
+    // The copy goes before the constants change, which would otherwise
+    // copy the ones it shares (`Constants`).
+    let d = (!write).then_some(d);
     if first as u64 + count as u64 > most as u64 {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -1128,11 +1139,9 @@ fn constants(cpu: &mut Cpu, args: &[u32], pixel: bool, write: bool) -> Option<u3
     }
     for r in 0..count {
         let reg = first + r;
-        if reg as usize >= kept {
-            if !write {
-                for k in 0..4 {
-                    cpu.bus.guest_write_32(at + 16 * r + 4 * k, 0);
-                }
+        if reg as usize >= kept && !write {
+            for k in 0..4 {
+                cpu.bus.guest_write_32(at + 16 * r + 4 * k, 0);
             }
         } else if write {
             let v: Vec<u32> = (0..4)
@@ -1140,8 +1149,12 @@ fn constants(cpu: &mut Cpu, args: &[u32], pixel: bool, write: bool) -> Option<u3
                 .collect();
             let kind = if pixel { PCONST } else { VCONST };
             set(cpu, id, change(kind, reg, 0, v));
-        } else {
-            let list = if pixel { &d.ps_constants } else { &d.constants };
+        } else if let Some(d) = &d {
+            let list = if pixel {
+                &d.ps_constants[..]
+            } else {
+                &d.constants[..]
+            };
             let v = list[reg as usize];
             for (k, w) in v.iter().enumerate() {
                 cpu.bus.guest_write_32(at + 16 * r + 4 * k as u32, *w);
@@ -1376,7 +1389,10 @@ pub fn capture_new_block(cpu: &mut Cpu, id: u32, kind: u32) -> Result<u32, u32> 
             list.push(change(LIGHT_ENABLE, l.index, 0, Vec::new()));
         }
         list.push(change(VSHADER, 0, 0, Vec::new()));
-        for r in 0..VS_CONSTANTS as u32 {
+        // Every constant the device takes: software vertex processing's
+        // 8192 on a Direct3D 9 device that has them.
+        let constants = get(cpu, id).map_or(VS_CONSTANTS, |d| super::device::vs_constants(d));
+        for r in 0..constants as u32 {
             list.push(change(VCONST, r, 0, Vec::new()));
         }
     }

@@ -1122,6 +1122,9 @@ impl Bus {
         // The system's time starts from the machine's clock again, which
         // isn't in the state (`kernel32::time::now`).
         self.win32.system_clock = None;
+        // Direct3D's vertex shader programs, which the state doesn't
+        // keep, made again from their functions.
+        self.win32.after_load();
         // The file mappings are swept after the next call, as the state
         // doesn't say whether something let one go since the last sweep.
         self.win32.mappings_due = true;

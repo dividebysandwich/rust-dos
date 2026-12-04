@@ -2,8 +2,9 @@
 //! benchmarks time: one slice of the guest loop on each engine, XMS and EMS
 //! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
 //! rendered in three VGA modes, a VESA page flip rendered, the Voodoo 3's
-//! desktop drawn, and triangles drawn through the built-in Glide on a
-//! Voodoo3.
+//! desktop drawn, triangles drawn through the built-in Glide on a
+//! Voodoo3, and a skinned mesh run through a vertex shader on the
+//! processor.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -17,7 +18,7 @@ mod common;
 
 #[cfg(target_os = "linux")]
 mod counted {
-    use crate::common::{awe32, banshee, glide, guest, memory as mem, vga};
+    use crate::common::{awe32, banshee, glide, guest, memory as mem, vga, vshader};
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
     use rust_dos::cpu::{CoreMode, Cpu};
@@ -146,13 +147,30 @@ mod counted {
     }
 
     library_benchmark_group!(name = voodoo; benchmarks = glide_triangles);
+
+    // A draw's 1024 vertices of a skinned mesh through a vertex shader
+    // on the processor, as software vertex processing runs it: four of
+    // 28 bones blended, the position transformed, one light. The vs_1_1
+    // form writes the bones out; the vs_2_0 one loops over them with
+    // `rep`, as D3DX compiles The Sims 2's skinning shaders.
+    #[library_benchmark]
+    #[bench::vs_1_1(vshader::ready(&vshader::skinning_vs11()))]
+    #[bench::vs_2_0(vshader::ready(&vshader::skinning_vs20()))]
+    fn vertex_shader(
+        b: (rust_dos::win32::VertexShaderBench, Vec<[u32; 4]>),
+    ) -> (rust_dos::win32::VertexShaderBench, Vec<[u32; 4]>) {
+        black_box(vshader::draw(&b));
+        b
+    }
+
+    library_benchmark_group!(name = direct3d; benchmarks = vertex_shader);
 }
 
 #[cfg(target_os = "linux")]
-use counted::{audio, cpu, memory, video, voodoo};
+use counted::{audio, cpu, direct3d, memory, video, voodoo};
 
 #[cfg(target_os = "linux")]
-gungraun::main!(library_benchmark_groups = cpu, memory, audio, video, voodoo);
+gungraun::main!(library_benchmark_groups = cpu, memory, audio, video, voodoo, direct3d);
 
 #[cfg(not(target_os = "linux"))]
 fn main() {
