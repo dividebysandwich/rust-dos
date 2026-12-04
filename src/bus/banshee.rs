@@ -6,7 +6,6 @@
 use super::Bus;
 use crate::voodoo::banshee::{self, Banshee};
 
-
 impl Bus {
     pub(crate) fn banshee(&self) -> Option<&Banshee> {
         self.voodoo.as_ref()?.banshee()
