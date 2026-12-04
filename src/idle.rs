@@ -367,6 +367,10 @@ pub struct Observe {
     /// state before the first of them, which every visit of the head has
     /// to find again.
     objects: Vec<(u32, Option<crate::win32::object::Kind>)>,
+    /// The periods of the multimedia timers before the first of the
+    /// proof's services changed them (`changes_periods`), which every
+    /// visit of the head has to find again.
+    periods: Option<Vec<u32>>,
     phase: Phase,
     /// The millisecond the first read of the built-in Windows's clock since
     /// the base found (`clock_read`), up to which its passes read the same.
@@ -517,6 +521,7 @@ impl Default for Observe {
             failed: Cell::new(None),
             chunks: Vec::new(),
             objects: Vec::new(),
+            periods: None,
             phase: Phase::Off,
             clock_read: None,
             polls_at: [Poll::default(); POLL_HEADS],
@@ -848,6 +853,7 @@ impl Observe {
         self.failed.set(None);
         self.chunks.clear();
         self.objects.clear();
+        self.periods = None;
         self.phase = Phase::Off;
         self.forget_ports();
         self.tainted = false;
@@ -1382,6 +1388,34 @@ fn objects_as_before(cpu: &Cpu) -> bool {
         .all(|(id, kind)| objects.get(*id).map(|o| &o.kind) == kind.as_ref())
 }
 
+/// The built-in Windows' service running is about to change the periods
+/// of the multimedia timers (timeBeginPeriod and timeEndPeriod). The
+/// periods before the first such change in the proof are kept, and every
+/// later visit of the head has to find them so (`periods_as_before`): the
+/// service may then say it changed nothing but RAM and registers
+/// (`pure_call`), since each pass leaves them as it found them, as Wages
+/// of War's wait while a movie plays does with the period it begins and
+/// ends in every pass (#2615). Nothing else reads them: they change no
+/// timer's times, and only timeEndPeriod looks at them, in the thread
+/// that runs the proof.
+pub fn changes_periods(cpu: &mut Cpu) {
+    if !cpu.bus.observe.on || cpu.bus.observe.periods.is_some() {
+        return;
+    }
+    let periods = crate::win32::winmm::timer::periods(cpu).to_vec();
+    cpu.bus.observe.periods = Some(periods);
+}
+
+/// The periods of the multimedia timers are as they were before the
+/// proof's services first changed them (`changes_periods`).
+fn periods_as_before(cpu: &Cpu) -> bool {
+    cpu.bus
+        .observe
+        .periods
+        .as_ref()
+        .is_none_or(|p| p.as_slice() == crate::win32::winmm::timer::periods(cpu))
+}
+
 /// The service `pure_call` follows started the running thread's turn
 /// over, now.
 pub fn turn_started(cpu: &mut Cpu) {
@@ -1738,6 +1772,9 @@ fn visit(cpu: &mut Cpu, now: u64) {
     if !objects_as_before(cpu) {
         return cpu.bus.observe.fail("object");
     }
+    if !periods_as_before(cpu) {
+        return cpu.bus.observe.fail("periods");
+    }
     let mut key = cpu.idle_key();
     if cpu.bus.observe.tainted {
         key.regs.gpr[0] &= !0xFF;
@@ -1776,6 +1813,7 @@ fn visit(cpu: &mut Cpu, now: u64) {
             o.failed.set(None);
             o.chunks.clear();
             o.objects.clear();
+            o.periods = None;
             o.forget_ports();
             let until = now + PROOF_LIMIT;
             let Some(shape) = o.shapes.iter().find(|s| s.head == head) else {

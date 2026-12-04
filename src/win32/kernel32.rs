@@ -1278,6 +1278,14 @@ pub fn resource_data(
     module::resource_data(cpu, module, kind, name)
 }
 
+/// The memory a lookup of a resource in `module` (0: the program)
+/// reads, for an idle proof (`idle::reads_also`): the image's headers and
+/// its resource section. None for a module the process hasn't loaded or
+/// one with no resources.
+pub fn resource_reads(cpu: &mut Cpu, module: u32) -> Option<[(u32, u32); 2]> {
+    module::resource_reads(cpu, module)
+}
+
 /// The data of the resource `name` of the named type `kind` ("WAVE"), as
 /// `resource_data` gives it.
 pub fn named_resource_data(

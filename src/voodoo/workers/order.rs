@@ -304,7 +304,7 @@ impl Record {
         let fb = match job {
             Job::Triangle { st, .. } | Job::Fastfill { st, .. } => &st.fb,
             Job::Pixels { fb, .. } | Job::Rows { fb, .. } => fb,
-            Job::Bytes { .. } | Job::Meet | Job::Whole(_) => {
+            Job::Bytes { .. } | Job::Copy { .. } | Job::Meet | Job::Whole(_) => {
                 self.clear();
                 return Turn::Alone;
             }

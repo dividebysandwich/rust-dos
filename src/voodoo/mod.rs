@@ -769,6 +769,11 @@ pub struct Voodoo {
     prune: bool,
     counters_read: Cell<bool>,
     catch_ups: Cell<u64>,
+    /// How many reads of a Banshee's memory (`banshee_memory_read`) found
+    /// jobs queued and waited for the workers to draw them, and how many
+    /// moves within it were made (`banshee_memory_copy`).
+    read_waits: Cell<u64>,
+    card_copies: Cell<u64>,
     /// Writes that came from the bus one at a time (`Bus::voodoo_write`),
     /// and runs of writes that came together (calls of `write_run`, more
     /// than one for a triangle that writes with effects split) with the
@@ -906,6 +911,8 @@ impl Voodoo {
             prune: std::env::var("RUST_DOS_VOODOO_PRUNE").map_or(true, |v| v != "0"),
             counters_read: Cell::new(false),
             catch_ups: Cell::new(0),
+            read_waits: Cell::new(0),
+            card_copies: Cell::new(0),
             bus_writes: 0,
             runs: 0,
             run_writes: 0,
@@ -2758,6 +2765,8 @@ impl Voodoo {
         v["held_copies"] = self.held_copies.into();
         v["held_keeps"] = self.held_keeps.into();
         v["held_conversions"] = self.held_conversions.get().into();
+        v["read_waits"] = self.read_waits.get().into();
+        v["card_copies"] = self.card_copies.get().into();
         v["bus_writes"] = self.bus_writes.into();
         v["write_runs"] = self.runs.into();
         v["run_writes"] = self.run_writes.into();
