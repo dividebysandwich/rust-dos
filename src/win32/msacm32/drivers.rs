@@ -19,7 +19,13 @@
 //! keeps what each driver offers in the registry (its format tags and
 //! what it supports) to pass over drivers that can't help; here a
 //! driver that can't refuses, which comes to the same answer.
+//!
+//! The drivers built in (`builtin`) come first in the list, as Windows
+//! 98 SE lists them, and answer here without a DLL: a function given one
+//! of their handles answers for that driver itself. An installed driver
+//! with the alias of a codec built in isn't listed, as the codec is.
 
+use super::builtin::{self, Builtin, DETAILS_HEAD, DETAILS_STRINGS, DETAILS_W_SIZE};
 use super::{
     ACMERR_NOTPOSSIBLE, ACMERR_UNPREPARED, HEADER_DESTINATION, HEADER_DESTINATION_LENGTH,
     HEADER_DESTINATION_USED, HEADER_SOURCE, HEADER_SOURCE_LENGTH, HEADER_SOURCE_USED,
@@ -98,14 +104,10 @@ const FCCTYPE_AUDIOCODEC: u32 = u32::from_le_bytes(*b"audc");
 /// acmDriverEnum's flags, the top four bits.
 const DRIVER_ENUM_FLAGS: u32 = 0xF000_0000;
 
-/// ACMDRIVERDETAILS: its size in Unicode, which drivers fill, and in
-/// ANSI; its fields before the strings, which both share; where
-/// fdwSupport is; and the lengths of its strings, in characters.
-const DETAILS_W_SIZE: u32 = 1800;
+/// ACMDRIVERDETAILS: its size in ANSI (in Unicode, which drivers fill,
+/// `DETAILS_W_SIZE`), and where fdwSupport is.
 const DETAILS_A_SIZE: u32 = 920;
-const DETAILS_HEAD: usize = 40;
 const DETAILS_SUPPORT: u32 = 0x18;
-const DETAILS_STRINGS: [usize; 5] = [32, 128, 80, 128, 512];
 
 /// ACMDRVSTREAMINSTANCE and its fields: what MSACM32 keeps of a stream
 /// for its driver, in the system's heap, with the stream's formats and
@@ -170,6 +172,8 @@ const OP_STREAM_OPEN: u32 = 6;
 const OP_STREAM_CLOSE: u32 = 7;
 const OP_STREAM: u32 = 8;
 pub(super) const OP_FORMAT_ENUM: u32 = 9;
+pub(super) const OP_FORMAT_TAG_ENUM: u32 = 10;
+const OP_METRICS: u32 = 11;
 
 /// The process's drivers, found the first time it asks: those of
 /// SYSTEM.INI's `[drivers32]`, then those of the registry that SYSTEM.INI
@@ -205,7 +209,7 @@ fn register(cpu: &mut Cpu) {
         // What follows the file's name is the driver's, not the DLL's.
         let file = file.split(' ').next().unwrap_or_default().to_string();
         let known = ids.iter().any(|d| d.alias.eq_ignore_ascii_case(&alias));
-        if !acm || file.is_empty() || known {
+        if !acm || file.is_empty() || known || builtin::is_alias(&alias) {
             continue;
         }
         cpu.bus
@@ -256,8 +260,8 @@ fn id(cpu: &mut Cpu, handle: u32) -> Option<DriverId> {
         .cloned()
 }
 
-/// The running process's driver after `after` in their order, the
-/// first for 0.
+/// The running process's installed driver after `after` in their
+/// order, the first for 0.
 fn next_id(cpu: &mut Cpu, after: u32) -> Option<DriverId> {
     register(cpu);
     let pid = current_pid(cpu);
@@ -266,6 +270,50 @@ fn next_id(cpu: &mut Cpu, after: u32) -> Option<DriverId> {
         .iter()
         .find(|d| d.pid == pid && d.handle > after)
         .cloned()
+}
+
+/// A driver as acmDriverEnum lists it.
+enum Listed {
+    Builtin(&'static Builtin),
+    Installed(DriverId),
+}
+
+/// The driver after `after` in the list, the first for 0: the drivers
+/// built in, then those the running process installed.
+fn next_listed(cpu: &mut Cpu, after: u32) -> Option<Listed> {
+    let installed = match builtin::BUILTINS.iter().position(|b| b.id == after) {
+        Some(i) if i + 1 < builtin::BUILTINS.len() => {
+            return Some(Listed::Builtin(&builtin::BUILTINS[i + 1]));
+        }
+        Some(_) => 0,
+        None if after == 0 => return Some(Listed::Builtin(&builtin::BUILTINS[0])),
+        None => after,
+    };
+    next_id(cpu, installed).map(Listed::Installed)
+}
+
+/// Whether `handle` is a driver's (HACMDRIVERID) the running process
+/// has: one built in or one it installed.
+fn is_id(cpu: &mut Cpu, handle: u32) -> bool {
+    builtin::get(handle).is_some() || id(cpu, handle).is_some()
+}
+
+/// Whether `handle` is any of the ACM's objects the running process
+/// has: a driver, an open driver or a stream.
+pub(super) fn is_object(cpu: &mut Cpu, handle: u32) -> bool {
+    let pid = current_pid(cpu);
+    is_id(cpu, handle)
+        || driver(cpu, handle).is_some()
+        || state(cpu)
+            .streams
+            .get(&handle)
+            .is_some_and(|s| s.pid == pid)
+}
+
+/// The driver built in that `handle` is, as a driver (HACMDRIVERID) or
+/// opened (HACMDRIVER).
+pub(super) fn builtin_of(cpu: &mut Cpu, handle: u32) -> Option<&'static Builtin> {
+    builtin::get(handle).or_else(|| driver(cpu, handle).and_then(|d| builtin::get(d.id)))
 }
 
 /// The running process's open driver `handle` (a HACMDRIVER).
@@ -368,7 +416,8 @@ fn close(cpu: &mut Cpu, hdrvr: u32, step: u16) -> Next {
 }
 
 /// The steps of MSACM32's functions that reach a driver, and of
-/// acmFormatEnum, which calls the program back (`formats`).
+/// acmFormatEnum and acmFormatTagEnum, which call the program back
+/// (`formats`).
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.var(V_OP) {
         OP_DRIVER_OPEN => driver_open_step(cpu, t, value),
@@ -381,12 +430,15 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         OP_STREAM_CLOSE => stream_close_step(cpu, t, value),
         OP_STREAM => stream_step(cpu, t, value),
         OP_FORMAT_ENUM => super::formats::enum_step(cpu, t, value),
+        OP_FORMAT_TAG_ENUM => super::formats::tag_enum_step(cpu, t, value),
+        OP_METRICS => metrics_step(cpu, t, value),
         _ => Next::Done(MMSYSERR_INVALHANDLE),
     }
 }
 
 /// acmDriverOpen(out, driver, flags): the driver `driver` opened, its
-/// handle at `out`.
+/// handle at `out`. One built in opens without a DLL, so its HACMDRIVER
+/// has no WinMM handle.
 pub(super) fn driver_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[out, handle, flags] = args else {
         unreachable!()
@@ -396,6 +448,11 @@ pub(super) fn driver_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if flags != 0 {
         return Some(MMSYSERR_INVALFLAG);
+    }
+    if builtin::get(handle).is_some() {
+        let opened = add_driver(cpu, handle, 0);
+        cpu.bus.guest_write_32(out, opened);
+        return Some(MMSYSERR_NOERROR);
     }
     if id(cpu, handle).is_none() {
         return Some(MMSYSERR_INVALHANDLE);
@@ -435,6 +492,9 @@ pub(super) fn driver_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(super::ACMERR_BUSY);
     }
     remove_driver(cpu, handle);
+    if builtin::get(d.id).is_some() {
+        return Some(MMSYSERR_NOERROR);
+    }
     let vars = vec![OP_DRIVER_CLOSE, d.id, d.hdrvr];
     task::start(cpu, task::MSACM32, vars, 0)
 }
@@ -466,6 +526,14 @@ pub(super) fn driver_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(d) = driver(cpu, handle) else {
         return Some(MMSYSERR_INVALHANDLE);
     };
+    if builtin::get(d.id).is_some() {
+        // Those built in have no dialog to configure them or to tell of
+        // them, and no messages of their own.
+        return Some(match message {
+            DRV_QUERYCONFIGURE => 0,
+            _ => MMSYSERR_NOTSUPPORTED,
+        });
+    }
     let vars = vec![OP_DRIVER_MESSAGE, d.id, d.hdrvr, 0, message, p1, p2];
     task::start(cpu, task::MSACM32, vars, 0)
 }
@@ -481,7 +549,9 @@ fn driver_message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 }
 
 /// acmDriverID(object, out, flags): the driver an open driver or a
-/// stream of a driver is of, or a driver's own handle.
+/// stream is of, or a driver's own handle. A stream opened with no
+/// driver's handle is of the driver built in that converts it, or of the
+/// driver the ACM opened for it.
 pub(super) fn driver_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[object, out, flags] = args else {
         unreachable!()
@@ -489,16 +559,18 @@ pub(super) fn driver_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if flags != 0 {
         return Some(MMSYSERR_INVALFLAG);
     }
+    let pid = current_pid(cpu);
     let of_stream = state(cpu)
         .streams
         .get(&object)
-        .map(|s| *s.driver)
-        .filter(|&d| d != 0);
+        .filter(|s| s.pid == pid)
+        .cloned();
     let found = match of_stream {
-        Some(d) => driver(cpu, d).map(|d| d.id),
+        Some(s) if *s.driver != 0 => driver(cpu, *s.driver).map(|d| d.id),
+        Some(s) => Some(s.builtin()).filter(|&b| b != 0),
         None => match driver(cpu, object) {
             Some(d) => Some(d.id),
-            None => id(cpu, object).map(|d| d.handle),
+            None => is_id(cpu, object).then_some(object),
         },
     };
     let Some(found) = found else {
@@ -512,7 +584,8 @@ pub(super) fn driver_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// acmDriverDetailsA and W(driver, details, flags): what the driver
-/// says of itself, as much as the program's structure holds.
+/// says of itself, as much as the program's structure holds. A driver
+/// built in says it without being opened.
 pub(super) fn driver_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let &[handle, details, flags] = args else {
         unreachable!()
@@ -520,7 +593,7 @@ pub(super) fn driver_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<
     if flags != 0 {
         return Some(MMSYSERR_INVALFLAG);
     }
-    if id(cpu, handle).is_none() {
+    if !is_id(cpu, handle) {
         return Some(MMSYSERR_INVALHANDLE);
     }
     if !allows(cpu, details, 4, true) {
@@ -529,6 +602,10 @@ pub(super) fn driver_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<
     let size = cpu.bus.guest_read_32(details);
     if size < 4 || !allows(cpu, details, size, true) {
         return Some(MMSYSERR_INVALPARAM);
+    }
+    if let Some(b) = builtin::get(handle) {
+        put_details(cpu, b.details_w(), details, wide);
+        return Some(MMSYSERR_NOERROR);
     }
     let vars = vec![OP_DRIVER_DETAILS, handle, 0, 0, details, wide as u32];
     task::start(cpu, task::MSACM32, vars, SCRATCH_OPEN)
@@ -565,11 +642,17 @@ fn details_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 }
 
 /// Copy the ACMDRIVERDETAILSW at `from` to the program's structure at
-/// `to`, in ANSI unless `wide`: as much of it as the program's cbStruct
-/// says, which then says how much that was.
+/// `to` (`put_details`).
 fn copy_details(cpu: &mut Cpu, from: u32, to: u32, wide: bool) {
     let mut w = vec![0; DETAILS_W_SIZE as usize];
     cpu.bus.guest_read_bytes(from, &mut w);
+    put_details(cpu, w, to, wide);
+}
+
+/// Write the ACMDRIVERDETAILSW `w` to the program's structure at `to`,
+/// in ANSI unless `wide`: as much of it as the program's cbStruct says,
+/// which then says how much that was.
+fn put_details(cpu: &mut Cpu, w: Vec<u8>, to: u32, wide: bool) {
     let bytes = if wide {
         w
     } else {
@@ -601,7 +684,8 @@ fn copy_details(cpu: &mut Cpu, from: u32, to: u32, wide: bool) {
 }
 
 /// acmDriverEnum(callback, instance, flags): the callback gets each
-/// driver that opens, with what it supports, until it returns FALSE.
+/// driver listed, with what it supports, until it returns FALSE: those
+/// built in, then each installed one that opens and says what it is.
 pub(super) fn driver_enum(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[callback, instance, flags] = args else {
         unreachable!()
@@ -612,14 +696,20 @@ pub(super) fn driver_enum(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if flags & !DRIVER_ENUM_FLAGS != 0 {
         return Some(MMSYSERR_INVALFLAG);
     }
-    if !any(cpu) {
-        return Some(MMSYSERR_NOERROR);
-    }
     let vars = vec![OP_DRIVER_ENUM, 0, 0, 0, callback, instance];
     task::start(cpu, task::MSACM32, vars, SCRATCH_OPEN)
 }
 
-fn enum_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+/// What a task that goes over the drivers does with each (`walk_step`):
+/// its fdwSupport, None once there are no more. V_ID is its handle.
+type Visit = fn(&mut Cpu, &mut Task, Option<u32>) -> Next;
+
+/// The steps that go over the drivers in the order acmDriverEnum lists
+/// them, from the one after V_ID: one built in is visited at once, an
+/// installed one opened and asked for its details, which say what it
+/// supports, and closed again. One that doesn't open or say what it is
+/// is passed over.
+fn walk_step(cpu: &mut Cpu, t: &mut Task, value: u32, visit: Visit) -> Next {
     let s = t.scratch;
     match t.step {
         1 if value != 0 => {
@@ -635,16 +725,107 @@ fn enum_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         3 if t.var(V_RESULT) == MMSYSERR_NOERROR => {
             let support = cpu.bus.guest_read_32(s + S_DETAILS + DETAILS_SUPPORT);
-            let args = [t.var(V_ID), t.var(V_B), support];
-            Next::call(t.var(V_A), &args, 4)
+            visit(cpu, t, Some(support))
         }
-        4 if value == 0 => Next::Done(MMSYSERR_NOERROR),
-        // The first driver, or the next: one that doesn't open or say
-        // what it is isn't listed.
-        _ => match next_id(cpu, t.var(V_ID)) {
-            Some(d) => open(cpu, t, &d, 1),
-            None => Next::Done(MMSYSERR_NOERROR),
-        },
+        _ => walk_next(cpu, t, visit),
+    }
+}
+
+/// Go on to the driver after V_ID (`walk_step`).
+fn walk_next(cpu: &mut Cpu, t: &mut Task, visit: Visit) -> Next {
+    match next_listed(cpu, t.var(V_ID)) {
+        Some(Listed::Builtin(b)) => {
+            t.set(V_ID, b.id);
+            visit(cpu, t, Some(b.support))
+        }
+        Some(Listed::Installed(d)) => open(cpu, t, &d, 1),
+        None => visit(cpu, t, None),
+    }
+}
+
+/// The step after the callback of acmDriverEnum.
+const ENUM_CALLED: u16 = 4;
+
+fn enum_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    match t.step {
+        ENUM_CALLED if value == 0 => Next::Done(MMSYSERR_NOERROR),
+        ENUM_CALLED => walk_next(cpu, t, enum_visit),
+        _ => walk_step(cpu, t, value, enum_visit),
+    }
+}
+
+fn enum_visit(_: &mut Cpu, t: &mut Task, support: Option<u32>) -> Next {
+    match support {
+        Some(support) => {
+            let args = [t.var(V_ID), t.var(V_B), support];
+            Next::call(t.var(V_A), &args, ENUM_CALLED)
+        }
+        None => Next::Done(MMSYSERR_NOERROR),
+    }
+}
+
+/// The task's variables for acmMetrics, after the function's own: where
+/// the value goes, what a driver counted supports (`mask`), the driver
+/// asked about (0 to count them all), whether its support is asked or
+/// its priority, and the count so far.
+const V_OUT: usize = V_A;
+const V_MASK: usize = V_B;
+const V_TARGET: usize = V_C;
+const V_SUPPORT: usize = V_D;
+const V_COUNT: usize = V_D + 1;
+
+/// acmMetrics's counts of drivers, the output checked: of the drivers
+/// acmDriverEnum lists, those that support any of `mask`, or all for 0.
+pub(super) fn count(cpu: &mut Cpu, mask: u32, out: u32) -> Option<u32> {
+    let vars = vec![OP_METRICS, 0, 0, 0, out, mask, 0, 0, 0];
+    task::start(cpu, task::MSACM32, vars, SCRATCH_OPEN)
+}
+
+/// acmMetrics's ACM_METRIC_DRIVER_SUPPORT (`support`) or
+/// ACM_METRIC_DRIVER_PRIORITY of the driver `handle` (a HACMDRIVERID),
+/// the output checked and zeroed: what it supports, or its place in the
+/// list from 1. Another handle is MMSYSERR_INVALHANDLE.
+pub(super) fn rank(cpu: &mut Cpu, handle: u32, support: bool, out: u32) -> Option<u32> {
+    if !is_id(cpu, handle) {
+        return Some(MMSYSERR_INVALHANDLE);
+    }
+    let vars = vec![OP_METRICS, 0, 0, 0, out, 0, handle, support as u32, 0];
+    task::start(cpu, task::MSACM32, vars, SCRATCH_OPEN)
+}
+
+fn metrics_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    walk_step(cpu, t, value, metrics_visit)
+}
+
+fn metrics_visit(cpu: &mut Cpu, t: &mut Task, support: Option<u32>) -> Next {
+    let target = t.var(V_TARGET);
+    let (mask, count) = (t.var(V_MASK), t.var(V_COUNT));
+    match support {
+        Some(support) if target != 0 => {
+            t.set(V_COUNT, count + 1);
+            if t.var(V_ID) != target {
+                return walk_next(cpu, t, metrics_visit);
+            }
+            let value = if t.var(V_SUPPORT) != 0 {
+                support
+            } else {
+                count + 1
+            };
+            cpu.bus.guest_write_32(t.var(V_OUT), value);
+            Next::Done(MMSYSERR_NOERROR)
+        }
+        Some(support) => {
+            if mask == 0 || support & mask != 0 {
+                t.set(V_COUNT, count + 1);
+            }
+            walk_next(cpu, t, metrics_visit)
+        }
+        // The driver asked about didn't open.
+        None if target != 0 => Next::Done(MMSYSERR_INVALHANDLE),
+        None => {
+            cpu.bus.guest_write_32(t.var(V_OUT), count);
+            Next::Done(MMSYSERR_NOERROR)
+        }
     }
 }
 

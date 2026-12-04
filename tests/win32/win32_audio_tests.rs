@@ -1230,7 +1230,8 @@ const DRV_END: u32 = DRV_DETAILS + 920;
 /// music through msaud32.acm: acmFormatSuggest with no driver finds the
 /// PCM the driver suggests, acmStreamOpen with no driver opens a stream
 /// of the driver, which sizes and converts the sound. acmDriverEnum then
-/// lists the driver as a codec, and acmDriverDetailsA gives its name.
+/// lists the driver as a codec after the three drivers built in, and
+/// acmDriverDetailsA gives its name.
 /// The driver is in SYSTEM.INI's [drivers32], or with `registry` under
 /// the registry's MediaResources\ACM key.
 fn acm_driver(core: CoreMode, registry: bool) {
@@ -1344,9 +1345,9 @@ fn acm_driver(core: CoreMode, registry: bool) {
         a.push(eax)?;
         a.call(l.import(acm(7)))?;
         check(a, fail, 8)?;
-        // One driver, a codec (ACMDRIVERDETAILS_SUPPORTF_CODEC).
+        // Four drivers, the last a codec (ACMDRIVERDETAILS_SUPPORTF_CODEC).
         a.mov(ebx, 50)?;
-        a.cmp(dword_ptr(l.at(DRV_COUNT)), 1)?;
+        a.cmp(dword_ptr(l.at(DRV_COUNT)), 4)?;
         a.jne(fail)?;
         a.mov(ebx, 51)?;
         a.cmp(dword_ptr(l.at(DRV_SUPPORT)), 1)?;
