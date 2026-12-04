@@ -3036,6 +3036,56 @@ pub(crate) mod tests {
     /// level where it shows none of the buffers, which reach it only
     /// through the card's memory at the card's resolution (Giants'
     /// beach, read back into memory and copied to its desktop).
+    /// `read_buffer` gives back the 5-6-5 values and the depth that a
+    /// resync put in the buffers, at the card's size, scaled and
+    /// multisampled, read whole and in bands of two heights, so the
+    /// scratch framebuffers are made, grown and reused.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn read_buffer_gives_back_the_buffers() {
+        use super::*;
+        use crate::voodoo::mirror::Layout;
+        let t = test_context("Read buffer");
+        let gl = t.gl;
+        let (w, h) = (16u32, 12u32);
+        let colour: Vec<u16> = (0..w * h).map(|i| (i * 40503) as u16).collect();
+        let depth: Vec<u16> = (0..w * h).map(|i| (i * 977 + 3) as u16).collect();
+        for (scale, samples) in [(1, 1), (2, 1), (2, 4)] {
+            let mut renderer = VoodooGl::new(&gl, Glsl::Gl150, scale, samples, 1).unwrap();
+            renderer.run(
+                &gl,
+                Recording {
+                    commands: vec![Command::Resync(Box::new(Snapshot {
+                        layout: Layout {
+                            width: w,
+                            height: h,
+                            color: vec![0],
+                            aux: Some(0x10_0000),
+                        },
+                        color: vec![colour.clone()],
+                        aux: Some(depth.clone()),
+                    }))],
+                    front: Some(0),
+                    output: true,
+                    width: w,
+                    height: h,
+                    clut: [0; 33],
+                    scanout: None,
+                },
+            );
+            let case = format!("scale {scale}, {samples} samples");
+            for (top, bottom) in [(0, h), (2, 5), (5, 12), (0, h)] {
+                let rows = (top * w) as usize..(bottom * w) as usize;
+                let mut out = vec![0u16; rows.len()];
+                assert!(renderer.read_buffer(&gl, Some(0), (top, bottom), &mut out), "{case}");
+                assert_eq!(out, colour[rows.clone()], "colour, {case}, rows {top}..{bottom}");
+                assert!(renderer.read_buffer(&gl, None, (top, bottom), &mut out), "{case}");
+                assert_eq!(out, depth[rows], "depth, {case}, rows {top}..{bottom}");
+            }
+            renderer.destroy(&gl);
+        }
+    }
+
     #[test]
     #[ignore = "requires a desktop OpenGL context"]
     fn texels_are_the_cards_levels_where_no_buffer_is_shown() {
