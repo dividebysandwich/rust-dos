@@ -5227,16 +5227,20 @@ file fails its check. A game profile's
 [`[install]`](#unpacking-the-installer) section unpacks the same
 archives from the game's drives.
 
-The host command also accepts a GOG Inno Setup 5.6.0 to 5.6.2 Unicode
-setup executable. It reads the installer without running it, reconstructs
-direct files and GOG Galaxy multipart files, and checks the format's
-CRC32, SHA1 and MD5 values. The reader tries the 5.6.x header layouts
-and accepts one only when its file and data tables agree. It extracts
-payload rows without evaluating installer selection conditions such as
-Components, Tasks, Languages or Check. Other Inno versions, encrypted
-data, external slices and unfamiliar BeforeInstall/AfterInstall
-transformations are refused. This does not add Inno support to a game
-profile's `[install]` section.
+The host command also accepts selected GOG Inno Setup 5.5.0, 5.5.6,
+5.5.7, and 5.6.0 to 5.6.2 Unicode setup executables. It reads an
+installer without running it, reconstructs direct files and multipart
+files, and checks the format's CRC32, SHA1 and MD5 values. The reader
+tries the matching header layouts and accepts one only when its file
+and data tables agree. It extracts payload rows without evaluating
+installer selection conditions such as Components, Tasks, Languages or
+Check. Other Inno versions, encrypted data, external slices and
+unfamiliar BeforeInstall/AfterInstall transformations are refused.
+This does not add Inno support to a game profile's `[install]` section.
+
+If two selected rows map to the same output path, the reader refuses
+the installer. It cannot safely choose between language or component
+variants without evaluating their selection conditions.
 
 ```sh
 rust-dos unpack --list setup_game.exe

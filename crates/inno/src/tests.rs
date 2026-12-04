@@ -34,8 +34,20 @@ fn block(raw: &[u8]) -> Vec<u8> {
 }
 
 fn fixture(version: Version, files: &[FixtureFile]) -> Vec<u8> {
+    fixture_with_compression(version, files, 4)
+}
+
+fn fixture_with_compression(
+    version: Version,
+    files: &[FixtureFile],
+    compression: u8,
+) -> Vec<u8> {
     let mut main = Vec::new();
-    let strings = if version == Version::V560 { 32 } else { 34 };
+    let strings = match version {
+        Version::V550 => 31,
+        Version::V556 | Version::V557 | Version::V557Upper | Version::V560 => 32,
+        Version::V561 | Version::V562 => 34,
+    };
     for _ in 0..strings {
         string(&mut main, "");
     }
@@ -46,7 +58,14 @@ fn fixture(version: Version, files: &[FixtureFile]) -> Vec<u8> {
         };
         main.extend_from_slice(&count.to_le_bytes());
     }
-    main.extend_from_slice(&[0; 93]);
+    let options_start = main.len();
+    let colour_and_alpha = if matches!(version, Version::V550 | Version::V556) {
+        12
+    } else {
+        9
+    };
+    main.resize(options_start + 93 + colour_and_alpha - 9, 0);
+    main[options_start + 20 + colour_and_alpha + 20 + 8 + 8 + 4 + 5] = compression;
     for (index, member) in files.iter().enumerate() {
         for field in 0..10 {
             string(
@@ -122,8 +141,16 @@ fn on_disk(bytes: &[u8]) -> PathBuf {
 }
 
 #[test]
-fn lists_and_reads_the_5_6_unicode_layouts() {
-    for version in [Version::V560, Version::V561, Version::V562] {
+fn lists_and_reads_selected_5_5_and_5_6_unicode_layouts() {
+    for version in [
+        Version::V550,
+        Version::V556,
+        Version::V557,
+        Version::V557Upper,
+        Version::V560,
+        Version::V561,
+        Version::V562,
+    ] {
         let bytes = fixture(
             version,
             &[FixtureFile {
@@ -178,6 +205,7 @@ fn reconstructs_gog_parts_and_checks_final_md5() {
     let installer = Installer::open_path(&path).unwrap();
     assert_eq!(installer.members().len(), 1);
     assert_eq!(installer.members()[0].parts, 2);
+    assert_eq!(installer.members()[0].path, "app/GAME/BIG.DAT");
     let mut output = Vec::new();
     installer.copy_entry(0, &mut output).unwrap();
     assert_eq!(output, original);
@@ -273,6 +301,51 @@ fn refuses_bad_crc_and_unknown_version() {
 }
 
 #[test]
+fn refuses_other_data_compression_before_extraction() {
+    let file = FixtureFile {
+        destination: "{app}/HELLO.TXT".into(),
+        before: String::new(),
+        after: String::new(),
+        data: b"hello".to_vec(),
+    };
+    for method in [0, 1, 2, 3, 5] {
+        let path = on_disk(&fixture_with_compression(
+            Version::V562,
+            &[FixtureFile {
+                destination: file.destination.clone(),
+                before: file.before.clone(),
+                after: file.after.clone(),
+                data: file.data.clone(),
+            }],
+            method,
+        ));
+        assert!(Installer::open_path(&path)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("unsupported Inno data compression"));
+        fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn reports_colliding_output_paths() {
+    let files = ["{app}/DATA.BIN", "{app}/data.bin"].map(|destination| FixtureFile {
+        destination: destination.into(),
+        before: String::new(),
+        after: String::new(),
+        data: b"same".to_vec(),
+    });
+    let path = on_disk(&fixture(Version::V562, &files));
+    assert!(Installer::open_path(&path)
+        .err()
+        .unwrap()
+        .to_string()
+        .contains("colliding Inno output paths"));
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn refuses_unsafe_paths_and_cross_block_call_filter() {
     for name in [
         "../up",
@@ -358,7 +431,9 @@ fn auxiliary_file_row_does_not_need_a_data_location() {
             .to_le_bytes(),
         );
     }
+    let options_start = main.len();
     main.extend_from_slice(&[0; 93]);
+    main[options_start + 20 + 8 + 1 + 20 + 8 + 8 + 4 + 5] = 4;
     for (destination, location, kind) in [("{app}/A", 0u32, 0u8), ("", 2, 1)] {
         for index in 0..10 {
             string(&mut main, if index == 1 { destination } else { "" });
@@ -425,7 +500,6 @@ fn decodes_both_inno_compression_layers_and_refuses_trailing_bytes() {
     let installer = Installer {
         path: path.clone(),
         source_size: source.len() as u64,
-        source_sha256: [0; 32],
         loader: Loader {
             header: 0,
             data: 0,

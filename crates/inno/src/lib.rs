@@ -1,7 +1,7 @@
-//! Read the Inno Setup 5.6.x Unicode layout used by some GOG installers.
+//! Read selected Inno Setup 5.5.x and 5.6.x Unicode GOG layouts.
 //!
 //! This is a Rust port of fDisBull's native_inno reader, with structural
-//! checks for the 5.6.0, 5.6.1 and 5.6.2 header variants. It does not run
+//! checks for 5.5.0, 5.5.6, 5.5.7 and 5.6.0 to 5.6.2. It does not run
 //! the installer or interpret its Pascal script. The innoextract project
 //! by Daniel Scharrer was consulted as a format reference; its code is not
 //! included here.
@@ -15,7 +15,6 @@ use flate2::read::ZlibDecoder;
 use lzma_rust2::{Lzma2Reader, LzmaReader};
 use md5::{Digest as _, Md5};
 use sha1::Sha1;
-use sha2::Sha256;
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Cursor as IoCursor, Read, Seek, SeekFrom, Write};
@@ -69,6 +68,10 @@ fn require(condition: bool, message: &str) -> Result<()> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Version {
+    V550,
+    V556,
+    V557,
+    V557Upper,
     V560,
     V561,
     V562,
@@ -80,6 +83,10 @@ impl Version {
         let name = std::str::from_utf8(&bytes[..end])
             .map_err(|_| Error::Invalid("invalid Inno version string".into()))?;
         let version = match name {
+            "Inno Setup Setup Data (5.5.0) (u)" => Self::V550,
+            "Inno Setup Setup Data (5.5.6) (u)" => Self::V556,
+            "Inno Setup Setup Data (5.5.7) (u)" => Self::V557,
+            "Inno Setup Setup Data (5.5.7) (U)" => Self::V557Upper,
             "Inno Setup Setup Data (5.6.0) (u)" => Self::V560,
             "Inno Setup Setup Data (5.6.1) (u)" => Self::V561,
             "Inno Setup Setup Data (5.6.2) (u)" => Self::V562,
@@ -95,6 +102,10 @@ impl Version {
     /// The name stored in the installer, retained in listings.
     pub fn profile(self) -> &'static str {
         match self {
+            Self::V550 => "Inno Setup Setup Data (5.5.0) (u)",
+            Self::V556 => "Inno Setup Setup Data (5.5.6) (u)",
+            Self::V557 => "Inno Setup Setup Data (5.5.7) (u)",
+            Self::V557Upper => "Inno Setup Setup Data (5.5.7) (U)",
             Self::V560 => "Inno Setup Setup Data (5.6.0) (u)",
             Self::V561 => "Inno Setup Setup Data (5.6.1) (u)",
             Self::V562 => "Inno Setup Setup Data (5.6.2) (u)",
@@ -283,12 +294,16 @@ struct FileRecord {
 }
 
 /// Parse only the part of the primary header needed to recover file data.
-/// The two environment strings arrived in 5.6.1. The flag bytes are
-/// tried with both observed lengths, then the file table and payload data
-/// references are validated before either interpretation is admitted.
+/// The setup mutex arrived in 5.5.6 and two environment strings in
+/// 5.6.1. Three flag lengths are tried; file and payload tables must
+/// agree before a layout is accepted.
 fn primary(raw: &[u8], version: Version, flag_bytes: usize) -> Result<(usize, Vec<FileRecord>)> {
     let mut cursor = Cursor::new(raw);
-    let strings = if version == Version::V560 { 32 } else { 34 };
+    let strings = match version {
+        Version::V550 => 31,
+        Version::V556 | Version::V557 | Version::V557Upper | Version::V560 => 32,
+        Version::V561 | Version::V562 => 34,
+    };
     for _ in 0..strings {
         cursor.string(false)?;
     }
@@ -297,7 +312,16 @@ fn primary(raw: &[u8], version: Version, flag_bytes: usize) -> Result<(usize, Ve
         *count = cursor.u32()? as usize;
         require(*count <= MAX_ENTRIES, "Inno table count exceeds limit")?;
     }
-    cursor.skip(20 + 8 + 1 + 20 + 8 + 8 + 4 + 10 + 8 + flag_bytes)?;
+    // 5.5.0 has an image background colour but no alpha enum. The
+    // colour was removed and the alpha enum added in 5.5.7.
+    let colour_and_alpha = if matches!(version, Version::V550 | Version::V556) {
+        12
+    } else {
+        9
+    };
+    cursor.skip(20 + colour_and_alpha + 20 + 8 + 8 + 4 + 5)?;
+    require(cursor.u8()? == 4, "unsupported Inno data compression")?;
+    cursor.skip(4 + 8 + flag_bytes)?;
     for _ in 0..counts[0] {
         for _ in 0..10 {
             cursor.string(false)?;
@@ -574,7 +598,7 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
             )?;
             pending = Some((
                 Member {
-                    path: safe_path(&args[1])?,
+                    path: safe_path(&format!("app/{}", args[1]))?,
                     size: 0,
                     parts: 0,
                     galaxy: true,
@@ -680,12 +704,11 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
 
 /// An opened, structurally checked Inno Setup installer.
 ///
-/// The inventory includes payload rows without evaluating installer selection
-/// fields such as Components, Tasks, Languages, or Check.
+/// The inventory includes payload rows without evaluating installer
+/// selection fields such as Components, Tasks, Languages, or Check.
 pub struct Installer {
     path: PathBuf,
     source_size: u64,
-    source_sha256: [u8; 32],
     loader: Loader,
     version: Version,
     locations: Vec<Location>,
@@ -720,32 +743,46 @@ impl Installer {
             "Inno header blocks do not meet loader offset",
         )?;
         let mut candidate = None;
+        let mut failure: Option<(u8, Error)> = None;
         for flag_bytes in [6, 7, 5] {
-            if let Ok((count, files)) = primary(&primary_raw, version, flag_bytes)
-                && let Ok(locations) = data_table(&data_raw, count)
-                && let Ok(members) = inventory(&files, &locations)
-            {
-                require(candidate.is_none(), "ambiguous Inno header layout")?;
-                candidate = Some((locations, members));
+            let parsed = match primary(&primary_raw, version, flag_bytes) {
+                Ok(value) => value,
+                Err(error) => {
+                    if failure.is_none() {
+                        failure = Some((0, error));
+                    }
+                    continue;
+                }
+            };
+            let locations = match data_table(&data_raw, parsed.0) {
+                Ok(value) => value,
+                Err(error) => {
+                    if failure.as_ref().is_none_or(|(stage, _)| *stage < 1) {
+                        failure = Some((1, error));
+                    }
+                    continue;
+                }
+            };
+            match inventory(&parsed.1, &locations) {
+                Ok(members) => {
+                    require(candidate.is_none(), "ambiguous Inno header layout")?;
+                    candidate = Some((locations, members));
+                }
+                Err(error) => {
+                    if failure.as_ref().is_none_or(|(stage, _)| *stage < 2) {
+                        failure = Some((2, error));
+                    }
+                }
             }
         }
-        let (locations, members) = candidate
-            .ok_or_else(|| Error::Unsupported("unsupported Inno 5.6.x header layout".into()))?;
-        let mut sha = Sha256::new();
-        file.seek(SeekFrom::Start(0))?;
-        let mut buffer = [0u8; 64 * 1024];
-        loop {
-            let count = file.read(&mut buffer)?;
-            if count == 0 {
-                break;
-            }
-            sha.update(&buffer[..count]);
-        }
-        let source_sha256 = sha.finalize().into();
+        let (locations, members) = candidate.ok_or_else(|| {
+            failure.map(|(_, error)| error).unwrap_or_else(|| {
+                Error::Unsupported("unsupported Inno header layout".into())
+            })
+        })?;
         Ok(Self {
             path: path.to_path_buf(),
             source_size,
-            source_sha256,
             loader,
             version,
             locations,
@@ -755,10 +792,6 @@ impl Installer {
 
     pub fn profile(&self) -> &'static str {
         self.version.profile()
-    }
-
-    pub fn source_sha256(&self) -> [u8; 32] {
-        self.source_sha256
     }
 
     pub fn members(&self) -> &[Member] {

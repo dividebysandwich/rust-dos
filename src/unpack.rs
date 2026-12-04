@@ -276,9 +276,16 @@ pub struct UnpackOptions {
 
 /// `rust-dos unpack`: the exit code.
 pub fn run(options: UnpackOptions) -> i32 {
-    match InnoInstaller::has_loader_marker(&options.archive) {
-        Ok(true) => return run_inno(&options),
-        Ok(false) => {}
+    match rust_dos_installshield::sniff(&options.archive) {
+        Ok(Some(_)) => {}
+        Ok(None) => match InnoInstaller::has_loader_marker(&options.archive) {
+            Ok(true) => return run_inno(&options),
+            Ok(false) => {}
+            Err(e) => {
+                eprintln!("rust-dos: {}: {}", options.archive.display(), e);
+                return 1;
+            }
+        },
         Err(e) => {
             eprintln!("rust-dos: {}: {}", options.archive.display(), e);
             return 1;
@@ -413,6 +420,9 @@ fn run_inno(options: &UnpackOptions) -> i32 {
 /// Atomically claim an output path. A matching previous extraction is still
 /// an existing path and must not be reused.
 fn create_inno_output_dir(path: &Path) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     builder.mode(0o700);
@@ -614,6 +624,9 @@ mod tests {
                 std::io::ErrorKind::AlreadyExists
             );
         }
+        let nested = root.join("missing").join("nested").join("new-install");
+        create_inno_output_dir(&nested).unwrap();
+        assert!(nested.is_dir());
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -745,5 +758,32 @@ mod tests {
             b"archive member"
         );
         assert!(missing_group(&source, &["x".to_string()]).is_some());
+    }
+
+    #[test]
+    fn installshield_sniff_precedes_embedded_inno_marker() {
+        let mut data = write::archive(&[ArchiveFile::new("SUB", "A.TXT", b"archive")], 0, 1, 1);
+        data.extend_from_slice(b"rDlPtS");
+        let path = std::env::temp_dir().join(format!(
+            "rust-dos-archive-marker-{}-{}.bin",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::write(&path, data).unwrap();
+        assert!(InnoInstaller::has_loader_marker(&path).unwrap());
+        assert_eq!(
+            run(UnpackOptions {
+                archive: path.clone(),
+                list: true,
+                to: PathBuf::from("."),
+                groups: Vec::new(),
+                compression: Compression::Chunks,
+            }),
+            0
+        );
+        std::fs::remove_file(path).unwrap();
     }
 }
