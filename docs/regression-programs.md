@@ -491,6 +491,7 @@ Doesn't reach:
 | | Star Trek Deep Space Nine: The Fallen, `DS9.EXE` to the intro, `svga_toadforce`, 512 MB (#2755); Rune Gold 1.07, `RUNE.EXE` to the title (#2755); no plan yet | Unreal's `Core.dll` binds its packages by a full path without `.DLL` (`...\SYSTEM\Window`) while the program's imports have loaded them | `[W32]` `LoadLibraryA` from `Core.dll`, and no second `_initterm` of the DLL it names | yes |
 | | Devastation's CD setup (InstallShield 7), its licence page (#2691) | the engine loads two files named `ISRT.DLL` by their full paths | the licence text, readable | yes |
 | KERNEL32 critical sections | Biosys (#1343) | 27 critical sections | `[W32]` critical section calls | yes |
+| MSVCRT20's iostream classes (`ostrstream`, `ostream`'s inserters) | Magic: The Gathering - BattleMage, `fixtures/mtg-battlemage/intro.plan.json`, 150000 (#3014) | the only program known to import them: its film codec `DUKDLL95.DLL` makes one `ostrstream` and calls the inserters and `endl` 174 times by 175 s (5e211026) | `[W32]` `MSVCRT.??0ostrstream@@`, `??6ostream@@` and `?endl@@` lines, with their "more" lines | yes |
 | KERNEL32 global atoms | Where in the U.S.A. is Carmen Sandiego? 3.5.3, Windows 95 version, `PROG\CSUSA.EXE` from the prompt with the CD, 100000 (#2591) | GlobalFindAtomA, GlobalAddAtomA and GlobalDeleteAtom as it starts | `[W32]` the three calls | yes |
 | Static etched frames | Galapagos `fixtures/galapagos/menu-open.plan.json`, the launcher; Glover's `config.exe`, `fixtures/glover/config.plan.json`, the Controller page; 150000 and 100000 (#2683) | controls before an etched frame, inside it | the controls' pixels | yes |
 | COMCTL32 property sheets | Outlaw Racers' setup, its last sheet (#2197) | a PropertySheet wizard | the sheet's pixels | yes |
@@ -527,6 +528,9 @@ Doesn't reach:
 - COMCTL32 wizards and edit controls: setups' paged licence boxes would
   reach Page Down (#2241); MFC's AddPage sends `PSM_ADDPAGE` only once
   the sheet exists (#2210).
+- MSVCRT20's file streams: `DUKDLL95.DLL` also imports `ifstream`,
+  `ofstream`, `fstream`, `stdiobuf` and `istream::read`, but
+  BattleMage's intro to its menu calls none of them (5e211026).
 
 ## Win16
 
@@ -605,6 +609,7 @@ Doesn't reach:
 | waveOut and MIDI (16-bit) | Battle Beast (MIDI output and waveIn, #1780). Civilization II (waveOut, #2339) | | `[W32]` `waveOut*` and `mci*` calls | yes |
 | CD music through MCI | MageSlayer `fixtures/mageslayer/demos.plan.json`, 200000 | 12 `mciSendCommandA` calls; track 2 plays in the Direct3D scene from 28 s (42aaf952) | `[W32]` `mciSendCommandA`; `/api/status` `audio.cd` has `"state":"playing"` | yes |
 | | Amok (Windows) `fixtures/amok/level1-win.plan.json`, 150000 | 14 `mciSendCommandA` calls by 70 s; track 2 in the intro, track 5 in level 1 (f4c8e5f1) | as above | yes |
+| | Magic: The Gathering - BattleMage `fixtures/mtg-battlemage/intro.plan.json`, 150000 | 235 `mciSendCommandA` calls by 175 s: it opens `cdaudio`, plays a track, stops it and polls its status (5e211026) | as above | yes |
 | CD music through MSCDEX (DOS) | Alien Logic `fixtures/alien-logic/intro.plan.json`, 150000 | two `[MSCDEX] Play audio` requests: track 3 for the title and menu, track 6 for the opening film from 25 s (f4c8e5f1) | `[MSCDEX] Play audio` lines; `/api/status` `audio.cd` | yes |
 | | Amok (DOS) `fixtures/amok/level1-dos.plan.json`, 150000 | the disc's audio tracks: 4 plays by 82 s, F9's pause and the play after it included (f4c8e5f1) | `[MSCDEX] Play audio` lines; `/api/status` `audio.cd` | yes |
 | Mixer volumes (`mixer*`, Win32) | Magic and Mayhem `fixtures/magic-and-mayhem/installed/music-volume.plan.json`, 150000 | the Music slider in Preferences sets a mixer volume with `mixerSetControlDetails`, 28 calls by 26.3 s, and the CD music's peak is 315 with the slider at its lowest and 5839 at its highest (278ca8ae) | `[W32]` `mixer*` calls; the audio peaks of the scene's stops | yes |
@@ -813,6 +818,7 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | Knights of Xentar (1994) | DOS | real mode, C: under an overlay | `title-newgame.plan.json`: intro, title menu, new game, shots 30 to 135 s | 20000 |
 | Leadfoot (2001) | CD, setup Full | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB | `d3d-race.plan.json`, `glide-menus.plan.json`, `glide-race.plan.json` (the Glide driver, to the race at 168.65 s; for builds that play the Indeo 5 intro) | 150000, 2001-06-01 12:00:00 |
 | Magic and Mayhem (1998) | CD, installed with its setup, 1.100 with the publisher's 1.1 patch (`installed/`); the disc alone (`menu.plan.json`) | built-in 98 SE, `svga_s3`, `pentium_ii`, 64 MB (`installed/s3.conf`), C: under an overlay; `voodoo3.conf` for the disc's menu | `installed/battle.plan.json`: the menus into a Quick Battle, the map scrolled from 47.7 s; `installed/music-volume.plan.json`: Preferences, the Music slider to each end; `menu.plan.json`: the disc's menu | 150000, 1998-11-01 12:00:00 (the disc's menu: 100000, 1999-06-01 12:00:00) |
+| Magic: The Gathering - BattleMage (1997) | US CD, installed with its setup | built-in 98 SE, `svga_toadforce`, `pentium_ii`, 64 MB, C: under an overlay | `intro.plan.json`: the logo and the opening films with no input, the main menu at 175 s | 150000, 1997-12-01 12:00:00 |
 | Max Payne (2001) | installed, the disc's no-CD `MaxPayne.exe` | ToadForce, OpenGL (`pr2066-toadforce.conf`) | `intro-menu.plan.json`: launcher Play at 5 s, the in-engine intro, the 3D menu | 150000, 1999-06-01 12:00:00 |
 | MDK2 (2000) | installed | ToadForce, OpenGL | `demo.plan.json`: launcher, Enter twice, Escape through the intro, the 3D demo from 125 s | 100000, 1999-06-01 12:00:00 |
 | Men in Black: The Game (1997) | CD, installed with its SETUP.EXE (Maximum) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB, C: under an overlay | `hallway.plan.json`: New Game at 34 s, the New York hallway from 85 s, the inventory, a shot | 30000, 1999-06-01 12:00:00 |
@@ -885,6 +891,7 @@ totals.
 | GLQuake 0.95 | [README](../fixtures/glquake/README.md) | [`timedemo.plan.json`](../fixtures/glquake/timedemo.plan.json) | [`toadforce.conf`](../fixtures/glquake/toadforce.conf) | [`files.json`](../fixtures/glquake/files.json) |
 | MageSlayer (CD) | [README](../fixtures/mageslayer/README.md) | [`demos.plan.json`](../fixtures/mageslayer/demos.plan.json) | [`voodoo3.conf`](../fixtures/mageslayer/voodoo3.conf) | [`files.json`](../fixtures/mageslayer/files.json) |
 | Magic and Mayhem (CD) | [README](../fixtures/magic-and-mayhem/README.md) | [`menu.plan.json`](../fixtures/magic-and-mayhem/menu.plan.json), [`installed/battle.plan.json`](../fixtures/magic-and-mayhem/installed/battle.plan.json), [`installed/music-volume.plan.json`](../fixtures/magic-and-mayhem/installed/music-volume.plan.json) | [`voodoo3.conf`](../fixtures/magic-and-mayhem/voodoo3.conf), [`installed/s3.conf`](../fixtures/magic-and-mayhem/installed/s3.conf) | [`files.json`](../fixtures/magic-and-mayhem/files.json), [`installed/files.json`](../fixtures/magic-and-mayhem/installed/files.json) |
+| Magic: The Gathering - BattleMage (CD) | [README](../fixtures/mtg-battlemage/README.md) | [`intro.plan.json`](../fixtures/mtg-battlemage/intro.plan.json) | [`toadforce.conf`](../fixtures/mtg-battlemage/toadforce.conf) | [`files.json`](../fixtures/mtg-battlemage/files.json) |
 | The Magic School Bus Explores the Solar System | [README](../fixtures/magic-school-bus-solar-system/README.md) | [`moon-notebook.plan.json`](../fixtures/magic-school-bus-solar-system/moon-notebook.plan.json) | [`win98se.conf`](../fixtures/magic-school-bus-solar-system/win98se.conf), [`win98se-noskip.conf`](../fixtures/magic-school-bus-solar-system/win98se-noskip.conf) | [`files.json`](../fixtures/magic-school-bus-solar-system/files.json) |
 | Men in Black: The Game (CD) | [README](../fixtures/men-in-black/README.md) | [`hallway.plan.json`](../fixtures/men-in-black/hallway.plan.json) | [`voodoo3.conf`](../fixtures/men-in-black/voodoo3.conf) | [`files.json`](../fixtures/men-in-black/files.json) |
 | Memphis Math: Treasure of the Tombs | [README](../fixtures/memphis-math/README.md) | [`install-dialog.plan.json`](../fixtures/memphis-math/install-dialog.plan.json) | [`svga.conf`](../fixtures/memphis-math/svga.conf) | [`files.json`](../fixtures/memphis-math/files.json) |
