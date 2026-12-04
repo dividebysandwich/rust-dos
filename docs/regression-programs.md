@@ -500,6 +500,7 @@ Doesn't reach:
 | WinG (`WING32.DLL`) | Warhammer: Shadow of the Horned Rat, Windows 95 version (GOG, unwrapped), `fixtures/warhammer-shadow-of-the-horned-rat/intro.plan.json`, 100000 (#2584) | the built-in WinG's recommended format, bitmaps and blits, from the game's start | `[W32]` `WING32.WinGRecommendDIBFormat`, twice | yes |
 | `LoadImageA` from a file at a given size | Men in Black: The Game, `fixtures/men-in-black/hallway.plan.json`, 30000 (#2565) | bitmaps stretched to the size asked for, with `LR_CREATEDIBSECTION`: the menu's and the inventory's 640 by 480 pictures and the inventory's icons | `[W32]` `USER32.LoadImageA` with a width and height (28 calls logged, 8 count lines) | yes |
 | COMDLG32: the Explorer-style file dialog | Windows 98 SE's Notepad from a folder named by its short name (`CD \TEXTFI~1`, `Text Files`), File, Open, `C:\TEXTFI~1` typed and Enter, a file opened, `cycles=auto` (#2769) | GetOpenFileNameA with the Look in box, the view and the file name box | the Look in box's label | no |
+| SHELL32's special folders (`SHGetSpecialFolderLocation`) | Stratosphere's CD setup (InstallShield 5), `D:\SETUP\SETUP.EXE` into an empty C:, Minimal Install, to Select Program Folder; `svga_voodoo3`, `cycles=auto` (#3046) | gets Programs (CSIDL 2) and StartUp (CSIDL 7) and lists the folders in Programs | `[W32]` `SHELL32.SHGetSpecialFolderLocation` lines | no |
 
 Doesn't reach:
 
