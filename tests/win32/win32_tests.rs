@@ -19072,6 +19072,106 @@ fn keyboard_and_mouse_hooks_see_input_before_the_program() {
 }
 
 #[test]
+fn a_mouse_message_goes_where_the_windows_hit_test_says() {
+    // T.EXE's window answers WM_NCHITTEST with HTCAPTION all over. As on
+    // Windows, the thread that takes a click first asks the window under
+    // the cursor which part of it the click is in, with the point on the
+    // screen, and the answer makes the click a non-client one: the
+    // program gets WM_NCLBUTTONDOWN, with HTCAPTION and the point on the
+    // screen, and no WM_LBUTTONDOWN. (Motocross Madness finds its menu's
+    // button under the cursor there, #2896.)
+    const WM_NCHITTEST: i32 = 0x0084;
+    const WM_LBUTTONDOWN: i32 = 0x0201;
+    const WM_NCLBUTTONDOWN: i32 = 0x00A1;
+    const HTCAPTION: i32 = 2;
+    const MOUSEEVENTF_LEFTDOWN: i32 = 0x0002;
+    const MOUSEEVENTF_LEFTUP: i32 = 0x0004;
+    fn ae(a: &mut CodeAssembler, r: AsmRegister8) -> Result<(), IcedError> {
+        a.setae(r)
+    }
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "PeekMessageA",
+        "DispatchMessageA",
+        "SetCursorPos",
+        "mouse_event",
+    ];
+    // What the window procedure and the program saw: WM_NCHITTEST's count
+    // at 0xA0 and its last lParam at 0xA4; the count of WM_NCLBUTTONDOWN
+    // at 0x80 and its wParam and lParam at 0x84 and 0x88; the count of
+    // WM_LBUTTONDOWN at 0x8C. A MSG at 0xC0.
+    let data = session_data(&[(0x10, "Frame")]);
+    let exe = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        session_class(a, l, f, |a| {
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_NCHITTEST)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xA0)))?;
+            a.mov(eax, dword_ptr(esp + 16))?;
+            a.mov(dword_ptr(l.at(0xA4)), eax)?;
+            a.mov(eax, HTCAPTION)?;
+            a.ret_1(16)?;
+            a.set_label(&mut other)?;
+            a.nop()
+        })?;
+        session_window(a, l, f)?;
+        pump(a, l, f, 0xC0)?;
+        a.mov(dword_ptr(l.at(0xA0)), 0)?;
+        push_args(a, &[20, 10])?;
+        a.call(f("SetCursorPos"))?;
+        for flags in [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP] {
+            push_args(a, &[flags, 0, 0, 0, 0])?;
+            a.call(f("mouse_event"))?;
+        }
+        let msg = l.at(0xC0) as i32;
+        let mut next = a.create_label();
+        let mut client = a.create_label();
+        let mut done = a.create_label();
+        a.set_label(&mut next)?;
+        push_args(a, &[msg, 0, 0, 0, PM_REMOVE])?;
+        a.call(f("PeekMessageA"))?;
+        a.test(eax, eax)?;
+        a.je(done)?;
+        a.mov(eax, dword_ptr(l.at(0xC4)))?;
+        a.cmp(eax, WM_LBUTTONDOWN)?;
+        a.je(client)?;
+        a.cmp(eax, WM_NCLBUTTONDOWN)?;
+        a.jne(next)?;
+        a.inc(dword_ptr(l.at(0x80)))?;
+        for (from, to) in [(0xC8, 0x84), (0xCC, 0x88)] {
+            a.mov(eax, dword_ptr(l.at(from)))?;
+            a.mov(dword_ptr(l.at(to)), eax)?;
+        }
+        a.jmp(next)?;
+        a.set_label(&mut client)?;
+        a.inc(dword_ptr(l.at(0x8C)))?;
+        a.jmp(next)?;
+        a.set_label(&mut done)?;
+        a.xor(ebx, ebx)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 1)?;
+        bit_if(a, ae, 0)?;
+        a.cmp(dword_ptr(l.at(0xA4)), 10 << 16 | 20)?;
+        bit_if(a, eq, 1)?;
+        a.cmp(dword_ptr(l.at(0x80)), 1)?;
+        bit_if(a, eq, 2)?;
+        a.cmp(dword_ptr(l.at(0x84)), HTCAPTION)?;
+        bit_if(a, eq, 3)?;
+        a.cmp(dword_ptr(l.at(0x88)), 10 << 16 | 20)?;
+        bit_if(a, eq, 4)?;
+        a.cmp(dword_ptr(l.at(0x8C)), 0)?;
+        bit_if(a, eq, 5)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("hit_test_asked", &[("T.EXE", exe)]);
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
+}
+
+#[test]
 fn a_keyboard_hook_that_peeks_with_the_programs_msg_doesnt_change_its_key() {
     // T.EXE's keyboard hook peeks at the queue with the MSG the program
     // takes its messages with, as a hook that reads a global MSG may.
