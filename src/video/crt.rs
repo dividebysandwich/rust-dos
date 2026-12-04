@@ -313,6 +313,14 @@ impl CrtTiming {
         (t_ns + self.frame_ns() - self.retrace_ns()) / self.frame_ns()
     }
 
+    /// A count of the vertical retraces that ended up to time `t_ns`, which
+    /// goes up by one at the end of each. (A retrace may end in the next
+    /// frame, so the count starts from one before the first.)
+    pub fn retrace_ends(&self, t_ns: u64) -> u64 {
+        let end_ns = self.retrace_end as u64 * self.line_ns as u64;
+        (t_ns + 2 * self.frame_ns()).saturating_sub(end_ns) / self.frame_ns()
+    }
+
     /// When the first vertical retrace after `t_ns` begins.
     pub fn next_retrace(&self, t_ns: u64) -> u64 {
         self.retraces(t_ns) * self.frame_ns() + self.retrace_ns()
