@@ -551,9 +551,11 @@ const VWIN32_GET_CURRENT_PROCESS_HANDLE: u32 = 0x002A_000D;
 /// the handle is the address of the process's database, above 2 GB, and
 /// the XOR of the two is the same for every process of a boot, as a
 /// level 0 probe showed (tests/win32/data/vmm-heap-lists-win98.txt).
-/// This one makes the built-in Windows' ids (`Win32::new_id`) handles
-/// at 817F0000h and up, multiples of 4 as an address is. The handle is
-/// only a value to programs here: there is no database at it.
+/// This one makes the built-in Windows' ids (`Win32::new_id`, FFF00000h
+/// and up) handles from 817F0000h, which go down a 64 KB step for each
+/// 64 KB the ids go up: above 2 GB, and multiples of 4 as an address
+/// is. The handle is only a value to programs here: there is no
+/// database at it.
 const PROCESS_OBFUSCATOR: u32 = 0x7E8F_0000;
 
 /// The VMM services of those `vxd_service` runs, which VMM's service
@@ -1132,7 +1134,20 @@ pub fn idt(cpu: &mut Cpu, vector: u8) {
                 enter_user(cpu, &ctx);
                 return;
             }
-            if vxd_service(cpu, service & !0x8000, &mut ctx) {
+            // A C service finds its arguments above a return address, as
+            // a call through the table or a VxDJmp leaves them. A VxDCall
+            // that comes here without the table (it has no entry for the
+            // service, as in a state saved before the service was in it)
+            // has none, so ESP is taken as if it had one, for the service.
+            let direct_call = !stub && service & 0x8000 == 0;
+            if direct_call {
+                ctx.gpr[ESP] = ctx.gpr[ESP].wrapping_sub(4);
+            }
+            let done = vxd_service(cpu, service & !0x8000, &mut ctx);
+            if direct_call {
+                ctx.gpr[ESP] = ctx.gpr[ESP].wrapping_add(4);
+            }
+            if done {
                 if service & 0x8000 != 0 {
                     // VxDJmp: the service returns to the caller's caller,
                     // through the address at the top of the stack.
@@ -1321,9 +1336,24 @@ pub fn control_data() -> u32 {
     SYSTEM + CLIENT_REGS - CONTROL_DATA_ROOM
 }
 
-/// The current VM's handle, as Get_Cur_VM_Handle gives it.
-pub fn vm_handle() -> u32 {
+/// The current VM's handle, as Get_Cur_VM_Handle gives it: the head of
+/// VMM's ready queue, which follows the service table in VMM's code.
+/// It is read from the process's memory, because a save state keeps
+/// VMM's code as the build that saved it laid it out, and a build with
+/// another list of Rust services (`RUST_VMM_SERVICES`) has its stubs,
+/// and so the table, the queue and the VM's control block, elsewhere.
+/// A state saved before VMM had code has no queue, and gets this
+/// build's control block.
+pub fn vm_handle(cpu: &mut Cpu) -> u32 {
     static VM_BLOCK: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    let ddb = SYSTEM + VMM_DDB;
+    let table = cpu.bus.guest_read_32(ddb + DDB_SERVICE_TABLE);
+    let entries = cpu.bus.guest_read_32(ddb + DDB_SERVICE_TABLE_SIZE);
+    let queue = table.wrapping_add(entries.wrapping_mul(4));
+    let signature = u32::from_le_bytes(vmm::compared::READY_QUEUE_SIGNATURE);
+    if table != 0 && cpu.bus.guest_read_32(queue) == signature {
+        return cpu.bus.guest_read_32(queue.wrapping_add(4));
+    }
     *VM_BLOCK.get_or_init(|| {
         let rust_services = RUST_VMM_SERVICES.map(|service| service as u16);
         vmm::build(SYSTEM + VMM_CODE, SYSTEM + CLIENT_REGS, &rust_services).vm_block

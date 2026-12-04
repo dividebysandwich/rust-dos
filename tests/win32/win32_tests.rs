@@ -11251,6 +11251,12 @@ fn vmm_heap_services_behave_as_windows_98s() {
         call_on(a, GET_SIZE, edi, &[0])?;
         a.test(eax, eax)?;
         a.jnz(failed)?;
+        // 3 bytes take the freed block back, as on Windows 98 SE. It
+        // stays in use, so that the block of 100 bytes after it, freed,
+        // has no free block before it to join, and comes back as it was.
+        call(a, ALLOCATE, &[3, 0])?;
+        a.cmp(eax, edi)?;
+        a.jne(failed)?;
         call(a, ALLOCATE, &[100, 0])?;
         a.mov(edi, eax)?;
         call_on(a, GET_SIZE, edi, &[0])?;

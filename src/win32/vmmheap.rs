@@ -47,20 +47,33 @@ const BLOCK_NEXT: u32 = 8;
 const IN_USE: u32 = 0x4B4C_4256; // "VBLK"
 const FREE: u32 = 0x4545_5246; // "FREE"
 
-/// _HeapAllocate's and _HeapReAllocate's flags (VMM.INC): zeros for
-/// the whole block, zeros for what a reallocation adds, and no copy of
-/// the old block's bytes.
+/// _HeapAllocate's and _HeapReAllocate's flags (VMM.INC): zeros for a
+/// new block, and for the bytes a reallocation adds; zeros for the
+/// whole of a reallocated block; and no copy of the old block's bytes.
 const HEAPZEROINIT: u32 = 0x01;
 const HEAPZEROREINIT: u32 = 0x02;
 const HEAPNOCOPY: u32 = 0x04;
 
+/// The heap's address, None until the first allocation makes it. The
+/// system arena is open to level 3, so a program can write over the
+/// heap and the system block's dword: an address there that doesn't
+/// lead to the heap's signature counts as none, and the heap's own
+/// addresses and sizes are checked before they are used
+/// (`checked_block`).
+fn root(cpu: &mut Cpu) -> Option<u32> {
+    let heap = cpu.bus.guest_read_32(super::system::HEAP_ROOT_AT);
+    if heap == 0 || heap.checked_add(HEAP_LEN + HEADER).is_none() {
+        return None;
+    }
+    (cpu.bus.guest_read_32(heap) == HEAP_SIGNATURE).then_some(heap)
+}
+
 /// The address of the heap, made at the first call.
 fn heap(cpu: &mut Cpu) -> Option<u32> {
-    let root = super::system::HEAP_ROOT_AT;
-    let heap = cpu.bus.guest_read_32(root);
-    if heap != 0 {
+    if let Some(heap) = root(cpu) {
         return Some(heap);
     }
+    let root = super::system::HEAP_ROOT_AT;
     let heap = super::with_process(cpu, |p, bus| {
         let memory = &mut p.memory;
         let (lo, hi) = super::vxdldr::arena();
@@ -92,19 +105,28 @@ fn rounded(size: u32) -> Option<u32> {
 /// The block at `block` if it is one the heap gave and hasn't taken
 /// back: its size.
 fn block_size(cpu: &mut Cpu, block: u32) -> Option<u32> {
-    let heap = cpu.bus.guest_read_32(super::system::HEAP_ROOT_AT);
-    if heap == 0
+    let heap = root(cpu)?;
+    checked_block(cpu, heap, block, IN_USE)
+}
+
+/// The size of the block at `block` in the heap at `heap`, if it is a
+/// block of the heap whose header has `state` and whose bytes end at
+/// the heap's top or before.
+fn checked_block(cpu: &mut Cpu, heap: u32, block: u32, state: u32) -> Option<u32> {
+    let top = cpu.bus.guest_read_32(heap + HEAP_TOP);
+    if top > heap + HEAP_LEN
         || !block.is_multiple_of(16)
-        || !(heap + HEAP_HEADER + HEADER..heap + HEAP_LEN).contains(&block)
+        || !(heap + HEAP_HEADER + HEADER..top).contains(&block)
     {
         return None;
     }
-    let top = cpu.bus.guest_read_32(heap + HEAP_TOP);
     let header = block - HEADER;
-    if block >= top || cpu.bus.guest_read_32(header + BLOCK_STATE) != IN_USE {
+    if cpu.bus.guest_read_32(header + BLOCK_STATE) != state {
         return None;
     }
-    Some(cpu.bus.guest_read_32(header + BLOCK_SIZE))
+    let size = cpu.bus.guest_read_32(header + BLOCK_SIZE);
+    let fits = block.checked_add(size).is_some_and(|end| end <= top);
+    (size.is_multiple_of(16) && fits).then_some(size)
 }
 
 /// _HeapAllocate(size, flags): a block of `size` bytes, 0 if there is
@@ -124,13 +146,11 @@ pub fn allocate(cpu: &mut Cpu, size: u32, flags: u32) -> u32 {
 /// list and split if what is left can be a block of its own.
 fn take_free(cpu: &mut Cpu, heap: u32, size: u32) -> Option<u32> {
     let mut link = heap + HEAP_FREE;
-    loop {
+    for _ in 0..WALK_LIMIT {
+        // The list ends at 0, or where a program has broken it.
         let block = cpu.bus.guest_read_32(link);
-        if block == 0 {
-            return None;
-        }
+        let have = checked_block(cpu, heap, block, FREE)?;
         let header = block - HEADER;
-        let have = cpu.bus.guest_read_32(header + BLOCK_SIZE);
         let next = cpu.bus.guest_read_32(header + BLOCK_NEXT);
         if have >= size {
             if have - size >= HEADER + 16 {
@@ -150,6 +170,7 @@ fn take_free(cpu: &mut Cpu, heap: u32, size: u32) -> Option<u32> {
         }
         link = header + BLOCK_NEXT;
     }
+    None
 }
 
 /// A new block of `size` bytes cut from the heap's top, committing more
@@ -182,36 +203,42 @@ fn cut(cpu: &mut Cpu, heap: u32, size: u32) -> Option<u32> {
 /// in use. The block goes into the free list in the order of the
 /// addresses, joined with a free block just before or after it.
 pub fn free(cpu: &mut Cpu, block: u32) -> u32 {
-    let Some(size) = block_size(cpu, block) else {
+    let Some(heap) = root(cpu) else { return 0 };
+    let Some(mut size) = checked_block(cpu, heap, block, IN_USE) else {
         return 0;
     };
-    let heap = cpu.bus.guest_read_32(super::system::HEAP_ROOT_AT);
     let header = block - HEADER;
-    // The free block before this one, and the link that leads past it.
-    let mut before = 0;
+    // The free block before this one and its size, and the link that
+    // leads past it. The walk stops where a program has broken the list.
+    let mut before = None;
     let mut link = heap + HEAP_FREE;
-    loop {
+    for _ in 0..WALK_LIMIT {
         let next = cpu.bus.guest_read_32(link);
-        if next == 0 || next > block {
+        if next > block {
             break;
         }
-        before = next;
+        let Some(next_size) = checked_block(cpu, heap, next, FREE) else {
+            break;
+        };
+        before = Some((next, next_size));
         link = next - HEADER + BLOCK_NEXT;
     }
     let mut after = cpu.bus.guest_read_32(link);
-    let mut size = size;
-    if after == block + size + HEADER {
+    if after == block + size + HEADER
+        && let Some(after_size) = checked_block(cpu, heap, after, FREE)
+    {
         // Joined with the one after it.
         let after_header = after - HEADER;
-        size += HEADER + cpu.bus.guest_read_32(after_header + BLOCK_SIZE);
+        size += HEADER + after_size;
         after = cpu.bus.guest_read_32(after_header + BLOCK_NEXT);
         cpu.bus.guest_write_32(after_header + BLOCK_STATE, 0);
     }
     let bus = &mut cpu.bus;
-    if before != 0 && before + bus.guest_read_32(before - HEADER + BLOCK_SIZE) + HEADER == block {
+    let joins = before.filter(|&(before, before_size)| before + before_size + HEADER == block);
+    if let Some((before, before_size)) = joins {
         // Joined with the one before it.
         let before_header = before - HEADER;
-        let joined = bus.guest_read_32(before_header + BLOCK_SIZE) + HEADER + size;
+        let joined = before_size + HEADER + size;
         bus.guest_write_32(before_header + BLOCK_SIZE, joined);
         bus.guest_write_32(before_header + BLOCK_NEXT, after);
         bus.guest_write_32(header + BLOCK_STATE, 0);
@@ -299,8 +326,8 @@ fn set_next(cpu: &mut Cpu, node: u32, next: u32) {
     cpu.bus.guest_write_32(node.wrapping_sub(NEXT), next);
 }
 
-/// The most nodes a walk of a list goes over, so that a list a program
-/// has made circular can't keep it going.
+/// The most nodes a walk of a list, or of the heap's free blocks, goes
+/// over, so that a list a program has made circular can't keep it going.
 const WALK_LIMIT: usize = 1 << 20;
 
 /// The flags a test of `value` leaves, which the list services return
@@ -329,13 +356,13 @@ pub fn list_create(cpu: &mut Cpu, ctx: &mut Context) {
 /// is no room.
 pub fn list_allocate(cpu: &mut Cpu, ctx: &mut Context) {
     let list = ctx.gpr[ESI];
-    let spare = cpu.bus.guest_read_32(list + LIST_SPARE);
+    let spare = cpu.bus.guest_read_32(list.wrapping_add(LIST_SPARE));
     let node = if spare != 0 {
         let after = next(cpu, spare);
-        cpu.bus.guest_write_32(list + LIST_SPARE, after);
+        cpu.bus.guest_write_32(list.wrapping_add(LIST_SPARE), after);
         spare
     } else {
-        let size = cpu.bus.guest_read_32(list + LIST_NODE_SIZE);
+        let size = cpu.bus.guest_read_32(list.wrapping_add(LIST_NODE_SIZE));
         match allocate(cpu, size.saturating_add(NEXT), 0) {
             0 => 0,
             block => block + NEXT,
@@ -353,9 +380,9 @@ pub fn list_allocate(cpu: &mut Cpu, ctx: &mut Context) {
 /// next List_Allocate.
 pub fn list_deallocate(cpu: &mut Cpu, ctx: &mut Context) {
     let (list, node) = (ctx.gpr[ESI], ctx.gpr[EAX]);
-    let spare = cpu.bus.guest_read_32(list + LIST_SPARE);
+    let spare = cpu.bus.guest_read_32(list.wrapping_add(LIST_SPARE));
     set_next(cpu, node, spare);
-    cpu.bus.guest_write_32(list + LIST_SPARE, node);
+    cpu.bus.guest_write_32(list.wrapping_add(LIST_SPARE), node);
 }
 
 /// List_Destroy: free the list ESI and its nodes, those in it and those
@@ -363,13 +390,13 @@ pub fn list_deallocate(cpu: &mut Cpu, ctx: &mut Context) {
 pub fn list_destroy(cpu: &mut Cpu, ctx: &mut Context) {
     let list = ctx.gpr[ESI];
     for start in [LIST_FIRST, LIST_SPARE] {
-        let mut node = cpu.bus.guest_read_32(list + start);
+        let mut node = cpu.bus.guest_read_32(list.wrapping_add(start));
         for _ in 0..WALK_LIMIT {
             if node == 0 {
                 break;
             }
             let after = next(cpu, node);
-            free(cpu, node - NEXT);
+            free(cpu, node.wrapping_sub(NEXT));
             node = after;
         }
     }
@@ -440,7 +467,7 @@ pub fn list_remove(cpu: &mut Cpu, ctx: &mut Context) {
             found = true;
             break;
         }
-        link = at - NEXT;
+        link = at.wrapping_sub(NEXT);
     }
     test_flags(ctx, 0);
     if !found {
