@@ -356,6 +356,9 @@ Doesn't reach:
 | | Soldier of Fortune II `opening-cutscenes.plan.json` | OPENGL32 cut scenes; deterministic, so drawn in software | as above | yes |
 | | Nocturne `volume1-hq` | 1,270,063 primitives, 32-bit (A8R8G8B8) textures, depth fills | as above | yes |
 | | Max Payne `intro-menu` | Direct3D 8; light: 109,560 primitives | as above | yes |
+| Direct3D 8 and 9 device calls (`src/win32/d3d8`) | The Sims 2 Body Shop `fixtures/the-sims-2-body-shop/build-sims.plan.json` (#2928) | Direct3D 9, tens of thousands of device calls a second: 2,516,755 draws by 640 s | `video.toadforce.commands` (`draws`) | yes |
+| | Max Payne, the intro to the main menu, 100000 cycles (#2962) | Direct3D 8: `Device8_SetTexture` and draws, 4,656 draws to 70 s | as above | yes |
+| | Zanzarah `first-room-play` | doesn't reach it: draws through Direct3D 7 (`IDirect3D7_CreateDevice`) | | |
 | The ToadForce's OpenGL renderer, common path | Soldier of Fortune II, the start of Colombia 1's helicopter ride, Prague 2's alley, the start of Prague 1's cut scene (`cycles=max`) | 47.6 fps in the ride (#2365), below the cap | `/api/status` `video.toadforce.renderer` `OpenGL`, `host.counts` (`batches`, `runs`, `transformed_runs`, `flushes`), `host.read_backs` | GL env |
 | | Soldier of Fortune, at the station, by an enemy and by a body | a Quake II engine game, 40 to 60 fps in play | as above | GL env |
 | | Black & White `prologue`, 150000; MDK2 `demo`, 100000 (to 185 s); Nocturne `volume1-hq`, 150000 (to 215 s) (#2259, #2346) | the loads above, in the software renderer's rows: don't compare their `primitives` with these rows' | as above | GL env |
