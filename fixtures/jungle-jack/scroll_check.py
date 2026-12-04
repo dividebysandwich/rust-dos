@@ -1,12 +1,13 @@
 """Import Jungle Jack's eXoDOS configuration and measure how evenly the
 first level scrolls.
 
-    python fixtures/jungle-jack/scroll_check.py --exe FILE --conf FILE
+    python fixtures/jungle-jack/scroll_check.py --exe FILE --installed DIR
                                                 --work DIR [--seconds N]
 
-It runs `rust-dos --import CONF` with a configuration of its own in WORK,
-so the game runs with the profile the import made, at the `cycles` the
-import gave it. It chooses the Sound Blaster at the game's launcher,
+It checks the files in INSTALLED against files.json, then runs
+`rust-dos --import` on the game's dosbox.conf there with a configuration
+of its own in WORK, so the game runs with the profile the import made,
+at the `cycles` the import gave it. It chooses the Sound Blaster at the game's launcher,
 goes past the intro to the main menu, starts a one-player game, holds
 Right and records a video (Ctrl+F7) of the walk. Then it reads the video
 back with ffmpeg and prints the horizontal step between each pair of
@@ -20,20 +21,31 @@ paused for it, as a breakpoint at each frame would.
 Windows only: Ctrl+F7 is a hotkey of the window, which the debug server
 doesn't send, so the script posts the keys to the window as messages.
 The window doesn't have to be in front, and no other window gets them.
-It needs ffmpeg on PATH, numpy and Pillow.
+It needs ffmpeg on PATH, numpy, Pillow and xxhash.
 """
 
 import argparse
 import glob
 import json
 import os
+import pathlib
 import re
 import subprocess
+import sys
 import time
 import urllib.request
 
 import numpy as np
 from PIL import Image
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import run  # noqa: E402  fixtures/run.py
+
+# The configuration eXoDOS's metadata has for the game, in `installed`.
+CONF = "eXo/eXoDOS/!dos/JungleJa/dosbox.conf"
+# The size of the video's frames: the game's 320x240, doubled.
+VIDEO_SIZE = (640, 480)
 
 
 def api(url, path, body=None):
@@ -92,32 +104,46 @@ def steps(frames):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--exe", required=True, help="the rust-dos build")
-    p.add_argument("--conf", required=True, help="eXoDOS's dosbox.conf for the game")
-    p.add_argument("--work", required=True, help="an empty folder for the run")
+    p.add_argument("--installed", required=True, help="the folder in eXoDOS's layout that files.json lists")
+    p.add_argument("--work", required=True, help="an empty folder for the run, made if it isn't there")
     p.add_argument("--seconds", type=float, default=5, help="how long to walk and record")
     a = p.parse_args()
 
+    installed = pathlib.Path(a.installed).resolve()
+    files = json.loads((HERE / "files.json").read_text(encoding="utf-8"))
+    try:
+        run.check_files(files, {"installed": installed})
+    except run.Refused as error:
+        raise SystemExit(f"refused: {error}")
     work = os.path.abspath(a.work)
-    os.makedirs(work)
+    os.makedirs(work, exist_ok=True)
+    if os.listdir(work):
+        raise SystemExit(f"--work {work} isn't empty")
     cap = os.path.join(work, "cap").replace("\\", "/")
-    with open(os.path.join(work, "rust-dos.conf"), "w") as f:
-        f.write(f"[emulator]\ncapture_dir={cap}\n")
+    # The emulated keyboard's layout is the host's unless set, and the
+    # launcher's choice is typed.
+    with open(os.path.join(work, "rust-dos.conf"), "w", encoding="utf-8") as f:
+        f.write(f"[emulator]\ncapture_dir={cap}\nkeyboard_layout=us\n")
     out = open(os.path.join(work, "stdout.txt"), "w")
-    args = [a.exe, "--config", os.path.join(work, "rust-dos.conf"), "--import", a.conf]
+    args = [a.exe, "--config", os.path.join(work, "rust-dos.conf"), "--import", str(installed / CONF)]
     args += ["--debug-server", "127.0.0.1:0", "--log", os.path.join(work, "run.log"), "--mute"]
     proc = subprocess.Popen(args, stdout=out, stderr=subprocess.STDOUT, cwd=work)
     try:
         url = None
         for _ in range(150):
             time.sleep(0.2)
-            m = re.search(r"listening on (http://[0-9.:]+)/", open(os.path.join(work, "stdout.txt")).read())
+            with open(os.path.join(work, "stdout.txt"), encoding="utf-8", errors="replace") as f:
+                m = re.search(r"listening on (http://[0-9.:]+)/", f.read())
             if m:
                 url = m.group(1)
                 break
         if url is None:
             raise SystemExit("no debug server")
-        profile = glob.glob(os.path.join(work, "games", "*.conf"))[0]
-        cycles = [line.strip() for line in open(profile) if line.startswith("cycles=")]
+        profiles = glob.glob(os.path.join(work, "games", "*.conf"))
+        if len(profiles) != 1:
+            raise SystemExit(f"the import made {len(profiles)} profiles, not one")
+        with open(profiles[0], encoding="utf-8", errors="replace") as f:
+            cycles = [line.strip() for line in f if line.startswith("cycles=")]
         print("imported:", ", ".join(cycles) or "no cycles line")
 
         # The launcher's menu, the intro, the title and its pan, the main
@@ -160,14 +186,22 @@ def main():
     os.makedirs(pictures)
     subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-fps_mode", "passthrough",
                     os.path.join(pictures, "%04d.png")], check=True)
+    pngs = sorted(glob.glob(os.path.join(pictures, "*.png")))
+    if len(pngs) < 2:
+        raise SystemExit(f"the video has {len(pngs)} frames")
+    with Image.open(pngs[0]) as first:
+        if first.size != VIDEO_SIZE:
+            raise SystemExit(f"the video is {first.size[0]}x{first.size[1]}, not 640x480")
     # The playfield below the status bar, in game pixels (the video is
     # at twice the size).
-    frames = [np.asarray(Image.open(f).convert("L"), dtype=np.int16)[60:440:2, ::2]
-              for f in sorted(glob.glob(os.path.join(pictures, "*.png")))]
+    frames = [np.asarray(Image.open(f).convert("L"), dtype=np.int16)[60:440:2, ::2] for f in pngs]
     s = steps(frames)
     # The walk ends where the first tree stump blocks it: count the
     # frames up to the last that moved.
-    moving = s[: max(i for i, d in enumerate(s) if d) + 1]
+    moved = [i for i, d in enumerate(s) if d]
+    if not moved:
+        raise SystemExit("the playfield never moved: the walk isn't in the video")
+    moving = s[: moved[-1] + 1]
     hist = {d: moving.count(d) for d in sorted(set(moving))}
     print(json.dumps({"frames": len(moving), "histogram": hist,
                       "mean": round(sum(moving) / len(moving), 3),

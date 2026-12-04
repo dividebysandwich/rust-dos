@@ -15,17 +15,19 @@ and its CD image as D:.
 
 ## The scroll check
 
-`scroll_check.py` imports `dosbox.conf` with the build given, in a work
-folder of its own, so the game runs with the profile the import made.
-It chooses the Sound Blaster at eXoDOS's menu, goes past the intro to
-the main menu, starts a one-player game and records a video of the
-player walking right, until the first tree stump stops him. It prints
-the `cycles` line of the imported profile, and the horizontal step
-between each pair of the video's frames, in the game's pixels:
+`scroll_check.py` checks the files in `installed` against `files.json`,
+and stops if one differs. Then it imports `dosbox.conf` with the build
+given, in a work folder of its own with `keyboard_layout=us`, so the
+game runs with the profile the import made. It chooses the Sound
+Blaster at eXoDOS's menu, goes past the intro to the main menu, starts
+a one-player game and records a video of the player walking right,
+until the first tree stump stops him. It prints the `cycles` line of
+the imported profile, and the horizontal step between each pair of the
+video's frames, in the game's pixels:
 
 ```
 python fixtures/jungle-jack/scroll_check.py --exe BUILD --work DIR \
-    --conf installed/eXo/eXoDOS/!dos/JungleJa/dosbox.conf
+    --installed installed
 ```
 
 The check can't be deterministic, as it compares `cycles=max` with
@@ -35,7 +37,8 @@ of the machine's time, so the machine isn't stopped for each frame, as
 a breakpoint at the game's retrace wait would. Stopping at each frame
 hides the uneven steps below. The video's 60 frames a second against
 the game's 59.71 repeat about one frame in 200, which reads as a step of
-0. It runs on Windows only, and needs ffmpeg, numpy and Pillow.
+0. It runs on Windows only, and needs ffmpeg, numpy, Pillow and
+xxhash.
 
 ## Results
 
