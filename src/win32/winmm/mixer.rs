@@ -236,13 +236,16 @@ fn find(cpu: &Cpu, handle: u32) -> Option<usize> {
 
 /// The mixer device an object of mixerOpen's or the others' `flags`
 /// names: the mixer (0), or the error.
+///
+/// For a mixer, Windows 98 SE doesn't look at MIXER_OBJECTF_HANDLE: with
+/// MIXER_OBJECTF_MIXER and MIXER_OBJECTF_HMIXER alike, the object is a
+/// device id if it is below the number of mixers, else an open mixer's
+/// handle, and anything else gets MMSYSERR_BADDEVICEID. So a "handle" of
+/// 0 names mixer 0, which Hardcore 4x4 opens that way
+/// (`tests/win32/data/win98se-mixer-object.txt`).
 fn device_of(cpu: &Cpu, object: u32, flags: u32) -> Result<(), u32> {
     let handle = flags & MIXER_OBJECTF_HANDLE != 0;
     match flags & MIXER_OBJECTF_TYPEMASK {
-        MIXER_OBJECTF_MIXER if handle => {
-            find(cpu, object).ok_or(MMSYSERR_INVALHANDLE)?;
-        }
-        // A mixer's handle does for its id.
         MIXER_OBJECTF_MIXER if object != 0 && find(cpu, object).is_none() => {
             return Err(MMSYSERR_BADDEVICEID);
         }
@@ -370,9 +373,14 @@ pub fn mixer_get_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let result = device_of(cpu, object, flags);
     // An auxiliary device without the mixer, or a bad aux id, gets -1
-    // for its mixer, as on Windows 95.
-    let aux = flags & MIXER_OBJECTF_TYPEMASK == MIXER_OBJECTF_AUX;
-    if result.is_err() && (!aux || at == 0) {
+    // for its mixer, as on Windows 95, and so does a bad mixer id or
+    // handle on Windows 98 SE (its probe is
+    // `tests/win32/data/win98se-mixer-object.txt`).
+    let writes_none = matches!(
+        flags & MIXER_OBJECTF_TYPEMASK,
+        MIXER_OBJECTF_AUX | MIXER_OBJECTF_MIXER
+    );
+    if result.is_err() && (!writes_none || at == 0) {
         return result.err();
     }
     if at == 0 {
@@ -1076,5 +1084,137 @@ mod tests {
         assert_eq!(cpu.bus.guest_read_32(AT), 0x4000_2000);
         let left = 0x2000 as f32 / 65535.0;
         assert_eq!(mixer(&mut cpu).gain(MIC), (left, left));
+    }
+
+    /// What a probe got from Windows 98 SE's mixer functions for ids,
+    /// handles and object types that don't match, the source beside it.
+    const WIN98SE_OBJECT: &str = include_str!("../../../tests/win32/data/win98se-mixer-object.txt");
+
+    /// The result the probe's log has for the case named `case`.
+    fn win98se_result(case: &str) -> u32 {
+        let start = format!("{case}: ");
+        let line = WIN98SE_OBJECT.lines().find(|l| l.starts_with(&start));
+        let line = line.unwrap_or_else(|| panic!("the log has {case}"));
+        let (_, rest) = line.split_once("result ").expect("a result");
+        rest.split(' ').next().unwrap().parse().unwrap()
+    }
+
+    /// mixerGetLineInfoA for the CD audio source by component type, on
+    /// `object` with the object type in `flags`.
+    fn cd_line(cpu: &mut Cpu, object: u32, flags: u32) -> u32 {
+        let mut line = vec![0; MIXERLINEA_SIZE as usize];
+        line[..4].copy_from_slice(&MIXERLINEA_SIZE.to_le_bytes());
+        line[24..28].copy_from_slice(&0x1005u32.to_le_bytes());
+        cpu.bus.guest_write_bytes(AT, &line);
+        let flags = flags | MIXER_GETLINEINFOF_COMPONENTTYPE;
+        mixer_get_line_info(cpu, &[object, AT, flags]).unwrap()
+    }
+
+    /// mixerGetLineControlsA for the CD's volume by type.
+    fn cd_volume(cpu: &mut Cpu, object: u32, flags: u32) -> u32 {
+        let words = [
+            MIXERLINECONTROLSA_SIZE,
+            line_id(CD),
+            0x5003_0001,
+            1,
+            MIXERCONTROLA_SIZE,
+            AT + 0x100,
+        ];
+        for (k, v) in words.into_iter().enumerate() {
+            cpu.bus.guest_write_32(AT + 4 * k as u32, v);
+        }
+        let flags = flags | MIXER_GETLINECONTROLSF_ONEBYTYPE;
+        mixer_get_line_controls(cpu, &[object, AT, flags]).unwrap()
+    }
+
+    /// A MIXERCONTROLDETAILS for one channel of the CD's volume.
+    fn cd_details(cpu: &mut Cpu) {
+        let id = control_id(CD, false);
+        for (k, v) in [24, id, 1, 0, 4, AT + 0x100].into_iter().enumerate() {
+            cpu.bus.guest_write_32(AT + 4 * k as u32, v);
+        }
+    }
+
+    /// mixerOpen's handle, or 0 if it failed.
+    fn open(cpu: &mut Cpu, id: u32, flags: u32) -> (u32, u32) {
+        cpu.bus.guest_write_32(AT, 0xDEAD_BEEF);
+        let result = mixer_open(cpu, &[AT, id, 0, 0, flags]).unwrap();
+        (result, cpu.bus.guest_read_32(AT))
+    }
+
+    /// Hardcore 4x4 opens the mixer with MIXER_OBJECTF_HMIXER and 0 for
+    /// the handle (#2808). Windows 98 SE takes a mixer's id or handle
+    /// alike under either object type, and answers with
+    /// MMSYSERR_BADDEVICEID for one that is neither, so the game gets
+    /// its mixer and the CD's volume. The other object types keep the
+    /// handle check.
+    #[test]
+    fn a_mixer_object_is_an_id_or_a_handle_whatever_its_flags_say() {
+        let mut cpu = machine();
+        let hmixer = MIXER_OBJECTF_MIXER | MIXER_OBJECTF_HANDLE;
+        let (result, game) = open(&mut cpu, 0, hmixer);
+        assert_eq!(result, win98se_result("open A"));
+        assert_eq!(result, MMSYSERR_NOERROR);
+        let flags = MIXER_OBJECTF_MIXER;
+        assert_eq!(cd_line(&mut cpu, game, flags), win98se_result("lineinfo A"));
+        assert_eq!(cd_volume(&mut cpu, game, flags), win98se_result("controls A"));
+        cd_details(&mut cpu);
+        let got = mixer_get_control_details(&mut cpu, &[game, AT, hmixer]);
+        assert_eq!(got, Some(win98se_result("get A")));
+        let set = mixer_set_control_details(&mut cpu, &[game, AT, hmixer]);
+        assert_eq!(set, Some(win98se_result("set A")));
+
+        for (case, id, flags) in [
+            ("open C1 id 1 mixer", 1, MIXER_OBJECTF_MIXER),
+            ("open C2 id 1 hmixer", 1, hmixer),
+            ("open C3 bogus hmixer", 0x1234, hmixer),
+            ("open C4 bogus mixer", 0x1234, MIXER_OBJECTF_MIXER),
+            ("open C5 -1 hmixer", u32::MAX, hmixer),
+            ("open C6 open handle as hmixer", game, hmixer),
+            ("open C7 open handle as mixer id", game, MIXER_OBJECTF_MIXER),
+            ("open C8 id 0 waveout", 0, MIXER_OBJECTF_WAVEOUT),
+            ("open C9 handle 0 hwaveout", 0, 0x9000_0000),
+            ("open C10 handle 0 hmidiout", 0, 0xB000_0000),
+            ("open C11 id 0 aux", 0, MIXER_OBJECTF_AUX),
+        ] {
+            let (result, handle) = open(&mut cpu, id, flags);
+            assert_eq!(result, win98se_result(case), "{case}");
+            if result != MMSYSERR_NOERROR {
+                assert_eq!(handle, 0xDEAD_BEEF, "{case}");
+            }
+        }
+
+        for (case, object, flags) in [
+            ("lineinfo D1 handle 0 hmixer", 0, hmixer),
+            ("lineinfo D3 bogus hmixer", 0x1234, hmixer),
+            ("lineinfo D4 bogus mixer", 0x1234, MIXER_OBJECTF_MIXER),
+            ("lineinfo D5 id 1 mixer", 1, MIXER_OBJECTF_MIXER),
+            ("lineinfo D6 handle hmixer", game, hmixer),
+        ] {
+            assert_eq!(cd_line(&mut cpu, object, flags), win98se_result(case), "{case}");
+        }
+        let got = cd_volume(&mut cpu, 0, hmixer);
+        assert_eq!(got, win98se_result("controls D7 handle 0 hmixer"));
+        cd_details(&mut cpu);
+        let got = mixer_get_control_details(&mut cpu, &[0, AT, hmixer]);
+        assert_eq!(got, Some(win98se_result("get D9 handle 0 hmixer")));
+
+        for (case, object, flags, id) in [
+            ("getid D12 handle hmixer", game, hmixer, 0),
+            ("getid D13 handle as mixer id", game, MIXER_OBJECTF_MIXER, 0),
+            ("getid D14 handle 0 hmixer", 0, hmixer, 0),
+            ("getid D16 bogus", 0x1234, hmixer, u32::MAX),
+        ] {
+            cpu.bus.guest_write_32(AT + 0x200, 0xDEAD_BEEF);
+            let got = mixer_get_id(&mut cpu, &[object, AT + 0x200, flags]);
+            assert_eq!(got, Some(win98se_result(case)), "{case}");
+            assert_eq!(cpu.bus.guest_read_32(AT + 0x200), id, "{case}");
+        }
+
+        let closed = mixer_close(&mut cpu, &[0]);
+        assert_eq!(closed, Some(win98se_result("close 0")));
+        let closed = mixer_close(&mut cpu, &[0x1234]);
+        assert_eq!(closed, Some(win98se_result("close bogus")));
+        assert_eq!(mixer_close(&mut cpu, &[game]), Some(win98se_result("close A")));
     }
 }
