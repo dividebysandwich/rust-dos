@@ -771,6 +771,9 @@ pub struct Voodoo {
     catch_ups: Cell<u64>,
     /// Waits for the workers while they had jobs, for the debugger.
     drains: Cell<u64>,
+    /// Runs of writes through the pixel pipeline given to the workers
+    /// (`Job::Lfb`), for the debugger.
+    lfb_jobs: u64,
     /// Writes that came from the bus one at a time (`Bus::voodoo_write`),
     /// and runs of writes that came together (calls of `write_run`, more
     /// than one for a triangle that writes with effects split) with the
@@ -909,6 +912,7 @@ impl Voodoo {
             counters_read: Cell::new(false),
             catch_ups: Cell::new(0),
             drains: Cell::new(0),
+            lfb_jobs: 0,
             bus_writes: 0,
             runs: 0,
             run_writes: 0,
@@ -2751,6 +2755,7 @@ impl Voodoo {
         v["held_conversions"] = self.held_conversions.get().into();
         v["bus_writes"] = self.bus_writes.into();
         v["drains"] = self.drains.get().into();
+        v["lfb_jobs"] = self.lfb_jobs.into();
         v["write_runs"] = self.runs.into();
         v["run_writes"] = self.run_writes.into();
         v

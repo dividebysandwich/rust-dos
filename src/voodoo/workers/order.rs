@@ -302,7 +302,7 @@ impl Record {
     /// to the record.
     pub fn turn(&mut self, job: &Job) -> Turn {
         let fb = match job {
-            Job::Triangle { st, .. } | Job::Fastfill { st, .. } => &st.fb,
+            Job::Triangle { st, .. } | Job::Fastfill { st, .. } | Job::Lfb { st, .. } => &st.fb,
             Job::Pixels { fb, .. } | Job::Rows { fb, .. } => fb,
             Job::Bytes { .. } | Job::Meet | Job::Whole(_) => {
                 self.clear();
@@ -343,6 +343,20 @@ impl Record {
                 let rows = backlog::buffer_rows(st, *y0, *y1);
                 let uses = uses(buffers(st, false), rows, (*x0, *x1), size);
                 (uses, *x1)
+            }
+            // Each pixel reads and writes its own words, where a triangle
+            // drawn with the same state would.
+            Job::Lfb { st, pixels } => {
+                let (mut x0, mut x1, mut y0, mut y1) = (i32::MAX, i32::MIN, i32::MAX, i32::MIN);
+                for px in pixels {
+                    (x0, x1) = (x0.min(px.x), x1.max(px.x + 1));
+                    (y0, y1) = (y0.min(px.y), y1.max(px.y + 1));
+                }
+                if x0 >= x1 {
+                    return Turn::Queued;
+                }
+                let rows = backlog::buffer_rows(st, y0, y1);
+                (uses(buffers(st, true), rows, (x0, x1), size), x1)
             }
             Job::Rows {
                 base,
