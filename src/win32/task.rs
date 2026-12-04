@@ -166,6 +166,7 @@ pub static TASKS: &[Step] = &[
     super::riched32::stream_step,
     super::dmusic::stream_step,
     super::advpack::step,
+    super::shell32::desk::step,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -201,6 +202,7 @@ pub const OLEAUT32_OBJECTS: u16 = 49;
 pub const RICHED32_STREAM: u16 = 50;
 pub const DMUSIC_STREAM: u16 = 51;
 pub const ADVPACK: u16 = 52;
+pub const DESK: u16 = 53;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's

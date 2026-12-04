@@ -34,8 +34,10 @@ use super::mem::Vram;
 use super::raster::{self, RasterState, Stats, TriParams};
 use super::setup::render_triangle;
 use order::{Record, Turn};
-use std::collections::VecDeque;
-use std::sync::{Arc, Condvar, Mutex};
+use crate::render::pool;
+#[cfg(test)]
+use std::sync::{Arc, Condvar};
+use std::sync::Mutex;
 
 mod order;
 pub use order::Buffer;
@@ -71,8 +73,8 @@ pub enum Job {
     /// Bytes put into the memory between the jobs before them and those
     /// after, in runs: run `(at, len)` puts the next `len` of `bytes`
     /// from byte `at` on. Rows are no use here, as every worker's
-    /// triangles read the textures (see `worker`). The worker that owns
-    /// row 0 writes them.
+    /// triangles read the textures (see `Work::meets` below). The worker
+    /// that owns row 0 writes them.
     Bytes {
         fb: Vram,
         runs: Vec<(usize, usize)>,
@@ -119,16 +121,6 @@ impl Job {
     pub fn bytes(fb: Vram, at: usize, bytes: Vec<u8>) -> Job {
         let runs = vec![(at, bytes.len())];
         Job::Bytes { fb, runs, bytes }
-    }
-
-    /// Whether the workers meet around the job, which is a batch of its
-    /// own.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn meets(&self) -> bool {
-        matches!(
-            self,
-            Job::Bytes { .. } | Job::Copy { .. } | Job::Meet | Job::Whole(_)
-        )
     }
 
     /// Draw all of it, here.
@@ -234,96 +226,27 @@ impl Job {
     }
 }
 
-struct Queue {
-    /// Batches not yet drawn by every worker, with their numbers.
-    batches: VecDeque<(u64, Arc<Vec<Job>>)>,
-    /// The number of the last batch given out.
-    last: u64,
-    /// The last batch each worker finished.
-    done: Vec<u64>,
-    /// The jobs in `batches`.
-    jobs: usize,
-    /// The bytes of `Job::Bytes` in `batches`.
-    bytes: usize,
-    /// How many times the emulator found the queue full.
-    full: u64,
-    /// What the workers counted.
-    stats: Stats,
-    shutdown: bool,
-    /// A worker's panic, handed on to the emulator.
-    panic: Option<Box<dyn std::any::Any + Send>>,
-    /// Batches every worker has drawn, emptied, for the emulator to fill
-    /// again (`Pool::take_pending`).
-    spare: Vec<Vec<Job>>,
-    /// The batch each worker waits for at a meeting, or 0.
-    #[cfg(test)]
-    meeting: Vec<u64>,
-    /// How many times the workers were told to meet for jobs that share
-    /// memory, and how many of those were for a job drawn whole.
-    #[cfg(test)]
-    meetings: u64,
-    #[cfg(test)]
-    wholes: u64,
-}
-
-impl Queue {
-    /// Whether the emulator has to wait before it queues more. Batches
-    /// count from the slowest worker's; a panic counts as finished, and
-    /// reaches the emulator at the next `flush`.
-    fn full(&self) -> bool {
-        self.over(1) && !self.shutdown
-    }
-
-    /// Whether the queue holds more than `1 / share` of a limit: of the
-    /// batches (from the slowest worker's), the jobs or the bytes.
-    fn over(&self, share: usize) -> bool {
-        let oldest = self.done.iter().copied().min().unwrap_or(self.last);
-        (self.last - oldest) * share as u64 > MAX_BATCHES
-            || self.jobs * share > MAX_JOBS
-            || self.bytes * share > MAX_BYTES
-    }
-}
-
-/// The bytes of `Job::Bytes` a batch holds.
-fn bytes_of(batch: &[Job]) -> usize {
-    let len = |job: &Job| match job {
-        Job::Bytes { bytes, .. } => bytes.len(),
-        _ => 0,
-    };
-    batch.iter().map(len).sum()
-}
-
-struct Shared {
-    queue: Mutex<Queue>,
-    /// New work, or shut down.
-    work: Condvar,
-    /// A worker finished a batch.
-    idle: Condvar,
-}
-
 /// Jobs not yet given out, and the memory used since the workers met.
 struct Pending {
     jobs: Vec<Job>,
     record: Record,
 }
 
-/// The workers, or none.
+/// The workers (`crate::render::pool`), or none, and the jobs not yet
+/// given out.
 pub struct Pool {
-    shared: Arc<Shared>,
+    pub(super) queue: pool::Pool<Job>,
     pending: Mutex<Pending>,
-    workers: usize,
-    /// The queue's `last`, read without its lock (`latest_batch`).
-    given_out: std::sync::atomic::AtomicU64,
-    #[cfg(not(target_arch = "wasm32"))]
-    threads: Vec<std::thread::JoinHandle<()>>,
+    /// How many times the workers were told to meet for jobs that share
+    /// memory, and how many of those were for a job drawn whole.
+    #[cfg(test)]
+    meetings: std::sync::atomic::AtomicU64,
+    #[cfg(test)]
+    wholes: std::sync::atomic::AtomicU64,
 }
 
 /// How many jobs go out at a time.
 const BATCH: usize = 128;
-
-/// Emptied batches kept for the emulator to fill again: it fills one at
-/// a time, and the workers hand them back as fast as they finish them.
-const SPARE_BATCHES: usize = 8;
 
 /// Jobs the workers may have before the emulator waits for them: what
 /// a frame buffer read or a save state may have to wait for. 8,192
@@ -361,56 +284,56 @@ const SHOWN_SHARE: usize = 2;
 /// card's memory many times over while triangles use it.
 const MAX_BYTES: usize = 4 << 20;
 
+impl pool::Work for Job {
+    type Stats = Stats;
+    const BATCH: usize = BATCH;
+    const MAX_JOBS: usize = MAX_JOBS;
+    const MAX_BATCHES: u64 = MAX_BATCHES;
+    const MAX_BYTES: usize = MAX_BYTES;
+
+    /// Bytes (`Job::Bytes`) are read by every worker's triangles, so the
+    /// workers meet around them. They meet the same way around a job
+    /// drawn whole (`Job::Whole`), and at a `Job::Meet`, where there is
+    /// nothing to draw.
+    fn meets(&self) -> bool {
+        matches!(
+            self,
+            Job::Bytes { .. } | Job::Copy { .. } | Job::Meet | Job::Whole(_)
+        )
+    }
+
+    fn bytes(&self) -> usize {
+        match self {
+            Job::Bytes { bytes, .. } => bytes.len(),
+            _ => 0,
+        }
+    }
+
+    fn run_batch(batch: &[Job], k: usize, n: usize, stats: &mut Stats) {
+        let mut stipple = 0;
+        for job in batch {
+            job.run(|row| row >= 0 && row as usize % n == k, &mut stipple, stats);
+        }
+    }
+
+    fn add_stats(total: &mut Stats, part: &Stats) {
+        total.add(part);
+    }
+}
+
 impl Pool {
     /// `workers` threads, or none to draw every job at once.
     pub fn new(workers: usize) -> Self {
-        #[cfg(target_arch = "wasm32")]
-        let workers = {
-            let _ = workers;
-            0
-        };
-        let shared = Arc::new(Shared {
-            queue: Mutex::new(Queue {
-                batches: VecDeque::new(),
-                last: 0,
-                done: vec![0; workers],
-                jobs: 0,
-                bytes: 0,
-                full: 0,
-                stats: Stats::default(),
-                shutdown: false,
-                panic: None,
-                spare: Vec::new(),
-                #[cfg(test)]
-                meeting: vec![0; workers],
-                #[cfg(test)]
-                meetings: 0,
-                #[cfg(test)]
-                wholes: 0,
-            }),
-            work: Condvar::new(),
-            idle: Condvar::new(),
-        });
-        #[cfg(not(target_arch = "wasm32"))]
-        let threads = (0..workers)
-            .map(|k| {
-                let shared = shared.clone();
-                std::thread::Builder::new()
-                    .name(format!("3dfx {}", k))
-                    .spawn(move || worker(shared, k, workers))
-                    .expect("starting a 3dfx render thread")
-            })
-            .collect();
         Self {
-            shared,
+            queue: pool::Pool::new(workers, "3dfx "),
             pending: Mutex::new(Pending {
                 jobs: Vec::new(),
                 record: Record::default(),
             }),
-            workers,
-            given_out: std::sync::atomic::AtomicU64::new(0),
-            #[cfg(not(target_arch = "wasm32"))]
-            threads,
+            #[cfg(test)]
+            meetings: Default::default(),
+            #[cfg(test)]
+            wholes: Default::default(),
         }
     }
 
@@ -418,108 +341,62 @@ impl Pool {
     /// emulator's, at most 4 (`RUST_DOS_VOODOO_THREADS` overrides it, for
     /// benchmarks).
     pub fn default_workers() -> usize {
-        if let Some(n) = std::env::var("RUST_DOS_VOODOO_THREADS").ok().and_then(|v| v.parse().ok()) {
-            return n;
-        }
-        std::thread::available_parallelism().map_or(0, |n| n.get().saturating_sub(1).min(4))
+        pool::default_workers("RUST_DOS_VOODOO_THREADS", 4)
     }
 
     pub fn workers(&self) -> usize {
-        self.workers
+        self.queue.workers()
     }
 
     /// Draw `job`: at once without workers, otherwise in its turn.
     pub fn submit(&self, job: Job) {
-        if self.workers == 0 {
+        let workers = self.queue.workers();
+        if workers == 0 {
             let mut stats = Stats::default();
             let mut stipple = 0;
             job.run(|_| true, &mut stipple, &mut stats);
-            self.shared.queue.lock().unwrap().stats.add(&stats);
+            self.queue.add_stats(&stats);
             return;
         }
         let mut pending = self.pending.lock().unwrap();
         // A worker alone draws every job in order, and each one's rows.
-        let turn = if self.workers == 1 && !matches!(job, Job::Bytes { .. }) {
+        let turn = if workers == 1 && !matches!(job, Job::Bytes { .. }) {
             Turn::Queued
         } else {
             pending.record.turn(&job)
         };
         if turn != Turn::Queued {
-            let batch = self.take_pending(&mut pending.jobs);
+            let batch = self.queue.take_pending(&mut pending.jobs);
             drop(pending);
-            self.publish(batch);
+            self.queue.publish(batch);
             if turn == Turn::Alone {
                 // Bytes and moves meet by themselves (`Job::meets`).
-                self.publish(vec![match job {
+                self.queue.publish(vec![match job {
                     Job::Bytes { .. } | Job::Copy { .. } => job,
-                    job => Job::Whole(Box::new(job)),
+                    job => {
+                        #[cfg(test)]
+                        {
+                            use std::sync::atomic::Ordering::Relaxed;
+                            self.meetings.fetch_add(1, Relaxed);
+                            self.wholes.fetch_add(1, Relaxed);
+                        }
+                        Job::Whole(Box::new(job))
+                    }
                 }]);
                 return;
             }
-            self.publish(vec![Job::Meet]);
+            #[cfg(test)]
+            self.meetings.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.queue.publish(vec![Job::Meet]);
             pending = self.pending.lock().unwrap();
         }
         // Frame buffer writes go out at once: they come in big jobs.
         let now = matches!(job, Job::Pixels { .. });
         pending.jobs.push(job);
         if now || pending.jobs.len() >= BATCH {
-            let batch = self.take_pending(&mut pending.jobs);
+            let batch = self.queue.take_pending(&mut pending.jobs);
             drop(pending);
-            self.publish(batch);
-        }
-    }
-
-    /// The jobs `pending` holds, to give out, leaving in their place a
-    /// batch the workers have finished with (`Queue::spare`) or a new one
-    /// with room for `BATCH`. One that grew from nothing would move its
-    /// jobs each time it doubled. A few jobs, as go out before texture
-    /// data (`Job::Bytes`), move to a batch of their own size, and
-    /// `pending` keeps its room: the queue holds hundreds of such batches
-    /// (`MAX_BATCHES`), and with room for `BATCH` each they would take
-    /// about 100 KB apiece.
-    fn take_pending(&self, pending: &mut Vec<Job>) -> Vec<Job> {
-        if pending.is_empty() {
-            return Vec::new();
-        }
-        if pending.len() < BATCH / 4 {
-            // `mem::take` would hand out the room this keeps.
-            #[allow(clippy::drain_collect)]
-            let few = pending.drain(..).collect();
-            pending.reserve(BATCH);
-            return few;
-        }
-        let spare = self.shared.queue.lock().unwrap().spare.pop();
-        std::mem::replace(pending, spare.unwrap_or_else(|| Vec::with_capacity(BATCH)))
-    }
-
-    fn publish(&self, batch: Vec<Job>) {
-        if batch.is_empty() {
-            return;
-        }
-        let mut queue = self.shared.queue.lock().unwrap();
-        queue.last += 1;
-        let number = queue.last;
-        self.given_out.store(number, std::sync::atomic::Ordering::Relaxed);
-        queue.jobs += batch.len();
-        queue.bytes += bytes_of(&batch);
-        #[cfg(test)]
-        match batch.first() {
-            Some(Job::Meet) => queue.meetings += 1,
-            Some(Job::Whole(_)) => {
-                queue.meetings += 1;
-                queue.wholes += 1;
-            }
-            _ => {}
-        }
-        queue.batches.push_back((number, Arc::new(batch)));
-        self.shared.work.notify_all();
-        // The memory ends up the same however long this takes, and the
-        // emulated clock doesn't see it.
-        if queue.full() {
-            queue.full += 1;
-            while queue.full() {
-                queue = self.shared.idle.wait(queue).unwrap();
-            }
+            self.queue.publish(batch);
         }
     }
 
@@ -528,113 +405,88 @@ impl Pool {
     pub fn flush(&self) {
         self.wait_for(self.mark());
         // Every job is drawn, so none is left to wait for.
-        if self.workers > 0 {
+        if self.queue.workers() > 0 {
             self.pending.lock().unwrap().record.clear();
         }
     }
 
     /// Give out what is pending, without waiting for it to be drawn.
     pub fn give_out(&self) {
-        if self.workers == 0 {
+        if self.queue.workers() == 0 {
             return;
         }
-        let batch = self.take_pending(&mut self.pending.lock().unwrap().jobs);
-        self.publish(batch);
+        let batch = self.queue.take_pending(&mut self.pending.lock().unwrap().jobs);
+        self.queue.publish(batch);
     }
 
     /// The batch the job submitted last is in, or goes out in: the next
     /// one while it waits, else the last given out.
     pub fn latest_batch(&self) -> u64 {
         let waiting = !self.pending.lock().unwrap().jobs.is_empty();
-        self.given_out.load(std::sync::atomic::Ordering::Relaxed) + waiting as u64
+        self.queue.given_out() + waiting as u64
     }
 
     /// The batch a job submitted now goes out in, unless it goes out on
     /// its own (`Job::Bytes`, `Job::Copy`, `Job::Whole`) or after a
     /// meeting: the one after the last given out.
     pub fn next_batch(&self) -> u64 {
-        self.given_out.load(std::sync::atomic::Ordering::Relaxed) + 1
+        self.queue.given_out() + 1
     }
 
     /// Give out what is pending, and the number of the last batch given
     /// out: `wait_for` it waits for the jobs submitted so far.
     pub fn mark(&self) -> u64 {
-        if self.workers == 0 {
+        if self.queue.workers() == 0 {
             return 0;
         }
         self.give_out();
-        self.shared.queue.lock().unwrap().last
+        self.queue.last()
     }
 
     /// Wait until every worker drew batch `number` (from `mark`) and those
     /// before it, leaving the later ones drawing. A worker's panic comes
     /// back here.
     pub fn wait_for(&self, number: u64) {
-        self.wait_until(number, None);
+        self.queue.wait_until(number, None);
     }
 
     /// The same for the picture: then also until the queue holds at most
     /// its share (`SHOWN_SHARE`) of each limit.
     pub fn wait_for_shown(&self, number: u64) {
-        self.wait_until(number, Some(SHOWN_SHARE));
-    }
-
-    fn wait_until(&self, number: u64, share: Option<usize>) {
-        if self.workers == 0 {
-            return;
-        }
-        let mut queue = self.shared.queue.lock().unwrap();
-        while queue.done.iter().any(|&d| d < number)
-            || share
-                .is_some_and(|share| queue.over(share) && !queue.shutdown && queue.panic.is_none())
-        {
-            queue = self.shared.idle.wait(queue).unwrap();
-        }
-        if let Some(panic) = queue.panic.take() {
-            drop(queue);
-            std::panic::resume_unwind(panic);
-        }
+        self.queue.wait_until(number, Some(SHOWN_SHARE));
     }
 
     /// Whether jobs are waiting or being drawn.
     pub fn busy(&self) -> bool {
-        if self.workers == 0 {
+        if self.queue.workers() == 0 {
             return false;
         }
         if !self.pending.lock().unwrap().jobs.is_empty() {
             return true;
         }
-        let queue = self.shared.queue.lock().unwrap();
-        queue.done.iter().any(|&d| d < queue.last)
+        self.queue.running()
     }
 
     /// How many times the emulator waited for room in the queue.
     pub fn full_waits(&self) -> u64 {
-        self.shared.queue.lock().unwrap().full
+        self.queue.full_waits()
     }
 
     /// What the workers counted (after a `flush`, all of it).
     pub fn stats(&self) -> Stats {
-        self.shared.queue.lock().unwrap().stats
+        self.queue.stats()
     }
 
     pub fn reset_stats(&self) {
-        self.shared.queue.lock().unwrap().stats = Stats::default();
+        self.queue.reset_stats()
     }
-}
 
-impl Drop for Pool {
-    fn drop(&mut self) {
-        {
-            let mut queue = self.shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-            queue.shutdown = true;
-            self.shared.work.notify_all();
-            self.shared.idle.notify_all();
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        for thread in self.threads.drain(..) {
-            let _ = thread.join();
-        }
+    /// How many times the workers were told to meet, and how many of
+    /// those were for a job drawn whole.
+    #[cfg(test)]
+    pub(super) fn meetings(&self) -> (u64, u64) {
+        use std::sync::atomic::Ordering::Relaxed;
+        (self.meetings.load(Relaxed), self.wholes.load(Relaxed))
     }
 }
 
@@ -677,83 +529,6 @@ impl Voodoo {
         // made, which then waits for them.
         self.note_drawn(super::Place::Bytes(first as u32, (end - first) as u64));
         true
-    }
-}
-
-/// Worker `k` of `n`: draw its rows of every batch, in order. Bytes
-/// (`Job::Bytes`) are read by every worker's triangles, so the workers meet
-/// around them: worker 0 waits for the others to finish the batch before,
-/// writes the bytes, and the others wait for that. They meet the same way
-/// around a job drawn whole (`Job::Whole`), and at a `Job::Meet`, where
-/// there is nothing to draw.
-#[cfg(not(target_arch = "wasm32"))]
-fn worker(shared: Arc<Shared>, k: usize, n: usize) {
-    let mut queue = shared.queue.lock().unwrap();
-    loop {
-        if queue.shutdown {
-            return;
-        }
-        let done = queue.done[k];
-        let Some((number, batch)) = queue.batches.iter().find(|(number, _)| *number > done).cloned() else {
-            queue = shared.work.wait(queue).unwrap();
-            continue;
-        };
-        let meets = batch.first().is_some_and(Job::meets);
-        while meets
-            && !queue.shutdown
-            && if k == 0 {
-                queue.done.iter().any(|&d| d + 1 < number)
-            } else {
-                queue.done[0] < number
-            }
-        {
-            #[cfg(test)]
-            if queue.meeting[k] != number {
-                queue.meeting[k] = number;
-                shared.idle.notify_all();
-            }
-            queue = shared.idle.wait(queue).unwrap();
-        }
-        #[cfg(test)]
-        {
-            queue.meeting[k] = 0;
-        }
-        if queue.shutdown {
-            return;
-        }
-        drop(queue);
-        let mut stats = Stats::default();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let mut stipple = 0;
-            for job in batch.iter() {
-                job.run(|row| row >= 0 && row as usize % n == k, &mut stipple, &mut stats);
-            }
-        }));
-        queue = shared.queue.lock().unwrap();
-        if let Err(panic) = result {
-            queue.panic.get_or_insert(panic);
-        }
-        queue.stats.add(&stats);
-        queue.done[k] = number;
-        // A batch every worker has drawn can go, emptied for the emulator
-        // to fill again. Each worker lets go of its own here, under the
-        // lock, so the queue holds the last one once all have drawn it.
-        drop(batch);
-        let oldest = queue.done.iter().copied().min().unwrap_or(0);
-        while queue.batches.front().is_some_and(|(number, _)| *number <= oldest) {
-            if let Some((_, batch)) = queue.batches.pop_front() {
-                queue.jobs -= batch.len();
-                queue.bytes -= bytes_of(&batch);
-                if let Ok(mut jobs) = Arc::try_unwrap(batch)
-                    && jobs.capacity() >= BATCH
-                    && queue.spare.len() < SPARE_BATCHES
-                {
-                    jobs.clear();
-                    queue.spare.push(jobs);
-                }
-            }
-        }
-        shared.idle.notify_all();
     }
 }
 
@@ -924,7 +699,7 @@ mod tests {
             });
             assert_eq!(submitted.load(Ordering::SeqCst), total);
             pool.flush();
-            let queue = pool.shared.queue.lock().unwrap();
+            let queue = pool.queue.shared.queue.lock().unwrap();
             assert_eq!((queue.jobs, queue.bytes), (0, 0));
         }
     }
@@ -965,7 +740,7 @@ mod tests {
         std::thread::scope(|s| {
             s.spawn(move || {
                 pool.wait_for_shown(shown);
-                let over = pool.shared.queue.lock().unwrap().over(SHOWN_SHARE);
+                let over = pool.queue.shared.queue.lock().unwrap().over(SHOWN_SHARE);
                 let _ = back.send(over);
             });
             let early = wait.recv_timeout(Duration::from_millis(50)).is_ok();
@@ -988,7 +763,7 @@ mod tests {
         let fb = Vram::new(0x100);
         let mut pending = Vec::with_capacity(BATCH);
         pending.push(Job::bytes(fb, 0, vec![1]));
-        let batch = pool.take_pending(&mut pending);
+        let batch = pool.queue.take_pending(&mut pending);
         assert_eq!((batch.len(), batch.capacity()), (1, 1));
         assert!(pending.is_empty() && pending.capacity() >= BATCH);
     }
@@ -1041,9 +816,9 @@ mod tests {
         }
         pool.flush();
         assert!(pool.pending.lock().unwrap().jobs.capacity() >= BATCH);
-        let queue = pool.shared.queue.lock().unwrap();
+        let queue = pool.queue.shared.queue.lock().unwrap();
         assert!(!queue.spare.is_empty(), "no batch came back");
-        assert!(queue.spare.len() <= SPARE_BATCHES);
+        assert!(queue.spare.len() <= pool::SPARE_BATCHES);
         let emptied = |b: &Vec<Job>| b.is_empty() && b.capacity() >= BATCH;
         assert!(queue.spare.iter().all(emptied));
     }

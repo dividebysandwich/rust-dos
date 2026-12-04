@@ -21,6 +21,7 @@ mod win16_generic_thunk_tests;
 mod win16_get_proc_address_tests;
 mod win16_hook_tests;
 mod win16_kernel_debug_tests;
+mod win16_lfn_tests;
 mod win16_lock_tests;
 mod win16_mmsystem_tests;
 mod win16_ole2_tests;

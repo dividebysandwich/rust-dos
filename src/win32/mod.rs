@@ -20,7 +20,7 @@ pub(crate) mod com;
 mod comctl32;
 mod comdlg32;
 pub(crate) use comdlg32::set_extended_error as set_comdlg_error;
-mod convert;
+pub(crate) mod convert;
 mod d3d8;
 mod d3d9;
 mod d3drm;
@@ -593,7 +593,8 @@ pub struct Win32 {
     os: version::WindowsVersion,
     /// The depth of the desktop (the `win32_depth` setting), and the
     /// depth the running processes have, the setting's when the first
-    /// of them started.
+    /// of them started. Display Properties changes both
+    /// (`sysparams::set_desktop_depth`).
     pub depth: crate::config::DesktopDepth,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own size (the `win32_desktop` setting), and the

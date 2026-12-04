@@ -1,0 +1,29 @@
+name: community label
+
+# Puts the community-reported label on each new issue opened by someone
+# other than the maintainers, kibertoad and dividebysandwich. Issues that a
+# GitHub App or another bot account opens are left alone, as they come from
+# tools set up for the repository. It reads only the issue's author and
+# number, and never checks out or runs the repository's code.
+on:
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  label:
+    if: >-
+      github.event.issue.user.type != 'Bot' &&
+      github.event.issue.user.login != 'kibertoad' &&
+      github.event.issue.user.login != 'dividebysandwich'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Add the label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: gh issue edit "$ISSUE" --add-label community-reported
