@@ -444,6 +444,15 @@ fn a_vxd_loads_from_its_file_and_answers_device_io_control() {
         request(a, l, HANDLE, CODE_FAILS)?;
         expect_eax(a, l, 0, 18)?;
         expect_error(a, l, ERROR_OF_CODE_3, 19)?;
+        // Without a place for the count, as Magic: The Gathering asks:
+        // the VxD writes it somewhere of the system's, and the call works.
+        for arg in [0, 0, 32, l.at(OUT), 0, 0, CODE_COUNTS] {
+            a.push(arg as i32)?;
+        }
+        a.push(dword_ptr(l.at(HANDLE) as u64))?;
+        a.call(l.import("DeviceIoControl"))?;
+        expect_eax(a, l, 1, 35)?;
+        expect_dword(a, l, OUT, 2, 36)?;
 
         close(a, l, HANDLE2, 20)?;
         request(a, l, HANDLE, CODE_COUNTS)?;

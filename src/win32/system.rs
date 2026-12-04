@@ -1198,6 +1198,11 @@ pub fn client_regs() -> u32 {
     SYSTEM + CLIENT_REGS
 }
 
+/// Where `enter_vxd` copies the words a control procedure is given.
+pub fn control_data() -> u32 {
+    SYSTEM + CLIENT_REGS - CONTROL_DATA_ROOM
+}
+
 /// The current VM's handle, as Get_Cur_VM_Handle gives it.
 pub fn vm_handle() -> u32 {
     static VM_BLOCK: std::sync::OnceLock<u32> = std::sync::OnceLock::new();

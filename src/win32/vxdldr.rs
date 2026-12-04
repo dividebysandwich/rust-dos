@@ -249,7 +249,7 @@ fn request(
     handle: u32,
     buffers: [u32; 4],
     returned: u32,
-) -> (ControlRegs, [u32; 12]) {
+) -> (ControlRegs, [u32; 13]) {
     let regs = ControlRegs {
         eax: W32_DEVICEIOCONTROL,
         ebx: ddb,
@@ -258,6 +258,15 @@ fn request(
         ..ControlRegs::default()
     };
     let [input, in_size, output, out_size] = buffers;
+    // DeviceIoControl without a place for the count: the VxD writes it
+    // to the dword after the DIOCParams, not to address 0. Where
+    // Windows 98 puts it then hasn't been probed. Magic: The Gathering
+    // passes none.
+    let returned = if returned == 0 {
+        system::control_data() + 4 * 12
+    } else {
+        returned
+    };
     let params = [
         system::client_regs(),
         system::vm_handle(),
@@ -270,6 +279,7 @@ fn request(
         returned,
         0,
         handle,
+        0,
         0,
     ];
     (regs, params)
