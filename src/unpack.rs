@@ -1,18 +1,22 @@
-//! InstallShield's installer archives (crates/installshield) as rust-dos
-//! uses them: `rust-dos unpack`, which lists an archive or extracts it to
-//! a host folder, and the placement of its files by file group, which a
-//! game profile's install (install.rs) shares.
+//! Host-side installer unpacking: InstallShield archives
+//! (crates/installshield), and the bounded Inno/GOG reader (crates/inno).
+//! A game profile's install (install.rs) shares only InstallShield
+//! placement by file group.
 //!
-//! An archive is a cabinet set, opened from its header (`data1.hdr`, or a
-//! `data1.cab` that starts with one), or an InstallShield 3 archive
-//! (`_SETUP.1`, a `.Z`). Which one a file is comes from its first bytes.
+//! An InstallShield archive is a cabinet set, opened from its header
+//! (`data1.hdr`, or a `data1.cab` that starts with one), or an
+//! InstallShield 3 archive (`_SETUP.1`, a `.Z`). An Inno executable
+//! is recognized by its loader marker and checked before extraction.
 
 use rust_dos_installshield::{
     Archive, Cabinet, Compression, Folder, Kind, Limits, Member, MembershipKind, OutsideStatus,
     PathConflict, Skipped,
 };
+use rust_dos_inno::Installer as InnoInstaller;
 use std::collections::HashMap;
 use std::io::Read;
+#[cfg(unix)]
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 /// An opened installer archive of either kind.
@@ -272,6 +276,14 @@ pub struct UnpackOptions {
 
 /// `rust-dos unpack`: the exit code.
 pub fn run(options: UnpackOptions) -> i32 {
+    match InnoInstaller::has_loader_marker(&options.archive) {
+        Ok(true) => return run_inno(&options),
+        Ok(false) => {}
+        Err(e) => {
+            eprintln!("rust-dos: {}: {}", options.archive.display(), e);
+            return 1;
+        }
+    }
     let source = match Source::open_path(&options.archive, options.compression) {
         Ok(source) => source,
         Err(e) => {
@@ -320,6 +332,78 @@ pub fn run(options: UnpackOptions) -> i32 {
         eprintln!("rust-dos: if every file fails, try again with --old-compression");
     }
     if failed > 0 { 1 } else { 0 }
+}
+
+/// Extract the bounded Inno/GOG profile into a new folder, without ever
+/// executing the setup program or interpreting its script.
+fn run_inno(options: &UnpackOptions) -> i32 {
+    if !options.groups.is_empty() || options.compression != Compression::Chunks {
+        eprintln!("rust-dos: --group and --old-compression apply only to InstallShield");
+        return 1;
+    }
+    let installer = match InnoInstaller::open_path(&options.archive) {
+        Ok(value) => value,
+        Err(e) => {
+            eprintln!("rust-dos: {}: {}", options.archive.display(), e);
+            return 1;
+        }
+    };
+    if options.list {
+        println!("{}", installer.profile());
+        for member in installer.members() {
+            println!("{:>12}  {:>4} parts  {}", member.size, member.parts, member.path);
+        }
+        return 0;
+    }
+    if options.to.as_path() == Path::new(".") {
+        eprintln!("rust-dos: Inno unpacking requires --to NEW_FOLDER");
+        return 1;
+    }
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    builder.mode(0o700);
+    if let Err(e) = builder.create(&options.to) {
+        eprintln!("rust-dos: {}: {}", options.to.display(), e);
+        return 1;
+    }
+    let mut written = 0usize;
+    for (index, member) in installer.members().iter().enumerate() {
+        let target = member
+            .path
+            .split('/')
+            .fold(options.to.clone(), |path, component| path.join(component));
+        let mut created = false;
+        let result = (|| -> Result<(), String> {
+            let parent = target.parent().ok_or("missing output parent")?;
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            let file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&target)
+                .map_err(|e| e.to_string())?;
+            created = true;
+            let mut out = std::io::BufWriter::new(file);
+            installer
+                .copy_entry(index, &mut out)
+                .map_err(|e| e.to_string())?;
+            std::io::Write::flush(&mut out).map_err(|e| e.to_string())?;
+            Ok(())
+        })();
+        if let Err(e) = result {
+            if created {
+                let _ = std::fs::remove_file(&target);
+            }
+            eprintln!("rust-dos: {}: {}", member.path, e);
+            eprintln!(
+                "rust-dos: {} holds the files extracted before this error",
+                options.to.display()
+            );
+            return 1;
+        }
+        written += 1;
+    }
+    println!("{} files extracted to {}", written, options.to.display());
+    0
 }
 
 /// Why `groups` can't be extracted from `source`: an InstallShield 3

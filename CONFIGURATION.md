@@ -5198,7 +5198,7 @@ It reads no configuration file, and the machine has the default hardware.
 | `--screen` | Print the text screen at the end when nothing was printed through DOS, for programs that write to the screen's memory |
 | `--win32` | Run Win32 console programs with the built-in Windows, as `win32=true` does |
 
-### Unpacking InstallShield installers
+### Unpacking installer archives
 
 `rust-dos unpack ARCHIVE` lists or extracts a Windows game's installer
 archives on the host, without running its setup program: an
@@ -5226,6 +5226,26 @@ It exits with 1 when the archive doesn't open, a group isn't in it, or a
 file fails its check. A game profile's
 [`[install]`](#unpacking-the-installer) section unpacks the same
 archives from the game's drives.
+
+The host command also accepts a GOG Inno Setup 5.6.0 to 5.6.2 Unicode
+setup executable. It reads the installer without running it, reconstructs
+direct files and GOG Galaxy multipart files, and checks the format's
+CRC32, SHA1 and MD5 values. The reader tries the 5.6.x header layouts
+and accepts one only when its file and data tables agree. Other Inno
+versions, encrypted data, external slices and unfamiliar scripts are
+refused. This does not add Inno support to a game profile's
+`[install]` section.
+
+```sh
+rust-dos unpack --list setup_game.exe
+rust-dos unpack --to ~/game-files/game/new-install setup_game.exe
+```
+
+For Inno, `--to` must name a directory that does not yet exist. The
+reader creates it, and never overwrites an earlier extraction. If a
+file fails a check, the command exits with 1 and leaves the earlier
+extracted files in that new directory for inspection. `--group` and
+`--old-compression` apply only to InstallShield.
 
 ### Reporting a game to the almanac
 
