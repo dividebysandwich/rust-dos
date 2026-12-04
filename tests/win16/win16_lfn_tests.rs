@@ -51,9 +51,10 @@ fn expect_byte(code: &mut Code, at: u16, value: u8, check: u8) {
 /// A Windows 3.1 program makes C:\Long Folder, creates "A long name.txt"
 /// in it and writes 4 bytes, finds it by a pattern with its long name and
 /// size and its 8.3 alias, finds nothing more, gets the folder's 8.3
-/// path and no 8.3 path for a file that isn't there, and renames the
-/// file to "Renamed long name.txt". It ends with 1, or with the number
-/// of the check that failed.
+/// path, no 8.3 path for a file that isn't there and no long path for one
+/// in a folder that isn't, and renames the file to "Renamed long
+/// name.txt". It ends with 1, or with the number of the check that
+/// failed.
 #[test]
 fn a_windows_program_makes_finds_and_renames_files_by_long_names() {
     let mut code = Code::new();
@@ -126,6 +127,16 @@ fn a_windows_program_makes_finds_and_renames_files_by_long_names() {
     fail(&mut code, 17);
     code.emit(&[0x3D, 0x02, 0x00, 0x74, 0x06]); // cmp ax,2; je over
     fail(&mut code, 18);
+
+    // CL=02h too, and a file whose folder isn't there fails with error 3.
+    mov(&mut code, MOV_AX, 0x7160);
+    mov(&mut code, MOV_CX, 2);
+    mov(&mut code, MOV_DI, BUFFER);
+    strings.push((mov(&mut code, MOV_SI, 0), "C:\\No folder\\Not here.txt"));
+    code.emit(&[0xCD, 0x21, 0x72, 0x06]); // int 21h; jc over the exit
+    fail(&mut code, 19);
+    code.emit(&[0x3D, 0x03, 0x00, 0x74, 0x06]); // cmp ax,3; je over
+    fail(&mut code, 20);
 
     // 7156h: rename it, DS:DX to ES:DI, both in the code segment.
     code.emit(&[0x0E, 0x07]); // push cs; pop es

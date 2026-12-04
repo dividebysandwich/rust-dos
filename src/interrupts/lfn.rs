@@ -354,10 +354,13 @@ fn find_close(cpu: &mut Cpu) {
 
 /// 7160h: the full path of DS:SI to ES:DI, by CL: 00h as it is named,
 /// 01h with each name its 8.3 one, 02h with each its long one. 01h and
-/// 02h read the names on the drive, so they fail with error 2 or 3 for
-/// one that isn't there, as GetShortPathNameA, which Windows 95 makes of
-/// 01h, does. Instalit's setups keep a string as it is when 01h fails
-/// for it: a program item's name ("Uninstall") is no path.
+/// 02h read the names on the drive, so they fail for a name that isn't
+/// there, as GetShortPathNameA, which Windows 95 makes of 01h, does:
+/// error 3 when its directory isn't there either, else error 2. An
+/// empty name or one with wildcards names no entry and gets error 2,
+/// where GetShortPathNameA answers 87 and 123. Instalit's setups keep a
+/// string as it is when 01h fails for it: a program item's name
+/// ("Uninstall") is no path.
 fn true_name(cpu: &mut Cpu) {
     let name = name_at(cpu, cpu.ds(), cpu.si());
     let full = path::full_path(cpu, &path::dos_path(&name));
