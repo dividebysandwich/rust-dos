@@ -245,3 +245,68 @@ fn a_vga_moves_its_crtc_with_the_miscellaneous_output_register() {
         assert_eq!(cpu.bus.io_read(mine + 1), 0x34, "{mine:03X}");
     }
 }
+
+#[test]
+fn the_cga_modes_draw_characters_80h_ffh_from_int_1fh_s_table() {
+    // The Monuments of Mars points INT 1Fh at a font of its own for
+    // characters 80h-FFh and prints its text with them in mode 4. Every
+    // BIOS, the CGA's and the EGA's and VGA's alike, takes those glyphs
+    // from INT 1Fh's table in modes 4, 5 and 6.
+    const SEG: u16 = 0x2000;
+    #[rustfmt::skip]
+    let code: &[u8] = &[
+        0x31, 0xC0, 0x8E, 0xC0,                         // XOR AX, AX; MOV ES, AX
+        0x26, 0xC7, 0x06, 0x7C, 0x00, 0x00, 0x01,       // MOV [ES:7Ch], 0100h
+        0x26, 0xC7, 0x06, 0x7E, 0x00, 0x00, 0x20,       // MOV [ES:7Eh], 2000h
+        0xB4, 0x02, 0xB7, 0x00, 0xBA, 0x00, 0x00, 0xCD, 0x10, // cursor at column 0
+        0xB8, 0x80, 0x09, 0xBB, 0x01, 0x00, 0xB9, 0x01, 0x00, 0xCD, 0x10, // AH=09h 80h
+        0xB4, 0x02, 0xB7, 0x00, 0xBA, 0x01, 0x00, 0xCD, 0x10, // column 1
+        0xB8, 0x81, 0x0A, 0xBB, 0x01, 0x00, 0xB9, 0x01, 0x00, 0xCD, 0x10, // AH=0Ah 81h
+        0xB4, 0x02, 0xB7, 0x00, 0xBA, 0x02, 0x00, 0xCD, 0x10, // column 2
+        0xB8, 0x82, 0x0E, 0xBB, 0x01, 0x00, 0xCD, 0x10, // AH=0Eh 82h
+        0xF4,                                           // HLT
+    ];
+    // Glyphs 80h, 81h and 82h: the left half, the right half, and every
+    // other pixel, on all 8 rows. The ROM's glyphs differ from all three.
+    let glyphs = [0xF0u8, 0x0F, 0xAA];
+    let adapters = [Adapter::Cga, Adapter::Ega, Adapter::Vga, Adapter::Svga, Adapter::S3, Adapter::Voodoo3];
+    for adapter in adapters {
+        for mode in [0x04u8, 0x05, 0x06] {
+            let mut cpu = machine(adapter);
+            int10::set_mode(&mut cpu, mode);
+            let base = (SEG as usize) << 4;
+            for (i, &b) in code.iter().enumerate() {
+                cpu.bus.write_8(base + i, b);
+            }
+            for (i, &row) in glyphs.iter().enumerate() {
+                for y in 0..8 {
+                    cpu.bus.write_8(base + 0x100 + i * 8 + y, row);
+                }
+            }
+            cpu.set_cs(SEG);
+            cpu.set_ip(0);
+            cpu.set_ss(0x3000);
+            cpu.set_sp(0x1000);
+            for _ in 0..200 {
+                if cpu.ip() as usize == code.len() - 1 {
+                    break;
+                }
+                cpu.step();
+            }
+            assert_eq!(cpu.ip() as usize, code.len() - 1, "{adapter:?} mode {mode:X}: the program ran");
+            for (cell, &row) in glyphs.iter().enumerate() {
+                for y in 0..8u16 {
+                    let drawn = (0..8u16).fold(0u8, |bits, x| {
+                        int10(&mut cpu, 0x0D00, 0, cell as u16 * 8 + x, y);
+                        bits << 1 | (cpu.get_al() != 0) as u8
+                    });
+                    assert_eq!(drawn, row, "{adapter:?} mode {mode:X}: glyph {:X}h row {y}", 0x80 + cell);
+                }
+            }
+            // AH=08h reads them back with the same table.
+            int10(&mut cpu, 0x0200, 0, 0, 0);
+            int10(&mut cpu, 0x0800, 0, 0, 0);
+            assert_eq!(cpu.get_al(), 0x80, "{adapter:?} mode {mode:X}: AH=08h");
+        }
+    }
+}

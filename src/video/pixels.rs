@@ -1,8 +1,9 @@
 //! The BIOS's pixels in the standard graphics modes: reading and writing
 //! one (INT 10h AH=0Ch and 0Dh), drawing characters from the graphics font
-//! (INT 43h) for AH=09h, 0Ah and 0Eh, and scrolling character rows (AH=06h
-//! and 07h). They work on video memory directly, as the BIOS programs the
-//! card for itself whatever state a program left it in.
+//! (INT 43h, and INT 1Fh for 80h-FFh in the CGA's modes) for AH=09h, 0Ah
+//! and 0Eh, and scrolling character rows (AH=06h and 07h). They work on
+//! video memory directly, as the BIOS programs the card for itself
+//! whatever state a program left it in.
 
 use super::VideoMode;
 use crate::bus::Bus;
@@ -204,15 +205,19 @@ fn vector_address(bus: &Bus, vector: usize) -> usize {
 
 /// Row `row` of the glyph of `ch`: from the graphics font INT 43h points
 /// to, `char_height` bytes a glyph. A CGA's BIOS has the first 128 glyphs
-/// of its 8x8 font at F000:FA6E, and INT 1Fh points to the rest.
+/// of its 8x8 font at F000:FA6E, and INT 1Fh points to the rest. The EGA,
+/// MCGA and VGA BIOSes keep INT 1Fh for characters 80h-FFh in the CGA's
+/// modes 4, 5 and 6, and take only 00h-7Fh from INT 43h there.
 fn glyph_row(bus: &Bus, ch: u8, row: usize) -> u8 {
-    if !bus.vga.adapter.ega_bios() {
-        return match ch {
-            0..=0x7F => bus.read_8(super::bios::PC_FONT_8X8 + ch as usize * 8 + row),
-            _ => bus.read_8(vector_address(bus, 0x1F) + (ch as usize - 0x80) * 8 + row),
-        };
+    let ega = bus.vga.adapter.ega_bios();
+    let cga_mode = matches!(layout(bus), Some((Layout::Cga4 | Layout::Cga2, ..)));
+    match ch {
+        0x80.. if !ega || cga_mode => {
+            bus.read_8(vector_address(bus, 0x1F) + (ch as usize - 0x80) * 8 + row)
+        }
+        _ if !ega => bus.read_8(super::bios::PC_FONT_8X8 + ch as usize * 8 + row),
+        _ => bus.read_8(vector_address(bus, 0x43) + ch as usize * char_height(bus) + row),
     }
-    bus.read_8(vector_address(bus, 0x43) + ch as usize * char_height(bus) + row)
 }
 
 /// Draw `ch` in the character cell at (`col`, `row`): the glyph's pixels
