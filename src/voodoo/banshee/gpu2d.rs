@@ -242,7 +242,7 @@ pub(crate) mod tests {
         AUX_BUFFER_ADDR, AUX_BUFFER_STRIDE, COL_BUFFER_ADDR, COL_BUFFER_STRIDE,
     };
     use crate::voodoo::gpu::{GpuLink, Model, ModelRenderer};
-    use crate::voodoo::mirror::Frame;
+    use crate::voodoo::mirror::{Frame, Plane};
     use crate::voodoo::raster::Stride;
     use crate::voodoo::regs::{
         CLIP_LEFT_RIGHT, CLIP_LOW_Y_HIGH_Y, FASTFILL_CMD, FBZ_MODE, FSTART_Z, ZA_COLOR,
@@ -389,6 +389,38 @@ pub(crate) mod tests {
                 assert_eq!(memory_pixel(&v, A, tiled, (x, 4)), 0xF800, "{x}");
             }
         }
+    }
+
+    #[test]
+    fn a_buffer_loaded_from_a_32_bit_surface_stays_on_the_gpu() {
+        // Direct3D's shadow of a 32-bit back buffer loaded from it after
+        // a flip (`ddraw::d3d::shadow`): the renderer's picture of the
+        // buffer gets the surface's pixels, cut to 5-6-5, from its copy
+        // of the memory, and nothing is read back for it. Read back, the
+        // memory has them.
+        let model = Rc::default();
+        let mut v = model_card(&model, false);
+        frame(&mut v, &model, A);
+        let pixel = |x: u32, y: u32| (x * 0x01_0305 + y * 0x07_0B0D) | 0xFF00_0000;
+        let rows: Vec<u8> = (0..64)
+            .flat_map(|y| (0..640).flat_map(move |x| pixel(x, y).to_le_bytes()))
+            .collect();
+        v.banshee_memory_write(WIDE, &rows);
+        let plane = Plane {
+            start: WIDE,
+            stride: 2560,
+            bpp: 4,
+            tiled: false,
+        };
+        assert!(v.gpu_load_buffer(plane, A, 640, 64));
+        assert_eq!(status(&v)["gpu_read_backs"], 0);
+        for (x, y) in [(0, 0), (5, 9), (639, 63)] {
+            let p = pixel(x, y);
+            let want = ((p >> 19 & 31) << 11 | (p >> 10 & 63) << 5 | (p >> 3 & 31)) as u16;
+            assert_eq!(memory_pixel(&v, A, false, (x, y)), want, "{x} {y}");
+        }
+        // A buffer the renderer doesn't draw there isn't loaded.
+        assert!(!v.gpu_load_buffer(plane, A + 2, 640, 64));
     }
 
     #[test]

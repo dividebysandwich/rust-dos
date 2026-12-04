@@ -2013,6 +2013,19 @@ fn blit_in_software(mem: &mut [u8], blit: &rust_dos::voodoo::mirror::Blit) {
                         (value >> 19 & 31) << 11 | (value >> 10 & 63) << 5 | (value >> 3 & 31)
                     }
                     Convert::ClearTop => value & 0xFF_FFFF,
+                    Convert::WidenChanged => {
+                        let narrow =
+                            |v: u32| (v >> 19 & 31) << 11 | (v >> 10 & 63) << 5 | (v >> 3 & 31);
+                        let card = narrow(value);
+                        let at = d.at(x as u32, y as u32) as usize;
+                        let old = pixel_in(&before, at, d.bpp as usize);
+                        if narrow(old) == card {
+                            continue;
+                        }
+                        let (r, g, b) = ((card >> 11) & 31, (card >> 5) & 63, card & 31);
+                        let (r, g, b) = (r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2);
+                        old & 0xFF00_0000 | r << 16 | g << 8 | b
+                    }
                 };
                 let at = d.at(x as u32, y as u32) as usize;
                 let bpp = d.bpp as usize;
@@ -2280,6 +2293,51 @@ fn gpu_blits_within(limits: rust_dos::voodoo::gl::Limits) {
             },
             convert: Convert::ClearTop,
             ..plain.clone()
+        },
+        // A Direct3D shadow's store: a surface that holds the source's
+        // pixels keeps them all, with the bits below the 5-6-5 ones and
+        // the top byte; one that holds others gets the source's 5-6-5
+        // widened where it differs, and keeps its top byte.
+        Blit {
+            dst: Plane {
+                start: 0x16_0000,
+                stride: 2560,
+                bpp: 4,
+                tiled: false,
+            },
+            src: BlitSource::Memory {
+                plane: p32,
+                rect: [0, 0, 64, 32],
+            },
+            ..at([0, 0, 64, 32])
+        },
+        Blit {
+            dst: Plane {
+                start: 0x16_0000,
+                stride: 2560,
+                bpp: 4,
+                tiled: false,
+            },
+            src: BlitSource::Memory {
+                plane: p32,
+                rect: [0, 0, 64, 32],
+            },
+            convert: Convert::WidenChanged,
+            ..at([0, 0, 64, 32])
+        },
+        Blit {
+            dst: Plane {
+                start: 0x16_0000,
+                stride: 2560,
+                bpp: 4,
+                tiled: false,
+            },
+            src: BlitSource::Memory {
+                plane: p32,
+                rect: [0, 32, 64, 64],
+            },
+            convert: Convert::WidenChanged,
+            ..at([64, 0, 128, 32])
         },
         Blit {
             dst: Plane {

@@ -377,6 +377,22 @@ pub enum Command {
     /// A copy between colour buffers in the renderer's pictures of them,
     /// which the card's memory doesn't get until the rows are read back.
     Copy(BufferCopy),
+    /// A surface in the renderer's copy of the memory into its picture of
+    /// a colour buffer, which the card's memory doesn't get until the
+    /// rows are read back.
+    Load(BufferLoad),
+}
+
+/// The pixels of a surface in a Banshee's or Voodoo3's memory, `plane`,
+/// 8 bits a channel from bit 0 on (24 or 32 bits), into colour buffer
+/// `to` (its word offset, as `Draw`'s `dest`), each one's top 5-6-5
+/// bits: `size` pixels across and down from the top left of both. A
+/// Direct3D shadow's load from its surface (`ddraw::d3d::shadow`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BufferLoad {
+    pub to: u32,
+    pub plane: Plane,
+    pub size: [u32; 2],
 }
 
 /// A copy of pixels from colour buffer `from` to colour buffer `to` (word
@@ -465,6 +481,12 @@ pub enum Convert {
     Narrow,
     /// 8 bits a channel as they are, with the byte above them 0.
     ClearTop,
+    /// 8 bits a channel cut to 5-6-5 and widened again (`Widen`), into
+    /// the destination's pixels whose 5-6-5 top bits differ from that
+    /// value; the other pixels, and the byte above the channels, stay.
+    /// Direct3D's store of a 16-bit shadow into its 32-bit surface
+    /// (`ddraw::d3d::shadow`), from the renderer's picture of it.
+    WidenChanged,
 }
 
 /// A colour key: the lowest and highest values in it, and the format's
@@ -837,7 +859,11 @@ impl Mirror {
         // The frame buffer writes before a drawing come before it.
         if matches!(
             command,
-            Command::Draw(_) | Command::Fill(_) | Command::Blit(_) | Command::Copy(_)
+            Command::Draw(_)
+                | Command::Fill(_)
+                | Command::Blit(_)
+                | Command::Copy(_)
+                | Command::Load(_)
         ) {
             self.close_rows();
         }
@@ -880,6 +906,11 @@ impl Mirror {
     /// A copy between colour buffers for the renderer to do.
     pub(crate) fn copy(&mut self, copy: BufferCopy) {
         self.push(Command::Copy(copy));
+    }
+
+    /// A load of a colour buffer from a surface for the renderer to do.
+    pub(crate) fn load(&mut self, load: BufferLoad) {
+        self.push(Command::Load(load));
     }
 
     /// Whether commands were dropped since the last call, with the memory
