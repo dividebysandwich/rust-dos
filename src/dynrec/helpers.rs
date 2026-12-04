@@ -1824,8 +1824,12 @@ mod tests {
         *cpu.bus.observe.on = false;
         card_state(&mut cpu, &mut ctx);
         assert!(banshee(&ctx));
-        // The VESA frame buffer comes before the card on the bus.
-        let lfb = cpu.bus.vbe.lfb_base.replace(INITIAL_BAR1 + 0x1000);
+        // The VESA frame buffer comes before the card on the bus: one
+        // that starts below BAR1 and runs over it.
+        let Some(CardKey::Banshee(bar1, _)) = ctx.card_key else {
+            unreachable!()
+        };
+        let lfb = cpu.bus.vbe.lfb_base.replace(bar1 - 0x1000);
         card_state(&mut cpu, &mut ctx);
         assert!(!banshee(&ctx));
         *cpu.bus.vbe.lfb_base = lfb;
