@@ -611,8 +611,13 @@ fn from_tb(cpu: &mut Cpu, from: u32, to: u32, len: u32) {
 /// Copy the task's string at `from` (DS:DX's mostly) into the transfer
 /// buffer at `to`, to `end` or at most `NAME_MAX` bytes.
 fn string_to_tb(cpu: &mut Cpu, from: u32, to: u32, end: u8) {
+    string_to_tb_upto(cpu, from, to, end, NAME_MAX);
+}
+
+/// `string_to_tb`, at most `max` bytes.
+fn string_to_tb_upto(cpu: &mut Cpu, from: u32, to: u32, end: u8, max: u32) {
     let mut bytes = Vec::new();
-    for i in 0..NAME_MAX {
+    for i in 0..max {
         let b = super::peek(cpu, from + i, 1).map_or(end, |b| b[0]);
         bytes.push(b);
         if b == end {
@@ -709,8 +714,9 @@ fn int21(cpu: &mut Cpu, ctx: &mut Context) -> bool {
                 return false;
             }
         }
-        // Long file names: not on Windows 3.1.
-        0x71 => fail(ctx, 0x7100),
+        // Long file names, which Windows 95's KERNEL gives 16-bit
+        // programs too.
+        0x71 => long_name(cpu, ctx, al),
         // A name at DS:DX.
         0x39 | 0x3A | 0x3B | 0x3C | 0x3D | 0x41 | 0x43 | 0x5B => {
             string_to_tb(cpu, at(cpu, ds, dx), NAME1, 0);
@@ -897,6 +903,126 @@ fn returned(out: Context, passed: &Context, ctx: &Context) -> Context {
         }
     }
     kept
+}
+
+/// Where the long-name calls (AH=71h) put their names and results in the
+/// transfer buffer: in the room of a read's or write's data, which they
+/// don't use, as a long path doesn't fit in `NAME1`.
+const LONG1: u32 = 0;
+const LONG2: u32 = 0x200;
+const LONG_OUT: u32 = 0x400;
+/// A long path's bytes with its NUL, a find's WIN32_FIND_DATA, a
+/// handle's BY_HANDLE_FILE_INFORMATION and a FILETIME.
+const LONG_MAX: u32 = 260;
+const FIND_DATA: u32 = 318;
+const HANDLE_INFO: u32 = 52;
+const FILETIME: u32 = 8;
+
+/// What DOS writes for a long-name call, copied back to the task: the
+/// bytes at `LONG_OUT`, a block of `len` or a string of at most `len`.
+enum Back {
+    Block(u32),
+    Text(u32),
+}
+
+/// INT 21h AH=71h, the long file name functions, with function AL. Each
+/// name of the task goes into the transfer buffer and what DOS writes
+/// comes back to the task's buffer, as for the short-name calls above;
+/// the registers that hold no pointer pass as they are.
+fn long_name(cpu: &mut Cpu, ctx: &mut Context, al: u8) {
+    let (tb_seg, _) = tb(cpu);
+    let (ds, es) = (sel(ctx, Seg::DS), sel(ctx, Seg::ES));
+    let (dx, si, di) = (w(ctx, EDX), w(ctx, ESI), w(ctx, EDI));
+    let mut regs = *ctx;
+    // The task's name at `from` to the transfer buffer's `to`, which the
+    // register `reg` then points to.
+    fn name(cpu: &mut Cpu, regs: &mut Context, reg: usize, from: u32, to: u32) {
+        string_to_tb_upto(cpu, from, to, 0, LONG_MAX);
+        set_w(regs, reg, to as u16);
+    }
+    let back = match al {
+        // A name at DS:DX: make, remove and change to a directory,
+        // delete, attributes.
+        0x39 | 0x3A | 0x3B | 0x41 | 0x43 => {
+            name(cpu, &mut regs, EDX, at(cpu, ds, dx), LONG1);
+            None
+        }
+        // Find first: the pattern at DS:DX; find next: the handle BX.
+        // The find data goes to ES:DI.
+        0x4E | 0x4F => {
+            if al == 0x4E {
+                name(cpu, &mut regs, EDX, at(cpu, ds, dx), LONG1);
+            }
+            set_w(&mut regs, EDI, LONG_OUT as u16);
+            Some((at(cpu, es, di), Back::Block(FIND_DATA)))
+        }
+        // Rename: DS:DX to ES:DI.
+        0x56 => {
+            name(cpu, &mut regs, EDX, at(cpu, ds, dx), LONG1);
+            name(cpu, &mut regs, EDI, at(cpu, es, di), LONG2);
+            None
+        }
+        // The current directory, to DS:SI.
+        0x47 => {
+            set_w(&mut regs, ESI, LONG_OUT as u16);
+            Some((at(cpu, ds, si), Back::Text(LONG_MAX)))
+        }
+        // The full, short or long name of DS:SI, to ES:DI.
+        0x60 => {
+            name(cpu, &mut regs, ESI, at(cpu, ds, si), LONG1);
+            set_w(&mut regs, EDI, LONG_OUT as u16);
+            Some((at(cpu, es, di), Back::Text(LONG_MAX)))
+        }
+        // Extended open or create: the name at DS:SI.
+        0x6C | 0xA9 => {
+            name(cpu, &mut regs, ESI, at(cpu, ds, si), LONG1);
+            None
+        }
+        // Volume information: the root at DS:DX, the file system's name
+        // to ES:DI's CX bytes.
+        0xA0 => {
+            name(cpu, &mut regs, EDX, at(cpu, ds, dx), LONG1);
+            set_w(&mut regs, EDI, LONG_OUT as u16);
+            let size = (w(ctx, ECX) as u32).min(LONG_MAX);
+            Some((at(cpu, es, di), Back::Text(size)))
+        }
+        // Information on the handle BX, to DS:DX.
+        0xA6 => {
+            set_w(&mut regs, EDX, LONG_OUT as u16);
+            Some((at(cpu, ds, dx), Back::Block(HANDLE_INFO)))
+        }
+        // Time conversion: BL=0 reads a FILETIME at DS:SI, BL=1 writes
+        // one to ES:DI.
+        0xA7 => match w(ctx, EBX) as u8 {
+            0 => {
+                to_tb(cpu, at(cpu, ds, si), LONG1, FILETIME);
+                set_w(&mut regs, ESI, LONG1 as u16);
+                None
+            }
+            1 => {
+                set_w(&mut regs, EDI, LONG_OUT as u16);
+                Some((at(cpu, es, di), Back::Block(FILETIME)))
+            }
+            _ => None,
+        },
+        // Find close and the rest: no pointers.
+        _ => None,
+    };
+    let (out, _, _) = call_real(cpu, 0x21, &regs, tb_seg, tb_seg);
+    if out.eflags & CF == 0 {
+        match back {
+            Some((to, Back::Block(len))) => from_tb(cpu, LONG_OUT, to, len),
+            Some((to, Back::Text(max))) => {
+                let (_, base) = tb(cpu);
+                let len = (0..max)
+                    .find(|&i| cpu.bus.read_8((base + LONG_OUT + i) as usize) == 0)
+                    .map_or(max, |i| i + 1);
+                from_tb(cpu, LONG_OUT, to, len);
+            }
+            None => {}
+        }
+    }
+    *ctx = returned(out, &regs, ctx);
 }
 
 /// DOS's DTA, as segment:offset.
