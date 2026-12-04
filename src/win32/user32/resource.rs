@@ -1874,4 +1874,21 @@ mod tests {
         assert_eq!(key(&mut cpu, "Hero"), key(&mut cpu, "HERO"));
         assert_eq!(name_key(&mut cpu, 5), key(&mut cpu, "#5"));
     }
+
+    /// IDI_QUESTION and IDI_ASTERISK, which MB_ICONQUESTION and
+    /// MB_ICONINFORMATION show, have different marks: the question
+    /// mark's hook has white where the "i" has the disc, and the "i"'s
+    /// stem has white where the question mark has a gap.
+    #[test]
+    fn the_question_icon_has_a_question_mark() {
+        let white = Some(0xFF_FFFF);
+        // The hook's left end, and the gap between the "?" and its dot.
+        assert_eq!(icon_pixel(32514, 11, 10), white);
+        assert_eq!(icon_pixel(32516, 11, 10), Some(0xFF_0000));
+        assert_eq!(icon_pixel(32514, 15, 19), Some(0x80_0000));
+        assert_eq!(icon_pixel(32516, 15, 19), white);
+        // Both have a dot at the bottom.
+        assert_eq!(icon_pixel(32514, 15, 21), white);
+        assert_eq!(icon_pixel(32516, 15, 21), white);
+    }
 }
