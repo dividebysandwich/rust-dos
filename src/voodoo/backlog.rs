@@ -664,11 +664,16 @@ impl Footprint {
     pub fn add_writes(&mut self, job: &Job) {
         match job {
             Job::Triangle { st, .. } | Job::Fastfill { st, .. } => {
-                // The auxiliary buffer only if the job touches it: a
-                // program that draws without a depth buffer may leave its
-                // address at 0, below every texture.
+                // Each buffer only if the job touches it: a program that
+                // draws without a depth buffer may leave the auxiliary
+                // buffer's address at 0, below every texture, and a fill
+                // of the depth alone has dest 0 (`fastfill`). A triangle
+                // reads its colour buffer to blend, and a fastfill doesn't
+                // read it (`raster::fastfill_row`).
+                let reads = matches!(job, Job::Triangle { .. }) && st.alpha_mode & (1 << 4) != 0;
+                let colour = Some(st.dest).filter(|_| st.fbz_mode & (1 << 9) != 0 || reads);
                 let aux = st.aux.filter(|_| st.fbz_mode & aux_bits(job) != 0);
-                for base in std::iter::once(st.dest).chain(aux) {
+                for base in colour.into_iter().chain(aux) {
                     self.writes_from = self.writes_from.min(2 * base as u64);
                 }
             }
@@ -1834,6 +1839,34 @@ mod tests {
         st.fbz_mode |= 1 << 10;
         f.add_writes(&job(&st));
         assert!(f.writes(1), "a depth write reaches the auxiliary buffer");
+    }
+
+    #[test]
+    fn a_footprint_leaves_out_a_colour_buffer_the_job_doesnt_touch() {
+        // A fill of the depth alone has dest 0, which it doesn't write.
+        let mut st = flipped_state();
+        (st.dest, st.aux) = (0, Some(0x1C_0000));
+        st.fbz_mode = 1 << 10;
+        let fill = |st: &RasterState| Job::Fastfill {
+            st: st.clone(),
+            dither: [0; 16],
+            x0: 0,
+            x1: 640,
+            y0: 0,
+            y1: 480,
+        };
+        let mut f = Footprint::default();
+        f.add_writes(&fill(&st));
+        assert!(!f.writes(0x38_0000) && f.writes(0x38_0001));
+        // A triangle that only blends reads its colour buffer.
+        st.alpha_mode = 1 << 4;
+        f.add_writes(&Job::Triangle {
+            st: st.clone(),
+            p: Default::default(),
+            verts: [(0.0, 0.0); 3],
+            texcount: 0,
+        });
+        assert!(f.writes(1), "blending reads the colour buffer");
     }
 
     #[test]
