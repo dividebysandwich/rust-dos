@@ -1394,3 +1394,355 @@ fn msacm32_decodes_through_a_driver_of_system_ini() {
 fn msacm32_decodes_through_a_driver_of_the_registry() {
     acm_driver(CoreMode::Normal, true);
 }
+
+const MSACM32_BUILT_IN: &[&str] = &[
+    "acmDriverEnum",
+    "acmDriverDetailsA",
+    "acmMetrics",
+    "acmDriverOpen",
+    "acmDriverID",
+    "acmFormatTagDetailsA",
+    "acmStreamOpen",
+    "acmDriverClose",
+    "acmStreamSize",
+    "acmStreamPrepareHeader",
+    "acmStreamConvert",
+    "acmStreamUnprepareHeader",
+    "acmStreamClose",
+    "acmFormatTagEnumA",
+];
+
+// The data of `acm_built_in_drivers`.
+const BI_COUNT: u32 = 0x00;
+const BI_IDS: u32 = 0x04;
+const BI_SUPPORT: u32 = 0x20;
+const BI_HAD: u32 = 0x40;
+const BI_ID: u32 = 0x44;
+const BI_STREAM: u32 = 0x48;
+const BI_SIZE: u32 = 0x4C;
+const BI_VALUE: u32 = 0x50;
+const BI_TAGS: u32 = 0x54;
+const BI_TAG_ID: u32 = 0x58;
+const BI_PCM: u32 = 0x60;
+const BI_ADPCM: u32 = 0x80;
+const BI_HEADER: u32 = 0xC0;
+const BI_TAG: u32 = 0x120;
+const BI_TAG_LIST: u32 = 0x170;
+const BI_SOUND: u32 = 0x180;
+const BI_OUT: u32 = 0x200;
+const BI_DECODED: u32 = 0x400;
+const BI_DETAILS: u32 = 0x600;
+const BI_EXPECTED: u32 = 0xA00;
+const BI_END: u32 = BI_EXPECTED + 3 * 0x400;
+
+/// What Windows 98 SE's acmDriverDetailsA gives of a driver built into
+/// it, in an ACMDRIVERDETAILSA of 920 bytes: an audio codec of
+/// Microsoft's (wMid 1) with no filters and no icon. The numbers are
+/// those the DriverProcs of MSACM32.DLL's PCM converter, imaadp32.acm
+/// and msadp32.acm 4.03.1998 write, the names their string resources;
+/// no licensing text.
+fn built_in_details(
+    pid: u16,
+    versions: [u32; 2],
+    support: u32,
+    tags: u32,
+    names: [&str; 4],
+) -> Vec<u8> {
+    let mut d = Vec::new();
+    d.extend(920u32.to_le_bytes());
+    d.extend(*b"audc");
+    d.extend(0u32.to_le_bytes());
+    d.extend(1u16.to_le_bytes());
+    d.extend(pid.to_le_bytes());
+    for word in [versions[0], versions[1], support, tags, 0, 0] {
+        d.extend(word.to_le_bytes());
+    }
+    let [short, long, copyright, features] = names;
+    let fields = [
+        (short, 32),
+        (long, 128),
+        (copyright, 80),
+        ("", 128),
+        (features, 512),
+    ];
+    for (text, chars) in fields {
+        let mut field = text.as_bytes().to_vec();
+        field.resize(chars, 0);
+        d.extend(field);
+    }
+    assert_eq!(d.len(), 920);
+    d
+}
+
+/// An argument of a call in `acm_built_in_drivers`: a number, or the
+/// dword at a place in the data.
+#[derive(Clone, Copy)]
+enum Arg {
+    N(i32),
+    At(u32),
+}
+
+/// A program asks MSACM32 for its drivers, as Warhammer 40,000: Chaos
+/// Gate looks for "Microsoft ADPCM" among their long names. Windows 98
+/// SE lists the PCM converter, the IMA ADPCM codec and the MS ADPCM
+/// codec, and gives each one's details; acmMetrics counts them. The
+/// program opens the MS ADPCM codec, asks it for its second format tag
+/// and decodes `MS_ADPCM_SOUND` through a stream of it, which keeps the
+/// driver from closing until the stream is closed. The IMA ADPCM codec
+/// doesn't take MS ADPCM. acmFormatTagEnum lists each tag once, from
+/// the first driver that has it.
+fn acm_built_in_drivers(core: CoreMode) {
+    let decoded: Vec<u8> = MS_ADPCM_DECODED
+        .iter()
+        .flat_map(|s| s.to_le_bytes())
+        .collect();
+    let copyright = "Copyright (c) 1992-1998 Microsoft Corporation";
+    let codec = [0x0332_0000, 0x0400_0000];
+    let expected = [
+        built_in_details(
+            38,
+            [0x0403_0000, 0x0403_0000],
+            2,
+            1,
+            [
+                "MS-PCM",
+                "Microsoft PCM Converter",
+                copyright,
+                "Converts frequency and bits per sample of PCM audio data.",
+            ],
+        ),
+        built_in_details(
+            34,
+            codec,
+            1,
+            2,
+            [
+                "Microsoft IMA ADPCM",
+                "Microsoft IMA ADPCM CODEC",
+                copyright,
+                "Compresses and decompresses IMA ADPCM audio data.",
+            ],
+        ),
+        built_in_details(
+            33,
+            codec,
+            1,
+            2,
+            [
+                "MS-ADPCM",
+                "Microsoft ADPCM CODEC",
+                copyright,
+                "Compresses and decompresses Microsoft ADPCM audio data.",
+            ],
+        ),
+    ];
+    let mut data = vec![0u8; BI_END as usize];
+    let mut put = |at: u32, bytes: &[u8]| {
+        data[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    // 16-bit stereo PCM at 22050 Hz, the sound's PCM.
+    let mut pcm = Vec::new();
+    for word in [0x0002_0001u32, 22050, 88200, 0x0010_0004] {
+        pcm.extend(word.to_le_bytes());
+    }
+    put(BI_PCM, &pcm);
+    put(BI_ADPCM, &MS_ADPCM_FORMAT);
+    put(BI_HEADER, &84u32.to_le_bytes());
+    put(BI_TAG, &72u32.to_le_bytes());
+    put(BI_SOUND, &MS_ADPCM_SOUND);
+    put(BI_DECODED, &decoded);
+    for (i, details) in expected.iter().enumerate() {
+        put(BI_EXPECTED + 0x400 * i as u32, details);
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", KERNEL32),
+        ("MSACM32.dll", MSACM32_BUILT_IN),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        let mut fail = a.create_label();
+        let at = |offset: u32| l.at(offset) as i32;
+        let mem = |offset: u32| dword_ptr(l.at(offset));
+        // Call MSACM32's function `n` with `args` and fail at `step`
+        // unless it returns `wanted`.
+        let call = |a: &mut CodeAssembler, n: usize, args: &[Arg], step: i32, wanted: i32| {
+            for &arg in args.iter().rev() {
+                match arg {
+                    Arg::N(value) => a.push(value)?,
+                    Arg::At(offset) => a.push(mem(offset))?,
+                }
+            }
+            a.call(l.import(OTHER + n))?;
+            a.mov(ebx, step)?;
+            a.cmp(eax, wanted)?;
+            a.jne(fail)
+        };
+        // Fail at `step` unless the dword at `offset` is `wanted`.
+        let expect = |a: &mut CodeAssembler, offset: u32, step: i32, wanted: i32| {
+            a.mov(ebx, step)?;
+            a.cmp(mem(offset), wanted)?;
+            a.jne(fail)
+        };
+        // Fail at `step` unless `len` bytes at `offset` are those at
+        // `wanted`.
+        let same = |a: &mut CodeAssembler, offset: u32, wanted: u32, len: usize, step: i32| {
+            a.mov(ebx, step)?;
+            a.mov(esi, at(offset))?;
+            a.mov(edi, at(wanted))?;
+            a.mov(ecx, len as i32)?;
+            a.repe().cmpsb()?;
+            a.jne(fail)
+        };
+        // acmDriverEnum(callback, 0, 0), the callback's address pushed
+        // by the call over it. It keeps the first four drivers' handles
+        // and what they support, and counts them all.
+        let mut after = a.create_label();
+        let mut skip = a.create_label();
+        a.call(after)?;
+        a.mov(ecx, mem(BI_COUNT))?;
+        a.cmp(ecx, 4)?;
+        a.jae(skip)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(dword_ptr(ecx * 4 + at(BI_IDS)), eax)?;
+        a.mov(eax, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(ecx * 4 + at(BI_SUPPORT)), eax)?;
+        a.set_label(&mut skip)?;
+        a.inc(mem(BI_COUNT))?;
+        a.mov(eax, 1)?;
+        a.ret_1(12)?;
+        a.set_label(&mut after)?;
+        a.pop(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.call(l.import(OTHER))?;
+        check(a, fail, 1)?;
+        // Three: the PCM converter, then two codecs.
+        expect(a, BI_COUNT, 2, 3)?;
+        for (i, support) in [2, 1, 1].into_iter().enumerate() {
+            expect(a, BI_SUPPORT + 4 * i as u32, 3 + i as i32, support)?;
+        }
+        // acmDriverDetailsA(id, details, 0) of each, all 920 bytes.
+        for i in 0..3u32 {
+            a.mov(mem(BI_DETAILS), 920)?;
+            let args = [Arg::At(BI_IDS + 4 * i), Arg::N(at(BI_DETAILS)), Arg::N(0)];
+            call(a, 1, &args, 10 + i as i32, 0)?;
+            same(a, BI_DETAILS, BI_EXPECTED + 0x400 * i, 920, 20 + i as i32)?;
+        }
+        // acmMetrics(0, metric, &value): drivers, codecs, converters.
+        for (metric, wanted) in [(1, 3), (2, 2), (3, 1)] {
+            let args = [Arg::N(0), Arg::N(metric), Arg::N(at(BI_VALUE))];
+            call(a, 2, &args, 30 + metric, 0)?;
+            expect(a, BI_VALUE, 35 + metric, wanted)?;
+        }
+        // acmDriverOpen(&had, MS ADPCM, 0), and acmDriverID of it.
+        let ms = Arg::At(BI_IDS + 8);
+        call(a, 3, &[Arg::N(at(BI_HAD)), ms, Arg::N(0)], 40, 0)?;
+        let args = [Arg::At(BI_HAD), Arg::N(at(BI_ID)), Arg::N(0)];
+        call(a, 4, &args, 41, 0)?;
+        a.mov(ebx, 42)?;
+        a.mov(eax, mem(BI_IDS + 8))?;
+        a.cmp(mem(BI_ID), eax)?;
+        a.jne(fail)?;
+        // acmFormatTagDetailsA(had, tag, ACM_FORMATTAGDETAILSF_INDEX)
+        // of its second tag: MS ADPCM, 50 bytes, 8 standard formats.
+        a.mov(mem(BI_TAG + 4), 1)?;
+        let args = [Arg::At(BI_HAD), Arg::N(at(BI_TAG)), Arg::N(0)];
+        call(a, 5, &args, 43, 0)?;
+        expect(a, BI_TAG + 8, 44, 2)?;
+        expect(a, BI_TAG + 12, 45, 50)?;
+        expect(a, BI_TAG + 20, 46, 8)?;
+        // acmStreamOpen(&stream, had, adpcm, pcm, 0, 0, 0, 0); the
+        // driver is busy while the stream is open.
+        let args = [
+            Arg::N(at(BI_STREAM)),
+            Arg::At(BI_HAD),
+            Arg::N(at(BI_ADPCM)),
+            Arg::N(at(BI_PCM)),
+            Arg::N(0),
+            Arg::N(0),
+            Arg::N(0),
+            Arg::N(0),
+        ];
+        call(a, 6, &args, 50, 0)?;
+        call(a, 7, &[Arg::At(BI_HAD), Arg::N(0)], 51, 513)?;
+        // The stream decodes the sound as the stream of no driver does.
+        let args = [
+            Arg::At(BI_STREAM),
+            Arg::N(94),
+            Arg::N(at(BI_SIZE)),
+            Arg::N(0),
+        ];
+        call(a, 8, &args, 52, 0)?;
+        expect(a, BI_SIZE, 53, 416)?;
+        a.mov(mem(BI_HEADER + 0x0C), at(BI_SOUND))?;
+        a.mov(mem(BI_HEADER + 0x10), MS_ADPCM_SOUND.len() as i32)?;
+        a.mov(mem(BI_HEADER + 0x1C), at(BI_OUT))?;
+        a.mov(mem(BI_HEADER + 0x20), ACM_ROOM as i32)?;
+        for (step, function) in [(54, 9), (55, 10), (56, 11)] {
+            let args = [Arg::At(BI_STREAM), Arg::N(at(BI_HEADER)), Arg::N(0)];
+            call(a, function, &args, step, 0)?;
+        }
+        expect(a, BI_HEADER + 0x24, 57, decoded.len() as i32)?;
+        same(a, BI_OUT, BI_DECODED, decoded.len(), 58)?;
+        call(a, 12, &[Arg::At(BI_STREAM), Arg::N(0)], 59, 0)?;
+        call(a, 7, &[Arg::At(BI_HAD), Arg::N(0)], 60, 0)?;
+        // The IMA ADPCM codec refuses a stream from MS ADPCM.
+        let ima = Arg::At(BI_IDS + 4);
+        call(a, 3, &[Arg::N(at(BI_HAD)), ima, Arg::N(0)], 61, 0)?;
+        let args = [
+            Arg::N(0),
+            Arg::At(BI_HAD),
+            Arg::N(at(BI_ADPCM)),
+            Arg::N(at(BI_PCM)),
+            Arg::N(0),
+            Arg::N(0),
+            Arg::N(0),
+            Arg::N(1),
+        ];
+        call(a, 6, &args, 62, 512)?;
+        call(a, 7, &[Arg::At(BI_HAD), Arg::N(0)], 63, 0)?;
+        // acmFormatTagEnumA(0, tag, callback, 0, 0): the callback keeps
+        // the tags and the last one's driver.
+        let mut after = a.create_label();
+        let mut skip = a.create_label();
+        a.call(after)?;
+        a.mov(ecx, mem(BI_TAGS))?;
+        a.cmp(ecx, 4)?;
+        a.jae(skip)?;
+        a.mov(eax, dword_ptr(esp + 8))?;
+        a.mov(eax, dword_ptr(eax + 8))?;
+        a.mov(dword_ptr(ecx * 4 + at(BI_TAG_LIST)), eax)?;
+        a.set_label(&mut skip)?;
+        a.inc(mem(BI_TAGS))?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(mem(BI_TAG_ID), eax)?;
+        a.mov(eax, 1)?;
+        a.ret_1(16)?;
+        a.set_label(&mut after)?;
+        a.pop(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(at(BI_TAG))?;
+        a.push(0)?;
+        a.call(l.import(OTHER + 13))?;
+        check(a, fail, 70)?;
+        expect(a, BI_TAGS, 71, 3)?;
+        for (i, tag) in [1, 0x11, 2].into_iter().enumerate() {
+            expect(a, BI_TAG_LIST + 4 * i as u32, 72 + i as i32, tag)?;
+        }
+        a.mov(ebx, 75)?;
+        a.mov(eax, mem(BI_IDS + 8))?;
+        a.cmp(mem(BI_TAG_ID), eax)?;
+        a.jne(fail)?;
+        exit(a, l, &mut fail)
+    });
+    let mut cpu = machine("acm_built_in_drivers", exe, core, &[]);
+    let (code, _) = run(&mut cpu, 200);
+    assert_eq!(code, 0, "the program failed at step {code}");
+}
+
+#[test]
+fn msacm32_lists_its_built_in_codecs_as_drivers() {
+    acm_built_in_drivers(CoreMode::Normal);
+}
