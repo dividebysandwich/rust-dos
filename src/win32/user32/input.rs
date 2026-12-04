@@ -794,7 +794,8 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
     let state = user(cpu);
     let (x, y) = state.input.cursor;
     let capture = state.input.capture;
-    let (hwnd, hit) = if capture != 0 && state.is_window(capture) {
+    let captured = capture != 0 && state.is_window(capture);
+    let (hwnd, hit) = if captured {
         // The capture window gets the mouse's messages even where it, or
         // a window it is in, is disabled: Windows skips disabled windows
         // only when it looks for the window under the cursor. A button's
@@ -829,6 +830,11 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
     let mut message = message;
     let client = hit == HTCLIENT;
     let is_down = message != WM_MOUSEMOVE && (message - WM_LBUTTONDOWN).is_multiple_of(3);
+    // Without the capture, the thread that takes the click asks the
+    // window which part of it the click is in, and only then is a double
+    // click in the client area of a class without CS_DBLCLKS a second
+    // press (`hit_tested`): the window can put it in a non-client part,
+    // where every double click is one.
     if is_down {
         let [last_msg, last_hwnd, last_time, lx, ly] = state.input.last_click;
         let (lx, ly) = (lx as i32, ly as i32);
@@ -837,7 +843,7 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
             && last_hwnd == hwnd
             && time.wrapping_sub(last_time) <= DOUBLE_CLICK_MS
             && near
-            && (dbl_class || !client)
+            && (dbl_class || !client || !captured)
         {
             message += 2;
             state.input.last_click = [0; 5];
@@ -1004,20 +1010,32 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
     HTNOWHERE
 }
 
+/// Whether `message` is a mouse message that a hit test places: from
+/// WM_MOUSEMOVE to WM_MBUTTONDBLCLK, and their non-client forms. The
+/// wheel's message goes to the focus, with no hit test.
+pub fn is_hit_tested(message: u32) -> bool {
+    (WM_MOUSEMOVE..=WM_MOUSEMOVE + 9).contains(&message)
+        || (WM_NCMOUSEMOVE..=WM_NCMOUSEMOVE + 9).contains(&message)
+}
+
 /// Whether the thread that takes the devices' mouse message `m` first asks
 /// its window which part of it the point is in, with WM_NCHITTEST, as
 /// Windows does for each mouse message it takes from the input, before
 /// the hooks, WM_SETCURSOR and the program see it. Motocross Madness
 /// finds the menu button under the cursor there (#2896). The window that
-/// has the capture is asked nothing: its messages are client messages.
-/// Nor is a disabled window, which gets no clicks.
+/// has the capture of the thread's queue is asked nothing: its messages
+/// are client messages. The capture is the state of a queue on Windows
+/// 98 (`click_activates`), so another queue's capture asks nothing of
+/// this one. Nor is a disabled window asked, which gets no clicks.
 pub fn asks_hit_test(state: &State, m: &Msg) -> bool {
-    let mouse = (WM_MOUSEMOVE..=WM_MOUSEMOVE + 9).contains(&m.message)
-        || (WM_NCMOUSEMOVE..=WM_NCMOUSEMOVE + 9).contains(&m.message);
+    let capture = state.input.capture;
+    let captured = capture != 0
+        && state.is_window(capture)
+        && state.window_queue(capture) == state.window_queue(m.hwnd);
     let enabled = state
         .window(m.hwnd)
         .is_some_and(|w| w.style & WS_DISABLED == 0);
-    mouse && state.input.capture == 0 && m.hwnd != DESKTOP && enabled
+    is_hit_tested(m.message) && !captured && m.hwnd != DESKTOP && enabled
 }
 
 /// The devices' mouse message `m` as the hit test code `hit` that its
@@ -1027,16 +1045,19 @@ pub fn asks_hit_test(state: &State, m: &Msg) -> bool {
 /// message, with the code in wParam and the point on the screen. A double
 /// click in the client area of a window whose class lacks CS_DBLCLKS is a
 /// second press. HTTRANSPARENT, which sends Windows on to the window
-/// below of the same thread, leaves the message as the emulator's own hit
-/// test made it.
+/// below of the same thread, keeps the code the emulator's own hit test
+/// gave the message when it was queued, and so does a message whose
+/// window wasn't asked.
 pub fn hit_tested(state: &State, m: &Msg, hit: u32) -> Msg {
-    if hit == HTTRANSPARENT {
-        return m.clone();
-    }
     let (offset, was_client) = if m.message >= WM_MOUSEMOVE {
         (m.message - WM_MOUSEMOVE, true)
     } else {
         (m.message - WM_NCMOUSEMOVE, false)
+    };
+    let hit = match hit {
+        HTTRANSPARENT if was_client => HTCLIENT,
+        HTTRANSPARENT => m.wparam,
+        hit => hit,
     };
     let mut out = m.clone();
     if hit == HTCLIENT {

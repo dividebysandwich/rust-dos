@@ -1246,8 +1246,9 @@ const GET_ACTIVATE: usize = 9;
 /// which a hook that peeks at the queue with the same MSG overwrites.
 const GET_HOOKED: usize = 10;
 /// The devices' mouse message its window is asked about with
-/// WM_NCHITTEST, its seven words.
+/// WM_NCHITTEST, its seven words, and then its place in the input queue.
 const GET_TESTED: usize = 17;
+const GET_TESTED_AT: usize = 24;
 const WAITS: u32 = 0x8000_0000;
 
 /// GetMessageA(msg, hwnd, min, max).
@@ -1403,9 +1404,14 @@ pub fn wait_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// Take the message the filter `f` wants from the thread `tid`'s queue,
-/// if one is there, and whether it is the devices' input; `remove` takes
-/// it out.
-fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg, bool)> {
+/// if one is there, and, for the devices' input, its place in the input
+/// queue; `remove` takes it out.
+fn take_message(
+    cpu: &mut Cpu,
+    tid: u32,
+    f: Filter,
+    remove: bool,
+) -> Option<(Msg, Option<usize>)> {
     // What the devices did since they were last read comes first: a move
     // replaces the one SetCursorPos queued, which the program's next
     // SetCursorPos would otherwise undo before any poll saw it.
@@ -1425,7 +1431,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         } else {
             q.posted[i].clone()
         };
-        return Some((m, false));
+        return Some((m, None));
     }
     // WM_QUIT.
     if let Some(code) = q.quit
@@ -1440,7 +1446,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
             time: (now / 1000) as u32,
             ..Msg::default()
         };
-        return Some((m, false));
+        return Some((m, None));
     }
     // Input.
     let q = state.queue(tid)?;
@@ -1451,16 +1457,13 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         } else {
             q.input[i].clone()
         };
-        if remove {
-            super::input::message_taken(state, &m);
-            // A key or button the user pressed: its process may bring a
-            // window to the foreground. A message a program posts, even
-            // one of these, doesn't count.
-            if is_input(m.message) {
-                state.input.last_input = pid;
-            }
+        // A mouse message is taken once its window has said which part
+        // of it the message is in (`hit_answered`), which can make it one
+        // the filter doesn't want.
+        if remove && !super::input::is_hit_tested(m.message) {
+            input_taken(state, pid, &m);
         }
-        return Some((m, true));
+        return Some((m, Some(i)));
     }
     // WM_PAINT.
     if f.wants_message(WM_PAINT)
@@ -1475,7 +1478,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
             y,
             ..Msg::default()
         };
-        return Some((m, false));
+        return Some((m, None));
     }
     // WM_TIMER.
     let i = state
@@ -1497,7 +1500,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         y,
         ..Msg::default()
     };
-    Some((m, false))
+    Some((m, None))
 }
 
 /// Whether `message` is a key or a mouse button going down: the input
@@ -1531,22 +1534,32 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 };
                 let flags = t.var(GET_FLAGS);
                 let remove = flags & PM_REMOVE != 0;
-                if let Some((m, input)) = take_message(cpu, tid, f, remove) {
+                if let Some((m, at)) = take_message(cpu, tid, f, remove) {
                     if matches!(m.message, WM_TIMER | WM_SYSTIMER) && flags & PM_NOYIELD == 0 {
                         input_idle(cpu);
                     }
                     t.set(GET_REMOVE, remove as u32);
                     // The window under the cursor tells which part of it
                     // a mouse message is in, before anything else sees
-                    // the message.
-                    if input && super::input::asks_hit_test(user(cpu), &m) {
+                    // the message. One whose window isn't asked keeps
+                    // the part it was queued with.
+                    if let Some(at) = at
+                        && super::input::is_hit_tested(m.message)
+                    {
                         for (k, w) in m.words().into_iter().enumerate() {
                             t.set(GET_TESTED + k, w);
                         }
-                        let lp = super::make_long(m.x, m.y);
-                        return super::window::send(cpu, m.hwnd, WM_NCHITTEST, 0, lp, 8);
+                        t.set(GET_TESTED_AT, at as u32);
+                        if super::input::asks_hit_test(user(cpu), &m) {
+                            let lp = super::make_long(m.x, m.y);
+                            return super::window::send(cpu, m.hwnd, WM_NCHITTEST, 0, lp, 8);
+                        }
+                        if let Some(next) = hit_answered(cpu, t, tid, super::input::HTTRANSPARENT) {
+                            return next;
+                        }
+                        continue;
                     }
-                    if let Some(next) = deliver(cpu, t, tid, &m, input) {
+                    if let Some(next) = deliver(cpu, t, tid, &m, at.is_some()) {
                         return next;
                     }
                     continue;
@@ -1615,35 +1628,8 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return Next::Done(t.var(GET_RESULT));
             }
             8 => {
-                // The window's answer to WM_NCHITTEST makes the mouse
-                // message a client or a non-client one. A peek that
-                // leaves it in the queue leaves it as it now is; one
-                // the filter doesn't want as it now is goes back to the
-                // front of the queue, as Windows leaves a message the
-                // filter skips there, and the thread looks for another.
-                let w: [u32; 7] = std::array::from_fn(|k| t.var(GET_TESTED + k));
-                let m = Msg::from_words(&w);
-                let state = user(cpu);
-                let tested = super::input::hit_tested(state, &m, value);
-                let f = Filter {
-                    hwnd: t.var(GET_HWND),
-                    min: t.var(GET_MIN),
-                    max: t.var(GET_MAX),
-                };
-                let wanted = f.wants(state, &tested);
-                let q = state.queue_mut(tid);
-                if t.var(GET_REMOVE) == 0 {
-                    if let Some(queued) = q.input.iter_mut().find(|x| **x == m) {
-                        *queued = tested.clone();
-                    }
-                } else if !wanted {
-                    q.input.push_front(tested.clone());
-                }
-                if !wanted {
-                    t.step = 0;
-                    continue;
-                }
-                if let Some(next) = deliver(cpu, t, tid, &tested, true) {
+                // The window's answer to WM_NCHITTEST.
+                if let Some(next) = hit_answered(cpu, t, tid, value) {
                     return next;
                 }
             }
@@ -1692,6 +1678,57 @@ fn deliver(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, input: bool) -> Optio
         return Some(super::hook::call(cpu, kind, code, wp, lp, 7));
     }
     found(cpu, t, tid, m)
+}
+
+/// The window's answer `hit` to WM_NCHITTEST for the devices' mouse
+/// message the thread found (GET_TESTED), or HTTRANSPARENT where the
+/// window wasn't asked: the message as the answer makes it
+/// (`input::hit_tested`). A peek that leaves it in the queue leaves it
+/// there as it now is. One the filter doesn't want as it now is stays
+/// where it was in the queue, as Windows leaves a message the filter
+/// skips there, and the thread looks for another. What comes next, if it
+/// calls into the program; otherwise the task goes on at the step this
+/// sets.
+fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, hit: u32) -> Option<Next> {
+    let w: [u32; 7] = std::array::from_fn(|k| t.var(GET_TESTED + k));
+    let m = Msg::from_words(&w);
+    let pid = super::current_pid(cpu);
+    let state = user(cpu);
+    let tested = super::input::hit_tested(state, &m, hit);
+    let f = Filter {
+        hwnd: t.var(GET_HWND),
+        min: t.var(GET_MIN),
+        max: t.var(GET_MAX),
+    };
+    let wanted = f.wants(state, &tested);
+    if t.var(GET_REMOVE) == 0 {
+        let q = state.queue_mut(tid);
+        if let Some(queued) = q.input.iter_mut().find(|x| **x == m) {
+            *queued = tested.clone();
+        }
+    } else if wanted {
+        input_taken(state, pid, &tested);
+    } else {
+        let q = state.queue_mut(tid);
+        let at = (t.var(GET_TESTED_AT) as usize).min(q.input.len());
+        q.input.insert(at, tested.clone());
+    }
+    if !wanted {
+        t.step = 0;
+        return None;
+    }
+    deliver(cpu, t, tid, &tested, true)
+}
+
+/// The thread took the devices' message `m` out of its queue: the key
+/// state follows it, and a key or button the user pressed lets its
+/// process `pid` bring a window to the foreground. A message a program
+/// posts, even one of these, doesn't count.
+fn input_taken(state: &mut super::State, pid: u32, m: &Msg) {
+    super::input::message_taken(state, m);
+    if is_input(m.message) {
+        state.input.last_input = pid;
+    }
 }
 
 /// WH_KEYBOARD and WH_MOUSE.
