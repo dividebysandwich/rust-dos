@@ -65,7 +65,10 @@ fn heap(cpu: &mut Cpu) -> Option<u32> {
         let memory = &mut p.memory;
         let (lo, hi) = super::vxdldr::arena();
         let heap = memory.reserve(None, HEAP_LEN, lo, hi)?;
-        if memory.commit(bus, heap, COMMIT_STEP, USER | WRITABLE).is_none() {
+        if memory
+            .commit(bus, heap, COMMIT_STEP, USER | WRITABLE)
+            .is_none()
+        {
             memory.release_region(bus, heap);
             return None;
         }
@@ -90,7 +93,9 @@ fn rounded(size: u32) -> Option<u32> {
 /// back: its size.
 fn block_size(cpu: &mut Cpu, block: u32) -> Option<u32> {
     let heap = cpu.bus.guest_read_32(super::system::HEAP_ROOT_AT);
-    if heap == 0 || block % 16 != 0 || !(heap + HEAP_HEADER + HEADER..heap + HEAP_LEN).contains(&block)
+    if heap == 0
+        || !block.is_multiple_of(16)
+        || !(heap + HEAP_HEADER + HEADER..heap + HEAP_LEN).contains(&block)
     {
         return None;
     }
@@ -162,7 +167,8 @@ fn cut(cpu: &mut Cpu, heap: u32, size: u32) -> Option<u32> {
         super::with_process(cpu, |p, bus| {
             p.memory.commit(bus, committed, more, USER | WRITABLE)
         })?;
-        cpu.bus.guest_write_32(heap + HEAP_COMMITTED, committed + more);
+        cpu.bus
+            .guest_write_32(heap + HEAP_COMMITTED, committed + more);
     }
     let bus = &mut cpu.bus;
     bus.guest_write_32(top + BLOCK_SIZE, size);
@@ -176,7 +182,9 @@ fn cut(cpu: &mut Cpu, heap: u32, size: u32) -> Option<u32> {
 /// in use. The block goes into the free list in the order of the
 /// addresses, joined with a free block just before or after it.
 pub fn free(cpu: &mut Cpu, block: u32) -> u32 {
-    let Some(size) = block_size(cpu, block) else { return 0 };
+    let Some(size) = block_size(cpu, block) else {
+        return 0;
+    };
     let heap = cpu.bus.guest_read_32(super::system::HEAP_ROOT_AT);
     let header = block - HEADER;
     // The free block before this one, and the link that leads past it.
@@ -230,7 +238,9 @@ pub fn get_size(cpu: &mut Cpu, block: u32) -> u32 {
 /// the whole block. 0, with the block as it was, if there is no room or
 /// `block` isn't a block in use.
 pub fn reallocate(cpu: &mut Cpu, block: u32, size: u32, flags: u32) -> u32 {
-    let Some(old) = block_size(cpu, block) else { return 0 };
+    let Some(old) = block_size(cpu, block) else {
+        return 0;
+    };
     let Some(size) = rounded(size) else { return 0 };
     if size <= old {
         if old - size >= HEADER + 16 {
