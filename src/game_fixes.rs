@@ -701,9 +701,9 @@ const CYBERSWINE_TEXTURE_LEAK: CodePatch = CodePatch {
 /// how many frames of that length the fade has left, and takes one of
 /// that many parts off each colour.
 ///
-/// The game keeps a frame's length at 0048A700 as `(GetTickCount() / 5
-/// - last) * 0.3`, 1.0 for a frame of 1/60 s, and 1.0 when the
-/// difference is 0. Most callers pass that length times 4, truncated,
+/// The game keeps a frame's length at 0048A700 as
+/// `(GetTickCount() / 5 - last) * 0.3`, 1.0 for a frame of 1/60 s, and
+/// 1.0 when the difference is 0. Most callers pass that length times 4, truncated,
 /// which is at least 1. The quit from a race's pause menu (00423F3D)
 /// truncates the length first and then multiplies by 4: a frame 1 to 3
 /// of the clock's 5 ms steps long gives 0.3 to 0.9, which truncates to
