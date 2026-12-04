@@ -1004,6 +1004,58 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
     HTNOWHERE
 }
 
+/// Whether the thread that takes the devices' mouse message `m` first asks
+/// its window which part of it the point is in, with WM_NCHITTEST, as
+/// Windows does for each mouse message it takes from the input, before
+/// the hooks, WM_SETCURSOR and the program see it. Motocross Madness
+/// finds the menu button under the cursor there (#2896). The window that
+/// has the capture is asked nothing: its messages are client messages.
+/// Nor is a disabled window, which gets no clicks.
+pub fn asks_hit_test(state: &State, m: &Msg) -> bool {
+    let mouse = (WM_MOUSEMOVE..=WM_MOUSEMOVE + 9).contains(&m.message)
+        || (WM_NCMOUSEMOVE..=WM_NCMOUSEMOVE + 9).contains(&m.message);
+    let enabled = state
+        .window(m.hwnd)
+        .is_some_and(|w| w.style & WS_DISABLED == 0);
+    mouse && state.input.capture == 0 && m.hwnd != DESKTOP && enabled
+}
+
+/// The devices' mouse message `m` as the hit test code `hit` that its
+/// window answered to WM_NCHITTEST makes it: in the client area
+/// (HTCLIENT), the client message, with the point in client coordinates
+/// and the buttons and keys held in wParam; anywhere else, the non-client
+/// message, with the code in wParam and the point on the screen. A double
+/// click in the client area of a window whose class lacks CS_DBLCLKS is a
+/// second press. HTTRANSPARENT, which sends Windows on to the window
+/// below of the same thread, leaves the message as the emulator's own hit
+/// test made it.
+pub fn hit_tested(state: &State, m: &Msg, hit: u32) -> Msg {
+    if hit == HTTRANSPARENT {
+        return m.clone();
+    }
+    let (offset, was_client) = if m.message >= WM_MOUSEMOVE {
+        (m.message - WM_MOUSEMOVE, true)
+    } else {
+        (m.message - WM_NCMOUSEMOVE, false)
+    };
+    let mut out = m.clone();
+    if hit == HTCLIENT {
+        let (cx, cy) = state.client_origin(m.hwnd);
+        out.lparam = super::make_long(m.x - cx, m.y - cy);
+        if !was_client {
+            out.wparam = mk_flags(&state.input);
+        }
+        let dbl_class = super::class::style_of(state, m.hwnd) & 0x0008 != 0;
+        let double = offset != 0 && offset.is_multiple_of(3);
+        out.message = WM_MOUSEMOVE + offset - if double && !dbl_class { 2 } else { 0 };
+    } else {
+        out.wparam = hit;
+        out.lparam = super::make_long(m.x, m.y);
+        out.message = WM_NCMOUSEMOVE + offset;
+    }
+    out
+}
+
 /// GetMessageA took `msg` from the input: the key state follows it.
 pub fn message_taken(state: &mut State, msg: &Msg) {
     let input = &mut state.input;

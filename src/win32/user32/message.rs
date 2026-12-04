@@ -1245,6 +1245,9 @@ const GET_ACTIVATE: usize = 9;
 /// about, its seven words. It is kept here, not in the program's MSG,
 /// which a hook that peeks at the queue with the same MSG overwrites.
 const GET_HOOKED: usize = 10;
+/// The devices' mouse message its window is asked about with
+/// WM_NCHITTEST, its seven words.
+const GET_TESTED: usize = 17;
 const WAITS: u32 = 0x8000_0000;
 
 /// GetMessageA(msg, hwnd, min, max).
@@ -1533,17 +1536,17 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         input_idle(cpu);
                     }
                     t.set(GET_REMOVE, remove as u32);
-                    // The keyboard's and the mouse's hooks see what the
-                    // devices did before the program does, and a hook
-                    // that returns nonzero throws it away.
-                    if input && let Some((kind, wp, lp)) = input_hook(cpu, t, &m) {
+                    // The window under the cursor tells which part of it
+                    // a mouse message is in, before anything else sees
+                    // the message.
+                    if input && super::input::asks_hit_test(user(cpu), &m) {
                         for (k, w) in m.words().into_iter().enumerate() {
-                            t.set(GET_HOOKED + k, w);
+                            t.set(GET_TESTED + k, w);
                         }
-                        let code = if remove { HC_ACTION } else { HC_NOREMOVE };
-                        return super::hook::call(cpu, kind, code, wp, lp, 7);
+                        let lp = super::make_long(m.x, m.y);
+                        return super::window::send(cpu, m.hwnd, WM_NCHITTEST, 0, lp, 8);
                     }
-                    if let Some(next) = found(cpu, t, tid, &m) {
+                    if let Some(next) = deliver(cpu, t, tid, &m, input) {
                         return next;
                     }
                     continue;
@@ -1611,6 +1614,39 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 return Next::Done(t.var(GET_RESULT));
             }
+            8 => {
+                // The window's answer to WM_NCHITTEST makes the mouse
+                // message a client or a non-client one. A peek that
+                // leaves it in the queue leaves it as it now is; one
+                // the filter doesn't want as it now is goes back to the
+                // front of the queue, as Windows leaves a message the
+                // filter skips there, and the thread looks for another.
+                let w: [u32; 7] = std::array::from_fn(|k| t.var(GET_TESTED + k));
+                let m = Msg::from_words(&w);
+                let state = user(cpu);
+                let tested = super::input::hit_tested(state, &m, value);
+                let f = Filter {
+                    hwnd: t.var(GET_HWND),
+                    min: t.var(GET_MIN),
+                    max: t.var(GET_MAX),
+                };
+                let wanted = f.wants(state, &tested);
+                let q = state.queue_mut(tid);
+                if t.var(GET_REMOVE) == 0 {
+                    if let Some(queued) = q.input.iter_mut().find(|x| **x == m) {
+                        *queued = tested.clone();
+                    }
+                } else if !wanted {
+                    q.input.push_front(tested.clone());
+                }
+                if !wanted {
+                    t.step = 0;
+                    continue;
+                }
+                if let Some(next) = deliver(cpu, t, tid, &tested, true) {
+                    return next;
+                }
+            }
             7 => {
                 // What the keyboard's or the mouse's hook returned.
                 let w: [u32; 7] = std::array::from_fn(|k| t.var(GET_HOOKED + k));
@@ -1637,6 +1673,26 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// for a message taken out of the queue, and for one left in it.
 const HC_ACTION: u32 = 0;
 const HC_NOREMOVE: u32 = 3;
+
+/// Return the message `m` that the thread took, a message of the devices
+/// if `input`: the keyboard's and the mouse's hooks see what the devices
+/// did before the program does, and a hook that returns nonzero throws it
+/// away. What comes next, if it calls into the program; otherwise the
+/// task goes on at the step this sets.
+fn deliver(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, input: bool) -> Option<Next> {
+    if input && let Some((kind, wp, lp)) = input_hook(cpu, t, m) {
+        for (k, w) in m.words().into_iter().enumerate() {
+            t.set(GET_HOOKED + k, w);
+        }
+        let code = if t.var(GET_REMOVE) != 0 {
+            HC_ACTION
+        } else {
+            HC_NOREMOVE
+        };
+        return Some(super::hook::call(cpu, kind, code, wp, lp, 7));
+    }
+    found(cpu, t, tid, m)
+}
 
 /// WH_KEYBOARD and WH_MOUSE.
 const WH_KEYBOARD: u32 = super::hook::WH_KEYBOARD as u32;
