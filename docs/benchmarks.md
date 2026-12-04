@@ -83,7 +83,9 @@ takes. It covers:
   display's picture at 8 and 16 bits a pixel;
 - `voodoo/glide_triangles`: a slice of a Win32 program drawing small
   Gouraud-shaded, depth-tested triangles through the built-in Glide on
-  a Voodoo3, without the card's worker threads.
+  a Voodoo3, without the card's worker threads, drawn in software
+  (`gouraud`) and recorded for an OpenGL renderer that takes every
+  triangle (`recorded`).
 - `render`: a 640x480 frame's rows handed out to three raster threads
   and waited for, all 480 at once and in 64 bands of 7 (448 rows), on
   the 3dfx cards' pool and on the ToadForce's. Only the calling thread
