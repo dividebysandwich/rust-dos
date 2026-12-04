@@ -4460,6 +4460,10 @@ MCIWndCreateA
 MCIWndCreate
 MCIWndRegisterClass
 MCIWndProc
+ICSeqCompressFrameStart
+ICSeqCompressFrame
+ICSeqCompressFrameEnd
+ICCompressorFree
 
 DLL AVIFIL32.DLL
 AVIFileInit
@@ -4520,6 +4524,11 @@ IGetFrame_End
 IGetFrame_SetFormat
 AVIStreamOpenFromFileA
 AVIStreamOpenFromFile
+AVIFileCreateStreamA
+AVIFileCreateStream
+AVIFileCreateStreamW
+AVIStreamSetFormat
+AVIStreamWrite
 
 DLL DINPUT8.DLL
 DirectInput8Create

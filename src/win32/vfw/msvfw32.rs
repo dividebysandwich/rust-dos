@@ -2,7 +2,8 @@
 //! decompress it first when it is compressed; ICInfo, ICOpen, ICLocate,
 //! ICGetInfo and ICClose, which find, open and describe the decompressors
 //! codec.rs has; ICSendMessage and ICDecompress, through which a program
-//! decompresses frames itself; VideoForWindowsVersion; and
+//! decompresses frames itself; Microsoft Video 1's compressor and the
+//! ICSeqCompressFrame functions (compress.rs); VideoForWindowsVersion; and
 //! MCIWndCreateA, which makes a window that plays a file through MCI
 //! (mciwnd.rs). The DrawDib functions' behaviour follows Wine's
 //! drawdib.c (LGPL 2.1 or later):
@@ -98,6 +99,10 @@ static APIS: &[Api] = &[
     cdecl("MCIWndRegisterClass", 47, 0, super::mciwnd::register_class),
     // The MCIWnd class's window procedure, which isn't exported.
     stdcall("MCIWndProc", 0, 4, super::mciwnd::window_proc),
+    stdcall("ICSeqCompressFrameStart", 43, 2, super::compress::seq_start),
+    stdcall("ICSeqCompressFrame", 41, 5, super::compress::seq_frame),
+    stdcall("ICSeqCompressFrameEnd", 42, 1, super::compress::seq_end),
+    stdcall("ICCompressorFree", 25, 1, super::compress::compressor_free),
 ];
 
 /// The place of the function `name` in the table.
@@ -160,7 +165,7 @@ pub(crate) fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(&(fourcc, driver)) = found else {
         return Some(0);
     };
-    write_info(cpu, info, fourcc, 0, "", "", Some(driver));
+    write_info(cpu, info, fourcc, 0, 0, "", "", Some(driver));
     Some(1)
 }
 
@@ -168,10 +173,12 @@ pub(crate) fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// and versions, and its name, description and driver's file in UTF-16.
 /// With no `driver`, szDriver is left as it is, as a driver answering
 /// ICM_GETINFO leaves it for MSVFW32 to fill.
+#[allow(clippy::too_many_arguments)]
 fn write_info(
     cpu: &mut Cpu,
     at: u32,
     fourcc: &[u8; 4],
+    flags: u32,
     version: u32,
     name: &str,
     description: &str,
@@ -182,7 +189,7 @@ fn write_info(
         ICINFO,
         ICTYPE_VIDEO,
         u32::from_le_bytes(*fourcc),
-        0,
+        flags,
         version,
         ICVERSION,
     ] {
@@ -220,7 +227,10 @@ fn installed(handler: u32) -> Option<&'static (&'static [u8; 4], &'static str)> 
 }
 
 /// ICOpen's modes a decompressor takes: ICMODE_DECOMPRESS,
-/// ICMODE_FASTDECOMPRESS and ICMODE_QUERY.
+/// ICMODE_FASTDECOMPRESS and ICMODE_QUERY; and those a compressor
+/// takes, ICMODE_COMPRESS and ICMODE_FASTCOMPRESS.
+const ICMODE_COMPRESS: u32 = 1;
+const ICMODE_FASTCOMPRESS: u32 = 5;
 const ICMODE_DECOMPRESS: u32 = 2;
 const ICMODE_FASTDECOMPRESS: u32 = 3;
 const ICMODE_QUERY: u32 = 4;
@@ -229,28 +239,29 @@ const ICERR_OK: u32 = 0;
 const ICERR_BADHANDLE: u32 = -8i32 as u32;
 
 /// ICOpen(fccType, fccHandler, wMode): a handle to the installed codec,
-/// or 0 when there is none. A mode that compresses or draws
-/// (ICMODE_COMPRESS, ICMODE_FASTCOMPRESS, ICMODE_DRAW) gets 0 as well.
-/// That is this module's choice: Windows 98 SE's Cinepak driver
-/// compresses, and Wine's decoders open whatever the mode. But the
-/// codecs here only decompress and there is no ICCompress or ICDraw, so
-/// a handle would stop the program at its next call, where 0 tells it
-/// that no codec does the job. Rent-A-Hero opens `vidc`/`IV50` to see
-/// that Indeo 5 is there before it starts, and stops when it isn't.
+/// or 0 when there is none. Microsoft Video 1 opens to compress as well
+/// (ICMODE_COMPRESS, ICMODE_FASTCOMPRESS), as msvidc32.dll does on
+/// Windows 98 SE (compress.rs). Another codec opened to compress, and
+/// any opened to draw (ICMODE_DRAW), gets 0. That is this module's
+/// choice: Windows 98 SE's Cinepak driver compresses, and Wine's
+/// decoders open whatever the mode. But those codecs here only
+/// decompress and there is no ICDraw, so a handle would stop the program
+/// at its next call, where 0 tells it that no codec does the job.
+/// Rent-A-Hero opens `vidc`/`IV50` to see that Indeo 5 is there before
+/// it starts, and stops when it isn't.
 fn ic_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[kind, handler, mode] = args else {
         unreachable!()
     };
-    if !matches!(
-        mode,
-        ICMODE_DECOMPRESS | ICMODE_FASTDECOMPRESS | ICMODE_QUERY
-    ) {
-        return Some(0);
-    }
     let Some((fourcc, _)) = installed(handler).filter(|_| video(kind)) else {
         return Some(0);
     };
-    Some(open(cpu, codec::upper(u32::from_le_bytes(**fourcc))))
+    let fourcc = codec::upper(u32::from_le_bytes(**fourcc));
+    let compresses = fourcc == MSVC && matches!(mode, ICMODE_COMPRESS | ICMODE_FASTCOMPRESS);
+    if !compresses && !matches!(mode, ICMODE_DECOMPRESS | ICMODE_FASTDECOMPRESS | ICMODE_QUERY) {
+        return Some(0);
+    }
+    Some(open(cpu, fourcc))
 }
 
 /// A new handle to the codec `fourcc` (in capitals), with no decoder
@@ -289,8 +300,13 @@ fn set_given_palette(vfw: &mut super::State, slot: usize, palette: Option<Vec<u3
 /// ICClose(hic): ICERR_OK, or ICERR_BADHANDLE for a handle that isn't
 /// open.
 fn ic_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(ic_close_handle(cpu, args[0]))
+}
+
+/// Close the codec handle `hic`, as ICClose does.
+pub(crate) fn ic_close_handle(cpu: &mut Cpu, hic: u32) -> u32 {
     let vfw = &mut crate::win32::process(cpu).vfw;
-    let slot = (args[0] as usize).checked_sub(1);
+    let slot = (hic as usize).checked_sub(1);
     let open = slot
         .and_then(|slot| vfw.codecs.get_mut(slot))
         .and_then(Option::take);
@@ -303,11 +319,11 @@ fn ic_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(keep) = slot.and_then(|slot| vfw.keeps_transparent.get_mut(slot)) {
         *keep = false;
     }
-    Some(if open.is_some() {
+    if open.is_some() {
         ICERR_OK
     } else {
         ICERR_BADHANDLE
-    })
+    }
 }
 
 /// ICGetInfo(hic, lpicinfo, cb): the ICINFO of the open codec, which on
@@ -333,9 +349,12 @@ pub(crate) fn ic_get_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// ICM_GETINFO(lpicinfo, cb) of the open codec `open`: with no ICINFO,
 /// its size; 0 when `cb` is smaller than an ICINFO; else the ICINFO
-/// filled and its size. dwFlags is 0, since the codecs here don't
-/// compress, and dwVersion is ICVERSION, as Wine's drivers give. The
-/// driver leaves szDriver alone; ICGetInfo (`with_driver`) fills it.
+/// filled and its size. Microsoft Video 1's is what Windows 98 SE's
+/// msvidc32.dll gave the probe in fixtures/probe-vfw-write-win98: its
+/// FourCC in capitals, dwFlags VIDCF_QUALITY | VIDCF_TEMPORAL and
+/// dwVersion 1.0. The other codecs here don't compress: their dwFlags
+/// is 0, and dwVersion is ICVERSION, as Wine's drivers give. The driver
+/// leaves szDriver alone; ICGetInfo (`with_driver`) fills it.
 fn get_info(cpu: &mut Cpu, open: u32, info: u32, size: u32, with_driver: bool) -> u32 {
     if info == 0 {
         return ICINFO;
@@ -348,9 +367,17 @@ fn get_info(cpu: &mut Cpu, open: u32, info: u32, size: u32, with_driver: bool) -
     };
     let (name, description) = describe(open);
     let driver = with_driver.then_some(driver);
-    write_info(cpu, info, fourcc, ICVERSION, name, description, driver);
+    let (fourcc, flags, version) = match open {
+        MSVC => (b"MSVC", VIDCF_QUALITY | VIDCF_TEMPORAL, 0x0001_0000),
+        _ => (fourcc, 0, ICVERSION),
+    };
+    write_info(cpu, info, fourcc, flags, version, name, description, driver);
     ICINFO
 }
+
+/// ICINFO's VIDCF_QUALITY and VIDCF_TEMPORAL.
+const VIDCF_QUALITY: u32 = 1;
+const VIDCF_TEMPORAL: u32 = 4;
 
 /// ICM_GETINFO, and MMSYSERR_INVALPARAM.
 const ICM_GETINFO: u32 = 0x5002;
@@ -603,8 +630,9 @@ fn ic_locate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// ICSendMessage(hic, msg, dw1, dw2): the codec's answer. Every codec
 /// here answers ICM_GETINFO and the decompression messages, those of
-/// ICDecompressEx too, and ICERR_UNSUPPORTED to the others; a handle
-/// that isn't open gets ICERR_BADHANDLE.
+/// ICDecompressEx too, Microsoft Video 1 the compression ones
+/// (compress.rs), and ICERR_UNSUPPORTED to the others; a handle that
+/// isn't open gets ICERR_BADHANDLE.
 pub(crate) fn ic_send_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hic, msg, dw1, dw2] = args else {
         unreachable!()
@@ -614,6 +642,11 @@ pub(crate) fn ic_send_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if msg == ICM_GETINFO {
         return Some(get_info(cpu, fourcc, dw1, dw2, false));
+    }
+    if fourcc == MSVC
+        && let Some(answer) = super::compress::message(cpu, msg, dw1, dw2)
+    {
+        return Some(answer);
     }
     Some(match msg {
         ICM_DECOMPRESS_QUERY | ICM_DECOMPRESS_BEGIN => decompress_query(cpu, fourcc, dw1, dw2),
