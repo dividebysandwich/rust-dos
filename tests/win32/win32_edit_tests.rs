@@ -47,6 +47,9 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "SendMessageA",
             "SetWindowTextA",
             "SetFocus",
+            "ShowWindow",
+            "ValidateRect",
+            "GetUpdateRect",
         ],
     ),
     ("GDI32.DLL", &["GetStockObject"]),
@@ -646,4 +649,88 @@ fn a_rich_edit_takes_rtf_through_its_callback() {
     assert_eq!(shown, text, "the text");
     assert_eq!(peek(&cpu, data + STREAM + 4), 0, "dwError");
     assert_eq!(peek(&cpu, data + STREAM_LEFT + 4), 0, "all of it was read");
+}
+
+const WM_SETREDRAW: u32 = 0x000B;
+const SW_HIDE: u32 = 0;
+const SW_SHOW: u32 = 5;
+
+/// WM_SETREDRAW TRUE makes a multiline edit invalid, so that it paints,
+/// and leaves a one-line edit as it was, as on Windows 98 SE
+/// (fixtures/probe-setredraw). Yoda Stories hides its speech bubble, a
+/// multiline edit, sends WM_SETREDRAW FALSE, sets the text, sends
+/// WM_SETREDRAW TRUE, which makes it visible again, and shows it, which
+/// then changes nothing: only the invalidation paints the text (#3049).
+#[test]
+fn setredraw_true_makes_a_multiline_edit_paint() {
+    use Arg::*;
+    let mut d = vec![0u8; DATA_SIZE];
+    let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
+    };
+    put(&mut d, S_STATIC, b"Static\0");
+    put(&mut d, S_EDIT, b"Edit\0");
+    put(&mut d, TEXT, b"Luke, a Jedi you are not\0");
+    let edit = |style: u32| {
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_EDIT),
+                I(0),
+                I(WS_CHILD | WS_VISIBLE | style),
+                I(10),
+                I(10),
+                I(130),
+                I(40),
+                Res(0),
+                I(1),
+                I(0),
+                I(0),
+            ],
+        )
+    };
+    let mut calls = vec![
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_STATIC),
+                I(0),
+                I(WS_OVERLAPPEDWINDOW | WS_VISIBLE),
+                I(0),
+                I(0),
+                I(400),
+                I(400),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+        edit(ES_MULTILINE),
+        edit(0),
+    ];
+    let first = calls.len();
+    for e in [1, 2] {
+        let send = |msg: u32, wp: u32| call("SendMessageA", &[Res(e), I(msg), I(wp), I(0)]);
+        calls.extend([
+            call("ShowWindow", &[Res(e), I(SW_HIDE)]),
+            send(WM_SETREDRAW, 0),
+            call("SetWindowTextA", &[Res(e), At(TEXT)]),
+            call("ValidateRect", &[Res(e), I(0)]),
+            send(WM_SETREDRAW, 1),
+            call("GetUpdateRect", &[Res(e), I(0), I(0)]),
+            call("ShowWindow", &[Res(e), I(SW_SHOW)]),
+            call("GetUpdateRect", &[Res(e), I(0), I(0)]),
+        ]);
+    }
+    let (r, _, _) = run("setredraw", &d, &calls);
+    let (ml, one) = (&r[first..first + 8], &r[first + 8..first + 16]);
+    assert_eq!(ml[5], 1, "a multiline edit is invalid after WM_SETREDRAW TRUE");
+    assert_ne!(ml[6], 0, "it was visible before ShowWindow");
+    assert_eq!(ml[7], 1, "and is still to paint");
+    assert_eq!(one[5], 0, "a one-line edit isn't invalidated");
+    assert_ne!(one[6], 0, "it was visible before ShowWindow");
+    assert_eq!(one[7], 0, "and has nothing to paint");
 }
