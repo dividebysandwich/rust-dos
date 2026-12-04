@@ -2818,7 +2818,13 @@ pub(crate) mod tests {
             }
         };
         let data: Vec<u32> = (0..40u32)
-            .map(|i| if i % 5 == 0 { 0 } else { i.wrapping_mul(0x9E37_79B9) | 0x8000_8000 })
+            .map(|i| {
+                if i % 5 == 0 {
+                    0
+                } else {
+                    i.wrapping_mul(0x9E37_79B9) | 0x8000_8000
+                }
+            })
             .collect();
         let (mut here, mut queued) = (card(), Voodoo::with_workers(Board::Voodoo3, 2));
         setup(&mut here);
@@ -2826,9 +2832,28 @@ pub(crate) mod tests {
         let gate = Gate::default();
         queued.submit_outside(Job::Hold(gate.clone()), None);
         let offset = 0x100_0000 + 3 * 4096 + 6 * 2;
-        let index = here.lfb_run(offset, 4 * data.len() as u32).expect("in the LFB");
+        let index = here
+            .lfb_run(offset, 4 * data.len() as u32)
+            .expect("in the LFB");
         here.lfb_write_run(index, data.iter().copied());
-        queued.lfb_write_run(index, data.iter().copied());
+        // If the run waits for the job after all, the gate opens after a
+        // while and the test fails, instead of waiting for ever.
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        let held = &gate;
+        std::thread::scope(|s| {
+            let watchdog = s.spawn(move || {
+                let late = wait
+                    .recv_timeout(std::time::Duration::from_secs(10))
+                    .is_err();
+                if late {
+                    open(held);
+                }
+                late
+            });
+            queued.lfb_write_run(index, data.iter().copied());
+            let _ = done.send(());
+            assert!(!watchdog.join().unwrap(), "the run waited for the job");
+        });
         let base = 0x40_0000 / 2;
         let row = base + 3 * 64;
         assert_eq!(queued.drains.get(), 0, "waited for the workers");
@@ -2836,7 +2861,11 @@ pub(crate) mod tests {
         open(&gate);
         queued.flush();
         for i in 0..2 * 2048 {
-            assert_eq!(queued.fbi.ram.get(base + i), here.fbi.ram.get(base + i), "word {i}");
+            assert_eq!(
+                queued.fbi.ram.get(base + i),
+                here.fbi.ram.get(base + i),
+                "word {i}"
+            );
         }
         assert_ne!(queued.fbi.ram.get(row + 8), 0x1234);
     }
