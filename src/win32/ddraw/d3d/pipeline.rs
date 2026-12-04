@@ -2629,6 +2629,53 @@ mod tests {
     }
 
     #[test]
+    fn a_quad_far_past_the_guard_band_keeps_its_diagonal_whole() {
+        // Quake II's damage flash (#3101): a quad far larger than the
+        // screen, its triangles a, b, c and a, c, d each cut at all
+        // four planes of the guard band, and the diagonal at two of
+        // them or more, each cut from the end the one before left.
+        // What is left of the diagonal has the same two ends, to the
+        // bit, in both polygons, and no other corner is in both.
+        let planes = [
+            Plane::AboveW(0, -1.5),
+            Plane::BelowW(0, 1.5),
+            Plane::AboveW(1, -1.25),
+            Plane::BelowW(1, 1.25),
+        ];
+        let mut scratch = clip_scratch();
+        for n in 0..1000 {
+            let turn = n as f32 * 0.01;
+            let (sin, cos) = turn.sin_cos();
+            let (ox, oy) = ((n % 7) as f32 * 0.1 - 0.3, (n % 5) as f32 * 0.1 - 0.2);
+            // A corner of a square 80 across in normalized device
+            // coordinates, turned and moved a little, at its own w.
+            let corner = |x: f32, y: f32, w: f32, i: f32| {
+                let (cx, cy) = (x * cos - y * sin + ox, x * sin + y * cos + oy);
+                Processed {
+                    clip: [cx * w, cy * w, 0.5, w],
+                    diffuse: [i * 0.3, 0.7 - i * 0.1, 0.1 + i * 0.2, 1.0],
+                    tex: [[i * 13.7 + turn, 5.3 - i * 2.9, 0.0, 1.0]; 8],
+                    ..Processed::default()
+                }
+            };
+            let a = corner(-40.0, -40.0, 1.0 + turn, 0.0);
+            let b = corner(40.0, -40.0, 2.5, 1.0);
+            let c = corner(40.0, 40.0, 0.75 + turn * 0.5, 2.0);
+            let d = corner(-40.0, 40.0, 3.0, 3.0);
+            let first = [(a, true), (b, true), (c, true)];
+            let second = [(a, true), (c, true), (d, true)];
+            let one = *clip_polygon(&first, &planes, &mut scratch).expect("room");
+            let two = clip_polygon(&second, &planes, &mut scratch).expect("room");
+            let key = |v: &Processed| format!("{v:?}");
+            let shared = one
+                .iter()
+                .filter(|s| two.iter().any(|t| key(&s.0) == key(&t.0)))
+                .count();
+            assert_eq!(shared, 2, "{n}");
+        }
+    }
+
+    #[test]
     fn a_transformed_triangle_cut_at_the_guard_band_keeps_its_texture_in_perspective() {
         // A floor's near corner far right of the guard band, as Omikron
         // draws one when the camera is close: rhw 100 times the others'.
