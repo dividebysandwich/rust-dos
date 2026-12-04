@@ -284,7 +284,7 @@ struct FileRecord {
 
 /// Parse only the part of the primary header needed to recover file data.
 /// The two environment strings arrived in 5.6.1. The flag bytes are
-/// tried with both observed lengths, then the whole file table and data
+/// tried with both observed lengths, then the file table and payload data
 /// references are validated before either interpretation is admitted.
 fn primary(raw: &[u8], version: Version, flag_bytes: usize) -> Result<(usize, Vec<FileRecord>)> {
     let mut cursor = Cursor::new(raw);
@@ -346,10 +346,7 @@ fn primary(raw: &[u8], version: Version, flag_bytes: usize) -> Result<(usize, Ve
         let location = cursor.u32()? as usize;
         cursor.skip(4 + 8 + 2 + 4)?;
         let kind = cursor.u8()?;
-        require(
-            location < counts[8],
-            "file location outside Inno data table",
-        )?;
+        require(kind <= 1, "unknown Inno file kind")?;
         files.push(FileRecord {
             destination: fields[1].clone(),
             after: fields[8].clone(),
@@ -545,7 +542,15 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
     let mut members = Vec::new();
     let mut pending: Option<(Member, usize)> = None;
     for row in files {
-        if row.destination.is_empty() || row.kind != 0 {
+        // Type 1 is an auxiliary uninstaller entry without payload data.
+        if row.kind == 1 {
+            continue;
+        }
+        require(
+            row.location < locations.len(),
+            "file location outside Inno data table",
+        )?;
+        if row.destination.is_empty() {
             continue;
         }
         let before = pascal_call(&row.before, "before_install")?;

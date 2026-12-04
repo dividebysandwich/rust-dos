@@ -338,6 +338,58 @@ fn refuses_large_chunks_and_file_directory_collisions() {
     assert!(inventory(&files, &[location.clone(), location]).is_err());
 }
 
+#[test]
+fn auxiliary_file_row_does_not_need_a_data_location() {
+    // A real 5.6.2 GOG installer has an empty-destination type-1 row with
+    // a location index beyond the data table. Only payload rows use it.
+    let mut main = Vec::new();
+    for _ in 0..34 {
+        string(&mut main, "");
+    }
+    for index in 0..16 {
+        main.extend_from_slice(
+            &(if index == 7 {
+                2u32
+            } else if index == 8 {
+                1
+            } else {
+                0
+            })
+            .to_le_bytes(),
+        );
+    }
+    main.extend_from_slice(&[0; 93]);
+    for (destination, location, kind) in [("{app}/A", 0u32, 0u8), ("", 2, 1)] {
+        for index in 0..10 {
+            string(&mut main, if index == 1 { destination } else { "" });
+        }
+        main.extend_from_slice(&[0; 20]);
+        main.extend_from_slice(&location.to_le_bytes());
+        main.extend_from_slice(&[0; 4 + 8 + 2 + 4]);
+        main.push(kind);
+    }
+    let (data_count, mut files) = primary(&main, Version::V562, 6).unwrap();
+    assert_eq!(data_count, 1);
+    let location = Location {
+        offset: 0,
+        size: 1,
+        chunk_size: 1,
+        sha1: [0; 20],
+        flags: 0,
+    };
+    assert_eq!(
+        inventory(&files, std::slice::from_ref(&location)).unwrap()[0].path,
+        "app/A"
+    );
+    files[0].location = 2;
+    assert!(inventory(&files, std::slice::from_ref(&location)).is_err());
+    files[0].location = 0;
+    files[1].kind = 0;
+    assert!(inventory(&files, &[location]).is_err());
+    *main.last_mut().unwrap() = 2;
+    assert!(primary(&main, Version::V562, 6).is_err());
+}
+
 fn from_hex(text: &str) -> Vec<u8> {
     text.as_bytes()
         .as_chunks::<2>()
