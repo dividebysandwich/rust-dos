@@ -523,7 +523,8 @@ fn hex_md5(text: &str) -> Result<[u8; 16]> {
     require(text.len() == 32, "GOG MD5 must have 32 hex digits")?;
     let mut bytes = [0; 16];
     for (index, pair) in text.as_bytes().as_chunks::<2>().0.iter().enumerate() {
-        let chars = std::str::from_utf8(pair).unwrap();
+        let chars =
+            std::str::from_utf8(pair).map_err(|_| Error::Invalid("invalid GOG MD5".into()))?;
         bytes[index] =
             u8::from_str_radix(chars, 16).map_err(|_| Error::Invalid("invalid GOG MD5".into()))?;
     }

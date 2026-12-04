@@ -185,6 +185,26 @@ fn reconstructs_gog_parts_and_checks_final_md5() {
 }
 
 #[test]
+fn refuses_unicode_checksum_without_panicking() {
+    // The UTF-8 bytes total 32, but the first two-byte pair splits `é`.
+    let checksum = format!("aé{}", "0".repeat(29));
+    assert_eq!(checksum.len(), 32);
+    assert!(hex_md5(&checksum).is_err());
+
+    let path = on_disk(&fixture(
+        Version::V562,
+        &[FixtureFile {
+            destination: "{tmp}/part".into(),
+            before: format!("before_install('{checksum}', 'GAME/BIG.DAT', 1)"),
+            after: "after_install('', 3, 3)".into(),
+            data: b"abc".to_vec(),
+        }],
+    ));
+    assert!(Installer::open_path(&path).is_err());
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn refuses_trailing_gog_zlib_bytes_and_unknown_file_script() {
     let original = b"a short GOG payload";
     let md5_hex: String = Md5::digest(original)
