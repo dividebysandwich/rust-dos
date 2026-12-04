@@ -71,17 +71,25 @@ pub fn folder(csidl: u32) -> Option<Folder> {
     })
 }
 
+/// The current user's Shell Folders key, made if it isn't there.
+fn shell_folders(cpu: &mut Cpu) -> Option<u32> {
+    let registry = registry::get(cpu);
+    let Open::Key(user) = registry.open(HKEY_CURRENT_USER, 0) else {
+        return None;
+    };
+    Some(registry.create(user, SHELL_FOLDERS).0)
+}
+
 /// The path of a folder on disk: its value in Shell Folders, set there
 /// if it wasn't.
 fn disk_path(cpu: &mut Cpu, value: Option<&str>, default: &str) -> String {
     let Some(value) = value else {
         return default.to_string();
     };
-    let registry = registry::get(cpu);
-    let Open::Key(user) = registry.open(HKEY_CURRENT_USER, 0) else {
+    let Some(key) = shell_folders(cpu) else {
         return default.to_string();
     };
-    let (key, _) = registry.create(user, SHELL_FOLDERS);
+    let registry = registry::get(cpu);
     if let Some(v) = registry.value(key, value)
         && v.kind == REG_SZ
     {
@@ -118,15 +126,43 @@ pub fn make_directories(cpu: &mut Cpu, path: &str) {
     }
 }
 
+/// Make the special folder at `path`, and the special folders inside it
+/// that the Shell Folders key `key` names, such as StartUp in Programs:
+/// Explorer has made them all on Windows, so a setup that lists the
+/// folders in Programs finds StartUp there (#3042).
+pub fn make_folder(cpu: &mut Cpu, key: u32, path: &str) {
+    make_directories(cpu, path);
+    let prefix = format!("{}\\", path.trim_end_matches('\\'));
+    let inside: Vec<String> = registry::get(cpu)
+        .key(key)
+        .values
+        .iter()
+        .filter(|v| v.kind == REG_SZ)
+        .map(|v| v.text())
+        .filter(|p| {
+            p.len() > prefix.len()
+                && p.is_char_boundary(prefix.len())
+                && p[..prefix.len()].eq_ignore_ascii_case(&prefix)
+        })
+        .collect();
+    for folder in inside {
+        make_directories(cpu, &folder);
+    }
+}
+
 /// The path of the special folder `csidl` on disk, made if it isn't
-/// there; None for folders that aren't on disk or aren't known.
+/// there, with the special folders inside it (`make_folder`); None for
+/// folders that aren't on disk or aren't known.
 pub fn path(cpu: &mut Cpu, csidl: u32) -> Option<String> {
     let path = match folder(csidl)? {
         Folder::Desktop => disk_path(cpu, Some("Desktop"), "C:\\WINDOWS\\Desktop"),
         Folder::Disk(value, default) => disk_path(cpu, value, default),
         Folder::Virtual(_) => return None,
     };
-    make_directories(cpu, &path);
+    match shell_folders(cpu) {
+        Some(key) => make_folder(cpu, key, &path),
+        None => make_directories(cpu, &path),
+    }
     Some(path)
 }
 
