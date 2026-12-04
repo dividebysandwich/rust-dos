@@ -2335,12 +2335,36 @@ fn char_widths(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     Some(TRUE)
 }
 
-/// GetCharABCWidthsA(hdc, first, last, abc): TrueType fonts' only.
+/// GetCharABCWidthsA(hdc, first, last, abc): for a TrueType font, each
+/// byte's ABC in logical units, from its glyph as TextOut draws it
+/// (`Realized::abc`). A raster font has none, and the call fails, as on
+/// Windows 98. Magic: The Gathering lays out Shandalar's text with them,
+/// in fonts of its own TrueType files.
 pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if gdi(cpu).dc(args[0]).is_none() {
-        set_error(cpu, ERROR_INVALID_HANDLE);
+    let &[hdc, first, last, at] = args else {
+        unreachable!()
+    };
+    let Some((dc, f)) = font_of(cpu, hdc) else {
+        return Some(FALSE);
+    };
+    if !f.truetype || last < first || last > 0xFF || at == 0 {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(FALSE);
     }
-    Some(FALSE)
+    // A width in logical units, keeping its sign: A and C can be less
+    // than 0.
+    let logical = |w: i32| w.signum() * to_logical_width(&dc, w.abs());
+    let words: Vec<u32> = (first..=last)
+        .flat_map(|c| {
+            let (a, b, c) = f.abc(c as u8);
+            [logical(a) as u32, logical(b) as u32, logical(c) as u32]
+        })
+        .collect();
+    if !cpu.bus.guest_probe(at, 4 * words.len() as u32, true) {
+        return None;
+    }
+    write_words(cpu, at, &words);
+    Some(TRUE)
 }
 
 /// GetTextFaceA(hdc, count, name): with a buffer the characters it
@@ -2497,6 +2521,22 @@ impl Realized {
             (_, Err(_)) => None,
         };
         glyph_bitmap(self, b.unwrap_or(self.chars[2]))
+    }
+}
+
+impl Realized {
+    /// The ABC of the byte `b`, in device units: where its ink starts
+    /// from the pen (A), how wide the ink is (B) and the rest of its
+    /// advance (C), A + B + C being the advance. A glyph without ink, as
+    /// the space's, has a black box one pixel wide at the pen, as
+    /// GetGlyphOutline gives it on Windows.
+    pub fn abc(&self, b: u8) -> (i32, i32, i32) {
+        let g = glyph_bitmap(self, b);
+        if g.width == 0 {
+            return (0, 1, g.advance - 1);
+        }
+        let (a, b) = (g.origin.0, g.width as i32);
+        (a, b, g.advance - a - b)
     }
 }
 
@@ -3137,6 +3177,24 @@ mod tests {
 
     fn realize(log: &Log, h: i32, w: i32) -> Realized {
         super::realize(log, &System::WESTERN, h, w)
+    }
+
+    /// A TrueType font's ABC spacing (GetCharABCWidthsA's) adds up to
+    /// the advance, and its B is the width of the ink TextOut draws: an
+    /// "i" is narrower than an "M", and the space has a black box one
+    /// pixel wide.
+    #[test]
+    fn abc_widths_add_up_to_the_advance() {
+        let f = realize(&Log::of(&logfont(-16, 0, 400, 0, 0, "Times New Roman")), -16, 0);
+        for c in 0x20..=0xFFu8 {
+            let (a, b, cc) = f.abc(c);
+            assert_eq!(a + b + cc, f.advance(c), "{c:02X}");
+            assert!(b >= 1, "{c:02X}");
+        }
+        let (_, i, _) = f.abc(b'i');
+        let (_, m, _) = f.abc(b'M');
+        assert!(i < m, "i {i}, M {m}");
+        assert_eq!(f.abc(b' '), (0, 1, f.advance(b' ') - 1));
     }
 
     /// Arial is drawn from Liberation Sans's outlines (#1337): a "t" has
