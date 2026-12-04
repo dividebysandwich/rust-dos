@@ -454,8 +454,15 @@ pub fn in_16bit_code(cpu: &Cpu) -> bool {
 }
 
 /// Run the system module's function `id`, whose stub 16-bit code called.
-pub fn call(cpu: &mut Cpu, id: u16) {
-    builtin::call(cpu, id);
+/// Their ids fit in 16 bits.
+pub fn call(cpu: &mut Cpu, id: u32) {
+    match u16::try_from(id) {
+        Ok(id) => builtin::call(cpu, id),
+        Err(_) => {
+            let what = format!("a call of the unknown 16-bit function {:06X}h", id);
+            crate::win32::fatal(cpu, &what, None);
+        }
+    }
 }
 
 /// Whether `ctx` is in 16-bit code of the Win16 process.

@@ -48,6 +48,12 @@ pub const FIRST_FILE: u16 = 3;
 /// The number of entries in the System File Table (FILES=), as DOSBox
 /// has them. At most 128, for `DiskController::sft_dirty`.
 pub const FILES: u16 = 127;
+/// The number of entries a Win32 call can open files in
+/// (`win32_open_call`). Windows 9x's IFSMgr gives Win32 programs file
+/// handles as they need them, and FILES= limits only DOS's opens, so the
+/// entries past `FILES` take a Win32 open once DOS's table is full. They
+/// have no copy in DOS memory, which has room for `FILES` only.
+pub const WIN32_FILES: u16 = 4096;
 
 // Drive numbers are 0-based (0=A:, 2=C:, 25=Z:).
 pub const DRIVE_C: u8 = 2;
@@ -1025,6 +1031,9 @@ pub struct DiskController {
     /// What mounting found to tell the user (a .dosc's patch that can't
     /// be used), for the bus's log (`Bus::mount_drive`).
     pub notes: Vec<String>,
+    /// Warnings about host folders a call couldn't list, for the bus's log
+    /// (`note_listing`).
+    listing_notes: RefCell<Vec<String>>,
     /// The record of the drives' media a state's header has, kept with
     /// the mounts it was made of (savestate/media.rs).
     pub(crate) media: Cell<Option<crate::savestate::media::Kept>>,
@@ -1041,21 +1050,17 @@ pub struct DiskController {
     /// Whether the call running now is a long-name call
     /// (`long_name_call`).
     long_call: bool,
+    /// Whether the call running now is a Win32 open (`win32_open_call`).
+    win32_open: bool,
 }
 
 impl DiskController {
     /// Creates the controller with C: backed by `root_path` and the virtual
     /// Z: drive. C: and Z: are always present; everything else is mounted.
+    /// The folder isn't created: a C: that isn't there lists as a path
+    /// that isn't found, and a caller that wants the folder makes it
+    /// first, as the start checks `-d` and `[drives] C=` (startup.rs).
     pub fn new(root_path: PathBuf) -> Self {
-        // Ensure root path exists
-        if !hostfs::exists(&root_path) {
-            println!(
-                "[DISK] Warning: Root path {:?} does not exist. Creating it.",
-                root_path
-            );
-            let _ = hostfs::create_dir_all(&root_path);
-        }
-
         let canonical = hostfs::canonicalize(&root_path).unwrap_or_else(|_| root_path.clone());
 
         // COMMAND.COM on Z:, which programs run to shell out.
@@ -1094,12 +1099,14 @@ impl DiskController {
             overlays_from_state: Vec::new(),
             shared_from_state: None,
             notes: Vec::new(),
+            listing_notes: RefCell::default(),
             media: Cell::new(None),
             host_dirs: HostDirCache::default(),
             host_aliases: HostAliases::default(),
             aliases_from_state: None,
             system_files: Default::default(),
             long_call: false,
+            win32_open: false,
         };
         disk.open_standard_devices();
         disk
@@ -1117,6 +1124,17 @@ impl DiskController {
         let was = self.set_long_name_call(true);
         let result = call(self);
         self.set_long_name_call(was);
+        result
+    }
+
+    /// Run `call` as a Win32 open: the files it opens take entries past
+    /// `FILES` once DOS's table is full, up to `WIN32_FILES`. Only the
+    /// built-in Windows's KERNEL32 opens that way, as no DOS handle
+    /// refers to its files.
+    pub fn win32_open_call<R>(&mut self, call: impl FnOnce(&mut Self) -> R) -> R {
+        let was = std::mem::replace(&mut self.win32_open, true);
+        let result = call(self);
+        self.win32_open = was;
         result
     }
 

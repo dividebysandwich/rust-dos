@@ -16,10 +16,12 @@
 //! session of its own: the registry is read again, HKEY_DYN_DATA is made
 //! anew, and the session ends with its last process. So the start of a
 //! session is the built-in Windows' boot, and its work runs there, before
-//! the program DOS started: WININIT.INI first, then the RunOnce commands,
-//! one at a time. Each command's program, and what it starts, runs to its
-//! end before the next one starts, and the program DOS started comes
-//! last. Its exit code is the one DOS gets, and it starts in the current
+//! the program DOS started. First it makes the temporary folders, which
+//! Windows has from its install on and a game's C: drive starts without.
+//! Then WININIT.INI's work is done, and the RunOnce commands run, one at
+//! a time. Each command's program, and what it starts, runs to its end
+//! before the next one starts, and the program DOS started comes last.
+//! Its exit code is the one DOS gets, and it starts in the current
 //! directories DOS had before the commands, whatever they changed.
 //!
 //! A restart (ExitWindowsEx with EWX_REBOOT) boots at once: when the
@@ -92,6 +94,10 @@ pub struct Command {
     line: String,
 }
 
+/// The W32 section's version that added the arguments of an engine DOS
+/// started in its launcher's place.
+pub const ENGINE_ARGUMENTS: u16 = 137;
+
 /// A program that starts at `START` (mod.rs): its DOS path, its command
 /// line if it isn't the PSP's, and whether it is a Windows 3.1 program.
 #[derive(Clone, Debug, Default)]
@@ -99,12 +105,18 @@ pub struct Program {
     pub path: String,
     pub line: Option<String>,
     pub win16: bool,
+    /// The arguments of InstallShield's engine, which DOS started in its
+    /// launcher's place (`launcher`), with no `line`: the launcher's
+    /// command tail, which DOS writes to the PSP after `prepare`, goes
+    /// before them. A state saved by an older rust-dos has none.
+    pub engine_arguments: crate::savestate::Since<ENGINE_ARGUMENTS, Option<String>>,
 }
 
 /// A session starts the program pending: if it is the session's first,
-/// this is the boot. WININIT.INI's work is done, and if there are RunOnce
-/// commands, the first of them is the program that starts, with the
-/// program DOS started waiting for them.
+/// this is the boot. The temporary folders are made and WININIT.INI's
+/// work is done, and if there are RunOnce commands, the first of them is
+/// the program that starts, with the program DOS started waiting for
+/// them.
 pub fn session_starts(cpu: &mut Cpu) {
     if std::mem::replace(&mut cpu.bus.win32.boot.booted, true) {
         return;
@@ -206,9 +218,13 @@ pub fn dos_process_ended(cpu: &mut Cpu) {
     cpu.bus.win32.boot = Boot::default();
 }
 
-/// The boot: WININIT.INI's work, and the RunOnce keys' commands as they
-/// are now, which run after it.
+/// The boot: the temporary folders, which Windows has from its install
+/// on, WININIT.INI's work, and the RunOnce keys' commands as they are
+/// now, which run after it. Programs write to the folder TEMP names
+/// without asking GetTempPathA, such as the InstallShield extractor of
+/// Enemy Nations' Indeo setup, so it is there before the first starts.
 fn boot(cpu: &mut Cpu) {
+    temp_directories(cpu);
     wininit(cpu);
     let keys = KEYS.map(|(hkey, path, _)| (hkey, path));
     let mut commands = Vec::new();
@@ -223,6 +239,73 @@ fn boot(cpu: &mut Cpu) {
     cpu.bus.win32.boot.commands = commands;
 }
 
+/// The temporary folders, made when they aren't there: those TEMP and
+/// TMP name, and the Windows folder's TEMP. Windows 98 has
+/// C:\WINDOWS\TEMP from its install on, with TEMP and TMP naming it, and
+/// programs take the folder from either variable, or from the Windows
+/// folder, and write there: Microsoft's C library's _tempnam reads TMP,
+/// InstallShield's extractor TEMP. One that can't be made, on a drive
+/// that isn't there or can't be written, is logged.
+fn temp_directories(cpu: &mut Cpu) {
+    let environment = super::dos_environment(cpu, cpu.current_psp);
+    let mut folders: Vec<String> = ["TEMP", "TMP"]
+        .iter()
+        .filter_map(|name| temp_variable(&environment, name))
+        .collect();
+    folders.push(windows_temp());
+    for folder in folders {
+        if make_folder(cpu, &folder).is_none() {
+            let line = format!("[W32] Boot: the temporary folder {folder} can't be made");
+            cpu.bus.log_string(&line);
+        }
+    }
+}
+
+/// The temporary folder: TEMP's value, or TMP's, or the Windows folder's
+/// TEMP, made when it isn't there. None when it can't be made.
+pub(super) fn temp_directory(cpu: &mut Cpu) -> Option<String> {
+    let environment = super::dos_environment(cpu, cpu.current_psp);
+    let wanted = temp_variable(&environment, "TEMP")
+        .or_else(|| temp_variable(&environment, "TMP"))
+        .unwrap_or_else(windows_temp);
+    make_folder(cpu, &wanted)
+}
+
+/// The value of the variable `name` among the environment strings
+/// `environment`, trimmed, when it is set to more than blanks: one set
+/// to blanks names no folder, and the next variable is asked.
+fn temp_variable(environment: &[String], name: &str) -> Option<String> {
+    let value = super::variable_value(environment, name)?.trim();
+    (!value.is_empty()).then(|| value.to_string())
+}
+
+/// The Windows folder's TEMP.
+fn windows_temp() -> String {
+    format!("{}\\TEMP", super::loader::WINDOWS_DIR)
+}
+
+/// The folder `wanted`, fully qualified with no backslash at its end,
+/// made with the folders on the way when it isn't there. A drive's root
+/// is there. None when it can't be made.
+fn make_folder(cpu: &mut Cpu, wanted: &str) -> Option<String> {
+    let disk = &mut cpu.bus.disk;
+    let full = disk.qualify_path(wanted)?;
+    let temp = full.trim_end_matches('\\').to_string();
+    if full.len() > 3 && !disk.is_directory(&temp) {
+        // Each folder on the way, from the root.
+        let mut at = 0;
+        while let Some(next) = temp[at..].find('\\').map(|i| at + i + 1) {
+            let folder = &temp[..next - 1];
+            if folder.len() > 2 && !disk.is_directory(folder) {
+                disk.create_directory(folder).ok()?;
+            }
+            at = next;
+        }
+        disk.create_directory(&temp).ok()?;
+    }
+    Some(temp)
+}
+
 /// The program the command line `line` names first, as it starts: found
 /// as CreateProcessA finds it, from Explorer, which runs the commands on
 /// Windows. A DOS program or a batch file can't start here.
@@ -235,13 +318,15 @@ fn program_of(cpu: &mut Cpu, line: &str) -> Result<Program, String> {
             path,
             line: Some(command_line),
             win16: false,
+            ..Default::default()
         });
     }
-    if let Some((engine, arguments)) = launcher::engine(cpu, &path, &file) {
+    if let Some((engine, arguments)) = launcher::engine(cpu, &path, &file, args) {
         return Ok(Program {
             line: Some(format!("{} {}", engine, arguments)),
             path: engine,
             win16: false,
+            ..Default::default()
         });
     }
     if launcher::is_win16(&file) {
@@ -251,6 +336,7 @@ fn program_of(cpu: &mut Cpu, line: &str) -> Result<Program, String> {
             path,
             line,
             win16: true,
+            ..Default::default()
         });
     }
     Err("it isn't a Windows program".to_string())
@@ -348,7 +434,12 @@ pub fn renames(text: &[u8]) -> Vec<(String, String)> {
 }
 
 crate::state_fields!(Command { key, name, line });
-crate::state_fields!(Program { path, line, win16 });
+crate::state_fields!(Program {
+    path,
+    line,
+    win16,
+    engine_arguments
+});
 crate::state_fields!(Boot {
     booted,
     restart,

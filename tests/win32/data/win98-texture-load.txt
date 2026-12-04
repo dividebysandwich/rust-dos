@@ -1,0 +1,70 @@
+DirectDrawCreate 00000000
+QueryInterface(IDirectDraw2) 00000000
+SetCooperativeLevel 00000000
+
+1. 32x32 into 64x64, system memory
+1. 32x32 into 64x64, system memory (Texture): Load 00000000
+  dest 64x64: 0,0=8000 1,0=8000 0,1=8000 2,2=8021 31,31=81EF 32,0=8010 0,32=8200 32,32=8210 63,63=83FF 15,15=80E7
+1. 32x32 into 64x64, system memory (Texture2): Load 00000000
+  dest 64x64: 0,0=8000 1,0=8000 0,1=8000 2,2=8021 31,31=81EF 32,0=8010 0,32=8200 32,32=8210 63,63=83FF 15,15=80E7
+
+2. 64x64 into 32x32, system memory
+2. 64x64 into 32x32, system memory (Texture): Load 00000000
+  dest 32x32: 0,0=8021 1,0=8023 0,1=8061 2,2=80A5 31,31=83FF 15,15=83FF
+2. 64x64 into 32x32, system memory (Texture2): Load 00000000
+  dest 32x32: 0,0=8021 1,0=8023 0,1=8061 2,2=80A5 31,31=83FF 15,15=83FF
+
+3. 32x32 into 32x32, system memory
+3. 32x32 into 32x32, system memory (Texture): Load 00000000
+  dest 32x32: 0,0=8000 1,0=8001 0,1=8020 2,2=8042 31,31=83FF 15,15=81EF
+3. 32x32 into 32x32, system memory (Texture2): Load 00000000
+  dest 32x32: 0,0=8000 1,0=8001 0,1=8020 2,2=8042 31,31=83FF 15,15=81EF
+
+4. level 2 (32x32) of a 64x64 mipmap of 2 into a 64x64 mipmap of 1, system memory
+4. level 2 (32x32) of a 64x64 mipmap of 2 into a 64x64 mipmap of 1, system memory (Texture): Load 00000000
+  dest 64x64: 0,0=8000 1,0=8000 0,1=8000 2,2=8021 31,31=81EF 32,0=8010 0,32=8200 32,32=8210 63,63=83FF 15,15=80E7
+4. level 2 (32x32) of a 64x64 mipmap of 2 into a 64x64 mipmap of 1, system memory (Texture2): Load 00000000
+  dest 64x64: 0,0=8000 1,0=8000 0,1=8000 2,2=8021 31,31=81EF 32,0=8010 0,32=8200 32,32=8210 63,63=83FF 15,15=80E7
+
+5. a 64x64 mipmap of 2 into a 64x64 mipmap of 1, system memory
+5. a 64x64 mipmap of 2 into a 64x64 mipmap of 1, system memory (Texture): Load 887600FF
+  dest 64x64: 0,0=8000 1,0=8001 0,1=8020 2,2=8042 31,31=83FF 32,0=8000 0,32=8000 32,32=8000 63,63=83FF 15,15=81EF
+5. a 64x64 mipmap of 2 into a 64x64 mipmap of 1, system memory (Texture2): Load 887600FF
+  dest 64x64: 0,0=8000 1,0=8001 0,1=8020 2,2=8042 31,31=83FF 32,0=8000 0,32=8000 32,32=8000 63,63=83FF 15,15=81EF
+
+6. a 64x64 mipmap of 2 into a 128x128 mipmap of 2, system memory
+6. a 64x64 mipmap of 2 into a 128x128 mipmap of 2, system memory (Texture): Load 00000000
+  dest 128x128: 0,0=8000 1,0=8000 0,1=8000 2,2=8021 31,31=81EF 32,0=8010 0,32=8200 32,32=8210 63,63=83FF 15,15=80E7
+6. a 64x64 mipmap of 2 into a 128x128 mipmap of 2, system memory (Texture2): Load 00000000
+  dest 128x128: 0,0=8000 1,0=8000 0,1=8000 2,2=8021 31,31=81EF 32,0=8010 0,32=8200 32,32=8210 63,63=83FF 15,15=80E7
+  the destination's second level after the last Load:
+  dest level 1 64x64: 0,0=8000 1,0=8000 0,1=8000 2,2=8021 31,31=81EF 32,0=8010 0,32=8200 32,32=8210 63,63=83FF 15,15=80E7
+
+7. 32x32 into 64x32, system memory
+7. 32x32 into 64x32, system memory (Texture): Load 00000000
+  dest 64x32: 0,0=8000 1,0=8000 0,1=8020 2,2=8041 31,31=83EF 32,0=8010 15,15=81E7
+7. 32x32 into 64x32, system memory (Texture2): Load 00000000
+  dest 64x32: 0,0=8000 1,0=8000 0,1=8020 2,2=8041 31,31=83EF 32,0=8010 15,15=81E7
+
+1. 32x32 into 64x64, video memory
+  dest: CreateSurface 8876014A
+
+2. 64x64 into 32x32, video memory
+  dest: CreateSurface 8876014A
+
+3. 32x32 into 32x32, video memory
+  dest: CreateSurface 8876014A
+
+4. level 2 (32x32) of a 64x64 mipmap of 2 into a 64x64 mipmap of 1, video memory
+  dest: CreateSurface 8876014A
+
+5. a 64x64 mipmap of 2 into a 64x64 mipmap of 1, video memory
+  dest: CreateSurface 8876014A
+
+6. a 64x64 mipmap of 2 into a 128x128 mipmap of 2, video memory
+  dest: CreateSurface 8876014A
+
+7. 32x32 into 64x32, video memory
+  dest: CreateSurface 8876014A
+
+done

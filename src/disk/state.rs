@@ -70,6 +70,8 @@ impl DiskController {
             aliases_from_state: _,
             // Told as the drive was mounted.
             notes: _,
+            // Told after the call that couldn't list a folder.
+            listing_notes: _,
             // Made again from the drives as they are mounted.
             media: _,
             // Read again from the host folders.
@@ -78,6 +80,8 @@ impl DiskController {
             system_files: _,
             // Set only while a call runs (`long_name_call`).
             long_call: _,
+            // Set only while a call runs (`win32_open_call`).
+            win32_open: _,
         } = self;
         current_drive.save(w);
         for drive in &drives[..LASTDRIVE as usize] {
@@ -132,7 +136,8 @@ impl DiskController {
     /// The aliases of host folders a save state keeps, in a section of
     /// their own (`HostAliases::saved`).
     pub(crate) fn saved_aliases(&self) -> Vec<super::SavedFolder> {
-        self.host_aliases.saved(&self.host_roots(), Self::host_names)
+        // A folder that can't be listed has no names to keep aliases of.
+        self.host_aliases.saved(&self.host_roots(), |dir| Self::host_names(dir).unwrap_or_default())
     }
 
     /// The host drives, by number, and their roots.
@@ -192,10 +197,15 @@ impl DiskController {
                     let (drive, owner) = (file.drive, file.owner);
                     Some(self.opened(data, drive, owner, FileId::Device, &file.path, file.mode))
                 }
-                None => match self.open_or_create(&file.path, file.mode, file.owner, false) {
-                    Ok(at) => self.open_files.remove(&at),
-                    Err(_) => None,
-                },
+                // Opened in any free entry, then moved to its own: as a
+                // Win32 open, so that a file past DOS's FILES= still finds
+                // one once the table's entries are open again.
+                None => {
+                    let (path, mode, owner) = (&file.path, file.mode, file.owner);
+                    self.win32_open_call(|disk| disk.open_or_create(path, mode, owner, false))
+                        .ok()
+                        .and_then(|at| self.open_files.remove(&at))
+                }
             };
             let Some(mut open) = reopened else {
                 lost.push(file.path.clone());

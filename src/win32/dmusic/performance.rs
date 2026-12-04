@@ -18,6 +18,7 @@
 use super::core::{self, LATENCY, now_rt};
 use super::files::{Ev, PPQ, Timed};
 use super::guids::*;
+use super::style;
 use super::{
     E_INVALIDARG, E_POINTER, Kind, MUSIC, PERFORMANCE, PORT, S_FALSE, S_OK, SEGMENT, SEGMENT_STATE,
     State, add, alloc, arg64, dmus_e, drop_ref, free, give_new, hold, object_of, pointer, state,
@@ -458,6 +459,8 @@ fn play(cpu: &mut Cpu, perf: u32, mt: i64, e: &Ev, tempo: bool) {
                 winmm::midi::send(cpu, &msg);
             }
         }
+        // What the style's notes were composed from (segment::events).
+        Ev::Chord { .. } | Ev::Command { .. } | Ev::StyleRef { .. } | Ev::Motif { .. } => {}
     }
 }
 
@@ -871,6 +874,41 @@ fn start_time(cpu: &mut Cpu, perf: u32, start: i64, flags: u32, resolution: u32)
     mt
 }
 
+/// The chord the primary segment playing at the music time `mt` has
+/// there, as a score that holds it from the segment's start: what a
+/// motif plays over. With no primary segment, or no chord in it, the
+/// score is empty (C major).
+fn control_chord(cpu: &mut Cpu, perf: u32, mt: i64) -> style::Score {
+    let s = state(cpu);
+    let mut score = style::Score::default();
+    let Some(p) = perf_of(s, perf) else {
+        return score;
+    };
+    let primary = p
+        .states
+        .iter()
+        .filter_map(|&id| playing_of(s, id))
+        .filter(|pl| pl.primary() && pl.stage < 3 && pl.start <= mt)
+        .max_by_key(|pl| pl.start);
+    if let Some(pl) = primary {
+        let at = (mt - pl.offset).clamp(i32::MIN as i64, i32::MAX as i64) as i32;
+        let chords = pl.events.iter().filter_map(|e| match &e.ev {
+            Ev::Chord { subs } => Some((e.mt, subs)),
+            _ => None,
+        });
+        let mut found = None;
+        for (cmt, subs) in chords {
+            if found.is_none() || cmt <= at {
+                found = Some(subs.clone());
+            }
+        }
+        if let Some(subs) = found {
+            score.chords.push((0, subs));
+        }
+    }
+    score
+}
+
 /// IDirectMusicPerformance::PlaySegment(this, segment, flags, start (2
 /// words), state).
 pub fn play_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -890,7 +928,8 @@ pub fn play_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     catch_up(cpu, perf);
     let s = super::segment::segment_of(cpu, seg)?.clone();
     let start = start_time(cpu, perf, arg64(lo, hi), flags, s.resolution);
-    let events = super::segment::events(cpu, seg);
+    let control = control_chord(cpu, perf, start);
+    let events = super::segment::events(cpu, seg, &control);
     let index = events.partition_point(|e| e.mt < s.start) as u32;
     let pl = Playing {
         perf,

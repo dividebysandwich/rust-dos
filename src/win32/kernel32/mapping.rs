@@ -79,9 +79,8 @@ fn write_back(cpu: &mut Cpu, index: usize) {
 /// Let go of the mappings whose objects are gone and that no running
 /// process has a view of: their pages go back to the pool, their files
 /// written back. Whether it changed anything, which an idle proof can't
-/// follow; it runs after every call, and most often finds nothing, so
-/// finding nothing takes no memory from the heap. The list ends at
-/// its last mapping, and is empty when there is none.
+/// follow. Finding nothing takes no memory from the heap. The list ends
+/// at its last mapping, and is empty when there is none.
 pub(super) fn sweep(cpu: &mut Cpu) -> bool {
     let mut changed = false;
     for index in 0..cpu.bus.win32.sections.len() {
@@ -120,7 +119,18 @@ pub(super) fn sweep(cpu: &mut Cpu) -> bool {
     while sections.last().is_some_and(Option::is_none) {
         sections.pop();
     }
+    // Every mapping left has its object or a view of a running process:
+    // only a mapping's object that goes, a view unmapped or a process
+    // that ends can change that (`due`).
+    cpu.bus.win32.objects.went = false;
+    cpu.bus.win32.mappings_due = false;
     changed
+}
+
+/// Whether a `sweep` may find a mapping to let go of: something it looks
+/// at changed since the last one.
+pub(super) fn due(cpu: &Cpu) -> bool {
+    cpu.bus.win32.mappings_due || cpu.bus.win32.objects.went
 }
 
 /// Where a mapping of `len` bytes can go: a place in the mappings' part of
@@ -512,6 +522,7 @@ pub(super) fn unmap_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .position(|&(p, a, _)| (p, a) == (id, at))
         .expect("found");
     section.views.remove(i);
+    cpu.bus.win32.mappings_due = true;
     let last = !section.viewed_by(id);
     let (base, len) = (section.base, section.pages.len() as u32 * PAGE);
     write_back(cpu, index);

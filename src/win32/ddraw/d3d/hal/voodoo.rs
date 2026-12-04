@@ -178,6 +178,7 @@ const RS_FOGSTART: u32 = 36;
 const RS_FOGEND: u32 = 37;
 const RS_FOGDENSITY: u32 = 38;
 pub const RS_COLORKEYENABLE: u32 = 41;
+const RS_ZBIAS: u32 = 47;
 
 /// The heap's size at the most when it is taken, and the least worth
 /// having.
@@ -290,7 +291,10 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     api::clip_window(cpu, left, top, right.max(left), bottom.max(top));
     api::cull_mode(cpu, api::CULL_DISABLE);
     api::color_mask(cpu, !d.color_off, false);
-    api::depth_bias_level(cpu, d.depth_bias);
+    // Direct3D's bias and OpenGL's: a device has one of them, the other
+    // is 0.
+    let level = bias_level(d.state(RS_ZBIAS)).wrapping_add(d.depth_bias);
+    api::depth_bias_level(cpu, level);
     api::chromakey_mode(cpu, api::CHROMAKEY_DISABLE);
     // 3dfx's OpenGL driver draws through their Glide 3, whose
     // grDitherMode on a Banshee or Voodoo3 is its own
@@ -542,6 +546,26 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
 
 fn local() -> u32 {
     api::COMBINE_FUNCTION_LOCAL
+}
+
+/// The card's depth bias for D3DRENDERSTATE_ZBIAS: the low 16 bits of
+/// -2 * ZBIAS, signed. For 0 to 0x4000, each ZBIAS step is 2 depth
+/// steps nearer. Above that the value wraps and can be farther. The
+/// emulated card adds it to the depth by Z or W, clamps the sum to 0 to
+/// 0xFFFF, and compares and stores that. It also adds it to the W that
+/// looks up table fog, with the same clamp (`Row::biased` in
+/// `src/voodoo/raster.rs`).
+///
+/// 3dfx's Direct3D driver for the Voodoo3 (4.11.01.1151, on Windows 98
+/// SE with DirectX 7) wrote these to zaColor for 0, 1, 2, 16 and 17 by
+/// Z and by W, and for 8, 32, 255 and 0xFFFFFFFE (+4) by Z. By W it
+/// wrote the same for those four, but W was NaN in those draws, and
+/// their program hadn't set a projection. The z and W of the logged
+/// vertices didn't change with the state. The other values weren't
+/// measured and follow the same formula, and so do the other cards,
+/// whose drivers weren't measured.
+fn bias_level(zbias: u32) -> i16 {
+    zbias.wrapping_mul(2).wrapping_neg() as i16
 }
 
 /// D3DCMP_ as Glide's comparisons: one less.
@@ -2102,6 +2126,36 @@ mod tests {
             });
         }
         cpu
+    }
+
+    #[test]
+    fn the_depth_bias_is_what_3dfxs_driver_wrote() {
+        // What the driver put in zaColor's low 16 bits for each ZBIAS
+        // (`bias_level`).
+        let measured = [
+            (0, 0),
+            (1, -2),
+            (2, -4),
+            (8, -16),
+            (16, -32),
+            (17, -34),
+            (32, -64),
+            (255, -510),
+            (0xFFFF_FFFE, 4),
+        ];
+        for (zbias, level) in measured {
+            assert_eq!(bias_level(zbias), level, "ZBIAS {zbias:#X}");
+        }
+    }
+
+    /// These values weren't measured. They're what our formula gives,
+    /// worked out by hand: the low 16 bits of -2 * ZBIAS, signed.
+    #[test]
+    fn zbias_from_0x4000_is_our_formulas() {
+        let unmeasured = [(0x4000, -32768), (0x4001, 32766), (0x7FFF, 2), (0x8000, 0)];
+        for (zbias, level) in unmeasured {
+            assert_eq!(bias_level(zbias), level, "ZBIAS {zbias:#X}");
+        }
     }
 
     #[test]

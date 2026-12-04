@@ -91,9 +91,60 @@ ends after its first pair, the description calls that pair's figure
 indicative. On a busy machine, the figure joins the description once the
 machine is quiet, and the pull request doesn't wait for it.
 
+A count of the host's instructions over the same deterministic scene
+backs a count of removed work, including a gain too small for a timing
+to see. `tools/icount.py program` runs main's build and the branch's
+under Valgrind's Callgrind to the same emulated time, counting only the
+emulated machine's work, and prints both totals and the functions whose
+own counts changed ("A whole program" in
+[benchmarks.md](benchmarks.md)). That count moves by about 0.01 % from
+run to run, nearly all in the C library's allocator, so it isn't exact:
+a drop in the functions the change touches, a total lower by more than
+that, and no function that the change didn't mean to touch counting
+more back the change's own counter. Instructions aren't time: a change
+that counts fewer but times slower still needs explaining.
+
 Any other change made for speed is timed (below). That includes one that
 moves work to cheaper code, trades one cost for another, or adds a
 check, a lookup or a larger table on a hot path.
+
+## Counts come first
+
+Take instruction counts before any timing. A quiet machine is scarce,
+and the counts barely move with the other work the machine runs: by
+the noise that "A whole program" in [benchmarks.md](benchmarks.md)
+gives, the host folder cache's included. `tools/icount.py` builds and
+runs rust-dos in WSL without the run lock, and that load counts against
+another agent's timed pair, so run it under a shared hold:
+`rust-dos-lock shared --name NAME -- python tools/icount.py ...`.
+
+A change made for speed, other than one that "Removing work" lets go
+ready on its counter, and a change to performance-sensitive code that
+is meant to keep the work the same (a refactor, code shared between two
+cards), each show:
+
+- `tools/icount.py program`, main against the branch, from power-on to
+  a point in the scene of its deterministic comparison (`--until-ms`,
+  with an `--input-script` for the input that gets there), on the
+  program a speed change is for, or on each program that AGENTS.md
+  would time for a refactor;
+- for a change contained in a function or a flow, a benchmark of it in
+  `benches/icount.rs`, committed before the change, so that
+  `tools/icount.py --base` with that commit compares the old code with
+  the new. The default base, the merge base with main, doesn't have the
+  benchmark, so the script counts the branch's side alone.
+
+A change that removes work goes ready as "Removing work" says, where a
+program's count backs its counter. A refactor isn't timed when no count
+rises beyond the noise and the threads it changes are counted ("What
+the counts can't show" in [benchmarks.md](benchmarks.md) says which
+aren't). It still needs the evidence of step 4 of AGENTS.md's
+lifecycle. Everything else waits for a timing, and the counts don't
+replace it: a speed change's own program still shows its gain in a
+first pair and a series ("The program a speed change is for comes
+first"), and a refactor's timing looks for what the counts can't see:
+cache misses, waits between threads, the GPU's time, and work moved to
+cheaper instructions.
 
 ## Timing runs
 
@@ -148,6 +199,87 @@ frame limit or vsync setting.
    each pair, with `--wait`, so other agents' jobs run between pairs. A
    session can time several scenes, one after another.
 
+### The program a speed change is for comes first
+
+A change made for speed, other than one that "Removing work" lets go
+ready on its counts, is timed first on the program it is for, before
+any regression program. Its scene there is a `series`, prepared and
+pinned once, and it takes two sessions: `run --first-pair`, then `run`.
+Whoever times it reports that program's verdicts, with their figures,
+before timing anything else.
+
+Before any timing, the change's deterministic counts and a profile of
+its program give the gain to expect: the share of the program's host CPU
+on main that the change saves, which is all that the removed work took,
+or the part of the cheaper work's time that goes. A gain under about 2 %
+is within the noise of a session, so a series is unlikely to tell it
+from main against itself. Such a change isn't timed for speed. It is
+still worth having when its counts show that it removes work and adds no
+meaningful work of its own: if it meets "Removing work", it goes ready
+on those counts, and may give a benchmark's instruction counts (below)
+with them. Otherwise the pull request says whether it is worth keeping
+for another reason. If it is, it is checked as a change not made for
+speed (AGENTS.md); if not, it is closed.
+
+A change contained in a function or a flow (a renderer's row loop, a
+block move, a group of opcodes) adds a benchmark of that code to
+`benches/icount.rs`, or extends one, and its instruction counts have to
+drop ("Instruction counts" in [benchmarks.md](benchmarks.md)). They
+repeat exactly, so any drop is the change's. Run `tools/icount.py`
+locally first: it checks the idea in minutes, before any timing or CI.
+The Benchmarks workflow's run for the `performance` label then shows the
+counts on the pull request's commit, where a reviewer can see them. The
+description quotes the local counts and links that run once it has
+one, and the work never waits for it. The benchmark's drop, as a share
+of its count, times the share of the program's profile on main that the
+benchmarked code takes, is the gain to expect above. A smaller count
+shows that the code does less work. Whether the program runs faster is
+still for its first pair and series to show: the counts don't replace
+them, and a change whose counts don't drop isn't timed until they do.
+The exception is a change that saves time no count shows, such as a
+layout with fewer cache misses or fewer mispredicted branches ("What
+the counts can't show" in [benchmarks.md](benchmarks.md)): its
+description names that cost, which a profile of the program on main
+shows, and gives the counts it has. It goes on to its first pair.
+
+The timing then fails fast. The first session, `run --first-pair`,
+times one pair of the scene, the branch first, and stops ("A first
+pair" in [timing-tool.md](timing-tool.md)). Its verdict says only
+whether the branch is ahead, which is a figure above 0. A first pair
+that doesn't show the branch ahead means that the expected gain isn't
+there and something is wrong: the series isn't run, and the change is
+looked into with counts and a profile. A cause that the look finds is
+fixed, and the program is timed again from a first pair, on a new scene
+for the new build (a pinned scene keeps its builds: step 2 of "The
+steps" in [timing-tool.md](timing-tool.md)). If it finds none, the
+change is treated as one whose series isn't a clear win (below). Only a
+first pair that shows the branch ahead goes on to the series, a `run`
+of the same scene.
+
+- With `measure` `cpu` at fixed `cycles`, "faster" means less host CPU
+  for the same emulated work. A change that lowers the program's CPU
+  use without moving its frame rate either way is a win as much as one
+  that raises the frame rate.
+- A clear win is a series' verdict "faster" with no flag, and only that
+  goes on to the regression programs. A first pair can't show one, as
+  it has no spread, and nor can a `check`: it asks only whether the
+  branch is over 2 % slower, and its first pair at -2 % or better ends
+  it with no interval, so a gain of any size reads "not over 2% slower
+  in one pair (indicative)".
+- Any other verdict of the series stops the timing there: "can't tell",
+  "not over 2% slower", a slower verdict, or "faster" with a flag. The
+  regression programs aren't timed: a change that doesn't help its own
+  program isn't worth their cost, whatever they show. The pull request
+  stays a draft, the result goes in it, and the change is reworked until
+  its program gains, or the pull request is closed. A reworked change is
+  timed on its program again first.
+- "Can't tell: a run was at full speed", from the first pair or the
+  series, says the scene's `measure` or `cycles` is wrong, and "can't
+  tell: the work differs" that the builds didn't do the same work. Fix
+  the scene, or the change where it changed the work, and time the
+  program again from a first pair, on a new scene, before reworking it
+  for speed.
+
 ### Pairs, checks and series
 
 A pair is one timed run of each build from its own state, in one hold.
@@ -159,7 +291,11 @@ tell: the work differs".
 Later runs in a session tend to read slower whatever the build, so the
 tool alternates the order of the builds. A scene's first pair runs main
 first, which makes that drift count against the branch. A check swaps
-the order for each pair after it, and a series every two pairs.
+the order for each pair after it, and a series every two pairs. The one
+pair of `run --first-pair` runs the branch first, so that the drift
+counts for the branch: one that isn't ahead even so has lost its gain,
+while a pair that the drift put ahead goes on to a series, which
+catches it.
 
 A `check` asks whether the branch is over 2 % slower. It starts with
 one pair, and a pair at -2 % or better ends it: "not over 2% slower in
@@ -183,7 +319,9 @@ itself:
 
 - a change that does the same work faster, with no counter to show it;
 - a gain close to the spread of the runs;
-- a figure that the description claims as a size.
+- a figure that the description claims as a size;
+- the gain of a change made for speed on the program it is for ("The
+  program a speed change is for comes first").
 
 A change whose claim is the timing itself stays a draft until its
 series is run.
@@ -193,9 +331,10 @@ worse on average. Explain that as a slower result.
 
 ### The limits of one pair
 
-One pair is an indication. It runs in one order, main first, and has
-no spread to judge it by. That is why a check goes on when its first
-pair is worse than -2 %, and a claim of a gain's size takes a series.
+One pair is an indication. It runs in one order, and has no spread to
+judge it by. That is why a check goes on when its first pair is worse
+than -2 %, a first pair only decides whether a series is run, and a
+claim of a gain's size takes a series.
 
 In an idle scene, where the emulator uses a small share of a core, the
 figure is small, so the same disturbance from the host moves it by more
@@ -217,12 +356,17 @@ window, and the processor time of each that used 0.05 s or more. When
 two runs read apart, compare their `processes` and `other_cpu` in
 `results.json` to see whether another process moved the figures.
 
-Before its first pair, a session watches the machine for 120 s, and a
-process that starts in that time stops it, named with its parent's
-command line. It is often a poll loop that an agent left running. Stop
-it, or ask its owner to, and start a new session. Every loop that
-agents start ends on the quiet flag that a session raises ("Poll loops"
-in [run-lock.md](run-lock.md)).
+Before its first pair, a session waits for 120 s in which the other
+processes use little processor time: no process that started in that
+time uses 1 s or more, and all of them together stay under half the
+other processes' limit. Short commands and a loop's `sleep` pass. A
+disturbance starts the 120 s again, and a session that finds no quiet
+120 s within 10 more minutes stops, naming the last disturbance with its
+parents' command lines ("The settle time" in
+[timing-tool.md](timing-tool.md)). Stop what it names, or ask its owner
+to, and start a new session. Every loop that agents start ends on the
+quiet flag that a session raises ("Poll loops" in
+[run-lock.md](run-lock.md)).
 
 ### In the pull request
 
@@ -243,13 +387,14 @@ timing it can't make, such as of how `cycles=auto` picks its speed, of a
 game's own benchmark score, or on another system, keeps its rules by
 hand: the same scene and settings for both builds, states each build
 saved itself or a plan from power-on, pairs with the order alternated
-and main first, one exclusive hold for each pair, taken with `--wait`
-and only when no emulator holds the lock, and the other processes'
-processor time in each run's window kept with the figures. A pair whose
-other processes used over half a core is run again, as the tool does.
-The pairs are counted and judged as a check's or a series' are, and a
-change to how `cycles=auto` picks its speed takes a series. The
-description says how it was measured.
+and main first (the branch first in the first pair of a speed change's
+own program, as `run --first-pair` runs it), one exclusive hold for
+each pair, taken with `--wait` and only when no emulator holds the
+lock, and the other processes' processor time in each run's window kept
+with the figures. A pair whose other processes used over half a core
+is run again, as the tool does. The pairs are counted and judged as a
+check's or a series' are, and a change to how `cycles=auto` picks its
+speed takes a series. The description says how it was measured.
 
 ## Regression check
 

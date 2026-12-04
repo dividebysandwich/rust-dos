@@ -146,28 +146,38 @@ pub struct Info {
 /// The DirectX installed: what the registry gives in
 /// HKLM\Software\Microsoft\DirectX and the version resources of
 /// DirectX's DLLs (verdll.rs) have, both from `file`. The built-in DLLs
-/// are the same under every version of Windows and include DirectX 8's
-/// D3D8.DLL and DINPUT8.DLL, so the DirectX is the 8 a real machine of
-/// that version could have: 8.1 for Windows 98 (its release for the
-/// earlier systems, 4.08.01.0881), and 8.0a for Windows 95, which 8.1
-/// doesn't support (4.08.00.0400, as 8.0's). A registry with the DirectX
-/// Windows came with (6.0 or 6.1) told programs that check it, such as
-/// Black & White, that they can't run, and one with 7 tells those that
-/// need 8 the same, while D3D8 is there.
+/// are the same under every version of Windows and include D3D8.DLL,
+/// DINPUT8.DLL and D3D9.DLL, so the DirectX is the newest a real machine
+/// of that version could have: 9.0c for Windows 98 (4.09.00.0904), and
+/// 8.0a for Windows 95, which 8.1 and 9 don't support (4.08.00.0400, as
+/// 8.0's). A registry with the DirectX Windows came with (6.0 or 6.1)
+/// told programs that check it, such as Black & White, that they can't
+/// run, and one with 8.1 told The Sims 2's setup, which needs 9.0c, the
+/// same.
+///
+/// DirectX 9.0c's redistributable (its DXVER.INF) writes Version
+/// "4.09.00.0904", RC "0" and Debug "0", and nothing in it writes
+/// InstalledVersion, which Windows 98 SE's own registry doesn't have
+/// either (it has Version "4.06.03.0518" and RC "0"). Wine's
+/// loader/wine.inf.in (commit 77360558) writes InstalledVersion
+/// 00 00 00 09 00 00 00 00 with the same Version, which no 9.0c install
+/// on Windows 98 does, so under 98 the value is deleted.
 pub struct DirectX {
     /// The DLLs' file version, and the registry's Version from it.
     pub file: [u16; 4],
+    /// Whether the registry has InstalledVersion.
+    pub has_installed_version: bool,
 }
 
 impl DirectX {
-    /// The registry's Version: "4.08.01.0881".
+    /// The registry's Version: "4.09.00.0904".
     pub fn version(&self) -> String {
         let [a, b, c, d] = self.file;
         format!("{}.{:02}.{:02}.{:04}", a, b, c, d)
     }
 
     /// The registry's InstalledVersion: the major and minor version as
-    /// two big-endian double words, 8 and 1 for 8.1.
+    /// two big-endian double words, 8 and 1 for 8.1, 9 and 0 for 9.0c.
     pub fn installed(&self) -> [u8; 8] {
         [0, 0, 0, self.file[1] as u8, 0, 0, 0, self.file[2] as u8]
     }
@@ -175,16 +185,18 @@ impl DirectX {
 
 static DIRECTX_8_0A: DirectX = DirectX {
     file: [4, 8, 0, 400],
+    has_installed_version: true,
 };
-static DIRECTX_8_1: DirectX = DirectX {
-    file: [4, 8, 1, 881],
+static DIRECTX_9_0C: DirectX = DirectX {
+    file: [4, 9, 0, 904],
+    has_installed_version: false,
 };
 
 /// The DirectX installed under `version`.
 pub fn directx(version: WindowsVersion) -> &'static DirectX {
     match version {
         WindowsVersion::Win95 => &DIRECTX_8_0A,
-        WindowsVersion::Win98 | WindowsVersion::Win98Se => &DIRECTX_8_1,
+        WindowsVersion::Win98 | WindowsVersion::Win98Se => &DIRECTX_9_0C,
     }
 }
 
@@ -241,13 +253,19 @@ pub fn info(version: WindowsVersion) -> &'static Info {
 pub fn registry_values(version: WindowsVersion) -> String {
     let i = info(version);
     let dx = directx(version);
-    let installed: Vec<String> = dx.installed().iter().map(|b| format!("{:02x}", b)).collect();
-    let installed = installed.join(",");
+    let installed = if dx.has_installed_version {
+        let bytes: Vec<String> = dx.installed().iter().map(|b| format!("{:02x}", b)).collect();
+        format!("hex:{}", bytes.join(","))
+    } else {
+        "-".to_string()
+    };
     format!(
         "REGEDIT4\r\n\r\n\
          [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\DirectX]\r\n\
          \"Version\"=\"{}\"\r\n\
-         \"InstalledVersion\"=hex:{}\r\n\r\n\
+         \"InstalledVersion\"={}\r\n\
+         \"RC\"=\"0\"\r\n\
+         \"Debug\"=\"0\"\r\n\r\n\
          [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion]\r\n\
          \"VersionNumber\"=\"{}\"\r\n\
          \"Version\"=\"{}\"\r\n\
@@ -264,7 +282,9 @@ pub fn registry_values(version: WindowsVersion) -> String {
 
 /// The functions of the built-in DLLs that Windows 98 has and Windows
 /// 95 doesn't, by DLL. Microsoft's documentation of each names Windows
-/// 98 as the first of the 9x line to have it.
+/// 98 as the first of the 9x line to have it, or Windows 95 OSR2.5's
+/// KERNEL32 doesn't export it and Windows 98 SE's does
+/// (IsProcessorFeaturePresent, SetThreadExecutionState).
 pub static ONLY_98: &[(&str, &[&str])] = &[
     (
         "USER32.DLL",
@@ -299,7 +319,10 @@ pub static ONLY_98: &[(&str, &[&str])] = &[
             "InterlockedExchangeAdd",
             "TryEnterCriticalSection",
             "GetFileAttributesExA",
+            "GetFileAttributesExW",
             "GetLongPathNameA",
+            "IsProcessorFeaturePresent",
+            "SetThreadExecutionState",
         ],
     ),
 ];
@@ -326,6 +349,20 @@ mod tests {
         assert!(exports(Win98, "USER32.DLL", "TrackMouseEvent"));
         for version in [Win95, Win98, Win98Se] {
             assert!(exports(version, "COMCTL32.DLL", "_TrackMouseEvent"));
+        }
+    }
+
+    /// Windows 95 OSR2.5's KERNEL32 exports neither of these, and
+    /// Windows 98 SE's does. Both have QueueUserAPC and PeekNamedPipe.
+    #[test]
+    fn processor_features_and_execution_state_are_windows_98s() {
+        use WindowsVersion::*;
+        for name in ["IsProcessorFeaturePresent", "SetThreadExecutionState"] {
+            assert!(!exports(Win95, "KERNEL32.DLL", name));
+            assert!(exports(Win98Se, "KERNEL32.DLL", name));
+        }
+        for name in ["QueueUserAPC", "PeekNamedPipe"] {
+            assert!(exports(Win95, "KERNEL32.DLL", name));
         }
     }
 

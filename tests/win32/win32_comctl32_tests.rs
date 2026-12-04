@@ -44,6 +44,13 @@ const FOLDER_SIZE: u32 = 0x40;
 /// The folder list's id, and the message that gives an item's text.
 const LST2: u32 = 0x0461;
 const LB_GETTEXT: u32 = 0x0189;
+/// Where the timer procedure keeps the text of the Explorer-style file
+/// dialog's Look in box (`Arg::Press`), the ids of the box and of the
+/// messages that give its selection and an item's text.
+const LOOK_IN: u32 = 0x1B00;
+const CMB2: u32 = 0x0471;
+const CB_GETCURSEL: u32 = 0x0147;
+const CB_GETLBTEXT: u32 = 0x0148;
 /// Where the timer procedure keeps what EM_GETSEL of the control with
 /// the focus returned (`Arg::Press`).
 const SELECTION: u32 = 0x1BF0;
@@ -189,8 +196,8 @@ enum Arg {
     /// FOLDERS, and the selection of the control with the focus at
     /// SELECTION.
     Press,
-    /// The program's other timer procedure, which presses Cancel in the
-    /// active window.
+    /// The program's other timer procedure, which keeps what `Press`
+    /// keeps, then presses Cancel in the active window.
     Cancel,
     /// The dword at an offset of the data.
     Mem(u32),
@@ -205,6 +212,54 @@ struct Call(&'static str, Vec<Arg>);
 
 fn call(name: &'static str, args: &[Arg]) -> Call {
     Call(name, args.to_vec())
+}
+
+/// A timer procedure at `at`, which keeps the first items of the file
+/// dialog's folder list (or of the Explorer-style dialog's file list) at
+/// FOLDERS, its Look in box at LOOK_IN and the selection of the control
+/// with the focus at SELECTION, then sends the active window the
+/// WM_COMMAND of the button `command`: 1 for OK, 2 for Cancel.
+fn timer(l: &Layout, at: u32, command: u32) -> Vec<u8> {
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.call(import(l, "GetActiveWindow")).unwrap();
+    a.push(ebx).unwrap();
+    a.mov(ebx, eax).unwrap();
+    for i in 0..FOLDER_ITEMS {
+        a.push(l.at(FOLDERS + FOLDER_SIZE * i) as i32).unwrap();
+        a.push(i as i32).unwrap();
+        a.push(LB_GETTEXT as i32).unwrap();
+        a.push(LST2 as i32).unwrap();
+        a.push(ebx).unwrap();
+        a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    }
+    a.push(l.at(LOOK_IN) as i32).unwrap();
+    a.push(0).unwrap();
+    a.push(0).unwrap();
+    a.push(CB_GETCURSEL as i32).unwrap();
+    a.push(CMB2 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    a.push(eax).unwrap();
+    a.push(CB_GETLBTEXT as i32).unwrap();
+    a.push(CMB2 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    a.call(import(l, "GetFocus")).unwrap();
+    a.push(0).unwrap();
+    a.push(0).unwrap();
+    a.push(EM_GETSEL as i32).unwrap();
+    a.push(eax).unwrap();
+    a.call(import(l, "SendMessageA")).unwrap();
+    a.mov(dword_ptr(l.at(SELECTION)), eax).unwrap();
+    a.mov(eax, ebx).unwrap();
+    a.pop(ebx).unwrap();
+    a.push(0).unwrap();
+    a.push(command as i32).unwrap();
+    a.push(0x111).unwrap();
+    a.push(eax).unwrap();
+    a.call(import(l, "PostMessageA")).unwrap();
+    a.ret_1(16).unwrap();
+    a.assemble(at as u64).unwrap()
 }
 
 /// A program making `calls`, with `data` (DATA_SIZE bytes) and where its
@@ -242,36 +297,11 @@ fn program_with(
         imports,
     };
     let code_rva = b.next_rva();
-    // The timer procedure, first in the code.
+    // The timer procedures, first in the code: OK, then Cancel.
     let ok = BASE + code_rva;
-    let mut a = CodeAssembler::new(32).unwrap();
-    a.call(import(&l, "GetActiveWindow")).unwrap();
-    a.push(ebx).unwrap();
-    a.mov(ebx, eax).unwrap();
-    for i in 0..FOLDER_ITEMS {
-        a.push(l.at(FOLDERS + FOLDER_SIZE * i) as i32).unwrap();
-        a.push(i as i32).unwrap();
-        a.push(LB_GETTEXT as i32).unwrap();
-        a.push(LST2 as i32).unwrap();
-        a.push(ebx).unwrap();
-        a.call(import(&l, "SendDlgItemMessageA")).unwrap();
-    }
-    a.call(import(&l, "GetFocus")).unwrap();
-    a.push(0).unwrap();
-    a.push(0).unwrap();
-    a.push(EM_GETSEL as i32).unwrap();
-    a.push(eax).unwrap();
-    a.call(import(&l, "SendMessageA")).unwrap();
-    a.mov(dword_ptr(l.at(SELECTION)), eax).unwrap();
-    a.mov(eax, ebx).unwrap();
-    a.pop(ebx).unwrap();
-    a.push(0).unwrap();
-    a.push(1).unwrap();
-    a.push(0x111).unwrap();
-    a.push(eax).unwrap();
-    a.call(import(&l, "PostMessageA")).unwrap();
-    a.ret_1(16).unwrap();
-    let mut code = a.assemble(ok as u64).unwrap();
+    let mut code = timer(&l, ok, 1);
+    let cancel = ok + code.len() as u32;
+    code.extend(timer(&l, cancel, 2));
     let hook = ok + code.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
     let mut done = a.create_label();
@@ -288,16 +318,6 @@ fn program_with(
     a.xor(eax, eax).unwrap();
     a.ret_1(16).unwrap();
     code.extend(a.assemble(hook as u64).unwrap());
-    let cancel = ok + code.len() as u32;
-    let mut a = CodeAssembler::new(32).unwrap();
-    a.call(import(&l, "GetActiveWindow")).unwrap();
-    a.push(0).unwrap();
-    a.push(2).unwrap();
-    a.push(0x111).unwrap();
-    a.push(eax).unwrap();
-    a.call(import(&l, "PostMessageA")).unwrap();
-    a.ret_1(16).unwrap();
-    code.extend(a.assemble(cancel as u64).unwrap());
     let main_rva = code_rva + code.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
     for (i, Call(name, args)) in calls.iter().enumerate() {
@@ -1090,6 +1110,76 @@ fn the_old_style_folder_list_keeps_the_path_in_order() {
         .map(|i| peek_str(&cpu, at + FOLDERS + FOLDER_SIZE * i))
         .collect();
     assert_eq!(folders, ["c:\\", "1997", "moto", "data"]);
+}
+
+/// The Explorer-style dialog's Look in box shows a folder by its long
+/// name, as Windows 98's shows the shell's name for it, when the program
+/// names the folder by its short name: Enemy Nations runs from
+/// `C:\WINDWA~1\ENEMYN~1`.
+#[test]
+fn the_look_in_box_shows_a_folders_long_name() {
+    use Arg::*;
+    let ofn = FREE;
+    let file = FREE + 0x100;
+    let dir = FREE + 0x200;
+    let mut d = data();
+    put32(&mut d, ofn, 76);
+    put(&mut d, file, b"T.EXE\0");
+    put(&mut d, dir, b"C:\\ENEMYN~1\0");
+    put32(&mut d, ofn + 32, 260);
+    put32(&mut d, ofn + 52, OFN_EXPLORER);
+    let calls = [
+        call("SetTimer", &[I(0), I(0), I(100), Press]),
+        call("GetOpenFileNameA", &[At(ofn)]),
+    ];
+    // lpstrFile and lpstrInitialDir: the data is where it is in every
+    // program.
+    let (_, at) = program(&d, &calls);
+    put32(&mut d, ofn + 28, at + file);
+    put32(&mut d, ofn + 44, at + dir);
+    let (exe, at) = program(&d, &calls);
+    let cpu = machine("look_in_long", exe);
+    fs::create_dir_all(drive_c("look_in_long").join("Enemy Nations")).unwrap();
+    let (cpu, at) = run_machine(cpu, at);
+    assert_eq!(peek_str(&cpu, at + LOOK_IN), "Enemy Nations");
+}
+
+/// A file name with a wildcard is the Explorer-style dialog's filter
+/// from the start, whatever the filters are: Streets of SimCity's
+/// Player's Choice opens its cities folder with `cities\*.sc2` and a
+/// filter whose pattern is garbage.
+#[test]
+fn the_explorer_dialog_filters_by_a_wildcard_file_name() {
+    use Arg::*;
+    let ofn = FREE;
+    let file = FREE + 0x100;
+    let filter = FREE + 0x200;
+    let mut d = data();
+    put32(&mut d, ofn, 76);
+    put(&mut d, file, b"C:\\DATA\\*.ZZ\0");
+    put(&mut d, filter, b"Files (*.zz)\0Z\0\0");
+    put32(&mut d, ofn + 32, 260);
+    put32(&mut d, ofn + 52, OFN_EXPLORER);
+    let calls = [
+        call("SetTimer", &[I(0), I(0), I(100), Cancel]),
+        call("GetOpenFileNameA", &[At(ofn)]),
+    ];
+    // lpstrFilter and lpstrFile: the data is where it is in every
+    // program.
+    let (_, at) = program(&d, &calls);
+    put32(&mut d, ofn + 12, at + filter);
+    put32(&mut d, ofn + 28, at + file);
+    let (exe, at) = program(&d, &calls);
+    let cpu = machine("wildcard_name", exe);
+    let dir = drive_c("wildcard_name").join("DATA");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("CITY.ZZ"), b"").unwrap();
+    fs::write(dir.join("NOTES.TXT"), b"").unwrap();
+    let (cpu, at) = run_machine(cpu, at);
+    let files: Vec<String> = (0..2)
+        .map(|i| peek_str(&cpu, at + FOLDERS + FOLDER_SIZE * i).to_ascii_uppercase())
+        .collect();
+    assert_eq!(files, ["CITY.ZZ", ""]);
 }
 
 #[test]
@@ -2279,6 +2369,41 @@ fn a_popup_that_saves_bits_gives_them_back_as_it_hides() {
             assert_ne!(r[9], 0, "the window under it paints what it uncovered");
         }
     }
+}
+
+/// An etched frame (SS_ETCHEDFRAME) draws its edge and leaves its inside
+/// as it was, as Wine's static.c paints it: dialogs put controls inside
+/// such frames, and Galapagos' launcher puts its device list in one that
+/// comes after the list and covers it (#2683). The inside of the frame,
+/// blacked out and then invalidated with an erase, stays black, and the
+/// edge is drawn.
+#[test]
+fn an_etched_frame_leaves_its_inside_as_it_was() {
+    use Arg::*;
+    const SS_ETCHEDFRAME: u32 = 0x12;
+    const BLACKNESS: u32 = 0x0000_0042;
+    let calls = [
+        parent(),
+        child(S_STATIC, SS_ETCHEDFRAME, 100, 100, 0, 1),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetDC", &[Res(1)]),
+        call(
+            "PatBlt",
+            &[Res(3), I(0), I(0), I(100), I(100), I(BLACKNESS)],
+        ),
+        call("InvalidateRect", &[Res(1), I(0), I(1)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetPixel", &[Res(3), I(50), I(50)]),
+        call("GetPixel", &[Res(3), I(0), I(50)]),
+    ];
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("etched_frame", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[1], 0, "the frame is made");
+    assert_eq!(r[7], 0, "its inside stays black");
+    // GetPixel's CLR_INVALID would mean it read nothing there.
+    assert!(r[8] != 0 && r[8] != 0xFFFF_FFFF, "its edge is drawn");
 }
 
 /// A program's first window that saves bits (a message box of a program

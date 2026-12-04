@@ -74,6 +74,15 @@ const SEED: &str = r#"REGEDIT4
 [HKEY_LOCAL_MACHINE\Software\Classes\txtfile\shell\open\command]
 @="C:\\WINDOWS\\NOTEPAD.EXE %1"
 
+[HKEY_LOCAL_MACHINE\Software\Classes\.hlp]
+@="hlpfile"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\hlpfile]
+@="Help File"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\hlpfile\shell\open\command]
+@="C:\\WINDOWS\\winhlp32.exe %1"
+
 [HKEY_LOCAL_MACHINE\Software\Microsoft\DirectX]
 "Version"="4.08.00.0400"
 "InstalledVersion"=hex:00,00,00,08,00,00,00,00
@@ -825,6 +834,13 @@ pub fn get(cpu: &mut Cpu) -> &mut Registry {
         });
         let mut registry = Registry::seeded(text.as_deref(), version);
         registry.import(&devices(cd));
+        let identity = super::identity::of(cpu);
+        let memory = super::screen::memory_size(cpu);
+        // The Vérité and the mach64 have their keys under Enum\PCI,
+        // though DirectDraw gives none of their IDs.
+        let pci = identity.pci.map(|p| p.registers()).or(cpu.bus.display_pci_ids());
+        let display = (identity.description, identity.manufacturer);
+        registry.import(&cards(display, pci, memory));
         registry.import(&super::nls::registry_values(cpu.bus.win32.os_locale));
         registry.import(&super::version::display_registry_values(&cpu.bus.win32));
         registry.read_or_saved();
@@ -927,6 +943,107 @@ fn devices(cd: Option<(u8, crate::ide::IdeSlot)>) -> String {
 /// the configuration manager's memory; these are two such addresses.
 const HDC_DEVNODE: &str = "C29FF000";
 const CD_DEVNODE: &str = "C2A01000";
+/// The sound card's node, Windows 98 SE's in rust-dos's svga_s3
+/// machine, and the display adapter's.
+const SOUND_DEVNODE: &str = "C29A61B0";
+const DISPLAY_DEVNODE: &str = "C29A4C40";
+
+/// The device keys of the sound card and of the display adapter named
+/// `display` (its name and manufacturer), with its PCI IDs (vendor and
+/// device, subsystem, revision) when it is on the PCI bus, and their
+/// device nodes in HKEY_DYN_DATA\Config Manager\Enum.
+///
+/// The built-in WINMM always has its wave device, and its mixer has the
+/// Sound Blaster 16 driver's devices, so the sound card is the Sound
+/// Blaster 16, with the values Windows 98 SE has for it in rust-dos's
+/// machine: a card that setup detected, under Enum\Root\*PNPB003. A
+/// display adapter on the PCI bus has its key under Enum\PCI, named
+/// after its IDs and its place (device 1), with the hardware IDs that
+/// Windows 98 SE gives the S3 Trio64. Another has its key under
+/// Enum\Root\*PNP0900, the VGA's ID. Its DeviceDesc is the name that
+/// DirectDraw's GetDeviceIdentifier gives. Its driver's key,
+/// Class\Display\0000, has the same name and, under INFO, the bytes of
+/// video memory `memory`, where Windows 98 SE's S3 driver puts them.
+///
+/// Interstate '76's setup shows these on its System Requirements page:
+/// the DeviceDesc of the first MEDIA-class key under HKLM\Enum with
+/// "Sound" in it, that of the first started device whose Driver has
+/// "DISPLAY" in it, and the first VideoMemory value under the Display
+/// class's keys, which its "OK" for the video card needs. The registry
+/// file keeps the keys under HKLM\Enum from an earlier run, so all of
+/// Enum\PCI, which holds only the display adapter's key, and
+/// Enum\Root\*PNP0900 are deleted first: a machine with another card
+/// doesn't keep the old card's key.
+fn cards(display: (&str, &str), pci: Option<(u32, u32, u8)>, memory: u32) -> String {
+    let (display, manufacturer) = display;
+    let (key, hardware_id) = match pci {
+        Some((ids, subsys, rev)) => {
+            let dev = format!("PCI\\VEN_{:04X}&DEV_{:04X}", ids & 0xFFFF, ids >> 16);
+            let ids = [
+                format!("{dev}&SUBSYS_{subsys:08X}&REV_{rev:02X}"),
+                format!("{dev}&SUBSYS_{subsys:08X}"),
+                format!("{dev}&REV_{rev:02X}"),
+                dev.clone(),
+                format!("{dev}&REV_{rev:02X}&CC_0300"),
+                format!("{dev}&CC_030000"),
+                format!("{dev}&CC_0300"),
+            ];
+            let place = crate::pci::DISPLAY_DEVICE;
+            let key = format!("{}\\BUS_00&DEV_{place:02X}&FUNC_00", ids[0]);
+            (key, ids.join(","))
+        }
+        None => (r"Root\*PNP0900\0000".to_string(), "*PNP0900".to_string()),
+    };
+    let escape = |s: &str| s.replace('\\', "\\\\");
+    let (key_value, hardware_id) = (escape(&key), escape(&hardware_id));
+    let (display, manufacturer) = (escape(display), escape(manufacturer));
+    format!(
+        r#"REGEDIT4
+
+[-HKEY_LOCAL_MACHINE\Enum\PCI]
+[-HKEY_LOCAL_MACHINE\Enum\Root\*PNP0900]
+
+[HKEY_LOCAL_MACHINE\Enum\Root\*PNPB003\0000]
+"InfName"="sb16awe.inf"
+"DeviceDesc"="Sound Blaster 16 or AWE-32 or compatible"
+"Class"="MEDIA"
+"HardwareID"="*PNPB003"
+"DetFunc"="*:DETECTSB"
+"NoSetupUI"="1"
+"Capabilities"=hex:14,00,00,00
+"ClassGUID"="{{4d36e96c-e325-11ce-bfc1-08002be10318}}"
+"Driver"="MEDIA\\0000"
+"Mfg"="Creative"
+"ConfigFlags"=hex:00,00,00,00
+
+[HKEY_LOCAL_MACHINE\Enum\{key}]
+"Capabilities"=hex:14,00,00,00
+"HardwareID"="{hardware_id}"
+"DeviceDesc"="{display}"
+"ClassGUID"="{{4d36e968-e325-11ce-bfc1-08002be10318}}"
+"Class"="Display"
+"Driver"="Display\\0000"
+"Mfg"="{manufacturer}"
+"ConfigFlags"=hex:00,00,00,00
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Class\Display\0000]
+"DriverDesc"="{display}"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Class\Display\0000\INFO]
+"VideoMemory"=dword:{memory:08x}
+
+[HKEY_DYN_DATA\Config Manager\Enum\{SOUND_DEVNODE}]
+"HardWareKey"="Root\\*PNPB003\\0000"
+"Problem"=hex:00,00,00,00
+"Status"=hex:0a,60,00,00
+
+[HKEY_DYN_DATA\Config Manager\Enum\{DISPLAY_DEVNODE}]
+"HardWareKey"="{key_value}"
+"Problem"=hex:00,00,00,00
+"Status"=hex:0a,60,00,00
+"#
+    )
+}
 
 /// Write the registry to its file, whether it changed or not. If that
 /// fails, the registry is marked as changed, so the next close of a key
@@ -1268,15 +1385,16 @@ mod tests {
         assert_eq!(value("BitsPerPixel"), b"8\0");
     }
 
-    /// DirectX 8 is installed, as the built-in has D3D8 and DINPUT8: 8.0a
-    /// under Windows 95, which 8.1 doesn't support, 8.1 under 98, as their
-    /// installers write Version and InstalledVersion.
+    /// The newest DirectX the built-in DLLs allow is installed: 8.0a
+    /// under Windows 95, which 8.1 and 9 don't support, 9.0c under 98,
+    /// with what their installers write. 9.0c's writes Version, RC and
+    /// Debug, and no InstalledVersion.
     #[test]
     fn directxs_version_follows_the_setting() {
         for (windows, version, installed) in [
-            (Win95, &b"4.08.00.0400\0"[..], [0, 0, 0, 8, 0, 0, 0, 0]),
-            (Win98, b"4.08.01.0881\0", [0, 0, 0, 8, 0, 0, 0, 1]),
-            (Win98Se, b"4.08.01.0881\0", [0, 0, 0, 8, 0, 0, 0, 1]),
+            (Win95, &b"4.08.00.0400\0"[..], Some([0, 0, 0, 8, 0, 0, 0, 0])),
+            (Win98, b"4.09.00.0904\0", None),
+            (Win98Se, b"4.09.00.0904\0", None),
         ] {
             let registry = Registry::seeded(None, windows);
             let dx = registry
@@ -1284,7 +1402,10 @@ mod tests {
                 .unwrap();
             let value = |name| registry.value(dx, name).unwrap().data.clone();
             assert_eq!(value("Version"), version, "{windows:?}");
-            assert_eq!(value("InstalledVersion"), installed, "{windows:?}");
+            let found = registry.value(dx, "InstalledVersion").map(|v| v.data.clone());
+            assert_eq!(found, installed.map(|i| i.to_vec()), "{windows:?}");
+            assert_eq!(value("RC"), b"0\0", "{windows:?}");
+            assert_eq!(value("Debug"), b"0\0", "{windows:?}");
         }
     }
 
@@ -1395,6 +1516,130 @@ mod tests {
         let scsi = later.find(LOCAL_MACHINE, r"Enum\SCSI").unwrap();
         assert!(later.key(scsi).children.is_empty());
         assert!(later.find(DYN_DATA, r"Config Manager\Enum").is_none());
+    }
+
+    /// The HKLM\Enum keys that Config Manager's device nodes name, for
+    /// the nodes with no problem, in the nodes' order.
+    fn device_keys(registry: &Registry) -> Vec<u32> {
+        let Some(nodes) = registry.find(DYN_DATA, r"Config Manager\Enum") else {
+            return Vec::new();
+        };
+        registry
+            .key(nodes)
+            .children
+            .iter()
+            .filter(|&&node| registry.value(node, "Problem").is_some_and(|v| v.data == [0; 4]))
+            .filter(|&&node| registry.value(node, "HardWareKey").is_some())
+            .map(|&node| text(registry, node, "HardWareKey"))
+            .filter_map(|path| registry.find(LOCAL_MACHINE, &format!(r"Enum\{path}")))
+            .collect()
+    }
+
+    /// The sound card and the display adapter, as Interstate '76's setup
+    /// (InstallShield 3, its GETINFO.DLL) looks for them on its System
+    /// Requirements page: the first MEDIA-class key under HKLM\Enum whose
+    /// DeviceDesc has "Sound" in it, and the DeviceDesc of the first
+    /// started device in Config Manager whose Driver has "DISPLAY" in
+    /// it, in any case. Windows 98 SE in rust-dos's svga_s3 machine has
+    /// the Sound Blaster 16's key under Enum\Root\*PNPB003 and the S3's
+    /// under Enum\PCI, named after its PCI IDs, and the setup shows both.
+    #[test]
+    fn the_sound_card_and_display_adapter_are_found_as_setups_look() {
+        use crate::video::adapter::Adapter;
+        let s3 = r"PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00";
+        for (adapter, pci) in [(Adapter::S3, Some(s3)), (Adapter::Svga, None)] {
+            let dir = std::env::temp_dir().join(format!(
+                "rust-dos-registry-devices-{}-{adapter:?}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut cpu = Cpu::new(dir.clone());
+            cpu.bus.vga.adapter = adapter;
+            let registry = get(&mut cpu).clone();
+            let _ = std::fs::remove_dir_all(&dir);
+            // HKLM\Enum's keys, depth first, as RegEnumKey walks them.
+            let mut media = Vec::new();
+            let mut stack = vec![registry.find(LOCAL_MACHINE, "Enum").unwrap()];
+            while let Some(key) = stack.pop() {
+                let class = registry.value(key, "Class").map(|v| v.text());
+                if class.is_some_and(|c| c.to_ascii_uppercase().starts_with("MEDIA")) {
+                    media.push(key);
+                }
+                stack.extend(registry.key(key).children.iter().rev());
+            }
+            let has = |key: u32, name: &str, part: &str| {
+                registry
+                    .value(key, name)
+                    .is_some_and(|v| v.text().to_ascii_uppercase().contains(part))
+            };
+            // The setup's search for "Sound" heeds the case.
+            let sound = media
+                .into_iter()
+                .find(|&key| {
+                    let desc = registry.value(key, "DeviceDesc");
+                    desc.is_some_and(|v| v.text().contains("Sound"))
+                })
+                .unwrap_or_else(|| panic!("{adapter:?}: no sound card"));
+            assert_eq!(
+                text(&registry, sound, "DeviceDesc"),
+                "Sound Blaster 16 or AWE-32 or compatible"
+            );
+            let display = device_keys(&registry)
+                .into_iter()
+                .find(|&key| has(key, "Driver", "DISPLAY"))
+                .unwrap_or_else(|| panic!("{adapter:?}: no display adapter"));
+            let name = adapter.windows_name();
+            assert_eq!(registry.value(display, "DeviceDesc").unwrap().text(), name);
+            if let Some(pci) = pci {
+                let key = registry.find(LOCAL_MACHINE, &format!(r"Enum\{pci}"));
+                assert_eq!(key, Some(display), "{adapter:?}");
+            }
+            // The video memory, the VESA BIOS's 4 MB, where the S3's
+            // driver has it.
+            let info = r"System\CurrentControlSet\Services\Class\Display\0000\INFO";
+            let info = registry.find(LOCAL_MACHINE, info).unwrap();
+            let memory = &registry.value(info, "VideoMemory").unwrap().data;
+            assert_eq!(memory[..], (4u32 << 20).to_le_bytes(), "{adapter:?}");
+        }
+        // A run with a card off the PCI bus deletes the S3's key that the
+        // registry file kept, and a run with the S3 after it the VGA's.
+        const STANDARD: &str = "(Standard display types)";
+        let s3_ids = Some((0x8811_5333, 0, 0));
+        let mut registry = Registry::seeded(None, Win98Se);
+        registry.import(&cards(("S3 Trio64", STANDARD), s3_ids, 4 << 20));
+        let mut later = Registry::seeded(Some(&registry.export()), Win98Se);
+        later.import(&cards(("VGA", STANDARD), None, 256 << 10));
+        assert!(later.find(LOCAL_MACHINE, r"Enum\PCI").is_none());
+        assert!(later.find(LOCAL_MACHINE, r"Enum\Root\*PNP0900\0000").is_some());
+        let mut again = Registry::seeded(Some(&later.export()), Win98Se);
+        again.import(&cards(("S3 Trio64", STANDARD), s3_ids, 4 << 20));
+        assert!(again.find(LOCAL_MACHINE, r"Enum\Root\*PNP0900").is_none());
+        assert!(again.find(LOCAL_MACHINE, &format!(r"Enum\{s3}")).is_some());
+    }
+
+    /// A ToadForce with a preset identity has the preset card's key under
+    /// Enum\PCI, named after its IDs, with its name and maker, and its
+    /// name in the driver's key.
+    #[test]
+    fn a_toadforce_preset_names_its_card_in_the_device_keys() {
+        use crate::video::adapter::Adapter;
+        use crate::win32::identity::ToadForceIdentity;
+        let dir = crate::test_dir::path("registry-identity");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cpu = Cpu::new(dir.clone());
+        cpu.bus.vga.adapter = Adapter::ToadForce;
+        cpu.bus.toadforce_identity = ToadForceIdentity::GeForce4Mx;
+        let registry = get(&mut cpu).clone();
+        let _ = std::fs::remove_dir_all(&dir);
+        let key = r"Enum\PCI\VEN_10DE&DEV_0171&SUBSYS_00000000&REV_A3\BUS_00&DEV_01&FUNC_00";
+        let key = registry.find(LOCAL_MACHINE, key).expect("the GeForce4 MX's key");
+        assert_eq!(text(&registry, key, "DeviceDesc"), "NVIDIA GeForce4 MX 440");
+        assert_eq!(text(&registry, key, "Mfg"), "NVIDIA");
+        let driver = r"System\CurrentControlSet\Services\Class\Display\0000";
+        let driver = registry.find(LOCAL_MACHINE, driver).unwrap();
+        assert_eq!(text(&registry, driver, "DriverDesc"), "NVIDIA GeForce4 MX 440");
     }
 
     /// A registration file of Windows 3.1's REGEDIT, as Video for

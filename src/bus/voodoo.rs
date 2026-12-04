@@ -17,6 +17,12 @@ enum RunSource<'a> {
     Bytes(&'a [u8]),
 }
 
+/// Whether a write at `offset` of the window is a Banshee's desktop
+/// start, its init register in BAR0 (`Bus::voodoo_write`).
+fn desktop_start(offset: u32) -> bool {
+    offset < 0x8_0000 && offset & 0xFC == crate::voodoo::banshee::VID_DESKTOP_START_ADDR
+}
+
 impl Bus {
     /// Put in the 3dfx card `board` (None: take it out). A card already
     /// there of the same kind stays as it is.
@@ -302,6 +308,7 @@ impl Bus {
             MemoryRun::Linear(addr) => {
                 v.banshee_memory_write(addr, data);
                 self.note_banshee_memory_write(addr, len as u32);
+                self.charge_video_writes(super::Path::Packed, 4, len as u64 / 4);
             }
             MemoryRun::Fifo => {}
         }
@@ -416,21 +423,45 @@ impl Bus {
         }
     }
 
+    /// Dwords written to the card's registers one after another, each
+    /// `(offset, value)` as `voodoo_write` writes it with every byte: a
+    /// triangle that Glide sends, in one call instead of one for each
+    /// register. The emulated time doesn't move between them, so the swap
+    /// held back and the time are read once, and again after a write
+    /// whose effect (a stall, a hold) the machine carries out before the
+    /// next one, as it would between separate writes. Only for the 3D
+    /// registers: a Banshee's desktop start, which `voodoo_write` looks
+    /// for, isn't among them.
+    pub(crate) fn voodoo_write_run(&mut self, writes: &[(u32, u32)]) {
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        debug_assert!(
+            self.banshee().is_none() || !writes.iter().any(|&(offset, _)| desktop_start(offset)),
+            "a Banshee's desktop start goes through `voodoo_write`"
+        );
+        let mut rest = writes;
+        while !rest.is_empty() {
+            self.voodoo_swap_wait();
+            let now = self.voodoo_now();
+            let Some(v) = &mut self.voodoo else { return };
+            let (done, effect) = v.write_run(rest, now);
+            rest = &rest[done..];
+            self.voodoo_effect(effect);
+        }
+    }
+
     pub(crate) fn voodoo_write(&mut self, offset: u32, value: u32, mask: u32) {
         let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
         self.voodoo_swap_wait();
         let now = self.voodoo_now();
         let Some(v) = &mut self.voodoo else { return };
+        v.bus_writes += 1;
         let effect = v.write(offset, value, mask, now);
         self.voodoo_effect(effect);
         // A Banshee's desktop start, its init register in BAR0 (and in
         // the I/O BAR, which comes here), while the video processor shows
         // the desktop: a guest driver's page flip. A mode set writes it
         // with the video processor off, which shows nothing new.
-        if offset < 0x8_0000
-            && offset & 0xFC == crate::voodoo::banshee::VID_DESKTOP_START_ADDR
-            && self.banshee().is_some_and(|b| b.extended())
-        {
+        if desktop_start(offset) && self.banshee().is_some_and(|b| b.extended()) {
             self.note_display_start();
         }
     }
@@ -511,9 +542,14 @@ impl Bus {
     }
 
     /// For the debugger: a dword of the card's window without the effects
-    /// of a read by the CPU (which has none but the status's timing).
+    /// of a read by the CPU (which has none but the status's timing, and
+    /// the bus time of a Banshee's memory, which this leaves uncharged:
+    /// `video_bus`).
     pub fn voodoo_peek_32(&self, addr: usize) -> Option<u32> {
         let offset = self.voodoo_at(addr)?;
-        Some(self.voodoo_read_32(offset & !3) >> (8 * (offset & 3)))
+        let reads = self.video_cost.pending_reads();
+        let value = self.voodoo_read_32(offset & !3) >> (8 * (offset & 3));
+        self.video_cost.set_pending_reads(reads);
+        Some(value)
     }
 }

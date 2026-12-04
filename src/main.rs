@@ -9,7 +9,6 @@
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-use clap::Parser;
 use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::{Keycode, Mod, Scancode};
 use sdl3::mouse::{MouseButton, MouseWheelDirection};
@@ -32,6 +31,7 @@ use crate::timer::CpuSpeed;
 
 mod args;
 mod clipboard;
+mod command_line;
 mod config_file;
 mod crash_dialog;
 mod debug;
@@ -42,6 +42,7 @@ mod main_host;
 mod main_report;
 mod monitor_power;
 mod parent_watch;
+mod path_errors;
 mod run_lock;
 mod sdl_audio;
 mod sdl_keys;
@@ -104,7 +105,7 @@ impl Drop for FreshOverlays {
 }
 
 fn main() -> Result<ExitCode, String> {
-    let mut args = Args::parse();
+    let mut args = startup::parse_args(command_line::args());
     match args.command.take() {
         Some(Command::Run(run)) => {
             // An emulator run like any other, under the run lock; it reads
@@ -192,8 +193,20 @@ fn main() -> Result<ExitCode, String> {
     #[cfg(windows)]
     leave_explorer_console();
     let config = load_config(&args)?;
+    // Files or folders dropped onto the program's icon: a folder is C:,
+    // the rest are dropped onto the window once the machine runs.
+    let mut dropped_at_start = startup::take_dropped(&mut args, &config);
+    let mut starter_wait_told = false;
     let mut settings = Settings::from_config(&config);
     apply_args(&mut settings, &args)?;
+    // Drive C: is checked before the window opens: one that isn't there
+    // stops the start, told in a message box too where there is no
+    // console to read it in.
+    let drive_c = match startup::drive_c(&args, &config) {
+        Ok(drive_c) => drive_c,
+        Err(e) => return Ok(startup::start_failed(&args, &e)),
+    };
+    sdl_audio::quiet_pipewire();
     // The machine-wide run lock, held until rust-dos ends; a run that
     // gives up waiting, or whose watched parent ends meanwhile, exits
     // before any window or device opens.
@@ -210,7 +223,10 @@ fn main() -> Result<ExitCode, String> {
             .then(rust_dos::version_check::Check::start);
     // A game to launch: its profile, read now so its memory size is the
     // machine's.
-    let (startup_game, memory) = game_to_launch(&args, &config, &settings)?;
+    let (startup_game, memory) = match game_to_launch(&args, &config, &settings) {
+        Ok(found) => found,
+        Err(e) => return Ok(startup::start_failed(&args, &e)),
+    };
 
     let mut cursor_visible = true;
     let mut last_blink = std::time::Instant::now();
@@ -296,7 +312,12 @@ fn main() -> Result<ExitCode, String> {
     let mut det = args
         .deterministic
         .then(|| rust_dos::deterministic::Deterministic::new(args.start_time.unwrap_or_else(rust_dos::deterministic::default_start)));
-    let mut cpu = create_cpu(&args, &config, &memory)?;
+    // A C: that can't be mounted (a file that is no disk image) or a --log
+    // file that can't be made stops the start as a missing C: does.
+    let mut cpu = match create_cpu(&args, &config, &memory, &drive_c) {
+        Ok(cpu) => cpu,
+        Err(e) => return Ok(startup::start_failed(&args, &e)),
+    };
     if let Some(path) = &args.trace_3d {
         rust_dos::win32::trace3d::start(&mut cpu, path)
             .map_err(|e| format!("The 3D trace can't be written to {}: {}", path.display(), e))?;
@@ -538,6 +559,25 @@ fn main() -> Result<ExitCode, String> {
                 let current = settings.clone();
                 ui.open(&current, file, &host!());
             }
+        };
+    }
+    // A file or folder dropped onto the window, or onto the program's icon.
+    // The message is logged, and shown after those of the drops before it,
+    // as several dropped at once would otherwise each replace the last.
+    macro_rules! drop_path {
+        ($path:expr) => {
+            let message = host!().dropped($path);
+            cpu.bus.log_string(&format!("[DROP] {}", message));
+            if let Some(id) = confirm_launch.take() {
+                if !ui.is_open() {
+                    toggle_ui!();
+                }
+                ui.confirm_game_launch(&id);
+            }
+            if ui.is_open() {
+                ui.drives_changed(&host!(), &message);
+            }
+            osd.show_next(message);
         };
     }
     if let Some((entry, text, dir)) = &startup_game {
@@ -1098,6 +1138,25 @@ fn main() -> Result<ExitCode, String> {
                         }
                         continue;
                     }
+                    // Turn the master volume up or down a step, held keys
+                    // too. It is `master` in `[mixer]`: the settings and
+                    // the settings window take it at once, so the window
+                    // shows it, F2 saves it, and a change the window
+                    // applies later in this frame keeps it. A step turns
+                    // muted sound back on, as a PC's volume keys do.
+                    if let Some(volume @ (Action::VolumeUp | Action::VolumeDown)) = action {
+                        let mut mixer = cpu.bus.mixer.settings();
+                        let master = rust_dos::mixer::Channel::Master;
+                        let level = mixer.step_level(master, volume == Action::VolumeUp);
+                        if mixer != cpu.bus.mixer.settings() {
+                            cpu.bus.set_mixer(mixer);
+                            settings.mixer = mixer;
+                            ui.sync_mixer(mixer);
+                        }
+                        cpu.bus.mixer.muted = false;
+                        osd.show(format!("Volume {}%", level));
+                        continue;
+                    }
                     if ui.is_open() {
                         if let Some(key) = ui_key(keycode, keymod) {
                             ui.key(key, &mut host!());
@@ -1199,17 +1258,7 @@ fn main() -> Result<ExitCode, String> {
 
                 // A file or folder dropped onto the window.
                 Event::DropFile { filename, .. } => {
-                    let message = host!().dropped(std::path::Path::new(&filename));
-                    if let Some(id) = confirm_launch.take() {
-                        if !ui.is_open() {
-                            toggle_ui!();
-                        }
-                        ui.confirm_game_launch(&id);
-                    }
-                    if ui.is_open() {
-                        ui.drives_changed(&host!(), &message);
-                    }
-                    osd.show(message);
+                    drop_path!(std::path::Path::new(&filename));
                 }
 
                 // Game controllers come and go; the first two are the
@@ -2098,6 +2147,45 @@ fn main() -> Result<ExitCode, String> {
                 }
             }
         }
+        // What was dropped onto the program's icon. Images and folders go
+        // in once the startup commands have run their own lines, such as
+        // the MOUNTs of [autoexec], whose drive letters they would take,
+        // without waiting for a program those start: a menu that asks for
+        // the CD gets it (`startup_media_waits`). What starts a program or
+        // a game goes one at a time while the DOS prompt waits with no
+        // batch file running, as a program dropped onto the window needs,
+        // and the window is closed: the program, game or launch choice one
+        // starts is waited for before the next. A system booted from a
+        // disk has no such prompt until the machine restarts: there each
+        // goes as a drop onto the window goes then.
+        if !startup::startup_media_waits(&cpu) {
+            for path in std::mem::take(&mut dropped_at_start.media) {
+                drop_path!(&path);
+            }
+        }
+        if !dropped_at_start.starters.is_empty()
+            && !ui.is_open()
+            && (cpu.bus.boot.is_some()
+                || (cpu.shell_idle() && !cpu.batch.is_active() && cpu.shell_wait.is_none()))
+        {
+            let path = dropped_at_start.starters.remove(0);
+            drop_path!(&path);
+        } else if !dropped_at_start.starters.is_empty()
+            && !starter_wait_told
+            && !ui.is_open()
+            && cpu.bus.boot.is_none()
+            && !cpu.shell_idle()
+        {
+            // A program the startup commands started runs: say why the
+            // dropped one doesn't start yet, once.
+            starter_wait_told = true;
+            let name = dropped_at_start.starters[0]
+                .file_name()
+                .map_or(String::new(), |n| n.to_string_lossy().into_owned());
+            let message = format!("{name} starts when the program running ends");
+            cpu.bus.log_string(&format!("[DROP] {message}"));
+            osd.show_next(message);
+        }
         // Processor and sound changes wait for the running program to end.
         if !ui.is_open() && cpu.shell_idle() && machine.differs(&settings) {
             for warning in machine.apply(&mut cpu, &settings) {
@@ -2122,7 +2210,7 @@ fn main() -> Result<ExitCode, String> {
             cpu.bus.log_string(&format!("[MIDI] {} display: {}", module, message));
             osd.show(format!("{}: {}", module, message));
         }
-        cpu.bus.flush_log();
+        cpu.bus.flush_log_soon();
 
         // Update Cursor Blink
         if let Some(mode) = &det {
@@ -2189,7 +2277,7 @@ fn main() -> Result<ExitCode, String> {
             &mut cpu.bus,
             settings.voodoo_renderer(),
             &settings.voodoo,
-            det.is_none(),
+            det.is_some(),
         );
         if !voodoo_gl
             && !voodoo_picture
@@ -2221,9 +2309,7 @@ fn main() -> Result<ExitCode, String> {
             // picture. No cursor has the colour, so its black pixels
             // differ too.
             if resized || !std::mem::replace(&mut toadforce_blank, true) {
-                for pixel in cached_frame.rgba.as_chunks_mut::<4>().0 {
-                    *pixel = [1, 2, 3, 0];
-                }
+                cached_frame.fill([1, 2, 3, 0]);
                 0..cached_frame.height as usize
             } else {
                 0..0

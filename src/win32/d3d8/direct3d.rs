@@ -17,7 +17,7 @@ use super::{D3D_OK, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, Object, V_DIRECT3D8
 use crate::cpu::Cpu;
 
 /// The IDirect3D8 `this` is.
-fn d3d_of(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
+pub fn d3d_of(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     match of(cpu, this) {
         Some((V_DIRECT3D8, id)) => Ok(id),
         _ => Err(D3DERR_INVALIDCALL),
@@ -63,38 +63,7 @@ pub fn get_adapter_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DERR_INVALIDCALL);
     }
     cpu.bus.guest_fill(at, 1068, 0);
-    cpu.bus.guest_write_bytes(at, b"display.drv");
-    let adapter = cpu.bus.vga.adapter;
-    let name = adapter.describe();
-    let name = name.strip_suffix(" (3D)").unwrap_or(name).as_bytes();
-    cpu.bus
-        .guest_write_bytes(at + 512, &name[..name.len().min(511)]);
-    // The driver's version: 4.10.0.1998, Windows 98's.
-    cpu.bus.guest_write_32(at + 1024, 1998);
-    cpu.bus.guest_write_32(at + 1028, 4 << 16 | 10);
-    // The PCI vendor and device.
-    let ids = match cpu.bus.voodoo.as_ref() {
-        Some(v) if crate::win32::screen::is_card(cpu) => {
-            Some(u32::from_le_bytes(std::array::from_fn(|i| {
-                v.config_read(i as u8)
-            })))
-        }
-        _ => None,
-    };
-    if let Some(ids) = ids {
-        cpu.bus.guest_write_32(at + 1032, ids & 0xFFFF);
-        cpu.bus.guest_write_32(at + 1036, ids >> 16);
-    }
-    // The device identifier, which is the driver's and the chip's.
-    let guid = [
-        0xD7B7_1E3E,
-        0x11CF_4A29 ^ ids.unwrap_or(0) >> 16,
-        0xA000_9A8E,
-        0x35C9_FB0B,
-    ];
-    for (i, w) in guid.iter().enumerate() {
-        cpu.bus.guest_write_32(at + 1048 + 4 * i as u32, *w);
-    }
+    super::super::identity::write(cpu, at);
     // WHQL: certified.
     if flags & 2 == 0 {
         cpu.bus.guest_write_32(at + 1064, 1);
@@ -103,7 +72,7 @@ pub fn get_adapter_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The modes Direct3D offers: the adapter's of 16 and 32 bits, by size.
-fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
+pub fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
     super::super::ddraw::display::modes(cpu)
         .into_iter()
         .filter(|m| m.2 == 16 || m.2 == 32)
@@ -152,7 +121,7 @@ pub fn get_adapter_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Whether the adapter `adapter` has the device type `devtype`: an
 /// error if it hasn't.
-fn check_device(cpu: &mut Cpu, adapter: u32, devtype: u32) -> Result<(), u32> {
+pub fn check_device(cpu: &mut Cpu, adapter: u32, devtype: u32) -> Result<(), u32> {
     if adapter != 0 {
         return Err(D3DERR_INVALIDCALL);
     }
@@ -164,7 +133,7 @@ fn check_device(cpu: &mut Cpu, adapter: u32, devtype: u32) -> Result<(), u32> {
 }
 
 /// A display mode's format's bits a pixel.
-fn display_bits(format: u32) -> Option<u32> {
+pub fn display_bits(format: u32) -> Option<u32> {
     match format {
         FMT_R5G6B5 => Some(16),
         FMT_X8R8G8B8 => Some(32),

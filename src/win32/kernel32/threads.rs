@@ -327,7 +327,13 @@ pub(super) fn suspend_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// ResumeThread(handle): its count before. Of a thread that ended,
-/// -1, as on Windows 9x.
+/// -1, as on Windows 9x. When it makes a thread ready, the ready thread of
+/// the highest priority runs at once if that is higher than the caller's,
+/// and the call returns when the caller goes on
+/// (`thread::give_way_to_higher`): Enemy Nations resumes its sound
+/// streamer's worker, of the highest priority, and counts on it to have
+/// suspended itself again before it resumes it for the next block
+/// (#2783).
 pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = thread_of(cpu, args[0]) else {
         return Some(0xFFFF_FFFF);
@@ -339,6 +345,12 @@ pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let thread = thread_at(cpu, at);
     let before = thread.suspended;
     thread.suspended = before.saturating_sub(1);
+    if before == 1 {
+        cpu.set_eax(before);
+        if thread::give_way_to_higher(cpu) {
+            return None;
+        }
+    }
     Some(before)
 }
 
@@ -350,10 +362,10 @@ pub(super) fn get_thread_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// SetThreadPriority(handle, priority): kept. A thread of a higher
-/// priority preempts at a timer event (`thread::preempt`) and Sleep(0)
-/// gives way only to the same priority or a higher one
-/// (`thread::yield_turn`); at the end of a turn, threads take turns
-/// whatever their priority.
+/// priority preempts at a timer event (`thread::preempt`) and when
+/// ResumeThread makes it ready, and Sleep(0) gives way only to the same
+/// priority or a higher one (`thread::yield_turn`); at the end of a turn,
+/// threads take turns whatever their priority.
 pub(super) fn set_thread_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = thread_of(cpu, args[0]) else {
         return Some(FALSE);
@@ -364,6 +376,63 @@ pub(super) fn set_thread_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     thread_at(cpu, at).priority = priority;
+    Some(TRUE)
+}
+
+/// SetThreadExecutionState's flags.
+const ES_SYSTEM_REQUIRED: u32 = 1;
+const ES_DISPLAY_REQUIRED: u32 = 2;
+const ES_CONTINUOUS: u32 = 0x8000_0000;
+
+/// SetThreadExecutionState(flags): the running thread's flags before the
+/// call, which ES_CONTINUOUS keeps. Windows 98 SE keeps them for each
+/// thread, ES_SYSTEM_REQUIRED and ES_DISPLAY_REQUIRED alone, and returns
+/// them with ES_CONTINUOUS, which a new thread's are; without
+/// ES_CONTINUOUS a call changes nothing. No flags are refused, and the
+/// last error stays (fixtures/probe-kernel32-win98). Nothing here sleeps
+/// or turns the screen off, so the flags change nothing else.
+pub(super) fn set_thread_execution_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let flags = args[0];
+    let thread = process(cpu).current_thread_mut()?;
+    let old = ES_CONTINUOUS | *thread.execution_state;
+    if flags & ES_CONTINUOUS != 0 {
+        *thread.execution_state = flags & (ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
+    }
+    Some(old)
+}
+
+/// Where Windows 98 SE's QueueUserAPC reads, at 54h, when the handle
+/// isn't a thread's: from the null pointer it has for the thread.
+const QUEUE_FAULT_ADDRESS: u32 = 0x54;
+
+/// QueueUserAPC(function, thread, argument): `function(argument)` runs on
+/// the thread at its next alertable wait (`thread::queue_apc`), which
+/// returns WAIT_IO_COMPLETION; one that waits alertably now stops waiting
+/// for it. Windows 98 SE returns a pointer of its own, which isn't 0, and
+/// leaves the last error. For a thread that ended it returns 0, and still
+/// leaves the last error. A handle that isn't a thread's (NULL, one that
+/// isn't open, an event's) faults reading at 54h inside KERNEL32
+/// (fixtures/probe-kernel32-win98): the program gets an access violation.
+pub(super) fn queue_user_apc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[function, handle, argument] = args else {
+        unreachable!()
+    };
+    let id = match object::kind_of(cpu, handle) {
+        Some(Kind::Thread {
+            id,
+            exit_code: None,
+        }) => id,
+        Some(Kind::Thread { .. }) => return Some(FALSE),
+        _ => {
+            let params = [0, QUEUE_FAULT_ADDRESS];
+            return seh::raise_from_call(cpu, 3, seh::ACCESS_VIOLATION, 0, &params);
+        }
+    };
+    let Some(at) = thread::find(&cpu.bus.win32, id) else {
+        return Some(FALSE);
+    };
+    thread::queue_apc(&mut cpu.bus.win32, at, function, argument);
+    thread::schedule_waits(&mut cpu.bus);
     Some(TRUE)
 }
 
@@ -424,6 +493,9 @@ pub(super) fn close_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
     if handle == CURRENT_PROCESS || handle == object::CURRENT_THREAD {
         return Some(TRUE);
+    }
+    if let Some(closed) = super::device::close(cpu, handle) {
+        return closed;
     }
     if object::close(cpu, handle) {
         Some(TRUE)

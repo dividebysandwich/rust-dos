@@ -39,6 +39,16 @@ pub mod pci;
 pub mod raster;
 pub mod regs;
 
+/// The file that marks a setup of the renderer (`crate::setup_guard`),
+/// in rust-dos's directory, or in the libretro core's save folder.
+pub const SETUP_MARK: &str = "toadforce-opengl-setup";
+
+/// Why OpenGL doesn't draw the ToadForce after the last run on this
+/// graphics driver crashed while it set the renderer up.
+pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the OpenGL renderer on this \
+    graphics driver last time, so the software renderer draws. A new graphics driver or a \
+    new rust-dos tries OpenGL again, as does a start with renderer=opengl";
+
 use command::Command;
 pub use display::{Change, Live};
 use pci::Bar;
@@ -342,6 +352,13 @@ impl ToadForce {
     #[inline]
     pub fn ahead(&self) -> bool {
         self.gpu.ahead()
+    }
+
+    /// Whether the host renderer may have pixels card memory hasn't
+    /// among the `len` bytes at `offset` (`gpu::Gpu::ahead_over`).
+    #[inline]
+    pub fn ahead_over(&self, offset: u32, len: u32) -> bool {
+        self.gpu.ahead_over(offset, len)
     }
 
     /// What translated code needs to write card memory by itself as

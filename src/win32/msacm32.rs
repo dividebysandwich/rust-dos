@@ -6,24 +6,37 @@
 //!
 //! A stream decodes MS ADPCM or IMA ADPCM to PCM of the same rate and
 //! channels, 8 or 16 bits, as the codecs do; acmFormatSuggest suggests
-//! that PCM. The codecs a program installed, such as the Windows Media
-//! Audio codec, are drivers MSACM32 loads into the program and talks to
+//! that PCM. The PCM converter built into Windows' MSACM32 is here too
+//! (`pcm`): acmFormatSuggest suggests PCM for PCM, and a stream converts
+//! PCM to PCM of other channels, bits and rate. The converter and the
+//! two codecs are drivers as Windows 98 SE lists them (`builtin`), with
+//! handles and details of their own: acmDriverEnum lists them, and
+//! Warhammer 40,000: Chaos Gate finds MS ADPCM there by its name. A
+//! program can open one and give its handle to acmStreamOpen and the
+//! format functions, which then use that driver alone.
+//!
+//! The codecs a program installed, such as the Windows Media Audio
+//! codec, are drivers MSACM32 loads into the program and talks to
 //! (`drivers`): acmFormatSuggest and acmStreamOpen ask them for what the
 //! built-in codecs don't take, and acmDriverEnum, acmDriverOpen and the
-//! other functions of drivers reach them. The built-in codecs aren't
-//! drivers with handles of their own. The PCM converter built into
-//! Windows' MSACM32 is here too (`pcm`): acmFormatSuggest suggests PCM
-//! for PCM, and a stream converts PCM to PCM of other channels, bits and
-//! rate. The rest answers as the code of MSACM32 4.03.1998 does with no
-//! drivers: there is no encoder and no other codec built in (issue
-//! 439). What it says of PCM without a driver and of bad arguments in
-//! other calls isn't here (issue 443).
+//! other functions of drivers reach them. acmFormatTagDetails tells of
+//! PCM and the two ADPCM formats, as Windows does with its codecs: Enemy
+//! Nations sizes its wave formats by the largest, and says it can't open
+//! the ADPCM driver without it. acmFormatEnum and acmFormatTagEnum list
+//! the standard formats and the format tags of the drivers built in
+//! (`formats`), where Enemy Nations then looks for MS ADPCM of its
+//! sounds' rate. The rest answers as the code of MSACM32 4.03.1998 does
+//! with no drivers: there is no encoder and no other codec built in
+//! (issue 439). What it says of PCM without a driver and of bad
+//! arguments in other calls isn't here (issue 443).
 //!
 //! Wine's MSACM32.DLL and its codecs convert too, as guest code:
 //! `win32_dlls_replace=msacm32` puts them in place of this one.
 
 pub mod adpcm;
+pub mod builtin;
 pub mod drivers;
+pub mod formats;
 pub mod pcm;
 
 use super::kernel32::virtual_memory::allows;
@@ -36,6 +49,7 @@ use super::winmm::{
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 use adpcm::MS_ADPCM;
+use builtin::Builtin;
 use pcm::Pcm;
 use std::collections::BTreeMap;
 
@@ -61,6 +75,9 @@ const VERSION_98: u32 = 0x0403_0000;
 
 /// acmMetrics's metrics.
 const ACM_METRIC_COUNT_DRIVERS: u32 = 1;
+const ACM_METRIC_COUNT_CODECS: u32 = 2;
+const ACM_METRIC_COUNT_CONVERTERS: u32 = 3;
+const ACM_METRIC_COUNT_FILTERS: u32 = 4;
 const ACM_METRIC_COUNT_HARDWARE: u32 = 6;
 const ACM_METRIC_COUNT_LOCAL_DRIVERS: u32 = 20;
 const ACM_METRIC_COUNT_LOCAL_DISABLED: u32 = 24;
@@ -145,10 +162,11 @@ crate::state_fields!(State {
 });
 
 /// A stream: the process that opened it, what it decodes and the bits
-/// of the PCM it decodes to. A stream of an installable driver has the
-/// driver's handle (a HACMDRIVER) instead, its ACMDRVSTREAMINSTANCE in
-/// the system's heap, and whether it opened the driver itself, to close
-/// it with the stream. A stream of the PCM converter has the PCM it
+/// of the PCM it decodes to, and the driver's handle (a HACMDRIVER) the
+/// program opened it with, 0 for none. A stream of an installable
+/// driver has its ACMDRVSTREAMINSTANCE in the system's heap instead of
+/// what it decodes, and whether it opened the driver itself, to close it
+/// with the stream. A stream of the PCM converter has the PCM it
 /// converts from and to instead (`from`, `to`).
 #[derive(Clone, Debug, Default)]
 struct Stream {
@@ -174,6 +192,21 @@ crate::state_fields!(Stream {
 });
 
 impl Stream {
+    /// Whether it is a stream of an installable driver, which converts.
+    fn installed(&self) -> bool {
+        *self.instance != 0
+    }
+
+    /// The driver built in that converts it (its HACMDRIVERID), for a
+    /// stream that isn't an installable driver's.
+    fn builtin(&self) -> u32 {
+        if self.converts_pcm() {
+            builtin::PCM_ID
+        } else {
+            builtin::decoder_of(self.source.tag).map_or(0, |b| b.id)
+        }
+    }
+
     /// Whether it is a stream of the PCM converter.
     fn converts_pcm(&self) -> bool {
         self.from.rate != 0
@@ -263,13 +296,13 @@ static APIS: &[Api] = &[
     stdcall("acmFormatChooseW", 23, 1, not_possible),
     stdcall("acmFormatDetailsA", 24, 3, no_driver),
     stdcall("acmFormatDetailsW", 25, 3, no_driver),
-    stdcall("acmFormatEnumA", 26, 5, not_possible),
-    stdcall("acmFormatEnumW", 27, 5, not_possible),
+    stdcall("acmFormatEnumA", 26, 5, formats::format_enum_a),
+    stdcall("acmFormatEnumW", 27, 5, formats::format_enum_w),
     stdcall("acmFormatSuggest", 28, 5, format_suggest),
-    stdcall("acmFormatTagDetailsA", 29, 3, not_possible),
-    stdcall("acmFormatTagDetailsW", 30, 3, not_possible),
-    stdcall("acmFormatTagEnumA", 31, 5, nothing_to_enumerate),
-    stdcall("acmFormatTagEnumW", 32, 5, nothing_to_enumerate),
+    stdcall("acmFormatTagDetailsA", 29, 3, format_tag_details_a),
+    stdcall("acmFormatTagDetailsW", 30, 3, format_tag_details_w),
+    stdcall("acmFormatTagEnumA", 31, 5, formats::format_tag_enum_a),
+    stdcall("acmFormatTagEnumW", 32, 5, formats::format_tag_enum_w),
     stdcall("acmGetVersion", 33, 0, acm_get_version),
     stdcall("acmMetrics", 35, 3, acm_metrics),
     stdcall("acmStreamClose", 36, 2, stream_close),
@@ -300,10 +333,101 @@ fn driver_details_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     drivers::driver_details(cpu, args, true)
 }
 
-/// What no codec can do. acmFormatEnum is one of these: it asks the
-/// drivers for their largest format first, and without one ends there.
+/// What no codec can do: choosing a format or a filter in a dialog, and
+/// the details of a filter tag, as no codec has filters.
 fn not_possible(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(ACMERR_NOTPOSSIBLE)
+}
+
+/// acmFormatTagDetails's ways to name the format tag.
+const ACM_FORMATTAGDETAILSF_INDEX: u32 = 0;
+const ACM_FORMATTAGDETAILSF_FORMATTAG: u32 = 1;
+const ACM_FORMATTAGDETAILSF_LARGESTSIZE: u32 = 2;
+
+fn format_tag_details_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    format_tag_details(cpu, args, false)
+}
+
+fn format_tag_details_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    format_tag_details(cpu, args, true)
+}
+
+/// A driver's handle (HACMDRIVER) that a function was given: none, one
+/// of a driver built in, or one of a driver the program installed.
+enum Given {
+    Nothing,
+    Builtin(&'static Builtin),
+    Installed,
+}
+
+/// What the handle `driver` is, for the running process: Err with
+/// MMSYSERR_INVALHANDLE if it isn't 0 or a driver it opened.
+fn given(cpu: &mut Cpu, driver: u32) -> Result<Given, u32> {
+    if driver == 0 {
+        return Ok(Given::Nothing);
+    }
+    let d = drivers::driver(cpu, driver).ok_or(MMSYSERR_INVALHANDLE)?;
+    Ok(match builtin::get(d.id) {
+        Some(b) => Given::Builtin(b),
+        None => Given::Installed,
+    })
+}
+
+/// acmFormatTagDetails(driver, details, flags): the details of the
+/// format tag that `details` names, or of the largest one, from the PCM
+/// converter and the codecs Windows installs (`formats::tag_details`),
+/// so PCM is the converter's, or from the driver built in that `driver`
+/// opened. The structure has to be whole, its name included; its
+/// cbStruct becomes its size. As Windows does, it checks the structure,
+/// then the flags, then the handle, before it looks for a tag (issue
+/// 443): a handle that isn't an open driver's is MMSYSERR_INVALHANDLE. A
+/// tag no codec has is ACMERR_NOTPOSSIBLE. Only a driver's handle lets a
+/// tag be asked for by its index, as on Windows (issue 443). A driver
+/// the program installed isn't asked, opened or not: its handle is
+/// ACMERR_NOTPOSSIBLE (issue 2773).
+fn format_tag_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
+    let &[driver, details, flags] = args else {
+        unreachable!()
+    };
+    let size = formats::tag_details_size(wide);
+    if !allows(cpu, details, 4, false) || cpu.bus.guest_read_32(details) < size {
+        return Some(MMSYSERR_INVALPARAM);
+    }
+    if !allows(cpu, details, size, true) {
+        return Some(MMSYSERR_INVALPARAM);
+    }
+    if !matches!(
+        flags,
+        ACM_FORMATTAGDETAILSF_INDEX
+            | ACM_FORMATTAGDETAILSF_FORMATTAG
+            | ACM_FORMATTAGDETAILSF_LARGESTSIZE
+    ) {
+        return Some(MMSYSERR_INVALFLAG);
+    }
+    let only = match given(cpu, driver) {
+        Ok(Given::Nothing) => None,
+        Ok(Given::Builtin(b)) => Some(b),
+        Ok(Given::Installed) => return Some(ACMERR_NOTPOSSIBLE),
+        Err(e) => return Some(e),
+    };
+    let found = if flags == ACM_FORMATTAGDETAILSF_INDEX {
+        let Some(b) = only else {
+            return Some(MMSYSERR_INVALHANDLE);
+        };
+        formats::tag_at(b, cpu.bus.guest_read_32(details + 4))
+    } else {
+        // ACM_FORMATTAGDETAILSF_FORMATTAG, or the largest: of all tags
+        // with WAVE_FORMAT_UNKNOWN, else of the one. A tag of more than
+        // 16 bits is none a codec has.
+        let largest = flags == ACM_FORMATTAGDETAILSF_LARGESTSIZE;
+        let wanted = u16::try_from(cpu.bus.guest_read_32(details + 8)).ok();
+        wanted.and_then(|tag| formats::tag_details(only, tag, largest))
+    };
+    let Some(found) = found else {
+        return Some(ACMERR_NOTPOSSIBLE);
+    };
+    formats::put_tag_details(cpu, details, &found, wide);
+    Some(MMSYSERR_NOERROR)
 }
 
 /// acmFormatDetails and acmFilterDetails: their answers are the drivers'.
@@ -398,31 +522,47 @@ fn format_suggest(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if flags & !SUGGEST_FLAGS != 0 {
         return Some(MMSYSERR_INVALFLAG);
     }
-    if driver != 0 && drivers::driver(cpu, driver).is_none() {
-        return Some(MMSYSERR_INVALHANDLE);
-    }
+    let given = match given(cpu, driver) {
+        Ok(given) => given,
+        Err(e) => return Some(e),
+    };
     if !allows(cpu, source, WAVE_FORMAT_SIZE, false)
         || size < WAVE_FORMAT_SIZE
         || !allows(cpu, destination, size, true)
     {
         return Some(MMSYSERR_INVALPARAM);
     }
-    if driver != 0 {
-        return drivers::format_suggest(cpu, args);
-    }
-    match builtin_suggest(cpu, args) {
-        MMSYSERR_NOERROR => Some(MMSYSERR_NOERROR),
-        _ => drivers::format_suggest(cpu, args),
+    match given {
+        Given::Builtin(b) => Some(builtin_suggest(cpu, args, Some(b))),
+        Given::Installed => drivers::format_suggest(cpu, args),
+        Given::Nothing => match builtin_suggest(cpu, args, None) {
+            MMSYSERR_NOERROR => Some(MMSYSERR_NOERROR),
+            _ => drivers::format_suggest(cpu, args),
+        },
     }
 }
 
-/// What the built-in codecs suggest for acmFormatSuggest's checked
-/// arguments: MMSYSERR_NOERROR with the destination written, or
-/// ACMERR_NOTPOSSIBLE.
-fn builtin_suggest(cpu: &mut Cpu, args: &[u32]) -> u32 {
+/// Whether the driver built in `only`, or with none one of them,
+/// converts from the format tag `tag`: the PCM converter PCM, a codec
+/// the ADPCM it decodes. A codec would encode PCM, which none here does.
+fn builtin_takes(only: Option<&Builtin>, tag: u16) -> bool {
+    match only {
+        None => true,
+        Some(b) if tag == WAVE_FORMAT_PCM => b.converts_pcm(),
+        Some(b) => builtin::decoder_of(tag).is_some_and(|d| d.id == b.id),
+    }
+}
+
+/// What the drivers built in, or only `only`, suggest for
+/// acmFormatSuggest's checked arguments: MMSYSERR_NOERROR with the
+/// destination written, or ACMERR_NOTPOSSIBLE.
+fn builtin_suggest(cpu: &mut Cpu, args: &[u32], only: Option<&Builtin>) -> u32 {
     let &[_, source, destination, size, flags] = args else {
         unreachable!()
     };
+    if !builtin_takes(only, cpu.bus.guest_read_16(source)) {
+        return ACMERR_NOTPOSSIBLE;
+    }
     if cpu.bus.guest_read_16(source) == WAVE_FORMAT_PCM {
         return pcm_suggest(cpu, args);
     }
@@ -505,12 +645,14 @@ fn stream(cpu: &mut Cpu, handle: u32) -> Option<Stream> {
 
 /// acmStreamOpen(out, driver, source, destination, filter, callback,
 /// instance, flags). A query needs no `out`. The stream decodes ADPCM to
-/// PCM of the same rate and channels, or converts PCM to PCM
-/// (`pcm_stream_open`), with no filter; what else is asked goes to the
-/// installed drivers (`drivers`), and a driver the program opened takes
-/// every stream asked of it. A stream that calls back as it converts
-/// (ACM_STREAMOPENF_ASYNC) isn't here: Windows' ADPCM codecs convert
-/// while the call waits, and the ACM's own queue for them isn't written.
+/// PCM of the same rate and channels, or converts PCM to PCM (`pcm`),
+/// with no filter; what else is asked goes to the installed drivers
+/// (`drivers`). A driver the program opened takes every stream asked of
+/// it: one built in only those it converts (its stream keeps the
+/// driver's handle), an installed one what it says. A stream that calls
+/// back as it converts (ACM_STREAMOPENF_ASYNC) isn't here: Windows'
+/// ADPCM codecs convert while the call waits, and the ACM's own queue
+/// for them isn't written.
 fn stream_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[out, driver, source, destination, filter, _, _, flags] = args else {
         unreachable!()
@@ -528,69 +670,69 @@ fn stream_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !readable(cpu, source) || !readable(cpu, destination) {
         return Some(MMSYSERR_INVALPARAM);
     }
-    if driver != 0 && drivers::driver(cpu, driver).is_none() {
-        return Some(MMSYSERR_INVALHANDLE);
-    }
+    let given = match given(cpu, driver) {
+        Ok(given) => given,
+        Err(e) => return Some(e),
+    };
     if flags & STREAM_OPEN_ASYNC != 0 {
         return Some(ACMERR_NOTPOSSIBLE);
     }
-    if driver != 0 {
-        return drivers::stream_open(cpu, args);
-    }
-    if cpu.bus.guest_read_16(source) == WAVE_FORMAT_PCM {
-        return pcm_stream_open(cpu, args);
-    }
-    let Some((f, rate)) = adpcm_format(cpu, source) else {
-        return drivers::stream_open(cpu, args);
+    let only = match given {
+        Given::Nothing => None,
+        Given::Builtin(b) => Some(b),
+        Given::Installed => return drivers::stream_open(cpu, args),
     };
-    let bits = cpu.bus.guest_read_16(destination + 14);
-    let pcm = cpu.bus.guest_read_16(destination) == WAVE_FORMAT_PCM
-        && cpu.bus.guest_read_16(destination + 2) == f.channels
-        && cpu.bus.guest_read_32(destination + 4) == rate
-        && matches!(bits, 8 | 16)
-        && cpu.bus.guest_read_16(destination + 12) == f.channels * bits / 8;
-    if !pcm || filter != 0 {
-        return drivers::stream_open(cpu, args);
-    }
-    if flags & STREAM_OPEN_QUERY != 0 {
-        return Some(MMSYSERR_NOERROR);
+    // What the drivers built in don't take goes to the installed ones,
+    // unless the program named a driver built in.
+    let elsewhere = |cpu: &mut Cpu| match only {
+        Some(_) => Some(ACMERR_NOTPOSSIBLE),
+        None => drivers::stream_open(cpu, args),
+    };
+    let tag = cpu.bus.guest_read_16(source);
+    if !builtin_takes(only, tag) {
+        return elsewhere(cpu);
     }
     let pid = current_pid(cpu);
-    let handle = drivers::new_handle(cpu, FIRST_STREAM);
-    let stream = Stream {
-        pid,
-        source: f,
-        bits,
-        ..Stream::default()
-    };
-    state(cpu).streams.insert(handle, stream);
-    cpu.bus.guest_write_32(out, handle);
-    Some(MMSYSERR_NOERROR)
-}
-
-/// acmStreamOpen's checked arguments for a PCM source: a stream of the
-/// PCM converter if it takes both formats (`Pcm::new`) and there is no
-/// filter, else what the installed drivers say.
-fn pcm_stream_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[out, _, source, destination, filter, _, _, flags] = args else {
-        unreachable!()
-    };
-    let (Some(from), Some(to)) = (pcm_format(cpu, source), pcm_format(cpu, destination)) else {
-        return drivers::stream_open(cpu, args);
+    let stream = if tag == WAVE_FORMAT_PCM {
+        let (Some(from), Some(to)) = (pcm_format(cpu, source), pcm_format(cpu, destination)) else {
+            return elsewhere(cpu);
+        };
+        Stream {
+            pid,
+            from: Since(from),
+            to: Since(to),
+            ..Stream::default()
+        }
+    } else {
+        let Some((f, rate)) = adpcm_format(cpu, source) else {
+            return elsewhere(cpu);
+        };
+        let bits = cpu.bus.guest_read_16(destination + 14);
+        let pcm = cpu.bus.guest_read_16(destination) == WAVE_FORMAT_PCM
+            && cpu.bus.guest_read_16(destination + 2) == f.channels
+            && cpu.bus.guest_read_32(destination + 4) == rate
+            && matches!(bits, 8 | 16)
+            && cpu.bus.guest_read_16(destination + 12) == f.channels * bits / 8;
+        if !pcm {
+            return elsewhere(cpu);
+        }
+        Stream {
+            pid,
+            source: f,
+            bits,
+            ..Stream::default()
+        }
     };
     if filter != 0 {
-        return drivers::stream_open(cpu, args);
+        return elsewhere(cpu);
     }
     if flags & STREAM_OPEN_QUERY != 0 {
         return Some(MMSYSERR_NOERROR);
     }
-    let pid = current_pid(cpu);
     let handle = drivers::new_handle(cpu, FIRST_STREAM);
     let stream = Stream {
-        pid,
-        from: Since(from),
-        to: Since(to),
-        ..Stream::default()
+        driver: Since(driver),
+        ..stream
     };
     state(cpu).streams.insert(handle, stream);
     cpu.bus.guest_write_32(out, handle);
@@ -605,7 +747,7 @@ fn stream_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[1] != 0 {
         return Some(MMSYSERR_INVALFLAG);
     }
-    if *s.driver != 0 {
+    if s.installed() {
         return drivers::stream_close(cpu, args[0], &s);
     }
     state(cpu).streams.remove(&args[0]);
@@ -649,7 +791,7 @@ fn stream_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(s) = stream(cpu, handle) else {
         return Some(MMSYSERR_INVALHANDLE);
     };
-    if *s.driver != 0 {
+    if s.installed() {
         if !matches!(flags, SIZE_SOURCE | SIZE_DESTINATION) {
             return Some(MMSYSERR_INVALFLAG);
         }
@@ -712,7 +854,7 @@ fn prepare_header(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if buffers(cpu, header).is_none() {
         return Some(MMSYSERR_INVALPARAM);
     }
-    if *s.driver != 0 {
+    if s.installed() {
         return drivers::stream_header(cpu, &s, drivers::PREPARE, header, flags);
     }
     let status = status | STATUS_PREPARED;
@@ -733,7 +875,7 @@ fn unprepare_header(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if flags != 0 {
         return Some(MMSYSERR_INVALFLAG);
     }
-    if *s.driver != 0 {
+    if s.installed() {
         return drivers::stream_header(cpu, &s, drivers::UNPREPARE, header, flags);
     }
     if status & STATUS_PREPARED == 0 {
@@ -770,7 +912,7 @@ fn stream_convert(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((at, length, destination, room)) = buffers(cpu, header) else {
         return Some(MMSYSERR_INVALPARAM);
     };
-    if *s.driver != 0 {
+    if s.installed() {
         return drivers::stream_header(cpu, &s, drivers::CONVERT, header, flags);
     }
     let (used, bytes) = if s.converts_pcm() {
@@ -818,28 +960,70 @@ pub(super) fn acm_get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// acmMetrics(object, metric, output): Windows checks the object, then
 /// the metric, then the output, which gets a value from the metrics that
-/// fail too. Those of a driver fail for want of a driver.
+/// fail too. The counts are of the drivers acmDriverEnum lists, by what
+/// they support (`drivers::count`), and need no object; none is local
+/// or disabled. A driver's support and priority are of its HACMDRIVERID
+/// (`drivers::rank`). The largest format is of all the drivers built
+/// in, or of the one the object is; a driver the program installed
+/// isn't asked (issue 2773).
 fn acm_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[object, metric, output] = args else {
         unreachable!()
     };
-    if object != 0 {
+    if object != 0 && !drivers::is_object(cpu, object) {
         return Some(MMSYSERR_INVALHANDLE);
     }
-    let (value, result) = match metric {
-        ACM_METRIC_COUNT_DRIVERS..=ACM_METRIC_COUNT_HARDWARE => (0, MMSYSERR_NOERROR),
-        ACM_METRIC_COUNT_LOCAL_DRIVERS..=ACM_METRIC_COUNT_LOCAL_DISABLED => (0, MMSYSERR_NOERROR),
-        ACM_METRIC_HARDWARE_WAVE_INPUT | ACM_METRIC_HARDWARE_WAVE_OUTPUT => {
-            (u32::MAX, MMSYSERR_INVALHANDLE)
-        }
-        ACM_METRIC_MAX_SIZE_FORMAT => (MAX_SIZE_FORMAT, MMSYSERR_NOERROR),
-        ACM_METRIC_MAX_SIZE_FILTER => (0, ACMERR_NOTPOSSIBLE),
-        ACM_METRIC_DRIVER_SUPPORT | ACM_METRIC_DRIVER_PRIORITY => (0, MMSYSERR_INVALHANDLE),
-        _ => return Some(MMSYSERR_NOTSUPPORTED),
-    };
+    let known = matches!(
+        metric,
+        ACM_METRIC_COUNT_DRIVERS..=ACM_METRIC_COUNT_HARDWARE
+            | ACM_METRIC_COUNT_LOCAL_DRIVERS..=ACM_METRIC_COUNT_LOCAL_DISABLED
+            | ACM_METRIC_HARDWARE_WAVE_INPUT
+            | ACM_METRIC_HARDWARE_WAVE_OUTPUT
+            | ACM_METRIC_MAX_SIZE_FORMAT
+            | ACM_METRIC_MAX_SIZE_FILTER
+            | ACM_METRIC_DRIVER_SUPPORT
+            | ACM_METRIC_DRIVER_PRIORITY
+    );
+    if !known {
+        return Some(MMSYSERR_NOTSUPPORTED);
+    }
     if !allows(cpu, output, 4, true) {
         return Some(MMSYSERR_INVALPARAM);
     }
+    let counted = match metric {
+        ACM_METRIC_COUNT_DRIVERS => Some(0),
+        ACM_METRIC_COUNT_CODECS => Some(builtin::SUPPORT_CODEC),
+        ACM_METRIC_COUNT_CONVERTERS => Some(builtin::SUPPORT_CONVERTER),
+        ACM_METRIC_COUNT_FILTERS => Some(builtin::SUPPORT_FILTER),
+        ACM_METRIC_COUNT_HARDWARE => Some(builtin::SUPPORT_HARDWARE),
+        _ => None,
+    };
+    let (value, result) = match metric {
+        ACM_METRIC_COUNT_DRIVERS..=ACM_METRIC_COUNT_HARDWARE
+        | ACM_METRIC_COUNT_LOCAL_DRIVERS..=ACM_METRIC_COUNT_LOCAL_DISABLED => {
+            if object != 0 {
+                (0, MMSYSERR_INVALHANDLE)
+            } else if let Some(mask) = counted {
+                return drivers::count(cpu, mask, output);
+            } else {
+                (0, MMSYSERR_NOERROR)
+            }
+        }
+        ACM_METRIC_HARDWARE_WAVE_INPUT | ACM_METRIC_HARDWARE_WAVE_OUTPUT => {
+            (u32::MAX, MMSYSERR_INVALHANDLE)
+        }
+        ACM_METRIC_MAX_SIZE_FORMAT if object == 0 => (MAX_SIZE_FORMAT, MMSYSERR_NOERROR),
+        ACM_METRIC_MAX_SIZE_FORMAT => match drivers::builtin_of(cpu, object) {
+            Some(b) => (b.max_format_size(), MMSYSERR_NOERROR),
+            None => (0, ACMERR_NOTPOSSIBLE),
+        },
+        ACM_METRIC_MAX_SIZE_FILTER => (0, ACMERR_NOTPOSSIBLE),
+        _ => {
+            cpu.bus.guest_write_32(output, 0);
+            let support = metric == ACM_METRIC_DRIVER_SUPPORT;
+            return drivers::rank(cpu, object, support, output);
+        }
+    };
     cpu.bus.guest_write_32(output, value);
     Some(result)
 }

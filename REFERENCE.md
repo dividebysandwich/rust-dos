@@ -144,6 +144,7 @@ running in the machine.
 | Ctrl+F11 | Slow the CPU down by a tenth (from `max`, from the speed it reached) |
 | Ctrl+Shift+F11 | Speed the CPU up by a tenth |
 | Ctrl+F8 | Turn the sound off and on (in the browser, the page's Sound button) |
+| Ctrl+Shift+F7, Ctrl+Shift+F8 | Turn the [master volume](CONFIGURATION.md#mixer) down or up in steps of 5%, from 0% to 200%, while the game runs; held, they keep going. Either one turns the sound back on after Ctrl+F8. Not in the browser, where they do what Ctrl+F7 and Ctrl+F8 do |
 | Ctrl+Alt | Capture the mouse for the program, and let it go, as in VMware (pressed on their own and released). Moving the mouse over the window captures it by itself once a program uses the mouse driver, and the program's cursor leaving the screen lets it go (`mouse_autocapture`); a click captures it too |
 | Ctrl+F10 | Capture the mouse and let it go, as in DOSBox |
 | Ctrl+Shift+C | Copy the text selected by dragging with the right mouse button (while the mouse isn't captured), or the whole text screen, to the clipboard |
@@ -185,6 +186,8 @@ and Rust-DOS's own key for the rest. A dash is an action without a key.
 | `fullscreen` | Alt+Enter | Alt+Enter | F11 | Alt+Enter | Alt+Enter | Alt+Enter | Alt+Enter | Ctrl+Alt+PageUp |
 | `mouse_capture` | Ctrl+F10 | Ctrl+F10 | Ctrl+F10 | Ctrl+F10 | Ctrl+F10 | F11 | Ctrl+F10 | Ctrl+End |
 | `mute` | Ctrl+F8 | Ctrl+M | Ctrl+F8 | Ctrl+F8 | Ctrl+F8 | F9 | Ctrl+F8 | Ctrl+Alt+M |
+| `volume_down` | Ctrl+Shift+F7 | Ctrl+Shift+F7 | Ctrl+Shift+F7 | Ctrl+Shift+F7 | Ctrl+Shift+F7 | Ctrl+Shift+F7 | Ctrl+Shift+F7 | Ctrl+Shift+F7 |
+| `volume_up` | Ctrl+Shift+F8 | Ctrl+Shift+F8 | Ctrl+Shift+F8 | Ctrl+Shift+F8 | Ctrl+Shift+F8 | Ctrl+Shift+F8 | Ctrl+Shift+F8 | Ctrl+Shift+F8 |
 | `screenshot` | Ctrl+F5 | F8 | F10 | F12 | Ctrl+F5 | F8 | Ctrl+F5 | Ctrl+F11 |
 | `record_sound` | Ctrl+F6 | Ctrl+F6 | Ctrl+F6 | Ctrl+F6 | Ctrl+F6 | Ctrl+F6 | Ctrl+F6 | Ctrl+F6 |
 | `record_video` | Ctrl+F7 | Ctrl+F7 | Ctrl+F7 | Ctrl+F7 | Ctrl+F7 | Ctrl+F7 | Ctrl+F7, Ctrl+Alt+F5 | Ctrl+F7 |
@@ -327,7 +330,7 @@ for RetroArch and the other libretro frontends. Releases include it as
 with a game:
 
 ```sh
-retroarch -L rust_dos_libretro.so ~/games/keen.zip
+retroarch -L rust_dos_libretro.so ~/game-files/keen.zip
 ```
 
 It takes a game's folder, a program, a zip or 7z archive, a

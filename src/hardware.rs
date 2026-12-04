@@ -27,6 +27,8 @@ pub struct Hardware {
     pub verite: crate::verite::VeriteSettings,
     /// The megabytes of memory a ToadForce has.
     pub toadforce_memory: u32,
+    /// The identity the built-in Windows reports for a ToadForce.
+    pub toadforce_identity: crate::win32::identity::ToadForceIdentity,
     /// The IPX driver and the LAN.
     pub network: crate::net::NetSettings,
     /// The serial ports.
@@ -57,7 +59,9 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.game_fixes = settings.game_fixes;
     cpu.bus.game_fixes_off = settings.game_fixes_off.clone();
     cpu.bus.toadforce_memory = settings.toadforce_memory << 20;
+    cpu.bus.toadforce_identity = settings.toadforce_identity;
     crate::video::bios::install(&mut cpu.bus, settings.video_setup());
+    cpu.bus.set_video_card(cpu.model);
     cpu.bus.set_toadforce_gamma(settings.toadforce_gamma);
     cpu.bus.configure_voodoo(settings.voodoo_board());
     cpu.bus.set_voodoo_texture_sampling(settings.voodoo.texture_sampling);
@@ -113,6 +117,7 @@ impl Hardware {
             powervr: settings.powervr,
             verite: settings.verite.clone(),
             toadforce_memory: settings.toadforce_memory,
+            toadforce_identity: settings.toadforce_identity,
             network: settings.network.clone(),
             serial: settings.serial.clone(),
             printer: (settings.printer.clone(), settings.capture_dir.clone()),
@@ -150,6 +155,7 @@ impl Hardware {
             powervr: self.powervr,
             verite: self.verite.clone(),
             toadforce_memory: self.toadforce_memory,
+            toadforce_identity: self.toadforce_identity,
             network: self.network.clone(),
             serial: self.serial.clone(),
             printer: self.printer.0.clone(),
@@ -196,6 +202,11 @@ impl Hardware {
             // A card that is there now is replaced, in the mode the VGA
             // had.
             cpu.bus.fit_toadforce();
+        }
+        if settings.toadforce_identity != self.toadforce_identity {
+            let identity = settings.toadforce_identity.describe();
+            cpu.bus.log_string(&format!("[CONFIG] A ToadForce reports itself as {identity}"));
+            cpu.bus.toadforce_identity = settings.toadforce_identity;
         }
         if setup != self.video {
             let monitor = if setup.mono() { "monochrome" } else { "colour" };
@@ -265,6 +276,8 @@ impl Hardware {
             cpu.bus.log_string("[CONFIG] The VFX1 changed");
             cpu.bus.configure_vfx1(&settings.vfx1);
         }
+        // The card's bus time, for another card or processor.
+        cpu.bus.set_video_card(cpu.model);
         *self = Self::of(settings);
         warnings
     }

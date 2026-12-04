@@ -75,11 +75,22 @@ impl MainHost<'_, '_> {
     /// its settings over these, its drives over theirs, and the commands
     /// that start it.
     pub(crate) fn start_game(&mut self, id: &str, text: &str, dir: &std::path::Path) -> Result<String, String> {
+        let base = self.saved.settings.clone();
+        let mut prepared = games::prepare(id, &base, text, dir, rust_dos::hostdirs::home_dir().as_deref())?;
+        // A missing folder or image is told before anything changes, with
+        // the line to change, instead of the game's commands failing at the
+        // prompt or running on the drives from before. The Games page's
+        // status line and the notice have room for one line, so the whole
+        // of it goes to the terminal and the log.
+        let file = dir.join(format!("{}.conf", id));
+        if let Err(missing) = crate::path_errors::check_profile_drives(&file, &prepared.drives) {
+            eprintln!("{}", missing.text);
+            self.cpu.bus.log_string(&format!("[CONFIG] {}", missing.text));
+            return Err(missing.summary(&format!("games/{}.conf", id)));
+        }
         if let Some(previous) = self.game.take() {
             self.end_game(previous);
         }
-        let base = self.saved.settings.clone();
-        let mut prepared = games::prepare(id, &base, text, dir, rust_dos::hostdirs::home_dir().as_deref())?;
         for warning in &prepared.warnings {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
         }
@@ -132,7 +143,18 @@ impl MainHost<'_, '_> {
     /// folder. Returns what to tell the user.
     pub(crate) fn dropped(&mut self, path: &std::path::Path) -> String {
         use rust_dos::import::drop::{DropAction, drop_action};
-        let free = |cpu: &Cpu| (3..LASTDRIVE - 1).find(|&d| !cpu.bus.disk.is_mounted(d));
+        // While a batch file runs, such as the startup commands, the letters
+        // their MOUNT and IMGMOUNT lines take are kept for them: a TSR or a
+        // tool those lines start before a MOUNT would otherwise let a drop
+        // take the letter, and the MOUNT fail.
+        let reserved: Vec<u8> = if self.cpu.batch.is_active() {
+            crate::config_file::startup_mount_drives(self.cpu, self.saved)
+        } else {
+            Vec::new()
+        };
+        let free = |cpu: &Cpu| {
+            (3..LASTDRIVE - 1).find(|&d| !cpu.bus.disk.is_mounted(d) && !reserved.contains(&d))
+        };
         let mount = |host: &mut Self, drive: Option<u8>, path: &std::path::Path, kind: DriveKind| -> Result<u8, String> {
             let drive = drive.ok_or("There is no free drive letter")?;
             let spec = MountSpec { drive, path: path.to_path_buf(), opts: disk::MountOptions { kind, ..Default::default() } };
@@ -141,7 +163,8 @@ impl MainHost<'_, '_> {
         let name = |path: &std::path::Path| path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
         let result = match drop_action(path) {
             DropAction::ImportGame(source) => {
-                self.import_game(&source).map(|(id, imported)| self.launch_game(&id).unwrap_or(imported))
+                // A game that is imported but can't start says why.
+                self.import_game(&source).map(|(id, _)| self.launch_game(&id).unwrap_or_else(|e| e))
             }
             DropAction::MountFolder(dir) => {
                 mount(self, free(self.cpu), &dir, DriveKind::HardDisk).map(|d| format!("{}: is {}", disk::drive_letter(d), name(&dir)))
@@ -156,7 +179,20 @@ impl MainHost<'_, '_> {
             }
             DropAction::Run(program) => {
                 let dir = program.parent().unwrap_or(std::path::Path::new(".")).to_path_buf();
-                let mounted = self.cpu.bus.disk.mounted_drives().into_iter().find(|d| d.root.as_deref() == Some(dir.as_path()));
+                // The drive's root is kept canonical (`\\?\C:\...` on
+                // Windows), the program's folder as it was given.
+                let canonical = std::fs::canonicalize(&dir).ok();
+                let same = |root: &std::path::Path| {
+                    root == dir
+                        || canonical.is_some() && std::fs::canonicalize(root).ok() == canonical
+                };
+                let mounted = self
+                    .cpu
+                    .bus
+                    .disk
+                    .mounted_drives()
+                    .into_iter()
+                    .find(|d| d.root.as_deref().is_some_and(same));
                 let drive = match mounted {
                     Some(info) => Ok(info.drive),
                     None => mount(self, free(self.cpu), &dir, DriveKind::HardDisk),
@@ -895,7 +931,8 @@ impl Host for MainHost<'_, '_> {
         }
         let message = match warnings.len() {
             0 => format!("{} is imported: Enter launches it", name),
-            n => format!("{} is imported; {} settings didn't come across (see the log)", name, n),
+            1 => format!("{} is imported, with a warning (see the log)", name),
+            n => format!("{} is imported, with {} warnings (see the log)", name, n),
         };
         Ok((id, message))
     }

@@ -31,15 +31,19 @@
 //! The Windows directory, C:\WINDOWS, has the programs of Windows that
 //! are built in the same way: NOTEPAD.EXE (user32/notepad.rs), which
 //! setups run to show a readme, REGEDIT.EXE (regedit.rs), which they
-//! run to import a registration file, and WINHELP.EXE and WINHLP32.EXE
+//! run to import a registration file, WINHELP.EXE and WINHLP32.EXE
 //! (user32/winhelp/program.rs), which a shortcut runs to open a help
-//! file. The system directory has REGSVR32.EXE (regsvr32.rs), which
-//! they run to register a DLL, and the files of DirectX whose work the
-//! built-in DLLs do (directx_files.rs), which DirectX's setups compare
-//! with theirs.
+//! file, and RUNDLL32.EXE (rundll32.rs), which a shortcut runs to call a
+//! function of a DLL. The system directory has REGSVR32.EXE
+//! (regsvr32.rs), which setups run to register a DLL, and the files of
+//! DirectX whose work the built-in DLLs do (directx_files.rs), which
+//! DirectX's setups compare with theirs.
+//!
+//! C:\WINDOWS\FONTS shows too, with no files of its own: every Windows
+//! has it, and setups copy their fonts into it without making it.
 
 use super::forwarders;
-use super::loader::{self, SYSTEM_DIR, WINDOWS_DIR};
+use super::loader::{self, FONTS_DIR, SYSTEM_DIR, WINDOWS_DIR};
 use super::stubs::{self, DLLS};
 use super::version::WindowsVersion;
 use crate::bus::Bus;
@@ -97,6 +101,10 @@ pub fn sync(bus: &mut Bus) {
                 super::user32::notepad::file(bus).into(),
             ),
             ("REGEDIT.EXE".to_string(), super::regedit::file(bus).into()),
+            (
+                "RUNDLL32.EXE".to_string(),
+                super::rundll32::file(bus).into(),
+            ),
         ];
         let help = super::user32::winhelp::program::file(bus);
         programs.extend(
@@ -109,6 +117,7 @@ pub fn sync(bus: &mut Bus) {
         Vec::new()
     };
     bus.disk.set_system_files(WINDOWS_DIR, programs);
+    bus.disk.show_system_dir(FONTS_DIR, bus.win32.enabled);
     bus.win32.dll_files = Some(wanted);
 }
 

@@ -2,7 +2,9 @@
 //! a shortcut or a command line runs to open a help file. The Magic
 //! School Bus Explores the Solar System's setup adds a "Bus Help" item
 //! that runs `WINHELP.EXE C:\MSKIDS\MSBSOLAR\README.HLP`, and its
-//! README.TXT tells players to run `winhelp` with the file.
+//! README.TXT tells players to run `winhelp` with the file. The registry
+//! opens help files with WINHLP32.EXE (registry.rs: hlpfile), so
+//! ShellExecute of one, as The Sims' CD launcher does, starts it too.
 //!
 //! Windows 98 has both in the Windows directory. Here each is a PE image
 //! the emulator builds, shown there with NOTEPAD.EXE (dll_files.rs). Its

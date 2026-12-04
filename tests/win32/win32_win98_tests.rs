@@ -720,6 +720,40 @@ fn get_file_attributes_ex_gives_the_size() {
     assert_eq!(run_with(Win98Se, "attributes_ex", exe, &[file]).0, 77);
 }
 
+/// Windows 98's KERNEL32 exports GetFileAttributesExW as one of its
+/// Unicode stubs: it fails with ERROR_CALL_NOT_IMPLEMENTED (120) and
+/// returns FALSE. A program that imports it loads there; Windows 95 has
+/// no such export.
+#[test]
+fn get_file_attributes_ex_w_is_a_stub_of_windows_98() {
+    let imports: &[(&str, &[&str])] =
+        &[("KERNEL32.DLL", &["GetFileAttributesExW", "GetLastError"])];
+    let mut data = b"a\0b\0\0\0".to_vec();
+    data.resize(0x20, 0);
+    data.resize(0x60, 0xCC);
+    let exe = || {
+        program(imports, &data, |a, l| {
+            let mut succeeded = a.create_label();
+            a.push(l.at(0x20) as i32)?;
+            a.push(0)?;
+            a.push(l.at(0) as i32)?;
+            a.call(l.import(0))?;
+            a.test(eax, eax)?;
+            a.jne(succeeded)?;
+            a.call(l.import(1))?;
+            a.ret()?;
+            a.set_label(&mut succeeded)?;
+            a.mov(eax, 0xFF)?;
+            a.ret()
+        })
+    };
+    assert_eq!(run(Win98Se, "attributes_ex_w", exe()).0, 120);
+    assert_eq!(run(Win98, "attributes_ex_w", exe()).0, 120);
+    let (code, text) = run(Win95, "attributes_ex_w", exe());
+    assert_ne!(code, 120);
+    assert!(text.contains("GetFileAttributesExW"), "{text}");
+}
+
 #[test]
 fn get_long_path_name_gives_the_long_names() {
     let imports: &[(&str, &[&str])] =
@@ -1245,15 +1279,17 @@ const STREAM_NO_OUT: &[i32] = &[0, 0, FORMAT, FORMAT, 0, 0, 0, 0];
 const STREAM_BAD_OUT: &[i32] = &[UNMAPPED, 0, FORMAT, FORMAT, 0, 0, 0, 0];
 const STREAM_NO_FORMATS: &[i32] = &[OUT, 0, 0, 0, 0, 0, 0, 0];
 
-/// What MSACM32's code answers without drivers, read from the code of
-/// Windows 98 SE's 4.03.1998; MAX_SIZE_FORMAT is the size on a Windows
-/// with its codecs, so programs that size a buffer by it run. A PCM to
-/// PCM stream opens, as the PCM converter Windows installs with MSACM32
-/// opens it, and its handle is the output.
+/// What MSACM32's code answers with no drivers but the PCM converter and
+/// the two ADPCM codecs Windows installs, read from the code of Windows
+/// 98 SE's 4.03.1998: acmMetrics counts those three drivers, and
+/// MAX_SIZE_FORMAT is MS ADPCM's size, so programs that size a buffer by
+/// it run. A PCM to PCM stream opens, as the PCM converter opens it, and
+/// its handle is the output. acmFormatEnumA, acmFormatTagEnumA and
+/// acmFormatTagDetailsA check the arguments first.
 const ACM_CALLS: &[AcmCall] = &[
     AcmCall("acmMetrics", &[0, 50, OUT], 0, Some(50)),
     AcmCall("acmMetrics", &[0, 51, OUT], 512, Some(0)),
-    AcmCall("acmMetrics", &[0, 1, OUT], 0, Some(0)),
+    AcmCall("acmMetrics", &[0, 1, OUT], 0, Some(3)),
     AcmCall("acmMetrics", &[0, 24, OUT], 0, Some(0)),
     AcmCall("acmMetrics", &[0, 30, OUT], 5, Some(-1)),
     AcmCall("acmMetrics", &[0, 100, OUT], 5, Some(0)),
@@ -1275,12 +1311,12 @@ const ACM_CALLS: &[AcmCall] = &[
     AcmCall("acmDriverPriority", &[0, 0, 0x2_0000], 0, None),
     AcmCall("acmDriverPriority", &[0, 0, 0], 10, None),
     AcmCall("acmDriverPriority", &[HANDLE, 0, 0], 5, None),
-    AcmCall("acmFormatEnumA", &[0, 0, 0, 0, 0], 512, None),
-    AcmCall("acmFormatTagEnumA", &[0, 0, 0, 0, 0], 0, None),
+    AcmCall("acmFormatEnumA", &[0, 0, 0, 0, 0], 11, None),
+    AcmCall("acmFormatTagEnumA", &[0, 0, 0, 0, 0], 11, None),
     AcmCall("acmFilterEnumA", &[0, 0, 0, 0, 0], 0, None),
     AcmCall("acmFormatDetailsA", &[0, 0, 0], 6, None),
     AcmCall("acmFilterDetailsA", &[0, 0, 0], 6, None),
-    AcmCall("acmFormatTagDetailsA", &[0, 0, 1], 512, None),
+    AcmCall("acmFormatTagDetailsA", &[0, 0, 1], 11, None),
 ];
 
 /// A program that asks acmMetrics for the largest wave format as Test
@@ -1359,6 +1395,215 @@ fn msacm32_has_the_version_of_its_windows() {
     assert_eq!(run(Win95, "acm_version", asks_acm_version()).0, 0);
     assert_eq!(run(Win98, "acm_version", asks_acm_version()).0, 3);
     assert_eq!(run(Win98Se, "acm_version", asks_acm_version()).0, 3);
+}
+
+/// A program that asks acmFormatTagDetails about format tags as Enemy
+/// Nations does, for the largest (`WAVE_FORMAT_UNKNOWN` with
+/// `ACM_FORMATTAGDETAILSF_LARGESTSIZE`), then for IMA ADPCM's and an
+/// MPEG Layer 3 tag by their tags, the largest again in Unicode, then
+/// by index with no driver and for PCM with a handle no driver has. It
+/// ends with a bit for each answer that is Windows' with its codecs:
+/// 1 for MS ADPCM's numbers, 2 for its name, 4 for IMA ADPCM's numbers,
+/// 8 for ACMERR_NOTPOSSIBLE for MPEG Layer 3, 16 for the Unicode name,
+/// 32 and 64 for MMSYSERR_INVALHANDLE by index and for the bad handle.
+fn asks_format_tags() -> Vec<u8> {
+    let names = ["acmFormatTagDetailsA", "acmFormatTagDetailsW"];
+    let imports: &[(&str, &[&str])] = &[("MSACM32.DLL", &names)];
+    // An ACMFORMATTAGDETAILSW's room, which an A one fits in too.
+    program(imports, &[0u8; 120], |a, l| {
+        let details = l.at(0) as i32;
+        let field = |offset: u32| dword_ptr(l.at(offset));
+        let ask = |a: &mut CodeAssembler, cb: i32, tag: i32, flags: i32, w: usize| {
+            a.mov(field(0), cb)?;
+            a.mov(field(8), tag)?;
+            a.push(flags)?;
+            a.push(details)?;
+            a.push(0)?;
+            a.call(l.import(w))
+        };
+        a.xor(ebx, ebx)?;
+        // The largest: MS ADPCM, the second tag of its codec.
+        let mut not_ms = a.create_label();
+        ask(a, 72, 0, 2, 0)?;
+        a.test(eax, eax)?;
+        a.jnz(not_ms)?;
+        for (offset, value) in [(0, 72), (4, 1), (8, 2), (12, 50), (16, 1), (20, 8)] {
+            a.cmp(field(offset), value)?;
+            a.jne(not_ms)?;
+        }
+        a.or(ebx, 1)?;
+        a.set_label(&mut not_ms)?;
+        // "Microsoft ADPCM": its first and last four characters.
+        let mut not_named = a.create_label();
+        a.cmp(field(24), i32::from_le_bytes(*b"Micr"))?;
+        a.jne(not_named)?;
+        a.cmp(field(35), i32::from_le_bytes(*b"DPCM"))?;
+        a.jne(not_named)?;
+        a.cmp(byte_ptr(l.at(39)), 0)?;
+        a.jne(not_named)?;
+        a.or(ebx, 2)?;
+        a.set_label(&mut not_named)?;
+        // IMA ADPCM by its tag.
+        let mut not_ima = a.create_label();
+        ask(a, 72, 0x11, 1, 0)?;
+        a.test(eax, eax)?;
+        a.jnz(not_ima)?;
+        for (offset, value) in [(4, 1), (8, 0x11), (12, 20), (16, 1), (20, 8)] {
+            a.cmp(field(offset), value)?;
+            a.jne(not_ima)?;
+        }
+        a.or(ebx, 4)?;
+        a.set_label(&mut not_ima)?;
+        // MPEG Layer 3, which no codec of Windows 98 has.
+        let mut not_refused = a.create_label();
+        ask(a, 72, 0x55, 1, 0)?;
+        a.cmp(eax, 512)?;
+        a.jne(not_refused)?;
+        a.or(ebx, 8)?;
+        a.set_label(&mut not_refused)?;
+        // The largest in Unicode: "Mi" in its first four bytes.
+        let mut not_wide = a.create_label();
+        ask(a, 120, 0, 2, 1)?;
+        a.test(eax, eax)?;
+        a.jnz(not_wide)?;
+        a.cmp(field(0), 120)?;
+        a.jne(not_wide)?;
+        a.cmp(field(24), 0x0069_004D)?;
+        a.jne(not_wide)?;
+        a.or(ebx, 16)?;
+        a.set_label(&mut not_wide)?;
+        // By its index, which needs a driver's handle.
+        let mut not_index = a.create_label();
+        ask(a, 72, 0, 0, 0)?;
+        a.cmp(eax, 5)?;
+        a.jne(not_index)?;
+        a.or(ebx, 32)?;
+        a.set_label(&mut not_index)?;
+        // A handle that no open driver has, asked for PCM.
+        let mut not_handle = a.create_label();
+        a.mov(field(0), 72)?;
+        a.mov(field(8), 1)?;
+        a.push(1)?;
+        a.push(details)?;
+        a.push(0x1234)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, 5)?;
+        a.jne(not_handle)?;
+        a.or(ebx, 64)?;
+        a.set_label(&mut not_handle)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+#[test]
+fn msacm32_tells_of_its_codecs_format_tags() {
+    assert_eq!(run(Win98Se, "format_tags", asks_format_tags()).0, 127);
+    assert_eq!(run(Win95, "format_tags", asks_format_tags()).0, 127);
+}
+
+/// A program that looks for a format as Enemy Nations does: it calls
+/// acmFormatEnumA with no driver, an ACMFORMATDETAILSA whose dwFormatTag
+/// is `tag` and whose pwfx, of `room` bytes, holds 4-bit mono at `rate`
+/// of that tag, and the flags that match the tag, the channels, the
+/// rate and the bits. Its callback counts its calls, sets the variable
+/// its instance points to and returns FALSE. It ends with a bit for
+/// each answer: 1 for MMSYSERR_NOERROR, 2 for one call, 4 for the
+/// variable set, 8 for the format's index (4, 22,050 Hz mono, of MS
+/// ADPCM), 16 for the tag, what the codec supports (a codec) and the
+/// ANSI size in the structure, 32 for the name's start, 64 for the
+/// block of 512 bytes in pwfx, the callback's driver (a codec's handle,
+/// which isn't 0) and support (a codec), and 128 for no call.
+fn enums_formats(tag: u16, rate: u32, room: u32) -> Vec<u8> {
+    // A field's check that passes for any value but 0.
+    const NOT_ZERO: i32 = i32::MIN;
+    let imports: &[(&str, &[&str])] = &[("MSACM32.DLL", &["acmFormatEnumA"])];
+    // The ACMFORMATDETAILSA, pwfx at 0xB0, the variable at 0xF0 and the
+    // callback's calls and arguments after it.
+    let mut data = vec![0u8; 0x110];
+    data[0..4].copy_from_slice(&0x98u32.to_le_bytes());
+    data[8..12].copy_from_slice(&(tag as u32).to_le_bytes());
+    data[0x14..0x18].copy_from_slice(&room.to_le_bytes());
+    data[0xB0..0xB2].copy_from_slice(&tag.to_le_bytes());
+    data[0xB2..0xB4].copy_from_slice(&1u16.to_le_bytes());
+    data[0xB4..0xB8].copy_from_slice(&rate.to_le_bytes());
+    data[0xBE..0xC0].copy_from_slice(&4u16.to_le_bytes());
+    program(imports, &data, |a, l| {
+        let field = |offset: u32| dword_ptr(l.at(offset));
+        a.mov(field(0x10), l.at(0xB0) as i32)?;
+        // The callback(driver id, details, instance, support), which
+        // the call skips, its address pushed.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.inc(field(0xF4))?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(field(0xF8), eax)?;
+        a.mov(eax, dword_ptr(esp + 16))?;
+        a.mov(field(0xFC), eax)?;
+        a.mov(eax, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(eax), 1)?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.push(0x000F_0000)?;
+        a.push(l.at(0xF0) as i32)?;
+        a.push(eax)?;
+        a.push(l.at(0) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.xor(ebx, ebx)?;
+        let checks: &[(u32, &[(u32, i32)])] = &[
+            (2, &[(0xF4, 1)]),
+            (4, &[(0xF0, 1)]),
+            (8, &[(4, 4)]),
+            (16, &[(8, tag as i32), (0x0C, 1), (0, 0x98)]),
+            (32, &[(0x18, i32::from_le_bytes(*b"22,0"))]),
+            (64, &[(0xBC, 512), (0xF8, NOT_ZERO), (0xFC, 1)]),
+            (128, &[(0xF4, 0)]),
+        ];
+        let mut not_ok = a.create_label();
+        a.test(eax, eax)?;
+        a.jnz(not_ok)?;
+        a.or(ebx, 1)?;
+        a.set_label(&mut not_ok)?;
+        for &(bit, fields) in checks {
+            let mut not_this = a.create_label();
+            for &(offset, value) in fields {
+                if value == NOT_ZERO {
+                    a.cmp(field(offset), 0)?;
+                    a.je(not_this)?;
+                    continue;
+                }
+                if offset == 0xBC {
+                    a.cmp(word_ptr(l.at(offset)), value)?;
+                } else {
+                    a.cmp(field(offset), value)?;
+                }
+                a.jne(not_this)?;
+            }
+            a.or(ebx, bit as i32)?;
+            a.set_label(&mut not_this)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+#[test]
+fn msacm32_lists_its_codecs_formats() {
+    // Enemy Nations' sound, MS ADPCM at 22,050 Hz: found.
+    let found = enums_formats(2, 22050, 50);
+    assert_eq!(run(Win98Se, "format_enum", found).0, 127);
+    // No standard format has this rate, and no codec MPEG Layer 3:
+    // nothing to call back for, and no error.
+    let odd_rate = enums_formats(2, 12345, 50);
+    assert_eq!(run(Win98Se, "format_enum_rate", odd_rate).0, 129);
+    let mp3 = enums_formats(0x55, 22050, 50);
+    assert_eq!(run(Win98Se, "format_enum_mp3", mp3).0, 129);
+    // pwfx with no room for the largest format: MMSYSERR_INVALPARAM.
+    let small = enums_formats(2, 22050, 20);
+    assert_eq!(run(Win98Se, "format_enum_small", small).0, 128);
 }
 
 /// A program that imports DCIMAN32.DLL as ActiveMovie's QUARTZ.DLL does,
@@ -1466,6 +1711,17 @@ fn msimg32_dll_comes_with_windows_98() {
     assert_eq!(run(Win95, "msimg32", finds()).0, 0);
     assert_eq!(run(Win98, "msimg32", finds()).0, 7);
     assert_eq!(run(Win98Se, "msimg32", finds()).0, 7);
+}
+
+/// SHLWAPI.DLL is part of Windows 98, and of Windows 95 only once
+/// Internet Explorer 4 is installed, which the built-in Windows 95 has
+/// not.
+#[test]
+fn shlwapi_dll_comes_with_windows_98() {
+    let finds = || finds_system_dll("SHLWAPI.DLL", "PathFindFileNameA");
+    assert_eq!(run(Win95, "shlwapi", finds()).0, 0);
+    assert_eq!(run(Win98, "shlwapi", finds()).0, 7);
+    assert_eq!(run(Win98Se, "shlwapi", finds()).0, 7);
 }
 
 /// Windows 95 and 98 both have an NTDLL.DLL with RtlUnwind, which
@@ -2169,5 +2425,509 @@ fn desktops_are_windows_98s_stubs() {
         a.ret()
     });
     let (code, text) = run(Win98Se, "desktops", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+// IsProcessorFeaturePresent, SetThreadExecutionState, QueueUserAPC and
+// PeekNamedPipe, as a probe found them on Windows 98 SE with a Pentium
+// III and with a K6-2 (fixtures/probe-kernel32-win98).
+
+/// Where the APC routine of `apc_routine` keeps what it saw.
+const APC_COUNT: u32 = 0x00;
+const APC_PARAM: u32 = 0x04;
+const APC_THREAD: u32 = 0x08;
+const APC_ADDRESS: u32 = 0x0C;
+
+/// An APC routine, whose address goes to `APC_ADDRESS`: it counts its
+/// calls and keeps its argument and the id of the thread it runs on. The
+/// CALL over it pushes its address. `thread_id` is the import of
+/// GetCurrentThreadId.
+fn apc_routine(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    thread_id: AsmMemoryOperand,
+) -> Result<(), IcedError> {
+    let mut over = a.create_label();
+    a.call(over)?;
+    a.inc(dword_ptr(l.at(APC_COUNT)))?;
+    a.mov(eax, dword_ptr(esp + 4))?;
+    a.mov(dword_ptr(l.at(APC_PARAM)), eax)?;
+    a.call(thread_id)?;
+    a.mov(dword_ptr(l.at(APC_THREAD)), eax)?;
+    a.ret_1(4)?;
+    a.set_label(&mut over)?;
+    a.pop(dword_ptr(l.at(APC_ADDRESS)))
+}
+
+/// Check `n`: the program ends with `n` unless EAX is `value`.
+fn expect_eax(a: &mut CodeAssembler, fail: CodeLabel, n: i32, value: u32) -> Result<(), IcedError> {
+    a.mov(ebx, n)?;
+    a.cmp(eax, value as i32)?;
+    a.jne(fail)
+}
+
+/// Check `n`: the program ends with `n` unless the dword at `at` is
+/// `value`.
+fn expect_dword(
+    a: &mut CodeAssembler,
+    fail: CodeLabel,
+    n: i32,
+    at: u64,
+    value: u32,
+) -> Result<(), IcedError> {
+    a.mov(ebx, n)?;
+    a.cmp(dword_ptr(at), value as i32)?;
+    a.jne(fail)
+}
+
+/// The end of a program of checks: 0 if it gets here, or the number of
+/// the check that failed, in EBX.
+fn end_checks(a: &mut CodeAssembler, mut fail: CodeLabel) -> Result<(), IcedError> {
+    a.xor(ebx, ebx)?;
+    a.set_label(&mut fail)?;
+    a.mov(eax, ebx)?;
+    a.ret()
+}
+
+/// Windows 98 SE has IsProcessorFeaturePresent as a stub: FALSE and
+/// ERROR_CALL_NOT_IMPLEMENTED for every feature, on a Pentium III with
+/// SSE too. The MSVC 7.1 runtime asks it for the Pentium's FDIV bug (0)
+/// and for SSE2 (10).
+#[test]
+fn is_processor_feature_present_is_a_stub_of_windows_98() {
+    let names: &[&str] = &["IsProcessorFeaturePresent", "SetLastError", "GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let exe = program(imports, &[0; 4], |a, l| {
+        let fail = a.create_label();
+        for (n, feature) in [(1, 0), (3, 3), (5, 6), (7, 10), (9, 0xFFFF_FFFFu32)] {
+            a.push(0)?;
+            a.call(l.import(1))?;
+            a.push(feature)?;
+            a.call(l.import(0))?;
+            expect_eax(a, fail, n, 0)?;
+            a.call(l.import(2))?;
+            expect_eax(a, fail, n + 1, 120)?;
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "processor_feature", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// SetThreadExecutionState returns the thread's flags as they were, with
+/// ES_CONTINUOUS. A call with ES_CONTINUOUS keeps ES_SYSTEM_REQUIRED and
+/// ES_DISPLAY_REQUIRED of its flags, one without it keeps nothing, and
+/// none fails or sets the last error: the probe's calls and results, in
+/// its order. A new thread starts with ES_CONTINUOUS alone, and its calls
+/// leave the first thread's flags.
+#[test]
+fn set_thread_execution_state_keeps_each_threads_continuous_flags() {
+    let names: &[&str] = &[
+        "SetThreadExecutionState",
+        "SetLastError",
+        "GetLastError",
+        "CreateThread",
+        "WaitForSingleObject",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let calls: &[(u32, u32)] = &[
+        (0x0000_0001, 0x8000_0000),
+        (0x0000_0002, 0x8000_0000),
+        (0x0000_0004, 0x8000_0000),
+        (0x8000_0000, 0x8000_0000),
+        (0x8000_0001, 0x8000_0000),
+        (0x0000_0001, 0x8000_0001),
+        (0x0000_0000, 0x8000_0001),
+        (0x8000_0002, 0x8000_0001),
+        (0x8000_0004, 0x8000_0002),
+        (0x8000_0000, 0x8000_0000),
+        (0x0000_0008, 0x8000_0000),
+        (0x4000_0000, 0x8000_0000),
+        (0xC000_0000, 0x8000_0000),
+        (0x8000_0003, 0x8000_0000),
+        (0xFFFF_FFFF, 0x8000_0003),
+        (0x0000_0000, 0x8000_0003),
+        (0x8000_0000, 0x8000_0003),
+        (0x8000_0003, 0x8000_0000),
+    ];
+    // The thread's result at 0, its id at 4, the calls from 100h.
+    let mut data = vec![0u8; 0x100];
+    for (flags, old) in calls {
+        data.extend_from_slice(&flags.to_le_bytes());
+        data.extend_from_slice(&old.to_le_bytes());
+    }
+    let end = 0x100 + 8 * calls.len() as u32;
+    let exe = program(imports, &data, |a, l| {
+        let fail = a.create_label();
+        // The thread: its first call, whose result it keeps.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(0x8000_0000u32)?;
+        a.call(l.import(0))?;
+        a.mov(dword_ptr(l.at(0)), eax)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        a.push(0x1234)?;
+        a.call(l.import(1))?;
+        a.mov(esi, l.at(0x100) as u32)?;
+        a.mov(ebx, 1)?;
+        let mut next = a.create_label();
+        a.set_label(&mut next)?;
+        a.push(dword_ptr(esi))?;
+        a.call(l.import(0))?;
+        a.cmp(eax, dword_ptr(esi + 4))?;
+        a.jne(fail)?;
+        a.add(esi, 8)?;
+        a.inc(ebx)?;
+        a.cmp(esi, l.at(end) as u32)?;
+        a.jb(next)?;
+        a.call(l.import(2))?;
+        expect_eax(a, fail, 50, 0x1234)?;
+        a.push(l.at(4) as u32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(edi)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(3))?;
+        a.push(-1)?;
+        a.push(eax)?;
+        a.call(l.import(4))?;
+        expect_dword(a, fail, 51, l.at(0), 0x8000_0000)?;
+        a.push(0x8000_0000u32)?;
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 52, 0x8000_0003)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "execution_state", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// An APC that QueueUserAPC queues for the running thread runs at its
+/// next alertable wait, on that thread, which returns WAIT_IO_COMPLETION
+/// (C0h): SleepEx, WaitForSingleObjectEx and WaitForMultipleObjectsEx
+/// with their alertable flag, even with the object signaled. Waits that
+/// aren't alertable leave it queued, and all the APCs queued run in one
+/// wait, in their order.
+#[test]
+fn queue_user_apc_runs_at_the_next_alertable_wait() {
+    let names: &[&str] = &[
+        "QueueUserAPC",
+        "GetCurrentThread",
+        "SleepEx",
+        "WaitForSingleObject",
+        "WaitForSingleObjectEx",
+        "WaitForMultipleObjectsEx",
+        "CreateEventA",
+        "SetEvent",
+        "GetCurrentThreadId",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    const EVENT: u32 = 0x10;
+    let exe = program(imports, &[0; 0x20], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        apc_routine(a, l, f("GetCurrentThreadId"))?;
+        let queue = |a: &mut CodeAssembler, argument: u32| {
+            a.push(argument)?;
+            a.push(esi)?;
+            a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+            a.call(f("QueueUserAPC"))
+        };
+        // A manual-reset event, not signaled.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(0)?;
+        a.call(f("CreateEventA"))?;
+        a.mov(dword_ptr(l.at(EVENT)), eax)?;
+        a.call(f("GetCurrentThread"))?;
+        a.mov(esi, eax)?;
+        queue(a, 11)?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("SleepEx"))?;
+        expect_eax(a, fail, 2, 0)?;
+        expect_dword(a, fail, 3, l.at(APC_COUNT), 0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 4, 0x102)?;
+        expect_dword(a, fail, 5, l.at(APC_COUNT), 0)?;
+        a.push(1)?;
+        a.push(10)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObjectEx"))?;
+        expect_eax(a, fail, 6, 0xC0)?;
+        expect_dword(a, fail, 7, l.at(APC_COUNT), 1)?;
+        expect_dword(a, fail, 8, l.at(APC_PARAM), 11)?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.mov(ebx, 9)?;
+        a.cmp(eax, dword_ptr(l.at(APC_THREAD)))?;
+        a.jne(fail)?;
+        // With none queued, an alertable sleep sleeps.
+        a.push(1)?;
+        a.push(10)?;
+        a.call(f("SleepEx"))?;
+        expect_eax(a, fail, 10, 0)?;
+        expect_dword(a, fail, 11, l.at(APC_COUNT), 1)?;
+        queue(a, 21)?;
+        queue(a, 22)?;
+        a.push(1)?;
+        a.push(-1)?;
+        a.call(f("SleepEx"))?;
+        expect_eax(a, fail, 12, 0xC0)?;
+        expect_dword(a, fail, 13, l.at(APC_COUNT), 3)?;
+        expect_dword(a, fail, 14, l.at(APC_PARAM), 22)?;
+        // The APC comes before the signaled event, which stays signaled.
+        queue(a, 31)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("SetEvent"))?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObjectEx"))?;
+        expect_eax(a, fail, 15, 0xC0)?;
+        expect_dword(a, fail, 16, l.at(APC_COUNT), 4)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 17, 0)?;
+        queue(a, 41)?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(EVENT) as u32)?;
+        a.push(1)?;
+        a.call(f("WaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 18, 0xC0)?;
+        expect_dword(a, fail, 19, l.at(APC_COUNT), 5)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "apc_waits", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// An APC queued for a thread that sleeps alertably wakes it: the APC
+/// runs on that thread, and its SleepEx(INFINITE, TRUE) returns
+/// WAIT_IO_COMPLETION. Once the thread ended, QueueUserAPC returns 0 and
+/// leaves the last error as it was.
+#[test]
+fn queue_user_apc_wakes_a_thread_that_sleeps_alertably() {
+    let names: &[&str] = &[
+        "QueueUserAPC",
+        "CreateThread",
+        "Sleep",
+        "SleepEx",
+        "WaitForSingleObject",
+        "GetCurrentThreadId",
+        "SetLastError",
+        "GetLastError",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    const RESULT: u32 = 0x10;
+    const THREAD_ID: u32 = 0x14;
+    let exe = program(imports, &[0; 0x20], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        apc_routine(a, l, f("GetCurrentThreadId"))?;
+        // The thread, whose address the CALL over it pushes.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.mov(dword_ptr(l.at(THREAD_ID)), eax)?;
+        a.push(1)?;
+        a.push(-1)?;
+        a.call(f("SleepEx"))?;
+        a.mov(dword_ptr(l.at(RESULT)), eax)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(esi, eax)?;
+        // Once the thread sleeps, the APC wakes it.
+        a.push(20)?;
+        a.call(f("Sleep"))?;
+        expect_dword(a, fail, 1, l.at(RESULT), 0)?;
+        a.push(61)?;
+        a.push(esi)?;
+        a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+        a.call(f("QueueUserAPC"))?;
+        a.mov(ebx, 2)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push(1000)?;
+        a.push(esi)?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 3, 0)?;
+        expect_dword(a, fail, 4, l.at(RESULT), 0xC0)?;
+        expect_dword(a, fail, 5, l.at(APC_COUNT), 1)?;
+        expect_dword(a, fail, 6, l.at(APC_PARAM), 61)?;
+        a.mov(ebx, 7)?;
+        a.mov(eax, dword_ptr(l.at(APC_THREAD)))?;
+        a.cmp(eax, dword_ptr(l.at(THREAD_ID)))?;
+        a.jne(fail)?;
+        a.push(0x1234)?;
+        a.call(f("SetLastError"))?;
+        a.push(71)?;
+        a.push(esi)?;
+        a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+        a.call(f("QueueUserAPC"))?;
+        expect_eax(a, fail, 8, 0)?;
+        a.call(f("GetLastError"))?;
+        expect_eax(a, fail, 9, 0x1234)?;
+        expect_dword(a, fail, 10, l.at(APC_COUNT), 1)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "apc_thread", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// Windows 98 SE's QueueUserAPC faults inside KERNEL32, reading at 54h,
+/// for a handle that isn't a thread's: an event's, NULL. The program gets
+/// the access violation, and nothing is queued.
+#[test]
+fn queue_user_apc_faults_for_a_handle_that_isnt_a_threads() {
+    let names: &[&str] = &[
+        "QueueUserAPC",
+        "CreateEventA",
+        "SleepEx",
+        "GetCurrentThreadId",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    const FAULTS: u32 = 0x10;
+    const CODE: u32 = 0x14;
+    const ADDRESS: u32 = 0x18;
+    let exe = program(imports, &[0; 0x20], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        apc_routine(a, l, f("GetCurrentThreadId"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateEventA"))?;
+        a.mov(edi, eax)?;
+        // A handler that counts the faults, keeps the code and the
+        // address read, and goes on after the call.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.inc(dword_ptr(l.at(FAULTS)))?;
+        a.mov(ecx, dword_ptr(eax))?;
+        a.mov(dword_ptr(l.at(CODE)), ecx)?;
+        a.mov(ecx, dword_ptr(eax + 0x18))?;
+        a.mov(dword_ptr(l.at(ADDRESS)), ecx)?;
+        a.xor(eax, eax)?;
+        a.ret()?;
+        a.set_label(&mut over)?;
+        a.push(dword_ptr(0).fs())?;
+        a.mov(dword_ptr(0).fs(), esp)?;
+        for (n, handle) in [(1, Some(edi)), (4, None)] {
+            a.push(1)?;
+            match handle {
+                Some(r) => a.push(r)?,
+                None => a.push(0)?,
+            }
+            a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+            a.call(f("QueueUserAPC"))?;
+            expect_dword(a, fail, n, l.at(FAULTS), if n == 1 { 1 } else { 2 })?;
+            expect_dword(a, fail, n + 1, l.at(CODE), 0xC000_0005)?;
+            expect_dword(a, fail, n + 2, l.at(ADDRESS), 0x54)?;
+        }
+        a.pop(dword_ptr(0).fs())?;
+        a.add(esp, 4)?;
+        a.push(1)?;
+        a.push(0)?;
+        a.call(f("SleepEx"))?;
+        expect_eax(a, fail, 7, 0)?;
+        expect_dword(a, fail, 8, l.at(APC_COUNT), 0)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "apc_fault", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// There are no pipes, and PeekNamedPipe fails for the handles that
+/// aren't, writing nothing, as Windows 98 SE does: ERROR_INVALID_HANDLE
+/// for a file, NULL, a handle that isn't open, INVALID_HANDLE_VALUE and
+/// the pseudo-handles of the thread and the process, and
+/// ERROR_ACCESS_DENIED for an event.
+#[test]
+fn peek_named_pipe_fails_for_handles_that_arent_pipes() {
+    let names: &[&str] = &[
+        "PeekNamedPipe",
+        "CreateFileA",
+        "CreateEventA",
+        "GetLastError",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The counts at 0, the buffer at 10h, the name at 20h.
+    let mut data = vec![0xCC; 0x20];
+    data.extend_from_slice(b"T.EXE\0");
+    let exe = program(imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(3)?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(0x8000_0000u32)?;
+        a.push(l.at(0x20) as u32)?;
+        a.call(f("CreateFileA"))?;
+        a.mov(esi, eax)?;
+        a.mov(ebx, 1)?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateEventA"))?;
+        a.mov(edi, eax)?;
+        let handles: [(Option<AsmRegister32>, u32, u32); 7] = [
+            (Some(esi), 0, 6),
+            (Some(edi), 0, 5),
+            (None, 0, 6),
+            (None, 0x1234, 6),
+            (None, 0xFFFF_FFFF, 6),
+            (None, 0xFFFF_FFFE, 6),
+            (None, 0x7FFF_FFFF, 6),
+        ];
+        for (i, (register, handle, error)) in handles.into_iter().enumerate() {
+            let n = 10 * (i as i32 + 1);
+            a.push(l.at(8) as u32)?;
+            a.push(l.at(4) as u32)?;
+            a.push(l.at(0) as u32)?;
+            a.push(16)?;
+            a.push(l.at(0x10) as u32)?;
+            match register {
+                Some(r) => a.push(r)?,
+                None => a.push(handle)?,
+            }
+            a.call(f("PeekNamedPipe"))?;
+            expect_eax(a, fail, n, 0)?;
+            a.call(f("GetLastError"))?;
+            expect_eax(a, fail, n + 1, error)?;
+            for (k, at) in [0, 4, 8, 0x10].into_iter().enumerate() {
+                expect_dword(a, fail, n + 2 + k as i32, l.at(at), 0xCCCC_CCCC)?;
+            }
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "peek_named_pipe", exe);
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }

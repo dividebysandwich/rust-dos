@@ -481,6 +481,23 @@ fn init(cpu: &mut Cpu, dlg: u32, id: u32) -> Option<u32> {
         o.user(cpu, "EnableWindow", &[h, 0]);
     }
     file_types(cpu, &mut d, &mut o);
+    // A file name with a wildcard is the filter, as when the user types
+    // it and presses Open: Streets of SimCity opens its cities with
+    // `cities\*.sc2` and a filter whose pattern is garbage (#2794). The
+    // name is the program's own when the dialog starts in lpstrInitialDir,
+    // so `/` may end its folder.
+    let pattern = name.rsplit(['\\', '/', ':']).next().unwrap_or("");
+    if d.flags & OFN_NOVALIDATE == 0 && pattern.contains(['*', '?']) {
+        d.filter = pattern.to_ascii_lowercase();
+        let found = d
+            .filters
+            .iter()
+            .position(|(_, p)| p.eq_ignore_ascii_case(pattern));
+        if let Some(i) = found {
+            let cmb1 = item(cpu, dlg, CMB1);
+            o.send(cpu, cmb1, CB_SETCURSEL, i as u32, 0);
+        }
+    }
 
     // The child dialog: the program's template, or an empty one for its
     // hook.
@@ -749,18 +766,23 @@ fn browse(cpu: &mut Cpu, d: &mut FileDlg, dir: &str, o: &mut Ops) {
     let cmb2 = item(cpu, d.hwnd, CMB2);
     o.send(cpu, cmb2, CB_RESETCONTENT, 0, 0);
     for (path, depth) in &d.look_in {
-        o.send_text(cpu, cmb2, CB_ADDSTRING, 0, &look_in_label(path, *depth));
+        o.send_text(cpu, cmb2, CB_ADDSTRING, 0, &look_in_label(cpu, path, *depth));
     }
     o.send(cpu, cmb2, CB_SETCURSEL, current as u32, 0);
 }
 
 /// What the Look in box shows for a folder: a drive's root, or the
-/// folder's name.
-fn look_in_label(path: &str, depth: u32) -> String {
+/// folder's long name, as the shell names it, whatever name the path
+/// gave it (Enemy Nations runs from its folders' short names).
+fn look_in_label(cpu: &Cpu, path: &str, depth: u32) -> String {
     if depth == 0 {
-        format!("({})", &path[..2])
-    } else {
-        path.rsplit('\\').next().unwrap_or(path).to_string()
+        return format!("({})", &path[..2]);
+    }
+    match path.rsplit_once('\\') {
+        // A folder of the root: the parent is the root, with its slash.
+        Some((parent, name)) if parent.len() == 2 => kernel32::long_name(cpu, &path[..3], name),
+        Some((parent, name)) => kernel32::long_name(cpu, parent, name),
+        None => path.to_string(),
     }
 }
 
@@ -1206,15 +1228,24 @@ fn draw(cpu: &mut Cpu, dlg: u32, lp: u32) -> Option<u32> {
             .entries
             .get(item_id as usize)
             .map(|(name, dir)| (name.clone(), if *dir { 1 } else { 0 }, 0)),
-        CMB2 => d.look_in.get(item_id as usize).map(|(path, depth)| {
-            let indent = if item_state & ODS_COMBOBOXEDIT != 0 {
-                0
-            } else {
-                *depth
-            };
-            let kind = if *depth == 0 { 2 } else { 1 };
-            (look_in_label(path, *depth), kind, indent)
-        }),
+        CMB2 => {
+            // The label `browse` gave the box, as CB_GETLBTEXT returns
+            // it, so the folders aren't read from the disk again on each
+            // paint, and what is drawn is what the box holds.
+            let (list, _, _) = user32::controls::combobox::state_of(cpu, w[5]);
+            let text = user32::controls::listbox::item(cpu, list, item_id as i32)
+                .map(|(t, _)| crate::dosstr::from_bytes(&t));
+            let depth = d.look_in.get(item_id as usize).map(|&(_, depth)| depth);
+            depth.zip(text).map(|(depth, text)| {
+                let indent = if item_state & ODS_COMBOBOXEDIT != 0 {
+                    0
+                } else {
+                    depth
+                };
+                let kind = if depth == 0 { 2 } else { 1 };
+                (text, kind, indent)
+            })
+        }
         _ => return Some(0),
     };
     let (text, kind, indent) = match &entry {

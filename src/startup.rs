@@ -155,38 +155,18 @@ pub(crate) fn create_cpu(
     args: &Args,
     config: &config::Config,
     memory: &config::Memory,
+    drive_c: &DriveC,
 ) -> Result<Box<Cpu>, String> {
     use crate::disk::DRIVE_C;
 
     let mut warnings = config.warnings.clone();
+    warnings.extend(drive_c.warnings.iter().cloned());
     let mut warn = |msg: String| {
         eprintln!("[CONFIG] Warning: {}", msg);
         warnings.push(msg);
     };
 
-    let config_c = config.drive(DRIVE_C);
-    let c_spec = match (&args.dir, config_c) {
-        (Some(_), Some(_)) => {
-            warn("-d/--dir overrides drive C: from the config file".to_string());
-            None
-        }
-        (None, Some(spec)) if !spec.path.is_dir() && !spec.path.is_file() => {
-            warn(format!(
-                "C: {} is not a directory or a disk image, using the current directory",
-                spec.path.display()
-            ));
-            None
-        }
-        (_, spec) => spec,
-    };
-    // A disk image goes in once C: is there.
-    let root_path = match (&args.dir, c_spec) {
-        (Some(dir), _) => std::path::PathBuf::from(dir),
-        (None, Some(spec)) if spec.path.is_dir() => spec.path.clone(),
-        _ => std::path::PathBuf::from("."),
-    };
-
-    let mut cpu = Cpu::with_memory(root_path.clone(), memory.mb);
+    let mut cpu = Cpu::with_memory(drive_c.root.clone(), memory.mb);
     cpu.bus.log_file = open_log_file(args.log.as_deref())?;
     if let Some(log) = &cpu.bus.log_file {
         log.report_crashes();
@@ -197,12 +177,14 @@ pub(crate) fn create_cpu(
     }
     cpu.shell_history.set_home(rust_dos::cmdline::default_history_file());
     rust_dos::cmdline::configure(&mut cpu, &config.shell);
-    if let Some(spec) = c_spec {
+    if let Some(spec) = &drive_c.spec {
         // Remount C: to apply the config's drive type, label and -ro, or
-        // with its disk image.
-        if let Err(e) = cpu.bus.mount_drive(DRIVE_C, &spec.path, spec.opts.clone(), true) {
-            warn(format!("cannot set up drive C: {}", e));
-        }
+        // with its disk image. One that can't be is the start's error, as
+        // a C: that isn't there is (`drive_c`): the machine would
+        // otherwise run with the current folder as C:.
+        cpu.bus
+            .mount_drive(DRIVE_C, &spec.path, spec.opts.clone(), true)
+            .map_err(|e| format!("Drive C: can't be set up from {}: {}", spec.path.display(), e))?;
     }
     for spec in config.drives.iter().filter(|s| s.drive != DRIVE_C) {
         if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), false) {
@@ -232,6 +214,298 @@ pub(crate) fn create_cpu(
     }
     memory.tell(&mut cpu.bus);
     Ok(cpu)
+}
+
+/// Drive C: as the command line or the configuration file gives it, to
+/// make the machine with (`create_cpu`).
+pub(crate) struct DriveC {
+    /// The folder the machine is made with: C:'s own, or the current one
+    /// where C: is a disk image that `spec` mounts over it.
+    root: PathBuf,
+    /// The mount that sets C: up once the machine is made: a disk image,
+    /// or the configuration's folder with its options (type, label, -ro).
+    spec: Option<rust_dos::mount::MountSpec>,
+    /// What the start warns about.
+    warnings: Vec<String>,
+}
+
+/// What was dropped onto the program's icon, besides a folder taken as C:.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Dropped {
+    /// Disc, floppy and disk images, the other folders and whatever else
+    /// starts nothing: dropped onto the window without waiting for the
+    /// prompt, as such a drop needs none, once the startup commands have
+    /// run their own lines (`startup_media_waits`).
+    pub(crate) media: Vec<PathBuf>,
+    /// What starts a program or a game, dropped one at a time once the
+    /// DOS prompt waits.
+    pub(crate) starters: Vec<PathBuf>,
+}
+
+/// The arguments, from `argv` as the host gives it, with the paths dropped
+/// onto the program kept from optional values
+/// (`paths_before_optional_values`). A mistake in a command line that
+/// gives a path, such as a path dropped onto a shortcut that has --game,
+/// is shown in a message box too where nobody would read clap's error
+/// (`show_start_error`): started from Explorer, the program would
+/// otherwise seem not to start at all. Not for a command line without
+/// one, or a subcommand's, such as a script's `run` with its output in a
+/// pipe, which a box would keep waiting where main exits at once.
+pub(crate) fn parse_args(argv: Vec<std::ffi::OsString>) -> Args {
+    use clap::{CommandFactory, Parser};
+    let argv = paths_before_optional_values(argv);
+    match Args::try_parse_from(&argv) {
+        Ok(args) => args,
+        Err(error) => {
+            let command = Args::command();
+            let gives_path = argv
+                .iter()
+                .skip(1)
+                .take_while(|arg| *arg != "--" && command.find_subcommand(arg).is_none())
+                .map(std::path::Path::new)
+                .any(|path| path.is_absolute() && path.exists());
+            // Not --help or --version, which print on stdout.
+            if error.use_stderr() && gives_path {
+                #[cfg(windows)]
+                leave_explorer_console();
+                let given = |option: &str| {
+                    argv.iter().filter_map(|arg| arg.to_str()).any(|arg| {
+                        arg == option
+                            || arg.strip_prefix(option).is_some_and(|rest| rest.starts_with('='))
+                    })
+                };
+                let text = error.to_string();
+                show_error_box(given("--hidden"), given("--debug-server"), text.trim_end());
+            }
+            error.exit()
+        }
+    }
+}
+
+/// The command line with the paths dropped onto the program that follow
+/// an option whose value may be left out, such as `--debug-server` or
+/// `--exit-with-parent`, moved before that option, which would otherwise
+/// take the first of them as its value. Explorer adds the paths dropped
+/// onto a shortcut after the shortcut's own arguments. A dropped path is
+/// told from a value by being whole (absolute) and there. Moving them,
+/// rather than ending the options with `--`, keeps the options after them
+/// options. A subcommand's arguments, and those after `--`, are left as
+/// they are: `run`'s command line is the DOS program's.
+fn paths_before_optional_values(
+    argv: Vec<std::ffi::OsString>,
+) -> Vec<std::ffi::OsString> {
+    use clap::CommandFactory;
+    let command = Args::command();
+    let optional: Vec<String> = command
+        .get_arguments()
+        .filter(|arg| !arg.is_positional())
+        .filter(|arg| {
+            arg.get_num_args().is_some_and(|n| n.min_values() == 0 && n.max_values() > 0)
+        })
+        .flat_map(|arg| {
+            let long = arg.get_long().map(|l| format!("--{l}"));
+            let short = arg.get_short().map(|s| format!("-{s}"));
+            long.into_iter().chain(short)
+        })
+        .collect();
+    let dropped = |arg: &std::ffi::OsString| {
+        let path = std::path::Path::new(arg);
+        path.is_absolute() && path.exists()
+    };
+    let mut out = Vec::with_capacity(argv.len());
+    let mut argv = argv.into_iter().peekable();
+    // The program's own name.
+    out.extend(argv.next());
+    while let Some(arg) = argv.next() {
+        if arg == "--" || command.find_subcommand(&arg).is_some() {
+            out.push(arg);
+            out.extend(argv);
+            break;
+        }
+        if arg.to_str().is_some_and(|a| optional.iter().any(|o| o == a)) {
+            while let Some(path) = argv.next_if(dropped) {
+                out.push(path);
+            }
+        }
+        out.push(arg);
+    }
+    out
+}
+
+/// The paths given on the command line, as dropping files or folders onto
+/// the program's icon gives them. The first plain folder is drive C:, as
+/// DOSBox makes it, unless -d gives C:, or the configuration's C: is a
+/// disk image or a disk boots without --no-boot (`config_c_stays`); like
+/// -d, it takes the place of a configured folder C:, and the messages
+/// about C: name it. The others are returned to be dropped onto the
+/// window once the machine runs (`Host::dropped`): the disc, floppy and
+/// disk images and the other folders without waiting for the prompt
+/// (`startup_media_waits`), then what starts a program or a game one at
+/// a time, each in the order given. Explorer orders several dropped files
+/// by its own rules, and a program that starts first would look for its
+/// CD before the CD is in, and keep the drive busy until it ends.
+pub(crate) fn take_dropped(args: &mut Args, config: &config::Config) -> Dropped {
+    use rust_dos::import::drop::{DropAction, drop_action};
+    let mut c_given = args.dir.is_some() || config_c_stays(config, args.no_boot);
+    let mut dropped = Dropped::default();
+    for path in std::mem::take(&mut args.paths) {
+        match drop_action(&path) {
+            DropAction::MountFolder(_) if !c_given => {
+                c_given = true;
+                // -d's value is text: a folder whose name isn't Unicode is
+                // mounted as a drop onto the window mounts it, which keeps
+                // the host's name, and no later folder is C: in its place.
+                match path.to_str() {
+                    Some(dir) => {
+                        args.dir = Some(dir.to_owned());
+                        args.dir_dropped = true;
+                    }
+                    None => dropped.media.push(path),
+                }
+            }
+            DropAction::ImportGame(_) | DropAction::Run(_) | DropAction::Package(_) => {
+                dropped.starters.push(path)
+            }
+            _ => dropped.media.push(path),
+        }
+    }
+    dropped
+}
+
+/// Whether the configuration's C: stays when a folder is dropped onto the
+/// program: a disk image, or any drive that boots, unless `no_boot`
+/// (--no-boot) keeps it from booting. Someone who drops a game folder
+/// onto a setup that boots Windows asks for the folder to be opened
+/// there, not for the system to be replaced.
+fn config_c_stays(config: &config::Config, no_boot: bool) -> bool {
+    let image_c = config.drive(crate::disk::DRIVE_C).is_some_and(|c| c.path.is_file());
+    image_c || (!no_boot && config.drives.iter().any(|drive| drive.opts.boot))
+}
+
+/// Whether the images and folders dropped onto the program's icon wait to
+/// go in: while the startup commands run their own lines, such as the
+/// MOUNTs of `[autoexec]`, which would otherwise find the drive letter a
+/// dropped folder took. A program they start (a menu that asks for the
+/// CD, a game) or a system that boots doesn't hold them back.
+pub(crate) fn startup_media_waits(cpu: &Cpu) -> bool {
+    let commands = cpu.batch.is_active() || cpu.pending_command.is_some();
+    // The shell runs them, or waits (the POST before them, a PAUSE).
+    let shell = cpu.shell_idle() || cpu.shell_wait.is_some();
+    commands && shell && cpu.bus.boot.is_none()
+}
+
+/// Drive C:: `-d/--dir`'s folder or disk image, else `[drives] C=`'s, else
+/// the current folder. A path that is neither a folder nor a file stops
+/// the start, as a missing `--config` file does, naming the path: a
+/// typing error would otherwise give an empty C: or the current folder,
+/// with nothing on the emulated screen to say why. Nothing is created.
+pub(crate) fn drive_c(args: &Args, config: &config::Config) -> Result<DriveC, String> {
+    use crate::disk::DRIVE_C;
+    use rust_dos::disk::MountOptions;
+    use rust_dos::mount::MountSpec;
+
+    let mut warnings = Vec::new();
+    let (path, from, spec) = match (&args.dir, config.drive(DRIVE_C)) {
+        (Some(dir), config_c) => {
+            let from = match args.dir_dropped {
+                true => "the folder dropped onto the program",
+                false => "-d on the command line",
+            };
+            if config_c.is_some() {
+                let what = match args.dir_dropped {
+                    true => "The folder dropped onto the program",
+                    false => "-d/--dir",
+                };
+                warnings.push(format!("{what} overrides drive C: from the config file"));
+            }
+            let path = PathBuf::from(dir);
+            let spec =
+                MountSpec { drive: DRIVE_C, path: path.clone(), opts: MountOptions::default() };
+            (path, from.to_string(), spec)
+        }
+        (None, Some(spec)) => {
+            let from = match &config.source {
+                Some(file) => format!("C= in [drives] of {}", file.display()),
+                None => "C= in [drives]".to_string(),
+            };
+            (spec.path.clone(), from, spec.clone())
+        }
+        (None, None) => {
+            return Ok(DriveC { root: PathBuf::from("."), spec: None, warnings });
+        }
+    };
+    if path.is_dir() {
+        // -d's folder needs no remount; the configuration's may have
+        // options.
+        let spec = config.drive(DRIVE_C).filter(|_| args.dir.is_none()).map(|_| spec);
+        Ok(DriveC { root: path, spec, warnings })
+    } else if path.is_file() && crate::path_errors::is_cd_image_name(&path) {
+        // C: can't be a CD-ROM drive: said here, with what to do instead,
+        // rather than as the mount's bare refusal.
+        Err(crate::path_errors::cd_image_as_c(&path, &from))
+    } else if path.is_file() {
+        Ok(DriveC { root: PathBuf::from("."), spec: Some(spec), warnings })
+    } else {
+        Err(missing_c(&path, &from))
+    }
+}
+
+/// The error for a C: that is neither a folder nor a file
+/// (`path_errors::missing_path`).
+fn missing_c(path: &std::path::Path, from: &str) -> String {
+    crate::path_errors::missing_path(path, "Drive C:", from)
+}
+
+/// End the start with `error`: print it on stderr as it is written, show
+/// it in a box where nobody would read that (`show_start_error`), and
+/// give the exit code of a failed start. An `Err` returned from `main`
+/// prints Rust's debug form instead, which doubles every backslash of a
+/// path, escapes the quotes around it and puts the lines on one.
+pub(crate) fn start_failed(args: &Args, error: &str) -> std::process::ExitCode {
+    eprintln!("{}", error);
+    show_start_error(args, error);
+    std::process::ExitCode::FAILURE
+}
+
+/// Show an error that stops the start where a user would otherwise not
+/// see it: in a message box, when rust-dos has no console to print it in
+/// (started from Explorer, a shortcut or a desktop's menu). Not in runs
+/// nobody watches (`crash_dialog::wanted`), where a box would keep the
+/// process waiting.
+fn show_start_error(args: &Args, error: &str) {
+    show_error_box(args.hidden, args.debug_server.is_some(), error);
+}
+
+/// `show_start_error` for a run with or without --hidden and
+/// --debug-server, as known before the arguments are parsed.
+fn show_error_box(hidden: bool, debug_server: bool, error: &str) {
+    let driver = std::env::var("SDL_VIDEO_DRIVER").unwrap_or_default();
+    let watched = crate::crash_dialog::wanted(hidden, &driver, debug_server);
+    if !watched || has_console() {
+        return;
+    }
+    let _ = sdl3::messagebox::show_simple_message_box(
+        sdl3::messagebox::MessageBoxFlag::ERROR,
+        "rust-dos can't start",
+        error,
+        None::<&sdl3::video::Window>,
+    );
+}
+
+/// Whether the error printed on stderr has somewhere to be read: on
+/// Windows a console (`leave_explorer_console` let go of the one Explorer
+/// opened), elsewhere a terminal.
+fn has_console() -> bool {
+    #[cfg(windows)]
+    {
+        // SAFETY: GetConsoleWindow takes nothing and only returns a handle.
+        !unsafe { windows_sys::Win32::System::Console::GetConsoleWindow() }.is_null()
+    }
+    #[cfg(not(windows))]
+    {
+        use std::io::IsTerminal;
+        std::io::stderr().is_terminal()
+    }
 }
 
 /// Create the log file at `path` (`--log`), or in rust-dos's own directory
@@ -288,7 +562,12 @@ pub(crate) fn game_to_launch(
     let memory = match &startup_game {
         Some((entry, text, dir)) => {
             let home = rust_dos::hostdirs::home_dir();
-            games::prepare(&entry.id, settings, text, dir, home.as_deref())?.settings.memory()
+            let prepared = games::prepare(&entry.id, settings, text, dir, home.as_deref())?;
+            // A missing folder or image stops the start here, before the
+            // window opens, naming the line to change.
+            let file = dir.join(format!("{}.conf", entry.id));
+            crate::path_errors::check_profile_drives(&file, &prepared.drives).map_err(|e| e.text)?;
+            prepared.settings.memory()
         }
         None => settings.memory(),
     };
@@ -335,6 +614,9 @@ pub(crate) fn apply_args(settings: &mut Settings, args: &Args) -> Result<(), Str
     if let Some(core) = args.core {
         settings.core = core;
     }
+    if let Some(identity) = args.toadforce_identity {
+        settings.toadforce_identity = identity;
+    }
     Ok(())
 }
 
@@ -352,6 +634,16 @@ pub(crate) fn start_dos(
     // would run. Each line runs as if typed at the prompt. A reboot runs
     // them again.
     cpu.bus.config_dir = config_dir(config.source.as_deref());
+    // The registry keys in the .reg file beside the configuration file,
+    // with its drives mounted, as a game profile's go in when it starts.
+    // They go into the C: that [drives] or -d gives: a C: that [autoexec]
+    // mounts comes after them.
+    if let (Some(source), Some(registry)) = (&config.source, &config.registry) {
+        let file = config::registry_path(source);
+        for warning in games::start(cpu, &[], Some(registry)) {
+            config_warning(cpu, &format!("{}: {}", file.display(), warning));
+        }
+    }
     let mut commands = vec![StartupItem::Lines(config.autoexec.clone())];
     // A disk image that boots at startup boots after the [autoexec] lines,
     // which may mount more for it, in place of AUTOEXEC.BAT: the system on
@@ -368,8 +660,10 @@ pub(crate) fn start_dos(
     });
     let update = update.as_deref().map(rust_dos::version_check::console_line);
     let settings_key = config.hotkeys.table().key_text(rust_dos::hotkeys::Action::SettingsWindow);
+    let mut notes = banner_notes(config, args.no_config);
+    notes.extend(rust_dos::boot::drive_c_note(&cpu.bus.disk));
     cpu.startup = Startup {
-        notes: banner_notes(config, args.no_config),
+        notes,
         update,
         commands,
         settings_key,
@@ -415,4 +709,429 @@ pub(crate) fn start_debug_hub(
         ));
     }
     Ok(dbg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Args, Dropped, drive_c, paths_before_optional_values, take_dropped};
+    use clap::Parser;
+    use std::path::{Path, PathBuf};
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = crate::test_dir::path(&format!("drive-c-{}", name));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn args(extra: &[&str]) -> Args {
+        let mut argv = vec!["rust-dos", "--no-config"];
+        argv.extend_from_slice(extra);
+        Args::try_parse_from(argv).unwrap()
+    }
+
+    fn config_with_c(base: &Path, c: &Path) -> crate::config::Config {
+        crate::config::parse(&format!("[drives]\nC=\"{}\"\n", c.display()), base, None)
+    }
+
+    #[test]
+    fn a_folder_dropped_onto_the_program_is_drive_c() {
+        let base = scratch("dropped-folder");
+        let game = base.join("GAME");
+        std::fs::create_dir_all(&game).unwrap();
+        let mut args = args(&[game.to_str().unwrap()]);
+        assert_eq!(take_dropped(&mut args, &Default::default()), Dropped::default());
+        assert_eq!(args.dir.as_deref(), game.to_str());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn with_dir_given_a_dropped_folder_is_dropped_as_onto_the_window() {
+        let base = scratch("dropped-folder-dir");
+        let (c, game) = (base.join("C"), base.join("GAME"));
+        std::fs::create_dir_all(&c).unwrap();
+        std::fs::create_dir_all(&game).unwrap();
+        let mut args = args(&["-d", c.to_str().unwrap(), game.to_str().unwrap()]);
+        let dropped = take_dropped(&mut args, &Default::default());
+        assert_eq!(dropped, Dropped { media: vec![game], starters: vec![] });
+        assert_eq!(args.dir.as_deref(), c.to_str());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_dropped_folder_is_c_over_the_config_and_the_warning_names_it() {
+        // As -d does, the folder takes the place of the configuration's
+        // C:, and the warning names the drop, not a -d that wasn't given.
+        let base = scratch("dropped-folder-config-c");
+        let (c, game) = (base.join("C"), base.join("GAME"));
+        std::fs::create_dir_all(&c).unwrap();
+        std::fs::create_dir_all(&game).unwrap();
+        let config = config_with_c(&base, &c);
+        let mut args = args(&[game.to_str().unwrap()]);
+        assert_eq!(take_dropped(&mut args, &config), Dropped::default());
+        let drive_c = drive_c(&args, &config).unwrap();
+        assert_eq!(drive_c.root, game);
+        assert_eq!(
+            drive_c.warnings,
+            ["The folder dropped onto the program overrides drive C: from the config file"]
+        );
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn other_dropped_things_wait_images_and_folders_first() {
+        let base = scratch("dropped-others");
+        let (game, more) = (base.join("GAME"), base.join("MORE"));
+        let (zip, bat) = (base.join("PACK.ZIP"), base.join("GO.BAT"));
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::create_dir_all(&more).unwrap();
+        std::fs::write(&zip, b"").unwrap();
+        std::fs::write(&bat, b"").unwrap();
+        // The first folder is C:. The second is mounted at once; the
+        // package and the program wait for the prompt, in their order.
+        let paths = [&zip, &game, &bat, &more].map(|p| p.to_str().unwrap());
+        let mut args = args(&paths);
+        let dropped = take_dropped(&mut args, &Default::default());
+        assert_eq!(dropped, Dropped { media: vec![more], starters: vec![zip, bat] });
+        assert_eq!(args.dir.as_deref(), game.to_str());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_folder_set_up_for_dosbox_is_imported_not_drive_c() {
+        let base = scratch("dropped-dosbox");
+        let game = base.join("GAME");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("dosbox.conf"), b"[autoexec]\n").unwrap();
+        let mut args = args(&[game.to_str().unwrap()]);
+        let dropped = take_dropped(&mut args, &Default::default());
+        assert_eq!(dropped, Dropped { media: vec![], starters: vec![game] });
+        assert_eq!(args.dir, None);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_configured_disk_image_or_boot_keeps_c_and_the_folder_is_mounted() {
+        // A system that boots from a disk keeps its C:: the dropped folder
+        // is mounted on a free drive, as a drop onto the window mounts it.
+        let base = scratch("dropped-folder-image-c");
+        let game = base.join("GAME");
+        std::fs::create_dir_all(&game).unwrap();
+        let image = base.join("win98.img");
+        std::fs::write(&image, b"").unwrap();
+        for options in ["", " -boot"] {
+            let text = format!("[drives]\nC=\"{}\"{options}\n", image.display());
+            let config = crate::config::parse(&text, &base, None);
+            let mut args = args(&[game.to_str().unwrap()]);
+            let dropped = take_dropped(&mut args, &config);
+            assert_eq!(dropped, Dropped { media: vec![game.clone()], starters: vec![] });
+            assert_eq!(args.dir, None, "{options:?}");
+        }
+        // A folder C: gives way, but not when another drive boots.
+        let c = base.join("C");
+        std::fs::create_dir_all(&c).unwrap();
+        let text = format!(
+            "[drives]\nC=\"{}\"\nA=\"{}\" -boot\n",
+            c.display(),
+            image.display()
+        );
+        let config = crate::config::parse(&text, &base, None);
+        let mut args = args(&[game.to_str().unwrap()]);
+        take_dropped(&mut args, &config);
+        assert_eq!(args.dir, None);
+        // With --no-boot nothing boots, and the folder is C: again.
+        let mut args = self::args(&["--no-boot", game.to_str().unwrap()]);
+        assert_eq!(take_dropped(&mut args, &config), Dropped::default());
+        assert_eq!(args.dir.as_deref(), game.to_str());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_first_folder_with_a_name_that_isnt_unicode_is_mounted_not_the_next_as_c() {
+        use std::os::windows::ffi::OsStringExt;
+        let base = scratch("dropped-folder-non-unicode");
+        let mut name = base.as_os_str().to_owned();
+        name.push("\\");
+        name.push(std::ffi::OsString::from_wide(&[0x47, 0xD800]));
+        let odd = PathBuf::from(name);
+        let plain = base.join("PLAIN");
+        std::fs::create_dir_all(&odd).unwrap();
+        std::fs::create_dir_all(&plain).unwrap();
+        let argv = [
+            Path::new("rust-dos").as_os_str(),
+            "--no-config".as_ref(),
+            odd.as_os_str(),
+            plain.as_os_str(),
+        ];
+        let mut args = Args::try_parse_from(argv).unwrap();
+        let dropped = take_dropped(&mut args, &Default::default());
+        assert_eq!(dropped, Dropped { media: vec![odd, plain], starters: vec![] });
+        assert_eq!(args.dir, None);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_path_after_an_option_whose_value_may_be_left_out_is_dropped() {
+        // Explorer adds the paths dropped onto a shortcut after its own
+        // arguments.
+        let base = scratch("dropped-after-optional");
+        let game = base.join("GAME");
+        std::fs::create_dir_all(&game).unwrap();
+        let more = base.join("MORE");
+        std::fs::create_dir_all(&more).unwrap();
+        for option in ["--exit-with-parent", "--debug-server"] {
+            let argv = ["rust-dos".into(), option.into(), game.clone().into_os_string()];
+            let args = Args::try_parse_from(paths_before_optional_values(argv.to_vec())).unwrap();
+            assert_eq!(args.paths, std::slice::from_ref(&game), "{option}");
+        }
+        // Several paths, and an option after them that stays an option.
+        let argv = [
+            "rust-dos".into(),
+            "--exit-with-parent".into(),
+            game.clone().into_os_string(),
+            more.clone().into_os_string(),
+            "--mute".into(),
+        ];
+        let args = Args::try_parse_from(paths_before_optional_values(argv.to_vec())).unwrap();
+        assert_eq!(args.paths, [game.clone(), more.clone()]);
+        assert_eq!(args.exit_with_parent, Some(None));
+        assert!(args.mute);
+        let args = Args::try_parse_from(paths_before_optional_values(
+            ["rust-dos", "--exit-with-parent"].map(Into::into).to_vec(),
+        ))
+        .unwrap();
+        assert!(args.paths.is_empty());
+        // A value is still a value.
+        let argv = ["rust-dos", "--debug-server", "127.0.0.1:0", "--exit-with-parent", "12"];
+        let args =
+            Args::try_parse_from(paths_before_optional_values(argv.map(Into::into).to_vec()))
+                .unwrap();
+        assert_eq!(args.debug_server, Some("127.0.0.1:0".parse().unwrap()));
+        assert_eq!(args.exit_with_parent, Some(Some(12)));
+        // A subcommand's arguments are its own: `run`'s are the DOS
+        // program's command line, passed on as given.
+        let argv: Vec<std::ffi::OsString> = vec![
+            "rust-dos".into(),
+            "run".into(),
+            "PROG.EXE".into(),
+            "--exit-with-parent".into(),
+            game.clone().into_os_string(),
+        ];
+        assert_eq!(paths_before_optional_values(argv.clone()), argv);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn subcommands_still_come_before_dropped_paths() {
+        let args = Args::try_parse_from(["rust-dos", "run", "DIR"]).unwrap();
+        assert!(matches!(args.command, Some(crate::args::Command::Run(_))));
+        assert!(args.paths.is_empty());
+        // A path that is there, with --game, --import or --relay, is
+        // refused for the conflict, not as a missing path: one game at a
+        // time, and the relay starts no emulator.
+        let base = scratch("dropped-conflicts");
+        let game = base.join("GAME");
+        std::fs::create_dir_all(&game).unwrap();
+        let game = game.to_str().unwrap();
+        for options in [&["--game", "doom"][..], &["--import", game], &["--relay", "21213"]] {
+            let mut argv = vec!["rust-dos"];
+            argv.extend_from_slice(options);
+            argv.push(game);
+            let error = Args::try_parse_from(&argv).expect_err("an error");
+            assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict, "{argv:?}");
+        }
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_mistyped_subcommand_or_missing_path_stops_the_start() {
+        // As on main: a word that is neither a subcommand nor there is an
+        // error, not an emulator started with a message.
+        let error = Args::try_parse_from(["rust-dos", "rnu", "game"]).expect_err("an error");
+        assert_eq!(error.kind(), clap::error::ErrorKind::ValueValidation);
+        assert!(error.to_string().contains("rnu"), "{error}");
+        // With clap's tip, for the words clap names subcommands for on
+        // main, as it names them there.
+        for (word, tip) in [
+            ("reprot", "a similar subcommand exists: 'report'"),
+            ("repo", "a similar subcommand exists: 'report'"),
+            ("re", "a similar subcommand exists: 'report'"),
+            ("rep", "some similar subcommands exist: 'help', 'report'"),
+            ("ru", "a similar subcommand exists: 'run'"),
+        ] {
+            let error = Args::try_parse_from(["rust-dos", word]).expect_err("an error");
+            assert!(error.to_string().contains(tip), "{error}");
+        }
+        // clap's own help subcommand included, as clap's tip names it.
+        let error = Args::try_parse_from(["rust-dos", "hlep"]).expect_err("an error");
+        assert!(error.to_string().contains("a similar subcommand exists: 'help'"), "{error}");
+        let error = Args::try_parse_from(["rust-dos", "xyzzy"]).expect_err("an error");
+        assert!(!error.to_string().contains("similar"), "{error}");
+        let base = scratch("missing-path");
+        let missing = base.join("nope.zip");
+        assert!(Args::try_parse_from(["rust-dos".as_ref(), missing.as_os_str()]).is_err());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_missing_dir_folder_stops_the_start_and_is_not_made() {
+        let base = scratch("missing-dir");
+        let missing = base.join("drives").join("c");
+        let error = drive_c(&args(&["-d", missing.to_str().unwrap()]), &Default::default())
+            .err()
+            .expect("an error");
+        assert!(error.contains(&format!("\"{}\"", missing.display())), "{error}");
+        assert!(error.contains("-d on the command line"), "{error}");
+        // Its folder isn't there either; the scratch folder is.
+        let nearest = format!("on its path that is there is {}.", base.display());
+        assert!(error.contains(&nearest), "{error}");
+        assert!(!base.join("drives").exists(), "nothing is created");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn the_error_shows_the_path_as_received() {
+        let base = scratch("shown");
+        // A quote and options that Windows' rules put into the path, a
+        // tab and a space at the end: all show between the quotes. The
+        // host's own separator before them, so that the scratch folder is
+        // the path's parent on every host.
+        let typed = base.join("c\" --no-config \t ");
+        let error = super::missing_c(&typed, "-d on the command line");
+        let sep = std::path::MAIN_SEPARATOR;
+        let shown = format!(r#""{}{}c\" --no-config \u{{9}} ""#, base.display(), sep);
+        assert!(error.contains(&format!("gives {}, which", shown)), "{error}");
+        let parent = format!("The folder it would be in, {}, is there", base.display());
+        assert!(error.contains(&parent), "{error}");
+        // A relative path shows in full too.
+        let error = super::missing_c(Path::new("no-such-folder-2789"), "-d on the command line");
+        let full = std::path::absolute("no-such-folder-2789").unwrap();
+        assert!(error.contains(&format!("\"{}\" in full", full.display())), "{error}");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_cd_image_as_c_stops_the_start_and_says_what_to_do() {
+        let base = scratch("cd-as-c");
+        let iso = base.join("Sorry.iso");
+        std::fs::write(&iso, b"").unwrap();
+        let error = drive_c(&args(&["-d", iso.to_str().unwrap()]), &Default::default())
+            .err()
+            .expect("an error");
+        assert!(error.contains("-d on the command line"), "{error}");
+        assert!(error.contains("cdrom") && error.contains("--game"), "{error}");
+        let config = config_with_c(&base, &iso);
+        let error = drive_c(&args(&[]), &config).err().expect("an error");
+        assert!(error.contains("C= in [drives]"), "{error}");
+        // A hard disk image is no CD.
+        let image = base.join("c.img");
+        std::fs::write(&image, [0u8; 512]).unwrap();
+        let c = drive_c(&args(&["-d", image.to_str().unwrap()]), &Default::default()).unwrap();
+        assert!(c.warnings.is_empty(), "{:?}", c.warnings);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_missing_config_c_stops_the_start() {
+        let base = scratch("missing-config-c");
+        let missing = base.join("nowhere");
+        let config = config_with_c(&base, &missing);
+        let error = drive_c(&args(&[]), &config).err().expect("an error");
+        assert!(error.contains(&missing.display().to_string()), "{error}");
+        assert!(error.contains("C= in [drives]"), "{error}");
+        assert!(!missing.exists());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_dir_folder_or_image_is_c() {
+        let base = scratch("dir-folder");
+        let folder = base.join("c");
+        std::fs::create_dir_all(&folder).unwrap();
+        let c = drive_c(&args(&["-d", folder.to_str().unwrap()]), &Default::default()).unwrap();
+        assert_eq!(c.root, folder);
+        assert!(c.spec.is_none());
+        // A disk image is mounted over the current folder.
+        let image = base.join("c.img");
+        std::fs::write(&image, [0u8; 512]).unwrap();
+        let c = drive_c(&args(&["-d", image.to_str().unwrap()]), &Default::default()).unwrap();
+        assert_eq!(c.root, PathBuf::from("."));
+        assert_eq!(c.spec.map(|s| s.path), Some(image));
+        // -d wins over the configuration's C:, with a warning.
+        let config = config_with_c(&base, &base.join("nowhere"));
+        let c = drive_c(&args(&["-d", folder.to_str().unwrap()]), &config).unwrap();
+        assert_eq!(c.root, folder);
+        assert_eq!(c.warnings.len(), 1, "{:?}", c.warnings);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn without_a_c_the_current_folder_is_c() {
+        let c = drive_c(&args(&[]), &Default::default()).unwrap();
+        assert_eq!(c.root, PathBuf::from("."));
+        assert!(c.spec.is_none());
+    }
+
+    /// A machine running `lines` as its startup commands, on C: `c`, and
+    /// whether the images and folders dropped onto the program's icon go
+    /// in (`startup_media_waits`) before `done` holds.
+    fn media_go_before(
+        c: &Path,
+        post: rust_dos::post::PostMode,
+        lines: &[String],
+        done: impl Fn(&crate::cpu::Cpu) -> bool,
+    ) -> bool {
+        use rust_dos::boot::{Startup, StartupItem};
+        use rust_dos::exec::{self, NoHook};
+        let mut cpu = crate::cpu::Cpu::new(c.to_path_buf());
+        cpu.bus.set_cycles_per_ms(1000);
+        cpu.post_mode = post;
+        let commands = vec![StartupItem::Lines(lines.to_vec())];
+        cpu.startup = Startup { commands, ..Default::default() };
+        cpu.start_dos();
+        for _ in 0..20_000 {
+            if done(&cpu) {
+                return false;
+            }
+            if !super::startup_media_waits(&cpu) {
+                return true;
+            }
+            let end = cpu.bus.clock.icount + 1000;
+            cpu.bus.start_batch(end);
+            exec::run_batch(&mut cpu, &mut NoHook, false);
+        }
+        panic!("the startup commands didn't end");
+    }
+
+    #[test]
+    fn dropped_media_wait_for_the_mounts_of_the_startup_commands() {
+        // A folder dropped onto the icon would take D: from [autoexec]'s
+        // MOUNT D, which then fails with "Drive D: is already mounted".
+        let base = scratch("media-after-autoexec");
+        let (c, cd) = (base.join("C"), base.join("CD"));
+        std::fs::create_dir_all(&c).unwrap();
+        std::fs::create_dir_all(&cd).unwrap();
+        let mut lines = vec!["MEM".to_string(); 3];
+        lines.push(format!("MOUNT D \"{}\"", cd.display()));
+        let mounted = |cpu: &crate::cpu::Cpu| cpu.bus.disk.is_mounted(3);
+        // With the POST's screen before the startup commands too.
+        for post in [rust_dos::post::PostMode::Off, rust_dos::post::PostMode::Quick] {
+            assert!(!media_go_before(&c, post, &lines, mounted), "before MOUNT D, {post:?}");
+        }
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn dropped_media_go_in_while_a_program_of_the_startup_commands_runs() {
+        // A menu that [autoexec] starts and that asks for the CD gets it.
+        let base = scratch("media-for-a-menu");
+        let c = base.join("C");
+        std::fs::create_dir_all(&c).unwrap();
+        // JMP $: a program that never ends.
+        std::fs::write(c.join("MENU.COM"), [0xEB, 0xFE]).unwrap();
+        let lines = ["MENU".to_string(), "MOUNT D C:\\".to_string()];
+        assert!(media_go_before(&c, Default::default(), &lines, |_| false));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 }

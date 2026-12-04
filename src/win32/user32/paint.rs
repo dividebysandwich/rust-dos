@@ -30,7 +30,7 @@ use super::{
 use crate::cpu::Cpu;
 use crate::win32::gdi32::dc::{
     DCX_CACHE, DCX_CLIPCHILDREN, DCX_CLIPSIBLINGS, DCX_EXCLUDERGN, DCX_INTERSECTRGN,
-    DCX_PARENTCLIP, DCX_USESTYLE, DCX_WINDOW, WINDOW,
+    DCX_PARENTCLIP, DCX_RELEASED, DCX_USESTYLE, DCX_WINDOW, WINDOW,
 };
 use crate::win32::gdi32::{self, Rect, Region, draw};
 use crate::win32::task::{self, Next, Task};
@@ -492,7 +492,7 @@ fn reuse_dc(cpu: &mut Cpu, hdc: u32, hwnd: u32, flags: u32, extra: Option<Region
 /// the DC then owns.
 fn window_dc_rgn(cpu: &mut Cpu, hwnd: u32, flags: u32, extra: Option<Region>, handle: u32) -> u32 {
     let state = user(cpu);
-    let flags = fix_flags(state, hwnd, flags);
+    let flags = fix_flags(state, hwnd, flags) & !DCX_RELEASED;
     let Some(w) = state.window(hwnd) else {
         return 0;
     };
@@ -526,6 +526,12 @@ fn window_dc_rgn(cpu: &mut Cpu, hwnd: u32, flags: u32, extra: Option<Region>, ha
             reuse_dc(cpu, hdc, hwnd, flags, extra, handle);
             return hdc;
         }
+    }
+    // A DC of the cache: one that ReleaseDC gave back, if there is one,
+    // as Windows 9x keeps the DCs of its cache and hands them out again.
+    if let Some(hdc) = gdi32::dc::parked_window_dc(cpu, hwnd) {
+        gdi32::dc::take_parked(cpu, hdc, hwnd, flags, extra, handle);
+        return hdc;
     }
     let hdc = gdi32::dc::new_window_dc(cpu, hwnd, flags, extra, false);
     gdi32::dc::with(cpu, hdc, |dc| dc.extra_rgn = handle);
@@ -569,19 +575,22 @@ pub fn get_window_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get_dc_ex(cpu, &[args[0], 0, DCX_USESTYLE | DCX_WINDOW])
 }
 
-/// ReleaseDC(hwnd, hdc): a DC of the cache goes; a window's own or class
-/// DC stays, without the region BeginPaint or GetDCEx gave it.
+/// ReleaseDC(hwnd, hdc): a DC of the cache goes back to the cache, its
+/// handle still a DC; a window's own or class DC stays, without the
+/// region BeginPaint or GetDCEx gave it. A DC already back in the cache
+/// can't be released again.
 pub fn release_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(release(cpu, args[1], false))
 }
 
-/// Release the window DC `hdc`: a DC of the cache goes with its region;
-/// an own or class DC keeps its region unless `end_paint`.
+/// Release the window DC `hdc`: a DC of the cache goes back to the
+/// cache without its region; an own or class DC keeps its region unless
+/// `end_paint`.
 fn release(cpu: &mut Cpu, hdc: u32, end_paint: bool) -> u32 {
     let Some(dc) = gdi32::gdi(cpu).dc(hdc) else {
         return FALSE;
     };
-    if dc.kind != WINDOW {
+    if dc.kind != WINDOW || dc.flags & DCX_RELEASED != 0 {
         return FALSE;
     }
     let (own, handle) = (dc.own, dc.extra_rgn);
@@ -595,7 +604,7 @@ fn release(cpu: &mut Cpu, hdc: u32, end_paint: bool) -> u32 {
             dc.flags &= !(DCX_INTERSECTRGN | DCX_EXCLUDERGN);
         });
     } else {
-        gdi32::dc::free_window_dc(cpu, hdc);
+        gdi32::dc::park_window_dc(cpu, hdc);
     }
     if handle != 0 {
         gdi32::delete_object_now(cpu, handle);
@@ -606,13 +615,11 @@ fn release(cpu: &mut Cpu, hdc: u32, end_paint: bool) -> u32 {
 /// WindowFromDC(hdc).
 pub fn window_from_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(match gdi32::gdi(cpu).dc(args[0]) {
-        Some(dc) if dc.kind == WINDOW => {
-            if dc.hwnd == 0 {
-                DESKTOP
-            } else {
-                dc.hwnd
-            }
-        }
+        Some(dc) if dc.kind == WINDOW => match dc.hwnd {
+            0 => DESKTOP,
+            gdi32::dc::NO_WINDOW => 0,
+            hwnd => hwnd,
+        },
         _ => 0,
     })
 }
@@ -1067,7 +1074,15 @@ pub fn moved(
     }
     let state = user(cpu);
     if now_visible && (!was_visible || old != new || flags & super::window::SWP_FRAMECHANGED != 0) {
-        let area = Region::from_rect(new);
+        let mut area = Region::from_rect(new);
+        // A frame change that leaves the window and its client area where
+        // they were repaints the frame only: on Windows no WM_PAINT
+        // follows. DrawMenuBar is such a change, and a program that calls
+        // it while it paints would otherwise paint again forever
+        // (Galapagos, #2682).
+        if super::window::frame_changed_in_place(flags, was_visible, old, new) {
+            area = area.diff(&Region::from_rect(state.screen_client(hwnd)));
+        }
         invalidate_screen(state, hwnd, &area);
     }
     // A change of place among the siblings alone is `restacked`'s.

@@ -972,6 +972,20 @@ fn status(cpu: &mut Cpu, i: usize, flags: u32, p: &mut Parms) -> u32 {
     };
     p.ret = ret;
     p.ret_kind = kind;
+    // The mode changes only by a command or at the play's end, which the
+    // multimedia thread finds at its time (`poll`), after a task switch;
+    // the others here change only by a command. The position moves on
+    // with time, and the window's and the palette's items read USER's and
+    // GDI's state, which other threads change.
+    p.steady = matches!(
+        p.item,
+        MCI_STATUS_MODE
+            | MCI_STATUS_MEDIA_PRESENT
+            | MCI_STATUS_READY
+            | MCI_STATUS_TIME_FORMAT
+            | MCI_STATUS_NUMBER_OF_TRACKS
+            | MCI_STATUS_CURRENT_TRACK
+    );
     0
 }
 

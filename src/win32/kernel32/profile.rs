@@ -143,7 +143,10 @@ fn read_file(cpu: &mut Cpu, path: &str) -> Option<Vec<u8>> {
     }
     let owner = cpu.bus.win32.psp;
     let disk = &mut cpu.bus.disk;
-    let handle = disk.open_file(path, 0, owner).ok()?;
+    // As a Win32 open, which a full DOS file table doesn't stop.
+    let handle = disk
+        .win32_open_call(|disk| disk.open_file(path, 0, owner))
+        .ok()?;
     let mut text = Vec::new();
     loop {
         match disk.read_file(handle, 0x8000) {

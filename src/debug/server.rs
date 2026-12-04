@@ -2647,13 +2647,23 @@ STATUS / SCREEN
                                            frame, per 1/4 s: the Stats page's numbers and emulated_speed
                                            (emulated s per wall s, full speed while near 1); fps the
                                            program draws; cpu_use is the percent of one host core the
-                                           main thread is busy; audio_driver; frame_times: longest
-                                           frame and percentiles over the last 1024 frames, in ms;
+                                           main thread is busy; audio_driver; voodoo_renderer
+                                           (opengl or software, what draws the 3dfx card now);
+                                           frame_times: longest frame and percentiles over the last
+                                           1024 frames, in ms;
                                            fps_cap: the frames through the frame rate cap (shown),
                                            those it held, those late for their turn, the times its
                                            turns started again from a late one (reanchors), and
                                            dropped_ms, the time held frames waited for that
                                            (features has "fps_cap_stats")
+                                           win32_calls: the program's calls of system functions
+                                           (calls), and since the emulator started, the built-in
+                                           ones made with file mappings and the sweeps of them
+                                           after a call, those the log's trace saw and those whose
+                                           return address it read apart from their arguments,
+                                           and the asynchronous reads of the keyboard and the
+                                           mouse (device_reads) and those that read the devices
+                                           first (device_polls) (features has "win32_call_stats")
   GET  /api/underruns                      the sound device's underruns: audio_driver (what played:
                                            never measure on dummy), events (stretches of dry
                                            checks), dry_checks, and the last 32 with the time since

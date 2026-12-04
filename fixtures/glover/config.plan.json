@@ -1,0 +1,48 @@
+{
+ "cycles": 100000,
+ "start_time": "1998-11-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "svga": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 8000,
+   "shot": "s08000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 290,
+     "y": 59
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "shot": "s12000"
+  },
+  {
+   "ms": 16000,
+   "shot": "s16000"
+  }
+ ]
+}

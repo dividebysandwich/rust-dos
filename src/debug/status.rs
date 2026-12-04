@@ -1,6 +1,7 @@
 //! Status and JSON views of the machine for replies.
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering::Relaxed;
 
 use serde_json::{Map, Value, json};
 
@@ -107,6 +108,7 @@ impl DebugHub {
                 "windows": cpu.bus.activity.windows,
                 "flips": cpu.bus.activity.flips,
                 "presents": cpu.bus.activity.presents,
+                "repeats": cpu.bus.activity.repeats,
                 "shown_windows": cpu.bus.activity.shown_windows,
                 "polls": cpu.bus.activity.polls,
                 "status_reads": cpu.bus.activity.status_reads,
@@ -269,6 +271,14 @@ impl DebugHub {
         // Which device scans the picture out, and the bits of its pixels
         // (`Bus::scanout`). Set apart for the same reason.
         status["video"]["scanout"] = json!({"device": shown.device, "bpp": shown.bpp});
+        // The rows of VESA modes the renderer converted, and those it kept
+        // as their pixels hadn't changed, since the program started. The
+        // front end draws them, so the counts can depend on how many
+        // pictures the host drew.
+        status["video"]["vesa_rows"] = json!({
+            "converted": video::VESA_ROWS_CONVERTED.load(Relaxed),
+            "kept": video::VESA_ROWS_KEPT.load(Relaxed),
+        });
         // The frame rate cap in force (`fps_cap`: "auto", a rate, or null
         // for off), which a frame rate measured through the run can't
         // pass, and when the last frame it let through showed. Set apart

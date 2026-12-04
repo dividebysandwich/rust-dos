@@ -3,11 +3,13 @@
 //! A segment is a list of tracks, each in some groups. Tracks keep their
 //! events (files.rs), which a performance plays (performance.rs), and
 //! answer for the parameters of their kind: tempo, time signature, mute,
-//! and the band track's commands. Tools put in a graph are kept, and not
-//! called.
+//! and the band track's commands. A style track's style plays over the
+//! chord and command tracks (style.rs). Tools put in a graph are kept,
+//! and not called.
 
 use super::files::{Ev, SegmentData, Timed, TrackData};
 use super::guids::*;
+use super::style;
 use super::{
     E_INVALIDARG, E_POINTER, GRAPH, Kind, S_FALSE, S_OK, SEGMENT, TRACK, add, dmus_e, drop_ref,
     give_new, hold, interface, object_of, pointer, state, this_of,
@@ -55,8 +57,16 @@ pub struct Track {
 }
 
 impl Track {
+    /// The styles its style references found.
     pub fn held(&self) -> Vec<u32> {
-        Vec::new()
+        self.events
+            .iter()
+            .filter_map(|e| match e.ev {
+                Ev::StyleRef { style, .. } if style != 0 => Some(style),
+                Ev::Motif { style, .. } => Some(style),
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -115,9 +125,49 @@ track_classes! {
     create_sign_post_track: CLSID_SIGN_POST_TRACK,
 }
 
-/// A track object: its id, with one reference.
+/// A track object: its id, with one reference. It takes references on
+/// the styles its events name.
 pub fn new_track(cpu: &mut Cpu, t: Track) -> u32 {
+    for style in t.held() {
+        hold(cpu, style);
+    }
     add(cpu, Kind::Track { t })
+}
+
+/// The style references of the segment `id` that haven't found their
+/// style: (track, index of the event, the reference).
+pub fn unfound_styles(cpu: &mut Cpu, id: u32) -> Vec<(u32, usize, super::Desc)> {
+    let Some(s) = segment_of(cpu, id) else {
+        return Vec::new();
+    };
+    let tracks: Vec<u32> = s.tracks.iter().map(|t| t.0).collect();
+    let mut out = Vec::new();
+    for t in tracks {
+        let Some(track) = track_of(cpu, t) else {
+            continue;
+        };
+        for (i, e) in track.events.iter().enumerate() {
+            if let Ev::StyleRef { desc, style: 0 } = &e.ev {
+                out.push((t, i, desc.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// The style reference at `index` of the track `track` has found the
+/// style `style`, whose reference the track takes over.
+pub fn found_style(cpu: &mut Cpu, track: u32, index: usize, style: u32) {
+    let Some(t) = track_of(cpu, track) else {
+        drop_ref(cpu, style);
+        return;
+    };
+    match t.events.get_mut(index).map(|e| &mut e.ev) {
+        Some(Ev::StyleRef { style: s @ 0, .. }) => *s = style,
+        _ => {
+            drop_ref(cpu, style);
+        }
+    }
 }
 
 /// A segment object of `data`, its tracks made: its id.
@@ -175,18 +225,74 @@ fn this_segment(cpu: &mut Cpu, this: u32) -> Option<u32> {
 }
 
 /// The events of the segment `id`'s tracks, in time order: what a
-/// performance plays of it.
-pub fn events(cpu: &mut Cpu, id: u32) -> Vec<Timed> {
+/// performance plays of it. The notes of its styles are composed anew
+/// for each call, from the chord and command tracks, and those of its
+/// motifs over the chords of `control`, the primary segment's.
+pub fn events(cpu: &mut Cpu, id: u32, control: &style::Score) -> Vec<Timed> {
     let Some(s) = segment_of(cpu, id) else {
         return Vec::new();
     };
+    let length = s.length;
     let tracks: Vec<u32> = s.tracks.iter().map(|t| t.0).collect();
-    let mut out = Vec::new();
+    let mut all = Vec::new();
     for t in tracks {
         if let Some(t) = track_of(cpu, t) {
-            out.extend(t.events.iter().cloned());
+            all.extend(t.events.iter().cloned());
         }
     }
+    all.sort_by_key(|t| (t.mt, t.ev.order()));
+    let styles: Vec<(i32, u32)> = all
+        .iter()
+        .filter_map(|e| match e.ev {
+            Ev::StyleRef { style, .. } if style != 0 => Some((e.mt, style)),
+            _ => None,
+        })
+        .collect();
+    let motifs: Vec<(i32, u32, u32)> = all
+        .iter()
+        .filter_map(|e| match e.ev {
+            Ev::Motif { style, pattern } => Some((e.mt, style, pattern)),
+            _ => None,
+        })
+        .collect();
+    let mut out: Vec<Timed> = Vec::new();
+    if !styles.is_empty() || !motifs.is_empty() {
+        let score = style::Score::of(&all);
+        let seed = {
+            let st = state(cpu);
+            *st.compositions = st.compositions.wrapping_add(1);
+            *st.compositions ^ id.rotate_left(16)
+        };
+        let mut rng = style::Random::new(seed);
+        for &(from, sid, pattern) in &motifs {
+            let Some(Kind::Style { s }) = state(cpu).get(sid).map(|o| &o.kind) else {
+                continue;
+            };
+            let Some(motif) = s.patterns.get(pattern as usize).cloned() else {
+                continue;
+            };
+            let parts = s.parts.clone();
+            out.extend(style::compose_motif(
+                &parts, &motif, control, from, length, &mut rng,
+            ));
+        }
+        for (i, &(from, sid)) in styles.iter().enumerate() {
+            let to = styles.get(i + 1).map_or(length, |s| s.0);
+            let Some(Kind::Style { s }) = state(cpu).get(sid).map(|o| &o.kind) else {
+                continue;
+            };
+            let (parts, patterns) = (s.parts.clone(), s.patterns.clone());
+            out.extend(style::compose(
+                &parts, &patterns, &score, from, to, &mut rng,
+            ));
+        }
+    }
+    out.extend(all.into_iter().filter(|e| {
+        !matches!(
+            e.ev,
+            Ev::Command { .. } | Ev::StyleRef { .. } | Ev::Motif { .. }
+        )
+    }));
     out.sort_by_key(|t| (t.mt, t.ev.order()));
     out
 }
@@ -730,16 +836,32 @@ pub fn set_param(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The events of a track from `start` to `end` (0: to its end), from
-/// `start` on.
+/// `start` on. The style, chord and groove level in effect at `start`
+/// hold from the clip's start, so its style plays as it did there.
 fn clip(events: &[Timed], start: i32, end: i32) -> Vec<Timed> {
-    events
-        .iter()
-        .filter(|e| e.mt >= start && (end == 0 || e.mt < end))
-        .map(|e| Timed {
-            mt: e.mt - start,
-            ev: e.ev.clone(),
-        })
-        .collect()
+    let mut held: Vec<Timed> = Vec::new();
+    for e in events.iter().filter(|e| e.mt < start) {
+        let ev = match &e.ev {
+            Ev::StyleRef { .. } | Ev::Chord { .. } => e.ev.clone(),
+            Ev::Command { groove, .. } if *groove != 0 => Ev::Command {
+                command: 0,
+                groove: *groove,
+            },
+            _ => continue,
+        };
+        held.retain(|h| std::mem::discriminant(&h.ev) != std::mem::discriminant(&ev));
+        held.push(Timed { mt: 0, ev });
+    }
+    held.extend(
+        events
+            .iter()
+            .filter(|e| e.mt >= start && (end == 0 || e.mt < end))
+            .map(|e| Timed {
+                mt: e.mt - start,
+                ev: e.ev.clone(),
+            }),
+    );
+    held
 }
 
 /// IDirectMusicSegment::Clone(this, start, end, segment): a segment of

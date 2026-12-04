@@ -258,7 +258,7 @@ fn from_pixel(value: u32, f: &Format) -> Rgba {
 
 /// The pixels of the rectangle `r` of the RGB surface `s`, stretched to
 /// the destination's rectangle `dst` and mirrored as `mirror` says, as
-/// the RGB blits stretch (`blt::run`): of the part `area` of `dst`
+/// the RGB blits stretch (`blt::draw`): of the part `area` of `dst`
 /// only, row after row.
 fn rgb_pixels(
     cpu: &mut Cpu,

@@ -12,9 +12,9 @@
 //! accepted and the synthesizer's own General MIDI instruments play
 //! them, by their patches. Segments are read from DirectMusic's files
 //! (.sgt) and from MIDI files (files.rs), with their sequence, tempo,
-//! time signature, system exclusive and band tracks; tracks that need
-//! the composition engine (styles, chords, commands) are kept and play
-//! nothing, and the composer makes no segments.
+//! time signature, system exclusive and band tracks, and their style,
+//! chord and command tracks, whose style's patterns the composition
+//! engine plays (style.rs). The composer makes no segments.
 //!
 //! The performance plays by the emulated clock: the master clock is the
 //! emulated time in 100-nanosecond units, and the process's multimedia
@@ -34,9 +34,11 @@ mod loader;
 mod performance;
 pub mod riff;
 mod segment;
+mod style;
 
 use super::com::{self, Guid};
 use super::stubs::{Api, Conv, Dll, Handler, Vtable};
+use super::task::{Next, Task};
 use crate::cpu::Cpu;
 use guids::*;
 
@@ -723,8 +725,8 @@ static DMSTYLE_APIS: &[Api] = &[
     method("Style_GetBand", 3, content::style_get_band),
     method("Style_EnumBand", 3, content::style_enum_band),
     method("Style_GetDefaultBand", 2, content::style_get_default_band),
-    method("Style_EnumMotif", 3, s_false),
-    method("Style_GetMotif", 3, content::not_found),
+    method("Style_EnumMotif", 3, content::style_enum_motif),
+    method("Style_GetMotif", 3, content::style_get_motif),
     method("Style_GetDefaultChordMap", 2, content::not_found),
     method("Style_EnumChordMap", 3, s_false),
     method("Style_GetChordMap", 3, content::not_found),
@@ -1271,10 +1273,12 @@ impl Kind {
             Kind::Loader { .. } => &[(IID_IDIRECTMUSIC_LOADER, LOADER)],
             Kind::Performance { .. } => &[
                 (IID_IDIRECTMUSIC_PERFORMANCE, PERFORMANCE),
+                (IID_IDIRECTMUSIC_PERFORMANCE2, PERFORMANCE),
                 (IID_IDIRECTMUSIC_GRAPH, GRAPH),
             ],
             Kind::Segment { .. } => &[
                 (IID_IDIRECTMUSIC_SEGMENT, SEGMENT),
+                (IID_IDIRECTMUSIC_SEGMENT2, SEGMENT),
                 (IID_IDIRECTMUSIC_OBJECT, DMIME_OBJECT),
                 (IID_IPERSIST_STREAM, DMIME_PERSIST),
                 (IID_IPERSIST, DMIME_PERSIST),
@@ -1329,6 +1333,9 @@ impl Kind {
 pub struct State {
     pub objects: Vec<Object>,
     pub last_id: u32,
+    /// The compositions of styles made so far, which pick their
+    /// patterns and variations.
+    pub compositions: crate::savestate::Since<{ style::STYLES_SAVED }, u32>,
 }
 
 pub fn state(cpu: &mut Cpu) -> &mut State {
@@ -1659,19 +1666,18 @@ fn set_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The file at the position of the stream `stream`, which it reads past:
-/// a RIFF file's chunk, or a MIDI file's rest of the stream. Streams on
-/// global memory (OLE32's CreateStreamOnHGlobal) are read; a program's
-/// own IStream isn't, and gives E_NOTIMPL.
-pub fn stream_data(cpu: &mut Cpu, stream: u32) -> Result<Vec<u8>, u32> {
-    let Some(mut data) = super::ole32::stream::rest_of(cpu, stream) else {
-        return Err(E_NOTIMPL);
-    };
-    if data.starts_with(b"RIFF") && data.len() >= 8 {
-        let size = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as usize;
-        data.truncate(size.saturating_add(8));
+/// as much as `files::extent` says the file takes, or the rest of the
+/// stream where that is less. Streams on global memory (OLE32's
+/// CreateStreamOnHGlobal) are read here. Any other stream, such as a
+/// program's own IStream, gives None: Load and ParseDescriptor read it
+/// through its Read (`read_program_stream`).
+pub fn stream_data(cpu: &mut Cpu, stream: u32) -> Option<Vec<u8>> {
+    let mut data = super::ole32::stream::rest_of(cpu, stream)?;
+    if let Ok(n) = files::extent(&data) {
+        data.truncate(n);
     }
     super::ole32::stream::advance(cpu, stream, data.len() as u32);
-    Ok(data)
+    Some(data)
 }
 
 /// IDirectMusicObject::ParseDescriptor(this, stream, desc): the
@@ -1691,16 +1697,24 @@ fn parse_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(at, DESC_MEM_LENGTH as usize, true) {
         return Some(E_POINTER);
     }
-    let class = class_of(&state(cpu).get(id)?.kind);
-    let data = match stream_data(cpu, stream) {
-        Ok(data) => data,
-        Err(e) => return Some(e),
-    };
-    if files::class_of(&data) != Some(class.0) {
-        return Some(DMUS_E_INVALIDFILE);
+    match stream_data(cpu, stream) {
+        Some(data) => Some(describe(cpu, id, &data, at)),
+        None => read_program_stream(cpu, stream, READ_DESCRIBE, id, at),
     }
-    let Some((mut d, _)) = files::read(&data) else {
-        return Some(DMUS_E_INVALIDFILE);
+}
+
+/// ParseDescriptor's work on the file `data`: the description goes to
+/// `at`.
+fn describe(cpu: &mut Cpu, id: u32, data: &[u8], at: u32) -> u32 {
+    let Some(o) = state(cpu).get(id) else {
+        return E_INVALIDARG;
+    };
+    let class = class_of(&o.kind);
+    if files::class_of(data) != Some(class.0) {
+        return DMUS_E_INVALIDFILE;
+    }
+    let Some((mut d, _)) = files::read(data) else {
+        return DMUS_E_INVALIDFILE;
     };
     d.class = class.0;
     d.valid |= DMUS_OBJ_CLASS;
@@ -1708,7 +1722,7 @@ fn parse_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus.guest_fill(at + 4, DESC_MEM_LENGTH as usize - 4, 0);
     d.write(cpu, at);
     cpu.bus.guest_write_32(at, size);
-    Some(S_OK)
+    S_OK
 }
 
 /// IPersistStream::Load(this, stream): the object becomes what the file
@@ -1723,27 +1737,290 @@ fn persist_load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(id) = object_of(cpu, this) else {
         return Some(E_INVALIDARG);
     };
-    let class = class_of(&state(cpu).get(id)?.kind);
-    let data = match stream_data(cpu, stream) {
-        Ok(data) => data,
-        Err(e) => return Some(e),
-    };
-    if files::class_of(&data) != Some(class.0) {
-        return Some(DMUS_E_UNSUPPORTED_STREAM);
+    match stream_data(cpu, stream) {
+        Some(data) => Some(load(cpu, id, &data)),
+        None => read_program_stream(cpu, stream, READ_LOAD, id, 0),
     }
-    let Some((desc, content)) = files::read(&data) else {
-        return Some(DMUS_E_UNSUPPORTED_STREAM);
+}
+
+/// Load's work on the file `data`.
+fn load(cpu: &mut Cpu, id: u32, data: &[u8]) -> u32 {
+    let Some(o) = state(cpu).get(id) else {
+        return E_INVALIDARG;
+    };
+    let class = class_of(&o.kind);
+    if files::class_of(data) != Some(class.0) {
+        return DMUS_E_UNSUPPORTED_STREAM;
+    }
+    let Some((desc, content)) = files::read(data) else {
+        return DMUS_E_UNSUPPORTED_STREAM;
     };
     // The content is made as a new object, whose state goes into this
     // one; the new object takes the old state with it as it goes.
     let made = loader::make(cpu, content);
     let s = state(cpu);
-    let mut kind = std::mem::take(&mut s.get_mut(made)?.kind);
-    std::mem::swap(&mut s.get_mut(id)?.kind, &mut kind);
-    s.get_mut(made)?.kind = kind;
-    s.get_mut(id)?.desc.merge(&desc);
+    let (Some(_), Some(_)) = (s.get(made), s.get(id)) else {
+        return E_INVALIDARG;
+    };
+    let mut kind = std::mem::take(&mut s.get_mut(made).unwrap().kind);
+    std::mem::swap(&mut s.get_mut(id).unwrap().kind, &mut kind);
+    s.get_mut(made).unwrap().kind = kind;
+    s.get_mut(id).unwrap().desc.merge(&desc);
     drop_ref(cpu, made);
-    Some(S_OK)
+    S_OK
+}
+
+/// What the task reading a program's stream does with the file.
+const READ_LOAD: u32 = 0;
+const READ_DESCRIBE: u32 = 1;
+/// The task's variables: the stream, what it does, the object, the
+/// description's address, the block read into, its size, how much is in
+/// it, and how much it reads before it looks at the file again.
+const V_STREAM: usize = 0;
+const V_ACTION: usize = 1;
+const V_OBJECT: usize = 2;
+const V_DESC: usize = 3;
+const V_BLOCK: usize = 4;
+const V_SIZE: usize = 5;
+const V_GOT: usize = 6;
+const V_NEED: usize = 7;
+/// Then, for a segment's style references: the stream's
+/// IDirectMusicGetLoader, the program's loader, how many references it
+/// didn't find, and the track and event of the one it looks for.
+const V_GET_LOADER: usize = 8;
+const V_LOADER: usize = 9;
+const V_MISSED: usize = 10;
+const V_TRACK: usize = 11;
+const V_EVENT: usize = 12;
+/// Its steps after the first: a Read has come back; the stream answered
+/// QueryInterface for IDirectMusicGetLoader; GetLoader gave the loader;
+/// the IDirectMusicGetLoader was released; the loader's GetObject came
+/// back; an object that isn't a style was released; the loader was
+/// released.
+const STEP_READ: u16 = 1;
+const STEP_GET_LOADER: u16 = 2;
+const STEP_LOADER: u16 = 3;
+const STEP_GOT_LOADER: u16 = 4;
+const STEP_OBJECT: u16 = 5;
+const STEP_NOT_STYLE: u16 = 6;
+const STEP_END: u16 = 7;
+/// IUnknown's and the other interfaces' methods, by their places in the
+/// vtables: QueryInterface, Release, IStream::Read,
+/// IDirectMusicGetLoader::GetLoader and IDirectMusicLoader::GetObject.
+const QUERY_INTERFACE: u32 = 0;
+const RELEASE: u32 = 8;
+const ISTREAM_READ: u32 = 12;
+const GET_LOADER: u32 = 12;
+const GET_OBJECT: u32 = 12;
+/// The block the loader's calls use: the IIDs asked for, the pointers
+/// the calls give, and the description of the style.
+const B_IID_GET_LOADER: u32 = 0;
+const B_IID_STYLE: u32 = 16;
+const B_OUT: u32 = 32;
+const B_DESC: u32 = 40;
+const B_SIZE: u32 = B_DESC + DESC_SIZE;
+
+/// Read the file at the position of the program's own stream `stream`
+/// with its IStream::Read, as DirectMusic reads any stream, then load
+/// it into the object `id` or describe it at `desc`.
+fn read_program_stream(cpu: &mut Cpu, stream: u32, action: u32, id: u32, desc: u32) -> Option<u32> {
+    // Scratch: the count Read writes.
+    super::task::start(
+        cpu,
+        super::task::DMUSIC_STREAM,
+        vec![stream, action, id, desc],
+        4,
+    )
+}
+
+/// The task of `read_program_stream`. It reads the file's first 8
+/// bytes, then as much more as `files::extent` says the bytes so far
+/// call for (a MIDI file one chunk after another), and stops at the
+/// file's end, which leaves the stream after the file, as one on global
+/// memory is left (`stream_data`). A Read that fails or gives nothing
+/// ends the file where it is, and what came is loaded or described as a
+/// stream on global memory that ends there would be.
+pub fn stream_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    match t.step {
+        0 => {
+            let block = super::ole32::task_alloc(cpu, 8);
+            if block == 0 {
+                return Next::Done(E_OUTOFMEMORY);
+            }
+            t.set(V_BLOCK, block);
+            t.set(V_SIZE, 8);
+            t.set(V_GOT, 0);
+            t.set(V_NEED, 8);
+            read_more(cpu, t)
+        }
+        STEP_READ => {
+            let (got, need) = (t.var(V_GOT), t.var(V_NEED));
+            let n = cpu.bus.guest_read_32(t.scratch).min(need - got);
+            let got = got + n;
+            t.set(V_GOT, got);
+            let ended = n == 0 || (value != S_OK && value != S_FALSE);
+            if got < need && !ended {
+                return read_more(cpu, t);
+            }
+            let mut data = vec![0; got as usize];
+            cpu.bus.guest_read_bytes(t.var(V_BLOCK), &mut data);
+            let (Ok(wanted) | Err(wanted)) = files::extent(&data);
+            let wanted = wanted.min(loader::MAX_FILE);
+            if ended || wanted <= data.len() {
+                data.truncate(wanted);
+                return conclude(cpu, t, &data);
+            }
+            let (wanted, size) = (wanted as u32, t.var(V_SIZE));
+            if wanted > size {
+                let bigger = wanted
+                    .max(size.saturating_mul(2))
+                    .min(loader::MAX_FILE as u32);
+                let block = super::ole32::task_realloc(cpu, t.var(V_BLOCK), bigger);
+                if block == 0 {
+                    super::ole32::task_free(cpu, t.var(V_BLOCK));
+                    return Next::Done(E_OUTOFMEMORY);
+                }
+                t.set(V_BLOCK, block);
+                t.set(V_SIZE, bigger);
+            }
+            t.set(V_NEED, wanted);
+            read_more(cpu, t)
+        }
+        STEP_GET_LOADER => {
+            let get_loader = cpu.bus.guest_read_32(t.var(V_BLOCK) + B_OUT);
+            if value != S_OK || get_loader == 0 {
+                return end_styles(cpu, t);
+            }
+            t.set(V_GET_LOADER, get_loader);
+            let at = t.var(V_BLOCK) + B_OUT;
+            cpu.bus.guest_write_32(at, 0);
+            Next::call(
+                method_of(cpu, get_loader, GET_LOADER),
+                &[get_loader, at],
+                STEP_LOADER,
+            )
+        }
+        STEP_LOADER => {
+            let loader = cpu.bus.guest_read_32(t.var(V_BLOCK) + B_OUT);
+            t.set(V_LOADER, if value == S_OK { loader } else { 0 });
+            let get_loader = t.var(V_GET_LOADER);
+            Next::call(
+                method_of(cpu, get_loader, RELEASE),
+                &[get_loader],
+                STEP_GOT_LOADER,
+            )
+        }
+        STEP_GOT_LOADER => next_style(cpu, t),
+        STEP_OBJECT => {
+            let found = cpu.bus.guest_read_32(t.var(V_BLOCK) + B_OUT);
+            if value != S_OK || found == 0 {
+                t.set(V_MISSED, t.var(V_MISSED) + 1);
+                return next_style(cpu, t);
+            }
+            match this_of(cpu, found, STYLE) {
+                Some(style) => {
+                    // The track keeps the reference GetObject gave.
+                    segment::found_style(cpu, t.var(V_TRACK), t.var(V_EVENT) as usize, style);
+                    next_style(cpu, t)
+                }
+                None => {
+                    t.set(V_MISSED, t.var(V_MISSED) + 1);
+                    Next::call(method_of(cpu, found, RELEASE), &[found], STEP_NOT_STYLE)
+                }
+            }
+        }
+        STEP_NOT_STYLE => next_style(cpu, t),
+        STEP_END => {
+            super::ole32::task_free(cpu, t.var(V_BLOCK));
+            Next::Done(S_OK)
+        }
+        _ => Next::Done(E_INVALIDARG),
+    }
+}
+
+/// The method at `offset` of the vtable of the program's object `this`.
+fn method_of(cpu: &mut Cpu, this: u32, offset: u32) -> u32 {
+    let vtable = cpu.bus.guest_read_32(this);
+    cpu.bus.guest_read_32(vtable.wrapping_add(offset))
+}
+
+/// Find the styles the segment just loaded refers to, as DMSTYLE's
+/// style track does when it loads: through the stream's
+/// IDirectMusicGetLoader, from the loader that gives. A stream without
+/// one leaves the references without their styles.
+fn find_styles(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let block = super::ole32::task_alloc(cpu, B_SIZE);
+    if block == 0 {
+        return Next::Done(S_OK);
+    }
+    t.set(V_BLOCK, block);
+    cpu.bus.guest_fill(block, B_SIZE as usize, 0);
+    guids::IID_IDIRECTMUSIC_GET_LOADER.write(cpu, block + B_IID_GET_LOADER);
+    guids::IID_IDIRECTMUSIC_STYLE.write(cpu, block + B_IID_STYLE);
+    let stream = t.var(V_STREAM);
+    Next::call(
+        method_of(cpu, stream, QUERY_INTERFACE),
+        &[stream, block + B_IID_GET_LOADER, block + B_OUT],
+        STEP_GET_LOADER,
+    )
+}
+
+/// Ask the program's loader for the next style the segment refers to,
+/// or release the loader once it has been asked for each.
+fn next_style(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let loader = t.var(V_LOADER);
+    if loader == 0 {
+        return end_styles(cpu, t);
+    }
+    // Those the loader didn't find come first.
+    let left = segment::unfound_styles(cpu, t.var(V_OBJECT));
+    let Some((track, event, desc)) = left.into_iter().nth(t.var(V_MISSED) as usize) else {
+        return Next::call(method_of(cpu, loader, RELEASE), &[loader], STEP_END);
+    };
+    t.set(V_TRACK, track);
+    t.set(V_EVENT, event as u32);
+    let block = t.var(V_BLOCK);
+    cpu.bus.guest_fill(block + B_DESC, DESC_SIZE as usize, 0);
+    cpu.bus.guest_write_32(block + B_DESC, DESC_SIZE);
+    desc.write(cpu, block + B_DESC);
+    cpu.bus.guest_write_32(block + B_OUT, 0);
+    Next::call(
+        method_of(cpu, loader, GET_OBJECT),
+        &[loader, block + B_DESC, block + B_IID_STYLE, block + B_OUT],
+        STEP_OBJECT,
+    )
+}
+
+/// The segment loaded: free the block.
+fn end_styles(cpu: &mut Cpu, t: &mut Task) -> Next {
+    super::ole32::task_free(cpu, t.var(V_BLOCK));
+    Next::Done(S_OK)
+}
+
+/// Call the stream's Read(this, to, bytes, &count) for what the block
+/// still needs, the task going on at STEP_READ.
+fn read_more(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let (stream, got) = (t.var(V_STREAM), t.var(V_GOT));
+    let (to, bytes) = (t.var(V_BLOCK) + got, t.var(V_NEED) - got);
+    cpu.bus.guest_write_32(t.scratch, 0);
+    let vtable = cpu.bus.guest_read_32(stream);
+    let read = cpu.bus.guest_read_32(vtable.wrapping_add(ISTREAM_READ));
+    Next::call(read, &[stream, to, bytes, t.scratch], STEP_READ)
+}
+
+/// Free the block, and load or describe the file `data`. A segment
+/// loaded then looks for the styles it refers to.
+fn conclude(cpu: &mut Cpu, t: &mut Task, data: &[u8]) -> Next {
+    super::ole32::task_free(cpu, t.var(V_BLOCK));
+    let id = t.var(V_OBJECT);
+    if t.var(V_ACTION) == READ_DESCRIBE {
+        return Next::Done(describe(cpu, id, data, t.var(V_DESC)));
+    }
+    let hr = load(cpu, id, data);
+    if hr != S_OK || segment::unfound_styles(cpu, id).is_empty() {
+        return Next::Done(hr);
+    }
+    find_styles(cpu, t)
 }
 
 /// IPersist::GetClassID(this, clsid).
@@ -1846,4 +2123,8 @@ super::state_variants!(Kind {
     ChordMap { scale },
     Composer {},
 });
-crate::state_fields!(State { objects, last_id });
+crate::state_fields!(State {
+    objects,
+    last_id,
+    compositions
+});

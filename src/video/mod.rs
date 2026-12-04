@@ -1,5 +1,6 @@
 use crate::bus::Bus;
 use crate::cpu::Cpu;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod adapter;
 pub mod ansi;
@@ -221,13 +222,15 @@ impl PartialEq for Frame {
 
 impl Eq for Frame {}
 
-/// What the 256-color, the 16-color or the CGA's composite renderer drew a
-/// frame's rows from: the colors and the shape (`key`), and each row's
-/// source as the CRTC scanned it out (the 256-color renderer's color
-/// indices, the 16-color one's plane bytes, the composite one's 80 bytes
-/// of video memory a line). Rows it would draw the same again are left as
-/// they are, which spares converting a picture a program keeps writing
-/// without changing what shows, as DOSBox's renderer compares its lines.
+/// What the 256-color, the 16-color, the CGA's composite or the VESA
+/// renderer drew a frame's rows from: the colors and the shape (`key`),
+/// and each row's source as the CRTC scanned it out (the 256-color
+/// renderer's color indices, the 16-color one's plane bytes, the
+/// composite one's 80 bytes of video memory a line, the VESA one's
+/// pixels). Rows it would draw the same again are left as they are, which
+/// spares converting a picture a program keeps writing, or flips to a
+/// page that looks the same, without changing what shows, as DOSBox's
+/// renderer compares its lines.
 /// Empty where the frame holds anything else.
 #[derive(Clone, Debug, Default)]
 struct DrawnFrom {
@@ -295,10 +298,17 @@ impl Frame {
 
     /// Paint the whole picture an opaque colour.
     pub fn clear(&mut self, [r, g, b]: [u8; 3]) {
-        self.rgba.as_chunks_mut::<4>().0.fill([r, g, b, 255]);
+        self.fill([r, g, b, 255]);
         if let Some(mask) = &mut self.overlay {
             mask.fill(0);
         }
+    }
+
+    /// Paint every pixel `pixel`, its alpha too. The renderers that keep
+    /// what they drew rows from (`DrawnFrom`) draw every row again after
+    /// it, as the rows they kept are gone.
+    pub fn fill(&mut self, pixel: [u8; 4]) {
+        self.rgba.as_chunks_mut::<4>().0.fill(pixel);
         self.drawn_from = DrawnFrom::default();
     }
 
@@ -540,6 +550,18 @@ pub fn render_screen_rows(frame: &mut Frame, bus: &Bus) -> std::ops::Range<usize
         }
         return frame.drawn_from.changed.clone();
     }
+    // And a VESA mode with nothing drawn over its pixels.
+    if bus.video_mode == VideoMode::Vesa && bus.vbe.mode.is_some() && !vbe_overlaid(bus) {
+        frame.doubled = false;
+        render_vbe_rows(
+            &mut frame.rgba,
+            width,
+            y_min..y_max,
+            bus,
+            &mut frame.drawn_from,
+        );
+        return frame.drawn_from.changed.clone();
+    }
     frame.drawn_from = DrawnFrom::default();
     frame.doubled = false;
 
@@ -607,21 +629,8 @@ fn render_vbe(canvas: &mut [u8], canvas_w: usize, y_min: usize, y_max: usize, bu
     let Some(mode) = vbe.mode else {
         return;
     };
-    // A ToadForce's own mode has the card's palette, the others the
-    // VGA's DAC.
-    let colors: [(u8, u8, u8); 256] = match bus.toadforce_palette() {
-        Some(palette) => palette.map(|c| ((c >> 16) as u8, (c >> 8) as u8, c as u8)),
-        None => std::array::from_fn(|i| bus.vga.get_rgb(i as u8 & bus.vga.dac_mask)),
-    };
-    // A ToadForce's gamma ramp and the screen's own gamma
-    // (`toadforce_gamma`), which its modes of direct colour go through.
-    let ramp = bus.toadforce_gamma().map(|ramp| {
-        let [mut r, mut g, mut b] = [[0u8; 256]; 3];
-        for (i, &c) in ramp.iter().enumerate() {
-            [r[i], g[i], b[i]] = [(c >> 16) as u8, (c >> 8) as u8, c as u8];
-        }
-        [r, g, b]
-    });
+    let colors = vbe_colors(bus);
+    let ramp = vbe_ramp(bus);
     let vram = &vbe.vram;
     let wrap = vram.len() - 1;
     // A Vérité's pixels are in its RISC's byte order.
@@ -648,13 +657,9 @@ fn render_vbe(canvas: &mut [u8], canvas_w: usize, y_min: usize, y_max: usize, bu
     let scale = vbe.scale() as usize;
     let bytes = mode.bytes_per_pixel();
     let row_bytes = canvas_w * 4;
-    // A ViRGE's streams processor: in full streams mode the primary stream
-    // is shown from its own frame buffer address (S3D Toolkit programs flip
-    // pages with it), and the secondary stream goes over it.
     let virge = bus.vga.adapter.is_virge();
     let streams = &bus.virge.streams;
-    let full = bus.virge_full_streams();
-    let start = if full { streams.primary_address() as usize } else { vbe.latched_start as usize };
+    let start = vbe_start(bus);
     let overlay = virge
         .then(|| streams.overlay(bus.vga.adapter == adapter::Adapter::S3VirgeVx))
         .flatten()
@@ -718,23 +723,13 @@ fn render_vbe(canvas: &mut [u8], canvas_w: usize, y_min: usize, y_max: usize, bu
                 swizzled.extend((row..row + src_len).map(|i| vram[(i ^ swizzle) & wrap]));
                 src = &swizzled;
             }
-            let out = &mut canvas[dst..dst + out_len];
-            match mode.bpp {
-                8 => vbe_row::<1>(src, out, scale, |p| colors[p[0] as usize]),
-                15 => vbe_row::<2>(src, out, scale, |p| {
-                    let v = u16::from_le_bytes([p[0], p[1]]);
-                    let five = |v: u16| ((v << 3) | (v >> 2)) as u8;
-                    (five(v >> 10 & 31), five(v >> 5 & 31), five(v & 31))
-                }),
-                16 => vbe_row::<2>(src, out, scale, |p| {
-                    let v = u16::from_le_bytes([p[0], p[1]]);
-                    let five = |v: u16| ((v << 3) | (v >> 2)) as u8;
-                    let g = v >> 5 & 63;
-                    (five(v >> 11), ((g << 2) | (g >> 4)) as u8, five(v & 31))
-                }),
-                _ if bytes == 4 => vbe_row::<4>(src, out, scale, |p| (p[2], p[1], p[0])),
-                _ => vbe_row::<3>(src, out, scale, |p| (p[2], p[1], p[0])),
-            }
+            vbe_convert(
+                src,
+                &mut canvas[dst..dst + out_len],
+                mode.bpp,
+                scale,
+                &colors,
+            );
         } else {
             for x in 0..mode.width as usize {
                 let rgb = if overlaid {
@@ -855,6 +850,238 @@ fn render_vbe(canvas: &mut [u8], canvas_w: usize, y_min: usize, y_max: usize, bu
                 canvas[i + 2] = rgb.2;
             }
         }
+    }
+}
+
+/// The colours of a VESA mode's 8-bit pixels: a ToadForce's own mode
+/// has the card's palette, the others the VGA's DAC.
+fn vbe_colors(bus: &Bus) -> [(u8, u8, u8); 256] {
+    match bus.toadforce_palette() {
+        Some(palette) => palette.map(|c| ((c >> 16) as u8, (c >> 8) as u8, c as u8)),
+        None => std::array::from_fn(|i| bus.vga.get_rgb(i as u8 & bus.vga.dac_mask)),
+    }
+}
+
+/// A ToadForce's gamma ramp and the screen's own gamma
+/// (`toadforce_gamma`), which its modes of direct colour go through: a
+/// table for red, green and blue.
+fn vbe_ramp(bus: &Bus) -> Option<[[u8; 256]; 3]> {
+    bus.toadforce_gamma().map(|ramp| {
+        let [mut r, mut g, mut b] = [[0u8; 256]; 3];
+        for (i, &c) in ramp.iter().enumerate() {
+            [r[i], g[i], b[i]] = [(c >> 16) as u8, (c >> 8) as u8, c as u8];
+        }
+        [r, g, b]
+    })
+}
+
+/// Where a VESA mode's picture starts in video memory. A ViRGE's
+/// streams processor in full streams mode shows the primary stream from
+/// its own frame buffer address (S3D Toolkit programs flip pages with
+/// it), and the secondary stream goes over it.
+fn vbe_start(bus: &Bus) -> usize {
+    if bus.virge_full_streams() {
+        bus.virge.streams.primary_address() as usize
+    } else {
+        bus.vbe.latched_start as usize
+    }
+}
+
+/// Whether anything is drawn over a VESA mode's pixels on their way to
+/// the picture: a ViRGE's or a mach64's video overlay, or a Vérité's,
+/// a mach64's or an S3's hardware cursor (`render_vbe`).
+fn vbe_overlaid(bus: &Bus) -> bool {
+    let virge_overlay = bus.vga.adapter.is_virge()
+        && bus
+            .virge
+            .streams
+            .overlay(bus.vga.adapter == adapter::Adapter::S3VirgeVx)
+            .is_some();
+    let ati = bus.mach64.native
+        && (crate::mach64::overlay::Overlay::of(&bus.mach64).is_some()
+            || bus.mach64.cursor().is_some());
+    let verite_cursor = bus.verite.native && bus.verite.dac.cursor_size().is_some();
+    let s3_cursor = bus.vga.adapter.is_s3() && bus.vga.s3.cursor().is_some();
+    virge_overlay || ati || verite_cursor || s3_cursor
+}
+
+/// The VESA rows `render_vbe_rows` converted since the program started.
+/// `/api/status` gives them as `video.vesa_rows.converted`.
+pub static VESA_ROWS_CONVERTED: AtomicU64 = AtomicU64::new(0);
+/// The VESA rows `render_vbe_rows` kept since the program started, as
+/// their pixels were the ones they were drawn from. `/api/status` gives
+/// them as `video.vesa_rows.kept`.
+pub static VESA_ROWS_KEPT: AtomicU64 = AtomicU64::new(0);
+
+/// A VESA mode with nothing drawn over its pixels (`vbe_overlaid`): the
+/// rows of the picture that show the canvas rows `candidates`, each
+/// converted only where its pixels differ from those it was drawn from
+/// last (`DrawnFrom`), as the 256-colour renderer does. A program that
+/// flips between pages that differ in a few rows, or marks the whole
+/// screen for a small change, has those rows converted, not the whole
+/// picture. Canvas rows below the picture are black.
+fn render_vbe_rows(
+    canvas: &mut [u8],
+    canvas_w: usize,
+    candidates: std::ops::Range<usize>,
+    bus: &Bus,
+    drawn_from: &mut DrawnFrom,
+) {
+    let vbe = &bus.vbe;
+    let Some(mode) = vbe.mode else {
+        drawn_from.changed = 0..0;
+        return;
+    };
+    let colors = vbe_colors(bus);
+    let ramp = vbe_ramp(bus);
+    let (width, height) = (mode.width as usize, mode.height as usize);
+    let scale = vbe.scale() as usize;
+    let bytes = mode.bytes_per_pixel();
+    let src_len = width * bytes;
+    let row_bytes = canvas_w * 4;
+    let canvas_h = canvas.len().checked_div(row_bytes).unwrap_or(0);
+    let out_len = (width * scale * 4).min(row_bytes);
+
+    // The rows drawn before are still there if the format, the shape, the
+    // colours of 8-bit pixels and the gamma ramp are the same.
+    let mut key = Vec::with_capacity(32 + 2 * 768);
+    for value in [
+        mode.bpp as usize,
+        bytes,
+        width,
+        height,
+        scale,
+        canvas_w,
+        canvas_h,
+    ] {
+        key.extend_from_slice(&(value as u32).to_le_bytes());
+    }
+    if mode.bpp == 8 {
+        key.extend(colors.iter().flat_map(|&(r, g, b)| [r, g, b]));
+    }
+    if let Some(ramp) = &ramp {
+        key.push(1);
+        key.extend(ramp.iter().flatten());
+    }
+    let known = drawn_from.reuse(&key, height * src_len);
+
+    // Canvas rows below the picture, black.
+    let shown = (height * scale).min(canvas_h);
+    let below = if known {
+        candidates.start.max(shown)..candidates.end.min(canvas_h)
+    } else {
+        shown..canvas_h
+    };
+    let mut changed_rows = 0..0;
+    if !below.is_empty() {
+        canvas[below.start * row_bytes..below.end * row_bytes]
+            .as_chunks_mut::<4>()
+            .0
+            .fill([0, 0, 0, 255]);
+        changed_rows = below;
+    }
+
+    let source_rows = if known {
+        candidates.start / scale..candidates.end.div_ceil(scale).min(height)
+    } else {
+        0..height
+    };
+    let vram = &vbe.vram;
+    let wrap = vram.len() - 1;
+    // A Vérité's pixels are in its RISC's byte order.
+    let swizzle = vbe.scan_xor;
+    let start = vbe_start(bus);
+    let DrawnFrom {
+        rows: cached_rows,
+        line,
+        changed,
+        ..
+    } = drawn_from;
+    let (mut converted, mut kept) = (0, 0);
+    for my in source_rows {
+        // The canvas rows showing row my.
+        let (first, end) = (my * scale, ((my + 1) * scale).min(canvas_h));
+        if first >= end {
+            break;
+        }
+        let row = start + my * vbe.pitch as usize;
+        // The row's bytes as `render_vbe` reads them: a row that doesn't
+        // wrap around the memory with each byte's address swizzled, one
+        // that does with each pixel's.
+        let src: &[u8] = if row + src_len <= wrap + 1 {
+            if swizzle == 0 {
+                &vram[row..row + src_len]
+            } else {
+                line.clear();
+                line.extend((row..row + src_len).map(|i| vram[(i ^ swizzle) & wrap]));
+                &line[..]
+            }
+        } else {
+            line.clear();
+            for x in 0..width {
+                let off = (row + x * bytes) ^ swizzle;
+                line.extend((0..bytes).map(|i| vram[(off + i) & wrap]));
+            }
+            &line[..]
+        };
+        let drawn = &mut cached_rows[my * src_len..(my + 1) * src_len];
+        if known && *drawn == *src {
+            kept += 1;
+            continue;
+        }
+        converted += 1;
+        drawn.copy_from_slice(src);
+        let dst = first * row_bytes;
+        vbe_convert(
+            src,
+            &mut canvas[dst..dst + out_len],
+            mode.bpp,
+            scale,
+            &colors,
+        );
+        canvas[dst + out_len..dst + row_bytes]
+            .as_chunks_mut::<4>()
+            .0
+            .fill([0, 0, 0, 255]);
+        if let Some([r, g, b]) = &ramp {
+            for pixel in canvas[dst..dst + out_len].as_chunks_mut::<4>().0 {
+                pixel[0] = r[pixel[0] as usize];
+                pixel[1] = g[pixel[1] as usize];
+                pixel[2] = b[pixel[2] as usize];
+            }
+        }
+        for ty in first + 1..end {
+            canvas.copy_within(dst..dst + row_bytes, ty * row_bytes);
+        }
+        if changed_rows.is_empty() {
+            changed_rows = first..end;
+        } else {
+            changed_rows.start = changed_rows.start.min(first);
+            changed_rows.end = changed_rows.end.max(end);
+        }
+    }
+    *changed = changed_rows;
+    VESA_ROWS_CONVERTED.fetch_add(converted, Ordering::Relaxed);
+    VESA_ROWS_KEPT.fetch_add(kept, Ordering::Relaxed);
+}
+
+/// A row of VESA pixels of `bpp` bits in `src` as RGBA into `out`, each
+/// `scale` times; 8-bit ones through `colors`.
+fn vbe_convert(src: &[u8], out: &mut [u8], bpp: u8, scale: usize, colors: &[(u8, u8, u8); 256]) {
+    let five = |v: u16| ((v << 3) | (v >> 2)) as u8;
+    match bpp {
+        8 => vbe_row::<1>(src, out, scale, |p| colors[p[0] as usize]),
+        15 => vbe_row::<2>(src, out, scale, |p| {
+            let v = u16::from_le_bytes([p[0], p[1]]);
+            (five(v >> 10 & 31), five(v >> 5 & 31), five(v & 31))
+        }),
+        16 => vbe_row::<2>(src, out, scale, |p| {
+            let v = u16::from_le_bytes([p[0], p[1]]);
+            let g = v >> 5 & 63;
+            (five(v >> 11), ((g << 2) | (g >> 4)) as u8, five(v & 31))
+        }),
+        _ if bpp.div_ceil(8) == 4 => vbe_row::<4>(src, out, scale, |p| (p[2], p[1], p[0])),
+        _ => vbe_row::<3>(src, out, scale, |p| (p[2], p[1], p[0])),
     }
 }
 
@@ -1447,12 +1674,8 @@ pub fn print_banner(cpu: &mut Cpu, notes: &[(String, String)], update: Option<&s
     let description = format!(" - {}", env!("CARGO_PKG_DESCRIPTION"));
     let mut lines: Vec<Vec<(String, u8)>> = vec![vec![(title, HIGHLIGHT), (description, TEXT)], vec![]];
     lines.extend(notes.iter().map(|(label, value)| {
-        // A value too long for the box keeps its end.
         let room = MAX_WIDTH.saturating_sub(label.chars().count());
-        let value = match value.chars().count() {
-            n if n > room => format!("...{}", value.chars().skip(n - room + 3).collect::<String>()),
-            _ => value.clone(),
-        };
+        let value = shorten_note(value, room);
         vec![(label.chars().take(MAX_WIDTH).collect(), TEXT), (value, HIGHLIGHT)]
     }));
     // The settings window's key, as `[hotkeys]` has it.
@@ -1500,6 +1723,55 @@ pub fn print_banner(cpu: &mut Cpu, notes: &[(String, String)], update: Option<&s
         print_string(cpu, "\r\n");
     }
     print_string(cpu, "\r\n");
+}
+
+/// `value` in at most `room` characters, for a line of the box above the
+/// first prompt: a longer one keeps its end after "...", and a path its
+/// root before it too, cut at a separator where one is near
+/// ("E:\...\drives\c").
+fn shorten_note(value: &str, room: usize) -> String {
+    const CUT: &str = "...";
+    let chars: Vec<char> = value.chars().collect();
+    if chars.len() <= room {
+        return value.to_string();
+    }
+    let is_sep = |c: char| c == '\\' || c == '/';
+    // A drive's root ("E:\"), the host's ("/"), or the home folder ("~/").
+    let head = match chars.as_slice() {
+        [d, ':', s, ..] if d.is_ascii_alphabetic() && is_sep(*s) => 3,
+        ['~', s, ..] if is_sep(*s) => 2,
+        [s, ..] if is_sep(*s) && chars.get(1).is_none_or(|c| !is_sep(*c)) => 1,
+        _ => 0,
+    };
+    let head = if head + CUT.len() < room { head } else { 0 };
+    let budget = room.saturating_sub(head + CUT.len());
+    let tail = &chars[chars.len() - budget..];
+    // The tail from a separator, where that leaves a folder's name whole
+    // and keeps more than the separator.
+    let tail = match tail.iter().position(|&c| is_sep(c)) {
+        Some(at) if at + 1 < tail.len() => &tail[at..],
+        _ => tail,
+    };
+    let mut shortened: String = chars[..head].iter().collect();
+    shortened.push_str(CUT);
+    shortened.extend(tail);
+    shortened
+}
+
+#[cfg(test)]
+mod shorten_tests {
+    use super::shorten_note;
+
+    #[test]
+    fn a_long_path_keeps_its_root_and_its_last_folders() {
+        let path = r"E:\Games\eXoDOS\eXo\eXoDOS\Bilingual Adventure (1979)\drives\c";
+        assert_eq!(shorten_note(path, 200), path);
+        assert_eq!(shorten_note(path, 20), r"E:\...\drives\c");
+        assert!(shorten_note(path, 20).chars().count() <= 20);
+        assert_eq!(shorten_note("/home/user/games/some/deep/folder", 16), "/.../deep/folder");
+        // No separator to cut at: the end, after the dots.
+        assert_eq!(shorten_note("abcdefghij", 6), "...hij");
+    }
 }
 
 /// Print the shell's output, `s` a code page 437 string as `dosstr` has
@@ -1554,6 +1826,43 @@ fn through_video_bios(cpu: &Cpu) -> bool {
     cpu.v86() && cpu.bus.guest_paging.is_some()
 }
 
+/// Whether console output is drawn by the video BIOS's character services
+/// rather than into the text cells `draw_cells` writes: in a Windows
+/// virtual machine, and in every mode but the 80-column text ones. DOS's
+/// console driver writes through INT 10h AH=0Eh, which in a graphics mode
+/// draws the font's pixels at the BIOS's cursor and in a 40-column mode
+/// lays out 40 cells a row; the cells would land in the picture's memory
+/// as stray dots, or in the wrong places. The Hercules card's graphics
+/// mode takes the cells: its BIOS knows only mode 7, which the BIOS data
+/// area keeps, so the teletype writes 80-column cells into the memory the
+/// picture shows.
+fn console_by_bios(cpu: &Cpu) -> bool {
+    through_video_bios(cpu)
+        || !matches!(
+            cpu.bus.video_mode,
+            VideoMode::Text80x25
+                | VideoMode::Text80x25Color
+                | VideoMode::Mono80x25
+                | VideoMode::HercGraphics
+        )
+}
+
+/// Clear the screen as CLS does on the console. With ANSI.SYS
+/// (`ansi_sys`), MS-DOS's COMMAND.COM writes ESC[2J, which ANSI.SYS
+/// carries out (`console_command`): blank in its colours, the cursor home.
+/// Without it, COMMAND.COM clears through the video BIOS
+/// (`interrupts::clear_screen`).
+pub fn console_clear(cpu: &mut Cpu) {
+    if !cpu.bus.ansi_sys {
+        crate::interrupts::clear_screen(cpu);
+        return;
+    }
+    let bios = console_by_bios(cpu);
+    let mut ansi = std::mem::take(&mut cpu.ansi);
+    console_command(cpu, bios, &mut ansi, ansi::Command::EraseScreen);
+    cpu.ansi = ansi;
+}
+
 /// Whether console output in a Windows virtual machine can be written
 /// (`int10::output_ready`); always elsewhere.
 pub fn console_ready(cpu: &mut Cpu) -> bool {
@@ -1561,14 +1870,16 @@ pub fn console_ready(cpu: &mut Cpu) -> bool {
 }
 
 /// Write DOS's console output at the cursor, or through the video BIOS
-/// in a Windows virtual machine. The console takes ANSI.SYS's escape
-/// sequences, as DOSBox's does (`ansi`): the text in the colours they set
-/// and the cursor where they put it.
+/// where it draws the console (`console_by_bios`). The console takes
+/// ANSI.SYS's escape sequences, as DOSBox's does (`ansi`): the text in the
+/// colours they set and the cursor where they put it.
 pub fn console_write(cpu: &mut Cpu, text: &[u8]) {
-    let bios = through_video_bios(cpu);
-    if !bios && let Some(console) = cpu.host_console.as_mut() {
+    if !through_video_bios(cpu)
+        && let Some(console) = cpu.host_console.as_mut()
+    {
         console.write(text);
     }
+    let bios = console_by_bios(cpu);
     if !cpu.bus.ansi_sys {
         // No ANSI.SYS (`ansi_sys`): ESC is a character like the others.
         return console_text(cpu, bios, text, 0x07);
@@ -1604,6 +1915,27 @@ fn console_text(cpu: &mut Cpu, bios: bool, text: &[u8], attr: u8) {
     }
     if !bios {
         draw_cells(cpu, text.iter().copied(), attr);
+    } else if through_video_bios(cpu) {
+        bios_text(cpu, text, attr);
+    } else {
+        // The caller has written the text to the host's terminal
+        // (`HostConsole`) already, and the teletype writes what it draws
+        // there too.
+        cpu.screen_only(|cpu| bios_text(cpu, text, attr));
+    }
+}
+
+/// Console output's characters in `attr`, drawn by the video BIOS at its
+/// cursor of the active page.
+fn bios_text(cpu: &mut Cpu, text: &[u8], attr: u8) {
+    if crate::interrupts::int10::char_graphics(cpu) {
+        // In a graphics mode the teletype draws the character in BL's
+        // colour, over what an AH=09h before it would draw, so `attr` goes
+        // in BL, as DOSBox's console writes it.
+        let page = cpu.bus.guest_read_8(0x0462) as u16;
+        for &c in text {
+            crate::interrupts::video_service(cpu, 0x0E00 | c as u16, page << 8 | attr as u16, 0, 0);
+        }
     } else if attr == 0x07 {
         // The BIOS's teletype keeps the attribute the cell has.
         crate::interrupts::teletype(cpu, text);
@@ -1653,7 +1985,10 @@ fn console_command(cpu: &mut Cpu, bios: bool, ansi: &mut ansi::Ansi, command: an
         Restore => Some((ansi.saved.0 as u16, ansi.saved.1 as u16)),
         EraseScreen => {
             if bios {
-                let bh = (ansi.attr as u16) << 8;
+                // MS-DOS 4.0's ANSI.SYS blanks a graphics mode in colour 0
+                // (its source), a text mode in its attribute.
+                let graphics = crate::interrupts::int10::char_graphics(cpu);
+                let bh = (if graphics { 0 } else { ansi.attr } as u16) << 8;
                 crate::interrupts::video_service(cpu, 0x0600, bh, 0, (rows - 1) << 8 | (cols - 1));
             } else {
                 fill_cells(cpu, 0, rows as usize * 80, ansi.attr);
@@ -1700,10 +2035,10 @@ fn fill_cells(cpu: &mut Cpu, at: usize, count: usize, attr: u8) {
 
 /// The column console output goes on at and the width of a line, as
 /// `console_write` and `print_cp437` place it: the BIOS's cursor of the
-/// active page in a Windows virtual machine, `print_char`'s 80 columns
-/// from page 0's elsewhere.
+/// active page where the BIOS draws it (`console_by_bios`), `print_char`'s
+/// 80 columns from page 0's elsewhere.
 pub fn console_column(cpu: &mut Cpu) -> (u16, u16) {
-    if through_video_bios(cpu) {
+    if console_by_bios(cpu) {
         let page = cpu.bus.guest_read_8(0x0462) as u32;
         let col = cpu.bus.guest_read_8(0x0450 + 2 * page) as u16;
         (col, cpu.bus.guest_read_16(0x044A).max(1))
@@ -1727,7 +2062,11 @@ fn print_cells(cpu: &mut Cpu, text: impl Iterator<Item = u8>, attr: u8) {
     if let Some(console) = cpu.host_console.as_mut() {
         console.write(&text);
     }
-    draw_cells(cpu, text.into_iter(), attr);
+    if console_by_bios(cpu) {
+        console_text(cpu, true, &text, attr);
+    } else {
+        draw_cells(cpu, text.into_iter(), attr);
+    }
 }
 
 /// Write `text` in `attr` at `print_char`'s cursor, which it moves on,

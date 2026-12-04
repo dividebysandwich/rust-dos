@@ -4,15 +4,16 @@
 //! that read export tables and debuggers see them as any other DLL.
 //!
 //! ```text
-//! GetTickCount:  FE 3E 04 00     service trap, function 0004h
+//! GetTickCount:  FE 3E 04 00 00  service trap, function 000004h
 //!                C3              ret       (no arguments, or cdecl)
-//! Sleep:         FE 3E 05 00
+//! Sleep:         FE 3E 05 00 00
 //!                C2 04 00        ret 4     (stdcall, one argument)
 //! ```
 //!
 //! A function's id is its DLL's place in `DLLS` and its own in the DLL's
-//! table (`id`). Saved states keep the stubs in memory, so tables are only
-//! added to at their ends, which `stub_tables.rs` holds them to.
+//! table (`id`), in the range of ids `super::API_BITS` sets out. Saved
+//! states keep the stubs in memory, so tables are only added to at their
+//! ends, which `stub_tables.rs` holds them to.
 //!
 //! A few functions are x86 code instead (`Conv::Code`), as Windows has
 //! them: the code goes after the stubs and vtables, the export points at
@@ -20,7 +21,7 @@
 //! trap leaves translated code for the interpreter on every call, where
 //! code of the DLL's own is translated with the program's.
 
-use super::TRAP;
+use super::{API_BITS, MAX_APIS, MAX_DLLS, TRAP_LEN};
 use crate::cpu::Cpu;
 use rust_dos_pe as pe;
 
@@ -208,6 +209,9 @@ pub static DLLS: &[&Dll] = &[
     &super::d3drm::DLL,
     &super::riched32::DLL,
     &super::olesvr32::DLL,
+    &super::netapi32::DLL,
+    &super::shlwapi::DLL,
+    &super::d3d9::DLL,
 ];
 
 /// Bytes each function's stub takes.
@@ -231,8 +235,19 @@ pub fn find_dll(name: &str) -> Option<usize> {
     })
 }
 
-pub fn id(dll: usize, api: usize) -> u16 {
-    (dll << 10 | api) as u16
+/// The trap id of function `api` of the DLL `dll` (its place in
+/// `DLLS`). A DLL or a table past what the ids have room for stops the
+/// emulator, as one would take another function's id.
+pub const fn id(dll: usize, api: usize) -> u32 {
+    assert!(dll < MAX_DLLS, "no trap id for a DLL past the 256th");
+    assert!(api < MAX_APIS, "no trap id for a function past a DLL's 4096th");
+    (dll << API_BITS | api) as u32
+}
+
+/// The DLL and the function, by their places, that the id `id` of a
+/// built-in DLL's function names (`id`), whether or not they are there.
+pub fn split(id: u32) -> (usize, usize) {
+    ((id >> API_BITS) as usize, id as usize & (MAX_APIS - 1))
 }
 
 /// Whether the function of the id `id`, of a built-in DLL (16-bit modules
@@ -240,8 +255,8 @@ pub fn id(dll: usize, api: usize) -> u16 {
 /// GetTickCount, timeGetTime, or the system's time (GetSystemTime,
 /// GetLocalTime, GetSystemTimeAsFileTime), which programs call in a loop
 /// to wait (`idle::clock_read`).
-pub fn reads_clock(id: u16) -> bool {
-    static IDS: std::sync::OnceLock<[Option<u16>; 5]> = std::sync::OnceLock::new();
+pub fn reads_clock(id: u32) -> bool {
+    static IDS: std::sync::OnceLock<[Option<u32>; 5]> = std::sync::OnceLock::new();
     let find = |dll: &str, name: &str| {
         let dll = find_dll(dll)?;
         let api = DLLS[dll].apis.iter().position(|api| api.name == name)?;
@@ -261,10 +276,10 @@ pub fn reads_clock(id: u16) -> bool {
 
 /// Whether the function of the id `id` is one of
 /// `screen::api_settles`: a bit for every id, worked out once.
-fn settles(id: u16) -> bool {
+fn settles(id: u32) -> bool {
     static BITS: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
     let bits = BITS.get_or_init(|| {
-        let mut bits = vec![0u64; DLLS.len() << 4];
+        let mut bits = vec![0u64; (DLLS.len() << API_BITS) / 64];
         for (d, dll) in DLLS.iter().enumerate() {
             for (a, api) in dll.apis.iter().enumerate() {
                 if super::screen::api_settles(dll.name, api.name) {
@@ -282,20 +297,24 @@ fn settles(id: u16) -> bool {
 /// What a ToadForce's driver queued is drawn before the function `id`
 /// runs, if it may read video memory or let the program read it. A
 /// display list does the same before each call it replays.
-pub fn settle_before(cpu: &mut Cpu, id: u16) {
+pub fn settle_before(cpu: &mut Cpu, id: u32) {
     if cpu.bus.toadforce_queued() && settles(id) {
         super::screen::settle(cpu);
     }
 }
 
 /// The DLL and function of the id `id`.
-pub fn api(id: u16) -> Option<(&'static Dll, &'static Api)> {
-    let dll = DLLS.get((id >> 10) as usize)?;
-    Some((dll, dll.apis.get((id & 0x3FF) as usize)?))
+pub fn api(id: u32) -> Option<(&'static Dll, &'static Api)> {
+    if id >= super::FIRST_MISSING {
+        return None;
+    }
+    let (dll, api) = split(id);
+    let dll = DLLS.get(dll)?;
+    Some((dll, dll.apis.get(api)?))
 }
 
 /// "KERNEL32.WriteFile", for the trace and debuggers.
-pub fn function_name(id: u16) -> Option<String> {
+pub fn function_name(id: u32) -> Option<String> {
     let (dll, api) = api(id)?;
     Some(format!("{}.{}", &dll.name[..dll.name.len() - 4], api.name))
 }
@@ -399,18 +418,20 @@ pub fn init_process(bus: &mut crate::bus::Bus, process: &mut super::Process) -> 
 /// the way `conv` says. For a function given as code (`Conv::Code`) this
 /// is the trap and `RET` it had before, which `builder` doesn't write: its
 /// stub there is a jump to its code (`jump`).
-pub fn stub(id: u16, args: u8, conv: Conv) -> [u8; STUB as usize] {
-    let [lo, hi] = id.to_le_bytes();
+pub fn stub(id: u32, args: u8, conv: Conv) -> [u8; STUB as usize] {
+    const TRAP: usize = TRAP_LEN as usize;
+    // The trap and a RET that takes the arguments off fit.
+    const _: () = assert!(TRAP + 3 <= STUB as usize);
     let mut code = [0x90; STUB as usize];
-    code[..4].copy_from_slice(&[0xFE, TRAP, lo, hi]);
+    code[..TRAP].copy_from_slice(&super::trap(id));
     if conv == Conv::Loop {
         // JMP back to the trap.
-        code[4..6].copy_from_slice(&[0xEB, 0xFA]);
+        code[TRAP..TRAP + 2].copy_from_slice(&[0xEB, (-(TRAP as i8) - 2) as u8]);
     } else if conv == Conv::Stdcall && args > 0 {
         let [lo, hi] = (args as u16 * 4).to_le_bytes();
-        code[4..7].copy_from_slice(&[0xC2, lo, hi]);
+        code[TRAP..TRAP + 3].copy_from_slice(&[0xC2, lo, hi]);
     } else {
-        code[4] = 0xC3;
+        code[TRAP] = 0xC3;
     }
     code
 }
@@ -513,7 +534,7 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
 
 /// Run the function the trap with id `id` is the stub of, on the
 /// program's stack: its return address, then its arguments.
-pub fn call(cpu: &mut Cpu, id: u16) {
+pub fn call(cpu: &mut Cpu, id: u32) {
     let Some((dll, api)) = api(id) else {
         // Win32 code runs in flat segments, so EIP is the linear address
         // the process's modules are found by.
@@ -527,7 +548,7 @@ pub fn call(cpu: &mut Cpu, id: u16) {
         super::fatal(cpu, &unknown_message(id, module.as_deref()), None);
         return;
     };
-    cpu.set_eip(cpu.eip().wrapping_add(4));
+    cpu.set_eip(cpu.eip().wrapping_add(TRAP_LEN));
     let esp = cpu.esp();
     let profile = crate::profile::zone(crate::profile::Zone::Win32Args);
     // The arguments, in an array on the stack unless there are more than
@@ -541,19 +562,31 @@ pub fn call(cpu: &mut Cpu, id: u16) {
             &mut many
         }
     };
+    // Where it was called from, for the log. With arguments on the
+    // return address's page, it is read with them, as that page is there
+    // if they are.
+    let traced = super::trace::on(cpu);
+    let with_caller =
+        traced && !args.is_empty() && (esp & 0xFFF) + 4 * (args.len() as u32 + 1) <= 0x1000;
+    let first = if with_caller { 0 } else { 4 };
     // Read in one piece: the page tables are walked once for each
     // page the arguments are on, which is one for nearly every call.
-    let mut raw = [0u8; 64];
+    let mut raw = [0u8; 68];
     let mut more = Vec::new();
-    let raw: &mut [u8] = match raw.get_mut(..4 * args.len()) {
+    let len = 4 * (args.len() + 1) - first;
+    let raw: &mut [u8] = match raw.get_mut(..len) {
         Some(raw) => raw,
         None => {
-            more.resize(4 * args.len(), 0);
+            more.resize(len, 0);
             &mut more
         }
     };
-    cpu.bus.guest_read_bytes(esp.wrapping_add(4), raw);
+    cpu.bus.guest_read_bytes(esp.wrapping_add(first as u32), raw);
     crate::idle::arguments_at(cpu, esp, api.args as u32);
+    let (caller, raw) = match with_caller {
+        true => raw.split_at(4),
+        false => (&[][..], &*raw),
+    };
     for (arg, word) in args.iter_mut().zip(raw.as_chunks::<4>().0) {
         *arg = u32::from_le_bytes(*word);
     }
@@ -562,11 +595,20 @@ pub fn call(cpu: &mut Cpu, id: u16) {
     if cpu.bus.guest_faulted() {
         return;
     }
-    // Where it was called from, for the log: read without a page fault,
-    // as a function the entry point returns to has no caller there.
-    let traced = super::trace::on(cpu);
-    let caller = traced.then(|| super::peek_32(cpu, esp));
-    let caller = caller.flatten().unwrap_or(0);
+    // Otherwise it is read without a page fault, as a function the entry
+    // point returns to has no caller there.
+    let caller = match caller.try_into() {
+        Ok(word) => Some(u32::from_le_bytes(word)),
+        Err(_) if traced => {
+            cpu.bus.win32.call_counts.caller_reads += 1;
+            super::peek_32(cpu, esp)
+        }
+        Err(_) => None,
+    };
+    let caller = caller.unwrap_or(0);
+    if traced {
+        cpu.bus.win32.call_counts.traced += 1;
+    }
     settle_before(cpu, id);
     // A Win32 call names files as Windows 9x's VFAT does, by long names
     // on disk images too (`DiskController::long_name_call`).
@@ -575,7 +617,7 @@ pub fn call(cpu: &mut Cpu, id: u16) {
         // OpenGL's calls go by its display lists, which record them
         // while one is being compiled.
         let _profile = crate::profile::zone(crate::profile::Zone::OpenGlCall);
-        super::opengl32::call(cpu, (id & 0x3FF) as usize, api, args)
+        super::opengl32::call(cpu, split(id).1, api, args)
     } else {
         (api.handler)(cpu, args)
     };
@@ -583,8 +625,11 @@ pub fn call(cpu: &mut Cpu, id: u16) {
     let _profile = crate::profile::zone(crate::profile::Zone::Win32After);
     // File mappings no handle or view holds go, then the files whose
     // last handle the function closed close in DOS.
-    if !cpu.bus.win32.sections.is_empty() && super::kernel32::sweep_mappings(cpu) {
-        crate::idle::not_pure(cpu);
+    if !cpu.bus.win32.sections.is_empty() {
+        cpu.bus.win32.call_counts.with_mappings += 1;
+        if super::kernel32::sweep_mappings(cpu) {
+            crate::idle::not_pure(cpu);
+        }
     }
     super::object::close_files(&mut cpu.bus);
     if cpu.bus.guest_faulted() {
@@ -622,9 +667,9 @@ pub fn call(cpu: &mut Cpu, id: u16) {
 /// The fatal message for a call of the stub `id` whose code is in the
 /// module `module`: the table's entry for the id's DLL index, so that a
 /// stale id (saved states keep their stub ids) shows which DLL it was.
-fn unknown_message(id: u16, module: Option<&str>) -> String {
+fn unknown_message(id: u32, module: Option<&str>) -> String {
     let from = module.unwrap_or("code outside any module");
-    let (index, function) = ((id >> 10) as usize, (id & 0x3FF) as usize);
+    let (index, function) = split(id);
     let table = match DLLS.get(index) {
         Some(dll) => format!(
             "DLL index {} is {}, which has {} functions",
@@ -635,7 +680,7 @@ fn unknown_message(id: u16, module: Option<&str>) -> String {
         None => format!("DLL index {} is not in the table", index),
     };
     format!(
-        "a call of the unknown function {:04X}h (from {}; {}; no function {})",
+        "a call of the unknown function {:06X}h (from {}; {}; no function {})",
         id, from, table, function
     )
 }
@@ -645,11 +690,11 @@ mod tests {
     use super::*;
 
     /// The DLLs' names in the order of `DLLS`. Saved states keep the
-    /// stubs' ids (DLL index << 10 | function), so a DLL goes at the end
+    /// stubs' ids (DLL index << 12 | function), so a DLL goes at the end
     /// of this list, never in the middle: a DLL inserted before others
     /// moves their index, and a state saved before the insert then calls
-    /// a different DLL's functions ("unknown function 881Ah": DINPUT8's
-    /// function 26 was WOW32's index 34 once WOW32 came before it).
+    /// a different DLL's functions (DINPUT8's function 26 was WOW32's,
+    /// index 34, once WOW32 came before it).
     /// Add the new DLL's name here at the end.
     const ORDER: &[&str] = &[
         "KERNEL32.DLL",
@@ -708,6 +753,9 @@ mod tests {
         "D3DRM.DLL",
         "RICHED32.DLL",
         "OLESVR32.DLL",
+        "NETAPI32.DLL",
+        "SHLWAPI.DLL",
+        "D3D9.DLL",
     ];
 
     #[test]
@@ -765,17 +813,87 @@ mod tests {
     #[test]
     fn stub_id_is_dll_index_and_function() {
         let dinput8 = ORDER.iter().position(|n| *n == "DINPUT8.DLL").unwrap();
-        assert_eq!(id(dinput8, 26), (dinput8 as u16) << 10 | 26);
-        assert_eq!(id(34, 26), 0x881A);
+        assert_eq!(id(dinput8, 26), (dinput8 as u32) << 12 | 26);
+        assert_eq!(id(34, 26), 0x2_201A);
+        assert_eq!(split(0x2_201A), (34, 26));
     }
 
     #[test]
     fn unknown_message_names_the_module_and_the_table_entry() {
-        let text = unknown_message(0x881A, Some("DINPUT8.DLL"));
-        assert!(text.contains("881Ah"), "{text}");
+        let text = unknown_message(0x2_201A, Some("DINPUT8.DLL"));
+        assert!(text.contains("02201Ah"), "{text}");
         assert!(text.contains("from DINPUT8.DLL"), "{text}");
         assert!(text.contains("DLL index 34 is WOW32.DLL"), "{text}");
         assert!(text.contains("no function 26"), "{text}");
-        assert!(unknown_message(0x881A, None).contains("outside any module"));
+        assert!(unknown_message(0x2_201A, None).contains("outside any module"));
+    }
+
+    /// Every DLL and every function has an id of its own, below the
+    /// missing functions' stubs: none takes another's id or theirs.
+    #[test]
+    fn every_dll_and_table_fits_its_field() {
+        assert!(DLLS.len() <= MAX_DLLS, "{} DLLs", DLLS.len());
+        for (d, dll) in DLLS.iter().enumerate() {
+            assert!(dll.apis.len() <= MAX_APIS, "{} has {}", dll.name, dll.apis.len());
+            for a in [0, dll.apis.len().saturating_sub(1)] {
+                assert_eq!(split(id(d, a)), (d, a), "{}", dll.name);
+                assert_eq!(api(id(d, a)).map(|(dll, _)| dll.name), Some(dll.name));
+            }
+        }
+        assert!(id(MAX_DLLS - 1, MAX_APIS - 1) < super::super::FIRST_MISSING);
+    }
+
+    /// A DLL past the 56 that 16-bit ids had room for, and the last one
+    /// the ids have room for, keep their own ids through the decoding of
+    /// `call`, the messages and the trap's name.
+    #[test]
+    fn a_dll_past_the_56th_keeps_its_ids() {
+        for (dll, function) in [(56, 0), (57, 3), (MAX_DLLS - 1, MAX_APIS - 1)] {
+            let id = id(dll, function);
+            assert_eq!(split(id), (dll, function));
+            assert_eq!(
+                super::super::id_range(id),
+                super::super::IdRange::Function,
+                "{id:06X}h"
+            );
+            assert_eq!(super::super::trap(id)[2..], id.to_le_bytes()[..3]);
+            let text = unknown_message(id, None);
+            assert!(text.contains(&format!("DLL index {dll} ")), "{text}");
+            assert!(text.contains(&format!("no function {function})")), "{text}");
+            let name = super::super::trap_name(id, false);
+            assert!(!name.contains("missing"), "{name}");
+            if let Some((found, api)) = api(id) {
+                assert_eq!(found.name, DLLS[dll].name);
+                assert_eq!(found.apis[function].name, api.name);
+                assert_eq!(name, format!("Win32 {}", function_name(id).unwrap()));
+            } else {
+                assert_eq!(name, format!("Win32 {id:06X}h"));
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "past the 256th")]
+    fn a_dll_past_the_ids_fails_loudly() {
+        id(MAX_DLLS, 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "past a DLL's 4096th")]
+    fn a_function_past_the_ids_fails_loudly() {
+        id(0, MAX_APIS);
+    }
+
+    /// A Conv::Loop stub jumps back to its trap; the others return.
+    #[test]
+    fn stubs_hold_the_trap_and_its_return() {
+        let id = 0x12_3456;
+        let trap = [0xFE, super::super::TRAP, 0x56, 0x34, 0x12];
+        assert_eq!(stub(id, 0, Conv::Cdecl)[..5], trap);
+        assert_eq!(stub(id, 0, Conv::Cdecl)[5..], [0xC3, 0x90, 0x90]);
+        assert_eq!(stub(id, 2, Conv::Stdcall)[5..], [0xC2, 8, 0]);
+        let looped = stub(id, 0, Conv::Loop);
+        assert_eq!(looped[5..7], [0xEB, (-7i8) as u8]);
+        assert_eq!(7 + (looped[6] as i8) as i32, 0, "the JMP lands on the trap");
     }
 }

@@ -25,18 +25,20 @@ pub(in crate::win32) use profile::{
 };
 pub(crate) use profile::{profile_value, update_profile};
 mod sort;
-mod sync;
+pub(super) mod sync;
 mod text;
 mod threads;
 pub(crate) mod time;
 mod toolhelp;
 mod win98;
 pub use win98::is_directory;
+pub(crate) use win98::long_name;
 pub(crate) mod virtual_memory;
 mod vxd;
 pub(super) use vxd::call_returned as vxd_call_returned;
 
 pub(super) use locale::enum_returned;
+pub(super) use message::system_text;
 pub(crate) use path::{change_directory, current_directory, find_entries, full_path, matches};
 pub(crate) use process::{spawn, startup_show, startup_showing};
 pub(super) use process::{STARTUPINFO_SIZE, win_exec_step};
@@ -878,6 +880,25 @@ static APIS: &[Api] = &[
     stdcall("DeleteAtom", 213, 1, atom::delete_atom),
     stdcall("GetAtomNameA", 313, 3, atom::get_atom_name),
     stdcall("GetLargestConsoleWindowSize", 384, 1, console::get_largest_console_window_size),
+    // Windows 9x's stubs: they fail with ERROR_CALL_NOT_IMPLEMENTED and
+    // leave the flags as they were, for any handle, as a probe showed on
+    // Windows 95. Devastation's copy protection asks the first as it
+    // unloads.
+    stdcall("GetHandleInformation", 381, 2, not_implemented),
+    stdcall("SetHandleInformation", 723, 3, not_implemented),
+    // A Unicode stub of Windows 98, made as its GetFileAttributesW is
+    // (which returns -1): it sets ERROR_CALL_NOT_IMPLEMENTED and returns
+    // FALSE. Windows 95 has no GetFileAttributesEx at all
+    // (`version::ONLY_98`).
+    stdcall("GetFileAttributesExW", 372, 3, not_implemented),
+    // The Sims 2's: its MSVC 7.1 runtime asks IsProcessorFeaturePresent
+    // at start-up. Windows 98 SE has it as a stub that fails for every
+    // feature and processor (fixtures/probe-kernel32-win98); Windows 95
+    // has neither it nor SetThreadExecutionState (`version::ONLY_98`).
+    stdcall("IsProcessorFeaturePresent", 541, 1, not_implemented),
+    stdcall("SetThreadExecutionState", 744, 1, threads::set_thread_execution_state),
+    stdcall("QueueUserAPC", 626, 3, threads::queue_user_apc),
+    stdcall("PeekNamedPipe", 614, 6, file::peek_named_pipe),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -911,9 +932,14 @@ pub fn has_environment_variable(cpu: &mut Cpu, name: &str) -> bool {
     variable(super::process(cpu), name).is_some()
 }
 
-/// Let go of the file mappings no handle or view holds any more. Whether
-/// that changed anything.
+/// Let go of the file mappings no handle or view holds any more, when a
+/// mapping's object went, a view was unmapped or a process ended since
+/// the last sweep. Whether that changed anything.
 pub fn sweep_mappings(cpu: &mut Cpu) -> bool {
+    if !mapping::due(cpu) {
+        return false;
+    }
+    cpu.bus.win32.call_counts.mapping_sweeps += 1;
     mapping::sweep(cpu)
 }
 
@@ -1077,7 +1103,7 @@ pub fn win16_return_address(cpu: &Cpu) -> u32 {
 
 /// The trap id of the 32-bit slots that call 16-bit procedures
 /// (Win16Thunk).
-pub fn win16_thunk_id() -> u16 {
+pub fn win16_thunk_id() -> u32 {
     let index = APIS
         .iter()
         .position(|a| a.name == "Win16Thunk")
@@ -1439,9 +1465,9 @@ fn set_error(cpu: &mut Cpu, code: u32) {
     super::set_last_error(cpu, code);
 }
 
-/// A function Windows 95 has only as a stub that fails: most of the
-/// Unicode (W) ones. Programs check for this error to fall back to the
-/// ANSI functions.
+/// A function Windows 9x has only as a stub that fails: most of the
+/// Unicode (W) ones, Windows 98's GetFileAttributesExW among them.
+/// Programs check for this error to fall back to the ANSI functions.
 fn not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
     Some(FALSE)
@@ -1504,8 +1530,10 @@ fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// The module named `name` (with ".DLL" when it has no extension), or
-/// with NULL the program's. Windows 95 knows modules by their file
-/// names: a directory in `name` doesn't matter.
+/// with NULL the program's. A bare name finds the module of that file
+/// name loaded last, and a path the module loaded from that file, as
+/// Windows 95 does with two X.DLL from two folders (#2681). A path that
+/// no module was loaded from finds the module by its file name.
 fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
         return Some(super::process(cpu).image_base);
@@ -1514,7 +1542,7 @@ fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    match super::process(cpu).module(&name) {
+    match super::running_module_named(cpu, &name) {
         Some(base) => Some(base),
         None => {
             set_error(cpu, ERROR_MOD_NOT_FOUND);

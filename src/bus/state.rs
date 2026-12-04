@@ -31,156 +31,17 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 133;
-/// The W32 versions this rust-dos loads: its own, and those an older one
-/// saved. 71's keeps only the names of the font files a program added
-/// (`gdi32::fnt::AddedFile`), 71's and 72's not the desktop's own size
-/// (`version::OwnSize`), 71's to 73's MMSYSTEM's wave headers in an
-/// older form and no callback calls (`win16::Mmsystem`), 71's to 74's
-/// not DDEML's 16-bit copies, user handles and asynchronous transactions
-/// (`ddeml::DDE_SAVED`), 71's to 75's no DirectPlay 8 objects
-/// (`dpnet::State`), 71's to 76's not OLE32's local servers and proxies
-/// (`ole32::LOCAL_SERVERS`), 71's to 77's not owner-drawn menu items'
-/// sizes and drawing (`user32::menu::OWNER_DRAWN`), 71's to 78's no
-/// system heaps (`heap::SYSTEM_HEAP_SAVED`), 71's to 79's no Toolhelp32
-/// snapshots (`object::Kind::Snapshot`, which they load without), 71's
-/// to 80's not the TrueType fonts of the files a program added
-/// (`gdi32::fnt::TRUETYPE_SAVED`), 71's to 81's no drop targets
-/// (`ole32::DROP_TARGETS`), 71's to 82's no ExitWindowsExec command
-/// line (`boot::EXIT_EXEC`), 71's to 83's not the 16-bit OLE modules'
-/// state (`win16::ole2::OLE16`), 71's to 84's no DOS program a
-/// Windows program started (`dosvm::DOSVM_SAVED`), 85's not the folder
-/// it starts in (`dosvm::DOSVM_DIRECTORY`), 71's to 86's no real-mode
-/// calls through VWIN32's DPMI dispatch (`realmode::Kind::Vxd`, which
-/// they load without), 71's to 87's no 16-bit programs' multimedia
-/// timers (`winmm::timer::Action::Call16`, which they load without),
-/// 71's to 88's not each program's current directories
-/// (`directories::DIRECTORIES_SAVED`), 71's to 89's no animated
-/// cursors (`user32::resource::ANI_CURSORS`), 71's to 90's Win16
-/// modules counted once for each import of them
-/// (`win16::module::USERS_COUNTED`), 71's to 91's no Universal Thunks
-/// (`win16::universal::UT_SAVED`), 71's to 92's no compatibility
-/// shims of a process (`win32::shims::SHIMS_SAVED`), 71's to 93's
-/// no view of Windows 3.1's GDI heap
-/// (`win31::gdi_heap::GDI_HEAP_SAVED`), 92's to 94's no tiled
-/// selectors of UTLinearToSelectorOffset
-/// (`win16::universal::TILES_SAVED`), 71's to 95's no OpenGL texture
-/// names that are only reserved (`opengl32::texture::RESERVED_SAVED`),
-/// 71's to 96's no threads that selected a palette
-/// (`user32::palette::PALETTE_SAVED`), 71's to 97's no OpenGL texture
-/// coordinate generation or clip planes
-/// (`opengl32::texgen::TEXGEN_SAVED`), 71's to 98's no MCI elements a
-/// program's I/O procedure read (`winmm::mci::PROCEDURE_SAVED`), 71's
-/// to 99's the ranges LockFile locked on each file object
-/// (`object::Kind::File`), which they load without: LockFile's locks
-/// are DOS's since 100, 71's to 100's no step of the cascade of
-/// CW_USEDEFAULT windows (`user32::window::CASCADE_SAVED`), 71's to
-/// 101's not the modules the outermost FreeLibrary frees
-/// (`kernel32::module::UNLOADING_SAVED`), 71's to 102's no OpenGL
-/// raster position (`opengl32::raster::RASTER_SAVED`), 71's to 103's
-/// not the format GDI's bitmaps were made in (`gdi32::DDB_FORMAT_SAVED`),
-/// 71's to 104's not which entries of a palette share their nearest
-/// color's entry (`gdi32::palette::NEAREST_SAVED`), 71's to 105's not
-/// the DPMI memory of a DOS program's PIF (`dosvm::DOSVM_DPMI`), 71's
-/// to 106's not the size a memory DC's bitmap had at SelectObject
-/// (`gdi32::dc::BITMAP_SIZE_SAVED`), 71's to 107's not the GDI palette
-/// a DirectDraw palette is realized through
-/// (`ddraw::palette::GDI_PALETTE_SAVED`), 71's to 108's not SETUPX's
-/// open INF files, LDIDs and copy queue (`win16::setupx::SETUPX_SAVED`),
-/// 71's to 109's no Running Object Table (`ole32::ROT_SAVED`), 71's
-/// to 110's no installable ACM drivers (`msacm32::DRIVERS_SAVED`),
-/// 71's to 111's no filter mappers or device monikers
-/// (`dshow::Kind::Mapper`, `Device` and `Bag`, which they load
-/// without), 71's to 112's no TOOLHELP notification callbacks
-/// (`win16::notify::NOTIFY_SAVED`), 71's to 113's the last errors
-/// outside the TIBs and the TLS slots at TIB+100h
-/// (`win32::thread::TIB_98`, which the load moves), 71's to 114's no
-/// VxD handles (`object::Kind::Vxd`, which they load without), 71's
-/// to 115's no Unicode interfaces of DirectInput
-/// (`dinput::WIDE_SAVED`), 71's to 116's no True Color desktop depths
-/// (`DesktopDepth::TrueColor24` and `TrueColor32`, which they load
-/// without), 71's to 117's not the order the Win16 selectors were freed in
-/// (`win16::ldt::FREED_SAVED`), 71's to 118's not the in-process servers a
-/// Win16 task's COMPOBJ loaded (`win16::ole2::SERVERS_SAVED`), 71's to
-/// 119's no OLE standard font or picture objects
-/// (`oleaut32::font::FONTS_SAVED`), 71's to 120's no devices of 16-bit
-/// MCI drivers (`winmm::mci::DRIVERS16_SAVED`), 71's to 121's not the
-/// palettes the codecs were given (`vfw::PALETTES_SAVED`), 71's to
-/// 122's not the DLLs of other processes' hooks
-/// (`user32::hook::MODULES_SAVED`), 71's to 123's not which codecs
-/// leave transparent pixels alone (`vfw::TRANSPARENT_SAVED`), 71's to
-/// 125's no calls of 32-bit code by 16-bit code under way and no
-/// selectors based at a Win32 process's memory (`win16::flat::SL_SAVED`),
-/// 71's to 126's no printer DCs (`gdi32::print::PRINT_SAVED`), 71's to
-/// 128's no rich edit control's background
-/// (`user32::controls::edit::BACK_SAVED`), 71's to 130's no entries of
-/// raw DDE messages' lParams (`user32::ddelparam::LPARAMS_SAVED`), 71's
-/// to 131's no heap ranges of one block each, which DirectDraw's
-/// surfaces have (`heap::ALONE_SAVED`), and 71's to 132's no local atoms
-/// (`kernel32::atom::LOCAL_SAVED`) and no OLE 1 servers
-/// (`olesvr32::SAVED`).
-const WIN32_LOADS: [u16; 60] = [
-    71,
-    72,
-    73,
-    74,
-    75,
-    76,
-    77,
-    78,
-    79,
-    80,
-    81,
-    82,
-    83,
-    84,
-    85,
-    86,
-    87,
-    88,
-    89,
-    90,
-    91,
-    92,
-    93,
-    94,
-    95,
-    96,
-    97,
-    98,
-    99,
-    100,
-    101,
-    102,
-    103,
-    104,
-    105,
-    106,
-    107,
-    108,
-    109,
-    110,
-    111,
-    112,
-    113,
-    114,
-    115,
-    116,
-    117,
-    118,
-    119,
-    120,
-    121,
-    122,
-    123,
-    125,
-    126,
-    128,
-    130,
-    131,
-    132,
-    WIN32_VERSION,
-];
+const WIN32_VERSION: u16 = 141;
+/// The W32 versions this rust-dos loads: 136 to 140 and its own (138's
+/// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
+/// Direct3D 9's, `d3d9::states::VS_SAVED`, and 140's no VxDs loaded
+/// from files, `vxdldr::VXD_SAVED`). A state saved before 136
+/// holds the built-in Windows' stubs in RAM with traps of 16-bit ids
+/// (`FE 3E lo hi`), which this one reads as 24-bit ones (`win32::trap`):
+/// the program would call other functions than its own, so the state
+/// doesn't load. States without a Windows program running have no W32
+/// section and load as they did.
+const WIN32_LOADS: [u16; 6] = [136, 137, 138, 139, 140, WIN32_VERSION];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;
 const VFX1_VERSION: u16 = 1;
@@ -202,6 +63,8 @@ const PIT2_VERSION: u16 = 1;
 /// read-back status gives, the status latches and channel 1.
 const PIT_8254_VERSION: u16 = 1;
 const TSC_VERSION: u16 = 1;
+/// What is left of video memory's bus time to charge (`bus::video_bus`).
+const VIDEO_BUS_VERSION: u16 = 1;
 /// 2: each queued make code's scan code, and whether one was read and not
 /// handled yet. Version 1 still loads.
 const KEY_QUEUE_VERSION: u16 = 2;
@@ -293,6 +156,8 @@ impl Bus {
             mach64,
             toadforce,
             toadforce_memory,
+            // A setting, which the state's header brings.
+            toadforce_identity: _,
             retraces,
             last_flip,
             last_present: _,
@@ -350,6 +215,9 @@ impl Bus {
             faked_io: _,
             port_log: _,
             profile: _,
+            // Its timings come from the settings, its charges from the
+            // speed; what is left of them goes in the VBUS section.
+            video_cost,
             guest_paging: _,
             guest_fault: _,
             // Requests to the front end, which it carries out before a
@@ -433,6 +301,11 @@ impl Bus {
         // The time stamp counter's clock, in a section of its own so states
         // saved before it load (counting instructions, as it did then).
         w.section(b"TSC ", TSC_VERSION, |w| clock.tsc.save(w));
+        // What is left of video memory's bus time to charge, likewise.
+        w.section(b"VBUS", VIDEO_BUS_VERSION, |w| {
+            clock.video_frac.save(w);
+            video_cost.pending_reads().save(w);
+        });
         // Which queued keystrokes the BIOS never saw, in a section of its
         // own so states saved before it load.
         w.section(b"KEYQ", KEY_QUEUE_VERSION, |w| kbd.save_queue(w));
@@ -706,6 +579,8 @@ impl Bus {
             mach64,
             toadforce,
             toadforce_memory,
+            // A setting, which the state's header brings.
+            toadforce_identity: _,
             retraces,
             last_flip,
             last_present,
@@ -759,6 +634,7 @@ impl Bus {
             faked_io: _,
             port_log: _,
             profile: _,
+            video_cost,
             guest_paging: _,
             guest_fault: _,
             config_ui_requested: _,
@@ -887,6 +763,16 @@ impl Bus {
         clock.tsc = Default::default();
         if r.next_is(b"TSC ") {
             clock.tsc.load(&mut r.section(b"TSC ", TSC_VERSION)?)?;
+        }
+        // States saved before video memory's bus time had none left.
+        clock.video_frac = 0;
+        video_cost.set_pending_reads(0);
+        if r.next_is(b"VBUS") {
+            let mut section = r.section(b"VBUS", VIDEO_BUS_VERSION)?;
+            clock.video_frac.load(&mut section)?;
+            let mut reads = 0u64;
+            reads.load(&mut section)?;
+            video_cost.set_pending_reads(reads);
         }
         if r.next_is(b"KEYQ") {
             kbd.load_queue(&mut r.section_of(b"KEYQ", &[1, KEY_QUEUE_VERSION])?)?;
@@ -1236,6 +1122,12 @@ impl Bus {
         // The system's time starts from the machine's clock again, which
         // isn't in the state (`kernel32::time::now`).
         self.win32.system_clock = None;
+        // Direct3D's vertex shader programs, which the state doesn't
+        // keep, made again from their functions.
+        self.win32.after_load();
+        // The file mappings are swept after the next call, as the state
+        // doesn't say whether something let one go since the last sweep.
+        self.win32.mappings_due = true;
         // Each thread's time counts from the load, as the state doesn't
         // keep it (`thread::Times`).
         self.win32.times = Default::default();
@@ -1375,6 +1267,13 @@ mod tests {
         (131, 0x60FB_043A_1EF2_BECC), // raw DDE messages' lParams
         (132, 0x2E4F_7140_95CA_9B57), // heap ranges of one block each
         (133, 0x2A0F_E4F3_7203_C27E), // each process's local atoms and OLE 1 servers
+        (135, 0xE499_F261_A865_838A), // DirectMusic styles, chords, commands and motifs
+        (136, 0xE499_F261_A865_838A), // traps with ids of three bytes, in RAM
+        (137, 0x6628_9309_97FA_0393), // the arguments of an engine DOS started
+        (138, 0x1A6A_1C17_82A7_2CC8), // threads' APCs and execution state, alertable waits
+        (139, 0x0ACE_48F4_0AB5_5831), // D3D9.DLL
+        (140, 0x4501_1CF6_0E5C_2850), // D3D9's vertex shaders
+        (141, 0xDA85_10B0_234F_662B), // VxDs loaded from files, threads' run times
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

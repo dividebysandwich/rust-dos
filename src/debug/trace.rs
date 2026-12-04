@@ -129,7 +129,7 @@ pub fn hex_bytes(bytes: &[u8]) -> String {
 }
 
 /// What the emulator's service trap at the start of `bytes` runs (the
-/// `FE 38..3B vv` and `FE 3E nn nn` kinds of `exec::service_trap`), or
+/// `FE 38..3B vv` and `FE 3E nn nn nn` kinds of `exec::service_trap`), or
 /// None if it holds none.
 /// An interrupt's line gives AX, its function, when `ax` is known. In
 /// protected mode (`pm`) `FE 38` and `FE 39` are the invalid FE /7 opcode
@@ -137,8 +137,8 @@ pub fn hex_bytes(bytes: &[u8]) -> String {
 /// virtual-8086 mode. A built-in Windows trap in 16-bit protected-mode
 /// code (`code32` false) is a Win16 system module's stub.
 pub fn trap_name(bytes: &[u8], ax: Option<u16>, pm: bool, code32: bool) -> Option<String> {
-    if let &[0xFE, rust_dos::win32::TRAP, lo, hi, ..] = bytes {
-        let id = u16::from_le_bytes([lo, hi]);
+    if let &[0xFE, rust_dos::win32::TRAP, b0, b1, b2, ..] = bytes {
+        let id = rust_dos::win32::trap_id([b0, b1, b2]);
         return Some(rust_dos::win32::trap_name(id, pm && !code32));
     }
     let &[0xFE, kind @ 0x38..=0x3B, vv, ..] = bytes else {
@@ -158,15 +158,20 @@ pub fn trap_name(bytes: &[u8], ax: Option<u16>, pm: bool, code32: bool) -> Optio
 }
 
 /// How many bytes the service trap at the start of `bytes` has: the
-/// built-in Windows's have a word after their kind, the others a byte.
+/// built-in Windows's have three bytes of id after their kind, the others
+/// a byte.
 pub fn trap_len(bytes: &[u8]) -> usize {
-    if bytes.get(1) == Some(&rust_dos::win32::TRAP) { 4 } else { 3 }
+    if bytes.get(1) == Some(&rust_dos::win32::TRAP) {
+        rust_dos::win32::TRAP_LEN as usize
+    } else {
+        3
+    }
 }
 
 /// Whether `bytes` start with a service trap that `trap_name` names, in
 /// protected mode (`pm`) or outside it, without building the name.
 fn is_trap(bytes: &[u8], pm: bool) -> bool {
-    matches!(bytes, &[0xFE, rust_dos::win32::TRAP, _, _, ..])
+    matches!(bytes, &[0xFE, rust_dos::win32::TRAP, _, _, _, ..])
         || matches!(bytes, &[0xFE, kind @ 0x38..=0x3B, _, ..] if !(pm && kind <= 0x39))
 }
 
@@ -343,35 +348,49 @@ mod tests {
         // protected-mode code and of a built-in DLL in 32-bit code: 0466h
         // is USER's PeekMessage in the one and a 32-bit function in the
         // other.
-        let id = |module: u16, index: u16| (module << 10 | index).to_le_bytes();
-        let [lo, hi] = id(1, 0x66);
+        let id = |module: u32, index: u32| rust_dos::win32::trap(module << 10 | index);
         let pm16 = TraceEntry {
             pm: true,
-            ..code(&[0xFE, 0x3E, lo, hi])
+            ..code(&id(1, 0x66))
         };
-        assert_eq!(pm16.disasm(), (4, "Win16 USER.PeekMessage".to_string()));
+        assert_eq!(pm16.disasm(), (5, "Win16 USER.PeekMessage".to_string()));
         let pm32 = TraceEntry {
             pm: true,
             code32: true,
-            ..code(&[0xFE, 0x3E, lo, hi])
+            ..code(&id(1, 0x66))
         };
         assert_eq!(pm32.disasm().1, rust_dos::win32::trap_name(0x0466, false));
         assert!(pm32.disasm().1.starts_with("Win32 "));
         // KERNEL's last 64 ids, 3C0h on, are functions it doesn't have.
-        let [lo, hi] = id(0, 0x3C0 + 2);
         let missing = TraceEntry {
             pm: true,
-            ..code(&[0xFE, 0x3E, lo, hi])
+            ..code(&id(0, 0x3C0 + 2))
         };
         assert_eq!(missing.disasm().1, "Win16 missing function 2");
         // The system's traps keep their names in any code.
+        let start = [0xFE, 0x3E, 0x00, 0x03, 0xF0];
         assert_eq!(
-            trap_name(&[0xFE, 0x3E, 0x00, 0xF3], None, false, false).as_deref(),
+            trap_name(&start, None, false, false).as_deref(),
             Some("Win32 start")
         );
         assert_eq!(
-            trap_name(&[0xFE, 0x3E, 0x00, 0xF3], None, true, false).as_deref(),
+            trap_name(&start, None, true, false).as_deref(),
             Some("Win32 start")
+        );
+        // An id of DLL index FFh, which no built-in DLL has, and a
+        // missing function's stub are named by all three bytes of their
+        // ids. A new built-in DLL takes the next free index, and FFh is
+        // the last the ids have room for (`win32::MAX_DLLS`), so it stays
+        // free until there are 256 built-in DLLs.
+        let no_dll = TraceEntry {
+            pm: true,
+            code32: true,
+            ..code(&[0xFE, 0x3E, 0x03, 0xF0, 0x0F])
+        };
+        assert_eq!(no_dll.disasm(), (5, "Win32 0FF003h".to_string()));
+        assert_eq!(
+            trap_name(&[0xFE, 0x3E, 0x02, 0x00, 0x10], None, true, true).as_deref(),
+            Some("Win32 missing function 2")
         );
     }
 

@@ -98,9 +98,12 @@ pub enum Kind {
         next: Vec<u32>,
     },
     /// A VxD CreateFileA opened for DeviceIoControl (`\\.\VWIN32`):
-    /// its name (kernel32/device.rs).
+    /// its name (kernel32/device.rs), and for a VxD a program loaded
+    /// (vxdldr.rs) whether it goes when its last handle closes
+    /// (FILE_FLAG_DELETE_ON_CLOSE).
     Vxd {
         name: String,
+        unload: crate::savestate::Since<{ super::vxdldr::VXD_SAVED }, bool>,
     },
 }
 
@@ -142,6 +145,11 @@ pub struct Objects {
     /// The DOS file table entries of files whose objects went, which
     /// `close_files` closes.
     pub closed: Vec<u16>,
+    /// Whether a mapping's object went since the file mappings were last
+    /// swept (`kernel32::sweep_mappings`). Another kind's can't let a
+    /// mapping go: the sweep keeps a mapping whose object slot holds
+    /// that mapping, and a slot is used again only once it is empty.
+    pub(crate) went: bool,
 }
 
 impl Objects {
@@ -185,8 +193,10 @@ impl Objects {
         {
             object.refs = object.refs.saturating_sub(1);
             if object.refs == 0 {
-                if let Kind::File { sft, .. } = object.kind {
-                    self.closed.push(sft);
+                match object.kind {
+                    Kind::File { sft, .. } => self.closed.push(sft),
+                    Kind::Mapping { .. } => self.went = true,
+                    _ => {}
                 }
                 *slot = None;
             }
@@ -316,8 +326,17 @@ pub fn close_of(cpu: &mut Cpu, pid: u32, handle: u32) -> bool {
     true
 }
 
-/// Close in DOS the files whose objects went.
+/// Close in DOS the files whose objects went. Inlined, as it runs after
+/// every call of a built-in function and nearly always has none to close.
+#[inline]
 pub fn close_files(bus: &mut crate::bus::Bus) {
+    if !bus.win32.objects.closed.is_empty() {
+        close_listed(bus);
+    }
+}
+
+#[inline(never)]
+fn close_listed(bus: &mut crate::bus::Bus) {
     for sft in std::mem::take(&mut bus.win32.objects.closed) {
         crate::win32::kernel32::comm::file_closed(bus, sft);
         bus.disk.close_file(sft);
@@ -382,7 +401,7 @@ crate::win32::state_variants!(Kind {
         signaled
     },
     Snapshot { lists, next },
-    Vxd { name },
+    Vxd { name, unload },
 });
 crate::state_fields!(FindEntry {
     attributes,
@@ -393,7 +412,7 @@ crate::state_fields!(FindEntry {
     short
 });
 crate::state_fields!(Object { kind, name, refs });
-crate::state_fields!(Objects { objects, closed });
+crate::state_fields!(Objects { objects, closed } skip { went });
 crate::state_fields!(Handles { handles });
 
 #[cfg(test)]

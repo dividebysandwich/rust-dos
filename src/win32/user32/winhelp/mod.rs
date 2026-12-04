@@ -29,7 +29,7 @@ use crate::cpu::Cpu;
 use crate::win32::gdi32::{self, Rect};
 use crate::win32::kernel32;
 use crate::win32::task::{self, Next, Task};
-use crate::win32::user32::{DLL, address_of, defwnd, paint, string_at, user};
+use crate::win32::user32::{DLL, address_of, current_tid, defwnd, paint, string_at, user};
 
 const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000;
 const WS_POPUP: u32 = 0x8000_0000;
@@ -150,6 +150,25 @@ const K_QUIT: u32 = 7;
 const K_FOCUS: u32 = 8;
 const K_ON_TOP: u32 = 9;
 const K_VERSION: u32 = 10;
+const K_REVEAL: u32 = 11;
+
+/// The viewer's timer that shows its window and brings it to the front,
+/// with the ShowWindow command added to the id. WinHelpA sets it, so
+/// that the window comes up a while after the call, once the caller
+/// waits for its messages, as WINHLP32's does on Windows 98 SE.
+/// WINHLP32 is a program of its own, which has to start, or to take the
+/// request, before it shows the window, so the window goes in front of
+/// the caller's even when the caller raises and activates its own after
+/// the call. Interstate '76's setup does that once it is back from its
+/// Help button's handler, after one more pass of its message loop. A
+/// timer's message comes only when the queue has no other, and not
+/// before REVEAL_DELAY. The delay is a guess at how long WINHLP32 takes
+/// to start, not a measurement. A window another thread made is shown
+/// inside WinHelpA (`show_step`). The ids fit in 16 bits, since a Win16
+/// caller's message loop keeps only those of a WM_TIMER's wParam.
+const REVEAL_TIMER: u32 = 0x5200;
+const REVEAL_DELAY: u32 = 100;
+const WM_TIMER: u32 = 0x0113;
 
 /// The scratch space of the task: strings, a PAINTSTRUCT, a SCROLLINFO.
 const SCRATCH: u32 = 256;
@@ -588,6 +607,17 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             0 => Next::call(address_of(cpu, "DestroyWindow"), &[t.var(1)], 1),
             _ => Next::Done(1),
         },
+        // REVEAL_TIMER: the timer killed, the window shown with
+        // `t.var(2)`, and in front.
+        K_REVEAL => match t.step {
+            0 => {
+                let id = REVEAL_TIMER + t.var(2);
+                Next::call(address_of(cpu, "KillTimer"), &[t.var(1), id], 1)
+            }
+            1 => Next::call(address_of(cpu, "ShowWindow"), &[t.var(1), t.var(2)], 2),
+            2 => Next::call(address_of(cpu, "SetForegroundWindow"), &[t.var(1)], 3),
+            _ => Next::Done(0),
+        },
         K_FOCUS => match t.step {
             0 => Next::call(address_of(cpu, "SetFocus"), &[t.var(1)], 1),
             _ => Next::Done(0),
@@ -645,7 +675,8 @@ fn write_str(cpu: &mut Cpu, at: u32, s: &str, max: usize) {
 }
 
 /// Open the viewer: its window, the topic window, the buttons; then
-/// show the topic.
+/// show the topic. The window shows once the caller waits for its
+/// messages (REVEAL_TIMER).
 fn open_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let instance = DLL.base;
     let class = t.scratch;
@@ -719,7 +750,13 @@ fn open_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         8 => {
             let frame = viewer(cpu).map_or(0, |v| v.frame);
-            Next::call(address_of(cpu, "ShowWindow"), &[frame, SW_SHOWNORMAL], 9)
+            // SetTimer with no window would start a timer of the
+            // thread's, which nothing kills.
+            if frame == 0 {
+                return Next::Done(1);
+            }
+            let args = [frame, REVEAL_TIMER + SW_SHOWNORMAL, REVEAL_DELAY, 0];
+            Next::call(address_of(cpu, "SetTimer"), &args, 9)
         }
         _ => Next::Done(1),
     }
@@ -777,7 +814,9 @@ fn menu_bar(cpu: &mut Cpu) -> u32 {
 /// Show the topic chosen in the open viewer; `t.var(1)` is set when the
 /// viewer itself goes there, so its window is left as it is, and
 /// `t.var(2)` when the viewer has a file it didn't have, whose title its
-/// window then takes.
+/// window then takes. Otherwise the window comes to the front once the
+/// caller waits for its messages (REVEAL_TIMER), or at once if another
+/// thread made it.
 fn show_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let Some(v) = viewer(cpu) else {
         return Next::Done(0);
@@ -796,20 +835,27 @@ fn show_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         }
         1 => Next::call(address_of(cpu, "InvalidateRect"), &[topic, 0, 1], 2),
         2 if t.var(1) == 0 => {
-            let iconic = user(cpu)
+            let (iconic, tid) = user(cpu)
                 .window(frame)
-                .is_some_and(|w| w.style & 0x2000_0000 != 0);
+                .map_or((false, 0), |w| (w.style & 0x2000_0000 != 0, w.tid));
             let show = if iconic { SW_RESTORE } else { SW_SHOWNORMAL };
-            Next::call(address_of(cpu, "ShowWindow"), &[frame, show], 3)
+            // A window another thread made, such as WINHELP.EXE's, is
+            // shown now: the caller may bring it to the front, and the
+            // thread that made it may be refused that.
+            if tid != current_tid(cpu) {
+                return Next::call(address_of(cpu, "ShowWindow"), &[frame, show], 6);
+            }
+            let args = [frame, REVEAL_TIMER + show, REVEAL_DELAY, 0];
+            Next::call(address_of(cpu, "SetTimer"), &args, 3)
         }
         2 => Next::call(address_of(cpu, "SetFocus"), &[topic], 5),
-        3 => Next::call(address_of(cpu, "SetForegroundWindow"), &[frame], 4),
-        4 if t.var(2) != 0 => {
+        3 if t.var(2) != 0 => {
             let text = t.scratch + S_TEXT;
             let title = title(cpu);
             write_str(cpu, text, &title, 128);
             Next::call(address_of(cpu, "SetWindowTextA"), &[frame, text], 5)
         }
+        6 => Next::call(address_of(cpu, "SetForegroundWindow"), &[frame], 3),
         _ => Next::Done(1),
     }
 }
@@ -1029,6 +1075,12 @@ pub fn frame_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_SIZE if ours => {
             let (w, h) = (lp & 0xFFFF, lp >> 16);
             task::start(cpu, task::WINHELP, vec![K_SIZE, w, h], 0)
+        }
+        // Also for the empty window a loaded state leaves, which would
+        // otherwise stay hidden if the state was saved before it showed.
+        WM_TIMER if wp == REVEAL_TIMER + SW_SHOWNORMAL || wp == REVEAL_TIMER + SW_RESTORE => {
+            let show = wp - REVEAL_TIMER;
+            task::start(cpu, task::WINHELP, vec![K_REVEAL, hwnd, show], 0)
         }
         WM_SETFOCUS if ours => {
             let topic = viewer(cpu).map_or(0, |v| v.topic);

@@ -29,6 +29,7 @@
 
 use super::state;
 use crate::cpu::Cpu;
+use crate::fixed_vec::FixedVec;
 use crate::voodoo::banshee::{self as b, render3d};
 use crate::voodoo::regs::*;
 use crate::win32::ddraw::display;
@@ -99,12 +100,13 @@ pub fn tmu_chip(tmu: u32) -> u32 {
 
 /// The window offset of 3D register `reg` for the chips `chips`.
 fn reg_offset(cpu: &Cpu, chips: u32, reg: usize) -> u32 {
+    offset_on(banshee(cpu), chips, reg)
+}
+
+/// The same on a Banshee or Voodoo3 (`banshee`), or on another card.
+fn offset_on(banshee: bool, chips: u32, reg: usize) -> u32 {
     let offset = (chips & 0xF) << 10 | (reg as u32 & 0xFF) << 2;
-    if banshee(cpu) {
-        0x20_0000 | offset
-    } else {
-        offset
-    }
+    if banshee { 0x20_0000 | offset } else { offset }
 }
 
 /// Write the 3D register `reg` of the chips `chips`.
@@ -116,6 +118,18 @@ pub fn write(cpu: &mut Cpu, chips: u32, reg: usize, value: u32) {
 /// Write a float register.
 pub fn write_f(cpu: &mut Cpu, chips: u32, reg: usize, value: f32) {
     write(cpu, chips, reg, value.to_bits());
+}
+
+/// Float registers written one after another, `(chips, reg, value)` each
+/// as `write_f` writes it, in one call into the bus
+/// (`Bus::voodoo_write_run`): a triangle's parameters and its command.
+pub fn write_f_run<const N: usize>(cpu: &mut Cpu, writes: &FixedVec<(u32, usize, f32), N>) {
+    let banshee = banshee(cpu);
+    let mut run = FixedVec::<(u32, u32), N>::new((0, 0));
+    for &(chips, reg, value) in writes.iter() {
+        run.push((offset_on(banshee, chips, reg), value.to_bits()));
+    }
+    cpu.bus.voodoo_write_run(&run);
 }
 
 /// Read the 3D register `reg`.

@@ -302,6 +302,11 @@ jobs:
       - name: Test the timing tool
         run: '"$FIXTURE_PYTHON" tools/test_timing.py -v'
 
+      # tools/icount.py's own logic, on made-up summaries and Callgrind
+      # output, with no cargo or Valgrind.
+      - name: Test the instruction-count tool
+        run: '"$FIXTURE_PYTHON" tools/test_icount.py -v'
+
       - name: Run tests
         if: matrix.full
         run: cargo nextest run --workspace --locked --profile ci

@@ -97,11 +97,11 @@ impl Task {
     }
 
     /// Make the function run again from its start when the thread goes
-    /// on: its stub's trap, 4 bytes before the return instruction it
-    /// returns to, with the stack it was called with. For a function that
-    /// makes the thread wait.
+    /// on: its stub's trap, `TRAP_LEN` bytes before the return
+    /// instruction it returns to, with the stack it was called with. For
+    /// a function that makes the thread wait.
     pub fn retry(&self, cpu: &mut Cpu) {
-        cpu.set_eip(self.resume.0.wrapping_sub(4));
+        cpu.set_eip(self.resume.0.wrapping_sub(crate::win32::TRAP_LEN));
         cpu.set_esp(self.resume.1);
     }
 }
@@ -164,6 +164,8 @@ pub static TASKS: &[Step] = &[
     super::msacm32::drivers::step,
     super::oleaut32::objects_step,
     super::riched32::stream_step,
+    super::dmusic::stream_step,
+    super::advpack::step,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -197,6 +199,8 @@ pub const RECEIVE: u16 = 47;
 pub const MSACM32: u16 = 48;
 pub const OLEAUT32_OBJECTS: u16 = 49;
 pub const RICHED32_STREAM: u16 = 50;
+pub const DMUSIC_STREAM: u16 = 51;
+pub const ADVPACK: u16 = 52;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's
@@ -314,5 +318,27 @@ pub fn returned(cpu: &mut Cpu, value: u32, call: Call) {
     let task = Task::decode(&call.data, call.resume);
     if let Some(v) = run(cpu, task, call.resume, value) {
         call::finish(cpu, call.resume, v);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A task that waits runs its function again from the stub's trap,
+    /// a whole trap before the return the function was at.
+    #[test]
+    fn retry_goes_back_to_the_start_of_the_trap() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let stub = 0x1000_0040;
+        let task = Task {
+            kind: 0,
+            step: 0,
+            scratch: 0,
+            vars: Vec::new(),
+            resume: (stub + crate::win32::TRAP_LEN, 0x8000),
+        };
+        task.retry(&mut cpu);
+        assert_eq!((cpu.eip(), cpu.esp()), (stub, 0x8000));
     }
 }

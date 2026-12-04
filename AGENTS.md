@@ -70,8 +70,11 @@ it locally only when you can't use CI.
   `mod <file>;` line in that folder's `main.rs`. Helpers that one folder
   uses live in it. Those that several use live in `tests/common/`, and
   each folder's `main.rs` declares them with `#[path]`.
-- Push, and fix the branch if CI fails. A pull request can be marked
-  ready once the tests that cover it have passed, locally or in CI.
+- Push, and never wait for CI: go on with the next step while it runs. Look
+  at the runs each time you come back to the pull request and before you
+  report, and fix on the branch what a failed one shows. A run still going
+  then is left to whoever merges the pull request, who fixes a red run
+  first. A pull request can be marked ready before its runs end.
 
 ## A pull request's lifecycle: draft until it is proven better than main
 
@@ -327,12 +330,24 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   as "Removing work" in `docs/comparing-builds.md` defines it. Read that
   first: it also says what the description has to show.
 - **Any other change made for speed** shows its output unchanged in the
-  same way, and stays a draft until it is timed. Time the program it is
-  for and each program in its "Regression check", on a quiet machine,
-  main against the branch on the same machine and scene, with a `check`
-  of `tools/timing.py`, unless "Timing runs" asks for a series. A
-  regression program that stays slower is explained or fixed before the
-  pull request leaves draft.
+  same way. Its instruction counts come next, since they need no quiet
+  machine ("Counts come first" in `docs/comparing-builds.md`):
+  `tools/icount.py program` on the program it is for, and for a change
+  contained in a function or a flow, a benchmark of it, whose counts
+  have to drop, unless it saves time that no count shows. The counts and
+  a profile then predict its gain. One under the noise isn't timed for
+  speed: "The program a speed change is for comes first" there says
+  what becomes of it. One over the noise stays a draft until it is
+  timed. Then time the program it is for, alone, on a quiet machine,
+  main against the branch on the same machine and scene: a first pair of
+  `tools/timing.py` (`run --first-pair`) that has to show the branch
+  ahead, then a `series` of the same scene. Report its verdicts before
+  timing anything else. Only a clear win for it, as that section defines
+  it, goes on to timing the programs in its "Regression check", each
+  with a `check` unless "Timing runs" asks for a series; otherwise the
+  change is reworked for that program first. A regression program that
+  stays slower is explained or fixed before the pull request leaves
+  draft.
 - **A change not made for speed**, such as a fix, needs the evidence in
   step 4 of the lifecycle. It is timed too if it changes
   performance-sensitive code: code that runs for each instruction,
@@ -343,9 +358,12 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   that code, as "Timing runs" says. If none does, time the program the
   work is for, except in tier 3. A slowdown that those runs confirm is
   explained or fixed. One that stays unclear is reported and doesn't
-  hold the change back. If such a change isn't in performance-sensitive
-  code, it isn't timed, and its description makes no claim about how
-  fast the host runs it.
+  hold the change back. A change there that keeps the work the same, a
+  refactor such as sharing code between two cards, shows that first
+  with the counts above, taken on the programs it would be timed on,
+  and is timed only where they rise or can't see its cost. A change not
+  made for speed that isn't in performance-sensitive code isn't timed,
+  and its description makes no claim about how fast the host runs it.
 - **On a busy machine** (the user says so, or `rust-dos-lock status`
   shows others' emulators running for long), take no timings, and go on
   with the deterministic evidence. A change that needs timings stays a
@@ -395,8 +413,8 @@ whether a program that works on main can take the changed path:
   the code and draw the same, stop.
 - Whatever the tier, every test file that covers the changed code
   passes, locally or in CI ("Checking a change" says which CI jobs run
-  which tests), before the pull request is marked ready. CI's Windows
-  and macOS jobs run none of `tests/win32`.
+  which tests), before the pull request is merged. CI's Windows and
+  macOS jobs run none of `tests/win32`.
 
 ## Comparing what two builds draw: deterministic runs
 

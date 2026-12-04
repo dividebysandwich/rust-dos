@@ -49,18 +49,20 @@ macro_rules! hr {
     };
 }
 
-mod caps;
+pub mod caps;
 pub mod copy;
-mod device;
-mod direct3d;
-mod draw;
-mod resource;
-mod shader;
-mod states;
+pub mod device;
+pub mod direct3d;
+pub mod draw;
+pub mod program;
+pub mod resource;
+pub mod shader;
+pub mod states;
 
 use super::com::{self, Guid};
 use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 
 pub use device::Device;
 pub use resource::{Buffer, Private, Surface, SwapChain, Texture};
@@ -769,14 +771,34 @@ pub struct Object {
     pub texture: Option<Texture>,
     pub buffer: Option<Buffer>,
     pub chain: Option<SwapChain>,
+    /// Whether it is an object of Direct3D 9's (D3D9.DLL, `d3d9`): its
+    /// interface is one of D3D9's vtables, and what it makes is Direct3D
+    /// 9's too.
+    pub nine: Since<D3D9_SAVED, bool>,
+    /// What an object of a kind only Direct3D 9 has holds, by its vtable
+    /// (`d3d9`): a vertex declaration's elements, a query's type and
+    /// whether it was issued, a state block's handle.
+    pub extra: Since<D3D9_SAVED, Vec<u32>>,
+    /// A vertex shader's program, made of its function (`extra`) when
+    /// it is made, and again after a load, as a state doesn't keep it
+    /// (`State::after_load`).
+    pub program: Option<std::sync::Arc<program::Program>>,
 }
 
-/// Direct3D 8's state: the system's.
+/// Direct3D 8's state, and Direct3D 9's, which shares it: the system's.
 #[derive(Clone, Debug, Default)]
 pub struct State {
     /// The objects, by their ids less 1.
     pub objects: Vec<Option<Object>>,
+    /// How many of D3D9.DLL's D3DPERF_BeginEvent calls no EndEvent has
+    /// matched yet.
+    pub perf_events: Since<D3D9_SAVED, u32>,
 }
+
+/// The W32 version whose states have what Direct3D 9 added: the flag
+/// of an object of Direct3D 9's and what it holds, a device's state of
+/// Direct3D 9's, and D3DPERF's events.
+pub const D3D9_SAVED: u16 = 139;
 
 pub fn state(cpu: &mut Cpu) -> &mut State {
     &mut cpu.bus.win32.d3d8
@@ -807,6 +829,40 @@ impl State {
             .map(|(i, _)| i as u32 + 1)
             .collect()
     }
+
+    /// Make the vertex shaders' programs again after a load, as a state
+    /// doesn't keep them: Direct3D 9's shader objects', each device's
+    /// Direct3D 8 shaders', and a Direct3D 9 device's current one, which
+    /// is its shader object's. A draw then finds them as it did before
+    /// the state was saved.
+    pub fn after_load(&mut self) {
+        use std::sync::Arc;
+        let compile = |f: &[u32]| program::Program::compile(f).map(Arc::new);
+        let shader9 = crate::win32::d3d9::V_VERTEXSHADER9 as u32;
+        for o in self.objects.iter_mut().flatten() {
+            if o.vtable == shader9 {
+                o.program = compile(&o.extra.0[..]);
+            }
+            if let Some(d) = o.dev.as_mut() {
+                for s in d.shaders.iter_mut().flatten() {
+                    s.program = compile(&s.function[..]);
+                }
+            }
+        }
+        let programs: Vec<_> = self
+            .objects
+            .iter()
+            .map(|o| o.as_ref().and_then(|o| o.program.clone()))
+            .collect();
+        for o in self.objects.iter_mut().flatten() {
+            if let Some(n) = o.dev.as_mut().and_then(|d| d.nine.as_mut()) {
+                let at = (*n.vs).checked_sub(1).map(|i| i as usize);
+                n.vs_program = at
+                    .and_then(|i| programs.get(i).cloned().flatten())
+                    .or_else(|| compile(&n.vs_function.0[..]));
+            }
+        }
+    }
 }
 
 pub fn object(cpu: &mut Cpu, id: u32) -> Option<&mut Object> {
@@ -815,8 +871,21 @@ pub fn object(cpu: &mut Cpu, id: u32) -> Option<&mut Object> {
 
 /// Put `object` in the table, as the running process's, with its
 /// interface `vtable` and `refs` references: its id, or 0 when the heap
-/// is full.
+/// is full. What an object of Direct3D 9's makes (a device's IDirect3D9,
+/// a resource's device) is Direct3D 9's, with an interface of D3D9.DLL.
 pub fn add(cpu: &mut Cpu, mut object: Object, vtable: usize, refs: u32) -> u32 {
+    let parent = match object.dev.as_ref() {
+        Some(d) => d.d3d,
+        None => object.device,
+    };
+    if state(cpu).object(parent).is_some_and(|p| *p.nine) {
+        *object.nine = true;
+    }
+    let dll = if *object.nine {
+        super::d3d9::dll_index()
+    } else {
+        dll_index()
+    };
     object.pid = super::user32::current_pid(cpu);
     object.vtable = vtable as u32;
     object.refs = refs;
@@ -831,7 +900,7 @@ pub fn add(cpu: &mut Cpu, mut object: Object, vtable: usize, refs: u32) -> u32 {
             s.objects.len() as u32
         }
     };
-    let Some(iface) = com::new_interface(cpu, dll_index(), vtable, id, 0) else {
+    let Some(iface) = com::new_interface(cpu, dll, vtable, id, 0) else {
         state(cpu).objects[id as usize - 1] = None;
         return 0;
     };
@@ -849,10 +918,19 @@ pub fn add(cpu: &mut Cpu, mut object: Object, vtable: usize, refs: u32) -> u32 {
 }
 
 /// The object `this` is an interface of: its vtable's place and its id.
+/// The interface is D3D8.DLL's for an object of Direct3D 8's and
+/// D3D9.DLL's for one of Direct3D 9's, whose first vtables are of the
+/// same kinds in the same places.
 pub fn of(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
-    let (vtable, id) = com::interface_of(cpu, dll_index(), this)?;
+    let (nine, (vtable, id)) = match com::interface_of(cpu, dll_index(), this) {
+        Some(found) => (false, found),
+        None => (
+            true,
+            com::interface_of(cpu, super::d3d9::dll_index(), this)?,
+        ),
+    };
     let o = state(cpu).object(id)?;
-    (o.iface == this).then_some((vtable, id))
+    (o.iface == this && *o.nine == nine).then_some((vtable, id))
 }
 
 /// The interface of the object `id`.
@@ -958,6 +1036,9 @@ pub fn destroy(cpu: &mut Cpu, id: u32) {
     if o.surface.is_some() || o.texture.is_some() || o.buffer.is_some() || o.chain.is_some() {
         resource::destroyed(cpu, id, &o);
     }
+    if *o.nine && o.vtable as usize >= super::d3d9::V_DECLARATION9 {
+        super::d3d9::destroyed(cpu, id, &o);
+    }
     resource::release_private(cpu, &o.private);
     com::free_interface(cpu, o.iface);
     if o.d3d {
@@ -1046,10 +1127,15 @@ fn has_interface(vtable: usize, iid: &Guid) -> bool {
 /// QueryInterface for the object `id`: the HRESULT, with the interface
 /// or NULL at `out`.
 pub fn query(cpu: &mut Cpu, id: u32, iid: &Guid, out: u32) -> u32 {
-    let vtable = state(cpu)
+    let (vtable, nine) = state(cpu)
         .object(id)
-        .map_or(usize::MAX, |o| o.vtable as usize);
-    if has_interface(vtable, iid) {
+        .map_or((usize::MAX, false), |o| (o.vtable as usize, *o.nine));
+    let has = if nine {
+        super::d3d9::has_interface(vtable, iid)
+    } else {
+        has_interface(vtable, iid)
+    };
+    if has {
         give(cpu, id, out);
         return com::S_OK;
     }
@@ -1058,7 +1144,7 @@ pub fn query(cpu: &mut Cpu, id: u32, iid: &Guid, out: u32) -> u32 {
 }
 
 /// QueryInterface(this, iid, out).
-fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, iid, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -1075,14 +1161,14 @@ fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(query(cpu, id, &iid, out))
 }
 
-fn add_ref_method(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub fn add_ref_method(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, id)) = of(cpu, args[0]) else {
         return Some(0);
     };
     Some(add_ref(cpu, id))
 }
 
-fn release_method(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub fn release_method(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, id)) = of(cpu, args[0]) else {
         return Some(0);
     };
@@ -1106,6 +1192,11 @@ crate::state_fields!(Object {
     surface,
     texture,
     buffer,
-    chain
+    chain,
+    nine,
+    extra
+} skip { program });
+crate::state_fields!(State {
+    objects,
+    perf_events
 });
-crate::state_fields!(State { objects });

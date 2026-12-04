@@ -93,7 +93,7 @@ call.rs       calls from the system into the program
 task.rs       USER32 and GDI32 functions that call into the program
 seh.rs        structured exceptions
 registry.rs   the registry
-boot.rs       the session's start: WININIT.INI and RunOnce
+boot.rs       the session's start: temporary folders, WININIT.INI, RunOnce
 dll_files.rs  the built-in DLLs and NOTEPAD.EXE as files in C:\WINDOWS
 screen.rs     the display adapter as the built-in Windows drives it
 kernel32/ user32/ gdi32/ advapi32.rs ole32/ comctl32/ comdlg32/ shell32/
@@ -130,14 +130,26 @@ DOS header, PE header, sections, an export directory with names and
 ordinals, and a code section of stubs (`stubs.rs`):
 
 ```text
-GetTickCount:  FE 3E 04 00     service trap, function 0004h
+GetTickCount:  FE 3E 04 00 00  service trap, function 000004h
                C3              ret       (no arguments, or cdecl)
-Sleep:         FE 3E 05 00
+Sleep:         FE 3E 05 00 00
                C2 04 00        ret 4     (stdcall, one argument)
 ```
 
 The trap reads the arguments off the guest stack, runs the Rust
 function, sets EAX (and EDX), and execution continues with the `RET`.
+Its id is the three bytes after `FE 3E`, low byte first, in ranges set
+out in `src/win32/mod.rs`:
+
+| Ids | What traps with them |
+|---|---|
+| 000000h to 0FFFFFh | a built-in DLL's function: the DLL's place in `stubs::DLLS` (8 bits, 256 DLLs) above the function's place in its table (12 bits, 4096 functions); a 16-bit system module's functions in 16-bit code |
+| 100000h to 1FFFFFh | the stub of a function a built-in DLL doesn't have yet, by its place among the process's (at most 4096) |
+| F00000h on | the system's traps in the ROM: the kind in the second byte, the IDT's vector or the callback's slot in the low one |
+
+A DLL or a table past what its field holds stops the emulator at
+`stubs::id`, and a process that needs more stubs of missing functions
+than it has room for doesn't load, saying so.
 `FE 3E` is a trap kind of its own next to the DOS and DPMI ones
 (`FE 38` to `FE 3B`); `win32::accepts` takes it only from the stubs of a
 running process, and the system's traps only from the ROM. The places
@@ -245,6 +257,20 @@ and the step that goes on when it returns, or the value the function
 returns (`task.rs`). The state between steps is on the guest stack and
 in Rust tables of plain data, which the save state covers.
 
+A VxD that a program loads from its file (CreateFileA of
+`\\.\NAME.VXD`) is guest code too, which runs at level 0 (`vxdldr.rs`).
+The loader reads the LE file, puts its objects in the system arena with
+their fixups applied, and links its DDB into VMM's list and a DeviceInfo
+into VXDLDR's. Sys_Dynamic_Device_Init, DIOC_OPEN, each DeviceIoControl,
+DIOC_CLOSEHANDLE and Sys_Dynamic_Device_Exit call its control procedure
+(`system::enter_vxd`), which returns to an `INT 20h` at the start of
+VMM's code. The program's thread waits in the function meanwhile, and
+the step that goes on when the procedure returns is kept in the thread
+(`Thread::vxd_call`), so a state saved while it runs goes on. The VxD's
+calls of VMM's services come through `INT 20h` as from any level 0 code;
+those the built-in Windows has in Rust are listed in
+`RUST_VMM_SERVICES`.
+
 ## Threads
 
 Guest threads are saved CPU contexts, switched on one host thread
@@ -255,6 +281,14 @@ that another thread sets. A turn ends at the fourth of Windows 98's 5 ms
 timer ticks after it began, an event of the machine's clock of its own,
 as the BIOS's timer interrupt comes only every 55 ms. There are no host
 threads, so the web build works, and runs stay deterministic.
+
+An APC that `QueueUserAPC` queues waits in its thread's list until the
+thread waits alertably (`SleepEx`, `WaitForSingleObjectEx` or
+`WaitForMultipleObjectsEx` with the flag). That wait calls the APCs as
+calls into the program (above), then returns `WAIT_IO_COMPLETION`. A
+thread that already waits alertably stops waiting, and its context goes
+back to the trap of the function it waits in, which runs again and finds
+the APC.
 
 ## Exceptions
 
@@ -362,25 +396,24 @@ against that DLL's results in `undname_vc6.txt`).
   and explicit conversions work for any of them. As with the version,
   the setting is read when the first process starts and kept in save
   states.
-- The built-in DLLs are files in the system directory,
-  `C:\WINDOWS\SYSTEM`, as Windows has its DLLs there: programs and
-  setups that look for a DLL by its file (`CreateFile` or `fopen` for
-  reading, `OpenFile` with `OF_EXIST`, `GetFileAttributes`,
-  `FindFirstFile`) find the ones `LoadLibrary` loads (`dll_files.rs`).
-  Each file is the DLL's PE image: its headers, sections and export
-  directory as it is mapped in a process, with the functions the version
-  of Windows has, and the version resource `GetFileVersionInfo` gives
-  for it. They are there while the built-in Windows is on, and follow
-  the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a 3dfx card
-  alone (`voodoo=true`, or a Banshee or Voodoo3 as the display adapter),
-  `MSIMG32.DLL` from Windows 98 on, and a DLL that `win32_dlls_replace`
-  replaces with one of the folder's not at all. `CRTDLL.DLL`,
-  `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another kind
-  (`forwarders.rs`): no stubs, only an export directory whose every
-  entry forwards to `MSVCRT.DLL`'s function of the same name, but for
-  the few whose arguments the older runtime lays out otherwise. The
-  loader loads them as DLL files and follows the forwarders, so they are
-  modules of their own names.
+- The built-in DLLs are files in the system directory, `C:\WINDOWS\SYSTEM`,
+  as Windows has its DLLs there: programs and setups that look for a DLL by
+  its file (`CreateFile` or `fopen` for reading, `OpenFile` with `OF_EXIST`,
+  `GetFileAttributes`, `FindFirstFile`) find the ones `LoadLibrary` loads
+  (`dll_files.rs`). Each file is the DLL's PE image: its headers, sections
+  and export directory as it is mapped in a process, with the functions the
+  version of Windows has, and the version resource `GetFileVersionInfo`
+  gives for it. They are there while the built-in Windows is on, and follow
+  the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a 3dfx card alone
+  (`voodoo=true`, or a Banshee or Voodoo3 as the display adapter),
+  `MSIMG32.DLL` and `SHLWAPI.DLL` from Windows 98 on, and a DLL that
+  `win32_dlls_replace` replaces with one of the folder's not at all.
+  `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another kind
+  (`forwarders.rs`): no stubs, only an export directory whose every entry
+  forwards to `MSVCRT.DLL`'s function of the same name, but for the few
+  whose arguments the older runtime lays out otherwise. The loader loads
+  them as DLL files and follows the forwarders, so they are modules of their
+  own names.
 
   The files are writable, as Windows' own are, and show as
   FILE_ATTRIBUTE_ARCHIVE. A file of the same name on C: wins: a game
@@ -419,7 +452,7 @@ against that DLL's results in `undname_vc6.txt`).
   channel: `Atapi::run_packet` runs each packet through its task file
   and data port at once, and its delays pass at once. So the disc
   answers as it does to a booted Windows 98, with the same data and the
-  same sense data, MEDIUM ERROR for a sector whose EDC doesn't match.
+  same sense data, MEDIUM ERROR for a sector the drive can't read.
   ASPI shows one host adapter. Its target 0 is the CD-ROM drive a booted
   system's IDE channel would show: the one it shows stays while it has a
   disc, and it moves to a disc in another CD-ROM drive only when its own
@@ -591,18 +624,26 @@ before it starts, to see that it is there.
   (FluidSynth, MT-32, SC-55); MCI CD audio to the CD audio player.
 - **DirectMusic** (DirectX 6.1, `dmusic/`): DMUSIC, DMIME, DMLOADER,
   DMSTYLE, DMBAND and DMCOMPOS, their classes made through OLE32. The
-  loader reads segments (.sgt), MIDI files, DLS collections, bands,
-  styles and chord maps from files, memory or OLE32's streams on global
-  memory and caches them, and the objects load themselves from such
-  streams (IPersistStream::Load); a program's own IStream isn't read. A
-  performance plays segments' sequence, tempo, time signature, system
-  exclusive and band tracks by the emulated clock on the process's
-  multimedia thread, with notifications. Both ports it lists (the
+  performance and the segment also answer to DirectX 7's other IDs of
+  their interfaces (`IID_IDirectMusicPerformance2`,
+  `IID_IDirectMusicSegment2`). The loader reads segments (.sgt), MIDI
+  files, DLS collections, bands, styles and chord maps from files, memory
+  or OLE32's streams on global memory and caches them. The objects load
+  themselves (IPersistStream::Load) and describe what they would load
+  (ParseDescriptor) from any stream, a program's own IStream through its
+  Read. A performance plays segments' sequence, tempo, time signature,
+  system exclusive and band tracks by the emulated clock on the process's
+  multimedia thread, with notifications. A style track's style plays
+  over the chord and command tracks (`dmusic/style.rs`): each measure
+  takes the pattern of the groove level, each part a variation that fits
+  the chord, and the music values become notes of the chord and its
+  scale. The style is found through the loader that loaded the segment,
+  or the IDirectMusicGetLoader of the program's stream it was loaded
+  from. A style's motif (GetMotif) is a segment that plays its pattern
+  over the chord of the primary segment. Both ports it lists (the
   Microsoft Synthesizer and the MIDI mapper) are the MPU-401's
   synthesizer, which plays downloaded DLS instruments by their General
-  MIDI patches. Styles' patterns, chord and command tracks and the
-  composer need the composition engine, which isn't there: they load
-  and play nothing.
+  MIDI patches. The composer isn't there.
 - **Input**: from the emulated 8042 keyboard, the PS/2 mouse and the
   game port, so the frontends, the debug server's input injection and
   key remapping need no changes. DirectInput (`dinput/`) and window
@@ -711,8 +752,10 @@ checked with a probe program there:
   AllocateAndInitializeSid and the token functions). InstallShield's
   engine writes no registry key when InitializeSecurityDescriptor fails.
 - MPR.DLL with WNetGetConnectionA, which finds no drive redirected.
-- GetTempPathA makes the folder it names when it isn't there, as a
-  game's C: drive has no `C:\WINDOWS\TEMP` until something makes it.
+- The temporary folders are there when the session starts: the boot
+  makes the folders TEMP and TMP name and `C:\WINDOWS\TEMP`, as Windows
+  has them from its install on and a game's C: drive starts without
+  them. GetTempPathA makes its folder again when it isn't there.
 - GDI32 keeps metafiles (SetMetaFileBitsEx) and plays them
   (PlayMetaFile): Wise's dialogs draw their pictures from them.
 

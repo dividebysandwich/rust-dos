@@ -460,16 +460,16 @@ fn builtin_node(
     kind: (u32, u32),
 ) -> Node {
     // Windows 95's own files are 4.00.950. DirectX's are those of the
-    // DirectX the registry gives (version.rs): DirectX 8.0a and 8.1 give
+    // DirectX the registry gives (version.rs): DirectX 8.0a and 9.0c give
     // the DLLs of their runtime their own version, as DxDiag shows them
-    // on Windows 98 with 8.1 (DDRAW, DSOUND and DINPUT 4.08.01.0881).
+    // on Windows 98 with 9.0c (DDRAW, DSOUND and DINPUT 4.09.00.0904).
     // DirectX's setups compare their files with these and replace those
     // that are missing or no newer than their own, so the files of
     // DirectX that have no functions here (directx_files.rs) have this
     // version too.
     let directx = super::version::directx(windows).file;
     let version: [u16; 4] = match base.to_ascii_uppercase().as_str() {
-        "DDRAW" | "DSOUND" | "DINPUT" | "DPLAYX" | "D3D8" | "DINPUT8" | "DPNET" => directx,
+        "DDRAW" | "DSOUND" | "DINPUT" | "DPLAYX" | "D3D8" | "D3D9" | "DINPUT8" | "DPNET" => directx,
         "DMUSIC" | "DMIME" | "DMLOADER" | "DMSTYLE" | "DMBAND" | "DMCOMPOS" => directx,
         "D3DIM" | "D3DIM700" | "DDRAW16" | "DDHELP" => directx,
         // DirectX 7 leaves DirectX 6.1's D3DRM.DLL as it is: Windows 98
@@ -487,6 +487,8 @@ fn builtin_node(
         "GLIDE3X" => [3, 3, 0, 667],
         // Windows 98 SE's.
         "MSIMG32" => [5, 0, 1693, 1],
+        // Windows 98 SE's, from Internet Explorer 5.
+        "SHLWAPI" => [5, 0, 2614, 3500],
         "MSACM32" | "DCIMAN32" if windows.is_98() => [4, 3, 0, 1998],
         // The 16-bit AVIFILE.DLL and MSVIDEO.DLL (win16/vfw.rs).
         "AVIFILE" | "MSVIDEO" if windows.is_98() => [4, 3, 0, 1998],
@@ -633,7 +635,8 @@ fn file_resource(cpu: &mut Cpu, name: &str) -> Result<Resource, u32> {
             let system = dir.is_empty()
                 || dir.eq_ignore_ascii_case(super::loader::SYSTEM_DIR)
                 || dir.eq_ignore_ascii_case(super::loader::WINDOWS_DIR);
-            // As LoadLibrary finds it (MSIMG32.DLL from Windows 98 on).
+            // As LoadLibrary finds it (MSIMG32 and SHLWAPI from Windows
+            // 98 on).
             let file_name = super::loader::module_file_name(file);
             match super::loader::builtin_for(&cpu.bus, &file_name) {
                 Some(i) if system && !file.is_empty() => {
@@ -1343,16 +1346,23 @@ mod tests {
     }
 
     /// DirectX's DLLs have the version the registry gives: 8.0a's under
-    /// Windows 95, 8.1's under 98.
+    /// Windows 95, 9.0c's under 98.
     #[test]
     fn directxs_files_have_the_registrys_version() {
         let key = b"\\StringFileInfo\\040904E4\\FileVersion";
         for (windows, version) in [
             (WindowsVersion::Win95, &b"4.08.00.0400\0"[..]),
-            (WindowsVersion::Win98, b"4.08.01.0881\0"),
-            (WindowsVersion::Win98Se, b"4.08.01.0881\0"),
+            (WindowsVersion::Win98, b"4.09.00.0904\0"),
+            (WindowsVersion::Win98Se, b"4.09.00.0904\0"),
         ] {
-            for name in ["DDRAW.DLL", "DSOUND.DLL", "DINPUT.DLL", "D3D8.DLL", "DMUSIC.DLL"] {
+            for name in [
+                "DDRAW.DLL",
+                "DSOUND.DLL",
+                "DINPUT.DLL",
+                "D3D8.DLL",
+                "D3D9.DLL",
+                "DMUSIC.DLL",
+            ] {
                 let resource = builtin_resource(name, windows);
                 let found = query(resource.bytes(), key, true).unwrap();
                 assert_eq!(found.text.unwrap(), version, "{name} {windows:?}");

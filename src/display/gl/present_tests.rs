@@ -1167,10 +1167,6 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
         over.rgba[at..at + 3].fill(255);
         let composed = screen
             .toadforce
-            .0
-            .borrow_mut()
-            .as_mut()
-            .expect("the host renderer")
             .composite(&colour, None, &over, &base);
         let (texture, size) = composed.expect("a picture");
         assert_eq!(size, (16, 16));
@@ -1207,10 +1203,6 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
         ramp[255] = 0x80_C040;
         let composed = screen
             .toadforce
-            .0
-            .borrow_mut()
-            .as_mut()
-            .expect("the host renderer")
             .composite(&colour, Some(&ramp), &over, &base);
         let pixel = read(composed.expect("a picture").0);
         assert_eq!(pixel(8, 1), [0x01, 0xC0, 0x03], "{format:?}");

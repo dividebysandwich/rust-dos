@@ -113,6 +113,11 @@ pub fn frame_ticks() -> u64 {
 /// Instruction counter and the mapping between instructions and emulated
 /// time. The main loop advances `icount` and calls `Bus::service_timers`
 /// whenever it reaches `deadline`.
+///
+/// Translated code adds to `icount` and compares it with `deadline` in
+/// every block, so the two start a cache line, which the rest of the clock
+/// fills, at the start of `Bus` (`cpu::layout`).
+#[repr(C, align(64))]
 pub struct Clock {
     /// Instructions executed since start (plus instructions skipped while
     /// the CPU waited for an interrupt).
@@ -146,6 +151,10 @@ pub struct Clock {
     pub handed_over: u64,
     batch_end: u64,
     cycles_per_ms: u32,
+    /// The fraction of an instruction count, in 1/65536ths, that the
+    /// charges for video memory's bus time left over
+    /// (`bus::video_bus`). It fills the padding after `cycles_per_ms`.
+    pub video_frac: u32,
     base_icount: u64,
     base_ticks: u64,
     /// `base_ticks` in nanoseconds, for events finer than a PIT tick
@@ -194,6 +203,7 @@ impl Clock {
             handed_over: 0,
             batch_end: u64::MAX,
             cycles_per_ms: cycles_per_ms.clamp(MIN_CYCLES, MAX_CYCLES),
+            video_frac: 0,
             base_icount: 0,
             base_ticks: 0,
             base_ns: 0,
@@ -949,7 +959,11 @@ impl Pacer {
     /// never waits long enough for `Auto` to see the halt. A client of the
     /// emulator's DPMI host has no system under it (`set_dpmi_client`).
     /// `Auto` also counts the DOS programs started and ended
-    /// (`set_programs`).
+    /// (`set_programs`), and learns how much 32-bit code the real-mode
+    /// program runs (`Cpu::code386`). A booted DOS's programs never learn
+    /// it: the built-in DOS's EXEC, which starts each program without the
+    /// note, doesn't run there, so 386 code that ran once since the boot,
+    /// a driver's or a demo's, would count for every program after it.
     pub fn end_cpu_frame(
         &mut self,
         cpu: &mut crate::cpu::Cpu,
@@ -962,6 +976,7 @@ impl Pacer {
         self.auto.set_idles(cpu.os_idles || cpu.bus.win32.active());
         self.auto.set_dpmi_client(cpu.bus.dpmi.active() && !cpu.bus.win32.active());
         self.auto.set_programs(cpu.programs.started + cpu.programs.ended);
+        self.auto.set_code386(if cpu.bus.boot.is_none() { cpu.code386 } else { 0 });
         // What the idle skip's watching cost (`Observe::take_watched`) is
         // work of the frame's own, as the rest of `overhead` is: counted
         // per instruction, the proofs that come with each timer event would
@@ -2080,7 +2095,7 @@ crate::state_fields!(PitPort {
     latched,
     status
 });
-crate::state_fields!(Clock { icount, deadline, stalled, idle, batch_end, cycles_per_ms, base_icount, base_ticks, base_ns } skip { tsc, offloaded, disk_wait, handed_over });
+crate::state_fields!(Clock { icount, deadline, stalled, idle, batch_end, cycles_per_ms, base_icount, base_ticks, base_ns } skip { tsc, offloaded, disk_wait, handed_over, video_frac });
 crate::state_fields!(Tsc { base, icount, hz });
 
 #[cfg(test)]

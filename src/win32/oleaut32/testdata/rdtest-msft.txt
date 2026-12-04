@@ -83,3 +83,9 @@ type Shape kind=5 guid={11111111-2222-3333-4444-000000000004} flags=2 ver=0.0 fu
  impl 1 hr=0 href=190 flags=3 -> DShapeEvents
  impl -1 hr=8002802b
  ids(move,DY,dx) hr=0 2 1 0
+type IMaker kind=3 guid={11111111-2222-3333-4444-000000000006} flags=1100 ver=0.0 funcs=1 vars=0 impl=1 vft=32 size=4 align=4 lcid=0 doc=null ctx=0 file=F
+ impl 0 hr=0 href=3 flags=0 -> IDispatch
+ impl -1 hr=8002802b
+ func 0 memid=1 kind=1 inv=1 cc=4 params=1 opt=0 vft=28 flags=0 ret=25 names=2: Make made doc=null
+  param 0 flags=a type=ptr(ptr(user(2bc IMaker)))
+ ids(move,DY,dx) hr=80020006 ffffffff ffffffff ffffffff

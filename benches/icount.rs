@@ -1,0 +1,181 @@
+//! Instruction counts of hot paths, from the scenarios the Criterion
+//! benchmarks time: one slice of the guest loop on each engine, XMS and EMS
+//! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
+//! rendered in three VGA modes, a VESA page flip rendered, the Voodoo 3's
+//! desktop drawn, triangles drawn through the built-in Glide on a
+//! Voodoo3, and a skinned mesh run through a vertex shader on the
+//! processor.
+//!
+//! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
+//! the instructions the host executes in it, without its setup. The count
+//! repeats exactly from run to run, so a change of one instruction between
+//! two builds is the code's own. It runs on Linux only, and by name, as
+//! `tools/icount.py` and the Benchmarks workflow run it
+//! (docs/benchmarks.md). On other systems the program only says so.
+
+#[cfg(target_os = "linux")]
+mod common;
+
+#[cfg(target_os = "linux")]
+mod counted {
+    use crate::common::{awe32, banshee, glide, guest, memory as mem, vga, vshader};
+    use gungraun::prelude::*;
+    use rust_dos::awe32::Emu8000;
+    use rust_dos::cpu::{CoreMode, Cpu};
+    use rust_dos::video::Frame;
+    use rust_dos::voodoo::banshee::Banshee;
+    use rust_dos::voodoo::mem::Vram;
+    use std::hint::black_box;
+
+    // The comments on the benchmarks are plain ones, as
+    // #[library_benchmark] refuses doc comments.
+
+    // One slice (200,000 guest instructions) of the loop of
+    // `benches/cpu.rs`, on a machine past its start-up.
+    #[library_benchmark]
+    #[bench::interpreter(guest::running("icount_interpreter", CoreMode::Normal))]
+    #[bench::recompiler(guest::running("icount_recompiler", CoreMode::Dynamic))]
+    fn slice(mut cpu: Box<Cpu>) -> Box<Cpu> {
+        guest::slice(&mut cpu);
+        cpu
+    }
+
+    library_benchmark_group!(name = cpu; benchmarks = slice);
+
+    // XMS function 0Bh: 64 KB less a word from a block into conventional
+    // memory.
+    #[library_benchmark]
+    #[bench::bytes_65534(mem::xms_machine("icount_xms_to_conventional"))]
+    fn xms_to_conventional(machine: (Box<Cpu>, u16, u16)) -> Box<Cpu> {
+        let (mut cpu, from, _) = machine;
+        mem::xms_move(&mut cpu, 0x1_0000 - 2, from, 0x1000, 0, mem::buffer());
+        cpu
+    }
+
+    // XMS function 0Bh: 1 MB from one block to another.
+    #[library_benchmark]
+    #[bench::bytes_1048576(mem::xms_machine("icount_xms_to_xms"))]
+    fn xms_to_xms(machine: (Box<Cpu>, u16, u16)) -> Box<Cpu> {
+        let (mut cpu, from, to) = machine;
+        mem::xms_move(&mut cpu, 0x10_0000, from, 0, to, 0);
+        cpu
+    }
+
+    // EMS function 57h: 64 KB from a logical page into conventional
+    // memory.
+    #[library_benchmark]
+    #[bench::bytes_65536(mem::ems_machine("icount_ems_to_conventional"))]
+    fn ems_to_conventional(mut cpu: Box<Cpu>) -> Box<Cpu> {
+        black_box(mem::ems_move(&mut cpu));
+        cpu
+    }
+
+    library_benchmark_group!(
+        name = memory;
+        benchmarks = xms_to_conventional, xms_to_xms, ems_to_conventional
+    );
+
+    // One video frame (735 samples) of the AWE32's 32 voices with each
+    // filter preset of `benches/audio.rs`.
+    #[library_benchmark]
+    #[bench::open(awe32::playing(awe32::PRESETS[0]))]
+    #[bench::static_filter(awe32::playing(awe32::PRESETS[1]))]
+    #[bench::filter_env(awe32::playing(awe32::PRESETS[2]))]
+    #[bench::filter_lfo(awe32::playing(awe32::PRESETS[3]))]
+    fn awe32_frame(mut chip: Emu8000) -> Emu8000 {
+        black_box(awe32::frame(&mut chip));
+        chip
+    }
+
+    library_benchmark_group!(name = audio; benchmarks = awe32_frame);
+
+    // A 32x32 sprite drawn a step on through the planes and the frame
+    // rendered, in modes 0Dh and 12h.
+    #[library_benchmark]
+    #[bench::mode_0dh(vga::planar_machine("icount_planar_0dh", 0x0D))]
+    #[bench::mode_12h(vga::planar_machine("icount_planar_12h", 0x12))]
+    fn planar_sprite(machine: (Box<Cpu>, Frame)) -> (Box<Cpu>, Frame) {
+        let (mut cpu, mut frame) = machine;
+        vga::planar_sprite_step(&mut cpu, &mut frame, 1);
+        (cpu, frame)
+    }
+
+    // The same in mode 13h, rendered into the doubled 640x400 frame.
+    #[library_benchmark]
+    #[bench::mode_13h(vga::mode_13h_machine("icount_mode_13h"))]
+    fn sprite_256(machine: (Box<Cpu>, Frame)) -> (Box<Cpu>, Frame) {
+        let (mut cpu, mut frame) = machine;
+        vga::mode_13h_sprite(&mut cpu, &mut frame, 1);
+        (cpu, frame)
+    }
+
+    // The Voodoo 3's 800x600 desktop drawn into the display's picture, at
+    // 8 and 16 bits a pixel.
+    #[library_benchmark]
+    #[bench::bits_8(banshee::desktop(1))]
+    #[bench::bits_16(banshee::desktop(2))]
+    fn banshee_desktop(mut card: (Banshee, Vram, Vec<u8>)) -> (Banshee, Vram, Vec<u8>) {
+        banshee::render(&mut card);
+        card
+    }
+
+    // A page flip at 800x600 in 16 bits a pixel, through the VESA
+    // renderer: the pages differ only in a 32x32 sprite.
+    #[library_benchmark]
+    #[bench::bits_16(vga::vesa_pages_machine("icount_vesa_flip"))]
+    fn vesa_flip(machine: (Box<Cpu>, Frame)) -> (Box<Cpu>, Frame) {
+        let (mut cpu, mut frame) = machine;
+        vga::vesa_flip(&mut cpu, &mut frame, 1);
+        (cpu, frame)
+    }
+
+    library_benchmark_group!(
+        name = video;
+        benchmarks = planar_sprite, sprite_256, banshee_desktop, vesa_flip
+    );
+
+    // A slice (20,000 guest instructions) of a Win32 program that draws
+    // a small Gouraud-shaded, depth-tested triangle through the built-in
+    // Glide over and over, on a Voodoo3 drawing on this thread: each
+    // triangle's trap, its register writes and the card's setup and
+    // rasterizing of it.
+    #[library_benchmark]
+    #[bench::gouraud(glide::drawing("icount_glide_triangles"))]
+    fn glide_triangles(mut cpu: Box<Cpu>) -> Box<Cpu> {
+        glide::slice(&mut cpu);
+        cpu
+    }
+
+    library_benchmark_group!(name = voodoo; benchmarks = glide_triangles);
+
+    // A draw's 1024 vertices of a skinned mesh through a vertex shader
+    // on the processor, as software vertex processing runs it: four of
+    // 28 bones blended, the position transformed, one light. The vs_1_1
+    // form writes the bones out; the vs_2_0 one loops over them with
+    // `rep`, as D3DX compiles The Sims 2's skinning shaders.
+    #[library_benchmark]
+    #[bench::vs_1_1(vshader::ready(&vshader::skinning_vs11()))]
+    #[bench::vs_2_0(vshader::ready(&vshader::skinning_vs20()))]
+    fn vertex_shader(
+        b: (rust_dos::win32::VertexShaderBench, Vec<[u32; 4]>),
+    ) -> (rust_dos::win32::VertexShaderBench, Vec<[u32; 4]>) {
+        black_box(vshader::draw(&b));
+        b
+    }
+
+    library_benchmark_group!(name = direct3d; benchmarks = vertex_shader);
+}
+
+#[cfg(target_os = "linux")]
+use counted::{audio, cpu, direct3d, memory, video, voodoo};
+
+#[cfg(target_os = "linux")]
+gungraun::main!(library_benchmark_groups = cpu, memory, audio, video, voodoo, direct3d);
+
+#[cfg(not(target_os = "linux"))]
+fn main() {
+    eprintln!(
+        "The instruction-count benchmarks run on Linux under Valgrind: run \
+         `python tools/icount.py` (docs/benchmarks.md)."
+    );
+}

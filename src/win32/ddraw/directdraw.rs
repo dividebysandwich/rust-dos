@@ -1012,41 +1012,7 @@ pub fn get_device_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_32(at + 1036, model);
         return Some(DD_OK);
     }
-    cpu.bus.guest_write_bytes(at, b"display.drv");
-    let adapter = cpu.bus.vga.adapter;
-    let name = adapter.describe();
-    let name = name.strip_suffix(" (3D)").unwrap_or(name).as_bytes();
-    cpu.bus
-        .guest_write_bytes(at + 512, &name[..name.len().min(511)]);
-    // The driver's version: 4.10.0.1998, Windows 98's.
-    cpu.bus.guest_write_32(at + 1024, 1998);
-    cpu.bus.guest_write_32(at + 1028, 4 << 16 | 10);
-    // The adapter's PCI vendor and device, which drivers of games look
-    // at to work round a card's quirks.
-    let ids = match cpu.bus.voodoo.as_ref() {
-        Some(v) if crate::win32::screen::is_card(cpu) => {
-            Some(u32::from_le_bytes(std::array::from_fn(|i| {
-                v.config_read(i as u8)
-            })))
-        }
-        _ if adapter.is_s3() => {
-            let device = match adapter {
-                crate::video::adapter::Adapter::S3Virge => 0x5631,
-                crate::video::adapter::Adapter::S3VirgeVx => 0x883D,
-                _ => 0x8811,
-            };
-            Some(device << 16 | 0x5333)
-        }
-        _ if adapter.is_toadforce() => {
-            use crate::toadforce::pci::{DEVICE_ID, VENDOR_ID};
-            Some((DEVICE_ID as u32) << 16 | VENDOR_ID as u32)
-        }
-        _ => None,
-    };
-    if let Some(ids) = ids {
-        cpu.bus.guest_write_32(at + 1032, ids & 0xFFFF);
-        cpu.bus.guest_write_32(at + 1036, ids >> 16);
-    }
+    super::super::identity::write(cpu, at);
     Some(DD_OK)
 }
 

@@ -2151,7 +2151,11 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // Move the window, change its place among its siblings,
                 // show or hide it.
                 let p = read_words(cpu, winpos, 7);
-                let mut flags = p[6];
+                // SWP_NOCLIENTSIZE and SWP_NOCLIENTMOVE say what this call
+                // did to the client area (below), whatever the program's
+                // WM_WINDOWPOSCHANGING wrote there, as a frame change with
+                // both leaves the client area unpainted.
+                let mut flags = p[6] & !(SWP_NOCLIENTSIZE | SWP_NOCLIENTMOVE);
                 let after = p[1];
                 let new = rect_var(t, P_WAS_VISIBLE + 1);
                 let client = rect_var(t, P_WAS_VISIBLE + 5);
@@ -2353,8 +2357,10 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // their BeginPaint. A move, a resize or a frame change
                 // erases nothing here: Windows sends no WM_NCPAINT or
                 // WM_ERASEBKGND within SetWindowPos then (msg.c's
-                // SetScrollRange sequence, updown.c's buddy resized), and
-                // Windows 98 keeps a pending frame through a resize.
+                // SetScrollRange sequence on a child, updown.c's buddy
+                // resized), and Windows 98 keeps a pending frame through a
+                // resize. A top-level window's frame change in place is
+                // step 7's.
                 let flags = cpu.bus.guest_read_32(winpos + 24);
                 t.step = 7;
                 let parent = user(cpu).parent(hwnd);
@@ -2388,6 +2394,37 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     && user(cpu).is_visible(hwnd)
                 {
                     let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
+                    return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
+                }
+                // A top-level window whose frame changed and which stayed
+                // where it was, its client area too, has its frame painted
+                // now, and nothing is left for a WM_PAINT: none follows on
+                // Windows (msg.c's WmDrawMenuBarSeq and
+                // WmSWP_FrameChanged_clip). DrawMenuBar is such a change:
+                // Galapagos calls it in every WM_PAINT, and a frame left
+                // for later gave it another WM_PAINT each time, so its
+                // queue was never empty and its dialogs never showed
+                // (#2682). A child window waits for its BeginPaint
+                // (WmSetScrollRangeHVSeq has no WM_NCPAINT for one), and
+                // SWP_NOREDRAW paints nothing. The children erase now too
+                // where the window clips them out, as RedrawWindow does
+                // without RDW_ALLCHILDREN or RDW_NOCHILDREN
+                // (WmSWP_FrameChanged_clip and _noclip).
+                let old = rect_var(t, P_OLD);
+                let new = rect_var(t, P_WAS_VISIBLE + 1);
+                let was_visible = t.var(P_WAS_VISIBLE) != 0;
+                if frame_changed_in_place(flags, was_visible, old, new)
+                    && flags & (SWP_DEFERERASE | SWP_SHOWWINDOW | SWP_NOREDRAW) == 0
+                    && !child
+                    && user(cpu).is_visible(hwnd)
+                {
+                    let clips = user(cpu)
+                        .window(hwnd)
+                        .is_some_and(|w| w.style & WS_CLIPCHILDREN != 0);
+                    let mut erase = super::paint::RDW_ERASENOW;
+                    if !clips {
+                        erase |= super::paint::RDW_NOCHILDREN;
+                    }
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
                 }
                 t.step = 5;
@@ -2430,6 +2467,17 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
             _ => return Next::Done(TRUE),
         }
     }
+}
+
+/// Whether SetWindowPos changed the frame of a window that was visible
+/// and left the window and its client area where they were: `flags` as
+/// SetWindowPos set SWP_NOCLIENTSIZE and SWP_NOCLIENTMOVE in them, `old`
+/// and `new` the window's rectangle before and after. Only its frame is
+/// painted again then, and on Windows no WM_PAINT follows (msg.c's
+/// WmDrawMenuBarSeq and WmSWP_FrameChanged_clip).
+pub fn frame_changed_in_place(flags: u32, was_visible: bool, old: Rect, new: Rect) -> bool {
+    let in_place = SWP_FRAMECHANGED | SWP_NOCLIENTSIZE | SWP_NOCLIENTMOVE;
+    was_visible && old == new && flags & in_place == in_place
 }
 
 fn rect_var(t: &Task, at: usize) -> Rect {

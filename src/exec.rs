@@ -586,7 +586,13 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
         return;
     }
 
-    if redirect.output.is_some() {
+    // A built-in's output redirected to CON is still the console, as
+    // COMMAND.COM finds with IOCTL: CLS clears it, and DIR /P waits at each
+    // screenful.
+    let to_console = redirect.output.as_ref().is_some_and(|(path, _)| {
+        crate::disk::char_device(path) == Some(crate::disk::CharDevice::Con)
+    });
+    if redirect.output.is_some() && !to_console {
         cpu.stdout_capture = Some(Vec::new());
     }
     // What a built-in reads (the command line of an IF or FOR passes it
@@ -885,7 +891,12 @@ fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Op
         dispatch.exec = Some((path, args.to_string()));
         return Some(Started::Program);
     }
-    load_program(cpu, &path, args, high).then_some(Started::Program)
+    crate::shell::plant_transient(cpu);
+    let started = load_program(cpu, &path, args, high);
+    if !started {
+        *cpu.batch.crlf.transient = None;
+    }
+    started.then_some(Started::Program)
 }
 
 /// Where the program or batch file `command` is, as COMMAND.COM looks for
@@ -1115,7 +1126,15 @@ fn execute_at<const HOOK: bool, const CHAIN: bool, const PROF: bool>(
         };
         match fetch.cache.get(phys_ip, eip, code32, page_gen) {
             Some(hit) => hit,
-            None => decode_cached(fetch, &mut cpu.bus.code_blocks, phys_ip, eip, code32, page_gen),
+            None => decode_cached(
+                fetch,
+                &mut cpu.bus.code_blocks,
+                &mut cpu.code386,
+                phys_ip,
+                eip,
+                code32,
+                page_gen,
+            ),
         }
     } else {
         match fetch_slow(cpu, lin_ip, phys_ip) {
@@ -1252,17 +1271,22 @@ fn note_instruction(cpu: &Cpu, eip: u32, code32: bool) {
 }
 
 /// Decode the instruction at `phys_ip` into the decoded-instruction
-/// cache, on a miss.
+/// cache, on a miss, and count in `code386` 16-bit code that uses
+/// 32-bit operands or addresses (`Cpu::code386`).
 #[cold]
 #[inline(never)]
 fn decode_cached<'a>(
     fetch: &'a mut Fetch,
     code_blocks: &mut [u8],
+    code386: &mut u32,
     phys_ip: usize,
     eip: u32,
     code32: bool,
     page_gen: u32,
 ) -> crate::instr_cache::Decoded<'a> {
+    if !code32 && crate::cpu::program_386_code(phys_ip, &fetch.ram[phys_ip..phys_ip + 15]) {
+        *code386 = code386.saturating_add(1);
+    }
     let (decoder16, decoder32) = (&mut fetch.decoder16, &mut fetch.decoder32);
     fetch.cache.decode(phys_ip, eip, code32, page_gen, fetch.ram, |slot| {
         let decoder = if code32 { decoder32 } else { decoder16 };
@@ -1417,9 +1441,9 @@ pub(crate) fn is_service_trap(ram: &[u8], phys_ip: usize) -> bool {
 ///   after it (the Plug and Play BIOS's and APM's entry points).
 /// * `FE 3B vv`: the DPMI host's entry points in the ROM (`dpmi::service`),
 ///   in the modes and at the privilege levels each is for.
-/// * `FE 3E nn nn`: the built-in Windows's (`win32::service`): its DLLs'
-///   functions, and its system's traps in the ROM, the function's id the
-///   word after it.
+/// * `FE 3E nn nn nn`: the built-in Windows's (`win32::service`): its
+///   DLLs' functions, and its system's traps in the ROM, the function's
+///   id the three bytes after it (`win32::trap`).
 ///
 /// Err with the page fault to raise when the trap's last bytes are on a
 /// page that isn't there (`trap_page_missing`).
@@ -1433,7 +1457,9 @@ fn service_trap(cpu: &mut Cpu, ram: &[u8], phys_ip: usize) -> Result<bool, Fault
     }
     if kind == crate::win32::TRAP {
         return match trap_bytes(cpu, ram, phys_ip) {
-            Ok([_, _, lo, hi]) => Ok(win32_trap(cpu, phys_ip, u16::from_le_bytes([lo, hi]))),
+            Ok([_, _, b0, b1, b2]) => {
+                Ok(win32_trap(cpu, phys_ip, crate::win32::trap_id([b0, b1, b2])))
+            }
             Err(missing) => trap_page_missing(cpu, ram, phys_ip, missing),
         };
     }
@@ -1644,7 +1670,7 @@ fn trap_bytes<const N: usize>(
 }
 
 /// The trap of the built-in Windows with id `id` (`service_trap`).
-fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u16) -> bool {
+fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     if !crate::win32::accepts(cpu, phys_ip, id) {
         return false;
     }
@@ -1664,7 +1690,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u16) -> bool {
         let win16 = crate::win16::in_16bit_code(cpu);
         if let Some(p) = &mut cpu.bus.profile {
             let calls = if win16 { &mut p.win16 } else { &mut p.win32 };
-            calls[id as usize] += 1;
+            calls[crate::win32::count_slot(id)] += 1;
         }
     }
     // The program's memory is reached through its page tables, as it

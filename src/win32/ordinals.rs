@@ -73,6 +73,7 @@ static LISTS: &[(&str, &str)] = &[
     ("MSIMG32.DLL", include_str!("ordinals/msimg32_dll.txt")),
     ("MSVCRT.DLL", include_str!("ordinals/msvcrt_dll.txt")),
     ("MSVFW32.DLL", include_str!("ordinals/msvfw32_dll.txt")),
+    ("NETAPI32.DLL", include_str!("ordinals/netapi32_dll.txt")),
     ("NTDLL.DLL", include_str!("ordinals/ntdll_dll.txt")),
     ("OLE32.DLL", include_str!("ordinals/ole32_dll.txt")),
     ("OLEAUT32.DLL", include_str!("ordinals/oleaut32_dll.txt")),
@@ -84,6 +85,7 @@ static LISTS: &[(&str, &str)] = &[
     ("RICHED32.DLL", include_str!("ordinals/riched32_dll.txt")),
     ("RPCRT4.DLL", include_str!("ordinals/rpcrt4_dll.txt")),
     ("SHELL32.DLL", include_str!("ordinals/shell32_dll.txt")),
+    ("SHLWAPI.DLL", include_str!("ordinals/shlwapi_dll.txt")),
     ("TAPI32.DLL", include_str!("ordinals/tapi32_dll.txt")),
     ("USER32.DLL", include_str!("ordinals/user32_dll.txt")),
     ("VERSION.DLL", include_str!("ordinals/version_dll.txt")),
@@ -189,13 +191,14 @@ fn no_two_exports_of_a_dll_share_an_ordinal() {
 #[test]
 fn every_built_in_dll_windows_98_has_has_its_list() {
     // GLIDE2X and GLIDE3X are 3dfx's, D3D8, DINPUT8 and DPNET DirectX
-    // 8's and WING32 WinG's, which games installed: none of them Windows
-    // 98 SE's. A DLL added to the built-in ones needs a list made by
-    // tools/win98_ordinals.py.
+    // 8's, D3D9 DirectX 9's and WING32 WinG's, which games installed:
+    // none of them Windows 98 SE's. A DLL added to the built-in ones
+    // needs a list made by tools/win98_ordinals.py.
     let others = [
         "GLIDE2X.DLL",
         "GLIDE3X.DLL",
         "D3D8.DLL",
+        "D3D9.DLL",
         "DINPUT8.DLL",
         "DPNET.DLL",
         "WING32.DLL",

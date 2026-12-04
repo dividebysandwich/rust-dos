@@ -343,6 +343,16 @@ impl Bus {
         self.toadforce.as_deref().is_some_and(|c| c.ahead())
     }
 
+    /// Whether the card's host renderer may have pixels card memory
+    /// hasn't among the `len` bytes at `offset`.
+    #[inline]
+    pub fn toadforce_ahead_over(&self, offset: usize, len: usize) -> bool {
+        let (offset, len) = (offset.min(u32::MAX as usize), len.min(u32::MAX as usize));
+        self.toadforce
+            .as_deref()
+            .is_some_and(|c| c.ahead_over(offset as u32, len as u32))
+    }
+
     /// Before the emulator itself reads `len` bytes of card memory at
     /// `offset` with no note of a write after it, or writes them where
     /// it needs the others around them: the queued commands run, and

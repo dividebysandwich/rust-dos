@@ -32,6 +32,7 @@ use crate::bus::Bus;
 use crate::cpu::Cpu;
 use crate::instructions::fpu::control;
 use crate::instructions::sse::float::MXCSR_DEFAULT;
+use crate::savestate::Since;
 
 /// How long a thread runs before another that is ready gets its turn, in
 /// microseconds: four of Windows 98's ticks (`TICK`).
@@ -60,6 +61,13 @@ const OLDER_TLS_ARRAY: u32 = 0x100;
 pub const WAIT_OBJECT_0: u32 = 0;
 pub const WAIT_ABANDONED_0: u32 = 0x80;
 pub const WAIT_TIMEOUT: u32 = 0x102;
+/// What an alertable wait returns once it has run the thread's APCs.
+pub const WAIT_IO_COMPLETION: u32 = 0xC0;
+
+/// The W32 section's version from which threads keep their APCs and
+/// their SetThreadExecutionState flags, and waits whether they are
+/// alertable.
+pub const APCS: u16 = 138;
 
 /// DllMain's reason for a thread that starts.
 const DLL_THREAD_ATTACH: u32 = 2;
@@ -111,6 +119,12 @@ pub struct Wait {
     /// What its message queue must have to end it (MsgWaitForMultipleObjects,
     /// GetMessageA): it then returns the number of objects.
     pub queue: Option<super::user32::message::QueueWait>,
+    /// For a wait an APC queued for the thread ends (SleepEx,
+    /// WaitForSingleObjectEx and WaitForMultipleObjectsEx with their
+    /// alertable flag), the address just past the trap of the function
+    /// it waits in, which the thread calls again to run the APCs
+    /// (`queue_apc`); 0 for any other wait.
+    pub alertable: Since<APCS, u32>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -149,6 +163,18 @@ pub struct Thread {
     /// What the fault its exception came from was, for the message if
     /// nothing handles it.
     pub fault: String,
+    /// The APCs QueueUserAPC queued for it, in their order: each one's
+    /// function and argument. Its next alertable wait runs them.
+    pub apcs: Since<APCS, Vec<(u32, u32)>>,
+    /// The flags SetThreadExecutionState last kept for it with
+    /// ES_CONTINUOUS: ES_SYSTEM_REQUIRED and ES_DISPLAY_REQUIRED.
+    pub execution_state: Since<APCS, u32>,
+    /// The emulated microseconds it has run (`charge`), which
+    /// _GetThreadExecTime gives in milliseconds.
+    pub run_micros: Since<{ super::vxdldr::VXD_SAVED }, u64>,
+    /// The VxD control procedure it called at level 0 and what goes on
+    /// when that returns (vxdldr.rs).
+    pub vxd_call: Since<{ super::vxdldr::VXD_SAVED }, Option<super::vxdldr::VxdCall>>,
 }
 
 impl Thread {
@@ -217,12 +243,19 @@ pub(super) fn charge(cpu: &mut Cpu) {
     let now = (cpu.bus.clock.now_micros(), cpu.executed);
     let win32 = &mut cpu.bus.win32;
     let mark = if win32.active() { Some(now) } else { None };
+    // The run time _GetThreadExecTime gives, from the saved mark, so that
+    // a load goes on counting as the run would have.
+    let run_from = std::mem::replace(&mut *win32.run_mark, mark.map(|m| m.0));
+    if let (Some(t0), Some((p, t))) = (run_from.filter(|_| mark.is_some()), current(win32)) {
+        *win32.processes[p].threads[t].run_micros += now.0.saturating_sub(t0);
+    }
     if let Some((t0, i0)) = std::mem::replace(&mut win32.times.mark, mark)
         && mark.is_some()
     {
+        let micros = now.0.saturating_sub(t0);
         let id = current(win32).map_or(0, |(p, t)| win32.processes[p].threads[t].id);
         let e = win32.times.by_thread.entry(id).or_default();
-        e.0 += now.0.saturating_sub(t0);
+        e.0 += micros;
         e.1 += now.1.saturating_sub(i0);
     }
 }
@@ -648,12 +681,6 @@ pub fn preempt(cpu: &mut Cpu) {
         return;
     };
     let mine = win32.processes[p].threads[t].priority;
-    let higher = win32.processes.iter().enumerate().find_map(|(q, process)| {
-        let u = process.threads.iter().enumerate().position(|(u, th)| {
-            th.ready() && th.priority > mine && crate::win16::task::may_run(win32, q, u)
-        })?;
-        Some((q, u))
-    });
     // A thread whose wait timed out is boosted over the others of its
     // priority, as Windows boosts a thread whose wait ends.
     let boosted = || {
@@ -662,17 +689,61 @@ pub fn preempt(cpu: &mut Cpu) {
             th.ready() && th.priority >= mine && crate::win16::task::may_run(win32, q, u)
         })
     };
-    if let Some(next) = higher.or_else(boosted).filter(|&n| n != (p, t)) {
-        // The thread taken from goes on when the other stops, or before
-        // the one taken from earlier if the other is preempted in turn.
-        let now = cpu.bus.clock.now_micros();
-        let win32 = &mut cpu.bus.win32;
-        let used = now.saturating_sub(win32.slice_start);
-        let id = win32.processes[p].threads[t].id;
-        win32.preempted.push((id, used));
-        save(cpu, Context::of(cpu));
-        enter(cpu, next);
+    if let Some(next) = higher(win32, mine).or_else(boosted).filter(|&n| n != (p, t)) {
+        take_over(cpu, (p, t), next);
     }
+}
+
+/// A call made a thread ready (ResumeThread): if one of a higher priority
+/// than the running thread is ready, it runs at once, as Windows gives
+/// the processor to the ready thread of the highest priority whenever one
+/// becomes ready, and true. The caller has set its result in EAX: the
+/// call returns when the running thread goes on, with the rest of its
+/// turn.
+pub fn give_way_to_higher(cpu: &mut Cpu) -> bool {
+    let win32 = &cpu.bus.win32;
+    let Some((p, t)) = current(win32) else {
+        return false;
+    };
+    let mine = win32.processes[p].threads[t].priority;
+    match higher(win32, mine).filter(|&n| n != (p, t)) {
+        Some(next) => {
+            take_over(cpu, (p, t), next);
+            true
+        }
+        None => false,
+    }
+}
+
+/// The ready thread of the highest priority, if it is higher than `mine`,
+/// the first in the threads' order of those of that priority: Windows
+/// gives the processor to the highest one ready, so a thread of
+/// THREAD_PRIORITY_HIGHEST that ResumeThread makes ready doesn't wait
+/// behind one of THREAD_PRIORITY_ABOVE_NORMAL that comes before it.
+fn higher(win32: &Win32, mine: i32) -> Option<At> {
+    let mut best: Option<(i32, At)> = None;
+    for (q, process) in win32.processes.iter().enumerate() {
+        for (u, th) in process.threads.iter().enumerate() {
+            let floor = best.map_or(mine, |(priority, _)| priority);
+            if th.ready() && th.priority > floor && crate::win16::task::may_run(win32, q, u) {
+                best = Some((th.priority, (q, u)));
+            }
+        }
+    }
+    best.map(|(_, at)| at)
+}
+
+/// The thread `next` takes the processor from the running one `from`,
+/// which goes on when the other stops, or before the one taken from
+/// earlier if the other is preempted in turn.
+fn take_over(cpu: &mut Cpu, from: At, next: At) {
+    let now = cpu.bus.clock.now_micros();
+    let win32 = &mut cpu.bus.win32;
+    let used = now.saturating_sub(win32.slice_start);
+    let id = win32.processes[from.0].threads[from.1].id;
+    win32.preempted.push((id, used));
+    save(cpu, Context::of(cpu));
+    enter(cpu, next);
 }
 
 /// Whether the object `id` is signaled for the thread `tid`.
@@ -813,6 +884,31 @@ pub(crate) fn wait_due(win32: &Win32, now: u64) -> Option<u64> {
 pub(crate) fn schedule_waits(bus: &mut Bus) {
     bus.win32.wait_due = wait_due(&bus.win32, bus.clock.now_micros());
     bus.reschedule_timers();
+}
+
+/// Queue the APC `function(argument)` for the thread `at`. A thread that
+/// waits alertably stops waiting and calls the function it waits in
+/// again, which runs the APC and returns WAIT_IO_COMPLETION: its context
+/// is still just past that function's trap, which it goes back to. It
+/// doesn't wait again, as the APCs it finds are run first. A thread whose
+/// context SetThreadContext replaced while it waited goes on where that
+/// context says, with WAIT_IO_COMPLETION in EAX, and its APCs stay queued
+/// for its next alertable wait.
+pub fn queue_apc(win32: &mut Win32, at: At, function: u32, argument: u32) {
+    let (p, t) = at;
+    let running = current(win32) == Some(at);
+    let thread = &mut win32.processes[p].threads[t];
+    thread.apcs.push((function, argument));
+    let Some(past_trap) = thread.wait.as_ref().map(|w| *w.alertable).filter(|&a| a != 0) else {
+        return;
+    };
+    if running {
+        return;
+    }
+    if thread.ctx.eip == past_trap {
+        thread.ctx.eip = past_trap.wrapping_sub(super::TRAP_LEN);
+    }
+    end_wait(win32, at, WAIT_IO_COMPLETION);
 }
 
 /// End the wait of the thread `at`, which returns `result`.
@@ -1006,6 +1102,7 @@ pub fn end(win32: &mut Win32, p: usize, t: usize, code: u32) {
     }
     thread.exit_code = Some(code);
     thread.calls.clear();
+    thread.apcs.clear();
     let (tid, own) = (thread.id, thread.object);
     let wait = thread.wait.take();
     super::user32::message::thread_ended(win32, tid);
@@ -1042,7 +1139,8 @@ crate::state_fields!(Wait {
     deadline,
     timeout_result,
     section,
-    queue
+    queue,
+    alertable
 });
 
 /// Move the TIB fields of a state saved before `TIB_98` to where the TIB
@@ -1100,7 +1198,11 @@ crate::state_fields!(Thread {
     exit_code,
     wait,
     calls,
-    fault
+    fault,
+    apcs,
+    execution_state,
+    run_micros,
+    vxd_call
 });
 
 #[cfg(test)]

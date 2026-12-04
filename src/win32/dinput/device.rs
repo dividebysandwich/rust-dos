@@ -855,57 +855,70 @@ fn not_acquired(d: &mut Device) -> u32 {
 }
 
 /// GetDeviceState(size, data): the data format filled with the device's
-/// state.
+/// state. A call that found no relative motion to take changed nothing
+/// but the data, which it writes the same until an input comes, and an
+/// idle proof goes through it (`poll::quietly`), as through Acquire:
+/// Galapagos reads its keyboard's and its mouse's state in the loop that
+/// waits for each frame of its intro film (#2684).
 pub fn get_device_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (this, size, at) = (args[0], args[1], args[2]);
-    let r = (|| {
-        let id = ready(cpu, this)?;
-        poll::refresh(cpu);
-        let d = dev(cpu, id);
-        if !d.acquired {
-            return Err(not_acquired(d));
-        }
-        let Some(format) = d.format.clone() else {
-            return Err(DIERR_NOTACQUIRED);
-        };
-        if size != format.size {
-            return Err(DIERR_INVALIDPARAM);
-        }
-        if at == 0 || !cpu.bus.guest_probe(at, size as usize, true) {
-            return Err(E_POINTER);
-        }
-        let mut data = vec![0u8; size as usize];
-        for &pov in &format.povs {
-            data[pov as usize..pov as usize + 4].copy_from_slice(&u32::MAX.to_le_bytes());
-        }
-        let values = state_values(cpu, id);
-        for (k, &ofs) in format.offsets.iter().enumerate() {
-            if ofs == NONE {
-                continue;
-            }
-            let (value, wide) = values[k];
-            let ofs = ofs as usize;
-            if wide {
-                data[ofs..ofs + 4].copy_from_slice(&value.to_le_bytes());
-            } else {
-                data[ofs] = value as u8;
-            }
-        }
-        cpu.bus.guest_write_bytes(at, &data);
-        Ok(DI_OK)
-    })();
+    let r = poll::quietly(cpu, |cpu| {
+        let r = device_state(cpu, args);
+        (r.map(|_| DI_OK), r == Ok(true))
+    });
     result(r)
+}
+
+/// GetDeviceState's work: whether reading the state left the device's
+/// motion as it was, as when a relative mouse's or joystick's axes had
+/// none to take.
+fn device_state(cpu: &mut Cpu, args: &[u32]) -> Result<bool, u32> {
+    let (this, size, at) = (args[0], args[1], args[2]);
+    let id = ready(cpu, this)?;
+    poll::refresh(cpu);
+    let d = dev(cpu, id);
+    if !d.acquired {
+        return Err(not_acquired(d));
+    }
+    let Some(format) = d.format.clone() else {
+        return Err(DIERR_NOTACQUIRED);
+    };
+    if size != format.size {
+        return Err(DIERR_INVALIDPARAM);
+    }
+    if at == 0 || !cpu.bus.guest_probe(at, size as usize, true) {
+        return Err(E_POINTER);
+    }
+    let mut data = vec![0u8; size as usize];
+    for &pov in &format.povs {
+        data[pov as usize..pov as usize + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    }
+    let (values, took) = state_values(cpu, id);
+    for (k, &ofs) in format.offsets.iter().enumerate() {
+        if ofs == NONE {
+            continue;
+        }
+        let (value, wide) = values[k];
+        let ofs = ofs as usize;
+        if wide {
+            data[ofs..ofs + 4].copy_from_slice(&value.to_le_bytes());
+        } else {
+            data[ofs] = value as u8;
+        }
+    }
+    cpu.bus.guest_write_bytes(at, &data);
+    Ok(!took)
 }
 
 /// The value of each object of the device `id` as GetDeviceState gives
 /// it, and whether it takes four bytes; the relative axes' motion is
-/// taken.
-fn state_values(cpu: &mut Cpu, id: u32) -> Vec<(u32, bool)> {
+/// taken. Also whether there was any to take: a relative axis that had
+/// moved since the last read, which the read then reset.
+fn state_values(cpu: &mut Cpu, id: u32) -> (Vec<(u32, bool)>, bool) {
     let kind = dev(cpu, id).kind;
     match kind {
         KEYBOARD => {
             let held = cpu.bus.kbd.held_keys();
-            dev(cpu, id)
+            let values: Vec<(u32, bool)> = dev(cpu, id)
                 .objects()
                 .iter()
                 .map(|o| {
@@ -913,35 +926,40 @@ fn state_values(cpu: &mut Cpu, id: u32) -> Vec<(u32, bool)> {
                     let down = held[key / 64] >> (key % 64) & 1 != 0;
                     (if down { 0x80 } else { 0 }, false)
                 })
-                .collect()
+                .collect();
+            (values, false)
         }
         MOUSE => {
             let buttons = cpu.bus.mouse.buttons;
             let d = dev(cpu, id);
-            let axes = if d.relative {
-                std::mem::take(&mut d.moved)
+            let (axes, took) = if d.relative {
+                let moved = std::mem::take(&mut d.moved);
+                (moved, moved != [0, 0])
             } else {
-                d.position
+                (d.position, false)
             };
             let mut values: Vec<(u32, bool)> = axes.iter().map(|&v| (v as u32, true)).collect();
             values.extend((0..3).map(|b| ((buttons >> b & 1) as u32 * 0x80, false)));
-            values
+            (values, took)
         }
         _ => {
             let (counts, buttons) = poll::joystick_raw(cpu, kind - JOYSTICK);
             let d = dev(cpu, id);
             let now = d.joystick_values(&counts);
             let mut values = Vec::new();
+            let mut took = false;
             for (a, v) in d.axes.iter_mut().zip(now) {
                 let value = if d.relative {
-                    v.wrapping_sub(std::mem::replace(&mut a.base, v))
+                    let moved = v.wrapping_sub(std::mem::replace(&mut a.base, v));
+                    took |= moved != 0;
+                    moved
                 } else {
                     v
                 };
                 values.push((value as u32, true));
             }
             values.extend((0..d.shape.1).map(|b| ((buttons >> b & 1) * 0x80, false)));
-            values
+            (values, took)
         }
     }
 }
@@ -1307,22 +1325,33 @@ pub fn action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Poll: the devices are read; DI_NOEFFECT for those that don't need
-/// polling, the keyboard and the mouse.
+/// polling, the keyboard and the mouse. A call that succeeded changed
+/// nothing but what reading the devices changes, which `poll::quietly`
+/// compares, and an idle proof goes through it, as through
+/// GetDeviceState: a program that polls its joystick before each read
+/// of its state does it in every pass of its loops (#2712).
 pub fn poll_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let r = (|| {
-        let id = ready(cpu, args[0])?;
-        poll::refresh(cpu);
-        let d = dev(cpu, id);
-        if !d.acquired {
-            return Err(not_acquired(d));
-        }
-        Ok(if d.kind >= JOYSTICK {
-            DI_OK
-        } else {
-            DI_NOEFFECT
-        })
-    })();
+    let r = poll::quietly(cpu, |cpu| {
+        let r = poll_one(cpu, args[0]);
+        let kept = r.is_ok();
+        (r, kept)
+    });
     result(r)
+}
+
+/// Poll's work.
+fn poll_one(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
+    let id = ready(cpu, this)?;
+    poll::refresh(cpu);
+    let d = dev(cpu, id);
+    if !d.acquired {
+        return Err(not_acquired(d));
+    }
+    Ok(if d.kind >= JOYSTICK {
+        DI_OK
+    } else {
+        DI_NOEFFECT
+    })
 }
 
 /// SendDeviceData(size, data, count, flags): the devices have nothing

@@ -5,8 +5,9 @@
 
 use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error, string_at};
 use crate::cpu::Cpu;
+use crate::win32::call::{self, Call};
 use crate::win32::object::{self, Kind};
-use crate::win32::thread::{self, WAIT_TIMEOUT, Wait};
+use crate::win32::thread::{self, WAIT_IO_COMPLETION, WAIT_TIMEOUT, Wait};
 use crate::win32::{TRAP, process, with_process};
 
 const INFINITE: u32 = 0xFFFF_FFFF;
@@ -257,8 +258,10 @@ pub(super) fn release_semaphore(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Wait for the objects of `handles` (all, or one), for at most `ms`. A
 /// wait that ends at once, and one with no time to wait that times out at
-/// once, as the polls of a loop that waits do, allocate nothing.
-fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32) -> Option<u32> {
+/// once, as the polls of a loop that waits do, allocate nothing. An
+/// alertable one runs the thread's APCs instead, if it has any, even with
+/// an object signaled, as Windows 98 SE does.
+fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32, alertable: bool) -> Option<u32> {
     debug_assert!(handles.len() <= MAXIMUM_WAIT_OBJECTS as usize);
     let mut ids = [0; MAXIMUM_WAIT_OBJECTS as usize];
     for (id, &handle) in ids.iter_mut().zip(handles) {
@@ -271,6 +274,9 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32) -> Option<u32> {
         }
     }
     let objects = &ids[..handles.len()];
+    if alertable && run_apcs(cpu) {
+        return None;
+    }
     // A wait that ends at once took what it waited for: an idle proof
     // follows it as long as every pass leaves the objects as it found
     // them (`idle::changes_object`).
@@ -298,6 +304,7 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32) -> Option<u32> {
         timeout_result: WAIT_TIMEOUT,
         section: 0,
         queue: None,
+        alertable: crate::savestate::Since(past_trap(cpu, alertable)),
     };
     thread::block(cpu, wait);
     None
@@ -353,13 +360,27 @@ fn looks_at_host(cpu: &Cpu, objects: &[u32]) -> bool {
     })
 }
 
-/// WaitForSingleObject(handle, ms), and WaitForSingleObjectEx with its
-/// alertable flag, which nothing alerts yet.
-pub(super) fn wait_for_single_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    wait(cpu, &[args[0]], false, args[1])
+/// Whether the call is alertable: the Ex function's flag, `args[at]`, is
+/// set. The function without Ex has one argument fewer.
+fn alertable(args: &[u32], at: usize) -> bool {
+    args.get(at).is_some_and(|&flag| flag != 0)
 }
 
-/// WaitForMultipleObjects(count, handles, all, ms), and the Ex one.
+/// What an alertable wait keeps in `Wait::alertable`: where the running
+/// function's trap ends, which EIP is at while it runs, or 0 for a wait
+/// that isn't alertable.
+fn past_trap(cpu: &Cpu, alertable: bool) -> u32 {
+    if alertable { cpu.eip() } else { 0 }
+}
+
+/// WaitForSingleObject(handle, ms), and WaitForSingleObjectEx with its
+/// alertable flag.
+pub(super) fn wait_for_single_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    wait(cpu, &[args[0]], false, args[1], alertable(args, 2))
+}
+
+/// WaitForMultipleObjects(count, handles, all, ms), and the Ex one with
+/// its alertable flag.
 pub(super) fn wait_for_multiple_objects(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[count, at, all, ms, ..] = args else {
         unreachable!()
@@ -378,15 +399,21 @@ pub(super) fn wait_for_multiple_objects(cpu: &mut Cpu, args: &[u32]) -> Option<u
     }
     // A pass that counts sees whether a count is among the handles.
     crate::idle::reads_also(cpu, at, 4 * count);
-    wait(cpu, handles, all != 0, ms)
+    wait(cpu, handles, all != 0, ms, alertable(args, 4))
 }
 
 /// Sleep(ms), and SleepEx(ms, alertable), which returns 0: other threads
 /// run meanwhile. Sleep(0) gives the rest of the turn to another thread
 /// of the same priority or a higher one that is ready, and with none,
-/// returns at once (`thread::yield_turn`).
+/// returns at once (`thread::yield_turn`). An alertable SleepEx runs the
+/// thread's APCs, if it has any, and returns WAIT_IO_COMPLETION, at once
+/// or when QueueUserAPC queues one while it sleeps.
 pub(super) fn sleep(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let ms = args[0];
+    let alertable = alertable(args, 1);
+    if alertable && run_apcs(cpu) {
+        return None;
+    }
     cpu.set_eax(0);
     if ms == 0 {
         // A call that switched threads returns when the thread runs again.
@@ -398,10 +425,48 @@ pub(super) fn sleep(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu,
         Wait {
             deadline,
+            alertable: crate::savestate::Since(past_trap(cpu, alertable)),
             ..Wait::default()
         },
     );
     None
+}
+
+/// An alertable wait of the running thread runs its APCs, the first now,
+/// the others as each returns (`apc_returned`), and then returns
+/// WAIT_IO_COMPLETION. Whether it has any.
+fn run_apcs(cpu: &mut Cpu) -> bool {
+    let resume = call::here(cpu);
+    next_apc(cpu, resume)
+}
+
+/// Call the running thread's next APC, which returns to `apc_returned`.
+/// Whether there was one.
+fn next_apc(cpu: &mut Cpu, resume: (u32, u32)) -> bool {
+    let Some(thread) = process(cpu).current_thread_mut() else {
+        return false;
+    };
+    if thread.apcs.is_empty() {
+        return false;
+    }
+    let (function, argument) = thread.apcs.remove(0);
+    if !call::call(cpu, function, &[argument], call::APC, resume, Vec::new()) {
+        crate::win32::fatal(
+            cpu,
+            "the stack of a thread that runs an APC isn't there",
+            None,
+        );
+    }
+    true
+}
+
+/// An APC returned: the next one runs, or with none left, the wait that
+/// ran them returns WAIT_IO_COMPLETION. One queued while they run, as an
+/// APC that queues another does, runs in the same wait.
+pub fn apc_returned(cpu: &mut Cpu, _: u32, call: Call) {
+    if !next_apc(cpu, call.resume) {
+        call::finish(cpu, call.resume, WAIT_IO_COMPLETION);
+    }
 }
 
 // Critical sections, as Windows 98 SE's KERNEL32 has them. The program's
@@ -451,32 +516,31 @@ const STATUS_ACCESS_VIOLATION: u32 = 0xC000_0005;
 /// The ids of the functions the code below traps to: their places in
 /// KERNEL32's table (KERNEL32 is the first DLL, so its ids are its
 /// places). A test checks them.
-pub(super) const RAISE_EXCEPTION_ID: u16 = 87;
-pub(super) const CREATE_ID: u16 = 486;
-pub(super) const DELETE_ID: u16 = 487;
-pub(super) const WAIT_ID: u16 = 488;
-pub(super) const WAKE_ID: u16 = 489;
+pub(super) const RAISE_EXCEPTION_ID: u32 = 87;
+pub(super) const CREATE_ID: u32 = 486;
+pub(super) const DELETE_ID: u32 = 487;
+pub(super) const WAIT_ID: u32 = 488;
+pub(super) const WAKE_ID: u32 = 489;
 
-const fn lo(id: u16) -> u8 {
-    id as u8
-}
-
-const fn hi(id: u16) -> u8 {
-    (id >> 8) as u8
+/// Byte `n` of the trap with id `id` (`win32::trap`).
+const fn t(id: u32, n: usize) -> u8 {
+    crate::win32::trap(id)[n]
 }
 
 /// InitializeCriticalSection(section): `critical_section_create`.
 #[rustfmt::skip]
 pub(super) const INITIALIZE_CRITICAL_SECTION: &[u8] = &[
-    0xFE, TRAP, lo(CREATE_ID), hi(CREATE_ID), // trap CriticalSectionCreate
-    0xC2, 0x04, 0x00, //                          ret 4
+    // trap CriticalSectionCreate
+    0xFE, TRAP, t(CREATE_ID, 2), t(CREATE_ID, 3), t(CREATE_ID, 4),
+    0xC2, 0x04, 0x00, // ret 4
 ];
 
 /// DeleteCriticalSection(section): `critical_section_delete`.
 #[rustfmt::skip]
 pub(super) const DELETE_CRITICAL_SECTION: &[u8] = &[
-    0xFE, TRAP, lo(DELETE_ID), hi(DELETE_ID), // trap CriticalSectionDelete
-    0xC2, 0x04, 0x00, //                          ret 4
+    // trap CriticalSectionDelete
+    0xFE, TRAP, t(DELETE_ID, 2), t(DELETE_ID, 3), t(DELETE_ID, 4),
+    0xC2, 0x04, 0x00, // ret 4
 ];
 
 /// EnterCriticalSection(section): in at once when the section is free or
@@ -512,13 +576,14 @@ pub(super) const ENTER_CRITICAL_SECTION: &[u8] = &[
     0x6A, 0x00, //                   37: push 0
     0x6A, 0x00, //                   39: push 0
     0x68, 0x05, 0x00, 0x00, 0xC0, // 3B: push C0000005h
-    0xE8, 0x0A, 0x00, 0x00, 0x00, // 40: call 4Fh
+    0xE8, 0x0B, 0x00, 0x00, 0x00, // 40: call 50h
     0x59, //                         45: pop ecx
     0xEB, 0xC1, //                   46: jmp 09h
-    0xFE, TRAP, lo(WAIT_ID), hi(WAIT_ID), // 48: trap CriticalSectionWait
-    0xC2, 0x04, 0x00, //             4C: ret 4
-    0xFE, TRAP, lo(RAISE_EXCEPTION_ID), hi(RAISE_EXCEPTION_ID), // 4F: trap RaiseException
-    0xC2, 0x10, 0x00, //             53: ret 10h
+    0xFE, TRAP, t(WAIT_ID, 2), t(WAIT_ID, 3), t(WAIT_ID, 4), // 48: trap CriticalSectionWait
+    0xC2, 0x04, 0x00, //             4D: ret 4
+    // 50: trap RaiseException
+    0xFE, TRAP, t(RAISE_EXCEPTION_ID, 2), t(RAISE_EXCEPTION_ID, 3), t(RAISE_EXCEPTION_ID, 4),
+    0xC2, 0x10, 0x00, //             55: ret 10h
 ];
 
 /// LeaveCriticalSection(section): out once, and when the thread is out
@@ -542,8 +607,8 @@ pub(super) const LEAVE_CRITICAL_SECTION: &[u8] = &[
     0x52, //                         23: push edx
     0xE8, 0x03, 0x00, 0x00, 0x00, // 24: call 2Ch
     0xC2, 0x04, 0x00, //             29: ret 4
-    0xFE, TRAP, lo(WAKE_ID), hi(WAKE_ID), // 2C: trap CriticalSectionWake
-    0xC2, 0x04, 0x00, //             30: ret 4
+    0xFE, TRAP, t(WAKE_ID, 2), t(WAKE_ID, 3), t(WAKE_ID, 4), // 2C: trap CriticalSectionWake
+    0xC2, 0x04, 0x00, //             31: ret 4
 ];
 
 /// The running thread's TIB, which a section's object names its owner by
@@ -775,9 +840,8 @@ mod tests {
         }
     }
 
-    fn trap(a: &mut CodeAssembler, id: u16) {
-        let [lo, hi] = id.to_le_bytes();
-        a.db(&[0xFE, TRAP, lo, hi]).unwrap();
+    fn trap(a: &mut CodeAssembler, id: u32) {
+        a.db(&crate::win32::trap(id)).unwrap();
     }
 
     /// The bytes of EnterCriticalSection and LeaveCriticalSection are the

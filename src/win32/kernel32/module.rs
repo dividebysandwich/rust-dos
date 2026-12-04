@@ -295,6 +295,29 @@ fn load(cpu: &mut Cpu, name: u32, flags: u32) -> Option<u32> {
     load_name(cpu, &name, flags, THEN_LOAD)
 }
 
+/// LoadLibraryExA(name, NULL, flags) for a function of another DLL that
+/// gets the name as a wide string at `name`, such as OLE32's
+/// CoLoadLibrary. Windows 9x has no LoadLibraryW, so the name goes to
+/// the ANSI code page first, as WideCharToMultiByte converts it. The
+/// module's base, or 0 with the error set, returned to the program once
+/// the DLLs' entry points have run; None, with nothing loaded, when a
+/// page of the name isn't there, so that the call runs again.
+pub(in crate::win32) fn load_library_wide(cpu: &mut Cpu, name: u32, flags: u32) -> Option<u32> {
+    if name == 0 {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
+    }
+    let units = super::text::read_wide_string(cpu, name)?;
+    let name = crate::dosstr::from_bytes(&super::text::wide_to_ansi(cpu, &units));
+    load_name(cpu, &name, flags, THEN_LOAD)
+}
+
+/// FreeLibrary(module) for a function of another DLL that frees a
+/// module as FreeLibrary does, such as OLE32's CoFreeLibrary.
+pub(in crate::win32) fn free_library_handle(cpu: &mut Cpu, module: u32) -> Option<u32> {
+    free(cpu, module, THEN_FREE, TRUE)
+}
+
 /// Load the DLL of an installable driver, `name`, for OpenDriver, as
 /// LoadLibrary does: winmm's `driver::loaded` goes on with its base, or
 /// 0, once the DLLs' entry points have run. A DLL whose entry point fails

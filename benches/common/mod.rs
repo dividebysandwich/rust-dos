@@ -2,8 +2,18 @@
 //! with a drive mounted, and DOS calls made the way a program makes them.
 //!
 //! Each bench file pulls this in with `mod common;`. Not every file uses
-//! every helper, hence the `dead_code` allowance.
+//! every helper, hence the `dead_code` allowance. The submodules hold the
+//! scenarios that both a Criterion benchmark and an instruction-count one
+//! (`benches/icount.rs`) run.
 #![allow(dead_code)]
+
+pub mod awe32;
+pub mod banshee;
+pub mod glide;
+pub mod guest;
+pub mod memory;
+pub mod vga;
+pub mod vshader;
 
 use iced_x86::Register;
 use rust_dos::cpu::{Cpu, CpuFlags};

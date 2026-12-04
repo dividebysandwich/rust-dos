@@ -224,7 +224,7 @@ pub fn handle(cpu: &mut Cpu, function: u8) {
                 let start = (cpu.si() as u32) << 16 | cpu.di() as u32;
                 let mut sector = [0u8; DATA_SECTOR];
                 for i in 0..cpu.dx() as u32 {
-                    if let Err(e) = image.read_data(start + i, &mut sector) {
+                    if let Err(e) = image.read_data(start.wrapping_add(i), &mut sector) {
                         set_error(
                             cpu,
                             if is_unreadable(&e) {
@@ -498,11 +498,14 @@ fn read_long(
     let mut data = [0u8; RAW_SECTOR];
     let size = if raw { RAW_SECTOR } else { DATA_SECTOR };
     for i in 0..count {
-        move_head(cpu, drive, image, start + i);
+        // A read from the first track's pregap, below sector 0, goes on
+        // to sector 0 and up.
+        let lba = start.wrapping_add(i);
+        move_head(cpu, drive, image, lba);
         let read = if raw {
-            image.read_raw(start + i, &mut data)
+            image.read_raw(lba, &mut data)
         } else {
-            image.read_data(start + i, (&mut data[..DATA_SECTOR]).try_into().unwrap())
+            image.read_data(lba, (&mut data[..DATA_SECTOR]).try_into().unwrap())
         };
         if let Err(e) = read {
             return if is_unreadable(&e) {

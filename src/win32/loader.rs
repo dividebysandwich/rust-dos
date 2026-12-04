@@ -60,6 +60,8 @@ const PROCESS_HEAP: u32 = 0x18;
 /// which the search for a DLL goes through.
 pub(crate) const WINDOWS_DIR: &str = "C:\\WINDOWS";
 pub(crate) const SYSTEM_DIR: &str = "C:\\WINDOWS\\SYSTEM";
+/// The fonts folder, which shows while the built-in Windows is on.
+pub(crate) const FONTS_DIR: &str = "C:\\WINDOWS\\FONTS";
 
 /// What a module is (`Module::flags`): a built-in DLL, a DLL that stays
 /// while the program runs (it came with the program, or for a built-in
@@ -363,28 +365,59 @@ fn map_image(
 /// The command line of a program DOS started: its path and the PSP's
 /// command tail.
 pub fn dos_command_line(cpu: &mut Cpu, path: &str) -> String {
+    format!("{}{}", path, dos_command_tail(cpu))
+}
+
+/// The command tail in the current PSP, as DOS gave it to the program:
+/// the arguments, with the blank before them.
+pub fn dos_command_tail(cpu: &mut Cpu) -> String {
     let psp = cpu.current_psp as usize * 16;
     let len = (cpu.bus.read_8(psp + 0x80) as usize).min(0x7E);
     let tail: Vec<u8> = (0..len).map(|i| cpu.bus.read_8(psp + 0x81 + i)).collect();
-    format!("{}{}", path, crate::dosstr::from_bytes(&tail))
+    crate::dosstr::from_bytes(&tail)
 }
 
 /// A stub for `function` of the built-in DLL `dll`, which it doesn't have
 /// yet: calling it ends the program, saying what it needed, or fails the
 /// call when guest code calls it (`super::missing`), the stub popping the
-/// `arg_bytes` of a stdcall function. Returns the stub's address.
+/// `arg_bytes` of a stdcall function. Returns the stub's address. Err
+/// when the process has all the stubs its ids have room for
+/// (`MAX_MISSING`), saying so, or there is no memory for the stub.
 fn missing_stub(
     bus: &mut Bus,
     memory: &mut Memory,
     process: &mut Process,
+    importer: &str,
+    dll: &str,
+    function: &str,
+    arg_bytes: u16,
+) -> Result<u32, LoadError> {
+    let index = process.missing.len() as u32;
+    if index >= MAX_MISSING {
+        return Err(LoadError {
+            code: ERROR_PROC_NOT_FOUND,
+            message: format!(
+                "{} needs {}.{}, which the built-in Windows doesn't have, and the \
+                 process has used all its {} stubs of such functions.",
+                importer, dll, function, MAX_MISSING
+            ),
+        });
+    }
+    missing_stub_at(bus, memory, process, index, dll, function, arg_bytes)
+        .ok_or_else(|| out_of_memory(importer))
+}
+
+/// `missing_stub`'s stub at its place `index` among the process's, which
+/// has room for it.
+fn missing_stub_at(
+    bus: &mut Bus,
+    memory: &mut Memory,
+    process: &mut Process,
+    index: u32,
     dll: &str,
     function: &str,
     arg_bytes: u16,
 ) -> Option<u32> {
-    let index = process.missing.len() as u32;
-    if index >= MAX_MISSING {
-        return None;
-    }
     let at = index * STUB;
     if at.is_multiple_of(PAGE) {
         if index == 0 {
@@ -395,7 +428,7 @@ fn missing_stub(
         process.stub_pages.push(page >> 12);
     }
     let address = process.missing_base + at;
-    let id = FIRST_MISSING + index as u16;
+    let id = FIRST_MISSING + index;
     let stub = match u8::try_from(arg_bytes / 4) {
         Ok(args) if args > 0 => stubs::stub(id, args, stubs::Conv::Stdcall),
         _ => stubs::stub(id, 0, stubs::Conv::Cdecl),
@@ -476,6 +509,29 @@ pub(super) fn module_file_name(name: &str) -> String {
     file.to_ascii_uppercase()
 }
 
+/// The file the path `name` names as a module: qualified, with its file
+/// name as `module_file_name` gives it, so ".DLL" is added when it has
+/// no extension. Windows adds it before it looks for a loaded module, so
+/// `C:\GAME\WINDOW` names the WINDOW.DLL loaded from there (#2755).
+pub(super) fn module_path(disk: &crate::disk::DiskController, name: &str) -> Option<String> {
+    let path = disk.qualify_path(name.trim_end_matches(' '))?;
+    Some(join(&directory_of(&path), &module_file_name(name)))
+}
+
+/// Whether a module loaded from the qualified DOS path `module` is the
+/// file at the qualified DOS path `path`, whose `file_key` is `key`:
+/// spelled alike, or one file by another of its names (a long name and
+/// its 8.3 alias), in a host folder or on a disk image, as VFAT finds
+/// one directory entry through each.
+pub(super) fn same_file(
+    disk: &crate::disk::DiskController,
+    path: &str,
+    key: u64,
+    module: &str,
+) -> bool {
+    path.eq_ignore_ascii_case(module) || disk.file_key(module) == key
+}
+
 /// The directory of the DOS path `path`, without a final backslash. DOS
 /// and Windows take `/` for a backslash, as programs that build a path
 /// from parts may write it (Metal Marines' setup starts the game as
@@ -503,9 +559,9 @@ fn join(dir: &str, file: &str) -> String {
 fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
     let disk = &l.bus.disk;
     if name.contains(['\\', '/', ':']) {
-        let name = name.trim_end_matches(' ');
-        let path = disk.qualify_path(name)?;
-        let path = join(&directory_of(&path), file);
+        // The path `load_module` looks for a loaded module at, so the
+        // module is found again by the path it was loaded from.
+        let path = module_path(disk, name)?;
         return disk.is_file(&path).then_some(path);
     }
     let mut dirs = vec![l.first_dir.clone()];
@@ -703,7 +759,7 @@ pub(super) fn load_module(
                  alone (the voodoo setting).",
                 importer, name
             )
-        } else if file == super::msimg32::DLL.name {
+        } else if from_windows_98(&file) {
             format!(
                 "{} needs {}, a DLL of Windows 98: win32_version=98 has it.",
                 importer, name
@@ -726,16 +782,18 @@ pub(super) fn load_module(
         return load_builtin(l, index).ok_or_else(|| out_of_memory(importer));
     }
 
-    // One loaded already, known by its file name as on Windows 95. A
-    // path elsewhere doesn't name a built-in DLL, and one to map as data
-    // names that file only.
-    let loaded = l.process.modules.iter_mut().find(|m| {
-        let same_file = qualified
-            .as_deref()
-            .is_some_and(|p| p.eq_ignore_ascii_case(&m.path));
-        let by_name = m.name.eq_ignore_ascii_case(&file)
-            && !(has_path && (datafile || m.flags & BUILTIN != 0));
-        (same_file || by_name) && (datafile || m.flags & DATAFILE == 0)
+    // One loaded already. A bare name is known by its file name, and
+    // names the module of that name loaded last. A path names that file
+    // alone: Windows 95 loads C:\B\X.DLL as a module of its own while
+    // C:\A\X.DLL is loaded (#2681), as InstallShield 7 does with the
+    // ISRT.DLL of its engine and then the one of the setup's script.
+    let disk = &l.bus.disk;
+    let named = has_path.then(|| module_path(disk, name)).flatten();
+    let wanted = named.as_deref().map(|p| (p, disk.file_key(p)));
+    let loaded = l.process.modules.iter_mut().rev().find(|m| {
+        let at_path = wanted.is_some_and(|(p, key)| same_file(disk, p, key, &m.path));
+        let by_name = !has_path && m.name.eq_ignore_ascii_case(&file);
+        (at_path || by_name) && (datafile || m.flags & DATAFILE == 0)
     });
     if let Some(m) = loaded {
         if m.flags & STATIC == 0 {
@@ -1026,8 +1084,7 @@ fn bind_imports(
                         }
                         _ => 0,
                     };
-                    missing_stub(l.bus, l.memory, l.process, builtin, &what, arg_bytes)
-                        .ok_or_else(|| out_of_memory(importer))?
+                    missing_stub(l.bus, l.memory, l.process, importer, builtin, &what, arg_bytes)?
                 }
                 (None, _) => {
                     // Windows 95 says no more, but the setting that has
@@ -1068,8 +1125,8 @@ fn bind_imports(
 /// replaces OPENGL32.DLL: the built-in GLU32 draws through the built-in
 /// OPENGL32's contexts, which a program on another OpenGL32 doesn't have.
 /// GLIDE2X.DLL and GLIDE3X.DLL are there with a 3dfx card alone, as 3dfx's
-/// driver brings them, and MSIMG32.DLL from Windows 98 on. The system
-/// directory shows the same DLLs as files (dll_files.rs).
+/// driver brings them, and MSIMG32.DLL and SHLWAPI.DLL from Windows 98
+/// on. The system directory shows the same DLLs as files (dll_files.rs).
 pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
     let index = stubs::find_dll(file);
     let win32 = &bus.win32;
@@ -1090,13 +1147,17 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
             _ => index,
         }
     };
-    // MSIMG32.DLL came with Windows 98.
     let version = super::version::shown(win32);
     found
         .filter(|&i| !super::glide::is_glide(stubs::DLLS[i].name) || bus.voodoo.is_some())
-        .filter(|&i| {
-            stubs::DLLS[i].name != super::msimg32::DLL.name || super::msimg32::present(version)
-        })
+        .filter(|&i| !from_windows_98(stubs::DLLS[i].name) || version.is_98())
+}
+
+/// Whether the built-in DLL `file` came with Windows 98, so that
+/// Windows 95 doesn't have it: MSIMG32.DLL, and SHLWAPI.DLL, which a
+/// Windows 95 machine has only with Internet Explorer 4 or later.
+fn from_windows_98(file: &str) -> bool {
+    file == super::msimg32::DLL.name || file == super::shlwapi::DLL.name
 }
 
 /// The DLL `file` in the host folder the `win32_dlls` setting names,

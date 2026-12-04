@@ -82,8 +82,8 @@ that an agent starts, in a script or a tool such as a monitor:
 - has a deadline, after which it ends by itself;
 - checks the quiet flag with a shell builtin, which starts no process,
   and ends when the file is there. The check comes after each wait and
-  before anything that starts a process, since a session watches for
-  new processes from the moment it creates the flag;
+  before anything that starts a process, since a session counts the
+  other processes' time from the moment it creates the flag;
 - is stopped by the agent, by its process ID, before the agent reports.
 
 `RUST_DOS_QUIET_FLAG` names the flag. Set it for the whole machine, so
@@ -105,8 +105,11 @@ while [ "$SECONDS" -lt "$end" ]; do
 done
 ```
 
-A timing session's settle check names any process that still starts
-("Other processes" in [comparing-builds.md](comparing-builds.md)).
+A timing session's settle check waits while other processes use more
+than a little processor time, and names them ("Other processes" in
+[comparing-builds.md](comparing-builds.md)). A loop's `sleep` doesn't
+disturb it, but each turn of a loop that goes on adds to the other
+processes' time in the pairs.
 
 ## Ports
 

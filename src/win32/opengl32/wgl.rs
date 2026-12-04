@@ -130,7 +130,7 @@ pub fn double_buffered(format: u32) -> bool {
 
 /// The window of the DC `hdc`, 0 for none.
 pub fn window_of(cpu: &mut Cpu, hdc: u32) -> u32 {
-    cpu.bus.win32.gdi.dc(hdc).map_or(0, |d| d.hwnd)
+    cpu.bus.win32.gdi.dc(hdc).map_or(0, |d| d.window())
 }
 
 /// The pixel format of the window `hwnd`, 0 for none.
@@ -389,12 +389,15 @@ fn icd_extensions(tmus: u32) -> &'static str {
 /// Write the strings into a new page of the process: its address.
 fn write_strings(cpu: &mut Cpu) -> Option<u32> {
     if hal::toadforce::there(cpu) {
-        // The card's own names. The version and the extensions are
-        // what the driver does on the Direct3D device today.
+        // The card's own names, or its preset card's
+        // (`toadforce_identity`). The version and the extensions are
+        // what the driver does on the Direct3D device today, whatever
+        // the names.
         let memory = cpu.bus.toadforce.as_ref().map_or(0, |card| card.memory());
-        let renderer = format!("ToadForce/{} MB", memory >> 20);
+        let (vendor, renderer) = crate::win32::identity::gl_names(cpu)
+            .unwrap_or_else(|| ("Rust-DOS", format!("ToadForce/{} MB", memory >> 20)));
         let strings = [
-            (VENDOR_AT, "Rust-DOS"),
+            (VENDOR_AT, vendor),
             (RENDERER_AT, renderer.as_str()),
             (VERSION_AT, "1.1.0"),
             (EXTENSIONS_AT, EXTENSIONS),
@@ -1029,7 +1032,7 @@ fn swap_paced(cpu: &mut Cpu, hdc: u32) -> Option<u32> {
         && at.div_ceil(1000) > cpu.bus.clock.now_micros()
     {
         // The call runs again when the retrace comes.
-        cpu.set_eip(cpu.eip().wrapping_sub(4));
+        cpu.set_eip(cpu.eip().wrapping_sub(crate::win32::TRAP_LEN));
         return directdraw::wait_until(cpu, at, TRUE);
     }
     let frame = match pace(cpu, index) {

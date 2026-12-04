@@ -236,6 +236,16 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 )),
                             },
                         },
+                        "toadforce_identity" => {
+                            use crate::win32::identity::ToadForceIdentity;
+                            match ToadForceIdentity::parse(value) {
+                                Some(identity) => config.toadforce_identity = Some(identity),
+                                None => warn(format!(
+                                    "invalid toadforce_identity '{value}' ({})",
+                                    ToadForceIdentity::ALL.map(|i| i.name()).join(" or ")
+                                )),
+                            }
+                        }
                         "verite_rom" => {
                             let value = value.trim_matches('"');
                             let path = match (value.strip_prefix("~/"), home) {
@@ -271,7 +281,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 config.renderer_lines[0] = Some((index + 1, line.to_string()));
                                 config.renderer_old_lines.push((index + 1, line.to_string()));
                             }
-                            None => warn(format!("invalid voodoo_renderer '{}' (software or opengl)", value)),
+                            None => warn(format!("invalid voodoo_renderer '{}' (auto, software or opengl)", value)),
                         },
                         "voodoo_texture_sampling" => match crate::voodoo::TextureSampling::parse(value) {
                             Some(sampling) => config.voodoo_texture_sampling = Some(sampling),

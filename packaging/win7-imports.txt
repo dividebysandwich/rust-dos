@@ -106,6 +106,7 @@ kernel32.dll!GetConsoleMode
 kernel32.dll!GetConsoleOutputCP
 kernel32.dll!GetConsoleProcessList
 kernel32.dll!GetConsoleScreenBufferInfo
+kernel32.dll!GetConsoleWindow
 kernel32.dll!GetCurrentDirectoryW
 kernel32.dll!GetCurrentProcess
 kernel32.dll!GetCurrentProcessId

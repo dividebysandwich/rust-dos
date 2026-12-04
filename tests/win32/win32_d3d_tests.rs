@@ -115,6 +115,15 @@ fn machine_with(test: &str, card: Option<Board>, program: Vec<u8>) -> Box<Cpu> {
 /// A machine with a ToadForce as its display adapter, the built-in
 /// Windows on and `program` loaded from the shell as T.EXE.
 pub(super) fn machine_toadforce(test: &str, program: Vec<u8>) -> Box<Cpu> {
+    machine_toadforce_on(test, program, Default::default())
+}
+
+/// `machine_toadforce`, with the built-in Windows being `version`.
+pub(super) fn machine_toadforce_on(
+    test: &str,
+    program: Vec<u8>,
+    version: rust_dos::config::WindowsVersion,
+) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_d3d").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
@@ -126,6 +135,7 @@ pub(super) fn machine_toadforce(test: &str, program: Vec<u8>) -> Box<Cpu> {
     };
     rust_dos::video::bios::install(&mut cpu.bus, setup);
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = version;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -2747,6 +2757,135 @@ fn a_quad_nearer_than_the_cleared_depth_passes_the_depth_test() {
     }
 }
 
+/// On the Voodoo3's HAL, a green ground with D3DRENDERSTATE_ZBIAS
+/// `ground` and then, with `mark`, a red quad `steps` steps of the
+/// 16-bit depth buffer behind it on the left and a blue one a step
+/// further on the right, by W or by Z with D3DCMP_LESSEQUAL: whether
+/// red and blue were drawn. The quads don't write the depth and are
+/// blended.
+fn marks_drawn(test: &str, by_w: bool, ground: u32, mark: u32, steps: i32) -> [bool; 2] {
+    const RS_ZWRITEENABLE: u32 = 14;
+    const RS_ZBIAS: u32 = 47;
+    // Each depth is the middle of its step. By W the steps from 0.5 to 1
+    // are 1/8192 of 1/w each, and the nearer has the larger 1/w.
+    let at = |x0: f32, x1: f32, steps: i32, color: u32| {
+        let z = (32768.5 + steps as f32) / 65535.0;
+        let rhw = 0.75 + (0.5 - steps as f32) / 8192.0;
+        let quad = quad(x0, 0.0, x1, 64.0, z, color);
+        Step::Draw(quad.into_iter().map(|v| Tl { rhw, ..v }).collect())
+    };
+    let scene = Scene {
+        api: Api::D3D7,
+        card: None,
+        clear: 0,
+        zbuffer: Some(1.0),
+        texture: None,
+        texture_alpha: false,
+        texture_system: false,
+        steps: vec![
+            Step::State(RS_ZENABLE, if by_w { 2 } else { 1 }),
+            Step::State(RS_ZFUNC, D3DCMP_LESSEQUAL),
+            Step::State(RS_ZBIAS, ground),
+            at(0.0, 64.0, 0, GREEN),
+            Step::State(RS_ZWRITEENABLE, 0),
+            Step::State(RS_ALPHABLENDENABLE, 1),
+            Step::State(RS_SRCBLEND, 5),
+            Step::State(RS_DESTBLEND, 6),
+            Step::State(RS_ZBIAS, mark),
+            at(0.0, 32.0, steps, RED),
+            at(32.0, 64.0, steps + 1, BLUE),
+        ],
+    };
+    let p = draw_scene(test, &scene);
+    let drawn = |x: usize, color: [u32; 3]| {
+        let got = rgb(&p, x, 30);
+        let drawn = near(got, color, 8);
+        assert!(drawn || near(got, [0, 255, 0], 8), "{test}: {got:?}");
+        drawn
+    };
+    [drawn(16, [255, 0, 0]), drawn(48, [0, 0, 255])]
+}
+
+/// D3DRENDERSTATE_ZBIAS 1, 2, 16 and 17 bring what is drawn twice as
+/// many steps of the depth buffer nearer, by Z and by W, and 0xFFFFFFFE
+/// takes it 4 steps further by Z. 3dfx's Direct3D driver for the Voodoo3
+/// set the card to the same levels (issue 2401).
+#[test]
+fn a_depth_bias_is_two_steps_of_the_voodoo3s_depth_buffer() {
+    for by_w in [false, true] {
+        let name = if by_w { "w" } else { "z" };
+        for (zbias, steps) in [(0, 0), (1, 2), (2, 4), (16, 32), (17, 34)] {
+            let test = format!("zbias_{name}_{zbias}");
+            let drawn = marks_drawn(&test, by_w, 0, zbias, steps);
+            assert_eq!(drawn, [true, false], "{name}, ZBIAS {zbias}");
+        }
+        // The depth stored is the biased one: a quad without a bias has
+        // to be as near as it to be drawn.
+        let drawn = marks_drawn(&format!("zbias_stored_{name}"), by_w, 2, 0, -4);
+        assert_eq!(drawn, [true, false], "{name}, the stored depth");
+    }
+    // The driver wrote 4 for this one, by Z.
+    let drawn = marks_drawn("zbias_z_far", false, 0, 0xFFFF_FFFE, -4);
+    assert_eq!(drawn, [true, false], "ZBIAS 0xFFFFFFFE");
+}
+
+/// D3DRENDERSTATE_ZBIAS also moves the W that looks up table fog on the
+/// Voodoo3's HAL, with depth by Z and by W. Only ZBIAS changes between
+/// the three quads. The pixels are worked out by hand from the diagram in
+/// 3dfx's Voodoo3 specification (`Row::biased` in `src/voodoo/raster.rs`)
+/// and the HAL's fog table.
+#[test]
+fn zbias_moves_the_w_that_looks_up_table_fog() {
+    const RS_DITHERENABLE: u32 = 26;
+    const RS_ZBIAS: u32 = 47;
+    const D3DCMP_ALWAYS: u32 = 8;
+    // The middle of W's step 0x1000, where entry 4 of the fog table
+    // starts. Entry 3 has a blend of 77 and entry 4 one of 128. ZBIAS 0,
+    // 16 and 255 give blends of 128, 126 and 102.
+    let rhw = 0.5 + 0.5 / 8192.0;
+    let cases = [(0, 0x8410), (16, 0x7BEF), (255, 0x632C)];
+    let mut wrong = Vec::new();
+    for by_w in [false, true] {
+        let mut steps = vec![
+            Step::State(RS_ZENABLE, if by_w { 2 } else { 1 }),
+            Step::State(RS_ZFUNC, D3DCMP_ALWAYS),
+            Step::State(RS_DITHERENABLE, 0),
+            Step::State(RS_FOGENABLE, 1),
+            Step::State(RS_FOGCOLOR, 0xFF_FFFF),
+            Step::State(RS_FOGTABLEMODE, 3),
+            Step::State(RS_FOGSTART, 0.9921875f32.to_bits()),
+            Step::State(RS_FOGEND, 2.9921875f32.to_bits()),
+        ];
+        for (i, (zbias, _)) in cases.into_iter().enumerate() {
+            let x = 20.0 * i as f32;
+            let quad = quad(x, 0.0, x + 20.0, 64.0, 0.5, 0xFF00_0000);
+            let quad = quad.into_iter().map(|v| Tl { rhw, ..v }).collect();
+            steps.push(Step::State(RS_ZBIAS, zbias));
+            steps.push(Step::Draw(quad));
+        }
+        let scene = Scene {
+            api: Api::D3D7,
+            card: None,
+            clear: 0,
+            zbuffer: Some(1.0),
+            texture: None,
+            texture_alpha: false,
+            texture_system: false,
+            steps,
+        };
+        let name = if by_w { "w" } else { "z" };
+        let p = draw_scene(&format!("zbias_table_fog_{name}"), &scene);
+        for (i, (zbias, expected)) in cases.into_iter().enumerate() {
+            let got = p[30 * 64 + 20 * i + 10];
+            if got != expected {
+                let what = format!("{name}, ZBIAS {zbias}");
+                wrong.push(format!("{what}: {got:04X}, not {expected:04X}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+}
+
 #[test]
 fn a_32_bit_target_keeps_its_clear_color_exactly_and_widens_drawn_pixels() {
     // The card draws at 16 bits into a shadow of the target and its
@@ -3785,8 +3924,9 @@ fn the_3d_trace_changes_nothing_and_without_it_no_file_is_written() {
     assert!(r_off[1..].iter().all(|&hr| hr == 0), "results: {r_off:X?}");
     assert_eq!(r_on, r_off);
     assert_eq!(pixels_on, pixels_off);
-    assert_eq!(files_off, ["T.EXE"]);
-    assert_eq!(files_on, ["T.EXE", "t.trace", "t.trace.counts"]);
+    // WINDOWS holds the temporary folder the session makes at its start.
+    assert_eq!(files_off, ["T.EXE", "WINDOWS"]);
+    assert_eq!(files_on, ["T.EXE", "WINDOWS", "t.trace", "t.trace.counts"]);
 }
 
 #[test]
@@ -5267,6 +5407,142 @@ fn direct3d_5_lists_the_ramp_and_rgb_devices_before_the_hal() {
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
 }
 
+const D3D3_ENUM_ZBUFFER_FORMATS: u32 = 10;
+/// How many depth formats the list for the Ramp device gave.
+const SEEN_RAMP: u32 = 0xE4;
+/// The depths of the formats the lists gave, where the device list
+/// notes GUIDs.
+const SEEN_DEPTHS: u32 = SEEN_GUIDS;
+
+/// IDirect3D3 lists the Ramp device's depth formats, the 16-bit one
+/// alone, but doesn't make the device, as DirectX 7 on Windows 95 does
+/// (the probe of #2862). The Sims asks IDirect3D3 for the depth formats
+/// of each device IDirect3D lists, Ramp first, and stops the list at
+/// the first call that fails.
+#[test]
+fn direct3d_6_lists_the_ramp_devices_depth_formats_but_doesnt_make_it() {
+    let mut d = data();
+    target_desc(&mut d, DESC, 108, 64, 64);
+    ramp_guid(&mut d, IID_HAL);
+    rgb_guid(&mut d, CARD_GUID);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        // The callback (format, context), which notes the format's
+        // depth and goes on.
+        let mut after = a.create_label();
+        a.call(after)?;
+        a.mov(ecx, dword_ptr(l.at(SEEN)))?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(eax, dword_ptr(eax + 12))?;
+        a.mov(dword_ptr(ecx * 4 + l.at(SEEN_DEPTHS)), eax)?;
+        a.inc(dword_ptr(l.at(SEEN)))?;
+        a.mov(eax, 1)?;
+        a.ret_1(8)?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(l.at(ENUM_OK)))?;
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(IID_D3D3), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::Val(ENUM_OK), Arg::I(0)];
+        c.com(a, l, D3D, D3D3_ENUM_ZBUFFER_FORMATS, &args)?;
+        a.mov(eax, dword_ptr(l.at(SEEN)))?;
+        a.mov(dword_ptr(l.at(SEEN_RAMP)), eax)?;
+        let args = [Arg::At(CARD_GUID), Arg::Val(ENUM_OK), Arg::I(0)];
+        c.com(a, l, D3D, D3D3_ENUM_ZBUFFER_FORMATS, &args)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [
+            Arg::At(IID_HAL),
+            Arg::Val(TARGET),
+            Arg::At(DEVICE),
+            Arg::I(0),
+        ];
+        c.com(a, l, D3D, D3D3_CREATE_DEVICE, &args)?;
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_toadforce("ramp_z_formats", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, peek(&cpu, data + CALLS));
+    let (last, rest) = r.split_last().unwrap();
+    assert!(rest[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+    // E_INVALIDARG, the value of DDERR_INVALIDPARAMS.
+    assert_eq!(*last, 0x8007_0057, "results: {r:X?}");
+    let depths: Vec<u32> = (0..peek(&cpu, data + SEEN))
+        .map(|i| peek(&cpu, data + SEEN_DEPTHS + 4 * i))
+        .collect();
+    // The Ramp device's 16-bit format, then the RGB device's formats.
+    assert_eq!(peek(&cpu, data + SEEN_RAMP), 1, "{depths:?}");
+    assert_eq!(depths[0], 16);
+    assert!(depths.len() > 1, "{depths:?}");
+}
+
+const D3D_FIND_DEVICE: u32 = 7;
+/// IDirect3D2, beside IDirect3D3 at `D3D`.
+const D3D2_IFACE: u32 = 0x30;
+/// The D3DFINDDEVICESEARCHes: for any software device, and for
+/// D3DCOLOR_MONO.
+const SEARCH_SOFTWARE: u32 = 0x5000;
+const SEARCH_MONO: u32 = 0x5060;
+/// The four D3DFINDDEVICERESULTs, one after another.
+const FOUND: u32 = 0x5100;
+const FOUND_SIZE: u32 = 0x220;
+const D3DFDS_COLORMODEL: u32 = 0x1;
+const D3DFDS_HARDWARE: u32 = 0x4;
+const D3DCOLOR_MONO: u32 = 1;
+
+/// FindDevice for any software device gives the RGB device, not the
+/// Ramp device that IDirect3D and IDirect3D2 list first, and a search
+/// for D3DCOLOR_MONO gives the Ramp device through IDirect3D2 and fails
+/// with DDERR_NOTFOUND through IDirect3D3, as DirectX 7 on Windows 95
+/// does (the probe of #2862). Its IDirect3D2 gives the MMX device for
+/// the software search, which the emulator hasn't got.
+#[test]
+fn find_device_gives_the_rgb_device_for_any_software_device() {
+    let mut d = data();
+    // D3DFINDDEVICESEARCH: dwSize, dwFlags, bHardware, dcmColorModel.
+    put32(&mut d, SEARCH_SOFTWARE, 92);
+    put32(&mut d, SEARCH_SOFTWARE + 4, D3DFDS_HARDWARE);
+    put32(&mut d, SEARCH_MONO, 92);
+    put32(&mut d, SEARCH_MONO + 4, D3DFDS_COLORMODEL);
+    put32(&mut d, SEARCH_MONO + 12, D3DCOLOR_MONO);
+    // The results' dwSize: IDirect3D3's twice, then IDirect3D2's.
+    for (i, size) in [524, 524, 428, 428].into_iter().enumerate() {
+        put32(&mut d, FOUND + FOUND_SIZE * i as u32, size);
+    }
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(IID_D3D3), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_D3D2), Arg::At(D3D2_IFACE)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let searches = [
+            (D3D, SEARCH_SOFTWARE),
+            (D3D, SEARCH_MONO),
+            (D3D2_IFACE, SEARCH_SOFTWARE),
+            (D3D2_IFACE, SEARCH_MONO),
+        ];
+        for (i, (iface, search)) in searches.into_iter().enumerate() {
+            let found = FOUND + FOUND_SIZE * i as u32;
+            let args = [Arg::At(search), Arg::At(found)];
+            c.com(a, l, iface, D3D_FIND_DEVICE, &args)?;
+        }
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_toadforce("find_device", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, peek(&cpu, data + CALLS));
+    let (rest, finds) = r.split_at(r.len() - 4);
+    assert!(rest[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+    // DDERR_NOTFOUND for IDirect3D3's search for D3DCOLOR_MONO.
+    assert_eq!(finds, [0, 0x8876_00FF, 0, 0], "results: {r:X?}");
+    // The first word of each device's GUID.
+    let found = |i: u32| peek(&cpu, data + FOUND + FOUND_SIZE * i + 4);
+    assert_eq!([found(0), found(2), found(3)], [RGB, RGB, RAMP]);
+}
+
 /// The Voodoo3's HAL description, as Direct3D 5's device list gives it,
 /// says the device blends and fogs flat-shaded lines and triangles as
 /// it does Gouraud-shaded ones: dwShadeCaps 0xC53CA, the value 3dfx's
@@ -5284,6 +5560,58 @@ fn the_voodoo3s_hal_says_it_blends_and_fogs_flat_shading() {
     let triangles = peek(&cpu, data + SEEN_TRI_SHADE + 4 * hal);
     assert_eq!(lines, 0xC_53CA, "lines: {lines:#X}");
     assert_eq!(triangles, 0xC_53CA, "triangles: {triangles:#X}");
+}
+
+const DEV7_SET_CLIP_STATUS: u32 = 27;
+const DEV7_GET_CLIP_STATUS: u32 = 28;
+
+/// A draw grows the clip status's 2D extents once the program has read
+/// the clip status, whatever flags its structures had: The Sims reads
+/// them with D3DCLIPSTATUS_EXTENTS2 in dwFlags, then resets them with the
+/// structure GetClipStatus filled. The emulator kept them only for the
+/// flags of the last SetClipStatus, which were then 0, so they never
+/// grew and the game left pieces of its Sims behind (#2882). On the RGB
+/// device and on the Voodoo3's HAL.
+#[test]
+fn a_draw_grows_the_extents_whatever_the_flags_of_the_clip_status() {
+    const BIG: f32 = 2_147_483_648.0;
+    let empty = |flags: u32| {
+        let mut w = vec![flags, 0];
+        w.extend([BIG, -BIG, BIG, -BIG, 0.0, 0.0].map(f32::to_bits));
+        w
+    };
+    let read = || Step::Call(DEV7_GET_CLIP_STATUS, vec![], vec![2, 0, 0, 0, 0, 0, 0, 0]);
+    let draw = || Step::Draw(quad(8.0, 16.0, 24.0, 40.0, 0.5, RED));
+    for (device, scene) in [
+        ("rgb", rgb_scene as fn(Vec<Step>) -> Scene),
+        ("hal", toadforce_scene),
+    ] {
+        // As The Sims on main: a read, a reset with flags 0, a draw, a
+        // read. And a draw between two reads alone, whose extents don't
+        // reach the origin either.
+        let reset = Step::Call(DEV7_SET_CLIP_STATUS, vec![], empty(0));
+        for (name, steps, at) in [
+            ("reset", vec![read(), reset, draw(), read()], 32 + 32 + 6 * 32),
+            ("read", vec![read(), draw(), read()], 32 + 6 * 32),
+        ] {
+            let test = format!("clip_extents_{device}_{name}");
+            let (exe, data) = scene_program(&scene(steps));
+            let mut cpu = machine_with(&test, None, exe);
+            run_until_done(&mut cpu, data);
+            let n = peek(&cpu, data + CALLS);
+            let r = results(&cpu, data, n);
+            assert!(r[1..].iter().all(|&hr| hr == 0), "{test}: results: {r:X?}");
+            // The last read's structure, after the steps' words and the
+            // quad's six vertices of 32 bytes.
+            let at = data + SCENE + at;
+            let w: Vec<u32> = (0..8).map(|i| peek(&cpu, at + 4 * i)).collect();
+            let f = |i: usize| f32::from_bits(w[i]);
+            // D3DCLIPSTATUS_STATUS and D3DCLIPSTATUS_EXTENTS2.
+            assert_eq!(w[0], 3, "{test}: {w:X?}");
+            let extents = [f(2), f(3), f(4), f(5)];
+            assert_eq!(extents, [8.0, 24.0, 16.0, 40.0], "{test}: {w:X?}");
+        }
+    }
 }
 
 #[test]

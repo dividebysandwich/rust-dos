@@ -636,7 +636,10 @@ pub(super) fn read_whole(cpu: &mut Cpu, path: &str) -> Result<Whole, u32> {
     if disk.is_directory(path) {
         return Err(ERROR_ACCESS_DENIED);
     }
-    let sft = disk.open_file(path, 0x20, psp).map_err(|e| e as u32)?;
+    // As a Win32 open, which a full DOS file table doesn't stop.
+    let sft = disk
+        .win32_open_call(|disk| disk.open_file(path, 0x20, psp))
+        .map_err(|e| e as u32)?;
     let mut data = Vec::new();
     let result = loop {
         match disk.read_file(sft, 0x8000) {
@@ -982,7 +985,9 @@ pub(super) fn find_first_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(path) = path_arg(cpu, args[0])? else {
         return Some(INVALID_HANDLE_VALUE);
     };
-    let mut entries = match find_path(cpu, &path) {
+    let found = find_path(cpu, &path);
+    cpu.bus.log_listing_notes();
+    let mut entries = match found {
         Ok(entries) => entries,
         Err(code) => {
             set_error(cpu, code);

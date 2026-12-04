@@ -1864,9 +1864,18 @@ fn params(g: &Context) -> u32 {
     p
 }
 
+/// The most parameter registers a triangle writes, when every one of
+/// `params` is on.
+const MAX_PARAMS: usize = 12;
+
 /// The parameter registers a triangle writes (`param_list`), kept in
-/// place: 12 at most, when every one of `params` is on.
-type ParamList = FixedVec<(Param, usize, u32), 12>;
+/// place.
+type ParamList = FixedVec<(Param, usize, u32), MAX_PARAMS>;
+
+/// The register writes of a triangle (`draw_triangle`): its six vertex
+/// coordinates, a start and two gradients for each parameter, and
+/// `ftriangleCMD`.
+const TRIANGLE_WRITES: usize = 6 + 3 * MAX_PARAMS + 1;
 
 /// The parameter registers a triangle writes, each with the chips it
 /// goes to: (parameter, start register, chips).
@@ -1963,6 +1972,11 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
         }
     }
     let ooa = 1.0 / area;
+    let p = params(gc(cpu));
+    let list = param_list(p);
+    // The writes go to the card together: one call into the bus for the
+    // triangle instead of one for each register.
+    let mut writes = FixedVec::<_, TRIANGLE_WRITES>::new((ALL, 0, 0.0));
     for (reg, v) in [
         (FVERTEX_AX, va.x),
         (FVERTEX_AY, va.y),
@@ -1971,19 +1985,19 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
         (FVERTEX_CX, vc.x),
         (FVERTEX_CY, vc.y),
     ] {
-        hw::write_f(cpu, ALL, reg, v);
+        writes.push((ALL, reg, v));
     }
     let (dx_bc, dy_ab, dx_ab, dy_bc) = (dx_bc * ooa, dy_ab * ooa, dx_ab * ooa, dy_bc * ooa);
-    let p = params(gc(cpu));
-    for &(param, reg, chips) in param_list(p).iter() {
+    for &(param, reg, chips) in list.iter() {
         let (pa, pb, pc) = (va.param(param), vb.param(param), vc.param(param));
         let d_ab = pa - pb;
         let d_bc = pb - pc;
-        hw::write_f(cpu, chips, reg, pa);
-        hw::write_f(cpu, chips, reg + DX, d_ab * dy_bc - d_bc * dy_ab);
-        hw::write_f(cpu, chips, reg + DY, d_bc * dx_ab - d_ab * dx_bc);
+        writes.push((chips, reg, pa));
+        writes.push((chips, reg + DX, d_ab * dy_bc - d_bc * dy_ab));
+        writes.push((chips, reg + DY, d_bc * dx_ab - d_ab * dx_bc));
     }
-    hw::write_f(cpu, ALL, FTRIANGLE_CMD, area);
+    writes.push((ALL, FTRIANGLE_CMD, area));
+    hw::write_f_run(cpu, &writes);
     gc(cpu).triangles[0] = gc(cpu).triangles[0].wrapping_add(1);
     true
 }
@@ -2150,12 +2164,24 @@ pub fn buffer_num_pending(cpu: &Cpu) -> u32 {
     (sst_status(cpu) >> 28) & 7
 }
 
-/// The card's status register (grSstStatus).
+/// The card's status register (grSstStatus). A Voodoo Graphics or
+/// Voodoo2 gives it as it is, with the memory FIFO's free entries in bits
+/// 12-27. A Banshee's or Voodoo3's register has no such field, and 3dfx's
+/// Glide 2 for them (`gsst.c` of the h3 tree) sets those bits, clears
+/// bits 28-31 and puts the pending swaps in bits 28-30, so games that
+/// wait on the FIFO, as Hardcore 4x4 does before each frame, go on.
 pub fn sst_status(cpu: &Cpu) -> u32 {
     if cpu.bus.voodoo.is_none() {
         return 0;
     }
-    hw::read(cpu, STATUS)
+    let status = hw::read(cpu, STATUS);
+    if !hw::banshee(cpu) {
+        return status;
+    }
+    // The card's own bits 28-30 already count the swaps waiting for
+    // their retrace, which is what grBufferNumPending gives: they stay,
+    // and bit 31 (its PCI interrupt) goes.
+    (status | (0xFFFF << 12)) & 0x7FFF_FFFF
 }
 
 /// Whether the card is busy (grSstIsBusy).

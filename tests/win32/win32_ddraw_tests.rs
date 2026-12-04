@@ -3170,19 +3170,20 @@ fn run_displayed_until_done(cpu: &mut Cpu, layout_data: u32) {
 }
 
 /// The frames `cycles=auto` counted: those the built-in Windows showed,
-/// and the program's own bursts and copies.
-fn activity(cpu: &Cpu) -> [u64; 3] {
+/// and the program's own bursts and copies. Then the pictures it showed
+/// again unchanged, which are no frames.
+fn activity(cpu: &Cpu) -> [u64; 4] {
     let a = &cpu.bus.activity;
-    [a.presents, a.bursts, a.copies]
+    [a.presents, a.bursts, a.copies, a.repeats]
 }
 
 const SHOWN_FRAMES: u32 = 5;
 
 /// Full screen in a 320x200 8-bit mode, as Magic & Mayhem draws: each
-/// frame made in system memory, copied to a surface in video memory out
-/// of sight and then blitted to the primary surface, `SHOWN_FRAMES`
-/// times. Then a pixel filled on the primary surface ends the last
-/// frame's burst of writes.
+/// frame made in system memory (filled with a colour of its own),
+/// copied to a surface in video memory out of sight and then blitted to
+/// the primary surface, `SHOWN_FRAMES` times. Then a pixel filled on the
+/// primary surface ends the last frame's burst of writes.
 fn blitting_program() -> (Vec<u8>, u32) {
     let mut d = data();
     desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
@@ -3207,7 +3208,16 @@ fn blitting_program() -> (Vec<u8>, u32) {
             let args = [Arg::At(desc), Arg::At(at), Arg::I(0)];
             c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
         }
-        for _ in 0..SHOWN_FRAMES {
+        for frame in 0..SHOWN_FRAMES {
+            a.mov(dword_ptr(l.at(FX + 0x50)), frame as i32 + 1)?;
+            let fill = [
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(DDBLT_COLORFILL | DDBLT_WAIT),
+                Arg::At(FX),
+            ];
+            c.com(a, l, SOURCE, S_BLT, &fill)?;
             for to in [OFFSCREEN, FRONT] {
                 let args = [
                     Arg::I(0),
@@ -3238,7 +3248,7 @@ fn a_frame_blitted_to_the_primary_surface_counts_and_one_out_of_sight_doesnt() {
     let mut cpu = machine("blitted_frames", program);
     let before = activity(&cpu);
     run_displayed_until_done(&mut cpu, data);
-    let calls = 8 + 2 * SHOWN_FRAMES as usize;
+    let calls = 8 + 3 * SHOWN_FRAMES as usize;
     assert_eq!(
         results(&mut cpu, data, calls as u32)[1..],
         vec![0; calls - 1]
@@ -3249,19 +3259,22 @@ fn a_frame_blitted_to_the_primary_surface_counts_and_one_out_of_sight_doesnt() {
     // nothing to video memory.
     let after = activity(&cpu);
     let counted: Vec<u64> = after.iter().zip(before).map(|(a, b)| a - b).collect();
-    assert_eq!(counted, [SHOWN_FRAMES as u64, 0, 0]);
+    assert_eq!(counted, [SHOWN_FRAMES as u64, 0, 0, 0]);
 }
 
 const GDI_FRAMES: u32 = 3;
 
+const WHITENESS: u32 = 0x00FF_0062;
+const BLACKNESS: u32 = 0x0000_0042;
+
 /// GDI's drawing on the screen's DC, after some work: `GDI_FRAMES`
-/// rectangles as big as the desktop, then as many of 8x8 pixels, and a
-/// last one of those to end the bursts.
-fn gdi_program() -> (Vec<u8>, u32) {
+/// rectangles as big as the desktop, in the raster operations given,
+/// then as many of 8x8 pixels, and a last one of those to end the
+/// bursts.
+fn gdi_program(rops: [u32; GDI_FRAMES as usize]) -> (Vec<u8>, u32) {
     let imports: &[(&str, &[&str])] = &[("USER32.DLL", &["GetDC"]), ("GDI32.DLL", &["PatBlt"])];
     const GET_DC: usize = 0;
     const PAT_BLT: usize = 1;
-    const WHITENESS: u32 = 0x00FF_0062;
     program(imports, &data(), |a, l| {
         let mut c = Calls { next: 0 };
         c.api(a, l, GET_DC, &[Arg::I(0)])?;
@@ -3271,14 +3284,14 @@ fn gdi_program() -> (Vec<u8>, u32) {
         work_for(a, 200_000)?;
         let (w, h) = (640, 480);
         for size in [(w, h), (8, 8)] {
-            for _ in 0..GDI_FRAMES {
+            for rop in rops {
                 let args = [
                     Arg::Val(HWND),
                     Arg::I(0),
                     Arg::I(0),
                     Arg::I(size.0),
                     Arg::I(size.1),
-                    Arg::I(WHITENESS),
+                    Arg::I(rop),
                 ];
                 c.api(a, l, PAT_BLT, &args)?;
                 work(a)?;
@@ -3299,16 +3312,29 @@ fn gdi_program() -> (Vec<u8>, u32) {
 
 #[test]
 fn gdis_drawing_of_the_whole_screen_counts_as_frames_and_small_drawing_doesnt() {
-    let (program, data) = gdi_program();
-    let mut cpu = machine("gdi_frames", program);
+    let counted = gdi_frames("gdi_frames", [WHITENESS, BLACKNESS, WHITENESS]);
+    assert_eq!(counted, [GDI_FRAMES as u64, 0, 0, 0]);
+}
+
+#[test]
+fn the_screen_drawn_again_unchanged_is_a_repeat_and_no_frame() {
+    // The first rectangle turns the desktop white; the next two change
+    // nothing on the screen (#2796).
+    let counted = gdi_frames("gdi_repeats", [WHITENESS; 3]);
+    assert_eq!(counted, [1, 0, 0, GDI_FRAMES as u64 - 1]);
+}
+
+/// Runs `gdi_program` with `rops` and answers what `activity` counted.
+fn gdi_frames(name: &str, rops: [u32; GDI_FRAMES as usize]) -> Vec<u64> {
+    let (program, data) = gdi_program(rops);
+    let mut cpu = machine(name, program);
     let before = activity(&cpu);
     run_displayed_until_done(&mut cpu, data);
     let calls = 2 + 2 * GDI_FRAMES as usize;
     let results = results(&mut cpu, data, calls as u32);
     assert!(results[1..].iter().all(|&r| r == 1), "{results:X?}");
     let after = activity(&cpu);
-    let counted: Vec<u64> = after.iter().zip(before).map(|(a, b)| a - b).collect();
-    assert_eq!(counted, [GDI_FRAMES as u64, 0, 0]);
+    after.iter().zip(before).map(|(a, b)| a - b).collect()
 }
 
 const DD_ENUM_SURFACES: u32 = 9;
@@ -4273,6 +4299,116 @@ fn load_copies_every_level_of_a_dxt_mipmap() {
             .collect();
         assert_eq!(block, FOUR_BLOCKS[8 * i..][..8], "level {i}");
     }
+}
+
+/// An A1R5G5B5 texture of `size` by `size` pixels whose pixel at (x, y)
+/// is 8000 | y << 5 | x, row by row, as `pattern_load_program`'s source
+/// holds it.
+fn load_pattern(size: u32) -> Vec<u32> {
+    (0..size * size)
+        .map(|i| 0x8000 | ((i / size) << 5) | (i % size))
+        .collect()
+}
+
+/// An A1R5G5B5 texture of `source` by `source` pixels in system memory,
+/// a mipmap of `levels` levels if `levels` is above 1, its top level
+/// filled with `load_pattern`, loaded (IDirect3DTexture2's Load) into
+/// one of `dest` pixels, which is then locked. Load's result is the
+/// 10th.
+fn pattern_load_program(source: u32, levels: u32, dest: (u32, u32)) -> (Vec<u8>, u32) {
+    let mut d = data();
+    d.resize(DXT_DATA_SIZE, 0);
+    rgb_desc(&mut d, DESC, A1R5G5B5, source, source);
+    if levels > 1 {
+        let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT | DDSD_MIPMAPCOUNT;
+        put32(&mut d, DESC + 0x04, flags);
+        put32(&mut d, DESC + 0x18, levels);
+        let caps = DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY | DDSCAPS_MIPMAP | DDSCAPS_COMPLEX;
+        put32(&mut d, DESC + 0x68, caps);
+    }
+    rgb_desc(&mut d, DESC3, A1R5G5B5, dest.0, dest.1);
+    let pixels: Vec<u8> = load_pattern(source)
+        .iter()
+        .flat_map(|&p| (p as u16).to_le_bytes())
+        .collect();
+    put(&mut d, BLOCKS, &pixels);
+    put(&mut d, IID, &IID_IDIRECT3DTEXTURE2);
+    program(&[USER32, DDRAW], &d, move |a, l| {
+        let mut c = Calls { next: 0 };
+        dxt_start(a, l, &mut c, source * source * 2, &[(DESC3, FRONT)])?;
+        for (surface, texture) in [(SOURCE, TEX_SOURCE), (FRONT, TEX_FRONT)] {
+            let args = [Arg::At(IID), Arg::At(texture)];
+            c.com(a, l, surface, S_QUERY_INTERFACE, &args)?;
+        }
+        c.com(a, l, TEX_FRONT, TEX2_LOAD, &[Arg::Val(TEX_SOURCE)])?;
+        find_pixels(a, l, &mut c, FRONT, DESC3)?;
+        finish(a, l)
+    })
+}
+
+/// The destination's pixels after `pattern_load_program`, and Load's
+/// result.
+fn run_pattern_load(test: &str, source: u32, levels: u32, dest: (u32, u32)) -> (u32, Vec<u32>) {
+    let (program, data) = pattern_load_program(source, levels, dest);
+    let mut cpu = machine(test, program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 12);
+    assert_eq!(r[1..9], [0; 8], "{r:X?}");
+    assert_eq!(r[10..12], [0; 2], "{r:X?}");
+    (r[9], locked_pixels(&cpu, data, DESC3, dest, 2))
+}
+
+/// What Windows 98 SE's Load puts at each pixel of a `dest` texture
+/// from a `source` by `source` one of `load_pattern`: the source's pixel
+/// under the middle of the destination's, so a texture of half the size
+/// is doubled and one of twice the size gives every second pixel from
+/// the second on. `tests/win32/data/win98-texture-load.c` measured it.
+fn stretched_pattern(source: u32, dest: (u32, u32)) -> Vec<u32> {
+    let under = |x: u32, to: u32| (2 * x + 1) * source / (2 * to);
+    let pattern = load_pattern(source);
+    (0..dest.1)
+        .flat_map(|y| (0..dest.0).map(move |x| (x, y)))
+        .map(|(x, y)| pattern[(under(y, dest.1) * source + under(x, dest.0)) as usize])
+        .collect()
+}
+
+/// Load of a smaller texture into a larger one stretches it, as on
+/// Windows 98 SE. Leadfoot's menus load the 32x32 level of their icons
+/// into a 64x64 texture, which was left empty when Load refused it.
+#[test]
+fn load_stretches_a_smaller_texture_over_a_larger_one() {
+    let (hr, pixels) = run_pattern_load("load_stretch_up", 4, 1, (8, 8));
+    assert_eq!(hr, 0);
+    // As the probe read them: (0, 0), (1, 0) and (2, 2) of a doubled
+    // texture.
+    assert_eq!([pixels[0], pixels[1], pixels[2 * 8 + 2]], [0x8000, 0x8000, 0x8021]);
+    assert_eq!(pixels, stretched_pattern(4, (8, 8)));
+    let (hr, pixels) = run_pattern_load("load_stretch_wide", 4, 1, (8, 4));
+    assert_eq!(hr, 0);
+    assert_eq!(pixels, stretched_pattern(4, (8, 4)));
+}
+
+/// Load of a larger texture into a smaller one takes the pixel under
+/// the middle of each of the destination's, as on Windows 98 SE.
+#[test]
+fn load_shrinks_a_larger_texture_into_a_smaller_one() {
+    let (hr, pixels) = run_pattern_load("load_stretch_down", 8, 1, (4, 4));
+    assert_eq!(hr, 0);
+    // As the probe read them: (0, 0), (1, 0) and (0, 1) of a halved
+    // texture are the source's (1, 1), (3, 1) and (1, 3).
+    assert_eq!([pixels[0], pixels[1], pixels[4]], [0x8021, 0x8023, 0x8061]);
+    assert_eq!(pixels, stretched_pattern(8, (4, 4)));
+}
+
+/// Load of a mipmap into a texture of fewer levels copies the levels
+/// the destination has and fails with DDERR_NOTFOUND, as on Windows 98
+/// SE. The probe's destination was a mipmap of one level; this one is a
+/// texture with no mipmap, which has no level after its first either.
+#[test]
+fn load_into_fewer_levels_copies_them_and_fails() {
+    let (hr, pixels) = run_pattern_load("load_fewer_levels", 8, 2, (8, 8));
+    assert_eq!(hr, DDERR_NOTFOUND);
+    assert_eq!(pixels, load_pattern(8));
 }
 
 // The frame rate cap (`fps_cap`).

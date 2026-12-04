@@ -119,6 +119,11 @@ pub struct Config {
     pub source: Option<PathBuf>,
     /// True if `source` was just created from the template.
     pub created: bool,
+    /// The registry keys in the `.reg` file beside `source`, with the
+    /// same name (`game.reg` for `game.conf`), which the program puts in
+    /// the built-in Windows' registry when it starts, as a game
+    /// profile's are when the game starts (games.rs).
+    pub registry: Option<String>,
     pub scale: Option<u32>,
     /// Desktop fullscreen (`fullscreen`).
     pub fullscreen: Option<bool>,
@@ -203,6 +208,9 @@ pub struct Config {
     /// The gamma a ToadForce's picture is shown with (`toadforce_gamma`):
     /// Some(None) for off.
     pub toadforce_gamma: Option<Option<f32>>,
+    /// The identity the built-in Windows reports for a ToadForce
+    /// (`toadforce_identity`).
+    pub toadforce_identity: Option<crate::win32::identity::ToadForceIdentity>,
     /// Where screenshots and recordings go (`capture_dir`), and whether
     /// they show the settings window and the performance overlay
     /// (`record_ui`) and the CRT shader (`record_shader`).
@@ -413,6 +421,13 @@ impl Config {
         let voodoo = self.voodoo_renderer.map(Renderer::of_voodoo).or(base);
         let toadforce = self.toadforce_renderer.map(Renderer::of_toadforce).or(base);
         match (voodoo, toadforce) {
+            // `renderer=software` with a `toadforce_renderer=auto` line
+            // after it asks for software, which `auto` agrees with. Only
+            // two old lines are the pair an earlier settings window wrote
+            // by default, which `of_cards` reads as `auto`.
+            (Some(Renderer::Software), Some(Renderer::Auto)) if self.voodoo_renderer.is_none() => {
+                Some(Renderer::Software)
+            }
             (Some(voodoo), Some(toadforce)) => Renderer::of_cards(voodoo, toadforce),
             (one, other) => one.or(other).or(self.renderer),
         }
@@ -629,11 +644,16 @@ pub fn load(
             default: Some(path),
         } => {
             return Ok(match write_template(&path) {
-                Ok(()) => Config {
-                    source: Some(path),
-                    created: true,
-                    ..parse(TEMPLATE, cwd, home)
-                },
+                Ok(()) => {
+                    let mut config = Config {
+                        created: true,
+                        ..parse(TEMPLATE, cwd, home)
+                    };
+                    // A rust-dos.reg may be there before the file is.
+                    config.registry = registry_beside(&path, &mut config.warnings);
+                    config.source = Some(path);
+                    config
+                }
                 Err(e) => Config {
                     warnings: vec![format!("could not create {}: {}", path.display(), e)],
                     ..Config::default()
@@ -670,8 +690,31 @@ pub fn load(
         .into_iter()
         .map(|w| format!("{}: {}", path.display(), w))
         .collect();
+    config.registry = registry_beside(&path, &mut config.warnings);
     config.source = Some(path);
     Ok(config)
+}
+
+/// The `.reg` file beside the configuration file `path`, with its name
+/// (`game.reg` for `game.conf`).
+pub fn registry_path(path: &Path) -> PathBuf {
+    path.with_extension("reg")
+}
+
+/// The text of the `.reg` file beside the configuration file `path`
+/// (`registry_path`), if there is one. One that is there but can't be
+/// read is a warning in `warnings`, so the keys aren't left out unsaid.
+pub fn registry_beside(path: &Path, warnings: &mut Vec<String>) -> Option<String> {
+    let file = registry_path(path);
+    // Through a frontend's file system too, where the core's content is.
+    match crate::hostfs::read(&file) {
+        Ok(bytes) => Some(crate::dosstr::from_bytes(&bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            warnings.push(format!("cannot read {}: {}", file.display(), e));
+            None
+        }
+    }
 }
 
 #[cfg(test)]

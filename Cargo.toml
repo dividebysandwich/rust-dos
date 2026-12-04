@@ -70,7 +70,7 @@ default-members = ["."]
 authors = ["dividebysandwich"]
 repository = "https://github.com/dividebysandwich/rust-dos"
 license = "GPL-2.0-or-later"
-version = "1.9.4"
+version = "1.9.5"
 edition = "2024"
 
 [dependencies]
@@ -214,10 +214,12 @@ libc = "0.2"
 # The dynamic recompiler's executable memory, the console the program
 # leaves when Explorer opened one for it (src/startup.rs), and the process
 # --exit-with-parent watches (src/parent_watch.rs). libc: the C runtime's
-# descriptors 0 to 2, moved off that console's closed handles.
+# descriptors 0 to 2, moved off that console's closed handles. The raw
+# command line, for a path with a backslash before its closing quote
+# (src/args.rs).
 [target.'cfg(windows)'.dependencies]
 libc = "0.2"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Console"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Console", "Win32_System_Environment"] }
 # The rust-dos program's allocator on Windows, with the `mimalloc`
 # feature (below).
 mimalloc = { version = "0.1", optional = true }
@@ -289,6 +291,12 @@ tungstenite = "0.29"
 # features: no plots, no rayon.
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 
+# The instruction-count benchmarks (benches/icount.rs), which run under
+# Valgrind, on Linux only. The gungraun-runner program they start must be
+# the version Cargo.lock has (tools/icount.py installs it).
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gungraun = "0.20"
+
 # One benchmark file per subsystem, sharing benches/common. Criterion runs
 # them, in place of the built-in harness.
 [[bench]]
@@ -318,6 +326,15 @@ harness = false
 [[bench]]
 name = "cpu"
 harness = false
+
+# Instruction counts, under Valgrind and gungraun-runner (docs/benchmarks.md).
+# Only by name (`--bench icount`): `bench = false` keeps it out of a plain
+# `cargo bench`, `cargo test --benches` and `--all-targets`, which run
+# without them.
+[[bench]]
+name = "icount"
+harness = false
+bench = false
 
 # The tests in tests/, one program for each folder. Every file of a folder
 # is a module of its main.rs, so a group links the library once, where

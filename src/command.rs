@@ -259,10 +259,15 @@ impl ShellCommand for DirCommand {
         let continuing = (!switches.bare).then_some(directory);
 
         // Directories + hidden + system
-        let entries = match cpu.bus.disk.list_directory(&spec, 0x16) {
+        let listed = cpu.bus.disk.list_directory(&spec, 0x16);
+        cpu.bus.log_listing_notes();
+        let entries = match listed {
             Ok(entries) if !entries.is_empty() => entries,
-            _ => {
-                lines.push("File not found".to_string());
+            failed => {
+                // A host folder the host won't list (`list_directory`).
+                let message =
+                    if matches!(failed, Err(0x05)) { "Access denied" } else { "File not found" };
+                lines.push(message.to_string());
                 show_dir(cpu, lines, switches.pause, continuing);
                 return;
             }
@@ -627,22 +632,13 @@ fn after_cls(cpu: &mut Cpu) {
 
 impl ShellCommand for ClsCommand {
     fn execute(&self, cpu: &mut Cpu, _args: &str) {
-        // In a Windows virtual machine, the machine's own screen.
-        if cpu.v86() && cpu.bus.guest_paging.is_some() {
-            crate::interrupts::clear_screen(cpu);
-            after_cls(cpu);
-            return;
+        // Redirected to a file, MS-DOS's COMMAND.COM writes ANSI.SYS's
+        // ESC[2J there, and the screen stays as it is.
+        if let Some(captured) = cpu.stdout_capture.as_mut() {
+            captured.extend_from_slice(b"\x1B[2J");
+        } else {
+            crate::video::console_clear(cpu);
         }
-        // Direct VRAM clear to avoid circular dependency on int10.rs:
-        // Space (0x20) with Gray-on-Black (0x07) on every cell of the text
-        // screen, wherever the adapter keeps it (B8000h, B0000h).
-        let (base, _, _) = cpu.bus.vga.text_window();
-        for i in (0..cpu.bus.text_rows() * 160).step_by(2) {
-            cpu.bus.write_8(base + i, 0x20);
-            cpu.bus.write_8(base + i + 1, 0x07);
-        }
-        // The cursor to the top left, where the next output goes on.
-        cpu.bus.set_console_cursor(0, 0);
         after_cls(cpu);
     }
 }

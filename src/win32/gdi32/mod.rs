@@ -734,11 +734,11 @@ pub fn get_object_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// DeleteObject(handle): an object selected into a DC goes when it is
 /// deselected; stock objects stay. A DC goes as DeleteDC deletes it, its
-/// bitmap free to be selected into another. A window DC stays: one of
-/// GetDC's or GetWindowDC's until ReleaseDC, a window's own until the
-/// window goes. Both return TRUE. Windows 98 SE does so for a memory DC,
-/// a window's GetDC DC and the screen's (#2161), and Beetle Crazy Cup's
-/// CD launcher frees the memory DC of every paint with DeleteObject.
+/// bitmap free to be selected into another, and a window DC stays, as
+/// it does for DeleteDC. Both return TRUE. Windows 98 SE does so for a
+/// memory DC, a window's GetDC DC and the screen's (#2161), and Beetle
+/// Crazy Cup's CD launcher frees the memory DC of every paint with
+/// DeleteObject.
 pub fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
     let Some(object) = gdi(cpu).get(handle) else {
@@ -750,11 +750,8 @@ pub fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if object.stock {
         return Some(TRUE);
     }
-    if let Kind::Dc { dc } = &object.kind {
-        if dc.kind == dc::WINDOW {
-            return Some(TRUE);
-        }
-        return dc::delete_dc(cpu, &[handle]);
+    if let Kind::Dc { .. } = &object.kind {
+        return Some(dc::delete(cpu, handle, "DeleteObject"));
     }
     if dc::selected_anywhere(gdi(cpu), handle) {
         if let Some(o) = gdi(cpu).get_mut(handle) {
@@ -794,8 +791,26 @@ pub fn free(cpu: &mut Cpu, handle: u32) {
 /// The objects of the process `pid`, which ended, go. A document one of
 /// its printer DCs was printing is aborted first, as AbortDoc does, so
 /// that its pages are written now and the next program's document is
-/// a print job of its own.
+/// a print job of its own. The DCs of USER's cache it held last stay,
+/// back in the cache, as GetDC hands them to any process: a launcher's
+/// released DC can be the one the program it started draws with.
 pub fn process_ended(cpu: &mut Cpu, pid: u32) {
+    let cache: Vec<u32> = gdi(cpu)
+        .objects
+        .iter()
+        .enumerate()
+        .filter_map(|(i, o)| match o {
+            Some(Object {
+                pid: owner,
+                kind: Kind::Dc { dc },
+                ..
+            }) if *owner == pid && dc::is_cache_dc(dc) => Some(handle(i)),
+            _ => None,
+        })
+        .collect();
+    for hdc in cache {
+        dc::return_to_cache(cpu, hdc);
+    }
     let printing: Vec<u32> = gdi(cpu)
         .objects
         .iter()
@@ -815,7 +830,11 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
         print::abort_doc(cpu, hdc);
     }
     for o in gdi(cpu).objects.iter_mut() {
-        if o.as_ref().is_some_and(|o| o.pid == pid && !o.stock) {
+        let goes = o.as_ref().is_some_and(|o| {
+            let cache = matches!(&o.kind, Kind::Dc { dc } if dc::is_cache_dc(dc));
+            o.pid == pid && !o.stock && !cache
+        });
+        if goes {
             *o = None;
         }
     }

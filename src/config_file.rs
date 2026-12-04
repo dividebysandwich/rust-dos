@@ -66,6 +66,13 @@ fn startup_mounts(cpu: &Cpu, autoexec: &[String], config_dir: Option<&std::path:
         .collect()
 }
 
+/// The drive letters the startup commands mount (`startup_mounts`), for
+/// the configuration `saved` was read from.
+pub(crate) fn startup_mount_drives(cpu: &Cpu, saved: &Saved) -> Vec<u8> {
+    let dir = config_dir(saved.file.as_deref());
+    startup_mounts(cpu, &saved.autoexec, dir.as_deref()).iter().map(|spec| spec.drive).collect()
+}
+
 /// The drives that changed since the configuration file was read or last
 /// saved, but for those the startup commands mount.
 pub(crate) fn drive_changes(cpu: &Cpu, saved: &Saved) -> Vec<config::DriveChange> {
@@ -120,9 +127,13 @@ pub(crate) fn find_game(config: Option<&std::path::Path>, query: &str) -> Result
     let dir = games_dir(config).ok_or("--game needs a configuration file, beside which the games folder is")?;
     let games = games::list(&dir);
     let entries: Vec<GameEntry> = games.iter().map(|(e, _)| e.clone()).collect();
-    let entry = games::find(&entries, query)
-        .ok_or_else(|| format!("No game called {} in {}", query, dir.display()))?
-        .clone();
+    let entry = match games::find(&entries, query) {
+        Some(entry) => entry.clone(),
+        None => {
+            let ids: Vec<String> = entries.iter().map(|e| e.id.clone()).collect();
+            return Err(crate::path_errors::game_not_found(query, &dir, config, &ids));
+        }
+    };
     let text = games.into_iter().find(|(e, _)| e.id == entry.id).map(|(_, t)| t).unwrap_or_default();
     Ok((entry, text, dir))
 }

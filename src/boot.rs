@@ -228,6 +228,7 @@ fn reset_machine(cpu: &mut Cpu) {
     cpu.hle_retry = false;
     cpu.idle = false;
     cpu.pm_latched = false;
+    cpu.code386 = 0;
     cpu.os_idles = false;
     cpu.dynrec.flush();
     cpu.bus.disk.close_all_files();
@@ -329,6 +330,16 @@ pub enum StartupItem {
     Lines(Vec<String>),
     /// A batch file, if it's there: C:\AUTOEXEC.BAT.
     BatchFile(String),
+}
+
+/// The line of the box above the first prompt (`Startup::notes`) that
+/// names what drive C: is on the host: its folder, or its disk image.
+/// None for a C: in memory.
+pub fn drive_c_note(disk: &crate::disk::DiskController) -> Option<(String, String)> {
+    let info = disk.drive_info(DRIVE_C)?;
+    let path = info.image.or(info.root)?;
+    let path = std::path::absolute(&path).unwrap_or(path);
+    Some(("Drive C: ".to_string(), crate::mount::display_host_path(&path)))
 }
 
 /// Run the boot sector `sector` of `unit`: at 0000:7C00 with the unit in

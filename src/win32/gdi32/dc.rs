@@ -39,6 +39,12 @@ pub const DCX_INTERSECTRGN: u32 = 0x0080;
 pub const DCX_EXCLUDEUPDATE: u32 = 0x0100;
 pub const DCX_INTERSECTUPDATE: u32 = 0x0200;
 pub const DCX_USESTYLE: u32 = 0x0001_0000;
+/// rust-dos's own mark in a window DC's flags, which no GetDCEx flag
+/// uses: a DC of USER's cache that ReleaseDC gave back. Windows 9x keeps
+/// the DCs of its cache, so a released handle stays a DC of the display,
+/// on which Interstate '76 calls CreateCompatibleDC (#2714), and GetDC
+/// hands it out again. The flags are saved, so a state keeps the mark.
+pub const DCX_RELEASED: u32 = 0x8000_0000;
 
 /// The modes.
 pub const TRANSPARENT: u32 = 1;
@@ -133,6 +139,15 @@ impl Dc {
             kind,
             attrs: default_attrs(),
             ..Dc::default()
+        }
+    }
+
+    /// The window the DC draws in: 0 for none, as for a DC that isn't a
+    /// window's and one of the cache whose window went (NO_WINDOW).
+    pub fn window(&self) -> u32 {
+        match self.hwnd {
+            NO_WINDOW => 0,
+            hwnd => hwnd,
         }
     }
 
@@ -419,23 +434,114 @@ pub fn free_window_dc(cpu: &mut Cpu, hdc: u32) {
     super::free(cpu, hdc);
 }
 
-/// The window `hwnd` went: the DCs of USER's for it go too, but class
-/// DCs, which other windows of its class use.
+/// The window of a cache DC whose window went: none, so that the DC
+/// draws nowhere and WindowFromDC gives 0, even once a new window takes
+/// the old one's handle. Wine's USER clears the window of its cache's
+/// DCs when the window is destroyed too. 0 can't stand for none, as a
+/// window DC's 0 is the desktop, and no window ever has this handle.
+pub const NO_WINDOW: u32 = u32::MAX;
+
+/// Whether `dc` is one of USER's cache.
+pub fn is_cache_dc(dc: &Dc) -> bool {
+    dc.kind == WINDOW && !dc.own
+}
+
+/// The window `hwnd` went: the cache DCs still out for it go back to the
+/// cache, as ReleaseDC would put them, and those of the cache for it
+/// lose it (NO_WINDOW). Class DCs stay for the other windows of the
+/// class.
 pub fn window_gone(cpu: &mut Cpu, hwnd: u32) {
     let list: Vec<u32> = gdi(cpu)
         .objects
         .iter()
         .enumerate()
         .filter_map(|(i, o)| match &o.as_ref()?.kind {
-            Kind::Dc { dc } if dc.kind == WINDOW && dc.hwnd == hwnd && !dc.own => {
-                Some(super::handle(i))
-            }
+            Kind::Dc { dc } if is_cache_dc(dc) && dc.hwnd == hwnd => Some(super::handle(i)),
             _ => None,
         })
         .collect();
     for hdc in list {
-        free_window_dc(cpu, hdc);
+        return_to_cache(cpu, hdc);
+        if let Some(dc) = gdi(cpu).dc_mut(hdc) {
+            dc.hwnd = NO_WINDOW;
+        }
     }
+}
+
+/// Give the cache DC `hdc` back to the cache if it is still out, and
+/// delete the region it owned.
+pub fn return_to_cache(cpu: &mut Cpu, hdc: u32) {
+    if !gdi(cpu)
+        .dc(hdc)
+        .is_some_and(|dc| is_cache_dc(dc) && dc.flags & DCX_RELEASED == 0)
+    {
+        return;
+    }
+    let region = park_window_dc(cpu, hdc);
+    if region != 0 {
+        super::delete_object_now(cpu, region);
+    }
+}
+
+/// Give the cache DC `hdc` back to USER's cache: it keeps its handle and
+/// its window, and everything else goes back to what a new DC has, as
+/// Windows 9x resets a cache DC on ReleaseDC. Returns the region handle
+/// the DC owned, which the caller deletes.
+pub fn park_window_dc(cpu: &mut Cpu, hdc: u32) -> u32 {
+    release_objects(cpu, hdc);
+    with(cpu, hdc, |dc| {
+        let region = dc.extra_rgn;
+        let (hwnd, flags) = (dc.hwnd, dc.flags);
+        *dc = Dc::new(WINDOW);
+        dc.hwnd = hwnd;
+        dc.flags = flags | DCX_RELEASED;
+        region
+    })
+    .unwrap_or(0)
+}
+
+/// Hand the released cache DC `hdc` out again, for `hwnd`, with `flags`
+/// and the region `extra`, whose handle `handle` it then owns. The
+/// process that takes it holds it now, so that its end, and no other
+/// process's, gives it back to the cache (`super::process_ended`).
+pub fn take_parked(
+    cpu: &mut Cpu,
+    hdc: u32,
+    hwnd: u32,
+    flags: u32,
+    extra: Option<Region>,
+    handle: u32,
+) {
+    let pid = super::current_pid(cpu);
+    if let Some(o) = gdi(cpu).get_mut(hdc) {
+        o.pid = pid;
+    }
+    with(cpu, hdc, |dc| {
+        dc.hwnd = hwnd;
+        dc.flags = flags;
+        dc.extra = extra;
+        dc.extra_rgn = handle;
+    });
+}
+
+/// A DC of USER's cache that ReleaseDC gave back, for GetDC to hand out
+/// again: one last used for `hwnd` if there is one, so a window that
+/// asks again gets a handle it released.
+pub fn parked_window_dc(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
+    let mut any = None;
+    for (i, o) in gdi(cpu).objects.iter().enumerate() {
+        let Some(Kind::Dc { dc }) = o.as_ref().map(|o| &o.kind) else {
+            continue;
+        };
+        if !is_cache_dc(dc) || dc.flags & DCX_RELEASED == 0 {
+            continue;
+        }
+        if dc.hwnd == hwnd {
+            return Some(super::handle(i));
+        }
+        any.get_or_insert(super::handle(i));
+    }
+    any
 }
 
 /// Free what a DC that goes held and DeleteObject deleted meanwhile.
@@ -518,23 +624,38 @@ pub fn create_compatible_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(new_dc(cpu, MEMORY))
 }
 
-/// DeleteDC(hdc).
+/// DeleteDC(hdc). A window DC stays and DeleteDC returns TRUE: a
+/// window's own or class DC while the window does, and a DC of USER's
+/// cache in the cache, released or still out for its window or the
+/// screen. Windows 98 SE keeps the cache's DC a DC, ReleaseDC takes it
+/// back and GetDC hands it out again (DCPROBE,
+/// tests/win32/data/win98-deletedc-cache.c).
 pub fn delete_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let hdc = args[0];
+    Some(delete(cpu, args[0], "DeleteDC"))
+}
+
+/// Delete the DC `hdc` as DeleteDC does, for the API `call` (DeleteDC
+/// or DeleteObject), which the log names: the first few calls on a
+/// cache DC are logged.
+pub fn delete(cpu: &mut Cpu, hdc: u32, call: &str) -> u32 {
     let Some(dc) = get(cpu, hdc) else {
-        return Some(FALSE);
+        return FALSE;
     };
-    if dc.kind == WINDOW && dc.own {
-        // A window's own or class DC stays while the window does, and
-        // DeleteDC claims it went.
-        return Some(TRUE);
+    let (kind, own) = (dc.kind, dc.own);
+    if kind == WINDOW {
+        if !own {
+            cpu.bus.log_limited("cache DC deleted", || {
+                format!("[W32] {call}({hdc:08X}): a DC of USER's cache, which stays")
+            });
+        }
+        return TRUE;
     }
-    if dc.kind == PRINTER {
+    if kind == PRINTER {
         super::print::dc_deleted(cpu, hdc);
     }
     release_objects(cpu, hdc);
     super::free(cpu, hdc);
-    Some(TRUE)
+    TRUE
 }
 
 /// ResetDCA: a display DC stays as it is; a printer DC takes the

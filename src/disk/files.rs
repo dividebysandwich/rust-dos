@@ -41,9 +41,11 @@ impl DiskController {
         }
     }
 
-    /// The lowest unused entry of the file table.
+    /// The lowest unused entry of the file table, or for a Win32 open
+    /// (`win32_open_call`) of the entries past it.
     pub(super) fn free_handle(&self) -> Result<u16, u8> {
-        (FIRST_FILE..FILES)
+        let last = if self.win32_open { WIN32_FILES } else { FILES };
+        (FIRST_FILE..last)
             .find(|h| !self.open_files.contains_key(h))
             .ok_or(0x04) // Too many open files
     }
@@ -54,12 +56,18 @@ impl DiskController {
         self.mark_dirty(sft);
     }
 
+    /// Only the entries in DOS's table have a copy in memory to bring up
+    /// to date: a Win32 open's past it has none (`WIN32_FILES`).
     pub(super) fn mark_dirty(&mut self, sft: u16) {
-        self.sft_dirty |= 1u128.checked_shl(sft as u32).unwrap_or(0);
+        if sft < FILES {
+            self.sft_dirty |= 1 << sft;
+        }
     }
 
     fn mark_moved(&mut self, sft: u16) {
-        self.position_dirty |= 1u128.checked_shl(sft as u32).unwrap_or(0);
+        if sft < FILES {
+            self.position_dirty |= 1 << sft;
+        }
     }
 
     /// The entries whose copy in DOS memory is out of date since the last

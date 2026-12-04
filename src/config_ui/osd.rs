@@ -24,6 +24,10 @@ pub struct Osd {
     lasting: Option<String>,
     /// A message that shows until the time.
     passing: Option<(String, Instant)>,
+    /// Messages to pass, each after the one before, and whether the one
+    /// passing is one of them (`show_next`).
+    next: std::collections::VecDeque<String>,
+    passing_next: bool,
     /// Notifications waiting, and the one showing until its time.
     queued: std::collections::VecDeque<(String, String, bool)>,
     notice: Option<(String, String, Instant)>,
@@ -38,7 +42,12 @@ impl Osd {
 
     /// Whether nothing shows (or is about to).
     pub fn is_empty(&self) -> bool {
-        self.lasting.is_none() && self.passing.is_none() && self.queued.is_empty() && self.notice.is_none() && self.corner.is_empty()
+        self.lasting.is_none()
+            && self.passing.is_none()
+            && self.next.is_empty()
+            && self.queued.is_empty()
+            && self.notice.is_none()
+            && self.corner.is_empty()
     }
 
     /// Show `text` for a moment.
@@ -46,8 +55,28 @@ impl Osd {
         self.show_at(text, Instant::now());
     }
 
+    /// Show `text` for a moment once the messages given to `show_next`
+    /// before it have had theirs, so that each of several in a row is
+    /// read. Another message passing gives way to it at once, as to
+    /// `show`.
+    pub fn show_next(&mut self, text: impl Into<String>) {
+        self.show_next_at(text, Instant::now());
+    }
+
+    fn show_next_at(&mut self, text: impl Into<String>, now: Instant) {
+        let waiting = self.passing_next
+            && self.passing.as_ref().is_some_and(|(_, until)| now < *until);
+        if waiting || !self.next.is_empty() {
+            self.next.push_back(text.into());
+        } else {
+            self.show_at(text, now);
+            self.passing_next = true;
+        }
+    }
+
     fn show_at(&mut self, text: impl Into<String>, now: Instant) {
         self.passing = Some((text.into(), now + SHOWN));
+        self.passing_next = false;
     }
 
     /// Show `text` until `clear_lasting`.
@@ -86,6 +115,12 @@ impl Osd {
     fn text_at(&mut self, now: Instant) -> Option<&str> {
         if self.passing.as_ref().is_some_and(|(_, until)| now >= *until) {
             self.passing = None;
+        }
+        if self.passing.is_none()
+            && let Some(text) = self.next.pop_front()
+        {
+            self.passing = Some((text, now + SHOWN));
+            self.passing_next = true;
         }
         self.passing.as_ref().map(|(text, _)| text.as_str()).or(self.lasting.as_deref())
     }
@@ -179,6 +214,32 @@ mod tests {
         assert!(row(10) && !row(100));
         // Even on a tiny picture.
         osd.draw_at(&mut Frame::new(16, 8), start);
+    }
+
+    #[test]
+    fn messages_shown_next_each_get_their_moment() {
+        // Several drops at once: each message is read, none replaces
+        // the one before.
+        let mut osd = Osd::new();
+        let start = Instant::now();
+        osd.show_next_at("D: has GAME.CUE", start);
+        osd.show_next_at("Starting GAME.EXE from D:", start);
+        assert_eq!(osd.text_at(start), Some("D: has GAME.CUE"));
+        assert_eq!(osd.text_at(start + SHOWN), Some("Starting GAME.EXE from D:"));
+        assert_eq!(osd.text_at(start + SHOWN * 2), None);
+        assert!(osd.is_empty());
+    }
+
+    #[test]
+    fn a_message_shown_next_replaces_another_passing_at_once() {
+        // One drop onto the window shows at once, as before drops were
+        // queued, rather than after "Mouse captured" or the like.
+        let mut osd = Osd::new();
+        let start = Instant::now();
+        osd.show_at("Mouse captured", start);
+        osd.show_next_at("D: is GAME", start);
+        assert_eq!(osd.text_at(start), Some("D: is GAME"));
+        assert_eq!(osd.text_at(start + SHOWN), None);
     }
 
     #[test]

@@ -295,7 +295,7 @@ fn log_once(cpu: &mut Cpu, id: u16, what: &str) {
 /// first call is logged. Its name is the stub's that called it.
 fn missing(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let base = DLL.base + 0x1000;
-    let stub = cpu.eip().wrapping_sub(4).wrapping_sub(base) / super::stubs::STUB;
+    let stub = cpu.eip().wrapping_sub(super::TRAP_LEN).wrapping_sub(base) / super::stubs::STUB;
     let name = APIS.get(stub as usize).map_or("?", |a| a.name);
     log_once(
         cpu,

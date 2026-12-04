@@ -64,7 +64,7 @@ pub fn usable() -> bool {
 
 /// Most instructions in a block.
 #[cfg(dynrec)]
-const MAX_BLOCK: usize = 64;
+pub(crate) const MAX_BLOCK: usize = 64;
 /// Bytes of host code for translated blocks: room for games like the
 /// Doom engine's, whose unrolled drawing loops are entered at every row
 /// and column they can start at, a chain of blocks from each (Heretic's
@@ -677,7 +677,23 @@ mod engine {
             let next = if backend::TAIL { Self::next_page(cpu, at) } else { None };
             let ram = cpu.bus.ram();
             let page_gen = &cpu.bus.page_gen;
-            let data = BlockData::build(at, ram, page_gen, max, pokes, backend::TAIL, next, side)?;
+            let mut data =
+                BlockData::build(at, ram, page_gen, max, pokes, backend::TAIL, next, side)?;
+            // 16-bit code with 32-bit operands or addresses was written
+            // for a 386 (`Cpu::code386`), as the interpreter counts where
+            // it decodes. The block keeps its count for when it is found
+            // unchanged after its bytes were written (`jit_revalidate`): a
+            // program EXEC starts again at the same address runs it again
+            // without a translation.
+            if !at.code32 {
+                data.sized386 = (0..data.count())
+                    .filter(|&ix| {
+                        let bytes = &data.bytes[data.offset(ix)..];
+                        crate::cpu::program_386_code(data.phys_of(ix), bytes)
+                    })
+                    .count() as u32;
+            }
+            cpu.code386 = cpu.code386.saturating_add(data.sized386);
             cpu.bus.mark_code(data.phys as usize, (data.phys + data.len) as usize);
             if data.next_len != 0 {
                 cpu.bus.mark_code(data.next as usize, (data.next + data.next_len) as usize);
@@ -690,7 +706,6 @@ mod engine {
                 .collect();
             // Instructions whose only watched bytes are their immediate (a
             // constant the program pokes before each loop) read it instead.
-            let mut data = data;
             if !data.watched.is_empty() {
                 let live: Vec<bool> = items
                     .iter_mut()
