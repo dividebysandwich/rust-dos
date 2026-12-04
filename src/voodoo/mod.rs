@@ -769,7 +769,10 @@ pub struct Voodoo {
     prune: bool,
     counters_read: Cell<bool>,
     catch_ups: Cell<u64>,
-    /// Waits for the workers while they had jobs, for the debugger.
+    /// Waits for the workers (`catch_up_workers`) that found jobs or
+    /// frame buffer writes queued since the last wait (`workers_queue`),
+    /// whether the workers had drawn them by then or not, for the
+    /// debugger.
     drains: Cell<u64>,
     /// Runs of writes through the pixel pipeline given to the workers
     /// (`Job::Lfb`), for the debugger.

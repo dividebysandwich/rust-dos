@@ -117,10 +117,10 @@ impl Voodoo {
 
     /// The end of a run of frame buffer writes: the pixels queued for the
     /// workers go to them, and colour buffer `drawn` (a word offset), if
-    /// any write reached it, is marked drawn. Marked once the job is
-    /// given out, the buffer's batch (`note_drawn`) is the job's, which a
-    /// swap waits for. Marked at the end of the run rather than at each
-    /// write, as nothing between the writes looks.
+    /// any write reached it, is marked drawn. Marked after the job is
+    /// submitted, the buffer's batch (`note_drawn`) is the one the job
+    /// goes out in, which a swap waits for. Marked at the end of the run
+    /// rather than at each write, as nothing between the writes looks.
     fn end_lfb_run(&mut self, run: Option<PipelineRun>, drawn: Option<usize>) {
         if let Some(PipelineRun { st, queued: Some(pixels) }) = run
             && !pixels.is_empty()
@@ -139,10 +139,10 @@ impl Voodoo {
     /// matters only where both reach the same pixels. Queued behind the
     /// jobs as a job of their own, each worker draws them on its rows
     /// after the triangles there, which keeps that order without waiting
-    /// for the workers. Drawn here, after the jobs: with no
-    /// workers, which would draw the job at once, with stippling in rotate
-    /// mode, which goes on from pixel to pixel across them, and for the
-    /// OpenGL renderer's recording, which reads each result back
+    /// for the workers. Drawn here, after the jobs: with no workers,
+    /// which would draw the job at once, with stippling in rotate mode,
+    /// which goes on from pixel to pixel across them, and for the OpenGL
+    /// renderer's recording, which reads each result back
     /// (`mirror_written`).
     fn pipeline_run(&mut self, dest: usize) -> PipelineRun {
         let rotate = self.reg[FBZ_MODE] & (1 << 2 | 1 << 12) == 1 << 2;

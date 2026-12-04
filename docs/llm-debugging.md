@@ -1958,6 +1958,11 @@ that drew nothing has `triangles` 0.
   that the machine has to act on first, such as one that waits for a
   full FIFO. The bus reads the held swap and the emulated time once for
   a run.
+- **Raster threads:** in software, `drains` counts the waits for the
+  raster threads that found jobs or frame buffer writes queued since the
+  last wait, whether the threads had drawn them by then or not, and
+  `lfb_jobs` the runs of frame buffer writes through the pixel pipeline
+  given to the threads as a job of their own (`Job::Lfb`).
 - **Read-backs:** with `voodoo_readback=gpu`, `gpu_read_backs` counts the
   times the card's memory was brought up to OpenGL's pictures, and
   `gpu_only_jobs` the triangles and fills left to OpenGL alone. What the
