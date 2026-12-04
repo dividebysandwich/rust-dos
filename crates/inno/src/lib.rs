@@ -5,6 +5,8 @@
 //! the installer or interpret its Pascal script. The innoextract project
 //! by Daniel Scharrer was consulted as a format reference; its code is not
 //! included here.
+//! TiGa, the original reader's rights holder, authorized this port under
+//! GPL-2.0-or-later on December 4, 2026. No CHimpREC code is included.
 
 #![forbid(unsafe_code)]
 
