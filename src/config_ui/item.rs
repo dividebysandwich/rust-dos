@@ -174,6 +174,8 @@ pub(super) enum Item {
     DosHigh,
     /// The DPMI host for DOS extenders.
     Dpmi,
+    /// The built-in Windows, which runs Windows programs from the prompt.
+    Win32,
     /// The DOS version programs are told.
     DosVersion,
     AnsiSys,
@@ -408,6 +410,7 @@ impl Item {
             Umb => "Upper memory (UMB)",
             DosHigh => "DOS high",
             Dpmi => "DPMI host",
+            Win32 => "Built-in Windows",
             DosVersion => "Reported DOS version",
             AnsiSys => "ANSI.SYS",
             IdeHardDisks => "IDE hard disks (BOOT)",
@@ -912,6 +915,7 @@ impl Item {
             Umb => on_off(s.umb),
             DosHigh => on_off(s.dos_high),
             Dpmi => on_off(s.dpmi),
+            Win32 => on_off(s.win32),
             DosVersion => s.dos_version.name(),
             AnsiSys => on_off(s.ansi_sys),
             IdeHardDisks => on_off(s.ide_hard_disks),

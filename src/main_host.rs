@@ -646,9 +646,10 @@ impl Host for MainHost<'_, '_> {
         self.cpu.bus.idle_hint = new.idle_hint;
         self.cpu.bus.game_fixes = new.game_fixes;
         self.cpu.bus.game_fixes_off = new.game_fixes_off.clone();
-        // Programs look for the host as they start.
+        // Programs look for the host as they start. The built-in Windows
+        // is the machine's (`Hardware::apply`), which waits for the program
+        // running to end.
         self.cpu.bus.dpmi.enabled = new.dpmi;
-        self.cpu.bus.win32.enabled = new.win32;
         self.cpu.bus.win32.guest_dlls = new.win32_dlls.clone();
         self.cpu.bus.win32.guest_replace = new.win32_dlls_replace.clone();
         self.cpu.bus.win32.version = new.win32_version;
