@@ -59,6 +59,7 @@ use super::raster::span;
 use super::raster::texel::{self, Rgba};
 use super::raster::vertex::ScreenVertex;
 use crate::video::Frame;
+use crate::render::readback;
 use crate::video::shader::Glsl;
 use crate::voodoo::gl::{Locations, Program, compile};
 use glow::HasContext;
@@ -608,6 +609,9 @@ pub struct ToadForceGl {
     /// The bytes of a batch's vertices, kept from batch to batch for
     /// their room.
     vertex_bytes: Vec<u8>,
+    /// The bytes of the last read back, kept from read to read for
+    /// their room.
+    read_bytes: Vec<u8>,
     /// The texture slots of a batch's runs, kept for their room too.
     slots: Vec<usize>,
     /// For the status: the runs drawn, and the surfaces and textures
@@ -733,6 +737,7 @@ impl ToadForceGl {
                 keys: RefCell::default(),
                 batch: 0,
                 vertex_bytes: Vec::new(),
+                read_bytes: Vec::new(),
                 slots: Vec::new(),
                 runs: 0,
                 transformed: 0,
@@ -1125,21 +1130,18 @@ impl ToadForceGl {
 
     /// The pixels of rows `rows` (first to after last) of `surface`,
     /// whose copy is `texture`, as card memory has them, row after row
-    /// with nothing between them. The copy is at the card's own size,
-    /// one sample a pixel, with its rows the surface's from the top, as
-    /// `upload` fills it. None when the copy can't be read.
-    fn read_rows(
-        &mut self,
-        texture: glow::Texture,
-        surface: &Surface,
-        rows: (u32, u32),
-    ) -> Option<Vec<u8>> {
+    /// with nothing between them, into `read_bytes`. The copy is at the
+    /// card's own size, one sample a pixel, with its rows the surface's
+    /// from the top, as `upload` fills it. False when the copy can't be
+    /// read.
+    fn read_rows(&mut self, texture: glow::Texture, surface: &Surface, rows: (u32, u32)) -> bool {
         let (_, format, kind) = self.formats(surface.format);
         let depth_format = surface.format.in_mask(super::caps::DEPTH_FORMATS);
         let wide = !depth_format && self.colour(surface.format) == Colour::Wide;
         let (w, h) = (surface.width as i32, (rows.1 - rows.0) as i32);
         let bytes = if wide { 4 } else { surface.format.bytes() };
-        let mut pixels = vec![0u8; (surface.width * (rows.1 - rows.0) * bytes) as usize];
+        let mut pixels = std::mem::take(&mut self.read_bytes);
+        pixels.resize((surface.width * (rows.1 - rows.0) * bytes) as usize, 0);
         // SAFETY: the context is current (see the module comment), and
         // every object used is this host's.
         unsafe {
@@ -1163,25 +1165,29 @@ impl ToadForceGl {
                 );
             } else if !self.attach(texture, None) {
                 self.leave();
-                return None;
+                self.read_bytes = pixels;
+                return false;
             } else {
                 self.gl.read_buffer(glow::COLOR_ATTACHMENT0);
             }
-            let data = glow::PixelPackData::Slice(Some(&mut pixels));
-            self.gl.read_pixels(0, rows.0 as i32, w, h, format, kind, data);
+            readback::read_rows(&self.gl, (0, rows.0 as i32, w, h), format, kind, &mut pixels);
             self.leave();
         }
         // The read waited for every command before it.
         self.queued.set(false);
         if wide {
-            pixels = pixels
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .flat_map(|c| (span::pack(Format::R5G6B5, *c) as u16).to_le_bytes())
-                .collect();
+            // In place: pixel `i`'s two bytes go where its four began
+            // at half the offset, behind the pixels still to be packed.
+            let count = pixels.len() / 4;
+            for i in 0..count {
+                let c = [0, 1, 2, 3].map(|k| pixels[i * 4 + k]);
+                let packed = (span::pack(Format::R5G6B5, c) as u16).to_le_bytes();
+                pixels[i * 2..i * 2 + 2].copy_from_slice(&packed);
+            }
+            pixels.truncate(count * 2);
         }
-        Some(pixels)
+        self.read_bytes = pixels;
+        true
     }
 
     /// The pixels of `rect` of `surface` in `memory`, as the host's
@@ -3064,10 +3070,10 @@ impl Host for ToadForceGl {
             copy.stamp = pages.stamp(gpu::range(&copy.surface));
         }
         let texture = copy.texture;
-        let Some(pixels) = self.read_rows(texture, surface, (0, surface.height)) else {
+        if !self.read_rows(texture, surface, (0, surface.height)) {
             return false;
-        };
-        put_rows(surface, 0, &pixels, memory);
+        }
+        put_rows(surface, 0, &self.read_bytes, memory);
         true
     }
 
@@ -3083,10 +3089,10 @@ impl Host for ToadForceGl {
         if rows.0 >= rows.1 {
             return true;
         }
-        let Some(pixels) = self.read_rows(texture, surface, rows) else {
+        if !self.read_rows(texture, surface, rows) {
             return false;
-        };
-        put_rows(surface, rows.0, &pixels, memory);
+        }
+        put_rows(surface, rows.0, &self.read_bytes, memory);
         true
     }
 

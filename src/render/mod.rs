@@ -4,5 +4,8 @@
 //! a card draws stays in its own module (#2937).
 //!
 //! - `pool`: the raster threads, which draw the rows of a frame in turn.
+//! - `readback`: reading a buffer back from the host's OpenGL.
 
 pub mod pool;
+#[cfg(feature = "voodoo-gl")]
+pub mod readback;

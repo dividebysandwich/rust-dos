@@ -15,6 +15,7 @@
 
 use glow::HasContext;
 use crate::video::Frame;
+use crate::render::readback::{self, Scratch};
 use crate::video::shader::Glsl;
 use super::gpu::GpuLink;
 use super::mirror::{
@@ -455,15 +456,12 @@ impl CardMemory {
         let parts = self.layout.parts(first as u32, (first + rows) as u32);
         // SAFETY: see `VoodooGl`.
         unsafe {
-            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
             for (layer, top, bottom, bytes) in parts {
                 gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.fbos[layer as usize]));
                 gl.read_buffer(glow::COLOR_ATTACHMENT0);
-                let pixels = glow::PixelPackData::Slice(Some(&mut out[bytes]));
-                let (y, h) = (top as i32, (bottom - top) as i32);
-                gl.read_pixels(0, y, w as i32, h, format, kind, pixels);
+                let rect = (0, top as i32, w as i32, (bottom - top) as i32);
+                readback::read_rows(gl, rect, format, kind, &mut out[bytes]);
             }
-            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
         }
         true
@@ -715,6 +713,12 @@ pub struct VoodooGl {
     /// Commands the card handed over before the frame ended
     /// (`run_early`) since the last frame.
     ran_early: bool,
+    /// Where `read_buffer` picks one sample of each block of a scaled
+    /// buffer, and resolves a multisampled depth buffer.
+    picked: RefCell<Scratch>,
+    resolved: RefCell<Scratch>,
+    /// The bytes of the last read, kept for the next.
+    read_bytes: RefCell<Vec<u8>>,
 }
 
 /// The renderer and its context as the card reaches them between frames
@@ -932,6 +936,9 @@ impl VoodooGl {
                 scanout: None,
                 banshee,
                 ran_early: false,
+                picked: RefCell::new(Scratch::colour()),
+                resolved: RefCell::new(Scratch::depth()),
+                read_bytes: RefCell::new(Vec::new()),
             })
         }
     }
@@ -1001,6 +1008,8 @@ impl VoodooGl {
             gl.delete_vertex_array(self.vao);
             gl.delete_vertex_array(self.quad_vao);
             gl.delete_buffer(self.vbo);
+            self.picked.get_mut().delete(gl);
+            self.resolved.get_mut().delete(gl);
         }
         if let Ok(banshee) = &mut self.banshee {
             banshee.destroy(gl);
@@ -1127,19 +1136,20 @@ impl VoodooGl {
         // SAFETY: see `VoodooGl`.
         unsafe {
             gl.disable(glow::SCISSOR_TEST);
-            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
+            let mut bytes = self.read_bytes.borrow_mut();
             if key.is_some() || alpha {
                 // Only the rows asked for: a game reading the buffer
                 // reads it a band at a time (`lfb_band`).
                 let band = (top as i32 * scale as i32, bottom as i32 * scale as i32);
                 target.resolve_rows(gl, sw, band);
-                let mut rgba = vec![0u8; w * rows * 4];
+                bytes.resize(w * rows * 4, 0);
                 let (width, height) = (w as i32, rows as i32);
                 // A blit without filtering to the card's size takes the
                 // sample at the middle of each block.
                 let picked = if scale > 1 {
                     let Some(picked) = pick(
                         gl,
+                        &mut self.picked.borrow_mut(),
                         target.fbo,
                         (sw, top as i32 * scale as i32),
                         scale as i32,
@@ -1152,39 +1162,32 @@ impl VoodooGl {
                 } else {
                     None
                 };
-                gl.bind_framebuffer(
-                    glow::READ_FRAMEBUFFER,
-                    Some(picked.map_or(target.fbo, |(fbo, _)| fbo)),
-                );
+                gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(picked.unwrap_or(target.fbo)));
                 let y = if picked.is_some() { 0 } else { top as i32 };
-                let pixels = glow::PixelPackData::Slice(Some(&mut rgba));
-                gl.read_pixels(0, y, width, height, glow::RGBA, glow::UNSIGNED_BYTE, pixels);
+                let rect = (0, y, width, height);
+                readback::read_rows(gl, rect, glow::RGBA, glow::UNSIGNED_BYTE, &mut bytes);
                 gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
-                if let Some((fbo, texture)) = picked {
-                    gl.delete_framebuffer(fbo);
-                    gl.delete_texture(texture);
-                }
                 // The colours are 5-6-5 values widened by repeating their
                 // top bits, which the top bits give back. The alpha planes
                 // hold the alpha in a word of its own (`Row::finish`).
-                for (value, rgba) in out.iter_mut().zip(rgba.as_chunks::<4>().0) {
+                for (value, rgba) in out.iter_mut().zip(bytes.as_chunks::<4>().0) {
                     let [r, g, b, a] = rgba.map(u16::from);
                     *value = if alpha { a } else { (r >> 3) << 11 | (g >> 2) << 5 | b >> 3 };
                 }
             } else {
                 let band = ((top as usize * scale) as i32, (rows * scale) as i32);
-                let Some(depth) = self.read_depth(gl, target, (sw, sh), band) else {
+                if !self.read_depth(gl, target, (sw, sh), band, &mut bytes) {
                     restore(gl);
                     return false;
-                };
+                }
+                let depth = bytes.as_chunks::<4>().0;
                 let middle = |x: usize, y: usize| {
                     (y * scale + scale / 2) * sw as usize + x * scale + scale / 2
                 };
                 // Depth is the card's value over 65535 (`triangle.frag`).
                 for (i, value) in out.iter_mut().enumerate() {
-                    *value = (depth[middle(i % w, i / w)] * 65535.0)
-                        .round()
-                        .clamp(0.0, 65535.0) as u16;
+                    let depth = f32::from_ne_bytes(depth[middle(i % w, i / w)]);
+                    *value = (depth * 65535.0).round().clamp(0.0, 65535.0) as u16;
                 }
             }
             restore(gl);
@@ -1193,8 +1196,9 @@ impl VoodooGl {
     }
 
     /// The depth buffer's values in the band of `height` rows from row
-    /// `y` up of a buffer of size `(w, h)`: with multisampling through a
-    /// framebuffer of one sample a pixel made for the purpose.
+    /// `y` up of a buffer of size `(w, h)`, as floats in `bytes`: with
+    /// multisampling through the depth scratch, one sample a pixel.
+    /// False if they couldn't be read.
     ///
     /// # Safety
     /// See `VoodooGl`.
@@ -1204,40 +1208,17 @@ impl VoodooGl {
         target: &Target,
         (w, h): (i32, i32),
         (y, height): (i32, i32),
-    ) -> Option<Vec<f32>> {
-        let mut depth = vec![0f32; w as usize * height as usize];
+        bytes: &mut Vec<u8>,
+    ) -> bool {
+        bytes.resize(w as usize * height as usize * 4, 0);
         // SAFETY: the caller's.
         unsafe {
-            let resolved = match target.samples {
-                None => None,
+            let from = match target.samples {
+                None => target.fbo,
                 Some((samples, _, _)) => {
-                    let texture = texture(gl, glow::NEAREST).ok()?;
-                    let none = glow::PixelUnpackData::Slice(None);
-                    let format = glow::DEPTH24_STENCIL8 as i32;
-                    gl.tex_image_2d(
-                        glow::TEXTURE_2D,
-                        0,
-                        format,
-                        w,
-                        h,
-                        0,
-                        glow::DEPTH_STENCIL,
-                        glow::UNSIGNED_INT_24_8,
-                        none,
-                    );
-                    let Ok(fbo) = gl.create_framebuffer() else {
-                        gl.delete_texture(texture);
-                        return None;
+                    let Some(resolved) = self.resolved.borrow_mut().bind(gl, (w, h)) else {
+                        return false;
                     };
-                    gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(fbo));
-                    let attach = glow::DEPTH_STENCIL_ATTACHMENT;
-                    gl.framebuffer_texture_2d(
-                        glow::DRAW_FRAMEBUFFER,
-                        attach,
-                        glow::TEXTURE_2D,
-                        Some(texture),
-                        0,
-                    );
                     gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(samples));
                     let (top, bottom) = (y, y + height);
                     gl.blit_framebuffer(
@@ -1252,22 +1233,15 @@ impl VoodooGl {
                         glow::DEPTH_BUFFER_BIT,
                         glow::NEAREST,
                     );
-                    Some((fbo, texture))
+                    resolved
                 }
             };
-            gl.bind_framebuffer(
-                glow::READ_FRAMEBUFFER,
-                Some(resolved.map_or(target.fbo, |(fbo, _)| fbo)),
-            );
-            let pixels = glow::PixelPackData::Slice(Some(bytemuck_f32(&mut depth)));
-            gl.read_pixels(0, y, w, height, glow::DEPTH_COMPONENT, glow::FLOAT, pixels);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from));
+            let rect = (0, y, w, height);
+            readback::read_rows(gl, rect, glow::DEPTH_COMPONENT, glow::FLOAT, bytes);
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
-            if let Some((fbo, texture)) = resolved {
-                gl.delete_framebuffer(fbo);
-                gl.delete_texture(texture);
-            }
         }
-        Some(depth)
+        true
     }
 
     fn run_commands(&mut self, gl: &glow::Context, commands: &[Command]) {
@@ -2147,10 +2121,8 @@ impl VoodooGl {
         // SAFETY: see `VoodooGl`.
         unsafe {
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(target.fbo));
-            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
-            let pixels = glow::PixelPackData::Slice(Some(&mut rgba));
             let (rw, rh) = size_i32((w, h));
-            gl.read_pixels(0, 0, rw, rh, glow::RGBA, glow::UNSIGNED_BYTE, pixels);
+            readback::read_rows(gl, (0, 0, rw, rh), glow::RGBA, glow::UNSIGNED_BYTE, &mut rgba);
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
         }
         // The composed picture's first row is the picture's top. Each of
@@ -2723,47 +2695,24 @@ fn lut(clut: &[u32; 33]) -> Vec<u8> {
     super::gamma_table(clut).iter().flat_map(|&[r, g, b]| [r, g, b, 0xFF]).collect()
 }
 
-/// A framebuffer with a colour texture of `size`, which gets the band of
-/// `fbo` (a buffer `width` wide, at `scale` times the card's size) from
-/// row `y` up, one sample of each block of `scale` by `scale`: the one
-/// at its middle, as a blit without filtering takes it.
+/// The colour scratch's framebuffer, which gets, in its `size` from the
+/// corner, the band of `fbo` (a buffer `width` wide, at `scale` times the
+/// card's size) from row `y` up, one sample of each block of `scale` by
+/// `scale`: the one at its middle, as a blit without filtering takes it.
 ///
 /// # Safety
 /// See `VoodooGl`.
 unsafe fn pick(
     gl: &glow::Context,
+    scratch: &mut Scratch,
     fbo: glow::Framebuffer,
     (width, y): (i32, i32),
     scale: i32,
     (w, h): (i32, i32),
-) -> Option<(glow::Framebuffer, glow::Texture)> {
+) -> Option<glow::Framebuffer> {
     // SAFETY: the caller's.
     unsafe {
-        let texture = texture(gl, glow::NEAREST).ok()?;
-        let none = glow::PixelUnpackData::Slice(None);
-        gl.tex_image_2d(
-            glow::TEXTURE_2D,
-            0,
-            glow::RGBA8 as i32,
-            w,
-            h,
-            0,
-            glow::RGBA,
-            glow::UNSIGNED_BYTE,
-            none,
-        );
-        let Ok(picked) = gl.create_framebuffer() else {
-            gl.delete_texture(texture);
-            return None;
-        };
-        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(picked));
-        gl.framebuffer_texture_2d(
-            glow::DRAW_FRAMEBUFFER,
-            glow::COLOR_ATTACHMENT0,
-            glow::TEXTURE_2D,
-            Some(texture),
-            0,
-        );
+        let picked = scratch.bind(gl, (w, h))?;
         gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(fbo));
         gl.blit_framebuffer(
             0,
@@ -2777,19 +2726,7 @@ unsafe fn pick(
             glow::COLOR_BUFFER_BIT,
             glow::NEAREST,
         );
-        Some((picked, texture))
-    }
-}
-
-/// `values` as the bytes they are, for OpenGL to read into.
-fn bytemuck_f32(values: &mut [f32]) -> &mut [u8] {
-    // SAFETY: any bytes are a valid f32, and the slice covers exactly
-    // the values' memory.
-    unsafe {
-        std::slice::from_raw_parts_mut(
-            values.as_mut_ptr().cast::<u8>(),
-            std::mem::size_of_val(values),
-        )
+        Some(picked)
     }
 }
 
