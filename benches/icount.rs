@@ -2,8 +2,9 @@
 //! benchmarks time: one slice of the guest loop on each engine, XMS and EMS
 //! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
 //! rendered in three VGA modes, the Voodoo 3's desktop drawn,
-//! triangles drawn through the built-in Glide on a Voodoo3, and the 3D
-//! cards' raster threads handing out a frame's rows.
+//! triangles drawn through the built-in Glide on a Voodoo3, the 3D
+//! cards' raster threads handing out a frame's rows, and the band of rows
+//! the window draws over their picture.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -17,7 +18,7 @@ mod common;
 
 #[cfg(target_os = "linux")]
 mod counted {
-    use crate::common::{awe32, banshee, glide, guest, memory as mem, pool, vga};
+    use crate::common::{awe32, banshee, glide, guest, memory as mem, overlay, pool, vga};
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
     use rust_dos::cpu::{CoreMode, Cpu};
@@ -173,10 +174,22 @@ mod counted {
         p
     }
 
+    // The band of rows the window draws over a 640x480 picture, and its
+    // pixels, as both 3D cards find it for each picture they compose
+    // (`common::overlay`): a message's 24 rows and the settings window's
+    // 360.
+    #[library_benchmark]
+    #[bench::message(overlay::case("message"))]
+    #[bench::window(overlay::case("window"))]
+    fn overlay_band(mut case: (Frame, Frame, Vec<u8>)) -> (Frame, Frame, Vec<u8>) {
+        black_box(overlay::band(&mut case));
+        case
+    }
+
     library_benchmark_group!(
         name = render;
         benchmarks = pool_voodoo_frame, pool_voodoo_bands, pool_toadforce_frame,
-            pool_toadforce_bands
+            pool_toadforce_bands, overlay_band
     );
 }
 

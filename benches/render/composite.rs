@@ -8,39 +8,18 @@
 //! upload of what is drawn over the picture as well as the processor's
 //! work. These need an OpenGL 3.3 context, made on a hidden window.
 
-use crate::readback::{HEIGHT, WIDTH, context};
+use crate::common::overlay::{HEIGHT, OVER, WIDTH, frames};
+use crate::readback::context;
 use criterion::Criterion;
 use glow::HasContext;
 use rust_dos::toadforce::format::{Format, Rect, Surface};
 use rust_dos::toadforce::gl::ToadForceGl;
 use rust_dos::toadforce::gpu::{Clear, Host, Pages};
-use rust_dos::video::Frame;
 use rust_dos::video::shader::Glsl;
 use rust_dos::voodoo::gl::VoodooGl;
 use rust_dos::voodoo::mirror::{Command, Frame as Recording, Layout, Snapshot};
 use std::hint::black_box;
 use std::rc::Rc;
-
-/// What is drawn over the picture: its name and its rows.
-const OVER: [(&str, u32, u32); 3] = [("none", 0, 0), ("message", 440, 24), ("window", 60, 360)];
-
-/// The picture under (`base`) and the screen with `rows` rows from
-/// `top` changed over it, in a box inset 40 pixels from each side.
-fn frames(top: u32, rows: u32) -> (Frame, Frame) {
-    let mut base = Frame::new(WIDTH, HEIGHT);
-    for (i, px) in base.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        let v = (i as u32).wrapping_mul(40503);
-        *px = [v as u8, (v >> 8) as u8, (v >> 16) as u8, 0xFF];
-    }
-    let mut screen = base.clone();
-    for y in top..top + rows {
-        for x in 40..WIDTH - 40 {
-            let at = ((y * WIDTH + x) * 4) as usize;
-            screen.rgba[at..at + 4].copy_from_slice(&[0x20, 0x30, 0x40, 0xFF]);
-        }
-    }
-    (screen, base)
-}
 
 pub fn composite(c: &mut Criterion) {
     let Some(context) = context() else {
