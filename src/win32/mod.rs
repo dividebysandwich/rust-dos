@@ -97,6 +97,7 @@ pub mod user32;
 pub mod version;
 mod verdll;
 mod vmm;
+mod vxdldr;
 pub(crate) mod vfw;
 mod wing32;
 pub(crate) mod winmm;
