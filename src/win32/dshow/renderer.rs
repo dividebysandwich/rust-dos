@@ -421,8 +421,8 @@ pub fn enum_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IEnumPins::Skip(this, count).
 pub fn enum_skip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, e) = hr!(pin_enum(cpu, args[0]));
-    let left = 1 - e.next;
-    e.next = (e.next + args[1]).min(1);
+    let left = 1u32.saturating_sub(e.next);
+    e.next += args[1].min(left);
     Some(if args[1] <= left { S_OK } else { S_FALSE })
 }
 
