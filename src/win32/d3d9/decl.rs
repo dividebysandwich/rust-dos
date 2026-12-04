@@ -209,10 +209,12 @@ pub fn to_fvf(words: &[u32]) -> Option<u32> {
 
 /// The vertices that ProcessVertices writes with a vertex shader, as
 /// the elements lay them out: each element in stream 0 holds the
-/// shader's output of its usage and index, the position as the
-/// viewport maps it to the screen. None if one is in another stream or
-/// type than floats and D3DCOLOR, or holds an output the shader can't
-/// write.
+/// shader's output of its usage and index. A transformed position
+/// (POSITIONT) is oPos as the viewport maps it to the screen, an
+/// untransformed one (POSITION) oPos as the shader wrote it, and a
+/// usage that no fixed-function output has, such as a normal, the
+/// vs_3_0 output register declared with it. None if an element is in
+/// another stream or of another type than floats and D3DCOLOR.
 pub fn out_layout(words: &[u32]) -> Option<OutLayout> {
     let mut out = OutLayout {
         size: 0,
@@ -225,11 +227,13 @@ pub fn out_layout(words: &[u32]) -> Option<OutLayout> {
             _ => return None,
         };
         let what = match (e.usage, e.index) {
-            (POSITION | POSITIONT, 0) => Written::Position,
+            (POSITIONT, 0) => Written::Position,
+            (POSITION, 0) => Written::ShaderPosition,
             (COLOR, i @ 0..=1) => Written::Color(i as u8),
             (TEXCOORD, i @ 0..=7) => Written::Tex(i as u8),
             (FOG, 0) => Written::Fog,
             (PSIZE, 0) => Written::PointSize,
+            (usage @ ..=LAST_USAGE, index @ 0..=15) => Written::Declared(usage as u8, index as u8),
             _ => return None,
         };
         if e.stream != 0 || e.method != 0 {
@@ -551,9 +555,16 @@ mod tests {
                 (28, Written::Color(0), 0)
             ]
         );
-        // A normal is no output a vertex shader writes for it.
+        // A normal is the vs_3_0 output declared as one, and an
+        // untransformed position oPos as the shader wrote it.
         let normal = [words.clone(), element(32, FLOAT3, NORMAL, 0).to_vec()].concat();
-        assert_eq!(out_layout(&normal), None);
+        let out = out_layout(&normal).unwrap();
+        assert_eq!(out.elements[3].what, Written::Declared(NORMAL as u8, 0));
+        let position = element(0, FLOAT3, POSITION, 0);
+        let out = out_layout(&position).unwrap();
+        assert_eq!(out.elements[0].what, Written::ShaderPosition);
+        // A type that isn't floats or a D3DCOLOR.
+        assert_eq!(out_layout(&element(0, UBYTE4, NORMAL, 0)), None);
         // A point size is the shader's oPts.
         let psize = [words, element(32, FLOAT1, PSIZE, 0).to_vec()].concat();
         let out = out_layout(&psize).unwrap();

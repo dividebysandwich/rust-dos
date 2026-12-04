@@ -605,8 +605,12 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// ProcessVertices writes holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Written {
-    /// oPos as the viewport maps it to the screen: x, y, z and 1/w.
+    /// oPos as the viewport maps it to the screen: x, y, z and 1/w, for
+    /// a transformed position (D3DDECLUSAGE_POSITIONT, D3DFVF_XYZRHW).
     Position,
+    /// oPos as the shader wrote it, for an untransformed position
+    /// (D3DDECLUSAGE_POSITION), which a later draw transforms.
+    ShaderPosition,
     /// oD0 or oD1.
     Color(u8),
     /// oD1 with oFog as its alpha: an FVF code's specular colour.
@@ -617,6 +621,10 @@ pub enum Written {
     Fog,
     /// oPts.
     PointSize,
+    /// The vs_3_0 output register declared with this usage
+    /// (D3DDECLUSAGE) and index, for the usages no fixed-function
+    /// output has, such as a normal.
+    Declared(u8, u8),
 }
 
 /// D3DFVF_PSIZE: a point size after the position and the normal.
@@ -700,6 +708,21 @@ pub fn process_vertices_shader(
     let Some(out) = out.or_else(|| OutLayout::of_fvf(buffer.format)) else {
         return Some(D3DERR_INVALIDCALL);
     };
+    // The output register of each element of a usage that only a
+    // vs_3_0 DCL names; a shader that declares none fails the call.
+    let mut declared = Vec::with_capacity(out.elements.len());
+    for e in &out.elements {
+        let reg = match e.what {
+            Written::Declared(usage, index) => {
+                match program.declared_output(usage as u32, index as u32) {
+                    Some(r) => r,
+                    None => return Some(D3DERR_INVALIDCALL),
+                }
+            }
+            _ => 0,
+        };
+        declared.push(reg);
+    }
     let end = (dest_index as u64 + count as u64) * out.size as u64;
     if buffer.index || out.size == 0 || end > buffer.size as u64 || count > MAX_VERTICES {
         return Some(D3DERR_INVALIDCALL);
@@ -719,11 +742,13 @@ pub fn process_vertices_shader(
     let clamp = |c: [f32; 4]| c.map(|x| x.clamp(0.0, 1.0));
     // D3DPV_DONOTCOPYDATA: only the position.
     let position_only = flags & 1 != 0;
-    for (k, o) in program.run(&bindings, &regs).iter().enumerate() {
+    let ran = program.run_registers(&bindings, &regs);
+    for (k, (o, registers)) in ran.iter().enumerate() {
         let at = buffer.memory + (dest_index + k as u32) * out.size;
-        for e in &out.elements {
+        for (e, &reg) in out.elements.iter().zip(&declared) {
             let value = match e.what {
                 Written::Position => setup.view_map.screen(o.position),
+                Written::ShaderPosition => o.position,
                 _ if position_only => continue,
                 Written::Color(i) => clamp(o.colors[i as usize]),
                 Written::SpecularFog => {
@@ -734,6 +759,7 @@ pub fn process_vertices_shader(
                 Written::Tex(t) => o.tex[t as usize],
                 Written::Fog => [o.fog, 0.0, 0.0, 1.0],
                 Written::PointSize => [o.point_size, 0.0, 0.0, 1.0],
+                Written::Declared(..) => registers[reg],
             };
             if e.floats == 0 {
                 cpu.bus

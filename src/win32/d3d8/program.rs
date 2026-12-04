@@ -140,7 +140,7 @@ const OT0: usize = OD0 + 2;
 /// vs_3_0's output registers o0 to o11, which its DCLs map to the
 /// outputs above when the vertex is done.
 const O0: usize = OT0 + 8;
-const OUTPUTS3: usize = 12;
+pub const OUTPUTS3: usize = 12;
 const FILE: usize = O0 + OUTPUTS3;
 
 /// Where a source operand's value comes from.
@@ -396,6 +396,9 @@ pub struct Program {
     /// The input registers its DCLs declare: the usage (D3DDECLUSAGE),
     /// its index and the register.
     pub inputs: Vec<(u32, u32, u32)>,
+    /// vs_3_0's output registers its DCLs declare, of every usage: the
+    /// usage, its index and the register.
+    declared_outputs: Vec<(u32, u32, u8)>,
 }
 
 /// The constants a draw runs a program with: the device's float
@@ -492,6 +495,7 @@ struct Builder {
     temps: usize,
     outputs: Vec<OutMap>,
     inputs: Vec<(u32, u32, u32)>,
+    declared_outputs: Vec<(u32, u32, u8)>,
     open: Vec<Open>,
     labels: Vec<(u32, usize)>,
     /// Calls to patch with their label's place: the op and the label.
@@ -682,6 +686,7 @@ impl Program {
             temps: 0,
             outputs: Vec::new(),
             inputs: Vec::new(),
+            declared_outputs: Vec::new(),
             open: Vec::new(),
             labels: Vec::new(),
             calls: Vec::new(),
@@ -776,6 +781,7 @@ impl Program {
             temps: b.temps,
             outputs: b.outputs,
             inputs: b.inputs,
+            declared_outputs: b.declared_outputs,
         })
     }
 }
@@ -1000,6 +1006,7 @@ impl Builder {
                 match r.kind {
                     R_INPUT if r.num < INPUTS as u32 => self.inputs.push((u, index, r.num)),
                     R_OUTPUT if self.version.major >= 3 && r.num < OUTPUTS3 as u32 => {
+                        self.declared_outputs.push((u, index, r.num as u8));
                         let to = match (u, index) {
                             (USAGE_POSITION, 0) => Some(OPOS),
                             (USAGE_COLOR, 0 | 1) => Some(OD0 + index as usize),
@@ -1732,9 +1739,38 @@ impl Program {
         b
     }
 
+    /// The output register a vs_3_0 function declares with the usage
+    /// (D3DDECLUSAGE) and index, which `run_registers` gives.
+    pub fn declared_output(&self, usage: u32, index: u32) -> Option<usize> {
+        self.declared_outputs
+            .iter()
+            .find(|&&(u, i, _)| u == usage && i == index)
+            .map(|&(_, _, r)| r as usize)
+    }
+
     /// Run the program on each vertex of `regs` (its input registers
     /// v0 to v15 first): what each wrote.
     pub fn run(&self, b: &Bindings, regs: &[[[f32; 4]; REGISTERS]]) -> Vec<Output> {
+        self.execute(b, regs, |_, o| o)
+    }
+
+    /// `run`, with each vertex's vs_3_0 output registers o0 to o11 as
+    /// the function left them, for ProcessVertices's outputs of usages
+    /// that no fixed-function output has.
+    pub fn run_registers(
+        &self,
+        b: &Bindings,
+        regs: &[[[f32; 4]; REGISTERS]],
+    ) -> Vec<(Output, [[f32; 4]; OUTPUTS3])> {
+        self.execute(b, regs, |r, o| (o, std::array::from_fn(|k| r[O0 + k])))
+    }
+
+    fn execute<T>(
+        &self,
+        b: &Bindings,
+        regs: &[[[f32; 4]; REGISTERS]],
+        pick: impl Fn(&[[f32; 4]; FILE], Output) -> T,
+    ) -> Vec<T> {
         let mut m = Machine {
             p: self,
             b,
@@ -1779,13 +1815,14 @@ impl Program {
                         }
                     }
                 }
-                Output {
+                let output = Output {
                     position: m.r[OPOS],
                     colors: [m.r[OD0], m.r[OD0 + 1]],
                     tex: std::array::from_fn(|k| m.r[OT0 + k]),
                     fog: m.r[OFOG][0],
                     point_size: m.r[OPTS][0],
-                }
+                };
+                pick(&m.r, output)
             })
             .collect()
     }
@@ -1901,5 +1938,27 @@ mod tests {
         let out = run_one(&t, &floats, [1.0, 2.0, 3.0, 1.0]);
         assert_eq!(out.position, [1.0, 2.0, 3.0, 1.0]);
         assert_eq!(out.colors[0], [7.0; 4]);
+    }
+
+    /// vs_3_0: an output declared as a normal, which no fixed-function
+    /// output has, is found by its usage and given as its register.
+    #[test]
+    fn a_vs_3_0_gives_an_output_of_any_usage() {
+        let mut t = vec![0xFFFE_0300];
+        op(&mut t, 0x1F, &[0x8000_0000, dst(INPUT, 0)]);
+        op(&mut t, 0x1F, &[0x8000_0000, dst(OUTPUT, 0)]);
+        op(&mut t, 0x1F, &[0x8000_0003, dst(OUTPUT, 2)]);
+        op(&mut t, 0x01, &[dst(OUTPUT, 0), src(INPUT, 0)]);
+        op(&mut t, 0x01, &[dst(OUTPUT, 2), src(INPUT, 0)]);
+        t.push(0xFFFF);
+        let p = Program::compile(&t).expect("the shader compiles");
+        assert_eq!(p.declared_output(3, 0), Some(2));
+        assert_eq!(p.declared_output(3, 1), None);
+        let b = p.bindings(&[], &[], &[]);
+        let mut regs = [[[0.0; 4]; REGISTERS]];
+        regs[0][0] = [1.0, 2.0, 3.0, 1.0];
+        let (out, registers) = p.run_registers(&b, &regs).remove(0);
+        assert_eq!(out.position, [1.0, 2.0, 3.0, 1.0]);
+        assert_eq!(registers[2], [1.0, 2.0, 3.0, 1.0]);
     }
 }
