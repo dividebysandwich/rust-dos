@@ -3,8 +3,9 @@
 //! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
 //! rendered in three VGA modes, a VESA page flip rendered, the Voodoo 3's
 //! desktop drawn, triangles drawn through the built-in Glide on a
-//! Voodoo3, and a skinned mesh run through a vertex shader on the
-//! processor.
+//! Voodoo3, a skinned mesh run through a vertex shader on the
+//! processor, and the 3D cards' raster threads handing out a
+//! frame's rows.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -18,13 +19,15 @@ mod common;
 
 #[cfg(target_os = "linux")]
 mod counted {
-    use crate::common::{awe32, banshee, glide, guest, memory as mem, vga, vshader};
+    use crate::common::{awe32, banshee, glide, guest, memory as mem, pool, vga, vshader};
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
     use rust_dos::cpu::{CoreMode, Cpu};
+    use rust_dos::toadforce::raster::pool::Pool as ToadPool;
     use rust_dos::video::Frame;
     use rust_dos::voodoo::banshee::Banshee;
     use rust_dos::voodoo::mem::Vram;
+    use rust_dos::voodoo::workers::Pool as VoodooPool;
     use std::hint::black_box;
 
     // The comments on the benchmarks are plain ones, as
@@ -148,6 +151,46 @@ mod counted {
 
     library_benchmark_group!(name = voodoo; benchmarks = glide_triangles);
 
+    // The raster threads handing out a 640x480 frame's rows and the
+    // wait for them, on the 3dfx cards' pool and on the ToadForce's
+    // (`common::pool`): the whole frame at once and in 64 bands of 7
+    // rows (448 of the 480). Only the calling thread counts: the
+    // dispatch, the wait and, on the ToadForce, the caller's own share
+    // of the rows.
+    #[library_benchmark]
+    #[bench::frame(pool::voodoo())]
+    fn pool_voodoo_frame(p: (VoodooPool, Vram)) -> (VoodooPool, Vram) {
+        pool::voodoo_frame(&p, 1);
+        p
+    }
+
+    #[library_benchmark]
+    #[bench::bands(pool::voodoo())]
+    fn pool_voodoo_bands(p: (VoodooPool, Vram)) -> (VoodooPool, Vram) {
+        pool::voodoo_bands(&p, 1);
+        p
+    }
+
+    #[library_benchmark]
+    #[bench::frame(pool::toadforce())]
+    fn pool_toadforce_frame(p: (ToadPool, Vram)) -> (ToadPool, Vram) {
+        pool::toadforce_frame(&p, 1);
+        p
+    }
+
+    #[library_benchmark]
+    #[bench::bands(pool::toadforce())]
+    fn pool_toadforce_bands(p: (ToadPool, Vram)) -> (ToadPool, Vram) {
+        pool::toadforce_bands(&p, 1);
+        p
+    }
+
+    library_benchmark_group!(
+        name = render;
+        benchmarks = pool_voodoo_frame, pool_voodoo_bands, pool_toadforce_frame,
+            pool_toadforce_bands
+    );
+
     // A draw's 1024 vertices of a skinned mesh through a vertex shader
     // on the processor, as software vertex processing runs it: four of
     // 28 bones blended, the position transformed, one light. The vs_1_1
@@ -167,10 +210,12 @@ mod counted {
 }
 
 #[cfg(target_os = "linux")]
-use counted::{audio, cpu, direct3d, memory, video, voodoo};
+use counted::{audio, cpu, direct3d, memory, render, video, voodoo};
 
 #[cfg(target_os = "linux")]
-gungraun::main!(library_benchmark_groups = cpu, memory, audio, video, voodoo, direct3d);
+gungraun::main!(
+    library_benchmark_groups = cpu, memory, audio, video, voodoo, direct3d, render
+);
 
 #[cfg(not(target_os = "linux"))]
 fn main() {
