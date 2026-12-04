@@ -59,11 +59,11 @@ rest of the walk scrolls in steps of 0, 1 and 2 pixels. The speeds are
 `/api/status`'s `cycles_per_ms`, read every quarter of a second (of the
 third run, and of all runs from main 31ee1115e on).
 
-Until #3132, nearly all of the jumps were a step of 3 pixels back
-followed by one of 4 or 5 forward: the game writes the next frame's
-pixel panning and Start Address during the display, and rust-dos drew
-the new panning with the Start Address the last retrace latched. With
-the panning latched at the end of the retrace, as on the VGA, one run
-in three still had one such pair, and another had two steps of 3,
-each after two frames in which the game drew nothing new. The mean
-step falls because the steps back no longer count as 0.
+Until #3132, most of the jumps came right after a step of 2 or 3 pixels
+back: the game writes the next frame's pixel panning and Start Address
+during the display, and rust-dos drew the new panning with the Start
+Address the last retrace latched. With the panning latched at the end of
+the retrace, as on the VGA, one run in three still had one such pair,
+and another had two steps of 3, each after frames in which the game drew
+nothing new. The mean step falls because the steps back no longer count
+as 0.
