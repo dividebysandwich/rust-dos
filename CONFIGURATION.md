@@ -2524,6 +2524,13 @@ together. At 100, the default, a source plays as loud as its card makes
 it. The volumes apply on top of the Sound Blaster's own mixer, which
 programs set.
 
+While a game runs, Ctrl+Shift+F7 and Ctrl+Shift+F8 turn `master` down and
+up by 5% (`volume_down` and `volume_up` in [`[hotkeys]`](#hotkeys)), and
+show the new level. It is the same setting: the settings window's Mixer
+page shows it, and F2 there saves it to the game's configuration.
+Ctrl+F8 turns the sound off and on without changing `master`, and a
+volume key turns it back on.
+
 * `speaker_filter` gives the PC speaker the sound of the small speaker in
   a PC, without the harsh edges of its square wave: `on` (the default)
   or `off`.
@@ -2971,6 +2978,8 @@ The actions, with their keys in the `rust-dos` profile:
 | `fullscreen` | Switch between the window and fullscreen | Alt+Enter |
 | `mouse_capture` | Capture the mouse and let it go | Ctrl+F10 |
 | `mute` | Turn the sound off and on | Ctrl+F8 |
+| `volume_down` | Turn the master volume down by 5% | Ctrl+Shift+F7 |
+| `volume_up` | Turn the master volume up by 5% | Ctrl+Shift+F8 |
 | `screenshot` | Save a screenshot | Ctrl+F5 |
 | `record_sound` | Start and stop recording the sound | Ctrl+F6 |
 | `record_video` | Start and stop recording video | Ctrl+F7 |

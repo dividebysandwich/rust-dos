@@ -6,6 +6,8 @@ make it; up to **200%** makes quiet games louder.
 The game keeps playing on this page, so you hear the change at once.
 
 > **Ctrl+F8** turns all sound off and on while a game runs.
+> **Ctrl+Shift+F7** and **Ctrl+Shift+F8** turn this volume down and up
+> by 5% while it runs, and this page shows the new level.
 
 # Volume {#volume}
 
