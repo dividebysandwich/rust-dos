@@ -300,7 +300,10 @@ pub fn frames(c: &mut Criterion) {
             // quarter of the jobs it holds came since it last pruned. The
             // first frame's own triangles draw over whole tiles and prune
             // just before the second frame's clear, which then comes too
-            // soon after; the third frame's clear drops the first two.
+            // soon after. The frames don't swap, so the second frame's
+            // triangles draw only over tiles the first frame's already
+            // drew over whole (`Cleared`), and don't prune either. The
+            // third frame's clear drops the first two.
             for _ in 0..3 {
                 frame(&mut v);
             }
