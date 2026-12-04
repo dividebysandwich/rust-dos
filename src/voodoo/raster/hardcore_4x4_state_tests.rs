@@ -50,9 +50,12 @@ fn hardcore_4x4_states_take_their_variants() {
     }
 }
 
-/// `dynamic`'s replacements, with the alpha test's reference kept below
-/// 0x40: with a reference of 0x80, no pixel of the test's texture passes
-/// the race's alpha test, which would leave nothing to compare.
+/// `dynamic`'s replacements, with the alpha test's reference kept at 0x3F
+/// or below, so the race's alpha test (greater or equal) leaves pixels to
+/// compare. `moving_parameters` keeps W at 1.0 and above, where the depth
+/// from W is 0: with `dynamic`'s greater-or-equal depth function only the
+/// one pixel whose stored depth is 0 passes, and a reference of 128 fails
+/// it. A reference of 255 passes only texels with an alpha of 255.
 fn dynamic_tested(regs: [u32; 6]) -> impl Iterator<Item = [u32; 6]> {
     dynamic(regs).map(|mut r| {
         if r[2] & 1 != 0 {
