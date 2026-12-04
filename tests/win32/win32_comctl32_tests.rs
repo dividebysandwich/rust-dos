@@ -1396,6 +1396,92 @@ fn a_status_bar_keeps_the_text_of_its_parts() {
     assert_eq!(r[8], 0, "part 2 has no text");
 }
 
+/// A status bar with a dialog frame of its own keeps its client area as
+/// tall as a bar without one, and puts the frame around it, past its
+/// parent's edges, as Windows 98 SE does. The probe is
+/// `data/win98-statusbar-frame.c`, and these are its results there for
+/// the style of Chaos Gate's Mission Builder's bar (#2955) and for the
+/// same bar without the frame.
+#[test]
+fn a_status_bar_puts_its_own_frame_around_its_client_area() {
+    use Arg::*;
+    const WS_POPUP: u32 = 0x8000_0000;
+    const WS_CLIPSIBLINGS: u32 = 0x0400_0000;
+    const WS_DLGFRAME: u32 = 0x0040_0000;
+    const CCS_BOTTOM: u32 = 0x0003;
+    const SBARS_SIZEGRIP: u32 = 0x0100;
+    const SB_SETPARTS: u32 = 0x0404;
+    const SB_GETRECT: u32 = 0x040A;
+    const GWL_EXSTYLE: u32 = -20i32 as u32;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const PARTS: u32 = FREE + 0x10;
+    let plain = WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | CCS_BOTTOM | SBARS_SIZEGRIP;
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, FREE, b"Ready\0");
+    for (i, x) in [200u32, 300, 400, 480, 560, u32::MAX].iter().enumerate() {
+        put32(&mut d, PARTS + 4 * i as u32, *x);
+    }
+    // A bar made by the call at `n`, its rectangles kept at `out`. It is
+    // moved where the Mission Builder moves its bar with MoveWindow,
+    // which the bar's WM_SIZE undoes. SetWindowPos with SWP_NOZORDER
+    // stands in for MoveWindow, which the test program doesn't import.
+    let bar = |n: usize, style: u32, out: u32| {
+        [
+            call("CreateStatusWindowA", &[I(style), At(FREE), Res(1), I(1)]),
+            send(n, SB_SETPARTS, I(6), At(PARTS)),
+            call(
+                "SetWindowPos",
+                &[Res(n), I(0), I(0), I(414), I(633), I(21), I(SWP_NOZORDER)],
+            ),
+            call("GetWindowRect", &[Res(n), At(out)]),
+            call("GetClientRect", &[Res(n), At(out + 0x10)]),
+            send(n, SB_GETRECT, I(0), At(out + 0x20)),
+            call("GetWindowLongA", &[Res(n), I(GWL_EXSTYLE)]),
+            call("DestroyWindow", &[Res(n)]),
+        ]
+    };
+    let mut calls = vec![
+        call("InitCommonControls", &[]),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_STATIC),
+                I(0),
+                I(WS_POPUP | WS_VISIBLE),
+                I(0),
+                I(0),
+                I(640),
+                I(480),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+    ];
+    calls.extend(bar(2, plain | WS_DLGFRAME, FREE + 0x100));
+    calls.extend(bar(10, plain, FREE + 0x140));
+    let (cpu, at) = run("status_frame", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    let rect = |off: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, at + FREE + off + 4 * i) as i32)
+            .collect()
+    };
+    assert_ne!(r[2], 0, "the framed bar is made");
+    assert_eq!(rect(0x100), [-3, 457, 643, 483], "the framed bar's window");
+    assert_eq!(rect(0x110), [0, 0, 640, 20], "its client area");
+    assert_eq!(rect(0x120), [0, 2, 200, 20], "its part 0");
+    assert_eq!(r[8], 0x100, "WS_EX_WINDOWEDGE goes with the frame");
+    assert_ne!(r[10], 0, "the plain bar is made");
+    assert_eq!(rect(0x140), [0, 460, 640, 480], "the plain bar's window");
+    assert_eq!(rect(0x150), [0, 0, 640, 20], "its client area");
+    assert_eq!(rect(0x160), [0, 2, 200, 20], "its part 0");
+    assert_eq!(r[16], 0, "the plain bar has no extended style");
+}
+
 #[test]
 fn a_trackbar_keeps_its_position_in_its_range() {
     use Arg::*;
