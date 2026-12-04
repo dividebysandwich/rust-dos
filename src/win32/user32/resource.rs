@@ -146,9 +146,20 @@ pub fn icon(cpu: &mut Cpu, handle: u32) -> Option<Icon> {
     user(cpu).icons.get((i / STEP) as usize)?.clone()
 }
 
+/// A new icon or cursor takes the first free slot, but never the slot of
+/// the cursor that is set. A program can destroy that cursor
+/// (DestroyCursor, SetSystemCursor) while its handle stays the one set,
+/// with its picture on the screen. A new cursor in its slot would get
+/// the same handle, and SetCursor, which changes nothing for the handle
+/// that is set (`cursor::set`), would go on showing the old picture.
 fn add_icon(cpu: &mut Cpu, icon: Icon) -> u32 {
+    let current = user(cpu).input.cursor_handle;
     let icons = &mut user(cpu).icons;
-    let i = match icons.iter().position(|i| i.is_none()) {
+    let free = icons
+        .iter()
+        .enumerate()
+        .position(|(i, ic)| ic.is_none() && ICON_BASE + STEP * i as u32 != current);
+    let i = match free {
         Some(i) => i,
         None => {
             icons.push(None);
