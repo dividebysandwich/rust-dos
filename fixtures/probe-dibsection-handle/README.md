@@ -20,8 +20,8 @@ Windows what `GetObject` gives.
    `dshSection` if it isn't 0, and reads the file through the handle it
    opened.
 
-It writes the lines to `DSPRB.TXT` in the current folder and shows
-them in a message box.
+It writes the lines to `DSPRB.TXT` in the current folder, or in `C:\`
+if it can't, and shows them in a message box.
 
 `DSPRB.EXE` was built with `build.sh` (MinGW-w64's i686 compiler, 10.3,
 in WSL Ubuntu 22.04), without the C library. It ran once on each of

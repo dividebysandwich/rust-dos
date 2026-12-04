@@ -7294,8 +7294,9 @@ fn a_read_write_mapping_writes_back_only_the_pages_it_read() {
 /// dshSection and dsOffset, as Windows 95 and 98 do
 /// (fixtures/probe-dibsection-handle), and the bits at the offset
 /// asked for. Magic: The Gathering closes its mapping after
-/// CreateDIBSection, and dshSection after DeleteObject when it isn't 0.
-/// A bit each in the exit code.
+/// CreateDIBSection, and dshSection after DeleteObject when it isn't 0;
+/// DeleteObject still succeeds after the mapping is closed. A bit each
+/// in the exit code.
 #[test]
 fn a_dib_sections_section_and_offset_read_back_as_zero() {
     const PAGE_READWRITE: i32 = 4;
@@ -7356,17 +7357,20 @@ fn a_dib_sections_section_and_offset_read_back_as_zero() {
         a.and(eax, 0xFFF)?;
         a.cmp(eax, 0x100)?;
         bit_if_equal(a, 4)?;
+        // DeleteObject lets the view go though the mapping is closed.
         a.push(esi)?;
         a.call(f("DeleteObject"))?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 5)?;
         a.mov(eax, ebx)?;
         a.ret()
     });
     let (code, text) = run_files_in("dib_section_zero", &[("T.EXE", exe)], 16);
     assert_eq!(
         code,
-        0x1F,
-        "the checks that failed: {:05b} {}",
-        !code & 0x1F,
+        0x3F,
+        "the checks that failed: {:06b} {}",
+        !code & 0x3F,
         text
     );
 }
