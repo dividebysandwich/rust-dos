@@ -39,7 +39,10 @@ pub fn band(
     pixels.extend_from_slice(&screen.rgba[bytes.clone()]);
     let pairs = pixels.as_chunks_mut::<4>().0.iter_mut();
     for (pixel, under) in pairs.zip(base.rgba[bytes].as_chunks::<4>().0) {
-        pixel[3] = if same_colour(pixel, under) { 0 } else { 0xFF };
+        // As words, the colour kept and the alpha set, in one store.
+        let (ours, theirs) = (u32::from_le_bytes(*pixel), u32::from_le_bytes(*under));
+        let alpha = if (ours ^ theirs) & COLOUR == 0 { 0 } else { 0xFF00_0000 };
+        *pixel = ((ours & COLOUR) | alpha).to_le_bytes();
     }
     Some((first as u32, (last + 1 - first) as u32))
 }
@@ -58,8 +61,11 @@ fn colours_differ(a: &[u8], b: &[u8]) -> bool {
 /// masked comparison of the four bytes as a word, which the compiler
 /// can make for many pixels at once.
 fn same_colour(a: &[u8; 4], b: &[u8; 4]) -> bool {
-    (u32::from_le_bytes(*a) ^ u32::from_le_bytes(*b)) & 0x00FF_FFFF == 0
+    (u32::from_le_bytes(*a) ^ u32::from_le_bytes(*b)) & COLOUR == 0
 }
+
+/// The colour's bytes of an RGBA pixel read as a little-endian word.
+const COLOUR: u32 = 0x00FF_FFFF;
 
 #[cfg(test)]
 mod tests {
