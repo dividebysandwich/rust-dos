@@ -3724,6 +3724,11 @@ program to start the game (setup and install programs aside) starts, else
 the prompt is left on C:. Dropping it again launches the same profile, and
 `--import` and the Games page's Import row take packages too.
 
+Dropping the same things onto the program's icon (Windows, and Linux
+through its launcher) starts Rust-DOS with them, as the `PATH` argument
+of [Command-line options](#command-line-options) says: a folder becomes
+drive C:, the rest is used as dropped onto the window.
+
 C: and the built-in Z: always exist, and so does X: with the Ultrasound
 patches unless the configuration moves or removes it. Mount more drives at
 the prompt:
@@ -5041,6 +5046,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | Option | What it does |
 |---|---|
 | `-d, --dir DIR` | Make the host directory or disk image `DIR` drive C: (default: the configuration's C:, or the current directory); one that isn't there is an error. It reads no game profile: start a profile, with its CD images and commands, with `--game` |
+| `PATH...` | Files or folders to open as if dropped onto the window, as dropping them onto the program's icon gives them: the first plain folder is drive C: (unless `-d` gives C:, or the configuration's C: is a disk image or a drive boots, when it is mounted on a free drive); images and other folders go in once the startup commands have run their own lines; a game, package, program or batch file starts at the prompt, one at a time. A path that isn't there is an error |
 | `-c, --config FILE` | Use this configuration file (see [Configuration file](#configuration-file)) |
 | `--no-config` | Read and create no configuration file |
 | `--log FILE` | Write the [log](REFERENCE.md#log-file) to `FILE` instead of `rust-dos.log` in the configuration directory; stop if it cannot be created |

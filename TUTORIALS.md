@@ -138,11 +138,13 @@ drive C:
 rust-dos -d ~/game-files/doom/installed
 ```
 
-and type the game's program at the prompt (`DOOM`). Or start Rust-DOS
-with no options and drop the folder onto its window: it is mounted on
-the first free drive from D:, which the message names, so type `D:`
-first. `DIR` lists the files, and the program to start is usually the
-`.EXE` or `.BAT` named after the game.
+and type the game's program at the prompt (`DOOM`). On Windows and
+Linux, dropping the folder onto the program's icon does the same: it
+becomes C: (unless the configuration's C: is a disk image or a drive
+boots). Or start Rust-DOS with no options and drop the folder onto its
+window: it is mounted on the first free drive from D:, which the
+message names, so type `D:` first. `DIR` lists the files, and the
+program to start is usually the `.EXE` or `.BAT` named after the game.
 
 Many games need their setup run once (`SETUP` or `INSTALL`) to choose
 the sound card. The defaults that setup programs offer work: a Sound
