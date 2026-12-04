@@ -899,7 +899,17 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
     }
     let (style, ex) = (w.style, w.ex_style);
     if style & WS_MINIMIZE != 0 {
-        return HTCAPTION;
+        // Windows 98 hit-tests a minimized window as its caption, buttons
+        // and all, inside a 4-pixel frame whatever the window's own frame;
+        // the frame is the caption (fixtures/probe-minimized, which shows
+        // the right edge's 4 pixels; the other edges are taken to match).
+        // Yoda Stories' Hide Me! leaves its window minimized for its
+        // restore button to bring back (#3102).
+        let inner = r.inflate(-metric(32), -metric(33));
+        if !inner.contains(x, y) {
+            return HTCAPTION;
+        }
+        return caption_hit(style, ex, inner, x);
     }
     if state.screen_client(hwnd).contains(x, y) {
         return HTCLIENT;
@@ -966,26 +976,7 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
         let tool = ex & WS_EX_TOOLWINDOW != 0;
         let height = if tool { m(51) } else { m(4) };
         if y < r.top + height {
-            let button = if tool { m(52) } else { m(30) };
-            if style & WS_SYSMENU != 0 {
-                if !tool && x < r.left + m(31) {
-                    return HTSYSMENU;
-                }
-                let mut right = r.right;
-                if x >= right - button {
-                    return HTCLOSE;
-                }
-                right -= button;
-                if !tool && style & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX) != 0 {
-                    if x >= right - button {
-                        return HTMAXBUTTON;
-                    }
-                    if x >= right - 2 * button {
-                        return HTMINBUTTON;
-                    }
-                }
-            }
-            return HTCAPTION;
+            return caption_hit(style, ex, r, x);
         }
         r.top += height;
     }
@@ -1008,6 +999,34 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
         return HTHSCROLL;
     }
     HTNOWHERE
+}
+
+/// What part of a caption the screen column `x` is in: the system menu,
+/// a button or the rest of the caption. `r` is the window's rectangle
+/// inside its frame, and `x` is inside it.
+fn caption_hit(style: u32, ex: u32, r: Rect, x: i32) -> u32 {
+    let m = metric;
+    let tool = ex & WS_EX_TOOLWINDOW != 0;
+    let button = if tool { m(52) } else { m(30) };
+    if style & WS_SYSMENU != 0 {
+        if !tool && x < r.left + m(31) {
+            return HTSYSMENU;
+        }
+        let mut right = r.right;
+        if x >= right - button {
+            return HTCLOSE;
+        }
+        right -= button;
+        if !tool && style & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX) != 0 {
+            if x >= right - button {
+                return HTMAXBUTTON;
+            }
+            if x >= right - 2 * button {
+                return HTMINBUTTON;
+            }
+        }
+    }
+    HTCAPTION
 }
 
 /// Whether `message` is a mouse message that a hit test places: from
@@ -3154,6 +3173,58 @@ mod tests {
         let notify = address_of(&cpu, "SendNotifyMessageA");
         assert_eq!(activation_call(&mut cpu, other), notify);
         assert_eq!(activation_call(&mut cpu, client), notify);
+    }
+
+    /// The hit test codes across the caption of a window, every second
+    /// pixel from 64 in from its right edge, as letters: the code plus
+    /// 'A' (C caption, D system menu, I minimize, J maximize, U close,
+    /// S border).
+    fn caption_codes(cpu: &mut Cpu, style: u32, rect: Rect) -> String {
+        let w = window::Window {
+            style,
+            rect,
+            client: Rect::new(rect.left, rect.bottom, rect.left, rect.bottom),
+            ..Default::default()
+        };
+        let state = user(cpu);
+        let hwnd = state.new_window(w).expect("a window");
+        let y = rect.top + metric(33) + metric(4) / 2;
+        (rect.right - 64..rect.right)
+            .step_by(2)
+            .map(|x| char::from(b'A' + hit_test(state, hwnd, x, y) as u8))
+            .collect()
+    }
+
+    /// A minimized window is hit-tested as its caption, buttons and all,
+    /// inside a 4-pixel frame whatever its own frame, and the frame is the
+    /// caption. Windows 98 SE gives the codes across the right end, and
+    /// the system menu 4 pixels in from the left and the caption in the
+    /// middle (fixtures/probe-minimized); the frame on the left, the top
+    /// and the bottom is taken to be like the right's. The window of
+    /// Yoda Stories' Hide Me! has a minimize box and no maximize box
+    /// (#3102).
+    #[test]
+    fn a_minimized_window_hit_tests_its_caption_buttons() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE;
+        let normal = caption_codes(&mut cpu, style, Rect::new(50, 50, 350, 250));
+        assert_eq!(normal, "CCCCIIIIIIIIIJJJJJJJJJUUUUUUUUUS");
+        let r = Rect::new(0, 456, 160, 480);
+        let minimized = caption_codes(&mut cpu, style | WS_MINIMIZE, r);
+        assert_eq!(minimized, "CCCIIIIIIIIIJJJJJJJJJUUUUUUUUUCC");
+        let state = user(&mut cpu);
+        let w = window::Window {
+            style: style | WS_MINIMIZE,
+            rect: r,
+            ..Default::default()
+        };
+        let hwnd = state.new_window(w).expect("a window");
+        assert_eq!(hit_test(state, hwnd, 4, 468), HTSYSMENU);
+        assert_eq!(hit_test(state, hwnd, 80, 468), HTCAPTION);
+        assert_eq!(hit_test(state, hwnd, 2, 468), HTCAPTION);
+        assert_eq!(hit_test(state, hwnd, 150, 468), HTCLOSE);
+        assert_eq!(hit_test(state, hwnd, 150, 457), HTCAPTION);
+        assert_eq!(hit_test(state, hwnd, 150, 478), HTCAPTION);
     }
 
     /// ShowCursor's count is 16 bits, as Windows 9x's USER keeps it: it
