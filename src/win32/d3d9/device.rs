@@ -521,13 +521,14 @@ pub fn draw_indexed_primitive_up(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// declaration, flags): with a vertex shader set, the shader's outputs,
 /// laid out as the declaration's elements say (`decl::out_layout`), or
 /// without one as the buffer's FVF code does; without a shader,
-/// Direct3D 8's, into a buffer with an FVF code.
+/// Direct3D 8's, into a buffer with an FVF code, whatever the
+/// declaration is.
 pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, start, index, count, dest, decl, flags] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
     let out = if decl == 0 {
-        None
+        Ok(None)
     } else {
         let words = match d3d8::of(cpu, decl) {
             Some((super::V_DECLARATION9, id)) => {
@@ -535,10 +536,8 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             _ => None,
         };
-        let Some(out) = words.and_then(|w| super::decl::out_layout(&w)) else {
-            return Some(D3DERR_INVALIDCALL);
-        };
-        Some(out)
+        let out = words.and_then(|w| super::decl::out_layout(&w));
+        out.map(Some).ok_or(())
     };
     let args = [this, start, index, count, dest, flags];
     if let Some(hr) = d8draw::process_vertices_shader(cpu, &args, out) {

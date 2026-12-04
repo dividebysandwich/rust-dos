@@ -1784,6 +1784,7 @@ impl Program {
                     colors: [m.r[OD0], m.r[OD0 + 1]],
                     tex: std::array::from_fn(|k| m.r[OT0 + k]),
                     fog: m.r[OFOG][0],
+                    point_size: m.r[OPTS][0],
                 }
             })
             .collect()

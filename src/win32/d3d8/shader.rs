@@ -374,6 +374,8 @@ pub struct Output {
     pub colors: [[f32; 4]; 2],
     pub tex: [[f32; 4]; 8],
     pub fog: f32,
+    /// oPts, which ProcessVertices writes; a draw has no point sizes.
+    pub point_size: f32,
 }
 
 // The methods.

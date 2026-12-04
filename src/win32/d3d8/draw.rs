@@ -615,7 +615,12 @@ pub enum Written {
     Tex(u8),
     /// oFog.
     Fog,
+    /// oPts.
+    PointSize,
 }
+
+/// D3DFVF_PSIZE: a point size after the position and the normal.
+const FVF_PSIZE: u32 = 0x20;
 
 /// A part of a vertex that ProcessVertices writes: where it is, what
 /// it holds, and how: that many floats of it, or with 0 a D3DCOLOR.
@@ -645,6 +650,10 @@ impl OutLayout {
             floats,
         };
         let mut elements = vec![part(0, Written::Position, 4)];
+        if fvf & FVF_PSIZE != 0 {
+            let o = l.normal.map_or(16, |n| n + 12);
+            elements.push(part(o, Written::PointSize, 1));
+        }
         if let Some(o) = l.diffuse {
             elements.push(part(o, Written::Color(0), 0));
         }
@@ -664,11 +673,17 @@ impl OutLayout {
 /// Direct3D 9's ProcessVertices with a vertex shader set, with Direct3D
 /// 8's arguments (this, start, dest index, count, dest, flags): the
 /// shader runs on `count` vertices from `start`, as a draw runs it, and
-/// what it writes goes into `dest` from the dest index, laid out as
-/// `out` says (the declaration the call gives, else the buffer's FVF
-/// code), or as the buffer's FVF code if `out` is None. None if the
-/// device has no vertex shader, for the fixed-function path.
-pub fn process_vertices_shader(cpu: &mut Cpu, args: &[u32], out: Option<OutLayout>) -> Option<u32> {
+/// what it writes goes into `dest` from the dest index. `out` is the
+/// layout of the declaration the call gives, None if it gives none,
+/// for the buffer's FVF code, or Err if it gives one that isn't a
+/// declaration or lays out what no shader writes, which fails the call.
+/// None if the device has no vertex shader, for the fixed-function
+/// path, which doesn't read the declaration.
+pub fn process_vertices_shader(
+    cpu: &mut Cpu,
+    args: &[u32],
+    out: Result<Option<OutLayout>, ()>,
+) -> Option<u32> {
     let [this, start, dest_index, count, dest, flags] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -677,6 +692,9 @@ pub fn process_vertices_shader(cpu: &mut Cpu, args: &[u32], out: Option<OutLayou
         return None;
     };
     let Ok((_, buffer)) = super::resource::buffer_of(cpu, dest) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let Ok(out) = out else {
         return Some(D3DERR_INVALIDCALL);
     };
     let Some(out) = out.or_else(|| OutLayout::of_fvf(buffer.format)) else {
@@ -715,6 +733,7 @@ pub fn process_vertices_shader(cpu: &mut Cpu, args: &[u32], out: Option<OutLayou
                 }
                 Written::Tex(t) => o.tex[t as usize],
                 Written::Fog => [o.fog, 0.0, 0.0, 1.0],
+                Written::PointSize => [o.point_size, 0.0, 0.0, 1.0],
             };
             if e.floats == 0 {
                 cpu.bus
@@ -746,6 +765,26 @@ pub fn delete_patch(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::shader::Input;
     use super::*;
+
+    #[test]
+    fn process_vertices_writes_an_fvf_codes_point_size() {
+        // D3DFVF_XYZRHW, D3DFVF_PSIZE and D3DFVF_DIFFUSE.
+        let out = OutLayout::of_fvf(0x4 | FVF_PSIZE | 0x40).unwrap();
+        assert_eq!(out.size, 24);
+        let parts: Vec<_> = out
+            .elements
+            .iter()
+            .map(|e| (e.offset, e.what, e.floats))
+            .collect();
+        assert_eq!(
+            parts,
+            [
+                (0, Written::Position, 4),
+                (16, Written::PointSize, 1),
+                (20, Written::Color(0), 0)
+            ]
+        );
+    }
 
     #[test]
     fn a_declarations_texture_coordinates_reach_the_pipeline() {

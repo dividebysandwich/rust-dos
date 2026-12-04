@@ -229,6 +229,7 @@ pub fn out_layout(words: &[u32]) -> Option<OutLayout> {
             (COLOR, i @ 0..=1) => Written::Color(i as u8),
             (TEXCOORD, i @ 0..=7) => Written::Tex(i as u8),
             (FOG, 0) => Written::Fog,
+            (PSIZE, 0) => Written::PointSize,
             _ => return None,
         };
         if e.stream != 0 || e.method != 0 {
@@ -553,6 +554,11 @@ mod tests {
         // A normal is no output a vertex shader writes for it.
         let normal = [words.clone(), element(32, FLOAT3, NORMAL, 0).to_vec()].concat();
         assert_eq!(out_layout(&normal), None);
+        // A point size is the shader's oPts.
+        let psize = [words, element(32, FLOAT1, PSIZE, 0).to_vec()].concat();
+        let out = out_layout(&psize).unwrap();
+        assert_eq!(out.size, 36);
+        assert_eq!(out.elements[3].what, Written::PointSize);
     }
 
     #[test]
