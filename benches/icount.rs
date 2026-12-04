@@ -1,9 +1,9 @@
 //! Instruction counts of hot paths, from the scenarios the Criterion
 //! benchmarks time: one slice of the guest loop on each engine, XMS and EMS
 //! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
-//! rendered in three VGA modes, the Voodoo 3's desktop drawn,
-//! triangles drawn through the built-in Glide on a Voodoo3, and the 3D
-//! cards' raster threads handing out a frame's rows.
+//! rendered in three VGA modes, a VESA page flip rendered, the Voodoo 3's
+//! desktop drawn, triangles drawn through the built-in Glide on a
+//! Voodoo3, and the 3D cards' raster threads handing out a frame's rows.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -120,9 +120,19 @@ mod counted {
         card
     }
 
+    // A page flip at 800x600 in 16 bits a pixel, through the VESA
+    // renderer: the pages differ only in a 32x32 sprite.
+    #[library_benchmark]
+    #[bench::bits_16(vga::vesa_pages_machine("icount_vesa_flip"))]
+    fn vesa_flip(machine: (Box<Cpu>, Frame)) -> (Box<Cpu>, Frame) {
+        let (mut cpu, mut frame) = machine;
+        vga::vesa_flip(&mut cpu, &mut frame, 1);
+        (cpu, frame)
+    }
+
     library_benchmark_group!(
         name = video;
-        benchmarks = planar_sprite, sprite_256, banshee_desktop
+        benchmarks = planar_sprite, sprite_256, banshee_desktop, vesa_flip
     );
 
     // A slice (20,000 guest instructions) of a Win32 program that draws

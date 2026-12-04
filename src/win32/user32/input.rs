@@ -2657,9 +2657,17 @@ pub fn get_clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// SetCursor(cursor): the cursor it had.
+/// SetCursor(cursor): the cursor it had. Setting the cursor that is set
+/// changes nothing, so a busy-wait loop that calls it in every pass, as
+/// Warhammer 40,000: Chaos Gate's frame wait calls SetCursor(NULL)
+/// between PeekMessageA and timeGetTime (#2953), can still be skipped
+/// (`idle::pure_call`).
 pub fn set_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::init(cpu);
+    if user(cpu).input.cursor_handle == args[0] {
+        crate::idle::pure_call(cpu, None);
+        crate::idle::reads_arguments(cpu);
+    }
     Some(super::cursor::set(cpu, args[0]))
 }
 

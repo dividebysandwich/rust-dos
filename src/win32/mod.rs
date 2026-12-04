@@ -97,6 +97,7 @@ pub mod user32;
 pub mod version;
 mod verdll;
 mod vmm;
+mod vxdldr;
 pub(crate) mod vfw;
 mod wing32;
 pub(crate) mod winmm;
@@ -769,6 +770,10 @@ pub struct Win32 {
     /// program's are there (directories.rs).
     directories:
         crate::savestate::Since<{ directories::DIRECTORIES_SAVED }, directories::State>,
+    /// The emulated microseconds at which `thread::charge` last charged
+    /// the running thread's run time (`Thread::run_micros`), None while
+    /// no Win32 program runs. Saved, so a load goes on counting from it.
+    pub(crate) run_mark: crate::savestate::Since<{ vxdldr::VXD_SAVED }, Option<u64>>,
 }
 
 impl Win32 {
@@ -2202,6 +2207,7 @@ crate::state_fields!(Win32 {
     dpnet,
     dosvm,
     directories,
+    run_mark,
 } skip {
     enabled,
     guest_dlls,
