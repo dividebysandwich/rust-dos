@@ -849,7 +849,11 @@ impl Observe {
     }
 
     fn stop(&mut self) {
-        *self.on = false;
+        // An arm that ends before a proof began leaves it off, and the
+        // recompiler's answer (`voodoo::watch`) with it.
+        if *self.on {
+            *self.on = false;
+        }
         self.failed.set(None);
         self.chunks.clear();
         self.objects.clear();

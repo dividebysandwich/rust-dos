@@ -106,11 +106,13 @@ impl<T: State> State for Watched<T> {
     }
 }
 
-/// A `Cell` whose `set` counts as a change.
+/// A `Cell` whose `set` counts as a change when it changes the value. A
+/// set to the value it has, as when the workers are found idle again,
+/// leaves the count, so the recompiler keeps its answer.
 #[derive(Debug)]
 pub struct WatchedCell<T: Copy>(Cell<T>);
 
-impl<T: Copy> WatchedCell<T> {
+impl<T: Copy + PartialEq> WatchedCell<T> {
     pub fn new(value: T) -> Self {
         bump();
         Self(Cell::new(value))
@@ -123,8 +125,10 @@ impl<T: Copy> WatchedCell<T> {
 
     #[inline]
     pub fn set(&self, value: T) {
-        bump();
-        self.0.set(value);
+        if self.0.get() != value {
+            bump();
+            self.0.set(value);
+        }
     }
 }
 
@@ -174,6 +178,8 @@ mod tests {
         cell.set(true);
         assert_ne!(epoch(), next, "WatchedCell");
         let next = epoch();
+        cell.set(true);
+        assert_eq!(epoch(), next, "WatchedCell set to its value");
         shared.borrow_mut().push(2);
         assert_ne!(epoch(), next, "WatchedRefCell::borrow_mut");
         let next = epoch();
