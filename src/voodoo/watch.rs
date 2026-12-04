@@ -40,9 +40,16 @@ pub fn bump() -> u64 {
 }
 
 /// A value whose changes are counted: reads through `Deref`, and every
-/// mutable borrow (`DerefMut`) counts as a change.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// mutable borrow (`DerefMut`) counts as a change. So does making one,
+/// a copy (`Clone`) included, as one can be put in place of another.
+#[derive(Debug, PartialEq, Eq)]
 pub struct Watched<T>(T);
+
+impl<T: Clone> Clone for Watched<T> {
+    fn clone(&self) -> Self {
+        Self::new(self.0.clone())
+    }
+}
 
 impl<T: Default> Default for Watched<T> {
     fn default() -> Self {
@@ -51,8 +58,6 @@ impl<T: Default> Default for Watched<T> {
 }
 
 impl<T> Watched<T> {
-    /// Made, which counts as a change: a card made after the recompiler
-    /// last asked has answers of its own.
     pub fn new(value: T) -> Self {
         bump();
         Self(value)
