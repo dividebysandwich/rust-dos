@@ -39,7 +39,7 @@ pub fn band(
     pixels.extend_from_slice(&screen.rgba[bytes.clone()]);
     let pairs = pixels.as_chunks_mut::<4>().0.iter_mut();
     for (pixel, under) in pairs.zip(base.rgba[bytes].as_chunks::<4>().0) {
-        pixel[3] = if pixel[..3] == under[..3] { 0 } else { 0xFF };
+        pixel[3] = if same_colour(pixel, under) { 0 } else { 0xFF };
     }
     Some((first as u32, (last + 1 - first) as u32))
 }
@@ -51,7 +51,14 @@ fn colours_differ(a: &[u8], b: &[u8]) -> bool {
         return false;
     }
     let mut pairs = a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0);
-    pairs.any(|(ours, under)| ours[..3] != under[..3])
+    pairs.any(|(ours, under)| !same_colour(ours, under))
+}
+
+/// Whether two RGBA pixels have the same colour, alpha aside: one
+/// masked comparison of the four bytes as a word, which the compiler
+/// can make for many pixels at once.
+fn same_colour(a: &[u8; 4], b: &[u8; 4]) -> bool {
+    (u32::from_le_bytes(*a) ^ u32::from_le_bytes(*b)) & 0x00FF_FFFF == 0
 }
 
 #[cfg(test)]
