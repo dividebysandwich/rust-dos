@@ -525,6 +525,9 @@ Doesn't reach:
 - COMCTL32 wizards and edit controls: setups' paged licence boxes would
   reach Page Down (#2241); MFC's AddPage sends `PSM_ADDPAGE` only once
   the sheet exists (#2210).
+- MSVCRT20's file streams: `DUKDLL95.DLL` also imports `ifstream`,
+  `ofstream`, `fstream`, `stdiobuf` and `istream::read`, but
+  BattleMage's intro to its menu calls none of them (5e211026).
 
 ## Win16
 
