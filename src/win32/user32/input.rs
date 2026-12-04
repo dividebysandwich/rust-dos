@@ -899,16 +899,17 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
     }
     let (style, ex) = (w.style, w.ex_style);
     if style & WS_MINIMIZE != 0 {
-        // Windows 98 draws a minimized window as its caption, its buttons
-        // 4 pixels in from the right whatever its frame, and hit-tests
-        // them; the rest of it, the frame included, is the caption
-        // (fixtures/probe-minimized). Yoda Stories' Hide Me! leaves its
-        // window minimized for its restore button to bring back (#3102).
-        let m = metric;
-        return match caption_hit(style, ex, r.inflate(-m(32), -m(33)), x) {
-            HTSYSMENU if x < r.left + m(32) => HTCAPTION,
-            hit => hit,
-        };
+        // Windows 98 hit-tests a minimized window as its caption, buttons
+        // and all, inside a 4-pixel frame whatever the window's own frame;
+        // the frame is the caption (fixtures/probe-minimized, which shows
+        // the right edge's 4 pixels; the other edges are taken to match).
+        // Yoda Stories' Hide Me! leaves its window minimized for its
+        // restore button to bring back (#3102).
+        let inner = r.inflate(-metric(32), -metric(33));
+        if !inner.contains(x, y) {
+            return HTCAPTION;
+        }
+        return caption_hit(style, ex, inner, x);
     }
     if state.screen_client(hwnd).contains(x, y) {
         return HTCLIENT;
@@ -1002,7 +1003,7 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
 
 /// What part of a caption the screen column `x` is in: the system menu,
 /// a button or the rest of the caption. `r` is the window's rectangle
-/// inside its frame.
+/// inside its frame, and `x` is inside it.
 fn caption_hit(style: u32, ex: u32, r: Rect, x: i32) -> u32 {
     let m = metric;
     let tool = ex & WS_EX_TOOLWINDOW != 0;
@@ -1012,15 +1013,15 @@ fn caption_hit(style: u32, ex: u32, r: Rect, x: i32) -> u32 {
             return HTSYSMENU;
         }
         let mut right = r.right;
-        if x >= right - button && x < right {
+        if x >= right - button {
             return HTCLOSE;
         }
         right -= button;
         if !tool && style & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX) != 0 {
-            if x >= right - button && x < right {
+            if x >= right - button {
                 return HTMAXBUTTON;
             }
-            if x >= right - 2 * button && x < right - button {
+            if x >= right - 2 * button {
                 return HTMINBUTTON;
             }
         }
@@ -3195,11 +3196,13 @@ mod tests {
     }
 
     /// A minimized window is hit-tested as its caption, buttons and all,
-    /// with the buttons 4 pixels in from its right edge whatever its
-    /// frame; its left 4 pixels are the caption and the rest of the left
-    /// end the system menu. These are the codes Windows 98 SE gives
-    /// (fixtures/probe-minimized): the window of Yoda Stories' Hide Me!
-    /// has a minimize box and no maximize box (#3102).
+    /// inside a 4-pixel frame whatever its own frame, and the frame is the
+    /// caption. Windows 98 SE gives the codes across the right end, and
+    /// the system menu 4 pixels in from the left and the caption in the
+    /// middle (fixtures/probe-minimized); the frame on the left, the top
+    /// and the bottom is taken to be like the right's. The window of
+    /// Yoda Stories' Hide Me! has a minimize box and no maximize box
+    /// (#3102).
     #[test]
     fn a_minimized_window_hit_tests_its_caption_buttons() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -3216,9 +3219,12 @@ mod tests {
             ..Default::default()
         };
         let hwnd = state.new_window(w).expect("a window");
-        assert_eq!(hit_test(state, hwnd, 2, 468), HTCAPTION);
-        assert_eq!(hit_test(state, hwnd, 6, 468), HTSYSMENU);
+        assert_eq!(hit_test(state, hwnd, 4, 468), HTSYSMENU);
         assert_eq!(hit_test(state, hwnd, 80, 468), HTCAPTION);
+        assert_eq!(hit_test(state, hwnd, 2, 468), HTCAPTION);
+        assert_eq!(hit_test(state, hwnd, 150, 468), HTCLOSE);
+        assert_eq!(hit_test(state, hwnd, 150, 457), HTCAPTION);
+        assert_eq!(hit_test(state, hwnd, 150, 478), HTCAPTION);
     }
 
     /// ShowCursor's count is 16 bits, as Windows 9x's USER keeps it: it
