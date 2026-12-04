@@ -601,15 +601,74 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
+/// Which of a vertex shader's outputs a part of a vertex that
+/// ProcessVertices writes holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Written {
+    /// oPos as the viewport maps it to the screen: x, y, z and 1/w.
+    Position,
+    /// oD0 or oD1.
+    Color(u8),
+    /// oD1 with oFog as its alpha: an FVF code's specular colour.
+    SpecularFog,
+    /// oT0 to oT7.
+    Tex(u8),
+    /// oFog.
+    Fog,
+}
+
+/// A part of a vertex that ProcessVertices writes: where it is, what
+/// it holds, and how: that many floats of it, or with 0 a D3DCOLOR.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OutElement {
+    pub offset: u32,
+    pub what: Written,
+    pub floats: u32,
+}
+
+/// The vertices that ProcessVertices writes with a vertex shader: the
+/// size of one, and its parts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutLayout {
+    pub size: u32,
+    pub elements: Vec<OutElement>,
+}
+
+impl OutLayout {
+    /// The layout of the FVF code `fvf`, if it is one of transformed
+    /// vertices.
+    pub fn of_fvf(fvf: u32) -> Option<OutLayout> {
+        let l = Layout::of(fvf).filter(|l| l.rhw)?;
+        let part = |offset, what, floats| OutElement {
+            offset,
+            what,
+            floats,
+        };
+        let mut elements = vec![part(0, Written::Position, 4)];
+        if let Some(o) = l.diffuse {
+            elements.push(part(o, Written::Color(0), 0));
+        }
+        if let Some(o) = l.specular {
+            elements.push(part(o, Written::SpecularFog, 0));
+        }
+        for (t, &(o, n)) in l.tex[..l.textures].iter().enumerate() {
+            elements.push(part(o, Written::Tex(t as u8), n));
+        }
+        Some(OutLayout {
+            size: l.size,
+            elements,
+        })
+    }
+}
+
 /// Direct3D 9's ProcessVertices with a vertex shader set, with Direct3D
 /// 8's arguments (this, start, dest index, count, dest, flags): the
 /// shader runs on `count` vertices from `start`, as a draw runs it, and
-/// what it writes goes into `dest` from the dest index, laid out as the
-/// FVF code `fvf` (of the declaration the call gives, else the
-/// buffer's): the position as the viewport maps it to the screen, the
-/// colours, the texture coordinates. None if the device has no vertex
-/// shader, for the fixed-function path.
-pub fn process_vertices_shader(cpu: &mut Cpu, args: &[u32], fvf: Option<u32>) -> Option<u32> {
+/// what it writes goes into `dest` from the dest index, laid out as
+/// `out` says (the declaration the call gives, else the buffer's FVF
+/// code), or as the buffer's FVF code if `out` is None. None if the
+/// device has no vertex shader, for the fixed-function path.
+pub fn process_vertices_shader(cpu: &mut Cpu, args: &[u32], out: Option<OutLayout>) -> Option<u32> {
     let [this, start, dest_index, count, dest, flags] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -617,14 +676,14 @@ pub fn process_vertices_shader(cpu: &mut Cpu, args: &[u32], fvf: Option<u32>) ->
     let Some(Shading::Decl(decl, Some(program))) = shading(&d) else {
         return None;
     };
-    let Ok((_, out)) = super::resource::buffer_of(cpu, dest) else {
+    let Ok((_, buffer)) = super::resource::buffer_of(cpu, dest) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let Some(out_layout) = Layout::of(fvf.unwrap_or(out.format)).filter(|l| l.rhw) else {
+    let Some(out) = out.or_else(|| OutLayout::of_fvf(buffer.format)) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let end = (dest_index as u64 + count as u64) * out_layout.size as u64;
-    if out.index || end > out.size as u64 || count > MAX_VERTICES {
+    let end = (dest_index as u64 + count as u64) * out.size as u64;
+    if buffer.index || out.size == 0 || end > buffer.size as u64 || count > MAX_VERTICES {
         return Some(D3DERR_INVALIDCALL);
     }
     let sources = sources(cpu, &d);
@@ -643,27 +702,27 @@ pub fn process_vertices_shader(cpu: &mut Cpu, args: &[u32], fvf: Option<u32>) ->
     // D3DPV_DONOTCOPYDATA: only the position.
     let position_only = flags & 1 != 0;
     for (k, o) in program.run(&bindings, &regs).iter().enumerate() {
-        let s = setup.view_map.screen(o.position);
-        let at = out.memory + (dest_index + k as u32) * out_layout.size;
-        for (i, v) in s.iter().enumerate() {
-            cpu.bus.guest_write_32(at + 4 * i as u32, v.to_bits());
-        }
-        if position_only {
-            continue;
-        }
-        if let Some(off) = out_layout.diffuse {
-            cpu.bus.guest_write_32(at + off, pipeline::color(clamp(o.colors[0])));
-        }
-        if let Some(off) = out_layout.specular {
-            let mut specular = clamp(o.colors[1]);
-            specular[3] = o.fog.clamp(0.0, 1.0);
-            cpu.bus.guest_write_32(at + off, pipeline::color(specular));
-        }
-        for t in 0..out_layout.textures {
-            let (off, dims) = out_layout.tex[t];
-            for c in 0..dims {
-                let v = o.tex[t][c as usize];
-                cpu.bus.guest_write_32(at + off + 4 * c, v.to_bits());
+        let at = buffer.memory + (dest_index + k as u32) * out.size;
+        for e in &out.elements {
+            let value = match e.what {
+                Written::Position => setup.view_map.screen(o.position),
+                _ if position_only => continue,
+                Written::Color(i) => clamp(o.colors[i as usize]),
+                Written::SpecularFog => {
+                    let mut specular = clamp(o.colors[1]);
+                    specular[3] = o.fog.clamp(0.0, 1.0);
+                    specular
+                }
+                Written::Tex(t) => o.tex[t as usize],
+                Written::Fog => [o.fog, 0.0, 0.0, 1.0],
+            };
+            if e.floats == 0 {
+                cpu.bus
+                    .guest_write_32(at + e.offset, pipeline::color(clamp(value)));
+            }
+            for (c, v) in value.iter().take(e.floats as usize).enumerate() {
+                cpu.bus
+                    .guest_write_32(at + e.offset + 4 * c as u32, v.to_bits());
             }
         }
     }
