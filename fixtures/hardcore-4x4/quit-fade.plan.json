@@ -1,0 +1,947 @@
+{
+ "cycles": 300000,
+ "start_time": "1998-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "game": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.voodoo.triangles"
+    ],
+    "/api/registers": [
+     "ecx",
+     "eip"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "s020000",
+   "input": [
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "shot": "s036000",
+   "input": [
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 44000,
+   "shot": "s044000",
+   "input": [
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 49000,
+   "shot": "s049000",
+   "input": [
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 58000,
+   "shot": "s058000",
+   "input": [
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 64000,
+   "shot": "s064000",
+   "input": [
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 70000,
+   "shot": "s070000",
+   "input": [
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 78000,
+   "shot": "s078000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 20000
+    },
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "wait_address",
+     "lin": "004383A0",
+     "code": "53 51 52",
+     "label": "frame1"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "frame1",
+    "ms": 0,
+    "limit_ms": 409980
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "break": {
+    "lin": "00423F3D",
+    "code": "E89ECDFFFF",
+    "limit_ms": 409981,
+    "host_s": 3000
+   },
+   "shot": "q1",
+   "input": [
+    {
+     "type": "wait",
+     "ms": 8000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 18300
+    },
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "wait_address",
+     "lin": "004383A0",
+     "code": "53 51 52",
+     "label": "frame2"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "frame2",
+    "ms": 0,
+    "limit_ms": 409982
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "break": {
+    "lin": "00423F3D",
+    "code": "E89ECDFFFF",
+    "limit_ms": 409983,
+    "host_s": 3000
+   },
+   "shot": "q2",
+   "input": [
+    {
+     "type": "wait",
+     "ms": 8000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 21100
+    },
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "wait_address",
+     "lin": "004383A0",
+     "code": "53 51 52",
+     "label": "frame3"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "frame3",
+    "ms": 0,
+    "limit_ms": 409984
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "break": {
+    "lin": "00423F3D",
+    "code": "E89ECDFFFF",
+    "limit_ms": 409985,
+    "host_s": 3000
+   },
+   "shot": "q3",
+   "input": [
+    {
+     "type": "wait",
+     "ms": 8000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 19600
+    },
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "wait_address",
+     "lin": "004383A0",
+     "code": "53 51 52",
+     "label": "frame4"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "frame4",
+    "ms": 0,
+    "limit_ms": 409986
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "break": {
+    "lin": "00423F3D",
+    "code": "E89ECDFFFF",
+    "limit_ms": 409987,
+    "host_s": 3000
+   },
+   "shot": "q4",
+   "input": [
+    {
+     "type": "wait",
+     "ms": 8000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 18900
+    },
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "wait_address",
+     "lin": "004383A0",
+     "code": "53 51 52",
+     "label": "frame5"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "frame5",
+    "ms": 0,
+    "limit_ms": 409988
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "break": {
+    "lin": "00423F3D",
+    "code": "E89ECDFFFF",
+    "limit_ms": 409989,
+    "host_s": 3000
+   },
+   "shot": "q5",
+   "input": [
+    {
+     "type": "wait",
+     "ms": 8000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 20700
+    },
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "wait_address",
+     "lin": "004383A0",
+     "code": "53 51 52",
+     "label": "frame6"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "frame6",
+    "ms": 0,
+    "limit_ms": 409990
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "break": {
+    "lin": "00423F3D",
+    "code": "E89ECDFFFF",
+    "limit_ms": 409991,
+    "host_s": 3000
+   },
+   "shot": "q6",
+   "input": [
+    {
+     "type": "wait",
+     "ms": 8000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 19200
+    },
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "wait_address",
+     "lin": "004383A0",
+     "code": "53 51 52",
+     "label": "frame7"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "frame7",
+    "ms": 0,
+    "limit_ms": 409992
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "break": {
+    "lin": "00423F3D",
+    "code": "E89ECDFFFF",
+    "limit_ms": 409993,
+    "host_s": 3000
+   },
+   "shot": "q7",
+   "input": [
+    {
+     "type": "wait",
+     "ms": 8000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 21600
+    },
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "wait_address",
+     "lin": "004383A0",
+     "code": "53 51 52",
+     "label": "frame8"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "frame8",
+    "ms": 0,
+    "limit_ms": 409994
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "break": {
+    "lin": "00423F3D",
+    "code": "E89ECDFFFF",
+    "limit_ms": 409995,
+    "host_s": 3000
+   },
+   "shot": "q8",
+   "input": [
+    {
+     "type": "wait",
+     "ms": 8000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 18600
+    },
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "wait_address",
+     "lin": "004383A0",
+     "code": "53 51 52",
+     "label": "frame9"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "frame9",
+    "ms": 0,
+    "limit_ms": 409996
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "break": {
+    "lin": "00423F3D",
+    "code": "E89ECDFFFF",
+    "limit_ms": 409997,
+    "host_s": 3000
+   },
+   "shot": "q9",
+   "input": [
+    {
+     "type": "wait",
+     "ms": 8000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 20300
+    },
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "wait_address",
+     "lin": "004383A0",
+     "code": "53 51 52",
+     "label": "frame10"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "frame10",
+    "ms": 0,
+    "limit_ms": 409998
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "break": {
+    "lin": "00423F3D",
+    "code": "E89ECDFFFF",
+    "limit_ms": 409999,
+    "host_s": 3000
+   },
+   "shot": "q10"
+  },
+  {
+   "ms": 410000,
+   "shot": "end"
+  }
+ ]
+}

@@ -66,3 +66,58 @@ On the branch, the music is silent from 82 to 90 s, with BGM VOLUME
 at its lowest, and as loud as on main from 104 to 112 s, at its
 highest. On main the slider can't be moved, and the music plays at
 the same level throughout.
+
+## Scene: quit-fade
+
+    python fixtures/run.py \
+        fixtures/hardcore-4x4/quit-fade.plan.json \
+        --setup game --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `4X4.EXE`. From the title menu it sets the screen
+  mode to 3DFX ACCELERATOR in Options, Game Setup and Screen
+  Resolution, goes back to the title menu and starts a one-player race
+  with the defaults. Then ten times: the race runs for 1.3 to 4.6 s,
+  Esc pauses it, Down picks QUIT, and at the next frame (a wait for
+  the frame's clock code at 004383A0) Enter quits. A breakpoint stops
+  at the quit's call of the palette fade (00423F3D), with ECX, the
+  fade's divisor. 8 s after each quit but the last, Enter on the main
+  menu starts the next race. The last stop is at 410 s.
+- **Setup:** `game.conf`, as in the scene above, at 300000 cycles, from
+  1998-06-01 12:00:00. At that speed the pause menu runs at 60 frames
+  a second, and the quit's divisor is 0 when the frame before it was 3
+  of the game's 5 ms clock steps long.
+- **What it reaches:** the quit's fade (#2809). Where ECX is 0 at a
+  quit, the fade divides by 0 at 00420D47 unless the game fix
+  `hardcore-4x4-quit-fade` patched the program: the game stops with a
+  divide error and the runtime's message box, and the waits after it
+  time out.
+- **Limits:** the truck stands at the start in every race, since the
+  plan presses no key to drive. The stops show ECX at each quit and
+  that the game went on, and nothing of the fade itself.
+
+### Results
+
+Main: 49a44836 (XXH3-128 of the program
+`fef6c40762f8569795a9acf71da909f4`). The branch of #3002 at 924d2a99
+(`8f27eb26bb1605e9370812cebc820df6`). Both runs have the same
+pictures, times and answers up to the first quit's breakpoint.
+
+| Quit | Breakpoint (ns) | ECX | Main | Branch |
+|---|---|---|---|---|
+| 1 | 100777268580 | 0 | divide error at 00420D47, game ends | main menu |
+| 2 | 129888056373 | 4 | | main menu |
+| 3 | 161784804730 | 0 | | main menu |
+| 4 | 192196819830 | 4 | | main menu |
+| 5 | 221908174846 | 4 | | main menu |
+| 6 | 253404545893 | 0 | | main menu |
+| 7 | 283416184483 | 4 | | main menu |
+| 8 | 315813403890 | 0 | | main menu |
+| 9 | 345224475293 | 0 | | main menu |
+| 10 | 376337151313 | 4 | | main menu |
+
+On main the run is incomplete: the wait for the second quit's frame
+times out after the divide error. On the branch the run is complete,
+and its last picture, at 410 s, is the main menu
+(`cfef051e8637100177e643046203e52c`). Each of its five quits with ECX
+0 would have stopped the game on main.
