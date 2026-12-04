@@ -929,6 +929,88 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
     assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
 }
 
+/// Call Hardcore 4x4's palette fade with `count` in ECX (the frame's
+/// length times 4) and 200 time units left, in a program made of the
+/// `hardcore-4x4-quit-fade` fix's pieces at their RVAs in a file of the
+/// size the fix wants, with `game_fixes` at `fixes`. The fade returns
+/// after its `div`, with the quotient, which the program ends with. Also
+/// what the program printed.
+fn hardcore_4x4_quit_fade(fixes: bool, count: u32) -> (u8, String) {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32 {
+        program,
+        size,
+        code,
+    } = by_name("hardcore-4x4-quit-fade").unwrap().kind
+    else {
+        panic!("hardcore-4x4-quit-fade patches a Win32 program");
+    };
+    const TEXT: usize = 0x1000;
+    let mut a = CodeAssembler::new(32).unwrap();
+    // No palette to copy, the count, the time now and the fade's end.
+    a.push(0).unwrap();
+    a.mov(ecx, count).unwrap();
+    a.xor(edx, edx).unwrap();
+    a.mov(ebx, 200).unwrap();
+    a.call(0x42_0CE0).unwrap();
+    a.ret().unwrap();
+    let entry = a.assemble((BASE as usize + TEXT) as u64).unwrap();
+
+    let mut text = vec![0u8; 0x2_0000];
+    text[..entry.len()].copy_from_slice(&entry);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    // After the div: the fade's end, add esp,1Ch / pop ebp, edi, esi /
+    // ret 4, with the quotient in EAX.
+    text[0x2_0D49 - TEXT..][..9]
+        .copy_from_slice(&[0x83, 0xC4, 0x1C, 0x5D, 0x5F, 0x5E, 0xC2, 0x04, 0x00]);
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    assert_eq!(code_rva as usize, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("hardcore_4x4_quit_fade_{fixes}_{count}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "{:?}", printed(&cpu));
+    (cpu.errorlevel, printed(&cpu))
+}
+
+#[test]
+fn hardcore_4x4_s_quit_fade_divides_by_1_where_the_game_divides_by_0() {
+    // The quit's count after a frame shorter than 20 ms: the game stops
+    // with a divide error, and the fix divides by 1.
+    let (code, text) = hardcore_4x4_quit_fade(false, 0);
+    assert!(text.contains("divide error"), "{code}: {text}");
+    assert_eq!(hardcore_4x4_quit_fade(true, 0).0, 200);
+}
+
+#[test]
+fn hardcore_4x4_s_fade_divides_as_before_by_a_count_above_0() {
+    for (count, quotient) in [(1, 200), (4, 50), (7, 28)] {
+        assert_eq!(hardcore_4x4_quit_fade(true, count).0, quotient);
+        assert_eq!(hardcore_4x4_quit_fade(false, count).0, quotient);
+    }
+}
+
 #[test]
 fn a_function_the_built_in_windows_lacks_ends_the_program() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "VirtualAllocEx"])];
@@ -1792,6 +1874,60 @@ fn a_peek_message_loop_that_waits_for_a_timer_is_skipped() {
     assert!(stats.skipped > 80 * ms, "{stats:?}");
 }
 
+/// Warhammer 40,000: Chaos Gate's wait for its next frame (#2953): a
+/// PeekMessageA that finds nothing, SetCursor(NULL) and timeGetTime in
+/// every pass, until 50 ms have gone by; then the same with the arrow,
+/// set once before the loop and again in every pass. Setting the cursor
+/// that is set changes nothing, so the passes are skipped in both loops,
+/// and come out the same as when they all run.
+#[test]
+fn a_peek_message_loop_that_sets_the_same_cursor_is_skipped() {
+    let user32: &[&str] = &["PeekMessageA", "SetCursor", "LoadCursorA"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user32), ("WINMM.DLL", &["timeGetTime"])];
+    // The MSG at 0.
+    let image = program(BASE, false, imports, &[0; 32], |a, l| {
+        let f = |name: &str| l.import(user32.iter().position(|n| *n == name).unwrap());
+        let time = l.import(user32.len());
+        // LoadCursorA(NULL, IDC_ARROW).
+        a.push(32512)?;
+        a.push(0)?;
+        a.call(f("LoadCursorA"))?;
+        a.mov(esi, eax)?;
+        for arrow in [false, true] {
+            if arrow {
+                a.push(esi)?;
+                a.call(f("SetCursor"))?;
+            }
+            a.call(time)?;
+            a.mov(ebx, eax)?;
+            let mut spin = a.create_label();
+            a.set_label(&mut spin)?;
+            a.push(1)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(l.data)?;
+            a.call(f("PeekMessageA"))?;
+            if arrow {
+                a.push(esi)?;
+            } else {
+                a.push(0)?;
+            }
+            a.call(f("SetCursor"))?;
+            a.call(time)?;
+            a.sub(eax, ebx)?;
+            a.cmp(eax, 50)?;
+            a.jb(spin)?;
+        }
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    });
+    let (stats, ms) = peek_lockstep("peek_set_cursor", image);
+    // The two waits come to 100 ms; the passes run to prove the loops
+    // are a small part of them.
+    assert!(stats.skipped > 80 * ms, "{stats:?}");
+}
+
 /// A thread sets a timer on a window of the program's main thread, as Age
 /// of Empires II's setup does from the thread that copies its files
 /// (#2832), while the main thread waits in GetMessageA with no timer of
@@ -2109,6 +2245,89 @@ fn a_win32_loop_that_asks_where_the_cursor_is_on_a_window_is_skipped() {
     });
     let (stats, ms) = peek_lockstep("cursor_on_window", image);
     assert!(stats.skipped > 100 * ms, "{stats:?}");
+}
+
+/// Wages of War's wait while a movie plays (#2615), as the game makes it:
+/// in every pass, LoadCursorA of a cursor its module doesn't have (it has
+/// another), SetCursor of the none that gives, timeBeginPeriod(7),
+/// timeGetTime into its memory, timeEndPeriod(7) (or not, without
+/// `end_period`) and a PeekMessageA that finds nothing, for 200 ms. On a
+/// machine that skips passes and one that runs them all, in lockstep:
+/// what the skipping one skipped, and its instructions a millisecond.
+fn movie_wait(test: &str, end_period: bool) -> (rust_dos::idle::IdleStats, u64) {
+    const RT_GROUP_CURSOR: u16 = 12;
+    let user: &[&str] = &["LoadCursorA", "SetCursor", "PeekMessageA"];
+    let winmm: &[&str] = &["timeBeginPeriod", "timeGetTime", "timeEndPeriod"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user), ("WINMM.DLL", winmm)];
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    b.resource(RT_GROUP_CURSOR, 111, 0x409, &[0; 20]);
+    // The time at 0, the MSG at 16.
+    let image = program_with(b, false, imports, &[0; 48], |a, l| {
+        let f = |name: &str| {
+            let i = user.iter().chain(winmm).position(|n| *n == name).unwrap();
+            l.import(i)
+        };
+        let mut spin = a.create_label();
+        a.call(f("timeGetTime"))?;
+        a.mov(ebx, eax)?;
+        a.set_label(&mut spin)?;
+        a.push(10)?;
+        a.push(BASE)?;
+        a.call(f("LoadCursorA"))?;
+        a.push(eax)?;
+        a.call(f("SetCursor"))?;
+        a.push(7)?;
+        a.call(f("timeBeginPeriod"))?;
+        a.call(f("timeGetTime"))?;
+        a.mov(dword_ptr(l.at(0)), eax)?;
+        if end_period {
+            a.push(7)?;
+            a.call(f("timeEndPeriod"))?;
+        }
+        // PM_REMOVE.
+        a.push(1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.data + 16)?;
+        a.call(f("PeekMessageA"))?;
+        a.mov(eax, dword_ptr(l.at(0)))?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 200)?;
+        a.jb(spin)?;
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    });
+    peek_lockstep(test, image)
+}
+
+/// None of the calls in a pass of Wages of War's wait changes anything
+/// the next pass sees: the period it begins it ends, and the cursor it
+/// sets is the one set. A count proof follows the time it keeps in its
+/// memory, so the passes are skipped up to the next timer event, nine
+/// tenths of the wait and more, and come out the same as when they all
+/// run.
+#[test]
+fn a_loop_that_waits_as_wages_of_war_does_while_a_movie_plays_is_skipped() {
+    let (stats, ms) = movie_wait("movie_wait", true);
+    assert!(stats.skipped > 180 * ms, "{stats:?}");
+}
+
+/// A loop that begins a period in every pass and never ends it has one
+/// more after each pass: no pass leaves the machine as the one before
+/// found it, and none is skipped.
+#[test]
+fn a_loop_that_begins_a_period_without_ending_it_is_not_skipped() {
+    let (stats, _) = movie_wait("movie_wait_open", false);
+    assert_eq!(stats.skipped, 0, "{stats:?}");
+    assert!(
+        stats
+            .failed_by
+            .iter()
+            .any(|&(why, n)| why == "periods" && n > 0),
+        "{stats:?}"
+    );
 }
 
 /// Run `image` on a machine that skips idle loops and one that doesn't,
@@ -7234,6 +7453,91 @@ fn a_read_write_mapping_writes_back_only_the_pages_it_read() {
     expected[0x1005] = 0x55;
     let written = fs::read(PathBuf::from("target/test_win32").join(test).join("RW.DAT")).unwrap();
     assert!(written == expected, "the file isn't the one expected");
+}
+
+/// GetObject of a DIB section made in a file mapping gives 0 for its
+/// dshSection and dsOffset, as Windows 95 and 98 do
+/// (fixtures/probe-dibsection-handle), and the bits at the offset
+/// asked for. Magic: The Gathering closes its mapping after
+/// CreateDIBSection, and dshSection after DeleteObject when it isn't 0;
+/// DeleteObject still succeeds after the mapping is closed. A bit each
+/// in the exit code.
+#[test]
+fn a_dib_sections_section_and_offset_read_back_as_zero() {
+    const PAGE_READWRITE: i32 = 4;
+    const INFO: u32 = 0x00;
+    const BITS: u32 = 0x40;
+    const DS: u32 = 0x80;
+    let kernel: &[&str] = &["CreateFileMappingA", "CloseHandle"];
+    let user: &[&str] = &["GetDC"];
+    let gdi: &[&str] = &["CreateDIBSection", "GetObjectA", "DeleteObject"];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", kernel),
+        ("USER32.DLL", user),
+        ("GDI32.DLL", gdi),
+    ];
+    // A 16 by 16, 24-bit BITMAPINFOHEADER.
+    let mut data = vec![0u8; 0xE0];
+    for (i, w) in [40u32, 16, 16, 1 | 24 << 16].iter().enumerate() {
+        data[4 * i..4 * i + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let mut i = 0;
+            for (_, names) in imports {
+                if let Some(n) = names.iter().position(|n| *n == name) {
+                    return l.import(i + n);
+                }
+                i += names.len();
+            }
+            unreachable!()
+        };
+        a.xor(ebx, ebx)?;
+        push_args(a, &[-1, 0, PAGE_READWRITE, 0, 0x1_0000, 0])?;
+        a.call(f("CreateFileMappingA"))?;
+        a.mov(edi, eax)?;
+        a.push(0)?;
+        a.call(f("GetDC"))?;
+        a.push(0x100)?;
+        a.push(edi)?;
+        push_args(a, &[l.at(INFO) as i32, 0, l.at(BITS) as i32])?;
+        a.push(eax)?;
+        a.call(f("CreateDIBSection"))?;
+        a.mov(esi, eax)?;
+        a.push(edi)?;
+        a.call(f("CloseHandle"))?;
+        push_args(a, &[84, l.at(DS) as i32])?;
+        a.push(esi)?;
+        a.call(f("GetObjectA"))?;
+        a.cmp(eax, 84)?;
+        bit_if_equal(a, 0)?;
+        a.cmp(dword_ptr(l.at(DS + 0x4C)), 0)?;
+        bit_if_equal(a, 1)?;
+        a.cmp(dword_ptr(l.at(DS + 0x50)), 0)?;
+        bit_if_equal(a, 2)?;
+        // bmBits is the bits CreateDIBSection gave, 100h into the view.
+        a.mov(eax, dword_ptr(l.at(DS + 0x14)))?;
+        a.cmp(eax, dword_ptr(l.at(BITS)))?;
+        bit_if_equal(a, 3)?;
+        a.and(eax, 0xFFF)?;
+        a.cmp(eax, 0x100)?;
+        bit_if_equal(a, 4)?;
+        // DeleteObject lets the view go though the mapping is closed.
+        a.push(esi)?;
+        a.call(f("DeleteObject"))?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 5)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, text) = run_files_in("dib_section_zero", &[("T.EXE", exe)], 16);
+    assert_eq!(
+        code,
+        0x3F,
+        "the checks that failed: {:06b} {}",
+        !code & 0x3F,
+        text
+    );
 }
 
 /// The calls made while there is a file mapping don't look for mappings
@@ -18932,6 +19236,106 @@ fn keyboard_and_mouse_hooks_see_input_before_the_program() {
     });
     let code = run_family("input_hooks", &[("T.EXE", parent)]);
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
+fn a_mouse_message_goes_where_the_windows_hit_test_says() {
+    // T.EXE's window answers WM_NCHITTEST with HTCAPTION all over. As on
+    // Windows, the thread that takes a click first asks the window under
+    // the cursor which part of it the click is in, with the point on the
+    // screen, and the answer makes the click a non-client one: the
+    // program gets WM_NCLBUTTONDOWN, with HTCAPTION and the point on the
+    // screen, and no WM_LBUTTONDOWN. (Motocross Madness finds its menu's
+    // button under the cursor there, #2896.)
+    const WM_NCHITTEST: i32 = 0x0084;
+    const WM_LBUTTONDOWN: i32 = 0x0201;
+    const WM_NCLBUTTONDOWN: i32 = 0x00A1;
+    const HTCAPTION: i32 = 2;
+    const MOUSEEVENTF_LEFTDOWN: i32 = 0x0002;
+    const MOUSEEVENTF_LEFTUP: i32 = 0x0004;
+    fn ae(a: &mut CodeAssembler, r: AsmRegister8) -> Result<(), IcedError> {
+        a.setae(r)
+    }
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "PeekMessageA",
+        "DispatchMessageA",
+        "SetCursorPos",
+        "mouse_event",
+    ];
+    // What the window procedure and the program saw: WM_NCHITTEST's count
+    // at 0xA0 and its last lParam at 0xA4; the count of WM_NCLBUTTONDOWN
+    // at 0x80 and its wParam and lParam at 0x84 and 0x88; the count of
+    // WM_LBUTTONDOWN at 0x8C. A MSG at 0xC0.
+    let data = session_data(&[(0x10, "Frame")]);
+    let exe = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        session_class(a, l, f, |a| {
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_NCHITTEST)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xA0)))?;
+            a.mov(eax, dword_ptr(esp + 16))?;
+            a.mov(dword_ptr(l.at(0xA4)), eax)?;
+            a.mov(eax, HTCAPTION)?;
+            a.ret_1(16)?;
+            a.set_label(&mut other)?;
+            a.nop()
+        })?;
+        session_window(a, l, f)?;
+        pump(a, l, f, 0xC0)?;
+        a.mov(dword_ptr(l.at(0xA0)), 0)?;
+        push_args(a, &[20, 10])?;
+        a.call(f("SetCursorPos"))?;
+        for flags in [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP] {
+            push_args(a, &[flags, 0, 0, 0, 0])?;
+            a.call(f("mouse_event"))?;
+        }
+        let msg = l.at(0xC0) as i32;
+        let mut next = a.create_label();
+        let mut client = a.create_label();
+        let mut done = a.create_label();
+        a.set_label(&mut next)?;
+        push_args(a, &[msg, 0, 0, 0, PM_REMOVE])?;
+        a.call(f("PeekMessageA"))?;
+        a.test(eax, eax)?;
+        a.je(done)?;
+        a.mov(eax, dword_ptr(l.at(0xC4)))?;
+        a.cmp(eax, WM_LBUTTONDOWN)?;
+        a.je(client)?;
+        a.cmp(eax, WM_NCLBUTTONDOWN)?;
+        a.jne(next)?;
+        a.inc(dword_ptr(l.at(0x80)))?;
+        for (from, to) in [(0xC8, 0x84), (0xCC, 0x88)] {
+            a.mov(eax, dword_ptr(l.at(from)))?;
+            a.mov(dword_ptr(l.at(to)), eax)?;
+        }
+        a.jmp(next)?;
+        a.set_label(&mut client)?;
+        a.inc(dword_ptr(l.at(0x8C)))?;
+        a.jmp(next)?;
+        a.set_label(&mut done)?;
+        a.xor(ebx, ebx)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 1)?;
+        bit_if(a, ae, 0)?;
+        a.cmp(dword_ptr(l.at(0xA4)), 10 << 16 | 20)?;
+        bit_if(a, eq, 1)?;
+        a.cmp(dword_ptr(l.at(0x80)), 1)?;
+        bit_if(a, eq, 2)?;
+        a.cmp(dword_ptr(l.at(0x84)), HTCAPTION)?;
+        bit_if(a, eq, 3)?;
+        a.cmp(dword_ptr(l.at(0x88)), 10 << 16 | 20)?;
+        bit_if(a, eq, 4)?;
+        a.cmp(dword_ptr(l.at(0x8C)), 0)?;
+        bit_if(a, eq, 5)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("hit_test_asked", &[("T.EXE", exe)]);
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
 }
 
 #[test]

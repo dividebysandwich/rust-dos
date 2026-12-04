@@ -1316,6 +1316,42 @@ opcode, `win32_version=98se` when a message names the version, more
   list both images on the drive line and press Ctrl+F4 when the setup
   asks for the second ([running the
   setup](../CONFIGURATION.md#running-the-setup-on-first-start)).
+* **Hardcore 4x4** (the European CD): the CD image on D: and an empty
+  folder as C:. The first start runs the CD's `SETUP.EXE` into its
+  default folder, `C:\Program Files\Gremlin Interactive\Hardcore 4x4`.
+  Later starts run `4X4.EXE`. For the 3dfx version, pick 3DFX
+  ACCELERATOR in Options, Game Setup, Screen Resolution, on a Voodoo
+  Graphics or a Voodoo3. Quitting a race from its pause menu can stop
+  the game with a divide error on a fast PC, a real one too; the game
+  fix `hardcore-4x4-quit-fade` stops that and applies by itself ([game
+  fixes](../CONFIGURATION.md#game-fixes)). No official patch of the
+  game is known.
+
+  ```ini
+  [game]
+  name=Hardcore 4x4
+  windows=builtin
+
+  [emulator]
+  machine=svga_voodoo3
+  cpu=pentium_ii
+  memsize=64
+  win32_version=98se
+
+  [drives]
+  C=~/game-files/hardcore-4x4/installed
+  D=~/game-files/hardcore-4x4/disc.cue cdrom
+
+  [autoexec]
+  SET TEMP=C:\WINDOWS\TEMP
+  SET TMP=C:\WINDOWS\TEMP
+  D:
+  IF NOT EXIST C:\PROGRA~1\GREMLI~1\HARDCO~1\4X4.EXE SETUP.EXE
+  C:
+  CD \PROGRA~1\GREMLI~1\HARDCO~1
+  4X4.EXE
+  ```
+
 * **Interstate '76** (Activision's two CDs): both images on D:, disc 1
   first, and an empty folder as C:. The first start runs disc 1's setup:
   Recommended, the folder it offers

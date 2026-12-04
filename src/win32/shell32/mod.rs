@@ -1,11 +1,13 @@
 //! SHELL32.DLL: the shell of Windows 95 (4.00) as setup programs and
 //! games use it. The special folders are on drive C: where Windows 95
 //! keeps them (folders.rs), named by item ID lists (pidl.rs, il.rs).
-//! There is no Explorer: dropped files and icons in files there are
-//! none.
+//! There is no Explorer: dropped files there are none. The icons of
+//! programs and icon files are made into USER's icons (extract.rs).
 
 pub(crate) mod browse;
+pub(crate) mod desk;
 mod exec;
+mod extract;
 mod fileop;
 mod folder;
 mod folders;
@@ -81,8 +83,8 @@ static APIS: &[Api] = &[
     stdcall("DragQueryFile", 207, 4, null),
     stdcall("DragFinish", 206, 1, nothing),
     stdcall("DragQueryPoint", 211, 2, null),
-    stdcall("ExtractIconA", 229, 3, null),
-    stdcall("ExtractIcon", 712, 3, null),
+    stdcall("ExtractIconA", 229, 3, extract::extract_icon_a),
+    stdcall("ExtractIcon", 712, 3, extract::extract_icon_a),
     stdcall("SHFileOperationA", 272, 1, fileop::sh_file_operation),
     stdcall("SHFileOperation", 271, 1, fileop::sh_file_operation),
     stdcall("SHGetFileInfoA", 282, 5, info::sh_get_file_info),
@@ -211,6 +213,11 @@ static APIS: &[Api] = &[
     stdcall("IEnumIDList_Skip", 0, 2, folder::enum_skip),
     stdcall("IEnumIDList_Reset", 0, 1, folder::enum_reset),
     stdcall("IEnumIDList_Clone", 0, 2, folder::enum_clone),
+    stdcall("ExtractIconExA", 231, 5, extract::extract_icon_ex_a),
+    stdcall("ExtractIconEx", 230, 5, extract::extract_icon_ex_a),
+    stdcall("ExtractIconExW", 232, 5, extract::extract_icon_ex_w),
+    stdcall("Control_RunDLL", 148, 4, desk::control_run_dll),
+    stdcall("DisplayDialogProc", 0, 4, desk::dialog_proc),
 ];
 
 /// The vtables, by their places in this list (link.rs's and folder.rs's

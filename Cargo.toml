@@ -327,6 +327,10 @@ harness = false
 name = "cpu"
 harness = false
 
+[[bench]]
+name = "render"
+harness = false
+
 # Instruction counts, under Valgrind and gungraun-runner (docs/benchmarks.md).
 # Only by name (`--bench icount`): `bench = false` keeps it out of a plain
 # `cargo bench`, `cargo test --benches` and `--all-targets`, which run

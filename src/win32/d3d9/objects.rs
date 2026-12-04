@@ -9,7 +9,9 @@ use super::{
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 use crate::win32::com;
+use crate::win32::d3d8::program::Program;
 use crate::win32::ddraw;
+use std::sync::Arc;
 
 // IDirect3DSwapChain9.
 
@@ -346,11 +348,17 @@ pub fn state_block_apply(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-// Shaders: vs_1_0 and vs_1_1 vertex shaders, which Direct3D 8's
-// machine runs (`d3d8::shader`), and no pixel shaders: the caps say so.
+// Shaders: vertex shaders up to vs_3_0, which run on the processor as
+// Direct3D 8's do (`d3d8::program`), and no pixel shaders: the caps say
+// so.
 
-/// CreateVertexShader(this, function, out): a vs_1_0 or vs_1_1
-/// function, with its DCL instructions.
+/// CreateVertexShader(this, function, out): a function with its DCL
+/// instructions, vs_1_0 or vs_1_1 on any device, and up to vs_3_0 (the
+/// software versions vs_2_sw and vs_3_sw included) on a device of
+/// software or mixed vertex processing, whose shaders Direct3D can run
+/// on the processor whatever SetSoftwareVertexProcessing says (Wine's
+/// test_create_vertex_shader on Windows). It is made into the program
+/// a draw runs once, here.
 pub fn create_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
@@ -362,9 +370,17 @@ pub fn create_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(function) = d8shader::read_function(cpu, at, true) else {
         return Some(D3DERR_INVALIDCALL);
     };
+    let Some(program) = Program::compile(&function) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let software = d8device::get(cpu, id).is_some_and(|d| d8device::software_vs(d));
+    if program.version.major >= 2 && !software {
+        return Some(D3DERR_INVALIDCALL);
+    }
     let o = d3d8::Object {
         device: id,
         extra: Since(function),
+        program: Some(Arc::new(program)),
         ..d3d8::Object::default()
     };
     let shader = d3d8::add(cpu, o, V_VERTEXSHADER9, 1);

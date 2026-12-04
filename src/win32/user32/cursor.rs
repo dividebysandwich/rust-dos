@@ -94,18 +94,29 @@ impl CursorImage {
 /// picture the one the screen shows. The cursor it replaced.
 ///
 /// A cursor other than the current one starts its animation at its
-/// first step, and setting the current one again, as programs do on
-/// each WM_SETCURSOR, leaves it running. The X server animates Wine's
-/// .ANI cursors that way (render/animcur.c, AnimCurDisplayCursor).
+/// first step. Setting the current one again, as programs do on each
+/// WM_SETCURSOR, changes nothing and returns at once, as SetCursor's
+/// documentation says Windows does: an animation goes on running, as
+/// the X server runs Wine's .ANI cursors (render/animcur.c,
+/// AnimCurDisplayCursor), and the picture isn't built again.
 pub fn set(cpu: &mut Cpu, handle: u32) -> u32 {
+    if user(cpu).input.cursor_handle == handle {
+        return handle;
+    }
     let image = image_of(cpu, handle).unwrap_or_default();
     let now = cpu.bus.clock.now_micros();
     let input = &mut user(cpu).input;
-    if input.cursor_handle != handle {
-        input.cursor_since = Since(now);
-    }
+    input.cursor_since = Since(now);
     input.cursor_image = image;
     std::mem::replace(&mut input.cursor_handle, handle)
+}
+
+/// The current cursor's picture is built again from its bitmaps, which
+/// SetSystemCursor replaced, and its animation goes on running.
+pub fn refresh(cpu: &mut Cpu) {
+    let handle = user(cpu).input.cursor_handle;
+    let image = image_of(cpu, handle).unwrap_or_default();
+    user(cpu).input.cursor_image = image;
 }
 
 /// The picture of the icon or cursor `handle`, with an animated one's

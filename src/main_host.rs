@@ -143,7 +143,18 @@ impl MainHost<'_, '_> {
     /// folder. Returns what to tell the user.
     pub(crate) fn dropped(&mut self, path: &std::path::Path) -> String {
         use rust_dos::import::drop::{DropAction, drop_action};
-        let free = |cpu: &Cpu| (3..LASTDRIVE - 1).find(|&d| !cpu.bus.disk.is_mounted(d));
+        // While a batch file runs, such as the startup commands, the letters
+        // their MOUNT and IMGMOUNT lines take are kept for them: a TSR or a
+        // tool those lines start before a MOUNT would otherwise let a drop
+        // take the letter, and the MOUNT fail.
+        let reserved: Vec<u8> = if self.cpu.batch.is_active() {
+            crate::config_file::startup_mount_drives(self.cpu, self.saved)
+        } else {
+            Vec::new()
+        };
+        let free = |cpu: &Cpu| {
+            (3..LASTDRIVE - 1).find(|&d| !cpu.bus.disk.is_mounted(d) && !reserved.contains(&d))
+        };
         let mount = |host: &mut Self, drive: Option<u8>, path: &std::path::Path, kind: DriveKind| -> Result<u8, String> {
             let drive = drive.ok_or("There is no free drive letter")?;
             let spec = MountSpec { drive, path: path.to_path_buf(), opts: disk::MountOptions { kind, ..Default::default() } };
@@ -168,7 +179,20 @@ impl MainHost<'_, '_> {
             }
             DropAction::Run(program) => {
                 let dir = program.parent().unwrap_or(std::path::Path::new(".")).to_path_buf();
-                let mounted = self.cpu.bus.disk.mounted_drives().into_iter().find(|d| d.root.as_deref() == Some(dir.as_path()));
+                // The drive's root is kept canonical (`\\?\C:\...` on
+                // Windows), the program's folder as it was given.
+                let canonical = std::fs::canonicalize(&dir).ok();
+                let same = |root: &std::path::Path| {
+                    root == dir
+                        || canonical.is_some() && std::fs::canonicalize(root).ok() == canonical
+                };
+                let mounted = self
+                    .cpu
+                    .bus
+                    .disk
+                    .mounted_drives()
+                    .into_iter()
+                    .find(|d| d.root.as_deref().is_some_and(same));
                 let drive = match mounted {
                     Some(info) => Ok(info.drive),
                     None => mount(self, free(self.cpu), &dir, DriveKind::HardDisk),
@@ -628,7 +652,13 @@ impl Host for MainHost<'_, '_> {
         self.cpu.bus.win32.guest_dlls = new.win32_dlls.clone();
         self.cpu.bus.win32.guest_replace = new.win32_dlls_replace.clone();
         self.cpu.bus.win32.version = new.win32_version;
-        self.cpu.bus.win32.depth = new.win32_depth;
+        // Display Properties may have picked the depth of the programs
+        // that start later (`sysparams::set_desktop_depth`): only a
+        // change of the setting itself replaces it, not the other
+        // settings' or a game's profile that keeps it.
+        if new.win32_depth != old.win32_depth {
+            self.cpu.bus.win32.depth = new.win32_depth;
+        }
         self.cpu.bus.win32.desktop = new.win32_desktop;
         self.cpu.bus.win32.locale = new.win32_locale;
         self.cpu.bus.win32.shims = new.win32_shims;

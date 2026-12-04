@@ -1,0 +1,15 @@
+GetVersion C0000A04
+CreateDIBSection(section 0, offset 0) = C0E, bits 81CF5564, error 0
+no section: GetObject = 84, dshSection 0, dsOffset 0, bmBits 81CF5564
+CreateFileMappingA = 8
+CreateDIBSection(section 8, offset 256) = C0E, bits 82B7C100, error 0
+section open: GetObject = 84, dshSection 0, dsOffset 0, bmBits 82B7C100
+CloseHandle(mapping 8) after DeleteObject = 1
+CreateFileMappingA = 8
+CreateDIBSection(section 8, offset 0) = C0E, bits 82B7C000, error 0
+CloseHandle(mapping 8) = 1
+mapping closed: GetObject = 84, dshSection 0, dsOffset 0, bmBits 82B7C000
+CreateFileA(own exe) = 8
+DeleteObject = 1
+SetFilePointer(file 8, 2) = 2, error 0
+ReadFile = 1, 2 bytes

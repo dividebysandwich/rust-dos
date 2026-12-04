@@ -23,6 +23,7 @@ impl Bus {
         // The memory through BAR1 where it is in order: only the bytes
         // and what the card does for them.
         if let Some(addr) = v.linear_run(offset, len) {
+            self.charge_video_read(super::Path::Packed, len as usize, 1);
             return v.banshee_linear_load(addr, len);
         }
         if vga_in_bar0(offset, len) {
@@ -98,6 +99,7 @@ impl Bus {
             v.banshee_linear_store(addr, value, len);
         }
         self.note_banshee_memory_write(addr, len);
+        self.charge_video_writes(super::Path::Packed, len as usize, 1);
     }
 
     /// `len` bytes (1, 2 or 4) at physical address `addr`, if they are
@@ -115,6 +117,7 @@ impl Bus {
         if self.observe.on {
             self.observe.mapped(addr, self.ram.len());
         }
+        self.charge_video_read(super::Path::Packed, len, 1);
         Some(self.voodoo.as_ref()?.banshee_linear_load(at, len as u32))
     }
 

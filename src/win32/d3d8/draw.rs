@@ -9,7 +9,8 @@
 
 use super::super::ddraw::d3d::draw as inner_draw;
 use super::super::ddraw::d3d::pipeline::{self, Blend, Layout, Processed, Vertex};
-use super::device::{Device, get, inner, this_id};
+use super::device::{Constants, Device, get, inner, this_id};
+use super::program::Program;
 use super::shader::{
     self, Decl, REG_BLENDINDICES, REG_BLENDWEIGHT, REG_DIFFUSE, REG_NORMAL, REG_NORMAL2,
     REG_POSITION, REG_POSITION2, REG_SPECULAR, REG_TEXCOORD0, REGISTERS,
@@ -18,6 +19,7 @@ use super::states::{index_size, world_matrices};
 use super::{D3D_OK, D3DERR_INVALIDCALL, state};
 use crate::cpu::Cpu;
 use crate::win32::trace3d::Pass;
+use std::sync::Arc;
 
 /// The vertices `count` primitives of `kind` take.
 fn vertex_count(kind: u32, count: u32) -> Option<u32> {
@@ -95,27 +97,27 @@ fn vertex_bytes(bytes: &[u8], stride: u32, k: u32, len: u32) -> &[u8] {
 enum Shading {
     Fixed(Layout),
     /// A declaration's registers, drawn by the fixed-function pipeline,
-    /// or run through a function.
-    Decl(Decl, Vec<u32>),
+    /// or run through a function's program.
+    Decl(Decl, Option<Arc<Program>>),
 }
 
 fn shading(d: &Device) -> Option<Shading> {
     let h = d.vertex_shader;
     // Direct3D 9's vertex shader, which a declaration or an FVF code
     // feeds.
-    if let Some((decl, function)) = d.nine.as_ref().and_then(|n| n.shader(h)) {
-        return Some(Shading::Decl(decl, function));
+    if let Some((decl, program)) = d.nine.as_ref().and_then(|n| n.shader(h)) {
+        return Some(Shading::Decl(decl, Some(program)));
     }
     if h == shader::DECLARATION9 {
         // Direct3D 9's vertex declaration, drawn by the fixed-function
         // pipeline.
         let decl = d.nine.as_ref()?.declaration()?;
-        return Some(Shading::Decl(decl, Vec::new()));
+        return Some(Shading::Decl(decl, None));
     }
     if shader::is_handle(h) {
         let s = shader::get_shader(d, h)?;
         let decl = shader::parse_decl(&s.decl)?;
-        return Some(Shading::Decl(decl, s.function.clone()));
+        return Some(Shading::Decl(decl, s.program.clone()));
     }
     Some(Shading::Fixed(Layout::of_d3d8(h)?))
 }
@@ -323,48 +325,75 @@ fn draw_vertices(
             let _ =
                 inner_draw::draw_blended(cpu, inner, 8, &layout, kind, &vertices, order, 0, b);
         }
-        Shading::Decl(decl, function) => {
+        Shading::Decl(decl, program) => {
             let Some(regs) = registers(cpu, &decl, sources, first, count) else {
                 return D3DERR_INVALIDCALL;
             };
-            if function.is_empty() {
+            if let Some(program) = program {
+                run_function(cpu, id, kind, &program, &regs, order);
+            } else {
                 let (layout, vertices) = decl_vertices(&decl, &regs);
                 let b = blend(cpu, id, &layout);
                 let _ = inner_draw::draw_blended(
                     cpu, inner, 8, &layout, kind, &vertices, order, 0, b,
                 );
-            } else {
-                run_function(cpu, id, kind, &function, &regs, order);
             }
         }
     }
     D3D_OK
 }
 
-/// Run the vertices' registers through a shader's function and draw
+/// What a vertex shader's program reads of its device besides the
+/// vertices: the float constants, which the device shares
+/// (`Constants`), and Direct3D 9's integer and boolean ones. Taken from
+/// the device so that the call needn't copy it.
+struct ShaderInputs {
+    floats: Constants,
+    ints: Vec<[u32; 4]>,
+    bools: Vec<u32>,
+}
+
+impl ShaderInputs {
+    fn of(d: &Device) -> ShaderInputs {
+        let (ints, bools) = d
+            .nine
+            .as_ref()
+            .map_or((Vec::new(), Vec::new()), |n| (n.vs_int.clone(), n.vs_bool.clone()));
+        ShaderInputs {
+            floats: d.constants.clone(),
+            ints,
+            bools,
+        }
+    }
+
+    fn bindings<'a>(&'a self, program: &Program) -> super::program::Bindings<'a> {
+        program.bindings(&self.floats, &self.ints, &self.bools)
+    }
+}
+
+/// Run the vertices' registers through a shader's program and draw
 /// what comes out.
 fn run_function(
     cpu: &mut Cpu,
     id: u32,
     kind: u32,
-    function: &[u32],
+    program: &Program,
     regs: &[[[f32; 4]; REGISTERS]],
     order: Option<&[u32]>,
 ) {
-    let Some(d) = get(cpu, id) else {
+    let Some((inner, inputs)) = get(cpu, id).map(|d| (d.inner, ShaderInputs::of(d))) else {
         return;
     };
-    let inner = d.inner;
-    let constants: Vec<[f32; 4]> = d.constants.iter().map(|c| c.map(f32::from_bits)).collect();
     let layout = Layout::default();
     let Some(setup) = inner_draw::setup(cpu, Pass::Draw, inner, 8, &layout, 0) else {
         return;
     };
     let clamp = |c: [f32; 4]| c.map(|x| x.clamp(0.0, 1.0));
-    let verts: Vec<Processed> = regs
-        .iter()
-        .map(|r| {
-            let o = shader::run(function, r, &constants);
+    let bindings = inputs.bindings(program);
+    let verts: Vec<Processed> = program
+        .run(&bindings, regs)
+        .into_iter()
+        .map(|o| {
             let mut specular = clamp(o.colors[1]);
             specular[3] = o.fog.clamp(0.0, 1.0);
             let mut p = Processed {
@@ -617,6 +646,185 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
+/// Which of a vertex shader's outputs a part of a vertex that
+/// ProcessVertices writes holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Written {
+    /// oPos as the viewport maps it to the screen: x, y, z and 1/w, for
+    /// a transformed position (D3DDECLUSAGE_POSITIONT, D3DFVF_XYZRHW).
+    Position,
+    /// oPos as the shader wrote it, for an untransformed position
+    /// (D3DDECLUSAGE_POSITION), which a later draw transforms.
+    ShaderPosition,
+    /// oD0 or oD1.
+    Color(u8),
+    /// oD1 with oFog as its alpha: an FVF code's specular colour.
+    SpecularFog,
+    /// oT0 to oT7.
+    Tex(u8),
+    /// oFog.
+    Fog,
+    /// oPts.
+    PointSize,
+    /// The vs_3_0 output register declared with this usage
+    /// (D3DDECLUSAGE) and index, for the usages no fixed-function
+    /// output has, such as a normal.
+    Declared(u8, u8),
+}
+
+/// D3DFVF_PSIZE: a point size after the position and the normal.
+const FVF_PSIZE: u32 = 0x20;
+
+/// A part of a vertex that ProcessVertices writes: where it is, what
+/// it holds, and how: that many floats of it, or with 0 a D3DCOLOR.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OutElement {
+    pub offset: u32,
+    pub what: Written,
+    pub floats: u32,
+}
+
+/// The vertices that ProcessVertices writes with a vertex shader: the
+/// size of one, and its parts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutLayout {
+    pub size: u32,
+    pub elements: Vec<OutElement>,
+}
+
+impl OutLayout {
+    /// The layout of the FVF code `fvf`, if it is one of transformed
+    /// vertices.
+    pub fn of_fvf(fvf: u32) -> Option<OutLayout> {
+        let l = Layout::of(fvf).filter(|l| l.rhw)?;
+        let part = |offset, what, floats| OutElement {
+            offset,
+            what,
+            floats,
+        };
+        let mut elements = vec![part(0, Written::Position, 4)];
+        if fvf & FVF_PSIZE != 0 {
+            let o = l.normal.map_or(16, |n| n + 12);
+            elements.push(part(o, Written::PointSize, 1));
+        }
+        if let Some(o) = l.diffuse {
+            elements.push(part(o, Written::Color(0), 0));
+        }
+        if let Some(o) = l.specular {
+            elements.push(part(o, Written::SpecularFog, 0));
+        }
+        for (t, &(o, n)) in l.tex[..l.textures].iter().enumerate() {
+            elements.push(part(o, Written::Tex(t as u8), n));
+        }
+        Some(OutLayout {
+            size: l.size,
+            elements,
+        })
+    }
+}
+
+/// Direct3D 9's ProcessVertices with a vertex shader set, with Direct3D
+/// 8's arguments (this, start, dest index, count, dest, flags): the
+/// shader runs on `count` vertices from `start`, as a draw runs it, and
+/// what it writes goes into `dest` from the dest index. `out` is the
+/// layout of the declaration the call gives, None if it gives none,
+/// for the buffer's FVF code, or Err if it gives one that isn't a
+/// declaration or has an element that `decl::out_layout` can't lay
+/// out, which fails the call, as does an element of a usage that the
+/// shader declares no output register for. None if the device has no
+/// vertex shader, for the fixed-function path, which doesn't read the
+/// declaration.
+pub fn process_vertices_shader(
+    cpu: &mut Cpu,
+    args: &[u32],
+    out: Result<Option<OutLayout>, ()>,
+) -> Option<u32> {
+    let [this, start, dest_index, count, dest, flags] = args[..] else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let id = hr!(this_id(cpu, this));
+    let Some((shading, inner, inputs)) =
+        get(cpu, id).map(|d| (shading(d), d.inner, ShaderInputs::of(d)))
+    else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let Some(Shading::Decl(decl, Some(program))) = shading else {
+        return None;
+    };
+    let Ok((_, buffer)) = super::resource::buffer_of(cpu, dest) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let Ok(out) = out else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let Some(out) = out.or_else(|| OutLayout::of_fvf(buffer.format)) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    // The output register and mask of each element of a usage that
+    // only a vs_3_0 DCL names; a shader that declares none fails the
+    // call.
+    let mut declared = Vec::with_capacity(out.elements.len());
+    for e in &out.elements {
+        let slot = match e.what {
+            Written::Declared(usage, index) => {
+                let found = program.declared_output(usage as u32, index as u32);
+                if found.is_none() {
+                    return Some(D3DERR_INVALIDCALL);
+                }
+                found
+            }
+            _ => None,
+        };
+        declared.push(slot);
+    }
+    let end = (dest_index as u64 + count as u64) * out.size as u64;
+    if buffer.index || out.size == 0 || end > buffer.size as u64 || count > MAX_VERTICES {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let sources = sources(cpu, id);
+    let Some(regs) = registers(cpu, &decl, &sources, start, count) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let layout = Layout::default();
+    let Some(setup) = inner_draw::setup(cpu, Pass::Process, inner, 8, &layout, 0) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let bindings = inputs.bindings(&program);
+    let clamp = |c: [f32; 4]| c.map(|x| x.clamp(0.0, 1.0));
+    // D3DPV_DONOTCOPYDATA: only the position.
+    let position_only = flags & 1 != 0;
+    let ran = program.run_registers(&bindings, &regs);
+    for (k, (o, registers)) in ran.iter().enumerate() {
+        let at = buffer.memory + (dest_index + k as u32) * out.size;
+        for (e, &slot) in out.elements.iter().zip(&declared) {
+            let value = match e.what {
+                Written::Position => setup.view_map.screen(o.position),
+                Written::ShaderPosition => o.position,
+                _ if position_only => continue,
+                Written::Color(i) => clamp(o.colors[i as usize]),
+                Written::SpecularFog => {
+                    let mut specular = clamp(o.colors[1]);
+                    specular[3] = o.fog.clamp(0.0, 1.0);
+                    specular
+                }
+                Written::Tex(t) => o.tex[t as usize],
+                Written::Fog => [o.fog, 0.0, 0.0, 1.0],
+                Written::PointSize => [o.point_size, 0.0, 0.0, 1.0],
+                Written::Declared(..) => slot.map_or([0.0, 0.0, 0.0, 1.0], |d| d.value(registers)),
+            };
+            if e.floats == 0 {
+                cpu.bus
+                    .guest_write_32(at + e.offset, pipeline::color(clamp(value)));
+            }
+            for (c, v) in value.iter().take(e.floats as usize).enumerate() {
+                cpu.bus
+                    .guest_write_32(at + e.offset + 4 * c as u32, v.to_bits());
+            }
+        }
+    }
+    Some(D3D_OK)
+}
+
 /// DrawRectPatch(this, handle, segments, info) and DrawTriPatch: the
 /// card has no patches.
 pub fn draw_patch(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -634,6 +842,26 @@ pub fn delete_patch(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::shader::Input;
     use super::*;
+
+    #[test]
+    fn process_vertices_writes_an_fvf_codes_point_size() {
+        // D3DFVF_XYZRHW, D3DFVF_PSIZE and D3DFVF_DIFFUSE.
+        let out = OutLayout::of_fvf(0x4 | FVF_PSIZE | 0x40).unwrap();
+        assert_eq!(out.size, 24);
+        let parts: Vec<_> = out
+            .elements
+            .iter()
+            .map(|e| (e.offset, e.what, e.floats))
+            .collect();
+        assert_eq!(
+            parts,
+            [
+                (0, Written::Position, 4),
+                (16, Written::PointSize, 1),
+                (20, Written::Color(0), 0)
+            ]
+        );
+    }
 
     #[test]
     fn a_declarations_texture_coordinates_reach_the_pipeline() {

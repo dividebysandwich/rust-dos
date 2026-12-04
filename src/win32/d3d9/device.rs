@@ -45,15 +45,29 @@ pub fn evict_managed_resources(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// GetDeviceCaps(this, caps): D3DCAPS9 of the device.
+/// GetDeviceCaps(this, caps): D3DCAPS9 of the device, of its software
+/// vertex processing while it processes vertices in software: always
+/// with D3DCREATE_SOFTWARE_VERTEXPROCESSING, and with
+/// D3DCREATE_MIXED_VERTEXPROCESSING after SetSoftwareVertexProcessing
+/// (TRUE). A mixed device in hardware has the card's caps, as Windows
+/// gives them (the method's documentation; Wine's
+/// test_vertex_shader_constant on Windows).
 pub fn get_device_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
     let (_, d) = hr!(this_device(cpu, this));
-    let whose = d3d8::caps::Whose::Device {
-        behavior: d.behavior,
+    let mixed = d.behavior & d8device::CREATE_MIXED_VERTEXPROCESSING != 0;
+    let behavior = if !mixed {
+        d.behavior
+    } else if d.nine.as_ref().is_some_and(|n| n.software) {
+        d.behavior & !d8device::CREATE_MIXED_VERTEXPROCESSING
+            | d8device::CREATE_SOFTWARE_VERTEXPROCESSING
+    } else {
+        d.behavior & !d8device::CREATE_MIXED_VERTEXPROCESSING
+            | d8device::CREATE_HARDWARE_VERTEXPROCESSING
     };
+    let whose = d3d8::caps::Whose::Device { behavior };
     Some(super::direct3d::write_caps(cpu, at, whose))
 }
 
@@ -511,10 +525,30 @@ pub fn draw_indexed_primitive_up(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// ProcessVertices(this, source start, dest index, count, dest buffer,
-/// declaration, flags): Direct3D 8's, into a buffer with an FVF code.
+/// declaration, flags): with a vertex shader set, the shader's outputs,
+/// laid out as the declaration's elements say (`decl::out_layout`), or
+/// without one as the buffer's FVF code does; without a shader,
+/// Direct3D 8's, into a buffer with an FVF code, whatever the
+/// declaration is.
 pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, start, index, count, dest, _, flags] = args[..] else {
+    let [this, start, index, count, dest, decl, flags] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    d8draw::process_vertices(cpu, &[this, start, index, count, dest, flags])
+    let out = if decl == 0 {
+        Ok(None)
+    } else {
+        let words = match d3d8::of(cpu, decl) {
+            Some((super::V_DECLARATION9, id)) => {
+                d3d8::state(cpu).object(id).map(|o| o.extra.0.clone())
+            }
+            _ => None,
+        };
+        let out = words.and_then(|w| super::decl::out_layout(&w));
+        out.map(Some).ok_or(())
+    };
+    let args = [this, start, index, count, dest, flags];
+    if let Some(hr) = d8draw::process_vertices_shader(cpu, &args, out) {
+        return Some(hr);
+    }
+    d8draw::process_vertices(cpu, &args)
 }

@@ -1565,6 +1565,7 @@ const SECTION_FIELDS: &[(&str, &str)] = &[
     ("vfx1", "VFX1"),
     ("win32", "W32"),
     ("frame_cap", "PACE"),
+    ("video_cost", "VBUS"),
 ];
 
 /// The tags of the sections the save state's code writes.

@@ -32,6 +32,7 @@ use crate::cpu::Cpu;
 use crate::win32::com;
 use crate::win32::gdi32::Rect;
 use crate::win32::screen;
+use std::sync::Arc;
 
 /// D3DPRESENT_PARAMETERS' fields, by their places.
 pub const PP_WIDTH: usize = 0;
@@ -53,9 +54,9 @@ const SWAPEFFECT_COPY_VSYNC: u32 = 4;
 const PRESENT_INTERVAL_IMMEDIATE: u32 = 0x8000_0000;
 
 // D3DCREATE_ flags.
-const CREATE_SOFTWARE_VERTEXPROCESSING: u32 = 0x20;
+pub const CREATE_SOFTWARE_VERTEXPROCESSING: u32 = 0x20;
 pub const CREATE_HARDWARE_VERTEXPROCESSING: u32 = 0x40;
-const CREATE_MIXED_VERTEXPROCESSING: u32 = 0x80;
+pub const CREATE_MIXED_VERTEXPROCESSING: u32 = 0x80;
 
 /// D3DDEVTYPE_HAL.
 pub const DEVTYPE_HAL: u32 = 1;
@@ -66,11 +67,8 @@ pub const DEVTYPE_REF: u32 = 2;
 /// software or mixed vertex processing, else `VS_CONSTANTS`. A mixed
 /// device takes them whether SetSoftwareVertexProcessing set software
 /// or hardware, as Windows does (Wine's test_vertex_shader_constant),
-/// and a shader run in software reads what was set in hardware.
-///
-/// The device keeps the first `VS_CONSTANTS` only: with no vertex
-/// shaders nothing reads the others, and each method that copies the
-/// device (`this_device`) would copy 128 KB of them.
+/// and a shader run in software reads what was set in hardware. The
+/// device keeps them all (`Constants`).
 pub fn vs_constants(d: &Device) -> usize {
     if software_vs(d) {
         SOFTWARE_VS_CONSTANTS
@@ -85,6 +83,44 @@ pub fn vs_constants(d: &Device) -> usize {
 pub fn software_vs(d: &Device) -> bool {
     let software = CREATE_SOFTWARE_VERTEXPROCESSING | CREATE_MIXED_VERTEXPROCESSING;
     d.nine.is_some() && d.behavior & software != 0
+}
+
+/// The vertex shader float constants of a device, as their bits: shared
+/// by the copies of the device that each call makes (`this_device`), so
+/// that a device of software vertex processing's 8192 (128 KB) aren't
+/// copied with it. A change copies them only while such a copy is held.
+#[derive(Clone, Debug, Default)]
+pub struct Constants(Arc<Vec<[u32; 4]>>);
+
+impl Constants {
+    pub fn new(len: usize) -> Constants {
+        Constants(Arc::new(vec![[0; 4]; len]))
+    }
+
+    /// The constants to change; the device's own once a copy shares
+    /// them.
+    pub fn make_mut(&mut self) -> &mut Vec<[u32; 4]> {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl std::ops::Deref for Constants {
+    type Target = [[u32; 4]];
+    fn deref(&self) -> &[[u32; 4]] {
+        &self.0
+    }
+}
+
+impl crate::savestate::State for Constants {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        self.0.save(w);
+    }
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        let mut v: Vec<[u32; 4]> = Vec::new();
+        v.load(r)?;
+        self.0 = Arc::new(v);
+        Ok(())
+    }
 }
 
 /// A device of Direct3D 8's.
@@ -132,7 +168,7 @@ pub struct Device {
     pub pixel_shader: u32,
     pub shaders: Vec<Option<super::shader::Shader>>,
     pub pixel_shaders: Vec<Option<Vec<u32>>>,
-    pub constants: Vec<[u32; 4]>,
+    pub constants: Constants,
     pub ps_constants: Vec<[u32; 4]>,
     /// The world matrices past the fourth, which the inner device
     /// hasn't: D3DTS_WORLDMATRIX(n) and the matrix.

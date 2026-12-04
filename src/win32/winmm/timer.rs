@@ -135,9 +135,25 @@ pub fn time_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TIMERR_NOERROR)
 }
 
+/// The periods timeBeginPeriod asked for and timeEndPeriod hasn't ended.
+pub(crate) fn periods(cpu: &Cpu) -> &[u32] {
+    &cpu.bus.win32.winmm.timers.periods
+}
+
+/// timeBeginPeriod and timeEndPeriod read nothing but their argument,
+/// and change nothing but the periods, which an idle proof follows
+/// (`idle::changes_periods`): Wages of War begins a period and ends it
+/// in every pass of the loop it waits in while a movie plays (#2615).
+fn period_call(cpu: &mut Cpu) {
+    crate::idle::changes_periods(cpu);
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
+}
+
 /// timeBeginPeriod(period).
 pub fn time_begin_period(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let period = args[0];
+    period_call(cpu);
     if !(PERIOD_MIN..=PERIOD_MAX).contains(&period) {
         return Some(TIMERR_NOCANDO);
     }
@@ -148,6 +164,7 @@ pub fn time_begin_period(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// timeEndPeriod(period): ends a timeBeginPeriod of the same period.
 pub fn time_end_period(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let period = args[0];
+    period_call(cpu);
     if !(PERIOD_MIN..=PERIOD_MAX).contains(&period) {
         return Some(TIMERR_NOCANDO);
     }

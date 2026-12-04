@@ -693,6 +693,22 @@ fn resource_root(cpu: &Cpu, base: u32) -> Option<u32> {
     (rva != 0 && size != 0).then(|| base.wrapping_add(rva))
 }
 
+/// The memory a lookup of a resource in the module `module` (0: the
+/// program) reads, as linear addresses and lengths: the image's headers
+/// up to the data directory's entry for its resources, and its resource
+/// section. None for a module the process hasn't loaded or one with no
+/// resources, whose lookup reads less.
+pub(super) fn resource_reads(cpu: &mut Cpu, module: u32) -> Option<[(u32, u32); 2]> {
+    let base = resource_module(cpu, module)?;
+    let root = resource_root(cpu, base)?;
+    let process = running(cpu)?;
+    let (bus, memory) = (&cpu.bus, &process.memory);
+    let pe = loader::peek_32(bus, memory, base + 0x3C)?;
+    let (_, size) = loader::directory(bus, memory, base, DIR_RESOURCE)?;
+    let headers = pe.checked_add(0x78 + 8 * (DIR_RESOURCE + 1))?;
+    Some([(base, headers), (root, size)])
+}
+
 /// The entries of the resource directory at `dir` in the resource
 /// section at `root`: each one's type, name or language, and what it
 /// leads to (a directory with the top bit, else a data entry), as an

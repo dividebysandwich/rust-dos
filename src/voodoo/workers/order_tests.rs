@@ -229,7 +229,7 @@ fn held(scene: &Scene) -> (Seen, Vec<u16>, u64, u64) {
         v.submit_words();
         v.pool.give_out();
 
-        let mut queue = v.pool.shared.queue.lock().unwrap();
+        let mut queue = v.pool.queue.shared.queue.lock().unwrap();
         let event = loop {
             if queue.done[other] >= queue.last {
                 break Event::Finished;
@@ -237,7 +237,7 @@ fn held(scene: &Scene) -> (Seen, Vec<u16>, u64, u64) {
             if queue.meeting[other] > at_gate && queue.done[held] < at_gate {
                 break Event::Waits;
             }
-            queue = v.pool.shared.idle.wait(queue).unwrap();
+            queue = v.pool.queue.shared.idle.wait(queue).unwrap();
         };
         drop(queue);
         let memory = scene.shut.iter().map(|&(at, _)| word(&v, at)).collect();
@@ -256,8 +256,8 @@ fn held(scene: &Scene) -> (Seen, Vec<u16>, u64, u64) {
     v.flush();
 
     let after = scene.end.iter().map(|&(at, _)| word(&v, at)).collect();
-    let queue = v.pool.shared.queue.lock().unwrap();
-    (seen, after, queue.meetings, queue.wholes)
+    let (meetings, wholes) = v.pool.meetings();
+    (seen, after, meetings, wholes)
 }
 
 /// Draw the scene with no workers and with two, and check both. Returns
@@ -898,7 +898,7 @@ fn a_later_triangle_past_its_depth_rows_is_drawn_whole() {
 
 /// How many times the workers were told to meet.
 fn meetings(v: &Voodoo) -> u64 {
-    v.pool.shared.queue.lock().unwrap().meetings
+    v.pool.meetings().0
 }
 
 #[test]
@@ -1088,7 +1088,7 @@ fn a_job_drawn_whole_counts_the_same_pixels() {
         clip(&mut v, (0, 4), (0, 2));
         triangle(&mut v, [(0.0, -8.0), (16.0, -8.0), (0.0, 8.0)]);
         v.flush();
-        let wholes = v.pool.shared.queue.lock().unwrap().wholes;
+        let wholes = v.pool.meetings().1;
         (wholes, v.pool.stats())
     };
     let (shared, whole) = (counted(APART), counted(A));
@@ -1514,7 +1514,7 @@ fn words_for_another_buffer_are_a_job_of_their_own() {
     let gate = Arc::new((Mutex::new(false), Condvar::new()));
     v.submit_outside(Job::Hold(gate.clone()), None);
     queue(&v);
-    let batches = v.pool.shared.queue.lock().unwrap().batches.clone();
+    let batches = v.pool.queue.shared.queue.lock().unwrap().batches.clone();
     *gate.0.lock().unwrap() = true;
     gate.1.notify_all();
     let jobs = batches.iter().flat_map(|(_, batch)| batch.iter());

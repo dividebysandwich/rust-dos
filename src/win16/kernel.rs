@@ -1470,8 +1470,9 @@ fn free_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(1)
 }
 
-/// GetModuleHandle(name): a module name's module, or with a selector of
-/// 0 the module of the instance it is.
+/// GetModuleHandle(name): a module name's module, else the module loaded
+/// from a file of that name, or with a selector of 0 the module of the
+/// instance it is.
 fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Only a read of the module table, which no service an idle proof
     // follows changes: a proof goes through it. A program that waits for
@@ -1490,23 +1491,18 @@ fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         crate::idle::reads_also(cpu, at, bytes.len() as u32 + 1);
     }
     let name = crate::dosstr::from_bytes(&bytes);
-    let base = name
-        .rsplit(['\\', '/', ':'])
-        .next()
-        .unwrap_or(&name)
-        .split('.')
-        .next()
-        .unwrap_or("")
-        .to_ascii_uppercase();
-    Some(
-        cpu.bus
-            .win32
-            .win16
-            .modules
-            .iter()
-            .find(|m| m.name == base)
-            .map_or(0, |m| m.handle) as u32,
-    )
+    let file = module::file_name_of(&name);
+    let base = file.split('.').next().unwrap_or("").to_ascii_uppercase();
+    // A module's name first, then the name of the file it was loaded
+    // from, as KERNEL does: GetModuleHandle("KRNL386.EXE") is KERNEL's
+    // handle, which Instalit's setups (Shadow of the Horned Rat) ask for
+    // to tell Windows 95 from Windows 3.1.
+    let modules = &cpu.bus.win32.win16.modules;
+    let found = modules
+        .iter()
+        .find(|m| m.name == base)
+        .or_else(|| modules.iter().find(|m| module::loaded_from(m, file)));
+    Some(found.map_or(0, |m| m.handle) as u32)
 }
 
 /// GetModuleUsage(module): how many times the module is loaded.
