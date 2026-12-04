@@ -37,7 +37,8 @@ pub mod fifo;
 mod gpu2d;
 pub mod render3d;
 
-use super::{Effect, Now, Voodoo};
+use super::workers::Job;
+use super::{Effect, Now, Place, Voodoo};
 use crate::video::crt::Extension;
 use blit2d::Footprint;
 use std::collections::VecDeque;
@@ -888,6 +889,7 @@ impl Voodoo {
     /// give, many at once. For a driver in Rust that reads the screen.
     pub fn banshee_memory_read(&self, addr: u32, data: &mut [u8]) {
         if self.workers_queue() {
+            self.read_waits.set(self.read_waits.get() + 1);
             self.catch_up_workers();
         }
         self.gpu_sync_bytes(addr, data.len());
@@ -982,6 +984,75 @@ impl Voodoo {
             self.mirror_memory(start as u32, (start + len) as u32);
         }
         self.display_dirty = true;
+    }
+
+    /// Bytes moved within the card's memory: run `(from, to, len)` moves
+    /// `len` bytes from byte `from` to byte `to`, the runs one after
+    /// another. For a swap of a window's buffers (the built-in OPENGL32's,
+    /// and Direct3D 8's windowed Present, through `present_window`), which
+    /// on the card is a screen-to-screen blit of its 2D engine: it runs in
+    /// its turn after the 3D drawing queued before it, and the CPU goes
+    /// on. So while the render threads still draw, the move is a job of
+    /// their own in that order (`Job::Copy`), not a wait for all of the
+    /// frame's triangles followed by a copy here. Where it lands in what
+    /// the card shows, the picture is then what the jobs up to it drew, as
+    /// after a page flip (`shown_up_to`): the next frame's triangles,
+    /// drawn into the back buffer, go on beside the program.
+    ///
+    /// False, with nothing moved, while the OpenGL renderer draws the
+    /// card's 3D, whose copy of the memory this doesn't move, and for a
+    /// run past the end of the memory.
+    pub fn banshee_memory_copy(&mut self, runs: &[(u32, u32, usize)]) -> bool {
+        if self.banshee.is_none() || self.recording() || self.gpu_behind.get() {
+            return false;
+        }
+        let size = self.fbi.ram.bytes();
+        let fits = |at: u32, len: usize| (at as usize).checked_add(len).is_some_and(|e| e <= size);
+        if !runs.iter().all(|&(from, to, len)| fits(from, len) && fits(to, len)) {
+            return false;
+        }
+        let moves: Vec<(usize, usize, usize)> = runs
+            .iter()
+            .filter(|run| run.2 > 0)
+            .map(|&(from, to, len)| (from as usize, to as usize, len))
+            .collect();
+        let Some(low) = moves.iter().map(|m| m.1).min() else {
+            return true;
+        };
+        let high = moves.iter().map(|m| m.1 + m.2).max().unwrap_or(low);
+        self.card_copies.set(self.card_copies.get() + 1);
+        self.display_dirty = true;
+        if self.workers_queue() && self.pool.busy() {
+            let job = Job::Copy {
+                fb: self.fbi.ram.clone(),
+                runs: moves,
+            };
+            self.submit_outside(job, None);
+            let place = (low as u32, (high - low) as u64);
+            self.note_drawn(Place::Bytes(place.0, place.1));
+            let shown = self
+                .banshee
+                .as_ref()
+                .is_some_and(|b| b.shows_bytes(place.0, Some(place.1)));
+            if shown {
+                let mark = self.swap_mark();
+                self.shown_up_to(mark);
+            }
+            return true;
+        }
+        if self.workers_queue() {
+            self.catch_up_workers();
+        }
+        let mut moved = Vec::new();
+        for (from, to, len) in moves {
+            self.gpu_sync_bytes(from as u32, len);
+            self.gpu_sync_bytes(to as u32, len);
+            moved.resize(len, 0);
+            self.fbi.ram.read_bytes(from, &mut moved);
+            self.fbi.ram.write_bytes(to, &moved);
+            self.mirror_memory(to as u32, (to + len) as u32);
+        }
+        true
     }
 
     /// A 2D register written: the engine runs commands into the memory.

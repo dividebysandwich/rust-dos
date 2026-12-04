@@ -527,11 +527,9 @@ What sets the two Windows-era cards apart, for a game that runs on both:
 | Sharper than the game's resolution | Yes, with `voodoo_renderer=opengl` and `voodoo_scale` | No |
 
 Neither card, nor any other `machine`, has pixel shaders. A game that needs
-them doesn't draw its 3D in Rust-DOS. Vertex shaders 1.0 and 1.1 run on the
-processor, in Direct3D 8 and 9, for a game that asks for software or mixed
-vertex processing. Direct3D 9's vs_2_0 and vs_3_0, which Windows runs in
-software vertex processing, aren't there yet
-([#2926](https://github.com/dividebysandwich/rust-dos/issues/2926)).
+them doesn't draw its 3D in Rust-DOS. Vertex shaders run on the processor
+for a game that asks for software or mixed vertex processing: 1.0 and 1.1
+in Direct3D 8, and up to 3.0 in Direct3D 9, as Windows runs them.
 
 ### The window and the picture
 
@@ -1297,10 +1295,8 @@ draws it elsewhere.
 What the card doesn't do, and what to choose instead:
 
 * Games that need pixel shaders: the card has none, and neither has
-  any other `machine`. Vertex shaders 1.0 and 1.1 run on the processor,
-  for a game that asks Direct3D 8 or 9 for software or mixed vertex
-  processing; Direct3D 9's vs_2_0 and vs_3_0 don't yet
-  ([#2926](https://github.com/dividebysandwich/rust-dos/issues/2926)).
+  any other `machine`. Vertex shaders run on the processor, for a game
+  that asks Direct3D 8 or 9 for software or mixed vertex processing.
 * OpenGL games that need more than the built-in OpenGL 1.1 has: a
   stencil buffer, more than two textures at once, compressed textures
   or cube maps. Where the game also has a Direct3D renderer, pick that
@@ -2526,6 +2522,13 @@ together. At 100, the default, a source plays as loud as its card makes
 it. The volumes apply on top of the Sound Blaster's own mixer, which
 programs set.
 
+While a game runs, Ctrl+Shift+F7 and Ctrl+Shift+F8 turn `master` down and
+up in steps of 5%, and show the new level (`volume_down` and `volume_up`
+in [`[hotkeys]`](#hotkeys)). It is the same setting: the settings window's
+Mixer page shows it, and F2 there saves it to the game's configuration.
+Ctrl+F8 turns the sound off and on without changing `master`, and a volume
+key turns it back on.
+
 * `speaker_filter` gives the PC speaker the sound of the small speaker in
   a PC, without the harsh edges of its square wave: `on` (the default)
   or `off`.
@@ -2973,6 +2976,8 @@ The actions, with their keys in the `rust-dos` profile:
 | `fullscreen` | Switch between the window and fullscreen | Alt+Enter |
 | `mouse_capture` | Capture the mouse and let it go | Ctrl+F10 |
 | `mute` | Turn the sound off and on | Ctrl+F8 |
+| `volume_down` | Turn the master volume down a step of 5% | Ctrl+Shift+F7 |
+| `volume_up` | Turn the master volume up a step of 5% | Ctrl+Shift+F8 |
 | `screenshot` | Save a screenshot | Ctrl+F5 |
 | `record_sound` | Start and stop recording the sound | Ctrl+F6 |
 | `record_video` | Start and stop recording video | Ctrl+F7 |
@@ -3725,6 +3730,11 @@ commands, its paths from the package's root; without commands, a single
 program to start the game (setup and install programs aside) starts, else
 the prompt is left on C:. Dropping it again launches the same profile, and
 `--import` and the Games page's Import row take packages too.
+
+Dropping the same things onto the program's icon (Windows, and Linux
+through its launcher) starts Rust-DOS with them, as the `PATH` argument
+of [Command-line options](#command-line-options) says: a folder becomes
+drive C:, the rest is used as dropped onto the window.
 
 C: and the built-in Z: always exist, and so does X: with the Ultrasound
 patches unless the configuration moves or removes it. Mount more drives at
@@ -5043,6 +5053,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | Option | What it does |
 |---|---|
 | `-d, --dir DIR` | Make the host directory or disk image `DIR` drive C: (default: the configuration's C:, or the current directory); one that isn't there is an error. It reads no game profile: start a profile, with its CD images and commands, with `--game` |
+| `PATH...` | Files or folders to open as if dropped onto the window, as dropping them onto the program's icon gives them: the first plain folder is drive C: (unless `-d` gives C:, or the configuration's C: is a disk image or a drive boots, when it is mounted on a free drive); images and other folders go in once the startup commands have run their own lines; a game, package, program or batch file starts at the prompt, one at a time. A path that isn't there is an error |
 | `-c, --config FILE` | Use this configuration file (see [Configuration file](#configuration-file)) |
 | `--no-config` | Read and create no configuration file |
 | `--log FILE` | Write the [log](REFERENCE.md#log-file) to `FILE` instead of `rust-dos.log` in the configuration directory; stop if it cannot be created |

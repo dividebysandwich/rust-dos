@@ -15,16 +15,19 @@
 //!
 //! Frame buffer writes that come while jobs are queued are jobs too, so
 //! they land in their turn without waiting, and so do texture data Glide
-//! downloads over a texture queued triangles read and the built-in
-//! DirectDraw's blits into a Banshee's or Voodoo3's memory: their bytes are
-//! a batch of their own, which one worker writes once every worker has
+//! downloads over a texture queued triangles read, the built-in
+//! DirectDraw's blits into a Banshee's or Voodoo3's memory and the
+//! copies of a window's back buffer to the screen there (the built-in
+//! OPENGL32's swaps, Direct3D 8's windowed Present): their bytes are a
+//! batch of their own, which one worker writes once every worker has
 //! finished what came before and before any draws what comes after. The
-//! emulator waits for the workers (`flush`) before anything that reads what
-//! they draw: frame buffer reads, other texture writes the queued triangles
-//! may read, the pixel counters, and a save state. The queue has limits
-//! (`MAX_JOBS`, `MAX_BATCHES`, `MAX_BYTES`): past one the emulator waits
-//! for a batch to finish, so what such a read waits for has a bound.
-//! With no workers (the browser, a single core) jobs run at once.
+//! emulator waits for the workers (`flush`) before anything that reads
+//! what they draw: frame buffer reads, other texture writes the queued
+//! triangles may read, the pixel counters, and a save state. The queue
+//! has limits (`MAX_JOBS`, `MAX_BATCHES`, `MAX_BYTES`): past one the
+//! emulator waits for a batch to finish, so what such a read waits for
+//! has a bound. With no workers (the browser, a single core) jobs run at
+//! once.
 
 use super::Voodoo;
 use super::mem::Vram;
@@ -76,6 +79,14 @@ pub enum Job {
         fb: Vram,
         runs: Vec<(usize, usize)>,
         bytes: Vec<u8>,
+    },
+    /// Bytes moved within the memory between the jobs before them and
+    /// those after, in runs: run `(from, to, len)` moves `len` bytes from
+    /// byte `from` to byte `to`, as a Banshee's screen-to-screen blit. The
+    /// worker that owns row 0 moves them, as for `Bytes`.
+    Copy {
+        fb: Vram,
+        runs: Vec<(usize, usize, usize)>,
     },
     /// Nothing to draw: every worker finishes the jobs before it, and
     /// only then does any draw those after it.
@@ -180,6 +191,16 @@ impl Job {
                     }
                 }
             }
+            Job::Copy { fb, runs } => {
+                if owns(0) {
+                    let mut moved = Vec::new();
+                    for &(from, to, len) in runs {
+                        moved.resize(len, 0);
+                        fb.read_bytes(from, &mut moved);
+                        fb.write_bytes(to, &moved);
+                    }
+                }
+            }
             Job::Meet => {}
             Job::Whole(job) => {
                 if owns(0) {
@@ -275,7 +296,10 @@ impl pool::Work for Job {
     /// drawn whole (`Job::Whole`), and at a `Job::Meet`, where there is
     /// nothing to draw.
     fn meets(&self) -> bool {
-        matches!(self, Job::Bytes { .. } | Job::Meet | Job::Whole(_))
+        matches!(
+            self,
+            Job::Bytes { .. } | Job::Copy { .. } | Job::Meet | Job::Whole(_)
+        )
     }
 
     fn bytes(&self) -> usize {
@@ -346,8 +370,9 @@ impl Pool {
             drop(pending);
             self.queue.publish(batch);
             if turn == Turn::Alone {
+                // Bytes and moves meet by themselves (`Job::meets`).
                 self.queue.publish(vec![match job {
-                    Job::Bytes { .. } => job,
+                    Job::Bytes { .. } | Job::Copy { .. } => job,
                     job => {
                         #[cfg(test)]
                         {
@@ -402,8 +427,8 @@ impl Pool {
     }
 
     /// The batch a job submitted now goes out in, unless it goes out on
-    /// its own (`Job::Bytes`, `Job::Whole`) or after a meeting: the one
-    /// after the last given out.
+    /// its own (`Job::Bytes`, `Job::Copy`, `Job::Whole`) or after a
+    /// meeting: the one after the last given out.
     pub fn next_batch(&self) -> u64 {
         self.queue.given_out() + 1
     }

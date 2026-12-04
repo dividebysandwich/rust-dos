@@ -154,7 +154,14 @@ pub fn pipelines(c: &mut Criterion) {
 }
 
 fn pipeline(c: &mut Criterion, name: &str, texcount: usize, regs: [u32; 6]) {
-    let st = two_unit_state(regs);
+    let mut st = two_unit_state(regs);
+    // As the card's triangle command does (`Voodoo::triangle`): the
+    // software rasterizer leaves out the units the triangle doesn't read,
+    // and the one-unit variants take it with TMU 0 alone.
+    let texcount = raster::units(&st, texcount);
+    for t in &mut st.tmu[texcount..] {
+        *t = None;
+    }
     let tp = TmuParams {
         starts: 10 << 32,
         startt: 20 << 32,
@@ -288,9 +295,18 @@ pub fn frames(c: &mut Criterion) {
     for workers in [0, 4] {
         for (name, mirror) in [("software", false), ("gl_backlog", true)] {
             let mut v = card(workers, mirror);
-            // Two frames, so the second's clear prunes the first.
-            frame(&mut v);
-            frame(&mut v);
+            // Three frames, so a clear prunes the frames before it. The
+            // backlog prunes at a job that draws over whole tiles, once a
+            // quarter of the jobs it holds came since it last pruned. The
+            // first frame's own triangles draw over whole tiles and prune
+            // just before the second frame's clear, which then comes too
+            // soon after. The frames don't swap, so the second frame's
+            // triangles draw only over tiles the first frame's already
+            // drew over whole (`Cleared`), and don't prune either. The
+            // third frame's clear drops the first two.
+            for _ in 0..3 {
+                frame(&mut v);
+            }
             if mirror {
                 let state = v.describe(Now::default());
                 assert!(state["held_jobs"].as_u64().unwrap() > 0);

@@ -1,0 +1,110 @@
+{
+ "cycles": 200000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips"
+    ],
+    "/api/stats": [
+     "instructions",
+     "idle_skip.skipped"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "s005000"
+  },
+  {
+   "ms": 10000,
+   "shot": "s010000"
+  },
+  {
+   "ms": 15000,
+   "shot": "s015000"
+  },
+  {
+   "ms": 20000,
+   "shot": "s020000"
+  },
+  {
+   "ms": 25000,
+   "shot": "s025000"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  },
+  {
+   "ms": 35000,
+   "shot": "s035000"
+  },
+  {
+   "ms": 40000,
+   "shot": "s040000"
+  },
+  {
+   "ms": 45000,
+   "shot": "s045000"
+  },
+  {
+   "ms": 50000,
+   "shot": "s050000"
+  },
+  {
+   "ms": 55000,
+   "shot": "s055000"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060000",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 65000,
+   "shot": "s065000"
+  },
+  {
+   "ms": 70000,
+   "shot": "s070000"
+  },
+  {
+   "ms": 75000,
+   "shot": "s075000"
+  },
+  {
+   "ms": 80000,
+   "shot": "s080000"
+  },
+  {
+   "ms": 85000,
+   "shot": "s085000"
+  },
+  {
+   "ms": 90000,
+   "shot": "s090000"
+  }
+ ]
+}

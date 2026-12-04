@@ -109,18 +109,6 @@ const CBS_DROPDOWNLIST: u32 = 0x0003;
 const ES_NUMBER: u32 = 0x2000;
 const DWL_USER: u32 = 8;
 
-/// DEVMODEA as Windows 98 has it: its size, and its fields.
-const DEVMODE_SIZE: u32 = 148;
-const DM_SPECVERSION: u16 = 0x0400;
-const DM_ORIENTATION: u32 = 0x0001;
-const DM_PAPERSIZE: u32 = 0x0002;
-const DM_PAPERLENGTH: u32 = 0x0004;
-const DM_PAPERWIDTH: u32 = 0x0008;
-const DM_PRINTQUALITY: u32 = 0x0400;
-const DM_COLOR: u32 = 0x0800;
-const DM_YRESOLUTION: u32 = 0x2000;
-const DMCOLOR_COLOR: u16 = 2;
-const DMPAPER_USER: u16 = 256;
 /// DEVNAMES' wDefault for the default printer.
 const DN_DEFAULTPRN: u16 = 1;
 /// GlobalAlloc's GMEM_MOVEABLE | GMEM_ZEROINIT.
@@ -794,40 +782,7 @@ fn put_block(cpu: &mut Cpu, handle: u32, bytes: &[u8]) -> Option<u32> {
 /// The printer's DEVMODEA, landscape if `landscape`, in the block
 /// `handle` (see `put_block`).
 fn put_devmode(cpu: &mut Cpu, handle: u32, landscape: bool) -> Option<u32> {
-    use crate::printer::Paper;
-    let mut m = vec![0u8; DEVMODE_SIZE as usize];
-    let name = print::DEVICE.as_bytes();
-    m[..name.len()].copy_from_slice(name);
-    fn put16(m: &mut [u8], at: usize, v: u16) {
-        m[at..at + 2].copy_from_slice(&v.to_le_bytes());
-    }
-    put16(&mut m, 32, DM_SPECVERSION);
-    put16(&mut m, 36, DEVMODE_SIZE as u16);
-    let paper = cpu.bus.printer_settings.paper;
-    let (size, custom) = match paper {
-        Paper::Letter => (1, None),
-        Paper::Legal => (5, None),
-        Paper::A4 => (9, None),
-        // Its length and width in tenths of a millimetre.
-        Paper::Custom(w, h) => (DMPAPER_USER, Some((h * 254 / 100, w * 254 / 100))),
-    };
-    // No DM_COPIES: the printer prints one copy, and a driver that can't
-    // print copies leaves the field out, so a program that looks for it
-    // prints its copies itself.
-    let mut fields = DM_ORIENTATION | DM_PAPERSIZE | DM_PRINTQUALITY | DM_COLOR | DM_YRESOLUTION;
-    put16(&mut m, 44, if landscape { 2 } else { 1 });
-    put16(&mut m, 46, size);
-    if let Some((length, width)) = custom {
-        fields |= DM_PAPERLENGTH | DM_PAPERWIDTH;
-        put16(&mut m, 48, length as u16);
-        put16(&mut m, 50, width as u16);
-    }
-    m[40..44].copy_from_slice(&fields.to_le_bytes());
-    put16(&mut m, 54, 1);
-    let dpi = print::dpi(cpu) as u16;
-    put16(&mut m, 58, dpi);
-    put16(&mut m, 60, DMCOLOR_COLOR);
-    put16(&mut m, 64, dpi);
+    let m = print::devmode(cpu, landscape);
     put_block(cpu, handle, &m)
 }
 

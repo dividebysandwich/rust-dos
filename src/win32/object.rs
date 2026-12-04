@@ -98,9 +98,12 @@ pub enum Kind {
         next: Vec<u32>,
     },
     /// A VxD CreateFileA opened for DeviceIoControl (`\\.\VWIN32`):
-    /// its name (kernel32/device.rs).
+    /// its name (kernel32/device.rs), and for a VxD a program loaded
+    /// (vxdldr.rs) whether it goes when its last handle closes
+    /// (FILE_FLAG_DELETE_ON_CLOSE).
     Vxd {
         name: String,
+        unload: crate::savestate::Since<{ super::vxdldr::VXD_SAVED }, bool>,
     },
 }
 
@@ -398,7 +401,7 @@ crate::win32::state_variants!(Kind {
         signaled
     },
     Snapshot { lists, next },
-    Vxd { name },
+    Vxd { name, unload },
 });
 crate::state_fields!(FindEntry {
     attributes,
