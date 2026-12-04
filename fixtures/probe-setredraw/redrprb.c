@@ -90,6 +90,10 @@ void start(void)
     test(top, "BUTTON", 0);
     test(top, "LISTBOX", 0);
     test(top, "RedrPrb", 0);
+    if (LoadLibraryA("RICHED32.DLL"))
+        test(top, "RICHEDIT", ES_MULTILINE);
+    else
+        put("RICHED32.DLL doesn't load\r\n");
     put("done\r\n");
     CloseHandle(log);
     ExitProcess(0);

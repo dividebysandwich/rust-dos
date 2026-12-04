@@ -35,4 +35,10 @@ RedrPrb: SETREDRAW 1: visible 1 invalid 0
 RedrPrb: ShowWindow(SW_HIDE) 16 visible 0
 RedrPrb: hidden, SETREDRAW 0, text, move, SETREDRAW 1: visible 1 invalid 0
 RedrPrb: ShowWindow(SW_SHOW) 16 visible 1 invalid 0
+RICHEDIT: created visible 1
+RICHEDIT: SETREDRAW 0 on a visible one: visible 0
+RICHEDIT: SETREDRAW 1: visible 1 invalid 0
+RICHEDIT: ShowWindow(SW_HIDE) 16 visible 0
+RICHEDIT: hidden, SETREDRAW 0, text, move, SETREDRAW 1: visible 1 invalid 0
+RICHEDIT: ShowWindow(SW_SHOW) 16 visible 1 invalid 0
 done

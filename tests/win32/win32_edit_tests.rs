@@ -655,8 +655,8 @@ const SW_HIDE: u32 = 0;
 const SW_SHOW: u32 = 5;
 
 /// WM_SETREDRAW TRUE makes a multiline edit invalid, so that it paints,
-/// and leaves a one-line edit as it was, as on Windows 98 SE
-/// (fixtures/probe-setredraw). Yoda Stories hides its speech bubble, a
+/// and leaves a one-line edit and a multiline rich edit as they were, as
+/// on Windows 98 SE (fixtures/probe-setredraw). Yoda Stories hides its speech bubble, a
 /// multiline edit, sends WM_SETREDRAW FALSE, sets the text, sends
 /// WM_SETREDRAW TRUE, which makes it visible again, and shows it, which
 /// then changes nothing: only the invalidation paints the text (#3049).
@@ -672,12 +672,16 @@ fn setredraw_true_makes_a_multiline_edit_paint() {
     put(&mut d, S_STATIC, b"Static\0");
     put(&mut d, S_EDIT, b"Edit\0");
     put(&mut d, TEXT, b"Luke, a Jedi you are not\0");
-    let edit = |style: u32| {
+    const S_DLL: u32 = FREE + 0x80;
+    const S_RICH: u32 = FREE + 0x90;
+    put(&mut d, S_DLL, b"RICHED32.DLL\0");
+    put(&mut d, S_RICH, b"RichEdit\0");
+    let edit = |class: u32, style: u32| {
         call(
             "CreateWindowExA",
             &[
                 I(0),
-                At(S_EDIT),
+                At(class),
                 I(0),
                 I(WS_CHILD | WS_VISIBLE | style),
                 I(10),
@@ -709,11 +713,13 @@ fn setredraw_true_makes_a_multiline_edit_paint() {
                 I(0),
             ],
         ),
-        edit(ES_MULTILINE),
-        edit(0),
+        edit(S_EDIT, ES_MULTILINE),
+        edit(S_EDIT, 0),
+        call("LoadLibraryA", &[At(S_DLL)]),
+        edit(S_RICH, ES_MULTILINE),
     ];
     let first = calls.len();
-    for e in [1, 2] {
+    for e in [1, 2, 4] {
         let send = |msg: u32, wp: u32| call("SendMessageA", &[Res(e), I(msg), I(wp), I(0)]);
         calls.extend([
             call("ShowWindow", &[Res(e), I(SW_HIDE)]),
@@ -726,11 +732,16 @@ fn setredraw_true_makes_a_multiline_edit_paint() {
         ]);
     }
     let (r, _, _) = run("setredraw", &d, &calls);
-    let (ml, one) = (&r[first..first + 7], &r[first + 7..first + 14]);
+    assert_ne!(r[4], 0, "the rich edit is made");
+    let block = |i: usize| &r[first + 7 * i..first + 7 * (i + 1)];
+    let (ml, one, rich) = (block(0), block(1), block(2));
     assert_eq!(ml[4], 1, "a multiline edit is invalid after WM_SETREDRAW TRUE");
     assert_ne!(ml[5], 0, "it was visible before ShowWindow");
     assert_eq!(ml[6], 1, "and is still to paint");
     assert_eq!(one[4], 0, "a one-line edit isn't invalidated");
     assert_ne!(one[5], 0, "it was visible before ShowWindow");
     assert_eq!(one[6], 0, "and has nothing to paint");
+    assert_eq!(rich[4], 0, "a multiline rich edit isn't invalidated");
+    assert_ne!(rich[5], 0, "it was visible before ShowWindow");
+    assert_eq!(rich[6], 0, "and has nothing to paint");
 }

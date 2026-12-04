@@ -2248,11 +2248,11 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_SETREDRAW => {
             // DefWindowProc sets or clears WS_VISIBLE. Windows 98's
             // multiline edit then makes itself invalid, so that it shows
-            // what changed while it didn't draw; a one-line edit doesn't
-            // (fixtures/probe-setredraw). Yoda Stories' speech bubbles
-            // rely on it (#3049).
+            // what changed while it didn't draw; a one-line edit and
+            // RICHED32's rich edit don't (fixtures/probe-setredraw).
+            // Yoda Stories' speech bubbles rely on it (#3049).
             def_window_proc(cpu, args);
-            if wp != 0 && c.e.ml() {
+            if wp != 0 && c.e.ml() && c.e.flags & EF_RICH == 0 {
                 c.redraw = true;
             }
             0
