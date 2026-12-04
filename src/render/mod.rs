@@ -6,8 +6,7 @@
 //! - `pool`: the raster threads, which draw the rows of a frame in turn.
 //! - `program`: compiling and linking the cards' shaders.
 //! - `readback`: reading a buffer back from the host's OpenGL.
-//! - `Renderer`: what draws the cards' pictures, the setting's
-//!   values.
+//! - `Renderer`: what draws the cards' pictures, the setting's values.
 
 pub mod pool;
 #[cfg(feature = "voodoo-gl")]
@@ -18,6 +17,13 @@ pub mod readback;
 /// What draws the 3D cards' pictures on the host, the 3dfx cards' and
 /// the ToadForce's (`renderer`, and the old `voodoo_renderer` and
 /// `toadforce_renderer` lines).
+///
+/// The cards differ in a deterministic run. A 3dfx card follows
+/// `wants_opengl` and `resolve`, where `opengl` still draws the window's
+/// picture with OpenGL. A ToadForce draws a deterministic run in
+/// software whatever the setting (`Display::run_toadforce`), unless
+/// `RUST_DOS_TOADFORCE_GL_DETERMINISTIC` is set, so `wants_opengl` and
+/// `resolve` don't give its renderer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Renderer {
     /// The host's OpenGL where the window has it, outside deterministic
@@ -25,7 +31,8 @@ pub enum Renderer {
     #[default]
     Auto,
     /// The host's OpenGL; where there is none, the log says so and the
-    /// card's own rasterizer draws.
+    /// card's own rasterizer draws. A deterministic run draws a
+    /// ToadForce in software all the same.
     OpenGl,
     /// The card's own rasterizer, on the processor.
     Software,
@@ -51,7 +58,7 @@ impl Renderer {
         }
     }
 
-    /// Whether OpenGL is asked to draw the card in a run that is
+    /// Whether OpenGL is asked to draw a 3dfx card in a run that is
     /// `deterministic` or not. `auto` leaves a deterministic run to the
     /// rasterizer, whose pictures don't depend on the host's GPU;
     /// `opengl` draws the window's picture with OpenGL there too, while
@@ -64,7 +71,7 @@ impl Renderer {
         }
     }
 
-    /// What draws the card, `OpenGl` or `Software`, where the window
+    /// What draws a 3dfx card, `OpenGl` or `Software`, where the window
     /// has OpenGL 3.2 (`window_gl`) or hasn't, in a run that is
     /// `deterministic` or not.
     pub fn resolve(self, window_gl: bool, deterministic: bool) -> Self {

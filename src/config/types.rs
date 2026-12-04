@@ -106,17 +106,17 @@ impl Renderer {
     /// The setting that stands for what is asked for the 3dfx cards and
     /// for the ToadForce, each by its old line or by a `renderer` line
     /// before it. `auto` agrees with either value, and the other value
-    /// wins. The 3dfx cards in
-    /// software with the ToadForce on `auto` or `opengl` give `auto`: the
-    /// first is the pair the settings window of an earlier rust-dos wrote
-    /// by default, the second the one it wrote for OpenGL for the
-    /// ToadForce alone. That window wrote `voodoo_renderer=software` in
-    /// every file it saved, chosen or not, so the pair reads as the
-    /// default, which now draws the 3dfx cards with OpenGL too. A
-    /// `voodoo_renderer=software` line alone, or `renderer=software`,
-    /// keeps them on the processor. The 3dfx cards on OpenGL with the
-    /// ToadForce in software asks for two renderers, which no value
-    /// draws: None, an error in the file (`Config::errors`).
+    /// wins. The 3dfx cards in software with the ToadForce on `auto` or
+    /// `opengl` give `auto`: the first is the pair the settings window of
+    /// an earlier rust-dos wrote by default, the second the one it wrote
+    /// for OpenGL for the ToadForce alone. That window wrote
+    /// `voodoo_renderer=software` in every file it saved, chosen or not,
+    /// so the pair reads as the default, which now draws the 3dfx cards
+    /// with OpenGL too. A `voodoo_renderer=software` line alone, or
+    /// `renderer=software`, keeps them on the processor. The 3dfx cards
+    /// on OpenGL with the ToadForce in software asks for two renderers,
+    /// which no value draws: None, an error in the file
+    /// (`Config::errors`).
     pub fn of_cards(voodoo: Self, toadforce: Self) -> Option<Self> {
         match (voodoo, toadforce) {
             (Self::OpenGl, Self::Software) => None,
