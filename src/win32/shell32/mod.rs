@@ -343,6 +343,12 @@ pub fn make_directories(cpu: &mut Cpu, path: &str) {
     folders::make_directories(cpu, path);
 }
 
+/// Make the special folder at `path`, read from the Shell Folders key
+/// `key`, and the special folders inside it (`folders::make_folder`).
+pub fn make_folder(cpu: &mut Cpu, key: u32, path: &str) {
+    folders::make_folder(cpu, Some(key), path);
+}
+
 /// The process `pid` ended.
 pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     link::process_ended(cpu, pid);
