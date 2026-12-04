@@ -533,8 +533,16 @@ pub(crate) fn control_color(cpu: &mut Cpu, hwnd: u32, hdc: u32, kind: u32) -> u3
     let state = user(cpu);
     if kind == CTLCOLOR_SCROLLBAR {
         let (text, back) = (state.color(sysparams::COLOR_BTNFACE), state.color(20));
+        let window = state.color(sysparams::COLOR_WINDOW);
         gdi32::dc::set_text_color(cpu, &[hdc, text]);
         gdi32::dc::set_bk_color(cpu, &[hdc, back]);
+        // While the 3D highlight is the window's color, as in the
+        // standard colors, Windows 98 draws the track as a checkerboard
+        // of the two, the gray brush, so that it stands out from a white
+        // window (fixtures/probe-scrollbar-track, #3106).
+        if back == window {
+            return sysparams::gray_brush(cpu);
+        }
         return sysparams::brush(cpu, sysparams::COLOR_SCROLLBAR);
     }
     let text = state.color(sysparams::COLOR_WINDOWTEXT);

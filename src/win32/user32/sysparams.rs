@@ -262,11 +262,46 @@ pub fn get_sys_color_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The brush of the color `index`, or 0.
 pub fn brush(cpu: &mut Cpu, index: u32) -> u32 {
-    user(cpu)
+    let state = user(cpu);
+    if index as usize >= state.colors.len() {
+        return 0;
+    }
+    state
         .color_brushes
         .get(index as usize)
         .copied()
         .unwrap_or(0)
+}
+
+/// Windows' 50% gray brush: an 8 by 8 monochrome checkerboard, rows of
+/// 55h and AAh, that draws in the DC's text and background colors.
+/// Windows 98 paints a scroll bar's track with it (`control_color`). It
+/// is GDI's own, as the colors' brushes are, and follows them in
+/// `color_brushes`, made at its first use.
+pub fn gray_brush(cpu: &mut Cpu) -> u32 {
+    let at = user(cpu).colors.len();
+    if let Some(&brush) = user(cpu).color_brushes.get(at) {
+        return brush;
+    }
+    // Each row of a monochrome bitmap takes a word.
+    let rows: Vec<u8> = (0..8).flat_map(|y| [[0x55, 0], [0xAA, 0]][y % 2]).collect();
+    let bitmap = gdi32::bitmap::new_ddb_with(cpu, 8, 8, 1, &rows);
+    let pattern = gdi32::bitmap::pattern_of(cpu, bitmap);
+    gdi32::delete_object(cpu, &[bitmap]);
+    let brush = gdi32::add_stock(
+        cpu,
+        Kind::Brush {
+            brush: Brush {
+                style: gdi32::BS_PATTERN,
+                pattern,
+                ..Brush::default()
+            },
+        },
+    );
+    let state = user(cpu);
+    state.color_brushes.truncate(at);
+    state.color_brushes.push(brush);
+    brush
 }
 
 /// SetSysColors(count, indices, colors).
