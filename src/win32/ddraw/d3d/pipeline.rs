@@ -853,9 +853,10 @@ impl Processed {
     /// keeps for that when the coordinates are generated. It is done
     /// here, before clipping, and on a ToadForce by the card for the
     /// vertices it transforms (`toadforce::raster::wrapped`), with the
-    /// same arithmetic.
+    /// same arithmetic. Only the slots a draw makes are wrapped
+    /// (`Setup::made_slots`), as `screen` reads no others.
     fn wrap(&mut self, base: &Processed, setup: &Setup) {
-        for (slot, coord) in setup.coords.iter().enumerate() {
+        for (slot, coord) in setup.made_slots().iter().enumerate() {
             let bits = setup.wrap[coord.set & 7];
             for i in (0..4).filter(|i| bits >> i & 1 != 0) {
                 self.tex[slot][i] =
@@ -1013,10 +1014,11 @@ fn lighting(l: &Lighting, setup: &Setup, world_view: &Matrix) -> card_light::Lig
 
 /// Run `input`, of `layout`, through transform, lighting and fog.
 pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processed> {
+    let coords = setup.made_slots();
     if layout.rhw {
         return input
             .iter()
-            .map(|v| transformed(setup, v, layout))
+            .map(|v| transformed(coords, v, layout))
             .collect();
     }
     let mut placer = Placer::of(setup);
@@ -1031,7 +1033,6 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
     // The normal is worked out for lighting and for the coordinates
     // made from it.
     let lit = setup.lighting.is_some();
-    let coords = setup.made_slots();
     let normal = lit || coords.iter().any(|c| matches!(c.generate, 1 | 3 | 4));
     input
         .iter()
@@ -1360,15 +1361,16 @@ pub fn at_clip_coordinates(
 }
 
 /// A transformed vertex, as it is, with its sets in the slots that
-/// take them.
-fn transformed(setup: &Setup, v: &Vertex, layout: &Layout) -> Processed {
+/// take them: those of `coords`, the slots the setup makes
+/// (`Setup::made_slots`).
+fn transformed(coords: &[Coord], v: &Vertex, layout: &Layout) -> Processed {
     Processed {
         clip: [v.position[0], v.position[1], v.position[2], 1.0],
         rhw: v.position[3],
         tl: true,
         diffuse: rgba(v.diffuse.unwrap_or(0xFFFF_FFFF)),
         specular: rgba(v.specular.unwrap_or(0xFF00_0000)),
-        tex: std::array::from_fn(|slot| match setup.made_slots().get(slot) {
+        tex: std::array::from_fn(|slot| match coords.get(slot) {
             Some(c) => c.keep(layout, v),
             None => [0.0, 0.0, 0.0, 1.0],
         }),
@@ -2178,6 +2180,28 @@ mod tests {
             }
         );
         assert_eq!(setup.coords[2], Coord::set(2));
+    }
+
+    #[test]
+    fn a_draw_makes_the_slots_of_its_screen_stages_and_process_vertices_all() {
+        // Three sets of two coordinates, on vertices to transform and
+        // on transformed ones.
+        for fvf in [FVF_XYZ | 0x300, FVF_XYZRHW | 0x300] {
+            let layout = Layout::of(fvf).unwrap();
+            let mut v = vertex(0.0, 0.0, 0.5);
+            for (set, t) in v.tex.iter_mut().take(3).enumerate() {
+                *t = [0.25 * set as f32, 0.5, 0.0, 1.0];
+            }
+            let draw = Setup {
+                screen_stages: 2,
+                ..Setup::default()
+            };
+            let p = process(&draw, &[v], &layout)[0];
+            assert_eq!(p.tex[1], [0.25, 0.5, 0.0, 1.0], "{fvf:#x}");
+            assert_eq!(p.tex[2], [0.0, 0.0, 0.0, 1.0], "{fvf:#x}");
+            let p = process(&draw.for_sets(), &[v], &layout)[0];
+            assert_eq!(p.tex[2], [0.5, 0.5, 0.0, 1.0], "{fvf:#x}");
+        }
     }
 
     fn near(a: f32, b: f32) -> bool {
