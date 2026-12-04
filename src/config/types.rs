@@ -105,8 +105,9 @@ impl Filter {
 /// (`toadforce::Renderer`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Renderer {
-    /// Each card's own default: the 3dfx cards draw on the processor,
-    /// and the ToadForce with OpenGL where the window has it.
+    /// OpenGL where the window has it, for every card, and the
+    /// processor elsewhere and in deterministic runs
+    /// (`voodoo::Renderer::resolve`, `Display::run_toadforce`).
     #[default]
     Auto,
     /// The host's OpenGL draws for every card.
@@ -138,8 +139,9 @@ impl Renderer {
     /// What draws for a 3dfx card.
     pub fn voodoo(self) -> crate::voodoo::Renderer {
         match self {
+            Self::Auto => crate::voodoo::Renderer::Auto,
             Self::OpenGl => crate::voodoo::Renderer::OpenGl,
-            Self::Auto | Self::Software => crate::voodoo::Renderer::Software,
+            Self::Software => crate::voodoo::Renderer::Software,
         }
     }
 
@@ -155,6 +157,7 @@ impl Renderer {
     /// The value an old `voodoo_renderer` line asks for.
     pub fn of_voodoo(renderer: crate::voodoo::Renderer) -> Self {
         match renderer {
+            crate::voodoo::Renderer::Auto => Self::Auto,
             crate::voodoo::Renderer::Software => Self::Software,
             crate::voodoo::Renderer::OpenGl => Self::OpenGl,
         }
@@ -176,10 +179,13 @@ impl Renderer {
     /// software with the ToadForce on `auto` or `opengl` give `auto`: the
     /// first is the pair the settings window of an earlier rust-dos wrote
     /// by default, the second the one it wrote for OpenGL for the
-    /// ToadForce alone, and `auto` draws both cards as they ask. The 3dfx
-    /// cards on OpenGL with the ToadForce in software asks for two
-    /// renderers, which no value draws: None, an error in the file
-    /// (`Config::errors`).
+    /// ToadForce alone. That window wrote `voodoo_renderer=software` in
+    /// every file it saved, chosen or not, so the pair reads as the
+    /// default, which now draws the 3dfx cards with OpenGL too. A
+    /// `voodoo_renderer=software` line alone, or `renderer=software`,
+    /// keeps them on the processor. The 3dfx cards on OpenGL with the
+    /// ToadForce in software asks for two renderers, which no value
+    /// draws: None, an error in the file (`Config::errors`).
     pub fn of_cards(voodoo: Self, toadforce: Self) -> Option<Self> {
         match (voodoo, toadforce) {
             (Self::OpenGl, Self::Software) => None,

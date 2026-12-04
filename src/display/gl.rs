@@ -650,6 +650,17 @@ impl GlScreen {
         self.voodoo_failed.as_deref()
     }
 
+    /// Whether `run_voodoo` has yet to make the 3dfx card's renderer, or
+    /// to find that it can't.
+    pub fn voodoo_unmade(&self) -> bool {
+        self.voodoo.borrow().is_none() && self.voodoo_failed.is_none()
+    }
+
+    /// Don't make the 3dfx card's renderer: `run_voodoo` gives `reason`.
+    pub fn voodoo_refuse(&mut self, reason: String) {
+        self.voodoo_failed = Some(reason);
+    }
+
     /// The 3dfx card's OpenGL settings, if it is drawn.
     pub fn voodoo_scale(&self) -> Option<(u32, u32, u32)> {
         let voodoo = self.voodoo.borrow();

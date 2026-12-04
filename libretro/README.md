@@ -173,16 +173,16 @@ again.
 
 ## The 3dfx Voodoo with OpenGL
 
-With the core options **3dfx Voodoo** on and **3dfx renderer** set to OpenGL
-(`voodoo_renderer=opengl`), the frontend's OpenGL draws the card's picture,
-as the program's window does: at **3dfx OpenGL scale** times its resolution
+With the core option **3dfx Voodoo** on and **3dfx renderer** set to Auto
+(the default) or OpenGL, the frontend's OpenGL draws the card's picture, as
+the program's window does: at **3dfx OpenGL scale** times its resolution
 (`voodoo_scale`), with **3dfx OpenGL antialiasing** (`voodoo_msaa`) and
 **3dfx OpenGL dithering** (`voodoo_dither`, the card's dither pattern, on by
 default). That needs RetroArch's `glcore` or `gl` video driver: OpenGL 3, or
 OpenGL ES 3 as RetroArch has on Android. The renderer is picked when content
-is loaded; without such a driver, the software renderer draws the card, as
-it does by default. With OpenGL ES, antialiasing takes the pixels' resolved
-colours where a draw blends, as on a desktop driver without
+is loaded; without such a driver, or with **3dfx renderer** set to Software,
+the software renderer draws the card. With OpenGL ES, antialiasing takes the
+pixels' resolved colours where a draw blends, as on a desktop driver without
 `GL_ARB_sample_shading`. A Voodoo3 or Banshee (`machine=svga_voodoo3` or
 `svga_banshee`) is always drawn in software in the core: its picture is the
 whole desktop, with the video overlay and the hardware cursor, which the

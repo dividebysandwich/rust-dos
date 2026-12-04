@@ -478,9 +478,19 @@ fn without_the_frontend_s_opengl_the_3dfx_card_is_drawn_in_software() {
 }
 
 #[test]
-fn without_a_3dfx_opengl_renderer_the_frontend_s_opengl_is_not_asked_for() {
-    let dir = scratch("voodoo_software");
+fn the_default_3dfx_renderer_asks_for_the_frontend_s_opengl() {
+    let dir = scratch("voodoo_auto");
     start(&dir, &[("rust_dos_voodoo", "true")]);
+    assert!(load(None));
+    let asked = [RETRO_HW_CONTEXT_OPENGL_CORE, RETRO_HW_CONTEXT_OPENGL, RETRO_HW_CONTEXT_OPENGLES3];
+    assert_eq!(with(|fe| fe.hw_render_requests.clone()), asked);
+    stop();
+}
+
+#[test]
+fn with_the_software_3dfx_renderer_the_frontend_s_opengl_is_not_asked_for() {
+    let dir = scratch("voodoo_software");
+    start(&dir, &[("rust_dos_voodoo", "true"), ("rust_dos_voodoo_renderer", "software")]);
     assert!(load(None));
     assert!(with(|fe| fe.hw_render_requests.is_empty()));
     stop();

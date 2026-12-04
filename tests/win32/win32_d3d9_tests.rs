@@ -48,6 +48,8 @@ const QUAD_FVF: u32 = 0x200;
 const QUAD_DECL: u32 = 0x300;
 const IDENTIFIER: u32 = 0x400;
 const CAPS: u32 = 0x900;
+/// The mixed device's own caps.
+const DEVICE_CAPS: u32 = 0xB00;
 /// 512 vertex shader constants, register 95 of them 1, 2, 3, 4: the
 /// last that the device keeps.
 const CONSTANTS: u32 = 0x2000;
@@ -68,6 +70,7 @@ const D3D9_GET_DEVICE_CAPS: u32 = 14;
 const D3D9_CREATE_DEVICE: u32 = 16;
 const DEV_PRESENT: u32 = 17;
 const DEV_GET_BACK_BUFFER: u32 = 18;
+const DEV_GET_DEVICE_CAPS: u32 = 7;
 const DEV_BEGIN_SCENE: u32 = 41;
 const DEV_END_SCENE: u32 = 42;
 const DEV_CLEAR: u32 = 43;
@@ -393,6 +396,8 @@ fn device_program() -> (Vec<u8>, u32) {
         c.com(a, l, VALIDATOR, VALIDATOR_INSTRUCTION, &tokens)?;
         c.com(a, l, VALIDATOR, VALIDATOR_END, &[])?;
         c.com(a, l, VALIDATOR, VALIDATOR_RELEASE, &[])?;
+        let device_caps = [Arg::At(DEVICE_CAPS)];
+        c.com(a, l, DEVICE, DEV_GET_DEVICE_CAPS, &device_caps)?;
         a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
         finish(a, l)
     })
@@ -413,7 +418,7 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     // and pixel shader integer constants past 16. The shader validator
     // is a pointer, and Release gives its count: 1 after the reference
     // QueryInterface added, then 0. Every other call succeeds.
-    assert_eq!(r.len(), 56, "results: {r:X?}");
+    assert_eq!(r.len(), 57, "results: {r:X?}");
     assert!(r[0] != 0 && r[1] != 0, "results: {r:X?}");
     assert!(r[3] > 0, "no R5G6B5 modes: {r:X?}");
     assert_eq!(r[4..6], [D3DOK_NOAUTOGEN, 0], "results: {r:X?}");
@@ -443,13 +448,20 @@ fn a_toadforce_has_a_direct3d_9_device_that_draws_declarations_and_scissors() {
     assert_eq!(at(1096), 1);
 
     let caps = |word: u32| peek(&cpu, data + CAPS + 4 * word);
-    // D3DPRASTERCAPS_SCISSORTEST, vs_1_1 and no pixel shaders, DevCaps2's
-    // stream offsets, one adapter in its group, the declaration types
-    // and one render target at a time.
+    // D3DPRASTERCAPS_SCISSORTEST, no vertex or pixel shaders in the
+    // card, DevCaps2's stream offsets, one adapter in its group, the
+    // declaration types and one render target at a time.
     assert_eq!(caps(9) & 0x100_0000, 0x100_0000);
-    assert_eq!((caps(49), caps(50), caps(51)), (0xFFFE_0101, 96, 0));
+    assert_eq!((caps(49), caps(50), caps(51)), (0, 0, 0));
     assert_eq!(caps(53) & 1, 1);
     assert_eq!((caps(58), caps(59), caps(60)), (1, 0x3FF, 1));
+    // The mixed device runs vertex shaders on the processor: vs_1_1 with
+    // 96 constants, and still no pixel shaders.
+    let device_caps = |word: u32| peek(&cpu, data + DEVICE_CAPS + 4 * word);
+    assert_eq!(
+        (device_caps(49), device_caps(50), device_caps(51)),
+        (0xFFFE_0101, 96, 0)
+    );
 
     let rect = |at: u32| [0, 4, 8, 12].map(|o| peek(&cpu, data + at + o));
     assert_eq!(rect(SCISSOR_OUT), [0, 0, 32, 32]);

@@ -369,10 +369,9 @@ overlay=true
 [emulator]
 voodoo=true
 cpu=pentium
-# Draw the card's picture again with OpenGL at twice its resolution;
-# leave these out to draw it as the card did
-voodoo_renderer=opengl
-voodoo_scale=2
+# Draw the card's picture again with OpenGL at three times its
+# resolution; voodoo_renderer=software draws it as the card did
+voodoo_scale=3
 
 [drives]
 C=~/game-files/tomb-raider/installed
@@ -396,12 +395,12 @@ page choose *Download Glide's DOS overlay...*. It fetches the overlay of
 the card you picked; the Voodoo Graphics and the Voodoo2 each have
 their own.
 
-The `voodoo_renderer` and `voodoo_scale` lines are optional. Without
-them Rust-DOS draws the 3D picture itself at the card's resolution
-(640x480 for Tomb Raider), as the real card did. With them your graphics
-card draws it again at `voodoo_scale` times that resolution: 2 gives
-1280x960, 4 (the most) gives 2560x1920. Add `voodoo_msaa=4` to smooth the
-jagged edges of the 3D shapes as well.
+The `voodoo_scale` line is optional. By default your graphics card draws
+the 3D picture again at `voodoo_scale` times the card's resolution (640x480
+for Tomb Raider): 2, the default, gives 1280x960, 3 gives 1920x1440 and 4
+(the most) gives 2560x1920. Add `voodoo_msaa=4` to smooth the jagged edges
+of the 3D shapes as well. With `voodoo_renderer=software` Rust-DOS draws
+the picture itself at the card's resolution, as the real card did.
 
 Your graphics card does this through OpenGL 3.2, which a graphics card or
 chip made in the last fifteen years has once its maker's driver is

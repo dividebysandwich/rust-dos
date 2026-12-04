@@ -421,6 +421,13 @@ impl Config {
         let voodoo = self.voodoo_renderer.map(Renderer::of_voodoo).or(base);
         let toadforce = self.toadforce_renderer.map(Renderer::of_toadforce).or(base);
         match (voodoo, toadforce) {
+            // `renderer=software` with a `toadforce_renderer=auto` line
+            // after it asks for software, which `auto` agrees with. Only
+            // two old lines are the pair an earlier settings window wrote
+            // by default, which `of_cards` reads as `auto`.
+            (Some(Renderer::Software), Some(Renderer::Auto)) if self.voodoo_renderer.is_none() => {
+                Some(Renderer::Software)
+            }
             (Some(voodoo), Some(toadforce)) => Renderer::of_cards(voodoo, toadforce),
             (one, other) => one.or(other).or(self.renderer),
         }

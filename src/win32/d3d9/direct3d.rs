@@ -231,11 +231,11 @@ pub fn caps(cpu: &Cpu, whose: d3d8::caps::Whose) -> [u32; CAPS9] {
     // antialiasing or multisampled StretchBlt; it has the scissor test.
     w[9] &= !(0x8 | 0x1000 | 0x4000 | 0x80_0000);
     w[9] |= 0x100_0000;
-    // vs_1_1 with 96 constants on every device, as the machine runs
-    // vertex shaders on the processor whatever the card (`d3d8::shader`),
-    // and no pixel shaders.
-    w[49] = 0xFFFE_0101;
-    w[50] = 96;
+    // Vertex shaders as Direct3D 8's caps have them: vs_1_1 with 96
+    // constants where Direct3D runs them on the processor, a device with
+    // software or mixed vertex processing or a card that doesn't
+    // transform, and none in the adapter's caps or a hardware device of
+    // a card that transforms (`d3d8::caps`). No pixel shaders.
     w[51] = 0;
     w[52] = 0;
     // DevCaps2: stream offsets, StretchRect from textures, and elements

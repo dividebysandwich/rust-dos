@@ -4,6 +4,7 @@ use web_time::Instant;
 use crate::disk::{DRIVE_SLOTS, DiskController, DriveKind, MountOptions};
 use crate::opl::Chip;
 use crate::video::{self, ADDR_VGA_GRAPHICS, SIZE_GRAPHICS, VideoMode};
+use video_bus::Path;
 
 mod guest;
 pub mod port_log;
@@ -27,6 +28,7 @@ pub(crate) mod toadforce;
 mod banshee;
 pub(crate) mod lfb;
 mod voodoo;
+pub mod video_bus;
 
 pub use verite::bios as verite_bios;
 pub use mach64::bios as mach64_bios;
@@ -172,6 +174,9 @@ pub struct Bus {
     pub port_log: Option<port_log::PortLog>,
     /// What the profiler counts, while a profile runs (`profile::Session`).
     pub profile: Option<Box<crate::profile::Counters>>,
+    /// What the CPU's accesses to video memory cost on the card's bus
+    /// (`video_bus`).
+    pub video_cost: video_bus::VideoCost,
     /// The DOSCONFIG command asked for the settings window; the frontend
     /// opens it.
     pub config_ui_requested: bool,
@@ -844,6 +849,7 @@ impl Bus {
         }
         let offset = self.vga_window(dst, true);
         self.note_video_write(dst - ADDR_VGA_GRAPHICS, len as u64);
+        self.charge_video_writes(Path::Vga, 1, len as u64);
         let ram = &self.ram[src..src + len];
         self.vga.write_plain_run(offset, len, |i| ram[i]);
         true
@@ -859,6 +865,7 @@ impl Bus {
         let bytes = value.to_le_bytes();
         let offset = self.vga_window(dst, true);
         self.note_video_write(dst - ADDR_VGA_GRAPHICS, (count * size) as u64);
+        self.charge_video_writes(Path::Vga, 1, (count * size) as u64);
         self.vga.write_plain_run(offset, count * size, |i| bytes[i % size]);
         true
     }
@@ -876,6 +883,7 @@ impl Bus {
         self.toadforce_writing(offset, len);
         self.vbe.vram[offset..offset + len].copy_from_slice(&self.ram[src..src + len]);
         self.lfb_written(dst, offset, len);
+        self.charge_video_writes(Path::Packed, size, (len / size) as u64);
         true
     }
 
@@ -895,6 +903,7 @@ impl Bus {
         self.toadforce_writing(offset, len);
         self.vbe.vram[offset..offset + len].copy_from_slice(bytes);
         self.lfb_written(dst, offset, len);
+        self.charge_video_writes(Path::Packed, 4, (len / 4) as u64);
         true
     }
 
@@ -910,6 +919,7 @@ impl Bus {
         self.toadforce_writing(offset, len);
         fill_pattern(&mut self.vbe.vram[offset..offset + len], size, value);
         self.lfb_written(dst, offset, len);
+        self.charge_video_writes(Path::Packed, size, count as u64);
         true
     }
 
@@ -930,6 +940,19 @@ impl Bus {
     /// mach64's 32 KB pages. None where a byte would go elsewhere (memory
     /// mapped registers) or the bank wraps around the end of the memory.
     fn vesa_window_run(&self, dst: usize, len: usize) -> Option<usize> {
+        self.vesa_run(dst, len, true)
+    }
+
+    /// `vesa_window_run` for `len` bytes read at `src`, through the page
+    /// the window reads (the mach64 has one for reads and one for
+    /// writes): one access of the card's, as a write of them is
+    /// (`video_bus`).
+    fn vesa_window_read_run(&self, src: usize, len: usize) -> Option<usize> {
+        self.vesa_run(src, len, false)
+    }
+
+    /// `vesa_window_run` and `vesa_window_read_run`.
+    fn vesa_run(&self, dst: usize, len: usize, write: bool) -> Option<usize> {
         let last = dst + len - 1;
         if dst < ADDR_VGA_GRAPHICS
             || last >= ADDR_VGA_GRAPHICS + SIZE_GRAPHICS
@@ -940,8 +963,8 @@ impl Bus {
         {
             return None;
         }
-        let first = self.vesa_window(dst - ADDR_VGA_GRAPHICS, true);
-        let end = self.vesa_window(last - ADDR_VGA_GRAPHICS, true);
+        let first = self.vesa_window(dst - ADDR_VGA_GRAPHICS, write);
+        let end = self.vesa_window(last - ADDR_VGA_GRAPHICS, write);
         // The Vérité's byte swapping (`host_xor`) scatters a run's bytes.
         let swapped = !self.mach64() && self.vbe.host_xor != 0;
         (!swapped && end == first + len - 1 && end < self.vbe.vram.len()).then_some(first)
@@ -969,6 +992,7 @@ impl Bus {
         self.toadforce_writing(offset, len);
         self.vbe.vram[offset..offset + len].copy_from_slice(&self.ram[src..src + len]);
         self.lfb_written(dst, offset, len);
+        self.charge_video_writes(Path::Packed, size, (len / size) as u64);
         true
     }
 
@@ -993,6 +1017,7 @@ impl Bus {
         self.toadforce_writing(offset, len);
         fill_pattern(&mut self.vbe.vram[offset..offset + len], size, value);
         self.lfb_written(dst, offset, len);
+        self.charge_video_writes(Path::Packed, size, count as u64);
         true
     }
 
@@ -1186,80 +1211,92 @@ impl Bus {
     /// Reads of the video memory, the ROM area and past the end of RAM.
     fn read_8_mapped(&self, addr: usize) -> u8 {
         let _profile = self.profile.as_deref().map(|p| p.mem(addr, false));
-        self.mapped_8(addr)
+        let (value, path) = self.mapped_8_path(addr);
+        if let Some(path) = path {
+            self.charge_video_read(path, 1, 1);
+        }
+        value
     }
 
-    /// `read_8_mapped` without the profiler's count, for debuggers.
+    /// `read_8_mapped` without the profiler's count and the bus time, for
+    /// debuggers.
     fn mapped_8(&self, addr: usize) -> u8 {
+        self.mapped_8_path(addr).0
+    }
+
+    /// The byte at `addr`, and the path it took to video memory if it is
+    /// there (`video_bus`).
+    fn mapped_8_path(&self, addr: usize) -> (u8, Option<Path>) {
+        let (vga, packed) = (Some(Path::Vga), Some(Path::Packed));
         if self.observe.on {
             self.observe.mapped(addr, self.ram.len());
         }
         if let Some(port) = self.s3_mmio(addr) {
-            return self.mmio_peek(port, 1) as u8;
+            return (self.mmio_peek(port, 1) as u8, None);
         }
         if let Some(at) = self.mach64_mmio(addr) {
-            return self.mach64_mmio_read(at, 1) as u8;
+            return (self.mach64_mmio_read(at, 1) as u8, None);
         }
         if (ADDR_VGA_GRAPHICS..ADDR_VGA_GRAPHICS + SIZE_GRAPHICS).contains(&addr) {
             // VESA modes: the window onto the bank of video memory.
             if self.vbe_window() {
                 let offset = self.vesa_window(addr - ADDR_VGA_GRAPHICS, false);
                 if let Some(value) = self.toadforce_reads(offset, 1) {
-                    return value as u8;
+                    return (value as u8, packed);
                 }
-                return self.vbe.vram[offset];
+                return (self.vbe.vram[offset], packed);
             }
             // Nothing there while GR06 maps the memory at B0000h or
             // B8000h alone (the text modes).
             if !self.vga.maps_graphics_window() {
-                return 0xFF;
+                return (0xFF, None);
             }
             // Route through VGA so chain-4, odd/even, and Read Map Select
             // work correctly. read_graphics also latches planes, needed
             // for planar read-modify-write sequences.
-            return self.vga.read_graphics(self.vga_window(addr, false));
+            return (self.vga.read_graphics(self.vga_window(addr, false)), vga);
         }
         if let Some(ram) = self.vga.cpu_window(addr) {
-            return self.ram[ram];
+            return (self.ram[ram], None);
         }
         if let Some((text, size, wrap)) = self.vga.decoded_text_window()
             && (text..text + size).contains(&addr)
         {
-            return self.vga.vram_text[(addr - text) & wrap];
+            return (self.vga.vram_text[(addr - text) & wrap], vga);
         }
         if TEXT_SEGMENTS.contains(&addr) && self.vga.adapter.ega_bios() {
             // What GR06 doesn't map there: the planes go on from A0000h in
             // its 128 KB window, and otherwise nothing answers.
             if self.vga.maps_128k() && !self.vbe_window() {
-                return self.vga.read_graphics(addr - ADDR_VGA_GRAPHICS);
+                return (self.vga.read_graphics(addr - ADDR_VGA_GRAPHICS), vga);
             }
-            return 0xFF;
+            return (0xFF, None);
         }
         if addr < self.ram.len() {
-            return self.ram[addr];
+            return (self.ram[addr], None);
         }
         if let Some(offset) = self.vbe.lfb_offset(addr, 1) {
             if let Some(value) = self.toadforce_reads(offset, 1) {
-                return value as u8;
+                return (value as u8, packed);
             }
-            return self.vbe.vram[offset];
+            return (self.vbe.vram[offset], packed);
         }
         if let Some(at) = self.powervr_at(addr) {
-            return self.powervr_read(at, 1) as u8;
+            return (self.powervr_read(at, 1) as u8, None);
         }
         if let Some(at) = self.toadforce_at(addr) {
-            return self.toadforce_read(at, 1) as u8;
+            return (self.toadforce_read(at, 1) as u8, None);
         }
         if let Some(offset) = self.voodoo_at(addr) {
-            return self.voodoo_read_8(offset);
+            return (self.voodoo_read_8(offset), None);
         }
         if addr >= 0xFFFE_0000 {
             // The top 128 KB of the address space mirror the BIOS ROM area
             // (E0000h-FFFFFh), where a 386 fetches its first instruction
             // after reset.
-            return self.ram[0xE0000 + (addr & 0x1FFFF)];
+            return (self.ram[0xE0000 + (addr & 0x1FFFF)], None);
         }
-        0xFF // nothing there: open bus
+        (0xFF, None) // nothing there: open bus
     }
 
     /// Side-effect-free byte read for debuggers. Same mapping as `read_8`,
@@ -1329,6 +1366,7 @@ impl Bus {
             return false;
         }
         self.note_video_write(addr - ADDR_VGA_GRAPHICS, size as u64);
+        self.charge_video_writes(Path::Vga, 1, size as u64);
         true
     }
 
@@ -1367,6 +1405,7 @@ impl Bus {
             if self.vbe_window() {
                 let offset = self.vesa_window(addr - ADDR_VGA_GRAPHICS, true);
                 self.write_vram(offset, &[value]);
+                self.charge_video_writes(Path::Packed, 1, 1);
                 return true;
             }
             // Lost while GR06 maps the memory elsewhere (see `mapped_8`).
@@ -1374,6 +1413,7 @@ impl Bus {
                 return false;
             }
             self.note_video_write(addr - ADDR_VGA_GRAPHICS, 1);
+            self.charge_video_writes(Path::Vga, 1, 1);
             // write_graphics already sets vga.dirty unconditionally. The
             // Return value only matters to callers that care whether the
             // write hit the active display plane, but rendering is gated
@@ -1415,6 +1455,7 @@ impl Bus {
             let unchanged = self.vga.vram_text[text_off] == value;
             self.vga.vram_text[text_off] = value;
             self.note_video_write(text_off, 1);
+            self.charge_video_writes(Path::Vga, 1, 1);
 
             // Narrow the dirty range to just the affected character row when
             // we're in a text mode (see `text::geometry`). CGA graphics modes
@@ -1450,6 +1491,7 @@ impl Bus {
             }
             let offset = addr - ADDR_VGA_GRAPHICS;
             self.note_video_write(offset, 1);
+            self.charge_video_writes(Path::Vga, 1, 1);
             self.vga.write_graphics(offset, value);
             return true;
         }
@@ -1468,6 +1510,7 @@ impl Bus {
         }
         if let Some(offset) = self.vbe.lfb_offset(addr, 1) {
             self.write_vram(offset, &[value]);
+            self.charge_video_writes(Path::Packed, 1, 1);
             return true;
         }
         if let Some(at) = self.toadforce_at(addr) {
@@ -1535,6 +1578,7 @@ impl Bus {
             self.observe.mapped_write(addr, self.ram.len());
         }
         self.write_vram(offset, &value.to_le_bytes()[..size]);
+        self.charge_video_writes(Path::Packed, size, 1);
         true
     }
 
@@ -1591,6 +1635,7 @@ impl Bus {
         }
         if let Some(offset) = self.vbe.lfb_offset(addr, 2) {
             self.write_vram(offset, &value.to_le_bytes());
+            self.charge_video_writes(Path::Packed, 2, 1);
             return true;
         }
         if let Some(port) = self.s3_mmio(addr) {
@@ -1619,6 +1664,7 @@ impl Bus {
         // `write_8` calls would put them.
         if let Some(offset) = self.vesa_window_run(addr, 2) {
             self.write_vram(offset, &value.to_le_bytes());
+            self.charge_video_writes(Path::Packed, 2, 1);
             return true;
         }
         // Low byte
@@ -1645,6 +1691,7 @@ impl Bus {
             self.observe.mapped(addr, self.ram.len());
         }
         if let Some(offset) = self.vbe.lfb_offset(addr, 2) {
+            self.charge_video_read(Path::Packed, 2, 1);
             if let Some(value) = self.toadforce_reads(offset, 2) {
                 return value as u16;
             }
@@ -1666,6 +1713,15 @@ impl Bus {
             && let Some(at) = self.powervr_at(addr)
         {
             return self.powervr_read(at, 2) as u16;
+        }
+        // Both bytes from one place of a VESA mode's window, as the two
+        // `read_8` calls would read them: one word on the card's bus.
+        if let Some(offset) = self.vesa_window_read_run(addr, 2) {
+            self.charge_video_read(Path::Packed, 2, 1);
+            if let Some(value) = self.toadforce_reads(offset, 2) {
+                return value as u16;
+            }
+            return u16::from_le_bytes([self.vbe.vram[offset], self.vbe.vram[offset + 1]]);
         }
         let low = self.read_8(addr) as u16;
         let high = self.read_8(addr + 1) as u16;
@@ -1690,6 +1746,7 @@ impl Bus {
             self.observe.mapped(addr, self.ram.len());
         }
         if let Some(offset) = self.vbe.lfb_offset(addr, 4) {
+            self.charge_video_read(Path::Packed, 4, 1);
             if let Some(value) = self.toadforce_reads(offset, 4) {
                 return value;
             }
@@ -1712,6 +1769,16 @@ impl Bus {
             && let Some(at) = self.powervr_at(addr)
         {
             return self.powervr_read(at, 4);
+        }
+        // All four bytes from one place of a VESA mode's window, as the
+        // `read_8` calls would read them: one dword on the card's bus.
+        if let Some(offset) = self.vesa_window_read_run(addr, 4) {
+            self.charge_video_read(Path::Packed, 4, 1);
+            if let Some(value) = self.toadforce_reads(offset, 4) {
+                return value;
+            }
+            let v = &self.vbe.vram[offset..offset + 4];
+            return u32::from_le_bytes([v[0], v[1], v[2], v[3]]);
         }
         let low = self.read_16(addr) as u32;
         let high = self.read_16(addr + 2) as u32;
@@ -1736,6 +1803,7 @@ impl Bus {
         }
         if let Some(offset) = self.vbe.lfb_offset(addr, 4) {
             self.write_vram(offset, &value.to_le_bytes());
+            self.charge_video_writes(Path::Packed, 4, 1);
             return;
         }
         if let Some(port) = self.s3_mmio(addr) {
@@ -1764,6 +1832,7 @@ impl Bus {
         // `write_8` calls would put them.
         if let Some(offset) = self.vesa_window_run(addr, 4) {
             self.write_vram(offset, &value.to_le_bytes());
+            self.charge_video_writes(Path::Packed, 4, 1);
             return;
         }
         self.write_16(addr, (value & 0xFFFF) as u16);
@@ -1783,6 +1852,10 @@ impl Bus {
 
     /// Start an execution batch that runs until instruction `end`.
     pub fn start_batch(&mut self, end: u64) {
+        // Reads of video memory the last batch made, and the charges for
+        // a speed set on the clock itself.
+        self.charge_video_reads();
+        self.refresh_video_cost();
         self.clock.set_batch_end(end);
         self.clock.schedule(self.next_event());
         // The PS/2 mouse reports when it moved or a button changed, once
@@ -1813,7 +1886,9 @@ impl Bus {
 
     /// Change the emulated CPU speed (instructions per emulated ms).
     pub fn set_cycles_per_ms(&mut self, cycles_per_ms: u32) {
+        self.charge_video_reads();
         self.clock.set_cycles_per_ms(cycles_per_ms);
+        self.refresh_video_cost();
         self.clock.schedule(self.next_event());
     }
 
@@ -1837,7 +1912,9 @@ impl Bus {
         }
         let end = self.clock.batch_end();
         let end_ticks = (end != u64::MAX).then(|| self.clock.ticks_at(end));
+        self.charge_video_reads();
         self.clock.set_cycles_per_ms(speed);
+        self.refresh_video_cost();
         if let Some(ticks) = end_ticks {
             self.clock.set_batch_end(self.clock.icount_at(ticks));
         }
@@ -2804,6 +2881,7 @@ impl Bus {
     /// Write to an I/O port.
     pub fn io_write(&mut self, port: u16, value: u8) {
         let _profile = self.profile.as_mut().map(|p| p.port(port, true));
+        self.charge_video_reads();
         self.clock.stall(crate::timer::IO_WRITE_NS);
         self.observe.port_write(port, value, self.clock.icount);
         self.log_port(port, value as u32, 1, true);
@@ -3334,6 +3412,7 @@ impl Bus {
     /// Read from an I/O port.
     pub fn io_read(&mut self, port: u16) -> u8 {
         let _profile = self.profile.as_mut().map(|p| p.port(port, false));
+        self.charge_video_reads();
         self.observe.port_read(port);
         // Sample the game port at the beginning of the I/O cycle. Its read
         // stall advances time for the next sample, as one polling interval.
