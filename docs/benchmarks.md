@@ -159,6 +159,16 @@ the debug server, then quits it. Input, such as the command that starts
 the program, comes from an `--input-script`: `doom.json` above holds
 `[{"type":"type","text":"DOOM\n"}]`.
 
+A program that needs a configuration of its own, such as a Windows game
+on the built-in Windows 98 with a Voodoo3, runs from the file that
+`--config FILE` names, which takes the place of `--no-config`. Its paths
+are the ones WSL sees (`/mnt/d/...`). A drive with an `-overlay` writes
+to that folder, so name the folder with `--fresh DIR` too: the script
+empties it before each build's run, and the tree's run starts from the
+same drives as the base's. Give `--fresh` a folder on the Linux side,
+once for each folder, from PowerShell or cmd: Git Bash turns
+`/home/...` into a Windows path.
+
 Callgrind counts only inside `Deterministic::step`
 (`src/deterministic.rs`), which runs the machine to the next emulated
 millisecond: the CPU, the devices it drives, the display's latch and the

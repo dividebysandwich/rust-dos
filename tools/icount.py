@@ -5,6 +5,7 @@ commit and on the working tree, and the change for each benchmark.
     python tools/icount.py [--base REF] [--jobs N] [--work DIR]
                            [--distro NAME] [--markdown FILE] [FILTER]
     python tools/icount.py program --until-ms MS [--top N] [--sdl3-lib DIR]
+                           [--config FILE] [--fresh DIR]...
                            [--base REF] [--jobs N] [--work DIR]
                            [--distro NAME] -- RUST-DOS ARGUMENTS
 
@@ -39,6 +40,14 @@ the machine for an emulated millisecond (COUNTED_FN): the front end's
 work per host frame follows the host's speed. It prints both totals and
 the TOP functions whose own counts changed most. The arguments are
 rust-dos's, with Linux paths.
+
+The runs read no configuration file, unless --config names one: a
+program that needs its own machine, drives or [autoexec] (a Windows game
+on the built-in Windows) runs from one, whose paths are Linux paths.
+--fresh DIR, on the Linux side and given as often as needed, is a folder
+the script empties before each side's run, such as the folder of a
+drive's -overlay: each build then starts from the same drives, as the
+base's run would otherwise leave its writes for the tree's.
 
 Exit codes: 0 done, 1 a build or a run failed, 2 a missing tool or a bad
 argument. It needs Valgrind 3.22 or later (valgrind_bin).
@@ -319,8 +328,9 @@ def inner_benches(args):
             out.write(table(args.base_sha, base, head, markdown=True) + "\n")
 
 
-# What `program` adds to the rust-dos command line: no configuration file,
-# no window or sound, emulated time alone, the debug server on a free port
+# What `program` adds to the rust-dos command line: no configuration file
+# (unless --config names one, which takes --no-config's place), no window
+# or sound, emulated time alone, the debug server on a free port
 # to stop the run, and no run lock (the WSL side has none).
 PROGRAM_ARGS = ["--no-config", "--hidden", "--audio-output", "null", "--deterministic",
                 "--debug-server", "127.0.0.1:0", "--no-run-lock"]
@@ -357,12 +367,14 @@ def api(address, method, path, body=None, timeout=3600):
     return json.loads(reply) if reply else {}
 
 
-def run_program(valgrind, exe, until_ms, rust_dos_args, out_file, env):
+def run_program(valgrind, exe, until_ms, rust_dos_args, out_file, env, config=None):
     """Runs `exe` under Callgrind to `until_ms` of emulated time, then
-    quits it. Callgrind writes `out_file` as the program exits."""
+    quits it, with the configuration file `config` if given. Callgrind
+    writes `out_file` as the program exits."""
     import threading
+    added = PROGRAM_ARGS if config is None else ["--config", config, *PROGRAM_ARGS[1:]]
     cmd = [valgrind, "--tool=callgrind", f"--callgrind-out-file={out_file}",
-           *COUNTED, str(exe), *PROGRAM_ARGS, *rust_dos_args]
+           *COUNTED, str(exe), *added, *rust_dos_args]
     print(f"icount: {' '.join(cmd)}", file=sys.stderr)
     proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, text=True)
     found = threading.Event()
@@ -481,7 +493,13 @@ def inner_program(args):
     for side in ("base", "head"):
         exe = build_program(work / side, work / f"{side}-target", args.jobs, env)
         out = work / f"{side}.callgrind.out"
-        run_program(valgrind, exe, args.until_ms, args.rust_dos_args, out, run_env)
+        for folder in map(Path, args.fresh or []):
+            # (Not a folder that holds a home or the system's.)
+            if len(folder.resolve().parts) < 4:
+                fail(f"--fresh {folder} is too near the root to empty")
+            shutil.rmtree(folder, ignore_errors=True)
+            folder.mkdir(parents=True)
+        run_program(valgrind, exe, args.until_ms, args.rust_dos_args, out, run_env, args.config)
         results[side] = callgrind_costs(out)
         if not results[side][0]:
             fail(f"the {side}'s run counted nothing: its rust-dos has no function "
@@ -510,6 +528,9 @@ def main():
                        help="the emulated milliseconds to run for")
         p.add_argument("--top", type=int, default=20, help="the functions to list")
         p.add_argument("--sdl3-lib", help="the folder with libSDL3.so, on the Linux side")
+        p.add_argument("--config", help="the rust-dos configuration file to run with")
+        p.add_argument("--fresh", action="append", metavar="DIR",
+                       help="a folder on the Linux side to empty before each run")
     else:
         p.add_argument("--markdown", help="append the table to this file as Markdown")
     # Set by the Windows side when it runs this script in WSL.
@@ -532,12 +553,16 @@ def main():
         sha = gather(repo, base, staging)
         windows = os.name == "nt"
         rest = ["program"] if program else []
-        for flag in ("jobs", "work", "markdown", "until_ms", "top", "sdl3_lib"):
+        for flag in ("jobs", "work", "markdown", "until_ms", "top", "sdl3_lib", "config"):
             value = getattr(args, flag, None)
             if value is not None:
                 if flag == "markdown" and windows:
                     value = to_wsl(value)
+                if flag == "config":
+                    value = arg_to_wsl(value) if windows else os.path.abspath(value)
                 rest += [f"--{flag.replace('_', '-')}", str(value)]
+        for folder in getattr(args, "fresh", None) or []:
+            rest += ["--fresh", arg_to_wsl(folder) if windows else folder]
         if not program and args.filter:
             rest.append(args.filter)
         if windows:
