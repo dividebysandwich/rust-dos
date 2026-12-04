@@ -2894,6 +2894,123 @@ fn a_win16_loop_that_polls_the_cd_audio_mode_is_skipped_until_the_play_ends() {
 }
 
 #[test]
+fn a_win16_loop_that_polls_a_movies_mode_by_string_is_skipped_until_the_play_ends() {
+    // Magic: The Gathering's intro (MTGSHELL): the movie plays, and the
+    // program asks its mode with mciSendString("status m mode") in a
+    // loop until it reads "stopped". The mode stays "playing" until the
+    // multimedia thread finds the play's end at its time, at an event.
+    // The skipping machine has to see the mode change in the same pass
+    // as the one that runs every pass, and leave the loop with the same
+    // answer: "stopped" ('s', 73h).
+    use win16::{CODE, Code, program};
+    const BUFFER: u16 = 0x200;
+    let mut code = Code::new();
+    // mciSendString(command, DS:BUFFER, 32, 0): the command's offset in
+    // the code segment is patched in at `at`.
+    let send = |code: &mut Code| -> u16 {
+        code.emit(&[0x0E, 0x68]); // push cs; push the command
+        let at = code.here();
+        code.emit(&[0, 0])
+            .emit(&[0x1E]) // push ds
+            .push(BUFFER)
+            .push(32)
+            .push(0)
+            .call("MMSYSTEM", 702);
+        at
+    };
+    let open = send(&mut code);
+    let play = send(&mut code);
+    let top = code.here();
+    let status = send(&mut code);
+    code.emit(&[0x1E]) // push ds
+        .push(0x10) // the MSG at DS:10h
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(1) // PM_REMOVE
+        .call("USER", 109) // PeekMessage
+        .call("USER", 13) // GetTickCount
+        .emit(&[0x80, 0x3E, 0x00, 0x02, b'p']); // cmp byte [200h],'p'
+    let back = top as i32 - (code.here() as i32 + 2);
+    code.emit(&[0x74, back as i8 as u8]) // je top
+        .emit(&[0xA0, 0x00, 0x02]) // mov al,[200h]
+        .exit_al();
+    for (at, text) in [
+        (open, &b"open C:\\M.AVI alias m\0"[..]),
+        (play, b"play m\0"),
+        (status, b"status m mode\0"),
+    ] {
+        let here = code.here();
+        code.patch(at, here);
+        code.emit(text);
+    }
+    let program = program(&code, CODE);
+    let test = "win16_movie_mode";
+    let with_movie = |name: &str, core: CoreMode, skip: bool| {
+        let mut cpu = machine_with(test, name, ("T.EXE", program.as_slice()), core, skip);
+        let dir = Path::new("target/idle_tests").join(test).join(name);
+        fs::write(dir.join("M.AVI"), movie()).unwrap();
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(rust_dos::cpu::HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        cpu
+    };
+    let mut a = with_movie("a", CoreMode::Normal, false);
+    let mut b = with_movie("b", CoreMode::Dynamic, true);
+    if let Err(e) = lockstep(&mut a, &mut b, 600, 100_000, |_, _| {}) {
+        panic!("{}: {}\n  {:?}", test, e, b.bus.observe.stats);
+    }
+    let stats = b.bus.observe.stats;
+    println!("{}: {:?}", test, stats);
+    assert_eq!((a.errorlevel, b.errorlevel), (b's', b's'), "the play ended");
+    assert!(stats.proofs >= 10 && stats.skipped > 200_000, "{:?}", stats);
+}
+
+/// A movie of twelve uncompressed 24-bit 32x32 pictures at 25 a second,
+/// with an index: 480 ms.
+fn movie() -> Vec<u8> {
+    fn chunk(out: &mut Vec<u8>, id: &[u8], data: &[u8]) {
+        out.extend_from_slice(id);
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(data);
+    }
+    let le = |v: u32| v.to_le_bytes();
+    let mut strh = vec![0; 56];
+    strh[..4].copy_from_slice(b"vids");
+    strh[20..24].copy_from_slice(&le(1));
+    strh[24..28].copy_from_slice(&le(25));
+    strh[32..36].copy_from_slice(&le(12));
+    let mut bih = vec![0; 40];
+    bih[..4].copy_from_slice(&le(40));
+    bih[4..8].copy_from_slice(&le(32));
+    bih[8..12].copy_from_slice(&le(32));
+    bih[12..16].copy_from_slice(&[1, 0, 24, 0]);
+    let mut strl = b"strl".to_vec();
+    chunk(&mut strl, b"strh", &strh);
+    chunk(&mut strl, b"strf", &bih);
+    let mut hdrl = b"hdrl".to_vec();
+    chunk(&mut hdrl, b"avih", &[0; 56]);
+    chunk(&mut hdrl, b"LIST", &strl);
+    let mut movi = b"movi".to_vec();
+    let mut idx1 = Vec::new();
+    for _ in 0..12 {
+        idx1.extend_from_slice(b"00db");
+        idx1.extend_from_slice(&le(0x10));
+        idx1.extend_from_slice(&le(movi.len() as u32));
+        idx1.extend_from_slice(&le(32 * 32 * 3));
+        chunk(&mut movi, b"00db", &[0, 0, 255].repeat(32 * 32));
+    }
+    let mut body = b"AVI ".to_vec();
+    chunk(&mut body, b"LIST", &hdrl);
+    chunk(&mut body, b"LIST", &movi);
+    chunk(&mut body, b"idx1", &idx1);
+    let mut out = Vec::new();
+    chunk(&mut out, b"RIFF", &body);
+    out
+}
+
+#[test]
 fn a_win16_loop_with_a_long_count_on_its_stack_is_skipped() {
     // MFC's CWinThread::Run in a 16-bit program (Metal Marines) keeps its
     // idle count, a LONG, in its frame on the 16-bit stack: every pass
