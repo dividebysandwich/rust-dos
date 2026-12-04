@@ -175,7 +175,10 @@ pub struct Dib {
     pub top_down: bool,
     pub compression: u32,
     /// The file mapping its bits are in and their offset, if one was
-    /// given.
+    /// given, kept only to let the view go when the bitmap is deleted.
+    /// GetObject gives 0 for both, as Windows 9x does. The program may
+    /// have closed the mapping since, and its number may now be another
+    /// handle's, so `section` is never looked up as a handle.
     pub section: u32,
     pub offset: u32,
 }
@@ -923,13 +926,18 @@ fn get_object_as(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
             if let Some(dib) = &bitmap.dib
                 && (size as usize) >= 84
             {
-                // DIBSECTION: the BITMAP, the header, the masks, the
-                // section and its offset.
+                // DIBSECTION: the BITMAP, the header, the masks, then
+                // dshSection and dsOffset, which Windows 95 and 98 set
+                // to 0 even for a DIB section made in a file mapping
+                // (fixtures/probe-dibsection-handle). A program that
+                // closes dshSection after DeleteObject, as Magic: The
+                // Gathering does, would otherwise close a handle it had
+                // closed, which by then may be another of its own.
                 let mut header = dib.header.clone();
                 header.resize(40, 0);
                 b.extend(header);
                 b.extend(le(&dib.masks));
-                b.extend(le(&[dib.section, dib.offset]));
+                b.extend(le(&[0, 0]));
             }
             b
         }

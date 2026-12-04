@@ -324,11 +324,13 @@ against that DLL's results in `undname_vc6.txt`).
   and D: as under the built-in DOS, CD images included (`GetDriveType`
   says CD-ROM, `GetVolumeInformation` gives the label the CD check
   wants).
-- The built-in DOS has no long file names (`INT 21h` AX=71xxh returns
-  7100h, in `src/interrupts/int21.rs`), but its host drives keep the
-  host's names, which are the long ones Windows 95 shows, and KERNEL32
-  uses them (`kernel32/path.rs`). Names on disk images and CDs are 8.3
-  alone.
+- Host drives keep the host's names, which are the long ones Windows 95
+  shows, and KERNEL32 uses them (`kernel32/path.rs`). Names on disk
+  images and CDs are 8.3 alone. While a Windows program runs, `INT 21h`
+  AX=71xxh gives the long file name functions of Windows 95's VFAT on
+  the same names (`src/interrupts/lfn.rs`); a Win16 task's calls go
+  there through the transfer buffer (`src/win16/dos.rs`). The built-in
+  DOS alone answers 7100h, as plain MS-DOS 7 does.
 - The registry is a tree in Rust (`registry.rs`), the system's, shared
   by the processes and kept in save states. It is seeded with the keys
   games read (`HKLM\Software\Microsoft\Windows\CurrentVersion` with
@@ -411,9 +413,11 @@ against that DLL's results in `undname_vc6.txt`).
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another kind
   (`forwarders.rs`): no stubs, only an export directory whose every entry
   forwards to `MSVCRT.DLL`'s function of the same name, but for the few
-  whose arguments the older runtime lays out otherwise. The loader loads
-  them as DLL files and follows the forwarders, so they are modules of their
-  own names.
+  whose arguments the older runtime lays out otherwise. `MSVCRT20.DLL` also
+  forwards Visual C++ 2's iostream classes, which the built-in `MSVCRT.DLL`
+  has for it alone (`msvcrt/iostream.rs`). The loader loads them as DLL
+  files and follows the forwarders, so they are modules of their own
+  names.
 
   The files are writable, as Windows' own are, and show as
   FILE_ATTRIBUTE_ARCHIVE. A file of the same name on C: wins: a game

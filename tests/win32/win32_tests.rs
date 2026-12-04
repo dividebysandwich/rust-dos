@@ -7373,6 +7373,91 @@ fn a_read_write_mapping_writes_back_only_the_pages_it_read() {
     assert!(written == expected, "the file isn't the one expected");
 }
 
+/// GetObject of a DIB section made in a file mapping gives 0 for its
+/// dshSection and dsOffset, as Windows 95 and 98 do
+/// (fixtures/probe-dibsection-handle), and the bits at the offset
+/// asked for. Magic: The Gathering closes its mapping after
+/// CreateDIBSection, and dshSection after DeleteObject when it isn't 0;
+/// DeleteObject still succeeds after the mapping is closed. A bit each
+/// in the exit code.
+#[test]
+fn a_dib_sections_section_and_offset_read_back_as_zero() {
+    const PAGE_READWRITE: i32 = 4;
+    const INFO: u32 = 0x00;
+    const BITS: u32 = 0x40;
+    const DS: u32 = 0x80;
+    let kernel: &[&str] = &["CreateFileMappingA", "CloseHandle"];
+    let user: &[&str] = &["GetDC"];
+    let gdi: &[&str] = &["CreateDIBSection", "GetObjectA", "DeleteObject"];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", kernel),
+        ("USER32.DLL", user),
+        ("GDI32.DLL", gdi),
+    ];
+    // A 16 by 16, 24-bit BITMAPINFOHEADER.
+    let mut data = vec![0u8; 0xE0];
+    for (i, w) in [40u32, 16, 16, 1 | 24 << 16].iter().enumerate() {
+        data[4 * i..4 * i + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let mut i = 0;
+            for (_, names) in imports {
+                if let Some(n) = names.iter().position(|n| *n == name) {
+                    return l.import(i + n);
+                }
+                i += names.len();
+            }
+            unreachable!()
+        };
+        a.xor(ebx, ebx)?;
+        push_args(a, &[-1, 0, PAGE_READWRITE, 0, 0x1_0000, 0])?;
+        a.call(f("CreateFileMappingA"))?;
+        a.mov(edi, eax)?;
+        a.push(0)?;
+        a.call(f("GetDC"))?;
+        a.push(0x100)?;
+        a.push(edi)?;
+        push_args(a, &[l.at(INFO) as i32, 0, l.at(BITS) as i32])?;
+        a.push(eax)?;
+        a.call(f("CreateDIBSection"))?;
+        a.mov(esi, eax)?;
+        a.push(edi)?;
+        a.call(f("CloseHandle"))?;
+        push_args(a, &[84, l.at(DS) as i32])?;
+        a.push(esi)?;
+        a.call(f("GetObjectA"))?;
+        a.cmp(eax, 84)?;
+        bit_if_equal(a, 0)?;
+        a.cmp(dword_ptr(l.at(DS + 0x4C)), 0)?;
+        bit_if_equal(a, 1)?;
+        a.cmp(dword_ptr(l.at(DS + 0x50)), 0)?;
+        bit_if_equal(a, 2)?;
+        // bmBits is the bits CreateDIBSection gave, 100h into the view.
+        a.mov(eax, dword_ptr(l.at(DS + 0x14)))?;
+        a.cmp(eax, dword_ptr(l.at(BITS)))?;
+        bit_if_equal(a, 3)?;
+        a.and(eax, 0xFFF)?;
+        a.cmp(eax, 0x100)?;
+        bit_if_equal(a, 4)?;
+        // DeleteObject lets the view go though the mapping is closed.
+        a.push(esi)?;
+        a.call(f("DeleteObject"))?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 5)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, text) = run_files_in("dib_section_zero", &[("T.EXE", exe)], 16);
+    assert_eq!(
+        code,
+        0x3F,
+        "the checks that failed: {:06b} {}",
+        !code & 0x3F,
+        text
+    );
+}
+
 /// The calls made while there is a file mapping don't look for mappings
 /// to let go unless one of them let something go: the only sweep after
 /// a call is the one after the close of the mapping's handle, which
@@ -19069,6 +19154,106 @@ fn keyboard_and_mouse_hooks_see_input_before_the_program() {
     });
     let code = run_family("input_hooks", &[("T.EXE", parent)]);
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
+fn a_mouse_message_goes_where_the_windows_hit_test_says() {
+    // T.EXE's window answers WM_NCHITTEST with HTCAPTION all over. As on
+    // Windows, the thread that takes a click first asks the window under
+    // the cursor which part of it the click is in, with the point on the
+    // screen, and the answer makes the click a non-client one: the
+    // program gets WM_NCLBUTTONDOWN, with HTCAPTION and the point on the
+    // screen, and no WM_LBUTTONDOWN. (Motocross Madness finds its menu's
+    // button under the cursor there, #2896.)
+    const WM_NCHITTEST: i32 = 0x0084;
+    const WM_LBUTTONDOWN: i32 = 0x0201;
+    const WM_NCLBUTTONDOWN: i32 = 0x00A1;
+    const HTCAPTION: i32 = 2;
+    const MOUSEEVENTF_LEFTDOWN: i32 = 0x0002;
+    const MOUSEEVENTF_LEFTUP: i32 = 0x0004;
+    fn ae(a: &mut CodeAssembler, r: AsmRegister8) -> Result<(), IcedError> {
+        a.setae(r)
+    }
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "PeekMessageA",
+        "DispatchMessageA",
+        "SetCursorPos",
+        "mouse_event",
+    ];
+    // What the window procedure and the program saw: WM_NCHITTEST's count
+    // at 0xA0 and its last lParam at 0xA4; the count of WM_NCLBUTTONDOWN
+    // at 0x80 and its wParam and lParam at 0x84 and 0x88; the count of
+    // WM_LBUTTONDOWN at 0x8C. A MSG at 0xC0.
+    let data = session_data(&[(0x10, "Frame")]);
+    let exe = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        session_class(a, l, f, |a| {
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_NCHITTEST)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xA0)))?;
+            a.mov(eax, dword_ptr(esp + 16))?;
+            a.mov(dword_ptr(l.at(0xA4)), eax)?;
+            a.mov(eax, HTCAPTION)?;
+            a.ret_1(16)?;
+            a.set_label(&mut other)?;
+            a.nop()
+        })?;
+        session_window(a, l, f)?;
+        pump(a, l, f, 0xC0)?;
+        a.mov(dword_ptr(l.at(0xA0)), 0)?;
+        push_args(a, &[20, 10])?;
+        a.call(f("SetCursorPos"))?;
+        for flags in [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP] {
+            push_args(a, &[flags, 0, 0, 0, 0])?;
+            a.call(f("mouse_event"))?;
+        }
+        let msg = l.at(0xC0) as i32;
+        let mut next = a.create_label();
+        let mut client = a.create_label();
+        let mut done = a.create_label();
+        a.set_label(&mut next)?;
+        push_args(a, &[msg, 0, 0, 0, PM_REMOVE])?;
+        a.call(f("PeekMessageA"))?;
+        a.test(eax, eax)?;
+        a.je(done)?;
+        a.mov(eax, dword_ptr(l.at(0xC4)))?;
+        a.cmp(eax, WM_LBUTTONDOWN)?;
+        a.je(client)?;
+        a.cmp(eax, WM_NCLBUTTONDOWN)?;
+        a.jne(next)?;
+        a.inc(dword_ptr(l.at(0x80)))?;
+        for (from, to) in [(0xC8, 0x84), (0xCC, 0x88)] {
+            a.mov(eax, dword_ptr(l.at(from)))?;
+            a.mov(dword_ptr(l.at(to)), eax)?;
+        }
+        a.jmp(next)?;
+        a.set_label(&mut client)?;
+        a.inc(dword_ptr(l.at(0x8C)))?;
+        a.jmp(next)?;
+        a.set_label(&mut done)?;
+        a.xor(ebx, ebx)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 1)?;
+        bit_if(a, ae, 0)?;
+        a.cmp(dword_ptr(l.at(0xA4)), 10 << 16 | 20)?;
+        bit_if(a, eq, 1)?;
+        a.cmp(dword_ptr(l.at(0x80)), 1)?;
+        bit_if(a, eq, 2)?;
+        a.cmp(dword_ptr(l.at(0x84)), HTCAPTION)?;
+        bit_if(a, eq, 3)?;
+        a.cmp(dword_ptr(l.at(0x88)), 10 << 16 | 20)?;
+        bit_if(a, eq, 4)?;
+        a.cmp(dword_ptr(l.at(0x8C)), 0)?;
+        bit_if(a, eq, 5)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("hit_test_asked", &[("T.EXE", exe)]);
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
 }
 
 #[test]
