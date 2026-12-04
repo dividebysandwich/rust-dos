@@ -26,22 +26,50 @@ impl Bus {
         // Windows hasn't read yet is read (error code bit 0 clear: no page
         // there). One that needs a page the pool doesn't have faults, and
         // the system's handler makes room.
+        let mut waits = false;
         if let Err(error) = walk
             && error & 1 == 0
-            && (crate::win32::memory::page_in(self, paging.cr3, lin)
-                == crate::win32::memory::PageIn::Done
-                || crate::win32::mapping::page_in(self, paging.cr3, lin)
-                    == crate::win32::mapping::PageIn::Done)
         {
-            walk = walk_tables(self, paging, lin, write);
+            use crate::win32::{mapping, memory};
+            let done = match memory::page_in(self, paging.cr3, lin) {
+                memory::PageIn::Done => true,
+                memory::PageIn::Full => {
+                    waits = true;
+                    false
+                }
+                memory::PageIn::No => {
+                    let read = mapping::page_in(self, paging.cr3, lin);
+                    waits = read == mapping::PageIn::Full;
+                    read == mapping::PageIn::Done
+                }
+            };
+            if done {
+                walk = walk_tables(self, paging, lin, write);
+            }
         }
         match walk {
             Ok(walked) => Some(((walked.page | (lin & 0xFFF)) & self.a20_mask) as usize),
             Err(error) => {
                 self.guest_fault = Some((lin, error));
+                self.guest_fault_waits = waits;
                 None
             }
         }
+    }
+
+    /// Whether a service's access found a page that the program can't
+    /// reach, rather than one the system's handler puts there once it has
+    /// made room in the pool. If so, the fault is dropped, so the service
+    /// can fail the call as Windows 9x's KERNEL32 does when it checks a
+    /// pointer it was given, where the processor would raise an access
+    /// violation in the program. A fault the system resolves stays, and
+    /// the service runs again after it.
+    pub fn take_access_violation(&mut self) -> bool {
+        if self.guest_fault.is_none() || self.guest_fault_waits {
+            return false;
+        }
+        self.guest_fault = None;
+        true
     }
 
     /// Whether a service's access found a page missing: it has to run

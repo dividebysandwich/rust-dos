@@ -147,6 +147,11 @@ pub struct Bus {
     /// `guest.rs`.
     pub guest_paging: Option<crate::cpu::paging::GuestPaging>,
     pub guest_fault: Option<(u32, u32)>,
+    /// Whether the page of `guest_fault` is one the program may touch that
+    /// the system puts there once it has made room in the pool: a page of
+    /// its memory in the page file, or of a view of a file. The others are
+    /// pages the program can't reach (`Bus::take_access_violation`).
+    pub guest_fault_waits: bool,
     pub keyboard_buffer: VecDeque<u16>, // Stores (Scancode << 8) | ASCII
     /// How many times a service waited for a key (`Cpu::key_wait`):
     /// `rust-dos run` ends a program that waits for good.

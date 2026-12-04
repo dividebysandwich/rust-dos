@@ -184,20 +184,38 @@ fn put_path(cpu: &mut Cpu, buffer: u32, size: u32, filepart: u32, s: &str) -> Op
     Some(len)
 }
 
+/// `put_string` for the functions whose buffer Windows 98's KERNEL32
+/// checks first: a buffer the program can't write to fails the call with
+/// 0 and ERROR_INVALID_PARAMETER, and raises no exception in the program
+/// (`fixtures/probe-directory-buffer`).
+fn put_string_checked(cpu: &mut Cpu, buffer: u32, size: u32, s: &str) -> Option<u32> {
+    let len = put_string(cpu, buffer, size, s);
+    if cpu.bus.take_access_violation() {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
+    }
+    len
+}
+
 /// GetWindowsDirectoryA(buffer, size).
 pub(super) fn get_windows_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    put_string(cpu, args[0], args[1], WINDOWS)
+    put_string_checked(cpu, args[0], args[1], WINDOWS)
 }
 
 /// GetSystemDirectoryA(buffer, size).
 pub(super) fn get_system_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    put_string(cpu, args[0], args[1], SYSTEM)
+    put_string_checked(cpu, args[0], args[1], SYSTEM)
 }
 
-/// GetCurrentDirectoryA(size, buffer).
+/// GetCurrentDirectoryA(size, buffer). Windows 98 checks a buffer that
+/// isn't NULL (Yoda Stories' WaveMix passes 0x104, #3026); a NULL one
+/// with room for the path faults there, and ends the program.
 pub(super) fn get_current_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let dir = current_directory(cpu, cpu.bus.disk.get_current_drive());
-    put_string(cpu, args[1], args[0], &dir)
+    match args[1] {
+        0 => put_string(cpu, 0, args[0], &dir),
+        buffer => put_string_checked(cpu, buffer, args[0], &dir),
+    }
 }
 
 /// SetCurrentDirectoryA(path): the directory, and its drive, become the
