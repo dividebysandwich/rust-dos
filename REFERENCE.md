@@ -327,7 +327,7 @@ for RetroArch and the other libretro frontends. Releases include it as
 with a game:
 
 ```sh
-retroarch -L rust_dos_libretro.so ~/games/keen.zip
+retroarch -L rust_dos_libretro.so ~/game-files/keen.zip
 ```
 
 It takes a game's folder, a program, a zip or 7z archive, a

@@ -43,6 +43,7 @@ mod main_host;
 mod main_report;
 mod monitor_power;
 mod parent_watch;
+mod path_errors;
 mod run_lock;
 mod sdl_audio;
 mod sdl_keys;
@@ -202,6 +203,7 @@ fn main() -> Result<ExitCode, String> {
         Ok(drive_c) => drive_c,
         Err(e) => return Ok(startup::start_failed(&args, &e)),
     };
+    sdl_audio::quiet_pipewire();
     // The machine-wide run lock, held until rust-dos ends; a run that
     // gives up waiting, or whose watched parent ends meanwhile, exits
     // before any window or device opens.
@@ -218,7 +220,10 @@ fn main() -> Result<ExitCode, String> {
             .then(rust_dos::version_check::Check::start);
     // A game to launch: its profile, read now so its memory size is the
     // machine's.
-    let (startup_game, memory) = game_to_launch(&args, &config, &settings)?;
+    let (startup_game, memory) = match game_to_launch(&args, &config, &settings) {
+        Ok(found) => found,
+        Err(e) => return Ok(startup::start_failed(&args, &e)),
+    };
 
     let mut cursor_visible = true;
     let mut last_blink = std::time::Instant::now();
@@ -2202,7 +2207,7 @@ fn main() -> Result<ExitCode, String> {
             &mut cpu.bus,
             settings.voodoo_renderer(),
             &settings.voodoo,
-            det.is_none(),
+            det.is_some(),
         );
         if !voodoo_gl
             && !voodoo_picture

@@ -1,0 +1,12 @@
+{
+ "args": {
+  "game": {
+   "quake2.exe": "57a747b01f9513b723a96161981fdcba",
+   "ref_gl.dll": "0dc9da2c1cd4799238cd73d08216e757",
+   "baseq2/gamex86.dll": "4d0035eab1f6e8487bb3a9ff478b9661",
+   "baseq2/pak0.pak": "e7d524bf4fff1ac97cff275a3fe4e99e",
+   "baseq2/pak1.pak": "be973806b662e4ecbe4a9a96c172f6a7",
+   "baseq2/pak2.pak": "a67ba7ba671a22623d4061537653205b"
+  }
+ }
+}

@@ -6,19 +6,12 @@ place. [CONFIGURATION.md](CONFIGURATION.md) has every setting the
 tutorials use, and the links after each one go to the part that explains
 it.
 
-Most tutorials make a game profile: a file such as `games/doom.conf` in the
-`games` folder beside your `rust-dos.conf` (`%APPDATA%\rust-dos\games` on
-Windows, `~/.config/rust-dos/games` on Linux,
-`~/Library/Application Support/rust-dos/games` on macOS; make the folder
-if it isn't there). A profile holds only what differs from your
-`rust-dos.conf`, and its settings and drives are put back as they were
-when the game ends. Start one with `rust-dos --game doom`, or from the
-Games page of the settings window (Ctrl+F12).
+Most tutorials make a game profile: a small configuration file with the
+game's settings, its drives and the commands that start it. A profile
+holds only what differs from your `rust-dos.conf`, and its settings and
+drives are put back as they were when the game ends.
 
-Paths in a profile are relative to the `games` folder, `~` is your home
-folder, and a path with spaces goes in quotes. On Windows, either kind
-of slash works: `C=D:\Games\Doom` or `C="D:/My Games/Doom"`.
-
+* [Where the files go](#where-the-files-go)
 * [Which tutorial](#which-tutorial)
 * DOS games: [from a folder](#a-dos-game-from-a-folder),
   [in a profile](#a-dos-game-in-a-profile),
@@ -34,6 +27,80 @@ of slash works: `C=D:\Games\Doom` or `C="D:/My Games/Doom"`.
   [demanding 3D, on the ToadForce](#a-demanding-windows-3d-game-toadforce),
   [on a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image)
   and [on a Voodoo2 in Windows 98](#a-windows-98-game-on-a-voodoo2)
+
+## Where the files go
+
+A game with a profile has files in two places: the profile in
+Rust-DOS's configuration folder, and the game's own files (its CD image,
+the folder that becomes drive C:) in a folder you choose. The
+configuration folder is:
+
+| System | Configuration folder |
+|---|---|
+| Windows | `%APPDATA%\rust-dos\` |
+| Linux | `~/.config/rust-dos/` (or `$XDG_CONFIG_HOME/rust-dos/`) |
+| macOS | `~/Library/Application Support/rust-dos/` |
+
+For the game on a CD image [below](#a-dos-game-on-a-cd-image), the files
+on Linux are:
+
+```
+~/.config/rust-dos/            the configuration folder
+├── rust-dos.conf              settings for every game, created on first start
+├── games/                     the profiles: create this folder yourself
+│   └── descent2.conf          the game's profile, the file in the tutorial
+└── saves/
+    └── descent2/              what the game writes (overlay=true), created by Rust-DOS
+
+~/game-files/descent-2/        the game's own files: any folder works
+├── disc.cue, disc.bin         the CD image
+└── installed/                 the game's drive C:: create it yourself, empty
+```
+
+and the game starts with:
+
+```sh
+rust-dos --game descent2
+```
+
+On Windows the profile is `%APPDATA%\rust-dos\games\descent2.conf`, and
+the game's files can be in `D:\Games\Descent 2`, say.
+
+- **The profile** goes in the `games` folder of the configuration
+  folder, never beside the game's files. `--game` takes its file name
+  without `.conf` (`descent2`), or the `name=` in its `[game]`. Its
+  comment line in each tutorial (`# games/descent2.conf`) gives the
+  path in the configuration folder. The Games page of the settings
+  window (Ctrl+F12) lists the profiles and starts them too.
+- **The game's files** are named in the profile's `[drives]`, with full
+  paths or paths from `~`, your home folder. A relative path is taken
+  from the `games` folder, not from the folder you start Rust-DOS in.
+  On Linux the case of each letter counts (`Sorry.iso` and `sorry.iso`
+  are two files). A path with spaces goes in quotes, and on Windows
+  either kind of slash works: `C=D:\Games\Doom` or
+  `C="D:/My Games/Doom"`.
+- **The `installed` folder** is the game's hard disk: the game sees it
+  as drive C:, and its installer copies the game into it. Create it
+  yourself before the first start, as an empty folder, in your file
+  manager or with `mkdir -p ~/game-files/descent-2/installed`
+  (`mkdir "D:\Games\Descent 2\installed"` on Windows). Rust-DOS doesn't
+  create it. For a game that is installed already, such as one copied from
+  a PC, its files go in this folder instead. Any name works for it, as
+  long as the profile's `C=` line names the same folder.
+- **A CD image** goes in the profile, on a `[drives]` line that ends in
+  `cdrom` (`D=~/game-files/descent-2/disc.cue cdrom`).
+- **`--game` starts the profile.** The `-d` option only sets drive C:
+  and reads no profile, so `rust-dos -d disc.iso` starts without the
+  profile's drives and commands. Leave `-d` out with `--game`, as the
+  profile mounts the drives.
+
+Rust-DOS reads the first `rust-dos.conf` it finds: the one `--config`
+names, one in the folder you start it from, one beside the program (a
+portable install), then the one in the configuration folder ([where
+Rust-DOS looks](CONFIGURATION.md#configuration-file)). The `games` and
+`saves` folders are always beside the `rust-dos.conf` it reads, so in a
+portable install they are beside the program. The first lines of the
+[log](REFERENCE.md#log-file) name the file it read.
 
 ## Which tutorial
 
@@ -68,7 +135,7 @@ The quickest way to try a game. Start Rust-DOS with the game's folder as
 drive C:
 
 ```sh
-rust-dos -d ~/games/doom/game
+rust-dos -d ~/game-files/doom/installed
 ```
 
 and type the game's program at the prompt (`DOOM`). Or start Rust-DOS
@@ -98,7 +165,7 @@ name=Doom
 overlay=true
 
 [drives]
-C=~/games/doom/game
+C=~/game-files/doom/installed
 
 [autoexec]
 C:
@@ -127,7 +194,7 @@ See: [game profiles](CONFIGURATION.md#game-profiles),
 Drop the archive onto the window, or:
 
 ```sh
-rust-dos --import ~/games/keen.zip
+rust-dos --import ~/game-files/keen.zip
 ```
 
 The archive becomes drive C: and a profile on the Games page, read
@@ -187,8 +254,8 @@ name=Descent II
 overlay=true
 
 [drives]
-C=~/games/descent-2/game
-D=~/games/descent-2/disc.cue cdrom
+C=~/game-files/descent-2/installed
+D=~/game-files/descent-2/disc.cue cdrom
 
 [autoexec]
 D:
@@ -198,18 +265,26 @@ CD \DESCENT2
 DESCENT2
 ```
 
-Each game has a folder of its own, `~/games/descent-2` here: `game` in it is
-drive C:, and the disc image sits beside it, so it doesn't show up on C:.
-`game` starts as an empty folder. The first start runs the installer from
-the CD; the `IF NOT EXIST` line skips it on later starts. Install to
-`C:\DESCENT2` so the line finds the game. CD audio tracks play from the
-image.
+```sh
+rust-dos --game descent2
+```
+
+[Where the files go](#where-the-files-go) shows where each file of this
+game is. The game's files have a folder of their own,
+`~/game-files/descent-2` here: `installed` in it is drive C:, and the disc
+image sits beside it, so it doesn't show up on C:. Create `installed`
+yourself, as an empty folder, before the first start
+(`mkdir -p ~/game-files/descent-2/installed`): Rust-DOS doesn't create it.
+The first start runs the installer from the CD, which installs the game
+into it; the `IF NOT EXIST` line skips the installer on later starts.
+Install to `C:\DESCENT2` so the line finds the game. CD audio tracks play
+from the image.
 
 Images that work: a CUE sheet with its BIN files (or with WAV, MP3, OGG or
 FLAC tracks), an ISO, a CHD, a CloneCD `.ccd`, an Alcohol 120% `.mds`, a
 BlindWrite `.b5t` or `.b6t`, and GOG's `.ins` and `.gog`. For a game on
-several CDs, list them all on the line (`D=~/games/my-game/disc1.cue
-~/games/my-game/disc2.cue cdrom`) and press Ctrl+F4 to change discs. A
+several CDs, list them all on the line (`D=~/game-files/my-game/disc1.cue
+~/game-files/my-game/disc2.cue cdrom`) and press Ctrl+F4 to change discs. A
 copy-protected disc may need an image that keeps more than an ISO does
 ([copy-protection.md](docs/copy-protection.md)).
 
@@ -224,17 +299,23 @@ name=The Secret of Monkey Island
 overlay=true
 
 [drives]
-C=~/games/monkey-island/game
-A=~/games/monkey-island/disk1.img ~/games/monkey-island/disk2.img ~/games/monkey-island/disk3.img ~/games/monkey-island/disk4.img
+C=~/game-files/monkey-island/installed
+A=~/game-files/monkey-island/disk1.img ~/game-files/monkey-island/disk2.img ~/game-files/monkey-island/disk3.img ~/game-files/monkey-island/disk4.img
 
 [autoexec]
 A:
 INSTALL
 ```
 
-The images go in A: one after the other: Ctrl+F4 puts the next one in
-when the installer asks for it. After the install, change the
-`[autoexec]` to start the game from C:.
+```sh
+rust-dos --game monkey
+```
+
+Create the `installed` folder yourself, empty, before the first start
+(`mkdir -p ~/game-files/monkey-island/installed`): it is drive C:, and the
+installer copies the game into it. The images go in A: one after the
+other: Ctrl+F4 puts the next one in when the installer asks for it. After
+the install, change the `[autoexec]` to start the game from C:.
 
 See: [mounting drives](CONFIGURATION.md#mounting-drives),
 [disk images](CONFIGURATION.md#disk-images).
@@ -288,19 +369,22 @@ overlay=true
 [emulator]
 voodoo=true
 cpu=pentium
-# Draw the card's picture again with OpenGL at twice its resolution;
-# leave these out to draw it as the card did
-voodoo_renderer=opengl
-voodoo_scale=2
+# Draw the card's picture again with OpenGL at three times its
+# resolution; voodoo_renderer=software draws it as the card did
+voodoo_scale=3
 
 [drives]
-C=~/games/tomb-raider/game
-D=~/games/tomb-raider/disc.cue cdrom
+C=~/game-files/tomb-raider/installed
+D=~/game-files/tomb-raider/disc.cue cdrom
 
 [autoexec]
 C:
 CD \TOMBRAID
 TOMB
+```
+
+```sh
+rust-dos --game tombraider-3dfx
 ```
 
 For a game made for the Voodoo2 (one that brings the Voodoo2's
@@ -311,12 +395,12 @@ page choose *Download Glide's DOS overlay...*. It fetches the overlay of
 the card you picked; the Voodoo Graphics and the Voodoo2 each have
 their own.
 
-The `voodoo_renderer` and `voodoo_scale` lines are optional. Without
-them Rust-DOS draws the 3D picture itself at the card's resolution
-(640x480 for Tomb Raider), as the real card did. With them your graphics
-card draws it again at `voodoo_scale` times that resolution: 2 gives
-1280x960, 4 (the most) gives 2560x1920. Add `voodoo_msaa=4` to smooth the
-jagged edges of the 3D shapes as well.
+The `voodoo_scale` line is optional. By default your graphics card draws
+the 3D picture again at `voodoo_scale` times the card's resolution (640x480
+for Tomb Raider): 2, the default, gives 1280x960, 3 gives 1920x1440 and 4
+(the most) gives 2560x1920. Add `voodoo_msaa=4` to smooth the jagged edges
+of the 3D shapes as well. With `voodoo_renderer=software` Rust-DOS draws
+the picture itself at the card's resolution, as the real card did.
 
 Your graphics card does this through OpenGL 3.2, which a graphics card or
 chip made in the last fifteen years has once its maker's driver is
@@ -346,8 +430,8 @@ cpu=pentium_ii
 win32_version=98se
 
 [drives]
-C=~/games/enemy-infestation/game
-D=~/games/enemy-infestation/disc.iso cdrom
+C=~/game-files/enemy-infestation/installed
+D=~/game-files/enemy-infestation/disc.iso cdrom
 
 [autoexec]
 SET TEMP=C:\WINDOWS\TEMP
@@ -358,11 +442,21 @@ CD \PROGRA~1\ENEMYI~1
 EI.EXE
 ```
 
-`~/games/enemy-infestation/game` starts as an empty folder: the setup
-installs into it. The `[emulator]` lines are the ones every Windows game
-wants: a Voodoo3 for Direct3D, OpenGL and Glide, a Pentium II for the
-instructions games of the time use, and Windows 98 SE. Add `memsize=128` for
-a 3D game from 1998 on.
+```sh
+rust-dos --game ei
+```
+
+The files go as [where the files go](#where-the-files-go) shows for the
+DOS game: the profile is `games/ei.conf` in the configuration folder
+(`~/.config/rust-dos/games/ei.conf` on Linux), and the game's files are in
+`~/game-files/enemy-infestation`. Create its `installed` folder yourself,
+empty, before the first start
+(`mkdir -p ~/game-files/enemy-infestation/installed`): it is drive C:, and
+the setup installs the game into it. The CD image is mounted by the
+profile's `D=` line, not by `-d`. The `[emulator]` lines are the ones
+every Windows game wants: a Voodoo3 for Direct3D, OpenGL and Glide, a
+Pentium II for the instructions games of the time use, and Windows 98 SE.
+Add `memsize=128` for a 3D game from 1998 on.
 
 The `[autoexec]` lines run at the DOS prompt, so they use 8.3 names
 (`PROGRA~1` for `Program Files`). After the first install, `DIR C:\` at
@@ -414,7 +508,7 @@ cpu=pentium_ii
 win32_version=98se
 
 [drives]
-C=~/games/rage-of-mages-2/game
+C=~/game-files/rage-of-mages-2/installed
 
 [autoexec]
 C:
@@ -422,13 +516,18 @@ CD \RAGE2
 ALLODS2.EXE -1024
 ```
 
-Here `~/games/rage-of-mages-2/game` is drive C:, and the game's folder was
-copied into it as `game/RAGE2`, so the game sees it as `C:\RAGE2`. Any
-folder name works: the game finds its folder through the registry, so the
-keys below name the same one. Keep a game's folder out of the root of C:,
-though: with its files there, Rage of Mages II stops at start. Games that
-read their folders or their CD's drive letter from the registry need those
-keys in `games/rage-of-mages-2.reg`, as REGEDIT4 text, beside the profile:
+```sh
+rust-dos --game rage-of-mages-2
+```
+
+Here `~/game-files/rage-of-mages-2/installed` is drive C:, and the game's
+folder was copied into it as `installed/RAGE2`, so the game sees it as
+`C:\RAGE2`. Any folder name works: the game finds its folder through the
+registry, so the keys below name the same one. Keep a game's folder out of
+the root of C:, though: with its files there, Rage of Mages II stops at
+start. Games that read their folders or their CD's drive letter from the
+registry need those keys in `games/rage-of-mages-2.reg`, as REGEDIT4 text,
+beside the profile:
 
 ```
 REGEDIT4
@@ -465,8 +564,8 @@ machine=svga_toadforce
 win32_version=98se
 
 [drives]
-C=~/games/zanzarah/game
-D=~/games/zanzarah/disc.iso cdrom
+C=~/game-files/zanzarah/installed
+D=~/game-files/zanzarah/disc.iso cdrom
 
 [autoexec]
 SET TEMP=C:\WINDOWS\TEMP
@@ -475,6 +574,10 @@ IF NOT EXIST C:\PROGRA~1\ZANZARAH\SYSTEM\ZANZARAH.EXE SETUP.EXE
 C:
 CD \PROGRA~1\ZANZARAH\SYSTEM
 ZANZARAH.EXE
+```
+
+```sh
+rust-dos --game zanzarah
 ```
 
 This is the tutorial for [a game installed from its CD
@@ -517,10 +620,14 @@ sbtype=sb16
 
 [drives]
 C=~/images/win98se.img
-D=~/games/glover/disc.iso cdrom
+D=~/game-files/glover/disc.iso cdrom
 
 [autoexec]
 BOOT -l C
+```
+
+```sh
+rust-dos --game glover-win98
 ```
 
 With `overlay=true` the image stays as it is: what Windows writes,
@@ -567,10 +674,14 @@ voodoo_memory=12
 
 [drives]
 C=~/images/win98se-voodoo2.img
-D=~/games/test-drive-4/disc.cue cdrom
+D=~/game-files/test-drive-4/disc.cue cdrom
 
 [autoexec]
 BOOT -l C
+```
+
+```sh
+rust-dos --game td4-voodoo2
 ```
 
 Windows 98 has no driver for the Voodoo2, so the image needs 3dfx's.

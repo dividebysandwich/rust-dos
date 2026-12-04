@@ -206,6 +206,14 @@ fn own_pci(cpu: &Cpu) -> Option<Pci> {
 /// version, the vendor, device, subsystem and revision, and the device
 /// identifier. The caller has zeroed the structure.
 pub fn write(cpu: &mut Cpu, at: u32) {
+    write_with_numbers_at(cpu, at, 1024);
+}
+
+/// Write the identity at `at` as [`write`] does, with the numbers (the
+/// driver's version and what follows it) `numbers` bytes on: 1024 in
+/// DDDEVICEIDENTIFIER and D3DADAPTER_IDENTIFIER8, 1056 in
+/// D3DADAPTER_IDENTIFIER9, which has the device's name between.
+pub fn write_with_numbers_at(cpu: &mut Cpu, at: u32, numbers: u32) {
     let identity = of(cpu);
     cpu.bus.guest_write_bytes(at, identity.driver.as_bytes());
     // In the ANSI code page, as the registry has it: the Vérité's é is
@@ -214,15 +222,16 @@ pub fn write(cpu: &mut Cpu, at: u32) {
     cpu.bus
         .guest_write_bytes(at + 512, &name[..name.len().min(511)]);
     let (low, high) = identity.version_parts();
-    cpu.bus.guest_write_32(at + 1024, low);
-    cpu.bus.guest_write_32(at + 1028, high);
+    let at = at + numbers;
+    cpu.bus.guest_write_32(at, low);
+    cpu.bus.guest_write_32(at + 4, high);
     if let Some(pci) = identity.pci {
-        cpu.bus.guest_write_32(at + 1032, pci.vendor.into());
-        cpu.bus.guest_write_32(at + 1036, pci.device.into());
-        cpu.bus.guest_write_32(at + 1040, pci.subsystem);
-        cpu.bus.guest_write_32(at + 1044, pci.revision.into());
+        cpu.bus.guest_write_32(at + 8, pci.vendor.into());
+        cpu.bus.guest_write_32(at + 12, pci.device.into());
+        cpu.bus.guest_write_32(at + 16, pci.subsystem);
+        cpu.bus.guest_write_32(at + 20, pci.revision.into());
     }
     for (i, w) in identity.guid().iter().enumerate() {
-        cpu.bus.guest_write_32(at + 1048 + 4 * i as u32, *w);
+        cpu.bus.guest_write_32(at + 24 + 4 * i as u32, *w);
     }
 }

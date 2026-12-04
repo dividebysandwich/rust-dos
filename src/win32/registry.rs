@@ -1385,15 +1385,16 @@ mod tests {
         assert_eq!(value("BitsPerPixel"), b"8\0");
     }
 
-    /// DirectX 8 is installed, as the built-in has D3D8 and DINPUT8: 8.0a
-    /// under Windows 95, which 8.1 doesn't support, 8.1 under 98, as their
-    /// installers write Version and InstalledVersion.
+    /// The newest DirectX the built-in DLLs allow is installed: 8.0a
+    /// under Windows 95, which 8.1 and 9 don't support, 9.0c under 98,
+    /// with what their installers write. 9.0c's writes Version, RC and
+    /// Debug, and no InstalledVersion.
     #[test]
     fn directxs_version_follows_the_setting() {
         for (windows, version, installed) in [
-            (Win95, &b"4.08.00.0400\0"[..], [0, 0, 0, 8, 0, 0, 0, 0]),
-            (Win98, b"4.08.01.0881\0", [0, 0, 0, 8, 0, 0, 0, 1]),
-            (Win98Se, b"4.08.01.0881\0", [0, 0, 0, 8, 0, 0, 0, 1]),
+            (Win95, &b"4.08.00.0400\0"[..], Some([0, 0, 0, 8, 0, 0, 0, 0])),
+            (Win98, b"4.09.00.0904\0", None),
+            (Win98Se, b"4.09.00.0904\0", None),
         ] {
             let registry = Registry::seeded(None, windows);
             let dx = registry
@@ -1401,7 +1402,10 @@ mod tests {
                 .unwrap();
             let value = |name| registry.value(dx, name).unwrap().data.clone();
             assert_eq!(value("Version"), version, "{windows:?}");
-            assert_eq!(value("InstalledVersion"), installed, "{windows:?}");
+            let found = registry.value(dx, "InstalledVersion").map(|v| v.data.clone());
+            assert_eq!(found, installed.map(|i| i.to_vec()), "{windows:?}");
+            assert_eq!(value("RC"), b"0\0", "{windows:?}");
+            assert_eq!(value("Debug"), b"0\0", "{windows:?}");
         }
     }
 

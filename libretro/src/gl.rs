@@ -26,6 +26,7 @@ use rust_dos::video::Frame;
 use rust_dos::video::shader::{self, Glsl, Shader};
 use rust_dos::voodoo::gl::{TextureBarrier, VoodooGl};
 use rust_dos::voodoo::{Renderer, VoodooSettings};
+use rust_dos::voodoo::{SETUP_CRASHED as VOODOO_SETUP_CRASHED, SETUP_MARK as VOODOO_SETUP_MARK};
 
 use crate::Callbacks;
 use crate::ffi::*;
@@ -158,6 +159,9 @@ pub struct Screen {
     voodoo_key: Option<(u32, u32, u32)>,
     /// Why OpenGL can't draw the card, once it couldn't.
     voodoo_failed: Option<String>,
+    /// The mark that the card's renderer is being set up, kept to the
+    /// frame after (`setup_guard`).
+    voodoo_guard: Option<SetupGuard>,
     /// The context's texture barrier, for the card's blending.
     texture_barrier: Option<TextureBarrier>,
 }
@@ -206,6 +210,7 @@ impl Screen {
                 voodoo: None,
                 voodoo_key: None,
                 voodoo_failed: None,
+                voodoo_guard: None,
                 texture_barrier,
             })
         }
@@ -230,16 +235,21 @@ impl Screen {
         self.voodoo_key = None;
     }
 
-    /// With `renderer=opengl`, draw what the 3dfx card recorded;
-    /// true if its picture is the one to show (`present`'s `voodoo`).
-    /// Otherwise the card stops recording, and its picture is drawn in
-    /// software.
+    /// With `renderer` `auto` or `opengl`, draw what the 3dfx card
+    /// recorded; true if its picture is the one to show (`present`'s
+    /// `voodoo`). Otherwise the card stops recording, and its picture is
+    /// drawn in software. The renderer's setup is marked in `dir`
+    /// (`setup_guard`), so that a driver that crashed in it is left
+    /// alone at the next start, unless `renderer` is `opengl`.
     pub fn run_voodoo(
         &mut self,
         bus: &mut Bus,
         renderer: Renderer,
         settings: &VoodooSettings,
+        dir: Option<&Path>,
     ) -> bool {
+        // A frame went by since the renderer was set up.
+        self.voodoo_guard = None;
         let Some(card) = bus.voodoo.as_mut() else {
             self.drop_voodoo();
             return false;
@@ -249,7 +259,7 @@ impl Screen {
         // (the desktop frontend's is `VoodooGl::compose`), so it draws the
         // card in software. This is the core's limit, not the card's, so
         // the check lives here and the desktop frontend has none.
-        if renderer != Renderer::OpenGl
+        if !renderer.wants_opengl(false)
             || card.banshee.is_some()
             || self.voodoo_failed.is_some()
         {
@@ -263,16 +273,34 @@ impl Screen {
         if !card.mirror_attached() || self.voodoo.is_none() || self.voodoo_key != Some(key) {
             card.set_mirror(false);
             self.drop_voodoo();
-            match VoodooGl::new(&self.gl, self.glsl, key.0, key.1, key.2) {
+            // Making the renderer runs the graphics driver's compiler,
+            // and a driver that crashes there ends the frontend. The next
+            // start on that driver draws in software.
+            let setup = format!("{} {}", env!("CARGO_PKG_VERSION"), self.driver);
+            let force = renderer == Renderer::OpenGl;
+            let made = match setup_guard::begin(dir, VOODOO_SETUP_MARK, &setup, force) {
+                setup_guard::Begin::Go(guard) => {
+                    self.voodoo_guard = guard;
+                    bus.log_string("[3DFX] Setting up the OpenGL renderer");
+                    bus.flush_log();
+                    VoodooGl::new(&self.gl, self.glsl, key.0, key.1, key.2)
+                }
+                setup_guard::Begin::Crashed => Err(VOODOO_SETUP_CRASHED.to_string()),
+            };
+            match made {
                 Ok(mut voodoo) => {
                     voodoo.set_texture_barrier(self.texture_barrier);
-                    card.set_mirror(true);
+                    if let Some(card) = bus.voodoo.as_mut() {
+                        card.set_mirror(true);
+                    }
                     self.voodoo = Some(voodoo);
                     self.voodoo_key = Some(key);
                 }
                 Err(e) => {
+                    self.voodoo_guard = None;
                     bus.log_string(&format!(
-                        "[3DFX] renderer=opengl: {}; the software renderer draws",
+                        "[3DFX] renderer={}: {}; the software renderer draws",
+                        renderer.name(),
                         e
                     ));
                     self.voodoo_failed = Some(e);
@@ -280,6 +308,7 @@ impl Screen {
                 }
             }
         }
+        let Some(card) = bus.voodoo.as_mut() else { return false };
         let Some(recording) = card.take_mirror() else { return false };
         let shown = recording.shown();
         let Some(voodoo) = &mut self.voodoo else { return false };

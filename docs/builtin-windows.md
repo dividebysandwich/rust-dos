@@ -83,26 +83,23 @@ so a runtime is worth installing when it brings what the built-in
 Windows lacks:
 
 - **DirectX and DirectX Media:** skip them. The built-in Windows has
-  DirectX 8.0a, or 8.1 with `win32_version=98` or `98se`, and DirectX
+  DirectX 8.0a, or 9.0c with `win32_version=98` or `98se`, and DirectX
   6.1's DirectShow, and the registry gives that version at every start.
   The setup of an older DirectX that checks the version, as the DirectX
   6.1 on Prince of Persia 3D's CD does, ends at once and copies nothing.
-  DirectX Media's DirectAnimation isn't built in, and the package of
-  Media Player 6 that brings it doesn't install (below).
+  DirectX Media's DirectAnimation isn't built in, and Media Player
+  6.4's package (below) doesn't bring it.
 - **QuickTime:** install it when the game has QuickTime movies (`.mov`
   files). It isn't part of Windows, and Prince of Persia 3D, for one,
   skips its movies without it. QuickTime 4's and 5's installers run.
   QuickTime 5's shows its licence in Dutch at first (#1478): pick
   English in the language list at its bottom left.
-- **Windows Media Player 6 (`MPFULL.EXE`):** skip it. Its setup stops
-  at each of its parts with "Missing entry:LaunchINFSection", as the
-  built-in ADVPACK.DLL doesn't install INF sections yet (#2271), and
-  copies nothing into the system folder. Movies a game plays through
-  DirectShow or Video for Windows don't need it.
-- **Internet Explorer 4 or 5:** skip it. Its setup installs through the
-  same ADVPACK functions as Media Player's. A game that loads
-  `WININET.DLL` while it runs, as Myth III does, goes on without it
-  (#1491).
+- **Windows Media Player 6.4 (`MPFULL.EXE`):** it installs. Its setup
+  copies the player into `C:\Program Files\Windows Media Player` and
+  its codecs into the system folder, and registers them. Movies a game
+  plays through DirectShow or Video for Windows don't need it.
+- **Internet Explorer 4 or 5:** skip it. A game that loads `WININET.DLL`
+  while it runs, as Myth III does, goes on without it (#1491).
 - **Indeo codecs and Video for Windows 1.1e:** skip them for a 32-bit
   game. The built-in Video for Windows (MSVFW32 and AVIFIL32), which
   DirectShow plays through too, decodes Indeo 3, 4 and 5, Cinepak and
@@ -334,9 +331,11 @@ software devices first, Ramp (through IDirect3D and IDirect3D2) and RGB,
 then the HAL device where the card has one (a Banshee, a Voodoo3 or a
 ToadForce as the display adapter, or a Voodoo Graphics or Voodoo2
 add-on card in full screen), and Direct3D 7's T&L HAL device on a card
-that transforms and lights. The software devices draw on the processor
-into render targets and depth buffers in system or video memory, with
-any card. They differ from Windows 98's in a few ways:
+that transforms and lights. IDirect3D3 doesn't list or make the Ramp
+device, but lists its depth formats (the 16-bit one), as DirectX 7
+does: The Sims asks it for them. The software devices draw on the
+processor into render targets and depth buffers in system or video
+memory, with any card. They differ from Windows 98's in a few ways:
 
 - The Ramp device reports its mono color model but lights, shades,
   blends and takes textures as the RGB device does, and its description

@@ -31,14 +31,16 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 137;
-/// The W32 versions this rust-dos loads: 136 and its own. A state saved
-/// before 136 holds the built-in Windows' stubs in RAM with traps of
-/// 16-bit ids (`FE 3E lo hi`), which this one reads as 24-bit ones
-/// (`win32::trap`): the program would call other functions than its own,
-/// so the state doesn't load. States without a Windows program running
-/// have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 2] = [136, WIN32_VERSION];
+const WIN32_VERSION: u16 = 140;
+/// The W32 versions this rust-dos loads: 136 to 139 and its own (138's
+/// have no Direct3D 9, `d3d8::D3D9_SAVED`, and 139's no vertex shader
+/// of Direct3D 9's, `d3d9::states::VS_SAVED`). A state saved before 136
+/// holds the built-in Windows' stubs in RAM with traps of 16-bit ids
+/// (`FE 3E lo hi`), which this one reads as 24-bit ones (`win32::trap`):
+/// the program would call other functions than its own, so the state
+/// doesn't load. States without a Windows program running have no W32
+/// section and load as they did.
+const WIN32_LOADS: [u16; 5] = [136, 137, 138, 139, WIN32_VERSION];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;
 const VFX1_VERSION: u16 = 1;
@@ -1264,6 +1266,9 @@ mod tests {
         (135, 0xE499_F261_A865_838A), // DirectMusic styles, chords, commands and motifs
         (136, 0xE499_F261_A865_838A), // traps with ids of three bytes, in RAM
         (137, 0x6628_9309_97FA_0393), // the arguments of an engine DOS started
+        (138, 0x1A6A_1C17_82A7_2CC8), // threads' APCs and execution state, alertable waits
+        (139, 0x0ACE_48F4_0AB5_5831), // D3D9.DLL
+        (140, 0x4501_1CF6_0E5C_2850), // D3D9's vertex shaders
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

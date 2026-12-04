@@ -26,6 +26,7 @@ use rust_dos::setup_guard;
 use rust_dos::toadforce::{SETUP_CRASHED, SETUP_MARK};
 use rust_dos::toadforce::Renderer as Renderer3d;
 use rust_dos::voodoo::{Renderer, VoodooSettings};
+use rust_dos::voodoo::{SETUP_CRASHED as VOODOO_SETUP_CRASHED, SETUP_MARK as VOODOO_SETUP_MARK};
 use sdl3::VideoSubsystem;
 use sdl3::pixels::PixelFormat;
 use sdl3::render::{ScaleMode, Texture, TextureCreator, WindowCanvas};
@@ -103,6 +104,9 @@ pub struct Display<'a> {
     /// OpenGL drew, which the texture of `shown` isn't.
     voodoo_said: bool,
     voodoo_shown: bool,
+    /// The mark that the 3dfx card's renderer is being set up, kept to
+    /// the frame after (`setup_guard`).
+    voodoo_guard: Option<setup_guard::SetupGuard>,
     /// The ToadForce's picture the host renderer shows from its own
     /// copy at the next `present` (`show_toadforce`).
     toadforce_picture: Option<rust_dos::toadforce::format::Surface>,
@@ -238,6 +242,7 @@ impl<'a> Display<'a> {
             redraw: true,
             voodoo_said: false,
             voodoo_shown: false,
+            voodoo_guard: None,
             toadforce_picture: None,
             toadforce_ramp: None,
             toadforce_said: false,
@@ -384,21 +389,27 @@ impl<'a> Display<'a> {
         Ok(())
     }
 
-    /// With `renderer` OpenGL (`Settings::voodoo_renderer`), draw what
-    /// the 3dfx card recorded with OpenGL; true if its picture is the one
-    /// to show (`present`'s `voodoo`). Otherwise the card stops
-    /// recording. With `gpu_2d` the card does its 2D operations with the
+    /// Where `renderer` (`Settings::voodoo_renderer`) asks for OpenGL in
+    /// a run that is `deterministic` or not (`Renderer::wants_opengl`),
+    /// draw what the 3dfx card recorded with OpenGL; true if its picture
+    /// is the one to show (`present`'s `voodoo`). Otherwise the card
+    /// stops recording, and its own rasterizer draws. Outside a
+    /// deterministic run the card does its 2D operations with the
     /// renderer too (`voodoo::gpu`); a deterministic run leaves them on
     /// the CPU, as the GPU's pixels depend on the host's GPU and the
-    /// scale.
+    /// scale. The renderer's setup is marked (`setup_guard`), so that
+    /// `auto` leaves a driver that crashed in it alone at the next start.
     pub fn run_voodoo(
         &mut self,
         bus: &mut Bus,
         renderer: Renderer,
         settings: &VoodooSettings,
-        gpu_2d: bool,
+        deterministic: bool,
     ) -> bool {
-        let want = renderer == Renderer::OpenGl;
+        // A frame went by since the renderer was set up.
+        self.voodoo_guard = None;
+        let want = renderer.wants_opengl(deterministic);
+        let gpu_2d = !deterministic;
         let problem = match &mut self.out {
             Output::Gl(gl) => {
                 let Some(card) = bus.voodoo.as_mut() else {
@@ -422,6 +433,28 @@ impl<'a> Display<'a> {
                     }
                     let Some(recording) = card.take_mirror() else { return false };
                     let shown = recording.shown();
+                    // Making the renderer runs the graphics driver's
+                    // compiler, and a driver that crashes there ends
+                    // rust-dos. The next run on that driver draws in
+                    // software, unless the setting is `opengl`.
+                    if gl.voodoo_unmade() {
+                        let key = format!("{} {}", env!("CARGO_PKG_VERSION"), self.renderer);
+                        let dir = rust_dos::config::user_dir();
+                        let force = renderer == Renderer::OpenGl;
+                        match setup_guard::begin(dir.as_deref(), VOODOO_SETUP_MARK, &key, force) {
+                            setup_guard::Begin::Go(guard) => {
+                                self.voodoo_guard = guard;
+                                bus.log_string("[3DFX] Setting up the OpenGL renderer");
+                                bus.flush_log();
+                            }
+                            // `run_voodoo` gives the reason, which the
+                            // log says below.
+                            setup_guard::Begin::Crashed => {
+                                gl.voodoo_refuse(VOODOO_SETUP_CRASHED.to_string())
+                            }
+                        }
+                    }
+                    let Some(card) = bus.voodoo.as_mut() else { return false };
                     match gl.run_voodoo(
                         recording,
                         settings.scale,
@@ -447,6 +480,7 @@ impl<'a> Display<'a> {
                             return shown;
                         }
                         Err(e) => {
+                            self.voodoo_guard = None;
                             card.set_mirror(false);
                             Some(e)
                         }
@@ -461,7 +495,8 @@ impl<'a> Display<'a> {
             && !std::mem::replace(&mut self.voodoo_said, true)
         {
             bus.log_string(&format!(
-                "[3DFX] renderer=opengl: {}; the software renderer draws",
+                "[3DFX] renderer={}: {}; the software renderer draws",
+                renderer.name(),
                 problem
             ));
         }

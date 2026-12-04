@@ -1,8 +1,8 @@
 setup 7a4bd5d60637bf538196754e
 apogee b21399d36a67c24240cbd337
-apogee-sound 3d0ff9a424d24deef4b5f6ae
+apogee-sound 57c1ab9c8258cb886f36e7e0
 cygnus 19ee81312ea17a062bcbdf00
 intro 46b82de11487dec3c9ad3c2e
-intro-sound 5e79ae5e4a065c36073cf9d1
+intro-sound 4f6d9fd334173fd862b1d948
 menu 46b82de11487dec3c9ad3c2e
 new-mission c374e71dfe7e8472f8ce9867

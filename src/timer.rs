@@ -959,7 +959,11 @@ impl Pacer {
     /// never waits long enough for `Auto` to see the halt. A client of the
     /// emulator's DPMI host has no system under it (`set_dpmi_client`).
     /// `Auto` also counts the DOS programs started and ended
-    /// (`set_programs`).
+    /// (`set_programs`), and learns how much 32-bit code the real-mode
+    /// program runs (`Cpu::code386`). A booted DOS's programs never learn
+    /// it: the built-in DOS's EXEC, which starts each program without the
+    /// note, doesn't run there, so 386 code that ran once since the boot,
+    /// a driver's or a demo's, would count for every program after it.
     pub fn end_cpu_frame(
         &mut self,
         cpu: &mut crate::cpu::Cpu,
@@ -972,6 +976,7 @@ impl Pacer {
         self.auto.set_idles(cpu.os_idles || cpu.bus.win32.active());
         self.auto.set_dpmi_client(cpu.bus.dpmi.active() && !cpu.bus.win32.active());
         self.auto.set_programs(cpu.programs.started + cpu.programs.ended);
+        self.auto.set_code386(if cpu.bus.boot.is_none() { cpu.code386 } else { 0 });
         // What the idle skip's watching cost (`Observe::take_watched`) is
         // work of the frame's own, as the rest of `overhead` is: counted
         // per instruction, the proofs that come with each timer event would

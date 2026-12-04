@@ -632,6 +632,10 @@ impl DebugHub {
                 "render_ms": round(v.render_ms, 100.0),
             })),
             "audio_driver": audio_driver(cpu),
+            // What draws the 3dfx card's 3D now, `opengl` or `software`
+            // (null without a card): the one to name before quoting
+            // `frame`'s numbers.
+            "voodoo_renderer": cpu.bus.voodoo.as_ref().map(|v| v.renderer().name()),
             // The mixer's work since start: the PC speaker's eighths of a
             // mix frame taken in one by one, and in blocks while it held a
             // level; and the Ultrasound synthesizer's voice frames and the

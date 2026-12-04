@@ -1,7 +1,7 @@
-interplay 06c6bcf2656bea698761eff0
-intro-sound 2347086b4525319280e30af5
+interplay a56b82f53762c078cd647313
+intro-sound b3a9e06827b33e233b78e534
 menu 883997a3befcd080ce4eac9e
 briefing fb67a8c88f052c3de4947811
-cockpit 4e328d15aeb39898c1171faa
-flown a0f467c19bddce452d5028df
-laser 0c0c946cdb057a362ca47653
+cockpit fb74ccef313ee93d6e724dd1
+flown 74064713e36402f87981d4cd
+laser 9ea4172bf70a6b2ac1f6c273

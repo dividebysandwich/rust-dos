@@ -179,7 +179,12 @@ plan yet: record one before using them.
 | | Nocturne, No One Lives Forever, Grom, Black & White's name entry, Quake `timedemo demo1` (#1408) | | as above | no |
 | | Prehistorik 2 `prehistorik2-game.conf`, `pace.py` (#1604, #1733) | polls the retrace: too few cycles miss it | as above | no |
 | | Wizardry 7 Gold, Prehistorik (#1677, #1688) | mostly halted programs `auto` once stepped up | as above | no |
+| | Star Wars Galactic Battlegrounds, a skirmish battle and the first campaign at 1280x1024, ToadForce (#2805) | blits the whole screen to the primary surface on each pass of its main loop, most of them unchanged: 18 blits a second at 150000 and 170 at 500000 for 13 to 14 pictures | `/api/status` `activity` `presents` and `repeats` | at a fixed speed; `auto` no |
+| | Magic and Mayhem `fixtures/magic-and-mayhem/installed/battle.plan.json` (patch 1.1), setup `s3`, 150000 (#2805) | CPU blits of its frames to the primary surface: 10 a second in the battle, 441 unchanged ones before it | as above | yes |
+| | Galapagos `fixtures/galapagos/menu-open.plan.json`, setup `svga`, 150000 (#2805) | GDI's repaints of the shown picture: 196 by 44 s, 4 of which change nothing | as above | yes |
+| | Alien Earth `fixtures/alien-earth/films.plan.json`, setup `toadforce` (#2805) | doesn't reach the shown picture's writes: it flips (`presents` 0) | as above | yes |
 | | Dark Omen intro and campaign film, Prehistorik 2, Johnny Castaway, G-Police, Iron Assault, Encarta 97's Cheetah AVI, Doom's attract demos (#1982); real-mode loads of Alley Cat, Prince of Persia, Stunts, Commander Keen 4, Quest for Glory I, Wing Commander, Ultima VI, Lemmings, Loom, Indiana Jones 4, Civilization (#770) | films and loads | as above | no |
+| | Bugfixed, `--no-config`, 170 s from power-on; Prehistorik 2, Pirates!, Ultimate Domain and Serpent Isle, 120 s with no input (#2849) | a real-mode program's 32-bit code: Bugfixed counts 42 million by 170 s and its fade runs without frames; Prehistorik 2 counts 1, Pirates! and Ultimate Domain 0; Serpent Isle 1,305, but `auto` treats it as protected mode | `code386=` in `RUST_DOS_AUTO_TRACE=1`'s lines | no |
 | `cycles=max` pacing | Soldier of Fortune II, the start of Colombia 1's helicopter ride, `sof2-play-max.conf` | 47.6 fps since #2365 (44, p10 38, before it), below the cap | `/api/profile` Win32 calls in busy time, halted share | no |
 | | Zanzarah `first-room-play`, Myth II 1.8.5 Willow Creek, Railroad Tycoon II's Smacker intro, Max Payne's intro and 3D menu (#2121) | films, menus and a battle | as above | no |
 | Idle skip | Wizardry 7 Gold, a walk in the forest and a fight with Bambiphoots, 112500 | the most proofs found: 67,590 to 71,269 in the walk, 15.5 billion instructions skipped | `/api/stats` `idle_skip` (`proofs`, `skipped`, `modelled`, `failed_by`) equal, with icount | yes |
@@ -288,6 +293,8 @@ the built-in DLLs.
 | | Test Drive 4, a race, Voodoo2 and Voodoo3 (#848, #1169) | 438 barriers a frame on main, a read-back of two pixels every frame | as above | no |
 | | GLQuake MiniGL, E1M1 (#1545) | 15,044 to 17,038 GPU read-backs on main | as above | no |
 | | Biosys, the stream (#2255) | | as above | no |
+| | Quake II 3.20, `+map demo1.dm2`, `vid_ref gl` through the built-in OPENGL32 on a Voodoo3, `cycles=auto`, default renderer (#2935) | 10.1 million triangles to 70 s; 46 to 60 fps with OpenGL, 34 to 60 with software | `/api/status` `video.voodoo.renderer`, `video.voodoo.triangles` | no |
+| | Demolition Racer, a race through the Voodoo3 HAL at 800x600, `cycles=auto`, default renderer (#2935) | 2.9 million triangles and 484 GPU read-backs to 190 s. The weather is random and sets the load: clear 41 to 60 fps with OpenGL, 26 to 58 with software; heavy rain 11 to 23 with either | as above; `gpu_read_backs` | no |
 | Banshee and Voodoo3 2D engine | Glover on a Windows 98 SE image with 3dfx's Voodoo3 driver 4.11.01.1151, 50000; Moto Racer on a Windows 95 OSR2.5 image with the Voodoo3 driver, 60000 (#2268) | the desktop's and the launch's copies | `/api/status` `video.voodoo.banshee.plain_copy_pixels` | yes |
 | Banshee and Voodoo3 scanout at 24 and 32 bits | Windows 98 SE with 3dfx's Voodoo3 driver 4.11.01.1151 at 640x480 True Color (#2231) | `vidProcCfg` `080C0081` | `/api/status` `video.name`, the Banshee's `vidProcCfg` | yes |
 | | Max Payne `intro-menu` on `machine=svga_voodoo3` (#1263, #2231) | asks for 640x480x32: `vidProcCfg` `000C0001` and a gamma ramp | as above | yes |
@@ -309,6 +316,7 @@ the built-in DLLs.
 | OPENGL32 on a 3dfx card | Soldier of Fortune `sof-v3.conf`, the New York cut scene (Voodoo3) | a Quake II engine game through the HAL and `glide::api` | `/api/win32/ddraw` `gl_draws`; `video.voodoo.triangles` | yes |
 | | GLQuake with the built-in OPENGL32 (`quake-gl.conf`), Voodoo2 (#1527) | | as above | yes |
 | PowerVR PCX1 and PCX2 | Tomb Raider's PCX1 build (`TOMBPCX1.EXE`, `powervr=pcx1`) and Unfinished Business for the PCX2 (`TUBPCX2.EXE`), the same plan to 80 s (#2128) | the only PowerVR programs; no fixture folder | `/api/status` `video.powervr.renders` | yes |
+| Direct3D's device list: IDirect3D's `FindDevice`, IDirect3D3's `EnumZBufferFormats` and `CreateDevice` (`ddraw::d3d::direct3d`) | Beetle Crazy Cup on `svga_voodoo3`, through the intro to the main menu (#2863) | calls `FindDevice`, then IDirect3D3's `EnumZBufferFormats` and `CreateDevice` for the HAL | `--trace-3d` | yes |
 
 Doesn't reach:
 
@@ -338,6 +346,9 @@ Doesn't reach:
   Voodoo3 run on a 16-bit desktop (#2231).
 - Voodoo3 HAL extents path: Rage Rally, Beetle Crazy Cup, Leadfoot
   `d3d-race`, Outlaw Racers (#2378, probe build).
+- Direct3D's device list: Actua Soccer 2 (`FOOTWIN.EXE`) lists the
+  devices through IDirect3D and makes them through IDirect3D2, with
+  neither `FindDevice` nor IDirect3D3 (#2863).
 
 ## ToadForce
 
@@ -656,6 +667,8 @@ Doesn't reach:
 | COM and OLE (Win32) | The Art of Magic's CD setup (InstallShield, a local server) (#2176) | 2212 OLE32 calls, 86 through proxies | `[W32]` OLE32 call counts | yes |
 | | Black & White `prologue` (#2176) | 25 in-process | as above | yes |
 | | Outlaw Racers' Visual Basic 5 front end (#2208) | OLEAUT32 | as above | yes |
+| Calls to another thread's single-threaded apartment, a proxy's last Release, CoUninitialize | Myth III's CD setup (InstallShield 6), `D:\INSTALL\SETUP.EXE`, Typical, to its end, `svga_toadforce`, 112500 (#2869) | the engine's user interface object lives in a thread of its own and is called from the copying thread, which pumps no messages: about 29,600 calls in another apartment, with objects passed in on the caller's stack | `[W32]` "OLE32: method ... in another apartment" lines | yes |
+| | The Art of Magic's CD setup (InstallShield 6), to its Finish page, 112500 (#2869) | the same object in a thread of its own, beside the engine's local server in another process: about 66,400 calls in another apartment | as above | yes |
 | `ITypeInfo::Invoke`'s types of interface pointers | The Art of Magic's CD setup (InstallShield 6), Next on each page through to its Finish page (#2801) | its script gets the engine's `ISetupWindowBillBoards`, a non-dual interface on IDispatch, through Invoke once, as copying starts | a probe build's log line where a non-dual IDispatch interface is typed | yes |
 | | Star Wars Galactic Battlegrounds' CD setup (InstallShield 6), Install (#2801) | the same kind of getter, before the first page; main stops there | as above | yes |
 | | Max Payne's CD setup (InstallShield 6), `DISK1\SETUP.EXE` to the copy (#2801) | doesn't reach it | as above | yes |

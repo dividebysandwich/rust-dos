@@ -5407,6 +5407,142 @@ fn direct3d_5_lists_the_ramp_and_rgb_devices_before_the_hal() {
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
 }
 
+const D3D3_ENUM_ZBUFFER_FORMATS: u32 = 10;
+/// How many depth formats the list for the Ramp device gave.
+const SEEN_RAMP: u32 = 0xE4;
+/// The depths of the formats the lists gave, where the device list
+/// notes GUIDs.
+const SEEN_DEPTHS: u32 = SEEN_GUIDS;
+
+/// IDirect3D3 lists the Ramp device's depth formats, the 16-bit one
+/// alone, but doesn't make the device, as DirectX 7 on Windows 95 does
+/// (the probe of #2862). The Sims asks IDirect3D3 for the depth formats
+/// of each device IDirect3D lists, Ramp first, and stops the list at
+/// the first call that fails.
+#[test]
+fn direct3d_6_lists_the_ramp_devices_depth_formats_but_doesnt_make_it() {
+    let mut d = data();
+    target_desc(&mut d, DESC, 108, 64, 64);
+    ramp_guid(&mut d, IID_HAL);
+    rgb_guid(&mut d, CARD_GUID);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        // The callback (format, context), which notes the format's
+        // depth and goes on.
+        let mut after = a.create_label();
+        a.call(after)?;
+        a.mov(ecx, dword_ptr(l.at(SEEN)))?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(eax, dword_ptr(eax + 12))?;
+        a.mov(dword_ptr(ecx * 4 + l.at(SEEN_DEPTHS)), eax)?;
+        a.inc(dword_ptr(l.at(SEEN)))?;
+        a.mov(eax, 1)?;
+        a.ret_1(8)?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(l.at(ENUM_OK)))?;
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(IID_D3D3), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::Val(ENUM_OK), Arg::I(0)];
+        c.com(a, l, D3D, D3D3_ENUM_ZBUFFER_FORMATS, &args)?;
+        a.mov(eax, dword_ptr(l.at(SEEN)))?;
+        a.mov(dword_ptr(l.at(SEEN_RAMP)), eax)?;
+        let args = [Arg::At(CARD_GUID), Arg::Val(ENUM_OK), Arg::I(0)];
+        c.com(a, l, D3D, D3D3_ENUM_ZBUFFER_FORMATS, &args)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [
+            Arg::At(IID_HAL),
+            Arg::Val(TARGET),
+            Arg::At(DEVICE),
+            Arg::I(0),
+        ];
+        c.com(a, l, D3D, D3D3_CREATE_DEVICE, &args)?;
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_toadforce("ramp_z_formats", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, peek(&cpu, data + CALLS));
+    let (last, rest) = r.split_last().unwrap();
+    assert!(rest[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+    // E_INVALIDARG, the value of DDERR_INVALIDPARAMS.
+    assert_eq!(*last, 0x8007_0057, "results: {r:X?}");
+    let depths: Vec<u32> = (0..peek(&cpu, data + SEEN))
+        .map(|i| peek(&cpu, data + SEEN_DEPTHS + 4 * i))
+        .collect();
+    // The Ramp device's 16-bit format, then the RGB device's formats.
+    assert_eq!(peek(&cpu, data + SEEN_RAMP), 1, "{depths:?}");
+    assert_eq!(depths[0], 16);
+    assert!(depths.len() > 1, "{depths:?}");
+}
+
+const D3D_FIND_DEVICE: u32 = 7;
+/// IDirect3D2, beside IDirect3D3 at `D3D`.
+const D3D2_IFACE: u32 = 0x30;
+/// The D3DFINDDEVICESEARCHes: for any software device, and for
+/// D3DCOLOR_MONO.
+const SEARCH_SOFTWARE: u32 = 0x5000;
+const SEARCH_MONO: u32 = 0x5060;
+/// The four D3DFINDDEVICERESULTs, one after another.
+const FOUND: u32 = 0x5100;
+const FOUND_SIZE: u32 = 0x220;
+const D3DFDS_COLORMODEL: u32 = 0x1;
+const D3DFDS_HARDWARE: u32 = 0x4;
+const D3DCOLOR_MONO: u32 = 1;
+
+/// FindDevice for any software device gives the RGB device, not the
+/// Ramp device that IDirect3D and IDirect3D2 list first, and a search
+/// for D3DCOLOR_MONO gives the Ramp device through IDirect3D2 and fails
+/// with DDERR_NOTFOUND through IDirect3D3, as DirectX 7 on Windows 95
+/// does (the probe of #2862). Its IDirect3D2 gives the MMX device for
+/// the software search, which the emulator hasn't got.
+#[test]
+fn find_device_gives_the_rgb_device_for_any_software_device() {
+    let mut d = data();
+    // D3DFINDDEVICESEARCH: dwSize, dwFlags, bHardware, dcmColorModel.
+    put32(&mut d, SEARCH_SOFTWARE, 92);
+    put32(&mut d, SEARCH_SOFTWARE + 4, D3DFDS_HARDWARE);
+    put32(&mut d, SEARCH_MONO, 92);
+    put32(&mut d, SEARCH_MONO + 4, D3DFDS_COLORMODEL);
+    put32(&mut d, SEARCH_MONO + 12, D3DCOLOR_MONO);
+    // The results' dwSize: IDirect3D3's twice, then IDirect3D2's.
+    for (i, size) in [524, 524, 428, 428].into_iter().enumerate() {
+        put32(&mut d, FOUND + FOUND_SIZE * i as u32, size);
+    }
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(IID_D3D3), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_D3D2), Arg::At(D3D2_IFACE)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let searches = [
+            (D3D, SEARCH_SOFTWARE),
+            (D3D, SEARCH_MONO),
+            (D3D2_IFACE, SEARCH_SOFTWARE),
+            (D3D2_IFACE, SEARCH_MONO),
+        ];
+        for (i, (iface, search)) in searches.into_iter().enumerate() {
+            let found = FOUND + FOUND_SIZE * i as u32;
+            let args = [Arg::At(search), Arg::At(found)];
+            c.com(a, l, iface, D3D_FIND_DEVICE, &args)?;
+        }
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_toadforce("find_device", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, peek(&cpu, data + CALLS));
+    let (rest, finds) = r.split_at(r.len() - 4);
+    assert!(rest[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+    // DDERR_NOTFOUND for IDirect3D3's search for D3DCOLOR_MONO.
+    assert_eq!(finds, [0, 0x8876_00FF, 0, 0], "results: {r:X?}");
+    // The first word of each device's GUID.
+    let found = |i: u32| peek(&cpu, data + FOUND + FOUND_SIZE * i + 4);
+    assert_eq!([found(0), found(2), found(3)], [RGB, RGB, RAMP]);
+}
+
 /// The Voodoo3's HAL description, as Direct3D 5's device list gives it,
 /// says the device blends and fogs flat-shaded lines and triangles as
 /// it does Gouraud-shaded ones: dwShadeCaps 0xC53CA, the value 3dfx's
@@ -5424,6 +5560,58 @@ fn the_voodoo3s_hal_says_it_blends_and_fogs_flat_shading() {
     let triangles = peek(&cpu, data + SEEN_TRI_SHADE + 4 * hal);
     assert_eq!(lines, 0xC_53CA, "lines: {lines:#X}");
     assert_eq!(triangles, 0xC_53CA, "triangles: {triangles:#X}");
+}
+
+const DEV7_SET_CLIP_STATUS: u32 = 27;
+const DEV7_GET_CLIP_STATUS: u32 = 28;
+
+/// A draw grows the clip status's 2D extents once the program has read
+/// the clip status, whatever flags its structures had: The Sims reads
+/// them with D3DCLIPSTATUS_EXTENTS2 in dwFlags, then resets them with the
+/// structure GetClipStatus filled. The emulator kept them only for the
+/// flags of the last SetClipStatus, which were then 0, so they never
+/// grew and the game left pieces of its Sims behind (#2882). On the RGB
+/// device and on the Voodoo3's HAL.
+#[test]
+fn a_draw_grows_the_extents_whatever_the_flags_of_the_clip_status() {
+    const BIG: f32 = 2_147_483_648.0;
+    let empty = |flags: u32| {
+        let mut w = vec![flags, 0];
+        w.extend([BIG, -BIG, BIG, -BIG, 0.0, 0.0].map(f32::to_bits));
+        w
+    };
+    let read = || Step::Call(DEV7_GET_CLIP_STATUS, vec![], vec![2, 0, 0, 0, 0, 0, 0, 0]);
+    let draw = || Step::Draw(quad(8.0, 16.0, 24.0, 40.0, 0.5, RED));
+    for (device, scene) in [
+        ("rgb", rgb_scene as fn(Vec<Step>) -> Scene),
+        ("hal", toadforce_scene),
+    ] {
+        // As The Sims on main: a read, a reset with flags 0, a draw, a
+        // read. And a draw between two reads alone, whose extents don't
+        // reach the origin either.
+        let reset = Step::Call(DEV7_SET_CLIP_STATUS, vec![], empty(0));
+        for (name, steps, at) in [
+            ("reset", vec![read(), reset, draw(), read()], 32 + 32 + 6 * 32),
+            ("read", vec![read(), draw(), read()], 32 + 6 * 32),
+        ] {
+            let test = format!("clip_extents_{device}_{name}");
+            let (exe, data) = scene_program(&scene(steps));
+            let mut cpu = machine_with(&test, None, exe);
+            run_until_done(&mut cpu, data);
+            let n = peek(&cpu, data + CALLS);
+            let r = results(&cpu, data, n);
+            assert!(r[1..].iter().all(|&hr| hr == 0), "{test}: results: {r:X?}");
+            // The last read's structure, after the steps' words and the
+            // quad's six vertices of 32 bytes.
+            let at = data + SCENE + at;
+            let w: Vec<u32> = (0..8).map(|i| peek(&cpu, at + 4 * i)).collect();
+            let f = |i: usize| f32::from_bits(w[i]);
+            // D3DCLIPSTATUS_STATUS and D3DCLIPSTATUS_EXTENTS2.
+            assert_eq!(w[0], 3, "{test}: {w:X?}");
+            let extents = [f(2), f(3), f(4), f(5)];
+            assert_eq!(extents, [8.0, 24.0, 16.0, 40.0], "{test}: {w:X?}");
+        }
+    }
 }
 
 #[test]

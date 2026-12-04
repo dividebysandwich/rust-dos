@@ -415,26 +415,39 @@ pub(crate) mod tests {
 
     /// A flat-shaded rectangle of two triangles, `x0..x1` by `y0..y1`, in
     /// colour `rgb`, the iterated colour.
-    pub(crate) fn rectangle(
-        v: &mut Voodoo,
+    pub(crate) fn rectangle(v: &mut Voodoo, corners: (f32, f32, f32, f32), rgb: (f32, f32, f32)) {
+        for (offset, data) in rectangle_writes(corners, rgb) {
+            v.write(offset, data, 0xFFFF_FFFF, Now::default());
+        }
+    }
+
+    /// The writes `rectangle` makes, each `(offset, value)` as `reg3d`
+    /// writes it.
+    fn rectangle_writes(
         (x0, y0, x1, y1): (f32, f32, f32, f32),
         rgb: (f32, f32, f32),
-    ) {
+    ) -> Vec<(u32, u32)> {
+        let mut out = Vec::new();
         for (a, b, c) in [
             ((x0, y0), (x1, y0), (x1, y1)),
             ((x0, y0), (x1, y1), (x0, y1)),
         ] {
-            float(v, FVERTEX_AX, a.0);
-            float(v, FVERTEX_AY, a.1);
-            float(v, FVERTEX_BX, b.0);
-            float(v, FVERTEX_BY, b.1);
-            float(v, FVERTEX_CX, c.0);
-            float(v, FVERTEX_CY, c.1);
-            float(v, FSTART_R, rgb.0);
-            float(v, FSTART_G, rgb.1);
-            float(v, FSTART_B, rgb.2);
-            reg3d(v, FTRIANGLE_CMD, 0);
+            for (reg, value) in [
+                (FVERTEX_AX, a.0),
+                (FVERTEX_AY, a.1),
+                (FVERTEX_BX, b.0),
+                (FVERTEX_BY, b.1),
+                (FVERTEX_CX, c.0),
+                (FVERTEX_CY, c.1),
+                (FSTART_R, rgb.0),
+                (FSTART_G, rgb.1),
+                (FSTART_B, rgb.2),
+            ] {
+                out.push((0x20_0000 + 4 * reg as u32, value.to_bits()));
+            }
+            out.push((0x20_0000 + 4 * FTRIANGLE_CMD as u32, 0));
         }
+        out
     }
 
     /// A gate the next frame's job waits at (`Job::Hold`).
@@ -899,6 +912,69 @@ pub(crate) mod tests {
         });
         assert_eq!(v.banshee.as_ref().unwrap().overlay_addr, a);
         picture_waits_for_all(&mut v, &gate, "the waiting swap's buffer");
+    }
+
+    /// A card set up to draw into a buffer at 1 MB, with the OpenGL
+    /// recording on or off.
+    fn drawing_card(recording: bool) -> Voodoo {
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
+        reg3d(&mut v, COL_BUFFER_ADDR, 0x10_0000);
+        reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
+        reg3d(&mut v, AUX_BUFFER_ADDR, 0x20_0000);
+        reg3d(&mut v, AUX_BUFFER_STRIDE, 1280);
+        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        v.set_mirror(recording);
+        v
+    }
+
+    /// Writes that come in a run (`write_run`, Glide's triangles) leave
+    /// the card as the same writes one at a time do: its registers, what
+    /// it drew, and what the OpenGL recording holds.
+    #[test]
+    fn a_run_of_writes_draws_as_the_writes_one_at_a_time() {
+        for recording in [false, true] {
+            let (mut one, mut run) = (drawing_card(recording), drawing_card(recording));
+            let (corners, rgb) = ((2.0, 3.0, 20.0, 17.0), (255.0, 128.0, 0.0));
+            rectangle(&mut one, corners, rgb);
+            let writes = rectangle_writes(corners, rgb);
+            let (done, effect) = run.write_run(&writes, Now::default());
+            assert_eq!((done, effect), (writes.len(), Effect::default()));
+            assert_eq!(
+                run.describe(Now::default())["run_writes"],
+                writes.len() as u64
+            );
+            assert_eq!(one.reg, run.reg, "recording {recording}");
+            if recording {
+                let commands = |v: &mut Voodoo| {
+                    let m = v.mirror.get_mut().as_mut().unwrap();
+                    format!("{:?}", m.take_commands())
+                };
+                assert_eq!(commands(&mut one), commands(&mut run));
+                one.set_mirror(false);
+                run.set_mirror(false);
+            }
+            one.flush();
+            run.flush();
+            let shown = 0x10_0000 / 2 + 5 * 640 + 5;
+            assert_ne!(one.fbi.ram.get(shown), 0, "recording {recording}");
+            assert_eq!(one.fbi.ram.to_bytes(), run.fbi.ram.to_bytes());
+        }
+    }
+
+    /// A write with an effect the machine carries out first, here a swap
+    /// that waits for the retrace, ends the run there.
+    #[test]
+    fn a_run_stops_after_a_write_with_an_effect() {
+        let mut v = drawing_card(false);
+        let reg = |r: usize| 0x20_0000 + 4 * r as u32;
+        let writes = [
+            (reg(LEFT_OVERLAY_BUF), 0x10_0000),
+            (reg(SWAPBUFFER_CMD), 1),
+            (reg(FBZ_MODE), 1 << 9),
+        ];
+        let (done, effect) = v.write_run(&writes, Now::default());
+        assert_eq!(done, 2);
+        assert_ne!(effect, Effect::default());
     }
 
     /// Triangles held back for the OpenGL renderer go out in a batch not

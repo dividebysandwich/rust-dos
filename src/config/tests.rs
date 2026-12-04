@@ -50,18 +50,57 @@ fn renderer_is_auto_opengl_or_software() {
         assert_eq!(got, Renderer::Auto, "{value}");
         assert!(warnings.iter().any(|w| w.contains("invalid renderer")), "{value}");
     }
-    // Without the setting each card draws as it did before there was
-    // one: the 3dfx cards in software, a ToadForce with OpenGL where it
-    // can.
+    // Without the setting every card draws with OpenGL where it can:
+    // `auto` for the 3dfx cards and for a ToadForce.
     use crate::toadforce::Renderer as T;
     use crate::voodoo::Renderer as V;
     let settings = Settings::from_config(&parse("", Path::new("/cfg"), None));
     assert_eq!(settings.renderer, Renderer::Auto);
-    assert_eq!(settings.voodoo_renderer(), V::Software);
+    assert_eq!(settings.voodoo_renderer(), V::Auto);
     assert_eq!(settings.toadforce_renderer(), T::Auto);
     let each = |r: Renderer| (r.voodoo(), r.toadforce());
+    assert_eq!(each(Renderer::Auto), (V::Auto, T::Auto));
     assert_eq!(each(Renderer::OpenGl), (V::OpenGl, T::OpenGl));
     assert_eq!(each(Renderer::Software), (V::Software, T::Software));
+}
+
+#[test]
+fn auto_draws_the_3dfx_cards_with_opengl_where_the_window_has_it() {
+    use crate::voodoo::Renderer as V;
+    // What draws a 3dfx card for the text's renderer, where the window
+    // has OpenGL 3.2 or hasn't, in a deterministic run or not.
+    let drawn = |text: &str, window_gl: bool, deterministic: bool| {
+        let config = parse(&format!("[emulator]\n{text}\n"), Path::new("/cfg"), None);
+        assert!(config.errors.is_empty(), "{text}: {:?}", config.errors);
+        Settings::from_config(&config).voodoo_renderer().resolve(window_gl, deterministic)
+    };
+    // `auto`, the default: OpenGL in a window that has it, the
+    // rasterizer without OpenGL and in every deterministic run.
+    for text in ["", "renderer=auto", "voodoo_renderer=auto"] {
+        assert_eq!(drawn(text, true, false), V::OpenGl, "{text}");
+        assert_eq!(drawn(text, false, false), V::Software, "{text}");
+        assert_eq!(drawn(text, true, true), V::Software, "{text}");
+        assert_eq!(drawn(text, false, true), V::Software, "{text}");
+    }
+    // The pair an earlier settings window wrote by default reads as
+    // `auto`.
+    let old_default = "voodoo_renderer=software\ntoadforce_renderer=auto";
+    assert_eq!(drawn(old_default, true, false), V::OpenGl);
+    // `opengl` asks for OpenGL wherever it is, deterministic runs
+    // included, as before.
+    for text in ["renderer=opengl", "voodoo_renderer=opengl"] {
+        assert_eq!(drawn(text, true, false), V::OpenGl, "{text}");
+        assert_eq!(drawn(text, true, true), V::OpenGl, "{text}");
+        assert_eq!(drawn(text, false, false), V::Software, "{text}");
+    }
+    // `software` named in the file keeps the rasterizer, also with a
+    // `toadforce_renderer=auto` line after `renderer=software`.
+    let software = ["renderer=software", "voodoo_renderer=software"];
+    for text in software.into_iter().chain(["renderer=software\ntoadforce_renderer=auto"]) {
+        for (window_gl, deterministic) in [(true, false), (true, true), (false, false)] {
+            assert_eq!(drawn(text, window_gl, deterministic), V::Software, "{text}");
+        }
+    }
 }
 
 /// The configuration of `[emulator]` lines.
@@ -86,13 +125,14 @@ fn one_old_renderer_line_gives_its_own_value() {
         assert!(config.errors.is_empty(), "{line}: {:?}", config.errors);
         Settings::from_config(&config).renderer
     };
+    assert_eq!(get("voodoo_renderer=auto"), Renderer::Auto);
     assert_eq!(get("voodoo_renderer=software"), Renderer::Software);
     assert_eq!(get("voodoo_renderer=opengl"), Renderer::OpenGl);
     assert_eq!(get("toadforce_renderer=auto"), Renderer::Auto);
     assert_eq!(get("toadforce_renderer=opengl"), Renderer::OpenGl);
     assert_eq!(get("toadforce_renderer=software"), Renderer::Software);
     // The old values are checked as before.
-    let (_, warnings) = renderer_of("[emulator]\nvoodoo_renderer=auto\n");
+    let (_, warnings) = renderer_of("[emulator]\nvoodoo_renderer=gl\n");
     let invalid = |w: &String| w.contains("invalid voodoo_renderer");
     assert!(warnings.iter().any(invalid), "{warnings:?}");
     let (_, warnings) = renderer_of("[emulator]\ntoadforce_renderer=gl\n");
@@ -109,11 +149,16 @@ fn both_old_renderer_lines_agree_or_are_an_error() {
     };
     // The pairs that agree, `auto` with either value. The ones the
     // settings window of an earlier rust-dos wrote by default and for
-    // OpenGL for the ToadForce alone give `auto`.
+    // OpenGL for the ToadForce alone give `auto`, which now draws the
+    // 3dfx cards with OpenGL where the window has it: that window wrote
+    // `voodoo_renderer=software` whether or not it was chosen.
     let agree = [
         (V::Software, T::Auto, Renderer::Auto),
         (V::Software, T::OpenGl, Renderer::Auto),
         (V::OpenGl, T::Auto, Renderer::OpenGl),
+        (V::Auto, T::Auto, Renderer::Auto),
+        (V::Auto, T::OpenGl, Renderer::OpenGl),
+        (V::Auto, T::Software, Renderer::Software),
         (V::Software, T::Software, Renderer::Software),
         (V::OpenGl, T::OpenGl, Renderer::OpenGl),
     ];
@@ -173,7 +218,9 @@ fn a_later_renderer_line_wins_over_old_lines_and_the_other_way() {
     assert_eq!(get("renderer=auto\nvoodoo_renderer=software\n"), Renderer::Software);
     assert_eq!(get("renderer=auto\ntoadforce_renderer=software\n"), Renderer::Software);
     assert_eq!(get("renderer=opengl\ntoadforce_renderer=auto\n"), Renderer::OpenGl);
-    assert_eq!(get("renderer=software\ntoadforce_renderer=auto\n"), Renderer::Auto);
+    // `auto` agrees with `software`, which keeps the 3dfx cards on the
+    // processor (`Config::renderer`).
+    assert_eq!(get("renderer=software\ntoadforce_renderer=auto\n"), Renderer::Software);
     let config = emulator("renderer=opengl\ntoadforce_renderer=software\n");
     let lines = ["line 2 (renderer=opengl)", "line 3 (toadforce_renderer=software)"];
     assert!(names_two_renderers(&config.errors, &lines), "{:?}", config.errors);
