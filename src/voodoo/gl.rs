@@ -14,8 +14,8 @@
 //! see (`super::backlog`).
 
 use glow::HasContext;
-use crate::video::Frame;
 use crate::render::readback::{self, Scratch};
+use crate::video::Frame;
 use crate::video::shader::Glsl;
 use super::gpu::GpuLink;
 use super::mirror::{
@@ -714,8 +714,9 @@ pub struct VoodooGl {
     /// (`run_early`) since the last frame.
     ran_early: bool,
     /// Where `read_buffer` picks one sample of each block of a scaled
-    /// buffer, and resolves a multisampled depth buffer.
+    /// colour buffer.
     picked: RefCell<Scratch>,
+    /// Where `read_buffer` resolves a multisampled depth buffer.
     resolved: RefCell<Scratch>,
     /// The bytes of the last read, kept for the next.
     read_bytes: RefCell<Vec<u8>>,
@@ -2122,7 +2123,8 @@ impl VoodooGl {
         unsafe {
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(target.fbo));
             let (rw, rh) = size_i32((w, h));
-            readback::read_rows(gl, (0, 0, rw, rh), glow::RGBA, glow::UNSIGNED_BYTE, &mut rgba);
+            let rect = (0, 0, rw, rh);
+            readback::read_rows(gl, rect, glow::RGBA, glow::UNSIGNED_BYTE, &mut rgba);
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
         }
         // The composed picture's first row is the picture's top. Each of
@@ -3031,15 +3033,10 @@ pub(crate) mod tests {
         renderer.destroy(&gl);
     }
 
-    /// At 2x, the texels come from one level sharper than the card's
-    /// where the screen shows the buffer drawn into, and from the card's
-    /// level where it shows none of the buffers, which reach it only
-    /// through the card's memory at the card's resolution (Giants'
-    /// beach, read back into memory and copied to its desktop).
     /// `read_buffer` gives back the 5-6-5 values and the depth that a
     /// resync put in the buffers, at the card's size, scaled and
-    /// multisampled, read whole and in bands of two heights, so the
-    /// scratch framebuffers are made, grown and reused.
+    /// multisampled, read in bands of two heights and then whole, so the
+    /// colour scratch is made, grown twice and reused.
     #[test]
     #[ignore = "requires a desktop OpenGL context"]
     fn read_buffer_gives_back_the_buffers() {
@@ -3074,18 +3071,26 @@ pub(crate) mod tests {
                 },
             );
             let case = format!("scale {scale}, {samples} samples");
-            for (top, bottom) in [(0, h), (2, 5), (5, 12), (0, h)] {
+            // 3 rows, then 7 and 12 grow the colour scratch, and 3 again
+            // reuses it.
+            for (top, bottom) in [(2, 5), (5, 12), (0, h), (2, 5)] {
                 let rows = (top * w) as usize..(bottom * w) as usize;
                 let mut out = vec![0u16; rows.len()];
                 assert!(renderer.read_buffer(&gl, Some(0), (top, bottom), &mut out), "{case}");
-                assert_eq!(out, colour[rows.clone()], "colour, {case}, rows {top}..{bottom}");
+                let at = format!("{case}, rows {top}..{bottom}");
+                assert_eq!(out, colour[rows.clone()], "colour, {at}");
                 assert!(renderer.read_buffer(&gl, None, (top, bottom), &mut out), "{case}");
-                assert_eq!(out, depth[rows], "depth, {case}, rows {top}..{bottom}");
+                assert_eq!(out, depth[rows], "depth, {at}");
             }
             renderer.destroy(&gl);
         }
     }
 
+    /// At 2x, the texels come from one level sharper than the card's
+    /// where the screen shows the buffer drawn into, and from the card's
+    /// level where it shows none of the buffers, which reach it only
+    /// through the card's memory at the card's resolution (Giants'
+    /// beach, read back into memory and copied to its desktop).
     #[test]
     #[ignore = "requires a desktop OpenGL context"]
     fn texels_are_the_cards_levels_where_no_buffer_is_shown() {

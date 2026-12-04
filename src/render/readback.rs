@@ -17,7 +17,9 @@ use glow::HasContext;
 /// # Safety
 ///
 /// The context is current, and the framebuffer bound for reading is the
-/// caller's, with the buffer to read selected.
+/// caller's, with the buffer to read selected. `out` holds at least
+/// `width * height` pixels of `format` and `kind`: OpenGL writes the
+/// rows through a pointer, past the end of a shorter slice.
 pub unsafe fn read_rows(
     gl: &glow::Context,
     (x, y, width, height): (i32, i32, i32, i32),
@@ -174,6 +176,9 @@ impl Scratch {
                 Some(texture),
                 0,
             );
+            // Unbound, as a texture made and deleted for each read left
+            // its unit: later uploads to the unit can't reach it.
+            gl.bind_texture(glow::TEXTURE_2D, None);
             Some(Made {
                 fbo,
                 texture,

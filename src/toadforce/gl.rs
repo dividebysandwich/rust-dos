@@ -58,8 +58,8 @@ use super::raster::sample::{Address, Filter, Mip, Tex};
 use super::raster::span;
 use super::raster::texel::{self, Rgba};
 use super::raster::vertex::ScreenVertex;
-use crate::video::Frame;
 use crate::render::readback;
+use crate::video::Frame;
 use crate::video::shader::Glsl;
 use crate::voodoo::gl::{Locations, Program, compile};
 use glow::HasContext;
@@ -1170,7 +1170,8 @@ impl ToadForceGl {
             } else {
                 self.gl.read_buffer(glow::COLOR_ATTACHMENT0);
             }
-            readback::read_rows(&self.gl, (0, rows.0 as i32, w, h), format, kind, &mut pixels);
+            let rect = (0, rows.0 as i32, w, h);
+            readback::read_rows(&self.gl, rect, format, kind, &mut pixels);
             self.leave();
         }
         // The read waited for every command before it.

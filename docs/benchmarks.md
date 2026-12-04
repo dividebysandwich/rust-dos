@@ -250,7 +250,7 @@ test --benches` and `--all-targets` leave it out (`bench = false` in
 | `benches/memory.rs` | XMS block moves (function 0Bh) between extended and conventional memory and between blocks, and an EMS move (function 57h) into conventional memory |
 | `benches/cpu.rs` | A guest loop of arithmetic, memory accesses, calls and port writes on the interpreter and on the recompiler, each also with a profile running (`docs/profiling.md`) |
 | `benches/icount.rs` | Instruction counts, under Valgrind, of scenarios from `cpu.rs`, `memory.rs`, `audio.rs`, `video.rs` and `render.rs` ("Instruction counts") |
-| `benches/render.rs` | Host-side work the 3D cards share: the raster threads handing out a 640x480 frame's rows, all 480 at once and in 64 bands of 7 (448 rows), on the 3dfx cards' pool and the ToadForce's |
+| `benches/render.rs` | Host-side work the 3D cards share: the raster threads handing out a 640x480 frame's rows, all 480 at once and in 64 bands of 7 (448 rows), on the 3dfx cards' pool and the ToadForce's; and, with an OpenGL 3.3 context (skipped without one), reading a 640x480 buffer of each card back from OpenGL, whole and as a band of 16 rows (`render/readback/...`) |
 | `benches/host.rs` | Host-side work on the emulation thread: capturing a frame of a GIF animation, a 256-colour 640x400 picture and a high-colour 640x480 one |
 
 ## Mode 13h scenario
