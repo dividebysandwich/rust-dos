@@ -695,10 +695,11 @@ const CYBERSWINE_TEXTURE_LEAK: CodePatch = CodePatch {
 };
 
 /// Hardcore 4x4's palette fade (4X4.EXE, 00420CE0), which takes the
-/// colours down a step a frame towards black: ECX is how many frames the
-/// rest of the fade takes, EDX the time now and EBX the time it ends.
-/// Each frame it divides the time left by ECX (`div ebx` at 00420D47)
-/// and takes that part of each colour off.
+/// colours down a step a frame towards black: ECX is the frame's length
+/// times 4, EDX the time now and EBX the time the fade ends. Each frame
+/// it divides the time left by ECX (`div ebx` at 00420D47), which gives
+/// how many frames of that length the fade has left, and takes one of
+/// that many parts off each colour.
 ///
 /// The game keeps a frame's length at 0048A700 as `(GetTickCount() / 5
 /// - last) * 0.3`, 1.0 for a frame of 1/60 s, and 1.0 when the
@@ -714,10 +715,10 @@ const CYBERSWINE_TEXTURE_LEAK: CodePatch = CodePatch {
 /// The fix divides by 1 where the game would divide by 0: that frame
 /// takes 1/1000 of each colour off, and the frames after it, through
 /// the other callers, go on with the fade as they do after any quit. A
-/// count of 1 or more divides as before. The check needs more room than
-/// the code it replaces, so the code before the `div` moves into the 15
-/// bytes of padding after the function's `ret 4`, as a subroutine that
-/// also makes a count of 0 into 1.
+/// value of 1 or more in ECX divides as before. The check needs more
+/// room than the code it replaces, so the code before the `div` moves
+/// into the 15 bytes of padding after the function's `ret 4`, as a
+/// subroutine that also makes an ECX of 0 into 1.
 ///
 /// Offsets are RVAs: the program loads at 400000h. 4X4.EXE of 565248
 /// bytes, from the European CD, SHA-256
@@ -725,8 +726,8 @@ const CYBERSWINE_TEXTURE_LEAK: CodePatch = CodePatch {
 const HARDCORE_4X4_QUIT_FADE: CodePatch = CodePatch {
     checks: &[
         // The fade's start: push esi, edi, ebp / sub esp,1Ch / the time
-        // now to [esp+10h] / ebp = the end / the count to [esp+0Ch] /
-        // cmp byte [esp+2Ch],0 (no palette to copy) / je 0D39h.
+        // now to [esp+10h] / ebp = the end / ECX to [esp+0Ch] / cmp
+        // byte [esp+2Ch],0 (no palette to copy) / je 0D39h.
         Bytes {
             at: 0x20CE0,
             bytes: &[
@@ -759,7 +760,7 @@ const HARDCORE_4X4_QUIT_FADE: CodePatch = CodePatch {
             },
             &[0xE8, 0xED, 0x00, 0x00, 0x00, 0x90, 0x90, 0x90, 0xF7, 0xF3],
         ),
-        // Padding: mov ebx,[esp+10h] (the count, past the return address)
+        // Padding: mov ebx,[esp+10h] (ECX, past the return address)
         // / sub eax,edx / xor edx,edx / test ebx,ebx / jnz +1 / inc ebx /
         // ret.
         (

@@ -929,11 +929,12 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
     assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
 }
 
-/// Call Hardcore 4x4's palette fade with `count` frames to go and 200
-/// time units left, in a program made of the `hardcore-4x4-quit-fade`
-/// fix's pieces at their RVAs in a file of the size the fix wants, with
-/// `game_fixes` at `fixes`. The fade returns after its `div`, with the
-/// quotient, which the program ends with. Also what the program printed.
+/// Call Hardcore 4x4's palette fade with `count` in ECX (the frame's
+/// length times 4) and 200 time units left, in a program made of the
+/// `hardcore-4x4-quit-fade` fix's pieces at their RVAs in a file of the
+/// size the fix wants, with `game_fixes` at `fixes`. The fade returns
+/// after its `div`, with the quotient, which the program ends with. Also
+/// what the program printed.
 fn hardcore_4x4_quit_fade(fixes: bool, count: u32) -> (u8, String) {
     use rust_dos::game_fixes::{Kind, by_name};
     let Kind::Win32 {
