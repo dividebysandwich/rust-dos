@@ -1591,14 +1591,19 @@ impl VgaCard {
     }
 
     /// Load what `save_panning` saved.
-    pub fn load_panning(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+    pub fn load_panning(
+        &mut self,
+        r: &mut crate::savestate::Reader,
+    ) -> crate::savestate::Result<()> {
         use crate::savestate::State;
         self.latched_pan.load(r)?;
         self.pan_latches.load(r)
     }
 
-    /// A state saved before the latched panning shows the register's: the
-    /// next retrace's end latches it again.
+    /// A state saved before the latched panning shows the register's. The
+    /// first `Bus::sync_display` after the load latches the register again,
+    /// as it holds the same value then, and from there on each retrace's
+    /// end does.
     pub fn panning_from_register(&mut self) {
         self.latched_pan = self.attribute_regs[0x13];
         self.pan_latches = 0;
