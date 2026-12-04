@@ -1,0 +1,155 @@
+{
+ "cycles": 150000,
+ "start_time": "1998-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/win32/ddraw": [
+     "mode"
+    ],
+    "/api/status": [
+     "video.voodoo.triangles"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 35000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 226,
+     "y": 96
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "input": [
+    {
+     "type": "key",
+     "key": "a"
+    }
+   ]
+  },
+  {
+   "ms": 41000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 312,
+     "y": 333
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "shot": "s050000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 80,
+     "y": 255
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "shot": "s052000",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "shot": "s056000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 572,
+     "y": 438
+    }
+   ]
+  },
+  {
+   "ms": 61000,
+   "shot": "s061000",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 64000,
+   "shot": "s064000",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "s066000"
+  },
+  {
+   "ms": 68000,
+   "shot": "s068000"
+  },
+  {
+   "ms": 70000,
+   "shot": "s070000"
+  },
+  {
+   "ms": 72000,
+   "shot": "s072000"
+  },
+  {
+   "ms": 75000,
+   "shot": "s075000"
+  },
+  {
+   "ms": 80000,
+   "shot": "s080000"
+  }
+ ]
+}
