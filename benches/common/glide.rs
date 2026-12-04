@@ -10,7 +10,9 @@ use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{self, NoHook, StopReason};
 use rust_dos::video::adapter::{Adapter, VideoSetup};
 use rust_dos::video::bios;
-use rust_dos::voodoo::Board;
+use rust_dos::voodoo::gpu::GpuLink;
+use rust_dos::voodoo::mirror::Command;
+use rust_dos::voodoo::{Board, Now};
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::hint::black_box;
 
@@ -83,6 +85,56 @@ pub fn drawing(name: &str) -> Box<Cpu> {
     assert!(
         peek(&cpu, data + COUNT) > before + 100,
         "no triangles drawn"
+    );
+    cpu
+}
+
+/// An OpenGL renderer that takes every job the card leaves to it and
+/// drops the recording: the card's own work for triangles the renderer
+/// draws, without the renderer's.
+struct TakesAll;
+
+impl GpuLink for TakesAll {
+    fn ready(&self) -> bool {
+        true
+    }
+
+    fn run(&mut self, commands: Vec<Command>) {
+        black_box(commands);
+    }
+
+    fn read(&mut self, _at: u32, _out: &mut [u8]) -> bool {
+        false
+    }
+}
+
+/// The jobs the card left to the renderer so far.
+fn gpu_only_jobs(cpu: &Cpu) -> u64 {
+    let card = cpu.bus.voodoo.as_ref().unwrap();
+    card.describe(Now::default())["gpu_only_jobs"].as_u64().unwrap()
+}
+
+/// `drawing`, with the card recording its drawing for an OpenGL renderer
+/// that takes every triangle (`TakesAll`), as on a Voodoo3 with
+/// `voodoo_renderer=opengl`. The recording is emptied before the slice
+/// counted, as the display empties it each frame.
+pub fn drawing_recorded(name: &str) -> Box<Cpu> {
+    let mut cpu = drawing(name);
+    let card = cpu.bus.voodoo.as_mut().unwrap();
+    card.set_mirror(true);
+    card.set_software_picture(false);
+    card.set_gpu_link(Some(Box::new(TakesAll)));
+    card.set_gpu_reads(true);
+    for _ in 0..5 {
+        slice(&mut cpu);
+        black_box(cpu.bus.voodoo.as_mut().unwrap().take_mirror());
+    }
+    let before = gpu_only_jobs(&cpu);
+    slice(&mut cpu);
+    black_box(cpu.bus.voodoo.as_mut().unwrap().take_mirror());
+    assert!(
+        gpu_only_jobs(&cpu) > before + 100,
+        "the renderer took no triangles"
     );
     cpu
 }
