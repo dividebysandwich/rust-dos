@@ -1249,7 +1249,7 @@ mod tests {
         (138, 0x1A6A_1C17_82A7_2CC8), // threads' APCs and execution state, alertable waits
         (139, 0x0ACE_48F4_0AB5_5831), // D3D9.DLL
         (140, 0x4501_1CF6_0E5C_2850), // D3D9's vertex shaders
-        (141, 0x98B1_A859_A253_93DC), // VxDs loaded from files, threads' run times
+        (141, 0xDA85_10B0_234F_662B), // VxDs loaded from files, threads' run times
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -243,18 +243,17 @@ pub(super) fn charge(cpu: &mut Cpu) {
     let now = (cpu.bus.clock.now_micros(), cpu.executed);
     let win32 = &mut cpu.bus.win32;
     let mark = if win32.active() { Some(now) } else { None };
+    // The run time _GetThreadExecTime gives, from the saved mark, so that
+    // a load goes on counting as the run would have.
+    let run_from = std::mem::replace(&mut *win32.run_mark, mark.map(|m| m.0));
+    if let (Some(t0), Some((p, t))) = (run_from.filter(|_| mark.is_some()), current(win32)) {
+        *win32.processes[p].threads[t].run_micros += now.0.saturating_sub(t0);
+    }
     if let Some((t0, i0)) = std::mem::replace(&mut win32.times.mark, mark)
         && mark.is_some()
     {
         let micros = now.0.saturating_sub(t0);
-        let id = match current(win32) {
-            Some((p, t)) => {
-                let thread = &mut win32.processes[p].threads[t];
-                *thread.run_micros += micros;
-                thread.id
-            }
-            None => 0,
-        };
+        let id = current(win32).map_or(0, |(p, t)| win32.processes[p].threads[t].id);
         let e = win32.times.by_thread.entry(id).or_default();
         e.0 += micros;
         e.1 += now.1.saturating_sub(i0);
