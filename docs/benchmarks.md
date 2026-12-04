@@ -163,11 +163,15 @@ A program that needs a configuration of its own, such as a Windows game
 on the built-in Windows 98 with a Voodoo3, runs from the file that
 `--config FILE` names, which takes the place of `--no-config`. Its paths
 are the ones WSL sees (`/mnt/d/...`). A drive with an `-overlay` writes
-to that folder, so name the folder with `--fresh DIR` too: the script
-empties it before each build's run, and the tree's run starts from the
-same drives as the base's. Give `--fresh` a folder on the Linux side,
-once for each folder, from PowerShell or cmd: Git Bash turns
-`/home/...` into a Windows path.
+to that folder, so name the folder with `--fresh DIR` too, once for each
+folder: the script empties it before each build's run, and the tree's
+run starts from the same drives as the base's. Give `--fresh` a folder
+on the Linux side. The script refuses a folder fewer than three levels
+below `/` or below a drive in `/mnt` (`/home/NAME` and
+`/mnt/c/Users/NAME` are homes), and one that holds the home folder, the
+work folder or the checkout. From Git Bash, a path under `/mnt`,
+`/home` or `/root` arrives as Git Bash's Windows path and the script
+turns it back. Give any other Linux path from PowerShell or cmd.
 
 Callgrind counts only inside `Deterministic::step`
 (`src/deterministic.rs`), which runs the machine to the next emulated

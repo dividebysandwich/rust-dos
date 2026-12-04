@@ -47,7 +47,9 @@ on the built-in Windows) runs from one, whose paths are Linux paths.
 --fresh DIR, on the Linux side and given as often as needed, is a folder
 the script empties before each side's run, such as the folder of a
 drive's -overlay: each build then starts from the same drives, as the
-base's run would otherwise leave its writes for the tree's.
+base's run would otherwise leave its writes for the tree's. It refuses a
+folder near the root or a home, and one that holds the work folder or
+the checkout (fresh_folders).
 
 Exit codes: 0 done, 1 a build or a run failed, 2 a missing tool or a bad
 argument. It needs Valgrind 3.22 or later (valgrind_bin).
@@ -114,15 +116,24 @@ def to_wsl(path):
 
 def arg_to_wsl(arg):
     """A rust-dos argument as WSL sees it: a Windows path (D:\\games) as
-    /mnt/d/games, and a WSL path that Git Bash turned into one under its
-    own folder (C:/Program Files/Git/mnt/d/games) back into /mnt/d/games.
+    /mnt/d/games, and a WSL path under /mnt, /home or /root that Git Bash
+    turned into one under its own folder (C:/Program Files/Git/mnt/d/games,
+    C:/Program Files/Git/home/me/x) back into /mnt/d/games or /home/me/x.
     Anything else stays as it is."""
-    m = re.match(r"^[A-Za-z]:[\\/].*?[\\/]Git[\\/](mnt[\\/][a-z](?:[\\/].*)?)$", arg)
+    m = re.match(r"^[A-Za-z]:[\\/].*?[\\/]Git[\\/]((?:mnt[\\/][a-z]|home|root)(?:[\\/].*)?)$",
+                 arg)
     if m:
         return "/" + m.group(1).replace("\\", "/")
     if re.match(r"^[A-Za-z]:[\\/]", arg):
         return to_wsl(arg)
     return arg
+
+
+def path_to_wsl(path):
+    """A path that the script itself opens in WSL (--config, --fresh), as
+    WSL sees it: arg_to_wsl's, with a relative path taken from the
+    current folder first, as WSL can't read one with backslashes."""
+    return arg_to_wsl(path if path.startswith("/") else os.path.abspath(path))
 
 
 def sync(files, dst):
@@ -372,7 +383,8 @@ def run_program(valgrind, exe, until_ms, rust_dos_args, out_file, env, config=No
     quits it, with the configuration file `config` if given. Callgrind
     writes `out_file` as the program exits."""
     import threading
-    added = PROGRAM_ARGS if config is None else ["--config", config, *PROGRAM_ARGS[1:]]
+    added = PROGRAM_ARGS if config is None else [
+        "--config", config, *(a for a in PROGRAM_ARGS if a != "--no-config")]
     cmd = [valgrind, "--tool=callgrind", f"--callgrind-out-file={out_file}",
            *COUNTED, str(exe), *added, *rust_dos_args]
     print(f"icount: {' '.join(cmd)}", file=sys.stderr)
@@ -481,9 +493,45 @@ def program_report(base_sha, base, head, top):
     return "\n".join(lines)
 
 
+def fresh_folders(args, work):
+    """The --fresh folders, resolved. One is refused when emptying it
+    could take more than a run's writes: a folder fewer than three levels
+    below the root, or below a Windows drive's root in /mnt (so neither
+    /home/NAME nor /mnt/c/Users/NAME, which are homes), and one that holds
+    the home folder, the work folder, the checkout or the current folder."""
+    kept = [Path.home(), work, Path.cwd()] + ([Path(args.repo)] if args.repo else [])
+    folders = []
+    for given in args.fresh or []:
+        folder = Path(given).resolve()
+        parts = folder.parts
+        on_drive = len(parts) > 2 and parts[1] == "mnt" and len(parts[2]) == 1
+        if len(parts) < (6 if on_drive else 4):
+            fail(f"--fresh {given} is too near the root to empty")
+        for keep in kept:
+            if keep.resolve().is_relative_to(folder):
+                fail(f"--fresh {given} holds {keep}, which emptying it would delete")
+        folders.append(folder)
+    return folders
+
+
+def empty_folders(folders):
+    """Removes each folder with all it holds and makes it again, empty."""
+    for folder in folders:
+        if folder.exists():
+            try:
+                shutil.rmtree(folder)
+            except OSError as e:
+                fail(f"can't empty --fresh {folder}: {e}", 1)
+        folder.mkdir(parents=True)
+
+
 def inner_program(args):
     env = tools_env()
     valgrind = valgrind_bin(work_dir(args))
+    # Checked before the builds, which take minutes.
+    if args.config and not Path(args.config).is_file():
+        fail(f"--config {args.config} isn't a file")
+    fresh = fresh_folders(args, work_dir(args))
     work = prepare_trees(args)
     lib = args.sdl3_lib or os.environ.get("SDL3_LIB_DIR") or str(Path.home() / "sdl3" / "lib")
     for var in ("LIBRARY_PATH", "LD_LIBRARY_PATH"):
@@ -493,12 +541,7 @@ def inner_program(args):
     for side in ("base", "head"):
         exe = build_program(work / side, work / f"{side}-target", args.jobs, env)
         out = work / f"{side}.callgrind.out"
-        for folder in map(Path, args.fresh or []):
-            # (Not a folder that holds a home or the system's.)
-            if len(folder.resolve().parts) < 4:
-                fail(f"--fresh {folder} is too near the root to empty")
-            shutil.rmtree(folder, ignore_errors=True)
-            folder.mkdir(parents=True)
+        empty_folders(fresh)
         run_program(valgrind, exe, args.until_ms, args.rust_dos_args, out, run_env, args.config)
         results[side] = callgrind_costs(out)
         if not results[side][0]:
@@ -559,10 +602,10 @@ def main():
                 if flag == "markdown" and windows:
                     value = to_wsl(value)
                 if flag == "config":
-                    value = arg_to_wsl(value) if windows else os.path.abspath(value)
+                    value = path_to_wsl(value) if windows else os.path.abspath(value)
                 rest += [f"--{flag.replace('_', '-')}", str(value)]
         for folder in getattr(args, "fresh", None) or []:
-            rest += ["--fresh", arg_to_wsl(folder) if windows else folder]
+            rest += ["--fresh", path_to_wsl(folder) if windows else os.path.abspath(folder)]
         if not program and args.filter:
             rest.append(args.filter)
         if windows:
