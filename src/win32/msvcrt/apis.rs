@@ -1,7 +1,7 @@
 //! MSVCRT's functions: all cdecl, ordinals from 1 in the order they
 //! were added. Append only (see `stubs`).
 
-use super::{cxx, io, math, mbcs, startup, stdio, strftime, string, time};
+use super::{cxx, io, iostream, math, mbcs, startup, stdio, strftime, string, time};
 use crate::win32::stubs::{self, Api, Conv, Handler};
 
 const fn cdecl(name: &'static str, ordinal: u16, args: u8, handler: Handler) -> Api {
@@ -689,4 +689,63 @@ pub static APIS: &[Api] = &[
     cdecl("_ismbcspace", 303, 1, mbcs::ismbcspace),
     stdcall("__CxxLongjmpUnwind", 75, 1, startup::cxx_longjmp_unwind),
     stdcall("_seh_longjmp_unwind", 420, 1, startup::seh_longjmp_unwind),
+    // Visual C++ 2's iostream classes, which MSVCRT20.DLL forwards here
+    // (iostream.rs): ordinals from iostream::FIRST_ORDINAL on, then the
+    // buffers' virtual functions, which aren't exported.
+    thiscall("??0ios@@IAE@XZ", 770, 0, iostream::ios_new),
+    thiscall("??1ios@@UAE@XZ", 771, 0, iostream::ios_delete_members),
+    thiscall("??_Eios@@UAEPAXI@Z", 772, 1, iostream::ios_delete),
+    cdecl("?dec@@YAAAVios@@AAV1@@Z", 773, 1, iostream::dec),
+    cdecl("?hex@@YAAAVios@@AAV1@@Z", 774, 1, iostream::hex),
+    cdecl("?oct@@YAAAVios@@AAV1@@Z", 775, 1, iostream::oct),
+    cdecl("?endl@@YAAAVostream@@AAV1@@Z", 776, 1, iostream::endl),
+    cdecl("?ends@@YAAAVostream@@AAV1@@Z", 777, 1, iostream::ends),
+    cdecl("?flush@@YAAAVostream@@AAV1@@Z", 778, 1, iostream::flush),
+    thiscall("??6ostream@@QAEAAV0@E@Z", 779, 1, iostream::print_char),
+    thiscall("??6ostream@@QAEAAV0@PBD@Z", 780, 1, iostream::print_text),
+    thiscall("??6ostream@@QAEAAV0@F@Z", 781, 1, iostream::print_short),
+    thiscall("??6ostream@@QAEAAV0@G@Z", 782, 1, iostream::print_unsigned_short),
+    thiscall("??6ostream@@QAEAAV0@H@Z", 783, 1, iostream::print_int),
+    thiscall("??6ostream@@QAEAAV0@I@Z", 784, 1, iostream::print_unsigned),
+    thiscall("??6ostream@@QAEAAV0@J@Z", 785, 1, iostream::print_int),
+    thiscall("??6ostream@@QAEAAV0@K@Z", 786, 1, iostream::print_unsigned),
+    thiscall("??6ostream@@QAEAAV0@PBX@Z", 787, 1, iostream::print_pointer),
+    thiscall("??6ostream@@QAEAAV0@PAVstreambuf@@@Z", 788, 1, iostream::print_buffer),
+    thiscall("?put@ostream@@QAEAAV1@D@Z", 789, 1, iostream::ostream_put),
+    thiscall("?write@ostream@@QAEAAV1@PBDH@Z", 790, 2, iostream::ostream_write),
+    thiscall("?flush@ostream@@QAEAAV1@XZ", 791, 0, iostream::ostream_flush),
+    thiscall("?read@istream@@QAEAAV1@PADH@Z", 792, 2, iostream::istream_read),
+    thiscall("??0ostrstream@@QAE@PADHH@Z", 793, 4, iostream::ostrstream_new),
+    thiscall("??0ostrstream@@QAE@XZ", 794, 1, iostream::ostrstream_new_dynamic),
+    thiscall("??1ostrstream@@UAE@XZ", 795, 0, iostream::stream_destroy),
+    thiscall("??_Eostrstream@@UAEPAXI@Z", 796, 1, iostream::ostrstream_delete),
+    thiscall("?str@strstreambuf@@QAEPADXZ", 797, 0, iostream::strstreambuf_str),
+    thiscall("?freeze@strstreambuf@@QAEXH@Z", 798, 1, iostream::strstreambuf_freeze),
+    thiscall("??_Estrstreambuf@@UAEPAXI@Z", 799, 1, iostream::strstreambuf_delete),
+    thiscall("??0ifstream@@QAE@PBDHH@Z", 800, 4, iostream::ifstream_new),
+    thiscall("??1ifstream@@UAE@XZ", 801, 0, iostream::stream_destroy),
+    thiscall("?close@ifstream@@QAEXXZ", 802, 0, iostream::file_stream_close),
+    thiscall("??_Eifstream@@UAEPAXI@Z", 803, 1, iostream::ifstream_delete),
+    thiscall("??0ofstream@@QAE@PBDHH@Z", 804, 4, iostream::ofstream_new),
+    thiscall("??1ofstream@@UAE@XZ", 805, 0, iostream::stream_destroy),
+    thiscall("?close@ofstream@@QAEXXZ", 806, 0, iostream::file_stream_close),
+    thiscall("??_Eofstream@@UAEPAXI@Z", 807, 1, iostream::ofstream_delete),
+    thiscall("??0fstream@@QAE@PBDHH@Z", 808, 4, iostream::fstream_new),
+    thiscall("??1fstream@@UAE@XZ", 809, 0, iostream::stream_destroy),
+    thiscall("?close@fstream@@QAEXXZ", 810, 0, iostream::file_stream_close),
+    thiscall("??_Efstream@@UAEPAXI@Z", 811, 1, iostream::fstream_delete),
+    thiscall("??_Efilebuf@@UAEPAXI@Z", 812, 1, iostream::filebuf_delete),
+    thiscall("??0stdiobuf@@QAE@PAU_iobuf@@@Z", 813, 1, iostream::stdiobuf_new),
+    thiscall("??1stdiobuf@@UAE@XZ", 814, 0, iostream::stdiobuf_destroy),
+    thiscall("??_Estdiobuf@@UAEPAXI@Z", 815, 1, iostream::stdiobuf_delete),
+    thiscall("iostream: sync", 0, 0, iostream::buf_sync),
+    thiscall("iostream: setbuf", 0, 2, iostream::buf_setbuf),
+    thiscall("iostream: seekoff", 0, 3, iostream::buf_seekoff),
+    thiscall("iostream: seekpos", 0, 2, iostream::buf_seekpos),
+    thiscall("iostream: xsputn", 0, 2, iostream::buf_xsputn),
+    thiscall("iostream: xsgetn", 0, 2, iostream::buf_xsgetn),
+    thiscall("iostream: overflow", 0, 1, iostream::buf_overflow),
+    thiscall("iostream: underflow", 0, 0, iostream::buf_underflow),
+    thiscall("iostream: pbackfail", 0, 1, iostream::buf_pbackfail),
+    thiscall("iostream: doallocate", 0, 0, iostream::buf_doallocate),
 ];
