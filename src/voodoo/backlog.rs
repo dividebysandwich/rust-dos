@@ -425,7 +425,10 @@ pub enum Spot {
     Pinned,
     /// It draws into colour buffer `slot` within the pixels `rect`:
     /// columns, then buffer rows, as `inside` gives them.
-    Inside { slot: usize, rect: (u32, u32, u32, u32) },
+    Inside {
+        slot: usize,
+        rect: (u32, u32, u32, u32),
+    },
 }
 
 impl Spot {

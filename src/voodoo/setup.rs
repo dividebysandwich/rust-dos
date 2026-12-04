@@ -211,7 +211,9 @@ impl Voodoo {
                 self.reg[STIPPLE] = stipple;
             }
             self.stats = stats;
-        } else if let Some(bytes) = spot.and_then(|s| self.gpu_takes_held(&job, s.pinned(), false)) {
+        } else if let Some(bytes) =
+            spot.and_then(|s| self.gpu_takes_held(&job, s.pinned(), false))
+        {
             self.gpu_left(&job, bytes);
         } else {
             let access = match (&job, spot) {
