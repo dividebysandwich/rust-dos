@@ -79,7 +79,7 @@ fn is_shell_environment(cpu: &mut Cpu, segment: u16) -> bool {
 
 /// The open file (its System File Table entry) handle `handle` of the
 /// running process refers to.
-fn file_of(cpu: &mut Cpu, handle: u16) -> Option<u16> {
+pub(super) fn file_of(cpu: &mut Cpu, handle: u16) -> Option<u16> {
     let psp = cpu.current_psp;
     dos_files::sft_of(&mut cpu.bus, psp, handle)
 }
@@ -789,7 +789,7 @@ fn io_status(cpu: &mut Cpu, sft: u16, device: Option<CharDevice>, output: bool) 
     }
 }
 
-fn dispatch(cpu: &mut Cpu, ah: u8) {
+pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
     match ah {
         // AH = 0Eh: Select Default Drive
         0x0E => {
@@ -2749,12 +2749,9 @@ fn dispatch(cpu: &mut Cpu, ah: u8) {
             }
         }
 
-        // AX = 71xxh: the long file name functions of Windows 95, which
-        // aren't there: AX=7100h and CF set, as plain DOS answers.
-        0x71 => {
-            cpu.set_ax(0x7100);
-            cpu.set_cpu_flag(CpuFlags::CF, true);
-        }
+        // AX = 71xxh: the long file name functions of Windows 95, there
+        // while a Windows program runs (`lfn`).
+        0x71 => super::lfn::call(cpu),
 
         // AX = 73xxh: MS-DOS 7's FAT32 functions, from DOS 7.00 on, and at
         // any version while a FAT32 drive is mounted.

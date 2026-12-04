@@ -620,6 +620,21 @@ impl Footprint {
                     self.texture((start & !1, end.next_multiple_of(2)));
                 }
             }
+            // Later data over the bytes it reads or writes comes after it.
+            // The runs are a rectangle's rows, hundreds of them, so the
+            // bytes read and those written go in as a range each: a range
+            // a row would fill the ranges kept (`FOOTPRINT_TEXTURES`) and
+            // then be merged into them one by one.
+            Job::Copy { runs, .. } => {
+                for side in [0, 1] {
+                    let at = |r: &(usize, usize, usize)| if side == 0 { r.0 } else { r.1 };
+                    let start = runs.iter().map(at).min();
+                    let end = runs.iter().map(|r| at(r) + r.2).max();
+                    if let (Some(start), Some(end)) = (start, end) {
+                        self.texture((start as u64 & !1, (end as u64).next_multiple_of(2)));
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -635,7 +650,7 @@ impl Footprint {
             Job::Pixels { words, .. } => self.words(words),
             Job::Rows { base, .. } => self.writes_from = self.writes_from.min(2 * *base as u64),
             // They don't reach to the end of the memory: see `add`.
-            Job::Bytes { .. } => {}
+            Job::Bytes { .. } | Job::Copy { .. } => {}
             // The pool makes these from jobs already added.
             Job::Meet | Job::Whole(_) => {}
             #[cfg(test)]

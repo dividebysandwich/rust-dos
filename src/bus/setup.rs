@@ -33,6 +33,7 @@ impl Bus {
             port_accesses: VecDeque::new(),
             port_log: None,
             profile: None,
+            video_cost: Default::default(),
             config_ui_requested: false,
             exit_requested: false,
             config_dir: None,

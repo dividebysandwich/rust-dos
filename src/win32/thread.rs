@@ -169,6 +169,12 @@ pub struct Thread {
     /// The flags SetThreadExecutionState last kept for it with
     /// ES_CONTINUOUS: ES_SYSTEM_REQUIRED and ES_DISPLAY_REQUIRED.
     pub execution_state: Since<APCS, u32>,
+    /// The emulated microseconds it has run (`charge`), which
+    /// _GetThreadExecTime gives in milliseconds.
+    pub run_micros: Since<{ super::vxdldr::VXD_SAVED }, u64>,
+    /// The VxD control procedure it called at level 0 and what goes on
+    /// when that returns (vxdldr.rs).
+    pub vxd_call: Since<{ super::vxdldr::VXD_SAVED }, Option<super::vxdldr::VxdCall>>,
 }
 
 impl Thread {
@@ -237,12 +243,19 @@ pub(super) fn charge(cpu: &mut Cpu) {
     let now = (cpu.bus.clock.now_micros(), cpu.executed);
     let win32 = &mut cpu.bus.win32;
     let mark = if win32.active() { Some(now) } else { None };
+    // The run time _GetThreadExecTime gives, from the saved mark, so that
+    // a load goes on counting as the run would have.
+    let run_from = std::mem::replace(&mut *win32.run_mark, mark.map(|m| m.0));
+    if let (Some(t0), Some((p, t))) = (run_from.filter(|_| mark.is_some()), current(win32)) {
+        *win32.processes[p].threads[t].run_micros += now.0.saturating_sub(t0);
+    }
     if let Some((t0, i0)) = std::mem::replace(&mut win32.times.mark, mark)
         && mark.is_some()
     {
+        let micros = now.0.saturating_sub(t0);
         let id = current(win32).map_or(0, |(p, t)| win32.processes[p].threads[t].id);
         let e = win32.times.by_thread.entry(id).or_default();
-        e.0 += now.0.saturating_sub(t0);
+        e.0 += micros;
         e.1 += now.1.saturating_sub(i0);
     }
 }
@@ -1187,7 +1200,9 @@ crate::state_fields!(Thread {
     calls,
     fault,
     apcs,
-    execution_state
+    execution_state,
+    run_micros,
+    vxd_call
 });
 
 #[cfg(test)]

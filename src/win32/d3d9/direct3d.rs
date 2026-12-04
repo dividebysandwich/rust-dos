@@ -231,11 +231,33 @@ pub fn caps(cpu: &Cpu, whose: d3d8::caps::Whose) -> [u32; CAPS9] {
     // antialiasing or multisampled StretchBlt; it has the scissor test.
     w[9] &= !(0x8 | 0x1000 | 0x4000 | 0x80_0000);
     w[9] |= 0x100_0000;
-    // Vertex shaders as Direct3D 8's caps have them: vs_1_1 with 96
-    // constants where Direct3D runs them on the processor, a device with
-    // software or mixed vertex processing or a card that doesn't
-    // transform, and none in the adapter's caps or a hardware device of
-    // a card that transforms (`d3d8::caps`). No pixel shaders.
+    // Vertex shaders: a device processing vertices in software runs
+    // vs_3_0 on the processor, with the 8192 float constants of the
+    // runtime's software vertex processing (Wine's
+    // test_vertex_shader_constant on Windows) and VS20Caps and
+    // MaxVertexShader30InstructionSlots as vs_3_0 has them (the DDK's
+    // "Reporting Capabilities for Shader 3 Support"). The adapter's
+    // caps and a device in hardware have the card's (`d3d8::caps`):
+    // none on a card that transforms. No pixel shaders, and no vertex
+    // textures (VertexTextureFilterCaps 0).
+    let software = match whose {
+        d3d8::caps::Whose::Adapter => false,
+        d3d8::caps::Whose::Device { behavior } => {
+            behavior & d8device::CREATE_HARDWARE_VERTEXPROCESSING == 0
+        }
+    };
+    if software {
+        w[49] = 0xFFFE_0300;
+        w[50] = d8device::SOFTWARE_VS_CONSTANTS as u32;
+        // D3DVS20CAPS_PREDICATION, and the depths and temporaries.
+        w[62] = 1;
+        w[63] = 24;
+        w[64] = 32;
+        w[65] = 4;
+        // MaxVShaderInstructionsExecuted, MaxVertexShader30InstructionSlots.
+        w[72] = 0xFFFF;
+        w[74] = 512;
+    }
     w[51] = 0;
     w[52] = 0;
     // DevCaps2: stream offsets, StretchRect from textures, and elements

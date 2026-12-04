@@ -1118,8 +1118,8 @@ impl DiskController {
     /// finds entries by their long names or their DOS names and makes
     /// names with the long name entries they need (`FatVolume::find_long`,
     /// `create_long`). Every function of the built-in Windows's DLLs runs
-    /// as one (`win32::stubs::call`); DOS's INT 21h calls keep to 8.3
-    /// names.
+    /// as one (`win32::stubs::call`), and so do INT 21h's AX=71xxh calls
+    /// (`interrupts::lfn`); DOS's other INT 21h calls keep to 8.3 names.
     pub fn long_name_call<R>(&mut self, call: impl FnOnce(&mut Self) -> R) -> R {
         let was = self.set_long_name_call(true);
         let result = call(self);

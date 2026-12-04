@@ -77,6 +77,21 @@ fn graphics_256_sprite(c: &mut Criterion) {
     });
 }
 
+/// A game that page flips at 800x600 in 16 bits a pixel, as The Sims does
+/// on a ToadForce: each frame a 32x32 sprite moves on the page out of
+/// sight, which is then shown, and the VESA renderer draws the frame.
+fn vesa_flip(c: &mut Criterion) {
+    let (mut cpu, mut frame) = vga::vesa_pages_machine("vesa_flip");
+    let mut step = 0usize;
+    c.bench_function("video/vesa_flip/16_bit", |b| {
+        b.iter(|| {
+            step += 1;
+            vga::vesa_flip(&mut cpu, &mut frame, step);
+            black_box(frame.rgba[0]);
+        })
+    });
+}
+
 /// Emulated speed for the program benchmark: about a 486DX2-66's
 /// instructions per millisecond.
 const PROGRAM_CYCLES_PER_MS: u32 = 25_000;
@@ -334,6 +349,7 @@ criterion_group!(
     planar_sprite,
     planar_scroll,
     graphics_256_sprite,
+    vesa_flip,
     planar_program,
     planar_dos_rows,
     cga_composite,
