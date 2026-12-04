@@ -37,12 +37,12 @@ const WIN32_VERSION: u16 = 143;
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
 /// `dshow::renderer::SAVED`, and 142's no AVI files open to write,
-/// `vfw::WRITER_SAVED`). A state saved before 136
-/// holds the built-in Windows' stubs in RAM with traps of 16-bit ids
-/// (`FE 3E lo hi`), which this one reads as 24-bit ones (`win32::trap`):
-/// the program would call other functions than its own, so the state
-/// doesn't load. States without a Windows program running have no W32
-/// section and load as they did.
+/// `vfw::WRITER_SAVED`). A state saved before 136 holds the built-in
+/// Windows' stubs in RAM with traps of 16-bit ids (`FE 3E lo hi`), which
+/// this one reads as 24-bit ones (`win32::trap`): the program would call
+/// other functions than its own, so the state doesn't load. States
+/// without a Windows program running have no W32 section and load as
+/// they did.
 const WIN32_LOADS: [u16; 8] = [136, 137, 138, 139, 140, 141, 142, WIN32_VERSION];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;

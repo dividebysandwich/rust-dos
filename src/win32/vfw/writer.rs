@@ -162,16 +162,19 @@ fn mul_div(a: u64, b: u64, c: u64) -> u32 {
 pub fn main_header(streams: &[Stream]) -> Vec<u8> {
     let mut m = vec![0u8; 56];
     let period = period(streams);
+    // The longest stream in microseconds, counted in 128 bits: a length
+    // and a scale near 2^32 overflow 64.
     let longest = streams
         .iter()
         .filter(|s| s.rate() != 0)
-        .map(|s| s.length() as u64 * s.scale() as u64 * 1_000_000 / s.rate() as u64)
+        .map(|s| s.length() as u128 * s.scale() as u128 * 1_000_000 / s.rate() as u128)
         .max()
         .unwrap_or(0);
     let frames = if period == 0 {
         0
     } else {
-        mul_div(longest, 1, period as u64)
+        let period = period as u128;
+        ((longest + period / 2) / period).min(u32::MAX as u128) as u32
     };
     let buffer = streams.iter().map(buffer_size).max().unwrap_or(0);
     let (width, height) = streams

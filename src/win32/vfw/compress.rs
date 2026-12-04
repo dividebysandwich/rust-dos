@@ -11,9 +11,9 @@
 //! COMPVARS's buffers are in the process heap: the input format, and
 //! the output format when the program gave none, which
 //! ICSeqCompressFrameStart makes; the two buffers of compressed frames,
-//! which ICSeqCompressFrameEnd frees; and the formats, which
-//! ICCompressorFree frees, as Windows 98 SE's leaves `lpbiIn` set
-//! there.
+//! which ICSeqCompressFrameEnd frees; and the output format, which
+//! ICCompressorFree frees. As Windows 98 SE's, ICCompressorFree leaves
+//! `lpbiIn` set, and the next ICSeqCompressFrameStart frees it.
 
 use super::msvideo1;
 use crate::cpu::Cpu;
@@ -281,8 +281,22 @@ pub fn seq_start(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         out = made;
     }
-    let image = cpu.bus.guest_read_32(out + 20).max(1);
-    let (Some(bits_out), Some(bits_prev)) = (alloc(cpu, image), alloc(cpu, image)) else {
+    // The frames' buffers hold the largest frame the codec gives. The
+    // output format's biSizeImage alone can be smaller: ICM_COMPRESS
+    // leaves the last frame's size there, and a program's own format
+    // can have 0.
+    let largest = send(cpu, hic, ICM_COMPRESS_GET_SIZE, copy, out);
+    let largest = if (largest as i32) > 0 { largest } else { 0 };
+    let image = cpu.bus.guest_read_32(out + 20).max(largest).max(1);
+    let bits_out = alloc(cpu, image);
+    let bits_prev = alloc(cpu, image);
+    let (Some(bits_out), Some(bits_prev)) = (bits_out, bits_prev) else {
+        for at in [bits_out, bits_prev, Some(copy)].into_iter().flatten() {
+            free(cpu, at);
+        }
+        if out != cpu.bus.guest_read_32(pc + CV_OUT) {
+            free(cpu, out);
+        }
         return Some(0);
     };
     let old_in = cpu.bus.guest_read_32(pc + CV_IN);
@@ -332,7 +346,9 @@ pub fn seq_frame(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if hic == 0 || input == 0 || out == 0 || bits_out == 0 {
         return Some(0);
     }
-    let key_wanted = frame == 0 || key_count == 0;
+    // A key frame first, and then one each lKey frames at most.
+    let every = read(cpu, CV_KEY);
+    let key_wanted = frame == 0 || (every != 0 && key_count >= every);
     let Some(icc) = alloc(cpu, 48 + 8) else {
         return Some(0);
     };

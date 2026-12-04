@@ -26,10 +26,10 @@ use super::avi::{self, Avi};
 use super::codec::{self, Codec, dib_size};
 use super::writer::{self, Entry, Writer};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com::{self, Guid};
 use crate::win32::gdi32::surface::dib_stride;
 use crate::win32::kernel32;
-use crate::savestate::Since;
 use crate::win32::stubs::{self, Api, Conv, Dll, Vtable};
 
 pub static DLL: Dll = Dll {
@@ -377,7 +377,8 @@ fn read_at(cpu: &mut Cpu, handle: u32, offset: u32, count: u32) -> Option<Vec<u8
 }
 
 /// AVIFileOpenA(file, name, mode, handler): an IAVIFile of the AVI file
-/// `name`, read only.
+/// `name`, read only, or with OF_CREATE a new file to write
+/// (`create_file`).
 fn avi_file_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[out, name, mode, _] = args else {
         unreachable!()
@@ -694,12 +695,13 @@ fn write_chunk(
     samples: u32,
 ) -> bool {
     let f = file(cpu, slot);
-    let headers = writer::header_list(&f.avi).len() as u32;
-    let w = f.writer.as_mut().expect("a file opened to write");
-    if w.data == 0 {
+    if f.writer.as_ref().is_some_and(|w| w.data == 0) {
+        let headers = writer::header_list(&f.avi).len() as u32;
+        let w = f.writer.as_mut().expect("a file opened to write");
         w.data = writer::data_start(headers);
         w.end = w.data;
     }
+    let w = f.writer.as_mut().expect("a file opened to write");
     let at = w.end;
     let s = &f.avi.streams[n];
     let mut bytes = writer::movi_id(s, n as u32, data.len() as u32).to_vec();
@@ -755,9 +757,14 @@ fn finish(cpu: &mut Cpu, f: &mut AviFile) {
         w.data = fits;
         w.end = fits;
     } else if fits > w.data {
-        let moved = read_at(cpu, f.handle, w.data, w.end - w.data).unwrap_or_default();
+        // Chunks that can't be read back whole aren't moved, and the
+        // headers aren't written over them.
+        let count = w.end - w.data;
+        let Some(moved) = read_at(cpu, f.handle, w.data, count) else {
+            return;
+        };
         let by = fits - w.data;
-        if !write_at(cpu, f.handle, fits, &moved) {
+        if moved.len() != count as usize || !write_at(cpu, f.handle, fits, &moved) {
             return;
         }
         for e in &mut w.index {
