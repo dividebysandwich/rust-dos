@@ -13,11 +13,11 @@ Windows 4.10.2222  A
   write faults
 000B0000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 000B0000 size 00350000
   IsBadReadPtr 0 IsBadWritePtr 0
-  read: 5F 54 5F 44
+  reads
   write doesn't fault, reads back
 000B8000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 000B8000 size 00348000
   IsBadReadPtr 0 IsBadWritePtr 0
-  read: 20 07 00 00
+  reads
   write doesn't fault, reads back
 00200000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00200000 size 00200000
   IsBadReadPtr 1 IsBadWritePtr 1
@@ -25,9 +25,9 @@ Windows 4.10.2222  A
   write faults
 00400000: VirtualQuery state 00001000 protect 00000002 type 00020000 base 00400000 size 00008000
   IsBadReadPtr 0 IsBadWritePtr 1
-  read: 4D 5A 80 00
+  reads
   write faults
-shared: B0010 was 4D, parent wrote A5, reads A5
+shared: the parent writes A5 at B0010 and reads A5
 shared: the child reads A5 and writes 3C
 shared: after the child, the parent reads 3C
 00000000 ..........wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww

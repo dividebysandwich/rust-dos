@@ -3,14 +3,15 @@
  * data area's page, the monochrome and colour text buffers), one page
  * between 1 and 4 MB and the first page of the program's own image at
  * 4 MB. For each address: VirtualQuery's state and protection, whether
- * a read faults and what it reads, whether a write faults, and whether
- * a changed byte reads back (the byte is put back at once). Then a
- * second copy of the program, started as a child, reads the byte the
- * first wrote at B0000 and writes its own there, to show whether two
- * processes share it. Last, a map of the first 4 MB, a character for
- * each page: '.' where a read faults, 'r' where it reads but writing
- * back the byte it read faults, 'w' where both work. The results go to
- * lowprobe.txt in the current folder.
+ * a read faults, whether a write faults, and whether a changed byte
+ * reads back (the byte is put back at once). The bytes read are the
+ * system's memory, so they aren't written out. Then a second copy of
+ * the program, started as a child, reads the byte the first wrote at
+ * B0010 and writes its own there, to show whether two processes share
+ * it. Last, a map of the first 4 MB, a character for each page: '.'
+ * where a read faults, 'r' where it reads but writing back the byte it
+ * read faults, 'w' where both work. The results go to lowprobe.txt in
+ * the current folder.
  *
  * win98-first-megabyte.txt has what it wrote on Windows 98 SE in 86Box
  * (no monochrome adapter).
@@ -67,8 +68,8 @@ static void probe(DWORD at)
 {
     volatile BYTE *p = (volatile BYTE *)at;
     MEMORY_BASIC_INFORMATION mbi;
-    BYTE value = 0, back = 0, bytes[4];
-    int i, read_ok, write_ok, stuck = 0;
+    BYTE value = 0, back = 0;
+    int read_ok, write_ok, stuck = 0;
 
     memset(&mbi, 0, sizeof mbi);
     VirtualQuery((void *)at, &mbi, sizeof mbi);
@@ -83,10 +84,7 @@ static void probe(DWORD at)
         fprintf(out, "  write %s\n", write_ok ? "doesn't fault" : "faults");
         return;
     }
-    for (i = 0; i < 4; i++) {
-        try_read(p + i, &bytes[i]);
-    }
-    fprintf(out, "  read: %02X %02X %02X %02X\n", bytes[0], bytes[1], bytes[2], bytes[3]);
+    fprintf(out, "  reads\n");
     write_ok = try_write(p, (BYTE)~value);
     if (write_ok) {
         try_read(p, &back);
@@ -128,7 +126,7 @@ static void shared(const char *self)
         return;
     }
     try_read(p, &after);
-    fprintf(out, "shared: B0010 was %02X, parent wrote A5, reads %02X\n", before, after);
+    fprintf(out, "shared: the parent writes A5 at B0010 and reads %02X\n", after);
     /* The child appends to the file: close it until the child is done. */
     fclose(out);
     sprintf(cmd, "\"%s\" child", self);
