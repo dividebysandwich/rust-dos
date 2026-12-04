@@ -437,8 +437,67 @@ fn parse_vr_graphics(value: &str) -> Result<rust_dos::vr::VrGraphics, String> {
 /// accepted as the window's drop accepts it.
 fn existing_path(path: std::path::PathBuf) -> Result<std::path::PathBuf, String> {
     if path.exists() {
-        Ok(path)
-    } else {
-        Err("no such file or folder, and no subcommand of that name (see --help)".into())
+        return Ok(path);
     }
+    let names = path.to_str().map(similar_subcommands).unwrap_or_default();
+    let quoted: Vec<String> = names.iter().map(|name| format!("'{name}'")).collect();
+    match quoted.as_slice() {
+        [] => Err("no such file or folder, and no subcommand of that name (see --help)".into()),
+        [name] => Err(format!("no such file or folder; a similar subcommand exists: {name}")),
+        _ => Err(format!(
+            "no such file or folder; some similar subcommands exist: {}",
+            quoted.join(", ")
+        )),
+    }
+}
+
+/// The subcommands `word` may be a slip of, the closest last, as clap's
+/// tip for a mistyped one names them: those whose Jaro similarity to it
+/// is over 0.7, as clap's `did_you_mean` finds them, in either case. None
+/// for what looks like a path. Built, the command has clap's `help`
+/// subcommand too.
+fn similar_subcommands(word: &str) -> Vec<String> {
+    use clap::CommandFactory;
+    if word.contains(['/', '\\', ':', '.']) {
+        return Vec::new();
+    }
+    let word = word.to_ascii_lowercase();
+    let mut command = Args::command();
+    command.build();
+    let mut similar: Vec<(f64, String)> = command
+        .get_subcommands()
+        .map(|sub| sub.get_name().to_string())
+        .map(|name| (jaro(&word, &name), name))
+        .filter(|(similarity, _)| *similarity > 0.7)
+        .collect();
+    similar.sort_by(|a, b| a.0.total_cmp(&b.0));
+    similar.into_iter().map(|(_, name)| name).collect()
+}
+
+/// The Jaro similarity of `a` and `b`, from 0 to 1, as the strsim crate
+/// that clap's tips use works it out.
+fn jaro(a: &str, b: &str) -> f64 {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if a.is_empty() || b.is_empty() {
+        return if a.is_empty() && b.is_empty() { 1.0 } else { 0.0 };
+    }
+    let range = (a.len().max(b.len()) / 2).saturating_sub(1);
+    let (mut a_matched, mut b_matched) = (vec![false; a.len()], vec![false; b.len()]);
+    let mut matches = 0;
+    for (i, ca) in a.iter().enumerate() {
+        let window = i.saturating_sub(range)..b.len().min(i + range + 1);
+        if let Some(j) = window.into_iter().find(|&j| !b_matched[j] && b[j] == *ca) {
+            a_matched[i] = true;
+            b_matched[j] = true;
+            matches += 1;
+        }
+    }
+    if matches == 0 {
+        return 0.0;
+    }
+    let in_a = a.iter().zip(&a_matched).filter(|(_, m)| **m).map(|(c, _)| c);
+    let in_b = b.iter().zip(&b_matched).filter(|(_, m)| **m).map(|(c, _)| c);
+    let transpositions = in_a.zip(in_b).filter(|(x, y)| x != y).count() / 2;
+    let m = matches as f64;
+    (m / a.len() as f64 + m / b.len() as f64 + (m - transpositions as f64) / m) / 3.0
 }
