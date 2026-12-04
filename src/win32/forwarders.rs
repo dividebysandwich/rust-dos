@@ -21,12 +21,14 @@
 //! CRTDLL's `struct _stat` is 32 bytes, with a 16-bit st_dev and
 //! st_rdev, where MSVCRT's is 36, so MSVCRT's `_stat` and `_fstat` would
 //! write past a CRTDLL program's buffer and put st_rdev where it reads
-//! st_size. A program that imports one of those, or a function MSVCRT.DLL
-//! doesn't have, such as the iostream classes Visual C++ 2 and 4 put in
-//! these DLLs, or CRTDLL's own names for its variables (`_environ_dll`),
-//! gets a stub for it that ends the program when called and names the
-//! function, as an import of a built-in DLL's missing function does
-//! (`loader::bind_imports`).
+//! st_size. MSVCRT20.DLL also has Visual C++ 2's iostream classes, which
+//! the built-in MSVCRT.DLL carries for it alone (msvcrt/iostream.rs);
+//! the other two leave them out. A program that imports one of the
+//! functions left out, or one MSVCRT.DLL doesn't have, such as the
+//! iostream classes Visual C++ 4.0 put in MSVCRT40.DLL, or CRTDLL's own
+//! names for its variables (`_environ_dll`), gets a stub for it that
+//! ends the program when called and names the function, as an import of
+//! a built-in DLL's missing function does (`loader::bind_imports`).
 
 use super::loader::SYSTEM_DIR;
 use super::stubs::{DLLS, find_dll};
@@ -45,6 +47,9 @@ pub struct Forwarder {
     /// Functions of `to` it leaves out, because its own function of the
     /// same name lays out its arguments otherwise.
     pub except: &'static [&'static str],
+    /// Whether it has Visual C++ 2's iostream classes, as MSVCRT20.DLL
+    /// does.
+    pub iostream: bool,
 }
 
 pub static FORWARDERS: &[Forwarder] = &[
@@ -53,18 +58,21 @@ pub static FORWARDERS: &[Forwarder] = &[
         base: 0xBF4C_0000,
         to: "MSVCRT.DLL",
         except: &["_fstat", "_stat"],
+        iostream: false,
     },
     Forwarder {
         name: "MSVCRT20.DLL",
         base: 0xBF54_0000,
         to: "MSVCRT.DLL",
         except: &[],
+        iostream: true,
     },
     Forwarder {
         name: "MSVCRT40.DLL",
         base: 0xBF56_0000,
         to: "MSVCRT.DLL",
         except: &[],
+        iostream: false,
     },
 ];
 
@@ -87,8 +95,9 @@ const LANG_ENGLISH_US: u16 = 0x0409;
 
 /// The file of the forwarder `f` as `version` of Windows has it: every
 /// function and variable the built-in DLL it forwards to exports by name
-/// under that version, but for those of `f.except`, numbered from 1 in
-/// the order of their names, and its version resource.
+/// under that version, but for those of `f.except` and, unless `f` has
+/// them, the iostream classes, numbered from 1 in the order of their
+/// names, and its version resource.
 pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
     let target = DLLS[find_dll(f.to).expect("a forwarder's DLL is built in")];
     let module = f.to.strip_suffix(".DLL").unwrap_or(f.to);
@@ -105,6 +114,7 @@ pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
     let mut names: Vec<&str> = apis
         .chain(vars)
         .filter(|name| !f.except.contains(name))
+        .filter(|name| f.iostream || !super::msvcrt::is_iostream(name))
         .collect();
     names.sort_unstable();
     names.dedup();
@@ -183,6 +193,55 @@ mod tests {
             }
             for name in crtdll.except {
                 assert!(exports.by_name(name).is_none(), "{name}, {version:?}");
+            }
+        }
+    }
+
+    /// MSVCRT20.DLL forwards the 31 iostream functions DUKDLL95.DLL, the
+    /// Duck video codec DLL of Magic: The Gathering - BattleMage, imports
+    /// from it; CRTDLL.DLL and MSVCRT40.DLL have none of the classes.
+    #[test]
+    fn msvcrt20_has_the_iostream_classes_dukdll95_imports() {
+        const DUKDLL95: [&str; 31] = [
+            "??2@YAPAXI@Z",
+            "??3@YAXPAX@Z",
+            "?hex@@YAAAVios@@AAV1@@Z",
+            "?dec@@YAAAVios@@AAV1@@Z",
+            "?endl@@YAAAVostream@@AAV1@@Z",
+            "?ends@@YAAAVostream@@AAV1@@Z",
+            "??6ostream@@QAEAAV0@E@Z",
+            "??6ostream@@QAEAAV0@PBD@Z",
+            "??6ostream@@QAEAAV0@K@Z",
+            "??6ostream@@QAEAAV0@H@Z",
+            "??6ostream@@QAEAAV0@PBX@Z",
+            "??6ostream@@QAEAAV0@G@Z",
+            "??6ostream@@QAEAAV0@I@Z",
+            "??6ostream@@QAEAAV0@PAVstreambuf@@@Z",
+            "?str@strstreambuf@@QAEPADXZ",
+            "??0ostrstream@@QAE@PADHH@Z",
+            "??1ostrstream@@UAE@XZ",
+            "??0ios@@IAE@XZ",
+            "??1ios@@UAE@XZ",
+            "??0ifstream@@QAE@PBDHH@Z",
+            "??1ifstream@@UAE@XZ",
+            "?close@ifstream@@QAEXXZ",
+            "??0ofstream@@QAE@PBDHH@Z",
+            "??1ofstream@@UAE@XZ",
+            "?close@ofstream@@QAEXXZ",
+            "??0fstream@@QAE@PBDHH@Z",
+            "??1fstream@@UAE@XZ",
+            "?close@fstream@@QAEXXZ",
+            "??0stdiobuf@@QAE@PAU_iobuf@@@Z",
+            "??1stdiobuf@@UAE@XZ",
+            "?read@istream@@QAEAAV1@PADH@Z",
+        ];
+        for f in FORWARDERS {
+            let image = pe::Image::load(&file(f, WindowsVersion::Win98Se)).unwrap();
+            let exports = image.exports().unwrap().unwrap();
+            for name in DUKDLL95 {
+                let has = exports.by_name(name).is_some();
+                let class = super::super::msvcrt::is_iostream(name);
+                assert_eq!(has, f.iostream || !class, "{}: {name}", f.name);
             }
         }
     }

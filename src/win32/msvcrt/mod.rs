@@ -21,6 +21,7 @@ mod apis;
 mod cxx;
 mod format;
 mod io;
+mod iostream;
 mod math;
 mod mbcs;
 mod startup;
@@ -30,6 +31,7 @@ mod string;
 mod time;
 mod undname;
 
+pub(super) use iostream::is_iostream;
 pub(super) use startup::split_command_line;
 pub(super) use stdio::vsnprintf;
 
@@ -121,6 +123,7 @@ const V_NON_RTTI_COL: usize = 53;
 const V_NON_RTTI_VTABLE: usize = 54;
 const V_BADIOINFO: usize = 55;
 const V_LC_TIME_C: usize = 56;
+const V_IOSTREAM: usize = 57;
 
 const fn var(name: &'static str, ordinal: u16, size: u32) -> Var {
     Var {
@@ -205,6 +208,9 @@ static VARS: &[Var] = &[
     // The "C" locale's names of days and months and its date and time
     // formats, as strftime takes them (strftime.rs).
     var("lc_time_c", 0, strftime::LC_TIME_C_SIZE),
+    // The old iostream classes' tables of virtual base offsets and their
+    // vtables (iostream.rs).
+    var("iostream", 0, iostream::TABLES_SIZE),
 ];
 
 /// The places in the `state` variable: the application type, the
@@ -906,6 +912,7 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
     let acp = super::nls::of(w.bus.win32.os_locale).ansi;
     w.u32(state_at(S_MBCP), acp)?;
     cxx::init(&mut w)?;
+    iostream::init(&mut w)?;
 
     // The command line, the program's path, the arguments and the
     // environment.

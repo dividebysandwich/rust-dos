@@ -22,16 +22,16 @@ pub const FDEV: u32 = 0x40;
 pub const FTEXT: u32 = 0x80;
 
 /// `_open`'s flags.
-const O_WRONLY: u32 = 0x0001;
-const O_RDWR: u32 = 0x0002;
-const O_APPEND: u32 = 0x0008;
+pub const O_WRONLY: u32 = 0x0001;
+pub const O_RDWR: u32 = 0x0002;
+pub const O_APPEND: u32 = 0x0008;
 const O_TEMPORARY: u32 = 0x0040;
 const O_NOINHERIT: u32 = 0x0080;
-const O_CREAT: u32 = 0x0100;
-const O_TRUNC: u32 = 0x0200;
-const O_EXCL: u32 = 0x0400;
-const O_TEXT: u32 = 0x4000;
-const O_BINARY: u32 = 0x8000;
+pub const O_CREAT: u32 = 0x0100;
+pub const O_TRUNC: u32 = 0x0200;
+pub const O_EXCL: u32 = 0x0400;
+pub const O_TEXT: u32 = 0x4000;
+pub const O_BINARY: u32 = 0x8000;
 
 /// `_stat`'s modes.
 const S_IFDIR: u32 = 0x4000;
