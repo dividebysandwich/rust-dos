@@ -691,7 +691,11 @@ static QUARTZ_APIS: &[Api] = &[
     method("RendererPin_ReceiveConnection", 3, e_notimpl),
     method("RendererPin_Disconnect", 1, renderer::pin_disconnect),
     method("RendererPin_ConnectedTo", 2, renderer::pin_connected_to),
-    method("RendererPin_ConnectionMediaType", 2, e_notimpl),
+    method(
+        "RendererPin_ConnectionMediaType",
+        2,
+        renderer::pin_connection_media_type,
+    ),
     method("RendererPin_QueryPinInfo", 2, renderer::pin_query_pin_info),
     method(
         "RendererPin_QueryDirection",
@@ -1393,7 +1397,7 @@ pub enum Kind {
     /// The video renderer of a graph that shows a film in its device's
     /// window, its input pin, and an enumerator of that pin.
     Renderer { r: renderer::Renderer },
-    RendererPin { p: filter::Pin },
+    RendererPin { p: renderer::RendererPin },
     PinEnum { e: renderer::PinEnum },
     /// IFilterMapper::EnumMatchingFilters' enumerator.
     RegEnum { e: mapper1::RegEnum },
@@ -1578,6 +1582,11 @@ pub fn drop_ref(cpu: &mut Cpu, id: u32) -> u32 {
         Kind::PinEnum { e } => {
             let pin = e.pin;
             renderer::enum_closed(cpu, pin);
+        }
+        // The renderer's filter lets go of its pin.
+        Kind::Renderer { r } => {
+            let pin = r.pin;
+            drop_ref(cpu, pin);
         }
         _ => {}
     }

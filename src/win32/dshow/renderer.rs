@@ -13,9 +13,10 @@
 //! renderer out, and IGraphBuilder::Connect connects the freed output
 //! pin to the program's renderer.
 //!
-//! The filter, its pin and the upstream pin are objects of their own,
-//! made the first time the program asks for one, which the graph holds
-//! a reference on (`Shown`). The renderer is in the graph while the
+//! The filter, its pin, the upstream pin and its filter (the decoder) are
+//! objects of their own, made the first time the program asks for one,
+//! which the graph holds a reference on (`Shown`); the filter holds one
+//! on its pin. The renderer is in the graph while the
 //! graph's device shows a film in its window: it goes when the program
 //! removes it, which closes the device, and when the decoder connects to
 //! one of the program's filters, which opens the device without a
@@ -41,21 +42,34 @@ pub const NAME: &str = "Video Renderer";
 const PIN_NAME: &str = "Input";
 const PINDIR_INPUT: u32 = 0;
 
-/// The graph's renderer, by its objects: its filter, its input pin and
-/// the output pin connected to it, 0 until the program first asks for
-/// one; and whether the output pin and the input pin have disconnected.
+/// The graph's renderer, by its objects: its filter, its input pin, the
+/// output pin connected to it and that pin's filter (the decoder), 0
+/// until the program first asks for one; and whether the output pin and
+/// the input pin have disconnected. The graph holds a reference on each.
 #[derive(Clone, Debug, Default)]
 pub struct Shown {
     pub filter: u32,
     pub pin: u32,
     pub upstream: u32,
+    pub decoder: u32,
     pub cut: (bool, bool),
 }
 
-/// The renderer's filter: its graph.
+/// The renderer's filter: its graph, and its pin, which it holds a
+/// reference on, so that a program that holds the filter after it left
+/// the graph still finds the same pin.
 #[derive(Clone, Debug, Default)]
 pub struct Renderer {
     pub graph: u32,
+    pub pin: u32,
+}
+
+/// The renderer's input pin: its graph and its filter, without a
+/// reference, as a pin of the base classes refers to its filter.
+#[derive(Clone, Debug, Default)]
+pub struct RendererPin {
+    pub graph: u32,
+    pub filter: u32,
 }
 
 /// An enumerator of the renderer's pins (IEnumPins): its pin, by its
@@ -81,6 +95,12 @@ pub fn present(cpu: &mut Cpu, id: u32) -> bool {
         && video::media(cpu, i).is_some_and(|m| !matches!(m.video, media::Kind::None))
 }
 
+/// The film the graph `id`'s device shows.
+pub fn shown_media(cpu: &mut Cpu, id: u32) -> Option<std::sync::Arc<media::Media>> {
+    let i = mci::graph_device(cpu, id)?;
+    video::media(cpu, i)
+}
+
 /// The graph's renderer is new (RenderFile opened a device with a
 /// window): its pin is connected again.
 pub fn shown_again(cpu: &mut Cpu, id: u32) {
@@ -89,45 +109,67 @@ pub fn shown_again(cpu: &mut Cpu, id: u32) {
     }
 }
 
-/// The renderer's objects.
-#[derive(Clone, Copy)]
-enum Part {
-    Filter,
-    Pin,
-    Upstream,
-}
-
-impl Part {
-    fn of(self, s: &mut Shown) -> &mut u32 {
-        match self {
-            Part::Filter => &mut s.filter,
-            Part::Pin => &mut s.pin,
-            Part::Upstream => &mut s.upstream,
-        }
+/// The graph `id`'s renderer's filter and pin, made together the first
+/// time the program asks for one: their objects.
+fn objects(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
+    let s = &graph(cpu, id)?.shown;
+    if s.filter != 0 {
+        return Some((s.filter, s.pin));
     }
+    let pin = super::add(
+        cpu,
+        Kind::RendererPin {
+            p: RendererPin {
+                graph: id,
+                filter: 0,
+            },
+        },
+    );
+    let filter = super::add(
+        cpu,
+        Kind::Renderer {
+            r: Renderer { graph: id, pin },
+        },
+    );
+    // The graph holds a reference on each, the filter one on its pin.
+    super::hold(cpu, pin);
+    if let Some(Kind::RendererPin { p }) = super::kind(cpu, pin) {
+        p.filter = filter;
+    }
+    let s = &mut graph(cpu, id)?.shown;
+    (s.filter, s.pin) = (filter, pin);
+    Some((filter, pin))
 }
 
-/// The object of the graph `id`'s renderer, its pin or its upstream
-/// pin, made the first time it is asked for.
-fn object(cpu: &mut Cpu, id: u32, part: Part) -> Option<u32> {
-    let at = *part.of(&mut graph(cpu, id)?.shown);
+/// The graph `id`'s upstream pin, made with its filter, the decoder, the
+/// first time the program asks for it: its object.
+fn upstream_object(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    let at = graph(cpu, id)?.shown.upstream;
     if at != 0 {
         return Some(at);
     }
-    let kind = match part {
-        Part::Filter => Kind::Renderer {
-            r: Renderer { graph: id },
+    let decoder = super::add(
+        cpu,
+        Kind::Decoder {
+            d: filter::Decoder { graph: id },
         },
-        Part::Pin => Kind::RendererPin {
+    );
+    let pin = super::add(
+        cpu,
+        Kind::Pin {
             p: Pin { graph: id },
         },
-        Part::Upstream => Kind::Pin {
-            p: Pin { graph: id },
-        },
-    };
-    let made = super::add(cpu, kind);
-    *part.of(&mut graph(cpu, id)?.shown) = made;
-    Some(made)
+    );
+    let s = &mut graph(cpu, id)?.shown;
+    (s.upstream, s.decoder) = (pin, decoder);
+    Some(pin)
+}
+
+/// The decoder of the graph `id`'s upstream pin `pin`, if it is that
+/// pin: its object.
+pub fn upstream_decoder(cpu: &mut Cpu, id: u32, pin: u32) -> Option<u32> {
+    let s = &graph(cpu, id)?.shown;
+    (pin != 0 && s.upstream == pin && s.decoder != 0).then_some(s.decoder)
 }
 
 /// The graph `id`'s renderer, with a reference taken, for
@@ -136,7 +178,7 @@ pub fn find(cpu: &mut Cpu, id: u32) -> u32 {
     if !present(cpu, id) {
         return 0;
     }
-    object(cpu, id, Part::Filter).map_or(0, |f| super::pointer(cpu, f))
+    objects(cpu, id).map_or(0, |(f, _)| super::pointer(cpu, f))
 }
 
 /// The graph `id`'s upstream pin, by its object: the decoder's output
@@ -157,7 +199,7 @@ pub fn upstream_connected(cpu: &mut Cpu, id: u32, pin: u32) -> bool {
 /// The renderer's pin, with a reference taken, for its upstream pin's
 /// ConnectedTo.
 pub fn pin_pointer(cpu: &mut Cpu, id: u32) -> u32 {
-    object(cpu, id, Part::Pin).map_or(0, |p| super::pointer(cpu, p))
+    objects(cpu, id).map_or(0, |(_, p)| super::pointer(cpu, p))
 }
 
 /// IFilterGraph::RemoveFilter of the object `f`: whether it is the graph
@@ -217,19 +259,20 @@ pub fn disconnect(cpu: &mut Cpu, id: u32, pin: Option<u32>) -> Option<u32> {
 /// The graph `id` lets go of its renderer's objects.
 pub fn forget(cpu: &mut Cpu, id: u32) {
     let shown = graph(cpu, id).map(|g| std::mem::take(&mut g.shown.0));
-    for o in shown.map_or([0; 3], |s| [s.filter, s.pin, s.upstream]) {
+    for o in shown.map_or([0; 4], |s| [s.filter, s.pin, s.upstream, s.decoder]) {
         if o != 0 {
             super::drop_ref(cpu, o);
         }
     }
 }
 
-/// The graph of the renderer's filter or pin `this`.
-fn owner(cpu: &mut Cpu, this: u32) -> Result<(u32, u32), u32> {
+/// The graph of the renderer's filter or pin `this`, its object, and
+/// the other one's: the filter's pin, or the pin's filter.
+fn owner(cpu: &mut Cpu, this: u32) -> Result<(u32, u32, u32), u32> {
     let id = super::object_of(cpu, this).ok_or(E_POINTER)?;
     match super::kind(cpu, id) {
-        Some(Kind::Renderer { r }) => Ok((r.graph, id)),
-        Some(Kind::RendererPin { p }) => Ok((p.graph, id)),
+        Some(Kind::Renderer { r }) => Ok((r.graph, id, r.pin)),
+        Some(Kind::RendererPin { p }) => Ok((p.graph, id, p.filter)),
         _ => Err(E_POINTER),
     }
 }
@@ -253,7 +296,7 @@ pub fn get_class_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IMediaFilter::GetState(this, timeout, out): the graph's state.
 pub fn get_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _) = hr!(owner(cpu, args[0]));
+    let (id, _, _) = hr!(owner(cpu, args[0]));
     let state = graph(cpu, id).map_or(STATE_STOPPED, |g| g.state);
     Some(put32(cpu, args[2], state).map_or_else(|e| e, |_| S_OK))
 }
@@ -266,11 +309,8 @@ pub fn get_sync_source(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IBaseFilter::EnumPins(this, out): an enumerator of its one pin.
 pub fn enum_pins(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _) = hr!(owner(cpu, args[0]));
+    let (_, _, pin) = hr!(owner(cpu, args[0]));
     hr!(put32(cpu, args[1], 0));
-    let Some(pin) = object(cpu, id, Part::Pin) else {
-        return Some(E_OUTOFMEMORY);
-    };
     super::hold(cpu, pin);
     let e = super::add(
         cpu,
@@ -283,7 +323,7 @@ pub fn enum_pins(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IBaseFilter::FindPin(this, id, out): its pin, by its name.
 pub fn find_pin(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _) = hr!(owner(cpu, args[0]));
+    let (_, _, pin) = hr!(owner(cpu, args[0]));
     hr!(put32(cpu, args[2], 0));
     if args[1] == 0 {
         return Some(E_POINTER);
@@ -291,7 +331,7 @@ pub fn find_pin(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if read_wide(cpu, args[1], 128) != PIN_NAME {
         return Some(VFW_E_NOT_FOUND);
     }
-    let at = pin_pointer(cpu, id);
+    let at = super::pointer(cpu, pin);
     cpu.bus.guest_write_32(args[2], at);
     Some(if at == 0 { E_OUTOFMEMORY } else { S_OK })
 }
@@ -299,7 +339,7 @@ pub fn find_pin(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IBaseFilter::QueryFilterInfo(this, info): its name, and its graph
 /// with a reference taken while it is in it.
 pub fn query_filter_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, f) = hr!(owner(cpu, args[0]));
+    let (id, f, _) = hr!(owner(cpu, args[0]));
     let info = args[1];
     if info == 0 || !cpu.bus.guest_probe(info, 260, true) {
         return Some(E_POINTER);
@@ -318,7 +358,7 @@ pub fn query_filter_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The graph of the renderer's pin `this`, and whether it is connected.
 fn pin_state(cpu: &mut Cpu, this: u32) -> Result<(u32, bool), u32> {
-    let (id, pin) = owner(cpu, this)?;
+    let (id, pin, _) = owner(cpu, this)?;
     let connected =
         graph(cpu, id).is_some_and(|g| g.shown.pin == pin && !g.shown.cut.1) && present(cpu, id);
     Ok((id, connected))
@@ -343,7 +383,7 @@ pub fn pin_connected_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !connected {
         return Some(VFW_E_NOT_CONNECTED);
     }
-    let at = object(cpu, id, Part::Upstream).map_or(0, |p| super::pointer(cpu, p));
+    let at = upstream_object(cpu, id).map_or(0, |p| super::pointer(cpu, p));
     cpu.bus.guest_write_32(args[1], at);
     Some(if at == 0 { E_OUTOFMEMORY } else { S_OK })
 }
@@ -351,16 +391,32 @@ pub fn pin_connected_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IPin::QueryPinInfo(this, info): its filter, with a reference taken,
 /// its direction and its name.
 pub fn pin_query_pin_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _) = hr!(owner(cpu, args[0]));
+    let (_, _, filter) = hr!(owner(cpu, args[0]));
     let info = args[1];
     if info == 0 || !cpu.bus.guest_probe(info, 264, true) {
         return Some(E_POINTER);
     }
-    let at = object(cpu, id, Part::Filter).map_or(0, |f| super::pointer(cpu, f));
+    // 0 once the program let go of the filter.
+    let at = super::pointer(cpu, filter);
     cpu.bus.guest_write_32(info, at);
     cpu.bus.guest_write_32(info + 4, PINDIR_INPUT);
     write_wide(cpu, info + 8, PIN_NAME, 128);
     Some(S_OK)
+}
+
+/// IPin::ConnectionMediaType(this, out): the type of its connection to
+/// the upstream pin, while they are connected.
+pub fn pin_connection_media_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (id, connected) = hr!(pin_state(cpu, args[0]));
+    let at = args[1];
+    if at == 0 || !cpu.bus.guest_probe(at, filter::MEDIA_TYPE, true) {
+        return Some(E_POINTER);
+    }
+    if connected {
+        return Some(filter::shown_type(cpu, id, at));
+    }
+    cpu.bus.guest_fill(at, filter::MEDIA_TYPE, 0);
+    Some(VFW_E_NOT_CONNECTED)
 }
 
 /// IPin::QueryDirection(this, out): an input pin.
@@ -460,9 +516,12 @@ crate::state_fields!(Shown {
     filter,
     pin,
     upstream,
+    decoder,
     cut
 });
 
-crate::state_fields!(Renderer { graph });
+crate::state_fields!(Renderer { graph, pin });
+
+crate::state_fields!(RendererPin { graph, filter });
 
 crate::state_fields!(PinEnum { pin, next });

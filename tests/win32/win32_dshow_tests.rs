@@ -1412,7 +1412,8 @@ fn renderer_program(given: bool, replace: bool) -> Vec<u8> {
 // is its vtable, its pins' enumerator, the count Pause found, and the
 // graph it joined; an enumerator its vtable, how far it got and its pins,
 // ending with 0; a pin its vtable, its direction, its peer, how often
-// Connect and Disconnect were called, and its IMemInputPin (0 for none).
+// Connect and Disconnect were called, its IMemInputPin (0 for none) and
+// its filter.
 const T_COUNTER: u32 = 0x110;
 const T_TYPES: u32 = 0x114;
 const T_TYPE: u32 = 0x118;
@@ -1435,6 +1436,7 @@ const FILTER_JOINED: u32 = 16;
 const PIN_PEER: u32 = 8;
 const PIN_CONNECTS: u32 = 12;
 const PIN_DISCONNECTS: u32 = 16;
+const PIN_FILTER: u32 = 24;
 const CONTROL_PAUSE: i32 = 32;
 const GRAPH_RECONNECT: i32 = 32;
 const PIN_ENUM_MEDIA_TYPES: i32 = 48;
@@ -1454,6 +1456,22 @@ const PIN_ENUM_MEDIA_TYPES: i32 = 48;
 /// both filters out of it.
 #[test]
 fn a_programs_transform_filter_gets_its_renderer_connected() {
+    transform_and_renderer(false);
+}
+
+/// IGraphBuilder::Connect of the transform's output pin to the
+/// renderer's input pin connects them with the output pin's
+/// IPin::Connect, and the graph keeps the connection: RemoveFilter of
+/// the renderer disconnects both ends, as Wine's RemoveFilter does for
+/// each of the filter's connections.
+#[test]
+fn a_connection_the_program_asked_for_goes_with_its_filter() {
+    transform_and_renderer(true);
+}
+
+/// The program of the two tests above: RenderFile, or, if `direct`,
+/// Connect of the two filters' pins and RemoveFilter of the renderer.
+fn transform_and_renderer(direct: bool) {
     let mut data = vec![0u8; T_SIZE];
     let mut put = |at: u32, bytes: &[u8]| {
         data[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
@@ -1606,6 +1624,18 @@ fn a_programs_transform_filter_gets_its_renderer_connected() {
         a.mov(dword_ptr(edx), ecx)?;
         a.xor(eax, eax)?;
         a.ret_1(8)?;
+        // QueryPinInfo: its filter, whose AddRef does nothing, and its
+        // direction.
+        let mut pin_info = a.create_label();
+        a.set_label(&mut pin_info)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(edx, dword_ptr(esp + 8))?;
+        a.mov(ecx, dword_ptr(eax + PIN_FILTER as i32))?;
+        a.mov(dword_ptr(edx), ecx)?;
+        a.mov(ecx, dword_ptr(eax + 4))?;
+        a.mov(dword_ptr(edx + 4), ecx)?;
+        a.xor(eax, eax)?;
+        a.ret_1(8)?;
 
         // IMemInputPin: the decoder's own allocator, and every sample
         // taken.
@@ -1662,7 +1692,7 @@ fn a_programs_transform_filter_gets_its_renderer_connected() {
                 disconnect,
                 connected_to,
                 n1,
-                n1,
+                pin_info,
                 direction,
                 n1,
                 ok1,
@@ -1674,8 +1704,13 @@ fn a_programs_transform_filter_gets_its_renderer_connected() {
                 ok_segment,
             ],
         )?;
-        for pin in [T_IN, T_OUT, T_RENDERER_IN] {
+        for (pin, filter) in [
+            (T_IN, T_TRANSFORM),
+            (T_OUT, T_TRANSFORM),
+            (T_RENDERER_IN, T_RENDERER),
+        ] {
             a.mov(dword_ptr(l.at(pin)), eax)?;
+            a.mov(dword_ptr(l.at(pin + PIN_FILTER)), at(filter))?;
         }
         a.mov(dword_ptr(l.at(T_IN + 20)), at(T_INPUT))?;
         vtable(
@@ -1709,6 +1744,23 @@ fn a_programs_transform_filter_gets_its_renderer_connected() {
         for (step, filter) in [(3, T_RENDERER), (4, T_TRANSFORM)] {
             let args = [Ptr(filter), Imm(0)];
             method(a, l, fail, step, (GRAPH, GRAPH_ADD_FILTER), &args, S_OK)?;
+        }
+        if direct {
+            let args = [Ptr(T_OUT), Ptr(T_RENDERER_IN)];
+            method(a, l, fail, 40, (GRAPH, GRAPH_CONNECT), &args, S_OK)?;
+            check(a, l, fail, 41, T_OUT + PIN_PEER, at(T_RENDERER_IN))?;
+            check(a, l, fail, 42, T_OUT + PIN_CONNECTS, 1)?;
+            let args = [Ptr(T_RENDERER)];
+            method(a, l, fail, 43, (GRAPH, GRAPH_REMOVE_FILTER), &args, S_OK)?;
+            check(a, l, fail, 44, T_RENDERER_IN + PIN_DISCONNECTS, 1)?;
+            check(a, l, fail, 45, T_OUT + PIN_DISCONNECTS, 1)?;
+            check(a, l, fail, 46, T_RENDERER + FILTER_JOINED, 0)?;
+            // The transform's pins were let go of with the connection:
+            // the graph's release disconnects nothing more.
+            method(a, l, fail, 47, (GRAPH, RELEASE), &[], 0)?;
+            check(a, l, fail, 48, T_OUT + PIN_DISCONNECTS, 1)?;
+            check(a, l, fail, 49, T_TRANSFORM + FILTER_JOINED, 0)?;
+            return exit(a, l, &mut fail, Imm(0));
         }
         let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
         method(a, l, fail, 5, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
@@ -2623,6 +2675,8 @@ const FILTER_ENUM_PINS: i32 = 40;
 const ENUM_NEXT: i32 = 12;
 const ENUM_RESET: i32 = 20;
 const PIN_CONNECTED_TO: i32 = 24;
+const PIN_CONNECTION_MEDIA_TYPE: i32 = 28;
+const PIN_QUERY_PIN_INFO: i32 = 32;
 const VFW_E_NOT_FOUND: u32 = 0x8004_0216;
 
 // The places in the renderer test's data, after `data`'s.
@@ -2636,6 +2690,11 @@ const V_PINS: u32 = 0x36C;
 const V_FETCHED: u32 = 0x374;
 const V_UPSTREAM: u32 = 0x378;
 const V_PEER: u32 = 0x37C;
+const V_SECOND: u32 = 0x380;
+const V_PINS_AGAIN: u32 = 0x384;
+const V_INFO: u32 = 0x400;
+const V_TYPE: u32 = 0x510;
+const V_SIZE: usize = 0x600;
 
 fn wide(text: &str) -> Vec<u8> {
     text.encode_utf16()
@@ -2653,6 +2712,7 @@ fn wide(text: &str) -> Vec<u8> {
 #[test]
 fn the_graphs_video_renderer_can_be_found_and_taken_out() {
     let mut d = data();
+    d.resize(V_SIZE, 0);
     let mut put = |at: u32, bytes: &[u8]| {
         d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
     };
@@ -2690,6 +2750,32 @@ fn the_graphs_video_renderer_can_be_found_and_taken_out() {
         method(a, l, fail, 11, (V_ENUM, RELEASE), &[], 0)?;
         let args = [Ptr(V_UPSTREAM)];
         method(a, l, fail, 12, (V_PINS, PIN_CONNECTED_TO), &args, S_OK)?;
+        // The upstream pin names its filter, and both ends give the
+        // connection's type.
+        let (args, info) = ([Ptr(V_INFO)], PIN_QUERY_PIN_INFO);
+        method(a, l, fail, 30, (V_UPSTREAM, info), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(V_INFO)))?;
+        a.test(eax, eax)?;
+        a.mov(eax, 0u32)?;
+        a.setne(al)?;
+        expect(a, fail, 31, 1)?;
+        method(a, l, fail, 32, (V_INFO, RELEASE), &[], 1)?;
+        let media = PIN_CONNECTION_MEDIA_TYPE;
+        let args = [Ptr(V_TYPE)];
+        method(a, l, fail, 33, (V_UPSTREAM, media), &args, S_OK)?;
+        method(a, l, fail, 34, (V_PINS, media), &args, S_OK)?;
+        // Another enumerator gives the same pin.
+        let args = [Ptr(V_SECOND)];
+        method(a, l, fail, 35, (V_FILTER, FILTER_ENUM_PINS), &args, S_OK)?;
+        let args = [Imm(1), Ptr(V_PINS_AGAIN), Imm(0)];
+        method(a, l, fail, 36, (V_SECOND, ENUM_NEXT), &args, S_OK)?;
+        method(a, l, fail, 37, (V_SECOND, RELEASE), &[], 0)?;
+        a.mov(eax, dword_ptr(l.at(V_PINS_AGAIN)))?;
+        a.cmp(eax, dword_ptr(l.at(V_PINS)))?;
+        a.mov(eax, 0u32)?;
+        a.sete(al)?;
+        expect(a, fail, 38, 1)?;
+        method(a, l, fail, 39, (V_PINS_AGAIN, RELEASE), &[], 3)?;
         let args = [Val(V_UPSTREAM)];
         method(a, l, fail, 13, (GRAPH, GRAPH_DISCONNECT), &args, S_OK)?;
         let args = [Val(V_PINS)];
@@ -2701,8 +2787,30 @@ fn the_graphs_video_renderer_can_be_found_and_taken_out() {
         method(a, l, fail, 16, (GRAPH, GRAPH_REMOVE_FILTER), &args, S_OK)?;
         let args = [Ptr(V_VIDEO_RENDERER), Ptr(V_PEER)];
         method(a, l, fail, 17, (GRAPH, find), &args, VFW_E_NOT_FOUND)?;
-        // The program's references are the last ones on the filter and
-        // its pin; the graph keeps the upstream pin.
+        // Out of the graph, the filter still gives its own pin, which
+        // names it.
+        let args = [Ptr(V_SECOND)];
+        method(a, l, fail, 40, (V_FILTER, FILTER_ENUM_PINS), &args, S_OK)?;
+        let args = [Imm(1), Ptr(V_PINS_AGAIN), Imm(0)];
+        method(a, l, fail, 41, (V_SECOND, ENUM_NEXT), &args, S_OK)?;
+        method(a, l, fail, 42, (V_SECOND, RELEASE), &[], 0)?;
+        a.mov(eax, dword_ptr(l.at(V_PINS_AGAIN)))?;
+        a.cmp(eax, dword_ptr(l.at(V_PINS)))?;
+        a.mov(eax, 0u32)?;
+        a.sete(al)?;
+        expect(a, fail, 43, 1)?;
+        method(a, l, fail, 44, (V_PINS_AGAIN, RELEASE), &[], 2)?;
+        let args = [Ptr(V_INFO)];
+        method(a, l, fail, 45, (V_PINS, PIN_QUERY_PIN_INFO), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(V_INFO)))?;
+        a.cmp(eax, dword_ptr(l.at(V_FILTER)))?;
+        a.mov(eax, 0u32)?;
+        a.sete(al)?;
+        expect(a, fail, 46, 1)?;
+        method(a, l, fail, 47, (V_INFO, RELEASE), &[], 1)?;
+        // The program's references are the last ones on the filter, then
+        // on its pin, which the filter held; the graph keeps the
+        // upstream pin.
         method(a, l, fail, 18, (V_FILTER, RELEASE), &[], 0)?;
         method(a, l, fail, 19, (V_PINS, RELEASE), &[], 0)?;
         method(a, l, fail, 20, (V_UPSTREAM, RELEASE), &[], 1)?;

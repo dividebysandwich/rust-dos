@@ -1277,7 +1277,7 @@ mod tests {
         (139, 0x0ACE_48F4_0AB5_5831), // D3D9.DLL
         (140, 0x4501_1CF6_0E5C_2850), // D3D9's vertex shaders
         (141, 0xDA85_10B0_234F_662B), // VxDs loaded from files, threads' run times
-        (142, 0x8B7A_0D1B_905C_189D), // DirectShow's graph video renderer and IEnumRegFilters
+        (142, 0x68A8_DA16_219C_B5EA), // DirectShow's graph video renderer and IEnumRegFilters
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
