@@ -227,15 +227,15 @@ const VBF_0WEIGHTS: u32 = 256;
 /// software vertex processing, which every device here does.
 const INDEXED_MATRICES: u32 = 256;
 
-/// How many world matrices indexed blending of the device `d` needs: up
+/// How many world matrices indexed blending of a device needs, whose
+/// world matrices past the fourth are `worlds` (`Device::worlds`): up
 /// to one past the last it has set, with the four the inner device
 /// keeps, and one identity more. An index past them names a matrix
 /// that is still the identity, so `Blend::Weights` takes it as the last
 /// of its matrices, and a draw doesn't copy all 256 when a program sets
 /// a few dozen.
-fn indexed_matrices(d: &Device) -> usize {
-    let last = d
-        .worlds
+fn indexed_matrices(worlds: &[(u32, [u32; 16])]) -> usize {
+    let last = worlds
         .iter()
         .filter_map(|w| w.0.checked_sub(256))
         .filter(|&k| k < INDEXED_MATRICES)
@@ -244,7 +244,7 @@ fn indexed_matrices(d: &Device) -> usize {
     last as usize + 2
 }
 
-/// How the device `id` (`d`) blends vertices of `layout`, if it does:
+/// How the device `id` blends vertices of `layout`, if it does:
 /// as D3DRS_VERTEXBLEND says, which Direct3D 8's software vertex
 /// processing does on the processor whatever the card can do.
 ///
@@ -268,11 +268,12 @@ fn blend(cpu: &mut Cpu, id: u32, layout: &Layout) -> Option<Blend> {
         _ => return None,
     };
     let indexed = i.state(RS_INDEXEDVERTEXBLENDENABLE) != 0 && layout.indices.is_some();
-    // Only a draw that blends copies the device, for its world matrices
-    // past the inner device's.
-    let d = get(cpu, id)?.clone();
+    // Only a draw that blends copies the device's world matrices past
+    // the inner device's, and none of its other fields.
+    let worlds = get(cpu, id)?.worlds.clone();
     let i = inner(cpu, id)?;
-    let matrices = world_matrices(&d, i, if indexed { indexed_matrices(&d) } else { 4 });
+    let n = if indexed { indexed_matrices(&worlds) } else { 4 };
+    let matrices = world_matrices(&worlds, i, n);
     Some(Blend::Weights {
         count,
         indexed,

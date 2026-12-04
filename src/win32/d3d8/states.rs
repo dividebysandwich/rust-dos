@@ -387,10 +387,11 @@ fn transform_words(d: &Device, i: &super::super::ddraw::d3d::device::Device, t: 
         .map_or(IDENTITY.map(f32::to_bits), |w| w.1)
 }
 
-/// The first `count` world matrices (D3DTS_WORLDMATRIX(0) and on) of
-/// the device `d`, whose inner device is `i`.
+/// The first `count` world matrices (D3DTS_WORLDMATRIX(0) and on) of a
+/// device whose world matrices past the fourth are `worlds`
+/// (`Device::worlds`) and whose inner device is `i`.
 pub fn world_matrices(
-    d: &Device,
+    worlds: &[(u32, [u32; 16])],
     i: &super::super::ddraw::d3d::device::Device,
     count: usize,
 ) -> Vec<Matrix> {
@@ -400,7 +401,7 @@ pub fn world_matrices(
             *m = i.transforms.get(at).copied().unwrap_or(IDENTITY);
         }
     }
-    for (t, m) in &d.worlds {
+    for (t, m) in worlds {
         if let Some(slot) = t.checked_sub(256).and_then(|k| out.get_mut(k as usize)) {
             *slot = m.map(f32::from_bits);
         }
