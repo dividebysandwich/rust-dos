@@ -683,7 +683,10 @@ impl Image {
             for i in 0..count {
                 // The logical page's entry: its page in the file (24 bits,
                 // the high byte first) and its type.
-                let logical = (first + i).checked_sub(1).ok_or("a page map index of 0")?;
+                let logical = first
+                    .checked_add(i)
+                    .and_then(|n| n.checked_sub(1))
+                    .ok_or("a page map index out of range")?;
                 let entry = page_map + 4 * logical as usize;
                 let page = (u8_at(entry)? as u32) << 16
                     | (u8_at(entry + 1)? as u32) << 8
@@ -853,8 +856,14 @@ fn parse_fixups(
         ) {
             return Err(format!("a fixup of source type {kind:02X}h"));
         }
+        // Target types 1 and 2 are imports, 3 an entry of the module.
         if flags & 0x03 != 0 {
-            return Err("an imported fixup".into());
+            return Err("a fixup to an import or an entry".into());
+        }
+        // An additive value follows the target, which this loader would
+        // read as the next record; a 16:16 alias needs a selector.
+        if flags & 0x04 != 0 || source & 0x10 != 0 {
+            return Err("an additive fixup or one to an alias".into());
         }
         let list = source & 0x20 != 0;
         let (count, single) = if list {
