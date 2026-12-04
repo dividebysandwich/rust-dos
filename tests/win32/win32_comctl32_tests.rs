@@ -1423,8 +1423,9 @@ fn a_status_bar_puts_its_own_frame_around_its_client_area() {
         put32(&mut d, PARTS + 4 * i as u32, *x);
     }
     // A bar made by the call at `n`, its rectangles kept at `out`. It is
-    // moved where the Mission Builder moves its bar, which the bar's
-    // WM_SIZE undoes.
+    // moved where the Mission Builder moves its bar with MoveWindow,
+    // which the bar's WM_SIZE undoes. SetWindowPos with SWP_NOZORDER
+    // stands in for MoveWindow, which the test program doesn't import.
     let bar = |n: usize, style: u32, out: u32| {
         [
             call("CreateStatusWindowA", &[I(style), At(FREE), Res(1), I(1)]),
@@ -1478,7 +1479,7 @@ fn a_status_bar_puts_its_own_frame_around_its_client_area() {
     assert_eq!(rect(0x140), [0, 460, 640, 480], "the plain bar's window");
     assert_eq!(rect(0x150), [0, 0, 640, 20], "its client area");
     assert_eq!(rect(0x160), [0, 2, 200, 20], "its part 0");
-    assert_eq!(r[16], 0);
+    assert_eq!(r[16], 0, "the plain bar has no extended style");
 }
 
 #[test]

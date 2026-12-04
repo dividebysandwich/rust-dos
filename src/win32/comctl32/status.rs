@@ -794,9 +794,10 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             // bar's height at the parent's bottom, and a frame of the
             // bar's own (WS_DLGFRAME, which Chaos Gate's Mission
             // Builder gives it) goes around that, past the parent's
-            // edges. Windows 98 SE places a 640-wide bar with a dialog
-            // frame at (-3, 457), 646 by 26, with a 640 by 20 client
-            // area (`tests/win32/data/win98-statusbar-frame.txt`).
+            // edges. In a 640 by 480 parent, Windows 98 SE places a bar
+            // with a dialog frame at (-3, 457), 646 by 26, with a 640
+            // by 20 client area
+            // (`tests/win32/data/win98-statusbar-frame.txt`).
             let parent = super::client(cpu, s.notify);
             let area = Rect::new(
                 parent.left,
