@@ -21,21 +21,22 @@ use rust_dos::voodoo::mirror::{Command, Frame as Recording, Layout, Snapshot};
 use std::hint::black_box;
 use std::rc::Rc;
 
-const WIDTH: u32 = 640;
-const HEIGHT: u32 = 480;
+pub const WIDTH: u32 = 640;
+pub const HEIGHT: u32 = 480;
 const BAND: u32 = 16;
 
 /// A current OpenGL 3.3 core context on a hidden window, and what keeps
 /// it alive.
-struct Context {
-    gl: Rc<glow::Context>,
+pub struct Context {
+    pub gl: Rc<glow::Context>,
     _context: sdl3::video::GLContext,
     _window: sdl3::video::Window,
     _video: sdl3::VideoSubsystem,
     _sdl: sdl3::Sdl,
 }
 
-fn context() -> Option<Context> {
+/// The context, or None where the host has no OpenGL 3.3.
+pub fn context() -> Option<Context> {
     let sdl = sdl3::init().ok()?;
     let video = sdl.video().ok()?;
     let attrs = video.gl_attr();
