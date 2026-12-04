@@ -1607,16 +1607,26 @@ fn clip_polygon<'a>(
             if da >= 0.0 {
                 out.push((a, edge));
                 if db < 0.0 {
-                    out.push((a.lerp(&b, da / (da - db)), false));
+                    out.push((crossing(&a, &b, da, db), false));
                 }
             } else if db >= 0.0 {
-                out.push((a.lerp(&b, da / (da - db)), edge));
+                out.push((crossing(&b, &a, db, da), edge));
             }
         }
         // The references swap, not the polygons.
         std::mem::swap(&mut poly, &mut out);
     }
     Some(poly)
+}
+
+/// Where the edge from `inside`, at `d_in` from the plane, to
+/// `outside`, at `d_out`, crosses it. The crossing is computed from the
+/// corner inside, whichever way round the polygon walks the edge, so
+/// that two triangles that share the edge (the halves of a quad) get
+/// the same vertex there, to the bit, and meet with no gap: an edge
+/// cut from its two ends rounds to two points.
+fn crossing(inside: &Processed, outside: &Processed, d_in: f32, d_out: f32) -> Processed {
+    inside.lerp(outside, d_in / (d_in - d_out))
 }
 
 /// `clip_polygon` with no limit on the vertices, for a triangle that
@@ -1640,10 +1650,10 @@ fn clip_spilled(mut poly: Vec<(Processed, bool)>, planes: &[Plane]) -> Vec<(Proc
             if da >= 0.0 {
                 out.push((a, edge));
                 if db < 0.0 {
-                    out.push((a.lerp(&b, da / (da - db)), false));
+                    out.push((crossing(&a, &b, da, db), false));
                 }
             } else if db >= 0.0 {
-                out.push((a.lerp(&b, da / (da - db)), edge));
+                out.push((crossing(&b, &a, db, da), edge));
             }
         }
         poly = out;
@@ -2554,6 +2564,115 @@ mod tests {
             }
         }
         assert!(cut > 1000, "{cut} cut");
+    }
+
+    #[test]
+    fn two_triangles_that_share_an_edge_get_the_same_crossing_on_it() {
+        // OPENGL32 draws a quad a, b, c, d as the triangles a, b, c and
+        // a, c, d: the first walks the diagonal from c to a and the
+        // second from a to c. Where the diagonal crosses a plane, both
+        // get the same vertex there to the bit, so they meet with no
+        // gap (Quake II's damage flash, #3101).
+        let planes = [
+            (Plane::AboveW(0, -1.5), -1.5f32),
+            (Plane::BelowW(0, 1.5), 1.5),
+            (Plane::AboveW(1, -1.25), -1.25),
+            (Plane::BelowW(1, 1.25), 1.25),
+        ];
+        let mut seed = 0x9E37_79B9_u32;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as f32 / u32::MAX as f32
+        };
+        let mut scratch = clip_scratch();
+        for n in 0..20_000 {
+            let (plane, k) = planes[n % planes.len()];
+            let axis = n % planes.len() / 2;
+            // A vertex `inside(r)` times its w inside the plane (outside
+            // if below 0), for a random r from 0 to 1, anywhere along the
+            // other axis.
+            let mut vertex = |inside: fn(f32) -> f32| {
+                let inside = inside(next());
+                let w = next() * 4.0 + 0.5;
+                let mut clip = [0.0, 0.0, next(), w];
+                clip[1 - axis] = (next() * 4.0 - 2.0) * w;
+                clip[axis] = (k - k.signum() * inside) * w;
+                Processed {
+                    clip,
+                    diffuse: [next(), next(), next(), next()],
+                    tex: [[next() * 100.0, next() * 100.0, 0.0, 1.0]; 8],
+                    ..Processed::default()
+                }
+            };
+            // b and d inside the plane, a inside and c outside it, or
+            // the other way round.
+            let (b, d) = (vertex(|r| r + 0.1), vertex(|r| r + 0.1));
+            let (mut a, mut c) = (vertex(|r| r + 0.01), vertex(|r| -(r * 50.0 + 0.01)));
+            let a_inside = n % 8 < 4;
+            if !a_inside {
+                std::mem::swap(&mut a, &mut c);
+            }
+            let first = [(a, true), (b, true), (c, true)];
+            let second = [(a, true), (c, true), (d, true)];
+            let one = *clip_polygon(&first, &[plane], &mut scratch).expect("room");
+            let two = clip_polygon(&second, &[plane], &mut scratch).expect("room");
+            // a inside: [a, b, b-c, c-a] and [a, a-c, c-d, d]. a
+            // outside: [a-b, b, c, c-a] and [a-c, c, d, d-a].
+            assert_eq!((one.len(), two.len()), (4, 4), "{n}");
+            let (x1, x2) = (one[3].0, two[if a_inside { 1 } else { 0 }].0);
+            let corners = [a.clip, b.clip, c.clip, d.clip];
+            assert!(!corners.contains(&x1.clip), "{n}");
+            assert_eq!(format!("{x1:?}"), format!("{x2:?}"), "{n}");
+        }
+    }
+
+    #[test]
+    fn a_quad_far_past_the_guard_band_keeps_its_diagonal_whole() {
+        // Quake II's damage flash (#3101): a quad far larger than the
+        // screen, its triangles a, b, c and a, c, d each cut at all
+        // four planes of the guard band, and the diagonal at two of
+        // them or more, each cut from the end the one before left.
+        // What is left of the diagonal has the same two ends, to the
+        // bit, in both polygons, and no other corner is in both.
+        let planes = [
+            Plane::AboveW(0, -1.5),
+            Plane::BelowW(0, 1.5),
+            Plane::AboveW(1, -1.25),
+            Plane::BelowW(1, 1.25),
+        ];
+        let mut scratch = clip_scratch();
+        for n in 0..1000 {
+            let turn = n as f32 * 0.01;
+            let (sin, cos) = turn.sin_cos();
+            let (ox, oy) = ((n % 7) as f32 * 0.1 - 0.3, (n % 5) as f32 * 0.1 - 0.2);
+            // A corner of a square 80 across in normalized device
+            // coordinates, turned and moved a little, at its own w.
+            let corner = |x: f32, y: f32, w: f32, i: f32| {
+                let (cx, cy) = (x * cos - y * sin + ox, x * sin + y * cos + oy);
+                Processed {
+                    clip: [cx * w, cy * w, 0.5, w],
+                    diffuse: [i * 0.3, 0.7 - i * 0.1, 0.1 + i * 0.2, 1.0],
+                    tex: [[i * 13.7 + turn, 5.3 - i * 2.9, 0.0, 1.0]; 8],
+                    ..Processed::default()
+                }
+            };
+            let a = corner(-40.0, -40.0, 1.0 + turn, 0.0);
+            let b = corner(40.0, -40.0, 2.5, 1.0);
+            let c = corner(40.0, 40.0, 0.75 + turn * 0.5, 2.0);
+            let d = corner(-40.0, 40.0, 3.0, 3.0);
+            let first = [(a, true), (b, true), (c, true)];
+            let second = [(a, true), (c, true), (d, true)];
+            let one = *clip_polygon(&first, &planes, &mut scratch).expect("room");
+            let two = clip_polygon(&second, &planes, &mut scratch).expect("room");
+            let key = |v: &Processed| format!("{v:?}");
+            let shared = one
+                .iter()
+                .filter(|s| two.iter().any(|t| key(&s.0) == key(&t.0)))
+                .count();
+            assert_eq!(shared, 2, "{n}");
+        }
     }
 
     #[test]
