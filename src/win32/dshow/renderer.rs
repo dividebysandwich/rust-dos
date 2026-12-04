@@ -372,7 +372,8 @@ pub fn pin_query_direction(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IPin::QueryId(this, out): its name, in a block of the task heap.
 pub fn pin_query_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     hr!(owner(cpu, args[0]));
-    if args[1] == 0 {
+    // Checked before the block is taken, which a failed write would lose.
+    if args[1] == 0 || !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(E_POINTER);
     }
     let n = (PIN_NAME.len() as u32 + 1) * 2;
@@ -408,8 +409,16 @@ pub fn enum_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (pin, next) = (e.pin, e.next);
     let n = if count > 0 && next == 0 { 1 } else { 0 };
     if n == 1 {
+        // The array is checked before the reference is taken, which a
+        // failed write would leave behind.
+        if !cpu.bus.guest_probe(pins, 4, true) {
+            return Some(E_POINTER);
+        }
         let at = super::pointer(cpu, pin);
-        hr!(put32(cpu, pins, at));
+        if at == 0 {
+            return Some(E_OUTOFMEMORY);
+        }
+        cpu.bus.guest_write_32(pins, at);
         hr!(pin_enum(cpu, this)).1.next = 1;
     }
     if fetched != 0 {
