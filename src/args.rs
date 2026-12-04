@@ -257,7 +257,7 @@ pub(crate) enum Command {
     /// tool of the host: what it prints goes to standard output, standard
     /// input is typed at its keyboard, and its exit code is rust-dos's
     Run(RunArgs),
-    /// List or extract an InstallShield archive or an Inno 5.6.x Unicode
+    /// List or extract an InstallShield archive or selected Inno 5.5/5.6
     /// GOG installer without running its setup executable
     Unpack(UnpackArgs),
     /// Write a disk image's changes into the image: the delta file beside

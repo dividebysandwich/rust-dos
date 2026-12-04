@@ -388,6 +388,7 @@ fn refuses_large_chunks_and_file_directory_collisions() {
         .iter()
         .enumerate()
         .map(|(index, name)| FileRecord {
+            source: String::new(),
             destination: (*name).into(),
             before: String::new(),
             after: String::new(),
@@ -401,6 +402,7 @@ fn refuses_large_chunks_and_file_directory_collisions() {
         .iter()
         .enumerate()
         .map(|(index, name)| FileRecord {
+            source: String::new(),
             destination: (*name).into(),
             before: String::new(),
             after: String::new(),
@@ -434,7 +436,10 @@ fn auxiliary_file_row_does_not_need_a_data_location() {
     let options_start = main.len();
     main.extend_from_slice(&[0; 93]);
     main[options_start + 20 + 8 + 1 + 20 + 8 + 8 + 4 + 5] = 4;
-    for (destination, location, kind) in [("{app}/A", 0u32, 0u8), ("", 2, 1)] {
+    for (destination, location, kind) in [
+        ("{app}/A", 0u32, 0u8),
+        ("", u32::MAX, 1),
+    ] {
         for index in 0..10 {
             string(&mut main, if index == 1 { destination } else { "" });
         }
@@ -459,8 +464,22 @@ fn auxiliary_file_row_does_not_need_a_data_location() {
     files[0].location = 2;
     assert!(inventory(&files, std::slice::from_ref(&location)).is_err());
     files[0].location = 0;
+    files[1].destination = "{app}/UNEXPECTED".into();
+    assert!(inventory(&files, std::slice::from_ref(&location)).is_err());
+    files[1].destination.clear();
+    files[1].before = "before_install('unexpected')".into();
+    assert!(inventory(&files, std::slice::from_ref(&location)).is_err());
+    files[1].before.clear();
+    files[1].source = "unexpected".into();
+    assert!(inventory(&files, std::slice::from_ref(&location)).is_err());
+    files[1].source.clear();
     files[1].kind = 0;
-    assert!(inventory(&files, &[location]).is_err());
+    files[1].location = 0;
+    assert!(inventory(&files, std::slice::from_ref(&location))
+        .err()
+        .unwrap()
+        .to_string()
+        .contains("empty Inno payload destination"));
     *main.last_mut().unwrap() = 2;
     assert!(primary(&main, Version::V562, 6).is_err());
 }

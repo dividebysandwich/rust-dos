@@ -286,6 +286,7 @@ fn read_block(file: &mut File, offset: u64, size: u64) -> Result<(Vec<u8>, u64)>
 
 #[derive(Clone, Debug)]
 struct FileRecord {
+    source: String,
     destination: String,
     before: String,
     after: String,
@@ -372,6 +373,7 @@ fn primary(raw: &[u8], version: Version, flag_bytes: usize) -> Result<(usize, Ve
         let kind = cursor.u8()?;
         require(kind <= 1, "unknown Inno file kind")?;
         files.push(FileRecord {
+            source: fields[0].clone(),
             destination: fields[1].clone(),
             after: fields[8].clone(),
             before: fields[9].clone(),
@@ -566,17 +568,23 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
     let mut members = Vec::new();
     let mut pending: Option<(Member, usize)> = None;
     for row in files {
-        // Type 1 is an auxiliary uninstaller entry without payload data.
+        // This auxiliary uninstaller row has no payload data.
         if row.kind == 1 {
+            require(
+                row.source.is_empty()
+                    && row.destination.is_empty()
+                    && row.before.trim().is_empty()
+                    && row.after.trim().is_empty()
+                    && row.location == u32::MAX as usize,
+                "unsupported Inno auxiliary file row",
+            )?;
             continue;
         }
         require(
             row.location < locations.len(),
             "file location outside Inno data table",
         )?;
-        if row.destination.is_empty() {
-            continue;
-        }
+        require(!row.destination.is_empty(), "empty Inno payload destination")?;
         let before = pascal_call(&row.before, "before_install")?;
         let after = pascal_call(&row.after, "after_install")?;
         require(

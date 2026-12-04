@@ -89,7 +89,7 @@ rust-dos-ne = { path = "crates/ne" }
 # InstallShield's installer archives, unpacked by `rust-dos unpack` and
 # game profiles' installs (crates/installshield).
 rust-dos-installshield = { path = "crates/installshield" }
-# Inno Setup 5.6.x Unicode GOG installers, listed and unpacked without
+# Selected Inno Setup 5.5/5.6 Unicode GOG installers, unpacked without
 # running their setup executable (crates/inno).
 rust-dos-inno = { path = "crates/inno" }
 # Indeo Video 3 and 5, the codecs of Video for Windows files (MSVFW32's
