@@ -2197,7 +2197,8 @@ fn setting_exclusive_mode_again_shows_the_window_the_program_hid() {
 /// SetCooperativeLevel with DDSCL_NORMAL among the flags: with
 /// DDSCL_EXCLUSIVE alone, then with DDSCL_FULLSCREEN and DDSCL_EXCLUSIVE
 /// for no window and for a visible 200x100 popup window, the window's
-/// rectangle, then with DDSCL_FULLSCREEN and no DDSCL_EXCLUSIVE.
+/// rectangle and extended style, then with DDSCL_FULLSCREEN and no
+/// DDSCL_EXCLUSIVE, and the window's extended style after it.
 fn normal_with_exclusive_program() -> (Vec<u8>, u32) {
     program(
         &[SCREEN_USER32, ("DDRAW.DLL", &["DirectDrawCreate"])],
@@ -2218,31 +2219,42 @@ fn normal_with_exclusive_program() -> (Vec<u8>, u32) {
             }
             let rect = [Arg::Val(HWND), Arg::At(RECT)];
             c.api(a, l, S_GET_WINDOW_RECT, &rect)?;
+            let gwl_exstyle = -20i32 as u32;
+            let ex_style = [Arg::Val(HWND), Arg::I(gwl_exstyle)];
+            c.api(a, l, S_GET_WINDOW_LONG, &ex_style)?;
             let normal = [Arg::Val(HWND), Arg::I(DDSCL_FULLSCREEN | DDSCL_NORMAL)];
             c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &normal)?;
+            c.api(a, l, S_GET_WINDOW_LONG, &ex_style)?;
             finish(a, l)
         },
     )
 }
 
-/// Wine's ddrawmodes test (testcooperativelevels_normal) finds this on
-/// Windows: DDSCL_NORMAL with DDSCL_EXCLUSIVE fails without
-/// DDSCL_FULLSCREEN or a window, and with both sets exclusive mode;
-/// DDSCL_FULLSCREEN with DDSCL_NORMAL sets normal mode. Need for Speed:
-/// Porsche Unleashed's DirectX 7 driver sets all three flags.
+/// Wine's ddrawmodes test (testcooperativelevels_normal) of releases
+/// after 1.2.3 finds this on Windows (the copy in `tests/conformance` is
+/// 1.2.3's, which doesn't check these levels): DDSCL_NORMAL with
+/// DDSCL_EXCLUSIVE fails without DDSCL_FULLSCREEN or a window, and with
+/// both sets exclusive mode; DDSCL_FULLSCREEN with DDSCL_NORMAL sets
+/// normal mode. Need for Speed: Porsche Unleashed's DirectX 7 driver sets
+/// all three flags.
 #[test]
 fn normal_with_fullscreen_and_exclusive_sets_exclusive_mode() {
     let (program, data) = normal_with_exclusive_program();
     let mut cpu = machine("normal_with_exclusive", program);
     run_until_done(&mut cpu, data);
-    let r = results(&mut cpu, data, 7);
+    let r = results(&mut cpu, data, 9);
     assert_eq!(r[1], 0);
     assert_eq!(r[2..5], [DDERR_INVALIDPARAMS, DDERR_INVALIDPARAMS, 0]);
-    // Exclusive mode: the window covers the screen.
+    // Exclusive mode: the window, the foreground one, covers the screen
+    // and is topmost.
     assert_eq!(r[5], 1);
     let rect: Vec<u32> = (0..4).map(|i| peek(&cpu, data + RECT + 4 * i)).collect();
     assert_eq!(rect, [0, 0, 640, 480]);
-    assert_eq!(r[6], 0);
+    assert_eq!(r[6] & WS_EX_TOPMOST, WS_EX_TOPMOST);
+    // Normal mode: leaving exclusive mode takes the window out of the
+    // topmost ones.
+    assert_eq!(r[7], 0);
+    assert_eq!(r[8] & WS_EX_TOPMOST, 0);
 }
 
 /// Exclusive mode set on a hidden 200x100 popup window, which isn't the

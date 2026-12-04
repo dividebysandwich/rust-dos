@@ -238,8 +238,10 @@ pub fn set_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // and DDSCL_NORMAL together, and normal mode for DDSCL_FULLSCREEN
     // with DDSCL_NORMAL. DDSCL_EXCLUSIVE without DDSCL_FULLSCREEN fails,
     // with DDSCL_NORMAL or without it. Wine's ddrawmodes test
-    // (testcooperativelevels_normal) finds this on Windows. Need for
-    // Speed: Porsche Unleashed's DirectX 7 driver sets all three.
+    // (testcooperativelevels_normal) finds this on Windows in releases
+    // after 1.2.3: the copy in tests/conformance, 1.2.3's, doesn't check
+    // these levels. Need for Speed: Porsche Unleashed's DirectX 7 driver
+    // sets all three.
     if flags & (DDSCL_NORMAL | DDSCL_EXCLUSIVE) == 0 {
         return Some(DDERR_INVALIDPARAMS);
     }
