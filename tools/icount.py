@@ -498,15 +498,19 @@ def fresh_folders(args, work):
     could take more than a run's writes: a folder fewer than three levels
     below the root, or below a Windows drive's root in /mnt (so neither
     /home/NAME nor /mnt/c/Users/NAME, which are homes), and one that holds
-    the home folder, the work folder, the checkout or the current folder."""
+    the home folder, the work folder, the checkout or the current folder.
+    The depth is checked on the path as given and as resolved, so that a
+    link to a shallower folder (or a deeper name for a shallow one, as
+    macOS gives /home) can't pass either way."""
     kept = [Path.home(), work, Path.cwd()] + ([Path(args.repo)] if args.repo else [])
     folders = []
     for given in args.fresh or []:
         folder = Path(given).resolve()
-        parts = folder.parts
-        on_drive = len(parts) > 2 and parts[1] == "mnt" and len(parts[2]) == 1
-        if len(parts) < (6 if on_drive else 4):
-            fail(f"--fresh {given} is too near the root to empty")
+        for path in (Path(os.path.abspath(given)), folder):
+            parts = path.parts
+            on_drive = len(parts) > 2 and parts[1] == "mnt" and len(parts[2]) == 1
+            if len(parts) < (6 if on_drive else 4):
+                fail(f"--fresh {given} is too near the root to empty")
         for keep in kept:
             if keep.resolve().is_relative_to(folder):
                 fail(f"--fresh {given} holds {keep}, which emptying it would delete")
