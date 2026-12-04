@@ -397,7 +397,7 @@ pub fn set_render_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, index, surface] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if index != 0 || surface == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -405,7 +405,8 @@ pub fn set_render_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if s.usage & d8resource::USAGE_RENDERTARGET == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
-    d8device::set_targets(cpu, id, t, d.depth);
+    let depth = d8device::get(cpu, id).map_or(0, |d| d.depth);
+    d8device::set_targets(cpu, id, t, depth);
     if let Some(n) = d8device::get(cpu, id).and_then(|d| d.nine.as_mut()) {
         n.scissor = [0, 0, s.width, s.height];
     }
@@ -429,7 +430,7 @@ pub fn set_depth_stencil_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, surface] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let z = if surface != 0 {
         let (z, s) = hr!(d8resource::surface_of(cpu, surface));
         if s.usage & d8resource::USAGE_DEPTHSTENCIL == 0 {
@@ -441,7 +442,8 @@ pub fn set_depth_stencil_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     // Setting the depth buffer leaves the viewport as it is.
     let viewport = d8device::inner(cpu, id).map(|i| i.viewport);
-    d8device::set_targets(cpu, id, d.target, z);
+    let target = d8device::get(cpu, id).map_or(0, |d| d.target);
+    d8device::set_targets(cpu, id, target, z);
     if let (Some(v), Some(i)) = (viewport, d8device::inner(cpu, id)) {
         i.viewport = v;
     }

@@ -741,11 +741,12 @@ pub fn set_viewport(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let Some(v) = read_words::<6>(cpu, at) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let target = device::dd_surface_of(cpu, d.target);
+    let target = get(cpu, id).map_or(0, |d| d.target);
+    let target = device::dd_surface_of(cpu, target);
     let (w, h) = super::super::ddraw::state(cpu)
         .surface(target)
         .map_or((0, 0), |s| (s.width, s.height));
@@ -964,13 +965,14 @@ pub fn set_current_texture_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, number] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
+    let Some(d) = get(cpu, id) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
     if d.palettes.get(number as usize).is_none_or(|p| p.is_empty()) {
         return Some(D3DERR_INVALIDCALL);
     }
-    if let Some(d) = get(cpu, id) {
-        d.palette = number;
-    }
+    d.palette = number;
     Some(D3D_OK)
 }
 

@@ -69,8 +69,8 @@ pub const DEVTYPE_REF: u32 = 2;
 /// and a shader run in software reads what was set in hardware.
 ///
 /// The device keeps the first `VS_CONSTANTS` only: with no vertex
-/// shaders nothing reads the others, and every call copies the device
-/// (`this_device`), which 128 KB of them would slow.
+/// shaders nothing reads the others, and each method that copies the
+/// device (`this_device`) would copy 128 KB of them.
 pub fn vs_constants(d: &Device) -> usize {
     if software_vs(d) {
         SOFTWARE_VS_CONSTANTS
@@ -1304,26 +1304,29 @@ pub fn get_depth_stencil_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// BeginScene(this).
 pub fn begin_scene(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, d) = hr!(this_device(cpu, args[0]));
+    let id = hr!(this_id(cpu, args[0]));
+    let Some(d) = get(cpu, id) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
     if d.in_scene {
         return Some(D3DERR_INVALIDCALL);
     }
-    if let Some(d) = get(cpu, id) {
-        d.in_scene = true;
-    }
+    d.in_scene = true;
     Some(D3D_OK)
 }
 
 /// EndScene(this): what the card drew is in the render target.
 pub fn end_scene(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, d) = hr!(this_device(cpu, args[0]));
+    let id = hr!(this_id(cpu, args[0]));
+    let Some(d) = get(cpu, id) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
     if !d.in_scene {
         return Some(D3DERR_INVALIDCALL);
     }
-    if let Some(d) = get(cpu, id) {
-        d.in_scene = false;
-    }
-    let target = dd_surface_of(cpu, d.target);
+    d.in_scene = false;
+    let target = d.target;
+    let target = dd_surface_of(cpu, target);
     shadow::expose(cpu, target);
     Some(D3D_OK)
 }
