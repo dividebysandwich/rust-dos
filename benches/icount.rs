@@ -18,16 +18,15 @@ mod common;
 
 #[cfg(target_os = "linux")]
 mod counted {
-    use crate::common::{awe32, banshee, glide, guest, memory as mem, pool, vga};
-    use crate::common::voodoo as card3d;
+    use crate::common::{awe32, banshee, glide, guest, memory as mem, pool, vga, voodoo as card3d};
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
     use rust_dos::cpu::{CoreMode, Cpu};
     use rust_dos::toadforce::raster::pool::Pool as ToadPool;
     use rust_dos::video::Frame;
+    use rust_dos::voodoo::Voodoo;
     use rust_dos::voodoo::banshee::Banshee;
     use rust_dos::voodoo::mem::Vram;
-    use rust_dos::voodoo::Voodoo;
     use rust_dos::voodoo::workers::Pool as VoodooPool;
     use std::hint::black_box;
 

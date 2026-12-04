@@ -61,7 +61,9 @@ blits of the game's start take about 12.5 ms on the branch),
 
 ## Scene: drive
 
-    python fixtures/run.py fixtures/streets-of-simcity/drive.plan.json         --setup voodoo3 --voodoo-workers default --exe RUST-DOS         --work WORK --name NAME --arg game=DIR --arg disc=FILE
+    python fixtures/run.py fixtures/streets-of-simcity/drive.plan.json \
+        --setup voodoo3 --voodoo-workers default --exe RUST-DOS \
+        --work WORK --name NAME --arg game=DIR --arg disc=FILE
 
 - **What it runs:** `STREETS.EXE` from power-on to the first drive.
   Esc at 30 s skips the intro. Clicks at 35, 41 and 50 s, A at 40 s,
@@ -109,5 +111,6 @@ from power-on.
 
 The commit before #2932's change (fde99c0c, XXH3-128
 `a9e04a5e52eca9f74ec8d76a79fab936`) gives the same at every stop:
-pictures, instruction counts and named answers. It waits for the raster threads 1,525 times by 80 s
-(`video.voodoo.drains`), the branch twice.
+pictures, instruction counts and named answers. It waits for the
+raster threads 1,525 times by 80 s (`video.voodoo.drains`), the branch
+twice.
