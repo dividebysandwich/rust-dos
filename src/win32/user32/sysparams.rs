@@ -781,6 +781,14 @@ mod tests {
     #[test]
     fn a_scroll_bar_track_takes_the_gray_brush() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        // A running process with a thread, where a call on a DC that
+        // isn't one sets the last error.
+        cpu.bus.win32.processes = vec![crate::win32::Process {
+            threads: vec![crate::win32::thread::Thread::default()],
+            current: Some(0),
+            ..Default::default()
+        }];
+        cpu.bus.win32.running = 0;
         init_colors(&mut cpu);
         let control = |cpu: &mut Cpu| super::super::defwnd::control_color(cpu, 0, 0, 5);
         let gray = control(&mut cpu);
