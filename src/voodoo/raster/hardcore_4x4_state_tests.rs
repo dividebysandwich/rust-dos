@@ -50,26 +50,11 @@ fn hardcore_4x4_states_take_their_variants() {
     }
 }
 
-/// `dynamic`'s replacements, with the alpha test's reference kept at 0x3F
-/// or below, so the race's alpha test (greater or equal) leaves pixels to
-/// compare. `moving_parameters` keeps W at 1.0 and above, where the depth
-/// from W is 0: with `dynamic`'s greater-or-equal depth function only the
-/// one pixel whose stored depth is 0 passes, and a reference of 128 fails
-/// it. A reference of 255 passes only texels with an alpha of 255.
-fn dynamic_tested(regs: [u32; 6]) -> impl Iterator<Item = [u32; 6]> {
-    dynamic(regs).map(|mut r| {
-        if r[2] & 1 != 0 {
-            r[2] = r[2] & AM_FIXED | (r[2] >> 24).min(0x3F) << 24;
-        }
-        r
-    })
-}
-
 #[test]
 fn hardcore_4x4_variants_draw_as_the_generic_code() {
     let mut alpha_failed = 0;
     for (state, tmus, full, combine) in RACE {
-        for regs in dynamic_tested(state) {
+        for regs in dynamic(state) {
             let st = two_unit_state(regs);
             assert_eq!(variant(&st, tmus), full.or(combine), "{regs:08X?}");
             for id in [full, combine].into_iter().flatten() {

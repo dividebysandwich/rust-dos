@@ -151,6 +151,12 @@ pub fn pipelines(c: &mut Criterion) {
         0,
         [0x0008_0301, 0, 0x0004_4410, 0, 0, 0],
     );
+    // Hardcore 4x4's race state through the pipeline the rasterizer picks
+    // for it, the scenario `benches/icount.rs` counts.
+    let triangle = crate::common::raster::triangle(crate::common::raster::HARDCORE_4X4);
+    c.bench_function("video/voodoo/hardcore-4x4", |b| {
+        b.iter(|| black_box(crate::common::raster::draw(&triangle, 1)));
+    });
 }
 
 fn pipeline(c: &mut Criterion, name: &str, texcount: usize, regs: [u32; 6]) {

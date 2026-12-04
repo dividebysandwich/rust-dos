@@ -1998,7 +1998,9 @@ pub(crate) mod tests {
 
     /// A triangle's parameters with every iterator moving, so that depth,
     /// fog, the texture's level of detail and the colours change along a
-    /// scanline and down the rows.
+    /// scanline and down the rows. W starts at 0.5 and stays below 1.0 in
+    /// `draw_rows`: from 1.0 up, the depth and fog taken from W
+    /// (`wfloat`) are 0 at every pixel.
     pub(crate) fn moving_parameters() -> TriParams {
         let tp = TmuParams {
             starts: 10 << 32,
@@ -2018,7 +2020,7 @@ pub(crate) mod tests {
             startb: 20 << 12,
             starta: 200 << 12,
             startz: 0x4000 << 12,
-            startw: 1 << 32,
+            startw: 1 << 31,
             drdx: 1 << 10,
             dgdx: 1 << 9,
             dbdx: 1 << 8,
