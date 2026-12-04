@@ -3,8 +3,10 @@
 //! Jukebox Adventure's music player gets past effect Bxx, and Lands of
 //! Lore 2's launchers, patched as they load, start the game with 32 MB
 //! of virtual memory, and Whale's Voyage's CD intro, patched as it
-//! loads, keeps its code through its VESA mode query. The fixes that
-//! skip a program at EXEC are tested in exec_tests.rs.
+//! loads, keeps its code through its VESA mode query, and Jungle Jack's
+//! FM music driver, patched as it looks for the chip, writes the OPL's
+//! registers without reading its status in between. The fixes that skip
+//! a program at EXEC are tested in exec_tests.rs.
 
 use rust_dos::cpu::Cpu;
 use rust_dos::game_fixes::{CodePatch, Kind, by_name};
@@ -604,4 +606,64 @@ fn whales_voyages_intro_loses_its_code_without_the_fix() {
         run_whales_voyage_intro("wv_alone", false, |_| {}),
         (false, 0)
     );
+}
+
+/// Jungle Jack's FM driver with its OPL port, 228h, at DS:0CF9h.
+fn jungle_jack() -> Box<Cpu> {
+    let mut cpu = Cpu::new(PathBuf::from("."));
+    load(&mut cpu, code("jungle-jack-opl-delay"));
+    cpu.bus.write_16(BASE + 0xCF9, 0x228);
+    cpu.set_ds(CS);
+    cpu.bus.port_log = Some(rust_dos::bus::port_log::PortLog::new(1000));
+    cpu
+}
+
+/// The OPL's ports that the driver's register write (`value` to register
+/// `reg`) reads and writes: (port, write).
+fn write_opl(cpu: &mut Cpu, reg: u8, value: u8) -> Vec<(u16, bool)> {
+    cpu.bus.port_log.as_mut().unwrap().clear();
+    cpu.set_bx(reg as u16);
+    cpu.set_cx(value as u16);
+    run(cpu, (0x2855, 0x286F));
+    cpu.bus.port_log.as_ref().unwrap().iter().map(|a| (a.port, a.write)).collect()
+}
+
+/// What a driver does as it looks for the chip: mask and stop both
+/// timers, then reset their flags.
+fn look_for_opl(cpu: &mut Cpu) {
+    for value in [0x60, 0x80] {
+        cpu.bus.io_write(0x228, 4);
+        cpu.bus.io_write(0x229, value);
+    }
+}
+
+#[test]
+fn jungle_jacks_fm_driver_writes_without_waiting_once_it_looks_for_the_chip() {
+    let mut cpu = jungle_jack();
+    let waits = |n| std::iter::repeat_n((0x228, false), n);
+    let shipped: Vec<_> = [(0x228, true)]
+        .into_iter()
+        .chain(waits(6))
+        .chain([(0x229, true)])
+        .chain(waits(42))
+        .collect();
+    assert_eq!(write_opl(&mut cpu, 0xB0, 0x31), shipped);
+    // No DSP reset: looking for the chip is enough.
+    look_for_opl(&mut cpu);
+    assert_eq!(write_opl(&mut cpu, 0xB0, 0x31), [(0x228, true), (0x229, true)]);
+}
+
+#[test]
+fn jungle_jacks_fm_driver_isnt_patched_by_a_running_timers_flag_reset() {
+    let mut cpu = jungle_jack();
+    // Timer 1 runs, unmasked: a program that uses it resets the flags
+    // at each of its interrupts.
+    for (reg, value) in [(4, 0x60), (2, 0xFF), (4, 0x01), (4, 0x80)] {
+        cpu.bus.io_write(0x228, reg);
+        cpu.bus.io_write(0x229, value);
+    }
+    assert_eq!(write_opl(&mut cpu, 0xB0, 0x31).len(), 50);
+    cpu.bus.game_fixes_off = vec!["jungle-jack-opl-delay".to_string()];
+    look_for_opl(&mut cpu);
+    assert_eq!(write_opl(&mut cpu, 0xB0, 0x31).len(), 50);
 }
