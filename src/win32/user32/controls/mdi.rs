@@ -805,7 +805,7 @@ fn icon_of(cpu: &mut Cpu, hwnd: u32) -> u32 {
     if class != 0 {
         return class;
     }
-    resource::load_icon(cpu, &[0, IDI_WINLOGO]).unwrap_or(0)
+    resource::load_shared(cpu, 0, IDI_WINLOGO, true).unwrap_or(0)
 }
 
 /// The child's icon on the menu's color, in a small bitmap.

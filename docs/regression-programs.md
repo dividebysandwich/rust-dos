@@ -193,6 +193,7 @@ plan yet: record one before using them.
 | | Civilization II: Multiplayer Gold Edition, loading its Midgard scenario, 112500 (#2447) | Win32: at 38 s from power-on, bed989ed shows another screen with the skip on than with it off (`modelled` 70, 5 proofs fail with `counter`). With #2447 both show the same (0 and 50). Compare the skip on and off | as above | yes |
 | | Zanzarah `first-room-play` (#2253) | the only proofs that reach `QueryPerformanceCounter` | as above | yes |
 | | War of the Worlds (ToadForce) from power-on, Escape at 50 s, 150000; Metal Marines, the title, 60000; Biosys, the menu, 100000 (#2327) | Win32, Win16 and a DirectDraw menu | as above | yes |
+| | Wages of War `fixtures/wages-of-war-installed/intro.plan.json`, 100000 (#2618) | a movie wait of LoadCursorA, SetCursor, timeBeginPeriod, timeGetTime, timeEndPeriod and PeekMessageA in each pass: 8.2 billion instructions skipped up to 90 s | as above, and `/api/profile` calls of those functions | yes |
 | | Warlords and Ultima Underworld with EMS (#1665) | DOS loops in v86 mode: 42,440 and 10,523 proofs | as above | yes |
 | | Ultimate Domain `fixtures/ultimate-domain/new-game.plan.json`, 50000 | a real-mode game with EMS, in v86 mode under the built-in monitor: 8,341 proofs and 345,967,277 instructions skipped on the map, from `map`+5 s to `map`+50 s (77c2c456) | as above | yes |
 | | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 | DOS/4GW programs' loops in protected mode: 20,195 proofs and 918,177,240 instructions skipped by 200 s, in SETSOUND and the game's intro, and 22,670 and 1,017,376,216 by 246 s, after the menu, the welcome and the bridge (f4c8e5f1). The plan names only `proofs` and `skipped`, so read the rest from both runs' saved answers | as above | yes |
@@ -232,6 +233,10 @@ Doesn't reach:
 - Idle skip: Outlaw Racers `intro-film`, MechCommander's intro and
   menu, Max Payne `intro-menu` and MDK2 `demo` show no count proof
   (#2253).
+- Idle skip's cursor, icon and timer-period services: Tribal Rage's
+  campaign zone and Wizardry 7 Gold's forest walk call none of
+  LoadCursorA, LoadIconA, SetCursor, timeBeginPeriod or timeEndPeriod
+  in their windows (#2618).
 - `SetCursor` of the cursor that is set: Galapagos `menu-open` calls
   only `SetCursorPos`, and Sorry! `four-computers` calls `SetCursor`
   once, with another cursor (#2953).
@@ -888,4 +893,5 @@ totals.
 | Ultima VIII: Pagan (GOG) | [README](../fixtures/ultima-viii-pagan/README.md) | [`second-run.plan.json`](../fixtures/ultima-viii-pagan/second-run.plan.json) | [`sbpro.conf`](../fixtures/ultima-viii-pagan/sbpro.conf) | [`files.json`](../fixtures/ultima-viii-pagan/files.json) |
 | Ultimate Domain (CD) | [README](../fixtures/ultimate-domain/README.md) | [`new-game.plan.json`](../fixtures/ultimate-domain/new-game.plan.json) | [`default.conf`](../fixtures/ultimate-domain/default.conf) | [`files.json`](../fixtures/ultimate-domain/files.json) |
 | Wages of War (CD) | [README](../fixtures/wages-of-war/README.md) | [`setup.plan.json`](../fixtures/wages-of-war/setup.plan.json) | [`voodoo3.conf`](../fixtures/wages-of-war/voodoo3.conf) | [`files.json`](../fixtures/wages-of-war/files.json) |
+| Wages of War (CD), installed | [README](../fixtures/wages-of-war-installed/README.md) | [`intro.plan.json`](../fixtures/wages-of-war-installed/intro.plan.json) | [`voodoo3.conf`](../fixtures/wages-of-war-installed/voodoo3.conf) | [`files.json`](../fixtures/wages-of-war-installed/files.json) |
 | Where in the U.S.A. is Carmen Sandiego? 3.5.3 (CD) | [README](../fixtures/where-in-the-usa-is-carmen-sandiego/README.md) | [`setup-menu.plan.json`](../fixtures/where-in-the-usa-is-carmen-sandiego/setup-menu.plan.json) | [`voodoo3.conf`](../fixtures/where-in-the-usa-is-carmen-sandiego/voodoo3.conf) | [`files.json`](../fixtures/where-in-the-usa-is-carmen-sandiego/files.json) |

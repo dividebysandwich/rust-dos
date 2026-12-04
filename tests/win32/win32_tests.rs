@@ -2165,6 +2165,89 @@ fn a_win32_loop_that_asks_where_the_cursor_is_on_a_window_is_skipped() {
     assert!(stats.skipped > 100 * ms, "{stats:?}");
 }
 
+/// Wages of War's wait while a movie plays (#2615), as the game makes it:
+/// in every pass, LoadCursorA of a cursor its module doesn't have (it has
+/// another), SetCursor of the none that gives, timeBeginPeriod(7),
+/// timeGetTime into its memory, timeEndPeriod(7) (or not, without
+/// `end_period`) and a PeekMessageA that finds nothing, for 200 ms. On a
+/// machine that skips passes and one that runs them all, in lockstep:
+/// what the skipping one skipped, and its instructions a millisecond.
+fn movie_wait(test: &str, end_period: bool) -> (rust_dos::idle::IdleStats, u64) {
+    const RT_GROUP_CURSOR: u16 = 12;
+    let user: &[&str] = &["LoadCursorA", "SetCursor", "PeekMessageA"];
+    let winmm: &[&str] = &["timeBeginPeriod", "timeGetTime", "timeEndPeriod"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user), ("WINMM.DLL", winmm)];
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    b.resource(RT_GROUP_CURSOR, 111, 0x409, &[0; 20]);
+    // The time at 0, the MSG at 16.
+    let image = program_with(b, false, imports, &[0; 48], |a, l| {
+        let f = |name: &str| {
+            let i = user.iter().chain(winmm).position(|n| *n == name).unwrap();
+            l.import(i)
+        };
+        let mut spin = a.create_label();
+        a.call(f("timeGetTime"))?;
+        a.mov(ebx, eax)?;
+        a.set_label(&mut spin)?;
+        a.push(10)?;
+        a.push(BASE)?;
+        a.call(f("LoadCursorA"))?;
+        a.push(eax)?;
+        a.call(f("SetCursor"))?;
+        a.push(7)?;
+        a.call(f("timeBeginPeriod"))?;
+        a.call(f("timeGetTime"))?;
+        a.mov(dword_ptr(l.at(0)), eax)?;
+        if end_period {
+            a.push(7)?;
+            a.call(f("timeEndPeriod"))?;
+        }
+        // PM_REMOVE.
+        a.push(1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.data + 16)?;
+        a.call(f("PeekMessageA"))?;
+        a.mov(eax, dword_ptr(l.at(0)))?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 200)?;
+        a.jb(spin)?;
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    });
+    peek_lockstep(test, image)
+}
+
+/// None of the calls in a pass of Wages of War's wait changes anything
+/// the next pass sees: the period it begins it ends, and the cursor it
+/// sets is the one set. A count proof follows the time it keeps in its
+/// memory, so the passes are skipped up to the next timer event, nine
+/// tenths of the wait and more, and come out the same as when they all
+/// run.
+#[test]
+fn a_loop_that_waits_as_wages_of_war_does_while_a_movie_plays_is_skipped() {
+    let (stats, ms) = movie_wait("movie_wait", true);
+    assert!(stats.skipped > 180 * ms, "{stats:?}");
+}
+
+/// A loop that begins a period in every pass and never ends it has one
+/// more after each pass: no pass leaves the machine as the one before
+/// found it, and none is skipped.
+#[test]
+fn a_loop_that_begins_a_period_without_ending_it_is_not_skipped() {
+    let (stats, _) = movie_wait("movie_wait_open", false);
+    assert_eq!(stats.skipped, 0, "{stats:?}");
+    assert!(
+        stats
+            .failed_by
+            .iter()
+            .any(|&(why, n)| why == "periods" && n > 0),
+        "{stats:?}"
+    );
+}
+
 /// Run `image` on a machine that skips idle loops and one that doesn't,
 /// in lockstep, up to its exit with 0x2A: the skips found and the
 /// instructions in a millisecond.
