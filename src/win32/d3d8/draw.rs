@@ -601,6 +601,75 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
+/// Direct3D 9's ProcessVertices with a vertex shader set, with Direct3D
+/// 8's arguments (this, start, dest index, count, dest, flags): the
+/// shader runs on `count` vertices from `start`, as a draw runs it, and
+/// what it writes goes into `dest` from the dest index, laid out as the
+/// FVF code `fvf` (of the declaration the call gives, else the
+/// buffer's): the position as the viewport maps it to the screen, the
+/// colours, the texture coordinates. None if the device has no vertex
+/// shader, for the fixed-function path.
+pub fn process_vertices_shader(cpu: &mut Cpu, args: &[u32], fvf: Option<u32>) -> Option<u32> {
+    let [this, start, dest_index, count, dest, flags] = args[..] else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let (_, d) = hr!(this_device(cpu, this));
+    let Some(Shading::Decl(decl, Some(program))) = shading(&d) else {
+        return None;
+    };
+    let Ok((_, out)) = super::resource::buffer_of(cpu, dest) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let Some(out_layout) = Layout::of(fvf.unwrap_or(out.format)).filter(|l| l.rhw) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let end = (dest_index as u64 + count as u64) * out_layout.size as u64;
+    if out.index || end > out.size as u64 || count > MAX_VERTICES {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let sources = sources(cpu, &d);
+    let Some(regs) = registers(cpu, &decl, &sources, start, count) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let layout = Layout::default();
+    let Some(setup) = inner_draw::setup(cpu, Pass::Process, d.inner, 8, &layout, 0) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let bindings = match d.nine.as_ref() {
+        Some(n) => program.bindings(&d.constants, &n.vs_int, &n.vs_bool),
+        None => program.bindings(&d.constants, &[], &[]),
+    };
+    let clamp = |c: [f32; 4]| c.map(|x| x.clamp(0.0, 1.0));
+    // D3DPV_DONOTCOPYDATA: only the position.
+    let position_only = flags & 1 != 0;
+    for (k, o) in program.run(&bindings, &regs).iter().enumerate() {
+        let s = setup.view_map.screen(o.position);
+        let at = out.memory + (dest_index + k as u32) * out_layout.size;
+        for (i, v) in s.iter().enumerate() {
+            cpu.bus.guest_write_32(at + 4 * i as u32, v.to_bits());
+        }
+        if position_only {
+            continue;
+        }
+        if let Some(off) = out_layout.diffuse {
+            cpu.bus.guest_write_32(at + off, pipeline::color(clamp(o.colors[0])));
+        }
+        if let Some(off) = out_layout.specular {
+            let mut specular = clamp(o.colors[1]);
+            specular[3] = o.fog.clamp(0.0, 1.0);
+            cpu.bus.guest_write_32(at + off, pipeline::color(specular));
+        }
+        for t in 0..out_layout.textures {
+            let (off, dims) = out_layout.tex[t];
+            for c in 0..dims {
+                let v = o.tex[t][c as usize];
+                cpu.bus.guest_write_32(at + off + 4 * c, v.to_bits());
+            }
+        }
+    }
+    Some(D3D_OK)
+}
+
 /// DrawRectPatch(this, handle, segments, info) and DrawTriPatch: the
 /// card has no patches.
 pub fn draw_patch(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

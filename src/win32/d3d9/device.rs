@@ -518,10 +518,31 @@ pub fn draw_indexed_primitive_up(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// ProcessVertices(this, source start, dest index, count, dest buffer,
-/// declaration, flags): Direct3D 8's, into a buffer with an FVF code.
+/// declaration, flags): with a vertex shader set, the shader's outputs,
+/// laid out as the declaration (an FVF code's, of transformed vertices)
+/// or else the buffer's FVF code says; without one, Direct3D 8's, into
+/// a buffer with an FVF code.
 pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, start, index, count, dest, _, flags] = args[..] else {
+    let [this, start, index, count, dest, decl, flags] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    d8draw::process_vertices(cpu, &[this, start, index, count, dest, flags])
+    let fvf = if decl == 0 {
+        None
+    } else {
+        let words = match d3d8::of(cpu, decl) {
+            Some((super::V_DECLARATION9, id)) => {
+                d3d8::state(cpu).object(id).map(|o| o.extra.0.clone())
+            }
+            _ => None,
+        };
+        let Some(fvf) = words.and_then(|w| super::decl::to_fvf(&w)) else {
+            return Some(D3DERR_INVALIDCALL);
+        };
+        Some(fvf)
+    };
+    let args = [this, start, index, count, dest, flags];
+    if let Some(hr) = d8draw::process_vertices_shader(cpu, &args, fvf) {
+        return Some(hr);
+    }
+    d8draw::process_vertices(cpu, &args)
 }
