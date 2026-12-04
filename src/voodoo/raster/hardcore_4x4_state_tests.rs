@@ -50,11 +50,24 @@ fn hardcore_4x4_states_take_their_variants() {
     }
 }
 
+/// `dynamic`'s replacements, with the alpha test's reference at most
+/// 0xC0 where the test is on: no pixel of the tests' texture passes the
+/// race's alpha test (greater or equal) at 0xFF, which would leave
+/// nothing to compare. References 0, 0x40 and 0x80 stay as they are.
+fn dynamic_tested(regs: [u32; 6]) -> impl Iterator<Item = [u32; 6]> {
+    dynamic(regs).map(|mut r| {
+        if r[2] & 1 != 0 {
+            r[2] = r[2] & AM_FIXED | (r[2] >> 24).min(0xC0) << 24;
+        }
+        r
+    })
+}
+
 #[test]
 fn hardcore_4x4_variants_draw_as_the_generic_code() {
     let mut alpha_failed = 0;
     for (state, tmus, full, combine) in RACE {
-        for regs in dynamic(state) {
+        for regs in dynamic_tested(state) {
             let st = two_unit_state(regs);
             assert_eq!(variant(&st, tmus), full.or(combine), "{regs:08X?}");
             for id in [full, combine].into_iter().flatten() {
