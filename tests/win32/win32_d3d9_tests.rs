@@ -45,7 +45,8 @@ const IUNKNOWN: u32 = 0x90;
 /// two vertices it wrote.
 const SOURCE: u32 = 0xA0;
 const DEST: u32 = 0xA4;
-const PROCESSED: u32 = 0xD0;
+/// Below the helpers' DONE, at 0xF0.
+const PROCESSED: u32 = 0xC0;
 const CLASS: u32 = 0x100;
 const PRESENT: u32 = 0x120;
 const SCISSOR: u32 = 0x160;
