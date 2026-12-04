@@ -240,7 +240,9 @@ mod tests {
             let exports = image.exports().unwrap().unwrap();
             for name in DUKDLL95 {
                 let has = exports.by_name(name).is_some();
-                let class = super::super::msvcrt::is_iostream(name);
+                // All but `operator new` and `operator delete`, which
+                // every one of the three has.
+                let class = !matches!(name, "??2@YAPAXI@Z" | "??3@YAXPAX@Z");
                 assert_eq!(has, f.iostream || !class, "{}: {name}", f.name);
             }
         }

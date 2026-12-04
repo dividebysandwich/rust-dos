@@ -91,9 +91,10 @@ const OSTREAM_SIZE: u32 = 0x08;
 // is unbuffered, the last character, the buffer, the put area
 // (`pbase`, `pptr`, `epptr`), the get area (`eback`, `gptr`, `egptr`),
 // the lock flag and its critical section. A filebuf adds the descriptor
-// and whether it opened it, a stdiobuf its FILE; a strstreambuf, which
-// only these functions make, whether its buffer is its own and whether
-// it is frozen.
+// and whether it opened it, then, as only these functions make one,
+// where its file was before the byte it read ahead; a stdiobuf adds its
+// FILE; a strstreambuf, which only these functions make too, whether
+// its buffer is its own and whether it is frozen.
 const SB_VTABLE: u32 = 0x00;
 const SB_LASTC: u32 = 0x0C;
 const SB_BASE: u32 = 0x10;
@@ -101,7 +102,8 @@ const SB_PBASE: u32 = 0x18;
 const SB_SIZE: u32 = 0x4C;
 const FB_FD: u32 = SB_SIZE;
 const FB_OPENED: u32 = 0x50;
-const FILEBUF_SIZE: u32 = 0x54;
+const FB_AHEAD: u32 = 0x54;
+const FILEBUF_SIZE: u32 = 0x58;
 const STDIO_FILE: u32 = SB_SIZE;
 const STDIOBUF_SIZE: u32 = 0x50;
 const SS_DYNAMIC: u32 = SB_SIZE;
@@ -276,11 +278,28 @@ const CLASSES: [&str; 12] = [
 ];
 
 /// Whether `name` is one of these functions, which only MSVCRT20.DLL
-/// forwards.
+/// forwards: a member of one of the classes, or a function that takes or
+/// gives one. A member's decorated name has its class after its own name
+/// (`?str@strstreambuf@@`), or, for a constructor, a destructor or an
+/// operator, after the special name's code (`??0ios@@`, `??_Eios@@`,
+/// `??6ostream@@`); a class an argument or the result is reads
+/// `V<class>@@`.
 pub fn is_iostream(name: &str) -> bool {
+    let scope = if let Some(rest) = name.strip_prefix("??_") {
+        rest.get(1..)
+    } else if let Some(rest) = name.strip_prefix("??") {
+        rest.get(1..)
+    } else if let Some(rest) = name.strip_prefix('?') {
+        rest.split_once('@').map(|(_, scope)| scope)
+    } else {
+        None
+    };
+    let class_of = scope
+        .and_then(|s| s.split_once("@@"))
+        .map(|(class, _)| class);
     CLASSES
         .iter()
-        .any(|class| name.contains(&format!("@{class}@@")) || name.contains(&format!("V{class}@@")))
+        .any(|&class| class_of == Some(class) || name.contains(&format!("V{class}@@")))
 }
 
 fn tables() -> u32 {
@@ -692,8 +711,14 @@ fn sgetn(cpu: &mut Cpu, sb: u32, count: u32) -> Option<Vec<u8>> {
         Buf::File => {
             if get(cpu, sb, FB_OPENED)? != 0 {
                 let fd = get(cpu, sb, FB_FD)?;
-                if let FdRead::Data(data) = io::read_fd(cpu, fd, want) {
-                    out.extend(data);
+                // A read in text mode gives fewer bytes than it asks for
+                // when CR LFs become LFs, so it goes on to the end.
+                while (out.len() as u32) < count {
+                    let left = count - out.len() as u32;
+                    match io::read_fd(cpu, fd, left) {
+                        FdRead::Data(data) if !data.is_empty() => out.extend(data),
+                        _ => break,
+                    }
                 }
             }
         }
@@ -723,8 +748,12 @@ fn read_ahead(cpu: &mut Cpu, sb: u32, buf: Buf) -> Option<u32> {
                 return Some(EOF);
             }
             let fd = get(cpu, sb, FB_FD)?;
+            let before = io::tell_fd(cpu, fd);
             match io::read_fd(cpu, fd, 1) {
-                FdRead::Data(data) if !data.is_empty() => data[0],
+                FdRead::Data(data) if !data.is_empty() => {
+                    set(cpu, sb, FB_AHEAD, before.map_or(EOF, |at| at as u32))?;
+                    data[0]
+                }
                 _ => return Some(EOF),
             }
         }
@@ -759,8 +788,13 @@ fn drop_read_ahead(cpu: &mut Cpu, sb: u32, buf: Buf) -> Option<()> {
     match buf {
         Buf::Str => {}
         Buf::File => {
+            // Back to where the file was before it: in text mode the
+            // byte can have been a CR LF.
             let fd = get(cpu, sb, FB_FD)?;
-            let _ = io::seek_fd(cpu, fd, -1, 1);
+            let _ = match get(cpu, sb, FB_AHEAD)? {
+                EOF => io::seek_fd(cpu, fd, -1, 1),
+                at => io::seek_fd(cpu, fd, at as i64, 0),
+            };
         }
         Buf::Stdio => {
             let file = get(cpu, sb, STDIO_FILE)?;
@@ -806,46 +840,50 @@ fn file_close(cpu: &mut Cpu, sb: u32) -> Option<bool> {
 }
 
 /// `filebuf::open(name, mode, prot)`: the file opened as the open mode
-/// says, in text mode unless it says binary. False if it can't be, or
-/// one is open already.
+/// says, in text mode unless it says binary. False if it can't be, if
+/// the mode says neither `ios::in` nor `ios::out`, or if one is open
+/// already.
+///
+/// As Visual C++'s filebuf has it, a missing file is made unless the
+/// mode says `ios::nocreate`, reading included, so an ifstream of a
+/// file that isn't there makes it empty; `ios::app` and `ios::trunc`
+/// mean `ios::out` too, and writing alone, at neither the end nor a
+/// place kept, and not `ios::noreplace`, empties the file.
 fn file_open(cpu: &mut Cpu, sb: u32, name: u32, mode: u32) -> Option<bool> {
     if get(cpu, sb, FB_OPENED)? != 0 {
         return Some(false);
     }
-    let name = cstr(cpu, name)?;
     let mut mode = mode;
-    if mode & APP != 0 {
+    if mode & (APP | TRUNC) != 0 {
         mode |= OUT;
     }
-    // Writing alone, at neither the end nor a place kept, empties the
-    // file.
-    if mode & (OUT | IN | APP | ATE) == OUT {
+    if mode & OUT != 0 && mode & (IN | APP | ATE | NOREPLACE) == 0 {
         mode |= TRUNC;
     }
-    let mut flags = if mode & BINARY != 0 {
+    let mut flags = match mode & (IN | OUT) {
+        0 => return Some(false),
+        IN => 0,
+        OUT => io::O_WRONLY,
+        _ => io::O_RDWR,
+    };
+    flags |= if mode & BINARY != 0 {
         io::O_BINARY
     } else {
         io::O_TEXT
     };
-    if mode & OUT != 0 {
-        flags |= if mode & IN != 0 {
-            io::O_RDWR
-        } else {
-            io::O_WRONLY
-        };
-        if mode & NOCREATE == 0 {
-            flags |= io::O_CREAT;
-        }
-        if mode & NOREPLACE != 0 {
-            flags |= io::O_EXCL;
-        }
-        if mode & TRUNC != 0 {
-            flags |= io::O_TRUNC;
-        }
-        if mode & APP != 0 {
-            flags |= io::O_APPEND;
-        }
+    if mode & NOCREATE == 0 {
+        flags |= io::O_CREAT;
     }
+    if mode & NOREPLACE != 0 {
+        flags |= io::O_EXCL;
+    }
+    if mode & TRUNC != 0 {
+        flags |= io::O_TRUNC;
+    }
+    if mode & APP != 0 {
+        flags |= io::O_APPEND;
+    }
+    let name = cstr(cpu, name)?;
     let Some(fd) = io::open_path(cpu, &name, flags) else {
         return Some(false);
     };
@@ -871,8 +909,10 @@ fn seekoff(cpu: &mut Cpu, sb: u32, offset: i32, dir: u32, mode: u32) -> Option<u
                 return Some(EOF);
             }
             let mut a = Areas::load(cpu, sb)?;
-            // The end of what was written.
+            // The end of what was written, which the get area keeps once
+            // the put pointer moves back.
             let end = a.pptr.max(a.egptr);
+            a.egptr = end;
             let mut pos = EOF;
             if mode & OUT != 0 {
                 let from = match dir {
@@ -898,7 +938,6 @@ fn seekoff(cpu: &mut Cpu, sb: u32, offset: i32, dir: u32, mode: u32) -> Option<u
                     return Some(EOF);
                 }
                 a.gptr = to;
-                a.egptr = end;
                 pos = to - a.eback;
             }
             a.store(cpu, sb)?;
@@ -1591,7 +1630,12 @@ mod tests {
         assert!(is_iostream("?endl@@YAAAVostream@@AAV1@@Z"));
         assert!(is_iostream("??0stdiobuf@@QAE@PAU_iobuf@@@Z"));
         assert!(is_iostream("?read@istream@@QAEAAV1@PADH@Z"));
+        assert!(is_iostream("??_Eios@@UAEPAXI@Z"));
+        assert!(is_iostream("??6ostream@@QAEAAV0@E@Z"));
+        assert!(is_iostream("??1fstream@@UAE@XZ"));
         assert!(!is_iostream("??2@YAPAXI@Z"));
+        assert!(!is_iostream("??_U@YAPAXI@Z"));
+        assert!(!is_iostream("??1type_info@@UAE@XZ"));
         assert!(!is_iostream("??0exception@@QAE@XZ"));
         assert!(!is_iostream("malloc"));
         for api in super::super::apis::APIS.iter().filter(|a| a.ordinal != 0) {

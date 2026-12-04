@@ -615,6 +615,13 @@ pub fn seek_fd(cpu: &mut Cpu, fd: u32, offset: i64, whence: u32) -> Option<u64> 
     }
 }
 
+/// The position of `fd`'s file, which `seek_fd` would give for 0 from
+/// the position, but with its end-of-file flag left as it is.
+pub fn tell_fd(cpu: &mut Cpu, fd: u32) -> Option<u64> {
+    let (handle, _) = fd_info(cpu, fd)?;
+    dos_seek(cpu, handle, 0, 1).ok()
+}
+
 /// _lseek(fd, offset, whence): the new position, or -1.
 pub fn lseek(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = seek_fd(cpu, args[0], args[1] as i32 as i64, args[2]);
