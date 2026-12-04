@@ -6,6 +6,9 @@ use super::{machine, scratch};
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu};
 use rust_dos::exec::{self, NoHook, StopReason};
+use rust_dos::video::adapter::{Adapter, VideoSetup};
+use rust_dos::video::bios;
+use rust_dos::voodoo::Board;
 use std::hint::black_box;
 
 /// Instructions a slice runs: a millisecond at this speed.
@@ -13,9 +16,25 @@ pub const SLICE: u64 = 200_000;
 
 /// A machine running the loop on `core`, past its start-up.
 pub fn running(name: &str, core: CoreMode) -> Box<Cpu> {
+    running_on(name, core, None)
+}
+
+/// `running` on the recompiler, with a Voodoo3 in the machine: each time
+/// the recompiler enters translated code, it asks whether the code may
+/// reach the card's memory by itself (`dynrec`'s `card_state`).
+pub fn running_voodoo3(name: &str) -> Box<Cpu> {
+    running_on(name, CoreMode::Dynamic, Some(Board::Voodoo3))
+}
+
+fn running_on(name: &str, core: CoreMode, board: Option<Board>) -> Box<Cpu> {
     let dir = scratch(name);
     std::fs::write(dir.join("T.COM"), loop_program()).unwrap();
     let mut cpu = machine(&dir);
+    if let Some(board) = board {
+        let adapter = Adapter::Voodoo3;
+        bios::install(&mut cpu.bus, VideoSetup { adapter, ..Default::default() });
+        cpu.bus.configure_voodoo(Some(board));
+    }
     cpu.core = core;
     cpu.bus.set_cycles_per_ms(SLICE as u32);
     cpu.load_shell();

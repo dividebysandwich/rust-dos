@@ -73,7 +73,9 @@ function or one flow changes. It doesn't say how long that work takes
 takes. It covers:
 
 - `cpu/slice`: one slice of `benches/cpu.rs`'s guest loop (200,000
-  guest instructions) on the interpreter and on the recompiler;
+  guest instructions) on the interpreter and on the recompiler, and on
+  the recompiler with a Voodoo3 in the machine, whose memory it asks
+  about each time it enters translated code;
 - `memory`: XMS moves of 64 KB into conventional memory and of 1 MB
   between blocks, and an EMS move of 64 KB;
 - `audio/awe32_frame`: one video frame of the AWE32's 32 voices, with
