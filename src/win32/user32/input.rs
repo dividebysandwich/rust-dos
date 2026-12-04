@@ -3156,6 +3156,53 @@ mod tests {
         assert_eq!(activation_call(&mut cpu, client), notify);
     }
 
+    /// The hit test codes across the caption of a window, every second
+    /// pixel from 64 in from its right edge, as letters: the code plus
+    /// 'A' (C caption, D system menu, I minimize, J maximize, U close,
+    /// S border).
+    fn caption_codes(cpu: &mut Cpu, style: u32, rect: Rect) -> String {
+        let w = window::Window {
+            style,
+            rect,
+            client: Rect::new(rect.left, rect.bottom, rect.left, rect.bottom),
+            ..Default::default()
+        };
+        let state = user(cpu);
+        let hwnd = state.new_window(w).expect("a window");
+        let y = rect.top + metric(33) + metric(4) / 2;
+        (rect.right - 64..rect.right)
+            .step_by(2)
+            .map(|x| char::from(b'A' + hit_test(state, hwnd, x, y) as u8))
+            .collect()
+    }
+
+    /// A minimized window is hit-tested as its caption, buttons and all,
+    /// with the buttons 4 pixels in from its right edge whatever its
+    /// frame; its left 4 pixels are the caption and the rest of the left
+    /// end the system menu. These are the codes Windows 98 SE gives
+    /// (fixtures/probe-minimized): the window of Yoda Stories' Hide Me!
+    /// has a minimize box and no maximize box (#3102).
+    #[test]
+    fn a_minimized_window_hit_tests_its_caption_buttons() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE;
+        let normal = caption_codes(&mut cpu, style, Rect::new(50, 50, 350, 250));
+        assert_eq!(normal, "CCCCIIIIIIIIIJJJJJJJJJUUUUUUUUUS");
+        let r = Rect::new(0, 456, 160, 480);
+        let minimized = caption_codes(&mut cpu, style | WS_MINIMIZE, r);
+        assert_eq!(minimized, "CCCIIIIIIIIIJJJJJJJJJUUUUUUUUUCC");
+        let state = user(&mut cpu);
+        let w = window::Window {
+            style: style | WS_MINIMIZE,
+            rect: r,
+            ..Default::default()
+        };
+        let hwnd = state.new_window(w).expect("a window");
+        assert_eq!(hit_test(state, hwnd, 2, 468), HTCAPTION);
+        assert_eq!(hit_test(state, hwnd, 6, 468), HTSYSMENU);
+        assert_eq!(hit_test(state, hwnd, 80, 468), HTCAPTION);
+    }
+
     /// ShowCursor's count is 16 bits, as Windows 9x's USER keeps it: it
     /// wraps from -32768 to 32767 and back, and comes back sign-extended.
     /// Dark Omen's loop that calls ShowCursor(FALSE) while the count is

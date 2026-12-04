@@ -1,0 +1,32 @@
+version C0000A04
+top normal: iconic 0 rect 50,50 300x200
+top normal: hit at right-296: 3
+top normal: hit at right-150: 2
+top normal: hit at right-8: 20
+top normal: hit at right-24: 9
+top normal: hit at right-40: 8
+top normal: right-64 to right-2: CCCCIIIIIIIIIJJJJJJJJJUUUUUUUUUS
+top minimized: iconic 1 rect 3000,3000 160x24
+top minimized: hit at right-156: 3
+top minimized: hit at right-80: 2
+top minimized: hit at right-8: 20
+top minimized: hit at right-24: 9
+top minimized: hit at right-40: 9
+top minimized: right-64 to right-2: CCCIIIIIIIIIJJJJJJJJJUUUUUUUUUCC
+top: after a caption double click, iconic 0
+top: after an HTCLIENT double click, iconic 1
+mdi normal: iconic 0 rect 64,83 200x120
+mdi normal: hit at right-196: 3
+mdi normal: hit at right-100: 2
+mdi normal: hit at right-8: 20
+mdi normal: hit at right-24: 9
+mdi normal: hit at right-40: 9
+mdi normal: right-64 to right-2: CCCIIIIIIIIIJJJJJJJJJUUUUUUUUUOO
+mdi minimized: iconic 1 rect 54,322 160x24
+mdi minimized: hit at right-156: 3
+mdi minimized: hit at right-80: 2
+mdi minimized: hit at right-8: 20
+mdi minimized: hit at right-24: 9
+mdi minimized: hit at right-40: 9
+mdi minimized: right-64 to right-2: CCCIIIIIIIIIJJJJJJJJJUUUUUUUUUCC
+done
