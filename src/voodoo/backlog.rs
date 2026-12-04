@@ -195,13 +195,22 @@ impl TileLayout {
     /// The buffers at `bases` (word offsets) in `words` of frame buffer,
     /// `width` by `height` pixels in rows of `stride` (`aux_stride` for
     /// the auxiliary buffer).
+    ///
+    /// An auxiliary buffer with rows narrower than the picture has no
+    /// tiles, and is left out: a program that draws without a depth
+    /// buffer leaves a Banshee's auxBufferStride at 0. The jobs that
+    /// touch it are outside the tiles (`elsewhere`), and the others are
+    /// held back as with no auxiliary buffer at all.
     pub fn new(
-        bases: [Option<usize>; 4],
+        mut bases: [Option<usize>; 4],
         (width, height): (u32, u32),
         stride: Stride,
         aux_stride: Stride,
         words: usize,
     ) -> Self {
+        if (width as usize) > aux_stride.pixels() {
+            bases[AUX] = None;
+        }
         let mut prunable = width > 0 && height > 0;
         let mut spans = [(0, 0); 4];
         for (slot, base) in bases.iter().enumerate() {
@@ -519,10 +528,19 @@ pub fn fill_rows(st: &RasterState, y0: i32, y1: i32) -> Option<(i32, i32)> {
     buffer_rows(st, y0, y1)
 }
 
+/// The fbzMode bits with which a triangle reads or writes the auxiliary
+/// buffer: the depth test, the depth or alpha write, and the alpha
+/// planes (as blending's destination alpha). Without any of them it
+/// doesn't touch the buffer, wherever it is. The bits are the same on
+/// every card.
+pub(crate) const USES_AUX: u32 = 1 << 4 | 1 << 10 | 1 << 18;
+
 /// Whether `st` draws with rows or an auxiliary buffer other than the
-/// layout's, so that its pixels aren't where the tiles say.
+/// layout's, so that its pixels aren't where the tiles say. An auxiliary
+/// buffer it doesn't touch doesn't count.
 fn elsewhere(layout: &TileLayout, st: &RasterState) -> bool {
     let aux = st.aux.is_some()
+        && st.fbz_mode & USES_AUX != 0
         && (st.aux != layout.bases[AUX] || st.aux_stride != layout.aux_stride);
     st.stride != layout.stride || aux
 }
@@ -1743,6 +1761,29 @@ mod tests {
         let one = [Some(0), None, None, None];
         let l = TileLayout::new(one, (640, 480), narrow, narrow, size);
         assert!(!l.prunable, "wider than a row");
+    }
+
+    #[test]
+    fn an_auxiliary_buffer_without_rows_is_left_out() {
+        // A Banshee drawing without a depth buffer: auxBufferAddr and
+        // auxBufferStride 0, the address of the first colour buffer.
+        let size = 640 * 480;
+        let rows = Stride::linear(640);
+        let bases = [Some(0), Some(size), None, Some(0)];
+        let l = TileLayout::new(bases, (640, 480), rows, Stride::linear(0), 2 * size);
+        assert!(l.prunable);
+        assert_eq!(l.bases[AUX], None);
+        // A triangle that doesn't touch it is in the tiles; one that
+        // writes depth there isn't.
+        let mut st = flipped_state();
+        st.fbz_mode &= !(1 << 17);
+        st.aux = Some(0);
+        st.aux_stride = Stride::linear(0);
+        let verts = [(10.0, 10.0), (100.0, 20.0), (10.0, 20.0)];
+        let access = triangle(&l, &st, &verts);
+        assert!(!access.pinned, "{access:?}");
+        st.fbz_mode |= 1 << 10;
+        assert!(triangle(&l, &st, &verts).pinned);
     }
 
     #[test]

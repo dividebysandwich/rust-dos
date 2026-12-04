@@ -475,11 +475,10 @@ impl Voodoo {
                 // depth, or uses alpha planes there (whose alpha it may
                 // blend with without writing it), or a fastfill writes it
                 // (`fastfill_row`, which tests nothing): a job that
-                // doesn't leaves it to whatever reads it. The bits are the
-                // same on every card.
+                // doesn't leaves it to whatever reads it.
                 let aux = match job {
                     Job::Fastfill { .. } => 1 << 10,
-                    _ => 1 << 4 | 1 << 10 | 1 << 18,
+                    _ => backlog::USES_AUX,
                 };
                 if st.fbz_mode & aux != 0 {
                     mark(&key.aux, rows);

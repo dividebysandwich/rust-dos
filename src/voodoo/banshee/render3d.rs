@@ -2004,6 +2004,27 @@ pub(crate) mod tests {
         assert_eq!(gpu_only(&v), 6);
     }
 
+    #[test]
+    fn without_a_depth_buffer_the_renderer_takes_the_triangles() {
+        // A program that draws without a depth buffer leaves
+        // auxBufferAddr and auxBufferStride at 0 (Shipwreckers!, #2992).
+        // The triangles that don't touch the auxiliary buffer are the
+        // renderer's alone, as with a depth buffer; one that writes depth
+        // into it is drawn in software.
+        let log = Rc::default();
+        let mut v = gpu_card(Some(&log));
+        reg3d(&mut v, AUX_BUFFER_ADDR, 0);
+        reg3d(&mut v, AUX_BUFFER_STRIDE, 0);
+        reg3d(&mut v, COL_BUFFER_ADDR, A);
+        reg3d(&mut v, FBZ_MODE, 1 | 1 << 9);
+        rectangle(&mut v, (0.0, 0.0, 640.0, 64.0), (200.0, 30.0, 60.0));
+        assert_eq!(gpu_only(&v), 2);
+        assert_eq!(v.fbi.ram.get(A as usize / 2), 0, "the memory waits");
+        reg3d(&mut v, FBZ_MODE, 1 | 1 << 9 | 1 << 10);
+        rectangle(&mut v, (0.0, 0.0, 64.0, 8.0), (200.0, 30.0, 60.0));
+        assert_eq!(gpu_only(&v), 2, "a depth write is drawn in software");
+    }
+
     /// A card as `gpu_card` gives, with buffers 256 rows high, whose
     /// renderer alone drew a frame into A; then the program read A's first
     /// pixel, which brought back the band of rows it is in and made A hot.
