@@ -593,7 +593,8 @@ pub struct Win32 {
     os: version::WindowsVersion,
     /// The depth of the desktop (the `win32_depth` setting), and the
     /// depth the running processes have, the setting's when the first
-    /// of them started.
+    /// of them started. Display Properties changes both
+    /// (`sysparams::set_desktop_depth`).
     pub depth: crate::config::DesktopDepth,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own size (the `win32_desktop` setting), and the

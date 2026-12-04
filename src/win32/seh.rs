@@ -34,6 +34,7 @@
 use super::call::{self, Call, SEH_FILTER, SEH_HANDLER, SEH_UNWIND};
 use super::memory::{PAGE, PAGE_READWRITE, USER, WRITABLE};
 use super::{Context, ESP, process};
+use crate::bus::Bus;
 use crate::cpu::{Cpu, CpuFlags, Seg};
 use crate::instructions::fpu::control;
 
@@ -246,20 +247,34 @@ fn present(cpu: &Cpu, lin: u32, len: u32) -> bool {
             .all(|page| process.memory.reachable(&cpu.bus, page))
 }
 
+/// The running thread's TIB and stack limit, if `address` is in its
+/// stack, below what is committed of it and above its floor, where a page
+/// fault grows the stack (`grow_stack`).
+fn stack_to_grow(bus: &Bus, address: u32) -> Option<(u32, u32)> {
+    let process = bus.win32.processes.get(bus.win32.running)?;
+    let thread = process.current_thread()?;
+    let (bottom, tib) = (thread.stack_bottom(), thread.tib);
+    let limit = process.memory.read_32(bus, tib + TIB_STACK_LIMIT)?;
+    (bottom..limit).contains(&address).then_some((tib, limit))
+}
+
+/// Whether a page fault at `address`, in the page tables at `cr3`, is one
+/// in the running thread's stack that the system's handler takes by
+/// growing the stack. A service's access there (`Bus::guest_physical`)
+/// runs again after it, as the program's own access would.
+pub(crate) fn grows_stack(bus: &Bus, cr3: u32, address: u32) -> bool {
+    let running = bus.win32.processes.get(bus.win32.running);
+    running.is_some_and(|p| cr3 != 0 && p.memory.cr3 == cr3)
+        && stack_to_grow(bus, address).is_some()
+}
+
 /// A page fault at `address` in the running thread's stack, below what is
 /// committed of it and above its floor: commit down to there. Whether it
 /// was one.
 fn grow_stack(cpu: &mut Cpu, address: u32) -> bool {
-    let Some(thread) = process(cpu).current_thread() else {
+    let Some((tib, limit)) = stack_to_grow(&cpu.bus, address) else {
         return false;
     };
-    let (bottom, tib) = (thread.stack_bottom(), thread.tib);
-    let Some(limit) = super::peek_32(cpu, tib + TIB_STACK_LIMIT) else {
-        return false;
-    };
-    if !(bottom..limit).contains(&address) {
-        return false;
-    }
     let from = address & !(PAGE - 1);
     let grown = super::with_process(cpu, |p, bus| {
         p.memory.commit(bus, from, limit - from, USER | WRITABLE)?;

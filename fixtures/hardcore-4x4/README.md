@@ -66,3 +66,66 @@ On the branch, the music is silent from 82 to 90 s, with BGM VOLUME
 at its lowest, and as loud as on main from 104 to 112 s, at its
 highest. On main the slider can't be moved, and the music plays at
 the same level throughout.
+
+## Scene: quit-fade
+
+    python fixtures/run.py \
+        fixtures/hardcore-4x4/quit-fade.plan.json \
+        --setup game --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `4X4.EXE`. From the title menu it sets the screen
+  mode to 3DFX ACCELERATOR in Options, Game Setup and Screen
+  Resolution, goes back to the title menu and starts a one-player race
+  with the defaults. Then ten times: from the race's start it holds Up
+  (the accelerator), steers left for 0.8 s and right for 0.8 s, drives
+  on for 1.3 to 4.6 s, lets go of Up, pauses with Esc, picks QUIT with
+  Down, and at the next frame (a wait for the frame's clock code at
+  004383A0) quits with Enter. 8 s after each quit, Enter on the main
+  menu starts the next race. The last stop is at 480 s.
+- **Stops:** in each race, two pictures of the truck driving, each at
+  the next frame after a wait (2.5 s after the accelerator goes down,
+  and after the steering). A breakpoint at the quit's call of the
+  palette fade (00423F3D) records ECX, the fade's divisor. 6 s after
+  each quit, a picture of where the game is.
+- **Setup:** `game.conf`, as in the scene above, at 300000 cycles, from
+  1998-06-01 12:00:00. At that speed the pause menu runs at 60 frames
+  a second, and the quit's divisor is 0 when the frame before it was 3
+  of the game's 5 ms clock steps long.
+- **What it reaches:** the quit's fade (#2809). Where ECX is 0 at a
+  quit, the fade divides by 0 at 00420D47 unless the game fix
+  `hardcore-4x4-quit-fade` patched the program: the game stops with a
+  divide error and the runtime's message box, and the waits after it
+  time out.
+- **Limits:** the stops show the truck driving, ECX at each quit and
+  where the game is after it, and nothing of the fade itself.
+
+### Results
+
+Main: 49a44836 (XXH3-128 of the program
+`fef6c40762f8569795a9acf71da909f4`). The branch of #3002 at 924d2a99
+(`8f27eb26bb1605e9370812cebc820df6`). Both runs have the same
+pictures, times and answers up to the first quit's breakpoint.
+
+In every race on the branch the truck drives: lap 1 of 2, the race
+clock running, the rev counter up and the view moving between the two
+pictures. At the quits:
+
+| Quit | Breakpoint (ns) | ECX | Main, 6 s later | Branch, 6 s later |
+|---|---|---|---|---|
+| 1 | 107800558406 | 0 | divide error at 00420D47, the game ends | main menu |
+| 2 | 143901272293 | 4 | | main menu |
+| 3 | 182837993600 | 4 | | main menu |
+| 4 | 220289981646 | 0 | | main menu |
+| 5 | 257041308770 | 0 | | main menu |
+| 6 | 295577652763 | 4 | | main menu |
+| 7 | 332612581213 | 0 | | main menu |
+| 8 | 372033092083 | 0 | | main menu |
+| 9 | 408450771030 | 0 | | main menu |
+| 10 | 446570055430 | 0 | | main menu |
+
+On main the run is incomplete: the wait in the second race times out
+after the divide error. On the branch the run is complete, and its
+last picture, at 480 s, is the main menu
+(`f94d9907465035862d0cc61f570ba0d4`). Each of its seven quits with
+ECX 0 would have stopped the game on main.
