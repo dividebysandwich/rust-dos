@@ -21,6 +21,7 @@ impl Bus {
             boot: None,
             guest_paging: None,
             guest_fault: None,
+            guest_fault_waits: false,
             keyboard_buffer: VecDeque::new(),
             key_waits: 0,
             kbd: crate::keyboard::KeyboardState::default(),
