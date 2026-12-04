@@ -14,8 +14,8 @@
 //! see (`super::backlog`).
 
 use glow::HasContext;
-use crate::render::program::{Program, compile};
 use crate::render::overlay;
+use crate::render::program::{Program, compile};
 use crate::render::readback::{self, Scratch};
 use crate::video::Frame;
 use crate::video::shader::Glsl;
