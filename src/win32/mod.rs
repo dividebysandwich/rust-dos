@@ -2019,8 +2019,9 @@ fn say(cpu: &mut Cpu, message: &str) {
 }
 
 /// Run DOS's code for the program. DOS's tables are in the first
-/// megabyte, which the process maps one to one for the system only, so DOS
-/// reaches them by their physical addresses, as without paging.
+/// megabyte, which the process maps one to one, for the system only below
+/// `memory::FIRST_USER_PAGE`, where most of DOS is. So DOS reaches them
+/// by their physical addresses, as without paging.
 pub(crate) fn dos<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
     let paging = cpu.bus.guest_paging.take();
     let result = f(cpu);
