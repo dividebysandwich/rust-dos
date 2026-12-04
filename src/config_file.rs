@@ -66,6 +66,13 @@ fn startup_mounts(cpu: &Cpu, autoexec: &[String], config_dir: Option<&std::path:
         .collect()
 }
 
+/// The drive letters the startup commands mount (`startup_mounts`), for
+/// the configuration `saved` was read from.
+pub(crate) fn startup_mount_drives(cpu: &Cpu, saved: &Saved) -> Vec<u8> {
+    let dir = config_dir(saved.file.as_deref());
+    startup_mounts(cpu, &saved.autoexec, dir.as_deref()).iter().map(|spec| spec.drive).collect()
+}
+
 /// The drives that changed since the configuration file was read or last
 /// saved, but for those the startup commands mount.
 pub(crate) fn drive_changes(cpu: &Cpu, saved: &Saved) -> Vec<config::DriveChange> {

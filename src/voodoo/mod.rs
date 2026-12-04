@@ -1129,10 +1129,25 @@ impl Voodoo {
     /// data)` as `write` writes it with every byte, until a write has an
     /// effect the machine has to carry out before the next one: how many
     /// were written, and that effect (the default after all of them).
+    ///
+    /// A Banshee's triangle parameters and triangleCMD go straight to the
+    /// register (`banshee_parameter`) while its FIFO has nothing to do at
+    /// `now`, which doesn't move within the run: `write` would find the
+    /// same, after decoding the offset three times and servicing the FIFO
+    /// for each write (#2904).
     pub fn write_run(&mut self, writes: &[(u32, u32)], now: Now) -> (usize, Effect) {
         self.runs += 1;
+        let mut quiet = self.banshee_fifo_quiet(now);
         for (n, &(offset, data)) in writes.iter().enumerate() {
+            if quiet && let Some((regnum, chips)) = self.banshee_parameter(offset) {
+                // No swap or packet comes of these: the FIFO stays quiet.
+                let mut effect = Effect::default();
+                self.register_to(regnum, chips, data, now, &mut effect);
+                debug_assert!(effect == Effect::default());
+                continue;
+            }
             let effect = self.write(offset, data, u32::MAX, now);
+            quiet = self.banshee_fifo_quiet(now);
             if effect != Effect::default() {
                 self.run_writes += n as u64 + 1;
                 return (n + 1, effect);

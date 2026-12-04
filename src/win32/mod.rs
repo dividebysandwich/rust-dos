@@ -20,7 +20,7 @@ pub(crate) mod com;
 mod comctl32;
 mod comdlg32;
 pub(crate) use comdlg32::set_extended_error as set_comdlg_error;
-mod convert;
+pub(crate) mod convert;
 mod d3d8;
 mod d3d9;
 mod d3drm;

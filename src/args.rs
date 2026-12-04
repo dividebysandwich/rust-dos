@@ -85,6 +85,12 @@ pub(crate) struct Args {
     #[arg(short, long, value_hint = clap::ValueHint::AnyPath)]
     pub(crate) dir: Option<String>,
 
+    /// Whether `dir` is a folder dropped onto the program's icon
+    /// (`startup::take_dropped`), which the messages about drive C: name
+    /// in place of -d.
+    #[arg(skip)]
+    pub(crate) dir_dropped: bool,
+
     /// Configuration file to use instead of ./rust-dos.conf, the one next
     /// to the executable or the per-user default
     #[arg(short, long, value_name = "FILE", conflicts_with = "no_config")]
@@ -224,6 +230,22 @@ pub(crate) struct Args {
     /// before opening a window [default: 0, no limit]
     #[arg(long, value_name = "SECONDS")]
     pub(crate) run_lock_wait: Option<u64>,
+
+    /// Files or folders to open as if dropped onto the window, as dropping
+    /// them onto the program's icon gives: a folder is drive C: (unless -d
+    /// gives one), and a game set up for DOSBox, a package, a CD, floppy
+    /// or hard disk image or a program does what a drop onto the window
+    /// does (images and folders first)
+    #[arg(
+        value_name = "PATH",
+        value_hint = clap::ValueHint::AnyPath,
+        value_parser = clap::builder::TypedValueParser::try_map(
+            clap::builder::PathBufValueParser::new(),
+            existing_path
+        ),
+        conflicts_with_all = ["game", "import", "relay", "vr_probe"]
+    )]
+    pub(crate) paths: Vec<std::path::PathBuf>,
 
     #[command(subcommand)]
     pub(crate) command: Option<Command>,
@@ -406,4 +428,76 @@ fn parse_toadforce_identity(
 /// `--vr-graphics`'s value.
 fn parse_vr_graphics(value: &str) -> Result<rust_dos::vr::VrGraphics, String> {
     rust_dos::vr::VrGraphics::parse(value).ok_or_else(|| "auto, gl, egl or vulkan".to_string())
+}
+
+/// A path given without an option: refused unless it is there, so a
+/// mistyped subcommand stops the start with an error, as it did before
+/// paths could be given, rather than being opened as a missing file. The
+/// path is taken as the host gives it, so a name that isn't Unicode is
+/// accepted as the window's drop accepts it.
+fn existing_path(path: std::path::PathBuf) -> Result<std::path::PathBuf, String> {
+    if path.exists() {
+        return Ok(path);
+    }
+    let names = path.to_str().map(similar_subcommands).unwrap_or_default();
+    let quoted: Vec<String> = names.iter().map(|name| format!("'{name}'")).collect();
+    match quoted.as_slice() {
+        [] => Err("no such file or folder, and no subcommand of that name (see --help)".into()),
+        [name] => Err(format!("no such file or folder; a similar subcommand exists: {name}")),
+        _ => Err(format!(
+            "no such file or folder; some similar subcommands exist: {}",
+            quoted.join(", ")
+        )),
+    }
+}
+
+/// The subcommands `word` may be a slip of, the closest last, as clap's
+/// tip for a mistyped one names them: those whose Jaro similarity to it
+/// is over 0.7, as clap's `did_you_mean` finds them, in either case. None
+/// for what looks like a path. Built, the command has clap's `help`
+/// subcommand too.
+fn similar_subcommands(word: &str) -> Vec<String> {
+    use clap::CommandFactory;
+    if word.contains(['/', '\\', ':', '.']) {
+        return Vec::new();
+    }
+    let word = word.to_ascii_lowercase();
+    let mut command = Args::command();
+    command.build();
+    let mut similar: Vec<(f64, String)> = command
+        .get_subcommands()
+        .map(|sub| sub.get_name().to_string())
+        .map(|name| (jaro(&word, &name), name))
+        .filter(|(similarity, _)| *similarity > 0.7)
+        .collect();
+    similar.sort_by(|a, b| a.0.total_cmp(&b.0));
+    similar.into_iter().map(|(_, name)| name).collect()
+}
+
+/// The Jaro similarity of `a` and `b`, from 0 to 1, as the strsim crate
+/// that clap's tips use works it out.
+fn jaro(a: &str, b: &str) -> f64 {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if a.is_empty() || b.is_empty() {
+        return if a.is_empty() && b.is_empty() { 1.0 } else { 0.0 };
+    }
+    let range = (a.len().max(b.len()) / 2).saturating_sub(1);
+    let (mut a_matched, mut b_matched) = (vec![false; a.len()], vec![false; b.len()]);
+    let mut matches = 0;
+    for (i, ca) in a.iter().enumerate() {
+        let window = i.saturating_sub(range)..b.len().min(i + range + 1);
+        if let Some(j) = window.into_iter().find(|&j| !b_matched[j] && b[j] == *ca) {
+            a_matched[i] = true;
+            b_matched[j] = true;
+            matches += 1;
+        }
+    }
+    if matches == 0 {
+        return 0.0;
+    }
+    let in_a = a.iter().zip(&a_matched).filter(|(_, m)| **m).map(|(c, _)| c);
+    let in_b = b.iter().zip(&b_matched).filter(|(_, m)| **m).map(|(c, _)| c);
+    let transpositions = in_a.zip(in_b).filter(|(x, y)| x != y).count() / 2;
+    let m = matches as f64;
+    (m / a.len() as f64 + m / b.len() as f64 + (m - transpositions as f64) / m) / 3.0
 }

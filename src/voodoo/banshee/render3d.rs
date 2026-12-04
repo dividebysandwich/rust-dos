@@ -314,6 +314,36 @@ impl Voodoo {
         }
     }
 
+    /// Whether a Banshee's FIFO has nothing to do for a write at `now`:
+    /// no swap waits for its retrace and none the frame rate cap holds
+    /// back is due. `fifo_write` then neither makes a swap, retires one,
+    /// runs a command FIFO nor counts the write.
+    pub(crate) fn banshee_fifo_quiet(&self, now: Now) -> bool {
+        self.banshee.is_some()
+            && self.swaps.is_empty()
+            && self.deferred.is_none_or(|(_, due)| due > now.ticks)
+    }
+
+    /// The register and chips of a Banshee's triangle parameter or
+    /// triangleCMD written at dword `offset` of BAR0 (vertexAx to
+    /// ftriangleCMD, 008h-100h), which `banshee_3d_register` hands to
+    /// `register_to` with nothing else to do: None for any other offset,
+    /// or a register the chip doesn't take.
+    pub(crate) fn banshee_parameter(&self, offset: u32) -> Option<(usize, u32)> {
+        if !(0x20_0000..0x60_0000).contains(&offset) {
+            return None;
+        }
+        let regnum = ((offset >> 2) & 0xFF) as usize;
+        if !(VERTEX_AX..=FTRIANGLE_CMD).contains(&regnum) || self.chip.access[regnum] & WRITE == 0 {
+            return None;
+        }
+        let chips = match (offset >> 10) & 0xF {
+            0 => 0xF,
+            chips => chips,
+        };
+        Some((regnum, chips & self.chipmask))
+    }
+
     /// Whether the command FIFOs wait for a swap: one waiting for its
     /// retrace, or one the frame rate cap holds back. The packets after
     /// that one set the next frame's leftOverlayBuf, which the held swap
@@ -975,6 +1005,35 @@ pub(crate) mod tests {
         let (done, effect) = v.write_run(&writes, Now::default());
         assert_eq!(done, 2);
         assert_ne!(effect, Effect::default());
+    }
+
+    /// Behind a swap that waits for its retrace, a run's triangle
+    /// parameters go through the FIFO as the same writes one at a time
+    /// do: each counts there, and the one that fills it ends the run with
+    /// the stall.
+    #[test]
+    fn a_run_behind_a_pending_swap_fills_the_fifo() {
+        let due = 1000;
+        let waiting = || {
+            let mut v = drawing_card(false);
+            v.swaps.push_back(PendingSwap { retrace: 1, due });
+            v
+        };
+        let (mut one, mut run) = (waiting(), waiting());
+        // 160 writes, more than the FIFO's 64.
+        let quad = rectangle_writes((2.0, 3.0, 20.0, 17.0), (255.0, 128.0, 0.0));
+        let writes = quad.repeat(8);
+        let mut first = (writes.len(), Effect::default());
+        for (n, &(offset, data)) in writes.iter().enumerate() {
+            let effect = one.write(offset, data, u32::MAX, Now::default());
+            if effect != Effect::default() {
+                first = (n + 1, effect);
+                break;
+            }
+        }
+        assert_eq!(first.1.stall_to, Some(due));
+        assert_eq!(run.write_run(&writes, Now::default()), first);
+        assert_eq!(run.fifo_writes, one.fifo_writes);
     }
 
     /// Triangles held back for the OpenGL renderer go out in a batch not
