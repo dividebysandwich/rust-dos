@@ -1,0 +1,317 @@
+INQUIRY HL-DT-ST BD-RE BU40N      1.00
+READ TOC status=0 bytes=20
+MSF 00:00:00 lba=-150 user status=2 sense=5/24/00
+MSF 00:00:00 lba=-150 raw status=2 sense=5/24/00
+MSF 00:00:01 lba=-149 user status=2 sense=5/24/00
+MSF 00:00:01 lba=-149 raw status=2 sense=5/24/00
+MSF 00:00:02 lba=-148 user status=2 sense=5/24/00
+MSF 00:00:02 lba=-148 raw status=2 sense=5/24/00
+MSF 00:00:03 lba=-147 user status=2 sense=5/24/00
+MSF 00:00:03 lba=-147 raw status=2 sense=5/24/00
+MSF 00:00:04 lba=-146 user status=2 sense=5/24/00
+MSF 00:00:04 lba=-146 raw status=2 sense=5/24/00
+MSF 00:00:05 lba=-145 user status=2 sense=5/24/00
+MSF 00:00:05 lba=-145 raw status=2 sense=5/24/00
+MSF 00:00:06 lba=-144 user status=2 sense=5/24/00
+MSF 00:00:06 lba=-144 raw status=2 sense=5/24/00
+MSF 00:00:07 lba=-143 user status=2 sense=5/24/00
+MSF 00:00:07 lba=-143 raw status=2 sense=5/24/00
+MSF 00:00:08 lba=-142 user status=2 sense=5/24/00
+MSF 00:00:08 lba=-142 raw status=2 sense=5/24/00
+MSF 00:00:09 lba=-141 user status=2 sense=5/24/00
+MSF 00:00:09 lba=-141 raw status=2 sense=5/24/00
+MSF 00:00:10 lba=-140 user status=2 sense=5/24/00
+MSF 00:00:10 lba=-140 raw status=2 sense=5/24/00
+MSF 00:00:11 lba=-139 user status=2 sense=5/24/00
+MSF 00:00:11 lba=-139 raw status=2 sense=5/24/00
+MSF 00:00:12 lba=-138 user status=2 sense=5/24/00
+MSF 00:00:12 lba=-138 raw status=2 sense=5/24/00
+MSF 00:00:13 lba=-137 user status=2 sense=5/24/00
+MSF 00:00:13 lba=-137 raw status=2 sense=5/24/00
+MSF 00:00:14 lba=-136 user status=2 sense=5/24/00
+MSF 00:00:14 lba=-136 raw status=2 sense=5/24/00
+MSF 00:00:15 lba=-135 user status=2 sense=5/24/00
+MSF 00:00:15 lba=-135 raw status=2 sense=5/24/00
+MSF 00:00:16 lba=-134 user status=2 sense=5/24/00
+MSF 00:00:16 lba=-134 raw status=2 sense=5/24/00
+MSF 00:00:17 lba=-133 user status=2 sense=5/24/00
+MSF 00:00:17 lba=-133 raw status=2 sense=5/24/00
+MSF 00:00:18 lba=-132 user status=2 sense=5/24/00
+MSF 00:00:18 lba=-132 raw status=2 sense=5/24/00
+MSF 00:00:19 lba=-131 user status=2 sense=5/24/00
+MSF 00:00:19 lba=-131 raw status=2 sense=5/24/00
+MSF 00:00:20 lba=-130 user status=2 sense=5/24/00
+MSF 00:00:20 lba=-130 raw status=2 sense=5/24/00
+MSF 00:00:21 lba=-129 user status=2 sense=5/24/00
+MSF 00:00:21 lba=-129 raw status=2 sense=5/24/00
+MSF 00:00:22 lba=-128 user status=2 sense=5/24/00
+MSF 00:00:22 lba=-128 raw status=2 sense=5/24/00
+MSF 00:00:23 lba=-127 user status=2 sense=5/24/00
+MSF 00:00:23 lba=-127 raw status=2 sense=5/24/00
+MSF 00:00:24 lba=-126 user status=2 sense=5/24/00
+MSF 00:00:24 lba=-126 raw status=2 sense=5/24/00
+MSF 00:00:25 lba=-125 user status=2 sense=5/24/00
+MSF 00:00:25 lba=-125 raw status=2 sense=5/24/00
+MSF 00:00:26 lba=-124 user status=2 sense=5/24/00
+MSF 00:00:26 lba=-124 raw status=2 sense=5/24/00
+MSF 00:00:27 lba=-123 user status=2 sense=5/24/00
+MSF 00:00:27 lba=-123 raw status=2 sense=5/24/00
+MSF 00:00:28 lba=-122 user status=2 sense=5/24/00
+MSF 00:00:28 lba=-122 raw status=2 sense=5/24/00
+MSF 00:00:29 lba=-121 user status=2 sense=5/24/00
+MSF 00:00:29 lba=-121 raw status=2 sense=5/24/00
+MSF 00:00:30 lba=-120 user status=2 sense=5/24/00
+MSF 00:00:30 lba=-120 raw status=2 sense=5/24/00
+MSF 00:00:31 lba=-119 user status=2 sense=5/24/00
+MSF 00:00:31 lba=-119 raw status=2 sense=5/24/00
+MSF 00:00:32 lba=-118 user status=2 sense=5/24/00
+MSF 00:00:32 lba=-118 raw status=2 sense=5/24/00
+MSF 00:00:33 lba=-117 user status=2 sense=5/24/00
+MSF 00:00:33 lba=-117 raw status=2 sense=5/24/00
+MSF 00:00:34 lba=-116 user status=2 sense=5/24/00
+MSF 00:00:34 lba=-116 raw status=2 sense=5/24/00
+MSF 00:00:35 lba=-115 user status=2 sense=5/24/00
+MSF 00:00:35 lba=-115 raw status=2 sense=5/24/00
+MSF 00:00:36 lba=-114 user status=2 sense=5/24/00
+MSF 00:00:36 lba=-114 raw status=2 sense=5/24/00
+MSF 00:00:37 lba=-113 user status=2 sense=5/24/00
+MSF 00:00:37 lba=-113 raw status=2 sense=5/24/00
+MSF 00:00:38 lba=-112 user status=2 sense=5/24/00
+MSF 00:00:38 lba=-112 raw status=2 sense=5/24/00
+MSF 00:00:39 lba=-111 user status=2 sense=5/24/00
+MSF 00:00:39 lba=-111 raw status=2 sense=5/24/00
+MSF 00:00:40 lba=-110 user status=2 sense=5/24/00
+MSF 00:00:40 lba=-110 raw status=2 sense=5/24/00
+MSF 00:00:41 lba=-109 user status=2 sense=5/24/00
+MSF 00:00:41 lba=-109 raw status=2 sense=5/24/00
+MSF 00:00:42 lba=-108 user status=2 sense=5/24/00
+MSF 00:00:42 lba=-108 raw status=2 sense=5/24/00
+MSF 00:00:43 lba=-107 user status=2 sense=5/24/00
+MSF 00:00:43 lba=-107 raw status=2 sense=5/24/00
+MSF 00:00:44 lba=-106 user status=2 sense=5/24/00
+MSF 00:00:44 lba=-106 raw status=2 sense=5/24/00
+MSF 00:00:45 lba=-105 user status=2 sense=5/24/00
+MSF 00:00:45 lba=-105 raw status=2 sense=5/24/00
+MSF 00:00:46 lba=-104 user status=2 sense=5/24/00
+MSF 00:00:46 lba=-104 raw status=2 sense=5/24/00
+MSF 00:00:47 lba=-103 user status=2 sense=5/24/00
+MSF 00:00:47 lba=-103 raw status=2 sense=5/24/00
+MSF 00:00:48 lba=-102 user status=2 sense=5/24/00
+MSF 00:00:48 lba=-102 raw status=2 sense=5/24/00
+MSF 00:00:49 lba=-101 user status=2 sense=5/24/00
+MSF 00:00:49 lba=-101 raw status=2 sense=5/24/00
+MSF 00:00:50 lba=-100 user status=0
+MSF 00:00:50 lba=-100 raw status=0
+MSF 00:00:51 lba=-99 user status=0
+MSF 00:00:51 lba=-99 raw status=0
+MSF 00:00:52 lba=-98 user status=0
+MSF 00:00:52 lba=-98 raw status=0
+MSF 00:00:53 lba=-97 user status=0
+MSF 00:00:53 lba=-97 raw status=0
+MSF 00:00:54 lba=-96 user status=0
+MSF 00:00:54 lba=-96 raw status=0
+MSF 00:00:55 lba=-95 user status=0
+MSF 00:00:55 lba=-95 raw status=0
+MSF 00:00:56 lba=-94 user status=0
+MSF 00:00:56 lba=-94 raw status=0
+MSF 00:00:57 lba=-93 user status=0
+MSF 00:00:57 lba=-93 raw status=0
+MSF 00:00:58 lba=-92 user status=0
+MSF 00:00:58 lba=-92 raw status=0
+MSF 00:00:59 lba=-91 user status=0
+MSF 00:00:59 lba=-91 raw status=0
+MSF 00:00:60 lba=-90 user status=0
+MSF 00:00:60 lba=-90 raw status=0
+MSF 00:00:61 lba=-89 user status=0
+MSF 00:00:61 lba=-89 raw status=0
+MSF 00:00:62 lba=-88 user status=0
+MSF 00:00:62 lba=-88 raw status=0
+MSF 00:00:63 lba=-87 user status=0
+MSF 00:00:63 lba=-87 raw status=0
+MSF 00:00:64 lba=-86 user status=0
+MSF 00:00:64 lba=-86 raw status=0
+MSF 00:00:65 lba=-85 user status=0
+MSF 00:00:65 lba=-85 raw status=0
+MSF 00:00:66 lba=-84 user status=0
+MSF 00:00:66 lba=-84 raw status=0
+MSF 00:00:67 lba=-83 user status=0
+MSF 00:00:67 lba=-83 raw status=0
+MSF 00:00:68 lba=-82 user status=0
+MSF 00:00:68 lba=-82 raw status=0
+MSF 00:00:69 lba=-81 user status=0
+MSF 00:00:69 lba=-81 raw status=0
+MSF 00:00:70 lba=-80 user status=0
+MSF 00:00:70 lba=-80 raw status=0
+MSF 00:00:71 lba=-79 user status=0
+MSF 00:00:71 lba=-79 raw status=0
+MSF 00:00:72 lba=-78 user status=0
+MSF 00:00:72 lba=-78 raw status=0
+MSF 00:00:73 lba=-77 user status=0
+MSF 00:00:73 lba=-77 raw status=0
+MSF 00:00:74 lba=-76 user status=0
+MSF 00:00:74 lba=-76 raw status=0
+MSF 00:01:00 lba=-75 user status=0
+MSF 00:01:00 lba=-75 raw status=0
+MSF 00:01:01 lba=-74 user status=0
+MSF 00:01:01 lba=-74 raw status=0
+MSF 00:01:02 lba=-73 user status=0
+MSF 00:01:02 lba=-73 raw status=0
+MSF 00:01:03 lba=-72 user status=0
+MSF 00:01:03 lba=-72 raw status=0
+MSF 00:01:04 lba=-71 user status=0
+MSF 00:01:04 lba=-71 raw status=0
+MSF 00:01:05 lba=-70 user status=0
+MSF 00:01:05 lba=-70 raw status=0
+MSF 00:01:06 lba=-69 user status=0
+MSF 00:01:06 lba=-69 raw status=0
+MSF 00:01:07 lba=-68 user status=0
+MSF 00:01:07 lba=-68 raw status=0
+MSF 00:01:08 lba=-67 user status=0
+MSF 00:01:08 lba=-67 raw status=0
+MSF 00:01:09 lba=-66 user status=0
+MSF 00:01:09 lba=-66 raw status=0
+MSF 00:01:10 lba=-65 user status=0
+MSF 00:01:10 lba=-65 raw status=0
+MSF 00:01:11 lba=-64 user status=0
+MSF 00:01:11 lba=-64 raw status=0
+MSF 00:01:12 lba=-63 user status=0
+MSF 00:01:12 lba=-63 raw status=0
+MSF 00:01:13 lba=-62 user status=0
+MSF 00:01:13 lba=-62 raw status=0
+MSF 00:01:14 lba=-61 user status=0
+MSF 00:01:14 lba=-61 raw status=0
+MSF 00:01:15 lba=-60 user status=0
+MSF 00:01:15 lba=-60 raw status=0
+MSF 00:01:16 lba=-59 user status=0
+MSF 00:01:16 lba=-59 raw status=0
+MSF 00:01:17 lba=-58 user status=0
+MSF 00:01:17 lba=-58 raw status=0
+MSF 00:01:18 lba=-57 user status=0
+MSF 00:01:18 lba=-57 raw status=0
+MSF 00:01:19 lba=-56 user status=0
+MSF 00:01:19 lba=-56 raw status=0
+MSF 00:01:20 lba=-55 user status=0
+MSF 00:01:20 lba=-55 raw status=0
+MSF 00:01:21 lba=-54 user status=0
+MSF 00:01:21 lba=-54 raw status=0
+MSF 00:01:22 lba=-53 user status=0
+MSF 00:01:22 lba=-53 raw status=0
+MSF 00:01:23 lba=-52 user status=0
+MSF 00:01:23 lba=-52 raw status=0
+MSF 00:01:24 lba=-51 user status=0
+MSF 00:01:24 lba=-51 raw status=0
+MSF 00:01:25 lba=-50 user status=0
+MSF 00:01:25 lba=-50 raw status=0
+MSF 00:01:26 lba=-49 user status=0
+MSF 00:01:26 lba=-49 raw status=0
+MSF 00:01:27 lba=-48 user status=0
+MSF 00:01:27 lba=-48 raw status=0
+MSF 00:01:28 lba=-47 user status=0
+MSF 00:01:28 lba=-47 raw status=0
+MSF 00:01:29 lba=-46 user status=0
+MSF 00:01:29 lba=-46 raw status=0
+MSF 00:01:30 lba=-45 user status=0
+MSF 00:01:30 lba=-45 raw status=0
+MSF 00:01:31 lba=-44 user status=0
+MSF 00:01:31 lba=-44 raw status=0
+MSF 00:01:32 lba=-43 user status=0
+MSF 00:01:32 lba=-43 raw status=0
+MSF 00:01:33 lba=-42 user status=0
+MSF 00:01:33 lba=-42 raw status=0
+MSF 00:01:34 lba=-41 user status=0
+MSF 00:01:34 lba=-41 raw status=0
+MSF 00:01:35 lba=-40 user status=0
+MSF 00:01:35 lba=-40 raw status=0
+MSF 00:01:36 lba=-39 user status=0
+MSF 00:01:36 lba=-39 raw status=0
+MSF 00:01:37 lba=-38 user status=0
+MSF 00:01:37 lba=-38 raw status=0
+MSF 00:01:38 lba=-37 user status=0
+MSF 00:01:38 lba=-37 raw status=0
+MSF 00:01:39 lba=-36 user status=0
+MSF 00:01:39 lba=-36 raw status=0
+MSF 00:01:40 lba=-35 user status=0
+MSF 00:01:40 lba=-35 raw status=0
+MSF 00:01:41 lba=-34 user status=0
+MSF 00:01:41 lba=-34 raw status=0
+MSF 00:01:42 lba=-33 user status=0
+MSF 00:01:42 lba=-33 raw status=0
+MSF 00:01:43 lba=-32 user status=0
+MSF 00:01:43 lba=-32 raw status=0
+MSF 00:01:44 lba=-31 user status=0
+MSF 00:01:44 lba=-31 raw status=0
+MSF 00:01:45 lba=-30 user status=0
+MSF 00:01:45 lba=-30 raw status=0
+MSF 00:01:46 lba=-29 user status=0
+MSF 00:01:46 lba=-29 raw status=0
+MSF 00:01:47 lba=-28 user status=0
+MSF 00:01:47 lba=-28 raw status=0
+MSF 00:01:48 lba=-27 user status=0
+MSF 00:01:48 lba=-27 raw status=0
+MSF 00:01:49 lba=-26 user status=0
+MSF 00:01:49 lba=-26 raw status=0
+MSF 00:01:50 lba=-25 user status=0
+MSF 00:01:50 lba=-25 raw status=0
+MSF 00:01:51 lba=-24 user status=0
+MSF 00:01:51 lba=-24 raw status=0
+MSF 00:01:52 lba=-23 user status=0
+MSF 00:01:52 lba=-23 raw status=0
+MSF 00:01:53 lba=-22 user status=0
+MSF 00:01:53 lba=-22 raw status=0
+MSF 00:01:54 lba=-21 user status=0
+MSF 00:01:54 lba=-21 raw status=0
+MSF 00:01:55 lba=-20 user status=0
+MSF 00:01:55 lba=-20 raw status=0
+MSF 00:01:56 lba=-19 user status=0
+MSF 00:01:56 lba=-19 raw status=0
+MSF 00:01:57 lba=-18 user status=0
+MSF 00:01:57 lba=-18 raw status=0
+MSF 00:01:58 lba=-17 user status=0
+MSF 00:01:58 lba=-17 raw status=0
+MSF 00:01:59 lba=-16 user status=0
+MSF 00:01:59 lba=-16 raw status=0
+MSF 00:01:60 lba=-15 user status=0
+MSF 00:01:60 lba=-15 raw status=0
+MSF 00:01:61 lba=-14 user status=0
+MSF 00:01:61 lba=-14 raw status=0
+MSF 00:01:62 lba=-13 user status=0
+MSF 00:01:62 lba=-13 raw status=0
+MSF 00:01:63 lba=-12 user status=0
+MSF 00:01:63 lba=-12 raw status=0
+MSF 00:01:64 lba=-11 user status=0
+MSF 00:01:64 lba=-11 raw status=0
+MSF 00:01:65 lba=-10 user status=0
+MSF 00:01:65 lba=-10 raw status=0
+MSF 00:01:66 lba=-9 user status=0
+MSF 00:01:66 lba=-9 raw status=0
+MSF 00:01:67 lba=-8 user status=0
+MSF 00:01:67 lba=-8 raw status=0
+MSF 00:01:68 lba=-7 user status=0
+MSF 00:01:68 lba=-7 raw status=0
+MSF 00:01:69 lba=-6 user status=0
+MSF 00:01:69 lba=-6 raw status=0
+MSF 00:01:70 lba=-5 user status=0
+MSF 00:01:70 lba=-5 raw status=0
+MSF 00:01:71 lba=-4 user status=0
+MSF 00:01:71 lba=-4 raw status=0
+MSF 00:01:72 lba=-3 user status=0
+MSF 00:01:72 lba=-3 raw status=0
+MSF 00:01:73 lba=-2 user status=0
+MSF 00:01:73 lba=-2 raw status=0
+MSF 00:01:74 lba=-1 user status=0
+MSF 00:01:74 lba=-1 raw status=0
+READ CD lba=-150 user status=2 sense=3/02/00
+READ CD lba=-150 raw status=2 sense=3/02/00
+READ CD lba=-100 user status=0
+READ CD lba=-100 raw status=0
+READ CD lba=-73 user status=0
+READ CD lba=-73 raw status=0
+READ CD lba=-38 user status=0
+READ CD lba=-38 raw status=0
+READ CD lba=-3 user status=0
+READ CD lba=-3 raw status=0
+READ CD lba=-1 user status=0
+READ CD lba=-1 raw status=0
+READ(10) lba=-73 status=0
+READ(10) lba=-1 status=0
+a deliberately unreadable sector of a pressed disc: READ CD user status=2 sense=3/11/05 ms=5945; READ CD raw status=2 sense=3/11/05 ms=3038; READ(10) status=2 sense=3/11/05 ms=3036
