@@ -1832,4 +1832,39 @@ mod tests {
         card_state(&mut cpu, &mut ctx);
         assert!(banshee(&ctx));
     }
+
+    /// Two machines on one thread share the count of changes
+    /// (`voodoo::watch`): a change on one makes the other ask again, and
+    /// each keeps its own answer.
+    #[test]
+    fn two_machines_on_a_thread_keep_their_own_answers() {
+        if !cfg!(target_arch = "x86_64") {
+            return;
+        }
+        let machine = || {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            cpu.bus.configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+            (cpu, JitCtx::new(0))
+        };
+        let (mut a, mut a_ctx) = machine();
+        let (mut b, mut b_ctx) = machine();
+        let banshee = |ctx: &JitCtx| matches!(ctx.card_key, Some(CardKey::Banshee(..)));
+        card_state(&mut a, &mut a_ctx);
+        card_state(&mut b, &mut b_ctx);
+        assert!(banshee(&a_ctx) && banshee(&b_ctx));
+        // B's change: B loses its answer, A asks again and keeps its own.
+        *b.bus.observe.on = true;
+        card_state(&mut a, &mut a_ctx);
+        assert!(banshee(&a_ctx));
+        assert_eq!(a_ctx.banshee_epoch, Some(crate::voodoo::watch::epoch()));
+        card_state(&mut b, &mut b_ctx);
+        assert!(!banshee(&b_ctx));
+        // A's change doesn't give B an answer its own state rules out.
+        *a.bus.observe.on = true;
+        *a.bus.observe.on = false;
+        card_state(&mut b, &mut b_ctx);
+        assert!(!banshee(&b_ctx));
+        card_state(&mut a, &mut a_ctx);
+        assert!(banshee(&a_ctx));
+    }
 }

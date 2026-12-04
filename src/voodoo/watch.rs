@@ -15,16 +15,39 @@
 //! memory's sizes, which cards are in), and the code that changes them
 //! counts it with `bump`. A debug build checks the kept answer each time.
 //!
-//! The count is the thread's: the card and the code that asks run on
-//! the emulator's thread, and a count of its own for each thread keeps
-//! one emulator's changes from mixing with another's, as tests running
-//! side by side would. A change anywhere moves it, which only makes the
-//! recompiler ask again.
+//! The count is the thread's, and the wrappers can't leave the thread
+//! they were made on: none of them is `Send` or `Sync` (`Local`), which
+//! the compiler checks below. So every change to a watched field, and
+//! every check of the count, runs on the thread that owns the machine,
+//! and a machine never moves to another thread's count. The machines
+//! are already bound to their threads (`frame_cap::Shared` is an `Rc`,
+//! and the libretro core keeps its machine in a thread-local), but the
+//! wrappers don't rely on that. Machines on one thread, as in tests,
+//! share the count: a change on one makes the recompiler of each ask
+//! again, which costs a question and leaves every answer right.
 
 use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::ops::{Deref, DerefMut};
 
 use crate::savestate::{Reader, Result, State, Writer};
+use std::marker::PhantomData;
+
+/// Keeps a wrapper on its thread: neither `Send` nor `Sync`.
+type Local = PhantomData<*const ()>;
+
+/// `Send` or `Sync` for any of the wrappers wouldn't compile: each
+/// `impl` below then applies to them, and `item` is ambiguous.
+trait NotSendOrSync<A> {
+    fn item() {}
+}
+impl<T: ?Sized> NotSendOrSync<()> for T {}
+impl<T: ?Sized + Send> NotSendOrSync<u8> for T {}
+impl<T: ?Sized + Sync> NotSendOrSync<u16> for T {}
+const _: fn() = || {
+    let _ = <Watched<u8> as NotSendOrSync<_>>::item;
+    let _ = <WatchedCell<u8> as NotSendOrSync<_>>::item;
+    let _ = <WatchedRefCell<u8> as NotSendOrSync<_>>::item;
+};
 
 thread_local! {
     static EPOCH: Cell<u64> = const { Cell::new(0) };
@@ -50,7 +73,7 @@ pub fn bump() -> u64 {
 /// mutable borrow (`DerefMut`) counts as a change. So does making one,
 /// a copy (`Clone`) included, as one can be put in place of another.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Watched<T>(T);
+pub struct Watched<T>(T, Local);
 
 impl<T: Clone> Clone for Watched<T> {
     fn clone(&self) -> Self {
@@ -67,7 +90,7 @@ impl<T: Default> Default for Watched<T> {
 impl<T> Watched<T> {
     pub fn new(value: T) -> Self {
         bump();
-        Self(value)
+        Self(value, PhantomData)
     }
 }
 
@@ -110,12 +133,12 @@ impl<T: State> State for Watched<T> {
 /// set to the value it has, as when the workers are found idle again,
 /// leaves the count, so the recompiler keeps its answer.
 #[derive(Debug)]
-pub struct WatchedCell<T: Copy>(Cell<T>);
+pub struct WatchedCell<T: Copy>(Cell<T>, Local);
 
 impl<T: Copy + PartialEq> WatchedCell<T> {
     pub fn new(value: T) -> Self {
         bump();
-        Self(Cell::new(value))
+        Self(Cell::new(value), PhantomData)
     }
 
     #[inline]
@@ -134,12 +157,12 @@ impl<T: Copy + PartialEq> WatchedCell<T> {
 
 /// A `RefCell` whose mutable borrows count as a change.
 #[derive(Debug)]
-pub struct WatchedRefCell<T>(RefCell<T>);
+pub struct WatchedRefCell<T>(RefCell<T>, Local);
 
 impl<T> WatchedRefCell<T> {
     pub fn new(value: T) -> Self {
         bump();
-        Self(RefCell::new(value))
+        Self(RefCell::new(value), PhantomData)
     }
 
     #[inline]
