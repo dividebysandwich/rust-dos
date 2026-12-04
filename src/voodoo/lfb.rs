@@ -96,7 +96,7 @@ impl Voodoo {
     /// of which `mem_mask` selects the halves written (`lfb_w`).
     pub(crate) fn lfb_write(&mut self, offset: u32, data: u32, mem_mask: u32) {
         let mut run = None;
-        let drawn = self.lfb_write_with(offset, data, mem_mask, &mut run);
+        let drawn = self.lfb_write_with(offset, data, mem_mask, true, &mut run);
         self.end_lfb_run(run, drawn);
     }
 
@@ -109,7 +109,7 @@ impl Voodoo {
     pub fn lfb_write_run(&mut self, offset: u32, data: impl IntoIterator<Item = u32>) {
         let (mut run, mut drawn) = (None, None);
         for (i, value) in (0..).zip(data) {
-            let to = self.lfb_write_with(offset.wrapping_add(i), value, u32::MAX, &mut run);
+            let to = self.lfb_write_with(offset.wrapping_add(i), value, u32::MAX, false, &mut run);
             drawn = to.or(drawn);
         }
         self.end_lfb_run(run, drawn);
@@ -143,11 +143,15 @@ impl Voodoo {
     /// which would draw the job at once, with stippling in rotate mode,
     /// which goes on from pixel to pixel across them, and for the OpenGL
     /// renderer's recording, which reads each result back
-    /// (`mirror_written`).
-    fn pipeline_run(&mut self, dest: usize) -> PipelineRun {
+    /// (`mirror_written`). A `single` write (a FIFO's frame buffer packet,
+    /// a lone `mov`) is drawn here too when nothing is queued: then there
+    /// is nothing to wait for, and its one or two pixels cost less than a
+    /// job.
+    fn pipeline_run(&mut self, dest: usize, single: bool) -> PipelineRun {
         let rotate = self.reg[FBZ_MODE] & (1 << 2 | 1 << 12) == 1 << 2;
         let workers = self.pool.workers() > 0;
-        let queued = (workers && !rotate && !self.recording()).then(Vec::new);
+        let queue = workers && !rotate && !self.recording() && (!single || self.writes_queue());
+        let queued = queue.then(Vec::new);
         if queued.is_none() {
             self.flush();
         }
@@ -155,13 +159,15 @@ impl Voodoo {
     }
 
     /// `lfb_write`, with the state of the run of writes it is in, made
-    /// at the run's first write through the pixel pipeline. The colour
-    /// buffer written, for `end_lfb_run`.
+    /// at the run's first write through the pixel pipeline (`single` if
+    /// the write is the run). The colour buffer written, for
+    /// `end_lfb_run`.
     fn lfb_write_with(
         &mut self,
         offset: u32,
         mut data: u32,
         mut mem_mask: u32,
+        single: bool,
         run: &mut Option<PipelineRun>,
     ) -> Option<usize> {
         self.mirror_sync();
@@ -386,7 +392,7 @@ impl Voodoo {
             // Through the pixel pipeline, which reads the buffers.
             let run = match run {
                 Some(run) => run,
-                None => run.insert(self.pipeline_run(dest)),
+                None => run.insert(self.pipeline_run(dest, single)),
             };
             let st = &run.st;
             let scry = raster::screen_y(st, y, fbz & (1 << 17) != 0);
