@@ -41,3 +41,10 @@ from `C:\YODAPRB`.
 
 The built-in Windows set the same DC colors, but answered with the
 solid COLOR_SCROLLBAR brush, so both tracks were C0C0C0 all over.
+
+With this change (0377b0ec3: main 174f08ca2, which has #3040, with
+#3046, #3052, #3104 and #3107 at 70fed4798 merged in), the built-in
+Windows answers with a pattern brush, the same one for the control and
+the window, and reads the same pixels as Windows 98 SE from both
+tracks. GetObject's lbHatch is 0 where Windows 98 SE gives a bitmap
+handle (#3109).
