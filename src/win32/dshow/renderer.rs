@@ -67,7 +67,9 @@ pub struct PinEnum {
 }
 
 /// Whether the graph `id` has its renderer: its device shows a film's
-/// pictures in its window.
+/// pictures in its window. A device opened for a program's filter has
+/// no window, and stays so after the program's filter lets go of the
+/// decoder: that graph has no renderer of its own.
 pub fn present(cpu: &mut Cpu, id: u32) -> bool {
     if filter::linked(cpu, id) {
         return false;
@@ -75,7 +77,8 @@ pub fn present(cpu: &mut Cpu, id: u32) -> bool {
     let Some(i) = mci::graph_device(cpu, id) else {
         return false;
     };
-    video::media(cpu, i).is_some_and(|m| !matches!(m.video, media::Kind::None))
+    mci::device(cpu, i).video.own != 0
+        && video::media(cpu, i).is_some_and(|m| !matches!(m.video, media::Kind::None))
 }
 
 /// The graph's renderer is new (RenderFile opened a device with a
