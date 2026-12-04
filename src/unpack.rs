@@ -359,11 +359,15 @@ fn run_inno(options: &UnpackOptions) -> i32 {
         eprintln!("rust-dos: Inno unpacking requires --to NEW_FOLDER");
         return 1;
     }
-    let mut builder = std::fs::DirBuilder::new();
-    #[cfg(unix)]
-    builder.mode(0o700);
-    if let Err(e) = builder.create(&options.to) {
-        eprintln!("rust-dos: {}: {}", options.to.display(), e);
+    if let Err(e) = create_inno_output_dir(&options.to) {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            eprintln!(
+                "rust-dos: {} already exists; Inno unpacking never reuses an output location",
+                options.to.display()
+            );
+        } else {
+            eprintln!("rust-dos: {}: {}", options.to.display(), e);
+        }
         return 1;
     }
     let mut written = 0usize;
@@ -404,6 +408,15 @@ fn run_inno(options: &UnpackOptions) -> i32 {
     }
     println!("{} files extracted to {}", written, options.to.display());
     0
+}
+
+/// Atomically claim an output path. A matching previous extraction is still
+/// an existing path and must not be reused.
+fn create_inno_output_dir(path: &Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder.create(path)
 }
 
 /// Why `groups` can't be extracted from `source`: an InstallShield 3
@@ -559,6 +572,50 @@ mod tests {
     };
     use std::collections::HashMap;
     use std::io::Cursor;
+
+    #[test]
+    fn inno_output_location_is_never_reused() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-dos-inno-output-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let output = root.join("unpack");
+
+        std::fs::write(&output, b"existing file").unwrap();
+        assert_eq!(
+            create_inno_output_dir(&output).unwrap_err().kind(),
+            std::io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(std::fs::read(&output).unwrap(), b"existing file");
+
+        std::fs::remove_file(&output).unwrap();
+        create_inno_output_dir(&output).unwrap();
+        std::fs::write(output.join("sentinel"), b"earlier extraction").unwrap();
+        assert_eq!(
+            create_inno_output_dir(&output).unwrap_err().kind(),
+            std::io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(
+            std::fs::read(output.join("sentinel")).unwrap(),
+            b"earlier extraction"
+        );
+
+        #[cfg(unix)]
+        {
+            let alias = root.join("alias");
+            std::os::unix::fs::symlink(&output, &alias).unwrap();
+            assert_eq!(
+                create_inno_output_dir(&alias).unwrap_err().kind(),
+                std::io::ErrorKind::AlreadyExists
+            );
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     struct MemFolder(HashMap<String, Vec<u8>>);
 

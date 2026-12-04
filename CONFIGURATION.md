@@ -5245,7 +5245,9 @@ For Inno, `--to` must name a directory that does not yet exist. The
 reader creates it, and never overwrites an earlier extraction. If a
 file fails a check, the command exits with 1 and leaves the earlier
 extracted files in that new directory for inspection. `--group` and
-`--old-compression` apply only to InstallShield.
+`--old-compression` apply only to InstallShield. An existing destination
+is refused even when its contents match or the installer version differs;
+there is no Inno overwrite option.
 
 ### Reporting a game to the almanac
 
