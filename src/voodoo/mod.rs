@@ -1310,18 +1310,25 @@ impl Voodoo {
             && self.backlog.borrow().layout.prunable
     }
 
-    /// What a job does to the tiles, when jobs are held back.
-    pub(crate) fn access(&self, f: impl FnOnce(&TileLayout) -> Access) -> Option<Access> {
+    /// What a job does to the tiles (`f` of their layout), when jobs are
+    /// held back.
+    pub(crate) fn access<T>(&self, f: impl FnOnce(&TileLayout) -> T) -> Option<T> {
         self.deferring().then(|| f(&self.backlog.borrow().layout))
     }
 
-    /// Queue `job` after the frame buffer writes before it: held back
-    /// with its `access`, or given to the workers.
+    /// Queue `job` after the frame buffer writes before it: left to the
+    /// renderer, held back with its `access`, or given to the workers.
     pub(crate) fn submit(&self, job: Job, access: Option<Access>) {
         if let Some(bytes) = access.as_ref().and_then(|a| self.gpu_takes(&job, a)) {
             self.gpu_left(&job, bytes);
             return;
         }
+        self.submit_drawn(job, access);
+    }
+
+    /// `submit` for a job the renderer doesn't take (`gpu_takes`): held
+    /// back with its `access`, or given to the workers.
+    pub(crate) fn submit_drawn(&self, job: Job, access: Option<Access>) {
         // Drawn here, over the memory as the renderer has it.
         self.gpu_draws_here(&job);
         if let Job::Triangle { texcount, .. } = &job {

@@ -143,9 +143,13 @@ mod counted {
     // a small Gouraud-shaded, depth-tested triangle through the built-in
     // Glide over and over, on a Voodoo3 drawing on this thread: each
     // triangle's trap, its register writes and the card's setup and
-    // rasterizing of it.
+    // rasterizing of it. `recorded` has the card record its drawing for
+    // an OpenGL renderer that takes every triangle: the setup, the
+    // recording and what the card keeps for the renderer, and no
+    // rasterizing.
     #[library_benchmark]
     #[bench::gouraud(glide::drawing("icount_glide_triangles"))]
+    #[bench::recorded(glide::drawing_recorded("icount_glide_triangles_recorded"))]
     fn glide_triangles(mut cpu: Box<Cpu>) -> Box<Cpu> {
         glide::slice(&mut cpu);
         cpu

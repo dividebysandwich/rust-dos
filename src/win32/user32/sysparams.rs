@@ -281,11 +281,55 @@ pub fn get_sys_color_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The brush of the color `index`, or 0.
 pub fn brush(cpu: &mut Cpu, index: u32) -> u32 {
-    user(cpu)
+    let state = user(cpu);
+    if index as usize >= state.colors.len() {
+        return 0;
+    }
+    state
         .color_brushes
         .get(index as usize)
         .copied()
         .unwrap_or(0)
+}
+
+/// Windows' 50% gray brush: an 8 by 8 monochrome checkerboard, rows of
+/// 55h and AAh, that draws in the DC's text and background colors.
+/// Windows 98 paints a scroll bar's track with it (`control_color`),
+/// and GrayString grays with it. It is GDI's own, as the colors'
+/// brushes are, and follows them in `color_brushes`, made at its first
+/// use. 0 while GDI's table is full, and the next call tries again.
+pub fn gray_brush(cpu: &mut Cpu) -> u32 {
+    let at = user(cpu).colors.len();
+    if let Some(&brush) = user(cpu).color_brushes.get(at) {
+        return brush;
+    }
+    // The pattern is made here, with no bitmap of the running program's
+    // to make it from: a 0 bit draws the text color, a 1 the background.
+    // Row 0 is 55h, so its first pixel is 0, and each row is the one
+    // above it shifted by a pixel.
+    let pattern = gdi32::Pattern {
+        width: 8,
+        height: 8,
+        pixels: (0..64u32).map(|i| (i % 8 + i / 8) & 1).collect(),
+        mono: true,
+    };
+    let brush = gdi32::add_stock(
+        cpu,
+        Kind::Brush {
+            brush: Brush {
+                style: gdi32::BS_PATTERN,
+                pattern: Some(pattern),
+                ..Brush::default()
+            },
+        },
+    );
+    if brush == 0 {
+        return 0;
+    }
+    let state = user(cpu);
+    state.color_brushes.truncate(at);
+    state.color_brushes.push(brush);
+    brush
 }
 
 /// SetSysColors(count, indices, colors).
@@ -738,5 +782,49 @@ mod tests {
         assert_eq!(metric(4), 19);
         assert_eq!(COLORS.len(), 25);
         assert_eq!(COLORS[COLOR_BTNFACE as usize], 0xC0C0C0);
+    }
+
+    fn brush_of(cpu: &mut Cpu, handle: u32) -> Brush {
+        match gdi32::gdi(cpu).get(handle).map(|o| &o.kind) {
+            Some(Kind::Brush { brush }) => brush.clone(),
+            _ => panic!("{handle:X} isn't a brush"),
+        }
+    }
+
+    /// With the standard colors, a scroll bar's brush is the gray
+    /// brush, a pattern, the same one each time, as Windows 98 SE gives
+    /// it (fixtures/probe-scrollbar-track); COLOR_SCROLLBAR's own brush
+    /// stays solid, and GetSysColorBrush gives nothing past the colors.
+    /// With a 3D highlight other than the window's color, the scroll bar
+    /// takes COLOR_SCROLLBAR's brush.
+    #[test]
+    fn a_scroll_bar_track_takes_the_gray_brush() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        // A running process with a thread, where a call on a DC that
+        // isn't one sets the last error.
+        cpu.bus.win32.processes = vec![crate::win32::Process {
+            threads: vec![crate::win32::thread::Thread::default()],
+            current: Some(0),
+            ..Default::default()
+        }];
+        cpu.bus.win32.running = 0;
+        init_colors(&mut cpu);
+        let control = |cpu: &mut Cpu| super::super::defwnd::control_color(cpu, 0, 0, 5);
+        let gray = control(&mut cpu);
+        assert_ne!(gray, 0);
+        assert_eq!(control(&mut cpu), gray);
+        let b = brush_of(&mut cpu, gray);
+        assert_eq!(b.style, gdi32::BS_PATTERN);
+        // A monochrome checkerboard whose first row is 55h.
+        let p = b.pattern.expect("the gray brush has a pattern");
+        assert!(p.mono);
+        assert_eq!((p.width, p.height), (8, 8));
+        assert_eq!(&p.pixels[..2], &[0, 1]);
+        assert_eq!(&p.pixels[8..10], &[1, 0]);
+        let solid = brush(&mut cpu, COLOR_SCROLLBAR);
+        assert_eq!(brush_of(&mut cpu, solid).style, gdi32::BS_SOLID);
+        assert_eq!(brush(&mut cpu, COLORS.len() as u32), 0);
+        user(&mut cpu).colors[COLOR_BTNHIGHLIGHT as usize] = 0xE0E0E0;
+        assert_eq!(control(&mut cpu), solid);
     }
 }
