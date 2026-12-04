@@ -95,7 +95,7 @@ impl Voodoo {
     /// pipeline, the drawing queued before is done and the pipeline's
     /// state read once for all of them, as nothing between the writes
     /// changes either.
-    pub(crate) fn lfb_write_run(&mut self, offset: u32, data: impl IntoIterator<Item = u32>) {
+    pub fn lfb_write_run(&mut self, offset: u32, data: impl IntoIterator<Item = u32>) {
         let mut pipeline = None;
         for (i, value) in (0..).zip(data) {
             self.lfb_write_with(offset.wrapping_add(i), value, u32::MAX, &mut pipeline);
