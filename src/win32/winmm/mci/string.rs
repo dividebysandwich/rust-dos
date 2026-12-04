@@ -741,12 +741,23 @@ pub fn mci_send_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(MCIERR_MISSING_COMMAND_STRING);
     }
     let text = read_string(cpu, at, 1024)?;
-    with_calls(cpu, |cpu| send_string(cpu, &text, ret, size, hwnd))
+    // Where the text came from, when its length there is its length here.
+    let command = text.is_ascii().then_some((at, text.len() as u32 + 1));
+    with_calls(cpu, |cpu| send_string(cpu, &text, command, ret, size, hwnd))
 }
 
-/// mciSendStringA's work: None when the thread waits for a play, or a
-/// page isn't there.
-fn send_string(cpu: &mut Cpu, text: &str, ret: u32, size: u32, hwnd: u32) -> Option<u32> {
+/// mciSendStringA's work, for the command `text`, read from `command`
+/// (its address and length with the NUL) if it came from the program's
+/// memory: None when the thread waits for a play, or a page isn't
+/// there.
+fn send_string(
+    cpu: &mut Cpu,
+    text: &str,
+    command: Option<(u32, u32)>,
+    ret: u32,
+    size: u32,
+    hwnd: u32,
+) -> Option<u32> {
     if ret != 0 && size != 0 {
         if !cpu.bus.guest_probe(ret, 1, true) {
             return None;
@@ -775,6 +786,9 @@ fn send_string(cpu: &mut Cpu, text: &str, ret: u32, size: u32, hwnd: u32) -> Opt
         Err(e) => return Some(e),
     };
     let mut id = 0;
+    // Whether the command went to a device that was open already, and
+    // so leaves it as it was if the device's answer is steady.
+    let mut was_open = false;
     let error = match msg {
         MCI_SOUND => {
             // The system sounds play silently (wave.rs's PlaySound), and
@@ -833,6 +847,7 @@ fn send_string(cpu: &mut Cpu, text: &str, ret: u32, size: u32, hwnd: u32) -> Opt
             };
             id = device(cpu, i).id;
             let auto = device(cpu, i).auto;
+            was_open = !auto;
             // A play's keywords are the device's: those only digitalvideo
             // has are unknown to the others.
             let kind = device(cpu, i).kind;
@@ -880,6 +895,22 @@ fn send_string(cpu: &mut Cpu, text: &str, ret: u32, size: u32, hwnd: u32) -> Opt
     if wait_for_play(cpu, id, msg, flags) {
         return None;
     }
+    // A status of an open device that the device read without changing
+    // anything, with no notification: as for mciSendCommandA's
+    // (`send_command`), the passes of a loop that polls it see the same
+    // answer until an event changes the device. The call read the
+    // command's text, and wrote the answer, which the bus notes. Magic:
+    // The Gathering's intro asks "status movie mode" in such a loop.
+    if msg == MCI_STATUS
+        && was_open
+        && p.steady
+        && flags & MCI_NOTIFY == 0
+        && let Some((at, len)) = command
+    {
+        crate::idle::pure_call(cpu, None);
+        crate::idle::reads_arguments(cpu);
+        crate::idle::reads_also(cpu, at, len);
+    }
     Some(0)
 }
 
@@ -919,7 +950,7 @@ const MCIERR_DEVICE_TYPE_REQUIRED: u32 = 287;
 /// worked.
 pub fn mci_execute(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = read_string(cpu, args[0], 1024)?;
-    let error = with_calls(cpu, |cpu| send_string(cpu, &text, 0, 0, 0))?;
+    let error = with_calls(cpu, |cpu| send_string(cpu, &text, None, 0, 0, 0))?;
     Some((error == 0) as u32)
 }
 
