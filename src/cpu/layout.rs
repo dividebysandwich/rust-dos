@@ -63,6 +63,18 @@ pub const BURST: usize = offset_of!(Cpu, bus.activity) + crate::autospeed::BURST
 pub const LAST_WRITE: usize = offset_of!(Cpu, bus.activity) + crate::autospeed::LAST_WRITE_AT;
 #[cfg_attr(not(dynrec), allow(dead_code))]
 pub const BURST_GAP: u64 = crate::autospeed::BURST_GAP;
+/// The clock's counts charged for I/O bus time, the fraction of a count
+/// that video memory's charges left over, and the charges
+/// (`bus::video_bus::VideoCost::fp`, u64s by `video_bus::slot`).
+#[cfg_attr(not(dynrec), allow(dead_code))]
+pub const STALLED: usize = offset_of!(Cpu, bus.clock.stalled);
+#[cfg_attr(not(dynrec), allow(dead_code))]
+pub const VIDEO_FRAC: usize = offset_of!(Cpu, bus.clock.video_frac);
+#[cfg_attr(not(dynrec), allow(dead_code))]
+pub const VIDEO_COST: usize = offset_of!(Cpu, bus.video_cost.fp);
+/// The reads' charges not made yet (`VideoCost::reads`, a `Cell<u64>`).
+#[cfg_attr(not(dynrec), allow(dead_code))]
+pub const VIDEO_READS: usize = offset_of!(Cpu, bus.video_cost.reads);
 /// What `Activity::video_write` keeps of a burst's bytes in the picture:
 /// how many, and the lowest offset and the one past the highest.
 pub const SHOWN_BYTES: usize = offset_of!(Cpu, bus.activity) + crate::autospeed::SHOWN_BYTES_AT;
@@ -108,6 +120,9 @@ pub mod fpu {
 
 const _: () = assert!(size_of::<CpuFlags>() == 4);
 const _: () = assert!(BUS.is_multiple_of(64) && ICOUNT == BUS && DEADLINE == BUS + 8);
+// `Clock::video_frac` fills the padding after `cycles_per_ms`: the clock
+// stays two cache lines, and the fields after it where they were.
+const _: () = assert!(size_of::<crate::timer::Clock>() == 128 && VIDEO_FRAC < BUS + 128);
 // And where the bus starts in `Cpu`. With the CPU moved within its 4 KB
 // page, Oni's translated code ran as fast or as slow as before, but with
 // the clock 32 bytes further on against the registers and the TLB's

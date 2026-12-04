@@ -1,0 +1,85 @@
+{
+ "cycles": 150000,
+ "start_time": "1997-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips"
+    ],
+    "/api/stats": [
+     "instructions",
+     "idle_skip.skipped"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "s010000"
+  },
+  {
+   "ms": 25000,
+   "shot": "s025000"
+  },
+  {
+   "ms": 40000,
+   "shot": "s040000"
+  },
+  {
+   "ms": 55000,
+   "shot": "s055000"
+  },
+  {
+   "ms": 70000,
+   "shot": "s070000"
+  },
+  {
+   "ms": 85000,
+   "shot": "s085000"
+  },
+  {
+   "ms": 100000,
+   "shot": "s100000"
+  },
+  {
+   "ms": 115000,
+   "shot": "s115000"
+  },
+  {
+   "ms": 130000,
+   "shot": "s130000"
+  },
+  {
+   "ms": 145000,
+   "shot": "s145000"
+  },
+  {
+   "ms": 160000,
+   "shot": "s160000"
+  },
+  {
+   "ms": 175000,
+   "shot": "s175000"
+  }
+ ]
+}

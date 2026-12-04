@@ -49,6 +49,9 @@ pub const CHANNELS: usize = 16;
 /// The loudest volume, in percent.
 pub const MAX_LEVEL: u16 = 200;
 
+/// How far a volume hotkey turns the master volume, in percent.
+pub const VOLUME_STEP: u16 = 5;
+
 /// The wettest mix of an effect, in percent, and the one where the music
 /// and the effect both play in full.
 pub const MAX_MIX: u16 = 100;
@@ -202,6 +205,20 @@ impl MixerSettings {
     /// Set a volume, at most `MAX_LEVEL`.
     pub fn set_level(&mut self, channel: Channel, percent: u16) {
         self.levels[channel.index()] = percent.min(MAX_LEVEL);
+    }
+
+    /// Turn a volume up or down by `VOLUME_STEP`, to the next multiple of
+    /// it, from 0 to `MAX_LEVEL`, as the volume hotkeys do. Returns the
+    /// new volume.
+    pub fn step_level(&mut self, channel: Channel, up: bool) -> u16 {
+        let level = self.level(channel);
+        let level = if up {
+            (level / VOLUME_STEP + 1) * VOLUME_STEP
+        } else {
+            level.saturating_sub(1) / VOLUME_STEP * VOLUME_STEP
+        };
+        self.set_level(channel, level);
+        self.level(channel)
     }
 }
 
@@ -697,6 +714,27 @@ mod tests {
         let mut settings = MixerSettings::default();
         settings.set_level(Channel::Fm, 500);
         assert_eq!(settings.level(Channel::Fm), MAX_LEVEL);
+        assert_eq!(settings.level(Channel::Sb), 100);
+    }
+
+    /// The volume hotkeys go in steps of 5, from a level between steps to
+    /// the next step, and stop at 0 and `MAX_LEVEL`.
+    #[test]
+    fn volume_steps() {
+        let mut settings = MixerSettings::default();
+        assert_eq!(settings.step_level(Channel::Master, true), 105);
+        assert_eq!(settings.step_level(Channel::Master, false), 100);
+        assert_eq!(settings.step_level(Channel::Master, false), 95);
+        settings.set_level(Channel::Master, 83);
+        assert_eq!(settings.step_level(Channel::Master, true), 85);
+        settings.set_level(Channel::Master, 83);
+        assert_eq!(settings.step_level(Channel::Master, false), 80);
+        settings.set_level(Channel::Master, 3);
+        assert_eq!(settings.step_level(Channel::Master, false), 0);
+        assert_eq!(settings.step_level(Channel::Master, false), 0);
+        settings.set_level(Channel::Master, MAX_LEVEL - 2);
+        assert_eq!(settings.step_level(Channel::Master, true), MAX_LEVEL);
+        assert_eq!(settings.step_level(Channel::Master, true), MAX_LEVEL);
         assert_eq!(settings.level(Channel::Sb), 100);
     }
 
