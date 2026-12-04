@@ -247,8 +247,8 @@ fn sectors_whose_edc_fails_are_read_errors() {
         );
         assert_eq!(
             sense(&mut bus),
-            (0x03, 0x11, 0x00),
-            "unrecovered read error"
+            (0x03, 0x11, 0x05),
+            "L-EC uncorrectable error"
         );
     }
     // The information field names the sector that failed.

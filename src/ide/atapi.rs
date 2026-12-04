@@ -1229,9 +1229,11 @@ impl Atapi {
                 // as a medium error would say.
                 self.set_sense(0x05, 0x24, 0);
             } else {
-                // MEDIUM ERROR, UNRECOVERED READ ERROR: what a drive says
-                // of a sector it can't read, as copy protections expect.
-                self.set_sense(0x03, 0x11, 0);
+                // MEDIUM ERROR, L-EC UNCORRECTABLE ERROR (11h/05h): what
+                // a real drive (an LG BU40N) says of a pressed disc's
+                // sector it can't read, for READ(10), READ CD and READ
+                // CD MSF alike, and what copy protections expect.
+                self.set_sense(0x03, 0x11, 0x05);
                 if let Some(lba) = unreadable {
                     // The information field holds the sector that failed.
                     self.sense[0] |= 0x80;
