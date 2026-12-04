@@ -700,6 +700,10 @@ Doesn't reach:
 - A CD's volume information: Magic and Mayhem's menu and Enemy
   Infestation's setup don't call `GetVolumeInformationA`. No program at
   hand that works on main asks it of a CD without Joliet names (#2589).
+- A file's icons (SHELL32's `ExtractIconA`): Adrenix `ADRENIXD.EXE` to
+  its menu and Quake's `QLAUNCH.EXE` import it but don't call it. Need
+  for Speed: Porsche 2000's disc `AUTORUN.EXE` calls `ExtractIconExA`,
+  which main lacks (#3007).
 
 ## Candidates to confirm
 
