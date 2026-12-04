@@ -6,9 +6,9 @@
  *
  * Hardcore 4x4 takes a frame's length from GetTickCount / 5, times 0.3,
  * and one of its palette fades divides by that truncated to a whole
- * number, times 4. So a frame 1 to 19 ms long by GetTickCount divides
- * by 0. Whether that can happen depends on the steps GetTickCount
- * takes.
+ * number, times 4. So a frame of 1 to 3 steps, which by GetTickCount
+ * can be 1 to 19 ms long, divides by 0. Whether that can happen depends
+ * on the steps GetTickCount takes.
  *
  * In each phase, the program reads both clocks in a loop for about two
  * seconds, and logs how many times each step (a change from one read to
