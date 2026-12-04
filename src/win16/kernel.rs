@@ -1491,21 +1491,17 @@ fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         crate::idle::reads_also(cpu, at, bytes.len() as u32 + 1);
     }
     let name = crate::dosstr::from_bytes(&bytes);
-    let file = name.rsplit(['\\', '/', ':']).next().unwrap_or(&name);
+    let file = module::file_name_of(&name);
     let base = file.split('.').next().unwrap_or("").to_ascii_uppercase();
     // A module's name first, then the name of the file it was loaded
     // from, as KERNEL does: GetModuleHandle("KRNL386.EXE") is KERNEL's
     // handle, which Instalit's setups (Shadow of the Horned Rat) ask for
     // to tell Windows 95 from Windows 3.1.
-    let loaded_from = |m: &&super::Module16| {
-        let loaded = m.path.rsplit(['\\', '/', ':']).next().unwrap_or(&m.path);
-        loaded.eq_ignore_ascii_case(file)
-    };
     let modules = &cpu.bus.win32.win16.modules;
     let found = modules
         .iter()
         .find(|m| m.name == base)
-        .or_else(|| modules.iter().find(loaded_from));
+        .or_else(|| modules.iter().find(|m| module::loaded_from(m, file)));
     Some(found.map_or(0, |m| m.handle) as u32)
 }
 
