@@ -152,7 +152,7 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "voodoo_renderer",
             desc: "3dfx renderer",
-            info: "Auto and OpenGL draw the 3dfx card's picture and the ToadForce's triangles with the frontend's OpenGL video driver (gl or glcore), the 3dfx card at the 3dfx scale; they take effect when content is loaded, and without that driver the software renderer draws. Software draws them on the processor, with the cards' exact pixels. The ToadForce needs desktop OpenGL 3.2. A Voodoo3 or Banshee is always drawn in software.",
+            info: "Auto and OpenGL draw the 3dfx card's picture and the ToadForce's triangles with the frontend's OpenGL video driver (gl or glcore), the 3dfx card at the 3dfx scale; they take effect when content is loaded, and without that driver the software renderer draws. Software draws them on the processor, with the cards' exact pixels. The ToadForce needs desktop OpenGL 3.2.",
             category: "video",
             target: config("emulator", "renderer"),
             values: configured(&[("auto", "Auto"), ("software", "Software"), ("opengl", "OpenGL")]),

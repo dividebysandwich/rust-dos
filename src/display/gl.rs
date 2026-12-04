@@ -5,12 +5,9 @@
 mod present_tests;
 mod xbrz;
 
-use rust_dos::toadforce::format::Surface;
-use rust_dos::toadforce::gl::HostSlot;
-use rust_dos::toadforce::gpu::Host;
-use rust_dos::voodoo::gl::{SharedGl, TextureBarrier, VoodooGl};
-use rust_dos::voodoo::gpu::GpuLink;
-use std::cell::RefCell;
+use rust_dos::render::cards::CardsGl;
+use rust_dos::render::host::ToadForcePicture;
+use rust_dos::voodoo::gl::TextureBarrier;
 use std::rc::Rc;
 use crate::config::Filter;
 use crate::video::Frame;
@@ -58,13 +55,13 @@ struct Program {
 // `GlScreen`: nothing else in the program makes one.
 pub struct GlScreen {
     // Dropped in this order: the functions, the context, then the window.
-    // The 3dfx card shares the functions and its renderer (`voodoo_link`)
+    // The 3dfx card shares the functions and its renderer (`SharedGl`)
     // until this ends, which ends the renderer.
     gl: Rc<glow::Context>,
-    /// The ToadForce's host renderer, made the first time a card asks
-    /// for one (`toadforce_link`). Before the context, which it needs
-    /// to end.
-    toadforce: HostSlot,
+    /// The 3D cards drawn on the window's context, as the libretro core
+    /// draws them (`rust_dos::render::cards`). Before the context, which
+    /// their renderers need to end.
+    cards: CardsGl,
     _context: GLContext,
     window: Window,
     glsl: Glsl,
@@ -102,15 +99,6 @@ pub struct GlScreen {
     /// The scaling filter without a look.
     filter: Filter,
     renderer: String,
-    /// The 3dfx card drawn with OpenGL, and why it can't be if it can't.
-    voodoo: Rc<RefCell<Option<VoodooGl>>>,
-    voodoo_failed: Option<String>,
-    /// The context's texture barrier, if it has one, for the card's
-    /// blending (`VoodooGl::set_texture_barrier`).
-    texture_barrier: Option<TextureBarrier>,
-    /// Whether the log said that a Banshee's 2D operations stay on the
-    /// CPU (`VoodooGl::gpu_2d_problem`).
-    gpu_2d_logged: bool,
     /// What screenshots and recordings of the look are drawn with, made
     /// the first time one is (`capture`).
     capture: Option<Capture>,
@@ -132,8 +120,6 @@ pub struct GlScreen {
 impl Drop for GlScreen {
     fn drop(&mut self) {
         drop(self.stage.take());
-        // A link the card still has finds no renderer from now on.
-        self.drop_voodoo();
     }
 }
 
@@ -240,8 +226,10 @@ impl GlScreen {
         };
         let renderer =
             format!("OpenGL {} on {} ({}), {:?}", version_name, device_name, vendor, glsl);
+        let gl = Rc::new(gl);
         Ok(Self {
-            gl: Rc::new(gl),
+            cards: CardsGl::new(Rc::clone(&gl), glsl, &renderer, texture_barrier),
+            gl,
             _context: context,
             window,
             glsl,
@@ -266,18 +254,6 @@ impl GlScreen {
             scale_lines: true,
             filter: Filter::Sharp,
             renderer,
-            toadforce: HostSlot::default(),
-            voodoo: Rc::new(RefCell::new(None)),
-            // The window asks for desktop OpenGL, so this is a driver that
-            // gave ES anyway. With `gpu_2d` the window's renderer becomes
-            // the card's GPU link (`voodoo_link`), which reads depth and
-            // the card's memory back in formats OpenGL ES 3.0 doesn't
-            // read. The libretro core, which never makes that link, draws
-            // the card on ES.
-            voodoo_failed: (glsl == Glsl::Es300)
-                .then(|| "OpenGL ES can't read the card's buffers back".to_string()),
-            texture_barrier,
-            gpu_2d_logged: false,
             capture: None,
             layer: None,
             layer_generation: None,
@@ -616,147 +592,32 @@ impl GlScreen {
         scale
     }
 
-    /// Whether a card has a link to this window's host renderer.
-    pub fn toadforce_linked(&self) -> bool {
-        self.toadforce.linked()
-    }
-
-    /// Whether `toadforce_link` has yet to make the host renderer, or
-    /// to find that it can't.
-    pub fn toadforce_unmade(&self) -> bool {
-        self.toadforce.unmade()
-    }
-
-    /// Don't make the host renderer: `toadforce_link` gives `reason`.
-    pub fn toadforce_refuse(&mut self, reason: String) {
-        self.toadforce.refuse(reason);
-    }
-
-    /// What the host renderer has had to say for the log since the
-    /// last call (`ToadForceGl::take_notes`).
-    pub fn toadforce_notes(&self) -> Vec<String> {
-        self.toadforce.notes()
-    }
-
-    /// A link to this window's host renderer for a ToadForce
-    /// (`HostSlot::link`). The error says why OpenGL can't draw the
-    /// card here.
-    pub fn toadforce_link(&mut self) -> Result<Box<dyn Host>, &str> {
-        self.toadforce.link(&self.gl, self.glsl)
-    }
-
-    /// Whether the 3dfx card can be drawn with OpenGL here, or why not.
-    pub fn voodoo_problem(&self) -> Option<&str> {
-        self.voodoo_failed.as_deref()
-    }
-
-    /// Whether `run_voodoo` has yet to make the 3dfx card's renderer, or
-    /// to find that it can't.
-    pub fn voodoo_unmade(&self) -> bool {
-        self.voodoo.borrow().is_none() && self.voodoo_failed.is_none()
-    }
-
-    /// Don't make the 3dfx card's renderer: `run_voodoo` gives `reason`.
-    pub fn voodoo_refuse(&mut self, reason: String) {
-        self.voodoo_failed = Some(reason);
-    }
-
-    /// The 3dfx card's OpenGL settings, if it is drawn.
-    pub fn voodoo_scale(&self) -> Option<(u32, u32, u32)> {
-        let voodoo = self.voodoo.borrow();
-        voodoo.as_ref().map(|v| (v.scale(), v.samples(), v.anisotropy()))
-    }
-
-    /// Stop drawing the 3dfx card.
-    pub fn drop_voodoo(&mut self) {
-        let voodoo = self.voodoo.borrow_mut().take();
-        if let Some(voodoo) = voodoo {
-            voodoo.destroy(&self.gl);
-        }
-    }
-
-    /// The renderer for the 3dfx card to do its 2D operations with
-    /// between frames (`voodoo::gpu`).
-    pub fn voodoo_link(&self) -> Box<dyn GpuLink> {
-        Box::new(SharedGl {
-            gl: self.gl.clone(),
-            renderer: self.voodoo.clone(),
-        })
-    }
-
-    /// Draw what the 3dfx card recorded, at `scale` times its size with
-    /// `samples` a pixel and `anisotropy` for textures, dithering as the
-    /// card does with `dither` (`voodoo_dither`). The error says why OpenGL
-    /// can't; whether the picture may have changed.
-    pub fn run_voodoo(
-        &mut self,
-        recording: rust_dos::voodoo::mirror::Frame,
-        scale: u32,
-        samples: u32,
-        anisotropy: u32,
-        dither: bool,
-    ) -> Result<bool, String> {
-        if self.voodoo_scale().is_some_and(|now| now != (scale, samples, anisotropy)) {
-            self.drop_voodoo();
-        }
-        if self.voodoo.borrow().is_none() {
-            if let Some(problem) = &self.voodoo_failed {
-                return Err(problem.clone());
-            }
-            match VoodooGl::new(&self.gl, self.glsl, scale, samples, anisotropy) {
-                Ok(mut voodoo) => {
-                    voodoo.set_texture_barrier(self.texture_barrier);
-                    *self.voodoo.borrow_mut() = Some(voodoo);
-                }
-                Err(e) => {
-                    eprintln!("[DISPLAY] {}", e);
-                    self.voodoo_failed = Some(e.clone());
-                    return Err(e);
-                }
-            }
-        }
-        // A Banshee's picture needs its compositor, which may not compile
-        // here: the software renderer draws it from then on.
-        let problem = recording
-            .scanout
-            .as_ref()
-            .and_then(|_| self.voodoo.borrow().as_ref()?.banshee_problem().map(str::to_string));
-        if let Some(problem) = problem {
-            eprintln!("[DISPLAY] {}", problem);
-            self.voodoo_failed = Some(problem.clone());
-            self.drop_voodoo();
-            return Err(problem);
-        }
-        // Without the 2D operations' program, a Banshee does them in
-        // software, which the log says the first time it draws.
-        if recording.scanout.is_some() && !self.gpu_2d_logged {
-            let voodoo = self.voodoo.borrow();
-            if let Some(problem) = voodoo.as_ref().and_then(|v| v.gpu_2d_problem()) {
-                eprintln!("[DISPLAY] 2D operations stay on the CPU: {problem}");
-                self.gpu_2d_logged = true;
-            }
-        }
-        Ok(self.voodoo.borrow_mut().as_mut().is_some_and(|voodoo| {
-            voodoo.set_dither(dither);
-            voodoo.run(&self.gl, recording)
-        }))
+    /// The 3D cards on the window's context (`rust_dos::render::cards`).
+    pub fn cards(&mut self) -> &mut CardsGl {
+        &mut self.cards
     }
 
     /// The 3dfx card's picture as OpenGL last composed it, read back at
-    /// the card's resolution (`VoodooGl::read_picture`).
+    /// the card's resolution (`CardsGl::voodoo_picture`).
     pub fn voodoo_picture(&mut self) -> Option<Frame> {
-        self.voodoo.borrow().as_ref()?.read_picture(&self.gl)
+        self.cards.voodoo_picture()
     }
 
-    /// Show the 3dfx card's picture, with what `screen` has over `base`
-    /// (the settings window, messages) on it, letterboxed at `display`
-    /// proportions. False if it has none to show.
-    pub fn present_voodoo(&mut self, screen: &Frame, base: &Frame, display: (u32, u32)) -> bool {
-        let composed = self.voodoo.borrow_mut().as_mut().and_then(|voodoo| {
-            let (texture, size) = voodoo.composite(&self.gl, screen, base)?;
-            Some((texture, size, voodoo.scale()))
-        });
-        let Some((texture, size, scale)) = composed else { return false };
+    /// Show the card's picture (`CardsGl::composite`): the ToadForce's
+    /// `toadforce`, from the host renderer's copy, or else the 3dfx
+    /// card's, with what `screen` has over `base` (the settings window,
+    /// messages) on it, letterboxed at `display` proportions. False if
+    /// there is none to show.
+    pub fn present_card(
+        &mut self,
+        screen: &Frame,
+        base: &Frame,
+        toadforce: Option<&ToadForcePicture>,
+        display: (u32, u32),
+    ) -> bool {
+        let Some((texture, size, scale)) = self.cards.composite(screen, base, toadforce) else {
+            return false;
+        };
         self.xbrz_frame.invalidate();
         let line = shader::line_scale(self.scale_lines.then_some(scale));
         // SAFETY: see `GlScreen`.
@@ -768,36 +629,6 @@ impl GlScreen {
             }
         }
         self.draw(texture, size, display, None, line);
-        true
-    }
-
-    /// Show the ToadForce's picture `surface` from the host renderer's
-    /// copy of it (`ToadForceGl::composite`), through the card's gamma
-    /// `ramp` if it has one, with what `screen` has over `base` on it,
-    /// letterboxed at `display` proportions. False if the renderer has
-    /// none to show.
-    pub fn present_toadforce(
-        &mut self,
-        surface: &Surface,
-        ramp: Option<&[u32; 256]>,
-        screen: &Frame,
-        base: &Frame,
-        display: (u32, u32),
-    ) -> bool {
-        let composed = self.toadforce.composite(surface, ramp, screen, base);
-        let Some((texture, size)) = composed else {
-            return false;
-        };
-        self.xbrz_frame.invalidate();
-        // SAFETY: see `GlScreen`.
-        unsafe {
-            self.gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-            self.set_filter();
-            if shader::needs_mipmaps(self.active) {
-                self.gl.generate_mipmap(glow::TEXTURE_2D);
-            }
-        }
-        self.draw(texture, size, display, None, 1.0);
         true
     }
 

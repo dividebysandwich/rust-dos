@@ -1,0 +1,383 @@
+//! The 3D cards on the host's OpenGL, one lifecycle for every frontend
+//! (#3097): the program's window and the libretro core each make a
+//! `CardsGl` on their context, and it sets the cards' renderers up,
+//! falls back to the cards' own rasterisers where OpenGL can't draw,
+//! links the cards to the renderers, draws what they recorded, composes
+//! their pictures, and reads back what only the GPU has before the
+//! context goes. A frontend keeps only its context, the framebuffer and
+//! the look it shows the picture with, and its notice that the context
+//! goes (`unlink`).
+//!
+//! - The 3dfx card (`voodoo::gl`): the card records its drawing, which
+//!   the renderer draws at `voodoo_scale` times its size. A Banshee's or
+//!   Voodoo3's picture is its desktop, overlay and cursor, which the
+//!   renderer composes as the card's video processor does. Outside a
+//!   deterministic run the card does its 2D operations with the
+//!   renderer too, and with `voodoo_readback=gpu` reads of its buffers
+//!   get the renderer's pictures of them (`voodoo::gpu`), on desktop
+//!   OpenGL: OpenGL ES 3 can't read the card's buffers back in their
+//!   formats, so there the card keeps its 2D operations and reads.
+//! - The ToadForce (`toadforce::gl`): the renderer draws the card's
+//!   triangles, and the picture can be shown from its own copy of the
+//!   surface on the screen.
+//!
+//! Making a renderer runs the graphics driver's compiler, and a driver
+//! that crashes there ends the frontend. The setup is marked in the
+//! frontend's folder (`setup_guard`), so that the next start on that
+//! driver draws in software, unless the setting is `opengl`.
+
+use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use super::Renderer;
+use super::host::{ToadForcePicture, VoodooRun, toadforce_on_gl, voodoo_on_gl};
+use crate::bus::Bus;
+use crate::setup_guard::{self, SetupGuard};
+use crate::toadforce::gl::{HostSlot, SETUP_CRASHED, SETUP_MARK};
+use crate::video::Frame;
+use crate::video::shader::Glsl;
+use crate::voodoo::gl::{SharedGl, TextureBarrier, VoodooGl};
+use crate::voodoo::{SETUP_CRASHED as VOODOO_SETUP_CRASHED, SETUP_MARK as VOODOO_SETUP_MARK};
+use crate::voodoo::VoodooSettings;
+
+/// The cards' renderers on one context. Every call is made with the
+/// context current; drop it while it still is, as the renderers delete
+/// what they made in it.
+pub struct CardsGl {
+    gl: Rc<glow::Context>,
+    glsl: Glsl,
+    /// The context's driver and rust-dos's version: a setup's mark is
+    /// kept by it.
+    setup_key: String,
+    /// The context's texture barrier, for the 3dfx card's blending.
+    texture_barrier: Option<TextureBarrier>,
+    /// The 3dfx card's renderer, shared with the card's link to it for
+    /// its 2D operations between frames (`SharedGl`).
+    voodoo: Rc<RefCell<Option<VoodooGl>>>,
+    /// Why OpenGL can't draw the 3dfx card, once it couldn't.
+    voodoo_failed: Option<String>,
+    /// Whether the log said why OpenGL doesn't draw the 3dfx card.
+    voodoo_said: bool,
+    /// Whether the log said why a Banshee's 2D operations stay on the CPU.
+    gpu_2d_said: bool,
+    /// The mark that the 3dfx card's renderer is being set up, kept to
+    /// the frame after.
+    voodoo_guard: Option<SetupGuard>,
+    /// The ToadForce's renderer, made the first time a card asks for one.
+    toadforce: HostSlot,
+    /// Whether the log said why OpenGL doesn't draw the ToadForce.
+    toadforce_said: bool,
+    /// The mark that the ToadForce's renderer is being set up, kept to
+    /// the frame after.
+    toadforce_guard: Option<SetupGuard>,
+}
+
+impl CardsGl {
+    /// The cards' renderers on `gl`, a context of the dialect `glsl`,
+    /// whose driver `driver` names.
+    pub fn new(
+        gl: Rc<glow::Context>,
+        glsl: Glsl,
+        driver: &str,
+        texture_barrier: Option<TextureBarrier>,
+    ) -> Self {
+        CardsGl {
+            gl,
+            glsl,
+            setup_key: format!("{} {}", env!("CARGO_PKG_VERSION"), driver),
+            texture_barrier,
+            voodoo: Rc::new(RefCell::new(None)),
+            voodoo_failed: None,
+            voodoo_said: false,
+            gpu_2d_said: false,
+            voodoo_guard: None,
+            toadforce: HostSlot::default(),
+            toadforce_said: false,
+            toadforce_guard: None,
+        }
+    }
+
+    /// Whether the card's 2D operations and reads can go to the GPU
+    /// here: OpenGL ES 3 reads none of the card's buffers back in their
+    /// formats.
+    fn gpu_link_here(&self) -> bool {
+        self.glsl != Glsl::Es300
+    }
+
+    fn drop_voodoo(&mut self) {
+        let voodoo = self.voodoo.borrow_mut().take();
+        if let Some(voodoo) = voodoo {
+            voodoo.destroy(&self.gl);
+        }
+    }
+
+    /// The scale, samples and anisotropy the 3dfx card's renderer draws
+    /// with, while there is one.
+    fn voodoo_key(&self) -> Option<(u32, u32, u32)> {
+        let voodoo = self.voodoo.borrow();
+        voodoo.as_ref().map(|v| (v.scale(), v.samples(), v.anisotropy()))
+    }
+
+    /// Where `renderer` asks for OpenGL in a run that is `deterministic`
+    /// or not (`voodoo_on_gl`), draw what the 3dfx card recorded with
+    /// OpenGL. Otherwise, or where OpenGL can't draw it, the card stops
+    /// recording and its own rasteriser draws; the log says why once.
+    /// The renderer's setup is marked in `dir` (None marks none). Called
+    /// every frame, before the frame's picture is made.
+    pub fn run_voodoo(
+        &mut self,
+        bus: &mut Bus,
+        renderer: Renderer,
+        settings: &VoodooSettings,
+        deterministic: bool,
+        dir: Option<&Path>,
+    ) -> VoodooRun {
+        // A frame went by since the renderer was set up.
+        self.voodoo_guard = None;
+        let want = voodoo_on_gl(renderer, deterministic);
+        let Some(card) = bus.voodoo.as_mut() else {
+            self.drop_voodoo();
+            return VoodooRun::default();
+        };
+        if !want || self.voodoo_failed.is_some() {
+            card.set_mirror(false);
+            self.drop_voodoo();
+            return VoodooRun::default();
+        }
+        let mut changed = false;
+        // A new card, context, scale or sampling setting: start again
+        // from the card's memory.
+        let key = (settings.scale, settings.msaa, settings.anisotropy);
+        if !card.mirror_attached() || self.voodoo_key() != Some(key) {
+            card.set_mirror(false);
+            card.set_mirror(true);
+            self.drop_voodoo();
+            changed = true;
+        }
+        let Some(recording) = card.take_mirror() else {
+            return VoodooRun { shown: false, changed };
+        };
+        let shown = recording.shown();
+        if self.voodoo.borrow().is_none() {
+            let force = renderer == Renderer::OpenGl;
+            let made = match setup_guard::begin(dir, VOODOO_SETUP_MARK, &self.setup_key, force) {
+                setup_guard::Begin::Go(guard) => {
+                    self.voodoo_guard = guard;
+                    bus.log_string("[3DFX] Setting up the OpenGL renderer");
+                    bus.flush_log();
+                    VoodooGl::new(&self.gl, self.glsl, key.0, key.1, key.2)
+                }
+                setup_guard::Begin::Crashed => Err(VOODOO_SETUP_CRASHED.to_string()),
+            };
+            match made {
+                Ok(mut voodoo) => {
+                    voodoo.set_texture_barrier(self.texture_barrier);
+                    *self.voodoo.borrow_mut() = Some(voodoo);
+                }
+                Err(e) => return self.voodoo_fails(bus, renderer, e),
+            }
+        }
+        // A Banshee's picture needs its compositor, which may not compile
+        // here: the software renderer draws it from then on.
+        let problem = recording.scanout.as_ref().and_then(|_| {
+            self.voodoo.borrow().as_ref()?.banshee_problem().map(str::to_string)
+        });
+        if let Some(problem) = problem {
+            return self.voodoo_fails(bus, renderer, problem);
+        }
+        let gpu_link = !deterministic && self.gpu_link_here();
+        // Without the 2D operations' program, a Banshee does them in
+        // software, which the log says the first time it draws.
+        if gpu_link && recording.scanout.is_some() && !self.gpu_2d_said {
+            let voodoo = self.voodoo.borrow();
+            if let Some(problem) = voodoo.as_ref().and_then(|v| v.gpu_2d_problem()) {
+                bus.log_string(&format!("[3DFX] 2D operations stay on the CPU: {problem}"));
+                self.gpu_2d_said = true;
+            }
+        }
+        changed |= self.voodoo.borrow_mut().as_mut().is_some_and(|voodoo| {
+            voodoo.set_dither(settings.dither);
+            voodoo.run(&self.gl, recording)
+        });
+        let Some(card) = bus.voodoo.as_mut() else {
+            return VoodooRun { shown: false, changed };
+        };
+        // The card does its 2D operations with the renderer from now on,
+        // until `set_mirror(false)` or `unlink` takes the link away, and
+        // reads of the buffers get the renderer's pictures of them where
+        // the settings ask for it.
+        if gpu_link && !card.gpu_linked() {
+            card.set_gpu_link(Some(Box::new(SharedGl {
+                gl: self.gl.clone(),
+                renderer: self.voodoo.clone(),
+            })));
+        }
+        card.set_gpu_reads(settings.gpu_reads && card.gpu_linked());
+        VoodooRun { shown, changed }
+    }
+
+    /// OpenGL can't draw the 3dfx card (`problem`): its own rasteriser
+    /// draws it from now on, and the log says why once.
+    fn voodoo_fails(&mut self, bus: &mut Bus, renderer: Renderer, problem: String) -> VoodooRun {
+        self.voodoo_guard = None;
+        if let Some(card) = bus.voodoo.as_mut() {
+            card.set_mirror(false);
+        }
+        self.drop_voodoo();
+        if !std::mem::replace(&mut self.voodoo_said, true) {
+            bus.log_string(&format!(
+                "[3DFX] renderer={}: {}; the software renderer draws",
+                renderer.name(),
+                problem
+            ));
+        }
+        self.voodoo_failed = Some(problem);
+        VoodooRun { shown: false, changed: true }
+    }
+
+    /// Have OpenGL draw a ToadForce's triangles where `renderer` asks
+    /// for it and the run doesn't ask for `software` (`toadforce_on_gl`),
+    /// or the card's own rasteriser otherwise. Called every frame: a new
+    /// machine's card, or one whose link is to a context that is gone,
+    /// gets the renderer, and a changed setting takes effect. The
+    /// renderer's setup is marked in `dir` (None marks none). True if the
+    /// card's picture now comes from card memory again, which the
+    /// frontend draws all of then.
+    pub fn run_toadforce(
+        &mut self,
+        bus: &mut Bus,
+        renderer: Renderer,
+        software: bool,
+        dir: Option<&Path>,
+    ) -> bool {
+        // A frame went by since the renderer was set up, whatever the
+        // card and the setting are now.
+        self.toadforce_guard = None;
+        if !bus.toadforce() {
+            return false;
+        }
+        let problem = if toadforce_on_gl(renderer, software) {
+            for note in self.toadforce.notes() {
+                bus.log_string(&note);
+            }
+            if bus.toadforce_hosted() && self.toadforce.linked() {
+                return false;
+            }
+            if self.toadforce.unmade() {
+                let force = renderer == Renderer::OpenGl;
+                match setup_guard::begin(dir, SETUP_MARK, &self.setup_key, force) {
+                    setup_guard::Begin::Go(guard) => self.toadforce_guard = guard,
+                    setup_guard::Begin::Crashed => {
+                        bus.log_string(&format!("[TOADFORCE] {SETUP_CRASHED}"));
+                        self.toadforce.refuse(SETUP_CRASHED.to_string());
+                    }
+                }
+                if self.toadforce.unmade() {
+                    bus.log_string("[TOADFORCE] Setting up the OpenGL renderer");
+                    bus.flush_log();
+                }
+            }
+            let linked = self.toadforce.link(&self.gl, self.glsl).map_err(str::to_string);
+            for note in self.toadforce.notes() {
+                bus.log_string(&note);
+            }
+            match linked {
+                Ok(link) => {
+                    bus.toadforce_set_host(Some(link));
+                    bus.log_string("[TOADFORCE] OpenGL draws the card's triangles");
+                    bus.flush_log();
+                    return false;
+                }
+                Err(problem) => {
+                    self.toadforce_guard = None;
+                    Some(problem)
+                }
+            }
+        } else {
+            None
+        };
+        // `auto` settles for the software renderer without a word.
+        if let Some(problem) = problem.filter(|_| renderer == Renderer::OpenGl)
+            && !std::mem::replace(&mut self.toadforce_said, true)
+        {
+            bus.log_string(&format!(
+                "[TOADFORCE] renderer=opengl: {problem}; the software renderer draws"
+            ));
+        }
+        // A link to a renderer that doesn't draw, or to a context that is
+        // gone, goes.
+        if bus.toadforce_hosted() {
+            bus.toadforce_set_host(None);
+            bus.vga.mark_dirty_full();
+            return true;
+        }
+        false
+    }
+
+    /// The ToadForce's picture to show this frame from the renderer's
+    /// own copy of the surface on the screen, which is then not read
+    /// back into card memory, and the card's gamma ramp. Without
+    /// `wanted`, and where the renderer hasn't the surface, the picture
+    /// comes from card memory as ever (None). Called every frame, before
+    /// the frame's picture is made.
+    pub fn toadforce_picture(&mut self, bus: &mut Bus, wanted: bool) -> Option<ToadForcePicture> {
+        if !wanted || !self.toadforce.linked() || !bus.toadforce() {
+            return None;
+        }
+        let surface = bus.toadforce_host_picture()?;
+        Some(ToadForcePicture { surface, ramp: bus.toadforce_gamma() })
+    }
+
+    /// The card's picture as a texture, its size and the card's scale:
+    /// the ToadForce's `toadforce` (`toadforce_picture`), or else the
+    /// 3dfx card's that `run_voodoo` drew, each with `screen`'s pixels
+    /// over it where they differ from `base` (the settings window,
+    /// messages). None if there is none to show.
+    pub fn composite(
+        &mut self,
+        screen: &Frame,
+        base: &Frame,
+        toadforce: Option<&ToadForcePicture>,
+    ) -> Option<(glow::Texture, (u32, u32), u32)> {
+        if let Some(picture) = toadforce {
+            let (texture, size) =
+                self.toadforce.composite(&picture.surface, picture.ramp.as_ref(), screen, base)?;
+            return Some((texture, size, 1));
+        }
+        let mut voodoo = self.voodoo.borrow_mut();
+        let voodoo = voodoo.as_mut()?;
+        let (texture, size) = voodoo.composite(&self.gl, screen, base)?;
+        Some((texture, size, voodoo.scale()))
+    }
+
+    /// The 3dfx card's picture as OpenGL last composed it, read back at
+    /// the card's resolution (`VoodooGl::read_picture`).
+    pub fn voodoo_picture(&self) -> Option<Frame> {
+        self.voodoo.borrow().as_ref()?.read_picture(&self.gl)
+    }
+
+    /// The context is about to go: read back into card memory what only
+    /// the GPU has of the cards' pixels, and take the cards' links to
+    /// the renderers away. The next frame links them to the renderers of
+    /// the context there is then.
+    pub fn unlink(bus: &mut Bus) {
+        if bus.toadforce_hosted() {
+            bus.toadforce_set_host(None);
+            bus.vga.mark_dirty_full();
+        }
+        if let Some(card) = bus.voodoo.as_mut()
+            && card.gpu_linked()
+        {
+            card.set_gpu_link(None);
+        }
+    }
+}
+
+impl Drop for CardsGl {
+    fn drop(&mut self) {
+        // A link the card still has finds no renderer from now on.
+        self.drop_voodoo();
+        // The ToadForce's renderer deletes what it made as its slot goes.
+    }
+}

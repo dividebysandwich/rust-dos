@@ -18,6 +18,8 @@ use rust_dos::joystick::{PAD_A, PAD_B, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, PA
 use rust_dos::keyboard;
 use rust_dos::keylayout::Layout;
 use rust_dos::mount::MountSpec;
+use rust_dos::render::cards::CardsGl;
+use rust_dos::render::host::wants_opengl;
 use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::timer::{PIT_HZ, Pacer};
 use rust_dos::video::{self, Frame};
@@ -87,7 +89,7 @@ pub struct Core {
     pub memmap: Published,
     /// Whether a card of the machine, or of the machine the game's
     /// profile gives it, draws with the frontend's OpenGL
-    /// (`wants_opengl`).
+    /// (`rust_dos::render::host::wants_opengl`).
     pub opengl: bool,
     /// The save states' buffer size, once asked for.
     pub state_size: usize,
@@ -135,21 +137,6 @@ pub struct Core {
     mouse_buttons: u8,
     pointer_down: bool,
     exit_sent: bool,
-}
-
-/// Whether `settings` give the machine a card that draws with the
-/// frontend's OpenGL: a 3dfx card with `renderer=opengl`, a Voodoo
-/// Graphics or Voodoo2 with `renderer=auto` too, or a ToadForce unless
-/// `renderer=software`, as in the program's window. The core draws a
-/// Banshee or Voodoo3 in software whatever the setting
-/// (`Screen::run_voodoo`), so `auto` asks for no context for one.
-pub fn wants_opengl(settings: &rust_dos::config::Settings) -> bool {
-    let voodoo = settings.voodoo_renderer();
-    let add_on = settings.voodoo_board().is_some_and(|board| board.banshee().is_none());
-    voodoo == rust_dos::voodoo::Renderer::OpenGl
-        || (add_on && voodoo.wants_opengl(false))
-        || (settings.machine.is_toadforce()
-            && settings.toadforce_renderer() != rust_dos::toadforce::Renderer::Software)
 }
 
 /// A directory the frontend names, if it does.
@@ -574,13 +561,13 @@ impl Core {
         // something drawn over it mixes with it.
         let toadforce_renderer = self.m.settings.toadforce_renderer();
         let dir = Some(self.m.dirs.data.as_path());
-        crate::gl::with_screen(|s| s.run_toadforce(bus, toadforce_renderer, dir));
+        crate::gl::with_screen(|s| s.cards.run_toadforce(bus, toadforce_renderer, false, dir));
         let toadforce_memory = self.ui.is_open()
             || self.ui.overlay_shown()
             || self.wheel_view.is_some()
             || self.m.settings.monochrome.phosphor().is_some();
         let toadforce =
-            crate::gl::with_screen(|s| s.show_toadforce(bus, !toadforce_memory)).flatten();
+            crate::gl::with_screen(|s| s.cards.toadforce_picture(bus, !toadforce_memory)).flatten();
         // The CRTC picks up the Start Address the program flipped to at the
         // vertical retraces that passed.
         bus.sync_display();
@@ -588,8 +575,8 @@ impl Core {
         let renderer = self.m.settings.voodoo_renderer();
         let dir = Some(self.m.dirs.data.as_path());
         let voodoo_gl =
-            crate::gl::with_screen(|s| s.run_voodoo(bus, renderer, &voodoo_settings, dir))
-                .unwrap_or(false);
+            crate::gl::with_screen(|s| s.cards.run_voodoo(bus, renderer, &voodoo_settings, false, dir))
+                .is_some_and(|run| run.shown);
         if !voodoo_gl
             && !voodoo_picture
             && let Some(v) = &mut bus.voodoo
@@ -688,15 +675,12 @@ impl Core {
         if geometry.base_width > self.max_size.0 || geometry.base_height > self.max_size.1 {
             // The frontend may make its video driver again for the larger
             // picture, and take its context away within this call, while
-            // the machine is busy and `context_destroy` can't reach it. A
-            // ToadForce's pixels that only the GPU has are read back into
-            // card memory before that, and the next frame links the card
-            // to the renderer of the context there is then.
-            let bus = &mut self.m.cpu.bus;
-            if bus.toadforce_hosted() {
-                bus.toadforce_set_host(None);
-                bus.vga.mark_dirty_full();
-            }
+            // the machine is busy and `context_destroy` can't reach it. The
+            // pixels of a ToadForce or a 3dfx card that only the GPU has
+            // are read back into card memory before that, and the next
+            // frame links the card to the renderer of the context there
+            // is then.
+            CardsGl::unlink(&mut self.m.cpu.bus);
             self.max_size = (self.max_size.0.max(geometry.base_width), self.max_size.1.max(geometry.base_height));
             let geometry = self.geometry_now();
             let mut av = retro_system_av_info {
@@ -1108,37 +1092,5 @@ impl Core {
         self.m.cpu.bus.mount_drive(drive, path, opts, true)?;
         self.disk.drive = Some(drive);
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::wants_opengl;
-    use rust_dos::config::{Renderer, Settings};
-    use rust_dos::video::adapter::Adapter;
-
-    /// A ToadForce draws with the frontend's OpenGL unless the renderer
-    /// is software, as in the program's window; an add-on 3dfx card too;
-    /// a Voodoo3 or Banshee, which the core draws in software, only with
-    /// `renderer=opengl`; other machines with `renderer=opengl` alone.
-    #[test]
-    fn the_toadforce_asks_for_the_frontends_opengl() {
-        let with = |machine, add_on, renderer| {
-            let mut settings = Settings { machine, renderer, ..Settings::default() };
-            settings.voodoo.enabled = add_on;
-            wants_opengl(&settings)
-        };
-        assert!(with(Adapter::ToadForce, false, Renderer::Auto));
-        assert!(with(Adapter::ToadForce, false, Renderer::OpenGl));
-        assert!(!with(Adapter::ToadForce, false, Renderer::Software));
-        assert!(with(Adapter::Vga, false, Renderer::OpenGl));
-        assert!(!with(Adapter::Vga, false, Renderer::Auto));
-        assert!(!with(Adapter::Vga, false, Renderer::Software));
-        assert!(with(Adapter::Vga, true, Renderer::Auto));
-        assert!(with(Adapter::Vga, true, Renderer::OpenGl));
-        assert!(!with(Adapter::Vga, true, Renderer::Software));
-        assert!(!with(Adapter::Voodoo3, false, Renderer::Auto));
-        assert!(!with(Adapter::Banshee, false, Renderer::Auto));
-        assert!(with(Adapter::Voodoo3, false, Renderer::OpenGl));
     }
 }

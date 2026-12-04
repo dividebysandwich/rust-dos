@@ -140,8 +140,7 @@ swaps are held to `fps_cap`, the frame rate cap of every card
 cap](../CONFIGURATION.md#frame-rate-cap)).
 
 The Voodoo2 is a single board: SLI, two Voodoo2s drawing alternate
-lines, isn't emulated, so games see one card. The libretro core draws a
-Banshee or Voodoo3 in software whatever `voodoo_renderer` says.
+lines, isn't emulated, so games see one card.
 
 [The 3dfx OpenGL renderer](../CONFIGURATION.md#the-3dfx-opengl-renderer)
 explains the OpenGL settings, and [3dfx
