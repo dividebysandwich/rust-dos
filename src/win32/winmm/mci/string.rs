@@ -741,15 +741,17 @@ pub fn mci_send_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(MCIERR_MISSING_COMMAND_STRING);
     }
     let text = read_string(cpu, at, 1024)?;
-    // Where the text came from, when its length there is its length here.
-    let command = text.is_ascii().then_some((at, text.len() as u32 + 1));
+    // The bytes the call read, with the NUL that ended them: `read_string`
+    // makes a char of each byte, whose UTF-8 is longer when the byte is
+    // above 7Fh.
+    let command = Some((at, text.chars().count() as u32 + 1));
     with_calls(cpu, |cpu| send_string(cpu, &text, command, ret, size, hwnd))
 }
 
 /// mciSendStringA's work, for the command `text`, read from `command`
-/// (its address and length with the NUL) if it came from the program's
-/// memory: None when the thread waits for a play, or a page isn't
-/// there.
+/// (its address and length with the NUL; mciExecute, whose status
+/// returns nothing a loop could poll, gives none): None when the thread
+/// waits for a play, or a page isn't there.
 fn send_string(
     cpu: &mut Cpu,
     text: &str,
@@ -786,8 +788,10 @@ fn send_string(
         Err(e) => return Some(e),
     };
     let mut id = 0;
-    // Whether the command went to a device that was open already, and
-    // so leaves it as it was if the device's answer is steady.
+    // Whether the command went to a device that a command of its own
+    // opened, which the command leaves open, and as it was if the device's
+    // answer is steady. One opened for a command (`auto`) was opened by
+    // it, or may close at its end.
     let mut was_open = false;
     let error = match msg {
         MCI_SOUND => {
