@@ -720,4 +720,35 @@ mod tests {
         assert_eq!(COLORS.len(), 25);
         assert_eq!(COLORS[COLOR_BTNFACE as usize], 0xC0C0C0);
     }
+
+    fn brush_of(cpu: &mut Cpu, handle: u32) -> Brush {
+        match gdi32::gdi(cpu).get(handle).map(|o| &o.kind) {
+            Some(Kind::Brush { brush }) => brush.clone(),
+            _ => panic!("{handle:X} isn't a brush"),
+        }
+    }
+
+    /// With the standard colors, a scroll bar's brush is the gray
+    /// brush, a pattern, the same one each time, as Windows 98 SE gives
+    /// it (fixtures/probe-scrollbar-track); COLOR_SCROLLBAR's own brush
+    /// stays solid, and GetSysColorBrush gives nothing past the colors.
+    /// With a 3D highlight other than the window's color, the scroll bar
+    /// takes COLOR_SCROLLBAR's brush.
+    #[test]
+    fn a_scroll_bar_track_takes_the_gray_brush() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        init_colors(&mut cpu);
+        let control = |cpu: &mut Cpu| super::super::defwnd::control_color(cpu, 0, 0, 5);
+        let gray = control(&mut cpu);
+        assert_ne!(gray, 0);
+        assert_eq!(control(&mut cpu), gray);
+        let b = brush_of(&mut cpu, gray);
+        assert_eq!(b.style, gdi32::BS_PATTERN);
+        assert!(b.pattern.is_some());
+        let solid = brush(&mut cpu, COLOR_SCROLLBAR);
+        assert_eq!(brush_of(&mut cpu, solid).style, gdi32::BS_SOLID);
+        assert_eq!(brush(&mut cpu, COLORS.len() as u32), 0);
+        user(&mut cpu).colors[COLOR_BTNHIGHLIGHT as usize] = 0xE0E0E0;
+        assert_eq!(control(&mut cpu), solid);
+    }
 }
