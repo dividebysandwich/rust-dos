@@ -637,6 +637,10 @@ pub fn graph_disconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(result) = super::renderer::disconnect(cpu, id, own) {
         return Some(result);
     }
+    // A list skips a call it can't make, which would leave S_OK.
+    if method(cpu, pin, PIN_DISCONNECT).is_none() {
+        return Some(E_POINTER);
+    }
     let mut list = List::new(S_OK, THEN_DONE, id, 0, 0);
     list.call(cpu, pin, PIN_DISCONNECT, &[], TAKE_RESULT);
     list.start(cpu, 0)
@@ -661,6 +665,10 @@ pub fn graph_connect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let upstream = super::renderer::upstream(cpu, id);
     if upstream == 0 || super::object_of(cpu, out) != Some(upstream) {
+        // A list skips a call it can't make, which would leave S_OK.
+        if method(cpu, out, PIN_CONNECT).is_none() {
+            return Some(E_POINTER);
+        }
         let mut list = List::new(S_OK, THEN_DONE, id, 0, 0);
         list.call(cpu, out, PIN_CONNECT, &[input, 0], TAKE_RESULT);
         return list.start(cpu, 0);
