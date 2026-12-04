@@ -184,10 +184,14 @@ fn planar_steps(mode: u8, patterned: bool) {
     crtc(&mut cpu, 0x0D, start as u8);
     cpu.bus.vga.latch_start_address();
     check(&mut cpu, "scroll");
-    // Panned by three pixels, then five.
+    // Panned by three pixels, then five, each latched as the end of a
+    // vertical retrace latches it.
     attribute(&mut cpu, 0x13, 0x03);
+    cpu.bus.vga.latch_panning();
+    assert_eq!(cpu.bus.vga.pixel_panning(), 3, "mode {mode:02X}: panning not shown");
     check(&mut cpu, "pan");
     attribute(&mut cpu, 0x13, 0x05);
+    cpu.bus.vga.latch_panning();
     check(&mut cpu, "more pan");
     // Scrolled so that the third row runs past the end of the planes and
     // goes on at their start, then a byte changed in the part that

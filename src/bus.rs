@@ -3719,7 +3719,9 @@ impl Bus {
         let now = self.clock.now_ns();
         // The panning a retrace that ended since took, before the next
         // retrace's start latches the Start Address that goes with it.
-        self.vga.latch_panning(now);
+        if self.vga.retrace_ended(now) {
+            self.vga.latch_panning();
+        }
         if self.vga.retrace_began(now) {
             if self.virge() {
                 self.virge.set_status(crate::video::s3::virge::STAT_VSY);

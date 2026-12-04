@@ -58,7 +58,8 @@ pub struct VgaCard {
     /// other (`latch_panning`). DOSBox latches the two the same way. An
     /// EGA shows the register as written (`pixel_panning`).
     pub latched_pan: u8,
-    /// Vertical retraces that ended so far, to notice when another did.
+    /// `CrtTiming::retrace_ends` at the last `retrace_ended`, to notice
+    /// when another retrace ended.
     pan_latches: u64,
 
     /// The display timing the registers describe, computed when first
@@ -981,16 +982,13 @@ impl VgaCard {
         }
     }
 
-    /// Latch the Horizontal PEL Panning register if a vertical retrace
-    /// ended since the last call, at emulated time `t_ns`. The bus calls
-    /// this before each write of the register, so the value latched is the
-    /// one the register held when the retrace ended.
-    pub fn latch_panning(&mut self, t_ns: u64) {
-        let ends = self.timing().retrace_ends(t_ns);
-        if ends == self.pan_latches {
-            return;
-        }
-        self.pan_latches = ends;
+    /// Snapshot the Horizontal PEL Panning register (Attribute 13h) into
+    /// `latched_pan`, which the display shows. `Bus::sync_display` calls
+    /// this when a vertical retrace ended since it last looked
+    /// (`retrace_ended`). The bus syncs before each write of the register,
+    /// so the value latched is the one the register held when the retrace
+    /// ended.
+    pub fn latch_panning(&mut self) {
         let pan = self.attribute_regs[0x13];
         if pan != self.latched_pan {
             self.latched_pan = pan;
@@ -1256,6 +1254,15 @@ impl VgaCard {
         let began = retraces != self.retraces;
         self.retraces = retraces;
         began
+    }
+
+    /// Whether a vertical retrace ended since the last call, at emulated
+    /// time `t_ns`: that is when the VGA latches the pixel panning.
+    pub fn retrace_ended(&mut self, t_ns: u64) -> bool {
+        let ends = self.timing().retrace_ends(t_ns);
+        let ended = ends != self.pan_latches;
+        self.pan_latches = ends;
+        ended
     }
 }
 
