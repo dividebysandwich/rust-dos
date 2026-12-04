@@ -215,6 +215,55 @@ fn a_special_folder_is_made_when_asked_for() {
         assert_eq!(cpu.errorlevel, 1, "{core:?}: {}", printed(&cpu));
         let dir = host_file("folders", "WINDOWS\\Start Menu\\Programs");
         assert!(dir.is_some_and(|d| d.is_dir()), "{core:?}");
+        // Explorer has made StartUp, the special folder inside it.
+        let dir = host_file("folders", "WINDOWS\\Start Menu\\Programs\\StartUp");
+        assert!(dir.is_some_and(|d| d.is_dir()), "{core:?}");
+    }
+}
+
+/// A setup that reads the path of Programs from Shell Folders and lists
+/// the folders in it finds StartUp there, as on Windows, where Explorer
+/// has made every special folder (Yoda Stories' InstallShield setup,
+/// #3042).
+#[test]
+fn a_special_folder_read_from_the_registry_has_the_folders_inside_it() {
+    const HKEY_CURRENT_USER: i32 = 0x8000_0001u32 as i32;
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("ADVAPI32.dll", &["RegOpenKeyA", "RegQueryValueExA"]),
+    ];
+    const KEY: u32 = 0x60;
+    const SIZE: u32 = 0x64;
+    const DATA: u32 = 0x100;
+    let mut data = vec![0u8; 0x200];
+    put(
+        &mut data,
+        0,
+        b"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders\0",
+    );
+    put(&mut data, 0x50, b"Programs\0");
+    put(&mut data, SIZE as usize, &0x100u32.to_le_bytes());
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[HKEY_CURRENT_USER, l.at(0), l.at(KEY)])?;
+        check_eax(a, 0, 0)?;
+        a.push(l.at(SIZE))?;
+        a.push(l.at(DATA))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(0x50))?;
+        a.push(dword_ptr(l.at(KEY) as u64))?;
+        a.call(l.import(2))?;
+        check_eax(a, 0, 1)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let test = "folders_registry";
+        let mut cpu = machine(test, core, &[("T.EXE", code.clone())]);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 3, "{core:?}: {}", printed(&cpu));
+        let dir = host_file(test, "WINDOWS\\Start Menu\\Programs\\StartUp");
+        assert!(dir.is_some_and(|d| d.is_dir()), "{core:?}");
     }
 }
 
