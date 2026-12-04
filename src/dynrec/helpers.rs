@@ -1450,7 +1450,7 @@ jit_fn! {
                 }
                 0
             }
-            12 => {
+            super::uop::FYL2X_REG_OP => {
                 arithmetic::fyl2x(cpu);
                 0
             }
