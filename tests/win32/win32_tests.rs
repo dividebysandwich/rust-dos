@@ -1792,6 +1792,60 @@ fn a_peek_message_loop_that_waits_for_a_timer_is_skipped() {
     assert!(stats.skipped > 80 * ms, "{stats:?}");
 }
 
+/// Warhammer 40,000: Chaos Gate's wait for its next frame (#2953): a
+/// PeekMessageA that finds nothing, SetCursor(NULL) and timeGetTime in
+/// every pass, until 50 ms have gone by; then the same with the arrow,
+/// set once before the loop and again in every pass. Setting the cursor
+/// that is set changes nothing, so the passes are skipped in both loops,
+/// and come out the same as when they all run.
+#[test]
+fn a_peek_message_loop_that_sets_the_same_cursor_is_skipped() {
+    let user32: &[&str] = &["PeekMessageA", "SetCursor", "LoadCursorA"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user32), ("WINMM.DLL", &["timeGetTime"])];
+    // The MSG at 0.
+    let image = program(BASE, false, imports, &[0; 32], |a, l| {
+        let f = |name: &str| l.import(user32.iter().position(|n| *n == name).unwrap());
+        let time = l.import(user32.len());
+        // LoadCursorA(NULL, IDC_ARROW).
+        a.push(32512)?;
+        a.push(0)?;
+        a.call(f("LoadCursorA"))?;
+        a.mov(esi, eax)?;
+        for arrow in [false, true] {
+            if arrow {
+                a.push(esi)?;
+                a.call(f("SetCursor"))?;
+            }
+            a.call(time)?;
+            a.mov(ebx, eax)?;
+            let mut spin = a.create_label();
+            a.set_label(&mut spin)?;
+            a.push(1)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(l.data)?;
+            a.call(f("PeekMessageA"))?;
+            if arrow {
+                a.push(esi)?;
+            } else {
+                a.push(0)?;
+            }
+            a.call(f("SetCursor"))?;
+            a.call(time)?;
+            a.sub(eax, ebx)?;
+            a.cmp(eax, 50)?;
+            a.jb(spin)?;
+        }
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    });
+    let (stats, ms) = peek_lockstep("peek_set_cursor", image);
+    // The two waits come to 100 ms; the passes run to prove the loops
+    // are a small part of them.
+    assert!(stats.skipped > 80 * ms, "{stats:?}");
+}
+
 /// A thread sets a timer on a window of the program's main thread, as Age
 /// of Empires II's setup does from the thread that copies its files
 /// (#2832), while the main thread waits in GetMessageA with no timer of
