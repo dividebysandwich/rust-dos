@@ -703,12 +703,12 @@ fn gray_string_done(cpu: &mut Cpu, t: &Task, value: u32) -> u32 {
     let [mem, hdc, brush] = [t.var(GS_MEM), t.var(GS_HDC), t.var(GS_BRUSH)];
     let [x, y, cx, cy] = [t.var(GS_X), t.var(GS_Y), t.var(GS_CX), t.var(GS_CY)];
     gdi32::dc::select_object(cpu, &[mem, t.var(GS_OLD_FONT)]);
-    // Every other pixel white, in a checkerboard: the 50% gray.
-    let checker = halftone_brush(cpu);
+    // Every other pixel white, in a checkerboard: Windows' 50% gray
+    // brush, the one scroll bars' tracks take, which is GDI's own.
+    let checker = super::sysparams::gray_brush(cpu);
     let old = gdi32::dc::select_object(cpu, &[mem, checker]).unwrap_or(0);
     gdi32::draw::pat_blt(cpu, &[mem, 0, 0, cx, cy, DPO]);
     gdi32::dc::select_object(cpu, &[mem, old]);
-    gdi32::delete_object(cpu, &[checker]);
     // The black pixels, the text, become the source's set bits.
     let old_brush = (brush != 0).then(|| gdi32::dc::select_object(cpu, &[hdc, brush]));
     let fg = gdi32::dc::set_text_color(cpu, &[hdc, 0xFF_FFFF]).unwrap_or(0);
@@ -725,17 +725,6 @@ fn gray_string_done(cpu: &mut Cpu, t: &Task, value: u32) -> u32 {
     gdi32::delete_object(cpu, &[t.var(GS_BITMAP)]);
     gdi32::dc::delete_dc(cpu, &[mem]);
     (value != 0) as u32
-}
-
-/// A pattern brush of an 8 by 8 monochrome checkerboard, rows of 55h
-/// and AAh: Windows' halftone brush for graying.
-fn halftone_brush(cpu: &mut Cpu) -> u32 {
-    // Each row of a monochrome bitmap takes a word.
-    let rows: Vec<u8> = (0..8).flat_map(|y| [[0x55, 0], [0xAA, 0]][y % 2]).collect();
-    let bitmap = gdi32::bitmap::new_ddb_with(cpu, 8, 8, 1, &rows);
-    let brush = gdi32::create_pattern_brush(cpu, &[bitmap]).unwrap_or(0);
-    gdi32::delete_object(cpu, &[bitmap]);
-    brush
 }
 
 /// The text tasks' steps: a callback that draws.
