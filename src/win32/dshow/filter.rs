@@ -1788,8 +1788,9 @@ const V_TARGET_FILTER: usize = 22;
 /// it is let go of.
 const V_GIVEN: usize = 23;
 /// For IGraphBuilder::Connect, the program's input pin to connect to,
-/// the only one tried, and the graph's upstream pin (renderer.rs), the
-/// decoder's output pin the program holds; 0 for RenderFile.
+/// the only one tried, whose filter's outputs aren't rendered after,
+/// and the graph's upstream pin (renderer.rs), the decoder's output pin
+/// the program holds; 0 for RenderFile.
 const V_ONLY: usize = 24;
 const V_UPSTREAM: usize = 25;
 const V_QUEUE: usize = 26;
@@ -2262,8 +2263,9 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let filter = l.filter;
             g.link = Some(l);
             // Its outputs are rendered next, but after Reconnect, whose
-            // filter's outputs are connected already.
-            if t.var(V_AGAIN) == 0 {
+            // filter's outputs are connected already, and after
+            // IGraphBuilder::Connect, which connects its two pins only.
+            if t.var(V_AGAIN) == 0 && t.var(V_ONLY) == 0 {
                 t.vars.push(filter);
             }
             t.set(V_PIN, 0);
