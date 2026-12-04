@@ -58,7 +58,7 @@ pub(crate) fn dos_path(path: &str) -> String {
 }
 
 /// Whether a path has wildcards, which no file's name has.
-pub(super) fn has_wildcards(path: &str) -> bool {
+pub(crate) fn has_wildcards(path: &str) -> bool {
     path.contains(['*', '?'])
 }
 
@@ -132,7 +132,7 @@ pub(crate) fn full_path(cpu: &Cpu, path: &str) -> String {
 }
 
 /// `full` without the backslash at its end, but a root's.
-pub(super) fn trim_slash(full: &str) -> &str {
+pub(crate) fn trim_slash(full: &str) -> &str {
     match full.strip_suffix('\\') {
         Some(trimmed) if trimmed.len() > 2 => trimmed,
         _ => full,
@@ -141,7 +141,7 @@ pub(super) fn trim_slash(full: &str) -> &str {
 
 /// The error for a file that isn't there: its directory isn't either
 /// (ERROR_PATH_NOT_FOUND), or it is (ERROR_FILE_NOT_FOUND).
-pub(super) fn not_found(cpu: &Cpu, full: &str) -> u32 {
+pub(crate) fn not_found(cpu: &Cpu, full: &str) -> u32 {
     let full = trim_slash(full);
     let parent = match full.rfind('\\') {
         Some(i) if i <= 2 => &full[..3],
@@ -184,20 +184,45 @@ fn put_path(cpu: &mut Cpu, buffer: u32, size: u32, filepart: u32, s: &str) -> Op
     Some(len)
 }
 
+/// `put_string` for the functions whose buffer Windows 98's KERNEL32
+/// checks first: a buffer the program can't write to fails the call with
+/// 0 and ERROR_INVALID_PARAMETER, and raises no exception in the program
+/// (`fixtures/probe-directory-buffer`). Nothing is written then, not even
+/// the part of the path that would fit before the page it can't reach.
+fn put_string_checked(cpu: &mut Cpu, buffer: u32, size: u32, s: &str) -> Option<u32> {
+    let len = crate::dosstr::to_bytes(s).len();
+    if size as usize > len && !cpu.bus.guest_probe(buffer, len + 1, true) {
+        if cpu.bus.take_access_violation() {
+            set_error(cpu, ERROR_INVALID_PARAMETER);
+            return Some(0);
+        }
+        // A page the system puts there: the call runs again after it.
+        return None;
+    }
+    put_string(cpu, buffer, size, s)
+}
+
 /// GetWindowsDirectoryA(buffer, size).
 pub(super) fn get_windows_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    put_string(cpu, args[0], args[1], WINDOWS)
+    put_string_checked(cpu, args[0], args[1], WINDOWS)
 }
 
 /// GetSystemDirectoryA(buffer, size).
 pub(super) fn get_system_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    put_string(cpu, args[0], args[1], SYSTEM)
+    put_string_checked(cpu, args[0], args[1], SYSTEM)
 }
 
-/// GetCurrentDirectoryA(size, buffer).
+/// GetCurrentDirectoryA(size, buffer). Windows 98 checks a buffer that
+/// isn't NULL (Yoda Stories' WaveMix passes 0x104, #3026). A NULL one
+/// with room for the path faults there: Windows 98 ends the program
+/// without calling its handlers, where the write here raises an access
+/// violation that the program's handlers get.
 pub(super) fn get_current_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let dir = current_directory(cpu, cpu.bus.disk.get_current_drive());
-    put_string(cpu, args[1], args[0], &dir)
+    match args[1] {
+        0 => put_string(cpu, 0, args[0], &dir),
+        buffer => put_string_checked(cpu, buffer, args[0], &dir),
+    }
 }
 
 /// SetCurrentDirectoryA(path): the directory, and its drive, become the

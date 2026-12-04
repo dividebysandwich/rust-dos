@@ -256,7 +256,8 @@ pub struct Parms {
     pub text: String,
     /// An MCI_STATUS answer the device read without changing anything,
     /// which stays the same until an event outside the program's code
-    /// changes the device (`send_command` lets an idle proof go through
+    /// changes the device (`send_command`, and `string::send_string` for
+    /// a device a command of its own opened, let an idle proof go through
     /// it).
     pub steady: bool,
 }

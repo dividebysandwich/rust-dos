@@ -3301,7 +3301,7 @@ fn the_hotkeys_page_saves_and_loads_custom_profiles() {
     let keys_of = |ui: &ConfigUi| ui.settings.hotkeys.keys_of(Action::SaveState);
     ui.select(action_row(&ui, Action::SaveState));
     ui.key(Enter, &mut host);
-    ui.hotkey_pressed(combo("Ctrl+Shift+F8"), &mut host);
+    ui.hotkey_pressed(combo("Ctrl+Shift+F9"), &mut host);
     let row = |ui: &ConfigUi, r| ui.hotkey_rows().iter().position(|&x| x == r).unwrap();
     ui.select(row(&ui, HotkeyRow::SaveAs));
     ui.key(Enter, &mut host);
@@ -3324,7 +3324,7 @@ fn the_hotkeys_page_saves_and_loads_custom_profiles() {
     assert_eq!(popup.labels.as_ref().unwrap().last().unwrap(), "Mine (custom)");
     ui.key(End, &mut host);
     ui.key(Enter, &mut host);
-    assert_eq!(keys_of(&ui), [combo("Ctrl+Shift+F8")]);
+    assert_eq!(keys_of(&ui), [combo("Ctrl+Shift+F9")]);
     assert_eq!(host.applied.last().unwrap().hotkeys, ui.settings.hotkeys);
 
     // A window opened later finds it, and Left from the first profile
@@ -3333,7 +3333,7 @@ fn the_hotkeys_page_saves_and_loads_custom_profiles() {
     again.hotkeys_page.dir = Some(dir.clone());
     again.hotkeys_page.refresh();
     again.key(Left, &mut host);
-    assert_eq!(keys_of(&again), [combo("Ctrl+Shift+F8")]);
+    assert_eq!(keys_of(&again), [combo("Ctrl+Shift+F9")]);
     // A built-in profile picked keeps the changed keys.
     again.key(Right, &mut host);
     assert_eq!(again.hotkey_profile_text(), "Rust-DOS, 1 key changed");
@@ -3344,7 +3344,7 @@ fn the_hotkeys_page_saves_and_loads_custom_profiles() {
     again.key(Enter, &mut host);
     assert!(!dir.join("Mine.conf").exists());
     assert!(again.hotkeys_page.custom.is_empty());
-    assert_eq!(keys_of(&again), [combo("Ctrl+Shift+F8")]);
+    assert_eq!(keys_of(&again), [combo("Ctrl+Shift+F9")]);
     let _ = std::fs::remove_dir_all(dir);
 }
 

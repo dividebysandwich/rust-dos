@@ -155,7 +155,8 @@ pub static SHELL: Def = Def {
         rust("ShellExecute", 20, "wpppps", shell_execute),
         win32("FindExecutable", 21, "ppp", SH, "FindExecutableA", b'w'),
         win32("ShellAbout", 22, "wppi", SH, "ShellAboutA", b'b'),
-        win32("ExtractIcon", 34, "npw", SH, "ExtractIconA", b'i'),
+        // The index -1 (FFFFh) asks for the count: it stays -1.
+        win32("ExtractIcon", 34, "nps", SH, "ExtractIconA", b'i'),
         rust("RegisterShellHook", 102, "ww", zero),
         rust("DriveType", 262, "l", drive_type),
     ],

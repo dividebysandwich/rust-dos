@@ -314,6 +314,36 @@ impl Voodoo {
         }
     }
 
+    /// Whether a Banshee's FIFO has nothing to do for a write at `now`:
+    /// no swap waits for its retrace and none the frame rate cap holds
+    /// back is due. `fifo_write` then neither makes a swap, retires one,
+    /// runs a command FIFO nor counts the write.
+    pub(crate) fn banshee_fifo_quiet(&self, now: Now) -> bool {
+        self.banshee.is_some()
+            && self.swaps.is_empty()
+            && self.deferred.is_none_or(|(_, due)| due > now.ticks)
+    }
+
+    /// The register and chips of a Banshee's triangle parameter or
+    /// triangleCMD written at dword `offset` of BAR0 (vertexAx to
+    /// ftriangleCMD, 008h-100h), which `banshee_3d_register` hands to
+    /// `register_to` with nothing else to do: None for any other offset,
+    /// or a register the chip doesn't take.
+    pub(crate) fn banshee_parameter(&self, offset: u32) -> Option<(usize, u32)> {
+        if !(0x20_0000..0x60_0000).contains(&offset) {
+            return None;
+        }
+        let regnum = ((offset >> 2) & 0xFF) as usize;
+        if !(VERTEX_AX..=FTRIANGLE_CMD).contains(&regnum) || self.chip.access[regnum] & WRITE == 0 {
+            return None;
+        }
+        let chips = match (offset >> 10) & 0xF {
+            0 => 0xF,
+            chips => chips,
+        };
+        Some((regnum, chips & self.chipmask))
+    }
+
     /// Whether the command FIFOs wait for a swap: one waiting for its
     /// retrace, or one the frame rate cap holds back. The packets after
     /// that one set the next frame's leftOverlayBuf, which the held swap
@@ -529,6 +559,59 @@ pub(crate) mod tests {
         picture_comes_before(&mut v, &gate, "double buffering");
         open(&gate);
         v.flush();
+    }
+
+    /// The built-in OPENGL32's swap of a window's buffers, a move of the
+    /// back buffer's rows to the desktop (`banshee_memory_copy`): it goes
+    /// to the workers after the frame's jobs, without waiting for them,
+    /// and lands in its turn. The picture of the desktop then waits for
+    /// the move, and not for the next frame's jobs after it.
+    #[test]
+    fn a_copy_to_the_desktop_waits_for_nothing_and_the_picture_only_for_it() {
+        use super::super::super::workers::Job;
+        use super::super::{VID_PROC_CFG, VIDPROC_ENABLE};
+
+        let back = 0x10_0000usize;
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 2);
+        v.write(VID_PROC_CFG, VIDPROC_ENABLE, u32::MAX, Now::default());
+        v.fbi.ram.write_bytes(back, &[1, 2, 3, 4, 5, 6]);
+        // The workers are still drawing the frame.
+        let frame = Gate::default();
+        v.submit_outside(Job::Hold(frame.clone()), None);
+        let runs = [(back as u32, 0, 4), (back as u32 + 4, 1280, 2)];
+        assert!(v.banshee_memory_copy(&runs));
+        assert_eq!(v.card_copies.get(), 1);
+        assert_eq!(v.read_waits.get(), 0);
+        let mut shown = [0u8; 4];
+        v.fbi.ram.read_bytes(0, &mut shown);
+        assert_eq!(shown, [0; 4], "the move comes after the frame's jobs");
+        // The next frame's job, into the back buffer.
+        let next = Gate::default();
+        v.submit_outside(Job::Hold(next.clone()), None);
+        open(&frame);
+        picture_comes_before(&mut v, &next, "a copy to the desktop");
+        v.fbi.ram.read_bytes(0, &mut shown);
+        assert_eq!(shown, [1, 2, 3, 4]);
+        let mut row = [0u8; 2];
+        v.fbi.ram.read_bytes(1280, &mut row);
+        assert_eq!(row, [5, 6]);
+        open(&next);
+        v.flush();
+    }
+
+    /// Without workers, or with none drawing, the move is made at once;
+    /// one past the end of the memory isn't made at all.
+    #[test]
+    fn a_copy_without_workers_drawing_is_made_at_once() {
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
+        v.fbi.ram.write_bytes(0x10_0000, &[7, 8]);
+        assert!(v.banshee_memory_copy(&[(0x10_0000, 0x40, 2)]));
+        let mut moved = [0u8; 2];
+        v.fbi.ram.read_bytes(0x40, &mut moved);
+        assert_eq!(moved, [7, 8]);
+        let end = v.fbi.ram.bytes() as u32;
+        assert!(!v.banshee_memory_copy(&[(end - 1, 0, 2)]));
+        assert_eq!(v.card_copies.get(), 1);
     }
 
     /// A card double buffering as Test Drive 4 does: a swap to B waits for
@@ -975,6 +1058,35 @@ pub(crate) mod tests {
         let (done, effect) = v.write_run(&writes, Now::default());
         assert_eq!(done, 2);
         assert_ne!(effect, Effect::default());
+    }
+
+    /// Behind a swap that waits for its retrace, a run's triangle
+    /// parameters go through the FIFO as the same writes one at a time
+    /// do: each counts there, and the one that fills it ends the run with
+    /// the stall.
+    #[test]
+    fn a_run_behind_a_pending_swap_fills_the_fifo() {
+        let due = 1000;
+        let waiting = || {
+            let mut v = drawing_card(false);
+            v.swaps.push_back(PendingSwap { retrace: 1, due });
+            v
+        };
+        let (mut one, mut run) = (waiting(), waiting());
+        // 160 writes, more than the FIFO's 64.
+        let quad = rectangle_writes((2.0, 3.0, 20.0, 17.0), (255.0, 128.0, 0.0));
+        let writes = quad.repeat(8);
+        let mut first = (writes.len(), Effect::default());
+        for (n, &(offset, data)) in writes.iter().enumerate() {
+            let effect = one.write(offset, data, u32::MAX, Now::default());
+            if effect != Effect::default() {
+                first = (n + 1, effect);
+                break;
+            }
+        }
+        assert_eq!(first.1.stall_to, Some(due));
+        assert_eq!(run.write_run(&writes, Now::default()), first);
+        assert_eq!(run.fifo_writes, one.fifo_writes);
     }
 
     /// Triangles held back for the OpenGL renderer go out in a batch not

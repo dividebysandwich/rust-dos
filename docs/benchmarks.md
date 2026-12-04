@@ -86,7 +86,12 @@ takes. It covers:
   a Voodoo3, without the card's worker threads;
 - `voodoo/voodoo_scanlines`: the scanlines of one triangle, about 38,000
   pixels, through the pipeline the Voodoo software rasterizer picks for
-  Hardcore 4x4's registers, as a raster worker draws them.
+  Hardcore 4x4's registers, as a raster worker draws them;
+- `render`: a 640x480 frame's rows handed out to three raster threads
+  and waited for, all 480 at once and in 64 bands of 7 (448 rows), on
+  the 3dfx cards' pool and on the ToadForce's. Only the calling thread
+  counts: the dispatch, the wait and, on the ToadForce, the caller's
+  own share of the rows.
 
 Valgrind runs on Linux only. On Windows, `tools/icount.py` runs the
 benchmarks in WSL, and prints each benchmark's count on a base commit
@@ -161,6 +166,20 @@ number. It resumes the machine to `--until-ms` of emulated time through
 the debug server, then quits it. Input, such as the command that starts
 the program, comes from an `--input-script`: `doom.json` above holds
 `[{"type":"type","text":"DOOM\n"}]`.
+
+A program that needs a configuration of its own, such as a Windows game
+on the built-in Windows 98 with a Voodoo3, runs from the file that
+`--config FILE` names, which takes the place of `--no-config`. Its paths
+are the ones WSL sees (`/mnt/d/...`). A drive with an `-overlay` writes
+to that folder, so name the folder with `--fresh DIR` too, once for each
+folder: the script empties it before each build's run, and the tree's
+run starts from the same drives as the base's. Give `--fresh` a folder
+on the Linux side. The script refuses a folder fewer than three levels
+below `/` or below a drive in `/mnt` (`/home/NAME` and
+`/mnt/c/Users/NAME` are homes), and one that holds the home folder, the
+work folder or the checkout. From Git Bash, a path under `/mnt`,
+`/home` or `/root` arrives as Git Bash's Windows path and the script
+turns it back. Give any other Linux path from PowerShell or cmd.
 
 Callgrind counts only inside `Deterministic::step`
 (`src/deterministic.rs`), which runs the machine to the next emulated
@@ -247,7 +266,8 @@ test --benches` and `--all-targets` leave it out (`bench = false` in
 | `benches/xbrz.rs` | Native xBRZ preparation, isolated from unrelated video fixture setup |
 | `benches/memory.rs` | XMS block moves (function 0Bh) between extended and conventional memory and between blocks, and an EMS move (function 57h) into conventional memory |
 | `benches/cpu.rs` | A guest loop of arithmetic, memory accesses, calls and port writes on the interpreter and on the recompiler, each also with a profile running (`docs/profiling.md`) |
-| `benches/icount.rs` | Instruction counts, under Valgrind, of scenarios from `cpu.rs`, `memory.rs`, `audio.rs` and `video.rs` ("Instruction counts") |
+| `benches/icount.rs` | Instruction counts, under Valgrind, of scenarios from `cpu.rs`, `memory.rs`, `audio.rs`, `video.rs` and `render.rs` ("Instruction counts") |
+| `benches/render.rs` | Host-side work the 3D cards share: the raster threads handing out a 640x480 frame's rows, all 480 at once and in 64 bands of 7 (448 rows), on the 3dfx cards' pool and the ToadForce's |
 | `benches/host.rs` | Host-side work on the emulation thread: capturing a frame of a GIF animation, a 256-colour 640x400 picture and a high-colour 640x480 one |
 
 ## Mode 13h scenario

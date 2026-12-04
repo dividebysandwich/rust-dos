@@ -12,8 +12,10 @@ pub mod banshee;
 pub mod glide;
 pub mod guest;
 pub mod memory;
+pub mod pool;
 pub mod raster;
 pub mod vga;
+pub mod vshader;
 
 use iced_x86::Register;
 use rust_dos::cpu::{Cpu, CpuFlags};

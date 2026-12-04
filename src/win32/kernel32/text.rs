@@ -330,7 +330,14 @@ fn lstrcat_a_unguarded(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let end = read_string(cpu, to)?.len() as u32;
     let mut bytes = read_string(cpu, from)?;
     bytes.push(0);
-    cpu.bus.guest_write_bytes(to.wrapping_add(end), &bytes);
+    // A page the system has to bring in makes the call run again, which
+    // has to find the string at `to` as it was: nothing is written until
+    // every page is there. Its first byte replaces the string's NUL.
+    let at = to.wrapping_add(end);
+    if !cpu.bus.guest_probe(at, bytes.len(), true) {
+        return None;
+    }
+    cpu.bus.guest_write_bytes(at, &bytes);
     Some(to)
 }
 
@@ -376,12 +383,12 @@ pub(super) fn lstrcat_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Run the string function `f`, which Windows runs inside an exception
-/// handler: a pointer that faults makes it return 0 (NULL) instead of
-/// raising an exception in the program.
+/// handler: a pointer the program can't reach makes it return 0 (NULL)
+/// instead of raising an exception in the program. A page the system
+/// brings back from the page file makes it run again.
 fn guarded(cpu: &mut Cpu, args: &[u32], f: fn(&mut Cpu, &[u32]) -> Option<u32>) -> Option<u32> {
     let result = f(cpu, args);
-    if cpu.bus.guest_faulted() {
-        cpu.bus.guest_fault = None;
+    if cpu.bus.take_access_violation() {
         return Some(0);
     }
     result

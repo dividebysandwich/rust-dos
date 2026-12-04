@@ -207,7 +207,7 @@ pub fn ungetc_byte(cpu: &mut Cpu, at: u32, byte: u8) -> bool {
 }
 
 /// Write out what the stream's buffer has. False on an error.
-fn flush(cpu: &mut Cpu, at: u32) -> Option<bool> {
+pub fn flush(cpu: &mut Cpu, at: u32) -> Option<bool> {
     let mut f = load(cpu, at)?;
     let mut ok = true;
     if f.flag & (IOREAD | IOWRT) == IOWRT && f.base != 0 && f.ptr > f.base {
@@ -230,7 +230,7 @@ fn flush(cpu: &mut Cpu, at: u32) -> Option<bool> {
 }
 
 /// Write `data` to the stream: how many bytes went.
-fn write_stream(cpu: &mut Cpu, at: u32, data: &[u8]) -> Option<usize> {
+pub fn write_stream(cpu: &mut Cpu, at: u32, data: &[u8]) -> Option<usize> {
     let mut f = load(cpu, at)?;
     if f.flag & IOREAD != 0 && f.flag & IORW == 0 || f.flag & (IOWRT | IORW) == 0 {
         f.flag |= IOERR;
@@ -510,7 +510,7 @@ pub fn flushall(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// The position of the stream's next read or write: its file's, less
 /// what is buffered and not read yet, or more what is buffered and not
 /// written yet. In text mode each line feed was a CR LF in the file.
-fn tell_stream(cpu: &mut Cpu, at: u32) -> Option<Option<u64>> {
+pub fn tell_stream(cpu: &mut Cpu, at: u32) -> Option<Option<u64>> {
     let f = load(cpu, at)?;
     let Some(pos) = io::seek_fd(cpu, f.file, 0, 1) else {
         return Some(None);
@@ -550,7 +550,7 @@ pub fn ftell(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Move the stream's position: what is written out first, what is read
 /// ahead dropped. 0, or -1.
-fn seek_stream(cpu: &mut Cpu, at: u32, offset: i64, whence: u32) -> Option<u32> {
+pub fn seek_stream(cpu: &mut Cpu, at: u32, offset: i64, whence: u32) -> Option<u32> {
     if whence > 2 {
         set_errno(cpu, EINVAL);
         return Some(EOF);

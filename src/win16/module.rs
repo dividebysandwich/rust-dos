@@ -154,13 +154,7 @@ fn find_loaded(cpu: &Cpu, name: &str) -> (Option<usize>, Option<usize>) {
     let module_name = builtin.map_or(module_name, |i| {
         builtin::MODULES[i].name.to_ascii_uppercase()
     });
-    let by_file = |m: &Module16| {
-        file_name.contains('.')
-            && m.path
-                .rsplit(['\\', '/', ':'])
-                .next()
-                .is_some_and(|f| f.eq_ignore_ascii_case(file_name))
-    };
+    let by_file = |m: &Module16| file_name.contains('.') && loaded_from(m, file_name);
     // A loaded module is found by the name of the file asked for, with
     // or without a path, as KERNEL finds it (Wine's
     // NE_GetModuleByFilename): the base name of a loaded module's file, or
@@ -264,8 +258,17 @@ fn in_system_dir(cpu: &Cpu, name: &str) -> bool {
         })
 }
 
-fn file_name_of(path: &str) -> &str {
+/// The name of the file at `path`, without its drive and directory.
+pub(super) fn file_name_of(path: &str) -> &str {
     path.rsplit(['\\', '/', ':']).next().unwrap_or(path)
+}
+
+/// Whether the module `m` was loaded from a file named `file` (with no
+/// directory), in any case, as KERNEL compares a name with the file in a
+/// module's OFSTRUCT. An empty name, as of a path that ends in a
+/// backslash, names no file.
+pub(super) fn loaded_from(m: &Module16, file: &str) -> bool {
+    !file.is_empty() && file_name_of(&m.path).eq_ignore_ascii_case(file)
 }
 
 /// The directory of the running task's program: where the libraries it
@@ -1522,5 +1525,20 @@ mod tests {
         recount_users(&mut modules);
         let counts: Vec<u16> = modules.iter().map(|m| m.refs).collect();
         assert_eq!(counts, [1, 1, 1, 1, 0, 0]);
+    }
+
+    /// A module's file is named by its name and extension in any case,
+    /// without the directory. An empty name, as of a path that ends in a
+    /// backslash, names no file, not even that of a module with no path.
+    #[test]
+    fn a_module_is_loaded_from_its_files_name() {
+        let kernel = Module16 {
+            path: "C:\\WINDOWS\\SYSTEM\\KRNL386.EXE".to_string(),
+            ..module("KERNEL", 0x10, 1, &[])
+        };
+        assert!(loaded_from(&kernel, "krnl386.exe"));
+        assert!(!loaded_from(&kernel, "KRNL386"));
+        let pathless = module("P", 0x20, 1, &[]);
+        assert!(!loaded_from(&pathless, file_name_of("C:\\WINDOWS\\")));
     }
 }

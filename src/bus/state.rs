@@ -31,16 +31,17 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 140;
-/// The W32 versions this rust-dos loads: 136 to 139 and its own (138's
-/// have no Direct3D 9, `d3d8::D3D9_SAVED`, and 139's no vertex shader
-/// of Direct3D 9's, `d3d9::states::VS_SAVED`). A state saved before 136
+const WIN32_VERSION: u16 = 141;
+/// The W32 versions this rust-dos loads: 136 to 140 and its own (138's
+/// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
+/// Direct3D 9's, `d3d9::states::VS_SAVED`, and 140's no VxDs loaded
+/// from files, `vxdldr::VXD_SAVED`). A state saved before 136
 /// holds the built-in Windows' stubs in RAM with traps of 16-bit ids
 /// (`FE 3E lo hi`), which this one reads as 24-bit ones (`win32::trap`):
 /// the program would call other functions than its own, so the state
 /// doesn't load. States without a Windows program running have no W32
 /// section and load as they did.
-const WIN32_LOADS: [u16; 5] = [136, 137, 138, 139, WIN32_VERSION];
+const WIN32_LOADS: [u16; 6] = [136, 137, 138, 139, 140, WIN32_VERSION];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;
 const VFX1_VERSION: u16 = 1;
@@ -62,6 +63,8 @@ const PIT2_VERSION: u16 = 1;
 /// read-back status gives, the status latches and channel 1.
 const PIT_8254_VERSION: u16 = 1;
 const TSC_VERSION: u16 = 1;
+/// What is left of video memory's bus time to charge (`bus::video_bus`).
+const VIDEO_BUS_VERSION: u16 = 1;
 /// 2: each queued make code's scan code, and whether one was read and not
 /// handled yet. Version 1 still loads.
 const KEY_QUEUE_VERSION: u16 = 2;
@@ -212,8 +215,12 @@ impl Bus {
             faked_io: _,
             port_log: _,
             profile: _,
+            // Its timings come from the settings, its charges from the
+            // speed; what is left of them goes in the VBUS section.
+            video_cost,
             guest_paging: _,
             guest_fault: _,
+            guest_fault_waits: _,
             // Requests to the front end, which it carries out before a
             // state can be saved.
             reset_requested: _,
@@ -295,6 +302,11 @@ impl Bus {
         // The time stamp counter's clock, in a section of its own so states
         // saved before it load (counting instructions, as it did then).
         w.section(b"TSC ", TSC_VERSION, |w| clock.tsc.save(w));
+        // What is left of video memory's bus time to charge, likewise.
+        w.section(b"VBUS", VIDEO_BUS_VERSION, |w| {
+            clock.video_frac.save(w);
+            video_cost.pending_reads().save(w);
+        });
         // Which queued keystrokes the BIOS never saw, in a section of its
         // own so states saved before it load.
         w.section(b"KEYQ", KEY_QUEUE_VERSION, |w| kbd.save_queue(w));
@@ -623,8 +635,10 @@ impl Bus {
             faked_io: _,
             port_log: _,
             profile: _,
+            video_cost,
             guest_paging: _,
             guest_fault: _,
+            guest_fault_waits: _,
             config_ui_requested: _,
             exit_requested: _,
             mixer_changed: _,
@@ -751,6 +765,16 @@ impl Bus {
         clock.tsc = Default::default();
         if r.next_is(b"TSC ") {
             clock.tsc.load(&mut r.section(b"TSC ", TSC_VERSION)?)?;
+        }
+        // States saved before video memory's bus time had none left.
+        clock.video_frac = 0;
+        video_cost.set_pending_reads(0);
+        if r.next_is(b"VBUS") {
+            let mut section = r.section(b"VBUS", VIDEO_BUS_VERSION)?;
+            clock.video_frac.load(&mut section)?;
+            let mut reads = 0u64;
+            reads.load(&mut section)?;
+            video_cost.set_pending_reads(reads);
         }
         if r.next_is(b"KEYQ") {
             kbd.load_queue(&mut r.section_of(b"KEYQ", &[1, KEY_QUEUE_VERSION])?)?;
@@ -1100,6 +1124,9 @@ impl Bus {
         // The system's time starts from the machine's clock again, which
         // isn't in the state (`kernel32::time::now`).
         self.win32.system_clock = None;
+        // Direct3D's vertex shader programs, which the state doesn't
+        // keep, made again from their functions.
+        self.win32.after_load();
         // The file mappings are swept after the next call, as the state
         // doesn't say whether something let one go since the last sweep.
         self.win32.mappings_due = true;
@@ -1248,6 +1275,7 @@ mod tests {
         (138, 0x1A6A_1C17_82A7_2CC8), // threads' APCs and execution state, alertable waits
         (139, 0x0ACE_48F4_0AB5_5831), // D3D9.DLL
         (140, 0x4501_1CF6_0E5C_2850), // D3D9's vertex shaders
+        (141, 0xDA85_10B0_234F_662B), // VxDs loaded from files, threads' run times
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -184,7 +184,9 @@ their colour, without WinG's dithering.
 that Windows 95 and 98 have beside `MSVCRT.DLL`, are there too, for
 programs and DLLs built against them. Their functions are
 `MSVCRT.DLL`'s, so the four share one heap and one set of open files,
-where Windows' own keep one each.
+where Windows' own keep one each. `MSVCRT20.DLL` has Visual C++ 2's
+iostream classes too (`ostream`, `ostrstream`, the file streams and
+`stdiobuf`); `MSVCRT40.DLL` lacks Visual C++ 4.0's.
 
 A setup that installs an INF file through SETUPX copies its files with
 Windows 98's version check: a file in place with a newer version stays.
@@ -291,6 +293,15 @@ with a hidden window, the DLL's instance, the text after the function's
 name and the show state the program was started with. The DLL's code
 runs in RUNDLL32's process, as on Windows. A message box says so when
 the DLL doesn't load or has no such function.
+
+Of the Control Panel, `rundll32 shell32.dll,Control_RunDLL desk.cpl`
+opens Display Properties, as Shadow of the Horned Rat does when the
+desktop hasn't 256 colours. It shows the Settings page alone: the
+colours in a list (256 Colors, High Color, and the adapter's True
+Color) and the screen's size. OK or Apply changes the desktop's depth
+at once, as Windows 98 does, for the programs that run and for those
+started later in the run; to keep it the next time, set `win32_depth`.
+The other applets aren't there: their names go to the log.
 
 ### Text and dialogs
 
