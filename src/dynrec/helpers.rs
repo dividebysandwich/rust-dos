@@ -7,7 +7,6 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use super::block::{BlockData, Guard, Return};
 use crate::cpu::{Access, Cpu, Fault, MemRef, Seg};
-use crate::bus::DirectStamp;
 use crate::bus::lfb::{LfbDirect, NOTES};
 use crate::voodoo::banshee::direct::Direct;
 
@@ -229,10 +228,10 @@ pub struct JitCtx {
     card_map: Vec<u8>,
     /// What `card_map` was made for.
     card_key: Option<CardKey>,
-    /// `Bus::banshee_direct`'s last answer, and what it depended on
-    /// (`banshee_direct`).
-    banshee_stamp: Option<DirectStamp>,
-    banshee_answer: Option<(u32, Direct)>,
+    /// The count of changes (`voodoo::watch`) when `card_key` was made
+    /// from a Banshee's answer, which stays while the count does. None
+    /// while `card_key` is another.
+    banshee_epoch: Option<u64>,
 }
 
 /// What `card_state` found: a Banshee's or Voodoo3's memory
@@ -308,31 +307,32 @@ const _: () = assert!(NOTES < 8);
 /// (`LfbDirect::shown`) and the partial pages of the one `cycles=auto`
 /// counts, and pages where a ToadForce's host has newer pixels the code
 /// can't note.
-/// `Bus::banshee_direct`, asked again only when what it depends on
-/// changed (`Bus::banshee_stamp`): it reads fields spread over the
-/// card's state, and is asked about a million times a second in Quake
-/// II. A debug build asks each time and checks the kept answer.
-fn banshee_direct(cpu: &Cpu, ctx: &mut JitCtx) -> Option<(u32, Direct)> {
-    let stamp = cpu.bus.banshee_stamp();
-    if ctx.banshee_stamp == Some(stamp) {
-        debug_assert_eq!(
-            ctx.banshee_answer,
-            cpu.bus.banshee_direct(),
-            "a field banshee_direct reads changed without moving the count (voodoo::watch)"
-        );
-        return ctx.banshee_answer;
-    }
-    let answer = cpu.bus.banshee_direct();
-    ctx.banshee_stamp = Some(stamp);
-    ctx.banshee_answer = answer;
-    answer
-}
-
+///
+/// The answer for a Banshee or Voodoo3 stays as it was while nothing it
+/// depends on changed: that is, while the count of changes to the fields
+/// `Bus::banshee_direct` reads stays the same (`voodoo::watch`). It is
+/// asked about a million times a second in Quake II, and the fields lie
+/// far apart in the card's and the bus's state, so reading them each
+/// time took 6 % of the emulator's thread. A debug build asks each time
+/// and checks the kept answer.
 pub fn card_state(cpu: &mut Cpu, ctx: &mut JitCtx) {
     if !cfg!(target_arch = "x86_64") {
         return;
     }
-    let key = match banshee_direct(cpu, ctx) {
+    let epoch = crate::voodoo::watch::epoch();
+    if ctx.banshee_epoch == Some(epoch) {
+        debug_assert_eq!(
+            ctx.card_key,
+            cpu.bus.banshee_direct().map(|(bar1, direct)| CardKey::Banshee(bar1, direct)),
+            "a field banshee_direct reads changed without moving the count (voodoo::watch)"
+        );
+        return;
+    }
+    let banshee = cpu.bus.banshee_direct();
+    // The answer is kept only while it is a Banshee's: otherwise the
+    // frame buffer's, which the count doesn't cover, is asked for.
+    ctx.banshee_epoch = banshee.is_some().then_some(epoch);
+    let key = match banshee {
         Some((bar1, direct)) => Some(CardKey::Banshee(bar1, direct)),
         None => cpu.bus.lfb_direct().map(CardKey::Lfb),
     };
@@ -775,8 +775,7 @@ impl JitCtx {
             card_retry: false,
             card_map: Vec::new(),
             card_key: None,
-            banshee_stamp: None,
-            banshee_answer: None,
+            banshee_epoch: None,
         }
     }
 }

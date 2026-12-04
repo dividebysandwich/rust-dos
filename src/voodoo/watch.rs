@@ -1,18 +1,25 @@
-//! The fields of a Banshee's or Voodoo3's state that decide whether
-//! translated code may read and write its memory by itself
-//! (`Voodoo::banshee_direct`), kept so that every change to them is
-//! counted. The recompiler asks for that answer each time it enters
-//! translated code, about a million times a second in Quake II, and
-//! nearly always gets the same one. It asks again only when the count
-//! moved since it last asked (`dynrec`'s `card_state`), which reads one
-//! number instead of the many fields spread over the card's state.
+//! The fields that decide whether translated code may read and write a
+//! Banshee's or Voodoo3's memory by itself (`Bus::banshee_direct`), kept
+//! so that every change to them is counted. The recompiler asks for that
+//! answer each time it enters translated code, about a million times a
+//! second in Quake II, and nearly always gets the same one. It asks
+//! again only when the count moved since it last asked (`dynrec`'s
+//! `card_state`), which reads one number instead of fields spread over
+//! the card's and the bus's state.
+//!
+//! The card's fields, and the bus's that change while a program runs
+//! (the VGA's adapter, the VESA frame buffer's address, whether an idle
+//! proof runs), sit in the wrappers here, whose values only change
+//! through methods that count the change. The rest change only as the
+//! machine is put together or a state loads (the RAM's and the VESA
+//! memory's sizes, which cards are in), and the code that changes them
+//! counts it with `bump`. A debug build checks the kept answer each time.
 //!
 //! The count is the thread's: the card and the code that asks run on
 //! the emulator's thread, and a count of its own for each thread keeps
 //! one emulator's changes from mixing with another's, as tests running
-//! side by side would. A change on any card moves it, which only makes
-//! the recompiler ask again. The values in the wrappers are private, so
-//! a change can only come through the methods that count it.
+//! side by side would. A change anywhere moves it, which only makes the
+//! recompiler ask again.
 
 use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::ops::{Deref, DerefMut};
@@ -61,6 +68,13 @@ impl<T> Watched<T> {
     pub fn new(value: T) -> Self {
         bump();
         Self(value)
+    }
+}
+
+/// A watched value compares with a plain one as its value does.
+impl<T: PartialEq> PartialEq<T> for Watched<T> {
+    fn eq(&self, other: &T) -> bool {
+        self.0 == *other
     }
 }
 

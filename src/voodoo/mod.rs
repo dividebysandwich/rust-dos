@@ -804,10 +804,6 @@ pub struct Voodoo {
     /// pages of a Banshee's memory it lacks (`banshee_scanout`), and which
     /// bytes only it has, in its copy of the memory or in its 3D buffers.
     gpu: watch::WatchedRefCell<gpu::Gpu>,
-    /// This card's number among those made on the thread, which the
-    /// recompiler's check of `banshee_direct`'s answer compares
-    /// (`watch`): another card has answers of its own.
-    serial: u64,
     /// A Banshee's picture changed, which the software picture took
     /// first (`prepare_display`), so the renderer's scanout still has to
     /// hear of it.
@@ -929,7 +925,6 @@ impl Voodoo {
             gpu_rows: RefCell::default(),
             gpu_only: Cell::new(0),
             gpu: watch::WatchedRefCell::new(gpu::Gpu::new(board.frame_buffer())),
-            serial: watch::bump(),
             scanout_dirty: false,
             logged: 0,
             recorder: std::cell::RefCell::new(None),

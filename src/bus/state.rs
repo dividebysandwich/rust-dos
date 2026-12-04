@@ -686,6 +686,8 @@ impl Bus {
             if len & 0xF_FFFF != 0 || !(crate::config::MIN_MEMSIZE..=crate::config::MAX_MEMSIZE).contains(&mb) {
                 return Err(StateError::Invalid(format!("{} KB of memory", len / 1024)));
             }
+            // Its size is part of `Bus::banshee_direct`'s answer.
+            crate::voodoo::watch::bump();
             *ram = vec![0; len];
             *page_gen = vec![0; len >> super::GEN_SHIFT];
             *code_blocks = vec![0; len >> super::GEN_SHIFT];

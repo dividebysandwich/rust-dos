@@ -456,7 +456,7 @@ fn vbe_mode(cpu: &Cpu, w: u32, h: u32, bpp: u32) -> Option<VbeMode> {
     if ![8, 16, true_color(cpu)].contains(&bpp) {
         return None;
     }
-    let adapter = cpu.bus.vga.adapter;
+    let adapter = *cpu.bus.vga.adapter;
     let listed = vbe::modes(adapter)
         .filter_map(|m| vbe::adapter_mode(m.number, adapter))
         .find(|m| (m.width as u32, m.height as u32, m.bpp as u32) == (w, h, bpp));

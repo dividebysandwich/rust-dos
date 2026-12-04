@@ -346,7 +346,7 @@ pub fn win16_return(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         Some(f) => f(cpu, value, &data, &mut ctx),
         None => Some(value),
     };
-    if plain && cpu.bus.observe.on {
+    if plain && *cpu.bus.observe.on {
         // The frame is the emulator's; of the machine, `post_auto` reads
         // only the copies it names (`idle::reads_also`).
         crate::idle::pure_call(cpu, None);

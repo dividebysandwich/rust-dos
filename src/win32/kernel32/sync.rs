@@ -280,7 +280,7 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32, alertable: bool) -> 
     // A wait that ends at once took what it waited for: an idle proof
     // follows it as long as every pass leaves the objects as it found
     // them (`idle::changes_object`).
-    let follow = cpu.bus.observe.on && !looks_at_host(cpu, objects);
+    let follow = *cpu.bus.observe.on && !looks_at_host(cpu, objects);
     if follow {
         for &id in objects {
             crate::idle::changes_object(cpu, id);

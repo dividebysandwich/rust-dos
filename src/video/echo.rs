@@ -124,7 +124,16 @@ impl Display {
             fixed_timing: vga.fixed_timing(),
             s3: vga.s3.clone(),
             banshee: bus.banshee().map(|b| b.mode_regs()),
-            vbe: (vbe.mode, vbe.lfb_base, vbe.lfb, vbe.bank, vbe.pitch, vbe.start, vbe.latched_start, vbe.start_high),
+            vbe: (
+                vbe.mode,
+                *vbe.lfb_base,
+                vbe.lfb,
+                vbe.bank,
+                vbe.pitch,
+                vbe.start,
+                vbe.latched_start,
+                vbe.start_high,
+            ),
             video_mode: bus.video_mode,
         }
     }
@@ -141,7 +150,16 @@ impl Display {
         vga.s3 = self.s3;
         vga.mark_dirty_full();
         let vbe = &mut bus.vbe;
-        (vbe.mode, vbe.lfb_base, vbe.lfb, vbe.bank, vbe.pitch, vbe.start, vbe.latched_start, vbe.start_high) = self.vbe;
+        (
+            vbe.mode,
+            *vbe.lfb_base,
+            vbe.lfb,
+            vbe.bank,
+            vbe.pitch,
+            vbe.start,
+            vbe.latched_start,
+            vbe.start_high,
+        ) = self.vbe;
         bus.video_mode = self.video_mode;
         // A Voodoo3's or Banshee's desktop stays on, with the timing its
         // registers and the VGA's make.

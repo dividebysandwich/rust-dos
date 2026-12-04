@@ -251,7 +251,7 @@ impl Bus {
     /// The aperture moved, or the card stopped decoding memory: the
     /// linear frame buffer is where it is.
     pub(crate) fn mach64_moved(&mut self) {
-        self.vbe.lfb_base = self
+        *self.vbe.lfb_base = self
             .mach64
             .aperture()
             .filter(|&base| base as usize >= self.ram.len());

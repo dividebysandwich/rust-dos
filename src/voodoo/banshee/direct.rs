@@ -141,12 +141,6 @@ impl Voodoo {
         tracker.grant(at, free);
     }
 
-    /// This card's number among those made on the thread, which
-    /// `Bus::banshee_stamp` gives with the count of changes (`watch`).
-    pub fn serial(&self) -> u64 {
-        self.serial
-    }
-
     /// Where a program's reads and writes of the card's memory through
     /// BAR1 are only the bytes, while nothing else changes the card:
     /// nothing is queued for the workers, and no swap waits for its turn
