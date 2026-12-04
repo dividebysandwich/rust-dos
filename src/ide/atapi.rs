@@ -1228,17 +1228,23 @@ impl Atapi {
                 // layout this drive doesn't make. The disc isn't at fault,
                 // as a medium error would say.
                 self.set_sense(0x05, 0x24, 0);
-            } else {
+            } else if let Some(lba) = unreadable {
                 // MEDIUM ERROR, L-EC UNCORRECTABLE ERROR (11h/05h): what
                 // a real drive (an LG BU40N) says of a pressed disc's
-                // sector it can't read, for READ(10), READ CD and READ
-                // CD MSF alike, and what copy protections expect.
+                // sector it can't read, to READ(10) and READ CD, and what
+                // copy protections expect. READ CD MSF reads the same
+                // sectors, so it fails the same way.
                 self.set_sense(0x03, 0x11, 0x05);
-                if let Some(lba) = unreadable {
-                    // The information field holds the sector that failed.
-                    self.sense[0] |= 0x80;
-                    self.sense[3..7].copy_from_slice(&lba.to_be_bytes());
-                }
+                // The information field holds the sector that failed.
+                self.sense[0] |= 0x80;
+                self.sense[3..7].copy_from_slice(&lba.to_be_bytes());
+            } else {
+                // MEDIUM ERROR, UNRECOVERED READ ERROR: the image failed
+                // to give a sector for another reason, such as a host
+                // read error or a sector past its end (issue #2916).
+                // No sector failed its error correction, so this claims
+                // no L-EC error.
+                self.set_sense(0x03, 0x11, 0);
             }
             self.buf_len = 0;
             self.remaining = 0;
