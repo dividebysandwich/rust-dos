@@ -294,6 +294,15 @@ name and the show state the program was started with. The DLL's code
 runs in RUNDLL32's process, as on Windows. A message box says so when
 the DLL doesn't load or has no such function.
 
+Of the Control Panel, `rundll32 shell32.dll,Control_RunDLL desk.cpl`
+opens Display Properties, as Shadow of the Horned Rat does when the
+desktop hasn't 256 colours. It shows the Settings page alone: the
+colours in a list (256 Colors, High Color, and the adapter's True
+Color) and the screen's size. OK or Apply changes the desktop's depth
+at once, as Windows 98 does, for the programs that run and for those
+started later in the run; to keep it the next time, set `win32_depth`.
+The other applets aren't there: their names go to the log.
+
 ### Text and dialogs
 
 MS Sans Serif 8, the font of menus, dialogs and buttons, has glyphs drawn in
