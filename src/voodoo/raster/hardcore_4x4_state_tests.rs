@@ -1,4 +1,4 @@
-use super::tests::{dynamic, same_as_generic, two_unit_state};
+use super::tests::{draw_rows, dynamic, same_as_generic, two_unit_state};
 use super::*;
 
 /// A state: its registers, the units it draws with, and its full and
@@ -6,9 +6,9 @@ use super::*;
 type State = ([u32; 6], usize, Option<usize>, Option<usize>);
 
 /// The registers of Hardcore 4x4's triangles (the built-in GLIDE2X.DLL,
-/// on a Voodoo3 and on a Voodoo Graphics), as the card has them: fbzMode,
-/// fbzColorPath, alphaMode, fogMode and the textureMode of TMU 0 and TMU
-/// 1. The first is the one state it draws a whole race with
+/// on a Voodoo3 and on a Voodoo Graphics), as the card has them:
+/// fbzMode, fbzColorPath, alphaMode, fogMode and the textureMode of TMU 0
+/// and TMU 1. The first is the one state it draws a whole race with
 /// (`fixtures/hardcore-4x4/race.plan.json`). The others keep its colour
 /// path with fog, without the alpha test, and with a texture of another
 /// format, which the combine variant takes. TMU 0 ignores TMU 1 in all of
@@ -50,18 +50,31 @@ fn hardcore_4x4_states_take_their_variants() {
     }
 }
 
+/// `dynamic`'s replacements, with the alpha test's reference kept below
+/// 0x40: with a reference of 0x80, no pixel of the test's texture passes
+/// the race's alpha test, which would leave nothing to compare.
+fn dynamic_tested(regs: [u32; 6]) -> impl Iterator<Item = [u32; 6]> {
+    dynamic(regs).map(|mut r| {
+        if r[2] & 1 != 0 {
+            r[2] = r[2] & AM_FIXED | (r[2] >> 24).min(0x3F) << 24;
+        }
+        r
+    })
+}
+
 #[test]
 fn hardcore_4x4_variants_draw_as_the_generic_code() {
+    let mut alpha_failed = 0;
     for (state, tmus, full, combine) in RACE {
-        for regs in dynamic(state) {
-            assert_eq!(
-                variant(&two_unit_state(regs), tmus),
-                full.or(combine),
-                "{regs:08X?}"
-            );
+        for regs in dynamic_tested(state) {
+            let st = two_unit_state(regs);
+            assert_eq!(variant(&st, tmus), full.or(combine), "{regs:08X?}");
             for id in [full, combine].into_iter().flatten() {
                 same_as_generic(regs, tmus, id);
             }
+            alpha_failed += draw_rows(&st, tmus, None).1.afunc_fail;
         }
     }
+    // The alpha test leaves some pixels out, so the comparison covers it.
+    assert!(alpha_failed > 0);
 }
