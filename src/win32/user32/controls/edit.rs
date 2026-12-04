@@ -19,8 +19,8 @@ use super::super::message::{
     WM_CTLCOLORSTATIC, WM_CUT, WM_ENABLE, WM_ERASEBKGND, WM_GETDLGCODE, WM_GETFONT, WM_GETTEXT,
     WM_GETTEXTLENGTH, WM_HSCROLL, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_NEXTDLGCTL, WM_PAINT,
-    WM_PASTE, WM_PRINTCLIENT, WM_SETFOCUS, WM_SETFONT, WM_SETTEXT, WM_SIZE, WM_STYLECHANGED,
-    WM_STYLECHANGING, WM_SYSKEYDOWN, WM_UNDO, WM_USER, WM_VSCROLL,
+    WM_PASTE, WM_PRINTCLIENT, WM_SETFOCUS, WM_SETFONT, WM_SETREDRAW, WM_SETTEXT, WM_SIZE,
+    WM_STYLECHANGED, WM_STYLECHANGING, WM_SYSKEYDOWN, WM_UNDO, WM_USER, WM_VSCROLL,
 };
 use super::super::sysparams::{
     self, COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWFRAME,
@@ -2243,6 +2243,18 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         WM_SETFONT => {
             c.set_font(cpu, wp, lp & 0xFFFF != 0);
+            0
+        }
+        WM_SETREDRAW => {
+            // DefWindowProc sets or clears WS_VISIBLE. Windows 98's
+            // multiline edit then makes itself invalid, so that it shows
+            // what changed while it didn't draw; a one-line edit doesn't
+            // (fixtures/probe-setredraw). Yoda Stories' speech bubbles
+            // rely on it (#3049).
+            def_window_proc(cpu, args);
+            if wp != 0 && c.e.ml() {
+                c.redraw = true;
+            }
             0
         }
         WM_SETTEXT => {
