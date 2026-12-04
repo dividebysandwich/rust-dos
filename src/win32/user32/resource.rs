@@ -146,9 +146,20 @@ pub fn icon(cpu: &mut Cpu, handle: u32) -> Option<Icon> {
     user(cpu).icons.get((i / STEP) as usize)?.clone()
 }
 
+/// A new icon or cursor takes the first free slot, but never the slot of
+/// the cursor that is set. A program can destroy that cursor
+/// (DestroyCursor, SetSystemCursor) while its handle stays the one set,
+/// with its picture on the screen. A new cursor in its slot would get
+/// the same handle, and SetCursor, which changes nothing for the handle
+/// that is set (`cursor::set`), would go on showing the old picture.
 fn add_icon(cpu: &mut Cpu, icon: Icon) -> u32 {
+    let current = user(cpu).input.cursor_handle;
     let icons = &mut user(cpu).icons;
-    let i = match icons.iter().position(|i| i.is_none()) {
+    let free = icons
+        .iter()
+        .enumerate()
+        .position(|(i, ic)| ic.is_none() && ICON_BASE + STEP * i as u32 != current);
+    let i = match free {
         Some(i) => i,
         None => {
             icons.push(None);
@@ -341,6 +352,60 @@ fn cursor_hotspot(id: u32) -> (i32, i32) {
     }
 }
 
+/// The question mark of IDI_QUESTION, which `icon_pixel` puts at
+/// (10, 3) in the icon's balloon, in blue. Its sides, stem and dot are 3
+/// pixels wide, as the "i" of IDI_ASTERISK is, and the top of its hook
+/// and the gap above the dot are 2 pixels high.
+const QUESTION_MARK: [&str; 16] = [
+    "   .....",
+    " .........",
+    "...     ...",
+    "...     ...",
+    "        ...",
+    "       ...",
+    "      ...",
+    "     ...",
+    "    ...",
+    "    ...",
+    "    ...",
+    "",
+    "",
+    "    ...",
+    "    ...",
+    "    ...",
+];
+
+/// Whether (`x`, `y`) is in the speech balloon of IDI_QUESTION and
+/// IDI_ASTERISK: an oval over the top of the icon, with a tail that
+/// points down from the middle of its bottom.
+fn in_balloon(x: i32, y: i32) -> bool {
+    // An oval 29 pixels wide and 23 high, centred on (15, 11).
+    let (dx, dy) = (2 * x - 30, 2 * y - 22);
+    let body = dx * dx * 23 * 23 + dy * dy * 29 * 29 < 29 * 29 * 23 * 23;
+    let tail = (20..=28).contains(&y) && (12 + (y - 20) / 2..=20 - (y - 20) / 2).contains(&x);
+    body || tail
+}
+
+/// The pixel of the speech balloon at (`x`, `y`), as Windows 95 and 98
+/// draw their question and information icons: white, with a black edge
+/// and a grey shadow below and to the right. `mark` gives the pixels of
+/// the blue mark in it.
+fn balloon(x: i32, y: i32, mark: bool) -> Option<u32> {
+    if !in_balloon(x, y) {
+        return in_balloon(x - 2, y - 2).then_some(0x80_8080);
+    }
+    let edge = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        .iter()
+        .any(|(dx, dy)| !in_balloon(x + dx, y + dy));
+    Some(if edge {
+        0
+    } else if mark {
+        0xFF_0000
+    } else {
+        0xFF_FFFF
+    })
+}
+
 /// The pixel of the system's icon `id` at (`x`, `y`).
 fn icon_pixel(id: u32, x: i32, y: i32) -> Option<u32> {
     let disc = |color: u32| {
@@ -363,14 +428,12 @@ fn icon_pixel(id: u32, x: i32, y: i32) -> Option<u32> {
                 disc(0x00_00FF)
             }
         }
-        // IDI_QUESTION, IDI_ASTERISK: a disc with a mark.
-        32514 | 32516 => {
-            let mark = (14..=16).contains(&x) && (y == 8 || y == 9 || (12..23).contains(&y));
-            if mark {
-                Some(0xFF_FFFF)
-            } else {
-                disc(if id == 32514 { 0x80_0000 } else { 0xFF_0000 })
-            }
+        // IDI_QUESTION: a speech balloon with a question mark.
+        32514 => balloon(x, y, art(&QUESTION_MARK, x - 10, y - 3).is_some()),
+        // IDI_ASTERISK: a speech balloon with an "i".
+        32516 => {
+            let mark = (14..=16).contains(&x) && ((3..6).contains(&y) || (8..19).contains(&y));
+            balloon(x, y, mark)
         }
         // IDI_EXCLAMATION: a yellow triangle with a mark.
         32515 => {
@@ -431,8 +494,13 @@ fn made_system_image(state: &super::State, id: u32, cursor: bool) -> Option<u32>
 }
 
 fn system_image(cpu: &mut Cpu, id: u32, cursor: bool) -> u32 {
+    system_image_said(cpu, id, cursor).0
+}
+
+/// `system_image`, and whether it was made before.
+fn system_image_said(cpu: &mut Cpu, id: u32, cursor: bool) -> (u32, bool) {
     if let Some(handle) = made_system_image(user(cpu), id, cursor) {
-        return handle;
+        return (handle, true);
     }
     let key = format!("#{id}");
     let mut ic = if cursor {
@@ -453,7 +521,7 @@ fn system_image(cpu: &mut Cpu, id: u32, cursor: bool) -> u32 {
     ic.shared = true;
     ic.name = key;
     ic.pid = 0;
-    add_icon(cpu, ic)
+    (add_icon(cpu, ic), false)
 }
 
 /// SetSystemCursor(cursor, id): the system's cursor `id` (an OCR_ value,
@@ -510,7 +578,7 @@ pub fn set_system_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         gdi32::delete_object_now(cpu, b);
     }
     if user(cpu).input.cursor_handle == system {
-        super::cursor::set(cpu, system);
+        super::cursor::refresh(cpu);
     }
     Some(TRUE)
 }
@@ -731,6 +799,33 @@ fn load_from_module(
     cy: i32,
     flags: u32,
 ) -> Option<u32> {
+    load_from_module_said(cpu, module, name, is_icon, cx, cy, flags).map(|(handle, _)| handle)
+}
+
+/// How `load_from_module_said` or `load_said` came to the handle it
+/// gives.
+enum Loaded {
+    /// A shared one loaded before.
+    Found,
+    /// One of the system's made before, or none where the system has no
+    /// such one: no lookup in a module (`load_said`).
+    System,
+    /// No group of that name, with the error the lookup gave.
+    NoGroup(u32),
+    /// One made now, or another error.
+    Other,
+}
+
+/// `load_from_module`, and how it came to the handle.
+fn load_from_module_said(
+    cpu: &mut Cpu,
+    module: u32,
+    name: u32,
+    is_icon: bool,
+    cx: i32,
+    cy: i32,
+    flags: u32,
+) -> Option<(u32, Loaded)> {
     let shared = flags & LR_SHARED != 0;
     let key = name_key(cpu, name);
     if shared {
@@ -740,7 +835,7 @@ fn load_from_module(
             })
         });
         if let Some(i) = found {
-            return Some(ICON_BASE + STEP * i as u32);
+            return Some((ICON_BASE + STEP * i as u32, Loaded::Found));
         }
     }
     let group = if is_icon {
@@ -750,31 +845,29 @@ fn load_from_module(
     };
     let (dir, _) = match kernel32::resource_data(cpu, module, group, name)? {
         Ok(found) => found,
-        Err(_) => {
+        Err(code) => {
             set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
-            return Some(0);
+            return Some((0, Loaded::NoGroup(code)));
         }
+    };
+    let failed = |cpu: &mut Cpu| {
+        set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
+        Some((0, Loaded::Other))
     };
     let Some(id) = best_entry(cpu, dir, is_icon, cx, cy, flags) else {
-        set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
-        return Some(0);
+        return failed(cpu);
     };
     let kind = if is_icon { RT_ICON } else { RT_CURSOR };
-    let (bits, size) = match kernel32::resource_data(cpu, module, kind, id)? {
-        Ok(found) => found,
-        Err(_) => {
-            set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
-            return Some(0);
-        }
+    let Ok((bits, size)) = kernel32::resource_data(cpu, module, kind, id)? else {
+        return failed(cpu);
     };
     let Some(mut ic) = from_bits(cpu, bits, size, is_icon) else {
-        set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
-        return Some(0);
+        return failed(cpu);
     };
     ic.shared = shared;
     ic.module = module;
     ic.name = key;
-    Some(add_icon(cpu, ic))
+    Some((add_icon(cpu, ic), Loaded::Other))
 }
 
 /// A resource name as a shared icon keeps it to be found by: "#123" for
@@ -792,30 +885,92 @@ fn name_key(cpu: &mut Cpu, name: u32) -> String {
 
 /// LoadIconA(module, name).
 pub fn load_icon(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (module, name) = (args[0], args[1]);
-    super::init(cpu);
-    if module == 0 {
-        if name < 0x1_0000 && is_system_icon(name) {
-            return Some(system_image(cpu, name, false));
-        }
-        set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
-        return Some(0);
-    }
-    load_from_module(cpu, module, name, true, 0, 0, LR_SHARED)
+    load_service(cpu, args[0], args[1], true)
 }
 
 /// LoadCursorA(module, name).
 pub fn load_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (module, name) = (args[0], args[1]);
+    load_service(cpu, args[0], args[1], false)
+}
+
+/// LoadIconA's or LoadCursorA's work (`is_icon` says which), for a
+/// function of the built-in Windows that wants an icon or a cursor of
+/// `module` (0: the system's) from Rust. It tells an idle proof nothing:
+/// only the service the program called says whether the proof can
+/// follow it (`idle::pure_call`), and the function calling this one may
+/// change more, as a dialog's or a static control's creation does.
+pub fn load_shared(cpu: &mut Cpu, module: u32, name: u32, is_icon: bool) -> Option<u32> {
+    load_said(cpu, module, name, is_icon).map(|(handle, _)| handle)
+}
+
+/// `load_shared`, and how it came to the handle: `Loaded::System` for
+/// one of the system's made before, or for none where the system has
+/// no such one.
+fn load_said(cpu: &mut Cpu, module: u32, name: u32, is_icon: bool) -> Option<(u32, Loaded)> {
     super::init(cpu);
     if module == 0 {
-        if name < 0x1_0000 && is_system_cursor(name) {
-            return Some(system_image(cpu, name, true));
+        let system = if is_icon {
+            is_system_icon(name)
+        } else {
+            is_system_cursor(name)
+        };
+        if name < 0x1_0000 && system {
+            let (handle, made_before) = system_image_said(cpu, name, !is_icon);
+            let how = if made_before {
+                Loaded::System
+            } else {
+                Loaded::Other
+            };
+            return Some((handle, how));
         }
         set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
-        return Some(0);
+        return Some((0, Loaded::System));
     }
-    load_from_module(cpu, module, name, false, 0, 0, LR_SHARED)
+    load_from_module_said(cpu, module, name, is_icon, 0, 0, LR_SHARED)
+}
+
+/// LoadIconA or LoadCursorA (`is_icon` says which) of `name` in `module`.
+///
+/// A call that finds the one it loaded before, or finds none, changes
+/// nothing but the last error, which an idle proof follows
+/// (`idle::pure_call`), as LoadAcceleratorsA's does when it finds none.
+/// Wages of War asks for a cursor it doesn't have in every pass of the
+/// loop it waits in while a movie plays, and sets the none it gets
+/// (#2615). With a number for a name, such a call read no RAM but its
+/// arguments, and for a lookup in a module, the module's headers and
+/// its resource section (`idle::reads_also`). A group found that found
+/// no memory for its pages may have got some of them
+/// (`win16::resource::page_in`), which isn't nothing.
+fn load_service(cpu: &mut Cpu, module: u32, name: u32, is_icon: bool) -> Option<u32> {
+    let (handle, how) = load_said(cpu, module, name, is_icon)?;
+    let number = name < 0x1_0000;
+    match how {
+        Loaded::System => unchanged(cpu, true),
+        Loaded::Found => unchanged(cpu, number),
+        Loaded::NoGroup(code) if code != ERROR_NOT_ENOUGH_MEMORY => {
+            let reads = if number && cpu.bus.observe.on {
+                kernel32::resource_reads(cpu, module)
+            } else {
+                None
+            };
+            unchanged(cpu, reads.is_some());
+            for (at, len) in reads.into_iter().flatten() {
+                crate::idle::reads_also(cpu, at, len);
+            }
+        }
+        _ => {}
+    }
+    Some(handle)
+}
+
+/// The service running changed nothing but RAM, registers and the last
+/// error (`idle::pure_call`), and with `arguments_only`, read no RAM but
+/// its arguments and what it names with `idle::reads_also`.
+fn unchanged(cpu: &mut Cpu, arguments_only: bool) {
+    crate::idle::pure_call(cpu, None);
+    if arguments_only {
+        crate::idle::reads_arguments(cpu);
+    }
 }
 
 /// The bits of the packed DIB at `at` (its header and color table
@@ -1285,11 +1440,7 @@ pub fn load_image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         IMAGE_ICON | IMAGE_CURSOR => {
             let is_icon = kind == IMAGE_ICON;
             if module == 0 {
-                return if is_icon {
-                    load_icon(cpu, &[0, name])
-                } else {
-                    load_cursor(cpu, &[0, name])
-                };
+                return load_shared(cpu, 0, name, is_icon);
             }
             load_from_module(cpu, module, name, is_icon, cx, cy, flags)
         }
@@ -1873,5 +2024,35 @@ mod tests {
         assert_eq!(key(&mut cpu, "#323"), "#323");
         assert_eq!(key(&mut cpu, "Hero"), key(&mut cpu, "HERO"));
         assert_eq!(name_key(&mut cpu, 5), key(&mut cpu, "#5"));
+    }
+
+    /// IDI_QUESTION and IDI_ASTERISK, which MB_ICONQUESTION and
+    /// MB_ICONINFORMATION show, are white speech balloons with different
+    /// blue marks: the question mark's hook is blue where the "i" has
+    /// the balloon's white, and the "i"'s stem is blue where the question
+    /// mark has a gap.
+    #[test]
+    fn the_question_icon_has_a_question_mark() {
+        let (white, blue) = (Some(0xFF_FFFF), Some(0xFF_0000));
+        // The hook's left end, and the gap between the "?" and its dot.
+        assert_eq!(icon_pixel(32514, 11, 6), blue);
+        assert_eq!(icon_pixel(32516, 11, 6), white);
+        assert_eq!(icon_pixel(32514, 15, 14), white);
+        assert_eq!(icon_pixel(32516, 15, 14), blue);
+        // Both have a dot at the bottom.
+        assert_eq!(icon_pixel(32514, 15, 17), blue);
+        assert_eq!(icon_pixel(32516, 15, 17), blue);
+    }
+
+    /// The balloon has a black edge, a grey shadow to its lower right,
+    /// and nothing outside them.
+    #[test]
+    fn the_balloon_icons_have_an_edge_and_a_shadow() {
+        for id in [32514, 32516] {
+            assert_eq!(icon_pixel(id, 1, 11), Some(0));
+            assert_eq!(icon_pixel(id, 31, 13), Some(0x80_8080));
+            assert_eq!(icon_pixel(id, 0, 0), None);
+            assert_eq!(icon_pixel(id, 16, 28), Some(0));
+        }
     }
 }

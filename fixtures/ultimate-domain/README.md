@@ -96,3 +96,35 @@ pictures, peaks and waits.
 | title | wait_address | 153360000050 | 7317799506 | 148350 |
 | options | wait_mode | 156760000010 | 7333136394 | 319 |
 | map | wait_mode | 165220000190 | 7401699687 | 379 |
+
+Build: #2894 at b939a63e, which charges the accesses to video memory at
+the card's bus speed (#2885), going by the commit that is built into the
+program, with its `cargo -v` log checked by `tools/build_origin.py`. The
+game draws mode 0Eh through the planes, whose writes take the card's bus
+time: from `map` to `map`+10 s the game runs 27% fewer instructions. The
+pictures are the same up to `map`+5 s. From then on the game is a few
+seconds behind main's: at `map`+10 s main already shows the "no raw
+materials" message, which the branch shows by `map`+16 s. The later
+pictures show the same screens, with the weather's particles and the
+sleeping marker elsewhere. Main at 4fb6dfc2 gave the results of 77c2c456
+above.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 5000 | 5000000010 | 42752279 | `50b08f9d7562dc9658bb2311c4575bc7` | `39808ccbbb540f3744277cae92978f54` | 0 |
+| title+3000 | 156370041250 | 7263430979 | `b2e2be6374f015c6cbf000cd9ec2a1ed` | `373dff61e70abff745c20854b769bfb4` | 29664 |
+| options+3000 | 159770000350 | 7280555132 | `632dc3839eab3af0b90379c806663604` | `bf0c876f44fb5d5f8814de2713f300c7` | 5849 |
+| options+8000 | 164770004170 | 7326212744 | `6d4d9004033463beb7bbe4075e85ec13` | `f626db9d5cda36a5288a715479201471` | 6111 |
+| map+5000 | 170220000010 | 7575807712 | `f33161378e5d0708414abe575581863c` | `ab6603a5df0147122efe932faf0500ab` | 13859 |
+| map+10000 | 175220000010 | 7657246869 | `76d39c4463256d8c00272f7b1a6ec2e2` | `768fd9dfebc7ada4353767ff99ec7b7d` | 12824 |
+| map+16000 | 181220000250 | 7746562578 | `787cac1f128a0f7b3e3d5d72669c6c48` | `d625f152629720770b180bcf009ba188` | 11772 |
+| map+22000 | 187220000290 | 7835099763 | `2dd17194033050e79316f0af40472390` | `9d0499bf205495297df1cac8c7ee5010` | 12949 |
+| map+28000 | 193220000010 | 7923229371 | `02b173c13da57d3155a35b6fd2498432` | `a37c249e90d026451a47075863b510c9` | 13030 |
+| map+34000 | 199220000110 | 8011689174 | `968ce217030d46b218ebc5fb7d706c45` | `e58e3bb03b19c7e4abfc9fbfb0b74ef8` | 13175 |
+| map+50000 | 215220000010 | 8246988667 | `caa4d0a433bf3cadb2190444474351b6` | `b8f8baad9079d93a4eb3c55a56c9d734` | 14072 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| title | wait_address | 153370000630 | 7258634101 | 148360 |
+| options | wait_mode | 156770000450 | 7265640742 | 319 |
+| map | wait_mode | 165220199330 | 7329296389 | 370 |

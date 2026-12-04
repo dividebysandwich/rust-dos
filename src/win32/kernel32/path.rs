@@ -58,7 +58,7 @@ pub(crate) fn dos_path(path: &str) -> String {
 }
 
 /// Whether a path has wildcards, which no file's name has.
-pub(super) fn has_wildcards(path: &str) -> bool {
+pub(crate) fn has_wildcards(path: &str) -> bool {
     path.contains(['*', '?'])
 }
 
@@ -132,7 +132,7 @@ pub(crate) fn full_path(cpu: &Cpu, path: &str) -> String {
 }
 
 /// `full` without the backslash at its end, but a root's.
-pub(super) fn trim_slash(full: &str) -> &str {
+pub(crate) fn trim_slash(full: &str) -> &str {
     match full.strip_suffix('\\') {
         Some(trimmed) if trimmed.len() > 2 => trimmed,
         _ => full,
@@ -141,7 +141,7 @@ pub(super) fn trim_slash(full: &str) -> &str {
 
 /// The error for a file that isn't there: its directory isn't either
 /// (ERROR_PATH_NOT_FOUND), or it is (ERROR_FILE_NOT_FOUND).
-pub(super) fn not_found(cpu: &Cpu, full: &str) -> u32 {
+pub(crate) fn not_found(cpu: &Cpu, full: &str) -> u32 {
     let full = trim_slash(full);
     let parent = match full.rfind('\\') {
         Some(i) if i <= 2 => &full[..3],

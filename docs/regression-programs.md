@@ -193,10 +193,13 @@ plan yet: record one before using them.
 | | Civilization II: Multiplayer Gold Edition, loading its Midgard scenario, 112500 (#2447) | Win32: at 38 s from power-on, bed989ed shows another screen with the skip on than with it off (`modelled` 70, 5 proofs fail with `counter`). With #2447 both show the same (0 and 50). Compare the skip on and off | as above | yes |
 | | Zanzarah `first-room-play` (#2253) | the only proofs that reach `QueryPerformanceCounter` | as above | yes |
 | | War of the Worlds (ToadForce) from power-on, Escape at 50 s, 150000; Metal Marines, the title, 60000; Biosys, the menu, 100000 (#2327) | Win32, Win16 and a DirectDraw menu | as above | yes |
+| | Wages of War `fixtures/wages-of-war-installed/intro.plan.json`, 100000 (#2618) | a movie wait of LoadCursorA, SetCursor, timeBeginPeriod, timeGetTime, timeEndPeriod and PeekMessageA in each pass: 8.2 billion instructions skipped up to 90 s | as above, and `/api/profile` calls of those functions | yes |
 | | Warlords and Ultima Underworld with EMS (#1665) | DOS loops in v86 mode: 42,440 and 10,523 proofs | as above | yes |
 | | Ultimate Domain `fixtures/ultimate-domain/new-game.plan.json`, 50000 | a real-mode game with EMS, in v86 mode under the built-in monitor: 8,341 proofs and 345,967,277 instructions skipped on the map, from `map`+5 s to `map`+50 s (77c2c456) | as above | yes |
 | | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 | DOS/4GW programs' loops in protected mode: 20,195 proofs and 918,177,240 instructions skipped by 200 s, in SETSOUND and the game's intro, and 22,670 and 1,017,376,216 by 246 s, after the menu, the welcome and the bridge (f4c8e5f1). The plan names only `proofs` and `skipped`, so read the rest from both runs' saved answers | as above | yes |
 | | Black & White `prologue` to 175 s, 100000 (#2253); Wizardry Gold's `PeekMessage` loop (#1711) | | as above | yes |
+| | Warhammer 40,000: Chaos Gate `fixtures/chaos-gate/intro-menu.plan.json`, 200000 (#2953) | its logos' and film's frame wait calls `PeekMessageA`, `SetCursor(NULL)` and `timeGetTime`: by 90 s, 11.76 billion instructions run on main (df6d0243), 1.49 billion once `SetCursor` of the cursor that is set ends no proof (a71d7918). Since #2954 the game also converts its sounds after the film: 2.03 billion (2ec1064b) | as above | yes |
+| | Shadow of the Horned Rat `fixtures/warhammer-shadow-of-the-horned-rat/intro.plan.json`, 100000 (#2953) | five `SetCursor` calls in the plan, the last with the cursor that is set | `[W32]` `SetCursor` lines | yes |
 | | The Magic School Bus Explores the Solar System, `fixtures/magic-school-bus-solar-system/moon-notebook.plan.json` (setup `win98se`), 20000 | Win16: 3,733 proofs and 72,600,992 instructions skipped up to 120 s from power-on, and the same totals at 355 and 365 s (bed989ed). From 355 to 365 s, in the Moon's notebook, 16 more proofs fail, all at a service | as above | yes |
 | Win32 heap | Beetle Crazy Cup `urock-race`, 150000; Demolition Racer's car select and race start, 60000; Max Payne `intro-menu` (ToadForce GL env), 150000 (#2191) | growable heaps, 37 to 122 heap calls | `[W32]` log: `HeapCreate` with no maximum, heap calls and addresses | yes |
 | | Leadfoot's races (#2185) | the heap fault #2191 fixed | as above | yes |
@@ -211,6 +214,7 @@ plan yet: record one before using them.
 | | Alien Earth `fixtures/alien-earth/films.plan.json`, 112500 (#2730) | 599,631,113 calls by 115 s, all but 773 with 19 file mappings open, in its films' loop | as above | yes |
 | USER32's asynchronous input reads (GetAsyncKeyState, GetCursorPos) | Alien Earth `fixtures/alien-earth/films.plan.json` and `keys.plan.json`, 112500 (#2730) | 492,901,272 reads by 115 s in its films, 37 GetAsyncKeyState calls a pass; `keys` presses Escape in three films and clicks New. The plans name only `calls` and `with_mappings`, so read the rest from both runs' saved answers | `/api/stats` `win32_calls` (`device_reads`, `device_polls`) | yes |
 | | Shadow of the Horned Rat `fixtures/warhammer-shadow-of-the-horned-rat/intro.plan.json`, 100000 (#2730) | GetAsyncKeyState(VK_LBUTTON) and (VK_RETURN) about 5,300 times a second each in its film: 196,891 reads by 20 s | as above | yes |
+| USER32's mouse messages: WM_NCHITTEST as the thread takes each one, and the message it makes | Galapagos `fixtures/galapagos/menu-open.plan.json`, 150000 (#3010) | the plan's click on the launcher's Play Game: WM_NCHITTEST to the button (ButtonWndProc answers HTCLIENT), then to the game's DirectDraw window, 2 sends by `paused`+8 s | `[W32]` `SendMessageA(..., 00000084, ...)` | yes |
 | Win32 threads' priorities: ResumeThread and preemption | Galapagos `fixtures/galapagos/menu-open.plan.json`, 150000 (#2784) | a thread at `THREAD_PRIORITY_HIGHEST` resumes a time-critical one again and again; with #2784 one of those calls switches to it | `[W32]` `KERNEL32.ResumeThread(...) = (no return)` | yes |
 
 Doesn't reach:
@@ -230,6 +234,13 @@ Doesn't reach:
 - Idle skip: Outlaw Racers `intro-film`, MechCommander's intro and
   menu, Max Payne `intro-menu` and MDK2 `demo` show no count proof
   (#2253).
+- Idle skip's cursor, icon and timer-period services: Tribal Rage's
+  campaign zone and Wizardry 7 Gold's forest walk call none of
+  LoadCursorA, LoadIconA, SetCursor, timeBeginPeriod or timeEndPeriod
+  in their windows (#2618).
+- `SetCursor` of the cursor that is set: Galapagos `menu-open` calls
+  only `SetCursorPos`, and Sorry! `four-computers` calls `SetCursor`
+  once, with another cursor (#2953).
 - TLS: Beetle Crazy Cup `urock-race`, no TLS calls and one
   `GetLastError` (#2250).
 
@@ -255,6 +266,10 @@ the built-in DLLs.
 | | HWiNFO for DOS (#2062) | text with a loaded font | as above | yes |
 | | Hercules and Tandy: Xenon 2, the menu on each; 4x4 Off-Road Racing, a race on each; Demon Stalkers, level 1 on the Tandy | the only scenes on those machines | as above | yes |
 | | The game suite's CGA, EGA and VGA scenarios | blessed hashes | as above | yes |
+| Video memory's bus time (`bus::video_bus`) | Bugfixed, the demo with `fixtures/bugfixed/probe-fadeprb/`, 52800 (#2894) | a REP MOVSD of 64,000 bytes into mode 13h each frame, which the fade after the morph times with the RTC's counter: on main 19 passes and 12.2 s, on the branch 14 passes and 0.37 s (b939a63e) | the probe's samples in the copy and its passes (`parse.py`) | yes |
+| | Serpent Isle `fixtures/serpent-isle/start.plan.json`, 14000 (#2894) | mode 13h on the Voodoo3 on AGP: 820,590,958 instructions to 70 s on main (4fb6dfc2), 789,035,571 on the branch (b939a63e) | `icount` at equal emulated times | yes |
+| | Ultimate Domain `fixtures/ultimate-domain/new-game.plan.json`, 50000 (#2894) | EGA planar mode 0Eh: from `map` to `map`+10 s, 447,845,395 instructions on main (4fb6dfc2), 327,950,480 on the branch (b939a63e) | as above | yes |
+| | Alien Logic `fixtures/alien-logic/intro.plan.json`, 150000 (#2894) | VESA 101h through the A0000h window: 13,093,208,483 instructions to 95 s on main (4fb6dfc2), 12,459,083,461 on the branch (b939a63e) | as above | yes |
 | DOS console output in CGA graphics modes (`console_by_bios`), the shell's CLS | Bilingual Adventure `fixtures/bilingual-adventure/title.plan.json`, 20000 (#2810) | prints its title through DOS (INT 21h AH=40h to handle 1) in the CGA's 640x200 mode; `[autoexec]` types CLS in the 80-column text mode | `/api/status` `video` mode; `[MAIN] Processing Command: CLS` | yes |
 | | Civilization `fixtures/civilization/new-game.plan.json`, `svga.conf` (#2810) | `[autoexec]` types CLS in the 80-column text mode before the game | `[MAIN] Processing Command: CLS` | yes |
 | The shell's start of a program, COMMAND.COM's transient part, the CR LF at a batch file's end | Bilingual Adventure `fixtures/bilingual-adventure/quit.plan.json`, 20000 (#2840) | `S76M.EXE` runs `COMMAND.COM /C C:` as it starts, from `AD.BAT`, and the `prompt` stop shows the end of the batch file | `[MAIN] COMMAND.COM's transient part stands in at`; `[DOS] Loading Z:\COMMAND.COM` | yes |
@@ -262,6 +277,8 @@ the built-in DLLs.
 | VESA modes | Quake's software renderer, E4M1 at 1024x768 and E2M1 at 800x600, and Terminator: SkyNET, a start at 640x480 (#2346) | linear frame buffer at 1024x768, 800x600, 640x480 | `/api/status` `video`; `mapped_memory.device` | yes |
 | | Ascendancy, Perfect Assassin (#2095, #1287); Z in 640x400 | the bank window | `mapped_memory.video` | yes |
 | | Amok (DOS), `fixtures/amok/level1-dos.plan.json`, 150000 | VESA 110h (640x480, 15 bits) through the bank window, with no linear frame buffer, flipping pages by the VBE display start: 2882 flips by 82 s (f4c8e5f1) | `/api/status` `video.vbe`, `activity.flips` | yes |
+| | The Sims `fixtures/the-sims/live.plan.json`, 200000 (#2947) | VESA 114h (800x600, 16 bits) on the ToadForce with its software renderer, flipping pages once a frame: 12,236 flips by 315 s | `/api/status` `video.vesa_rows`, `activity.flips` | yes |
+| | Alien Logic `fixtures/alien-logic/intro.plan.json`, 150000 (#2947) | VESA 101h (640x480, 256 colours) through the bank window | `/api/status` `video.vbe.mode`, `video.vesa_rows` | yes |
 | Voodoo Graphics and Voodoo2, the card's rasterizer | Redguard `ship-fight.plan.json`, 300000 (#2294, #2347) | the heaviest DOS Glide load: 2,946,909 triangles by 110 s on a Voodoo Graphics with two texture units, 52 to 58 fps at `cycles=max` (#2347) | `/api/status` `video.voodoo.triangles`; a probe build's counts of the variant or setup changed | yes |
 | | GLQuake through 3dfx's MiniGL on a Voodoo2, attract demo from power-on, 150000 (#2356) | 4,440,707 triangles to 70 s; the Voodoo2's two units | as above | yes |
 | | Leadfoot `glide-race.plan.json` on the Voodoo3 | 7,369,021 triangles to 168.65 s | as above | yes |
@@ -311,6 +328,9 @@ the built-in DLLs.
 | | Giants `fixtures/giants-citizen-kabuto/beach-inland.plan.json` (setup `voodoo3`); Project IGI `m1-play-800` (Voodoo3), 150000; Zanzarah `first-room-play` with `machine=svga_voodoo3`, 112500 (#2421) | ZBIAS: of 124 `--trace-3d` count files only these three set one. Giants: ZBIAS 2, with a W buffer and table fog (171,671 draws to 311 s in a live run with the Voodoo OpenGL renderer, past the plan's last stop at 284 s). Project IGI: ZBIAS 3, vertex fog (2,866,205 draws to 215 s). Zanzarah: ZBIAS 16, Z buffer (2,817 draws to 165 s) | `--trace-3d` counts with `zbias=` | the software renderer yes; the OpenGL renderer no |
 | OPENGL32 on a 3dfx card | Soldier of Fortune `sof-v3.conf`, the New York cut scene (Voodoo3) | a Quake II engine game through the HAL and `glide::api` | `/api/win32/ddraw` `gl_draws`; `video.voodoo.triangles` | yes |
 | | GLQuake with the built-in OPENGL32 (`quake-gl.conf`), Voodoo2 (#1527) | | as above | yes |
+| | Quake II 3.20 `fixtures/quake-ii/demo1.plan.json` from #2917 (Voodoo3, software renderer) (#2901) | every `wglSwapBuffers` a window's copy to the desktop in the card's memory: 5,091 by 90 s | `video.voodoo` `card_copies` | yes |
+| | Alice `garden1` with `machine=svga_voodoo3` and the software renderer, 100000 (#2901) | the same copy: 1,619 by 120 s | as above | yes |
+| | GLQuake `fixtures/glquake/timedemo.plan.json` with `machine=svga_voodoo3` and the software renderer, 100000 (#2901) | the same copy: 1,538 by 30 s | as above | yes |
 | PowerVR PCX1 and PCX2 | Tomb Raider's PCX1 build (`TOMBPCX1.EXE`, `powervr=pcx1`) and Unfinished Business for the PCX2 (`TUBPCX2.EXE`), the same plan to 80 s (#2128) | the only PowerVR programs; no fixture folder | `/api/status` `video.powervr.renders` | yes |
 | Direct3D's device list: IDirect3D's `FindDevice`, IDirect3D3's `EnumZBufferFormats` and `CreateDevice` (`ddraw::d3d::direct3d`) | Beetle Crazy Cup on `svga_voodoo3`, through the intro to the main menu (#2863) | calls `FindDevice`, then IDirect3D3's `EnumZBufferFormats` and `CreateDevice` for the HAL | `--trace-3d` | yes |
 
@@ -446,6 +466,8 @@ Doesn't reach:
 | Bitmaps and memory DCs | Civilization II (#2336) | `CIV2.EXE` selects the stock bitmap back about 200 times a session | `[W32]` `SelectObject`, `DeleteObject` | yes |
 | | Beetle Crazy Cup's launcher (#2169) | the only program that passes a DC to `DeleteObject`, of the logs in 619 work folders | as above | yes |
 | Blits from DIB sections to a DirectDraw display mode | Deadlock II: Shrine Wars (CD), `fixtures/deadlock-2/tutorial-chat.plan.json`, 100000 (#2622) | draws everything with `BitBlt` from DIB sections with color tables to its window in DirectDraw's 640x480x16 mode, and never locks, blits or flips a surface: 36,622 `BitBlt`, 199 `CreateDIBSection` and 25 `SetDIBColorTable` in 200 s (f4c8e5f1) | `[W32]` `GDI32.BitBlt` and its "more" lines | yes |
+| `GetObject` of a DIB section into a `DIBSECTION` | Magic: The Gathering (1997), Shandalar to a duel's first turns, `svga_voodoo3` (#3020) | the game's bitmap teardown at 004F456E reads the `DIBSECTION` and closes `dshSection`: nine calls in a duel | `[W32]` `GDI32.GetObjectA(..., 00000054, ...)` | not tried |
+| | Not reached: Deadlock II's `tutorial-chat` scene (194 `GetObjectA` calls) and Men in Black's runs ask only for a `BITMAP` (`00000018`), and no log in the work folders asks for 84 bytes (#3020) | | | |
 | Bitmap fonts and the System font | Castle of the Winds 1, Kye, Klotz, Jewels, Missile Attack, Mah Jongg for Windows (Win16 shareware), 20000, shots at 6 and 10 s (#2282) | | the text drawn in the System font differs only where expected | yes |
 | | Outlaw Racers' installer `SOLDSET.EXE` (#2208) | `realized_of` | as above | yes |
 | TrueType text | CyberStorm 2's preferences, then the Terrain tab (#2287, #2358) | labels in Arial: 395 label pixels change with Windows 98's fonts | the labels' pixels | yes |
@@ -469,9 +491,12 @@ Doesn't reach:
 | | Star Trek Deep Space Nine: The Fallen, `DS9.EXE` to the intro, `svga_toadforce`, 512 MB (#2755); Rune Gold 1.07, `RUNE.EXE` to the title (#2755); no plan yet | Unreal's `Core.dll` binds its packages by a full path without `.DLL` (`...\SYSTEM\Window`) while the program's imports have loaded them | `[W32]` `LoadLibraryA` from `Core.dll`, and no second `_initterm` of the DLL it names | yes |
 | | Devastation's CD setup (InstallShield 7), its licence page (#2691) | the engine loads two files named `ISRT.DLL` by their full paths | the licence text, readable | yes |
 | KERNEL32 critical sections | Biosys (#1343) | 27 critical sections | `[W32]` critical section calls | yes |
+| MSVCRT20's iostream classes (`ostrstream`, `ostream`'s inserters) | Magic: The Gathering - BattleMage, `fixtures/mtg-battlemage/intro.plan.json`, 150000 (#3014) | the only program known to import them: its film codec `DUKDLL95.DLL` makes one `ostrstream` and calls the inserters and `endl` 174 times by 175 s (5e211026) | `[W32]` `MSVCRT.??0ostrstream@@`, `??6ostream@@` and `?endl@@` lines, with their "more" lines | yes |
 | KERNEL32 global atoms | Where in the U.S.A. is Carmen Sandiego? 3.5.3, Windows 95 version, `PROG\CSUSA.EXE` from the prompt with the CD, 100000 (#2591) | GlobalFindAtomA, GlobalAddAtomA and GlobalDeleteAtom as it starts | `[W32]` the three calls | yes |
 | Static etched frames | Galapagos `fixtures/galapagos/menu-open.plan.json`, the launcher; Glover's `config.exe`, `fixtures/glover/config.plan.json`, the Controller page; 150000 and 100000 (#2683) | controls before an etched frame, inside it | the controls' pixels | yes |
 | COMCTL32 property sheets | Outlaw Racers' setup, its last sheet (#2197) | a PropertySheet wizard | the sheet's pixels | yes |
+| COMCTL32 status bars: placement on WM_SIZE | Warhammer 40,000: Chaos Gate's Mission Builder, `WH40K_TD.EXE`, `svga_toadforce`, cycles auto; File menu opened and closed with Esc (#2955) | `CreateStatusWindowA` with `WS_DLGFRAME`, in a maximized window | the bar's rows and its "Ready" text | no |
+| | Rage of Mages' Map Editor, `Map Editor.exe`, `svga_voodoo3` (#2955) | a bar without a frame (style 5400014E); the editor starts minimized, so the bar isn't on screen | `[W32]` `StatusWndProc` WM_SIZE (0005h) | no |
 | WinG (`WING32.DLL`) | Warhammer: Shadow of the Horned Rat, Windows 95 version (GOG, unwrapped), `fixtures/warhammer-shadow-of-the-horned-rat/intro.plan.json`, 100000 (#2584) | the built-in WinG's recommended format, bitmaps and blits, from the game's start | `[W32]` `WING32.WinGRecommendDIBFormat`, twice | yes |
 | `LoadImageA` from a file at a given size | Men in Black: The Game, `fixtures/men-in-black/hallway.plan.json`, 30000 (#2565) | bitmaps stretched to the size asked for, with `LR_CREATEDIBSECTION`: the menu's and the inventory's 640 by 480 pictures and the inventory's icons | `[W32]` `USER32.LoadImageA` with a width and height (28 calls logged, 8 count lines) | yes |
 | COMDLG32: the Explorer-style file dialog | Windows 98 SE's Notepad from a folder named by its short name (`CD \TEXTFI~1`, `Text Files`), File, Open, `C:\TEXTFI~1` typed and Enter, a file opened, `cycles=auto` (#2769) | GetOpenFileNameA with the Look in box, the view and the file name box | the Look in box's label | no |
@@ -503,6 +528,9 @@ Doesn't reach:
 - COMCTL32 wizards and edit controls: setups' paged licence boxes would
   reach Page Down (#2241); MFC's AddPage sends `PSM_ADDPAGE` only once
   the sheet exists (#2210).
+- MSVCRT20's file streams: `DUKDLL95.DLL` also imports `ifstream`,
+  `ofstream`, `fstream`, `stdiobuf` and `istream::read`, but
+  BattleMage's intro to its menu calls none of them (5e211026).
 
 ## Win16
 
@@ -514,6 +542,7 @@ Doesn't reach:
 | | SimTower demo, `fixtures/simtower-demo/setup.plan.json`, 100000 (#2444) | the setup's second task, DSHELL, ends before its first, BOOTSTRP, after USER has made windows; whether a message was waiting isn't shown | `[W16]` "ended with exit code" for DSHELL's task, before BOOTSTRP's and after `USER.CreateWindow` | yes |
 | GetWinFlags and `__WINFLAGS` | Castle of the Winds 1 (1993), `CASTLE1.EXE` to its title, `svga`, 100000, shots at 8, 12, 16 and 20 s (#2650) | calls GetWinFlags once as it starts, and imports `__WINFLAGS`, which the log doesn't show | `[W16]` `KERNEL.GetWinFlags() = ...` | yes |
 | The 16-bit GetProcAddress | Memphis Math's `INSTALL.EXE`, `fixtures/memphis-math/install-dialog.plan.json`, 20000 (#2544) | looks functions up by name; a name with `#` isn't shown | `[W16]` nine lines of `KERNEL.GetProcAddress`, each with a far pointer, and "x98 more" | yes |
+| The 16-bit GetModuleHandle | Memphis Math's `INSTALL.EXE`, `fixtures/memphis-math/install-dialog.plan.json`, 20000 (#2976) | three calls by name find no module, so they are also compared with the modules' file names; a name that only a file name matches isn't shown | `[W16]` `KERNEL.GetModuleHandle(...) = 0` three times | yes |
 | A task's handle table (`SetHandleCount`) | Memphis Math (title, log-in, Objective Selection), `win32_depth=8`, 100000 (#2556) | its Btrieve library, `WBTRCALL.DLL`, calls `SetHandleCount(255)` three times; whether it opens more than 15 files isn't shown | `[W16]` `KERNEL.SetHandleCount(FF) = FF`, and the size at PDB+32h in a state saved after it | yes |
 | USER and GDI (16-bit) | Memphis Math, Metal Marines (palettes, #2139; regions, #2284; idle skip, #2327) | | `[W16]` log lines | yes |
 | | Castle of the Winds 1 and the shareware set (fonts, #2282) | | as above | yes |
@@ -581,10 +610,12 @@ Doesn't reach:
 | waveOut and MIDI (16-bit) | Battle Beast (MIDI output and waveIn, #1780). Civilization II (waveOut, #2339) | | `[W32]` `waveOut*` and `mci*` calls | yes |
 | CD music through MCI | MageSlayer `fixtures/mageslayer/demos.plan.json`, 200000 | 12 `mciSendCommandA` calls; track 2 plays in the Direct3D scene from 28 s (42aaf952) | `[W32]` `mciSendCommandA`; `/api/status` `audio.cd` has `"state":"playing"` | yes |
 | | Amok (Windows) `fixtures/amok/level1-win.plan.json`, 150000 | 14 `mciSendCommandA` calls by 70 s; track 2 in the intro, track 5 in level 1 (f4c8e5f1) | as above | yes |
+| | Magic: The Gathering - BattleMage `fixtures/mtg-battlemage/intro.plan.json`, 150000 | 235 `mciSendCommandA` calls by 175 s: it opens `cdaudio`, plays a track, stops it and polls its status (5e211026) | as above | yes |
 | CD music through MSCDEX (DOS) | Alien Logic `fixtures/alien-logic/intro.plan.json`, 150000 | two `[MSCDEX] Play audio` requests: track 3 for the title and menu, track 6 for the opening film from 25 s (f4c8e5f1) | `[MSCDEX] Play audio` lines; `/api/status` `audio.cd` | yes |
 | | Amok (DOS) `fixtures/amok/level1-dos.plan.json`, 150000 | the disc's audio tracks: 4 plays by 82 s, F9's pause and the play after it included (f4c8e5f1) | `[MSCDEX] Play audio` lines; `/api/status` `audio.cd` | yes |
 | Mixer volumes (`mixer*`, Win32) | Magic and Mayhem `fixtures/magic-and-mayhem/installed/music-volume.plan.json`, 150000 | the Music slider in Preferences sets a mixer volume with `mixerSetControlDetails`, 28 calls by 26.3 s, and the CD music's peak is 315 with the slider at its lowest and 5839 at its highest (278ca8ae) | `[W32]` `mixer*` calls; the audio peaks of the scene's stops | yes |
 | ACM | Demolition Racer's WMA music through `msaud32.acm` on `installed-wma` (#2178) | Windows 98 SE's seven stock codecs listed before it | `[W32]` `acmFormatSuggest`, `OpenDriver`; `audio.peak` | yes |
+| | Warhammer 40,000: Chaos Gate `fixtures/chaos-gate/intro-menu.plan.json`, 200000 (#2954) | the built-in drivers: `acmDriverEnum` and `acmDriverDetailsA` of all three at start, then, once the film ends at 60 s, 69 streams on the MS ADPCM codec's handle and 207 `acmStreamConvert` calls by 90 s (2ec1064b) | `[W32]` `acmDriverOpen`, `acmStreamConvert`; the audio peaks from 70 s on | yes |
 
 Doesn't reach:
 
@@ -689,6 +720,10 @@ Doesn't reach:
 - A CD's volume information: Magic and Mayhem's menu and Enemy
   Infestation's setup don't call `GetVolumeInformationA`. No program at
   hand that works on main asks it of a CD without Joliet names (#2589).
+- A file's icons (SHELL32's `ExtractIconA`): Adrenix `ADRENIXD.EXE` to
+  its menu and Quake's `QLAUNCH.EXE` import it but don't call it. Need
+  for Speed: Porsche 2000's disc `AUTORUN.EXE` calls `ExtractIconExA`,
+  which main lacks (#3007).
 
 ## Candidates to confirm
 
@@ -788,6 +823,7 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | Knights of Xentar (1994) | DOS | real mode, C: under an overlay | `title-newgame.plan.json`: intro, title menu, new game, shots 30 to 135 s | 20000 |
 | Leadfoot (2001) | CD, setup Full | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB | `d3d-race.plan.json`, `glide-menus.plan.json`, `glide-race.plan.json` (the Glide driver, to the race at 168.65 s; for builds that play the Indeo 5 intro) | 150000, 2001-06-01 12:00:00 |
 | Magic and Mayhem (1998) | CD, installed with its setup, 1.100 with the publisher's 1.1 patch (`installed/`); the disc alone (`menu.plan.json`) | built-in 98 SE, `svga_s3`, `pentium_ii`, 64 MB (`installed/s3.conf`), C: under an overlay; `voodoo3.conf` for the disc's menu | `installed/battle.plan.json`: the menus into a Quick Battle, the map scrolled from 47.7 s; `installed/music-volume.plan.json`: Preferences, the Music slider to each end; `menu.plan.json`: the disc's menu | 150000, 1998-11-01 12:00:00 (the disc's menu: 100000, 1999-06-01 12:00:00) |
+| Magic: The Gathering - BattleMage (1997) | US CD, installed with its setup | built-in 98 SE, `svga_toadforce`, `pentium_ii`, 64 MB, C: under an overlay | `intro.plan.json`: the logo and the opening films with no input, the main menu at 175 s | 150000, 1997-12-01 12:00:00 |
 | Max Payne (2001) | installed, the disc's no-CD `MaxPayne.exe` | ToadForce, OpenGL (`pr2066-toadforce.conf`) | `intro-menu.plan.json`: launcher Play at 5 s, the in-engine intro, the 3D menu | 150000, 1999-06-01 12:00:00 |
 | MDK2 (2000) | installed | ToadForce, OpenGL | `demo.plan.json`: launcher, Enter twice, Escape through the intro, the 3D demo from 125 s | 100000, 1999-06-01 12:00:00 |
 | Men in Black: The Game (1997) | CD, installed with its SETUP.EXE (Maximum) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB, C: under an overlay | `hallway.plan.json`: New Game at 34 s, the New York hallway from 85 s, the inventory, a shot | 30000, 1999-06-01 12:00:00 |
@@ -860,11 +896,13 @@ totals.
 | GLQuake 0.95 | [README](../fixtures/glquake/README.md) | [`timedemo.plan.json`](../fixtures/glquake/timedemo.plan.json) | [`toadforce.conf`](../fixtures/glquake/toadforce.conf) | [`files.json`](../fixtures/glquake/files.json) |
 | MageSlayer (CD) | [README](../fixtures/mageslayer/README.md) | [`demos.plan.json`](../fixtures/mageslayer/demos.plan.json) | [`voodoo3.conf`](../fixtures/mageslayer/voodoo3.conf) | [`files.json`](../fixtures/mageslayer/files.json) |
 | Magic and Mayhem (CD) | [README](../fixtures/magic-and-mayhem/README.md) | [`menu.plan.json`](../fixtures/magic-and-mayhem/menu.plan.json), [`installed/battle.plan.json`](../fixtures/magic-and-mayhem/installed/battle.plan.json), [`installed/music-volume.plan.json`](../fixtures/magic-and-mayhem/installed/music-volume.plan.json) | [`voodoo3.conf`](../fixtures/magic-and-mayhem/voodoo3.conf), [`installed/s3.conf`](../fixtures/magic-and-mayhem/installed/s3.conf) | [`files.json`](../fixtures/magic-and-mayhem/files.json), [`installed/files.json`](../fixtures/magic-and-mayhem/installed/files.json) |
+| Magic: The Gathering - BattleMage (CD) | [README](../fixtures/mtg-battlemage/README.md) | [`intro.plan.json`](../fixtures/mtg-battlemage/intro.plan.json) | [`toadforce.conf`](../fixtures/mtg-battlemage/toadforce.conf) | [`files.json`](../fixtures/mtg-battlemage/files.json) |
 | The Magic School Bus Explores the Solar System | [README](../fixtures/magic-school-bus-solar-system/README.md) | [`moon-notebook.plan.json`](../fixtures/magic-school-bus-solar-system/moon-notebook.plan.json) | [`win98se.conf`](../fixtures/magic-school-bus-solar-system/win98se.conf), [`win98se-noskip.conf`](../fixtures/magic-school-bus-solar-system/win98se-noskip.conf) | [`files.json`](../fixtures/magic-school-bus-solar-system/files.json) |
 | Men in Black: The Game (CD) | [README](../fixtures/men-in-black/README.md) | [`hallway.plan.json`](../fixtures/men-in-black/hallway.plan.json) | [`voodoo3.conf`](../fixtures/men-in-black/voodoo3.conf) | [`files.json`](../fixtures/men-in-black/files.json) |
 | Memphis Math: Treasure of the Tombs | [README](../fixtures/memphis-math/README.md) | [`install-dialog.plan.json`](../fixtures/memphis-math/install-dialog.plan.json) | [`svga.conf`](../fixtures/memphis-math/svga.conf) | [`files.json`](../fixtures/memphis-math/files.json) |
 | Rage Rally (2000) | [README](../fixtures/rage-rally/README.md) | [`goldstone-race.plan.json`](../fixtures/rage-rally/goldstone-race.plan.json) | [`game.conf`](../fixtures/rage-rally/game.conf) | [`files.json`](../fixtures/rage-rally/files.json) |
 | Shipwreckers! (CD) | [README](../fixtures/shipwreckers/README.md) | [`harbour.plan.json`](../fixtures/shipwreckers/harbour.plan.json) | [`voodoo3.conf`](../fixtures/shipwreckers/voodoo3.conf) | [`files.json`](../fixtures/shipwreckers/files.json) |
+| The Sims (CD) | [README](../fixtures/the-sims/README.md) | [`live.plan.json`](../fixtures/the-sims/live.plan.json) | [`toadforce.conf`](../fixtures/the-sims/toadforce.conf) | [`files.json`](../fixtures/the-sims/files.json) |
 | SimTower demo | [README](../fixtures/simtower-demo/README.md) | [`setup.plan.json`](../fixtures/simtower-demo/setup.plan.json) | [`svga.conf`](../fixtures/simtower-demo/svga.conf) | [`files.json`](../fixtures/simtower-demo/files.json) |
 | Sorry! (CD, 1998) | [README](../fixtures/sorry/README.md) | [`four-computers.plan.json`](../fixtures/sorry/four-computers.plan.json) | [`voodoo3.conf`](../fixtures/sorry/voodoo3.conf) | [`files.json`](../fixtures/sorry/files.json) |
 | The Tone Rebellion 1.31E | [README](../fixtures/the-tone-rebellion/README.md) | [`menu.plan.json`](../fixtures/the-tone-rebellion/menu.plan.json), [`islands.plan.json`](../fixtures/the-tone-rebellion/islands.plan.json) | [`voodoo3.conf`](../fixtures/the-tone-rebellion/voodoo3.conf) | [`files.json`](../fixtures/the-tone-rebellion/files.json) |
@@ -873,4 +911,5 @@ totals.
 | Ultima VIII: Pagan (GOG) | [README](../fixtures/ultima-viii-pagan/README.md) | [`second-run.plan.json`](../fixtures/ultima-viii-pagan/second-run.plan.json) | [`sbpro.conf`](../fixtures/ultima-viii-pagan/sbpro.conf) | [`files.json`](../fixtures/ultima-viii-pagan/files.json) |
 | Ultimate Domain (CD) | [README](../fixtures/ultimate-domain/README.md) | [`new-game.plan.json`](../fixtures/ultimate-domain/new-game.plan.json) | [`default.conf`](../fixtures/ultimate-domain/default.conf) | [`files.json`](../fixtures/ultimate-domain/files.json) |
 | Wages of War (CD) | [README](../fixtures/wages-of-war/README.md) | [`setup.plan.json`](../fixtures/wages-of-war/setup.plan.json) | [`voodoo3.conf`](../fixtures/wages-of-war/voodoo3.conf) | [`files.json`](../fixtures/wages-of-war/files.json) |
+| Wages of War (CD), installed | [README](../fixtures/wages-of-war-installed/README.md) | [`intro.plan.json`](../fixtures/wages-of-war-installed/intro.plan.json) | [`voodoo3.conf`](../fixtures/wages-of-war-installed/voodoo3.conf) | [`files.json`](../fixtures/wages-of-war-installed/files.json) |
 | Where in the U.S.A. is Carmen Sandiego? 3.5.3 (CD) | [README](../fixtures/where-in-the-usa-is-carmen-sandiego/README.md) | [`setup-menu.plan.json`](../fixtures/where-in-the-usa-is-carmen-sandiego/setup-menu.plan.json) | [`voodoo3.conf`](../fixtures/where-in-the-usa-is-carmen-sandiego/voodoo3.conf) | [`files.json`](../fixtures/where-in-the-usa-is-carmen-sandiego/files.json) |

@@ -184,7 +184,9 @@ their colour, without WinG's dithering.
 that Windows 95 and 98 have beside `MSVCRT.DLL`, are there too, for
 programs and DLLs built against them. Their functions are
 `MSVCRT.DLL`'s, so the four share one heap and one set of open files,
-where Windows' own keep one each.
+where Windows' own keep one each. `MSVCRT20.DLL` has Visual C++ 2's
+iostream classes too (`ostream`, `ostrstream`, the file streams and
+`stdiobuf`); `MSVCRT40.DLL` lacks Visual C++ 4.0's.
 
 A setup that installs an INF file through SETUPX copies its files with
 Windows 98's version check: a file in place with a newer version stays.

@@ -552,6 +552,16 @@ mod tests {
     }
 
     #[test]
+    fn paths_dropped_onto_the_program_are_split_as_paths() {
+        // Explorer quotes a dropped path with spaces; one that ends in a
+        // backslash keeps it, and the options after it stay options.
+        assert_eq!(
+            split(r#"rust-dos.exe "C:\My Games\Duke 3D\" --scale 2 "D:\cd.iso""#),
+            ["rust-dos.exe", r"C:\My Games\Duke 3D\", "--scale", "2", r"D:\cd.iso"]
+        );
+    }
+
+    #[test]
     fn paths_of_subcommands_and_their_positional_arguments() {
         // report's program, run's -d, unpack's archive and -t, commit's
         // image after `--`; run's command keeps the C runtime's rules,
@@ -728,6 +738,7 @@ mod tests {
                 "import",
                 "input_script",
                 "log",
+                "paths",
                 "profile",
                 "record_input",
                 "report program",
