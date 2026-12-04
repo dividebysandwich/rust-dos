@@ -667,3 +667,20 @@ fn jungle_jacks_fm_driver_isnt_patched_by_a_running_timers_flag_reset() {
     look_for_opl(&mut cpu);
     assert_eq!(write_opl(&mut cpu, 0xB0, 0x31).len(), 50);
 }
+
+#[test]
+fn jungle_jacks_fm_driver_isnt_patched_through_the_second_bank_or_with_the_fixes_off() {
+    let mut cpu = jungle_jack();
+    // Register 104h of an OPL3's second bank isn't the timers' control.
+    for value in [0x60, 0x80] {
+        cpu.bus.io_write(0x22A, 4);
+        cpu.bus.io_write(0x22B, value);
+    }
+    assert_eq!(write_opl(&mut cpu, 0xB0, 0x31).len(), 50);
+    cpu.bus.game_fixes = false;
+    look_for_opl(&mut cpu);
+    assert_eq!(write_opl(&mut cpu, 0xB0, 0x31).len(), 50);
+    cpu.bus.game_fixes = true;
+    look_for_opl(&mut cpu);
+    assert_eq!(write_opl(&mut cpu, 0xB0, 0x31).len(), 2);
+}
