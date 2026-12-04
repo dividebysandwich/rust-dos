@@ -168,6 +168,8 @@ const IMPORTS: &[(&str, &[&str])] = &[
     ("GDI32.DLL", &["PatBlt", "GetPixel"]),
     ("KERNEL32.DLL", &["GlobalLock"]),
     ("GDI32.DLL", &["GetDeviceCaps"]),
+    ("WINSPOOL.DRV", &["EnumPrintersA"]),
+    ("KERNEL32.DLL", &["GetLastError"]),
 ];
 
 /// The import slot of `name`.
@@ -938,6 +940,93 @@ fn print_dlg_without_a_printer_says_so() {
     assert_eq!((r[0], r[1]), (0, PDERR_NODEFAULTPRN));
     assert_eq!((r[2], r[3]), (0, PDERR_NODEFAULTPRN));
     assert_eq!(peek(&cpu, at + FREE + PD_DC), 0);
+}
+
+/// EnumPrintersA's flags: the local printers, and those of a network.
+const PRINTER_ENUM_LOCAL: u32 = 0x2;
+const PRINTER_ENUM_NETWORK: u32 = 0x40;
+const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+const ERROR_INVALID_LEVEL: u32 = 124;
+
+/// EnumPrintersA lists the built-in Windows' printer as the local one:
+/// the size a buffer needs first, then PRINTER_INFO_2 with its name,
+/// port, driver and DEVMODEA, and PRINTER_INFO_1 and 5. A network has no
+/// printers, and Windows 98 has no PRINTER_INFO_4. Motocross Madness's
+/// licence screen asks for the local printers before it shows.
+#[test]
+fn enum_printers_lists_the_printer() {
+    use Arg::*;
+    let (needed, returned, buf) = (FREE, FREE + 4, FREE + 0x10);
+    let enum_printers = |flags: u32, level: u32, buf: Arg, size: u32| {
+        let args = [
+            I(flags),
+            I(0),
+            I(level),
+            buf,
+            I(size),
+            At(needed),
+            At(returned),
+        ];
+        call("EnumPrintersA", &args)
+    };
+    let calls = [
+        enum_printers(PRINTER_ENUM_LOCAL, 2, I(0), 0),
+        call("GetLastError", &[]),
+        enum_printers(PRINTER_ENUM_NETWORK, 2, At(buf), 0x800),
+        enum_printers(PRINTER_ENUM_LOCAL, 4, At(buf), 0x800),
+        call("GetLastError", &[]),
+        enum_printers(PRINTER_ENUM_LOCAL, 1, At(buf), 0x800),
+        enum_printers(PRINTER_ENUM_LOCAL, 5, At(buf), 0x800),
+        enum_printers(PRINTER_ENUM_LOCAL, 2, At(buf), 0x800),
+    ];
+    let (exe, at) = program(&data(), &calls);
+    let png = rust_dos::printer::PrinterOutput::Png;
+    let cpu = printer_machine("enum_printers", exe, png);
+    let (cpu, at) = run_machine(cpu, at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[0], r[1]), (0, ERROR_INSUFFICIENT_BUFFER));
+    assert_eq!(r[2], 1, "a network's printers");
+    assert_eq!((r[3], r[4]), (0, ERROR_INVALID_LEVEL));
+    assert_eq!((r[5], r[6], r[7]), (1, 1, 1));
+    assert_eq!(peek(&cpu, at + returned), 1, "one printer");
+    let b = at + buf;
+    let field = |i: u32| peek(&cpu, b + 4 * i);
+    let text = |i: u32| peek_str(&cpu, field(i));
+    assert_eq!(field(0), 0, "pServerName");
+    assert_eq!(text(1), "rust-dos Printer");
+    assert_eq!(text(3), "LPT1:");
+    assert_eq!(text(4), "RUSTDOS");
+    let mode = field(7);
+    assert_eq!(peek_str(&cpu, mode), "rust-dos Printer", "pDevMode");
+    assert_eq!(peek16(&cpu, mode + 36), 148, "dmSize");
+    assert_eq!(text(10), "RAW");
+    assert_eq!(field(13), 0x44, "PRINTER_ATTRIBUTE_DEFAULT | LOCAL");
+}
+
+/// Without a printer (`output=none`), EnumPrintersA finds none: it
+/// succeeds, and needs no room.
+#[test]
+fn enum_printers_without_a_printer_finds_none() {
+    use Arg::*;
+    let (needed, returned) = (FREE, FREE + 4);
+    let args = [
+        I(PRINTER_ENUM_LOCAL),
+        I(0),
+        I(2),
+        I(0),
+        I(0),
+        At(needed),
+        At(returned),
+    ];
+    let calls = [call("EnumPrintersA", &args)];
+    let (exe, at) = program(&data(), &calls);
+    let none = rust_dos::printer::PrinterOutput::None;
+    let cpu = printer_machine("enum_printers_none", exe, none);
+    let (cpu, at) = run_machine(cpu, at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(r[0], 1);
+    assert_eq!(peek(&cpu, at + needed), 0, "needed");
+    assert_eq!(peek(&cpu, at + returned), 0, "returned");
 }
 
 /// The Print dialog, with `flags` and pages 2 to 3 of 1 to 9 asked for

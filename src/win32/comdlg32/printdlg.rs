@@ -794,6 +794,12 @@ fn put_block(cpu: &mut Cpu, handle: u32, bytes: &[u8]) -> Option<u32> {
 /// The printer's DEVMODEA, landscape if `landscape`, in the block
 /// `handle` (see `put_block`).
 fn put_devmode(cpu: &mut Cpu, handle: u32, landscape: bool) -> Option<u32> {
+    let m = devmode(cpu, landscape);
+    put_block(cpu, handle, &m)
+}
+
+/// The printer's DEVMODEA, landscape if `landscape`.
+pub(crate) fn devmode(cpu: &mut Cpu, landscape: bool) -> Vec<u8> {
     use crate::printer::Paper;
     let mut m = vec![0u8; DEVMODE_SIZE as usize];
     let name = print::DEVICE.as_bytes();
@@ -828,7 +834,7 @@ fn put_devmode(cpu: &mut Cpu, handle: u32, landscape: bool) -> Option<u32> {
     put16(&mut m, 58, dpi);
     put16(&mut m, 60, DMCOLOR_COLOR);
     put16(&mut m, 64, dpi);
-    put_block(cpu, handle, &m)
+    m
 }
 
 /// The printer's DEVNAMES, with the spooler's driver for a Win32

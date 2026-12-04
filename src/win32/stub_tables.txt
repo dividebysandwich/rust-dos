@@ -3743,6 +3743,7 @@ LaunchINFSectionEx
 
 DLL WINSPOOL.DRV
 EnumPortsA
+EnumPrintersA
 
 DLL MPR.DLL
 WNetGetConnectionA

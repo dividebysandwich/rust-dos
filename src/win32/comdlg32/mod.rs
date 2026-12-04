@@ -13,7 +13,7 @@ mod browser;
 mod explorer;
 pub mod filedlg;
 mod old;
-mod printdlg;
+pub(crate) mod printdlg;
 
 use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
