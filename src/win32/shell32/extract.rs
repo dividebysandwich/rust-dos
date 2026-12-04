@@ -112,7 +112,8 @@ fn pe_icons(file: &[u8]) -> Option<FileIcons> {
             continue;
         };
         let start = r.rva as usize;
-        let Some(data) = image.data.get(start..start + r.size as usize) else {
+        let end = start.checked_add(r.size as usize);
+        let Some(data) = end.and_then(|end| image.data.get(start..end)) else {
             continue;
         };
         match (kind, &r.name) {
@@ -201,6 +202,58 @@ fn copy_in(cpu: &mut Cpu, bytes: &[u8]) -> Option<u32> {
     Some(at)
 }
 
+/// Whether the icon image `bits` has all that CreateIconFromResourceEx
+/// reads of it: its header, color table, and XOR and AND bits. The image
+/// is copied into pages only as long as it is, and a read past their end
+/// can find no page there, which would raise a page fault in the program
+/// that called.
+fn image_fits(bits: &[u8]) -> bool {
+    image_size(bits).is_none_or(|need| bits.len() as u64 >= need)
+}
+
+/// The bytes that CreateIconFromResourceEx reads of the icon image
+/// `bits`: None if it reads no more than the image's first 40 bytes,
+/// as for one shorter than that or a header it doesn't take.
+fn image_size(bits: &[u8]) -> Option<u64> {
+    let word = |at: usize| Some(u16::from_le_bytes(bits.get(at..at + 2)?.try_into().ok()?));
+    let dword = |at: usize| Some(u32::from_le_bytes(bits.get(at..at + 4)?.try_into().ok()?));
+    if bits.len() < 40 {
+        return None;
+    }
+    let header = dword(0)?;
+    // Width, height, bits per pixel, colors used, a color's size, and
+    // the bit fields' masks after a BITMAPINFOHEADER.
+    let (width, height, bpp, used, entry, masks) = match header {
+        12 => (
+            word(4)? as i16 as i64,
+            word(6)? as i16 as i64,
+            word(10)? as u64,
+            0,
+            3,
+            0,
+        ),
+        40.. => (
+            dword(4)? as i32 as i64,
+            dword(8)? as i32 as i64,
+            word(14)? as u64,
+            dword(32)? as u64,
+            4,
+            if dword(16)? == 3 && header < 52 { 12 } else { 0 },
+        ),
+        _ => return None,
+    };
+    let table = if bpp <= 8 {
+        let max = 1u64 << bpp;
+        if used == 0 || used > max { max } else { used }
+    } else {
+        0
+    };
+    let (w, h) = (width.max(0) as u64, (height / 2).unsigned_abs());
+    let stride = |bpp: u64| (w * bpp).div_ceil(32) * 4;
+    let rows = (stride(bpp) + stride(1)).saturating_mul(h);
+    Some((header as u64 + table * entry + masks).saturating_add(rows))
+}
+
 /// The icon of `cx` by `cy` that the group directory `dir` of `icons`
 /// has, made as CreateIconFromResourceEx makes it: 0 if there is none.
 fn make_icon(cpu: &mut Cpu, icons: &FileIcons, dir: &[u8], cx: i32, cy: i32) -> u32 {
@@ -221,6 +274,9 @@ fn make_icon(cpu: &mut Cpu, icons: &FileIcons, dir: &[u8], cx: i32, cy: i32) -> 
     let Some(bits) = u16::try_from(id).ok().and_then(|id| icons.images.get(&id)) else {
         return 0;
     };
+    if !image_fits(bits) {
+        return 0;
+    }
     let Some(at) = copy_in(cpu, bits) else {
         return 0;
     };
@@ -272,8 +328,10 @@ fn small() -> (i32, i32) {
 /// ExtractIconEx for the file `name`: with index -1 the number of icons
 /// it has, whatever the arrays are; otherwise those from `index` on, up
 /// to `n`, made into the arrays `large` and `small` that aren't NULL,
-/// and how many icons it made of the last array filled, as Wine's
-/// ExtractIconExW counts them. None if an array can't be written.
+/// and how many icons it made of the large ones, or of the small ones
+/// without a large array, as Wine's ExtractIconExW counts them; for one
+/// icon asked for in both arrays, the handles it made of both. None if
+/// an array can't be written.
 fn extract_icon_ex(
     cpu: &mut Cpu,
     name: &str,
@@ -291,22 +349,30 @@ fn extract_icon_ex(
     let Some(start) = icons.start(index) else {
         return Some(0);
     };
-    let n = (n as usize).min(icons.groups.len() - start);
-    if n == 0 {
+    let count = (n as usize).min(icons.groups.len() - start);
+    if count == 0 {
         return Some(0);
     }
     for out in [large_out, small_out] {
-        if out != 0 && !cpu.bus.guest_probe(out, 4 * n, true) {
+        if out != 0 && !cpu.bus.guest_probe(out, 4 * count, true) {
             return None;
         }
     }
     user32::init(cpu);
-    let mut made = 0;
-    if large_out != 0 {
-        made = extract(cpu, &icons, start, n, large_out, large());
+    // Wine makes one icon asked for in both arrays in one call for two
+    // sizes, which counts each handle it makes (PrivateExtractIcons).
+    if n == 1 && large_out != 0 && small_out != 0 {
+        let made = extract(cpu, &icons, start, 1, large_out, large());
+        return Some(made + extract(cpu, &icons, start, 1, small_out, small()));
     }
+    // Otherwise it fills the small array first: the count is the large
+    // one's when there is one.
+    let mut made = 0;
     if small_out != 0 {
-        made = extract(cpu, &icons, start, n, small_out, small());
+        made = extract(cpu, &icons, start, count, small_out, small());
+    }
+    if large_out != 0 {
+        made = extract(cpu, &icons, start, count, large_out, large());
     }
     Some(made)
 }
@@ -359,7 +425,8 @@ fn wide_string_at(cpu: &mut Cpu, at: u32) -> Option<String> {
 /// ExtractIconA(instance, file, index): the large icon `index` (as
 /// ExtractIconEx takes it) of the file, or NULL if it has none there;
 /// with index -1 the number of icons it has, NULL for none. A file that
-/// is neither a program, a DLL nor an icon file gives 1.
+/// is neither a program, a DLL nor an icon file gives 1, and NULL for
+/// index -1, as in Wine's ExtractIconW.
 pub fn extract_icon_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[_, file, index] = args else {
         unreachable!()
@@ -369,12 +436,12 @@ pub fn extract_icon_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         user32::string_at(cpu, file)?
     };
-    let icons = match read(cpu, &name) {
-        Source::Missing => return Some(0),
-        Source::NotIcons => return Some(1),
-        Source::Icons(icons) => icons,
-    };
     let index = index as i32;
+    let icons = match read(cpu, &name) {
+        Source::Icons(icons) => icons,
+        Source::NotIcons if index != -1 => return Some(1),
+        _ => return Some(0),
+    };
     if index == -1 {
         return Some(icons.groups.len() as u32);
     }
@@ -438,5 +505,16 @@ mod tests {
     fn other_files_are_not_icon_files() {
         assert!(parse(b"just some text").is_none());
         assert!(parse(&[0, 0, 1, 0, 1, 0, 32, 32]).is_none());
+    }
+
+    /// An image fits if it has the header, colors and bits its header
+    /// says it has, and one cut short doesn't.
+    #[test]
+    fn a_cut_image_does_not_fit() {
+        let big = image(32);
+        assert_eq!(image_size(&big), Some(big.len() as u64));
+        assert!(image_fits(&big));
+        assert!(!image_fits(&big[..big.len() - 1]));
+        assert!(image_fits(b"short"));
     }
 }

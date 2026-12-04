@@ -7,8 +7,8 @@
 //! showing it over a caller that raises its own window, and ShellExecuteA
 //! starting a DOS program and a PIF in a working folder, and a program's
 //! icons made by ExtractIconExA. Each runs on the interpreter and on the
-//! dynamic recompiler. The programs are PE files
-//! made with rust-dos-pe's builder, their code assembled with iced.
+//! dynamic recompiler. The programs are PE files made with rust-dos-pe's
+//! builder, their code assembled with iced.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
@@ -1482,9 +1482,10 @@ fn icon_group(images: &[(u8, u16, usize)]) -> Vec<u8> {
 /// ExtractIconExA counts a program's icon groups with index -1, and
 /// makes the large and small icons of each one it is asked for, from
 /// the group's 32 by 32 and 16 by 16 images; a negative index names a
-/// group by its number. ExtractIconA gives the large icon, and 1 for a
-/// file that isn't a program or an icon file, of which ExtractIconExA
-/// makes none. A file that isn't there has no icons.
+/// group by its number, and one icon asked for in both arrays counts
+/// two. ExtractIconA gives the large icon, and 1 for a file that isn't a
+/// program or an icon file, of which ExtractIconExA makes none and
+/// ExtractIconA counts none. A file that isn't there has no icons.
 #[test]
 fn extracticonex_makes_a_programs_icons() {
     const RT_ICON: u16 = 3;
@@ -1506,7 +1507,7 @@ fn extracticonex_makes_a_programs_icons() {
     put(&mut data, 0x10, b"C:\\A.TXT\0");
     put(&mut data, 0x20, b"C:\\NONE.EXE\0");
     // 0x40: two large icons, 0x48: two small ones, 0x50: one more large
-    // icon, 0x60: an ICONINFO, 0x80: a BITMAP.
+    // icon and one more small one, 0x60: an ICONINFO, 0x80: a BITMAP.
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         ("SHELL32.dll", &["ExtractIconExA", "ExtractIconA"]),
@@ -1531,13 +1532,17 @@ fn extracticonex_makes_a_programs_icons() {
         a.or(ebx, 1 << 2)?;
         a.set_label(&mut skip)?;
         a.nop()?;
-        // Bit 3: group 9, by its number.
+        // Bit 3: group 9, by its number, and one icon asked for in both
+        // arrays, which counts both handles.
         let mut skip = a.create_label();
         call(a, l.import(1), &[file, -9, more, 0, 1])?;
         a.cmp(eax, 1)?;
         a.jne(skip)?;
         a.cmp(dword_ptr(more as u64), 0)?;
         a.je(skip)?;
+        call(a, l.import(1), &[file, 1, more, more + 4, 1])?;
+        a.cmp(eax, 2)?;
+        a.jne(skip)?;
         a.or(ebx, 1 << 3)?;
         a.set_label(&mut skip)?;
         a.nop()?;
@@ -1549,6 +1554,9 @@ fn extracticonex_makes_a_programs_icons() {
         a.cmp(eax, 1)?;
         a.jne(skip)?;
         call(a, l.import(1), &[text, 0, more, 0, 1])?;
+        a.test(eax, eax)?;
+        a.jne(skip)?;
+        call(a, l.import(2), &[0, text, -1])?;
         a.test(eax, eax)?;
         a.jne(skip)?;
         a.or(ebx, 1 << 5)?;
