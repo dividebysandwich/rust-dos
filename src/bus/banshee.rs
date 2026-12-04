@@ -6,6 +6,16 @@
 use super::Bus;
 use crate::voodoo::banshee::{self, Banshee};
 
+/// What `Bus::banshee_direct`'s answer depends on (`Bus::banshee_stamp`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DirectStamp {
+    epoch: u64,
+    card: Option<u64>,
+    others: bool,
+    ram: usize,
+    lfb: Option<(u32, usize)>,
+}
+
 impl Bus {
     pub(crate) fn banshee(&self) -> Option<&Banshee> {
         self.voodoo.as_ref()?.banshee()
@@ -170,6 +180,25 @@ impl Bus {
             }
         }
         Some((bar1, direct))
+    }
+
+    /// What `banshee_direct`'s answer depends on, in a form cheap to
+    /// compare: the count of changes to the card's fields it reads
+    /// (`voodoo::watch`), the card's serial, and the bus's own fields it
+    /// reads. While this stays the same, so does the answer.
+    #[cfg_attr(not(dynrec), allow(dead_code))]
+    pub(crate) fn banshee_stamp(&self) -> DirectStamp {
+        DirectStamp {
+            epoch: crate::voodoo::watch::epoch(),
+            card: self.voodoo.as_ref().map(|v| v.serial()),
+            others: self.observe.on
+                || self.s3()
+                || self.mach64()
+                || self.powervr.is_some()
+                || self.toadforce.is_some(),
+            ram: self.ram.len(),
+            lfb: self.vbe.lfb_base.map(|lfb| (lfb, self.vbe.vram.len())),
+        }
     }
 
     /// What translated code may do by itself on the page with byte `at`

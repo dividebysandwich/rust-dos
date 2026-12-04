@@ -1,0 +1,164 @@
+//! The fields of a Banshee's or Voodoo3's state that decide whether
+//! translated code may read and write its memory by itself
+//! (`Voodoo::banshee_direct`), kept so that every change to them is
+//! counted. The recompiler asks for that answer each time it enters
+//! translated code, about a million times a second in Quake II, and
+//! nearly always gets the same one. It asks again only when the count
+//! moved since it last asked (`dynrec`'s `card_state`), which reads one
+//! number instead of the many fields spread over the card's state.
+//!
+//! The count is the thread's: the card and the code that asks run on
+//! the emulator's thread, and a count of its own for each thread keeps
+//! one emulator's changes from mixing with another's, as tests running
+//! side by side would. A change on any card moves it, which only makes
+//! the recompiler ask again. The values in the wrappers are private, so
+//! a change can only come through the methods that count it.
+
+use std::cell::{Cell, Ref, RefCell, RefMut};
+use std::ops::{Deref, DerefMut};
+
+use crate::savestate::{Reader, Result, State, Writer};
+
+thread_local! {
+    static EPOCH: Cell<u64> = const { Cell::new(0) };
+}
+
+/// The count of changes to watched fields on this thread so far.
+#[inline]
+pub fn epoch() -> u64 {
+    EPOCH.with(Cell::get)
+}
+
+/// Count a change, and give the count after it.
+#[inline]
+pub fn bump() -> u64 {
+    EPOCH.with(|e| {
+        let next = e.get().wrapping_add(1);
+        e.set(next);
+        next
+    })
+}
+
+/// A value whose changes are counted: reads through `Deref`, and every
+/// mutable borrow (`DerefMut`) counts as a change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Watched<T>(T);
+
+impl<T: Default> Default for Watched<T> {
+    fn default() -> Self {
+        Self::new(T::default())
+    }
+}
+
+impl<T> Watched<T> {
+    /// Made, which counts as a change: a card made after the recompiler
+    /// last asked has answers of its own.
+    pub fn new(value: T) -> Self {
+        bump();
+        Self(value)
+    }
+}
+
+impl<T> Deref for Watched<T> {
+    type Target = T;
+
+    #[inline]
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T> DerefMut for Watched<T> {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut T {
+        bump();
+        &mut self.0
+    }
+}
+
+impl<T: State> State for Watched<T> {
+    fn save(&self, w: &mut Writer) {
+        self.0.save(w);
+    }
+
+    fn load(&mut self, r: &mut Reader) -> Result<()> {
+        bump();
+        self.0.load(r)
+    }
+}
+
+/// A `Cell` whose `set` counts as a change.
+#[derive(Debug)]
+pub struct WatchedCell<T: Copy>(Cell<T>);
+
+impl<T: Copy> WatchedCell<T> {
+    pub fn new(value: T) -> Self {
+        bump();
+        Self(Cell::new(value))
+    }
+
+    #[inline]
+    pub fn get(&self) -> T {
+        self.0.get()
+    }
+
+    #[inline]
+    pub fn set(&self, value: T) {
+        bump();
+        self.0.set(value);
+    }
+}
+
+/// A `RefCell` whose mutable borrows count as a change.
+#[derive(Debug)]
+pub struct WatchedRefCell<T>(RefCell<T>);
+
+impl<T> WatchedRefCell<T> {
+    pub fn new(value: T) -> Self {
+        bump();
+        Self(RefCell::new(value))
+    }
+
+    #[inline]
+    pub fn borrow(&self) -> Ref<'_, T> {
+        self.0.borrow()
+    }
+
+    #[inline]
+    pub fn borrow_mut(&self) -> RefMut<'_, T> {
+        bump();
+        self.0.borrow_mut()
+    }
+
+    #[inline]
+    pub fn get_mut(&mut self) -> &mut T {
+        bump();
+        self.0.get_mut()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changes_move_the_epoch_and_reads_do_not() {
+        let mut value = Watched::new(1u32);
+        let cell = WatchedCell::new(false);
+        let mut shared = WatchedRefCell::new(vec![1u8]);
+        let start = epoch();
+        let _ = *value + cell.get() as u32 + shared.borrow().len() as u32;
+        assert_eq!(epoch(), start, "reads");
+        *value = 2;
+        assert_ne!(epoch(), start, "Watched");
+        let next = epoch();
+        cell.set(true);
+        assert_ne!(epoch(), next, "WatchedCell");
+        let next = epoch();
+        shared.borrow_mut().push(2);
+        assert_ne!(epoch(), next, "WatchedRefCell::borrow_mut");
+        let next = epoch();
+        shared.get_mut().clear();
+        assert_ne!(epoch(), next, "WatchedRefCell::get_mut");
+    }
+}

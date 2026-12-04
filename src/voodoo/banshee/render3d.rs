@@ -359,12 +359,12 @@ impl Voodoo {
     /// (`spare`).
     pub(crate) fn banshee_texture_write(&mut self, offset: u32, data: u32) {
         let base = self.reg[0x100 + TEX_BASE_ADDR] & 0xFF_FFF0;
-        let addr = base.wrapping_add(offset & 0x1F_FFFC) & self.fbi.mask;
+        let addr = base.wrapping_add(offset & 0x1F_FFFC) & *self.fbi.mask;
         if !self.spare(addr, addr + 4) {
             self.flush();
         }
         self.gpu_sync_bytes(addr, 4);
-        super::blit2d::write(&self.fbi.ram, addr, 4, data, self.fbi.mask);
+        super::blit2d::write(&self.fbi.ram, addr, 4, data, *self.fbi.mask);
         self.mirror_memory(addr, addr + 4);
     }
 
@@ -379,7 +379,7 @@ impl Voodoo {
         if data.is_empty() {
             return;
         }
-        let size = self.fbi.mask as usize + 1;
+        let size = *self.fbi.mask as usize + 1;
         let start = addr as usize & (size - 1);
         let (here, wrapped) = data.split_at(data.len().min(size - start));
         let spared = self.spare(start as u32, (start + here.len()) as u32);

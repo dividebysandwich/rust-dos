@@ -26,6 +26,8 @@ mod verite;
 mod mach64;
 pub(crate) mod toadforce;
 mod banshee;
+#[cfg_attr(not(dynrec), allow(unused_imports))]
+pub(crate) use banshee::DirectStamp;
 pub(crate) mod lfb;
 mod voodoo;
 pub mod video_bus;
