@@ -510,7 +510,7 @@ pub fn set_system_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         gdi32::delete_object_now(cpu, b);
     }
     if user(cpu).input.cursor_handle == system {
-        super::cursor::set(cpu, system);
+        super::cursor::refresh(cpu);
     }
     Some(TRUE)
 }
