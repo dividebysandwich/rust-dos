@@ -341,6 +341,28 @@ fn cursor_hotspot(id: u32) -> (i32, i32) {
     }
 }
 
+/// The question mark of IDI_QUESTION, which `icon_pixel` puts at
+/// (10, 7) in the icon: its strokes are 3 pixels wide, as the "i" of
+/// IDI_ASTERISK is.
+const QUESTION_MARK: [&str; 16] = [
+    "   XXXXX",
+    " XXXXXXXXX",
+    "XXX     XXX",
+    "XXX     XXX",
+    "        XXX",
+    "       XXX",
+    "      XXX",
+    "     XXX",
+    "    XXX",
+    "    XXX",
+    "    XXX",
+    "",
+    "",
+    "    XXX",
+    "    XXX",
+    "    XXX",
+];
+
 /// The pixel of the system's icon `id` at (`x`, `y`).
 fn icon_pixel(id: u32, x: i32, y: i32) -> Option<u32> {
     let disc = |color: u32| {
@@ -363,13 +385,21 @@ fn icon_pixel(id: u32, x: i32, y: i32) -> Option<u32> {
                 disc(0x00_00FF)
             }
         }
-        // IDI_QUESTION, IDI_ASTERISK: a disc with a mark.
-        32514 | 32516 => {
+        // IDI_QUESTION: a dark blue disc with a question mark.
+        32514 => {
+            if art(&QUESTION_MARK, x - 10, y - 7).is_some() {
+                Some(0xFF_FFFF)
+            } else {
+                disc(0x80_0000)
+            }
+        }
+        // IDI_ASTERISK: a blue disc with an "i".
+        32516 => {
             let mark = (14..=16).contains(&x) && (y == 8 || y == 9 || (12..23).contains(&y));
             if mark {
                 Some(0xFF_FFFF)
             } else {
-                disc(if id == 32514 { 0x80_0000 } else { 0xFF_0000 })
+                disc(0xFF_0000)
             }
         }
         // IDI_EXCLAMATION: a yellow triangle with a mark.
