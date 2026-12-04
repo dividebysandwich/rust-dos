@@ -95,13 +95,18 @@ fn split_screen_shows_address_0_below_the_line_compare() {
     assert_eq!(pixel(&cpu, 2, 10), cpu.bus.vga.get_rgb(7));
 }
 
-/// Run the clock to just past the end of the next vertical retrace, and
-/// let the display latch what it latches there.
+/// Run the clock to just past the next end of a vertical retrace (that of
+/// the retrace the clock is in, if it is in one), and let the display
+/// latch what it latches there.
 fn to_retrace_end(cpu: &mut Cpu) {
     let timing = cpu.bus.vga.timing();
     let now = cpu.bus.clock.now_ns();
-    let end = timing.next_retrace(now) + timing.retrace_end as u64 * timing.line_ns as u64
-        - timing.retrace_start as u64 * timing.line_ns as u64;
+    let frame = timing.frame_ns();
+    let phase = timing.retrace_end as u64 * timing.line_ns as u64 % frame;
+    let mut end = now - now % frame + phase;
+    if end <= now {
+        end += frame;
+    }
     cpu.bus.clock.icount = cpu.bus.clock.icount_at_ns(end + 1000);
     cpu.bus.sync_display();
 }
@@ -146,6 +151,9 @@ fn the_panning_goes_with_the_start_address_it_was_set_for() {
     into_retrace(&mut cpu);
     to_retrace_end(&mut cpu);
     assert_eq!(pixel(&cpu, 0, 0), cpu.bus.vga.get_rgb(7), "after the retrace");
+    // Pixel 3 tells the new pair from the new Start Address with the old
+    // panning, which shows pixel 10 there.
+    assert_eq!(pixel(&cpu, 3, 0), cpu.bus.vga.get_rgb(7), "after the retrace");
 }
 
 #[test]
