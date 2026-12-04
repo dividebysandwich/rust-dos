@@ -395,7 +395,8 @@ impl<'a> Display<'a> {
         match &mut self.out {
             Output::Gl(gl) => {
                 let dir = rust_dos::config::user_dir();
-                let run = gl.cards().run_voodoo(bus, renderer, settings, deterministic, dir.as_deref());
+                let run =
+                    gl.cards().run_voodoo(bus, renderer, settings, deterministic, dir.as_deref());
                 // The frame `present` gets does not change with the
                 // card's picture, which the software renderer no longer
                 // draws into it.
@@ -420,21 +421,23 @@ impl<'a> Display<'a> {
     /// Have the window's OpenGL draw a ToadForce's triangles
     /// (`CardsGl::run_toadforce`, which the libretro core runs the card
     /// by too), with `renderer` `auto` or `opengl`, or the card's own
-    /// rasteriser with `software`. A deterministic run draws in software
-    /// whatever the setting, as the GPU's pixels depend on the host's
-    /// GPU. Called every frame: a new machine's card gets the renderer,
-    /// and a changed setting takes effect.
-    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: Renderer3d, deterministic: bool) {
+    /// rasteriser with `software`, and whatever the setting where the
+    /// run asks for `software`: a deterministic run does, as the GPU's
+    /// pixels depend on the host's GPU, unless
+    /// `RUST_DOS_TOADFORCE_GL_DETERMINISTIC` is set. Called every frame:
+    /// a new machine's card gets the renderer, and a changed setting
+    /// takes effect.
+    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: Renderer3d, software: bool) {
         match &mut self.out {
             Output::Gl(gl) => {
                 let dir = rust_dos::config::user_dir();
-                self.redraw |= gl.cards().run_toadforce(bus, renderer, deterministic, dir.as_deref());
+                self.redraw |= gl.cards().run_toadforce(bus, renderer, software, dir.as_deref());
             }
             Output::Sdl { .. } => {
                 // `auto` settles for the software renderer without a word.
                 if bus.toadforce()
                     && renderer == Renderer3d::OpenGl
-                    && toadforce_on_gl(renderer, deterministic)
+                    && toadforce_on_gl(renderer, software)
                     && !std::mem::replace(&mut self.toadforce_said, true)
                 {
                     bus.log_string(

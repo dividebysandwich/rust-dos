@@ -37,9 +37,9 @@ use crate::setup_guard::{self, SetupGuard};
 use crate::toadforce::gl::{HostSlot, SETUP_CRASHED, SETUP_MARK};
 use crate::video::Frame;
 use crate::video::shader::Glsl;
+use crate::voodoo::VoodooSettings;
 use crate::voodoo::gl::{SharedGl, TextureBarrier, VoodooGl};
 use crate::voodoo::{SETUP_CRASHED as VOODOO_SETUP_CRASHED, SETUP_MARK as VOODOO_SETUP_MARK};
-use crate::voodoo::VoodooSettings;
 
 /// The cards' renderers on one context. Every call is made with the
 /// context current; drop it while it still is, as the renderers delete
@@ -187,11 +187,17 @@ impl CardsGl {
             return self.voodoo_fails(bus, renderer, problem);
         }
         let gpu_link = !deterministic && self.gpu_link_here();
-        // Without the 2D operations' program, a Banshee does them in
-        // software, which the log says the first time it draws.
-        if gpu_link && recording.scanout.is_some() && !self.gpu_2d_said {
-            let voodoo = self.voodoo.borrow();
-            if let Some(problem) = voodoo.as_ref().and_then(|v| v.gpu_2d_problem()) {
+        // Without the 2D operations' program, or on OpenGL ES, a Banshee
+        // does them in software, which the log says the first time it
+        // draws.
+        if !deterministic && recording.scanout.is_some() && !self.gpu_2d_said {
+            let problem = if gpu_link {
+                let voodoo = self.voodoo.borrow();
+                voodoo.as_ref().and_then(|v| v.gpu_2d_problem()).map(str::to_string)
+            } else {
+                Some("OpenGL ES can't read the card's buffers back".to_string())
+            };
+            if let Some(problem) = problem {
                 bus.log_string(&format!("[3DFX] 2D operations stay on the CPU: {problem}"));
                 self.gpu_2d_said = true;
             }

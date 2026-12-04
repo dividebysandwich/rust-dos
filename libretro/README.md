@@ -187,9 +187,11 @@ pixels' resolved colours where a draw blends, as on a desktop driver without
 `svga_banshee`) is drawn the same way, the core option **3dfx Voodoo**
 aside: the renderer composes its whole desktop, with the video overlay and
 the hardware cursor, and does the card's 2D operations on the GPU, as in
-the program's window. Save states and the settings window work as with the
-software renderer; while the settings window or the performance overlay is
-open, the card's picture is the software one.
+the program's window. With OpenGL ES, the 2D operations, and the reads of
+any 3dfx card's buffers, stay on the CPU, as ES can't read the buffers
+back. Save states and the settings window work as with the software
+renderer; while the settings window or the performance overlay is open, the
+card's picture is the software one.
 
 ## The ToadForce with OpenGL
 

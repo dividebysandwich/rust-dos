@@ -465,11 +465,11 @@ The ToadForce's games draw more than the 3dfx cards' do. If you have to use
 `toadforce_renderer=software`, choose a lower resolution in the game.
 
 A run with `--deterministic` draws on the CPU with the default settings, so
-that its pictures are the same on every computer. The libretro core draws a
-Banshee or Voodoo3 on the CPU whatever `voodoo_renderer` says. It draws a
-Voodoo Graphics or Voodoo2 with the frontend's OpenGL when `voodoo_renderer`
-is `auto` or `opengl` and the frontend has OpenGL 3, and on the CPU
-otherwise ([its README](libretro/README.md#the-3dfx-voodoo-with-opengl)).
+that its pictures are the same on every computer. The libretro core draws
+every 3dfx card, a Banshee or Voodoo3 included, with the frontend's OpenGL
+when `voodoo_renderer` is `auto` or `opengl` and the frontend has OpenGL 3,
+and on the CPU otherwise ([its
+README](libretro/README.md#the-3dfx-voodoo-with-opengl)).
 
 ### What each card can draw
 
@@ -1113,7 +1113,9 @@ reads the card's memory reads back OpenGL's picture, as on the Voodoo2; with
 `voodoo_readback=exact` the software rasterizer keeps the memory as well, so
 programs read back what they would on the card. Screenshots and recordings
 show the software picture, which reads everything back. The libretro core
-draws a Banshee or Voodoo3 in software whatever `voodoo_renderer` says.
+draws the card with the frontend's OpenGL in the same way. On OpenGL ES 3,
+in the core or in a window whose driver gave ES, the card's 2D operations
+and reads stay on the CPU, as ES can't read its buffers back.
 
 The card is a port of 86Box's Banshee and Voodoo3 emulation
 (`vid_voodoo_banshee.c` and its 2D engine, by Sarah Walker, GPLv2, and

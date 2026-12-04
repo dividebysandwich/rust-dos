@@ -961,10 +961,10 @@ fn a_toadforce_draws_through_the_windows_host_renderer() {
     rust_dos::video::bios::install(&mut cpu.bus, setup);
     cpu.bus.toadforce_register_write(regs::LEVEL, 1);
 
-    assert!(!screen.toadforce_linked());
-    let link = screen.toadforce_link().expect("a host renderer");
-    cpu.bus.toadforce_set_host(Some(link));
-    assert!(cpu.bus.toadforce_hosted() && screen.toadforce_linked());
+    let opengl = rust_dos::render::Renderer::OpenGl;
+    assert!(!cpu.bus.toadforce_hosted());
+    assert!(!screen.cards().run_toadforce(&mut cpu.bus, opengl, false, None));
+    assert!(cpu.bus.toadforce_hosted());
     let renderer = |cpu: &Cpu| cpu.bus.toadforce_status().unwrap()["renderer"].clone();
     assert_eq!(renderer(&cpu), "OpenGL");
     let made = cpu.bus.toadforce_status().unwrap();
@@ -1045,10 +1045,11 @@ fn a_toadforce_draws_through_the_windows_host_renderer() {
     // SAFETY: the test's context is current.
     unsafe { assert_eq!(screen.gl.get_error(), glow::NO_ERROR) };
 
-    // Another machine's card gets the same renderer, without the
-    // first card's surfaces.
-    let link = screen.toadforce_link().expect("a host renderer");
-    cpu.bus.toadforce_set_host(Some(link));
+    // A card that lost its link, as another machine's card has none,
+    // gets the same renderer, without the first link's surfaces.
+    cpu.bus.toadforce_set_host(None);
+    assert!(!screen.cards().run_toadforce(&mut cpu.bus, opengl, false, None));
+    assert!(cpu.bus.toadforce_hosted());
     square(&mut cpu, 0xFF00_FF00);
     assert_eq!(pixel(&cpu), 0xFF_0000);
 
@@ -1090,8 +1091,9 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
         };
         rust_dos::video::bios::install(&mut cpu.bus, setup);
         cpu.bus.toadforce_register_write(regs::LEVEL, 1);
-        let link = screen.toadforce_link().expect("a host renderer");
-        cpu.bus.toadforce_set_host(Some(link));
+        let opengl = rust_dos::render::Renderer::OpenGl;
+        assert!(!screen.cards().run_toadforce(&mut cpu.bus, opengl, false, None));
+        assert!(cpu.bus.toadforce_hosted(), "{format:?}");
         let colour = Surface {
             offset: 8 << 20,
             pitch: 16 * format.bytes(),
@@ -1165,11 +1167,15 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
         let mut over = base.clone();
         let at = (9 * 16 + 3) * 4;
         over.rgba[at..at + 3].fill(255);
+        let picture = |ramp: Option<[u32; 256]>| ToadForcePicture {
+            surface: colour,
+            ramp,
+        };
         let composed = screen
-            .toadforce
-            .composite(&colour, None, &over, &base);
-        let (texture, size) = composed.expect("a picture");
-        assert_eq!(size, (16, 16));
+            .cards
+            .composite(&over, &base, Some(&picture(None)));
+        let (texture, size, scale) = composed.expect("a picture");
+        assert_eq!((size, scale), ((16, 16), 1));
         let read = |texture: glow::Texture| {
             let mut pixels = vec![0; 16 * 16 * 4];
             // SAFETY: the test owns the current context and the texture.
@@ -1202,8 +1208,8 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
         ramp[0] = 0x01_0203;
         ramp[255] = 0x80_C040;
         let composed = screen
-            .toadforce
-            .composite(&colour, Some(&ramp), &over, &base);
+            .cards
+            .composite(&over, &base, Some(&picture(Some(ramp))));
         let pixel = read(composed.expect("a picture").0);
         assert_eq!(pixel(8, 1), [0x01, 0xC0, 0x03], "{format:?}");
         assert_eq!(pixel(8, 12), [0x80, 0x02, 0x03], "{format:?}");

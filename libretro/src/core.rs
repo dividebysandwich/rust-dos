@@ -574,9 +574,10 @@ impl Core {
         let voodoo_settings = self.m.settings.voodoo;
         let renderer = self.m.settings.voodoo_renderer();
         let dir = Some(self.m.dirs.data.as_path());
-        let voodoo_gl =
-            crate::gl::with_screen(|s| s.cards.run_voodoo(bus, renderer, &voodoo_settings, false, dir))
-                .is_some_and(|run| run.shown);
+        let voodoo_gl = crate::gl::with_screen(|s| {
+            s.cards.run_voodoo(bus, renderer, &voodoo_settings, false, dir)
+        })
+        .is_some_and(|run| run.shown);
         if !voodoo_gl
             && !voodoo_picture
             && let Some(v) = &mut bus.voodoo
