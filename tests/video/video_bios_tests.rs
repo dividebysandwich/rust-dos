@@ -134,6 +134,37 @@ fn teletype_keeps_an_attribute_of_00h() {
     cpu.bus.write_8(0xB8001, 0x00);
     int10(&mut cpu, 0x0E41, 0, 0, 0);
     assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'A', 0x00));
+    // A line feed on the bottom row scrolls the screen up in the
+    // attribute of the cell at the cursor there, 00h too, which the IBM
+    // BIOS reads with AH=08h.
+    let row_24 = 0xB8000 + 24 * 160;
+    cpu.bus.write_8(row_24 + 1, 0x00);
+    int10(&mut cpu, 0x0200, 0, 0, 0x1800);
+    int10(&mut cpu, 0x0E0A, 0, 0, 0);
+    assert_eq!(cpu.bus.read_8(0x0451), 24, "the cursor's row");
+    assert_eq!(cpu.bus.read_8(row_24 + 1), 0x00);
+    assert_eq!(cpu.bus.read_8(row_24 + 79 * 2 + 1), 0x00);
+    // AH=13h's line feed scrolls through the teletype as well.
+    cpu.bus.write_8(row_24 + 1, 0x1E);
+    cpu.bus.write_8(0x20000, 0x0A);
+    cpu.set_es(0x2000);
+    cpu.set_reg16(Register::BP, 0);
+    int10(&mut cpu, 0x1300, 0x0007, 1, 0x1800);
+    assert_eq!(cpu.bus.read_8(row_24 + 79 * 2 + 1), 0x1E);
+}
+
+#[test]
+fn the_shell_after_a_graphics_mode_has_light_grey_cells() {
+    // A program ends in mode 13h, black on black left in the text
+    // memory. The shell's text screen is blank in light grey, as a mode
+    // set leaves it, so what the teletype writes there, keeping the
+    // cell's attribute, shows.
+    let mut cpu = machine(0x13);
+    cpu.bus.vga.vram_text[..4].copy_from_slice(&[b'Z', 0x00, b'Z', 0x00]);
+    cpu.load_shell();
+    int10(&mut cpu, 0x0E41, 0, 0, 0);
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'A', 0x07));
+    assert_eq!((cpu.bus.read_8(0xB8002), cpu.bus.read_8(0xB8003)), (b' ', 0x07));
 }
 
 #[test]

@@ -1056,8 +1056,9 @@ pub fn handle(cpu: &mut Cpu) {
                     row += 1;
                 }
                 _ => {
-                    // Printable, in the attribute the cell has, 00h too (the
-                    // IBM BIOS writes through AH=0Ah, which keeps it).
+                    // Printable, in the attribute the cell has, 00h too
+                    // (the IBM BIOS writes through AH=0Ah, which keeps
+                    // it).
                     let attr = if graphics { color } else { read_page_char(cpu, page, col, row).1 };
                     write_page_char(cpu, page, col, row, char_code, attr);
                     col += 1;
@@ -1073,10 +1074,8 @@ pub fn handle(cpu: &mut Cpu) {
             // Handle Scrolling
             let rows = active_rows(cpu);
             if row >= rows {
-                // Scroll entire screen up by 1 line, keeping the bottom
-                // line's attribute (colour 0 in graphics modes).
-                let fill = if graphics { 0 } else { read_page_char(cpu, page, col.min(cols - 1), rows - 1).1 };
-                let fill = if fill == 0 && !graphics { 0x07 } else { fill };
+                // Scroll entire screen up by 1 line.
+                let fill = teletype_scroll_fill(cpu, page, col, cols, rows);
                 scroll_area(cpu, true, 1, fill, 0, 0, rows - 1, cols - 1);
                 row = rows - 1;
             }
@@ -1582,8 +1581,11 @@ pub fn handle(cpu: &mut Cpu) {
                 // Handle Scrolling
                 let rows = active_rows(cpu);
                 if curr_row >= rows {
-                    // Scroll active area up
-                    scroll_area(cpu, true, 1, 0x07, 0, 0, rows - 1, cols - 1);
+                    // Scroll active area up, through the teletype as the
+                    // IBM BIOS does, in the attribute it reads.
+                    let active = active_page(cpu);
+                    let fill = teletype_scroll_fill(cpu, active, curr_col, cols, rows);
+                    scroll_area(cpu, true, 1, fill, 0, 0, rows - 1, cols - 1);
                     curr_row = rows - 1;
                 }
             }
@@ -1801,6 +1803,17 @@ fn read_page_char(cpu: &mut Cpu, page: u8, col: u8, row: u8) -> (u8, u8) {
     }
     let addr = cell_addr(cpu, page, col as usize, row as usize);
     (cpu.bus.guest_read_8((addr) as u32), cpu.bus.guest_read_8((addr + 1) as u32))
+}
+
+/// The attribute the teletype scrolls the screen up in when the cursor
+/// passes the bottom row: in a text mode the one of the bottom row's cell
+/// in the cursor's column, 00h too, as the IBM BIOS reads it with AH=08h
+/// and passes it to AH=06h; colour 0 in a graphics mode.
+fn teletype_scroll_fill(cpu: &mut Cpu, page: u8, col: u8, cols: u8, rows: u8) -> u8 {
+    if char_graphics(cpu) {
+        return 0;
+    }
+    read_page_char(cpu, page, col.min(cols - 1), rows - 1).1
 }
 
 /// Reads a character and attribute from VRAM (Text Mode)
