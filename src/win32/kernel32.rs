@@ -1297,6 +1297,16 @@ pub fn named_resource_data(
     module::named_resource_data(cpu, module, kind, name)
 }
 
+/// `named_resource_data` with `name` a Unicode string, or an id.
+pub fn named_resource_data_w(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: u32,
+) -> Option<Result<(u32, u32), u32>> {
+    module::named_resource_data_w(cpu, module, kind, name)
+}
+
 /// IsBadStringPtrA(at, max): whether the string at `at`, up to its 0 or
 /// `max` bytes, can't be read. Unlike a service's own read, a page that
 /// isn't there doesn't fault.

@@ -2,8 +2,10 @@
 //! .dosz package's DOS.YML has it): each of a modern gamepad's 24 inputs
 //! pressing up to four of the PC's keys, mouse moves and buttons or
 //! joystick moves and buttons (`x=leftctrl+f10 Open Menu`), and an action
-//! wheel of more (`wheel_1=1 Fists`) on the input bound to `wheel`. The
-//! front ends hand `PadMapper` the pad's inputs each frame.
+//! wheel of more (`wheel_1=1 Fists`) on the input bound to `wheel`; and
+//! the gamepad as a keyboard for a game without one (`KEYBOARD_LAYOUT`),
+//! which the program's `pad=keys` and the libretro core's Gamepad as
+//! keyboard share. The front ends hand `PadMapper` the pad each frame.
 
 use crate::bus::Bus;
 use crate::joystick::{PAD_A, PAD_B, PAD_X, PAD_Y, PadState};
@@ -91,6 +93,29 @@ impl PadSnapshot {
         }
         let held = |name: &str| (self.buttons & input_bit(name).unwrap_or(0) != 0) as i32 as f32;
         (held("right") - held("left"), held("down") - held("up"))
+    }
+
+    /// The game port's joystick as a host gamepad plays it without a
+    /// mapping: the sticks, the D-pad, and the face buttons by where they
+    /// are, the bottom one (`b`) the first button, the right one (`a`) the
+    /// second, the left one (`y`) the third and the top one (`x`) the
+    /// fourth, as the libretro core plays a RetroPad's.
+    pub fn joystick(&self) -> PadState {
+        use crate::joystick::{PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP};
+        let buttons = [
+            ("b", PAD_A),
+            ("a", PAD_B),
+            ("y", PAD_X),
+            ("x", PAD_Y),
+            ("up", PAD_UP),
+            ("down", PAD_DOWN),
+            ("left", PAD_LEFT),
+            ("right", PAD_RIGHT),
+        ]
+        .into_iter()
+        .filter(|(name, _)| self.buttons & input_bit(name).unwrap_or(0) != 0)
+        .fold(0, |bits, (_, bit)| bits | bit);
+        PadState { axes: self.axes, buttons }
     }
 }
 
@@ -198,9 +223,57 @@ pub struct PadMapping {
     pub pad_mouse_speed: f32,
     pub mouse_speed: f32,
     pub mouse_x_factor: f32,
+    /// The right stick moves the mouse, faster the further it is pushed.
+    pub stick_mouse: bool,
 }
 
+/// The gamepad as a keyboard, for a game without a mapping: the D-pad and
+/// the left stick are the cursor keys, B Ctrl, A Alt, Y Space and X Shift
+/// (fire and jump in many games), Start Enter, Select Esc, L and R Page
+/// Up and Page Down, L2 Tab and R2 Backspace.
+pub const KEYBOARD_LAYOUT: [(&str, &str); 18] = [
+    ("up", "up Up"),
+    ("down", "down Down"),
+    ("left", "left Left"),
+    ("right", "right Right"),
+    ("lstick_up", "up Up"),
+    ("lstick_down", "down Down"),
+    ("lstick_left", "left Left"),
+    ("lstick_right", "right Right"),
+    ("b", "leftctrl Ctrl"),
+    ("a", "leftalt Alt"),
+    ("y", "space Space"),
+    ("x", "leftshift Shift"),
+    ("start", "enter Enter"),
+    ("select", "esc Esc"),
+    ("l", "pageup Page Up"),
+    ("r", "pagedown Page Down"),
+    ("l2", "tab Tab"),
+    ("r2", "backspace Backspace"),
+];
+
+/// With the right stick as the mouse, L2 and R2 are its right and left
+/// buttons in place of Tab and Backspace.
+pub const KEYBOARD_LAYOUT_MOUSE: [(&str, &str); 2] =
+    [("l2", "mouse_right_click Right click"), ("r2", "mouse_left_click Left click")];
+
 impl PadMapping {
+    /// The gamepad as a keyboard (`KEYBOARD_LAYOUT`), with the right stick
+    /// as the mouse (`KEYBOARD_LAYOUT_MOUSE`) if `mouse`.
+    pub fn keyboard(mouse: bool) -> Self {
+        let mouse_lines: &[(&str, &str)] = if mouse { &KEYBOARD_LAYOUT_MOUSE } else { &[] };
+        let lines: Vec<(String, String)> = KEYBOARD_LAYOUT
+            .iter()
+            .chain(mouse_lines)
+            .map(|(input, binding)| (input.to_string(), binding.to_string()))
+            .collect();
+        let (mapping, warnings) = Self::parse(&lines);
+        debug_assert!(warnings.is_empty(), "{:?}", warnings);
+        let mut mapping = mapping.expect("the layout maps inputs");
+        mapping.stick_mouse = mouse;
+        mapping
+    }
+
     /// The mapping of a profile's `[gamepad]` lines, and what in them
     /// couldn't be read. None without any input mapped.
     pub fn parse(lines: &[(String, String)]) -> (Option<Self>, Vec<String>) {
@@ -211,6 +284,7 @@ impl PadMapping {
             pad_mouse_speed: 100.0,
             mouse_speed: 100.0,
             mouse_x_factor: 100.0,
+            stick_mouse: false,
         };
         let mut wheel: Vec<(u32, Binding)> = Vec::new();
         let mut warnings = Vec::new();
@@ -277,6 +351,11 @@ impl PadMapping {
 /// How far the mouse moves a frame by the pad, in the machine's mouse
 /// pixels, at 100%.
 const PAD_MOUSE_STEP: f64 = 3.0;
+/// How far the right stick, as the mouse (`stick_mouse`), moves it a
+/// frame pushed all the way, in the picture's pixels, and how far it has
+/// to be pushed to move it.
+const STICK_MOUSE_STEP: f64 = 8.0;
+const STICK_MOUSE_DEAD_ZONE: f32 = 0.15;
 /// Frames a wheel item's actions are held.
 const WHEEL_PRESS_FRAMES: u32 = 4;
 
@@ -300,11 +379,31 @@ pub struct PadMapper {
     wheel: Option<Option<usize>>,
     /// A wheel item pressed, and the frames left until it is let go.
     pressing: Option<(Binding, u32)>,
+    /// The machine's mouse pixels for a pixel of the picture, across and
+    /// down, times the front end's mouse speed, for the right stick as the
+    /// mouse.
+    stick_mouse_scale: (f64, f64),
 }
 
 impl PadMapper {
     pub fn new(mapping: PadMapping) -> Self {
-        Self { mapping, held: 0, keys: HashMap::new(), buttons: [0; 3], wheel: None, pressing: None }
+        Self {
+            mapping,
+            held: 0,
+            keys: HashMap::new(),
+            buttons: [0; 3],
+            wheel: None,
+            pressing: None,
+            stick_mouse_scale: (1.0, 1.0),
+        }
+    }
+
+    /// The machine's mouse pixels for a pixel of the picture, across and
+    /// down, times the front end's mouse speed setting: the right stick as
+    /// the mouse (`stick_mouse`) moves the pointer over the picture as
+    /// fast in every video mode, and as the host's mouse would.
+    pub fn set_stick_mouse_scale(&mut self, scale: (f64, f64)) {
+        self.stick_mouse_scale = scale;
     }
 
     pub fn mapping(&self) -> &PadMapping {
@@ -336,9 +435,11 @@ impl PadMapper {
         }
     }
 
-    /// The pad as it is now: `pressed` the bits of `INPUTS` held, `stick`
-    /// the left stick (for the wheel). Returns the wheel while it is open.
-    pub fn update(&mut self, bus: &mut Bus, pressed: u32, stick: (f32, f32)) -> Option<WheelView> {
+    /// The pad as it is now. Returns the wheel while it is open.
+    pub fn update(&mut self, bus: &mut Bus, pad: &PadSnapshot) -> Option<WheelView> {
+        let pressed = pad.inputs();
+        // The wheel's pointer.
+        let stick = pad.pointer();
         // A wheel item pressed a moment ago goes up.
         if let Some((binding, frames)) = &mut self.pressing {
             *frames -= 1;
@@ -409,9 +510,23 @@ impl PadMapper {
                 }
             }
         }
+        let speed = (self.mapping.pad_mouse_speed * self.mapping.mouse_speed) as f64 / 10_000.0;
+        let step = PAD_MOUSE_STEP * faster * speed;
+        let (mut dx, mut dy) = (dx * step, dy * step);
+        // The right stick as the mouse: faster the further it is pushed.
+        if self.mapping.stick_mouse {
+            let curve = |v: f32| {
+                if v.abs() < STICK_MOUSE_DEAD_ZONE {
+                    0.0
+                } else {
+                    (v * v.abs()) as f64 * STICK_MOUSE_STEP
+                }
+            };
+            dx += curve(pad.axes[2]) * speed * self.stick_mouse_scale.0;
+            dy += curve(pad.axes[3]) * speed * self.stick_mouse_scale.1;
+        }
         if dx != 0.0 || dy != 0.0 {
-            let speed = PAD_MOUSE_STEP * faster * (self.mapping.pad_mouse_speed * self.mapping.mouse_speed) as f64 / 10_000.0;
-            bus.mouse.move_by(dx * speed * self.mapping.mouse_x_factor as f64 / 100.0, dy * speed);
+            bus.mouse.move_by(dx * self.mapping.mouse_x_factor as f64 / 100.0, dy);
         }
 
         self.wheel.as_mut().map(|selected| {
@@ -497,6 +612,10 @@ impl PadMapper {
 mod tests {
     use super::*;
 
+    fn pad(buttons: u32, x: f32, y: f32) -> PadSnapshot {
+        PadSnapshot { buttons, axes: [x, y, 0.0, 0.0], triggers: [0.0; 2] }
+    }
+
     fn lines(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
     }
@@ -534,11 +653,11 @@ mod tests {
         let a = input_bit("a").unwrap();
         let b = input_bit("b").unwrap();
         let x = input_bit("x").unwrap();
-        mapper.update(&mut bus, a, (0.0, 0.0));
-        mapper.update(&mut bus, a | b, (0.0, 0.0));
-        mapper.update(&mut bus, b, (0.0, 0.0));
+        mapper.update(&mut bus, &pad(a, 0.0, 0.0));
+        mapper.update(&mut bus, &pad(a | b, 0.0, 0.0));
+        mapper.update(&mut bus, &pad(b, 0.0, 0.0));
         assert_eq!(mapper.keys[&(0x39, false)].1, 1, "space is held by B still");
-        mapper.update(&mut bus, x, (0.0, 0.0));
+        mapper.update(&mut bus, &pad(x, 0.0, 0.0));
         assert_eq!(mapper.keys[&(0x39, false)].1, 0);
         let joy = mapper.joystick().unwrap();
         assert_eq!((joy.buttons, joy.axes[0]), (PAD_B, -1.0));
@@ -551,14 +670,117 @@ mod tests {
             PadMapping::parse(&lines(&[("l", "wheel"), ("wheel_1", "1 Up"), ("wheel_2", "2 Right"), ("wheel_3", "3 Down"), ("wheel_4", "4 Left")]));
         let mut mapper = PadMapper::new(mapping.unwrap());
         let l = input_bit("l").unwrap();
-        assert_eq!(mapper.update(&mut bus, l, (0.0, 0.0)).unwrap().selected, None);
-        assert_eq!(mapper.update(&mut bus, l, (1.0, 0.0)).unwrap().selected, Some(1));
-        assert_eq!(mapper.update(&mut bus, l, (0.0, 1.0)).unwrap().selected, Some(2));
-        assert!(mapper.update(&mut bus, 0, (0.0, 0.0)).is_none(), "closed");
+        assert_eq!(mapper.update(&mut bus, &pad(l, 0.0, 0.0)).unwrap().selected, None);
+        assert_eq!(mapper.update(&mut bus, &pad(l, 1.0, 0.0)).unwrap().selected, Some(1));
+        assert_eq!(mapper.update(&mut bus, &pad(l, 0.0, 1.0)).unwrap().selected, Some(2));
+        assert!(mapper.update(&mut bus, &pad(0, 0.0, 0.0)).is_none(), "closed");
         assert_eq!(mapper.keys[&(0x04, false)].1, 1, "3 is pressed");
         for _ in 0..WHEEL_PRESS_FRAMES {
-            mapper.update(&mut bus, 0, (0.0, 0.0));
+            mapper.update(&mut bus, &pad(0, 0.0, 0.0));
         }
         assert_eq!(mapper.keys[&(0x04, false)].1, 0, "and let go");
+    }
+
+    /// The keys held, by scan code and whether it is extended.
+    fn held_keys(mapper: &PadMapper) -> Vec<(u8, bool)> {
+        let mut keys: Vec<_> = mapper
+            .keys
+            .iter()
+            .filter(|(_, (_, n))| *n > 0)
+            .map(|(k, _)| *k)
+            .collect();
+        keys.sort();
+        keys
+    }
+
+    #[test]
+    fn the_keyboard_layout_presses_each_key() {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        let mut mapper = PadMapper::new(PadMapping::keyboard(false));
+        // Each button's key, as the libretro core's gamepad as keyboard has
+        // always pressed them.
+        let keys = [
+            ("up", 0x48, true),
+            ("down", 0x50, true),
+            ("left", 0x4B, true),
+            ("right", 0x4D, true),
+            ("b", 0x1D, false),
+            ("a", 0x38, false),
+            ("y", 0x39, false),
+            ("x", 0x2A, false),
+            ("start", 0x1C, false),
+            ("select", 0x01, false),
+            ("l", 0x49, true),
+            ("r", 0x51, true),
+            ("l2", 0x0F, false),
+            ("r2", 0x0E, false),
+        ];
+        for (input, scan, extended) in keys {
+            mapper.update(&mut bus, &pad(input_bit(input).unwrap(), 0.0, 0.0));
+            assert_eq!(held_keys(&mapper), [(scan, extended)], "{}", input);
+            mapper.update(&mut bus, &pad(0, 0.0, 0.0));
+            assert!(held_keys(&mapper).is_empty(), "{} let go", input);
+        }
+        // The left stick is the cursor keys too, past half way.
+        mapper.update(&mut bus, &pad(0, -0.4, 0.0));
+        assert!(held_keys(&mapper).is_empty());
+        mapper.update(&mut bus, &pad(0, -0.9, 0.8));
+        assert_eq!(held_keys(&mapper), [(0x4B, true), (0x50, true)]);
+        mapper.update(&mut bus, &pad(0, 0.0, 0.0));
+        assert!(held_keys(&mapper).is_empty());
+        // Without the mouse, the right stick does nothing.
+        let x = bus.mouse.x;
+        mapper.update(&mut bus, &pad(0, 0.0, 0.0));
+        let mut snapshot = pad(0, 0.0, 0.0);
+        snapshot.axes[2] = 1.0;
+        mapper.update(&mut bus, &snapshot);
+        assert_eq!((bus.mouse.x, held_keys(&mapper)), (x, vec![]));
+        assert!(!mapper.mapping().uses_joystick(), "the game port's stays free");
+    }
+
+    #[test]
+    fn the_keyboard_layout_with_the_mouse() {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        let mut mapper = PadMapper::new(PadMapping::keyboard(true));
+        // L2 and R2 are the mouse's right and left buttons.
+        mapper.update(&mut bus, &pad(input_bit("r2").unwrap(), 0.0, 0.0));
+        assert_eq!((bus.mouse.buttons, held_keys(&mapper)), (1, vec![]));
+        mapper.update(&mut bus, &pad(input_bit("l2").unwrap(), 0.0, 0.0));
+        assert_eq!(bus.mouse.buttons, 2);
+        mapper.update(&mut bus, &pad(0, 0.0, 0.0));
+        assert_eq!(bus.mouse.buttons, 0);
+        // The right stick moves it, more the further it is pushed, and not
+        // at all inside the dead zone.
+        let stick = |x: f32, y: f32| PadSnapshot {
+            buttons: 0,
+            axes: [0.0, 0.0, x, y],
+            triggers: [0.0; 2],
+        };
+        let (x, y) = (bus.mouse.x, bus.mouse.y);
+        mapper.update(&mut bus, &stick(0.1, -0.1));
+        assert_eq!((bus.mouse.x, bus.mouse.y), (x, y));
+        mapper.update(&mut bus, &stick(1.0, 0.0));
+        assert_eq!(bus.mouse.x, x + 8);
+        mapper.update(&mut bus, &stick(0.0, 0.5));
+        assert_eq!(bus.mouse.y, y + 2);
+        mapper.set_stick_mouse_scale((2.0, 1.0));
+        mapper.update(&mut bus, &stick(1.0, 0.0));
+        assert_eq!(bus.mouse.x, x + 8 + 16);
+        // Pushed past half way, it presses no key.
+        assert!(held_keys(&mapper).is_empty());
+    }
+
+    #[test]
+    fn a_pad_without_a_mapping_is_the_joystick_by_button_position() {
+        use crate::joystick::{PAD_LEFT, PAD_UP};
+        let bits = |names: &[&str]| names.iter().fold(0, |b, n| b | input_bit(n).unwrap());
+        let joy = pad(bits(&["b", "a", "y", "x"]), 0.5, -1.0).joystick();
+        assert_eq!(joy.buttons, PAD_A | PAD_B | PAD_X | PAD_Y);
+        assert_eq!(joy.axes, [0.5, -1.0, 0.0, 0.0]);
+        // The top button is the fourth, the left one the third.
+        assert_eq!(pad(bits(&["x"]), 0.0, 0.0).joystick().buttons, PAD_Y);
+        assert_eq!(pad(bits(&["y"]), 0.0, 0.0).joystick().buttons, PAD_X);
+        // The D-pad moves it too.
+        assert_eq!(pad(bits(&["up", "left"]), 0.0, 0.0).joystick().buttons, PAD_UP | PAD_LEFT);
     }
 }

@@ -32,7 +32,7 @@ fn poll(bus: &mut Bus) -> ([u32; 4], u8) {
 /// read where they are.
 fn bus_with(kind: JoystickType) -> Bus {
     let mut bus = Bus::new(PathBuf::from("."));
-    bus.set_joystick(JoystickSettings { kind, deadzone: 0 });
+    bus.set_joystick(JoystickSettings { kind, deadzone: 0, ..Default::default() });
     bus.set_cycles_per_ms(100_000);
     bus
 }
@@ -128,12 +128,20 @@ fn two_pads_are_two_joysticks() {
 #[test]
 fn the_deadzone_centres_small_deflections() {
     let mut bus = bus_with(JoystickType::FourAxis);
-    bus.set_joystick(JoystickSettings { kind: JoystickType::FourAxis, deadzone: 10 });
+    bus.set_joystick(JoystickSettings {
+        kind: JoystickType::FourAxis,
+        deadzone: 10,
+        ..Default::default()
+    });
     bus.joystick.set_pad(0, pad([0.08, -0.05, 0.3, 0.0], 0));
     let (counts, _) = poll(&mut bus);
     assert_eq!(counts[..2], [230, 230]);
     assert!(counts[2] > 230 && counts[2] < 300, "{:?}", counts);
-    bus.set_joystick(JoystickSettings { kind: JoystickType::FourAxis, deadzone: 40 });
+    bus.set_joystick(JoystickSettings {
+        kind: JoystickType::FourAxis,
+        deadzone: 40,
+        ..Default::default()
+    });
     assert_eq!(poll(&mut bus).0, [230, 230, 230, 230]);
     // Without a controller, 4axis still has its sticks, centred.
     bus.joystick.set_pad(0, None);
@@ -144,7 +152,11 @@ fn the_deadzone_centres_small_deflections() {
 fn no_game_port_reads_ff_and_clears_equipment_bit_12() {
     let mut bus = bus_with(JoystickType::Auto);
     assert_eq!(bus.read_16(0x0410) & 0x1000, 0x1000);
-    bus.set_joystick(JoystickSettings { kind: JoystickType::None, deadzone: 10 });
+    bus.set_joystick(JoystickSettings {
+        kind: JoystickType::None,
+        deadzone: 10,
+        ..Default::default()
+    });
     assert_eq!(bus.read_16(0x0410) & 0x1000, 0);
     bus.io_write(0x201, 0);
     assert_eq!(bus.io_read(0x201), 0xFF);
@@ -154,7 +166,11 @@ fn no_game_port_reads_ff_and_clears_equipment_bit_12() {
 #[test]
 fn int15_84_reads_switches_and_axes() {
     let mut cpu = Cpu::new(PathBuf::from("."));
-    cpu.bus.set_joystick(JoystickSettings { kind: JoystickType::Auto, deadzone: 0 });
+    cpu.bus.set_joystick(JoystickSettings {
+        kind: JoystickType::Auto,
+        deadzone: 0,
+        ..Default::default()
+    });
     cpu.bus.joystick.set_pad(0, pad([1.0, -1.0, 0.0, 0.0], PAD_B));
     cpu.set_reg8(Register::AH, 0x84);
     cpu.set_dx(0);
@@ -166,7 +182,11 @@ fn int15_84_reads_switches_and_axes() {
     int15::handle(&mut cpu);
     assert_eq!((cpu.ax(), cpu.bx(), cpu.cx(), cpu.dx()), (450, 10, 230, 230));
 
-    cpu.bus.set_joystick(JoystickSettings { kind: JoystickType::None, deadzone: 10 });
+    cpu.bus.set_joystick(JoystickSettings {
+        kind: JoystickType::None,
+        deadzone: 10,
+        ..Default::default()
+    });
     cpu.set_reg8(Register::AH, 0x84);
     cpu.set_dx(1);
     int15::handle(&mut cpu);

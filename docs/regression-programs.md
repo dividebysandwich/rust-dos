@@ -480,6 +480,8 @@ Doesn't reach:
 | | Evil Islands GOG 1.06 main menu, ToadForce, 100000 (#1172) | DXT1 and DXT3 through `IDirect3DDevice7::Load` | `[W32]` Load | yes |
 | | Rage Rally (#2154) | compression into DXT | `[W32]` Blt | yes |
 | A windowed primary's palette through GDI | Bedlam's menu (#2118) | | `[W32]` `SetPalette` on the primary | yes (#2118's runs used wall-clock waits) |
+| Exclusive mode losing and getting back the activation | Outpost 2, `fixtures/outpost-2/help.plan.json`, 150000 (#3223) | the main menu's Help opens the help viewer over the game in exclusive full-screen mode; the game is restored and sets its mode again | `[DDRAW] Window ... of exclusive mode` lines | yes |
+| | Biosys `game.plan.json`, Beasts and Bumpkins `mission1.plan.json` (#3223) | exclusive full-screen DirectDraw whose window never loses the activation: messages pass DirectDraw's window procedure (177 and 79) | `[W32]` `DDRAW.DDrawWndProc` lines, and no `[DDRAW] Window` line | yes |
 
 Doesn't reach:
 
@@ -549,6 +551,8 @@ Doesn't reach:
 | EDIT controls: WM_SETREDRAW on a multiline edit | Windows 98 SE's Notepad opening a 200-line text file from the command line, `cycles=auto` (#3052) | sends its multiline edit WM_SETREDRAW FALSE and TRUE while it loads the file | `[W32]` `SendMessageA(..., 0000000B, ...)` from 0040361A and 004036AE | no |
 | Rich edit controls: RICHED32's and RICHED20's classes | Age of Empires Gold Edition's setup (`AOESETUP.EXE` from its disc) into an empty C:, `win32_version=98se`, `svga_s3`, `pentium_ii`, 64 MB, 60000, Install at 41 s, Continue at 61 s (#3196) | loads RICHED32.DLL and shows its licence in a RICHEDIT control, with EM_STREAMIN | `[W32]` `RICHED32.RichEditWndProc` with EM_STREAMIN (00000449) | yes |
 | | Adventure Pinball: Forgotten Island's setup (`SETUP.EXE` from its CD), `win32_version=98se`, `svga_toadforce`, `pentium_iii`, 128 MB, 60000 (#3196) | Unreal's `UWindowManager` asks GetClassInfoExA for RichEdit20A and RichEdit20W after loading RICHED20.DLL, and registers its own classes from them | `[W32]` `USER32.GetClassInfoExA` and `RegisterClassExA` after RICHED20.DLL loads | yes |
+| ShowWindow minimizing and restoring, ShowOwnedPopups | Windows 98 SE's Notepad, `fixtures/notepad-98se/minimize.plan.json`, 100000 (#3223) | its minimize button, then a double click on its minimized caption; no owned window | `[W32]` `USER32.ShowOwnedPopups` lines (2) | yes |
+| | Outpost 2, `fixtures/outpost-2/help.plan.json`, 150000 (#3223) | a full-screen popup owned by the minimized window, and a dialog that the popup owns, hidden and shown again | as above, and the help viewer's window on the screen at 45 s | yes |
 
 Doesn't reach:
 

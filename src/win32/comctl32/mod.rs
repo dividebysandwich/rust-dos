@@ -18,6 +18,7 @@
 //! and Microsoft's documentation, as Wine's conformance tests accept
 //! Windows 95's and 98's answers.
 
+pub mod animate;
 pub mod dpa;
 pub mod gfx;
 pub mod header;
@@ -255,6 +256,7 @@ static APIS: &[Api] = &[
     // COMCTL32 4.70 on: USER32's TrackMouseEvent, which COMCTL32 calls
     // where USER32 has it and makes itself where not (Windows 95).
     stdcall("_TrackMouseEvent", 90, 1, user32::track::track_mouse_event),
+    stdcall("AnimateWndProc", 0, 4, animate::proc_),
 ];
 
 /// COMCTL32's place in `stubs::DLLS`.
@@ -315,6 +317,7 @@ pub const PROPSHEET: Module = 13;
 pub const MRU: Module = 14;
 /// COMDLG32's file dialogs, which make their scripts with these.
 pub const FILEDLG: Module = 15;
+pub const ANIMATE: Module = 16;
 
 /// The continuation that paints: the module's `draw`, with the DC
 /// BeginPaint gave.
@@ -338,6 +341,7 @@ pub fn dispatch_then(cpu: &mut Cpu, module: u32, id: u16, c: &mut Ctx) -> Vec<Op
         PROPSHEET => propsheet::then(cpu, id, c),
         MRU => mru::then(cpu, id, c),
         FILEDLG => super::comdlg32::filedlg::then(cpu, id, c),
+        ANIMATE => animate::then(cpu, id, c),
         _ => Vec::new(),
     }
 }
@@ -369,7 +373,11 @@ pub struct State {
     pub tab: tab::State,
     pub propsheet: propsheet::State,
     pub mru: mru::State,
+    pub animate: crate::savestate::Since<ANIMATE_SAVED, BTreeMap<u32, animate::Animate>>,
 }
+
+/// The W32 version that saves the animation controls.
+pub const ANIMATE_SAVED: u16 = 146;
 
 crate::state_fields!(State {
     progress,
@@ -387,6 +395,7 @@ crate::state_fields!(State {
     tab,
     propsheet,
     mru,
+    animate,
 });
 
 /// COMCTL32's state.
@@ -463,6 +472,14 @@ const CLASSES: &[(&str, u32, &str, u32, u32, u32)] = &[
         0,
     ),
     (
+        "SysAnimate32",
+        class::CS_DBLCLKS,
+        "AnimateWndProc",
+        4,
+        32512,
+        16,
+    ),
+    (
         "SysTabControl32",
         class::CS_DBLCLKS | class::CS_VREDRAW | class::CS_HREDRAW,
         "TabWndProc",
@@ -476,7 +493,6 @@ const CLASSES: &[(&str, u32, &str, u32, u32, u32)] = &[
 /// draw yet: windows that draw their background and nothing else, for
 /// programs that make one they don't depend on.
 const PLACEHOLDERS: &[(&str, u32)] = &[
-    ("SysAnimate32", 0),
     ("msctls_hotkey32", 0),
     ("ComboBoxEx32", 0),
 ];

@@ -309,6 +309,7 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
 | Key combination | `key` `{"key":"x","mods":["alt"]}`. Ctrl+letter sends ASCII 1-26. |
 | Hold a key | `key` `{"key":"right","hold_ms":500}`, or `"action":"down"` then later `"up"` |
 | Click | `mouse` `{"action":"click","x":320,"y":200}` |
+| Gamepad | `pad` `{"inputs":["start"]}`, `"action":"down"` then `"up"` to hold |
 | Sequence | `batch` `[{"type":"type","text":"cd game\n"},{"type":"wait","ms":500},{"type":"type","text":"game\n"}]` |
 
 - **A click or a press that moves the pointer** (`x` and `y`, or `dx`
@@ -337,6 +338,16 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `type` string takes roughly 2 frames per character, or 4 for shifted
   characters.
 - **Unknown key names** return an error that lists all valid names.
+- **A gamepad** plugs in with the first `pad` event and stays the
+  first pad, before the host's controllers and a VR headset's, until
+  rust-dos exits, in deterministic mode too. `inputs` are the names a
+  game's `[gamepad]` mapping uses (`up`, `a`, `l2`, `start`,
+  `lstick_left`...; a stick's direction pushes it all the way), and it
+  plays as a host's pad would: through the game's mapping, as keys with
+  `pad=keys`, or as the game port's joystick. In deterministic mode,
+  `pad=auto` takes the host for one with a keyboard, so the pad is the
+  joystick there on every host, and what it holds stays held while the
+  machine is paused.
 - **Unknown fields** are refused with HTTP 400 naming the field and the
   ones the event has, and nothing in the request is queued:
   `{"key":"o","modifiers":["alt"]}` gets 400 and presses nothing, with

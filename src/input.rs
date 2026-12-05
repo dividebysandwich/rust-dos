@@ -30,6 +30,35 @@ pub(crate) fn step_autoinput(
     status
 }
 
+/// The debug client's pad in deterministic mode, played at an input point
+/// as the host's pads are at a frame: through the first pad's mapping, or
+/// as the game port's first joystick. The mapping's mouse moves at each
+/// input point (every `deterministic::TICK_MS`) in place of each frame.
+/// Returns the mapping's action wheel while it is open, for the window to
+/// show.
+pub(crate) fn play_remote_pad(
+    cpu: &mut Cpu,
+    dbg: &crate::debug::DebugHub,
+    padmap: &mut Option<rust_dos::padmap::PadMapper>,
+    autoinput: &mut Option<rust_dos::autoinput::AutoInput>,
+) -> Option<rust_dos::padmap::WheelView> {
+    let pad = dbg.remote_pad()?;
+    if pad.inputs() != 0
+        && let Some(mut input) = autoinput.take()
+    {
+        input.stop(cpu);
+    }
+    let (state, wheel) = match padmap {
+        Some(mapper) => {
+            let wheel = mapper.update(&mut cpu.bus, &pad);
+            (mapper.joystick(), wheel)
+        }
+        None => (Some(pad.joystick()), None),
+    };
+    cpu.bus.joystick.set_pad(0, state);
+    wheel
+}
+
 /// The settings window's key for a key press, if it takes it. Characters
 /// come from text input, which follows the keyboard layout.
 pub(crate) fn ui_key(keycode: Keycode, keymod: Mod) -> Option<UiKey> {
@@ -63,13 +92,19 @@ pub(crate) fn ui_key(keycode: Keycode, keymod: Mod) -> Option<UiKey> {
 /// keyboard and mouse: release the keys and buttons, so no game is left
 /// with Ctrl or a fire button held down. The window's input still queued
 /// for the machine goes too, and `--record-input` records the releases.
+/// The gamepad's mapping lets go of what it holds first, so that it sends
+/// no second release later for a key or button already let go.
 pub(crate) fn release_input(
     cpu: &mut Cpu,
     held: &mut HashMap<Scancode, (u8, bool)>,
     dbg: &mut crate::debug::DebugHub,
+    padmap: &mut Option<rust_dos::padmap::PadMapper>,
 ) {
     dbg.window_released(cpu);
     held.clear();
+    if let Some(mapper) = padmap {
+        mapper.release(&mut cpu.bus);
+    }
     // Shift, Ctrl and Alt too; the lock states stay.
     keyboard::release_all(&mut cpu.bus);
     for button in 0..3 {
@@ -110,7 +145,10 @@ pub(crate) fn apply_keyboard_layout(cpu: &mut Cpu, setting: rust_dos::keylayout:
 pub(crate) fn pad_snapshot(pad: &sdl3::gamepad::Gamepad) -> rust_dos::padmap::PadSnapshot {
     use sdl3::gamepad::{Axis, Button};
     let axis = |axis| pad.axis(axis) as f32 / 32767.0;
-    // In the order of padmap::INPUTS.
+    // In the order of padmap::INPUTS, which names the face buttons by where
+    // they are on a Super Nintendo's pad, as the libretro core's RetroPad
+    // and DOS.YML do: B at the bottom, A on the right, X at the top, Y on
+    // the left.
     let order = [
         Button::DPadUp,
         Button::DPadDown,
@@ -118,8 +156,8 @@ pub(crate) fn pad_snapshot(pad: &sdl3::gamepad::Gamepad) -> rust_dos::padmap::Pa
         Button::DPadRight,
         Button::South,
         Button::East,
-        Button::West,
         Button::North,
+        Button::West,
         Button::LeftShoulder,
         Button::RightShoulder,
     ];
@@ -137,26 +175,10 @@ pub(crate) fn pad_snapshot(pad: &sdl3::gamepad::Gamepad) -> rust_dos::padmap::Pa
     }
 }
 
+/// The controller as the game port's joystick, as the debug client's pad
+/// plays it too (`PadSnapshot::joystick`).
 pub(crate) fn pad_state(pad: &sdl3::gamepad::Gamepad) -> joystick::PadState {
-    use sdl3::gamepad::{Axis, Button};
-    let axis = |axis| pad.axis(axis) as f32 / 32767.0;
-    let buttons = [
-        (Button::South, joystick::PAD_A),
-        (Button::East, joystick::PAD_B),
-        (Button::West, joystick::PAD_X),
-        (Button::North, joystick::PAD_Y),
-        (Button::DPadUp, joystick::PAD_UP),
-        (Button::DPadDown, joystick::PAD_DOWN),
-        (Button::DPadLeft, joystick::PAD_LEFT),
-        (Button::DPadRight, joystick::PAD_RIGHT),
-    ]
-    .into_iter()
-    .filter(|&(button, _)| pad.button(button))
-    .fold(0, |bits, (_, bit)| bits | bit);
-    joystick::PadState {
-        axes: [axis(Axis::LeftX), axis(Axis::LeftY), axis(Axis::RightX), axis(Axis::RightY)],
-        buttons,
-    }
+    pad_snapshot(pad).joystick()
 }
 
 pub(crate) fn sdl_button_to_index(button: MouseButton) -> Option<usize> {
