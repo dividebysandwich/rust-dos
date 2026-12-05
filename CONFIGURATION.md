@@ -5238,9 +5238,14 @@ Check. Other Inno versions, encrypted data, external slices and
 unfamiliar BeforeInstall/AfterInstall transformations are refused.
 This does not add Inno support to a game profile's `[install]` section.
 
-If two selected rows map to the same output path, the reader refuses
-the installer. It cannot safely choose between language or component
-variants without evaluating their selection conditions.
+The destination constants `{app}`, `{tmp}`, `{commonappdata}` and
+`{sys}` become subdirectories beneath `--to`; they never write to the
+host's system locations.
+
+Identical output rows referring to the same payload locations are
+extracted once. Other rows that map to the same output path are refused.
+The reader cannot safely choose between language or component variants
+without evaluating their selection conditions.
 
 ```sh
 rust-dos unpack --list setup_game.exe

@@ -153,18 +153,27 @@ fn lists_and_reads_selected_5_5_and_5_6_unicode_layouts() {
     ] {
         let bytes = fixture(
             version,
-            &[FixtureFile {
-                destination: "{app}\\GAME\\HELLO.TXT".into(),
-                before: String::new(),
-                after: String::new(),
-                data: b"hello from a fixture".to_vec(),
-            }],
+            &[
+                FixtureFile {
+                    destination: "{app}\\GAME\\HELLO.TXT".into(),
+                    before: String::new(),
+                    after: String::new(),
+                    data: b"hello from a fixture".to_vec(),
+                },
+                FixtureFile {
+                    destination: "{sys}\\DVA.386".into(),
+                    before: String::new(),
+                    after: String::new(),
+                    data: b"system file fixture".to_vec(),
+                },
+            ],
         );
         let path = on_disk(&bytes);
         assert!(Installer::has_loader_marker(&path).unwrap());
         let installer = Installer::open_path(&path).unwrap();
         assert_eq!(installer.profile(), version.profile());
         assert_eq!(installer.members()[0].path, "app/GAME/HELLO.TXT");
+        assert_eq!(installer.members()[1].path, "sys/DVA.386");
         let mut output = Vec::new();
         assert_eq!(
             installer.copy_entry(0, &mut output).unwrap(),
@@ -374,6 +383,9 @@ fn refuses_unsafe_paths_and_cross_block_call_filter() {
 #[test]
 fn refuses_large_chunks_and_file_directory_collisions() {
     let mut table = vec![0u8; 74];
+    table[20..28].copy_from_slice(&667_316_496u64.to_le_bytes());
+    table[28..36].copy_from_slice(&547_289_290u64.to_le_bytes());
+    assert!(data_table(&table, 1).is_ok());
     table[20..28].copy_from_slice(&(MAX_DATA_CHUNK + 1).to_le_bytes());
     assert!(data_table(&table, 1).is_err());
 
@@ -398,7 +410,7 @@ fn refuses_large_chunks_and_file_directory_collisions() {
         .collect::<Vec<_>>();
     assert!(inventory(&files, &[location.clone(), location.clone()]).is_err());
 
-    let files = ["{app}/VALID.TXT", "{sys}/OTHER.TXT"]
+    let files = ["{app}/VALID.TXT", "{other}/OTHER.TXT"]
         .iter()
         .enumerate()
         .map(|(index, name)| FileRecord {
@@ -410,6 +422,34 @@ fn refuses_large_chunks_and_file_directory_collisions() {
             kind: 0,
         })
         .collect::<Vec<_>>();
+    assert!(inventory(&files, &[location.clone(), location]).is_err());
+}
+
+#[test]
+fn extracts_identical_file_rows_once_but_refuses_different_locations() {
+    let location = Location {
+        offset: 0,
+        size: 355,
+        chunk_size: 200,
+        sha1: [0; 20],
+        flags: 0,
+    };
+    let mut files = ["{app}/DATA/SDI.INI", "{app}/data/sdi.ini"]
+        .into_iter()
+        .map(|destination| FileRecord {
+            source: String::new(),
+            destination: destination.into(),
+            before: String::new(),
+            after: String::new(),
+            location: 0,
+            kind: 0,
+        })
+        .collect::<Vec<_>>();
+    let members = inventory(&files, std::slice::from_ref(&location)).unwrap();
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].path, "app/DATA/SDI.INI");
+
+    files[1].location = 1;
     assert!(inventory(&files, &[location.clone(), location]).is_err());
 }
 

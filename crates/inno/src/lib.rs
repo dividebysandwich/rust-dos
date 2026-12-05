@@ -15,7 +15,7 @@ use flate2::read::ZlibDecoder;
 use lzma_rust2::{Lzma2Reader, LzmaReader};
 use md5::{Digest as _, Md5};
 use sha1::Sha1;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Cursor as IoCursor, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ const MAX_SOURCE: u64 = 3_000_000_000;
 const MAX_HEADER: usize = 25_000_000;
 const MAX_OUTPUT: u64 = 2_000_000_000;
 const MAX_TOTAL_OUTPUT: u64 = 8_000_000_000;
-const MAX_DATA_CHUNK: u64 = 128_000_000;
+const MAX_DATA_CHUNK: u64 = 768_000_000;
 const MAX_ENTRIES: usize = 50_000;
 const MAX_STRING: usize = 2_000_000;
 const MAX_DICTIONARY: u64 = 64 << 20;
@@ -535,7 +535,7 @@ fn windows_device(part: &str) -> bool {
         })
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Part {
     location: usize,
     expanded_size: u64,
@@ -656,7 +656,7 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
             .split_once('/')
             .ok_or_else(|| Error::Unsupported("unsupported Inno file destination".into()))?;
         require(
-            ["{app}", "{tmp}", "{commonappdata}"]
+            ["{app}", "{tmp}", "{commonappdata}", "{sys}"]
                 .iter()
                 .any(|valid| prefix.eq_ignore_ascii_case(valid)),
             "unsupported Inno file destination",
@@ -681,19 +681,30 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
         pending.is_none() && !members.is_empty(),
         "no supported Inno files",
     )?;
-    let mut names = HashSet::new();
+    let mut names = HashMap::<String, usize>::new();
+    let mut unique = Vec::with_capacity(members.len());
     let mut total = 0u64;
-    for member in &members {
-        require(
-            names.insert(member.path.to_lowercase()),
-            "colliding Inno output paths",
-        )?;
+    for member in members {
+        let folded = member.path.to_lowercase();
+        if let Some(&index) = names.get(&folded) {
+            let earlier: &Member = &unique[index];
+            require(
+                earlier.size == member.size
+                    && earlier.galaxy == member.galaxy
+                    && earlier.md5 == member.md5
+                    && earlier.locations == member.locations,
+                "colliding Inno output paths",
+            )?;
+            continue;
+        }
         total = total
             .checked_add(member.size)
             .ok_or_else(|| Error::Invalid("total Inno output size overflow".into()))?;
         require(total <= MAX_TOTAL_OUTPUT, "total Inno output exceeds limit")?;
+        names.insert(folded, unique.len());
+        unique.push(member);
     }
-    for member in &members {
+    for member in &unique {
         let mut ancestor = String::new();
         let parts: Vec<_> = member.path.split('/').collect();
         for part in &parts[..parts.len() - 1] {
@@ -702,12 +713,12 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
             }
             ancestor.push_str(part);
             require(
-                !names.contains(&ancestor.to_lowercase()),
+                !names.contains_key(&ancestor.to_lowercase()),
                 "Inno file and directory paths collide",
             )?;
         }
     }
-    Ok(members)
+    Ok(unique)
 }
 
 /// An opened, structurally checked Inno Setup installer.
