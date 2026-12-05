@@ -11,8 +11,9 @@ and the README it offers to show at the end was left unticked. The
 install copies the program, two small files and an uninstaller, and
 writes the game's paths in the registry (`C:\REGISTRY.REG`), whose
 `Resource Path` sends the game to the disc (`D:\`) for its data and
-films. `files.json` has the XXH3-128 of `gpolice.exe`, `gpolice.cfg`
-and `lingo.dat`, and of the disc's CUE sheet and all 11 of its tracks.
+films. `files.json` has the XXH3-128 of `gpolice.exe`, `gpolice.cfg`,
+`lingo.dat` and `REGISTRY.REG`, and of the disc's CUE sheet and all 11
+of its tracks.
 
 - `--arg game=DIR` is that C: drive, as the setup left it, before the
   game was first started. The run puts an overlay on it.
