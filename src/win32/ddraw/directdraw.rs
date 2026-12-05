@@ -457,6 +457,10 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if let Some(d) = ddraw(cpu, id) {
                 *d.deactivated = true;
             }
+            cpu.bus.log_string(&format!(
+                "[DDRAW] Window {hwnd:08X} of exclusive mode lost the activation: \
+                 the desktop's mode back, the window minimized"
+            ));
             if state(cpu).display.mode_owner == id {
                 display::restore(cpu);
             }
@@ -471,6 +475,9 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         (1, WINDOW_DEACTIVATE) => deliver(cpu, t, 2),
         (0, WINDOW_REACTIVATE) => {
+            cpu.bus.log_string(&format!(
+                "[DDRAW] Window {hwnd:08X} of exclusive mode is active again"
+            ));
             let (w, h) = user32::sysparams::screen_size(cpu);
             let flags = SWP_NOZORDER | SWP_NOACTIVATE;
             let args = [hwnd, 0, 0, 0, w as u32, h as u32, flags];
