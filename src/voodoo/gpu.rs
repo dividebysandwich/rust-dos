@@ -197,10 +197,16 @@ impl Gpu {
 impl Voodoo {
     /// Give the card the renderer to do its 2D operations with, or take
     /// it away (the renderer stops): what only the GPU had is read back
-    /// first.
+    /// first. Taking it away logs how many pages that read back, once
+    /// for each time the renderer goes.
     pub fn set_gpu_link(&mut self, link: Option<Box<dyn GpuLink>>) {
+        let before = self.gpu.get_mut().read_back;
         self.gpu_sync_all();
         let gpu = self.gpu.get_mut();
+        if link.is_none() && gpu.link.is_some() {
+            let pages = gpu.read_back - before;
+            eprintln!("[3DFX] the OpenGL renderer let go of the card: {pages} pages read back");
+        }
         gpu.link = link;
     }
 

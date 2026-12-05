@@ -184,11 +184,14 @@ is loaded; without such a driver, or with **3dfx renderer** set to Software,
 the software renderer draws the card. With OpenGL ES, antialiasing takes the
 pixels' resolved colours where a draw blends, as on a desktop driver without
 `GL_ARB_sample_shading`. A Voodoo3 or Banshee (`machine=svga_voodoo3` or
-`svga_banshee`) is always drawn in software in the core: its picture is the
-whole desktop, with the video overlay and the hardware cursor, which the
-OpenGL renderer doesn't draw. Save states and the settings window work as
-with the software renderer; while the settings window or the performance
-overlay is open, the card's picture is the software one.
+`svga_banshee`) is drawn the same way, the core option **3dfx Voodoo**
+aside: the renderer composes its whole desktop, with the video overlay and
+the hardware cursor, and does the card's 2D operations on the GPU, as in
+the program's window. With OpenGL ES, the 2D operations, and the reads of
+any 3dfx card's buffers, stay on the CPU, as ES can't read the buffers
+back. Save states and the settings window work as with the software
+renderer; while the settings window or the performance overlay is open, the
+card's picture is the software one.
 
 ## The ToadForce with OpenGL
 

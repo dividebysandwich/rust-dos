@@ -22,11 +22,9 @@ use crate::video::{self, Frame};
 use gl::{GlScreen, NoGl};
 use rust_dos::bus::Bus;
 use rust_dos::config_ui::Layer;
-use rust_dos::setup_guard;
-use rust_dos::toadforce::{SETUP_CRASHED, SETUP_MARK};
+use rust_dos::render::host::{ToadForcePicture, toadforce_on_gl, voodoo_on_gl};
 use rust_dos::toadforce::Renderer as Renderer3d;
 use rust_dos::voodoo::{Renderer, VoodooSettings};
-use rust_dos::voodoo::{SETUP_CRASHED as VOODOO_SETUP_CRASHED, SETUP_MARK as VOODOO_SETUP_MARK};
 use sdl3::VideoSubsystem;
 use sdl3::pixels::PixelFormat;
 use sdl3::render::{ScaleMode, Texture, TextureCreator, WindowCanvas};
@@ -99,26 +97,19 @@ pub struct Display<'a> {
     /// uploaded or drawn, and those that do upload the rows that changed.
     shown: Vec<u8>,
     redraw: bool,
-    /// Why OpenGL doesn't draw the 3dfx card although the settings ask for
-    /// it, once said; and whether the last picture shown was the card's
-    /// OpenGL drew, which the texture of `shown` isn't.
+    /// Why SDL's renderer, which has no OpenGL, doesn't draw the 3dfx
+    /// card although the settings ask for it, once said; and whether the
+    /// last picture shown was the card's OpenGL drew, which the texture
+    /// of `shown` isn't.
     voodoo_said: bool,
     voodoo_shown: bool,
-    /// The mark that the 3dfx card's renderer is being set up, kept to
-    /// the frame after (`setup_guard`).
-    voodoo_guard: Option<setup_guard::SetupGuard>,
     /// The ToadForce's picture the host renderer shows from its own
-    /// copy at the next `present` (`show_toadforce`).
-    toadforce_picture: Option<rust_dos::toadforce::format::Surface>,
-    /// The colours the picture's components show as, if not their own:
-    /// the card's gamma ramp and the screen's gamma
-    /// (`Bus::toadforce_gamma`).
-    toadforce_ramp: Option<[u32; 256]>,
-    /// Whether the log said why OpenGL doesn't draw the ToadForce.
+    /// copy at the next `present` (`show_toadforce`), with the card's
+    /// gamma ramp.
+    toadforce_picture: Option<ToadForcePicture>,
+    /// Why SDL's renderer doesn't draw the ToadForce with OpenGL, once
+    /// said.
     toadforce_said: bool,
-    /// The mark that the ToadForce's renderer is being set up, kept to
-    /// the frame after (`setup_guard`).
-    toadforce_guard: Option<setup_guard::SetupGuard>,
     /// The layer over the picture last shown (a manual's page), by its
     /// generation.
     layer_shown: Option<u64>,
@@ -242,11 +233,8 @@ impl<'a> Display<'a> {
             redraw: true,
             voodoo_said: false,
             voodoo_shown: false,
-            voodoo_guard: None,
             toadforce_picture: None,
-            toadforce_ramp: None,
             toadforce_said: false,
-            toadforce_guard: None,
             layer_shown: None,
             refresh_hz: None,
             #[cfg(feature = "vr")]
@@ -390,15 +378,13 @@ impl<'a> Display<'a> {
     }
 
     /// Where `renderer` (`Settings::voodoo_renderer`) asks for OpenGL in
-    /// a run that is `deterministic` or not (`Renderer::wants_opengl`),
-    /// draw what the 3dfx card recorded with OpenGL; true if its picture
-    /// is the one to show (`present`'s `voodoo`). Otherwise the card
-    /// stops recording, and its own rasterizer draws. Outside a
-    /// deterministic run the card does its 2D operations with the
-    /// renderer too (`voodoo::gpu`); a deterministic run leaves them on
-    /// the CPU, as the GPU's pixels depend on the host's GPU and the
-    /// scale. The renderer's setup is marked (`setup_guard`), so that
-    /// `auto` leaves a driver that crashed in it alone at the next start.
+    /// a run that is `deterministic` or not, draw what the 3dfx card
+    /// recorded with OpenGL (`CardsGl::run_voodoo`, which the libretro
+    /// core runs the card by too); true if its picture is the one to show
+    /// (`present`'s `voodoo`). Otherwise the card stops recording, and its
+    /// own rasterizer draws. The renderer's setup is marked in the user's
+    /// folder (`setup_guard`), so that `auto` leaves a driver that
+    /// crashed in it alone at the next start.
     pub fn run_voodoo(
         &mut self,
         bus: &mut Bus,
@@ -406,178 +392,59 @@ impl<'a> Display<'a> {
         settings: &VoodooSettings,
         deterministic: bool,
     ) -> bool {
-        // A frame went by since the renderer was set up.
-        self.voodoo_guard = None;
-        let want = renderer.wants_opengl(deterministic);
-        let gpu_2d = !deterministic;
-        let problem = match &mut self.out {
+        match &mut self.out {
             Output::Gl(gl) => {
-                let Some(card) = bus.voodoo.as_mut() else {
-                    gl.drop_voodoo();
-                    return false;
-                };
-                if !want || gl.voodoo_problem().is_some() {
-                    card.set_mirror(false);
-                    gl.drop_voodoo();
-                    gl.voodoo_problem().filter(|_| want).map(str::to_string)
-                } else {
-                    // A new card, scale or sampling setting: start again
-                    // from its memory.
-                    if !card.mirror_attached()
-                        || gl.voodoo_scale() != Some((settings.scale, settings.msaa, settings.anisotropy))
-                    {
-                        card.set_mirror(false);
-                        card.set_mirror(true);
-                        gl.drop_voodoo();
-                        self.redraw = true;
-                    }
-                    let Some(recording) = card.take_mirror() else { return false };
-                    let shown = recording.shown();
-                    // Making the renderer runs the graphics driver's
-                    // compiler, and a driver that crashes there ends
-                    // rust-dos. The next run on that driver draws in
-                    // software, unless the setting is `opengl`.
-                    if gl.voodoo_unmade() {
-                        let key = format!("{} {}", env!("CARGO_PKG_VERSION"), self.renderer);
-                        let dir = rust_dos::config::user_dir();
-                        let force = renderer == Renderer::OpenGl;
-                        match setup_guard::begin(dir.as_deref(), VOODOO_SETUP_MARK, &key, force) {
-                            setup_guard::Begin::Go(guard) => {
-                                self.voodoo_guard = guard;
-                                bus.log_string("[3DFX] Setting up the OpenGL renderer");
-                                bus.flush_log();
-                            }
-                            // `run_voodoo` gives the reason, which the
-                            // log says below.
-                            setup_guard::Begin::Crashed => {
-                                gl.voodoo_refuse(VOODOO_SETUP_CRASHED.to_string())
-                            }
-                        }
-                    }
-                    let Some(card) = bus.voodoo.as_mut() else { return false };
-                    match gl.run_voodoo(
-                        recording,
-                        settings.scale,
-                        settings.msaa,
-                        settings.anisotropy,
-                        settings.dither,
-                    ) {
-                        Ok(changed) => {
-                            // The frame `present` gets does not change with
-                            // the card's picture, which the software
-                            // renderer no longer draws into it.
-                            self.redraw |= changed;
-                            // The card does its 2D operations with the
-                            // renderer from now on, until `set_mirror(false)`
-                            // takes the link away.
-                            if gpu_2d && !card.gpu_linked() && gl.voodoo_scale().is_some() {
-                                card.set_gpu_link(Some(gl.voodoo_link()));
-                            }
-                            // Reads of the buffers get the renderer's
-                            // pictures of them, if asked for, where the
-                            // card has a link to it.
-                            card.set_gpu_reads(settings.gpu_reads && card.gpu_linked());
-                            return shown;
-                        }
-                        Err(e) => {
-                            self.voodoo_guard = None;
-                            card.set_mirror(false);
-                            Some(e)
-                        }
-                    }
-                }
+                let dir = rust_dos::config::user_dir();
+                let run =
+                    gl.cards().run_voodoo(bus, renderer, settings, deterministic, dir.as_deref());
+                // The frame `present` gets does not change with the
+                // card's picture, which the software renderer no longer
+                // draws into it.
+                self.redraw |= run.changed;
+                run.shown
             }
             Output::Sdl { .. } => {
-                (want && bus.voodoo.is_some()).then(|| "there is no OpenGL 3 here".to_string())
+                if voodoo_on_gl(renderer, deterministic)
+                    && bus.voodoo.is_some()
+                    && !std::mem::replace(&mut self.voodoo_said, true)
+                {
+                    bus.log_string(&format!(
+                        "[3DFX] renderer={}: there is no OpenGL 3 here; the software renderer draws",
+                        renderer.name()
+                    ));
+                }
+                false
             }
-        };
-        if let Some(problem) = problem
-            && !std::mem::replace(&mut self.voodoo_said, true)
-        {
-            bus.log_string(&format!(
-                "[3DFX] renderer={}: {}; the software renderer draws",
-                renderer.name(),
-                problem
-            ));
         }
-        false
     }
 
     /// Have the window's OpenGL draw a ToadForce's triangles
-    /// (`toadforce::gl`), with `renderer` `auto` or `opengl`, or the
-    /// card's own rasteriser with `software`. A deterministic run draws
-    /// in software whatever the setting, as the GPU's pixels depend on
-    /// the host's GPU. Called every frame: a new machine's card gets the
-    /// renderer, and a changed setting takes effect.
-    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: Renderer3d, deterministic: bool) {
-        // A frame went by since the renderer was set up, whatever the
-        // card and the setting are now.
-        self.toadforce_guard = None;
-        if !bus.toadforce() {
-            return;
-        }
-        let want = renderer != Renderer3d::Software && !deterministic;
-        let problem = match &mut self.out {
-            Output::Gl(gl) if want => {
-                for note in gl.toadforce_notes() {
-                    bus.log_string(&note);
-                }
-                // The card has no renderer yet, or the link of a
-                // window that is gone.
-                if bus.toadforce_hosted() && gl.toadforce_linked() {
-                    return;
-                }
-                // Making the renderer runs the graphics driver's
-                // compiler and draws a test, and a driver that crashes
-                // there ends rust-dos. The log says where it was, and
-                // the next run on that driver draws in software.
-                if gl.toadforce_unmade() {
-                    let key = format!("{} {}", env!("CARGO_PKG_VERSION"), self.renderer);
-                    let dir = rust_dos::config::user_dir();
-                    let force = renderer == Renderer3d::OpenGl;
-                    match setup_guard::begin(dir.as_deref(), SETUP_MARK, &key, force) {
-                        setup_guard::Begin::Go(guard) => self.toadforce_guard = guard,
-                        setup_guard::Begin::Crashed => {
-                            bus.log_string(&format!("[TOADFORCE] {SETUP_CRASHED}"));
-                            gl.toadforce_refuse(SETUP_CRASHED.to_string());
-                        }
-                    }
-                    if gl.toadforce_unmade() {
-                        bus.log_string("[TOADFORCE] Setting up the OpenGL renderer");
-                        bus.flush_log();
-                    }
-                }
-                let linked = gl.toadforce_link().map_err(str::to_string);
-                for note in gl.toadforce_notes() {
-                    bus.log_string(&note);
-                }
-                match linked {
-                    Ok(link) => {
-                        bus.toadforce_set_host(Some(link));
-                        bus.log_string("[TOADFORCE] OpenGL draws the card's triangles");
-                        bus.flush_log();
-                        return;
-                    }
-                    Err(e) => {
-                        self.toadforce_guard = None;
-                        Some(e)
-                    }
+    /// (`CardsGl::run_toadforce`, which the libretro core runs the card
+    /// by too), with `renderer` `auto` or `opengl`, or the card's own
+    /// rasteriser with `software`, and whatever the setting where the
+    /// run asks for `software`: a deterministic run does, as the GPU's
+    /// pixels depend on the host's GPU, unless
+    /// `RUST_DOS_TOADFORCE_GL_DETERMINISTIC` is set. Called every frame:
+    /// a new machine's card gets the renderer, and a changed setting
+    /// takes effect.
+    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: Renderer3d, software: bool) {
+        match &mut self.out {
+            Output::Gl(gl) => {
+                let dir = rust_dos::config::user_dir();
+                self.redraw |= gl.cards().run_toadforce(bus, renderer, software, dir.as_deref());
+            }
+            Output::Sdl { .. } => {
+                // `auto` settles for the software renderer without a word.
+                if bus.toadforce()
+                    && renderer == Renderer3d::OpenGl
+                    && toadforce_on_gl(renderer, software)
+                    && !std::mem::replace(&mut self.toadforce_said, true)
+                {
+                    bus.log_string(
+                        "[TOADFORCE] renderer=opengl: there is no OpenGL 3 here; the software renderer draws",
+                    );
                 }
             }
-            Output::Sdl { .. } if want => Some("there is no OpenGL 3 here".to_string()),
-            _ => None,
-        };
-        if bus.toadforce_hosted() {
-            bus.toadforce_set_host(None);
-            self.redraw = true;
-        }
-        // `auto` settles for the software renderer without a word.
-        if let Some(problem) = problem.filter(|_| renderer == Renderer3d::OpenGl)
-            && !std::mem::replace(&mut self.toadforce_said, true)
-        {
-            bus.log_string(&format!(
-                "[TOADFORCE] renderer=opengl: {problem}; the software renderer draws"
-            ));
         }
     }
 
@@ -589,13 +456,10 @@ impl<'a> Display<'a> {
     /// the surface, the picture comes from card memory as ever. Called
     /// every frame, before the machine's picture is drawn.
     pub fn show_toadforce(&mut self, bus: &mut Bus, wanted: bool) -> bool {
-        self.toadforce_picture = None;
-        let linked = matches!(&self.out, Output::Gl(gl) if gl.toadforce_linked());
-        if !wanted || !linked || !bus.toadforce() {
-            return false;
-        }
-        self.toadforce_picture = bus.toadforce_host_picture();
-        self.toadforce_ramp = bus.toadforce_gamma();
+        self.toadforce_picture = match &mut self.out {
+            Output::Gl(gl) => gl.cards().toadforce_picture(bus, wanted),
+            Output::Sdl { .. } => None,
+        };
         // The frame `present` gets doesn't change with the card's
         // picture.
         self.redraw |= self.toadforce_picture.is_some();
@@ -666,12 +530,8 @@ impl<'a> Display<'a> {
                     candidates: Some(candidates),
                 };
                 let toadforce = self.toadforce_picture.take();
-                self.voodoo_shown = voodoo.is_some_and(|base| match toadforce {
-                    Some(surface) => {
-                        let ramp = self.toadforce_ramp.as_ref();
-                        gl.present_toadforce(&surface, ramp, frame, base, display)
-                    }
-                    None => gl.present_voodoo(frame, base, display),
+                self.voodoo_shown = voodoo.is_some_and(|base| {
+                    gl.present_card(frame, base, toadforce.as_ref(), display)
                 });
                 if !self.voodoo_shown
                     && let Err(error) =

@@ -5,7 +5,11 @@
 use crate::config::Filter;
 use crate::video::Frame;
 use crate::video::shader::{CrtSettings, Shader};
+use rust_dos::bus::Bus;
 use rust_dos::config_ui::Layer;
+use rust_dos::render::Renderer;
+use rust_dos::render::host::{ToadForcePicture, VoodooRun};
+use rust_dos::voodoo::VoodooSettings;
 use sdl3::VideoSubsystem;
 use sdl3::video::Window;
 
@@ -76,58 +80,7 @@ impl GlScreen {
         match *self {}
     }
 
-    pub fn voodoo_problem(&self) -> Option<&str> {
-        match *self {}
-    }
-
-    pub fn voodoo_scale(&self) -> Option<(u32, u32, u32)> {
-        match *self {}
-    }
-
-    pub fn voodoo_unmade(&self) -> bool {
-        match *self {}
-    }
-
-    pub fn voodoo_refuse(&mut self, _reason: String) {
-        match *self {}
-    }
-
-    pub fn drop_voodoo(&mut self) {
-        match *self {}
-    }
-
-    pub fn toadforce_linked(&self) -> bool {
-        match *self {}
-    }
-
-    pub fn toadforce_link(&mut self) -> Result<Box<dyn rust_dos::toadforce::gpu::Host>, &str> {
-        match *self {}
-    }
-
-    pub fn toadforce_unmade(&self) -> bool {
-        match *self {}
-    }
-
-    pub fn toadforce_notes(&self) -> Vec<String> {
-        match *self {}
-    }
-
-    pub fn toadforce_refuse(&mut self, _reason: String) {
-        match *self {}
-    }
-
-    pub fn voodoo_link(&self) -> Box<dyn rust_dos::voodoo::gpu::GpuLink> {
-        match *self {}
-    }
-
-    pub fn run_voodoo(
-        &mut self,
-        _recording: rust_dos::voodoo::mirror::Frame,
-        _scale: u32,
-        _samples: u32,
-        _anisotropy: u32,
-        _dither: bool,
-    ) -> Result<bool, String> {
+    pub fn cards(&mut self) -> &mut NoCards {
         match *self {}
     }
 
@@ -135,16 +88,11 @@ impl GlScreen {
         match *self {}
     }
 
-    pub fn present_voodoo(&mut self, _screen: &Frame, _base: &Frame, _display: (u32, u32)) -> bool {
-        match *self {}
-    }
-
-    pub fn present_toadforce(
+    pub fn present_card(
         &mut self,
-        _surface: &rust_dos::toadforce::format::Surface,
-        _ramp: Option<&[u32; 256]>,
         _screen: &Frame,
         _base: &Frame,
+        _toadforce: Option<&ToadForcePicture>,
         _display: (u32, u32),
     ) -> bool {
         match *self {}
@@ -162,6 +110,37 @@ impl GlScreen {
         _display: (u32, u32),
         _plain: bool,
     ) -> Option<Frame> {
+        match *self {}
+    }
+}
+
+/// What stands in for `rust_dos::render::cards::CardsGl`: no value of it
+/// exists either.
+pub enum NoCards {}
+
+impl NoCards {
+    pub fn run_voodoo(
+        &mut self,
+        _bus: &mut Bus,
+        _renderer: Renderer,
+        _settings: &VoodooSettings,
+        _deterministic: bool,
+        _dir: Option<&std::path::Path>,
+    ) -> VoodooRun {
+        match *self {}
+    }
+
+    pub fn run_toadforce(
+        &mut self,
+        _bus: &mut Bus,
+        _renderer: Renderer,
+        _software: bool,
+        _dir: Option<&std::path::Path>,
+    ) -> bool {
+        match *self {}
+    }
+
+    pub fn toadforce_picture(&mut self, _bus: &mut Bus, _wanted: bool) -> Option<ToadForcePicture> {
         match *self {}
     }
 }
