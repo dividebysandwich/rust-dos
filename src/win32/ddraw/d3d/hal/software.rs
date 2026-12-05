@@ -738,7 +738,10 @@ fn target_palette(cpu: &mut Cpu, id: u32) -> [u32; 256] {
     }
     let owner = state(cpu).object(id).map_or(0, |o| o.owner);
     let primary = state(cpu).ids(|o| {
-        o.owner == owner && o.surface.as_ref().is_some_and(|s| s.is_primary() && s.palette != 0)
+        o.owner == owner
+            && o.surface
+                .as_ref()
+                .is_some_and(|s| s.is_primary() && s.palette != 0)
     });
     palette(cpu, primary.first().copied().unwrap_or(id))
 }
