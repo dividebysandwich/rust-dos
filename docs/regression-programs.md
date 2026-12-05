@@ -733,6 +733,9 @@ Doesn't reach:
 | | Knights of Xentar `title-newgame.plan.json`, 20000 (#2258) | DOS opens, found and missing; `KXV_TEMP.$$$` rewritten while playing | as above | yes |
 | | Prince of Persia 3D (#2270) | the only `\\.\VWIN32` open | as above | yes |
 | | Civilization 474.03 (CD) `fixtures/civilization/cd-save.plan.json`, 10000 | a save on the CD-ROM drive: the create of `d:CIVIL0.map` is refused with 05h, the game says the map file couldn't be written and goes on, then saves on C: (a228473d) | `[DOS] Create File` lines in the log | yes |
+| INT 21h AH=47h, get current directory: real mode, the DPMI host's and Win16's copies | Civilization `fixtures/civilization/new-game.plan.json`, 10000 (#3208) | real-mode AH=47h as the game starts | a probe build's log line in the handler (none in main); the picture and the answers at every stop | yes |
+| | Memphis Math `fixtures/memphis-math/install-dialog.plan.json`, 20000 (#3208) | the Windows 3.1 installer's AH=47h through Win16's translation, and real-mode ones | as above | yes |
+| | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 (#3208) | real-mode AH=47h from the installer only: DOS/4GW's game makes none through the DPMI host in the scene | as above | yes |
 | Registry | The DirectX 3 and 5 setups of Amok's CD menu and Beasts and Bumpkins' SETUP.EXE (#2245) | | `[W32]` `Reg*` calls | yes |
 | | Rage Rally (imports `RAGERALY.REG` with REGEDIT); Demolition Racer `installed-wma` (the ACM key); Memphis Math `install-vfw.plan.json` (`regedit /s`, #1816) | | as above | yes |
 | | Cyberswine, `fixtures/cyberswine/intro.plan.json`, 100000 (#2535) | the player sets values such as `Scene` and closes the key after each set: 2097 whole writes of `REGISTRY.REG` in 75 s on main (54be48dc) | `[W32]` `RegSetValueExA` and `RegCloseKey`; the writes counted with the README's patch | yes |

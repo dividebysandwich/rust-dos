@@ -608,6 +608,17 @@ fn from_tb(cpu: &mut Cpu, from: u32, to: u32, len: u32) {
     super::poke(cpu, to, &data);
 }
 
+/// Copy the string in the transfer buffer at `from` to the task's `to`:
+/// its bytes up to and with its NUL, at most `max` of them, so the rest of
+/// the task's buffer stays as it was, as DOS leaves it.
+fn string_from_tb(cpu: &mut Cpu, from: u32, to: u32, max: u32) {
+    let (_, base) = tb(cpu);
+    let len = (0..max)
+        .find(|&i| cpu.bus.read_8((base + from + i) as usize) == 0)
+        .map_or(max, |i| i + 1);
+    from_tb(cpu, from, to, len);
+}
+
 /// Copy the task's string at `from` (DS:DX's mostly) into the transfer
 /// buffer at `to`, to `end` or at most `NAME_MAX` bytes.
 fn string_to_tb(cpu: &mut Cpu, from: u32, to: u32, end: u8) {
@@ -739,11 +750,7 @@ fn int21(cpu: &mut Cpu, ctx: &mut Context) -> bool {
             if out.eflags & CF == 0 {
                 // The name and its NUL, no more: the buffer is the
                 // directory's path and 13 bytes.
-                let (_, base) = tb(cpu);
-                let len = (0..NAME_MAX)
-                    .find(|&i| cpu.bus.read_8((base + NAME1 + i) as usize) == 0)
-                    .map_or(NAME_MAX, |i| i + 1);
-                from_tb(cpu, NAME1, target, len);
+                string_from_tb(cpu, NAME1, target, NAME_MAX);
             }
             *ctx = returned(out, &regs, ctx);
         }
@@ -773,8 +780,10 @@ fn int21(cpu: &mut Cpu, ctx: &mut Context) -> bool {
             let mut regs = *ctx;
             set_w(&mut regs, ESI, NAME1 as u16);
             let (out, _, _) = call_real(cpu, 0x21, &regs, tb_seg, tb_seg);
+            // The path and its NUL, as DOS writes them: the rest of the
+            // task's 64 bytes stays as it was.
             if out.eflags & CF == 0 {
-                from_tb(cpu, NAME1, at(cpu, ds, si), 64);
+                string_from_tb(cpu, NAME1, at(cpu, ds, si), 64);
             }
             *ctx = returned(out, &regs, ctx);
         }
@@ -1016,13 +1025,7 @@ fn long_name(cpu: &mut Cpu, ctx: &mut Context, al: u8) {
     if out.eflags & CF == 0 {
         match back {
             Some((to, Back::Block(len))) => from_tb(cpu, LONG_OUT, to, len),
-            Some((to, Back::Text(max))) => {
-                let (_, base) = tb(cpu);
-                let len = (0..max)
-                    .find(|&i| cpu.bus.read_8((base + LONG_OUT + i) as usize) == 0)
-                    .map_or(max, |i| i + 1);
-                from_tb(cpu, LONG_OUT, to, len);
-            }
+            Some((to, Back::Text(max))) => string_from_tb(cpu, LONG_OUT, to, max),
             None => {}
         }
     }
