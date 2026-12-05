@@ -194,6 +194,10 @@ const EF_RICH: u32 = 0x8000;
 pub const BACK_SAVED: u16 = 130;
 /// `Edit::back` holds a color of its own.
 const BACK_SET: u32 = 0x0100_0000;
+/// The W32 version that saves `Edit::fore`.
+pub const FORE_SAVED: u16 = 144;
+/// `Edit::fore` holds a color of its own.
+const FORE_SET: u32 = 0x0100_0000;
 /// A rich edit control's text limit until EM_EXLIMITTEXT, as Rich Edit
 /// 1.0 has it.
 const RICH_LIMIT: u32 = 32767;
@@ -267,6 +271,9 @@ pub struct Edit {
     /// A rich edit control's background: 0 for the window color, else
     /// `BACK_SET` and the color EM_SETBKGNDCOLOR gave.
     pub back: crate::savestate::Since<BACK_SAVED, u32>,
+    /// A rich edit control's text color: 0 for the window text color,
+    /// else `FORE_SET` and the color of its text (`set_foreground`).
+    pub fore: crate::savestate::Since<FORE_SAVED, u32>,
 }
 
 // Calls a message makes after its work.
@@ -2794,6 +2801,9 @@ fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, print: bool) {
     let e = w.control.edit.clone();
     let client = client_of(state, hwnd);
     let (brush, made) = edit_brush(cpu, hdc, brush, *e.back);
+    if *e.fore & FORE_SET != 0 {
+        dc::set_text_color(cpu, &[hdc, *e.fore & 0x00FF_FFFF]);
+    }
     let fill_all = !e.ml() || print;
     let enabled = e.flags & EF_DISABLED == 0;
     let rev = enabled && (e.flags & EF_FOCUSED != 0 || e.style & ES_NOHIDESEL != 0);
@@ -2965,6 +2975,35 @@ pub fn set_background(cpu: &mut Cpu, hwnd: u32, color: Option<u32>) -> u32 {
     old
 }
 
+/// Whether the edit `hwnd` has no text.
+pub fn is_empty(cpu: &mut Cpu, hwnd: u32) -> bool {
+    user(cpu)
+        .window(hwnd)
+        .is_some_and(|w| w.control.edit.len() == 0)
+}
+
+/// The color the rich edit `hwnd` draws its text in (`set_foreground`),
+/// or None for the window text color.
+pub fn foreground(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
+    let fore = user(cpu).window(hwnd).map_or(0, |w| *w.control.edit.fore);
+    (fore & FORE_SET != 0).then_some(fore & 0x00FF_FFFF)
+}
+
+/// The rich edit `hwnd`'s text is drawn in `color`, or in the window
+/// text color for None: a rich edit's text color, as Rich Edit's
+/// character formats give it for all of its text. Repaints it if that
+/// changes.
+pub fn set_foreground(cpu: &mut Cpu, hwnd: u32, color: Option<u32>) {
+    let Some(w) = user(cpu).window_mut(hwnd) else {
+        return;
+    };
+    let fore = color.map_or(0, |c| FORE_SET | (c & 0x00FF_FFFF));
+    if *w.control.edit.fore != fore {
+        *w.control.edit.fore = fore;
+        paint::invalidate_rect(cpu, &[hwnd, 0, 1]);
+    }
+}
+
 /// Draw `from` to `to` of the line starting at `start` at (`x`, `y`),
 /// a multi-line edit's tabs as gaps: its width.
 #[allow(clippy::too_many_arguments)]
@@ -3040,5 +3079,6 @@ crate::state_fields!(Edit {
     word_break,
     handle,
     bars,
-    back
+    back,
+    fore
 });

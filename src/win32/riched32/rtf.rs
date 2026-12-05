@@ -1,7 +1,8 @@
 //! The text of an RTF document, as Rich Edit 1.0 takes it in through
-//! EM_STREAMIN with SF_RTF: what it would show, with the formatting
-//! dropped. Paragraphs and line breaks end with CR LF, as the lines of a
-//! multi-line edit control do.
+//! EM_STREAMIN with SF_RTF: what it would show, and the colour most of it
+//! is written in. The rest of the formatting is dropped. Paragraphs and
+//! line breaks end with CR LF, as the lines of a multi-line edit control
+//! do.
 //!
 //! The reader follows the RTF 1.5 specification: groups in braces,
 //! control words (a backslash, letters, an optional number and one
@@ -9,7 +10,10 @@
 //! character). Destinations that hold no text to show are skipped with
 //! their groups: the font, colour and style tables, the document's
 //! information, pictures, objects, headers and footers, a field's
-//! instructions, and every group that starts with `\*`.
+//! instructions, and every group that starts with `\*`. The colour
+//! table's entries are read as it is skipped, for `\cf`.
+
+use std::collections::HashMap;
 
 use crate::win32::nls::CodePage;
 
@@ -44,35 +48,69 @@ const SKIPPED: &[&str] = &[
     "pgdsctbl",
 ];
 
-/// A group's state: whether its text is skipped, and how many
-/// characters stand in for each `\u` character (`\uc`).
+/// A group's state: whether its text is skipped, how many characters
+/// stand in for each `\u` character (`\uc`), the colour table's entry
+/// its characters are written in (`\cf`, 0 for the automatic colour),
+/// and whether it is the colour table.
 #[derive(Clone, Copy)]
 struct Group {
     skip: bool,
     uc: usize,
+    cf: usize,
+    colors: bool,
 }
 
-/// The text of `rtf`, in the ANSI code page `page`: each character's
-/// byte, with CR LF for each paragraph and line break. A `\u` character
-/// the code page lacks shows as its stand-ins, which are the writer's
-/// ANSI text for it.
+/// What an RTF document shows.
+pub struct Document {
+    /// Each character's byte, with CR LF for each paragraph and line
+    /// break.
+    pub text: Vec<u8>,
+    /// The colour (a COLORREF) that most of the characters other than
+    /// line ends are written in, or None for the automatic colour, the
+    /// window text's.
+    pub color: Option<u32>,
+}
+
+/// The text of `rtf`, in the ANSI code page `page`, as `read` gives it.
+#[cfg(test)]
 pub fn text(rtf: &[u8], page: CodePage) -> Vec<u8> {
+    read(rtf, page).text
+}
+
+/// What `rtf` shows, in the ANSI code page `page`. A `\u` character the
+/// code page lacks shows as its stand-ins, which are the writer's ANSI
+/// text for it.
+pub fn read(rtf: &[u8], page: CodePage) -> Document {
     // The byte of the character `c`, or `alt` if the code page lacks it.
     let ansi = |c: u16, alt: u8| page.byte(c).unwrap_or(alt);
     let mut out = Vec::new();
+    // The colour table's entries, None for one with no colour (the
+    // automatic colour), and the entry being read.
+    let mut table: Vec<Option<u32>> = Vec::new();
+    let mut rgb: Option<[u8; 3]> = None;
+    // How many characters each entry of the table colours.
+    let mut counts: HashMap<usize, usize> = HashMap::new();
     let mut stack: Vec<Group> = Vec::new();
-    let mut group = Group { skip: false, uc: 1 };
+    let mut group = Group {
+        skip: false,
+        uc: 1,
+        cf: 0,
+        colors: false,
+    };
     // Characters still to skip after a `\u` character.
     let mut pending = 0usize;
     // Whether the group just opened, so that `\*` or a destination's
     // word comes first in it.
     let mut first = false;
     let mut i = 0;
-    let put = |out: &mut Vec<u8>, group: &Group, pending: &mut usize, byte: u8| {
+    let mut put = |out: &mut Vec<u8>, group: &Group, pending: &mut usize, byte: u8| {
         if *pending > 0 {
             *pending -= 1;
         } else if !group.skip {
             out.push(byte);
+            if !matches!(byte, b'\r' | b'\n') {
+                *counts.entry(group.cf).or_default() += 1;
+            }
         }
     };
     while i < rtf.len() {
@@ -119,8 +157,21 @@ pub fn text(rtf: &[u8], page: CodePage) -> Vec<u8> {
                     }
                     if first && SKIPPED.contains(&word) {
                         group.skip = true;
+                        group.colors = word == "colortbl";
                     }
+                    // A colour table's component, 0 to 255.
+                    let part = number.unwrap_or(0).clamp(0, 255) as u8;
                     match word {
+                        "red" | "green" | "blue" if group.colors => {
+                            let at = match word {
+                                "red" => 0,
+                                "green" => 1,
+                                _ => 2,
+                            };
+                            rgb.get_or_insert([0; 3])[at] = part;
+                        }
+                        "cf" => group.cf = number.unwrap_or(0).max(0) as usize,
+                        "plain" => group.cf = 0,
                         "par" | "line" | "sect" | "page" => {
                             put(&mut out, &group, &mut pending, b'\r');
                             put(&mut out, &group, &mut pending, b'\n');
@@ -185,11 +236,22 @@ pub fn text(rtf: &[u8], page: CodePage) -> Vec<u8> {
                     }
                 }
             }
+            b';' if group.colors => {
+                let entry = rgb.take().map(|[r, g, b]| u32::from_le_bytes([r, g, b, 0]));
+                table.push(entry);
+            }
             byte => put(&mut out, &group, &mut pending, byte),
         }
         first = false;
     }
-    out
+    // The entry that colours the most characters, the lowest of those
+    // that tie.
+    let most = counts
+        .into_iter()
+        .max_by_key(|&(cf, n)| (n, std::cmp::Reverse(cf)))
+        .map(|(cf, _)| cf);
+    let color = most.and_then(|cf| table.get(cf).copied().flatten());
+    Document { text: out, color }
 }
 
 #[cfg(test)]
@@ -248,6 +310,49 @@ mod tests {
         assert_eq!(
             text(br"{\rtf1 a\u12354 Bc\uc2\u-3913 DEf}"),
             b"aBcDEf".to_vec()
+        );
+    }
+
+    /// The colour of `rtf`'s text in code page 1252.
+    fn color(rtf: &str) -> Option<u32> {
+        super::read(rtf.as_bytes(), CodePage::WESTERN).color
+    }
+
+    #[test]
+    fn the_text_takes_the_colour_most_of_it_is_written_in() {
+        // Outpost 2's mission objectives: green, table entry 4, on the
+        // black background the game gives the control.
+        let table = r"{\colortbl;\red0\green0\blue0;\red0\green0\blue255;
+\red0\green255\blue255;\red0\green255\blue0;}";
+        let rtf = format!(
+            r"{{\rtf1\ansi{table}\pard\plain \f4\fs20 {{\f5\cf4 Evacuate a Basic Lab kit.
+\par Evacuate the Earthworker.\par }}}}"
+        );
+        assert_eq!(color(&rtf), Some(0x0000_FF00));
+        assert_eq!(
+            shown(&rtf),
+            "Evacuate a Basic Lab kit.\r\nEvacuate the Earthworker.\r\n"
+        );
+        // Most of it in blue, a word in red.
+        let rtf = format!(
+            r"{{\rtf1{{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}}\cf2 mostly blue {{\cf1 red}} text}}"
+        );
+        assert_eq!(color(&rtf), Some(0x00FF_0000));
+    }
+
+    #[test]
+    fn the_automatic_colour_is_none() {
+        // No \cf, \cf0 (the table's empty first entry) and \plain all
+        // leave the window text's colour.
+        assert_eq!(color(r"{\rtf1 plain}"), None);
+        let table = r"{\colortbl;\red255\green0\blue0;}";
+        assert_eq!(color(&format!(r"{{\rtf1{table}\cf0 auto}}")), None);
+        assert_eq!(color(&format!(r"{{\rtf1{table}\cf1\plain auto}}")), None);
+        // An entry the table doesn't have.
+        assert_eq!(color(&format!(r"{{\rtf1{table}\cf7 none}}")), None);
+        assert_eq!(
+            color(&format!(r"{{\rtf1{table}{{\cf1 red}}}}")),
+            Some(0x0000_00FF)
         );
     }
 
