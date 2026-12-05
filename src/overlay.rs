@@ -998,7 +998,7 @@ mod tests {
         assert_eq!(std::fs::read(&above).unwrap(), b"oNE");
         assert_eq!(std::fs::read(dir.join("lower/SAVES/SLOT1.SAV")).unwrap(), b"one");
 
-        let mut file = open.open(root.join("GAME.EXE")).unwrap();
+        let file = open.open(root.join("GAME.EXE")).unwrap();
         file.set_len(2).unwrap();
         drop(file);
         assert_eq!(std::fs::read(dir.join("upper/GAME.EXE")).unwrap(), b"ga");
