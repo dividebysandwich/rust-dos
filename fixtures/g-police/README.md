@@ -8,10 +8,11 @@ installed it on the emulator's built-in Windows 98 SE, to the default
 folder `C:\Program Files\Psygnosis\G-Police`, with a desktop shortcut.
 The setup asks for no key. Its offer to install DirectX 5 was declined,
 and the README it offers to show at the end was left unticked. The
-install copies only the program and three small files: the game reads
-its data and films from the disc. `files.json` has the XXH3-128 of
-`gpolice.exe`, `gpolice.cfg` and `lingo.dat`, and of the disc's CUE
-sheet and all 11 of its tracks.
+install copies the program, two small files and an uninstaller, and
+writes the game's paths in the registry (`C:\REGISTRY.REG`), whose
+`Resource Path` sends the game to the disc (`D:\`) for its data and
+films. `files.json` has the XXH3-128 of `gpolice.exe`, `gpolice.cfg`
+and `lingo.dat`, and of the disc's CUE sheet and all 11 of its tracks.
 
 - `--arg game=DIR` is that C: drive, as the setup left it, before the
   game was first started. The run puts an overlay on it.
@@ -42,13 +43,13 @@ sheet and all 11 of its tracks.
 - **What it reaches:**
   - Direct3D through execute buffers (Direct3D 1) on the Voodoo3's
     Direct3D HAL, with pre-transformed vertices
-    (`XYZRHW|DIFFUSE|SPECULAR|TEX1`), so every triangle goes through
-    `draw_processed` and the pipeline's `draw`. The emulator's log adds
-    up to about 400 `IDirect3DDevice_Execute` calls a second in flight
-    (a line such as `x398 more` stands for that many more calls).
-    `video.voodoo.triangles` goes from 1,892,241 at 110 s to 7,365,756
-    at 150 s: about 137,000 triangles a second, at about 58 flips a
-    second.
+    (`XYZRHW|DIFFUSE|SPECULAR|TEX1`). As in every execute buffer, each
+    triangle goes through `draw_processed` and the pipeline's `draw`.
+    The emulator's log adds up to about 400 `IDirect3DDevice_Execute`
+    calls a second in flight (a line such as `x398 more` stands for
+    that many more calls). `video.voodoo.triangles` goes from 1,892,241
+    at 110 s to 7,365,756 at 150 s: about 137,000 triangles a second, at
+    about 58 flips a second.
   - In a `--trace-3d` file of a run of the same input to 125 s, the
     execute buffers set `SHADEMODE` to `GOURAUD` 62,706 times and to
     `FLAT` 60,463 times, and `TEXTUREHANDLE` about a million times:
@@ -68,7 +69,7 @@ sheet and all 11 of its tracks.
 ### Results
 
 Build: main at b469c77ba. The `cargo -v` output saved with the build
-shows that cargo compiled all 22 workspace packages, with none `Fresh`,
+shows that cargo compiled all 23 workspace packages, with none `Fresh`,
 and that it compiled `src/lib.rs` and `src/main.rs`. It doesn't show the
 commit. Two runs gave the same results (`compare.py --repeat`), with the
 runner at a8f70909e, which sets `RUST_DOS_VOODOO_THREADS` to `0`. A run
