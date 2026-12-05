@@ -1970,6 +1970,79 @@ fn a_peek_message_loop_that_looks_for_a_window_is_skipped() {
     assert!(stats.skipped > 40 * ms, "{stats:?}");
 }
 
+/// The window Monster Truck Madness's setup waits for comes (#3197): a
+/// thread looks for a STATIC window with FindWindowA and PeekMessageA in
+/// every pass, as in the loop above, while the main thread sleeps 30 ms
+/// and then makes one. The passes are skipped while the main thread
+/// sleeps, and no further: the thread finds the window in the same pass
+/// as when they all run, and the program ends once it has.
+#[test]
+fn a_peek_message_loop_finds_the_window_another_thread_makes() {
+    let names: &[&str] = &[
+        "PeekMessageA",
+        "FindWindowA",
+        "CreateWindowExA",
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..3]), ("KERNEL32.DLL", &names[3..])];
+    // The MSG at 0, the class's name at 0x20.
+    const CLASS: u32 = 0x20;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut over = a.create_label();
+        a.call(over)?;
+        // The thread: FindWindowA("STATIC", NULL) and PeekMessageA until
+        // the window is there.
+        let mut spin = a.create_label();
+        a.set_label(&mut spin)?;
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.call(f("FindWindowA"))?;
+        a.mov(ebx, eax)?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.data)?;
+        a.call(f("PeekMessageA"))?;
+        a.test(ebx, ebx)?;
+        a.jz(spin)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(esi, eax)?;
+        a.push(30)?;
+        a.call(f("Sleep"))?;
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP, 0, 0, 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x8000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.push(-1)?;
+        a.push(esi)?;
+        a.call(f("WaitForSingleObject"))?;
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    });
+    let (stats, ms) = peek_lockstep("peek_find_window_made", image);
+    // Most of the main thread's 30 ms of sleep is skipped.
+    assert!(stats.skipped > 15 * ms, "{stats:?}");
+}
+
 /// A thread sets a timer on a window of the program's main thread, as Age
 /// of Empires II's setup does from the thread that copies its files
 /// (#2832), while the main thread waits in GetMessageA with no timer of
