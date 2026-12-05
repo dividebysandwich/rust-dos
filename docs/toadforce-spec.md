@@ -361,7 +361,7 @@ don't take them.
 | 5 | `X1R5G5B5` | 2 bytes | red in bits 10 to 14, green 5 to 9, blue 0 to 4 |
 | 6 | `A1R5G5B5` | 2 bytes | the same with alpha in bit 15 |
 | 7 | `A4R4G4B4` | 2 bytes | alpha, red, green, blue in 4 bits each, from bit 12 down |
-| 8 | `A8` | 1 byte | alpha; the colour is white |
+| 8 | `A8` | 1 byte | alpha; the colour is black |
 | 9 | `L8` | 1 byte | luminance; the alpha is opaque |
 | 10 | `A8L8` | 2 bytes | luminance in bits 0 to 7, alpha 8 to 15 |
 | 11 | `DXT1` | 8 bytes a block | 4x4 texels: two `R5G6B5` colours and 2 bits a texel, with one bit of alpha |
@@ -1643,13 +1643,16 @@ times the square of the face's width over 2 * m.
 is widened by repeating its bits from the top, so its largest value
 becomes 255, in `R5G6B5`, `X1R5G5B5`, `A1R5G5B5`, `A4R4G4B4` and the
 luminance of `L6V5U5`. One bit of alpha is 0 or 255, and a format
-without alpha has 255. `A8` is white with its alpha. `L8` and `A8L8`
-have their luminance as red, green and blue. A `P8` texel is its
-palette word, alpha included. The bump formats have du where red is,
-dv where green is and their luminance where blue is, 255 in `V8U8`,
-with alpha 255. The signed fields of five bits in `L6V5U5` are
-shifted up by three bits and not repeated, so -16 becomes -128 and
-15 becomes 120.
+without alpha has 255. `A8` is black with its alpha, as Direct3D's
+`D3DFMT_A8` is: Direct3D 10 gives it `DXGI_FORMAT_A8_UNORM`, which
+reads as black, and Wine's Direct3D reads it the same way. A program
+that takes the colour of such a texture, as The Sims 2 does for the
+shadows under its trees and houses, draws black. `L8` and `A8L8` have
+their luminance as red, green and blue. A `P8` texel is its palette
+word, alpha included. The bump formats have du where red is, dv where
+green is and their luminance where blue is, 255 in `V8U8`, with alpha
+255. The signed fields of five bits in `L6V5U5` are shifted up by
+three bits and not repeated, so -16 becomes -128 and 15 becomes 120.
 
 A block of `DXT1` to `DXT5` has two colours of 5-6-5 bits, c0 and
 c1, widened as above to a and b, and 2 bits for each texel that pick

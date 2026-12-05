@@ -1,0 +1,5 @@
+adapter NVIDIA GeForce RTX 4080
+A8 texture format 00000000
+select draw 00000000 pixel 00000000
+blend  draw 00000000 pixel 00404040
+alpha  draw 00000000 pixel 00C0C0C0
