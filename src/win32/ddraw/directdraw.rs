@@ -42,9 +42,10 @@ pub struct DirectDraw {
     pub level_v1: bool,
     /// The window of exclusive mode gave the activation to another
     /// program's: the display went back to the desktop's mode and the
-    /// window was minimized (`WINDOW_DEACTIVATE`), until the window is
-    /// active and not minimized again. Restore fails with
-    /// DDERR_WRONGMODE meanwhile.
+    /// window was minimized unless the level has DDSCL_NOWINDOWCHANGES
+    /// (`WINDOW_DEACTIVATE`), until the window is active and not
+    /// minimized again. Restore fails with DDERR_WRONGMODE meanwhile, and
+    /// the primary surface's palette stays out of the DAC.
     pub deactivated: Since<{ super::DEACTIVATED_SAVED }, bool>,
 }
 
@@ -437,10 +438,20 @@ const APP_LP: usize = 7;
 /// program sets its own again, and its surfaces restore in whichever
 /// mode it is. `fixtures/probe-ddraw-deactivate` found all of this on
 /// Windows 98 SE (#3220).
+///
+/// In exclusive mode in the desktop's mode, which the object didn't set,
+/// GDI gets the screen and its palette back, as when exclusive mode ends
+/// (`display::leave_exclusive`), and the primary surface's palette goes
+/// back in the DAC on `WINDOW_REACTIVATE`, as SetCooperativeLevel puts it
+/// there. With DDSCL_NOWINDOWCHANGES the window stays where it is: the
+/// flag keeps DirectDraw from minimizing or restoring the window on
+/// activation (DirectX 7's SetCooperativeLevel).
 fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     use user32::window::{HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER};
     const SW_SHOWMINNOACTIVE: u32 = 7;
     let hwnd = t.var(1);
+    let id = t.var(APP_ID);
+    let moves = ddraw(cpu, id).is_some_and(|d| d.level & DDSCL_NOWINDOWCHANGES == 0);
     let deliver = |cpu: &Cpu, t: &Task, next: u16| {
         let args = [
             t.var(APP_PROC),
@@ -453,18 +464,21 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     };
     match (t.step, t.var(0)) {
         (0, WINDOW_DEACTIVATE) => {
-            let id = t.var(APP_ID);
             if let Some(d) = ddraw(cpu, id) {
                 *d.deactivated = true;
             }
+            let window = if moves { "minimized" } else { "kept" };
             cpu.bus.log_string(&format!(
                 "[DDRAW] Window {hwnd:08X} of exclusive mode lost the activation: \
-                 the desktop's mode back, the window minimized"
+                 the desktop's mode back, the window {window}"
             ));
             if state(cpu).display.mode_owner == id {
                 display::restore(cpu);
+            } else {
+                crate::win32::gdi32::palette::show_system_palette(cpu);
+                user32::paint::redraw_screen(cpu);
             }
-            if !cpu.bus.win32.user.is_window(hwnd) {
+            if !moves || !cpu.bus.win32.user.is_window(hwnd) {
                 return deliver(cpu, t, 2);
             }
             Next::call(
@@ -478,6 +492,10 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             cpu.bus.log_string(&format!(
                 "[DDRAW] Window {hwnd:08X} of exclusive mode is active again"
             ));
+            show_primary_palette(cpu, id);
+            if !moves {
+                return deliver(cpu, t, 3);
+            }
             let (w, h) = user32::sysparams::screen_size(cpu);
             let flags = SWP_NOZORDER | SWP_NOACTIVATE;
             let args = [hwnd, 0, 0, 0, w as u32, h as u32, flags];
@@ -672,9 +690,9 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// the minimized window when the other program's closes, and the
 /// program's procedure gets nothing but WM_ACTIVATE then. A WM_SIZE that
 /// isn't SIZE_MINIMIZED, while the window is the active one, posts it a
-/// WM_ACTIVATEAPP with wParam TRUE, as one comes after the window is
-/// restored there, and that one, or one while the window isn't
-/// minimized, starts `WINDOW_REACTIVATE`.
+/// WM_ACTIVATEAPP with wParam TRUE, unless one is in the queue already,
+/// as one comes after the window is restored there, and that one, or one
+/// while the window isn't minimized, starts `WINDOW_REACTIVATE`.
 fn app_activation(cpu: &mut Cpu, target: u32, args: &[u32]) -> Option<Option<u32>> {
     use user32::message::{WM_ACTIVATEAPP, WM_SIZE};
     const SIZE_MINIMIZED: u32 = 1;
@@ -709,8 +727,18 @@ fn app_activation(cpu: &mut Cpu, target: u32, args: &[u32]) -> Option<Option<u32
             start(cpu, WINDOW_REACTIVATE)
         }
         WM_SIZE if wp != SIZE_MINIMIZED && deactivated && user.is_active(user.top_level(hwnd)) => {
-            let post = [hwnd, WM_ACTIVATEAPP, 1, 0];
-            user32::message::post_message(cpu, &post);
+            // One posted message is enough: a second WM_SIZE before it is
+            // taken, from a program that sizes its window as it is
+            // restored, would give the program a second WM_ACTIVATEAPP.
+            let posted = user.queues.iter().any(|q| {
+                q.posted
+                    .iter()
+                    .any(|m| m.hwnd == hwnd && m.message == WM_ACTIVATEAPP)
+            });
+            if !posted {
+                let post = [hwnd, WM_ACTIVATEAPP, 1, 0];
+                user32::message::post_message(cpu, &post);
+            }
             None
         }
         _ => None,

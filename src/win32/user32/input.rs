@@ -1698,9 +1698,9 @@ fn activate_send(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32, step: u16
 }
 
 /// The application of the window `hwnd` for WM_ACTIVATEAPP: its
-/// thread, or `winhelp::APP` for a top-level window of the help viewer,
-/// which is a program of its own on Windows (`winhelp::APP`); 0 for no
-/// window.
+/// thread, or `winhelp::APP` for a top-level window of the help viewer
+/// or one that the viewer's windows own, as the viewer is a program of
+/// its own on Windows (`winhelp::is_viewer_window`); 0 for no window.
 fn app_of(state: &State, hwnd: u32) -> u32 {
     match state.window(hwnd) {
         Some(_) if super::winhelp::is_viewer_window(state, hwnd) => super::winhelp::APP,

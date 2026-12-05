@@ -1310,14 +1310,15 @@ fn winhelp_shows_its_window_over_a_caller_that_raises_itself() {
 /// game's window, so the viewer shows
 /// (`fixtures/probe-ddraw-deactivate`). The program makes a visible
 /// popup window, a full-screen popup that it owns and a popup that the
-/// second owns, as Outpost 2 does, takes exclusive mode on the first, sets 640x480 at 16 bits,
-/// calls WinHelpA and takes its messages for a second: the viewer's
-/// window is the foreground one, the program's is minimized, and the
-/// owned popups are hidden, as Windows hides the windows a window owns,
-/// and those they own, as it is minimized. Then it closes the viewer, restores its window with
-/// ShowWindow(SW_RESTORE) and takes its messages again, as a player who
-/// clicks the game's button: the window isn't minimized any more, and
-/// the owned popups are visible again.
+/// second owns, as Outpost 2 does, takes exclusive mode on the first,
+/// sets 640x480 at 16 bits, calls WinHelpA and takes its messages for a
+/// second: the viewer's window is the foreground one, the program's is
+/// minimized, and the owned popups are hidden, as Windows hides the
+/// windows a window owns, and those they own, as it is minimized. Then
+/// it closes the viewer, restores its window with ShowWindow(SW_RESTORE)
+/// and takes its messages again, as a player who clicks the game's
+/// button: the window isn't minimized any more, and the owned popups are
+/// visible again.
 #[test]
 fn a_help_window_takes_the_screen_from_exclusive_mode() {
     const WS_POPUP_VISIBLE: i32 = 0x9000_0000u32 as i32;

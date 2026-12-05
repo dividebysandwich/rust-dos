@@ -115,14 +115,23 @@ pub const POPUP_CLASS: &str = "MS_WINPOPUP";
 /// so `input::app_of` tells them apart by this. No thread has this id.
 pub const APP: u32 = 0xFFFF_4850;
 
-/// Whether `hwnd` is a top-level window of the viewer: its frame or a
-/// popup.
+/// Whether `hwnd` is a top-level window of the viewer: its frame, a
+/// popup, or a window that one of them owns, such as the message box of
+/// Version Information, which is WINHLP32's on Windows too.
 pub fn is_viewer_window(state: &super::State, hwnd: u32) -> bool {
-    let Some(w) = state.window(hwnd) else {
-        return false;
-    };
-    let class = state.classes.get(w.class as usize).and_then(|c| c.as_ref());
-    class.is_some_and(|c| c.name == FRAME_CLASS || c.name == POPUP_CLASS)
+    let mut h = hwnd;
+    // A chain of owners has no loop, but each step is a window more.
+    for _ in 0..=state.windows.len() {
+        let Some(w) = state.window(h) else {
+            return false;
+        };
+        let class = state.classes.get(w.class as usize).and_then(|c| c.as_ref());
+        if class.is_some_and(|c| c.name == FRAME_CLASS || c.name == POPUP_CLASS) {
+            return true;
+        }
+        h = w.owner;
+    }
+    false
 }
 
 /// The buttons: label and command, in order, and their size.
