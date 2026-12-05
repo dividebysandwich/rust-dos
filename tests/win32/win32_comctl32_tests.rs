@@ -2764,11 +2764,14 @@ fn rle8_avi(width: u32, height: u32, palette: &[[u8; 3]], frames: &[Vec<u8>]) ->
 
 /// An animation control opens an RLE8 clip from a file, takes its size
 /// without ACS_CENTER, shows the frame ACM_PLAY seeks to, plays and
-/// stops; with ACS_CENTER and ACS_TRANSPARENT it keeps its size and fills
-/// the colour of the frame's top left pixel with the parent's brush.
+/// stops; with ACS_CENTER and ACS_TRANSPARENT it keeps its size, paints
+/// nothing before a frame is drawn, and fills the colour of the first
+/// drawn frame's top left pixel with the parent's brush. It refuses a
+/// range that runs backwards, and lets clicks through.
 #[test]
 fn an_animation_control_plays_an_rle8_clip() {
     use Arg::*;
+    const WM_NCHITTEST: u32 = 0x0084;
     const ACM_OPENA: u32 = 0x0464;
     const ACM_PLAY: u32 = 0x0465;
     const ACM_STOP: u32 = 0x0466;
@@ -2811,11 +2814,17 @@ fn an_animation_control_plays_an_rle8_clip() {
         child(S_ANIMATE, ACS_CENTER | ACS_TRANSPARENT, 20, 20, 1, 8),
         send(16, ACM_OPENA, I(0), At(S_FILE)),
         call("GetClientRect", &[Res(16), At(RECT2)]),
-        send(16, ACM_PLAY, I(1), I(0)),
         call("GetDC", &[Res(16)]),
-        // Inside the frame, at (8, 9) to (12, 11), and outside it.
-        call("GetPixel", &[Res(20), I(10), I(10)]),
-        call("GetPixel", &[Res(20), I(1), I(1)]),
+        // A paint before any frame is drawn, inside the frame, which is at
+        // (8, 9) to (12, 11).
+        call("UpdateWindow", &[Res(16)]),
+        call("GetPixel", &[Res(19), I(10), I(10)]),
+        send(16, ACM_PLAY, I(1), I(1 | 1 << 16)),
+        // Inside the frame and outside it.
+        call("GetPixel", &[Res(19), I(10), I(10)]),
+        call("GetPixel", &[Res(19), I(1), I(1)]),
+        send(16, ACM_PLAY, I(1), I(1)),
+        send(16, WM_NCHITTEST, I(0), I(0)),
     ];
     let test = "animate";
     let (exe, at) = program(&d, &calls);
@@ -2838,8 +2847,12 @@ fn an_animation_control_plays_an_rle8_clip() {
     assert_eq!(r[15], 0, "a file that isn't there doesn't open");
     assert_eq!(r[17], 1, "the centred control opens the clip");
     assert_eq!(size(at + RECT2), [20, 20], "and keeps its size");
-    let (inside, outside) = (r[21], r[22]);
-    assert_ne!(inside, RED, "the frame's red is transparent");
-    assert_ne!(inside, 0xFFFF_FFFF, "GetPixel read the window");
+    let (before, inside, outside) = (r[21], r[23], r[24]);
+    assert_ne!(outside, 0xFFFF_FFFF, "GetPixel read the window");
+    assert_eq!(before, outside, "nothing is painted before a frame is");
+    assert_eq!(r[22], 1, "it seeks to frame 1");
+    assert_ne!(inside, BLUE, "the first frame drawn gives the transparent colour");
     assert_eq!(inside, outside, "in the brush the window is erased with");
+    assert_eq!(r[25], 0, "a range that runs backwards doesn't play");
+    assert_eq!(r[26], u32::MAX, "clicks go through the control (HTTRANSPARENT)");
 }

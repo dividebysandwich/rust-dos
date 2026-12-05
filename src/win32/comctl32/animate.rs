@@ -5,13 +5,16 @@
 //!
 //! ACS_CENTER draws the frames in the middle of the window, which keeps
 //! its size; without it, opening a clip sizes the window to the frames.
-//! ACS_TRANSPARENT draws the pixels of the colour of the first painted
+//! ACS_TRANSPARENT draws the pixels of the colour of the first drawn
 //! frame's top left pixel in the brush the parent gives for
 //! WM_CTLCOLORSTATIC, and ACS_AUTOPLAY plays the clip over and over as
-//! soon as it is opened. The parent hears of a start and a stop through
-//! WM_COMMAND with ACN_START and ACN_STOP. Windows plays the clip on a
-//! thread of its own unless ACS_TIMER is set; here a timer always does,
-//! which draws the same frames.
+//! soon as it is opened. The window paints nothing over its background
+//! until a frame is drawn, and erases with the parent's brush whatever
+//! its style. The parent hears of a start and a stop through WM_COMMAND
+//! with ACN_START and ACN_STOP. Clicks go through the control to the
+//! window under it (HTTRANSPARENT). Windows plays the clip on a thread
+//! of its own unless ACS_TIMER is set; here a timer always does, which
+//! draws the same frames.
 //!
 //! Ported from Wine's animate.c:
 //!
@@ -30,9 +33,10 @@ use crate::win32::gdi32::draw::{self, Source};
 use crate::win32::gdi32::surface::{Surface, dib_stride};
 use crate::win32::gdi32::{self, Rect};
 use crate::win32::kernel32;
+use crate::win32::user32::input::HTTRANSPARENT;
 use crate::win32::user32::message::{
-    WM_COMMAND, WM_CREATE, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND, WM_PAINT, WM_SIZE,
-    WM_TIMER,
+    WM_COMMAND, WM_CREATE, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND, WM_NCHITTEST, WM_PAINT,
+    WM_SIZE, WM_TIMER,
 };
 use crate::win32::user32::window::{SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER};
 use crate::win32::user32::{self, defwnd};
@@ -95,7 +99,8 @@ pub struct Animate {
     /// Repeats left: -1 for ever.
     pub repeat: i32,
     pub playing: bool,
-    /// The colour ACS_TRANSPARENT leaves out, taken at the first paint.
+    /// The colour ACS_TRANSPARENT leaves out, taken from the first frame
+    /// drawn into the picture: None until then, when nothing is painted.
     pub transparent: Option<u32>,
 }
 
@@ -247,17 +252,15 @@ fn decode(a: &mut Animate, n: u32) {
     }
 }
 
-/// The picture as a surface, its top row first, and the colour of its
-/// top left pixel.
-fn surface(a: &Animate) -> (Surface, u32) {
+/// The picture as a surface, its top row first.
+fn surface(a: &Animate) -> Surface {
     let masks = gdi32::surface::default_masks(a.bpp);
     let mut s = Surface::memory(a.width, a.height, a.bpp, a.colors.clone(), masks);
     let stride = s.stride;
     for (row, bits) in a.picture.chunks_exact(stride).rev().enumerate() {
         s.data[row * stride..(row + 1) * stride].copy_from_slice(bits);
     }
-    let corner = pixel(&s, 0, 0);
-    (s, corner)
+    s
 }
 
 /// The colour of a pixel of a surface `surface` made: a COLORREF for 8
@@ -278,37 +281,38 @@ fn pixel(s: &Surface, x: usize, y: usize) -> u32 {
     s.colors.get(index as usize).copied().unwrap_or(0)
 }
 
-/// Where the frames go in the window: its middle with ACS_CENTER.
-fn place(cpu: &mut Cpu, hwnd: u32, a: &Animate) -> (i32, i32) {
+/// Where frames `width` by `height` go in the window: its middle with
+/// ACS_CENTER.
+fn place(cpu: &mut Cpu, hwnd: u32, width: i32, height: i32) -> (i32, i32) {
     if super::style(cpu, hwnd) & ACS_CENTER == 0 {
         return (0, 0);
     }
     let c = super::client(cpu, hwnd);
-    ((c.width() - a.width) / 2, (c.height() - a.height) / 2)
+    ((c.width() - width) / 2, (c.height() - height) / 2)
 }
 
 /// Paint the picture on `hdc`, the transparent colour's pixels in
-/// `brush` (0: the DC's own) with ACS_TRANSPARENT.
+/// `brush` (0: the DC's own) with ACS_TRANSPARENT. Before the first
+/// frame is drawn into it there is nothing to paint, as in Wine's
+/// ANIMATE_Paint, which leaves the window to DefWindowProc until then.
 pub fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32) {
-    let Some(a) = state(cpu).animate.get(&hwnd).cloned() else {
+    let Some(a) = state(cpu).animate.get(&hwnd) else {
         return;
     };
-    if a.data.is_empty() {
+    let Some(key) = a.transparent else {
         return;
-    }
-    let (s, corner) = surface(&a);
-    // The colour is taken even without ACS_TRANSPARENT, as the style may
-    // change later.
-    let key = *get(cpu, hwnd).unwrap().transparent.get_or_insert(corner);
-    let (x, y) = place(cpu, hwnd, &a);
+    };
+    let s = surface(a);
+    let (width, height) = (a.width, a.height);
+    let (x, y) = place(cpu, hwnd, width, height);
     let Some(dc) = gdi32::gdi(cpu).dc(hdc).cloned() else {
         return;
     };
     let drawn = if super::style(cpu, hwnd) & ACS_TRANSPARENT != 0 {
         let brush = if brush != 0 { brush } else { dc.attrs.brush };
-        let frame = Rect::new(x, y, x + a.width, y + a.height);
+        let frame = Rect::new(x, y, x + width, y + height);
         super::gfx::fill(cpu, hdc, frame, brush);
-        let (w, h) = (a.width as usize, a.height as usize);
+        let (w, h) = (width as usize, height as usize);
         let mask = (0..h)
             .flat_map(|y| (0..w).map(move |x| (x, y)))
             .map(|(x, y)| pixel(&s, x, y) != key)
@@ -318,7 +322,7 @@ pub fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32) {
         None
     };
     let (x0, y0) = dc.to_device(x, y);
-    let (w, h) = (a.width, a.height);
+    let (w, h) = (width, height);
     let source = Source {
         surface: s,
         bk_color: 0xFF_FFFF,
@@ -340,11 +344,11 @@ fn notify_window(cpu: &mut Cpu, hwnd: u32) -> u32 {
     super::parent(cpu, hwnd)
 }
 
-/// Add to `s` the request for the parent's brush and the continuation
-/// `then` with `hdc`, or just the continuation without ACS_TRANSPARENT.
-fn with_brush(cpu: &mut Cpu, s: &mut Script, hwnd: u32, hdc: u32, then: u16) {
+/// Add to `s` the request for the parent's brush, if `ask`, and the
+/// continuation `then` with `hdc`.
+fn with_brush(cpu: &mut Cpu, s: &mut Script, hwnd: u32, hdc: u32, then: u16, ask: bool) {
     let parent = notify_window(cpu, hwnd);
-    if super::style(cpu, hwnd) & ACS_TRANSPARENT != 0 && parent != 0 {
+    if ask && parent != 0 {
         s.send(cpu, parent, WM_CTLCOLORSTATIC, Arg::V(hdc), Arg::V(hwnd))
             .then(then, &[hdc, 1]);
     } else {
@@ -358,7 +362,8 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
     match id {
         DRAW if c.last != 0 => {
             let mut s = Script::new(hwnd);
-            with_brush(cpu, &mut s, hwnd, c.last, T_PAINT);
+            let ask = super::style(cpu, hwnd) & ACS_TRANSPARENT != 0;
+            with_brush(cpu, &mut s, hwnd, c.last, T_PAINT, ask);
             s.ops
         }
         T_PAINT | T_ERASE => {
@@ -418,6 +423,11 @@ fn next_frame(cpu: &mut Cpu, s: &mut Script, hwnd: u32) {
     };
     let n = a.current;
     decode(a, n);
+    // The colour is taken even without ACS_TRANSPARENT, as the style may
+    // change later.
+    if a.transparent.is_none() {
+        a.transparent = Some(pixel(&surface(a), 0, 0));
+    }
     let mut done = false;
     if a.current >= a.to {
         a.current = a.from;
@@ -453,7 +463,9 @@ fn play(cpu: &mut Cpu, s: &mut Script, hwnd: u32, repeat: i32, from: u32, to: u3
     } else {
         to
     };
-    if from >= total || to >= total {
+    // Wine's ANIMATE_Play refuses a range that runs backwards, which
+    // would otherwise play frame `from` over and over.
+    if from > to || to >= total {
         return false;
     }
     (a.from, a.to, a.repeat, a.current) = (from, to, repeat, from);
@@ -547,9 +559,13 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             defwnd::def_window_proc(cpu, args)
         }
+        WM_NCHITTEST => Some(HTTRANSPARENT),
         WM_ERASEBKGND => {
+            // The parent's brush whatever the style, as in Wine's
+            // ANIMATE_EraseBackground, so a dialog's colour surrounds a
+            // centred clip.
             let mut s = Script::new(hwnd);
-            with_brush(cpu, &mut s, hwnd, wp, T_ERASE);
+            with_brush(cpu, &mut s, hwnd, wp, T_ERASE, true);
             s.ret(1);
             super::script::run(cpu, ANIMATE, s)
         }
@@ -558,7 +574,8 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 return super::script::run(cpu, ANIMATE, paint_script(cpu, hwnd));
             }
             let mut s = Script::new(hwnd);
-            with_brush(cpu, &mut s, hwnd, wp, T_PAINT);
+            let ask = super::style(cpu, hwnd) & ACS_TRANSPARENT != 0;
+            with_brush(cpu, &mut s, hwnd, wp, T_PAINT, ask);
             s.ret(0);
             super::script::run(cpu, ANIMATE, s)
         }
