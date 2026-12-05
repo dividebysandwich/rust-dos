@@ -320,6 +320,86 @@ fn a_looping_directsound_buffer_is_heard_on_the_dynamic_recompiler() {
     looping_buffer(CoreMode::Dynamic);
 }
 
+// The DirectX 8 program's interfaces and IIDs.
+const DS8: u32 = 0xB0;
+const BUF8: u32 = 0xB4;
+const IID_DS8: u32 = 0xC0;
+const IID_BUF8: u32 = 0xD0;
+
+const DS_QUERY_INTERFACE: i32 = 0;
+const DS8_VERIFY_CERTIFICATION: i32 = 44;
+const DSB8_SET_FX: i32 = 84;
+
+const DSBCAPS_CTRLFX: u32 = 0x200;
+
+/// IID_IDirectSound8 and IID_IDirectSoundBuffer8.
+const IID_IDIRECTSOUND8: [u8; 16] = [
+    0x93, 0x7E, 0x0A, 0xC5, 0x95, 0xF3, 0x34, 0x48, 0x9E, 0xF6, 0x7F, 0xA9, 0x9D, 0xE5, 0x09, 0x66,
+];
+const IID_IDIRECTSOUNDBUFFER8: [u8; 16] = [
+    0x49, 0xA4, 0x25, 0x68, 0x24, 0x75, 0x82, 0x4D, 0x92, 0x0F, 0x50, 0xE3, 0x6A, 0xB3, 0xAB, 0x1E,
+];
+
+/// A DirectX 8 program, as Silent Hill 2's: DirectSoundCreate8's object
+/// gives IDirectSound8 and passes VerifyCertification, its buffer gives
+/// IDirectSoundBuffer8, on which SetFX with no effects succeeds, and the
+/// buffer plays the square wave of `looping_buffer`.
+fn directx8_buffer(core: CoreMode) {
+    let samples = square(4410, 50);
+    let len = samples.len() as u32;
+    let mut data = ds_data(&samples, 22050, DSBCAPS_CTRLFX);
+    data[IID_DS8 as usize..IID_DS8 as usize + 16].copy_from_slice(&IID_IDIRECTSOUND8);
+    data[IID_BUF8 as usize..IID_BUF8 as usize + 16].copy_from_slice(&IID_IDIRECTSOUNDBUFFER8);
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", KERNEL32),
+        ("DSOUND.dll", &["DirectSoundCreate8"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        let mut fail = a.create_label();
+        ds_setup(a, l, fail, len)?;
+        // QueryInterface(ds, IID_IDirectSound8, &ds8).
+        a.push(l.at(DS8) as i32)?;
+        a.push(l.at(IID_DS8) as i32)?;
+        method(a, l.at(DS), DS_QUERY_INTERFACE)?;
+        check(a, fail, 7)?;
+        // VerifyCertification(ds8, &n1): DS_CERTIFIED (0).
+        a.mov(dword_ptr(l.at(N1)), 1)?;
+        a.push(l.at(N1) as i32)?;
+        method(a, l.at(DS8), DS8_VERIFY_CERTIFICATION)?;
+        check(a, fail, 8)?;
+        a.mov(eax, dword_ptr(l.at(N1)))?;
+        check(a, fail, 9)?;
+        // QueryInterface(buf, IID_IDirectSoundBuffer8, &buf8).
+        a.push(l.at(BUF8) as i32)?;
+        a.push(l.at(IID_BUF8) as i32)?;
+        method(a, l.at(BUF), DSB_QUERY_INTERFACE)?;
+        check(a, fail, 10)?;
+        // SetFX(buf8, 0, NULL, NULL): no effects.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        method(a, l.at(BUF8), DSB8_SET_FX)?;
+        check(a, fail, 11)?;
+        ds_play(a, l, fail)?;
+        a.push(600)?;
+        a.call(l.import(SLEEP))?;
+        exit(a, l, &mut fail)
+    });
+    let mut cpu = machine("directx8", exe, core, &[]);
+    let (code, left) = run(&mut cpu, 2000);
+    assert_eq!(code, 0, "the program failed at step {code}");
+    let (hz, peak) = pitch(&left);
+    let heard = left.iter().filter(|&&s| s != 0).count() as f64 / HOST_RATE;
+    assert!(heard > 0.4, "heard {heard} s");
+    assert!(peak > 4000, "the loudest sample is {peak}");
+    assert!((hz - 441.0).abs() < 441.0 * 0.02, "the pitch is {hz} Hz");
+}
+
+#[test]
+fn a_directx8_buffer_is_heard() {
+    directx8_buffer(CoreMode::Normal);
+}
+
 // The streaming program's play cursor, write cursor and where it wrote
 // up to.
 const PLAY: u32 = 0xA0;

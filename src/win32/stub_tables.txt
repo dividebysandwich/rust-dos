@@ -2527,6 +2527,12 @@ IKsPropertySet_QuerySupport
 IDirectSoundCapture_CreateCaptureBuffer
 IDirectSoundCapture_GetCaps
 IDirectSoundCapture_Initialize
+DirectSoundCreate8
+DirectSoundCaptureCreate8
+IDirectSound8_VerifyCertification
+IDirectSoundBuffer8_SetFX
+IDirectSoundBuffer8_AcquireResources
+IDirectSoundBuffer8_GetObjectInPath
 
 DLL DINPUT.DLL
 DllCanUnloadNow

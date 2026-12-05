@@ -61,10 +61,11 @@ pub fn check_device(cpu: &mut Cpu, at: u32) -> Result<(), u32> {
 }
 
 /// A new DirectSound object of the running process, with a device if
-/// `initialized`: its id and IDirectSound. None if the heap is full.
-fn new_sound(cpu: &mut Cpu, initialized: bool) -> Option<(u32, u32)> {
+/// `initialized`: its id and its interface, IDirectSound8 (`SOUND8`) for
+/// one of DirectX 8's, else IDirectSound. None if the heap is full.
+fn new_sound(cpu: &mut Cpu, initialized: bool, vtable: usize) -> Option<(u32, u32)> {
     let id = state(cpu).next_id();
-    let iface = new_interface(cpu, SOUND, id)?;
+    let iface = new_interface(cpu, vtable, id)?;
     let pid = crate::win32::user32::current_pid(cpu);
     state(cpu).sounds.push(Sound {
         id,
@@ -80,6 +81,18 @@ fn new_sound(cpu: &mut Cpu, initialized: bool) -> Option<(u32, u32)> {
 
 /// DirectSoundCreate(guid, out, outer).
 pub fn direct_sound_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    create(cpu, args, SOUND)
+}
+
+/// DirectSoundCreate8(guid, out, outer): an object of DirectX 8, whose
+/// interface is IDirectSound8 and whose secondary buffers have
+/// IDirectSoundBuffer8.
+pub fn direct_sound_create8(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    create(cpu, args, SOUND8)
+}
+
+/// DirectSoundCreate and DirectSoundCreate8, the interface `vtable`.
+fn create(cpu: &mut Cpu, args: &[u32], vtable: usize) -> Option<u32> {
     let [guid, out, outer] = args[..] else {
         return Some(DSERR_INVALIDPARAM);
     };
@@ -92,7 +105,7 @@ pub fn direct_sound_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Err(e) = check_device(cpu, guid) {
         return Some(e);
     }
-    let Some((_, iface)) = new_sound(cpu, true) else {
+    let Some((_, iface)) = new_sound(cpu, true, vtable) else {
         return Some(com::E_OUTOFMEMORY);
     };
     com::write_out(cpu, out, iface);
@@ -105,7 +118,20 @@ pub fn create_instance(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
     if *iid != com::IID_IUNKNOWN && *iid != IID_IDIRECTSOUND {
         return com::E_NOINTERFACE;
     }
-    let Some((_, iface)) = new_sound(cpu, false) else {
+    let Some((_, iface)) = new_sound(cpu, false, SOUND) else {
+        return com::E_OUTOFMEMORY;
+    };
+    com::write_out(cpu, out, iface);
+    DS_OK
+}
+
+/// CLSID_DirectSound8's objects, for CoCreateInstance: DirectX 8's,
+/// without a device until Initialize.
+pub fn create_instance8(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
+    if ![com::IID_IUNKNOWN, IID_IDIRECTSOUND, IID_IDIRECTSOUND8].contains(iid) {
+        return com::E_NOINTERFACE;
+    }
+    let Some((_, iface)) = new_sound(cpu, false, SOUND8) else {
         return com::E_OUTOFMEMORY;
     };
     com::write_out(cpu, out, iface);
@@ -115,19 +141,38 @@ pub fn create_instance(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
 /// The object's index, and whether it has a device.
 fn sound_of(cpu: &mut Cpu, this: u32) -> Option<usize> {
     match interface(cpu, this)? {
-        (SOUND, id) => state(cpu).sound(id),
+        (SOUND | SOUND8, id) => state(cpu).sound(id),
         _ => None,
     }
 }
 
-/// QueryInterface on IDirectSound: IUnknown and IDirectSound (not
-/// IDirectSound8, which is DirectX 8's).
+/// Whether the DirectSound object `id` is one of DirectX 8's, made by
+/// DirectSoundCreate8 or as CLSID_DirectSound8: its interface is
+/// IDirectSound8.
+pub fn is_dx8(cpu: &mut Cpu, id: u32) -> bool {
+    let ds = state(cpu);
+    let Some(i) = ds.sound(id) else {
+        return false;
+    };
+    let iface = ds.sounds[i].iface;
+    matches!(interface(cpu, iface), Some((SOUND8, _)))
+}
+
+/// QueryInterface on IDirectSound: IUnknown and IDirectSound, and
+/// IDirectSound8 on DirectX 8's objects only, as Wine's DSOUND has it:
+/// DirectSoundCreate's objects have IDirectSound's shorter vtable. All
+/// of them are the one interface, whose vtable has IDirectSound8's
+/// methods on DirectX 8's.
 pub fn query(cpu: &mut Cpu, id: u32, iid: &Guid, out: u32) -> u32 {
+    let dx8 = is_dx8(cpu, id);
     let ds = state(cpu);
     let Some(i) = ds.sound(id) else {
         return DSERR_INVALIDPARAM;
     };
-    if *iid != com::IID_IUNKNOWN && *iid != IID_IDIRECTSOUND {
+    if *iid != com::IID_IUNKNOWN
+        && *iid != IID_IDIRECTSOUND
+        && !(dx8 && *iid == IID_IDIRECTSOUND8)
+    {
         return com::E_NOINTERFACE;
     }
     ds.sounds[i].refs += 1;
@@ -174,6 +219,19 @@ pub fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(e);
     }
     state(cpu).sounds[i].initialized = true;
+    Some(DS_OK)
+}
+
+/// IDirectSound8::VerifyCertification(this, out): DS_CERTIFIED (0) to
+/// `out`, as for a driver that passed Microsoft's tests. Without a device
+/// it fails with DSERR_UNINITIALIZED.
+pub fn verify_certification(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Err(e) = initialized(cpu, args[0]) {
+        return Some(e);
+    }
+    if !com::write_out(cpu, args[1], 0) {
+        return Some(DSERR_INVALIDPARAM);
+    }
     Some(DS_OK)
 }
 
