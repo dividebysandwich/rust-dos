@@ -3636,15 +3636,19 @@ fn the_coordinates_the_host_makes_agree() {
     let matrices = [0, 2, 3 | TRANSFORM_PROJECTED];
     for generate in 0..=4u32 {
         for flags in matrices {
-            for local in [0, 1] {
-                if local == 1 && generate < 3 {
+            // The sphere's normals are twice unit length, so the modes
+            // made from the normal show whether they are normalized.
+            for (local, normalize) in [(0, 1), (1, 1), (0, 0)] {
+                if local == 1 && generate < 3 || normalize == 0 && !matches!(generate, 1 | 3 | 4) {
                     continue;
                 }
-                let name = format!("generate {generate} flags {flags:#x} local viewer {local}");
+                let name = format!(
+                    "generate {generate} flags {flags:#x} local viewer {local} normalize {normalize}"
+                );
                 let scene = |rig: &mut Rig| {
                     rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
                     textured(rig);
-                    rig.states(&[(RS_LOCALVIEWER, local), (RS_NORMALIZENORMALS, 1)]);
+                    rig.states(&[(RS_LOCALVIEWER, local), (RS_NORMALIZENORMALS, normalize)]);
                     rig.stage(
                         0,
                         &[
