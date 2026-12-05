@@ -5,8 +5,9 @@
 //! to do again with OpenGL, at a higher resolution, for the window:
 //! triangles as vertices carrying the values the card iterates, fastfills,
 //! the pixels frame buffer writes left, the textures the triangles use
-//! decoded to ARGB as the card reads them, and the buffers' pixels whenever
-//! their layout changes or a state loads.
+//! decoded as the card reads them into the RGBA bytes OpenGL uploads
+//! (`Level`), and the buffers' pixels whenever their layout changes or a
+//! state loads.
 
 use super::NONE;
 use super::raster::{RasterState, Stride, TmuRaster, TriParams, fetch_texel};
@@ -356,7 +357,11 @@ impl Level {
     #[cfg(test)]
     pub fn solid(width: u32, height: u32, argb: u32) -> Level {
         let rgba = rgba_bytes(argb).repeat((width * height) as usize);
-        Level { width, height, rgba }
+        Level {
+            width,
+            height,
+            rgba,
+        }
     }
 
     /// Texel `i` as an ARGB colour.
@@ -1280,11 +1285,16 @@ pub fn decode(t: &TmuRaster, first: i32, last: i32) -> Vec<Level> {
             let mut rgba = Vec::with_capacity((width * height * 4) as usize);
             for tc in 0..height {
                 for s in 0..width {
-                    let argb = fetch_texel(t, texbase, smax, (s >> shift) & smax, (tc >> shift) & tmax);
+                    let argb =
+                        fetch_texel(t, texbase, smax, (s >> shift) & smax, (tc >> shift) & tmax);
                     rgba.extend_from_slice(&rgba_bytes(argb));
                 }
             }
-            Level { width: width as u32, height: height as u32, rgba }
+            Level {
+                width: width as u32,
+                height: height as u32,
+                rgba,
+            }
         })
         .collect()
 }
