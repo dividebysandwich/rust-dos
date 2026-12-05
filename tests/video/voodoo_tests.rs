@@ -2013,6 +2013,19 @@ fn blit_in_software(mem: &mut [u8], blit: &rust_dos::voodoo::mirror::Blit) {
                         (value >> 19 & 31) << 11 | (value >> 10 & 63) << 5 | (value >> 3 & 31)
                     }
                     Convert::ClearTop => value & 0xFF_FFFF,
+                    Convert::WidenChanged => {
+                        let narrow =
+                            |v: u32| (v >> 19 & 31) << 11 | (v >> 10 & 63) << 5 | (v >> 3 & 31);
+                        let card = narrow(value);
+                        let at = d.at(x as u32, y as u32) as usize;
+                        let old = pixel_in(&before, at, d.bpp as usize);
+                        if narrow(old) == card {
+                            continue;
+                        }
+                        let (r, g, b) = ((card >> 11) & 31, (card >> 5) & 63, card & 31);
+                        let (r, g, b) = (r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2);
+                        old & 0xFF00_0000 | r << 16 | g << 8 | b
+                    }
                 };
                 let at = d.at(x as u32, y as u32) as usize;
                 let bpp = d.bpp as usize;
@@ -2049,6 +2062,123 @@ fn gpu_blits_in_small_textures_leave_the_memory_as_software_does() {
         max_texture_size: Some(256),
         ..Default::default()
     });
+}
+
+/// Direct3D's load of a 16-bit shadow from its 32-bit surface on the
+/// GPU (`Voodoo::gpu_load_buffer`, `gl/load.frag`): the OpenGL
+/// renderer's picture of the colour buffer, at twice the card's size,
+/// gets the surface's pixels cut to 5-6-5, which a read back of the
+/// buffer gives, row 0 at the top. Then a fill with a clip draws into
+/// part of the buffer, and the store (`Voodoo::gpu_store_buffer`) puts
+/// it back: the filled pixels change, and the others keep all their
+/// bits, though the fill left OpenGL's scissor on before the store
+/// copied the surface's rows. Needs OpenGL 3.2:
+/// `cargo test --test video voodoo_tests::a_gpu_load -- --ignored`.
+#[cfg(feature = "gl")]
+#[test]
+#[ignore]
+fn a_gpu_load_and_store_leave_the_memory_as_software_does() {
+    use rust_dos::voodoo::gl::{Limits, SharedGl, VoodooGl};
+    use rust_dos::voodoo::mirror::Plane;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    const D3: usize = BASE + 0x20_0000;
+    const BUFFER: u32 = 0x10_0000;
+    const SURFACE: u32 = 0x60_0000;
+
+    let (_sdl, _window, _context, gl, glsl) = gl_context("gpu load");
+    let renderer = VoodooGl::with_limits(&gl, glsl, 2, 1, 1, Limits::default()).unwrap();
+    assert!(renderer.gpu_2d_problem().is_none());
+    let (gl, renderer) = (Rc::new(gl), Rc::new(RefCell::new(Some(renderer))));
+    let mut bus = bus(Board::Voodoo3);
+    let card = bus.voodoo.as_mut().unwrap();
+    card.set_mirror(true);
+    card.set_software_picture(false);
+    let link = SharedGl {
+        gl: gl.clone(),
+        renderer: renderer.clone(),
+    };
+    card.set_gpu_link(Some(Box::new(link)));
+    card.set_gpu_reads(true);
+    // A linear colour buffer of 640 by 64, filled by the 3D engine, so
+    // that the renderer draws it.
+    for (reg, value) in [
+        (0x1EC, BUFFER),
+        (0x1F0, 1280),
+        (CLIP_LEFT_RIGHT, 640),
+        (CLIP_LOW_Y_HIGH_Y, 64),
+        (COLOR1, 0x0012_3456),
+        (FBZ_MODE, RGB_WRITE),
+        (FASTFILL_CMD, 0),
+    ] {
+        bus.write_32(D3 + reg as usize, value);
+    }
+    let pixel = |x: u32, y: u32| (x * 0x01_0305 + y * 0x07_0B0D) | 0xFF00_0000;
+    let rows: Vec<u8> = (0..64)
+        .flat_map(|y| (0..640).flat_map(move |x| pixel(x, y).to_le_bytes()))
+        .collect();
+    let card = bus.voodoo.as_mut().unwrap();
+    card.banshee_memory_write(SURFACE, &rows);
+    let plane = Plane {
+        start: SURFACE,
+        stride: 2560,
+        bpp: 4,
+        tiled: false,
+    };
+    assert!(card.gpu_load_buffer(plane, BUFFER, 640, 64));
+    let mut got = vec![0u8; 1280 * 64];
+    card.banshee_memory_read(BUFFER, &mut got);
+    for y in 0..64 {
+        for x in 0..640 {
+            let p = pixel(x, y);
+            let want = (p >> 19 & 31) << 11 | (p >> 10 & 63) << 5 | (p >> 3 & 31);
+            let at = (y * 1280 + x * 2) as usize;
+            let value = u16::from_le_bytes([got[at], got[at + 1]]);
+            assert_eq!(u32::from(value), want, "pixel {x}, {y}");
+        }
+    }
+
+    let narrow = |p: u32| (p >> 19 & 31) << 11 | (p >> 10 & 63) << 5 | (p >> 3 & 31);
+    let widen = |c: u32| {
+        let (r, g, b) = (c >> 11 & 31, c >> 5 & 63, c & 31);
+        (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2)
+    };
+    const COLOR: u32 = 0x00AB_CDEF;
+    let (left, right, top, bottom) = (100, 200, 10, 30);
+    for (reg, value) in [
+        (CLIP_LEFT_RIGHT, left << 16 | right),
+        (CLIP_LOW_Y_HIGH_Y, top << 16 | bottom),
+        (COLOR1, COLOR),
+        (FASTFILL_CMD, 0),
+    ] {
+        bus.write_32(D3 + reg as usize, value);
+    }
+    let card = bus.voodoo.as_mut().unwrap();
+    assert!(card.gpu_store_buffer(plane, BUFFER, 640, 64));
+    let mut got = vec![0u8; 2560 * 64];
+    card.banshee_memory_read(SURFACE, &mut got);
+    for y in 0..64 {
+        for x in 0..640 {
+            let p = pixel(x, y);
+            let filled = (left..right).contains(&x) && (top..bottom).contains(&y);
+            let card = narrow(COLOR);
+            let want = if filled && narrow(p) != card {
+                p & 0xFF00_0000 | widen(card)
+            } else {
+                p
+            };
+            let at = (y * 2560 + x * 4) as usize;
+            let value = u32::from_le_bytes(got[at..at + 4].try_into().unwrap());
+            assert_eq!(value, want, "surface pixel {x}, {y}");
+        }
+    }
+    let status = card.describe(rust_dos::voodoo::Now::default());
+    assert!(status["gpu_read_backs"].as_u64().unwrap() > 0, "{status}");
+    assert_eq!(status["gpu_2d"]["blits"], 1, "{status}");
+    card.set_mirror(false);
+    if let Some(r) = renderer.borrow_mut().take() {
+        r.destroy(&gl);
+    }
 }
 
 /// Without the program of the 2D operations (it didn't compile), the
@@ -2280,6 +2410,51 @@ fn gpu_blits_within(limits: rust_dos::voodoo::gl::Limits) {
             },
             convert: Convert::ClearTop,
             ..plain.clone()
+        },
+        // A Direct3D shadow's store: a surface that holds the source's
+        // pixels keeps them all, with the bits below the 5-6-5 ones and
+        // the top byte; one that holds others gets the source's 5-6-5
+        // widened where it differs, and keeps its top byte.
+        Blit {
+            dst: Plane {
+                start: 0x16_0000,
+                stride: 2560,
+                bpp: 4,
+                tiled: false,
+            },
+            src: BlitSource::Memory {
+                plane: p32,
+                rect: [0, 0, 64, 32],
+            },
+            ..at([0, 0, 64, 32])
+        },
+        Blit {
+            dst: Plane {
+                start: 0x16_0000,
+                stride: 2560,
+                bpp: 4,
+                tiled: false,
+            },
+            src: BlitSource::Memory {
+                plane: p32,
+                rect: [0, 0, 64, 32],
+            },
+            convert: Convert::WidenChanged,
+            ..at([0, 0, 64, 32])
+        },
+        Blit {
+            dst: Plane {
+                start: 0x16_0000,
+                stride: 2560,
+                bpp: 4,
+                tiled: false,
+            },
+            src: BlitSource::Memory {
+                plane: p32,
+                rect: [0, 32, 64, 64],
+            },
+            convert: Convert::WidenChanged,
+            ..at([64, 0, 128, 32])
         },
         Blit {
             dst: Plane {

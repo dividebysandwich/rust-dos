@@ -21,8 +21,8 @@ use crate::video::Frame;
 use crate::video::shader::Glsl;
 use super::gpu::GpuLink;
 use super::mirror::{
-    AlphaPlanes, Blit, BlitSource, BufferCopy, Command, Convert, Draw, Fill, Frame as Recording,
-    Key, Pixels, Scanout, Snapshot, Surface, Texture, Vertex,
+    AlphaPlanes, Blit, BlitSource, BufferCopy, BufferLoad, Command, Convert, Draw, Fill,
+    Frame as Recording, Key, Pixels, Scanout, Snapshot, Surface, Texture, Vertex,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -39,9 +39,10 @@ const CLUT_FRAG: &str = include_str!("gl/clut.frag");
 const BANSHEE_FRAG: &str = include_str!("gl/banshee.frag");
 const BLIT_FRAG: &str = include_str!("gl/blit.frag");
 const COPY_FRAG: &str = include_str!("gl/copy.frag");
+const LOAD_FRAG: &str = include_str!("gl/load.frag");
 
 mod uniforms;
-use uniforms::{Banshee, Blit2d, CopyQuad, FillQuad, Quad, Triangle};
+use uniforms::{Banshee, Blit2d, CopyQuad, FillQuad, LoadQuad, Quad, Triangle};
 
 /// Bytes a row of the textures of the card's memory (`CardMemory`) at
 /// most: a page (`tracker::PAGE`).
@@ -423,6 +424,11 @@ impl CardMemory {
     /// Copy rows `first..last` into the copy the 2D operations read.
     fn copy_rows(&self, gl: &glow::Context, first: u32, last: u32) {
         let w = self.layout.width() as i32;
+        // A blit between framebuffers keeps to the scissor box, which
+        // the draw before may have left on: with it, the rows outside
+        // the box would keep what an earlier copy saw of them (#3128).
+        // SAFETY: see `VoodooGl`.
+        unsafe { gl.disable(glow::SCISSOR_TEST) };
         for (layer, top, bottom) in self.layout.spans(first, last) {
             let (top, bottom) = (top as i32, bottom as i32);
             let layer = layer as usize;
@@ -531,6 +537,9 @@ impl CardMemory {
 struct BansheeGl {
     program: Program<Banshee>,
     blit: Result<Program<Blit2d>, String>,
+    /// The program of `BufferLoad`, there when `blit` is: both draw
+    /// the card's memory into what the renderer has.
+    load: Option<Program<LoadQuad>>,
     memory: CardMemory,
     cursor: glow::Texture,
     clut: glow::Texture,
@@ -549,10 +558,23 @@ impl BansheeGl {
         // All of the card's memory has to fit, not only what it has now.
         MemoryLayout::new(super::banshee::MEMORY as u32, side, layers)?;
         let program: Program<Banshee> = compile(gl, glsl, "3dfx", QUAD_VERT, BANSHEE_FRAG, &[])?;
-        let blit: Result<Program<Blit2d>, String> = if limits.no_blit {
+        let mut blit: Result<Program<Blit2d>, String> = if limits.no_blit {
             Err("RUST_DOS_GL_NO_BLIT is set".to_string())
         } else {
             compile(gl, glsl, "3dfx", QUAD_VERT, BLIT_FRAG, &[])
+        };
+        let load = match &blit {
+            Ok(_) => match compile::<LoadQuad>(gl, glsl, "3dfx", QUAD_VERT, LOAD_FRAG, &[]) {
+                Ok(load) => Some(load),
+                Err(e) => {
+                    if let Ok(b) = std::mem::replace(&mut blit, Err(e)) {
+                        // SAFETY: see `VoodooGl`.
+                        unsafe { gl.delete_program(b.program) };
+                    }
+                    None
+                }
+            },
+            Err(_) => None,
         };
         // SAFETY: see `VoodooGl`.
         unsafe {
@@ -561,6 +583,10 @@ impl BansheeGl {
                 for (name, unit) in [("u_mem", 0), ("u_buf", 1)] {
                     gl.uniform_1_i32(gl.get_uniform_location(blit.program, name).as_ref(), unit);
                 }
+            }
+            if let Some(load) = &load {
+                gl.use_program(Some(load.program));
+                gl.uniform_1_i32(gl.get_uniform_location(load.program, "u_mem").as_ref(), 0);
             }
             gl.use_program(Some(program.program));
             for (name, unit) in [
@@ -606,6 +632,7 @@ impl BansheeGl {
             Ok(Self {
                 program,
                 blit,
+                load,
                 memory: CardMemory::new(gl, (side, layers))?,
                 cursor,
                 clut,
@@ -620,6 +647,9 @@ impl BansheeGl {
             gl.delete_program(self.program.program);
             if let Ok(blit) = &self.blit {
                 gl.delete_program(blit.program);
+            }
+            if let Some(load) = &self.load {
+                gl.delete_program(load.program);
             }
             self.memory.delete(gl);
             for t in [self.cursor, self.clut] {
@@ -1297,6 +1327,10 @@ impl VoodooGl {
                     self.flush_staging(gl, Some(copy.to));
                     self.copy(gl, copy);
                 }
+                Command::Load(load) => {
+                    self.flush_staging(gl, Some(load.to));
+                    self.load(gl, load);
+                }
             }
         }
         let keys: Vec<_> = self.staging.keys().copied().collect();
@@ -1323,8 +1357,9 @@ impl VoodooGl {
         let layout = memory.layout;
         let rows = |(a, b): (u32, u32)| (memory.row(a), memory.row(b.saturating_sub(1)) + 1);
         // What the blit reads, as it was before it: the source, and the
-        // destination only for its key.
-        if blit.dst_key.is_some() {
+        // destination only for its key or a conversion that keeps some
+        // of its pixels.
+        if blit.dst_key.is_some() || blit.convert == Convert::WidenChanged {
             let (first, last) = rows(blit.dst_span());
             memory.copy_rows(gl, first, last);
         }
@@ -1350,6 +1385,7 @@ impl VoodooGl {
             Convert::Widen => 1,
             Convert::Narrow => 2,
             Convert::ClearTop => 3,
+            Convert::WidenChanged => 4,
         };
         let (w, h) = (layout.width() as i32, layout.layer_rows() as i32);
         // SAFETY: see `VoodooGl`.
@@ -1399,6 +1435,44 @@ impl VoodooGl {
                 }
             }
             gl.active_texture(glow::TEXTURE0);
+        }
+    }
+
+    /// A surface in the card's memory into a colour buffer
+    /// (`mirror::BufferLoad`), from the renderer's copy of the memory.
+    fn load(&mut self, gl: &glow::Context, load: &BufferLoad) {
+        let [w, h] = load.size.map(|v| v as f32);
+        let (Some(target), Ok(banshee)) = (self.targets.get(&load.to), &self.banshee) else {
+            return;
+        };
+        let Some(p) = &banshee.load else { return };
+        let fbo = target.draw_fbo();
+        let memory = &banshee.memory;
+        let plane = &load.plane;
+        let i = |v: u32| v as i32;
+        // The colours change, and the alpha planes stay.
+        self.unread.forget();
+        let (sw, sh) = self.scaled();
+        // SAFETY: see `VoodooGl`.
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+            gl.viewport(0, 0, sw, sh);
+            gl.disable(glow::BLEND);
+            gl.disable(glow::SCISSOR_TEST);
+            gl.disable(glow::DEPTH_TEST);
+            gl.color_mask(true, true, true, false);
+            gl.use_program(Some(p.program));
+            let u = &p.uniforms;
+            u.u_rect.set(gl, [0.0, 0.0, w, h]);
+            u.u_size.set(gl, [self.width as f32, self.height as f32]);
+            u.u_mem_layout.set(gl, memory.layout.uniform(memory.size));
+            u.u_plane.set(gl, [i(plane.start), i(plane.stride), i(plane.bpp)]);
+            u.u_scale.set(gl, self.scale as f32);
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D_ARRAY, Some(memory.texture));
+            gl.bind_vertex_array(Some(self.quad_vao));
+            gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
         }
     }
 
@@ -2843,6 +2917,7 @@ pub(crate) mod tests {
             ("copy", COPY_FRAG),
             ("banshee", BANSHEE_FRAG),
             ("blit", BLIT_FRAG),
+            ("load", LOAD_FRAG),
         ];
         for glsl in [Glsl::Gl130, Glsl::Gl150, Glsl::Es300] {
             let mut programs = vec![("triangle", TRIANGLE_VERT, TRIANGLE_FRAG)];

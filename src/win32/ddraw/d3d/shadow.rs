@@ -25,6 +25,7 @@
 use super::super::surface::{self, DDPF_ZBUFFER, MEM_VIDEO, Surface};
 use super::super::{display, state};
 use crate::cpu::Cpu;
+use crate::voodoo::mirror::Plane;
 use crate::win32::glide::hw;
 use crate::win32::screen;
 
@@ -85,7 +86,9 @@ pub fn place(cpu: &mut Cpu, id: u32) -> Result<(u32, u32), Unplaced> {
     };
     let sh = shadows(cpu)[i].clone();
     if !sh.ahead && sh.uniqueness != s.uniqueness {
-        load(cpu, &s, sh.at);
+        if !load_on_gpu(cpu, &s, id, sh.at) {
+            load(cpu, &s, sh.at);
+        }
         shadows(cpu)[i].uniqueness = s.uniqueness;
     }
     Ok((sh.at, s.width * 2))
@@ -142,7 +145,9 @@ pub fn expose(cpu: &mut Cpu, id: u32) {
         return;
     };
     if shadowed(cpu, &s) {
-        store(cpu, &s, at);
+        if !store_on_gpu(cpu, &s, id, at) {
+            store(cpu, &s, at);
+        }
         surface::changed(cpu, id);
     }
     let value = state(cpu).surface(id).map_or(0, |s| s.uniqueness);
@@ -284,6 +289,55 @@ fn store(cpu: &mut Cpu, s: &Surface, at: u32) {
         }
     }
     surface::write_rows(cpu, s, 0, width * bpp, &pixels);
+}
+
+/// `load` by the OpenGL renderer, from the surface `id` in its copy of
+/// the card's memory into its picture of the shadow at `at`
+/// (`gpu_load_buffer`). True if it did. A flip gives the back buffer
+/// other memory, which it is loaded from before the card draws again: on
+/// the CPU that read the surface every frame, the shadow and the surface
+/// stayed hot, and the card's triangles into the shadow were all drawn
+/// in software (#3128).
+fn load_on_gpu(cpu: &mut Cpu, s: &Surface, id: u32, at: u32) -> bool {
+    let Some(plane) = gpu_plane(cpu, s, id) else {
+        return false;
+    };
+    let card = cpu.bus.voodoo.as_mut();
+    card.is_some_and(|v| v.gpu_load_buffer(plane, at, s.width, s.height))
+}
+
+/// `store` by the OpenGL renderer, from its picture of the shadow at
+/// `at` into the surface `id` in its copy of the card's memory
+/// (`gpu_store_buffer`). True if it did. Read back for the CPU, the
+/// shadow would stay hot (`voodoo::gpu`): each frame's store would read
+/// it, and the card's triangles into it would all be drawn in software
+/// (Star Trek: Deep Space Nine: The Fallen, #3128). So the store goes to
+/// the GPU even where the surface is hot.
+fn store_on_gpu(cpu: &mut Cpu, s: &Surface, id: u32, at: u32) -> bool {
+    let Some(plane) = gpu_plane(cpu, s, id) else {
+        return false;
+    };
+    let card = cpu.bus.voodoo.as_mut();
+    card.is_some_and(|v| v.gpu_store_buffer(plane, at, s.width, s.height))
+}
+
+/// The surface `id` (`s`) in the card's memory, for the OpenGL renderer
+/// to load its shadow from and store it into: a render target whose
+/// channels are 8 bits each, from bit 0 on, as `voodoo::gpu` converts
+/// them. None for another format or a depth buffer, which the CPU
+/// loads and stores.
+fn gpu_plane(cpu: &mut Cpu, s: &Surface, id: u32) -> Option<Plane> {
+    let f = &s.format;
+    if (f.r, f.g, f.b) != (0xFF_0000, 0xFF00, 0xFF) || f.flags & DDPF_ZBUFFER != 0 {
+        return None;
+    }
+    let (start, stride) = surface::card_memory(cpu, id)?;
+    Some(Plane {
+        start,
+        stride,
+        bpp: s.bytes_per_pixel(),
+        tiled: false,
+    })
 }
 
 /// A pixel of 1 to 4 bytes, little-endian.

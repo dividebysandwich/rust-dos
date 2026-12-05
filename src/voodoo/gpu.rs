@@ -16,10 +16,9 @@
 //! a read back then only has to read.
 
 use super::backlog::{self, Access};
-#[cfg(test)]
-use super::mirror::Plane;
 use super::mirror::{
-    Blit, BlitSource, BufferKey, COLOR_BUFFERS, Command, LayoutKey, row_bytes, rows_of,
+    Blit, BlitSource, BufferKey, BufferLoad, COLOR_BUFFERS, Command, LayoutKey, Plane, row_bytes,
+    rows_of,
 };
 use super::raster::RasterState;
 use super::tracker::{PAGE, Tracker};
@@ -794,6 +793,12 @@ impl Voodoo {
     /// the card's memory itself. False leaves it to the caller, in
     /// software.
     pub fn gpu_blit(&mut self, blit: Blit) -> bool {
+        self.gpu_blit_with(blit, false)
+    }
+
+    /// `gpu_blit`, and with `over_hot` even where the destination is hot
+    /// (`gpu_store_buffer`).
+    fn gpu_blit_with(&mut self, blit: Blit, over_hot: bool) -> bool {
         // While the software picture is wanted (a recording, the settings
         // window), it reads back every page the GPU drew each frame.
         if !self.gpu_ready() || self.software_picture || blit.rects.is_empty() {
@@ -811,7 +816,7 @@ impl Voodoo {
         // under buffers that move).
         // Where the program reads or writes the result, a blit on the CPU
         // costs less than one on the GPU read back.
-        if self.gpu.get_mut().tracker.hot_in(start, end) {
+        if !over_hot && self.gpu.get_mut().tracker.hot_in(start, end) {
             self.gpu.get_mut().hot += 1;
             return false;
         }
@@ -897,6 +902,7 @@ impl Voodoo {
         match command {
             Command::Fill(fill) => mirror.fill(fill),
             Command::Copy(copy) => mirror.copy(copy),
+            Command::Load(load) => mirror.load(load),
             _ => return false,
         }
         self.gpu_behind.set(true);
@@ -908,6 +914,90 @@ impl Voodoo {
         self.gpu.get_mut().tracker.drawn_in_buffer(start, end);
         self.display_dirty = true;
         true
+    }
+
+    /// Load the colour buffer at byte `at` of the memory, `width` by
+    /// `height` pixels from its top left, from the surface `plane` (8
+    /// bits a channel, from bit 0 on) on the GPU: the renderer's picture
+    /// of the buffer gets the surface's pixels, cut to 5-6-5
+    /// (`mirror::BufferLoad`), and the rows drawn are newer there from
+    /// now on. The renderer gets the surface's pages it lacks first.
+    /// False, with nothing done, where it can't be (`gpu_shadow_buffer`).
+    pub fn gpu_load_buffer(&mut self, plane: Plane, at: u32, width: u32, height: u32) -> bool {
+        let Some(buffer) = self.gpu_shadow_buffer(&plane, at, width, height) else {
+            return false;
+        };
+        let (start, end) = plane.span([0, 0, width as i32, height as i32]);
+        self.gpu_resend_dropped();
+        self.send_pages(start, end);
+        let load = BufferLoad {
+            to: buffer,
+            plane,
+            size: [width, height],
+        };
+        self.gpu_draw_buffer(Command::Load(load), Some(buffer), (0, height))
+    }
+
+    /// Store the colour buffer at byte `at` of the memory, `width` by
+    /// `height` pixels from its top left, into the surface `plane` (8
+    /// bits a channel, from bit 0 on) on the GPU, from the renderer's
+    /// picture of the buffer: each pixel of the surface whose top 5-6-5
+    /// bits differ from the buffer's gets the buffer's, widened, and the
+    /// others keep theirs (`Convert::WidenChanged`). It goes to the GPU
+    /// even where the surface is hot: on the CPU it would read the
+    /// buffer back each time, which keeps the buffer hot, and every
+    /// triangle into it would be drawn in software (#3128). False, with
+    /// nothing done, where it can't be: as `gpu_load_buffer` can't, or
+    /// as `gpu_blit` can't for a reason other than a hot surface.
+    pub fn gpu_store_buffer(&mut self, plane: Plane, at: u32, width: u32, height: u32) -> bool {
+        let Some(buffer) = self.gpu_shadow_buffer(&plane, at, width, height) else {
+            return false;
+        };
+        let rect = [0, 0, width as i32, height as i32];
+        let blit = Blit {
+            dst: plane,
+            area: rect,
+            rects: vec![rect],
+            src: BlitSource::Buffer { buffer, rect },
+            convert: super::mirror::Convert::WidenChanged,
+            mirror: [false; 2],
+            src_key: None,
+            dst_key: None,
+        };
+        self.gpu_blit_with(blit, true)
+    }
+
+    /// The colour buffer at byte `at` of the memory that the surface
+    /// `plane`, `width` by `height` pixels of 8 bits a channel, is loaded
+    /// into and stored from on the GPU (`gpu_load_buffer`,
+    /// `gpu_store_buffer`): its word offset. None where the renderer's
+    /// picture of it isn't what the program gets (`gpu_pictures_read`),
+    /// 2D operations can't go to the GPU, the renderer draws no buffer
+    /// at `at` with the surface's width for its stride, the surface is
+    /// larger than the picture, or it lies in a 3D buffer or past the
+    /// memory's end.
+    fn gpu_shadow_buffer(&self, plane: &Plane, at: u32, width: u32, height: u32) -> Option<u32> {
+        let format = matches!(plane.bpp, 3 | 4) && !plane.tiled;
+        if !format || !self.gpu_pictures_read() || !self.gpu_ready() {
+            return None;
+        }
+        let key = self.mirror_layout()?;
+        let buffer = self.gpu_color_buffer(at, width * 2)?;
+        let (start, end) = plane.span([0, 0, width as i32, height as i32]);
+        let wide = key.color_at(at).is_some_and(|b| width <= b.width);
+        let inside = start < end && end as usize <= self.fbi.ram.bytes();
+        let fits = wide && height <= key.height && inside && !key.overlaps(start, end);
+        fits.then_some(buffer)
+    }
+
+    /// Whether the renderer's pictures of the 3D buffers are what the
+    /// program gets when it reads them: reads go to the renderer
+    /// (`voodoo_readback=gpu`), it has the alpha planes the triangles
+    /// read (`gpu_alpha`), and no software picture is wanted. Otherwise
+    /// the buffers drawn in software are, and a copy between a buffer
+    /// and a surface goes on the CPU from them.
+    fn gpu_pictures_read(&self) -> bool {
+        self.gpu_reads && !self.gpu_alpha() && !self.software_picture
     }
 
     /// The recording dropped what it had (nobody took it), and the pages
@@ -1249,6 +1339,24 @@ impl Model {
                     let at = *at as usize;
                     self.memory[at..at + bytes.len()].copy_from_slice(bytes);
                 }
+                Command::Load(load) => {
+                    let Some(to) = self.colour.get_mut(&load.to) else {
+                        continue;
+                    };
+                    let [lw, lh] = load.size;
+                    for y in 0..lh.min(h) {
+                        for x in 0..lw.min(w) {
+                            let at = load.plane.at(x, y) as usize;
+                            let v = u32::from_le_bytes([
+                                self.memory[at],
+                                self.memory[at + 1],
+                                self.memory[at + 2],
+                                0,
+                            ]);
+                            to[(y * w + x) as usize] = narrow(v) as u16;
+                        }
+                    }
+                }
                 Command::Copy(c) => {
                     let [l, r, t, b] = c.rect;
                     let Some(from) = self.colour.get(&c.from).cloned() else {
@@ -1329,6 +1437,15 @@ impl Model {
                                         Convert::Widen => super::blit::rgb888(value as u16),
                                         Convert::Narrow => narrow(value),
                                         Convert::ClearTop => value & 0xFF_FFFF,
+                                        Convert::WidenChanged => {
+                                            let card = narrow(value);
+                                            let d = &blit.dst;
+                                            let old = pixel(address(d, x, y), d.bpp);
+                                            if narrow(old) == card {
+                                                continue;
+                                            }
+                                            old & 0xFF00_0000 | super::blit::rgb888(card as u16)
+                                        }
                                     };
                                 }
                                 let d = &blit.dst;
