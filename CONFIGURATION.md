@@ -3584,14 +3584,15 @@ with the steps that make the bug happen and the game's version. A save
 state holds the machine without the game's files on the host, so it
 plays back only on the same version of them.
 
-Some fixes patch the game's code in memory. They look for it each time
-a program resets the Sound Blaster's DSP, which a game's sound driver
-does before it sets anything up, and patch only code that is there as
-the game shipped it. A fix that changes what the driver builds as it
-sets up, such as the mixing fixes, also waits for a driver that hasn't
-set itself up yet. The patch is part of the game's memory, so a save
-state keeps it, and a state saved without it stays unpatched until the
-game starts again. Some patch a program's file as DOS loads it, from
+Some fixes patch the game's code in memory. They look for it each time a
+program resets the Sound Blaster's DSP, or looks for the FM chip by
+resetting its timer flags with both timers stopped, which a game's sound
+driver does before it sets anything up, and patch only code that is
+there as the game shipped it. A fix that changes what the driver builds
+as it sets up, such as the mixing fixes, also waits for a driver that
+hasn't set itself up yet. The patch is part of the game's memory, so a
+save state keeps it, and a state saved without it stays unpatched until
+the game starts again. Some patch a program's file as DOS loads it, from
 the shell or by EXEC, or as the built-in Windows loads a Win32 program,
 when every piece the fix checks is as the game shipped it; the file on
 the disk doesn't change. A Windows booted from a disk image loads its
@@ -3606,6 +3607,7 @@ programs don't change.
 | `prehistorik2-sb-mix` | Prehistorik 2 | Music and effects click at every note and sit far below the centre line, on a real Sound Blaster too | Patches the driver to mix around the centre |
 | `jukebox-sb-mix` | Blues Brothers: Jukebox Adventure | The same driver, with the same clicks | The same, for its build of the driver |
 | `jukebox-mod-hang` | Blues Brothers: Jukebox Adventure | The game hangs about 75 seconds into the title screen's music | Takes out the jump to itself in front of the music player's position jump |
+| `jungle-jack-opl-delay` | Jungle Jack (with Sound Blaster music) | The scrolling stutters a few times a second, in DOSBox too, and by the same timing on a real PC: the music driver's waits after each FM register write hide the screen's retrace from the game, which then shows a frame twice | Takes the waits out of the driver, `SOUND\SBLASTER.MDI`, which rust-dos's FM chip doesn't need; it writes the same registers and values. Another game with this build of the driver loses the same waits |
 | `lol2-virtual-size` | Lands of Lore: Guardians of Destiny | In Huline's cantina, after Baccata speaks, the game stops with "Memory allocation of 1309694 bytes failed!!" | Patches its launchers, LOLG.EXE and SETUPG.EXE, when LOLG.DAT is beside them, to give DOS/4GW 32 MB of virtual memory instead of 24 MB |
 | `microprose-dswap` | F-117A, F-19, Gunship 2000, Covert Action | DSWAP.EXE wants the original install disk and waits for it | Skips DSWAP.EXE with exit code 1, as if the disk was there |
 | `microprose-player` | The same games | Their PLAYER.EXE, the title and cutscene player, loops forever without the copy protection's data | Skips PLAYER.EXE, when DSWAP.EXE is beside it, with exit code 0 |
