@@ -180,18 +180,9 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(info_at, 16, true) {
         return None;
     }
-    let (app, line) = (app.as_deref(), line.as_deref());
+    let (app, line, directory) = (app.as_deref(), line.as_deref(), directory.as_deref());
     let inherit = inherit != 0;
-    let spawned = spawn_in(
-        cpu,
-        app,
-        line,
-        environment,
-        inherit,
-        flags,
-        startup,
-        directory.as_deref(),
-    );
+    let spawned = spawn_in(cpu, app, line, environment, inherit, flags, startup, directory);
     match spawned {
         Ok(info) => {
             for (i, value) in info.into_iter().enumerate() {
@@ -201,6 +192,16 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(TRUE)
         }
         Err(code) => {
+            // The call's own line shows only the strings' addresses. The
+            // directory is the cause of ERROR_DIRECTORY, so it goes in too.
+            let quoted = |s: Option<&str>| s.map_or("none".into(), |s| format!("\"{s}\""));
+            cpu.bus.log_string(&format!(
+                "[W32] CreateProcessA failed with error {code}: application {}, \
+                 command line {}, directory {}",
+                quoted(app),
+                quoted(line),
+                quoted(directory),
+            ));
             set_error(cpu, code);
             Some(FALSE)
         }
