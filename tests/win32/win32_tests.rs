@@ -18829,6 +18829,75 @@ fn a_hidden_window_stays_active_until_it_goes_and_end_dialog_activates_the_owner
 }
 
 #[test]
+fn a_task_modal_message_box_activates_the_window_it_disabled_again() {
+    // MessageBox(NULL, ..., MB_TASKMODAL) disables the thread's windows,
+    // so when the box ends there is no enabled window to activate; once
+    // they are enabled again, the window that was active before the box
+    // is active again, as Windows 3.1's EndTaskModalDialog makes it.
+    // Rodent's Revenge asks "Ok to start new game?" this way and then
+    // reads its arrow keys in its own window.
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "CreateWindowExA",
+        "SetTimer",
+        "KillTimer",
+        "PostMessageA",
+        "MessageBoxA",
+        "GetActiveWindow",
+        "IsWindowEnabled",
+    ];
+    const MB_TASKMODAL: i32 = 0x2000;
+    const WM_COMMAND: i32 = 0x111;
+    const IDOK: i32 = 1;
+    let data = child_data(&[(0x10, "Static\0"), (0x20, "Ok to start new game?\0")]);
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let class = l.at(0x10) as i32;
+        let text = l.at(0x20) as i32;
+        a.xor(ebx, ebx)?;
+        push_args(a, &[0, class, 0, WS_POPUP | WS_VISIBLE, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 0)?;
+        // The timer procedure, whose address the call pushes: it kills
+        // its timer and presses OK on the active window, the box.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(dword_ptr(esp + 12))?;
+        a.push(0)?;
+        a.call(f("KillTimer"))?;
+        a.call(f("GetActiveWindow"))?;
+        push_args(a, &[0, WM_COMMAND, IDOK, 0])?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("PostMessageA"))?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(edx)?;
+        // SetTimer(NULL, 0, 10, procedure).
+        a.push(edx)?;
+        push_args(a, &[0, 0, 10])?;
+        a.call(f("SetTimer"))?;
+        push_args(a, &[0, text, text, MB_TASKMODAL])?;
+        a.call(f("MessageBoxA"))?;
+        a.cmp(eax, IDOK)?;
+        bit_if(a, eq, 1)?;
+        a.push(esi)?;
+        a.call(f("IsWindowEnabled"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 2)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 3)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("task_modal_box_reactivates", &[("T.EXE", program)]);
+    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
+}
+
+#[test]
 fn a_dialog_box_has_its_owner_enabled_by_end_dialog_only() {
     // As Wine's test_dialog_parent checks on Windows: EndDialog enables
     // the owner DialogBox disabled, and DialogBox doesn't enable it

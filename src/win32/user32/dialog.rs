@@ -1034,7 +1034,10 @@ const SP: usize = 37;
 const LIST_LEN: usize = 38;
 const STACK: usize = 40;
 const STACK_DEPTH: usize = 16;
-const LIST: usize = STACK + STACK_DEPTH;
+/// The window a task-modal message box activates again at its end
+/// (`Create::restore`).
+const C_RESTORE: usize = STACK + STACK_DEPTH;
+const LIST: usize = C_RESTORE + 1;
 
 // The subroutines.
 const SUB_SET_FOCUS: u16 = 600;
@@ -1143,6 +1146,9 @@ struct Create {
     pages: u32,
     /// The windows a task-modal message box disabled.
     disabled: Vec<u32>,
+    /// The window that was active when a task-modal message box
+    /// disabled the thread's windows, activated again at the end.
+    restore: u32,
 }
 
 /// DIALOG_CreateIndirect, and DIALOG_DoDialogBox after it for a modal
@@ -1163,7 +1169,8 @@ fn create(cpu: &mut Cpu, c: Create) -> Option<u32> {
     vars[C_MB] = c.mb_style;
     vars[C_MB_DEF] = c.mb_default;
     vars[C_PAGES] = c.pages;
-    let vars = vars_with_list(vars, &c.disabled);
+    let mut vars = vars_with_list(vars, &c.disabled);
+    vars[C_RESTORE] = c.restore;
     task::start(cpu, TASK_DIALOG, vars, SCRATCH)
 }
 
@@ -1652,6 +1659,28 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             {
                 return call_api(cpu, "EnableWindow", &[h, TRUE], 251);
             }
+            goto(252)
+        }
+        // The box was the active window, and its end found every other
+        // window of the thread disabled, so none was activated: the one
+        // that was active before the box is, now that it is enabled, as
+        // Windows 3.1's EndTaskModalDialog does. Rodent's Revenge asks
+        // "Ok to start new game?" with MessageBox(NULL, ..., MB_TASKMODAL)
+        // and reads its arrow keys in its own window afterwards.
+        252 => {
+            let prev = t.var(C_RESTORE);
+            if t.var(C_MODE) & M_TASKMODAL != 0
+                && prev != 0
+                && super::input::active(cpu) == 0
+                && user(cpu)
+                    .window(prev)
+                    .is_some_and(|w| w.style & (WS_DISABLED | WS_VISIBLE) == WS_VISIBLE)
+            {
+                return call_api(cpu, "SetActiveWindow", &[prev], 253);
+            }
+            goto(253)
+        }
+        253 => {
             if t.var(C_PAGES) != 0 {
                 kernel32::free_pages(cpu, t.var(C_PAGES));
             }
@@ -3007,8 +3036,10 @@ fn message_box_with(
             .collect();
     }
     let mut mode = M_MODAL | M_MSGBOX;
+    let mut restore = 0;
     if !disabled.is_empty() {
         mode |= M_TASKMODAL;
+        restore = super::input::active(cpu);
     }
     create(
         cpu,
@@ -3023,6 +3054,7 @@ fn message_box_with(
             mb_default: default_id,
             pages,
             disabled,
+            restore,
             ..Create::default()
         },
     )
