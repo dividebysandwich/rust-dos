@@ -214,6 +214,7 @@ plan yet: record one before using them.
 | | Warhammer 40,000: Chaos Gate `fixtures/chaos-gate/intro-menu.plan.json`, 200000 (#2953) | its logos' and film's frame wait calls `PeekMessageA`, `SetCursor(NULL)` and `timeGetTime`: by 90 s, 11.76 billion instructions run on main (df6d0243), 1.49 billion once `SetCursor` of the cursor that is set ends no proof (a71d7918). Since #2954 the game also converts its sounds after the film: 2.03 billion (2ec1064b) | as above | yes |
 | | Shadow of the Horned Rat `fixtures/warhammer-shadow-of-the-horned-rat/intro.plan.json`, 100000 (#2953) | five `SetCursor` calls in the plan, the last with the cursor that is set | `[W32]` `SetCursor` lines | yes |
 | | The Magic School Bus Explores the Solar System, `fixtures/magic-school-bus-solar-system/moon-notebook.plan.json` (setup `win98se`), 20000 | Win16: 3,733 proofs and 72,600,992 instructions skipped up to 120 s from power-on, and the same totals at 355 and 365 s (bed989ed). From 355 to 365 s, in the Moon's notebook, 16 more proofs fail, all at a service | as above | yes |
+| | Monster Truck Madness's setup (`SETUP.EXE` from the 1996 CD, built-in 98 SE, empty C:), `svga_voodoo3`, `pentium_ii`, 64 MB, 150000, OK on the welcome dialog at 26 s (#3197) | Win16: its wait for ACMSETUP.EXE calls `USER.FindWindow` (thunked to `FindWindowA`) and `PeekMessage` in every pass: by 40 s, 5,994,524,748 instructions run on main (1e7ceaeaa), 3,907,487 run and 5,990,617,261 skipped in 40,690 proofs once FindWindowA ends no proof (28183cf6a) | as above, and `/api/stats` `win32_calls` (`traced`) | yes |
 | Win32 heap | Beetle Crazy Cup `urock-race`, 150000; Demolition Racer's car select and race start, 60000; Max Payne `intro-menu` (ToadForce GL env), 150000 (#2191) | growable heaps, 37 to 122 heap calls | `[W32]` log: `HeapCreate` with no maximum, heap calls and addresses | yes |
 | | Leadfoot's races (#2185) | the heap fault #2191 fixed | as above | yes |
 | | Beetle Crazy Cup `urock-race` (#2486) | 16 plain system-memory surfaces, all in process-heap blocks with #2486 (addresses ending in 008); 533 heap calls from 60 to 80 s | as above, and `/api/win32/ddraw` | yes |
@@ -254,6 +255,9 @@ Doesn't reach:
 - `SetCursor` of the cursor that is set: Galapagos `menu-open` calls
   only `SetCursorPos`, and Sorry! `four-computers` calls `SetCursor`
   once, with another cursor (#2953).
+- FindWindowA in an idle loop: Age of Empires Gold Edition's setup
+  (5 calls to its license page) and 3D Ultra Pinball Thrillride (2 to
+  its menu) call it outside any loop a proof tries (#3197).
 - TLS: Beetle Crazy Cup `urock-race`, no TLS calls and one
   `GetLastError` (#2250).
 
