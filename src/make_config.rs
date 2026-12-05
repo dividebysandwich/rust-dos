@@ -1,0 +1,1243 @@
+//! `rust-dos make-config`: a configuration for a game, written where a
+//! way of keeping games (a profile) wants it, from the game's folder and
+//! what almanac.rust-dos.com says of the game.
+//!
+//! This module holds what needs no network: reading the game's folder
+//! (its name and year from the folder's name, its disc images, the
+//! installer on the first disc) and writing the files of each profile.
+//! main_make_config.rs asks the almanac and puts the two together.
+//!
+//! The profiles:
+//!
+//! - `exo`: the tree of eXo's Windows collections. The game's files are
+//!   in `eXoWin9x/<year>/<Name (Year)>/`, with the disc images and
+//!   `Game`, the folder that is C:; the configuration and a batch file
+//!   that starts `Emulators/Rust-DOS/rust-dos.exe` with it go in
+//!   `eXoWin9x/!win9x/<year>/<Name (Year)>/`, with paths from there.
+//! - `rust-dos`: a game profile in the `games` folder beside rust-dos's
+//!   configuration file, with the game's disc images in a folder of their
+//!   own and its `installed` folder there as C: (TUTORIALS.md's "Where the
+//!   files go").
+//! - `package`: `rust-dos.conf` in the game's folder, which makes the
+//!   folder a game package (GAME-PACKAGES.md): it is C:, and what the
+//!   installer writes goes to the saves folder. The libretro core loads
+//!   such a folder, so this is the one for RetroArch, and for systems
+//!   built on it (Batocera, ROCKNIX), whose DOS games are folders.
+
+use crate::cdrom::image::CdImage;
+use crate::cdrom::iso9660;
+use crate::launch::{self, Launch};
+use crate::memfs::Node;
+use std::path::{Component, Path, PathBuf};
+
+/// Where the configuration goes and how it names the game's files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Profile {
+    Exo,
+    RustDos,
+    Package,
+}
+
+impl Profile {
+    pub fn parse(name: &str) -> Option<Profile> {
+        match name.to_ascii_lowercase().as_str() {
+            "exo" | "exowin9x" | "exodos" => Some(Profile::Exo),
+            "rust-dos" | "rustdos" => Some(Profile::RustDos),
+            "package" | "retroarch" | "libretro" | "batocera" | "rocknix" => Some(Profile::Package),
+            _ => None,
+        }
+    }
+
+    /// The folder that is C: for the game whose folder is `game_dir`:
+    /// `installed` if given, else `Game` in it for `exo` and `installed`
+    /// for `rust-dos`. None for `package`, whose folder is C:.
+    pub fn c_folder(self, game_dir: &Path, installed: Option<&Path>) -> Option<PathBuf> {
+        match (installed, self) {
+            (Some(installed), _) => Some(installed.to_path_buf()),
+            (None, Profile::Exo) => Some(game_dir.join("Game")),
+            (None, Profile::RustDos) => Some(game_dir.join("installed")),
+            (None, Profile::Package) => None,
+        }
+    }
+
+    /// The settings every game of the profile starts from, before the
+    /// almanac's, for a game of `platform` (`dos`, `win16`, `win32`).
+    pub fn base_settings(self, platform: &str) -> Vec<Setting> {
+        let mut out = Vec::new();
+        if self == Profile::Exo {
+            // As eXo's own configurations have them: the collection's
+            // menu starts the game, so it neither asks about updates nor
+            // takes the screen.
+            out.push(Setting::new("emulator", "version_check", "never"));
+            out.push(Setting::new("emulator", "fullscreen", "false"));
+        }
+        if platform.starts_with("win") {
+            let machine = if self == Profile::Exo { "svga_toadforce" } else { "svga_voodoo3" };
+            out.push(Setting::new("emulator", "machine", machine));
+            out.push(Setting::new("emulator", "cpu", "pentium_ii"));
+            out.push(Setting::new("emulator", "memsize", "128"));
+            out.push(Setting::new("emulator", "cycles", "auto"));
+            out.push(Setting::new("emulator", "win32", "true"));
+            out.push(Setting::new("emulator", "win32_version", "98se"));
+        }
+        out
+    }
+}
+
+/// A setting of the configuration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Setting {
+    pub section: String,
+    pub key: String,
+    pub value: String,
+}
+
+impl Setting {
+    pub fn new(section: &str, key: &str, value: &str) -> Setting {
+        Setting { section: section.to_string(), key: key.to_string(), value: value.to_string() }
+    }
+}
+
+/// `over` set over `base`: a key both have takes `over`'s value, in
+/// `base`'s place.
+pub fn layer(base: Vec<Setting>, over: &[Setting]) -> Vec<Setting> {
+    let mut out = base;
+    for s in over {
+        let same = |t: &Setting| {
+            t.section.eq_ignore_ascii_case(&s.section) && t.key.eq_ignore_ascii_case(&s.key)
+        };
+        match out.iter_mut().find(|t| same(t)) {
+            Some(t) => t.value = s.value.clone(),
+            None => out.push(s.clone()),
+        }
+    }
+    out
+}
+
+/// A game's name and year from its folder's name, as collections write
+/// them: `Monster Truck Madness 2 (1998)`, `Fork in The Tale, A (1997)`.
+/// The name keeps what is in other brackets (`(DVD)`); the year is that
+/// of the last bracket, if it holds one.
+pub fn name_and_year(folder: &str) -> (String, Option<i32>) {
+    let folder = folder.trim();
+    if let Some(open) = folder.rfind('(')
+        && let Some(year) = folder[open + 1..].strip_suffix(')')
+        && year.len() == 4
+        && let Ok(year) = year.parse::<i32>()
+        && (1970..=2100).contains(&year)
+    {
+        return (folder[..open].trim().to_string(), Some(year));
+    }
+    (folder.to_string(), None)
+}
+
+/// `name` as the almanac's search should get it: an article that a
+/// collection moved to the end (`Fork in The Tale, A`) back in front, and
+/// what is in brackets left out.
+pub fn search_name(name: &str) -> String {
+    let mut text = String::new();
+    let mut depth = 0;
+    for c in name.chars() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            c if depth == 0 => text.push(c),
+            _ => {}
+        }
+    }
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    for article in ["A", "An", "The"] {
+        if let Some(rest) = text.strip_suffix(&format!(", {}", article)) {
+            return format!("{} {}", article, rest);
+        }
+    }
+    text
+}
+
+/// A name in the shape names are compared in: lower case, words of
+/// letters and digits, as `search_name` gives it.
+pub fn name_key(name: &str) -> String {
+    search_name(name)
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The extensions of the disc images a game's folder can have, the
+/// descriptor's where a disc has several files, as `CdImage::open` reads
+/// them. Where a disc has several of these by one name, the first in this
+/// order is taken: the CUE sheet, as Redump's dumps have it, then the
+/// other descriptors, the CHD, and the ISO, which holds the data track
+/// alone.
+const DISC_EXTENSIONS: [&str; 7] = ["cue", "ccd", "mds", "b6t", "b5t", "chd", "iso"];
+
+/// The disc images in `dir`, by name: a CUE sheet, ISO, CHD or the
+/// descriptor of another format, not the track files a descriptor names,
+/// and one image of each disc.
+pub fn discs_in(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let rank = |p: &Path| {
+        let extension = p.extension()?.to_str()?;
+        DISC_EXTENSIONS.iter().position(|d| d.eq_ignore_ascii_case(extension))
+    };
+    let mut found: Vec<(String, usize, PathBuf)> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .filter_map(|p| {
+            let rank = rank(&p)?;
+            let stem = p.file_stem()?.to_string_lossy().to_ascii_lowercase();
+            Some((stem, rank, p))
+        })
+        .collect();
+    // `Game.cue` beside `Game.ccd` or `Game.iso` is one disc written
+    // twice: the first of its images in DISC_EXTENSIONS' order.
+    found.sort_by(|a, b| (&a.0, a.1).cmp(&(&b.0, b.1)));
+    found.dedup_by(|later, first| later.0 == first.0);
+    let mut discs: Vec<PathBuf> = found.into_iter().map(|(_, _, p)| p).collect();
+    discs.sort();
+    discs
+}
+
+/// The installer on a disc, as a DOS path on the drive `letter`: the
+/// program its `AUTORUN.INF` opens, else `SETUP.EXE` or another
+/// installer at its root (`almanac::is_installer`). With the program's
+/// platform (`almanac::platform_of`). The path is in the DOS names that
+/// MSCDEX shows, whatever case or long names `AUTORUN.INF` writes.
+pub fn disc_installer(disc: &Path, letter: char) -> Result<Option<(String, String)>, String> {
+    let image = CdImage::open(disc)?;
+    let volume = iso9660::read_volume(&image)?;
+    // The file at `path`, in any case or by its Joliet long names, as the
+    // path of DOS names the tree keeps.
+    let find = |path: &str| -> Option<String> {
+        let parts: Vec<&str> = path.split('\\').filter(|p| !p.is_empty()).collect();
+        let found = volume.files.resolve(&parts);
+        matches!(volume.files.file(&found), Some(Node::Extent(_))).then_some(found)
+    };
+    let read = |path: &str| -> Option<Vec<u8>> {
+        let Some(Node::Extent(extent)) = volume.files.file(path) else {
+            return None;
+        };
+        let mut bytes = vec![0; extent.size as usize];
+        let n = image.read_extent(extent, 0, &mut bytes).ok()?;
+        bytes.truncate(n);
+        Some(bytes)
+    };
+    let mut program = find("AUTORUN.INF")
+        .and_then(|inf| read(&inf))
+        .and_then(|inf| autorun_open(&String::from_utf8_lossy(&inf)))
+        .and_then(|path| find(&path));
+    if program.is_none() {
+        let root: Vec<String> = volume
+            .files
+            .list("")
+            .into_iter()
+            .filter(|(_, node)| node.is_some())
+            .map(|(name, _)| name.to_string())
+            .collect();
+        let pick = |wanted: &str| root.iter().find(|n| n.eq_ignore_ascii_case(wanted)).cloned();
+        program = pick("SETUP.EXE").or_else(|| pick("INSTALL.EXE")).or_else(|| {
+            root.iter()
+                .find(|n| {
+                    let lower = n.to_ascii_lowercase();
+                    lower.ends_with(".exe") && crate::almanac::is_installer(&lower)
+                })
+                .cloned()
+        });
+    }
+    Ok(program.map(|path| {
+        let platform = read(&path).map_or("dos", |bytes| crate::almanac::platform_of(&bytes));
+        let path = format!("{}:\\{}", letter.to_ascii_uppercase(), path.to_ascii_uppercase());
+        (path, platform.to_string())
+    }))
+}
+
+/// The program `[autorun]`'s `open=` names, as a path from the disc's
+/// root without its arguments.
+pub fn autorun_open(inf: &str) -> Option<String> {
+    let mut in_autorun = false;
+    for line in inf.lines() {
+        let line = line.trim();
+        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            in_autorun = name.trim().eq_ignore_ascii_case("autorun");
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else { continue };
+        if !in_autorun || !key.trim().eq_ignore_ascii_case("open") {
+            continue;
+        }
+        let value = value.trim();
+        let program = match value.strip_prefix('"') {
+            Some(rest) => rest.split('"').next().unwrap_or(""),
+            None => value.split_whitespace().next().unwrap_or(""),
+        };
+        let program = program.trim_start_matches(['\\', '/']).replace('/', "\\");
+        if !program.is_empty() {
+            return Some(program.to_ascii_uppercase());
+        }
+    }
+    None
+}
+
+/// What the configuration says: everything found of the game.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Game {
+    pub name: String,
+    pub year: Option<i32>,
+    pub publisher: Option<String>,
+    /// The disc images, host paths, in drive D:'s order.
+    pub discs: Vec<PathBuf>,
+    /// The folder that is C:; None where the profile makes the game's
+    /// folder C: (a package).
+    pub installed: Option<PathBuf>,
+    pub settings: Vec<Setting>,
+    /// `[game]` lines of the configuration that was there, which the
+    /// profile doesn't write itself: its uuid, notes, manuals, `os=`.
+    pub game_extra: Vec<Setting>,
+    /// `[autoexec]` lines that run before what starts the game.
+    pub setup: Vec<String>,
+    /// What starts the game.
+    pub start: Start,
+    /// Comment lines for the top of the file, without their `#`.
+    pub comments: Vec<String>,
+}
+
+/// How the game starts.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Start {
+    /// A `[launch]` section.
+    Launch(Launch),
+    /// Only the installer, a DOS path: the game's program isn't known.
+    Installer(String),
+    /// `[autoexec]` lines as a configuration had them, for a game that
+    /// starts in a way `[launch]` can't say.
+    Autoexec(Vec<String>),
+    /// Nothing known: the prompt at C:.
+    #[default]
+    Prompt,
+}
+
+/// A file to write: its path and its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct File {
+    pub path: PathBuf,
+    pub text: String,
+}
+
+/// Where the eXo tree has a game's folder: `root/eXoWin9x/1998/Name (1998)`
+/// gives `root`, `eXoWin9x` and `1998`.
+pub fn exo_parts(game_dir: &Path) -> Option<(PathBuf, String, String)> {
+    let year_dir = game_dir.parent()?;
+    let collection_dir = year_dir.parent()?;
+    let year = year_dir.file_name()?.to_string_lossy().to_string();
+    let collection = collection_dir.file_name()?.to_string_lossy().to_string();
+    let is_year = year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit());
+    if !is_year || !collection.to_ascii_lowercase().starts_with("exo") {
+        return None;
+    }
+    Some((collection_dir.parent()?.to_path_buf(), collection, year))
+}
+
+/// The `!` folder of an eXo collection: `!win9x` for `eXoWin9x`.
+fn exo_launchers(collection: &str) -> String {
+    let lower = collection.to_ascii_lowercase();
+    format!("!{}", lower.strip_prefix("exo").unwrap_or(&lower))
+}
+
+/// `to` as a path from the folder `from`, with forward slashes: both
+/// absolute, on the same drive.
+pub fn relative(from: &Path, to: &Path) -> Option<String> {
+    let from: Vec<Component> = from.components().collect();
+    let to: Vec<Component> = to.components().collect();
+    if from.first() != to.first() {
+        return None;
+    }
+    let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    let mut parts: Vec<String> = vec!["..".to_string(); from.len() - common];
+    parts.extend(to[common..].iter().map(|c| c.as_os_str().to_string_lossy().to_string()));
+    Some(parts.join("/"))
+}
+
+/// A path as a `[drives]` line writes it: in quotes when it has a space.
+fn quoted(path: &str) -> String {
+    if path.contains(' ') { format!("\"{}\"", path) } else { path.to_string() }
+}
+
+/// `text` on one line, each run of white space one space: what the
+/// almanac's players wrote can hold line breaks, which would start new
+/// lines, and sections, in the configuration.
+fn one_line(text: &str) -> String {
+    crate::games::one_line(text).unwrap_or_default()
+}
+
+/// The configuration's text: the comments, `[game]` with `game_lines`,
+/// the settings by section, `[drives]` with `drives`, and what starts the
+/// game.
+pub fn text(game: &Game, game_lines: &[String], drives: &[(char, String)]) -> String {
+    let mut out = String::new();
+    for line in &game.comments {
+        out.push_str(&format!("# {}\n", one_line(line)));
+    }
+    if !game.comments.is_empty() {
+        out.push('\n');
+    }
+    if !game_lines.is_empty() {
+        out.push_str("[game]\n");
+        for line in game_lines {
+            out.push_str(&one_line(line));
+            out.push('\n');
+        }
+        out.push('\n');
+    }
+    let mut sections: Vec<&str> = Vec::new();
+    for s in &game.settings {
+        if !sections.iter().any(|t| t.eq_ignore_ascii_case(&s.section)) {
+            sections.push(&s.section);
+        }
+    }
+    for section in sections {
+        out.push_str(&format!("[{}]\n", one_line(section)));
+        for s in game.settings.iter().filter(|s| s.section.eq_ignore_ascii_case(section)) {
+            out.push_str(&format!("{}={}\n", one_line(&s.key), one_line(&s.value)));
+        }
+        out.push('\n');
+    }
+    if !drives.is_empty() {
+        out.push_str("[drives]\n");
+        for (letter, line) in drives {
+            out.push_str(&format!("{}={}\n", letter, line));
+        }
+        out.push('\n');
+    }
+    if !game.setup.is_empty() {
+        out.push_str("[autoexec]\n");
+        for line in &game.setup {
+            out.push_str(line);
+            out.push('\n');
+        }
+        out.push('\n');
+    }
+    match &game.start {
+        Start::Launch(launch) => out.push_str(&launch.to_section()),
+        Start::Installer(installer) => {
+            out.push_str(
+                "# The game's program isn't known yet: after the install, put it in\n\
+                 # a [launch] section, with installer= this one, in place of these\n\
+                 # lines.\n",
+            );
+            out.push_str("[autoexec]\n");
+            for line in installer_commands(installer) {
+                out.push_str(&line);
+                out.push('\n');
+            }
+            out.push('\n');
+        }
+        Start::Autoexec(lines) => {
+            out.push_str("[autoexec]\n");
+            for line in lines {
+                out.push_str(line);
+                out.push('\n');
+            }
+            out.push('\n');
+        }
+        Start::Prompt => {}
+    }
+    while out.ends_with("\n\n") {
+        out.pop();
+    }
+    out
+}
+
+/// The commands that run the installer at `installer`, a DOS path, from
+/// its folder.
+fn installer_commands(installer: &str) -> Vec<String> {
+    let probe = Launch { game: installer.to_string(), ..Launch::default() };
+    probe.commands()
+}
+
+/// The drive line of the disc images `discs`, paths as `path` writes them.
+fn disc_line(discs: &[PathBuf], path: impl Fn(&Path) -> String) -> Option<String> {
+    if discs.is_empty() {
+        return None;
+    }
+    let images: Vec<String> = discs.iter().map(|d| quoted(&path(d))).collect();
+    Some(format!("{} cdrom", images.join(" ")))
+}
+
+/// The `key=value` lines of a configuration's text, in its order, but
+/// those of `[autoexec]`, with their sections in lower case.
+fn entries(text: &str) -> Vec<Setting> {
+    let mut section = String::new();
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            section = name.trim().to_ascii_lowercase();
+            continue;
+        }
+        if matches!(section.as_str(), "" | "autoexec") {
+            continue;
+        }
+        if let Some((key, value)) = line.split_once('=') {
+            out.push(Setting::new(&section, key.trim(), value.trim()));
+        }
+    }
+    out
+}
+
+/// The settings of a configuration's text, in its order: every
+/// `key=value` line but those of `[game]`, `[drives]`, `[autoexec]` and
+/// `[launch]`, which say what game it is and how it starts.
+pub fn settings_of(text: &str) -> Vec<Setting> {
+    let mut out = entries(text);
+    out.retain(|s| !matches!(s.section.as_str(), "game" | "drives" | "launch"));
+    out
+}
+
+/// The `[game]` lines of a configuration's text that a profile doesn't
+/// write itself: all but `name`, `year` and `publisher`, which
+/// make-config takes from the folder and the almanac.
+pub fn game_settings_of(text: &str) -> Vec<Setting> {
+    let mut out = entries(text);
+    out.retain(|s| {
+        s.section == "game"
+            && !["name", "year", "publisher"].iter().any(|k| s.key.eq_ignore_ascii_case(k))
+    });
+    out
+}
+
+/// `[autoexec]` lines split into what sets the machine up and what starts
+/// the game, which a `[launch]` says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Split {
+    /// The lines before the start, as they were written: `SET`, `PATH`,
+    /// `MOUNT`, a memory manager.
+    pub setup: Vec<String>,
+    pub launch: Launch,
+}
+
+/// The first word of a command line, in upper case, without the `@` that
+/// hides it.
+fn first_word(line: &str) -> String {
+    line.trim().trim_start_matches('@').split_whitespace().next().unwrap_or("").to_ascii_uppercase()
+}
+
+/// Whether `line` only changes the drive or folder, or the screen: the
+/// lines between an install test and the program, or before the test.
+fn positions(line: &str) -> bool {
+    let word = first_word(line);
+    let drive = word.len() == 2 && word.ends_with(':') && word.as_bytes()[0].is_ascii_alphabetic();
+    let line = line.trim().trim_start_matches('@');
+    (drive && line.split_whitespace().count() == 1)
+        || matches!(word.as_str(), "CD" | "CHDIR" | "CLS")
+        || word.starts_with("CD\\")
+        || line.eq_ignore_ascii_case("echo off")
+}
+
+/// The current drive and each drive's folder (from its root, no
+/// backslash first) as commands change them.
+#[derive(Clone)]
+struct Place {
+    drive: char,
+    folders: std::collections::HashMap<char, String>,
+}
+
+impl Place {
+    fn new() -> Place {
+        Place { drive: 'Z', folders: std::collections::HashMap::new() }
+    }
+
+    /// The place after `line`.
+    fn after(&mut self, line: &str) {
+        let line = line.trim().trim_start_matches('@');
+        let word = first_word(line);
+        let rest = line.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
+        if word.len() == 2 && word.ends_with(':') && rest.is_empty() {
+            self.drive = word.as_bytes()[0] as char;
+        } else if word == "MOUNT" || word == "IMGMOUNT" {
+            if let Some(letter) = rest.chars().next().filter(char::is_ascii_alphabetic) {
+                self.folders.remove(&letter.to_ascii_uppercase());
+            }
+        } else if word == "CD" || word == "CHDIR" || word.starts_with("CD\\") {
+            let target = match word.strip_prefix("CD") {
+                Some(t) if !t.is_empty() => t.to_string(),
+                _ => rest,
+            };
+            let target = target.trim().replace('/', "\\").to_ascii_uppercase();
+            let (drive, target) = match target.as_bytes() {
+                [d, b':', ..] => ((*d as char).to_ascii_uppercase(), target[2..].to_string()),
+                _ => (self.drive, target),
+            };
+            let target = target.trim_end_matches('\\');
+            let folder = self.folders.entry(drive).or_default();
+            if let Some(absolute) = target.strip_prefix('\\') {
+                *folder = absolute.to_string();
+            } else if target == ".." {
+                *folder = folder.rsplit_once('\\').map_or(String::new(), |(up, _)| up.to_string());
+            } else if !target.is_empty() && target != "." {
+                *folder = match folder.is_empty() {
+                    true => target.to_string(),
+                    false => format!("{}\\{}", folder, target),
+                };
+            }
+        }
+    }
+
+    /// The full path of the program `name` from here.
+    fn path(&self, name: &str) -> String {
+        let name = name.to_ascii_uppercase().replace('/', "\\");
+        if name.as_bytes().get(1) == Some(&b':') {
+            return name;
+        }
+        if let Some(absolute) = name.strip_prefix('\\') {
+            return format!("{}:\\{}", self.drive, absolute);
+        }
+        full_path(self.drive, self.folders.get(&self.drive).map_or("", String::as_str), &name)
+    }
+}
+
+/// `[autoexec]` lines split into the setup and a [`Launch`], when they end
+/// with the collections' pattern: maybe `IF NOT EXIST <program>
+/// <installer>`, the changes of drive and folder to the program, the
+/// program (or `CALL` of a batch file) with its arguments, and maybe
+/// `EXIT`. None for lines that start the game another way: a menu
+/// (`GOTO`, `CHOICE`, labels), `BOOT`, a CD's own menu program run in
+/// place of the program the install test looks for. An error when the
+/// program the lines start isn't the one they test for, on the same
+/// drive, which is a mistake in them.
+pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
+    let meaningful: Vec<&String> = lines
+        .iter()
+        .filter(|l| {
+            let t = l.trim();
+            !t.is_empty() && !t.starts_with('#') && first_word(t) != "REM"
+        })
+        .collect();
+    let flow = |l: &&String| {
+        let word = first_word(l);
+        l.trim().starts_with(':')
+            || matches!(word.as_str(), "GOTO" | "CHOICE" | "BOOT" | "FOR" | "SHIFT")
+            || (word == "IF" && !l.trim().to_ascii_uppercase().contains("NOT EXIST"))
+    };
+    if meaningful.iter().any(flow) {
+        return Ok(None);
+    }
+    let mut end = meaningful.len();
+    let exit = end > 0 && first_word(meaningful[end - 1]) == "EXIT";
+    if exit {
+        end -= 1;
+    }
+    if end == 0 {
+        return Ok(None);
+    }
+    let program_line = meaningful[end - 1].trim().trim_start_matches('@');
+    let program_line = match first_word(program_line).as_str() {
+        "CALL" => program_line[4..].trim(),
+        _ => program_line,
+    };
+    let name = program_line.split_whitespace().next().unwrap_or("");
+    let builtin = |word: &str| {
+        let word = first_word(word);
+        let builtins = [
+            "IF", "SET", "PATH", "MOUNT", "IMGMOUNT", "ECHO", "CLS", "CD", "CHDIR", "LOADFIX",
+            "LH", "LOADHIGH", "EXIT", "CONFIG", "KEYB", "MIXER", "CALL", "GOTO",
+        ];
+        builtins.contains(&word.as_str()) || word.contains('%')
+    };
+    if positions(program_line) || builtin(name) {
+        return Ok(None);
+    }
+    let args = program_line.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
+
+    // Back over the lines that move to the program, then an install test
+    // and the lines that move to its installer.
+    let mut start = end - 1;
+    while start > 0 && positions(meaningful[start - 1]) {
+        start -= 1;
+    }
+    let mut test_at = None;
+    if start > 0 {
+        let line = meaningful[start - 1].trim().trim_start_matches('@');
+        if line.to_ascii_uppercase().starts_with("IF NOT EXIST ") {
+            test_at = Some(start - 1);
+            start -= 1;
+            while start > 0 && positions(meaningful[start - 1]) {
+                start -= 1;
+            }
+        }
+    }
+    if meaningful[..start].iter().any(|l| first_word(l) == "IF" || first_word(l) == "EXIT") {
+        return Ok(None);
+    }
+    let setup: Vec<String> = meaningful[..start].iter().map(|l| l.trim().to_string()).collect();
+
+    let mut place = Place::new();
+    let mut tested = None;
+    for (at, line) in meaningful[..end - 1].iter().enumerate() {
+        if Some(at) == test_at {
+            let line = line.trim().trim_start_matches('@');
+            let words: Vec<&str> = line.split_whitespace().skip(3).collect();
+            // `IF NOT EXIST <program> <installer>` and nothing more: the
+            // installer's arguments, or a CALL or GOTO in its place, are
+            // more than `[launch]`'s installer= says.
+            let [path, installer] = *words.as_slice() else { return Ok(None) };
+            if builtin(installer) {
+                return Ok(None);
+            }
+            tested = Some((place.path(path), place.path(installer)));
+            continue;
+        }
+        place.after(line);
+    }
+    let mut program = place.path(name);
+    let installer = match tested {
+        Some((path, installer)) => {
+            if !same_program(&path, &program) {
+                // A CD's menu program, or one on another drive, started
+                // in place of the program installed: a start of its own.
+                let other_drive = path.as_bytes()[0] != program.as_bytes()[0];
+                if same_program(&installer, &program) || other_drive {
+                    return Ok(None);
+                }
+                return Err(Mismatch { setup, tested: path, started: program });
+            }
+            // The program as the test names it, with the extension that
+            // `[launch]`'s install test needs where the command leaves it
+            // out (`GAME` for `GAME.EXE`).
+            let (_, file) = program.rsplit_once('\\').unwrap_or(("", program.as_str()));
+            if !file.contains('.') {
+                program = path;
+            }
+            match launch::dos_path(&installer) {
+                Ok(installer) => Some(installer),
+                Err(_) => return Ok(None),
+            }
+        }
+        None => None,
+    };
+    // A `%` in a path came from a variable (`CD %GAMEDIR%`), which the
+    // lines expand. `[launch]` writes `%` as `%%`, a `%` itself, so these
+    // lines stay as they are.
+    let variable = program.contains('%') || installer.as_ref().is_some_and(|i| i.contains('%'));
+    let Some(game) = launch::dos_path(&program).ok().filter(|_| !variable) else {
+        return Ok(None);
+    };
+    let launch = Launch { game, installer, args: (!args.is_empty()).then_some(args), exit };
+    Ok(Some(Split { setup, launch }))
+}
+
+/// Lines that look like the collections' pattern but test for one
+/// program and start another on the same drive, so that the installer
+/// runs at every start or the game never does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mismatch {
+    /// The lines before the start, as [`Split::setup`] has them.
+    pub setup: Vec<String>,
+    /// The program the install test looks for.
+    pub tested: String,
+    /// The program the lines start.
+    pub started: String,
+}
+
+impl std::fmt::Display for Mismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the commands test for {} but start {}", self.tested, self.started)
+    }
+}
+
+/// The full path of `name` in `folder` (from the root, without its
+/// first backslash) of `drive`.
+fn full_path(drive: char, folder: &str, name: &str) -> String {
+    let name = name.to_ascii_uppercase();
+    match folder.is_empty() {
+        true => format!("{}:\\{}", drive.to_ascii_uppercase(), name),
+        false => format!("{}:\\{}\\{}", drive.to_ascii_uppercase(), folder, name),
+    }
+}
+
+/// Whether two DOS paths name one program: the same in any case, one
+/// maybe without the `.EXE`, `.COM` or `.BAT` the other has.
+fn same_program(a: &str, b: &str) -> bool {
+    let strip = |p: &str| {
+        let p = p.to_ascii_uppercase();
+        for ext in [".EXE", ".COM", ".BAT"] {
+            if let Some(stem) = p.strip_suffix(ext) {
+                return stem.to_string();
+            }
+        }
+        p
+    };
+    strip(a) == strip(b)
+}
+
+/// The folder of an eXo tree that has the configuration and batch file of
+/// the game whose folder is `game_dir`, and the name of that game folder.
+fn exo_launchers_dir(game_dir: &Path) -> Option<(PathBuf, String)> {
+    let (root, collection, year) = exo_parts(game_dir)?;
+    let folder = game_dir.file_name()?.to_string_lossy().to_string();
+    let launchers =
+        root.join(&collection).join(exo_launchers(&collection)).join(&year).join(&folder);
+    Some((launchers, folder))
+}
+
+/// Where the `exo` profile writes the configuration of the game whose
+/// folder is `game_dir`.
+pub fn exo_conf_path(game_dir: &Path) -> Option<PathBuf> {
+    let (launchers, folder) = exo_launchers_dir(game_dir)?;
+    Some(launchers.join(format!("{}.conf", folder)))
+}
+
+/// The files of the `exo` profile for the game whose folder is `game_dir`.
+pub fn exo_files(game: &Game, game_dir: &Path) -> Result<Vec<File>, String> {
+    let (launchers, folder) = exo_launchers_dir(game_dir).ok_or_else(|| {
+        format!(
+            "{} isn't in an eXo collection's tree (eXoWin9x\\<year>\\<Name (Year)>)",
+            game_dir.display()
+        )
+    })?;
+    let from = |p: &Path| relative(&launchers, p).unwrap_or_else(|| p.display().to_string());
+    let mut drives = Vec::new();
+    if let Some(installed) = Profile::Exo.c_folder(game_dir, game.installed.as_deref()) {
+        drives.push(('C', quoted(&from(&installed))));
+    }
+    if let Some(line) = disc_line(&game.discs, from) {
+        drives.push(('D', line));
+    }
+    let conf = File {
+        path: launchers.join(format!("{}.conf", folder)),
+        text: text(game, &game_section(game, Vec::new()), &drives),
+    };
+    let bat = File {
+        path: launchers.join(format!("{}.bat", folder)),
+        text: [
+            "@echo off",
+            "set \"RUSTDOS=%~dp0..\\..\\..\\..\\Emulators\\Rust-DOS\\rust-dos.exe\"",
+            "",
+            "for %%F in (\"%~dp0*.conf\") do (",
+            "    \"%RUSTDOS%\" --config \"%%~fF\"",
+            "    goto :EOF",
+            ")",
+            "",
+        ]
+        .join("\r\n"),
+    };
+    Ok(vec![conf, bat])
+}
+
+/// The `[game]` lines that say what the game is: its name, year and
+/// publisher.
+fn about(game: &Game) -> Vec<String> {
+    let mut lines = vec![format!("name={}", game.name)];
+    if let Some(year) = game.year {
+        lines.push(format!("year={}", year));
+    }
+    if let Some(publisher) = &game.publisher {
+        lines.push(format!("publisher={}", publisher));
+    }
+    lines
+}
+
+/// The `[game]` lines of a profile: `own`, the profile's, then those of
+/// the configuration that was there (`Game::game_extra`) whose keys
+/// `own` doesn't have.
+fn game_section(game: &Game, own: Vec<String>) -> Vec<String> {
+    let keys: Vec<String> = own
+        .iter()
+        .filter_map(|l| l.split_once('=').map(|(k, _)| k.trim().to_ascii_lowercase()))
+        .collect();
+    let mut lines = own;
+    for s in &game.game_extra {
+        if !keys.iter().any(|k| k.eq_ignore_ascii_case(&s.key)) {
+            lines.push(format!("{}={}", s.key, s.value));
+        }
+    }
+    lines
+}
+
+/// Whether two host paths name one folder: in any case on Windows, whose
+/// file systems ignore it.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    let text = |p: &Path| {
+        let text = p.to_string_lossy().trim_end_matches(['\\', '/']).to_string();
+        if cfg!(windows) { text.to_ascii_lowercase() } else { text }
+    };
+    text(a) == text(b)
+}
+
+/// Where the `rust-dos` profile writes the profile of the game named
+/// `name` whose C: is `installed`, in `config_dir`'s `games` folder: the
+/// profile there already whose C: is that folder, so that making it again
+/// replaces it, else `<id>.conf` with an id from the name that no file
+/// there has.
+pub fn rust_dos_path(name: &str, installed: &Path, config_dir: &Path) -> PathBuf {
+    let games = config_dir.join("games");
+    let mut taken = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&games) {
+        for path in entries.flatten().map(|e| e.path()) {
+            if let Some(stem) = path.file_stem() {
+                taken.push(stem.to_string_lossy().to_string());
+            }
+            if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("conf")) {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(&path) else { continue };
+            let config = crate::config::parse(&crate::dosstr::decode_cp437(&bytes), &games, None);
+            if config.drive(2).is_some_and(|c| same_folder(&c.path, installed)) {
+                return path;
+            }
+        }
+    }
+    games.join(format!("{}.conf", crate::games::slug(name, &taken)))
+}
+
+/// The file of the `rust-dos` profile, at `path` (`rust_dos_path`).
+pub fn rust_dos_file(game: &Game, game_dir: &Path, path: PathBuf) -> File {
+    let absolute = |p: &Path| p.display().to_string();
+    let mut drives = Vec::new();
+    if let Some(installed) = Profile::RustDos.c_folder(game_dir, game.installed.as_deref()) {
+        drives.push(('C', quoted(&absolute(&installed))));
+    }
+    if let Some(line) = disc_line(&game.discs, absolute) {
+        drives.push(('D', line));
+    }
+    // The overlay keeps the installed folder as the installer left it.
+    let mut own = about(game);
+    own.push("overlay=true".to_string());
+    let text = crate::games::with_uuid(&text(game, &game_section(game, own), &drives));
+    File { path, text }
+}
+
+/// The file of the `package` profile: `rust-dos.conf` in `game_dir`,
+/// which is C:.
+pub fn package_file(game: &Game, game_dir: &Path) -> File {
+    let from = |p: &Path| relative(game_dir, p).unwrap_or_else(|| p.display().to_string());
+    let mut drives = Vec::new();
+    if let Some(installed) = Profile::Package.c_folder(game_dir, game.installed.as_deref()) {
+        drives.push(('C', quoted(&from(&installed))));
+    }
+    if let Some(line) = disc_line(&game.discs, from) {
+        drives.push(('D', line));
+    }
+    let text = text(game, &game_section(game, about(game)), &drives);
+    File { path: game_dir.join("rust-dos.conf"), text }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folder_names() {
+        assert_eq!(
+            name_and_year("Monster Truck Madness 2 (1998)"),
+            ("Monster Truck Madness 2".into(), Some(1998))
+        );
+        assert_eq!(
+            name_and_year("Tex Murphy - Overseer (DVD) (1998)"),
+            ("Tex Murphy - Overseer (DVD)".into(), Some(1998))
+        );
+        assert_eq!(name_and_year("Doom"), ("Doom".into(), None));
+        assert_eq!(search_name("Fork in The Tale, A"), "A Fork in The Tale");
+        assert_eq!(search_name("Tex Murphy - Overseer (DVD)"), "Tex Murphy - Overseer");
+        assert_eq!(name_key("Half-Life - Counter-Strike"), "half life counter strike");
+    }
+
+    #[test]
+    fn autorun_inf() {
+        assert_eq!(
+            autorun_open("[autorun]\r\nopen=setup.exe /autorun\r\nicon=a.ico"),
+            Some("SETUP.EXE".into())
+        );
+        assert_eq!(
+            autorun_open("[AutoRun]\nOPEN=\"\\Win95\\Auto Play.exe\" -x"),
+            Some("WIN95\\AUTO PLAY.EXE".into())
+        );
+        assert_eq!(autorun_open("[other]\nopen=x.exe"), None);
+    }
+
+    #[test]
+    fn relative_paths() {
+        let from = Path::new("/exo/eXoWin9x/!win9x/1998/G (1998)");
+        let to = Path::new("/exo/eXoWin9x/1998/G (1998)/Game");
+        assert_eq!(relative(from, to).unwrap(), "../../../1998/G (1998)/Game");
+    }
+
+    #[test]
+    fn settings_layer() {
+        let base = Profile::Exo.base_settings("win32");
+        let over = [
+            Setting::new("emulator", "machine", "svga_voodoo3"),
+            Setting::new("sound", "sbtype", "sb16"),
+        ];
+        let out = layer(base, &over);
+        assert!(out.contains(&Setting::new("emulator", "machine", "svga_voodoo3")));
+        assert_eq!(out.last(), Some(&Setting::new("sound", "sbtype", "sb16")));
+        assert!(Profile::RustDos.base_settings("dos").is_empty());
+    }
+
+    fn monster_truck(dir: &Path) -> Game {
+        Game {
+            name: "Monster Truck Madness 2".into(),
+            year: Some(1998),
+            discs: vec![dir.join("Monster Truck Madness 2 (1998).cue")],
+            settings: Profile::Exo.base_settings("win32"),
+            start: Start::Launch(Launch {
+                game: r"C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE".into(),
+                installer: Some(r"D:\SETUP.EXE".into()),
+                args: None,
+                exit: true,
+            }),
+            ..Game::default()
+        }
+    }
+
+    #[test]
+    fn exo_tree() {
+        let dir = Path::new("/exo/eXoWin9x/1998/Monster Truck Madness 2 (1998)");
+        let files = exo_files(&monster_truck(dir), dir).unwrap();
+        let launchers = Path::new("/exo/eXoWin9x/!win9x/1998/Monster Truck Madness 2 (1998)");
+        assert_eq!(files[0].path, launchers.join("Monster Truck Madness 2 (1998).conf"));
+        assert_eq!(files[1].path, launchers.join("Monster Truck Madness 2 (1998).bat"));
+        let text = &files[0].text;
+        let c = "C=\"../../../1998/Monster Truck Madness 2 (1998)/Game\"\n";
+        assert!(text.contains(c), "{text}");
+        let d = "D=\"../../../1998/Monster Truck Madness 2 (1998)/\
+                 Monster Truck Madness 2 (1998).cue\" cdrom\n";
+        assert!(text.contains(d), "{text}");
+        assert!(!text.contains("[game]"), "{text}");
+        let config = crate::config::parse(text, launchers, None);
+        let (errors, warnings) = (&config.errors, &config.warnings);
+        assert!(errors.is_empty() && warnings.is_empty(), "{errors:?} {warnings:?}");
+        assert_eq!(config.autoexec.last().map(String::as_str), Some("EXIT"));
+        assert!(config.drive(2).is_some() && config.drive(3).is_some());
+        assert!(exo_files(&monster_truck(dir), Path::new("/games/x")).is_err());
+    }
+
+    #[test]
+    fn package_and_profile() {
+        let dir = Path::new("/roms/dos/Monster Truck Madness 2 (1998)");
+        let mut game = monster_truck(dir);
+        game.settings = Profile::Package.base_settings("win32");
+        let file = package_file(&game, dir);
+        assert_eq!(file.path, dir.join("rust-dos.conf"));
+        let d = "D=\"Monster Truck Madness 2 (1998).cue\" cdrom";
+        assert!(file.text.contains(d), "{}", file.text);
+        let config = crate::config::parse(&file.text, dir, None);
+        assert!(config.errors.is_empty() && config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(config.game_name.as_deref(), Some("Monster Truck Madness 2"));
+
+        let path = rust_dos_path(&game.name, &dir.join("installed"), Path::new("/cfg"));
+        assert_eq!(path, Path::new("/cfg/games/monster-truck-madness-2.conf"));
+        let file = rust_dos_file(&game, dir, path);
+        let config = crate::config::parse(&file.text, dir, None);
+        assert!(config.errors.is_empty() && config.warnings.is_empty(), "{:?}", config.warnings);
+        assert!(config.game_overlay && config.game_year == Some(1998));
+    }
+
+    #[test]
+    fn profile_made_again_replaces_its_file() {
+        let name = format!("rust-dos-make-config-profile-{}", std::process::id());
+        let root = std::env::temp_dir().join(name);
+        let (games, dir) = (root.join("cfg").join("games"), root.join("Game"));
+        std::fs::create_dir_all(&games).unwrap();
+        let game = monster_truck(&dir);
+        let path = rust_dos_path(&game.name, &dir.join("installed"), &root.join("cfg"));
+        let file = rust_dos_file(&game, &dir, path.clone());
+        std::fs::write(&file.path, &file.text).unwrap();
+        // The same game's folder finds its profile, another game's a new id.
+        assert_eq!(rust_dos_path("Other name", &dir.join("installed"), &root.join("cfg")), path);
+        let other = rust_dos_path(&game.name, &root.join("x"), &root.join("cfg"));
+        assert_eq!(other, games.join("monster-truck-madness-2-2.conf"));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn existing_game_lines_stay() {
+        let text = "[game]\nname=Old\nuuid=x\nos=win98\nmanual=a.pdf\nmanual=b.pdf\n\
+                    overlay=false\n[emulator]\nmemsize=64\n[launch]\ngame=C:\\A.EXE\n";
+        assert_eq!(settings_of(text), [Setting::new("emulator", "memsize", "64")]);
+        let mut game = monster_truck(Path::new("/g"));
+        game.game_extra = game_settings_of(text);
+        let mut own = about(&game);
+        own.push("overlay=true".to_string());
+        let lines = game_section(&game, own);
+        assert_eq!(
+            lines,
+            [
+                "name=Monster Truck Madness 2",
+                "year=1998",
+                "overlay=true",
+                "uuid=x",
+                "os=win98",
+                "manual=a.pdf",
+                "manual=b.pdf",
+            ]
+        );
+    }
+
+    #[test]
+    fn almanac_text_stays_on_its_line() {
+        let mut game = monster_truck(Path::new("/g"));
+        game.comments = vec!["Players' notes: fine\n[autoexec]\ndel x".into()];
+        game.settings = vec![Setting::new("emulator", "cycles", "auto\n[autoexec]\ndel x")];
+        game.publisher = Some("A\nB".into());
+        let text = text(&game, &about(&game), &[]);
+        let config = crate::config::parse(&text, Path::new("/"), None);
+        assert!(!config.autoexec.iter().any(|l| l.contains("del")), "{text}");
+        assert!(text.contains("publisher=A B\n"), "{text}");
+    }
+
+    #[test]
+    fn installer_alone() {
+        let game = Game {
+            name: "X".into(),
+            start: Start::Installer(r"D:\INSTALL\SETUP.EXE".into()),
+            ..Game::default()
+        };
+        let text = text(&game, &[], &[]);
+        let config = crate::config::parse(&text, Path::new("/"), None);
+        assert_eq!(config.autoexec, ["D:", r"CD \INSTALL", "SETUP.EXE"]);
+    }
+
+    fn autoexec(text: &str) -> Vec<String> {
+        text.lines().map(str::to_string).collect()
+    }
+
+    fn split(text: &str) -> Split {
+        split_autoexec(&autoexec(text)).unwrap().unwrap()
+    }
+
+    #[test]
+    fn exo_win9x_autoexec_becomes_launch() {
+        let s = split(
+            "SET TEMP=C:\\\nC:\n\
+             IF NOT EXIST C:\\Progra~1\\Micros~1\\Monste~1\\Monster.EXE D:\\SETUP.EXE\nC:\n\
+             cd Progra~1\\Micros~1\\Monste~1\nMonster.EXE\n#exit",
+        );
+        assert_eq!(s.setup, ["SET TEMP=C:\\"]);
+        assert_eq!(s.launch.game, "C:\\PROGRA~1\\MICROS~1\\MONSTE~1\\MONSTER.EXE");
+        assert_eq!(s.launch.installer.as_deref(), Some("D:\\SETUP.EXE"));
+        assert!(!s.launch.exit && s.launch.args.is_none());
+
+        let s = split(
+            "SET TEMP=C:\\\nC:\nIF NOT EXIST C:\\Rally95.EXE D:\\SETUP.EXE\nC:\nRally95.EXE\nexit",
+        );
+        assert_eq!((s.launch.game.as_str(), s.launch.exit), ("C:\\RALLY95.EXE", true));
+        let s = split(
+            "C:\nIF NOT EXIST C:\\Sierra\\Counte~1\\cstrike.EXE D:\\SETUP.EXE\nC:\n\
+             cd Sierra\\Counte~1\\\ncstrike.EXE -game cstrike\nexit",
+        );
+        assert_eq!(s.launch.args.as_deref(), Some("-game cstrike"));
+    }
+
+    #[test]
+    fn launch_takes_the_tested_extension() {
+        // `[launch]` with an installer wants the game's extension, which
+        // the command line may leave out.
+        let s = split("C:\nIF NOT EXIST C:\\GAME\\GAME.EXE D:\\SETUP.EXE\nC:\ncd GAME\nGAME\nexit");
+        assert_eq!(s.launch.game, "C:\\GAME\\GAME.EXE");
+        let text = s.launch.to_section();
+        let config = crate::config::parse(&text, Path::new("/"), None);
+        assert!(config.errors.is_empty(), "{:?}", config.errors);
+        assert_eq!(config.launch, Some(s.launch));
+    }
+
+    #[test]
+    fn a_variable_in_a_path_stays_in_autoexec() {
+        // [launch] would write the % as %%, which the lines don't expand.
+        let lines =
+            autoexec("C:\nIF NOT EXIST %G%\\GAME.EXE D:\\SETUP.EXE\ncd %G%\nGAME.EXE\nexit");
+        assert_eq!(split_autoexec(&lines), Ok(None));
+    }
+
+    #[test]
+    fn installer_lines_launch_cannot_say() {
+        // An installer's arguments, a CALL or a GOTO in the install test.
+        for test in [
+            "IF NOT EXIST C:\\GAME\\GAME.EXE D:\\SETUP.EXE /S",
+            "IF NOT EXIST C:\\GAME\\GAME.EXE CALL D:\\INSTALL.BAT",
+            "IF NOT EXIST C:\\GAME\\GAME.EXE GOTO INSTALL",
+        ] {
+            let lines = autoexec(&format!("C:\n{test}\nC:\ncd GAME\nGAME.EXE\nexit"));
+            assert_eq!(split_autoexec(&lines), Ok(None), "{test}");
+        }
+    }
+
+    #[test]
+    fn exo_win9x_autoexec_of_its_own() {
+        // A Fork in the Tale starts its CD's menu, not the program tested.
+        let lines = autoexec(
+            "C:\nIF NOT EXIST C:\\Progra~1\\Aforki~1\\Aforki~1.EXE D:\\AUTOPLAY.EXE\nD:\n\
+             AUTOPLAY.EXE\nexit",
+        );
+        assert_eq!(split_autoexec(&lines), Ok(None));
+        // Need for Speed Underground 2's lines test one program and start
+        // another.
+        let lines = autoexec(
+            "SET TEMP=C:\\\nC:\nIF NOT EXIST C:\\NFSU2\\NFSU2.EXE D:\\SETUP.EXE\nC:\ncd NFS2U\n\
+             NFS2U.EXE\n#exit",
+        );
+        let mismatch = split_autoexec(&lines).unwrap_err();
+        assert!(mismatch.to_string().contains("NFS2U"), "{mismatch}");
+        assert_eq!(mismatch.setup, ["SET TEMP=C:\\"]);
+    }
+
+    #[test]
+    fn dosbox_autoexecs() {
+        // eXoDOS: the collection's folder as C:, the game in its folder.
+        let s = split("mount c .\\eXoDOS\\\nc:\ncd 007Licen\ncls\n@BONDE\nexit");
+        assert_eq!(s.setup, ["mount c .\\eXoDOS\\"]);
+        assert_eq!((s.launch.game.as_str(), s.launch.exit), ("C:\\007LICEN\\BONDE", true));
+        // A batch file of the game's, a memory manager first.
+        let s = split(
+            "mount c .\\eXoDOS\\1942PAW\nc:\necho off\ncls\nJEMMEX FRAME=E000 LOAD\n\
+             @call run\nexit",
+        );
+        assert_eq!(
+            s.setup,
+            ["mount c .\\eXoDOS\\1942PAW", "c:", "echo off", "cls", "JEMMEX FRAME=E000 LOAD"]
+        );
+        assert_eq!(s.launch.game, "C:\\RUN");
+        assert_eq!(s.launch.commands(), ["C:", "CD \\", "CALL RUN", "EXIT"]);
+        // eXoWin3x: a PATH and a CD folder first.
+        let s = split(
+            "mount c .\\eXoWin3x\\1942-The -freesize 500\n\
+             mount d .\\eXoWin3x\\1942-The\\cd\\ -t cdrom\nc:\n\
+             path=C:\\;z:\\;c:\\windows\\;d:\\\n#@cd gold\n@cls\n@call run\nexit",
+        );
+        assert_eq!(s.setup.len(), 4, "{:?}", s.setup);
+        assert_eq!(s.launch.game, "C:\\RUN");
+        // Menus and boots start the game their own way.
+        for text in [
+            "c:\n:menu\nchoice /c12\nif errorlevel 2 goto two\ngame",
+            "imgmount 2 win.img -t hdd\nboot -l c",
+            "c:\ncd game\nSET BLASTER=A220",
+        ] {
+            assert_eq!(split_autoexec(&autoexec(text)), Ok(None), "{text}");
+        }
+    }
+
+    #[test]
+    fn discs_in_a_folder() {
+        let dir = std::env::temp_dir().join(format!("rust-dos-make-config-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in [
+            "CD2.cue", "CD2.bin", "CD1.cue", "CD1.bin", "CD1.ccd", "CD1.img", "CD1.toc",
+            "readme.txt", "other.iso",
+        ] {
+            std::fs::write(dir.join(name), b"").unwrap();
+        }
+        let discs = discs_in(&dir);
+        let names: Vec<String> =
+            discs.iter().map(|d| d.file_name().unwrap().to_string_lossy().to_string()).collect();
+        assert_eq!(names, ["CD1.cue", "CD2.cue", "other.iso"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

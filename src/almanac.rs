@@ -703,6 +703,93 @@ pub fn matches(files: &[FileInfo], name: &str, with_names: bool) -> Result<Vec<C
     }
 }
 
+/// A game as `GET /games/{slug}` gives it: what a configuration made for
+/// it says of it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct GameInfo {
+    pub slug: String,
+    pub name: String,
+    #[serde(default)]
+    pub year: Option<i32>,
+    #[serde(default)]
+    pub publisher: Option<String>,
+}
+
+/// `client::search`, where this rust-dos asks the almanac.
+pub fn search(query: &str) -> Result<Vec<GameSummary>, String> {
+    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    return client::search(query);
+    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    {
+        let _ = query;
+        Err(format!("This Rust-DOS doesn't ask {}", SITE))
+    }
+}
+
+/// `client::game`, where this rust-dos asks the almanac.
+pub fn game(slug: &str) -> Result<GameInfo, String> {
+    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    return client::game(slug);
+    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    {
+        let _ = slug;
+        Err(format!("This Rust-DOS doesn't ask {}", SITE))
+    }
+}
+
+/// `client::recommendation`, where this rust-dos asks the almanac.
+pub fn recommendation(slug: &str, version: Option<i64>) -> Result<Recommendation, String> {
+    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    return client::recommendation(slug, version);
+    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    {
+        let _ = (slug, version);
+        Err(format!("This Rust-DOS doesn't ask {}", SITE))
+    }
+}
+
+/// The game of the almanac's search results `found` that has `name`
+/// (compared as `make_config::name_key` does) and came out in `year`:
+/// the one with that name and year, else the one with that name if only
+/// one has it, else the only game found. Else why none can be picked,
+/// with the games to choose from by slug.
+pub fn pick<'a>(
+    found: &'a [GameSummary],
+    name: &str,
+    year: Option<i32>,
+) -> Result<&'a GameSummary, String> {
+    let key = crate::make_config::name_key(name);
+    let named: Vec<&GameSummary> =
+        found.iter().filter(|g| crate::make_config::name_key(&g.name) == key).collect();
+    let dated: Vec<&GameSummary> =
+        named.iter().copied().filter(|g| year.is_some() && g.year == year).collect();
+    let only = match (dated.as_slice(), named.as_slice(), found) {
+        ([one], _, _) | ([], [one], _) => Some(*one),
+        (_, [], [one]) => Some(one),
+        _ => None,
+    };
+    if let Some(game) = only {
+        return Ok(game);
+    }
+    if found.is_empty() {
+        return Err(format!("{} has no game called {}", SITE, name));
+    }
+    let list: Vec<String> = found
+        .iter()
+        .take(10)
+        .map(|g| match g.year {
+            Some(y) => format!("  {}  {} ({})", g.slug, g.name, y),
+            None => format!("  {}  {}", g.slug, g.name),
+        })
+        .collect();
+    Err(format!(
+        "{} has several games for {}: give one with --slug\n{}",
+        SITE,
+        name,
+        list.join("\n")
+    ))
+}
+
 /// `client::report`, where this rust-dos asks the almanac.
 pub fn report(
     subject: &Subject,
@@ -855,6 +942,11 @@ pub mod client {
     /// The games whose names have the words of `query`.
     pub fn search(query: &str) -> Result<Vec<GameSummary>, String> {
         get(&format!("/games?q={}", escape(query.trim())))
+    }
+
+    /// The game `slug`.
+    pub fn game(slug: &str) -> Result<GameInfo, String> {
+        get(&format!("/games/{}", escape(slug)))
     }
 
     /// The settings recommended for the game `slug`, for its version
