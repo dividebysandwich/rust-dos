@@ -1691,10 +1691,10 @@ static APIS: &[Api] = &[
         font::create_scalable_font_resource,
     ),
     stdcall("RemoveFontResourceA", 359, 1, font::remove_font_resource),
-    stdcall("GetOutlineTextMetricsA", 285, 3, nothing),
+    stdcall("GetOutlineTextMetricsA", 285, 3, font::get_outline_text_metrics),
     stdcall("GetKerningPairsA", 269, 3, nothing),
     stdcall("GetFontData", 259, 5, font::get_font_data),
-    stdcall("GetGlyphOutlineA", 263, 7, font::get_font_data),
+    stdcall("GetGlyphOutlineA", 263, 7, font::get_glyph_outline),
     stdcall("TranslateCharsetInfo", 430, 3, font::translate_charset_info),
     stdcall(
         "GetCharacterPlacementA",

@@ -203,6 +203,9 @@ def plan_stops(plan, s):
                    "or its start time isn't the scene's")
     if not isinstance(plan.get("stops"), list):
         raise Stop("the plan has no stops")
+    settle = plan.get("click_settle_ms", 0)
+    if type(settle) is not int or settle < 0:
+        raise Stop("the plan's click_settle_ms isn't a whole number, 0 or more")
     out, last, down = [], 0, set()
     for stop in plan["stops"]:
         if "break" in stop:
@@ -230,6 +233,31 @@ def plan_stops(plan, s):
         out.append(stop)
     if down:
         raise Stop("still held at save_ms: %s" % sorted(down))
+    return out
+
+
+MOVE_FIELDS = ("x", "y", "dx", "dy", "coords")
+
+
+def settled(events, settle):
+    """fixtures/run.py's settled(): each click or down that moves the
+    pointer and gives no settle_ms of its own goes as the move, a wait of
+    `settle` ms (the plan's click_settle_ms) if that isn't 0, and the
+    press with no move. A plan without click_settle_ms presses in the
+    frame of the move, as it was recorded, on builds from before the
+    debug server let the pointer rest by itself too: they refuse
+    settle_ms."""
+    out = []
+    for e in events:
+        if e.get("type") != "mouse" or e.get("action") not in ("click", "down") \
+                or "settle_ms" in e or not any(k in e for k in ("x", "dx", "dy")):
+            out.append(e)
+            continue
+        out.append(dict({"type": "mouse", "action": "move"},
+                        **{k: v for k, v in e.items() if k in MOVE_FIELDS}))
+        if settle:
+            out.append({"type": "wait", "ms": settle})
+        out.append({k: v for k, v in e.items() if k not in MOVE_FIELDS})
     return out
 
 
@@ -670,7 +698,9 @@ def save_state(server, s, name, home):
             or field(first, "deterministic.start_time") != s["start_time"]:
         raise Stop("not paused at power-on, or another start time")
     cleared, stops, inputs = clear_locks(server), [], []
-    for stop in plan_stops(read_json(home_of(name) + "/plan.json"), s) + [{"ms": s["save_ms"]}]:
+    plan = read_json(home_of(name) + "/plan.json")
+    settle = plan.get("click_settle_ms", 0)
+    for stop in plan_stops(plan, s) + [{"ms": s["save_ms"]}]:
         t = stop["ms"]
         op = server.json("POST", "/api/control/resume", {"until_ms": t}).get("op")
         r = server.json("GET", "/api/control/wait?op=%d&timeout_ms=%d" % (op, WAIT_MS), limit=660)
@@ -682,7 +712,8 @@ def save_state(server, s, name, home):
         stops.append([t, ns, at["icount"]])
         check_inputs(server, inputs, t == s["save_ms"])
         if "input" in stop:
-            reply = server.json("POST", "/api/input/batch?wait=false", {"events": stop["input"]})
+            events = settled(stop["input"], settle)
+            reply = server.json("POST", "/api/input/batch?wait=false", {"events": events})
             if reply.get("held") is not True:
                 raise Stop("the input of the stop at %d ms wasn't held" % t)
             inputs.append({"ms": t, "op": field(reply, "op"), "sent_ns": ns, "delivered_ns": None})

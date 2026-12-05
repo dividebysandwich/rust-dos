@@ -136,6 +136,9 @@ pub struct KeyboardState {
     /// The keys that went down since `take_pressed` last read them, the
     /// same way.
     pressed: [u64; 8],
+    /// Of `pressed`, the keys that were up when they went down: a key the
+    /// keyboard repeats while it is held isn't one.
+    struck: [u64; 8],
     dead: Option<char>,
     /// The keystrokes last queued for INT 16h that the BIOS's keyboard
     /// interrupt (INT 09h) hasn't run for since (`drop_unseen_keys`).
@@ -205,6 +208,7 @@ impl Default for KeyboardState {
             layout: Layout::us(),
             held: [0; 8],
             pressed: [0; 8],
+            struck: [0; 8],
             dead: None,
             unseen: 0,
             made: Default::default(),
@@ -529,9 +533,11 @@ impl KeyboardState {
     }
 
     /// The keys that went down since this was last called, also those
-    /// that went up again since, the way `held_keys` has them.
-    pub fn take_pressed(&mut self) -> [u64; 8] {
-        std::mem::take(&mut self.pressed)
+    /// that went up again since, the way `held_keys` has them; and of
+    /// those, the ones that were up when they went down, without the
+    /// keyboard's repeats of a key held.
+    pub fn take_pressed(&mut self) -> ([u64; 8], [u64; 8]) {
+        (std::mem::take(&mut self.pressed), std::mem::take(&mut self.struck))
     }
 
     /// Whether a key went down since `take_pressed` was last called.
@@ -545,6 +551,9 @@ impl KeyboardState {
 
     fn set_held(&mut self, id: usize, down: bool) {
         if down {
+            if !self.is_held(id) {
+                self.struck[id / 64] |= 1 << (id % 64);
+            }
             self.held[id / 64] |= 1 << (id % 64);
             self.pressed[id / 64] |= 1 << (id % 64);
         } else {
@@ -1078,6 +1087,7 @@ impl crate::savestate::State for KeyboardState {
         self.layout = Layout::by_code(&code).unwrap_or(self.layout);
         self.held.load(r)?;
         self.pressed = [0; 8];
+        self.struck = [0; 8];
         self.dead.load(r)?;
         self.windows.load(r)
     }

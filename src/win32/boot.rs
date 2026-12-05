@@ -284,6 +284,23 @@ fn windows_temp() -> String {
     format!("{}\\TEMP", super::loader::WINDOWS_DIR)
 }
 
+/// DOS's environment `environment` as Windows 98 has it when it starts a
+/// program: Windows 98's IO.SYS sets TMP and TEMP to C:\WINDOWS\TEMP
+/// before AUTOEXEC.BAT runs, which can change them, and the built-in DOS
+/// sets neither. Each one that isn't there is added. Without them a
+/// program that asks for the temporary folder gets the current one, the
+/// read-only CD when a setup starts from there: Silent Hill 2's
+/// InstallShield 6 setup can't make its log file and stops with
+/// 0x8003001D.
+pub(super) fn with_temp_variables(mut environment: Vec<String>) -> Vec<String> {
+    for name in ["TMP", "TEMP"] {
+        if super::variable_value(&environment, name).is_none() {
+            environment.push(format!("{name}={}", windows_temp()));
+        }
+    }
+    environment
+}
+
 /// The folder `wanted`, fully qualified with no backslash at its end,
 /// made with the folders on the way when it isn't there. A drive's root
 /// is there. None when it can't be made.
@@ -468,6 +485,19 @@ mod tests {
                 ("NUL", "C:\\B.TMP"),
             ]
             .map(|(a, b)| (a.to_string(), b.to_string()))
+        );
+    }
+
+    #[test]
+    fn programs_get_the_temporary_folder_dos_leaves_out() {
+        let dos = ["PATH=C:\\;Z:\\", "temp=D:\\TMP"].map(String::from).to_vec();
+        assert_eq!(
+            with_temp_variables(dos),
+            ["PATH=C:\\;Z:\\", "temp=D:\\TMP", "TMP=C:\\WINDOWS\\TEMP"]
+        );
+        assert_eq!(
+            with_temp_variables(Vec::new()),
+            ["TMP=C:\\WINDOWS\\TEMP", "TEMP=C:\\WINDOWS\\TEMP"]
         );
     }
 

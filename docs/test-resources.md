@@ -64,6 +64,14 @@ A program's folder holds:
   stop, the loudest sample since the stop before, or at the first stop,
   since the startup pause. That shows whether there was sound, and no more:
   equal peaks don't show that the sound is the same.
+
+  A new plan sets `"click_settle_ms": 50`. A click or a press that moves
+  the pointer then leaves it there for 50 ms before the button goes
+  down, as a real mouse rests over a button before it clicks: some
+  programs act on a button only once they have seen the pointer over it.
+  Without the field the runner presses in the frame of the move, which
+  the plans written before the field were recorded with, so their
+  results stay as their READMEs give them.
 - The source of a probe program, and the patch of a build made only for
   a check (a counter, for example), with what it is for and the commit
   it applies to. Make the patch with `git diff`: `git format-patch` adds
@@ -109,8 +117,11 @@ of these, changed or not:
 In any file, the keys that a plan types and a patch included, never
 commit:
 
-- serial numbers, CD keys, tokens, or hashes of them. Do a setup step
-  that asks for one before the plan, in the installed program;
+- serial numbers, CD keys, the answers to a copy protection's
+  questions, tokens, or hashes of them. Typing them in the emulated
+  machine for a test needs no approval (`AGENTS.md`), but do a setup
+  step that asks for one before the plan, in the installed program, or
+  keep a plan that types one local;
 - people's names, email addresses, account names and host names, except
   in the text of a license that has to be included (below). Where a
   program asks for a player's name, the plan types a made-up one;

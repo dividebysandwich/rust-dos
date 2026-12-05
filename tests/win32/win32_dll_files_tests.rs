@@ -452,17 +452,25 @@ fn finds_ddraw() -> Vec<u8> {
         call(a, l.import("GetFileAttributesA"), &[at(0xA0)])?;
         a.cmp(eax, -1)?;
         check(a, false, 6)?;
-        // C:\WINDOWS lists SYSTEM.
+        // C:\WINDOWS lists SYSTEM, by its whole name: SYSTEM.INI, a file
+        // listed before the directories, starts the same way.
         call(a, l.import("FindFirstFileA"), &[at(0xC0), at(0x200)])?;
         a.mov(esi, eax)?;
         let mut next = a.create_label();
+        let mut other = a.create_label();
         let mut end = a.create_label();
         a.set_label(&mut next)?;
         a.cmp(
             dword_ptr(at(0x200 + 44) as u64),
             u32::from_le_bytes(*b"SYST") as i32,
         )?;
+        a.jne(other)?;
+        a.cmp(
+            dword_ptr(at(0x200 + 47) as u64),
+            u32::from_le_bytes(*b"TEM\0") as i32,
+        )?;
         a.je(end)?;
+        a.set_label(&mut other)?;
         a.push(at(0x200) as i32)?;
         a.push(esi)?;
         a.call(l.import("FindNextFileA"))?;

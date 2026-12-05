@@ -37,6 +37,12 @@
 # (smooth). Only without a CRT shader, which does its own scaling.
 # nearest is the old name of sharp.
 #filter=sharp
+# The OpenGL the window asks the graphics driver for, at the next start:
+#   auto     desktop OpenGL 3, and OpenGL ES 3.0 where there is none
+#   desktop  desktop OpenGL 3 only
+#   es       OpenGL ES 3.0 first, then desktop OpenGL 3 (for a device
+#            whose desktop OpenGL is slow or broken)
+#gl_api=auto
 # A CRT look for the picture:
 #   none       the pixels as they are (the default)
 #   scanlines  a flat screen with the scanlines of a VGA monitor

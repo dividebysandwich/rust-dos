@@ -26,8 +26,9 @@ fn scratch(name: &str, files: &[(&str, &[u8])]) -> PathBuf {
 }
 
 /// An MZ program whose load module is `code`, followed by `overlay` bytes
-/// the header doesn't count (as a bound DOS extender's protected-mode
-/// image is).
+/// the header's count of bytes leaves out (as a bound DOS extender's
+/// protected-mode image is). DOS still loads those up to the end of the
+/// last 512-byte page (`page_rest`).
 fn mz(code: &[u8], overlay: &[u8]) -> Vec<u8> {
     let mut exe = vec![0u8; 0x20];
     let module = 0x20 + code.len();
@@ -75,31 +76,46 @@ fn environment(cpu: &Cpu, env_seg: u16) -> (Vec<String>, String) {
     (vars, read_z(&mut at))
 }
 
+/// The bytes from the end of a load module of `code` to the end of its
+/// last 512-byte page: in the file past the header's count of the last
+/// page's bytes, and loaded with the module, as DOS loads whole pages.
+fn page_rest(code: &[u8]) -> Vec<u8> {
+    vec![0xBB; (512 - (0x20 + code.len()) % 512) % 512]
+}
+
 #[test]
-fn exe_loader_copies_only_the_load_module() {
+fn exe_loader_copies_the_load_modules_pages_only() {
     // B4 4C CD 21 -> MOV AH, 4Ch ; INT 21h, padded to a paragraph
     let mut code = vec![0xB4, 0x4C, 0xCD, 0x21];
     code.resize(16, 0x90);
-    let dir = scratch("load_module", &[("PROG.EXE", &mz(&code, &[0xAA; 256]))]);
+    let rest = page_rest(&code);
+    let file = [rest.as_slice(), &[0xAA; 256]].concat();
+    let dir = scratch("load_module", &[("PROG.EXE", &mz(&code, &file))]);
     let mut cpu = Cpu::new(dir);
     assert!(cpu.load_executable("PROG.EXE", None));
 
     let image = (cpu.current_psp as usize + 0x10) * 16;
     assert_eq!(cpu.bus.read_8(image), 0xB4);
+    let end = 16 + rest.len();
     assert!(
-        (16..272).all(|i| cpu.bus.read_8(image + i) != 0xAA),
-        "the data after the load module stays in the file"
+        (16..end).all(|i| cpu.bus.read_8(image + i) == 0xBB),
+        "the last page is loaded whole, past its count of bytes (#2858)"
+    );
+    assert!(
+        (end..end + 256).all(|i| cpu.bus.read_8(image + i) != 0xAA),
+        "the data after the load module's pages stays in the file"
     );
 }
 
 #[test]
-fn overlay_loader_copies_only_the_load_module_and_relocates_it() {
+fn overlay_loader_copies_the_load_modules_pages_only_and_relocates_them() {
     // Include both partial and full final pages, and an image spanning
     // multiple pages. Appended extender data must not overwrite its caller.
     for code_len in [16, 480, 512] {
         let mut code = vec![0x90; code_len];
         code[0..2].copy_from_slice(&0x0010u16.to_le_bytes());
-        let mut exe = mz(&code, &[0xAA; 256]);
+        let rest = page_rest(&code);
+        let mut exe = mz(&code, &[rest.as_slice(), &[0xAA; 256]].concat());
         exe[6..8].copy_from_slice(&1u16.to_le_bytes());
         exe[0x1C..0x20].copy_from_slice(&[0, 0, 0, 0]);
         let dir = scratch(
@@ -108,7 +124,8 @@ fn overlay_loader_copies_only_the_load_module_and_relocates_it() {
         );
         let mut cpu = Cpu::new(dir);
         let image = 0x80000;
-        cpu.bus.load_bytes(image, &vec![0xCC; code_len + 256]);
+        let end = code_len + rest.len();
+        cpu.bus.load_bytes(image, &vec![0xCC; end + 256]);
 
         // EXEC AL=03h uses independent load and relocation segments.
         cpu.bus.load_bytes(0x20000, b"EXTENDER.EXE\0");
@@ -125,8 +142,12 @@ fn overlay_loader_copies_only_the_load_module_and_relocates_it() {
         assert_eq!(cpu.bus.read_16(image), 0x1244, "relocation applied");
         assert!((2..code_len).all(|i| cpu.bus.read_8(image + i) == 0x90));
         assert!(
-            (code_len..code_len + 256).all(|i| cpu.bus.read_8(image + i) == 0xCC),
-            "the data after the load module stays in the file"
+            (code_len..end).all(|i| cpu.bus.read_8(image + i) == 0xBB),
+            "the last page is loaded whole, past its count of bytes"
+        );
+        assert!(
+            (end..end + 256).all(|i| cpu.bus.read_8(image + i) == 0xCC),
+            "the data after the load module's pages stays in the file"
         );
     }
 }

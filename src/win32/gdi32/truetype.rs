@@ -148,6 +148,11 @@ pub fn style(family: usize, bold: bool, italic: bool) -> usize {
     family * 4 + bold as usize + 2 * italic as usize
 }
 
+/// The em of the font `style`, in its design units.
+pub fn units_per_em(style: usize) -> i32 {
+    data().fonts[style].units_per_em
+}
+
 /// `v` font units at `ppem` pixels to the em, rounded.
 fn scale(f: &Font, v: i32, ppem: i32) -> i32 {
     (v * ppem + f.units_per_em / 2).div_euclid(f.units_per_em)

@@ -174,7 +174,7 @@ impl<'a> Display<'a> {
         let frame = (video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
         let size = Self::window_size(settings);
         let mut warning = None;
-        let (out, renderer) = match GlScreen::open(video, title, size, hidden) {
+        let (out, renderer) = match GlScreen::open(video, title, size, hidden, settings.gl_api) {
             Ok(mut gl) => {
                 if let Err(problem) = gl.select(settings.shader, settings.filter) {
                     warning = Some(problem);
@@ -257,6 +257,14 @@ impl<'a> Display<'a> {
     /// What draws the picture: OpenGL and its version, or SDL's renderer.
     pub fn renderer(&self) -> &str {
         &self.renderer
+    }
+
+    /// The OpenGL the window got, or None where SDL's renderer draws.
+    pub fn gl_context(&self) -> Option<rust_dos::render::context::WindowGl> {
+        match &self.out {
+            Output::Gl(gl) => Some(gl.context()),
+            Output::Sdl { .. } => None,
+        }
     }
 
     /// Why the shader the settings asked for at the start isn't shown.

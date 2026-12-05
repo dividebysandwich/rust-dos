@@ -1143,3 +1143,37 @@ fn file_calls_answer_as_ms_dos_does() {
     assert_eq!(left, ["EXD", "EXF.TXT"]);
     assert_eq!(fs::read(base.join("c/EXF.TXT")).unwrap(), b"file");
 }
+
+/// INT 21h AH=47h writes the path and its NUL, and leaves the rest of
+/// the caller's 64 bytes as they were: MS-DOS 6.22 in 86Box, with the
+/// probe `data/cwd-probe.c` and its results in `data/cwd-probe.txt`.
+/// Stunt Island keeps its file windows' filter right after its buffer;
+/// zeros there left the windows' lists without files (#3207).
+#[test]
+fn get_current_directory_writes_only_the_path_and_its_nul() {
+    let base = scratch("cwd_buffer", &["c/CWDTSTA/SUB"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    for (dir, path) in [
+        (r"C:\", ""),
+        (r"C:\CWDTSTA", "CWDTSTA"),
+        ("SUB", r"CWDTSTA\SUB"),
+    ] {
+        set_dsdx_string(&mut cpu, dir);
+        int21(&mut cpu, 0x3B);
+        assert!(!cf(&cpu), "{dir}");
+        for i in 0..72 {
+            cpu.bus.write_8(0x30000 + i, 0xAA);
+        }
+        cpu.set_reg8(Register::DL, 0);
+        cpu.set_ds(0x3000);
+        cpu.set_si(0);
+        int21(&mut cpu, 0x47);
+        assert!(!cf(&cpu), "{dir}");
+        assert_eq!(cpu.ax(), 0x0100, "{dir}");
+        let got: Vec<u8> = (0..72).map(|i| cpu.bus.read_8(0x30000 + i)).collect();
+        let mut want = path.as_bytes().to_vec();
+        want.push(0);
+        want.resize(72, 0xAA);
+        assert_eq!(got, want, "{dir}");
+    }
+}

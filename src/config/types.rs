@@ -101,6 +101,7 @@ impl Filter {
 }
 
 pub use crate::render::Renderer;
+pub use crate::render::context::GlApi;
 
 impl Renderer {
     /// The setting that stands for what is asked for the 3dfx cards and

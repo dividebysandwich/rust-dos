@@ -69,7 +69,7 @@ fn reference_capture(
 fn xbrz_overlay_uploads_preserve_other_rows_and_recover_missed_revisions() {
     let sdl = sdl3::init().unwrap();
     let video = sdl.video().unwrap();
-    let mut screen = GlScreen::open(&video, "xBRZ overlay bands", (4, 6), true)
+    let mut screen = GlScreen::open(&video, "xBRZ overlay bands", (4, 6), true, GlApi::Auto)
         .unwrap_or_else(|error| panic!("{}", error.reason));
     screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
     let base = Frame::from_rgb(4, 6, vec![80; 4 * 6 * 3]);
@@ -204,7 +204,7 @@ fn xbrz_clean_and_flattened_presentations_share_preparation() {
     use crate::video::{mono, power};
     let sdl = sdl3::init().unwrap();
     let video = sdl.video().unwrap();
-    let mut screen = GlScreen::open(&video, "xBRZ input regression", (16, 12), true)
+    let mut screen = GlScreen::open(&video, "xBRZ input regression", (16, 12), true, GlApi::Auto)
         .unwrap_or_else(|error| panic!("{}", error.reason));
     screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
     let native = Frame::from_rgb(8, 6, (0..144).map(|i| (i * 37) as u8).collect());
@@ -306,7 +306,7 @@ fn xbrz_clean_and_flattened_presentations_share_preparation() {
 fn xbrz_cached_passes_match_reference_and_reuse_source_work() {
     let sdl = sdl3::init().unwrap();
     let video = sdl.video().unwrap();
-    let mut screen = GlScreen::open(&video, "xBRZ cache regression", (32, 24), true)
+    let mut screen = GlScreen::open(&video, "xBRZ cache regression", (32, 24), true, GlApi::Auto)
         .unwrap_or_else(|error| panic!("{}", error.reason));
     for glsl in [Glsl::Gl130, Glsl::Gl150] {
         for pass in [
@@ -472,8 +472,9 @@ fn xbrz_cached_passes_match_reference_and_reuse_source_work() {
 fn rgba_uploads_preserve_full_partial_and_subsampled_rows() {
     let sdl = sdl3::init().unwrap();
     let video = sdl.video().unwrap();
-    let mut screen = GlScreen::open(&video, "RGBA presentation regression", (8, 8), true)
-        .unwrap_or_else(|e| panic!("{}", e.reason));
+    let mut screen =
+        GlScreen::open(&video, "RGBA presentation regression", (8, 8), true, GlApi::Auto)
+            .unwrap_or_else(|e| panic!("{}", e.reason));
     let mut frame = Frame::from_rgb(5, 4, (0..60).collect());
     screen
         .present(&frame, None, 0..4, (5, 4), None, Monochrome::Off)
@@ -551,7 +552,7 @@ fn xbrz_overlays_preserve_native_input_and_filtered_background() {
             .collect(),
     );
     let base = double(&native);
-    let mut screen = GlScreen::open(&video, "xBRZ overlay regression", (16, 12), true)
+    let mut screen = GlScreen::open(&video, "xBRZ overlay regression", (16, 12), true, GlApi::Auto)
         .unwrap_or_else(|e| panic!("{}", e.reason));
     screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
     let layer = Layer {
@@ -676,8 +677,9 @@ fn xbrz_near_colour_edges_use_exact_colour_inequality() {
     ];
     let native = Frame::from_rgb(5, 5, values.into_iter().flat_map(|v| [v, v, v]).collect());
     let base = double(&native);
-    let mut screen = GlScreen::open(&video, "xBRZ near colour regression", (10, 10), true)
-        .unwrap_or_else(|e| panic!("{}", e.reason));
+    let mut screen =
+        GlScreen::open(&video, "xBRZ near colour regression", (10, 10), true, GlApi::Auto)
+            .unwrap_or_else(|e| panic!("{}", e.reason));
     screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
     let output = screen.capture(&base, &base, Monochrome::Off, (10, 10), false).unwrap();
     assert_eq!(&output.rgba[(2 * 10 + 7) * 4..][..3], &[40, 40, 40]);
@@ -707,7 +709,7 @@ fn xbrz_two_colour_pictures_filter_the_same_with_colours_swapped() {
     let sdl = sdl3::init().unwrap();
     let video = sdl.video().unwrap();
     let display = (width as u32 * 2, height as u32 * 2);
-    let mut screen = GlScreen::open(&video, "xBRZ swapped colours", display, true)
+    let mut screen = GlScreen::open(&video, "xBRZ swapped colours", display, true, GlApi::Auto)
         .unwrap_or_else(|e| panic!("{}", e.reason));
     screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
     let mut draw = |swapped: bool| {
@@ -844,7 +846,7 @@ fn persistent_compositions_keep_their_pixels_after_partial_presentation() {
 fn xbrz_incremental_regions_match_full_kernels_after_deferred_updates() {
     let sdl = sdl3::init().unwrap();
     let video = sdl.video().unwrap();
-    let mut screen = GlScreen::open(&video, "xBRZ damage regression", (96, 64), true)
+    let mut screen = GlScreen::open(&video, "xBRZ damage regression", (96, 64), true, GlApi::Auto)
         .unwrap_or_else(|error| panic!("{}", error.reason));
     screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
     let mut native = Frame::from_rgba(
@@ -951,7 +953,7 @@ fn a_toadforce_draws_through_the_windows_host_renderer() {
 
     let sdl = sdl3::init().unwrap();
     let video = sdl.video().unwrap();
-    let mut screen = GlScreen::open(&video, "ToadForce host", (8, 8), true)
+    let mut screen = GlScreen::open(&video, "ToadForce host", (8, 8), true, GlApi::Auto)
         .unwrap_or_else(|e| panic!("{}", e.reason));
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
     let setup = VideoSetup {
@@ -1081,7 +1083,7 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
 
     let sdl = sdl3::init().unwrap();
     let video = sdl.video().unwrap();
-    let mut screen = GlScreen::open(&video, "ToadForce picture", (8, 8), true)
+    let mut screen = GlScreen::open(&video, "ToadForce picture", (8, 8), true, GlApi::Auto)
         .unwrap_or_else(|e| panic!("{}", e.reason));
     for format in [Format::X8R8G8B8, Format::R5G6B5] {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -1283,7 +1285,7 @@ fn nearest(frame: &Frame, (sx, sy): (u32, u32)) -> Vec<u8> {
 fn sharp_and_hard_scaling_are_nearest_sampling_at_whole_number_scales() {
     let sdl = sdl3::init().unwrap();
     let video = sdl.video().unwrap();
-    let mut screen = GlScreen::open(&video, "Sharp scaling", (64, 48), true)
+    let mut screen = GlScreen::open(&video, "Sharp scaling", (64, 48), true, GlApi::Auto)
         .unwrap_or_else(|e| panic!("{}", e.reason));
     let frame = Frame::from_rgb(16, 12, (0..16 * 12 * 3).map(|i| (i * 89 % 251) as u8).collect());
     for filter in [Filter::Sharp, Filter::Hard] {
@@ -1318,7 +1320,7 @@ fn sharp_and_hard_scaling_are_nearest_sampling_at_whole_number_scales() {
 fn hard_scaling_is_nearest_sampling_at_any_scale() {
     let sdl = sdl3::init().unwrap();
     let video = sdl.video().unwrap();
-    let mut screen = GlScreen::open(&video, "Hard scaling", (64, 48), true)
+    let mut screen = GlScreen::open(&video, "Hard scaling", (64, 48), true, GlApi::Auto)
         .unwrap_or_else(|e| panic!("{}", e.reason));
     screen.select(Shader::None, Filter::Hard).unwrap();
     let frame = Frame::from_rgb(12, 12, (0..12 * 12 * 3).map(|i| (i * 89 % 251) as u8).collect());
@@ -1361,7 +1363,7 @@ fn stripe_coverage(values: &[f64], texels: usize) -> Vec<f64> {
 fn sharp_scaling_gives_every_texel_the_same_width_at_two_and_a_half_times() {
     let sdl = sdl3::init().unwrap();
     let video = sdl.video().unwrap();
-    let mut screen = GlScreen::open(&video, "Sharp scaling", (64, 48), true)
+    let mut screen = GlScreen::open(&video, "Sharp scaling", (64, 48), true, GlApi::Auto)
         .unwrap_or_else(|e| panic!("{}", e.reason));
     screen.select(Shader::None, Filter::Sharp).unwrap();
     // White and black columns one texel wide, and rows the same.

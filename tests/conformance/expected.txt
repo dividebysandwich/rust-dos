@@ -196,10 +196,10 @@ kernel32/environ: skipped environ.c:387
 kernel32/environ: skipped environ.c:468
 kernel32/fiber: fiber: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
 kernel32/fiber: skipped fiber.c:190
-kernel32/file: file: 489797 tests executed (0 marked as todo, 0 failures), 16 skipped.
+kernel32/file: file: 489801 tests executed (0 marked as todo, 0 failures), 14 skipped.
 kernel32/file: skipped file.c:757
-kernel32/file: skipped file.c:924 (x2)
-kernel32/file: skipped file.c:926 (x3)
+kernel32/file: skipped file.c:926 (x2)
+kernel32/file: skipped file.c:924
 kernel32/file: skipped file.c:976
 kernel32/file: skipped file.c:1059
 kernel32/file: skipped file.c:1153
@@ -236,9 +236,9 @@ kernel32/module: skipped module.c:242
 kernel32/module: failed module.c:259
 kernel32/module: failed module.c:270
 kernel32/module: failed module.c:282
-kernel32/path: path: 1797 tests executed (0 marked as todo, 0 failures), 11 skipped.
+kernel32/path: path: 1804 tests executed (0 marked as todo, 0 failures), 12 skipped.
 kernel32/path: skipped path.c:1710
-kernel32/path: skipped path.c:926 (x3)
+kernel32/path: skipped path.c:926 (x4)
 kernel32/path: skipped path.c:1036
 kernel32/path: skipped path.c:1224
 kernel32/path: skipped path.c:1371
@@ -606,8 +606,7 @@ user32/win: skipped win.c:5990
 user32/wsprintf: wsprintf: 6 tests executed (0 marked as todo, 0 failures), 0 skipped.
 version/info: info: 164 tests executed (0 marked as todo, 0 failures), 1 skipped.
 version/info: skipped info.c:335
-version/install: install: 17 tests executed (0 marked as todo, 1 failure), 0 skipped.
-version/install: failed install.c:162
+version/install: install: 17 tests executed (0 marked as todo, 0 failures), 0 skipped.
 winmm/capture: capture: 5 tests executed (0 marked as todo, 0 failures), 0 skipped.
 winmm/mci: mci: 79 tests executed (0 marked as todo, 0 failures), 4 skipped.
 winmm/mci: skipped mci.c:438

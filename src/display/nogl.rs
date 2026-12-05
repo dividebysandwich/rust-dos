@@ -29,6 +29,7 @@ impl GlScreen {
         _title: &str,
         _size: (u32, u32),
         _hidden: bool,
+        _api: rust_dos::render::context::GlApi,
     ) -> Result<Self, NoGl> {
         Err(NoGl {
             window: None,
@@ -37,6 +38,10 @@ impl GlScreen {
     }
 
     pub fn renderer(&self) -> &str {
+        match *self {}
+    }
+
+    pub fn context(&self) -> rust_dos::render::context::WindowGl {
         match *self {}
     }
 

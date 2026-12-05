@@ -75,6 +75,16 @@ impl DirEntry {
     }
 }
 
+/// A file's time besides its last change, which INT 21h AX=5704h to
+/// 5707h read and set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stamp {
+    /// When it was last opened.
+    Accessed,
+    /// When it was made.
+    Created,
+}
+
 /// A file the backend opened.
 #[allow(clippy::len_without_is_empty)]
 pub trait Handle: Read + Write + Seek + Send + Sync {
@@ -313,6 +323,41 @@ impl File {
         match self {
             File::Std(file) => file.set_modified(time),
             File::Foreign(file) => Self::handle(file).set_modified(time),
+        }
+    }
+
+    /// When the file was last opened, or made (`Stamp`), where the host
+    /// keeps that. None for a backend's file.
+    pub fn stamp(&self, which: Stamp) -> Option<SystemTime> {
+        let File::Std(file) = self else {
+            return None;
+        };
+        let meta = file.metadata().ok()?;
+        match which {
+            Stamp::Accessed => meta.accessed().ok(),
+            Stamp::Created => meta.created().ok(),
+        }
+    }
+
+    /// Set when the file was last opened, or made. Windows and Apple's
+    /// systems let a file's creation time be set; on other hosts, and for
+    /// a backend's file, it keeps its own.
+    pub fn set_stamp(&self, which: Stamp, time: SystemTime) -> io::Result<()> {
+        let File::Std(file) = self else {
+            return Ok(());
+        };
+        match which {
+            Stamp::Accessed => file.set_times(fs::FileTimes::new().set_accessed(time)),
+            #[cfg(any(windows, target_vendor = "apple"))]
+            Stamp::Created => {
+                #[cfg(target_vendor = "apple")]
+                use std::os::darwin::fs::FileTimesExt;
+                #[cfg(windows)]
+                use std::os::windows::fs::FileTimesExt;
+                file.set_times(fs::FileTimes::new().set_created(time))
+            }
+            #[cfg(not(any(windows, target_vendor = "apple")))]
+            Stamp::Created => Ok(()),
         }
     }
 
