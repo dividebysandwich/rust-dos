@@ -283,8 +283,9 @@ pub(crate) enum Command {
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct MakeConfigArgs {
-    /// Where the configuration goes: exo (eXo's Windows collections: the
-    /// .conf and .bat in eXoWin9x\!win9x\<year>\<game>), rust-dos (a
+    /// Where the configuration goes: exo (eXo's collections: the .conf
+    /// and .bat in eXoWin9x\!win9x\<year>\<game>, or beside the
+    /// dosbox.conf in !dos or !win3x), rust-dos (a
     /// profile in the games folder beside rust-dos's configuration file)
     /// or package (rust-dos.conf in the game's folder, which RetroArch's
     /// core, Batocera and ROCKNIX load as a game)
@@ -292,8 +293,9 @@ pub(crate) struct MakeConfigArgs {
     pub(crate) profile: rust_dos::make_config::Profile,
 
     /// The game's folder, with its disc images; for exo, the one in
-    /// eXoWin9x\<year>. Its name gives the game's name and year when it
-    /// is written as `Name (Year)`
+    /// eXoWin9x\<year>, or the folder in !dos or !win3x with the game's
+    /// dosbox.conf. Its name gives the game's name and year when it is
+    /// written as `Name (Year)`. With --all, the collection's folder
     pub(crate) dir: std::path::PathBuf,
 
     /// The game's name [default: from the folder's name]
@@ -355,6 +357,19 @@ pub(crate) struct MakeConfigArgs {
     /// Replace files that are there
     #[arg(long)]
     pub(crate) force: bool,
+
+    /// Make the configuration of every game of a collection folder:
+    /// eXo's !dos or !win3x, or eXoWin9x's !win9x. Asks the almanac
+    /// nothing, and prints what became of each game. It takes none of the
+    /// options that say one game's name, files or programs
+    #[arg(
+        long,
+        conflicts_with_all = [
+            "name", "year", "slug", "program", "discs", "installed", "game_program", "installer",
+            "game_args",
+        ]
+    )]
+    pub(crate) all: bool,
 
     /// Print the files, and write nothing
     #[arg(long)]

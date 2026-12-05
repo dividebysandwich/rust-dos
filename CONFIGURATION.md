@@ -5414,11 +5414,12 @@ can't be read stops `make-config`. Else its `[autoexec]` becomes a
 the game's program that runs the installer, with no arguments, the `C:`
 and `CD` lines to the program, the program itself (or `CALL` of a batch
 file), and an optional `EXIT`. The lines before that pattern, such as
-`SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program` too. Commands that start the game in another way, from
-a CD's menu program, with `GOTO` and `CHOICE`, or with `BOOT`, stay as
-they are, and `make-config` says so. Commands that test for one program
-and start another on the same drive are a mistake, and `make-config`
-stops with both paths: give the right one with `--game-program`.
+`SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program` too.
+Commands that start the game in another way, from a CD's menu program,
+with `GOTO` and `CHOICE`, or with `BOOT`, stay as they are, and
+`make-config` says so. Commands that test for one program and start
+another on the same drive are a mistake, and `make-config` stops with
+both paths: give the right one with `--game-program`.
 
 ```sh
 rust-dos make-config exo "D:\Exo\eXoWin9x\1998\Monster Truck Madness 2 (1998)" \
@@ -5441,6 +5442,7 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo`) |
 | `--config-dir DIR` | The folder of Rust-DOS's configuration file, for `rust-dos` |
 | `--force` | Replace files that are there |
+| `--all` | Every game of the collection folder `DIR`, for `exo` (below) |
 | `--dry-run` | Print the files, and write nothing |
 
 `make-config` doesn't replace a file that is there without `--force`.
@@ -5449,6 +5451,41 @@ reached or finds several games for the name (it lists them, to give one
 with `--slug`), or a file can't be written. A game the almanac doesn't
 have gets the profile's settings, with a line on standard error saying
 so.
+
+**eXo's DOS and Windows 3.x collections.** Their games are set up for
+DOSBox: each has a folder in `eXo\eXoDOS\!dos` (or
+`eXo\eXoWin3x\!win3x`) with its `dosbox.conf` and a batch file named
+`Name (Year).bat` that starts DOSBox from `eXo`. Given that folder,
+`make-config exo` imports the `dosbox.conf` as Rust-DOS does when it
+loads one (its settings, the drives its `MOUNT` and `IMGMOUNT` lines
+make, its commands), and writes `Name (Year).conf` beside it with the
+drives' paths from there, and `Name (Year).bat` in place of DOSBox's,
+starting `Emulators\Rust-DOS\rust-dos.exe` at the tree's root. Both take
+the name of eXo's batch file, whatever `--name` and `--year` say, and
+replacing it takes `--force`. The `dosbox.conf` stays, and each run
+makes the configuration from it again, so `--force` also replaces what
+was changed by hand in the one an earlier run wrote. The commands
+become a `[launch]` where they end in the pattern above; a game started
+from a batch file of its own (`CALL RUN`) gets it as the `game`, and the
+lines before, such as a `PATH`, a `SET` or a memory manager, stay in
+`[autoexec]`. Where DOSBox's commands end with `EXIT`, the `[launch]`
+gets `exit=true` unless `--exit false` is given.
+
+**A whole collection.** `--all` with a collection's folder (`!dos`,
+`!win3x`, or `eXoWin9x\!win9x`) makes every game's configuration in it.
+It asks the almanac nothing, as eXo's configurations hold the settings
+eXo chose, and takes none of the options that give one game's name,
+year, files or programs. It prints a line for each game that doesn't
+start from a `[launch]` (commands of its own, a program that isn't
+known, a file that couldn't be written), then the counts, and exits
+with 1 when a game's files weren't written. With `--dry-run` it writes
+nothing and only counts, which shows how much of a collection moves to
+`[launch]` before any file changes:
+
+```sh
+rust-dos make-config exo --all --dry-run "D:\eXo\eXoDOS\!dos"
+rust-dos make-config exo --all --force "D:\eXo\eXoWin9x\!win9x"
+```
 
 ## Shipping Rust-DOS with a game
 
