@@ -1991,9 +1991,12 @@ impl Cpu {
             }
             None => {
                 // Clear text VRAM so we don't show leftover text from the
-                // last program's other mode.
+                // last program's other mode: spaces in light grey, as a
+                // mode set leaves it. The teletype keeps a cell's
+                // attribute, so in cells of 00h the shell's and the next
+                // program's text would be black on black.
                 self.bus.vga.vram_text.fill(0);
-                self.bus.text_mem_mut().fill(0);
+                self.bus.text_mem_mut().as_chunks_mut::<2>().0.fill([0x20, 0x07]);
             }
         }
         self.bus.vga.mark_dirty_full();
