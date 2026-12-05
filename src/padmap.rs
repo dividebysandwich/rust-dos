@@ -43,6 +43,11 @@ pub fn input_bit(name: &str) -> Option<u32> {
     INPUTS.iter().position(|n| n.eq_ignore_ascii_case(name)).map(|i| 1 << i)
 }
 
+/// The names of the inputs whose bits are set in `bits`.
+pub fn input_names(bits: u32) -> Vec<&'static str> {
+    INPUTS.iter().enumerate().filter(|(i, _)| bits & 1 << i != 0).map(|(_, n)| *n).collect()
+}
+
 /// A host gamepad as a front end reads it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PadSnapshot {

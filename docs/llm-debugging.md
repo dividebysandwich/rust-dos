@@ -355,6 +355,16 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `"settings_window": true`, screenshots show the window, and keys and
   mouse clicks go to the window instead of the machine. Recordings and
   Ctrl+F5's screenshots leave it out, unless `record_ui` is on.
+- **A host gamepad:** `POST /api/host/pad {"held":["select","start"]}`
+  plugs in an SDL virtual gamepad, as if one were plugged into the PC,
+  and holds the inputs named (`padmap`'s names: `up`, `a`, `l2`,
+  `lstick_left`, `select` and the others of `[gamepad]`), letting go of
+  the rest; `{"held":[]}` lets go of all. `DELETE /api/host/pad` unplugs
+  it. The front end reads it as it reads a real pad, so it reaches the
+  settings window's pad keys (`pad_menu_hold`), a game's `[gamepad]`
+  mapping and the game port. It isn't input to the machine: it doesn't
+  queue, wait or go in recordings, and the front end reads it at its
+  next frame. Only the program has it, not the libretro core.
 
 ### Scripts that wait for the machine
 

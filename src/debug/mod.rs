@@ -432,6 +432,9 @@ pub enum Cmd {
     Gus,
     Sound,
     Awe32,
+    /// A host gamepad that the front end makes (an SDL virtual gamepad),
+    /// with these inputs held (`padmap::INPUTS` bits); `None` unplugs it.
+    HostPad { held: Option<u32> },
     Drives,
     Mount {
         drive: String,
@@ -950,6 +953,9 @@ pub struct DebugHub {
     ui_pointer: (i32, i32),
     /// Ctrl+F12 came in: open or close the settings window.
     hotkey: bool,
+    /// The virtual host gamepad's inputs to set, or `Some(None)` to
+    /// unplug it (`take_host_pad`).
+    host_pad: Option<Option<u32>>,
     /// Ctrl+Shift+S came in: show or hide the sound visualizer.
     sound_viz_key: bool,
     /// reboot_shell closed the program: the front end releases its part.
@@ -1082,6 +1088,7 @@ impl DebugHub {
             ui_input: Vec::new(),
             ui_pointer: (0, 0),
             hotkey: false,
+            host_pad: None,
             sound_viz_key: false,
             closed_program: false,
             state_requests: Vec::new(),

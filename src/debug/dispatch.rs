@@ -302,6 +302,10 @@ impl DebugHub {
                 let held = self.deterministic.is_some() && self.paused && !self.divert;
                 Reply::Json(json!({"ok": true, "queued": self.input_pending(), "held": held}))
             }
+            Cmd::HostPad { held } => {
+                self.host_pad = Some(held);
+                Reply::Json(json!({"ok": true, "held": held.map(rust_dos::padmap::input_names)}))
+            }
             Cmd::InputClear => {
                 let mut cancelled = Vec::new();
                 // The window's input, which `--record-input` queues, isn't

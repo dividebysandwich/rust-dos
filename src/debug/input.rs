@@ -382,6 +382,12 @@ impl DebugHub {
         std::mem::take(&mut self.ui_input)
     }
 
+    /// The virtual host gamepad's inputs to set since the last call, or
+    /// `Some(None)` to unplug it (`/api/host/pad`).
+    pub fn take_host_pad(&mut self) -> Option<Option<u32>> {
+        self.host_pad.take()
+    }
+
     /// Whether a remote Ctrl+F12 came in since the last call.
     pub fn take_hotkey(&mut self) -> bool {
         std::mem::take(&mut self.hotkey)

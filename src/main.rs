@@ -433,6 +433,9 @@ fn main() -> Result<ExitCode, String> {
     // The right button held still opening the settings window
     // (`mouse_menu_hold`), for a TV or a remote without F12.
     let mut menu_hold = rust_dos::menu_hold::MenuHold::default();
+    // A gamepad that the debug server plugs in and presses
+    // (`/api/host/pad`), for checks with no pad at hand.
+    let mut virtual_pad = input::VirtualPad::default();
     // The text selected with the right button while the mouse isn't
     // captured (Ctrl+Shift+C copies it), and the text being pasted
     // (Ctrl+Shift+V).
@@ -1659,6 +1662,17 @@ fn main() -> Result<ExitCode, String> {
             match input {
                 debug::UiInput::Key(key) => ui.key(key, &mut host!()),
                 debug::UiInput::Click(x, y) => ui.click(x, y, &mut host!()),
+            }
+        }
+        // The debug server's host gamepad (`/api/host/pad`): SDL plugs it
+        // in, and the window reads it as any other pad.
+        if let Some(held) = dbg.take_host_pad() {
+            match held {
+                Some(held) => match virtual_pad.set(&sdl_context, held) {
+                    Ok(()) => {}
+                    Err(e) => cpu.bus.log_string(&format!("[INPUT] Virtual gamepad: {}", e)),
+                },
+                None => virtual_pad.unplug(),
             }
         }
 
