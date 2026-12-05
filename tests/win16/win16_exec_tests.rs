@@ -319,10 +319,11 @@ fn win32_program(code: u8) -> Vec<u8> {
 fn a_program_starts_a_win32_program() {
     // WinExec("C:\WIN32.EXE"): on Windows 98 a Windows 3.1 program
     // starts a Win32 one as a process of its own, as InstallShield's
-    // setup launcher starts its engine, and WinExec gives 33. The program
-    // ends at once with 10h if WinExec gave anything else, else with 1,
-    // which DOS gets: it is the process DOS started. The Win32 program
-    // runs on and ends with 9.
+    // setup launcher starts its engine, and WinExec gives 33. The Win32
+    // program ends with 9, before WinExec returns, as WinExec waits for
+    // it to be idle or to end. The Windows 3.1 program then ends with 10h
+    // if WinExec gave anything else, else with 1, which DOS gets: it is
+    // the process DOS started.
     let mut code = Code::new();
     let path_at = code.here() + 2;
     code.push_far(0)

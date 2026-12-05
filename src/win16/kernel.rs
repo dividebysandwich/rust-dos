@@ -1705,7 +1705,9 @@ const EXEC_IDLE_MS: u32 = 30_000;
 /// they return once it waits for input, or after 30 seconds, as Wine's
 /// LoadModule16 does with USER32's WaitForInputIdle: the caller finds
 /// the program's first window, as a setup that waits for an installer
-/// to close needs (`post_win_exec`).
+/// to close needs (`post_win_exec`). A DOS program takes the same path:
+/// it runs to its end in its DOS machine first (win32/dosvm.rs), and
+/// the wait for it fails at once, as it has no idle event.
 fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>) -> Option<u32> {
     match started {
         Ok(task::Started {
