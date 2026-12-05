@@ -3201,11 +3201,12 @@ that names the game, so the built-in Windows can learn to run it. Until
 then, run it in an image.
 
 `windows=builtin` turns [`win32`](#emulator) on while the game plays,
-and back to the configuration's value when it ends, unless the profile
-itself has `win32=false`, as the settings window writes there when
-"Built-in Windows" is turned off and saved while the game plays; the
-profile then gets a warning. With `windows=image` the profile gets a
-warning when its `[autoexec]` boots nothing (see
+and back when it ends: to the configuration's value, or in the browser
+to the value before the game. A profile that has its own `win32=false`,
+as the settings window writes there when "Built-in Windows" is turned
+off and saved while the game plays, keeps it off and gets a warning.
+With `windows=image` the profile gets a warning when its `[autoexec]`
+boots nothing (see
 [an operating system](GAME-PACKAGES.md#an-operating-system)). A GOG
 install whose launcher starts a Windows program gets a `windows=builtin`
 profile when it is [imported](#game-profiles). The rest of this section
