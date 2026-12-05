@@ -546,6 +546,48 @@ fn retains_distinct_temporary_variants_without_overwriting() {
 }
 
 #[test]
+fn retains_both_galaxy_and_direct_icons() {
+    let galaxy = b"authored galaxy icon";
+    let direct = b"authored direct icon";
+    let md5_hex: String = Md5::digest(galaxy)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(galaxy).unwrap();
+    let compressed = encoder.finish().unwrap();
+    let files = [
+        FixtureFile {
+            destination: "{tmp}/part".into(),
+            before: format!("before_install('{md5_hex}', 'goggame-1.ico', 1)"),
+            after: format!("after_install('', {}, {})", compressed.len(), galaxy.len()),
+            data: compressed,
+        },
+        FixtureFile {
+            destination: "{app}/GOGGAME-1.ICO".into(),
+            before: String::new(),
+            after: String::new(),
+            data: direct.to_vec(),
+        },
+    ];
+    let path = on_disk(&fixture(Version::V562, &files));
+    let installer = Installer::open_path(&path).unwrap();
+    assert_eq!(installer.members().len(), 2);
+    assert_eq!(installer.members()[0].path, "app/goggame-1.ico");
+    assert_eq!(
+        installer.members()[1].path,
+        "app/GOGGAME-1.inno-variant-1.ICO"
+    );
+    let mut first = Vec::new();
+    let mut second = Vec::new();
+    installer.copy_entry(0, &mut first).unwrap();
+    installer.copy_entry(1, &mut second).unwrap();
+    assert_eq!(first, galaxy);
+    assert_eq!(second, direct);
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn auxiliary_file_row_does_not_need_a_data_location() {
     // A real 5.6.2 GOG installer has an empty-destination type-1 row with
     // a location index beyond the data table. Only payload rows use it.

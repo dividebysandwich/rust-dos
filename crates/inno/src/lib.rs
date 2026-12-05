@@ -717,13 +717,23 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
                 }
                 continue;
             }
-            // Temporary installer files have no game destination. Keep
-            // variants without choosing a language or overwriting one.
-            require(folded.starts_with("tmp/"), "colliding Inno output paths")?;
-            let candidate = format!(
-                "{}.inno-variant-{}",
-                member.path, member.locations[0].location
-            );
+            // Temporary installer files and icons can retain both
+            // variants without choosing between executable game data.
+            let icon_variant = folded.starts_with("app/")
+                && folded.ends_with(".ico")
+                && earlier.galaxy
+                && !member.galaxy;
+            require(
+                folded.starts_with("tmp/") || icon_variant,
+                "colliding Inno output paths",
+            )?;
+            let suffix = format!(".inno-variant-{}", member.locations[0].location);
+            let candidate = if icon_variant {
+                let stem = member.path.len() - 4;
+                format!("{}{}{}", &member.path[..stem], suffix, &member.path[stem..])
+            } else {
+                format!("{}{}", member.path, suffix)
+            };
             let key = candidate.to_lowercase();
             require(
                 !reserved.contains(&key) && !names.contains_key(&key),
