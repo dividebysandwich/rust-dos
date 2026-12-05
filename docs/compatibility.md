@@ -1199,17 +1199,20 @@ opcode, `win32_version=98se` when a message names the version, more
   FOF.EXE
   ```
 
-* **Future Cop: L.A.P.D.**: `win32_depth=16`, and
-  `win32_desktop=800x600` for the window its menu opens at 640x480.
-  The menu draws in a window, in the desktop's format, and its picture
-  loader takes only 16 bits a pixel: on a deeper desktop the game
-  closes after the intro. The disc image goes on D:, and C: is an
-  empty folder before the first start. Pick Install on the disc's menu
-  and keep the Typical install into its default folder, which the `IF`
-  line below looks for. The installer's 3D Setup picks the software
-  renderer for a card it doesn't know. For Direct3D, run
+* **Future Cop: L.A.P.D.**: `win32_depth=16` and
+  `win32_desktop=800x600`. The menu draws in a window, in the desktop's
+  format, and its picture loader takes only 16 bits a pixel: on a
+  deeper desktop, such as the 32 bits of the
+  [ToadForce](../CONFIGURATION.md#toadforce)'s, the game closes after
+  the intro. The menu's window is 640x480, which with its frame doesn't
+  fit the default 640x480 desktop. The disc image goes on D:, and C: is
+  an empty folder before the first start. Pick Install on the disc's
+  menu and keep the Typical install into its default folder, which the
+  `IF` line below looks for. The installer's 3D Setup picks the
+  software renderer for a card it doesn't know. For Direct3D, run
   `setup\3DSETUP.EXE` in the game's folder once, pick "Direct3D Device
-  1" and accept the warning.
+  1" and accept the warning ([running the setup on first
+  start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
   [game]
