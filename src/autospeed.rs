@@ -2007,8 +2007,8 @@ pub struct AutoSpeed {
     /// for, the latest in the lowest bit (`RETRACE_LOSSES`).
     retrace_losses: u8,
     /// The speed of the first retrace lost that didn't recur, since the
-    /// last reset: such losses raise the floor no more than `TWO_STEPS`
-    /// above it (`lost_retraces_at`).
+    /// last reset or the floor last lapsed: such losses raise the floor no
+    /// more than `TWO_STEPS` above it (`lost_retraces_at`).
     sparse_from: Option<u32>,
     /// The measurements in a row since `lagged` and `fell_at` were last set
     /// that kept up while the host's estimate read `FIRST_STEP` times the
@@ -2505,27 +2505,51 @@ impl AutoSpeed {
         floor as f64
     }
 
-    /// `speed` lost retraces the program waited for: a `FINE_STEP` up, at
-    /// any speed where they `recur` (`RETRACE_LOSSES`). Losses further
-    /// apart raise it too, as Prehistorik 2's below 10,000 do, but no more
-    /// than `TWO_STEPS` above the speed of the first of them since the
-    /// last reset (`sparse_from`). A floor raised for each without that
-    /// limit climbs for as long as a program runs whose losses come at any
-    /// speed, as Jill of the Jungle's demo's do, since the speed sits at
-    /// the floor when the next one comes (#3141).
+    /// `speed` lost retraces the program waited for: the floor goes a
+    /// `FINE_STEP` above it, at any speed where they `recur`
+    /// (`RETRACE_LOSSES`). Losses further apart raise the floor too, as
+    /// Prehistorik 2's below 10,000 do, but no more than `TWO_STEPS` above
+    /// the speed of the first of them (`sparse_from`). A floor raised for
+    /// each without that limit climbs for as long as a program runs whose
+    /// losses come at any speed, as Jill of the Jungle's demo's do, since
+    /// the speed sits at the floor when the next one comes (#3141). The
+    /// first counts only up to `TWO_STEPS` above the least speed held, as
+    /// in `lost_frames`: a speed that noise sent up that far would set the
+    /// limit, and keep a floor, far above what the program runs at.
     fn lost_retraces_at(&mut self, speed: u32, recur: bool, top: u32) -> f64 {
         if recur {
             return self.lost_retraces(speed, FINE_STEP, top);
         }
-        let from = *self.sparse_from.get_or_insert(speed);
+        let floor = self.floor.map(|(floor, _)| floor);
+        let far = self.least_held.is_some_and(|least| speed as f64 > least as f64 * TWO_STEPS);
+        let from = match self.sparse_from {
+            Some(from) => from,
+            None if far => return floor.unwrap_or(0) as f64,
+            None => *self.sparse_from.insert(speed),
+        };
         let most = (from as f64 * TWO_STEPS) as u32;
         if speed >= most {
             // Kept, for as long as they go on.
-            let floor = self.floor.map_or(most, |(floor, _)| floor);
+            let floor = floor.unwrap_or(most.min(top));
             self.floor = Some((floor, FLOOR_WINDOWS));
             return floor as f64;
         }
         self.lost_retraces(speed, FINE_STEP, top.min(most))
+    }
+
+    /// A measurement's count down of the floor (`FLOOR_WINDOWS`). One that
+    /// lapses ends the sparse retrace losses that kept it: those that come
+    /// after start their own limit (`sparse_from`), so that a scene's
+    /// losses aren't held to the speed of another's minutes before.
+    fn count_down_floor(&mut self) {
+        match self.floor {
+            Some((floor, left)) if left > 1 => self.floor = Some((floor, left - 1)),
+            Some(_) => {
+                self.floor = None;
+                self.sparse_from = None;
+            }
+            None => {}
+        }
     }
 
     /// The frame rate to keep, for a speed that drew `fps`: the record's, if
@@ -3087,12 +3111,13 @@ impl AutoSpeed {
 
     /// `decide`'s search, before the CPU model's most for real mode.
     fn search(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
-        // Retraces lost often enough for more speed to stop them
-        // (`RETRACE_LOSSES`). A measurement the host fell behind in
-        // loses them to the host, so it doesn't count towards that.
-        let lost = m.missed + m.overran > 0;
-        let program_lost = lost && m.pace >= KEPT_UP;
-        self.retrace_losses = (self.retrace_losses << 1) | program_lost as u8;
+        // Retraces the program lost, and whether it lost them often enough
+        // for more speed to stop them (`RETRACE_LOSSES`). A measurement the
+        // host fell behind in loses them to the host, a hitch the smoothed
+        // pace doesn't show as lagging included: they neither count towards
+        // that nor raise the floor.
+        let lost = m.missed + m.overran > 0 && m.pace >= KEPT_UP;
+        self.retrace_losses = (self.retrace_losses << 1) | lost as u8;
         let losses_recur = lost && self.retrace_losses.count_ones() >= RETRACE_LOSSES;
         let top = host_max.max(self.least(protected, host_max));
         let c = current as f64;
@@ -3284,13 +3309,11 @@ impl AutoSpeed {
             // set stays, and frames lost here as often as a speed too low
             // loses them (`RETRACE_LOSSES`) raise it, so that the speed
             // steps down to it and not past it.
-            let floor = self
-                .floor
-                .filter(|&(_, left)| left > 1)
-                .map(|(floor, left)| (floor, left - 1));
+            self.count_down_floor();
+            let floor = self.floor;
             self.restart_search();
             self.floor = floor;
-            let least = if losses_recur && !lagged {
+            let least = if losses_recur {
                 self.lost_retraces(current, FINE_STEP, top)
             } else {
                 floor.map_or(0.0, |(floor, _)| floor as f64)
@@ -3336,10 +3359,7 @@ impl AutoSpeed {
                 clamp(judged * WAITING_STEP)
             };
         };
-        self.floor = self
-            .floor
-            .filter(|&(_, left)| left > 1)
-            .map(|(floor, left)| (floor, left - 1));
+        self.count_down_floor();
         // The flips' pacing at this speed, over the measurements since it
         // was set, and whether too many frames came late (`UNEVEN`). Not
         // from measurements behind: the host's hitches move the flips. A
@@ -8485,6 +8505,41 @@ mod tests {
         auto.decide(20_000, &behind, true, HOST);
         auto.decide(20_000, &m, true, HOST);
         assert_eq!(auto.retrace_losses, 0b001);
+        // A hitch of the host, which the smoothed pace doesn't show as
+        // lagging, loses them to the host too.
+        let hitch = Measurement { pace: 0.9, ..m };
+        auto.decide(20_000, &hitch, true, HOST);
+        assert_eq!(auto.retrace_losses, 0b0010);
+    }
+
+    #[test]
+    fn a_sparse_retrace_loss_far_above_the_held_speed_sets_no_floor() {
+        // A run that noise sent up to 500,000, in a program that holds at
+        // 85,000: neither a floor nor the limit of sparse losses there.
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.least_held = Some(85_000);
+        auto.lost_retraces_at(500_000, false, HOST);
+        assert_eq!((auto.floor, auto.sparse_from), (None, None));
+        // At the speed it holds at, a step up.
+        auto.lost_retraces_at(85_000, false, HOST);
+        assert_eq!(auto.sparse_from, Some(85_000));
+        assert!((97_749..=97_750).contains(&auto.floor.map_or(0, |f| f.0)));
+    }
+
+    #[test]
+    fn a_floor_that_lapses_ends_the_limit_of_sparse_retrace_losses() {
+        // Losses now and then at 3000, then none until the floor lapses:
+        // those of a later scene at 20,000 raise it from there.
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.lost_retraces_at(3000, false, HOST);
+        assert_eq!(auto.sparse_from, Some(3000));
+        for _ in 0..FLOOR_WINDOWS {
+            auto.count_down_floor();
+        }
+        assert_eq!((auto.floor, auto.sparse_from), (None, None));
+        auto.lost_retraces_at(20_000, false, HOST);
+        assert_eq!(auto.sparse_from, Some(20_000));
+        assert!((22_999..=23_000).contains(&auto.floor.map_or(0, |f| f.0)));
     }
 
     #[test]
