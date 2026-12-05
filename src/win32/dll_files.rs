@@ -44,11 +44,12 @@
 //!
 //! So do WIN.INI and SYSTEM.INI, which every Windows has in its
 //! directory (`INI_FILES`). Rally Challenge's setup copies WIN.INI to
-//! make its own INI file, and tried again forever while it wasn't there.
+//! start its own INI file, and tries again forever while it isn't there.
 //! Each has the sections a Windows 98 SE install starts it with and no
-//! keys, so the profile functions find each key missing and give its
-//! default, as they did without the file. Writing a key makes the file
-//! the drive's, as writing to any of these files does.
+//! keys: the profile functions find each key missing and give its
+//! default, as they did without the file, and list the sections. Writing
+//! a key makes the file the drive's, as writing to any of these files
+//! does.
 
 use super::forwarders;
 use super::loader::{self, FONTS_DIR, SYSTEM_DIR, WINDOWS_DIR};
