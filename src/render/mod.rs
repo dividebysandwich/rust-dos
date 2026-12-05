@@ -4,10 +4,13 @@
 //! a card draws stays in its own module (#2937).
 //!
 //! - `pool`: the raster threads, which draw the rows of a frame in turn.
+//! - `overlay`: the band of rows the window draws over a card's
+//!   picture.
 //! - `program`: compiling and linking the cards' shaders.
 //! - `readback`: reading a buffer back from the host's OpenGL.
 //! - `Renderer`: what draws the cards' pictures, the setting's values.
 
+pub mod overlay;
 pub mod pool;
 #[cfg(feature = "voodoo-gl")]
 pub mod program;

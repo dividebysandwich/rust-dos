@@ -58,6 +58,7 @@ use super::raster::sample::{Address, Filter, Mip, Tex};
 use super::raster::span;
 use super::raster::texel::{self, Rgba};
 use super::raster::vertex::ScreenVertex;
+use crate::render::overlay;
 use crate::render::program::{Locations, Program, compile};
 use crate::render::readback;
 use crate::video::Frame;
@@ -612,6 +613,9 @@ pub struct ToadForceGl {
     /// The bytes of the last read back, kept from read to read for
     /// their room.
     read_bytes: Vec<u8>,
+    /// The pixels drawn over the picture last composed, kept from one
+    /// picture to the next for their room (`composite`).
+    over: Vec<u8>,
     /// The texture slots of a batch's runs, kept for their room too.
     slots: Vec<usize>,
     /// For the status: the runs drawn, and the surfaces and textures
@@ -738,6 +742,7 @@ impl ToadForceGl {
                 batch: 0,
                 vertex_bytes: Vec::new(),
                 read_bytes: Vec::new(),
+                over: Vec::new(),
                 slots: Vec::new(),
                 runs: 0,
                 transformed: 0,
@@ -2083,25 +2088,7 @@ impl ToadForceGl {
         let (w, h) = (size.0 as i32, size.1 as i32);
         // The rows where something is drawn over the machine's picture,
         // and their pixels: opaque where the two differ.
-        let fits = |frame: &Frame| (frame.width, frame.height) == size;
-        let row = size.0 as usize * 4;
-        let mut over = None;
-        if fits(screen) && fits(base) && screen.rgba != base.rgba {
-            let differs = |y: &usize| {
-                let at = y * row..(y + 1) * row;
-                screen.rgba[at.clone()] != base.rgba[at]
-            };
-            let rows = 0..size.1 as usize;
-            let first = rows.clone().find(differs).unwrap_or(0);
-            let last = rows.rev().find(differs).unwrap_or(0);
-            let bytes = first * row..(last + 1) * row;
-            let mut pixels = screen.rgba[bytes.clone()].to_vec();
-            let pairs = pixels.as_chunks_mut::<4>().0.iter_mut();
-            for (pixel, under) in pairs.zip(base.rgba[bytes].as_chunks::<4>().0) {
-                pixel[3] = if *pixel == *under { 0 } else { 255 };
-            }
-            over = Some((first as i32, (last + 1 - first) as i32, pixels));
-        }
+        let over = overlay::band(screen, base, size, &mut self.over);
         self.presents += 1;
         let gl = Rc::clone(&self.gl);
         // The window draws the picture and swaps its buffers next, which
@@ -2177,9 +2164,10 @@ impl ToadForceGl {
             // The textures `CONVERT` fills, and what is drawn over the
             // picture, keep their colours.
             gl.uniform_1_i32(uniforms.ramp_on.as_ref(), 0);
-            if let Some((first, rows, pixels)) = over {
+            if let Some((first, rows)) = over {
+                let (first, rows) = (first as i32, rows as i32);
                 gl.bind_texture(glow::TEXTURE_2D, Some(staging));
-                let data = glow::PixelUnpackData::Slice(Some(&pixels));
+                let data = glow::PixelUnpackData::Slice(Some(&self.over));
                 let (format, kind) = (glow::RGBA, glow::UNSIGNED_BYTE);
                 gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, first, w, rows, format, kind, data);
                 // Over the picture where they are opaque, and the
