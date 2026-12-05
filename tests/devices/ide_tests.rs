@@ -289,25 +289,73 @@ fn sectors_whose_edc_fails_are_read_errors() {
     let user = [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, 0x10, 0, 0];
     let data = packet(&mut bus, user, 0xFFFE).unwrap();
     assert_eq!(data, packet(&mut bus, read10(bad + 1, 1), 2048).unwrap());
-    // The first track's pregap, before 00:02:00, isn't in the image but
-    // is on the disc: Mode 1 sectors of zeros, which drives read.
-    let pregap = [0xB9, 0, 0, 0, 1, 2, 0, 1, 3, 0x10, 0, 0];
-    assert_eq!(packet(&mut bus, pregap, 2048).unwrap(), vec![0; 2048]);
-    let raw = packet(&mut bus, read_cd(u32::MAX), 2352).unwrap();
-    assert_eq!(raw[12..16], [0, 1, 0x74, 1], "header of 00:01:74, Mode 1");
-    let edc = u32::from_le_bytes(raw[2064..2068].try_into().unwrap());
-    assert_eq!(edc, rust_dos::cdrom::edc(&raw[..2064]));
-    assert_eq!(raw[16..2064], [0; 2048]);
-    // A read from the pregap goes on into sector 0, and each sector's
-    // formatted Q says where it is: track 1's index 0 at 00:01:74, then
-    // its index 1 at 00:02:00.
-    let across = [0xB9, 0, 0, 0, 1, 74, 0, 2, 1, 0x10, 2, 0];
-    let data = packet(&mut bus, across, 0xFFFE).unwrap();
-    assert_eq!(data.len(), 2 * (2048 + 16));
-    assert_eq!(data[..2048], [0; 2048]);
-    assert_eq!(data[2048..2058], [0x41, 1, 0, 0, 0, 0, 0, 0, 1, 0x74]);
-    assert_eq!(data[2064..2064 + 2048], image[..2048]);
-    assert_eq!(data[4112..4122], [0x41, 1, 1, 0, 0, 0, 0, 0, 2, 0]);
+}
+
+/// The first track's pregap in an image that doesn't keep it, against
+/// an LG BU40N with a pressed disc (`data/cd-drive-pregap.md`): the drive
+/// reads LBA -100 to -1 and fails the 50 sectors before them. What the
+/// disc holds in those 100 isn't in the image, so they fail as sectors
+/// the drive can't read.
+#[test]
+fn the_first_track_s_pregap_that_the_image_doesn_t_keep_fails() {
+    let (mut bus, _) = drive("pregap");
+    let msf = |lba: i32| {
+        let f = (lba + 150) as u32;
+        [(f / 75 / 60) as u8, (f / 75 % 60) as u8, (f % 75) as u8]
+    };
+    // READ CD MSF of one sector, its user data (as the drive was probed)
+    // or the whole sector.
+    let read_cd_msf = |lba: i32, fields: u8| {
+        let (s, e) = (msf(lba), msf(lba + 1));
+        [0xB9, 0, 0, s[0], s[1], s[2], e[0], e[1], e[2], fields, 0, 0]
+    };
+    let read_cd = |lba: i32, fields: u8| {
+        let l = lba.to_be_bytes();
+        [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, fields, 0, 0]
+    };
+    let info = |bus: &mut Bus| {
+        let s = packet(bus, [0x03, 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0], 18).unwrap();
+        (s[0] & 0x80 != 0).then(|| i32::from_be_bytes(s[3..7].try_into().unwrap()))
+    };
+    // LBA -100 to -1: MEDIUM ERROR, L-EC UNCORRECTABLE ERROR, as for a
+    // sector of the disc the drive can't read, naming the sector.
+    for lba in [-100, -73, -38, -3, -1] {
+        for cdb in [
+            read_cd_msf(lba, 0x10),
+            read_cd_msf(lba, 0xF8),
+            read_cd(lba, 0x10),
+            read_cd(lba, 0xF8),
+            read10(lba as u32, 1),
+        ] {
+            assert_eq!(packet(&mut bus, cdb, 0xFFFE), Err(0x34), "{lba}: {cdb:02X?}");
+            assert_eq!(sense(&mut bus), (0x03, 0x11, 0x05), "{lba}: {cdb:02X?}");
+            packet(&mut bus, cdb, 0xFFFE).unwrap_err();
+            assert_eq!(info(&mut bus), Some(lba), "{cdb:02X?}");
+        }
+    }
+    // LBA -150 to -101: READ CD MSF fails with ILLEGAL REQUEST, INVALID
+    // FIELD IN CDB, READ CD by LBA with MEDIUM ERROR, NO SEEK COMPLETE.
+    for lba in [-150, -120, -101] {
+        for fields in [0x10, 0xF8] {
+            assert_eq!(packet(&mut bus, read_cd_msf(lba, fields), 0xFFFE), Err(0x54));
+            assert_eq!(sense(&mut bus), (0x05, 0x24, 0x00), "{lba}");
+            assert_eq!(packet(&mut bus, read_cd(lba, fields), 0xFFFE), Err(0x34));
+            assert_eq!(sense(&mut bus), (0x03, 0x02, 0x00), "{lba}");
+        }
+        assert_eq!(packet(&mut bus, read10(lba as u32, 1), 0xFFFE), Err(0x34));
+        assert_eq!(sense(&mut bus), (0x03, 0x02, 0x00), "{lba}");
+    }
+    // A read from the pregap into sector 0 fails at its first sector.
+    let across = [0xB9, 0, 0, 0, 1, 74, 0, 2, 1, 0x10, 0, 0];
+    assert_eq!(packet(&mut bus, across, 0xFFFE), Err(0x34));
+    assert_eq!(info(&mut bus), Some(-1));
+    // The subchannel alone reads: each sector's formatted Q says where
+    // it is, track 1's index 0 at 00:01:74, then its index 1 at 00:02:00.
+    let q = [0xB9, 0, 0, 0, 1, 74, 0, 2, 1, 0, 2, 0];
+    let data = packet(&mut bus, q, 0xFFFE).unwrap();
+    assert_eq!(data.len(), 2 * 16);
+    assert_eq!(data[..10], [0x41, 1, 0, 0, 0, 0, 0, 0, 1, 0x74]);
+    assert_eq!(data[16..26], [0x41, 1, 1, 0, 0, 0, 0, 0, 2, 0]);
 }
 
 #[test]
