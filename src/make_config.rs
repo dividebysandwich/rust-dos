@@ -722,7 +722,11 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
         }
         None => None,
     };
-    let Ok(game) = launch::dos_path(&program) else {
+    // A `%` in a path came from a variable (`CD %GAMEDIR%`), which the
+    // lines expand. `[launch]` writes `%` as `%%`, a `%` itself, so these
+    // lines stay as they are.
+    let variable = program.contains('%') || installer.as_ref().is_some_and(|i| i.contains('%'));
+    let Some(game) = launch::dos_path(&program).ok().filter(|_| !variable) else {
         return Ok(None);
     };
     let launch = Launch { game, installer, args: (!args.is_empty()).then_some(args), exit };
@@ -1143,6 +1147,14 @@ mod tests {
         let config = crate::config::parse(&text, Path::new("/"), None);
         assert!(config.errors.is_empty(), "{:?}", config.errors);
         assert_eq!(config.launch, Some(s.launch));
+    }
+
+    #[test]
+    fn a_variable_in_a_path_stays_in_autoexec() {
+        // [launch] would write the % as %%, which the lines don't expand.
+        let lines =
+            autoexec("C:\nIF NOT EXIST %G%\\GAME.EXE D:\\SETUP.EXE\ncd %G%\nGAME.EXE\nexit");
+        assert_eq!(split_autoexec(&lines), Ok(None));
     }
 
     #[test]
