@@ -24,6 +24,7 @@ const SOUND_LOADS: [u16; 2] = [4, SOUND_VERSION];
 const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
+const MOUSE_CURSOR_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
 const LABEL_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
@@ -401,6 +402,9 @@ impl Bus {
         // VCPI's, in a section of its own so states saved before it load
         // (with none of its pages handed out).
         w.section(b"VCPI", VCPI_VERSION, |w| vcpi.save(w));
+        // The mouse cursor a program defined, in a section of its own so
+        // states saved before it load (with the driver's arrow).
+        w.section(b"MCUR", MOUSE_CURSOR_VERSION, |w| mouse.graphics_cursor.save(w));
         // The locked ranges of open files (INT 21h AH=5Ch), only with any,
         // so other states are as they were.
         if !disk.locks().is_empty() {
@@ -882,6 +886,10 @@ impl Bus {
             vcpi.load(&mut r.section(b"VCPI", VCPI_VERSION)?)?;
         } else {
             *vcpi = crate::vcpi::Vcpi::default();
+        }
+        mouse.graphics_cursor = None;
+        if r.next_is(b"MCUR") {
+            mouse.graphics_cursor.load(&mut r.section(b"MCUR", MOUSE_CURSOR_VERSION)?)?;
         }
         if r.next_is(b"LOCK") {
             let mut locks = Vec::new();

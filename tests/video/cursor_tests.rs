@@ -84,3 +84,47 @@ fn the_prompt_starts_with_the_bottom_cursor() {
     let cpu = machine(Adapter::Vga);
     assert_eq!(cursor_lines(&cpu), vec![13, 14]);
 }
+
+/// The mouse driver's call AX with CX and DX.
+fn int33(cpu: &mut Cpu, ax: u16, cx: u16, dx: u16) {
+    cpu.set_ax(ax);
+    cpu.set_cx(cx);
+    cpu.set_dx(dx);
+    rust_dos::interrupts::int33::handle(cpu);
+}
+
+#[test]
+fn the_mouse_cursor_a_program_defines_shows_at_its_hot_spot() {
+    // Mode 12h, a crosshair whose hot spot is its centre (7, 7), at
+    // (100, 100): the cross's pixels are white around that point, and the
+    // rest of the bitmap keeps the picture under it.
+    let mut cpu = machine(Adapter::Vga);
+    int10(&mut cpu, 0x0012, 0, 0);
+    int33(&mut cpu, 0x0000, 0, 0);
+    let screen: [u16; 16] = std::array::from_fn(|row| if row == 7 { 0x0000 } else { 0xFEFF });
+    let cursor: [u16; 16] = std::array::from_fn(|row| if row == 7 { 0xFFFF } else { 0x0100 });
+    for (i, word) in screen.iter().chain(&cursor).enumerate() {
+        cpu.bus.write_16(0x2000 + i * 2, *word);
+    }
+    cpu.set_reg16(iced_x86::Register::ES, 0x0200);
+    cpu.set_reg16(iced_x86::Register::BX, 7);
+    int33(&mut cpu, 0x0009, 7, 0x0000);
+    int33(&mut cpu, 0x0004, 100, 100);
+    int33(&mut cpu, 0x0001, 0, 0);
+
+    let (width, height) = video::frame_size(&cpu.bus);
+    assert_eq!((width, height), (640, 480));
+    let mut frame = Frame::new(width, height);
+    frame.rgba.fill(0x40);
+    video::overlay::draw_cursors(&mut frame, &cpu.bus, false);
+    let pixel = |x: usize, y: usize| {
+        let at = (y * width as usize + x) * 4;
+        frame.rgba[at..at + 3].to_vec()
+    };
+    for (x, y) in [(100, 100), (93, 100), (108, 100), (100, 93), (100, 108)] {
+        assert_eq!(pixel(x, y), [0xFF; 3], "the cross at ({x}, {y})");
+    }
+    for (x, y) in [(94, 94), (106, 106), (92, 100), (100, 92)] {
+        assert_eq!(pixel(x, y), [0x40; 3], "the picture at ({x}, {y})");
+    }
+}

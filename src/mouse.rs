@@ -154,7 +154,25 @@ pub struct MouseState {
     /// capturing the host's mouse by itself (`mouse_capture`).
     pub last_call_ns: Option<u64>,
     pub last_relative_ns: Option<u64>,
+    /// The graphics cursor the program defined (INT 33h AX=0009h) since
+    /// the last reset, or `None` for the driver's arrow. Saved in a
+    /// section of its own (bus/state.rs).
+    pub graphics_cursor: Option<GraphicsCursor>,
 }
+
+/// A graphics cursor a program defined (INT 33h AX=0009h). The driver
+/// ANDs the screen with `screen` and XORs `cursor` in: a 16-bit word a
+/// row, its leftmost pixel in bit 15. The hot spot is the pixel at the
+/// cursor's position, from the bitmap's top-left corner (-16 to 16).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GraphicsCursor {
+    pub screen: [u16; 16],
+    pub cursor: [u16; 16],
+    pub hot_x: i16,
+    pub hot_y: i16,
+}
+
+crate::state_fields!(GraphicsCursor { screen, cursor, hot_x, hot_y });
 
 impl Default for MouseState {
     fn default() -> Self {
@@ -199,6 +217,7 @@ impl MouseState {
             motion: (0, 0),
             last_call_ns: None,
             last_relative_ns: None,
+            graphics_cursor: None,
         }
     }
 
@@ -339,6 +358,7 @@ impl MouseState {
         self.callback_cs = 0;
         self.callback_ip = 0;
         self.pending_callback_events = 0;
+        self.graphics_cursor = None;
     }
 
     /// Move the cursor, clamped to the clipping window, and accumulate
@@ -1022,7 +1042,9 @@ crate::state_fields!(MouseState {
     mickey_x, mickey_y, mickey_accum_x, mickey_accum_y,
     callback_mask, callback_cs, callback_ip, pending_callback_events,
     unused, rest_x, rest_y, ps2, range_set,
-} skip { serial_dx, serial_dy, motion, last_call_ns, last_relative_ns, mickey_scale });
+} skip {
+    serial_dx, serial_dy, motion, last_call_ns, last_relative_ns, mickey_scale, graphics_cursor,
+});
 
 /// The steps `mickey_accum_x` and `mickey_accum_y` count in: 1/1024 of a
 /// mickey.

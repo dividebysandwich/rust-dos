@@ -558,15 +558,16 @@ fn get_maximum_returns_the_screen_whatever_the_range() {
 #[test]
 fn active_advanced_functions_lists_the_ones_answered() {
     // AX=0032h: bit 15 for AX=0025h down to bit 0 for AX=0034h. This
-    // driver answers 0026h (bit 14), 0031h (bit 3) and 0032h (bit 2).
-    // Unanswered, AX came back 0032h, claiming 002Fh, 0030h and 0033h.
+    // driver answers 0026h (bit 14), 002Ah (bit 10), 0031h (bit 3) and
+    // 0032h (bit 2). Unanswered, AX came back 0032h, claiming 002Fh, 0030h
+    // and 0033h.
     let mut cpu = Cpu::new(PathBuf::from("."));
     call(&mut cpu, 0x0000);
     cpu.set_bx(0x1111);
     cpu.set_cx(0x2222);
     cpu.set_dx(0x3333);
     call(&mut cpu, 0x0032);
-    assert_eq!((cpu.ax(), cpu.bx(), cpu.cx(), cpu.dx()), (0x400C, 0, 0, 0));
+    assert_eq!((cpu.ax(), cpu.bx(), cpu.cx(), cpu.dx()), (0x440C, 0, 0, 0));
 }
 
 #[test]
@@ -888,4 +889,44 @@ fn a_loaded_state_counts_mickeys_for_its_picture() {
     other.bus.mouse.move_by(30.0, 30.0);
     let m = &other.bus.mouse;
     assert_eq!((m.mickey_x, m.mickey_y), (20, 20));
+}
+
+/// A crosshair: the screen kept but for a cross, which the cursor mask
+/// draws, with its hot spot at the centre (7, 7).
+fn define_crosshair(cpu: &mut Cpu) -> ([u16; 16], [u16; 16]) {
+    let screen: [u16; 16] = std::array::from_fn(|row| if row == 7 { 0x0000 } else { 0xFEFF });
+    let cursor: [u16; 16] = std::array::from_fn(|row| if row == 7 { 0xFFFF } else { 0x0100 });
+    for (i, word) in screen.iter().chain(&cursor).enumerate() {
+        cpu.bus.write_16(0x2000 + i * 2, *word);
+    }
+    cpu.set_reg16(Register::ES, 0x0200);
+    cpu.set_bx(7);
+    cpu.set_cx(7);
+    cpu.set_dx(0x0000);
+    call(cpu, 0x0009);
+    (screen, cursor)
+}
+
+#[test]
+fn a_defined_graphics_cursor_keeps_its_masks_and_hot_spot() {
+    // AX=0009h: BX, CX = the hot spot, ES:DX = the screen mask and the
+    // cursor mask. AX=002Ah gives the hot spot back, with the show/hide
+    // counter in AX (-1 after a reset, which hides the cursor) and the
+    // mouse type in DX.
+    let mut cpu = Cpu::new(PathBuf::from("."));
+    call(&mut cpu, 0x0000);
+    let (screen, cursor) = define_crosshair(&mut cpu);
+    let shape = cpu.bus.mouse.graphics_cursor.expect("the cursor is defined");
+    assert_eq!((shape.screen, shape.cursor, shape.hot_x, shape.hot_y), (screen, cursor, 7, 7));
+    call(&mut cpu, 0x002A);
+    assert_eq!((cpu.ax(), cpu.bx(), cpu.cx(), cpu.dx()), (0xFFFF, 7, 7, 4));
+    call(&mut cpu, 0x0001);
+    call(&mut cpu, 0x002A);
+    assert_eq!(cpu.ax(), 0, "shown");
+
+    // A reset goes back to the driver's arrow, its hot spot at 0, 0.
+    call(&mut cpu, 0x0000);
+    assert_eq!(cpu.bus.mouse.graphics_cursor, None);
+    call(&mut cpu, 0x002A);
+    assert_eq!((cpu.bx(), cpu.cx()), (0, 0));
 }

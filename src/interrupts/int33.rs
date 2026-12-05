@@ -8,7 +8,8 @@ const STATE_SIZE: usize = 12;
 
 /// The functions from AX=0025h to AX=0034h this driver answers, as
 /// AX=0032h reports them: bit 15 for AX=0025h down to bit 0 for AX=0034h.
-const ADVANCED_FUNCTIONS: u16 = advanced_bit(0x0026) | advanced_bit(0x0031) | advanced_bit(0x0032);
+const ADVANCED_FUNCTIONS: u16 =
+    advanced_bit(0x0026) | advanced_bit(0x002A) | advanced_bit(0x0031) | advanced_bit(0x0032);
 
 const fn advanced_bit(function: u16) -> u16 {
     1 << (0x0034 - function)
@@ -125,8 +126,21 @@ pub fn handle(cpu: &mut Cpu) {
         }
 
         0x0009 => {
-            // Set graphics cursor shape. ES:DX -> bitmap data (2 * 16 words).
-            // We don't draw a custom cursor, so accept and ignore.
+            // Define the graphics cursor: BX, CX = its hot spot, ES:DX =
+            // 16 words of screen mask, then 16 of cursor mask.
+            let addr = cpu.get_physical_addr(cpu.es(), cpu.dx()) as u32;
+            let words: Vec<u16> = (0..32).map(|i| cpu.bus.guest_read_16(addr + i * 2)).collect();
+            if cpu.bus.guest_faulted() {
+                return;
+            }
+            let mut shape = crate::mouse::GraphicsCursor {
+                hot_x: cpu.bx() as i16,
+                hot_y: cpu.cx() as i16,
+                ..Default::default()
+            };
+            shape.screen.copy_from_slice(&words[..16]);
+            shape.cursor.copy_from_slice(&words[16..]);
+            cpu.bus.mouse.graphics_cursor = Some(shape);
         }
 
         0x000A => {
@@ -224,6 +238,19 @@ pub fn handle(cpu: &mut Cpu) {
             // modern driver, or it abandons mouse initialization entirely.
             cpu.bus.mouse.installed = true;
             cpu.set_ax(0xFFFF);
+        }
+
+        0x002A => {
+            // Get the cursor's hot spot (7.02 on): AX = the show/hide
+            // counter, 0 where the cursor shows and less for each hide,
+            // BX, CX = the hot spot (AX=0009h), DX = the mouse type, as
+            // AX=0024h's CH.
+            let m = &cpu.bus.mouse;
+            let (hot_x, hot_y) = m.graphics_cursor.map_or((0, 0), |c| (c.hot_x, c.hot_y));
+            cpu.set_ax((-m.hide_counter) as u16);
+            cpu.set_bx(hot_x as u16);
+            cpu.set_cx(hot_y as u16);
+            cpu.set_dx(0x0004);
         }
 
         0x0024 => {

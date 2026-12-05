@@ -5,6 +5,7 @@
 
 use super::Frame;
 use crate::bus::Bus;
+use crate::mouse::GraphicsCursor;
 use crate::win32::user32::cursor::{self, CursorImage, PIXEL_SET, PIXEL_XOR};
 
 /// Draw the text mode cursor, if `cursor_visible` (the blink phase), the
@@ -30,7 +31,10 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
         }
     }
     if let Some((x, y)) = mouse_origin(frame, bus) {
-        draw_default_mouse_cursor(frame, x, y);
+        match &bus.mouse.graphics_cursor {
+            Some(shape) => draw_mouse_cursor(frame, x, y, shape),
+            None => draw_default_mouse_cursor(frame, x, y),
+        }
     }
 }
 
@@ -132,14 +136,18 @@ fn draw_windows_cursor(frame: &mut Frame, image: &CursorImage, rect: CursorRect)
     }
 }
 
+/// Where the mouse cursor's bitmap starts on the frame: the cursor's
+/// position less the hot spot of the shape the program defined (INT 33h
+/// AX=0009h).
 fn mouse_origin(frame: &Frame, bus: &Bus) -> Option<(i32, i32)> {
     if !bus.mouse.installed || bus.mouse.hide_counter > 0 {
         return None;
     }
     let (virt_w, virt_h) = bus.mouse.virtual_screen(bus);
+    let (hot_x, hot_y) = bus.mouse.graphics_cursor.map_or((0, 0), |c| (c.hot_x, c.hot_y));
     Some((
-        (bus.mouse.x as i64 * frame.width as i64 / virt_w as i64) as i32,
-        (bus.mouse.y as i64 * frame.height as i64 / virt_h as i64) as i32,
+        (bus.mouse.x as i64 * frame.width as i64 / virt_w as i64) as i32 - hot_x as i32,
+        (bus.mouse.y as i64 * frame.height as i64 / virt_h as i64) as i32 - hot_y as i32,
     ))
 }
 
@@ -325,6 +333,29 @@ const CURSOR_ARROW: [[u8; 16]; 16] = [
     [0,0,0,0,0,2,1,1,2,0,0,0,0,0,0,0],
     [0,0,0,0,0,0,2,2,2,0,0,0,0,0,0,0],
 ];
+
+/// Draw a cursor the program defined (INT 33h AX=0009h) with its top-left
+/// corner at (`origin_x`, `origin_y`): where the screen mask's bit is 0
+/// the pixel is cleared to black, and where the cursor mask's is 1 it is
+/// XORed with white, so a pixel both masks leave set is inverted.
+fn draw_mouse_cursor(frame: &mut Frame, origin_x: i32, origin_y: i32, shape: &GraphicsCursor) {
+    let (w, h) = (frame.width as i32, frame.height as i32);
+    for (row, (&screen, &cursor)) in shape.screen.iter().zip(&shape.cursor).enumerate() {
+        for col in 0..16 {
+            let bit = 0x8000u16 >> col;
+            let (and, xor) = (screen & bit != 0, cursor & bit != 0);
+            let (x, y) = (origin_x + col, origin_y + row as i32);
+            if (and && !xor) || x < 0 || y < 0 || x >= w || y >= h {
+                continue;
+            }
+            let at = (y * w + x) as usize * 4;
+            frame.mark_overlay(x as usize, y as usize);
+            for c in &mut frame.rgba[at..at + 3] {
+                *c = if and { *c } else { 0 } ^ if xor { 0xFF } else { 0 };
+            }
+        }
+    }
+}
 
 fn draw_default_mouse_cursor(frame: &mut Frame, origin_x: i32, origin_y: i32) {
     let (w, h) = (frame.width as i32, frame.height as i32);
