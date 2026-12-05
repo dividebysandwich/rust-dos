@@ -25,6 +25,7 @@ const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
 const MOUSE_CURSOR_VERSION: u16 = 1;
+const MOUSE_TEXT_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
 const LABEL_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
@@ -405,6 +406,9 @@ impl Bus {
         // The mouse cursor a program defined, in a section of its own so
         // states saved before it load (with the driver's arrow).
         w.section(b"MCUR", MOUSE_CURSOR_VERSION, |w| mouse.graphics_cursor.save(w));
+        // And its text cursor, for the same reason (with the driver's
+        // default, which inverts the cell's colours).
+        w.section(b"MTXT", MOUSE_TEXT_VERSION, |w| mouse.text_cursor.save(w));
         // The locked ranges of open files (INT 21h AH=5Ch), only with any,
         // so other states are as they were.
         if !disk.locks().is_empty() {
@@ -890,6 +894,10 @@ impl Bus {
         mouse.graphics_cursor = None;
         if r.next_is(b"MCUR") {
             mouse.graphics_cursor.load(&mut r.section(b"MCUR", MOUSE_CURSOR_VERSION)?)?;
+        }
+        mouse.text_cursor = Default::default();
+        if r.next_is(b"MTXT") {
+            mouse.text_cursor.load(&mut r.section(b"MTXT", MOUSE_TEXT_VERSION)?)?;
         }
         if r.next_is(b"LOCK") {
             let mut locks = Vec::new();

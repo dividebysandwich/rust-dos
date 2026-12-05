@@ -149,7 +149,14 @@ pub fn handle(cpu: &mut Cpu) {
         }
 
         0x000A => {
-            // Set text cursor shape. Accept and ignore.
+            // Define the text cursor: BX=0000h the software cursor, the
+            // cell ANDed with CX and XORed with DX; BX=0001h the hardware
+            // cursor on scan lines CX to DX.
+            let (cx, dx) = (cpu.cx(), cpu.dx());
+            cpu.bus.mouse.text_cursor = match cpu.bx() {
+                0 => crate::mouse::TextCursor::Software { screen: cx, cursor: dx },
+                _ => crate::mouse::TextCursor::Hardware { first: cx as u8, last: dx as u8 },
+            };
         }
 
         0x000B => {
