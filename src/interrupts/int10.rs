@@ -1822,8 +1822,11 @@ fn read_char_at(cpu: &mut Cpu, col: u8, row: u8, page: u8) -> (u8, u8) {
     read_page_char(cpu, page, col, row)
 }
 
-/// Generic Scroll Function (Handles AH=06, AH=07, AH=00, AH=0E)
-/// lines=0 means "Clear Window"
+/// Scroll the window from (`col_start`, `row_start`) to (`col_end`,
+/// `row_end`) of the active page up or down by `lines` rows, filling the
+/// rows that come in with `attr`: INT 10h AH=06h and AH=07h, and the
+/// teletype output of AH=0Eh and AH=13h. A count of 0, or of the
+/// window's height or more, clears the window.
 #[allow(clippy::too_many_arguments)]
 fn scroll_area(
     cpu: &mut Cpu,

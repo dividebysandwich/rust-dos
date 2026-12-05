@@ -116,10 +116,15 @@ fn lettered_rows() -> Box<Cpu> {
     cpu
 }
 
+/// The character and attribute at `col`, `row`.
+fn cell(cpu: &Cpu, col: usize, row: usize) -> (u8, u8) {
+    let at = 0xB8000 + row * 160 + col * 2;
+    (cpu.bus.read_8(at), cpu.bus.read_8(at + 1))
+}
+
 /// The character and attribute in the first column of `row`.
 fn row_start(cpu: &Cpu, row: usize) -> (u8, u8) {
-    let at = 0xB8000 + row * 160;
-    (cpu.bus.read_8(at), cpu.bus.read_8(at + 1))
+    cell(cpu, 0, row)
 }
 
 #[test]
@@ -143,6 +148,20 @@ fn scrolling_by_the_windows_height_or_more_clears_only_the_window() {
                 (b'A' + row as u8, 0x1E)
             };
             assert_eq!(row_start(&cpu, row), want, "AH={ah:02X}h, row {row}");
+        }
+    }
+    // Columns 5 to 9 of rows 10 to 12, up by 5: only those cells are
+    // cleared, and the columns beside them and the rows above keep theirs.
+    let mut cpu = lettered_rows();
+    int10(&mut cpu, 0x0605, 0x0700, 0x0A05, 0x0C09);
+    for row in 8..=13 {
+        for col in 3..=11 {
+            let want = if (10..=12).contains(&row) && (5..=9).contains(&col) {
+                (b' ', 0x07)
+            } else {
+                (b'A' + row as u8, 0x1E)
+            };
+            assert_eq!(cell(&cpu, col, row), want, "row {row}, column {col}");
         }
     }
 }
