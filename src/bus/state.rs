@@ -34,22 +34,36 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 146;
-/// The W32 versions this rust-dos loads: 136 to 145 and its own (138's
+const WIN32_VERSION: u16 = 147;
+/// The W32 versions this rust-dos loads: 136 to 146 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
 /// `dshow::renderer::SAVED`, 142's no AVI files open to write,
 /// `vfw::WRITER_SAVED`, 143's no rich edit's text color,
 /// `controls::edit::FORE_SAVED`, 144's no DirectDraw window that gave
-/// up the screen, `ddraw::DEACTIVATED_SAVED`, and 145's no animation
-/// controls, `comctl32::ANIMATE_SAVED`). A state saved before 136 holds
-/// the built-in Windows' stubs in RAM with traps of 16-bit ids (`FE 3E
-/// lo hi`), which this one reads as 24-bit ones (`win32::trap`): the
-/// program would call other functions than its own, so the state
-/// doesn't load. States without a Windows program running have no W32
-/// section and load as they did.
-const WIN32_LOADS: [u16; 11] = [136, 137, 138, 139, 140, 141, 142, 143, 144, 145, WIN32_VERSION];
+/// up the screen, `ddraw::DEACTIVATED_SAVED`, 145's no animation
+/// controls, `comctl32::ANIMATE_SAVED`, and 146's no 16-bit handles of
+/// the Win32 programs WinExec started, `win16::task::EXEC32_SAVED`). A
+/// state saved before 136 holds the built-in Windows' stubs in RAM with
+/// traps of 16-bit ids (`FE 3E lo hi`), which this one reads as 24-bit
+/// ones (`win32::trap`): the program would call other functions than
+/// its own, so the state doesn't load. States without a Windows program
+/// running have no W32 section and load as they did.
+const WIN32_LOADS: [u16; 12] = [
+    136,
+    137,
+    138,
+    139,
+    140,
+    141,
+    142,
+    143,
+    144,
+    145,
+    146,
+    WIN32_VERSION,
+];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;
 const VFX1_VERSION: u16 = 1;
@@ -1313,6 +1327,7 @@ mod tests {
         (144, 0xE562_FA66_5CCC_D6B4), // a rich edit's text colour
         (145, 0x5124_B676_6D05_EC96), // whether a DirectDraw window gave up the screen
         (146, 0x8C0F_5ECD_DDDA_5ACE), // the animation controls
+        (147, 0x814D_1BCB_DD95_8BBD), // the 16-bit handles of the Win32 programs WinExec started
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

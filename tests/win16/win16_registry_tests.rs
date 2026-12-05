@@ -232,10 +232,11 @@ fn a_program_imports_a_windows_31_registration_file_with_regedit() {
     put_string(&mut code, last, b".avi");
     put_string(&mut code, command, b"MPlayer\\shell\\open\\command");
 
-    // WinExec(line, SW_SHOWNORMAL): 33.
+    // WinExec(line, SW_SHOWNORMAL): 32 or more. REGEDIT is a Win32
+    // program, so Windows 98 gives its process's 16-bit module handle.
     push_data(&mut code, line);
     code.push(1).call("KERNEL", WIN_EXEC);
-    code.emit(&[0x3D, 0x21, 0x00, 0x74, 0x06]) // cmp ax,33; je over the exit
+    code.emit(&[0x3D, 0x20, 0x00, 0x73, 0x06]) // cmp ax,32; jae over the exit
         .emit(&[0xB0, 0x01, 0xB4, 0x4C, 0xCD, 0x21]);
 
     // Until RegQueryValue(HKEY_CLASSES_ROOT, "mplayer") finds the key,
@@ -288,7 +289,7 @@ fn a_program_imports_a_windows_31_registration_file_with_regedit() {
     put_string(&mut code, export, export_line);
     push_data(&mut code, export);
     code.push(1).call("KERNEL", WIN_EXEC);
-    code.emit(&[0x3D, 0x21, 0x00, 0x74, 0x06]) // cmp ax,33; je over the exit
+    code.emit(&[0x3D, 0x20, 0x00, 0x73, 0x06]) // cmp ax,32; jae over the exit
         .emit(&[0xB0, 10, 0xB4, 0x4C, 0xCD, 0x21]);
     code.emit(&[0xB0, 0x00]).exit_al();
 

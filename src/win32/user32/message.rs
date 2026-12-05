@@ -2227,10 +2227,16 @@ pub fn idle_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 _ => return idle_done(cpu, t, 0),
             },
             2 => {
-                // No task calls WaitForInputIdle (16-bit USER has none),
-                // so no reply here goes from one task to another. Running
-                // it again from its start would also open a second handle
-                // of the idle event and start the time-out over.
+                // A task waits here only in KERNEL's WinExec of a
+                // Win32 program (win16/kernel.rs, `exec_result`). A
+                // reply to another task hands it the next turn
+                // (`hand_turn`), which it takes as this task waits
+                // again. If the wait ends at once instead, the program
+                // being idle or ended by then, this task goes on first,
+                // where a reply in GetMessage gives the sender the turn
+                // (`sender_goes_on`). Running WaitForInputIdle again
+                // from its start for that would open a second handle of
+                // the idle event and start the time-out over.
                 reply_sent(cpu, value);
                 t.step = 0;
             }

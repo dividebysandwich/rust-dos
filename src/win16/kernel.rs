@@ -889,6 +889,17 @@ fn old_yield(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     None
 }
 
+/// WaitForInputIdle returned to WinExec (`exec_result`): the process's
+/// handles close and the caller gets the instance.
+pub(super) fn post_win_exec(cpu: &mut Cpu, _: u32, data: &[u32], _: &mut Context) -> Option<u32> {
+    let [process, thread, instance] = data[..] else {
+        return Some(33);
+    };
+    crate::win32::object::close(cpu, process);
+    crate::win32::object::close(cpu, thread);
+    Some(instance)
+}
+
 /// UserYield16 returned to Yield or to PeekMessage's yield: before the
 /// yield (`data` 0), the task gives up its turn; after it, the task goes
 /// on, its registers as they were.
@@ -1510,7 +1521,12 @@ fn get_module_usage(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // A read of the module table, as GetModuleHandle's.
     crate::idle::pure_call(cpu, None);
     crate::idle::reads_arguments(cpu);
-    let index = super::module_index(cpu, args[0] as u16);
+    let handle = args[0] as u16;
+    if task::exec32(cpu, handle).is_some() {
+        // A running Win32 program's module, which its process holds.
+        return Some(1);
+    }
+    let index = super::module_index(cpu, handle);
     Some(index.map_or(0, |i| cpu.bus.win32.win16.modules[i].refs) as u32)
 }
 
@@ -1533,10 +1549,14 @@ fn get_module_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[0] as u16
     };
-    let Some(index) = super::module_index(cpu, handle) else {
-        return Some(0);
+    let path = if let Some(alias) = task::exec32(cpu, handle) {
+        crate::dosstr::to_bytes(&alias.path)
+    } else {
+        let Some(index) = super::module_index(cpu, handle) else {
+            return Some(0);
+        };
+        crate::dosstr::to_bytes(&cpu.bus.win32.win16.modules[index].path)
     };
-    let path = crate::dosstr::to_bytes(&cpu.bus.win32.win16.modules[index].path);
     Some(copy_string(
         cpu,
         args[1],
@@ -1591,6 +1611,9 @@ fn get_exe_ptr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let win16 = &cpu.bus.win32.win16;
     if let Some(t) = super::live_task(win16, h) {
         return Some(win16.tasks[t].module as u32);
+    }
+    if let Some(alias) = task::exec32(cpu, h) {
+        return Some(alias.handle as u32);
     }
     let index = super::module_index(cpu, h);
     Some(index.map_or(0, |i| cpu.bus.win32.win16.modules[i].handle) as u32)
@@ -1681,15 +1704,48 @@ fn win_exec(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         None => (line, ""),
     };
     let started = task::exec(cpu, path, arguments, args[1] as u16);
-    exec_result(cpu, started)
+    exec_result(cpu, started, true)
 }
+
+/// How long WinExec waits for a Win32 program it started to be idle, in
+/// milliseconds: the 10 seconds of Wine's WINOLDAP.
+const EXEC_IDLE_MS: u32 = 10_000;
 
 /// What WinExec and LoadModule give: the instance, or the error below
 /// 32. A task they started runs first, and the caller gets the instance
-/// when the new task yields (`task::after_exec`).
-fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>) -> Option<u32> {
+/// when the new task yields (`task::after_exec`). WinExec (`idle`) of a
+/// Win32 program returns once the program waits for input, or after 10
+/// seconds: Wine's WinExec16 starts one through WINOLDAP, a Win16 task
+/// in which USER32's WaitForInputIdle gives the program 10 seconds to
+/// come up. Here the caller waits in WaitForInputIdle itself, and the
+/// other tasks run meanwhile, as a task that waits leaves the Win16
+/// lock free (`task::may_run`). The caller then finds the program's
+/// first window, as a setup that waits for an installer to close needs
+/// (`post_win_exec`). A DOS program takes the same path: it runs to its
+/// end in its DOS machine first (win32/dosvm.rs), and the wait for it
+/// fails at once, as it has no idle event. LoadModule of a Win32
+/// program returns at once: Wine's LoadModule16 doesn't start one (it
+/// returns 21), so nothing says it waits.
+fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>, idle: bool) -> Option<u32> {
     match started {
+        Ok(task::Started {
+            instance,
+            process: Some((process, thread)),
+            ..
+        }) if idle => {
+            let wait = crate::win32::user32::address_of(cpu, "WaitForInputIdle");
+            let data = vec![process, thread, instance as u32];
+            thunk::call32(
+                cpu,
+                wait,
+                &[process, EXEC_IDLE_MS],
+                thunk::POST_WIN_EXEC,
+                data,
+            );
+            None
+        }
         Ok(started) => {
+            task::close_process(cpu, &started);
             let mut ctx = Context::of(cpu);
             thunk::set_ax(&mut ctx, started.instance);
             if task::after_exec(cpu, ctx, &started) {
@@ -1721,7 +1777,7 @@ fn load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         1
     };
     let started = task::exec(cpu, &path, arguments.trim(), show);
-    exec_result(cpu, started)
+    exec_result(cpu, started, false)
 }
 
 // Resources.
