@@ -192,10 +192,14 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   how often it was written and how often the game read the head tracker
   (`polls`), and whether the shutter glasses' 3D BIOS has its glasses on.
 - **Check which host GPU draws with `/api/status` → `display`.** It is
-  the log's `[DISPLAY]` line: with OpenGL, its version, the graphics chip
-  (GL_RENDERER) and its vendor (GL_VENDOR), which on a laptop with two
-  chips says which one the driver gave the program; otherwise SDL's
-  renderer and why OpenGL 3 wasn't there.
+  the log's `[DISPLAY]` line: with OpenGL, the API and version the window
+  got ("OpenGL 4.6 core", "OpenGL ES 3.0"), the driver's version string,
+  the graphics chip (GL_RENDERER) and its vendor (GL_VENDOR), which on a
+  laptop with two chips says which one the driver gave the program;
+  otherwise SDL's renderer and why OpenGL 3 wasn't there. `display_gl`
+  has the API (`desktop` or `es`), the profile asked for (`core`,
+  `compatibility` or `es`) and the version apart, or null without
+  OpenGL (`gl_api` in CONFIGURATION.md).
 - **Check sound with `/api/status` → `audio`.** `driver` says what plays
   the sound (`wasapi`, `null`, `dummy`...), `muted` whether the mixer's
   mute (`--mute`, Ctrl+F8) is on, `peak` is the loudest sample since the
@@ -1950,14 +1954,14 @@ it), `clock` (the video clock Glide turns on first), `base` (BAR0),
 drawn, the `fbiInit` registers and `init_enable`, `opengl` (true while
 OpenGL draws the window's picture again) and `renderer` (what draws the
 card's 3D now: `opengl`, or `software` where `renderer=software`, the window
-has no OpenGL 3.2, or `auto` is in a `--deterministic` run). `/api/stats`
-has the same value as `voodoo_renderer`. While it shows, `fps` counts its
-buffer swaps. With OpenGL (and `--hidden` or a window), `/api/screenshot`
-and the screen stream are OpenGL's picture, read back at the card's
-resolution; with `--deterministic`, and without OpenGL, they are the
-software rasterizer's. A game that detects no card usually left `fbiInit` at
-their power-on values (`00000410 00201102 80000040 001E4000 00000001`); one
-that drew nothing has `triangles` 0.
+has neither OpenGL 3 nor OpenGL ES 3.0, or `auto` is in a `--deterministic`
+run). `/api/stats` has the same value as `voodoo_renderer`. While it shows,
+`fps` counts its buffer swaps. With OpenGL (and `--hidden` or a window),
+`/api/screenshot` and the screen stream are OpenGL's picture, read back at
+the card's resolution; with `--deterministic`, and without OpenGL, they are
+the software rasterizer's. A game that detects no card usually left
+`fbiInit` at their power-on values (`00000410 00201102 80000040 001E4000
+00000001`); one that drew nothing has `triangles` 0.
 
 - **Register writes:** `bus_writes` counts the writes that reached the
   card through the bus one at a time, `write_runs` the runs of writes

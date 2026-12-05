@@ -916,6 +916,9 @@ pub struct DebugHub {
     /// What draws the window, as the `[DISPLAY]` log line says: OpenGL's
     /// version, graphics chip and vendor, or SDL's renderer.
     pub display: String,
+    /// The OpenGL the window got (`display_gl`), or None where SDL's
+    /// renderer draws it.
+    pub display_gl: Option<rust_dos::render::context::WindowGl>,
     /// The address the server listens on, port 0 resolved.
     addr: Option<SocketAddr>,
     input_wait_ns: Option<u64>,
@@ -1097,6 +1100,7 @@ impl DebugHub {
             capture: None,
             capture_last: None,
             display: String::new(),
+            display_gl: None,
             addr: None,
         }
     }

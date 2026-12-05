@@ -1,8 +1,8 @@
 //! The settings in effect, and every setting as the file writes it.
 
 use super::{
-    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, Section, SoundConfig,
-    Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
+    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Section,
+    SoundConfig, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::diskio::DiskSettings;
@@ -29,6 +29,8 @@ pub struct Settings {
     /// (`fps_cap`).
     pub fps_cap: crate::frame_cap::Cap,
     pub filter: Filter,
+    /// The OpenGL the window asks for first (`gl_api`).
+    pub gl_api: GlApi,
     pub shader: Shader,
     /// The CRT look's own settings.
     pub crt: CrtSettings,
@@ -195,6 +197,7 @@ impl Default for Settings {
             vrr: false,
             fps_cap: crate::frame_cap::DEFAULT,
             filter: Filter::Sharp,
+            gl_api: GlApi::Auto,
             shader: Shader::None,
             crt: CrtSettings::default(),
             monochrome: Monochrome::Off,
@@ -331,6 +334,7 @@ impl Settings {
             vrr: config.vrr.unwrap_or(default.vrr),
             fps_cap: config.fps_cap.unwrap_or(default.fps_cap),
             filter: config.filter.unwrap_or(default.filter),
+            gl_api: config.gl_api.unwrap_or(default.gl_api),
             shader: config.shader.unwrap_or(default.shader),
             crt: CrtSettings {
                 curvature: config.crt_curvature.unwrap_or(default.crt.curvature),
@@ -570,6 +574,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "vrr", yes_no(settings.vrr)),
         (Emulator, "fps_cap", Some(crate::frame_cap::name(settings.fps_cap))),
         (Emulator, "filter", Some(settings.filter.name().to_string())),
+        (Emulator, "gl_api", Some(settings.gl_api.name().to_string())),
         (Emulator, "shader", Some(settings.shader.name().to_string())),
         (Emulator, "crt_curvature", Some(settings.crt.curvature.to_string())),
         (Emulator, "crt_glow", Some(settings.crt.glow.to_string())),
