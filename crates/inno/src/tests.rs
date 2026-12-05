@@ -343,7 +343,11 @@ fn reports_colliding_output_paths() {
         destination: destination.into(),
         before: String::new(),
         after: String::new(),
-        data: b"same".to_vec(),
+        data: if destination.ends_with("data.bin") {
+            b"different".to_vec()
+        } else {
+            b"same".to_vec()
+        },
     });
     let path = on_disk(&fixture(Version::V562, &files));
     assert!(Installer::open_path(&path)
@@ -376,14 +380,59 @@ fn refuses_unsafe_paths_and_cross_block_call_filter() {
     let mut data = vec![0x90; 0xfffe];
     data.extend_from_slice(&[0xe8, 0, 0, 0, 0]);
     let expected = data.clone();
-    undo_call_filter(&mut data);
-    assert_eq!(data, expected);
+    let mut actual = Vec::new();
+    ChunkReader::new(IoCursor::new(data), true)
+        .read_to_end(&mut actual)
+        .unwrap();
+    assert_eq!(actual, expected);
 }
 
 #[test]
-fn refuses_large_chunks_and_file_directory_collisions() {
+fn streams_call_filter_across_short_reads() {
+    struct ShortReads<'a> {
+        remaining: &'a [u8],
+        max: usize,
+    }
+
+    impl Read for ShortReads<'_> {
+        fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+            let size = out.len().min(self.max).min(self.remaining.len());
+            out[..size].copy_from_slice(&self.remaining[..size]);
+            self.remaining = &self.remaining[size..];
+            Ok(size)
+        }
+    }
+
+    let mut input = vec![0x90; 64];
+    input[10..15].copy_from_slice(&[0xe8, 20, 0, 0, 0]);
+    input[30..35].copy_from_slice(&[0xe9, 0, 0, 0, 0]);
+    let mut expected = input.clone();
+    expected[10..15].copy_from_slice(&[0xe8, 5, 0, 0, 0]);
+    expected[30..35].copy_from_slice(&[0xe9, 0xdd, 0xff, 0xff, 0xff]);
+    for max in [1, 2, 3, 7] {
+        let mut reader = ChunkReader::new(
+            ShortReads {
+                remaining: &input,
+                max,
+            },
+            true,
+        );
+        let mut actual = Vec::new();
+        reader.read_to_end(&mut actual).unwrap();
+        let (size, digest) = reader.finish();
+        assert_eq!(actual, expected);
+        assert_eq!(size, expected.len() as u64);
+        assert_eq!(digest.as_slice(), Sha1::digest(&expected).as_slice());
+    }
+}
+
+#[test]
+fn accepts_streamed_chunks_but_refuses_oversized_files_and_path_collisions() {
     let mut table = vec![0u8; 74];
-    table[20..28].copy_from_slice(&(MAX_DATA_CHUNK + 1).to_le_bytes());
+    table[20..28].copy_from_slice(&667_316_496u64.to_le_bytes());
+    table[28..36].copy_from_slice(&547_289_290u64.to_le_bytes());
+    assert!(data_table(&table, 1).is_ok());
+    table[20..28].copy_from_slice(&(MAX_OUTPUT + 1).to_le_bytes());
     assert!(data_table(&table, 1).is_err());
 
     let location = Location {
@@ -423,7 +472,7 @@ fn refuses_large_chunks_and_file_directory_collisions() {
 }
 
 #[test]
-fn extracts_identical_file_rows_once_but_refuses_different_locations() {
+fn deduplicates_exact_rows_and_tracks_matching_alternate_locations() {
     let location = Location {
         offset: 0,
         size: 355,
@@ -447,7 +496,53 @@ fn extracts_identical_file_rows_once_but_refuses_different_locations() {
     assert_eq!(members[0].path, "app/DATA/SDI.INI");
 
     files[1].location = 1;
-    assert!(inventory(&files, &[location.clone(), location]).is_err());
+    let members = inventory(&files, &[location.clone(), location.clone()]).unwrap();
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].equivalent_locations, [1]);
+
+    let mut different = location;
+    different.sha1[0] = 1;
+    assert!(inventory(&files, &[Location { sha1: [0; 20], ..different.clone() }, different])
+        .is_err());
+}
+
+#[test]
+fn verifies_duplicate_output_from_distinct_locations() {
+    let files = ["{app}/DATA.BIN", "{app}/data.bin"].map(|destination| FixtureFile {
+        destination: destination.into(),
+        before: String::new(),
+        after: String::new(),
+        data: b"same payload".to_vec(),
+    });
+    let path = on_disk(&fixture(Version::V557, &files));
+    let installer = Installer::open_path(&path).unwrap();
+    assert_eq!(installer.members().len(), 1);
+    let mut output = Vec::new();
+    installer.copy_entry(0, &mut output).unwrap();
+    assert_eq!(output, b"same payload");
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn retains_distinct_temporary_variants_without_overwriting() {
+    let files = ["first language", "second language"].map(|data| FixtureFile {
+        destination: "{tmp}/EULA.txt".into(),
+        before: String::new(),
+        after: String::new(),
+        data: data.as_bytes().to_vec(),
+    });
+    let path = on_disk(&fixture(Version::V557, &files));
+    let installer = Installer::open_path(&path).unwrap();
+    assert_eq!(installer.members().len(), 2);
+    assert_eq!(installer.members()[0].path, "tmp/EULA.txt");
+    assert_eq!(installer.members()[1].path, "tmp/EULA.txt.inno-variant-1");
+    let mut first = Vec::new();
+    let mut second = Vec::new();
+    installer.copy_entry(0, &mut first).unwrap();
+    installer.copy_entry(1, &mut second).unwrap();
+    assert_eq!(first, b"first language");
+    assert_eq!(second, b"second language");
+    fs::remove_file(path).unwrap();
 }
 
 #[test]
@@ -569,9 +664,21 @@ fn decodes_both_inno_compression_layers_and_refuses_trailing_bytes() {
             sha1: Sha1::digest(&original).into(),
             flags: 0x80,
         }],
-        members: Vec::new(),
+        members: vec![Member {
+            path: "app/fixture.bin".into(),
+            size: original.len() as u64,
+            parts: 1,
+            galaxy: false,
+            md5: None,
+            locations: vec![Part {
+                location: 0,
+                expanded_size: original.len() as u64,
+            }],
+            equivalent_locations: Vec::new(),
+        }],
     };
-    let mut file = File::open(&path).unwrap();
-    assert_eq!(installer.read_location(&mut file, 0).unwrap(), original);
+    let mut out = Vec::new();
+    assert_eq!(installer.copy_entry(0, &mut out).unwrap(), original.len() as u64);
+    assert_eq!(out, original);
     fs::remove_file(path).unwrap();
 }

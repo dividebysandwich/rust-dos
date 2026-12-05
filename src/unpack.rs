@@ -401,8 +401,12 @@ fn run_inno(options: &UnpackOptions) -> i32 {
             Ok(())
         })();
         if let Err(e) = result {
-            if created {
-                let _ = std::fs::remove_file(&target);
+            if created && let Err(cleanup) = std::fs::remove_file(&target) {
+                eprintln!(
+                    "rust-dos: could not remove incomplete {}: {}",
+                    target.display(),
+                    cleanup
+                );
             }
             eprintln!("rust-dos: {}: {}", member.path, e);
             eprintln!(

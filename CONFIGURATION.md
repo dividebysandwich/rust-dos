@@ -5242,10 +5242,15 @@ The destination constants `{app}`, `{tmp}`, `{commonappdata}` and
 `{sys}` become subdirectories beneath `--to`; they never write to the
 host's system locations.
 
-Identical output rows referring to the same payload locations are
-extracted once. Other rows that map to the same output path are refused.
-The reader cannot safely choose between language or component variants
-without evaluating their selection conditions.
+Data chunks are streamed, including chunks larger than 128 MB. Each
+file is limited to 2 GB of output and the whole inventory to 8 GB.
+Matching output rows are extracted once. When direct rows at the same
+path point to different locations with matching size and Inno SHA1,
+both are decoded and compared by SHA256 before the output is accepted.
+Distinct `{tmp}` files at the same path are kept under separate names
+with `.inno-variant-N` suffixes. Conflicting game paths are refused;
+the reader cannot choose a language or component variant without
+evaluating its selection conditions.
 
 ```sh
 rust-dos unpack --list setup_game.exe

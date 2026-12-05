@@ -14,8 +14,9 @@ use crc32fast::hash as crc32;
 use flate2::read::ZlibDecoder;
 use lzma_rust2::{Lzma2Reader, LzmaReader};
 use md5::{Digest as _, Md5};
-use sha1::Sha1;
-use std::collections::HashMap;
+use sha1::{Digest as _, Sha1};
+use sha2::Sha256;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Cursor as IoCursor, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -26,7 +27,7 @@ const MAX_SOURCE: u64 = 3_000_000_000;
 const MAX_HEADER: usize = 25_000_000;
 const MAX_OUTPUT: u64 = 2_000_000_000;
 const MAX_TOTAL_OUTPUT: u64 = 8_000_000_000;
-const MAX_DATA_CHUNK: u64 = 128_000_000;
+const STREAM_BUFFER: usize = 64 * 1024;
 const MAX_ENTRIES: usize = 50_000;
 const MAX_STRING: usize = 2_000_000;
 const MAX_DICTIONARY: u64 = 64 << 20;
@@ -419,8 +420,8 @@ fn data_table(raw: &[u8], count: usize) -> Result<Vec<Location>> {
             "external slices or solid offsets are unsupported",
         )?;
         require(
-            size <= MAX_DATA_CHUNK && chunk_size <= MAX_DATA_CHUNK,
-            "Inno data chunk exceeds memory limit",
+            size <= MAX_OUTPUT && chunk_size <= MAX_SOURCE,
+            "Inno data chunk exceeds size limit",
         )?;
         require(flags & 0x40 == 0, "encrypted Inno data is unsupported")?;
         locations.push(Location {
@@ -550,6 +551,7 @@ pub struct Member {
     galaxy: bool,
     md5: Option<[u8; 16]>,
     locations: Vec<Part>,
+    equivalent_locations: Vec<usize>,
 }
 
 fn hex_md5(text: &str) -> Result<[u8; 16]> {
@@ -612,6 +614,7 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
                     galaxy: true,
                     md5: Some(hex_md5(&args[0])?),
                     locations: Vec::new(),
+                    equivalent_locations: Vec::new(),
                 },
                 count,
             ));
@@ -628,7 +631,7 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
                 .parse()
                 .map_err(|_| Error::Invalid("invalid GOG expanded size".into()))?;
             require(
-                compressed == locations[row.location].size && expanded <= MAX_DATA_CHUNK,
+                compressed == locations[row.location].size && expanded <= MAX_OUTPUT,
                 "GOG part size does not match Inno metadata",
             )?;
             member.size = member
@@ -675,27 +678,59 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
                 location: row.location,
                 expanded_size: locations[row.location].size,
             }],
+            equivalent_locations: Vec::new(),
         });
     }
     require(
         pending.is_none() && !members.is_empty(),
         "no supported Inno files",
     )?;
+    let reserved: HashSet<String> = members
+        .iter()
+        .map(|member| member.path.to_lowercase())
+        .collect();
     let mut names = HashMap::<String, usize>::new();
     let mut unique = Vec::with_capacity(members.len());
     let mut total = 0u64;
-    for member in members {
-        let folded = member.path.to_lowercase();
+    for mut member in members {
+        let mut folded = member.path.to_lowercase();
         if let Some(&index) = names.get(&folded) {
             let earlier: &Member = &unique[index];
+            if earlier.size == member.size
+                && earlier.galaxy == member.galaxy
+                && earlier.md5 == member.md5
+                && earlier.locations == member.locations
+            {
+                continue;
+            }
+            let same_direct_data = !earlier.galaxy
+                && !member.galaxy
+                && earlier.size == member.size
+                && locations[earlier.locations[0].location].sha1
+                    == locations[member.locations[0].location].sha1;
+            if same_direct_data {
+                // SHA1 is only an inventory hint. Extraction compares the
+                // decoded outputs by SHA256 before accepting this alias.
+                let alternate = member.locations[0].location;
+                if !unique[index].equivalent_locations.contains(&alternate) {
+                    unique[index].equivalent_locations.push(alternate);
+                }
+                continue;
+            }
+            // Temporary installer files have no game destination. Keep
+            // variants without choosing a language or overwriting one.
+            require(folded.starts_with("tmp/"), "colliding Inno output paths")?;
+            let candidate = format!(
+                "{}.inno-variant-{}",
+                member.path, member.locations[0].location
+            );
+            let key = candidate.to_lowercase();
             require(
-                earlier.size == member.size
-                    && earlier.galaxy == member.galaxy
-                    && earlier.md5 == member.md5
-                    && earlier.locations == member.locations,
-                "colliding Inno output paths",
+                !reserved.contains(&key) && !names.contains_key(&key),
+                "Inno temporary variant path collides",
             )?;
-            continue;
+            member.path = safe_path(&candidate)?;
+            folded = key;
         }
         total = total
             .checked_add(member.size)
@@ -732,6 +767,144 @@ pub struct Installer {
     version: Version,
     locations: Vec<Location>,
     members: Vec<Member>,
+}
+
+/// Keep the x86 CALL/JMP filter's four-byte lookahead across reads.
+/// Hash bytes after reversing the filter, as Inno's data table does.
+struct ChunkReader<R> {
+    inner: R,
+    buffer: [u8; STREAM_BUFFER + 4],
+    start: usize,
+    ready: usize,
+    filled: usize,
+    position: u64,
+    eof: bool,
+    filter: bool,
+    sha1: Sha1,
+    count: u64,
+}
+
+impl<R: Read> ChunkReader<R> {
+    fn new(inner: R, filter: bool) -> Self {
+        Self {
+            inner,
+            buffer: [0; STREAM_BUFFER + 4],
+            start: 0,
+            ready: 0,
+            filled: 0,
+            position: 0,
+            eof: false,
+            filter,
+            sha1: Sha1::new(),
+            count: 0,
+        }
+    }
+
+    fn refill(&mut self) -> io::Result<()> {
+        let tail = self.filled - self.ready;
+        self.buffer.copy_within(self.ready..self.filled, 0);
+        self.position += self.ready as u64;
+        self.start = 0;
+        self.ready = 0;
+        self.filled = tail;
+        loop {
+            if !self.eof {
+                let read = self.inner.read(&mut self.buffer[self.filled..])?;
+                self.eof = read == 0;
+                self.filled += read;
+            }
+            let limit = if self.eof {
+                self.filled
+            } else {
+                self.filled.saturating_sub(4)
+            };
+            if self.filter {
+                let mut at = 0;
+                while at < limit {
+                    if (self.buffer[at] == 0xe8 || self.buffer[at] == 0xe9)
+                        && self.filled - at >= 5
+                        && 0x10000 - ((self.position + at as u64) & 0xffff) >= 5
+                    {
+                        if self.buffer[at + 4] == 0 || self.buffer[at + 4] == 0xff {
+                            let original = u32::from_le_bytes([
+                                self.buffer[at + 1],
+                                self.buffer[at + 2],
+                                self.buffer[at + 3],
+                                0,
+                            ]);
+                            let relative = original
+                                .wrapping_sub((self.position + at as u64 + 5) as u32)
+                                & 0xff_ffff;
+                            self.buffer[at + 1..at + 4]
+                                .copy_from_slice(&relative.to_le_bytes()[..3]);
+                            if relative & 0x80_0000 != 0 {
+                                self.buffer[at + 4] ^= 0xff;
+                            }
+                        }
+                        at += 5;
+                    } else {
+                        at += 1;
+                    }
+                }
+                self.ready = at;
+            } else {
+                self.ready = self.filled;
+            }
+            if self.ready != 0 || self.eof {
+                return Ok(());
+            }
+        }
+    }
+
+    fn finish(self) -> (u64, [u8; 20]) {
+        (self.count, self.sha1.finalize().into())
+    }
+}
+
+impl<R: Read> Read for ChunkReader<R> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if out.is_empty() {
+            return Ok(0);
+        }
+        if self.start == self.ready {
+            self.refill()?;
+        }
+        let size = out.len().min(self.ready - self.start);
+        out[..size].copy_from_slice(&self.buffer[self.start..self.start + size]);
+        self.sha1.update(&out[..size]);
+        self.count += size as u64;
+        self.start += size;
+        Ok(size)
+    }
+}
+
+fn copy_bounded<R: Read>(
+    reader: &mut R,
+    expected: u64,
+    out: &mut dyn Write,
+    md5: &mut Md5,
+    sha256: &mut Sha256,
+    label: &str,
+) -> Result<u64> {
+    let mut buffer = [0; STREAM_BUFFER];
+    let mut written = 0u64;
+    loop {
+        let size = reader
+            .read(&mut buffer)
+            .map_err(|e| Error::Invalid(format!("invalid {label}: {e}")))?;
+        if size == 0 {
+            break;
+        }
+        written = written
+            .checked_add(size as u64)
+            .filter(|&size| size <= expected)
+            .ok_or_else(|| Error::Invalid(format!("{label} exceeds declared size")))?;
+        md5.update(&buffer[..size]);
+        sha256.update(&buffer[..size]);
+        out.write_all(&buffer[..size])?;
+    }
+    require(written == expected, &format!("{label} size mismatch"))?;
+    Ok(written)
 }
 
 impl Installer {
@@ -817,8 +990,16 @@ impl Installer {
         &self.members
     }
 
-    fn read_location(&self, file: &mut File, index: usize) -> Result<Vec<u8>> {
-        let loc = &self.locations[index];
+    fn copy_location(
+        &self,
+        file: &mut File,
+        part: &Part,
+        galaxy: bool,
+        out: &mut dyn Write,
+        md5: &mut Md5,
+        sha256: &mut Sha256,
+    ) -> Result<u64> {
+        let loc = &self.locations[part.location];
         let start = self
             .loader
             .data
@@ -833,10 +1014,13 @@ impl Installer {
             at <= self.source_size && loc.chunk_size <= self.source_size - at,
             "Inno data chunk outside installer",
         )?;
-        let payload = read_at(file, at, loc.chunk_size as usize, self.source_size)?;
-        let mut bytes = if loc.flags & 0x80 != 0 {
-            require(!payload.is_empty(), "short LZMA2 chunk")?;
-            let prop = payload[0];
+        file.seek(SeekFrom::Start(at))?;
+        let mut input = (&mut *file).take(loc.chunk_size);
+        let source: Box<dyn Read + '_> = if loc.flags & 0x80 != 0 {
+            require(loc.chunk_size > 1, "short LZMA2 chunk")?;
+            let mut prop = [0];
+            input.read_exact(&mut prop)?;
+            let prop = prop[0];
             require(prop <= 40, "invalid LZMA2 dictionary property")?;
             let dictionary = if prop == 40 {
                 u32::MAX as u64
@@ -847,34 +1031,51 @@ impl Installer {
                 dictionary <= MAX_DICTIONARY,
                 "LZMA2 dictionary exceeds limit",
             )?;
-            let decoder = Lzma2Reader::new(IoCursor::new(&payload[1..]), dictionary as u32, None);
-            let mut bounded = decoder.take(loc.size + 1);
-            let mut expanded = Vec::new();
-            bounded
-                .read_to_end(&mut expanded)
-                .map_err(|e| Error::Invalid(format!("invalid LZMA2 chunk: {e}")))?;
-            let input = bounded.into_inner().into_inner();
-            require(
-                input.position() as usize == payload.len() - 1,
-                "trailing LZMA2 chunk bytes",
-            )?;
-            expanded
+            Box::new(Lzma2Reader::new(input, dictionary as u32, None))
         } else {
-            payload
+            Box::new(input)
         };
-        require(bytes.len() as u64 == loc.size, "Inno data size mismatch")?;
-        if loc.flags & 0x10 != 0 {
-            undo_call_filter(&mut bytes);
-        }
-        use sha1::Digest as _;
+        let mut decoded = ChunkReader::new(source, loc.flags & 0x10 != 0);
+        let written = if galaxy {
+            let mut zlib = ZlibDecoder::new(decoded);
+            let size = copy_bounded(
+                &mut zlib,
+                part.expanded_size,
+                out,
+                md5,
+                sha256,
+                "GOG zlib part",
+            )?;
+            require(
+                zlib.total_in() == loc.size,
+                "trailing GOG zlib bytes",
+            )?;
+            decoded = zlib.into_inner();
+            size
+        } else {
+            copy_bounded(&mut decoded, loc.size, out, md5, sha256, "Inno data chunk")?
+        };
+        let mut extra = [0];
         require(
-            Sha1::digest(&bytes).as_slice() == loc.sha1,
+            decoded.read(&mut extra)? == 0,
+            "Inno data size mismatch",
+        )?;
+        let (size, digest) = decoded.finish();
+        require(size == loc.size, "Inno data size mismatch")?;
+        require(
+            digest == loc.sha1,
             "Inno data SHA1 mismatch",
         )?;
-        Ok(bytes)
+        require(
+            file.stream_position()? == at + loc.chunk_size,
+            "trailing Inno data chunk bytes",
+        )?;
+        Ok(written)
     }
 
-    /// Write one member by index, verifying Inno SHA1 and any GOG MD5.
+    /// Stream one member by index, verifying Inno SHA1, any GOG MD5, and
+    /// alternate direct locations. Bytes may reach `out` before a later
+    /// check fails; callers must discard output if this returns an error.
     pub fn copy_entry(&self, index: usize, out: &mut dyn Write) -> Result<u64> {
         let member = self
             .members
@@ -886,65 +1087,52 @@ impl Installer {
             "installer size changed",
         )?;
         let mut md5 = Md5::new();
+        let mut sha256 = Sha256::new();
         let mut written = 0u64;
         for part in &member.locations {
-            let raw = self.read_location(&mut file, part.location)?;
-            let bytes = if member.galaxy {
-                let decoder = ZlibDecoder::new(&raw[..]);
-                let mut bounded = decoder.take(part.expanded_size + 1);
-                let mut expanded = Vec::new();
-                bounded
-                    .read_to_end(&mut expanded)
-                    .map_err(|e| Error::Invalid(format!("invalid GOG zlib part: {e}")))?;
-                require(
-                    bounded.into_inner().total_in() == raw.len() as u64,
-                    "trailing GOG zlib bytes",
-                )?;
-                require(
-                    expanded.len() as u64 == part.expanded_size,
-                    "GOG part size mismatch",
-                )?;
-                expanded
-            } else {
-                raw
-            };
-            written += bytes.len() as u64;
+            let size = self.copy_location(
+                &mut file,
+                part,
+                member.galaxy,
+                out,
+                &mut md5,
+                &mut sha256,
+            )?;
+            written += size;
             require(written <= MAX_OUTPUT, "Inno output exceeds limit")?;
-            md5.update(&bytes);
-            out.write_all(&bytes)?;
         }
         require(written == member.size, "Inno output size mismatch")?;
         if let Some(want) = member.md5 {
             require(md5.finalize().as_slice() == want, "GOG output MD5 mismatch")?;
+        }
+        if !member.equivalent_locations.is_empty() {
+            let expected: [u8; 32] = sha256.finalize().into();
+            for &location in &member.equivalent_locations {
+                let alternate = Part {
+                    location,
+                    expanded_size: member.size,
+                };
+                let mut alternate_md5 = Md5::new();
+                let mut alternate_sha256 = Sha256::new();
+                self.copy_location(
+                    &mut file,
+                    &alternate,
+                    false,
+                    &mut io::sink(),
+                    &mut alternate_md5,
+                    &mut alternate_sha256,
+                )?;
+                require(
+                    alternate_sha256.finalize().as_slice() == expected,
+                    "colliding Inno output contents differ",
+                )?;
+            }
         }
         require(
             file.metadata()?.len() == self.source_size,
             "installer size changed",
         )?;
         Ok(written)
-    }
-}
-
-/// Reverse Inno 5.3.9+ normalization of x86 CALL/JMP near addresses.
-fn undo_call_filter(bytes: &mut [u8]) {
-    let mut at = 0;
-    while at < bytes.len() {
-        if (bytes[at] == 0xe8 || bytes[at] == 0xe9)
-            && bytes.len() - at >= 5
-            && 0x10000 - (at & 0xffff) >= 5
-        {
-            if bytes[at + 4] == 0 || bytes[at + 4] == 0xff {
-                let original = u32::from_le_bytes([bytes[at + 1], bytes[at + 2], bytes[at + 3], 0]);
-                let relative = original.wrapping_sub((at + 5) as u32) & 0xff_ffff;
-                bytes[at + 1..at + 4].copy_from_slice(&relative.to_le_bytes()[..3]);
-                if relative & 0x80_0000 != 0 {
-                    bytes[at + 4] ^= 0xff;
-                }
-            }
-            at += 5;
-        } else {
-            at += 1;
-        }
     }
 }
 
