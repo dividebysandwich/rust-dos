@@ -1199,6 +1199,44 @@ opcode, `win32_version=98se` when a message names the version, more
   FOF.EXE
   ```
 
+* **Future Cop: L.A.P.D.**: `win32_depth=16`, and
+  `win32_desktop=800x600` for the window its menu opens at 640x480.
+  The menu draws in a window, in the desktop's format, and its picture
+  loader takes only 16 bits a pixel: on a deeper desktop the game
+  closes after the intro. The disc image goes on D:, and C: is an
+  empty folder before the first start. Pick Install on the disc's menu
+  and keep the Typical install into its default folder, which the `IF`
+  line below looks for. The installer's 3D Setup picks the software
+  renderer for a card it doesn't know. For Direct3D, run
+  `setup\3DSETUP.EXE` in the game's folder once, pick "Direct3D Device
+  1" and accept the warning.
+
+  ```ini
+  [game]
+  name=Future Cop: L.A.P.D.
+  windows=builtin
+
+  [emulator]
+  machine=svga_toadforce
+  cpu=pentium_ii
+  memsize=128
+  win32_version=98se
+  win32_depth=16
+  win32_desktop=800x600
+
+  [drives]
+  C=~/game-files/future-cop/installed
+  D=~/game-files/future-cop/future-cop.cue cdrom
+
+  [autoexec]
+  SET TEMP=C:\
+  D:
+  IF NOT EXIST C:\PROGRA~1\ELECTR~1\FUTURE~1\FCOPLAPD.EXE AUTORUN.EXE
+  C:
+  CD \PROGRA~1\ELECTR~1\FUTURE~1
+  FCOPLAPD.EXE
+  ```
+
 * **Galapagos** (Anark): the CD image on D: and an empty folder as C:.
   The first start runs the CD's `SETUP.EXE`: the Standard type into
   `C:\Galapagos`, with its DirectX 5 step. Every start then runs the
