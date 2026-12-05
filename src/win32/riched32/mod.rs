@@ -16,15 +16,20 @@
 //! Edit adds on top that programs use to show a document:
 //!
 //! - EM_STREAMIN reads the text from the program's EDITSTREAM callback,
-//!   as RTF (`rtf`, which keeps the text and drops the formatting) or as
-//!   plain text, in place of all of it or of the selection.
+//!   as RTF (`rtf`, which keeps the text and its color and drops the
+//!   rest of the formatting) or as plain text, in place of all of it or
+//!   of the selection.
 //! - EM_SETBKGNDCOLOR sets the background color. A rich edit control
 //!   paints its background itself and sends no WM_CTLCOLOR* message.
 //! - EM_EXLIMITTEXT sets the text limit, 32767 characters at first.
-//! - EM_SETCHARFORMAT and EM_SETPARAFORMAT succeed and change nothing, as
-//!   the text has no formatting here. EM_SETEVENTMASK keeps no mask and
-//!   gives 0, so the control sends no EN_* notification of Rich Edit's
-//!   own.
+//! - The text has one color, for all of it: the one most of an RTF
+//!   document that replaces all of it is written in, or the one
+//!   EM_SETCHARFORMAT gives all of it (SCF_ALL, or SCF_SELECTION with
+//!   all of it selected) or an empty control (SCF_DEFAULT). Other
+//!   character formats, the color of part of the text, and
+//!   EM_SETPARAFORMAT succeed and change nothing. EM_SETEVENTMASK keeps
+//!   no mask and gives 0, so the control sends no EN_* notification of
+//!   Rich Edit's own.
 //!
 //! Every other message goes to the edit control as it is.
 
@@ -104,6 +109,18 @@ const EM_STREAMIN: u32 = 0x0449;
 const SF_TEXT: u32 = 0x0001;
 const SF_RTF: u32 = 0x0002;
 const SFF_SELECTION: u32 = 0x8000;
+
+/// EM_SETCHARFORMAT's ranges: the selection and all the text. With
+/// neither flag (SCF_DEFAULT), the default format.
+const SCF_SELECTION: u32 = 0x0001;
+const SCF_ALL: u32 = 0x0004;
+/// CHARFORMAT's dwMask bit for crTextColor, the dwEffects bit for the
+/// window text color, and where crTextColor is.
+const CFM_COLOR: u32 = 0x4000_0000;
+const CFE_AUTOCOLOR: u32 = 0x4000_0000;
+const CF_MASK: u32 = 4;
+const CF_EFFECTS: u32 = 8;
+const CF_TEXT_COLOR: u32 = 20;
 
 /// DLL_PROCESS_ATTACH: register the class in the process, a global class
 /// of the DLL's, as Rich Edit 1.0 does when it loads.
@@ -190,11 +207,38 @@ fn rich_edit_proc(cpu: &mut Cpu, args: &[u32], rich_10: bool) -> Option<u32> {
             let limit = if lp == 0 { DEFAULT_LIMIT } else { lp };
             controls::edit_proc(cpu, &[hwnd, controls::edit::EM_LIMITTEXT, limit, 0])
         }
-        EM_SETCHARFORMAT | EM_SETPARAFORMAT => Some(1),
+        EM_SETCHARFORMAT => Some(set_char_format(cpu, hwnd, wp, lp)),
+        EM_SETPARAFORMAT => Some(1),
         EM_SETEVENTMASK => Some(0),
         EM_STREAMIN => stream_in(cpu, hwnd, wp, lp),
         _ => controls::edit_proc(cpu, args),
     }
+}
+
+/// EM_SETCHARFORMAT(range, &format): a color for all the text, for a
+/// selection that holds all of it, or for an empty control's text,
+/// becomes the control's text color. Gives TRUE. The range is a set of
+/// flags: SCF_ALL wins over SCF_SELECTION, and either over the default
+/// format (no flag).
+fn set_char_format(cpu: &mut Cpu, hwnd: u32, range: u32, format: u32) -> u32 {
+    if format == 0 {
+        return 0;
+    }
+    let mask = cpu.bus.guest_read_32(format + CF_MASK);
+    let whole = if range & SCF_ALL != 0 {
+        true
+    } else if range & SCF_SELECTION != 0 {
+        controls::edit::selects_all(cpu, hwnd)
+    } else {
+        controls::edit::is_empty(cpu, hwnd)
+    };
+    if mask & CFM_COLOR != 0 && whole {
+        let effects = cpu.bus.guest_read_32(format + CF_EFFECTS);
+        let color = cpu.bus.guest_read_32(format + CF_TEXT_COLOR);
+        let color = (effects & CFE_AUTOCOLOR == 0).then_some(color);
+        controls::edit::set_foreground(cpu, hwnd, color);
+    }
+    1
 }
 
 // EM_STREAMIN's task: its variables, its steps and its scratch space.
@@ -305,8 +349,16 @@ fn set_text(cpu: &mut Cpu, t: &mut Task) -> Next {
     cpu.bus.guest_read_bytes(block, &mut bytes);
     let format = t.var(V_FORMAT);
     let (is_rtf, selection) = (format & SF_RTF != 0, format & SFF_SELECTION != 0);
+    let hwnd = t.var(V_HWND);
     let mut text = if is_rtf {
-        rtf::text(&bytes, crate::win32::nls::ansi(cpu))
+        let doc = rtf::read(&bytes, crate::win32::nls::ansi(cpu));
+        // A document in place of all the text, or of a selection that
+        // holds all of it, gives the control its color; one in place of
+        // part of it leaves the rest's.
+        if !selection || controls::edit::selects_all(cpu, hwnd) {
+            controls::edit::set_foreground(cpu, hwnd, doc.color);
+        }
+        doc.text
     } else {
         bytes
     };
@@ -316,7 +368,6 @@ fn set_text(cpu: &mut Cpu, t: &mut Task) -> Next {
     // The text limit holds for RTF and not for plain text, as Microsoft
     // documents EM_EXLIMITTEXT. EM_REPLACESEL keeps to it either way, so
     // the count is of what that takes.
-    let hwnd = t.var(V_HWND);
     if is_rtf || selection {
         text.truncate(controls::edit::room(cpu, hwnd, selection) as usize);
     }

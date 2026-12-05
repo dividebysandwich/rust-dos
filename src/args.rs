@@ -12,6 +12,16 @@ pub(crate) struct Args {
     #[arg(short, long, value_parser = clap::value_parser!(u32).range(1..=16))]
     pub(crate) scale: Option<u32>,
 
+    /// Start fullscreen, whatever the config file's or a game profile's
+    /// fullscreen says. The files aren't changed
+    #[arg(long, conflicts_with = "windowed")]
+    pub(crate) fullscreen: bool,
+
+    /// Start in a window, whatever the config file's or a game profile's
+    /// fullscreen says. The files aren't changed
+    #[arg(long)]
+    pub(crate) windowed: bool,
+
     /// Show each frame when the machine's display draws it, for a display
     /// with a variable refresh rate (G-Sync, FreeSync) [default: the
     /// config file's vrr]
@@ -249,6 +259,20 @@ pub(crate) struct Args {
 
     #[command(subcommand)]
     pub(crate) command: Option<Command>,
+}
+
+impl Args {
+    /// `--fullscreen` (true) or `--windowed` (false): the run's choice,
+    /// over the configuration file's `fullscreen` and a game profile's.
+    pub(crate) fn fullscreen_choice(&self) -> Option<bool> {
+        if self.fullscreen {
+            Some(true)
+        } else if self.windowed {
+            Some(false)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(clap::Subcommand, Debug)]
