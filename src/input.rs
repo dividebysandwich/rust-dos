@@ -184,8 +184,8 @@ pub(crate) fn chord_key(scancode: Option<Scancode>) -> rust_dos::mouse_capture::
 }
 
 /// A gamepad that the debug server plugs in and presses (`/api/host/pad`):
-/// an SDL virtual gamepad, which SDL reports as plugged in, so the window
-/// opens and reads it as any other pad.
+/// an SDL virtual gamepad, which SDL reports as plugged in, so the front
+/// end opens it on `GamepadAdded` and reads it as any other pad.
 #[derive(Default)]
 pub(crate) struct VirtualPad {
     /// The connection, which unplugs the pad when dropped, and the pad
@@ -235,8 +235,10 @@ impl VirtualPad {
         }
         let Some((_, pad)) = &self.pad else { unreachable!() };
         let on = |name: &str| held & rust_dos::padmap::input_bit(name).unwrap_or(0) != 0;
+        let mask = BUTTONS.iter().fold(0u32, |mask, (_, b)| mask | (1 << b.to_ll().0));
         for (name, button) in BUTTONS {
-            pad.set_virtual_button(button.to_ll().0 as u32, on(name)).map_err(|e| e.to_string())?;
+            let index = virtual_button_index(mask, button.to_ll().0 as u32);
+            pad.set_virtual_button(index, on(name)).map_err(|e| e.to_string())?;
         }
         // A stick pushed all the way, a trigger pulled all the way.
         let stick = |less: &str, more: &str| match (on(less), on(more)) {
@@ -261,5 +263,35 @@ impl VirtualPad {
     /// Unplug the pad.
     pub(crate) fn unplug(&mut self) {
         self.pad = None;
+    }
+
+    /// The plugged-in pad's joystick ID, which its `GamepadAdded` names.
+    pub(crate) fn id(&self) -> Option<sdl3::joystick::JoystickId> {
+        self.pad.as_ref().map(|(connection, _)| connection.id())
+    }
+}
+
+/// The joystick button that a virtual gamepad with the buttons in `mask`
+/// (bits by `SDL_GamepadButton`) has for the gamepad button `button`. SDL
+/// numbers a virtual gamepad's joystick buttons in the order of the
+/// mask's set bits (`VIRTUAL_JoystickGetGamepadMapping`), so a button
+/// left out of the mask, as Guide is here, moves those after it down one.
+fn virtual_button_index(mask: u32, button: u32) -> u32 {
+    (mask & ((1 << button) - 1)).count_ones()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::virtual_button_index;
+
+    #[test]
+    fn virtual_buttons_number_the_mask_bits() {
+        // South to Back (0 to 4) and Start to D-pad right (6 to 14):
+        // Guide (5) is left out.
+        let mask = 0b111_1111_1101_1111;
+        assert_eq!(virtual_button_index(mask, 0), 0);
+        assert_eq!(virtual_button_index(mask, 4), 4);
+        assert_eq!(virtual_button_index(mask, 6), 5);
+        assert_eq!(virtual_button_index(mask, 14), 13);
     }
 }

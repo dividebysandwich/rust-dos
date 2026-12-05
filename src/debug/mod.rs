@@ -434,6 +434,7 @@ pub enum Cmd {
     Awe32,
     /// A host gamepad that the front end makes (an SDL virtual gamepad),
     /// with these inputs held (`padmap::INPUTS` bits); `None` unplugs it.
+    /// The front end carries it out (`next_host_pad_request`).
     HostPad { held: Option<u32> },
     Drives,
     Mount {
@@ -547,6 +548,17 @@ pub struct SpeedRequest {
     pub change: SettingChange,
     ctx: Ctx,
     if_state: Option<u64>,
+    reply: oneshot::Sender<Answer>,
+}
+
+/// A change to the virtual host gamepad (`/api/host/pad`), which the
+/// front end carries out (`DebugHub::next_host_pad_request`) and answers
+/// (`DebugHub::host_pad_done`).
+pub struct HostPadRequest {
+    /// The inputs to hold (`padmap::INPUTS` bits), or `None` to unplug
+    /// the pad.
+    pub held: Option<u32>,
+    ctx: Ctx,
     reply: oneshot::Sender<Answer>,
 }
 
@@ -953,9 +965,8 @@ pub struct DebugHub {
     ui_pointer: (i32, i32),
     /// Ctrl+F12 came in: open or close the settings window.
     hotkey: bool,
-    /// The virtual host gamepad's inputs to set, or `Some(None)` to
-    /// unplug it (`take_host_pad`).
-    host_pad: Option<Option<u32>>,
+    /// Changes to the virtual host gamepad, for the front end.
+    host_pad_requests: Vec<HostPadRequest>,
     /// Ctrl+Shift+S came in: show or hide the sound visualizer.
     sound_viz_key: bool,
     /// reboot_shell closed the program: the front end releases its part.
@@ -1088,7 +1099,7 @@ impl DebugHub {
             ui_input: Vec::new(),
             ui_pointer: (0, 0),
             hotkey: false,
-            host_pad: None,
+            host_pad_requests: Vec::new(),
             sound_viz_key: false,
             closed_program: false,
             state_requests: Vec::new(),

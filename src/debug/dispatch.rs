@@ -8,7 +8,7 @@ use super::input::expand_events;
 use super::journal::{Kind, OpKind, OpState};
 use super::status::{at_idle_prompt, bytes_record, drives_json, ivt_json, net_json, printer_json, screen_text, serial_json, set_regs, sound_json, stop_reply};
 use super::pm::Spot;
-use super::{Cmd, Ctx, DebugHub, LowInput, Need, PauseReason, Reply, Request, RunWait, SpeedRequest, StateRequest, Watch, journal, parse_addr, pm, regs_json, trace};
+use super::{Cmd, Ctx, DebugHub, HostPadRequest, LowInput, Need, PauseReason, Reply, Request, RunWait, SpeedRequest, StateRequest, Watch, journal, parse_addr, pm, regs_json, trace};
 use crate::cpu::Cpu;
 use crate::disk::{DriveKind, MountOptions};
 use crate::mount::{parse_drive_name, parse_kind};
@@ -64,6 +64,12 @@ impl DebugHub {
             Cmd::FpsCap { cap } => {
                 let change = super::SettingChange::FpsCap(cap);
                 self.speed_requests.push(SpeedRequest { change, ctx, if_state, reply: tx });
+                return;
+            }
+            // Answered once the front end has plugged the pad in or set
+            // it, so the client hears when SDL can't make the pad.
+            Cmd::HostPad { held } => {
+                self.host_pad_requests.push(HostPadRequest { held, ctx, reply: tx });
                 return;
             }
             Cmd::Screenshot { shader } => {
@@ -184,7 +190,8 @@ impl DebugHub {
             | Cmd::SaveState { .. }
             | Cmd::LoadState { .. }
             | Cmd::Speed { .. }
-            | Cmd::FpsCap { .. } => {
+            | Cmd::FpsCap { .. }
+            | Cmd::HostPad { .. } => {
                 unreachable!("answered later, by `handle`'s arrangement")
             }
             Cmd::Quit => {
@@ -301,10 +308,6 @@ impl DebugHub {
                 // (`held`), and its operation shows when it was delivered.
                 let held = self.deterministic.is_some() && self.paused && !self.divert;
                 Reply::Json(json!({"ok": true, "queued": self.input_pending(), "held": held}))
-            }
-            Cmd::HostPad { held } => {
-                self.host_pad = Some(held);
-                Reply::Json(json!({"ok": true, "held": held.map(rust_dos::padmap::input_names)}))
             }
             Cmd::InputClear => {
                 let mut cancelled = Vec::new();

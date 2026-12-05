@@ -1255,7 +1255,7 @@ struct HostPadBody {
 
 /// Plug in a host gamepad (an SDL virtual one) if there is none, and hold
 /// these of its inputs. It is a host's pad, as one plugged into the PC:
-/// the settings window and the game's `[gamepad]` mapping read it.
+/// the game's `[gamepad]` mapping and the game port read it.
 async fn host_pad_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
     let body: HostPadBody =
         serde_json::from_slice(&body).map_err(|e| bad(format!("bad body: {e}")))?;
@@ -2767,6 +2767,9 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
                          {"type":"wait_poll","device":"keyboard|mouse"}
                          A timeout fails the request: "error":"wait_timeout: ..."
   DELETE /api/input      clear pending queued input ("cancelled": the input operations)
+  POST /api/host/pad     {"held":["select","start"]}  plug in an SDL virtual gamepad on
+                         the host and hold these inputs ([gamepad] names), the rest let go
+  DELETE /api/host/pad   unplug it; docs/llm-debugging.md ("A host gamepad")
 
 EXECUTION CONTROL
   resume, step, step_over, run, reboot and reboot_shell start an operation

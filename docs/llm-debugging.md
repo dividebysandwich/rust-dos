@@ -360,11 +360,15 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   and holds the inputs named (`padmap`'s names: `up`, `a`, `l2`,
   `lstick_left`, `select` and the others of `[gamepad]`), letting go of
   the rest; `{"held":[]}` lets go of all. `DELETE /api/host/pad` unplugs
-  it. The front end reads it as it reads a real pad, so it reaches the
-  settings window's pad keys (`pad_menu_hold`), a game's `[gamepad]`
-  mapping and the game port. It isn't input to the machine: it doesn't
-  queue, wait or go in recordings, and the front end reads it at its
-  next frame. Only the program has it, not the libretro core.
+  it. The reply comes once the front end has set the pad, with the
+  inputs held, or with 500 and SDL's error when it can't make one. The
+  front end reads it as it reads a real pad, and puts it before any real
+  one, so it is the pad a game's `[gamepad]` mapping plays and the game
+  port's first. Like a real pad, it does nothing while the machine is
+  paused or the settings window is open, nor in `--deterministic` runs.
+  It isn't input to the machine: it doesn't queue, wait or go in
+  recordings, and the machine sees it from the front end's next frame.
+  Only the program has it, not the libretro core.
 
 ### Scripts that wait for the machine
 

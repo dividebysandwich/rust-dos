@@ -1268,7 +1268,10 @@ fn main() -> Result<ExitCode, String> {
                 }
 
                 // Game controllers come and go; the first two are the
-                // game port's.
+                // game port's. The debug server's virtual pad goes first,
+                // so a check with it reaches the game's `[gamepad]`
+                // mapping and the game port's first pad even with a real
+                // pad plugged in.
                 Event::GamepadAdded { which, .. } => {
                     let Some(subsystem) = &controller_subsystem else { continue };
                     match subsystem.open(which) {
@@ -1276,7 +1279,11 @@ fn main() -> Result<ExitCode, String> {
                             let name = pad.name().unwrap_or_default();
                             cpu.bus.log_string(&format!("[INPUT] Game controller: {}", name));
                             osd.show(format!("Game controller: {}", name));
-                            controllers.push(pad);
+                            if virtual_pad.id() == Some(which) {
+                                controllers.insert(0, pad);
+                            } else {
+                                controllers.push(pad);
+                            }
                         }
                         Ok(_) => {}
                         Err(e) => cpu.bus.log_string(&format!("[INPUT] Can't open game controller {}: {}", which, e)),
@@ -1665,15 +1672,23 @@ fn main() -> Result<ExitCode, String> {
             }
         }
         // The debug server's host gamepad (`/api/host/pad`): SDL plugs it
-        // in, and the window reads it as any other pad.
-        if let Some(held) = dbg.take_host_pad() {
-            match held {
-                Some(held) => match virtual_pad.set(&sdl_context, held) {
-                    Ok(()) => {}
-                    Err(e) => cpu.bus.log_string(&format!("[INPUT] Virtual gamepad: {}", e)),
-                },
-                None => virtual_pad.unplug(),
+        // in, and the front end reads it as any other pad.
+        while let Some(request) = dbg.next_host_pad_request() {
+            let result = match request.held {
+                // Without the gamepad subsystem no `GamepadAdded` opens it.
+                Some(_) if controller_subsystem.is_none() => {
+                    Err("SDL has no game controllers here".to_string())
+                }
+                Some(held) => virtual_pad.set(&sdl_context, held),
+                None => {
+                    virtual_pad.unplug();
+                    Ok(())
+                }
+            };
+            if let Err(e) = &result {
+                cpu.bus.log_string(&format!("[INPUT] Virtual gamepad: {}", e));
             }
+            dbg.host_pad_done(request, result);
         }
 
         // A save state loaded: the keys held go up, and a video recording
