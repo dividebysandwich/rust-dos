@@ -158,7 +158,10 @@ pub fn entry(id: &str, text: &str) -> GameEntry {
     GameEntry {
         id: id.to_string(),
         name: config.game_name.unwrap_or_else(|| id.to_string()),
-        command: config.autoexec.last().cloned().unwrap_or_default(),
+        command: match &config.launch {
+            Some(launch) => launch.command(),
+            None => config.autoexec.last().cloned().unwrap_or_default(),
+        },
     }
 }
 
@@ -306,7 +309,7 @@ fn lock_saves(saves: &Path) -> Result<Option<SavesLock>, String> {
 pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&Path>) -> Result<Prepared, String> {
     let own = config::parse(text, dir, home);
     if own.autoexec.is_empty() {
-        return Err(format!("The profile {} has no commands to start the game ([autoexec])", id));
+        return Err(format!("The profile {} has no commands to start the game ([autoexec] or [launch])", id));
     }
     if !own.errors.is_empty() {
         return Err(format!("The profile {}: {}", id, own.errors.join("; ")));
