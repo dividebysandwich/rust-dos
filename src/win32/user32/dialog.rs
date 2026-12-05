@@ -1034,10 +1034,7 @@ const SP: usize = 37;
 const LIST_LEN: usize = 38;
 const STACK: usize = 40;
 const STACK_DEPTH: usize = 16;
-/// The window a task-modal message box activates again at its end
-/// (`Create::restore`).
-const C_RESTORE: usize = STACK + STACK_DEPTH;
-const LIST: usize = C_RESTORE + 1;
+const LIST: usize = STACK + STACK_DEPTH;
 
 // The subroutines.
 const SUB_SET_FOCUS: u16 = 600;
@@ -1089,6 +1086,15 @@ fn set_list(t: &mut Task, list: &[u32]) {
 
 fn list_at(t: &Task, i: u32) -> Option<u32> {
     (i < t.var(LIST_LEN)).then(|| t.var(LIST + i as usize))
+}
+
+/// The window a task-modal message box activates again at its end
+/// (`Create::restore`), kept in the variable after the list of the
+/// windows it disabled. The task's variables are in save states, so
+/// the list stays where older builds saved it, and a box saved by one
+/// of those reads 0 here and activates nothing.
+fn restore_of(t: &Task) -> u32 {
+    t.var(LIST + t.var(LIST_LEN) as usize)
 }
 
 /// The variables of a task of `kind`, with room for the list.
@@ -1170,12 +1176,13 @@ fn create(cpu: &mut Cpu, c: Create) -> Option<u32> {
     vars[C_MB_DEF] = c.mb_default;
     vars[C_PAGES] = c.pages;
     let mut vars = vars_with_list(vars, &c.disabled);
-    vars[C_RESTORE] = c.restore;
+    vars.push(c.restore);
     task::start(cpu, TASK_DIALOG, vars, SCRATCH)
 }
 
 /// The task ends with `value`: a task-modal message box enables the
-/// windows it disabled and lets its template go first.
+/// windows it disabled, activates the window that was active before it
+/// if none is, and lets its template go first.
 fn finish(t: &mut Task, value: u32) -> Next {
     t.set(C_RESULT, value);
     t.set(C_I, 0);
@@ -1668,7 +1675,7 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         // "Ok to start new game?" with MessageBox(NULL, ..., MB_TASKMODAL)
         // and reads its arrow keys in its own window afterwards.
         252 => {
-            let prev = t.var(C_RESTORE);
+            let prev = restore_of(t);
             if t.var(C_MODE) & M_TASKMODAL != 0
                 && prev != 0
                 && super::input::active(cpu) == 0
