@@ -1928,6 +1928,48 @@ fn a_peek_message_loop_that_sets_the_same_cursor_is_skipped() {
     assert!(stats.skipped > 80 * ms, "{stats:?}");
 }
 
+/// Monster Truck Madness's 16-bit setup waits for the 32-bit program it
+/// started (#3197): FindWindowA for a window that isn't there, then a
+/// PeekMessageA that finds nothing, in every pass, here until 50 ms have
+/// gone by. FindWindowA only reads the windows, so the passes are
+/// skipped, and come out the same as when they all run.
+#[test]
+fn a_peek_message_loop_that_looks_for_a_window_is_skipped() {
+    let user32: &[&str] = &["PeekMessageA", "FindWindowA"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user32), ("WINMM.DLL", &["timeGetTime"])];
+    // The MSG at 0, the class's name at 0x20.
+    const CLASS: u32 = 0x20;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..12].copy_from_slice(b"AcmSetupWnd\0");
+    let image = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(user32.iter().position(|n| *n == name).unwrap());
+        let time = l.import(user32.len());
+        a.call(time)?;
+        a.mov(ebx, eax)?;
+        let mut spin = a.create_label();
+        a.set_label(&mut spin)?;
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.call(f("FindWindowA"))?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.data)?;
+        a.call(f("PeekMessageA"))?;
+        a.call(time)?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 50)?;
+        a.jb(spin)?;
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    });
+    let (stats, ms) = peek_lockstep("peek_find_window", image);
+    // The wait is 50 ms; the passes run to prove the loop are a small
+    // part of it.
+    assert!(stats.skipped > 40 * ms, "{stats:?}");
+}
+
 /// A thread sets a timer on a window of the program's main thread, as Age
 /// of Empires II's setup does from the thread that copies its files
 /// (#2832), while the main thread waits in GetMessageA with no timer of
