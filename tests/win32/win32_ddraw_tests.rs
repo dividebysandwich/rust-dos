@@ -2440,7 +2440,8 @@ fn a_minimized_window_stays_on_the_screen_when_the_mode_shrinks() {
 
 /// `minimized_mode_program` with DirectDraw's mode, as Thrillride sets
 /// it: full screen at 800x600 from the window, which is minimized, then
-/// RestoreDisplayMode; its rectangle after each.
+/// the DirectDraw object released, which gives the desktop's mode back;
+/// the window's rectangle after each.
 fn minimized_ddraw_mode_program() -> (Vec<u8>, u32) {
     const SW_MINIMIZE: u32 = 6;
     const M_SHOW_WINDOW: usize = 1;
@@ -2464,7 +2465,7 @@ fn minimized_ddraw_mode_program() -> (Vec<u8>, u32) {
         c.api(a, l, M_SHOW_WINDOW, &minimize)?;
         let rect = [Arg::Val(HWND), Arg::At(RECT)];
         c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
-        c.com(a, l, DD, DD_RESTORE_DISPLAY_MODE, &[])?;
+        c.com(a, l, DD, DD_RELEASE, &[])?;
         let rect = [Arg::Val(HWND), Arg::At(RECT + 0x10)];
         c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
         finish(a, l)
@@ -2472,15 +2473,16 @@ fn minimized_ddraw_mode_program() -> (Vec<u8>, u32) {
 }
 
 #[test]
-fn a_minimized_window_stays_on_the_screen_when_directdraw_restores_the_mode() {
+fn a_minimized_window_stays_on_the_screen_when_directdraw_gives_the_mode_back() {
     // As `a_minimized_window_stays_on_the_screen_when_the_mode_shrinks`,
-    // with the mode DirectDraw sets and restores, as Thrillride does: the
-    // desktop's size comes back through RestoreDisplayMode.
+    // with the mode DirectDraw sets, as Thrillride does: the desktop's
+    // size comes back as the game releases its DirectDraw object.
     let (program, data) = minimized_ddraw_mode_program();
     let mut cpu = machine("minimized_ddraw_mode", program);
     run_until_done(&mut cpu, data);
     let r = results(&mut cpu, data, 8);
-    // DirectDraw's calls succeed; GetWindowRect gives nonzero.
+    // DirectDraw's calls succeed, the last reference goes; GetWindowRect
+    // gives nonzero.
     assert_eq!([r[1], r[2], r[3], r[6]], [0; 4], "{r:?}");
     assert!(r[5] != 0 && r[7] != 0, "{r:?}");
     let rect = |at: u32| -> Vec<i32> {
