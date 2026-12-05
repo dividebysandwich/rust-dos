@@ -69,6 +69,11 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     let mut section = Section::None;
     // A [vr] section of the settings before `auto` (without `msaa`).
     let mut vr_before_auto = true;
+    // The [launch] section's lines, read once the text is.
+    let mut launch_lines: Vec<(String, String)> = Vec::new();
+    // Whether the text has a [launch] header, which with no lines under it
+    // names no game either.
+    let mut launch_seen = false;
 
     for (index, raw) in text.lines().enumerate() {
         let mut warn = |msg: String| warnings.push(format!("line {}: {}", index + 1, msg));
@@ -80,6 +85,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
 
         if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
             section = Section::parse(name);
+            launch_seen |= section == Section::Launch;
             if section == Section::Unknown {
                 warn(format!("unknown section [{}]", name.trim().to_ascii_lowercase()));
             }
@@ -106,7 +112,8 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
             | Section::Hotkeys
             | Section::Game
             | Section::Gamepad
-            | Section::Install => {
+            | Section::Install
+            | Section::Launch => {
                 let Some((key, value)) = line.split_once('=') else {
                     warn(format!("expected key=value, got '{}'", line));
                     continue;
@@ -645,6 +652,11 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                     continue;
                 }
 
+                if section == Section::Launch {
+                    launch_lines.push((key.to_ascii_lowercase(), value.to_string()));
+                    continue;
+                }
+
                 if section == Section::Install {
                     config.game_install.push((key.to_ascii_lowercase(), value.to_string()));
                     continue;
@@ -821,6 +833,17 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
         }
     }
     warnings.extend(config.sound.check());
+    // The [launch] section's commands go after the [autoexec] lines.
+    let (launch, launch_warnings, launch_errors) = crate::launch::parse(&launch_lines);
+    warnings.extend(launch_warnings);
+    config.errors.extend(launch_errors);
+    if launch_seen && launch_lines.is_empty() {
+        config.errors.push("[launch] has no game= (the program that starts the game)".to_string());
+    }
+    if let Some(launch) = &launch {
+        config.autoexec.extend(launch.commands());
+    }
+    config.launch = launch;
     // A drive of the user's own takes the letter of the built-in Ultrasound
     // software.
     if let Some(drive) = config.sound.gus.drive.filter(|_| config.sound.gus.enabled)

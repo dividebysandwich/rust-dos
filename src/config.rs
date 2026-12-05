@@ -43,6 +43,7 @@ pub use edit::{
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
 pub use settings::{Settings, parse_mouse_sensitivity};
+pub(crate) use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, MidiSynth, Mt32Model,
     Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
@@ -386,6 +387,9 @@ pub struct Config {
     /// A game profile's `[install]` lines, keys lowercased (install.rs
     /// reads them).
     pub game_install: Vec<(String, String)>,
+    /// The `[launch]` section (launch.rs), whose commands are at the end
+    /// of `autoexec`.
+    pub launch: Option<crate::launch::Launch>,
     /// Problems worth telling the user about; none of them are fatal.
     pub warnings: Vec<String>,
     /// Problems that keep the configuration from being used: rust-dos
@@ -552,6 +556,8 @@ enum Section {
     Gamepad,
     /// A game profile's installer archives (install.rs).
     Install,
+    /// The game's program and installer (launch.rs).
+    Launch,
     Unknown,
 }
 
@@ -576,6 +582,7 @@ impl Section {
             "game" => Section::Game,
             "gamepad" => Section::Gamepad,
             "install" => Section::Install,
+            "launch" => Section::Launch,
             _ => Section::Unknown,
         }
     }
@@ -600,6 +607,7 @@ impl Section {
             Section::Game => "game",
             Section::Gamepad => "gamepad",
             Section::Install => "install",
+            Section::Launch => "launch",
             Section::None | Section::Unknown => "",
         }
     }

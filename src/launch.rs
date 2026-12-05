@@ -1,0 +1,345 @@
+//! A configuration's `[launch]` section: the program a game starts with
+//! and the installer that puts it there, from which rust-dos writes the
+//! commands that install the game the first time and start it every time.
+//!
+//! ```ini
+//! [launch]
+//! game=C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE
+//! installer=D:\SETUP.EXE
+//! ```
+//!
+//! starts the game with these commands, after the `[autoexec]` lines if
+//! the file has any:
+//!
+//! ```text
+//! D:
+//! CD \
+//! IF NOT EXIST C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE SETUP.EXE
+//! C:
+//! CD \PROGRA~1\MICROS~1\MONSTE~1
+//! MONSTER.EXE
+//! ```
+//!
+//! The installer runs in its own folder, as when it is started from
+//! there, and the game in its. A batch file, or a name without an
+//! extension, is started with `CALL`, so the commands after it run.
+//! `args=` follows the game's program on its line, and `exit=true` adds
+//! `EXIT`, which closes rust-dos when the game ends. Without
+//! `installer=`, the game is started as it is.
+//!
+//! The paths are DOS paths with their drive and no spaces, since
+//! `IF EXIST` takes the path as one word: `PROGRA~1` for `Program Files`.
+//! Characters DOS names can't hold are an error too, as the command line
+//! reads some of them as redirection and `IF EXIST` others as the path's
+//! end.
+
+/// A `[launch]` section, read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Launch {
+    /// The game's program, a DOS path with its drive, in upper case.
+    pub game: String,
+    /// The installer, a DOS path with its drive, in upper case.
+    pub installer: Option<String>,
+    /// What follows the game's program on its line.
+    pub args: Option<String>,
+    /// Whether rust-dos closes when the game ends.
+    pub exit: bool,
+}
+
+/// The section `lines` describes, with what is wrong with it: warnings for
+/// lines that are left out, and errors that keep it from starting the
+/// game. None when it names no game or has an error, so that it makes no
+/// commands.
+pub fn parse(lines: &[(String, String)]) -> (Option<Launch>, Vec<String>, Vec<String>) {
+    let mut launch = Launch::default();
+    let mut warnings = Vec::new();
+    let mut errors = Vec::new();
+    for (key, value) in lines {
+        match key.as_str() {
+            "game" => match dos_path(value) {
+                Ok(path) => launch.game = path,
+                Err(e) => errors.push(format!("[launch] game: {}", e)),
+            },
+            "installer" if value.is_empty() => launch.installer = None,
+            "installer" => match dos_path(value) {
+                Ok(path) => launch.installer = Some(path),
+                Err(e) => errors.push(format!("[launch] installer: {}", e)),
+            },
+            "args" => launch.args = Some(value.clone()).filter(|v| !v.is_empty()),
+            "exit" => match crate::config::parse_bool(value) {
+                Some(on) => launch.exit = on,
+                None => warnings.push(format!("[launch] invalid exit '{}' (true or false)", value)),
+            },
+            _ => warnings.push(format!("[launch] unknown setting '{}'", key)),
+        }
+    }
+    let (_, _, name) = split_or_empty(&launch.game);
+    if launch.installer.is_some() && !name.is_empty() && !name.contains('.') {
+        errors.push(format!(
+            "[launch] game: {} needs its extension (.EXE) for the install test",
+            launch.game
+        ));
+        return (None, warnings, errors);
+    }
+    if launch.game.is_empty() {
+        if !lines.is_empty() && errors.is_empty() {
+            errors.push("[launch] has no game= (the program that starts the game)".to_string());
+        }
+        return (None, warnings, errors);
+    }
+    if !errors.is_empty() {
+        return (None, warnings, errors);
+    }
+    (Some(launch), warnings, errors)
+}
+
+/// `value` as a DOS path to a file: with its drive and a backslash after
+/// it, forward slashes made backslashes, in upper case.
+pub fn dos_path(value: &str) -> Result<String, String> {
+    let path = value.trim().trim_matches('"').replace('/', "\\").to_ascii_uppercase();
+    let bytes = path.as_bytes();
+    if bytes.len() < 4 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' || bytes[2] != b'\\' {
+        return Err(format!("'{}' isn't a full DOS path, such as C:\\GAME\\GAME.EXE", value.trim()));
+    }
+    if path.contains(char::is_whitespace) {
+        return Err(format!(
+            "'{}' has a space: write its folders' short names (PROGRA~1 for Program Files)",
+            value.trim()
+        ));
+    }
+    // The drive's colon is the only one a full path holds.
+    if let Some(c) = path[2..].chars().find(|c| r#"*?"<>|,;=+[]:"#.contains(*c)) {
+        return Err(format!("'{}' has a '{}', which DOS names can't hold", value.trim(), c));
+    }
+    if path.ends_with('\\') {
+        return Err(format!("'{}' is a folder, not a program", value.trim()));
+    }
+    Ok(path)
+}
+
+/// `CALL ` before the program `name` when it is a batch file, or may be
+/// one (it has no extension), so that the commands after it run: a batch
+/// file started without it ends the commands.
+fn call(name: &str) -> &'static str {
+    let batch = match name.rsplit_once('.') {
+        Some((_, extension)) => extension.eq_ignore_ascii_case("BAT"),
+        None => true,
+    };
+    if batch { "CALL " } else { "" }
+}
+
+/// `text` as the batch lines read it back: they take `%` for the start of
+/// a variable, and `%%` for `%`.
+fn literal(text: &str) -> String {
+    text.replace('%', "%%")
+}
+
+/// `split`, for a path that may be empty.
+fn split_or_empty(path: &str) -> (&str, &str, &str) {
+    if path.len() < 3 { ("", "", "") } else { split(path) }
+}
+
+/// The drive (`C:`), the folder (`\GAMES\DOOM`, `\` for the root) and the
+/// file's name of the full DOS path `path`.
+fn split(path: &str) -> (&str, &str, &str) {
+    let (drive, rest) = path.split_at(2);
+    match rest.rfind('\\') {
+        Some(0) => (drive, "\\", &rest[1..]),
+        Some(at) => (drive, &rest[..at], &rest[at + 1..]),
+        None => (drive, "\\", rest),
+    }
+}
+
+impl Launch {
+    /// The commands that install the game if its program isn't there and
+    /// then start it.
+    pub fn commands(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        if let Some(installer) = &self.installer {
+            let (drive, folder, name) = split(installer);
+            lines.push(drive.to_string());
+            lines.push(format!("CD {}", literal(folder)));
+            let (game, name) = (literal(&self.game), literal(name));
+            lines.push(format!("IF NOT EXIST {} {}{}", game, call(&name), name));
+        }
+        let (drive, folder, name) = split(&self.game);
+        lines.push(drive.to_string());
+        lines.push(format!("CD {}", literal(folder)));
+        let program = format!("{}{}", call(name), literal(name));
+        lines.push(match &self.args {
+            Some(args) => format!("{} {}", program, args),
+            None => program,
+        });
+        if self.exit {
+            lines.push("EXIT".to_string());
+        }
+        lines
+    }
+
+    /// The game's program's name and its arguments: the command the games
+    /// list shows.
+    pub fn command(&self) -> String {
+        let (_, _, name) = split(&self.game);
+        match &self.args {
+            Some(args) => format!("{} {}", name, args),
+            None => name.to_string(),
+        }
+    }
+
+    /// The section as a configuration file writes it, ending in a blank
+    /// line.
+    pub fn to_section(&self) -> String {
+        let mut text = format!("[launch]\ngame={}\n", self.game);
+        if let Some(installer) = &self.installer {
+            text.push_str(&format!("installer={}\n", installer));
+        }
+        if let Some(args) = &self.args {
+            text.push_str(&format!("args={}\n", args));
+        }
+        if self.exit {
+            text.push_str("exit=true\n");
+        }
+        text.push('\n');
+        text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lines(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn installs_then_starts() {
+        let (launch, warnings, errors) = parse(&lines(&[
+            ("game", r"C:\Progra~1\Micros~1\Monste~1\Monster.EXE"),
+            ("installer", r"D:\SETUP.EXE"),
+        ]));
+        assert!(warnings.is_empty() && errors.is_empty(), "{warnings:?} {errors:?}");
+        assert_eq!(
+            launch.unwrap().commands(),
+            [
+                "D:",
+                r"CD \",
+                r"IF NOT EXIST C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE SETUP.EXE",
+                "C:",
+                r"CD \PROGRA~1\MICROS~1\MONSTE~1",
+                "MONSTER.EXE",
+            ]
+        );
+    }
+
+    #[test]
+    fn installer_in_a_folder_runs_there() {
+        let (launch, _, _) = parse(&lines(&[
+            ("game", r"C:\RALLY95.EXE"),
+            ("installer", "d:/setup/install.exe"),
+            ("args", "-window"),
+            ("exit", "true"),
+        ]));
+        assert_eq!(
+            launch.unwrap().commands(),
+            [
+                "D:",
+                r"CD \SETUP",
+                r"IF NOT EXIST C:\RALLY95.EXE INSTALL.EXE",
+                "C:",
+                r"CD \",
+                "RALLY95.EXE -window",
+                "EXIT",
+            ]
+        );
+    }
+
+    #[test]
+    fn without_an_installer_only_starts() {
+        let (launch, _, _) = parse(&lines(&[("game", r"C:\GAMES\DOOM\DOOM.EXE")]));
+        let launch = launch.unwrap();
+        assert_eq!(launch.commands(), ["C:", r"CD \GAMES\DOOM", "DOOM.EXE"]);
+        assert_eq!(launch.command(), "DOOM.EXE");
+    }
+
+    #[test]
+    fn batch_files_are_called() {
+        // So that EXIT, after the batch file, runs: a batch file started
+        // without CALL ends the commands. A name without an extension may
+        // be one.
+        for (game, line) in [(r"C:\GAME\RUN.BAT", "CALL RUN.BAT"), (r"C:\GAME\RUN", "CALL RUN")] {
+            let (launch, _, _) = parse(&lines(&[("game", game), ("exit", "true")]));
+            assert_eq!(launch.unwrap().commands()[2..], [line, "EXIT"]);
+        }
+    }
+
+    #[test]
+    fn a_batch_installer_is_called() {
+        // Without CALL the installer's batch file would end the commands,
+        // and the game wouldn't start after the install.
+        let (launch, _, _) =
+            parse(&lines(&[("game", r"C:\GAME\GAME.EXE"), ("installer", r"D:\INSTALL.BAT")]));
+        assert_eq!(
+            launch.unwrap().commands()[2],
+            r"IF NOT EXIST C:\GAME\GAME.EXE CALL INSTALL.BAT"
+        );
+    }
+
+    #[test]
+    fn a_percent_sign_stays_in_the_path() {
+        // The batch lines read %...% as a variable, and %% as %.
+        let (launch, _, _) = parse(&lines(&[("game", r"C:\100%\GAME.EXE")]));
+        assert_eq!(launch.unwrap().commands(), ["C:", r"CD \100%%", "GAME.EXE"]);
+    }
+
+    #[test]
+    fn install_test_needs_the_extension() {
+        let (launch, _, errors) =
+            parse(&lines(&[("game", r"C:\GAME\GAME"), ("installer", r"D:\SETUP.EXE")]));
+        assert!(launch.is_none() && errors[0].contains("extension"), "{errors:?}");
+    }
+
+    #[test]
+    fn bad_paths_are_errors() {
+        for (value, part) in [
+            (r"GAME.EXE", "full DOS path"),
+            (r"C:\Program Files\Game\GAME.EXE", "space"),
+            (r"C:\GAME\", "folder"),
+            (r"C:\GAME>NUL\GAME.EXE", "can't hold"),
+            (r"C:\GAME\A;B.EXE", "can't hold"),
+        ] {
+            let (launch, _, errors) = parse(&lines(&[("game", value)]));
+            assert!(launch.is_none(), "{value}");
+            assert!(errors.len() == 1 && errors[0].contains(part), "{value}: {errors:?}");
+        }
+        let (_, _, errors) = parse(&lines(&[("installer", r"D:\SETUP.EXE")]));
+        assert!(errors[0].contains("no game="), "{errors:?}");
+    }
+
+    #[test]
+    fn unknown_keys_warn() {
+        let (launch, warnings, errors) =
+            parse(&lines(&[("game", r"C:\A.EXE"), ("cd", r"\X"), ("exit", "maybe")]));
+        assert!(launch.is_some() && errors.is_empty());
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+    }
+
+    #[test]
+    fn an_empty_section_is_an_error() {
+        let config = crate::config::parse("[launch]\n", std::path::Path::new("/"), None);
+        assert!(config.launch.is_none());
+        assert!(config.errors.iter().any(|e| e.contains("no game=")), "{:?}", config.errors);
+    }
+
+    #[test]
+    fn section_reads_back() {
+        let launch = Launch {
+            game: r"C:\SIERRA\OUTPOST2\OUTPOST2.EXE".to_string(),
+            installer: Some(r"D:\SETUP.EXE".to_string()),
+            args: Some("-nocd".to_string()),
+            exit: true,
+        };
+        let config = crate::config::parse(&launch.to_section(), std::path::Path::new("/"), None);
+        assert_eq!(config.launch.as_ref(), Some(&launch));
+    }
+}

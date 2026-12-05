@@ -40,8 +40,8 @@ of them:
   [`[joystick]`](#joystick), [`[network]`](#network), [`[serial]`](#serial),
   [`[phonebook]`](#phonebook), [`[printer]`](#printer),
   [`[achievements]`](#achievements), [`[shell]`](#shell), [`[vr]`](#vr),
-  [`[vfx1]`](#vfx1), [`[hotkeys]`](#hotkeys), [`[drives]`](#drives) and
-  [`[autoexec]`](#autoexec).
+  [`[vfx1]`](#vfx1), [`[hotkeys]`](#hotkeys), [`[drives]`](#drives),
+  [`[autoexec]`](#autoexec) and [`[launch]`](#launch).
 * Games: [game profiles](#game-profiles), [Windows games](#windows-games),
   [game fixes](#game-fixes) and [RetroAchievements](#retroachievements).
 * Drives: [mounting drives](#mounting-drives), [CD images](#cd-images),
@@ -3096,6 +3096,55 @@ A reboot runs them again, with `C:\AUTOEXEC.BAT`. Ctrl+Alt+Del reboots, as
 does a program that resets the machine (through the keyboard controller,
 port 92h or CF9h, INT 19h or a jump to the reset vector). Memory, the
 devices and the resident programs start over, and the screen is cleared.
+
+### `[launch]`
+
+The game's program and its installer, from which rust-dos writes the
+commands that install the game the first time and start it every time:
+the usual `IF NOT EXIST` pattern of a game installed from its CD.
+
+```ini
+[drives]
+C=~/game-files/monster-truck-madness-2/installed
+D=~/game-files/monster-truck-madness-2/disc.cue cdrom
+
+[launch]
+game=C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE
+installer=D:\SETUP.EXE
+```
+
+runs these commands, after the `[autoexec]` lines if there are any:
+
+```
+D:
+CD \
+IF NOT EXIST C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE SETUP.EXE
+C:
+CD \PROGRA~1\MICROS~1\MONSTE~1
+MONSTER.EXE
+```
+
+| Setting | What it does |
+|---|---|
+| `game` | The program that starts the game, a full DOS path. The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
+| `installer` | The program that installs it, a full DOS path, run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
+| `args` | What follows the game's program on its command line. |
+| `exit` | `true` closes rust-dos when the game ends (`EXIT`). The default is `false`. |
+
+The paths are the game's as DOS sees them, with their drive, and can't
+hold spaces, since `IF EXIST` takes one word: write each folder's short
+name, `PROGRA~1` for `Program Files`. `DIR C:\` at the prompt after the
+install shows them. Keep `[autoexec]` for what has to happen before, such
+as `SET` lines or a `MOUNT`, and write the whole of `[autoexec]` yourself
+for a game that starts in another way (from its CD's menu program, or
+with a batch file that picks its options). A Windows setup run from the
+CD needs `SET TEMP=C:\WINDOWS\TEMP` there, as [running the setup on
+first start](#running-the-setup-on-first-start) says. The settings
+window's Emulator page edits only the `[autoexec]` lines; the `[launch]`
+ones stay as they are in the file. A `[launch]` that names no `game`, or
+a path that isn't a full DOS path or holds a character DOS names can't
+(such as `+`, `;` or `>`), is an error: rust-dos doesn't start with it,
+nor launch a game whose profile has it.
 
 ## Game profiles
 
