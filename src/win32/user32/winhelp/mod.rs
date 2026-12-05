@@ -28,8 +28,11 @@ use layout::{Layout, Measure};
 use crate::cpu::Cpu;
 use crate::win32::gdi32::{self, Rect};
 use crate::win32::kernel32;
+use crate::win32::nls;
 use crate::win32::task::{self, Next, Task};
-use crate::win32::user32::{DLL, address_of, current_tid, defwnd, paint, string_at, user};
+use crate::win32::user32::{
+    DLL, address_of, bytes_at, current_tid, defwnd, paint, string_at, text, user,
+};
 
 const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000;
 const WS_POPUP: u32 = 0x8000_0000;
@@ -302,9 +305,10 @@ pub fn win_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     // HELP_KEY and HELP_PARTIALKEY name a keyword of the file's index.
     let keyword = match command {
-        HELP_KEY | HELP_PARTIALKEY if data != 0 => string_at(cpu, data),
+        HELP_KEY | HELP_PARTIALKEY if data != 0 => bytes_at(cpu, data),
         _ => None,
     };
+    let acp = nls::ansi(cpu);
     let v = viewer(cpu)?;
     let contents = v.contents.unwrap_or_else(|| v.file.contents());
     let page = match command {
@@ -313,7 +317,10 @@ pub fn win_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // topics, or one it doesn't have, in its Search dialog, which
         // the viewer lacks: it shows the first topic, or the contents.
         HELP_KEY | HELP_PARTIALKEY => keyword
-            .and_then(|k| v.file.pages_by_keyword(&k).first().copied())
+            .and_then(|k| {
+                let lower = |b| text::ansi_case(acp, b, false);
+                v.file.pages_by_keyword(&k, lower).first().copied()
+            })
             .unwrap_or(contents),
         HELP_CONTEXTPOPUP => {
             let page = v.file.page_by_map(data).unwrap_or(contents);

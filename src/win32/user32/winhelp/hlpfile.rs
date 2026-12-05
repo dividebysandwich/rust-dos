@@ -8,7 +8,8 @@
 //! Windows 3.1 on), |Phrases (common strings the text refers to by
 //! number), |FONT, |TOMAP (Windows 3.0: topic numbers to offsets),
 //! |CONTEXT (Windows 3.1: context string hashes to offsets), |CTXOMAP
-//! (the program's context numbers) and the pictures, |bm0 and on.
+//! (the program's context numbers), |KWBTREE and |KWDATA (the index's
+//! keywords and their topics' offsets) and the pictures, |bm0 and on.
 
 use std::collections::HashMap;
 
@@ -381,9 +382,9 @@ pub struct HelpFile {
     context: HashMap<u32, u32>,
     /// The program's context numbers' topic offsets.
     map: Vec<(u32, u32)>,
-    /// The keywords (|KWBTREE), each with the offsets of its topics
-    /// (|KWDATA).
-    keywords: Vec<(String, Vec<u32>)>,
+    /// The keywords (|KWBTREE), in the file's ANSI bytes, each with the
+    /// offsets of its topics (|KWDATA).
+    keywords: Vec<(Vec<u8>, Vec<u32>)>,
     contents: Option<u32>,
     /// The file's own internal files, by name, as ranges of `data`.
     files: HashMap<String, (usize, usize)>,
@@ -499,7 +500,7 @@ impl HelpFile {
     /// The keywords of |KWBTREE: each leaf entry is the keyword, how many
     /// topics it has and where their offsets start in |KWDATA (Wine's
     /// HLPFILE_BPTreeEnum over |KWBTREE, and helpdeco's description).
-    fn read_keywords(&self) -> Vec<(String, Vec<u32>)> {
+    fn read_keywords(&self) -> Vec<(Vec<u8>, Vec<u32>)> {
         let (Some(tree), Some(data)) = (self.file("|KWBTREE"), self.file("|KWDATA")) else {
             return Vec::new();
         };
@@ -514,7 +515,7 @@ impl HelpFile {
                     .map_while(|i| data.get(start + i * 4..start + i * 4 + 4))
                     .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
                     .collect();
-                (crate::dosstr::from_bytes(raw), offsets)
+                (raw.to_vec(), offsets)
             })
             .collect()
     }
@@ -988,13 +989,17 @@ impl HelpFile {
             .and_then(|&o| self.page_by_offset(o))
     }
 
-    /// The topics that the keyword `keyword` leads to, in |KWDATA's
-    /// order. WinHelp matches keywords without regard to case.
-    pub fn pages_by_keyword(&self, keyword: &str) -> Vec<usize> {
-        let keyword = keyword.to_lowercase();
+    /// The topics that the keyword `keyword` (ANSI bytes) leads to, in
+    /// |KWDATA's order. WinHelp matches keywords without regard to case:
+    /// `lower` gives a byte's lower case in the system's ANSI code page,
+    /// whose letters above 7Fh Latin-1's case rules don't know (Cyrillic
+    /// Ч at D7h in code page 1251, Š at 8Ah in 1252).
+    pub fn pages_by_keyword(&self, keyword: &[u8], lower: impl Fn(u8) -> u8) -> Vec<usize> {
+        let fold = |s: &[u8]| s.iter().map(|&b| lower(b)).collect::<Vec<u8>>();
+        let keyword = fold(keyword);
         self.keywords
             .iter()
-            .filter(|(k, _)| k.to_lowercase() == keyword)
+            .filter(|(k, _)| fold(k) == keyword)
             .flat_map(|(_, offsets)| offsets.iter().filter_map(|&o| self.page_by_offset(o)))
             .collect()
     }
@@ -1255,14 +1260,22 @@ mod tests {
             version: 15,
             pages: vec![page(0xC), page(0x257), page(0xFB6)],
             keywords: vec![
-                ("How to Play".to_string(), vec![0xFB6]),
-                ("Overview".to_string(), vec![0x257, 0xC]),
+                (b"How to Play".to_vec(), vec![0xFB6]),
+                (b"Overview".to_vec(), vec![0x257, 0xC]),
+                // Code page 1251's "чтение" (reading).
+                (vec![0xF7, 0xF2, 0xE5, 0xED, 0xE8, 0xE5], vec![0x257]),
             ],
             ..HelpFile::default()
         };
-        assert_eq!(f.pages_by_keyword("how to play"), vec![2]);
-        assert_eq!(f.pages_by_keyword("Overview"), vec![1, 0]);
-        assert!(f.pages_by_keyword("How").is_empty());
+        let cyrillic = crate::win32::nls::CodePage::by_number(1251).unwrap();
+        let lower = |b| crate::win32::user32::text::ansi_case(cyrillic, b, false);
+        assert_eq!(f.pages_by_keyword(b"how to play", lower), vec![2]);
+        assert_eq!(f.pages_by_keyword(b"Overview", lower), vec![1, 0]);
+        assert!(f.pages_by_keyword(b"How", lower).is_empty());
+        // "ЧТЕНИЕ": Ч and ч, D7h and F7h, are a letter's cases in 1251,
+        // where Latin-1 has × and ÷.
+        let upper = [0xD7u8, 0xD2, 0xC5, 0xCD, 0xC8, 0xC5];
+        assert_eq!(f.pages_by_keyword(&upper, lower), vec![1]);
     }
 
     #[test]
@@ -1298,8 +1311,8 @@ mod tests {
         assert_eq!(
             f.read_keywords(),
             vec![
-                ("Index".to_string(), vec![0xC]),
-                ("Play".to_string(), vec![0x257, 0xFB6]),
+                (b"Index".to_vec(), vec![0xC]),
+                (b"Play".to_vec(), vec![0x257, 0xFB6]),
             ]
         );
     }
