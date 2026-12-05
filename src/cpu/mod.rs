@@ -1979,9 +1979,7 @@ impl Cpu {
                 // attribute, so in cells of 00h the shell's and the next
                 // program's text would be black on black.
                 self.bus.vga.vram_text.fill(0);
-                for cell in self.bus.text_mem_mut().chunks_exact_mut(2) {
-                    cell.copy_from_slice(&[0x20, 0x07]);
-                }
+                self.bus.text_mem_mut().as_chunks_mut::<2>().0.fill([0x20, 0x07]);
             }
         }
         self.bus.vga.mark_dirty_full();
