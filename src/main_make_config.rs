@@ -39,36 +39,44 @@ fn absolute(path: &Path) -> Result<PathBuf, String> {
 }
 
 /// How a game's configuration starts it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Outcome {
     /// From a `[launch]` section.
     Launch,
     /// With the commands it had, which start the game a way of its own.
     OwnStart,
-    /// Its installer alone: the game's program isn't known.
-    InstallerOnly,
+    /// Its installer alone, a DOS path: the game's program isn't known.
+    InstallerOnly(String),
     /// At the prompt: neither is known.
     Prompt,
 }
 
 impl Outcome {
     /// What the user should know of it, None when the game starts.
-    fn note(self) -> Option<&'static str> {
+    fn note(&self) -> Option<String> {
         match self {
             Outcome::Launch => None,
-            Outcome::OwnStart => Some("the [autoexec] starts the game in a way of its own, so it stays as it was"),
-            Outcome::InstallerOnly => Some(
-                "the game's program isn't known, so the configuration only runs the installer: \
-                 once the game is installed, give its program with --game-program",
+            Outcome::OwnStart => Some(
+                "the [autoexec] starts the game in a way of its own, so it stays as it was"
+                    .to_string(),
             ),
-            Outcome::Prompt => Some("neither the game's program nor its installer is known: it starts at the prompt"),
+            Outcome::InstallerOnly(installer) => Some(format!(
+                "the game's program isn't known, so the configuration only runs {}: \
+                 once the game is installed, give its program with --game-program",
+                installer
+            )),
+            Outcome::Prompt => Some(
+                "neither the game's program nor its installer is known: it starts at the prompt"
+                    .to_string(),
+            ),
         }
     }
 }
 
 /// Every game of the collection folder `make.dir`, each as `one` makes
 /// it, without the almanac, whose settings eXo's own replace: what became
-/// of each, and the counts.
+/// of each, and the counts. An error when a game's files weren't written,
+/// so the exit code tells.
 fn run_all(args: &Args, make: &MakeConfigArgs) -> Result<(), String> {
     if make.profile != Profile::Exo {
         return Err("--all takes the exo profile".to_string());
@@ -101,7 +109,10 @@ fn run_all(args: &Args, make: &MakeConfigArgs) -> Result<(), String> {
         partial,
         failed
     );
-    Ok(())
+    match failed {
+        0 => Ok(()),
+        _ => Err(format!("{} of {} games weren't written", failed, games.len())),
+    }
 }
 
 /// Make the configuration of the game in `dir`, asking the almanac if
@@ -203,25 +214,43 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         (None, Profile::Package) => Some(dir.join("rust-dos.conf")).filter(|p| p.is_file()),
         (None, Profile::RustDos) => None,
     };
+    // The commands, with the file they come from.
     let mut commands = None;
+    // A [launch] the configuration there has already, made before by
+    // make-config or by hand, with its [autoexec] as the setup.
+    let mut kept = None;
     if let Some(d) = &dosbox {
         over = make_config::layer(over, &d.settings);
         game.comments.extend(d.warnings.iter().map(|w| format!("Not from DOSBox's: {}", w)));
-        commands = Some(d.autoexec.clone());
+        commands = Some((dir.join("dosbox.conf"), d.autoexec.clone()));
     }
     if let Some(path) = &existing {
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {}", path.display(), e))?;
         let text = rust_dos::dosstr::from_bytes(&bytes);
         over = make_config::layer(over, &make_config::settings_of(&text));
-        commands = Some(rust_dos::config::autoexec_lines(&text));
+        let lines = rust_dos::config::autoexec_lines(&text);
+        let base = path.parent().unwrap_or(dir.as_path());
+        match rust_dos::config::parse(&text, base, None).launch {
+            Some(launch) => {
+                let setup = lines.into_iter().filter(|l| !l.trim().is_empty()).collect();
+                kept = Some(make_config::Split { setup, launch });
+            }
+            None => commands = Some((path.clone(), lines)),
+        }
     }
-    let from_commands = match commands.filter(|l| !l.is_empty() && make.game_program.is_none()) {
-        Some(lines) => Some(match make_config::split_autoexec(&lines) {
-            Ok(Some(split)) => Ok(split),
-            Ok(None) => Err(lines),
-            Err(e) => return Err(format!("{} (--game-program says which)", e)),
-        }),
-        None => None,
+    let from_commands = match (kept, commands) {
+        _ if make.game_program.is_some() => None,
+        (Some(split), _) => Some(Ok(split)),
+        (None, Some((source, lines))) if !lines.is_empty() => {
+            Some(match make_config::split_autoexec(&lines) {
+                Ok(Some(split)) => Ok(split),
+                Ok(None) => Err(lines),
+                Err(e) => {
+                    return Err(format!("{}: {} (--game-program says which)", source.display(), e));
+                }
+            })
+        }
+        (None, _) => None,
     };
     game.settings = make_config::layer(make.profile.base_settings(&platform), &over);
 
@@ -229,8 +258,9 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         (Some(Ok(split)), _, _) => {
             game.setup = split.setup;
             let mut launch = split.launch;
-            // DOSBox's import leaves EXIT out; eXo's games end with it.
-            launch.exit = make.exit.unwrap_or(launch.exit || dosbox.is_some());
+            // DOSBox's import leaves out the EXIT its commands end with.
+            let exits = dosbox.as_ref().is_some_and(|d| d.exits);
+            launch.exit = make.exit.unwrap_or(launch.exit || exits);
             (Start::Launch(launch), Outcome::Launch)
         }
         (Some(Err(lines)), _, _) => (Start::Autoexec(lines), Outcome::OwnStart),
@@ -243,13 +273,15 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
             };
             (Start::Launch(launch), Outcome::Launch)
         }
-        (None, None, Some(installer)) => (Start::Installer(installer), Outcome::InstallerOnly),
+        (None, None, Some(installer)) => {
+            (Start::Installer(installer.clone()), Outcome::InstallerOnly(installer))
+        }
         (None, None, None) => (Start::Prompt, Outcome::Prompt),
     };
     game.start = start;
 
     let files = match (make.profile, &dosbox) {
-        (Profile::Exo, Some(d)) => make_config::exo_dosbox_files(&game, &dir, &d.drives),
+        (Profile::Exo, Some(d)) => make_config::exo_dosbox_files(&game, &dir, d),
         (Profile::Exo, None) => make_config::exo_files(&game, &dir)?,
         (Profile::RustDos, _) => {
             let config_dir = match (&make.config_dir, &args.config) {

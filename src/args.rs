@@ -283,8 +283,9 @@ pub(crate) enum Command {
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct MakeConfigArgs {
-    /// Where the configuration goes: exo (eXo's Windows collections: the
-    /// .conf and .bat in eXoWin9x\!win9x\<year>\<game>), rust-dos (a
+    /// Where the configuration goes: exo (eXo's collections: the .conf
+    /// and .bat in eXoWin9x\!win9x\<year>\<game>, or beside the
+    /// dosbox.conf in !dos or !win3x), rust-dos (a
     /// profile in the games folder beside rust-dos's configuration file)
     /// or package (rust-dos.conf in the game's folder, which RetroArch's
     /// core, Batocera and ROCKNIX load as a game)
@@ -359,8 +360,15 @@ pub(crate) struct MakeConfigArgs {
 
     /// Make the configuration of every game of a collection folder:
     /// eXo's !dos or !win3x, or eXoWin9x's !win9x. Asks the almanac
-    /// nothing, and prints what became of each game
-    #[arg(long)]
+    /// nothing, and prints what became of each game. It takes none of the
+    /// options that say one game's name, files or programs
+    #[arg(
+        long,
+        conflicts_with_all = [
+            "name", "year", "slug", "program", "discs", "installed", "game_program", "installer",
+            "game_args",
+        ]
+    )]
     pub(crate) all: bool,
 
     /// Print the files, and write nothing
