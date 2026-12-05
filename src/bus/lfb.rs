@@ -86,12 +86,12 @@ impl Bus {
     /// before it.
     #[cfg_attr(not(dynrec), allow(dead_code))]
     pub(crate) fn lfb_direct(&mut self) -> Option<LfbDirect> {
-        let lo = self.vbe.lfb_base?;
+        let lo = (*self.vbe.lfb_base)?;
         let len = u32::try_from(self.vbe.vram.len()).ok()?;
         let end = lo as u64 + len as u64;
         if (lo as usize) < self.ram.len()
             || end > 0xFFFE_0000
-            || self.observe.on
+            || *self.observe.on
             || self.vbe.host_xor != 0
             || self.toadforce_queued()
         {

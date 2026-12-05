@@ -6,7 +6,7 @@ use std::cell::Cell;
 
 pub struct VgaCard {
     /// The adapter programs see (`machine`).
-    pub adapter: super::adapter::Adapter,
+    pub adapter: crate::voodoo::watch::Watched<super::adapter::Adapter>,
     /// The S3 Trio64's own registers, on `Adapter::S3`.
     pub s3: super::s3::S3,
     /// The Tseng ET4000's, on `Adapter::Et4000`.
@@ -49,6 +49,18 @@ pub struct VgaCard {
     /// copies `crtc_regs[0x0C]/[0x0D]` here when a vertical retrace begins
     /// in emulated time (`Bus::sync_display`).
     pub latched_start_addr: usize,
+    /// Display-latched Horizontal PEL Panning (Attribute register 13h).
+    /// The VGA takes the register at the end of each vertical retrace,
+    /// after the Start Address it latched at the retrace's start, so a
+    /// program sets the Start Address during the display and the panning
+    /// during the retrace, and either may be written ahead for the next
+    /// frame without the picture pairing the new value with the old
+    /// other (`latch_panning`). DOSBox latches the two the same way. An
+    /// EGA shows the register as written (`pixel_panning`).
+    pub latched_pan: u8,
+    /// `CrtTiming::retrace_ends` at the last `retrace_ended`, to notice
+    /// when another retrace ended.
+    pan_latches: u64,
 
     /// The display timing the registers describe, computed when first
     /// needed after a timing register changed.
@@ -174,7 +186,7 @@ impl Default for VgaCard {
 impl VgaCard {
     pub fn new() -> Self {
         let mut vga = Self {
-            adapter: super::adapter::Adapter::default(),
+            adapter: crate::voodoo::watch::Watched::new(super::adapter::Adapter::default()),
             s3: super::s3::S3::new(),
             et4000: super::et4000::Et4000::new(),
             sequencer_index: 0,
@@ -200,6 +212,8 @@ impl VgaCard {
             attribute_flip_flop: false,
             mode_switched: false,
             latched_start_addr: 0,
+            latched_pan: 0,
+            pan_latches: 0,
             timing_cache: None,
             good_timing: CrtTiming::VGA_400,
             resyncs: 0,
@@ -368,7 +382,7 @@ impl VgaCard {
 
     /// The adapter and the monitor programs see.
     pub fn setup(&self) -> super::adapter::VideoSetup {
-        super::adapter::VideoSetup { adapter: self.adapter, mono_monitor: self.mono_monitor }
+        super::adapter::VideoSetup { adapter: *self.adapter, mono_monitor: self.mono_monitor }
     }
 
     /// Sum DAC entries `range` to shades of grey, 30% red, 59% green and
@@ -433,7 +447,7 @@ impl VgaCard {
     /// B0000h when the Graphics Miscellaneous register maps memory there
     /// (the monochrome text mode 7). The CGA's 16 KB show twice.
     pub fn text_window(&self) -> (usize, usize, usize) {
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga | super::adapter::Adapter::Tandy | super::adapter::Adapter::Pcjr => {
                 return (0xB8000, 0x8000, 0x3FFF);
             }
@@ -470,7 +484,7 @@ impl VgaCard {
     /// the bright background colours (Attribute Mode Control bit 3, in a
     /// text mode; the CGA's Mode Control bit 5).
     pub fn blinks(&self) -> bool {
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga => return self.cga_mode & 0x22 == 0x20,
             super::adapter::Adapter::Tandy | super::adapter::Adapter::Pcjr => return self.gate_array_blinks(),
             super::adapter::Adapter::Hercules => return self.herc_mode & 0x22 == 0x20,
@@ -968,6 +982,20 @@ impl VgaCard {
         }
     }
 
+    /// Snapshot the Horizontal PEL Panning register (Attribute 13h) into
+    /// `latched_pan`, which the display shows. `Bus::sync_display` calls
+    /// this when a vertical retrace ended since it last looked
+    /// (`retrace_ended`). The bus syncs before each write of the register,
+    /// so the value latched is the one the register held when the retrace
+    /// ended.
+    pub fn latch_panning(&mut self) {
+        let pan = self.attribute_regs[0x13];
+        if pan != self.latched_pan {
+            self.latched_pan = pan;
+            self.mark_dirty_full();
+        }
+    }
+
     /// The bits of a plane address the display uses: those of the plane's
     /// size, less what CRTC Mode Control takes. With its bit 0 clear,
     /// address bit 13 comes from bit 0 of the row scan counter (the two
@@ -1042,9 +1070,12 @@ impl VgaCard {
 
     /// Pixels the display is shifted left by (Attribute register 13h, Horizontal
     /// PEL Panning): in 256-color modes in steps of half a pixel, of which
-    /// only whole pixels show.
+    /// only whole pixels show. The value the last retrace's end latched
+    /// (`latched_pan`).
     pub fn pixel_panning(&self) -> usize {
-        let value = self.attribute_regs[0x13] as usize & 0x0F;
+        // The EGA has no latch: the register shows as written.
+        let live = self.adapter == super::adapter::Adapter::Ega;
+        let value = if live { self.attribute_regs[0x13] } else { self.latched_pan } as usize & 0x0F;
         if self.attribute_regs[0x10] & 0x40 != 0 {
             (value & 0x07) >> 1
         } else if value < 8 {
@@ -1060,13 +1091,13 @@ impl VgaCard {
         self.mark_dirty_full();
         self.mode12_rows = false;
         self.latched_start_addr = 0;
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga => return self.cga_set_mode(mode),
             super::adapter::Adapter::Tandy | super::adapter::Adapter::Pcjr => return self.tandy_set_mode(mode),
             super::adapter::Adapter::Hercules => return self.herc_set_mode(),
             _ => {}
         }
-        let regs = match self.adapter {
+        let regs = match *self.adapter {
             super::adapter::Adapter::Ega => super::modes::ega_mode_regs(mode),
             _ => super::modes::mode_regs(mode),
         };
@@ -1091,6 +1122,7 @@ impl VgaCard {
         self.crtc_regs = regs.crtc;
         self.graphics_regs = regs.gc;
         self.attribute_regs = regs.attr;
+        self.latched_pan = regs.attr[0x13];
         self.timing_cache = None;
     }
 
@@ -1154,7 +1186,7 @@ impl VgaCard {
     /// The timing the CRTC's registers describe, if it is one a monitor
     /// shows.
     fn registers_timing(&self) -> Option<CrtTiming> {
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga | super::adapter::Adapter::Tandy | super::adapter::Adapter::Pcjr => {
                 self.cga_timing()
             }
@@ -1223,6 +1255,15 @@ impl VgaCard {
         self.retraces = retraces;
         began
     }
+
+    /// Whether a vertical retrace ended since the last call, at emulated
+    /// time `t_ns`: that is when the VGA latches the pixel panning.
+    pub fn retrace_ended(&mut self, t_ns: u64) -> bool {
+        let ends = self.timing().retrace_ends(t_ns);
+        let ended = ends != self.pan_latches;
+        self.pan_latches = ends;
+        ended
+    }
 }
 
 impl Device for VgaCard {
@@ -1230,7 +1271,7 @@ impl Device for VgaCard {
         // Static slices so the bus can check port ownership without
         // allocating on every I/O (palette updates do >1000 port writes).
         let color = self.misc_output_reg & 0x01 != 0;
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga => super::cga::PORTS,
             super::adapter::Adapter::Tandy => super::tandy::TANDY_PORTS,
             super::adapter::Adapter::Pcjr => super::tandy::PCJR_PORTS,
@@ -1243,7 +1284,7 @@ impl Device for VgaCard {
     }
 
     fn io_read(&mut self, port: u16) -> u8 {
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga => return self.cga_io_read(port),
             super::adapter::Adapter::Tandy | super::adapter::Adapter::Pcjr => return self.tandy_io_read(port),
             super::adapter::Adapter::Hercules => return self.herc_io_read(port),
@@ -1343,7 +1384,7 @@ impl Device for VgaCard {
     }
 
     fn io_write(&mut self, port: u16, value: u8) {
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga => return self.cga_io_write(port, value),
             super::adapter::Adapter::Tandy | super::adapter::Adapter::Pcjr => return self.tandy_io_write(port, value),
             super::adapter::Adapter::Hercules => return self.herc_io_write(port, value),
@@ -1517,6 +1558,9 @@ crate::state_fields!(VgaCard {
 } skip {
     // In a section of its own, on an ET4000 (`bus::state`).
     et4000,
+    // In a section of its own (`bus::state`), so states saved before it
+    // load, with the panning the register holds.
+    latched_pan, pan_latches,
     // Derived from the mode and display layout; reset conservatively on load.
     mode12_rows,
     // Set from the configuration, which a state carries in its header.
@@ -1539,6 +1583,32 @@ crate::state_fields!(VgaCard {
 });
 
 impl VgaCard {
+    /// Save the latched panning (`latched_pan`), in its own section.
+    pub fn save_panning(&self, w: &mut crate::savestate::Writer) {
+        use crate::savestate::State;
+        self.latched_pan.save(w);
+        self.pan_latches.save(w);
+    }
+
+    /// Load what `save_panning` saved.
+    pub fn load_panning(
+        &mut self,
+        r: &mut crate::savestate::Reader,
+    ) -> crate::savestate::Result<()> {
+        use crate::savestate::State;
+        self.latched_pan.load(r)?;
+        self.pan_latches.load(r)
+    }
+
+    /// A state saved before the latched panning shows the register's. The
+    /// first `Bus::sync_display` after the load latches the register again,
+    /// as it holds the same value then, and from there on each retrace's
+    /// end does.
+    pub fn panning_from_register(&mut self) {
+        self.latched_pan = self.attribute_regs[0x13];
+        self.pan_latches = 0;
+    }
+
     /// Work out what the registers imply again after a load, and draw the
     /// picture anew.
     pub fn after_load(&mut self) {
@@ -1614,7 +1684,7 @@ mod tests {
     #[test]
     fn mode_12_writes_fall_back_for_larger_vga_planes() {
         let mut vga = VgaCard::new();
-        vga.adapter = super::super::adapter::Adapter::Et4000;
+        *vga.adapter = super::super::adapter::Adapter::Et4000;
         vga.set_memory(0x40000);
         vga.set_video_mode(VideoMode::Vga640x480);
         vga.clear_dirty();

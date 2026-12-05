@@ -14,6 +14,8 @@ impl Bus {
         if self.powervr.as_ref().map(|p| p.chip) == chip {
             return;
         }
+        // Whether there is one is part of `banshee_direct`'s answer.
+        crate::voodoo::watch::bump();
         self.powervr = chip.map(PowerVr::new);
         self.powervr_log();
         self.sync_powervr_irq();

@@ -147,6 +147,18 @@ impl Opl {
         }
     }
 
+    /// The register address latched in the first bank.
+    #[inline]
+    pub fn address(&self) -> u8 {
+        self.address[0]
+    }
+
+    /// Whether both timers are masked and stopped, as a program leaves
+    /// them before it resets their flags to look for the chip.
+    pub fn timers_idle(&self) -> bool {
+        self.timer_mask == [true; 2] && self.timer_start == [None; 2]
+    }
+
     /// Latch a register address through an AdLib port (388h, or a Sound
     /// Blaster's base+8): the first bank's, and on a dual OPL2 each
     /// chip's, as the card writes both there.

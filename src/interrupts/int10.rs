@@ -477,7 +477,7 @@ pub fn assume_machine_display(cpu: &mut Cpu) {
         return;
     };
     let flags = cpu.bus.guest_read_8(0x0489);
-    let lines = video_bios::text_lines(cpu.bus.vga.adapter, number, flags);
+    let lines = video_bios::text_lines(*cpu.bus.vga.adapter, number, flags);
     cpu.bus.toadforce_mode_set();
     cpu.bus.vbe.reset();
     cpu.bus.video_mode = mode;
@@ -544,7 +544,7 @@ pub fn set_mode(cpu: &mut Cpu, al: u8) {
     // VGA's state as it was before it.
     cpu.bus.toadforce_mode_set();
     cpu.bus.vbe.reset();
-    let adapter = cpu.bus.vga.adapter;
+    let adapter = *cpu.bus.vga.adapter;
     if adapter.is_s3() {
         cpu.bus.s3_program_standard();
     }
@@ -789,7 +789,7 @@ pub fn handle(cpu: &mut Cpu) {
         return;
     }
     let ah = cpu.get_ah();
-    let adapter = cpu.bus.vga.adapter;
+    let adapter = *cpu.bus.vga.adapter;
 
     // What the adapter's BIOS doesn't have returns with the registers as
     // they were, which is how programs tell the adapters apart: the VESA

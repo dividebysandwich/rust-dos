@@ -15,6 +15,7 @@ const CORE_VERSION: u16 = 11;
 /// it in the eighth of the frame being made (`Bus::speaker_high`).
 const CORE_LOADS: [u16; 3] = [9, 10, CORE_VERSION];
 const VIDEO_VERSION: u16 = 2;
+const PANNING_VERSION: u16 = 1;
 const SOUND_VERSION: u16 = 5;
 /// The SOUN versions this rust-dos loads: its own, and 4, which has no
 /// right OPL2 of a dual OPL2 (`Opl::save_right`): on a machine with one,
@@ -31,17 +32,19 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 141;
-/// The W32 versions this rust-dos loads: 136 to 140 and its own (138's
+const WIN32_VERSION: u16 = 143;
+/// The W32 versions this rust-dos loads: 136 to 142 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
-/// Direct3D 9's, `d3d9::states::VS_SAVED`, and 140's no VxDs loaded
-/// from files, `vxdldr::VXD_SAVED`). A state saved before 136
-/// holds the built-in Windows' stubs in RAM with traps of 16-bit ids
-/// (`FE 3E lo hi`), which this one reads as 24-bit ones (`win32::trap`):
-/// the program would call other functions than its own, so the state
-/// doesn't load. States without a Windows program running have no W32
-/// section and load as they did.
-const WIN32_LOADS: [u16; 6] = [136, 137, 138, 139, 140, WIN32_VERSION];
+/// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
+/// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
+/// `dshow::renderer::SAVED`, and 142's no AVI files open to write,
+/// `vfw::WRITER_SAVED`). A state saved before 136 holds the built-in
+/// Windows' stubs in RAM with traps of 16-bit ids (`FE 3E lo hi`), which
+/// this one reads as 24-bit ones (`win32::trap`): the program would call
+/// other functions than its own, so the state doesn't load. States
+/// without a Windows program running have no W32 section and load as
+/// they did.
+const WIN32_LOADS: [u16; 8] = [136, 137, 138, 139, 140, 141, 142, WIN32_VERSION];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;
 const VFX1_VERSION: u16 = 1;
@@ -220,6 +223,7 @@ impl Bus {
             video_cost,
             guest_paging: _,
             guest_fault: _,
+            guest_fault_waits: _,
             // Requests to the front end, which it carries out before a
             // state can be saved.
             reset_requested: _,
@@ -329,6 +333,9 @@ impl Bus {
             }
             save_all!(w; s3_engine, retraces, last_flip, gate_array_shadow, gate_array_shadow_at);
         });
+        // The panning the display latched, in a section of its own so
+        // states saved before it load.
+        w.section(b"PANL", PANNING_VERSION, |w| vga.save_panning(w));
         // That plane 2 holds the text modes' font, in a section only when
         // it does, so states saved before it load with the ROM's fonts.
         if vga.font_loaded {
@@ -637,6 +644,7 @@ impl Bus {
             video_cost,
             guest_paging: _,
             guest_fault: _,
+            guest_fault_waits: _,
             config_ui_requested: _,
             exit_requested: _,
             mixer_changed: _,
@@ -684,6 +692,8 @@ impl Bus {
             if len & 0xF_FFFF != 0 || !(crate::config::MIN_MEMSIZE..=crate::config::MAX_MEMSIZE).contains(&mb) {
                 return Err(StateError::Invalid(format!("{} KB of memory", len / 1024)));
             }
+            // Its size is part of `Bus::banshee_direct`'s answer.
+            crate::voodoo::watch::bump();
             *ram = vec![0; len];
             *page_gen = vec![0; len >> super::GEN_SHIFT];
             *code_blocks = vec![0; len >> super::GEN_SHIFT];
@@ -791,6 +801,11 @@ impl Bus {
         }
         let mut section = r.section(b"VIDE", VIDEO_VERSION)?;
         load_all!(&mut section; video_mode, vga, vbe, s3_engine, retraces, last_flip, gate_array_shadow, gate_array_shadow_at);
+        if r.next_is(b"PANL") {
+            vga.load_panning(&mut r.section(b"PANL", PANNING_VERSION)?)?;
+        } else {
+            vga.panning_from_register();
+        }
         vga.font_loaded = r.next_is(b"FONT");
         if vga.font_loaded {
             r.section(b"FONT", FONT_VERSION)?;
@@ -1274,6 +1289,8 @@ mod tests {
         (139, 0x0ACE_48F4_0AB5_5831), // D3D9.DLL
         (140, 0x4501_1CF6_0E5C_2850), // D3D9's vertex shaders
         (141, 0xDA85_10B0_234F_662B), // VxDs loaded from files, threads' run times
+        (142, 0x68A8_DA16_219C_B5EA), // DirectShow's graph video renderer and IEnumRegFilters
+        (143, 0xFE92_28A4_94BC_22B8), // AVI files open to write
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

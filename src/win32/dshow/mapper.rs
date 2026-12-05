@@ -61,10 +61,15 @@ pub fn create(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
     super::give_new(cpu, id, iid, out)
 }
 
-/// Whether `this` is an interface of a filter mapper.
+/// Whether `this` is an interface of a filter mapper, or of a filter
+/// graph, which has the mapper's interfaces.
 pub(super) fn is_mapper(cpu: &mut Cpu, this: u32) -> bool {
-    super::object_of(cpu, this)
-        .is_some_and(|id| matches!(super::kind(cpu, id), Some(Kind::Mapper {})))
+    super::object_of(cpu, this).is_some_and(|id| {
+        matches!(
+            super::kind(cpu, id),
+            Some(Kind::Mapper {} | Kind::Graph { .. })
+        )
+    })
 }
 
 /// The double-word at `at`, or None if it can't be read there.

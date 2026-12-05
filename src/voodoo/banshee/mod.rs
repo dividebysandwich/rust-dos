@@ -37,6 +37,7 @@ pub mod fifo;
 mod gpu2d;
 pub mod render3d;
 
+use super::watch::Watched;
 use super::workers::Job;
 use super::{Effect, Now, Place, Voodoo};
 use crate::video::crt::Extension;
@@ -243,14 +244,14 @@ pub struct ModeRegs {
 #[derive(Clone, Debug)]
 pub struct Banshee {
     pub kind: Kind,
-    pub pci: Pci,
+    pub pci: Watched<Pci>,
     /// The init and video registers, by byte offset / 4, as written.
-    pub ext: [u32; 64],
+    pub ext: Watched<[u32; 64]>,
     /// The colour lookup table: 512 entries of 24-bit RGB (two tables).
     pub clut: [u32; 512],
     /// The CRTC registers, mirrored from the VGA's (00h-18h), and the
     /// card's own (19h-3Fh).
-    pub crtc: [u8; 0x40],
+    pub crtc: Watched<[u8; 0x40]>,
     /// The VGA's Miscellaneous Output and Clocking Mode, mirrored.
     pub misc_output: u8,
     pub seq01: u8,
@@ -263,7 +264,7 @@ pub struct Banshee {
     /// The interrupt request the card has up.
     pub irq_up: Option<u8>,
     pub agp: Agp,
-    pub fifo: [fifo::Fifo; 2],
+    pub fifo: Watched<[fifo::Fifo; 2]>,
     pub engine: blit2d::Engine,
     /// The buffer the overlay shows, which a swap sets from
     /// leftOverlayBuf, and the buffers of the swaps waiting for their
@@ -291,17 +292,17 @@ impl Banshee {
     pub fn new(kind: Kind) -> Self {
         let mut b = Self {
             kind,
-            pci: Pci::default(),
-            ext: [0; 64],
+            pci: Watched::new(Pci::default()),
+            ext: Watched::new([0; 64]),
             clut: [0; 512],
-            crtc: [0; 0x40],
+            crtc: Watched::new([0; 0x40]),
             misc_output: 0,
             seq01: 0,
             intr_ctrl: 0,
             vint: None,
             irq_up: None,
             agp: Agp::default(),
-            fifo: Default::default(),
+            fifo: Watched::default(),
             engine: blit2d::Engine::default(),
             overlay_addr: 0,
             overlay_queue: VecDeque::new(),
@@ -315,7 +316,7 @@ impl Banshee {
             let v = (i & 0xFF) as u32;
             *c = v << 16 | v << 8 | v;
         }
-        for fifo in &mut b.fifo {
+        for fifo in b.fifo.iter_mut() {
             fifo.status = 1 << 28;
         }
         b
@@ -674,7 +675,7 @@ impl Banshee {
         ModeRegs {
             vga_init0: self.reg(VGA_INIT0),
             vid_proc_cfg: self.reg(VID_PROC_CFG),
-            crtc: self.crtc,
+            crtc: *self.crtc,
         }
     }
 
@@ -682,7 +683,7 @@ impl Banshee {
     pub fn restore_mode_regs(&mut self, regs: &ModeRegs) {
         self.set_reg(VGA_INIT0, regs.vga_init0);
         self.set_reg(VID_PROC_CFG, regs.vid_proc_cfg);
-        self.crtc = regs.crtc;
+        *self.crtc = regs.crtc;
         self.dirty = true;
     }
 
@@ -805,9 +806,9 @@ impl Voodoo {
             if self.workers_queue() {
                 self.catch_up_workers();
             }
-            let at = addr & self.fbi.mask;
+            let at = addr & *self.fbi.mask;
             self.gpu_sync(at, at + 4);
-            return blit2d::read(&self.fbi.ram, addr, 4, self.fbi.mask);
+            return blit2d::read(&self.fbi.ram, addr, 4, *self.fbi.mask);
         }
         match offset & 0x1F0_0000 {
             0x000_0000 if offset & 0x8_0000 == 0 => self.banshee_ext_read(offset & 0xFF, now),
@@ -893,7 +894,7 @@ impl Voodoo {
             self.catch_up_workers();
         }
         self.gpu_sync_bytes(addr, data.len());
-        let mask = self.fbi.mask;
+        let mask = *self.fbi.mask;
         let start = (addr & mask) as usize;
         if start + data.len() <= self.fbi.ram.bytes() {
             self.fbi.ram.read_bytes(start, data);
@@ -916,7 +917,7 @@ impl Voodoo {
             self.catch_up_workers();
         }
         self.gpu_sync_bytes(addr, data.len());
-        let mask = self.fbi.mask;
+        let mask = *self.fbi.mask;
         let start = addr & mask;
         if start as usize + data.len() <= self.fbi.ram.bytes() {
             self.fbi.ram.write_bytes(start as usize, data);
@@ -950,10 +951,10 @@ impl Voodoo {
     /// picture does where it shows them. Past the end of the memory a
     /// run wraps round.
     pub fn banshee_memory_write_runs(&mut self, runs: &[(u32, usize)], data: &[u8]) {
-        let size = self.fbi.mask as usize + 1;
+        let size = *self.fbi.mask as usize + 1;
         let mut split = Vec::with_capacity(runs.len());
         for &(addr, len) in runs {
-            let start = (addr & self.fbi.mask) as usize;
+            let start = (addr & *self.fbi.mask) as usize;
             let here = len.min(size - start);
             split.push((start, here));
             let mut rest = len - here;
@@ -1164,9 +1165,9 @@ impl Voodoo {
         if self.workers_queue() && !in_ring {
             self.catch_up_workers();
         }
-        self.gpu_sync(addr & self.fbi.mask, (addr & self.fbi.mask) + 4);
+        self.gpu_sync(addr & *self.fbi.mask, (addr & *self.fbi.mask) + 4);
         let ram = &self.fbi.ram;
-        let fbmask = self.fbi.mask;
+        let fbmask = *self.fbi.mask;
         if mask == 0xFFFF_FFFF {
             blit2d::write(ram, addr, 4, data, fbmask);
         } else {

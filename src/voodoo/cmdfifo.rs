@@ -119,13 +119,13 @@ impl Voodoo {
     /// The dword of the frame buffer at byte address `addr`.
     fn fifo_peek(&self, addr: u32) -> u32 {
         let ram = &self.fbi.ram;
-        let at = ((addr & self.fbi.mask) >> 1) as usize;
+        let at = ((addr & *self.fbi.mask) >> 1) as usize;
         ram.get(at) as u32 | (ram.get((at + 1) % ram.len()) as u32) << 16
     }
 
     fn fifo_poke(&mut self, addr: u32, data: u32) {
         let ram = &self.fbi.ram;
-        let at = ((addr & self.fbi.mask) >> 1) as usize;
+        let at = ((addr & *self.fbi.mask) >> 1) as usize;
         ram.set(at, data as u16);
         ram.set((at + 1) % ram.len(), (data >> 16) as u16);
     }

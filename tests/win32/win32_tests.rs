@@ -929,6 +929,88 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
     assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
 }
 
+/// Call Hardcore 4x4's palette fade with `count` in ECX (the frame's
+/// length times 4) and 200 time units left, in a program made of the
+/// `hardcore-4x4-quit-fade` fix's pieces at their RVAs in a file of the
+/// size the fix wants, with `game_fixes` at `fixes`. The fade returns
+/// after its `div`, with the quotient, which the program ends with. Also
+/// what the program printed.
+fn hardcore_4x4_quit_fade(fixes: bool, count: u32) -> (u8, String) {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32 {
+        program,
+        size,
+        code,
+    } = by_name("hardcore-4x4-quit-fade").unwrap().kind
+    else {
+        panic!("hardcore-4x4-quit-fade patches a Win32 program");
+    };
+    const TEXT: usize = 0x1000;
+    let mut a = CodeAssembler::new(32).unwrap();
+    // No palette to copy, the count, the time now and the fade's end.
+    a.push(0).unwrap();
+    a.mov(ecx, count).unwrap();
+    a.xor(edx, edx).unwrap();
+    a.mov(ebx, 200).unwrap();
+    a.call(0x42_0CE0).unwrap();
+    a.ret().unwrap();
+    let entry = a.assemble((BASE as usize + TEXT) as u64).unwrap();
+
+    let mut text = vec![0u8; 0x2_0000];
+    text[..entry.len()].copy_from_slice(&entry);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    // After the div: the fade's end, add esp,1Ch / pop ebp, edi, esi /
+    // ret 4, with the quotient in EAX.
+    text[0x2_0D49 - TEXT..][..9]
+        .copy_from_slice(&[0x83, 0xC4, 0x1C, 0x5D, 0x5F, 0x5E, 0xC2, 0x04, 0x00]);
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    assert_eq!(code_rva as usize, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("hardcore_4x4_quit_fade_{fixes}_{count}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "{:?}", printed(&cpu));
+    (cpu.errorlevel, printed(&cpu))
+}
+
+#[test]
+fn hardcore_4x4_s_quit_fade_divides_by_1_where_the_game_divides_by_0() {
+    // The quit's count after a frame shorter than 20 ms: the game stops
+    // with a divide error, and the fix divides by 1.
+    let (code, text) = hardcore_4x4_quit_fade(false, 0);
+    assert!(text.contains("divide error"), "{code}: {text}");
+    assert_eq!(hardcore_4x4_quit_fade(true, 0).0, 200);
+}
+
+#[test]
+fn hardcore_4x4_s_fade_divides_as_before_by_a_count_above_0() {
+    for (count, quotient) in [(1, 200), (4, 50), (7, 28)] {
+        assert_eq!(hardcore_4x4_quit_fade(true, count).0, quotient);
+        assert_eq!(hardcore_4x4_quit_fade(false, count).0, quotient);
+    }
+}
+
 #[test]
 fn a_function_the_built_in_windows_lacks_ends_the_program() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "VirtualAllocEx"])];
@@ -11087,6 +11169,264 @@ fn a_hook_in_vmm_s_service_table_is_called() {
     assert_eq!(code, 1, "{}", text);
 }
 
+/// INT 20h and the dword of VMM's service `service`, a VMMCall.
+fn vmm_call(a: &mut CodeAssembler, service: u16) -> Result<(), IcedError> {
+    let [lo, hi] = service.to_le_bytes();
+    a.db(&[0xCD, 0x20, lo, hi, 0x01, 0x00])
+}
+
+/// `level0`'s checks, assembled to run anywhere, framed so that it keeps
+/// the registers the gate's program needs and ends with IRETD: EBX 1
+/// when it reaches its label `passed`, else 0.
+fn level0_checks(
+    level0: impl FnOnce(&mut CodeAssembler, CodeLabel, CodeLabel) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut passed = a.create_label();
+    let mut failed = a.create_label();
+    let mut done = a.create_label();
+    a.push(esi).unwrap();
+    a.push(edi).unwrap();
+    a.push(ebp).unwrap();
+    a.mov(ebp, esp).unwrap();
+    a.sub(esp, 32).unwrap();
+    level0(&mut a, passed, failed).unwrap();
+    a.set_label(&mut passed).unwrap();
+    a.mov(ebx, 1).unwrap();
+    a.jmp(done).unwrap();
+    a.set_label(&mut failed).unwrap();
+    a.xor(ebx, ebx).unwrap();
+    a.set_label(&mut done).unwrap();
+    a.mov(esp, ebp).unwrap();
+    a.pop(ebp).unwrap();
+    a.pop(edi).unwrap();
+    a.pop(esi).unwrap();
+    a.iretd().unwrap();
+    a.assemble(0).unwrap()
+}
+
+/// VMM's _HeapAllocate, _HeapGetSize, _HeapReAllocate and _HeapFree from
+/// level 0, as The Sims 2's level 0 code calls them, behave as a level 0
+/// probe showed Windows 98 SE's do (tests/win32/data/vmm-heap-lists-
+/// win98.txt): blocks at multiples of 16 bytes, sized in 16s (16 for 1
+/// byte, 70h for 100); a block freed and allocated again with no flags
+/// keeps its bytes, and HEAPZEROINIT zeros them; _HeapFree returns 1 and
+/// the freed block has no size; a reallocation that grows moves the
+/// block with its bytes, one that shrinks keeps it where it is.
+#[test]
+fn vmm_heap_services_behave_as_windows_98s() {
+    const ALLOCATE: u16 = 0x4F;
+    const REALLOCATE: u16 = 0x50;
+    const FREE: u16 = 0x51;
+    const GET_SIZE: u16 = 0x52;
+    let code = level0_checks(|a, passed, failed| {
+        // C services: the arguments pushed last first, taken off after.
+        let call = |a: &mut CodeAssembler, service: u16, args: &[i32]| {
+            for &arg in args.iter().rev() {
+                a.push(arg)?;
+            }
+            vmm_call(a, service)?;
+            a.add(esp, 4 * args.len() as i32)
+        };
+        let call_on = |a: &mut CodeAssembler, service: u16, block: AsmRegister32, rest: &[i32]| {
+            for &arg in rest.iter().rev() {
+                a.push(arg)?;
+            }
+            a.push(block)?;
+            vmm_call(a, service)?;
+            a.add(esp, 4 * (rest.len() as i32 + 1))
+        };
+        call(a, ALLOCATE, &[1, 0])?;
+        a.test(eax, eax)?;
+        a.jz(failed)?;
+        a.test(eax, 15)?;
+        a.jnz(failed)?;
+        a.mov(edi, eax)?;
+        call_on(a, GET_SIZE, edi, &[0])?;
+        a.cmp(eax, 16)?;
+        a.jne(failed)?;
+        call_on(a, FREE, edi, &[0])?;
+        a.cmp(eax, 1)?;
+        a.jne(failed)?;
+        call_on(a, GET_SIZE, edi, &[0])?;
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        // 3 bytes take the freed block back, as on Windows 98 SE. It
+        // stays in use, so that the block of 100 bytes after it, freed,
+        // has no free block before it to join, and comes back as it was.
+        call(a, ALLOCATE, &[3, 0])?;
+        a.cmp(eax, edi)?;
+        a.jne(failed)?;
+        call(a, ALLOCATE, &[100, 0])?;
+        a.mov(edi, eax)?;
+        call_on(a, GET_SIZE, edi, &[0])?;
+        a.cmp(eax, 0x70)?;
+        a.jne(failed)?;
+        // Fill it, free it, and take it back: the bytes are still there.
+        a.mov(dword_ptr(edi), 0x5555_5555)?;
+        a.mov(dword_ptr(edi + 0x6C), 0x5555_5555)?;
+        call_on(a, FREE, edi, &[0])?;
+        call(a, ALLOCATE, &[100, 0])?;
+        a.cmp(eax, edi)?;
+        a.jne(failed)?;
+        a.cmp(dword_ptr(edi + 0x6C), 0x5555_5555)?;
+        a.jne(failed)?;
+        // With HEAPZEROINIT they are zeros.
+        call_on(a, FREE, edi, &[0])?;
+        call(a, ALLOCATE, &[100, 1])?;
+        a.cmp(eax, edi)?;
+        a.jne(failed)?;
+        a.cmp(dword_ptr(edi), 0)?;
+        a.jne(failed)?;
+        a.cmp(dword_ptr(edi + 0x6C), 0)?;
+        a.jne(failed)?;
+        a.mov(dword_ptr(edi), 0x1234_5678)?;
+        call_on(a, REALLOCATE, edi, &[200, 0])?;
+        a.cmp(eax, edi)?;
+        a.je(failed)?;
+        a.mov(edi, eax)?;
+        a.cmp(dword_ptr(edi), 0x1234_5678)?;
+        a.jne(failed)?;
+        call_on(a, GET_SIZE, edi, &[0])?;
+        a.cmp(eax, 0xD0)?;
+        a.jne(failed)?;
+        call_on(a, REALLOCATE, edi, &[16, 0])?;
+        a.cmp(eax, edi)?;
+        a.jne(failed)?;
+        call_on(a, GET_SIZE, edi, &[0])?;
+        a.cmp(eax, 16)?;
+        a.jne(failed)?;
+        call_on(a, FREE, edi, &[0])?;
+        a.cmp(eax, 1)?;
+        a.jne(failed)?;
+        a.jmp(passed)
+    });
+    let (code, text) = run_through_gate_28h("vmm_heap", &code);
+    assert_eq!(code, 1, "{}", text);
+}
+
+/// VMM's list services from level 0, as The Sims 2's level 0 code calls
+/// them, behave as the probe showed Windows 98 SE's do: List_Attach puts
+/// a node at the head, List_Attach_Tail at the end, and List_Insert
+/// after the node in ECX; a node's next node is the dword before it;
+/// List_Get_First, List_Get_Next and List_Remove_First give 0 with ZF at
+/// the end; List_Remove sets ZF, and CF too when the node isn't in the
+/// list; a node given back with List_Deallocate is the next one
+/// List_Allocate gives.
+#[test]
+fn vmm_list_services_behave_as_windows_98s() {
+    const CREATE: u16 = 0x9B;
+    const DESTROY: u16 = 0x9C;
+    const ALLOCATE: u16 = 0x9D;
+    const ATTACH: u16 = 0x9E;
+    const ATTACH_TAIL: u16 = 0x9F;
+    const INSERT: u16 = 0xA0;
+    const REMOVE: u16 = 0xA1;
+    const DEALLOCATE: u16 = 0xA2;
+    const GET_FIRST: u16 = 0xA3;
+    const GET_NEXT: u16 = 0xA4;
+    const REMOVE_FIRST: u16 = 0xA5;
+    let code = level0_checks(|a, passed, failed| {
+        // The list's handle in ESI throughout, its 4 nodes at [ebp-16]
+        // to [ebp-4].
+        let node = |i: i32| dword_ptr(ebp - 16 + 4 * i);
+        a.xor(eax, eax)?;
+        a.mov(ecx, 12)?;
+        vmm_call(a, CREATE)?;
+        a.jc(failed)?;
+        a.test(esi, esi)?;
+        a.jz(failed)?;
+        vmm_call(a, GET_FIRST)?;
+        a.jnz(failed)?;
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        for i in 0..4 {
+            vmm_call(a, ALLOCATE)?;
+            a.jc(failed)?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.mov(node(i), eax)?;
+        }
+        // 0, then 1 at the head, 2 at the end, 3 after 1.
+        a.mov(eax, node(0))?;
+        vmm_call(a, ATTACH)?;
+        a.mov(eax, node(1))?;
+        vmm_call(a, ATTACH)?;
+        a.mov(eax, node(2))?;
+        vmm_call(a, ATTACH_TAIL)?;
+        a.mov(eax, node(3))?;
+        a.mov(ecx, node(1))?;
+        vmm_call(a, INSERT)?;
+        // The walk: 1, 3, 0, 2, then 0 with ZF.
+        vmm_call(a, GET_FIRST)?;
+        a.jz(failed)?;
+        for i in [1, 3, 0, 2] {
+            a.cmp(eax, node(i))?;
+            a.jne(failed)?;
+            vmm_call(a, GET_NEXT)?;
+        }
+        a.jnz(failed)?;
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        // Node 1's next node, 3, is the dword before it.
+        a.mov(eax, node(1))?;
+        a.mov(ecx, dword_ptr(eax - 4))?;
+        a.cmp(ecx, node(3))?;
+        a.jne(failed)?;
+        // Remove 3: ZF, no CF; again: CF.
+        a.mov(eax, node(3))?;
+        vmm_call(a, REMOVE)?;
+        a.jc(failed)?;
+        a.jnz(failed)?;
+        a.mov(eax, node(3))?;
+        vmm_call(a, REMOVE)?;
+        a.jnc(failed)?;
+        // The rest come off the head in order: 1, 0, 2, then 0 with ZF.
+        for i in [1, 0, 2] {
+            vmm_call(a, REMOVE_FIRST)?;
+            a.jz(failed)?;
+            a.cmp(eax, node(i))?;
+            a.jne(failed)?;
+        }
+        vmm_call(a, REMOVE_FIRST)?;
+        a.jnz(failed)?;
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        // Node 3 given back is the next one allocated.
+        a.mov(eax, node(3))?;
+        vmm_call(a, DEALLOCATE)?;
+        vmm_call(a, ALLOCATE)?;
+        a.cmp(eax, node(3))?;
+        a.jne(failed)?;
+        vmm_call(a, DESTROY)?;
+        a.jmp(passed)
+    });
+    let (code, text) = run_through_gate_28h("vmm_lists", &code);
+    assert_eq!(code, 1, "{}", text);
+}
+
+/// VWIN32_GetCurrentProcessHandle from level 0, as The Sims 2's level 0
+/// code calls it: as on Windows 98 SE, the same handle each time, above
+/// 2 GB and a multiple of 4, as the address of the process's database
+/// there is (tests/win32/data/vmm-heap-lists-win98.txt).
+#[test]
+fn vwin32_get_current_process_handle_is_one_handle_above_2_gb() {
+    let code = level0_checks(|a, passed, failed| {
+        a.db(&[0xCD, 0x20, 0x0D, 0x00, 0x2A, 0x00])?;
+        a.mov(edi, eax)?;
+        a.db(&[0xCD, 0x20, 0x0D, 0x00, 0x2A, 0x00])?;
+        a.cmp(eax, edi)?;
+        a.jne(failed)?;
+        a.cmp(eax, 0x8000_0000u32 as i32)?;
+        a.jb(failed)?;
+        a.test(eax, 3)?;
+        a.jnz(failed)?;
+        a.jmp(passed)
+    });
+    let (code, text) = run_through_gate_28h("vwin32_process", &code);
+    assert_eq!(code, 1, "{}", text);
+}
+
 /// Level 0 code assembled by `f`, which may jump only within itself.
 fn level0_code(f: impl FnOnce(&mut CodeAssembler) -> Result<(), IcedError>) -> Vec<u8> {
     let mut a = CodeAssembler::new(32).unwrap();
@@ -17410,6 +17750,136 @@ fn avi_stream_open_from_file_gives_a_files_stream() {
         &[("T.EXE", program), ("T.AVI", small_avi())],
     );
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+/// AVIFileOpenA with OF_CREATE makes a file that AVIFileCreateStreamA,
+/// AVIStreamSetFormat and AVIStreamWrite fill, laid out as Windows 98
+/// SE's AVIFIL32 lays it out (fixtures/probe-vfw-write-win98): headers
+/// padded with JUNK to a movi list whose first chunk is at 2048, the
+/// chunks in order, `00db` with data, an index that gives `00dc` to the
+/// frame that isn't a key frame, and zeros to a multiple of 512. A write
+/// before the format gives E_UNEXPECTED, and one before the stream's end
+/// AVIERR_UNSUPPORTED. The file then opens to read, with its 3 frames.
+#[test]
+fn avi_file_writes_a_stream_as_windows_98_lays_it_out() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let avifil32: &[&str] = &[
+        "AVIFileInit",
+        "AVIFileOpenA",
+        "AVIFileCreateStreamA",
+        "AVIStreamSetFormat",
+        "AVIStreamWrite",
+        "AVIStreamRelease",
+        "AVIFileRelease",
+        "AVIFileGetStream",
+        "AVIStreamLength",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("AVIFIL32.DLL", avifil32)];
+    let mut data = vec![0; 0x800];
+    data[..6].copy_from_slice(b"W.AVI\0");
+    // AVISTREAMINFOA at 40h: video, "DIB ", scale 1, rate 15, quality
+    // -1, a frame of 32 by 16, named "probe video".
+    let info = &mut data[0x40..0x40 + 140];
+    info[0..8].copy_from_slice(b"vidsDIB ");
+    info[20..24].copy_from_slice(&1u32.to_le_bytes());
+    info[24..28].copy_from_slice(&15u32.to_le_bytes());
+    info[44..48].copy_from_slice(&u32::MAX.to_le_bytes());
+    info[60..64].copy_from_slice(&32u32.to_le_bytes());
+    info[64..68].copy_from_slice(&16u32.to_le_bytes());
+    info[76..87].copy_from_slice(b"probe video");
+    // BITMAPINFOHEADER at 100h: 32 by 16, 24 bits; a frame at 200h.
+    let le = |values: &[u32]| -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() };
+    data[0x100..0x128].copy_from_slice(&le(&[40, 32, 16, 0x0018_0001, 0, 1536, 0, 0, 0, 0]));
+    for (i, b) in data[0x200..0x800].iter_mut().enumerate() {
+        *b = i as u8;
+    }
+    const UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
+    const UNSUPPORTED: i32 = 0x8004_4065_u32 as i32;
+    const KEY: i32 = 0x10;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = avifil32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let (file, stream, samples) = (l.at(0x20), l.at(0x24), l.at(0x28));
+        let write = |a: &mut CodeAssembler, start: i32, flags: i32| {
+            push_args(a, &[start, 1, l.at(0x200) as i32, 1536, flags, samples as i32, 0])?;
+            a.push(dword_ptr(stream))?;
+            a.call(f("AVIStreamWrite"))
+        };
+        a.xor(ebx, ebx)?;
+        a.call(f("AVIFileInit"))?;
+        // OF_CREATE | OF_WRITE.
+        push_args(a, &[file as i32, l.at(0) as i32, 0x1001, 0])?;
+        a.call(f("AVIFileOpenA"))?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 0)?;
+        push_args(a, &[stream as i32, l.at(0x40) as i32])?;
+        a.push(dword_ptr(file))?;
+        a.call(f("AVIFileCreateStreamA"))?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 1)?;
+        write(a, 0, KEY)?;
+        a.cmp(eax, UNEXPECTED)?;
+        bit_if_equal(a, 2)?;
+        push_args(a, &[0, l.at(0x100) as i32, 40])?;
+        a.push(dword_ptr(stream))?;
+        a.call(f("AVIStreamSetFormat"))?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 3)?;
+        write(a, 0, KEY)?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 4)?;
+        write(a, 1, 0)?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 5)?;
+        write(a, 1, 0)?;
+        a.cmp(eax, UNSUPPORTED)?;
+        bit_if_equal(a, 6)?;
+        write(a, -1, KEY)?;
+        a.push(dword_ptr(stream))?;
+        a.call(f("AVIStreamRelease"))?;
+        a.push(dword_ptr(file))?;
+        a.call(f("AVIFileRelease"))?;
+        push_args(a, &[file as i32, l.at(0) as i32, 0x20, 0])?;
+        a.call(f("AVIFileOpenA"))?;
+        push_args(a, &[stream as i32, 0, 0])?;
+        a.push(dword_ptr(file))?;
+        a.call(f("AVIFileGetStream"))?;
+        a.push(dword_ptr(stream))?;
+        a.call(f("AVIStreamLength"))?;
+        a.cmp(eax, 3)?;
+        bit_if_equal(a, 7)?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family_for("avi_write", &[("T.EXE", program)], 400);
+    let file = fs::read("target/test_win32/avi_write/W.AVI").unwrap();
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+    // The probe's A.AVI had this stream as its second, of the same
+    // frames: 00db at 800h, E08h and 1410h, the index at 1A18h.
+    assert_eq!(file.len() % 512, 0);
+    assert_eq!(&file[..4], b"RIFF");
+    let avih = le(&[66_667, 0, 0, 0x810, 3, 0, 1, 0x600, 32, 16, 0, 0, 0, 0]);
+    assert_eq!(&file[0x20..0x58], &avih[..]);
+    // strh: its length 3 and buffer 600h.
+    assert_eq!(&file[0x6C..0x74], b"vidsDIB ");
+    assert_eq!(&file[0x8C..0x94], &le(&[3, 0x600])[..]);
+    assert_eq!(&file[0x7F4..0x800], b"LIST\x1C\x12\x00\x00movi");
+    for at in [0x800, 0xE08, 0x1410] {
+        assert_eq!(&file[at..at + 8], b"00db\x00\x06\x00\x00", "at {at:X}");
+        assert_eq!(&file[at + 8..at + 0x608], &data[0x200..0x800]);
+    }
+    let mut idx = b"idx1\x30\x00\x00\x00".to_vec();
+    for (id, flags, at) in [(b"00db", 0x10, 4), (b"00dc", 0, 0x60C), (b"00db", 0x10, 0xC14)] {
+        idx.extend_from_slice(id);
+        idx.extend(le(&[flags, at, 0x600]));
+    }
+    assert_eq!(&file[0x1A18..0x1A18 + idx.len()], &idx[..]);
+    let riff = u32::from_le_bytes(file[4..8].try_into().unwrap()) as usize;
+    assert_eq!(riff, 0x1A18 + idx.len() - 8);
+    assert!(file[riff + 8..].iter().all(|&b| b == 0));
 }
 
 /// "vids" and "auds", as AVIStreamOpenFromFile takes a stream's type.
@@ -24261,16 +24731,18 @@ fn icgetinfo_describes_an_open_codec() {
         a.call(l.import(0))?;
         a.mov(ebx, eax)?;
         get_info(a, ICINFO)?;
-        // The result, dwSize, fccType, fccHandler, dwVersion,
-        // dwVersionICM, and the first characters of szName ("MS-CRAM"),
-        // szDescription ("Microsoft Video 1") and szDriver
-        // ("msvidc32.dll").
-        let checks: [(Option<u32>, u32); 9] = [
+        // The result, dwSize, fccType, fccHandler (in capitals), dwFlags
+        // (VIDCF_QUALITY | VIDCF_TEMPORAL), dwVersion (1.0, as Windows 98
+        // SE's msvidc32.dll gives it), dwVersionICM, and the first
+        // characters of szName ("MS-CRAM"), szDescription ("Microsoft
+        // Video 1") and szDriver ("msvidc32.dll").
+        let checks: [(Option<u32>, u32); 10] = [
             (None, ICINFO as u32),
             (Some(0), ICINFO as u32),
             (Some(4), u32::from_le_bytes(*b"vidc")),
-            (Some(8), u32::from_le_bytes(*b"msvc")),
-            (Some(16), 0x0104),
+            (Some(8), u32::from_le_bytes(*b"MSVC")),
+            (Some(12), 5),
+            (Some(16), 0x0001_0000),
             (Some(20), 0x0104),
             (Some(24), u32::from(b'M') | u32::from(b'S') << 16),
             (Some(24 + 32), u32::from(b'M') | u32::from(b'i') << 16),
@@ -24303,7 +24775,7 @@ fn icgetinfo_describes_an_open_codec() {
         a.cmp(eax, ICINFO)?;
         a.jne(fail)?;
         a.mov(esi, 12)?;
-        a.cmp(dword_ptr(l.at(8)), u32::from_le_bytes(*b"msvc") as i32)?;
+        a.cmp(dword_ptr(l.at(8)), u32::from_le_bytes(*b"MSVC") as i32)?;
         a.jne(fail)?;
         a.mov(esi, 13)?;
         a.cmp(dword_ptr(l.at(24 + 288)), 0)?;
@@ -24332,6 +24804,82 @@ fn icgetinfo_describes_an_open_codec() {
         a.ret()
     });
     assert_eq!(run("icgetinfo", exe).0, 0);
+}
+
+/// Microsoft Video 1 opens to compress, and ICSeqCompressFrame compresses
+/// through it as Windows 98 SE's MSVFW32 does (fixtures/probe-vfw-write-
+/// win98): ICSeqCompressFrameStart takes the default quality, 7500; each
+/// frame comes back in the COMPVARS's lpBitsOut, a key frame with
+/// AVIIF_KEYFRAME in *pfKey; ICSeqCompressFrameEnd frees the frames'
+/// buffers and ICCompressorFree closes the codec. With no codec in the
+/// COMPVARS, ICSeqCompressFrameStart fails.
+#[test]
+fn icseqcompressframe_compresses_with_microsoft_video_1() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &[
+        "ICOpen",
+        "ICSeqCompressFrameStart",
+        "ICSeqCompressFrame",
+        "ICSeqCompressFrameEnd",
+        "ICCompressorFree",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    let le = |values: &[u32]| -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() };
+    let mut data = vec![0; 0x800];
+    // COMPVARS at 40h and at C0h: size, ICMF_COMPVARS_VALID, no codec
+    // yet, vidc, MSVC, then lKey 2 and lQ ICQUALITY_DEFAULT.
+    for at in [0x40, 0xC0] {
+        let cv = le(&[64, 1, 0, 0x6364_6976, 0x4356_534D, 0, 0, 0, 0, 0, 2, 0, u32::MAX]);
+        data[at..at + cv.len()].copy_from_slice(&cv);
+    }
+    // BITMAPINFOHEADER at 100h: 32 by 16, 24 bits; a frame at 200h.
+    data[0x100..0x128].copy_from_slice(&le(&[40, 32, 16, 0x0018_0001, 0, 1536, 0, 0, 0, 0]));
+    for (i, b) in data[0x200..0x800].iter_mut().enumerate() {
+        *b = (i / 3) as u8;
+    }
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let cv = l.at(0x40);
+        let (key, size) = (l.at(0x20), l.at(0x24));
+        a.xor(ebx, ebx)?;
+        push_args(a, &[0x6364_6976, 0x4356_534D, 1])?;
+        a.call(f("ICOpen"))?;
+        a.mov(dword_ptr(cv + 8), eax)?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 0)?;
+        push_args(a, &[cv as i32, l.at(0x100) as i32])?;
+        a.call(f("ICSeqCompressFrameStart"))?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 1)?;
+        a.cmp(dword_ptr(cv + 48), 7500)?;
+        bit_if_equal(a, 2)?;
+        push_args(a, &[cv as i32, 0, l.at(0x200) as i32, key as i32, size as i32])?;
+        a.call(f("ICSeqCompressFrame"))?;
+        a.cmp(eax, dword_ptr(cv + 28))?;
+        bit_if_equal(a, 3)?;
+        a.cmp(dword_ptr(key), 0x10)?;
+        bit_if_equal(a, 4)?;
+        a.push(cv as i32)?;
+        a.call(f("ICSeqCompressFrameEnd"))?;
+        a.cmp(dword_ptr(cv + 28), 0)?;
+        bit_if_equal(a, 5)?;
+        a.push(cv as i32)?;
+        a.call(f("ICCompressorFree"))?;
+        a.cmp(dword_ptr(cv + 8), 0)?;
+        bit_if_equal(a, 6)?;
+        push_args(a, &[l.at(0xC0) as i32, l.at(0x100) as i32])?;
+        a.call(f("ICSeqCompressFrameStart"))?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 7)?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icseq", &[("T.EXE", program)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
 /// A BITMAPINFOHEADER of a Microsoft Video 1 stream of 8 by 4 pixels and

@@ -114,7 +114,7 @@ impl Bus {
     pub(crate) fn read_banshee_linear(&self, addr: usize, len: usize) -> Option<u32> {
         let at = self.banshee_linear_at(addr, len)?;
         let _profile = self.profile.as_deref().map(|p| p.mem(addr, false));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped(addr, self.ram.len());
         }
         self.charge_video_read(super::Path::Packed, len, 1);
@@ -131,7 +131,7 @@ impl Bus {
             return false;
         };
         let _profile = self.profile.as_deref().map(|p| p.mem(addr, true));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(addr, self.ram.len());
         }
         self.banshee_linear_store(at, value, len as u32);
@@ -144,12 +144,14 @@ impl Bus {
     /// move the bytes: the card's own reasons, a proof of an idle loop
     /// that follows every access (`idle`), a VESA frame buffer over the
     /// BAR, or another card whose windows the bus looks at before this
-    /// one's (`banshee_linear_at`).
+    /// one's (`banshee_linear_at`). Every field this reads has its changes
+    /// counted (`voodoo::watch`): the recompiler asks again only when the
+    /// count moved.
     #[cfg_attr(not(dynrec), allow(dead_code))]
     pub(crate) fn banshee_direct(&self) -> Option<(u32, banshee::direct::Direct)> {
         let v = self.voodoo.as_ref()?;
         let b = v.banshee()?;
-        if self.observe.on
+        if *self.observe.on
             || self.s3()
             || self.mach64()
             || self.powervr.is_some()
@@ -163,7 +165,7 @@ impl Bus {
         if (bar1 as usize) < self.ram.len() || end > 0xFFFE_0000 {
             return None;
         }
-        if let Some(lfb) = self.vbe.lfb_base {
+        if let Some(lfb) = *self.vbe.lfb_base {
             let lfb = lfb as u64;
             if lfb < end && (bar1 as u64) < lfb + self.vbe.vram.len() as u64 {
                 return None;
@@ -613,13 +615,13 @@ mod tests {
         assert_eq!(direct.shown, (0x8000, 0x8000 + span as u32));
         assert_eq!(direct.kept, [(0, 0); 2]);
         // A proof of an idle loop follows every access (`idle`).
-        bus.observe.on = true;
+        *bus.observe.on = true;
         assert!(bus.banshee_direct().is_none());
-        bus.observe.on = false;
+        *bus.observe.on = false;
         // The VESA frame buffer comes before the card on the bus.
         let lfb = bus.vbe.lfb_base.replace(BAR1 + 0x1000);
         assert!(bus.banshee_direct().is_none());
-        bus.vbe.lfb_base = lfb;
+        *bus.vbe.lfb_base = lfb;
         assert!(bus.banshee_direct().is_some());
         // The card's memory BARs switched off.
         bus.banshee_mut().unwrap().pci.command = 0x01;

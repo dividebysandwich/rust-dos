@@ -182,7 +182,7 @@ const TANDY_BIOS_NAME: &[u8] = b"!BIOS ROM version 02.00.00\r\nCompatibility Sof
 /// the video memory at the top of 640 KB on a Tandy, and the total memory
 /// (BDA 0415h), which a Tandy's or PCjr's BIOS keeps and others leave 0.
 pub fn set_machine_id(bus: &mut Bus) {
-    let adapter = bus.vga.adapter;
+    let adapter = *bus.vga.adapter;
     let model = match adapter {
         Adapter::Tandy => 0xFF,
         Adapter::Pcjr => 0xFD,

@@ -122,7 +122,7 @@ profile, the CD image and the C: folder go. `rust-dos --help` lists
 the command-line options, and
 [CONFIGURATION.md](CONFIGURATION.md#command-line-options) describes
 them, with `rust-dos run` for DOS tools and `rust-dos unpack` for
-InstallShield archives.
+installer archives.
 
 ### The keys you need first
 

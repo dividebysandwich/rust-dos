@@ -1555,7 +1555,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             let mut cpu = Cpu::new(dir.clone());
-            cpu.bus.vga.adapter = adapter;
+            *cpu.bus.vga.adapter = adapter;
             let registry = get(&mut cpu).clone();
             let _ = std::fs::remove_dir_all(&dir);
             // HKLM\Enum's keys, depth first, as RegEnumKey walks them.
@@ -1629,7 +1629,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut cpu = Cpu::new(dir.clone());
-        cpu.bus.vga.adapter = Adapter::ToadForce;
+        *cpu.bus.vga.adapter = Adapter::ToadForce;
         cpu.bus.toadforce_identity = ToadForceIdentity::GeForce4Mx;
         let registry = get(&mut cpu).clone();
         let _ = std::fs::remove_dir_all(&dir);

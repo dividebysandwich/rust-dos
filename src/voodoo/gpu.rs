@@ -241,14 +241,20 @@ impl Voodoo {
     /// The bytes the job draws into (`gpu_job_bytes`) if it is, for
     /// `gpu_left`.
     pub(crate) fn gpu_takes(&self, job: &Job, access: &Access) -> Option<JobBytes> {
+        self.gpu_takes_held(job, access.pinned, access.kept)
+    }
+
+    /// `gpu_takes` of only the two flags of the job's `Access` it reads,
+    /// for a triangle whose tiles aren't counted yet (`Spot`).
+    pub(crate) fn gpu_takes_held(&self, job: &Job, pinned: bool, kept: bool) -> Option<JobBytes> {
         // A job the backlog can't place in its tiles may still lie within
         // the recording's buffers, which is all the renderer needs.
         let takes = self.gpu_reads
             && !self.gpu_alpha()
-            && !access.kept
+            && !kept
             && self.gpu.borrow().link.is_some()
             && !(self.banshee.is_some() && self.software_picture)
-            && (!access.pinned || self.gpu_fill_inside(job));
+            && (!pinned || self.gpu_fill_inside(job));
         if !takes {
             return None;
         }
@@ -480,13 +486,8 @@ impl Voodoo {
                 // depth, or uses alpha planes there (whose alpha it may
                 // blend with without writing it), or a fastfill writes it
                 // (`fastfill_row`, which tests nothing): a job that
-                // doesn't leaves it to whatever reads it. The bits are the
-                // same on every card.
-                let aux = match job {
-                    Job::Fastfill { .. } => 1 << 10,
-                    _ => 1 << 4 | 1 << 10 | 1 << 18,
-                };
-                if st.fbz_mode & aux != 0 {
+                // doesn't leaves it to whatever reads it (`aux_bits`).
+                if st.fbz_mode & backlog::aux_bits(job) != 0 {
                     mark(&key.aux, rows);
                 }
             }
@@ -1145,9 +1146,9 @@ impl Voodoo {
         if quiet && !self.gpu_behind.get() {
             return;
         }
-        let start = addr & self.fbi.mask;
+        let start = addr & *self.fbi.mask;
         let end = start as u64 + len as u64;
-        if end > self.fbi.mask as u64 + 1 {
+        if end > *self.fbi.mask as u64 + 1 {
             self.gpu_sync(0, self.fbi.ram.bytes() as u32);
         } else {
             self.gpu_sync(start, end as u32);

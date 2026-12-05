@@ -14,6 +14,7 @@
 //! see (`super::backlog`).
 
 use glow::HasContext;
+use crate::render::overlay;
 use crate::render::program::{Program, compile};
 use crate::render::readback::{self, Scratch};
 use crate::video::Frame;
@@ -744,6 +745,9 @@ pub struct VoodooGl {
     resolved: RefCell<Scratch>,
     /// The bytes of the last read, kept for the next.
     read_bytes: RefCell<Vec<u8>>,
+    /// The pixels drawn over the picture last composed, kept from one
+    /// picture to the next for their room (`draw_over`).
+    over: RefCell<Vec<u8>>,
 }
 
 /// The renderer and its context as the card reaches them between frames
@@ -964,6 +968,7 @@ impl VoodooGl {
                 picked: RefCell::new(Scratch::colour()),
                 resolved: RefCell::new(Scratch::depth()),
                 read_bytes: RefCell::new(Vec::new()),
+                over: RefCell::new(Vec::new()),
             })
         }
     }
@@ -2225,7 +2230,8 @@ impl VoodooGl {
 
     /// Draw over the picture being composed, of `size` of the card's
     /// pixels, `screen`'s pixels where they differ from `base`, through
-    /// `texture`, as big as the picture.
+    /// `texture`, as big as the picture. Only the band of rows where
+    /// they differ is uploaded and drawn (`overlay::band`).
     fn draw_over(
         &self,
         gl: &glow::Context,
@@ -2234,45 +2240,25 @@ impl VoodooGl {
         texture: glow::Texture,
         size: (u32, u32),
     ) {
-        let fits = (screen.width, screen.height) == size && (base.width, base.height) == size;
-        if !fits || screen.rgba == base.rgba {
+        let mut over = self.over.borrow_mut();
+        let Some((first, rows)) = overlay::band(screen, base, size, &mut over) else {
             return;
-        }
-        let over: Vec<u8> = screen
-            .rgba
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(base.rgba.as_chunks::<4>().0)
-            .flat_map(|(&[r, g, b, _], old)| {
-                if [r, g, b] != old[..3] {
-                    [r, g, b, 0xFF]
-                } else {
-                    [0; 4]
-                }
-            })
-            .collect();
+        };
         let (w, h) = (size.0 as f32, size.1 as f32);
         // SAFETY: see `VoodooGl`.
         unsafe {
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(texture));
             let pixels = glow::PixelUnpackData::Slice(Some(&over));
-            let (nw, nh) = size_i32(size);
-            gl.tex_sub_image_2d(
-                glow::TEXTURE_2D,
-                0,
-                0,
-                0,
-                nw,
-                nh,
-                glow::RGBA,
-                glow::UNSIGNED_BYTE,
-                pixels,
-            );
+            let (nw, top, nh) = (size.0 as i32, first as i32, rows as i32);
+            let (format, kind) = (glow::RGBA, glow::UNSIGNED_BYTE);
+            gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, top, nw, nh, format, kind, pixels);
+            // The texture's other rows hold what was uploaded before:
+            // the quad covers the band alone.
             let p = &self.pixels;
             gl.use_program(Some(p.program));
-            p.uniforms.u_rect.set(gl, [0.0, 0.0, w, h]);
+            let (top, bottom) = (first as f32, (first + rows) as f32);
+            p.uniforms.u_rect.set(gl, [0.0, top, w, bottom]);
             p.uniforms.u_size.set(gl, [w, h]);
             p.uniforms.u_scale.set(gl, self.scale as f32);
             gl.bind_vertex_array(Some(self.quad_vao));
@@ -3089,6 +3075,91 @@ pub(crate) mod tests {
             }
             renderer.destroy(&gl);
         }
+    }
+
+    /// What is drawn over the picture covers its band of rows, at the
+    /// buffer's scale, and nothing of a band drawn over an earlier
+    /// picture stays: each picture uploads its own band alone.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn only_this_pictures_band_is_drawn_over_it() {
+        use super::*;
+        use crate::voodoo::mirror::Layout;
+        let t = test_context("Overlay band");
+        let gl = t.gl;
+        let (w, h) = (16u32, 12u32);
+        let colour: Vec<u16> = (0..w * h).map(|i| (i * 40503) as u16).collect();
+        let scale = 2;
+        let mut renderer = VoodooGl::new(&gl, Glsl::Gl150, scale, 1, 1).unwrap();
+        renderer.run(
+            &gl,
+            Recording {
+                commands: vec![Command::Resync(Box::new(Snapshot {
+                    layout: Layout {
+                        width: w,
+                        height: h,
+                        color: vec![0],
+                        aux: None,
+                    },
+                    color: vec![colour],
+                    aux: None,
+                }))],
+                front: Some(0),
+                output: true,
+                width: w,
+                height: h,
+                clut: [0; 33],
+                scanout: None,
+            },
+        );
+        let (sw, sh) = ((w * scale) as usize, (h * scale) as usize);
+        let read = |renderer: &VoodooGl| {
+            let mut out = vec![0u8; sw * sh * 4];
+            // SAFETY: the context and framebuffer belong to this thread.
+            unsafe {
+                let fbo = renderer.composite.as_ref().unwrap().0.fbo;
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+                gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+                let pixels = glow::PixelPackData::Slice(Some(&mut out));
+                let (format, kind) = (glow::RGBA, glow::UNSIGNED_BYTE);
+                gl.read_pixels(0, 0, sw as i32, sh as i32, format, kind, pixels);
+                gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
+            }
+            out
+        };
+        let base = Frame::new(w, h);
+        renderer.composite(&gl, &base, &base).unwrap();
+        let plain = read(&renderer);
+        // Rows `rows` of the screen in another colour, one pixel in.
+        let over = |rows: std::ops::Range<u32>, rgb: [u8; 3]| {
+            let mut screen = base.clone();
+            for y in rows {
+                for x in 1..w - 1 {
+                    let at = ((y * w + x) * 4) as usize;
+                    screen.rgba[at..at + 3].copy_from_slice(&rgb);
+                }
+            }
+            screen
+        };
+        // A box over rows 2 to 9, then a line over row 10 alone.
+        let first = over(2..10, [200, 10, 10]);
+        renderer.composite(&gl, &first, &base).unwrap();
+        let line = over(10..11, [10, 200, 10]);
+        renderer.composite(&gl, &line, &base).unwrap();
+        let got = read(&renderer);
+        for y in 0..sh {
+            for x in 0..sw {
+                let at = (y * sw + x) * 4;
+                let (cx, cy) = ((x / scale as usize) as u32, (y / scale as usize) as u32);
+                let want = if cy == 10 && (1..w - 1).contains(&cx) {
+                    &[10, 200, 10][..]
+                } else {
+                    &plain[at..at + 3]
+                };
+                assert_eq!(&got[at..at + 3], want, "({x}, {y})");
+            }
+        }
+        renderer.destroy(&gl);
     }
 
     /// At 2x, the texels come from one level sharper than the card's

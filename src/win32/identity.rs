@@ -187,7 +187,7 @@ pub fn preset(cpu: &Cpu) -> Option<Identity> {
 /// Banshee's or Voodoo3's, an S3's and a ToadForce's. The built-in
 /// DirectDraw gives the Vérité's and the mach64's none.
 fn own_pci(cpu: &Cpu) -> Option<Pci> {
-    let adapter = cpu.bus.vga.adapter;
+    let adapter = *cpu.bus.vga.adapter;
     if !(super::screen::is_card(cpu) || adapter.is_s3() || adapter.is_toadforce()) {
         return None;
     }
