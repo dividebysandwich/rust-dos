@@ -60,6 +60,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetUpdateRect",
             "GetClassInfoExA",
             "DestroyWindow",
+            "GetWindowLongA",
             "RegisterClassA",
             "DefWindowProcA",
         ],
@@ -889,6 +890,105 @@ fn a_rich_edit_takes_the_text_colour_given() {
         Some(0x0000_00FF),
         "all of the text selected"
     );
+}
+
+/// A multi-line Rich Edit 1.0 control wraps its lines unless it has
+/// ES_AUTOHSCROLL, WS_HSCROLL or not, and goes without WS_HSCROLL then;
+/// its vertical scroll bar goes while its text fits. Windows 98 SE's
+/// RICHED32 gives these lines and styles for a control 230 pixels wide
+/// (`tests/win32/data/win98-richedit-wrap.md`), the first for the style
+/// of Outpost 2's mission briefings, whose paragraphs ran off the box
+/// (#3228). The built-in font fits fewer words on a line, so only "more
+/// than one" is checked.
+#[test]
+fn a_rich_edit_wraps_unless_it_has_es_autohscroll() {
+    use Arg::*;
+    const S_DLL: u32 = FREE;
+    const S_CLASS: u32 = FREE + 0x10;
+    const S_TOP: u32 = FREE + 0x20;
+    const WS_EX_CLIENTEDGE: u32 = 0x0200;
+    const WM_SETTEXT: u32 = 0x000C;
+    const EM_GETLINECOUNT: u32 = 0x00BA;
+    const GWL_STYLE: u32 = (-16i32) as u32;
+    // The style asked for, and the one Windows 98 SE gives it.
+    let styles: [(u32, u32, bool); 6] = [
+        (0x5030_C804, 0x5000_C804, true),
+        (0x5020_C804, 0x5000_C804, true),
+        (0x5030_C884, 0x5010_C884, false),
+        (0x5020_C884, 0x5000_C884, false),
+        (0x5000_0004, 0x5000_0004, true),
+        (0x5010_0004, 0x5000_0004, true),
+    ];
+    let mut d = vec![0u8; DATA_SIZE];
+    let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
+    };
+    put(&mut d, S_DLL, b"RICHED32.DLL\0");
+    put(&mut d, S_CLASS, b"RichEdit\0");
+    put(&mut d, S_TOP, b"Static\0");
+    put(
+        &mut d,
+        TEXT,
+        b"A volcanic eruption is imminent and the colony must be evacuated \
+before the lava reaches the base, so load the transports now.\0",
+    );
+    let mut calls = vec![
+        call("LoadLibraryA", &[At(S_DLL)]),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_TOP),
+                I(0),
+                I(WS_POPUP | WS_VISIBLE),
+                I(0),
+                I(0),
+                I(600),
+                I(400),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+    ];
+    for (i, (asked, _, _)) in styles.iter().enumerate() {
+        let e = calls.len();
+        calls.push(call(
+            "CreateWindowExA",
+            &[
+                I(WS_EX_CLIENTEDGE),
+                At(S_CLASS),
+                I(0),
+                I(*asked),
+                I(10),
+                I(10),
+                I(230),
+                I(120),
+                Res(1),
+                I(100 + i as u32),
+                I(0),
+                I(0),
+            ],
+        ));
+        calls.push(call("SendMessageA", &[Res(e), I(WM_SETTEXT), I(0), At(TEXT)]));
+        calls.push(call("SendMessageA", &[Res(e), I(EM_GETLINECOUNT), I(0), I(0)]));
+        calls.push(call("GetWindowLongA", &[Res(e), I(GWL_STYLE)]));
+        calls.push(call("DestroyWindow", &[Res(e)]));
+    }
+    let (r, _, _) = run_on(WindowsVersion::Win98Se, "rich_edit_wrap", &d, &calls);
+    assert_ne!(r[0], 0, "RICHED32.DLL loads");
+    for (i, (asked, style, wraps)) in styles.iter().enumerate() {
+        let at = 2 + i * 5;
+        assert_ne!(r[at], 0, "{asked:08X}: the rich edit is made");
+        let lines = r[at + 2];
+        if *wraps {
+            assert!(lines > 1, "{asked:08X}: wraps, {lines} lines");
+        } else {
+            assert_eq!(lines, 1, "{asked:08X}: one line, scrolled");
+        }
+        assert_eq!(r[at + 3], *style, "{asked:08X}: the style");
+    }
 }
 
 /// A rich edit sends its parent EN_CHANGE, EN_UPDATE, EN_HSCROLL and
