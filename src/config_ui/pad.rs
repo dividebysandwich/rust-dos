@@ -48,11 +48,11 @@ const KEYS: [(&[&str], UiKey); 12] = [
     (&["r"], UiKey::Tab),
     (&["l2"], UiKey::PageUp),
     (&["r2"], UiKey::PageDown),
-    // The left and the top face buttons, `x` and `y` in this program's
-    // padmap. The top one saves, as the RetroPad's X (also the top one)
-    // does in the libretro core's window.
-    (&["x"], UiKey::Help),
-    (&["y"], UiKey::Save),
+    // The left face button shows the help, and the top one saves, as
+    // the RetroPad's X (the top one, as in `padmap::INPUTS`) does in the
+    // libretro core's window.
+    (&["y"], UiKey::Help),
+    (&["x"], UiKey::Save),
 ];
 
 fn bits(names: &[&str]) -> u32 {
@@ -226,8 +226,8 @@ mod tests {
             press(&mut nav, "lstick_down"),
             vec![PadEvent::Key(UiKey::Down)]
         );
-        assert_eq!(press(&mut nav, "x"), vec![PadEvent::Key(UiKey::Help)]);
-        assert_eq!(press(&mut nav, "y"), vec![PadEvent::Key(UiKey::Save)]);
+        assert_eq!(press(&mut nav, "y"), vec![PadEvent::Key(UiKey::Help)]);
+        assert_eq!(press(&mut nav, "x"), vec![PadEvent::Key(UiKey::Save)]);
         assert!(
             nav.update(bit("a"), false, true, t).is_empty(),
             "closed: the machine's"

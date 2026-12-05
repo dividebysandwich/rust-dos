@@ -106,6 +106,34 @@ pub const FRAME_CLASS: &str = "MS_WINHELP";
 pub const TOPIC_CLASS: &str = "MS_WINTOPIC";
 pub const POPUP_CLASS: &str = "MS_WINPOPUP";
 
+/// The application the viewer's windows belong to for WM_ACTIVATEAPP,
+/// in place of a thread id. On Windows the viewer is WINHLP32.EXE, a
+/// program of its own, so a program whose window gives the activation to
+/// the viewer's gets WM_ACTIVATEAPP, with the viewer's thread in lParam,
+/// and DirectDraw gives up the screen of a program in exclusive mode
+/// (#3220). The built-in viewer makes its windows on the caller's thread,
+/// so `input::app_of` tells them apart by this. No thread has this id.
+pub const APP: u32 = 0xFFFF_4850;
+
+/// Whether `hwnd` is a top-level window of the viewer: its frame, a
+/// popup, or a window that one of them owns, such as the message box of
+/// Version Information, which is WINHLP32's on Windows too.
+pub fn is_viewer_window(state: &super::State, hwnd: u32) -> bool {
+    let mut h = hwnd;
+    // A chain of owners has no loop, but each step is a window more.
+    for _ in 0..=state.windows.len() {
+        let Some(w) = state.window(h) else {
+            return false;
+        };
+        let class = state.classes.get(w.class as usize).and_then(|c| c.as_ref());
+        if class.is_some_and(|c| c.name == FRAME_CLASS || c.name == POPUP_CLASS) {
+            return true;
+        }
+        h = w.owner;
+    }
+    false
+}
+
 /// The buttons: label and command, in order, and their size.
 const BUTTONS: [&str; 4] = ["&Contents", "&Back", "&<<", "&>>"];
 const ID_CONTENTS: u32 = 1;

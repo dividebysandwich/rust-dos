@@ -480,6 +480,8 @@ Doesn't reach:
 | | Evil Islands GOG 1.06 main menu, ToadForce, 100000 (#1172) | DXT1 and DXT3 through `IDirect3DDevice7::Load` | `[W32]` Load | yes |
 | | Rage Rally (#2154) | compression into DXT | `[W32]` Blt | yes |
 | A windowed primary's palette through GDI | Bedlam's menu (#2118) | | `[W32]` `SetPalette` on the primary | yes (#2118's runs used wall-clock waits) |
+| Exclusive mode losing and getting back the activation | Outpost 2, `fixtures/outpost-2/help.plan.json`, 150000 (#3223) | the main menu's Help opens the help viewer over the game in exclusive full-screen mode; the game is restored and sets its mode again | `[DDRAW] Window ... of exclusive mode` lines | yes |
+| | Biosys `game.plan.json`, Beasts and Bumpkins `mission1.plan.json` (#3223) | exclusive full-screen DirectDraw whose window never loses the activation: messages pass DirectDraw's window procedure (177 and 79) | `[W32]` `DDRAW.DDrawWndProc` lines, and no `[DDRAW] Window` line | yes |
 
 Doesn't reach:
 
@@ -527,6 +529,7 @@ Doesn't reach:
 | Focus and activation | MechCommander's US CD setup (18 `SetForegroundWindow`), Delta Force's US CD autorun, DirectX and InstallShield setups (#2162) | | `[W32]` `SetForegroundWindow` and `ActivateInQueue` flags | yes |
 | Resources | Stratosphere's CD setup (InstallShield 5), The Art of Magic's CD setup (`FindResourceExA` for language 0009h), Stratosphere installed to its menu; 150000, `svga_voodoo3` (#2160) | | `[W32]` counts of `FindResourceA`, `LoadStringA`, `LoadBitmapA` | yes |
 | The desktop's depth (`win32_depth`) | Leadfoot `d3d-race` to 73.7 s, Memphis Math's `INSTALL.EXE`, Max Payne windowed (`-window`) (#2318) | | `/api/status` `video` mode | yes |
+| The desktop's display modes (`EnumDisplaySettings`, `ChangeDisplaySettings`) on a ToadForce | American McGee's Alice, `ALICE.EXE +map garden1` at 640x480, ToadForce OpenGL, `cycles=auto` (#3233) | sets its fullscreen mode with `ChangeDisplaySettingsA(..., CDS_FULLSCREEN)` after reading the current one | `[W32]` `EnumDisplaySettingsA(0, -1, ...)` and `ChangeDisplaySettingsA` (1 each) | no |
 | Hooks on a program's own thread | Where in the U.S.A. is Carmen Sandiego?, the disc's menu, `fixtures/where-in-the-usa-is-carmen-sandiego/setup-menu.plan.json`, 100000 (#2442) | two hooks with module 0; sets no hook on another process's thread | `[W32]` `SetWindowsHookExA` (2) and `CallNextHookEx` (4) | yes |
 | `FreeLibrary` | Magic and Mayhem, the disc's menu, `fixtures/magic-and-mayhem/menu.plan.json`, 100000 (#2442) | frees three DLL files and the built-in COMCTL32; frees no hook's DLL | `[W32]` `FreeLibrary` calls (6, and a line for 2 more) | yes |
 | Matching a loaded DLL to a name or a path | Magic and Mayhem, the disc's menu, `fixtures/magic-and-mayhem/menu.plan.json`, 100000 (#2691) | InstallShield 5's engine loads DLLs by full path, and the menu loads and frees COMCTL32 by name; loads no two DLLs of one name | `[W32]` `LoadLibraryA`, `GetModuleHandleA` and `FreeLibrary` calls and results | yes |
@@ -548,6 +551,8 @@ Doesn't reach:
 | EDIT controls: WM_SETREDRAW on a multiline edit | Windows 98 SE's Notepad opening a 200-line text file from the command line, `cycles=auto` (#3052) | sends its multiline edit WM_SETREDRAW FALSE and TRUE while it loads the file | `[W32]` `SendMessageA(..., 0000000B, ...)` from 0040361A and 004036AE | no |
 | Rich edit controls: RICHED32's and RICHED20's classes | Age of Empires Gold Edition's setup (`AOESETUP.EXE` from its disc) into an empty C:, `win32_version=98se`, `svga_s3`, `pentium_ii`, 64 MB, 60000, Install at 41 s, Continue at 61 s (#3196) | loads RICHED32.DLL and shows its licence in a RICHEDIT control, with EM_STREAMIN | `[W32]` `RICHED32.RichEditWndProc` with EM_STREAMIN (00000449) | yes |
 | | Adventure Pinball: Forgotten Island's setup (`SETUP.EXE` from its CD), `win32_version=98se`, `svga_toadforce`, `pentium_iii`, 128 MB, 60000 (#3196) | Unreal's `UWindowManager` asks GetClassInfoExA for RichEdit20A and RichEdit20W after loading RICHED20.DLL, and registers its own classes from them | `[W32]` `USER32.GetClassInfoExA` and `RegisterClassExA` after RICHED20.DLL loads | yes |
+| ShowWindow minimizing and restoring, ShowOwnedPopups | Windows 98 SE's Notepad, `fixtures/notepad-98se/minimize.plan.json`, 100000 (#3223) | its minimize button, then a double click on its minimized caption; no owned window | `[W32]` `USER32.ShowOwnedPopups` lines (2) | yes |
+| | Outpost 2, `fixtures/outpost-2/help.plan.json`, 150000 (#3223) | a full-screen popup owned by the minimized window, and a dialog that the popup owns, hidden and shown again | as above, and the help viewer's window on the screen at 45 s | yes |
 
 Doesn't reach:
 

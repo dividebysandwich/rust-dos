@@ -713,6 +713,16 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Ok(percent) => config.joystick.deadzone = percent,
                             Err(e) => warn(e),
                         },
+                        "pad" => match crate::joystick::PadMode::parse(value) {
+                            Some(mode) => config.joystick.pad = mode,
+                            None => {
+                                warn(format!("invalid pad '{}' (auto, joystick or keys)", value))
+                            }
+                        },
+                        "padmouse" => match parse_bool(value) {
+                            Some(on) => config.joystick.pad_mouse = on,
+                            None => warn(format!("invalid padmouse '{}' (true or false)", value)),
+                        },
                         _ => warn(format!("unknown setting '{}'", key)),
                     }
                     continue;

@@ -403,6 +403,8 @@ impl Item {
             RecordShader => "record-shader",
             Joystick => "joystick",
             Deadzone => "deadzone",
+            PadMode => "pad-mode",
+            PadMouse => "pad-mouse",
             SpeakerFilter => "speaker-filter",
             SbFilter => "sb-filter",
             SbCoupling => "sb-coupling",

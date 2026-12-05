@@ -94,6 +94,11 @@ pub const SW_RESTORE: u32 = 9;
 pub const SW_SHOWDEFAULT: u32 = 10;
 pub const SW_FORCEMINIMIZE: u32 = 11;
 
+/// WM_SHOWWINDOW's lParam when ShowOwnedPopups hides or shows the
+/// window: its owner is minimized, or restored.
+pub const SW_PARENTCLOSING: u32 = 1;
+pub const SW_PARENTOPENING: u32 = 3;
+
 pub const CW_USEDEFAULT: u32 = 0x8000_0000;
 
 /// The W32 version whose sections have `State::cascade`.
@@ -167,6 +172,9 @@ pub const SIZE_SENT: u32 = 0x40;
 /// A palette was selected into a DC of it or of a descendant on a
 /// palette device (`palette::selected`). 0x80 is defwnd.rs's NC_ACTIVE.
 pub const HAS_PALETTE: u32 = 0x100;
+/// ShowOwnedPopups hid it as its owner was minimized, so it shows again
+/// as the owner is restored.
+pub const HIDDEN_BY_OWNER: u32 = 0x200;
 
 /// A window.
 #[derive(Clone, Debug, Default)]
@@ -1639,6 +1647,9 @@ const S_MINMAX: usize = 8;
 /// Whether it minimizes a top-level window with a palette, whose
 /// palette is then to go (`palette`).
 const S_PALETTE: usize = 9;
+/// Whether it restores a minimized top-level window, whose owned
+/// windows are then to show again.
+const S_OWNED: usize = 10;
 const SHOW_SCRATCH: u32 = 40;
 
 /// ShowWindow(hwnd, command): whether it was visible.
@@ -1784,6 +1795,16 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         }
                     }
                 }
+                // A window minimized hides the windows it owns before it
+                // moves, and one restored or maximized from minimized
+                // shows them again after its WM_SIZE, as on Windows 98
+                // SE (ShowOwnedPopups, fixtures/probe-ddraw-deactivate).
+                let mut hide_owned = false;
+                if swp & SWP_STATECHANGED != 0 && !child {
+                    let now = user(cpu).window(hwnd).map_or(0, |w| w.style);
+                    hide_owned = now & WS_MINIMIZE != 0;
+                    t.set(S_OWNED, (!hide_owned && style & WS_MINIMIZE != 0) as u32);
+                }
                 t.set(S_FLAGS, swp);
                 t.set(S_RECT, new.left as u32);
                 t.set(S_RECT + 1, new.top as u32);
@@ -1796,6 +1817,9 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return send(cpu, hwnd, WM_SHOWWINDOW, show as u32, 0, 1);
                 }
                 t.step = 1;
+                if hide_owned {
+                    return Next::call(address_of(cpu, "ShowOwnedPopups"), &[hwnd, FALSE], 1);
+                }
             }
             1 => {
                 if !user(cpu).is_window(hwnd) {
@@ -1873,6 +1897,10 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 );
             }
             4 => {
+                if t.var(S_OWNED) != 0 {
+                    t.set(S_OWNED, 0);
+                    return Next::call(address_of(cpu, "ShowOwnedPopups"), &[hwnd, TRUE], 4);
+                }
                 // A window with a palette was minimized. Windows 98 passes
                 // the window SW_MINIMIZE activates, and none for the other
                 // commands, which means the active window; the built-in
@@ -3677,11 +3705,61 @@ pub fn any_popup(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(any as u32)
 }
 
+/// ShowOwnedPopups(owner, show): the top-level windows `owner` owns, and
+/// those that they own in turn, are sent WM_SHOWWINDOW, which
+/// DefWindowProc acts on. Hiding goes to the visible ones
+/// (SW_PARENTCLOSING) and marks them; showing goes to the marked ones
+/// (SW_PARENTOPENING). ShowWindow calls it as it minimizes a window and
+/// as it restores one from minimized, so a full-screen popup that a
+/// minimized window owns doesn't cover the screen. On Windows 98 SE a
+/// popup owned by an owned popup gets the message too, before the popup
+/// below it (`fixtures/probe-ddraw-deactivate`), so the windows go from
+/// the top of the z-order down.
 pub fn show_owned_popups(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if get(cpu, args[0]).is_none() {
+    let (owner, show) = (args[0], args[1] != 0);
+    if get(cpu, owner).is_none() {
         return Some(FALSE);
     }
-    Some(TRUE)
+    let send = address_of(cpu, "SendMessageA");
+    let state = user(cpu);
+    let mut calls = Vec::new();
+    for h in state.top_levels() {
+        if !owned_by(state, h, owner) {
+            continue;
+        }
+        let Some(w) = state.window_mut(h) else {
+            continue;
+        };
+        if show {
+            if w.flags & HIDDEN_BY_OWNER != 0 {
+                w.flags &= !HIDDEN_BY_OWNER;
+                calls.push((send, vec![h, WM_SHOWWINDOW, SW_SHOWNORMAL, SW_PARENTOPENING]));
+            }
+        } else if w.style & WS_VISIBLE != 0 {
+            w.flags |= HIDDEN_BY_OWNER;
+            calls.push((send, vec![h, WM_SHOWWINDOW, FALSE, SW_PARENTCLOSING]));
+        }
+    }
+    if calls.is_empty() {
+        return Some(TRUE);
+    }
+    super::defwnd::call_each(cpu, TRUE, &calls)
+}
+
+/// Whether `owner` is `hwnd`'s owner, or its owner's, and so on.
+fn owned_by(state: &State, hwnd: u32, owner: u32) -> bool {
+    let mut h = hwnd;
+    // A chain of owners has no loop, but each step is a window more.
+    for _ in 0..state.windows.len() {
+        h = state.window(h).map_or(0, |w| w.owner);
+        if h == 0 {
+            return false;
+        }
+        if h == owner {
+            return true;
+        }
+    }
+    false
 }
 
 /// DeferWindowPos's handles hold the calls to make, which

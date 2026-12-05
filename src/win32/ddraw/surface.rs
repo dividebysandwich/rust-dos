@@ -1849,6 +1849,7 @@ fn restore_surface(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
     if o.owner == 0 {
         return Err(DDERR_SURFACELOST);
     }
+    let owner = o.owner;
     let Some(mut s) = o.surface.clone() else {
         return Err(DDERR_INVALIDOBJECT);
     };
@@ -1865,8 +1866,14 @@ fn restore_surface(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
     }
     let mut list = vec![id];
     list.extend(&s.children);
+    // While the window of exclusive mode has given up the screen to
+    // another program's, a lost surface stays lost (`app_step`).
+    let away = super::directdraw::ddraw(cpu, owner).is_some_and(|d| *d.deactivated);
     for id in list {
         if state(cpu).surface(id).is_some_and(|s| s.lost.get()) {
+            if away {
+                return Err(DDERR_WRONGMODE);
+            }
             // Only surfaces that were in video memory or on the card are
             // lost and can be restored, and none of those was in the
             // process heap. One in system memory is lost only when its

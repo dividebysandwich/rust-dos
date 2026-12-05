@@ -189,6 +189,22 @@ const EF_CREATED: u32 = 0x4000;
 /// It is a rich edit control (`riched32`): it paints its background in
 /// its own color and sends no WM_CTLCOLOR* for it.
 const EF_RICH: u32 = 0x8000;
+/// A rich edit control with ES_DISABLENOSCROLL: its scroll bars stay,
+/// disabled, while its text fits.
+const EF_KEEP_BARS: u32 = 0x0001_0000;
+/// ES_DISABLENOSCROLL, a rich edit's style (ES_NUMBER's bit).
+const ES_DISABLENOSCROLL: u32 = 0x2000;
+/// A rich edit's event mask, the bits of it that ask for an edit's own
+/// notifications (`ENM_KEPT`), shifted up by this much.
+const EF_ENM_SHIFT: u32 = 17;
+/// Rich Edit's event mask bits for EN_CHANGE, EN_UPDATE and EN_HSCROLL
+/// with EN_VSCROLL.
+const ENM_CHANGE: u32 = 0x0001;
+const ENM_UPDATE: u32 = 0x0002;
+const ENM_SCROLL: u32 = 0x0004;
+/// The event mask bits a rich edit keeps: those of the notifications it
+/// sends. The rest ask for WM_NOTIFY messages it doesn't send.
+const ENM_KEPT: u32 = ENM_CHANGE | ENM_UPDATE | ENM_SCROLL;
 
 /// The W32 version that saves `Edit::back`.
 pub const BACK_SAVED: u16 = 130;
@@ -1162,7 +1178,21 @@ impl Ctx {
         self.out
     }
 
+    /// WM_COMMAND with `code` to the parent. A rich edit sends EN_CHANGE,
+    /// EN_UPDATE, EN_HSCROLL and EN_VSCROLL only when its event mask
+    /// asks for them, and the mask is empty at first.
     fn notify(&mut self, cpu: &Cpu, code: u32) {
+        if self.e.flags & EF_RICH != 0 {
+            let asks = match code {
+                EN_CHANGE => ENM_CHANGE,
+                EN_UPDATE => ENM_UPDATE,
+                EN_HSCROLL | EN_VSCROLL => ENM_SCROLL,
+                _ => 0,
+            };
+            if asks != 0 && (self.e.flags >> EF_ENM_SHIFT) & asks == 0 {
+                return;
+            }
+        }
         let lp = self.hwnd;
         let wp = self.id | code << 16;
         self.out.send(cpu, self.e.parent, WM_COMMAND, wp, lp);
@@ -1173,7 +1203,12 @@ impl Ctx {
         let e = &self.e;
         let mut bars = e.bars.clone();
         bars.resize(6, -1);
-        let mask = SIF_PAGE | SIF_POS | SIF_RANGE | SIF_DISABLENOSCROLL;
+        // A rich edit's scroll bars go while its text fits, unless it has
+        // ES_DISABLENOSCROLL; an edit's stay, disabled.
+        let mut mask = SIF_PAGE | SIF_POS | SIF_RANGE;
+        if e.flags & EF_RICH == 0 || e.flags & EF_KEEP_BARS != 0 {
+            mask |= SIF_DISABLENOSCROLL;
+        }
         if e.style & WS_VSCROLL != 0 {
             let v = [
                 lines.len() as i32 - 1,
@@ -2927,11 +2962,30 @@ fn edit_brush(cpu: &mut Cpu, hdc: u32, brush: u32, back: u32) -> (u32, bool) {
 /// Make the edit `hwnd` a rich edit control (`riched32`), once its
 /// WM_NCCREATE has been: it paints its background itself, its text
 /// limit is Rich Edit 1.0's, and it has none of `CHAR_STYLES`.
-pub fn make_rich(cpu: &mut Cpu, hwnd: u32) {
+///
+/// A Rich Edit 1.0 control (`rich_10`) that is multi-line wraps its
+/// lines unless it asked for ES_AUTOHSCROLL: WS_HSCROLL alone doesn't
+/// stop it, as it does an edit's, and Rich Edit takes WS_HSCROLL out of
+/// such a control's style. Windows 98 SE's RICHED32 does that
+/// (`tests/win32/data/win98-richedit-wrap.md`), and Outpost 2's
+/// mission briefings need it (#3228). Rich Edit 2.0 takes WS_HSCROLL as
+/// ES_AUTOHSCROLL, as an edit does (Wine's RICHED20 host does so for
+/// all but its Rich Edit 1.0 emulation), so its control keeps the
+/// edit's style. The scroll bars of either show only while the text
+/// doesn't fit, unless the control has ES_DISABLENOSCROLL.
+pub fn make_rich(cpu: &mut Cpu, hwnd: u32, rich_10: bool) {
     if let Some(w) = user(cpu).window_mut(hwnd) {
+        let asked = w.style;
         let e = &mut w.control.edit;
         if e.flags & EF_CREATED != 0 && e.flags & EF_RICH == 0 {
             e.flags |= EF_RICH;
+            if asked & ES_DISABLENOSCROLL != 0 {
+                e.flags |= EF_KEEP_BARS;
+            }
+            if rich_10 && e.style & ES_MULTILINE != 0 && asked & ES_AUTOHSCROLL == 0 {
+                e.style &= !(ES_AUTOHSCROLL | WS_HSCROLL);
+                w.style &= !WS_HSCROLL;
+            }
             e.style &= !CHAR_STYLES;
             if e.limit == BUFLIMIT_INITIAL {
                 e.limit = RICH_LIMIT;
@@ -2973,6 +3027,26 @@ pub fn set_background(cpu: &mut Cpu, hwnd: u32, color: Option<u32>) -> u32 {
     **back = color.map_or(0, |c| BACK_SET | (c & 0x00FF_FFFF));
     paint::invalidate_rect(cpu, &[hwnd, 0, 1]);
     old
+}
+
+/// EM_SETEVENTMASK for the rich edit `hwnd`: keeps the bits of `mask`
+/// that ask for notifications it sends (`ENM_KEPT`) and gives the mask
+/// it had, those bits of it.
+pub fn set_event_mask(cpu: &mut Cpu, hwnd: u32, mask: u32) -> u32 {
+    let Some(w) = user(cpu).window_mut(hwnd) else {
+        return 0;
+    };
+    let flags = &mut w.control.edit.flags;
+    let old = (*flags >> EF_ENM_SHIFT) & ENM_KEPT;
+    *flags = (*flags & !(ENM_KEPT << EF_ENM_SHIFT)) | ((mask & ENM_KEPT) << EF_ENM_SHIFT);
+    old
+}
+
+/// EM_GETEVENTMASK for the rich edit `hwnd`, as `set_event_mask` keeps it.
+pub fn event_mask(cpu: &mut Cpu, hwnd: u32) -> u32 {
+    user(cpu)
+        .window(hwnd)
+        .map_or(0, |w| (w.control.edit.flags >> EF_ENM_SHIFT) & ENM_KEPT)
 }
 
 /// Whether the edit `hwnd` has no text.

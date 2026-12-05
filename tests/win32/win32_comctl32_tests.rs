@@ -2720,3 +2720,139 @@ fn a_popup_that_saves_bits_has_what_changed_under_it_painted() {
         }
     }
 }
+
+/// An AVI file of 8-bit RLE8 `frames`, `width` by `height`, with the
+/// colours `palette` (blue, green, red), 100 ms a frame and no index.
+fn rle8_avi(width: u32, height: u32, palette: &[[u8; 3]], frames: &[Vec<u8>]) -> Vec<u8> {
+    fn chunk(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut out = id.to_vec();
+        out.extend((data.len() as u32).to_le_bytes());
+        out.extend(data);
+        if data.len() % 2 == 1 {
+            out.push(0);
+        }
+        out
+    }
+    fn list(kind: &[u8; 4], parts: &[Vec<u8>]) -> Vec<u8> {
+        let mut data = kind.to_vec();
+        data.extend(parts.concat());
+        chunk(b"LIST", &data)
+    }
+    let words = |w: &[u32]| w.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+    let n = frames.len() as u32;
+    // MainAVIHeader: 100000 us a frame, the frames, one stream, the size.
+    let avih = words(&[100_000, 0, 0, 0, n, 0, 1, 0, width, height, 0, 0, 0, 0]);
+    // AVIStreamHeader: "vids", "RLE ", 10 frames a second, the length.
+    let mut strh = b"vidsRLE ".to_vec();
+    strh.extend(words(&[0, 0, 0, 1, 10, 0, n, 0, 0, 0, 0, 0]));
+    // BITMAPINFOHEADER of BI_RLE8, then the colours.
+    let mut strf = words(&[40, width, height]);
+    strf.extend([1, 0, 8, 0]);
+    strf.extend(words(&[1, 0, 0, 0, palette.len() as u32, 0]));
+    for &[b, g, r] in palette {
+        strf.extend([b, g, r, 0]);
+    }
+    let strl = list(b"strl", &[chunk(b"strh", &strh), chunk(b"strf", &strf)]);
+    let hdrl = list(b"hdrl", &[chunk(b"avih", &avih), strl]);
+    let chunks: Vec<Vec<u8>> = frames.iter().map(|f| chunk(b"00dc", f)).collect();
+    let movi = list(b"movi", &chunks);
+    let mut body = b"AVI ".to_vec();
+    body.extend(hdrl);
+    body.extend(movi);
+    chunk(b"RIFF", &body)
+}
+
+/// An animation control opens an RLE8 clip from a file, takes its size
+/// without ACS_CENTER, shows the frame ACM_PLAY seeks to, plays and
+/// stops; with ACS_CENTER and ACS_TRANSPARENT it keeps its size, paints
+/// nothing before a frame is drawn, and fills the colour of the first
+/// drawn frame's top left pixel with the parent's brush. It refuses a
+/// range that runs backwards, and lets clicks through.
+#[test]
+fn an_animation_control_plays_an_rle8_clip() {
+    use Arg::*;
+    const WM_NCHITTEST: u32 = 0x0084;
+    const ACM_OPENA: u32 = 0x0464;
+    const ACM_PLAY: u32 = 0x0465;
+    const ACM_STOP: u32 = 0x0466;
+    const ACM_ISPLAYING: u32 = 0x0468;
+    const ACS_CENTER: u32 = 0x01;
+    const ACS_TRANSPARENT: u32 = 0x02;
+    const S_ANIMATE: u32 = 0x260;
+    const S_FILE: u32 = 0x280;
+    const S_NONE: u32 = 0x2A0;
+    const RECT: u32 = FREE;
+    const RECT2: u32 = FREE + 0x10;
+    const RED: u32 = 0x0000_00FF;
+    const BLUE: u32 = 0x00FF_0000;
+    // 4 by 2: frame 0 all colour 0 (red), frame 1 all colour 1 (blue),
+    // each row a run of 4 and its end, then the end of the picture.
+    let frame = |c: u8| vec![4, c, 0, 0, 4, c, 0, 0, 0, 1];
+    let clip = rle8_avi(4, 2, &[[0, 0, 255], [255, 0, 0]], &[frame(0), frame(1)]);
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, S_ANIMATE, b"SysAnimate32\0");
+    put(&mut d, S_FILE, b"C:\\A.AVI\0");
+    put(&mut d, S_NONE, b"C:\\NONE.AVI\0");
+    let calls = [
+        call("InitCommonControls", &[]),
+        parent(),
+        child(S_ANIMATE, 0, 50, 50, 1, 7),
+        send(2, ACM_OPENA, I(0), At(S_FILE)),
+        call("GetClientRect", &[Res(2), At(RECT)]),
+        send(2, ACM_PLAY, I(1), I(0)),
+        call("GetDC", &[Res(2)]),
+        call("GetPixel", &[Res(6), I(1), I(1)]),
+        send(2, ACM_PLAY, I(1), I(1 | 1 << 16)),
+        call("GetPixel", &[Res(6), I(1), I(1)]),
+        send(2, ACM_ISPLAYING, I(0), I(0)),
+        send(2, ACM_PLAY, I(u32::MAX), I(0xFFFF << 16)),
+        send(2, ACM_ISPLAYING, I(0), I(0)),
+        send(2, ACM_STOP, I(0), I(0)),
+        send(2, ACM_ISPLAYING, I(0), I(0)),
+        send(2, ACM_OPENA, I(0), At(S_NONE)),
+        child(S_ANIMATE, ACS_CENTER | ACS_TRANSPARENT, 20, 20, 1, 8),
+        send(16, ACM_OPENA, I(0), At(S_FILE)),
+        call("GetClientRect", &[Res(16), At(RECT2)]),
+        call("GetDC", &[Res(16)]),
+        // A paint before any frame is drawn, inside the frame, which is at
+        // (8, 9) to (12, 11).
+        call("UpdateWindow", &[Res(16)]),
+        call("GetPixel", &[Res(19), I(10), I(10)]),
+        send(16, ACM_PLAY, I(1), I(1 | 1 << 16)),
+        // Inside the frame and outside it.
+        call("GetPixel", &[Res(19), I(10), I(10)]),
+        call("GetPixel", &[Res(19), I(1), I(1)]),
+        send(16, ACM_PLAY, I(1), I(1)),
+        send(16, WM_NCHITTEST, I(0), I(0)),
+    ];
+    let test = "animate";
+    let (exe, at) = program(&d, &calls);
+    let cpu = machine(test, exe);
+    fs::write(drive_c(test).join("A.AVI"), clip).unwrap();
+    let (cpu, at) = run_machine(cpu, at);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[2], 0, "the control is made");
+    assert_eq!(r[3], 1, "it opens the clip");
+    let size = |at: u32| [peek(&cpu, at + 8), peek(&cpu, at + 12)];
+    assert_eq!(size(at + RECT), [4, 2], "it takes the frames' size");
+    assert_eq!(r[5], 1, "it seeks to frame 0");
+    assert_eq!(r[7], RED, "it shows frame 0");
+    assert_eq!(r[9], BLUE, "then frame 1");
+    assert_eq!(r[10], 0, "a seek doesn't play");
+    assert_eq!(r[11], 1, "ACM_PLAY of the whole clip");
+    assert_eq!(r[12], 1, "plays");
+    assert_eq!(r[13], 1, "ACM_STOP");
+    assert_eq!(r[14], 0, "stops it");
+    assert_eq!(r[15], 0, "a file that isn't there doesn't open");
+    assert_eq!(r[17], 1, "the centred control opens the clip");
+    assert_eq!(size(at + RECT2), [20, 20], "and keeps its size");
+    let (before, inside, outside) = (r[21], r[23], r[24]);
+    assert_ne!(outside, 0xFFFF_FFFF, "GetPixel read the window");
+    assert_eq!(before, outside, "nothing is painted before a frame is");
+    assert_eq!(r[22], 1, "it seeks to frame 1");
+    assert_ne!(inside, BLUE, "the first frame drawn gives the transparent colour");
+    assert_eq!(inside, outside, "in the brush the window is erased with");
+    assert_eq!(r[25], 0, "a range that runs backwards doesn't play");
+    assert_eq!(r[26], u32::MAX, "clicks go through the control (HTTRANSPARENT)");
+}

@@ -1134,6 +1134,79 @@ pub fn pipeline_bench_run(b: &PipelineBench) -> u32 {
     counter.triangles
 }
 
+/// Draws as a Direct3D 1 execute buffer makes them, as G-Police's do:
+/// one array of transformed vertices (`D3DTLVERTEX`), then many
+/// TRIANGLE instructions of two triangles each, one for each texture,
+/// with flat and Gouraud shading in turn. Each instruction is a draw of
+/// its own over the whole array, as `execute` sends it. For the
+/// instruction-count benchmark of the pipeline (`benches/icount.rs`).
+#[doc(hidden)]
+pub struct ExecuteBench {
+    setups: [ddraw::d3d::pipeline::Setup; 2],
+    vertices: Vec<ddraw::d3d::pipeline::Processed>,
+    draws: Vec<Vec<ddraw::d3d::pipeline::Prim>>,
+}
+
+/// An `ExecuteBench` of `quads` squares on the screen, four vertices
+/// each, every square a draw of two triangles, clockwise so that the
+/// default culling keeps them.
+#[doc(hidden)]
+pub fn execute_bench(quads: usize) -> ExecuteBench {
+    use ddraw::d3d::pipeline::{self, Layout, Prim, Setup, Vertex, ViewMap};
+    let setup = Setup {
+        view_map: ViewMap::dx7(0, 0, 640, 480, 0.0, 1.0),
+        ..Setup::default()
+    };
+    let flat = Setup {
+        shade: pipeline::SHADE_FLAT,
+        ..setup.clone()
+    };
+    let layout = Layout::of(pipeline::FVF_TLVERTEX).expect("a valid FVF");
+    let input: Vec<Vertex> = (0..quads * 4)
+        .map(|k| {
+            let q = k / 4;
+            let (x, y) = ((q % 30) as f32 * 20.0, (q / 30 % 22) as f32 * 20.0);
+            let (dx, dy) = ((k & 1) as f32 * 16.0, (k >> 1 & 1) as f32 * 16.0);
+            let mut vertex = Vertex {
+                position: [x + dx, y + dy, 0.5, 0.5],
+                diffuse: Some(0xFF80_4000 | (k as u32 & 0xFF)),
+                specular: Some(0x0010_2030),
+                ..Vertex::default()
+            };
+            vertex.tex[0] = [dx / 16.0, dy / 16.0, 0.0, 1.0];
+            vertex
+        })
+        .collect();
+    let vertices = pipeline::process(&setup, &input, &layout);
+    let draws = (0..quads as u32)
+        .map(|q| {
+            let k = q * 4;
+            vec![
+                Prim::Triangle([k, k + 1, k + 2], k, 0),
+                Prim::Triangle([k + 2, k + 1, k + 3], k + 2, 0),
+            ]
+        })
+        .collect();
+    ExecuteBench {
+        setups: [setup, flat],
+        vertices,
+        draws,
+    }
+}
+
+/// Run each draw of `b` through the pipeline as an execute buffer's
+/// TRIANGLE instruction does, for a rasterizer that counts them. Gives
+/// the count of triangles drawn.
+#[doc(hidden)]
+pub fn execute_bench_run(b: &ExecuteBench) -> u32 {
+    use ddraw::d3d::pipeline;
+    let mut counter = pipeline::Counter::default();
+    for (k, prims) in b.draws.iter().enumerate() {
+        pipeline::draw(&b.setups[k % 2], &b.vertices, prims, &mut counter);
+    }
+    counter.triangles
+}
+
 /// The running process, if there is one, for what only reads it.
 pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
     cpu.bus.win32.processes.get(cpu.bus.win32.running)

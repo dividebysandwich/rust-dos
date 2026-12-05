@@ -471,6 +471,8 @@ impl Item {
             HardDiskNoise => each(s, NoiseMode::ALL, |s, noise| s.disk.hard_disk_noise = noise),
             FloppyDiskNoise => each(s, NoiseMode::ALL, |s, noise| s.disk.floppy_disk_noise = noise),
             Joystick => each(s, JoystickType::ALL, |s, kind| s.joystick.kind = kind),
+            PadMode => each(s, crate::joystick::PadMode::ALL, |s, mode| s.joystick.pad = mode),
+            PadMouse => on_off(|s, on| s.joystick.pad_mouse = on),
             SpeakerFilter => on_off(|s, on| s.mixer.speaker_filter = on),
             Item::SbFilter => {
                 use crate::mixer::SbFilter as Filter;

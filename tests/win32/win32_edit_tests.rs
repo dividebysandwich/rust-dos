@@ -39,6 +39,14 @@ const DONE: u32 = RESULTS + 4 * MAX_CALLS;
 /// Where the strings and structures the tests put start.
 const FREE: u32 = 0x400;
 const DATA_SIZE: usize = 0x1000;
+/// The WM_COMMAND messages `parent_proc` gets: how many, and the wParam
+/// of each, up to COMMANDS_KEPT of them.
+const COMMANDS: u32 = 0x340;
+const COMMANDS_KEPT: u32 = 23;
+/// The WNDCLASSA of a window class with `parent_proc`, which the program
+/// fills in (its procedure and its name, "P") before its calls.
+const PARENT_CLASS: u32 = 0x3A0;
+const PARENT_NAME: u32 = 0x3D0;
 
 const IMPORTS: &[(&str, &[&str])] = &[
     (
@@ -52,6 +60,9 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetUpdateRect",
             "GetClassInfoExA",
             "DestroyWindow",
+            "GetWindowLongA",
+            "RegisterClassA",
+            "DefWindowProcA",
         ],
     ),
     ("GDI32.DLL", &["GetStockObject"]),
@@ -111,8 +122,18 @@ fn program(data: &[u8], calls: &[Call]) -> (Vec<u8>, u32) {
     let mut c = CodeAssembler::new(32).unwrap();
     stream_callback(&mut c);
     let callback = c.assemble(callback_at as u64).unwrap();
-    let main_at = callback_at + callback.len() as u32;
+    let parent_at = callback_at + callback.len() as u32;
+    let mut p = CodeAssembler::new(32).unwrap();
+    parent_proc(&mut p, at, import("DefWindowProcA"));
+    let parent = p.assemble(parent_at as u64).unwrap();
+    let main_at = parent_at + parent.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(dword_ptr((at + PARENT_CLASS + 4) as u64), parent_at)
+        .unwrap();
+    a.mov(dword_ptr((at + PARENT_CLASS + 36) as u64), at + PARENT_NAME)
+        .unwrap();
+    a.mov(dword_ptr((at + PARENT_NAME) as u64), u32::from(b'P'))
+        .unwrap();
     a.mov(dword_ptr((at + STREAM + 8) as u64), callback_at)
         .unwrap();
     a.mov(dword_ptr((at + STREAM) as u64), at + STREAM_LEFT)
@@ -137,7 +158,12 @@ fn program(data: &[u8], calls: &[Call]) -> (Vec<u8>, u32) {
     let mut again = a.create_label();
     a.set_label(&mut again).unwrap();
     a.jmp(again).unwrap();
-    let code = [callback.clone(), a.assemble(main_at as u64).unwrap()].concat();
+    let code = [
+        callback.clone(),
+        parent.clone(),
+        a.assemble(main_at as u64).unwrap(),
+    ]
+    .concat();
     assert_eq!(
         b.section(
             ".text",
@@ -146,7 +172,7 @@ fn program(data: &[u8], calls: &[Call]) -> (Vec<u8>, u32) {
         ),
         code_rva
     );
-    b.entry(code_rva + callback.len() as u32);
+    b.entry(code_rva + (callback.len() + parent.len()) as u32);
     (b.build(), at)
 }
 
@@ -179,6 +205,24 @@ fn stream_callback(a: &mut CodeAssembler) {
     a.pop(edi).unwrap();
     a.pop(esi).unwrap();
     a.ret_1(16).unwrap();
+}
+
+/// The window procedure of `PARENT_CLASS`, (hwnd, msg, wParam, lParam):
+/// the wParam of each WM_COMMAND goes in the list at COMMANDS, and every
+/// message goes on to DefWindowProcA (`def`).
+fn parent_proc(a: &mut CodeAssembler, at: u32, def: AsmMemoryOperand) {
+    let mut done = a.create_label();
+    a.cmp(dword_ptr(esp + 8), 0x0111).unwrap();
+    a.jne(done).unwrap();
+    a.mov(eax, dword_ptr((at + COMMANDS) as u64)).unwrap();
+    a.cmp(eax, COMMANDS_KEPT).unwrap();
+    a.jae(done).unwrap();
+    a.mov(ecx, dword_ptr(esp + 12)).unwrap();
+    a.mov(dword_ptr(eax * 4 + (at + COMMANDS + 4) as i32), ecx)
+        .unwrap();
+    a.inc(dword_ptr((at + COMMANDS) as u64)).unwrap();
+    a.set_label(&mut done).unwrap();
+    a.jmp(def).unwrap();
 }
 
 /// A machine with the built-in Windows on, as Windows `version`, and
@@ -846,6 +890,245 @@ fn a_rich_edit_takes_the_text_colour_given() {
         Some(0x0000_00FF),
         "all of the text selected"
     );
+}
+
+/// A multi-line Rich Edit 1.0 control wraps its lines unless it has
+/// ES_AUTOHSCROLL, WS_HSCROLL or not, and goes without WS_HSCROLL then;
+/// its vertical scroll bar goes while its text fits. Windows 98 SE's
+/// RICHED32 gives these lines and styles for a control 230 pixels wide
+/// (`tests/win32/data/win98-richedit-wrap.md`), the first for the style
+/// of Outpost 2's mission briefings, whose paragraphs ran off the box
+/// (#3228). The built-in font fits fewer words on a line, so only "more
+/// than one" is checked.
+#[test]
+fn a_rich_edit_wraps_unless_it_has_es_autohscroll() {
+    use Arg::*;
+    const S_DLL: u32 = FREE;
+    const S_CLASS: u32 = FREE + 0x10;
+    const S_TOP: u32 = FREE + 0x20;
+    const WS_EX_CLIENTEDGE: u32 = 0x0200;
+    const WM_SETTEXT: u32 = 0x000C;
+    const EM_GETLINECOUNT: u32 = 0x00BA;
+    const GWL_STYLE: u32 = (-16i32) as u32;
+    // The style asked for, and the one Windows 98 SE gives it.
+    let styles: [(u32, u32, bool); 6] = [
+        (0x5030_C804, 0x5000_C804, true),
+        (0x5020_C804, 0x5000_C804, true),
+        (0x5030_C884, 0x5010_C884, false),
+        (0x5020_C884, 0x5000_C884, false),
+        (0x5000_0004, 0x5000_0004, true),
+        (0x5010_0004, 0x5000_0004, true),
+    ];
+    let mut d = vec![0u8; DATA_SIZE];
+    let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
+    };
+    put(&mut d, S_DLL, b"RICHED32.DLL\0");
+    put(&mut d, S_CLASS, b"RichEdit\0");
+    put(&mut d, S_TOP, b"Static\0");
+    put(
+        &mut d,
+        TEXT,
+        b"A volcanic eruption is imminent and the colony must be evacuated \
+before the lava reaches the base, so load the transports now.\0",
+    );
+    let mut calls = vec![
+        call("LoadLibraryA", &[At(S_DLL)]),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_TOP),
+                I(0),
+                I(WS_POPUP | WS_VISIBLE),
+                I(0),
+                I(0),
+                I(600),
+                I(400),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+    ];
+    for (i, (asked, _, _)) in styles.iter().enumerate() {
+        let e = calls.len();
+        calls.push(call(
+            "CreateWindowExA",
+            &[
+                I(WS_EX_CLIENTEDGE),
+                At(S_CLASS),
+                I(0),
+                I(*asked),
+                I(10),
+                I(10),
+                I(230),
+                I(120),
+                Res(1),
+                I(100 + i as u32),
+                I(0),
+                I(0),
+            ],
+        ));
+        calls.push(call("SendMessageA", &[Res(e), I(WM_SETTEXT), I(0), At(TEXT)]));
+        calls.push(call("SendMessageA", &[Res(e), I(EM_GETLINECOUNT), I(0), I(0)]));
+        calls.push(call("GetWindowLongA", &[Res(e), I(GWL_STYLE)]));
+        calls.push(call("DestroyWindow", &[Res(e)]));
+    }
+    let (r, _, _) = run_on(WindowsVersion::Win98Se, "rich_edit_wrap", &d, &calls);
+    assert_ne!(r[0], 0, "RICHED32.DLL loads");
+    for (i, (asked, style, wraps)) in styles.iter().enumerate() {
+        let at = 2 + i * 5;
+        assert_ne!(r[at], 0, "{asked:08X}: the rich edit is made");
+        let lines = r[at + 2];
+        if *wraps {
+            assert!(lines > 1, "{asked:08X}: wraps, {lines} lines");
+        } else {
+            assert_eq!(lines, 1, "{asked:08X}: one line, scrolled");
+        }
+        assert_eq!(r[at + 3], *style, "{asked:08X}: the style");
+    }
+}
+
+/// A rich edit sends its parent EN_CHANGE, EN_UPDATE, EN_HSCROLL and
+/// EN_VSCROLL only when its event mask asks for them (ENM_CHANGE,
+/// ENM_UPDATE, ENM_SCROLL), and the mask is empty at first, as Rich
+/// Edit's documentation of each notification says. An edit sends them
+/// always. Outpost 2's briefing dialog takes any WM_COMMAND from its
+/// rich edit as a press of the focused button, so a click on the
+/// briefing's scroll bar, which sent EN_HSCROLL, switched it to the
+/// objectives (#3235).
+#[test]
+fn a_rich_edit_notifies_only_what_its_event_mask_asks_for() {
+    use Arg::*;
+    const S_DLL: u32 = FREE;
+    const S_RICH_CLASS: u32 = FREE + 0x10;
+    const S_EDIT_CLASS: u32 = FREE + 0x20;
+    const S_X: u32 = FREE + 0x30;
+    const LINES: u32 = FREE + 0x40;
+    const WM_SETTEXT: u32 = 0x000C;
+    const EM_REPLACESEL: u32 = 0x00C2;
+    const EM_GETEVENTMASK: u32 = 0x043B;
+    const EM_SETEVENTMASK: u32 = 0x0445;
+    const ENM_CHANGE: u32 = 0x0001;
+    const ENM_SCROLL: u32 = 0x0004;
+    const EN_CHANGE: u32 = 0x0300;
+    const EN_VSCROLL: u32 = 0x0602;
+    let mut d = vec![0u8; DATA_SIZE];
+    let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
+    };
+    put(&mut d, S_DLL, b"RICHED32.DLL\0");
+    put(&mut d, S_RICH_CLASS, b"RichEdit\0");
+    put(&mut d, S_EDIT_CLASS, b"Edit\0");
+    put(&mut d, S_X, b"x\0");
+    let lines: Vec<String> = (1..=20).map(|n| format!("line {n}")).collect();
+    put(
+        &mut d,
+        LINES,
+        format!("{}\0", lines.join("\r\n")).as_bytes(),
+    );
+    let style = WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE;
+    let make = |class: u32, parent: usize, id: u32| {
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(class),
+                I(0),
+                I(style),
+                I(10),
+                I(10),
+                I(200),
+                I(60),
+                Res(parent),
+                I(id),
+                I(0),
+                I(0),
+            ],
+        )
+    };
+    let to =
+        |n: usize, msg: u32, wp: u32, lp: Arg| call("SendMessageA", &[Res(n), I(msg), I(wp), lp]);
+    let calls = vec![
+        call("LoadLibraryA", &[At(S_DLL)]),
+        call("RegisterClassA", &[At(PARENT_CLASS)]),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(PARENT_NAME),
+                I(0),
+                I(WS_POPUP | WS_VISIBLE),
+                I(0),
+                I(0),
+                I(400),
+                I(300),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+        // 3: a rich edit with the empty mask.
+        make(S_RICH_CLASS, 2, 7),
+        to(3, WM_SETTEXT, 0, At(LINES)),
+        to(3, WM_VSCROLL, SB_PAGEDOWN, I(0)),
+        // 6: a rich edit that asks for EN_HSCROLL and EN_VSCROLL.
+        make(S_RICH_CLASS, 2, 9),
+        to(6, EM_SETEVENTMASK, 0, I(ENM_SCROLL)),
+        to(6, EM_GETEVENTMASK, 0, I(0)),
+        to(6, WM_SETTEXT, 0, At(LINES)),
+        to(6, WM_VSCROLL, SB_PAGEDOWN, I(0)),
+        // 11: an edit.
+        make(S_EDIT_CLASS, 2, 8),
+        to(11, WM_SETTEXT, 0, At(LINES)),
+        to(11, WM_VSCROLL, SB_PAGEDOWN, I(0)),
+        to(3, EM_GETFIRSTVISIBLELINE, 0, I(0)),
+        // 15: a change to rich edit 7 with the empty mask, then one with
+        // ENM_CHANGE alone.
+        to(3, EM_REPLACESEL, 1, At(S_X)),
+        to(3, EM_SETEVENTMASK, 0, I(ENM_CHANGE)),
+        to(3, EM_REPLACESEL, 1, At(S_X)),
+    ];
+    let (r, cpu, data) = run("rich_edit_event_mask", &d, &calls);
+    assert_ne!(r[0], 0, "RICHED32.DLL loads");
+    assert_ne!(r[1], 0, "the parent's class is registered");
+    for (at, what) in [
+        (2, "the parent"),
+        (3, "rich edit 7"),
+        (6, "rich edit 9"),
+        (11, "the edit"),
+    ] {
+        assert_ne!(r[at], 0, "{what} is made");
+    }
+    assert_ne!(r[14], 0, "rich edit 7 scrolled");
+    assert_eq!(r[7], 0, "the event mask is empty at first");
+    assert_eq!(r[8], ENM_SCROLL, "EM_GETEVENTMASK");
+    assert_eq!(r[16], 0, "rich edit 7's mask was empty");
+    let count = peek(&cpu, data + COMMANDS);
+    let all: Vec<u32> = (0..count.min(COMMANDS_KEPT))
+        .map(|i| peek(&cpu, data + COMMANDS + 4 + 4 * i))
+        .collect();
+    let from = |id: u32| -> Vec<u32> {
+        all.iter()
+            .filter(|&&wp| wp & 0xFFFF == id)
+            .map(|wp| wp >> 16)
+            .collect()
+    };
+    assert_eq!(
+        from(7),
+        [EN_CHANGE],
+        "nothing without a mask, then EN_CHANGE alone for ENM_CHANGE"
+    );
+    let rich = from(9);
+    assert!(!rich.is_empty(), "ENM_SCROLL: EN_VSCROLL");
+    assert!(
+        rich.iter().all(|&n| n == EN_VSCROLL),
+        "ENM_SCROLL: only EN_VSCROLL"
+    );
+    assert!(from(8).contains(&EN_VSCROLL), "an edit's EN_VSCROLL");
 }
 
 const WM_SETREDRAW: u32 = 0x000B;
