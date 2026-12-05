@@ -1240,7 +1240,7 @@ fn check_dos(bits32: bool) {
     // The current directory, the root: its NUL, and the rest of the
     // client's buffer as it was, as MS-DOS 6.22 leaves it (#3207).
     let cwd = psp as usize * 16 + CWD as usize;
-    let mut want = vec![0xAAu8; CWD_FILL];
+    let mut want = [0xAAu8; CWD_FILL];
     want[0] = 0;
     assert_eq!(&cpu.bus.ram()[cwd..cwd + CWD_FILL], &want[..]);
     assert!(!cpu.bus.dpmi.active());
