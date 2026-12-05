@@ -191,7 +191,14 @@ pub(crate) struct VirtualPad {
     /// The connection, which unplugs the pad when dropped, and the pad
     /// opened to set its inputs.
     pad: Option<(sdl3::joystick::VirtualJoystickConnection, sdl3::joystick::Joystick)>,
+    /// `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS` as it was before the pad
+    /// was plugged in, to put back when it is unplugged.
+    background: Option<String>,
 }
+
+/// The hint that lets pads' input through while the program's windows
+/// don't have the focus.
+const BACKGROUND_EVENTS: &str = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS";
 
 impl VirtualPad {
     /// Plug the pad in if it isn't, and hold the inputs whose
@@ -232,6 +239,12 @@ impl VirtualPad {
             let connection = joysticks.attach_virtual_joystick(desc).map_err(|e| e.to_string())?;
             let pad = joysticks.open(connection.id()).map_err(|e| e.to_string())?;
             self.pad = Some((connection, pad));
+            // SDL drops a pad's input while no window of the program has
+            // the focus, and a debugged program's window seldom has it
+            // (or is hidden), so the pad would press nothing. The hint
+            // holds while the virtual pad is plugged in, for real pads too.
+            self.background = sdl3::hint::get(BACKGROUND_EVENTS);
+            sdl3::hint::set(BACKGROUND_EVENTS, "1");
         }
         let Some((_, pad)) = &self.pad else { unreachable!() };
         let on = |name: &str| held & rust_dos::padmap::input_bit(name).unwrap_or(0) != 0;
@@ -262,7 +275,9 @@ impl VirtualPad {
 
     /// Unplug the pad.
     pub(crate) fn unplug(&mut self) {
-        self.pad = None;
+        if self.pad.take().is_some() {
+            sdl3::hint::set(BACKGROUND_EVENTS, self.background.take().as_deref().unwrap_or("0"));
+        }
     }
 
     /// The plugged-in pad's joystick ID, which its `GamepadAdded` names.

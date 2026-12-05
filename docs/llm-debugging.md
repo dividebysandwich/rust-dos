@@ -369,8 +369,10 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `--deterministic` runs, and a `[gamepad]` mapping ignores it while the
   settings window is open. It isn't input to the machine: it doesn't
   queue, wait or go in recordings, and the machine sees it from the
-  front end's next frame. Only the program has it, not the libretro
-  core.
+  front end's next frame. While it is plugged in, every pad's input
+  reaches the program whether or not its window has the focus (SDL's
+  `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS`), as a hidden window never has
+  it. Only the program has it, not the libretro core.
 
 ### Scripts that wait for the machine
 
