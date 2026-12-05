@@ -1528,6 +1528,7 @@ const STILL: &[(&str, &str)] = &[
     ("DOS.disk_io", "the disk's speed settings, and the time charged until the next instruction takes it"),
     ("CDHD", "MSCDEX's heads: the run's CD drive is a folder, which has no sectors to seek"),
     ("VCPI", "VCPI's pages and PIC vectors: the run's program uses no DOS extender"),
+    ("MCUR", "the mouse cursor a program defined (INT 33h AX=0009h): the run's program defines none"),
     ("ENV", "the settings' environment variables"),
     ("SEP", "the SYSENTER MSRs, which only a Pentium II's WRMSR sets"),
     ("SSE", "the SSE registers and MXCSR, which only a Pentium III's instructions set"),
