@@ -46,17 +46,18 @@ enum Placement {
     High(u16),
 }
 
-/// Where an MZ file's load module ends in the file (`bytes`, at least
-/// the 32 bytes of the header): at the end of its last 512-byte page, or
-/// of the file if that comes first, and not before the header's end. DOS
-/// reads whole pages: the count of bytes in the last page (offset 2)
-/// takes no part. MS-DOS 4.0's EXEC (`exec_save_start`) sizes the module
-/// as the pages less the header and reads that much, and accepts a file
-/// that ends less than a page short of it. Stunt Island's `STUNT.EXE`
-/// keeps 86 bytes of its start-up code past the count of its last page
-/// (#2858). Bound programs, such as DOS extenders, keep more data (their
-/// protected-mode image) after the module, which they read from the file
-/// themselves. A header of no pages counts the whole file.
+/// Where an MZ file's load module ends in the file (`bytes`, with at
+/// least the header's first 10 bytes): at the end of its last 512-byte
+/// page, or of the file if that comes first, and not before the header's
+/// end. DOS reads whole pages: the count of bytes in the last page
+/// (offset 2) takes no part. MS-DOS 4.0's EXEC (`exec_save_start`) sizes
+/// the module as the pages less the header and reads that much, and
+/// accepts a file that ends less than a page short of it. Stunt Island's
+/// `STUNT.EXE` keeps the last 54 bytes of its start-up code past the
+/// count of its last page, up to the end of the file (#2858). Bound
+/// programs, such as DOS extenders, keep more data (their protected-mode
+/// image) after the module, which they read from the file themselves. A
+/// header of no pages counts the whole file.
 pub(crate) fn mz_module_end(bytes: &[u8]) -> usize {
     let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
     let (pages, header) = (word(4), word(8) * 16);
@@ -2834,5 +2835,32 @@ mod tests {
         cpu.close_program();
 
         assert!(!cpu.bus.voodoo.as_ref().unwrap().output());
+    }
+
+    /// An MZ file of `len` bytes whose header counts `pages` pages, 24
+    /// bytes in the last one, and `header` paragraphs of header.
+    fn mz(len: usize, pages: u16, header: u16) -> Vec<u8> {
+        let mut bytes = vec![0u8; len];
+        bytes[0..2].copy_from_slice(b"MZ");
+        bytes[2..4].copy_from_slice(&24u16.to_le_bytes());
+        bytes[4..6].copy_from_slice(&pages.to_le_bytes());
+        bytes[8..10].copy_from_slice(&header.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn an_mz_load_module_ends_with_its_last_page_or_the_file() {
+        use super::{mz_module_end, program_paras};
+        // Stunt Island's shape (#2858): the file goes on past the count of
+        // the last page's bytes and ends inside that page.
+        assert_eq!(mz_module_end(&mz(590, 2, 2)), 590);
+        assert_eq!(program_paras(&mz(590, 2, 2)), 0x10 + 35);
+        // Data after the last page, a bound extender's, stays out.
+        assert_eq!(mz_module_end(&mz(800, 1, 2)), 512);
+        // No pages: the whole file.
+        assert_eq!(mz_module_end(&mz(100, 0, 2)), 100);
+        // Never before the header's end, nor past the file's.
+        assert_eq!(mz_module_end(&mz(1000, 1, 0x30)), 0x300);
+        assert_eq!(mz_module_end(&mz(600, 1, 0x40)), 600);
     }
 }

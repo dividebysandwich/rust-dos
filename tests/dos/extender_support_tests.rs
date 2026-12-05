@@ -26,8 +26,9 @@ fn scratch(name: &str, files: &[(&str, &[u8])]) -> PathBuf {
 }
 
 /// An MZ program whose load module is `code`, followed by `overlay` bytes
-/// the header doesn't count (as a bound DOS extender's protected-mode
-/// image is).
+/// the header's count of bytes leaves out (as a bound DOS extender's
+/// protected-mode image is). DOS still loads those up to the end of the
+/// last 512-byte page (`page_rest`).
 fn mz(code: &[u8], overlay: &[u8]) -> Vec<u8> {
     let mut exe = vec![0u8; 0x20];
     let module = 0x20 + code.len();
