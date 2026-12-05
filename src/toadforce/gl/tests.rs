@@ -3596,6 +3596,101 @@ fn the_vertices_the_host_lights_agree() {
     assert_eq!(counts["transformed_runs"], 1, "{counts}");
 }
 
+/// A texture matrix that turns, scales and moves the coordinates, as
+/// rows for a row vector.
+const TEXTURE_MATRIX: [f32; 16] = [
+    0.8, 0.3, 0.1, 0.0, -0.3, 0.7, 0.2, 0.0, 0.2, -0.1, 0.9, 0.3, 0.5, 0.5, 0.1, 1.0,
+];
+
+/// Coordinates the host makes for the vertices it transforms, from
+/// the vertex's normal, its place and the reflection of the line of
+/// sight in camera space, and the sphere map, each as they are,
+/// through a texture matrix and projected; then the same sphere drawn
+/// twice, the second time with a texture matrix and an equal depth
+/// test, which has to meet the first one's depths at every pixel, as
+/// The Sims 2's terrain passes do.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn the_coordinates_the_host_makes_agree() {
+    bench!(bench, "toadforce coordinates");
+    // A coordinate is the host's arithmetic, and a pixel a texel's
+    // edge runs through may have the other side's texel.
+    let bound = Bound {
+        channel: 2,
+        outliers: 16,
+        ..CLOSE
+    };
+    let textured = |rig: &mut Rig| {
+        let t = rig.texels(TEXTURE, Format::A8R8G8B8, 16, 1, false, ramp(16));
+        rig.texture(0, 1, &t);
+        filter(rig, 0, 2, 2, 0);
+        rig.stage(0, &[(TSS_ADDRESSU, 1), (TSS_ADDRESSV, 1)]);
+        rig.states(&[(RS_LIGHTING, 0), (RS_ZENABLE, 1)]);
+        perspective(rig, 0.25, 0.3, 4.0);
+    };
+    let sphere_words = sphere([0.0, 0.0, 0.0], 1.6, 0xFFC0_E0A0);
+    let count = (sphere_words.len() / 9) as u32;
+    // None, two numbers through the matrix, three projected.
+    let matrices = [0, 2, 3 | TRANSFORM_PROJECTED];
+    for generate in 0..=4u32 {
+        for flags in matrices {
+            for local in [0, 1] {
+                if local == 1 && generate < 3 {
+                    continue;
+                }
+                let name = format!("generate {generate} flags {flags:#x} local viewer {local}");
+                let scene = |rig: &mut Rig| {
+                    rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
+                    textured(rig);
+                    rig.states(&[(RS_LOCALVIEWER, local), (RS_NORMALIZENORMALS, 1)]);
+                    rig.stage(
+                        0,
+                        &[
+                            (TSS_TEXCOORDINDEX, generate << 16),
+                            (TSS_TEXTURETRANSFORMFLAGS, flags),
+                        ],
+                    );
+                    rig.run(|w| {
+                        encode::transform(w, TRANSFORM_TEXTURE, &TEXTURE_MATRIX);
+                        encode::draw(w, 4, FVF_LIT, count, &sphere_words);
+                    });
+                };
+                let declined =
+                    bench.compare(&name, Format::A8R8G8B8, Some(Format::D24S8), bound, scene);
+                assert_eq!(declined, 0, "{name}");
+            }
+        }
+    }
+    let twice = |rig: &mut Rig| {
+        rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
+        textured(rig);
+        rig.run(|w| encode::draw(w, 4, FVF_LIT, count, &sphere_words));
+        rig.states(&[
+            (RS_ZFUNC, 3),
+            (RS_ZWRITEENABLE, 0),
+            (RS_ALPHABLENDENABLE, 1),
+            (RS_SRCBLEND, 2),
+            (RS_DESTBLEND, 2),
+        ]);
+        rig.stage(0, &[(TSS_TEXTURETRANSFORMFLAGS, 2)]);
+        rig.run(|w| {
+            encode::transform(w, TRANSFORM_TEXTURE, &TEXTURE_MATRIX);
+            encode::draw(w, 4, FVF_LIT, count, &sphere_words);
+        });
+    };
+    let name = "a second pass through a texture matrix at equal depths";
+    let declined = bench.compare(name, Format::A8R8G8B8, Some(Format::D24S8), bound, twice);
+    assert_eq!(declined, 0, "{name}");
+    // The host made them: both draws, each in a command list of its
+    // own.
+    let mut rig = Rig::new(Format::A8R8G8B8, Some(Format::D24S8));
+    rig.card.set_host(Some(bench.host()), &mut rig.memory);
+    twice(&mut rig);
+    rig.card.settle(&mut rig.memory, None);
+    let counts = &rig.card.describe(Rig::live())["host"]["counts"];
+    assert_eq!(counts["transformed_runs"], 2, "{counts}");
+}
+
 /// The host's vertex shader has the card's rules at the ends: a light
 /// with an attenuation sum of 0 adds nothing, a power below 0 (the
 /// material's, a spot's falloff) is 1 over the power above it, and

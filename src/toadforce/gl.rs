@@ -1676,6 +1676,40 @@ impl ToadForceGl {
         }
     }
 
+    /// Set the uniforms of the coordinates `t` makes, with the program
+    /// `u` is of in use.
+    ///
+    /// # Safety
+    ///
+    /// The context is current.
+    unsafe fn coords(gl: &glow::Context, u: &Uniforms, t: &gpu::Transform) {
+        let numbers = t.layout.sets.map(|(_, numbers)| numbers as i32);
+        // SAFETY: the caller's.
+        unsafe {
+            let Some(coords) = &t.coords else {
+                gl.uniform_4_i32(u.tgen.as_ref(), 0, 0, 0, 0);
+                gl.uniform_4_i32(u.tcount.as_ref(), 0, 0, 0, 0);
+                return;
+            };
+            let [g0, g1, g2, g3] = coords.generate.map(|g| g as i32);
+            gl.uniform_4_i32(u.tgen.as_ref(), g0, g1, g2, g3);
+            let [c0, c1, c2, c3] = coords.matrices.map(|m| m.map_or(0, |(_, n)| n as i32));
+            gl.uniform_4_i32(u.tcount.as_ref(), c0, c1, c2, c3);
+            let [n0, n1, n2, n3] = numbers;
+            gl.uniform_4_i32(u.tnum.as_ref(), n0, n1, n2, n3);
+            let flags = (coords.normalize as i32, coords.local_viewer as i32);
+            gl.uniform_2_i32(u.tflags.as_ref(), flags.0, flags.1);
+            let matrices: Vec<f32> = coords
+                .matrices
+                .iter()
+                .flat_map(|m| m.map_or([0.0; 16], |(m, _)| m))
+                .collect();
+            gl.uniform_matrix_4_f32_slice(u.tmat.as_ref(), false, &matrices);
+            gl.uniform_matrix_3_f32_slice(u.normals.as_ref(), false, &coords.normals);
+            gl.uniform_matrix_4_f32_slice(u.eye.as_ref(), false, &t.eye);
+        }
+    }
+
     /// Draw the triangles of `geometry` with the program `u` is of,
     /// which is in use, from the transforming runs' vertex array. The
     /// array of the other runs is bound again after it.
@@ -1707,6 +1741,7 @@ impl ToadForceGl {
                 Some(lights) => Self::lights(gl, u, lights, &t.eye),
                 None => gl.uniform_1_i32(u.lights.as_ref(), -1),
             }
+            Self::coords(gl, u, t);
             gl.bind_vertex_array(Some(self.tnl_array));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.tnl_buffer));
             Self::layout(gl, &t.layout, 4 * geometry.words.start as i32);
