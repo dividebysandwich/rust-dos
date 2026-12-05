@@ -1,8 +1,12 @@
 //! Host-side work the 3D cards' renderers share: the raster threads
 //! handing out the rows of a frame (`common::pool`), on the 3dfx cards'
-//! pool and on the ToadForce's.
+//! pool and on the ToadForce's, and reading a buffer back from OpenGL
+//! (`readback`).
 
 mod common;
+#[cfg(all(feature = "sdl", feature = "voodoo-gl"))]
+#[path = "render/readback.rs"]
+mod readback;
 
 use common::pool;
 use criterion::{Criterion, criterion_group, criterion_main};
@@ -38,4 +42,9 @@ fn pools(c: &mut Criterion) {
 }
 
 criterion_group!(benches, pools);
+#[cfg(all(feature = "sdl", feature = "voodoo-gl"))]
+criterion_group!(gl, readback::readback);
+#[cfg(all(feature = "sdl", feature = "voodoo-gl"))]
+criterion_main!(benches, gl);
+#[cfg(not(all(feature = "sdl", feature = "voodoo-gl")))]
 criterion_main!(benches);
