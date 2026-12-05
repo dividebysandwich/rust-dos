@@ -2,8 +2,8 @@
 
 use super::types::parse_bool;
 use super::{
-    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, RunLockSetting, Section,
-    Win32Fonts, Win32Locale, Win32Trace, WindowsVersion, parse_mouse_sensitivity,
+    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, RunLockSetting,
+    Section, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion, parse_mouse_sensitivity,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::disk::DRIVE_Z;
@@ -136,6 +136,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             None => {
                                 warn(format!("invalid filter '{value}' (sharp, hard or linear)"))
                             }
+                        },
+                        "gl_api" => match GlApi::parse(value) {
+                            Some(api) => config.gl_api = Some(api),
+                            None => warn(format!("invalid gl_api '{value}' (auto, desktop or es)")),
                         },
                         "shader" => match Shader::parse(value) {
                             Some(shader) => config.shader = Some(shader),

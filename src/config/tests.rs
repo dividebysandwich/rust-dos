@@ -1248,6 +1248,28 @@ fn audio_buffer_parses_and_saves() {
 }
 
 #[test]
+fn gl_api_parses_and_saves() {
+    assert_eq!(Settings::default().gl_api, GlApi::Auto);
+    for api in GlApi::ALL {
+        let text = format!("[emulator]
+gl_api={}
+", api.name());
+        let config = parse(&text, Path::new("."), None);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        assert_eq!(settings.gl_api, api);
+        let saved = update_text("", &Settings::default(), &settings, &[], None);
+        assert_eq!(Settings::from_config(&parse(&saved, Path::new("."), None)).gl_api, api);
+    }
+    let config = parse("[emulator]
+gl_api=vulkan
+", Path::new("."), None);
+    assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
+    assert!(config.warnings[0].contains("auto, desktop or es"), "{:?}", config.warnings);
+    assert_eq!(Settings::from_config(&config).gl_api, GlApi::Auto);
+}
+
+#[test]
 fn mouse_sensitivity_parses_and_saves() {
     assert_eq!(Settings::default().mouse_sensitivity, 1.0);
     assert_eq!(Settings::from_config(&parse("", Path::new("."), None)).mouse_sensitivity, 1.0);
@@ -1321,6 +1343,7 @@ fn changed_settings() -> Settings {
         vrr: true,
         fps_cap: crate::frame_cap::Cap::Fps(30),
         filter: Filter::Linear,
+        gl_api: GlApi::Es,
         shader: Shader::Crt,
         crt: CrtSettings { curvature: 70, glow: 90 },
         monochrome: Monochrome::Green,

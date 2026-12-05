@@ -6,6 +6,7 @@ mod present_tests;
 mod xbrz;
 
 use rust_dos::render::cards::CardsGl;
+use rust_dos::render::context::{GlApi, GlContext, WindowGl};
 use rust_dos::render::host::ToadForcePicture;
 use rust_dos::voodoo::gl::TextureBarrier;
 use std::rc::Rc;
@@ -65,6 +66,8 @@ pub struct GlScreen {
     _context: GLContext,
     window: Window,
     glsl: Glsl,
+    /// The OpenGL the window got.
+    got: WindowGl,
     /// Empty: the vertex shader makes its triangle from the vertex number.
     vao: glow::VertexArray,
     texture: glow::Texture,
@@ -136,14 +139,18 @@ struct Capture {
 }
 
 impl GlScreen {
-    /// Make a window of `size` with an OpenGL 3 context: 3.2 core, which is
-    /// what macOS has, or else 3.0 or later with the older functions. A
-    /// `hidden` window isn't shown, and its context draws all the same.
+    /// Make a window of `size` with an OpenGL 3 context, trying the
+    /// contexts `api` gives in turn (`GlApi::attempts`): 3.2 core, which
+    /// is what macOS has, 3.0 or later with the older functions, and
+    /// OpenGL ES 3.0, which the GPU drivers of ARM handhelds are built
+    /// for. A `hidden` window isn't shown, and its context draws all the
+    /// same.
     pub fn open(
         video: &VideoSubsystem,
         title: &str,
         (width, height): (u32, u32),
         hidden: bool,
+        api: GlApi,
     ) -> Result<Self, NoGl> {
         let no_gl = |window, reason: String| NoGl { window, reason };
         // It has no OpenGL, and SDL would refuse the window.
@@ -151,11 +158,25 @@ impl GlScreen {
             return Err(no_gl(None, "the dummy video driver".to_string()));
         }
         let attr = video.gl_attr();
-        attr.set_context_profile(GLProfile::Core);
-        attr.set_context_version(3, 2);
-        if cfg!(target_os = "macos") {
-            attr.set_context_flags().forward_compatible().set();
-        }
+        let ask = |context: GlContext| {
+            let (major, minor) = context.version();
+            attr.set_context_profile(match context {
+                GlContext::Core32 => GLProfile::Core,
+                GlContext::Compatibility30 => GLProfile::Compatibility,
+                GlContext::Es30 => GLProfile::GLES,
+            });
+            attr.set_context_version(major as u8, minor as u8);
+            if context == GlContext::Core32 && cfg!(target_os = "macos") {
+                attr.set_context_flags().forward_compatible().set();
+            } else {
+                attr.set_context_flags().set();
+            }
+        };
+        let attempts = api.attempts();
+        // The window is made for the first context: where SDL loads its
+        // OpenGL library with the window, as for EGL, the profile decides
+        // which library it loads.
+        ask(attempts[0]);
         attr.set_double_buffer(true);
         attr.set_depth_size(0);
         // SDL3 asks for an alpha channel unless told not to: the shaders'
@@ -169,25 +190,33 @@ impl GlScreen {
         let window = builder
             .build()
             .map_err(|e| no_gl(None, e.to_string()))?;
-        let context = match window.gl_create_context() {
-            Ok(context) => context,
-            Err(core) => {
-                attr.set_context_profile(GLProfile::Compatibility);
-                attr.set_context_version(3, 0);
-                attr.set_context_flags().set();
-                match window.gl_create_context() {
-                    Ok(context) => context,
-                    Err(e) => return Err(no_gl(Some(window), format!("{}; {}", core, e))),
-                }
+        let mut failed = Vec::new();
+        let mut made = None;
+        for (i, &asked) in attempts.iter().enumerate() {
+            if i > 0 {
+                ask(asked);
             }
+            match window.gl_create_context() {
+                Ok(context) => {
+                    made = Some((asked, context));
+                    break;
+                }
+                Err(e) => failed.push(format!("{}: {}", asked.describe(), e)),
+            }
+        }
+        let Some((asked, context)) = made else {
+            return Err(no_gl(Some(window), failed.join("; ")));
         };
         // SAFETY: the context just made is current.
         let gl = unsafe { glow::Context::from_loader_function(proc_address) };
         let version = gl.version();
         let Some(glsl) = Glsl::for_gl(version.major, version.minor, version.is_embedded) else {
-            let reason = format!("OpenGL {}.{} is older than 3.0", version.major, version.minor);
+            let es = if version.is_embedded { " ES" } else { "" };
+            let reason =
+                format!("OpenGL{es} {}.{} is older than 3.0", version.major, version.minor);
             return Err(no_gl(Some(window), reason));
         };
+        let got = WindowGl { context: asked, major: version.major, minor: version.minor };
         // SAFETY: the context is current, and SDL looks up its functions.
         let texture_barrier = unsafe { TextureBarrier::load(&gl, proc_address) };
         // The emulator paces its frames itself, as with SDL's renderer.
@@ -224,8 +253,16 @@ impl GlScreen {
                 gl.get_parameter_string(glow::VENDOR),
             )
         };
-        let renderer =
-            format!("OpenGL {} on {} ({}), {:?}", version_name, device_name, vendor, glsl);
+        // The API and version first, then the driver's own words for its
+        // version, which on OpenGL ES start with "OpenGL ES".
+        let renderer = format!(
+            "{}, {} on {} ({}), {:?}",
+            got.describe(),
+            version_name,
+            device_name,
+            vendor,
+            glsl
+        );
         let gl = Rc::new(gl);
         Ok(Self {
             cards: CardsGl::new(Rc::clone(&gl), glsl, &renderer, texture_barrier),
@@ -233,6 +270,7 @@ impl GlScreen {
             _context: context,
             window,
             glsl,
+            got,
             vao,
             texture,
             texture_size: (0, 0),
@@ -266,6 +304,11 @@ impl GlScreen {
     /// What draws the picture, for the log.
     pub fn renderer(&self) -> &str {
         &self.renderer
+    }
+
+    /// The OpenGL the window got.
+    pub fn context(&self) -> WindowGl {
+        self.got
     }
 
     pub fn window(&self) -> &Window {
@@ -807,6 +850,11 @@ impl GlScreen {
     /// worth saying about it: the scene or headset that can't be had.
     #[cfg(feature = "vr")]
     pub fn open_stage(&mut self, settings: &rust_dos::vr::VrSettings) -> Result<Vec<String>, String> {
+        // Its shaders and OpenXR need desktop OpenGL: no scene is read.
+        if self.got.context.is_es() {
+            let got = self.got.describe();
+            return Err(format!("it needs desktop OpenGL, and the window has {got}"));
+        }
         let (stage, notes) = super::stage::Stage::new(&self.gl, self.glsl, settings, &self.window, &self._context)?;
         self.stage = Some(Box::new(stage));
         Ok(notes)

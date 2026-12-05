@@ -658,8 +658,8 @@ section covers names that section.
   software renderer"). It draws at `flush` on the emulation thread,
   which waits for it (a pool splits large flushes, but the thread
   still waits), on top of the vertex work above. It draws wherever the
-  OpenGL renderer doesn't: a host without desktop OpenGL 3.2, a window
-  drawn by SDL's renderer, the web build, and a run with
+  OpenGL renderer doesn't: a host without OpenGL 3 or OpenGL ES 3.0, a
+  window drawn by SDL's renderer, the web build, and a run with
   `--deterministic`. Users are told to keep `toadforce_renderer` at
   `auto` or `opengl` (CONFIGURATION.md).
 - **Declined states.** A draw in a state the OpenGL renderer declines
@@ -1573,7 +1573,7 @@ users.
 |---|---|---|
 | `machine` | `svga_toadforce` | |
 | `toadforce_memory` | `32`, `64`, `128` | `64` |
-| `toadforce_renderer` | `auto`, `opengl`, `software` | `auto`: OpenGL where the window has a desktop OpenGL 3.2 context |
+| `toadforce_renderer` | `auto`, `opengl`, `software` | `auto`: OpenGL where the window has an OpenGL 3 or OpenGL ES 3.0 context |
 | `toadforce_gamma` | `off`, 0.1 to 2 | `off`: the picture through the card's ramp alone |
 | `toadforce_identity` | `geforce4_mx`, `toadforce` | `geforce4_mx` |
 

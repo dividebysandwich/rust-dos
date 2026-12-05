@@ -269,6 +269,8 @@ impl DebugHub {
         // What draws the window on the host (the `[DISPLAY]` line). Set
         // apart from the rest, which is at json!'s recursion limit.
         status["display"] = self.display.clone().into();
+        // Its API, profile and version, apart: null without OpenGL.
+        status["display_gl"] = self.display_gl.map_or(Value::Null, |gl| gl.json());
         // Which device scans the picture out, and the bits of its pixels
         // (`Bus::scanout`). Set apart for the same reason.
         status["video"]["scanout"] = json!({"device": shown.device, "bpp": shown.bpp});

@@ -355,6 +355,7 @@ fn main() -> Result<ExitCode, String> {
     let mut dbg = start_debug_hub(&mut cpu, &args, &det, &settings)?;
     run_lock::record_server(&mut run_lock, dbg.server());
     dbg.display = display.renderer().to_string();
+    dbg.display_gl = display.gl_context();
     // The keys a game's profile presses, as last stepped in deterministic
     // mode, which steps them in emulated time.
     let mut det_autoinput: Option<rust_dos::autoinput::Status> = None;

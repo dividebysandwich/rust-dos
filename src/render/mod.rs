@@ -9,12 +9,14 @@
 //! - `pool`: the raster threads, which draw the rows of a frame in turn.
 //! - `overlay`: the band of rows the window draws over a card's
 //!   picture.
+//! - `context`: which OpenGL the window asks for (`gl_api`) and got.
 //! - `program`: compiling and linking the cards' shaders.
 //! - `readback`: reading a buffer back from the host's OpenGL.
 //! - `Renderer`: what draws the cards' pictures, the setting's values.
 
 #[cfg(feature = "voodoo-gl")]
 pub mod cards;
+pub mod context;
 pub mod host;
 pub mod overlay;
 pub mod pool;
@@ -81,8 +83,8 @@ impl Renderer {
     }
 
     /// What draws a 3dfx card, `OpenGl` or `Software`, where the window
-    /// has OpenGL 3.2 (`window_gl`) or hasn't, in a run that is
-    /// `deterministic` or not.
+    /// has OpenGL 3 or OpenGL ES 3.0 (`window_gl`) or hasn't, in a run
+    /// that is `deterministic` or not.
     pub fn resolve(self, window_gl: bool, deterministic: bool) -> Self {
         if window_gl && self.wants_opengl(deterministic) {
             Self::OpenGl

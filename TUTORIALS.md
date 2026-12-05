@@ -404,9 +404,9 @@ for Tomb Raider): 2, the default, gives 1280x960, 3 gives 1920x1440 and 4
 of the 3D shapes as well. With `voodoo_renderer=software` Rust-DOS draws
 the picture itself at the card's resolution, as the real card did.
 
-Your graphics card does this through OpenGL 3.2, which a graphics card or
+Your graphics card does this through OpenGL 3, which a graphics card or
 chip made in the last fifteen years has once its maker's driver is
-installed. Where OpenGL 3.2 isn't there (Windows' Basic Display Adapter,
+installed. Where OpenGL 3 isn't there (Windows' Basic Display Adapter,
 the browser version), the game still runs: Rust-DOS draws the picture at
 the card's resolution, `voodoo_scale` and `voodoo_msaa` do nothing, and a
 `[DISPLAY]` line at startup says why.

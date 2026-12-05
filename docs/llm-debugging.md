@@ -192,10 +192,14 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   how often it was written and how often the game read the head tracker
   (`polls`), and whether the shutter glasses' 3D BIOS has its glasses on.
 - **Check which host GPU draws with `/api/status` → `display`.** It is
-  the log's `[DISPLAY]` line: with OpenGL, its version, the graphics chip
-  (GL_RENDERER) and its vendor (GL_VENDOR), which on a laptop with two
-  chips says which one the driver gave the program; otherwise SDL's
-  renderer and why OpenGL 3 wasn't there.
+  the log's `[DISPLAY]` line: with OpenGL, the API and version the window
+  got ("OpenGL 4.6 core", "OpenGL ES 3.0"), the driver's version string,
+  the graphics chip (GL_RENDERER) and its vendor (GL_VENDOR), which on a
+  laptop with two chips says which one the driver gave the program;
+  otherwise SDL's renderer and why OpenGL 3 wasn't there. `display_gl`
+  has the API (`desktop` or `es`), the profile asked for (`core`,
+  `compatibility` or `es`) and the version apart, or null without
+  OpenGL (`gl_api` in CONFIGURATION.md).
 - **Check sound with `/api/status` → `audio`.** `driver` says what plays
   the sound (`wasapi`, `null`, `dummy`...), `muted` whether the mixer's
   mute (`--mute`, Ctrl+F8) is on, `peak` is the loudest sample since the
