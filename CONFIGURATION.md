@@ -5372,9 +5372,9 @@ whose folder is `DIR`, with its disc images in it, without starting the
 emulator. It takes the game's name and year from the folder's name when
 it is written as `Name (Year)`, the disc images from the folder (CUE
 sheets, ISO, CHD and the other [CD image](#cd-images) formats, in the
-order of their names, as one drive D:), and the installer from the
-first disc: the program its `AUTORUN.INF` opens, else its `SETUP.EXE`
-or `INSTALL.EXE`. It asks
+order of their names, one image of each disc, as one drive D:), and the
+installer from the first disc: the program its `AUTORUN.INF` opens,
+else its `SETUP.EXE` or `INSTALL.EXE`. It asks
 [almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) for the
 game's settings, finding the game by `--slug`, by the checksums of an
 installed `--program`, or by its name and year, and puts them over the
@@ -5399,19 +5399,23 @@ built-in Windows 98 SE, on the ToadForce for `exo`, as eXo's
 configurations for Rust-DOS have it, and on the Voodoo3 for the others.
 
 **A configuration that is there already.** With `exo`, the game's
-`.conf` in `!win9x`, and with `package`, the folder's `rust-dos.conf`, is
-read before it is replaced (which takes `--force`). Its settings go over
-the almanac's, so what was set for the game by hand stays. Its
-`[autoexec]` becomes a `[launch]` when it ends in the usual pattern: an
-`IF NOT EXIST` test of the game's program that runs the installer, the
-`C:` and `CD` lines to the program, the program itself (or `CALL` of a
-batch file), and an optional `EXIT`. The lines before that pattern, such
-as `SET TEMP=C:\`, stay in `[autoexec]`. Commands that start the game in
-another way, from a CD's menu program, with `GOTO` and `CHOICE`, or with
-`BOOT`, stay as they are, and `make-config` says so. Commands that test
-for one program and start another on the same drive are a mistake, and
-`make-config` stops with both paths: give the right one with
-`--game-program`.
+`.conf` in `!win9x`, with `rust-dos`, the profile in `games` whose C: is
+the folder the game installs to, and with `package`, the folder's
+`rust-dos.conf`, is read before it is replaced (which takes `--force`).
+Its settings go over the almanac's, so what was set for the game by hand
+stays, and so do its `[game]` lines other than `name`, `year` and
+`publisher`. A `[launch]` section in it stays, after its `[autoexec]`
+lines, with `--installer`, `--args` and `--exit` put over it; one that
+can't be read stops `make-config`. Else its `[autoexec]` becomes a
+`[launch]` when it ends in the usual pattern: an `IF NOT EXIST` test of
+the game's program that runs the installer, with no arguments, the `C:`
+and `CD` lines to the program, the program itself (or `CALL` of a batch
+file), and an optional `EXIT`. The lines before that pattern, such as
+`SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program` too. Commands that start the game in another way, from
+a CD's menu program, with `GOTO` and `CHOICE`, or with `BOOT`, stay as
+they are, and `make-config` says so. Commands that test for one program
+and start another on the same drive are a mistake, and `make-config`
+stops with both paths: give the right one with `--game-program`.
 
 ```sh
 rust-dos make-config exo "D:\Exo\eXoWin9x\1998\Monster Truck Madness 2 (1998)" \
