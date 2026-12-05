@@ -334,9 +334,8 @@ mod tests {
             "Evacuate a Basic Lab kit.\r\nEvacuate the Earthworker.\r\n"
         );
         // Most of it in blue, a word in red.
-        let rtf = format!(
-            r"{{\rtf1{{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}}\cf2 mostly blue {{\cf1 red}} text}}"
-        );
+        let table = r"{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}";
+        let rtf = format!(r"{{\rtf1{table}\cf2 mostly blue {{\cf1 red}} text}}");
         assert_eq!(color(&rtf), Some(0x00FF_0000));
     }
 

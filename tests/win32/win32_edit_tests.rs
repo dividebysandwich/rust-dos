@@ -654,8 +654,9 @@ fn a_rich_edit_takes_rtf_through_its_callback() {
 /// document writes it in, from its colour table and `\cf`: Outpost 2
 /// gives its mission briefings and objectives a black background and
 /// writes them in green (#3219). EM_SETCHARFORMAT's colour for all the
-/// text (SCF_ALL), or for an empty control's (SCF_DEFAULT), is the
-/// colour too, and CFE_AUTOCOLOR goes back to the window text's.
+/// text (SCF_ALL, or SCF_SELECTION with all of it selected), or for an
+/// empty control's (SCF_DEFAULT), is the colour too, and CFE_AUTOCOLOR
+/// goes back to the window text's.
 #[test]
 fn a_rich_edit_draws_its_text_in_the_colour_given() {
     use Arg::*;
@@ -663,12 +664,15 @@ fn a_rich_edit_draws_its_text_in_the_colour_given() {
     const S_DLL: u32 = FREE;
     const S_CLASS: u32 = FREE + 0x10;
     const S_X: u32 = FREE + 0x20;
+    const S_XY: u32 = FREE + 0x30;
     /// CHARFORMATs: red (CFM_COLOR), and the automatic colour.
     const RED: u32 = FREE + 0x40;
     const AUTO: u32 = FREE + 0x80;
+    const SCF_SELECTION: u32 = 1;
     const SCF_ALL: u32 = 4;
     const EM_SETCHARFORMAT: u32 = 0x0444;
     const CFM_COLOR: u32 = 0x4000_0000;
+    const CFE_AUTOCOLOR: u32 = 0x4000_0000;
     let rtf = br"{\rtf1\ansi{\colortbl;\red0\green0\blue0;\red0\green0\blue255;
 \red0\green255\blue255;\red0\green255\blue0;}\pard\plain \f4\fs20 {\f5\cf4 Evacuate a Basic Lab kit.
 \par Evacuate the Earthworker.\par }}";
@@ -679,11 +683,12 @@ fn a_rich_edit_draws_its_text_in_the_colour_given() {
     put(&mut d, S_DLL, b"RICHED32.DLL\0");
     put(&mut d, S_CLASS, b"RichEdit\0");
     put(&mut d, S_X, b"x\0");
-    for (at, effects, color) in [(RED, 0, 0x0000_00FF), (AUTO, CFM_COLOR, 0)] {
+    put(&mut d, S_XY, b"xy\0");
+    for (at, effects, color) in [(RED, 0, 0x0000_00FFu32), (AUTO, CFE_AUTOCOLOR, 0)] {
         put(&mut d, at, &60u32.to_le_bytes());
         put(&mut d, at + 4, &CFM_COLOR.to_le_bytes());
         put(&mut d, at + 8, &effects.to_le_bytes());
-        put(&mut d, at + 20, &(color as u32).to_le_bytes());
+        put(&mut d, at + 20, &color.to_le_bytes());
     }
     put(&mut d, STREAM_TEXT, rtf);
     put(&mut d, STREAM_LEFT + 4, &(rtf.len() as u32).to_le_bytes());
@@ -727,10 +732,21 @@ fn a_rich_edit_draws_its_text_in_the_colour_given() {
         make(),
         call("SetWindowTextA", &[Res(9), At(S_X)]),
         to(9, EM_SETCHARFORMAT, 0, At(RED)),
+        // 12: a selection of part of the text keeps its colour.
+        make(),
+        call("SetWindowTextA", &[Res(12), At(S_XY)]),
+        to(12, EM_SETSEL, 0, I(1)),
+        to(12, EM_SETCHARFORMAT, SCF_SELECTION, At(RED)),
+        // 16: a selection of all of it takes the colour, as SCF_ALL
+        // does.
+        make(),
+        call("SetWindowTextA", &[Res(16), At(S_XY)]),
+        to(16, EM_SETSEL, 0, I(u32::MAX)),
+        to(16, EM_SETCHARFORMAT, SCF_SELECTION, At(RED)),
     ];
     let (r, mut cpu, _) = run("rich_edit_colour", &d, &calls);
     assert_eq!(r[3], 54, "EM_STREAMIN: the characters read");
-    for (i, &at) in [5usize, 6, 8, 11].iter().enumerate() {
+    for (i, &at) in [5usize, 6, 8, 11, 15, 19].iter().enumerate() {
         assert_eq!(r[at], 1, "EM_SETCHARFORMAT {i} succeeds");
     }
     assert_eq!(
@@ -745,6 +761,12 @@ fn a_rich_edit_draws_its_text_in_the_colour_given() {
         "an empty control's default"
     );
     assert_eq!(foreground(&mut cpu, r[9]), None, "text keeps its colour");
+    assert_eq!(foreground(&mut cpu, r[12]), None, "part of the text");
+    assert_eq!(
+        foreground(&mut cpu, r[16]),
+        Some(0x0000_00FF),
+        "all of the text selected"
+    );
 }
 
 const WM_SETREDRAW: u32 = 0x000B;

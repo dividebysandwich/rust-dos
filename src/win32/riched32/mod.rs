@@ -15,8 +15,9 @@
 //! - EM_EXLIMITTEXT sets the text limit, 32767 characters at first.
 //! - The text has one color, for all of it: the one most of an RTF
 //!   document that replaces all of it is written in, or the one
-//!   EM_SETCHARFORMAT gives all of it (SCF_ALL) or an empty control
-//!   (SCF_DEFAULT). Other character formats, a selection's, and
+//!   EM_SETCHARFORMAT gives all of it (SCF_ALL, or SCF_SELECTION with
+//!   all of it selected) or an empty control (SCF_DEFAULT). Other
+//!   character formats, the color of part of the text, and
 //!   EM_SETPARAFORMAT succeed and change nothing. EM_SETEVENTMASK keeps
 //!   no mask and gives 0, so the control sends no EN_* notification of
 //!   Rich Edit's own.
@@ -72,8 +73,9 @@ const SF_TEXT: u32 = 0x0001;
 const SF_RTF: u32 = 0x0002;
 const SFF_SELECTION: u32 = 0x8000;
 
-/// EM_SETCHARFORMAT's ranges: the default format, and all the text.
-const SCF_DEFAULT: u32 = 0x0000;
+/// EM_SETCHARFORMAT's ranges: the selection and all the text. With
+/// neither flag (SCF_DEFAULT), the default format.
+const SCF_SELECTION: u32 = 0x0001;
 const SCF_ALL: u32 = 0x0004;
 /// CHARFORMAT's dwMask bit for crTextColor, the dwEffects bit for the
 /// window text color, and where crTextColor is.
@@ -145,15 +147,23 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
-/// EM_SETCHARFORMAT(range, &format): a color for all the text, or for
-/// an empty control's text, becomes the control's text color. Gives
-/// TRUE.
+/// EM_SETCHARFORMAT(range, &format): a color for all the text, for a
+/// selection that holds all of it, or for an empty control's text,
+/// becomes the control's text color. Gives TRUE. The range is a set of
+/// flags: SCF_ALL wins over SCF_SELECTION, and either over the default
+/// format (no flag).
 fn set_char_format(cpu: &mut Cpu, hwnd: u32, range: u32, format: u32) -> u32 {
     if format == 0 {
         return 0;
     }
     let mask = cpu.bus.guest_read_32(format + CF_MASK);
-    let whole = range == SCF_ALL || range == SCF_DEFAULT && controls::edit::is_empty(cpu, hwnd);
+    let whole = if range & SCF_ALL != 0 {
+        true
+    } else if range & SCF_SELECTION != 0 {
+        controls::edit::selects_all(cpu, hwnd)
+    } else {
+        controls::edit::is_empty(cpu, hwnd)
+    };
     if mask & CFM_COLOR != 0 && whole {
         let effects = cpu.bus.guest_read_32(format + CF_EFFECTS);
         let color = cpu.bus.guest_read_32(format + CF_TEXT_COLOR);
@@ -274,9 +284,10 @@ fn set_text(cpu: &mut Cpu, t: &mut Task) -> Next {
     let hwnd = t.var(V_HWND);
     let mut text = if is_rtf {
         let doc = rtf::read(&bytes, crate::win32::nls::ansi(cpu));
-        // A document in place of all the text gives the control its
-        // color; one in place of the selection leaves the rest's.
-        if !selection {
+        // A document in place of all the text, or of a selection that
+        // holds all of it, gives the control its color; one in place of
+        // part of it leaves the rest's.
+        if !selection || controls::edit::selects_all(cpu, hwnd) {
             controls::edit::set_foreground(cpu, hwnd, doc.color);
         }
         doc.text

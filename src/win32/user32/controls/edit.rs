@@ -2982,6 +2982,16 @@ pub fn is_empty(cpu: &mut Cpu, hwnd: u32) -> bool {
         .is_some_and(|w| w.control.edit.len() == 0)
 }
 
+/// Whether the selection of the edit `hwnd` holds all of its text, which
+/// it does in an empty edit too.
+pub fn selects_all(cpu: &mut Cpu, hwnd: u32) -> bool {
+    user(cpu).window(hwnd).is_some_and(|w| {
+        let e = &w.control.edit;
+        let (s, t) = order(e.sel_start, e.sel_end);
+        s == 0 && t as usize >= e.len()
+    })
+}
+
 /// The color the rich edit `hwnd` draws its text in (`set_foreground`),
 /// or None for the window text color.
 pub fn foreground(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
