@@ -707,7 +707,9 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         },
                         "pad" => match crate::joystick::PadMode::parse(value) {
                             Some(mode) => config.joystick.pad = mode,
-                            None => warn(format!("invalid pad '{}' (auto, joystick or keys)", value)),
+                            None => {
+                                warn(format!("invalid pad '{}' (auto, joystick or keys)", value))
+                            }
                         },
                         "padmouse" => match parse_bool(value) {
                             Some(on) => config.joystick.pad_mouse = on,

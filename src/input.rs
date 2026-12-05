@@ -51,7 +51,7 @@ pub(crate) fn play_remote_pad(
             mapper.update(&mut cpu.bus, &pad);
             mapper.joystick()
         }
-        None => Some(rust_dos::vr::joystick(&pad)),
+        None => Some(pad.joystick()),
     };
     cpu.bus.joystick.set_pad(0, state);
 }
@@ -166,26 +166,10 @@ pub(crate) fn pad_snapshot(pad: &sdl3::gamepad::Gamepad) -> rust_dos::padmap::Pa
     }
 }
 
+/// The controller as the game port's joystick, as the debug client's pad
+/// plays it too (`PadSnapshot::joystick`).
 pub(crate) fn pad_state(pad: &sdl3::gamepad::Gamepad) -> joystick::PadState {
-    use sdl3::gamepad::{Axis, Button};
-    let axis = |axis| pad.axis(axis) as f32 / 32767.0;
-    let buttons = [
-        (Button::South, joystick::PAD_A),
-        (Button::East, joystick::PAD_B),
-        (Button::West, joystick::PAD_X),
-        (Button::North, joystick::PAD_Y),
-        (Button::DPadUp, joystick::PAD_UP),
-        (Button::DPadDown, joystick::PAD_DOWN),
-        (Button::DPadLeft, joystick::PAD_LEFT),
-        (Button::DPadRight, joystick::PAD_RIGHT),
-    ]
-    .into_iter()
-    .filter(|&(button, _)| pad.button(button))
-    .fold(0, |bits, (_, bit)| bits | bit);
-    joystick::PadState {
-        axes: [axis(Axis::LeftX), axis(Axis::LeftY), axis(Axis::RightX), axis(Axis::RightY)],
-        buttons,
-    }
+    pad_snapshot(pad).joystick()
 }
 
 pub(crate) fn sdl_button_to_index(button: MouseButton) -> Option<usize> {

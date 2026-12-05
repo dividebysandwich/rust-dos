@@ -123,7 +123,8 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
         InputEvent::Pad { inputs, action, hold_ms } => {
             let bits = inputs.iter().try_fold(0u32, |bits, name| {
                 let bit = rust_dos::padmap::input_bit(name).ok_or_else(|| {
-                    format!("unknown pad input '{}'; valid inputs: {}", name, rust_dos::padmap::INPUTS.join(", "))
+                    let valid = rust_dos::padmap::INPUTS.join(", ");
+                    format!("unknown pad input '{}'; valid inputs: {}", name, valid)
                 })?;
                 Ok::<u32, String>(bits | bit)
             })?;

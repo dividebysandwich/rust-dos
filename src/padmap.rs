@@ -89,6 +89,29 @@ impl PadSnapshot {
         let held = |name: &str| (self.buttons & input_bit(name).unwrap_or(0) != 0) as i32 as f32;
         (held("right") - held("left"), held("down") - held("up"))
     }
+
+    /// The game port's joystick as a host gamepad plays it without a
+    /// mapping: the sticks, the D-pad, and the face buttons by where they
+    /// are, the bottom one (`b`) the first button, the right one (`a`) the
+    /// second, the left one (`y`) the third and the top one (`x`) the
+    /// fourth, as the libretro core plays a RetroPad's.
+    pub fn joystick(&self) -> PadState {
+        use crate::joystick::{PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP};
+        let buttons = [
+            ("b", PAD_A),
+            ("a", PAD_B),
+            ("y", PAD_X),
+            ("x", PAD_Y),
+            ("up", PAD_UP),
+            ("down", PAD_DOWN),
+            ("left", PAD_LEFT),
+            ("right", PAD_RIGHT),
+        ]
+        .into_iter()
+        .filter(|(name, _)| self.buttons & input_bit(name).unwrap_or(0) != 0)
+        .fold(0, |bits, (_, bit)| bits | bit);
+        PadState { axes: self.axes, buttons }
+    }
 }
 
 /// The mouse's part in a mapping.
@@ -483,11 +506,16 @@ impl PadMapper {
             }
         }
         let speed = (self.mapping.pad_mouse_speed * self.mapping.mouse_speed) as f64 / 10_000.0;
-        let (mut dx, mut dy) = (dx * PAD_MOUSE_STEP * faster * speed, dy * PAD_MOUSE_STEP * faster * speed);
+        let step = PAD_MOUSE_STEP * faster * speed;
+        let (mut dx, mut dy) = (dx * step, dy * step);
         // The right stick as the mouse: faster the further it is pushed.
         if self.mapping.stick_mouse {
             let curve = |v: f32| {
-                if v.abs() < STICK_MOUSE_DEAD_ZONE { 0.0 } else { (v * v.abs()) as f64 * STICK_MOUSE_STEP }
+                if v.abs() < STICK_MOUSE_DEAD_ZONE {
+                    0.0
+                } else {
+                    (v * v.abs()) as f64 * STICK_MOUSE_STEP
+                }
             };
             dx += curve(pad.axes[2]) * speed * self.stick_mouse_scale.0;
             dy += curve(pad.axes[3]) * speed * self.stick_mouse_scale.1;
@@ -650,7 +678,12 @@ mod tests {
 
     /// The keys held, by scan code and whether it is extended.
     fn held_keys(mapper: &PadMapper) -> Vec<(u8, bool)> {
-        let mut keys: Vec<_> = mapper.keys.iter().filter(|(_, (_, n))| *n > 0).map(|(k, _)| *k).collect();
+        let mut keys: Vec<_> = mapper
+            .keys
+            .iter()
+            .filter(|(_, (_, n))| *n > 0)
+            .map(|(k, _)| *k)
+            .collect();
         keys.sort();
         keys
     }
@@ -713,7 +746,11 @@ mod tests {
         assert_eq!(bus.mouse.buttons, 0);
         // The right stick moves it, more the further it is pushed, and not
         // at all inside the dead zone.
-        let stick = |x: f32, y: f32| PadSnapshot { buttons: 0, axes: [0.0, 0.0, x, y], triggers: [0.0; 2] };
+        let stick = |x: f32, y: f32| PadSnapshot {
+            buttons: 0,
+            axes: [0.0, 0.0, x, y],
+            triggers: [0.0; 2],
+        };
         let (x, y) = (bus.mouse.x, bus.mouse.y);
         mapper.update(&mut bus, &stick(0.1, -0.1));
         assert_eq!((bus.mouse.x, bus.mouse.y), (x, y));
@@ -726,5 +763,19 @@ mod tests {
         assert_eq!(bus.mouse.x, x + 8 + 16);
         // Pushed past half way, it presses no key.
         assert!(held_keys(&mapper).is_empty());
+    }
+
+    #[test]
+    fn a_pad_without_a_mapping_is_the_joystick_by_button_position() {
+        use crate::joystick::{PAD_LEFT, PAD_UP};
+        let bits = |names: &[&str]| names.iter().fold(0, |b, n| b | input_bit(n).unwrap());
+        let joy = pad(bits(&["b", "a", "y", "x"]), 0.5, -1.0).joystick();
+        assert_eq!(joy.buttons, PAD_A | PAD_B | PAD_X | PAD_Y);
+        assert_eq!(joy.axes, [0.5, -1.0, 0.0, 0.0]);
+        // The top button is the fourth, the left one the third.
+        assert_eq!(pad(bits(&["x"]), 0.0, 0.0).joystick().buttons, PAD_Y);
+        assert_eq!(pad(bits(&["y"]), 0.0, 0.0).joystick().buttons, PAD_X);
+        // The D-pad moves it too.
+        assert_eq!(pad(bits(&["up", "left"]), 0.0, 0.0).joystick().buttons, PAD_UP | PAD_LEFT);
     }
 }

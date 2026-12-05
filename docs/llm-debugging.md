@@ -332,7 +332,10 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   game's `[gamepad]` mapping uses (`up`, `a`, `l2`, `start`,
   `lstick_left`...; a stick's direction pushes it all the way), and it
   plays as a host's pad would: through the game's mapping, as keys with
-  `pad=keys`, or as the game port's joystick.
+  `pad=keys`, or as the game port's joystick. In deterministic mode,
+  `pad=auto` takes the host for one with a keyboard, so the pad is the
+  joystick there on every host, and what it holds stays held while the
+  machine is paused.
 - **Unknown fields** are refused with HTTP 400 naming the field and the
   ones the event has, and nothing in the request is queued:
   `{"key":"o","modifiers":["alt"]}` gets 400 and presses nothing, with

@@ -1775,8 +1775,11 @@ fn main() -> Result<ExitCode, String> {
         // The controllers as they are now; at rest while the machine waits.
         // A game with a gamepad mapping plays the first pad with it, and
         // one without as a keyboard if `pad` says so: with `auto`, while
-        // SDL finds no keyboard, as on a handheld.
-        let pad_keys = settings.joystick.pad.keys(unsafe { sdl3::sys::keyboard::SDL_HasKeyboard() });
+        // SDL finds no keyboard, as on a handheld. Deterministic mode takes
+        // the host for one with a keyboard, so that a plan plays the debug
+        // client's pad the same on every host, a headless one included.
+        let has_keyboard = det.is_some() || unsafe { sdl3::sys::keyboard::SDL_HasKeyboard() };
+        let pad_keys = settings.joystick.pad.keys(has_keyboard);
         let mapping = game
             .as_ref()
             .and_then(|g| g.pad.as_ref())
@@ -1789,7 +1792,8 @@ fn main() -> Result<ExitCode, String> {
         }
         if let Some(mapper) = &mut padmap {
             let speed = settings.mouse_sensitivity;
-            mapper.set_stick_mouse_scale(video::overlay::frame_motion_to_mouse(&cpu.bus, &cached_frame, (speed, speed)));
+            let scale = video::overlay::frame_motion_to_mouse(&cpu.bus, &cached_frame, (speed, speed));
+            mapper.set_stick_mouse_scale(scale);
         }
         let mut wheel_view: Option<rust_dos::padmap::WheelView> = None;
         // The debug client's pad, once it has sent pad input, is the first
@@ -1797,10 +1801,15 @@ fn main() -> Result<ExitCode, String> {
         // and before the host's.
         // Deterministic mode has only the debug client's, played at the
         // input points below: the others would change the machine at the
-        // host's frames.
+        // host's frames. What the client holds stays held while a plan
+        // pauses the machine, as its keys do, so the game sees no release
+        // and new press at each pause; the settings window lets it go.
         let remote_pad = dbg.remote_pad();
-        let first_pad = remote_pad.or(vr_pad).or_else(|| controllers.first().map(pad_snapshot)).filter(|_| det.is_none());
-        let pad_at_ticks = det.is_some() && remote_pad.is_some() && !waiting && !ui.is_open();
+        let first_pad = remote_pad
+            .or(vr_pad)
+            .or_else(|| controllers.first().map(pad_snapshot))
+            .filter(|_| det.is_none());
+        let pad_at_ticks = det.is_some() && remote_pad.is_some() && !ui.is_open();
         for slot in 0..2 {
             if slot == 0 && pad_at_ticks {
                 continue;
@@ -1822,8 +1831,11 @@ fn main() -> Result<ExitCode, String> {
                 cpu.bus.joystick.set_pad(0, mapper.joystick());
                 continue;
             }
-            let pad = match (slot, remote_pad.or(vr_pad)) {
-                (0, Some(pad)) => Some(rust_dos::vr::joystick(&pad)),
+            // The debug client's pad plays as a host's does, a VR headset's
+            // controllers as their own buttons say.
+            let pad = match (slot, remote_pad, vr_pad) {
+                (0, Some(remote), _) => Some(remote.joystick()),
+                (0, None, Some(vr)) => Some(rust_dos::vr::joystick(&vr)),
                 _ => controllers.get(slot).map(pad_state),
             };
             // At rest while the machine waits.

@@ -866,7 +866,9 @@ impl Core {
         for port in 0..2 {
             let wanted = match (self.ports[port], port, game) {
                 (DEVICE_KEYS, 0, Some(mapping)) => Some(mapping),
-                (DEVICE_KEYS, _, _) => Some(&self.keyboard_pads[(port == 0 && analog_mouse) as usize]),
+                (DEVICE_KEYS, _, _) => {
+                    Some(&self.keyboard_pads[(port == 0 && analog_mouse) as usize])
+                }
                 _ => None,
             };
             if wanted != self.padmaps[port].as_ref().map(|m| m.mapping()) {
@@ -918,16 +920,33 @@ impl Core {
                     self.m.cpu.bus.joystick.set_pad(port, Some(PadState { axes, buttons: pad_buttons }));
                 }
                 DEVICE_KEYS => {
-                    let mapped = PAD_ORDER.iter().enumerate().filter(|(_, id)| buttons & (1 << **id) != 0).fold(0u32, |b, (i, _)| b | 1 << i);
-                    let snapshot = rust_dos::padmap::PadSnapshot { buttons: mapped, axes, triggers: [0.0; 2] };
+                    let mapped = PAD_ORDER
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, id)| buttons & (1 << **id) != 0)
+                        .fold(0u32, |b, (i, _)| b | 1 << i);
+                    let snapshot = rust_dos::padmap::PadSnapshot {
+                        buttons: mapped,
+                        axes,
+                        triggers: [0.0; 2],
+                    };
                     if snapshot.inputs() != 0
                         && let Some(mut input) = self.autoinput.take()
                     {
                         input.stop(&mut self.m.cpu);
                     }
+                    // Scaled as `mouse` scales the frontend's mouse: by its
+                    // speed, to the picture's pixels, and by the settings'
+                    // mouse sensitivity.
                     let speed = self.m.options.mouse_speed();
-                    let scale = video::overlay::frame_motion_to_mouse(&self.m.cpu.bus, &self.screen, (speed, speed));
-                    let mapper = self.padmaps[port].as_mut().expect("a mapping for a port as keyboard");
+                    let (sx, sy) = video::overlay::frame_motion_to_mouse(
+                        &self.m.cpu.bus,
+                        &self.screen,
+                        (speed, speed),
+                    );
+                    let scale = self.m.settings.mouse_motion(sx, sy);
+                    let mapper =
+                        self.padmaps[port].as_mut().expect("a mapping for a port as keyboard");
                     mapper.set_stick_mouse_scale(scale);
                     let wheel = mapper.update(&mut self.m.cpu.bus, &snapshot);
                     if port == 0 {
@@ -976,7 +995,8 @@ impl Core {
             .fold(0u8, |b, (i, _)| b | 1 << i);
         // Unless the first port's mapping moves it by the right stick
         // itself, while the settings window is closed.
-        let stick_mapped = !self.ui.is_open() && self.padmaps[0].as_ref().is_some_and(|m| m.mapping().stick_mouse);
+        let stick_mapped = !self.ui.is_open()
+            && self.padmaps[0].as_ref().is_some_and(|m| m.mapping().stick_mouse);
         if self.m.options.analog_mouse() && self.ports[0] != RETRO_DEVICE_NONE && !stick_mapped {
             let stick = |id| cb.input(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, id) as f64 / 32768.0;
             let (x, y) = (stick(RETRO_DEVICE_ID_ANALOG_X), stick(RETRO_DEVICE_ID_ANALOG_Y));
