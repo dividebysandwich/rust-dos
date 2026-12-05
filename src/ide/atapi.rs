@@ -1155,7 +1155,8 @@ impl Atapi {
                     .then(|| fields[0].start)
                     .filter(|&s| s == 16 || s == 24);
                 let read = match (main, user) {
-                    (0, _) => Ok(()),
+                    // The subchannel alone, of a sector the drive reaches.
+                    (0, _) => image.check_reach(lba),
                     // Form 1 or Mode 1 user data alone: what an image
                     // of 2048-byte sectors holds.
                     (_, Some(_)) => {

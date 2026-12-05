@@ -349,14 +349,14 @@ impl CdImage {
             // the gaps that aren't in the file.
             let mut base = next;
             // The first two seconds of track 1's pregap are before the
-            // disc's sector 0, where no read reaches. A data track 1 starts
-            // at sector 0, so an image that keeps its pregap (INDEX 00
-            // 00:00:00, INDEX 01 00:02:00, as BlindWrite's cue sheets give
-            // it) has the disc start that far into the file. An audio
-            // track 1 can start later, after hidden audio in its pregap:
-            // sheets for those (INDEX 00 00:00:00, INDEX 01 03:22:70) count
-            // the file from sector 0, so its sectors before INDEX 01 stay
-            // on the disc.
+            // disc's sector 0, outside the tracks' sectors (`read_lead`
+            // reads them). A data track 1 starts at sector 0, so an image
+            // that keeps its pregap (INDEX 00 00:00:00, INDEX 01 00:02:00,
+            // as BlindWrite's cue sheets give it) has the disc start that
+            // far into the file. An audio track 1 can start later, after
+            // hidden audio in its pregap: sheets for those (INDEX 00
+            // 00:00:00, INDEX 01 03:22:70) count the file from sector 0, so
+            // its sectors before INDEX 01 stay on the disc.
             let first_file = image.tracks.is_empty();
             let (lead, mut offset) = match cue_file.tracks.first() {
                 Some(t) if first_file && !t.mode.is_audio() => {
@@ -370,7 +370,8 @@ impl CdImage {
             if lead > 0 {
                 let count = lead.min(super::LBA_OFFSET);
                 let stride = cue_file.tracks[0].mode.sector_size();
-                image.lead = Some(Lead { count, file, offset: offset - count as u64 * stride, stride });
+                let offset = offset - count as u64 * stride;
+                image.lead = Some(Lead { count, file, offset, stride });
             }
             let at = |index: u32| index.saturating_sub(lead);
             for (i, t) in cue_file.tracks.iter().enumerate() {
@@ -443,8 +444,8 @@ impl CdImage {
                         error(format!("track {} isn't where a CD's sectors are", t.number))
                     })
                 };
-                // The first track's pregap starts at -150, where no read
-                // reaches.
+                // The first track's pregap starts at -150, and its sectors
+                // below 0 are outside the track's (`read_lead` reads them).
                 let (first, end) = (t.start.max(0), t.start + t.sectors as i64);
                 let mut spans = Vec::new();
                 let mut sizes = Vec::new();
@@ -895,10 +896,16 @@ impl CdImage {
                 // of video, audio or data (bits 1 to 3) is formless. The
                 // subheader is read as the image stores it, of a sector
                 // whose EDC fails too: the read itself then reports that
-                // sector as one the drive can't read.
+                // sector as one the drive can't read. A sector of the first
+                // track's pregap below sector 0 is read where the image
+                // keeps it (`Lead`).
                 let mut raw = [0u8; RAW_SECTOR];
                 let at = if track.mode == TrackMode::Mode2_2336 { 16 } else { 0 };
-                let submode = match self.read_stored(track, lba, 0, &mut raw[at..]) {
+                let read = match self.lead_at(lba) {
+                    Some((file, offset)) => self.files[file].read_at(offset, &mut raw[at..]),
+                    None => self.read_stored(track, lba, 0, &mut raw[at..]),
+                };
+                let submode = match read {
                     Ok(()) => raw[18],
                     Err(_) => 0,
                 };
@@ -1034,16 +1041,9 @@ impl CdImage {
     /// holds. A stored sector of 2352 bytes without the sync a drive
     /// reads, or whose EDC fails, can't be read either.
     fn read_lead(&self, track: &Track, lba: u32, buf: &mut [u8; RAW_SECTOR]) -> io::Result<()> {
-        let back = lba.wrapping_neg();
-        if back > PREGAP_REACH {
-            return Err(unreadable(lba, Unreadable::OutOfReach));
-        }
-        let lead = self
-            .lead
-            .filter(|l| back <= l.count)
-            .ok_or_else(|| unreadable(lba, Unreadable::NotStored))?;
-        let at = lead.offset + (lead.count - back) as u64 * lead.stride;
-        let file = &self.files[lead.file];
+        self.check_reach(lba)?;
+        let (file, at) = self.lead_at(lba).ok_or_else(|| unreadable(lba, Unreadable::NotStored))?;
+        let file = &self.files[file];
         match track.mode {
             TrackMode::Mode1_2352 | TrackMode::Mode2_2352 => {
                 file.read_at(at, buf)?;
@@ -1057,6 +1057,28 @@ impl CdImage {
             }
             mode => with_header(mode, lba, buf, |data| file.read_at(at, data)),
         }
+    }
+
+    /// Fail as a drive does on sector `lba` if it doesn't reach it: one
+    /// of the first 50 sectors of a data track 1's pregap, LBA -150 to
+    /// -101 (`PREGAP_REACH`). The drive doesn't get there, so a read of
+    /// any part of the sector fails, its subchannel alone included.
+    pub fn check_reach(&self, lba: u32) -> io::Result<()> {
+        match self.lead_pregap(lba) {
+            Some(_) if lba.wrapping_neg() > PREGAP_REACH => {
+                Err(unreadable(lba, Unreadable::OutOfReach))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Where the image keeps sector `lba` of the first track's pregap
+    /// below sector 0 (`Lead`): the file and the byte offset there that
+    /// the sector starts at, if it keeps it.
+    fn lead_at(&self, lba: u32) -> Option<(usize, u64)> {
+        let back = lba.wrapping_neg();
+        let lead = self.lead.filter(|l| (1..=l.count).contains(&back))?;
+        Some((lead.file, lead.offset + (lead.count - back) as u64 * lead.stride))
     }
 
     /// Sector `lba` of an audio track as stereo samples: 588 frames. Data
@@ -2239,6 +2261,23 @@ mod tests {
         assert_eq!(raw[16..2064], [0x33; DATA_SECTOR]);
         let e = image.read_data(lba(3), &mut data).unwrap_err();
         assert_eq!(kind(e), Some(Unreadable::NotStored));
+
+        // A Mode 2 sector the image keeps there has the type its
+        // subheader gives, Form 2 here, as READ CD of any type reads it.
+        let mut form2 = [0u8; RAW_SECTOR];
+        form2[..12].copy_from_slice(&SYNC);
+        form2[12..16].copy_from_slice(&[0, 1, 0x74, 2]);
+        form2[16..24].copy_from_slice(&[0, 0, 0x20, 0, 0, 0, 0x20, 0]);
+        fs::write(dir.join("xa.bin"), [form2, form2].concat()).unwrap();
+        fs::write(
+            dir.join("xa.cue"),
+            "FILE \"xa.bin\" BINARY\n TRACK 01 MODE2/2352\n  INDEX 01 00:00:01\n",
+        )
+        .unwrap();
+        let image = CdImage::open(&dir.join("xa.cue")).unwrap();
+        assert_eq!(image.sector_type(lba(1)), Some(5), "Mode 2 Form 2");
+        image.read_raw(lba(1), &mut raw).unwrap();
+        assert_eq!(raw, form2);
     }
 
     #[test]

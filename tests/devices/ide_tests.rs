@@ -344,6 +344,15 @@ fn the_first_track_s_pregap_that_the_image_doesn_t_keep_fails() {
         }
         assert_eq!(packet(&mut bus, read10(lba as u32, 1), 0xFFFE), Err(0x34));
         assert_eq!(sense(&mut bus), (0x03, 0x02, 0x00), "{lba}");
+        // The drive doesn't get there, so the subchannel alone (formatted
+        // Q) fails the same way.
+        let (mut msf_q, mut lba_q) = (read_cd_msf(lba, 0), read_cd(lba, 0));
+        msf_q[10] = 2;
+        lba_q[10] = 2;
+        assert_eq!(packet(&mut bus, msf_q, 0xFFFE), Err(0x54), "{lba}");
+        assert_eq!(sense(&mut bus), (0x05, 0x24, 0x00), "{lba}");
+        assert_eq!(packet(&mut bus, lba_q, 0xFFFE), Err(0x34), "{lba}");
+        assert_eq!(sense(&mut bus), (0x03, 0x02, 0x00), "{lba}");
     }
     // A read from the pregap into sector 0 fails at its first sector.
     let across = [0xB9, 0, 0, 0, 1, 74, 0, 2, 1, 0x10, 0, 0];
