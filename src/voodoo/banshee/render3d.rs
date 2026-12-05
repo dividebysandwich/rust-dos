@@ -162,6 +162,7 @@ impl Voodoo {
             stride(self.reg[COL_BUFFER_STRIDE]),
             stride(self.reg[AUX_BUFFER_STRIDE]),
         );
+        self.raster_changed();
         let fbi = &mut self.fbi;
         fbi.rgboffs = [col, col, NONE];
         fbi.auxoffs = aux;
