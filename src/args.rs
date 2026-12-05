@@ -12,6 +12,16 @@ pub(crate) struct Args {
     #[arg(short, long, value_parser = clap::value_parser!(u32).range(1..=16))]
     pub(crate) scale: Option<u32>,
 
+    /// Start fullscreen, whatever the config file's fullscreen says. The
+    /// file isn't changed
+    #[arg(long, conflicts_with = "windowed")]
+    pub(crate) fullscreen: bool,
+
+    /// Start in a window, whatever the config file's fullscreen says. The
+    /// file isn't changed
+    #[arg(long)]
+    pub(crate) windowed: bool,
+
     /// Show each frame when the machine's display draws it, for a display
     /// with a variable refresh rate (G-Sync, FreeSync) [default: the
     /// config file's vrr]

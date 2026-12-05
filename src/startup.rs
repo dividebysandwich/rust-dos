@@ -579,6 +579,11 @@ pub(crate) fn apply_args(settings: &mut Settings, args: &Args) -> Result<(), Str
     if let Some(scale) = args.scale {
         settings.scale = scale;
     }
+    if args.fullscreen {
+        settings.fullscreen = true;
+    } else if args.windowed {
+        settings.fullscreen = false;
+    }
     if args.vrr {
         settings.vrr = true;
     }
@@ -713,7 +718,9 @@ pub(crate) fn start_debug_hub(
 
 #[cfg(test)]
 mod tests {
-    use super::{Args, Dropped, drive_c, paths_before_optional_values, take_dropped};
+    use super::{
+        Args, Dropped, Settings, apply_args, drive_c, paths_before_optional_values, take_dropped,
+    };
     use clap::Parser;
     use std::path::{Path, PathBuf};
 
@@ -1133,5 +1140,25 @@ mod tests {
         let lines = ["MENU".to_string(), "MOUNT D C:\\".to_string()];
         assert!(media_go_before(&c, Default::default(), &lines, |_| false));
         std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn fullscreen_and_windowed_override_the_file_for_the_run() {
+        let dir = scratch("fullscreen-flags");
+        let file = crate::config::parse("[emulator]\nfullscreen=true\n", &dir, None);
+        let start = |extra: &[&str]| {
+            let mut settings = Settings::from_config(&file);
+            apply_args(&mut settings, &args(extra)).unwrap();
+            settings.fullscreen
+        };
+        assert!(start(&[]), "the file's fullscreen=true");
+        assert!(!start(&["--windowed"]));
+        assert!(start(&["--fullscreen"]));
+        let windowed = crate::config::parse("[emulator]\nfullscreen=false\n", &dir, None);
+        let mut settings = Settings::from_config(&windowed);
+        apply_args(&mut settings, &args(&["--fullscreen"])).unwrap();
+        assert!(settings.fullscreen);
+        assert!(Args::try_parse_from(["rust-dos", "--fullscreen", "--windowed"]).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
