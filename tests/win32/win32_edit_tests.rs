@@ -51,10 +51,11 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "ShowWindow",
             "GetUpdateRect",
             "GetClassInfoExA",
+            "DestroyWindow",
         ],
     ),
     ("GDI32.DLL", &["GetStockObject"]),
-    ("KERNEL32.DLL", &["LoadLibraryA"]),
+    ("KERNEL32.DLL", &["LoadLibraryA", "FreeLibrary"]),
 ];
 
 /// An argument a program passes.
@@ -668,6 +669,7 @@ fn a_rich_edit_takes_rtf_through_its_callback() {
 /// finds with no instance, as Unreal's windowing code asks before it
 /// makes its own classes from them (Adventure Pinball: Forgotten
 /// Island's setup), and whose window is the same rich edit control.
+/// Once its window is gone, FreeLibrary takes the classes out again.
 #[test]
 fn rich_edit_20_registers_its_class() {
     use Arg::*;
@@ -708,6 +710,10 @@ fn rich_edit_20_registers_its_class() {
         ),
         call("SendMessageA", &[Res(3), I(WM_GETTEXT), I(0x100), At(OUT)]),
         call("GetClassInfoExA", &[I(0), At(S_CLASS_W), At(INFO)]),
+        call("DestroyWindow", &[Res(3)]),
+        call("FreeLibrary", &[Res(1)]),
+        call("GetClassInfoExA", &[I(0), At(S_CLASS), At(INFO)]),
+        call("GetClassInfoExA", &[I(0), At(S_CLASS_W), At(INFO)]),
     ];
     let (r, _, _) = run_on(WindowsVersion::Win98Se, "rich_edit_20_class", &d, &calls);
     assert_eq!(r[0], 0, "no RichEdit20A before RICHED20.DLL loads");
@@ -716,6 +722,10 @@ fn rich_edit_20_registers_its_class() {
     assert_ne!(r[3], 0, "the rich edit is made");
     assert_eq!(r[4], 16, "WM_GETTEXT: its window text");
     assert_ne!(r[5], 0, "GetClassInfoExA finds RichEdit20W");
+    assert_ne!(r[6], 0, "the rich edit is destroyed");
+    assert_ne!(r[7], 0, "RICHED20.DLL is freed");
+    assert_eq!(r[8], 0, "no RichEdit20A once it is freed");
+    assert_eq!(r[9], 0, "no RichEdit20W once it is freed");
 }
 
 const WM_SETREDRAW: u32 = 0x000B;
