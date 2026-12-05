@@ -172,9 +172,15 @@ step.
   clicking or typing there. Dismiss notices and dialogs, accept license
   agreements, run installers and programs there, and restart or shut
   down the emulated machine as the work needs. Use a copy of the drives
-  or an overlay, so the originals don't change. This doesn't cover
-  unapproved links, attachments or outside code, or product keys, copy
-  protection, accounts, payments or personal details: ask first.
+  or an overlay, so the originals don't change. For a test, type a
+  game's serial key and answer its copy protection's questions as a
+  player would; keys and answers stay out of committed files and posts
+  (`docs/test-resources.md`). This doesn't cover unapproved links,
+  attachments or outside code, or accounts, payments or personal
+  details: ask first.
+- **Never bypass a copy protection,** by emulator code or a cracked or
+  patched game file, unless the game's vendor ships the crack in its own
+  release, as some GOG releases do where the source code was lost.
 - **A worker owns its task** until its pull request can be marked ready.
   It edits, commits, builds, tests, pushes, opens the draft, runs the
   programs and settles review findings without asking at each step.
