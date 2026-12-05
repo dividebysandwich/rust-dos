@@ -813,6 +813,18 @@ impl HostFile {
     fn set_modified(&self, time: std::time::SystemTime) -> std::io::Result<()> {
         self.file.set_modified(time)
     }
+
+    fn stamp(&self, which: crate::hostfs::Stamp) -> Option<std::time::SystemTime> {
+        self.file.stamp(which)
+    }
+
+    fn set_stamp(
+        &self,
+        which: crate::hostfs::Stamp,
+        time: std::time::SystemTime,
+    ) -> std::io::Result<()> {
+        self.file.set_stamp(which, time)
+    }
 }
 
 impl Read for HostFile {
