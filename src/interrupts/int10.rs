@@ -1853,21 +1853,17 @@ fn scroll_area(
     let r_end = (row_end as usize).min(rows.saturating_sub(1));
     let c_start = col_start as usize;
     let c_end = (col_end as usize).min(max_cols - 1);
-    let count = lines as usize;
-
-    // Standard Text Mode Clear/Scroll Logic
-    if count == 0 {
-        for r in r_start..=r_end {
-            for c in c_start..=c_end {
-                write_char_at(cpu, c as u8, r as u8, 0x20, attr);
-            }
-        }
+    if r_start > r_end || c_start > c_end {
         return;
     }
+    // A count of 0, or of the window's height or more, clears the whole
+    // window, and only the window changes (INT 10h AH=06h/07h).
+    let window = r_end - r_start + 1;
+    let count = if lines == 0 { window } else { (lines as usize).min(window) };
 
     if up {
         // Scroll Up (Copy Lower -> Upper)
-        for r in r_start..=(r_end.saturating_sub(count)) {
+        for r in r_start..r_end + 1 - count {
             for c in c_start..=c_end {
                 let (val, at) = read_page_char(cpu, page, c as u8, (r + count) as u8);
 
@@ -1876,7 +1872,7 @@ fn scroll_area(
             }
         }
         // Clear new bottom lines
-        let clear_start = (r_end.saturating_sub(count)) + 1;
+        let clear_start = r_end + 1 - count;
         for r in clear_start..=r_end {
             for c in c_start..=c_end {
                 write_char_at(cpu, c as u8, r as u8, 0x20, attr);

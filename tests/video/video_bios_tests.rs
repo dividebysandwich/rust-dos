@@ -104,6 +104,63 @@ fn teletype_keeps_the_cells_attribute() {
     assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'Y', 0x1E));
 }
 
+/// Mode 3 with each row's cells holding a letter of its own ('A' for row
+/// 0), attribute 1Eh, and 'Z' in the memory just past the 25th row.
+fn lettered_rows() -> Box<Cpu> {
+    let mut cpu = machine(0x03);
+    for offset in 0..4096u32 {
+        let row = (offset / 160) as u8;
+        let byte = if offset % 2 == 1 { 0x1E } else { b'A' + row };
+        cpu.bus.write_8(0xB8000 + offset as usize, byte);
+    }
+    cpu
+}
+
+/// The character and attribute in the first column of `row`.
+fn row_start(cpu: &Cpu, row: usize) -> (u8, u8) {
+    let at = 0xB8000 + row * 160;
+    (cpu.bus.read_8(at), cpu.bus.read_8(at + 1))
+}
+
+#[test]
+fn scrolling_by_the_windows_height_or_more_clears_only_the_window() {
+    // AX=0619h over the 25-row screen: every row is cleared, none takes
+    // the memory past the page.
+    let mut cpu = lettered_rows();
+    int10(&mut cpu, 0x0619, 0x0700, 0x0000, 0x184F);
+    for row in 0..25 {
+        assert_eq!(row_start(&cpu, row), (b' ', 0x07), "row {row}");
+    }
+    // Rows 10 to 12 scrolled up or down by 5: they are cleared, and the
+    // rows around them stay.
+    for ah in [0x06, 0x07] {
+        let mut cpu = lettered_rows();
+        int10(&mut cpu, ah << 8 | 5, 0x0700, 0x0A00, 0x0C4F);
+        for row in 0..25 {
+            let want = if (10..=12).contains(&row) {
+                (b' ', 0x07)
+            } else {
+                (b'A' + row as u8, 0x1E)
+            };
+            assert_eq!(row_start(&cpu, row), want, "AH={ah:02X}h, row {row}");
+        }
+    }
+}
+
+#[test]
+fn scrolling_a_window_moves_its_rows_within_it() {
+    // Rows 10 to 12 up by 1: 11 and 12 move up, 12 is cleared.
+    let mut cpu = lettered_rows();
+    int10(&mut cpu, 0x0601, 0x0700, 0x0A00, 0x0C4F);
+    let rows: Vec<_> = (9..=13).map(|row| row_start(&cpu, row).0).collect();
+    assert_eq!(rows, [b'J', b'L', b'M', b' ', b'N']);
+    // And down by 2: 10 moves to 12, 10 and 11 are cleared.
+    let mut cpu = lettered_rows();
+    int10(&mut cpu, 0x0702, 0x0700, 0x0A00, 0x0C4F);
+    let rows: Vec<_> = (9..=13).map(|row| row_start(&cpu, row).0).collect();
+    assert_eq!(rows, [b'J', b' ', b' ', b'K', b'N']);
+}
+
 #[test]
 fn a_colour_vga_has_no_crtc_at_3b4() {
     let mut cpu = machine(0x03);
