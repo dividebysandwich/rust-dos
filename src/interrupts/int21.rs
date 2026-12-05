@@ -11,6 +11,7 @@ use crate::diskio;
 use crate::disknoise::Access;
 use crate::dos_data;
 use crate::dos_files;
+use crate::hostfs::Stamp;
 use crate::video::console_write;
 
 /// A RETF for the case map routine of the country information.
@@ -2463,18 +2464,52 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let Some(handle) = file_of(cpu, cpu.bx()) else {
                 return set_result(cpu, Err(0x06));
             };
-            if cpu.get_al() == 0 {
-                match cpu.bus.disk.file_time(handle) {
+            // AL=04h to 07h, the last opening's date and the time a file
+            // was made, are MS-DOS 7's. DOS 5 and 6 fail them, and AL=02h
+            // and 03h (DOS 4's extended attributes), with 01h.
+            let windows95 = cpu.bus.dos_version.major >= 7;
+            let stamp = match cpu.get_al() {
+                0x04 | 0x05 => Some(Stamp::Accessed),
+                0x06 | 0x07 => Some(Stamp::Created),
+                _ => None,
+            };
+            match (cpu.get_al(), stamp) {
+                (0x00, _) => match cpu.bus.disk.file_time(handle) {
                     Ok((time, date)) => {
                         cpu.set_cx(time);
                         cpu.set_dx(date);
                         cpu.set_cpu_flag(CpuFlags::CF, false);
                     }
                     Err(e) => set_result(cpu, Err(e)),
+                },
+                (0x01, _) => {
+                    let result = cpu.bus.disk.set_file_time(handle, cpu.cx(), cpu.dx());
+                    set_result(cpu, result.map(|()| 0));
                 }
-            } else {
-                let result = cpu.bus.disk.set_file_time(handle, cpu.cx(), cpu.dx());
-                set_result(cpu, result.map(|()| 0));
+                // Get: CX = the time (0 for the last opening, which keeps
+                // only its date), DX = the date, SI = the hundredths of a
+                // second (AL=06h).
+                (0x04 | 0x06, Some(which)) if windows95 => {
+                    match cpu.bus.disk.file_stamp(handle, which) {
+                        Ok((time, date, hundredths)) => {
+                            cpu.set_cx(time);
+                            cpu.set_dx(date);
+                            if which == Stamp::Created {
+                                cpu.set_reg16(Register::SI, u16::from(hundredths));
+                            }
+                            cpu.set_cpu_flag(CpuFlags::CF, false);
+                        }
+                        Err(e) => set_result(cpu, Err(e)),
+                    }
+                }
+                // Set, from the same registers.
+                (0x05 | 0x07, Some(which)) if windows95 => {
+                    let hundredths = cpu.get_reg16(Register::SI) as u8;
+                    let stamp = (cpu.cx(), cpu.dx(), hundredths);
+                    let result = cpu.bus.disk.set_file_stamp(handle, which, stamp);
+                    set_result(cpu, result.map(|()| 0));
+                }
+                _ => set_result(cpu, Err(0x01)),
             }
         }
 

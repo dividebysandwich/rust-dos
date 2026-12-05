@@ -1,6 +1,7 @@
 //! Opening, reading, writing and closing files, and the SFT entries behind handles.
 
 use super::*;
+use crate::hostfs::Stamp;
 
 impl DiskController {
     // ========================================================================
@@ -706,11 +707,73 @@ impl DiskController {
             }
             OpenData::Device(_) => None,
         };
-        let t: DateTime<Local> = modified.map_or_else(crate::hosttime::now, DateTime::from);
-        let time = (t.hour() << 11 | t.minute() << 5 | (t.second() / 2)) as u16;
-        let year = (t.year().max(1980) - 1980) as u32;
-        let date = (year << 9 | t.month() << 5 | t.day()) as u16;
+        let (time, date, _) = dos_time(modified);
         Ok((time, date))
+    }
+
+    /// INT 21h AX=5704h and 5706h: when an open file was last opened, or
+    /// made, as DOS time, DOS date and hundredths of a second (0 to 199,
+    /// in units of 10 ms). A file on a disk image keeps them in its
+    /// directory entry, which has only the date of the last opening, and
+    /// a host file as the host's times. A file with none of its own, in
+    /// memory, in an image's extent or a device, gives its last change.
+    pub fn file_stamp(&self, handle: u16, which: Stamp) -> Result<(u16, u16, u8), u8> {
+        let open = self.open_files.get(&handle).ok_or(0x06)?;
+        let at = match &open.data {
+            OpenData::Host(f, _) => f.stamp(which),
+            OpenData::Fat { volume, at, .. } => {
+                let s = volume.stamps(*at)?;
+                let word = |i: usize| u16::from_le_bytes([s[i], s[i + 1]]);
+                return Ok(match which {
+                    Stamp::Accessed => (0, word(5), 0),
+                    Stamp::Created => (word(1), word(3), s[0]),
+                });
+            }
+            _ => {
+                let (time, date) = self.file_time(handle)?;
+                return Ok((time, date, 0));
+            }
+        };
+        let (time, date, hundredths) = dos_time(at);
+        Ok(match which {
+            Stamp::Accessed => (0, date, 0),
+            Stamp::Created => (time, date, hundredths),
+        })
+    }
+
+    /// INT 21h AX=5705h and 5707h: set when an open file was last opened
+    /// (the date only), or made. As with `set_file_time`, a file on a disk
+    /// image keeps them in its directory entry, and a host file opened for
+    /// writing as the host's times, where the host lets them be set.
+    pub fn set_file_stamp(
+        &mut self,
+        handle: u16,
+        which: Stamp,
+        (time, date, hundredths): (u16, u16, u8),
+    ) -> Result<(), u8> {
+        self.settle(handle);
+        match &self.open_files.get(&handle).ok_or(0x06u8)?.data {
+            OpenData::Fat { volume, at, .. } => volume.set_stamps(*at, |s| match which {
+                Stamp::Accessed => s[5..7].copy_from_slice(&date.to_le_bytes()),
+                Stamp::Created => {
+                    s[0] = hundredths;
+                    s[1..3].copy_from_slice(&time.to_le_bytes());
+                    s[3..5].copy_from_slice(&date.to_le_bytes());
+                }
+            }),
+            OpenData::Host(f, Some(_)) => {
+                let time = if which == Stamp::Accessed { 0 } else { time };
+                if let Some(mut t) = dos_to_system_time(time, date) {
+                    if which == Stamp::Created {
+                        t += std::time::Duration::from_millis(u64::from(hundredths) * 10);
+                    }
+                    // A host that refuses keeps the file's own time.
+                    let _ = f.set_stamp(which, t);
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
     }
 
     /// INT 21h AX=5701h: set the time and date of an open file. A file
@@ -1007,6 +1070,17 @@ impl DiskController {
 /// time the host's clocks skip as daylight saving time starts is taken
 /// as the hour after it, as `hosttime::now` does, and the earlier of
 /// the two a time the clocks go through twice can be.
+/// A host time (or now, for none) as DOS time, DOS date and hundredths
+/// of a second past the 2-second step of the time (0 to 199).
+fn dos_time(at: Option<std::time::SystemTime>) -> (u16, u16, u8) {
+    let t: DateTime<Local> = at.map_or_else(crate::hosttime::now, DateTime::from);
+    let time = (t.hour() << 11 | t.minute() << 5 | (t.second() / 2)) as u16;
+    let year = (t.year().max(1980) - 1980) as u32;
+    let date = (year << 9 | t.month() << 5 | t.day()) as u16;
+    let hundredths = (t.second() % 2 * 100 + t.timestamp_subsec_millis() / 10) as u8;
+    (time, date, hundredths)
+}
+
 fn dos_to_system_time(time: u16, date: u16) -> Option<std::time::SystemTime> {
     use chrono::{NaiveDate, TimeDelta, TimeZone};
     let year = 1980 + i32::from(date >> 9);
