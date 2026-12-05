@@ -339,21 +339,24 @@ impl File {
         }
     }
 
-    /// Set when the file was last opened, or made. Only Windows lets a
-    /// file's creation time be set; other hosts, and a backend's file,
-    /// keep theirs.
+    /// Set when the file was last opened, or made. Windows and Apple's
+    /// systems let a file's creation time be set; on other hosts, and for
+    /// a backend's file, it keeps its own.
     pub fn set_stamp(&self, which: Stamp, time: SystemTime) -> io::Result<()> {
         let File::Std(file) = self else {
             return Ok(());
         };
         match which {
             Stamp::Accessed => file.set_times(fs::FileTimes::new().set_accessed(time)),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_vendor = "apple"))]
             Stamp::Created => {
+                #[cfg(target_vendor = "apple")]
+                use std::os::darwin::fs::FileTimesExt;
+                #[cfg(windows)]
                 use std::os::windows::fs::FileTimesExt;
                 file.set_times(fs::FileTimes::new().set_created(time))
             }
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_vendor = "apple")))]
             Stamp::Created => Ok(()),
         }
     }

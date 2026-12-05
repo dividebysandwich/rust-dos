@@ -384,6 +384,12 @@ fn the_dates_of_ms_dos_7_fail_on_dos_5_and_leave_the_files_time() {
         int21(&mut cpu, 0x5700 | al);
         assert_eq!((cf(&cpu), cpu.ax()), (true, 0x01), "AL={al:02X}h");
     }
+    // DOS tests AL before the handle: a bad AL with a handle that isn't
+    // open fails with 01h.
+    cpu.set_bx(0x00FF);
+    int21(&mut cpu, 0x5704);
+    assert_eq!((cf(&cpu), cpu.ax()), (true, 0x01));
+    cpu.set_bx(handle);
     int21(&mut cpu, 0x5700);
     assert_eq!((cpu.cx(), cpu.dx()), (0x6000, 0x5021));
     close(&mut cpu, handle);

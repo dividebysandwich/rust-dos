@@ -716,11 +716,13 @@ impl DiskController {
     /// in units of 10 ms). A file on a disk image keeps them in its
     /// directory entry, which has only the date of the last opening, and
     /// a host file as the host's times. A file with none of its own, in
-    /// memory, in an image's extent or a device, gives its last change.
+    /// memory, in an image's extent, a device, or a host file whose host
+    /// or backend keeps no such time, gives its last change, so that it
+    /// isn't made after it was last changed.
     pub fn file_stamp(&self, handle: u16, which: Stamp) -> Result<(u16, u16, u8), u8> {
         let open = self.open_files.get(&handle).ok_or(0x06)?;
         let at = match &open.data {
-            OpenData::Host(f, _) => f.stamp(which),
+            OpenData::Host(f, _) => f.stamp(which).or_else(|| f.modified()),
             OpenData::Fat { volume, at, .. } => {
                 let s = volume.stamps(*at)?;
                 let word = |i: usize| u16::from_le_bytes([s[i], s[i + 1]]);
@@ -1064,12 +1066,6 @@ impl DiskController {
     }
 }
 
-/// The host's time a DOS time and date give as the host's local time,
-/// which `file_time` reads back the same, whatever the host's time zone.
-/// None for one that isn't a time (a month 0, a 30th of February). A
-/// time the host's clocks skip as daylight saving time starts is taken
-/// as the hour after it, as `hosttime::now` does, and the earlier of
-/// the two a time the clocks go through twice can be.
 /// A host time (or now, for none) as DOS time, DOS date and hundredths
 /// of a second past the 2-second step of the time (0 to 199).
 fn dos_time(at: Option<std::time::SystemTime>) -> (u16, u16, u8) {
@@ -1081,6 +1077,12 @@ fn dos_time(at: Option<std::time::SystemTime>) -> (u16, u16, u8) {
     (time, date, hundredths)
 }
 
+/// The host's time a DOS time and date give as the host's local time,
+/// which `file_time` reads back the same, whatever the host's time zone.
+/// None for one that isn't a time (a month 0, a 30th of February). A
+/// time the host's clocks skip as daylight saving time starts is taken
+/// as the hour after it, as `hosttime::now` does, and the earlier of
+/// the two a time the clocks go through twice can be.
 fn dos_to_system_time(time: u16, date: u16) -> Option<std::time::SystemTime> {
     use chrono::{NaiveDate, TimeDelta, TimeZone};
     let year = 1980 + i32::from(date >> 9);

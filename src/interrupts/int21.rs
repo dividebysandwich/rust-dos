@@ -2461,19 +2461,25 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
 
         // AH = 57h: Get (AL=0) or set (AL=1) a file's date and time.
         0x57 => {
-            let Some(handle) = file_of(cpu, cpu.bx()) else {
-                return set_result(cpu, Err(0x06));
-            };
             // AL=04h to 07h, the last opening's date and the time a file
             // was made, are MS-DOS 7's. DOS 5 and 6 fail them, and AL=02h
-            // and 03h (DOS 4's extended attributes), with 01h.
+            // and 03h (DOS 4's extended attributes), with 01h. DOS tests
+            // AL before the handle, so a bad AL fails with 01h whatever BX
+            // holds.
             let windows95 = cpu.bus.dos_version.major >= 7;
-            let stamp = match cpu.get_al() {
+            let al = cpu.get_al();
+            let stamp = match al {
                 0x04 | 0x05 => Some(Stamp::Accessed),
                 0x06 | 0x07 => Some(Stamp::Created),
                 _ => None,
             };
-            match (cpu.get_al(), stamp) {
+            if al > 0x01 && !(windows95 && stamp.is_some()) {
+                return set_result(cpu, Err(0x01));
+            }
+            let Some(handle) = file_of(cpu, cpu.bx()) else {
+                return set_result(cpu, Err(0x06));
+            };
+            match (al, stamp) {
                 (0x00, _) => match cpu.bus.disk.file_time(handle) {
                     Ok((time, date)) => {
                         cpu.set_cx(time);
