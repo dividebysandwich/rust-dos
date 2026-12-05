@@ -1723,6 +1723,26 @@ pub fn draw(
     let mut scratch = clip_scratch();
     let flat = setup.shade == SHADE_FLAT;
     let wraps = setup.wrap != [0; 8];
+    let outside = view_volume_mask(setup);
+    // Each vertex on the screen, if it is inside every plane of its kind:
+    // a triangle of three such vertices of one kind goes to the card
+    // whole, as `triangle` would send it, so each vertex is put on the
+    // screen once for the draw, not once for each triangle it is a
+    // corner of. Wrapping and flat shading change a corner for its
+    // triangle, so with them every triangle goes through `triangle`.
+    let whole: Vec<Option<ScreenVertex>> =
+        if !wraps && !flat && prims.iter().any(|p| matches!(p, Prim::Triangle(..))) {
+            verts
+                .iter()
+                .map(|v| {
+                    let planes = if v.tl { &tl_planes } else { &planes };
+                    let inside = finite(v) && planes.iter().all(|p| p.distance(v) >= 0.0);
+                    inside.then(|| screen(setup, v))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
     for prim in prims {
         match *prim {
             Prim::Point(i) => {
@@ -1758,6 +1778,17 @@ pub fn draw(
             Prim::Triangle(idx, provoking, edges) => {
                 if idx.iter().any(|&i| i as usize >= verts.len()) {
                     continue;
+                }
+                let screens = idx.map(|i| whole.get(i as usize).copied().flatten());
+                if let [Some(a), Some(b), Some(c)] = screens {
+                    let [va, vb, vc] = idx.map(|i| &verts[i as usize]);
+                    if va.tl == vb.tl && vb.tl == vc.tl {
+                        if va.tl || va.code & vb.code & vc.code & outside == 0 {
+                            let edge = |k: usize| edges >> k & 1 != 0;
+                            screened(setup, &[a, b, c], edge, raster, &mut drawn);
+                        }
+                        continue;
+                    }
                 }
                 let mut tri = idx.map(|i| verts[i as usize]);
                 if wraps {
@@ -1870,6 +1901,17 @@ fn as_tl(setup: &Setup, p: &Processed) -> Processed {
     }
 }
 
+/// The planes of the view volume (D3DCLIP_) a triangle at clip
+/// coordinates isn't drawn for when all its corners are outside one of
+/// them. With no clipping, depth past the near and far planes is
+/// clamped, and only the sides count.
+fn view_volume_mask(setup: &Setup) -> u32 {
+    match setup.clip {
+        true => u32::MAX,
+        false => CLIP_LEFT | CLIP_RIGHT | CLIP_TOP | CLIP_BOTTOM,
+    }
+}
+
 /// Draw the triangle `tri`, clipped at `planes` (those of vertices at
 /// clip coordinates, and those of transformed ones) between the
 /// polygons of `scratch`.
@@ -1886,11 +1928,8 @@ fn triangle(
         return;
     }
     let (tri, tl) = one_kind(setup, tri);
-    // All outside one plane of the view volume: nothing to draw. With
-    // no clipping, depth past the near and far planes is clamped, and
-    // only the sides count.
-    let sides = CLIP_LEFT | CLIP_RIGHT | CLIP_TOP | CLIP_BOTTOM;
-    let mask = if setup.clip { u32::MAX } else { sides };
+    // All outside one plane of the view volume: nothing to draw.
+    let mask = view_volume_mask(setup);
     if !tl && tri[0].code & tri[1].code & tri[2].code & mask != 0 {
         return;
     }
@@ -1980,6 +2019,19 @@ fn polygon(
         spilled = poly.iter().map(|(v, _)| screen(setup, v)).collect();
         &spilled[..]
     };
+    screened(setup, screens, |i| poly[i].1, raster, drawn);
+}
+
+/// Draw the polygon of a triangle whose corners are `screens`, on the
+/// screen, as the fill mode says, unless it is culled. `edge` tells
+/// whether the edge from a corner to the next is drawn in wireframe.
+fn screened(
+    setup: &Setup,
+    screens: &[ScreenVertex],
+    edge: impl Fn(usize) -> bool,
+    raster: &mut dyn Rasterizer,
+    drawn: &mut Drawn,
+) {
     let area = area(screens.len(), |i| (screens[i].x, screens[i].y));
     if culled(setup.cull, area) {
         return;
@@ -1993,7 +2045,7 @@ fn polygon(
         }
         FILL_WIREFRAME => {
             for i in 0..screens.len() {
-                if poly[i].1 {
+                if edge(i) {
                     raster.line(&[screens[i], screens[(i + 1) % screens.len()]]);
                     drawn.lines += 1;
                 }
@@ -3122,5 +3174,112 @@ mod tests {
         // And so the highlight's cosine.
         assert!(lit(0.0, -3.0).1 > whole.1);
         assert!(lit(0.0, 3.0).1 < whole.1);
+    }
+
+    /// `draw` sends a triangle whose corners are all inside from the
+    /// screen vertices it made once for the draw: what reaches the card,
+    /// and what it counts, are what `triangle` gives each triangle on its
+    /// own. The vertices are untransformed ones in front of the eye,
+    /// behind it and past the guard band, transformed ones inside and
+    /// outside the guard band, and one with no place, in triangles of
+    /// one kind and of both, at each fill mode and cull mode.
+    #[test]
+    fn whole_triangles_draw_as_triangle_draws_them() {
+        let (near, far) = (1.0f32, 100.0f32);
+        let q = far / (far - near);
+        #[rustfmt::skip]
+        let projection = [
+            0.75, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, q, 1.0,
+            0.0, 0.0, -q * near, 0.0,
+        ];
+        let base = Setup {
+            projection,
+            view_map: ViewMap::dx7(0, 0, 640, 480, 0.0, 1.0),
+            ..Setup::default()
+        };
+        let mut input: Vec<Vertex> = (0..36)
+            .map(|k| {
+                let (u, v) = ((k % 6) as f32, (k / 6) as f32);
+                let mut p = vertex(u * 1.5 - 4.0, v - 2.5, 4.0 - u * 0.9 + v * 0.3);
+                p.diffuse = Some(0xFF00_0000 | k * 0x0304_05);
+                p
+            })
+            .collect();
+        input[7].position[0] = 1.0e6;
+        input[20].position[1] = f32::NAN;
+        let mut verts = process(&base, &input, &Layout::of(FVF_XYZ).unwrap());
+        let tl: Vec<Vertex> = (0..12)
+            .map(|k| {
+                let mut p = vertex(k as f32 * 70.0 - 100.0, (k % 4) as f32 * 150.0, 0.5);
+                p.position[3] = 0.5;
+                if k == 5 {
+                    p.position[0] = 1.0e5;
+                }
+                p
+            })
+            .collect();
+        verts.extend(process(&base, &tl, &Layout::of(FVF_XYZRHW).unwrap()));
+        let mut order = Vec::new();
+        for k in (0..30).filter(|k| k % 6 != 5) {
+            order.extend([k, k + 6, k + 1, k + 1, k + 6, k + 7]);
+        }
+        order.extend([36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]);
+        order.extend([2, 36, 37, 40, 8, 9, 14, 41, 45]);
+        let prims = assemble(TRIANGLELIST, &order).unwrap();
+        for fill in [3, FILL_POINT, FILL_WIREFRAME] {
+            for cull in [CULL_NONE, CULL_CW, CULL_CCW] {
+                for clip in [true, false] {
+                    let setup = Setup {
+                        fill,
+                        cull,
+                        clip,
+                        ..base.clone()
+                    };
+                    let mut drawn_once = Recorder::default();
+                    let once = draw(&setup, &verts, &prims, &mut drawn_once);
+                    let mut each = Recorder::default();
+                    let mut counted = Drawn::default();
+                    let planes = clip_planes(&setup, false);
+                    let tl_planes = clip_planes(&setup, true);
+                    let mut scratch = clip_scratch();
+                    for prim in &prims {
+                        let Prim::Triangle(idx, _, edges) = *prim else {
+                            continue;
+                        };
+                        let tri = idx.map(|i| verts[i as usize]);
+                        let planes = [&planes[..], &tl_planes[..]];
+                        triangle(
+                            &setup,
+                            tri,
+                            edges,
+                            planes,
+                            &mut scratch,
+                            &mut each,
+                            &mut counted,
+                        );
+                    }
+                    let case = format!("fill {fill} cull {cull} clip {clip}");
+                    assert_eq!(once, counted, "{case}");
+                    assert!(once.triangles + once.lines + once.points > 0, "{case}");
+                    assert_eq!(
+                        format!("{:?}", drawn_once.triangles),
+                        format!("{:?}", each.triangles),
+                        "{case}"
+                    );
+                    assert_eq!(
+                        format!("{:?}", drawn_once.lines),
+                        format!("{:?}", each.lines),
+                        "{case}"
+                    );
+                    assert_eq!(
+                        format!("{:?}", drawn_once.points),
+                        format!("{:?}", each.points),
+                        "{case}"
+                    );
+                }
+            }
+        }
     }
 }
