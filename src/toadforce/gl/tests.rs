@@ -3620,7 +3620,7 @@ fn the_coordinates_the_host_makes_agree() {
     let bound = Bound {
         channel: 2,
         outliers: 16,
-        ..CLOSE
+        ..close(Format::D24S8)
     };
     let textured = |rig: &mut Rig| {
         let t = rig.texels(TEXTURE, Format::A8R8G8B8, 16, 1, false, ramp(16));
