@@ -5198,7 +5198,7 @@ It reads no configuration file, and the machine has the default hardware.
 | `--screen` | Print the text screen at the end when nothing was printed through DOS, for programs that write to the screen's memory |
 | `--win32` | Run Win32 console programs with the built-in Windows, as `win32=true` does |
 
-### Unpacking InstallShield installers
+### Unpacking installer archives
 
 `rust-dos unpack ARCHIVE` lists or extracts a Windows game's installer
 archives on the host, without running its setup program: an
@@ -5226,6 +5226,47 @@ It exits with 1 when the archive doesn't open, a group isn't in it, or a
 file fails its check. A game profile's
 [`[install]`](#unpacking-the-installer) section unpacks the same
 archives from the game's drives.
+
+The host command also accepts selected GOG Inno Setup 5.5.0, 5.5.6,
+5.5.7, and 5.6.0 to 5.6.2 Unicode setup executables. It reads an
+installer without running it, reconstructs direct files and multipart
+files, and checks the format's CRC32, SHA1 and MD5 values. The reader
+tries the matching header layouts and accepts one only when its file
+and data tables agree. It extracts payload rows without evaluating
+installer selection conditions such as Components, Tasks, Languages or
+Check. Other Inno versions, encrypted data, external slices and
+unfamiliar BeforeInstall/AfterInstall transformations are refused.
+This does not add Inno support to a game profile's `[install]` section.
+
+The destination constants `{app}`, `{tmp}`, `{commonappdata}` and
+`{sys}` become subdirectories beneath `--to`; they never write to the
+host's system locations.
+
+Data chunks are streamed, including chunks larger than 128 MB. Each
+file is limited to 2 GB of output and the whole inventory to 8 GB.
+Matching output rows are extracted once. When direct rows at the same
+path point to different locations with matching size and Inno SHA1,
+both are decoded and compared by SHA256 before the output is accepted.
+Distinct `{tmp}` files at the same path are kept under separate names
+with `.inno-variant-N` suffixes. A GOG Galaxy icon followed by a
+different direct `.ico` row keeps the Galaxy icon's path and places the
+direct icon at a name with `.inno-variant-N` before its extension.
+Other conflicting game paths are refused; the reader cannot choose a
+language or component variant without evaluating its selection
+conditions.
+
+```sh
+rust-dos unpack --list setup_game.exe
+rust-dos unpack --to ~/game-files/game/new-install setup_game.exe
+```
+
+For Inno, `--to` must name a directory that does not yet exist. The
+reader creates it, and never overwrites an earlier extraction. If a
+file fails a check, the command exits with 1 and leaves the earlier
+extracted files in that new directory for inspection. `--group` and
+`--old-compression` apply only to InstallShield. An existing destination
+is refused even when its contents match or the installer version differs;
+there is no Inno overwrite option.
 
 ### Reporting a game to the almanac
 
