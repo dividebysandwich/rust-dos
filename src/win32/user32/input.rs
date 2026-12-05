@@ -822,6 +822,20 @@ pub fn window_moved(cpu: &mut Cpu, hwnd: u32, before: u32, changed: bool) {
     }
 }
 
+/// Whether the capture window `capture` takes the mouse's messages
+/// wherever the cursor is: only the foreground queue's capture does. A
+/// window of a background queue that holds the capture gets them only
+/// while the cursor is over it, as any window does ("Only the foreground
+/// window can capture mouse input", Microsoft's Mouse Input Overview).
+/// 3D Ultra Pinball: Thrillride keeps the capture on its window while
+/// the Notepad it starts shows its readme, and Notepad, in the
+/// foreground, takes its own clicks (#3241). With no foreground queue
+/// the capture keeps the mouse.
+fn captures_mouse(state: &State, capture: u32) -> bool {
+    let foreground = state.input.foreground;
+    foreground == 0 || state.window_queue(capture) == foreground
+}
+
 /// A mouse message (a client one) at the cursor, for the window that has
 /// the capture or the one under the cursor.
 fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
@@ -832,7 +846,7 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
     let state = user(cpu);
     let (x, y) = state.input.cursor;
     let capture = state.input.capture;
-    let captured = capture != 0 && state.is_window(capture);
+    let captured = capture != 0 && state.is_window(capture) && captures_mouse(state, capture);
     let (hwnd, hit) = if captured {
         // The capture window gets the mouse's messages even where it, or
         // a window it is in, is disabled: Windows skips disabled windows
@@ -1164,7 +1178,7 @@ pub fn message_taken(state: &mut State, msg: &Msg) {
 /// The WM_SETCURSOR Windows sends as the thread takes the mouse message
 /// `msg`: the window under the cursor, and the lParam, the hit-test code
 /// and the client mouse message. None for other messages, and while the
-/// mouse is captured, when Windows sends none.
+/// mouse is captured (`captures_mouse`), when Windows sends none.
 pub fn sets_cursor(cpu: &mut Cpu, msg: &Msg) -> Option<(u32, u32)> {
     let (hit, mouse) = match msg.message {
         m @ (WM_MOUSEMOVE..=0x0209) => (HTCLIENT, m),
@@ -1172,7 +1186,9 @@ pub fn sets_cursor(cpu: &mut Cpu, msg: &Msg) -> Option<(u32, u32)> {
         _ => return None,
     };
     let state = user(cpu);
-    if state.input.capture != 0 || !state.is_window(msg.hwnd) {
+    let capture = state.input.capture;
+    let captured = capture != 0 && state.is_window(capture) && captures_mouse(state, capture);
+    if captured || !state.is_window(msg.hwnd) {
         return None;
     }
     Some((msg.hwnd, super::make_long(hit as i32, mouse as i32)))
