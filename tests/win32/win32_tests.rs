@@ -20423,6 +20423,130 @@ fn a_click_while_a_window_has_the_capture_activates_nothing() {
 }
 
 #[test]
+fn a_background_queues_capture_takes_only_the_clicks_on_its_window() {
+    // T.EXE's window A takes the capture and T.EXE starts C.EXE, whose
+    // window comes to the foreground. A click on C.EXE's window goes to
+    // it, and A gets nothing, though it keeps the capture; a double click
+    // on A goes to A as two presses, as A's class lacks CS_DBLCLKS. Only
+    // the foreground window captures the mouse: a window of a background
+    // queue that holds the capture gets the mouse's messages only while
+    // the cursor is over it (Microsoft's Mouse Input Overview, "Mouse
+    // Capture"). 3D Ultra Pinball: Thrillride keeps the capture while the
+    // Notepad it starts shows its readme (#3241).
+    const WM_LBUTTONDOWN: i32 = 0x0201;
+    const WM_TIMER: i32 = 0x0113;
+    const MOUSEEVENTF_LEFTDOWN: i32 = 0x0002;
+    const MOUSEEVENTF_LEFTUP: i32 = 0x0004;
+    let kernel32 = ["CreateProcessA", "TerminateProcess", "ExitProcess"];
+    let user32 = [
+        "WaitForInputIdle",
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "GetMessageA",
+        "PeekMessageA",
+        "DispatchMessageA",
+        "GetForegroundWindow",
+        "SetCapture",
+        "GetCapture",
+        "SetCursorPos",
+        "mouse_event",
+        "SetTimer",
+        "KillTimer",
+    ];
+    // A's WM_LBUTTONDOWN count at 0xA0, the timer's id at 0xB4, a MSG at
+    // 0xC0 and a WNDCLASSA at 0xE0, its procedure put in by the code.
+    let mut data = child_data(&[(0, "C.EXE"), (0x10, "Frame")]);
+    data.resize(0x110, 0);
+    data[0xF0..0xF4].copy_from_slice(&BASE.to_le_bytes());
+    let parent = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The window procedure.
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_LBUTTONDOWN)?;
+        a.jne(other)?;
+        a.inc(dword_ptr(l.at(0xA0)))?;
+        a.set_label(&mut other)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(0xE4)), eax)?;
+        a.mov(dword_ptr(l.at(0xE0 + 36)), l.at(0x10) as i32)?;
+        a.push(l.at(0xE0) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        let class = l.at(0x10) as i32;
+        let style = WS_POPUP | WS_VISIBLE;
+        let instance = BASE as i32;
+        push_args(
+            a,
+            &[0, class, class, style, 100, 0, 50, 50, 0, 0, instance, 0],
+        )?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        a.push(esi)?;
+        a.call(f("SetCapture"))?;
+        create_child(a, l, f, 0)?;
+        idle(a, l, f, 5000)?;
+        pump(a, l, f, 0xC0)?;
+        a.call(f("GetForegroundWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, ne, 0)?;
+        // `n` clicks at (x, y), then the messages until a timer's.
+        let click = |a: &mut CodeAssembler, x: i32, y: i32, n: usize| -> Result<(), IcedError> {
+            push_args(a, &[x, y])?;
+            a.call(f("SetCursorPos"))?;
+            for _ in 0..n {
+                for flags in [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP] {
+                    push_args(a, &[flags, 0, 0, 0, 0])?;
+                    a.call(f("mouse_event"))?;
+                }
+            }
+            push_args(a, &[0, 0, 500, 0])?;
+            a.call(f("SetTimer"))?;
+            a.mov(dword_ptr(l.at(0xB4)), eax)?;
+            let mut next = a.create_label();
+            let mut done = a.create_label();
+            a.set_label(&mut next)?;
+            push_args(a, &[l.at(0xC0) as i32, 0, 0, 0])?;
+            a.call(f("GetMessageA"))?;
+            a.cmp(dword_ptr(l.at(0xC4)), WM_TIMER)?;
+            a.je(done)?;
+            a.push(l.at(0xC0) as i32)?;
+            a.call(f("DispatchMessageA"))?;
+            a.jmp(next)?;
+            a.set_label(&mut done)?;
+            a.push(dword_ptr(l.at(0xB4)))?;
+            a.push(0)?;
+            a.call(f("KillTimer"))
+        };
+        // A click on C.EXE's window: A gets nothing.
+        click(a, 25, 25, 1)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 0)?;
+        bit_if(a, eq, 1)?;
+        a.call(f("GetCapture"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 2)?;
+        // A double click on A: A gets two WM_LBUTTONDOWN.
+        click(a, 125, 25, 2)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 2)?;
+        bit_if(a, eq, 3)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("TerminateProcess"))?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family(
+        "background_capture",
+        &[("T.EXE", parent), ("C.EXE", shows_a_window("Child", 0))],
+    );
+    assert_eq!(code, 0x0F, "the checks that failed: {:04b}", !code & 0x0F);
+}
+
+#[test]
 fn a_window_made_active_behind_comes_to_the_foreground_when_shown() {
     // T.EXE shows a window, starts C.EXE and waits for it. C.EXE's first
     // window comes to the foreground; when C.EXE destroys it, the
