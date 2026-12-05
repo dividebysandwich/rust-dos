@@ -12,6 +12,7 @@ use super::{
     IID_DD7, Object, V_DD1, V_DD7, display, state, surface, voodoo,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::task::{self, Next, Task};
 use crate::win32::thread::{self, Wait};
 use crate::win32::user32;
@@ -39,6 +40,12 @@ pub struct DirectDraw {
     /// interface: from then on the end of exclusive mode leaves the mode
     /// as it is (`display::leave_exclusive`), as Wine's DDRAW_SCL_DDRAW1.
     pub level_v1: bool,
+    /// The window of exclusive mode gave the activation to another
+    /// program's: the display went back to the desktop's mode and the
+    /// window was minimized (`WINDOW_DEACTIVATE`), until the window is
+    /// active and not minimized again. Restore fails with
+    /// DDERR_WRONGMODE meanwhile.
+    pub deactivated: Since<{ super::DEACTIVATED_SAVED }, bool>,
 }
 
 pub const DDSCL_FULLSCREEN: u32 = 0x1;
@@ -295,6 +302,11 @@ pub fn set_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         d.level = flags;
         d.hwnd = hwnd;
         d.level_v1 |= v1;
+        // A window that gave up the screen (`app_step`) has nothing to
+        // come back to out of exclusive mode.
+        if !exclusive {
+            *d.deactivated = false;
+        }
     }
     // The window of exclusive mode covers the screen and, while it is the
     // foreground window, is shown and topmost, as after a mode change
@@ -333,6 +345,10 @@ const WINDOW_FULLSCREEN: u32 = 1;
 const WINDOW_NOTOPMOST: u32 = 2;
 const WINDOW_EXCLUSIVE: u32 = 3;
 const WINDOW_DEVICE: u32 = 4;
+/// The window of exclusive mode loses the activation to another
+/// program's, or has it back (`app_step`).
+const WINDOW_DEACTIVATE: u32 = 5;
+const WINDOW_REACTIVATE: u32 = 6;
 /// The step of `WINDOW_EXCLUSIVE` after SetActiveWindow.
 const ACTIVATED: u16 = 20;
 /// The step of `WINDOW_DEVICE` after SetForegroundWindow.
@@ -386,7 +402,87 @@ pub fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             None => Next::Done(DD_OK),
         },
+        (_, WINDOW_DEACTIVATE | WINDOW_REACTIVATE) => app_step(cpu, t, value),
         _ => window_step(cpu, t, value),
+    }
+}
+
+/// The variables of `WINDOW_DEACTIVATE` and `WINDOW_REACTIVATE` after the
+/// kind and the window: the DirectDraw object, the procedure the message
+/// goes on to, and the message with its wParam and lParam. `FILTERED`
+/// stays 0.
+const APP_ID: usize = 2;
+const APP_PROC: usize = 3;
+const APP_MSG: usize = 4;
+const APP_WP: usize = 6;
+const APP_LP: usize = 7;
+
+/// DirectDraw's procedure took WM_ACTIVATEAPP for the window of
+/// exclusive mode; the task returns what the program's procedure does.
+///
+/// Losing the activation to another program's window
+/// (`WINDOW_DEACTIVATE`), Windows 98 SE's DirectDraw gives the screen
+/// back to the desktop's mode, so the surfaces in video memory are lost,
+/// and minimizes the window without activating another (ShowWindow with
+/// SW_SHOWMINNOACTIVE), which stays topmost. Then the program's
+/// procedure gets the message. While the window is minimized, Restore
+/// fails with DDERR_WRONGMODE, and a WM_ACTIVATEAPP that gives it the
+/// activation back doesn't reach the program (`window_proc`).
+///
+/// Once it is active and not minimized again (`WINDOW_REACTIVATE`),
+/// DirectDraw makes the window cover the screen (SetWindowPos with
+/// SWP_NOZORDER and SWP_NOACTIVATE) and topmost (HWND_TOPMOST,
+/// SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE), and then the program's
+/// procedure gets WM_ACTIVATEAPP. The mode stays the desktop's: the
+/// program sets its own again, and its surfaces restore in whichever
+/// mode it is. `fixtures/probe-ddraw-deactivate` found all of this on
+/// Windows 98 SE (#3220).
+fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    use user32::window::{HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER};
+    const SW_SHOWMINNOACTIVE: u32 = 7;
+    let hwnd = t.var(1);
+    let deliver = |cpu: &Cpu, t: &Task, next: u16| {
+        let args = [
+            t.var(APP_PROC),
+            hwnd,
+            t.var(APP_MSG),
+            t.var(APP_WP),
+            t.var(APP_LP),
+        ];
+        Next::call(user32::address_of(cpu, "CallWindowProcA"), &args, next)
+    };
+    match (t.step, t.var(0)) {
+        (0, WINDOW_DEACTIVATE) => {
+            let id = t.var(APP_ID);
+            if let Some(d) = ddraw(cpu, id) {
+                *d.deactivated = true;
+            }
+            if state(cpu).display.mode_owner == id {
+                display::restore(cpu);
+            }
+            if !cpu.bus.win32.user.is_window(hwnd) {
+                return deliver(cpu, t, 2);
+            }
+            Next::call(
+                user32::address_of(cpu, "ShowWindow"),
+                &[hwnd, SW_SHOWMINNOACTIVE],
+                1,
+            )
+        }
+        (1, WINDOW_DEACTIVATE) => deliver(cpu, t, 2),
+        (0, WINDOW_REACTIVATE) => {
+            let (w, h) = user32::sysparams::screen_size(cpu);
+            let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+            let args = [hwnd, 0, 0, 0, w as u32, h as u32, flags];
+            Next::call(user32::address_of(cpu, "SetWindowPos"), &args, 1)
+        }
+        (1, WINDOW_REACTIVATE) => {
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            let args = [hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags];
+            Next::call(user32::address_of(cpu, "SetWindowPos"), &args, 2)
+        }
+        (2, WINDOW_REACTIVATE) => deliver(cpu, t, 3),
+        _ => Next::Done(value),
     }
 }
 
@@ -551,8 +647,67 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             chained.iter().find(|c| c.1 == hwnd).map(|c| c.2)
         });
     let target = original.unwrap_or_else(|| user32::address_of(cpu, "DefWindowProcA"));
+    if let Some(r) = app_activation(cpu, target, args) {
+        return r;
+    }
     let call = [target, hwnd, args[1], args[2], args[3]];
     user32::message::call_window_proc(cpu, &call)
+}
+
+/// What DirectDraw's procedure does with the message `args` when the
+/// activation leaves the program or comes back to it (`app_step`), for
+/// the window of the desktop's display's object in exclusive full-screen
+/// mode; None to pass it on to `target` as it is.
+///
+/// WM_ACTIVATEAPP with wParam FALSE starts `WINDOW_DEACTIVATE`. Once the
+/// window gave up the screen, a WM_ACTIVATEAPP with wParam TRUE while it
+/// is minimized is taken and goes no further; Windows 98 SE activates
+/// the minimized window when the other program's closes, and the
+/// program's procedure gets nothing but WM_ACTIVATE then. A WM_SIZE that
+/// isn't SIZE_MINIMIZED, while the window is the active one, posts it a
+/// WM_ACTIVATEAPP with wParam TRUE, as one comes after the window is
+/// restored there, and that one, or one while the window isn't
+/// minimized, starts `WINDOW_REACTIVATE`.
+fn app_activation(cpu: &mut Cpu, target: u32, args: &[u32]) -> Option<Option<u32>> {
+    use user32::message::{WM_ACTIVATEAPP, WM_SIZE};
+    const SIZE_MINIMIZED: u32 = 1;
+    let [hwnd, msg, wp, lp] = args[..] else {
+        return None;
+    };
+    if msg != WM_ACTIVATEAPP && msg != WM_SIZE {
+        return None;
+    }
+    let id = state(cpu).display.exclusive;
+    let d = ddraw(cpu, id)?;
+    let full = DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN;
+    if d.card || d.hwnd != hwnd || d.level & full != full {
+        return None;
+    }
+    let deactivated = *d.deactivated;
+    let user = &cpu.bus.win32.user;
+    let iconic = user
+        .window(hwnd)
+        .is_some_and(|w| w.style & user32::window::WS_MINIMIZE != 0);
+    let start = |cpu: &mut Cpu, kind: u32| {
+        let vars = vec![kind, hwnd, id, target, msg, 0, wp, lp];
+        Some(task::start(cpu, task::DD_ACTIVATE, vars, 0))
+    };
+    match msg {
+        WM_ACTIVATEAPP if wp == 0 && !deactivated => start(cpu, WINDOW_DEACTIVATE),
+        WM_ACTIVATEAPP if wp != 0 && deactivated && iconic => Some(Some(0)),
+        WM_ACTIVATEAPP if wp != 0 && deactivated => {
+            if let Some(d) = ddraw(cpu, id) {
+                *d.deactivated = false;
+            }
+            start(cpu, WINDOW_REACTIVATE)
+        }
+        WM_SIZE if wp != SIZE_MINIMIZED && deactivated && user.is_active(user.top_level(hwnd)) => {
+            let post = [hwnd, WM_ACTIVATEAPP, 1, 0];
+            user32::message::post_message(cpu, &post);
+            None
+        }
+        _ => None,
+    }
 }
 
 /// TestCooperativeLevel(this).
@@ -1135,5 +1290,6 @@ crate::state_fields!(DirectDraw {
     mode_changed,
     card,
     proc,
-    level_v1
+    level_v1,
+    deactivated
 });

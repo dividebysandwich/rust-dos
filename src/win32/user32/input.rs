@@ -1697,14 +1697,26 @@ fn activate_send(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32, step: u16
     window::send(cpu, hwnd, msg, wp, lp, step)
 }
 
-/// The top-level windows of the thread `tid`, each with WM_ACTIVATEAPP's
-/// wParam and lParam, for an activation's list.
-fn activate_app_list(state: &State, tid: u32, wp: u32, lp: u32, list: &mut Vec<u32>) {
-    if tid == 0 {
+/// The application of the window `hwnd` for WM_ACTIVATEAPP: its
+/// thread, or `winhelp::APP` for a top-level window of the help viewer,
+/// which is a program of its own on Windows (`winhelp::APP`); 0 for no
+/// window.
+fn app_of(state: &State, hwnd: u32) -> u32 {
+    match state.window(hwnd) {
+        Some(_) if super::winhelp::is_viewer_window(state, hwnd) => super::winhelp::APP,
+        Some(w) => w.tid,
+        None => 0,
+    }
+}
+
+/// The top-level windows of the application `app` (`app_of`), each with
+/// WM_ACTIVATEAPP's wParam and lParam, for an activation's list.
+fn activate_app_list(state: &State, app: u32, wp: u32, lp: u32, list: &mut Vec<u32>) {
+    if app == 0 {
         return;
     }
     for top in state.top_levels() {
-        if state.window(top).is_some_and(|w| w.tid == tid) {
+        if app_of(state, top) == app {
             list.extend([top, wp, lp]);
         }
     }
@@ -1794,17 +1806,19 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // WM_ACTIVATEAPP: to the thread the foreground came to;
                 // in the foreground queue when the active window's thread
                 // changes, as when a window is activated where none was,
-                // or between the Win16 tasks in the queue they share.
+                // or between the Win16 tasks in the queue they share. The
+                // help viewer's windows count as another thread's
+                // (`app_of`).
                 let state = user(cpu);
-                let old_tid = state.window(previous).map_or(0, |w| w.tid);
-                let new_tid = state.window(hwnd).map_or(0, |w| w.tid);
+                let old_app = app_of(state, previous);
+                let new_app = app_of(state, hwnd);
                 let in_front = state.input.foreground == queue;
                 let mut list = Vec::new();
                 if t.var(A_FLAGS) & F_SWITCHED != 0 {
-                    activate_app_list(state, new_tid, TRUE, t.var(A_OTHER), &mut list);
-                } else if old_tid != new_tid && (old_tid != 0 || in_front) {
-                    activate_app_list(state, old_tid, FALSE, new_tid, &mut list);
-                    activate_app_list(state, new_tid, TRUE, old_tid, &mut list);
+                    activate_app_list(state, new_app, TRUE, t.var(A_OTHER), &mut list);
+                } else if old_app != new_app && (old_app != 0 || in_front) {
+                    activate_app_list(state, old_app, FALSE, new_app, &mut list);
+                    activate_app_list(state, new_app, TRUE, old_app, &mut list);
                 }
                 for (i, v) in list.into_iter().enumerate() {
                     t.set(A_LIST + i, v);
@@ -1914,9 +1928,12 @@ fn deactivate_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
             2 => {
                 let running = current_tid(cpu);
                 let state = user(cpu);
-                let tid = state.window(t.var(D_ACTIVE)).map_or(running, |w| w.tid);
+                let app = match app_of(state, t.var(D_ACTIVE)) {
+                    0 => running,
+                    app => app,
+                };
                 let mut list = Vec::new();
-                activate_app_list(user(cpu), tid, FALSE, other, &mut list);
+                activate_app_list(state, app, FALSE, other, &mut list);
                 for (i, v) in list.into_iter().enumerate() {
                     t.set(D_LIST + i, v);
                 }
