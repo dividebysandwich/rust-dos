@@ -189,6 +189,17 @@ const EF_CREATED: u32 = 0x4000;
 /// It is a rich edit control (`riched32`): it paints its background in
 /// its own color and sends no WM_CTLCOLOR* for it.
 const EF_RICH: u32 = 0x8000;
+/// A rich edit's event mask, the bits of it that ask for an edit's own
+/// notifications (`ENM_KEPT`), shifted up by this much.
+const EF_ENM_SHIFT: u32 = 17;
+/// Rich Edit's event mask bits for EN_CHANGE, EN_UPDATE and EN_HSCROLL
+/// with EN_VSCROLL.
+const ENM_CHANGE: u32 = 0x0001;
+const ENM_UPDATE: u32 = 0x0002;
+const ENM_SCROLL: u32 = 0x0004;
+/// The event mask bits a rich edit keeps: those of the notifications it
+/// sends. The rest ask for WM_NOTIFY messages it doesn't send.
+const ENM_KEPT: u32 = ENM_CHANGE | ENM_UPDATE | ENM_SCROLL;
 
 /// The W32 version that saves `Edit::back`.
 pub const BACK_SAVED: u16 = 130;
@@ -1162,7 +1173,21 @@ impl Ctx {
         self.out
     }
 
+    /// WM_COMMAND with `code` to the parent. A rich edit sends EN_CHANGE,
+    /// EN_UPDATE, EN_HSCROLL and EN_VSCROLL only when its event mask
+    /// asks for them, and the mask is empty at first.
     fn notify(&mut self, cpu: &Cpu, code: u32) {
+        if self.e.flags & EF_RICH != 0 {
+            let asks = match code {
+                EN_CHANGE => ENM_CHANGE,
+                EN_UPDATE => ENM_UPDATE,
+                EN_HSCROLL | EN_VSCROLL => ENM_SCROLL,
+                _ => 0,
+            };
+            if asks != 0 && (self.e.flags >> EF_ENM_SHIFT) & asks == 0 {
+                return;
+            }
+        }
         let lp = self.hwnd;
         let wp = self.id | code << 16;
         self.out.send(cpu, self.e.parent, WM_COMMAND, wp, lp);
@@ -2973,6 +2998,26 @@ pub fn set_background(cpu: &mut Cpu, hwnd: u32, color: Option<u32>) -> u32 {
     **back = color.map_or(0, |c| BACK_SET | (c & 0x00FF_FFFF));
     paint::invalidate_rect(cpu, &[hwnd, 0, 1]);
     old
+}
+
+/// EM_SETEVENTMASK for the rich edit `hwnd`: keeps the bits of `mask`
+/// that ask for notifications it sends (`ENM_KEPT`) and gives the mask
+/// it had, those bits of it.
+pub fn set_event_mask(cpu: &mut Cpu, hwnd: u32, mask: u32) -> u32 {
+    let Some(w) = user(cpu).window_mut(hwnd) else {
+        return 0;
+    };
+    let flags = &mut w.control.edit.flags;
+    let old = (*flags >> EF_ENM_SHIFT) & ENM_KEPT;
+    *flags = (*flags & !(ENM_KEPT << EF_ENM_SHIFT)) | ((mask & ENM_KEPT) << EF_ENM_SHIFT);
+    old
+}
+
+/// EM_GETEVENTMASK for the rich edit `hwnd`, as `set_event_mask` keeps it.
+pub fn event_mask(cpu: &mut Cpu, hwnd: u32) -> u32 {
+    user(cpu)
+        .window(hwnd)
+        .map_or(0, |w| (w.control.edit.flags >> EF_ENM_SHIFT) & ENM_KEPT)
 }
 
 /// Whether the edit `hwnd` has no text.
