@@ -17,7 +17,7 @@
 typedef HRESULT (WINAPI *CREATE)(GUID *, LPDIRECTDRAW *, IUnknown *);
 
 static FILE *out;
-static HWND win, own;
+static HWND win, own, own2;
 static LPDIRECTDRAW dd;
 static LPDIRECTDRAWSURFACE pri, back, vid, sys;
 static int seq;
@@ -83,12 +83,13 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
 /* The owned popup: its show and position messages only. */
 static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
+    const char *who = h == own ? "owned" : "owned by owned";
     if (m == WM_SHOWWINDOW)
-        say("  %d owned WM_SHOWWINDOW w %08lX l %08lX visible %d\n", ++seq, (long)w, (long)l,
-            IsWindowVisible(h) ? 1 : 0);
+        say("  %d %s WM_SHOWWINDOW w %08lX l %08lX visible %d\n", ++seq, who, (long)w,
+            (long)l, IsWindowVisible(h) ? 1 : 0);
     else if (m == WM_WINDOWPOSCHANGED) {
         WINDOWPOS *p = (WINDOWPOS *)l;
-        say("  %d owned WM_WINDOWPOSCHANGED flags %04X\n", ++seq, p->flags);
+        say("  %d %s WM_WINDOWPOSCHANGED flags %04X\n", ++seq, who, p->flags);
     }
     if (m == WM_PAINT) {
         ValidateRect(h, NULL);
@@ -130,7 +131,8 @@ static void state(const char *step)
         " topmost %d\n", fg == win, cls, GetActiveWindow() == win, IsIconic(win) ? 1 : 0,
         IsWindowVisible(win) ? 1 : 0, r.left, r.top, r.right - r.left, r.bottom - r.top,
         (GetWindowLong(win, GWL_EXSTYLE) & WS_EX_TOPMOST) ? 1 : 0);
-    say("  owned popup: visible %d\n", IsWindowVisible(own) ? 1 : 0);
+    say("  owned popup: visible %d, the popup it owns: visible %d\n",
+        IsWindowVisible(own) ? 1 : 0, IsWindowVisible(own2) ? 1 : 0);
     dc = GetDC(NULL);
     say("  screen: %dx%d, %d bits\n", GetSystemMetrics(SM_CXSCREEN),
         GetSystemMetrics(SM_CYSCREEN), GetDeviceCaps(dc, BITSPIXEL));
@@ -219,6 +221,9 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     own = CreateWindowEx(0, "DDOWN", "owned", WS_POPUP | WS_VISIBLE, 0, 0,
                          GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), win,
                          NULL, inst, NULL);
+    /* A popup that the owned popup owns, as Outpost 2's main menu is. */
+    own2 = CreateWindowEx(0, "DDOWN", "owned by owned", WS_POPUP | WS_VISIBLE, 400, 20, 200,
+                          300, own, NULL, inst, NULL);
     pump(500);
     lib = LoadLibrary("DDRAW.DLL");
     create = (CREATE)GetProcAddress(lib, "DirectDrawCreate");

@@ -1309,15 +1309,15 @@ fn winhelp_shows_its_window_over_a_caller_that_raises_itself() {
 /// DirectDraw gives the screen back to the desktop and minimizes the
 /// game's window, so the viewer shows
 /// (`fixtures/probe-ddraw-deactivate`). The program makes a visible
-/// popup window and a full-screen popup that it owns, as Outpost 2
-/// does, takes exclusive mode on the first, sets 640x480 at 16 bits,
+/// popup window, a full-screen popup that it owns and a popup that the
+/// second owns, as Outpost 2 does, takes exclusive mode on the first, sets 640x480 at 16 bits,
 /// calls WinHelpA and takes its messages for a second: the viewer's
 /// window is the foreground one, the program's is minimized, and the
-/// owned popup is hidden, as Windows hides the windows a window owns as
-/// it is minimized. Then it closes the viewer, restores its window with
+/// owned popups are hidden, as Windows hides the windows a window owns,
+/// and those they own, as it is minimized. Then it closes the viewer, restores its window with
 /// ShowWindow(SW_RESTORE) and takes its messages again, as a player who
 /// clicks the game's button: the window isn't minimized any more, and
-/// the owned popup is visible again.
+/// the owned popups are visible again.
 #[test]
 fn a_help_window_takes_the_screen_from_exclusive_mode() {
     const WS_POPUP_VISIBLE: i32 = 0x9000_0000u32 as i32;
@@ -1374,32 +1374,42 @@ fn a_help_window_takes_the_screen_from_exclusive_mode() {
         call(a, l.import(2), &window)?;
         a.mov(esi, eax)?;
         check_nonzero(a, 0)?;
-        // The owned popup, kept on the stack.
-        for arg in [0, 0, 0] {
-            a.push(arg)?;
+        // The owned popup, then the popup it owns, kept on the stack.
+        for owner_at_esp in [false, true] {
+            for arg in [0, 0, 0] {
+                a.push(arg)?;
+            }
+            if owner_at_esp {
+                // The pushes above moved the first popup's handle down.
+                a.push(dword_ptr(esp + 12))?;
+            } else {
+                a.push(esi)?;
+            }
+            for arg in [480, 640, 0, 0, WS_POPUP_VISIBLE, 0, l.at(0x40), 0] {
+                a.push(arg)?;
+            }
+            a.call(l.import(2))?;
+            a.push(eax)?;
         }
-        a.push(esi)?;
-        for arg in [480, 640, 0, 0, WS_POPUP_VISIBLE, 0, l.at(0x40), 0] {
-            a.push(arg)?;
-        }
-        a.call(l.import(2))?;
-        a.push(eax)?;
-        // Bit 6 or 7 is cleared when the owned popup is visible, or not,
+        // Bit 6 or 7 is cleared when an owned popup is visible, or not,
         // when it shouldn't be.
         let owned_visible = |a: &mut CodeAssembler, expect: bool, bit: u32| {
-            let mut ok = a.create_label();
-            a.mov(eax, dword_ptr(esp))?;
-            a.push(eax)?;
-            a.call(l.import(11))?;
-            a.test(eax, eax)?;
-            if expect {
-                a.jnz(ok)?;
-            } else {
-                a.jz(ok)?;
+            for at in [0, 4] {
+                let mut ok = a.create_label();
+                a.mov(eax, dword_ptr(esp + at))?;
+                a.push(eax)?;
+                a.call(l.import(11))?;
+                a.test(eax, eax)?;
+                if expect {
+                    a.jnz(ok)?;
+                } else {
+                    a.jz(ok)?;
+                }
+                a.and(ebx, !(1i32 << bit))?;
+                a.set_label(&mut ok)?;
+                a.nop()?;
             }
-            a.and(ebx, !(1i32 << bit))?;
-            a.set_label(&mut ok)?;
-            a.nop()
+            Ok::<(), IcedError>(())
         };
         call(a, l.import(12), &[0, l.at(0x80), 0])?;
         check_eax(a, 0, 1)?;

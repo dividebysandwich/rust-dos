@@ -3692,13 +3692,16 @@ pub fn any_popup(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(any as u32)
 }
 
-/// ShowOwnedPopups(owner, show): the top-level windows `owner` owns are
-/// sent WM_SHOWWINDOW, which DefWindowProc acts on. Hiding goes to the
-/// visible ones (SW_PARENTCLOSING) and marks them; showing goes to the
-/// marked ones (SW_PARENTOPENING). ShowWindow calls it as it minimizes a
-/// window and as it restores one from minimized, so a full-screen popup
-/// that a minimized window owns doesn't cover the screen. The bottom
-/// window goes first, as in Wine.
+/// ShowOwnedPopups(owner, show): the top-level windows `owner` owns, and
+/// those that they own in turn, are sent WM_SHOWWINDOW, which
+/// DefWindowProc acts on. Hiding goes to the visible ones
+/// (SW_PARENTCLOSING) and marks them; showing goes to the marked ones
+/// (SW_PARENTOPENING). ShowWindow calls it as it minimizes a window and
+/// as it restores one from minimized, so a full-screen popup that a
+/// minimized window owns doesn't cover the screen. On Windows 98 SE a
+/// popup owned by an owned popup gets the message too, before the popup
+/// below it (`fixtures/probe-ddraw-deactivate`), so the windows go from
+/// the top of the z-order down.
 pub fn show_owned_popups(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (owner, show) = (args[0], args[1] != 0);
     if get(cpu, owner).is_none() {
@@ -3707,8 +3710,11 @@ pub fn show_owned_popups(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let send = address_of(cpu, "SendMessageA");
     let state = user(cpu);
     let mut calls = Vec::new();
-    for h in state.top_levels().into_iter().rev() {
-        let Some(w) = state.window_mut(h).filter(|w| w.owner == owner) else {
+    for h in state.top_levels() {
+        if !owned_by(state, h, owner) {
+            continue;
+        }
+        let Some(w) = state.window_mut(h) else {
             continue;
         };
         if show {
@@ -3725,6 +3731,22 @@ pub fn show_owned_popups(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(TRUE);
     }
     super::defwnd::call_each(cpu, TRUE, &calls)
+}
+
+/// Whether `owner` is `hwnd`'s owner, or its owner's, and so on.
+fn owned_by(state: &State, hwnd: u32, owner: u32) -> bool {
+    let mut h = hwnd;
+    // A chain of owners has no loop, but each step is a window more.
+    for _ in 0..state.windows.len() {
+        h = state.window(h).map_or(0, |w| w.owner);
+        if h == 0 {
+            return false;
+        }
+        if h == owner {
+            return true;
+        }
+    }
+    false
 }
 
 /// DeferWindowPos's handles hold the calls to make, which

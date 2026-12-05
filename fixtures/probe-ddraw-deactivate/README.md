@@ -8,18 +8,19 @@ another program's window becomes the active one, and when the
 program's window is active again.
 
 `ddact.c` makes a full-screen popup window and a second full-screen
-popup that the first owns, as Outpost 2 does, takes exclusive mode on
-the first with IDirectDraw (`DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN`), sets
-800x600 at 16 bits, a size the desktop (640x480 at 8 bits) doesn't have,
-and makes a primary surface with a back buffer, an off-screen surface in
-video memory and one in system memory. Then it starts Notepad and waits
-for it to be the foreground window, closes it, restores its own window
-with ShowWindow(SW_RESTORE) and calls SetForegroundWindow, and at last
-sets DDSCL_NORMAL. Its window procedure logs every message it gets, in
-order, with the screen's size when it comes; the owned popup's procedure
-logs WM_SHOWWINDOW and WM_WINDOWPOSCHANGED. At each step the program
-logs whether its window is the foreground, active, minimized, visible
-and topmost one, its rectangle, whether the owned popup is visible, the
+popup that the first owns and a smaller popup that the second owns, as
+Outpost 2's game and main menu are, takes exclusive mode on the first
+with IDirectDraw (`DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN`), sets 800x600 at
+16 bits, a size the desktop (640x480 at 8 bits) doesn't have, and makes
+a primary surface with a back buffer, an off-screen surface in video
+memory and one in system memory. Then it starts Notepad and waits for it
+to be the foreground window, closes it, restores its own window with
+ShowWindow(SW_RESTORE) and calls SetForegroundWindow, and at last sets
+DDSCL_NORMAL. Its window procedure logs every message it gets, in order,
+with the screen's size when it comes; the owned popups' procedure logs
+WM_SHOWWINDOW and WM_WINDOWPOSCHANGED. At each step the program logs
+whether its window is the foreground, active, minimized, visible and
+topmost one, its rectangle, whether each owned popup is visible, the
 screen's size and depth, GetDisplayMode, and what IsLost and Lock return
 for each surface, and it logs what a color fill, a Blt and a Flip
 return, and what Restore returns, while Notepad is in front and after.
@@ -32,13 +33,13 @@ it in the current folder.
 
 ## The run
 
-Windows 98 SE (GetVersion C0000A04) ran in 86Box 6.0 (build 9001) on
-an ax6bc board with a Pentium II at 350 MHz, 128 MB and a Voodoo3 3000
-PCI with 3dfx's driver, from a copy of an installed disk image, with
-the desktop at 640x480 and 256 colors. The program ran from the Start
-menu's Run. Its log is `results-win98se-86box.txt`, with CRLF turned
-into LF. Two earlier runs, without the owned popup, gave the same
-messages for the window in the same order.
+Windows 98 SE (GetVersion C0000A04) ran in 86Box 6.0 (build 9001) on an
+ax6bc board with a Pentium II at 350 MHz, 128 MB and a Voodoo3 3000 PCI
+with 3dfx's driver, from a copy of an installed disk image, with the
+desktop at 640x480 and 256 colors. The program ran from the Start menu's
+Run. Its log is `results-win98se-86box.txt`, with CRLF turned into LF.
+Four earlier runs, with fewer popups, gave the same messages for the
+window in the same order.
 
 ## Results
 
@@ -49,10 +50,11 @@ messages for the window in the same order.
   the desktop's size (WM_SIZE 640x480) and gets WM_DISPLAYCHANGE (8
   bits, 640x480). Then the window is minimized without being activated
   (flags 8170: SWP_SHOWWINDOW, SWP_NOACTIVATE), to 3000,3000, and
-  stays topmost. Before it moves, the owned popup gets WM_SHOWWINDOW
+  stays topmost. Before it moves, each owned popup gets WM_SHOWWINDOW
   with wParam FALSE and lParam SW_PARENTCLOSING (1), and DefWindowProc
   hides it: a second WM_SHOWWINDOW (FALSE, 0) comes, from ShowWindow.
-  Only then does WM_ACTIVATEAPP (FALSE) come.
+  The popup that the owned popup owns gets them first, then the owned
+  popup. Only then does WM_ACTIVATEAPP (FALSE) come.
 - **While another program is in front**, the primary, its back buffer
   and the off-screen surface in video memory are lost: IsLost, Lock, a
   color fill, Blt and Flip return DDERR_SURFACELOST (887601C2), and
@@ -62,14 +64,14 @@ messages for the window in the same order.
   WM_NCACTIVATE and WM_ACTIVATE, both with the minimized flag, and no
   WM_ACTIVATEAPP.
 - **The window is restored** (ShowWindow SW_RESTORE). It gets back its
-  last rectangle (640x480) and WM_SIZE. After the WM_SIZE, the owned
+  last rectangle (640x480) and WM_SIZE. After the WM_SIZE, each owned
   popup gets WM_SHOWWINDOW with wParam TRUE and lParam
-  SW_PARENTOPENING (3), then a second (TRUE, 0), and is visible again.
-  Then the window gets WM_ACTIVATE, and afterwards, as posted messages
-  come, DirectDraw makes it cover the screen (SWP_NOZORDER,
-  SWP_NOACTIVATE) and topmost (SWP_NOMOVE, SWP_NOSIZE,
-  SWP_NOACTIVATE), and then its procedure gets WM_ACTIVATEAPP with
-  wParam TRUE.
+  SW_PARENTOPENING (3), then a second (TRUE, 0), in the same order,
+  and both are visible again. Then the window gets WM_ACTIVATE, and
+  afterwards, as posted messages come, DirectDraw makes it cover the
+  screen (SWP_NOZORDER, SWP_NOACTIVATE) and topmost (SWP_NOMOVE,
+  SWP_NOSIZE, SWP_NOACTIVATE), and then its procedure gets
+  WM_ACTIVATEAPP with wParam TRUE.
 - **The mode stays the desktop's.** No WM_DISPLAYCHANGE comes, the
   screen stays 640x480 at 8 bits (86Box's window showed the desktop
   with the probe's 16-bit fill across it as stripes), and the surfaces
