@@ -199,7 +199,7 @@ impl Bus {
     /// Charge the bus time of the card installed (`vga.adapter`) on the
     /// bus a machine with a `model` gives it.
     pub fn set_video_card(&mut self, model: CpuModel) {
-        self.set_video_timings(Timings::of(self.vga.adapter, model));
+        self.set_video_timings(Timings::of(*self.vga.adapter, model));
     }
 
     /// Work the charges out again where the speed changed.

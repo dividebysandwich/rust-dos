@@ -213,7 +213,7 @@ mod tests {
     #[test]
     fn the_bios_modes_are_60_hz_with_262_lines() {
         let mut vga = VgaCard::new();
-        vga.adapter = super::super::adapter::Adapter::Cga;
+        *vga.adapter = super::super::adapter::Adapter::Cga;
         for mode in [VideoMode::Text40x25Color, VideoMode::Text80x25Color, VideoMode::Cga320x200Color] {
             vga.cga_set_mode(mode);
             let timing = vga.cga_timing().unwrap();

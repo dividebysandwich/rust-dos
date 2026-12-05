@@ -1340,7 +1340,7 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
     // The head stays known, so `fail` backs off and `finish` remembers it.
     o.phase = Phase::Armed { head, until };
     let fail = |cpu: &mut Cpu, why| {
-        cpu.bus.observe.on = true;
+        *cpu.bus.observe.on = true;
         cpu.bus.observe.fail(why)
     };
     if let Some(why) = cpu.bus.observe.failed.get() {
@@ -1454,7 +1454,7 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
         let copies = copy_blocks(cpu.bus.ram(), blocks);
         let o = &mut cpu.bus.observe;
         o.restart_ports();
-        o.on = true;
+        *o.on = true;
         let pass = Pass::new(seeds);
         o.phase = Phase::Count {
             head,
@@ -1488,7 +1488,7 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
             (live, flags & live, out)
         })
         .collect();
-    cpu.bus.observe.on = true;
+    *cpu.bus.observe.on = true;
     cpu.bus.observe.found = Some(super::Shape {
         head,
         seeds: pass.seeds.clone(),

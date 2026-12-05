@@ -1055,9 +1055,9 @@ impl Voodoo {
         if quiet && !self.gpu_behind.get() {
             return;
         }
-        let start = addr & self.fbi.mask;
+        let start = addr & *self.fbi.mask;
         let end = start as u64 + len as u64;
-        if end > self.fbi.mask as u64 + 1 {
+        if end > *self.fbi.mask as u64 + 1 {
             self.gpu_sync(0, self.fbi.ram.bytes() as u32);
         } else {
             self.gpu_sync(start, end as u32);

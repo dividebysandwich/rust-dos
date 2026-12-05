@@ -31,6 +31,8 @@ impl Bus {
             return;
         }
         self.lower_banshee_irq();
+        // Whether there is a card is part of `banshee_direct`'s answer.
+        crate::voodoo::watch::bump();
         self.voodoo = board.map(Voodoo::new);
         if let Some(v) = &mut self.voodoo {
             v.frame_cap = self.frame_cap.clone();
@@ -230,7 +232,7 @@ impl Bus {
             return false;
         }
         let _profile = self.profile.as_deref().map(|p| p.mem(addr, true));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(addr, self.ram.len());
         }
         self.voodoo_write_32(offset, value);
@@ -277,7 +279,7 @@ impl Bus {
             .profile
             .as_deref()
             .map(|p| p.mem_run(dst, true, (len / 4) as u64));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(dst, self.ram.len());
         }
         if run == MemoryRun::Fifo {
@@ -354,7 +356,7 @@ impl Bus {
             .profile
             .as_deref()
             .map(|p| p.mem_run(src, false, data.len().div_ceil(4) as u64));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped(src, self.ram.len());
         }
         if let Some(v) = &self.voodoo {
@@ -375,7 +377,7 @@ impl Bus {
             .profile
             .as_deref()
             .map(|p| p.mem_run(dst, true, data.len().div_ceil(4) as u64));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(dst, self.ram.len());
         }
         let _zone = crate::profile::zone(crate::profile::Zone::Voodoo);
@@ -398,7 +400,7 @@ impl Bus {
             .profile
             .as_deref()
             .map(|p| p.mem_run(dst, true, data.len().div_ceil(4) as u64));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(dst, self.ram.len());
         }
         let _zone = crate::profile::zone(crate::profile::Zone::Voodoo);

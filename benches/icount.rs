@@ -40,6 +40,7 @@ mod counted {
     #[library_benchmark]
     #[bench::interpreter(guest::running("icount_interpreter", CoreMode::Normal))]
     #[bench::recompiler(guest::running("icount_recompiler", CoreMode::Dynamic))]
+    #[bench::recompiler_voodoo3(guest::running_voodoo3("icount_recompiler_voodoo3"))]
     fn slice(mut cpu: Box<Cpu>) -> Box<Cpu> {
         guest::slice(&mut cpu);
         cpu
