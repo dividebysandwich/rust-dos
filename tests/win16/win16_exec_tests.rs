@@ -380,14 +380,14 @@ fn win32_marker() -> Vec<u8> {
 
 #[test]
 fn win_exec_of_a_win32_program_returns_once_it_is_idle() {
-    // WinExec("C:\WIN32.EXE"): as in Wine's LoadModule16, which gives a
-    // Win32 program 30 seconds to come up (WaitForInputIdle) before it
-    // returns 33, the program has run until it waits for input, or here
-    // until it ended, when WinExec returns: a setup that looks for an
-    // installer's window finds it. The Win32 program makes C:\MARK.TXT.
-    // The Windows 3.1 program ends with 1 when it can open that file once
-    // WinExec returned, 2 when it can't, and 10h when WinExec didn't give
-    // 33.
+    // WinExec("C:\WIN32.EXE"): as in Wine, whose WinExec16 starts a
+    // Win32 program through WINOLDAP, which gives it 10 seconds to come
+    // up (WaitForInputIdle) before the other tasks go on, the program has
+    // run until it waits for input, or here until it ended, when WinExec
+    // returns: a setup that looks for an installer's window finds it.
+    // The Win32 program makes C:\MARK.TXT. The Windows 3.1 program ends
+    // with 1 when it can open that file once WinExec returned, 2 when it
+    // can't, and 10h when WinExec didn't give 33.
     let mut code = Code::new();
     let path_at = code.here() + 2;
     code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
