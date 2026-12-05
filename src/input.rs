@@ -227,6 +227,9 @@ impl VirtualPad {
     /// `padmap::INPUTS` bits are set in `held`, letting go of the others.
     pub(crate) fn set(&mut self, sdl: &sdl3::Sdl, held: u32) -> Result<(), String> {
         use sdl3::gamepad::{Axis, Button};
+        // The face buttons by their place, as `padmap::INPUTS` names
+        // them: B at the bottom, A on the right, X at the top, Y on the
+        // left.
         const BUTTONS: [(&str, Button); 14] = [
             ("up", Button::DPadUp),
             ("down", Button::DPadDown),
@@ -234,8 +237,8 @@ impl VirtualPad {
             ("right", Button::DPadRight),
             ("b", Button::South),
             ("a", Button::East),
-            ("x", Button::West),
-            ("y", Button::North),
+            ("x", Button::North),
+            ("y", Button::West),
             ("l", Button::LeftShoulder),
             ("r", Button::RightShoulder),
             ("l3", Button::LeftStick),
