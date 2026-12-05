@@ -1716,6 +1716,17 @@ fn main() -> Result<ExitCode, String> {
             }
             toggle_ui!();
         }
+        // The first host pad opens, closes and moves through the settings
+        // window, before the window's opening or closing below takes the
+        // keyboard and mouse and pauses the machine in this frame.
+        let ui_pad = controllers.first().map(|pad| pad_snapshot(pad).inputs()).unwrap_or(0);
+        let now = std::time::Instant::now();
+        for event in pad_nav.update(ui_pad, ui.is_open(), settings.pad_menu_hold, now) {
+            match event {
+                rust_dos::config_ui::pad::PadEvent::Toggle => toggle_ui!(),
+                rust_dos::config_ui::pad::PadEvent::Key(key) => ui.key(key, &mut host!()),
+            }
+        }
 
         // The window opening or closing: it takes the keyboard and mouse
         // from the machine, which pauses but for the Mixer page, or while in
@@ -1785,17 +1796,8 @@ fn main() -> Result<ExitCode, String> {
             }
             padmap = mapping.map(rust_dos::padmap::PadMapper::new);
         }
-        // The first host pad opens, closes and moves through the settings
-        // window. While the window has the pad, the machine sees none of
-        // its inputs, nor those of the second pad.
-        let ui_pad = controllers.first().map(|pad| pad_snapshot(pad).inputs()).unwrap_or(0);
-        let now = std::time::Instant::now();
-        for event in pad_nav.update(ui_pad, ui.is_open(), settings.pad_menu_hold, now) {
-            match event {
-                rust_dos::config_ui::pad::PadEvent::Toggle => toggle_ui!(),
-                rust_dos::config_ui::pad::PadEvent::Key(key) => ui.key(key, &mut host!()),
-            }
-        }
+        // While the window has the first pad (see above), the machine sees
+        // none of its inputs, nor those of the second pad.
         let pad_kept = pad_nav.keeps_pad(ui.is_open());
         let mut wheel_view: Option<rust_dos::padmap::WheelView> = None;
         // A VR headset's controllers, while they are a gamepad, are the
@@ -1825,7 +1827,8 @@ fn main() -> Result<ExitCode, String> {
                 (0, Some(vr)) => Some(rust_dos::vr::joystick(&vr)),
                 _ => controllers.get(slot).map(pad_state),
             };
-            let pad = pad.map(|pad| if waiting || pad_kept { joystick::PadState::default() } else { pad });
+            let at_rest = waiting || pad_kept;
+            let pad = pad.map(|pad| if at_rest { joystick::PadState::default() } else { pad });
             let pad = pad.filter(|_| det.is_none());
             cpu.bus.joystick.set_pad(slot, pad);
         }

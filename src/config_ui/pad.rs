@@ -2,15 +2,20 @@
 //! with no keyboard. Select and Start held together for a second open the
 //! window and close it again (`pad_menu_hold`). While it is open the pad
 //! moves through it as the keys do: the D-pad or the left stick moves the
-//! selection, A is Enter, B is Esc, L and R go to the page before and
-//! after, L2 and R2 are Page Up and Page Down, and X is F1's help.
+//! selection, L and R go to the page before and after, and L2 and R2 are
+//! Page Up and Page Down. The face buttons go by where they are, not by
+//! their labels, which differ between pads: the right one is Enter, the
+//! bottom one Esc, the left one F1's help, and the top one F2's save, as
+//! the top one is in the libretro core's window.
 //!
 //! The hold has to win over a game's `[gamepad]` mapping, which can bind
 //! every input. Select and Start reach the game while they are held, as a
 //! press of either alone does; once the window opens or closes, the pad
 //! is the window's until every input is let go, so the game never sees
 //! the rest of the hold, and the window never sees the buttons that
-//! opened it.
+//! opened it. The same goes for a window closed with an input held,
+//! such as the bottom button's Esc: the game doesn't see that button
+//! pressed as the window goes.
 
 use super::UiKey;
 use crate::padmap::input_bit;
@@ -32,7 +37,7 @@ pub enum PadEvent {
 }
 
 /// The inputs that press each key, by `padmap::INPUTS` name.
-const KEYS: [(&[&str], UiKey); 10] = [
+const KEYS: [(&[&str], UiKey); 12] = [
     (&["up", "lstick_up"], UiKey::Up),
     (&["down", "lstick_down"], UiKey::Down),
     (&["left", "lstick_left"], UiKey::Left),
@@ -43,9 +48,12 @@ const KEYS: [(&[&str], UiKey); 10] = [
     (&["r"], UiKey::Tab),
     (&["l2"], UiKey::PageUp),
     (&["r2"], UiKey::PageDown),
+    // The left and the top face buttons, `x` and `y` in this program's
+    // padmap. The top one saves, as the RetroPad's X (also the top one)
+    // does in the libretro core's window.
+    (&["x"], UiKey::Help),
+    (&["y"], UiKey::Save),
 ];
-/// X: the help on what is selected.
-const HELP: &str = "x";
 
 fn bits(names: &[&str]) -> u32 {
     names
@@ -71,6 +79,8 @@ pub struct PadNav {
     claimed: bool,
     /// The key that repeats, and when it next does.
     repeat: Option<(UiKey, Instant)>,
+    /// The window open at the last `keeps_pad`.
+    open: bool,
 }
 
 impl PadNav {
@@ -104,9 +114,6 @@ impl PadNav {
                     }
                 }
             }
-            if pressed & bits(&[HELP]) != 0 {
-                events.push(PadEvent::Key(UiKey::Help));
-            }
             if let Some((key, at)) = self.repeat {
                 let mask = KEYS
                     .iter()
@@ -127,9 +134,15 @@ impl PadNav {
     }
 
     /// Whether the pad's inputs are kept from the machine: while the
-    /// window is open, and after a hold opened or closed it, until every
-    /// input is let go.
-    pub fn keeps_pad(&self, open: bool) -> bool {
+    /// window is open, and after a hold opened or closed it, or it closed
+    /// with an input held (the pad's Esc or Enter, or a key), until
+    /// every input is let go. Called each frame after `update`, with the
+    /// window as the pad's keys left it.
+    pub fn keeps_pad(&mut self, open: bool) -> bool {
+        if self.open && !open && self.held != 0 {
+            self.claimed = true;
+        }
+        self.open = open;
         open || self.claimed
     }
 }
@@ -214,6 +227,7 @@ mod tests {
             vec![PadEvent::Key(UiKey::Down)]
         );
         assert_eq!(press(&mut nav, "x"), vec![PadEvent::Key(UiKey::Help)]);
+        assert_eq!(press(&mut nav, "y"), vec![PadEvent::Key(UiKey::Save)]);
         assert!(
             nav.update(bit("a"), false, true, t).is_empty(),
             "closed: the machine's"
@@ -262,5 +276,24 @@ mod tests {
         nav.update(0, true, true, t + HOLD * 3);
         let keys = nav.update(bit("a"), true, true, t + HOLD * 4);
         assert_eq!(keys, vec![PadEvent::Key(UiKey::Enter)]);
+    }
+
+    #[test]
+    fn the_button_that_closes_the_window_stays_from_the_game() {
+        let t = Instant::now();
+        let mut nav = PadNav::default();
+        assert!(nav.keeps_pad(true));
+        assert_eq!(
+            nav.update(bit("b"), true, true, t),
+            vec![PadEvent::Key(UiKey::Esc)]
+        );
+        // Esc closed the window.
+        assert!(nav.keeps_pad(false), "B stays the window's until let go");
+        assert!(nav.update(bit("b"), false, true, t).is_empty());
+        assert!(nav.keeps_pad(false));
+        nav.update(0, false, true, t);
+        assert!(!nav.keeps_pad(false));
+        assert!(nav.update(bit("b"), false, true, t).is_empty());
+        assert!(!nav.keeps_pad(false), "a new press is the game's");
     }
 }

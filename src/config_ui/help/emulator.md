@@ -490,9 +490,11 @@ together for **one second** opens this settings window, and closes it
 again, for a handheld or a TV with only a gamepad. The game sees the two
 buttons until the window opens, and no button of the pad from then
 until every one is let go. In the window, the D-pad or the left stick
-moves, **A** chooses, **B** goes back, **L** and **R** change the page,
-**L2** and **R2** scroll a page, and **X** shows this help. Turn it
-**off** for a game that has you hold both buttons.
+moves, **L** and **R** change the page, and **L2** and **R2** scroll a
+page. The face buttons go by where they are: the **right** one chooses,
+the **bottom** one goes back, the **left** one shows this help, and the
+**top** one saves (F2). Turn it **off** for a game that has you hold
+both buttons.
 
 # Game fixes {#game-fixes}
 

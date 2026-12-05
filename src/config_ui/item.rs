@@ -571,6 +571,9 @@ impl Item {
             Item::MonitorEffects | Item::Post => frontend.window,
             // A thread of its own packs rewind's states.
             Item::Rewind | Item::RewindMemory => frontend.window,
+            // Only the program reads Select and Start held: the libretro
+            // core and the browser would show a switch that does nothing.
+            Item::PadMenuHold => frontend.window,
             // The frontend's own sound output has its own buffers.
             Item::AudioBlocksize | Item::AudioPrebuffer => frontend.window,
             // The browser has no sockets for a LAN.
