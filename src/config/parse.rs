@@ -71,6 +71,9 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     let mut vr_before_auto = true;
     // The [launch] section's lines, read once the text is.
     let mut launch_lines: Vec<(String, String)> = Vec::new();
+    // Whether the text has a [launch] header, which with no lines under it
+    // names no game either.
+    let mut launch_seen = false;
 
     for (index, raw) in text.lines().enumerate() {
         let mut warn = |msg: String| warnings.push(format!("line {}: {}", index + 1, msg));
@@ -82,6 +85,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
 
         if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
             section = Section::parse(name);
+            launch_seen |= section == Section::Launch;
             if section == Section::Unknown {
                 warn(format!("unknown section [{}]", name.trim().to_ascii_lowercase()));
             }
@@ -829,6 +833,9 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     let (launch, launch_warnings, launch_errors) = crate::launch::parse(&launch_lines);
     warnings.extend(launch_warnings);
     config.errors.extend(launch_errors);
+    if launch_seen && launch_lines.is_empty() {
+        config.errors.push("[launch] has no game= (the program that starts the game)".to_string());
+    }
     if let Some(launch) = &launch {
         config.autoexec.extend(launch.commands());
     }

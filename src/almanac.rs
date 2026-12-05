@@ -753,11 +753,16 @@ pub fn recommendation(slug: &str, version: Option<i64>) -> Result<Recommendation
 /// the one with that name and year, else the one with that name if only
 /// one has it, else the only game found. Else why none can be picked,
 /// with the games to choose from by slug.
-pub fn pick<'a>(found: &'a [GameSummary], name: &str, year: Option<i32>) -> Result<&'a GameSummary, String> {
+pub fn pick<'a>(
+    found: &'a [GameSummary],
+    name: &str,
+    year: Option<i32>,
+) -> Result<&'a GameSummary, String> {
     let key = crate::make_config::name_key(name);
     let named: Vec<&GameSummary> =
         found.iter().filter(|g| crate::make_config::name_key(&g.name) == key).collect();
-    let dated: Vec<&GameSummary> = named.iter().copied().filter(|g| year.is_some() && g.year == year).collect();
+    let dated: Vec<&GameSummary> =
+        named.iter().copied().filter(|g| year.is_some() && g.year == year).collect();
     let only = match (dated.as_slice(), named.as_slice(), found) {
         ([one], _, _) | ([], [one], _) => Some(*one),
         (_, [], [one]) => Some(one),

@@ -3109,7 +3109,7 @@ MONSTER.EXE
 | Setting | What it does |
 |---|---|
 | `game` | The program that starts the game, a full DOS path. The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
-| `installer` | The program that installs it, a full DOS path, run from its own folder when `game` isn't there. Without it, the game is only started. |
+| `installer` | The program that installs it, a full DOS path, run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
 | `args` | What follows the game's program on its command line. |
 | `exit` | `true` closes rust-dos when the game ends (`EXIT`). The default is `false`. |
 
@@ -3119,11 +3119,14 @@ name, `PROGRA~1` for `Program Files`. `DIR C:\` at the prompt after the
 install shows them. Keep `[autoexec]` for what has to happen before, such
 as `SET` lines or a `MOUNT`, and write the whole of `[autoexec]` yourself
 for a game that starts in another way (from its CD's menu program, or
-with a batch file that picks its options). The settings window's
-Emulator page edits only the `[autoexec]` lines; the `[launch]` ones
-stay as they are in the file. A `[launch]` that names no `game`, or a
-path that isn't a full DOS path, is an error: rust-dos doesn't start with
-it, nor launch a game whose profile has it.
+with a batch file that picks its options). A Windows setup run from the
+CD needs `SET TEMP=C:\WINDOWS\TEMP` there, as [running the setup on
+first start](#running-the-setup-on-first-start) says. The settings
+window's Emulator page edits only the `[autoexec]` lines; the `[launch]`
+ones stay as they are in the file. A `[launch]` that names no `game`, or
+a path that isn't a full DOS path or holds a character DOS names can't
+(such as `+`, `;` or `>`), is an error: rust-dos doesn't start with it,
+nor launch a game whose profile has it.
 
 ## Game profiles
 
@@ -5372,9 +5375,9 @@ whose folder is `DIR`, with its disc images in it, without starting the
 emulator. It takes the game's name and year from the folder's name when
 it is written as `Name (Year)`, the disc images from the folder (CUE
 sheets, ISO, CHD and the other [CD image](#cd-images) formats, in the
-order of their names, as one drive D:), and the installer from the
-first disc: the program its `AUTORUN.INF` opens, else its `SETUP.EXE`
-or `INSTALL.EXE`. It asks
+order of their names, one image of each disc, as one drive D:), and the
+installer from the first disc: the program its `AUTORUN.INF` opens,
+else its `SETUP.EXE` or `INSTALL.EXE`. It asks
 [almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) for the
 game's settings, finding the game by `--slug`, by the checksums of an
 installed `--program`, or by its name and year, and puts them over the
@@ -5399,21 +5402,24 @@ built-in Windows 98 SE, on the ToadForce for `exo`, as eXo's
 configurations for Rust-DOS have it, and on the Voodoo3 for the others.
 
 **A configuration that is there already.** With `exo`, the game's
-`.conf` in `!win9x`, and with `package`, the folder's `rust-dos.conf`, is
-read before it is replaced (which takes `--force`). Its settings go over
-the almanac's, so what was set for the game by hand stays. Its
-`[autoexec]` becomes a `[launch]` when it ends in the usual pattern: an
-`IF NOT EXIST` test of the game's program that runs the installer, the
-`C:` and `CD` lines to the program, the program itself (or `CALL` of a
-batch file), and an optional `EXIT`. The lines before that pattern, such
-as `SET TEMP=C:\`, stay in `[autoexec]`. Commands that start the game in
-another way, from a CD's menu program, with `GOTO` and `CHOICE`, or with
-`BOOT`, stay as they are, and `make-config` says so. Commands that test
-for one program and start another on the same drive are a mistake, and
-`make-config` stops with both paths: give the right one with
-`--game-program`. A configuration that starts the game from a
-`[launch]` already, as one `make-config` wrote does, keeps it, with its
-`[autoexec]` lines before it.
+`.conf` in `!win9x`, with `rust-dos`, the profile in `games` whose C: is
+the folder the game installs to, and with `package`, the folder's
+`rust-dos.conf`, is read before it is replaced (which takes `--force`).
+Its settings go over the almanac's, so what was set for the game by hand
+stays, and so do its `[game]` lines other than `name`, `year` and
+`publisher`. A `[launch]` section in it stays, after its `[autoexec]`
+lines, with `--installer`, `--args` and `--exit` put over it; one that
+can't be read stops `make-config`. Else its `[autoexec]` becomes a
+`[launch]` when it ends in the usual pattern: an `IF NOT EXIST` test of
+the game's program that runs the installer, with no arguments, the `C:`
+and `CD` lines to the program, the program itself (or `CALL` of a batch
+file), and an optional `EXIT`. The lines before that pattern, such as
+`SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program` too.
+Commands that start the game in another way, from a CD's menu program,
+with `GOTO` and `CHOICE`, or with `BOOT`, stay as they are, and
+`make-config` says so. Commands that test for one program and start
+another on the same drive are a mistake, and `make-config` stops with
+both paths: give the right one with `--game-program`.
 
 ```sh
 rust-dos make-config exo "D:\Exo\eXoWin9x\1998\Monster Truck Madness 2 (1998)" \
@@ -5456,7 +5462,9 @@ make, its commands), and writes `Name (Year).conf` beside it with the
 drives' paths from there, and `Name (Year).bat` in place of DOSBox's,
 starting `Emulators\Rust-DOS\rust-dos.exe` at the tree's root. Both take
 the name of eXo's batch file, whatever `--name` and `--year` say, and
-replacing it takes `--force`. The `dosbox.conf` stays. The commands
+replacing it takes `--force`. The `dosbox.conf` stays, and each run
+makes the configuration from it again, so `--force` also replaces what
+was changed by hand in the one an earlier run wrote. The commands
 become a `[launch]` where they end in the pattern above; a game started
 from a batch file of its own (`CALL RUN`) gets it as the `game`, and the
 lines before, such as a `PATH`, a `SET` or a memory manager, stay in

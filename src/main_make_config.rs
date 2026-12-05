@@ -12,7 +12,7 @@
 use crate::args::{Args, MakeConfigArgs};
 use rust_dos::almanac;
 use rust_dos::launch::{self, Launch};
-use rust_dos::make_config::{self, Game, Profile, Setting, Start};
+use rust_dos::make_config::{self, Game, Profile, Setting, Split, Start};
 use std::path::{Path, PathBuf};
 
 /// Write the configuration, or a collection's; the process's exit code.
@@ -169,6 +169,18 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
     if ask {
         match ask_almanac(make, &game) {
             Ok(Some((info, recommendation))) => {
+                // The only game a search found, whose name isn't the one
+                // searched for: say which, as it may be another game.
+                let searched = make.slug.is_none() && make.program.is_none();
+                let other = make_config::name_key(&info.name) != make_config::name_key(&game.name);
+                if searched && other {
+                    eprintln!(
+                        "rust-dos make-config: {} has {} for {}: --slug picks another",
+                        almanac::SITE,
+                        info.slug,
+                        game.name
+                    );
+                }
                 if make.name.is_none() && dosbox.is_none() {
                     game.name = info.name.clone();
                 }
@@ -204,63 +216,116 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
     if windows {
         platform = "win32".to_string();
     }
-
-    // A configuration of the game's that is there already: its settings
-    // over the almanac's, and its commands as a [launch], where they are
-    // the collections' pattern.
+    // The folder that is C:, which the installer writes into, and which
+    // has to be there. eXo's DOS games' drives are the collection's own.
+    let c_folder = match &dosbox {
+        Some(_) => None,
+        None => make.profile.c_folder(&dir, game.installed.as_deref()),
+    };
+    // Where the configuration goes: for rust-dos, the game's profile if
+    // it has one already.
+    let rust_dos_path = match make.profile {
+        Profile::RustDos => {
+            let config_dir = match (&make.config_dir, &args.config) {
+                (Some(dir), _) => absolute(dir)?,
+                (None, Some(config)) => {
+                    absolute(config)?.parent().map(Path::to_path_buf).unwrap_or_default()
+                }
+                (None, None) => rust_dos::config::default_path()
+                    .and_then(|p| p.parent().map(Path::to_path_buf))
+                    .ok_or("there is no configuration folder: give one with --config-dir")?,
+            };
+            let installed = c_folder.as_deref().unwrap_or(dir.as_path());
+            Some(make_config::rust_dos_path(&game.name, installed, &config_dir))
+        }
+        Profile::Exo | Profile::Package => None,
+    };
+    // A configuration of the game's that is there already (eXo's, for
+    // the exo profile): its settings over the almanac's, its [game] lines,
+    // its [launch], and its [autoexec] as a [launch] where its commands
+    // are the collections' pattern. For eXo's DOS games, the dosbox.conf
+    // is read each time in its place, and what an earlier run wrote is
+    // made again from it.
     let existing = match (&dosbox, make.profile) {
         (Some(_), _) => None,
-        (None, Profile::Exo) => make_config::exo_conf_path(&dir).filter(|p| p.is_file()),
-        (None, Profile::Package) => Some(dir.join("rust-dos.conf")).filter(|p| p.is_file()),
-        (None, Profile::RustDos) => None,
+        (None, Profile::Exo) => make_config::exo_conf_path(&dir),
+        (None, Profile::Package) => Some(dir.join("rust-dos.conf")),
+        (None, Profile::RustDos) => rust_dos_path.clone(),
     };
-    // The commands, with the file they come from.
+    let mut from_existing = None;
+    // Commands to split into setup lines and a [launch], with the file
+    // they come from.
     let mut commands = None;
-    // A [launch] the configuration there has already, made before by
-    // make-config or by hand, with its [autoexec] as the setup.
-    let mut kept = None;
     if let Some(d) = &dosbox {
         over = make_config::layer(over, &d.settings);
         game.comments.extend(d.warnings.iter().map(|w| format!("Not from DOSBox's: {}", w)));
         commands = Some((dir.join("dosbox.conf"), d.autoexec.clone()));
     }
-    if let Some(path) = &existing {
-        let bytes = std::fs::read(path).map_err(|e| format!("{}: {}", path.display(), e))?;
-        let text = rust_dos::dosstr::from_bytes(&bytes);
+    if let Some(path) = existing.filter(|p| p.is_file()) {
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
+        let text = rust_dos::dosstr::decode_cp437(&bytes);
         over = make_config::layer(over, &make_config::settings_of(&text));
+        game.game_extra = make_config::game_settings_of(&text);
         let lines = rust_dos::config::autoexec_lines(&text);
-        let base = path.parent().unwrap_or(dir.as_path());
-        match rust_dos::config::parse(&text, base, None).launch {
-            Some(launch) => {
-                let setup = lines.into_iter().filter(|l| !l.trim().is_empty()).collect();
-                kept = Some(make_config::Split { setup, launch });
-            }
-            None => commands = Some((path.clone(), lines)),
+        let base_dir = path.parent().unwrap_or(Path::new(""));
+        let parsed = rust_dos::config::parse(&text, base_dir, None);
+        // A [launch] with a mistake reads as none: its [autoexec] lines
+        // alone would then replace it, and the game would no longer start.
+        let has_launch = text.lines().any(|l| l.trim().eq_ignore_ascii_case("[launch]"));
+        if has_launch && parsed.launch.is_none() && make.game_program.is_none() {
+            return Err(format!(
+                "{}: its [launch] can't be read ({}): fix it, or give --game-program",
+                path.display(),
+                parsed.errors.join("; ")
+            ));
+        }
+        match (parsed.launch, &make.game_program) {
+            // A [launch] there already, as make-config writes it: it, after
+            // the [autoexec] lines as they are.
+            (Some(launch), None) => from_existing = Some(Ok(Split { setup: lines, launch })),
+            (Some(_), Some(_)) => game.setup = lines,
+            (None, _) => commands = Some((path, lines)),
         }
     }
-    let from_commands = match (kept, commands) {
-        _ if make.game_program.is_some() => None,
-        (Some(split), _) => Some(Ok(split)),
-        (None, Some((source, lines))) if !lines.is_empty() => {
-            Some(match make_config::split_autoexec(&lines) {
-                Ok(Some(split)) => Ok(split),
-                Ok(None) => Err(lines),
-                Err(e) => {
-                    return Err(format!("{}: {} (--game-program says which)", source.display(), e));
-                }
-            })
+    if let Some((source, lines)) = commands.filter(|(_, lines)| !lines.is_empty()) {
+        match (make_config::split_autoexec(&lines), &make.game_program) {
+            (Ok(Some(split)), None) => from_existing = Some(Ok(split)),
+            (Ok(None), None) => from_existing = Some(Err(lines)),
+            (Err(e), None) => {
+                return Err(format!("{}: {} (--game-program says which)", source.display(), e));
+            }
+            // --game-program says what starts the game: the lines before
+            // the commands that started it stay.
+            (Ok(Some(split)), Some(_)) => game.setup = split.setup,
+            (Err(mismatch), Some(_)) => game.setup = mismatch.setup,
+            (Ok(None), Some(_)) => eprintln!(
+                "rust-dos make-config: {}'s commands start the game in a way of their own: \
+                 --game-program's [launch] takes their place",
+                source.display()
+            ),
         }
-        (None, _) => None,
-    };
+    }
     game.settings = make_config::layer(make.profile.base_settings(&platform), &over);
 
-    let (start, outcome) = match (from_commands, &make.game_program, installer) {
-        (Some(Ok(split)), _, _) => {
+    // Whether the game closes Rust-DOS when it ends, where nothing says:
+    // for eXo's DOS games, as their DOSBox commands do (the import leaves
+    // out the EXIT they end with), else for the exo profile.
+    let exits = match &dosbox {
+        Some(d) => d.exits,
+        None => make.profile == Profile::Exo,
+    };
+    let (start, outcome) = match (from_existing, &make.game_program, installer) {
+        (Some(Ok(split)), _, installer) => {
             game.setup = split.setup;
             let mut launch = split.launch;
-            // DOSBox's import leaves out the EXIT its commands end with.
-            let exits = dosbox.as_ref().is_some_and(|d| d.exits);
-            launch.exit = make.exit.unwrap_or(launch.exit || exits);
+            let dosbox_exits = dosbox.as_ref().is_some_and(|d| d.exits);
+            launch.exit = make.exit.unwrap_or(launch.exit || dosbox_exits);
+            if let Some(args) = &make.game_args {
+                launch.args = Some(args.clone()).filter(|a| !a.is_empty());
+            }
+            if make.installer.is_some() {
+                launch.installer = installer;
+            }
             (Start::Launch(launch), Outcome::Launch)
         }
         (Some(Err(lines)), _, _) => (Start::Autoexec(lines), Outcome::OwnStart),
@@ -268,8 +333,8 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
             let launch = Launch {
                 game: launch::dos_path(program)?,
                 installer,
-                args: make.game_args.clone(),
-                exit: make.exit.unwrap_or(make.profile == Profile::Exo),
+                args: make.game_args.clone().filter(|a| !a.is_empty()),
+                exit: make.exit.unwrap_or(exits),
             };
             (Start::Launch(launch), Outcome::Launch)
         }
@@ -280,28 +345,14 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
     };
     game.start = start;
 
-    let files = match (make.profile, &dosbox) {
-        (Profile::Exo, Some(d)) => make_config::exo_dosbox_files(&game, &dir, d),
-        (Profile::Exo, None) => make_config::exo_files(&game, &dir)?,
-        (Profile::RustDos, _) => {
-            let config_dir = match (&make.config_dir, &args.config) {
-                (Some(dir), _) => absolute(dir)?,
-                (None, Some(config)) => absolute(config)?.parent().map(Path::to_path_buf).unwrap_or_default(),
-                (None, None) => rust_dos::config::default_path()
-                    .and_then(|p| p.parent().map(Path::to_path_buf))
-                    .ok_or("there is no configuration folder: give one with --config-dir")?,
-            };
-            vec![make_config::rust_dos_file(&game, &dir, &config_dir)]
+    let files = match (make.profile, &dosbox, rust_dos_path) {
+        (Profile::Exo, Some(d), _) => make_config::exo_dosbox_files(&game, &dir, d),
+        (Profile::Exo, None, _) => make_config::exo_files(&game, &dir)?,
+        (Profile::RustDos, _, Some(path)) => {
+            vec![make_config::rust_dos_file(&game, &dir, path)]
         }
-        (Profile::Package, _) => vec![make_config::package_file(&game, &dir)],
-    };
-    // The folder that is C:, which the installer writes into, and which
-    // has to be there. eXo's DOS games' drives are the collection's own.
-    let c_folder = match (make.profile, &dosbox) {
-        (Profile::Exo, Some(_)) => None,
-        (Profile::Exo, None) => Some(game.installed.clone().unwrap_or_else(|| dir.join("Game"))),
-        (Profile::RustDos, _) => Some(game.installed.clone().unwrap_or_else(|| dir.join("installed"))),
-        (Profile::Package, _) => game.installed.clone(),
+        (Profile::RustDos, _, None) => unreachable!("the rust-dos profile has its path"),
+        (Profile::Package, _, _) => vec![make_config::package_file(&game, &dir)],
     };
 
     if make.dry_run {
@@ -325,7 +376,8 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         if let Some(parent) = file.path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {}", parent.display(), e))?;
         }
-        std::fs::write(&file.path, &file.text).map_err(|e| format!("{}: {}", file.path.display(), e))?;
+        std::fs::write(&file.path, &file.text)
+            .map_err(|e| format!("{}: {}", file.path.display(), e))?;
         if !make.all {
             println!("{}", file.path.display());
         }
@@ -343,7 +395,8 @@ fn ask_almanac(
     let (slug, version) = match (&make.slug, &make.program) {
         (Some(slug), _) => (slug.clone(), None),
         (None, Some(program)) => {
-            let bytes = std::fs::read(program).map_err(|e| format!("{}: {}", program.display(), e))?;
+            let bytes =
+                std::fs::read(program).map_err(|e| format!("{}: {}", program.display(), e))?;
             let files = vec![almanac::file_info(&program.to_string_lossy(), &bytes)];
             let candidates = almanac::matches(&files, "", false)?;
             let Some(found) = candidates.into_iter().find(|c| c.hash_match) else {
