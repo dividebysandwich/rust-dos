@@ -930,3 +930,39 @@ fn a_defined_graphics_cursor_keeps_its_masks_and_hot_spot() {
     call(&mut cpu, 0x002A);
     assert_eq!((cpu.bx(), cpu.cx()), (0, 0));
 }
+
+#[test]
+fn the_saved_driver_state_keeps_the_defined_cursor() {
+    // AX=0016h saves the cursor a program defined with the rest of the
+    // driver's state, and AX=0017h brings it back: a program that saves
+    // the state around a child's run keeps its own cursor, whatever the
+    // child defines or resets.
+    let mut cpu = Cpu::new(PathBuf::from("."));
+    call(&mut cpu, 0x0000);
+    define_crosshair(&mut cpu);
+    let defined = cpu.bus.mouse.graphics_cursor;
+    cpu.set_bx(0);
+    call(&mut cpu, 0x0015);
+    assert_eq!(cpu.bx(), 82);
+    cpu.set_reg16(Register::ES, 0x3000);
+    cpu.set_dx(0);
+    call(&mut cpu, 0x0016);
+
+    call(&mut cpu, 0x0000);
+    assert_eq!(cpu.bus.mouse.graphics_cursor, None);
+    cpu.set_reg16(Register::ES, 0x3000);
+    cpu.set_dx(0);
+    call(&mut cpu, 0x0017);
+    assert_eq!(cpu.bus.mouse.graphics_cursor, defined);
+
+    // A state saved with the arrow brings the arrow back.
+    call(&mut cpu, 0x0000);
+    cpu.set_reg16(Register::ES, 0x3000);
+    cpu.set_dx(0);
+    call(&mut cpu, 0x0016);
+    define_crosshair(&mut cpu);
+    cpu.set_reg16(Register::ES, 0x3000);
+    cpu.set_dx(0);
+    call(&mut cpu, 0x0017);
+    assert_eq!(cpu.bus.mouse.graphics_cursor, None);
+}

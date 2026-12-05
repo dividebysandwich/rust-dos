@@ -30,10 +30,10 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
             }
         }
     }
-    if let Some((x, y)) = mouse_origin(frame, bus) {
-        match &bus.mouse.graphics_cursor {
-            Some(shape) => draw_mouse_cursor(frame, x, y, shape),
-            None => draw_default_mouse_cursor(frame, x, y),
+    if let Some(mouse) = mouse_cursor(frame, bus) {
+        match mouse.shape {
+            Some(shape) => draw_mouse_cursor(frame, &mouse, shape),
+            None => draw_default_mouse_cursor(frame, mouse.x, mouse.y),
         }
     }
 }
@@ -52,11 +52,13 @@ pub fn cursor_rows(frame: &Frame, bus: &Bus, cursor_visible: bool) -> std::ops::
     if let Some((_, text)) = text_cursor(frame, bus, cursor_visible) {
         rows = super::compose::union(rows, text);
     }
-    if let Some((x, y)) = mouse_origin(frame, bus) {
+    if let Some(mouse) = mouse_cursor(frame, bus) {
         let (w, h) = (frame.width as i32, frame.height as i32);
-        if x < w && x + 16 > 0 {
+        let (x, y) = (mouse.x, mouse.y);
+        let (sx, sy) = mouse.scale;
+        if x < w && x + 16 * sx > 0 {
             let first = y.clamp(0, h) as usize;
-            let end = (y + CURSOR_ARROW.len() as i32).clamp(0, h) as usize;
+            let end = (y + CURSOR_ARROW.len() as i32 * sy).clamp(0, h) as usize;
             rows = super::compose::union(rows, first..end);
         }
     }
@@ -136,19 +138,48 @@ fn draw_windows_cursor(frame: &mut Frame, image: &CursorImage, rect: CursorRect)
     }
 }
 
-/// Where the mouse cursor's bitmap starts on the frame: the cursor's
-/// position less the hot spot of the shape the program defined (INT 33h
-/// AX=0009h).
-fn mouse_origin(frame: &Frame, bus: &Bus) -> Option<(i32, i32)> {
+/// The mouse driver's cursor as `draw_cursors` draws it on a frame.
+struct MouseCursor<'a> {
+    /// The bitmap's top-left corner: the cursor's position less the hot
+    /// spot.
+    x: i32,
+    y: i32,
+    /// The shape the program defined (INT 33h AX=0009h), or `None` for
+    /// the arrow.
+    shape: Option<&'a GraphicsCursor>,
+    /// How many frame pixels across and down a pixel of the bitmap takes.
+    scale: (i32, i32),
+}
+
+/// Where the mouse driver's cursor goes on `frame`, while it shows.
+///
+/// The driver draws the shape a program defined only in graphics modes,
+/// a bit of its masks to a pixel of the mode, with its hot spot at the
+/// cursor's position. The frame doubles the pixels of a 320x200 mode
+/// each way, and those of a 640x200 mode down (`frame_size`), so a bit
+/// takes 2x2 frame pixels in the first and 1x2 in the second. Text
+/// modes have the driver's text cursor (AX=000Ah) instead, for which
+/// the arrow stands, as it does where the program defined no shape.
+fn mouse_cursor<'a>(frame: &Frame, bus: &'a Bus) -> Option<MouseCursor<'a>> {
     if !bus.mouse.installed || bus.mouse.hide_counter > 0 {
         return None;
     }
     let (virt_w, virt_h) = bus.mouse.virtual_screen(bus);
-    let (hot_x, hot_y) = bus.mouse.graphics_cursor.map_or((0, 0), |c| (c.hot_x, c.hot_y));
-    Some((
-        (bus.mouse.x as i64 * frame.width as i64 / virt_w as i64) as i32 - hot_x as i32,
-        (bus.mouse.y as i64 * frame.height as i64 / virt_h as i64) as i32 - hot_y as i32,
-    ))
+    let x = (bus.mouse.x as i64 * frame.width as i64 / virt_w as i64) as i32;
+    let y = (bus.mouse.y as i64 * frame.height as i64 / virt_h as i64) as i32;
+    let text_mode = super::text::geometry(bus).is_some();
+    let Some(shape) = bus.mouse.graphics_cursor.as_ref().filter(|_| !text_mode) else {
+        return Some(MouseCursor { x, y, shape: None, scale: (1, 1) });
+    };
+    let (mode_w, mode_h) = bus.adapter_display_size();
+    let scale = |frame_px: u32, mode_px: usize| (frame_px as usize / mode_px.max(1)).max(1) as i32;
+    let (sx, sy) = (scale(frame.width, mode_w), scale(frame.height, mode_h));
+    Some(MouseCursor {
+        x: x - shape.hot_x as i32 * sx,
+        y: y - shape.hot_y as i32 * sy,
+        shape: Some(shape),
+        scale: (sx, sy),
+    })
 }
 
 // The CRTC's shape is in font scanlines. The BIOS data area keeps the
@@ -226,6 +257,10 @@ pub fn cursors_key(bus: &Bus, cursor_visible: bool) -> u64 {
     if bus.mouse.installed && bus.mouse.hide_counter <= 0 {
         (bus.mouse.virtual_screen(bus), bus.mouse.x, bus.mouse.y).hash(&mut h);
         bus.mouse.graphics_cursor.hash(&mut h);
+        if bus.mouse.graphics_cursor.is_some() {
+            // The mode's pixels set the shape's scale (`mouse_cursor`).
+            bus.adapter_display_size().hash(&mut h);
+        }
     }
     if let Some((image, at)) = shown_windows_cursor(bus) {
         (cursor::screen_size(&bus.win32), at, image).hash(&mut h);
@@ -335,24 +370,29 @@ const CURSOR_ARROW: [[u8; 16]; 16] = [
     [0,0,0,0,0,0,2,2,2,0,0,0,0,0,0,0],
 ];
 
-/// Draw a cursor the program defined (INT 33h AX=0009h) with its top-left
-/// corner at (`origin_x`, `origin_y`): where the screen mask's bit is 0
-/// the pixel is cleared to black, and where the cursor mask's is 1 it is
-/// XORed with white, so a pixel both masks leave set is inverted.
-fn draw_mouse_cursor(frame: &mut Frame, origin_x: i32, origin_y: i32, shape: &GraphicsCursor) {
+/// Draw `shape`, a cursor the program defined (INT 33h AX=0009h), where
+/// `mouse` says: where the screen mask's bit is 0 the pixels are cleared
+/// to black, and where the cursor mask's is 1 they are XORed with white,
+/// so pixels both masks leave set are inverted.
+fn draw_mouse_cursor(frame: &mut Frame, mouse: &MouseCursor, shape: &GraphicsCursor) {
     let (w, h) = (frame.width as i32, frame.height as i32);
+    let (sx, sy) = mouse.scale;
     for (row, (&screen, &cursor)) in shape.screen.iter().zip(&shape.cursor).enumerate() {
         for col in 0..16 {
             let bit = 0x8000u16 >> col;
             let (and, xor) = (screen & bit != 0, cursor & bit != 0);
-            let (x, y) = (origin_x + col, origin_y + row as i32);
-            if (and && !xor) || x < 0 || y < 0 || x >= w || y >= h {
+            if and && !xor {
                 continue;
             }
-            let at = (y * w + x) as usize * 4;
-            frame.mark_overlay(x as usize, y as usize);
-            for c in &mut frame.rgba[at..at + 3] {
-                *c = if and { *c } else { 0 } ^ if xor { 0xFF } else { 0 };
+            let (left, top) = (mouse.x + col * sx, mouse.y + row as i32 * sy);
+            for y in (top..top + sy).filter(|y| (0..h).contains(y)) {
+                for x in (left..left + sx).filter(|x| (0..w).contains(x)) {
+                    let at = (y * w + x) as usize * 4;
+                    frame.mark_overlay(x as usize, y as usize);
+                    for c in &mut frame.rgba[at..at + 3] {
+                        *c = if and { *c } else { 0 } ^ if xor { 0xFF } else { 0 };
+                    }
+                }
             }
         }
     }
