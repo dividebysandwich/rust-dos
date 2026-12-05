@@ -35,8 +35,9 @@
 //! Color depth (`true_color`). Its own size is 640x480, or the one of
 //! `DESKTOP_SIZES` the `win32_desktop` setting names, as Display
 //! Properties set it on Windows. ChangeDisplaySettings can make it one
-//! of the other `DESKTOP_SIZES` at the same depth, until it gives the
-//! desktop's own size back or the process that set it ends.
+//! of the adapter's other sizes (`desktop_sizes`) at the same depth,
+//! until it gives the desktop's own size back or the process that set
+//! it ends.
 
 use crate::config::DesktopSize;
 use crate::cpu::Cpu;
@@ -84,6 +85,21 @@ pub const SIZES: [(u32, u32); 6] = [
 
 /// The sizes DirectDraw offers on a ToadForce beyond `SIZES`.
 pub const TOADFORCE_SIZES: [(u32, u32); 3] = [(1152, 864), (1280, 1024), (1600, 1200)];
+
+/// The sizes the desktop can take on this adapter, which
+/// EnumDisplaySettings lists and ChangeDisplaySettings sets:
+/// `DESKTOP_SIZES`, and on a ToadForce the larger ones its DirectDraw
+/// offers too (`TOADFORCE_SIZES`). Windows takes both lists from the
+/// display driver's one, so a size DirectDraw sets the desktop can
+/// have.
+pub fn desktop_sizes(cpu: &Cpu) -> Vec<(u32, u32)> {
+    let more: &[(u32, u32)] = if is_toadforce(cpu) {
+        &TOADFORCE_SIZES
+    } else {
+        &[]
+    };
+    DESKTOP_SIZES.iter().chain(more).copied().collect()
+}
 
 /// Whether the display adapter is a Banshee or Voodoo3, whose own memory
 /// and modes the screen is in.
@@ -255,7 +271,7 @@ pub fn set_desktop_mode(cpu: &mut Cpu) {
     }
 }
 
-/// Make the desktop `size` (one of `DESKTOP_SIZES`) for the process
+/// Make the desktop `size` (one of `desktop_sizes`) for the process
 /// `pid`, or with None its own size again. Only the setting changes:
 /// the caller sets the mode on the adapter if the desktop shows.
 pub fn set_desktop_size(cpu: &mut Cpu, size: Option<(u32, u32)>, pid: u32) {
