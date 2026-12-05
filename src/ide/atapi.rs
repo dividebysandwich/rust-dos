@@ -19,7 +19,7 @@
 use super::{BSY, DRDY, DRQ, DSC, ERR, Env, ticks};
 use crate::cdrom::audio::PlayState;
 use crate::cdrom::cue::TrackMode;
-use crate::cdrom::image::{CdImage, QPosition};
+use crate::cdrom::image::{CdImage, QPosition, Unreadable};
 use crate::cdrom::timing::{Geometry, Head};
 use crate::cdrom::{DATA_SECTOR, LBA_OFFSET, RAW_SECTOR, lba_to_msf};
 
@@ -1155,7 +1155,8 @@ impl Atapi {
                     .then(|| fields[0].start)
                     .filter(|&s| s == 16 || s == 24);
                 let read = match (main, user) {
-                    (0, _) => Ok(()),
+                    // The subchannel alone, of a sector the drive reaches.
+                    (0, _) => image.check_reach(lba),
                     // Form 1 or Mode 1 user data alone: what an image
                     // of 2048-byte sectors holds.
                     (_, Some(_)) => {
@@ -1202,9 +1203,9 @@ impl Atapi {
                     }
                 });
                 if let Err(e) = read {
-                    if crate::cdrom::image::is_unreadable(&e) {
+                    if let Some(kind) = crate::cdrom::image::unreadable_kind(&e) {
                         self.log.push(format!("[IDE] CD-ROM read error: {}", e));
-                        unreadable = Some(lba);
+                        unreadable = Some((lba, kind));
                     }
                     // The head stays at the sector that failed, for READ
                     // SUB-CHANNEL.
@@ -1228,7 +1229,18 @@ impl Atapi {
                 // layout this drive doesn't make. The disc isn't at fault,
                 // as a medium error would say.
                 self.set_sense(0x05, 0x24, 0);
-            } else if let Some(lba) = unreadable {
+            } else if let Some((_, Unreadable::OutOfReach)) = unreadable {
+                // The first 50 sectors of the first track's pregap, which
+                // an LG BU40N doesn't reach: READ CD MSF fails at once with
+                // ILLEGAL REQUEST, INVALID FIELD IN CDB, and READ CD by
+                // LBA with MEDIUM ERROR, NO SEEK COMPLETE
+                // (`tests/devices/data/cd-drive-pregap.md`). READ(10) and
+                // READ(12) address it by LBA too.
+                match self.cdb[0] {
+                    0xB9 => self.set_sense(0x05, 0x24, 0),
+                    _ => self.set_sense(0x03, 0x02, 0),
+                }
+            } else if let Some((lba, _)) = unreadable {
                 // MEDIUM ERROR, L-EC UNCORRECTABLE ERROR (11h/05h): what
                 // a real drive (an LG BU40N) says of a pressed disc's
                 // sector it can't read, to READ(10) and READ CD, and what

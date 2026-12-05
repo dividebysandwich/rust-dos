@@ -109,8 +109,11 @@ of these, changed or not:
 In any file, the keys that a plan types and a patch included, never
 commit:
 
-- serial numbers, CD keys, tokens, or hashes of them. Do a setup step
-  that asks for one before the plan, in the installed program;
+- serial numbers, CD keys, the answers to a copy protection's
+  questions, tokens, or hashes of them. Typing them in the emulated
+  machine for a test needs no approval (`AGENTS.md`), but do a setup
+  step that asks for one before the plan, in the installed program, or
+  keep a plan that types one local;
 - people's names, email addresses, account names and host names, except
   in the text of a license that has to be included (below). Where a
   program asks for a player's name, the plan types a made-up one;

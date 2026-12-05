@@ -223,8 +223,8 @@ when:
 - a process that started in it has used 1 s of processor time or more,
   such as a build, a test or an emulator; or
 - the other processes together, those that were running before it
-  included, have used more than half the other processes' limit over
-  the stretch: 0.25 cores, 30 s of processor time in 120 s, with the
+  included, have used more than 0.8 of the other processes' limit over
+  the stretch: 0.4 cores, 48 s of processor time in 120 s, with the
   default `--other-cpu`. This sum is the machine's busy time less the
   tool's own, so it counts processes that start and end between two
   looks too.
@@ -235,10 +235,15 @@ small tasks (taskhostw, SoftLandingTask). Measured on Windows,
 `git status`, `node -e 1`, `bash -c 'sleep 1'`, `gh pr list` and a
 `pwsh` start took 0.02 to 0.2 s each. Under the default limit, a pair
 whose window takes 60 s allows the other processes 30 s, so a process
-under 1 s takes at most about 3 % of that. The half-limit sum leaves
-room for what a pair adds to the other processes' time, such as the
-sound and display work that the emulator causes: in the counted pairs
-of a session in a quiet night, other processes used 0.13 to 0.37
+under 1 s takes at most about 3 % of that. The sum's limit sits above
+what an idle desktop uses and below the pairs' limit. A machine with
+nothing else to do used 0.25 to 0.35 cores (the desktop compositor, the
+antivirus' scanner, the agents' own sessions), so a limit of half the
+pairs' one, 0.25 cores, let no 120 s stretch pass and few 30 s ones.
+What a pair adds to the other processes' time, such as the sound and
+display work that the emulator causes, is judged in the pair itself,
+which runs again when the others go over the limit: in the counted
+pairs of a session in a quiet night, other processes used 0.13 to 0.37
 cores.
 
 A disturbance starts the 120 s again. The tool prints a line for each

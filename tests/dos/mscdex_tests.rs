@@ -585,7 +585,7 @@ fn the_head_after_a_failed_read_a_play_a_disc_change_and_a_state() {
     // A read that runs into the lead-out stops the head on the last
     // sector of the disc, and sector numbers off the disc don't move it:
     // here the lead-in's last, before the first track's pregap (-150 to
-    // -1, which reads).
+    // -1, which is on the disc).
     assert_eq!(read_raw(&mut cpu, leadout - 1, 3), 0x8108);
     assert_eq!(head(&mut cpu, 0), leadout - 1);
     let lead_in = 0u32.wrapping_sub(151);
