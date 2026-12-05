@@ -3378,6 +3378,7 @@ mod tests {
         let mut part = prims[20..26].to_vec();
         part.push(Prim::Triangle([30, 31, verts.len() as u32], 30, 7));
         part.extend_from_slice(&prims[prims.len() - 4..]);
+        let mut part_drawn = 0;
         for (fill, cull, clip, shade) in modes {
             let setup = Setup {
                 fill,
@@ -3419,8 +3420,10 @@ mod tests {
                 }
                 let case = format!("draw {k} fill {fill} cull {cull} clip {clip} shade {shade}");
                 assert_eq!(once, counted, "{case}");
-                if k == 0 {
-                    assert!(once.triangles + once.lines + once.points > 0, "{case}");
+                let any = once.triangles + once.lines + once.points;
+                match k {
+                    0 => assert!(any > 0, "{case}"),
+                    _ => part_drawn += any,
                 }
                 assert_eq!(
                     format!("{:?}", drawn_once.triangles),
@@ -3439,5 +3442,6 @@ mod tests {
                 );
             }
         }
+        assert!(part_drawn > 0, "the partial draw drew nothing");
     }
 }
