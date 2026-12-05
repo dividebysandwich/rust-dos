@@ -131,7 +131,7 @@ impl Launch {
             lines.push(format!("CD {}", folder));
             lines.push(format!("IF NOT EXIST {} {}", self.game, name));
         }
-        let (drive, folder, name) = split(&self.game);
+        let (drive, folder, _) = split(&self.game);
         lines.push(drive.to_string());
         lines.push(format!("CD {}", folder));
         lines.push(format!("{}{}", self.call(), self.command()));
