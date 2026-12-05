@@ -203,6 +203,9 @@ def plan_stops(plan, s):
                    "or its start time isn't the scene's")
     if not isinstance(plan.get("stops"), list):
         raise Stop("the plan has no stops")
+    settle = plan.get("click_settle_ms", 0)
+    if type(settle) is not int or settle < 0:
+        raise Stop("the plan's click_settle_ms isn't a whole number, 0 or more")
     out, last, down = [], 0, set()
     for stop in plan["stops"]:
         if "break" in stop:
@@ -670,7 +673,11 @@ def save_state(server, s, name, home):
             or field(first, "deterministic.start_time") != s["start_time"]:
         raise Stop("not paused at power-on, or another start time")
     cleared, stops, inputs = clear_locks(server), [], []
-    for stop in plan_stops(read_json(home_of(name) + "/plan.json"), s) + [{"ms": s["save_ms"]}]:
+    plan = read_json(home_of(name) + "/plan.json")
+    # fixtures/run.py's click_settle_ms: without it, a click presses in
+    # the frame of the move, as the plans before it were recorded.
+    settle = plan.get("click_settle_ms", 0)
+    for stop in plan_stops(plan, s) + [{"ms": s["save_ms"]}]:
         t = stop["ms"]
         op = server.json("POST", "/api/control/resume", {"until_ms": t}).get("op")
         r = server.json("GET", "/api/control/wait?op=%d&timeout_ms=%d" % (op, WAIT_MS), limit=660)
@@ -682,7 +689,9 @@ def save_state(server, s, name, home):
         stops.append([t, ns, at["icount"]])
         check_inputs(server, inputs, t == s["save_ms"])
         if "input" in stop:
-            reply = server.json("POST", "/api/input/batch?wait=false", {"events": stop["input"]})
+            events = [{"settle_ms": settle, **e} if e.get("type") == "mouse" else e
+                      for e in stop["input"]]
+            reply = server.json("POST", "/api/input/batch?wait=false", {"events": events})
             if reply.get("held") is not True:
                 raise Stop("the input of the stop at %d ms wasn't held" % t)
             inputs.append({"ms": t, "op": field(reply, "op"), "sent_ns": ns, "delivered_ns": None})

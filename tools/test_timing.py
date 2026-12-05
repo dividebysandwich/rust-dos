@@ -582,6 +582,17 @@ class Runs(unittest.TestCase):
         pictures = [x for x in server.sent if x[1] == "/api/screenshot"]
         self.assertEqual(len(pictures), 1)  # the plan's shots aren't taken
 
+    def test_save_settles_clicks_as_the_plan_says(self):
+        click = {"type": "mouse", "action": "click", "x": 1, "y": 2}
+        for more, settle in (({}, 0), ({"click_settle_ms": 50}, 50)):
+            os.remove(self.home + "/plan.json")
+            t.save_new(self.home + "/plan.json",
+                       json.dumps(plan({"ms": 500, "input": [click]}, **more)).encode())
+            server = SaveServer()
+            self.save(server)
+            sent = [x[2] for x in server.sent if "input" in x[1]]
+            self.assertEqual(sent, [{"events": [{**click, "settle_ms": settle}]}])
+
     def test_save_stops(self):
         for text, changed in (
                 ("no startup pause", {"startup": "time"}), ("not paused", {"paused": False}),

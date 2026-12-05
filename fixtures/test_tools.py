@@ -198,6 +198,18 @@ class Run(Tools):
     def test_locks_on_at_the_end_stop_the_run(self):
         self.incomplete("is on at the end", locks_at_end=0x20)
 
+    def test_clicks_settle_as_the_plan_says(self):
+        click = {"type": "mouse", "action": "click", "x": 1, "y": 2}
+        own = {**click, "settle_ms": 30}
+        key = {"type": "key", "key": "a"}
+        # Plans without click_settle_ms press in the frame of the move,
+        # as they were recorded.
+        self.assertEqual(self.run.settled([click, key], 0), [{**click, "settle_ms": 0}, key])
+        self.assertEqual(self.run.settled([click, own], 50), [{**click, "settle_ms": 50}, own])
+        self.plan["click_settle_ms"] = 50
+        self.plan["stops"][0]["input"] = [click]
+        self.complete()
+
     def test_a_plan_can_press_each_lock_an_even_number_of_times(self):
         # Opened and closed again, as a game's inventory is.
         caps = {"type": "key", "key": "capslock"}
@@ -1117,6 +1129,8 @@ class Run(Tools):
             (lambda plan: plan.update(answers={}), "each setup has its own instead"),
             (lambda plan: plan.update(start_time=5), "start_time"),
             (lambda plan: plan["drives"].pop("C"), "no drive C"),
+            (lambda plan: plan.update(click_settle_ms=-1), "click_settle_ms"),
+            (lambda plan: plan.update(click_settle_ms=50.0), "click_settle_ms"),
             (lambda plan: plan["drives"]["C"].update(how="write"), "overlay, copy or read-only"),
             (lambda plan: plan["setups"]["gl"].update(window="shown"), "hidden or none"),
             (
