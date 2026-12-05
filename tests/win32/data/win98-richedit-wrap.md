@@ -37,12 +37,13 @@ The same program ran on the built-in Windows 98 SE (`win32=true`,
 - **WS_HSCROLL** goes from the style of a control without
   ES_AUTOHSCROLL. A control with ES_AUTOHSCROLL keeps it, as its one
   line is wider than the control.
-- **WS_VSCROLL** goes from every style while the text fits, as none of
+- **WS_VSCROLL** goes from every style while the text fits. None of
   them has ES_DISABLENOSCROLL. The client area is then 226 pixels wide,
   with no scroll bar.
 
 The probe asks only Rich Edit 1.0. No style of it has
-ES_DISABLENOSCROLL, and it doesn't ask RICHED20.DLL's classes.
+ES_DISABLENOSCROLL, and it doesn't ask RICHED20.DLL's classes: #3231
+asks for both.
 
 The built-in Windows at main 3fe3f1e2f took WS_HSCROLL as
 ES_AUTOHSCROLL, as Windows' EDIT class does, so the first and last
@@ -50,5 +51,6 @@ styles gave one line, and it kept both scroll bars in the styles (a
 client 210 pixels wide). Since #3229 it wraps those lines too and gives
 the same styles as Windows 98 SE, which
 `a_rich_edit_wraps_unless_it_has_es_autohscroll` in
-`tests/win32/win32_edit_tests.rs` checks. Its line counts differ (5
-where Windows has 4), as its font isn't Windows'.
+`tests/win32/win32_edit_tests.rs` checks. The test asks only that
+those lines wrap, as the built-in font isn't Windows' and the counts
+can differ.
