@@ -34,19 +34,20 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 143;
-/// The W32 versions this rust-dos loads: 136 to 142 and its own (138's
-/// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
-/// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
-/// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
-/// `dshow::renderer::SAVED`, and 142's no AVI files open to write,
-/// `vfw::WRITER_SAVED`). A state saved before 136 holds the built-in
-/// Windows' stubs in RAM with traps of 16-bit ids (`FE 3E lo hi`), which
-/// this one reads as 24-bit ones (`win32::trap`): the program would call
-/// other functions than its own, so the state doesn't load. States
-/// without a Windows program running have no W32 section and load as
-/// they did.
-const WIN32_LOADS: [u16; 8] = [136, 137, 138, 139, 140, 141, 142, WIN32_VERSION];
+const WIN32_VERSION: u16 = 144;
+/// The W32 versions this rust-dos loads: 136 to 143 and its own (138's have
+/// no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of Direct3D
+/// 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from files,
+/// `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
+/// `dshow::renderer::SAVED`, 142's no AVI files open to write,
+/// `vfw::WRITER_SAVED`, and 143's no rich edit's text color,
+/// `controls::edit::FORE_SAVED`). A state saved before 136 holds the
+/// built-in Windows' stubs in RAM with traps of 16-bit ids (`FE 3E lo hi`),
+/// which this one reads as 24-bit ones (`win32::trap`): the program would
+/// call other functions than its own, so the state doesn't load. States
+/// without a Windows program running have no W32 section and load as they
+/// did.
+const WIN32_LOADS: [u16; 9] = [136, 137, 138, 139, 140, 141, 142, 143, WIN32_VERSION];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;
 const VFX1_VERSION: u16 = 1;
@@ -1307,6 +1308,7 @@ mod tests {
         (141, 0xDA85_10B0_234F_662B), // VxDs loaded from files, threads' run times
         (142, 0x68A8_DA16_219C_B5EA), // DirectShow's graph video renderer and IEnumRegFilters
         (143, 0xFE92_28A4_94BC_22B8), // AVI files open to write
+        (144, 0xE562_FA66_5CCC_D6B4), // a rich edit's text colour
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
