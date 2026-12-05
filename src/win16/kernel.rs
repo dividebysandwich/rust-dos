@@ -889,8 +889,8 @@ fn old_yield(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     None
 }
 
-/// WaitForInputIdle returned to WinExec (`exec_result`):
-/// the process's handles close and the caller gets the instance.
+/// WaitForInputIdle returned to WinExec (`exec_result`): the process's
+/// handles close and the caller gets the instance.
 pub(super) fn post_win_exec(cpu: &mut Cpu, _: u32, data: &[u32], _: &mut Context) -> Option<u32> {
     let [process, thread, instance] = data[..] else {
         return Some(33);
@@ -1716,14 +1716,16 @@ const EXEC_IDLE_MS: u32 = 10_000;
 /// when the new task yields (`task::after_exec`). WinExec (`idle`) of a
 /// Win32 program returns once the program waits for input, or after 10
 /// seconds: Wine's WinExec16 starts one through WINOLDAP, a Win16 task
-/// that holds the other tasks back while USER32's WaitForInputIdle gives
-/// the program 10 seconds to come up. The caller then finds the
-/// program's first window, as a setup that waits for an installer to
-/// close needs (`post_win_exec`). A DOS program takes the same path: it
-/// runs to its end in its DOS machine first (win32/dosvm.rs), and the
-/// wait for it fails at once, as it has no idle event. LoadModule of a
-/// Win32 program returns at once: Wine's LoadModule16 doesn't start one
-/// (it returns 21), so nothing says it waits.
+/// in which USER32's WaitForInputIdle gives the program 10 seconds to
+/// come up. Here the caller waits in WaitForInputIdle itself, and the
+/// other tasks run meanwhile, as a task that waits leaves the Win16
+/// lock free (`task::may_run`). The caller then finds the program's
+/// first window, as a setup that waits for an installer to close needs
+/// (`post_win_exec`). A DOS program takes the same path: it runs to its
+/// end in its DOS machine first (win32/dosvm.rs), and the wait for it
+/// fails at once, as it has no idle event. LoadModule of a Win32
+/// program returns at once: Wine's LoadModule16 doesn't start one (it
+/// returns 21), so nothing says it waits.
 fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>, idle: bool) -> Option<u32> {
     match started {
         Ok(task::Started {

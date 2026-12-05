@@ -386,9 +386,9 @@ fn win32_marker() -> Vec<u8> {
 fn win_exec_of_a_win32_program_returns_once_it_is_idle() {
     // WinExec("C:\WIN32.EXE"): as in Wine, whose WinExec16 starts a
     // Win32 program through WINOLDAP, which gives it 10 seconds to come
-    // up (WaitForInputIdle) before the other tasks go on, the program has
-    // run until it waits for input, or here until it ended, when WinExec
-    // returns: a setup that looks for an installer's window finds it.
+    // up (WaitForInputIdle), the program has run until it waits for
+    // input, or here until it ended, when WinExec returns: a setup that
+    // looks for an installer's window finds it.
     // The Win32 program makes C:\MARK.TXT. The Windows 3.1 program ends
     // with 1 when it can open that file once WinExec returned, 2 when it
     // can't, and 10h when WinExec failed.
@@ -479,8 +479,8 @@ fn win_exec_of_a_win32_program_gives_its_modules_16_bit_handle() {
     // installer it waits for. The Windows 3.1 program WinExecs the Win32
     // one, finds its window, and ends with 1 when that window's
     // GWW_HINSTANCE is what WinExec gave and GetModuleUsage of it 1, 2
-    // when the instance differs, 3 when the count does. It then posts
-    // WM_QUIT to the window, which ends the Win32 program.
+    // when the instance differs, 3 when the count does. Before it ends,
+    // it posts WM_QUIT to the window, which ends the Win32 program.
     let mut code = Code::new();
     let path_at = code.here() + 2;
     code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
@@ -502,15 +502,18 @@ fn win_exec_of_a_win32_program_gives_its_modules_16_bit_handle() {
         0x3D, 0x01, 0x00, // cmp ax,1
         0xB0, 0x03, // mov al,3
         0x0F, 0x85, 0xFF, 0xFF, // jne end
-        0x57, // push di
+        0xB0, 0x01, // mov al,1
     ]);
+    // end: WM_QUIT goes to the window whatever was found, so that the
+    // Win32 program ends and the run gives the exit code.
+    let end = code.here();
+    code.emit(&[0x50, 0x57]); // push ax; push di
     code.push(0x12)
         .push(0)
         .push(0)
         .push(0)
         .call("USER", POST_MESSAGE);
-    code.emit(&[0xB0, 0x01]); // mov al,1
-    let end = code.here();
+    code.emit(&[0x58]); // pop ax
     code.exit_al();
     code.patch(first_jump, end - (first_jump + 2));
     code.patch(second_jump, end - (second_jump + 2));

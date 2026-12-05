@@ -1083,9 +1083,9 @@ pub fn then(_: &mut Cpu, _: u32, _: &[u32], ctx: &mut Context) -> Option<u32> {
 
 /// What `exec` started: the instance the caller gets (the module's
 /// 16-bit handle for a Win32 program, `alias_win32`, 33 for a DOS
-/// program), the new task's thread when it is a Windows 3.1
-/// program's, and the process and thread handles of a Win32 or DOS
-/// program's process, which the caller closes (`close_process`).
+/// program), the new task's thread when it is a Windows 3.1 program's,
+/// and the process and thread handles of a Win32 or DOS program's
+/// process, which the caller closes (`close_process`).
 pub struct Started {
     pub instance: u16,
     pub thread: Option<u32>,
@@ -1131,11 +1131,11 @@ crate::state_fields!(Exec32 {
 /// 16-bit code knows it by: WinExec returns its handle, as for a
 /// Windows 3.1 program the instance, and GetWindowWord(GWW_HINSTANCE)
 /// gives it for the program's windows, GetModuleUsage 1 and
-/// GetModuleFileName its path while it runs (fixtures/probe-winexec-win32).
-/// A setup that waits for an installer it started by looking for a
-/// window with that instance, as InstallShield 3's LaunchAppAndWait
-/// does, finds it then. The handle goes as the process ends
-/// (`exec32_ending`).
+/// GetModuleFileName its path while it runs
+/// (fixtures/probe-winexec-win32). A setup that waits for an installer
+/// it started by looking for a window with that instance, as
+/// InstallShield 3's LaunchAppAndWait does, finds it then. The handle
+/// goes as the process ends (`exec32_ending`).
 fn alias_win32(cpu: &mut Cpu, pid: u32, path: &str) -> u16 {
     let handle = global::alloc(cpu, global::GMEM_ZEROINIT, 0x40, 0, false);
     if handle == 0 {

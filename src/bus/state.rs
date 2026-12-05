@@ -45,11 +45,11 @@ const WIN32_VERSION: u16 = 146;
 /// up the screen, `ddraw::DEACTIVATED_SAVED`, and 145's no 16-bit
 /// handles of the Win32 programs WinExec started,
 /// `win16::task::EXEC32_SAVED`). A state saved before 136 holds the
-/// built-in Windows' stubs in RAM with traps of 16-bit ids
-/// (`FE 3E lo hi`), which this one reads as 24-bit ones
-/// (`win32::trap`): the program would call other functions than its
-/// own, so the state doesn't load. States without a Windows program
-/// running have no W32 section and load as they did.
+/// built-in Windows' stubs in RAM with traps of 16-bit ids (`FE 3E lo hi`),
+/// which this one reads as 24-bit ones (`win32::trap`): the program
+/// would call other functions than its own, so the state doesn't load.
+/// States without a Windows program running have no W32 section and
+/// load as they did.
 const WIN32_LOADS: [u16; 11] = [136, 137, 138, 139, 140, 141, 142, 143, 144, 145, WIN32_VERSION];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;
