@@ -93,8 +93,20 @@ pub struct Overlay {
     /// the list keeps.
     deleted: RefCell<BTreeMap<String, String>>,
     /// The files only below that have open handles, by `fold`: where
-    /// each one's copy above is, once there is one (`Below`).
-    above: RefCell<HashMap<String, Weak<Mutex<Option<PathBuf>>>>>,
+    /// each one is now (`Place`), which its handles share (`Below`).
+    above: RefCell<HashMap<String, Weak<Mutex<Place>>>>,
+}
+
+/// Where a file that was only below when its handles opened it is now.
+/// Its open handles (`Below`) share it.
+enum Place {
+    /// Below still: nothing has changed it.
+    Below,
+    /// Copied up, to this path.
+    Above(PathBuf),
+    /// Deleted while open. Its handles go on reading what they have, and
+    /// can't change it: a copy above would bring the name back.
+    Deleted,
 }
 
 /// The size of the blocks a copy up reads and writes. A spinning disk
@@ -113,6 +125,28 @@ fn copy_blocks(from: &mut dyn Read, to: &mut dyn Write) -> io::Result<()> {
             Err(e) => return Err(e),
         }
     }
+}
+
+/// `from`, at most `limit` bytes of it, copied to the new file `target`,
+/// which gets the date `modified`. A copy that fails is removed: a part
+/// of the file above would hide the whole one below.
+fn copy_file(
+    from: &mut dyn Read,
+    target: &Path,
+    modified: Option<SystemTime>,
+    limit: u64,
+) -> io::Result<()> {
+    let copied = File::create(target).and_then(|mut out| {
+        copy_blocks(&mut Read::take(from, limit), &mut out)?;
+        if let Some(time) = modified {
+            let _ = out.set_modified(time);
+        }
+        Ok(())
+    });
+    if copied.is_err() {
+        let _ = hostfs::remove_file(target);
+    }
+    copied
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -280,17 +314,15 @@ impl Overlay {
     /// `path`, a file below, copied up with its date.
     fn copy_up(&self, path: &str, target: &Path) -> io::Result<()> {
         let mut source = self.lower.open(path)?;
-        let mut out = File::create(target)?;
-        copy_blocks(&mut source, &mut out)?;
-        if let Some(time) = self.lower.metadata(path).ok().and_then(|m| m.modified) {
-            let _ = out.set_modified(time);
-        }
+        let modified = self.lower.metadata(path).ok().and_then(|m| m.modified);
+        copy_file(&mut source, target, modified, u64::MAX)?;
         self.copied_up(path, target);
         Ok(())
     }
 
-    /// The slot that the open handles of `path`, a file only below, share.
-    fn above(&self, path: &str) -> Arc<Mutex<Option<PathBuf>>> {
+    /// The place that the open handles of `path`, a file only below,
+    /// share.
+    fn above(&self, path: &str) -> Arc<Mutex<Place>> {
         let mut above = self.above.borrow_mut();
         let key = fold(path);
         if let Some(slot) = above.get(&key).and_then(Weak::upgrade) {
@@ -299,7 +331,7 @@ impl Overlay {
         if above.len() >= 64 {
             above.retain(|_, slot| slot.strong_count() > 0);
         }
-        let slot = Arc::new(Mutex::new(None));
+        let slot = Arc::new(Mutex::new(Place::Below));
         above.insert(key, Arc::downgrade(&slot));
         slot
     }
@@ -308,7 +340,51 @@ impl Overlay {
     /// below go on there.
     fn copied_up(&self, path: &str, upper: &Path) {
         if let Some(slot) = self.above.borrow().get(&fold(path)).and_then(Weak::upgrade) {
-            *lock(&slot) = Some(upper.to_path_buf());
+            *lock(&slot) = Place::Above(upper.to_path_buf());
+        }
+    }
+
+    /// `path` was deleted: its open handles keep what they read and can't
+    /// change it, and a file made again by its name is another file.
+    fn removed(&self, path: &str) {
+        let slot = self.above.borrow_mut().remove(&fold(path));
+        if let Some(slot) = slot.as_ref().and_then(Weak::upgrade) {
+            *lock(&slot) = Place::Deleted;
+        }
+    }
+
+    /// `from`, a file or a folder, renamed to `to`: the handles open on
+    /// it and on what is in it go with it, by the new name, and to where
+    /// its copy above is now. A case-only rename moves the copy above
+    /// (`recase`), and a handle that hasn't opened the copy yet would
+    /// look for it at the old path.
+    fn moved(&self, from: &str, to: &str) {
+        let (Some(old_upper), Some(new_upper)) = (self.upper_path(from), self.upper_path(to))
+        else {
+            return;
+        };
+        let (old, new) = (fold(from), fold(to));
+        let inside = format!("{old}/");
+        let mut above = self.above.borrow_mut();
+        let keys: Vec<String> = above
+            .keys()
+            .filter(|key| **key == old || key.starts_with(&inside))
+            .cloned()
+            .collect();
+        for key in keys {
+            let Some(slot) = above.remove(&key).as_ref().and_then(Weak::upgrade) else {
+                continue;
+            };
+            if let Place::Above(copy) = &mut *lock(&slot)
+                && let Ok(rest) = copy.strip_prefix(&old_upper)
+            {
+                *copy = if rest.as_os_str().is_empty() {
+                    new_upper.clone()
+                } else {
+                    new_upper.join(rest)
+                };
+            }
+            above.insert(format!("{new}{}", &key[old.len()..]), Arc::downgrade(&slot));
         }
     }
 
@@ -418,6 +494,7 @@ impl Overlay {
         let target = self.writable(to)?;
         self.copy_up_whole(from)?;
         hostfs::rename(self.writable(from)?, &target)?;
+        self.moved(from, to);
         self.hide(from)?;
         self.unhide(to)
     }
@@ -442,6 +519,7 @@ impl Overlay {
         if hostfs::is_file(&upper) {
             hostfs::remove_file(&upper)?;
         }
+        self.removed(path);
         self.hide(path)
     }
 
@@ -574,9 +652,12 @@ impl Backend for Overlay {
         // Nothing of it below: the upper folder's own rename.
         if self.lower_meta(&from).is_none() {
             hostfs::rename(&source, &target)?;
+            self.moved(&from, &to);
             return self.unhide(&to);
         }
         self.copy_tree(&from, &to)?;
+        // Before the delete, which would leave the handles behind.
+        self.moved(&from, &to);
         self.remove_tree(&from)
     }
 
@@ -603,8 +684,8 @@ impl Backend for Overlay {
 struct Below {
     /// The file below, then the copy above.
     file: Box<dyn Handle>,
-    /// Where the copy above is, shared by the file's open handles.
-    above: Arc<Mutex<Option<PathBuf>>>,
+    /// Where the file is now, shared by its open handles.
+    above: Arc<Mutex<Place>>,
     /// Where this handle copies the file up to.
     upper: PathBuf,
     /// The date below, which the copy keeps.
@@ -620,20 +701,28 @@ impl Below {
         if self.up {
             return Ok(());
         }
-        let copy = lock(&self.above).clone();
-        match copy {
-            Some(copy) => self.reopen(&copy),
-            None => Ok(()),
-        }
+        let copy = match &*lock(&self.above) {
+            Place::Above(copy) => copy.clone(),
+            Place::Below | Place::Deleted => return Ok(()),
+        };
+        self.reopen(&copy)
     }
 
-    /// The copy at `copy`, opened as this handle was, at its place.
+    /// The copy at `copy`, opened as this handle was, at its place. A
+    /// copy made read-only since (`set_readonly`) opens to read: a write
+    /// through it fails, where its reads would all fail otherwise.
     fn reopen(&mut self, copy: &Path) -> io::Result<()> {
         let at = self.file.stream_position()?;
-        let mut file = OpenOptions::new()
+        let opened = OpenOptions::new()
             .read(self.mode.read || !self.mode.write)
             .write(self.mode.write)
-            .open(copy)?;
+            .open(copy);
+        let mut file = match opened {
+            Err(e) if self.mode.write && e.kind() == io::ErrorKind::PermissionDenied => {
+                OpenOptions::new().read(true).open(copy)?
+            }
+            opened => opened?,
+        };
         file.seek(SeekFrom::Start(at))?;
         self.file = Box::new(file);
         self.up = true;
@@ -641,8 +730,10 @@ impl Below {
     }
 
     /// The file above, copied up now unless it is already, before a
-    /// change. A handle opened to read changes nothing.
-    fn change(&mut self) -> io::Result<()> {
+    /// change. The copy takes no more than `limit` bytes, for a change
+    /// that cuts the file there. A handle opened to read changes nothing,
+    /// and nor does one on a file deleted since.
+    fn change(&mut self, limit: u64) -> io::Result<()> {
         if !self.mode.write {
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, "opened to read"));
         }
@@ -650,29 +741,35 @@ impl Below {
             return Ok(());
         }
         let above = Arc::clone(&self.above);
-        let mut copy = lock(&above);
-        if copy.is_none() {
+        let mut place = lock(&above);
+        if matches!(*place, Place::Below) {
             let at = self.file.stream_position()?;
             self.file.seek(SeekFrom::Start(0))?;
             if let Some(folder) = self.upper.parent() {
                 hostfs::create_dir_all(folder)?;
             }
-            let mut out = File::create(&self.upper)?;
-            copy_blocks(&mut self.file, &mut out)?;
-            if let Some(time) = self.modified {
-                let _ = out.set_modified(time);
-            }
+            let copied = copy_file(&mut self.file, &self.upper, self.modified, limit);
             self.file.seek(SeekFrom::Start(at))?;
-            *copy = Some(self.upper.clone());
+            copied?;
+            *place = Place::Above(self.upper.clone());
         }
-        let path = copy.clone().expect("copied up");
-        drop(copy);
-        self.reopen(&path)
+        let copy = match &*place {
+            Place::Above(copy) => copy.clone(),
+            Place::Below | Place::Deleted => {
+                return Err(io::Error::new(io::ErrorKind::PermissionDenied, "deleted"));
+            }
+        };
+        drop(place);
+        self.reopen(&copy)
     }
 }
 
 impl Read for Below {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        // As the copy above, opened the same way, would refuse.
+        if self.mode.write && !self.mode.read {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "opened to write"));
+        }
         self.follow()?;
         self.file.read(buf)
     }
@@ -680,7 +777,7 @@ impl Read for Below {
 
 impl Write for Below {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.change()?;
+        self.change(u64::MAX)?;
         self.file.write(buf)
     }
 
@@ -702,8 +799,10 @@ impl Handle for Below {
         self.file.len()
     }
 
+    /// A create call that finds the file there empties it this way
+    /// (`empty_created`): the copy up takes only what is kept.
     fn set_len(&mut self, len: u64) -> io::Result<()> {
-        self.change()?;
+        self.change(len)?;
         self.file.set_len(len)
     }
 
@@ -713,7 +812,7 @@ impl Handle for Below {
     }
 
     fn set_modified(&mut self, time: SystemTime) -> io::Result<()> {
-        self.change()?;
+        self.change(u64::MAX)?;
         self.file.set_modified(time)
     }
 }
@@ -926,6 +1025,59 @@ mod tests {
         assert_eq!(rest, b"NE");
         assert!(reader.write_all(b"x").is_err(), "opened to read");
         assert_eq!(hostfs::read(&path).unwrap(), b"ONE");
+    }
+
+    /// A file deleted while a handle is open on it below stays deleted:
+    /// the handle reads what it had, and a write through it can't copy
+    /// the file up and bring its name back.
+    #[test]
+    fn a_handle_open_below_does_not_bring_a_deleted_file_back() {
+        let dir = scratch("deleted_open");
+        let layer = layer(&dir);
+        let root = layer.root().to_path_buf();
+        let path = root.join("SAVES/SLOT1.SAV");
+        let mut file = OpenOptions::new().read(true).write(true).open(&path).unwrap();
+        hostfs::remove_file(&path).unwrap();
+        let mut read = Vec::new();
+        file.read_to_end(&mut read).unwrap();
+        assert_eq!(read, b"one");
+        assert!(file.write_all(b"x").is_err(), "deleted");
+        drop(file);
+        assert!(!hostfs::exists(&path));
+        assert!(!dir.join("upper/SAVES/SLOT1.SAV").exists());
+    }
+
+    /// A handle open below follows its file through a rename that only
+    /// changes its case, which moves the copy above it made.
+    #[test]
+    fn a_handle_open_below_follows_a_change_of_case() {
+        let dir = scratch("recased_open");
+        let layer = layer(&dir);
+        let root = layer.root().to_path_buf();
+        let mut file = OpenOptions::new().read(true).open(root.join("SAVES/SLOT1.SAV")).unwrap();
+        hostfs::rename(root.join("SAVES/SLOT1.SAV"), root.join("SAVES/Slot1.sav")).unwrap();
+        let mut read = Vec::new();
+        file.read_to_end(&mut read).unwrap();
+        assert_eq!(read, b"one");
+        assert_eq!(names(root.join("SAVES")), ["Slot1.sav"]);
+    }
+
+    /// A handle open below to write still reads its file after the file
+    /// is made read-only, which copies it up.
+    #[test]
+    fn a_handle_open_below_reads_its_file_made_read_only() {
+        let dir = scratch("readonly_open");
+        let layer = layer(&dir);
+        let root = layer.root().to_path_buf();
+        let path = root.join("SAVES/SLOT1.SAV");
+        let mut file = OpenOptions::new().read(true).write(true).open(&path).unwrap();
+        hostfs::set_readonly(&path, true).unwrap();
+        let mut read = Vec::new();
+        let result = file.read_to_end(&mut read);
+        drop(file);
+        hostfs::set_readonly(&path, false).unwrap();
+        result.unwrap();
+        assert_eq!(read, b"one");
     }
 
     #[test]
