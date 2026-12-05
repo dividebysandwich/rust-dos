@@ -339,7 +339,7 @@ fn quoted(path: &str) -> String {
 /// The configuration's text: the comments, `[game]` with `game_lines`,
 /// the settings by section, `[drives]` with `drives`, and what starts the
 /// game.
-pub fn text(game: &Game, game_lines: &[String], drives: &[(char, String)]) -> String {
+pub fn text(game: &Game, game_lines: &[String], drives: &[(String, String)]) -> String {
     let mut out = String::new();
     for line in &game.comments {
         out.push_str(&format!("# {}\n", line));
@@ -702,9 +702,9 @@ pub fn exo_files(game: &Game, game_dir: &Path) -> Result<Vec<File>, String> {
     };
     let mut drives = Vec::new();
     let installed = game.installed.clone().unwrap_or_else(|| game_dir.join("Game"));
-    drives.push(('C', quoted(&from(&installed))));
+    drives.push(("C".to_string(), quoted(&from(&installed))));
     if let Some(line) = disc_line(&game.discs, from) {
-        drives.push(('D', line));
+        drives.push(("D".to_string(), line));
     }
     let conf = File {
         path: launchers.join(format!("{}.conf", folder)),
@@ -712,19 +712,153 @@ pub fn exo_files(game: &Game, game_dir: &Path) -> Result<Vec<File>, String> {
     };
     let bat = File {
         path: launchers.join(format!("{}.bat", folder)),
-        text: [
-            "@echo off",
-            "set \"RUSTDOS=%~dp0..\\..\\..\\..\\Emulators\\Rust-DOS\\rust-dos.exe\"",
-            "",
-            "for %%F in (\"%~dp0*.conf\") do (",
-            "    \"%RUSTDOS%\" --config \"%%~fF\"",
-            "    goto :EOF",
-            ")",
-            "",
-        ]
-        .join("\r\n"),
+        text: exo_bat(4, &format!("{}.conf", folder)),
     };
     Ok(vec![conf, bat])
+}
+
+/// The batch file that starts Rust-DOS on the configuration `conf`, from a
+/// folder `levels` below the eXo tree's root, which has Rust-DOS in
+/// `Emulators\Rust-DOS`. It names the configuration, as a folder of eXo's
+/// DOS games holds `dosbox.conf` beside it. `%` doubles, as a batch file
+/// reads `%%` as one.
+pub fn exo_bat(levels: usize, conf: &str) -> String {
+    let up = "..\\".repeat(levels);
+    let conf = conf.replace('%', "%%");
+    [
+        "@echo off".to_string(),
+        format!("set \"RUSTDOS=%~dp0{}Emulators\\Rust-DOS\\rust-dos.exe\"", up),
+        format!("\"%RUSTDOS%\" --config \"%~dp0{}\"", conf),
+        String::new(),
+    ]
+    .join("\r\n")
+}
+
+/// A game of eXo's DOS and Windows 3.x collections, from its DOSBox
+/// configuration: `eXo\eXoDOS\!dos\<folder>\dosbox.conf`, which eXo's
+/// batch file runs DOSBox on from the tree's root, `eXo`, three folders
+/// up. Its name and year are the batch file's beside it, `Name
+/// (Year).bat`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DosboxGame {
+    pub name: String,
+    pub year: Option<i32>,
+    /// The settings the import makes of DOSBox's.
+    pub settings: Vec<Setting>,
+    /// The drives, as `[drives]` lines with paths from the folder.
+    pub drives: Vec<(String, String)>,
+    pub autoexec: Vec<String>,
+    /// What didn't come across.
+    pub warnings: Vec<String>,
+}
+
+/// Whether `dir` holds a DOSBox configuration of eXo's.
+pub fn is_exo_dosbox(dir: &Path) -> bool {
+    dir.join("dosbox.conf").is_file()
+}
+
+/// How many folders `dir` is below the eXo tree's root it runs DOSBox
+/// from: three for `eXo\eXoDOS\!dos\<folder>`.
+const DOSBOX_LEVELS: usize = 3;
+
+/// The game whose DOSBox configuration is in `dir` (see [`DosboxGame`]).
+pub fn exo_dosbox(dir: &Path) -> Result<DosboxGame, String> {
+    let conf = dir.join("dosbox.conf");
+    let bytes = std::fs::read(&conf).map_err(|e| format!("{}: {}", conf.display(), e))?;
+    let text = crate::dosstr::from_bytes(&bytes);
+    if !crate::import::dosbox::is_dosbox_conf(&text) {
+        return Err(format!("{} isn't a DOSBox configuration", conf.display()));
+    }
+    let root = dir
+        .ancestors()
+        .nth(DOSBOX_LEVELS)
+        .ok_or_else(|| format!("{} isn't three folders below eXo's root", dir.display()))?;
+    let folder = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
+    let bat = std::fs::read_dir(dir)
+        .map_err(|e| format!("{}: {}", dir.display(), e))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bat")))
+        .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().to_string()))
+        .find(|stem| !stem.eq_ignore_ascii_case("install"));
+    let (name, year) = name_and_year(bat.as_deref().unwrap_or(&folder));
+    let imported = crate::import::dosbox::import(&[&text], &[root.to_path_buf()], &name, None);
+    let settings =
+        imported.settings.iter().map(|(s, k, v)| Setting::new(s, k, v)).collect();
+    let mut drives = Vec::new();
+    for spec in &imported.drives {
+        let mut spec = spec.clone();
+        let from = |p: &Path| PathBuf::from(relative(dir, p).unwrap_or_else(|| p.display().to_string()));
+        spec.path = from(&spec.path);
+        spec.opts.more_images = spec.opts.more_images.iter().map(|p| from(p)).collect();
+        let letter = crate::disk::drive_key(spec.drive);
+        drives.push((letter, crate::mount::mount_spec_value(&spec, None)));
+    }
+    Ok(DosboxGame {
+        name,
+        year,
+        settings,
+        drives,
+        autoexec: imported.autoexec,
+        warnings: imported.warnings,
+    })
+}
+
+/// The files of the `exo` profile for the game whose DOSBox configuration
+/// is in `dir`: `Name (Year).conf` beside `dosbox.conf`, which stays, and
+/// `Name (Year).bat` in place of the one that starts DOSBox.
+pub fn exo_dosbox_files(game: &Game, dir: &Path, drives: &[(String, String)]) -> Vec<File> {
+    let stem = match game.year {
+        Some(year) => format!("{} ({})", game.name, year),
+        None => game.name.clone(),
+    };
+    // A name the file system can't have keeps the folder's.
+    let stem = match stem.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) {
+        true => dir.file_name().unwrap_or_default().to_string_lossy().to_string(),
+        false => stem,
+    };
+    let conf = format!("{}.conf", stem);
+    vec![
+        File { path: dir.join(&conf), text: text(game, &[], drives) },
+        File { path: dir.join(format!("{}.bat", stem)), text: exo_bat(DOSBOX_LEVELS, &conf) },
+    ]
+}
+
+/// The games of a collection folder, as `make-config exo` takes each: the
+/// folders of `!dos` (or another folder) that hold a `dosbox.conf`, or for
+/// `eXoWin9x\!win9x`, each `<year>\<game>` there with a configuration,
+/// as the game's folder in `eXoWin9x\<year>`.
+pub fn collection_games(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let subfolders = |d: &Path| -> Vec<PathBuf> {
+        let mut out: Vec<PathBuf> = std::fs::read_dir(d)
+            .map(|entries| entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect())
+            .unwrap_or_default();
+        out.sort();
+        out
+    };
+    let dosbox: Vec<PathBuf> = subfolders(dir).into_iter().filter(|d| is_exo_dosbox(d)).collect();
+    if !dosbox.is_empty() {
+        return Ok(dosbox);
+    }
+    let collection = dir.parent().ok_or_else(|| format!("{} has no games", dir.display()))?;
+    let mut games = Vec::new();
+    for year in subfolders(dir) {
+        let year_name = year.file_name().unwrap_or_default().to_os_string();
+        for launcher in subfolders(&year) {
+            let folder = launcher.file_name().unwrap_or_default().to_os_string();
+            let conf = launcher.join(format!("{}.conf", folder.to_string_lossy()));
+            if conf.is_file() {
+                games.push(collection.join(&year_name).join(&folder));
+            }
+        }
+    }
+    if games.is_empty() {
+        return Err(format!(
+            "{} has no games: give eXo's !dos or !win3x folder, or eXoWin9x\\!win9x",
+            dir.display()
+        ));
+    }
+    Ok(games)
 }
 
 /// The `[game]` lines of a profile: the name, year, publisher, and the
@@ -754,9 +888,9 @@ pub fn rust_dos_file(game: &Game, game_dir: &Path, config_dir: &Path) -> File {
     let id = crate::games::slug(&game.name, &taken);
     let absolute = |p: &Path| p.display().to_string();
     let installed = game.installed.clone().unwrap_or_else(|| game_dir.join("installed"));
-    let mut drives = vec![('C', quoted(&absolute(&installed)))];
+    let mut drives = vec![("C".to_string(), quoted(&absolute(&installed)))];
     if let Some(line) = disc_line(&game.discs, absolute) {
-        drives.push(('D', line));
+        drives.push(("D".to_string(), line));
     }
     let mut lines = game_lines(game);
     lines.push("overlay=true".to_string());
@@ -770,10 +904,10 @@ pub fn package_file(game: &Game, game_dir: &Path) -> File {
     let from = |p: &Path| relative(game_dir, p).unwrap_or_else(|| p.display().to_string());
     let mut drives = Vec::new();
     if let Some(installed) = &game.installed {
-        drives.push(('C', quoted(&from(installed))));
+        drives.push(("C".to_string(), quoted(&from(installed))));
     }
     if let Some(line) = disc_line(&game.discs, from) {
-        drives.push(('D', line));
+        drives.push(("D".to_string(), line));
     }
     File { path: game_dir.join("rust-dos.conf"), text: text(game, &game_lines(game), &drives) }
 }
