@@ -1722,8 +1722,10 @@ fn finite(p: &Processed) -> bool {
 /// or only triangles outside the view volume do, isn't put on the
 /// screen.
 struct Screens {
-    /// For each vertex, `UNSEEN`, `OUTSIDE`, or where in `made` its
-    /// screen vertex is.
+    /// The vertex that `slot[0]` stands for.
+    first: usize,
+    /// For each vertex from `first` on, `UNSEEN`, `OUTSIDE`, or where in
+    /// `made` its screen vertex is.
     slot: Vec<u32>,
     made: Vec<ScreenVertex>,
 }
@@ -1732,15 +1734,39 @@ impl Screens {
     const UNSEEN: u32 = u32::MAX;
     const OUTSIDE: u32 = u32::MAX - 1;
 
-    fn new(count: usize) -> Screens {
-        Screens {
-            slot: vec![Self::UNSEEN; count],
-            made: Vec::with_capacity(count),
+    /// The screen vertices for the triangles of `prims` whose corners
+    /// are all among the `count` vertices, or None if there is no such
+    /// triangle. The slots run from the lowest of those corners to the
+    /// highest: a Direct3D 1 execute buffer draws each TRIANGLE
+    /// instruction, often of one or two triangles, over the buffer's
+    /// whole array of vertices, so slots for the whole array would cost
+    /// each draw as much as the array, however few its triangles.
+    fn for_triangles(prims: &[Prim], count: usize) -> Option<Screens> {
+        let mut span: Option<(u32, u32)> = None;
+        let mut triangles = 0;
+        for prim in prims {
+            let Prim::Triangle(idx, ..) = *prim else {
+                continue;
+            };
+            if idx.iter().any(|&i| i as usize >= count) {
+                continue;
+            }
+            let (lo, hi) = (idx[0].min(idx[1]).min(idx[2]), idx[0].max(idx[1]).max(idx[2]));
+            span = Some(span.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
+            triangles += 1;
         }
+        let (lo, hi) = span?;
+        let len = (hi - lo) as usize + 1;
+        Some(Screens {
+            first: lo as usize,
+            slot: vec![Self::UNSEEN; len],
+            made: Vec::with_capacity(len.min(3 * triangles)),
+        })
     }
 
     /// The screen vertex of `verts[i]`, if it has a place (`finite`) and
-    /// is inside every plane of `planes`, those of its kind.
+    /// is inside every plane of `planes`, those of its kind. `i` is a
+    /// corner of a triangle `for_triangles` counted.
     fn get(
         &mut self,
         setup: &Setup,
@@ -1748,16 +1774,17 @@ impl Screens {
         i: usize,
         planes: &[Plane],
     ) -> Option<ScreenVertex> {
-        if self.slot[i] == Self::UNSEEN {
+        let at = i - self.first;
+        if self.slot[at] == Self::UNSEEN {
             let v = &verts[i];
-            self.slot[i] = if finite(v) && planes.iter().all(|p| p.distance(v) >= 0.0) {
+            self.slot[at] = if finite(v) && planes.iter().all(|p| p.distance(v) >= 0.0) {
                 self.made.push(screen(setup, v));
                 (self.made.len() - 1) as u32
             } else {
                 Self::OUTSIDE
             };
         }
-        match self.slot[i] {
+        match self.slot[at] {
             Self::OUTSIDE => None,
             k => Some(self.made[k as usize]),
         }
@@ -1774,7 +1801,10 @@ pub fn draw(
     let mut drawn = Drawn::default();
     let planes = clip_planes(setup, false);
     let tl_planes = clip_planes(setup, true);
-    let mut scratch = clip_scratch();
+    // Made when a triangle first needs clipping: most draws send all
+    // their triangles whole, and an execute buffer makes a draw of every
+    // TRIANGLE instruction, of a triangle or two.
+    let mut scratch = None;
     let flat = setup.shade == SHADE_FLAT;
     let wraps = setup.wrap != [0; 8];
     let outside = view_volume_mask(setup);
@@ -1787,8 +1817,10 @@ pub fn draw(
     // vertex, which is done on the screen vertices. Wrapping moves a
     // corner's texture coordinates for its triangle, so with it every
     // triangle goes through `triangle`.
-    let triangles = prims.iter().any(|p| matches!(p, Prim::Triangle(..)));
-    let mut whole = (!wraps && triangles).then(|| Screens::new(verts.len()));
+    let mut whole = match wraps {
+        true => None,
+        false => Screens::for_triangles(prims, verts.len()),
+    };
     for prim in prims {
         match *prim {
             Prim::Point(i) => {
@@ -1870,7 +1902,8 @@ pub fn draw(
                     }
                 }
                 let planes = [&planes[..], &tl_planes[..]];
-                triangle(setup, tri, edges, planes, &mut scratch, raster, &mut drawn);
+                let scratch = scratch.get_or_insert_with(clip_scratch);
+                triangle(setup, tri, edges, planes, scratch, raster, &mut drawn);
             }
         }
     }
@@ -3245,7 +3278,8 @@ mod tests {
     /// behind it and past the guard band, transformed ones inside and
     /// outside the guard band, and one with no place, in triangles of
     /// one kind and of both, at each fill mode and cull mode, with and
-    /// without clipping, shaded smooth and flat.
+    /// without clipping, shaded smooth and flat, in a draw of all the
+    /// triangles and in one of a few from the middle of the array.
     #[test]
     fn whole_triangles_draw_as_triangle_draws_them() {
         let (near, far) = (1.0f32, 100.0f32);
@@ -3320,6 +3354,12 @@ mod tests {
                 }
             }
         }
+        // A draw of a few triangles in the middle of the array, as an
+        // execute buffer's TRIANGLE instruction makes one, with a triangle
+        // that names a vertex past the array, which isn't drawn.
+        let mut part = prims[20..26].to_vec();
+        part.push(Prim::Triangle([30, 31, verts.len() as u32], 30, 7));
+        part.extend_from_slice(&prims[prims.len() - 4..]);
         for (fill, cull, clip, shade) in modes {
             let setup = Setup {
                 fill,
@@ -3328,51 +3368,58 @@ mod tests {
                 shade,
                 ..base.clone()
             };
-            let mut drawn_once = Recorder::default();
-            let once = draw(&setup, &verts, &prims, &mut drawn_once);
-            let mut each = Recorder::default();
-            let mut counted = Drawn::default();
-            let planes = clip_planes(&setup, false);
-            let tl_planes = clip_planes(&setup, true);
-            let mut scratch = clip_scratch();
-            for prim in &prims {
-                let Prim::Triangle(idx, provoking, edges) = *prim else {
-                    continue;
-                };
-                let mut tri = idx.map(|i| verts[i as usize]);
-                if shade == SHADE_FLAT {
-                    let p = verts[provoking as usize];
-                    tri.iter_mut().for_each(|t| t.take_flat_colors(&p));
+            for (k, prims) in [&prims[..], &part[..]].into_iter().enumerate() {
+                let mut drawn_once = Recorder::default();
+                let once = draw(&setup, &verts, prims, &mut drawn_once);
+                let mut each = Recorder::default();
+                let mut counted = Drawn::default();
+                let planes = clip_planes(&setup, false);
+                let tl_planes = clip_planes(&setup, true);
+                let mut scratch = clip_scratch();
+                for prim in prims {
+                    let Prim::Triangle(idx, provoking, edges) = *prim else {
+                        continue;
+                    };
+                    if idx.iter().any(|&i| i as usize >= verts.len()) {
+                        continue;
+                    }
+                    let mut tri = idx.map(|i| verts[i as usize]);
+                    if shade == SHADE_FLAT {
+                        let p = verts[provoking as usize];
+                        tri.iter_mut().for_each(|t| t.take_flat_colors(&p));
+                    }
+                    let planes = [&planes[..], &tl_planes[..]];
+                    triangle(
+                        &setup,
+                        tri,
+                        edges,
+                        planes,
+                        &mut scratch,
+                        &mut each,
+                        &mut counted,
+                    );
                 }
-                let planes = [&planes[..], &tl_planes[..]];
-                triangle(
-                    &setup,
-                    tri,
-                    edges,
-                    planes,
-                    &mut scratch,
-                    &mut each,
-                    &mut counted,
+                let case = format!("draw {k} fill {fill} cull {cull} clip {clip} shade {shade}");
+                assert_eq!(once, counted, "{case}");
+                if k == 0 {
+                    assert!(once.triangles + once.lines + once.points > 0, "{case}");
+                }
+                assert_eq!(
+                    format!("{:?}", drawn_once.triangles),
+                    format!("{:?}", each.triangles),
+                    "{case}"
+                );
+                assert_eq!(
+                    format!("{:?}", drawn_once.lines),
+                    format!("{:?}", each.lines),
+                    "{case}"
+                );
+                assert_eq!(
+                    format!("{:?}", drawn_once.points),
+                    format!("{:?}", each.points),
+                    "{case}"
                 );
             }
-            let case = format!("fill {fill} cull {cull} clip {clip} shade {shade}");
-            assert_eq!(once, counted, "{case}");
-            assert!(once.triangles + once.lines + once.points > 0, "{case}");
-            assert_eq!(
-                format!("{:?}", drawn_once.triangles),
-                format!("{:?}", each.triangles),
-                "{case}"
-            );
-            assert_eq!(
-                format!("{:?}", drawn_once.lines),
-                format!("{:?}", each.lines),
-                "{case}"
-            );
-            assert_eq!(
-                format!("{:?}", drawn_once.points),
-                format!("{:?}", each.points),
-                "{case}"
-            );
         }
     }
 }
