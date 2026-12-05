@@ -323,9 +323,17 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
     let mut warnings = own.warnings_over(&layered, &below);
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
     match own.game_windows.as_deref() {
-        // Its .exe runs in the built-in Windows.
+        // Its .exe runs in the built-in Windows, unless the profile's own
+        // `win32` line turns that off (the settings window writes one
+        // there when it is turned off and saved while the game plays).
         Some("builtin") => {
-            settings.win32 = true;
+            if own.win32 == Some(false) {
+                let warning = "windows=builtin, but win32=false: \
+                               the game's programs run their DOS stubs";
+                warnings.push(warning.to_string());
+            } else {
+                settings.win32 = true;
+            }
             if boots {
                 warnings.push("windows=builtin, but [autoexec] boots a system".to_string());
             }
@@ -1695,6 +1703,17 @@ mod tests {
         let booted = "[game]\nwindows=builtin\n[autoexec]\nboot -l c\n";
         let prepared = prepare("x", &Settings::default(), booted, Path::new("/"), None).unwrap();
         assert_eq!(prepared.warnings, ["windows=builtin, but [autoexec] boots a system"]);
+        // Turned off in the settings window while the game played and
+        // saved to its profile: off it stays, and the profile says why its
+        // .exe runs its DOS stub.
+        let off = "[game]\nwindows=builtin\n\n[emulator]\nwin32=false\n\n[autoexec]\nC:\nONI.EXE\n";
+        let prepared = prepare("oni", &Settings::default(), off, Path::new("/"), None).unwrap();
+        assert!(!prepared.settings.win32);
+        let warning = "windows=builtin, but win32=false: the game's programs run their DOS stubs";
+        assert_eq!(prepared.warnings, [warning]);
+        let on = Settings { win32: true, ..Settings::default() };
+        let prepared = prepare("oni", &on, off, Path::new("/"), None).unwrap();
+        assert!(!prepared.settings.win32, "the profile's line wins over the configuration's");
     }
 
     #[test]

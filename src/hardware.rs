@@ -37,6 +37,12 @@ pub struct Hardware {
     pub printer: (crate::printer::PrinterSettings, std::path::PathBuf),
     /// The VFX1's card: its port, or None for none.
     pub vfx1: Option<u16>,
+    /// The built-in Windows. Turned off under a program, it would take
+    /// away the system directory's files the program uses and run the DOS
+    /// stubs of the Windows programs it starts. Save states don't record
+    /// it (`slots::machine_text`): a load gives the machine the settings',
+    /// even under a program the state has running.
+    pub win32: bool,
 }
 
 /// Set up a new machine's hardware as `settings` ask for it: the
@@ -122,6 +128,7 @@ impl Hardware {
             serial: settings.serial.clone(),
             printer: (settings.printer.clone(), settings.capture_dir.clone()),
             vfx1: settings.vfx1.enabled.then_some(settings.vfx1.port),
+            win32: settings.win32,
         }
     }
 
@@ -164,6 +171,7 @@ impl Hardware {
                 port: self.vfx1.unwrap_or(settings.vfx1.port),
                 ..settings.vfx1
             },
+            win32: self.win32,
             ..settings.clone()
         }
     }
@@ -276,6 +284,12 @@ impl Hardware {
             cpu.bus.log_string("[CONFIG] The VFX1 changed");
             cpu.bus.configure_vfx1(&settings.vfx1);
         }
+        if settings.win32 != self.win32 {
+            let state = if settings.win32 { "on" } else { "off" };
+            cpu.bus.log_string(&format!("[CONFIG] The built-in Windows is {state}"));
+            cpu.bus.win32.enabled = settings.win32;
+            crate::win32::dll_files::sync(&mut cpu.bus);
+        }
         // The card's bus time, for another card or processor.
         cpu.bus.set_video_card(cpu.model);
         *self = Self::of(settings);
@@ -305,6 +319,27 @@ mod tests {
             ["(cpu)", "(the default", "cpu sets"].iter().any(|s| line.contains(s))
         };
         lines.take().into_iter().filter(is_cpu).collect()
+    }
+
+    #[test]
+    fn the_built_in_windows_goes_in_and_out_with_the_machines_hardware() {
+        let off = Settings::default();
+        let on = Settings { win32: true, ..Settings::default() };
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut hardware = Hardware::of(&off);
+        assert!(hardware.differs(&on));
+        // Until it goes in, the machine's settings keep it off: those are
+        // what a failed load puts back (`savestate::machine::roll_back`).
+        assert!(!hardware.settings(&on).win32);
+        hardware.apply(&mut cpu, &on);
+        assert!(cpu.bus.win32.enabled);
+        assert!(!hardware.differs(&on));
+        // Its files come with it, and go with it.
+        let shown = |cpu: &Cpu| cpu.bus.disk.is_system_entry("C:\\WINDOWS\\SYSTEM\\KERNEL32.DLL");
+        assert!(shown(&cpu));
+        hardware.apply(&mut cpu, &off);
+        assert!(!cpu.bus.win32.enabled);
+        assert!(!shown(&cpu));
     }
 
     #[test]

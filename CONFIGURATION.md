@@ -2034,6 +2034,8 @@ order.
   Windows 98 is in [docs/builtin-windows.md](docs/builtin-windows.md), and
   how it is built in
   [docs/builtin-windows-architecture.md](docs/builtin-windows-architecture.md).
+  The settings window switches it too, as "Built-in Windows" on its
+  Emulator page; a change there takes effect at the DOS prompt.
 * `win32_dlls` names a host folder of Win32 DLLs that programs under the
   built-in Windows may load as their own code, such as Wine's 32-bit
   `lib/wine/i386-windows` folder. A DLL a program needs that is neither
@@ -3249,9 +3251,12 @@ Start with `windows=builtin`. If the game doesn't run there, see
 that names the game, so the built-in Windows can learn to run it. Until
 then, run it in an image.
 
-`windows=builtin` turns [`win32`](#emulator) on while the game plays
-and off when it ends. With `windows=image` the profile gets a warning
-when its `[autoexec]` boots nothing (see
+`windows=builtin` turns [`win32`](#emulator) on while the game plays,
+and back to the configuration's value when it ends, unless the profile
+itself has `win32=false`, as the settings window writes there when
+"Built-in Windows" is turned off and saved while the game plays; the
+profile then gets a warning. With `windows=image` the profile gets a
+warning when its `[autoexec]` boots nothing (see
 [an operating system](GAME-PACKAGES.md#an-operating-system)). A GOG
 install whose launcher starts a Windows program gets a `windows=builtin`
 profile when it is [imported](#game-profiles). The rest of this section

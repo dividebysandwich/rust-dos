@@ -1827,6 +1827,26 @@ fn expanded_memory_changes_at_the_prompt() {
 }
 
 #[test]
+fn the_built_in_windows_comes_after_the_dpmi_host_and_changes_at_the_prompt() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Emulator);
+    ui.row = ui.items().iter().position(|&i| i == Item::Dpmi).unwrap();
+    ui.key(UiKey::Down, &mut host);
+    assert_eq!(ui.item(), Some(Item::Win32));
+    assert_eq!(Item::Win32.label(), "Built-in Windows");
+    // It takes away the system directory's DLLs a running Windows
+    // program may load (`win32::dll_files::sync`).
+    assert_eq!(Item::Win32.applies(), Applies::AtPrompt);
+    assert_eq!(ui.item().map(|i| i.value(&ui.settings, None)).as_deref(), Some("off"));
+    assert_eq!(listed(&mut ui, &mut host), ["off", "on"]);
+    pick(&mut ui, &mut host, "on");
+    assert!(host.applied.last().unwrap().win32);
+    pick(&mut ui, &mut host, "off");
+    assert!(!host.applied.last().unwrap().win32);
+}
+
+#[test]
 fn the_parallel_port_dac_changes_at_the_prompt() {
     use crate::lpt_dac::LptDacType;
     let mut host = FakeHost::new();

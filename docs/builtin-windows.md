@@ -18,7 +18,8 @@ How it is built is in
 
 ## Turning it on
 
-- **At the prompt:** set [`win32=true`](../CONFIGURATION.md#emulator)
+- **At the prompt:** set [`win32=true`](../CONFIGURATION.md#emulator),
+  or turn on "Built-in Windows" on the settings window's Emulator page,
   and type the program's name, as for a DOS program. It runs in
   protected mode and comes back to the prompt when it ends. With `win32`
   off, the program's DOS stub runs instead and says it needs Windows.
