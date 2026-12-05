@@ -2596,8 +2596,11 @@ fn glyph_bitmap(f: &Realized, b: u8) -> GlyphBitmap {
     }
 }
 
-/// GetFontData: the font file's tables, which GDI doesn't keep for the
-/// fonts it draws.
+/// GetFontData: the font file's tables. It fails for every font. An
+/// added TrueType file's font and Arial, Times New Roman and Courier New
+/// drawn from outlines keep their file's bytes (`Ttf::data`), but a
+/// realized font (`Realized`) doesn't point to them, and the ROM glyphs
+/// they fall back to have no file.
 pub fn get_font_data(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
     Some(GDI_ERROR)
 }
@@ -2623,7 +2626,9 @@ const IDENTITY_MAT2: [u8; 16] = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]
 /// at their most for a lit pixel and 0 for another. It returns the
 /// bitmap's size, which a call without a buffer asks for, and a
 /// nonzero value for GGO_METRICS. A glyph without ink, as the space's,
-/// has a black box of one pixel and a bitmap of none.
+/// has a black box of one pixel and a bitmap of none. The metrics are
+/// in device units, the bitmap's pixels, the advance too, as Wine's
+/// GetGlyphOutline gives them, whatever the DC's mapping mode.
 ///
 /// A raster font has no outlines and fails, as on Windows 98, and so
 /// does a format with the outlines themselves (GGO_NATIVE, GGO_BEZIER),
@@ -2634,7 +2639,7 @@ pub fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, ch, format, metrics, size, buffer, mat2] = args else {
         unreachable!()
     };
-    let Some((dc, f)) = font_of(cpu, hdc) else {
+    let Some((_, f)) = font_of(cpu, hdc) else {
         return Some(GDI_ERROR);
     };
     let levels = match format {
@@ -2649,7 +2654,10 @@ pub fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let mut m = [0u8; 16];
     cpu.bus.guest_read_bytes(mat2, &mut m);
-    if cpu.bus.guest_faulted() || m != IDENTITY_MAT2 {
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    if m != IDENTITY_MAT2 {
         return Some(GDI_ERROR);
     }
     let g = f.glyph_bitmap(ch, false);
@@ -2659,8 +2667,13 @@ pub fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (g.width, g.height)
     };
     let origin = if g.width == 0 { (0, 0) } else { g.origin };
-    let advance = to_logical_width(&dc, g.advance) as u16 as u32;
-    let gm = [width, height, origin.0 as u32, origin.1 as u32, advance];
+    let gm = [
+        width,
+        height,
+        origin.0 as u32,
+        origin.1 as u32,
+        g.advance as u16 as u32,
+    ];
     if !cpu.bus.guest_probe(metrics, 20, true) {
         return None;
     }
@@ -2746,13 +2759,14 @@ pub fn get_outline_text_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The OUTLINETEXTMETRICA of the TrueType font `f` in the DC `dc`,
 /// followed by the family's, the face's, the style's and the full name.
 /// Its TEXTMETRIC is GetTextMetricsA's and the em the font's own. The
-/// cap and x heights, the font box and the ascent are measured from the
-/// glyphs as they are drawn ('H', 'x' and all of them). Windows takes the
-/// rest from the font file's OS/2 and post tables, which GDI doesn't
-/// keep: they get the proportions of Arial's (subscripts and
-/// superscripts at 70 %, the strikeout 26 % and the underscore 10 % of
-/// the em, both 5 % thick), and its PANOSE is that of Arial, Times New
-/// Roman or Courier New by the face's family.
+/// cap and x heights and the font box are measured from the glyphs as
+/// they are drawn ('H', 'x' and all of them), and the ascent, descent
+/// and line gap come from the TEXTMETRIC. Windows takes the rest from
+/// the font file's OS/2 and post tables, which a realized font doesn't
+/// reach (`get_font_data`): they get the proportions of Arial's
+/// (subscripts and superscripts at 70 %, the strikeout 26 % and the
+/// underscore 10 % of the em, both 5 % thick), and its PANOSE is that of
+/// Arial, Times New Roman or Courier New by the face's family.
 fn outline_text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
     let lw = |w: i32| w.signum() * to_logical_width(dc, w.abs());
     let lh = |h: i32| h.signum() * to_logical_height(dc, h.abs());
