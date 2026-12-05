@@ -503,7 +503,7 @@ const WAITING_STEP: f64 = 0.8;
 /// of every 4 (#3115). Losses further apart come at any speed, which more
 /// speed doesn't stop: Jill of the Jungle's demo, paced by its timer,
 /// loses one every few seconds to a minute from 3,000 to 42,000. Those
-/// leave the floor as it is (`lost_retraces_at`, #3141).
+/// raise it only a little (`lost_retraces_at`, #3141).
 const RETRACE_LOSSES: u32 = 3;
 /// Keystroke checks and idle calls a second above which a program is
 /// waiting: games check once a frame, programs waiting for a key in a loop
@@ -2006,6 +2006,10 @@ pub struct AutoSpeed {
     /// Which of the last 8 measurements lost retraces the program waited
     /// for, the latest in the lowest bit (`RETRACE_LOSSES`).
     retrace_losses: u8,
+    /// The speed of the first retrace lost that didn't recur, since the
+    /// last reset: such losses raise the floor no more than `TWO_STEPS`
+    /// above it (`lost_retraces_at`).
+    sparse_from: Option<u32>,
     /// The measurements in a row since `lagged` and `fell_at` were last set
     /// that kept up while the host's estimate read `FIRST_STEP` times the
     /// cap or more, and where measurements set them, `STALLED` times
@@ -2176,6 +2180,7 @@ impl AutoSpeed {
             try_on_time: 0,
             fell_at: None,
             retrace_losses: 0,
+            sparse_from: None,
             far_more: 0,
             slow_host: None,
             frames: Frames::default(),
@@ -2324,6 +2329,7 @@ impl AutoSpeed {
         self.slipped = None;
         self.fell_at = None;
         self.retrace_losses = 0;
+        self.sparse_from = None;
         self.far_more = 0;
         self.slow_host = None;
     }
@@ -2500,17 +2506,26 @@ impl AutoSpeed {
     }
 
     /// `speed` lost retraces the program waited for: a `FINE_STEP` up, at
-    /// any speed where they `recur` (`RETRACE_LOSSES`). Else the floor
-    /// stays as it is: losses that more speed doesn't stop say nothing of
-    /// the speed the program needs, and a floor raised for each would climb
-    /// for as long as the program runs, since the speed sits at the floor
-    /// when the next one comes (#3141).
+    /// any speed where they `recur` (`RETRACE_LOSSES`). Losses further
+    /// apart raise it too, as Prehistorik 2's below 10,000 do, but no more
+    /// than `TWO_STEPS` above the speed of the first of them since the
+    /// last reset (`sparse_from`). A floor raised for each without that
+    /// limit climbs for as long as a program runs whose losses come at any
+    /// speed, as Jill of the Jungle's demo's do, since the speed sits at
+    /// the floor when the next one comes (#3141).
     fn lost_retraces_at(&mut self, speed: u32, recur: bool, top: u32) -> f64 {
         if recur {
-            self.lost_retraces(speed, FINE_STEP, top)
-        } else {
-            self.floor.map_or(0, |(floor, _)| floor) as f64
+            return self.lost_retraces(speed, FINE_STEP, top);
         }
+        let from = *self.sparse_from.get_or_insert(speed);
+        let most = (from as f64 * TWO_STEPS) as u32;
+        if speed >= most {
+            // Kept, for as long as they go on.
+            let floor = self.floor.map_or(most, |(floor, _)| floor);
+            self.floor = Some((floor, FLOOR_WINDOWS));
+            return floor as f64;
+        }
+        self.lost_retraces(speed, FINE_STEP, top.min(most))
     }
 
     /// The frame rate to keep, for a speed that drew `fps`: the record's, if
@@ -8397,12 +8412,13 @@ mod tests {
     }
 
     #[test]
-    fn retraces_lost_now_and_then_at_any_speed_dont_raise_the_floor() {
+    fn retraces_lost_now_and_then_at_any_speed_raise_the_floor_two_steps_at_most() {
         // Like Jill of the Jungle's demo, paced by its timer at 18 frames
         // a second: it loses a retrace now and then, two measurements apart
         // at times, at any speed, which more speed doesn't stop. Each loss
         // used to raise the floor a step, so the speed climbed for as long
-        // as the program ran (#3141). Now they leave the floor as it is.
+        // as the program ran (#3141). Now they raise it no more than two
+        // steps above where they began.
         for polling in [0.1, 0.4] {
             let mut auto = AutoSpeed::new(20_000, None);
             let mut speed = 20_000;
@@ -8424,8 +8440,6 @@ mod tests {
                 }
                 if i > 100 {
                     assert_eq!(auto.floor.map(|(floor, _)| floor), floor, "at {i}");
-                }
-                if i > 100 {
                     assert!(
                         speed as f64 <= settled as f64 * TWO_STEPS,
                         "{speed} at {i} after {settled}, polling {polling}"
