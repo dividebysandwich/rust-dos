@@ -3108,7 +3108,7 @@ MONSTER.EXE
 
 | Setting | What it does |
 |---|---|
-| `game` | The program that starts the game, a full DOS path. The commands change to its drive and folder and run it. |
+| `game` | The program that starts the game, a full DOS path. The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
 | `installer` | The program that installs it, a full DOS path, run from its own folder when `game` isn't there. Without it, the game is only started. |
 | `args` | What follows the game's program on its command line. |
 | `exit` | `true` closes rust-dos when the game ends (`EXIT`). The default is `false`. |

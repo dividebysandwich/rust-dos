@@ -67,6 +67,14 @@ pub fn parse(lines: &[(String, String)]) -> (Option<Launch>, Vec<String>, Vec<St
             _ => warnings.push(format!("[launch] unknown setting '{}'", key)),
         }
     }
+    let (_, _, name) = split_or_empty(&launch.game);
+    if launch.installer.is_some() && !name.is_empty() && !name.contains('.') {
+        errors.push(format!(
+            "[launch] game: {} needs its extension (.EXE) for the install test",
+            launch.game
+        ));
+        return (None, warnings, errors);
+    }
     if launch.game.is_empty() {
         if !lines.is_empty() && errors.is_empty() {
             errors.push("[launch] has no game= (the program that starts the game)".to_string());
@@ -96,6 +104,11 @@ pub fn dos_path(value: &str) -> Result<String, String> {
     Ok(path)
 }
 
+/// `split`, for a path that may be empty.
+fn split_or_empty(path: &str) -> (&str, &str, &str) {
+    if path.len() < 3 { ("", "", "") } else { split(path) }
+}
+
 /// The drive (`C:`), the folder (`\GAMES\DOOM`, `\` for the root) and the
 /// file's name of the full DOS path `path`.
 fn split(path: &str) -> (&str, &str, &str) {
@@ -121,14 +134,23 @@ impl Launch {
         let (drive, folder, name) = split(&self.game);
         lines.push(drive.to_string());
         lines.push(format!("CD {}", folder));
-        lines.push(match &self.args {
-            Some(args) => format!("{} {}", name, args),
-            None => name.to_string(),
-        });
+        lines.push(format!("{}{}", self.call(), self.command()));
         if self.exit {
             lines.push("EXIT".to_string());
         }
         lines
+    }
+
+    /// `CALL ` before a program that is a batch file, or may be one (its
+    /// name has no extension), so that the commands after it run: a
+    /// batch file started without it ends the commands.
+    fn call(&self) -> &'static str {
+        let (_, _, name) = split(&self.game);
+        let batch = match name.rsplit_once('.') {
+            Some((_, extension)) => extension.eq_ignore_ascii_case("BAT"),
+            None => true,
+        };
+        if batch { "CALL " } else { "" }
     }
 
     /// The game's program's name and its arguments: the command the games
@@ -215,6 +237,24 @@ mod tests {
         let launch = launch.unwrap();
         assert_eq!(launch.commands(), ["C:", r"CD \GAMES\DOOM", "DOOM.EXE"]);
         assert_eq!(launch.command(), "DOOM.EXE");
+    }
+
+    #[test]
+    fn batch_files_are_called() {
+        // So that EXIT, after the batch file, runs: a batch file started
+        // without CALL ends the commands. A name without an extension may
+        // be one.
+        for (game, line) in [(r"C:\GAME\RUN.BAT", "CALL RUN.BAT"), (r"C:\GAME\RUN", "CALL RUN")] {
+            let (launch, _, _) = parse(&lines(&[("game", game), ("exit", "true")]));
+            assert_eq!(launch.unwrap().commands()[2..], [line, "EXIT"]);
+        }
+    }
+
+    #[test]
+    fn install_test_needs_the_extension() {
+        let (launch, _, errors) =
+            parse(&lines(&[("game", r"C:\GAME\GAME"), ("installer", r"D:\SETUP.EXE")]));
+        assert!(launch.is_none() && errors[0].contains("extension"), "{errors:?}");
     }
 
     #[test]
