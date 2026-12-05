@@ -650,15 +650,16 @@ fn a_rich_edit_takes_rtf_through_its_callback() {
     assert_eq!(peek(&cpu, data + STREAM_LEFT + 4), 0, "all of it was read");
 }
 
-/// A rich edit draws the text EM_STREAMIN takes in in the colour the RTF
-/// document writes it in, from its colour table and `\cf`: Outpost 2
+/// A rich edit takes the colour for the text EM_STREAMIN takes in from
+/// the RTF document, its colour table and `\cf` (the colour `foreground`
+/// gives, which the control's drawing sets on its DC): Outpost 2
 /// gives its mission briefings and objectives a black background and
 /// writes them in green (#3219). EM_SETCHARFORMAT's colour for all the
 /// text (SCF_ALL, or SCF_SELECTION with all of it selected), or for an
 /// empty control's (SCF_DEFAULT), is the colour too, and CFE_AUTOCOLOR
 /// goes back to the window text's.
 #[test]
-fn a_rich_edit_draws_its_text_in_the_colour_given() {
+fn a_rich_edit_takes_the_text_colour_given() {
     use Arg::*;
     use rust_dos::win32::user32::controls::edit::foreground;
     const S_DLL: u32 = FREE;
