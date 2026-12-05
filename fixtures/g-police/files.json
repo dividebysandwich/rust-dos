@@ -1,0 +1,23 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Psygnosis/G-Police/gpolice.exe": "92a3e30e8cd9040818000049f523648f",
+   "Program Files/Psygnosis/G-Police/gpolice.cfg": "6632fc68891baa10320abc7c40669c2e",
+   "Program Files/Psygnosis/G-Police/lingo.dat": "a966304d8ca13ac6e84433b615aa56f8"
+  },
+  "disc": {
+   ".": "8b7e6ccdb1bdb35f24c237b014ad9cf5",
+   "G-Police (Track 01).bin": "5a4df450cd2c0a563b1017ec0af8bb87",
+   "G-Police (Track 02).bin": "03972083389ce194ef43f251e68911be",
+   "G-Police (Track 03).bin": "4a1802476aab4fca825602a136ad0f75",
+   "G-Police (Track 04).bin": "810c5629eeeb685a8f81a4adee43bf99",
+   "G-Police (Track 05).bin": "94b95f0b2f79c3fab65556bb874ebc17",
+   "G-Police (Track 06).bin": "d5c242a2af95882831ad4c29ab9da472",
+   "G-Police (Track 07).bin": "57f13773bba6c99a5824eef585a69567",
+   "G-Police (Track 08).bin": "175668c9151e1d9493116cf2a7c1c64b",
+   "G-Police (Track 09).bin": "4ccc4014d1ad9a35dae96d8f3e2d1b47",
+   "G-Police (Track 10).bin": "8ccee7f2241a91cc6bd17042979a95bf",
+   "G-Police (Track 11).bin": "10e6cba1692a97ea8ec9356b54dad5fc"
+  }
+ }
+}
