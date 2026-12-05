@@ -905,11 +905,15 @@ fn a_rich_edit_notifies_only_what_its_event_mask_asks_for() {
     const S_DLL: u32 = FREE;
     const S_RICH_CLASS: u32 = FREE + 0x10;
     const S_EDIT_CLASS: u32 = FREE + 0x20;
+    const S_X: u32 = FREE + 0x30;
     const LINES: u32 = FREE + 0x40;
     const WM_SETTEXT: u32 = 0x000C;
+    const EM_REPLACESEL: u32 = 0x00C2;
     const EM_GETEVENTMASK: u32 = 0x043B;
     const EM_SETEVENTMASK: u32 = 0x0445;
+    const ENM_CHANGE: u32 = 0x0001;
     const ENM_SCROLL: u32 = 0x0004;
+    const EN_CHANGE: u32 = 0x0300;
     const EN_VSCROLL: u32 = 0x0602;
     let mut d = vec![0u8; DATA_SIZE];
     let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
@@ -918,6 +922,7 @@ fn a_rich_edit_notifies_only_what_its_event_mask_asks_for() {
     put(&mut d, S_DLL, b"RICHED32.DLL\0");
     put(&mut d, S_RICH_CLASS, b"RichEdit\0");
     put(&mut d, S_EDIT_CLASS, b"Edit\0");
+    put(&mut d, S_X, b"x\0");
     let lines: Vec<String> = (1..=20).map(|n| format!("line {n}")).collect();
     put(
         &mut d,
@@ -981,6 +986,11 @@ fn a_rich_edit_notifies_only_what_its_event_mask_asks_for() {
         to(11, WM_SETTEXT, 0, At(LINES)),
         to(11, WM_VSCROLL, SB_PAGEDOWN, I(0)),
         to(3, EM_GETFIRSTVISIBLELINE, 0, I(0)),
+        // 15: a change to rich edit 7 with the empty mask, then one with
+        // ENM_CHANGE alone.
+        to(3, EM_REPLACESEL, 1, At(S_X)),
+        to(3, EM_SETEVENTMASK, 0, I(ENM_CHANGE)),
+        to(3, EM_REPLACESEL, 1, At(S_X)),
     ];
     let (r, cpu, data) = run("rich_edit_event_mask", &d, &calls);
     assert_ne!(r[0], 0, "RICHED32.DLL loads");
@@ -996,6 +1006,7 @@ fn a_rich_edit_notifies_only_what_its_event_mask_asks_for() {
     assert_ne!(r[14], 0, "rich edit 7 scrolled");
     assert_eq!(r[7], 0, "the event mask is empty at first");
     assert_eq!(r[8], ENM_SCROLL, "EM_GETEVENTMASK");
+    assert_eq!(r[16], 0, "rich edit 7's mask was empty");
     let count = peek(&cpu, data + COMMANDS);
     let all: Vec<u32> = (0..count.min(COMMANDS_KEPT))
         .map(|i| peek(&cpu, data + COMMANDS + 4 + 4 * i))
@@ -1006,7 +1017,11 @@ fn a_rich_edit_notifies_only_what_its_event_mask_asks_for() {
             .map(|wp| wp >> 16)
             .collect()
     };
-    assert_eq!(from(7), [0u32; 0], "no notification without a mask");
+    assert_eq!(
+        from(7),
+        [EN_CHANGE],
+        "nothing without a mask, then EN_CHANGE alone for ENM_CHANGE"
+    );
     let rich = from(9);
     assert!(!rich.is_empty(), "ENM_SCROLL: EN_VSCROLL");
     assert!(

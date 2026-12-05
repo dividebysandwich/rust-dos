@@ -98,9 +98,9 @@ const WND_EXTRA: u32 = 6;
 const EM_EXLIMITTEXT: u32 = 0x0435;
 /// The limit EM_EXLIMITTEXT sets for 0: 64K characters.
 const DEFAULT_LIMIT: u32 = 0x1_0000;
+const EM_GETEVENTMASK: u32 = 0x043B;
 const EM_SETBKGNDCOLOR: u32 = 0x0443;
 const EM_SETCHARFORMAT: u32 = 0x0444;
-const EM_GETEVENTMASK: u32 = 0x043B;
 const EM_SETEVENTMASK: u32 = 0x0445;
 const EM_SETPARAFORMAT: u32 = 0x0447;
 const EM_STREAMIN: u32 = 0x0449;
