@@ -2017,10 +2017,12 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 return;
             };
 
-            // Write string to DS:SI, the rest of the 64-byte buffer zeros
+            // The path and its NUL go to DS:SI. MS-DOS 6.22 leaves the
+            // rest of the 64-byte buffer as it was (the probe in
+            // tests/dos/data/cwd-probe.c), and Stunt Island keeps its
+            // file windows' filter right after its buffer.
             let mut path = cwd.into_bytes();
             path.push(0);
-            path.resize(path.len().max(64), 0);
             cpu.bus.guest_write_bytes(addr, &path);
             cpu.set_reg16(Register::AX, 0x0100); // Success
             cpu.set_cpu_flag(CpuFlags::CF, false);

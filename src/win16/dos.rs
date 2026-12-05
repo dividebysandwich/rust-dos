@@ -773,8 +773,14 @@ fn int21(cpu: &mut Cpu, ctx: &mut Context) -> bool {
             let mut regs = *ctx;
             set_w(&mut regs, ESI, NAME1 as u16);
             let (out, _, _) = call_real(cpu, 0x21, &regs, tb_seg, tb_seg);
+            // The path and its NUL, as DOS writes them: the rest of the
+            // task's 64 bytes stays as it was.
             if out.eflags & CF == 0 {
-                from_tb(cpu, NAME1, at(cpu, ds, si), 64);
+                let (_, base) = tb(cpu);
+                let len = (0..64)
+                    .find(|&i| cpu.bus.read_8((base + NAME1 + i) as usize) == 0)
+                    .map_or(64, |i| i + 1);
+                from_tb(cpu, NAME1, at(cpu, ds, si), len);
             }
             *ctx = returned(out, &regs, ctx);
         }
