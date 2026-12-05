@@ -3510,6 +3510,7 @@ fn a_loop_that_polls_a_joystick_and_reads_its_state_is_skipped() {
         cpu.bus.set_joystick(rust_dos::joystick::JoystickSettings {
             kind: rust_dos::joystick::JoystickType::FourAxis,
             deadzone: 0,
+            ..Default::default()
         });
     });
     assert!(stats.proofs > 0, "{stats:?}");
