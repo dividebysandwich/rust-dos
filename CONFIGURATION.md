@@ -3242,7 +3242,6 @@ C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
 
 [autoexec]
-SET TEMP=C:\WINDOWS\TEMP
 C:
 CD \PROGRA~1\ENEMYI~1
 EI.EXE
@@ -3264,10 +3263,11 @@ profile:
 
 The `[autoexec]` lines run in the built-in DOS, so they use 8.3 names
 (`PROGRA~1` for `Program Files`; `DIR` at the prompt shows them).
-`SET TEMP` points the temporary folder at a writable drive: the built-in
-DOS sets none, and without it a program that asks Windows for that
-folder gets the current one, which is the read-only CD when a setup
-starts from there.
+Windows programs get TMP and TEMP naming `C:\WINDOWS\TEMP`, as Windows
+98's own DOS sets them. A `SET` line there changes only the variable it
+names, and GetTempPathA, which most programs ask for the folder, reads
+TMP first: to move the temporary folder, set both, to a folder on a
+drive that can be written.
 
 #### Getting the game installed
 
@@ -3302,7 +3302,6 @@ C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
 
 [autoexec]
-SET TEMP=C:\WINDOWS\TEMP
 D:
 IF NOT EXIST C:\PROGRA~1\ENEMYI~1\EI.EXE SETUP.EXE
 C:
@@ -3319,8 +3318,8 @@ it offers DirectX, QuickTime, a media player or other runtimes,
 says which to install.
 
 The settings of [the profile above](#a-profile-to-start-from) apply to
-the setup as well as the game, and `SET TEMP` matters most here. The
-games whose setups are known to run are in
+the setup as well as the game. The games whose setups are known to run
+are in
 [docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows),
 and [docs/builtin-windows.md](docs/builtin-windows.md#how-an-install-differs)
 says how an install differs from one on Windows 98. For a game on more

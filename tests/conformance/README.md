@@ -405,11 +405,6 @@ The results that aren't clean, and why:
   VT_INT, VT_UINT, VT_DISPATCH, VT_UNKNOWN, VT_RECORD, a VT_VARIANT
   alone, arrays and references), which the test allows for versions
   before Windows 2000.
-- version `install.c:162`: VerFindFileA of the test program with the
-  temporary directory as the application's should find the program
-  elsewhere. The runner sets no TEMP, so GetTempPathA gives the current
-  directory, which is the program's own, and the file is where it
-  should go.
 - ole32 `compobj.c:1018`: CoGetClassObject from another thread of a
   class object registered for CLSCTX_LOCAL_SERVER gives the object
   itself, which doesn't answer for IMultiQI; Windows gives a proxy,
