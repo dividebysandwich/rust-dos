@@ -149,10 +149,15 @@ mod counted {
     // rasterizing of it. `recorded` has the card record its drawing for
     // an OpenGL renderer that takes every triangle: the setup, the
     // recording and what the card keeps for the renderer, and no
-    // rasterizing.
+    // rasterizing. `recorded_colour_changes` also writes the constant
+    // colour registers before each triangle, which changes what the card
+    // draws the next triangle with.
     #[library_benchmark]
     #[bench::gouraud(glide::drawing("icount_glide_triangles"))]
     #[bench::recorded(glide::drawing_recorded("icount_glide_triangles_recorded"))]
+    #[bench::recorded_colour_changes(glide::drawing_recorded_colour_changes(
+        "icount_glide_triangles_colour_changes"
+    ))]
     fn glide_triangles(mut cpu: Box<Cpu>) -> Box<Cpu> {
         glide::slice(&mut cpu);
         cpu
