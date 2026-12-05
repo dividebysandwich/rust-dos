@@ -776,7 +776,7 @@ mod tests {
     use super::*;
 
     /// The built-in Windows on `adapter`, its desktop on the screen.
-    fn desktop_on(adapter: crate::video::adapter::Adapter) -> Cpu {
+    fn desktop_on(adapter: crate::video::adapter::Adapter) -> Box<Cpu> {
         use crate::video::adapter::VideoSetup;
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let setup = VideoSetup {
