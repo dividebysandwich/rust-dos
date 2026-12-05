@@ -609,6 +609,10 @@ pub enum InputEvent {
         #[serde(default)]
         coords: Coords,
         hold_ms: Option<u64>,
+        /// How long the pointer rests where the event moved it before a
+        /// `click` or `down` presses the button (`DEFAULT_SETTLE_MS`);
+        /// 0 presses at once.
+        settle_ms: Option<u64>,
     },
     Wait {
         ms: u64,
@@ -714,6 +718,13 @@ pub(crate) enum LowInput {
 }
 
 const DEFAULT_HOLD_MS: u64 = 50;
+
+/// How long a `click` or `down` that moves the pointer lets it rest there
+/// before the press: a real mouse is over a button for frames before it
+/// clicks it, and programs that act on a button only once they have seen
+/// the pointer over it (MtG BattleMage's menus, #3035) miss a press that
+/// comes with the move.
+const DEFAULT_SETTLE_MS: u64 = 50;
 
 /// Remote input for the settings window while it is open.
 pub enum UiInput {
