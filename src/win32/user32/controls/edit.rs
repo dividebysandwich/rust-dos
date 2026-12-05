@@ -189,6 +189,11 @@ const EF_CREATED: u32 = 0x4000;
 /// It is a rich edit control (`riched32`): it paints its background in
 /// its own color and sends no WM_CTLCOLOR* for it.
 const EF_RICH: u32 = 0x8000;
+/// A rich edit control with ES_DISABLENOSCROLL: its scroll bars stay,
+/// disabled, while its text fits.
+const EF_KEEP_BARS: u32 = 0x0001_0000;
+/// ES_DISABLENOSCROLL, a rich edit's style (ES_NUMBER's bit).
+const ES_DISABLENOSCROLL: u32 = 0x2000;
 
 /// The W32 version that saves `Edit::back`.
 pub const BACK_SAVED: u16 = 130;
@@ -1166,7 +1171,12 @@ impl Ctx {
         let e = &self.e;
         let mut bars = e.bars.clone();
         bars.resize(6, -1);
-        let mask = SIF_PAGE | SIF_POS | SIF_RANGE | SIF_DISABLENOSCROLL;
+        // A rich edit's scroll bars go while its text fits, unless it has
+        // ES_DISABLENOSCROLL; an edit's stay, disabled.
+        let mut mask = SIF_PAGE | SIF_POS | SIF_RANGE;
+        if e.flags & EF_RICH == 0 || e.flags & EF_KEEP_BARS != 0 {
+            mask |= SIF_DISABLENOSCROLL;
+        }
         if e.style & WS_VSCROLL != 0 {
             let v = [
                 lines.len() as i32 - 1,
@@ -2917,11 +2927,27 @@ fn edit_brush(cpu: &mut Cpu, hdc: u32, brush: u32, back: u32) -> (u32, bool) {
 /// Make the edit `hwnd` a rich edit control (`riched32`), once its
 /// WM_NCCREATE has been: it paints its background itself, its text
 /// limit is Rich Edit 1.0's, and it has none of `CHAR_STYLES`.
+///
+/// A multi-line rich edit wraps its lines unless it asked for
+/// ES_AUTOHSCROLL: WS_HSCROLL alone doesn't stop it, as it does an
+/// edit's, and Rich Edit takes WS_HSCROLL out of such a control's style.
+/// Its scroll bars show only while its text doesn't fit, unless it has
+/// ES_DISABLENOSCROLL. Windows 98 SE's RICHED32 does both
+/// (`fixtures/probe-richedit-wrap`), and Outpost 2's mission briefings
+/// need the wrapping (#3228).
 pub fn make_rich(cpu: &mut Cpu, hwnd: u32) {
     if let Some(w) = user(cpu).window_mut(hwnd) {
+        let asked = w.style;
         let e = &mut w.control.edit;
         if e.flags & EF_CREATED != 0 && e.flags & EF_RICH == 0 {
             e.flags |= EF_RICH;
+            if asked & ES_DISABLENOSCROLL != 0 {
+                e.flags |= EF_KEEP_BARS;
+            }
+            if e.style & ES_MULTILINE != 0 && asked & ES_AUTOHSCROLL == 0 {
+                e.style &= !(ES_AUTOHSCROLL | WS_HSCROLL);
+                w.style &= !WS_HSCROLL;
+            }
             e.style &= !CHAR_STYLES;
             if e.limit == BUFLIMIT_INITIAL {
                 e.limit = RICH_LIMIT;
