@@ -1430,7 +1430,9 @@ jit_fn! {
     /// `Uop::FLoad80` (2, from RAM at `arg`), `Uop::FToX80` (3, `desc`'s
     /// low bits the part, which it returns), `Uop::FSqrt` (4),
     /// `Uop::FToSingle` (5, which returns the single), `Uop::FRndint` (6),
-    /// `Uop::FAbs` (7) and `Uop::FTrig` (8 to 11, `FTrigOp::reg_op`).
+    /// `Uop::FAbs` (7), `Uop::FTrig` (8 to 11, `FTrigOp::reg_op`),
+    /// `Uop::FYl2x` (12, `FYL2X_REG_OP`) and `Uop::FLoadConst` (13 to 17,
+    /// `FConst::reg_op`).
     fn jit_fpu_reg_op(cpu: *mut Cpu, ctx: *mut JitCtx, desc: u32, arg: u32) -> u32 {
         use crate::instructions::fpu::arithmetic;
         let (dst, a, b) = ((desc & 7) as usize, (desc >> 4 & 7) as usize, (desc >> 8 & 7) as usize);
@@ -1471,6 +1473,21 @@ jit_fn! {
                     9 => transcendental::fcos(cpu),
                     10 => transcendental::fptan(cpu),
                     _ => transcendental::fsincos(cpu),
+                }
+                0
+            }
+            super::uop::FYL2X_REG_OP => {
+                arithmetic::fyl2x(cpu);
+                0
+            }
+            13..=17 => {
+                use crate::instructions::fpu::data;
+                match desc >> 13 {
+                    13 => data::fldpi(cpu),
+                    14 => data::fldl2e(cpu),
+                    15 => data::fldl2t(cpu),
+                    16 => data::fldlg2(cpu),
+                    _ => data::fldln2(cpu),
                 }
                 0
             }

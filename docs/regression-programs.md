@@ -161,6 +161,10 @@ plan yet: record one before using them.
 | FPU (x87) | Every 3D program; lead with Project IGI, Soldier of Fortune II, Giants | their transforms and lighting run on the FPU | no counter: equal icount and frames; a probe build's log line for the changed case | yes |
 | | Beetle Crazy Cup `urock-race` (#2170) | takes denormal doubles | as above | yes |
 | | Quake (#2101) | sets the control word's precision | as above | yes |
+| Recompiler: FYL2X and the FPU constant loads (FLDPI, FLDL2E, FLDL2T, FLDLG2, FLDLN2) | Shipwreckers! `harbour.plan.json`, 150000 (#3037) | the C library's `log` while the harbour loads: on main d2ce3984d, 9.34 million FYL2X and FLDLN2 each fall back by `menu`+14 s, and 18,189 FLDL2E (`pow`) | `/api/stats` `dynrec.calls.fallback_top` (main), `dynrec.calls.fpu` (branch) | yes |
+| | Giants `beach-inland.plan.json`, voodoo3 setup (#3037) | 949,895 FLDPI, 32,066 FYL2X and 4,353 FLDLG2 by its last stop (d2ce3984d) | as above | yes |
+| | MageSlayer `demos.plan.json` (#3037) | 4,502 FYL2X and 4,123 FLDPI by its last stop (d2ce3984d) | as above | yes |
+| | Enemy Infestation `prologue-credits.plan.json` (#3037) | doesn't reach them: none of the six in its fallbacks | as above | yes |
 | MMX, SSE, 3DNow! | Nocturne `volume1-hq` (#2346) | the MMX lighting loops at 0x464CF0 and 0x465002 | `/api/profile`'s hottest guest places, `dynrec.calls.fallback_top` | yes |
 | | Delta Force, `cpu=pentium_ii` (#847) | MMX shifts; no plan yet | as above | yes |
 | Translated code's writes to a frame buffer | Nocturne `volume1-hq`, ToadForce with surfaces ahead on the OpenGL host (#2346) | the lighting pass's `movq` stores into the locked back buffer: 121 million device calls in 20 s on main | `/api/stats` `dynrec.calls.dev`; `/api/profile` `mapped_memory.device` and `video` | GL env for the surfaces ahead |

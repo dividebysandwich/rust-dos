@@ -296,6 +296,33 @@ impl FTrigOp {
     }
 }
 
+/// The code of `Uop::FYl2x` for `helpers::jit_fpu_reg_op` (`desc >> 13`).
+pub const FYL2X_REG_OP: u32 = 12;
+
+/// The constant of a `Uop::FLoadConst`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FConst {
+    Pi,
+    L2e,
+    L2t,
+    Lg2,
+    Ln2,
+}
+
+impl FConst {
+    /// Its code for `helpers::jit_fpu_reg_op` (`desc >> 13`), which picks
+    /// the handler by these numbers.
+    pub fn reg_op(self) -> u32 {
+        match self {
+            FConst::Pi => 13,
+            FConst::L2e => 14,
+            FConst::L2t => 15,
+            FConst::Lg2 => 16,
+            FConst::Ln2 => 17,
+        }
+    }
+}
+
 pub const ECX: u8 = 1;
 pub const ESP: u8 = 4;
 
@@ -652,6 +679,12 @@ pub enum Uop {
     /// `fpu::transcendental`. Out of range, it sets C2 and changes nothing
     /// else; in range, FPTAN and FSINCOS push a register.
     FTrig { op: FTrigOp },
+    /// FYL2X: `fpu::arithmetic::fyl2x`, which sets ST(1) to its product
+    /// with the base-2 logarithm of ST(0), and pops.
+    FYl2x,
+    /// FLDPI, FLDL2E, FLDL2T, FLDLG2 or FLDLN2: the handler in `fpu::data`,
+    /// which pushes the constant's 80 bits.
+    FLoadConst { c: FConst },
     /// Push the 80 bits at handle m, which is RAM's (`BailUnlessRam`), as
     /// FLD's handler does.
     FLoad80 { m: T },
