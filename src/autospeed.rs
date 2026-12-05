@@ -495,6 +495,19 @@ const CLIMBS: u32 = 2;
 /// its speed goes down by `WAITING_STEP` a measurement.
 const WAITING: f64 = 0.3;
 const WAITING_STEP: f64 = 0.8;
+/// Retraces a program waited for and lost (`Measurement::missed`,
+/// `Measurement::overran`) raise the floor at any speed only where they
+/// come in `RETRACE_LOSSES` of the last 8 measurements: a speed too low
+/// for the program's frames loses them that often, and more speed stops
+/// that. Jungle Jack at 20,000 to 26,000 loses one in 1 to 3 measurements
+/// of every 4 (#3115). Losses further apart come at any speed, which more
+/// speed doesn't stop: Jill of the Jungle's demo, paced by its timer,
+/// loses one every 2 to 60 measurements from 3,000 to 31,000, and Jungle
+/// Jack one every 2 to 50 from 27,000 to 48,000. Those count as other
+/// lost frames do (`lost_frames`), up to `TWO_STEPS` above the least speed
+/// held, so they don't send the floor up for as long as the program runs
+/// (#3141).
+const RETRACE_LOSSES: u32 = 3;
 /// Keystroke checks and idle calls a second above which a program is
 /// waiting: games check once a frame, programs waiting for a key in a loop
 /// thousands of times.
@@ -1993,6 +2006,9 @@ pub struct AutoSpeed {
     /// that reads far more than the host runs (Omikron's dialogue, see
     /// `decide`), both went there at once: 45,700 where the host ran 27,000.
     fell_at: Option<u32>,
+    /// Which of the last 8 measurements lost retraces the program waited
+    /// for, the latest in the lowest bit (`RETRACE_LOSSES`).
+    retrace_losses: u8,
     /// The measurements in a row since `lagged` and `fell_at` were last set
     /// that kept up while the host's estimate read `FIRST_STEP` times the
     /// cap or more, and where measurements set them, `STALLED` times
@@ -2162,6 +2178,7 @@ impl AutoSpeed {
             try_fresh: false,
             try_on_time: 0,
             fell_at: None,
+            retrace_losses: 0,
             far_more: 0,
             slow_host: None,
             frames: Frames::default(),
@@ -2471,7 +2488,8 @@ impl AutoSpeed {
     }
 
     /// `speed` let retraces pass that the program waited for
-    /// (`Measurement::missed`, `Measurement::overran`): `lost_frames`, at
+    /// (`Measurement::missed`, `Measurement::overran`) as often as a speed
+    /// too low for its frames does (`RETRACE_LOSSES`): `lost_frames`, at
     /// any speed. Those count only where the program's instructions took
     /// the time, which more speed gets back, so no noise sends them up
     /// with the speed, and they stop at the speed that runs the program's
@@ -2481,6 +2499,17 @@ impl AutoSpeed {
         let floor = ((speed as f64 * over) as u32).min(top).max(was);
         self.floor = Some((floor, FLOOR_WINDOWS));
         floor as f64
+    }
+
+    /// `speed` lost retraces the program waited for: a `FINE_STEP` up, at
+    /// any speed where they `recur` (`RETRACE_LOSSES`), else as other lost
+    /// frames.
+    fn lost_retraces_at(&mut self, speed: u32, recur: bool, top: u32) -> f64 {
+        if recur {
+            self.lost_retraces(speed, FINE_STEP, top)
+        } else {
+            self.lost_frames(speed, FINE_STEP, top)
+        }
     }
 
     /// The frame rate to keep, for a speed that drew `fps`: the record's, if
@@ -3042,6 +3071,11 @@ impl AutoSpeed {
 
     /// `decide`'s search, before the CPU model's most for real mode.
     fn search(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
+        // Retraces lost often enough for more speed to stop them
+        // (`RETRACE_LOSSES`).
+        let lost = m.missed + m.overran > 0;
+        self.retrace_losses = (self.retrace_losses << 1) | lost as u8;
+        let losses_recur = lost && self.retrace_losses.count_ones() >= RETRACE_LOSSES;
         let top = host_max.max(self.least(protected, host_max));
         let c = current as f64;
         self.flat_out = false;
@@ -3229,15 +3263,16 @@ impl AutoSpeed {
             // still lose frames to it: Jungle Jack polls for 30% to 50% of
             // each measurement at 20,000 to 30,000, and its slowest frames
             // take longer than one there (#3115). The floor its lost frames
-            // set stays, and the frames lost here raise it, so that the
-            // speed steps down to it and not past it.
+            // set stays, and frames lost here as often as a speed too low
+            // loses them (`RETRACE_LOSSES`) raise it, so that the speed
+            // steps down to it and not past it.
             let floor = self
                 .floor
                 .filter(|&(_, left)| left > 1)
                 .map(|(floor, left)| (floor, left - 1));
             self.restart_search();
             self.floor = floor;
-            let least = if m.missed + m.overran > 0 && !lagged {
+            let least = if losses_recur && !lagged {
                 self.lost_retraces(current, FINE_STEP, top)
             } else {
                 floor.map_or(0.0, |(floor, _)| floor as f64)
@@ -3535,10 +3570,10 @@ impl AutoSpeed {
                 // to the step, whatever the frame rate reads: back to
                 // `from`, as for a step that lost frames, and steps down
                 // stop a step above this one.
-                if m.missed + m.overran > 0 && !lagged {
+                if lost && !lagged {
                     let left = HOLD_WINDOWS << self.backoffs;
                     self.backoffs = (self.backoffs + 1).min(MOST_BACKOFFS);
-                    let least = self.lost_retraces(current, FINE_STEP, top);
+                    let least = self.lost_retraces_at(current, losses_recur, top);
                     let back = clamp((from as f64).max(least));
                     return hold_drawing(self, before, back, left, true);
                 }
@@ -3633,8 +3668,8 @@ impl AutoSpeed {
                 // worked through (`overran`): the speed loses frames too
                 // few for the frame rate to show, up a step, and steps down
                 // stop there.
-                if m.missed + m.overran > 0 && !lagged {
-                    least = least.max(self.lost_retraces(current, FINE_STEP, top));
+                if lost && !lagged {
+                    least = least.max(self.lost_retraces_at(current, losses_recur, top));
                 }
                 let recent = if before.is_nan() {
                     fps
@@ -8300,7 +8335,7 @@ mod tests {
     fn a_game_that_waits_for_the_retrace_keeps_the_floor_its_lost_frames_set() {
         // Jungle Jack at 20,000: it polls for the retrace for 30% to 50%
         // of each measurement, and its slowest frames run past the next
-        // retrace (#3115).
+        // retrace in most measurements (#3115).
         let mut auto = AutoSpeed::new(20_000, None);
         let m = |polling: f64, overran: u64| Measurement {
             fps: Some(58.0),
@@ -8310,8 +8345,13 @@ mod tests {
             ..game(1.0, 58.0)(20_000)
         };
         let floor = |auto: &AutoSpeed| auto.floor.map_or(0, |f| f.0);
-        // A frame lost while it polls for much of the measurement: the
-        // search starts over, but from a step up, which is the floor.
+        // Frames lost while it polls for much of the measurement: the
+        // search starts over. Two losses could come at any speed
+        // (`RETRACE_LOSSES`): no floor yet.
+        auto.decide(20_000, &m(0.4, 1), true, HOST);
+        auto.decide(20_000, &m(0.4, 1), true, HOST);
+        assert_eq!(floor(&auto), 0);
+        // The third in a row: from a step up, which is the floor.
         let speed = auto.decide(20_000, &m(0.4, 1), true, HOST);
         assert!((22_999..=23_000).contains(&floor(&auto)), "{:?}", auto.floor);
         assert_eq!(speed, floor(&auto));
@@ -8324,6 +8364,67 @@ mod tests {
         let speed = auto.decide(speed, &m(0.4, 1), true, HOST);
         assert!((26_448..=26_450).contains(&floor(&auto)), "{:?}", auto.floor);
         assert_eq!(speed, floor(&auto));
+    }
+
+    #[test]
+    fn retraces_lost_until_the_speed_runs_the_frames_in_time_keep_their_floor() {
+        // Like Jungle Jack: below 30,000 its slowest frames run past the
+        // next retrace in every measurement, and from there in none.
+        for polling in [0.1, 0.4] {
+            let mut auto = AutoSpeed::new(20_000, None);
+            let m = |speed: u32| Measurement {
+                fps: Some(58.0),
+                polling,
+                refresh: 59.7,
+                overran: u64::from(speed < 30_000),
+                ..game(1.0, 58.0)(speed)
+            };
+            let mut speed = 20_000;
+            for _ in 0..20 {
+                speed = auto.decide(speed, &m(speed), true, HOST);
+            }
+            assert!(speed >= 30_000, "{speed} at polling {polling}");
+            // Nothing lost from there: the floor holds the speed for as
+            // long as it lasts (`FLOOR_WINDOWS`).
+            for i in 0..FLOOR_WINDOWS - 20 {
+                speed = auto.decide(speed, &m(speed), true, HOST);
+                assert!(speed >= 30_000, "{speed} at {i}, polling {polling}");
+            }
+        }
+    }
+
+    #[test]
+    fn retraces_lost_now_and_then_at_any_speed_dont_raise_the_floor() {
+        // Like Jill of the Jungle's demo, paced by its timer at 18 frames
+        // a second: it loses a retrace in one measurement of five, at any
+        // speed, which more speed doesn't stop. Each loss used to raise the
+        // floor a step, so the speed climbed for as long as the program ran
+        // (#3141). Counted as other lost frames are, it settles.
+        for polling in [0.1, 0.4] {
+            let mut auto = AutoSpeed::new(20_000, None);
+            let mut speed = 20_000;
+            let mut settled = 0;
+            for i in 0..600 {
+                let m = Measurement {
+                    fps: Some(18.0),
+                    polling,
+                    halted: 0.45,
+                    refresh: 70.0,
+                    missed: u64::from(i % 5 == 0),
+                    ..game(1.0, 18.0)(speed)
+                };
+                speed = auto.decide(speed, &m, true, HOST);
+                if i == 100 {
+                    settled = speed;
+                }
+                if i > 100 {
+                    assert!(
+                        speed as f64 <= settled as f64 * TWO_STEPS,
+                        "{speed} at {i} after {settled}, polling {polling}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
