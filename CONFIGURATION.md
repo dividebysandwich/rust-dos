@@ -103,13 +103,18 @@ Mistakes in the file are printed as warnings; the emulator still starts.
 
 ## Settings window
 
-Press **Ctrl+F12**, type `DOSCONFIG` at the DOS prompt, or hold the right
-mouse button still for 1.5 seconds (`mouse_menu_hold`) to open the
-settings window over the running program. The program pauses while it is
-open, except on the Mixer page, where it plays on so you hear the volumes
-as you set them, and the Stats page, which shows it running; with
-`pause_in_settings` off, or in a LAN room, it never pauses. Ctrl+F12 or
-Esc closes it.
+Press **Ctrl+F12**, type `DOSCONFIG` at the DOS prompt, hold the right
+mouse button still for 1.5 seconds (`mouse_menu_hold`), or hold a
+gamepad's Select and Start together for a second (`pad_menu_hold`) to
+open the settings window over the running program. The program pauses
+while it is open, except on the Mixer page, where it plays on so you
+hear the volumes as you set them, and the Stats page, which shows it
+running; with `pause_in_settings` off, or in a LAN room, it never
+pauses. Ctrl+F12, Esc or the pad's hold again closes it.
+
+With the gamepad, the D-pad or the left stick moves through the window,
+A chooses, B goes back or closes, L and R change the page, L2 and R2
+scroll a page, and X shows the help on what is selected.
 
 * **Drives:** mount a host directory, a zip or 7z archive, or a disk or
   CD image (Ins), change or
@@ -2272,6 +2277,13 @@ order.
   program sees the press, and a release as the window opens; moving the
   mouse while holding the button keeps it an ordinary press. Turn it off
   for a game that has you hold the right button still.
+* `pad_menu_hold` opens the settings window, and closes it, when the
+  first gamepad's Select and Start are held together for a second, for a
+  handheld or a TV with only a gamepad: `true` (the default) or `false`.
+  The game sees both buttons until the window opens or closes, and no
+  input of the pads from then until every input of the first is let go;
+  while the window is open, the pads reach only the window. Turn it off
+  for a game that has you hold both buttons.
 * `mouse_autocapture` captures the mouse as it moves over the focused
   window while a program uses the mouse driver (INT 33h), and lets it go
   as the program's cursor reaches the edge of the screen and the mouse

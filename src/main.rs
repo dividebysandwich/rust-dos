@@ -433,6 +433,9 @@ fn main() -> Result<ExitCode, String> {
     // The right button held still opening the settings window
     // (`mouse_menu_hold`), for a TV or a remote without F12.
     let mut menu_hold = rust_dos::menu_hold::MenuHold::default();
+    // The first gamepad's Select and Start held opening the settings
+    // window (`pad_menu_hold`), and the pad moving through it.
+    let mut pad_nav = rust_dos::config_ui::pad::PadNav::default();
     // The text selected with the right button while the mouse isn't
     // captured (Ctrl+Shift+C copies it), and the text being pasted
     // (Ctrl+Shift+V).
@@ -1782,6 +1785,18 @@ fn main() -> Result<ExitCode, String> {
             }
             padmap = mapping.map(rust_dos::padmap::PadMapper::new);
         }
+        // The first host pad opens, closes and moves through the settings
+        // window. While the window has the pad, the machine sees none of
+        // its inputs, nor those of the second pad.
+        let ui_pad = controllers.first().map(|pad| pad_snapshot(pad).inputs()).unwrap_or(0);
+        let now = std::time::Instant::now();
+        for event in pad_nav.update(ui_pad, ui.is_open(), settings.pad_menu_hold, now) {
+            match event {
+                rust_dos::config_ui::pad::PadEvent::Toggle => toggle_ui!(),
+                rust_dos::config_ui::pad::PadEvent::Key(key) => ui.key(key, &mut host!()),
+            }
+        }
+        let pad_kept = pad_nav.keeps_pad(ui.is_open());
         let mut wheel_view: Option<rust_dos::padmap::WheelView> = None;
         // A VR headset's controllers, while they are a gamepad, are the
         // first pad, before the host's.
@@ -1793,7 +1808,7 @@ fn main() -> Result<ExitCode, String> {
                 && let Some(mapper) = &mut padmap
             {
                 match first_pad {
-                    Some(snapshot) if !waiting && !ui.is_open() => {
+                    Some(snapshot) if !waiting && !pad_kept => {
                         if snapshot.inputs() != 0
                             && let Some(mut input) = autoinput.take()
                         {
@@ -1810,7 +1825,8 @@ fn main() -> Result<ExitCode, String> {
                 (0, Some(vr)) => Some(rust_dos::vr::joystick(&vr)),
                 _ => controllers.get(slot).map(pad_state),
             };
-            let pad = pad.map(|pad| if waiting { joystick::PadState::default() } else { pad }).filter(|_| det.is_none());
+            let pad = pad.map(|pad| if waiting || pad_kept { joystick::PadState::default() } else { pad });
+            let pad = pad.filter(|_| det.is_none());
             cpu.bus.joystick.set_pad(slot, pad);
         }
         // The VFX1 on the desk of the 3D scene, and the head wearing it.

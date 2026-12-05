@@ -141,6 +141,9 @@ pub struct Settings {
     /// The right mouse button held still for one and a half seconds opens the
     /// settings window.
     pub mouse_menu_hold: bool,
+    /// A gamepad's Select and Start held together for a second open the
+    /// settings window, and close it; the pad then moves through it.
+    pub pad_menu_hold: bool,
     /// The machine waits while the settings window is open (but for the
     /// Mixer and Stats pages); never while in a LAN room.
     pub pause_in_settings: bool,
@@ -247,6 +250,7 @@ impl Default for Settings {
             mouse_sensitivity: 1.0,
             mouse_capture_messages: true,
             mouse_menu_hold: true,
+            pad_menu_hold: true,
             pause_in_settings: true,
             version_check: crate::version_check::Setting::On,
             almanac_auto: false,
@@ -418,6 +422,7 @@ impl Settings {
             mouse_sensitivity: config.mouse_sensitivity.unwrap_or(default.mouse_sensitivity),
             mouse_capture_messages: config.mouse_capture_messages.unwrap_or(default.mouse_capture_messages),
             mouse_menu_hold: config.mouse_menu_hold.unwrap_or(default.mouse_menu_hold),
+            pad_menu_hold: config.pad_menu_hold.unwrap_or(default.pad_menu_hold),
             pause_in_settings: config.pause_in_settings.unwrap_or(default.pause_in_settings),
             version_check: config.version_check.unwrap_or(default.version_check),
             almanac_auto: config.almanac_auto.unwrap_or(default.almanac_auto),
@@ -685,6 +690,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "mouse_sensitivity", Some(settings.mouse_sensitivity.to_string())),
         (Emulator, "mouse_capture_messages", yes_no(settings.mouse_capture_messages)),
         (Emulator, "mouse_menu_hold", yes_no(settings.mouse_menu_hold)),
+        (Emulator, "pad_menu_hold", yes_no(settings.pad_menu_hold)),
         (Emulator, "pause_in_settings", yes_no(settings.pause_in_settings)),
         (Emulator, "version_check", Some(settings.version_check.name().to_string())),
         (Emulator, "almanac_auto", yes_no(settings.almanac_auto)),
