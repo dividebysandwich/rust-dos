@@ -434,19 +434,27 @@ pub fn seen(cpu: &mut Cpu) -> Option<Seen> {
 
 /// Whether the program steers with the mouse's motion: DirectInput has
 /// the mouse exclusively (`acquired` is Some(true)), or it hid the cursor
-/// and has the capture, as games do that put the cursor back in the
-/// middle after each move (Unreal), or it hid the cursor and reads the
-/// mouse through DirectInput without taking it (Adrenix). The host's
-/// mouse then moves the emulated one by its motion
-/// (`MouseState::note_steering`); where the host's pointer is on the
-/// picture means nothing to such a program.
+/// and has a capture that takes the mouse wherever it is
+/// (`captures_mouse`), as games do that put the cursor back in the middle
+/// after each move (Unreal), or it hid the cursor and reads the mouse
+/// through DirectInput without taking it (Adrenix). The host's mouse then
+/// moves the emulated one by its motion (`MouseState::note_steering`);
+/// where the host's pointer is on the picture means nothing to such a
+/// program. A background queue's capture takes only the clicks on its
+/// own windows, so the pointer's place counts again.
 fn steers_with_mouse(cpu: &mut Cpu, acquired: Option<bool>) -> bool {
     let state = user(cpu);
     let input = &state.input;
     match acquired {
         Some(true) => true,
         Some(false) => input.cursor_count < 0,
-        None => input.cursor_count < 0 && input.capture != 0 && state.is_window(input.capture),
+        None => {
+            let capture = input.capture;
+            input.cursor_count < 0
+                && capture != 0
+                && state.is_window(capture)
+                && captures_mouse(state, capture)
+        }
     }
 }
 
@@ -825,12 +833,13 @@ pub fn window_moved(cpu: &mut Cpu, hwnd: u32, before: u32, changed: bool) {
 /// Whether the capture window `capture` takes the mouse's messages
 /// wherever the cursor is: only the foreground queue's capture does. A
 /// window of a background queue that holds the capture gets them only
-/// while the cursor is over it, as any window does ("Only the foreground
-/// window can capture mouse input", Microsoft's Mouse Input Overview).
-/// 3D Ultra Pinball: Thrillride keeps the capture on its window while
-/// the Notepad it starts shows its readme, and Notepad, in the
-/// foreground, takes its own clicks (#3241). With no foreground queue
-/// the capture keeps the mouse.
+/// while the cursor is over it ("Only the foreground window can capture
+/// mouse input", Microsoft's Mouse Input Overview), or over another
+/// window of its queue, whose thread takes them for its capture window
+/// (`mouse_event_at`). 3D Ultra Pinball: Thrillride keeps the capture on
+/// its window while the Notepad it starts shows its readme, and Notepad,
+/// in the foreground, takes its own clicks (#3241). With no foreground
+/// queue the capture keeps the mouse.
 fn captures_mouse(state: &State, capture: u32) -> bool {
     let foreground = state.input.foreground;
     foreground == 0 || state.window_queue(capture) == foreground
@@ -846,7 +855,8 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
     let state = user(cpu);
     let (x, y) = state.input.cursor;
     let capture = state.input.capture;
-    let captured = capture != 0 && state.is_window(capture) && captures_mouse(state, capture);
+    let held = capture != 0 && state.is_window(capture);
+    let mut captured = held && captures_mouse(state, capture);
     let (hwnd, hit) = if captured {
         // The capture window gets the mouse's messages even where it, or
         // a window it is in, is disabled: Windows skips disabled windows
@@ -861,18 +871,29 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
         if hwnd == DESKTOP || hwnd == 0 {
             return;
         }
-        // A disabled window, or one in a disabled window, gets no input.
-        let mut h = hwnd;
-        while let Some(w) = state.window(h) {
-            if w.style & WS_DISABLED != 0 && message != WM_MOUSEMOVE {
-                return;
+        // Over a window of the queue that holds the capture, the queue's
+        // thread takes the message for its capture window, as a client
+        // message (`asks_hit_test`): a background queue's capture gets
+        // the clicks on its own windows that way, and a class without
+        // CS_DBLCLKS gets no double click from them.
+        if held && state.window_queue(hwnd) == state.window_queue(capture) {
+            captured = true;
+            (capture, HTCLIENT)
+        } else {
+            // A disabled window, or one in a disabled window, gets no
+            // input.
+            let mut h = hwnd;
+            while let Some(w) = state.window(h) {
+                if w.style & WS_DISABLED != 0 && message != WM_MOUSEMOVE {
+                    return;
+                }
+                if w.style & WS_CHILD == 0 {
+                    break;
+                }
+                h = w.parent;
             }
-            if w.style & WS_CHILD == 0 {
-                break;
-            }
-            h = w.parent;
+            (hwnd, hit_test(state, hwnd, x, y))
         }
-        (hwnd, hit_test(state, hwnd, x, y))
     };
     let Some(w) = state.window(hwnd) else {
         return;
@@ -1178,7 +1199,9 @@ pub fn message_taken(state: &mut State, msg: &Msg) {
 /// The WM_SETCURSOR Windows sends as the thread takes the mouse message
 /// `msg`: the window under the cursor, and the lParam, the hit-test code
 /// and the client mouse message. None for other messages, and while the
-/// mouse is captured (`captures_mouse`), when Windows sends none.
+/// mouse is captured, when Windows sends none: by the foreground queue's
+/// capture (`captures_mouse`), or by a capture in the queue of `msg`'s
+/// window, which `mouse_event_at` gave the message to.
 pub fn sets_cursor(cpu: &mut Cpu, msg: &Msg) -> Option<(u32, u32)> {
     let (hit, mouse) = match msg.message {
         m @ (WM_MOUSEMOVE..=0x0209) => (HTCLIENT, m),
@@ -1187,7 +1210,10 @@ pub fn sets_cursor(cpu: &mut Cpu, msg: &Msg) -> Option<(u32, u32)> {
     };
     let state = user(cpu);
     let capture = state.input.capture;
-    let captured = capture != 0 && state.is_window(capture) && captures_mouse(state, capture);
+    let captured = capture != 0
+        && state.is_window(capture)
+        && (captures_mouse(state, capture)
+            || state.window_queue(capture) == state.window_queue(msg.hwnd));
     if captured || !state.is_window(msg.hwnd) {
         return None;
     }

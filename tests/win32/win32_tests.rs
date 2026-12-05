@@ -20426,12 +20426,13 @@ fn a_click_while_a_window_has_the_capture_activates_nothing() {
 fn a_background_queues_capture_takes_only_the_clicks_on_its_window() {
     // T.EXE's window A takes the capture and T.EXE starts C.EXE, whose
     // window comes to the foreground. A click on C.EXE's window goes to
-    // it, and A gets nothing, though it keeps the capture; a click on A
-    // goes to A. Only the foreground window captures the mouse: a window
-    // of a background queue that holds the capture gets the mouse's
-    // messages only while the cursor is over it (Microsoft's Mouse Input
-    // Overview, "Mouse Capture"). 3D Ultra Pinball: Thrillride keeps the capture while
-    // the Notepad it starts shows its readme (#3241).
+    // it, and A gets nothing, though it keeps the capture; a double click
+    // on A goes to A as two presses, as A's class lacks CS_DBLCLKS. Only
+    // the foreground window captures the mouse: a window of a background
+    // queue that holds the capture gets the mouse's messages only while
+    // the cursor is over it (Microsoft's Mouse Input Overview, "Mouse
+    // Capture"). 3D Ultra Pinball: Thrillride keeps the capture while the
+    // Notepad it starts shows its readme (#3241).
     const WM_LBUTTONDOWN: i32 = 0x0201;
     const WM_TIMER: i32 = 0x0113;
     const MOUSEEVENTF_LEFTDOWN: i32 = 0x0002;
@@ -20492,13 +20493,15 @@ fn a_background_queues_capture_takes_only_the_clicks_on_its_window() {
         a.call(f("GetForegroundWindow"))?;
         a.cmp(eax, esi)?;
         bit_if(a, ne, 0)?;
-        // A click at (x, y), then the messages until a timer's.
-        let click = |a: &mut CodeAssembler, x: i32, y: i32| -> Result<(), IcedError> {
+        // `n` clicks at (x, y), then the messages until a timer's.
+        let click = |a: &mut CodeAssembler, x: i32, y: i32, n: usize| -> Result<(), IcedError> {
             push_args(a, &[x, y])?;
             a.call(f("SetCursorPos"))?;
-            for flags in [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP] {
-                push_args(a, &[flags, 0, 0, 0, 0])?;
-                a.call(f("mouse_event"))?;
+            for _ in 0..n {
+                for flags in [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP] {
+                    push_args(a, &[flags, 0, 0, 0, 0])?;
+                    a.call(f("mouse_event"))?;
+                }
             }
             push_args(a, &[0, 0, 500, 0])?;
             a.call(f("SetTimer"))?;
@@ -20519,15 +20522,15 @@ fn a_background_queues_capture_takes_only_the_clicks_on_its_window() {
             a.call(f("KillTimer"))
         };
         // A click on C.EXE's window: A gets nothing.
-        click(a, 25, 25)?;
+        click(a, 25, 25, 1)?;
         a.cmp(dword_ptr(l.at(0xA0)), 0)?;
         bit_if(a, eq, 1)?;
         a.call(f("GetCapture"))?;
         a.cmp(eax, esi)?;
         bit_if(a, eq, 2)?;
-        // A click on A: A gets it.
-        click(a, 125, 25)?;
-        a.cmp(dword_ptr(l.at(0xA0)), 1)?;
+        // A double click on A: A gets two WM_LBUTTONDOWN.
+        click(a, 125, 25, 2)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 2)?;
         bit_if(a, eq, 3)?;
         a.push(0)?;
         a.push(dword_ptr(l.at(0x90)))?;
