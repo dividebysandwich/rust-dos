@@ -18833,9 +18833,8 @@ fn a_task_modal_message_box_activates_the_window_it_disabled_again() {
     // MessageBox(NULL, ..., MB_TASKMODAL) disables the thread's windows,
     // so when the box ends there is no enabled window to activate; once
     // they are enabled again, the window that was active before the box
-    // is active again, as Windows 3.1's EndTaskModalDialog makes it.
-    // Rodent's Revenge asks "Ok to start new game?" this way and then
-    // reads its arrow keys in its own window.
+    // is active again. Rodent's Revenge asks "Ok to start new game?" this
+    // way and then reads its arrow keys in its own window.
     let kernel32 = ["ExitProcess"];
     let user32 = [
         "CreateWindowExA",

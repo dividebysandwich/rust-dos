@@ -1670,10 +1670,11 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         // The box was the active window, and its end found every other
         // window of the thread disabled, so none was activated: the one
-        // that was active before the box is, now that it is enabled, as
-        // Windows 3.1's EndTaskModalDialog does. Rodent's Revenge asks
-        // "Ok to start new game?" with MessageBox(NULL, ..., MB_TASKMODAL)
-        // and reads its arrow keys in its own window afterwards.
+        // that was active before the box is, now that it is enabled.
+        // Rodent's Revenge, a Microsoft Entertainment Pack game, asks "Ok
+        // to start new game?" with MessageBox(NULL, ..., MB_TASKMODAL) and
+        // reads its arrow keys in its own window afterwards, which it
+        // could only do if Windows gave that window the keyboard back.
         252 => {
             let prev = restore_of(t);
             if t.var(C_MODE) & M_TASKMODAL != 0
