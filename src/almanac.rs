@@ -758,9 +758,13 @@ pub fn pick<'a>(found: &'a [GameSummary], name: &str, year: Option<i32>) -> Resu
     let named: Vec<&GameSummary> =
         found.iter().filter(|g| crate::make_config::name_key(&g.name) == key).collect();
     let dated: Vec<&GameSummary> = named.iter().copied().filter(|g| year.is_some() && g.year == year).collect();
-    match (dated.as_slice(), named.as_slice(), found) {
-        ([one], _, _) | ([], [one], _) | (_, [], [one]) => return Ok(one),
-        _ => {}
+    let only = match (dated.as_slice(), named.as_slice(), found) {
+        ([one], _, _) | ([], [one], _) => Some(*one),
+        (_, [], [one]) => Some(one),
+        _ => None,
+    };
+    if let Some(game) = only {
+        return Ok(game);
     }
     if found.is_empty() {
         return Err(format!("{} has no game called {}", SITE, name));

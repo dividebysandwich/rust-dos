@@ -267,6 +267,8 @@ pub struct Game {
     /// folder C: (a package).
     pub installed: Option<PathBuf>,
     pub settings: Vec<Setting>,
+    /// `[autoexec]` lines that run before what starts the game.
+    pub setup: Vec<String>,
     /// What starts the game.
     pub start: Start,
     /// Comment lines for the top of the file, without their `#`.
@@ -280,6 +282,9 @@ pub enum Start {
     Launch(Launch),
     /// Only the installer, a DOS path: the game's program isn't known.
     Installer(String),
+    /// `[autoexec]` lines as a configuration had them, for a game that
+    /// starts in a way `[launch]` can't say.
+    Autoexec(Vec<String>),
     /// Nothing known: the prompt at C:.
     #[default]
     Prompt,
@@ -370,6 +375,14 @@ pub fn text(game: &Game, game_lines: &[String], drives: &[(char, String)]) -> St
         }
         out.push('\n');
     }
+    if !game.setup.is_empty() {
+        out.push_str("[autoexec]\n");
+        for line in &game.setup {
+            out.push_str(line);
+            out.push('\n');
+        }
+        out.push('\n');
+    }
     match &game.start {
         Start::Launch(launch) => out.push_str(&launch.to_section()),
         Start::Installer(installer) => {
@@ -381,6 +394,14 @@ pub fn text(game: &Game, game_lines: &[String], drives: &[(char, String)]) -> St
             out.push_str("[autoexec]\n");
             for line in installer_commands(installer) {
                 out.push_str(&line);
+                out.push('\n');
+            }
+            out.push('\n');
+        }
+        Start::Autoexec(lines) => {
+            out.push_str("[autoexec]\n");
+            for line in lines {
+                out.push_str(line);
                 out.push('\n');
             }
             out.push('\n');
@@ -407,6 +428,263 @@ fn disc_line(discs: &[PathBuf], path: impl Fn(&Path) -> String) -> Option<String
     }
     let images: Vec<String> = discs.iter().map(|d| quoted(&path(d))).collect();
     Some(format!("{} cdrom", images.join(" ")))
+}
+
+/// The settings of a configuration's text, in its order: every
+/// `key=value` line but those of `[game]`, `[drives]`, `[autoexec]` and
+/// `[launch]`, which say what game it is and how it starts.
+pub fn settings_of(text: &str) -> Vec<Setting> {
+    let mut section = String::new();
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            section = name.trim().to_ascii_lowercase();
+            continue;
+        }
+        if matches!(section.as_str(), "" | "game" | "drives" | "autoexec" | "launch") {
+            continue;
+        }
+        if let Some((key, value)) = line.split_once('=') {
+            out.push(Setting::new(&section, key.trim(), value.trim()));
+        }
+    }
+    out
+}
+
+/// `[autoexec]` lines split into what sets the machine up and what starts
+/// the game, which a `[launch]` says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Split {
+    /// The lines before the start, as they were written: `SET`, `PATH`,
+    /// `MOUNT`, a memory manager.
+    pub setup: Vec<String>,
+    pub launch: Launch,
+}
+
+/// The first word of a command line, in upper case, without the `@` that
+/// hides it.
+fn first_word(line: &str) -> String {
+    line.trim().trim_start_matches('@').split_whitespace().next().unwrap_or("").to_ascii_uppercase()
+}
+
+/// Whether `line` only changes the drive or folder, or the screen: the
+/// lines between an install test and the program, or before the test.
+fn positions(line: &str) -> bool {
+    let word = first_word(line);
+    let drive = word.len() == 2 && word.ends_with(':') && word.as_bytes()[0].is_ascii_alphabetic();
+    let line = line.trim().trim_start_matches('@');
+    (drive && line.split_whitespace().count() == 1)
+        || matches!(word.as_str(), "CD" | "CHDIR" | "CLS")
+        || word.starts_with("CD\\")
+        || line.eq_ignore_ascii_case("echo off")
+}
+
+/// The current drive and each drive's folder (from its root, no
+/// backslash first) as commands change them.
+#[derive(Clone)]
+struct Place {
+    drive: char,
+    folders: std::collections::HashMap<char, String>,
+}
+
+impl Place {
+    fn new() -> Place {
+        Place { drive: 'Z', folders: std::collections::HashMap::new() }
+    }
+
+    /// The place after `line`.
+    fn after(&mut self, line: &str) {
+        let line = line.trim().trim_start_matches('@');
+        let word = first_word(line);
+        let rest = line.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
+        if word.len() == 2 && word.ends_with(':') && rest.is_empty() {
+            self.drive = word.as_bytes()[0] as char;
+        } else if word == "MOUNT" || word == "IMGMOUNT" {
+            if let Some(letter) = rest.chars().next().filter(char::is_ascii_alphabetic) {
+                self.folders.remove(&letter.to_ascii_uppercase());
+            }
+        } else if word == "CD" || word == "CHDIR" || word.starts_with("CD\\") {
+            let target = match word.strip_prefix("CD") {
+                Some(t) if !t.is_empty() => t.to_string(),
+                _ => rest,
+            };
+            let target = target.trim().replace('/', "\\").to_ascii_uppercase();
+            let (drive, target) = match target.as_bytes() {
+                [d, b':', ..] => ((*d as char).to_ascii_uppercase(), target[2..].to_string()),
+                _ => (self.drive, target),
+            };
+            let target = target.trim_end_matches('\\');
+            let folder = self.folders.entry(drive).or_default();
+            if let Some(absolute) = target.strip_prefix('\\') {
+                *folder = absolute.to_string();
+            } else if target == ".." {
+                *folder = folder.rsplit_once('\\').map_or(String::new(), |(up, _)| up.to_string());
+            } else if !target.is_empty() && target != "." {
+                *folder = match folder.is_empty() {
+                    true => target.to_string(),
+                    false => format!("{}\\{}", folder, target),
+                };
+            }
+        }
+    }
+
+    /// The full path of the program `name` from here.
+    fn path(&self, name: &str) -> String {
+        let name = name.to_ascii_uppercase().replace('/', "\\");
+        if name.as_bytes().get(1) == Some(&b':') {
+            return name;
+        }
+        if let Some(absolute) = name.strip_prefix('\\') {
+            return format!("{}:\\{}", self.drive, absolute);
+        }
+        full_path(self.drive, self.folders.get(&self.drive).map_or("", String::as_str), &name)
+    }
+}
+
+/// `[autoexec]` lines split into the setup and a [`Launch`], when they end
+/// with the collections' pattern: maybe `IF NOT EXIST <program>
+/// <installer>`, the changes of drive and folder to the program, the
+/// program (or `CALL` of a batch file) with its arguments, and maybe
+/// `EXIT`. None for lines that start the game another way: a menu
+/// (`GOTO`, `CHOICE`, labels), `BOOT`, a CD's own menu program run in
+/// place of the program the install test looks for. An error when the
+/// program the lines start isn't the one they test for, on the same
+/// drive, which is a mistake in them.
+pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, String> {
+    let meaningful: Vec<&String> = lines
+        .iter()
+        .filter(|l| {
+            let t = l.trim();
+            !t.is_empty() && !t.starts_with('#') && first_word(t) != "REM"
+        })
+        .collect();
+    let flow = |l: &&String| {
+        let word = first_word(l);
+        l.trim().starts_with(':')
+            || matches!(word.as_str(), "GOTO" | "CHOICE" | "BOOT" | "FOR" | "SHIFT")
+            || (word == "IF" && !l.trim().to_ascii_uppercase().contains("NOT EXIST"))
+    };
+    if meaningful.iter().any(flow) {
+        return Ok(None);
+    }
+    let mut end = meaningful.len();
+    let exit = end > 0 && first_word(meaningful[end - 1]) == "EXIT";
+    if exit {
+        end -= 1;
+    }
+    if end == 0 {
+        return Ok(None);
+    }
+    let program_line = meaningful[end - 1].trim().trim_start_matches('@');
+    let program_line = match first_word(program_line).as_str() {
+        "CALL" => program_line[4..].trim(),
+        _ => program_line,
+    };
+    let name = program_line.split_whitespace().next().unwrap_or("");
+    let word = first_word(name);
+    let builtin = [
+        "IF", "SET", "PATH", "MOUNT", "IMGMOUNT", "ECHO", "CLS", "CD", "CHDIR", "LOADFIX", "LH",
+        "LOADHIGH", "EXIT", "CONFIG", "KEYB", "MIXER",
+    ];
+    if positions(program_line) || builtin.contains(&word.as_str()) || name.contains('%') {
+        return Ok(None);
+    }
+    let args = program_line.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
+
+    // Back over the lines that move to the program, then an install test
+    // and the lines that move to its installer.
+    let mut start = end - 1;
+    while start > 0 && positions(meaningful[start - 1]) {
+        start -= 1;
+    }
+    let mut test_at = None;
+    if start > 0 {
+        let line = meaningful[start - 1].trim().trim_start_matches('@');
+        if line.to_ascii_uppercase().starts_with("IF NOT EXIST ") {
+            test_at = Some(start - 1);
+            start -= 1;
+            while start > 0 && positions(meaningful[start - 1]) {
+                start -= 1;
+            }
+        }
+    }
+    if meaningful[..start].iter().any(|l| first_word(l) == "IF" || first_word(l) == "EXIT") {
+        return Ok(None);
+    }
+
+    let mut place = Place::new();
+    let mut tested = None;
+    for (at, line) in meaningful[..end - 1].iter().enumerate() {
+        if Some(at) == test_at {
+            let words: Vec<&str> = line.trim().trim_start_matches('@').split_whitespace().skip(3).collect();
+            let [path, installer, ..] = words.as_slice() else { return Ok(None) };
+            tested = Some((place.path(path), place.path(installer)));
+            continue;
+        }
+        place.after(line);
+    }
+    let program = place.path(name);
+    let installer = match tested {
+        Some((path, installer)) => {
+            if !same_program(&path, &program) {
+                // A CD's menu program, or one on another drive, started
+                // in place of the program installed: a start of its own.
+                if same_program(&installer, &program) || path.as_bytes()[0] != program.as_bytes()[0] {
+                    return Ok(None);
+                }
+                return Err(format!("the commands test for {} but start {}", path, program));
+            }
+            match launch::dos_path(&installer) {
+                Ok(installer) => Some(installer),
+                Err(_) => return Ok(None),
+            }
+        }
+        None => None,
+    };
+    let Ok(game) = launch::dos_path(&program) else {
+        return Ok(None);
+    };
+    let setup: Vec<String> = meaningful[..start].iter().map(|l| l.trim().to_string()).collect();
+    let launch = Launch { game, installer, args: (!args.is_empty()).then_some(args), exit };
+    Ok(Some(Split { setup, launch }))
+}
+
+/// The full path of `name` in `folder` (from the root, without its
+/// first backslash) of `drive`.
+fn full_path(drive: char, folder: &str, name: &str) -> String {
+    let name = name.to_ascii_uppercase();
+    match folder.is_empty() {
+        true => format!("{}:\\{}", drive.to_ascii_uppercase(), name),
+        false => format!("{}:\\{}\\{}", drive.to_ascii_uppercase(), folder, name),
+    }
+}
+
+/// Whether two DOS paths name one program: the same in any case, one
+/// maybe without the `.EXE`, `.COM` or `.BAT` the other has.
+fn same_program(a: &str, b: &str) -> bool {
+    let strip = |p: &str| {
+        let p = p.to_ascii_uppercase();
+        for ext in [".EXE", ".COM", ".BAT"] {
+            if let Some(stem) = p.strip_suffix(ext) {
+                return stem.to_string();
+            }
+        }
+        p
+    };
+    strip(a) == strip(b)
+}
+
+/// Where the `exo` profile writes the configuration of the game whose
+/// folder is `game_dir`.
+pub fn exo_conf_path(game_dir: &Path) -> Option<PathBuf> {
+    let (root, collection, year) = exo_parts(game_dir)?;
+    let folder = game_dir.file_name()?.to_string_lossy().to_string();
+    let launchers = root.join(&collection).join(exo_launchers(&collection)).join(&year).join(&folder);
+    Some(launchers.join(format!("{}.conf", folder)))
 }
 
 /// The files of the `exo` profile for the game whose folder is `game_dir`.
@@ -611,6 +889,75 @@ mod tests {
         let text = text(&game, &[], &[]);
         let config = crate::config::parse(&text, Path::new("/"), None);
         assert_eq!(config.autoexec, ["D:", r"CD \INSTALL", "SETUP.EXE"]);
+    }
+
+    fn autoexec(text: &str) -> Vec<String> {
+        text.lines().map(str::to_string).collect()
+    }
+
+    fn split(text: &str) -> Split {
+        split_autoexec(&autoexec(text)).unwrap().unwrap()
+    }
+
+    #[test]
+    fn exo_win9x_autoexec_becomes_launch() {
+        let s = split(
+            "SET TEMP=C:\\\nC:\nIF NOT EXIST C:\\Progra~1\\Micros~1\\Monste~1\\Monster.EXE D:\\SETUP.EXE\nC:\n\
+             cd Progra~1\\Micros~1\\Monste~1\nMonster.EXE\n#exit",
+        );
+        assert_eq!(s.setup, ["SET TEMP=C:\\"]);
+        assert_eq!(s.launch.game, "C:\\PROGRA~1\\MICROS~1\\MONSTE~1\\MONSTER.EXE");
+        assert_eq!(s.launch.installer.as_deref(), Some("D:\\SETUP.EXE"));
+        assert!(!s.launch.exit && s.launch.args.is_none());
+
+        let s = split("SET TEMP=C:\\\nC:\nIF NOT EXIST C:\\Rally95.EXE D:\\SETUP.EXE\nC:\nRally95.EXE\nexit");
+        assert_eq!((s.launch.game.as_str(), s.launch.exit), ("C:\\RALLY95.EXE", true));
+        let s = split(
+            "C:\nIF NOT EXIST C:\\Sierra\\Counte~1\\cstrike.EXE D:\\SETUP.EXE\nC:\ncd Sierra\\Counte~1\\\n\
+             cstrike.EXE -game cstrike\nexit",
+        );
+        assert_eq!(s.launch.args.as_deref(), Some("-game cstrike"));
+    }
+
+    #[test]
+    fn exo_win9x_autoexec_of_its_own() {
+        // A Fork in the Tale starts its CD's menu, not the program tested.
+        let lines = autoexec(
+            "C:\nIF NOT EXIST C:\\Progra~1\\Aforki~1\\Aforki~1.EXE D:\\AUTOPLAY.EXE\nD:\nAUTOPLAY.EXE\nexit",
+        );
+        assert_eq!(split_autoexec(&lines), Ok(None));
+        // Need for Speed Underground 2's lines test one program and start another.
+        let lines =
+            autoexec("C:\nIF NOT EXIST C:\\NFSU2\\NFSU2.EXE D:\\SETUP.EXE\nC:\ncd NFS2U\nNFS2U.EXE\n#exit");
+        assert!(split_autoexec(&lines).unwrap_err().contains("NFS2U"));
+    }
+
+    #[test]
+    fn dosbox_autoexecs() {
+        // eXoDOS: the collection's folder as C:, the game in its folder.
+        let s = split("mount c .\\eXoDOS\\\nc:\ncd 007Licen\ncls\n@BONDE\nexit");
+        assert_eq!(s.setup, ["mount c .\\eXoDOS\\"]);
+        assert_eq!((s.launch.game.as_str(), s.launch.exit), ("C:\\007LICEN\\BONDE", true));
+        // A batch file of the game's, a memory manager first.
+        let s = split("mount c .\\eXoDOS\\1942PAW\nc:\necho off\ncls\nJEMMEX FRAME=E000 LOAD\n@call run\nexit");
+        assert_eq!(s.setup, ["mount c .\\eXoDOS\\1942PAW", "c:", "echo off", "cls", "JEMMEX FRAME=E000 LOAD"]);
+        assert_eq!(s.launch.game, "C:\\RUN");
+        assert_eq!(s.launch.commands(), ["C:", "CD \\", "CALL RUN", "EXIT"]);
+        // eXoWin3x: a PATH and a CD folder first.
+        let s = split(
+            "mount c .\\eXoWin3x\\1942-The -freesize 500\nmount d .\\eXoWin3x\\1942-The\\cd\\ -t cdrom\nc:\n\
+             path=C:\\;z:\\;c:\\windows\\;d:\\\n#@cd gold\n@cls\n@call run\nexit",
+        );
+        assert_eq!(s.setup.len(), 4, "{:?}", s.setup);
+        assert_eq!(s.launch.game, "C:\\RUN");
+        // Menus and boots start the game their own way.
+        for text in [
+            "c:\n:menu\nchoice /c12\nif errorlevel 2 goto two\ngame",
+            "imgmount 2 win.img -t hdd\nboot -l c",
+            "c:\ncd game\nSET BLASTER=A220",
+        ] {
+            assert_eq!(split_autoexec(&autoexec(text)), Ok(None), "{text}");
+        }
     }
 
     #[test]

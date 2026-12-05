@@ -105,16 +105,54 @@ fn run(args: &Args, make: MakeConfigArgs) -> Result<(), String> {
     if windows {
         platform = "win32".to_string();
     }
+    // A configuration of the game's that is there already (eXo's, for
+    // the exo profile): its settings over the almanac's, and its
+    // [autoexec] as a [launch], where its commands are the collections'
+    // pattern.
+    let existing = match make.profile {
+        Profile::Exo => make_config::exo_conf_path(&dir).filter(|p| p.is_file()),
+        Profile::Package => Some(dir.join("rust-dos.conf")).filter(|p| p.is_file()),
+        Profile::RustDos => None,
+    };
+    let mut from_existing = None;
+    if let Some(path) = &existing {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {}", path.display(), e))?;
+        let text = rust_dos::dosstr::from_bytes(&bytes);
+        over = make_config::layer(over, &make_config::settings_of(&text));
+        let lines = rust_dos::config::autoexec_lines(&text);
+        if !lines.is_empty() && make.game_program.is_none() {
+            from_existing = Some(match make_config::split_autoexec(&lines) {
+                Ok(Some(split)) => Ok(split),
+                Ok(None) => Err(lines),
+                Err(e) => return Err(format!("{}: {} (--game-program says which)", path.display(), e)),
+            });
+        }
+    }
     game.settings = make_config::layer(make.profile.base_settings(&platform), &over);
 
-    game.start = match (&make.game_program, installer) {
-        (Some(program), installer) => Start::Launch(Launch {
+    game.start = match (from_existing, &make.game_program, installer) {
+        (Some(Ok(split)), _, _) => {
+            game.setup = split.setup;
+            let mut launch = split.launch;
+            if let Some(exit) = make.exit {
+                launch.exit = exit;
+            }
+            Start::Launch(launch)
+        }
+        (Some(Err(lines)), _, _) => {
+            eprintln!(
+                "rust-dos make-config: the configuration's [autoexec] starts the game in a way of its \
+                 own, so it stays as it is"
+            );
+            Start::Autoexec(lines)
+        }
+        (None, Some(program), installer) => Start::Launch(Launch {
             game: launch::dos_path(program)?,
             installer,
             args: make.game_args.clone(),
             exit: make.exit.unwrap_or(make.profile == Profile::Exo),
         }),
-        (None, Some(installer)) => {
+        (None, None, Some(installer)) => {
             eprintln!(
                 "rust-dos make-config: the game's program isn't known, so the configuration only runs \
                  {}: once the game is installed, give its program with --game-program",
@@ -122,7 +160,7 @@ fn run(args: &Args, make: MakeConfigArgs) -> Result<(), String> {
             );
             Start::Installer(installer)
         }
-        (None, None) => Start::Prompt,
+        (None, None, None) => Start::Prompt,
     };
 
     let files = match make.profile {
