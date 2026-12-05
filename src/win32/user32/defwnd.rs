@@ -1138,10 +1138,10 @@ fn pos_changing_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
 /// MINMAXINFO `m` (its ten words): ptMaxTrackSize, and ptMinTrackSize
 /// unless the window is minimized, as Wine's
 /// WINPOS_HandleWindowPosChanging takes them. ptMaxSize, the maximized
-/// size, is smaller than ptMaxTrackSize and limits nothing here:
-/// Thrillride sizes its captioned window so that the menu and caption
-/// are off the screen, and its client area came out 38 rows short of the
-/// screen when the window was held to ptMaxSize.
+/// size, limits nothing here: Thrillride sizes its captioned window so
+/// that the caption and menu are off the screen, and raises
+/// ptMaxTrackSize in its WM_GETMINMAXINFO to let the window be that big.
+/// Held to ptMaxSize, its client area came out short of the screen.
 fn tracked_size(m: &[u32], cx: i32, cy: i32, minimized: bool) -> (i32, i32) {
     let (min_x, min_y) = (m[6] as i32, m[7] as i32);
     let (max_x, max_y) = (m[8] as i32, m[9] as i32);
