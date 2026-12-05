@@ -201,6 +201,12 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(TRUE)
         }
         Err(code) => {
+            // The call's own line shows only the strings' addresses.
+            cpu.bus.log_string(&format!(
+                "[W32] CreateProcessA failed with error {code}: application {}, command line {}",
+                app.map_or("none".into(), |a| format!("\"{a}\"")),
+                line.map_or("none".into(), |l| format!("\"{l}\"")),
+            ));
             set_error(cpu, code);
             Some(FALSE)
         }
