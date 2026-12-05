@@ -130,6 +130,24 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
                 }
             }
         }
+        InputEvent::Pad { inputs, action, hold_ms } => {
+            let bits = inputs.iter().try_fold(0u32, |bits, name| {
+                let bit = rust_dos::padmap::input_bit(name).ok_or_else(|| {
+                    let valid = rust_dos::padmap::INPUTS.join(", ");
+                    format!("unknown pad input '{}'; valid inputs: {}", name, valid)
+                })?;
+                Ok::<u32, String>(bits | bit)
+            })?;
+            if matches!(action, KeyAction::Press | KeyAction::Down) {
+                out.push(LowInput::Pad { inputs: bits, down: true });
+            }
+            if *action == KeyAction::Press {
+                out.push(LowInput::Wait(Duration::from_millis(hold_ms.unwrap_or(DEFAULT_HOLD_MS))));
+            }
+            if matches!(action, KeyAction::Press | KeyAction::Up) {
+                out.push(LowInput::Pad { inputs: bits, down: false });
+            }
+        }
         InputEvent::Wait { ms } => out.push(LowInput::Wait(Duration::from_millis(*ms))),
         InputEvent::WaitAddress { .. }
         | InputEvent::WaitText { .. }
@@ -323,6 +341,15 @@ impl DebugHub {
                         cpu.bus.mouse.button_up(idx);
                     }
                 }
+                // The front end reads it as the first pad each frame.
+                LowInput::Pad { inputs, down } => {
+                    let held = self.remote_pad.get_or_insert(0);
+                    if down {
+                        *held |= inputs;
+                    } else {
+                        *held &= !inputs;
+                    }
+                }
                 LowInput::End { req } => {
                     self.append_then(cpu, Kind::InputDelivered, Some(req), json!({}), |j, seq| {
                         j.end_op(req, OpState::Done, Some(seq));
@@ -367,6 +394,25 @@ impl DebugHub {
             self.remote_held.remove(i);
             keyboard::apply_key(&mut cpu.bus, key, 0, false);
         }
+    }
+
+    /// The debug client's gamepad as a front end reads a host's, once the
+    /// client has sent pad input: the front end plays it as the first pad.
+    /// A stick direction held pushes that stick all the way.
+    pub fn remote_pad(&self) -> Option<rust_dos::padmap::PadSnapshot> {
+        let held = self.remote_pad?;
+        let on = |name: &str| held & rust_dos::padmap::input_bit(name).unwrap_or(0) != 0;
+        let axis = |minus: &str, plus: &str| on(plus) as i32 as f32 - on(minus) as i32 as f32;
+        Some(rust_dos::padmap::PadSnapshot {
+            buttons: held & 0xFFFF,
+            axes: [
+                axis("lstick_left", "lstick_right"),
+                axis("lstick_up", "lstick_down"),
+                axis("rstick_left", "rstick_right"),
+                axis("rstick_up", "rstick_down"),
+            ],
+            triggers: [0.0; 2],
+        })
     }
 
     /// Release the keys the remote client holds on the machine, as the

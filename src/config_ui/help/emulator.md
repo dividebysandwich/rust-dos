@@ -443,6 +443,26 @@ asked.
 How far a controller's stick has to move before it counts. Raise it if
 the game drifts in one direction while you don't touch the stick.
 
+# Gamepad {#pad-mode}
+
+What the first game controller is for a game without its own gamepad
+mapping:
+
+- **auto**: keys while the computer has no keyboard, as on a handheld,
+  else the joystick.
+- **the joystick**: the game port's joystick.
+- **keys**: the D-pad and the left stick are the arrow keys, **B**
+  Ctrl, **A** Alt, **Y** Space, **X** Shift, **Start** Enter, **Select**
+  Esc, **L** and **R** Page Up and Page Down, **L2** Tab and **R2**
+  Backspace.
+
+Switch while the game runs: keys in its menus, the joystick in play.
+
+# Right stick as mouse {#pad-mouse}
+
+While the gamepad is keys, the right stick moves the mouse, and **L2**
+and **R2** are its right and left buttons in place of Tab and Backspace.
+
 # Keyboard layout {#keyboard-layout}
 
 The keyboard layout DOS types in. **auto** takes your computer's layout.

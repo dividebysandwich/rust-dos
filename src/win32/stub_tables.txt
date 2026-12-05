@@ -3212,6 +3212,7 @@ TooltipsSubclassProc
 PropSheetDlgProc
 ListViewEditProc
 _TrackMouseEvent
+AnimateWndProc
 
 DLL COMDLG32.DLL
 ChooseColorA

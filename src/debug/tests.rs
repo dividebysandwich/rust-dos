@@ -41,6 +41,28 @@ fn mouse_input(cpu: &mut Cpu, hub: &mut DebugHub, event: Value) -> (u16, u16, u1
 }
 
 #[test]
+fn pad_input_is_the_first_pad_from_its_first_event() {
+    use rust_dos::padmap::input_bit;
+    let (mut cpu, mut hub) = mouse_machine(3, 639, 199);
+    assert_eq!(hub.remote_pad(), None, "no pad before the client sends pad input");
+    let send = |cpu: &mut Cpu, hub: &mut DebugHub, event: Value| {
+        let event = serde_json::from_value(event).unwrap();
+        let sent = reply(cpu, hub, Cmd::Input { events: vec![event], wait: false });
+        hub.process_input(cpu);
+        sent
+    };
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["start", "lstick_left"], "action": "down"})).unwrap();
+    let pad = hub.remote_pad().unwrap();
+    assert_eq!(pad.inputs(), input_bit("start").unwrap() | input_bit("lstick_left").unwrap());
+    assert_eq!(pad.axes, [-1.0, 0.0, 0.0, 0.0], "the stick pushed all the way");
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["start"], "action": "up"})).unwrap();
+    assert_eq!(hub.remote_pad().unwrap().inputs(), input_bit("lstick_left").unwrap());
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["lstick_left"], "action": "up"})).unwrap();
+    assert_eq!(hub.remote_pad().map(|pad| pad.inputs()), Some(0), "a pad at rest stays the first pad");
+    assert!(send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["turbo"]})).is_err());
+}
+
+#[test]
 fn screen_mouse_uses_large_absolute_ranges_for_incremental_dragging() {
     // SEAL's polling driver uses eight coordinate units per picture pixel.
     let (mut cpu, mut hub) = mouse_machine(0x12, 5112, 3832);

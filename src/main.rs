@@ -68,7 +68,7 @@ use rust_dos::savestate::{self, slots};
 use crate::args::{Args, Command};
 use crate::config_file::{Saved, config_warning, games_dir, load_config, mounted_drives};
 use crate::input::{
-    CAPTURED, apply_keyboard_layout, chord_key, pad_snapshot, pad_state, release_input, sdl_button_to_index, step_autoinput,
+    CAPTURED, apply_keyboard_layout, chord_key, pad_snapshot, pad_state, play_remote_pad, release_input, sdl_button_to_index, step_autoinput,
     sync_locks, ui_key,
 };
 use crate::main_host::MainHost;
@@ -414,8 +414,13 @@ fn main() -> Result<ExitCode, String> {
     let mut autoinput: Option<rust_dos::autoinput::AutoInput> = None;
     let mut autoinput_fast = false;
     // The game's gamepad mapping at work on the first pad, and its action
-    // wheel while it is open.
+    // wheel while it is open, or the pad as a keyboard (`pad`).
     let mut padmap: Option<rust_dos::padmap::PadMapper> = None;
+    // The pad as a keyboard, without and with the right stick as the mouse.
+    let keyboard_pads = [false, true].map(rust_dos::padmap::PadMapping::keyboard);
+    // The action wheel the debug client's pad has open in deterministic
+    // mode, as its last input point left it.
+    let mut remote_wheel: Option<rust_dos::padmap::WheelView> = None;
     // The mouse captured for a program (Ctrl+Alt, Ctrl+F10, or a click once
     // it has the mouse driver): SDL's relative mode, whose motion keeps
     // coming at the window's edges.
@@ -775,7 +780,7 @@ fn main() -> Result<ExitCode, String> {
                     ..
                 } => display.redraw(),
                 Event::Window { win_event: WindowEvent::FocusLost, .. } => {
-                    release_input(&mut cpu, &mut held, &mut dbg);
+                    release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
                     ctrl_alt.reset();
                     focused = false;
                     capture_mouse!(false);
@@ -990,7 +995,7 @@ fn main() -> Result<ExitCode, String> {
                         if !repeat {
                             paused = !paused;
                             if paused {
-                                release_input(&mut cpu, &mut held, &mut dbg);
+                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
                                 capture_mouse!(false);
                                 let key = hotkeys.key_text(Action::Pause).unwrap_or_default();
                                 osd.show_lasting(format!("Paused ({} resumes)", key));
@@ -1018,7 +1023,7 @@ fn main() -> Result<ExitCode, String> {
                             if achievements.hardcore_active() {
                                 osd.show("Hardcore mode: no rewind while RetroAchievements plays");
                             } else if settings.rewind {
-                                release_input(&mut cpu, &mut held, &mut dbg);
+                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
                                 let now = cpu.bus.clock.now_ns();
                                 rewinder.push(now, savestate::machine::save(&cpu));
                                 rewinding = Some((now, 0));
@@ -1691,7 +1696,7 @@ fn main() -> Result<ExitCode, String> {
                 dbg.window_released(&cpu);
                 held.clear();
             } else {
-                release_input(&mut cpu, &mut held, &mut dbg);
+                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
                 dbg.release_keys(&mut cpu);
             }
             clipboard.stop_paste(&mut cpu);
@@ -1721,7 +1726,7 @@ fn main() -> Result<ExitCode, String> {
             ui_shown = ui.is_open();
             dbg.settings_window(&cpu, ui_shown);
             if ui_shown {
-                release_input(&mut cpu, &mut held, &mut dbg);
+                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
                 clipboard.stop_paste(&mut cpu);
                 clipboard.clear();
                 capture_mouse!(false);
@@ -1774,21 +1779,51 @@ fn main() -> Result<ExitCode, String> {
             cpu.bus.apply_freezes();
         }
         // The controllers as they are now; at rest while the machine waits.
-        // A game with a gamepad mapping plays the first pad with it.
-        let mapping = game.as_ref().and_then(|g| g.pad.clone());
-        if mapping.as_ref() != padmap.as_ref().map(|m| m.mapping()) {
+        // A game with a gamepad mapping plays the first pad with it, and
+        // one without as a keyboard if `pad` says so: with `auto`, while
+        // SDL finds no keyboard, as on a handheld. Deterministic mode takes
+        // the host for one with a keyboard, so that a plan plays the debug
+        // client's pad the same on every host, a headless one included.
+        let has_keyboard = det.is_some() || unsafe { sdl3::sys::keyboard::SDL_HasKeyboard() };
+        let pad_keys = settings.joystick.pad.keys(has_keyboard);
+        let mapping = game
+            .as_ref()
+            .and_then(|g| g.pad.as_ref())
+            .or_else(|| pad_keys.then(|| &keyboard_pads[settings.joystick.pad_mouse as usize]));
+        if mapping != padmap.as_ref().map(|m| m.mapping()) {
             if let Some(mut old) = padmap.take() {
                 old.release(&mut cpu.bus);
             }
-            padmap = mapping.map(rust_dos::padmap::PadMapper::new);
+            padmap = mapping.cloned().map(rust_dos::padmap::PadMapper::new);
+        }
+        if let Some(mapper) = &mut padmap {
+            let speed = settings.mouse_sensitivity;
+            let scale = video::overlay::frame_motion_to_mouse(&cpu.bus, &cached_frame, (speed, speed));
+            mapper.set_stick_mouse_scale(scale);
         }
         let mut wheel_view: Option<rust_dos::padmap::WheelView> = None;
-        // A VR headset's controllers, while they are a gamepad, are the
-        // first pad, before the host's.
-        // Deterministic mode has none: they would change the machine at
-        // the host's frames.
-        let first_pad = vr_pad.or_else(|| controllers.first().map(pad_snapshot)).filter(|_| det.is_none());
+        // The debug client's pad, once it has sent pad input, is the first
+        // pad, before a VR headset's controllers while they are a gamepad,
+        // and before the host's.
+        // Deterministic mode has only the debug client's, played at the
+        // input points below: the others would change the machine at the
+        // host's frames. What the client holds stays held while a plan
+        // pauses the machine, as its keys do, so the game sees no release
+        // and new press at each pause; the settings window lets it go.
+        let remote_pad = dbg.remote_pad();
+        let first_pad = remote_pad
+            .or(vr_pad)
+            .or_else(|| controllers.first().map(pad_snapshot))
+            .filter(|_| det.is_none());
+        let pad_at_ticks = det.is_some() && remote_pad.is_some() && !ui.is_open();
+        if !pad_at_ticks {
+            remote_wheel = None;
+        }
         for slot in 0..2 {
+            if slot == 0 && pad_at_ticks {
+                wheel_view = remote_wheel.clone();
+                continue;
+            }
             if slot == 0
                 && let Some(mapper) = &mut padmap
             {
@@ -1799,18 +1834,25 @@ fn main() -> Result<ExitCode, String> {
                         {
                             input.stop(&mut cpu);
                         }
-                        wheel_view = mapper.update(&mut cpu.bus, snapshot.inputs(), snapshot.pointer());
+                        wheel_view = mapper.update(&mut cpu.bus, &snapshot);
                     }
                     _ => mapper.release(&mut cpu.bus),
                 }
                 cpu.bus.joystick.set_pad(0, mapper.joystick());
                 continue;
             }
-            let pad = match (slot, vr_pad) {
-                (0, Some(vr)) => Some(rust_dos::vr::joystick(&vr)),
+            // The debug client's pad plays as a host's does, a VR headset's
+            // controllers as their own buttons say.
+            let pad = match (slot, remote_pad, vr_pad) {
+                (0, Some(remote), _) => Some(remote.joystick()),
+                (0, None, Some(vr)) => Some(rust_dos::vr::joystick(&vr)),
                 _ => controllers.get(slot).map(pad_state),
             };
-            let pad = pad.map(|pad| if waiting { joystick::PadState::default() } else { pad }).filter(|_| det.is_none());
+            // At rest while the machine waits.
+            let remote = slot == 0 && remote_pad.is_some();
+            let pad = pad
+                .map(|pad| if waiting { joystick::PadState::default() } else { pad })
+                .filter(|_| det.is_none() || remote);
             cpu.bus.joystick.set_pad(slot, pad);
         }
         // The VFX1 on the desk of the 3D scene, and the head wearing it.
@@ -1868,6 +1910,7 @@ fn main() -> Result<ExitCode, String> {
                 dbg.run_deterministic(&mut cpu, mode, dbg_hot, batch_end, |cpu, dbg, reached| {
                     if reached.tick && !ui_open {
                         dbg.feed_input(cpu);
+                        remote_wheel = play_remote_pad(cpu, dbg, &mut padmap, &mut autoinput);
                         cpu.bus.apply_freezes();
                         det_autoinput = step_autoinput(cpu, &mut game, &mut autoinput);
                     }
