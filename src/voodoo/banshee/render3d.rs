@@ -188,11 +188,12 @@ impl Voodoo {
     /// texture makes the recording start over from memory, which would
     /// read every buffer the renderer drew back first: up to
     /// `COLOR_BUFFERS`, the oldest dropped first, while they stay apart
-    /// from colBufferAddr's buffer and the auxiliary one. The buffers are
-    /// as wide as their stride and as high as the desktop, which is as
-    /// much as the video processor shows of them unscaled; in half mode
-    /// with the overlay off, half as high, as it shows each row of the
-    /// desktop's buffer twice. The card has no register for their height.
+    /// from colBufferAddr's buffer and the auxiliary one and start
+    /// elsewhere than colBufferAddr. The buffers are as wide as their
+    /// stride and as high as the desktop, which is as much as the video
+    /// processor shows of them unscaled; in half mode with the overlay
+    /// off, half as high, as it shows each row of the desktop's buffer
+    /// twice. The card has no register for their height.
     pub(crate) fn banshee_mirror_key(&self, old: Option<&LayoutKey>) -> LayoutKey {
         let fbi = &self.fbi;
         let height = self.banshee.as_ref().map_or(1, |b| {
@@ -222,7 +223,9 @@ impl Voodoo {
         let mut color = [BufferKey::NONE; COLOR_BUFFERS];
         let mut n = 0;
         for c in old.colors() {
-            if apart(c, &col) && apart(c, &aux) {
+            // colBufferAddr's buffer takes the place of one at its address
+            // whatever that one's stride, which may be 0, of no rows.
+            if c.at != col.at && apart(c, &col) && apart(c, &aux) {
                 color[n] = *c;
                 n += 1;
             }
@@ -2055,6 +2058,61 @@ pub(crate) mod tests {
         );
         draw_frame(&mut v, B);
         assert_eq!(gpu_only(&v), 6);
+    }
+
+    #[test]
+    fn without_a_depth_buffer_the_renderer_takes_the_triangles() {
+        // A program that draws without a depth buffer leaves
+        // auxBufferAddr and auxBufferStride at 0 (Shipwreckers!, #2992).
+        // The triangles that don't touch the auxiliary buffer are the
+        // renderer's alone, as with a depth buffer; one that writes depth
+        // into it is drawn in software.
+        let log = Rc::default();
+        let mut v = gpu_card(Some(&log));
+        reg3d(&mut v, AUX_BUFFER_ADDR, 0);
+        reg3d(&mut v, AUX_BUFFER_STRIDE, 0);
+        reg3d(&mut v, COL_BUFFER_ADDR, A);
+        reg3d(&mut v, FBZ_MODE, 1 | 1 << 9);
+        rectangle(&mut v, (0.0, 0.0, 640.0, 64.0), (200.0, 30.0, 60.0));
+        assert_eq!(gpu_only(&v), 2);
+        assert_eq!(v.fbi.ram.get(A as usize / 2), 0, "the memory waits");
+        reg3d(&mut v, FBZ_MODE, 1 | 1 << 9 | 1 << 10);
+        rectangle(&mut v, (0.0, 0.0, 64.0, 8.0), (200.0, 30.0, 60.0));
+        assert_eq!(gpu_only(&v), 2, "a depth write is drawn in software");
+    }
+
+    #[test]
+    fn a_buffer_at_another_stride_replaces_the_one_at_its_address() {
+        // Shipwreckers! (#2992) clears a buffer while colBufferStride is
+        // still 0, then draws into it 640 pixels a row and swaps between
+        // it and another. The buffer of no rows stayed in the layout
+        // beside the real one at the same address, and the tiles took the
+        // first, so the frames drawn there went to software.
+        let log = Rc::default();
+        let mut v = gpu_card(Some(&log));
+        reg3d(&mut v, AUX_BUFFER_ADDR, 0);
+        reg3d(&mut v, AUX_BUFFER_STRIDE, 0);
+        reg3d(&mut v, COL_BUFFER_ADDR, A);
+        reg3d(&mut v, COL_BUFFER_STRIDE, 0);
+        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        reg3d(&mut v, FASTFILL_CMD, 0);
+        reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
+        let mut taken = Vec::new();
+        for buffer in [A, B, A, B, A, B] {
+            let before = gpu_only(&v);
+            reg3d(&mut v, COL_BUFFER_ADDR, buffer);
+            reg3d(&mut v, FBZ_MODE, 1 << 9);
+            reg3d(&mut v, FASTFILL_CMD, 0);
+            reg3d(&mut v, FBZ_MODE, 1 | 1 << 9);
+            rectangle(&mut v, (0.0, 0.0, 640.0, 64.0), (200.0, 30.0, 60.0));
+            taken.push(gpu_only(&v) - before);
+            reg3d(&mut v, LEFT_OVERLAY_BUF, buffer);
+            reg3d(&mut v, SWAPBUFFER_CMD, 0);
+            v.take_mirror();
+        }
+        assert_eq!(taken, [3; 6], "the renderer's jobs each frame");
+        let key = v.mirror_layout().unwrap();
+        assert_eq!(key.color_at(A).unwrap().width, 640);
     }
 
     /// A card as `gpu_card` gives, with buffers 256 rows high, whose
