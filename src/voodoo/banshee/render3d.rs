@@ -162,7 +162,16 @@ impl Voodoo {
             stride(self.reg[COL_BUFFER_STRIDE]),
             stride(self.reg[AUX_BUFFER_STRIDE]),
         );
-        self.raster_changed();
+        // Drivers write these before each batch of triangles, mostly with
+        // the values they had: what a triangle draws with changes only if
+        // the buffers it reads do.
+        let fbi = &self.fbi;
+        let rowpixels = col_stride.pixels() as u32;
+        if (fbi.rgboffs, fbi.auxoffs, fbi.stride, fbi.aux_stride, fbi.rowpixels, fbi.ymask)
+            != ([col, col, NONE], aux, col_stride, aux_stride, rowpixels, -1)
+        {
+            self.raster_changed();
+        }
         let fbi = &mut self.fbi;
         fbi.rgboffs = [col, col, NONE];
         fbi.auxoffs = aux;
@@ -170,7 +179,7 @@ impl Voodoo {
         fbi.backbuf = 1;
         fbi.stride = col_stride;
         fbi.aux_stride = aux_stride;
-        fbi.rowpixels = col_stride.pixels() as u32;
+        fbi.rowpixels = rowpixels;
         fbi.ymask = -1;
         fbi.fifo_size = 0;
         // Rows below the buffer are other memory, not other rows.
@@ -601,6 +610,32 @@ pub(crate) mod tests {
         assert_eq!(row, [5, 6]);
         open(&next);
         v.flush();
+    }
+
+    /// Drivers write the buffer registers before each batch of triangles,
+    /// mostly with the values they had (G-Police's, through Direct3D):
+    /// the triangles after them keep the state of those before.
+    #[test]
+    fn buffer_registers_written_again_keep_the_raster_state() {
+        let mut v = card();
+        let buffers = |v: &mut Voodoo, col: u32| {
+            reg3d(v, COL_BUFFER_ADDR, col);
+            reg3d(v, COL_BUFFER_STRIDE, 1280);
+            reg3d(v, AUX_BUFFER_ADDR, 0x20_0000);
+            reg3d(v, AUX_BUFFER_STRIDE, 1280);
+        };
+        buffers(&mut v, 0x10_0000);
+        reg3d(&mut v, CLIP_LEFT_RIGHT, 640);
+        reg3d(&mut v, CLIP_LOW_Y_HIGH_Y, 480);
+        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        rectangle(&mut v, (0.0, 0.0, 16.0, 16.0), (255.0, 0.0, 0.0));
+        let made = v.raster_states;
+        buffers(&mut v, 0x10_0000);
+        rectangle(&mut v, (16.0, 0.0, 32.0, 16.0), (255.0, 0.0, 0.0));
+        assert_eq!(v.raster_states, made, "the same buffers again");
+        buffers(&mut v, 0x18_0000);
+        rectangle(&mut v, (0.0, 0.0, 16.0, 16.0), (255.0, 0.0, 0.0));
+        assert_eq!(v.raster_states, made + 1, "another colour buffer");
     }
 
     /// Without workers, or with none drawing, the move is made at once;

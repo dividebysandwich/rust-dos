@@ -353,10 +353,15 @@ impl Voodoo {
             // driver that sends the same state again before each batch
             // keeps it.
             _ => {
-                let differs = |chip: usize| {
-                    chips & (1 << chip) != 0 && self.reg[0x100 * chip + regnum] != data
-                };
-                if (0..4).any(differs) {
+                // Each chip the write goes to, by its bit in `chips`.
+                let mut left = chips & 0xF;
+                let mut differs = false;
+                while left != 0 {
+                    let chip = left.trailing_zeros() as usize;
+                    left &= left - 1;
+                    differs |= self.reg[0x100 * chip + regnum] != data;
+                }
+                if differs {
                     self.raster_changed();
                 }
                 self.store(regnum, data, chips);
@@ -366,6 +371,7 @@ impl Voodoo {
 
     /// Mode register `regnum` of the FBI set to `value`: what a triangle
     /// draws with changes only if the value does.
+    #[inline]
     fn set_mode(&mut self, regnum: usize, value: u32) {
         if self.reg[regnum] != value {
             self.reg[regnum] = value;
