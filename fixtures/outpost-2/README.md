@@ -27,12 +27,12 @@ main menu is a dialog that the popup owns.
         --setup toadforce --exe RUST-DOS --work WORK --name NAME \
         --arg game=INSTALLED --arg disc=CUE
 
-- **What it runs:** `OUTPOST2.EXE` from power-on. Esc at 30 s skips the
-  intro; at 40 s a click on the main menu's Help calls
+- **What it runs:** `OUTPOST2.EXE` from power-on. Esc at 30 s skips
+  the intro; at 40 s a click on the main menu's Help calls
   `WinHelpA(..., HELP_FINDER)` (#3220). At 45 s Alt+F4 closes the help
   viewer, and at 48 s a double click on the minimized game window's
-  caption, at the bottom left, restores it. Stops at 45, 48, 53 and 58
-  s.
+  caption, at the bottom left, restores it, and at 58 s a click on
+  About Outpost 2 opens that dialog. Stops at 45, 48, 53, 58 and 62 s.
 - **What it reaches:** DirectDraw's exclusive window losing the
   activation to the help viewer and getting it back: the `[DDRAW]`
   lines `... lost the activation ...` and `... is active again`, and

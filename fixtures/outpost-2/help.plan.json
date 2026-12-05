@@ -91,7 +91,19 @@
   },
   {
    "ms": 58000,
-   "shot": "back2"
+   "shot": "back2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 520,
+     "y": 298
+    }
+   ]
+  },
+  {
+   "ms": 62000,
+   "shot": "about"
   }
  ]
 }
