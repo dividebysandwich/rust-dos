@@ -2229,6 +2229,7 @@ pub fn process_ending(cpu: &mut Cpu, pid: u32) {
         return;
     }
     super::universal::process_ending(cpu, pid);
+    super::task::exec32_ending(cpu, pid);
     while let Some(i) = cpu
         .bus
         .win32

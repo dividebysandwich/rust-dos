@@ -723,9 +723,14 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             return Some(proc16_of(cpu, value, kind));
         }
         P_INSTANCE => {
-            // A look-up of the module whose image of resources it is.
+            // A look-up of the module whose image of resources it is, or,
+            // for a window of a Win32 program WinExec started (d(1)), of
+            // the 16-bit handle of that program's module.
             crate::idle::pure_call(cpu, None);
             crate::idle::reads_arguments(cpu);
+            if let Some(alias) = super::task::exec32_instance(cpu, d(1), value) {
+                return Some(alias as u32);
+            }
             return Some(instance16(cpu, value) as u32);
         }
         P_ICON => return Some(icon16(value) as u32),
@@ -996,7 +1001,7 @@ fn get_window_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let data = match index {
         GWL_WNDPROC => vec![P_PROC16, KIND_WNDPROC as u32],
         DWL_DLGPROC if is_dialog(cpu, hwnd) => vec![P_PROC16, KIND_DLGPROC as u32],
-        GWL_HINSTANCE => vec![P_INSTANCE],
+        GWL_HINSTANCE => vec![P_INSTANCE, hwnd],
         GWL_EXSTYLE => vec![P_EX_STYLE],
         _ => Vec::new(),
     };
@@ -1044,7 +1049,12 @@ fn get_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, index) = (args[0], args[1]);
     match index {
         GWL_HINSTANCE if hwnd == DESKTOP => Some(user_instance(cpu) as u32),
-        GWL_HINSTANCE => go_post(cpu, "GetWindowLongA", &[hwnd, index], vec![P_INSTANCE]),
+        GWL_HINSTANCE => go_post(
+            cpu,
+            "GetWindowLongA",
+            &[hwnd, index],
+            vec![P_INSTANCE, hwnd],
+        ),
         i if i as i32 >= 0 => go(cpu, "GetWindowWord", &[hwnd, index]),
         _ => go(cpu, "GetWindowLongA", &[hwnd, index]),
     }

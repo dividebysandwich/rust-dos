@@ -1521,7 +1521,12 @@ fn get_module_usage(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // A read of the module table, as GetModuleHandle's.
     crate::idle::pure_call(cpu, None);
     crate::idle::reads_arguments(cpu);
-    let index = super::module_index(cpu, args[0] as u16);
+    let handle = args[0] as u16;
+    if task::exec32(cpu, handle).is_some() {
+        // A running Win32 program's module, which its process holds.
+        return Some(1);
+    }
+    let index = super::module_index(cpu, handle);
     Some(index.map_or(0, |i| cpu.bus.win32.win16.modules[i].refs) as u32)
 }
 
@@ -1544,10 +1549,14 @@ fn get_module_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[0] as u16
     };
-    let Some(index) = super::module_index(cpu, handle) else {
-        return Some(0);
+    let path = if let Some(alias) = task::exec32(cpu, handle) {
+        crate::dosstr::to_bytes(&alias.path)
+    } else {
+        let Some(index) = super::module_index(cpu, handle) else {
+            return Some(0);
+        };
+        crate::dosstr::to_bytes(&cpu.bus.win32.win16.modules[index].path)
     };
-    let path = crate::dosstr::to_bytes(&cpu.bus.win32.win16.modules[index].path);
     Some(copy_string(
         cpu,
         args[1],
@@ -1602,6 +1611,9 @@ fn get_exe_ptr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let win16 = &cpu.bus.win32.win16;
     if let Some(t) = super::live_task(win16, h) {
         return Some(win16.tasks[t].module as u32);
+    }
+    if let Some(alias) = task::exec32(cpu, h) {
+        return Some(alias.handle as u32);
     }
     let index = super::module_index(cpu, h);
     Some(index.map_or(0, |i| cpu.bus.win32.win16.modules[i].handle) as u32)

@@ -18,6 +18,10 @@ const LOAD_LIBRARY: u16 = 95;
 const WIN_EXEC: u16 = 166;
 const YIELD: u16 = 29;
 const WAIT_EVENT: u16 = 30;
+/// USER's.
+const FIND_WINDOW: u16 = 50;
+const POST_MESSAGE: u16 = 110;
+const GET_WINDOW_WORD: u16 = 133;
 
 /// A program named `name` that imports the DLL `dll` (calling nothing in
 /// it) and ends at once: with exit code 1 if GetModuleFileName gives its
@@ -319,20 +323,20 @@ fn win32_program(code: u8) -> Vec<u8> {
 fn a_program_starts_a_win32_program() {
     // WinExec("C:\WIN32.EXE"): on Windows 98 a Windows 3.1 program
     // starts a Win32 one as a process of its own, as InstallShield's
-    // setup launcher starts its engine, and WinExec gives 33. The Win32
-    // program ends with 9, before WinExec returns, as WinExec waits for
-    // it to be idle or to end. The Windows 3.1 program then ends with 10h
-    // if WinExec gave anything else, else with 1, which DOS gets: it is
-    // the process DOS started.
+    // setup launcher starts its engine, and WinExec gives the 16-bit
+    // handle of its module, 32 or more. The Win32 program ends with 9,
+    // before WinExec returns, as WinExec waits for it to be idle or to
+    // end. The Windows 3.1 program then ends with 10h if WinExec gave
+    // less, else with 1, which DOS gets: it is the process DOS started.
     let mut code = Code::new();
     let path_at = code.here() + 2;
     code.push_far(0)
         .push(1) // SW_SHOWNORMAL
         .call("KERNEL", WIN_EXEC)
         .emit(&[
-            0x3D, 0x21, 0x00, // cmp ax,33
+            0x3D, 0x20, 0x00, // cmp ax,32
             0xB0, 0x01, // mov al,1
-            0x74, 0x02, // je over the next
+            0x73, 0x02, // jae over the next
             0xB0, 0x10, // mov al,10h
         ])
         .exit_al();
@@ -387,15 +391,15 @@ fn win_exec_of_a_win32_program_returns_once_it_is_idle() {
     // returns: a setup that looks for an installer's window finds it.
     // The Win32 program makes C:\MARK.TXT. The Windows 3.1 program ends
     // with 1 when it can open that file once WinExec returned, 2 when it
-    // can't, and 10h when WinExec didn't give 33.
+    // can't, and 10h when WinExec failed.
     let mut code = Code::new();
     let path_at = code.here() + 2;
     code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
     let mark_at = code.here() + 10;
     code.emit(&[
-        0x3D, 0x21, 0x00, // cmp ax,33
+        0x3D, 0x20, 0x00, // cmp ax,32
         0xB0, 0x10, // mov al,10h
-        0x75, 0x10, // jne end
+        0x72, 0x10, // jb end
         0x0E, 0x1F, // push cs; pop ds
         0xBA, 0xFF, 0xFF, // mov dx,mark
         0xB8, 0x00, 0x3D, // mov ax,3D00h
@@ -413,6 +417,111 @@ fn win_exec_of_a_win32_program_returns_once_it_is_idle() {
     code.patch(mark_at, mark);
     let (exit, log) = run_with("win32_idle", program(&code, CODE), |_, base| {
         fs::write(base.join("WIN32.EXE"), win32_marker()).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// A Win32 program that makes a hidden window titled MARK, of the class
+/// STATIC with its image's base as the instance, and ends at WM_QUIT.
+fn win32_window() -> Vec<u8> {
+    let mut b = pe::Builder::exe(0x40_0000);
+    b.subsystem(pe::SUBSYSTEM_GUI);
+    let base = b.image_base();
+    let data = pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE;
+    // The class's name, the title, and a MSG at 16.
+    let mut strings = b"STATIC\0MARK\0".to_vec();
+    strings.resize(16 + 28, 0);
+    let at = base + b.section(".data", &strings, data);
+    let (class, title, msg) = (at, at + 7, at + 16);
+    let iat = b.imports(&[(
+        "USER32.dll",
+        &[
+            pe::Imp::Name("CreateWindowExA"),
+            pe::Imp::Name("GetMessageA"),
+        ],
+    )]);
+    let (create, get) = (iat[0][0], iat[0][1]);
+    let mut text = vec![0x6A, 0x00, 0x68]; // push 0 (no parameter); push base
+    text.extend_from_slice(&base.to_le_bytes());
+    // No menu, parent, place, size or style.
+    text.extend_from_slice(&[0x6A, 0x00].repeat(7));
+    text.push(0x68); // push title
+    text.extend_from_slice(&title.to_le_bytes());
+    text.push(0x68); // push class
+    text.extend_from_slice(&class.to_le_bytes());
+    text.extend_from_slice(&[0x6A, 0x00, 0xFF, 0x15]); // push 0; call [CreateWindowExA]
+    text.extend_from_slice(&create.to_le_bytes());
+    // next: GetMessageA(msg, 0, 0, 0) until it gives 0.
+    text.extend_from_slice(&[0x6A, 0x00, 0x6A, 0x00, 0x6A, 0x00, 0x68]);
+    text.extend_from_slice(&msg.to_le_bytes());
+    text.extend_from_slice(&[0xFF, 0x15]);
+    text.extend_from_slice(&get.to_le_bytes());
+    text.extend_from_slice(&[
+        0x85, 0xC0, // test eax,eax
+        0x75, 0xEB, // jnz next
+        0x31, 0xC0, 0xC3, // xor eax,eax; ret
+    ]);
+    let rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    b.entry(rva);
+    b.build()
+}
+
+#[test]
+fn win_exec_of_a_win32_program_gives_its_modules_16_bit_handle() {
+    // On Windows 98, WinExec of a Win32 program returns the 16-bit handle
+    // of the program's module, which GetWindowWord(GWW_HINSTANCE) gives
+    // for the program's windows and GetModuleUsage counts 1 for while it
+    // runs (fixtures/probe-winexec-win32): how InstallShield 3 finds the
+    // installer it waits for. The Windows 3.1 program WinExecs the Win32
+    // one, finds its window, and ends with 1 when that window's
+    // GWW_HINSTANCE is what WinExec gave and GetModuleUsage of it 1, 2
+    // when the instance differs, 3 when the count does. It then posts
+    // WM_QUIT to the window, which ends the Win32 program.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
+    code.emit(&[0x8B, 0xF0]); // mov si,ax
+    let title_at = code.push(0).push(0).here() + 2;
+    code.push_far(0).call("USER", FIND_WINDOW);
+    code.emit(&[0x8B, 0xF8, 0x57]); // mov di,ax; push di
+    code.push(0xFFFA).call("USER", GET_WINDOW_WORD);
+    let first_jump = code.here() + 6;
+    code.emit(&[
+        0x3B, 0xC6, // cmp ax,si
+        0xB0, 0x02, // mov al,2
+        0x0F, 0x85, 0xFF, 0xFF, // jne end
+        0x56, // push si
+    ]);
+    code.call("KERNEL", GET_MODULE_USAGE);
+    let second_jump = code.here() + 7;
+    code.emit(&[
+        0x3D, 0x01, 0x00, // cmp ax,1
+        0xB0, 0x03, // mov al,3
+        0x0F, 0x85, 0xFF, 0xFF, // jne end
+        0x57, // push di
+    ]);
+    code.push(0x12)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("USER", POST_MESSAGE);
+    code.emit(&[0xB0, 0x01]); // mov al,1
+    let end = code.here();
+    code.exit_al();
+    code.patch(first_jump, end - (first_jump + 2));
+    code.patch(second_jump, end - (second_jump + 2));
+    let path = code.here();
+    code.emit(b"C:\\WIN32.EXE\0");
+    code.patch(path_at, path);
+    let title = code.here();
+    code.emit(b"MARK\0");
+    code.patch(title_at, title);
+    let (exit, log) = run_with("win32_handle", program(&code, CODE), |_, base| {
+        fs::write(base.join("WIN32.EXE"), win32_window()).unwrap();
     });
     assert_eq!(exit, 1, "{log}");
 }
