@@ -942,14 +942,17 @@ fn a_resident_handler_chained_to_the_stub_outlives_the_host() {
 }
 
 /// Where the DOS program keeps things: results (a word each), the "MS-DOS"
-/// entry point, handles and blocks, names, EXEC's parameter block, the DTA
-/// and a buffer DOS reads into directly.
+/// entry point, handles and blocks, the current directory's buffer (with
+/// 8 bytes past its 64), names, EXEC's parameter block, the DTA and a
+/// buffer DOS reads into directly.
 const D: u16 = 0x2200;
 const MSDOS_ENTRY: u16 = 0x2280;
 const HANDLE: u16 = 0x2288;
 const BLOCK_A: u16 = 0x228A;
 const BLOCK_B: u16 = 0x228C;
 const BLOCK_C: u16 = 0x228E;
+const CWD: u16 = 0x2290;
+const CWD_FILL: usize = 72;
 const VENDOR: u16 = 0x2410;
 const CHILD_NAME: u16 = 0x2460;
 const MESSAGE: u16 = 0x2470;
@@ -1167,6 +1170,21 @@ fn dos_program(bits32: bool) -> Vec<u8> {
         a.mov(ah, 0x09)?;
         a.mov(edx, MESSAGE as u32)?;
         a.int(0x21)?;
+        // The current directory into a buffer filled with AAh, which DOS
+        // leaves past the path's NUL.
+        step(a, 39)?;
+        a.push(ds)?;
+        a.pop(es)?;
+        a.mov(di, CWD as u32)?;
+        a.mov(cx, CWD_FILL as u32)?;
+        a.mov(al, 0xAA)?;
+        a.cld()?;
+        a.rep().stosb()?;
+        a.mov(ah, 0x47)?;
+        a.xor(dl, dl)?;
+        a.mov(esi, CWD as u32)?;
+        a.int(0x21)?;
+        a.jc(fail)?;
         exit(a, 0x2A)?;
         a.set_label(&mut fail)?;
         exit(a, 0xEE)
@@ -1219,6 +1237,12 @@ fn check_dos(bits32: bool) {
     assert_eq!((w(D + 54) & 0xFF, w(D + 56)), (0, 0x33));
     let screen: Vec<u8> = (0..4000).step_by(2).map(|i| cpu.bus.read_8(0xB8000 + i)).collect();
     assert!(screen.windows(10).any(|w| w == b"TRANSLATED"));
+    // The current directory, the root: its NUL, and the rest of the
+    // client's buffer as it was, as MS-DOS 6.22 leaves it (#3207).
+    let cwd = psp as usize * 16 + CWD as usize;
+    let mut want = vec![0xAAu8; CWD_FILL];
+    want[0] = 0;
+    assert_eq!(&cpu.bus.ram()[cwd..cwd + CWD_FILL], &want[..]);
     assert!(!cpu.bus.dpmi.active());
 }
 
