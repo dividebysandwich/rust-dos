@@ -32,6 +32,7 @@ use crate::cpu::Cpu;
 use crate::win32::com;
 use crate::win32::gdi32::Rect;
 use crate::win32::screen;
+use std::sync::Arc;
 
 /// D3DPRESENT_PARAMETERS' fields, by their places.
 pub const PP_WIDTH: usize = 0;
@@ -53,9 +54,9 @@ const SWAPEFFECT_COPY_VSYNC: u32 = 4;
 const PRESENT_INTERVAL_IMMEDIATE: u32 = 0x8000_0000;
 
 // D3DCREATE_ flags.
-const CREATE_SOFTWARE_VERTEXPROCESSING: u32 = 0x20;
+pub const CREATE_SOFTWARE_VERTEXPROCESSING: u32 = 0x20;
 pub const CREATE_HARDWARE_VERTEXPROCESSING: u32 = 0x40;
-const CREATE_MIXED_VERTEXPROCESSING: u32 = 0x80;
+pub const CREATE_MIXED_VERTEXPROCESSING: u32 = 0x80;
 
 /// D3DDEVTYPE_HAL.
 pub const DEVTYPE_HAL: u32 = 1;
@@ -66,11 +67,8 @@ pub const DEVTYPE_REF: u32 = 2;
 /// software or mixed vertex processing, else `VS_CONSTANTS`. A mixed
 /// device takes them whether SetSoftwareVertexProcessing set software
 /// or hardware, as Windows does (Wine's test_vertex_shader_constant),
-/// and a shader run in software reads what was set in hardware.
-///
-/// The device keeps the first `VS_CONSTANTS` only: with no vertex
-/// shaders nothing reads the others, and every call copies the device
-/// (`this_device`), which 128 KB of them would slow.
+/// and a shader run in software reads what was set in hardware. The
+/// device keeps them all (`Constants`).
 pub fn vs_constants(d: &Device) -> usize {
     if software_vs(d) {
         SOFTWARE_VS_CONSTANTS
@@ -85,6 +83,44 @@ pub fn vs_constants(d: &Device) -> usize {
 pub fn software_vs(d: &Device) -> bool {
     let software = CREATE_SOFTWARE_VERTEXPROCESSING | CREATE_MIXED_VERTEXPROCESSING;
     d.nine.is_some() && d.behavior & software != 0
+}
+
+/// The vertex shader float constants of a device, as their bits: shared
+/// by the copies of the device that each call makes (`this_device`), so
+/// that a device of software vertex processing's 8192 (128 KB) aren't
+/// copied with it. A change copies them only while such a copy is held.
+#[derive(Clone, Debug, Default)]
+pub struct Constants(Arc<Vec<[u32; 4]>>);
+
+impl Constants {
+    pub fn new(len: usize) -> Constants {
+        Constants(Arc::new(vec![[0; 4]; len]))
+    }
+
+    /// The constants to change; the device's own once a copy shares
+    /// them.
+    pub fn make_mut(&mut self) -> &mut Vec<[u32; 4]> {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl std::ops::Deref for Constants {
+    type Target = [[u32; 4]];
+    fn deref(&self) -> &[[u32; 4]] {
+        &self.0
+    }
+}
+
+impl crate::savestate::State for Constants {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        self.0.save(w);
+    }
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        let mut v: Vec<[u32; 4]> = Vec::new();
+        v.load(r)?;
+        self.0 = Arc::new(v);
+        Ok(())
+    }
 }
 
 /// A device of Direct3D 8's.
@@ -132,7 +168,7 @@ pub struct Device {
     pub pixel_shader: u32,
     pub shaders: Vec<Option<super::shader::Shader>>,
     pub pixel_shaders: Vec<Option<Vec<u32>>>,
-    pub constants: Vec<[u32; 4]>,
+    pub constants: Constants,
     pub ps_constants: Vec<[u32; 4]>,
     /// The world matrices past the fourth, which the inner device
     /// hasn't: D3DTS_WORLDMATRIX(n) and the matrix.
@@ -223,12 +259,23 @@ pub fn device_of(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     Ok(device)
 }
 
-/// The device `this` is, with what it has.
-pub fn this_device(cpu: &mut Cpu, this: u32) -> Result<(u32, Device), u32> {
+/// The device `this` is: its id, an error if it is no device. A method
+/// that reads the device's fields borrows them with `get`, or takes a
+/// copy of it with `this_device`.
+pub fn this_id(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     let (vtable, id) = of(cpu, this).ok_or(D3DERR_INVALIDCALL)?;
     if vtable != V_DEVICE8 {
         return Err(D3DERR_INVALIDCALL);
     }
+    get(cpu, id).ok_or(D3DERR_INVALIDCALL)?;
+    Ok(id)
+}
+
+/// The device `this` is, with a copy of what it has: all its `Vec`s
+/// copied, which a method called once a draw or more often should
+/// spare (`this_id`).
+pub fn this_device(cpu: &mut Cpu, this: u32) -> Result<(u32, Device), u32> {
+    let id = this_id(cpu, this)?;
     let d = get(cpu, id).cloned().ok_or(D3DERR_INVALIDCALL)?;
     Ok((id, d))
 }
@@ -776,14 +823,14 @@ pub fn create(
 
 /// TestCooperativeLevel(this).
 pub fn test_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3D_OK)
 }
 
 /// GetAvailableTextureMem(this): the video memory free, as a driver
 /// says it, rounded down to a megabyte.
 pub fn get_available_texture_mem(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if this_device(cpu, args[0]).is_err() {
+    if this_id(cpu, args[0]).is_err() {
         return Some(0);
     }
     let (_, free) = ddraw::d3d::hal::voodoo::video_memory(cpu);
@@ -793,7 +840,7 @@ pub fn get_available_texture_mem(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// ResourceManagerDiscardBytes(this, bytes): managed textures are in
 /// system memory, copied to the card as they are drawn with.
 pub fn discard_bytes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3D_OK)
 }
 
@@ -841,7 +888,7 @@ pub fn get_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(this_device(cpu, this));
+    hr!(this_id(cpu, this));
     Some(if write_display_mode(cpu, at) {
         D3D_OK
     } else {
@@ -870,7 +917,7 @@ pub fn set_cursor_properties(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, _, _, surface] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if surface == 0 || resource::surface_of(cpu, surface).is_err() {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -1172,7 +1219,7 @@ pub fn set_gamma_ramp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, _, at] = args[..] else {
         return Some(0);
     };
-    let Ok((id, _)) = this_device(cpu, this) else {
+    let Ok(id) = this_id(cpu, this) else {
         return Some(0);
     };
     if at == 0 || !cpu.bus.guest_probe(at, 1536, false) {
@@ -1222,7 +1269,7 @@ pub fn set_render_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, target, depth] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let new_target = if target != 0 {
         let (t, s) = hr!(resource::surface_of(cpu, target));
         if s.usage & USAGE_RENDERTARGET == 0 {
@@ -1230,7 +1277,7 @@ pub fn set_render_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         t
     } else {
-        d.target
+        get(cpu, id).map_or(0, |d| d.target)
     };
     let new_depth = if depth != 0 {
         let (z, s) = hr!(resource::surface_of(cpu, depth));
@@ -1293,26 +1340,29 @@ pub fn get_depth_stencil_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// BeginScene(this).
 pub fn begin_scene(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, d) = hr!(this_device(cpu, args[0]));
+    let id = hr!(this_id(cpu, args[0]));
+    let Some(d) = get(cpu, id) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
     if d.in_scene {
         return Some(D3DERR_INVALIDCALL);
     }
-    if let Some(d) = get(cpu, id) {
-        d.in_scene = true;
-    }
+    d.in_scene = true;
     Some(D3D_OK)
 }
 
 /// EndScene(this): what the card drew is in the render target.
 pub fn end_scene(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, d) = hr!(this_device(cpu, args[0]));
+    let id = hr!(this_id(cpu, args[0]));
+    let Some(d) = get(cpu, id) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
     if !d.in_scene {
         return Some(D3DERR_INVALIDCALL);
     }
-    if let Some(d) = get(cpu, id) {
-        d.in_scene = false;
-    }
-    let target = dd_surface_of(cpu, d.target);
+    d.in_scene = false;
+    let target = d.target;
+    let target = dd_surface_of(cpu, target);
     shadow::expose(cpu, target);
     Some(D3D_OK)
 }
@@ -1328,16 +1378,17 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, count, rects_at, flags, color, z, stencil] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if flags & !(CLEAR_TARGET | CLEAR_ZBUFFER | CLEAR_STENCIL) != 0 || flags == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
-    if flags & (CLEAR_ZBUFFER | CLEAR_STENCIL) != 0 && d.depth == 0 {
+    let depth = get(cpu, id).map_or(0, |d| d.depth);
+    if flags & (CLEAR_ZBUFFER | CLEAR_STENCIL) != 0 && depth == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
     // A stencil is cleared where the depth buffer has one.
     let has_stencil = state(cpu)
-        .object(d.depth)
+        .object(depth)
         .and_then(|o| o.surface.as_ref())
         .is_some_and(|s| s.format == resource::FMT_D24S8);
     if flags & CLEAR_STENCIL != 0 && !has_stencil {
@@ -1452,7 +1503,7 @@ pub fn validate_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetInfo(this, id, info, size): the driver has none of the queries.
 pub fn get_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(com::S_FALSE)
 }
 

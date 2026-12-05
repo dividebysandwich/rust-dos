@@ -2,8 +2,11 @@
 //! share (`Pool`), a block of extended memory taken from the XMS pool when
 //! the first process starts, and the page tables that put them at the
 //! linear addresses Windows 95 has its parts at. The first megabyte (DOS,
-//! the BIOS and video memory) is there as it is in physical memory, for
-//! the system only.
+//! the BIOS and video memory) is there as it is in physical memory, the
+//! same pages in every process. A program reads and writes it from
+//! `FIRST_USER_PAGE` on, as on Windows 98 SE, and the Dark engine's
+//! games (Thief) clear the monochrome adapter's text buffer at B0000 when
+//! they start. Below that the pages are the system's only.
 //!
 //! The memory a program commits for itself (VirtualAlloc, heaps) is
 //! backed by the page file (`PageFile`), as on Windows 98: a page
@@ -29,6 +32,13 @@ pub const PAGE: u32 = 0x1000;
 pub const PRESENT: u32 = 0x001;
 pub const WRITABLE: u32 = 0x002;
 pub const USER: u32 = 0x004;
+
+/// The first page of the first megabyte that a program may reach. A
+/// probe on Windows 98 SE (`tests/win32/data/win98-first-megabyte.c`)
+/// faults on reads and writes of the first ten pages, the interrupt
+/// table, the BIOS's data and DOS's below A000, and reads and writes
+/// every page from there to the end of the megabyte.
+pub const FIRST_USER_PAGE: u32 = 0xA;
 
 /// Windows 95's arenas: the private one of each process from 4 MB to
 /// 2 GB, the shared one (system DLLs, memory-mapped files) to 3 GB, the
@@ -424,13 +434,19 @@ pub struct Memory {
 }
 
 impl Memory {
-    /// An empty page directory with the first megabyte mapped for the
-    /// system, its pages from the pool.
+    /// An empty page directory, its pages from the pool, with the first
+    /// megabyte mapped as it is in physical memory: for the system only
+    /// below `FIRST_USER_PAGE`, for the program too from there on.
     pub fn new(bus: &mut Bus) -> Option<Memory> {
         let mut memory = Memory::default();
         memory.cr3 = memory.page(bus)?;
         for page in 0..0x100 {
-            memory.map(bus, page * PAGE, page * PAGE, WRITABLE)?;
+            let flags = if page < FIRST_USER_PAGE {
+                WRITABLE
+            } else {
+                WRITABLE | USER
+            };
+            memory.map(bus, page * PAGE, page * PAGE, flags)?;
         }
         Some(memory)
     }
@@ -2490,5 +2506,50 @@ mod tests {
         for pair in memory.regions.windows(2) {
             assert!(pair[0].end() <= pair[1].start, "{pair:?}");
         }
+    }
+
+    /// A program reaches the first megabyte from A000 on, as on Windows
+    /// 98 SE, where Thief clears the monochrome text buffer at B0000:
+    /// reads and writes there go to the physical page of the same
+    /// address. Below A000 (the interrupt table, the BIOS's and DOS's
+    /// data) a read or a write of the program faults, and the system
+    /// still reaches the pages.
+    #[test]
+    fn a_program_reaches_the_first_megabyte_from_a000() {
+        use crate::cpu::paging::walk_tables;
+        let (mut cpu, memory) = machine(8, 32);
+        cpu.bus.set_a20(true);
+        let as_program = GuestPaging {
+            cr3: memory.cr3,
+            user: true,
+            write_protect: false,
+            pse: false,
+        };
+        let as_system = GuestPaging {
+            user: false,
+            ..as_program
+        };
+        for lin in [0xA000, 0xB0000, 0xB8000, 0xFF000] {
+            for write in [false, true] {
+                let walked = walk_tables(&mut cpu.bus, as_program, lin, write);
+                assert_eq!(walked.map(|w| w.page), Ok(lin), "{lin:05X}, write {write}");
+            }
+        }
+        for lin in [0, 0x400, 0x1000, 0x9000] {
+            for write in [false, true] {
+                let fault = walk_tables(&mut cpu.bus, as_program, lin, write).map(|w| w.page);
+                // Present, by the program, a write or not.
+                let error = 0x05 | if write { 0x02 } else { 0 };
+                assert_eq!(fault, Err(error), "{lin:05X}, write {write}");
+                let walked = walk_tables(&mut cpu.bus, as_system, lin, write);
+                let page = lin & !0xFFF;
+                assert_eq!(walked.map(|w| w.page), Ok(page), "{lin:05X}, write {write}");
+            }
+        }
+        // Above the megabyte nothing is mapped.
+        assert_eq!(
+            walk_tables(&mut cpu.bus, as_program, 0x10_0000, false).map(|w| w.page),
+            Err(0x04)
+        );
     }
 }

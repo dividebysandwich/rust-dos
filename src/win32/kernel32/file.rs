@@ -290,11 +290,16 @@ pub(super) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let name = string_at(cpu, name)?;
     // A VxD's name opens it whatever the other arguments say.
-    if let Some(vxd) = super::device::open(cpu, &name, disposition) {
-        return Some(vxd.unwrap_or_else(|code| {
-            set_error(cpu, code);
-            INVALID_HANDLE_VALUE
-        }));
+    match super::device::open(cpu, &name, disposition, flags) {
+        Some(crate::win32::vxdldr::Opened::Done(vxd)) => {
+            return Some(vxd.unwrap_or_else(|code| {
+                set_error(cpu, code);
+                INVALID_HANDLE_VALUE
+            }));
+        }
+        // The VxD's code runs; the open returns when it does.
+        Some(crate::win32::vxdldr::Opened::Running) => return None,
+        None => {}
     }
     if !(CREATE_NEW..=TRUNCATE_EXISTING).contains(&disposition)
         || (disposition == TRUNCATE_EXISTING && access & GENERIC_WRITE == 0)
@@ -412,7 +417,7 @@ pub(super) fn read_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // at the end of a movie until the last frame's time. Not a read that
     // empties a file a create call left for its first use, nor one of a
     // device. It reads nothing but its arguments (`idle::reads_arguments`).
-    let follow = cpu.bus.observe.on && device.is_none() && !cpu.bus.disk.settles(open.sft);
+    let follow = *cpu.bus.observe.on && device.is_none() && !cpu.bus.disk.settles(open.sft);
     let (count, error) = read_open(cpu, open, buffer, n)?;
     if read != 0 {
         cpu.bus.guest_write_32(read, count);
@@ -595,7 +600,7 @@ pub(super) fn set_file_pointer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // proof can follow (`idle::pure_call`), unless it empties a file a
     // create call left for its first use. Without `high` it reads nothing
     // but its arguments (`idle::reads_arguments`).
-    let from = (cpu.bus.observe.on && !disk.settles(open.sft))
+    let from = (*cpu.bus.observe.on && !disk.settles(open.sft))
         .then(|| disk.position(open.sft))
         .flatten();
     let base = match method {

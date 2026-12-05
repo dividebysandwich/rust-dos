@@ -38,54 +38,59 @@ and the game doesn't ask for one.
   film when nothing in it is skipped (#2953). `/api/stats`
   `instructions` counts the instructions the machine ran, and
   `idle_skip.skipped` those the idle detector skipped. The table's
-  Instructions column is the runner's own count, which is the same on
-  both builds.
+  Instructions column is the runner's own count.
 - **Audio peaks:** each covers the time since the stop before. They show
-  sound from 5 to 65 s and none in the menu, whose music is MS ADPCM
-  (below). Equal peaks don't show that the sound is the same.
-- **Limits:** the game's sound is MS ADPCM, which it plays only with an
-  ACM driver that says it is Microsoft's (#2952). Without one it plays
-  the films' Smacker sound and no effects or music.
+  sound at every stop from 10 s on: the logos and the film, then the
+  menu's music. Equal peaks don't show that the sound is the same.
+- **Sound:** the game's effects and music are MS ADPCM. At start it
+  looks for an ACM driver whose long name has "Microsoft ADPCM" in it
+  and finds the built-in MSACM32's MS ADPCM codec (#2952). With the
+  codec found, it creates 18 DirectSound buffers of its own before the
+  logos, and the logos and the film run a little later than without it:
+  the 5 s stop shows an earlier frame of the logos, and no sound yet.
+  Once the Escape at 60 s ends the film, it opens the codec and converts
+  its sounds with it: 69 streams, with 207 `acmStreamConvert` calls in
+  the log by 90 s.
 
 ### Results
 
-Builds: main at df6d0243, and a71d7918 (#2959). One run of each.
-`compare.py` finds the machine's results, pictures and audio peaks equal
-at all 18 stops, so there is one table. The named answers differ, as
-the two builds skip different shares of the same instructions.
+Builds: main at 2ec1064b, and 0fffe3e0, the merge of #2954 (the
+built-in codecs as ACM drivers). One run of each. `compare.py` finds the
+two runs identical at all 18 stops: the machine's results, pictures,
+named answers and audio peaks.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Audio peak |
 |---|---|---|---|---|
-| 5000 | 5000000000 | 469282577 | `1ffcbea8b2d6d3494065cec1e3d8c64d` | 9854 |
-| 10000 | 10000000000 | 1441999122 | `93762bd3c4e1430fd0676aec1c4b29f6` | 21016 |
-| 15000 | 15000000000 | 2432864632 | `72b30ea8653557b9a98cd1323afbe791` | 18912 |
-| 20000 | 20000000000 | 3418191300 | `4e28460c3ca4687cea27c238c7439882` | 27696 |
-| 25000 | 25000000000 | 4413328374 | `b51a10493295171c22c46cedc2200d9a` | 22084 |
-| 30000 | 30000000000 | 5374919287 | `85c925e2d621bd0b699e58c808e2c80b` | 10358 |
-| 35000 | 35000000000 | 6333599205 | `85e894b21bd41ce587941c62f911c620` | 31543 |
-| 40000 | 40000000000 | 7292319506 | `0d9b76291b970098acebc694959d7fb1` | 31633 |
-| 45000 | 45000000000 | 8251087208 | `9916101b98da5bd250b3594f419d903d` | 31633 |
-| 50000 | 50000000000 | 9209784959 | `253b2e5e0f1d6d019dec148a081ff7f1` | 31607 |
-| 55000 | 55000000000 | 10173762264 | `761a4d1540034172dcf3b8967742dd9c` | 31634 |
-| 60000 | 60000000000 | 11133158406 | `cdda4a6074f53847d03da08cd3d0584e` | 31634 |
-| 65000 | 65000000000 | 12132563450 | `e301785a4d64d6d676645daca9da8bd6` | 31630 |
-| 70000 | 70000000000 | 13132549800 | `e301785a4d64d6d676645daca9da8bd6` | 0 |
-| 75000 | 75000000000 | 14132536150 | `e301785a4d64d6d676645daca9da8bd6` | 0 |
-| 80000 | 80000000000 | 15132522500 | `e301785a4d64d6d676645daca9da8bd6` | 0 |
-| 85000 | 85000000000 | 16132508850 | `e301785a4d64d6d676645daca9da8bd6` | 0 |
-| 90000 | 90000000000 | 17132495200 | `e301785a4d64d6d676645daca9da8bd6` | 0 |
+| 5000 | 5000000000 | 477836466 | `5ad97b5b098cf2b63b0d7900ca20ab8b` | 0 |
+| 10000 | 10000000000 | 1443780365 | `8ef8a59b0d652e4a34c2ec2ec93643de` | 21016 |
+| 15000 | 15000000000 | 2434355827 | `6dac61d40a6100bf7e88721835c6b81e` | 20050 |
+| 20000 | 20000000000 | 3419941305 | `f4e537e90025381c9391efd36548a046` | 27651 |
+| 25000 | 25000000000 | 4413251997 | `b51a10493295171c22c46cedc2200d9a` | 24273 |
+| 30000 | 30000000000 | 5380676164 | `82f7ab73db39d209c269ad6845cf4b7a` | 6357 |
+| 35000 | 35000000000 | 6339363018 | `f02350c2d0007d051913c59041c73720` | 31531 |
+| 40000 | 40000000000 | 7298082723 | `083d4ffdea51792ab779163a4f81a713` | 31633 |
+| 45000 | 45000000000 | 8256844345 | `27bfd35a7588a531f6ab930abc8e4f27` | 31633 |
+| 50000 | 50000000000 | 9215551398 | `30f8996c02e0b93c3c35672982ed54d8` | 31609 |
+| 55000 | 55000000000 | 10177756799 | `7eb53a4c2ba5c36e6d76df8424b8a59f` | 31633 |
+| 60000 | 60000000000 | 11138941153 | `d5c0f542db6214ac25f886eea94c6066` | 31634 |
+| 65000 | 65000000000 | 12134665439 | `e301785a4d64d6d676645daca9da8bd6` | 30344 |
+| 70000 | 70000000000 | 13133702107 | `e301785a4d64d6d676645daca9da8bd6` | 30585 |
+| 75000 | 75000000000 | 14132652439 | `e301785a4d64d6d676645daca9da8bd6` | 29150 |
+| 80000 | 80000000000 | 15131689105 | `e301785a4d64d6d676645daca9da8bd6` | 30880 |
+| 85000 | 85000000000 | 16130639439 | `e301785a4d64d6d676645daca9da8bd6` | 26605 |
+| 90000 | 90000000000 | 17129676107 | `e301785a4d64d6d676645daca9da8bd6` | 31645 |
 
 Instructions run (`/api/stats` `instructions`), the rest skipped:
 
-| Stop (ms) | df6d0243 | a71d7918 |
-|---|---|---|
-| 5000 | 460,419,584 | 213,499,675 |
-| 30000 | 5,353,631,659 | 463,778,283 |
-| 60000 | 11,114,509,048 | 976,431,187 |
-| 65000 | 11,359,826,604 | 1,084,533,664 |
-| 90000 | 11,764,528,904 | 1,489,204,676 |
+| Stop (ms) | Instructions run |
+|---|---|
+| 5000 | 352,386,027 |
+| 30000 | 598,709,644 |
+| 60000 | 1,101,426,013 |
+| 65000 | 1,616,286,393 |
+| 90000 | 2,028,552,567 |
 
-On df6d0243 the logos and the film run nearly every instruction, about
-185 million a second, and the idle detector's proofs end at a service
-(`failed_by.service`). The menu's loop is skipped on both builds from
-65 s on.
+The logos, the film and the menu's loop are skipped for the most part.
+From 60 to 65 s the menu loads and the game starts to convert its
+sounds, and the machine runs about 515 million instructions. In the
+menu it runs about 16.5 million a second.

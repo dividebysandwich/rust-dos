@@ -1,0 +1,272 @@
+Windows 4.10 build 2222
+== A: uncompressed
+AVIFileOpenA(missing, OF_WRITE) = 8004406F, file NULL
+AVIFileOpenA(OF_CREATE|OF_WRITE) = 00000000, file set
+new AVIFileInfoA = 00000000: maxbytes 0 flags 0 caps 3 streams 0 buffer 0 0x0 scale 0 rate 1000000 length 0 edits 0 type 'AVI Default File Handler'
+AVIFileCreateStreamA(scale 0) = 00000000, stream set
+AVIStreamRelease = 0
+AVIFileCreateStreamA = 00000000, stream set
+created AVIStreamInfoA = 00000000: type 73646976 handler 20424944 flags 0 caps 0 scale 1 rate 15 start 0 length 0 initial 0 buffer 0 quality -1 samplesize 0 rect 0,0,32,16 edits 0 formatchanges 0 name 'probe video'
+created AVIStreamLength = 0, AVIStreamStart = 0
+with stream AVIFileInfoA = 00000000: maxbytes 0 flags 0 caps 3 streams 2 buffer 0 32x16 scale 1000 rate 1000000 length 0 edits 0 type 'AVI Default File Handler'
+AVIStreamWrite before SetFormat = 8000FFFF
+AVIStreamSetFormat(size 39) = 00000000
+AVIStreamSetFormat = 80044065
+AVIStreamSetFormat again, same = 80044065
+AVIStreamWrite(0) = 00000000, samples 1 bytes 1536
+AVIStreamWrite(1) = 00000000, samples 1 bytes 1536
+AVIStreamWrite(2) = 00000000, samples 1 bytes 1536
+AVIStreamWrite(-1) = 00000000, samples 1 bytes 1536
+AVIStreamWrite(6, past the end) = 00000000, samples 1 bytes 1536
+AVIStreamWrite(2, again) = 80044065, samples -7 bytes -7
+AVIStreamWrite(8, no outs) = 00000000
+AVIStreamWrite(9, 0 bytes) = 00000000
+AVIStreamSetFormat(other format, after frames) = 80044065
+AVIStreamSetFormat(same format, after frames) = 80044065
+AVIFileCreateStreamA after frames = 00000000, stream set
+AVIStreamRelease = 0
+written AVIStreamInfoA = 00000000: type 73646976 handler 20424944 flags 0 caps 0 scale 1 rate 15 start 0 length 10 initial 0 buffer 1536 quality -1 samplesize 0 rect 0,0,32,16 edits 0 formatchanges 0 name 'probe video'
+written AVIStreamLength = 10, AVIStreamStart = 0
+written AVIFileInfoA = 00000000: maxbytes 0 flags 0 caps 3 streams 3 buffer 1536 32x16 scale 1000 rate 1000000 length 667 edits 0 type 'AVI Default File Handler'
+AVIStreamRelease = 0
+AVIFileRelease = 0
+C:\VFWPRB\A.AVI: 11776 bytes, crc32 FE420963
+  RIFF 'AVI ' at 0 size 2CF0
+    LIST 'hdrl' at C size 1A4
+      avih at 18 size 38
+  avih+000: E8 03 00 00 00 12 00 00 00 00 00 00 10 08 00 00
+  avih+010: 9B 02 00 00 00 00 00 00 03 00 00 00 00 06 00 00
+  avih+020: 20 00 00 00 10 00 00 00 00 00 00 00 00 00 00 00
+  avih+030: 00 00 00 00 00 00 00 00
+      LIST 'strl' at 58 size 60
+        strh at 64 size 38
+  strh+000: 76 69 64 73 44 49 42 20 00 00 00 00 00 00 00 00
+  strh+010: 00 00 00 00 00 00 00 00 0F 00 00 00 00 00 00 00
+  strh+020: 00 00 00 00 00 00 00 00 FF FF FF FF 00 00 00 00
+  strh+030: 00 00 00 00 20 00 10 00
+        strf at A4 size 0
+        strn at AC size C
+  strn+000: 70 72 6F 62 65 20 76 69 64 65 6F 00
+      LIST 'strl' at C0 size 88
+        strh at CC size 38
+  strh+000: 76 69 64 73 44 49 42 20 00 00 00 00 00 00 00 00
+  strh+010: 00 00 00 00 01 00 00 00 0F 00 00 00 00 00 00 00
+  strh+020: 0A 00 00 00 00 06 00 00 FF FF FF FF 00 00 00 00
+  strh+030: 00 00 00 00 20 00 10 00
+        strf at 10C size 27
+  strf+000: 28 00 00 00 20 00 00 00 10 00 00 00 01 00 18 00
+  strf+010: 00 00 00 00 00 06 00 00 00 00 00 00 00 00 00 00
+  strf+020: 00 00 00 00 00 00 00
+        strn at 13C size C
+  strn+000: 70 72 6F 62 65 20 76 69 64 65 6F 00
+      LIST 'strl' at 150 size 60
+        strh at 15C size 38
+  strh+000: 76 69 64 73 44 49 42 20 00 00 00 00 00 00 00 00
+  strh+010: 00 00 00 00 01 00 00 00 0F 00 00 00 00 00 00 00
+  strh+020: 00 00 00 00 00 00 00 00 FF FF FF FF 00 00 00 00
+  strh+030: 00 00 00 00 20 00 10 00
+        strf at 19C size 0
+        strn at 1A4 size C
+  strn+000: 70 72 6F 62 65 20 76 69 64 65 6F 00
+    JUNK at 1B8 size 634
+    LIST 'movi' at 7F4 size 2454
+      01db at 800 size 600
+  01db+000: 00 00 00 00 00 08 00 00 10 00 00 18 00 00 20 00
+      01db at E08 size 600
+  01db+000: 64 00 00 64 00 08 64 00 10 64 00 18 64 00 20 64
+      01db at 1410 size 600
+  01db+000: C8 00 00 C8 00 08 C8 00 10 C8 00 18 C8 00 20 C8
+      01db at 1A18 size 600
+  01db+000: 00 00 00 00 00 08 00 00 10 00 00 18 00 00 20 00
+      01dc at 2020 size 0
+      01dc at 2028 size 0
+      01db at 2030 size 600
+  01db+000: 64 00 00 64 00 08 64 00 10 64 00 18 64 00 20 64
+      01dc at 2638 size 0
+      01db at 2640 size 600
+  01db+000: C8 00 00 C8 00 08 C8 00 10 C8 00 18 C8 00 20 C8
+      01dc at 2C48 size 0
+    idx1 at 2C50 size A0
+  idx1+000: 30 31 64 62 10 00 00 00 04 00 00 00 00 06 00 00
+  idx1+010: 30 31 64 63 00 00 00 00 0C 06 00 00 00 06 00 00
+  idx1+020: 30 31 64 63 00 00 00 00 14 0C 00 00 00 06 00 00
+  idx1+030: 30 31 64 62 10 00 00 00 1C 12 00 00 00 06 00 00
+  idx1+040: 30 31 64 63 00 00 00 00 24 18 00 00 00 00 00 00
+  idx1+050: 30 31 64 63 00 00 00 00 2C 18 00 00 00 00 00 00
+  idx1+060: 30 31 64 62 10 00 00 00 34 18 00 00 00 06 00 00
+  idx1+070: 30 31 64 63 00 00 00 00 3C 1E 00 00 00 00 00 00
+  idx1+080: 30 31 64 63 00 00 00 00 44 1E 00 00 00 06 00 00
+  idx1+090: 30 31 64 63 00 00 00 00 4C 24 00 00 00 00 00 00
+AVIFileOpenA(A, OF_READ) = 80044067
+== B: MSVC, 16-bit input, lKey 2
+ICOpen(vidc, MSVC, ICMODE_COMPRESS) = set
+ICGetInfo = 568
+  size 568 type 63646976 handler 4356534D flags 5 version 10000 icm 104
+ICCompressQuery = 0
+ICCompressGetFormatSize = 40
+ICSeqCompressFrameStart = 1
+started COMPVARS: size 64 flags 00000001 hic set type 63646976 handler 4356534D in set out set bitsout set bitsprev set frame 0 key 2 rate 0 q 7500 keycount 2 state NULL cbstate 0
+  lpbiOut+000: 28 00 00 00 20 00 00 00 10 00 00 00 01 00 10 00
+  lpbiOut+010: 43 52 41 4D 82 02 00 00 00 00 00 00 00 00 00 00
+  lpbiOut+020: 00 00 00 00 00 00 00 00
+AVIFileOpenA(B) = 00000000
+AVIFileCreateStreamA = 00000000
+AVIStreamSetFormat(lpbiOut) = 00000000
+ICSeqCompressFrame(0) = lpBitsOut (offset 1Ch), key 16 size 578, frame 1 keycount 1
+AVIStreamWrite(0) = 00000000, samples 1 bytes 578
+ICSeqCompressFrame(1) = lpBitsOut (offset 1Ch), key 16 size 578, frame 2 keycount 1
+AVIStreamWrite(1) = 00000000, samples 1 bytes 578
+ICSeqCompressFrame(2) = lpBitsOut (offset 1Ch), key 16 size 578, frame 3 keycount 1
+AVIStreamWrite(2) = 00000000, samples 1 bytes 578
+ended COMPVARS: size 64 flags 00000001 hic set type 63646976 handler 4356534D in set out set bitsout NULL bitsprev NULL frame 3 key 2 rate 0 q 7500 keycount 1 state NULL cbstate 0
+freed COMPVARS: size 64 flags 00000000 hic NULL type 63646976 handler 4356534D in set out NULL bitsout NULL bitsprev NULL frame 3 key 2 rate 0 q 7500 keycount 1 state NULL cbstate 0
+B AVIStreamInfoA = 00000000: type 73646976 handler 4356534D flags 0 caps 0 scale 1 rate 15 start 0 length 3 initial 0 buffer 578 quality -1 samplesize 0 rect 0,0,32,16 edits 0 formatchanges 0 name 'probe video'
+B AVIStreamLength = 3, AVIStreamStart = 0
+AVIStreamRelease = 0
+AVIFileRelease = 0
+C:\VFWPRB\B.AVI: 4096 bytes, crc32 3517262C
+  RIFF 'AVI ' at 0 size F0E
+    LIST 'hdrl' at C size D4
+      avih at 18 size 38
+  avih+000: 6B 04 01 00 00 00 00 00 00 00 00 00 10 08 00 00
+  avih+010: 03 00 00 00 00 00 00 00 01 00 00 00 42 02 00 00
+  avih+020: 20 00 00 00 10 00 00 00 00 00 00 00 00 00 00 00
+  avih+030: 00 00 00 00 00 00 00 00
+      LIST 'strl' at 58 size 88
+        strh at 64 size 38
+  strh+000: 76 69 64 73 4D 53 56 43 00 00 00 00 00 00 00 00
+  strh+010: 00 00 00 00 01 00 00 00 0F 00 00 00 00 00 00 00
+  strh+020: 03 00 00 00 42 02 00 00 FF FF FF FF 00 00 00 00
+  strh+030: 00 00 00 00 20 00 10 00
+        strf at A4 size 28
+  strf+000: 28 00 00 00 20 00 00 00 10 00 00 00 01 00 10 00
+  strf+010: 43 52 41 4D 82 02 00 00 00 00 00 00 00 00 00 00
+  strf+020: 00 00 00 00 00 00 00 00
+        strn at D4 size C
+  strn+000: 70 72 6F 62 65 20 76 69 64 65 6F 00
+    JUNK at E8 size 704
+    LIST 'movi' at 7F4 size 6E2
+      00db at 800 size 242
+      00db at A4A size 242
+      00db at C94 size 242
+    idx1 at EDE size 30
+  idx1+000: 30 30 64 62 10 00 00 00 04 00 00 00 42 02 00 00
+  idx1+010: 30 30 64 62 10 00 00 00 4E 02 00 00 42 02 00 00
+  idx1+020: 30 30 64 62 10 00 00 00 98 04 00 00 42 02 00 00
+== B: MSVC, 24-bit input, lKey 2
+ICOpen(vidc, MSVC, ICMODE_COMPRESS) = set
+ICGetInfo = 568
+  size 568 type 63646976 handler 4356534D flags 5 version 10000 icm 104
+ICCompressQuery = 0
+ICCompressGetFormatSize = 40
+ICSeqCompressFrameStart = 1
+started COMPVARS: size 64 flags 00000001 hic set type 63646976 handler 4356534D in set out set bitsout set bitsprev set frame 0 key 2 rate 0 q 7500 keycount 2 state NULL cbstate 0
+  lpbiOut+000: 28 00 00 00 20 00 00 00 10 00 00 00 01 00 10 00
+  lpbiOut+010: 43 52 41 4D 82 02 00 00 00 00 00 00 00 00 00 00
+  lpbiOut+020: 00 00 00 00 00 00 00 00
+AVIFileOpenA(B) = 00000000
+AVIFileCreateStreamA = 00000000
+AVIStreamSetFormat(lpbiOut) = 00000000
+ICSeqCompressFrame(0) = lpBitsOut (offset 1Ch), key 16 size 578, frame 1 keycount 1
+AVIStreamWrite(0) = 00000000, samples 1 bytes 578
+ICSeqCompressFrame(1) = lpBitsOut (offset 1Ch), key 16 size 578, frame 2 keycount 1
+AVIStreamWrite(1) = 00000000, samples 1 bytes 578
+ICSeqCompressFrame(2) = lpBitsOut (offset 1Ch), key 16 size 578, frame 3 keycount 1
+AVIStreamWrite(2) = 00000000, samples 1 bytes 578
+ended COMPVARS: size 64 flags 00000001 hic set type 63646976 handler 4356534D in set out set bitsout NULL bitsprev NULL frame 3 key 2 rate 0 q 7500 keycount 1 state NULL cbstate 0
+freed COMPVARS: size 64 flags 00000000 hic NULL type 63646976 handler 4356534D in set out NULL bitsout NULL bitsprev NULL frame 3 key 2 rate 0 q 7500 keycount 1 state NULL cbstate 0
+B AVIStreamInfoA = 00000000: type 73646976 handler 4356534D flags 0 caps 0 scale 1 rate 15 start 0 length 3 initial 0 buffer 578 quality -1 samplesize 0 rect 0,0,32,16 edits 0 formatchanges 0 name 'probe video'
+B AVIStreamLength = 3, AVIStreamStart = 0
+AVIStreamRelease = 0
+AVIFileRelease = 0
+C:\VFWPRB\B.AVI: 4096 bytes, crc32 FF6EBA6A
+  RIFF 'AVI ' at 0 size F0E
+    LIST 'hdrl' at C size D4
+      avih at 18 size 38
+  avih+000: 6B 04 01 00 00 00 00 00 00 00 00 00 10 08 00 00
+  avih+010: 03 00 00 00 00 00 00 00 01 00 00 00 42 02 00 00
+  avih+020: 20 00 00 00 10 00 00 00 00 00 00 00 00 00 00 00
+  avih+030: 00 00 00 00 00 00 00 00
+      LIST 'strl' at 58 size 88
+        strh at 64 size 38
+  strh+000: 76 69 64 73 4D 53 56 43 00 00 00 00 00 00 00 00
+  strh+010: 00 00 00 00 01 00 00 00 0F 00 00 00 00 00 00 00
+  strh+020: 03 00 00 00 42 02 00 00 FF FF FF FF 00 00 00 00
+  strh+030: 00 00 00 00 20 00 10 00
+        strf at A4 size 28
+  strf+000: 28 00 00 00 20 00 00 00 10 00 00 00 01 00 10 00
+  strf+010: 43 52 41 4D 82 02 00 00 00 00 00 00 00 00 00 00
+  strf+020: 00 00 00 00 00 00 00 00
+        strn at D4 size C
+  strn+000: 70 72 6F 62 65 20 76 69 64 65 6F 00
+    JUNK at E8 size 704
+    LIST 'movi' at 7F4 size 6E2
+      00db at 800 size 242
+      00db at A4A size 242
+      00db at C94 size 242
+    idx1 at EDE size 30
+  idx1+000: 30 30 64 62 10 00 00 00 04 00 00 00 42 02 00 00
+  idx1+010: 30 30 64 62 10 00 00 00 4E 02 00 00 42 02 00 00
+  idx1+020: 30 30 64 62 10 00 00 00 98 04 00 00 42 02 00 00
+== B: msvc, 16-bit input, lower case
+ICOpen(vidc, msvc, ICMODE_COMPRESS) = set
+ICGetInfo = 568
+  size 568 type 63646976 handler 4356534D flags 5 version 10000 icm 104
+ICCompressQuery = 0
+ICCompressGetFormatSize = 40
+ICSeqCompressFrameStart = 1
+started COMPVARS: size 64 flags 00000001 hic set type 63646976 handler 6376736D in set out set bitsout set bitsprev set frame 0 key 2 rate 0 q 7500 keycount 2 state NULL cbstate 0
+  lpbiOut+000: 28 00 00 00 20 00 00 00 10 00 00 00 01 00 10 00
+  lpbiOut+010: 43 52 41 4D 82 02 00 00 00 00 00 00 00 00 00 00
+  lpbiOut+020: 00 00 00 00 00 00 00 00
+AVIFileOpenA(B) = 00000000
+AVIFileCreateStreamA = 00000000
+AVIStreamSetFormat(lpbiOut) = 00000000
+ICSeqCompressFrame(0) = lpBitsOut (offset 1Ch), key 16 size 578, frame 1 keycount 1
+AVIStreamWrite(0) = 00000000, samples 1 bytes 578
+ICSeqCompressFrame(1) = lpBitsOut (offset 1Ch), key 16 size 578, frame 2 keycount 1
+AVIStreamWrite(1) = 00000000, samples 1 bytes 578
+ICSeqCompressFrame(2) = lpBitsOut (offset 1Ch), key 16 size 578, frame 3 keycount 1
+AVIStreamWrite(2) = 00000000, samples 1 bytes 578
+ended COMPVARS: size 64 flags 00000001 hic set type 63646976 handler 6376736D in set out set bitsout NULL bitsprev NULL frame 3 key 2 rate 0 q 7500 keycount 1 state NULL cbstate 0
+freed COMPVARS: size 64 flags 00000000 hic NULL type 63646976 handler 6376736D in set out NULL bitsout NULL bitsprev NULL frame 3 key 2 rate 0 q 7500 keycount 1 state NULL cbstate 0
+B AVIStreamInfoA = 00000000: type 73646976 handler 6376736D flags 0 caps 0 scale 1 rate 15 start 0 length 3 initial 0 buffer 578 quality -1 samplesize 0 rect 0,0,32,16 edits 0 formatchanges 0 name 'probe video'
+B AVIStreamLength = 3, AVIStreamStart = 0
+AVIStreamRelease = 0
+AVIFileRelease = 0
+C:\VFWPRB\B.AVI: 4096 bytes, crc32 5811D70D
+  RIFF 'AVI ' at 0 size F0E
+    LIST 'hdrl' at C size D4
+      avih at 18 size 38
+  avih+000: 6B 04 01 00 00 00 00 00 00 00 00 00 10 08 00 00
+  avih+010: 03 00 00 00 00 00 00 00 01 00 00 00 42 02 00 00
+  avih+020: 20 00 00 00 10 00 00 00 00 00 00 00 00 00 00 00
+  avih+030: 00 00 00 00 00 00 00 00
+      LIST 'strl' at 58 size 88
+        strh at 64 size 38
+  strh+000: 76 69 64 73 6D 73 76 63 00 00 00 00 00 00 00 00
+  strh+010: 00 00 00 00 01 00 00 00 0F 00 00 00 00 00 00 00
+  strh+020: 03 00 00 00 42 02 00 00 FF FF FF FF 00 00 00 00
+  strh+030: 00 00 00 00 20 00 10 00
+        strf at A4 size 28
+  strf+000: 28 00 00 00 20 00 00 00 10 00 00 00 01 00 10 00
+  strf+010: 43 52 41 4D 82 02 00 00 00 00 00 00 00 00 00 00
+  strf+020: 00 00 00 00 00 00 00 00
+        strn at D4 size C
+  strn+000: 70 72 6F 62 65 20 76 69 64 65 6F 00
+    JUNK at E8 size 704
+    LIST 'movi' at 7F4 size 6E2
+      00db at 800 size 242
+      00db at A4A size 242
+      00db at C94 size 242
+    idx1 at EDE size 30
+  idx1+000: 30 30 64 62 10 00 00 00 04 00 00 00 42 02 00 00
+  idx1+010: 30 30 64 62 10 00 00 00 4E 02 00 00 42 02 00 00
+  idx1+020: 30 30 64 62 10 00 00 00 98 04 00 00 42 02 00 00
+== C: no compressor ('DIB ', hic NULL)
+ICSeqCompressFrameStart = 0
+started COMPVARS: size 64 flags 00000001 hic NULL type 63646976 handler 20424944 in NULL out NULL bitsout NULL bitsprev NULL frame 0 key 0 rate 0 q -1 keycount 0 state NULL cbstate 0
+ICSeqCompressFrame = NULL, key 7 size -7
+ended COMPVARS: size 64 flags 00000001 hic NULL type 63646976 handler 20424944 in NULL out NULL bitsout NULL bitsprev NULL frame 0 key 0 rate 0 q -1 keycount 0 state NULL cbstate 0
+freed COMPVARS: size 64 flags 00000000 hic NULL type 63646976 handler 20424944 in NULL out NULL bitsout NULL bitsprev NULL frame 0 key 0 rate 0 q -1 keycount 0 state NULL cbstate 0
+done

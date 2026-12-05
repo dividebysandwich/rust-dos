@@ -126,7 +126,7 @@ pub struct Vbe {
     pub mode: Option<VbeMode>,
     /// Where the linear frame buffer is, if it is: always at `LFB_BASE`,
     /// but where an S3's registers put it.
-    pub lfb_base: Option<u32>,
+    pub lfb_base: crate::voodoo::watch::Watched<Option<u32>>,
     /// The mode was set with the linear frame buffer (bit 14).
     pub lfb: bool,
     /// Window A's position in video memory, in 64 KB units.
@@ -161,7 +161,7 @@ impl Vbe {
         Self {
             vram: vec![0; VRAM_SIZE],
             mode: None,
-            lfb_base: Some(LFB_BASE as u32),
+            lfb_base: crate::voodoo::watch::Watched::new(Some(LFB_BASE as u32)),
             lfb: false,
             bank: 0,
             pitch: 0,
@@ -191,6 +191,8 @@ impl Vbe {
     /// `VRAM_SIZE` at least: what is there stays, as far as it fits.
     pub fn resize(&mut self, bytes: usize) {
         debug_assert!(bytes.is_power_of_two() && bytes >= VRAM_SIZE);
+        // The memory's size is part of `Bus::banshee_direct`'s answer.
+        crate::voodoo::watch::bump();
         self.vram.resize(bytes, 0);
         self.vram.shrink_to_fit();
     }
@@ -211,7 +213,7 @@ impl Vbe {
     /// frame buffer, if they are all there.
     #[inline]
     pub fn lfb_offset(&self, addr: usize, len: usize) -> Option<usize> {
-        let offset = addr.checked_sub(self.lfb_base? as usize)?;
+        let offset = addr.checked_sub((*self.lfb_base)? as usize)?;
         if offset + len > self.vram.len() {
             return None;
         }
@@ -321,6 +323,8 @@ impl crate::savestate::State for Vbe {
             host_xor: _,
             scan_xor: _,
         } = self;
+        // The memory's size is part of `Bus::banshee_direct`'s answer.
+        crate::voodoo::watch::bump();
         vram.load(r)?;
         let mut number = 0u16;
         number.load(r)?;

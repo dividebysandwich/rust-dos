@@ -16,7 +16,7 @@ use super::super::ddraw::d3d::device::{Change, Viewport7};
 use super::super::ddraw::d3d::pipeline::{IDENTITY, Matrix, multiply};
 use super::super::ddraw::d3d::states as inner_states;
 use super::device::{
-    self, Device, PS_CONSTANTS, STAGES, STREAMS, VS_CONSTANTS, get, inner, this_device,
+    self, Device, PS_CONSTANTS, STAGES, STREAMS, VS_CONSTANTS, get, inner, this_device, this_id,
 };
 use super::resource::{FMT_INDEX16, FMT_INDEX32};
 use super::{
@@ -250,13 +250,20 @@ pub fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
             };
             let v: [u32; 4] = v.try_into().unwrap_or([0; 4]);
             if let Some(d) = get(cpu, id) {
-                let list = if c.kind == VCONST {
-                    &mut d.constants
-                } else {
-                    &mut d.ps_constants
-                };
-                if let Some(r) = list.get_mut(c.a as usize) {
-                    *r = v;
+                let r = c.a as usize;
+                if c.kind == VCONST {
+                    // A state of an older build kept fewer than the
+                    // device takes.
+                    let most = super::device::vs_constants(d);
+                    let list = d.constants.make_mut();
+                    if r < most && r >= list.len() {
+                        list.resize(most, [0; 4]);
+                    }
+                    if let Some(x) = list.get_mut(r) {
+                        *x = v;
+                    }
+                } else if let Some(x) = d.ps_constants.get_mut(r) {
+                    *x = v;
                 }
             }
         }
@@ -387,10 +394,11 @@ fn transform_words(d: &Device, i: &super::super::ddraw::d3d::device::Device, t: 
         .map_or(IDENTITY.map(f32::to_bits), |w| w.1)
 }
 
-/// The first `count` world matrices (D3DTS_WORLDMATRIX(0) and on) of
-/// the device `d`, whose inner device is `i`.
+/// The first `count` world matrices (D3DTS_WORLDMATRIX(0) and on) of a
+/// device whose world matrices past the fourth are `worlds`
+/// (`Device::worlds`) and whose inner device is `i`.
 pub fn world_matrices(
-    d: &Device,
+    worlds: &[(u32, [u32; 16])],
     i: &super::super::ddraw::d3d::device::Device,
     count: usize,
 ) -> Vec<Matrix> {
@@ -400,7 +408,7 @@ pub fn world_matrices(
             *m = i.transforms.get(at).copied().unwrap_or(IDENTITY);
         }
     }
-    for (t, m) in &d.worlds {
+    for (t, m) in worlds {
         if let Some(slot) = t.checked_sub(256).and_then(|k| out.get_mut(k as usize)) {
             *slot = m.map(f32::from_bits);
         }
@@ -533,7 +541,7 @@ pub fn defaults(cpu: &mut Cpu, id: u32) {
     d.streams = vec![(0, 0); STREAMS];
     d.vertex_shader = 0;
     d.pixel_shader = 0;
-    d.constants = vec![[0; 4]; VS_CONSTANTS];
+    d.constants = super::device::Constants::new(super::device::vs_constants(d));
     d.ps_constants = vec![[0; 4]; PS_CONSTANTS];
     d.worlds.clear();
     d.recording = None;
@@ -565,7 +573,7 @@ pub fn set_render_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, s, value] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if s == 0 || s >= 256 {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -578,7 +586,7 @@ pub fn get_render_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, s, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if s == 0 || s >= 256 {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -594,7 +602,7 @@ pub fn set_texture_stage_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, stage, kind, value] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if stage as usize >= STAGES || !(1..=28).contains(&kind) {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -624,7 +632,7 @@ pub fn set_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, stage, tex] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if stage as usize >= STAGES {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -683,7 +691,7 @@ pub fn set_transform(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, t, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let Some(m) = read_words::<16>(cpu, at) else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -740,11 +748,12 @@ pub fn set_viewport(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let Some(v) = read_words::<6>(cpu, at) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let target = device::dd_surface_of(cpu, d.target);
+    let target = get(cpu, id).map_or(0, |d| d.target);
+    let target = device::dd_surface_of(cpu, target);
     let (w, h) = super::super::ddraw::state(cpu)
         .surface(target)
         .map_or((0, 0), |s| (s.width, s.height));
@@ -762,7 +771,7 @@ pub fn get_viewport(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let c = current_all(cpu, id, &[change(VIEWPORT, 0, 0, Vec::new())]);
     if !write_words(cpu, at, &c[0].data) {
         return Some(D3DERR_INVALIDCALL);
@@ -775,7 +784,7 @@ pub fn set_material(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let Some(m) = read_words::<17>(cpu, at) else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -788,7 +797,7 @@ pub fn get_material(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let m = inner(cpu, id).map_or([0; 17], |i| i.material);
     if !write_words(cpu, at, &m) {
         return Some(D3DERR_INVALIDCALL);
@@ -802,7 +811,7 @@ pub fn set_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, index, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let Some(l) = read_words::<26>(cpu, at) else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -818,7 +827,7 @@ pub fn get_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, index, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let light = inner(cpu, id).and_then(|i| i.lights.iter().find(|l| l.index == index).cloned());
     let Some(l) = light else {
         return Some(D3DERR_INVALIDCALL);
@@ -835,7 +844,7 @@ pub fn light_enable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, index, on] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     set(
         cpu,
         id,
@@ -849,7 +858,7 @@ pub fn get_light_enable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, index, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let light = inner(cpu, id).and_then(|i| i.lights.iter().find(|l| l.index == index).cloned());
     let Some(l) = light else {
         return Some(D3DERR_INVALIDCALL);
@@ -865,7 +874,7 @@ pub fn set_clip_plane(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, index, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let Some(p) = read_words::<4>(cpu, at) else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -881,7 +890,7 @@ pub fn get_clip_plane(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, index, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if index >= super::caps::MAX_CLIP_PLANES {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -897,7 +906,7 @@ pub fn set_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let Some(s) = read_words::<2>(cpu, at) else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -926,7 +935,7 @@ pub fn set_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, number, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if number > 0xFFFF || at == 0 || !cpu.bus.guest_probe(at, 1024, false) {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -963,13 +972,14 @@ pub fn set_current_texture_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, number] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
+    let Some(d) = get(cpu, id) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
     if d.palettes.get(number as usize).is_none_or(|p| p.is_empty()) {
         return Some(D3DERR_INVALIDCALL);
     }
-    if let Some(d) = get(cpu, id) {
-        d.palette = number;
-    }
+    d.palette = number;
     Some(D3D_OK)
 }
 
@@ -993,7 +1003,7 @@ pub fn set_stream_source(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, stream, vb, stride] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if stream as usize >= STREAMS {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -1035,7 +1045,7 @@ pub fn set_indices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, ib, base] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let b = if ib != 0 {
         match of(cpu, ib) {
             Some((V_INDEXBUFFER8, b)) => b,
@@ -1080,9 +1090,10 @@ pub fn set_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, handle] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if super::shader::is_handle(handle) {
-        if super::shader::get_shader(&d, handle).is_none() {
+        let known = get(cpu, id).is_some_and(|d| super::shader::get_shader(d, handle).is_some());
+        if !known {
             return Some(D3DERR_INVALIDCALL);
         }
     } else if handle != 0 && super::super::ddraw::d3d::pipeline::Layout::of_d3d8(handle).is_none() {
@@ -1109,13 +1120,18 @@ fn constants(cpu: &mut Cpu, args: &[u32], pixel: bool, write: bool) -> Option<u3
     let [this, first, at, count] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     // The registers the call takes, and those the device keeps: those
-    // past the kept ones are taken and read as 0.
-    let (most, kept) = if pixel {
-        (PS_CONSTANTS, d.ps_constants.len())
-    } else {
-        (super::device::vs_constants(&d), d.constants.len())
+    // past the kept ones (in a state of an older build) are taken and
+    // read as 0.
+    let Some((most, kept)) = get(cpu, id).map(|d| {
+        if pixel {
+            (PS_CONSTANTS, d.ps_constants.len())
+        } else {
+            (super::device::vs_constants(d), d.constants.len())
+        }
+    }) else {
+        return Some(D3DERR_INVALIDCALL);
     };
     if first as u64 + count as u64 > most as u64 {
         return Some(D3DERR_INVALIDCALL);
@@ -1128,11 +1144,9 @@ fn constants(cpu: &mut Cpu, args: &[u32], pixel: bool, write: bool) -> Option<u3
     }
     for r in 0..count {
         let reg = first + r;
-        if reg as usize >= kept {
-            if !write {
-                for k in 0..4 {
-                    cpu.bus.guest_write_32(at + 16 * r + 4 * k, 0);
-                }
+        if reg as usize >= kept && !write {
+            for k in 0..4 {
+                cpu.bus.guest_write_32(at + 16 * r + 4 * k, 0);
             }
         } else if write {
             let v: Vec<u32> = (0..4)
@@ -1141,7 +1155,14 @@ fn constants(cpu: &mut Cpu, args: &[u32], pixel: bool, write: bool) -> Option<u3
             let kind = if pixel { PCONST } else { VCONST };
             set(cpu, id, change(kind, reg, 0, v));
         } else {
-            let list = if pixel { &d.ps_constants } else { &d.constants };
+            let Some(d) = get(cpu, id) else {
+                return Some(D3DERR_INVALIDCALL);
+            };
+            let list = if pixel {
+                &d.ps_constants[..]
+            } else {
+                &d.constants[..]
+            };
             let v = list[reg as usize];
             for (k, w) in v.iter().enumerate() {
                 cpu.bus.guest_write_32(at + 16 * r + 4 * k as u32, *w);
@@ -1177,8 +1198,9 @@ pub fn set_pixel_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, handle] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
-    if handle != 0 && super::shader::get_pixel(&d, handle).is_none() {
+    let id = hr!(this_id(cpu, this));
+    let known = get(cpu, id).is_some_and(|d| super::shader::get_pixel(d, handle).is_some());
+    if handle != 0 && !known {
         return Some(D3DERR_INVALIDCALL);
     }
     set(cpu, id, change(PSHADER, 0, 0, vec![handle]));
@@ -1376,7 +1398,10 @@ pub fn capture_new_block(cpu: &mut Cpu, id: u32, kind: u32) -> Result<u32, u32> 
             list.push(change(LIGHT_ENABLE, l.index, 0, Vec::new()));
         }
         list.push(change(VSHADER, 0, 0, Vec::new()));
-        for r in 0..VS_CONSTANTS as u32 {
+        // Every constant the device takes: software vertex processing's
+        // 8192 on a Direct3D 9 device that has them.
+        let constants = get(cpu, id).map_or(VS_CONSTANTS, |d| super::device::vs_constants(d));
+        for r in 0..constants as u32 {
             list.push(change(VCONST, r, 0, Vec::new()));
         }
     }

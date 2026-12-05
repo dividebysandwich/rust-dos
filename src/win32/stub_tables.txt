@@ -1152,6 +1152,62 @@ _ismbcdigit
 _ismbcspace
 __CxxLongjmpUnwind
 _seh_longjmp_unwind
+??0ios@@IAE@XZ
+??1ios@@UAE@XZ
+??_Eios@@UAEPAXI@Z
+?dec@@YAAAVios@@AAV1@@Z
+?hex@@YAAAVios@@AAV1@@Z
+?oct@@YAAAVios@@AAV1@@Z
+?endl@@YAAAVostream@@AAV1@@Z
+?ends@@YAAAVostream@@AAV1@@Z
+?flush@@YAAAVostream@@AAV1@@Z
+??6ostream@@QAEAAV0@E@Z
+??6ostream@@QAEAAV0@PBD@Z
+??6ostream@@QAEAAV0@F@Z
+??6ostream@@QAEAAV0@G@Z
+??6ostream@@QAEAAV0@H@Z
+??6ostream@@QAEAAV0@I@Z
+??6ostream@@QAEAAV0@J@Z
+??6ostream@@QAEAAV0@K@Z
+??6ostream@@QAEAAV0@PBX@Z
+??6ostream@@QAEAAV0@PAVstreambuf@@@Z
+?put@ostream@@QAEAAV1@D@Z
+?write@ostream@@QAEAAV1@PBDH@Z
+?flush@ostream@@QAEAAV1@XZ
+?read@istream@@QAEAAV1@PADH@Z
+??0ostrstream@@QAE@PADHH@Z
+??0ostrstream@@QAE@XZ
+??1ostrstream@@UAE@XZ
+??_Eostrstream@@UAEPAXI@Z
+?str@strstreambuf@@QAEPADXZ
+?freeze@strstreambuf@@QAEXH@Z
+??_Estrstreambuf@@UAEPAXI@Z
+??0ifstream@@QAE@PBDHH@Z
+??1ifstream@@UAE@XZ
+?close@ifstream@@QAEXXZ
+??_Eifstream@@UAEPAXI@Z
+??0ofstream@@QAE@PBDHH@Z
+??1ofstream@@UAE@XZ
+?close@ofstream@@QAEXXZ
+??_Eofstream@@UAEPAXI@Z
+??0fstream@@QAE@PBDHH@Z
+??1fstream@@UAE@XZ
+?close@fstream@@QAEXXZ
+??_Efstream@@UAEPAXI@Z
+??_Efilebuf@@UAEPAXI@Z
+??0stdiobuf@@QAE@PAU_iobuf@@@Z
+??1stdiobuf@@UAE@XZ
+??_Estdiobuf@@UAEPAXI@Z
+iostream: sync
+iostream: setbuf
+iostream: seekoff
+iostream: seekpos
+iostream: xsputn
+iostream: xsgetn
+iostream: overflow
+iostream: underflow
+iostream: pbackfail
+iostream: doallocate
 
 DLL USER32.DLL
 RegisterClassA
@@ -3033,6 +3089,11 @@ IEnumIDList_Next
 IEnumIDList_Skip
 IEnumIDList_Reset
 IEnumIDList_Clone
+ExtractIconExA
+ExtractIconEx
+ExtractIconExW
+Control_RunDLL
+DisplayDialogProc
 
 DLL COMCTL32.DLL
 InitCommonControls
@@ -3743,6 +3804,7 @@ LaunchINFSectionEx
 
 DLL WINSPOOL.DRV
 EnumPortsA
+EnumPrintersA
 
 DLL MPR.DLL
 WNetGetConnectionA
@@ -4398,6 +4460,10 @@ MCIWndCreateA
 MCIWndCreate
 MCIWndRegisterClass
 MCIWndProc
+ICSeqCompressFrameStart
+ICSeqCompressFrame
+ICSeqCompressFrameEnd
+ICCompressorFree
 
 DLL AVIFIL32.DLL
 AVIFileInit
@@ -4458,6 +4524,11 @@ IGetFrame_End
 IGetFrame_SetFormat
 AVIStreamOpenFromFileA
 AVIStreamOpenFromFile
+AVIFileCreateStreamA
+AVIFileCreateStream
+AVIFileCreateStreamW
+AVIStreamSetFormat
+AVIStreamWrite
 
 DLL DINPUT8.DLL
 DirectInput8Create
@@ -4833,6 +4904,41 @@ Mapper1_UnregisterFilter
 Mapper1_UnregisterFilterInstance
 Mapper1_UnregisterPin
 Mapper1_EnumMatchingFilters
+Renderer_GetClassID
+Renderer_Stop
+Renderer_Pause
+Renderer_Run
+Renderer_GetState
+Renderer_SetSyncSource
+Renderer_GetSyncSource
+Renderer_EnumPins
+Renderer_FindPin
+Renderer_QueryFilterInfo
+Renderer_JoinFilterGraph
+Renderer_QueryVendorInfo
+RendererPin_Connect
+RendererPin_ReceiveConnection
+RendererPin_Disconnect
+RendererPin_ConnectedTo
+RendererPin_ConnectionMediaType
+RendererPin_QueryPinInfo
+RendererPin_QueryDirection
+RendererPin_QueryId
+RendererPin_QueryAccept
+RendererPin_EnumMediaTypes
+RendererPin_QueryInternalConnections
+RendererPin_EndOfStream
+RendererPin_BeginFlush
+RendererPin_EndFlush
+RendererPin_NewSegment
+PinEnum_Next
+PinEnum_Skip
+PinEnum_Reset
+PinEnum_Clone
+RegEnum_Next
+RegEnum_Skip
+RegEnum_Reset
+RegEnum_Clone
 
 DLL AMSTREAM.DLL
 DllCanUnloadNow
@@ -7405,6 +7511,7 @@ __non_rtti_object locator 8
 ??_7__non_rtti_object@@6B@ 8
 __badioinfo 36
 lc_time_c 512
+iostream 176
 
 VARS DDRAW.DLL
 IsLostCache 4096

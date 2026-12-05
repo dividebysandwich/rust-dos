@@ -930,6 +930,56 @@ fn a_dlls_import_is_looked_for_in_the_tasks_directory() {
     assert_eq!(exit, 16, "{log}");
 }
 
+/// A program that loads C:\LIBS\PACKED.DLL, a DLL whose module is named
+/// PICK, then ends with the length of the path of the module that
+/// GetModuleHandle(`name`) gives, or 1 for none (2 if the load failed).
+fn module_handle_of(test: &str, name: &str) -> (u8, String) {
+    let mut code = Code::new();
+    let dll_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", LOAD_LIBRARY);
+    code.emit(&[
+        0x3D, 0x20, 0x00, // cmp ax,20h
+        0x73, 0x06, // jae over the exit
+        0xB0, 0x02, 0xB4, 0x4C, 0xCD, 0x21, // mov al,2; exit
+    ]);
+    let name_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", GET_MODULE_HANDLE);
+    exit_with_path_length(&mut code);
+    let here = code.here();
+    code.patch(dll_at, here);
+    code.emit(b"C:\\LIBS\\PACKED.DLL\0");
+    let here = code.here();
+    code.patch(name_at, here);
+    code.emit(name.as_bytes()).emit(&[0]);
+    run_with(test, program(&code, CODE), |_, base| {
+        let libs = base.join("LIBS");
+        fs::create_dir_all(&libs).unwrap();
+        fs::write(libs.join("PACKED.DLL"), library("PICK")).unwrap();
+    })
+}
+
+/// GetModuleHandle takes the name of the file a module was loaded from,
+/// in any case and with any directory, when no module has the name:
+/// KERNEL's file is C:\WINDOWS\SYSTEM\KRNL386.EXE (29 characters), and
+/// Instalit's setups ask for it by that name to tell Windows 95 from
+/// Windows 3.1.
+#[test]
+fn get_module_handle_finds_kernel_by_its_file_name() {
+    let (exit, log) = module_handle_of("handle_krnl386", "krnl386.exe");
+    assert_eq!(exit, 29, "{log}");
+}
+
+/// A DLL's file name finds its module whatever the module is named:
+/// C:\LIBS\PACKED.DLL (18 characters) holds the module PICK, which its
+/// module name finds too.
+#[test]
+fn get_module_handle_finds_a_dll_by_its_file_name() {
+    let (exit, log) = module_handle_of("handle_file", "C:\\ELSEWHERE\\Packed.Dll");
+    assert_eq!(exit, 18, "{log}");
+    let (exit, log) = module_handle_of("handle_module", "PICK.DLL");
+    assert_eq!(exit, 18, "{log}");
+}
+
 /// A DLL named `name` that imports the DLL `dll`, whose LibMain returns
 /// 1.
 fn library_importing(name: &str, dll: &str) -> Vec<u8> {

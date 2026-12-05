@@ -76,7 +76,7 @@ impl Voodoo {
         if self.workers_queue() {
             self.catch_up_workers();
         }
-        let mask = self.fbi.mask;
+        let mask = *self.fbi.mask;
         let (first, last) = (addr & !3, addr.wrapping_add(len - 1) & !3);
         if !self.banshee_memory_quiet() {
             self.gpu_sync(first & mask, (first & mask) + 4);
@@ -106,7 +106,7 @@ impl Voodoo {
         if self.workers_queue() {
             self.catch_up_workers();
         }
-        let mask = self.fbi.mask;
+        let mask = *self.fbi.mask;
         let quiet = self.banshee_memory_quiet();
         let (mut at, mut left, mut value) = (addr, len, value);
         // A dword's bytes at a time, as the card takes them.
@@ -150,6 +150,12 @@ impl Voodoo {
     /// otherwise those the tracker says are (`Direct::grants`). A write
     /// still marks the picture changed: `banshee_wrote_directly`, once
     /// the writes are done and before anything looks.
+    ///
+    /// Every field this reads either has its changes counted (`watch`)
+    /// or never changes after the card is made (the memory, `fbi.ram`,
+    /// and whether the card is a Banshee). The recompiler asks again only
+    /// when the count moved (`dynrec`'s `card_state`), so a field read
+    /// here has to be one of those.
     pub fn banshee_direct(&self) -> Option<Direct> {
         let b = self.banshee.as_deref()?;
         if self.workers_queue() || self.deferred.is_some() {
@@ -157,7 +163,7 @@ impl Voodoo {
         }
         let grants = (self.recording() || !self.banshee_memory_quiet())
             .then(|| self.gpu.borrow().tracker.direct_generation());
-        let bytes = self.fbi.ram.bytes().min(self.fbi.mask as usize + 1) as u64;
+        let bytes = self.fbi.ram.bytes().min(*self.fbi.mask as usize + 1) as u64;
         let len = bytes.min(b.tile_base() as u64).min(BAR_SIZE as u64) as u32;
         let mut shown = (0, 0);
         if b.extended() {
@@ -168,7 +174,7 @@ impl Voodoo {
             }
         }
         let mut kept = [(0, 0); KEPT];
-        for (keep, f) in kept.iter_mut().zip(&b.fifo) {
+        for (keep, f) in kept.iter_mut().zip(b.fifo.iter()) {
             if f.enabled && f.base < f.end.min(len) {
                 *keep = (f.base, f.end.min(len));
             }
@@ -325,7 +331,7 @@ mod tests {
         v.gpu_behind.set(true);
         assert_eq!(grants(&v), Some(true), "rows are newer in the renderer");
         v.gpu_behind.set(false);
-        v.deferred = Some((0, 1));
+        *v.deferred = Some((0, 1));
         assert!(v.banshee_direct().is_none(), "a write waits for the swap");
     }
 

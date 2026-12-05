@@ -35,6 +35,7 @@ use super::{
     VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, get64, put32, put64,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com::Guid;
 use crate::win32::thread::{self, Wait};
 use crate::win32::user32;
@@ -158,6 +159,9 @@ pub struct Graph {
     /// the program's filter (GetEvent, WaitForCompletion), each with when
     /// its wait times out.
     pub waits: Vec<(u32, Option<u64>)>,
+    /// The video renderer the device shows the film through, as the
+    /// program sees it (renderer.rs).
+    pub shown: Since<{ super::renderer::SAVED }, super::renderer::Shown>,
 }
 
 /// The renderer's window as it was before full-screen mode: its style,
@@ -203,6 +207,7 @@ pub fn close(cpu: &mut Cpu, id: u32) {
         mci::close_device(cpu, i);
     }
     filter::forget(cpu, id);
+    super::renderer::forget(cpu, id);
     let event = graph(cpu, id).map_or((0, 0), |g| std::mem::take(&mut g.event));
     super::free_event(cpu, event);
 }
@@ -253,7 +258,10 @@ fn own(cpu: &mut Cpu, i: usize) -> u32 {
 
 /// Run a method that may call into USER32 (video.rs `made`): the call
 /// is made and the method runs again.
-fn with_calls(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> Result<u32, u32>) -> Option<u32> {
+pub(super) fn with_calls(
+    cpu: &mut Cpu,
+    f: impl FnOnce(&mut Cpu) -> Result<u32, u32>,
+) -> Option<u32> {
     mci::with_calls(cpu, |cpu| Some(f(cpu).unwrap_or_else(|e| e)))
 }
 
@@ -325,6 +333,13 @@ fn render(cpu: &mut Cpu, this: u32, file: u32) -> Result<u32, u32> {
         return Err(VFW_E_NOT_STOPPED);
     }
     let path = crate::win32::dmusic::read_wide(cpu, file, 260);
+    render_path(cpu, id, path)
+}
+
+/// Render the file `path` for the graph `id`: open a device of the
+/// graph's for it, without a window when its pictures go to a filter of
+/// the program's, else with its window hidden.
+pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u32> {
     if let Some(i) = mci::graph_device(cpu, id) {
         mci::close_device(cpu, i);
     }
@@ -355,6 +370,7 @@ fn render(cpu: &mut Cpu, this: u32, file: u32) -> Result<u32, u32> {
         // The new renderer's window starts outside full-screen mode.
         g.full_screen = None;
     }
+    super::renderer::shown_again(cpu, id);
     Ok(S_OK)
 }
 
@@ -1966,7 +1982,8 @@ crate::state_fields!(Graph {
     elapsed,
     cancelled,
     completes,
-    waits
+    waits,
+    shown
 });
 
 crate::state_fields!(FullScreen {

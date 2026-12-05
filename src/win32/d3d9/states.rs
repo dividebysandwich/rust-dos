@@ -17,6 +17,8 @@ use super::{
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 use crate::win32::com;
+use crate::win32::d3d8::program::Program;
+use std::sync::Arc;
 
 /// The W32 version whose states have a device's vertex shader of
 /// Direct3D 9's.
@@ -50,10 +52,12 @@ pub struct Nine {
     /// The device's swap chain as an object, once one was asked for
     /// (`device::swap_chain`).
     pub chain: u32,
-    /// The vertex shader (an object of Direct3D 9's, 0 for none), and
-    /// its function's tokens.
+    /// The vertex shader (an object of Direct3D 9's, 0 for none), its
+    /// function's tokens, and the object's program made of them, which a
+    /// state doesn't keep: a load gives it back (`d3d8::State::after_load`).
     pub vs: Since<VS_SAVED, u32>,
     pub vs_function: Since<VS_SAVED, Vec<u32>>,
+    pub vs_program: Option<Arc<Program>>,
 }
 
 crate::state_fields!(Nine {
@@ -73,7 +77,7 @@ crate::state_fields!(Nine {
     chain,
     vs,
     vs_function
-});
+} skip { vs_program });
 
 /// Direct3D 9's streams, stages and samplers, as Direct3D 8's.
 const STREAMS: usize = d8device::STREAMS;
@@ -117,6 +121,7 @@ impl Nine {
         if *self.vs == id {
             self.vs = Since(0);
             self.vs_function.0.clear();
+            self.vs_program = None;
         }
     }
 
@@ -138,10 +143,8 @@ impl Nine {
     /// if it has none, go to the registers the function declares. None
     /// for transformed vertices too (`decl::transformed`), which the
     /// device draws as it does with no shader.
-    pub fn shader(&self, fvf: u32) -> Option<(d8shader::Decl, Vec<u32>)> {
-        if *self.vs == 0 || self.vs_function.is_empty() {
-            return None;
-        }
+    pub fn shader(&self, fvf: u32) -> Option<(d8shader::Decl, Arc<Program>)> {
+        let program = self.vs_program.as_ref().filter(|_| *self.vs != 0)?;
         let of_fvf;
         let elements = if self.decl != 0 {
             &self.elements
@@ -153,9 +156,8 @@ impl Nine {
         if super::decl::transformed(elements) {
             return None;
         }
-        let declared = d8shader::declared_inputs(&self.vs_function);
-        let decl = super::decl::shader_inputs(elements, &declared);
-        Some((decl, self.vs_function.0.clone()))
+        let decl = super::decl::shader_inputs(elements, &program.inputs);
+        Some((decl, program.clone()))
     }
 }
 
@@ -399,16 +401,18 @@ pub fn defaults(cpu: &mut Cpu, id: u32) {
 /// Set the device's vertex shader to the object `vs` (0 for none): the
 /// one before goes if nothing has it.
 pub fn set_vs_now(cpu: &mut Cpu, id: u32, vs: u32) {
-    let function = d3d8::state(cpu)
+    let shader = d3d8::state(cpu)
         .object(vs)
         .filter(|o| o.vtable as usize == V_VERTEXSHADER9)
-        .map(|o| o.extra.0.clone());
-    let vs = if function.is_some() { vs } else { 0 };
+        .map(|o| (o.extra.0.clone(), o.program.clone()));
+    let vs = if shader.is_some() { vs } else { 0 };
     let Some(n) = nine(cpu, id) else {
         return;
     };
     let old = std::mem::replace(&mut n.vs.0, vs);
-    n.vs_function = Since(function.unwrap_or_default());
+    let (function, program) = shader.unwrap_or_default();
+    n.vs_function = Since(function);
+    n.vs_program = program;
     if old != 0 && old != vs {
         d3d8::let_go(cpu, old);
     }
@@ -455,7 +459,7 @@ pub fn sync_scissor(cpu: &mut Cpu, id: u32) {
 
 /// The device `this` is.
 fn device_id(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
-    d8device::this_device(cpu, this).map(|(id, _)| id)
+    d8device::this_id(cpu, this)
 }
 
 /// SetTexture(this, sampler, texture): of a stage, or NULL for one of

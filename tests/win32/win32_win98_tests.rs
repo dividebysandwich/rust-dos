@@ -2931,3 +2931,49 @@ fn peek_named_pipe_fails_for_handles_that_arent_pipes() {
     let (code, text) = run(Win98Se, "peek_named_pipe", exe);
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
+
+/// Windows 98 SE's KERNEL32 checks the buffer GetCurrentDirectoryA,
+/// GetWindowsDirectoryA and GetSystemDirectoryA write the path to: one
+/// the program can't write to (0x104, in the first page, and NULL for the
+/// last two) makes the call return 0 with ERROR_INVALID_PARAMETER (87),
+/// and raises no exception. Yoda Stories' WaveMix calls
+/// GetCurrentDirectoryA with its arguments swapped, a size of 0x10006DC0
+/// and a buffer at 0x104, as its DLL loads (#3026). A probe gave these on
+/// Windows 98 SE (`fixtures/probe-directory-buffer`).
+#[test]
+fn a_directory_in_a_buffer_the_program_cant_reach_fails_the_call() {
+    let names: &[&str] = &[
+        "GetCurrentDirectoryA",
+        "GetWindowsDirectoryA",
+        "GetSystemDirectoryA",
+        "SetLastError",
+        "GetLastError",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let exe = program(imports, &[0; 4], |a, l| {
+        let fail = a.create_label();
+        // Each call's arguments, the last one first, as they are pushed.
+        let calls = [
+            (0, [0x104, 0x1000_6DC0]),
+            (0, [0x104, 260]),
+            (1, [260, 0x104]),
+            (1, [260, 0]),
+            (2, [260, 0x104]),
+            (2, [260, 0]),
+        ];
+        for (i, (function, [last, first])) in calls.into_iter().enumerate() {
+            let n = 10 * (i as i32 + 1);
+            a.push(0x1234)?;
+            a.call(l.import(3))?;
+            a.push(last)?;
+            a.push(first)?;
+            a.call(l.import(function))?;
+            expect_eax(a, fail, n, 0)?;
+            a.call(l.import(4))?;
+            expect_eax(a, fail, n + 1, 87)?;
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "directory_buffer", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}

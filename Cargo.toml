@@ -89,6 +89,9 @@ rust-dos-ne = { path = "crates/ne" }
 # InstallShield's installer archives, unpacked by `rust-dos unpack` and
 # game profiles' installs (crates/installshield).
 rust-dos-installshield = { path = "crates/installshield" }
+# Selected Inno Setup 5.5/5.6 Unicode GOG installers, unpacked without
+# running their setup executable (crates/inno).
+rust-dos-inno = { path = "crates/inno" }
 # Indeo Video 3 and 5, the codecs of Video for Windows files (MSVFW32's
 # DrawDib and AVIFIL32's AVIStreamGetFrame). 0.0.5 is the first release
 # whose Indeo 5 decoder follows Intel's driver (issue 985). Pinned to
@@ -325,6 +328,10 @@ harness = false
 
 [[bench]]
 name = "cpu"
+harness = false
+
+[[bench]]
+name = "render"
 harness = false
 
 # Instruction counts, under Valgrind and gungraun-runner (docs/benchmarks.md).

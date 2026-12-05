@@ -134,7 +134,8 @@ pub struct State {
     pub accels: Vec<Option<Vec<resource::Accel>>>,
     pub input: input::Input,
     /// The colors of the parts of the screen (GetSysColor), and their
-    /// brushes.
+    /// brushes, then the gray brush once it is made
+    /// (`sysparams::gray_brush`).
     pub colors: Vec<u32>,
     pub color_brushes: Vec<u32>,
     /// Whether the desktop is on the screen: the display mode for it is

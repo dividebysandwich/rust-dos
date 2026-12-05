@@ -145,11 +145,11 @@ pub fn geometry(bus: &Bus) -> Option<TextGeometry> {
         // Hercules card or EGA and the 16-line one on a VGA, with the
         // alternate glyphs of 9-dot cells.
         VideoMode::Mono80x25 => {
-            let (font, font_h) = match bus.vga.adapter {
+            let (font, font_h) = match *bus.vga.adapter {
                 Adapter::Hercules => (FONT_8X14, 14),
                 _ => font_of_height(bus),
             };
-            let (alternate, underline) = match (bus.vga.adapter, font_h) {
+            let (alternate, underline) = match (*bus.vga.adapter, font_h) {
                 (Adapter::Hercules, _) => (super::FONT_9X14_ALTERNATE, 13),
                 (_, 16) => (super::FONT_9X16_ALTERNATE, (bus.vga.crtc_regs[0x14] & 0x1F) as usize),
                 _ => (super::FONT_9X14_ALTERNATE, (bus.vga.crtc_regs[0x14] & 0x1F) as usize),
@@ -319,7 +319,7 @@ pub fn render(
     let vga = &bus.vga;
     let blinks = vga.blinks();
     let blink_on = vga.blink_on();
-    let colors: [(u8, u8, u8); 16] = match vga.adapter {
+    let colors: [(u8, u8, u8); 16] = match *vga.adapter {
         // Mode Control bit 3 turns the CGA's picture off.
         Adapter::Cga if !vga.cga_video_enabled() => return,
         Adapter::Hercules if !vga.herc_video_enabled() => return,

@@ -114,6 +114,7 @@ pub mod powervr;
 pub mod printer;
 pub mod rc_command;
 pub mod recorder;
+pub mod render;
 pub mod savestate;
 pub use rust_dos_soundblaster::sb;
 pub mod game_fixes;

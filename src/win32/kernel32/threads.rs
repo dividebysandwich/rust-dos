@@ -494,6 +494,9 @@ pub(super) fn close_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if handle == CURRENT_PROCESS || handle == object::CURRENT_THREAD {
         return Some(TRUE);
     }
+    if let Some(closed) = super::device::close(cpu, handle) {
+        return closed;
+    }
     if object::close(cpu, handle) {
         Some(TRUE)
     } else {

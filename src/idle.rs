@@ -350,7 +350,7 @@ pub struct HeadStats {
 /// report to it while a proof runs.
 pub struct Observe {
     /// A proof runs: the bus notes writes and anything else.
-    pub on: bool,
+    pub on: crate::voodoo::watch::Watched<bool>,
     /// Skipping is on.
     pub enabled: bool,
     /// Set by the BIOS keyboard's status call finding no key, and by a
@@ -367,6 +367,10 @@ pub struct Observe {
     /// state before the first of them, which every visit of the head has
     /// to find again.
     objects: Vec<(u32, Option<crate::win32::object::Kind>)>,
+    /// The periods of the multimedia timers before the first of the
+    /// proof's services changed them (`changes_periods`), which every
+    /// visit of the head has to find again.
+    periods: Option<Vec<u32>>,
     phase: Phase,
     /// The millisecond the first read of the built-in Windows's clock since
     /// the base found (`clock_read`), up to which its passes read the same.
@@ -510,13 +514,14 @@ struct Backoff {
 impl Default for Observe {
     fn default() -> Self {
         Observe {
-            on: false,
+            on: crate::voodoo::watch::Watched::new(false),
             enabled: default_enabled(),
             polled: false,
             peeked: false,
             failed: Cell::new(None),
             chunks: Vec::new(),
             objects: Vec::new(),
+            periods: None,
             phase: Phase::Off,
             clock_read: None,
             polls_at: [Poll::default(); POLL_HEADS],
@@ -711,7 +716,7 @@ impl Observe {
     /// them.
     #[inline(always)]
     pub fn entry_write(&self, addr: usize) {
-        if self.on {
+        if *self.on {
             self.check_entry(addr);
         }
     }
@@ -733,7 +738,7 @@ impl Observe {
 
     #[inline(always)]
     fn opaque_because(&self, why: &'static str) {
-        if self.on && self.failed.get().is_none() {
+        if *self.on && self.failed.get().is_none() {
             self.failed.set(Some(why));
         }
     }
@@ -748,7 +753,7 @@ impl Observe {
         if port != 0x40 {
             self.latch_polls = 0;
         }
-        if self.on {
+        if *self.on {
             if port == 0x40 && !self.timing() {
                 self.pit_read = true;
                 self.port_ok = None;
@@ -775,7 +780,7 @@ impl Observe {
         let latch = port == 0x43 && value & 0xF0 == 0;
         if !latch {
             self.latch_polls = 0;
-        } else if !self.on {
+        } else if !*self.on {
             // Latches with no other port between them: a loop that reads
             // the time, armed at the next instruction.
             self.latch_polls += 1;
@@ -784,7 +789,7 @@ impl Observe {
                 self.arm_here();
             }
         }
-        if self.on && latch {
+        if *self.on && latch {
             if self.timing() {
                 if self.latch_at.replace(at).is_some() {
                     self.opaque_because("time latches");
@@ -800,7 +805,7 @@ impl Observe {
     /// A time proof's pass runs: the bytes written are noted one by one.
     #[inline(always)]
     pub fn timing(&self) -> bool {
-        self.on && matches!(self.phase, Phase::Time(_))
+        *self.on && matches!(self.phase, Phase::Time(_))
     }
 
     /// Arm the loop the CPU is in, at the next instruction.
@@ -844,10 +849,15 @@ impl Observe {
     }
 
     fn stop(&mut self) {
-        self.on = false;
+        // An arm that ends before a proof began leaves it off, and the
+        // recompiler's answer (`voodoo::watch`) with it.
+        if *self.on {
+            *self.on = false;
+        }
         self.failed.set(None);
         self.chunks.clear();
         self.objects.clear();
+        self.periods = None;
         self.phase = Phase::Off;
         self.forget_ports();
         self.tainted = false;
@@ -1171,7 +1181,7 @@ pub fn after_service(cpu: &mut Cpu) {
     let faulted = cpu.bus.guest_faulted();
     let o = &mut cpu.bus.observe;
     if !(o.pure && !faulted && !matches!(o.phase, Phase::Time(_))) {
-        if std::mem::take(&mut o.wait_over) && o.on && o.failed.get().is_none() {
+        if std::mem::take(&mut o.wait_over) && *o.on && o.failed.get().is_none() {
             o.cut();
         } else {
             o.opaque();
@@ -1200,7 +1210,7 @@ pub fn after_service(cpu: &mut Cpu) {
 /// leave it as the last pass run left it. The call trace in the log counts
 /// only the calls that ran.
 pub fn pure_call(cpu: &mut Cpu, until: Option<u64>) {
-    if !cpu.bus.observe.on {
+    if !*cpu.bus.observe.on {
         return;
     }
     let o = &mut cpu.bus.observe;
@@ -1218,7 +1228,7 @@ pub fn pure_call(cpu: &mut Cpu, until: Option<u64>) {
 /// peek finds the message, and a proof started there fails at it. The
 /// place is armed again by its polls when the loop comes back to it.
 pub fn found_at(cpu: &mut Cpu, until: u64) {
-    if !cpu.bus.observe.on {
+    if !*cpu.bus.observe.on {
         return;
     }
     let o = &mut cpu.bus.observe;
@@ -1241,7 +1251,7 @@ pub fn message_found(cpu: &mut Cpu) {
 /// a count kept in one of them can't follow it (`count`); one whose
 /// passes leave everything as it was can.
 pub fn reads_registers(cpu: &mut Cpu) {
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         count::registers_read(cpu);
     }
 }
@@ -1266,7 +1276,7 @@ pub fn reads_arguments(cpu: &mut Cpu) {
 /// arguments above the return address at the stack offset `esp`.
 #[inline(always)]
 pub fn arguments_at(cpu: &mut Cpu, esp: u32, count: u32) {
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         let lin = cpu.seg_cache(crate::cpu::Seg::SS).base.wrapping_add(esp);
         cpu.bus.observe.service_args = Some((lin, 4 + 4 * count));
     }
@@ -1276,7 +1286,7 @@ pub fn arguments_at(cpu: &mut Cpu, esp: u32, count: u32) {
 /// far return address on the 16-bit stack (`builtin::call` read them).
 #[inline(always)]
 pub fn arguments16(cpu: &mut Cpu, bytes: u32) {
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         let ss = cpu.seg_cache(crate::cpu::Seg::SS).base;
         let lin = ss.wrapping_add(cpu.sp() as u32);
         cpu.bus.observe.service_args = Some((lin, 4 + bytes));
@@ -1287,7 +1297,7 @@ pub fn arguments16(cpu: &mut Cpu, bytes: u32) {
 /// came from what it read: a count EAX held is gone.
 #[inline(always)]
 pub fn returned(cpu: &mut Cpu) {
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         cpu.bus.observe.service_returned = true;
     }
 }
@@ -1297,7 +1307,7 @@ pub fn returned(cpu: &mut Cpu) {
 /// passed (`reads_arguments`).
 #[inline(always)]
 pub fn reads_also(cpu: &mut Cpu, lin: u32, len: u32) {
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         cpu.bus.observe.service_reads.push((lin, len));
     }
 }
@@ -1322,7 +1332,7 @@ pub fn reads_also(cpu: &mut Cpu, lin: u32, len: u32) {
 ///   the proof. The checks of the tables are for the descriptor itself.
 #[inline(always)]
 pub fn cpu_reads(cpu: &mut Cpu, lin: u32, len: u32) {
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         count::cpu_read(cpu, lin, len);
         time::cpu_read(cpu, lin, len);
     }
@@ -1364,7 +1374,7 @@ pub fn nested<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
 /// that ends another thread's wait isn't followed. The skip ends at a
 /// visit of the head, where the object is as it was before the passes.
 pub fn changes_object(cpu: &mut Cpu, id: u32) {
-    if !cpu.bus.observe.on || cpu.bus.observe.objects.iter().any(|&(o, _)| o == id) {
+    if !*cpu.bus.observe.on || cpu.bus.observe.objects.iter().any(|&(o, _)| o == id) {
         return;
     }
     let kind = cpu.bus.win32.objects.get(id).map(|o| o.kind.clone());
@@ -1382,11 +1392,39 @@ fn objects_as_before(cpu: &Cpu) -> bool {
         .all(|(id, kind)| objects.get(*id).map(|o| &o.kind) == kind.as_ref())
 }
 
+/// The built-in Windows' service running is about to change the periods
+/// of the multimedia timers (timeBeginPeriod and timeEndPeriod). The
+/// periods before the first such change in the proof are kept, and every
+/// later visit of the head has to find them so (`periods_as_before`): the
+/// service may then say it changed nothing but RAM and registers
+/// (`pure_call`), since each pass leaves them as it found them, as Wages
+/// of War's wait while a movie plays does with the period it begins and
+/// ends in every pass (#2615). Nothing else reads them: they change no
+/// timer's times, and only timeEndPeriod looks at them, in the thread
+/// that runs the proof.
+pub fn changes_periods(cpu: &mut Cpu) {
+    if !*cpu.bus.observe.on || cpu.bus.observe.periods.is_some() {
+        return;
+    }
+    let periods = crate::win32::winmm::timer::periods(cpu).to_vec();
+    cpu.bus.observe.periods = Some(periods);
+}
+
+/// The periods of the multimedia timers are as they were before the
+/// proof's services first changed them (`changes_periods`).
+fn periods_as_before(cpu: &Cpu) -> bool {
+    cpu.bus
+        .observe
+        .periods
+        .as_ref()
+        .is_none_or(|p| p.as_slice() == crate::win32::winmm::timer::periods(cpu))
+}
+
 /// The service `pure_call` follows started the running thread's turn
 /// over, now.
 pub fn turn_started(cpu: &mut Cpu) {
     let now = cpu.bus.clock.icount;
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         cpu.bus.observe.turn_at = Some(now);
     }
 }
@@ -1401,7 +1439,7 @@ pub fn turn_started(cpu: &mut Cpu) {
 pub fn tick_count(cpu: &mut Cpu) -> u32 {
     let micros = cpu.bus.clock.now_micros();
     let ms = (micros / 1000) as u32;
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         let next = cpu.bus.clock.icount_at_micros((micros / 1000 + 1) * 1000);
         clock_service(cpu, count::Source::Millis, ms as u64, next, None);
     }
@@ -1433,7 +1471,7 @@ fn performance_ticks(micros: u64) -> u64 {
 pub fn performance_count(cpu: &mut Cpu, into: u32) -> u64 {
     let micros = cpu.bus.clock.now_micros();
     let ticks = performance_ticks(micros);
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         let next = cpu.bus.clock.icount_at_micros(micros + 1);
         clock_service(cpu, count::Source::Performance, ticks, next, Some(into));
     }
@@ -1474,7 +1512,7 @@ fn clock_service(cpu: &mut Cpu, source: count::Source, value: u64, next: u64, in
 /// DX:AX the value EAX holds if `as_is`, and else a value made from it
 /// (a handle, a BOOL).
 pub fn resumed16(cpu: &mut Cpu, as_is: bool) {
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         cpu.bus.observe.resumed16 = Some(as_is);
     }
 }
@@ -1516,7 +1554,7 @@ pub fn message_peeked(cpu: &mut Cpu, cs: u16, eip: u32) {
 pub fn clock_read(cpu: &mut Cpu, cs: u16, eip: u32) {
     let head = Head { cs, eip, pe: cpu.pe() };
     let o = &mut cpu.bus.observe;
-    if o.on && !std::mem::take(&mut o.clock_modelled) {
+    if *o.on && !std::mem::take(&mut o.clock_modelled) {
         let ms = cpu.bus.clock.now_micros() / 1000;
         o.clock_read.get_or_insert(ms);
     }
@@ -1569,7 +1607,7 @@ pub fn at_event(cpu: &mut Cpu) {
     if !cpu.bus.observe.enabled {
         return;
     }
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         cpu.bus.observe.cut();
     }
     let regs = cpu.snapshot();
@@ -1619,7 +1657,7 @@ pub fn at_event(cpu: &mut Cpu) {
 /// An interrupt was delivered, which changes what the proof compares.
 #[cold]
 pub fn interrupted(cpu: &mut Cpu) {
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         cpu.bus.observe.cut();
     }
 }
@@ -1688,7 +1726,7 @@ pub fn before_instruction(cpu: &mut Cpu) {
     visit(cpu, now);
     if cpu.bus.observe.timing() {
         time::analyze(cpu);
-    } else if cpu.bus.observe.on {
+    } else if *cpu.bus.observe.on {
         cpu.bus.observe.current = Some(head_of(cpu));
         if matches!(cpu.bus.observe.phase, Phase::Count { .. }) {
             count::record(cpu);
@@ -1726,7 +1764,7 @@ fn visit(cpu: &mut Cpu, now: u64) {
         }
     };
     if now > until {
-        return if o.on { o.fail("limit") } else { o.stop() };
+        return if *o.on { o.fail("limit") } else { o.stop() };
     }
     if here != head {
         return;
@@ -1737,6 +1775,9 @@ fn visit(cpu: &mut Cpu, now: u64) {
     }
     if !objects_as_before(cpu) {
         return cpu.bus.observe.fail("object");
+    }
+    if !periods_as_before(cpu) {
+        return cpu.bus.observe.fail("periods");
     }
     let mut key = cpu.idle_key();
     if cpu.bus.observe.tainted {
@@ -1771,11 +1812,12 @@ fn visit(cpu: &mut Cpu, now: u64) {
         Step::Start => {
             o.stats.starts += 1;
             o.tally(Some(head), |h| h.starts += 1);
-            o.on = true;
+            *o.on = true;
             o.started = now;
             o.failed.set(None);
             o.chunks.clear();
             o.objects.clear();
+            o.periods = None;
             o.forget_ports();
             let until = now + PROOF_LIMIT;
             let Some(shape) = o.shapes.iter().find(|s| s.head == head) else {
@@ -2426,7 +2468,7 @@ mod tests {
     #[test]
     fn a_proof_that_failed_on_its_blocks_collects_no_more() {
         let mut o = Observe {
-            on: true,
+            on: crate::voodoo::watch::Watched::new(true),
             ..Observe::default()
         };
         // A service writes 4 MB a dword at a time, as the built-in

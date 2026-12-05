@@ -43,7 +43,7 @@ pub(crate) fn now(cpu: &mut Cpu) -> NaiveDateTime {
             a
         }
     };
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         let next = cpu.bus.clock.icount_at_ms(ms + 1);
         crate::idle::pure_call(cpu, Some(next));
     }

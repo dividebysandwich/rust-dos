@@ -228,6 +228,10 @@ pub struct JitCtx {
     card_map: Vec<u8>,
     /// What `card_map` was made for.
     card_key: Option<CardKey>,
+    /// The count of changes (`voodoo::watch`) when `card_key` was made
+    /// from a Banshee's answer, which stays while the count does. None
+    /// while `card_key` is another.
+    banshee_epoch: Option<u64>,
 }
 
 /// What `card_state` found: a Banshee's or Voodoo3's memory
@@ -303,11 +307,32 @@ const _: () = assert!(NOTES < 8);
 /// (`LfbDirect::shown`) and the partial pages of the one `cycles=auto`
 /// counts, and pages where a ToadForce's host has newer pixels the code
 /// can't note.
+///
+/// The answer for a Banshee or Voodoo3 stays as it was while nothing it
+/// depends on changed: that is, while the count of changes to the fields
+/// `Bus::banshee_direct` reads stays the same (`voodoo::watch`). It is
+/// asked about a million times a second in Quake II, and the fields lie
+/// far apart in the card's and the bus's state, so reading them each
+/// time took 6 % of the emulator's thread. A debug build asks each time
+/// and checks the kept answer.
 pub fn card_state(cpu: &mut Cpu, ctx: &mut JitCtx) {
     if !cfg!(target_arch = "x86_64") {
         return;
     }
-    let key = match cpu.bus.banshee_direct() {
+    let epoch = crate::voodoo::watch::epoch();
+    if ctx.banshee_epoch == Some(epoch) {
+        debug_assert_eq!(
+            ctx.card_key,
+            cpu.bus.banshee_direct().map(|(bar1, direct)| CardKey::Banshee(bar1, direct)),
+            "a field banshee_direct reads changed without moving the count (voodoo::watch)"
+        );
+        return;
+    }
+    let banshee = cpu.bus.banshee_direct();
+    // The answer is kept only while it is a Banshee's: otherwise the
+    // frame buffer's, which the count doesn't cover, is asked for.
+    ctx.banshee_epoch = banshee.is_some().then_some(epoch);
+    let key = match banshee {
         Some((bar1, direct)) => Some(CardKey::Banshee(bar1, direct)),
         None => cpu.bus.lfb_direct().map(CardKey::Lfb),
     };
@@ -750,6 +775,7 @@ impl JitCtx {
             card_retry: false,
             card_map: Vec::new(),
             card_key: None,
+            banshee_epoch: None,
         }
     }
 }
@@ -1785,5 +1811,81 @@ mod tests {
         card_state(&mut cpu, &mut ctx);
         assert_eq!(pages(&ctx), (0..0x400).collect::<Vec<_>>());
         assert!(ctx.card_map.iter().all(|&f| f & PAGE_RETRY == 0));
+    }
+
+    /// A Voodoo3's answer stays while the count of changes does, and a
+    /// change to a field of the bus's that `Bus::banshee_direct` reads
+    /// takes it away at the next entry (`voodoo::watch`).
+    #[test]
+    fn a_kept_banshee_answer_goes_when_the_bus_changes() {
+        if !cfg!(target_arch = "x86_64") {
+            return;
+        }
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut ctx = JitCtx::new(0);
+        cpu.bus.configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+        let banshee = |ctx: &JitCtx| matches!(ctx.card_key, Some(CardKey::Banshee(..)));
+        card_state(&mut cpu, &mut ctx);
+        assert!(banshee(&ctx));
+        // Asking moves nothing, so the next entry keeps the answer.
+        let epoch = crate::voodoo::watch::epoch();
+        assert_eq!(ctx.banshee_epoch, Some(epoch));
+        card_state(&mut cpu, &mut ctx);
+        assert_eq!(crate::voodoo::watch::epoch(), epoch);
+        assert!(banshee(&ctx));
+        // A proof of an idle loop follows every access (`idle`).
+        *cpu.bus.observe.on = true;
+        card_state(&mut cpu, &mut ctx);
+        assert!(!banshee(&ctx));
+        assert_eq!(ctx.banshee_epoch, None);
+        *cpu.bus.observe.on = false;
+        card_state(&mut cpu, &mut ctx);
+        assert!(banshee(&ctx));
+        // The VESA frame buffer comes before the card on the bus: one
+        // that starts below BAR1 and runs over it.
+        let Some(CardKey::Banshee(bar1, _)) = ctx.card_key else {
+            unreachable!()
+        };
+        let lfb = cpu.bus.vbe.lfb_base.replace(bar1 - 0x1000);
+        card_state(&mut cpu, &mut ctx);
+        assert!(!banshee(&ctx));
+        *cpu.bus.vbe.lfb_base = lfb;
+        card_state(&mut cpu, &mut ctx);
+        assert!(banshee(&ctx));
+    }
+
+    /// Two machines on one thread share the count of changes
+    /// (`voodoo::watch`): a change on one makes the other ask again, and
+    /// each keeps its own answer.
+    #[test]
+    fn two_machines_on_a_thread_keep_their_own_answers() {
+        if !cfg!(target_arch = "x86_64") {
+            return;
+        }
+        let machine = || {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            cpu.bus.configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+            (cpu, JitCtx::new(0))
+        };
+        let (mut a, mut a_ctx) = machine();
+        let (mut b, mut b_ctx) = machine();
+        let banshee = |ctx: &JitCtx| matches!(ctx.card_key, Some(CardKey::Banshee(..)));
+        card_state(&mut a, &mut a_ctx);
+        card_state(&mut b, &mut b_ctx);
+        assert!(banshee(&a_ctx) && banshee(&b_ctx));
+        // B's change: B loses its answer, A asks again and keeps its own.
+        *b.bus.observe.on = true;
+        card_state(&mut a, &mut a_ctx);
+        assert!(banshee(&a_ctx));
+        assert_eq!(a_ctx.banshee_epoch, Some(crate::voodoo::watch::epoch()));
+        card_state(&mut b, &mut b_ctx);
+        assert!(!banshee(&b_ctx));
+        // A's change doesn't give B an answer its own state rules out.
+        *a.bus.observe.on = true;
+        *a.bus.observe.on = false;
+        card_state(&mut b, &mut b_ctx);
+        assert!(!banshee(&b_ctx));
+        card_state(&mut a, &mut a_ctx);
+        assert!(banshee(&a_ctx));
     }
 }

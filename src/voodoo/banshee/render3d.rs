@@ -188,11 +188,12 @@ impl Voodoo {
     /// texture makes the recording start over from memory, which would
     /// read every buffer the renderer drew back first: up to
     /// `COLOR_BUFFERS`, the oldest dropped first, while they stay apart
-    /// from colBufferAddr's buffer and the auxiliary one. The buffers are
-    /// as wide as their stride and as high as the desktop, which is as
-    /// much as the video processor shows of them unscaled; in half mode
-    /// with the overlay off, half as high, as it shows each row of the
-    /// desktop's buffer twice. The card has no register for their height.
+    /// from colBufferAddr's buffer and the auxiliary one and start
+    /// elsewhere than colBufferAddr. The buffers are as wide as their
+    /// stride and as high as the desktop, which is as much as the video
+    /// processor shows of them unscaled; in half mode with the overlay
+    /// off, half as high, as it shows each row of the desktop's buffer
+    /// twice. The card has no register for their height.
     pub(crate) fn banshee_mirror_key(&self, old: Option<&LayoutKey>) -> LayoutKey {
         let fbi = &self.fbi;
         let height = self.banshee.as_ref().map_or(1, |b| {
@@ -222,7 +223,9 @@ impl Voodoo {
         let mut color = [BufferKey::NONE; COLOR_BUFFERS];
         let mut n = 0;
         for c in old.colors() {
-            if apart(c, &col) && apart(c, &aux) {
+            // colBufferAddr's buffer takes the place of one at its address
+            // whatever that one's stride, which may be 0, of no rows.
+            if c.at != col.at && apart(c, &col) && apart(c, &aux) {
                 color[n] = *c;
                 n += 1;
             }
@@ -359,12 +362,12 @@ impl Voodoo {
     /// (`spare`).
     pub(crate) fn banshee_texture_write(&mut self, offset: u32, data: u32) {
         let base = self.reg[0x100 + TEX_BASE_ADDR] & 0xFF_FFF0;
-        let addr = base.wrapping_add(offset & 0x1F_FFFC) & self.fbi.mask;
+        let addr = base.wrapping_add(offset & 0x1F_FFFC) & *self.fbi.mask;
         if !self.spare(addr, addr + 4) {
             self.flush();
         }
         self.gpu_sync_bytes(addr, 4);
-        super::blit2d::write(&self.fbi.ram, addr, 4, data, self.fbi.mask);
+        super::blit2d::write(&self.fbi.ram, addr, 4, data, *self.fbi.mask);
         self.mirror_memory(addr, addr + 4);
     }
 
@@ -379,7 +382,7 @@ impl Voodoo {
         if data.is_empty() {
             return;
         }
-        let size = self.fbi.mask as usize + 1;
+        let size = *self.fbi.mask as usize + 1;
         let start = addr as usize & (size - 1);
         let (here, wrapped) = data.split_at(data.len().min(size - start));
         let spared = self.spare(start as u32, (start + here.len()) as u32);
@@ -559,6 +562,59 @@ pub(crate) mod tests {
         picture_comes_before(&mut v, &gate, "double buffering");
         open(&gate);
         v.flush();
+    }
+
+    /// The built-in OPENGL32's swap of a window's buffers, a move of the
+    /// back buffer's rows to the desktop (`banshee_memory_copy`): it goes
+    /// to the workers after the frame's jobs, without waiting for them,
+    /// and lands in its turn. The picture of the desktop then waits for
+    /// the move, and not for the next frame's jobs after it.
+    #[test]
+    fn a_copy_to_the_desktop_waits_for_nothing_and_the_picture_only_for_it() {
+        use super::super::super::workers::Job;
+        use super::super::{VID_PROC_CFG, VIDPROC_ENABLE};
+
+        let back = 0x10_0000usize;
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 2);
+        v.write(VID_PROC_CFG, VIDPROC_ENABLE, u32::MAX, Now::default());
+        v.fbi.ram.write_bytes(back, &[1, 2, 3, 4, 5, 6]);
+        // The workers are still drawing the frame.
+        let frame = Gate::default();
+        v.submit_outside(Job::Hold(frame.clone()), None);
+        let runs = [(back as u32, 0, 4), (back as u32 + 4, 1280, 2)];
+        assert!(v.banshee_memory_copy(&runs));
+        assert_eq!(v.card_copies.get(), 1);
+        assert_eq!(v.read_waits.get(), 0);
+        let mut shown = [0u8; 4];
+        v.fbi.ram.read_bytes(0, &mut shown);
+        assert_eq!(shown, [0; 4], "the move comes after the frame's jobs");
+        // The next frame's job, into the back buffer.
+        let next = Gate::default();
+        v.submit_outside(Job::Hold(next.clone()), None);
+        open(&frame);
+        picture_comes_before(&mut v, &next, "a copy to the desktop");
+        v.fbi.ram.read_bytes(0, &mut shown);
+        assert_eq!(shown, [1, 2, 3, 4]);
+        let mut row = [0u8; 2];
+        v.fbi.ram.read_bytes(1280, &mut row);
+        assert_eq!(row, [5, 6]);
+        open(&next);
+        v.flush();
+    }
+
+    /// Without workers, or with none drawing, the move is made at once;
+    /// one past the end of the memory isn't made at all.
+    #[test]
+    fn a_copy_without_workers_drawing_is_made_at_once() {
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 0);
+        v.fbi.ram.write_bytes(0x10_0000, &[7, 8]);
+        assert!(v.banshee_memory_copy(&[(0x10_0000, 0x40, 2)]));
+        let mut moved = [0u8; 2];
+        v.fbi.ram.read_bytes(0x40, &mut moved);
+        assert_eq!(moved, [7, 8]);
+        let end = v.fbi.ram.bytes() as u32;
+        assert!(!v.banshee_memory_copy(&[(end - 1, 0, 2)]));
+        assert_eq!(v.card_copies.get(), 1);
     }
 
     /// A card double buffering as Test Drive 4 does: a swap to B waits for
@@ -2002,6 +2058,61 @@ pub(crate) mod tests {
         );
         draw_frame(&mut v, B);
         assert_eq!(gpu_only(&v), 6);
+    }
+
+    #[test]
+    fn without_a_depth_buffer_the_renderer_takes_the_triangles() {
+        // A program that draws without a depth buffer leaves
+        // auxBufferAddr and auxBufferStride at 0 (Shipwreckers!, #2992).
+        // The triangles that don't touch the auxiliary buffer are the
+        // renderer's alone, as with a depth buffer; one that writes depth
+        // into it is drawn in software.
+        let log = Rc::default();
+        let mut v = gpu_card(Some(&log));
+        reg3d(&mut v, AUX_BUFFER_ADDR, 0);
+        reg3d(&mut v, AUX_BUFFER_STRIDE, 0);
+        reg3d(&mut v, COL_BUFFER_ADDR, A);
+        reg3d(&mut v, FBZ_MODE, 1 | 1 << 9);
+        rectangle(&mut v, (0.0, 0.0, 640.0, 64.0), (200.0, 30.0, 60.0));
+        assert_eq!(gpu_only(&v), 2);
+        assert_eq!(v.fbi.ram.get(A as usize / 2), 0, "the memory waits");
+        reg3d(&mut v, FBZ_MODE, 1 | 1 << 9 | 1 << 10);
+        rectangle(&mut v, (0.0, 0.0, 64.0, 8.0), (200.0, 30.0, 60.0));
+        assert_eq!(gpu_only(&v), 2, "a depth write is drawn in software");
+    }
+
+    #[test]
+    fn a_buffer_at_another_stride_replaces_the_one_at_its_address() {
+        // Shipwreckers! (#2992) clears a buffer while colBufferStride is
+        // still 0, then draws into it 640 pixels a row and swaps between
+        // it and another. The buffer of no rows stayed in the layout
+        // beside the real one at the same address, and the tiles took the
+        // first, so the frames drawn there went to software.
+        let log = Rc::default();
+        let mut v = gpu_card(Some(&log));
+        reg3d(&mut v, AUX_BUFFER_ADDR, 0);
+        reg3d(&mut v, AUX_BUFFER_STRIDE, 0);
+        reg3d(&mut v, COL_BUFFER_ADDR, A);
+        reg3d(&mut v, COL_BUFFER_STRIDE, 0);
+        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        reg3d(&mut v, FASTFILL_CMD, 0);
+        reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
+        let mut taken = Vec::new();
+        for buffer in [A, B, A, B, A, B] {
+            let before = gpu_only(&v);
+            reg3d(&mut v, COL_BUFFER_ADDR, buffer);
+            reg3d(&mut v, FBZ_MODE, 1 << 9);
+            reg3d(&mut v, FASTFILL_CMD, 0);
+            reg3d(&mut v, FBZ_MODE, 1 | 1 << 9);
+            rectangle(&mut v, (0.0, 0.0, 640.0, 64.0), (200.0, 30.0, 60.0));
+            taken.push(gpu_only(&v) - before);
+            reg3d(&mut v, LEFT_OVERLAY_BUF, buffer);
+            reg3d(&mut v, SWAPBUFFER_CMD, 0);
+            v.take_mirror();
+        }
+        assert_eq!(taken, [3; 6], "the renderer's jobs each frame");
+        let key = v.mirror_layout().unwrap();
+        assert_eq!(key.color_at(A).unwrap().width, 640);
     }
 
     /// A card as `gpu_card` gives, with buffers 256 rows high, whose

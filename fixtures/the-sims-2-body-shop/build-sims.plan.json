@@ -1,0 +1,197 @@
+{
+ "cycles": 300000,
+ "start_time": "2004-09-15 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.toadforce.commands",
+     "video.scanout",
+     "activity.flips",
+     "activity.frames_drawn"
+    ],
+    "/api/stats": [
+     "core"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "t020"
+  },
+  {
+   "ms": 40000,
+   "shot": "t040"
+  },
+  {
+   "ms": 60000,
+   "shot": "t060"
+  },
+  {
+   "ms": 80000,
+   "shot": "t080"
+  },
+  {
+   "ms": 100000,
+   "shot": "t100"
+  },
+  {
+   "ms": 120000,
+   "shot": "t120"
+  },
+  {
+   "ms": 140000,
+   "shot": "t140"
+  },
+  {
+   "ms": 150000,
+   "shot": "t150-click",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 354,
+     "y": 454
+    }
+   ]
+  },
+  {
+   "ms": 160000,
+   "shot": "t160"
+  },
+  {
+   "ms": 180000,
+   "shot": "t180"
+  },
+  {
+   "ms": 200000,
+   "shot": "t200"
+  },
+  {
+   "ms": 220000,
+   "shot": "t220"
+  },
+  {
+   "ms": 240000,
+   "shot": "t240"
+  },
+  {
+   "ms": 260000,
+   "shot": "t260-click",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 495,
+     "y": 45
+    }
+   ]
+  },
+  {
+   "ms": 280000,
+   "shot": "t280"
+  },
+  {
+   "ms": 300000,
+   "shot": "t300"
+  },
+  {
+   "ms": 320000,
+   "shot": "t320"
+  },
+  {
+   "ms": 340000,
+   "shot": "t340"
+  },
+  {
+   "ms": 360000,
+   "shot": "t360"
+  },
+  {
+   "ms": 380000,
+   "shot": "t380"
+  },
+  {
+   "ms": 400000,
+   "shot": "t400-click",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 540,
+     "y": 240
+    }
+   ]
+  },
+  {
+   "ms": 420000,
+   "shot": "t420"
+  },
+  {
+   "ms": 440000,
+   "shot": "t440"
+  },
+  {
+   "ms": 460000,
+   "shot": "t460"
+  },
+  {
+   "ms": 480000,
+   "shot": "t480"
+  },
+  {
+   "ms": 500000,
+   "shot": "t500"
+  },
+  {
+   "ms": 520000,
+   "shot": "t520-click",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 535,
+     "y": 200
+    }
+   ]
+  },
+  {
+   "ms": 540000,
+   "shot": "t540"
+  },
+  {
+   "ms": 560000,
+   "shot": "t560"
+  },
+  {
+   "ms": 580000,
+   "shot": "t580"
+  },
+  {
+   "ms": 600000,
+   "shot": "t600"
+  },
+  {
+   "ms": 620000,
+   "shot": "t620"
+  },
+  {
+   "ms": 640000,
+   "shot": "t640"
+  }
+ ]
+}
