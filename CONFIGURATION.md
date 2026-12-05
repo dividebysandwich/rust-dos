@@ -2634,6 +2634,25 @@ The game port, which programs read joysticks from.
 * `deadzone` is how far a stick moves, in percent of its travel (0 to 90,
   default 10), before it counts, so a controller at rest reads as
   centred.
+* `pad` is what the first controller is for a game without a
+  [gamepad mapping](#gamepad-mappings), which always wins: `auto` (the
+  default), `joystick` or `keys`.
+  * `auto` is `keys` while SDL finds no keyboard, as on a handheld, and
+    `joystick` otherwise. Where SDL counts a handheld's own buttons as a
+    keyboard, set `keys`.
+  * `joystick` makes it the game port's joystick, as `joysticktype`
+    says.
+  * `keys` makes it the PC's keys: the D-pad and the left stick are the
+    cursor keys, B Ctrl, A Alt, Y Space and X Shift (fire and jump in
+    many games), Start Enter, Select Esc, L and R Page Up and Page Down,
+    L2 Tab and R2 Backspace. It is the libretro core's **Gamepad as
+    keyboard** layout. A second controller stays a joystick.
+  * The settings window's **Gamepad** switches it while a game runs, for
+    a game that wants keys in its menus and the joystick in play.
+* `padmouse` (`true` or `false`, the default) makes the right stick the
+  mouse while the controller is keys, faster the further it is pushed,
+  with L2 and R2 its right and left buttons in place of Tab and
+  Backspace, as the core's **Right stick moves the mouse** does.
 
 ### `[network]`
 
@@ -3514,14 +3533,15 @@ input=(WAIT:200)(ENTER)(WAITMODECHANGE)
 A `[gamepad]` section makes the first gamepad press the PC's keys, the
 mouse and the joystick for the game, as it was made to be played with
 them: each of the pad's inputs (`up`, `down`, `left`, `right`, the face
-buttons `a`, `b`, `x`, `y` by where they are, `l`, `r`, `l2`, `r2`, `l3`,
-`r3`, `select`, `start`, and the sticks' directions `lstick_left` to
-`rstick_down`) is up to four of the PC's keys (by name: `space`,
-`leftctrl`, `f10`, `kp5`...), `mouse_move_up` (`_down`, `_left`, `_right`),
-`mouse_left_click` (`_right`, `_middle`), `mouse_speed_up` (`_down`), or
-`joy_up` (`_down`, `_left`, `_right`), `joy_button1` to `4`, `joy_2_up`
-and the like for the second stick (`joy_hat_up`, too), joined by `+`, then
-what it does in words:
+buttons `a`, `b`, `x`, `y` by where they are on a Super Nintendo's pad,
+`b` at the bottom, `a` on the right, `x` at the top and `y` on the left,
+`l`, `r`, `l2`, `r2`, `l3`, `r3`, `select`, `start`, and the sticks'
+directions `lstick_left` to `rstick_down`) is up to four of the PC's keys
+(by name: `space`, `leftctrl`, `f10`, `kp5`...), `mouse_move_up` (`_down`,
+`_left`, `_right`), `mouse_left_click` (`_right`, `_middle`),
+`mouse_speed_up` (`_down`), or `joy_up` (`_down`, `_left`, `_right`),
+`joy_button1` to `4`, `joy_2_up` and the like for the second stick
+(`joy_hat_up`, too), joined by `+`, then what it does in words:
 
 ```ini
 [gamepad]

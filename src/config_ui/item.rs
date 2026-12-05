@@ -258,6 +258,10 @@ pub(super) enum Item {
     /// What the game port has plugged in, and the controllers' deadzone.
     Joystick,
     Deadzone,
+    /// What the first controller is without a game's mapping, and whether
+    /// its right stick is the mouse while it is keys.
+    PadMode,
+    PadMouse,
     /// The mixer's filters and effects.
     SpeakerFilter,
     SbFilter,
@@ -463,6 +467,8 @@ impl Item {
             RecordShader => "Capture CRT shader",
             Joystick => "Joystick",
             Deadzone => "  Deadzone",
+            PadMode => "Gamepad",
+            PadMouse => "  Right stick as mouse",
             SpeakerFilter => "PC speaker filter",
             SbFilter => "Sound Blaster filter",
             SbCoupling => "Sound Blaster coupling",
@@ -513,6 +519,8 @@ impl Item {
     pub(super) fn available(self, frontend: Frontend) -> bool {
         match self {
             Item::Scale | Item::Fullscreen | Item::Vrr => frontend.window,
+            // The libretro core's ports have their own devices.
+            Item::PadMode | Item::PadMouse => frontend.window,
             // The window's OpenGL draws the scene.
             Item::VrMode
             | Item::VrScene
@@ -693,7 +701,7 @@ impl Item {
             Post => Applies::NextStart,
             HardDiskSpeed | FloppyDiskSpeed | HardDiskNoise | FloppyDiskNoise | Volume(_) | CaptureDir | RecordUi
             | RecordShader => Applies::Now,
-            Joystick | Deadzone | MouseSensitivity | SpeakerFilter | SbFilter | SbCoupling | Reverb | Chorus | ReverbMix | ChorusMix => Applies::Now,
+            Joystick | Deadzone | PadMode | PadMouse | MouseSensitivity | SpeakerFilter | SbFilter | SbCoupling | Reverb | Chorus | ReverbMix | ChorusMix => Applies::Now,
             AudioBlocksize | AudioPrebuffer => Applies::Now,
             Rooms | Phonebook => Applies::Now,
             AlmanacAuto | AlmanacFetch | AlmanacReport => Applies::Now,
@@ -1026,6 +1034,8 @@ impl Item {
                 let dz = s.joystick.deadzone as u16;
                 bar(format!("{:>3}%", dz), dz, MAX_DEADZONE as u16, DEADZONE_UNIT)
             }
+            PadMode => s.joystick.pad.describe().to_string(),
+            PadMouse => on_off(s.joystick.pad_mouse),
             SpeakerFilter => on_off(s.mixer.speaker_filter),
             Item::SbFilter => match s.mixer.sb_filter {
                 crate::mixer::SbFilter::Auto => "auto (model-dependent)",
