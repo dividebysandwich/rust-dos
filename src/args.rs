@@ -333,12 +333,12 @@ pub(crate) struct MakeConfigArgs {
 
     /// The game's program once installed, a DOS path such as
     /// C:\PROGRA~1\GAME\GAME.EXE: [launch]'s game=
-    #[arg(long = "game-program", value_name = "DOS_PATH")]
+    #[arg(long = "game-program", value_name = "DOS_PROGRAM")]
     pub(crate) game_program: Option<String>,
 
     /// The installer, a DOS path such as D:\SETUP.EXE [default: the
     /// program the first disc's AUTORUN.INF opens, or its SETUP.EXE]
-    #[arg(long, value_name = "DOS_PATH")]
+    #[arg(long, value_name = "DOS_PROGRAM")]
     pub(crate) installer: Option<String>,
 
     /// What follows the game's program on its command line
