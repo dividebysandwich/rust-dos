@@ -744,6 +744,42 @@ class Run(Tools):
         self.arguments["disc"].write_bytes(data)
         self.files["args"]["disc"] = {".": self.run.hash_file(self.arguments["disc"])}
 
+    def disc_list(self, *names):
+        """Make D: a list of .iso discs, one argument each, and list them."""
+        self.plan["drives"]["D"] = {"arg": list(names), "how": "read-only", "options": "cdrom"}
+        for name in names:
+            path = self.root / f"{name}.iso"
+            path.write_bytes(name.encode())
+            self.arguments[name] = path
+            self.files["args"][name] = {".": self.run.hash_file(path)}
+
+    def test_a_list_of_discs_goes_on_one_drive_line_in_order(self):
+        self.disc_list("disc2", "disc1", "disc3")
+        self.complete()
+        text = (self.root / "work" / "a" / "run.conf").read_text("utf-8")
+        discs = " ".join(f'"{self.root / name}.iso"' for name in ("disc2", "disc1", "disc3"))
+        self.assertIn(f"\nD={discs} cdrom\n", text)
+
+    def test_a_list_of_discs_needs_a_read_only_cd_drive_of_images(self):
+        for how, options in (("overlay", "cdrom"), ("read-only", ""), ("copy", "cdrom")):
+            with self.case(how=how, options=options):
+                self.disc_list("disc1", "disc2")
+                self.plan["drives"]["D"] |= {"how": how, "options": options}
+                self.refused("drive D: a list of discs needs read-only and cdrom")
+        for arg, why in (
+            (["disc1"], "isn't a name or a list of two or more names"),
+            (["disc1", "disc1"], "names a disc twice"),
+        ):
+            with self.case(arg=arg):
+                self.disc_list("disc1", "disc2")
+                self.plan["drives"]["D"]["arg"] = arg
+                self.refused(why)
+        with self.case(folder=True):
+            self.disc_list("disc1", "disc2")
+            self.arguments["disc2"] = self.root / "game"
+            self.files["args"]["disc2"] = {"GAME.EXE": self.run.hash_file(self.root / "game" / "GAME.EXE")}
+            self.refused("drive D: game isn't an .iso or a .cue")
+
     def test_a_subchannel_file_next_to_an_iso_is_refused(self):
         for name in ("DISC.SUB", "disc.subcode"):
             with self.case(name=name):

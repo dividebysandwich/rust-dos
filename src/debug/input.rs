@@ -149,6 +149,16 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
             }
         }
         InputEvent::Wait { ms } => out.push(LowInput::Wait(Duration::from_millis(*ms))),
+        InputEvent::Swap { drive } => {
+            let drive = match drive {
+                Some(name) => Some(
+                    crate::mount::parse_drive_name(name)
+                        .ok_or_else(|| format!("'{name}' isn't a drive letter or number"))?,
+                ),
+                None => None,
+            };
+            out.push(LowInput::Swap { drive });
+        }
         InputEvent::WaitAddress { .. }
         | InputEvent::WaitText { .. }
         | InputEvent::WaitMode { .. }
@@ -349,6 +359,16 @@ impl DebugHub {
                     } else {
                         *held &= !inputs;
                     }
+                }
+                // As Ctrl+F4 does, the settings window open or not.
+                LowInput::Swap { drive } => {
+                    let messages = cpu.bus.swap_images_in(drive);
+                    for message in &messages {
+                        cpu.bus.log_string(&format!("[DEBUG] {}", message));
+                    }
+                    let drive = drive.map(crate::disk::drive_key);
+                    let fields = json!({"messages": messages, "drive": drive});
+                    self.append(cpu, Kind::ImagesSwapped, None, fields);
                 }
                 LowInput::End { req } => {
                     self.append_then(cpu, Kind::InputDelivered, Some(req), json!({}), |j, seq| {

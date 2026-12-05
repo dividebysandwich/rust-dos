@@ -626,6 +626,13 @@ pub enum InputEvent {
     Wait {
         ms: u64,
     },
+    /// Put the next image in every drive mounted from a list of images,
+    /// or in `drive`'s alone (a letter, or a drive number), as Ctrl+F4
+    /// and `/api/drive/swap` do, at this point of the input: in
+    /// deterministic mode, at an input point.
+    Swap {
+        drive: Option<String>,
+    },
     /// Wait until an instruction at linear address `lin` (CS base plus
     /// EIP) is about to run, with `code`'s bytes there if given.
     WaitAddress {
@@ -715,6 +722,9 @@ pub(crate) enum LowInput {
     /// The debug client's gamepad: the bits of `padmap::INPUTS` going
     /// down or up.
     Pad { inputs: u32, down: bool },
+    /// The next image in every drive with a list of images, or in this
+    /// drive's alone (`InputEvent::Swap`).
+    Swap { drive: Option<u8> },
     Wait(Duration),
     /// A wait for an event in the machine (`wait::Until`).
     Until(Box<wait::Until>),
