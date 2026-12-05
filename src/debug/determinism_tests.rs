@@ -1529,6 +1529,7 @@ const STILL: &[(&str, &str)] = &[
     ("CDHD", "MSCDEX's heads: the run's CD drive is a folder, which has no sectors to seek"),
     ("VCPI", "VCPI's pages and PIC vectors: the run's program uses no DOS extender"),
     ("MCUR", "the mouse cursor a program defined (INT 33h AX=0009h): the run's program defines none"),
+    ("MTXT", "the mouse's text cursor (INT 33h AX=000Ah): the run's program defines none"),
     ("ENV", "the settings' environment variables"),
     ("SEP", "the SYSENTER MSRs, which only a Pentium II's WRMSR sets"),
     ("SSE", "the SSE registers and MXCSR, which only a Pentium III's instructions set"),

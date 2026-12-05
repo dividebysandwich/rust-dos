@@ -128,3 +128,76 @@ fn the_mouse_cursor_a_program_defines_shows_at_its_hot_spot() {
         assert_eq!(pixel(x, y), [0x40; 3], "the picture at ({x}, {y})");
     }
 }
+
+/// The picture of the text screen with the cursors drawn over it.
+fn text_picture(cpu: &mut Cpu, cursor_visible: bool) -> Frame {
+    let (width, height) = video::frame_size(&cpu.bus);
+    let mut frame = Frame::new(width, height);
+    cpu.bus.vga.mark_dirty_full();
+    video::render_screen(&mut frame, &cpu.bus);
+    video::overlay::draw_cursors(&mut frame, &cpu.bus, cursor_visible);
+    frame
+}
+
+/// The pixels of the text cell at (`col`, `row`) of an 80x25 screen.
+fn cell(frame: &Frame, col: usize, row: usize) -> Vec<u8> {
+    let (cw, ch) = (frame.width as usize / 80, frame.height as usize / 25);
+    let mut out = Vec::new();
+    for y in row * ch..(row + 1) * ch {
+        let at = (y * frame.width as usize + col * cw) * 4;
+        out.extend_from_slice(&frame.rgba[at..at + cw * 4]);
+    }
+    out
+}
+
+#[test]
+fn the_mouses_text_cursor_masks_the_cell_under_it() {
+    // In mode 3 the driver's default software cursor ANDs the cell with
+    // 77FFh and XORs 7700h in: 'A' in yellow on blue (1Eh) shows as 'A'
+    // in 61h, blue on brown. No graphics arrow is drawn.
+    let mut cpu = machine(Adapter::Vga);
+    int10(&mut cpu, 0x0003, 0, 0);
+    let mut expected = machine(Adapter::Vga);
+    int10(&mut expected, 0x0003, 0, 0);
+    cpu.bus.write_8(0xB8000, b'A');
+    cpu.bus.write_8(0xB8001, 0x1E);
+    expected.bus.write_8(0xB8000, b'A');
+    expected.bus.write_8(0xB8001, 0x61);
+    let plain = text_picture(&mut cpu, false);
+    int33(&mut cpu, 0x0000, 0, 0);
+    int33(&mut cpu, 0x0004, 0, 0);
+    int33(&mut cpu, 0x0001, 0, 0);
+    let shown = text_picture(&mut cpu, false);
+    assert_eq!(cell(&shown, 0, 0), cell(&text_picture(&mut expected, false), 0, 0));
+    assert_eq!(cell(&shown, 1, 0), cell(&plain, 1, 0), "the cell beside it");
+    assert_eq!(cell(&shown, 0, 1), cell(&plain, 0, 1), "the cell below it");
+
+    // AX=000Ah, BX=0: the program's masks, here a block of FFh in 4Fh.
+    cpu.set_reg16(iced_x86::Register::BX, 0);
+    int33(&mut cpu, 0x000A, 0x0000, 0x4FDB);
+    expected.bus.write_8(0xB8000, 0xDB);
+    expected.bus.write_8(0xB8001, 0x4F);
+    let shown = text_picture(&mut cpu, false);
+    assert_eq!(cell(&shown, 0, 0), cell(&text_picture(&mut expected, false), 0, 0));
+}
+
+#[test]
+fn the_mouses_hardware_text_cursor_lights_its_scan_lines() {
+    // AX=000Ah, BX=1: the CRTC's cursor on scan lines 0 to 3 of the
+    // mouse's cell, blinking, and the BIOS's cursor isn't drawn.
+    let mut cpu = machine(Adapter::Vga);
+    int10(&mut cpu, 0x0003, 0, 0);
+    int33(&mut cpu, 0x0000, 0, 0);
+    int33(&mut cpu, 0x0004, 80, 80); // column 10, row 10
+    int33(&mut cpu, 0x0001, 0, 0);
+    cpu.set_reg16(iced_x86::Register::BX, 1);
+    int33(&mut cpu, 0x000A, 0, 3);
+    let frame = text_picture(&mut cpu, true);
+    let width = frame.width as usize;
+    let lit = |x: usize, y: usize| frame.rgba[(y * width + x) * 4..][..3] == [0xDD; 3];
+    let (x, y) = (10 * width / 80, 10 * frame.height as usize / 25);
+    assert!((0..8).all(|line| lit(x + 3, y + line) == (line < 4)));
+    assert_eq!(cursor_lines(&cpu), Vec::<usize>::new(), "the BIOS's cursor");
+    let frame = text_picture(&mut cpu, false);
+    assert_ne!(frame.rgba[(y * width + x) * 4..][..3], [0xDD; 3], "blinked off");
+}

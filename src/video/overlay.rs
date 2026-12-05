@@ -5,7 +5,7 @@
 
 use super::Frame;
 use crate::bus::Bus;
-use crate::mouse::GraphicsCursor;
+use crate::mouse::{GraphicsCursor, TextCursor};
 use crate::win32::user32::cursor::{self, CursorImage, PIXEL_SET, PIXEL_XOR};
 
 /// Draw the text mode cursor, if `cursor_visible` (the blink phase), the
@@ -21,7 +21,11 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
         return;
     }
     let width = frame.width as usize;
-    if let Some((columns, rows)) = text_cursor(frame, bus, cursor_visible) {
+    // The mouse's hardware cursor is the CRTC's, which then isn't the
+    // BIOS's.
+    let mouse_text = mouse_text_cell(bus);
+    let crtc_taken = matches!(mouse_text, Some((_, TextCursor::Hardware { .. })));
+    if let Some((columns, rows)) = text_cursor(frame, bus, cursor_visible).filter(|_| !crtc_taken) {
         for y in rows {
             for x in columns.clone() {
                 let at = (y * width + x) * 4;
@@ -30,7 +34,9 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
             }
         }
     }
-    if let Some((x, y)) = mouse_origin(frame, bus) {
+    if let Some((cell, shape)) = mouse_text {
+        draw_text_mouse_cursor(frame, bus, cell, shape, cursor_visible);
+    } else if let Some((x, y)) = mouse_origin(frame, bus) {
         match &bus.mouse.graphics_cursor {
             Some(shape) => draw_mouse_cursor(frame, x, y, shape),
             None => draw_default_mouse_cursor(frame, x, y),
@@ -52,7 +58,11 @@ pub fn cursor_rows(frame: &Frame, bus: &Bus, cursor_visible: bool) -> std::ops::
     if let Some((_, text)) = text_cursor(frame, bus, cursor_visible) {
         rows = super::compose::union(rows, text);
     }
-    if let Some((x, y)) = mouse_origin(frame, bus) {
+    if let Some((cell, _)) = mouse_text_cell(bus)
+        && let Some(g) = super::text::geometry(bus)
+    {
+        rows = super::compose::union(rows, cell_pixels(frame, &g, cell).1);
+    } else if let Some((x, y)) = mouse_origin(frame, bus) {
         let (w, h) = (frame.width as i32, frame.height as i32);
         if x < w && x + 16 > 0 {
             let first = y.clamp(0, h) as usize;
@@ -132,6 +142,81 @@ fn draw_windows_cursor(frame: &mut Frame, image: &CursorImage, rect: CursorRect)
                 PIXEL_XOR => to.iter_mut().zip(rgb).for_each(|(t, c)| *t ^= c),
                 _ => {}
             }
+        }
+    }
+}
+
+/// In a text mode, while the driver shows its cursor: the cell it is on
+/// (row, column) and the cursor the program chose (INT 33h AX=000Ah).
+fn mouse_text_cell(bus: &Bus) -> Option<((usize, usize), TextCursor)> {
+    if !bus.mouse.installed || bus.mouse.hide_counter > 0 {
+        return None;
+    }
+    let g = super::text::geometry(bus)?;
+    let (virt_w, virt_h) = bus.mouse.virtual_screen(bus);
+    let col = (bus.mouse.x.max(0) as usize * g.cols / virt_w.max(1) as usize).min(g.cols - 1);
+    let row = (bus.mouse.y.max(0) as usize * g.rows / virt_h.max(1) as usize).min(g.rows - 1);
+    Some(((row, col), bus.mouse.text_cursor))
+}
+
+/// The pixels of the cell at (`row`, `col`) on the frame: columns, rows.
+fn cell_pixels(
+    frame: &Frame,
+    g: &super::text::TextGeometry,
+    (row, col): (usize, usize),
+) -> (std::ops::Range<usize>, std::ops::Range<usize>) {
+    let (w, h) = (frame.width as usize, frame.height as usize);
+    let (x, y) = (col * g.cell_w(), row * g.cell_h());
+    (x.min(w)..(x + g.cell_w()).min(w), y.min(h)..(y + g.cell_h()).min(h))
+}
+
+/// Draw the mouse driver's text cursor on the cell at `cell`: the cell's
+/// character and attribute ANDed and XORed with the software cursor's
+/// masks, or the hardware cursor's scan lines, blinking as the BIOS's
+/// cursor does (`cursor_visible`).
+fn draw_text_mouse_cursor(
+    frame: &mut Frame,
+    bus: &Bus,
+    cell: (usize, usize),
+    shape: TextCursor,
+    cursor_visible: bool,
+) {
+    let Some(g) = super::text::geometry(bus) else { return };
+    let (columns, rows) = cell_pixels(frame, &g, cell);
+    let width = frame.width as usize;
+    match shape {
+        TextCursor::Software { screen, cursor } => {
+            let vram = match bus.vga.adapter.gate_array() {
+                true => bus.display_mem(),
+                false => &bus.vga.vram_text,
+            };
+            let at = g.offset(cell.0, cell.1);
+            let (Some(&ch), Some(&attr)) = (vram.get(at), vram.get(at + 1)) else { return };
+            let shown = (u16::from(attr) << 8 | u16::from(ch)) & screen ^ cursor;
+            let (ch, attr) = (shown as u8, (shown >> 8) as u8);
+            super::text::render_cell(&mut frame.rgba, width, bus, &g, cell, ch, attr);
+        }
+        TextCursor::Hardware { first, last } => {
+            if !cursor_visible {
+                return;
+            }
+            let max_scan = g.font_h.saturating_sub(1);
+            let (first, last) = ((first as usize).min(max_scan), (last as usize).min(max_scan));
+            for y in rows.clone() {
+                let line = (y - rows.start) / g.y_scale;
+                if line < first || line > last {
+                    continue;
+                }
+                for x in columns.clone() {
+                    let at = (y * width + x) * 4;
+                    frame.rgba[at..at + 3].fill(0xDD);
+                }
+            }
+        }
+    }
+    for y in rows {
+        for x in columns.clone() {
+            frame.mark_overlay(x, y);
         }
     }
 }
@@ -225,7 +310,7 @@ pub fn cursors_key(bus: &Bus, cursor_visible: bool) -> u64 {
     }
     if bus.mouse.installed && bus.mouse.hide_counter <= 0 {
         (bus.mouse.virtual_screen(bus), bus.mouse.x, bus.mouse.y).hash(&mut h);
-        bus.mouse.graphics_cursor.hash(&mut h);
+        (bus.mouse.graphics_cursor, bus.mouse.text_cursor).hash(&mut h);
     }
     if let Some((image, at)) = shown_windows_cursor(bus) {
         (cursor::screen_size(&bus.win32), at, image).hash(&mut h);
