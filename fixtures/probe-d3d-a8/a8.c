@@ -9,13 +9,15 @@
  *   blend:  the same with SRCALPHA, INVSRCALPHA blending: the texel's
  *           colour over the grey by its alpha, what The Sims 2's
  *           shadows under trees and houses do.
- *   alpha:  COLOROP SELECTARG1 CURRENT (white diffuse), ALPHAOP
- *           SELECTARG1 TEXTURE, blending: shows the alpha alone.
+ *   alpha:  COLOROP SELECTARG2 with COLORARG2 left at CURRENT (the
+ *           white diffuse colour), ALPHAOP SELECTARG1 TEXTURE,
+ *           blending: shows the alpha alone.
  *
  * It prints the device's name and each pixel at the quad's centre.
  * Build with MSVC: cl /nologo /O1 a8.c d3d9.lib user32.lib
  */
 #include <stdio.h>
+#include <string.h>
 #include <windows.h>
 #include <d3d9.h>
 

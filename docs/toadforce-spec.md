@@ -1644,15 +1644,16 @@ is widened by repeating its bits from the top, so its largest value
 becomes 255, in `R5G6B5`, `X1R5G5B5`, `A1R5G5B5`, `A4R4G4B4` and the
 luminance of `L6V5U5`. One bit of alpha is 0 or 255, and a format
 without alpha has 255. `A8` is black with its alpha, as Direct3D's
-`D3DFMT_A8` is: Direct3D 10 gives it `DXGI_FORMAT_A8_UNORM`, which
-reads as black, and Wine's Direct3D reads it the same way. A program
-that takes the colour of such a texture, as The Sims 2 does for the
-shadows under its trees and houses, draws black. `L8` and `A8L8` have
-their luminance as red, green and blue. A `P8` texel is its palette
-word, alpha included. The bump formats have du where red is, dv where
-green is and their luminance where blue is, 255 in `V8U8`, with alpha
-255. The signed fields of five bits in `L6V5U5` are shifted up by
-three bits and not repeated, so -16 becomes -128 and 15 becomes 120.
+`D3DFMT_A8` is: a probe on Windows (`fixtures/probe-d3d-a8`) draws it
+black, Direct3D 10 gives it `DXGI_FORMAT_A8_UNORM`, which reads as
+black, and Wine's Direct3D reads it the same way. A program that takes
+the colour of such a texture, as The Sims 2 does for the shadows under
+its trees and houses, draws black. `L8` and `A8L8` have their
+luminance as red, green and blue. A `P8` texel is its palette word,
+alpha included. The bump formats have du where red is, dv where green
+is and their luminance where blue is, 255 in `V8U8`, with alpha 255.
+The signed fields of five bits in `L6V5U5` are shifted up by three
+bits and not repeated, so -16 becomes -128 and 15 becomes 120.
 
 A block of `DXT1` to `DXT5` has two colours of 5-6-5 bits, c0 and
 c1, widened as above to a and b, and 2 bits for each texel that pick

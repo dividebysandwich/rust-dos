@@ -2,11 +2,11 @@
 
 This probe is for #3156. The Sims 2 draws the shadows under the trees
 and houses of its neighborhood view with textures of format
-`D3DFMT_A8` and takes their colour as they are (`textureBlend
-select(texture) multiply(texture colorScalar)` in its material
-definitions, blended by the source alpha). The ToadForce read an `A8`
-texel as white with its alpha, so the shadows came out as light round
-patches. The probe asks real Direct3D 9 what colour such a texel has.
+`D3DFMT_A8`. Its material definitions take their colour as it is and
+their alpha times a scalar, blended by the source alpha. The ToadForce
+read an `A8` texel as white with its alpha, so the shadows came out as
+light round patches. The probe asks real Direct3D 9 what colour such a
+texel has.
 
 `a8.c` makes a HAL device on a hidden 64x64 window, a 4x4 `A8` texture
 whose texels are all 80h, and draws a quad of pre-transformed vertices
