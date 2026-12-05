@@ -14,7 +14,11 @@ Pick the programs by fit, not by what is ready:
 
 - Load: the program that works the changed path hardest, in calls,
   triangles or writes a second from a counter or a trace. A program
-  that passes through the path a few times a frame shows little.
+  that passes through the path a few times a frame shows little. Time
+  a light one only as the fallback, when the search finds nothing
+  heavier that reaches that part of the change, and say in the
+  "Regression check" that it is light, with its load and what the
+  search tried.
 - What only it uses: the format, mode, flag or API version the change
   touches. A program's distinctive trait counts only if the change
   touches it.
@@ -24,8 +28,11 @@ Pick the programs by fit, not by what is ready:
   Omikron, Project IGI, Myth III, Nocturne, Redguard's ship fight),
   and time a capped one by what the cap can't hide ("Programs at their
   cap" in [comparing-builds.md](comparing-builds.md)).
-- Saved states don't count toward fit. When the program that fits has
-  no scene that runs, recording a plan is part of the check.
+- Saved states don't count toward fit, and neither does a scene that
+  is already prepared. When the program that fits has no scene that
+  runs, or only states too old to load, recording a plan is part of the
+  check, however long the play to the scene takes. Don't skip it or
+  take a weaker program instead.
 
 Check the row's counter on the run before it counts, and say in the
 "Regression check" why each program fits.
