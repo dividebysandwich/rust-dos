@@ -199,13 +199,26 @@ class Run(Tools):
         self.incomplete("is on at the end", locks_at_end=0x20)
 
     def test_clicks_settle_as_the_plan_says(self):
-        click = {"type": "mouse", "action": "click", "x": 1, "y": 2}
+        click = {"type": "mouse", "action": "click", "x": 1, "y": 2, "button": "right"}
+        move = {"type": "mouse", "action": "move", "x": 1, "y": 2}
+        press = {"type": "mouse", "action": "click", "button": "right"}
         own = {**click, "settle_ms": 30}
+        up = {"type": "mouse", "action": "up", "dx": 5}
+        down = {"type": "mouse", "action": "down"}
         key = {"type": "key", "key": "a"}
         # Plans without click_settle_ms press in the frame of the move,
-        # as they were recorded.
-        self.assertEqual(self.run.settled([click, key], 0), [{**click, "settle_ms": 0}, key])
-        self.assertEqual(self.run.settled([click, own], 50), [{**click, "settle_ms": 50}, own])
+        # as they were recorded, with no settle_ms that older builds
+        # refuse.
+        self.assertEqual(self.run.settled([click, key], 0), [move, press, key])
+        wait = {"type": "wait", "ms": 50}
+        self.assertEqual(
+            self.run.settled([click, own, up, down], 50), [move, wait, press, own, up, down]
+        )
+        relative = {"type": "mouse", "action": "down", "dx": 3, "dy": -1}
+        self.assertEqual(
+            self.run.settled([relative], 50),
+            [{"type": "mouse", "action": "move", "dx": 3, "dy": -1}, wait, down],
+        )
         self.plan["click_settle_ms"] = 50
         self.plan["stops"][0]["input"] = [click]
         self.complete()

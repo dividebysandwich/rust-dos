@@ -45,7 +45,14 @@ fn screen_mouse_uses_large_absolute_ranges_for_incremental_dragging() {
     // SEAL's polling driver uses eight coordinate units per picture pixel.
     let (mut cpu, mut hub) = mouse_machine(0x12, 5112, 3832);
     assert_eq!(crate::video::frame_size(&cpu.bus), (640, 480));
-    let event = |action, x, y| json!({"type":"mouse", "action":action, "x":x, "y":y, "button":"left", "coords":"screen"});
+    // With no settle_ms, the press that moves the pointer would wait 50 ms
+    // for it to rest, past this one call of process_input.
+    let event = |action, x, y| {
+        json!({
+            "type": "mouse", "action": action, "x": x, "y": y, "button": "left",
+            "coords": "screen", "settle_ms": 0
+        })
+    };
     assert_eq!(mouse_input(&mut cpu, &mut hub, event("down", 260, 74)), (1, 2080, 592));
     assert_eq!(mouse_input(&mut cpu, &mut hub, event("move", 320, 180)), (1, 2560, 1440));
     assert_eq!(mouse_input(&mut cpu, &mut hub, event("up", 320, 180)), (0, 2560, 1440));

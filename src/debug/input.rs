@@ -6,7 +6,10 @@ use serde_json::json;
 
 use super::journal::{Kind, OpState};
 use super::keys::{self, PcKey};
-use super::{Coords, DEFAULT_HOLD_MS, DEFAULT_SETTLE_MS, DebugHub, InputEvent, KeyAction, LowInput, MouseAction, UiInput};
+use super::{
+    Coords, DEFAULT_HOLD_MS, DEFAULT_SETTLE_MS, DebugHub, InputEvent, KeyAction, LowInput,
+    MouseAction, UiInput,
+};
 use crate::config_ui::UiKey;
 use crate::cpu::Cpu;
 use crate::keyboard;
@@ -465,7 +468,8 @@ mod tests {
         assert_eq!(waits(&down), [30]);
         // Pressed at once: with settle_ms 0, and where the event doesn't
         // move the pointer.
-        let at_once = low(json!({"type": "mouse", "action": "click", "x": 1, "y": 2, "settle_ms": 0}));
+        let at_once =
+            low(json!({"type": "mouse", "action": "click", "x": 1, "y": 2, "settle_ms": 0}));
         assert_eq!(waits(&at_once), [DEFAULT_HOLD_MS]);
         assert!(matches!(at_once[1], LowInput::Button { idx: 0, down: true }));
         assert_eq!(waits(&low(json!({"type": "mouse", "action": "click"}))), [DEFAULT_HOLD_MS]);

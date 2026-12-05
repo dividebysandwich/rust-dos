@@ -236,6 +236,31 @@ def plan_stops(plan, s):
     return out
 
 
+MOVE_FIELDS = ("x", "y", "dx", "dy", "coords")
+
+
+def settled(events, settle):
+    """fixtures/run.py's settled(): each click or down that moves the
+    pointer and gives no settle_ms of its own goes as the move, a wait of
+    `settle` ms (the plan's click_settle_ms) if that isn't 0, and the
+    press with no move. A plan without click_settle_ms presses in the
+    frame of the move, as it was recorded, on builds from before the
+    debug server let the pointer rest by itself too: they refuse
+    settle_ms."""
+    out = []
+    for e in events:
+        if e.get("type") != "mouse" or e.get("action") not in ("click", "down") \
+                or "settle_ms" in e or not any(k in e for k in ("x", "dx", "dy")):
+            out.append(e)
+            continue
+        out.append(dict({"type": "mouse", "action": "move"},
+                        **{k: v for k, v in e.items() if k in MOVE_FIELDS}))
+        if settle:
+            out.append({"type": "wait", "ms": settle})
+        out.append({k: v for k, v in e.items() if k not in MOVE_FIELDS})
+    return out
+
+
 def base_inputs(name):
     """The scene's inputs, without what `prepare` makes."""
     home, s = home_of(name), scene_of(name)
@@ -674,8 +699,6 @@ def save_state(server, s, name, home):
         raise Stop("not paused at power-on, or another start time")
     cleared, stops, inputs = clear_locks(server), [], []
     plan = read_json(home_of(name) + "/plan.json")
-    # fixtures/run.py's click_settle_ms: without it, a click presses in
-    # the frame of the move, as the plans before it were recorded.
     settle = plan.get("click_settle_ms", 0)
     for stop in plan_stops(plan, s) + [{"ms": s["save_ms"]}]:
         t = stop["ms"]
@@ -689,8 +712,7 @@ def save_state(server, s, name, home):
         stops.append([t, ns, at["icount"]])
         check_inputs(server, inputs, t == s["save_ms"])
         if "input" in stop:
-            events = [{"settle_ms": settle, **e} if e.get("type") == "mouse" else e
-                      for e in stop["input"]]
+            events = settled(stop["input"], settle)
             reply = server.json("POST", "/api/input/batch?wait=false", {"events": events})
             if reply.get("held") is not True:
                 raise Stop("the input of the stop at %d ms wasn't held" % t)
