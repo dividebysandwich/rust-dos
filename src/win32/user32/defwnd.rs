@@ -117,6 +117,11 @@ fn script(cpu: &mut Cpu, mode: u32, fixed: u32, calls: &[(u32, Vec<u32>)]) -> Op
     task::start(cpu, TASK_DEFWND, vars, 0)
 }
 
+/// Make the calls `calls` one after the other, then return `value`.
+pub fn call_each(cpu: &mut Cpu, value: u32, calls: &[(u32, Vec<u32>)]) -> Option<u32> {
+    script(cpu, R_FIXED, value, calls)
+}
+
 fn send_call(cpu: &Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> (u32, Vec<u32>) {
     send_call_to(address_of(cpu, "SendMessageA"), hwnd, msg, wp, lp)
 }
@@ -145,6 +150,21 @@ fn script_step(_cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         R_LAST_OR if value != 0 => value,
         _ => t.var(2),
     })
+}
+
+/// WM_SHOWWINDOW: an owned window that ShowOwnedPopups tells (lParam
+/// SW_PARENTCLOSING or SW_PARENTOPENING) hides, or shows without being
+/// activated, unless it is so already. The message ShowWindow sends
+/// (lParam 0) does nothing here, as in Wine.
+fn show_window_message(cpu: &mut Cpu, hwnd: u32, wp: u32, lp: u32) -> Option<u32> {
+    let Some(w) = user(cpu).window(hwnd) else {
+        return Some(0);
+    };
+    if lp == 0 || (w.style & WS_VISIBLE != 0) == (wp != 0) || w.owner == 0 {
+        return Some(0);
+    }
+    let cmd = if wp != 0 { window::SW_SHOWNOACTIVATE } else { window::SW_HIDE };
+    script(cpu, R_FIXED, 0, &[call(cpu, "ShowWindow", &[hwnd, cmd])])
 }
 
 /// DefWindowProcA's task.
@@ -454,7 +474,8 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(0)
         }
         WM_SYSCHAR => sys_char(cpu, hwnd, wp, lp),
-        WM_SHOWWINDOW | WM_PRINT => Some(0),
+        WM_SHOWWINDOW => show_window_message(cpu, hwnd, wp, lp),
+        WM_PRINT => Some(0),
         WM_CANCELMODE => {
             user(cpu).input.menu_keys = 0;
             if user(cpu).input.capture == hwnd {
