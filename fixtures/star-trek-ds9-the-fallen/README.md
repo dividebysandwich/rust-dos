@@ -58,3 +58,38 @@ gave the same results.
 | 90000 | 90000000003 | 13014432062 | `f56e816c059cc75f5fe4e59c2765a498` | `652ee43c1779cfa366bcaee92ffc0929` |
 | 105000 | 105000000003 | 15143767610 | `12335cb2fa349c052d3109905009a3f5` | `5007fd8fd285e38cfc87792fd041d80c` |
 | 120000 | 120000000003 | 17288003750 | `af21a33028595070f5385ed735514566` | `46cbcf2283d922bacd23f93042343e6d` |
+
+## Scene: level
+
+    python fixtures/run.py \
+        fixtures/star-trek-ds9-the-fallen/level.plan.json \
+        --setup opengl --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** the intro as in `intro`, then a new game as Captain
+  Sisko: Esc at 120 s leaves the intro, Esc at 135 s the credits, a
+  click on New Game at 148 s and Enter at 152 s open its menu, Enter at
+  156 s picks Play Game, and Esc at 175 s leaves the opening film.
+- **Setups:** as in `intro`.
+- **What it reaches:** the first level, Sisko standing in the station,
+  from 215 s on, drawn in the engine with the status panel.
+- **Limits:** as in `intro`. The stops are at fixed times: the input
+  goes in at the moments the game was seen to take it, so another
+  build that runs the game differently before 215 s can miss the menu.
+
+### Results
+
+Build: e13d91ba6 (#3136), setup `opengl`. One run of main at 8e5d5402f
+gave the same results.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 120000 | 120000000003 | 17288003750 | `af21a33028595070f5385ed735514566` | `46cbcf2283d922bacd23f93042343e6d` |
+| 135000 | 135000000003 | 19450451671 | `a6121eee9fe2915c6fc6286c5407e80e` | `a0f7499298168bb9291373b318fb9fd3` |
+| 148000 | 148000434156 | 20981420021 | `ff594fdd4d29717163ec44c90dad11fb` | `2ea685179a9ab590a8d97e85bdb2b5b4` |
+| 152000 | 152000000003 | 21463312696 | `99e17fb59fe9dc311df51bd8ce0d5c01` | `e45e4924a9e3672ceab1cbcc2f7a0f4f` |
+| 156000 | 156000000003 | 21945781172 | `b522b2a0f8004f9e3f00d2a32acb9cb2` | `0229b117e94f6a6456d57f31aa9e5ead` |
+| 175000 | 175000000003 | 24707750697 | `f1aec7728c243bb602f578962edca0b4` | `fdb69209db330e7d5b98136ae9cb26a5` |
+| 215000 | 215000000003 | 30475598097 | `c92c2f81ba0f63fb099c3864d4466491` | `bc63118773c5a86300bd21a694caa4be` |
+| 235000 | 235000000003 | 33307706019 | `c2fa1d52f4598a9d6ae56a484f9b1ea6` | `f38b7cbe1a8476a13d42b83674dc0286` |
+| 255000 | 255000000003 | 36139432031 | `20b574b63bc4bc363f1d16bcba28703c` | `25c7649f1e7b9a05fd692ca01cfd9a9d` |
