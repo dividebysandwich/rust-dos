@@ -841,6 +841,18 @@ pub(super) fn named_resource_data(
     Some(name.and_then(|name| data_of(cpu, module, &kind, &name)))
 }
 
+/// `named_resource_data` with `name` a Unicode string, or an id.
+pub(super) fn named_resource_data_w(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: u32,
+) -> Option<Result<(u32, u32), u32>> {
+    let name = res_arg(cpu, name, Chars::Wide)?;
+    let kind = Res::Name(kind.to_string());
+    Some(name.and_then(|name| data_of(cpu, module, &kind, &name)))
+}
+
 fn data_of(cpu: &mut Cpu, module: u32, kind: &Res, name: &Res) -> Result<(u32, u32), u32> {
     let Some(base) = resource_module(cpu, module) else {
         return Err(ERROR_INVALID_HANDLE);
