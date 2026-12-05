@@ -1699,11 +1699,13 @@ impl ToadForceGl {
             gl.uniform_4_i32(u.tnum.as_ref(), n0, n1, n2, n3);
             let flags = (coords.normalize as i32, coords.local_viewer as i32);
             gl.uniform_2_i32(u.tflags.as_ref(), flags.0, flags.1);
-            let matrices: Vec<f32> = coords
-                .matrices
-                .iter()
-                .flat_map(|m| m.map_or([0.0; 16], |(m, _)| m))
-                .collect();
+            // On the stack: this runs for every draw the host transforms.
+            let mut matrices = [0.0; 16 * pipeline::SLOTS];
+            for (to, m) in matrices.chunks_exact_mut(16).zip(&coords.matrices) {
+                if let Some((m, _)) = m {
+                    to.copy_from_slice(m);
+                }
+            }
             gl.uniform_matrix_4_f32_slice(u.tmat.as_ref(), false, &matrices);
             gl.uniform_matrix_3_f32_slice(u.normals.as_ref(), false, &coords.normals);
             gl.uniform_matrix_4_f32_slice(u.eye.as_ref(), false, &t.eye);

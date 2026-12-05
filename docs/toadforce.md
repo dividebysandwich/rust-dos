@@ -647,10 +647,10 @@ section covers names that section.
 - **Vertex work on the processor.** The software renderer transforms,
   lights, clips and culls every vertex on the emulator's thread, and so does
   the OpenGL renderer for the draws its vertex shader doesn't take ("The
-  OpenGL renderer"): blended vertices, a back lit by itself, wrapped texture
-  coordinates, clip planes of the program's, flat shading, lines and points.
-  A draw's setup (matrix products, lights in camera space) is worked out
-  again for every draw.
+  OpenGL renderer"): blended vertices, a back lit by itself, point sizes,
+  wrapped texture coordinates, clip planes of the program's, flat shading,
+  lines and points. A draw's setup (matrix products, lights in camera
+  space) is worked out again for every draw.
 - **The software renderer** is several times slower than the OpenGL
   renderer in most games (Unreal's Direct3D intro: 20.7 frames a second
   against 53), and too slow for some at their usual resolutions ("The
@@ -811,7 +811,7 @@ smoke and particles.
 | Source | Bound |
 |---|---|
 | Vertex arithmetic on the host: the vertex shader's conversion of the card's screen positions, rounded to 1/256 of a pixel, to the host's coordinates | positions within 1/256 pixel, so a pixel on a triangle's edge may fall on the other side |
-| Vertices the host transforms and lights: the matrix product and the division in the host's arithmetic, its own cut at the planes, its own rounding of positions to its grid, where the card rounds to 1/256 of a pixel after its cut, and lighting and fog in the host's operation order with its `pow` and `exp`, where the card has its own series | positions within 1/256 pixel, as above, and the bounds below on what is interpolated. Measured on the test's triangles, which cross the eye's plane and the far one: colours 1 in 255, depth 1 step of 16 bits, and up to 3 pixels of 4096 with the texel of the other side of a texel's edge; a lit sphere and fogged triangles came out with the card's colours. A draw the host transforms and one the card transforms don't give a surface the same depth to the last step, so a second pass over a surface whose depth test needs the first pass's depth (`ZFUNC` equal, or less or equal where the second comes out a step further) agrees only where both passes go the same way (#1132). The host takes passes with generated coordinates or a texture matrix too; the card keeps those "What costs speed" lists |
+| Vertices the host transforms and lights: the matrix product and the division in the host's arithmetic, its own cut at the planes, its own rounding of positions to its grid, where the card rounds to 1/256 of a pixel after its cut, and lighting and fog in the host's operation order with its `pow` and `exp`, where the card has its own series | positions within 1/256 pixel, as above, and the bounds below on what is interpolated. Measured on the test's triangles, which cross the eye's plane and the far one: colours 1 in 255, depth 1 step of 16 bits, and up to 3 pixels of 4096 with the texel of the other side of a texel's edge; a lit sphere and fogged triangles came out with the card's colours. A draw the host transforms and one the card transforms don't give a surface the same depth to the last step, so a second pass over a surface whose depth test needs the first pass's depth (`ZFUNC` equal, or less or equal where the second comes out a step further) agrees only where both passes go the same way (#1132). Passes with generated coordinates or a texture matrix go to the host too, so that they meet the depths of a first pass the host drew; the draws "What costs speed" lists stay with the card. The coordinates the host makes are its arithmetic as well: their test draws a sphere with each way of making them and allows 2 in 255 and 16 pixels of 4096 with the texel of the other side of a texel's edge |
 | Interpolation of colours and coordinates | 1 in 255 on a stage input. An operation that multiplies its result passes the step on multiplied: 8 after `DOTPRODUCT3` and `MODULATE2X` (Giants' ground, measured) |
 | A sample of a 2D texture | 1 in 255, and 2 with a projected texture. The shader takes the card's steps in the card's whole numbers (`shader::SAMPLING`): the level of detail, the levels and the filter, the coordinates in 1/256 of a texel, the weights of 8 bits. What is left is a coordinate or a level of detail that the host's interpolation puts on the other side of one of those steps: a weight one of 256 off, or the next level where the level of detail is within 1/4096 of the change. Coordinates the card has exactly (a texel to a pixel from whole coordinates) give the same texels |
 | A sample of a cube map | 1 in 255 on a smooth texture, 3 where neighbouring texels differ by most of a channel's range. The host's own filter samples it: it rounds a weight to its 8 bits where the card cuts it off, works out the face's coordinates in its own arithmetic, and picks the mip level |
@@ -1594,10 +1594,11 @@ The card has one level of 3D, so no key chooses one.
 - **Renderer agreement.** Fixed scenes (one for each stage operation,
   fog mode, blend mode, texture format and filter, and triangles the
   host transforms: through the eye's plane and the far one, with each
-  cull mode and each vertex fog, and lit by each kind of light) drawn
-  by both renderers and compared within the bounds of "Where the
-  OpenGL renderer may differ" (`toadforce::gl::tests`). They need a
-  desktop OpenGL context and are run by hand; CI doesn't run them.
+  cull mode and each vertex fog, lit by each kind of light, and with
+  each way of making texture coordinates and a texture matrix) drawn by
+  both renderers and compared within the bounds of "Where the OpenGL
+  renderer may differ" (`toadforce::gl::tests`). They need a desktop
+  OpenGL context and are run by hand; CI doesn't run them.
 - **A game's draws through both renderers.** `POST
   /api/toadforce/capture` records what the card is given
   (`toadforce::capture`), and the ignored test `replay_a_capture`

@@ -3607,8 +3607,10 @@ const TEXTURE_MATRIX: [f32; 16] = [
 /// sight in camera space, and the sphere map, each as they are,
 /// through a texture matrix and projected; then the same sphere drawn
 /// twice, the second time with a texture matrix and an equal depth
-/// test, which has to meet the first one's depths at every pixel, as
-/// The Sims 2's terrain passes do.
+/// test, as The Sims 2's terrain passes are. A pixel where the second
+/// pass misses the first one's depth lacks its colour, so the picture
+/// agrees with the card's only where the passes meet, but for the
+/// bound's pixels on a texel's edge.
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn the_coordinates_the_host_makes_agree() {
