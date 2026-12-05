@@ -48,7 +48,10 @@
 //! where nothing changed (Star Wars: Galactic Battlegrounds, #2796).
 //! A program that checks for keystrokes that aren't there, calls DOS's
 //! idle interrupts or polls for the retrace in a loop is waiting, and has
-//! speed to spare.
+//! speed to spare, unless it lets a retrace pass that it waited for: one
+//! that its frame's instructions ran past, or that an interrupt's
+//! instructions covered while it polled. The speed it lost the frame at
+//! is then too low, waiting or not (Jungle Jack, #3115).
 //!
 //! Where there are no frames to go by, a real-mode program runs at the
 //! real-mode speed (3000, about a 286, DOSBox's for `cycles=auto`): the
@@ -492,6 +495,16 @@ const CLIMBS: u32 = 2;
 /// its speed goes down by `WAITING_STEP` a measurement.
 const WAITING: f64 = 0.3;
 const WAITING_STEP: f64 = 0.8;
+/// Retraces a program waited for and lost (`Measurement::missed`,
+/// `Measurement::overran`) raise the floor at any speed only where they
+/// come in `RETRACE_LOSSES` of the last 8 measurements: a speed too low
+/// for the program's frames loses them that often, and more speed stops
+/// that. Jungle Jack at 20,000 to 26,000 loses one in 1 to 3 measurements
+/// of every 4 (#3115). Losses further apart come at any speed, which more
+/// speed doesn't stop: Jill of the Jungle's demo, paced by its timer,
+/// loses one every few seconds to a minute from 3,000 to 42,000. Those
+/// raise it only a little (`lost_retraces_at`, #3141).
+const RETRACE_LOSSES: u32 = 3;
 /// Keystroke checks and idle calls a second above which a program is
 /// waiting: games check once a frame, programs waiting for a key in a loop
 /// thousands of times.
@@ -633,6 +646,29 @@ const AHEAD: [f64; 8] = {
     ahead
 };
 
+/// A read of the input status register (`Activity::status_read`): its
+/// emulated time, the vertical retraces begun by then, and the
+/// instruction counts so far, all of them and those that ran no
+/// instruction: the ports' time and halts (`Clock::stalled`,
+/// `Clock::idle`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct StatusRead {
+    pub ns: u64,
+    pub retraces: u64,
+    pub icount: u64,
+    pub waited: u64,
+}
+
+impl StatusRead {
+    /// Whether instructions ran for half the time from `self` to `to` or
+    /// more.
+    fn ran(&self, to: &StatusRead) -> bool {
+        let all = to.icount.saturating_sub(self.icount);
+        let waited = to.waited.saturating_sub(self.waited);
+        waited * 2 <= all
+    }
+}
+
 /// What the running program does that tells the speed it needs, counted
 /// as it runs.
 //
@@ -691,6 +727,10 @@ pub struct Activity {
     /// Vertical retraces that a program polling the status register let
     /// pass unseen (`status_read`).
     pub missed_retraces: u64,
+    /// Vertical retraces that began while a program that found the one
+    /// before by polling for it was still at work on its frame
+    /// (`status_read`).
+    pub overran_retraces: u64,
     /// Page flips' pacing (`display_start`): the frames shown a retrace
     /// longer than the program's own cadence asks for, an estimate, and
     /// the intervals between flips judged for it. Also, for each speed of
@@ -743,9 +783,13 @@ pub struct Activity {
     /// The last interval judged, in retraces from the cadence, unless a
     /// pause came after it.
     off: Option<f64>,
-    /// The last read of the status register outside the vertical retrace:
-    /// its emulated time, and the retraces begun by then.
-    outside_retrace: Option<(u64, u64)>,
+    /// The last read of the status register outside the vertical retrace,
+    /// and the last read of it at all.
+    outside_retrace: Option<StatusRead>,
+    last_read: Option<StatusRead>,
+    /// The retrace in which a program polling the status register found
+    /// itself, until a retrace after it begins.
+    found: Option<u64>,
     /// Whether the program read the status register since its last flip.
     read_since_flip: bool,
     /// The burst of the built-in Windows' writes going on, and whether
@@ -1177,9 +1221,8 @@ impl Activity {
         self.polls += 1;
     }
 
-    /// The program read the status register at emulated time `ns`, after
-    /// `retraces` vertical retraces began, in one or not, with frames of
-    /// `frame_ns`.
+    /// The program read the status register (`read`), in a vertical
+    /// retrace or not, with frames of `frame_ns`.
     ///
     /// A retrace that began and ended between two reads outside it less
     /// than `MISS_GAP` of a frame apart went by while the program polled
@@ -1191,19 +1234,53 @@ impl Activity {
     /// register once after its work and then waits for something else (a
     /// timer tick, its next frame's drawing) reads a frame or more apart
     /// and misses nothing it waits for.
-    pub fn status_read(&mut self, ns: u64, retraces: u64, in_retrace: bool, frame_ns: u64) {
+    ///
+    /// A program that polled until it found itself in a retrace, and read
+    /// the register next after the following retrace began, `MISS_GAP` of
+    /// a frame or more later, worked through that retrace: its frame took
+    /// longer than one (`overran_retraces`). A next read after the retrace
+    /// past that one doesn't count: it comes from a program that stopped
+    /// polling for a while, or waits for something else, as for missed
+    /// retraces. Jungle Jack finds the retrace and draws for 13 to 14 ms of
+    /// a frame of 16.75 at 20,000, and its slowest frames take 17.8: those
+    /// come a retrace late. At 40,000 its frames take 10 ms at most
+    /// (#3115).
+    ///
+    /// Either counts only where the program ran instructions for half the
+    /// time between the two reads or more (`StatusRead::ran`): more speed
+    /// gets back what the instructions took, and nothing of the time that
+    /// ports or a halt took. Jungle Jack's music driver writes to the OPL
+    /// with 48 reads of its status port for each register, 1 us each on
+    /// the ISA bus: a chord takes up to 3.6 ms, over the retrace's pulse
+    /// at any speed.
+    pub fn status_read(&mut self, read: StatusRead, in_retrace: bool, frame_ns: u64) {
         self.read_since_flip = true;
+        let gap = frame_ns as f64 * MISS_GAP;
+        let last = self.last_read.replace(read);
+        let near = |from: &StatusRead| (read.ns.saturating_sub(from.ns) as f64) < gap;
+        if let (Some(at), Some(last)) = (self.found, last)
+            && read.retraces > at
+        {
+            self.found = None;
+            if last.retraces == at && read.retraces == at + 1 && !near(&last) && last.ran(&read) {
+                self.overran_retraces += 1;
+            }
+        }
         if in_retrace {
+            if last.is_some_and(|last| near(&last)) {
+                self.found = Some(read.retraces);
+            }
             self.outside_retrace = None;
             return;
         }
-        if let Some((at, before)) = self.outside_retrace
-            && retraces == before + 1
-            && (ns.saturating_sub(at) as f64) < frame_ns as f64 * MISS_GAP
+        if let Some(before) = self.outside_retrace
+            && read.retraces == before.retraces + 1
+            && near(&before)
+            && before.ran(&read)
         {
             self.missed_retraces += 1;
         }
-        self.outside_retrace = Some((ns, retraces));
+        self.outside_retrace = Some(read);
     }
 
     /// The bytes a burst needs to count as a frame: a quarter of what the
@@ -1347,6 +1424,7 @@ struct Mark {
     polls: u64,
     status_reads: u64,
     missed: u64,
+    overran: u64,
     late: f64,
     paced: u64,
     ahead: [f64; AHEAD.len()],
@@ -1384,6 +1462,7 @@ impl Mark {
             polls: a.polls,
             status_reads: a.status_reads,
             missed: a.missed_retraces,
+            overran: a.overran_retraces,
             late: a.late_flips,
             paced: a.paced_flips,
             ahead: a.late_ahead,
@@ -1479,6 +1558,10 @@ pub struct Measurement {
     /// Vertical retraces the program let pass unseen while it polled for
     /// them (`Activity::status_read`).
     pub missed: u64,
+    /// Vertical retraces that began while the program, having found the
+    /// one before, was still at work on its frame
+    /// (`Activity::status_read`).
+    pub overran: u64,
     /// Frames shown a retrace longer than the program's cadence asks for,
     /// an estimate, and the intervals between page flips that were judged
     /// for it (`Activity::flip_interval`), and the late frames predicted
@@ -1920,6 +2003,13 @@ pub struct AutoSpeed {
     /// that reads far more than the host runs (Omikron's dialogue, see
     /// `decide`), both went there at once: 45,700 where the host ran 27,000.
     fell_at: Option<u32>,
+    /// Which of the last 8 measurements lost retraces the program waited
+    /// for, the latest in the lowest bit (`RETRACE_LOSSES`).
+    retrace_losses: u8,
+    /// The speed of the first retrace lost that didn't recur, since the
+    /// last reset or the floor last lapsed: such losses raise the floor no
+    /// more than `TWO_STEPS` above it (`lost_retraces_at`).
+    sparse_from: Option<u32>,
     /// The measurements in a row since `lagged` and `fell_at` were last set
     /// that kept up while the host's estimate read `FIRST_STEP` times the
     /// cap or more, and where measurements set them, `STALLED` times
@@ -2089,6 +2179,8 @@ impl AutoSpeed {
             try_fresh: false,
             try_on_time: 0,
             fell_at: None,
+            retrace_losses: 0,
+            sparse_from: None,
             far_more: 0,
             slow_host: None,
             frames: Frames::default(),
@@ -2236,6 +2328,8 @@ impl AutoSpeed {
         self.behind = false;
         self.slipped = None;
         self.fell_at = None;
+        self.retrace_losses = 0;
+        self.sparse_from = None;
         self.far_more = 0;
         self.slow_host = None;
     }
@@ -2391,13 +2485,71 @@ impl AutoSpeed {
     /// `speed` lost frames: raises the floor to `over` times it, no higher
     /// than `top`. Returns the floor, the least speed to hold at now.
     fn lost_frames(&mut self, speed: u32, over: f64, top: u32) -> f64 {
-        let was = self.floor.map_or(0, |(floor, _)| floor);
         if self.least_held.is_some_and(|least| speed as f64 > least as f64 * TWO_STEPS) {
-            return was as f64;
+            return self.floor.map_or(0, |(floor, _)| floor) as f64;
         }
+        self.lost_retraces(speed, over, top)
+    }
+
+    /// `speed` let retraces pass that the program waited for
+    /// (`Measurement::missed`, `Measurement::overran`) as often as a speed
+    /// too low for its frames does (`RETRACE_LOSSES`): `lost_frames`, at
+    /// any speed. Those count only where the program's instructions took
+    /// the time, which more speed gets back, so no noise sends them up
+    /// with the speed, and they stop at the speed that runs the program's
+    /// frames in time.
+    fn lost_retraces(&mut self, speed: u32, over: f64, top: u32) -> f64 {
+        let was = self.floor.map_or(0, |(floor, _)| floor);
         let floor = ((speed as f64 * over) as u32).min(top).max(was);
         self.floor = Some((floor, FLOOR_WINDOWS));
         floor as f64
+    }
+
+    /// `speed` lost retraces the program waited for: the floor goes a
+    /// `FINE_STEP` above it, at any speed where they `recur`
+    /// (`RETRACE_LOSSES`). Losses further apart raise the floor too, as
+    /// Prehistorik 2's below 10,000 do, but no more than `TWO_STEPS` above
+    /// the speed of the first of them (`sparse_from`). A floor raised for
+    /// each without that limit climbs for as long as a program runs whose
+    /// losses come at any speed, as Jill of the Jungle's demo's do, since
+    /// the speed sits at the floor when the next one comes (#3141). The
+    /// first counts only up to `TWO_STEPS` above the least speed held, as
+    /// in `lost_frames`: a speed that noise sent up that far would set the
+    /// limit, and keep a floor, far above what the program runs at.
+    fn lost_retraces_at(&mut self, speed: u32, recur: bool, top: u32) -> f64 {
+        if recur {
+            return self.lost_retraces(speed, FINE_STEP, top);
+        }
+        let floor = self.floor.map(|(floor, _)| floor);
+        let far = self.least_held.is_some_and(|least| speed as f64 > least as f64 * TWO_STEPS);
+        let from = match self.sparse_from {
+            Some(from) => from,
+            None if far => return floor.unwrap_or(0) as f64,
+            None => *self.sparse_from.insert(speed),
+        };
+        let most = (from as f64 * TWO_STEPS) as u32;
+        if speed >= most {
+            // Kept, for as long as they go on.
+            let floor = floor.unwrap_or(most.min(top));
+            self.floor = Some((floor, FLOOR_WINDOWS));
+            return floor as f64;
+        }
+        self.lost_retraces(speed, FINE_STEP, top.min(most))
+    }
+
+    /// A measurement's count down of the floor (`FLOOR_WINDOWS`). One that
+    /// lapses ends the sparse retrace losses that kept it: those that come
+    /// after start their own limit (`sparse_from`), so that a scene's
+    /// losses aren't held to the speed of another's minutes before.
+    fn count_down_floor(&mut self) {
+        match self.floor {
+            Some((floor, left)) if left > 1 => self.floor = Some((floor, left - 1)),
+            Some(_) => {
+                self.floor = None;
+                self.sparse_from = None;
+            }
+            None => {}
+        }
     }
 
     /// The frame rate to keep, for a speed that drew `fps`: the record's, if
@@ -2632,6 +2784,7 @@ impl AutoSpeed {
             refresh,
             pace: paced as f64 / (paced + lost - stall) as f64,
             missed: now.missed - mark.missed,
+            overran: now.overran - mark.overran,
             late: now.late - mark.late,
             paced: now.paced - mark.paced,
             ahead: std::array::from_fn(|i| now.ahead[i] - mark.ahead[i]),
@@ -2958,6 +3111,14 @@ impl AutoSpeed {
 
     /// `decide`'s search, before the CPU model's most for real mode.
     fn search(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
+        // Retraces the program lost, and whether it lost them often enough
+        // for more speed to stop them (`RETRACE_LOSSES`). A measurement the
+        // host fell behind in loses them to the host, a hitch the smoothed
+        // pace doesn't show as lagging included: they neither count towards
+        // that nor raise the floor.
+        let lost = m.missed + m.overran > 0 && m.pace >= KEPT_UP;
+        self.retrace_losses = (self.retrace_losses << 1) | lost as u8;
+        let losses_recur = lost && self.retrace_losses.count_ones() >= RETRACE_LOSSES;
         let top = host_max.max(self.least(protected, host_max));
         let c = current as f64;
         self.flat_out = false;
@@ -3141,8 +3302,23 @@ impl AutoSpeed {
         let top = have.max(base);
         let clamp = |speed: f64| (speed.round() as u32).clamp(base, top);
         if m.polling >= WAITING {
+            // A program that waits for the retrace for much of the time can
+            // still lose frames to it: Jungle Jack polls for 30% to 50% of
+            // each measurement at 20,000 to 30,000, and its slowest frames
+            // take longer than one there (#3115). The floor its lost frames
+            // set stays, and frames lost here as often as a speed too low
+            // loses them (`RETRACE_LOSSES`) raise it, so that the speed
+            // steps down to it and not past it.
+            self.count_down_floor();
+            let floor = self.floor;
             self.restart_search();
-            return clamp(judged * WAITING_STEP);
+            self.floor = floor;
+            let least = if losses_recur {
+                self.lost_retraces(current, FINE_STEP, top)
+            } else {
+                floor.map_or(0.0, |(floor, _)| floor as f64)
+            };
+            return clamp((judged * WAITING_STEP).max(least));
         }
         let Some(fps) = m.fps else {
             self.restart_search();
@@ -3183,10 +3359,7 @@ impl AutoSpeed {
                 clamp(judged * WAITING_STEP)
             };
         };
-        self.floor = self
-            .floor
-            .filter(|&(_, left)| left > 1)
-            .map(|(floor, left)| (floor, left - 1));
+        self.count_down_floor();
         // The flips' pacing at this speed, over the measurements since it
         // was set, and whether too many frames came late (`UNEVEN`). Not
         // from measurements behind: the host's hitches move the flips. A
@@ -3431,13 +3604,14 @@ impl AutoSpeed {
                 // (60 to 30), and `from` gets them back.
                 let heavier = fps < before * (c / from as f64) * DROPPED;
                 // A retrace the program let pass while it polled for it
-                // (`missed`) lost a frame to the step, whatever the frame
-                // rate reads: back to `from`, as for a step that lost
-                // frames, and steps down stop a step above this one.
-                if m.missed > 0 && !lagged {
+                // (`missed`), or worked through (`overran`), lost a frame
+                // to the step, whatever the frame rate reads: back to
+                // `from`, as for a step that lost frames, and steps down
+                // stop a step above this one.
+                if lost && !lagged {
                     let left = HOLD_WINDOWS << self.backoffs;
                     self.backoffs = (self.backoffs + 1).min(MOST_BACKOFFS);
-                    let least = self.lost_frames(current, FINE_STEP, top);
+                    let least = self.lost_retraces_at(current, losses_recur, top);
                     let back = clamp((from as f64).max(least));
                     return hold_drawing(self, before, back, left, true);
                 }
@@ -3528,11 +3702,12 @@ impl AutoSpeed {
                         least = self.lost_frames(speed, TWO_STEPS, top);
                     }
                 }
-                // A retrace missed while polling for it (`missed`): the
-                // speed loses frames too few for the frame rate to show, up
-                // a step, and steps down stop there.
-                if m.missed > 0 && !lagged {
-                    least = least.max(self.lost_frames(current, FINE_STEP, top));
+                // A retrace missed while polling for it (`missed`), or
+                // worked through (`overran`): the speed loses frames too
+                // few for the frame rate to show, up a step, and steps down
+                // stop there.
+                if lost && !lagged {
+                    least = least.max(self.lost_retraces_at(current, losses_recur, top));
                 }
                 let recent = if before.is_nan() {
                     fps
@@ -3835,6 +4010,7 @@ mod tests {
         refresh: 70.0,
         pace: 1.0,
         missed: 0,
+        overran: 0,
         late: 0.0,
         paced: 0,
         ahead: [0.0; AHEAD.len()],
@@ -3854,6 +4030,7 @@ mod tests {
             refresh: 70.0,
             pace: 1.0,
             missed: 0,
+            overran: 0,
             late: 0.0,
             paced: 0,
             ahead: [0.0; AHEAD.len()],
@@ -3916,6 +4093,7 @@ mod tests {
             refresh: 70.0,
             pace: 1.0,
             missed: 0,
+            overran: 0,
             late: 0.0,
             paced: 0,
             ahead: [0.0; AHEAD.len()],
@@ -8083,11 +8261,23 @@ mod tests {
             refresh: 70.09,
             pace: 1.0,
             missed: miss as u64,
+            overran: 0,
             late: 0.0,
             paced: 0,
             ahead: [0.0; AHEAD.len()],
             follows: 0.0,
             spread: 0.0,
+        }
+    }
+
+    /// A read of the status register at `ns`, after `retraces`, with an
+    /// instruction a nanosecond and `waited` of them on ports or halted.
+    fn read(ns: u64, retraces: u64, waited: u64) -> StatusRead {
+        StatusRead {
+            ns,
+            retraces,
+            icount: ns,
+            waited,
         }
     }
 
@@ -8098,17 +8288,258 @@ mod tests {
         let mut a = Activity::new();
         // Polling up to the pulse, an interrupt over all of it, polling
         // again after: one missed.
-        a.status_read(pulse(0) - 5000, 0, false, frame);
-        a.status_read(pulse(0) + 400_000, 1, false, frame);
+        a.status_read(read(pulse(0) - 5000, 0, 0), false, frame);
+        a.status_read(read(pulse(0) + 400_000, 1, 0), false, frame);
         assert_eq!(a.missed_retraces, 1);
         // Seen the next time: nothing more.
-        a.status_read(pulse(1) + 10, 2, true, frame);
-        a.status_read(pulse(1) + 70_000, 2, false, frame);
+        a.status_read(read(pulse(1) + 10, 2, 0), true, frame);
+        a.status_read(read(pulse(1) + 70_000, 2, 0), false, frame);
         assert_eq!(a.missed_retraces, 1);
         // Read once after the work, then not until a frame later: a
         // program that waits for its timer, not for the retrace.
-        a.status_read(pulse(2) + 100_000, 3, false, frame);
+        a.status_read(read(pulse(2) + 100_000, 3, 0), false, frame);
         assert_eq!(a.missed_retraces, 1);
+        assert_eq!(a.overran_retraces, 0);
+    }
+
+    #[test]
+    fn a_retrace_missed_while_ports_took_the_time_doesnt_count() {
+        // Jungle Jack's music driver writes a chord to the OPL over the
+        // pulse: 2 ms, 1.9 of them reading its status port. More speed
+        // doesn't get those back.
+        let frame = 16_747_000;
+        let pulse = |n: u64| n * frame + 15_000_000;
+        let mut a = Activity::new();
+        a.status_read(read(pulse(0) - 5000, 0, 0), false, frame);
+        a.status_read(read(pulse(0) + 2_000_000, 1, 1_900_000), false, frame);
+        assert_eq!(a.missed_retraces, 0);
+        // The same handler of instructions at a low speed: one missed.
+        a.status_read(read(pulse(1) - 5000, 1, 1_900_000), false, frame);
+        a.status_read(read(pulse(1) + 2_000_000, 2, 1_900_000), false, frame);
+        assert_eq!(a.missed_retraces, 1);
+    }
+
+    #[test]
+    fn a_frame_drawn_past_the_next_retrace_overran_it() {
+        let frame = 16_747_000;
+        let pulse = |n: u64| n * frame + 15_000_000;
+        let mut a = Activity::new();
+        // Polling into the retrace, then a frame drawn in 14 ms, and
+        // polling for the next retrace: nothing lost.
+        a.status_read(read(pulse(0) - 5000, 0, 0), false, frame);
+        a.status_read(read(pulse(0) + 10, 1, 0), true, frame);
+        a.status_read(read(pulse(0) + 14_000_000, 1, 0), false, frame);
+        a.status_read(read(pulse(1) - 5000, 1, 0), false, frame);
+        a.status_read(read(pulse(1) + 10, 2, 0), true, frame);
+        assert_eq!(a.overran_retraces, 0);
+        // A frame drawn in 17.8 ms: the next retrace began before the
+        // program looked for it.
+        a.status_read(read(pulse(1) + 17_800_000, 3, 0), false, frame);
+        assert_eq!(a.overran_retraces, 1);
+        // Found again by polling, then a frame that took as long waiting
+        // on ports: nothing more speed would get back.
+        a.status_read(read(pulse(3) - 5000, 3, 0), false, frame);
+        a.status_read(read(pulse(3) + 10, 4, 0), true, frame);
+        a.status_read(read(pulse(3) + 17_800_000, 5, 10_000_000), false, frame);
+        assert_eq!(a.overran_retraces, 1);
+        // A program that reads the register once a frame and happened on
+        // a retrace hadn't polled for it: nothing.
+        a.status_read(read(pulse(6) + 10, 7, 10_000_000), true, frame);
+        a.status_read(read(pulse(7) + 10_000, 8, 10_000_000), false, frame);
+        assert_eq!(a.overran_retraces, 1);
+        assert_eq!(a.missed_retraces, 0);
+    }
+
+    #[test]
+    fn a_read_two_retraces_after_the_one_found_overran_nothing() {
+        // Polling into the retrace, then no read until after the retrace
+        // past the next, instructions all the while: a program that went
+        // on to work that doesn't poll, or waits for its timer.
+        let frame = 16_747_000;
+        let pulse = |n: u64| n * frame + 15_000_000;
+        let mut a = Activity::new();
+        a.status_read(read(pulse(0) - 5000, 0, 0), false, frame);
+        a.status_read(read(pulse(0) + 10, 1, 0), true, frame);
+        a.status_read(read(pulse(2) + 1_000_000, 3, 0), false, frame);
+        assert_eq!(a.overran_retraces, 0);
+        // The retrace after it is found again and overrun: one.
+        a.status_read(read(pulse(3) - 5000, 3, 0), false, frame);
+        a.status_read(read(pulse(3) + 10, 4, 0), true, frame);
+        a.status_read(read(pulse(3) + 17_800_000, 5, 0), false, frame);
+        assert_eq!(a.overran_retraces, 1);
+    }
+
+    #[test]
+    fn a_game_that_waits_for_the_retrace_keeps_the_floor_its_lost_frames_set() {
+        // Jungle Jack at 20,000: it polls for the retrace for 30% to 50%
+        // of each measurement, and its slowest frames run past the next
+        // retrace in most measurements (#3115).
+        let mut auto = AutoSpeed::new(20_000, None);
+        let m = |polling: f64, overran: u64| Measurement {
+            fps: Some(58.0),
+            polling,
+            refresh: 59.7,
+            overran,
+            ..game(1.0, 58.0)(20_000)
+        };
+        let floor = |auto: &AutoSpeed| auto.floor.map_or(0, |f| f.0);
+        // Frames lost while it polls for much of the measurement: the
+        // search starts over. Two losses could come at any speed
+        // (`RETRACE_LOSSES`): no floor yet.
+        auto.decide(20_000, &m(0.4, 1), true, HOST);
+        auto.decide(20_000, &m(0.4, 1), true, HOST);
+        assert_eq!(floor(&auto), 0);
+        // The third in a row: from a step up, which is the floor.
+        let speed = auto.decide(20_000, &m(0.4, 1), true, HOST);
+        assert!((22_999..=23_000).contains(&floor(&auto)), "{:?}", auto.floor);
+        assert_eq!(speed, floor(&auto));
+        // Polling as much, nothing lost: the search starts over again,
+        // and the speed stays at the floor instead of stepping down.
+        let speed = auto.decide(speed, &m(0.4, 0), true, HOST);
+        assert!((22_999..=23_000).contains(&floor(&auto)), "{:?}", auto.floor);
+        assert_eq!(speed, floor(&auto));
+        // Another frame lost: a step more.
+        let speed = auto.decide(speed, &m(0.4, 1), true, HOST);
+        assert!((26_448..=26_450).contains(&floor(&auto)), "{:?}", auto.floor);
+        assert_eq!(speed, floor(&auto));
+    }
+
+    #[test]
+    fn retraces_lost_until_the_speed_runs_the_frames_in_time_keep_their_floor() {
+        // Like Jungle Jack: below 30,000 its slowest frames run past the
+        // next retrace in every measurement, and from there in none.
+        for polling in [0.1, 0.4] {
+            let mut auto = AutoSpeed::new(20_000, None);
+            let m = |speed: u32| Measurement {
+                fps: Some(58.0),
+                polling,
+                refresh: 59.7,
+                overran: u64::from(speed < 30_000),
+                ..game(1.0, 58.0)(speed)
+            };
+            let mut speed = 20_000;
+            for _ in 0..20 {
+                speed = auto.decide(speed, &m(speed), true, HOST);
+            }
+            assert!(speed >= 30_000, "{speed} at polling {polling}");
+            // Nothing lost from there: the floor holds the speed for as
+            // long as it lasts (`FLOOR_WINDOWS`).
+            for i in 0..FLOOR_WINDOWS - 20 {
+                speed = auto.decide(speed, &m(speed), true, HOST);
+                assert!(speed >= 30_000, "{speed} at {i}, polling {polling}");
+            }
+        }
+    }
+
+    #[test]
+    fn retraces_lost_now_and_then_at_any_speed_raise_the_floor_two_steps_at_most() {
+        // Like Jill of the Jungle's demo, paced by its timer at 18 frames
+        // a second: it loses a retrace now and then, two measurements apart
+        // at times, at any speed, which more speed doesn't stop. Each loss
+        // used to raise the floor a step, so the speed climbed for as long
+        // as the program ran (#3141). Now they raise it no more than two
+        // steps above where they began.
+        for polling in [0.1, 0.4] {
+            let mut auto = AutoSpeed::new(20_000, None);
+            let mut speed = 20_000;
+            let mut settled = 0;
+            let mut floor = None;
+            for i in 0..600 {
+                let m = Measurement {
+                    fps: Some(18.0),
+                    polling,
+                    halted: 0.45,
+                    refresh: 70.0,
+                    missed: u64::from(i % 9 == 0 || i % 9 == 2),
+                    ..game(1.0, 18.0)(speed)
+                };
+                speed = auto.decide(speed, &m, true, HOST);
+                if i == 100 {
+                    settled = speed;
+                    floor = auto.floor.map(|(floor, _)| floor);
+                }
+                if i > 100 {
+                    assert_eq!(auto.floor.map(|(floor, _)| floor), floor, "at {i}");
+                    assert!(
+                        speed as f64 <= settled as f64 * TWO_STEPS,
+                        "{speed} at {i} after {settled}, polling {polling}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn retraces_lost_before_a_reset_dont_count_after_it() {
+        // Two losses, then another program or a save state loaded: one
+        // loss after that is one in the last 8, no floor.
+        let mut auto = AutoSpeed::new(20_000, None);
+        let m = Measurement {
+            fps: Some(58.0),
+            polling: 0.4,
+            refresh: 59.7,
+            overran: 1,
+            ..game(1.0, 58.0)(20_000)
+        };
+        auto.decide(20_000, &m, true, HOST);
+        auto.decide(20_000, &m, true, HOST);
+        auto.reset();
+        auto.decide(20_000, &m, true, HOST);
+        assert_eq!(auto.floor, None);
+    }
+
+    #[test]
+    fn retraces_lost_while_the_host_fell_behind_dont_count() {
+        // Two losses in measurements the host fell behind in, then one
+        // where it kept up: one loss of the program's own, no floor.
+        let mut auto = AutoSpeed::new(20_000, None);
+        let m = Measurement {
+            fps: Some(58.0),
+            polling: 0.4,
+            refresh: 59.7,
+            overran: 1,
+            ..game(1.0, 58.0)(20_000)
+        };
+        let behind = Measurement { pace: 0.5, ..m };
+        auto.decide(20_000, &behind, true, HOST);
+        auto.decide(20_000, &behind, true, HOST);
+        auto.decide(20_000, &m, true, HOST);
+        assert_eq!(auto.retrace_losses, 0b001);
+        // A hitch of the host, which the smoothed pace doesn't show as
+        // lagging, loses them to the host too.
+        let hitch = Measurement { pace: 0.9, ..m };
+        auto.decide(20_000, &hitch, true, HOST);
+        assert_eq!(auto.retrace_losses, 0b0010);
+    }
+
+    #[test]
+    fn a_sparse_retrace_loss_far_above_the_held_speed_sets_no_floor() {
+        // A run that noise sent up to 500,000, in a program that holds at
+        // 85,000: neither a floor nor the limit of sparse losses there.
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.least_held = Some(85_000);
+        auto.lost_retraces_at(500_000, false, HOST);
+        assert_eq!((auto.floor, auto.sparse_from), (None, None));
+        // At the speed it holds at, a step up.
+        auto.lost_retraces_at(85_000, false, HOST);
+        assert_eq!(auto.sparse_from, Some(85_000));
+        assert!((97_749..=97_750).contains(&auto.floor.map_or(0, |f| f.0)));
+    }
+
+    #[test]
+    fn a_floor_that_lapses_ends_the_limit_of_sparse_retrace_losses() {
+        // Losses now and then at 3000, then none until the floor lapses:
+        // those of a later scene at 20,000 raise it from there.
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.lost_retraces_at(3000, false, HOST);
+        assert_eq!(auto.sparse_from, Some(3000));
+        for _ in 0..FLOOR_WINDOWS {
+            auto.count_down_floor();
+        }
+        assert_eq!((auto.floor, auto.sparse_from), (None, None));
+        auto.lost_retraces_at(20_000, false, HOST);
+        assert_eq!(auto.sparse_from, Some(20_000));
+        assert!((22_999..=23_000).contains(&auto.floor.map_or(0, |f| f.0)));
     }
 
     #[test]
@@ -8545,7 +8976,7 @@ mod tests {
         a.flip_interval(3.3 * frame, frame);
         assert!((a.late_flips - 0.3).abs() < 1e-9, "{}", a.late_flips);
         // With one, whole: three.
-        a.status_read(0, 0, false, frame as u64);
+        a.status_read(read(0, 0, 0), false, frame as u64);
         a.flip_interval(3.3 * frame, frame);
         assert!((a.late_flips - 0.3).abs() < 1e-9, "{}", a.late_flips);
         // Near four: a whole frame late.
@@ -8821,6 +9252,7 @@ mod tests {
         let dying = Measurement {
             polling: 0.07,
             missed: 2,
+            overran: 0,
             late: 2.0,
             ..play
         };
