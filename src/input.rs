@@ -136,7 +136,10 @@ pub(crate) fn apply_keyboard_layout(cpu: &mut Cpu, setting: rust_dos::keylayout:
 pub(crate) fn pad_snapshot(pad: &sdl3::gamepad::Gamepad) -> rust_dos::padmap::PadSnapshot {
     use sdl3::gamepad::{Axis, Button};
     let axis = |axis| pad.axis(axis) as f32 / 32767.0;
-    // In the order of padmap::INPUTS.
+    // In the order of padmap::INPUTS, which names the face buttons by where
+    // they are on a Super Nintendo's pad, as the libretro core's RetroPad
+    // and DOS.YML do: B at the bottom, A on the right, X at the top, Y on
+    // the left.
     let order = [
         Button::DPadUp,
         Button::DPadDown,
@@ -144,8 +147,8 @@ pub(crate) fn pad_snapshot(pad: &sdl3::gamepad::Gamepad) -> rust_dos::padmap::Pa
         Button::DPadRight,
         Button::South,
         Button::East,
-        Button::West,
         Button::North,
+        Button::West,
         Button::LeftShoulder,
         Button::RightShoulder,
     ];

@@ -3515,14 +3515,15 @@ input=(WAIT:200)(ENTER)(WAITMODECHANGE)
 A `[gamepad]` section makes the first gamepad press the PC's keys, the
 mouse and the joystick for the game, as it was made to be played with
 them: each of the pad's inputs (`up`, `down`, `left`, `right`, the face
-buttons `a`, `b`, `x`, `y` by where they are, `l`, `r`, `l2`, `r2`, `l3`,
-`r3`, `select`, `start`, and the sticks' directions `lstick_left` to
-`rstick_down`) is up to four of the PC's keys (by name: `space`,
-`leftctrl`, `f10`, `kp5`...), `mouse_move_up` (`_down`, `_left`, `_right`),
-`mouse_left_click` (`_right`, `_middle`), `mouse_speed_up` (`_down`), or
-`joy_up` (`_down`, `_left`, `_right`), `joy_button1` to `4`, `joy_2_up`
-and the like for the second stick (`joy_hat_up`, too), joined by `+`, then
-what it does in words:
+buttons `a`, `b`, `x`, `y` by where they are on a Super Nintendo's pad,
+`b` at the bottom, `a` on the right, `x` at the top and `y` on the left,
+`l`, `r`, `l2`, `r2`, `l3`, `r3`, `select`, `start`, and the sticks'
+directions `lstick_left` to `rstick_down`) is up to four of the PC's keys
+(by name: `space`, `leftctrl`, `f10`, `kp5`...), `mouse_move_up` (`_down`,
+`_left`, `_right`), `mouse_left_click` (`_right`, `_middle`),
+`mouse_speed_up` (`_down`), or `joy_up` (`_down`, `_left`, `_right`),
+`joy_button1` to `4`, `joy_2_up` and the like for the second stick
+(`joy_hat_up`, too), joined by `+`, then what it does in words:
 
 ```ini
 [gamepad]
