@@ -476,6 +476,8 @@ Doesn't reach:
 | | Evil Islands GOG 1.06 main menu, ToadForce, 100000 (#1172) | DXT1 and DXT3 through `IDirect3DDevice7::Load` | `[W32]` Load | yes |
 | | Rage Rally (#2154) | compression into DXT | `[W32]` Blt | yes |
 | A windowed primary's palette through GDI | Bedlam's menu (#2118) | | `[W32]` `SetPalette` on the primary | yes (#2118's runs used wall-clock waits) |
+| Exclusive mode losing and getting back the activation | Outpost 2, `fixtures/outpost-2/help.plan.json`, 150000 (#3223) | the main menu's Help opens the help viewer over the game in exclusive full-screen mode; the game is restored and sets its mode again | `[DDRAW] Window ... of exclusive mode` lines | yes |
+| | Biosys `game.plan.json`, Beasts and Bumpkins `mission1.plan.json` (#3223) | exclusive full-screen DirectDraw whose window never loses the activation: messages pass DirectDraw's window procedure (177 and 79) | `[W32]` `DDRAW.DDrawWndProc` lines, and no `[DDRAW] Window` line | yes |
 
 Doesn't reach:
 
@@ -542,6 +544,8 @@ Doesn't reach:
 | Scroll bar tracks (WM_CTLCOLORSCROLLBAR) | Windows 98 SE's Notepad with a 200-line file; Castle of the Winds 1 (Win16), Start New Game, Character Creation, `cycles=auto` (#3107) | Notepad's window has both scroll bars; the Win16 dialog has four scroll bar controls | the tracks' pixels | no |
 | SHELL32's special folders (`SHGetSpecialFolderLocation`) | Stratosphere's CD setup (InstallShield 5), `D:\SETUP\SETUP.EXE` into an empty C:, Minimal Install, to Select Program Folder; `svga_voodoo3`, `cycles=auto` (#3046) | gets Programs (CSIDL 2) and StartUp (CSIDL 7) and lists the folders in Programs | `[W32]` `SHELL32.SHGetSpecialFolderLocation` lines | no |
 | EDIT controls: WM_SETREDRAW on a multiline edit | Windows 98 SE's Notepad opening a 200-line text file from the command line, `cycles=auto` (#3052) | sends its multiline edit WM_SETREDRAW FALSE and TRUE while it loads the file | `[W32]` `SendMessageA(..., 0000000B, ...)` from 0040361A and 004036AE | no |
+| ShowWindow minimizing and restoring, ShowOwnedPopups | Windows 98 SE's Notepad, `fixtures/notepad-98se/minimize.plan.json`, 100000 (#3223) | its minimize button, then a double click on its minimized caption; no owned window | `[W32]` `USER32.ShowOwnedPopups` lines (2) | yes |
+| | Outpost 2, `fixtures/outpost-2/help.plan.json`, 150000 (#3223) | a full-screen popup owned by the minimized window, and a dialog that the popup owns, hidden and shown again | as above, and the help viewer's window on the screen at 45 s | yes |
 
 Doesn't reach:
 
