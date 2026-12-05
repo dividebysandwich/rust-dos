@@ -249,7 +249,20 @@ mod counted {
         b
     }
 
-    library_benchmark_group!(name = direct3d; benchmarks = vertex_shader, pipeline_draw);
+    // An execute buffer's draws as G-Police makes them: 2048 transformed
+    // vertices, then 512 TRIANGLE instructions of two triangles each,
+    // every one a draw over the whole array.
+    #[library_benchmark]
+    #[bench::quads_512(rust_dos::win32::execute_bench(512))]
+    fn pipeline_execute(b: rust_dos::win32::ExecuteBench) -> rust_dos::win32::ExecuteBench {
+        assert_eq!(black_box(rust_dos::win32::execute_bench_run(&b)), 1024);
+        b
+    }
+
+    library_benchmark_group!(
+        name = direct3d;
+        benchmarks = vertex_shader, pipeline_draw, pipeline_execute
+    );
 }
 
 #[cfg(target_os = "linux")]
