@@ -729,14 +729,14 @@ fn rich_edit_20_registers_its_class() {
     assert_eq!(r[9], 0, "no RichEdit20W once it is freed");
 }
 
-/// A multi-line rich edit wraps its lines unless it has ES_AUTOHSCROLL,
-/// WS_HSCROLL or not, and goes without WS_HSCROLL then; its vertical
-/// scroll bar goes while its text fits. Windows 98 SE's RICHED32 gives
-/// these lines and styles for a control 230 pixels wide
-/// (fixtures/probe-richedit-wrap), the first for the style of Outpost
-/// 2's mission briefings, whose paragraphs ran off the box (#3228). The
-/// built-in font fits fewer words on a line, so only "more than one"
-/// is checked.
+/// A multi-line Rich Edit 1.0 control wraps its lines unless it has
+/// ES_AUTOHSCROLL, WS_HSCROLL or not, and goes without WS_HSCROLL then;
+/// its vertical scroll bar goes while its text fits. Windows 98 SE's
+/// RICHED32 gives these lines and styles for a control 230 pixels wide
+/// (`tests/win32/data/win98-richedit-wrap.md`), the first for the style
+/// of Outpost 2's mission briefings, whose paragraphs ran off the box
+/// (#3228). The built-in font fits fewer words on a line, so only "more
+/// than one" is checked.
 #[test]
 fn a_rich_edit_wraps_unless_it_has_es_autohscroll() {
     use Arg::*;

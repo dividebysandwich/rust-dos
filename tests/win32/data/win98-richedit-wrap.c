@@ -4,7 +4,7 @@
    each style it makes a 230-pixel-wide control, puts in one long line
    with WM_SETTEXT and logs EM_GETLINECOUNT and the control's style as
    GetWindowLong gives it. Writes C:\WRAPPRB\WRAPPRB.TXT. Built without
-   the C runtime (build.sh). */
+   the C runtime (win98-richedit-wrap.sh). */
 #include <windows.h>
 
 static HANDLE log;

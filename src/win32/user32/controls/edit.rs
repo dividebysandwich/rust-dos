@@ -2928,14 +2928,17 @@ fn edit_brush(cpu: &mut Cpu, hdc: u32, brush: u32, back: u32) -> (u32, bool) {
 /// WM_NCCREATE has been: it paints its background itself, its text
 /// limit is Rich Edit 1.0's, and it has none of `CHAR_STYLES`.
 ///
-/// A multi-line rich edit wraps its lines unless it asked for
-/// ES_AUTOHSCROLL: WS_HSCROLL alone doesn't stop it, as it does an
-/// edit's, and Rich Edit takes WS_HSCROLL out of such a control's style.
-/// Its scroll bars show only while its text doesn't fit, unless it has
-/// ES_DISABLENOSCROLL. Windows 98 SE's RICHED32 does both
-/// (`fixtures/probe-richedit-wrap`), and Outpost 2's mission briefings
-/// need the wrapping (#3228).
-pub fn make_rich(cpu: &mut Cpu, hwnd: u32) {
+/// A Rich Edit 1.0 control (`rich_10`) that is multi-line wraps its
+/// lines unless it asked for ES_AUTOHSCROLL: WS_HSCROLL alone doesn't
+/// stop it, as it does an edit's, and Rich Edit takes WS_HSCROLL out of
+/// such a control's style. Windows 98 SE's RICHED32 does that
+/// (`tests/win32/data/win98-richedit-wrap.md`), and Outpost 2's
+/// mission briefings need it (#3228). Rich Edit 2.0 takes WS_HSCROLL as
+/// ES_AUTOHSCROLL, as an edit does (Wine's RICHED20 host does so for
+/// all but its Rich Edit 1.0 emulation), so its control keeps the
+/// edit's style. The scroll bars of either show only while the text
+/// doesn't fit, unless the control has ES_DISABLENOSCROLL.
+pub fn make_rich(cpu: &mut Cpu, hwnd: u32, rich_10: bool) {
     if let Some(w) = user(cpu).window_mut(hwnd) {
         let asked = w.style;
         let e = &mut w.control.edit;
@@ -2944,7 +2947,7 @@ pub fn make_rich(cpu: &mut Cpu, hwnd: u32) {
             if asked & ES_DISABLENOSCROLL != 0 {
                 e.flags |= EF_KEEP_BARS;
             }
-            if e.style & ES_MULTILINE != 0 && asked & ES_AUTOHSCROLL == 0 {
+            if rich_10 && e.style & ES_MULTILINE != 0 && asked & ES_AUTOHSCROLL == 0 {
                 e.style &= !(ES_AUTOHSCROLL | WS_HSCROLL);
                 w.style &= !WS_HSCROLL;
             }
