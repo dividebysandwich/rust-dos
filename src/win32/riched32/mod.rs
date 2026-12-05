@@ -50,7 +50,7 @@ pub static DLL: Dll = Dll {
 pub static DLL20: Dll = Dll {
     name: "RICHED20.DLL",
     base: 0xBF40_0000,
-    apis: APIS,
+    apis: APIS20,
     vars: &[],
     init: Some(init20),
     term: Some(term20),
@@ -58,16 +58,22 @@ pub static DLL20: Dll = Dll {
     resources: None,
 };
 
-/// The functions of both DLLs. Append only (see `stubs`). The window
-/// procedure isn't exported (ordinal 0): Windows' RICHED32 exports
-/// nothing, and RICHED20 exports no window procedure.
-static APIS: &[Api] = &[Api {
+/// The window procedure, which neither DLL exports (ordinal 0): Windows'
+/// RICHED32 exports nothing, and RICHED20 exports no window procedure.
+const WND_PROC: Api = Api {
     name: "RichEditWndProc",
     ordinal: 0,
     args: 4,
     conv: Conv::Stdcall,
     handler: wnd_proc,
-}];
+};
+
+/// RICHED32's functions. Append only (see `stubs`).
+static APIS: &[Api] = &[WND_PROC];
+
+/// RICHED20's functions, a table of its own, so that what Rich Edit 2.0
+/// alone exports (CreateTextServices) goes in RICHED20 only. Append only.
+static APIS20: &[Api] = &[WND_PROC];
 
 /// The classes' names, which programs give in any case.
 const CLASS: &str = "RICHEDIT";

@@ -1724,6 +1724,17 @@ fn shlwapi_dll_comes_with_windows_98() {
     assert_eq!(run(Win98Se, "shlwapi", finds()).0, 7);
 }
 
+/// RICHED20.DLL, Rich Edit 2.0, is part of Windows 98 beside Rich Edit
+/// 1.0's RICHED32.DLL, which Windows 95 has alone. The built-in one
+/// exports no CreateTextServices, so the program ends with 3.
+#[test]
+fn riched20_dll_comes_with_windows_98() {
+    let finds = || finds_system_dll("RICHED20.DLL", "CreateTextServices");
+    assert_eq!(run(Win95, "riched20", finds()).0, 0);
+    assert_eq!(run(Win98, "riched20", finds()).0, 3);
+    assert_eq!(run(Win98Se, "riched20", finds()).0, 3);
+}
+
 /// Windows 95 and 98 both have an NTDLL.DLL with RtlUnwind, which
 /// Microsoft's D3DRM.DLL imports (Submarine Titans ships it beside the
 /// game), as does DirectX 6.1a's ADVPACK.DLL.

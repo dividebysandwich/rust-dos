@@ -10,6 +10,7 @@
 //! Rich Edit 1.0's messages on top, are here too.
 
 use iced_x86::code_asm::*;
+use rust_dos::config::WindowsVersion;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, run_batch};
 use rust_dos_pe::{self as pe, Builder, Imp};
@@ -179,15 +180,16 @@ fn stream_callback(a: &mut CodeAssembler) {
     a.ret_1(16).unwrap();
 }
 
-/// A machine with the built-in Windows on and `program` loaded from the
-/// shell as T.EXE.
-fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
+/// A machine with the built-in Windows on, as Windows `version`, and
+/// `program` loaded from the shell as T.EXE.
+fn machine(test: &str, program: Vec<u8>, version: WindowsVersion) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_edit").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = version;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -211,8 +213,18 @@ fn peek(cpu: &Cpu, lin: u32) -> u32 {
 /// Run `calls` with `data`: what each call returned, and the data's
 /// dwords from FREE on.
 fn run(test: &str, data: &[u8], calls: &[Call]) -> (Vec<u32>, Box<Cpu>, u32) {
+    run_on(WindowsVersion::default(), test, data, calls)
+}
+
+/// `run` as Windows `version`.
+fn run_on(
+    version: WindowsVersion,
+    test: &str,
+    data: &[u8],
+    calls: &[Call],
+) -> (Vec<u32>, Box<Cpu>, u32) {
     let (exe, at) = program(data, calls);
-    let mut cpu = machine(test, exe);
+    let mut cpu = machine(test, exe, version);
     for _ in 0..2000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         run_batch(&mut cpu, &mut NoHook, false);
@@ -651,11 +663,11 @@ fn a_rich_edit_takes_rtf_through_its_callback() {
     assert_eq!(peek(&cpu, data + STREAM_LEFT + 4), 0, "all of it was read");
 }
 
-/// RICHED20.DLL, Rich Edit 2.0: loading it registers "RichEdit20A" and
-/// "RichEdit20W", which GetClassInfoExA then finds with no instance, as
-/// Unreal's windowing code asks before it makes its own classes from
-/// them (Adventure Pinball: Forgotten Island's setup), and whose window
-/// is the same rich edit control.
+/// RICHED20.DLL, Rich Edit 2.0, which Windows 98 has: loading it
+/// registers "RichEdit20A" and "RichEdit20W", which GetClassInfoExA then
+/// finds with no instance, as Unreal's windowing code asks before it
+/// makes its own classes from them (Adventure Pinball: Forgotten
+/// Island's setup), and whose window is the same rich edit control.
 #[test]
 fn rich_edit_20_registers_its_class() {
     use Arg::*;
@@ -697,7 +709,7 @@ fn rich_edit_20_registers_its_class() {
         call("SendMessageA", &[Res(3), I(WM_GETTEXT), I(0x100), At(OUT)]),
         call("GetClassInfoExA", &[I(0), At(S_CLASS_W), At(INFO)]),
     ];
-    let (r, _, _) = run("rich_edit_20_class", &d, &calls);
+    let (r, _, _) = run_on(WindowsVersion::Win98Se, "rich_edit_20_class", &d, &calls);
     assert_eq!(r[0], 0, "no RichEdit20A before RICHED20.DLL loads");
     assert_ne!(r[1], 0, "RICHED20.DLL loads");
     assert_ne!(r[2], 0, "GetClassInfoExA finds RichEdit20A");
