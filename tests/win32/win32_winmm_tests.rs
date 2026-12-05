@@ -2868,9 +2868,12 @@ fn a_loop_that_polls_a_movies_mode_by_string_is_skipped_until_the_play_ends() {
         a.call(l.import(0))
     });
     let files = [("T.EXE", exe), ("M.AVI", avi_clip())];
-    // Both machines start from the host's time, so on a slow runner the
-    // second one could start a BIOS tick later and differ at 46Ch.
-    let at = chrono::NaiveDate::from_ymd_opt(1995, 4, 11).unwrap().and_hms_opt(12, 34, 56);
+    // Each machine takes its BIOS tick count at 46Ch from the host's time,
+    // in whole seconds, as it is made. When a second ends between the two,
+    // the second machine starts 18 ticks later, so the time is fixed.
+    let at = chrono::NaiveDate::from_ymd_opt(1995, 4, 11)
+        .unwrap()
+        .and_hms_opt(12, 34, 56);
     rust_dos::hosttime::fix(at);
     let start = |name: &str, core: CoreMode, skip: bool| {
         machine(name, core, &files, |cpu| cpu.bus.observe.enabled = skip)
