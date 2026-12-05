@@ -17494,6 +17494,136 @@ fn avi_stream_open_from_file_gives_a_files_stream() {
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
+/// AVIFileOpenA with OF_CREATE makes a file that AVIFileCreateStreamA,
+/// AVIStreamSetFormat and AVIStreamWrite fill, laid out as Windows 98
+/// SE's AVIFIL32 lays it out (fixtures/probe-vfw-write-win98): headers
+/// padded with JUNK to a movi list whose first chunk is at 2048, the
+/// chunks in order, `00db` with data, an index that gives `00dc` to the
+/// frame that isn't a key frame, and zeros to a multiple of 512. A write
+/// before the format gives E_UNEXPECTED, and one before the stream's end
+/// AVIERR_UNSUPPORTED. The file then opens to read, with its 3 frames.
+#[test]
+fn avi_file_writes_a_stream_as_windows_98_lays_it_out() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let avifil32: &[&str] = &[
+        "AVIFileInit",
+        "AVIFileOpenA",
+        "AVIFileCreateStreamA",
+        "AVIStreamSetFormat",
+        "AVIStreamWrite",
+        "AVIStreamRelease",
+        "AVIFileRelease",
+        "AVIFileGetStream",
+        "AVIStreamLength",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("AVIFIL32.DLL", avifil32)];
+    let mut data = vec![0; 0x800];
+    data[..6].copy_from_slice(b"W.AVI\0");
+    // AVISTREAMINFOA at 40h: video, "DIB ", scale 1, rate 15, quality
+    // -1, a frame of 32 by 16, named "probe video".
+    let info = &mut data[0x40..0x40 + 140];
+    info[0..8].copy_from_slice(b"vidsDIB ");
+    info[20..24].copy_from_slice(&1u32.to_le_bytes());
+    info[24..28].copy_from_slice(&15u32.to_le_bytes());
+    info[44..48].copy_from_slice(&u32::MAX.to_le_bytes());
+    info[60..64].copy_from_slice(&32u32.to_le_bytes());
+    info[64..68].copy_from_slice(&16u32.to_le_bytes());
+    info[76..87].copy_from_slice(b"probe video");
+    // BITMAPINFOHEADER at 100h: 32 by 16, 24 bits; a frame at 200h.
+    let le = |values: &[u32]| -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() };
+    data[0x100..0x128].copy_from_slice(&le(&[40, 32, 16, 0x0018_0001, 0, 1536, 0, 0, 0, 0]));
+    for (i, b) in data[0x200..0x800].iter_mut().enumerate() {
+        *b = i as u8;
+    }
+    const UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
+    const UNSUPPORTED: i32 = 0x8004_4065_u32 as i32;
+    const KEY: i32 = 0x10;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = avifil32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let (file, stream, samples) = (l.at(0x20), l.at(0x24), l.at(0x28));
+        let write = |a: &mut CodeAssembler, start: i32, flags: i32| {
+            push_args(a, &[start, 1, l.at(0x200) as i32, 1536, flags, samples as i32, 0])?;
+            a.push(dword_ptr(stream))?;
+            a.call(f("AVIStreamWrite"))
+        };
+        a.xor(ebx, ebx)?;
+        a.call(f("AVIFileInit"))?;
+        // OF_CREATE | OF_WRITE.
+        push_args(a, &[file as i32, l.at(0) as i32, 0x1001, 0])?;
+        a.call(f("AVIFileOpenA"))?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 0)?;
+        push_args(a, &[stream as i32, l.at(0x40) as i32])?;
+        a.push(dword_ptr(file))?;
+        a.call(f("AVIFileCreateStreamA"))?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 1)?;
+        write(a, 0, KEY)?;
+        a.cmp(eax, UNEXPECTED)?;
+        bit_if_equal(a, 2)?;
+        push_args(a, &[0, l.at(0x100) as i32, 40])?;
+        a.push(dword_ptr(stream))?;
+        a.call(f("AVIStreamSetFormat"))?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 3)?;
+        write(a, 0, KEY)?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 4)?;
+        write(a, 1, 0)?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 5)?;
+        write(a, 1, 0)?;
+        a.cmp(eax, UNSUPPORTED)?;
+        bit_if_equal(a, 6)?;
+        write(a, -1, KEY)?;
+        a.push(dword_ptr(stream))?;
+        a.call(f("AVIStreamRelease"))?;
+        a.push(dword_ptr(file))?;
+        a.call(f("AVIFileRelease"))?;
+        push_args(a, &[file as i32, l.at(0) as i32, 0x20, 0])?;
+        a.call(f("AVIFileOpenA"))?;
+        push_args(a, &[stream as i32, 0, 0])?;
+        a.push(dword_ptr(file))?;
+        a.call(f("AVIFileGetStream"))?;
+        a.push(dword_ptr(stream))?;
+        a.call(f("AVIStreamLength"))?;
+        a.cmp(eax, 3)?;
+        bit_if_equal(a, 7)?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family_for("avi_write", &[("T.EXE", program)], 400);
+    let file = fs::read("target/test_win32/avi_write/W.AVI").unwrap();
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+    // The probe's A.AVI had this stream as its second, of the same
+    // frames: 00db at 800h, E08h and 1410h, the index at 1A18h.
+    assert_eq!(file.len() % 512, 0);
+    assert_eq!(&file[..4], b"RIFF");
+    let avih = le(&[66_667, 0, 0, 0x810, 3, 0, 1, 0x600, 32, 16, 0, 0, 0, 0]);
+    assert_eq!(&file[0x20..0x58], &avih[..]);
+    // strh: its length 3 and buffer 600h.
+    assert_eq!(&file[0x6C..0x74], b"vidsDIB ");
+    assert_eq!(&file[0x8C..0x94], &le(&[3, 0x600])[..]);
+    assert_eq!(&file[0x7F4..0x800], b"LIST\x1C\x12\x00\x00movi");
+    for at in [0x800, 0xE08, 0x1410] {
+        assert_eq!(&file[at..at + 8], b"00db\x00\x06\x00\x00", "at {at:X}");
+        assert_eq!(&file[at + 8..at + 0x608], &data[0x200..0x800]);
+    }
+    let mut idx = b"idx1\x30\x00\x00\x00".to_vec();
+    for (id, flags, at) in [(b"00db", 0x10, 4), (b"00dc", 0, 0x60C), (b"00db", 0x10, 0xC14)] {
+        idx.extend_from_slice(id);
+        idx.extend(le(&[flags, at, 0x600]));
+    }
+    assert_eq!(&file[0x1A18..0x1A18 + idx.len()], &idx[..]);
+    let riff = u32::from_le_bytes(file[4..8].try_into().unwrap()) as usize;
+    assert_eq!(riff, 0x1A18 + idx.len() - 8);
+    assert!(file[riff + 8..].iter().all(|&b| b == 0));
+}
+
 /// "vids" and "auds", as AVIStreamOpenFromFile takes a stream's type.
 const VIDS: u32 = 0x7364_6976;
 const AUDS: u32 = 0x7364_7561;
@@ -24343,16 +24473,18 @@ fn icgetinfo_describes_an_open_codec() {
         a.call(l.import(0))?;
         a.mov(ebx, eax)?;
         get_info(a, ICINFO)?;
-        // The result, dwSize, fccType, fccHandler, dwVersion,
-        // dwVersionICM, and the first characters of szName ("MS-CRAM"),
-        // szDescription ("Microsoft Video 1") and szDriver
-        // ("msvidc32.dll").
-        let checks: [(Option<u32>, u32); 9] = [
+        // The result, dwSize, fccType, fccHandler (in capitals), dwFlags
+        // (VIDCF_QUALITY | VIDCF_TEMPORAL), dwVersion (1.0, as Windows 98
+        // SE's msvidc32.dll gives it), dwVersionICM, and the first
+        // characters of szName ("MS-CRAM"), szDescription ("Microsoft
+        // Video 1") and szDriver ("msvidc32.dll").
+        let checks: [(Option<u32>, u32); 10] = [
             (None, ICINFO as u32),
             (Some(0), ICINFO as u32),
             (Some(4), u32::from_le_bytes(*b"vidc")),
-            (Some(8), u32::from_le_bytes(*b"msvc")),
-            (Some(16), 0x0104),
+            (Some(8), u32::from_le_bytes(*b"MSVC")),
+            (Some(12), 5),
+            (Some(16), 0x0001_0000),
             (Some(20), 0x0104),
             (Some(24), u32::from(b'M') | u32::from(b'S') << 16),
             (Some(24 + 32), u32::from(b'M') | u32::from(b'i') << 16),
@@ -24385,7 +24517,7 @@ fn icgetinfo_describes_an_open_codec() {
         a.cmp(eax, ICINFO)?;
         a.jne(fail)?;
         a.mov(esi, 12)?;
-        a.cmp(dword_ptr(l.at(8)), u32::from_le_bytes(*b"msvc") as i32)?;
+        a.cmp(dword_ptr(l.at(8)), u32::from_le_bytes(*b"MSVC") as i32)?;
         a.jne(fail)?;
         a.mov(esi, 13)?;
         a.cmp(dword_ptr(l.at(24 + 288)), 0)?;
@@ -24414,6 +24546,82 @@ fn icgetinfo_describes_an_open_codec() {
         a.ret()
     });
     assert_eq!(run("icgetinfo", exe).0, 0);
+}
+
+/// Microsoft Video 1 opens to compress, and ICSeqCompressFrame compresses
+/// through it as Windows 98 SE's MSVFW32 does (fixtures/probe-vfw-write-
+/// win98): ICSeqCompressFrameStart takes the default quality, 7500; each
+/// frame comes back in the COMPVARS's lpBitsOut, a key frame with
+/// AVIIF_KEYFRAME in *pfKey; ICSeqCompressFrameEnd frees the frames'
+/// buffers and ICCompressorFree closes the codec. With no codec in the
+/// COMPVARS, ICSeqCompressFrameStart fails.
+#[test]
+fn icseqcompressframe_compresses_with_microsoft_video_1() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &[
+        "ICOpen",
+        "ICSeqCompressFrameStart",
+        "ICSeqCompressFrame",
+        "ICSeqCompressFrameEnd",
+        "ICCompressorFree",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    let le = |values: &[u32]| -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() };
+    let mut data = vec![0; 0x800];
+    // COMPVARS at 40h and at C0h: size, ICMF_COMPVARS_VALID, no codec
+    // yet, vidc, MSVC, then lKey 2 and lQ ICQUALITY_DEFAULT.
+    for at in [0x40, 0xC0] {
+        let cv = le(&[64, 1, 0, 0x6364_6976, 0x4356_534D, 0, 0, 0, 0, 0, 2, 0, u32::MAX]);
+        data[at..at + cv.len()].copy_from_slice(&cv);
+    }
+    // BITMAPINFOHEADER at 100h: 32 by 16, 24 bits; a frame at 200h.
+    data[0x100..0x128].copy_from_slice(&le(&[40, 32, 16, 0x0018_0001, 0, 1536, 0, 0, 0, 0]));
+    for (i, b) in data[0x200..0x800].iter_mut().enumerate() {
+        *b = (i / 3) as u8;
+    }
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let cv = l.at(0x40);
+        let (key, size) = (l.at(0x20), l.at(0x24));
+        a.xor(ebx, ebx)?;
+        push_args(a, &[0x6364_6976, 0x4356_534D, 1])?;
+        a.call(f("ICOpen"))?;
+        a.mov(dword_ptr(cv + 8), eax)?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 0)?;
+        push_args(a, &[cv as i32, l.at(0x100) as i32])?;
+        a.call(f("ICSeqCompressFrameStart"))?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 1)?;
+        a.cmp(dword_ptr(cv + 48), 7500)?;
+        bit_if_equal(a, 2)?;
+        push_args(a, &[cv as i32, 0, l.at(0x200) as i32, key as i32, size as i32])?;
+        a.call(f("ICSeqCompressFrame"))?;
+        a.cmp(eax, dword_ptr(cv + 28))?;
+        bit_if_equal(a, 3)?;
+        a.cmp(dword_ptr(key), 0x10)?;
+        bit_if_equal(a, 4)?;
+        a.push(cv as i32)?;
+        a.call(f("ICSeqCompressFrameEnd"))?;
+        a.cmp(dword_ptr(cv + 28), 0)?;
+        bit_if_equal(a, 5)?;
+        a.push(cv as i32)?;
+        a.call(f("ICCompressorFree"))?;
+        a.cmp(dword_ptr(cv + 8), 0)?;
+        bit_if_equal(a, 6)?;
+        push_args(a, &[l.at(0xC0) as i32, l.at(0x100) as i32])?;
+        a.call(f("ICSeqCompressFrameStart"))?;
+        a.test(eax, eax)?;
+        bit_if_equal(a, 7)?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icseq", &[("T.EXE", program)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
 /// A BITMAPINFOHEADER of a Microsoft Video 1 stream of 8 by 4 pixels and

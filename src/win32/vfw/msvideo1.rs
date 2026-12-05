@@ -22,6 +22,9 @@
 //! a clear one the second. With eight colours the bottom left quarter
 //! has the first pair, the bottom right the second, the top left the
 //! third and the top right the fourth.
+//!
+//! `encode` codes 16-bit key frames, for the compressor that ICOpen
+//! opens (msvfw32.rs).
 
 /// What a frame's colours are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,6 +141,103 @@ pub fn decode(
         n += 1;
     }
     Ok(())
+}
+
+/// The size of the largest 16-bit frame `encode` gives for a picture
+/// `width` by `height`, as Windows 98 SE's msvidc32.dll gives it in the
+/// biSizeImage of its compressed format (fixtures/probe-vfw-write-win98):
+/// 20 bytes a block and 2 more.
+pub fn max_encoded_size(width: u32, height: u32) -> u32 {
+    (width / 4) * (height / 4) * 20 + 2
+}
+
+/// Codes `pixels`, RGB555 colours of a picture `width` by `height` with
+/// its rows from the bottom, as a 16-bit key frame: each block as one
+/// colour when its pixels are all that colour, and otherwise as eight,
+/// a pair for each quarter. A quarter's pair is its brightest and its
+/// darkest pixel, and each pixel takes the nearer of the two. The frame
+/// ends with a code of 0, as msvidc32.dll's do. As in `decode`, a last,
+/// partial, column and row of blocks are left out.
+pub fn encode(pixels: &[u16], width: u32, height: u32) -> Vec<u8> {
+    let (across, up) = (width as usize / 4, height as usize / 4);
+    let mut frame = Vec::with_capacity(max_encoded_size(width, height) as usize);
+    for by in 0..up {
+        for bx in 0..across {
+            let block: [u16; 16] = std::array::from_fn(|n| {
+                let (x, y) = (4 * bx + n % 4, 4 * by + n / 4);
+                pixels[y * width as usize + x] & 0x7FFF
+            });
+            encode_block(&block, &mut frame);
+        }
+    }
+    frame.extend_from_slice(&[0, 0]);
+    frame
+}
+
+/// Codes one block, its pixels in rows from the bottom, onto `frame`.
+fn encode_block(block: &[u16; 16], frame: &mut Vec<u8>) {
+    let first = block[0];
+    if block.iter().all(|&p| p == first) {
+        let word = first | 0x8000;
+        // A word whose B is 0x84 to 0x87 would skip blocks: two colours,
+        // both this one, code it instead.
+        if (word >> 8) & 0xFC != 0x84 {
+            frame.extend_from_slice(&word.to_le_bytes());
+        } else {
+            frame.extend_from_slice(&[0, 0]);
+            frame.extend_from_slice(&first.to_le_bytes());
+            frame.extend_from_slice(&first.to_le_bytes());
+        }
+        return;
+    }
+    let mut flags = 0u16;
+    let mut colours = [0u16; 8];
+    for quarter in 0..4 {
+        let members: Vec<usize> = (0..16)
+            .filter(|n| (n % 4) / 2 + 2 * ((n / 4) / 2) == quarter)
+            .collect();
+        let brightest = members.iter().map(|&n| block[n]).max_by_key(|&c| luma(c));
+        let darkest = members.iter().map(|&n| block[n]).min_by_key(|&c| luma(c));
+        let (mut a, mut b) = (brightest.unwrap_or(0), darkest.unwrap_or(0));
+        let mut bits = 0u16;
+        for &n in &members {
+            if distance(block[n], a) < distance(block[n], b) {
+                bits |= 1 << n;
+            }
+        }
+        // The flags' top bit (the top right pixel's) has to be clear, or
+        // B would be 0x80 or more: swap the top right quarter's pair.
+        if quarter == 3 && bits & 0x8000 != 0 {
+            std::mem::swap(&mut a, &mut b);
+            bits ^= members.iter().fold(0, |m, &n| m | 1 << n);
+        }
+        flags |= bits;
+        colours[2 * quarter] = a;
+        colours[2 * quarter + 1] = b;
+    }
+    frame.extend_from_slice(&flags.to_le_bytes());
+    // The first colour's top bit says there are eight.
+    colours[0] |= 0x8000;
+    for c in colours {
+        frame.extend_from_slice(&c.to_le_bytes());
+    }
+}
+
+/// An RGB555 colour's five-bit red, green and blue.
+fn channels(c: u16) -> [i32; 3] {
+    [(c >> 10 & 0x1F) as i32, (c >> 5 & 0x1F) as i32, (c & 0x1F) as i32]
+}
+
+/// How bright an RGB555 colour looks, about: green counts most.
+fn luma(c: u16) -> i32 {
+    let [r, g, b] = channels(c);
+    3 * r + 6 * g + b
+}
+
+/// The squared distance between two RGB555 colours.
+fn distance(a: u16, b: u16) -> i32 {
+    let ([r1, g1, b1], [r2, g2, b2]) = (channels(a), channels(b));
+    (r1 - r2).pow(2) + (g1 - g2).pow(2) + (b1 - b2).pow(2)
 }
 
 /// What a picture is decoded to: the layout of a DIB's pixels.
@@ -413,5 +513,68 @@ mod tests {
             top_down: false,
         };
         assert!(target.decode(&[0, 0x80], Depth::Rgb555, &[]).is_err());
+    }
+
+    /// A picture of 8 by 4, RGB555, from the bottom: a left block of
+    /// one colour, a right one of a different pair in each quarter.
+    fn picture() -> Vec<u16> {
+        let mut pixels = vec![0x1234u16; 32];
+        for y in 0..4 {
+            for x in 4..8 {
+                let quarter = (x - 4) / 2 + 2 * (y / 2);
+                let light = (x + y) % 2 == 0;
+                let colours = [
+                    (0x001F, 0x0000),
+                    (0x03E0, 0x0010),
+                    (0x7C00, 0x4000),
+                    (0x7FFF, 0x0421),
+                ];
+                let (a, b) = colours[quarter];
+                pixels[y * 8 + x] = if light { a } else { b };
+            }
+        }
+        pixels
+    }
+
+    #[test]
+    fn an_encoded_frame_decodes_to_its_picture() {
+        let pixels = picture();
+        let frame = encode(&pixels, 8, 4);
+        // One colour (2 bytes), eight (18) and the end's code (2).
+        assert_eq!(frame.len(), 22);
+        assert_eq!(&frame[..2], &(0x1234u16 | 0x8000).to_le_bytes());
+        assert_eq!(&frame[20..], [0, 0]);
+        assert!(frame.len() as u32 <= max_encoded_size(8, 4));
+        let mut decoded = vec![0u16; 32];
+        decode(&frame, Depth::Rgb555, 8, 4, |bx, by, colours| {
+            for (n, &c) in colours.iter().enumerate() {
+                decoded[(4 * by + n / 4) * 8 + 4 * bx + n % 4] = c;
+            }
+        })
+        .unwrap();
+        assert_eq!(decoded, pixels);
+    }
+
+    #[test]
+    fn a_block_whose_colour_would_skip_is_coded_as_two_colours() {
+        // 0x0400 | 0x8000 has B 0x84, which skips blocks.
+        let frame = encode(&[0x0400; 16], 4, 4);
+        assert_eq!(frame, [0, 0, 0, 4, 0, 4, 0, 0]);
+        let mut decoded = [0u16; 16];
+        decode(&frame, Depth::Rgb555, 4, 4, |_, _, c| decoded = *c).unwrap();
+        assert_eq!(decoded, [0x0400; 16]);
+    }
+
+    #[test]
+    fn the_flags_top_bit_stays_clear() {
+        // The top right pixel alone is bright: its pair is swapped so
+        // that its bit is clear.
+        let mut block = [0u16; 16];
+        block[15] = 0x7FFF;
+        let frame = encode(&block, 4, 4);
+        assert!(frame[1] < 0x80, "{frame:?}");
+        let mut decoded = [0u16; 16];
+        decode(&frame, Depth::Rgb555, 4, 4, |_, _, c| decoded = *c).unwrap();
+        assert_eq!(decoded, block);
     }
 }
