@@ -11169,6 +11169,264 @@ fn a_hook_in_vmm_s_service_table_is_called() {
     assert_eq!(code, 1, "{}", text);
 }
 
+/// INT 20h and the dword of VMM's service `service`, a VMMCall.
+fn vmm_call(a: &mut CodeAssembler, service: u16) -> Result<(), IcedError> {
+    let [lo, hi] = service.to_le_bytes();
+    a.db(&[0xCD, 0x20, lo, hi, 0x01, 0x00])
+}
+
+/// `level0`'s checks, assembled to run anywhere, framed so that it keeps
+/// the registers the gate's program needs and ends with IRETD: EBX 1
+/// when it reaches its label `passed`, else 0.
+fn level0_checks(
+    level0: impl FnOnce(&mut CodeAssembler, CodeLabel, CodeLabel) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut passed = a.create_label();
+    let mut failed = a.create_label();
+    let mut done = a.create_label();
+    a.push(esi).unwrap();
+    a.push(edi).unwrap();
+    a.push(ebp).unwrap();
+    a.mov(ebp, esp).unwrap();
+    a.sub(esp, 32).unwrap();
+    level0(&mut a, passed, failed).unwrap();
+    a.set_label(&mut passed).unwrap();
+    a.mov(ebx, 1).unwrap();
+    a.jmp(done).unwrap();
+    a.set_label(&mut failed).unwrap();
+    a.xor(ebx, ebx).unwrap();
+    a.set_label(&mut done).unwrap();
+    a.mov(esp, ebp).unwrap();
+    a.pop(ebp).unwrap();
+    a.pop(edi).unwrap();
+    a.pop(esi).unwrap();
+    a.iretd().unwrap();
+    a.assemble(0).unwrap()
+}
+
+/// VMM's _HeapAllocate, _HeapGetSize, _HeapReAllocate and _HeapFree from
+/// level 0, as The Sims 2's level 0 code calls them, behave as a level 0
+/// probe showed Windows 98 SE's do (tests/win32/data/vmm-heap-lists-
+/// win98.txt): blocks at multiples of 16 bytes, sized in 16s (16 for 1
+/// byte, 70h for 100); a block freed and allocated again with no flags
+/// keeps its bytes, and HEAPZEROINIT zeros them; _HeapFree returns 1 and
+/// the freed block has no size; a reallocation that grows moves the
+/// block with its bytes, one that shrinks keeps it where it is.
+#[test]
+fn vmm_heap_services_behave_as_windows_98s() {
+    const ALLOCATE: u16 = 0x4F;
+    const REALLOCATE: u16 = 0x50;
+    const FREE: u16 = 0x51;
+    const GET_SIZE: u16 = 0x52;
+    let code = level0_checks(|a, passed, failed| {
+        // C services: the arguments pushed last first, taken off after.
+        let call = |a: &mut CodeAssembler, service: u16, args: &[i32]| {
+            for &arg in args.iter().rev() {
+                a.push(arg)?;
+            }
+            vmm_call(a, service)?;
+            a.add(esp, 4 * args.len() as i32)
+        };
+        let call_on = |a: &mut CodeAssembler, service: u16, block: AsmRegister32, rest: &[i32]| {
+            for &arg in rest.iter().rev() {
+                a.push(arg)?;
+            }
+            a.push(block)?;
+            vmm_call(a, service)?;
+            a.add(esp, 4 * (rest.len() as i32 + 1))
+        };
+        call(a, ALLOCATE, &[1, 0])?;
+        a.test(eax, eax)?;
+        a.jz(failed)?;
+        a.test(eax, 15)?;
+        a.jnz(failed)?;
+        a.mov(edi, eax)?;
+        call_on(a, GET_SIZE, edi, &[0])?;
+        a.cmp(eax, 16)?;
+        a.jne(failed)?;
+        call_on(a, FREE, edi, &[0])?;
+        a.cmp(eax, 1)?;
+        a.jne(failed)?;
+        call_on(a, GET_SIZE, edi, &[0])?;
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        // 3 bytes take the freed block back, as on Windows 98 SE. It
+        // stays in use, so that the block of 100 bytes after it, freed,
+        // has no free block before it to join, and comes back as it was.
+        call(a, ALLOCATE, &[3, 0])?;
+        a.cmp(eax, edi)?;
+        a.jne(failed)?;
+        call(a, ALLOCATE, &[100, 0])?;
+        a.mov(edi, eax)?;
+        call_on(a, GET_SIZE, edi, &[0])?;
+        a.cmp(eax, 0x70)?;
+        a.jne(failed)?;
+        // Fill it, free it, and take it back: the bytes are still there.
+        a.mov(dword_ptr(edi), 0x5555_5555)?;
+        a.mov(dword_ptr(edi + 0x6C), 0x5555_5555)?;
+        call_on(a, FREE, edi, &[0])?;
+        call(a, ALLOCATE, &[100, 0])?;
+        a.cmp(eax, edi)?;
+        a.jne(failed)?;
+        a.cmp(dword_ptr(edi + 0x6C), 0x5555_5555)?;
+        a.jne(failed)?;
+        // With HEAPZEROINIT they are zeros.
+        call_on(a, FREE, edi, &[0])?;
+        call(a, ALLOCATE, &[100, 1])?;
+        a.cmp(eax, edi)?;
+        a.jne(failed)?;
+        a.cmp(dword_ptr(edi), 0)?;
+        a.jne(failed)?;
+        a.cmp(dword_ptr(edi + 0x6C), 0)?;
+        a.jne(failed)?;
+        a.mov(dword_ptr(edi), 0x1234_5678)?;
+        call_on(a, REALLOCATE, edi, &[200, 0])?;
+        a.cmp(eax, edi)?;
+        a.je(failed)?;
+        a.mov(edi, eax)?;
+        a.cmp(dword_ptr(edi), 0x1234_5678)?;
+        a.jne(failed)?;
+        call_on(a, GET_SIZE, edi, &[0])?;
+        a.cmp(eax, 0xD0)?;
+        a.jne(failed)?;
+        call_on(a, REALLOCATE, edi, &[16, 0])?;
+        a.cmp(eax, edi)?;
+        a.jne(failed)?;
+        call_on(a, GET_SIZE, edi, &[0])?;
+        a.cmp(eax, 16)?;
+        a.jne(failed)?;
+        call_on(a, FREE, edi, &[0])?;
+        a.cmp(eax, 1)?;
+        a.jne(failed)?;
+        a.jmp(passed)
+    });
+    let (code, text) = run_through_gate_28h("vmm_heap", &code);
+    assert_eq!(code, 1, "{}", text);
+}
+
+/// VMM's list services from level 0, as The Sims 2's level 0 code calls
+/// them, behave as the probe showed Windows 98 SE's do: List_Attach puts
+/// a node at the head, List_Attach_Tail at the end, and List_Insert
+/// after the node in ECX; a node's next node is the dword before it;
+/// List_Get_First, List_Get_Next and List_Remove_First give 0 with ZF at
+/// the end; List_Remove sets ZF, and CF too when the node isn't in the
+/// list; a node given back with List_Deallocate is the next one
+/// List_Allocate gives.
+#[test]
+fn vmm_list_services_behave_as_windows_98s() {
+    const CREATE: u16 = 0x9B;
+    const DESTROY: u16 = 0x9C;
+    const ALLOCATE: u16 = 0x9D;
+    const ATTACH: u16 = 0x9E;
+    const ATTACH_TAIL: u16 = 0x9F;
+    const INSERT: u16 = 0xA0;
+    const REMOVE: u16 = 0xA1;
+    const DEALLOCATE: u16 = 0xA2;
+    const GET_FIRST: u16 = 0xA3;
+    const GET_NEXT: u16 = 0xA4;
+    const REMOVE_FIRST: u16 = 0xA5;
+    let code = level0_checks(|a, passed, failed| {
+        // The list's handle in ESI throughout, its 4 nodes at [ebp-16]
+        // to [ebp-4].
+        let node = |i: i32| dword_ptr(ebp - 16 + 4 * i);
+        a.xor(eax, eax)?;
+        a.mov(ecx, 12)?;
+        vmm_call(a, CREATE)?;
+        a.jc(failed)?;
+        a.test(esi, esi)?;
+        a.jz(failed)?;
+        vmm_call(a, GET_FIRST)?;
+        a.jnz(failed)?;
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        for i in 0..4 {
+            vmm_call(a, ALLOCATE)?;
+            a.jc(failed)?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.mov(node(i), eax)?;
+        }
+        // 0, then 1 at the head, 2 at the end, 3 after 1.
+        a.mov(eax, node(0))?;
+        vmm_call(a, ATTACH)?;
+        a.mov(eax, node(1))?;
+        vmm_call(a, ATTACH)?;
+        a.mov(eax, node(2))?;
+        vmm_call(a, ATTACH_TAIL)?;
+        a.mov(eax, node(3))?;
+        a.mov(ecx, node(1))?;
+        vmm_call(a, INSERT)?;
+        // The walk: 1, 3, 0, 2, then 0 with ZF.
+        vmm_call(a, GET_FIRST)?;
+        a.jz(failed)?;
+        for i in [1, 3, 0, 2] {
+            a.cmp(eax, node(i))?;
+            a.jne(failed)?;
+            vmm_call(a, GET_NEXT)?;
+        }
+        a.jnz(failed)?;
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        // Node 1's next node, 3, is the dword before it.
+        a.mov(eax, node(1))?;
+        a.mov(ecx, dword_ptr(eax - 4))?;
+        a.cmp(ecx, node(3))?;
+        a.jne(failed)?;
+        // Remove 3: ZF, no CF; again: CF.
+        a.mov(eax, node(3))?;
+        vmm_call(a, REMOVE)?;
+        a.jc(failed)?;
+        a.jnz(failed)?;
+        a.mov(eax, node(3))?;
+        vmm_call(a, REMOVE)?;
+        a.jnc(failed)?;
+        // The rest come off the head in order: 1, 0, 2, then 0 with ZF.
+        for i in [1, 0, 2] {
+            vmm_call(a, REMOVE_FIRST)?;
+            a.jz(failed)?;
+            a.cmp(eax, node(i))?;
+            a.jne(failed)?;
+        }
+        vmm_call(a, REMOVE_FIRST)?;
+        a.jnz(failed)?;
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        // Node 3 given back is the next one allocated.
+        a.mov(eax, node(3))?;
+        vmm_call(a, DEALLOCATE)?;
+        vmm_call(a, ALLOCATE)?;
+        a.cmp(eax, node(3))?;
+        a.jne(failed)?;
+        vmm_call(a, DESTROY)?;
+        a.jmp(passed)
+    });
+    let (code, text) = run_through_gate_28h("vmm_lists", &code);
+    assert_eq!(code, 1, "{}", text);
+}
+
+/// VWIN32_GetCurrentProcessHandle from level 0, as The Sims 2's level 0
+/// code calls it: as on Windows 98 SE, the same handle each time, above
+/// 2 GB and a multiple of 4, as the address of the process's database
+/// there is (tests/win32/data/vmm-heap-lists-win98.txt).
+#[test]
+fn vwin32_get_current_process_handle_is_one_handle_above_2_gb() {
+    let code = level0_checks(|a, passed, failed| {
+        a.db(&[0xCD, 0x20, 0x0D, 0x00, 0x2A, 0x00])?;
+        a.mov(edi, eax)?;
+        a.db(&[0xCD, 0x20, 0x0D, 0x00, 0x2A, 0x00])?;
+        a.cmp(eax, edi)?;
+        a.jne(failed)?;
+        a.cmp(eax, 0x8000_0000u32 as i32)?;
+        a.jb(failed)?;
+        a.test(eax, 3)?;
+        a.jnz(failed)?;
+        a.jmp(passed)
+    });
+    let (code, text) = run_through_gate_28h("vwin32_process", &code);
+    assert_eq!(code, 1, "{}", text);
+}
+
 /// Level 0 code assembled by `f`, which may jump only within itself.
 fn level0_code(f: impl FnOnce(&mut CodeAssembler) -> Result<(), IcedError>) -> Vec<u8> {
     let mut a = CodeAssembler::new(32).unwrap();
