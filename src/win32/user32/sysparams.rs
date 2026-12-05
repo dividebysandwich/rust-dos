@@ -809,7 +809,8 @@ mod tests {
         let changed = set_display_mode(&mut cpu, Some((1152, 864, 32)));
         assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
         assert_eq!(screen_size(&cpu), (1152, 864));
-        assert_eq!(set_display_mode(&mut cpu, Some((1600, 1200, 16))), 0);
+        let changed = set_display_mode(&mut cpu, Some((1600, 1200, 16)));
+        assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
         assert_eq!(screen_size(&cpu), (1600, 1200));
         assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
         assert_eq!(screen_size(&cpu), (640, 480));
