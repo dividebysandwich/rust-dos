@@ -2379,6 +2379,119 @@ fn change_display_settings_without_a_mode_gives_the_desktops_back() {
     assert_eq!((mode.width, mode.height), (640, 480));
 }
 
+/// A window minimized at 800x600 and the desktop's 640x480 given back:
+/// its rectangle after each. A popup's minimized caption is 160x24 at
+/// the bottom left of the screen.
+fn minimized_mode_program() -> (Vec<u8>, u32) {
+    // DM_PELSWIDTH and DM_PELSHEIGHT.
+    const SIZE: u32 = 0x18_0000;
+    const SW_MINIMIZE: u32 = 6;
+    const M_CHANGE_DISPLAY_SETTINGS: usize = 1;
+    const M_SHOW_WINDOW: usize = 2;
+    const M_GET_WINDOW_RECT: usize = 3;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "ChangeDisplaySettingsA",
+            "ShowWindow",
+            "GetWindowRect",
+        ],
+    );
+    let mut d = screen_data();
+    devmode(&mut d, MODE2, SIZE, (800, 600, 0));
+    program(&[user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (200, 100))?;
+        let mode = [Arg::At(MODE2), Arg::I(0)];
+        c.api(a, l, M_CHANGE_DISPLAY_SETTINGS, &mode)?;
+        let minimize = [Arg::Val(HWND), Arg::I(SW_MINIMIZE)];
+        c.api(a, l, M_SHOW_WINDOW, &minimize)?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        let desktop = [Arg::I(0), Arg::I(0)];
+        c.api(a, l, M_CHANGE_DISPLAY_SETTINGS, &desktop)?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT + 0x10)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn a_minimized_window_stays_on_the_screen_when_the_mode_shrinks() {
+    // The built-in Windows has no taskbar: the minimized caption stands
+    // in for the taskbar's button, which stays on the screen in any
+    // mode. 3D Ultra Pinball: Thrillride minimizes its window at 800x600
+    // and the desktop's 640x480 comes back (#3248).
+    let (program, data) = minimized_mode_program();
+    let mut cpu = machine("minimized_mode", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 6);
+    // ChangeDisplaySettingsA succeeds both times; ShowWindow and
+    // GetWindowRect give nonzero.
+    assert_eq!([r[1], r[4]], [0, 0]);
+    assert!(r[2] != 0 && r[3] != 0 && r[5] != 0, "{r:?}");
+    let rect = |at: u32| -> Vec<i32> {
+        (0..4).map(|i| peek(&cpu, data + at + 4 * i) as i32).collect()
+    };
+    assert_eq!(rect(RECT), [0, 576, 160, 600], "at 800x600");
+    assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "at 640x480");
+}
+
+/// `minimized_mode_program` with DirectDraw's mode, as Thrillride sets
+/// it: full screen at 800x600 from the window, which is minimized, then
+/// the DirectDraw object released, which gives the desktop's mode back;
+/// the window's rectangle after each.
+fn minimized_ddraw_mode_program() -> (Vec<u8>, u32) {
+    const SW_MINIMIZE: u32 = 6;
+    const M_SHOW_WINDOW: usize = 1;
+    const M_GET_WINDOW_RECT: usize = 2;
+    const M_DIRECT_DRAW_CREATE: usize = 3;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &["CreateWindowExA", "ShowWindow", "GetWindowRect"],
+    );
+    let ddraw: (&str, &[&str]) = ("DDRAW.DLL", &["DirectDrawCreate"]);
+    program(&[user32, ddraw], &screen_data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (200, 100))?;
+        let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, M_DIRECT_DRAW_CREATE, &create)?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(800), Arg::I(600), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let minimize = [Arg::Val(HWND), Arg::I(SW_MINIMIZE)];
+        c.api(a, l, M_SHOW_WINDOW, &minimize)?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        c.com(a, l, DD, DD_RELEASE, &[])?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT + 0x10)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn a_minimized_window_stays_on_the_screen_when_directdraw_gives_the_mode_back() {
+    // As `a_minimized_window_stays_on_the_screen_when_the_mode_shrinks`,
+    // with the mode DirectDraw sets, as Thrillride does: the desktop's
+    // size comes back as the game releases its DirectDraw object.
+    let (program, data) = minimized_ddraw_mode_program();
+    let mut cpu = machine("minimized_ddraw_mode", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 8);
+    // DirectDraw's calls succeed, the last reference goes; GetWindowRect
+    // gives nonzero.
+    assert_eq!([r[1], r[2], r[3], r[6]], [0; 4], "{r:?}");
+    assert!(r[5] != 0 && r[7] != 0, "{r:?}");
+    let rect = |at: u32| -> Vec<i32> {
+        (0..4).map(|i| peek(&cpu, data + at + 4 * i) as i32).collect()
+    };
+    assert_eq!(rect(RECT), [0, 576, 160, 600], "at 800x600");
+    assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "at 640x480");
+}
+
 /// A window on the desktop, the screen's size, the desktop's own mode
 /// (EnumDisplaySettingsA's ENUM_REGISTRY_SETTINGS), then
 /// ChangeDisplaySettingsA to 1024x768 and the screen's size, then the

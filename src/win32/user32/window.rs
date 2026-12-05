@@ -1937,6 +1937,54 @@ fn minimize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     Rect::sized(x, y, m(57), m(58))
 }
 
+/// The display's mode went from `old` to `new` (widths and heights): a
+/// minimized top-level window that was on the old screen and that the
+/// new one leaves partly off it moves back onto it, as little as it
+/// takes. On Windows 98 a minimized window is a button on the taskbar,
+/// which stays on the screen in any mode; the built-in Windows has no
+/// taskbar and shows the minimized caption (`minimize`) in its place, so
+/// the caption has to stay where it can be clicked. 3D Ultra Pinball:
+/// Thrillride minimizes its window in its 800x600 mode, which puts the
+/// caption at y = 576, and the desktop's 640x480 comes back as Notepad
+/// shows the game's readme: the caption was off the screen and the game
+/// couldn't be restored (#3248). It moves as DestroyWindow hides a
+/// window, with no messages to it; the window under the cursor gets the
+/// WM_MOUSEMOVE that SetWindowPos would give (`input::window_moved`). A
+/// hidden one moves too, unpainted: shown again while minimized
+/// (ShowWindow's SW_SHOW and the like leave it where it is), it shows
+/// there, as the taskbar's button of a window that shows again is on the
+/// screen.
+pub fn keep_minimized_on_screen(cpu: &mut Cpu, old: (i32, i32), new: (i32, i32)) {
+    let inside = |r: &Rect, (w, h): (i32, i32)| {
+        r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h
+    };
+    for hwnd in user(cpu).top_levels() {
+        let state = user(cpu);
+        let Some(w) = state.window(hwnd) else {
+            continue;
+        };
+        let r = w.rect;
+        if w.style & WS_MINIMIZE == 0 || !inside(&r, old) || inside(&r, new) {
+            continue;
+        }
+        let visible = w.style & WS_VISIBLE != 0;
+        let x = r.left.min(new.0 - r.width()).max(0);
+        let y = r.top.min(new.1 - r.height()).max(0);
+        let old_screen = state.screen_rect(hwnd);
+        let old_shown = super::paint::shown_region(state, hwnd);
+        let under = super::input::under_cursor(state);
+        let w = state.window_mut(hwnd).unwrap();
+        w.rect = w.rect.offset(x - r.left, y - r.top);
+        w.client = w.client.offset(x - r.left, y - r.top);
+        super::paint::tree_changed(cpu);
+        if visible {
+            let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            super::paint::moved(cpu, hwnd, old_screen, &old_shown, true, true, flags);
+            super::input::window_moved(cpu, hwnd, under, true);
+        }
+    }
+}
+
 fn maximize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     let (sw, sh) = super::sysparams::screen_size(cpu);
     let state = user(cpu);
