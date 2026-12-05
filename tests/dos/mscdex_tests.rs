@@ -687,14 +687,15 @@ fn audio_tracks_play_pause_and_resume() {
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0C]), 0x0300);
     assert_eq!((cpu.bus.read_8(BUFFER + 1), cpu.bus.read_8(BUFFER + 2)), (0x01, 2));
     assert_eq!(cpu.bus.read_8(BUFFER + 6), 1, "1000 frames is sector 1 of the track");
-    // The device status has bit 10 set while the drive plays.
+    // The device status has bit 10 set while the drive plays, beside the
+    // fixed bits (0314h) and the unlocked door (bit 1).
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x06]), 0x0300);
-    assert_eq!(cpu.bus.read_32(BUFFER + 1) & 0x0400, 0x0400, "audio playing");
+    assert_eq!(cpu.bus.read_32(BUFFER + 1), 0x0716, "audio playing");
 
     // Stop pauses; Resume goes on where it stopped.
     assert_eq!(request(&mut cpu, 0x85, &[]), 0x0100);
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x06]), 0x0100);
-    assert_eq!(cpu.bus.read_32(BUFFER + 1) & 0x0400, 0, "paused: not playing");
+    assert_eq!(cpu.bus.read_32(BUFFER + 1), 0x0316, "paused: not playing");
     assert!(play_for(&mut cpu, 500).iter().all(|&s| s == (0, 0)));
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0F]), 0x0100);
     assert_eq!(cpu.bus.read_16(BUFFER + 1), 1, "paused");
@@ -712,7 +713,7 @@ fn audio_tracks_play_pause_and_resume() {
     play_for(&mut cpu, 10 * 588);
     assert_eq!(request(&mut cpu, 0x0D, &[]), 0x0100, "not busy any more");
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x06]), 0x0100);
-    assert_eq!(cpu.bus.read_32(BUFFER + 1) & 0x0400, 0, "ended: not playing");
+    assert_eq!(cpu.bus.read_32(BUFFER + 1), 0x0316, "ended: not playing");
 
     // Two stops forget the position: nothing to resume.
     assert_eq!(request(&mut cpu, 0x84, &play), 0x0300);
