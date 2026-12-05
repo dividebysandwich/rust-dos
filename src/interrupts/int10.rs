@@ -1043,14 +1043,10 @@ pub fn handle(cpu: &mut Cpu) {
 
             match char_code {
                 0x07 => play_sdl_beep(&mut cpu.bus), // Bell
-                0x08 => {
-                    // Backspace
-                    if col > 0 {
-                        col -= 1;
-                        // Visual erase
-                        write_page_char(cpu, page, col, row, 0x20, 0x07);
-                    }
-                }
+                // Backspace: a column left, in column 0 none. The IBM BIOS
+                // writes nothing, so the cell keeps its character and
+                // attribute.
+                0x08 => col = col.saturating_sub(1),
                 0x0D => {
                     // CR
                     col = 0;
@@ -1060,12 +1056,9 @@ pub fn handle(cpu: &mut Cpu) {
                     row += 1;
                 }
                 _ => {
-                    // Printable, in the attribute the cell has.
-                    let attr = match read_page_char(cpu, page, col, row).1 {
-                        _ if graphics => color,
-                        0 => 0x07,
-                        attr => attr,
-                    };
+                    // Printable, in the attribute the cell has, 00h too (the
+                    // IBM BIOS writes through AH=0Ah, which keeps it).
+                    let attr = if graphics { color } else { read_page_char(cpu, page, col, row).1 };
                     write_page_char(cpu, page, col, row, char_code, attr);
                     col += 1;
                 }
@@ -1566,15 +1559,8 @@ pub fn handle(cpu: &mut Cpu) {
                         // Line Feed
                         curr_row += 1;
                     }
-                    0x08 => {
-                        // Backspace
-                        if curr_col > 0 {
-                            curr_col -= 1;
-                            // Visual erase (Space + Light Gray)
-                            // Note: We ignore Page for write_char_at in this simple impl
-                            write_char_at(cpu, curr_col, curr_row, 0x20, 0x07);
-                        }
-                    }
+                    // Backspace: a column left, writing nothing, as AH=0Eh.
+                    0x08 => curr_col = curr_col.saturating_sub(1),
                     0x07 => {
                         // Bell
                         play_sdl_beep(&mut cpu.bus);

@@ -105,6 +105,38 @@ fn teletype_keeps_the_cells_attribute() {
 }
 
 #[test]
+fn teletype_backspace_moves_the_cursor_and_writes_nothing() {
+    // 'X' in yellow on blue, then BS: the cursor goes back over it, and
+    // the cell keeps its character and colour. In column 0 BS stays.
+    let mut cpu = machine(0x03);
+    int10(&mut cpu, 0x0E58, 0, 0, 0);
+    cpu.bus.write_8(0xB8001, 0x1E);
+    int10(&mut cpu, 0x0E08, 0, 0, 0);
+    assert_eq!(cpu.bus.read_8(0x0450), 0, "the cursor's column");
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'X', 0x1E));
+    int10(&mut cpu, 0x0E08, 0, 0, 0);
+    assert_eq!(cpu.bus.read_8(0x0450), 0, "column 0 stays");
+    // AH=13h writes its string's BS the same way.
+    int10(&mut cpu, 0x0E59, 0, 0, 0);
+    cpu.bus.write_8(0x20000, 0x08);
+    cpu.set_es(0x2000);
+    cpu.set_reg16(Register::BP, 0);
+    int10(&mut cpu, 0x1301, 0x0007, 1, 0x0001);
+    assert_eq!(cpu.bus.read_8(0x0450), 0, "AH=13h's cursor");
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'Y', 0x1E));
+}
+
+#[test]
+fn teletype_keeps_an_attribute_of_00h() {
+    // A cell cleared to black on black takes the character in black on
+    // black: the IBM BIOS writes it through AH=0Ah.
+    let mut cpu = machine(0x03);
+    cpu.bus.write_8(0xB8001, 0x00);
+    int10(&mut cpu, 0x0E41, 0, 0, 0);
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'A', 0x00));
+}
+
+#[test]
 fn a_colour_vga_has_no_crtc_at_3b4() {
     let mut cpu = machine(0x03);
     cpu.bus.io_write(0x3D4, 0x0E);
