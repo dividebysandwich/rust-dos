@@ -2,7 +2,7 @@
 //!
 //! This is a Rust port of fDisBull's native_inno reader, with structural
 //! checks for 5.5.0, 5.5.6, 5.5.7 and 5.6.0 to 5.6.2. It does not run
-//! the installer or interpret its Pascal script. The innoextract project
+//! the installer or execute its Pascal script. The innoextract project
 //! by Daniel Scharrer was consulted as a format reference; its code is not
 //! included here.
 //! TiGa, the original reader's rights holder, authorized this port under
@@ -26,7 +26,7 @@ const MAX_SOURCE: u64 = 3_000_000_000;
 const MAX_HEADER: usize = 25_000_000;
 const MAX_OUTPUT: u64 = 2_000_000_000;
 const MAX_TOTAL_OUTPUT: u64 = 8_000_000_000;
-const MAX_DATA_CHUNK: u64 = 768_000_000;
+const MAX_DATA_CHUNK: u64 = 128_000_000;
 const MAX_ENTRIES: usize = 50_000;
 const MAX_STRING: usize = 2_000_000;
 const MAX_DICTIONARY: u64 = 64 << 20;

@@ -342,7 +342,7 @@ pub fn run(options: UnpackOptions) -> i32 {
 }
 
 /// Extract the bounded Inno/GOG profile into a new folder, without ever
-/// executing the setup program or interpreting its script.
+/// executing the setup program or its script.
 fn run_inno(options: &UnpackOptions) -> i32 {
     if !options.groups.is_empty() || options.compression != Compression::Chunks {
         eprintln!("rust-dos: --group and --old-compression apply only to InstallShield");

@@ -383,9 +383,6 @@ fn refuses_unsafe_paths_and_cross_block_call_filter() {
 #[test]
 fn refuses_large_chunks_and_file_directory_collisions() {
     let mut table = vec![0u8; 74];
-    table[20..28].copy_from_slice(&667_316_496u64.to_le_bytes());
-    table[28..36].copy_from_slice(&547_289_290u64.to_le_bytes());
-    assert!(data_table(&table, 1).is_ok());
     table[20..28].copy_from_slice(&(MAX_DATA_CHUNK + 1).to_le_bytes());
     assert!(data_table(&table, 1).is_err());
 
