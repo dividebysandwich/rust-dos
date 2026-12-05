@@ -304,6 +304,8 @@ fn setup_of(
         }),
         normalize: s(RS_NORMALIZENORMALS) != 0,
         screen_stages: (d.tmus as usize).min(pipeline::SCREEN_STAGES),
+        // ProcessVertices asks for all eight (`Setup::for_sets`).
+        every_slot: false,
         blend: vertex_blend(d, version, layout),
         wrap: d.wrap(version),
     }

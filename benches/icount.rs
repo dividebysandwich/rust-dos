@@ -238,7 +238,18 @@ mod counted {
         b
     }
 
-    library_benchmark_group!(name = direct3d; benchmarks = vertex_shader);
+    // A draw of OPENGL32's on a card with two texture units through
+    // Direct3D's pipeline: 1024 vertices with a color and two sets of
+    // texture coordinates transformed, then 1922 triangles made screen
+    // vertices for a rasterizer that only counts them.
+    #[library_benchmark]
+    #[bench::grid_32(rust_dos::win32::pipeline_bench(32))]
+    fn pipeline_draw(b: rust_dos::win32::PipelineBench) -> rust_dos::win32::PipelineBench {
+        assert_eq!(black_box(rust_dos::win32::pipeline_bench_run(&b)), 1922);
+        b
+    }
+
+    library_benchmark_group!(name = direct3d; benchmarks = vertex_shader, pipeline_draw);
 }
 
 #[cfg(target_os = "linux")]

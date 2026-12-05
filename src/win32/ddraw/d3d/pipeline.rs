@@ -583,6 +583,11 @@ pub struct Setup {
     /// textures at once, `SCREEN_STAGES` at most. The others' are left
     /// out, so a card with two pays for two.
     pub screen_stages: usize,
+    /// Whether `process` makes all eight slots of texture coordinates,
+    /// as ProcessVertices writes them (`for_sets`). A draw reads only
+    /// the first `screen_stages` (`screen`), so without it the others
+    /// are left 0, 0, 0 and 1.
+    pub every_slot: bool,
     /// Geometry blending, if the vertices are blended: `world` is then
     /// the first world matrix only for tweening.
     pub blend: Option<Blend>,
@@ -612,6 +617,7 @@ impl Default for Setup {
             coords: std::array::from_fn(Coord::set),
             normalize: false,
             screen_stages: SCREEN_STAGES,
+            every_slot: false,
             blend: None,
             wrap: [0; 8],
         }
@@ -770,12 +776,21 @@ pub enum Part {
 }
 
 impl Setup {
+    /// The slots of texture coordinates `process` makes (`every_slot`).
+    fn made_slots(&self) -> &[Coord] {
+        match self.every_slot {
+            true => &self.coords,
+            false => &self.coords[..self.screen_stages.min(self.coords.len())],
+        }
+    }
+
     /// The setup for ProcessVertices, whose vertices keep their sets:
     /// slot n is set n. A stage that generates its coordinates or has
     /// a texture matrix puts them in the set its index names, where a
     /// draw of the vertices it wrote, which are transformed, finds
     /// them. The first such stage has a set.
     pub fn for_sets(mut self) -> Setup {
+        self.every_slot = true;
         let stages = self.coords;
         self.coords = std::array::from_fn(Coord::set);
         for stage in stages.iter().filter(|c| c.made()) {
@@ -805,7 +820,8 @@ pub struct Processed {
     pub diffuse: [f32; 4],
     /// The specular color, its alpha the fog factor.
     pub specular: [f32; 4],
-    /// The texture coordinates of each slot (`Setup::coords`).
+    /// The texture coordinates of each slot (`Setup::coords`). Those
+    /// past what the setup makes (`Setup::every_slot`) are 0, 0, 0 and 1.
     pub tex: [[f32; 4]; 8],
     /// The planes it is outside of (D3DCLIP_).
     pub code: u32,
@@ -837,9 +853,10 @@ impl Processed {
     /// keeps for that when the coordinates are generated. It is done
     /// here, before clipping, and on a ToadForce by the card for the
     /// vertices it transforms (`toadforce::raster::wrapped`), with the
-    /// same arithmetic.
+    /// same arithmetic. Only the slots a draw makes are wrapped
+    /// (`Setup::made_slots`), as `screen` reads no others.
     fn wrap(&mut self, base: &Processed, setup: &Setup) {
-        for (slot, coord) in setup.coords.iter().enumerate() {
+        for (slot, coord) in setup.made_slots().iter().enumerate() {
             let bits = setup.wrap[coord.set & 7];
             for i in (0..4).filter(|i| bits >> i & 1 != 0) {
                 self.tex[slot][i] =
@@ -997,10 +1014,11 @@ fn lighting(l: &Lighting, setup: &Setup, world_view: &Matrix) -> card_light::Lig
 
 /// Run `input`, of `layout`, through transform, lighting and fog.
 pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processed> {
+    let coords = setup.made_slots();
     if layout.rhw {
         return input
             .iter()
-            .map(|v| transformed(setup, v, layout))
+            .map(|v| transformed(coords, v, layout))
             .collect();
     }
     let mut placer = Placer::of(setup);
@@ -1015,7 +1033,7 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
     // The normal is worked out for lighting and for the coordinates
     // made from it.
     let lit = setup.lighting.is_some();
-    let normal = lit || setup.coords.iter().any(|c| matches!(c.generate, 1 | 3 | 4));
+    let normal = lit || coords.iter().any(|c| matches!(c.generate, 1 | 3 | 4));
     input
         .iter()
         .map(|v| {
@@ -1031,8 +1049,9 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
             let n = if setup.normalize { normalize(n) } else { n };
             let mut out = Processed {
                 clip,
-                tex: std::array::from_fn(|slot| {
-                    setup.coords[slot].make(layout, v, eye, n, setup.local_viewer)
+                tex: std::array::from_fn(|slot| match coords.get(slot) {
+                    Some(c) => c.make(layout, v, eye, n, setup.local_viewer),
+                    None => [0.0, 0.0, 0.0, 1.0],
                 }),
                 planes: plane_distances(setup, world),
                 ..Processed::default()
@@ -1342,15 +1361,19 @@ pub fn at_clip_coordinates(
 }
 
 /// A transformed vertex, as it is, with its sets in the slots that
-/// take them.
-fn transformed(setup: &Setup, v: &Vertex, layout: &Layout) -> Processed {
+/// take them: those of `coords`, the slots the setup makes
+/// (`Setup::made_slots`).
+fn transformed(coords: &[Coord], v: &Vertex, layout: &Layout) -> Processed {
     Processed {
         clip: [v.position[0], v.position[1], v.position[2], 1.0],
         rhw: v.position[3],
         tl: true,
         diffuse: rgba(v.diffuse.unwrap_or(0xFFFF_FFFF)),
         specular: rgba(v.specular.unwrap_or(0xFF00_0000)),
-        tex: std::array::from_fn(|slot| setup.coords[slot].keep(layout, v)),
+        tex: std::array::from_fn(|slot| match coords.get(slot) {
+            Some(c) => c.keep(layout, v),
+            None => [0.0, 0.0, 0.0, 1.0],
+        }),
         ..Processed::default()
     }
 }
@@ -2157,6 +2180,28 @@ mod tests {
             }
         );
         assert_eq!(setup.coords[2], Coord::set(2));
+    }
+
+    #[test]
+    fn a_draw_makes_the_slots_of_its_screen_stages_and_process_vertices_all() {
+        // Three sets of two coordinates, on vertices to transform and
+        // on transformed ones.
+        for fvf in [FVF_XYZ | 0x300, FVF_XYZRHW | 0x300] {
+            let layout = Layout::of(fvf).unwrap();
+            let mut v = vertex(0.0, 0.0, 0.5);
+            for (set, t) in v.tex.iter_mut().take(3).enumerate() {
+                *t = [0.25 * set as f32, 0.5, 0.0, 1.0];
+            }
+            let draw = Setup {
+                screen_stages: 2,
+                ..Setup::default()
+            };
+            let p = process(&draw, &[v], &layout)[0];
+            assert_eq!(p.tex[1], [0.25, 0.5, 0.0, 1.0], "{fvf:#x}");
+            assert_eq!(p.tex[2], [0.0, 0.0, 0.0, 1.0], "{fvf:#x}");
+            let p = process(&draw.for_sets(), &[v], &layout)[0];
+            assert_eq!(p.tex[2], [0.5, 0.5, 0.0, 1.0], "{fvf:#x}");
+        }
     }
 
     fn near(a: f32, b: f32) -> bool {
