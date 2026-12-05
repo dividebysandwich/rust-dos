@@ -225,7 +225,8 @@ impl Voodoo {
         }
         let recording = self.recording();
         let kept = self.kept_raster(dest, texcount);
-        let (st, units, full) = (kept.drawn.clone(), kept.units, recording.then(|| kept.full.clone()));
+        let (st, units) = (kept.drawn.clone(), kept.units);
+        let full = recording.then(|| kept.full.clone());
         if let Some(full) = full {
             self.mirror_sync();
             if self.banshee.is_some() && texcount > 0 {

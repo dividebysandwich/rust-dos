@@ -168,20 +168,17 @@ impl Voodoo {
             // The bits the chip has.
             FBZ_COLOR_PATH => {
                 if fbi {
-                    self.reg[regnum] = data & self.chip.fbz_color_path_mask;
-                    self.raster_changed();
+                    self.set_mode(regnum, data & self.chip.fbz_color_path_mask);
                 }
             }
             FBZ_MODE => {
                 if fbi {
-                    self.reg[regnum] = data & self.chip.fbz_mode_mask;
-                    self.raster_changed();
+                    self.set_mode(regnum, data & self.chip.fbz_mode_mask);
                 }
             }
             FOG_MODE => {
                 if fbi {
-                    self.reg[regnum] = data & self.chip.fog_mode_mask;
-                    self.raster_changed();
+                    self.set_mode(regnum, data & self.chip.fog_mode_mask);
                 }
             }
             TRIANGLE_CMD | FTRIANGLE_CMD => self.triangle(),
@@ -334,10 +331,13 @@ impl Voodoo {
                 }
             }
             TEXTURE_MODE | T_LOD | T_DETAIL | TEX_BASE_ADDR | TEX_BASE_ADDR_1 | TEX_BASE_ADDR_2 | TEX_BASE_ADDR_3_8 => {
-                self.raster_changed();
                 for (unit, on) in [(0, tmu0), (1, tmu1)] {
                     if on && unit < self.tmu.len() {
-                        self.reg[0x100 * (unit + 1) + regnum] = data;
+                        let at = 0x100 * (unit + 1) + regnum;
+                        if self.reg[at] != data {
+                            self.reg[at] = data;
+                            self.raster_changed();
+                        }
                         self.tmu[unit].mark_dirty();
                     }
                 }
@@ -349,11 +349,27 @@ impl Voodoo {
                 self.store(regnum, data, chips);
             }
             // The modes, colours, clip rectangle and the rest: what a
-            // triangle draws with may change.
+            // triangle draws with changes if a chip's value does, so a
+            // driver that sends the same state again before each batch
+            // keeps it.
             _ => {
-                self.raster_changed();
+                let differs = |chip: usize| {
+                    chips & (1 << chip) != 0 && self.reg[0x100 * chip + regnum] != data
+                };
+                if (0..4).any(differs) {
+                    self.raster_changed();
+                }
                 self.store(regnum, data, chips);
             }
+        }
+    }
+
+    /// Mode register `regnum` of the FBI set to `value`: what a triangle
+    /// draws with changes only if the value does.
+    fn set_mode(&mut self, regnum: usize, value: u32) {
+        if self.reg[regnum] != value {
+            self.reg[regnum] = value;
+            self.raster_changed();
         }
     }
 
@@ -480,6 +496,11 @@ mod tests {
         reg(&mut v, COLOR1, 0x0000_FF00);
         assert_eq!(red_triangle(&mut v), 0x07E0);
         assert_eq!(v.raster_states, 3);
+        // The same values again change nothing.
+        reg(&mut v, COLOR1, 0x0000_FF00);
+        reg(&mut v, FBZ_COLOR_PATH, 2);
+        assert_eq!(red_triangle(&mut v), 0x07E0);
+        assert_eq!(v.raster_states, 3, "registers written with the values they had");
     }
 
     #[test]

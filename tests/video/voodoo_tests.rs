@@ -1738,7 +1738,8 @@ fn a_triangle_after_a_texture_write_reads_the_new_texels() {
     }
     assert_eq!(pixel(&gl, 0, 0, 0), 0xF800);
     assert_eq!(pixel(&gl, 0, 20, 0), 0x07E0);
-    assert!(gl.voodoo.as_ref().unwrap().frame_buffer().to_bytes() == sw.voodoo.as_ref().unwrap().frame_buffer().to_bytes());
+    let memory = |bus: &Bus| bus.voodoo.as_ref().unwrap().frame_buffer().to_bytes();
+    assert!(memory(&gl) == memory(&sw));
 }
 
 #[test]
