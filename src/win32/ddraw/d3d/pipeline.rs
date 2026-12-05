@@ -1586,7 +1586,8 @@ const MAX_POLYGON: usize = 3 + MAX_PLANES;
 type Polygon = FixedVec<(Processed, bool), MAX_POLYGON>;
 
 /// The two polygons a draw clips its triangles between
-/// (`clip_polygon`), made once for all of them: each is a few kilobytes.
+/// (`clip_polygon`), made once for all of them, when the first needs
+/// clipping: each is a few kilobytes.
 fn clip_scratch() -> [Polygon; 2] {
     [Polygon::new((Processed::default(), false)); 2]
 }
@@ -1736,12 +1737,26 @@ impl Screens {
 
     /// The screen vertices for the triangles of `prims` whose corners
     /// are all among the `count` vertices, or None if there is no such
-    /// triangle. The slots run from the lowest of those corners to the
-    /// highest: a Direct3D 1 execute buffer draws each TRIANGLE
-    /// instruction, often of one or two triangles, over the buffer's
-    /// whole array of vertices, so slots for the whole array would cost
-    /// each draw as much as the array, however few its triangles.
+    /// triangle. A draw with fewer corners than vertices can't use them
+    /// all: a Direct3D 1 execute buffer draws each TRIANGLE instruction,
+    /// often of one or two triangles, over the buffer's whole array of
+    /// vertices, so slots for the whole array would cost each draw as
+    /// much as the array, however few its triangles. Its slots run from
+    /// the lowest of those corners to the highest. Any other draw takes
+    /// slots for the whole array, at most three for each of its
+    /// primitives, and doesn't pay for a pass over its triangles to find
+    /// their span.
     fn for_triangles(prims: &[Prim], count: usize) -> Option<Screens> {
+        if prims.len().saturating_mul(3) >= count {
+            return prims
+                .iter()
+                .any(|p| matches!(p, Prim::Triangle(..)))
+                .then(|| Screens {
+                    first: 0,
+                    slot: vec![Self::UNSEEN; count],
+                    made: Vec::with_capacity(count),
+                });
+        }
         let mut span: Option<(u32, u32)> = None;
         let mut triangles = 0;
         for prim in prims {
@@ -1766,7 +1781,8 @@ impl Screens {
 
     /// The screen vertex of `verts[i]`, if it has a place (`finite`) and
     /// is inside every plane of `planes`, those of its kind. `i` is a
-    /// corner of a triangle `for_triangles` counted.
+    /// corner of a triangle whose corners are all among the vertices
+    /// `for_triangles` was given.
     fn get(
         &mut self,
         setup: &Setup,
@@ -1801,9 +1817,9 @@ pub fn draw(
     let mut drawn = Drawn::default();
     let planes = clip_planes(setup, false);
     let tl_planes = clip_planes(setup, true);
-    // Made when a triangle first needs clipping: most draws send all
-    // their triangles whole, and an execute buffer makes a draw of every
-    // TRIANGLE instruction, of a triangle or two.
+    // Made by `triangle` when a triangle first needs clipping: most draws
+    // send all their triangles whole, and an execute buffer makes a draw
+    // of every TRIANGLE instruction, of a triangle or two.
     let mut scratch = None;
     let flat = setup.shade == SHADE_FLAT;
     let wraps = setup.wrap != [0; 8];
@@ -1902,8 +1918,7 @@ pub fn draw(
                     }
                 }
                 let planes = [&planes[..], &tl_planes[..]];
-                let scratch = scratch.get_or_insert_with(clip_scratch);
-                triangle(setup, tri, edges, planes, scratch, raster, &mut drawn);
+                triangle(setup, tri, edges, planes, &mut scratch, raster, &mut drawn);
             }
         }
     }
@@ -2009,13 +2024,13 @@ fn view_volume_mask(setup: &Setup) -> u32 {
 
 /// Draw the triangle `tri`, clipped at `planes` (those of vertices at
 /// clip coordinates, and those of transformed ones) between the
-/// polygons of `scratch`.
+/// polygons of `scratch`, made the first time a triangle needs them.
 fn triangle(
     setup: &Setup,
     tri: [Processed; 3],
     edges: u8,
     [planes, tl_planes]: [&[Plane]; 2],
-    scratch: &mut [Polygon; 2],
+    scratch: &mut Option<[Polygon; 2]>,
     raster: &mut dyn Rasterizer,
     drawn: &mut Drawn,
 ) {
@@ -2043,7 +2058,7 @@ fn triangle(
         return;
     };
     let planes = &planes[first..];
-    match clip_polygon(&corners, planes, scratch) {
+    match clip_polygon(&corners, planes, scratch.get_or_insert_with(clip_scratch)) {
         Some(poly) => polygon(setup, poly, raster, drawn),
         None => {
             let spilled = clip_spilled(corners.to_vec(), planes);
@@ -3356,7 +3371,10 @@ mod tests {
         }
         // A draw of a few triangles in the middle of the array, as an
         // execute buffer's TRIANGLE instruction makes one, with a triangle
-        // that names a vertex past the array, which isn't drawn.
+        // that names a vertex past the array, which isn't drawn. It has
+        // fewer corners than the array has vertices, so its screen
+        // vertices cover only the span of its triangles, where those of
+        // the draw of all the triangles cover the whole array.
         let mut part = prims[20..26].to_vec();
         part.push(Prim::Triangle([30, 31, verts.len() as u32], 30, 7));
         part.extend_from_slice(&prims[prims.len() - 4..]);
@@ -3375,7 +3393,7 @@ mod tests {
                 let mut counted = Drawn::default();
                 let planes = clip_planes(&setup, false);
                 let tl_planes = clip_planes(&setup, true);
-                let mut scratch = clip_scratch();
+                let mut scratch = None;
                 for prim in prims {
                     let Prim::Triangle(idx, provoking, edges) = *prim else {
                         continue;
