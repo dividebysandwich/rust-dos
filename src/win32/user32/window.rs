@@ -1920,7 +1920,10 @@ fn minimize(cpu: &mut Cpu, hwnd: u32) -> Rect {
 /// caption at y = 576, and the desktop's 640x480 comes back as Notepad
 /// shows the game's readme: the caption was off the screen and the game
 /// couldn't be restored (#3248). It moves as DestroyWindow hides a
-/// window, with no messages.
+/// window, with no messages. A hidden one moves too, unpainted: shown
+/// again while minimized (ShowWindow's SW_SHOW and the like leave it
+/// where it is), it shows there, as the taskbar's button of a window
+/// that shows again is on the screen.
 pub fn keep_minimized_on_screen(cpu: &mut Cpu, old: (i32, i32), new: (i32, i32)) {
     let inside = |r: &Rect, (w, h): (i32, i32)| {
         r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h
@@ -1931,10 +1934,10 @@ pub fn keep_minimized_on_screen(cpu: &mut Cpu, old: (i32, i32), new: (i32, i32))
             continue;
         };
         let r = w.rect;
-        let shown = WS_MINIMIZE | WS_VISIBLE;
-        if w.style & shown != shown || !inside(&r, old) || inside(&r, new) {
+        if w.style & WS_MINIMIZE == 0 || !inside(&r, old) || inside(&r, new) {
             continue;
         }
+        let visible = w.style & WS_VISIBLE != 0;
         let x = r.left.min(new.0 - r.width()).max(0);
         let y = r.top.min(new.1 - r.height()).max(0);
         let old_screen = state.screen_rect(hwnd);
@@ -1943,8 +1946,10 @@ pub fn keep_minimized_on_screen(cpu: &mut Cpu, old: (i32, i32), new: (i32, i32))
         w.rect = w.rect.offset(x - r.left, y - r.top);
         w.client = w.client.offset(x - r.left, y - r.top);
         super::paint::tree_changed(cpu);
-        let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
-        super::paint::moved(cpu, hwnd, old_screen, &old_shown, true, true, flags);
+        if visible {
+            let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            super::paint::moved(cpu, hwnd, old_screen, &old_shown, true, true, flags);
+        }
     }
 }
 
