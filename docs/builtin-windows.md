@@ -351,9 +351,9 @@ memory, with any card. Their targets are 16, 24 or 32-bit RGB, or
 320x200 in 8 bits). An 8-bit target is drawn through its palette, or
 the primary surface's when it has none. A color is drawn as the first
 entry that has it, so a texture with the target's palette keeps its
-indices, and any other color as the nearest entry. How Windows'
-devices pick an entry for a color the palette hasn't got isn't known
-here. They differ from Windows 98's in a few ways:
+indices, and any other color as the entry nearest to the middle of
+its color at 5 bits a channel. How Windows' devices pick an entry for
+a color the palette hasn't got isn't known here. They differ from Windows 98's in a few ways:
 
 - The Ramp device reports its mono color model but lights, shades,
   blends and takes textures as the RGB device does, and its description
