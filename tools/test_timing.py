@@ -1136,7 +1136,7 @@ class Processes(unittest.TestCase):
             record = t.read_json(folder + "/settle.json")
         self.assertEqual((found, printed, looks), ([], "", 481))
         self.assertEqual((record["quiet"], record["disturbances"], record["other_cpu_limit"]),
-                         (True, [], 0.25))
+                         (True, [], 0.4))
 
     def test_a_process_over_its_budget_starts_the_settle_time_again(self):
         me, loop = proc(os.getpid(), "python.exe"), proc(8, "bash.exe", start=DAY - 9)
@@ -1174,13 +1174,13 @@ class Processes(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             found, printed, looks, _ = self.settle(folder, look)
-        # 30 s (a quarter core over 120 s) is passed in look 121.
-        self.assertEqual([d["after_s"] for d in found], [30.25])
+        # 48 s (0.4 cores over 120 s) is passed in look 193.
+        self.assertEqual([d["after_s"] for d in found], [48.25])
         self.assertEqual(found[0]["processes"][0]["name"], "rust-dos.exe")
         self.assertIs(found[0]["processes"][0]["new"], False)
-        self.assertIn("the other processes used 30.2 s of processor time, over 30.0 s",
+        self.assertIn("the other processes used 48.2 s of processor time, over 48.0 s",
                       printed)
-        self.assertEqual(looks, 122 + 1 + 480)
+        self.assertEqual(looks, 194 + 1 + 480)
 
     def test_with_no_quiet_stretch_it_stops_at_its_deadline(self):
         me, loop = proc(os.getpid(), "python.exe"), proc(8, "bash.exe", start=DAY - 9)
