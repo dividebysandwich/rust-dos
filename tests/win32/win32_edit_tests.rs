@@ -49,6 +49,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "SetFocus",
             "ShowWindow",
             "GetUpdateRect",
+            "GetClassInfoExA",
         ],
     ),
     ("GDI32.DLL", &["GetStockObject"]),
