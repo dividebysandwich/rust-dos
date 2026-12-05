@@ -27,9 +27,16 @@
 //!   EM_SETCHARFORMAT gives all of it (SCF_ALL, or SCF_SELECTION with
 //!   all of it selected) or an empty control (SCF_DEFAULT). Other
 //!   character formats, the color of part of the text, and
-//!   EM_SETPARAFORMAT succeed and change nothing. EM_SETEVENTMASK keeps
-//!   no mask and gives 0, so the control sends no EN_* notification of
-//!   Rich Edit's own.
+//!   EM_SETPARAFORMAT succeed and change nothing.
+//! - The event mask (EM_SETEVENTMASK, EM_GETEVENTMASK), empty at first,
+//!   decides which of the edit control's EN_CHANGE, EN_UPDATE,
+//!   EN_HSCROLL and EN_VSCROLL the control sends (ENM_CHANGE,
+//!   ENM_UPDATE, ENM_SCROLL), as Rich Edit's documentation of each says.
+//!   Outpost 2's briefing dialog takes any WM_COMMAND from its rich edit
+//!   as a press of the focused button, so an EN_HSCROLL it never got on
+//!   Windows switched the page (#3235). The other bits ask for Rich
+//!   Edit's own WM_NOTIFY messages, which the control doesn't send; the
+//!   mask doesn't keep them.
 //!
 //! Every other message goes to the edit control as it is.
 
@@ -99,6 +106,7 @@ const WND_EXTRA: u32 = 6;
 const EM_EXLIMITTEXT: u32 = 0x0435;
 /// The limit EM_EXLIMITTEXT sets for 0: 64K characters.
 const DEFAULT_LIMIT: u32 = 0x1_0000;
+const EM_GETEVENTMASK: u32 = 0x043B;
 const EM_SETBKGNDCOLOR: u32 = 0x0443;
 const EM_SETCHARFORMAT: u32 = 0x0444;
 const EM_SETEVENTMASK: u32 = 0x0445;
@@ -209,7 +217,8 @@ fn rich_edit_proc(cpu: &mut Cpu, args: &[u32], rich_10: bool) -> Option<u32> {
         }
         EM_SETCHARFORMAT => Some(set_char_format(cpu, hwnd, wp, lp)),
         EM_SETPARAFORMAT => Some(1),
-        EM_SETEVENTMASK => Some(0),
+        EM_SETEVENTMASK => Some(controls::edit::set_event_mask(cpu, hwnd, lp)),
+        EM_GETEVENTMASK => Some(controls::edit::event_mask(cpu, hwnd)),
         EM_STREAMIN => stream_in(cpu, hwnd, wp, lp),
         _ => controls::edit_proc(cpu, args),
     }
