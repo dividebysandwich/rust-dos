@@ -761,11 +761,17 @@ class Run(Tools):
         self.assertIn(f"\nD={discs} cdrom\n", text)
 
     def test_a_list_of_discs_needs_a_read_only_cd_drive_of_images(self):
-        for how, options in (("overlay", "cdrom"), ("read-only", ""), ("copy", "cdrom")):
+        for how, options in (
+            ("overlay", "cdrom"),
+            ("read-only", ""),
+            ("copy", "cdrom"),
+            ("read-only", "cdrom -label DISC"),
+            ("read-only", 7),
+        ):
             with self.case(how=how, options=options):
                 self.disc_list("disc1", "disc2")
                 self.plan["drives"]["D"] |= {"how": how, "options": options}
-                self.refused("drive D: a list of discs needs read-only and cdrom")
+                self.refused("drive D: a list of discs needs read-only and cdrom, with no -label")
         for arg, why in (
             (["disc1"], "isn't a name or a list of two or more names"),
             (["disc1", "disc1"], "names a disc twice"),
@@ -777,8 +783,29 @@ class Run(Tools):
         with self.case(folder=True):
             self.disc_list("disc1", "disc2")
             self.arguments["disc2"] = self.root / "game"
-            self.files["args"]["disc2"] = {"GAME.EXE": self.run.hash_file(self.root / "game" / "GAME.EXE")}
+            game = self.run.hash_file(self.root / "game" / "GAME.EXE")
+            self.files["args"]["disc2"] = {"GAME.EXE": game}
             self.refused("drive D: game isn't an .iso or a .cue")
+
+    def test_a_swap_goes_to_the_emulator_with_the_input(self):
+        self.disc_list("disc1", "disc2")
+        swaps = [{"type": "swap"}, {"type": "swap", "drive": "D"}]
+        self.plan["stops"][1]["input"] = [*swaps, {"type": "key", "key": "enter"}]
+        self.complete()
+
+    def test_a_swap_that_would_change_nothing_is_refused(self):
+        with self.case(lists=False):
+            self.plan["stops"][1]["input"].append({"type": "swap"})
+            self.refused("a swap in a plan with no drive that has a list of discs")
+        for drive in ("C", "E", "d", 3):
+            with self.case(drive=drive):
+                self.disc_list("disc1", "disc2")
+                self.plan["stops"][1]["input"].append({"type": "swap", "drive": drive})
+                self.refused(f"a swap of drive {drive!r}: the plan's drives with a list are ['D']")
+        with self.case(field=True):
+            self.disc_list("disc1", "disc2")
+            self.plan["stops"][1]["input"].append({"type": "swap", "disc": 2})
+            self.refused("a swap has an unknown 'disc'")
 
     def test_a_subchannel_file_next_to_an_iso_is_refused(self):
         for name in ("DISC.SUB", "disc.subcode"):

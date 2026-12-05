@@ -29,7 +29,8 @@ NAME.conf. It has:
                              with "cdrom" in options
                 Optional "options": cdrom, and -label NAME. Disk images
                 and archives that a run could write to aren't supported.
-                A CD-ROM drive ("read-only", "cdrom" in options) can
+                A CD-ROM drive ("read-only", options "cdrom" and no
+                -label, which would give every disc the same label) can
                 take a list of two or more KEYs, each an .iso or a CUE
                 sheet: the discs in order, the first in from power-on.
                 A "swap" event in a stop's input puts the next one in
@@ -108,7 +109,8 @@ The input can change discs: {"type": "swap"} puts the next disc in every
 drive with a list, as Ctrl+F4 does, and {"type": "swap", "drive": "D"}
 in that drive alone. After the last disc comes the first again. It goes
 in at an input point, as the other events do, so a run that swaps
-repeats. Put a wait (wait_text or wait_frame) for the setup's request
+repeats. A plan's swap needs a drive with a list, and its "drive" is the
+letter of one. Put a wait (wait_text or wait_frame) for the setup's request
 for the disc before it, so that the swap comes when the setup asks.
 
 "drives" are the drives the machine starts with. They aren't the
@@ -339,6 +341,20 @@ def drive_args(drive):
     return list(keys) if isinstance(keys, list) else [keys]
 
 
+def check_swap(event, drives):
+    """Refuse a swap event that would change nothing. The emulator takes
+    one for a drive with no list, or with none at all, and does nothing,
+    so the run would go on with the disc it had."""
+    fields(event, ("type",), ("drive",), "a swap")
+    lists = sorted(letter for letter, drive in drives.items() if isinstance(drive["arg"], list))
+    need(lists, "a swap in a plan with no drive that has a list of discs")
+    if "drive" in event:
+        need(
+            event["drive"] in lists,
+            f"a swap of drive {event['drive']!r}: the plan's drives with a list are {lists}",
+        )
+
+
 def check_plan(plan, setup):
     need(
         not (isinstance(plan, dict) and "answers" in plan),
@@ -367,9 +383,12 @@ def check_plan(plan, setup):
                 f"drive {letter}'s arg isn't a name or a list of two or more names",
             )
             need(len(set(keys)) == len(keys), f"drive {letter}'s arg names a disc twice")
+            # -label would give every disc the same label, so a setup
+            # that reads the label to tell its discs apart would never
+            # see the next one.
             need(
-                drive["how"] == "read-only" and drive.get("options", "").startswith("cdrom"),
-                f"drive {letter}: a list of discs needs read-only and cdrom",
+                drive["how"] == "read-only" and drive.get("options") == "cdrom",
+                f"drive {letter}: a list of discs needs read-only and cdrom, with no -label",
             )
         else:
             need(is_text(keys, NAME), f"drive {letter}'s arg isn't a name")
@@ -456,6 +475,8 @@ def check_plan(plan, setup):
                 need(is_text(label, NAME), f"a {kind} in a plan needs a label that is a name")
                 need(label not in labels, f"two waits have the label {label!r}")
                 labels.add(label)
+            if isinstance(event, dict) and event.get("type") == "swap":
+                check_swap(event, plan["drives"])
     need("input" not in plan["stops"][-1], "the last stop has input")
     for key, count in toggles.items():
         name = {"capslock": "Caps Lock", "numlock": "Num Lock"}[key]

@@ -441,13 +441,15 @@ when the timing changes.
 
 ## Programs on more than one disc
 
-A CD-ROM drive (`"how": "read-only"`, `cdrom` in its options) can take
-a list of the runner's arguments, each an `.iso` or a CUE sheet, in
-place of one: the discs in order. The first is in the drive from
-power-on, and a `swap` event in a stop's input puts the next one in, as
-Ctrl+F4 does for a player. `"drive"` limits it to one drive. After the
-last disc comes the first again. `files.json` lists each disc under its
-own argument:
+A CD-ROM drive (`"how": "read-only"`, `"options": "cdrom"`) can take a
+list of the runner's arguments, each an `.iso` or a CUE sheet, in place
+of one: the discs in order. The first is in the drive from power-on,
+and a `swap` event in a stop's input puts the next one in, as Ctrl+F4
+does for a player. `"drive"` limits it to one drive with a list. After
+the last disc comes the first again. Such a drive takes no `-label`,
+which would give every disc the same label, and a swap in a plan with
+no list to swap is refused. `files.json` lists each disc under its own
+argument:
 
 ```json
 "drives": {"D": {"arg": ["disc1", "disc2", "disc3"], "how": "read-only",
@@ -467,9 +469,9 @@ The swap goes in at an input point, as a key does, so a run that swaps
 repeats. Wait for the setup's request for the disc before the swap,
 with a `wait_frame` of its dialog (or a `wait_text` on a text screen),
 as a player waits for it: a setup that reads the drive before it asks
-would read the next disc too early. The `images_swapped` journal entry gives each swap's
-messages. A `--record-input` recording doesn't have Ctrl+F4: add the
-`swap` events to the plan by hand.
+would read the next disc too early. The `images_swapped` journal entry
+gives each swap's messages. A `--record-input` recording doesn't have
+Ctrl+F4: add the `swap` events to the plan by hand.
 
 ## Checks that can't be deterministic
 
