@@ -213,7 +213,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 "invalid renderer '{value}' (auto, opengl or software)"
                             )),
                         },
-                        "toadforce_renderer" => match crate::toadforce::Renderer::parse(value) {
+                        "toadforce_renderer" => match super::Renderer::parse(value) {
                             Some(renderer) => {
                                 config.toadforce_renderer = Some(renderer);
                                 config.renderer_lines[1] = Some((index + 1, line.to_string()));
@@ -275,7 +275,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(board) => config.voodoo_memory = Some(board),
                             None => warn(format!("invalid voodoo_memory '{}' (4, 8 or 12)", value)),
                         },
-                        "voodoo_renderer" => match crate::voodoo::Renderer::parse(value) {
+                        "voodoo_renderer" => match super::Renderer::parse(value) {
                             Some(renderer) => {
                                 config.voodoo_renderer = Some(renderer);
                                 config.renderer_lines[0] = Some((index + 1, line.to_string()));

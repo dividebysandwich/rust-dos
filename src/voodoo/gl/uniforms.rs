@@ -2,12 +2,9 @@
 //! Program uniforms survive program switches; each linked program owns
 //! its own cache, recreated with the renderer after a context change.
 
+use crate::render::program::Locations;
 use glow::HasContext;
 use std::cell::Cell;
-
-pub(crate) trait Locations {
-    fn resolve(gl: &glow::Context, program: glow::Program) -> Self;
-}
 
 pub(super) struct Uniform<T: Copy> {
     location: Option<glow::UniformLocation>,

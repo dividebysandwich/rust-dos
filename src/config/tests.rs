@@ -52,16 +52,10 @@ fn renderer_is_auto_opengl_or_software() {
     }
     // Without the setting every card draws with OpenGL where it can:
     // `auto` for the 3dfx cards and for a ToadForce.
-    use crate::toadforce::Renderer as T;
-    use crate::voodoo::Renderer as V;
     let settings = Settings::from_config(&parse("", Path::new("/cfg"), None));
     assert_eq!(settings.renderer, Renderer::Auto);
-    assert_eq!(settings.voodoo_renderer(), V::Auto);
-    assert_eq!(settings.toadforce_renderer(), T::Auto);
-    let each = |r: Renderer| (r.voodoo(), r.toadforce());
-    assert_eq!(each(Renderer::Auto), (V::Auto, T::Auto));
-    assert_eq!(each(Renderer::OpenGl), (V::OpenGl, T::OpenGl));
-    assert_eq!(each(Renderer::Software), (V::Software, T::Software));
+    assert_eq!(settings.voodoo_renderer(), Renderer::Auto);
+    assert_eq!(settings.toadforce_renderer(), Renderer::Auto);
 }
 
 #[test]

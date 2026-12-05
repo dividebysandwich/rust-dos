@@ -25,11 +25,11 @@
 //! name them print nothing and two draws that differ in them alone
 //! share a program.
 
+use crate::render::program::Locations;
 use crate::toadforce::level1::states::STAGES;
 use crate::toadforce::raster::combine::{DITHER, Op};
 use crate::toadforce::raster::pipeline::{Arg, DrawState, Fog, Reg, SLOTS, Step};
 use crate::toadforce::raster::sample::Tex;
-use crate::voodoo::gl::Locations;
 use glow::HasContext;
 use std::fmt::Write;
 
