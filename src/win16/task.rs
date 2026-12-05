@@ -1082,11 +1082,21 @@ pub fn then(_: &mut Cpu, _: u32, _: &[u32], ctx: &mut Context) -> Option<u32> {
 }
 
 /// What `exec` started: the instance the caller gets (33 for a Win32 or
-/// DOS program), and the new task's thread when it is a Windows 3.1
-/// program's.
+/// DOS program), the new task's thread when it is a Windows 3.1
+/// program's, and the process and thread handles of a Win32 or DOS
+/// program's process, which the caller closes (`close_process`).
 pub struct Started {
     pub instance: u16,
     pub thread: Option<u32>,
+    pub process: Option<(u32, u32)>,
+}
+
+/// Close the handles of the process `exec` started, if it started one.
+pub fn close_process(cpu: &mut Cpu, started: &Started) {
+    if let Some((process, thread)) = started.process {
+        crate::win32::object::close(cpu, process);
+        crate::win32::object::close(cpu, thread);
+    }
 }
 
 /// WinExec and EXEC from the running task: the program at `path`, or
@@ -1106,10 +1116,11 @@ pub fn exec(cpu: &mut Cpu, path: &str, arguments: &str, show: u16) -> Result<Sta
     // A DOS program starts in a DOS machine, as CreateProcessA starts
     // one (win32/dosvm.rs).
     if pe::is_pe(&file) || crate::win32::dosvm::is_program(&path, &file) {
-        let instance = exec_win32(cpu, &path, arguments, show, environment)?;
+        let process = exec_win32(cpu, &path, arguments, show, environment)?;
         return Ok(Started {
-            instance,
+            instance: 33,
             thread: None,
+            process: Some(process),
         });
     }
     // A program that is loaded already and isn't MULTIPLEDATA gets no
@@ -1122,6 +1133,7 @@ pub fn exec(cpu: &mut Cpu, path: &str, arguments: &str, show: u16) -> Result<Sta
         return Ok(Started {
             instance,
             thread: None,
+            process: None,
         });
     }
     match spawn(cpu, &path, arguments, show, parent, environment) {
@@ -1131,6 +1143,7 @@ pub fn exec(cpu: &mut Cpu, path: &str, arguments: &str, show: u16) -> Result<Sta
                 instance: super::live_task(win16, spawned.task)
                     .map_or(0, |t| win16.tasks[t].instance),
                 thread: Some(spawned.thread.1),
+                process: None,
             })
         }
         Err(message) => {
@@ -1167,16 +1180,16 @@ pub fn after_exec(cpu: &mut Cpu, ctx: Context, started: &Started) -> bool {
 
 /// `exec` of the Win32 or DOS program at `path`: as on Windows 98, a
 /// process of its own, which runs beside the Win16 tasks, as the Win32
-/// WinExec starts it. 33 once it started, as Wine's WinExec16 gives for
-/// one, or the error. 33 is no module's handle, so GetModuleUsage of it
-/// gives 0.
+/// WinExec starts it. The handles of its process and thread once it
+/// started, or the error. The caller gets 33, as Wine's WinExec16 gives
+/// for one; 33 is no module's handle, so GetModuleUsage of it gives 0.
 fn exec_win32(
     cpu: &mut Cpu,
     path: &str,
     arguments: &str,
     show: u16,
     environment: Vec<String>,
-) -> Result<u16, u16> {
+) -> Result<(u32, u32), u16> {
     let name = if path.contains([' ', '\t']) {
         format!("\"{}\"", path)
     } else {
@@ -1198,11 +1211,7 @@ fn exec_win32(
         startup,
     );
     match started {
-        Ok([process, thread, _, _]) => {
-            crate::win32::object::close(cpu, process);
-            crate::win32::object::close(cpu, thread);
-            Ok(33)
-        }
+        Ok([process, thread, _, _]) => Ok((process, thread)),
         Err(code) => {
             cpu.bus
                 .log_string(&format!("[W16] {} can't start: error {}", path, code));

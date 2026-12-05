@@ -345,6 +345,77 @@ fn a_program_starts_a_win32_program() {
     assert!(log.contains("WIN32.EXE ended with exit code 9"), "{log}");
 }
 
+/// A Win32 program that makes the file C:\MARK.TXT and ends, without
+/// waiting for input.
+fn win32_marker() -> Vec<u8> {
+    let mut b = pe::Builder::exe(0x40_0000);
+    b.subsystem(pe::SUBSYSTEM_GUI);
+    let base = b.image_base();
+    let data = pe::SCN_INITIALIZED_DATA | pe::SCN_READ;
+    let name = base + b.section(".data", b"C:\\MARK.TXT\0", data);
+    let iat = b.imports(&[("KERNEL32.dll", &[pe::Imp::Name("CreateFileA")])]);
+    let create = iat[0][0];
+    let mut text = vec![
+        0x6A, 0x00, // push 0 (no template)
+        0x68, 0x80, 0x00, 0x00, 0x00, // push FILE_ATTRIBUTE_NORMAL
+        0x6A, 0x02, // push CREATE_ALWAYS
+        0x6A, 0x00, // push 0 (no security)
+        0x6A, 0x00, // push 0 (no sharing)
+        0x68, 0x00, 0x00, 0x00, 0x40, // push GENERIC_WRITE
+        0x68, // push name
+    ];
+    text.extend_from_slice(&name.to_le_bytes());
+    text.extend_from_slice(&[0xFF, 0x15]); // call [CreateFileA]
+    text.extend_from_slice(&create.to_le_bytes());
+    text.extend_from_slice(&[0x31, 0xC0, 0xC3]); // xor eax,eax; ret
+    let rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    b.entry(rva);
+    b.build()
+}
+
+#[test]
+fn win_exec_of_a_win32_program_returns_once_it_is_idle() {
+    // WinExec("C:\WIN32.EXE"): as in Wine's LoadModule16, which gives a
+    // Win32 program 30 seconds to come up (WaitForInputIdle) before it
+    // returns 33, the program has run until it waits for input, or here
+    // until it ended, when WinExec returns: a setup that looks for an
+    // installer's window finds it. The Win32 program makes C:\MARK.TXT.
+    // The Windows 3.1 program ends with 1 when it can open that file once
+    // WinExec returned, 2 when it can't, and 10h when WinExec didn't give
+    // 33.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
+    let mark_at = code.here() + 10;
+    code.emit(&[
+        0x3D, 0x21, 0x00, // cmp ax,33
+        0xB0, 0x10, // mov al,10h
+        0x75, 0x10, // jne end
+        0x0E, 0x1F, // push cs; pop ds
+        0xBA, 0xFF, 0xFF, // mov dx,mark
+        0xB8, 0x00, 0x3D, // mov ax,3D00h
+        0xCD, 0x21, // int 21h
+        0xB0, 0x01, // mov al,1
+        0x73, 0x02, // jnc end
+        0xB0, 0x02, // mov al,2
+    ])
+    .exit_al();
+    let path = code.here();
+    code.emit(b"C:\\WIN32.EXE\0");
+    code.patch(path_at, path);
+    let mark = code.here();
+    code.emit(b"MARK.TXT\0");
+    code.patch(mark_at, mark);
+    let (exit, log) = run_with("win32_idle", program(&code, CODE), |_, base| {
+        fs::write(base.join("WIN32.EXE"), win32_marker()).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+}
+
 #[test]
 fn the_prompt_starts_a_screen_saver_by_its_scr_name() {
     // A screen saver is a Windows program named .SCR, which Windows
