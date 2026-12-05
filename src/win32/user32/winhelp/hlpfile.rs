@@ -381,6 +381,9 @@ pub struct HelpFile {
     context: HashMap<u32, u32>,
     /// The program's context numbers' topic offsets.
     map: Vec<(u32, u32)>,
+    /// The keywords (|KWBTREE), each with the offsets of its topics
+    /// (|KWDATA).
+    keywords: Vec<(String, Vec<u32>)>,
     contents: Option<u32>,
     /// The file's own internal files, by name, as ranges of `data`.
     files: HashMap<String, (usize, usize)>,
@@ -486,10 +489,34 @@ impl HelpFile {
                 .collect();
             f.context = context;
         }
+        f.keywords = f.read_keywords();
         if f.pages.is_empty() {
             return Err("no topics");
         }
         Ok(f)
+    }
+
+    /// The keywords of |KWBTREE: each leaf entry is the keyword, how many
+    /// topics it has and where their offsets start in |KWDATA (Wine's
+    /// HLPFILE_BPTreeEnum over |KWBTREE, and helpdeco's description).
+    fn read_keywords(&self) -> Vec<(String, Vec<u32>)> {
+        let (Some(tree), Some(data)) = (self.file("|KWBTREE"), self.file("|KWDATA")) else {
+            return Vec::new();
+        };
+        let leaves = tree_leaves(tree, &|b, at| c_str(b, at).len() + 7);
+        leaves
+            .iter()
+            .map(|&at| {
+                let raw = c_str(tree, at);
+                let count = u16_at(tree, at + raw.len() + 1) as usize;
+                let start = u32_at(tree, at + raw.len() + 3) as usize;
+                let offsets = (0..count)
+                    .map_while(|i| data.get(start + i * 4..start + i * 4 + 4))
+                    .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+                    .collect();
+                (crate::dosstr::from_bytes(raw), offsets)
+            })
+            .collect()
     }
 
     fn read_directory(&mut self) {
@@ -961,6 +988,17 @@ impl HelpFile {
             .and_then(|&o| self.page_by_offset(o))
     }
 
+    /// The topics that the keyword `keyword` leads to, in |KWDATA's
+    /// order. WinHelp matches keywords without regard to case.
+    pub fn pages_by_keyword(&self, keyword: &str) -> Vec<usize> {
+        let keyword = keyword.to_lowercase();
+        self.keywords
+            .iter()
+            .filter(|(k, _)| k.to_lowercase() == keyword)
+            .flat_map(|(_, offsets)| offsets.iter().filter_map(|&o| self.page_by_offset(o)))
+            .collect()
+    }
+
     /// The topic of the program's context number `number`.
     pub fn page_by_map(&self, number: u32) -> Option<usize> {
         let &(_, offset) = self.map.iter().find(|m| m.0 == number)?;
@@ -1205,6 +1243,65 @@ mod tests {
         f.contents = None;
         f.version = 21;
         assert_eq!(f.contents(), 0);
+    }
+
+    #[test]
+    fn a_keyword_leads_to_its_topics_whatever_its_case() {
+        let page = |offset| Page {
+            offset,
+            ..Page::default()
+        };
+        let f = HelpFile {
+            version: 15,
+            pages: vec![page(0xC), page(0x257), page(0xFB6)],
+            keywords: vec![
+                ("How to Play".to_string(), vec![0xFB6]),
+                ("Overview".to_string(), vec![0x257, 0xC]),
+            ],
+            ..HelpFile::default()
+        };
+        assert_eq!(f.pages_by_keyword("how to play"), vec![2]);
+        assert_eq!(f.pages_by_keyword("Overview"), vec![1, 0]);
+        assert!(f.pages_by_keyword("How").is_empty());
+    }
+
+    #[test]
+    fn keywords_are_read_from_kwbtree_and_kwdata() {
+        // One leaf page: "Index" with one topic at 0Ch, "Play" with two.
+        let mut tree = vec![0u8; 38];
+        tree[0..2].copy_from_slice(&0x293Bu16.to_le_bytes());
+        tree[4..6].copy_from_slice(&64u16.to_le_bytes());
+        tree[32..34].copy_from_slice(&1u16.to_le_bytes());
+        let mut leaf = vec![0u8; 8];
+        leaf[2..4].copy_from_slice(&2i16.to_le_bytes());
+        leaf[6..8].copy_from_slice(&0xFFFFu16.to_le_bytes());
+        for (k, n, at) in [(&b"Index"[..], 1u16, 0u32), (&b"Play"[..], 2, 4)] {
+            leaf.extend_from_slice(k);
+            leaf.push(0);
+            leaf.extend_from_slice(&n.to_le_bytes());
+            leaf.extend_from_slice(&at.to_le_bytes());
+        }
+        leaf.resize(64, 0);
+        tree.extend(leaf);
+        let data: Vec<u8> = [0xCu32, 0x257, 0xFB6].iter().flat_map(|v| v.to_le_bytes()).collect();
+        let mut bytes = Vec::new();
+        let mut files = HashMap::new();
+        for (name, body) in [("|KWBTREE", &tree), ("|KWDATA", &data)] {
+            files.insert(name.to_string(), (bytes.len(), bytes.len() + body.len()));
+            bytes.extend_from_slice(body);
+        }
+        let f = HelpFile {
+            files,
+            data: bytes,
+            ..HelpFile::default()
+        };
+        assert_eq!(
+            f.read_keywords(),
+            vec![
+                ("Index".to_string(), vec![0xC]),
+                ("Play".to_string(), vec![0x257, 0xFB6]),
+            ]
+        );
     }
 
     #[test]
