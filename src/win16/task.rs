@@ -1102,7 +1102,7 @@ pub fn close_process(cpu: &mut Cpu, started: &Started) {
 
 /// The W32 version whose saves have the Win32 programs' 16-bit handles
 /// (`State::exec32`).
-pub const EXEC32_SAVED: u16 = 146;
+pub const EXEC32_SAVED: u16 = 147;
 
 /// A Win32 program `exec` started, and the 16-bit handle of its module.
 #[derive(Clone, Debug, Default)]
