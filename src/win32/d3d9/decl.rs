@@ -345,7 +345,7 @@ pub fn create_vertex_declaration(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(d8device::this_device(cpu, this));
+    let id = hr!(d8device::this_id(cpu, this));
     if !com::write_out(cpu, out, 0) || at == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -417,7 +417,7 @@ pub fn set_vertex_declaration(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, decl] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(d8device::this_device(cpu, this));
+    let id = hr!(d8device::this_id(cpu, this));
     let (object, words) = if decl == 0 {
         (0, Vec::new())
     } else {
@@ -478,7 +478,7 @@ pub fn set_fvf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, fvf] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(d8device::this_device(cpu, this));
+    let id = hr!(d8device::this_id(cpu, this));
     if fvf != 0 {
         set_both(cpu, id, 0, fvf);
     }

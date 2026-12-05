@@ -83,7 +83,12 @@ takes. It covers:
   display's picture at 8 and 16 bits a pixel;
 - `voodoo/glide_triangles`: a slice of a Win32 program drawing small
   Gouraud-shaded, depth-tested triangles through the built-in Glide on
-  a Voodoo3, without the card's worker threads.
+  a Voodoo3, without the card's worker threads, drawn in software
+  (`gouraud`) and recorded for an OpenGL renderer that takes every
+  triangle (`recorded`);
+- `voodoo/voodoo_scanlines`: the scanlines of one triangle, about 38,000
+  pixels, through the pipeline the Voodoo software rasterizer picks for
+  Hardcore 4x4's registers, as a raster worker draws them;
 - `render`: a 640x480 frame's rows handed out to three raster threads
   and waited for, all 480 at once and in 64 bands of 7 (448 rows), on
   the 3dfx cards' pool and on the ToadForce's. Only the calling thread
@@ -163,6 +168,20 @@ number. It resumes the machine to `--until-ms` of emulated time through
 the debug server, then quits it. Input, such as the command that starts
 the program, comes from an `--input-script`: `doom.json` above holds
 `[{"type":"type","text":"DOOM\n"}]`.
+
+A program that needs a configuration of its own, such as a Windows game
+on the built-in Windows 98 with a Voodoo3, runs from the file that
+`--config FILE` names, which takes the place of `--no-config`. Its paths
+are the ones WSL sees (`/mnt/d/...`). A drive with an `-overlay` writes
+to that folder, so name the folder with `--fresh DIR` too, once for each
+folder: the script empties it before each build's run, and the tree's
+run starts from the same drives as the base's. Give `--fresh` a folder
+on the Linux side. The script refuses a folder fewer than three levels
+below `/` or below a drive in `/mnt` (`/home/NAME` and
+`/mnt/c/Users/NAME` are homes), and one that holds the home folder, the
+work folder or the checkout. From Git Bash, a path under `/mnt`,
+`/home` or `/root` arrives as Git Bash's Windows path and the script
+turns it back. Give any other Linux path from PowerShell or cmd.
 
 Callgrind counts only inside `Deterministic::step`
 (`src/deterministic.rs`), which runs the machine to the next emulated

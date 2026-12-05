@@ -3,7 +3,8 @@
 //! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
 //! rendered in three VGA modes, a VESA page flip rendered, the Voodoo 3's
 //! desktop drawn, triangles drawn through the built-in Glide on a
-//! Voodoo3, a skinned mesh run through a vertex shader on the
+//! Voodoo3, a triangle's scanlines through the Voodoo software
+//! rasterizer, a skinned mesh run through a vertex shader on the
 //! processor, the 3D cards' raster threads handing out a frame's rows,
 //! and the band of rows the window draws over their picture.
 //!
@@ -19,7 +20,9 @@ mod common;
 
 #[cfg(target_os = "linux")]
 mod counted {
-    use crate::common::{awe32, banshee, glide, guest, memory as mem, overlay, pool, vga, vshader};
+    use crate::common::{
+        awe32, banshee, glide, guest, memory as mem, overlay, pool, raster, vga, vshader,
+    };
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
     use rust_dos::cpu::{CoreMode, Cpu};
@@ -27,6 +30,7 @@ mod counted {
     use rust_dos::video::Frame;
     use rust_dos::voodoo::banshee::Banshee;
     use rust_dos::voodoo::mem::Vram;
+    use rust_dos::voodoo::raster::{RasterState, TriParams};
     use rust_dos::voodoo::workers::Pool as VoodooPool;
     use std::hint::black_box;
 
@@ -141,15 +145,30 @@ mod counted {
     // a small Gouraud-shaded, depth-tested triangle through the built-in
     // Glide over and over, on a Voodoo3 drawing on this thread: each
     // triangle's trap, its register writes and the card's setup and
-    // rasterizing of it.
+    // rasterizing of it. `recorded` has the card record its drawing for
+    // an OpenGL renderer that takes every triangle: the setup, the
+    // recording and what the card keeps for the renderer, and no
+    // rasterizing.
     #[library_benchmark]
     #[bench::gouraud(glide::drawing("icount_glide_triangles"))]
+    #[bench::recorded(glide::drawing_recorded("icount_glide_triangles_recorded"))]
     fn glide_triangles(mut cpu: Box<Cpu>) -> Box<Cpu> {
         glide::slice(&mut cpu);
         cpu
     }
 
-    library_benchmark_group!(name = voodoo; benchmarks = glide_triangles);
+    // The scanlines of a triangle about 38,000 pixels big, with the
+    // registers Hardcore 4x4 draws a race with and one texture unit,
+    // through the pipeline the rasterizer picks for them: the pixel work
+    // of a Voodoo card's raster workers.
+    #[library_benchmark]
+    #[bench::hardcore_4x4(raster::triangle(raster::HARDCORE_4X4))]
+    fn voodoo_scanlines(triangle: (RasterState, TriParams)) -> (RasterState, TriParams) {
+        black_box(raster::draw(&triangle, 1));
+        triangle
+    }
+
+    library_benchmark_group!(name = voodoo; benchmarks = glide_triangles, voodoo_scanlines);
 
     // The raster threads handing out a 640x480 frame's rows and the
     // wait for them, on the 3dfx cards' pool and on the ToadForce's

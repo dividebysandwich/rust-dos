@@ -147,6 +147,13 @@ pub struct Bus {
     /// `guest.rs`.
     pub guest_paging: Option<crate::cpu::paging::GuestPaging>,
     pub guest_fault: Option<(u32, u32)>,
+    /// Whether the page of `guest_fault` is one the program may touch that
+    /// the system's handler puts there: a page of its memory in the page
+    /// file, or of a view of a file, once the handler has made room in the
+    /// pool, or one of the thread's stack below what is committed, which
+    /// the handler grows the stack to. The others are pages the program
+    /// can't reach (`Bus::take_access_violation`).
+    pub guest_fault_waits: bool,
     pub keyboard_buffer: VecDeque<u16>, // Stores (Scancode << 8) | ASCII
     /// How many times a service waited for a key (`Cpu::key_wait`):
     /// `rust-dos run` ends a program that waits for good.
@@ -3285,12 +3292,18 @@ impl Bus {
                 if self.vga.ports().contains(&port) {
                     // A retrace nobody watched may have passed since the
                     // Start Address was last latched: latch it before the
-                    // program writes the next one.
-                    if matches!(port, 0x3D5 | 0x3B5) && matches!(self.vga.crtc_index, 0x0C | 0x0D) {
+                    // program writes the next one. The same goes for the
+                    // panning a retrace's end latches.
+                    let start = matches!(port, 0x3D5 | 0x3B5)
+                        && matches!(self.vga.crtc_index, 0x0C | 0x0D);
+                    let panning = port == 0x3C0
+                        && self.vga.attribute_flip_flop
+                        && self.vga.attribute_index & 0x1F == 0x13;
+                    if start || panning {
                         self.sync_display();
                     }
                     self.vga.io_write(port, value);
-                    if matches!(port, 0x3D5 | 0x3B5) && matches!(self.vga.crtc_index, 0x0C | 0x0D) {
+                    if start {
                         self.update_vbe_start();
                         self.note_display_start();
                     }
@@ -3704,6 +3717,11 @@ impl Bus {
             self.vga.mark_dirty_full();
         }
         let now = self.clock.now_ns();
+        // The panning a retrace that ended since took, before the next
+        // retrace's start latches the Start Address that goes with it.
+        if self.vga.retrace_ended(now) {
+            self.vga.latch_panning();
+        }
         if self.vga.retrace_began(now) {
             if self.virge() {
                 self.virge.set_status(crate::video::s3::virge::STAT_VSY);

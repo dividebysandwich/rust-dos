@@ -5,6 +5,7 @@
 //! programs and icon files are made into USER's icons (extract.rs).
 
 pub(crate) mod browse;
+pub(crate) mod desk;
 mod exec;
 mod extract;
 mod fileop;
@@ -215,6 +216,8 @@ static APIS: &[Api] = &[
     stdcall("ExtractIconExA", 231, 5, extract::extract_icon_ex_a),
     stdcall("ExtractIconEx", 230, 5, extract::extract_icon_ex_a),
     stdcall("ExtractIconExW", 232, 5, extract::extract_icon_ex_w),
+    stdcall("Control_RunDLL", 148, 4, desk::control_run_dll),
+    stdcall("DisplayDialogProc", 0, 4, desk::dialog_proc),
 ];
 
 /// The vtables, by their places in this list (link.rs's and folder.rs's
@@ -338,6 +341,12 @@ fn as_shell<R>(cpu: &mut Cpu, work: impl FnOnce(&mut Cpu) -> R) -> R {
 /// (folders.rs).
 pub fn make_directories(cpu: &mut Cpu, path: &str) {
     folders::make_directories(cpu, path);
+}
+
+/// Make the special folder at `path`, read from the Shell Folders key
+/// `key`, and the special folders inside it (`folders::make_folder`).
+pub fn make_folder(cpu: &mut Cpu, key: u32, path: &str) {
+    folders::make_folder(cpu, Some(key), path);
 }
 
 /// The process `pid` ended.

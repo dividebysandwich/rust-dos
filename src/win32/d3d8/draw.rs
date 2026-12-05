@@ -9,7 +9,7 @@
 
 use super::super::ddraw::d3d::draw as inner_draw;
 use super::super::ddraw::d3d::pipeline::{self, Blend, Layout, Processed, Vertex};
-use super::device::{Device, get, inner, this_device};
+use super::device::{Constants, Device, get, inner, this_id};
 use super::program::Program;
 use super::shader::{
     self, Decl, REG_BLENDINDICES, REG_BLENDWEIGHT, REG_DIFFUSE, REG_NORMAL, REG_NORMAL2,
@@ -40,16 +40,23 @@ struct Source {
     stride: u32,
 }
 
-/// The streams of the device `d`, as its vertex buffers have them: from
-/// Direct3D 9's offset into each, past which a buffer has to have
+/// The streams of the device `id`, as its vertex buffers have them:
+/// from Direct3D 9's offset into each, past which a buffer has to have
 /// something.
-fn sources(cpu: &mut Cpu, d: &Device) -> Vec<Option<Source>> {
-    d.streams
+fn sources(cpu: &mut Cpu, id: u32) -> Vec<Option<Source>> {
+    let Some(d) = get(cpu, id) else {
+        return Vec::new();
+    };
+    let streams: Vec<(u32, u32, u32)> = d
+        .streams
         .iter()
         .enumerate()
-        .map(|(k, &(vb, stride))| {
-            let b = state(cpu).object(vb)?.buffer.clone()?;
-            let offset = d.nine.as_ref().map_or(0, |n| n.offset(k));
+        .map(|(k, &(vb, stride))| (vb, stride, d.nine.as_ref().map_or(0, |n| n.offset(k))))
+        .collect();
+    streams
+        .into_iter()
+        .map(|(vb, stride, offset)| {
+            let b = state(cpu).object(vb)?.buffer.as_ref()?;
             if offset >= b.size {
                 return None;
             }
@@ -222,15 +229,15 @@ const VBF_0WEIGHTS: u32 = 256;
 /// software vertex processing, which every device here does.
 const INDEXED_MATRICES: u32 = 256;
 
-/// How many world matrices indexed blending of the device `d` needs: up
+/// How many world matrices indexed blending of a device needs, whose
+/// world matrices past the fourth are `worlds` (`Device::worlds`): up
 /// to one past the last it has set, with the four the inner device
 /// keeps, and one identity more. An index past them names a matrix
 /// that is still the identity, so `Blend::Weights` takes it as the last
 /// of its matrices, and a draw doesn't copy all 256 when a program sets
 /// a few dozen.
-fn indexed_matrices(d: &Device) -> usize {
-    let last = d
-        .worlds
+fn indexed_matrices(worlds: &[(u32, [u32; 16])]) -> usize {
+    let last = worlds
         .iter()
         .filter_map(|w| w.0.checked_sub(256))
         .filter(|&k| k < INDEXED_MATRICES)
@@ -239,7 +246,7 @@ fn indexed_matrices(d: &Device) -> usize {
     last as usize + 2
 }
 
-/// How the device `id` (`d`) blends vertices of `layout`, if it does:
+/// How the device `id` blends vertices of `layout`, if it does:
 /// as D3DRS_VERTEXBLEND says, which Direct3D 8's software vertex
 /// processing does on the processor whatever the card can do.
 ///
@@ -250,7 +257,7 @@ fn indexed_matrices(d: &Device) -> usize {
 /// to 3, which the documentation says indexing disabled amounts to. A
 /// vertex without weights is drawn by the world matrix alone when the
 /// state asks for some, as Wine's `process_vertices_strided` has it.
-fn blend(cpu: &mut Cpu, id: u32, d: &Device, layout: &Layout) -> Option<Blend> {
+fn blend(cpu: &mut Cpu, id: u32, layout: &Layout) -> Option<Blend> {
     if layout.rhw {
         return None;
     }
@@ -263,7 +270,12 @@ fn blend(cpu: &mut Cpu, id: u32, d: &Device, layout: &Layout) -> Option<Blend> {
         _ => return None,
     };
     let indexed = i.state(RS_INDEXEDVERTEXBLENDENABLE) != 0 && layout.indices.is_some();
-    let matrices = world_matrices(d, i, if indexed { indexed_matrices(d) } else { 4 });
+    // Only a draw that blends copies the device's world matrices past
+    // the inner device's, and none of its other fields.
+    let worlds = get(cpu, id)?.worlds.clone();
+    let i = inner(cpu, id)?;
+    let n = if indexed { indexed_matrices(&worlds) } else { 4 };
+    let matrices = world_matrices(&worlds, i, n);
     Some(Blend::Weights {
         count,
         indexed,
@@ -291,10 +303,10 @@ fn draw_vertices(
     if count > MAX_VERTICES {
         return D3DERR_INVALIDCALL;
     }
-    let Some(d) = get(cpu, id).cloned() else {
+    let Some((shading, inner)) = get(cpu, id).map(|d| (shading(d), d.inner)) else {
         return D3DERR_INVALIDCALL;
     };
-    let Some(shading) = shading(&d) else {
+    let Some(shading) = shading else {
         return D3DERR_INVALIDCALL;
     };
     match shading {
@@ -309,21 +321,21 @@ fn draw_vertices(
             let vertices: Vec<Vertex> = (0..count)
                 .map(|k| layout.read(vertex_bytes(&bytes, src.stride, k, len)))
                 .collect();
-            let b = blend(cpu, id, &d, &layout);
+            let b = blend(cpu, id, &layout);
             let _ =
-                inner_draw::draw_blended(cpu, d.inner, 8, &layout, kind, &vertices, order, 0, b);
+                inner_draw::draw_blended(cpu, inner, 8, &layout, kind, &vertices, order, 0, b);
         }
         Shading::Decl(decl, program) => {
             let Some(regs) = registers(cpu, &decl, sources, first, count) else {
                 return D3DERR_INVALIDCALL;
             };
             if let Some(program) = program {
-                run_function(cpu, &d, kind, &program, &regs, order);
+                run_function(cpu, id, kind, &program, &regs, order);
             } else {
                 let (layout, vertices) = decl_vertices(&decl, &regs);
-                let b = blend(cpu, id, &d, &layout);
+                let b = blend(cpu, id, &layout);
                 let _ = inner_draw::draw_blended(
-                    cpu, d.inner, 8, &layout, kind, &vertices, order, 0, b,
+                    cpu, inner, 8, &layout, kind, &vertices, order, 0, b,
                 );
             }
         }
@@ -331,25 +343,53 @@ fn draw_vertices(
     D3D_OK
 }
 
+/// What a vertex shader's program reads of its device besides the
+/// vertices: the float constants, which the device shares
+/// (`Constants`), and Direct3D 9's integer and boolean ones. Taken from
+/// the device so that the call needn't copy it.
+struct ShaderInputs {
+    floats: Constants,
+    ints: Vec<[u32; 4]>,
+    bools: Vec<u32>,
+}
+
+impl ShaderInputs {
+    fn of(d: &Device) -> ShaderInputs {
+        let (ints, bools) = d
+            .nine
+            .as_ref()
+            .map_or((Vec::new(), Vec::new()), |n| (n.vs_int.clone(), n.vs_bool.clone()));
+        ShaderInputs {
+            floats: d.constants.clone(),
+            ints,
+            bools,
+        }
+    }
+
+    fn bindings<'a>(&'a self, program: &Program) -> super::program::Bindings<'a> {
+        program.bindings(&self.floats, &self.ints, &self.bools)
+    }
+}
+
 /// Run the vertices' registers through a shader's program and draw
 /// what comes out.
 fn run_function(
     cpu: &mut Cpu,
-    d: &Device,
+    id: u32,
     kind: u32,
     program: &Program,
     regs: &[[[f32; 4]; REGISTERS]],
     order: Option<&[u32]>,
 ) {
+    let Some((inner, inputs)) = get(cpu, id).map(|d| (d.inner, ShaderInputs::of(d))) else {
+        return;
+    };
     let layout = Layout::default();
-    let Some(setup) = inner_draw::setup(cpu, Pass::Draw, d.inner, 8, &layout, 0) else {
+    let Some(setup) = inner_draw::setup(cpu, Pass::Draw, inner, 8, &layout, 0) else {
         return;
     };
     let clamp = |c: [f32; 4]| c.map(|x| x.clamp(0.0, 1.0));
-    let bindings = match d.nine.as_ref() {
-        Some(n) => program.bindings(&d.constants, &n.vs_int, &n.vs_bool),
-        None => program.bindings(&d.constants, &[], &[]),
-    };
+    let bindings = inputs.bindings(program);
     let verts: Vec<Processed> = program
         .run(&bindings, regs)
         .into_iter()
@@ -376,7 +416,7 @@ fn run_function(
         }
     };
     if let Some(prims) = pipeline::assemble(kind, order) {
-        inner_draw::draw_processed(cpu, d.inner, &setup, &verts, &prims);
+        inner_draw::draw_processed(cpu, inner, &setup, &verts, &prims);
     }
 }
 
@@ -385,14 +425,14 @@ pub fn draw_primitive(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, kind, start, prims] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let Some(count) = vertex_count(kind, prims) else {
         return Some(D3DERR_INVALIDCALL);
     };
     if prims == 0 {
         return Some(D3D_OK);
     }
-    let sources = sources(cpu, &d);
+    let sources = sources(cpu, id);
     Some(draw_vertices(cpu, id, kind, &sources, start, count, None))
 }
 
@@ -443,26 +483,30 @@ pub fn draw_indexed_primitive(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, kind, _, _, start, prims] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let Some(count) = vertex_count(kind, prims) else {
         return Some(D3DERR_INVALIDCALL);
     };
     if prims == 0 {
         return Some(D3D_OK);
     }
-    let (ib, base) = d.indices;
-    let Some(b) = state(cpu).object(ib).and_then(|o| o.buffer.clone()) else {
+    let Some((ib, base)) = get(cpu, id).map(|d| d.indices) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let size = index_size(b.format);
+    let Some((format, memory, size_of)) =
+        state(cpu).object(ib).and_then(|o| o.buffer.as_ref()).map(|b| (b.format, b.memory, b.size))
+    else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let size = index_size(format);
     let end = (start as u64 + count as u64) * size as u64;
-    if end > b.size as u64 {
+    if end > size_of as u64 {
         return Some(D3DERR_INVALIDCALL);
     }
-    let Some(indices) = read_indices(cpu, b.memory + start * size, size, count, base) else {
+    let Some(indices) = read_indices(cpu, memory + start * size, size, count, base) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let sources = sources(cpu, &d);
+    let sources = sources(cpu, id);
     Some(draw_indexed(cpu, id, kind, &sources, &indices))
 }
 
@@ -489,7 +533,7 @@ pub fn draw_primitive_up(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, kind, prims, at, stride] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let Some(count) = vertex_count(kind, prims) else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -510,7 +554,7 @@ pub fn draw_indexed_primitive_up(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, kind, _, _, prims, index_at, format, at, stride] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let Some(count) = vertex_count(kind, prims) else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -536,8 +580,9 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, start, dest_index, count, dest, flags] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
-    let Some(Shading::Fixed(layout)) = shading(&d) else {
+    let id = hr!(this_id(cpu, this));
+    let Some((Some(Shading::Fixed(layout)), inner)) = get(cpu, id).map(|d| (shading(d), d.inner))
+    else {
         return Some(D3DERR_INVALIDCALL);
     };
     let Ok((_, out)) = super::resource::buffer_of(cpu, dest) else {
@@ -550,7 +595,7 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out.index || end > out.size as u64 {
         return Some(D3DERR_INVALIDCALL);
     }
-    let sources = sources(cpu, &d);
+    let sources = sources(cpu, id);
     let Some(src) = sources.first().copied().flatten() else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -562,12 +607,12 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .map(|k| layout.read(vertex_bytes(&bytes, src.stride, k, len)))
         .collect();
     // The vertices written keep their sets, as Direct3D 7's do.
-    let Some(mut setup) = inner_draw::setup(cpu, Pass::Process, d.inner, 8, &layout, 0)
+    let Some(mut setup) = inner_draw::setup(cpu, Pass::Process, inner, 8, &layout, 0)
         .map(pipeline::Setup::for_sets)
     else {
         return Some(D3DERR_INVALIDCALL);
     };
-    setup.blend = blend(cpu, id, &d, &layout);
+    setup.blend = blend(cpu, id, &layout);
     let processed = pipeline::process(&setup, &vertices, &layout);
     // D3DPV_DONOTCOPYDATA: only the position.
     let position_only = flags & 1 != 0;
@@ -697,8 +742,13 @@ pub fn process_vertices_shader(
     let [this, start, dest_index, count, dest, flags] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
-    let Some(Shading::Decl(decl, Some(program))) = shading(&d) else {
+    let id = hr!(this_id(cpu, this));
+    let Some((shading, inner, inputs)) =
+        get(cpu, id).map(|d| (shading(d), d.inner, ShaderInputs::of(d)))
+    else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let Some(Shading::Decl(decl, Some(program))) = shading else {
         return None;
     };
     let Ok((_, buffer)) = super::resource::buffer_of(cpu, dest) else {
@@ -731,18 +781,15 @@ pub fn process_vertices_shader(
     if buffer.index || out.size == 0 || end > buffer.size as u64 || count > MAX_VERTICES {
         return Some(D3DERR_INVALIDCALL);
     }
-    let sources = sources(cpu, &d);
+    let sources = sources(cpu, id);
     let Some(regs) = registers(cpu, &decl, &sources, start, count) else {
         return Some(D3DERR_INVALIDCALL);
     };
     let layout = Layout::default();
-    let Some(setup) = inner_draw::setup(cpu, Pass::Process, d.inner, 8, &layout, 0) else {
+    let Some(setup) = inner_draw::setup(cpu, Pass::Process, inner, 8, &layout, 0) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let bindings = match d.nine.as_ref() {
-        Some(n) => program.bindings(&d.constants, &n.vs_int, &n.vs_bool),
-        None => program.bindings(&d.constants, &[], &[]),
-    };
+    let bindings = inputs.bindings(&program);
     let clamp = |c: [f32; 4]| c.map(|x| x.clamp(0.0, 1.0));
     // D3DPV_DONOTCOPYDATA: only the position.
     let position_only = flags & 1 != 0;
@@ -781,13 +828,13 @@ pub fn process_vertices_shader(
 /// DrawRectPatch(this, handle, segments, info) and DrawTriPatch: the
 /// card has no patches.
 pub fn draw_patch(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3DERR_INVALIDCALL)
 }
 
 /// DeletePatch(this, handle).
 pub fn delete_patch(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3DERR_INVALIDCALL)
 }
 

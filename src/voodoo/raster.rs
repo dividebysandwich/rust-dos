@@ -1326,10 +1326,16 @@ macro_rules! variants {
 // fogged and not, V25 its untextured one, and C8 its other blends and
 // its point-sampled textures.
 //
+// V26 and C9 are Hardcore 4x4 on the built-in GLIDE2X.DLL, on a Voodoo3
+// or a Voodoo Graphics: TMU 0's texel with its alpha times the iterated
+// colour (fbzColorPath 0x0C00_2425), depth from W. V26 is the state it
+// draws every triangle of a race with, alpha-tested and blended, and C9
+// its colour path with other blends, fog and texture formats.
+//
 // A triangle whose TMU 0 ignores TMU 1 draws with one unit (`units`), so
-// V0, V1, V16, V17, V20, V21, V23, V24 and C3-C8 are one-unit variants:
-// they take those triangles whatever TMU 1 holds, on a Voodoo Graphics,
-// Voodoo2 or Voodoo3 as on a Banshee, which has one unit.
+// V0, V1, V16, V17, V20, V21, V23, V24, V26 and C3-C9 are one-unit
+// variants: they take those triangles whatever TMU 1 holds, on a Voodoo
+// Graphics, Voodoo2 or Voodoo3 as on a Banshee, which has one unit.
 variants! {
     V0: 1, full[0x90110, 0x0D42_0009, 0x0004_0400, 0, 0x8C26_1A0F, 0];
     V1: 1, full[0x90110, 0x0D42_0009, 0x0000_6010, 0, 0x8C26_130F, 0];
@@ -1355,6 +1361,7 @@ variants! {
     V23: 1, full[0x90118, 0x0D42_2429, 0x0004_0400, 0x01, 0x8C26_150F, 0];
     V24: 1, full[0x90118, 0x0D42_2429, 0x0004_0400, 0, 0x8C26_150F, 0];
     V25: 0, full[0x90118, 0x0542_610A, 0x0004_5110, 0, 0, 0];
+    V26: 1, full[0x90118, 0x0C00_2425, 0x0004_511D, 0, 0x0C26_1BCF, 0];
     C0: 2, combine_only[0x0D42_2409, 0x8000_0006, 0x8C26_1A0F];
     C1: 2, combine_only[0x0C48_2405, 0x8000_0006, 0x8C26_1C0F];
     C2: 2, combine_only[0x0000_2401, 0x0000_0507, 0x0824_1507];
@@ -1364,6 +1371,7 @@ variants! {
     C6: 1, combine_only[0x0C58_2405, 0x0C26_1A0F, 0];
     C7: 1, combine_only[0x0C58_0004, 0x0C26_1A0F, 0];
     C8: 1, combine_only[0x0D42_2429, 0x8C26_150F, 0];
+    C9: 1, combine_only[0x0C00_2425, 0x0C26_1BCF, 0];
 }
 
 /// The texture units a triangle with `texcount` units and `st`'s registers
@@ -1990,7 +1998,9 @@ pub(crate) mod tests {
 
     /// A triangle's parameters with every iterator moving, so that depth,
     /// fog, the texture's level of detail and the colours change along a
-    /// scanline and down the rows.
+    /// scanline and down the rows. W starts at 0.5 and stays below 1.0 in
+    /// `draw_rows`: from 1.0 up, the depth and fog taken from W
+    /// (`wfloat`) are 0 at every pixel.
     pub(crate) fn moving_parameters() -> TriParams {
         let tp = TmuParams {
             starts: 10 << 32,
@@ -2010,7 +2020,7 @@ pub(crate) mod tests {
             startb: 20 << 12,
             starta: 200 << 12,
             startz: 0x4000 << 12,
-            startw: 1 << 32,
+            startw: 1 << 31,
             drdx: 1 << 10,
             dgdx: 1 << 9,
             dbdx: 1 << 8,
@@ -2441,3 +2451,7 @@ mod rage_rally_state_tests;
 #[cfg(test)]
 #[path = "raster/redguard_state_tests.rs"]
 mod redguard_state_tests;
+
+#[cfg(test)]
+#[path = "raster/hardcore_4x4_state_tests.rs"]
+mod hardcore_4x4_state_tests;

@@ -4,6 +4,7 @@
     python tools/test_icount.py
 """
 
+import argparse
 import importlib.util
 import json
 import pathlib
@@ -104,6 +105,46 @@ class Trees(unittest.TestCase):
         self.assertEqual(icount.arg_to_wsl("C:/Program Files/Git/mnt/d/g"), "/mnt/d/g")
         self.assertEqual(icount.arg_to_wsl("--cycles"), "--cycles")
         self.assertEqual(icount.arg_to_wsl("/mnt/d/g"), "/mnt/d/g")
+        self.assertEqual(icount.arg_to_wsl("C:/Program Files/Git/home/me/o"), "/home/me/o")
+        self.assertEqual(icount.arg_to_wsl("C:/Program Files/Git/root/o"), "/root/o")
+
+    def test_script_paths(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows paths")
+        here = icount.to_wsl(".")
+        self.assertEqual(icount.path_to_wsl(r"fixtures\x.conf"), here + "/fixtures/x.conf")
+        self.assertEqual(icount.path_to_wsl("/home/me/o"), "/home/me/o")
+        self.assertEqual(icount.path_to_wsl(r"D:\o"), "/mnt/d/o")
+
+
+class Fresh(unittest.TestCase):
+    def setUp(self):
+        if sys.platform == "win32":
+            self.skipTest("Linux paths")
+
+    def refused(self, folder, work="/nowhere/at/all/work"):
+        args = argparse.Namespace(fresh=[folder], repo=None)
+        with self.assertRaises(SystemExit):
+            icount.fresh_folders(args, pathlib.Path(work))
+
+    def test_refuses_folders_near_the_root_or_a_home(self):
+        for folder in ("/", "/home", "/home/me", "/mnt/c", "/mnt/c/Users", "/mnt/c/Users/me"):
+            self.refused(folder)
+
+    def test_refuses_a_folder_that_holds_the_work_folder(self):
+        self.refused("/nowhere/at/all", work="/nowhere/at/all/work")
+
+    def test_empties_each_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp) / "a" / "overlay"
+            (folder / "sub").mkdir(parents=True)
+            (folder / "sub" / "f").write_text("x")
+            args = argparse.Namespace(fresh=[str(folder)], repo=None)
+            found = icount.fresh_folders(args, pathlib.Path("/nowhere/at/all/work"))
+            self.assertEqual(found, [folder.resolve()])
+            icount.empty_folders(found)
+            self.assertTrue(folder.is_dir())
+            self.assertEqual(list(folder.iterdir()), [])
 
 
 CALLGRIND = """# callgrind format
@@ -186,6 +227,30 @@ class Program(unittest.TestCase):
         self.assertEqual(calls, [("POST", "/api/control/resume")]
                          + [("GET", "/api/control/wait")] * 3
                          + [("POST", "/api/control/quit")])
+
+    def test_a_config_takes_no_configs_place(self):
+        class Proc:
+            stdout = iter(["[DEBUG] Debug server listening on http://127.0.0.1:4321/\n"])
+            returncode = 0
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout=None):
+                return self.returncode
+
+        replies = iter([{"op": 7}, {"reason": "time"}, {}])
+        popen = mock.Mock(return_value=Proc())
+        with mock.patch.object(icount.subprocess, "Popen", popen), \
+                mock.patch.object(icount, "api", lambda *a, **k: next(replies)):
+            icount.run_program("vg", "rust-dos", 3000, ["-x"], "out", {}, "/w/g.conf")
+        cmd = popen.call_args[0][0]
+        self.assertNotIn("--no-config", cmd)
+        i = cmd.index("rust-dos")
+        self.assertEqual(cmd[i + 1:i + 3], ["--config", "/w/g.conf"])
+        self.assertEqual(cmd[-1], "-x")
+        for arg in icount.PROGRAM_ARGS[1:]:
+            self.assertIn(arg, cmd)
 
     def test_report_unchanged(self):
         same = (5, {"main": 5})

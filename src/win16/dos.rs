@@ -82,8 +82,8 @@ fn tb(cpu: &Cpu) -> (u16, u32) {
 /// block of conventional memory the DOS process owns, which the program
 /// DOS loaded, whose block is mostly all of it, gives up the end of. The
 /// blocks are DOS's own whichever process's page tables are on: a Win32
-/// process's, which has no first megabyte, when it makes the Win16
-/// process for its 16-bit calls (flat.rs).
+/// process's, whose first megabyte is the system's only below A000, when
+/// it makes the Win16 process for its 16-bit calls (flat.rs).
 pub fn init(cpu: &mut Cpu) -> Result<(), String> {
     let seg = crate::win32::dos(cpu, |cpu| {
         let psp = cpu.bus.win32.psp;

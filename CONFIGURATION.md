@@ -3117,21 +3117,28 @@ downloader Heroic uses) leaves them there, and a file the install's
 folder lacks is read from there. The profile gets the CPU, memory, video,
 sound, joystick and keyboard settings the configuration has, the drives
 its `[autoexec]` mounts (CD images included), and its commands but EXIT;
-what doesn't come across goes to the log. DOSBox Staging's
-`cpu_cycles` and `cpu_cycles_protected` become `cycles` (a real-mode speed
-with a faster protected mode is `auto` with that speed), `CONFIG -SET`
-lines become the profile's settings, and `LOADFIX` runs the program it
-names (programs load above 64 KB anyway). A value rust-dos can't have,
-such as a Sound Blaster on IRQ 4, is left out for the default. A
-configuration that mounts no C: gets its own folder as C:, and paths it
-doesn't find from its folder are looked for in the folders up to four
-levels above, as collections such as eXoDOS run DOSBox from their root.
-[Packages](GAME-PACKAGES.md#packages-made-for-dosbox) made for DOSBox
-are imported the same way. A GOG install whose launcher starts a Windows
+what doesn't come across goes to the log. DOSBox's `cycles=max`, with or
+without a share of the host and a limit, becomes `cycles=auto`, as does
+DOSBox Staging's `cpu_cycles=max`. eXoDOS sets DOSBox's `max`, as many
+cycles as the host can run, for many games. rust-dos's `auto` finds the
+speed a game needs from its frames, and its `max` runs code in either mode
+as fast as the host can, often several times a 486's speed, too fast for
+games that time their loop by the timer. A fixed speed, and `auto` with a
+real-mode speed, stay as they are. DOSBox Staging's `cpu_cycles` and
+`cpu_cycles_protected` become `cycles` (a real-mode speed with a faster
+protected mode is `auto` with that speed), `CONFIG -SET` lines become the
+profile's settings, and `LOADFIX` runs the program it names (programs load
+above 64 KB anyway). A value rust-dos can't have, such as a Sound Blaster
+on IRQ 4, is left out for the default. A configuration that mounts no C:
+gets its own folder as C:, and paths it doesn't find from its folder are
+looked for in the folders up to four levels above, as collections such as
+eXoDOS run DOSBox from their root.
+[Packages](GAME-PACKAGES.md#packages-made-for-dosbox) made for DOSBox are
+imported the same way. A GOG install whose launcher starts a Windows
 program instead of DOSBox becomes a profile for the [built-in
-Windows](#windows-games): its folder is C:, and the commands change to
-the task's working folder and run the program by its DOS names, with
-its arguments.
+Windows](#windows-games): its folder is C:, and the commands change to the
+task's working folder and run the program by its DOS names, with its
+arguments.
 
 The settings window's **Games** page lists the profiles. Enter launches a
 game at the DOS prompt: its settings apply on top of the configuration's,
@@ -3604,6 +3611,7 @@ programs don't change.
 | `microprose-player` | The same games | Their PLAYER.EXE, the title and cutscene player, loops forever without the copy protection's data | Skips PLAYER.EXE, when DSWAP.EXE is beside it, with exit code 0 |
 | `td4-intro-camera` | Test Drive 4 (version 1.2 only, on the built-in Windows) | At 60 frames a second the race is seen from just above the car, or at lower rates from too close or too far, for the whole race | Patches 3.EXE as it loads to move the intro's last camera shot by the game's ticks instead of its frames |
 | `cyberswine-texture-leak` | Cyberswine (on the built-in Windows) | At the display setting QUALITY=4 the film stops for good in scene 95, about an hour in, on its last picture with the music still playing; a real PC does the same | Patches PROJECTOR.EXE as it loads so that its search for a free texture descriptor also takes the ones it has lost, which hold nothing and belong to no texture |
+| `hardcore-4x4-quit-fade` | Hardcore 4x4 (the European CD, on the built-in Windows) | Quitting a race from the pause menu can stop the game with a divide error, more often the faster the machine; a real PC does the same | Patches 4X4.EXE as it loads so that the quit's palette fade divides by 1 where it would divide by 0 |
 | `lunicus-win32s` | Lunicus (the CD's version, on the built-in Windows) | The game stops at once with "bad lock use count", on Windows 98 too, which lists it as incompatible | Runs LUNICUS.EXE with Win32s's behaviours: GlobalFlags without the lock count, Windows 3.1's GDI heap, where its LUNIFX.DLL finds the bitmap it draws its frames with, and UTLinearToSelectorOffset's tiled selectors, without which the last rows of the 3D view are noise |
 | `cyberflix-demo-win32s` | Lunicus's CD: the demo player of Cyberflix's games | The demos stop with "bad lock use count" in the same way | The same for PREVIEWS\JDEMO.EXE |
 | `whales-voyage-vesa-intro` | Whale's Voyage (the 1993 CD release) | The CD intro (the "CD-EDITION" title and the story screens) plays in its blocky 320x200 version instead of the sharp 640x400 Super VGA one the CD edition added, on a real PC with VESA in its video BIOS too: its VESA check gives the BIOS a 35-byte buffer for 256 bytes of mode information, which overwrite the intro's code | Patches INTRO.EXE, when WVD.EXE is beside it, as it loads to take the mode information into a 256-byte buffer it no longer needs by then, so the intro finds the 640x400 mode and plays in it. The game after the intro is 320x200 either way |
@@ -3664,6 +3672,22 @@ steps through the camera views, each at its own distance; the fifth
 press reaches the chase view. `voodoo_fps_cap=30` ([3dfx frame rate
 cap](#frame-rate-cap)) holds the intro to 30 frames a second, where
 the shot ends a little behind the chase view's distance.
+
+Hardcore 4x4 keeps a frame's length as a number of 1/60 s, made from
+GetTickCount in steps of 5 ms. Its palette fade divides the time left
+by the frame's length times 4, which gives how many frames the fade has
+left. When a race is quit from its pause menu, the game truncates the
+length before it multiplies. After a frame of 1 to 3 of the clock's
+steps (one of 5 to 15 ms always is, one of 1 to 4 or 16 to 19 ms
+sometimes) the length is 0.3 to 0.9, the product is 0, and the game
+stops with a divide error. Windows 98 gives the game the same clock, so
+a real PC fast enough to draw the pause menu at 60 frames a second
+crashes on most quits. The fix makes a product of 0 into 1, so that
+frame of the fade takes a small step and the fade goes on as after any
+other quit; other products divide as before. It is for 4X4.EXE of
+565248 bytes, from the European CD, SHA-256
+`bb7566f117ff008db41667cb3864e064f13fbb18223d174e2cafb82ce7d3fcb2`. We
+found no official patch of the game.
 
 To add a fix: an entry in `FIXES` in `src/game_fixes.rs` with a name of its
 own, the game, the reason, and how to recognise it; a test that runs it
