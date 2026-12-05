@@ -1656,7 +1656,7 @@ pub(crate) mod tests {
         use super::super::LINEAR;
         let decoded = |frame: &Frame| -> Vec<(u32, u32)> {
             let textures = frame.commands.iter().filter_map(|c| match c {
-                Command::Texture(t) => Some((t.id, t.levels[0].argb[0])),
+                Command::Texture(t) => Some((t.id, t.levels[0].argb(0))),
                 _ => None,
             });
             textures.collect()
@@ -1713,7 +1713,7 @@ pub(crate) mod tests {
             rectangle(v, (0.0, 0.0, 8.0, 8.0), (0.0, 0.0, 0.0));
             let frame = v.take_mirror().unwrap();
             let textures = frame.commands.iter().filter_map(|c| match c {
-                Command::Texture(t) => Some(t.levels[0].argb[0]),
+                Command::Texture(t) => Some(t.levels[0].argb(0)),
                 _ => None,
             });
             textures.collect()
@@ -1995,7 +1995,7 @@ pub(crate) mod tests {
         reg3d(v, FBZ_COLOR_PATH, 0);
         let frame = v.take_mirror().unwrap();
         frame.commands.iter().rev().find_map(|c| match c {
-            Command::Texture(t) => t.levels.first()?.argb.first().copied(),
+            Command::Texture(t) => t.levels.first().map(|l| l.argb(0)),
             _ => None,
         })
     }
