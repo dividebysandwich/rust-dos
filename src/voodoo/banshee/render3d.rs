@@ -614,28 +614,41 @@ pub(crate) mod tests {
 
     /// Drivers write the buffer registers before each batch of triangles,
     /// mostly with the values they had (G-Police's, through Direct3D):
-    /// the triangles after them keep the state of those before.
+    /// the triangles after them keep the state of those before. A stride
+    /// or the auxiliary buffer that changes, with the colour buffer where
+    /// it was, makes it anew.
     #[test]
     fn buffer_registers_written_again_keep_the_raster_state() {
         let mut v = card();
-        let buffers = |v: &mut Voodoo, col: u32| {
+        let buffers = |v: &mut Voodoo, [col, col_stride, aux, aux_stride]: [u32; 4]| {
             reg3d(v, COL_BUFFER_ADDR, col);
-            reg3d(v, COL_BUFFER_STRIDE, 1280);
-            reg3d(v, AUX_BUFFER_ADDR, 0x20_0000);
-            reg3d(v, AUX_BUFFER_STRIDE, 1280);
+            reg3d(v, COL_BUFFER_STRIDE, col_stride);
+            reg3d(v, AUX_BUFFER_ADDR, aux);
+            reg3d(v, AUX_BUFFER_STRIDE, aux_stride);
         };
-        buffers(&mut v, 0x10_0000);
+        let first = [0x10_0000, 1280, 0x20_0000, 1280];
+        buffers(&mut v, first);
         reg3d(&mut v, CLIP_LEFT_RIGHT, 640);
         reg3d(&mut v, CLIP_LOW_Y_HIGH_Y, 480);
         reg3d(&mut v, FBZ_MODE, 1 << 9);
         rectangle(&mut v, (0.0, 0.0, 16.0, 16.0), (255.0, 0.0, 0.0));
         let made = v.raster_states;
-        buffers(&mut v, 0x10_0000);
+        buffers(&mut v, first);
         rectangle(&mut v, (16.0, 0.0, 32.0, 16.0), (255.0, 0.0, 0.0));
         assert_eq!(v.raster_states, made, "the same buffers again");
-        buffers(&mut v, 0x18_0000);
-        rectangle(&mut v, (0.0, 0.0, 16.0, 16.0), (255.0, 0.0, 0.0));
-        assert_eq!(v.raster_states, made + 1, "another colour buffer");
+        // The first three leave the colour buffer where it was, so only
+        // the check in `banshee_buffers` can make their state anew.
+        let changes = [
+            ([0x10_0000, 2560, 0x20_0000, 1280], "another colour stride"),
+            ([0x10_0000, 2560, 0x28_0000, 1280], "another auxiliary buffer"),
+            ([0x10_0000, 2560, 0x28_0000, 2560], "another auxiliary stride"),
+            ([0x18_0000, 2560, 0x28_0000, 2560], "another colour buffer"),
+        ];
+        for (n, (layout, what)) in changes.into_iter().enumerate() {
+            buffers(&mut v, layout);
+            rectangle(&mut v, (0.0, 0.0, 16.0, 16.0), (255.0, 0.0, 0.0));
+            assert_eq!(v.raster_states, made + 1 + n as u64, "{what}");
+        }
     }
 
     /// Without workers, or with none drawing, the move is made at once;
