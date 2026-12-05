@@ -2326,6 +2326,7 @@ impl AutoSpeed {
         self.behind = false;
         self.slipped = None;
         self.fell_at = None;
+        self.retrace_losses = 0;
         self.far_more = 0;
         self.slow_host = None;
     }
@@ -8425,6 +8426,25 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn retraces_lost_before_a_reset_dont_count_after_it() {
+        // Two losses, then another program or a save state loaded: one
+        // loss after that is one in the last 8, no floor.
+        let mut auto = AutoSpeed::new(20_000, None);
+        let m = Measurement {
+            fps: Some(58.0),
+            polling: 0.4,
+            refresh: 59.7,
+            overran: 1,
+            ..game(1.0, 58.0)(20_000)
+        };
+        auto.decide(20_000, &m, true, HOST);
+        auto.decide(20_000, &m, true, HOST);
+        auto.reset();
+        auto.decide(20_000, &m, true, HOST);
+        assert_eq!(auto.floor, None);
     }
 
     #[test]
