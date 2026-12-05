@@ -1125,8 +1125,9 @@ fn bind_imports(
 /// replaces OPENGL32.DLL: the built-in GLU32 draws through the built-in
 /// OPENGL32's contexts, which a program on another OpenGL32 doesn't have.
 /// GLIDE2X.DLL and GLIDE3X.DLL are there with a 3dfx card alone, as 3dfx's
-/// driver brings them, and MSIMG32.DLL and SHLWAPI.DLL from Windows 98
-/// on. The system directory shows the same DLLs as files (dll_files.rs).
+/// driver brings them, and MSIMG32.DLL, SHLWAPI.DLL and RICHED20.DLL from
+/// Windows 98 on. The system directory shows the same DLLs as files
+/// (dll_files.rs).
 pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
     let index = stubs::find_dll(file);
     let win32 = &bus.win32;
@@ -1153,11 +1154,19 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
         .filter(|&i| !from_windows_98(stubs::DLLS[i].name) || version.is_98())
 }
 
-/// Whether the built-in DLL `file` came with Windows 98, so that
-/// Windows 95 doesn't have it: MSIMG32.DLL, and SHLWAPI.DLL, which a
-/// Windows 95 machine has only with Internet Explorer 4 or later.
+/// Whether the built-in DLL `file` came with Windows 98, so that Windows 95
+/// doesn't have it: MSIMG32.DLL; SHLWAPI.DLL, which a Windows 95 machine
+/// has only with Internet Explorer 4 or later; and RICHED20.DLL, Rich Edit
+/// 2.0, which Windows 95 doesn't ship beside its Rich Edit 1.0
+/// (RICHED32.DLL), so a Windows 95 machine has it only from another
+/// product's setup.
 fn from_windows_98(file: &str) -> bool {
-    file == super::msimg32::DLL.name || file == super::shlwapi::DLL.name
+    [
+        super::msimg32::DLL.name,
+        super::shlwapi::DLL.name,
+        super::riched32::DLL20.name,
+    ]
+    .contains(&file)
 }
 
 /// The DLL `file` in the host folder the `win32_dlls` setting names,
