@@ -481,13 +481,8 @@ impl Voodoo {
                 // depth, or uses alpha planes there (whose alpha it may
                 // blend with without writing it), or a fastfill writes it
                 // (`fastfill_row`, which tests nothing): a job that
-                // doesn't leaves it to whatever reads it. The bits are the
-                // same on every card.
-                let aux = match job {
-                    Job::Fastfill { .. } => 1 << 10,
-                    _ => 1 << 4 | 1 << 10 | 1 << 18,
-                };
-                if st.fbz_mode & aux != 0 {
+                // doesn't leaves it to whatever reads it (`aux_bits`).
+                if st.fbz_mode & backlog::aux_bits(job) != 0 {
                     mark(&key.aux, rows);
                 }
             }
@@ -1055,9 +1050,9 @@ impl Voodoo {
         if quiet && !self.gpu_behind.get() {
             return;
         }
-        let start = addr & self.fbi.mask;
+        let start = addr & *self.fbi.mask;
         let end = start as u64 + len as u64;
-        if end > self.fbi.mask as u64 + 1 {
+        if end > *self.fbi.mask as u64 + 1 {
             self.gpu_sync(0, self.fbi.ram.bytes() as u32);
         } else {
             self.gpu_sync(start, end as u32);

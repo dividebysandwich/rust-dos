@@ -158,8 +158,8 @@ pub struct Config {
     /// the last `renderer` line: what draws for a 3dfx card
     /// (`voodoo_renderer`) and for a ToadForce (`toadforce_renderer`).
     /// `renderer()` puts them together.
-    pub voodoo_renderer: Option<crate::voodoo::Renderer>,
-    pub toadforce_renderer: Option<crate::toadforce::Renderer>,
+    pub voodoo_renderer: Option<Renderer>,
+    pub toadforce_renderer: Option<Renderer>,
     /// The lines that set what draws for a 3dfx card and for a ToadForce:
     /// each one's number, from 1, and its text, a `renderer` line or the
     /// card's old line (`renderer_conflict`).
@@ -418,8 +418,8 @@ impl Config {
     /// old lines are never put together with the lines below it.
     pub fn renderer(&self) -> Option<Renderer> {
         let base = self.renderer.filter(|&renderer| renderer != Renderer::Auto);
-        let voodoo = self.voodoo_renderer.map(Renderer::of_voodoo).or(base);
-        let toadforce = self.toadforce_renderer.map(Renderer::of_toadforce).or(base);
+        let voodoo = self.voodoo_renderer.or(base);
+        let toadforce = self.toadforce_renderer.or(base);
         match (voodoo, toadforce) {
             // `renderer=software` with a `toadforce_renderer=auto` line
             // after it asks for software, which `auto` agrees with. Only

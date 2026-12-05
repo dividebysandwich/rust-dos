@@ -97,6 +97,7 @@ pub mod user32;
 pub mod version;
 mod verdll;
 mod vmm;
+mod vmmheap;
 mod vxdldr;
 pub(crate) mod vfw;
 mod wing32;
@@ -334,6 +335,7 @@ const ECX: usize = 1;
 const EDX: usize = 2;
 const EBX: usize = 3;
 const ESP: usize = 4;
+const ESI: usize = 6;
 const EDI: usize = 7;
 
 /// What a call of a function the built-in DLLs lack fails with.

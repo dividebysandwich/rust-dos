@@ -9,14 +9,16 @@
 //! - [`Kind::Code`]: code bytes in conventional memory, patched in place.
 //!   The check runs when a program starts a reset of the Sound Blaster's
 //!   DSP (a write of 1 to base + 6), which a sound driver does before it
-//!   sets anything up. It looks for each fix's first piece of code, and
-//!   patches every copy where every piece is there as the game shipped
-//!   it. A fix that changes what the driver builds as it sets up also
-//!   needs the driver's IRQ handler to be out of the interrupt table. A
-//!   driver that is already set up, as in a save state from a run without
-//!   the fix, has built its tables the old way, and patching the rest
-//!   could make things worse; it stays as it is until the game starts
-//!   again.
+//!   sets anything up, and when it resets the FM chip's timer flags (80h to
+//!   register 4) with both timers masked and stopped, as an FM music driver
+//!   does when it looks for the chip before it plays. It looks for each
+//!   fix's first piece of code, and patches every copy where every piece is
+//!   there as the game shipped it. A fix that changes what the driver
+//!   builds as it sets up also needs the driver's IRQ handler to be out of
+//!   the interrupt table. A driver that is already set up, as in a save
+//!   state from a run without the fix, has built its tables the old way,
+//!   and patching the rest could make things worse; it stays as it is until
+//!   the game starts again.
 //! - [`Kind::SkipAtExec`]: a program by name, which DOS's EXEC doesn't run
 //!   but answers as if it had, with an exit code.
 //! - [`Kind::AtLoad`]: programs by name whose files are patched as DOS
@@ -96,7 +98,8 @@ pub struct CodePatch {
 
 /// How a fix recognises its game, and what it does.
 pub enum Kind {
-    /// Code in memory, patched when a program resets the DSP.
+    /// Code in memory, patched when a program resets the DSP or the FM
+    /// chip's timer flags.
     Code(&'static CodePatch),
     /// A program that EXEC (AL=00h) doesn't run, when its file name is
     /// `program` and, with `beside`, that file is in the same directory.
@@ -861,6 +864,64 @@ const WHALES_VOYAGE_VESA_INTRO: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Jungle Jack's FM music driver, SOUND\SBLASTER.MDI of the Miles Sound
+/// System (15118 bytes, MD5 20fc92cf9e0d0d8e2447cd30252faee4), by offset
+/// in its code segment, where the game's DOS/4GW loader puts the file
+/// as it is, in conventional memory. Its routine that writes an OPL
+/// register reads the status port 6 times after the index and 42 times
+/// after the value, the waits an OPL2 needs. At an ISA bus's
+/// microsecond a read, a chord's writes keep the timer interrupt busy
+/// for 1 to 3.6 ms, and the game, which polls 3DAh for the vertical
+/// retrace's 64 microseconds, misses the retrace whenever they cover it
+/// and shows a frame twice: a stutter in the scrolling a few times a
+/// second, in DOSBox too, and by the same timing on a real PC (#3115).
+/// rust-dos's OPL takes a write at once, so the fix takes both waits
+/// out. Each write keeps its register and value, but with less time in
+/// the interrupt the game's own loop can change songs a few milliseconds
+/// apart from the shipped driver's. The driver's search for the chip
+/// reads the status through another routine, which stays as it is. The
+/// checks are the driver's, not the game's: another game that loads this
+/// build of the driver loses the same waits.
+const JUNGLE_JACK_OPL_DELAY: CodePatch = CodePatch {
+    checks: &[
+        // mov dx,[0CF9h] (the OPL's port) / mov al,bl / out dx,al: the
+        // index.
+        Bytes {
+            at: 0x2855,
+            bytes: &[0x8B, 0x16, 0xF9, 0x0C, 0x8A, 0xC3, 0xEE],
+        },
+        // mov al,cl / inc dx / out dx,al / dec dx: the value.
+        Bytes {
+            at: 0x2863,
+            bytes: &[0x8A, 0xC1, 0x42, 0xEE, 0x4A],
+        },
+        // ret.
+        Bytes {
+            at: 0x286F,
+            bytes: &[0xC3],
+        },
+    ],
+    irq_handler: None,
+    // mov ah,n / in al,dx / dec ah / jne -5: each wait goes, for nops.
+    patches: &[
+        (
+            Bytes {
+                at: 0x285C,
+                bytes: &[0xB4, 0x06, 0xEC, 0xFE, 0xCC, 0x75, 0xFB],
+            },
+            &[0x90; 7],
+        ),
+        (
+            Bytes {
+                at: 0x2868,
+                bytes: &[0xB4, 0x2A, 0xEC, 0xFE, 0xCC, 0x75, 0xFB],
+            },
+            &[0x90; 7],
+        ),
+    ],
+    data: &[],
+};
+
 /// The fixes rust-dos knows.
 pub const FIXES: &[Fix] = &[
     Fix {
@@ -904,6 +965,12 @@ pub const FIXES: &[Fix] = &[
             beside: None,
             exit_code: 1,
         },
+    },
+    Fix {
+        name: "jungle-jack-opl-delay",
+        game: "Jungle Jack",
+        reason: "its music driver's waits for the OPL cover the retrace, and frames show twice",
+        kind: Kind::Code(&JUNGLE_JACK_OPL_DELAY),
     },
     Fix {
         name: "lol2-virtual-size",

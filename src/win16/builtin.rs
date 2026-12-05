@@ -824,7 +824,7 @@ pub fn call(cpu: &mut Cpu, id: u16) {
         return;
     };
     cpu.set_eip(cpu.eip().wrapping_add(crate::win32::TRAP_LEN));
-    if cpu.bus.observe.on {
+    if *cpu.bus.observe.on {
         crate::idle::arguments16(cpu, arg_bytes(api.args) as u32);
     }
     let raw = read_args(cpu, api.args, api.conv);

@@ -304,13 +304,13 @@ impl Settings {
     }
 
     /// What draws for a 3dfx card (`renderer`).
-    pub fn voodoo_renderer(&self) -> crate::voodoo::Renderer {
-        self.renderer.voodoo()
+    pub fn voodoo_renderer(&self) -> super::Renderer {
+        self.renderer
     }
 
     /// What draws a ToadForce's triangles (`renderer`).
-    pub fn toadforce_renderer(&self) -> crate::toadforce::Renderer {
-        self.renderer.toadforce()
+    pub fn toadforce_renderer(&self) -> super::Renderer {
+        self.renderer
     }
 
     /// The guest environment variables every setting asks for. A name two

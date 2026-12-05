@@ -5,8 +5,8 @@
 //! desktop drawn, triangles drawn through the built-in Glide on a
 //! Voodoo3, a triangle's scanlines through the Voodoo software
 //! rasterizer, a skinned mesh run through a vertex shader on the
-//! processor, and the 3D cards' raster threads handing out a frame's
-//! rows.
+//! processor, the 3D cards' raster threads handing out a frame's rows,
+//! and the band of rows the window draws over their picture.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -20,7 +20,9 @@ mod common;
 
 #[cfg(target_os = "linux")]
 mod counted {
-    use crate::common::{awe32, banshee, glide, guest, memory as mem, pool, raster, vga, vshader};
+    use crate::common::{
+        awe32, banshee, glide, guest, memory as mem, overlay, pool, raster, vga, vshader,
+    };
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
     use rust_dos::cpu::{CoreMode, Cpu};
@@ -40,6 +42,7 @@ mod counted {
     #[library_benchmark]
     #[bench::interpreter(guest::running("icount_interpreter", CoreMode::Normal))]
     #[bench::recompiler(guest::running("icount_recompiler", CoreMode::Dynamic))]
+    #[bench::recompiler_voodoo3(guest::running_voodoo3("icount_recompiler_voodoo3"))]
     fn slice(mut cpu: Box<Cpu>) -> Box<Cpu> {
         guest::slice(&mut cpu);
         cpu
@@ -202,10 +205,22 @@ mod counted {
         p
     }
 
+    // The band of rows the window draws over a 640x480 picture, and its
+    // pixels, as both 3D cards find it for each picture they compose
+    // (`common::overlay`): a message's 24 rows and the settings window's
+    // 360.
+    #[library_benchmark]
+    #[bench::message(overlay::case("message"))]
+    #[bench::window(overlay::case("window"))]
+    fn overlay_band(mut case: (Frame, Frame, Vec<u8>)) -> (Frame, Frame, Vec<u8>) {
+        black_box(overlay::band(&mut case));
+        case
+    }
+
     library_benchmark_group!(
         name = render;
         benchmarks = pool_voodoo_frame, pool_voodoo_bands, pool_toadforce_frame,
-            pool_toadforce_bands
+            pool_toadforce_bands, overlay_band
     );
 
     // A draw's 1024 vertices of a skinned mesh through a vertex shader

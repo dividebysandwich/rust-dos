@@ -782,7 +782,7 @@ impl Voodoo {
                 v_offset: b.reg(VID_OVERLAY_DVDY_OFFSET) & 0x7_FFFF,
             }
         });
-        let (ram, mask) = (&self.fbi.ram, self.fbi.mask);
+        let (ram, mask) = (&self.fbi.ram, *self.fbi.mask);
         let cursor = (f.cfg & VIDPROC_CURSOR != 0).then(|| {
             let loc = b.reg(HW_CUR_LOC);
             let pattern = b.reg(HW_CUR_PAT_ADDR) & 0xFF_FFF0;

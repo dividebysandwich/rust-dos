@@ -6,7 +6,7 @@ use std::cell::Cell;
 
 pub struct VgaCard {
     /// The adapter programs see (`machine`).
-    pub adapter: super::adapter::Adapter,
+    pub adapter: crate::voodoo::watch::Watched<super::adapter::Adapter>,
     /// The S3 Trio64's own registers, on `Adapter::S3`.
     pub s3: super::s3::S3,
     /// The Tseng ET4000's, on `Adapter::Et4000`.
@@ -186,7 +186,7 @@ impl Default for VgaCard {
 impl VgaCard {
     pub fn new() -> Self {
         let mut vga = Self {
-            adapter: super::adapter::Adapter::default(),
+            adapter: crate::voodoo::watch::Watched::new(super::adapter::Adapter::default()),
             s3: super::s3::S3::new(),
             et4000: super::et4000::Et4000::new(),
             sequencer_index: 0,
@@ -382,7 +382,7 @@ impl VgaCard {
 
     /// The adapter and the monitor programs see.
     pub fn setup(&self) -> super::adapter::VideoSetup {
-        super::adapter::VideoSetup { adapter: self.adapter, mono_monitor: self.mono_monitor }
+        super::adapter::VideoSetup { adapter: *self.adapter, mono_monitor: self.mono_monitor }
     }
 
     /// Sum DAC entries `range` to shades of grey, 30% red, 59% green and
@@ -447,7 +447,7 @@ impl VgaCard {
     /// B0000h when the Graphics Miscellaneous register maps memory there
     /// (the monochrome text mode 7). The CGA's 16 KB show twice.
     pub fn text_window(&self) -> (usize, usize, usize) {
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga | super::adapter::Adapter::Tandy | super::adapter::Adapter::Pcjr => {
                 return (0xB8000, 0x8000, 0x3FFF);
             }
@@ -484,7 +484,7 @@ impl VgaCard {
     /// the bright background colours (Attribute Mode Control bit 3, in a
     /// text mode; the CGA's Mode Control bit 5).
     pub fn blinks(&self) -> bool {
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga => return self.cga_mode & 0x22 == 0x20,
             super::adapter::Adapter::Tandy | super::adapter::Adapter::Pcjr => return self.gate_array_blinks(),
             super::adapter::Adapter::Hercules => return self.herc_mode & 0x22 == 0x20,
@@ -1091,13 +1091,13 @@ impl VgaCard {
         self.mark_dirty_full();
         self.mode12_rows = false;
         self.latched_start_addr = 0;
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga => return self.cga_set_mode(mode),
             super::adapter::Adapter::Tandy | super::adapter::Adapter::Pcjr => return self.tandy_set_mode(mode),
             super::adapter::Adapter::Hercules => return self.herc_set_mode(),
             _ => {}
         }
-        let regs = match self.adapter {
+        let regs = match *self.adapter {
             super::adapter::Adapter::Ega => super::modes::ega_mode_regs(mode),
             _ => super::modes::mode_regs(mode),
         };
@@ -1186,7 +1186,7 @@ impl VgaCard {
     /// The timing the CRTC's registers describe, if it is one a monitor
     /// shows.
     fn registers_timing(&self) -> Option<CrtTiming> {
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga | super::adapter::Adapter::Tandy | super::adapter::Adapter::Pcjr => {
                 self.cga_timing()
             }
@@ -1271,7 +1271,7 @@ impl Device for VgaCard {
         // Static slices so the bus can check port ownership without
         // allocating on every I/O (palette updates do >1000 port writes).
         let color = self.misc_output_reg & 0x01 != 0;
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga => super::cga::PORTS,
             super::adapter::Adapter::Tandy => super::tandy::TANDY_PORTS,
             super::adapter::Adapter::Pcjr => super::tandy::PCJR_PORTS,
@@ -1284,7 +1284,7 @@ impl Device for VgaCard {
     }
 
     fn io_read(&mut self, port: u16) -> u8 {
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga => return self.cga_io_read(port),
             super::adapter::Adapter::Tandy | super::adapter::Adapter::Pcjr => return self.tandy_io_read(port),
             super::adapter::Adapter::Hercules => return self.herc_io_read(port),
@@ -1384,7 +1384,7 @@ impl Device for VgaCard {
     }
 
     fn io_write(&mut self, port: u16, value: u8) {
-        match self.adapter {
+        match *self.adapter {
             super::adapter::Adapter::Cga => return self.cga_io_write(port, value),
             super::adapter::Adapter::Tandy | super::adapter::Adapter::Pcjr => return self.tandy_io_write(port, value),
             super::adapter::Adapter::Hercules => return self.herc_io_write(port, value),
@@ -1684,7 +1684,7 @@ mod tests {
     #[test]
     fn mode_12_writes_fall_back_for_larger_vga_planes() {
         let mut vga = VgaCard::new();
-        vga.adapter = super::super::adapter::Adapter::Et4000;
+        *vga.adapter = super::super::adapter::Adapter::Et4000;
         vga.set_memory(0x40000);
         vga.set_video_mode(VideoMode::Vga640x480);
         vga.clear_dirty();
