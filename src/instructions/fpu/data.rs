@@ -474,10 +474,11 @@ const LN2: Constant = Constant {
 };
 
 /// Push a constant rounded by the control word's rounding control, as a
-/// 387 and every later FPU does (Intel SDM, FLD1/FLDL2T/...: "the
-/// constant is rounded as specified by the RC field"). The constants are
-/// positive, so rounding down and toward zero give the same. The
-/// precision control doesn't apply to them.
+/// 387 and every later FPU does. The Intel SDM's FLD1/FLDL2T/... page:
+/// "an internal 66-bit constant is rounded (as specified by the RC field
+/// in the FPU control word) to double extended-precision floating-point
+/// format." The constants are positive, so rounding down and toward zero
+/// give the same. The precision control doesn't apply to them.
 fn push_constant(cpu: &mut Cpu, c: &Constant) {
     let up = match (cpu.fpu_control >> 10) & 3 {
         0 => c.nearest_up,
