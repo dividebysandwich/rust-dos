@@ -439,36 +439,75 @@ pub fn fldz(cpu: &mut Cpu) {
     cpu.fpu_push(F80::new()); // F80::new() initializes to 0.0
 }
 
+/// One of the constants that FLDPI, FLDL2E, FLDL2T, FLDLG2 and FLDLN2
+/// push: its 80 bits with the significand cut off after 64 bits, and
+/// whether the bits cut off are over half of its last place.
+struct Constant {
+    truncated: u128,
+    nearest_up: bool,
+}
+
+/// π.
+const PI: Constant = Constant {
+    truncated: 0x4000_C90F_DAA2_2168_C234,
+    nearest_up: true,
+};
+/// log2(e).
+const L2E: Constant = Constant {
+    truncated: 0x3FFF_B8AA_3B29_5C17_F0BB,
+    nearest_up: true,
+};
+/// log2(10), whose bits cut off are under half its last place.
+const L2T: Constant = Constant {
+    truncated: 0x4000_D49A_784B_CD1B_8AFE,
+    nearest_up: false,
+};
+/// log10(2).
+const LG2: Constant = Constant {
+    truncated: 0x3FFD_9A20_9A84_FBCF_F798,
+    nearest_up: true,
+};
+/// ln(2).
+const LN2: Constant = Constant {
+    truncated: 0x3FFE_B172_17F7_D1CF_79AB,
+    nearest_up: true,
+};
+
+/// Push a constant rounded by the control word's rounding control, as a
+/// 387 and every later FPU does (Intel SDM, FLD1/FLDL2T/...: "the
+/// constant is rounded as specified by the RC field"). The constants are
+/// positive, so rounding down and toward zero give the same. The
+/// precision control doesn't apply to them.
+fn push_constant(cpu: &mut Cpu, c: &Constant) {
+    let up = match (cpu.fpu_control >> 10) & 3 {
+        0 => c.nearest_up,
+        2 => true,
+        _ => false,
+    };
+    let mut f = F80::new();
+    // No significand is all ones, so adding one stays inside it.
+    f.set(c.truncated + up as u128);
+    cpu.fpu_push(f);
+}
+
 pub fn fldpi(cpu: &mut Cpu) {
-    cpu.fpu_push(F80::PI());
+    push_constant(cpu, &PI);
 }
 
 pub fn fldl2e(cpu: &mut Cpu) {
-    let mut f = F80::new();
-    // log2(e) bit pattern: 0x3FFF B8AA 3B29 5C17 F0BB
-    f.set(0x3FFFB8AA3B295C17F0BB);
-    cpu.fpu_push(f);
+    push_constant(cpu, &L2E);
 }
 
 pub fn fldl2t(cpu: &mut Cpu) {
-    let mut f = F80::new();
-    // log2(10) bit pattern: 0x4000 D49A 784B CD1B 8AFE
-    f.set(0x4000D49A784BCD1B8AFE);
-    cpu.fpu_push(f);
+    push_constant(cpu, &L2T);
 }
 
 pub fn fldlg2(cpu: &mut Cpu) {
-    let mut f = F80::new();
-    // log10(2) bit pattern: 0x3FFD 9A20 9A84 FBCF 7980
-    f.set(0x3FFD9A209A84FBCF7980);
-    cpu.fpu_push(f);
+    push_constant(cpu, &LG2);
 }
 
 pub fn fldln2(cpu: &mut Cpu) {
-    let mut f = F80::new();
-    // ln(2) bit pattern: 0x3FFE B172 17F7 D1CF 79AC
-    f.set(0x3FFEB17217F7D1CF79AC);
-    cpu.fpu_push(f);
+    push_constant(cpu, &LN2);
 }
 
 // FIST: Store Integer (No Pop)

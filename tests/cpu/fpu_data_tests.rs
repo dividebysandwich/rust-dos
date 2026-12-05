@@ -135,6 +135,123 @@ fn test_constants_loading() {
     assert_eq!(cpu.fpu_get(1).get_f64(), 1.0);
 }
 
+/// FLDPI, FLDL2E, FLDL2T, FLDLG2 and FLDLN2 (D9 EB, EA, E9, EC and ED),
+/// with the 80 bits that a 387 or later FPU pushes for each rounding
+/// control: to nearest, down, up and toward zero (Intel SDM,
+/// FLD1/FLDL2T/...).
+const CONSTANTS: [(&str, u8, [u128; 4]); 5] = [
+    (
+        "FLDPI",
+        0xEB,
+        [
+            0x4000_C90F_DAA2_2168_C235,
+            0x4000_C90F_DAA2_2168_C234,
+            0x4000_C90F_DAA2_2168_C235,
+            0x4000_C90F_DAA2_2168_C234,
+        ],
+    ),
+    (
+        "FLDL2E",
+        0xEA,
+        [
+            0x3FFF_B8AA_3B29_5C17_F0BC,
+            0x3FFF_B8AA_3B29_5C17_F0BB,
+            0x3FFF_B8AA_3B29_5C17_F0BC,
+            0x3FFF_B8AA_3B29_5C17_F0BB,
+        ],
+    ),
+    (
+        "FLDL2T",
+        0xE9,
+        [
+            0x4000_D49A_784B_CD1B_8AFE,
+            0x4000_D49A_784B_CD1B_8AFE,
+            0x4000_D49A_784B_CD1B_8AFF,
+            0x4000_D49A_784B_CD1B_8AFE,
+        ],
+    ),
+    (
+        "FLDLG2",
+        0xEC,
+        [
+            0x3FFD_9A20_9A84_FBCF_F799,
+            0x3FFD_9A20_9A84_FBCF_F798,
+            0x3FFD_9A20_9A84_FBCF_F799,
+            0x3FFD_9A20_9A84_FBCF_F798,
+        ],
+    ),
+    (
+        "FLDLN2",
+        0xED,
+        [
+            0x3FFE_B172_17F7_D1CF_79AC,
+            0x3FFE_B172_17F7_D1CF_79AB,
+            0x3FFE_B172_17F7_D1CF_79AC,
+            0x3FFE_B172_17F7_D1CF_79AB,
+        ],
+    ),
+];
+
+#[test]
+fn constants_are_rounded_by_the_rounding_control() {
+    for (name, opcode, values) in CONSTANTS {
+        for (rc, want) in values.into_iter().enumerate() {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            cpu.fpu_control = 0x037F | (rc as u16) << 10;
+            run_cpu_code(&mut cpu, &[0xD9, opcode]);
+            let got = cpu.fpu_get(0).get();
+            assert_eq!(got, want, "{name} with RC {rc}: {got:#x}");
+        }
+    }
+}
+
+/// The host's own x87, on a 64-bit x86 host, pushes the same 80 bits as
+/// the table: the table is what a real FPU does.
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn constants_match_the_hosts_fpu() {
+    fn host(opcode: u8, rc: u16) -> u128 {
+        let control: u16 = 0x037F | rc << 10;
+        let mut saved = 0u16;
+        let mut out = [0u8; 10];
+        macro_rules! load {
+            ($ins:literal) => {
+                // SAFETY: the x87 stack is empty between calls. The
+                // constant is pushed and stored with FSTP, which empties
+                // it again, and the control word is put back.
+                unsafe {
+                    std::arch::asm!(
+                        "fnstcw word ptr [{saved}]",
+                        "fldcw word ptr [{control}]",
+                        $ins,
+                        "fstp tbyte ptr [{out}]",
+                        "fldcw word ptr [{saved}]",
+                        saved = in(reg) &mut saved,
+                        control = in(reg) &control,
+                        out = in(reg) out.as_mut_ptr(),
+                    )
+                }
+            };
+        }
+        match opcode {
+            0xEB => load!("fldpi"),
+            0xEA => load!("fldl2e"),
+            0xE9 => load!("fldl2t"),
+            0xEC => load!("fldlg2"),
+            _ => load!("fldln2"),
+        }
+        let mut bytes = [0u8; 16];
+        bytes[..10].copy_from_slice(&out);
+        u128::from_le_bytes(bytes)
+    }
+    for (name, opcode, values) in CONSTANTS {
+        for (rc, want) in values.into_iter().enumerate() {
+            let got = host(opcode, rc as u16);
+            assert_eq!(got, want, "{name} with RC {rc} on the host: {got:#x}");
+        }
+    }
+}
+
 #[test]
 fn test_fxch_swap() {
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
