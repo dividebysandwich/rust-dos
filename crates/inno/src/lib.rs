@@ -690,10 +690,31 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
         .map(|member| member.path.to_lowercase())
         .collect();
     let mut names = HashMap::<String, usize>::new();
+    let mut direct_data = HashMap::<(String, u64, [u8; 20]), usize>::new();
     let mut unique = Vec::with_capacity(members.len());
     let mut total = 0u64;
     for mut member in members {
         let mut folded = member.path.to_lowercase();
+        let direct_key = (!member.galaxy).then(|| {
+            (
+                folded.clone(),
+                member.size,
+                locations[member.locations[0].location].sha1,
+            )
+        });
+        if let Some(&index) = direct_key.as_ref().and_then(|key| direct_data.get(key)) {
+            // Match the original destination even when an earlier row
+            // was renamed as a variant. SHA1 is only an inventory hint;
+            // extraction compares distinct locations by decoded SHA256.
+            let earlier: &mut Member = &mut unique[index];
+            let alternate = member.locations[0].location;
+            if alternate != earlier.locations[0].location
+                && !earlier.equivalent_locations.contains(&alternate)
+            {
+                earlier.equivalent_locations.push(alternate);
+            }
+            continue;
+        }
         if let Some(&index) = names.get(&folded) {
             let earlier: &Member = &unique[index];
             if earlier.size == member.size
@@ -701,20 +722,6 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
                 && earlier.md5 == member.md5
                 && earlier.locations == member.locations
             {
-                continue;
-            }
-            let same_direct_data = !earlier.galaxy
-                && !member.galaxy
-                && earlier.size == member.size
-                && locations[earlier.locations[0].location].sha1
-                    == locations[member.locations[0].location].sha1;
-            if same_direct_data {
-                // SHA1 is only an inventory hint. Extraction compares the
-                // decoded outputs by SHA256 before accepting this alias.
-                let alternate = member.locations[0].location;
-                if !unique[index].equivalent_locations.contains(&alternate) {
-                    unique[index].equivalent_locations.push(alternate);
-                }
                 continue;
             }
             // Temporary installer files and icons can retain both
@@ -746,22 +753,41 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
             .checked_add(member.size)
             .ok_or_else(|| Error::Invalid("total Inno output size overflow".into()))?;
         require(total <= MAX_TOTAL_OUTPUT, "total Inno output exceeds limit")?;
+        if let Some(key) = direct_key {
+            direct_data.insert(key, unique.len());
+        }
         names.insert(folded, unique.len());
         unique.push(member);
     }
-    for member in &unique {
+    let mut directories = HashMap::<(usize, String), (usize, String)>::new();
+    for member in &mut unique {
         let mut ancestor = String::new();
+        let mut path = String::with_capacity(member.path.len());
+        let mut parent = 0;
         let parts: Vec<_> = member.path.split('/').collect();
         for part in &parts[..parts.len() - 1] {
             if !ancestor.is_empty() {
                 ancestor.push('/');
             }
             ancestor.push_str(part);
+            let folded = ancestor.to_lowercase();
             require(
-                !names.contains_key(&ancestor.to_lowercase()),
+                !names.contains_key(&folded),
                 "Inno file and directory paths collide",
             )?;
+            // Windows shares these directories regardless of case. Use
+            // their first spelling on case-sensitive hosts as well.
+            // Store components, not every growing ancestor string.
+            let next = directories.len() + 1;
+            let (directory, spelling) = directories
+                .entry((parent, part.to_lowercase()))
+                .or_insert_with(|| (next, (*part).into()));
+            parent = *directory;
+            path.push_str(spelling);
+            path.push('/');
         }
+        path.push_str(parts.last().unwrap());
+        member.path = path;
     }
     Ok(unique)
 }
