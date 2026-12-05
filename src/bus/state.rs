@@ -1308,6 +1308,7 @@ mod tests {
         (141, 0xDA85_10B0_234F_662B), // VxDs loaded from files, threads' run times
         (142, 0x68A8_DA16_219C_B5EA), // DirectShow's graph video renderer and IEnumRegFilters
         (143, 0xFE92_28A4_94BC_22B8), // AVI files open to write
+        (144, 0xD7F2_51CB_381C_0092), // whether a DirectDraw window gave up the screen
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
