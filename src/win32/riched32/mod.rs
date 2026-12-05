@@ -4,11 +4,13 @@
 //! functions.
 //!
 //! RICHED20.DLL, Rich Edit 2.0 (5.0.152.0 in Windows 98 SE), does the
-//! same for "RichEdit20A", with the same control here. Windows' DLL also
-//! registers "RichEdit20W", which this one leaves out, as the built-in
-//! USER32 has no Unicode windows; its exports are CreateTextServices and
-//! the IIDs of the text services' interfaces, which programs use to host
-//! the control without a window and which this one doesn't have.
+//! same for "RichEdit20A" and "RichEdit20W", with the same control here.
+//! On Windows 9x the DLL registers "RichEdit20W" through RegisterClassA,
+//! as USER32 there has no Unicode classes, so a program finds both
+//! names with GetClassInfoExA (Unreal's windowing code asks for
+//! "RichEdit20W"). Windows' DLL exports CreateTextServices and the IIDs
+//! of the text services' interfaces, which programs use to host the
+//! control without a window and which this one doesn't have.
 //!
 //! The control is USER32's edit control (`controls::edit`) with what Rich
 //! Edit adds on top that programs use to show a document:
@@ -69,7 +71,7 @@ static APIS: &[Api] = &[Api {
 
 /// The classes' names, which programs give in any case.
 const CLASS: &str = "RICHEDIT";
-const CLASS20: &str = "RichEdit20A";
+const CLASSES20: [&str; 2] = ["RichEdit20A", "RichEdit20W"];
 /// IDC_IBEAM.
 const IBEAM: u32 = 32513;
 /// The window bytes the edit control keeps.
@@ -95,9 +97,12 @@ fn init(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) -> Optio
     register(bus, process, &DLL, CLASS)
 }
 
-/// RICHED20's DLL_PROCESS_ATTACH, as `init` for Rich Edit 2.0's class.
+/// RICHED20's DLL_PROCESS_ATTACH, as `init` for Rich Edit 2.0's classes.
 fn init20(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) -> Option<()> {
-    register(bus, process, &DLL20, CLASS20)
+    for name in CLASSES20 {
+        register(bus, process, &DLL20, name)?;
+    }
+    Some(())
 }
 
 /// Register `name`, the class of `dll`, in the process, with the
