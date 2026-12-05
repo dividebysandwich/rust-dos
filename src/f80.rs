@@ -1,7 +1,6 @@
 pub const FPU_80_BITS_MAX: u128 = (1u128 << 80) - 1;
 pub const REAL_INDEFINITE: u128 = 0xffff_c000_0000_0000_0000 & FPU_80_BITS_MAX;
 pub const QNAN: u128 = 0x7fff_c000_0000_0000_0000 & FPU_80_BITS_MAX;
-pub const F80_PI: u128 = 0x4000c90fdaa22168c234 & FPU_80_BITS_MAX;
 pub const SIGN_MASK: u128 = 1 << 79;
 #[allow(dead_code)]
 pub const EXP_MASK: u128 = 0x7FFF;
@@ -44,20 +43,8 @@ impl F80 {
 
     #[allow(dead_code)]
     #[allow(non_snake_case)]
-    pub fn PI() -> Self {
-        F80 { st: F80_PI }
-    }
-
-    #[allow(dead_code)]
-    #[allow(non_snake_case)]
     pub fn QNaN() -> Self {
         F80 { st: QNAN }
-    }
-
-    #[allow(dead_code)]
-    #[allow(non_snake_case)]
-    pub fn set_PI(&mut self) {
-        self.st = F80_PI;
     }
 
     #[allow(dead_code)]
