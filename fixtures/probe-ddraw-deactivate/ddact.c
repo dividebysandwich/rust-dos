@@ -17,7 +17,7 @@
 typedef HRESULT (WINAPI *CREATE)(GUID *, LPDIRECTDRAW *, IUnknown *);
 
 static FILE *out;
-static HWND win;
+static HWND win, own;
 static LPDIRECTDRAW dd;
 static LPDIRECTDRAWSURFACE pri, back, vid, sys;
 static int seq;
@@ -80,6 +80,25 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     return DefWindowProc(h, m, w, l);
 }
 
+/* The owned popup: its show and position messages only. */
+static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == WM_SHOWWINDOW)
+        say("  %d owned WM_SHOWWINDOW w %08lX l %08lX visible %d\n", ++seq, (long)w, (long)l,
+            IsWindowVisible(h) ? 1 : 0);
+    else if (m == WM_WINDOWPOSCHANGED) {
+        WINDOWPOS *p = (WINDOWPOS *)l;
+        say("  %d owned WM_WINDOWPOSCHANGED flags %04X\n", ++seq, p->flags);
+    }
+    if (m == WM_PAINT) {
+        ValidateRect(h, NULL);
+        return 0;
+    }
+    if (m == WM_ERASEBKGND)
+        return 1;
+    return DefWindowProc(h, m, w, l);
+}
+
 static void pump(DWORD ms)
 {
     MSG msg;
@@ -111,6 +130,7 @@ static void state(const char *step)
         " topmost %d\n", fg == win, cls, GetActiveWindow() == win, IsIconic(win) ? 1 : 0,
         IsWindowVisible(win) ? 1 : 0, r.left, r.top, r.right - r.left, r.bottom - r.top,
         (GetWindowLong(win, GWL_EXSTYLE) & WS_EX_TOPMOST) ? 1 : 0);
+    say("  owned popup: visible %d\n", IsWindowVisible(own) ? 1 : 0);
     dc = GetDC(NULL);
     say("  screen: %dx%d, %d bits\n", GetSystemMetrics(SM_CXSCREEN),
         GetSystemMetrics(SM_CYSCREEN), GetDeviceCaps(dc, BITSPIXEL));
@@ -191,6 +211,13 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     RegisterClass(&wc);
     win = CreateWindowEx(0, "DDACT", "DirectDraw activation", WS_POPUP | WS_VISIBLE, 0, 0,
                          GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), NULL,
+                         NULL, inst, NULL);
+    /* A full-screen popup that the window owns, as Outpost 2's is. */
+    wc.lpfnWndProc = own_proc;
+    wc.lpszClassName = "DDOWN";
+    RegisterClass(&wc);
+    own = CreateWindowEx(0, "DDOWN", "owned", WS_POPUP | WS_VISIBLE, 0, 0,
+                         GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), win,
                          NULL, inst, NULL);
     pump(500);
     lib = LoadLibrary("DDRAW.DLL");

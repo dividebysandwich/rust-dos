@@ -7,22 +7,24 @@ Windows 98 SE what DirectDraw's exclusive full-screen mode does when
 another program's window becomes the active one, and when the
 program's window is active again.
 
-`ddact.c` makes a full-screen popup window, takes exclusive mode on it
-with IDirectDraw (`DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN`), sets 800x600
-at 16 bits, a size the desktop (640x480 at 8 bits) doesn't have, and
-makes a primary surface with a back buffer, an off-screen surface in
+`ddact.c` makes a full-screen popup window and a second full-screen
+popup that the first owns, as Outpost 2 does, takes exclusive mode on
+the first with IDirectDraw (`DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN`), sets
+800x600 at 16 bits, a size the desktop (640x480 at 8 bits) doesn't have,
+and makes a primary surface with a back buffer, an off-screen surface in
 video memory and one in system memory. Then it starts Notepad and waits
 for it to be the foreground window, closes it, restores its own window
 with ShowWindow(SW_RESTORE) and calls SetForegroundWindow, and at last
 sets DDSCL_NORMAL. Its window procedure logs every message it gets, in
-order, with the screen's size when it comes. At each step the program
+order, with the screen's size when it comes; the owned popup's procedure
+logs WM_SHOWWINDOW and WM_WINDOWPOSCHANGED. At each step the program
 logs whether its window is the foreground, active, minimized, visible
-and topmost one, its rectangle, the screen's size and depth,
-GetDisplayMode, and what IsLost and Lock return for each surface, and
-it logs what a color fill, a Blt and a Flip return, and what Restore
-returns, while Notepad is in front and after. After the last Restore
-it takes its messages for 15 seconds, so that the screen can be looked
-at. It writes `C:\DDACT.TXT` and quits.
+and topmost one, its rectangle, whether the owned popup is visible, the
+screen's size and depth, GetDisplayMode, and what IsLost and Lock return
+for each surface, and it logs what a color fill, a Blt and a Flip
+return, and what Restore returns, while Notepad is in front and after.
+After the last Restore it takes its messages for 15 seconds, so that the
+screen can be looked at. It writes `C:\DDACT.TXT` and quits.
 
 `DDACT.EXE` was built with Open Watcom 2.0 beta (the build of
 2026-10-01). With the compiler's folder in `WATCOM`, `build.sh` builds
@@ -35,7 +37,8 @@ an ax6bc board with a Pentium II at 350 MHz, 128 MB and a Voodoo3 3000
 PCI with 3dfx's driver, from a copy of an installed disk image, with
 the desktop at 640x480 and 256 colors. The program ran from the Start
 menu's Run. Its log is `results-win98se-86box.txt`, with CRLF turned
-into LF. A second run gave the same messages in the same order.
+into LF. Two earlier runs, without the owned popup, gave the same
+messages for the window in the same order.
 
 ## Results
 
@@ -45,8 +48,11 @@ into LF. A second run gave the same messages in the same order.
   display goes back to the desktop's mode: the window is resized to
   the desktop's size (WM_SIZE 640x480) and gets WM_DISPLAYCHANGE (8
   bits, 640x480). Then the window is minimized without being activated
-  (flags 8170: SWP_SHOWWINDOW, SWP_NOACTIVATE), to 3000,3000, and stays
-  topmost. Only then does WM_ACTIVATEAPP (FALSE) come.
+  (flags 8170: SWP_SHOWWINDOW, SWP_NOACTIVATE), to 3000,3000, and
+  stays topmost. Before it moves, the owned popup gets WM_SHOWWINDOW
+  with wParam FALSE and lParam SW_PARENTCLOSING (1), and DefWindowProc
+  hides it: a second WM_SHOWWINDOW (FALSE, 0) comes, from ShowWindow.
+  Only then does WM_ACTIVATEAPP (FALSE) come.
 - **While another program is in front**, the primary, its back buffer
   and the off-screen surface in video memory are lost: IsLost, Lock, a
   color fill, Blt and Flip return DDERR_SURFACELOST (887601C2), and
@@ -56,9 +62,12 @@ into LF. A second run gave the same messages in the same order.
   WM_NCACTIVATE and WM_ACTIVATE, both with the minimized flag, and no
   WM_ACTIVATEAPP.
 - **The window is restored** (ShowWindow SW_RESTORE). It gets back its
-  last rectangle (640x480), WM_SIZE and WM_ACTIVATE, and afterwards, as
-  posted messages come, DirectDraw makes it cover the screen
-  (SWP_NOZORDER, SWP_NOACTIVATE) and topmost (SWP_NOMOVE, SWP_NOSIZE,
+  last rectangle (640x480) and WM_SIZE. After the WM_SIZE, the owned
+  popup gets WM_SHOWWINDOW with wParam TRUE and lParam
+  SW_PARENTOPENING (3), then a second (TRUE, 0), and is visible again.
+  Then the window gets WM_ACTIVATE, and afterwards, as posted messages
+  come, DirectDraw makes it cover the screen (SWP_NOZORDER,
+  SWP_NOACTIVATE) and topmost (SWP_NOMOVE, SWP_NOSIZE,
   SWP_NOACTIVATE), and then its procedure gets WM_ACTIVATEAPP with
   wParam TRUE.
 - **The mode stays the desktop's.** No WM_DISPLAYCHANGE comes, the
