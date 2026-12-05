@@ -435,6 +435,9 @@ win32_version=98se
 C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
 
+[autoexec]
+SET TEMP=C:\WINDOWS\TEMP
+
 [launch]
 game=C:\PROGRA~1\ENEMYI~1\EI.EXE
 installer=D:\SETUP.EXE
@@ -461,9 +464,11 @@ setup from the CD while the game's program isn't on C:, then the game
 ([`[launch]`](CONFIGURATION.md#launch)). The paths are DOS paths, so they
 use 8.3 names (`PROGRA~1` for `Program Files`). After the first install,
 `DIR C:\` at the prompt shows the names of the folders the setup made:
-put them in the `game=` line. A setup that doesn't run on the built-in
-Windows can be unpacked instead, or the game copied from a PC where it is
-installed
+put them in the `game=` line. The `SET TEMP` line in `[autoexec]` runs
+first and gives the setup a writable temporary folder: without it, a
+program that asks Windows for that folder gets the current one, the
+read-only CD. A setup that doesn't run on the built-in Windows can be
+unpacked instead, or the game copied from a PC where it is installed
 ([getting the game installed](CONFIGURATION.md#getting-the-game-installed)).
 
 If the game doesn't start, the

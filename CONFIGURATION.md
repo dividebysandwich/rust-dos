@@ -3109,7 +3109,7 @@ MONSTER.EXE
 | Setting | What it does |
 |---|---|
 | `game` | The program that starts the game, a full DOS path. The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
-| `installer` | The program that installs it, a full DOS path, run from its own folder when `game` isn't there. Without it, the game is only started. |
+| `installer` | The program that installs it, a full DOS path, run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
 | `args` | What follows the game's program on its command line. |
 | `exit` | `true` closes rust-dos when the game ends (`EXIT`). The default is `false`. |
 
@@ -3119,11 +3119,14 @@ name, `PROGRA~1` for `Program Files`. `DIR C:\` at the prompt after the
 install shows them. Keep `[autoexec]` for what has to happen before, such
 as `SET` lines or a `MOUNT`, and write the whole of `[autoexec]` yourself
 for a game that starts in another way (from its CD's menu program, or
-with a batch file that picks its options). The settings window's
-Emulator page edits only the `[autoexec]` lines; the `[launch]` ones
-stay as they are in the file. A `[launch]` that names no `game`, or a
-path that isn't a full DOS path, is an error: rust-dos doesn't start with
-it, nor launch a game whose profile has it.
+with a batch file that picks its options). A Windows setup run from the
+CD needs `SET TEMP=C:\WINDOWS\TEMP` there, as [running the setup on
+first start](#running-the-setup-on-first-start) says. The settings
+window's Emulator page edits only the `[autoexec]` lines; the `[launch]`
+ones stay as they are in the file. A `[launch]` that names no `game`, or
+a path that isn't a full DOS path or holds a character DOS names can't
+(such as `+`, `;` or `>`), is an error: rust-dos doesn't start with it,
+nor launch a game whose profile has it.
 
 ## Game profiles
 
