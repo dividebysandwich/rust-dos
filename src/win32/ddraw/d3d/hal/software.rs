@@ -49,6 +49,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU16, Ordering};
 
 /// The textures a software device draws with at once.
 pub const UNITS: u32 = 1;
@@ -662,9 +663,15 @@ pub struct Paletted {
     /// Each color (RGB) of the palette and its first entry, sorted.
     exact: Vec<(u32, u8)>,
     /// The entry nearest to the middle of each color of 5 bits a
-    /// channel (red in bits 10 to 14).
-    nearest: Vec<u8>,
+    /// channel (red in bits 10 to 14), or `UNSEEN` until a pixel first
+    /// needs it. Working out all 32768 when the palette changes costs
+    /// about 8 million distances, too many for a game that fades its
+    /// palette a step each frame; a frame draws far fewer colors.
+    nearest: Vec<AtomicU16>,
 }
+
+/// A color of `Paletted::nearest` whose entry isn't worked out yet.
+const UNSEEN: u16 = u16::MAX;
 
 impl Paletted {
     fn new(entries: [u32; 256]) -> Paletted {
@@ -676,12 +683,7 @@ impl Paletted {
             }
         }
         exact.sort_unstable();
-        let nearest = (0..1u32 << 15)
-            .map(|k| {
-                let c = |shift: u32| (k >> shift & 31) << 3 | 4;
-                nearest_entry(&entries, c(10) << 16 | c(5) << 8 | c(0))
-            })
-            .collect();
+        let nearest = (0..1 << 15).map(|_| AtomicU16::new(UNSEEN)).collect();
         Paletted {
             entries,
             exact,
@@ -696,8 +698,21 @@ impl Paletted {
         if let Ok(i) = self.exact.binary_search_by_key(&rgb, |&(c, _)| c) {
             return self.exact[i].1 as u32;
         }
-        let key = argb >> 9 & 0x7C00 | argb >> 6 & 0x3E0 | argb >> 3 & 0x1F;
-        self.nearest[key as usize] as u32
+        let key = (argb >> 9 & 0x7C00 | argb >> 6 & 0x3E0 | argb >> 3 & 0x1F) as usize;
+        match self.nearest[key].load(Ordering::Relaxed) {
+            UNSEEN => self.find_nearest(key),
+            entry => entry as u32,
+        }
+    }
+
+    /// The entry nearest to the middle of the color `key` of 5 bits a
+    /// channel, kept in `nearest`.
+    #[cold]
+    fn find_nearest(&self, key: usize) -> u32 {
+        let c = |shift: u32| (key as u32 >> shift & 31) << 3 | 4;
+        let entry = nearest_entry(&self.entries, c(10) << 16 | c(5) << 8 | c(0));
+        self.nearest[key].store(entry as u16, Ordering::Relaxed);
+        entry as u32
     }
 }
 
@@ -712,10 +727,26 @@ fn nearest_entry(entries: &[u32; 256], rgb: u32) -> u8 {
     (0..256).min_by_key(|&i| distance(entries[i])).unwrap_or(0) as u8
 }
 
-/// The color tables of the palette of the 8-bit render target `id`,
-/// kept while its entries stay the same.
+/// The palette the 8-bit render target `id` is drawn through: its own,
+/// or else the primary surface's of its DirectDraw object, which shows
+/// the target's pixels after a flip, as `picture::palette_for` takes
+/// it. A program that sets its palette on the primary surface only
+/// would otherwise have each color drawn as entry 0 of a black one.
+fn target_palette(cpu: &mut Cpu, id: u32) -> [u32; 256] {
+    if state(cpu).surface(id).is_some_and(|s| s.palette != 0) {
+        return palette(cpu, id);
+    }
+    let owner = state(cpu).object(id).map_or(0, |o| o.owner);
+    let primary = state(cpu).ids(|o| {
+        o.owner == owner && o.surface.as_ref().is_some_and(|s| s.is_primary() && s.palette != 0)
+    });
+    palette(cpu, primary.first().copied().unwrap_or(id))
+}
+
+/// The color tables of the palette of the 8-bit render target `id`
+/// (`target_palette`), kept while its entries stay the same.
 fn paletted(cpu: &mut Cpu, id: u32) -> Arc<Paletted> {
-    let entries = palette(cpu, id);
+    let entries = target_palette(cpu, id);
     let mut version = 0xCBF2_9CE4_8422_2325u64;
     for e in entries {
         version = (version ^ e as u64).wrapping_mul(0x100_0000_01B3);
