@@ -1124,32 +1124,23 @@ fn pos_changing_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
             window::send(cpu, hwnd, WM_GETMINMAXINFO, 0, mm, 1)
         }
         _ => {
+            // A window gone by now left no MINMAXINFO to hold it to.
+            if !user(cpu).is_window(hwnd) {
+                return Next::Done(0);
+            }
+            // The size is held to the tracking limits, as Wine's
+            // WINPOS_HandleWindowPosChanging holds it. Thrillride sizes
+            // its captioned window so that the caption and menu are off
+            // the screen, and raises ptMaxTrackSize in its
+            // WM_GETMINMAXINFO to let the window be that big. Held to
+            // ptMaxSize, its client area came out short of the screen.
             let m = read_words(cpu, mm, 10);
             let p = read_words(cpu, winpos, 7);
             let minimized = style_of(user(cpu), hwnd) & WS_MINIMIZE != 0;
-            let (cx, cy) = tracked_size(&m, p[4] as i32, p[5] as i32, minimized);
+            let (cx, cy) = window::tracked_size(&m, p[4] as i32, p[5] as i32, minimized);
             write_words(cpu, winpos + 16, &[cx as u32, cy as u32]);
             Next::Done(0)
         }
-    }
-}
-
-/// The size `cx` by `cy` kept within the tracking limits of the
-/// MINMAXINFO `m` (its ten words): ptMaxTrackSize, and ptMinTrackSize
-/// unless the window is minimized, as Wine's
-/// WINPOS_HandleWindowPosChanging takes them. ptMaxSize, the maximized
-/// size, limits nothing here: Thrillride sizes its captioned window so
-/// that the caption and menu are off the screen, and raises
-/// ptMaxTrackSize in its WM_GETMINMAXINFO to let the window be that big.
-/// Held to ptMaxSize, its client area came out short of the screen.
-fn tracked_size(m: &[u32], cx: i32, cy: i32, minimized: bool) -> (i32, i32) {
-    let (min_x, min_y) = (m[6] as i32, m[7] as i32);
-    let (max_x, max_y) = (m[8] as i32, m[9] as i32);
-    let (cx, cy) = (cx.min(max_x), cy.min(max_y));
-    if minimized {
-        (cx, cy)
-    } else {
-        (cx.max(min_x), cy.max(min_y))
     }
 }
 
@@ -1302,36 +1293,5 @@ pub fn desktop_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let _ = SWP_NOMOVE;
             Some(0)
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::win32::user32::window::{WS_CAPTION, WS_SYSMENU, Window, write_min_max};
-
-    /// A window SetWindowPos makes bigger than the screen is held to
-    /// SM_CXMAXTRACK by SM_CYMAXTRACK, the screen's size and 12, not to
-    /// the maximized size: a captioned window with a menu that a program
-    /// moves to put its caption and menu off the screen keeps a client
-    /// area as big as the screen.
-    #[test]
-    fn a_window_is_held_to_its_tracking_size() {
-        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-        let w = Window {
-            style: WS_CAPTION | WS_SYSMENU,
-            id: 1,
-            ..Window::default()
-        };
-        let hwnd = user(&mut cpu).new_window(w).expect("a window");
-        let at = 0x8000;
-        write_min_max(&mut cpu, hwnd, at);
-        let m = read_words(&mut cpu, at, 10);
-        assert_eq!((m[8], m[9]), (652, 492), "the tracking size");
-        assert!(m[3] < m[9], "the maximized size is smaller");
-        assert_eq!(tracked_size(&m, 646, 524, false), (646, 492));
-        assert_eq!(tracked_size(&m, 900, 400, false), (652, 400));
-        assert_eq!(tracked_size(&m, 1, 1, false), (m[6] as i32, m[7] as i32));
-        assert_eq!(tracked_size(&m, 1, 1, true), (1, 1));
     }
 }

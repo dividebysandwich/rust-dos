@@ -1035,12 +1035,10 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // The window's size is kept within what WM_GETMINMAXINFO
                 // says; the CREATESTRUCT keeps the size asked for.
                 let mm = read_words(cpu, t.scratch + CREATE_MINMAX, 10);
-                let (min_x, min_y, max_x, max_y) =
-                    (mm[6] as i32, mm[7] as i32, mm[8] as i32, mm[9] as i32);
                 let cx = cpu.bus.guest_read_32(cs + CS_CX) as i32;
                 let cy = cpu.bus.guest_read_32(cs + CS_CY) as i32;
-                let cx = cx.min(max_x).max(min_x).max(0);
-                let cy = cy.min(max_y).max(min_y).max(0);
+                let (cx, cy) = tracked_size(&mm, cx, cy, false);
+                let (cx, cy) = (cx.max(0), cy.max(0));
                 read_create_struct(cpu, hwnd, cs);
                 if (cx != 0 || cy != 0)
                     && let Some(w) = user(cpu).window_mut(hwnd)
@@ -1286,6 +1284,23 @@ pub fn write_min_max(cpu: &mut Cpu, hwnd: u32, at: u32) {
         max_track[1],
     ];
     write_words(cpu, at, &words);
+}
+
+/// The size `cx` by `cy` kept within the tracking limits of the
+/// MINMAXINFO `m` (its ten words): ptMaxTrackSize, and ptMinTrackSize
+/// unless the window is minimized. Wine's CreateWindowEx and its
+/// DefWindowProc's WM_WINDOWPOSCHANGING take these limits. ptMaxSize,
+/// the maximized size, limits neither: a program that wants a window
+/// bigger than SM_CXMAXTRACK by SM_CYMAXTRACK raises ptMaxTrackSize.
+pub fn tracked_size(m: &[u32], cx: i32, cy: i32, minimized: bool) -> (i32, i32) {
+    let (min_x, min_y) = (m[6] as i32, m[7] as i32);
+    let (max_x, max_y) = (m[8] as i32, m[9] as i32);
+    let (cx, cy) = (cx.min(max_x), cy.min(max_y));
+    if minimized {
+        (cx, cy)
+    } else {
+        (cx.max(min_x), cy.max(min_y))
+    }
 }
 
 /// Free the window `hwnd` and what it holds, with no messages: its
@@ -3912,6 +3927,34 @@ mod tests {
             (mm[2], mm[3], mm[4] as i32, mm[5] as i32),
             (646, 486, -3, -3)
         );
+    }
+
+    /// A window's size is held to the tracking size, SM_CXMAXTRACK by
+    /// SM_CYMAXTRACK (the screen's size and 12) unless WM_GETMINMAXINFO
+    /// raises it, and not to the smaller maximized size. A size between
+    /// the two stays as asked. Thrillride raises ptMaxTrackSize to fit a
+    /// captioned window with a menu whose client area fills the screen.
+    #[test]
+    fn a_window_is_held_to_its_tracking_size() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let w = Window {
+            style: WS_CAPTION | WS_SYSMENU,
+            id: 1,
+            ..Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        let at = 0x8000;
+        write_min_max(&mut cpu, hwnd, at);
+        let mut m = read_words(&mut cpu, at, 10);
+        assert_eq!((m[2], m[3]), (646, 486), "the maximized size");
+        assert_eq!((m[8], m[9]), (652, 492), "the tracking size");
+        assert_eq!(tracked_size(&m, 649, 489, false), (649, 489));
+        assert_eq!(tracked_size(&m, 900, 524, false), (652, 492));
+        assert_eq!(tracked_size(&m, 1, 1, false), (m[6] as i32, m[7] as i32));
+        assert_eq!(tracked_size(&m, 1, 1, true), (1, 1));
+        m[8] = 646;
+        m[9] = 524;
+        assert_eq!(tracked_size(&m, 646, 524, false), (646, 524));
     }
 
     /// A child with WS_CAPTION | WS_THICKFRAME, an MDI child say, is
