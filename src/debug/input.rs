@@ -368,7 +368,11 @@ impl DebugHub {
                     }
                     let drive = drive.map(crate::disk::drive_key);
                     let fields = json!({"messages": messages, "drive": drive});
-                    self.append(cpu, Kind::ImagesSwapped, None, fields);
+                    // Caused by the batch it came in, as a wait_met entry
+                    // is: the swap is off the queue, so the next end is
+                    // its batch's.
+                    let cause = self.queued_request();
+                    self.append(cpu, Kind::ImagesSwapped, cause, fields);
                 }
                 LowInput::End { req } => {
                     self.append_then(cpu, Kind::InputDelivered, Some(req), json!({}), |j, seq| {

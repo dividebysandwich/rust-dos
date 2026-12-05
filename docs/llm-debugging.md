@@ -1178,9 +1178,10 @@ batch: `{"type":"swap"}` puts the next image in every drive with a
 list, and `{"type":"swap","drive":"D"}` in that drive alone. It goes in
 at an input point, as the events around it do, so a deterministic run
 that swaps repeats, and it adds an `images_swapped` journal entry with
-the swap's `messages` and its `drive` (null for every drive). A drive
-with no list changes nothing, and a `drive` that isn't a drive letter
-or number refuses the whole batch with 400.
+the swap's `messages` and its `drive` (null for every drive), whose
+`cause` is the batch's request. A drive with no list changes nothing,
+and a `drive` that isn't a drive letter or number refuses the whole
+batch with 400.
 
 ### Save states
 

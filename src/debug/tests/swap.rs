@@ -16,7 +16,10 @@ const D: u8 = 3;
 /// first in.
 fn two_discs(name: &str) -> (Box<Cpu>, DebugHub) {
     let (mut cpu, hub) = machine(name);
-    let dir = cdimage::scratch(&format!("debug-swap-{name}"));
+    // In the test process's folder, which goes with it, as unit tests'
+    // files do (`test_dir`), not in the checkout's target folder.
+    let dir = crate::test_dir::path(&format!("debug-swap-{name}"));
+    std::fs::create_dir_all(&dir).unwrap();
     let one = dir.join("disc1.iso");
     let two = dir.join("disc2.iso");
     std::fs::write(
@@ -66,6 +69,10 @@ fn a_swap_event_puts_the_next_disc_in() {
     let swapped = entries_of(&hub, "images_swapped");
     assert_eq!(swapped.len(), 1, "{swapped:?}");
     assert_eq!(swapped[0]["drive"], "D");
+    // Caused by its batch, whose input_queued entry has the request.
+    let queued = entries_of(&hub, "input_queued");
+    assert_eq!(swapped[0]["cause"], queued[0]["cause"]);
+    assert!(swapped[0]["cause"].as_u64().is_some(), "{swapped:?}");
     let message = swapped[0]["messages"][0].as_str().unwrap();
     assert!(message.contains("2 of 2"), "{message}");
 
