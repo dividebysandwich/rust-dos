@@ -164,7 +164,7 @@ pub struct MouseState {
 /// ANDs the screen with `screen` and XORs `cursor` in: a 16-bit word a
 /// row, its leftmost pixel in bit 15. The hot spot is the pixel at the
 /// cursor's position, from the bitmap's top-left corner (-16 to 16).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct GraphicsCursor {
     pub screen: [u16; 16],
     pub cursor: [u16; 16],

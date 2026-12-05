@@ -225,6 +225,7 @@ pub fn cursors_key(bus: &Bus, cursor_visible: bool) -> u64 {
     }
     if bus.mouse.installed && bus.mouse.hide_counter <= 0 {
         (bus.mouse.virtual_screen(bus), bus.mouse.x, bus.mouse.y).hash(&mut h);
+        bus.mouse.graphics_cursor.hash(&mut h);
     }
     if let Some((image, at)) = shown_windows_cursor(bus) {
         (cursor::screen_size(&bus.win32), at, image).hash(&mut h);
