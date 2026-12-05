@@ -53,18 +53,19 @@ pub fn screen_size(cpu: &Cpu) -> (i32, i32) {
 }
 
 /// The modes EnumDisplaySettings lists and ChangeDisplaySettings sets,
-/// as width, height and bits a pixel, by size and then depth.
-pub fn display_modes() -> Vec<(u32, u32, u32)> {
-    screen::DESKTOP_SIZES
-        .iter()
-        .flat_map(|&(w, h)| [8, 16, 32].map(|bpp| (w, h, bpp)))
+/// as width, height and bits a pixel, by size and then depth: the
+/// adapter's desktop sizes (`screen::desktop_sizes`).
+pub fn display_modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
+    screen::desktop_sizes(cpu)
+        .into_iter()
+        .flat_map(|(w, h)| [8, 16, 32].map(|bpp| (w, h, bpp)))
         .collect()
 }
 
 /// Whether ChangeDisplaySettings sets the mode `w` x `h` x `bpp`: one of
 /// `display_modes`, or one of their sizes at the desktop's own depth.
 fn settable(cpu: &Cpu, (w, h, bpp): (u32, u32, u32)) -> bool {
-    screen::DESKTOP_SIZES.contains(&(w, h))
+    screen::desktop_sizes(cpu).contains(&(w, h))
         && ([8, 16, 32].contains(&bpp) || bpp == screen::desktop(cpu).bpp)
 }
 
@@ -715,7 +716,7 @@ pub fn enum_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let (w, h) = crate::win32::version::own_size(&cpu.bus.win32);
             (w, h, screen::desktop(cpu).bpp)
         }
-        i => match display_modes().get(i as usize) {
+        i => match display_modes(cpu).get(i as usize) {
             Some(&m) => m,
             None => return Some(FALSE),
         },
@@ -773,6 +774,53 @@ pub fn get_thread_desktop(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The built-in Windows on `adapter`, its desktop on the screen.
+    fn desktop_on(adapter: crate::video::adapter::Adapter) -> Box<Cpu> {
+        use crate::video::adapter::VideoSetup;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let setup = VideoSetup {
+            adapter,
+            ..Default::default()
+        };
+        crate::video::bios::install(&mut cpu.bus, setup);
+        super::super::init(&mut cpu);
+        user(&mut cpu).desktop = true;
+        cpu
+    }
+
+    /// On a ToadForce, ChangeDisplaySettings sets the sizes above
+    /// 1024x768 that its DirectDraw offers, and EnumDisplaySettings lists
+    /// them, as Windows takes both from the driver's one list: Kingpin's
+    /// 1152x864 and 1600x1200 were refused, and it went to a window
+    /// larger than the screen. A size neither list has (960x720) stays
+    /// refused, and the plain SVGA card has none of the larger ones.
+    #[test]
+    fn a_toadforce_desktop_takes_the_sizes_its_directdraw_offers() {
+        use crate::video::adapter::Adapter;
+        let mut cpu = desktop_on(Adapter::ToadForce);
+        let modes = display_modes(&cpu);
+        for size in screen::TOADFORCE_SIZES {
+            assert!(modes.contains(&(size.0, size.1, 32)), "{size:?} listed");
+        }
+        let refused = set_display_mode(&mut cpu, Some((960, 720, 32)));
+        assert_eq!(refused, DISP_CHANGE_BADMODE);
+        assert_eq!(screen_size(&cpu), (640, 480));
+        let changed = set_display_mode(&mut cpu, Some((1152, 864, 32)));
+        assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen_size(&cpu), (1152, 864));
+        let changed = set_display_mode(&mut cpu, Some((1600, 1200, 16)));
+        assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen_size(&cpu), (1600, 1200));
+        assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen_size(&cpu), (640, 480));
+
+        let mut cpu = desktop_on(Adapter::default());
+        assert!(!display_modes(&cpu).iter().any(|&(w, _, _)| w > 1024));
+        let refused = set_display_mode(&mut cpu, Some((1152, 864, 32)));
+        assert_eq!(refused, DISP_CHANGE_BADMODE);
+        assert_eq!(screen_size(&cpu), (640, 480));
+    }
 
     #[test]
     fn overlapped_frame_is_windows_95s() {
