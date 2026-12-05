@@ -1438,7 +1438,7 @@ mod tests {
         // A dosbox.conf outside a collection's `!` folder isn't eXo's.
         std::fs::write(game_files.join("dosbox.conf"), "[dosbox]\n").unwrap();
         assert!(!is_exo_dosbox(&game_files));
-        assert_eq!(collection_games(&launchers).unwrap(), [dir.clone()]);
+        assert_eq!(collection_games(&launchers).unwrap(), std::slice::from_ref(&dir));
 
         let found = exo_dosbox(&dir).unwrap();
         assert_eq!(found.stem, "007 - Licence to Kill (1989)");
