@@ -307,6 +307,14 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
 | Click | `mouse` `{"action":"click","x":320,"y":200}` |
 | Sequence | `batch` `[{"type":"type","text":"cd game\n"},{"type":"wait","ms":500},{"type":"type","text":"game\n"}]` |
 
+- **A click or a press that moves the pointer** (`x` and `y`, or `dx`
+  and `dy`, with `"action":"click"` or `"down"`) leaves it there for
+  `settle_ms` (50 by default) before the button goes down, and a click
+  holds the button for `hold_ms` (50). A real mouse rests over a button
+  for frames before it clicks, and programs that act on a button only
+  after they have seen the pointer over it (MtG BattleMage's menus)
+  ignore a press that comes in the frame of the move. `"settle_ms":0`
+  presses at once.
 - **Mouse coordinates** are pixels of the screenshot by default.
   Pass `"coords":"virtual"` to use the INT 33h driver's own coordinates.
   `"dx"` and `"dy"` instead move by that much, as a captured mouse does:

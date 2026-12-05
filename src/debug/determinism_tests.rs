@@ -1253,6 +1253,7 @@ fn mouse(action: MouseAction, x: i32, y: i32) -> InputEvent {
         button: Some("left".into()),
         coords: Coords::Virtual,
         hold_ms: None,
+        settle_ms: None,
     }
 }
 

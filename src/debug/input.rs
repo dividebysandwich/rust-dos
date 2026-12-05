@@ -6,7 +6,10 @@ use serde_json::json;
 
 use super::journal::{Kind, OpState};
 use super::keys::{self, PcKey};
-use super::{Coords, DEFAULT_HOLD_MS, DebugHub, InputEvent, KeyAction, LowInput, MouseAction, UiInput};
+use super::{
+    Coords, DEFAULT_HOLD_MS, DEFAULT_SETTLE_MS, DebugHub, InputEvent, KeyAction, LowInput,
+    MouseAction, UiInput,
+};
 use crate::config_ui::UiKey;
 use crate::cpu::Cpu;
 use crate::keyboard;
@@ -94,7 +97,7 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
                 }
             }
         }
-        InputEvent::Mouse { action, x, y, dx, dy, button, coords, hold_ms } => {
+        InputEvent::Mouse { action, x, y, dx, dy, button, coords, hold_ms, settle_ms } => {
             match (x, y) {
                 (Some(x), Some(y)) => out.push(LowInput::MouseTo { x: *x, y: *y, coords: *coords }),
                 (None, None) => {}
@@ -102,6 +105,13 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
             }
             if dx.is_some() || dy.is_some() {
                 out.push(LowInput::MouseRel { dx: dx.unwrap_or(0.0), dy: dy.unwrap_or(0.0) });
+            }
+            // A press after a move waits for the program to see the
+            // pointer there, frames later, as a real mouse's does.
+            let moved = x.is_some() || dx.is_some() || dy.is_some();
+            let settle = settle_ms.unwrap_or(DEFAULT_SETTLE_MS);
+            if moved && settle > 0 && matches!(action, MouseAction::Down | MouseAction::Click) {
+                out.push(LowInput::Wait(Duration::from_millis(settle)));
             }
             let idx = match button.as_deref().unwrap_or("left") {
                 "left" | "l" | "0" => 0,
@@ -424,4 +434,45 @@ fn ui_key(key: PcKey, ascii: u8, mods: u8) -> Option<UiKey> {
         _ if (0x20..0x7F).contains(&ascii) => Char(ascii as char),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The queued input for one mouse event.
+    fn low(event: serde_json::Value) -> Vec<LowInput> {
+        let ev: InputEvent = serde_json::from_value(event).unwrap();
+        let mut out = Vec::new();
+        expand_input(&ev, Layout::us(), &mut out).unwrap();
+        out
+    }
+
+    fn waits(low: &[LowInput]) -> Vec<u64> {
+        low.iter()
+            .filter_map(|l| match l {
+                LowInput::Wait(d) => Some(d.as_millis() as u64),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_click_that_moves_lets_the_pointer_rest_before_the_press() {
+        let click = low(json!({"type": "mouse", "action": "click", "x": 10, "y": 20}));
+        assert!(matches!(click[0], LowInput::MouseTo { x: 10, y: 20, .. }));
+        assert!(matches!(click[1], LowInput::Wait(_)));
+        assert!(matches!(click[2], LowInput::Button { idx: 0, down: true }));
+        assert_eq!(waits(&click), [DEFAULT_SETTLE_MS, DEFAULT_HOLD_MS]);
+        let down = low(json!({"type": "mouse", "action": "down", "dx": 2.0, "settle_ms": 30}));
+        assert_eq!(waits(&down), [30]);
+        // Pressed at once: with settle_ms 0, and where the event doesn't
+        // move the pointer.
+        let at_once =
+            low(json!({"type": "mouse", "action": "click", "x": 1, "y": 2, "settle_ms": 0}));
+        assert_eq!(waits(&at_once), [DEFAULT_HOLD_MS]);
+        assert!(matches!(at_once[1], LowInput::Button { idx: 0, down: true }));
+        assert_eq!(waits(&low(json!({"type": "mouse", "action": "click"}))), [DEFAULT_HOLD_MS]);
+        assert!(waits(&low(json!({"type": "mouse", "action": "up", "x": 1, "y": 2}))).is_empty());
+    }
 }
