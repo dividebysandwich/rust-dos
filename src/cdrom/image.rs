@@ -592,12 +592,14 @@ impl CdImage {
                 // A data track 1 at sector 0 whose INDEX 01 is far enough
                 // into the file has the last sectors of its pregap before
                 // it, up to two seconds of them (`read_lead`).
-                let lead = t.pregap.min(super::LBA_OFFSET) as u64 * t.stride;
-                if t.number == 1 && t.start == 0 && !t.mode.is_audio() && lead > 0 {
-                    if let Some(at) = t.offset.checked_sub(lead) {
-                        let count = t.pregap.min(super::LBA_OFFSET);
-                        image.lead = Some(Lead { count, file, offset: at, stride: t.stride });
-                    }
+                let count = t.pregap.min(super::LBA_OFFSET);
+                if t.number == 1
+                    && t.start == 0
+                    && !t.mode.is_audio()
+                    && count > 0
+                    && let Some(at) = t.offset.checked_sub(count as u64 * t.stride)
+                {
+                    image.lead = Some(Lead { count, file, offset: at, stride: t.stride });
                 }
                 let pregap_start = t.start.saturating_sub(t.pregap);
                 let pregap_bytes = (t.start - pregap_start) as u64 * t.stride;
