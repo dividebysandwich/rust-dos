@@ -3,6 +3,15 @@
 //! freeing it takes the class out again. Windows' DLL exports no
 //! functions.
 //!
+//! RICHED20.DLL, Rich Edit 2.0 (5.0.152.0 in Windows 98 SE), does the
+//! same for "RichEdit20A" and "RichEdit20W", with the same control here.
+//! On Windows 9x the DLL registers "RichEdit20W" through RegisterClassA,
+//! as USER32 there has no Unicode classes, so a program finds both
+//! names with GetClassInfoExA (Unreal's windowing code asks for
+//! "RichEdit20W"). Windows' DLL exports CreateTextServices and the IIDs
+//! of the text services' interfaces, which programs use to host the
+//! control without a window and which this one doesn't have.
+//!
 //! The control is USER32's edit control (`controls::edit`) with what Rich
 //! Edit adds on top that programs use to show a document:
 //!
@@ -42,18 +51,38 @@ pub static DLL: Dll = Dll {
     resources: None,
 };
 
-/// The functions. Append only (see `stubs`). The window procedure isn't
-/// exported (ordinal 0): Windows' DLL exports nothing.
-static APIS: &[Api] = &[Api {
+/// Rich Edit 2.0's DLL.
+pub static DLL20: Dll = Dll {
+    name: "RICHED20.DLL",
+    base: 0xBF40_0000,
+    apis: APIS20,
+    vars: &[],
+    init: Some(init20),
+    term: Some(term20),
+    vtables: &[],
+    resources: None,
+};
+
+/// The window procedure, which neither DLL exports (ordinal 0): Windows'
+/// RICHED32 exports nothing, and RICHED20 exports no window procedure.
+const WND_PROC: Api = Api {
     name: "RichEditWndProc",
     ordinal: 0,
     args: 4,
     conv: Conv::Stdcall,
     handler: wnd_proc,
-}];
+};
 
-/// The class's name, which programs give in any case.
+/// RICHED32's functions. Append only (see `stubs`).
+static APIS: &[Api] = &[WND_PROC];
+
+/// RICHED20's functions, a table of its own, so that what Rich Edit 2.0
+/// alone exports (CreateTextServices) goes in RICHED20 only. Append only.
+static APIS20: &[Api] = &[WND_PROC];
+
+/// The classes' names, which programs give in any case.
 const CLASS: &str = "RICHEDIT";
+const CLASSES20: [&str; 2] = ["RichEdit20A", "RichEdit20W"];
 /// IDC_IBEAM.
 const IBEAM: u32 = 32513;
 /// The window bytes the edit control keeps.
@@ -85,28 +114,43 @@ const CF_MASK: u32 = 4;
 const CF_EFFECTS: u32 = 8;
 const CF_TEXT_COLOR: u32 = 20;
 
-/// The place of this DLL in `stubs::DLLS`.
-fn dll_index() -> usize {
-    stubs::find_dll(DLL.name).expect("RICHED32.DLL is a built-in DLL")
-}
-
 /// DLL_PROCESS_ATTACH: register the class in the process, a global class
 /// of the DLL's, as Rich Edit 1.0 does when it loads.
 fn init(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) -> Option<()> {
+    register(bus, process, &DLL, CLASS)
+}
+
+/// RICHED20's DLL_PROCESS_ATTACH, as `init` for Rich Edit 2.0's classes.
+fn init20(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) -> Option<()> {
+    for name in CLASSES20 {
+        register(bus, process, &DLL20, name)?;
+    }
+    Some(())
+}
+
+/// Register `name`, the class of `dll`, in the process, with the
+/// window procedure of `dll`'s table.
+fn register(
+    bus: &mut crate::bus::Bus,
+    process: &mut crate::win32::Process,
+    dll: &Dll,
+    name: &str,
+) -> Option<()> {
     let state = &mut bus.win32.user;
     let registered = state.classes.iter().flatten().any(|c| {
-        c.pid == process.id && c.instance == DLL.base && c.name.eq_ignore_ascii_case(CLASS)
+        c.pid == process.id && c.instance == dll.base && c.name.eq_ignore_ascii_case(name)
     });
     if registered {
         return Some(());
     }
+    let index = stubs::find_dll(dll.name).expect("a built-in DLL");
     let c = class::Class {
-        atom: class::atom(state, CLASS),
-        name: CLASS.to_string(),
+        atom: class::atom(state, name),
+        name: name.to_string(),
         style: class::CS_DBLCLKS | class::CS_GLOBALCLASS,
-        proc: stubs::stub_address(dll_index(), 0),
+        proc: stubs::stub_address(index, 0),
         wnd_extra: WND_EXTRA,
-        instance: DLL.base,
+        instance: dll.base,
         cursor: user32::resource::made_system_cursor(state, IBEAM),
         global: true,
         pid: process.id,
@@ -120,6 +164,11 @@ fn init(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) -> Optio
 /// there, which keeps its class (`class::module_freed`).
 fn term(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) {
     class::module_freed(&mut bus.win32.user, process.id, &[DLL.base]);
+}
+
+/// RICHED20's DLL_PROCESS_DETACH, as `term`.
+fn term20(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) {
+    class::module_freed(&mut bus.win32.user, process.id, &[DLL20.base]);
 }
 
 /// RichEditWndProc(hwnd, msg, wParam, lParam).

@@ -2724,8 +2724,10 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
                          or {"scancode":30, "ascii":97}
   POST /api/input/type   {"text":"dir\n", "delay_ms":0}
   POST /api/input/mouse  {"action":"move|down|up|click", "x":320, "y":200, "dx":0, "dy":0,
-                          "button":"left|right|middle", "coords":"screen|virtual"}
+                          "button":"left|right|middle", "coords":"screen|virtual",
+                          "hold_ms":50, "settle_ms":50}
                          screen coords = pixels of the screenshot (default)
+                         a click or down that moves waits settle_ms before the press
   POST /api/input/wait   {"ms":500}
   POST /api/input/batch  [{"type":"type","text":"cd games\n"},{"type":"wait","ms":300},
                           {"type":"key","key":"f1"}]

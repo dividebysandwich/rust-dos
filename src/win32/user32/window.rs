@@ -3189,8 +3189,17 @@ pub fn find_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// FindWindowExA(parent, after, class, title).
+///
+/// It reads the window list and the windows' classes and titles, which
+/// only a call or a message of the thread running changes during an
+/// idle proof, as no other thread runs then (`idle::changes_object`), so
+/// a proof goes through it unless it made windows: USER's first ones
+/// (`init`) or Program Manager's. Monster Truck Madness's 16-bit setup
+/// waits for its 32-bit ACMSETUP.EXE in a loop of FindWindow and
+/// PeekMessage (#3197).
 pub fn find_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (parent, after, class, title) = (args[0], args[1], args[2], args[3]);
+    let mut made = user(cpu).windows.is_empty();
     super::init(cpu);
     let class = if class == 0 {
         None
@@ -3213,7 +3222,11 @@ pub fn find_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             .is_some_and(|t| t.eq_ignore_ascii_case(super::progman::TITLE)),
     };
     if parent == DESKTOP && progman {
+        made |= super::progman::existing_server(cpu).is_none();
         super::progman::server(cpu);
+    }
+    if !made {
+        crate::idle::pure_call(cpu, None);
     }
     let state = user(cpu);
     let Some(p) = state.window(parent) else {

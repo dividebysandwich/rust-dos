@@ -49,6 +49,9 @@ const FILE_NOT_FOUND: u16 = 2;
 /// the door is unlocked.
 const DEVICE_STATUS: u32 = 0x0314;
 const UNLOCKED: u32 = 0x0002;
+/// Bit 10 of the device status: the drive is playing audio, as the
+/// request header's busy bit says too.
+const AUDIO_PLAYING: u32 = 0x0400;
 /// Volume size of a drive without an image, in 2048-byte sectors.
 const FOLDER_SECTORS: u32 = 0xFFFF;
 
@@ -570,7 +573,8 @@ fn ioctl_input(cpu: &mut Cpu, drive: u8, image: &CdImage, buf: usize) -> u16 {
         }
         0x06 => {
             let unlocked = if bus.mscdex.locked[drive as usize] { 0 } else { UNLOCKED };
-            bus.guest_write_32((buf + 1) as u32, DEVICE_STATUS | unlocked);
+            let playing = if bus.cdaudio.is_busy(drive) { AUDIO_PLAYING } else { 0 };
+            bus.guest_write_32((buf + 1) as u32, DEVICE_STATUS | unlocked | playing);
         }
         // Sector size in the read mode asked for.
         0x07 => {

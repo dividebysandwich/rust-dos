@@ -1088,6 +1088,15 @@ fn list_at(t: &Task, i: u32) -> Option<u32> {
     (i < t.var(LIST_LEN)).then(|| t.var(LIST + i as usize))
 }
 
+/// The window a task-modal message box activates again at its end
+/// (`Create::restore`), kept in the variable after the list of the
+/// windows it disabled. The task's variables are in save states, so
+/// the list stays where older builds saved it, and a box saved by one
+/// of those reads 0 here and activates nothing.
+fn restore_of(t: &Task) -> u32 {
+    t.var(LIST + t.var(LIST_LEN) as usize)
+}
+
 /// The variables of a task of `kind`, with room for the list.
 fn vars_with_list(mut vars: Vec<u32>, list: &[u32]) -> Vec<u32> {
     vars.resize(LIST, 0);
@@ -1143,6 +1152,9 @@ struct Create {
     pages: u32,
     /// The windows a task-modal message box disabled.
     disabled: Vec<u32>,
+    /// The window that was active when a task-modal message box
+    /// disabled the thread's windows, activated again at the end.
+    restore: u32,
 }
 
 /// DIALOG_CreateIndirect, and DIALOG_DoDialogBox after it for a modal
@@ -1163,12 +1175,14 @@ fn create(cpu: &mut Cpu, c: Create) -> Option<u32> {
     vars[C_MB] = c.mb_style;
     vars[C_MB_DEF] = c.mb_default;
     vars[C_PAGES] = c.pages;
-    let vars = vars_with_list(vars, &c.disabled);
+    let mut vars = vars_with_list(vars, &c.disabled);
+    vars.push(c.restore);
     task::start(cpu, TASK_DIALOG, vars, SCRATCH)
 }
 
 /// The task ends with `value`: a task-modal message box enables the
-/// windows it disabled and lets its template go first.
+/// windows it disabled, activates the window that was active before it
+/// if none is, and lets its template go first.
 fn finish(t: &mut Task, value: u32) -> Next {
     t.set(C_RESULT, value);
     t.set(C_I, 0);
@@ -1652,6 +1666,29 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             {
                 return call_api(cpu, "EnableWindow", &[h, TRUE], 251);
             }
+            goto(252)
+        }
+        // The box was the active window, and its end found every other
+        // window of the thread disabled, so none was activated: the one
+        // that was active before the box is, now that it is enabled.
+        // Rodent's Revenge, a Microsoft Entertainment Pack game, asks "Ok
+        // to start new game?" with MessageBox(NULL, ..., MB_TASKMODAL) and
+        // reads its arrow keys in its own window afterwards, which it
+        // could only do if Windows gave that window the keyboard back.
+        252 => {
+            let prev = restore_of(t);
+            if t.var(C_MODE) & M_TASKMODAL != 0
+                && prev != 0
+                && super::input::active(cpu) == 0
+                && user(cpu)
+                    .window(prev)
+                    .is_some_and(|w| w.style & (WS_DISABLED | WS_VISIBLE) == WS_VISIBLE)
+            {
+                return call_api(cpu, "SetActiveWindow", &[prev], 253);
+            }
+            goto(253)
+        }
+        253 => {
             if t.var(C_PAGES) != 0 {
                 kernel32::free_pages(cpu, t.var(C_PAGES));
             }
@@ -3007,8 +3044,10 @@ fn message_box_with(
             .collect();
     }
     let mut mode = M_MODAL | M_MSGBOX;
+    let mut restore = 0;
     if !disabled.is_empty() {
         mode |= M_TASKMODAL;
+        restore = super::input::active(cpu);
     }
     create(
         cpu,
@@ -3023,6 +3062,7 @@ fn message_box_with(
             mb_default: default_id,
             pages,
             disabled,
+            restore,
             ..Create::default()
         },
     )

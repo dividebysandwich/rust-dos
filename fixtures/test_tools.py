@@ -198,6 +198,31 @@ class Run(Tools):
     def test_locks_on_at_the_end_stop_the_run(self):
         self.incomplete("is on at the end", locks_at_end=0x20)
 
+    def test_clicks_settle_as_the_plan_says(self):
+        click = {"type": "mouse", "action": "click", "x": 1, "y": 2, "button": "right"}
+        move = {"type": "mouse", "action": "move", "x": 1, "y": 2}
+        press = {"type": "mouse", "action": "click", "button": "right"}
+        own = {**click, "settle_ms": 30}
+        up = {"type": "mouse", "action": "up", "dx": 5}
+        down = {"type": "mouse", "action": "down"}
+        key = {"type": "key", "key": "a"}
+        # Plans without click_settle_ms press in the frame of the move,
+        # as they were recorded, with no settle_ms that older builds
+        # refuse.
+        self.assertEqual(self.run.settled([click, key], 0), [move, press, key])
+        wait = {"type": "wait", "ms": 50}
+        self.assertEqual(
+            self.run.settled([click, own, up, down], 50), [move, wait, press, own, up, down]
+        )
+        relative = {"type": "mouse", "action": "down", "dx": 3, "dy": -1}
+        self.assertEqual(
+            self.run.settled([relative], 50),
+            [{"type": "mouse", "action": "move", "dx": 3, "dy": -1}, wait, down],
+        )
+        self.plan["click_settle_ms"] = 50
+        self.plan["stops"][0]["input"] = [click]
+        self.complete()
+
     def test_a_plan_can_press_each_lock_an_even_number_of_times(self):
         # Opened and closed again, as a game's inventory is.
         caps = {"type": "key", "key": "capslock"}
@@ -1117,6 +1142,8 @@ class Run(Tools):
             (lambda plan: plan.update(answers={}), "each setup has its own instead"),
             (lambda plan: plan.update(start_time=5), "start_time"),
             (lambda plan: plan["drives"].pop("C"), "no drive C"),
+            (lambda plan: plan.update(click_settle_ms=-1), "click_settle_ms"),
+            (lambda plan: plan.update(click_settle_ms=50.0), "click_settle_ms"),
             (lambda plan: plan["drives"]["C"].update(how="write"), "overlay, copy or read-only"),
             (lambda plan: plan["setups"]["gl"].update(window="shown"), "hidden or none"),
             (

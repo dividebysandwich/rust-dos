@@ -337,7 +337,7 @@ Windows](#windows-games) with `machine=svga_voodoo3`:
   graphics card, through your computer's OpenGL, at `voodoo_scale` times
   the card's resolution.
 * With `voodoo_renderer=software`, and with `auto` on a computer whose
-  window has no OpenGL 3.2, its own rasterizer draws every triangle on your
+  window has no OpenGL 3, its own rasterizer draws every triangle on your
   CPU, pixel for pixel as the card would. Your graphics card then takes no
   part in the game's 3D: GLQuake's OpenGL picture is made entirely by the
   CPU, and it runs on a computer whose graphics driver has no OpenGL at
@@ -381,20 +381,20 @@ How the two renderers compare:
 
 | | CPU (`software`) | Graphics card (`opengl`) |
 |---|---|---|
-| Default for | Runs whose window has no OpenGL 3.2, and `--deterministic` runs | Every card where the window has OpenGL 3.2 (`voodoo_renderer=auto` and `toadforce_renderer=auto`, the defaults) |
+| Default for | Runs whose window lacks the OpenGL the card needs (below), and `--deterministic` runs | Every card where the window has the OpenGL it needs (`voodoo_renderer=auto` and `toadforce_renderer=auto`, the defaults) |
 | Resolution | The card's own, such as 640x480 | 3dfx: `voodoo_scale` times the card's resolution, 2x by default, up to 4x. ToadForce: the resolution the game sets |
 | What it adds | Nothing: the card's picture as it was | 3dfx: antialiasing (`voodoo_msaa`), sharper textures at an angle (`voodoo_anisotropy`) and smooth colour without the card's dither pattern (`voodoo_dither=false`) |
 | Exactness | Pixel for pixel as the card drew | Within a step or two of a colour channel. What a game reads back from the card differs in small ways, unless `voodoo_readback=exact` |
-| Needs | Nothing | OpenGL 3.2 from your graphics driver. Without it the CPU draws, and the log says why |
+| Needs | Nothing | From your graphics driver, for the 3dfx cards OpenGL 3 or OpenGL ES 3.0 (`gl_api`), and for the ToadForce desktop OpenGL 3.2. Without it the CPU draws, and the log says why |
 | Load on your computer | CPU time: the 3dfx cards draw on up to four threads of their own, beside the thread that runs the game | Graphics card time, and waits for it each time something reads the picture back |
 
 Start with the default, which draws with your graphics card where the
-window has OpenGL 3.2 and on the CPU where it hasn't. In Quake II on a
-Voodoo3 it held 59 to 60 frames a second with OpenGL, where the CPU drew
-17 to 56. Then compare the two on the game you play: the settings window's
-**Stats** page, or the overlay **Ctrl+Shift+F12** shows, has the frames a
-second (**FPS**) and how much of a host core the emulator takes (**CPU**).
-Both renderers change at once, while the game runs.
+window has the OpenGL the card needs and on the CPU where it hasn't. In
+Quake II on a Voodoo3 it held 59 to 60 frames a second with OpenGL, where
+the CPU drew 17 to 56. Then compare the two on the game you play: the
+settings window's **Stats** page, or the overlay **Ctrl+Shift+F12** shows,
+has the frames a second (**FPS**) and how much of a host core the emulator
+takes (**CPU**). Both renderers change at once, while the game runs.
 
 Set `voodoo_renderer=software` for a 3dfx game when:
 
@@ -567,6 +567,21 @@ with them. The settings window has them on its **Display** page.
   Below twice the size, as with 1024x768 on a 1280x1024 display,
   `sharp` often draws a one-pixel stroke as two half-tone screen pixels,
   and `hard` keeps it crisp at the cost of the uneven widths.
+* `gl_api` is the OpenGL the window asks your graphics driver for. It
+  takes effect at the next start, and the settings window doesn't have
+  it: set it in the file. `auto` (the default) asks for desktop OpenGL 3
+  (3.2 core, then 3.0 or later with the older functions) and, where the
+  driver has neither, for OpenGL ES 3.0, which the GPU drivers of ARM
+  handhelds are built for. `desktop` asks for desktop OpenGL only. `es`
+  asks for OpenGL ES 3.0 first and then for desktop OpenGL: for a device
+  whose desktop OpenGL is slow or broken. The window draws the same
+  picture, shaders and 3dfx cards with either, with three differences on
+  OpenGL ES: a Voodoo3's or a Banshee's 2D operations and reads stay on
+  the CPU, the CPU draws a ToadForce's 3D, and the [3D
+  scene](#3d-scene-and-vr) isn't there. Without any OpenGL 3, SDL's
+  renderer draws the window. The `[DISPLAY]` line at startup, and
+  `/api/status`'s `display_gl`, say which API and version the window
+  got.
 * `shader` gives the picture a look: `none` (the default), one of the
   CRT looks `scanlines`, `aperture` or `crt`, or `xbrz`, which scales the
   picture 2x with xBRZ, a pixel-art upscaler, without a CRT look. See
@@ -617,14 +632,14 @@ These go in `[emulator]`. The first three and `voodoo_gamma` set up the
 add-on card (`voodoo=true`) and do nothing on a Voodoo3 or Banshee, which
 always has 16 MB. The others work on every 3dfx card. The OpenGL ones matter
 only while OpenGL draws the card: with `voodoo_renderer=auto` (the default)
-where the window has OpenGL 3.2, or with `opengl`.
+where the window has OpenGL 3, or with `opengl`.
 
 | Setting | Values (default first) | What it does |
 |---|---|---|
 | `voodoo` | `false`, `true` | Adds a Voodoo Graphics or Voodoo2 beside the display adapter, for games that draw with Glide ([3dfx Voodoo Graphics](#3dfx-voodoo-graphics)). With `machine=svga_voodoo3` or `svga_banshee` there is no room for it, and the machine has the Voodoo3 or Banshee alone |
 | `voodoo_model` | `voodoo1`, `voodoo2` | The add-on card: the Voodoo Graphics, or the Voodoo2 ([3dfx Voodoo2](#3dfx-voodoo2)) |
 | `voodoo_memory` | `12`, `8`, `4` | The add-on card's memory in MB. `12` is 4 MB of frame buffer and two texture units with 4 MB each, as DOSBox-X's card has. `8` is a Voodoo2 board, 4 MB and two texture units with 2 MB each; it picks `voodoo2` when `voodoo_model` is unset. `4` is a retail Voodoo Graphics, 2 MB and one texture unit with 2 MB; a Voodoo2 takes it as `8` |
-| `voodoo_renderer` | `auto`, `opengl`, `software` | What draws the card's picture on your computer: your graphics card through OpenGL, or Rust-DOS's own rasterizer on the CPU ([choosing a renderer](#choosing-a-renderer)). OpenGL needs OpenGL 3.2 from the graphics driver; without it (a generic or old driver, the browser, SDL's dummy video driver) the software picture shows at the card's resolution, a `[DISPLAY]` line at startup says why, and a `[3DFX]` line says that the software renderer draws. `auto` uses OpenGL where the window has it, and the CPU without it and in `--deterministic` runs. `opengl` also draws with OpenGL in a deterministic run, while the debug server's pictures come from the CPU. `software` always draws on the CPU |
+| `voodoo_renderer` | `auto`, `opengl`, `software` | What draws the card's picture on your computer: your graphics card through OpenGL, or Rust-DOS's own rasterizer on the CPU ([choosing a renderer](#choosing-a-renderer)). OpenGL needs OpenGL 3 from the graphics driver; without it (a generic or old driver, the browser, SDL's dummy video driver) the software picture shows at the card's resolution, a `[DISPLAY]` line at startup says why, and a `[3DFX]` line says that the software renderer draws. `auto` uses OpenGL where the window has it, and the CPU without it and in `--deterministic` runs. `opengl` also draws with OpenGL in a deterministic run, while the debug server's pictures come from the CPU. `software` always draws on the CPU |
 | `voodoo_scale` | `2`, `1` to `4` | OpenGL: how many times the card's resolution it draws at |
 | `voodoo_msaa` | `off`, `2`, `4`, `8` | OpenGL: samples a pixel of multisampled antialiasing, which smooths the triangles' edges |
 | `voodoo_anisotropy` | `off`, `2`, `4`, `8`, `16` | OpenGL: anisotropic filtering, which sharpens textures seen at an angle |
@@ -844,12 +859,13 @@ scanlines and phosphors fade out, and they look best at scale 3 or more, or
 in fullscreen on a large screen. At exactly 2x or 3x with `aspect=none`
 the scanlines are sharpest.
 
-The shaders need OpenGL 3 (WebGL 2 in the browser). Without it, as with
-`SDL_VIDEO_DRIVER=dummy`, rust-dos draws the picture with SDL's renderer as
-before and says why at startup; the log names what draws the picture.
-Screenshots and video recordings show the shader with `record_shader=true`
-(see `capture_dir` in [`[emulator]`](#emulator)); animations and
-debug-server screenshots always show the plain picture.
+The shaders need OpenGL 3, or OpenGL ES 3.0 (`gl_api`; WebGL 2 in the
+browser). Without it, as with `SDL_VIDEO_DRIVER=dummy`, rust-dos draws the
+picture with SDL's renderer as before and says why at startup; the log
+names what draws the picture. Screenshots and video recordings show the
+shader with `record_shader=true` (see `capture_dir` in
+[`[emulator]`](#emulator)); animations and debug-server screenshots always
+show the plain picture.
 
 ## Video cards
 
@@ -1098,7 +1114,7 @@ them.
 
 With `voodoo_renderer=auto` (the default) or `opengl`, the window's OpenGL
 draws the card's 3D at `voodoo_scale` times its resolution where the window
-has OpenGL 3.2, as for the Voodoo Graphics (see [the 3dfx OpenGL
+has OpenGL 3, as for the Voodoo Graphics (see [the 3dfx OpenGL
 renderer](#the-3dfx-opengl-renderer)), and puts the picture together as the
 card's video processor does: the desktop, the overlay (the window or screen
 a game shows its 3D through, scaled and in YUV too) and the cursor. A
@@ -1289,8 +1305,8 @@ need those, which a Voodoo3 lacks, run on this card
 ([docs/compatibility.md](docs/compatibility.md) names them). OpenGL 1.1
 draws on it too, in a window or full screen, in the desktop's 16 or 32
 bits of color with a 16-bit depth buffer. Your graphics card draws its
-3D through OpenGL where the window has OpenGL 3.2, and the processor
-draws it elsewhere.
+3D through OpenGL where the window has desktop OpenGL 3.2, and the
+processor draws it elsewhere, OpenGL ES included.
 
 What the card doesn't do, and what to choose instead:
 
@@ -1960,10 +1976,10 @@ order.
   `[emulator]` section goes over the import's, as rust-dos's other settings
   there do (see
   [GAME-PACKAGES.md](GAME-PACKAGES.md#packages-made-for-dosbox)).
-* `scale`, `fullscreen`, `aspect`, `vrr`, `filter`, `shader`, `monochrome`,
-  `composite`, `composite_era`, `monitor_effects` and `fps_cap` decide how
-  the window shows the picture: see [the window and the
-  picture](#the-window-and-the-picture). `crt_curvature` and `crt_glow`
+* `scale`, `fullscreen`, `aspect`, `vrr`, `filter`, `gl_api`, `shader`,
+  `monochrome`, `composite`, `composite_era`, `monitor_effects` and
+  `fps_cap` decide how the window shows the picture: see [the window and
+  the picture](#the-window-and-the-picture). `crt_curvature` and `crt_glow`
   shape the `crt` look ([CRT shaders](#crt-shaders)).
 * `voodoo`, `voodoo_model`, `voodoo_memory`, `voodoo_renderer`,
   `voodoo_scale`, `voodoo_msaa`, `voodoo_anisotropy`, `voodoo_dither`,

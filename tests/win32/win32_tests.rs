@@ -1928,6 +1928,121 @@ fn a_peek_message_loop_that_sets_the_same_cursor_is_skipped() {
     assert!(stats.skipped > 80 * ms, "{stats:?}");
 }
 
+/// Monster Truck Madness's 16-bit setup waits for the 32-bit program it
+/// started (#3197): FindWindowA for a window that isn't there, then a
+/// PeekMessageA that finds nothing, in every pass, here until 50 ms have
+/// gone by. FindWindowA only reads the windows, so the passes are
+/// skipped, and come out the same as when they all run.
+#[test]
+fn a_peek_message_loop_that_looks_for_a_window_is_skipped() {
+    let user32: &[&str] = &["PeekMessageA", "FindWindowA"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user32), ("WINMM.DLL", &["timeGetTime"])];
+    // The MSG at 0, the class's name at 0x20.
+    const CLASS: u32 = 0x20;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..12].copy_from_slice(b"AcmSetupWnd\0");
+    let image = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(user32.iter().position(|n| *n == name).unwrap());
+        let time = l.import(user32.len());
+        a.call(time)?;
+        a.mov(ebx, eax)?;
+        let mut spin = a.create_label();
+        a.set_label(&mut spin)?;
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.call(f("FindWindowA"))?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.data)?;
+        a.call(f("PeekMessageA"))?;
+        a.call(time)?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 50)?;
+        a.jb(spin)?;
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    });
+    let (stats, ms) = peek_lockstep("peek_find_window", image);
+    // The wait is 50 ms; the passes run to prove the loop are a small
+    // part of it.
+    assert!(stats.skipped > 40 * ms, "{stats:?}");
+}
+
+/// The window Monster Truck Madness's setup waits for comes (#3197): a
+/// thread looks for a STATIC window with FindWindowA and PeekMessageA in
+/// every pass, as in the loop above, while the main thread sleeps 30 ms
+/// and then makes one. The passes are skipped while the main thread
+/// sleeps, and no further: the thread finds the window in the same pass
+/// as when they all run, and the program ends once it has.
+#[test]
+fn a_peek_message_loop_finds_the_window_another_thread_makes() {
+    let names: &[&str] = &[
+        "PeekMessageA",
+        "FindWindowA",
+        "CreateWindowExA",
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..3]), ("KERNEL32.DLL", &names[3..])];
+    // The MSG at 0, the class's name at 0x20.
+    const CLASS: u32 = 0x20;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut over = a.create_label();
+        a.call(over)?;
+        // The thread: FindWindowA("STATIC", NULL) and PeekMessageA until
+        // the window is there.
+        let mut spin = a.create_label();
+        a.set_label(&mut spin)?;
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.call(f("FindWindowA"))?;
+        a.mov(ebx, eax)?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.data)?;
+        a.call(f("PeekMessageA"))?;
+        a.test(ebx, ebx)?;
+        a.jz(spin)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(esi, eax)?;
+        a.push(30)?;
+        a.call(f("Sleep"))?;
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP, 0, 0, 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x8000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.push(-1)?;
+        a.push(esi)?;
+        a.call(f("WaitForSingleObject"))?;
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    });
+    let (stats, ms) = peek_lockstep("peek_find_window_made", image);
+    // Most of the main thread's 30 ms of sleep is skipped.
+    assert!(stats.skipped > 15 * ms, "{stats:?}");
+}
+
 /// A thread sets a timer on a window of the program's main thread, as Age
 /// of Empires II's setup does from the thread that copies its files
 /// (#2832), while the main thread waits in GetMessageA with no timer of
@@ -18826,6 +18941,74 @@ fn a_hidden_window_stays_active_until_it_goes_and_end_dialog_activates_the_owner
     });
     let code = run_family("hidden_stays_active", &[("T.EXE", program)]);
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
+fn a_task_modal_message_box_activates_the_window_it_disabled_again() {
+    // MessageBox(NULL, ..., MB_TASKMODAL) disables the thread's windows,
+    // so when the box ends there is no enabled window to activate; once
+    // they are enabled again, the window that was active before the box
+    // is active again. Rodent's Revenge asks "Ok to start new game?" this
+    // way and then reads its arrow keys in its own window.
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "CreateWindowExA",
+        "SetTimer",
+        "KillTimer",
+        "PostMessageA",
+        "MessageBoxA",
+        "GetActiveWindow",
+        "IsWindowEnabled",
+    ];
+    const MB_TASKMODAL: i32 = 0x2000;
+    const WM_COMMAND: i32 = 0x111;
+    const IDOK: i32 = 1;
+    let data = child_data(&[(0x10, "Static\0"), (0x20, "Ok to start new game?\0")]);
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let class = l.at(0x10) as i32;
+        let text = l.at(0x20) as i32;
+        a.xor(ebx, ebx)?;
+        push_args(a, &[0, class, 0, WS_POPUP | WS_VISIBLE, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 0)?;
+        // The timer procedure, whose address the call pushes: it kills
+        // its timer and presses OK on the active window, the box.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(dword_ptr(esp + 12))?;
+        a.push(0)?;
+        a.call(f("KillTimer"))?;
+        a.call(f("GetActiveWindow"))?;
+        push_args(a, &[0, WM_COMMAND, IDOK, 0])?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("PostMessageA"))?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(edx)?;
+        // SetTimer(NULL, 0, 10, procedure).
+        a.push(edx)?;
+        push_args(a, &[0, 0, 10])?;
+        a.call(f("SetTimer"))?;
+        push_args(a, &[0, text, text, MB_TASKMODAL])?;
+        a.call(f("MessageBoxA"))?;
+        a.cmp(eax, IDOK)?;
+        bit_if(a, eq, 1)?;
+        a.push(esi)?;
+        a.call(f("IsWindowEnabled"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 2)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 3)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("task_modal_box_reactivates", &[("T.EXE", program)]);
+    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
 }
 
 #[test]

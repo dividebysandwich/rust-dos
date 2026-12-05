@@ -46,7 +46,8 @@ sheet and each of its bin files.
   - DirectDraw at 640 by 480 in 8 bits, with a palette, `Blt`,
     `BltFast` and `Flip`.
 - **Limits:** the scene stops at the menu. The duels, the campaign and
-  the archive aren't in it.
+  the archive aren't in it; the campaign scene below goes on into the
+  campaign.
 
 Results with main at 5e211026:
 
@@ -64,3 +65,34 @@ Results with main at 5e211026:
 | 145000 | 20182792068 | `3f723b35d81087b818cfe400bf9c2398` | 26147 |
 | 160000 | 22379685380 | `8e2def692ff2c25539d116f4c932c535` | 32266 |
 | 175000 | 24395617206 | `27774a6fb183e141c88ea9056725e9cb` | 24915 |
+
+## Scene: campaign
+
+    python fixtures/run.py fixtures/mtg-battlemage/campaign.plan.json --setup toadforce --exe RUST-DOS --work WORK --name NAME --arg game=DIR --arg disc=FILE
+
+- **What it runs:** the intro scene's start to the main menu at 175 s,
+  then a click on Campaign at 176 s. The campaign's opening film plays,
+  and the wizard selection is on the screen from about 290 s. At 301 s
+  a click on the top left portrait picks Jared Carthalion, whose
+  portrait and text fill the middle by 306 s.
+- **Setup:** as the intro scene's. The plan sets `"click_settle_ms":
+  50`: each click moves the pointer, lets it rest 50 ms, then presses
+  (#3035). The game picks the portrait under the pointer as it last
+  saw it. With `click_settle_ms` 0 the press comes in the frame of
+  the move, and the game shows the portrait the pointer was over
+  before (the top right one, where Campaign was) beside Jared's text.
+- **Limits:** the input is at fixed times, with no waits. A change to
+  the CPU's speed, the disc or the pacing of `cycles` can move the
+  film's end, and the second click then lands elsewhere.
+
+Results with main at 9a9a608a0 and this runner:
+
+| Stop (ms) | Instructions | Picture | Audio peak |
+|---|---|---|---|
+| 175000 | 24395617278 | `27774a6fb183e141c88ea9056725e9cb` | 32768 |
+| 176000 | 24397896824 | none | 9197 |
+| 300000 | 39535004566 | `a0acb5b00bf7b21712d70ce7163c1f45` | 32185 |
+| 301000 | 39539148917 | none | 7740 |
+| 303000 | 39546442666 | `b6a9760612efb9553722162e5936b54f` | 8020 |
+| 306000 | 39556975137 | `fb50710ed9d2ada895a78f40bbc49232` | 9869 |
+| 312000 | 39578038772 | `c8e6e521bf1fac5c72691d46619b09a4` | 9151 |
